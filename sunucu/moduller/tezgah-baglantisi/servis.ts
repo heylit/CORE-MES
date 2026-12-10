@@ -12,9 +12,9 @@ import {
   akislariOku, aktifAlarmlar, SAYAC_SAKLAMA_GUNU, sayacBaglami, ALARM_SAKLAMA_GUNU, alarmFarki, ARALIK_AYARI, LSV2_MAKINELERI_AYARI, LSV2_OKUMA_AYARI, LSV2_SEYREK_OKUMA_AYARI, lsv2UyariMetni, AZAMI_SAMPLE_SAYFASI, baslikOku, cihazSayisiOku, diziyiDurumaCevir, dolulukSeviyesi, dolulukYuzdesi, durumaIsle, durumdanDiziye, eskiMi,
   etkinAralikMs, farklar, GECMIS_SAKLAMA_MS, gecmisiBosalt, gecmisiSuz, OKUMA_AYARI, ORNEK_SAKLAMA_GUNU, ozetle, sayaciArttir, sayaciOzetle, SAMPLE_SAYISI,
   SATIR_SINIRI_AYARI, sonrakiSira, tamponAsildiMi, tanimlariOku, TEMIZLIK_ARALIGI_MS, TEMIZLIK_PARCASI, TEMIZLIK_TUR_BUTCESI_MS, TEMIZLIK_TUR_PARCASI,
-  varliklariOku, VARLIK_ARALIGI_MS, VARSAYILAN_ARALIK_SN, VARSAYILAN_SATIR_SINIRI, yeniSatirSayaci, sayacFarkDagilimi, TANIMLI_FARK, tanimliSayacFarki,
+  sayacSec, varliklariOku, VARLIK_ARALIGI_MS, VARSAYILAN_ARALIK_SN, VARSAYILAN_SATIR_SINIRI, yeniSatirSayaci, sayacFarkDagilimi, TANIMLI_FARK, tanimliSayacFarki,
 } from './kurallar.ts';
-import type { GecmisKaydi, GecmisKategorisi, GecmisOgeDurumu, SatirSayaci, SuzulecekOge, TezgahOgeleriHaritasi, TezgahOgesi, TezgahOkumasi, TezgahOzeti } from './kurallar.ts';
+import type { GecmisKaydi, GecmisKategorisi, GecmisOgeDurumu, SatirSayaci, SayacSecimi, SuzulecekOge, TezgahOgeleriHaritasi, TezgahOgesi, TezgahOkumasi, TezgahOzeti } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { makineUyarilari } from './is-acilmadan.ts';
 
@@ -27,12 +27,23 @@ export async function alarmOlaylariniIsle(db: Db, cihazAdi: string, ogeler: read
 }
 
 // Sayaç değişimi (3811-2): okunan sayaç son kayıtlı değerden farklıysa bağlamıyla yazılır; cihazın ilk okuması taban satırıdır.
-export async function sayacDegisiminiIsle(db: Db, cihazAdi: string, ozet: TezgahOzeti, ogeler: readonly TezgahOgesi[], zaman: Date): Promise<void> {
+// 4347 D3 (Risk r1): sayaç öğesi son satırınkinden farklıysa (seçim değişti ya da etkin öğe değişti) yeni değer artış değil tabandır.
+// Öğesi boş eski satır, eski kuralın okuduğu öğeden (secim.eskiOge) sayılır.
+export async function sayacDegisiminiIsle(
+  db: Db, cihazAdi: string, ozet: TezgahOzeti, ogeler: readonly TezgahOgesi[], zaman: Date, secim: Pick<SayacSecimi, 'oge' | 'eskiOge'>,
+): Promise<void> {
   if (ozet.sayac === null) return;
   const son = await s.sonSayac(db, cihazAdi);
-  if (son === ozet.sayac) return;
-  const baglam = son === null ? { program: ozet.program, kip: ozet.mod, dryrun: null, singleblock: null } : sayacBaglami(ozet, ogeler, await s.tanimlariGetir(db, cihazAdi));
-  await s.sayacDegisimiYaz(db, cihazAdi, zaman, son, ozet.sayac, baglam);
+  const onceki = son !== null && (son.oge ?? secim.eskiOge) === secim.oge ? son.deger : null;
+  if (onceki !== null && onceki === ozet.sayac) return;
+  const baglam = onceki === null ? { program: ozet.program, kip: ozet.mod, dryrun: null, singleblock: null } : sayacBaglami(ozet, ogeler, await s.tanimlariGetir(db, cihazAdi));
+  await s.sayacDegisimiYaz(db, cihazAdi, zaman, onceki, ozet.sayac, baglam, secim.oge);
+}
+
+// Özet ve sayılacak sayaç (4347 D3): özetteki sayaç seçilen öğenin değeridir; ekran ve sayaç satırı aynı öğeyi görür.
+export async function sayacliOzet(db: Db, cihazAdi: string, ogeler: readonly TezgahOgesi[]): Promise<{ ozet: TezgahOzeti; secim: SayacSecimi }> {
+  const secim = sayacSec(ogeler, await s.sayacSecimiGetir(db, cihazAdi));
+  return { ozet: { ...ozetle(ogeler), sayac: secim.deger }, secim };
 }
 
 // Süreç belleği: /probe süreç başına ve servis yeniden başlayınca okunur; son sıra, son durum ve tur zamanlaması burada durur.
@@ -219,11 +230,11 @@ async function isle(db: Db, b: TurBellegi, okumalar: readonly TezgahOkumasi[], t
     durumaIsle(durum, okuma.ogeler);
     if (okuma.ogeler.length === 0 && !taban) continue;
     const ogeler = durumdanDiziye(durum);
-    const ozet = ozetle(ogeler);
+    const { ozet, secim } = await sayacliOzet(db, okuma.cihazAdi, ogeler);
     if ((await s.oncekiDurum(db, okuma.cihazAdi)) !== ozet.durum) await s.ornekYaz(db, okuma.cihazAdi, zaman, ozet.durum, ozet.sayac);
     await s.okumaYaz(db, okuma.cihazAdi, ozet, ogeler, zaman);
     await alarmOlaylariniIsle(db, okuma.cihazAdi, ogeler, zaman);
-    await sayacDegisiminiIsle(db, okuma.cihazAdi, ozet, ogeler, zaman);
+    await sayacDegisiminiIsle(db, okuma.cihazAdi, ozet, ogeler, zaman, secim);
   }
   const suzulen = gecmisiSuz(b.suzgec, adaylar, zaman);
   const bosalan = gecmisiBosalt(suzulen.suzgec, zaman);

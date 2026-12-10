@@ -340,6 +340,20 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     assert.equal(await toplam(m), BUYUK_FARK_CEVRIMI + 2, 'onaylanan artış tur tarafından yeniden yazılmaz');
   });
 
+  test('sayaç öğesi değişince yazılan taban satırı Doğrudan\'da yazılmaz, sıçrama beklemesi de açmaz; sonraki artış yazılır (4347 D3, Risk r1)', async () => {
+    await kip('dogrudan');
+    const m = await kur();
+    await tazeTur('08:20');
+    // Öğe değişti: yeni öğenin değeri (500) taban satırıdır; önceki öğeden (100) 400'lük artış sayılmaz.
+    await o().vt.tx((db) => sayacDegisimiYaz(db, m.cihaz, z('08:21'), null, 500, BICIM, 'ORN-PC2'));
+    await tazeTur('08:22');
+    assert.deepEqual(await sayimlar(m), []);
+    assert.equal((await imlec(m))?.bekleme ?? null, null);
+    await o().vt.tx((db) => sayacDegisimiYaz(db, m.cihaz, z('08:23'), 500, 501, BICIM, 'ORN-PC2'));
+    await tazeTur('08:24');
+    assert.equal(await toplam(m), 1);
+  });
+
   test('sayaç geri gidince ve okuma eskiyse yazılmaz, nedeni bekler', async () => {
     await kip('dogrudan');
     const m = await kur();

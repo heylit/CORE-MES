@@ -64,6 +64,35 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
     expect((within(satir).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('Eşleme (4347 D3): birden çok sayaçta uyarı ve seçim; seçilen öğe kaydette gider; Heidenhain\'de seçim yok, tek sayaçta uyarı yok', async () => {
+    ac(<Esleme />);
+    const secim = await screen.findByLabelText('ORN-T09 sayılacak sayaç') as HTMLSelectElement;
+    const satir = secim.closest('tr') as HTMLElement;
+    expect(within(satir).getByText('Birden çok sayaç var, seçin')).toBeTruthy();
+    expect(screen.getAllByText('Birden çok sayaç var, seçin')).toHaveLength(1);
+    expect(Array.from(secim.options).map((o) => o.textContent)).toEqual(['İlk sayaç', 'orn_p1_pc · ALL · Path', 'orn_p2_pc · ALL · Path', 'orn_pc_hedef · TARGET · Path']);
+    expect(screen.queryByLabelText('ORNM002 sayılacak sayaç')).toBeNull();
+    expect(screen.getByText('PLC sayacı (Heidenhain ayarı)')).toBeTruthy();
+    fireEvent.change(secim, { target: { value: 'orn_p2_pc' } });
+    fireEvent.click(within(satir).getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => {
+      const kayit = vi.mocked(fetch).mock.calls.find(([adres]) => String(adres).includes('/esleme/ORN-T09/kaydet'));
+      expect(JSON.parse(String((kayit?.[1] as RequestInit | undefined)?.body))).toMatchObject({ sayacOgesi: 'orn_p2_pc' });
+    });
+  });
+
+  it('Sayım (4347 D3): sayaç seçilmemiş çok sayaçlı tezgâhta bölüm başında uyarı; ötekinde yok', async () => {
+    CEVAP['sayim'] = () => { const v = ORNEK_SAYIM(); v.makineler[0]!.cokluSayac = true; return v; };
+    try {
+      ac(<Sayim />);
+      const not = await screen.findByText(/birden çok parça sayacı gönderiyor/);
+      expect(not.closest('section')?.getAttribute('aria-label')).toBe('ORN-M-001 · ORN-T01');
+      expect(screen.getAllByText(/birden çok parça sayacı gönderiyor/)).toHaveLength(1);
+    } finally {
+      CEVAP['sayim'] = ORNEK_SAYIM;
+    }
+  });
+
   it('Eşleme: son değişiklik zamanı uygulamadaki nokta biçimindedir', async () => {
     ac(<Esleme />);
     await screen.findByLabelText('ORN-T01 çevrimde parça');

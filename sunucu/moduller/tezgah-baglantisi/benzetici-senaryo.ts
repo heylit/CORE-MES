@@ -179,9 +179,8 @@ const TASLAKLAR: readonly Senaryo[] = [
     ...sade, ad: 'iki-sayac', baslik: 'İki PartCount (hedef alt türü önde)',
     aciklama: 'Kumanda hedef adedi (TARGET, 500) ve asıl sayacı ayrı PartCount öğesi olarak verir; hedef önce gelir. İki yollu tezgâhta da iki sayaç olur.',
     tezgahlar: [tezgah({ hedefSayac: '500' })], adimlar: cevrimler(0, 10, 5, 60, 100), terminal: { saglam: 5, hurda: 0 },
-    neden: 'Bugün ilk PartCount okunur: hedef adedi (500) hiç değişmez, artış görünmez.',
-    eksik: { dilim: 'D3', hedef: 'TARGET/REMAINING atlanır; birden çok sayaçta eşlemede "Sayılacak sayaç" seçilir.' },
-    beklenen: beklenen({ uretimArtisi: 0, tezgahAdedi: 0, enBuyukArtis: 0, terminalFarki: -5, dogrudan: 'yok' }),
+    neden: 'D3 öncesi ilk PartCount (hedef 500) okunurdu, artış görünmezdi; artık hedef/kalan alt türü atlanır. Birden çok asıl sayaçta eşlemede "Sayılacak sayaç" seçilir.',
+    beklenen: beklenen({ uretimArtisi: 5, tezgahAdedi: 5, enBuyukArtis: 1, terminalFarki: 0, dogrudan: 'yaz 5' }),
   },
   {
     ...sade, ad: 'ajan-yeniden-basla', baslik: 'Ajan yeniden başladı',

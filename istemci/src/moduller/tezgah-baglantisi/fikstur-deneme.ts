@@ -10,9 +10,11 @@ const M2 = { id: 2, kod: 'ORN-M-002', ad: 'ORN Heidenhain 5 eksen' };
 export const ORNEK_ESLEME = (): TezgahEslemeCevabi => ({
   makineler: [M1, M2, { id: 3, kod: 'ORN-M-003', ad: 'ORN torna 1' }],
   cihazlar: [
-    { cihazAdi: 'ORN-T01', kaynak: 'mtconnect', makineId: 1, oneriMakineId: 1, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: 'ORN Yönetici', degisti: saat(8, 12) },
-    { cihazAdi: 'ORNM002', kaynak: 'lsv2', makineId: null, oneriMakineId: 2, cevrimdeParca: 2, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null },
-    { cihazAdi: 'ORN-T09', kaynak: 'mtconnect', makineId: null, oneriMakineId: null, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null },
+    { cihazAdi: 'ORN-T01', kaynak: 'mtconnect', makineId: 1, oneriMakineId: 1, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: 'ORN Yönetici', degisti: saat(8, 12),
+      sayacAdaylari: [{ kimlik: 'orn_pc1', altTur: null, bilesen: 'Path' }], sayacOgesi: null, cokluSayac: false },
+    { cihazAdi: 'ORNM002', kaynak: 'lsv2', makineId: null, oneriMakineId: 2, cevrimdeParca: 2, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null, sayacAdaylari: [], sayacOgesi: null, cokluSayac: false },
+    { cihazAdi: 'ORN-T09', kaynak: 'mtconnect', makineId: null, oneriMakineId: null, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null,
+      sayacAdaylari: [{ kimlik: 'orn_p1_pc', altTur: 'ALL', bilesen: 'Path' }, { kimlik: 'orn_p2_pc', altTur: 'ALL', bilesen: 'Path' }, { kimlik: 'orn_pc_hedef', altTur: 'TARGET', bilesen: 'Path' }], sayacOgesi: null, cokluSayac: true },
   ],
 });
 
@@ -21,7 +23,7 @@ export const ORNEK_SAYIM = (): TezgahSayimCevabi => ({
   eksikler: [],
   makineler: [
     {
-      cihazAdi: 'ORN-T01', makine: M1, cevrimdeParca: 1,
+      cihazAdi: 'ORN-T01', makine: M1, cevrimdeParca: 1, cokluSayac: false,
       isler: [
         {
           baslangic: saat(8), bitis: saat(10, 30), isEmriNo: 'ORN-IE-1042', op: '20', parcaNo: 'ORN-P-100', cevrimdeParca: 2, cevrimdeParcaKaynagi: 'emir', sayacFarki: 45, tezgahAdedi: 90, denemeAyarAdedi: 4, ayarAdedi: 2,
@@ -43,7 +45,7 @@ export const ORNEK_SAYIM = (): TezgahSayimCevabi => ({
       ],
     },
     {
-      cihazAdi: 'ORNM002', makine: null, cevrimdeParca: 2,
+      cihazAdi: 'ORNM002', makine: null, cevrimdeParca: 2, cokluSayac: false,
       isler: [], programKullanimi: [],
     },
   ],

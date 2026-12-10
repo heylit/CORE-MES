@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { TezgahDurumu } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
+import { SAYILMAYAN_SAYAC_ALT_TURLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { AlanTanimi, GecmisKaydi, GecmisKategorisi, Lsv2ProgramDosyasi, Lsv2TakimSatiri, OmurDegeri, TezgahOgesi, TezgahOzeti, TezgahTanimi, TezgahVarligi } from './kurallar.ts';
 
 export interface OkumaSatiri extends TezgahOzeti {
@@ -288,6 +289,7 @@ export interface EslemeSatiri {
   cevrimdeParca: number;
   durusEsigiDk: number;
   alarmKaynagi: 'smartes' | 'terminal' | null;
+  sayacOgesi: string | null;
   degistirenKisiId: number;
   degisti: string;
 }
@@ -295,19 +297,42 @@ export interface EslemeSatiri {
 export function eslemeleriGetir(db: Db): Promise<EslemeSatiri[]> {
   return db.sorgu<EslemeSatiri>(
     `SELECT cihaz_adi AS "cihazAdi", makine_id AS "makineId", cevrimde_parca AS "cevrimdeParca", durus_esigi_dk AS "durusEsigiDk",
-            alarm_kaynagi AS "alarmKaynagi", degistiren_kisi_id AS "degistirenKisiId", ${zamanMetni('degisti')} AS degisti
+            alarm_kaynagi AS "alarmKaynagi", sayac_ogesi AS "sayacOgesi", degistiren_kisi_id AS "degistirenKisiId", ${zamanMetni('degisti')} AS degisti
        FROM tezgah_makine_esleme ORDER BY cihaz_adi`,
   );
 }
 
+// sayacOgesi verilmezse (undefined) kayıtlı seçim korunur; null "ilk sayaç"tır.
 export async function eslemeYaz(
-  db: Db, cihazAdi: string, e: { makineId: number | null; cevrimdeParca: number; durusEsigiDk: number }, kisiId: number,
+  db: Db, cihazAdi: string, e: { makineId: number | null; cevrimdeParca: number; durusEsigiDk: number; sayacOgesi?: string | null }, kisiId: number,
 ): Promise<void> {
   await db.sorgu(
-    `INSERT INTO tezgah_makine_esleme (cihaz_adi, makine_id, cevrimde_parca, durus_esigi_dk, degistiren_kisi_id) VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO tezgah_makine_esleme (cihaz_adi, makine_id, cevrimde_parca, durus_esigi_dk, degistiren_kisi_id, sayac_ogesi) VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (cihaz_adi) DO UPDATE SET makine_id = EXCLUDED.makine_id, cevrimde_parca = EXCLUDED.cevrimde_parca,
-       durus_esigi_dk = EXCLUDED.durus_esigi_dk, degistiren_kisi_id = EXCLUDED.degistiren_kisi_id, degisti = now()`,
-    [cihazAdi, e.makineId, e.cevrimdeParca, e.durusEsigiDk, kisiId],
+       durus_esigi_dk = EXCLUDED.durus_esigi_dk, degistiren_kisi_id = EXCLUDED.degistiren_kisi_id, degisti = now(),
+       sayac_ogesi = CASE WHEN $7 THEN EXCLUDED.sayac_ogesi ELSE tezgah_makine_esleme.sayac_ogesi END`,
+    [cihazAdi, e.makineId, e.cevrimdeParca, e.durusEsigiDk, kisiId, e.sayacOgesi ?? null, e.sayacOgesi !== undefined],
+  );
+}
+
+// Sayaç öğesi seçimi (4347 D3): eşlemede seçilen öğe ve probe'da hedef/kalan alt türlü PartCount kimlikleri.
+const PART_COUNT_KOSULU = "lower(replace(tur, '_', '')) = 'partcount'";
+export async function sayacSecimiGetir(db: Db, cihazAdi: string): Promise<{ secili: string | null; atlanacak: string[] }> {
+  const r = await db.tek<{ secili: string | null; atlanacak: string[] }>(
+    `SELECT (SELECT sayac_ogesi FROM tezgah_makine_esleme WHERE cihaz_adi = $1) AS secili,
+            COALESCE((SELECT array_agg(data_item_id ORDER BY data_item_id) FROM tezgah_alan_tanimi
+                       WHERE cihaz_adi = $1 AND ${PART_COUNT_KOSULU} AND upper(alt_tur) = ANY($2::text[])), '{}') AS atlanacak`,
+    [cihazAdi, [...SAYILMAYAN_SAYAC_ALT_TURLERI]],
+  );
+  return r ?? { secili: null, atlanacak: [] };
+}
+
+export interface SayacAdayiSatiri { cihazAdi: string; kimlik: string; altTur: string | null; bilesen: string | null }
+// Probe'daki PartCount öğeleri, eşleme ekranındaki seçim için (bileşen adı varsa o, yoksa bileşen türü).
+export function sayacAdaylariGetir(db: Db): Promise<SayacAdayiSatiri[]> {
+  return db.sorgu<SayacAdayiSatiri>(
+    `SELECT cihaz_adi AS "cihazAdi", data_item_id AS kimlik, alt_tur AS "altTur", COALESCE(bilesen_adi, bilesen) AS bilesen
+       FROM tezgah_alan_tanimi WHERE ${PART_COUNT_KOSULU} ORDER BY cihaz_adi, data_item_id`,
   );
 }
 
@@ -356,18 +381,22 @@ export function alarmOlaylari(db: Db, baslangic: Date, bitis: Date): Promise<Ala
 }
 
 /* ---------------- sayaç artışı ve program sürümü (kart 3811-2) ---------------- */
-export async function sonSayac(db: Db, cihazAdi: string): Promise<number | null> {
-  const r = await db.tek<{ deger: string }>('SELECT deger FROM tezgah_sayac_artisi WHERE cihaz_adi = $1 ORDER BY zaman DESC, id DESC LIMIT 1', [cihazAdi]);
-  return r === null ? null : Number(r.deger);
+// Son sayaç satırı ve okunduğu öğe (4347 D3 öncesi satırlarda öğe boştur).
+export async function sonSayac(db: Db, cihazAdi: string): Promise<{ deger: number; oge: string | null } | null> {
+  const r = await db.tek<{ deger: string; oge: string | null }>(
+    'SELECT deger, sayac_ogesi AS oge FROM tezgah_sayac_artisi WHERE cihaz_adi = $1 ORDER BY zaman DESC, id DESC LIMIT 1', [cihazAdi],
+  );
+  return r === null ? null : { deger: Number(r.deger), oge: r.oge };
 }
 
 export async function sayacDegisimiYaz(
   db: Db, cihazAdi: string, zaman: Date, onceki: number | null, deger: number, b: { program: string | null; kip: string | null; dryrun: boolean | null; singleblock: boolean | null },
+  sayacOgesi: string | null = null,
 ): Promise<void> {
   await db.sorgu(
-    `INSERT INTO tezgah_sayac_artisi (cihaz_adi, zaman, onceki, deger, program, kip, dryrun, singleblock)
-     VALUES ($1, $2, $3, $4, left($5, 500), left($6, 60), $7, $8)`,
-    [cihazAdi, zaman, onceki, deger, b.program, b.kip, b.dryrun, b.singleblock],
+    `INSERT INTO tezgah_sayac_artisi (cihaz_adi, zaman, onceki, deger, program, kip, dryrun, singleblock, sayac_ogesi)
+     VALUES ($1, $2, $3, $4, left($5, 500), left($6, 60), $7, $8, $9)`,
+    [cihazAdi, zaman, onceki, deger, b.program, b.kip, b.dryrun, b.singleblock, sayacOgesi],
   );
 }
 

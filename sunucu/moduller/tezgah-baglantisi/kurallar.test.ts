@@ -3,9 +3,9 @@ import { describe, test } from 'node:test';
 import { tezgahAdresiOku } from './ayar.ts';
 import {
   akislariOku, anlamliDegisim, baslikOku, cihazSayisiOku, diziyiDurumaCevir, dolulukSeviyesi, dolulukYuzdesi, durumaIsle, durumdanDiziye, eskiMi, etkinAralikMs, farklar,
-  gecmisiBosalt, gecmisiSuz, ozetle, sayaciArttir, sayaciOzetle, sayacFarkDagilimi, tanimliSayacFarki, tanimlariOku, takimDegisenleri, takimTablosunuCoz, varliklariOku, yeniSatirSayaci,
+  cokluSayacMi, gecmisiBosalt, gecmisiSuz, ozetle, sayacSec, sayaciArttir, sayaciOzetle, sayacFarkDagilimi, tanimliSayacFarki, tanimlariOku, takimDegisenleri, takimTablosunuCoz, varliklariOku, yeniSatirSayaci,
 } from './kurallar.ts';
-import type { GecmisKategorisi, GecmisSuzgeci, SuzulecekOge, TezgahOzeti } from './kurallar.ts';
+import type { GecmisKategorisi, GecmisSuzgeci, SuzulecekOge, TezgahOgesi, TezgahOzeti } from './kurallar.ts';
 import { currentMetni, probeMetni } from './sahte-mtconnect.ts';
 import { AZAMI_CEVAP_UZUNLUGU, XmlHatasi, varlikCoz, xmlAyristir } from './xml.ts';
 
@@ -329,5 +329,38 @@ describe('Heidenhain takım tablosu çözümü (kart 3790)', () => {
     const yeni = [{ ...a, ad: 'ORN-B', boy: 2 }, { ...a, no: 2, kilitli: true }, { ...a, no: 3, omur: 5 }, { ...a, no: 4, kullanilan: 2 }, { ...a, no: 9 }];
     assert.deepEqual(takimDegisenleri(onceki, yeni).map((t) => t.no), [2, 3], 'kullanılan süre tek başına geçmiş yazmaz');
     assert.deepEqual(takimDegisenleri(null, yeni), []);
+  });
+});
+
+describe('sayılacak sayaç seçimi (kart 4347 D3)', () => {
+  const pc = (kimlik: string | null, deger: string | null): TezgahOgesi => ({ tur: 'PartCount', ad: null, bilesen: 'Controller', deger, zaman: null, kosul: null, kimlik, sira: null });
+  const hedefOnde = [pc('pct', '500'), pc('pc1', '100'), pc('pc2', '7')];
+  const b = (secili: string | null = null, atlanacak: string[] = ['pct']) => ({ secili, atlanacak });
+
+  test('seçim yokken hedef/kalan atlanır, ilk asıl sayaç sayılır; eski kural (ilk dolu PartCount) ayrıca bildirilir', () => {
+    assert.deepEqual(sayacSec(hedefOnde, b()), { oge: 'pc1', deger: 100, eskiOge: 'pct', coklu: true });
+    assert.deepEqual(sayacSec([pc('pct', '500'), pc('pc1', '100')], b()), { oge: 'pc1', deger: 100, eskiOge: 'pct', coklu: false });
+  });
+
+  test('seçilen öğe sayılır, uyarı yok; seçilen akışta yoksa kural öğesine düşer', () => {
+    assert.deepEqual(sayacSec(hedefOnde, b('pc2')), { oge: 'pc2', deger: 7, eskiOge: 'pct', coklu: false });
+    assert.deepEqual(sayacSec(hedefOnde, b('pct')), { oge: 'pct', deger: 500, eskiOge: 'pct', coklu: false }, 'hedef de bilerek seçilebilir');
+    assert.equal(sayacSec(hedefOnde, b('ORN-YOK')).oge, 'pc1');
+  });
+
+  test('etkin öğenin değeri geçici boşsa başka sayaca atlanmaz, değer null; yalnız hedef varsa sayaç yok; PartCount yoksa null', () => {
+    assert.deepEqual(sayacSec([pc('pc1', null), pc('pc2', '7')], b(null, [])), { oge: 'pc1', deger: null, eskiOge: 'pc2', coklu: true });
+    assert.deepEqual(sayacSec([pc('pct', '500')], b()), { oge: null, deger: null, eskiOge: 'pct', coklu: false });
+    assert.deepEqual(sayacSec([], b()), { oge: null, deger: null, eskiOge: null, coklu: false });
+    // Kimliksiz akış (dataItemId yok): eski kural sürer.
+    assert.deepEqual(sayacSec([pc(null, '12.0')], b()), { oge: null, deger: 12, eskiOge: null, coklu: false });
+  });
+
+  test('"birden çok sayaç" uyarısı: seçim yok ve hedef/kalan dışında birden çok aday', () => {
+    const a = (...alt: (string | null)[]) => alt.map((altTur) => ({ altTur }));
+    assert.equal(cokluSayacMi(a(null, 'ALL'), null), true);
+    assert.equal(cokluSayacMi(a(null, 'ALL'), 'pc1'), false);
+    assert.equal(cokluSayacMi(a(null, 'TARGET', 'remaining'), null), false);
+    assert.equal(cokluSayacMi(a(null), null), false);
   });
 });

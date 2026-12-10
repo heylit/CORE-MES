@@ -105,6 +105,7 @@ function MakineSayimi({ m }: { m: Makine }) {
   return (
     <section className="tc-tzb-bolum" aria-label={makineMetni(m.makine, m.cihazAdi)}>
       <h3 className="tc-tzb-bolum-baslik"><Kirilmaz>{makineMetni(m.makine, m.cihazAdi)}</Kirilmaz><span className="tc-tzb-alt">Tezgâh ayarı: çevrimde {m.cevrimdeParca} parça</span></h3>
+      {m.cokluSayac && <p className="tc-tzb-eski tc-tzb-uyari-not"><Simge ad="alert" boyut="k" /><span>Bu tezgâh birden çok parça sayacı gönderiyor ve sayılacak olan seçilmedi; ilk sayaç sayılıyor. Makine eşleme sayfasından seçin.</span></p>}
       <Tablo etiket={`${m.cihazAdi} işleri`} sutunlar={sutunlar(m.cevrimdeParca)} satirlar={m.isler} satirAnahtari={(i) => i.baslangic} bosMesaj="Pencerede bu makinede terminalde açılmış iş yok." />
       <ProgramKullanimi m={m} />
     </section>

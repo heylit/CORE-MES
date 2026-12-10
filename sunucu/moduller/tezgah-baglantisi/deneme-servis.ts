@@ -17,9 +17,9 @@ import {
 } from './deneme-kurallar.ts';
 import type { AlarmOlayi, Aralik, Artis, CizgiParcasi, IsAraligi, IsSayimi, ProgramSurumu, SayimAni } from './deneme-kurallar.ts';
 import { pencereAraligi } from './deneme-kurallar.ts';
-import { eslemeOnerisi } from './kurallar.ts';
+import { cokluSayacMi, eslemeOnerisi } from './kurallar.ts';
 import type { TezgahOgesi } from './kurallar.ts';
-import { lsv2ListesiOku } from './servis.ts';
+import { lsv2ListesiOku, sayacDegisiminiIsle, sayacliOzet } from './servis.ts';
 import * as s from './sorgular.ts';
 
 // Deneme sayfası (kart 3811): yalnız kendi tablolarına yazar (eşleme ve deneme ayarları); başka modülleri disari.ts ile okur.
@@ -30,6 +30,7 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
   const lsv2 = new Set((await lsv2ListesiOku(db)).map((m) => m.cihazAdi.toLowerCase()));
   const adlar = await kisiAdlari(db, [...new Set([...eslemeler.values()].map((e) => e.degistirenKisiId))]);
   const cihazlar = [...new Set([...(await s.okumalar(db)).map((o) => o.cihazAdi), ...eslemeler.keys()])].sort((a, b) => a.localeCompare(b, 'tr'));
+  const adaylar = await s.sayacAdaylariGetir(db);
   return {
     makineler,
     cihazlar: cihazlar.map((cihazAdi) => {
@@ -44,21 +45,34 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
         alarmKaynagi: e?.alarmKaynagi ?? null,
         degistiren: e === undefined ? null : adlar.get(e.degistirenKisiId) ?? null,
         degisti: e?.degisti ?? null,
+        sayacAdaylari: adaylar.filter((a) => a.cihazAdi === cihazAdi).map(({ cihazAdi: _c, ...a }) => a),
+        sayacOgesi: e?.sayacOgesi ?? null,
+        cokluSayac: cokluSayacMi(adaylar.filter((a) => a.cihazAdi === cihazAdi), e?.sayacOgesi ?? null),
       };
     }),
   };
 }
 
 export async function eslemeKaydet(
-  db: Db, kullanici: Kullanici, cihazAdi: string, govde: { makineId: number | null; cevrimdeParca: number; durusEsigiDk: number },
+  db: Db, kullanici: Kullanici, cihazAdi: string, govde: { makineId: number | null; cevrimdeParca: number; durusEsigiDk: number; sayacOgesi?: string | null | undefined },
 ): Promise<TezgahEslemeCevabi> {
-  if (await s.okumaGetir(db, cihazAdi) === null) throw bulunamadi('Tezgâh bulunamadı.');
+  const okuma = await s.okumaGetir(db, cihazAdi);
+  if (okuma === null) throw bulunamadi('Tezgâh bulunamadı.');
+  if (govde.sayacOgesi != null && !(await s.sayacAdaylariGetir(db)).some((a) => a.cihazAdi === cihazAdi && a.kimlik === govde.sayacOgesi)) {
+    throw dogrulama('Bu tezgâhta böyle bir parça sayacı yok.', 'sayacOgesi');
+  }
   if (govde.makineId !== null) {
     if (!(await coreMakineleri(db, { pasiflerDahil: false })).some((m) => m.id === govde.makineId)) throw dogrulama('Makine bulunamadı ya da pasif.', 'makineId');
     const baska = await s.makineninEslemesi(db, govde.makineId);
     if (baska !== null && baska !== cihazAdi) throw dogrulama(`Bu makine ${baska} tezgâhına eşli.`, 'makineId');
   }
-  await s.eslemeYaz(db, cihazAdi, govde, kullanici.id);
+  await s.eslemeYaz(db, cihazAdi, { ...govde, sayacOgesi: govde.sayacOgesi }, kullanici.id);
+  // Seçim değiştiyse yeni öğenin son okunan değeri hemen taban olur: yoksa taban, öğenin bir sonraki değişimini yutardı (bir çevrim).
+  // Zaman son okumanınkidir ki sayaç satırları okuma sırasında kalsın.
+  if (govde.sayacOgesi !== undefined) {
+    const { ozet, secim } = await sayacliOzet(db, cihazAdi, okuma.ogeler);
+    await sayacDegisiminiIsle(db, cihazAdi, ozet, okuma.ogeler, new Date(okuma.okundu), secim);
+  }
   return esleme(db);
 }
 
@@ -83,6 +97,7 @@ interface Cihaz {
   cevrimdeParca: number;
   durusEsigiDk: number;
   alarmKaynagi: AlarmKaynagi | null;
+  cokluSayac: boolean;
 }
 
 interface Baglam {
@@ -130,7 +145,7 @@ async function cihazlariOku(db: Db): Promise<Cihaz[]> {
   const makine = new Map(e.makineler.map((m) => [m.id, m]));
   return e.cihazlar.map((c) => ({
     cihazAdi: c.cihazAdi, kaynak: c.kaynak, makine: c.makineId === null ? null : makine.get(c.makineId) ?? null, cevrimdeParca: c.cevrimdeParca, durusEsigiDk: c.durusEsigiDk,
-    alarmKaynagi: c.alarmKaynagi,
+    alarmKaynagi: c.alarmKaynagi, cokluSayac: c.cokluSayac,
   }));
 }
 
@@ -183,7 +198,7 @@ export async function sayim(db: Db, ad: DenemePenceresi, simdi = Date.now()): Pr
   return {
     pencere: b.pencere, eksikler,
     makineler: b.cihazlar.map((c) => ({
-      cihazAdi: c.cihazAdi, makine: c.makine, cevrimdeParca: c.cevrimdeParca,
+      cihazAdi: c.cihazAdi, makine: c.makine, cevrimdeParca: c.cevrimdeParca, cokluSayac: c.cokluSayac,
       isler: isSayimiOku(b, c).map(({ baslangic, bitis, uretimArtisSayisi: _u, ilkEslesme: _i, ...x }) => ({
         ...x, baslangic: iso(baslangic), bitis: bitis === null ? null : iso(bitis),
         farkYuzde: x.farkYuzde === null ? null : Math.round(x.farkYuzde * 10) / 10,

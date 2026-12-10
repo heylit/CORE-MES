@@ -27,3 +27,7 @@ export type GecisOlcutu = (typeof GECIS_OLCUTLERI)[number];
 // 4289 D3: Doğrudan kipte makinenin sayım yazımını bekleten neden (terminal durumu ve pano uyarısı).
 export const SAYIM_BEKLEMELERI = ['buyuk-fark', 'asim', 'kisi-yok', 'smartes', 'okuma-yok', 'sayac-sifirlandi', 'baska-makine', 'hata'] as const;
 export type SayimBeklemesi = (typeof SAYIM_BEKLEMELERI)[number];
+
+// 4347 D3: PartCount'un bu alt türleri adet değil hedef ya da kalan sayısıdır; sayılacak sayaç seçilmediyse atlanır, "birden çok sayaç"
+// uyarısında da sayılmaz.
+export const SAYILMAYAN_SAYAC_ALT_TURLERI = ['TARGET', 'REMAINING'] as const;
