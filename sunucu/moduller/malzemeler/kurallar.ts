@@ -626,6 +626,13 @@ export function kartZorunluAlanEksigi(
 const nm = (v: unknown): string => String(v ?? '').toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]/g, '');
 const anahtarSayisi = (v: unknown): string => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : '');
 const varMi = (v: unknown): boolean => v !== undefined && v !== null && v !== '' && v !== 0 && v !== false && !Number.isNaN(v);
+// 4351: kimlik alanı (resim no, müşteri, seri ...) normlanınca boşsa yoktur: "-", "—", "." gibi yer tutucu anahtar kurmaz (ekranın `_dolu`'su).
+const kimlikVar = (v: unknown): boolean => varMi(v) && nm(v) !== '';
+// Yer tutucu kimlikle eski kuralda kurulmuş anahtar: kayıtta korunmaz, kart kaydedildikçe temizlenir. Biçimler yukarıdaki
+// anahtarlardır, kimlik parçası boş: resim "MM|R||a", müşteri "YM|M|", ürün kodu "TM|marka|", seri "DB|marka|", plaka/şasi
+// "DB|P|" / "DB|S|". Gerçek resim no + boş revizyon ("YM|R|tr1|") kimliklidir, eşleşmez.
+const YER_TUTUCU_ANAHTAR = /^(?:(?:MM|YM)\|R\|\||(?:MM|YM)\|M\|$|(?:TM|DB)\|[^|]*\|$)/;
+export const yerTutucuAnahtarMi = (a: string | null): boolean => a !== null && YER_TUTUCU_ANAHTAR.test(a);
 export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null | undefined {
   const g = nesneMi(kayit['g']) ? kayit['g'] : {};
   if (tur === 'hammadde') {
@@ -641,8 +648,8 @@ export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null 
   }
   if (tur === 'yarimamul' || tur === 'mamul') {
     const on = tur === 'mamul' ? 'MM' : 'YM';
-    if (varMi(g['resim'])) return [on, 'R', nm(g['resim']), nm(varMi(g['rev']) ? g['rev'] : '')].join('|');
-    if (varMi(g['musteri'])) return [on, 'M', nm(g['musteri'])].join('|');
+    if (kimlikVar(g['resim'])) return [on, 'R', nm(g['resim']), nm(varMi(g['rev']) ? g['rev'] : '')].join('|');
+    if (kimlikVar(g['musteri'])) return [on, 'M', nm(g['musteri'])].join('|');
     return null;
   }
   if (tur === 'sarf') {
@@ -652,11 +659,11 @@ export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null 
     return `SF|${String(g['kat'])}|${imza}`;
   }
   if (tur === 'hizmet') return undefined;
-  if (tur === 'ticari_mal') return varMi(g['urunKodu']) ? ['TM', nm(varMi(g['marka']) ? g['marka'] : ''), nm(g['urunKodu'])].join('|') : null;
+  if (tur === 'ticari_mal') return kimlikVar(g['urunKodu']) ? ['TM', nm(varMi(g['marka']) ? g['marka'] : ''), nm(g['urunKodu'])].join('|') : null;
   if (tur === 'demirbas') {
-    if (varMi(g['seri'])) return ['DB', nm(varMi(g['marka']) ? g['marka'] : ''), nm(g['seri'])].join('|');
-    if (varMi(g['plaka'])) return `DB|P|${nm(g['plaka'])}`;
-    if (varMi(g['sasi'])) return `DB|S|${nm(g['sasi'])}`;
+    if (kimlikVar(g['seri'])) return ['DB', nm(varMi(g['marka']) ? g['marka'] : ''), nm(g['seri'])].join('|');
+    if (kimlikVar(g['plaka'])) return `DB|P|${nm(g['plaka'])}`;
+    if (kimlikVar(g['sasi'])) return `DB|S|${nm(g['sasi'])}`;
     return null;
   }
   return null;

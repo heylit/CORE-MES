@@ -2,7 +2,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { FAMS, FORMS, FORM_KELIME, KALITE_TAKMA, MA, ONAY, _hzIx, _hzIxSurum, _hzSurum, ayarla__hzIx, ayarla__hzIxSurum } from './durum.ts';
 import { _xlBos } from './excel.ts';
 import { _asc } from './kod-yapisi.ts';
-import { _gImza, _kim, _nm, benzerKartlar, onayDurum } from './onay.ts';
+import { _dolu, _gImza, _kim, _nm, benzerKartlar, onayDurum } from './onay.ts';
 import { stokOzeti__4 } from './operasyon.ts';
 import { grade, newDraft } from './taslak.ts';
 import { _katalog, hzImza } from './turler.ts';
@@ -252,9 +252,9 @@ export function kartAnahtari(d: Taslak): string {
         return ['HM', d.fam, gk, d.form, FORMS[d.form]!.dims.map(([k]) => _ak((d.dims || {})[k])).join('x'), _nm((d.opts || {}).durum || ''), _nm((d.opts || {}).yuzey || '')].join('|');
     }
     if (t === 'yarimamul' || t === 'mamul') {
-        if (g.resim)
+        if (_dolu(g.resim))
             return [t === 'mamul' ? 'MM' : 'YM', 'R', _nm(g.resim), _nm(g.rev || '')].join('|');
-        if (g.musteri)
+        if (_dolu(g.musteri))
             return [t === 'mamul' ? 'MM' : 'YM', 'M', _nm(g.musteri)].join('|');
         return '';
     }
@@ -266,13 +266,13 @@ export function kartAnahtari(d: Taslak): string {
     if (t === 'hizmet')
         return hzImza(d);
     if (t === 'ticari_mal')
-        return g.urunKodu ? ['TM', _nm(g.marka || ''), _nm(g.urunKodu)].join('|') : '';
+        return _dolu(g.urunKodu) ? ['TM', _nm(g.marka || ''), _nm(g.urunKodu)].join('|') : '';
     if (t === 'demirbas') {
-        if (g.seri)
+        if (_dolu(g.seri))
             return ['DB', _nm(g.marka || ''), _nm(g.seri)].join('|');
-        if (g.plaka)
+        if (_dolu(g.plaka))
             return 'DB|P|' + _nm(g.plaka);
-        if (g.sasi)
+        if (_dolu(g.sasi))
             return 'DB|S|' + _nm(g.sasi);
         return '';
     }

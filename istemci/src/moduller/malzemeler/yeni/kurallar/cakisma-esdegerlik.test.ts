@@ -3,7 +3,7 @@ import { ORNEK_AYAR } from '../ornek-veri.ts';
 import type { KartKaydi } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
-import { benzerKartlar, cakismaBosAlanlari, kuralBaglami, newDraft, type KuralBaglami } from './index.ts';
+import { benzerKartlar, cakismaBosAlanlari, kartAnahtari, kuralBaglami, mukerrerGruplari, newDraft, type KuralBaglami } from './index.ts';
 
 // 1879: ayarda çakışma alanı seçiliyken ekran ve sunucu aynı kartları "aynı" sayar. Aynı örnek tablosu sunucuda
 // `sunucu/moduller/malzemeler/cakisma-kurali.test.ts` içinde `katalogKuralAnahtari` ile sınanır; biri değişirse öteki de değişir.
@@ -59,4 +59,57 @@ describe('1879 çakışma kuralı, ekran tarafı', () => {
       expect(o.sonuc === 'denetimsiz' ? bos.length > 0 && !ayni : ayni === (o.sonuc === 'ayni') && bos.length === 0).toBe(true);
     });
   }
+});
+
+// 4351: varsayılan kuralda kimlik alanı (resim no, müşteri, ERP, seri ...) normlanınca boşsa yoktur. "-", "—", "." gibi yer tutucu iki
+// kartı "aynı" yapmaz; sıradaki kurala geçilir. Sunucu eşi `sunucu/moduller/malzemeler/kart-kurallari.test.ts` (4351).
+describe('4351 yer tutucu kimlik, ekran tarafı (varsayılan kural)', () => {
+  const YER_TUTUCULAR = ['-', '—', '.', ' ', '/ -'];
+  const MM = (g: Record<string, unknown>, ad: string, ek: Partial<KartKaydi> = {}): Kart => ({ tur: 'mamul', g, com: { ad } as KartKaydi['com'], ...ek });
+  const sonuc = (a: Kart, x: Kart) => { const b = baglam(a.tur, ['_varsayilan']); return benzerKartlar(kart(b, a, 'a'), [kart(b, x, 'x')], b); };
+
+  for (const y of YER_TUTUCULAR) {
+    test(`resim "${y}" ve aynı revizyon: aynı değil`, () => {
+      expect(sonuc(MM({ resim: y, rev: 'A' }, 'Deneme bir'), MM({ resim: y, rev: 'A' }, 'Deneme iki')).some((r) => r.seviye === 'ayni')).toBe(false);
+    });
+  }
+  test('resim yer tutucu, müşteri kodu aynı: müşteri koduyla aynı', () => {
+    const r = sonuc(MM({ resim: '-', rev: 'A', musteri: 'ORN-M 1' }, 'Deneme bir'), MM({ resim: '—', rev: 'B', musteri: 'orn-m1' }, 'Deneme iki'));
+    expect(r.map((x) => [x.seviye, x.neden])).toEqual([['ayni', 'Aynı müşteri parça no']]);
+  });
+  test('gerçek resim no ve revizyon aynı: aynı (değişmez)', () => {
+    const r = sonuc(MM({ resim: 'ORN-TR 9', rev: 'A' }, 'Deneme bir'), MM({ resim: 'orn-tr-9', rev: 'a' }, 'Deneme iki'));
+    expect(r.map((x) => [x.seviye, x.neden])).toEqual([['ayni', 'Aynı teknik resim ve revizyon']]);
+  });
+  test('yalnız revizyon aynı, resim no farklı: uyarı yok', () => {
+    expect(sonuc(MM({ resim: 'ORN-R1', rev: 'A' }, 'Deneme bir'), MM({ resim: 'ORN-R2', rev: 'A' }, 'Deneme iki'))).toEqual([]);
+  });
+  test('ERP kodu yer tutucu: "Aynı eski / ERP kodu" çıkmaz', () => {
+    const a = MM({ resim: 'ORN-R1' }, 'Deneme bir', { com: { ad: 'Deneme bir', eskiKod: '-' } as KartKaydi['com'] });
+    const x = MM({ resim: 'ORN-R2' }, 'Deneme iki', { com: { ad: 'Deneme iki', eskiKod: '—' } as KartKaydi['com'] });
+    expect(sonuc(a, x)).toEqual([]);
+  });
+  test('demirbaş seri yer tutucu ve aynı marka: aynı değil; plakaya geçilir', () => {
+    const DB = (g: Record<string, unknown>): Kart => ({ tur: 'demirbas', g: { kat: 'k1', marka: 'Deneme', ...g }, com: { ad: 'Deneme' } as KartKaydi['com'] });
+    expect(sonuc(DB({ seri: '-' }), DB({ seri: '.' })).some((r) => r.seviye === 'ayni')).toBe(false);
+    expect(sonuc(DB({ seri: '-', plaka: 'ORN 01' }), DB({ seri: '-', plaka: 'orn01' })).map((r) => r.neden)).toEqual(['Aynı plaka']);
+  });
+  test('Birleştir listesi yer tutuculu kartları gruplamaz', () => {
+    const b = baglam('mamul', ['_varsayilan']);
+    const l = [kart(b, MM({ resim: '-', rev: 'A' }, 'Deneme bir'), 'a'), kart(b, MM({ resim: '—', rev: 'A' }, 'Deneme iki'), 'x')];
+    expect(mukerrerGruplari(l, b)).toEqual([]);
+  });
+  test('ekran anahtarı sunucuyla aynı: yer tutucu anahtar kurmaz, harfli ya da rakamlı değer kimliktir', () => {
+    const b = baglam('mamul', ['_varsayilan']);
+    const k = (x: Kart) => kartAnahtari(kart(b, x, 'a'), b);
+    for (const y of YER_TUTUCULAR) {
+      expect(k(MM({ resim: y, rev: 'A' }, 'Deneme'))).toBe('');
+      expect(k(MM({ resim: y, rev: 'A', musteri: 'ORN-M 1' }, 'Deneme'))).toBe('MM|M|ornm1');
+      expect(k({ tur: 'ticari_mal', g: { urunKodu: y, marka: 'Deneme' }, com: { ad: 'Deneme' } as KartKaydi['com'] })).toBe('');
+      expect(k({ tur: 'demirbas', g: { seri: y, plaka: 'DENEME 01' }, com: { ad: 'Deneme' } as KartKaydi['com'] })).toBe('DB|P|deneme01');
+    }
+    expect(k(MM({ resim: 'N/A', rev: 'A' }, 'Deneme'))).toBe('MM|R|na|a');
+    expect(k(MM({ resim: '0', rev: 'A' }, 'Deneme'))).toBe('MM|R|0|a');
+    expect(k(MM({ resim: 'YOK', rev: 'A' }, 'Deneme'))).toBe('MM|R|yok|a');
+  });
 });
