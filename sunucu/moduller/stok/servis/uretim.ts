@@ -1223,6 +1223,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
 // ---- Hurdanın girdisi (kart G1) ---------------------------------------------------------------------------------------------------
 // Terminalde hurdaya ayrılan parçanın taşınan HM'si (reçetedeki adet miktarı, sağlam sayımdaki gibi yukarı yuvarlı) istasyondaki emrin
 // stoğundan FİRE ÇIKIŞI olarak düşer; HM serbestte kalmaz. Seçim (ayrılan statüden fire çıkışı) yalnız hurdaHmDus ve hurdaHmGeriAl'dadır.
+// 4369: önceki adımın parçası (tasinan) sağlam sayımdaki yerlerden düşer (istasyon, sonra tasinanEkKonumlari); ilk adım yalnız istasyon.
 // Yetmeyen varsa hurda yazılmaz (kart 3340); eksi fark (hurda geri alma) bu hurdanın fire çıkışlarını geri alır.
 // Parçanın HM'sinin arandığı statüler: önceki adımdan gelen statü, serbest, adım statüsü (ilk adımda önceki statü yoktur).
 export interface HurdaSayimiYansimasi {
@@ -1246,18 +1247,18 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   if (bilgi === null) return yok;
   const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: bilgi.opNo, uretimEmriId: g.uretimEmriId });
   // Hurdaya giden parçalar: dallı emirde (1348 a) birleştirmede her dalın parçası, öteki adımda taşınan; adımın statüsü yalnız taşınanındır.
-  const parcalar: { malzemeId: number; miktar: string; bolen?: number; statuler: (number | null)[]; oran?: GelenOrani }[] = [];
+  const parcalar: { malzemeId: number; miktar: string; bolen?: number; statuler: (number | null)[]; oran?: GelenOrani; tasinan: boolean }[] = [];
   const dalli = await dalliTasima(db, emir.malzemeNo, bilgi, g.uretimEmriId);
   if (dalli?.kaynak.tur === 'birlesme') {
-    for (const p of dalli.gelenler) parcalar.push({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: [p.statuId, null], oran: p.oran });
+    for (const p of dalli.gelenler) parcalar.push({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: [p.statuId, null], oran: p.oran, tasinan: true });
   } else if (dalli !== null) {
     const p = dalli.gelenler[0];
-    if (dalli.tasinan !== null) parcalar.push({ malzemeId: dalli.tasinan.malzemeNo, miktar: dalli.tasinan.miktar, bolen: dalli.tasinan.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { oran: p.oran } : {}) });
+    if (dalli.tasinan !== null) parcalar.push({ malzemeId: dalli.tasinan.malzemeNo, miktar: dalli.tasinan.miktar, bolen: dalli.tasinan.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { oran: p.oran } : {}), tasinan: dalli.kaynak.tur === 'oncul' });
   } else {
     const { oncekiOpNo, tasinan, cikti } = await adimTasinani(db, emir.malzemeNo, bilgi, g.uretimEmriId);
     const oncekiStatuId = oncekiOpNo === null || adimStatusu === null || (await cikti(oncekiOpNo)) !== null
       ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: oncekiOpNo, uretimEmriId: g.uretimEmriId });
-    if (tasinan !== null) parcalar.push({ malzemeId: tasinan.malzemeNo, miktar: tasinan.miktar, statuler: [oncekiStatuId, null, statuId] });
+    if (tasinan !== null) parcalar.push({ malzemeId: tasinan.malzemeNo, miktar: tasinan.miktar, statuler: [oncekiStatuId, null, statuId], tasinan: oncekiOpNo !== null });
   }
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
   const uyarilar = new Set<string>();
@@ -1278,7 +1279,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     if (miktar <= 0n) continue;
     const adaylar = havuzdan === null ? [...new Set(p.statuler)] : [havuz ?? null];
     await korumali(async () => {
-      if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar);
+      if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan);
       else await hurdaHmGeriAl(db, y, miktar);
     });
   }
@@ -1299,14 +1300,12 @@ async function hurdaElleMahsubuOku(
   const oncekiTasinan = birikimliMiktar(saglam + oncekiHurda, 0n, p.miktar, p.bolen, p.oran);
   return tasinanMahsubu({ istenen, elle, oncekiTasinan, ihtiyac });
 }
-async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari: readonly (number | null)[]): Promise<void> {
+async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari: readonly (number | null)[], tasinan: boolean): Promise<void> {
   let kalan = miktar;
   for (const statuId of statuAdaylari) {
     if (kalan <= 0n) break;
     const hak = await kullanilabilirStatu(db, y.malzemeId, statuId, y.uretimEmriId, kalan);
-    const kaynaklar = kartOnce((await sorgular.uretimGirdiKaynaklari(db, y.malzemeId, statuId, y.konumId, y.uretimEmriId, false, true, await emrinBirlesmisKollari(db, y.uretimEmriId)))
-      .filter((k) => k.konumId === y.konumId), y.kart);
-    for (const a of girdiSec(kaynaklar, kalan, hak)) {
+    for (const a of girdiSec(await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan), kalan, hak)) {
       const anahtar = { malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaliteDurumu: a.kaliteDurumu };
       await kilitliYeter(db, anahtar, a.miktar);
       await sorgular.hareketYaz(db, hareket({
@@ -1420,6 +1419,11 @@ export interface UretimYazimi {
 // 4248 STK-UA6 (4218 ek 2 a): önceki adımın parçası (tasinan) istasyondan sonra aynı emrin akıştan bırakıldığı ara alanlardan da düşülür;
 // ham madde ve ilk adım kuralı değişmez, iz yoksa yalnız istasyon (bugünkü davranış).
 async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, hak: bigint, tasinan = false) {
+  return girdiSec(await dusumAdaylari(db, y, malzemeId, statuId, tasinan), istenen, hak);
+}
+// Sağlam sarf ve hurda payı (4369) aynı yerlerden, aynı sırayla ve aynı kilitle seçer: istasyon, sonra taşınanın ek yerleri; kartın
+// partileri önce. Öncülün istasyonunda konum kilidi konumAdaylari'nda alınır.
+async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, tasinan: boolean) {
   const adaylar: Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>> = [];
   const ek = tasinan ? await tasinanEkKonumlari(db, y.uretimEmriId, y.isEmriId ?? null, y.konumId) : { konumlar: [], yalnizEmrinBiraktigi: new Set<number>() };
   // 4335: üste birleşmiş kolun ürettiği parça (kolun partisinde) üstün sarfında emrinki sayılır; açık kolunki sayılmaz.
@@ -1427,7 +1431,7 @@ async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, s
   for (const konumId of [y.konumId, ...ek.konumlar]) {
     adaylar.push(...await konumAdaylari(db, ek, konumId, malzemeId, statuId, y.uretimEmriId, true, kollar));
   }
-  return girdiSec(kartOnce(adaylar, y.kart), istenen, hak);
+  return kartOnce(adaylar, y.kart);
 }
 // Önceki adımın parçası için istasyondan sonra bakılan yerler: önce rota yerleri (4248 R: adımın giriş yeri, öncüllerin çıkış yeri;
 // yalnız istasyon ve ara alan), sonra emrin akıştan bırakıldığı ara alanlar (STK-UA6), en son çıkış yeri seçilmemiş öncülün istasyonu
