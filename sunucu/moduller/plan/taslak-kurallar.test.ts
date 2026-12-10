@@ -189,11 +189,11 @@ describe('3282 1d: ayar ve yön komutu', () => {
     const bos = yenidenPlanlaUygula(calisma({ locks: {} }), ['S1'], k, true);
     assert.ok(!('hata' in bos));
     assert.deepEqual((bos.deger as { bekleyen: { geri: unknown[]; kilitsiz?: boolean }[] }).bekleyen.map((b) => [b.geri, b.kilitsiz]), [[[], true]]);
-    // Kilit istenmediyse kilide dokunulmaz ve satır kilitsiz işaretlenmez.
+    // Kilit istenmediyse elle kilide dokunulmaz; satır yine kilitsizdir (4363: baştan kur bölgenin geçici kilidini her zaman düşürür).
     const dokunma = yenidenPlanlaUygula(c, ['S1'], k);
     assert.ok(!('hata' in dokunma));
     assert.deepEqual((dokunma.deger as typeof c).locks, c.locks);
-    assert.equal((dokunma.deger as { bekleyen: { kilitsiz?: boolean }[] }).bekleyen[0]!.kilitsiz, undefined);
+    assert.equal((dokunma.deger as { bekleyen: { kilitsiz?: boolean }[] }).bekleyen[0]!.kilitsiz, true);
     assert.equal(komutAdi({ tur: 'yeniden-planla', isler: ['*'], kilitKaldir: true }), 'Bütün plan baştan kurulacak; kilitler kalkar');
     // Komut yolu da aynı: taslak oynatması kilitKaldir'i taşır.
     const o = komutUygula(c, { tur: 'yeniden-planla', isler: ['S2'], kilitKaldir: true }, k, { tasima: (() => { throw new Error('kullanılmaz'); }) as never, planaAlma: (() => { throw new Error('kullanılmaz'); }) as never });

@@ -19,8 +19,11 @@ describe('plan (gerçek PostgreSQL): planı kur başlaması geçmiş işin sıra
     assert.ok(r.calisma, 'çalışma okunur');
     return { calisma: r.calisma as unknown as Calisma, surum: r.surum };
   };
+  // 4363: 3447 geride kaydırma ve 4 saat koruması eski gizli denge bölgesine (24 sa) dayanıyordu; bölge artık Dondurulmuş bölge
+  // ayarıdır (varsayılan 0). Bu testler bölgeyi 24 saat verir; 0 iken geride iş serbest dizilir, canlıya alma gerekçe isteyebilir (2529 a).
+  const DONDURMA = 24;
   const calismaKaydet = async (calisma: Calisma, beklenenSurum: number | null) =>
-    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: calisma, beklenenSurum })).kayit.surum;
+    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: { ...calisma, w: { ...(calisma['w'] as object | undefined), dondurma: DONDURMA } }, beklenenSurum })).kayit.surum;
   const planKur = async (surum: number) => {
     const { is } = await tamam<{ is: string }>(c.planlama, 'POST', '/plan/planlama-degerlendirmesi', { surum, istek: { tur: 'plan-kur' } });
     for (let i = 0; i < 600; i++) {
@@ -120,8 +123,11 @@ describe('plan (gerçek PostgreSQL): planı kur geride işi elle kilidin üstün
     assert.ok(r.calisma, 'çalışma okunur');
     return { calisma: r.calisma as unknown as Calisma, surum: r.surum };
   };
+  // 4363: 3447 geride kaydırma ve 4 saat koruması eski gizli denge bölgesine (24 sa) dayanıyordu; bölge artık Dondurulmuş bölge
+  // ayarıdır (varsayılan 0). Bu testler bölgeyi 24 saat verir; 0 iken geride iş serbest dizilir, canlıya alma gerekçe isteyebilir (2529 a).
+  const DONDURMA = 24;
   const calismaKaydet = async (calisma: Calisma, beklenenSurum: number | null) =>
-    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: calisma, beklenenSurum })).kayit.surum;
+    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: { ...calisma, w: { ...(calisma['w'] as object | undefined), dondurma: DONDURMA } }, beklenenSurum })).kayit.surum;
   const planKur = async (surum: number) => {
     const { is } = await tamam<{ is: string }>(c.planlama, 'POST', '/plan/planlama-degerlendirmesi', { surum, istek: { tur: 'plan-kur' } });
     for (let i = 0; i < 600; i++) {

@@ -23,7 +23,9 @@ const basladiMi = j => Object.values(S.plan.ops).some(r => r.job === j && (r.act
 const ymAnahtar = e => `${e.m}|${e.gun}|${e.vardiya}`;
 
 /* dondurma bölgesi (t-tekyer): bölgedeki işler bugünkü yerinde geçici kilitlenir. 4363: bölge planın "Dondurulmuş bölge" ayarıdır (w.dondurma,
-   saat; 0 bölge yok, 2529 a); ekranı olmayan plan dengesi (w.denge: 72/24/0 sa) okunmaz. */
+   saat; varsayılan 0, 0 bölge yok; kullanıcı kararı 10.12, 2529 a: canlıya alma 4 saat korumasında gerekçe isteyebilir); ekranı olmayan plan
+   dengesi (w.denge: 72/24/0 sa) okunmaz. Kişinin açık isteği (sıra, yön, baştan kur: kilitsiz satır) geçici kilidi o emirlerde düşürür;
+   motorun dondurma sınırı (frz) yine durur. */
 /** @param {MotorDurumu} [st] @param {boolean} [geriyiKaydir] */
 function dengeKilit(st, geriyiKaydir = false) {
   const u = Math.max(0, +st.w.dondurma || 0); if (!u || !S.plan) return st;

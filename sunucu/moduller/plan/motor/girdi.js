@@ -1211,7 +1211,7 @@ function yeniCalismaKur(kayit, kaynak, bugun) {
   tmiTabanKur(D, bugun);
   return {
     surum: 2, setId: 'tmi', D, down: [], ekMesai: [], locks: {}, pref: {},
-    w: { dondurma: 4, famK: 0.3, mat: 'karma', sure: 10 },
+    w: { dondurma: 0, famK: 0.3, mat: 'karma', sure: 10 },
     param: { tampon: false, tamponZ: 1.28, acilPay: 0.05, maxChg: 15, chgTL: 50, bolmeKip: 'otomatik', bolmeMin: 5, bolmeMaks: 3, bolmeEsik: 1000 }, kapali: YENI_CALISMA_KAPALI.slice(), kisitSurum: 2, bedel: null,
     olaylar: [], plan: null, dataVer: 1, senaryolar: [], canli: null, canliSurum: 0, tabanSurum: 0, iz: [], rrSavedAt: k && k.savedAt ? k.savedAt : 0,
   };

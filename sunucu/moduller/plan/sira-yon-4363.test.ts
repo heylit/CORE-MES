@@ -58,6 +58,8 @@ async function uygula(c: Record<string, unknown>, k: Kayit, isler: string[] | nu
   if (s.tur !== 'plan-uygula' && s.tur !== 'plan-kur') return assert.fail(s.tur);
   return { ops: s.plan['ops'] as Record<string, Is>, warn: (s.plan['warn'] ?? []) as { t: string; j?: string; txt: string }[], ms: Date.now() - t0 };
 }
+// Sıra ve yön komutu bekleyen satırı kilitsiz yazar (taslak-kurallar); dizme o emirlerde dondurma bölgesinin geçici kilidini tutmaz.
+const kilitsiz = (c: Record<string, unknown>, isler: string[]) => ({ ...c, bekleyen: [{ id: 'ORN-k', ne: 'Plan sırası değişti', ayrinti: '', kim: '', t: 1, isler, geri: [], kilitsiz: true }] });
 const sirasi = (ops: Record<string, Is>, m: string) => Object.values(ops).filter((r) => r.m === m).sort((a, b) => a.S - b.S).map((r) => r.job);
 const ilk = (ops: Record<string, Is>, job: string) => Math.min(...Object.values(ops).filter((r) => r.job === job).map((r) => r.S));
 const ops0 = (c: Record<string, unknown>) => (c['plan'] as { ops: Record<string, Is> }).ops;
@@ -69,21 +71,29 @@ describe('4363: elle sıra dizmeye girer', () => {
   test('T1: sıra O3 > O1, bütün plan yeniden dizilir: torna O3, O1, sonra listede olmayan O2', async () => {
     const c = planli(K3, { sira: ['O3', 'O1'] });
     assert.deepEqual(sirasi(ops0(c), '100'), ['O1', 'O2', 'O3'], 'kayıtlı plan kural sırasında');
-    const r = await uygula(c, K3, ['*']);
+    const r = await uygula(kilitsiz(c, ['*']), K3, ['*']);
     assert.deepEqual(sirasi(r.ops, '100'), ['O3', 'O1', 'O2']);
     assert.equal(r.warn.filter((w) => w.t === 'sira').length, 0, JSON.stringify(r.warn));
   });
 
   test('T2: yalnız sırası değişen emirler dizilir; donuk bölge (2 sa) dışındaki yakın iş eski 24 saatlik denge bölgesinde kilitli kalmaz', async () => {
     const c = planli(K3, { sira: ['O3', 'O2'], dondurma: 2 });
-    const r = await uygula(c, K3, ['O2', 'O3']);
+    const r = await uygula(kilitsiz(c, ['O2', 'O3']), K3, ['O2', 'O3']);
     assert.deepEqual(sirasi(r.ops, '100'), ['O1', 'O3', 'O2'], 'O1 donuk bölgede yerinde; O3 O2nin önüne geçer');
   });
 
   test('T8: dondurma bölgesi O2yi de kapsarsa O2 yerinde kalır (bölge kilitten bağımsız tutulur); ekranı olmayan w.denge etkisizdir', async () => {
     const c = planli(K3, { sira: ['O3', 'O2'], dondurma: 4, denge: 'otomatik' });
-    const r = await uygula(c, K3, ['O2', 'O3']);
+    const r = await uygula(kilitsiz(c, ['O2', 'O3']), K3, ['O2', 'O3']);
     assert.deepEqual(sirasi(r.ops, '100'), ['O1', 'O2', 'O3']);
+  });
+
+  test('T10: dondurulmuş bölge 0 (varsayılan) iken kişinin isteği olmayan dizmede de geçici kilit yoktur; 4 saatte bölge yakın işleri tutar', async () => {
+    const c = planli(K3, { sira: ['O3', 'O1'] });
+    assert.deepEqual(sirasi((await uygula(c, K3, ['*'])).ops, '100'), ['O3', 'O1', 'O2']);
+    const d = planli(K3, { sira: ['O3', 'O1'], dondurma: 4 });
+    const r = await uygula(d, K3, ['*']);
+    for (const id of ['O1.10', 'O2.10']) assert.equal(r.ops[id]!.S, ops0(d)[id]!.S, id);
   });
 
   test('T3: arama elle sırayı bozan adayı almaz (gecikmeyi düşürse de); sınırlı sürede biter', async () => {
@@ -91,7 +101,7 @@ describe('4363: elle sıra dizmeye girer', () => {
     const l = Array.from({ length: 6 }, (_, i) => emir(`E${String(i + 1)}`, '50', 3, `2026-10-${String(19 + i)}`));
     const K = kayit(l);
     const c = planli(K, { sira: l.map((e) => e.id).reverse(), sure: 2 });
-    const r = await uygula(c, K, ['*']);
+    const r = await uygula(kilitsiz(c, ['*']), K, ['*']);
     assert.deepEqual(sirasi(r.ops, '100'), ['E6', 'E5', 'E4', 'E3', 'E2', 'E1']);
     assert.ok(r.ms < 15_000, `${String(r.ms)} ms`);
   });
@@ -99,7 +109,7 @@ describe('4363: elle sıra dizmeye girer', () => {
   test('T9 (Test): geride kalan iş elle sırayla yeniden dizilince hiçbir iş şimdiden önce başlamaz; sıra tutulur', async () => {
     // Şimdi 09:00: O1 (08-10) geride. Sıra O3 > O1: O3 geride işin anahtarını alır, anahtar şimdiye çekilir (geçmişte sabit kalmaz).
     const c = planli(K3, { sira: ['O3', 'O1'] });
-    const r = await uygula(c, K3, ['*'], AN + 3_600_000);
+    const r = await uygula(kilitsiz(c, ['*']), K3, ['*'], AN + 3_600_000);
     assert.deepEqual(sirasi(r.ops, '100'), ['O3', 'O1', 'O2']);
     const simdi = ilk(ops0(c), 'O1') + 1;
     for (const x of Object.values(r.ops)) assert.ok(x.S >= simdi - 1e-6, `${x.job} ${String(x.S)} >= ${String(simdi)}`);
@@ -109,7 +119,7 @@ describe('4363: elle sıra dizmeye girer', () => {
     // O9: freze 2 x 120 dk sonra torna. Sıra O9 > O1, ama O9 tornaya 4 saat sonra hazır; O1 tornada önce başlar.
     // (Değişikliği uygula kayıtlı planın sırasını izler: orada sıra kesindir, tezgâh öncülü bekler.)
     const K = kayit([emir('O1', '50', 2, '2026-10-20'), emir('O9', '51', 2, '2026-10-22')]);
-    const c = planli(K, { sira: ['O9', 'O1'] });
+    const c = { ...planli(K, { sira: ['O9', 'O1'] }), plan: null };
     const r = await uygula(c, K, null);
     assert.deepEqual(sirasi(r.ops, '100'), ['O1', 'O9']);
     const u = r.warn.find((w) => w.t === 'sira' && w.j === 'O9');

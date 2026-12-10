@@ -159,7 +159,7 @@ describe('3282 1c: başlamış ya da kilitli emir', () => {
     assert.deepEqual([...e.warn.filter((x) => x.t === 'geri').map((x) => x.txt)], ['S1: başlamış ya da kilitli adımı olduğu için geriye planlanmadı']);
   });
 
-  test('4363: denge bölgesinin geçici kilidi emri durdurur ama dondurulmuş bölge olarak söylenir; dizmenin yerinde kilidi sessizdir', () => {
+  test('4363: dondurma bölgesinin geçici kilidi emri durdurur ve söylenir; dizmenin yerinde kilidi sessizdir', () => {
     const m = motor();
     const gecici = coz(m, durum(m, [S1], { yon: 'geri' }, { locks: { 'S1.10': { m: 'T1', S: 10, gecici: 1 } } }));
     assert.deepEqual([...gecici.e.warn.filter((x) => x.t === 'geri').map((x) => x.txt)], ['S1: dondurulmuş bölgede adımı olduğu için geriye planlanmadı']);

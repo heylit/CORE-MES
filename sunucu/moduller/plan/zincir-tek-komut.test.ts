@@ -20,8 +20,11 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     assert.ok(r.calisma, 'çalışma okunur');
     return { calisma: r.calisma as unknown as Calisma, surum: r.surum };
   };
+  // 4363: bu dosyanın canlı zinciri eski gizli denge bölgesine (24 sa, geçici kilit) göre yazıldı; bölge artık Dondurulmuş bölge
+  // ayarıdır (varsayılan 0), testler aynı koşulu ayarla açıkça verir.
+  const DONDURMA = 24;
   const calismaKaydet = async (calisma: Calisma, beklenenSurum: number | null) =>
-    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: calisma, beklenenSurum })).kayit.surum;
+    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: { ...calisma, w: { ...(calisma['w'] as object | undefined), dondurma: DONDURMA } }, beklenenSurum })).kayit.surum;
   // Ekranın iki adımı (463 a): başlatma iş kimliği verir, sonuç kimlikle beklenir.
   const planKur = async (surum: number) => {
     const { is } = await tamam<{ is: string }>(c.planlama, 'POST', '/plan/planlama-degerlendirmesi', { surum, istek: { tur: 'plan-kur' } });

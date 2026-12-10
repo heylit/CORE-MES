@@ -340,8 +340,8 @@ function compile(st){olcekKur(st.w);
      saatinde geriye, fason süresi takvim saatiyle sayılır. Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
      En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da elle kilitli adımı olan emir
      geciktirilmez: kalan adımları yarım işi bekletir; plan bunu söyler (4363). Dondurulmuş bölgede adımı olan emir de öyledir (248 a, 2529 a):
-     bölgenin geçici kilidi (dengeKilit) ya da kayıtlı planı çözen hesabın verdiği st.donukEmir. Dizmenin istenmeyen emri yerinde tuttuğu
-     kilit (yerinde) emri sessizce oynatmaz. */
+     kayıtlı planı çözen hesabın verdiği st.donukEmir ya da bölgenin geçici kilidi (dengeKilit); kişinin yön isteği (kilitsiz satır) geçici
+     kilidi düşürür. Dizmenin istenmeyen emri yerinde tuttuğu kilit (yerinde) emri sessizce oynatmaz. */
   const geriT=Math.max(0,Math.min(30,+st.w.geriTampon||0))*24;
   for(const jid in jobs){const j=jobs[jid];if(j.due==null||(j.yon==='geri'||j.yon==='ileri'?j.yon:st.w.yon)!=='geri')continue;
     const L=st.locks||{};
