@@ -231,6 +231,12 @@ describe('4282 üst kayıt: kapanış, görünen durum, birleşme, sipariş aded
     assert.equal(await adet(), '30', 'eski bölme (6 + 4) ve dağıtım (0 + 10 + 10)');
     await tx((db) => adimliIptal(db, kim('planlama'), c.govde.altEmirIdleri[0]!));
     assert.equal(await adet(), '20', 'iptal edilen parti sayılmaz');
+    // 4370 (Risk k2): kaleme bağlı adet aynı ölçüdür, telafi ve rework sayılmaz.
+    const gelirAdedi = async (): Promise<string | undefined> => (await tx((db) => s.satirlarinGelirAdetleri(db, [satirId])))[0]?.adet;
+    assert.equal(await gelirAdedi(), '20');
+    await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [c.govde.altEmirIdleri[1]!]);
+    assert.equal(await gelirAdedi(), '10', 'rework sayılmaz');
+    assert.equal(await adet(), '20', 'açılış önerisinin ölçüsü değişmez');
   });
 
   test('Risk p5: dağıtılmış emrin partisinden kol ayrılıp katılınca ve hatalı parça kolu açılınca sipariş satırının açık adedi değişmez', async () => {

@@ -29,6 +29,7 @@ export {
 } from './sorgular/ust-emir/sorgular.ts';
 // 4298: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { kontrolModeliGetir } from './sorgular/ust-emir/sorgular.ts';
+export { satirlarinGelirAdetleri } from './sorgular/ust-emir/sorgular.ts';
 export { kokunTelafileri, telafiKoku, telafiSayimi, type TelafiEmriSatiri, type TelafiSayimi } from './sorgular/telafi/sorgular.ts';
 export {
   type IsEmriSatiri, isEmirleriGetir, isEmirleriBul, isEmriBul, isEmriAyrimBilgileri, isEmriVarliklari, type AcikIsEmri, acikIsEmirleri, acikIsEmri, type PlanEmriBilgisi,

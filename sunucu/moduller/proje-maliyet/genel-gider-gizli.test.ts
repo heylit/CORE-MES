@@ -98,7 +98,8 @@ describe('2663 genel gider gizli maskesi', () => {
   test('alan listesi sözleşmeyle bağlı: cevaba yeni alan eklenirse bu test maske kararını ister', () => {
     const bilinen = ['proje', 'siparis', 'fiyatGorunur', 'bugun', 'gelir', 'kurFarki', 'butce', 'hedef', 'plan', 'gerceklesen', 'bugunePlan', 'kalanPlan',
       'sapma', 'katkiPayi', 'katkiOrani', 'planlananKatkiOrani', 'karRiski', 'kalemler', 'haftalar', 'sapanIsEmirleri', 'eksikKalemler', 'eksikler',
-      'genelGiderGizli', 'ozet', 'fiyatsizMalzemeler', 'telafi'];
+      // 4370: fazlaAdet adettir, gizli ayın tutarı değildir; maskelenmez.
+      'genelGiderGizli', 'ozet', 'fiyatsizMalzemeler', 'telafi', 'fazlaAdet'];
     assert.deepEqual(Object.keys(projeMaliyetCevabi.shape).sort(), [...bilinen].sort());
   });
 
