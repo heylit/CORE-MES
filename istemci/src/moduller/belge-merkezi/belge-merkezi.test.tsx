@@ -957,6 +957,78 @@ describe('cizimler malzeme kartında 3B model (3028 b)', () => {
   });
 });
 
+describe('cizimler malzeme resmini yeniden üretme (4365)', () => {
+  const REV = AYRINTI.revizyonlar[0]!;
+  const belgeler = (ek: Partial<typeof REV>, tur: '3b-model' | 'teknik-resim' = '3b-model'): MalzemeBelgeleriCevabi => ({
+    belgeler: [{ id: 9, ad: 'Deneme braket', tur, resimNo: null, surum: 4, kapak: true, revizyonlar: [{ ...REV, id: 90, durum: 'yayinda', dosyaTuru: 'step', dosyaAdi: 'braket.step', onizlemeKareSayisi: 8, ...ek }] }],
+    oneriler: [], kucukResim: { hedefId: 41, belgeId: 9, revizyonId: 90, harf: 'A', kareSayisi: 8, revUyumu: null }, kartRevizyon: '00',
+  });
+  const HEPSI = ['malzemeler.yaz', 'belge-merkezi.yayinla', 'sayfa.cizimler'];
+  const DUGME = 'Deneme braket için küçük resmi yeniden üret';
+  function paneliAc(islemler: string[], govde: MalzemeBelgeleriCevabi) {
+    const yazilar: { yol: string; govde: unknown }[] = [];
+    const okunan: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      const yol = adres.replace('/api', '');
+      const govdeMetni = typeof secenek?.body === 'string' ? secenek.body : null;
+      if (secenek?.method === 'POST') yazilar.push({ yol, govde: govdeMetni === null ? null : JSON.parse(govdeMetni) });
+      if (yol === '/oturum') return json(200, { kullanici: { id: 4, ad: 'Deneme Kişi', islemler } } as OturumCevabi);
+      if (yol === '/cizimler/malzemeler/41/belgeler') return json(200, govde);
+      if (yol === '/cizimler/9/revizyonlar/90/dosya') { okunan.push(yol); return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: (JSON.parse(govdeMetni ?? '{}') as { ozetler?: string[] }).ozetler ?? [] });
+      if (yol.startsWith('/dosyalar/')) return json(200, { tamam: true });
+      if (yol === '/cizimler/malzemeler/41/belgeler/9/revizyonlar/90/onizleme') return json(200, govde);
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+    }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ResimPaneli malzemeNo={41} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+    return { yazilar, okunan };
+  }
+  beforeEach(() => {
+    onizlemeKareleri.mockReset();
+    onizlemeKareleri.mockResolvedValue([0, 1, 2].map((i) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, i])));
+    vi.stubGlobal('WebGLRenderingContext', class {});
+  });
+  afterEach(cleanup);
+
+  it('yayınlayabilen kişi karesi olan yayındaki 3B modelin resmini yeniden üretir: dosya okunur, yeni kareler önizleme ucuna yazılır, resim yeniden istenir', async () => {
+    const { yazilar, okunan } = paneliAc(HEPSI, belgeler({}));
+    expect((await screen.findByRole('img', { name: 'Malzeme resmi' })).getAttribute('src')).toBe('/api/cizimler/kucuk-resim/90/0');
+    fireEvent.click(await screen.findByRole('button', { name: DUGME }));
+    await waitFor(() => expect(yazilar.some((y) => y.yol.endsWith('/onizleme'))).toBe(true));
+    expect(okunan).toEqual(['/cizimler/9/revizyonlar/90/dosya']);
+    expect(onizlemeKareleri).toHaveBeenCalledTimes(1);
+    expect(onizlemeKareleri.mock.calls[0]![1]).toBe('step');
+    const yazi = yazilar.find((y) => y.yol === '/cizimler/malzemeler/41/belgeler/9/revizyonlar/90/onizleme')!;
+    expect((yazi.govde as { kareler: { kare: number }[] }).kareler.map((k) => k.kare)).toEqual([0, 1, 2]);
+    expect(await screen.findByText('Küçük resim yeniden üretildi.')).toBeTruthy();
+    // Adres aynı kalsa tarayıcı aynı sayfada eski kareyi gösterirdi.
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Malzeme resmi' }).getAttribute('src')).toBe('/api/cizimler/kucuk-resim/90/0?yenileme=1'));
+  });
+
+  it('düğme yalnız yayınlayabilen ve çizim merkezini gören kişide, yalnız karesi olan yayındaki 3B modelde çıkar', async () => {
+    paneliAc(['malzemeler.yaz', 'sayfa.cizimler'], belgeler({}));
+    expect(await screen.findByText('Deneme braket')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+    cleanup();
+    paneliAc(['malzemeler.yaz', 'belge-merkezi.yayinla'], belgeler({}));
+    expect(await screen.findByText('Deneme braket')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+    cleanup();
+    paneliAc(HEPSI, belgeler({ onizlemeKareSayisi: 0 }));
+    expect(await screen.findByRole('button', { name: 'Deneme braket için küçük resim üret' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+    cleanup();
+    paneliAc(HEPSI, belgeler({ durum: 'taslak' }));
+    expect(await screen.findByText('Deneme braket')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+    cleanup();
+    paneliAc(HEPSI, belgeler({ dosyaTuru: 'pdf', dosyaAdi: 'braket.pdf', onizlemeKareSayisi: 1 }, 'teknik-resim'));
+    expect(await screen.findByText('Deneme braket')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+  });
+});
+
 describe('cizimler malzeme kartında ECO bekleyen teknik resim taslağı (3937-1 a)', () => {
   const REV = AYRINTI.revizyonlar[0]!;
   it('yayındaki teknik resmin yanında taslak "ECO bekliyor" rozetiyle görünür; taslak yoksa rozet yok', async () => {
