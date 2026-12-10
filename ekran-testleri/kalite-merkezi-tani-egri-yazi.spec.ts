@@ -101,3 +101,33 @@ test('dikey ölçünün çevresi çerçevelenince bölge okuması ölçüyü oku
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });
+
+// 4346 D3b: istifli tolerans (ölçü sayısı ve sağında üst üste iki küçük sapma) bölgede ayrı kırpılıp okunur; bütün bölge tek seferde
+// okununca küçük satırlar karışıyor ya da düşüyordu.
+test('istifli toleranslı ölçünün çevresi çerçevelenince sapmalar ayrı okunur', async ({ page, ac, ag }, bilgi) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1200, 'bölge sürükleme masaüstü işi; okuma genişlikten bağımsız');
+  test.setTimeout(120_000);
+  // Sapmalar ölçünün yarı boyunda; bu düzende bütün bölge okuması sapmaları tek sözcük okuyordu ("3-1").
+  const boy = 2048 / 150, kucuk = 0.5, x0 = 450, y0 = 300, sag = x0 + boy * 1.6;
+  await sahte(page, egriYaziliPdf([[x0, y0, '20'], [sag, y0 + boy * 0.4, '+0.1', false, kucuk], [sag, y0 - boy * 0.1, '-0.05', false, kucuk],
+    [450, 200, 'R5'], [450, 400, '24.5'], [600, 300, '(1.5)', true]], ['40 20 762 555 re S'], 15));
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await expect(oneriler).toBeVisible({ timeout: 90_000 });
+  await oneriler.getByRole('button', { name: 'Kapat' }).click();
+  await page.getByRole('button', { name: /Bölge oku/ }).first().click();
+  await expect(page.getByText('Okunacak ölçüyü parmağınla çerçeve içine al')).toBeVisible();
+  const b = await page.locator('img.tc-ay5-pdf').boundingBox();
+  if (!b) throw new Error('resim yok');
+  const k = Math.min(b.width / 842, b.height / 595), ox = b.x + (b.width - 842 * k) / 2, oy = b.y + (b.height - 595 * k) / 2;
+  const ekran = (x: number, y: number) => [ox + x * k, oy + (595 - y) * k] as const;
+  const [ax, ay] = ekran(x0 - boy * 0.4, y0 + boy * 1.3), [bx, by] = ekran(sag + boy * 2.6, y0 - boy * 0.55);
+  await page.mouse.move(ax, ay); await page.mouse.down();
+  await page.mouse.move((ax + bx) / 2, (ay + by) / 2, { steps: 4 }); await page.mouse.move(bx, by, { steps: 4 }); await page.mouse.up();
+  const yeni = page.getByRole('dialog', { name: 'Yeni kontrol noktası' });
+  await expect(yeni).toBeVisible({ timeout: 60_000 });
+  expect(await yeni.locator('input').evaluateAll((l) => l.map((e) => (e as HTMLInputElement).value))).toContain('20 +0.1/-0.05');
+  await page.screenshot({ path: bilgi.outputPath('bolge-istif.png') });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
+});
