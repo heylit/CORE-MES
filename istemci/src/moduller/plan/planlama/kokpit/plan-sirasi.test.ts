@@ -86,6 +86,8 @@ describe('plan sırası: taşıma komutu', () => {
   it('seçilenleri başa al; elle sırayı kaldır', () => {
     expect(basaAl(sk(), ISLER, new Set(['sp:2', 'sp:1']))).toEqual({ sira: ['A2', 'A1', 'B1'], isler: ['C1', 'A2', 'A1', 'B1'] });
     expect(basaAl(sk(['B1']), ISLER, new Set(['sp:2']))).toBeNull();
+    // Test 4361: elle sırada önde duran seçilmemiş sipariş, seçilenin arkasına geçer.
+    expect(basaAl(sk(['C1']), ISLER, new Set(['sp:1']))?.sira).toEqual(['A2', 'A1', 'C1']);
     expect(elleSirayiKaldir(sk(['B1', 'C1']), ISLER)).toEqual({ sira: [], isler: ['B1', 'C1'] });
     expect(elleSirayiKaldir(sk(), ISLER)).toBeNull();
   });
