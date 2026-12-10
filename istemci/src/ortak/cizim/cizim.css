@@ -234,6 +234,8 @@
 .tc-ay5-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-ay5-dugmeler > * { flex: 1; }
 .tc-ay5-high { --r: var(--run); } .tc-ay5-mid { --r: var(--hold); } .tc-ay5-low { --r: var(--stop); }
+/* Öneri penceresinin uyarı bandı sıkı: dar ekranda listenin yerini yemez. */
+.tc-ay5-oneriler .tc-bant { flex: none; padding: var(--b-1) var(--b-2); font-size: var(--yazi-xs); }
 .tc-ay5-seviyeler { display: flex; flex-wrap: wrap; gap: var(--b-2); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ay5-seviyeler span, .tc-ay5-grup-ust { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-ay5-seviyeler i, .tc-ay5-grup-ust i { inline-size: var(--nokta); block-size: var(--nokta); border-radius: var(--yari-tam); background: var(--r); }

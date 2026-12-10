@@ -3,6 +3,7 @@ import { pdfjs, pdfWasmAdresi, type PdfKitapligi } from './kitaplik.ts';
 import type { OkumaAyari } from './kurallar.ts';
 import { komutlardanAltYollar, type AltYol } from './glif.ts';
 import type { MetinOgesi } from './okuma.ts';
+import { yorumOgeleri, type PdfYorumu } from './yorum.ts';
 import { gorunus, renklendirPiksel, type RenkAyari } from '#paylasilan/pdf-renk.ts';
 
 // PDF: sayfayı vektörden çiz, metin katmanını oku, görüntüyü temaya göre renklendir (pdf.ts). Tarayıcı tuvali gerekir.
@@ -42,7 +43,7 @@ function tuval(w: number, h: number): { cv: HTMLCanvasElement; ctx: CanvasRender
   return { cv, ctx };
 }
 
-export interface PdfSayfasi { w: number; h: number; img: ImageData; items: MetinOgesi[]; pages: number; scale: number; junk: boolean }
+export interface PdfSayfasi { w: number; h: number; img: ImageData; items: MetinOgesi[]; yorumlar: MetinOgesi[]; pages: number; scale: number; junk: boolean }
 
 export async function pdfCiz(pdf: PdfBelgesi, n: number, cfg: Pick<OkumaAyari, 'res'> | null): Promise<PdfSayfasi & { ms: number }> {
   const page: PDFPageProxy = await pdf.getPage(n);
@@ -72,8 +73,11 @@ export async function pdfCiz(pdf: PdfBelgesi, n: number, cfg: Pick<OkumaAyari, '
   }
   // Okunabilir metin oranı: Type3 ya da ToUnicode'suz fontlar çöp karakter verir.
   const good = items.filter((o) => /[0-9A-Za-zÇĞİÖŞÜçğıöşüØ±°]/.test(o.s)).length;
+  // Yorum katmanı (4346) metin katmanından ayrı tutulur: metinsiz (eğri yazılı) PDF kararını değiştirmez.
+  let yorumlar: MetinOgesi[] = [];
+  try { yorumlar = yorumOgeleri(await page.getAnnotations({ intent: 'display' }) as PdfYorumu[], vp.transform); } catch (e) { console.warn('PDF yorumları okunamadı', e); }
   page.cleanup();
-  return { w: cv.width, h: cv.height, img, items, pages: pdf.numPages, scale, junk: items.length > 20 && good / items.length < 0.5, ms };
+  return { w: cv.width, h: cv.height, img, items, yorumlar, pages: pdf.numPages, scale, junk: items.length > 20 && good / items.length < 0.5, ms };
 }
 
 // Yalnız görüntü: verilen ölçekte sayfa (ekran çözünürlüğünde net önizleme için).

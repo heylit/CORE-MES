@@ -93,7 +93,8 @@ function yazitipiOku(): Yazitipi {
 // Yazı boyu em'in 10·m'de biri (m tek): harf içi koordinatlar 0.1 pt ızgarasında yarım adım sınırına düşmez, aynı harfin imzası her yerde
 // aynıdır. Dikey yazı aşağıdan yukarı okunur.
 export type EgriYazi = readonly [x: number, y: number, metin: string, dikey?: boolean];
-export function egriYaziliPdf(yazilar: readonly EgriYazi[], cizgiler: readonly string[], m = 25): Buffer {
+// yorumlar: serbest metin yorumu (FreeText) kutusu ve metni; eğri yazılı resme sonradan yazılmış ölçü gibi.
+export function egriYaziliPdf(yazilar: readonly EgriYazi[], cizgiler: readonly string[], m = 25, yorumlar: readonly [readonly number[], string][] = []): Buffer {
   const y = yazitipiOku(), k = 1 / (10 * m), harfler = [...new Set(yazilar.flatMap(([, , s]) => [...s]))].filter((c) => c !== ' ');
   const ad = (c: string) => 'G' + String(c.codePointAt(0));
   const akis: string[] = ['0.4 w', ...cizgiler];
@@ -109,9 +110,11 @@ export function egriYaziliPdf(yazilar: readonly EgriYazi[], cizgiler: readonly s
   const govde = akis.join('\n');
   const nesneler: string[] = [
     '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    `<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<<${harfler.map((c, i) => `/${ad(c)} ${String(5 + i)} 0 R`).join('')}>>>>/Contents 4 0 R>>`,
+    `<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<<${harfler.map((c, i) => `/${ad(c)} ${String(5 + i)} 0 R`).join('')}>>>>/Contents 4 0 R${
+      yorumlar.length ? `/Annots[${yorumlar.map((_, i) => `${String(5 + harfler.length + i)} 0 R`).join(' ')}]` : ''}>>`,
     `<</Length ${String(govde.length)}>>stream\n${govde}\nendstream`,
     ...harfler.map((c) => { const g = `${y.harf.get(c)!.yol} f`; return `<</Type/XObject/Subtype/Form/BBox[-200 -500 2200 2200]/Matrix[${String(k)} 0 0 ${String(k)} 0 0]/Length ${String(g.length)}>>stream\n${g}\nendstream`; }),
+    ...yorumlar.map(([r, t]) => `<</Type/Annot/Subtype/FreeText/Rect[${r.join(' ')}]/Contents(${t.replace(/[\\()]/g, (c) => '\\' + c)})/DA(/Helv 10 Tf 0 g)/F 4>>`),
   ];
   let s = '%PDF-1.4\n'; const yer: number[] = [];
   nesneler.forEach((n, i) => { yer.push(s.length); s += `${String(i + 1)} 0 obj\n${n}\nendobj\n`; });

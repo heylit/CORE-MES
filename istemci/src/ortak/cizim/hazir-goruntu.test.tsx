@@ -18,7 +18,7 @@ const { TeknikResim } = await import('./TeknikResim.tsx');
 
 function sayfa() {
   const W = 40, H = 20, data = new Uint8ClampedArray(W * H * 4).fill(255);
-  return { w: W, h: H, img: { data, width: W, height: H }, items: [], pages: 1, scale: 1, junk: false, ms: 1 };
+  return { w: W, h: H, img: { data, width: W, height: H }, items: [], yorumlar: [], pages: 1, scale: 1, junk: false, ms: 1 };
 }
 
 const kontrol = (hazirGoruntu: TeknikResimKontrolu['hazirGoruntu'], ad: string): TeknikResimKontrolu => ({

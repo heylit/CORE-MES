@@ -14,10 +14,12 @@ export function sayfaKaydi(R: PdfSayfasi & { ms: number }, ayar: OkumaAyari, sif
   const ink = murekkep(R.img);
   const textless = R.items.length < 8 || R.junk, cls = AKTol.detectClass(R.items.map((o) => o.s).join(' '));
   const t1 = performance.now();
-  const dims: OlcuListesi = textless ? [] : olcuOnerileri(R.items, cls, { w: R.w, h: R.h, ink, ex: ayar.ex, auto: ayar.auto, diag: tani });
+  // Yorum yazıları (4346) metinsiz sayfada da okunur; görüntüden okuma onları maskeler, aynı ölçü iki kez gelmez.
+  const okunan = textless ? R.yorumlar : [...R.items, ...R.yorumlar];
+  const dims: OlcuListesi = okunan.length ? olcuOnerileri(okunan, cls, { w: R.w, h: R.h, ink, ex: ayar.ex, auto: ayar.auto, diag: tani }) : [];
   const tDims = performance.now() - t1;
   return {
-    w: R.w, h: R.h, pages: R.pages, scale: R.scale, items: R.items, junk: R.junk, textless, cls, dims, ...(dims.stats ? { stats: dims.stats } : {}),
+    w: R.w, h: R.h, pages: R.pages, scale: R.scale, items: R.items, yorumlar: R.yorumlar, junk: R.junk, textless, cls, dims, ...(dims.stats ? { stats: dims.stats } : {}),
     ...(dims.diag ? { diag: dims.diag } : {}), ink, png: {}, enc: sifreli, ms: { render: Math.round(R.ms), dims: Math.round(tDims) },
   };
 }

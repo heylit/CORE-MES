@@ -139,6 +139,6 @@ export function glifleOku<T extends MetinOgesi>(ogeler: readonly T[], yollar: re
     // Harf harf eşleşen sözcükte OCR'ın rakamı rakam ya da tolerans işareti dışında bir harfe dönmez: ölçünün değeri kaybolurdu
     // ("±02," -> "±0.,"). "±" çoğu kez "1" okunur ("10.1" -> "+0.1" kalır).
     if (h.length === t.length && t.some((c, i) => /\d/.test(c) && !/[\d+±-]/.test(g[i]!))) return o;
-    return harfleri(s).join('') === t.join('') ? o : { ...o, s, conf: Math.max(o.conf ?? 0, 90) };
+    return harfleri(s).join('') === t.join('') ? o : { ...o, s, conf: Math.max(o.conf ?? 0, 90), glif: true };
   });
 }
