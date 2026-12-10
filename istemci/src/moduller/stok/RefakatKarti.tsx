@@ -4,13 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import type {
   RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartileriCevabi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
 import { useAcilanKartBasimi } from './kart-bildirimi.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { receteDisiMi } from './KartsizTeslim.tsx';
 import './stok.css';
 
 // Refakat partisi (kart #123): depo lotu okutup emre ayırınca kart basılır; teslim kartla yapılır, alan kartı okutur.
@@ -79,9 +80,14 @@ function AltPartiKartiAc({ r, ac }: { r: RefakatPartisi; ac: (id: number) => voi
 function LotaBagla({ r, bagladi }: { r: RefakatPartisi; bagladi: (id: number) => void }) {
   const [kod, setKod] = useState('');
   const [sonuc, setSonuc] = useState<RefakatLotaBaglaCevabi | null>(null);
+  const { bildir } = useBildirim();
+  // 4348 A1: reçete dışı lot uyarısı bildirimde söylenir; kart sayfası bağlanınca bu bölümü kapatır, satır içi uyarı görünmezdi.
   const komut = useStokKomutu((g: RefakatLotaBaglaGovdesi) => korumaliPost<RefakatLotaBaglaCevabi>(`/stok/refakat-partileri/${r.id}/lota-bagla`, g).then((c) => {
-    setSonuc(c); setKod(''); bagladi(c.refakat.id); return c;
-  }), 'Lota bağlandı.');
+    setSonuc(c); setKod('');
+    if (c.uyari === undefined) bildir('tamam', 'Lota bağlandı.');
+    else bildir('uyari', `${c.uyari} Lota bağlandı; iz kaydedildi.`, { sure: 10_000 });
+    bagladi(c.refakat.id); return c;
+  }), null);
   return (
     <section className="tc-stok-form" aria-label="Lota bağla">
       <h3 className="tc-stok-alt-baslik">Lota bağla</h3>
@@ -238,16 +244,18 @@ export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: s
     kapat();
     return c;
   }, sepetten ? (basim.yazici !== null ? 'Refakat kartı açıldı, yazıcıya gönderildi.' : "Refakat kartı açıldı; bu cihazda varsayılan yazıcı yok, kartı Etiket Merkezi'nden basın.") : 'Refakat kartı hazır.');
+  // 4348 A1: reçete dışı lot uyarısında ana düğme "Yine de aç" olur ve onayla yinelenir (onay izde kalır); emir değişince uyarı silinir.
+  const receteDisi = ac.komut.isError && receteDisiMi(ac.komut.error);
   if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={kapat} />;
   return (
     <Pencere acik kapat={kapat} baslik={sepetten ? 'Refakat kartına dönüştür' : 'Refakat kartına geç'} tur="yan"
-      alt={<Dugme tur="birincil" simge={sepetten ? 'printer' : 'tag'} disabled={emir === '' || (adetAcik && !adetGecerli)} yukleniyor={ac.komut.isPending}
-        onClick={() => ac.komut.mutate({ uretimEmriId: Number(emir), ...kaynak, ...(!adetAcik || adet === '' ? {} : { adet: Number(adet) }) })}>{sepetten ? 'Dönüştür ve bas' : 'Kartı aç'}</Dugme>}>
+      alt={<Dugme tur="birincil" simge={receteDisi ? 'alert' : sepetten ? 'printer' : 'tag'} disabled={emir === '' || (adetAcik && !adetGecerli)} yukleniyor={ac.komut.isPending}
+        onClick={() => ac.komut.mutate({ uretimEmriId: Number(emir), ...kaynak, ...(receteDisi ? { receteDisiOnay: true as const } : {}), ...(!adetAcik || adet === '' ? {} : { adet: Number(adet) }) })}>{receteDisi ? 'Yine de aç' : sepetten ? 'Dönüştür ve bas' : 'Kartı aç'}</Dugme>}>
       <div className="tc-stok-form">
         <p className="tc-stok-not">{ad}. {sepetten
           ? 'Lot bu emrin refakat kartına dönüşür; satır sepette kalır ve kartla teslim edilir. Lot etiketi depoda kalır.'
           : 'Lot bu emre bağlanır; bundan sonra malzeme refakat kartıyla teslim edilir.'}</p>
-        <EmirOkutSecici deger={emir} degistir={setEmir} />
+        <EmirOkutSecici deger={emir} degistir={(v) => { setEmir(v); ac.komut.reset(); }} />
         {/* 3337-3 a: kart adedi açılışta bir kez yazılır, sonra değişmez; varsayılan otomatiktir, sunucu lot miktarından ve emrin kalanından önerir. */}
         {adetAcik
           ? <Girdi etiket="Karttaki parça adedi" inputMode="numeric" value={adet} onChange={(o) => setAdet(o.target.value.trim())}

@@ -7,9 +7,11 @@ import {
   type RefakatPartisi, type RefakatPartisiCevabi, type RefakatPartisiKartiCevabi, type RefakatSevki,
 } from '#paylasilan/sozlesme/stok.ts';
 import { KOD_ONEKI, kodTuru } from '#paylasilan/kod-sozlugu.ts';
+import { sistemAyariOku } from '../../ayarlar/disari.ts';
+import { denetimYaz } from '../../denetim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirMalzemeIhtiyaci, uretimEmriOzeti, refakatKarti, refakatEmirOzeti } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, girdiSec, kartAdediEngeli, kartAdediOnerisi, refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli } from '../kurallar.ts';
+import { bilesenIkameleri, emirMalzemeIhtiyaci, uretimEmriOzeti, refakatKarti, refakatEmirOzeti } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin, girdiSec, kartAdediEngeli, kartAdediOnerisi, receteDisiLot, receteDisiMetni, refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { seriEklemeleri } from '../kurallar.ts';
 import { SERI_SATIR_SINIRI, type SeriEkleKomutu, type SeriListeCevabi, type SeriListelerCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -78,7 +80,24 @@ export async function kartAdedi(db: Db, uretimEmriId: number, malzemeId: number,
   const brut = ((await emirMalzemeIhtiyaci(db, uretimEmriId)) ?? []).filter((m) => m.malzemeNo === malzemeId).reduce((t, m) => t + Number(m.brut), 0);
   return kartAdediOnerisi({ emirAdet: e.adet, ayrilmis: await sorgular.emrinKartAdetleri(db, uretimEmriId, malzemeId), brut: brut > 0 ? brut : null, miktar });
 }
-export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId: number; lotKodu?: string | undefined; sepetSatirId?: number | undefined; partiId?: number | undefined; adet?: number | undefined }): Promise<RefakatPartisiCevabi> {
+// 4348 A1: kartı açan ya da lota bağlayan her yol aynı denetimi çağırır (Risk r1). Reçete dışı değilse null; değilse metin ve ayarın kipi
+// (okunamayan değer Uyarır: varsayılan, 08.12 engel varsayılanı). Kol ve birleşme üst kartın lotunu taşır, denetlenmez.
+export type ReceteYolu = 'okut' | 'teslim' | 'lota-bagla' | 'sayim';
+export async function receteDenetimi(db: Db, uretimEmriId: number, malzemeId: number): Promise<{ metin: string; kip: 'gec' | 'durdur' } | null> {
+  const girdiler = await emirMalzemeIhtiyaci(db, uretimEmriId);
+  const ikameler = await bilesenIkameleri(db, [uretimEmriId]);
+  if (!receteDisiLot(girdiler === null ? null : girdiler.map((m) => m.malzemeNo), ikameler, malzemeId)) return null;
+  const emirNo = (await uretimEmriOzeti(db, uretimEmriId))?.emirNo ?? `#${String(uretimEmriId)}`;
+  const o = (await malzemeOzetleri(db, [malzemeId])).get(malzemeId);
+  const kip = (await sistemAyariOku(db, 'stok.recete-disi-lot')) === 'durdur' ? 'durdur' : 'gec';
+  return { metin: receteDisiMetni(o?.ad ?? o?.kod ?? 'Bu malzeme', emirNo), kip };
+}
+// Uyarıyla geçişin izi: denetim kaydına, işlemle aynı transaction'da (göç yok; komut geri dönerse iz de döner). Okut'taki onay ayrıca
+// komutun kendi denetim satırında (receteDisiOnay) durur.
+export async function receteDisiIzi(db: Db, kisiId: number, iz: { yol: ReceteYolu; uretimEmriId: number; malzemeId: number; partiId: number | null; refakatPartisiId: number | null; metin: string }): Promise<void> {
+  await denetimYaz(db, { kisiId, yontem: 'POST', yol: '/stok/refakat-partileri/recete-disi', parametre: {}, govde: { ...iz, kip: iz.yol === 'sayim' ? 'iz' : 'gec' }, modul: 'stok' });
+}
+export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId: number; lotKodu?: string | undefined; sepetSatirId?: number | undefined; partiId?: number | undefined; adet?: number | undefined; receteDisiOnay?: true | undefined }): Promise<RefakatPartisiCevabi> {
   let lot: Awaited<ReturnType<typeof sorgular.partiBul>>;
   let miktar: string | null = null;
   if (g.sepetSatirId !== undefined) {
@@ -103,9 +122,14 @@ export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId
   if (e.durum === 'bitti' || e.durum === 'iptal') throw dogrulama(`Emir ${e.emirNo} ${e.durum === 'bitti' ? 'bitti' : 'iptal edildi'}; refakat kartı açılmaz.`, 'uretimEmriId');
   const varOlan = await sorgular.acikRefakatPartisi(db, g.uretimEmriId, lot.id);
   if (varOlan) return { refakat: (await refakatPartileriCevir(db, [varOlan]))[0]! };
+  // 4348 A1: Uyarır'da onaysız istek 409 receteDisi döner (pencere "Yine de aç" sorar); Durdurur'da onay da geçmez, kart açılmaz.
+  const recete = await receteDenetimi(db, g.uretimEmriId, lot.malzemeId);
+  if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: kart açılmaz.`, 'uretimEmriId');
+  if (recete !== null && g.receteDisiOnay !== true) throw cakisma(recete.metin, { receteDisi: true });
   const adet = await kartAdedi(db, g.uretimEmriId, lot.malzemeId, miktar, g.adet);
   const id = await sorgular.refakatPartisiAc(db, { uretimEmriId: g.uretimEmriId, malzemeId: lot.malzemeId, partiId: lot.id, kisiId, adet })
     ?? (await sorgular.acikRefakatPartisi(db, g.uretimEmriId, lot.id))!.id;
+  if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'okut', uretimEmriId: g.uretimEmriId, malzemeId: lot.malzemeId, partiId: lot.id, refakatPartisiId: id, metin: recete.metin });
   return refakatPartisiOku(db, id);
 }
 export async function refakatPartisiIptal(db: Db, kisiId: number, id: number, g: { surum: number }): Promise<RefakatPartisiCevabi> {
@@ -210,6 +234,9 @@ export async function refakatLotaBagla(db: Db, kisiId: number, id: number, g: { 
   if (!lot) throw dogrulama(t.tur === 'refakat-partisi' ? 'Okutulan kartın lotu yok.' : 'Lot bulunamadı; lot etiketini ya da refakat kartını okutun.', 'kod');
   const engel = refakatBaglamaEngeli(r, lot, g.surum);
   if (engel) throw dogrulama(engel, 'kod');
+  // 4348 A1: kartın malzemesi emrin reçetesinde yoksa Durdurur'da bağlanmaz; Uyarır'da bağlanır, uyarı cevapta ve izde.
+  const recete = await receteDenetimi(db, r.uretimEmriId, r.malzemeId);
+  if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: lot bağlanmaz.`, 'kod');
   const etiket = (await refakatPartileriCevir(db, [r]))[0]!.etiket;
   const y: UretimYazimi = { uretimEmriId: r.uretimEmriId, kisiId, konumId: 0, malzemeId: r.malzemeId, aciklama: `Lota bağlama · ${etiket} · ${lot.lotNo}`.slice(0, 200) };
   let baglanan = 0n;
@@ -246,7 +273,8 @@ export async function refakatLotaBagla(db: Db, kisiId: number, id: number, g: { 
   });
   const bekleyen = (await sorgular.istisnaDusumleri(db, r.id)).reduce((x, d) => x + binde(d.miktar), 0n);
   const etkin = (await sorgular.etkinRefakatPartisiBul(db, r.id))!;
-  return { refakat: (await refakatPartileriCevir(db, [etkin]))[0]!, baglanan: bindenMetin(baglanan), bekleyen: bindenMetin(bekleyen) };
+  if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'lota-bagla', uretimEmriId: r.uretimEmriId, malzemeId: r.malzemeId, partiId: lot.id, refakatPartisiId: r.id, metin: recete.metin });
+  return { refakat: (await refakatPartileriCevir(db, [etkin]))[0]!, baglanan: bindenMetin(baglanan), bekleyen: bindenMetin(bekleyen), ...(recete === null ? {} : { uyari: recete.metin }) };
 }
 // Kart, emrin refakat kartıdır (Üretim Emirleri'nin verisi); QR partiyi taşır, lot bilgisi partiden gelir.
 export async function refakatPartisiKarti(db: Db, id: number): Promise<RefakatPartisiKartiCevabi> {

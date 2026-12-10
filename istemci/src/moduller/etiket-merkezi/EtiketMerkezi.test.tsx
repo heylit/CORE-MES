@@ -1083,7 +1083,7 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
   it('Otomatik baskılar her olayı, düğmenin ekranını ve tek dokunuş durumunu gösterir; etiketlerin kendiliğinden basılmadığını, istisnanın refakat kartı olduğunu söyler', async () => {
     sunucuKur({ islemler: OKUR });
     ac(<OtomatikBaskilar />, '/etiket-merkezi/otomatik');
-    expect(await screen.findByText(/Etiketler kendiliğinden basılmaz; tek istisna refakat kartıdır/)).toBeTruthy();
+    expect(await screen.findByText(/Refakat kartı dışında etiket kendiliğinden basılmaz: kart açılınca bu cihazın yazıcısına gider/)).toBeTruthy();
     for (const is of OTOMATIK_ISLER) expect(screen.getByText(is.olay)).toBeTruthy();
     expect(screen.getAllByText('Etiket Merkezi\'ni açar')).toHaveLength(OTOMATIK_ISLER.filter((i) => i.tekDokunus === 'hayir').length);
     expect(screen.getAllByText('Yazıcı atanmadı')).toHaveLength(OTOMATIK_ISLER.filter((i) => i.tekDokunus !== 'hayir').length);

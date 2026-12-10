@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { irsaliyeBelgeAdi, rezervePaylari } from './kurallar.ts';
+import { irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1117,6 +1117,26 @@ test('3337-2 a: başlatma kartı bu emrin ya da yakın emrin açık kartı olmal
   assert.equal(baslatmaKartiEngeli({ ...g, kart: { durum: 'iptal', uretimEmriId: 1 } }), BASLATMA_KARTI_KAPALI);
   assert.equal(baslatmaKartiEngeli({ ...g, kart: { durum: 'acik', uretimEmriId: 2 } }), BASLATMA_KARTI_BASKA);
   assert.equal(baslatmaKartiEngeli({ ...g, kart: { durum: 'acik', uretimEmriId: 2 }, yakinEmirler: [2] }), null, 'montaj girdisi ya da bölünmüş emrin üstü');
+});
+
+describe('4348 A1: reçete dışı lot', () => {
+  test('girdide ya da onaylı ikamede (ana ya da alternatif) olan malzeme reçete içidir; reçetesiz emirde denetim yok', () => {
+    const ikame = [{ anaMalzemeNo: 5, alternatifMalzemeNo: 6 }];
+    assert.equal(receteDisiLot([1, 2], [], 1), false, 'girdi');
+    assert.equal(receteDisiLot([1, 2], [], 3), true, 'girdide yok');
+    assert.equal(receteDisiLot([1, 6], ikame, 5), false, 'ikamenin ana kartı');
+    assert.equal(receteDisiLot([1, 5], ikame, 6), false, 'ikamenin alternatifi');
+    assert.equal(receteDisiLot([1, 2], ikame, 7), true, 'başka ikamenin dışında');
+    assert.equal(receteDisiLot(null, [], 3), false, 'emir okunamadı');
+    assert.equal(receteDisiLot([], [], 3), false, 'girdisiz emir');
+  });
+  test('metin malzemeyi ve emri adıyla söyler', () => {
+    assert.equal(receteDisiMetni('ORN çubuk', 'ORN-UE-1'), 'ORN çubuk emir ORN-UE-1 reçetesinde yok. Yanlış lot olabilir.');
+  });
+  test('reçete dışı kartın adet önerisi emrin kalanını geçmez (girdisi bilinmeyen malzemede brüt yok)', () => {
+    assert.equal(kartAdediOnerisi({ emirAdet: 10, ayrilmis: 4, brut: null, miktar: '500' }), 6);
+    assert.equal(kartAdediOnerisi({ emirAdet: 10, ayrilmis: 10, brut: null, miktar: '500' }), null);
+  });
 });
 
 describe('3337-3 a: kart adedi önerisi', () => {

@@ -7,7 +7,8 @@ import { Simge } from './Simge.tsx';
 import { etkiAcik } from '../veri/etki.ts';
 import './bildirim.css';
 
-export type BildirimTonu = 'tamam' | 'bilgi' | 'hata';
+// uyari (4348 A5): iş yapıldı ama dikkat ister (reçete dışı lot gibi); bilgi gibi kendiliğinden kapanır, rengi turuncudur.
+export type BildirimTonu = 'tamam' | 'bilgi' | 'uyari' | 'hata';
 
 // Bildirimin tek düğmesi (Geri al gibi). Basılınca iş yapılır ve bildirim kapanır.
 export interface BildirimEylemi {
@@ -37,7 +38,7 @@ interface Baglam {
 const BildirimBaglami = createContext<Baglam | null>(null);
 const SayfaDegistiBaglami = createContext<(() => void) | null>(null);
 
-const SIMGE: Record<BildirimTonu, SimgeAdi> = { tamam: 'check', bilgi: 'bell', hata: 'alert' };
+const SIMGE: Record<BildirimTonu, SimgeAdi> = { tamam: 'check', bilgi: 'bell', uyari: 'alert', hata: 'alert' };
 export const BILDIRIM_SURESI_MS = 4000;
 // Eylemli bildirim daha uzun kalır: düğmeye yetişmek için iletiyi okumak gerekir.
 export const EYLEMLI_BILDIRIM_SURESI_MS = 8000;

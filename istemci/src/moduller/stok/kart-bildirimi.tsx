@@ -58,12 +58,16 @@ function useKartIletisi(): { soyle: (kartlar: readonly AcilanKart[], acildi: boo
       const ad = kartlar.length === 1 ? `Refakat kartı ${kartlar[0]!.etiket}` : `Refakat kartları ${kartlar.map((k) => k.etiket).join(', ')}`;
       // Yalnız bu istekle açılan kart basılır; yinelemede (aynı kart) ikinci baskı gitmez ve ileti baskıyı yeniden söylemez.
       const giden = acildi ? basim.bas(kartlar) : 0;
+      // 4348 A1: kart reçete dışı lotla açıldıysa (Uyarır) uyarı iletinin başında durur; uzun kalır, iz sunucuda yazılmıştır.
+      const uyari = kartlar.flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])).join(' ');
+      const on = uyari === '' ? '' : `${uyari} `;
+      const sure = uyari === '' ? {} : { sure: 10_000 };
       if (giden > 0) {
-        bildir('bilgi', `${ad} açıldı ve bu teslimle ${yon}; ${String(REFAKAT_KOPYA_SAYISI)} kopya yazıcıya gönderildi (${basim.yazici ?? ''}).`);
+        bildir(uyari === '' ? 'bilgi' : 'uyari', `${on}${ad} açıldı ve bu teslimle ${yon}; ${String(REFAKAT_KOPYA_SAYISI)} kopya yazıcıya gönderildi (${basim.yazici ?? ''}).`, sure);
         return;
       }
-      if (acildi && basim.yazici !== null) return;
-      bildir('bilgi', `${ad} ${acildi ? 'açıldı ve ' : ''}bu teslimle ${yon}; ${basan}`,
+      if (acildi && basim.yazici !== null) { if (uyari !== '') bildir('uyari', `${on}${ad} bu teslimle ${yon}.`, sure); return; }
+      bildir(uyari === '' ? 'bilgi' : 'uyari', `${on}${ad} ${acildi ? 'açıldı ve ' : ''}bu teslimle ${yon}; ${basan}`,
         merkez && git !== null ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(`/etiket-merkezi?tur=refakat-partisi&id=${kartlar.map((k) => k.id).join(',')}`); } } } : undefined);
     },
     okunamadi: () => bildir('hata', `Refakat kartı okunamadı; ${merkez ? "kâğıdı Etiket Merkezi'nin bekleyenlerinden basın." : YETKILI_BASAR}`),
@@ -79,7 +83,8 @@ export function useKartBildirimi(): (t: KartTeslimi) => Promise<void> {
     const kartlar = await kartlariOku(t.uretimEmriId).catch(() => null);
     if (kartlar === null) { ileti.okunamadi(); return; }
     const kart = kartlar.find((p) => kullanilir(p) && (t.partiId === null ? p.partiId === null && p.malzemeId === t.malzemeId : p.partiId === t.partiId));
-    if (kart) ileti.soyle([kart], (t.acilanKartlar ?? []).some((a) => a.id === kart.id), 'gidiyor');
+    const acilan = (t.acilanKartlar ?? []).find((a) => kart !== undefined && a.id === kart.id);
+    if (kart) ileti.soyle([{ id: kart.id, etiket: kart.etiket, ...(acilan?.uyari === undefined ? {} : { uyari: acilan.uyari }) }], acilan !== undefined, 'gidiyor');
   };
 }
 
