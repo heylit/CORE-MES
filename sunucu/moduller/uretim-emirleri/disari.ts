@@ -259,6 +259,17 @@ export async function siparisSatirlarininEmirTakvimleri(db: Db, satirIdleri: rea
   return tekil.length === 0 ? [] : satirlarinEmirTakvimleriGetir(db, tekil);
 }
 
+// 4370: satır başına kaleme bağlı adet (iptal, telafi ve rework hariç; üst kayıt 0); emirsiz satır haritada 0'dır. Proje geliri, plan payı ve
+// açılış uyarısı bu tek ölçüyü okur (Risk k2).
+export async function siparisSatirlarininGelirAdetleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, number>> {
+  const tekil = [...new Set(satirIdleri)];
+  const sonuc = new Map(tekil.map((id) => [id, 0]));
+  if (tekil.length === 0) return sonuc;
+  for (const r of await satirlarinGelirAdetleriOku(db, tekil)) sonuc.set(r.satirId, Number(r.adet));
+  return sonuc;
+}
+import { satirlarinGelirAdetleri as satirlarinGelirAdetleriOku } from './sorgular.ts';
+
 // Plan katkı payı (1379 a): emrin bütün iş emirleri, durumu ve kaynağı ne olursa olsun (bitmiş ve fason dahil), sıra düzeniyle.
 // İş emri olmayan emir haritada yoktur.
 export async function emirlerinIsEmriIdleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {

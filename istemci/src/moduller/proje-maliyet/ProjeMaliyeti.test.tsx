@@ -31,6 +31,7 @@ const cevap = (fiyatGorunur: boolean, o: Partial<ProjeMaliyetCevabi> = {}): Proj
   bugun: '2026-10-19',
   gelir: fiyatGorunur ? 2000 : null,
   kurFarki: fiyatGorunur ? 0 : null,
+  fazlaAdet: null,
   butce: null,
   hedef: 1000,
   plan: 1000,
@@ -138,6 +139,17 @@ describe('Proje maliyet sekmesi', () => {
     cizdir();
     expect(await screen.findByText('Proje geliri')).toBeTruthy();
     expect(screen.queryByText('Kur farkı')).toBeNull();
+  });
+
+  it('4370: kalemden fazla adet ayrı satırda (fiyat yetkisi olmayanda da); fazla yoksa satır yok', async () => {
+    sunucuKur(() => json(200, cevap(false, { fazlaAdet: 200 })));
+    cizdir();
+    expect(await screen.findByText('Kalemden fazla üretilen: 200 adet (gelire girmez, stokta)')).toBeTruthy();
+    cleanup();
+    sunucuKur(() => json(200, cevap(true)));
+    cizdir();
+    expect(await screen.findByText('Proje geliri')).toBeTruthy();
+    expect(screen.queryByText(/Kalemden fazla üretilen/)).toBeNull();
   });
 
   it('2661 a: gizli oranlı ayda toplamlar, katkı, sapma, kâr riski ve genel gider satırı "Gizli"; öteki kalemler ve bütçe görünür', async () => {

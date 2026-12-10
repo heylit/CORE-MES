@@ -62,6 +62,8 @@ export const projeMaliyetCevabi = z.object({
   gelir: tutar,
   // Faturalanan kısmın bugünün kuruyla değeri eksi fatura kuruyla değeri; gelire eklenmez, ayrı satırdır (1398 a). Fiyat yetkisi yoksa null.
   kurFarki: tutar,
+  // 4370: projenin emirlerinde kalem miktarını aşan adet (gelire girmez, stokta kalır); fazla yoksa null. Adettir, fiyat yetkisi istemez.
+  fazlaAdet: z.number().nonnegative().nullable(),
   // Proje bütçesi TRY (198 a; döviz bütçe bugünün kuruyla); girilmemişse hedef plan maliyetidir.
   butce: tutar,
   hedef: tutar,

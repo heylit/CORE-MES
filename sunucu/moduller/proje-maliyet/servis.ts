@@ -27,6 +27,8 @@ import {
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
 import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
+import { kalemdenFazlaAdet } from './kurallar.ts';
+import { siparisSatirlarininGelirAdetleri } from '../uretim-emirleri/disari.ts';
 import type { FaturaDurumu, FaturaKaydi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
 
 // Sipariş tutarı ve kâr için ayrıca bu işlem gerekir (180 cevabı: yalnız yönetici ve müdür). İşlem Çekirdek'in göçüyle gelir;
@@ -205,11 +207,13 @@ export async function uretimEmriMalzemeMaliyetleri(db: Db, uretimEmriIdleri: rea
 // PM-36, 1398 a: emirlerin sipariş satırı payları; siparişin faturalanan kısmı fatura kuruyla, kalanı para birimi başına bugünün kuruyla.
 // Satırsız emir gelire girmez ve bildirilir.
 // 4322 D3: telafi emri gelire girmez; eksik adedi yeniden üretir, satırın geliri kaynak emirdedir (aynı satır iki kez sayılmaz).
-async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu> {
-  const emirler = new Map(isler.filter((i) => i.emirTuru !== 'telafi').map((i) => [i.uretimEmriId, i]));
+// 4370 (Risk k1): rework de girmez (aynı parçayı yeniden işler); gelire pay veren küme kalem toplamının (T) kümesiyle aynıdır.
+async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu & { fazlaAdet: number | null }> {
+  const emirler = new Map(isler.filter((i) => i.emirTuru !== 'telafi' && i.emirTuru !== 'rework').map((i) => [i.uretimEmriId, i]));
   if ([...emirler.values()].some((e) => e.siparisSatiriId === null)) eksikler.push('satirsiz_emir');
   const bagli = [...emirler.values()].filter((e) => e.siparisSatiriId !== null);
   const satirlar = await siparisSatiriOzetleri(db, bagli.map((e) => e.siparisSatiriId!));
+  const toplamlar = await siparisSatirlarininGelirAdetleri(db, bagli.map((e) => e.siparisSatiriId!));
   const kurlar = new Map<string, number | null>();
   const kurOku = async (paraBirimi: string, gun: string): Promise<number | null> => {
     const anahtar = `${paraBirimi}|${gun}`;
@@ -243,11 +247,11 @@ async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string
     const bilinmez = !iptal && (kur === null || fatura === 'bilinmez');
     if (bilinmez && !eksikler.includes('kur_yok')) eksikler.push('kur_yok');
     paylar.push({
-      adet: e.adet, birimFiyat: satir.birimFiyat === null ? null : Number(satir.birimFiyat), kur: fatura === 'bilinmez' ? null : kur, iptal,
+      adet: e.adet, kalem: { miktar: Number(satir.miktar), toplam: toplamlar.get(e.siparisSatiriId!) ?? e.adet }, birimFiyat: satir.birimFiyat === null ? null : Number(satir.birimFiyat), kur: fatura === 'bilinmez' ? null : kur, iptal,
       fatura: fatura === 'bilinmez' ? null : fatura,
     });
   }
-  return projeGeliri(paylar);
+  return { ...projeGeliri(paylar), fazlaAdet: kalemdenFazlaAdet(paylar) };
 }
 
 type Hesap = Omit<ProjeMaliyetCevabi, 'ozet'> & { isEmriSayisi: number };
@@ -277,7 +281,7 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
   if (butceKuruYok) eksikler.push('butce_kuru_yok');
 
   const { kayitlar: guncel, eksikler: kayitEksikleri, isler, fiyatsiz } = await maliyetKayitlari(db, projeId, bugun);
-  const { gelir, kurFarki } = await gelirHesapla(db, isler, bugun, eksikler);
+  const { gelir, kurFarki, fazlaAdet } = await gelirHesapla(db, isler, bugun, eksikler);
   // 199 a, 4116: bitmiş iş emri ve bitmiş üretim emrinin malzemesi defterden, açık kayıt güncel fiyatla.
   const isKayitlari = defteriUygula(guncel, await defterOku(db, projeId), await malzemeDefteriOku(db, projeId));
   eksikler.push(...kayitEksikleri);
@@ -317,6 +321,8 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     bugun,
     gelir: fiyat(gelir),
     kurFarki: fiyat(kurFarki),
+    // 4370: adet fiyat değildir; fiyat yetkisi olmayan da görür.
+    fazlaAdet,
     butce,
     hedef: g.hedef,
     plan: g.plan,

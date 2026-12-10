@@ -268,12 +268,30 @@ export function gostergeler(
 }
 
 // fatura: payın siparişinin faturalanan oranı ve o kısmın ortalama fatura kuru (faturaDurumu); faturası yoksa null.
-export interface GelirPayi { adet: number; birimFiyat: number | null; kur: number | null; iptal: boolean; fatura: FaturaDurumu | null }
+// kalem: payın sipariş kaleminin miktarı (M) ve kaleme bağlı bütün emirlerin adedi (T; iptal, telafi, rework hariç, bütün projelerden). Yoksa
+// adet olduğu gibi gelire girer (eski davranış).
+export interface GelirPayi {
+  adet: number; birimFiyat: number | null; kur: number | null; iptal: boolean; fatura: FaturaDurumu | null; kalem?: { miktar: number; toplam: number } | null;
+}
 export interface FaturaDurumu { oran: number; kur: number }
 // kurFarki: faturalanan kısmın bugünün kuruyla değeri eksi fatura kuruyla değeri (1398 a); gelire eklenmez, ayrı satırdır.
 export interface ProjeGeliri { gelir: number | null; kurFarki: number | null }
 
-// PM-36 (226 a, 225, 1398 a): proje geliri = emir adedi x bağlı sipariş satırının birim fiyatı; siparişin faturalanan oranı fatura kuruyla,
+// PM-36a (kullanıcı kararı 10.12, 4370): proje geliri kalem adedini aşmaz. Kaleme bağlı emirlerin adet toplamı (T) kalem miktarını (M) aşarsa
+// her emrin gelire giren adedi adet x M / T'dir (adet oranlı küçültme; toplam = M). Fazla gelir değildir, stokta kalır. Miktarı bilinmeyen
+// (0 ya da boş) kalemde küçültme yoktur.
+export function gelirAdedi(p: Pick<GelirPayi, 'adet' | 'kalem'>): number {
+  const k = p.kalem ?? null;
+  return k !== null && k.miktar > 0 && k.toplam > k.miktar ? (p.adet * k.miktar) / k.toplam : p.adet;
+}
+// Projenin kalemden fazla adedi: kendi emirlerinin adedi eksi gelire giren adedi; iptal sipariş ve fazlasız durumda null (sıfır yazılmaz).
+export function kalemdenFazlaAdet(paylar: readonly Pick<GelirPayi, 'adet' | 'kalem' | 'iptal'>[]): number | null {
+  const f = paylar.reduce((t, p) => (p.iptal ? t : t + p.adet - gelirAdedi(p)), 0);
+  const yuvarlak = Math.round(f * 1000) / 1000;
+  return yuvarlak > 0 ? yuvarlak : null;
+}
+
+// PM-36 (226 a, 225, 1398 a; PM-36a ile adet kalemle sınırlı): proje geliri = emir adedi x bağlı sipariş satırının birim fiyatı; siparişin faturalanan oranı fatura kuruyla,
 // kalanı bugünün kuruyla TRY'ye çevrilir. Bugünün kuru bütün tutara uygulanırsa TL değer kaybettikçe döviz satışlı projenin katkısı
 // kendiliğinden artardı. Aynı siparişin projeleri yalnız kendi emirlerinin payını alır (#9). İptal siparişin satırı gelir değildir (#38).
 // Satıra bağlı emir yoksa, bir payın fiyatı ya da kuru bilinmiyorsa gelir de kur farkı da bilinmez.
@@ -284,7 +302,7 @@ export function projeGeliri(paylar: readonly GelirPayi[]): ProjeGeliri {
   for (const p of paylar) {
     if (p.iptal) continue;
     if (p.birimFiyat === null || p.kur === null) return { gelir: null, kurFarki: null };
-    const doviz = p.adet * p.birimFiyat;
+    const doviz = gelirAdedi(p) * p.birimFiyat;
     const oran = p.fatura?.oran ?? 0;
     const faturaKuru = p.fatura?.kur ?? p.kur;
     gelir += doviz * oran * faturaKuru + doviz * (1 - oran) * p.kur;
