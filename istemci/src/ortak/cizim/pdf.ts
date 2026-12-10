@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { pdfjs, pdfWasmAdresi, type PdfKitapligi } from './kitaplik.ts';
 import type { OkumaAyari } from './kurallar.ts';
+import { komutlardanAltYollar, type AltYol } from './glif.ts';
 import type { MetinOgesi } from './okuma.ts';
 import { gorunus, renklendirPiksel, type RenkAyari } from '#paylasilan/pdf-renk.ts';
 
@@ -91,6 +92,14 @@ export async function pdfBolge(pdf: PdfBelgesi, n: number, baseScale: number, bo
   const { cv, ctx } = tuval(Math.max(1, Math.round(box[2]! * f)), Math.max(1, Math.round(box[3]! * f)));
   await page.render({ canvas: null, canvasContext: ctx, viewport: vp }).promise;
   return { img: ctx.getImageData(0, 0, cv.width, cv.height), f };
+}
+
+// Sayfanın çizim komutlarından küçük alt yollar, sayfa pikselinde (4346: eğriye çevrilmiş yazının harfleri; dönüşüm glif.ts).
+export async function pdfAltYollar(pdf: PdfBelgesi, n: number, scale: number, enBuyuk: number): Promise<AltYol[]> {
+  const lib = LIB ?? await pdfjs(), page = await pdf.getPage(n), vp = page.getViewport({ scale });
+  const ol = await page.getOperatorList();
+  page.cleanup();
+  return komutlardanAltYollar(ol.fnArray, ol.argsArray as unknown[], lib.OPS, vp.transform, enBuyuk);
 }
 
 // Tasarım değişkeninin rengi (tema değişince yeniden okunur).
