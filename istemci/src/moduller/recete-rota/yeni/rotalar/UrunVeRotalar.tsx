@@ -4,7 +4,7 @@ import { Dugme, Menu, OnayPenceresi, Simge, useBildirim, type MenuOgesi } from '
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import {
   kolaEkle, katilanDalEkle, adimSil, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, malzemeMaliyetiSonucu, rotaSahibiOlur, rotaSorunlari,
-  sirali, statuNo, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiYaz,
+  sirali, statuNo, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
 } from './kurallar.ts';
 import { sayi, YOK } from '../bicim.ts';
 import { tercihOku, tercihYaz, type RotaEkrani, type Secim } from './ortak.tsx';
@@ -133,10 +133,14 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     const kart = [...h.malzeme.values()].find((m) => m.code === kod);
     if (!kart) { bildir('uyari', `${kod} kaydedildi ve onaya gönderildi. Onaylanınca bu adımın çıktısı olarak listeden seç.`); return; }
     if (kart.aktif === false) { bildir('uyari', `${kod} kullanım dışı; çıktı olamaz.`); return; }
-    const acik = acikRevizyon(tamDuzen.revler(urun));
-    if (acik) tamDuzen.revSec(urun, acik.id);
+    // Revizyon seçimi açılışta boştur; gösterilen ve yazılan revizyon kendiliğinden açık taslaktır (useRotaDuzeni gorulen).
     const a = tamDuzen.adimlar(urun).find((x) => x.id === adimId);
     if (!a || !tamDuzen.duzenlenebilir(urun)) { bildir('uyari', `${kod} kaydedildi; rota şu an düzenlenemiyor. Çıktıyı adımın Malzeme bölümünden seç.`); return; }
+    // Elle yazılmış adresle de seçim listesinin kuralı geçerli: aday olmayan (hammadde, rotanın ürünü, giren, başka adımın çıktısı) ya da
+    // kendi rotası olan kart bağlanmaz.
+    const engel = ciktiEngeli(kart, (id) => (tamDuzen.durum.routeRevs ?? []).some((x) => x.itemId === id));
+    if (engel !== null) { bildir('uyari', engel); return; }
+    if (!ciktiAdaylari([kart], '', urun, tamDuzen.adimlar(urun), adimId).length) { bildir('uyari', `${kod} bu adımın çıktısı olamaz.`); return; }
     setDuzenKipi(true);
     tamDuzen.degistir(urun, (l) => adimGuncelle(l, adimId, (x) => ciktiYaz(x, kart.id)), `${kod} çıktı seçildi`);
     bildir('tamam', `${kod} kaydedildi ve OP ${String(statuNo(a))} çıktısı oldu.`);
