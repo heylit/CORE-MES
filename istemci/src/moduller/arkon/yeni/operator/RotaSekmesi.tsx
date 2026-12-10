@@ -86,7 +86,7 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
               : a.isEmriId === isEmriId ? <span className="tc-ay1-etiket" data-bu="">Bu adım</span>
                 : tezgahta.has(a.isEmriId) && a.statu !== 'bitti' ? <span className="tc-ay1-etiket">Bu tezgâhta</span> : null}
             {/* 4366 a: önceki adımın beklemesi (kuruma, soğuma) sürüyorsa bitişi; bitmeden başlatma terminal kuralıyla sorulur. */}
-            {a.beklemeBitisi ? <small className="tc-ay1-soluk"><Simge ad="clock" boyut="k" />Bekleme bitişi {zamanMetni(a.beklemeBitisi)}</small> : null}
+            {a.beklemeBitisi ? <small className="tc-ay1-bekleme-bitisi"><Simge ad="clock" boyut="k" />Bekleme bitişi {zamanMetni(a.beklemeBitisi)}</small> : null}
           </span>
         ),
       },

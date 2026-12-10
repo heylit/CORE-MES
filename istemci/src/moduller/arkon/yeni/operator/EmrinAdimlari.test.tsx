@@ -65,4 +65,13 @@ describe('Üretim Terminali emrin adımları (2893-3 b)', () => {
     expect(r.map((a) => [a.anahtar, a.opNo, a.statu, a.yuzde, a.bu])).toEqual([['51-10', 10, 'bitti', 100, false], ['52-20', 20, 'uretimde', 45, true], ['53-30', 30, 'siparis', 0, false]]);
     expect(rotaAkisiAdimlari(V, null).some((a) => a.bu)).toBe(false);
   });
+
+  it('4366: önceki adımın beklemesi sürüyorsa satırda bekleme bitişi; alan yoksa yazı yok', () => {
+    render(<EmrinAdimlari v={{ ...V, adimlar: V.adimlar.map((a) => (a.opNo === 30 ? { ...a, beklemeBitisi: '2026-12-09T13:30:00.000Z' } : a)) }} isEmriId={52} />);
+    expect(screen.getByText(/Bekleme bitişi 09\.12 16:30/)).toBeTruthy();
+    expect(screen.getAllByText(/Bekleme bitişi/)).toHaveLength(1);
+    cleanup();
+    render(<EmrinAdimlari v={V} isEmriId={52} />);
+    expect(screen.queryByText(/Bekleme bitişi/)).toBeNull();
+  });
 });

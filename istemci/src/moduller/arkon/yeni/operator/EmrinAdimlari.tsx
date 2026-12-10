@@ -3,6 +3,7 @@ import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirl
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { ADIM_STATUSU, type RotaAkisiAdimi } from '../../../uretim-emirleri/disari.ts';
+import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 
 // Emrin adımları (2893-3 b): operatör emrin bütün adımlarının son durumunu okur; ilk adım üstte, kendi adımı işaretli. Kişi, gerekçe
 // ve geçmiş terminale gelmez; operatör statü yazmaz. 3338-2 a: satır yalnız OP, ad, statü ve yüzdedir (elle işareti ve tedarik notu yok). Okunamazsa bunu söyleyen tek satır
@@ -80,6 +81,8 @@ export function EmrinAdimlari({ v, hata = false, isEmriId }: { v: AdimDurumuTerm
               <span className="tc-ay1-hz-cip" data-ton={g.ton === 'bilgi' ? 'tamam' : g.ton} data-sakin="" title={a.nedenler.join(', ') || undefined}>
                 <Simge ad={g.simge} boyut="k" /><span>{g.ad}</span>
               </span>
+              {/* 4366 a: önceki adımın beklemesi sürüyorsa bitişi (geniş düzende İş ayrıntısı › Rota'daki satırla aynı). */}
+              {a.beklemeBitisi ? <small className="tc-ay1-bekleme-bitisi"><Simge ad="clock" boyut="k" />Bekleme bitişi {zamanMetni(a.beklemeBitisi)}</small> : null}
               <span className="tc-ay1-adim-yuzde">
                 <progress max={100} value={a.yuzde} aria-label={`OP ${String(a.opNo)} ilerleme`} /><small className="tc-ay1-mono">%{a.yuzde}</small>
               </span>
