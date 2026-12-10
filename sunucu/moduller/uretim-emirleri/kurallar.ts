@@ -944,7 +944,7 @@ export type IsEmriAlanlari = {
   istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: number | null;
   bagimlilik: string; devirAdedi: number | null; firePayiYuzde: string; makineKullanimi: string; enKucukParca: number | null;
   yenidenAyar: boolean; talimatSurumu: number | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null; cevrimdeParca?: number;
-  kontrolDisi?: boolean;
+  kontrolDisi?: boolean; beklemeDk?: string | number | null;
 };
 
 // Ondalık sütun metin gelir ("30.00" ile "30" aynıdır); karşılaştırma sayıyla, gösterim kullanıcının yazdığı biçime yakın yapılır.
@@ -971,6 +971,7 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
   if ((eski.cevrimdeParca ?? 1) !== (yeni.cevrimdeParca ?? 1)) fark.push(`çevrimde parça ${String(eski.cevrimdeParca ?? 1)} → ${String(yeni.cevrimdeParca ?? 1)}`);
   alan('fason kontrolü', (eski.kontrolTuru ?? 'gkk') !== (yeni.kontrolTuru ?? 'gkk') || !sayiAyni(eski.muayeneSuresiSaat == null ? null : String(eski.muayeneSuresiSaat), yeni.muayeneSuresiSaat == null ? null : String(yeni.muayeneSuresiSaat)));
   alan('dış kontrol', (eski.kontrolDisi ?? false) !== (yeni.kontrolDisi ?? false));
+  sure('bekleme', eski.beklemeDk == null ? null : String(eski.beklemeDk), yeni.beklemeDk == null ? null : String(yeni.beklemeDk));
   return fark.length === 0 ? null : `OP ${yeni.opNo} güncellendi (${fark.join('; ')})`;
 }
 

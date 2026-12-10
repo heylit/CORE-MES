@@ -99,6 +99,8 @@ export interface IsEmriGirdisi {
   enKucukParca?: number | null;
   // 3814 a: tezgâhın bir çevrimde işlediği parça; verilmezse 1.
   cevrimdeParca?: number;
+  // 4366: rota adımının adım sonrası beklemesi (dk); verilmezse yok.
+  beklemeDk?: number | null;
   yenidenAyar?: boolean;
   // 3708: rota adımının kontrol türü ve muayene süresi (saat); verilmezse GKK.
   kontrolTuru?: FasonKontrol;
@@ -197,7 +199,7 @@ async function yaziyaCevir(db: Db, g: IsEmriGirdisi, sira: number, tipler: Set<n
     // 3607: kişi kaynağında rotadaki istasyon önce gelir (kaynagiYaz ile aynı kural); makinede makinenin istasyonu.
     istasyonId: g.fasonFirmasiz === true ? null : g.kaynak?.tur === 'kisi' ? (g.istasyonId ?? k.istasyonId ?? null) : (k.istasyonId ?? g.istasyonId ?? null), ayarSuresiDk: g.ayarSuresiDk, birimSureDk: g.birimSureDk,
     terminGun: g.terminGun, bagimlilik: g.bagimlilik, devirAdedi: g.devirAdedi, firePayiYuzde: g.firePayiYuzde ?? '0',
-    makineKullanimi: g.makineKullanimi ?? 'tek', enKucukParca: g.enKucukParca ?? null, cevrimdeParca: g.cevrimdeParca ?? 1, yenidenAyar: g.yenidenAyar ?? true,
+    makineKullanimi: g.makineKullanimi ?? 'tek', enKucukParca: g.enKucukParca ?? null, cevrimdeParca: g.cevrimdeParca ?? 1, beklemeDk: g.beklemeDk ?? null, yenidenAyar: g.yenidenAyar ?? true,
     kontrolTuru: g.kontrolTuru ?? 'gkk', muayeneSuresiSaat: g.muayeneSuresiSaat ?? null, kontrolDisi: g.kontrolDisi === true,
     fasonTuru: g.kaynak?.tur === 'fason' || g.fasonFirmasiz === true ? g.fasonTuru ?? null : null,
     talimatSurumu: g.talimatSurumu, dugum: g.dugum ?? null, operasyonId: g.operasyonId ?? null,
@@ -1524,7 +1526,7 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmr
   sira, opNo: i.opNo, operasyonTipiId: i.operasyonTipiId, ad: i.ad,
   makineId: kaynaksiz ? null : i.makineId, kisiId: kaynaksiz ? null : i.kisiId, fasonFirmaId: i.fasonFirmaId, fasonFirmasiz: i.fasonFirmasiz, istasyonId: kaynaksiz ? null : i.istasyonId,
   ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
-  firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
+  firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
   kontrolTuru: i.kontrolTuru, muayeneSuresiSaat: i.muayeneSuresiSaat, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
   tur: i.tur, ekAciklama: i.ekAciklama,
 });
@@ -2070,9 +2072,9 @@ export async function reworkAdimiYaz(db: Db, kullanici: Kullanici, emirId: numbe
     terminGun: r.terminGun, bagimlilik: adim.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], fasonTuru: adim.fasonTuru,
   };
   girdiDenetle([girdi]);
-  // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) adımınki kalır (3814 a).
+  // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) ve adım sonrası bekleme adımınki kalır (3814 a, 4366).
   await bekleyeniGuncelle(db, adim.id, {
-    ...(await yaziyaCevir(db, girdi, adim.sira, await tipKimlikleri(db))), tur: 'rework', ekAciklama: r.aciklama ?? adim.ekAciklama, cevrimdeParca: adim.cevrimdeParca,
+    ...(await yaziyaCevir(db, girdi, adim.sira, await tipKimlikleri(db))), tur: 'rework', ekAciklama: r.aciklama ?? adim.ekAciklama, cevrimdeParca: adim.cevrimdeParca, beklemeDk: adim.beklemeDk,
   });
   if ((await s.surumArtir(db, emirId, e.surum)) === null) throw eskiSurum();
   await siradakiIstasyonuYaz(db, emirId);
@@ -2196,10 +2198,10 @@ export async function rotasizAdimDuzenle(db: Db, kullanici: Kullanici, id: numbe
   const eskiBilesenler = await s.bilesenleriGetir(db, [i.id]);
   const aciklama = g.aciklama !== undefined ? g.aciklama || null : i.ekAciklama;
   // Güncelleme adayları, bileşenleri ve kontrol listesini siler; verilmeyenler yeniden yazılır (rotasız adımda aday ve liste yoktur).
-  // Rotasız adım düzenlemesi çevrimde parçayı taşımaz: kayıtlı değer kalır (3814 a).
+  // Rotasız adım düzenlemesi çevrimde parçayı ve beklemeyi taşımaz: kayıtlı değer kalır (3814 a, 4366).
   // Fason türü rotasız düzenleme gövdesinde yoktur: adım fasonda kaldıkça kayıtlı tür kalır.
   const yazi = await rotasizAdimYazisi(db, yeni, i.sira, aciklama);
-  await bekleyeniGuncelle(db, i.id, { ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca });
+  await bekleyeniGuncelle(db, i.id, { ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk });
   if (i.tur === 'ek') await s.isEmriEkAciklamasiYaz(db, i.id, aciklama);
   if (g.bilesenler !== undefined) await bilesenleriYaz(db, i.id, g.bilesenler);
   else for (const b of eskiBilesenler) await s.bilesenEkle(db, i.id, b);
