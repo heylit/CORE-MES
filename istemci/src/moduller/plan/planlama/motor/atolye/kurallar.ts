@@ -621,7 +621,9 @@ export function ekMesaiFarki(a: PlanCevabi, b: PlanCevabi | null): ['clock' | 'm
 // 1786 (PLN-3): planda yeri olmayan sipariş (plandan sonra gelen) de yerleşmemiş sayılır; yoksa "Bütün işler yerleşti" yanlış olurdu.
 // Yerleşmeyen adımın nedeni (B-2499-7): motor bildirdiyse onunki (failNeden, 2516-2); eski kayıtta ekranda bulunabilen: adayı olmayan
 // ve öncülü yerleşmeyen adım derlemeden bilinir, öteki durumda kaynak ya da ufuk yetmemiştir.
-const NEDEN_METNI: Readonly<Record<FailNedeni['kod'], string>> = { aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'kaynak ya da ufuk yetmedi' };
+const NEDEN_METNI: Readonly<Record<FailNedeni['kod'], string>> = {
+  aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'kaynak ya da ufuk yetmedi', ayarci: 'bu istasyonun açık saatlerinde ayarcı yok',
+};
 // 3891: adım ve sipariş kimliği kişiye emir no ile yazılır (2693 a); numarası bilinmeyen kimlik olduğu gibi kalır.
 const adimEmirNo = (cx: Pick<Derleme, 'byId'>, emirNo: EmirNo, id: string): string => isAdi(emirNo, id, cx.byId[id]?.job ?? id.split('.')[0] ?? id);
 export function yerlesmemeNedeni(cx: Pick<Derleme, 'byId'>, fail: readonly string[], id: string, neden?: Readonly<Record<string, FailNedeni>>, emirNo: EmirNo = (x) => x): string {
