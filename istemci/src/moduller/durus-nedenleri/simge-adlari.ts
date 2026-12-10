@@ -92,6 +92,7 @@ export const SIMGE_ADLARI: Record<SimgeAdi, string> = {
   yazi: 'Yazı',
   'clipboard-check': 'Onaylı pano',
   file: 'Belge',
+  kopya: 'Kopya',
   fire: 'Yangın',
   helmet: 'Kask',
   laptop: 'Dizüstü bilgisayar',
