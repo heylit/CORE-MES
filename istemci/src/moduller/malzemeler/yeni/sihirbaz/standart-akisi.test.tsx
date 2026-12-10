@@ -92,6 +92,23 @@ describe('3436 boş yeni kartta standartlar', () => {
     expect(await durum().findByRole('radio', { name: '+AT' })).toBeTruthy();
   });
 
+  test('4355-2: dökme demirde gerilim giderilmiş hâl EN seçiliyken çelik simgesi +SR ile değil Stress relieved adıyla görünür', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('EN');
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Dökme demir/ }));
+    fireEvent.click(dugme('EN-GJS-500-7 (GGG50)'));
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Yuvarlak çubuk'));
+    await ozet();
+    const durum = within(screen.getByRole('radiogroup', { name: 'Isıl işlem / temper durumu' }));
+    expect(durum.getByRole('radio', { name: 'Stress relieved' })).toBeTruthy();
+    expect(durum.queryByRole('radio', { name: '+SR' })).toBeNull();
+  });
+
   test('"Uyumsuz seçimleri kaldır" forma uymayan elle seçilmiş mekanik standardı formun standardıyla değiştirir', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');

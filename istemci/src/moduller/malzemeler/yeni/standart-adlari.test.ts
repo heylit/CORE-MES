@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { ORNEK_AYAR, ORNEK_KARTLAR } from './ornek-veri.ts';
 import { FAMS } from './sabitler/index.ts';
 import { metinListesi } from './katalog/liste.ts';
-import { autoKod, finalAd, finalStd, kartAnahtari, kartOzeti, kuralBaglami, metinAyristir, newDraft } from './kurallar/index.ts';
+import { sahaSatirlari } from './katalog/Saha.tsx';
+import { autoKod, finalAd, finalStd, foyVerisi, kartAnahtari, kartOzeti, kuralBaglami, metinAyristir, newDraft } from './kurallar/index.ts';
 import {
   STANDART_AD_SINIRI, TABAN_STANDART_ADLARI, aramaMetinleri, ayardakiStandartAdlari, esliAdlariCoz, standartAdiYaz, standartAdlari, anaNorm, kaliteAdi, ortakAstmKarsiliklari, secenekEtiketleri, standartTercihi, standartEtiketi, esdegerSirala, standartTarafi, tarafSirala, standartlaEslesir,
 } from './standart-adlari.ts';
@@ -314,6 +315,31 @@ describe('4355-2 a: kalan ad düzeni (yalnız gösterim, kart değeri değişmez
       expect(standartEtiketi('Gerilim giderilmiş', standartAdlari(null, null, s), 'en'), s).toBe('Stress relieved');
     }
     expect(standartEtiketi('Gerilim giderilmiş', standartAdlari(null, null, 'islah'), 'en')).toBe('+SR');
+  });
+
+  test('kartın ad, açıklama, föy ve saha satırlarında da sınıf katmanı geçer: dökme demir EN kartta +SR yazılmaz', () => {
+    const ortam = ortamKur(ORNEK_AYAR);
+    const b = kuralBaglami({ ortam, kartlar: [], kisi: { id: 1, ad: 'Deneme' }, birim: 'met', yetki: malzemeYetkisi(() => true, ortam) });
+    const kart = (cls: string, grade: string) => ({ ...newDraft(b), fam: 'metal', cls, grade, form: 'cubuk', dims: { d: 50, l: 1000 }, opts: { durum: 'Gerilim giderilmiş' }, standart: 'en' }) as KartKaydi;
+    const metin = (k: KartKaydi) => {
+      const o = kartOzeti(k, b);
+      return [o.aciklama_1, o.aciklama_2, o.aciklama_3, finalAd(k, b), JSON.stringify(foyVerisi(k, b)), JSON.stringify(sahaSatirlari(k, b))].join(' | ');
+    };
+    const saha = (k: KartKaydi) => sahaSatirlari(k, b).find(([a]) => a === 'Durum')?.[1];
+    expect(saha(kart('dokme', 'GJS500'))).toBe('Stress relieved');
+    const foyDurum = (k: KartKaydi) => JSON.stringify(foyVerisi(k, b).bolumler.find((x) => x.baslik === 'Durum ve işlem'));
+    expect(foyDurum(kart('dokme', 'GJS500'))).toContain('Stress relieved');
+    expect(foyDurum(kart('dokme', 'GJS500'))).not.toContain('+SR');
+    expect(metin(kart('dokme', 'GJS500'))).toContain('Stress relieved');
+    expect(metin(kart('dokme', 'GJS500'))).not.toContain('+SR');
+    expect(metin(kart('karbon', 'S690QL'))).toContain('+SR');
+  });
+
+  test('17-4PH kalitesinin ana normu ASTM A564; standardı seçilmemiş kartta norm satırı boş kalmaz', () => {
+    const ortam = ortamKur(ORNEK_AYAR);
+    const b = kuralBaglami({ ortam, kartlar: [], kisi: { id: 1, ad: 'Deneme' }, birim: 'met', yetki: malzemeYetkisi(() => true, ortam) });
+    const k = { ...newDraft(b), fam: 'metal', cls: 'paslanmaz', grade: '174PH', form: 'cubuk', dims: { d: 50, l: 1000 }, opts: {}, stds: [] } as unknown as KartKaydi;
+    expect(finalStd(k, b)).toBe('ASTM A564/A564M');
   });
 
   test('her metal sınıfının durum değeri ASTM ya da EN seçili kartta bir standart adı alır (alüminyum ve magnezyum temper kodu kendisidir)', () => {
