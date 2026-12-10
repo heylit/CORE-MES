@@ -83,6 +83,13 @@ describe('altıgen sınıf işareti', () => {
     expect(l.some((x) => x.raw.includes('102'))).toBe(false);
     expect(l.stats?.sinif).toBe(2);
   });
+  it('altıgene benzer çerçevedeki ayraçlı ondalık sayı sınıf işareti değil, referans ölçüdür (4346)', () => {
+    const ink = new Uint8Array(W * H), s = yazi('(3.5)', 420, 300);
+    cerceve(ink, s, 'altigen');
+    const l = oku([yazi('39 ±0.1', 300, 300), s], ink, true);
+    expect(bul(l, '39').note).not.toContain('Sınıf');
+    expect(l.stats?.sinif ?? 0).toBe(0);
+  });
   it('çerçevesiz ayraçlı sayı referans ölçü kalır; altındaki uzun ölçü çizgisi çerçeve sayılmaz', () => {
     const ink = new Uint8Array(W * H), s = yazi('(3.5)', 400, 300);
     cizgi(ink, 100, 305, 1000, 305);
