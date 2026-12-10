@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import {
-  basaAl, elleSira, elleSirayiKaldir, emirTasi, kartTasi, satirYonu, secimEmirleri, secimOzeti, siraIpucu, siraSatirlari, siraliKartlar, yonKomutlari,
+  basaAl, elleSira, elleSirayiKaldir, emirBilgileri, emirTasi, kartTasi, ortadanKisalt, satirYonu, secimEmirleri, secimOzeti, siraDegeri, siraIpucu, siraSatirlari, siraliKartlar, yonKomutlari,
+  type SiraSatiri,
 } from './plan-sirasi.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
@@ -33,10 +34,11 @@ describe('plan sırası: dizilim', () => {
     expect(l.map((s) => s.elle)).toEqual([true, true, false, false]);
   });
 
-  it('satırlar: çok emirli kartın emirleri altında "n.m" sırasıyla; plansız satırın sırası yok', () => {
+  it('satırlar (4361 b): sipariş satırı yok; siparişin emirleri "n.m" sırasıyla art arda, sipariş sütunda; siparişsiz tek emir kendi satırı; plansızın sırası yok', () => {
     const r = siraSatirlari(sk(), ISLER);
-    expect(r.map((s) => [s.anahtar, s.sira])).toEqual([['k:C1', '1'], ['k:sp:1', '2'], ['e:A2', '2.1'], ['e:A1', '2.2'], ['k:sp:2', '3'], ['k:D1', null]]);
-    expect(r.find((s) => s.anahtar === 'k:sp:1')?.aciklama).toBe('ORN-Musteri · 2 emir');
+    expect(r.map((s) => [s.anahtar, s.sira])).toEqual([['k:C1', '1'], ['e:A2', '2.1'], ['e:A1', '2.2'], ['e:B1', '3.1'], ['k:D1', null]]);
+    expect(r.find((s) => s.anahtar === 'e:A1')?.siparis).toEqual({ no: 'ORN-SP-1', musteri: 'ORN-Musteri' });
+    expect(r.find((s) => s.anahtar === 'k:C1')?.siparis).toBeNull();
   });
 
   it('çalışmadaki sıra okunur; geçersiz satır ve tekrar düşer', () => {
@@ -84,6 +86,8 @@ describe('plan sırası: taşıma komutu', () => {
   it('seçilenleri başa al; elle sırayı kaldır', () => {
     expect(basaAl(sk(), ISLER, new Set(['sp:2', 'sp:1']))).toEqual({ sira: ['A2', 'A1', 'B1'], isler: ['C1', 'A2', 'A1', 'B1'] });
     expect(basaAl(sk(['B1']), ISLER, new Set(['sp:2']))).toBeNull();
+    // Test 4361: elle sırada önde duran seçilmemiş sipariş, seçilenin arkasına geçer.
+    expect(basaAl(sk(['C1']), ISLER, new Set(['sp:1']))?.sira).toEqual(['A2', 'A1', 'C1']);
     expect(elleSirayiKaldir(sk(['B1', 'C1']), ISLER)).toEqual({ sira: [], isler: ['B1', 'C1'] });
     expect(elleSirayiKaldir(sk(), ISLER)).toBeNull();
   });
@@ -107,11 +111,49 @@ describe('plan sırası: yön ve seçim', () => {
     expect(yonKomutlari(c({ yonEmir: { A1: 'geri' } }), [A1], 'plan').komutlar).toEqual([{ tur: 'yon', emirId: 'A1', yon: 'plan' }]);
   });
 
-  it('seçim: kart satırı bütün emirlerini, emir satırı kendini seçer; özet sipariş ve emri ayrı sayar', () => {
+  it('seçim: her satır kendi emrini seçer; özet emir sayar', () => {
     const r = siraSatirlari(sk(), ISLER);
-    expect(secimEmirleri(r, new Set(['k:sp:1'])).map((e) => e.id)).toEqual(['A2', 'A1']);
     expect(secimEmirleri(r, new Set(['e:A1', 'k:C1'])).map((e) => e.id)).toEqual(['C1', 'A1']);
-    expect(secimOzeti(r, new Set(['k:sp:2', 'e:A1']))).toBe('2 seçili: 1 sipariş, 1 emir');
-    expect(secimOzeti(r, new Set(['k:sp:1', 'e:A1']))).toBe('1 seçili: 1 sipariş');
+    expect(secimOzeti(r, new Set(['e:B1', 'e:A1']))).toBe('2 emir seçili');
+  });
+});
+
+describe('plan sırası 4361', () => {
+  it('aynı ana emrin partileri yan yana; öbeğin yeri ilk partisinin yeri; ters sırada da yan yana', () => {
+    const P1 = emir('P1', { no: 'ORN-UE-P/1' }), X = emir('X'), P2 = emir('P2', { no: 'ORN-UE-P/2' });
+    const K = [kart('sp:9', [P1, X, P2], 'ORN-SP-9')];
+    const I = { 'P1.10': isi('P1.10', 8), 'X.10': isi('X.10', 10), 'P2.10': isi('P2.10', 12) };
+    expect(siraliKartlar(K, I, [])[0]!.emirler.map((e) => e.id)).toEqual(['P1', 'P2', 'X']);
+    expect(siraliKartlar(K, I, ['P2', 'X', 'P1'])[0]!.emirler.map((e) => e.id)).toEqual(['P2', 'P1', 'X']);
+    const r = siraSatirlari(siraliKartlar(K, I, []), I);
+    expect(r.map((x) => [x.anahtar, x.sira, x.bilgi.anaEmir])).toEqual([['e:P1', '1.1', 'ORN-UE-P'], ['e:P2', '1.2', 'ORN-UE-P'], ['e:X', '1.3', null]]);
+  });
+
+  it('emir bilgileri: tür, ana emir, malzeme kodu ve adı, sipariş adedi, proje; çok katmanlı düğüm kökün sipariş ve projesini taşır, kodu boş', () => {
+    const d = {
+      emirler: { orders: [{ id: '7', no: 'ORN-UE-7', tur: 'seri', itemId: 'm1', parentId: null }, { id: '8', no: 'ORN-UE-7/1', tur: 'seri', itemId: 'm1', parentId: '7' }] },
+      items: [{ id: 'm1', code: 'ORN-MM-1', name: 'ORN Mil' }],
+      siparisBaglari: { 7: { miktar: '20.000' }, 8: { miktar: '20.000' } },
+      emirProjeleri: { 7: { kod: 'ORN-PR', ad: 'ORN proje' } },
+    };
+    const b = emirBilgileri(d, [{ id: '8', no: 'ORN-UE-7/1', urun: 'ORN Mil' }, { id: '7-Y1', no: 'ORN-UE-7-Y1', urun: 'ORN Yarı mamul' }]);
+    expect(b.get('8')).toEqual({ tur: 'seri', anaEmir: 'ORN-UE-7', kod: 'ORN-MM-1', ad: 'ORN Mil', siparisAdedi: '20.000', proje: null });
+    expect(b.get('7-Y1')).toEqual({ tur: 'seri', anaEmir: null, kod: null, ad: 'ORN Yarı mamul', siparisAdedi: '20.000', proje: { kod: 'ORN-PR', ad: 'ORN proje' } });
+    expect(emirBilgileri(null, [{ id: '9', no: 'ORN-UE-9', urun: '' }]).get('9')).toEqual({ tur: null, anaEmir: null, kod: null, ad: null, siparisAdedi: null, proje: null });
+  });
+
+  it('sıra değeri sayısal: 1.10, 1.9\'dan sonra; plansız null', () => {
+    const s = (sira: string | null) => ({ sira }) as SiraSatiri;
+    expect(siraDegeri(s('1.10'))! > siraDegeri(s('1.9'))!).toBe(true);
+    expect(siraDegeri(s('2'))! > siraDegeri(s('1.10'))!).toBe(true);
+    expect(siraDegeri(s(null))).toBeNull();
+  });
+
+  it('ortadan kısaltma: kısa no olduğu gibi; uzunda baş ve ayırt eden son kısım kalır', () => {
+    expect(ortadanKisalt('ORN-UE-7/1')).toBe('ORN-UE-7/1');
+    const k = ortadanKisalt('ORN_2030_001-ORN-MM-00001-30-01-004/2');
+    expect(k.length).toBe(22);
+    expect(k.startsWith('ORN_2030_')).toBe(true);
+    expect(k.endsWith('30-01-004/2')).toBe(true);
   });
 });

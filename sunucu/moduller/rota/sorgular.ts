@@ -1630,6 +1630,20 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
   );
 }
 
+// 4359: silinemeyen kartın rotadaki kullanımı (malzemeler retten sonra okur): kartın kendi rotaları ve kartı bileşen olarak kullanan
+// ürünler. Örnekler en çok 3; yalnız okur.
+export interface KartRotaKullanimi { rota: number; rotaAdlari: string[]; bilesenUrun: number; bilesenUrunleri: number[] }
+export async function kartRotaKullanimi(db: Db, kartNo: number): Promise<KartRotaKullanimi> {
+  const r = await db.tek<KartRotaKullanimi>(
+    `SELECT (SELECT count(*)::int FROM rota_tanimi t WHERE t.malzeme_id = $1) AS rota,
+            ARRAY(SELECT ${ROTA_ADI} FROM rota_tanimi t WHERE t.malzeme_id = $1 ORDER BY t.standart DESC, t.id LIMIT 3) AS "rotaAdlari",
+            (SELECT count(DISTINCT a.malzeme_id)::int FROM rota_bileseni b JOIN rota_adimi a ON a.id = b.adim_id WHERE b.malzeme_id = $1) AS "bilesenUrun",
+            ARRAY(SELECT DISTINCT a.malzeme_id FROM rota_bileseni b JOIN rota_adimi a ON a.id = b.adim_id WHERE b.malzeme_id = $1 ORDER BY a.malzeme_id LIMIT 3) AS "bilesenUrunleri"`,
+    [kartNo],
+  );
+  return r ?? { rota: 0, rotaAdlari: [], bilesenUrun: 0, bilesenUrunleri: [] };
+}
+
 // Birden çok (malzeme, adım) için geçerli talimat tek sorguda: her anahtarın en yüksek sürümü (talimatlar() ilk satırıyla aynı).
 export function gecerliTalimatlarToplu(db: Db, operasyonIdleri: readonly OperasyonKimligi[]): Promise<{ operasyonId: OperasyonKimligi; surum: number; metin: string }[]> {
   return db.sorgu(

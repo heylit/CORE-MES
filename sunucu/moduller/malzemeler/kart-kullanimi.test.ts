@@ -9,6 +9,7 @@ import { kartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { KART_IZI_KAYNAKLARI, KART_KULLANIMI_OKUYUCULARI, malzemelerBaglari } from '../../kablolama/malzemeler.ts';
 import { kartKullanimiCozucusu, type KartKullanimiOkuyucusu } from './disari.ts';
 import { tamGovde } from './test-kart.ts';
 import { surumlu } from './test-surum.ts';
@@ -98,10 +99,10 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
     await vt().sorgu('INSERT INTO satin_alma_tedarik_termini (malzeme_no) VALUES ($1)', [k.no]);
     const ornek = (n: number) => ({ etiket: `ORN-R-${String(n)}`, yol: `/rota/ORN-R-${String(n)}` });
     okuyucular({
-      Rota: async () => ({ kullanim: [{ tur: 'rota', adet: 4, ornekler: [ornek(1), ornek(2), ornek(3), ornek(4)], islem: satinAlmaIslemi }], kapsananIzler: [] }),
+      Rota: async () => ({ kullanim: [{ tur: 'rota', adet: 4, ornekler: [ornek(1), ornek(2), ornek(3), ornek(4)], okumaIslemleri: [satinAlmaIslemi] }], kapsananIzler: [] }),
       // Hata veren okuyucu: SQL hatası işlemi iptal ederdi; kayıt noktası geri alır, sonraki okumalar (kart izleri) yine koşar.
       Stok: async (db) => { await db.sorgu('SELECT * FROM boyle_bir_tablo_yok'); return { kullanim: [], kapsananIzler: [] }; },
-      'Üretim emirleri': async () => ({ kullanim: [{ tur: 'üretim emri', adet: 2, ornekler: [{ etiket: 'ORN-UE-1', yol: '/emirler/1' }], islem: yetkisizIslem }], kapsananIzler: [] }),
+      'Üretim emirleri': async () => ({ kullanim: [{ tur: 'üretim emri', adet: 2, ornekler: [{ etiket: 'ORN-UE-1', yol: '/emirler/1' }], okumaIslemleri: [yetkisizIslem] }], kapsananIzler: [] }),
     });
     const { mesaj, ayrinti } = await ret(satinAlmaci, k.kimlik);
     assert.deepEqual(ayrinti.kullanim, [
@@ -126,13 +127,34 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
   test('okuyucunun kapsadığı iz ikinci kez sayılmaz, kapsamadığı iz "diğer"de kalır', async () => {
     const k = await kartAc(onayci);
     await vt().sorgu('INSERT INTO satin_alma_tedarik_termini (malzeme_no) VALUES ($1)', [k.no]);
-    const termin = { tur: 'tedarik termini', adet: 1, ornekler: [], islem: satinAlmaIslemi };
+    const termin = { tur: 'tedarik termini', adet: 1, ornekler: [], okumaIslemleri: [satinAlmaIslemi] as [Islem] };
     okuyucular({ 'Satın alma': async () => ({ kullanim: [termin], kapsananIzler: ['Tedarik termini'] }) });
     const kapsadi = await ret(onayci, k.kimlik);
     assert.deepEqual(kapsadi.ayrinti, { kullanim: [{ tur: 'tedarik termini', adet: 1, yetkisiz: false, ornekler: [] }], diger: null });
     okuyucular({ 'Satın alma': async () => ({ kullanim: [termin], kapsananIzler: [] }) });
     const kapsamadi = await ret(onayci, k.kimlik);
     assert.deepEqual(kapsamadi.ayrinti.diger, { adet: 1, moduller: ['Satın alma'] });
+  });
+
+  test('kablolamadaki gerçek okuyucular: her anahtar bir kart izi modülü; üç tür adlanır, izleri "diğer"de ikinci kez sayılmaz', async () => {
+    const izModulleri = Object.keys(KART_IZI_KAYNAKLARI);
+    for (const m of Object.keys(KART_KULLANIMI_OKUYUCULARI)) assert.ok(izModulleri.includes(m), `${m} kart izlerinde yok`);
+    assert.deepEqual(Object.keys(KART_KULLANIMI_OKUYUCULARI).sort(), ['Reçete-rota', 'Rota', 'Üretim emirleri']);
+    const b = malzemelerBaglari().find((x) => x.ad.startsWith('kart kullanımı'));
+    assert.equal(b?.eksik, false);
+    b?.kur();
+    const k = await kartAc(onayci);
+    const urun = await kartAc(onayci);
+    await vt().sorgu(`INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no)
+                      SELECT 'ORN-UE-KK-1', 'ORN-P', 'ORN parça', 1, acan_kisi_id, no FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
+    await vt().sorgu(`INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) SELECT no, 'ORN-Rota', acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
+    await vt().sorgu('INSERT INTO recete_rota_adim_bagi (malzeme_id, op_no, cikti_malzeme_id, guncelleyen_kisi_id) SELECT $1, 10, no, acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $2', [urun.no, k.kimlik]);
+    const { ayrinti } = await ret(onayci, k.kimlik);
+    assert.deepEqual(ayrinti.kullanim.map(({ tur, adet, yetkisiz }) => ({ tur, adet, yetkisiz })).sort((a, b2) => a.tur.localeCompare(b2.tur)), [
+      { tur: 'rota', adet: 1, yetkisiz: false }, { tur: 'ürün reçetesi', adet: 1, yetkisiz: false }, { tur: 'üretim emri', adet: 1, yetkisiz: false },
+    ].sort((a, b2) => a.tur.localeCompare(b2.tur)));
+    assert.equal(ayrinti.kullanim.find((x) => x.tur === 'üretim emri')?.ornekler[0]?.etiket, 'ORN-UE-KK-1');
+    assert.equal(ayrinti.diger, null);
   });
 
   test('hiçbir sayımda olmayan yabancı anahtar yine reddedilir, "diğer kayıtlar" der', async () => {

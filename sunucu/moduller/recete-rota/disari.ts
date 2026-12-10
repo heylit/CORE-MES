@@ -38,3 +38,5 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [
   { tur: 'rota', yetki: ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'], ara: rotaAra },
 ];
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4359: silinemeyen kartı reçetesinde kullanan ürünler (sayı, ilk 3 stok kodu); bağı kablolama/malzemeler.ts kurar.
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';

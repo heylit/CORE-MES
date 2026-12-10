@@ -9,7 +9,7 @@ import type { KartKullanimiOkuyucusu } from '../moduller/malzemeler/disari.ts';
 import { malzemeKartiIzleri as markalamaKartIzleri } from '../moduller/markalama/disari.ts';
 import { malzemeKartiIzleri as planKartIzleri } from '../moduller/plan/disari.ts';
 import * as receteRota from '../moduller/recete-rota/disari.ts';
-import { durumRevizyonlari, malzemeKartiIzleri as rotaKartIzleri } from '../moduller/rota/disari.ts';
+import { durumRevizyonlari, malzemeKartiIzleri as rotaKartIzleri, malzemeKartiKullanimi as rotaKartKullanimi } from '../moduller/rota/disari.ts';
 import { malzemeKartiIzleri as satinAlmaKartIzleri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { malzemeKartiIzleri as siparisKartIzleri } from '../moduller/siparisler/disari.ts';
@@ -42,6 +42,18 @@ function kartKullanimiTopla(okuyucular: Readonly<Record<string, KartKullanimiOku
   return () => tam;
 }
 
+export const KART_IZI_KAYNAKLARI = {
+  'Değişiklik yönetimi': degisiklikKartIzleri, 'Finans': finansKartIzleri, 'İstasyonlar': istasyonKartIzleri, 'Markalama': markalamaKartIzleri,
+  'Plan': planKartIzleri, 'Satın alma': satinAlmaKartIzleri, 'Rota': rotaKartIzleri, 'Siparişler': siparisKartIzleri,
+  'CNC kurulum': cncKurulum.malzemeKartiIzleri, 'Kalite merkezi': kaliteMerkezi.malzemeKartiIzleri, 'Logo': logo.malzemeKartiIzleri,
+  'Reçete-rota': receteRota.malzemeKartiIzleri, 'Sevkiyat': sevkiyat.malzemeKartiIzleri, 'Stok': stok.malzemeKartiIzleri,
+  'Üretim emirleri': uretimEmirleri.malzemeKartiIzleri,
+};
+// Anahtarlar kart izlerindeki modül adlarıdır (testle denetlenir): okuyucunun kapsamadığı izler o adla "diğer kayıtlar"a girer.
+export const KART_KULLANIMI_OKUYUCULARI = {
+  'Rota': rotaKartKullanimi, 'Reçete-rota': receteRota.malzemeKartiKullanimi, 'Üretim emirleri': uretimEmirleri.malzemeKartiKullanimi,
+};
+
 // `malzemeler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
 export function malzemelerBaglari(): Bag[] {
   return [
@@ -53,13 +65,7 @@ export function malzemelerBaglari(): Bag[] {
     bag('logo ayna özeti -> malzemeler Logo geçişi', logoAynaOzetiCozucusu, logo.logodakiMalzemeOzeti),
     bag('logo kod eşlemesi -> malzemeler Logo\'dan alma', logoEslemeYaziciCozucusu, logo.malzemeEslemesiYaz),
     bag('logo kodundan TMI kodu -> malzemeler', logoTmiKodCozucusu, logo.tmiStokKodlari),
-    bag('kart izleri -> malzemeler arşivi', kartIzleriCozucusu, kartIzleriTopla({
-      'Değişiklik yönetimi': degisiklikKartIzleri, 'Finans': finansKartIzleri, 'İstasyonlar': istasyonKartIzleri, 'Markalama': markalamaKartIzleri,
-      'Plan': planKartIzleri, 'Satın alma': satinAlmaKartIzleri, 'Rota': rotaKartIzleri, 'Siparişler': siparisKartIzleri,
-      'CNC kurulum': cncKurulum.malzemeKartiIzleri, 'Kalite merkezi': kaliteMerkezi.malzemeKartiIzleri, 'Logo': logo.malzemeKartiIzleri,
-      'Reçete-rota': receteRota.malzemeKartiIzleri, 'Sevkiyat': sevkiyat.malzemeKartiIzleri, 'Stok': stok.malzemeKartiIzleri,
-      'Üretim emirleri': uretimEmirleri.malzemeKartiIzleri,
-    })),
-    bag('kart kullanımı -> malzemeler silme reddi', kartKullanimiCozucusu, kartKullanimiTopla({})),
+    bag('kart izleri -> malzemeler arşivi', kartIzleriCozucusu, kartIzleriTopla(KART_IZI_KAYNAKLARI)),
+    bag('kart kullanımı -> malzemeler silme reddi', kartKullanimiCozucusu, kartKullanimiTopla(KART_KULLANIMI_OKUYUCULARI)),
   ];
 }

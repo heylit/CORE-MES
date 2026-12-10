@@ -3,8 +3,10 @@ import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within }
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { SUREN_TASIMA, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { PlanSirasi, type PlanSirasiOzellikleri } from './PlanSirasi.tsx';
+import { kartTasi, siraliKartlar, type EmirBilgisi } from './plan-sirasi.ts';
 import { sahteTaslak } from './taslak-test-yardim.ts';
 import type { SiraKarti } from './yerlestirme.ts';
+import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 
 // 4211 plan sırası listesi. Uydurma örnek (ORN-): ORN-SP-1 (A1, A2), ORN-SP-2 (B1), siparişsiz C1, plansız D1. Planda C1, A2, B1, A1 sırası.
 const emir = (id: string, ek: Partial<KokpitEmri> = {}): KokpitEmri => ({ id, no: `ORN-UE-${id}`, urun: `ORN-Mil ${id}`, adet: 10, termin: 100, bitis: 50, durum: 'iyi', gecikme: null, adimlar: [{ id: `${id}.10`, ad: 'Torna', adaylar: ['T1'] }], ...ek });
@@ -58,17 +60,17 @@ describe('PlanSirasi (4211)', () => {
     expect(screen.getByRole('button', { name: /Plan sırası/ }).getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelectorAll('[data-ps-satir]').length).toBeGreaterThan(0);
   });
-  it('satırlar plandaki sırayla; çok emirli siparişin emirleri altında; plansızın sırası yok', () => {
+  it('satırlar plandaki sırayla (4361 b): sipariş satırı yok, siparişin emirleri art arda "n.m"; plansızın sırası yok', () => {
     kur();
     const satirlar = [...document.querySelectorAll('[data-ps-satir]')].map((x) => [x.getAttribute('data-ps-satir'), x.querySelector('.tc-pyq-ps-no')?.textContent]);
-    expect(satirlar).toEqual([['k:C1', '1'], ['k:sp:1', '2'], ['e:A2', '2.1'], ['e:A1', '2.2'], ['k:sp:2', '3'], ['k:D1', '—']]);
-    expect(within(satir('k:sp:2')).getByText('5 sa geç')).toBeTruthy();
+    expect(satirlar).toEqual([['k:C1', '1'], ['e:A2', '2.1'], ['e:A1', '2.2'], ['e:B1', '3.1'], ['k:D1', '—']]);
+    expect(within(satir('e:B1')).getByText('5 sa geç')).toBeTruthy();
     expect(within(satir('k:D1')).queryByRole('button', { name: /sırasını değiştir/ })).toBeNull();
   });
 
-  it('↑ ile sipariş bir öne geçer: sıra komutu dizmesiz yazılır, etkisi hesaplanır; Uygula dizmeyi taslağa yazar', async () => {
+  it('↑ ile sipariş bir öne geçer (4361 b: siparişin ilk emrinde ↑ bütün siparişi kaydırır): sıra komutu dizmesiz yazılır, etkisi hesaplanır; Uygula dizmeyi taslağa yazar', async () => {
     const { t, yazilan } = kur();
-    fireEvent.click(within(satir('k:sp:2')).getByRole('button', { name: 'ORN-SP-2 bir sıra yukarı' }));
+    fireEvent.click(within(satir('e:B1')).getByRole('button', { name: 'ORN-UE-B1 bir sıra yukarı' }));
     // [C1, ORN-SP-1, ORN-SP-2] -> ORN-SP-2 ikinci sıraya: önündeki C1 ile elle sıraya girer; dizilecekler yer değiştiren iki sipariş.
     await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['C1', 'B1'], isler: ['A2', 'A1', 'B1'] }]); });
     expect(t.yaz).toHaveBeenCalledWith(yazilan[0], false);
@@ -94,9 +96,9 @@ describe('PlanSirasi (4211)', () => {
     await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['A2', 'A1', 'B1', 'C1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
   });
 
-  it('sürükle-bırak: sipariş başka siparişin önüne bırakılır', async () => {
+  it('sürükle-bırak (4361 b): emir başka siparişin satırına bırakılınca bütün siparişi taşır', async () => {
     const { yazilan } = kur();
-    const tut = within(satir('k:sp:2')).getByRole('button', { name: /ORN-SP-2 sırasını değiştir/ });
+    const tut = within(satir('e:B1')).getByRole('button', { name: /ORN-UE-B1 sırasını değiştir/ });
     const hedef = satir('k:C1');
     vi.spyOn(hedef, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 40, bottom: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.dragStart(tut, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
@@ -121,53 +123,48 @@ describe('PlanSirasi (4211)', () => {
 
   it('elle sıradaki sipariş başta ve işaretli; Elle sırayı kaldır sırayı boşaltır', async () => {
     const { yazilan } = kur({}, calisma({ sira: ['B1'] }));
-    expect(document.querySelector('[data-ps-satir]')?.getAttribute('data-ps-satir')).toBe('k:sp:2');
-    expect(within(satir('k:sp:2')).getByTitle(/Elle sırada/)).toBeTruthy();
+    expect(document.querySelector('[data-ps-satir]')?.getAttribute('data-ps-satir')).toBe('e:B1');
+    expect(within(satir('e:B1')).getByTitle(/Elle sırada/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Elle sırayı kaldır' }));
     await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: [], isler: ['B1'] }]); });
   });
 
-  it('satırın yönü: siparişe verilen yön emirlerine yazılır; terminsiz emre Geri verilmez ve söylenir', async () => {
+  it('satırın yönü emrine yazılır; terminsiz emre Geri verilmez', async () => {
     const { t, yazilan, bildir } = kur();
-    const sec = within(satir('k:sp:1')).getByRole('combobox', { name: 'ORN-SP-1 yönü' }) as HTMLSelectElement;
+    const sec = within(satir('e:A1')).getByRole('combobox', { name: 'ORN-UE-A1 yönü' }) as HTMLSelectElement;
     expect(sec.value).toBe('plan');
     fireEvent.change(sec, { target: { value: 'geri' } });
     await waitFor(() => { expect(yazilan).toEqual([{ tur: 'yon', emirId: 'A1', yon: 'geri' }]); });
     expect(t.yaz).toHaveBeenCalledWith(yazilan[0], true);
-    await waitFor(() => { expect(bildir).toHaveBeenCalledWith('1 emrin yönü geri oldu; termini olmayan 1 emir ileri kaldı. Geri al ile alınır.'); });
+    await waitFor(() => { expect(bildir).toHaveBeenCalledWith('1 emrin yönü geri oldu. Geri al ile alınır.'); });
     // Termini olmayan emrin satırında Geri seçeneği kapalıdır.
     const a2 = within(satir('e:A2')).getByRole('combobox', { name: 'ORN-UE-A2 yönü' });
     expect((within(a2).getByRole('option', { name: 'Geri (termin yok)' }) as HTMLOptionElement).disabled).toBe(true);
   });
 
-  it('emirleri ayrı yönlü sipariş Karışık görünür', () => {
+  it('emrin kendi yönü görünür', () => {
     kur({}, calisma({ yonEmir: { A1: 'geri' } }));
-    expect((within(satir('k:sp:1')).getByRole('combobox', { name: 'ORN-SP-1 yönü' }) as HTMLSelectElement).value).toBe('karisik');
+    expect((within(satir('e:A2')).getByRole('combobox', { name: 'ORN-UE-A2 yönü' }) as HTMLSelectElement).value).toBe('plan');
     expect((within(satir('e:A1')).getByRole('combobox', { name: 'ORN-UE-A1 yönü' }) as HTMLSelectElement).value).toBe('geri');
   });
 
-  it('seçim: satır kutusu seçimi değiştirir; seçim çubuğu sipariş ve emri ayrı sayar ve eylemleri seçime yollar', async () => {
+  it('seçim: satır kutusu seçimi değiştirir; seçim çubuğu emir sayar ve eylemleri seçime yollar; Sırada başa al seçili satırların bütün siparişini alır', async () => {
     const { secimYaz } = kur();
     fireEvent.click(within(satir('e:A1')).getByRole('checkbox', { name: 'ORN-UE-A1 seç' }));
     expect([...(secimYaz.mock.calls[0]![0] as Set<string>)]).toEqual(['e:A1']);
     cleanup();
-    const { yerlestir, bastanKur, yazilan } = kur({ secim: new Set(['k:sp:2', 'e:A1', 'k:D1']) });
+    const { yerlestir, bastanKur, yazilan } = kur({ secim: new Set(['e:B1', 'e:A1', 'k:D1']) });
     const cubuk = screen.getByRole('toolbar', { name: 'Seçilenler' });
-    expect(cubuk.textContent).toContain('3 seçili: 1 sipariş, 2 emir');
+    expect(cubuk.textContent).toContain('3 emir seçili');
     fireEvent.click(within(cubuk).getByRole('button', { name: /Yerleştir/ }));
     fireEvent.click(within(cubuk).getByRole('menuitem', { name: /İleri/ }));
     expect(yerlestir).toHaveBeenCalledWith(['D1'], 'ileri');
     fireEvent.click(within(cubuk).getByRole('button', { name: /Baştan kur/ }));
-    expect(bastanKur).toHaveBeenCalledWith(['sp:2', 'D1'], ['A1']);
+    expect(bastanKur).toHaveBeenCalledWith(['D1'], ['A1', 'B1']);
     fireEvent.click(within(cubuk).getByRole('button', { name: 'Sırada başa al' }));
     await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['A2', 'A1', 'B1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
   });
 
-  it('kartı seçili siparişin emir kutuları işaretli ve pasif', () => {
-    kur({ secim: new Set(['k:sp:1']) });
-    const k = within(satir('e:A1')).getByRole('checkbox', { name: 'ORN-UE-A1 seç' }) as HTMLInputElement;
-    expect(k.checked && k.disabled).toBe(true);
-  });
 });
 
 // 4288: emir satırı açılınca adımları; her adımda makine / kişi ve parça seçimi. E1 makineli Torna, insanlı Son kontrol, fason Kaplama.
@@ -200,15 +197,15 @@ const secici = (ad: string): HTMLSelectElement => within(adimlar()).getByRole('c
 const adimSatiri = (id: string): HTMLElement => adimlar().querySelector(`tr[data-satir="${id}"]`)!;
 
 describe('PlanSirasi adımları (4288)', () => {
-  it('T10 açma oku yalnız adımlı tek emir satırında: çok emirli siparişin kart satırında yok, emir satırlarında var; adımsız emirde yok', () => {
+  it('T10 açma oku adımlı her emir satırında (4361 b: sipariş satırı yok); adımsız emirde yok', () => {
     kur({ kartlar: [...KARTLAR, kart('Z1', [emir('Z1', { adimlar: [] })], null)] });
     const oklu = [...document.querySelectorAll('[data-ps-satir]')].filter((x) => x.querySelector('.tc-tablo-ac-dugme')).map((x) => x.getAttribute('data-ps-satir'));
-    expect(oklu).toEqual(['k:C1', 'e:A2', 'e:A1', 'k:sp:2', 'k:D1']);
+    expect(oklu).toEqual(['k:C1', 'e:A2', 'e:A1', 'e:B1', 'k:D1']);
   });
 
-  it('T16 Plan sırasında sütun süzgeci yok', () => {
+  it('T16 (4361 karar a ile ters): Plan sırası ortak tablo ızgarasında, başlıklarda sütun menüsü var', () => {
     kurAdim();
-    expect(document.querySelectorAll('button[aria-label$=" sütunu"]').length).toBe(0);
+    expect(document.querySelectorAll('button[aria-label$=" sütunu"]').length).toBeGreaterThan(0);
   });
 
   it('T3 adım satırları istasyonu, kaynağı, planı ve durumu yazar', () => {
@@ -356,5 +353,158 @@ describe('PlanSirasi adımları (4288)', () => {
     expect(s.selectedOptions[0]?.textContent).toBe('2 parça (taslak)');
     expect(s.hasAttribute('data-taslak')).toBe(true);
     expect(secici('2. adım kaç parça').hasAttribute('data-taslak')).toBe(false);
+  });
+});
+
+// 4361 (karar a, 10.12): sipariş bir sütundur; sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş ...; ortak tablo ızgarası; satırda
+// sıradaki adımın makine / kişi seçicisi. Uydurma örnek (ORN-).
+const BILGI = (ek: Partial<EmirBilgisi> = {}): EmirBilgisi => ({ tur: 'seri', anaEmir: null, kod: 'ORN-MM-1', ad: 'ORN Mil', siparisAdedi: '20.000', proje: { kod: 'ORN-PR-1', ad: 'ORN proje' }, ...ek });
+const basliklar = (): string[] => [...document.querySelectorAll('.tc-pyq-ps-liste > .tc-tablo-kap > table > thead th')].map((x) => x.textContent?.trim() ?? '').filter(Boolean);
+const sutunMenusu = (ad: string): void => { fireEvent.click(within(document.querySelector<HTMLElement>('.tc-pyq-ps-liste')!).getAllByRole('button', { name: `${ad} sütunu` })[0]!); };
+const gorunen = (): string[] => [...document.querySelectorAll('[data-ps-satir]')].map((x) => x.getAttribute('data-ps-satir') ?? '');
+
+describe('PlanSirasi 4361', () => {
+  // Tablo tercihi bellekte de tutulur; localStorage temizliği yetmez, sıra bağımsızlığı için ikisi de sıfırlanır.
+  afterEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+
+  it('sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş, Ana emir, Tür, Adet, Sipariş adedi, Makine / kişi, Termin, Plan bitiş, Durum', () => {
+    kur({ bilgiler: new Map([['A1', BILGI({ anaEmir: 'ORN-UE-X' })], ['A2', BILGI()], ['B1', BILGI()], ['C1', BILGI()], ['D1', BILGI()]]) });
+    expect(basliklar().map((b) => b.replace(/\s+/g, ' ')).filter((b) => b !== 'Ayrıntı')).toEqual(['Yön', 'Proje', 'Malzeme', 'Sıra ve emir', 'Sipariş', 'Ana emir', 'Tür', 'Adet', 'Sipariş adedi', 'Makine / kişi', 'Termin', 'Plan bitiş', 'Durum']);
+  });
+
+  it('Sipariş sütunu no ve müşteriyi yazar; siparişsiz emirde boş; siparişi okuyamayanda boş ama emirler yine art arda ve "n.m" sıralı', () => {
+    kur();
+    expect(within(satir('e:A1')).getByText('ORN-SP-1')).toBeTruthy();
+    expect(within(satir('e:A1')).getByText('ORN-Musteri')).toBeTruthy();
+    expect(within(satir('k:C1')).queryByText('ORN-Musteri')).toBeNull();
+    cleanup();
+    const okunmaz = (kok: string, l: KokpitEmri[]): SiraKarti => ({ ...kart(kok, l, null), siparis: { no: null, musteri: null } } as SiraKarti);
+    kur({ kartlar: [okunmaz('sp:1', [A1, A2]), okunmaz('sp:2', [B1]), kart('C1', [C1], null)] });
+    expect(gorunen()).toEqual(['k:C1', 'e:A2', 'e:A1', 'e:B1']);
+    expect(satir('e:A1').querySelector('.tc-pyq-ps-no')?.textContent).toBe('2.2');
+    expect(satir('e:A1').textContent).not.toContain('ORN-Musteri');
+  });
+
+  it('elle sıra imi her emir satırında', () => {
+    kur({}, calisma({ sira: ['A1', 'A2'] }));
+    expect(within(satir('e:A1')).getByTitle(/Elle sırada/)).toBeTruthy();
+    expect(within(satir('e:A2')).getByTitle(/Elle sırada/)).toBeTruthy();
+  });
+
+  it('çok emirli siparişin emri başka siparişin satırına bırakılınca bütün sipariş taşınır', async () => {
+    const { yazilan } = kur();
+    const hedef = satir('k:C1');
+    vi.spyOn(hedef, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 40, bottom: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(within(satir('e:A1')).getByRole('button', { name: /ORN-UE-A1 sırasını değiştir/ }), { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    const ustYari = (ev: Event): Event => { Object.defineProperty(ev, 'clientY', { value: 5 }); return ev; };
+    fireEvent(hedef, ustYari(createEvent.dragOver(hedef)));
+    fireEvent(hedef, ustYari(createEvent.drop(hedef)));
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', ...kartTasi(siraliKartlar(KARTLAR, ISLER, []), ISLER, 'sp:1', 0) }]); });
+  });
+
+  it('siparişsiz emir başka siparişin satırına bırakılınca yalnız kendisi taşınır', async () => {
+    const { yazilan } = kur();
+    const hedef = satir('e:B1');
+    vi.spyOn(hedef, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 40, bottom: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(within(satir('k:C1')).getByRole('button', { name: /ORN-UE-C1 sırasını değiştir/ }), { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    const altYari = (ev: Event): Event => { Object.defineProperty(ev, 'clientY', { value: 35 }); return ev; };
+    fireEvent(hedef, altYari(createEvent.dragOver(hedef)));
+    fireEvent(hedef, altYari(createEvent.drop(hedef)));
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', ...kartTasi(siraliKartlar(KARTLAR, ISLER, []), ISLER, 'C1', 2) }]); });
+  });
+
+  it('emir satırında sıra no yazılınca siparişi o sıraya geçer', async () => {
+    const { yazilan } = kur();
+    fireEvent.click(within(satir('e:A1')).getByRole('button', { name: /ORN-UE-A1 sıra no 2\.2/ }));
+    const kutu = within(satir('e:A1')).getByRole('spinbutton', { name: 'ORN-UE-A1 sıra no' }) as HTMLInputElement;
+    expect(kutu.value).toBe('2');
+    fireEvent.change(kutu, { target: { value: '1' } });
+    fireEvent.keyDown(kutu, { key: 'Enter' });
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', ...kartTasi(siraliKartlar(KARTLAR, ISLER, []), ISLER, 'sp:1', 0) }]); });
+  });
+
+  it('sütun süzgeci emir satırlarını süzer; açıkken elle sıra kapalı ve nedeni yazar; eşleşen yoksa metin ve Süzgeci temizle', () => {
+    kur();
+    sutunMenusu('Sıra ve emir');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Sıra ve emir süzgeci' }), { target: { value: 'A1' } });
+    expect(gorunen()).toEqual(['e:A1']);
+    expect(document.querySelector('.tc-pyq-ps-tut')).toBeNull();
+    expect(screen.getByText(/Tablo süzgeci ya da sıralaması açıkken elle sıra değişmez/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Sıra ve emir süzgeci' }), { target: { value: 'ORN-YOK' } });
+    expect(screen.getByText('Sütun süzgeciyle eşleşen emir yok')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeci temizle' }));
+    expect(gorunen()).toEqual(['k:C1', 'e:A2', 'e:A1', 'e:B1', 'k:D1']);
+    expect(document.querySelector('.tc-pyq-ps-tut')).not.toBeNull();
+  });
+
+  it('sıralama listeyi sıralar ve elle sırayı kapatır; Sıralamayı kaldır plan sırasını ve tutamakları geri getirir', () => {
+    kur();
+    sutunMenusu('Sıra ve emir');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Azalan sırala' }));
+    expect(gorunen()).toEqual(['e:B1', 'e:A1', 'e:A2', 'k:C1', 'k:D1']);
+    expect(document.querySelector('.tc-pyq-ps-tut')).toBeNull();
+    sutunMenusu('Sıra ve emir');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sıralamayı kaldır' }));
+    expect(gorunen()).toEqual(['k:C1', 'e:A2', 'e:A1', 'e:B1', 'k:D1']);
+    expect(document.querySelector('.tc-pyq-ps-tut')).not.toBeNull();
+  });
+
+  it('Tablo seçeneklerinde gizlenen sütun yeniden çizimde de gizli', () => {
+    kur();
+    fireEvent.click(document.querySelector<HTMLElement>('.tc-pyq-ps-liste summary[aria-label="Tablo seçenekleri"]')!);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tür' }));
+    expect(basliklar()).not.toContain('Tür');
+    cleanup();
+    kur();
+    expect(basliklar()).not.toContain('Tür');
+    expect(basliklar()).toContain('Adet');
+  });
+
+  it('uzun emir no ortadan kısalır, son kısım ve tamamı ipucunda kalır', () => {
+    const uzun = emir('U1', { no: 'ORN_2030_001-ORN-MM-00001-30-01-004/2' });
+    kur({ kartlar: [kart('U1', [uzun], null)], m: { isler: { 'U1.10': isi('U1.10', 8) }, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 } });
+    const b = satir('k:U1').querySelector<HTMLElement>('.tc-pyq-ps-ad b')!;
+    expect(b.title).toBe('ORN_2030_001-ORN-MM-00001-30-01-004/2');
+    expect(b.textContent).toMatch(/…/);
+    expect(b.textContent?.endsWith('-004/2')).toBe(true);
+  });
+});
+
+describe('PlanSirasi 4361 satırda makine / kişi', () => {
+  const satirSecici = (anahtar: string): HTMLSelectElement | null => satir(anahtar).querySelector('td .tc-pyq-ps-kaynak select');
+
+  it('emir satırında sıradaki adımın seçicisi; seçim taşımayı o adımla çağırır; çok adımlıda "1. adım" yazar', () => {
+    const tasi = vi.fn();
+    kur({ m: { isler: ADIM_ISLERI, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null)], tasi });
+    const s = satirSecici('k:E1')!;
+    expect(s.getAttribute('aria-label')).toBe('1. adım makine');
+    expect(s.value).toBe('T1');
+    expect(within(satir('k:E1')).getByText('1. adım')).toBeTruthy();
+    fireEvent.change(s, { target: { value: 'T2' } });
+    expect(tasi).toHaveBeenCalledWith('E1.10', 'T2', expect.any(Number));
+  });
+
+  it('biten adım atlanır, sıradaki kişi adımının kişi seçicisi gelir; başlamış adımda süren taşıma notu', () => {
+    kur({ m: { isler: { ...ADIM_ISLERI, 'E1.10': { ...ADIM_ISLERI['E1.10']!, bitti: true }, 'E1.20': { ...ADIM_ISLERI['E1.20']!, basladi: true } }, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null)], tasi: vi.fn() });
+    expect(satirSecici('k:E1')?.getAttribute('aria-label')).toBe('2. adım kişi');
+    expect(within(satir('k:E1')).getByText(SUREN_TASIMA)).toBeTruthy();
+  });
+
+  it('bölünmüş adımda paylar yazı, seçici yok; yalnız fason kalan emirde hücre boş', () => {
+    kur({ m: { isler: BOLUNMUS, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null)], tasi: vi.fn() });
+    expect(satirSecici('k:E1')).toBeNull();
+    expect(satir('k:E1').textContent).toContain('+');
+    cleanup();
+    const bitmis = { ...ADIM_ISLERI, 'E1.10': { ...ADIM_ISLERI['E1.10']!, bitti: true }, 'E1.20': { ...ADIM_ISLERI['E1.20']!, bitti: true } };
+    kur({ m: { isler: bitmis, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null)], tasi: vi.fn() });
+    expect(satir('k:E1').querySelector('.tc-pyq-ps-kaynak, .tc-pyq-ps-kaynak-yazi')).toBeNull();
+  });
+
+  it('taslak yokken ya da plana yazamayan kişide seçici pasif', () => {
+    kur({ m: { isler: ADIM_ISLERI, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null)], tasi: vi.fn(), taslak: null });
+    expect(satirSecici('k:E1')?.disabled).toBe(true);
+    cleanup();
+    kur({ m: { isler: ADIM_ISLERI, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null)], tasi: null, yazabilir: false });
+    expect(satirSecici('k:E1')?.disabled).toBe(true);
   });
 });
