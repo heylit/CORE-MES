@@ -57,7 +57,8 @@ export interface SahteMtconnect {
 const kac = (m: string): string => m.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const ZAMAN = '2026-11-10T09:00:00Z';
 
-type Alan = keyof Omit<SahteTezgah, 'ad' | 'kosullar'>;
+export type SahteAlan = keyof Omit<SahteTezgah, 'ad' | 'kosullar'>;
+type Alan = SahteAlan;
 interface AlanBicimi { ad: string; kimlik: string; kap: 'Events' | 'Samples'; bilesen: string; bilesenAdi: string; kategori: 'EVENT' | 'SAMPLE'; birim?: string }
 const ALANLAR: Record<Alan, AlanBicimi> = {
   erisim: { ad: 'Availability', kimlik: 'avail', kap: 'Events', bilesen: 'Device', bilesenAdi: '', kategori: 'EVENT' },
@@ -147,7 +148,8 @@ function varlikMetni(varliklar: readonly SahteVarlik[]): string {
   }</Assets></MTConnectAssets>`;
 }
 
-export async function sahteMtconnectAc(tezgahlar: SahteTezgah[] = [], saatMs: number = Date.parse(ZAMAN)): Promise<SahteMtconnect> {
+// kapi 0 ise boş kapı seçilir; adres her zaman 127.0.0.1'dir (4347 benzeticisi de bunu kullanır).
+export async function sahteMtconnectAc(tezgahlar: SahteTezgah[] = [], saatMs: number = Date.parse(ZAMAN), kapi = 0): Promise<SahteMtconnect> {
   let gunluk: Kayit[] = [];
   let sonSira = 0;
   let snapshot: string[] = [];
@@ -215,7 +217,7 @@ export async function sahteMtconnectAc(tezgahlar: SahteTezgah[] = [], saatMs: nu
     };
     if (ozel?.gecikmeMs !== undefined) setTimeout(yaz, ozel.gecikmeMs); else yaz();
   });
-  await new Promise<void>((coz) => sunucu.listen(0, '127.0.0.1', coz));
+  await new Promise<void>((coz, ret) => { sunucu.once('error', ret); sunucu.listen(kapi, '127.0.0.1', coz); });
   sahte.adres = `http://127.0.0.1:${(sunucu.address() as AddressInfo).port}`;
   sahte.kapat = () => new Promise<void>((coz) => { sunucu.closeAllConnections(); sunucu.close(() => coz()); });
   return sahte;
