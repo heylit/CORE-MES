@@ -16,7 +16,7 @@ import type { AcilisSecenekleri } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import {
   SIPARIS_ONAYI_GERI_ALINDI, PARTI_KALEM_DISI, PARTI_KALEMSIZ, PARTI_TURU_FARKLI, TESLIM_BASLAMIS, TESLIM_KALEMSIZ, kalemTeslimi, partiIhlali, teslimBaglaIhlali,
   PROJE_ZORUNLU, SIPARIS_SATIRI_MALZEME, SIPARIS_SATIRI_ONAYSIZ, SIPARIS_SATIRI_PROJE_DISI, SIPARIS_SATIRI_PROJESIZ, SIPARIS_SATIRI_SECILMELI, SIPARIS_SATIRI_YOK,
-  kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
+  fazlaAcilisUyarisi, kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
 } from './kurallar.ts';
 import { emirPlanBilgisiYaz, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
 import { isEmriSureleri, projeninIsEmirleri, rotasizIsEmirleri } from './is-emri-servis.ts';
@@ -59,6 +59,18 @@ describe('UE-SS kuralı (saf)', () => {
     assert.deepEqual(kendiligindenSatir([siparis, ek], 6), { satirId: 10 });
     assert.deepEqual(kendiligindenSatir([siparis, ek], 3), { ihlal: SIPARIS_SATIRI_SECILMELI });
     assert.deepEqual(kendiligindenSatir([siparis, { ...ek, durum: 'taslak' }], 3), { satirId: 1 });
+  });
+});
+
+describe('4370 madde 4 kalemi aşan açılış uyarısı (saf)', () => {
+  test('açık + yeni kalemi aşarsa fazla adet söylenir; eşit ya da altında, telafi, rework ve miktarsız kalemde uyarı yok', () => {
+    assert.equal(fazlaAcilisUyarisi(10, 8, 4, 'seri'), 'Kalem 10, açık emirler 8; 2 adet fazla açılıyor.');
+    assert.equal(fazlaAcilisUyarisi(10, 0, 12, 'fai'), 'Kalem 10, açık emirler 0; 2 adet fazla açılıyor.');
+    assert.equal(fazlaAcilisUyarisi(2.5, 2, 1, 'seri'), 'Kalem 2,5, açık emirler 2; 0,5 adet fazla açılıyor.');
+    assert.equal(fazlaAcilisUyarisi(10, 6, 4, 'seri'), null);
+    assert.equal(fazlaAcilisUyarisi(10, 10, 4, 'telafi'), null);
+    assert.equal(fazlaAcilisUyarisi(10, 10, 4, 'rework'), null);
+    assert.equal(fazlaAcilisUyarisi(0, 10, 4, 'seri'), null);
   });
 });
 
@@ -239,6 +251,23 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     assert.equal(await adetOku(), '8', 'iki emir x 4 adet');
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [bir]);
     assert.equal(await adetOku(), '4', 'iptal sayılmaz');
+  });
+
+  test('4370 madde 4: kalemi aşan elle açılış uyarır, emir yine açılır; iptal edilen emir sayılmaz; uyarısız açılışta alan yok', async () => {
+    const m = await malzeme();
+    const s = await siparis('onayli', m);
+    const p = await proje(s.siparisId);
+    const ac2 = (adet: number) => istek<{ uretimEmriId: number; uyarilar?: string[] }>('POST', '/adimli-emirler/rotasiz', { malzemeNo: m, adet, teslim: null, projeId: p, siparisSatiriId: s.satirId });
+    const bir = await ac2(4);
+    assert.equal(bir.durum, 200, JSON.stringify(bir.govde));
+    assert.equal(bir.govde.uyarilar, undefined, '4 <= 10');
+    assert.equal((await ac2(6)).govde.uyarilar, undefined, 'tam 10');
+    const fazla = await ac2(3);
+    assert.equal(fazla.durum, 200, 'üst sınır değil (#31)');
+    assert.deepEqual(fazla.govde.uyarilar, ['Kalem 10, açık emirler 10; 3 adet fazla açılıyor.']);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE siparis_satiri_id = $1', [s.satirId]))!.n, 3);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = ANY($1::int[])", [[bir.govde.uretimEmriId, fazla.govde.uretimEmriId]]);
+    assert.equal((await ac2(4)).govde.uyarilar, undefined, 'iptaller sayılmaz: 6 + 4 = 10');
   });
 
   test('B-2500-6: açılış seçenekleri "Rotasız üretim emri" ayarını taşır; ayar kapanınca false olur', async () => {

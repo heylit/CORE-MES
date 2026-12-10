@@ -330,6 +330,28 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4370 madde 4: toplu açılışta kalemi aşan parti kalem başına uyarır, açılış durmaz; kalemi aşmayan açılış uyarısız', async () => {
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.siparis-onayinda-ac', 'false', $1)", [yoneticiId]);
+    try {
+      const s = await siparis([{ malzemeNo: await malzeme(), miktar: 10, partiler: [{ tur: 'fai', adet: 2 }, { tur: 'seri', adet: 8 }] }]);
+      assert.equal((await onayla('onayci', s.id)).durum, 200);
+      const ac = () => istek<{ acilan: number; uyarilar: string[] }>('yonetici', 'POST', `/uretim-emirleri/siparis-acilisi/${s.id}/ac`, {});
+      const ilk = await ac();
+      assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+      assert.deepEqual([ilk.govde.acilan, ilk.govde.uyarilar], [2, []]);
+      // FAI emrinin adedi elle büyür, seri emri iptal olur: yeniden açılışta seri partisi (8) açık 6'nın üstüne açılır, 14 > 10.
+      const [fai, seri] = (await emirler(s.satirlar)).sort((a, b) => a.adet - b.adet);
+      await o().sahip.sorgu('UPDATE uretim_emri SET adet = 6 WHERE id = $1', [fai!.id]);
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [seri!.id]);
+      const ikinci = await ac();
+      assert.equal(ikinci.durum, 200, JSON.stringify(ikinci.govde));
+      assert.equal(ikinci.govde.acilan, 1);
+      assert.ok(ikinci.govde.uyarilar.includes('Kalem 1: Kalem 10, açık emirler 6; 4 adet fazla açılıyor.'), JSON.stringify(ikinci.govde.uyarilar));
+    } finally {
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.siparis-onayinda-ac'");
+    }
+  });
+
   test('UE-SA-02 eşzamanlı: iki "Proje ve emirleri aç" aynı anda gelir; sipariş kilidiyle biri açar, öteki 0 açar, emir çiftlenmez', async () => {
     await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.siparis-onayinda-ac', 'false', $1)", [yoneticiId]);
     try {
