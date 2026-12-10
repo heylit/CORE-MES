@@ -87,7 +87,9 @@ export async function kaynaktaMuayeneOnayla(
   const ilk = await s.isEmriBul(db, muayeneIsEmriId);
   if (ilk === null) throw bulunamadi(IS_EMRI_YOK);
   const emirId = ilk.uretimEmriId;
+  // Emir satırı kilitlenir: eşzamanlı iki onay sırayla okunur, ikincisi onaylanmış adımı görür (karar ve red tek yazılır).
   await ustuOnceKilitle(db, emirId);
+  if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const adim = hepsi.find((i) => i.id === muayeneIsEmriId);
   if (adim === undefined || !(await muayeneAdimiOku(db, adim))) throw cakisma('Bu adım kaynağında muayene adımı değil.');
