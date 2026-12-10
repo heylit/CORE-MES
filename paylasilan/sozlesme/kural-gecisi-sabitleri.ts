@@ -4,6 +4,8 @@
 // hazirlik-maddesi: CNC dışındaki hazırlık maddeleri (madde kodu izde ayrı alanda, Risk t).
 export const KURAL_GECISI_KURALLARI = [
   'makine-ayrimi', 'atama-disi', 'cnc-kurulumu', 'hazirlik-maddesi', 'kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli',
+  // 4366 a: öncül adımın adımdan sonraki beklemesi (kuruma, soğuma) bitmeden başlatma.
+  'bekleme-bitmedi',
 ] as const;
 export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
 export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
@@ -64,7 +66,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'muayene-belgesi': 'Muayene belgesi eksik', 'kisi-karti': 'Kişi kartı okutulmadı', 'hedef-asimi': 'Hedefi aşan sayım',
   'eksik-bitirme': 'Hedefe ulaşmadan bitirme', 'talimat-eksigi': 'Zorunlu talimat maddesi eksik',
   'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
-  'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok',
+  'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok', 'bekleme-bitmedi': 'Bekleme bitmeden başlatma',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
@@ -73,7 +75,7 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-kapsam-disi': 'durdur', 'uretim-emirleri.terminal-yetkinlik': 'durdur', 'uretim-emirleri.terminal-makine-yetkinligi': 'durdur',
   'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
   'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
-  'uretim-emirleri.terminal-kisi-karti': 'durdur',
+  'uretim-emirleri.terminal-kisi-karti': 'durdur', 'uretim-emirleri.terminal-bekleme-bitmedi': 'gec',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [

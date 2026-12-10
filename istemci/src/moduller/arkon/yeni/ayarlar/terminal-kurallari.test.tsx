@@ -124,7 +124,7 @@ describe('4273 satır başına etki', () => {
     const yetkinlik = within(k).getByRole('group', { name: 'İstasyon yetkinliği yok' }).closest('.tc-ay6-satir') as HTMLElement;
     expect(within(yetkinlik).queryByText(/Varsayılan:/)).toBeNull();
     expect(within(within(k).getByRole('group', { name: 'Duruştaki işte sayım' })).getAllByRole('button').map((d) => d.textContent)).toEqual(['Uyarır', 'Durdurur']);
-    expect(within(k).getByRole('group', { name: 'Başlatırken' }).textContent).toContain('11 kural');
+    expect(within(k).getByRole('group', { name: 'Başlatırken' }).textContent).toContain('12 kural');
     expect(within(k).getByRole('group', { name: 'Üretim sırasında' }).textContent).toContain('6 kural + 2 kilitli');
     // Kilitli madde düğmesiz, kapalı madde listelenmez, özel madde ayarlıdır.
     const cizim = within(k).getByText('Çizim revizyonu').closest('.tc-ay6-satir') as HTMLElement;

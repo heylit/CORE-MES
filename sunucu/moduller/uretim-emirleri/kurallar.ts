@@ -2,6 +2,7 @@ import { KONTROL_TIPI_KODU, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksik
 import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
@@ -1954,14 +1955,32 @@ export function siraDisiBaslatmaUyarisi<T extends ParalelAdim>(adimlar: readonly
     : `OP ${onceki.opNo}'den devir adedi (${devirAdedi ?? 0}) gelmeden OP ${adim.opNo} başlatıldı; gelen ${gelen}.`)));
 }
 
+// 4366 a: adımın biten öncüllerinden en geç bekleme bitişi (bitiş + adımdan sonraki bekleme, ms); beklemesi olan biten öncül yoksa ya da
+// bitişi bilinmiyorsa null. Bitmemiş öncül buraya girmez: sıra dışı başlatma kendi uyarısını verir.
+export function beklemeBitisi<T extends ParalelAdim & { bitis?: string | null; beklemeDk?: string | null }>(adimlar: readonly T[], adim: T): { an: number; oncul: T } | null {
+  let enGec: { an: number; oncul: T } | null = null;
+  for (const { adim: o } of adimOnculleri(adimlar, adim)) {
+    const dk = o.beklemeDk == null ? 0 : Number(o.beklemeDk);
+    if (o.durum !== 'tamam' || !o.bitis || !(Number.isFinite(dk) && dk > 0)) continue;
+    const an = Date.parse(o.bitis) + dk * 60_000;
+    if (enGec === null || an > enGec.an) enGec = { an, oncul: o };
+  }
+  return enGec;
+}
+
+export const beklemeBitmediMetni = (oncul: { opNo: number }, adim: { opNo: number }, bitis: number): string =>
+  `OP ${oncul.opNo} sonrası bekleme bitmedi (bitiş ${tesisSaati(bitis)}); OP ${adim.opNo} erken başlatılıyor.`;
+
 // Kuralı tutan, şimdi başlatılabilecek adımlar: bekleyen, istasyonlu ve fason olmayan; sıra dışı uyarısı vermeyenler.
-// oncekiSaglam(adim, oncul): adımın o öncülünden gelen sağlam.
-export function baslatilabilirAdimlar<T extends ParalelAdim & { istasyonId: number | null; fasonFirmaId: number | null; fasonFirmasiz?: boolean }>(
-  adimlar: readonly T[], oncekiSaglam: (adim: T, oncul: T) => number,
+// oncekiSaglam(adim, oncul): adımın o öncülünden gelen sağlam. 4366 a: simdi verilirse öncülünün beklemesi sürmekte olan adım da yoktur
+// (bekleme bitmeden başlatma kural geçişiyle sorulur).
+export function baslatilabilirAdimlar<T extends ParalelAdim & { istasyonId: number | null; fasonFirmaId: number | null; fasonFirmasiz?: boolean; bitis?: string | null; beklemeDk?: string | null }>(
+  adimlar: readonly T[], oncekiSaglam: (adim: T, oncul: T) => number, simdi?: number,
 ): number[] {
   return adimlar
     .filter((a) => a.durum === 'bekliyor' && a.istasyonId !== null && !fasonMu(a))
     .filter((a) => siraDisiBaslatmaUyarisi(adimlar, a, (o) => oncekiSaglam(a, o)) === null)
+    .filter((a) => simdi === undefined || (beklemeBitisi(adimlar, a)?.an ?? -Infinity) <= simdi)
     .map((a) => a.id);
 }
 

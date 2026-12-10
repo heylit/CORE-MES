@@ -123,6 +123,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Makineli istasyonda makine seçmeden başlatma. Durdurur: makine seçilmeden başlamaz. Gerekçeyle geç: gerekçe yazılır. Uyarır: makinesiz başlar. SmartES makinesi olan istasyonda her etkide durur (çift sayım olur).',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4366 a: veri bozmaz (sayım ve kayıt kaybı yok, kalite riski): varsayılan Uyarır.
+  'uretim-emirleri.terminal-bekleme-bitmedi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: önceki adımın beklemesi bitmeden başlatma',
+    aciklama: 'Rotada adımdan sonra bekleme (kuruma, soğuma) varsa ardıl adım bekleme bitmeden başlatılırken. Durdurur: bekleme bitmeden başlamaz. Gerekçeyle geç: gerekçe yazılır. Uyarır: başlar. Geçiş, kişi ve an iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-durusta-sayim': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: duruştaki işte sayım',

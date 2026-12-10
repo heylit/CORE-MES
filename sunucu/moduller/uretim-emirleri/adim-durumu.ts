@@ -21,7 +21,7 @@ import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts
 import {
   ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, oncekiBekleniyor,
-  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi,
+  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi,
 } from './kurallar.ts';
 import type { HazirlikHali } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -212,13 +212,14 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
       isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, statu: a.elle?.statu ?? a.sistemStatusu, elle: a.elle !== null, yuzde: a.yuzde, nedenler: a.nedenler,
       tedarik: TEDARIK_GORUNEN.has(a.elle?.statu ?? a.sistemStatusu) ? a.tedarik : [],
       istasyon: yer.get(a.isEmriId)?.istasyon ?? null, makine: a.fason ? null : yer.get(a.isEmriId)?.makine ?? null, fason: a.fason,
-      hedef: a.hedef, yapilan: a.yapilan,
+      hedef: a.hedef, yapilan: a.yapilan, beklemeBitisi: yer.get(a.isEmriId)?.beklemeBitisi ?? null,
     })),
   };
 }
 
 // 4240 D4: adımın atanmış istasyonu ve makinesi (adla). Kaydı silinmiş ya da atanmamış yer null kalır; ad uydurulmaz. Fason firması okunmaz.
-async function adimYerleri(db: Db, emirId: number): Promise<Map<number, { istasyon: string | null; makine: string | null }>> {
+// 4366 a: bekleyen adımın sürmekte olan öncül beklemesinin bitişi aynı satırlardan (yoksa null).
+async function adimYerleri(db: Db, emirId: number): Promise<Map<number, { istasyon: string | null; makine: string | null; beklemeBitisi: string | null }>> {
   const isEmirleri = await s.isEmirleriGetir(db, [emirId]);
   const istasyon = await istasyonAdlari(db, isEmirleri.flatMap((i) => (i.istasyonId === null ? [] : [i.istasyonId])));
   const makine = new Map<number, string>();
@@ -226,9 +227,15 @@ async function adimYerleri(db: Db, emirId: number): Promise<Map<number, { istasy
     const m = await makineGetir(db, id);
     if (m !== null) makine.set(id, m.ad);
   }
+  const simdi = Date.now();
+  const bekleme = (i: (typeof isEmirleri)[number]): string | null => {
+    const b = i.durum === 'bekliyor' ? beklemeBitisi(isEmirleri, i) : null;
+    return b === null || b.an <= simdi ? null : new Date(b.an).toISOString();
+  };
   return new Map(isEmirleri.map((i) => [i.id, {
     istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? null,
     makine: i.makineId === null ? null : makine.get(i.makineId) ?? null,
+    beklemeBitisi: bekleme(i),
   }]));
 }
 

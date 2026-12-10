@@ -113,4 +113,14 @@ describe('İş ayrıntısı · Rota (4240 D3)', () => {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
   });
+
+  it('4366: önceki adımın beklemesi sürüyorsa adımın altında bekleme bitişi; alan yoksa ya da null ise yazı yok', () => {
+    const rota: AdimDurumuTerminalCevabi = { emirId: 9907, adimlar: ROTA_70.adimlar.map((a) => (a.isEmriId === 99730 ? { ...a, beklemeBitisi: '2026-12-09T13:30:00.000Z' } : { ...a, beklemeBitisi: null })) };
+    ciz({}, { 9907: rota, 9908: ROTA_71 });
+    expect(within(satir('Freze')).getByText(/Bekleme bitişi 09\.12 16:30/)).toBeTruthy();
+    expect(within(satir('Torna')).queryByText(/Bekleme bitişi/)).toBeNull();
+    cleanup();
+    ciz();
+    expect(screen.queryByText(/Bekleme bitişi/)).toBeNull();
+  });
 });

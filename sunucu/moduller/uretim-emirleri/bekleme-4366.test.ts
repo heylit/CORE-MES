@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { adimBeklemesiGun, beklemeKalaniSaat, fasonBeklemesi, motorFasonBeklemesi, muayeneBeklemesi } from './kurallar.ts';
+import {
+  adimBeklemesiGun, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, beklemeKalaniSaat, fasonBeklemesi, motorFasonBeklemesi, muayeneBeklemesi,
+} from './kurallar.ts';
 
 // 4366 a: adımdan sonraki bekleme (kuruma, soğuma) ardıl adımın beklemesine eklenir; bitmiş adımda bitişinden bu yana geçen düşülür.
 // Motor rota adımının beklemesini kendisi kurar: motora giden payda yalnız ek adımınki kalır (iki kez beklenmez). Saat sabit (simdi parametre).
@@ -43,5 +45,41 @@ describe('uretim-emirleri adımdan sonraki bekleme (4366 a; saf)', () => {
     assert.equal(beklemeKalaniSaat({ beklemeDk: '360', durum: 'tamam', bitis: once(6) }, simdi), null);
     assert.equal(beklemeKalaniSaat({ beklemeDk: '360', durum: 'calisiyor', bitis: null }, simdi), null);
     assert.equal(beklemeKalaniSaat({ beklemeDk: null, durum: 'tamam', bitis: once(1) }, simdi), null);
+  });
+});
+
+// 4366 a (D3): terminal, öncülün beklemesi bitmeden ardılı "şimdi başlatılabilir" saymaz; başlatma kural geçişiyle sorulur.
+describe('uretim-emirleri bekleme bitişi ve başlatılabilir adımlar (4366 a D3; saf, saat sabit)', () => {
+  const simdi = Date.parse('2026-12-09T12:00:00Z');
+  const once = (saat: number) => new Date(simdi - saat * 3_600_000).toISOString();
+  const a = (id: number, ek: { durum?: 'bekliyor' | 'tamam' | 'calisiyor'; beklemeDk?: string | null; bitis?: string | null; bagimlilik?: 'bekleyen' | 'akisli' | 'bagimsiz' } = {}) => ({
+    id, sira: id, opNo: id * 10, durum: ek.durum ?? 'bekliyor', bagimlilik: ek.bagimlilik ?? 'bekleyen', devirAdedi: null,
+    istasyonId: 1, fasonFirmaId: null, beklemeDk: ek.beklemeDk ?? null, bitis: ek.bitis ?? null,
+  } as const);
+
+  test('bitiş öncülün bitişi + beklemesidir; bitmemiş, beklemesiz ya da bitişsiz öncülde yoktur', () => {
+    const l = [a(1, { durum: 'tamam', bitis: once(2), beklemeDk: '360.0000' }), a(2)];
+    const b = beklemeBitisi(l, l[1]!);
+    assert.equal(b?.an, simdi + 4 * 3_600_000);
+    assert.equal(b?.oncul.id, 1);
+    assert.equal(beklemeBitisi([a(1, { durum: 'calisiyor', beklemeDk: '360' }), a(2)], a(2)), null);
+    assert.equal(beklemeBitisi([a(1, { durum: 'tamam', bitis: once(1) }), a(2)], a(2)), null);
+    assert.equal(beklemeBitisi([a(1, { durum: 'tamam', bitis: null, beklemeDk: '360' }), a(2)], a(2)), null);
+    assert.equal(beklemeBitisi([a(1, { durum: 'tamam', bitis: once(1), beklemeDk: '0' }), a(2)], a(2)), null);
+    assert.equal(beklemeBitisi(l, l[0]!), null, 'ilk adımın öncülü yok');
+  });
+
+  test('beklemesi süren adım başlatılabilir değildir; bekleme bitince ya da simdi verilmezse yine listededir', () => {
+    const suruyor = [a(1, { durum: 'tamam', bitis: once(2), beklemeDk: '360' }), a(2)];
+    assert.deepEqual(baslatilabilirAdimlar(suruyor, () => 10, simdi), []);
+    assert.deepEqual(baslatilabilirAdimlar(suruyor, () => 10), [2], 'simdi yoksa bugünkü davranış');
+    const bitti = [a(1, { durum: 'tamam', bitis: once(7), beklemeDk: '360' }), a(2)];
+    assert.deepEqual(baslatilabilirAdimlar(bitti, () => 10, simdi), [2]);
+    const tam = [a(1, { durum: 'tamam', bitis: once(6), beklemeDk: '360' }), a(2)];
+    assert.deepEqual(baslatilabilirAdimlar(tam, () => 10, simdi), [2], 'bitiş anı geçmiş sayılır');
+  });
+
+  test('ileti öncülü, bitişi tesis saatiyle ve erken başlayan adımı söyler', () => {
+    assert.equal(beklemeBitmediMetni({ opNo: 10 }, { opNo: 20 }, Date.parse('2026-12-09T13:30:00Z')), 'OP 10 sonrası bekleme bitmedi (bitiş 2026-12-09 16:30); OP 20 erken başlatılıyor.');
   });
 });

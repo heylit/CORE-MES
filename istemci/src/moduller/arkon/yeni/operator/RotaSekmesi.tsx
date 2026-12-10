@@ -3,6 +3,7 @@ import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirl
 import { DurumKutusu, Ilerleme, Secim, Simge, Tablo, type IlerlemeTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
+import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
 import { isEmriKimligi } from './BilgiPaneli.tsx';
 import type { Is } from './tipler.ts';
@@ -84,6 +85,8 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
             {a.isEmriId === ekrandaIsEmriId ? <span className="tc-ay1-etiket tc-ay1-tcark-ekranda" data-bu={a.isEmriId === isEmriId || undefined}>Ekranda</span>
               : a.isEmriId === isEmriId ? <span className="tc-ay1-etiket" data-bu="">Bu adım</span>
                 : tezgahta.has(a.isEmriId) && a.statu !== 'bitti' ? <span className="tc-ay1-etiket">Bu tezgâhta</span> : null}
+            {/* 4366 a: önceki adımın beklemesi (kuruma, soğuma) sürüyorsa bitişi; bitmeden başlatma terminal kuralıyla sorulur. */}
+            {a.beklemeBitisi ? <small className="tc-ay1-soluk"><Simge ad="clock" boyut="k" />Bekleme bitişi {zamanMetni(a.beklemeBitisi)}</small> : null}
           </span>
         ),
       },

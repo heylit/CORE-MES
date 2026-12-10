@@ -837,6 +837,10 @@ export const isEmriSemasi = z.object({
   birimSureDk: ondalikMetinSemasi.nullable(),
   // Yalnız fasonda: takvim günü.
   terminGun: z.number().int().nullable(),
+  // 4366 a: adımdan sonraki bekleme (dk; rotadan kopya); ardıl adım bekler, tezgâh boştur. İsteğe bağlı: sunucu her zaman yazar.
+  beklemeDk: ondalikMetinSemasi.nullable().optional(),
+  // 4366 a: bekleyen adımın öncül beklemesi sürüyorsa bitiş anı; bitti ya da yoksa null. İsteğe bağlı: sunucu her zaman yazar.
+  beklemeBitisi: zamanSemasi.nullable().optional(),
   bagimlilik: z.enum(BAGIMLILIKLAR),
   devirAdedi: z.number().int().nullable(),
   talimatSurumu: z.number().int().nullable(),
@@ -1691,6 +1695,8 @@ export const adimDurumuTerminalCevabi = z.object({
     fason: z.boolean().optional(),
     hedef: z.number().int().nonnegative().optional(),
     yapilan: z.number().int().nonnegative().optional(),
+    // 4366 a: bekleyen adımın öncül beklemesi (kuruma, soğuma) sürüyorsa bitiş anı; yoksa null. İsteğe bağlı: eski cevap geçerli kalır.
+    beklemeBitisi: zamanSemasi.nullable().optional(),
   })),
   // 3050 a: emir beklemedeyse nedenin adı; terminal adım başlatmayı ve devamı kapatır. İsteğe bağlı: eski istemci verisi geçerli kalır.
   bekletme: z.string().nullable().optional(),
@@ -1834,7 +1840,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-yetkinlik', 'uretim-emirleri.terminal-makine-yetkinligi',
   'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme',
   'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
-  'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+  'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-bekleme-bitmedi',
   // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-istasyon-dolu',
   'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
