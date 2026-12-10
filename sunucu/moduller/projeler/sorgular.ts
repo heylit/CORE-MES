@@ -82,6 +82,11 @@ export function projeAdlari(db: Db, idler: number[]): Promise<{ id: number; ad: 
   return db.sorgu<{ id: number; ad: string }>('SELECT id, ad FROM projeler_proje WHERE id = ANY($1::int[])', [idler]);
 }
 
+// 4361: Kokpit plan sırasında emrin projesi kod ve adıyla.
+export function projeKodAdlari(db: Db, idler: number[]): Promise<{ id: number; kod: string; ad: string }[]> {
+  return db.sorgu<{ id: number; kod: string; ad: string }>('SELECT id, kod, ad FROM projeler_proje WHERE id = ANY($1::int[])', [idler]);
+}
+
 export function siparisProjeleri(db: Db, siparisId: number): Promise<ProjeSatiri[]> {
   return db.sorgu<ProjeSatiri>(
     `${SECIM} WHERE EXISTS (SELECT 1 FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id AND ps.siparis_id = $1) ORDER BY p.id`, [siparisId],

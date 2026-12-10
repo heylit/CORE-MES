@@ -22,7 +22,8 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, emirlerinProjeleri, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, kisiVardiyalari, makinePlanliDuruslari, vardiyaMatrisi } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
 import { defterSatirlari } from './degisiklik-defteri-kurallar.ts';
@@ -188,6 +189,7 @@ async function planlamaKaynagiKur(db: Db, kullanici: Kullanici): Promise<DurumCe
     planCanli: await canliOzeti(db),
     siparisBaglari: await siparisBaglari(db, kullanici),
     sonDurumlar: await sonDurumlar(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
+    emirProjeleri: await emirProjeleri(db, emirKayitlari?.map((e) => e.id) ?? null),
   };
 }
 
@@ -196,6 +198,15 @@ async function planlamaKaynagiKur(db: Db, kullanici: Kullanici): Promise<DurumCe
 export async function sonDurumlar(db: Db, kullanici: Kullanici, emirIdleri: readonly number[] | null): Promise<DurumCevabi['sonDurumlar']> {
   if (emirIdleri === null || !yetkiliMi(kullanici, ADIM_DURUMU_OKUMA_ISLEMLERI)) return null;
   return Object.fromEntries([...await emirlerinSonDurumu(db, emirIdleri)].map(([id, d]) => [String(id), d]));
+}
+
+// 4361: Kokpit plan sırasında emrin projesi (kod, ad). Terminal başlığındaki proje gibi (664) emri okuyan görür; emir dilimini okuyamayana
+// (emirler null) gelmez. Projesiz emir listede yoktur.
+export async function emirProjeleri(db: Db, emirIdleri: readonly number[] | null): Promise<DurumCevabi['emirProjeleri']> {
+  if (emirIdleri === null) return null;
+  const bag = await emirlerinProjeleri(db, [...emirIdleri]);
+  const adlar = await projeKodAdlari(db, [...new Set(bag.values())]);
+  return Object.fromEntries([...bag].flatMap(([id, p]) => { const x = adlar.get(p); return x ? [[String(id), x]] : []; }));
 }
 
 // 3297-5 a: Kokpit kartları müşteri siparişine göre toplanır. Bağ yalnız gruplama içindir: motorun okuduğu `ek`e girmez (kişiye göre değişen
@@ -214,7 +225,10 @@ export async function siparisBaglari(db: Db, kullanici: Kullanici): Promise<Duru
   return Object.fromEntries([...emirler].flatMap(([id, satirId]) => {
     const satir = satirlar.get(satirId);
     if (!satir) return [];
-    return [[String(id), { siparis: String(satir.siparisId), no: okur ? satir.siparisNo : null, musteri: okur ? adlar.get(satir.firmaId) ?? null : null, kalem: okur ? satir.sira : null }]];
+    return [[String(id), {
+      siparis: String(satir.siparisId), no: okur ? satir.siparisNo : null, musteri: okur ? adlar.get(satir.firmaId) ?? null : null, kalem: okur ? satir.sira : null,
+      miktar: okur ? satir.miktar : null,
+    }]];
   }));
 }
 
