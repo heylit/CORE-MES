@@ -391,7 +391,7 @@ describe('Sepetim (Soru 133)', () => {
     cleanup();
     sunucuKur(OPERATOR, {});
     ciz(<OkutmaSonucu okunan={{ kod: 'RP:12', cevap }} sec={() => {}} kapat={() => {}} />);
-    await screen.findByText('Deneme sac');
+    await screen.findByText(/^Hammadde: Deneme sac/);
     expect(screen.queryByRole('button', { name: 'Lot izi' })).toBeNull();
   });
 });

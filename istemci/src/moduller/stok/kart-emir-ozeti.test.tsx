@@ -68,13 +68,43 @@ describe('Refakat kartı okutulunca emrin özeti (3155)', () => {
     ciz(cevap());
     await waitFor(() => expect(istekler.some((i) => i.yol === '/uretim-emirleri/1')).toBe(true));
     expect(screen.queryByRole('region', { name: 'Emir özeti' })).toBeNull();
-    expect(screen.getByText('Deneme sac')).toBeTruthy();
+    // 4348 A4: emir okunamazsa başlık kartın etiketidir; hammadde alt satırda.
+    expect(screen.getByText('UE-000001-P1', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByText('Hammadde: Deneme sac · Lot LT-000040')).toBeTruthy();
   });
 
   it('iptal kartta özet istenmez', () => {
     const istekler = sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
     ciz(cevap({ refakat: { ...KART, durum: 'iptal' } }));
     expect(istekler.some((i) => i.yol === '/uretim-emirleri/1')).toBe(false);
+    expect(screen.getByText('UE-000001-P1', { selector: 'strong' })).toBeTruthy();
+  });
+});
+
+describe('Okutulan kartın başlığı parçadır (4348 A4)', () => {
+  it('başlık emrin parça adı; altında kartın etiketi ve adedi, hammadde ve lot; hammadde başlık olmaz', async () => {
+    sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
+    ciz(cevap({ refakat: { ...KART, adet: 18 } }));
+    expect(await screen.findByText('Deneme parça', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByText('UE-000001-P1 · kart 18 adet')).toBeTruthy();
+    expect(screen.getByText('Hammadde: Deneme sac · Lot LT-000040')).toBeTruthy();
+    expect(screen.queryByText('Deneme sac', { selector: 'strong' })).toBeNull();
+  });
+
+  it('adedi yazılmamış eski kartta adet uydurulmaz; lotu bekleyen kartta "lot bekliyor"', async () => {
+    sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
+    ciz(cevap({ refakat: { ...KART, adet: null, lotNo: null, partiId: null } }));
+    expect(await screen.findByText('Deneme parça', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByText('UE-000001-P1', { selector: '.tc-stok-mono' })).toBeTruthy();
+    expect(screen.queryByText(/kart \d+ adet/)).toBeNull();
+    expect(screen.getByText('Hammadde: Deneme sac · lot bekliyor')).toBeTruthy();
+  });
+
+  it('lot okutulunca başlık bugünkü gibi malzemedir', () => {
+    sunucuKur(DEPOCU, {});
+    ciz(cevap({ refakat: undefined, kartSatirlari: undefined, anaEylem: undefined }));
+    expect(screen.getByText('Deneme sac', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByText('LT-000040', { selector: '.tc-stok-mono' })).toBeTruthy();
   });
 });
 
