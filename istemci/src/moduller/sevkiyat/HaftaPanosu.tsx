@@ -111,6 +111,8 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
       setSecili(new Set());
       if (c.isIdleri.length > 0) bildir('tamam', `${String(c.isIdleri.length)} kalem ${GUN_KISA[i] ?? ''} ${kisaTarih(g.tarih)} gününe alındı.`);
       // K3: noktası olmayan firmanın kalemi serbest kalır, iş açılmaz; kullanıcı noktayı tanımlayınca günün planından alır.
+      // 4370: kalemin kalanını aşan sevk uyarılır; kayıt durmaz.
+      for (const u of c.uyarilar ?? []) bildir('uyari', u);
       if (c.noktasiz.length > 0) bildir('hata', `${String(c.noktasiz.length)} kalemin firmasının sevk noktası yok; kalem bekleme listesinde, noktayı tanımlayıp günün planından alın.`);
     },
     onError: (h) => bildir('hata', hataIletisi(h, 'Plana alınamadı')),

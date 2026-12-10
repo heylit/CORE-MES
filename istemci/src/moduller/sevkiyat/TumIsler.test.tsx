@@ -51,6 +51,7 @@ function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR) {
     if (istek.yol === '/sevkiyat/tum-isler/elle') return json(200, { kalemIdleri: [60, 61] });
     if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [50] });
     if (istek.yol === '/sevkiyat/isler/6/tetikle') return json(200, SATIRLAR);
+    if (istek.yol === '/sevkiyat/bekleyenler/51/ise-cevir') return json(200, { is: { id: 99 }, uyarilar: ['DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.'] });
     if (istek.yol === '/stok/depo-sevk/42/cikis') return json(200, { kalemId: 42, hareketIdler: [9], uyarilar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
@@ -294,6 +295,16 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
     fireEvent.click(within(sat).getByRole('button', { name: 'Bugüne al' }));
     await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/sevkiyat/bekleyenler/51/ise-cevir']));
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1 });
+  });
+
+  it('4370 madde 5: "Bugüne al" kalemi aşarsa sunucunun uyarısı bildirime girer; iş yine alınır', async () => {
+    sunucuKur(SEVKIYATCI, HAVUZ);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
+    const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
+    fireEvent.click(within(satirOf(tablo, 'DENEME-UE-51')).getByRole('button', { name: 'Bugüne al' }));
+    expect(await screen.findByText('DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.')).toBeTruthy();
+    expect(screen.getByText(/bugünün sevk planına alındı/)).toBeTruthy();
   });
 
   it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Bizim araç / Firma getirir; eski adlar (Alınacak, Sevk edilecek, Sevk yok, Giden, Gelen) yok', async () => {

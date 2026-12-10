@@ -17,6 +17,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
 import { hafta } from './hafta.ts';
 import { planaAl } from './plana-al.ts';
+import { fazlaSevkUyarilari } from './fazla-sevk.ts';
 
 // Maliyet işlemi uçta değil alan düzeyinde denetlenir: ekran herkese açılır, rakam yalnız yetkiliye gider (180, 200 a).
 const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, MALIYET_OKUMA);
@@ -76,7 +77,11 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({ yontem: 'GET', yol: '/sevkiyat/bekleyenler', yetki: 'sevkiyat.oku', cevap: bekleyenlerCevabi, isle: async ({ db }) => ({ bekleyenler: await servis.bekleyenleriListele(db) }) }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/bekleyenler/:id/ise-cevir', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, parametre: idParametresi, govde: isGovdesi, cevap: isCevabi,
-      isle: async ({ db, parametre, govde }) => ({ is: await servis.bekleyeniIseCevir(db, parametre.id, govde) }),
+      isle: async ({ db, parametre, govde }) => {
+        const is = await servis.bekleyeniIseCevir(db, parametre.id, govde);
+        const uyarilar = await fazlaSevkUyarilari(db, [parametre.id]);
+        return uyarilar.length > 0 ? { is, uyarilar } : { is };
+      },
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/bekleyenler/:id/bol', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, parametre: idParametresi, govde: bekleyenBolGovdesi, cevap: bekleyenBolCevabi,

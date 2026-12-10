@@ -259,4 +259,58 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     assert.equal(await satir(`takvim:${t2}`), undefined, 'satır yeniden aday değil');
     assert.equal((await satir(`takvim:${t1}`))?.adet, '2');
   });
+  test('4370 madde 5: kalemi ya da takvim satırını aşan sevk uyarılır, kayıt durmaz; iptal edilen işteki kalem sayılmaz; emirli ürün kalemi emrin satırıyla', async () => {
+    const m = await malzeme();
+    const s = await siparis([{ malzemeNo: m, miktar: 10, karsilama: 'stok' }]);
+    const satirId = s.satirlar[0]!;
+    assert.equal((await komut(s.id, 'onayla')).durum, 200);
+    const [kalemId] = (await birak(`siparis:${satirId}`)).govde.kalemIdleri as [number];
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 12 WHERE id = $1', [kalemId]);
+    const govde = {
+      tarih: gun(1), tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: noktaId, agirlikKilogram: 50, paletSayisi: 1, durakSuresiDakika: null,
+      alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
+    };
+    const r = await istek<{ is: { id: number }; uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, govde);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(r.govde.uyarilar, [`${s.no} kalem 1: 2 adet fazla sevk ediliyor.`]);
+    assert.equal((await o().sahip.tek<{ id: number }>('SELECT is_id AS id FROM sevkiyat_bekleyen WHERE id = $1', [kalemId]))?.id, r.govde.is.id, 'kayıt durmaz');
+    // İptal edilen işin kaydı sayılmaz: yükü açık kayda geçer, yeniden işe girince fazla yine 2 (14 değil).
+    assert.equal((await istek('POST', `/sevkiyat/isler/${r.govde.is.id}/iptal-et`)).durum, 200);
+    const acik = (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE satis_siparis_satiri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL', [satirId]))!.id;
+    // Test danışması: iptal edilmiş işte kaldırılmamış eski kalem de sayılmaz (yalnız işin iptali yeter).
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = NULL, kaldiran_kisi_id = NULL WHERE is_id = $1', [r.govde.is.id]);
+    const r2 = await istek<{ uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${acik}/ise-cevir`, govde);
+    assert.deepEqual([r2.durum, r2.govde.uyarilar], [200, [`${s.no} kalem 1: 2 adet fazla sevk ediliyor.`]]);
+
+    // Takvimli kalem: satır 1 (4) 6 adetle plana alınır -> yalnız satır fazlası; kalem toplamı (9) aşılmadığı için kalem fazlası yok.
+    const s2 = await siparis([{ malzemeNo: await malzeme(), miktar: 9, karsilama: 'stok' }]);
+    const satir2 = s2.satirlar[0]!;
+    const t1 = await tek('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, 1, 4, $2) RETURNING id', [satir2, gun(2)]);
+    await tek('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, 2, 5, $2) RETURNING id', [satir2, gun(5)]);
+    assert.equal((await komut(s2.id, 'onayla')).durum, 200);
+    const [k2] = (await birak(`takvim:${t1}`)).govde.kalemIdleri as [number];
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 6 WHERE id = $1', [k2]);
+    const p = await istek<{ isIdleri: number[]; uyarilar?: string[] }>('POST', '/sevkiyat/tum-isler/plana-al', { anahtarlar: [`kalem:${k2}`], tarih: gun(1), erkenGerekce: null });
+    assert.equal(p.durum, 200, JSON.stringify(p.govde));
+    assert.deepEqual([p.govde.isIdleri.length, p.govde.uyarilar], [1, [`${s2.no} kalem 1 teslim 1/2: 2 adet fazla sevk ediliyor.`]]);
+
+    // Emirli ürün kalemi: emir kaleme bağlı (takvimsiz kalem 5), biten emrin sağlamı 7 sevke çıkar -> 2 fazla.
+    const s4 = await siparis([{ malzemeNo: await malzeme(), miktar: 5, karsilama: 'uret' }]);
+    assert.equal((await komut(s4.id, 'onayla')).durum, 200);
+    const emir = await tek(
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, durum, malzeme_no, siparis_satiri_id)
+       VALUES ('ORN-P', 'Deneme', 7, $1, 'planli', $2, $3) RETURNING id`, [yoneticiId, m, s4.satirlar[0]!]);
+    const urun = await tek(
+      `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, firma_id, malzeme_no, adet, serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani)
+       VALUES ('urun', 'gidis', $1, $2, $3, 7, now(), 'biz', $4, 'tum-isler', now()) RETURNING id`, [emir, firmaId, m, yoneticiId]);
+    const r4 = await istek<{ uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${urun}/ise-cevir`, govde);
+    assert.deepEqual([r4.durum, r4.govde.uyarilar], [200, [`${s4.no} kalem 1: 2 adet fazla sevk ediliyor.`]]);
+
+    // Kalem içinde kalan sevkte uyarı yok (cevapta alan yok).
+    const s3 = await siparis([{ malzemeNo: await malzeme(), miktar: 10, karsilama: 'stok' }]);
+    assert.equal((await komut(s3.id, 'onayla')).durum, 200);
+    const [k3] = (await birak(`siparis:${s3.satirlar[0]!}`)).govde.kalemIdleri as [number];
+    const r3 = await istek<{ uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${k3}/ise-cevir`, govde);
+    assert.deepEqual([r3.durum, r3.govde.uyarilar], [200, undefined]);
+  });
 });
