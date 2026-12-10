@@ -22,6 +22,11 @@ export interface SahteTezgah {
   sicaklik?: string;
   titresim?: string;
   basinc?: string;
+  // Seçmeli öğeler (4347 benzeticisi): yalnız bir tezgahta verilirse probe'a ve akışa girer. ControllerModeOverride DRY_RUN ve SINGLE_BLOCK
+  // (ON/OFF) ve hedef alt türlü ikinci PartCount (TARGET; akışta asıl sayaçtan önce gelir).
+  dryrun?: string;
+  tekTumce?: string;
+  hedefSayac?: string;
   // Koşul: [tür, hal, metin]
   kosullar?: readonly (readonly [string, 'Normal' | 'Warning' | 'Fault' | 'Unavailable', string])[];
 }
@@ -61,7 +66,7 @@ const ZAMAN = '2026-11-10T09:00:00Z';
 
 export type SahteAlan = keyof Omit<SahteTezgah, 'ad' | 'kosullar'>;
 type Alan = SahteAlan;
-interface AlanBicimi { ad: string; kimlik: string; kap: 'Events' | 'Samples'; bilesen: string; bilesenAdi: string; kategori: 'EVENT' | 'SAMPLE'; birim?: string }
+interface AlanBicimi { ad: string; kimlik: string; kap: 'Events' | 'Samples'; bilesen: string; bilesenAdi: string; kategori: 'EVENT' | 'SAMPLE'; birim?: string; altTur?: string }
 const ALANLAR: Record<Alan, AlanBicimi> = {
   erisim: { ad: 'Availability', kimlik: 'avail', kap: 'Events', bilesen: 'Device', bilesenAdi: '', kategori: 'EVENT' },
   calisma: { ad: 'Execution', kimlik: 'exec', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT' },
@@ -79,11 +84,18 @@ const ALANLAR: Record<Alan, AlanBicimi> = {
   titresim: { ad: 'Vibration', kimlik: 'vib', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'MILLIMETER/SECOND' },
   basinc: { ad: 'Pressure', kimlik: 'pres', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'PASCAL' },
   yuk: { ad: 'Load', kimlik: 'sload', kap: 'Samples', bilesen: 'Rotary', bilesenAdi: 'S', kategori: 'SAMPLE', birim: 'PERCENT' },
+  dryrun: { ad: 'ControllerModeOverride', kimlik: 'dry', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT', altTur: 'DRY_RUN' },
+  tekTumce: { ad: 'ControllerModeOverride', kimlik: 'sb', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT', altTur: 'SINGLE_BLOCK' },
+  hedefSayac: { ad: 'PartCount', kimlik: 'pct', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT', altTur: 'TARGET' },
 };
 // Erişim verilmediyse tezgah erişilebilirdir.
 const alanDegeri = (t: SahteTezgah, a: Alan): string | undefined => (a === 'erisim' ? t.erisim ?? 'AVAILABLE' : t[a]);
-const ALAN_ADLARI = Object.keys(ALANLAR) as Alan[];
+const SECMELI_ALANLAR: ReadonlySet<Alan> = new Set(['dryrun', 'tekTumce', 'hedefSayac']);
+// Günlüğe yazım sırası: hedef sayaç asıl sayaçtan önce gelir (akışta ilk PartCount odur). Seçmeli öğe verilmediyse günlüğe hiç girmez;
+// eski testlerin sıra numaraları değişmez.
+const ALAN_ADLARI = (Object.keys(ALANLAR) as Alan[]).filter((a) => a !== 'hedefSayac').flatMap((a) => (a === 'sayac' ? ['hedefSayac', a] as Alan[] : [a]));
 const EK_ALANLAR: Alan[] = ['konumX', 'konumY', 'konumZ', 'sicaklik', 'titresim', 'basinc'];
+const DENETIM_ALANLARI: Alan[] = ['calisma', 'mod', 'program', 'hedefSayac', 'sayac', 'takim', 'dryrun', 'tekTumce'];
 
 const oge = (a: AlanBicimi, deger: string | undefined, sira: number, zaman: string): string =>
   deger === undefined ? '' : `<${a.ad} dataItemId="${a.kimlik}" timestamp="${zaman}" name="${a.kimlik}" sequence="${sira}">${kac(deger)}</${a.ad}>`;
@@ -94,13 +106,14 @@ const tipYazim = (ad: string): string => ad.replace(/([a-z])([A-Z])/g, '$1_$2').
 export function probeMetni(tezgahlar: readonly SahteTezgah[], instanceId = 1): string {
   const alan = (k: Alan): string => {
     const a = ALANLAR[k];
-    return `<DataItem id="${a.kimlik}" name="${a.kimlik}" type="${tipYazim(a.ad)}" category="${a.kategori}"${a.birim === undefined ? '' : ` units="${a.birim}"`}/>`;
+    return `<DataItem id="${a.kimlik}" name="${a.kimlik}" type="${tipYazim(a.ad)}"${a.altTur === undefined ? '' : ` subType="${a.altTur}"`} category="${a.kategori}"${a.birim === undefined ? '' : ` units="${a.birim}"`}/>`;
   };
+  const varsa = (alanlar: Alan[]): Alan[] => alanlar.filter((k) => !SECMELI_ALANLAR.has(k) || tezgahlar.some((t) => t[k] !== undefined));
   const bilesenler = (bilesen: string, ad: string, id: string, alanlar: Alan[], ek = ''): string =>
     `<${bilesen} id="${id}" name="${ad}"><DataItems>${alanlar.map(alan).join('')}${ek}</DataItems></${bilesen}>`;
   return `<?xml version="1.0" encoding="UTF-8"?><MTConnectDevices xmlns="urn:mtconnect.org:MTConnectDevices:1.2"><Header sender="ORN" version="1.2" instanceId="${instanceId}"/><Devices>${
     tezgahlar.map((t) => `<Device id="d-${kac(t.ad)}" name="${kac(t.ad)}" uuid="ORN-UUID"><DataItems>${alan('erisim')}</DataItems><Components>${
-      bilesenler('Controller', 'controller', 'c', ['calisma', 'mod', 'program', 'sayac', 'takim', 'ilerleme'], '<DataItem id="k" type="SYSTEM" category="CONDITION"/>')
+      bilesenler('Controller', 'controller', 'c', varsa(['calisma', 'mod', 'program', 'hedefSayac', 'sayac', 'takim', 'ilerleme', 'dryrun', 'tekTumce']), '<DataItem id="k" type="SYSTEM" category="CONDITION"/>')
     }${bilesenler('Linear', 'X', 'x', ['eksenYuku', ...EK_ALANLAR.filter((k) => tezgahlar.some((t) => t[k] !== undefined))])}${bilesenler('Rotary', 'S', 's', ['hiz', 'yuk'])}</Components></Device>`).join('')
   }</Devices></MTConnectDevices>`;
 }
@@ -120,7 +133,7 @@ function akisMetni(tezgahlar: readonly SahteTezgah[], kayitlar: readonly Kayit[]
     void kosulSirasi;
     return `<DeviceStream name="${kac(t.ad)}" uuid="ORN-UUID">
 <ComponentStream component="Device" name="${kac(t.ad)}" componentId="d"><Events>${grup(['erisim'], 'Events')}</Events></ComponentStream>
-<ComponentStream component="Controller" name="controller" componentId="c"><Events>${grup(['calisma', 'mod', 'program', 'sayac', 'takim'], 'Events')}</Events>
+<ComponentStream component="Controller" name="controller" componentId="c"><Events>${grup(DENETIM_ALANLARI, 'Events')}</Events>
 <Samples>${grup(['ilerleme'], 'Samples')}</Samples>
 <Condition>${kosul}</Condition></ComponentStream>
 <ComponentStream component="Linear" name="X" componentId="x"><Samples>${grup(['eksenYuku', ...EK_ALANLAR], 'Samples')}</Samples></ComponentStream>
@@ -136,7 +149,7 @@ function akisMetni(tezgahlar: readonly SahteTezgah[], kayitlar: readonly Kayit[]
 export function currentMetni(tezgahlar: readonly SahteTezgah[]): string {
   const kayitlar: Kayit[] = [];
   tezgahlar.forEach((t, i) => {
-    for (const a of ALAN_ADLARI) kayitlar.push({ sira: 1, cihaz: i, alan: a, deger: alanDegeri(t, a), zaman: ZAMAN });
+    for (const a of ALAN_ADLARI) if (!SECMELI_ALANLAR.has(a) || t[a] !== undefined) kayitlar.push({ sira: 1, cihaz: i, alan: a, deger: alanDegeri(t, a), zaman: ZAMAN });
     kayitlar.push({ sira: 1, cihaz: i, alan: 'kosul', deger: undefined, zaman: ZAMAN, kosullar: t.kosullar ?? [] });
   });
   return akisMetni(tezgahlar, kayitlar, { instanceId: 1, ilk: 1, son: 1, sonraki: 2 }, () => 1);
@@ -172,7 +185,10 @@ export async function sahteMtconnectAc(tezgahlar: SahteTezgah[] = [], saatMs: nu
   function esitle(): void {
     sahte.tezgahlar.forEach((t, i) => {
       const onceki = snapshot[i] === undefined ? { ad: '' } as SahteTezgah : JSON.parse(snapshot[i] as string) as SahteTezgah;
-      for (const a of ALAN_ADLARI) if (alanDegeri(t, a) !== alanDegeri(onceki, a) || snapshot[i] === undefined) ekle({ cihaz: i, alan: a, deger: alanDegeri(t, a) });
+      for (const a of ALAN_ADLARI) {
+        const ilkKez = snapshot[i] === undefined && !(SECMELI_ALANLAR.has(a) && t[a] === undefined);
+        if (alanDegeri(t, a) !== alanDegeri(onceki, a) || ilkKez) ekle({ cihaz: i, alan: a, deger: alanDegeri(t, a) });
+      }
       if (JSON.stringify(t.kosullar ?? []) !== JSON.stringify(onceki.kosullar ?? []) || snapshot[i] === undefined) ekle({ cihaz: i, alan: 'kosul', deger: undefined, kosullar: t.kosullar ?? [] });
     });
     snapshot = sahte.tezgahlar.map((t) => JSON.stringify(t));

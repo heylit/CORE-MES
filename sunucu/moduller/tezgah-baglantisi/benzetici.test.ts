@@ -10,10 +10,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { benzeticiAc, benzeticiIzni } from './benzetici.ts';
 import { ORN_PROGRAM, SENARYOLAR } from './benzetici-senaryo.ts';
 import type { Senaryo } from './benzetici-senaryo.ts';
-import { artislar } from './deneme-kurallar.ts';
+import { artislar, dogrudanKarari, terminalFarki } from './deneme-kurallar.ts';
 import { tezgahIstemcisiKur } from './istemci.ts';
 import { okumaTuru, yeniTurBellegi } from './servis.ts';
-import { sayacArtislari } from './sorgular.ts';
+import { durumOrnekleri, sayacArtislari } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -24,8 +24,25 @@ test('benzetici yalnız geliştirme ve test ortamında açılır; canlıda ve or
   assert.match(benzeticiIzni(undefined) ?? '', /bilinmiyor/);
 });
 
-test('senaryolarda yalnız ORN- tezgâh adı vardır', () => {
-  for (const s of SENARYOLAR) for (const t of s.tezgahlar) assert.match(t.ad, /^ORN-/, `${s.ad}: ${t.ad}`);
+test('senaryolarda yalnız ORN- tezgâh ve program adı vardır', () => {
+  for (const s of SENARYOLAR) {
+    for (const t of s.tezgahlar) assert.match(t.ad, /^ORN-/, `${s.ad}: ${t.ad}`);
+    for (const t of s.tezgahlar) if (t.program !== undefined) assert.match(t.program, /^ORN-/, `${s.ad}: ${t.program}`);
+    for (const a of s.adimlar) if (a.degisiklik.tur === 'alan' && a.degisiklik.alanlar.program !== undefined) assert.match(a.degisiklik.alanlar.program, /^ORN-/, s.ad);
+  }
+});
+
+// Senaryo tablosu kendi içinde tutarlı: bugünkü sayım gerçekten ayrışıyorsa nedeni yazılıdır; eksik işaretli satır gerçekten ayrışır.
+test('gerçekten ayrışan her senaryonun nedeni yazılı, eksik işaretli senaryo gerçekten ayrışır; adlar tekildir', () => {
+  assert.equal(new Set(SENARYOLAR.map((s) => s.ad)).size, SENARYOLAR.length);
+  for (const s of SENARYOLAR) {
+    for (const b of s.beklenen) {
+      const gercek = s.terminal.saglam + s.terminal.hurda;
+      const ayrisir = b.tezgahAdedi !== gercek || b.terminalFarki !== 0 || b.dogrudan !== `yaz ${String(gercek)}`;
+      if (ayrisir) assert.notEqual(s.neden, null, `${s.ad}: bugünkü sayım gerçekten ayrışıyor, neden yazılmalı`);
+      if (s.eksik !== null) assert.ok(ayrisir, `${s.ad}: eksik işaretli ama ayrışmıyor`);
+    }
+  }
 });
 
 test('benzetici soketi yalnız 127.0.0.1\'de dinler', async () => {
@@ -96,14 +113,26 @@ describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, 
         simdi = bas + (saniye + 1) * 1000;
         await tur();
       }
-      const satirlar = await vt().tx((db) => sayacArtislari(db, s.tezgahlar.map((t) => t.ad), new Date(bas - 1000), new Date(simdi + 1000)));
+      const adlar = s.tezgahlar.map((t) => t.ad);
+      const aralik = [new Date(bas - 1000), new Date(simdi + 1000)] as const;
+      const satirlar = await vt().tx((db) => sayacArtislari(db, adlar, ...aralik));
+      const ornekler = await vt().tx((db) => durumOrnekleri(db, adlar, ...aralik));
       return s.tezgahlar.map((t) => {
         const a = artislar(satirlar.filter((r) => r.cihazAdi === t.ad).map((r) => ({ ...r, zaman: Date.parse(r.zaman) })));
+        const uretimArtisi = a.filter((x) => x.uretim).reduce((n, x) => n + x.adet, 0);
+        // Onayla: operatör gerçeği girmiştir; Doğrudan: terminalde henüz bir şey yoktur.
+        const fark = (adet: number) => terminalFarki({ artislar: a, baslangic: bas, cevrimdeParca: s.cevrimdeParca, makineId: 1, sayimlar: adet === 0 ? [] : [{ makineId: 1, adet }], okumaVar: true });
+        const d = dogrudanKarari({ artislar: a, cevrimdeParca: s.cevrimdeParca, fark: fark(0) });
         return {
           tezgah: t.ad,
-          uretimArtisi: a.filter((x) => x.uretim).reduce((n, x) => n + x.adet, 0),
+          uretimArtisi,
           denemeArtisi: a.filter((x) => !x.uretim).reduce((n, x) => n + x.adet, 0),
           geriGitti: a.some((x) => x.geriGitti),
+          tezgahAdedi: uretimArtisi * s.cevrimdeParca,
+          enBuyukArtis: a.reduce((n, x) => Math.max(n, x.adet), 0),
+          baglantiYok: ornekler.some((o) => o.cihazAdi === t.ad && o.durum === 'baglanti-yok'),
+          terminalFarki: fark(s.terminal.saglam + s.terminal.hurda).fark,
+          dogrudan: d.tur === 'yaz' ? `yaz ${String(d.adet)}` : d.tur === 'bekle' ? `bekle ${d.bekleme}` : d.tur,
         };
       });
     } finally {
