@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -87,6 +87,8 @@ export const tezgahSayimCevabi = z.object({
       programDegisti: z.boolean().nullable(),
       // Geçiş açık olsaydı operatöre öneri olarak düşecek adet; hiçbir yere yazılmaz.
       golgeOneri: z.number().int().nullable(),
+      // 4347 D4: sayaç sağlığı işaretleri (yalnız gösterim): donuk, büyük sıçrama, ısınma programı, sıfırlamada kayıp olası, kaynak değişti.
+      sayacUyarilari: z.array(z.enum(SAYAC_UYARILARI)),
     })),
     // Makinede pencerede sayaç artışı görülen programlar; isEmirleri boşsa program hiçbir işe bağlanmadı.
     programKullanimi: z.array(z.object({

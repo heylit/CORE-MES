@@ -1,5 +1,5 @@
-import { CEVRIM_ESIKLERI, GECIS_ESIKLERI, SAYIM_BEKLEMELERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
-import type { AlarmKaynagi, DenemePenceresi, GecisOlcutu, ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { CEVRIM_ESIKLERI, DONUK_CEVRIM_KATI, GECIS_ESIKLERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlarmKaynagi, DenemePenceresi, GecisOlcutu, ProgramEslesmesi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { adAnahtari, uretimArtisiMi } from './kurallar.ts';
 
@@ -26,15 +26,48 @@ export const icinde = (an: number, liste: readonly Aralik[]): boolean => liste.s
 
 /* ---------------- sayaç artışları ---------------- */
 export interface SayacDegisimi { zaman: number; onceki: number | null; deger: number; program: string | null; kip: string | null; dryrun: boolean | null; singleblock: boolean | null }
-export interface Artis { zaman: number; adet: number; uretim: boolean; program: string | null; geriGitti: boolean }
+// sayilmayan: program "sayılmayan programlar" listesinde (4347 D4); uretim bu durumda false. deger: satırın okunan değeri.
+export interface Artis { zaman: number; adet: number; uretim: boolean; program: string | null; geriGitti: boolean; sayilmayan: boolean; deger: number }
 
-// Taban satırı (onceki null) artış değildir; geri gidişte taban yenilenir, artış sayılmaz.
-export function artislar(satirlar: readonly SayacDegisimi[]): Artis[] {
+// "Sayılmayan programlar" ayarı: virgül, noktalı virgül ya da satırla ayrılmış adlar; boşlar atılır.
+export const sayilmayanListesi = (metin: string): string[] => metin.split(/[,;\n\r]+/).map((x) => x.trim()).filter((x) => x !== '');
+// Tam ad eşleşmesi: kumandanın verdiği yolun dosya adı listedeki adın dosya adıyla anahtarca aynı (ncAdAnahtari).
+export const sayilmayanMi = (program: string | null, liste: readonly string[]): boolean =>
+  program !== null && liste.some((ad) => ncAdAnahtari(dosyaAdi(program)) === ncAdAnahtari(dosyaAdi(ad)) && ncAdAnahtari(ad) !== '');
+
+// Taban satırı (onceki null) artış değildir; geri gidişte taban yenilenir, artış sayılmaz. Sayılmayan programın artışı deneme sayılır;
+// Onayla, Doğrudan, OEE ve iş açılmadan uyarısı aynı listeyle buradan geçer (Risk n1).
+export function artislar(satirlar: readonly SayacDegisimi[], sayilmayanlar: readonly string[]): Artis[] {
   return satirlar.flatMap((s) => {
     if (s.onceki === null) return [];
     const geri = s.deger < s.onceki;
-    return [{ zaman: s.zaman, adet: geri ? 0 : s.deger - s.onceki, uretim: uretimArtisiMi(s), program: s.program, geriGitti: geri }];
+    const sayilmayan = sayilmayanMi(s.program, sayilmayanlar);
+    return [{ zaman: s.zaman, adet: geri ? 0 : s.deger - s.onceki, uretim: uretimArtisiMi(s) && !sayilmayan, program: s.program, geriGitti: geri, sayilmayan, deger: s.deger }];
   });
+}
+
+// Sayaç öğesi değişimi (4347 D3): öncesinde satırı olan taban satırının anı. Cihazın ilk satırı değişim değildir.
+export const kaynakDegisimleri = (satirlar: readonly Pick<SayacDegisimi, 'zaman' | 'onceki'>[]): number[] =>
+  satirlar.flatMap((s, i) => (i > 0 && s.onceki === null ? [s.zaman] : []));
+
+// İş satırındaki sayaç sağlığı işaretleri (4347 D4); yalnız gösterim, hiçbir hesabı değiştirmez. Donuk: iş içinde iki artış arası (ya da iş
+// başı/sonu) çalışma süresi standart çevrimin DONUK_CEVRIM_KATI katını aşar; standart bilinmezse işaret yok. Sıçrama: tek okumada
+// BUYUK_FARK_CEVRIMI'ndan büyük artış. Kayıp olası: sıfırlama sonrası ilk okunan değer sıfırdan büyük (aradaki artış görülmedi).
+export function sayacUyarilari(g: {
+  bas: number; bit: number; artis: readonly Artis[]; kaynakDegisimleri: readonly number[]; calisma: readonly Aralik[]; standartCevrimSn: number | null;
+}): SayacUyarisi[] {
+  const ici = g.artis.filter((a) => a.zaman >= g.bas && a.zaman < g.bit);
+  const anlar = [g.bas, ...ici.filter((a) => a.adet > 0 || a.geriGitti).map((a) => a.zaman), g.bit];
+  const esik = g.standartCevrimSn === null || g.standartCevrimSn <= 0 ? null : DONUK_CEVRIM_KATI * g.standartCevrimSn * 1000;
+  const donuk = esik !== null && anlar.slice(1).some((bit, i) => sure(kes(g.calisma, { bas: anlar[i]!, bit })) >= esik);
+  const bayrak: Record<SayacUyarisi, boolean> = {
+    donuk,
+    sicrama: ici.some((a) => a.adet > BUYUK_FARK_CEVRIMI),
+    isinma: ici.some((a) => a.sayilmayan && a.adet > 0),
+    'kayip-olasi': ici.some((a) => a.geriGitti && a.deger > 0),
+    'kaynak-degisti': g.kaynakDegisimleri.some((z) => z >= g.bas && z < g.bit),
+  };
+  return SAYAC_UYARILARI.filter((u) => bayrak[u]);
 }
 
 /* ---------------- program eşleşmesi ---------------- */

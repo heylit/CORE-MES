@@ -10,9 +10,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { benzeticiAc, benzeticiIzni } from './benzetici.ts';
 import { ORN_PROGRAM, SENARYOLAR } from './benzetici-senaryo.ts';
 import type { Senaryo } from './benzetici-senaryo.ts';
-import { artislar, dogrudanKarari, terminalFarki } from './deneme-kurallar.ts';
+import { artislar, dogrudanKarari, durumCizgisi, kaynakDegisimleri, sayacUyarilari, terminalFarki } from './deneme-kurallar.ts';
 import { tezgahIstemcisiKur } from './istemci.ts';
 import { okumaTuru, yeniTurBellegi } from './servis.ts';
+import { sayilmayanProgramlar } from './sayilmayan.ts';
 import { durumOrnekleri, sayacArtislari } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -79,6 +80,7 @@ test('oynat adımları saniye sırasıyla uygular ve aradaki süreyi hızla böl
 describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
+  let cerez = '';
   const vt = (): TestVeritabani['vt'] => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
     return ortam.vt;
@@ -89,7 +91,7 @@ describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, 
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz });
     await vt().tx((db) => yoneticiOlustur(db, { ad: 'Deneme Benzetici', kullaniciAdi: 'tz-benz', parola: PAROLA }));
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'tz-benz', parola: PAROLA } });
-    const cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
     const c = await app.inject({ method: 'POST', url: '/api/ayarlar/tezgah-baglantisi.okuma/degistir', headers: { cookie: cerez }, payload: { deger: true } });
     assert.equal(c.statusCode, 200, c.body);
   });
@@ -98,6 +100,8 @@ describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, 
   // Aynı saniyedeki adımlar tek okuma aralığına düşer; her saniye grubundan sonra bir okuma turu koşar.
   async function kos(s: Senaryo) {
     const bas = Date.parse('2026-11-10T06:00:00Z');
+    const ayar = await app.inject({ method: 'POST', url: '/api/ayarlar/tezgah-baglantisi.sayilmayan-programlar/degistir', headers: { cookie: cerez }, payload: { deger: s.sayilmayanlar.join('\n') } });
+    assert.equal(ayar.statusCode, 200, ayar.body);
     const b = await benzeticiAc(s, { saatMs: bas });
     try {
       assert.match(b.adres, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -117,8 +121,12 @@ describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, 
       const aralik = [new Date(bas - 1000), new Date(simdi + 1000)] as const;
       const satirlar = await vt().tx((db) => sayacArtislari(db, adlar, ...aralik));
       const ornekler = await vt().tx((db) => durumOrnekleri(db, adlar, ...aralik));
+      const sayilmayanlar = await vt().tx((db) => sayilmayanProgramlar(db));
+      const pencere = { bas, bit: simdi + 1000 };
       return s.tezgahlar.map((t) => {
-        const a = artislar(satirlar.filter((r) => r.cihazAdi === t.ad).map((r) => ({ ...r, zaman: Date.parse(r.zaman) })));
+        const kendi = satirlar.filter((r) => r.cihazAdi === t.ad).map((r) => ({ ...r, zaman: Date.parse(r.zaman) }));
+        const a = artislar(kendi, sayilmayanlar);
+        const cizgi = durumCizgisi(ornekler.filter((o) => o.cihazAdi === t.ad).map((o) => ({ zaman: Date.parse(o.zaman), durum: o.durum })), pencere, null);
         const uretimArtisi = a.filter((x) => x.uretim).reduce((n, x) => n + x.adet, 0);
         // Onayla: operatör gerçeği girmiştir; Doğrudan: terminalde henüz bir şey yoktur.
         const fark = (adet: number) => terminalFarki({ artislar: a, baslangic: bas, cevrimdeParca: s.cevrimdeParca, makineId: 1, sayimlar: adet === 0 ? [] : [{ makineId: 1, adet }], okumaVar: true });
@@ -133,6 +141,9 @@ describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, 
           baglantiYok: ornekler.some((o) => o.cihazAdi === t.ad && o.durum === 'baglanti-yok'),
           terminalFarki: fark(s.terminal.saglam + s.terminal.hurda).fark,
           dogrudan: d.tur === 'yaz' ? `yaz ${String(d.adet)}` : d.tur === 'bekle' ? `bekle ${d.bekleme}` : d.tur,
+          uyarilar: sayacUyarilari({
+            ...pencere, artis: a, kaynakDegisimleri: kaynakDegisimleri(kendi), calisma: cizgi.filter((p) => p.hal === 'calisiyor'), standartCevrimSn: 60,
+          }),
         };
       });
     } finally {

@@ -31,3 +31,9 @@ export type SayimBeklemesi = (typeof SAYIM_BEKLEMELERI)[number];
 // 4347 D3: PartCount'un bu alt türleri adet değil hedef ya da kalan sayısıdır; sayılacak sayaç seçilmediyse atlanır, "birden çok sayaç"
 // uyarısında da sayılmaz.
 export const SAYILMAYAN_SAYAC_ALT_TURLERI = ['TARGET', 'REMAINING'] as const;
+
+// 4347 D4: iş satırındaki sayaç sağlığı işaretleri (yalnız gösterim; farkın olası nedeni).
+export const SAYAC_UYARILARI = ['donuk', 'sicrama', 'isinma', 'kayip-olasi', 'kaynak-degisti'] as const;
+export type SayacUyarisi = (typeof SAYAC_UYARILARI)[number];
+// Donuk: işte, standart çevrimin bu katı kadar çalışma süresi boyunca sayaç artmadı.
+export const DONUK_CEVRIM_KATI = 3;

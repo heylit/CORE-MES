@@ -49,7 +49,7 @@ describe('tezgâh sayaç öğesi seçimi (kart 4347 D3, gerçek PostgreSQL)', ()
   const satirlar = async (cihaz: string) => (await vt().tx((db) => sayacArtislari(db, [cihaz], new Date(0), new Date(simdi + 1000))))
     .map((r) => [r.onceki, r.deger]);
   const uretim = async (cihaz: string) => artislar((await vt().tx((db) => sayacArtislari(db, [cihaz], new Date(0), new Date(simdi + 1000))))
-    .map((r) => ({ ...r, zaman: Date.parse(r.zaman) }))).filter((a) => a.uretim).reduce((t, a) => t + a.adet, 0);
+    .map((r) => ({ ...r, zaman: Date.parse(r.zaman) })), []).filter((a) => a.uretim).reduce((t, a) => t + a.adet, 0);
   const esleme = async (cihaz: string, c = yonetici) => {
     const r = await istek('GET', '/tezgah-baglantisi/deneme/esleme', undefined, c);
     return { durum: r.statusCode, cihaz: r.statusCode === 200 ? tezgahEslemeCevabi.parse(r.json()).cihazlar.find((x) => x.cihazAdi === cihaz) : undefined };

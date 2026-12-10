@@ -93,6 +93,22 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
     }
   });
 
+  it('Sayım (4347 D4): sayaç sağlığı işaretleri ilgili işin tezgâh adedi altında, açıklamasıyla; güçlü olan kırmızı, işaretsiz işte yok', async () => {
+    ac(<Sayim />);
+    const isinma = await screen.findByText('ısınma programı');
+    const satir = (metin: string) => screen.getByText(metin).closest('tr');
+    expect(isinma.closest('tr')).toBe(screen.getByText('ORN-IE-1042 · OP 20').closest('tr'));
+    expect(isinma.parentElement?.className).toContain('tc-tzb-isaret');
+    expect(isinma.parentElement?.className).toContain('tc-tzb-eski');
+    expect(isinma.parentElement?.getAttribute('title')).toMatch(/Sayılmayan programlar/);
+    const kayip = screen.getByText('sıfırlamada kayıp olası');
+    expect(kayip.parentElement?.className).toContain('tc-tzb-alarm');
+    expect(kayip.parentElement?.querySelector('svg')).toBeTruthy();
+    expect(satir('sıfırlamada kayıp olası')).toBe(satir('büyük sıçrama'));
+    expect(satir('sıfırlamada kayıp olası')).toBe(screen.getByText('ORN-IE-1044 · OP 30').closest('tr'));
+    expect(screen.getByText('ORN-IE-1043 · OP 10').closest('tr')?.querySelector('.tc-tzb-isaret')).toBeNull();
+  });
+
   it('Eşleme: son değişiklik zamanı uygulamadaki nokta biçimindedir', async () => {
     ac(<Esleme />);
     await screen.findByLabelText('ORN-T01 çevrimde parça');

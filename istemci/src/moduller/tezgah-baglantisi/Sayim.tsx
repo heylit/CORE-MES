@@ -1,4 +1,4 @@
-import type { ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { ProgramEslesmesi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { adetMetni, Eksikler, GOLGE_NOTU, Kirilmaz, makineMetni, PencereSecimi, SorguDurumu, useDeneme, usePencere, yuzdeFarkMetni } from './deneme-ortak.tsx';
@@ -15,6 +15,15 @@ const ESLESME = {
   uyusmuyor: { metin: 'Uyuşmuyor', ton: 'hata' },
   bilinmiyor: { metin: 'Bilinmiyor', ton: 'pasif' },
 } as const satisfies Record<ProgramEslesmesi, { metin: string; ton: RozetTonu }>;
+
+// 4347 D4: sayaç sağlığı işaretleri; yalnız gösterir. Güçlü olanlar (adet kaybı olası) kırmızı tonda.
+const SAYAC_UYARISI = {
+  donuk: { guclu: true, metin: 'sayaç donuk', ipucu: 'Tezgâh otomatikte standart çevrimin 3 katından uzun çalıştı, sayaç artmadı: programda sayma M kodu ya da M30 olmayabilir.' },
+  sicrama: { guclu: false, metin: 'büyük sıçrama', ipucu: 'Sayaç tek seferde 20 çevrimden fazla arttı: sayaç elle değiştirilmiş olabilir.' },
+  isinma: { guclu: false, metin: 'ısınma programı', ipucu: 'Sayılmayan programlar listesindeki bir programın artışı deneme sayıldı.' },
+  'kayip-olasi': { guclu: true, metin: 'sıfırlamada kayıp olası', ipucu: 'Sayaç iki okuma arasında sıfırlanıp yeniden arttı; aradaki artış görülemedi.' },
+  'kaynak-degisti': { guclu: false, metin: 'sayaç kaynağı değişti', ipucu: 'Sayılacak sayaç değişti; sayaç yeniden tabandan başladı, o anki artış sayılmadı.' },
+} as const satisfies Record<SayacUyarisi, { guclu: boolean; metin: string; ipucu: string }>;
 
 const zamanAraligi = (i: Is) => `${gunSaatMetni(i.baslangic)} – ${i.bitis === null ? 'sürüyor' : gunSaatMetni(i.bitis)}`;
 
@@ -44,6 +53,7 @@ const sutunlar = (tezgahK: number): Sutun<Is>[] => [
       <>
         <span className="tc-tzb-kirilmaz">{adetMetni(i.tezgahAdedi)}</span>
         {i.sayacGeriGitti && <span className="tc-tzb-alt tc-tzb-eski tc-tzb-not-satir" title="Sayaç geri gitti ya da sıfırlandı; taban yenilendi"><Simge ad="flag" boyut="k" /><span>sayaç sıfırlandı</span></span>}
+        {i.sayacUyarilari.map((u) => <span key={u} className={`tc-tzb-not-satir tc-tzb-isaret ${SAYAC_UYARISI[u].guclu ? 'tc-tzb-alarm' : 'tc-tzb-eski'}`} title={SAYAC_UYARISI[u].ipucu}><Simge ad="alert" boyut="k" /><span>{SAYAC_UYARISI[u].metin}</span></span>)}
       </>
     ),
   },
@@ -127,7 +137,7 @@ export function Sayim() {
         {v && (
           <p className="tc-tzb-not">
             Üretim artışı: kip otomatik, Dryrun ve Singleblock kapalı; obur artışlar Deneme/ayar sütununa gider. Adet = artış × çevrimde parça. Program eşleşmesi, parçanın OP'si için Proses'te NC programı kayıtlıysa o adlarla yapılır (büyük-küçük harf ve I/İ farkı yok sayılır); kayıt yoksa tahmindir (parça no ve OP programda aranır).
-            Ayar parçası, işin ilk parça onayına kadarki artıştır.
+            Ayar parçası, işin ilk parça onayına kadarki artıştır. Tezgâh adedinin altındaki işaretler (sayaç donuk, büyük sıçrama, ısınma programı, sıfırlamada kayıp olası, sayaç kaynağı değişti) farkın olası nedenini gösterir; üzerine gelince açıklaması çıkar.
             “Geçişte öneri”, geçiş açık olsaydı operatöre öneri olarak düşecek adettir; hiçbir yere yazılmaz.
           </p>
         )}

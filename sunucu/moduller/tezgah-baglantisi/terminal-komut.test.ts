@@ -28,7 +28,7 @@ const BICIM = { program: 'ORN-P-1-OP10.H', kip: 'AUTOMATIC', dryrun: false, sing
 
 describe('Örnek makine terminali farkı (kart 4289, saf)', () => {
   const art = (dk: number, adet: number, ek: { uretim?: boolean; geriGitti?: boolean } = {}) =>
-    ({ zaman: Date.parse(z(`08:${String(dk).padStart(2, '0')}`)), adet, uretim: ek.uretim ?? true, program: null, geriGitti: ek.geriGitti ?? false });
+    ({ zaman: Date.parse(z(`08:${String(dk).padStart(2, '0')}`)), adet, uretim: ek.uretim ?? true, program: null, geriGitti: ek.geriGitti ?? false, sayilmayan: false, deger: 0 });
   const bas = Date.parse(z('08:00'));
   test('fark başlangıçtan bu yana üretim artışı × çevrimde parça eksi bu makine ve makinesiz sayımlar; başlangıçtan önceki artış sayılmaz', () => {
     const f = terminalFarki({ artislar: [{ ...art(0, 9), zaman: bas - 60_000 }, art(1, 1), art(2, 1), art(3, 1, { uretim: false }), art(4, 1)], baslangic: bas,
@@ -43,7 +43,7 @@ describe('Örnek makine terminali farkı (kart 4289, saf)', () => {
     assert.deepEqual(terminalFarki({ ...g, artislar: [art(1, 1)], sayimlar: [{ makineId: 8, adet: 1 }] }).neden, BASKA_MAKINE_PAYI);
     assert.equal(terminalFarki({ ...g, artislar: [art(1, 1)], sayimlar: [{ makineId: 8, adet: 0 }] }).fark, 1, 'sıfırlanmış başka makine payı engel değil');
     assert.deepEqual(terminalFarki({ ...g, artislar: [], sayimlar: [], okumaVar: false }), { fark: null, tezgah: null, terminal: null, neden: SAYAC_OKUNMADI });
-    assert.equal(artislar([{ zaman: bas, onceki: null, deger: 5, ...BICIM }]).length, 0);
+    assert.equal(artislar([{ zaman: bas, onceki: null, deger: 5, ...BICIM }], []).length, 0);
   });
   test('duruş başı çalışmayan son dizinin ilk örneğidir; çalışıyorsa ya da örnek yoksa yok', () => {
     const o = (dk: number, durum: string) => ({ zaman: Date.parse(z(`08:${String(dk).padStart(2, '0')}`)), durum });

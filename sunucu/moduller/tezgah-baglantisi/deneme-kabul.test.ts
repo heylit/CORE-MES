@@ -8,8 +8,8 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import {
-  artislar, durumCizgisi, duruslar, gecisOlcutleri, gercekCevrim, hazirMi, isSayimlari, ncAdAnahtari, pencereAraligi, programDegistiMi, programEslesmesi,
-  programKullanimi, standartSupheliMi,
+  artislar, durumCizgisi, duruslar, gecisOlcutleri, gercekCevrim, hazirMi, isSayimlari, kaynakDegisimleri, ncAdAnahtari, pencereAraligi, programDegistiMi,
+  programEslesmesi, programKullanimi, sayacUyarilari, sayilmayanListesi, sayilmayanMi, standartSupheliMi,
 } from './deneme-kurallar.ts';
 import type { Artis, GecisGirdisi, IsAraligi, SayacDegisimi } from './deneme-kurallar.ts';
 import * as deneme from './deneme-servis.ts';
@@ -35,7 +35,7 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
     const a = artislar([
       satir(t('09:30:00'), null, 50), satir(t('09:31:00'), 50, 51), satir(t('09:32:00'), 51, 52, { dryrun: true }), satir(t('09:33:00'), 52, 53),
       satir(t('09:34:00'), 53, 0), satir(t('09:35:00'), 0, 1), satir(t('09:36:00'), 1, 2, { kip: 'MANUAL' }),
-    ]);
+    ], []);
     assert.deepEqual(a.map((x) => [x.adet, x.uretim, x.geriGitti]), [[1, true, false], [1, false, false], [1, true, false], [0, true, true], [1, true, false], [1, false, false]]);
     const [is] = isSayimlari([{ bas: t('09:30:00'), bit: t('10:30:00'), isEmriNo: 'ORN-UE-1', op: '10', parcaNo: 'ORN-P100', ilkParcaOnayi: t('09:33:30') }], a,
       [{ zaman: t('10:00:00'), saglam: 10, hurda: 1, red: 0, standartSaniye: 0, suresizSaglam: 10 }], 4, { bas: t('00:00:00'), bit: t('23:59:59') }, null);
@@ -44,7 +44,7 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
   });
 
   test('3814 a: çevrimde parça işin emir adımından gelir; OP adımsız işte tezgâh eşlemesindeki değere düşer', () => {
-    const a = artislar([satir(t('09:30:00'), null, 50), satir(t('09:31:00'), 50, 51), satir(t('09:32:00'), 51, 52), satir(t('10:31:00'), 52, 53)]);
+    const a = artislar([satir(t('09:30:00'), null, 50), satir(t('09:31:00'), 50, 51), satir(t('09:32:00'), 51, 52), satir(t('10:31:00'), 52, 53)], []);
     const is = (bas: string, bit: string, k: number | null) => ({ bas: t(bas), bit: t(bit), isEmriNo: 'ORN-UE-1', op: '20', parcaNo: 'ORN-P100', ilkParcaOnayi: null, cevrimdeParca: k });
     const [emirden, tezgahtan, emirdeBir] = isSayimlari([is('09:30:00', '10:00:00', 4), is('10:30:00', '11:00:00', null)], a, [], 2, { bas: t('00:00:00'), bit: t('23:59:59') }, null)
       .concat(isSayimlari([is('09:30:00', '10:00:00', 1)], a, [], 2, { bas: t('00:00:00'), bit: t('23:59:59') }, null));
@@ -76,8 +76,8 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
 
   test('gerçek çevrim: her 100 sn artış ve araya giren 12 dk boşlukta ortanca 100 sn; deneme artışı çifti bozar', () => {
     const a: Artis[] = [];
-    for (let k = 0; k < 10; k += 1) a.push({ zaman: t('08:00:00') + k * 100_000, adet: 1, uretim: true, program: 'P', geriGitti: false });
-    for (let k = 0; k < 13; k += 1) a.push({ zaman: t('08:30:00') + k * 100_000, adet: 1, uretim: true, program: 'P', geriGitti: false });
+    for (let k = 0; k < 10; k += 1) a.push({ zaman: t('08:00:00') + k * 100_000, adet: 1, uretim: true, program: 'P', geriGitti: false, sayilmayan: false, deger: 0 });
+    for (let k = 0; k < 13; k += 1) a.push({ zaman: t('08:30:00') + k * 100_000, adet: 1, uretim: true, program: 'P', geriGitti: false, sayilmayan: false, deger: 0 });
     assert.deepEqual(gercekCevrim(a), { saniye: 100, ornekAz: false });
     assert.deepEqual(gercekCevrim([a[0]!, { ...a[1]!, uretim: false }, a[2]!]), { saniye: null, ornekAz: true });
   });
@@ -96,9 +96,9 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
 
   test('program kullanımı: işe bağlı ve bağsız programlar ayrı görünür', () => {
     const a: Artis[] = [
-      { zaman: t('08:10:00'), adet: 1, uretim: true, program: 'A.H', geriGitti: false },
-      { zaman: t('11:10:00'), adet: 1, uretim: true, program: 'B.H', geriGitti: false },
-      { zaman: t('08:20:00'), adet: 2, uretim: false, program: 'A.H', geriGitti: false },
+      { zaman: t('08:10:00'), adet: 1, uretim: true, program: 'A.H', geriGitti: false, sayilmayan: false, deger: 0 },
+      { zaman: t('11:10:00'), adet: 1, uretim: true, program: 'B.H', geriGitti: false, sayilmayan: false, deger: 0 },
+      { zaman: t('08:20:00'), adet: 2, uretim: false, program: 'A.H', geriGitti: false, sayilmayan: false, deger: 0 },
     ];
     const k = programKullanimi([{ bas: t('08:00:00'), bit: t('09:00:00'), isEmriNo: 'ORN-UE-1', op: '10', parcaNo: 'ORN-P', ilkParcaOnayi: null }], a, t('12:00:00'));
     assert.deepEqual(k.map((x) => [x.program, x.uretimArtisi, x.denemeArtisi, x.isEmirleri]), [['A.H', 1, 2, ['ORN-UE-1']], ['B.H', 1, 0, []]]);
@@ -109,6 +109,65 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
     assert.deepEqual(pencereAraligi('dun', simdi), { bas: t('00:00:00'), bit: Date.parse('2026-04-11T00:00:00+03:00') });
     assert.equal(pencereAraligi('yedi-gun', simdi).bas, Date.parse('2026-04-05T00:00:00+03:00'));
     assert.equal(pencereAraligi('bugun', simdi).bit, simdi);
+  });
+});
+
+describe('Sayaç sağlığı işaretleri ve sayılmayan programlar (kart 4347 D4)', () => {
+  const ISINMA = 'TNC:\\ORN\\ORN-ISINMA.H';
+  const calisma = [{ bas: t('09:00:00'), bit: t('10:00:00') }];
+  const uyari = (satirlar: SayacDegisimi[], ek: { kaynak?: number[]; standart?: number | null; liste?: string[] } = {}) => sayacUyarilari({
+    bas: t('09:00:00'), bit: t('10:00:00'), artis: artislar(satirlar, ek.liste ?? []), kaynakDegisimleri: ek.kaynak ?? [], calisma,
+    standartCevrimSn: ek.standart === undefined ? 60 : ek.standart,
+  });
+  // Her dakika bir artış: sağlıklı sayaç, hiçbir işaret yok.
+  const dakikalik = (son = 59): SayacDegisimi[] => [satir(t('08:59:00'), null, 0),
+    ...Array.from({ length: son + 1 }, (_, i) => satir(t(`09:${String(i).padStart(2, '0')}:30`), i, i + 1))];
+
+  test('liste virgül, noktalı virgül ve satırla ayrılır; eşleşme yolsuz dosya adıyla, büyük-küçük harf ve Türkçe I farkı bozmaz', () => {
+    assert.deepEqual(sayilmayanListesi(' ORN-ISINMA.H, ORN-PROB.H;\nORN-X.H\r\n ,, '), ['ORN-ISINMA.H', 'ORN-PROB.H', 'ORN-X.H']);
+    assert.deepEqual(sayilmayanListesi(''), []);
+    assert.equal(sayilmayanMi(ISINMA, ['orn-ısınma.h']), true);
+    assert.equal(sayilmayanMi('ORN-ISINMA.H', ['TNC:\\BASKA\\ORN-ISINMA.H']), true, 'listede yol yazılsa da dosya adıyla eşleşir');
+    assert.equal(sayilmayanMi('ORN-ISINMA-2.H', ['ORN-ISINMA.H']), false, 'tam ad; ön ek eşleşmez');
+    assert.equal(sayilmayanMi(null, ['ORN-ISINMA.H']), false);
+    assert.equal(sayilmayanMi(ISINMA, []), false);
+  });
+
+  test('sayılmayan programın artışı üretim değildir, adedi ve değeri kalır; liste boşken aynı artış üretimdir', () => {
+    const s = [satir(t('09:00:00'), null, 5), satir(t('09:01:00'), 5, 6, { program: ISINMA })];
+    assert.deepEqual(artislar(s, ['ORN-ISINMA.H']).map((a) => [a.adet, a.uretim, a.sayilmayan, a.deger]), [[1, false, true, 6]]);
+    assert.deepEqual(artislar(s, []).map((a) => [a.uretim, a.sayilmayan]), [[true, false]]);
+  });
+
+  test('sağlıklı sayaçta işaret yok; standart bilinmezse donuk denenmez', () => {
+    assert.deepEqual(uyari(dakikalik()), []);
+    assert.deepEqual(uyari([satir(t('08:59:00'), null, 0)], { standart: null }), []);
+  });
+
+  test('donuk: çalışma süresinde iki artış arası standart çevrimin 3 katına ulaşır; çalışma dışı boşluk saymaz', () => {
+    const bosluklu = dakikalik(10).concat([satir(t('09:14:00'), 11, 12)]);
+    assert.deepEqual(uyari(bosluklu), ['donuk'], '09:10:30 ile 09:14:00 arası 210 sn ≥ 180 sn; iş sonuna kadar da artış yok');
+    assert.deepEqual(uyari(dakikalik(10), { standart: 60 * 60 }), [], 'standart 1 saatse 50 dk boşluk donuk değildir');
+    const kisaCalisma = sayacUyarilari({ bas: t('09:00:00'), bit: t('10:00:00'), artis: [], kaynakDegisimleri: [], calisma: [{ bas: t('09:00:00'), bit: t('09:02:00') }], standartCevrimSn: 60 });
+    assert.deepEqual(kisaCalisma, [], 'artışsız ama yalnız 2 dk çalışan tezgâh donuk değildir');
+  });
+
+  test('sıçrama 20 çevrimden büyük tek artış; ısınma sayılmayan programın artışı; kayıp olası sıfır dışı değere geri gidiş; kaynak değişimi iş içinde', () => {
+    const d = dakikalik();
+    assert.deepEqual(uyari([...d, satir(t('09:59:40'), 60, 81)]), ['sicrama']);
+    assert.deepEqual(uyari([...d, satir(t('09:59:40'), 60, 80)]), [], '20 sıçrama değildir');
+    assert.deepEqual(uyari([...d, satir(t('09:59:40'), 60, 61, { program: ISINMA })], { liste: ['ORN-ISINMA.H'] }), ['isinma']);
+    assert.deepEqual(uyari([...d, satir(t('09:59:40'), 60, 3)]), ['kayip-olasi']);
+    assert.deepEqual(uyari([...d, satir(t('09:59:40'), 60, 0)]), [], 'sıfıra dönüş kayıp değildir');
+    assert.deepEqual(uyari(d, { kaynak: [t('09:30:00')] }), ['kaynak-degisti']);
+    assert.deepEqual(uyari(d, { kaynak: [t('10:00:00')] }), [], 'iş sonundaki değişim bu işe ait değildir');
+    assert.deepEqual(kaynakDegisimleri([satir(t('08:00:00'), null, 1), satir(t('08:01:00'), 1, 2), satir(t('08:02:00'), null, 9)]), [t('08:02:00')],
+      'cihazın ilk satırı değişim değildir');
+  });
+
+  test('birden çok işaret sabit sırada döner', () => {
+    const d = dakikalik();
+    assert.deepEqual(uyari([...d, satir(t('09:59:40'), 60, 3), satir(t('09:59:50'), 3, 40)], { kaynak: [t('09:10:00')] }), ['sicrama', 'kayip-olasi', 'kaynak-degisti']);
   });
 });
 
@@ -276,6 +335,8 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     ]);
     assert.deepEqual(m.isler.map((i) => i.ncProgramlari), [[`${parcaNo.toLowerCase()}-op10.h`], []], 'OP 10 Proses kaydıyla, OP 20 kayıtsız');
     assert.equal(m.isler[0]?.ayarAdedi, 2, 'ilk sağlam 08:05 öncesi iki artış');
+    assert.deepEqual(m.isler.map((i) => i.sayacUyarilari), [[], ['donuk']],
+      'iş 1: 100 sn artış 3 × 60 sn altında, alarm boşluğu çalışma değil; iş 2: çalışırken 5 dk artışsız, 3 × 60 sn eşiğini aşar (4347 D4)');
     assert.deepEqual(m.programKullanimi.map((p) => [p.uretimArtisi, p.denemeArtisi, p.isEmirleri]), [[23, 0, [emirNo]], [3, 2, [emirNo]]]);
     assert.ok(sy.eksikler.some((e) => e.includes('NC programı kayıtlı olmayan işlerde')));
 
@@ -317,7 +378,7 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
 });
 
 describe('Geçiş ölçütlerini ölçülebilir kılan düzeltmeler (kart 4128)', () => {
-  const uretim = (sn: number): Artis => ({ zaman: t('08:00:00') + sn * 1000, adet: 1, uretim: true, program: 'P', geriGitti: false });
+  const uretim = (sn: number): Artis => ({ zaman: t('08:00:00') + sn * 1000, adet: 1, uretim: true, program: 'P', geriGitti: false, sayilmayan: false, deger: 0 });
 
   test('NC kaydıyla eşleşme: büyük-küçük harf ve Türkçe I/İ/ı farkı bozmaz; uzantı yalnız bir yanda varsa yok sayılır', () => {
     assert.equal(ncAdAnahtari('ORN-PIİı.H'), ncAdAnahtari('orn-piii.h'));

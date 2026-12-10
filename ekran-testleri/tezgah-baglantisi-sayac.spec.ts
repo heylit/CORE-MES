@@ -1,7 +1,7 @@
 import { ORNEK_ESLEME, ORNEK_SAYIM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur-deneme.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Sayılacak sayaç (kart 4347 D3): Makine eşlemede seçim ve "birden çok sayaç" uyarısı, Sayım'da bölüm başı uyarı her genişlikte görünür
+// Sayılacak sayaç (kart 4347 D3, D4): Makine eşlemede seçim ve "birden çok sayaç" uyarısı, Sayım'da bölüm başı uyarı her genişlikte görünür
 // ve taşmaz. Uçlar sahte cevapla (ORN- fikstür).
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -33,5 +33,21 @@ test('Sayım: çok sayaçlı tezgâhta bölüm başı uyarı görünür, sarar, 
   expect(tasma, 'uyarı satırı taşmaz').toBeLessThanOrEqual(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath('sayim-coklu-sayac.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4347 D4: sayaç sağlığı işaretleri tezgâh adedinin altında; dar ekranda sarar, hücre ve sayfa taşmaz.
+test('Sayım: sayaç sağlığı işaretleri görünür, sarar, taşmaz', async ({ page, ag, ac }) => {
+  await page.route('**/api/tezgah-baglantisi/deneme/sayim**', (r) => r.fulfill({ json: ORNEK_SAYIM() }));
+  await ac('/tezgah-baglantisi/sayim');
+  for (const metin of ['ısınma programı', 'sıfırlamada kayıp olası', 'büyük sıçrama']) {
+    const isaret = page.locator('.tc-tzb-isaret', { hasText: metin });
+    await isaret.scrollIntoViewIfNeeded();
+    await expect(isaret).toBeVisible();
+    const tasma = await isaret.evaluate((e) => { const td = e.closest('td') as HTMLElement; return td.scrollWidth - td.clientWidth; });
+    expect(tasma, `${metin} hücresi taşmaz`).toBeLessThanOrEqual(0);
+  }
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: test.info().outputPath('sayim-sayac-isaretleri.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
 });

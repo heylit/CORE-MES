@@ -4,6 +4,7 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { makinelerdekiIsler, makineSonKullanimi } from '../uretim-emirleri/disari.ts';
 import { artislar, isAcilmadan } from './deneme-kurallar.ts';
 import { beklemeMi, BEKLEME_METNI, dogrudanMakineleri, kipOku } from './sayim-yazimi.ts';
+import { sayilmayanProgramlar } from './sayilmayan.ts';
 import * as s from './sorgular.ts';
 
 // 4289 D4: iş açılmadan çalışan tezgâh. Panoda ve terminalde uyarı, olay başına tek bildirim; tezgâha komut gitmez (madde 6).
@@ -20,6 +21,7 @@ export async function isAcilmadanDurumlari(db: Db, simdi: Date): Promise<{ uyari
   const isler = await makinelerdekiIsler(db, makineler.map((m) => m.makineId));
   const uyarilar: IsAcilmadanDurumu[] = [];
   const acikIsli = new Set<string>();
+  const sayilmayanlar = await sayilmayanProgramlar(db);
   for (const m of makineler) {
     if (isler.has(m.makineId)) {
       acikIsli.add(m.cihazAdi);
@@ -34,7 +36,7 @@ export async function isAcilmadanDurumlari(db: Db, simdi: Date): Promise<{ uyari
     const satirlar = await s.sayacArtislari(db, [m.cihazAdi], new Date(bas), new Date(simdi.getTime() + 1));
     const u = isAcilmadan({
       durum, okumaTaze: true, acikIsVar: false, simdi: simdi.getTime(),
-      artislar: artislar(satirlar.map((x) => ({ ...x, zaman: Date.parse(x.zaman) }))),
+      artislar: artislar(satirlar.map((x) => ({ ...x, zaman: Date.parse(x.zaman) })), sayilmayanlar),
     });
     if (u === null) continue;
     uyarilar.push({ cihazAdi: m.cihazAdi, makineId: m.makineId, bas: new Date(u.bas).toISOString(), anahtar: `${m.cihazAdi}@${bitis ?? 'ilk'}` });

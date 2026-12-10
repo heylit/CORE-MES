@@ -6,6 +6,7 @@ import { artislar, terminalFarki } from './deneme-kurallar.ts';
 import type { TerminalFarki } from './deneme-kurallar.ts';
 import { esleme } from './deneme-servis.ts';
 import { sayacArtislari } from './sorgular.ts';
+import { sayilmayanProgramlar } from './sayilmayan.ts';
 
 // Örnek makine terminalinin hedefi (4289): eşlenmiş makinedeki süren iş ve sayaç farkı. Komutlar (terminal-komut.ts) ve Doğrudan
 // kipin turu (sayim-yazimi.ts) aynı hedefi ve aynı farkı okur.
@@ -51,7 +52,7 @@ export async function farkOku(db: Db, h: TerminalHedefi, simdi: Date): Promise<T
   const sayimlar = await adimMakineSayimlari(db, h.isEmriId, k.ilkBaslama);
   const cevrimdeParca = k.cevrimdeParca ?? h.cevrimdeParca;
   const f = terminalFarki({
-    artislar: artislar(satirlar.map((s) => ({ ...s, zaman: Date.parse(s.zaman) }))), baslangic: Date.parse(k.ilkBaslama),
+    artislar: artislar(satirlar.map((s) => ({ ...s, zaman: Date.parse(s.zaman) })), await sayilmayanProgramlar(db)), baslangic: Date.parse(k.ilkBaslama),
     cevrimdeParca, makineId: h.makineId, sayimlar, okumaVar: satirlar.length > 0,
   });
   return { ...f, sayac: satirlar.at(-1)?.deger ?? null, baslangic: k.ilkBaslama, cevrimdeParca };
