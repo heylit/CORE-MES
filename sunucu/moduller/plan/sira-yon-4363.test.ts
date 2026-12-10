@@ -105,7 +105,7 @@ describe('4363: elle sıra dizmeye girer', () => {
     assert.deepEqual(sirasi(r.ops, '100'), ['O1', 'O9']);
     const u = r.warn.find((w) => w.t === 'sira' && w.j === 'O9');
     assert.ok(u, JSON.stringify(r.warn));
-    assert.match(u.txt, /^O9: elle sıradaki yeri tutulamadı; öncülü O9\.10 .* bitiyor$/);
+    assert.match(u.txt, /^O9: elle verilen sırada tutulamadı; öncülü O9\.10 .* bitiyor$/);
   });
 });
 
@@ -127,6 +127,14 @@ describe('4363: emrin yönü geri', () => {
     const r = await uygula(c, K, ['O3']);
     assert.equal(ilk(r.ops, 'O3'), once);
     assert.ok(r.warn.some((w) => w.t === 'geri' && w.txt === 'O3: dondurulmuş bölgede adımı olduğu için geriye planlanmadı'), JSON.stringify(r.warn));
+  });
+
+  test('T5b (Risk r1): istenmeyen geri emir dizmede yerinde kalır, donuk bölgede adımı yoksa uyarı almaz', async () => {
+    const c = planli(K, { dondurma: 2, yonEmir: { O3: 'geri' } });
+    const once = ilk(ops0(c), 'O3');
+    const r = await uygula(c, K, ['O1']);
+    assert.equal(ilk(r.ops, 'O3'), once);
+    assert.equal(r.warn.filter((w) => w.t === 'geri').length, 0, JSON.stringify(r.warn));
   });
 
   test('T5: elle kilitli adımı olan geri emir yerinde kalır; plan nedenini söyler', async () => {
