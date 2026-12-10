@@ -13,7 +13,7 @@ const istasyon = (id: string) => ({ id, code: `S${id}`, name: `Istasyon ${id}`, 
 const adim = (seq: number, stationId: string | null, ek: Record<string, unknown> = {}) => ({
   id: `50-o${String(seq)}`, seq, opNo: seq, opId: '13', stationId, setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [], split: 'tek', minLot: 0, ...ek,
 });
-type Ayar = { adet: number; adim10?: Record<string, unknown>; adim20?: Record<string, unknown> };
+type Ayar = { adet: number; adim10?: Record<string, unknown>; adim20?: Record<string, unknown>; elleBol?: Record<string, { adet: number; m: string }[]>; calisan?: unknown[] };
 const girdi = (a: Ayar) => {
   const steps = [adim(10, '10', a.adim10), adim(20, '30', a.adim20)];
   const ROTA = {
@@ -31,14 +31,14 @@ const girdi = (a: Ayar) => {
       wcs: [{ id: '1', code: 'IM-1', name: 'Atolye', week: null, aktif: true }],
       stations: [istasyon('10'), istasyon('30')],
       machines: [makine('100', '10'), makine('101', '10'), makine('102', '10'), makine('300', '30')],
-      people: [],
+      people: [], calisanAdimlar: a.calisan ?? [],
       cal: { shifts: [{ id: '3', name: 'Gunduz', start: '08:00', end: '16:00', breaks: [] }], holidays: [] },
     },
     ek: { takvim: { hafta: { 1: { 1: ['3'], 2: ['3'], 3: ['3'], 4: ['3'], 5: ['3'] } }, kisiVardiyasi: {} }, makineNotu: null, kisiGorevi: null, insanliIstasyonlar: [], ekipUyeleri: {} },
   };
   const calisma = {
     surum: 2, D: { meta: { ad: 'Ornek', baslangic: '2026-10-19' }, vardiyalar: [], calismaGunleri: {}, tatiller: [], urunler: [], malzemeler: [], tezgahlar: [], personel: [], siparisler: [], ayarlar: {} },
-    rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, w: { famK: 0.3, mat: 'sert', dondurma: 4, rule: 'edd' },
+    rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, ...(a.elleBol ? { elleBol: a.elleBol } : {}), w: { famK: 0.3, mat: 'sert', dondurma: 4, rule: 'edd' },
     param: { tampon: false, tamponZ: 0, acilPay: 0 }, kapali: ['personel'], olaylar: [], plan: null,
   };
   const g = planGirdisi({ calisma: calismayaMotorAyari(calisma, MOTOR_AYARI_VARSAYILAN), kayit, kaynak, bugun: '2026-10-19' });
@@ -89,6 +89,31 @@ describe('plan: çevrimde parça ile süre çevrim başına (4366 a)', () => {
     const o = p.ops['O1.10']!;
     assert.equal(Math.round((o.C - o.Su) * 1000) / 1000, 4);
     assert.ok(p.ops['O1.20']!.S >= o.C - 1e-9);
+  });
+
+  // Akışlı ardıl (devir 1 adet) öncülün ilk partisini bekler: ilk parti bir çevrimdir (4 parça x 30 dk = 2 saat; doğrusal 30 dk).
+  test('öncülün ilk partisi (akışlı ardılın beklediği) çevrimin katına yuvarlanır: ardıl 1,5 saat daha geç başlar', () => {
+    const plan = (k: number) => {
+      const { m, st } = derle({ adet: 8, adim10: { cevrimdeParca: k }, adim20: { dep: 'ortulu', depQty: 1 } });
+      return m.schedule(st, 'yeni', null) as { ops: Record<string, { S: number; Su: number }> };
+    };
+    const ilk = (p: ReturnType<typeof plan>) => Math.round((p.ops['O1.20']!.S - p.ops['O1.10']!.Su) * 1000) / 1000;
+    assert.deepEqual([ilk(plan(4)), ilk(plan(1))], [2, 0.5]);
+  });
+
+  // Elle bölünmüş başlamış adımın sayılmış ikinci payı (3681): kalan 3 adet bir çevrime (4 parça, 2 saat) yuvarlanır; doğrusal 1,5 saat.
+  test('elle bölünmüş adımda sayılmış payın kalanı çevrim başına', () => {
+    const BAS = '2026-10-19T05:00:00.000Z';
+    const bitis = (k: number) => {
+      const { m, st } = derle({
+        adet: 10, adim10: { cevrimdeParca: k }, elleBol: { 'O1.10': [{ adet: 5, m: '100' }, { adet: 5, m: '101' }] },
+        calisan: [{ anahtar: 'E-1|10', makineId: '100', baslangic: BAS, sayimAni: BAS, kalanVerimliDk: 300, saglam: 4, adet: 10,
+          paylar: [{ makineId: '100', sayilan: 2 }, { makineId: '101', sayilan: 2 }] }],
+      });
+      const p = m.schedule(st, 'yeni', null) as { ops: Record<string, { C: number }> };
+      return p.ops['O1.10~2']!.C;
+    };
+    assert.equal(Math.round((bitis(4) - bitis(1)) * 1000) / 1000, 0.5);
   });
 
   test('fason adımda çevrimde parça motora gitmez (tezgâh çevrimi yok)', () => {
