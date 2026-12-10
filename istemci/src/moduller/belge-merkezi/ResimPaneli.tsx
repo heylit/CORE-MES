@@ -61,6 +61,11 @@ async function kareUret(no: number, belgeId: number, r: Pick<Revizyon, 'id' | 'r
   });
 }
 
+// 4365: STEP'ten üretilmiş eski kare yeni görünüme kendiliğinden geçmez (karesi olan revizyon yeniden üretilmez); yayınlayabilen kişi
+// yayındaki 3B modelin karelerini elle yeniden üretir. Sunucu eski kareleri silip yenisini yazar.
+export const yenidenUretilir = (b: MalzemeBelgesi): Revizyon | undefined =>
+  b.revizyonlar.find((r) => r.durum === 'yayinda' && r.onizlemeKareSayisi > 0 && kareKaynagi(r.dosyaTuru) === 'model');
+
 // Karesi eksik yayındaki revizyon: dosyası merkezden okunur; okuma yetkisi yoksa küçük resim merkezde üretilir.
 const karesizYayinda = (b: MalzemeBelgesi): Revizyon | undefined =>
   b.revizyonlar.find((r) => r.durum === 'yayinda' && r.onizlemeKareSayisi === 0 && kareKaynagi(r.dosyaTuru) !== null);
@@ -267,6 +272,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
   const { yazar, merkezGorur, yayinlar, atolyeGorur } = useMalzemeResimYetkisi();
   const [acik, acikYaz] = useState<'ekle' | { revizyon: MalzemeBelgesi } | null>(null);
   const [isleyen, isleyenYaz] = useState<number | null>(null);
+  const [yenileme, yenilemeYaz] = useState(0);
   const sorgu = useQuery({
     queryKey: anahtarlar.malzemeBelgeleri(malzemeNo),
     queryFn: () => api.get<MalzemeBelgeleriCevabi>(`${kok(malzemeNo)}/belgeler`),
@@ -297,7 +303,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
         : (
           <div className="tc-cz-rp">
             <div className="tc-cz-rp-ust">
-              <KucukResimKutusu resim={veri.kucukResim} ad="Malzeme resmi" boy="buyuk" />
+              <KucukResimKutusu resim={veri.kucukResim} yenileme={yenileme} ad="Malzeme resmi" boy="buyuk" />
               {veri.kucukResim?.revUyumu === false && (
                 <p className="tc-cz-uyari" role="status">
                   Resim kartla uyuşmuyor: resmin revizyon kodu {veri.kucukResim.antetRev ?? 'yok'}, kartın revizyonu {veri.kartRevizyon ?? 'yok'}. Teknik resim numarasını da denetleyin.
@@ -317,6 +323,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                         {belgeler.map((b) => {
                           const r = gosterilenRevizyon(b);
                           const karesiz = karesizYayinda(b);
+                          const yenilenir = yenidenUretilir(b);
                           const yayinlanmis = b.revizyonlar.some((x) => x.durum !== 'taslak');
                           const yayindaki = b.revizyonlar.find((x) => x.durum === 'yayinda');
                           const taslakModel = b.tur === '3b-model' && yayindaki === undefined ? b.revizyonlar.find((x) => x.durum === 'taslak') : undefined;
@@ -359,6 +366,14 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                                       onClick={() => { void islem(b.id, () => kareUret(malzemeNo, b.id, karesiz), 'Küçük resim üretilemedi'); }}
                                     >
                                       Resim üret
+                                    </Dugme>
+                                  )}
+                                  {yenilenir && yayinlar && merkezGorur && (
+                                    <Dugme
+                                      simge="rotate" yukleniyor={isleyen === b.id} disabled={isleyen !== null} aria-label={`${b.ad} için küçük resmi yeniden üret`}
+                                      onClick={() => { void islem(b.id, async () => { await kareUret(malzemeNo, b.id, yenilenir); yenilemeYaz((n) => n + 1); bildir('tamam', 'Küçük resim yeniden üretildi.'); }, 'Küçük resim yeniden üretilemedi'); }}
+                                    >
+                                      Resmi yenile
                                     </Dugme>
                                   )}
                                   <Dugme simge="upload" disabled={isleyen !== null} onClick={() => { acikYaz({ revizyon: b }); }} aria-label={`${b.ad} yeni revizyon`}>Revizyon</Dugme>

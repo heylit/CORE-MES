@@ -28,7 +28,8 @@ export function useKucukResimler(hedefModul: BagModulu, idler: readonly number[]
   return new Map((sorgu.data?.resimler ?? []).map((r) => [r.hedefId, r]));
 }
 
-export function KucukResimKutusu({ resim, ad, boy = 'kucuk' }: { resim: KucukResim | null | undefined; ad: string; boy?: KucukResimBoyu }) {
+// `yenileme` kare yeniden üretilince artar (4365): adres aynı kaldığında tarayıcı aynı sayfada eski kareyi yeniden göstermesin.
+export function KucukResimKutusu({ resim, ad, boy = 'kucuk', yenileme = 0 }: { resim: KucukResim | null | undefined; ad: string; boy?: KucukResimBoyu; yenileme?: number }) {
   const [bozuk, bozukYaz] = useState<number | null>(null);
   const goster = resim != null && bozuk !== resim.revizyonId;
   const uyumsuz = resim?.revUyumu === false;
@@ -37,7 +38,7 @@ export function KucukResimKutusu({ resim, ad, boy = 'kucuk' }: { resim: KucukRes
   return (
     <span className={`tc-cz-kr tc-cz-kr-${boy}`} title={baslik}>
       {goster
-        ? <img src={kucukResimAdresi(resim)} alt={ad} loading="lazy" decoding="async" onError={() => { bozukYaz(resim.revizyonId); }} />
+        ? <img src={yenileme > 0 ? `${kucukResimAdresi(resim)}?yenileme=${String(yenileme)}` : kucukResimAdresi(resim)} alt={ad} loading="lazy" decoding="async" onError={() => { bozukYaz(resim.revizyonId); }} />
         : <Simge ad="camera" />}
       {taslak && <span className="tc-cz-kr-taslak" role="img" aria-label="Taslak"><Simge ad="edit" /></span>}
       {uyumsuz && <span className="tc-cz-kr-uyari" role="img" aria-label="Revizyon uyuşmuyor"><Simge ad="alert" /></span>}
