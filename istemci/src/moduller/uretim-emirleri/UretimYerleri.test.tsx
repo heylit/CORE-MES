@@ -123,6 +123,14 @@ describe('Emirde iç ve dış üretim', () => {
     expect(within(tablo).getAllByText('İç üretim')).toHaveLength(1);
   });
 
+  it('4360: dış muayene türündeki fason adımı "Dış muayene: firma" yazar; türsüz fason "Dış üretim"', async () => {
+    sunucuKur(YAZAR, yollar([adim(10), { ...FASONDA, fasonTuru: 'muayene' }, { ...FASONDA, id: 30, opNo: 30, sira: 3, fasonTuru: null }]));
+    ac(ev, '/ev/3');
+    const tablo = await screen.findByRole('table', { name: 'Operasyon adımları' });
+    expect(within(tablo).getByText('Dış muayene: F-01 Deneme kaplama')).toBeTruthy();
+    expect(within(tablo).getByText('Dış üretim: F-01 Deneme kaplama')).toBeTruthy();
+  });
+
   it('fasondaki adım firmasıyla görünür ve içeri alınır; son değişikliği yapan kişi görünür', async () => {
     const istekler = sunucuKur(YAZAR, yollar([adim(10), { ...FASONDA, uretimYeriDegisimi: { yer: 'fason', kisi: { id: 7, ad: 'Deneme Planlamaci' }, zaman: '2026-10-07T08:00:00+00:00' } }], {
       'POST /adimli-emirler/3/uretim-yeri': () => json(200, { emir: ayrinti([adim(10), adim(20)]) }),

@@ -1555,7 +1555,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(o.statusCode, 200, o.body);
     // Başka modüllere: fason adımın makine ya da kişi kaynağı yoktur; firma ve termin ayrı alandadır.
     const r = await vt().tx((db) => revizyonGetir(db, id));
-    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: fasoncu.id, terminGun: 7 }]]);
+    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: fasoncu.id, terminGun: 7, tur: null }]]);
     // Taslak yürürlükteki revizyondan açılınca fason adım olduğu gibi kopyalanır.
     const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
     assert.deepEqual((await ayrinti(b)).adimlar.map((x) => [x.kaynak?.tur, x.terminGun]), [['makine', null], ['fason', 7]]);
@@ -1697,11 +1697,26 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal((await komut(id, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur)).statusCode, 200);
     const e = await istek(c.planlama, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`, { projeId: denemeProjeId, adet: 2, teslim: null, cokKatmanli: false });
     assert.equal(e.statusCode, 200, e.body);
-    const emirAdimlari = await vt().tx((db) => db.sorgu<{ ad: string }>(
-      'SELECT ad FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.json<{ uretimEmriId: number }>().uretimEmriId]));
-    assert.equal(emirAdimlari.length, 5);
+    const emir = e.json<{ uretimEmriId: number }>().uretimEmriId;
+    const emirAdimlari = () => vt().tx((db) => db.sorgu<{ t: string | null }>(
+      'SELECT fason_turu AS t FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [emir]));
+    // D2: tür emrin iş satırına kopyalanır; adım sayısı rota kadar.
+    assert.deepEqual((await emirAdimlari()).map((x) => x.t), [null, 'muayene', null, null, null]);
     const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
-    assert.deepEqual((await ayrinti(b)).adimlar.map((x) => x.fasonTuru), [null, 'muayene', null, null, null]);
+    const ba = await ayrinti(b);
+    assert.deepEqual(ba.adimlar.map((x) => x.fasonTuru), [null, 'muayene', null, null, null]);
+    // D2: yeni revizyonda tür değişir, bekleyen emre uygulanınca iş satırı güncellenir.
+    const bk = await kaydet(b, 1, ba.adimlar.map((x, i) => ({ ...govdeye(x), ...(i === 3 ? { fasonTuru: 'muayene' as const } : {}), ...(i === 2 ? { kontrolDisi: true } : {}) })));
+    assert.equal(bk.statusCode, 200, bk.body);
+    const bg = await komut(b, 'onaya-gonder', { surum: bk.json<KomutCevabi>().surum }, c.planlama);
+    assert.equal(bg.statusCode, 200, bg.body);
+    assert.equal((await komut(b, 'onayla', { surum: bg.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur)).statusCode, 200);
+    const u = await istek(c.planlama, 'POST', `/rota/emirler/${String(emir)}/yururlukteki-rotayi-uygula`);
+    assert.equal(u.statusCode, 200, u.body);
+    assert.deepEqual((await emirAdimlari()).map((x) => x.t), [null, 'muayene', null, 'muayene', null]);
+    // Emir ayrıntısı türü verir.
+    const ayr = await tamam<{ emir: { isEmirleri: { fasonTuru?: string | null }[] } }>(c.planlama, 'GET', `/adimli-emirler/${String(emir)}`);
+    assert.deepEqual(ayr.emir.isEmirleri.map((x) => x.fasonTuru ?? null), [null, 'muayene', null, 'muayene', null]);
   });
 
   test('RT-82 (2681, 2682 a, 2874): firması seçilmemiş fason adım kaydedilir, onaya gider, revizyonla kopyalanır ve emre firmasız gelir', async () => {
@@ -1734,7 +1749,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(o.statusCode, 200, o.body);
     // Başka modüllere tek işaret (Mimar K2): fason dolu, firma null.
     const r = await vt().tx((db) => revizyonGetir(db, id));
-    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: null, terminGun: 5 }]]);
+    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: null, terminGun: 5, tur: null }]]);
     // Veri V1: revizyondan açılan taslak bayrağı taşır.
     const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
     assert.deepEqual((await ayrinti(b)).adimlar[1]?.kaynak, { tur: 'fason', id: null });

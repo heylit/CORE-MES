@@ -3,6 +3,7 @@ import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
   TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari,
 } from './kural-gecisi-sabitleri.ts';
+import { FASON_TURLERI } from '../fason-kontrol.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -828,6 +829,8 @@ export const isEmriSemasi = z.object({
   fasonFirmasiz: z.boolean().optional(),
   // 4298: rotadan gelen dış kontrol adımı (GKK ya da kaynağında muayene; kaynaksız, Kalite kararıyla kapanır). İsteğe bağlı: sunucu her zaman yazar.
   kontrolDisi: z.boolean().optional(),
+  // 4360: rotadaki fason türü (dış üretim ya da dış muayene); boş = dış üretim, yalnız fasonda okunur. İsteğe bağlı: sunucu her zaman yazar.
+  fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
   kaynak: isEmriKaynagi.nullable(),
   istasyon: kodluKayit.nullable(),
   ayarSuresiDk: ondalikMetinSemasi.nullable(),
