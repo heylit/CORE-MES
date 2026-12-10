@@ -117,6 +117,9 @@ export function onayUygula(x: Taslak, islem: string, neden?: string): Taslak {
     return it;
 }
 export function _nm(s: unknown): string { return (tlc(String(s ?? '')).replace(/[^a-z0-9çğıöşü]/g, '')); }
+// 4351: kimlik alanı (resim no, müşteri, ERP, seri ...) karşılaştırıldığı biçimde boşsa yoktur: "-", "—", "." gibi yer tutucu
+// normlanınca boş kalır; ham değere bakılırsa iki yer tutuculu kart "aynı" sayılırdı.
+export function _dolu(v: unknown): boolean { return _nm(v) !== ''; }
 export function gradeKimlik(d: Taslak): Set<string> {
     const g = grade(d);
     if (!g)
@@ -195,7 +198,7 @@ export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): 
     for (const x of liste) {
         if (!x || x.id === d.id || x.yerine)
             continue;
-        if (d.com && d.com.eskiKod && x.com && _nm(x.com.eskiKod) === _nm(d.com.eskiKod)) {
+        if (d.com && _dolu(d.com.eskiKod) && x.com && _nm(x.com.eskiKod) === _nm(d.com.eskiKod)) {
             ekle(x, 'ayni', 'Aynı eski / ERP kodu');
             continue;
         }
@@ -227,11 +230,11 @@ export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): 
         }
         const g = d.g || {}, h = x.g || {};
         if (tur === 'yarimamul' || tur === 'mamul') {
-            if (g.resim && _nm(g.resim) === _nm(h.resim)) {
+            if (_dolu(g.resim) && _nm(g.resim) === _nm(h.resim)) {
                 _nm(g.rev) === _nm(h.rev) ? ekle(x, 'ayni', 'Aynı teknik resim ve revizyon') : ekle(x, 'benzer', `Aynı teknik resim, farklı revizyon (${h.rev || '—'})`);
                 continue;
             }
-            if (g.musteri && _nm(g.musteri) === _nm(h.musteri)) {
+            if (_dolu(g.musteri) && _nm(g.musteri) === _nm(h.musteri)) {
                 ekle(x, 'ayni', 'Aynı müşteri parça no');
                 continue;
             }
@@ -253,15 +256,15 @@ export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): 
             continue;
         }
         if (tur === 'demirbas') {
-            if (g.seri && _nm(g.seri) === _nm(h.seri) && _nm(g.marka) === _nm(h.marka)) {
+            if (_dolu(g.seri) && _nm(g.seri) === _nm(h.seri) && _nm(g.marka) === _nm(h.marka)) {
                 ekle(x, 'ayni', 'Aynı marka ve seri numarası');
                 continue;
             }
-            if (g.plaka && _nm(g.plaka) === _nm(h.plaka)) {
+            if (_dolu(g.plaka) && _nm(g.plaka) === _nm(h.plaka)) {
                 ekle(x, 'ayni', 'Aynı plaka');
                 continue;
             }
-            if (g.sasi && _nm(g.sasi) === _nm(h.sasi)) {
+            if (_dolu(g.sasi) && _nm(g.sasi) === _nm(h.sasi)) {
                 ekle(x, 'ayni', 'Aynı şasi numarası');
                 continue;
             }

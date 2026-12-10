@@ -8,7 +8,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { hammaddeTanimHatasi, kartZorunluAlanEksigi, katalogSunucuAnahtari } from './kurallar.ts';
+import { hammaddeTanimHatasi, kartZorunluAlanEksigi, katalogSunucuAnahtari, yerTutucuAnahtarMi } from './kurallar.ts';
 
 type Nesne = Record<string, unknown>;
 const PAROLA = 'dogru-parola-1';
@@ -89,6 +89,26 @@ test('B11: benzersiz anahtar ekranın `kartAnahtari` kuralıyla sunucuda kurulur
   assert.equal(katalogSunucuAnahtari('sarf', { g: {} }), null);
   assert.equal(katalogSunucuAnahtari('mamul', { g: {} }), null);
   assert.equal(katalogSunucuAnahtari('hizmet', { g: { kat: 'fason' } }), undefined);
+});
+
+test('4351: yer tutucu kimlik ("-", "—", ".", boşluk) anahtar kurmaz; sıradaki alana geçilir; harfli ya da rakamlı değer kimliktir', () => {
+  for (const y of ['-', '—', '.', ' ', '/ -']) {
+    assert.equal(katalogSunucuAnahtari('yarimamul', { g: { resim: y, rev: 'A' } }), null, `resim "${y}"`);
+    assert.equal(katalogSunucuAnahtari('mamul', { g: { resim: y, rev: 'A', musteri: 'ORN-M 1' } }), 'MM|M|ornm1', `resim "${y}", müşteri var`);
+    assert.equal(katalogSunucuAnahtari('mamul', { g: { resim: 'ORN-R1', musteri: y } }), 'MM|R|ornr1|', 'gerçek resim kalır');
+    assert.equal(katalogSunucuAnahtari('mamul', { g: { musteri: y } }), null, `müşteri "${y}"`);
+    assert.equal(katalogSunucuAnahtari('ticari_mal', { g: { urunKodu: y, marka: 'Deneme' } }), null, `ürün kodu "${y}"`);
+    assert.equal(katalogSunucuAnahtari('demirbas', { g: { seri: y, plaka: 'DENEME 01' } }), 'DB|P|deneme01', `seri "${y}" plakaya geçer`);
+    assert.equal(katalogSunucuAnahtari('demirbas', { g: { seri: y, plaka: y, sasi: y } }), null, `demirbaş "${y}"`);
+  }
+  // Revizyon tek başına anahtar olmaz: resim farklıysa rev aynı olsa da anahtar farklıdır.
+  assert.notEqual(katalogSunucuAnahtari('mamul', { g: { resim: 'ORN-R1', rev: 'A' } }), katalogSunucuAnahtari('mamul', { g: { resim: 'ORN-R2', rev: 'A' } }));
+  for (const v of ['0', 'N/A', 'YOK']) assert.equal(katalogSunucuAnahtari('mamul', { g: { resim: v, rev: 'A' } }), `MM|R|${v.toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]/g, '')}|a`, `"${v}" kimliktir`);
+  assert.equal(yerTutucuAnahtarMi('MM|R||a'), true);
+  assert.equal(yerTutucuAnahtarMi('YM|R||'), true);
+  assert.equal(yerTutucuAnahtarMi('YM|R|tr1|a'), false);
+  assert.equal(yerTutucuAnahtarMi('MM|M|m1'), false);
+  assert.equal(yerTutucuAnahtarMi(null), false);
 });
 
 describe('B11 ve 157 a: kart kaydı sihirbazın zorunlu adımlarını ve sunucunun anahtarını uygular (gerçek PostgreSQL)', () => {
@@ -181,5 +201,30 @@ describe('B11 ve 157 a: kart kaydı sihirbazın zorunlu adımlarını ve sunucun
     const ailesiz = await kaydet('e2', { ...s.kayit, fam: '' }, s.surum, null);
     assert.equal(ailesiz.statusCode, 400, ailesiz.body);
     assert.equal((ailesiz.json() as { alan: string }).alan, 'kayit.fam');
+  });
+
+  // 4351: yer tutucu resim no ("-", "—") anahtar kurmaz: iki kart gerekçesiz kaydolur; gerçek resim no + revizyon eşi gerekçe ister.
+  const YM = (kimlik: string, g: Nesne) => kaydet(kimlik, { tur: 'yarimamul', com: { kod: 'YM-KRL-00000', birim: 'adet' }, g: { ad: `Braket ${kimlik}`, tip: 'Talaşlı işlenmiş parça', ...g } });
+  test('izinli: yer tutucu resim nolu iki kart gerekçesiz kaydolur; gerçek eş 409; müşteri koduna geçilir', async () => {
+    const a = await YM('y1', { resim: '-', rev: 'A' });
+    assert.equal(a.statusCode, 200, a.body);
+    const b = await YM('y2', { resim: '—', rev: 'A' });
+    assert.equal(b.statusCode, 200, b.body);
+    assert.deepEqual([(await satir('y1'))?.benzersiz_anahtar, (await satir('y2'))?.benzersiz_anahtar], [null, null]);
+    assert.equal((await YM('y3', { resim: 'ORN-TR 9', rev: 'A' })).statusCode, 200);
+    const es = await YM('y4', { resim: 'orn-tr-9', rev: 'a' });
+    assert.equal(es.statusCode, 409, es.body);
+    assert.equal(await satir('y4'), null);
+    assert.equal((await YM('y5', { resim: '-', rev: 'A', musteri: 'ORN-M 5' })).statusCode, 200);
+    assert.equal((await satir('y5'))?.benzersiz_anahtar, 'YM|M|ornm5');
+  });
+
+  test('izinli: eski kuralla kurulmuş yer tutucu anahtar kayıtta düşer; gerçek eski anahtar korunur (e2)', async () => {
+    assert.equal((await YM('y6', { resim: '-', rev: 'B' })).statusCode, 200);
+    await vt().sorgu("UPDATE malzeme_katalog_karti SET benzersiz_anahtar = 'YM|R||b', varsayilan_anahtar = 'YM|R||b' WHERE kimlik = 'y6'");
+    const s = (await satir('y6'))!;
+    const c = await kaydet('y6', { ...s.kayit, com: { ...(s.kayit['com'] as Nesne), not: 'Yalnız not' } }, s.surum, null);
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual([(await satir('y6'))?.benzersiz_anahtar, (await satir('y6'))?.varsayilan_anahtar], [null, null]);
   });
 });
