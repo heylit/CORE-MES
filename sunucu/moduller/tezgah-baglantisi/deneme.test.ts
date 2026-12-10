@@ -53,6 +53,9 @@ describe('Sayaç bağlamı (kart 3811-2)', () => {
     const oge = (kimlik: string, deger: string): TezgahOgesi => ({ tur: 'ControllerModeOverride', ad: null, bilesen: 'Path', deger, zaman: null, kosul: null, kimlik, sira: null });
     assert.deepEqual(sayacBaglami({ program: 'ORN.H', mod: 'AUTOMATIC' }, [oge('dry', 'ON'), oge('sb', 'OFF')], tanim), { program: 'ORN.H', kip: 'AUTOMATIC', dryrun: true, singleblock: false });
     assert.deepEqual(sayacBaglami({ program: null, mod: null }, [], tanim), { program: null, kip: null, dryrun: null, singleblock: null });
+    // Gerçek probe türü büyük harf ve alt çizgiyle gelir (4347).
+    const probeTanimi = tanim.map((t) => ({ ...t, tur: 'CONTROLLER_MODE_OVERRIDE' }));
+    assert.deepEqual(sayacBaglami({ program: 'ORN.H', mod: 'AUTOMATIC' }, [oge('dry', 'ON'), oge('sb', 'ON')], probeTanimi), { program: 'ORN.H', kip: 'AUTOMATIC', dryrun: true, singleblock: true });
   });
 });
 
