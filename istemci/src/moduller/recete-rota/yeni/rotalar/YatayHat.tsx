@@ -177,7 +177,7 @@ export function RotaBasligi({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
       <button type="button" className={`tc-rr1-rhd${basSecili ? ' tc-rr1-secili' : ''}`} onClick={() => { r.sec({ tur: 'urun', urunId: kok.id, nid: kok.nid, miktar: kok.miktar }); }}>
         <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span>
         <span className="tc-rr1-ci">
-          <b>{m.code} rotası {V && <span className={`tc-rr1-rvchip tc-rr1-rv-${V.status}`}>Rev {V.no}</span>}{r.duzen.taslakVar(kok.id) && <span className="tc-rr1-rvchip tc-rr1-rv-taslak">kaydediliyor</span>}</b>
+          <b><span className="tc-rr1-rhd-ad">{m.code} rotası</span>{' '}{V && <span className={`tc-rr1-rvchip tc-rr1-rv-${V.status}`}>Rev {V.no}</span>}{r.duzen.taslakVar(kok.id) && <span className="tc-rr1-rvchip tc-rr1-rv-taslak">kaydediliyor</span>}</b>
           <small>{m.name}</small>
         </span>
         <span className="tc-rr1-cq">{miktarMetni(kok.miktar, m.unit)}</span>

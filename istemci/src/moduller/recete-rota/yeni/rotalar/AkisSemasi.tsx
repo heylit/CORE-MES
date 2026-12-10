@@ -347,7 +347,7 @@ function Kolon({ r, d, ust, kok }: { r: RotaEkrani; d: Dugum; ust: string | null
         onDrop={(e) => { e.preventDefault(); setBasUstunde(false); if (basaBirak) yereBirak(r, d.id, null, e.dataTransfer.getData(SURUKLE_TURU), d.miktar); }}>
         <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span>
         <span className="tc-rr1-ci">
-          <b>{m.code} rotası {V && <span className={`tc-rr1-rvchip tc-rr1-rv-${V.status}`}>Rev {V.no}</span>}{r.duzen.taslakVar(d.id) && <span className="tc-rr1-rvchip tc-rr1-rv-taslak">kaydediliyor</span>}</b>
+          <b><span className="tc-rr1-rhd-ad">{m.code} rotası</span>{' '}{V && <span className={`tc-rr1-rvchip tc-rr1-rv-${V.status}`}>Rev {V.no}</span>}{r.duzen.taslakVar(d.id) && <span className="tc-rr1-rvchip tc-rr1-rv-taslak">kaydediliyor</span>}</b>
           <small>{basaBirak ? 'Başa eklemek için buraya bırak' : m.name}</small>
         </span>
         <span className="tc-rr1-cq">{miktarMetni(d.miktar, m.unit)}</span>

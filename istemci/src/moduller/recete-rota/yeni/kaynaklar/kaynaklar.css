@@ -14,6 +14,8 @@
 
 /* Satır içi girdi: tablo hücresinde ve kart kipinde dar kalır. */
 .tc-rr2-girdi { min-width: 0; width: 100%; max-width: var(--damga); }
+/* 4353: tablo araç satırındaki operasyon seçimi içeriği kadar genişler; arama ve çiplerle aynı satırda kalır. */
+.tc-tablo-arac-sag > .tc-rr2-girdi { width: auto; }
 .tc-rr2-sayi { max-width: var(--dokunma-x24); text-align: right; }
 /* Gerçekleşen hücresi dar kalır (4097): girdi üstte tam satır, sapma ve kaynak rozeti yan yana, özet ve Kabul et altta. */
 .tc-rr2-olcum { display: inline-grid; grid-template-columns: repeat(2, auto); align-items: center; justify-content: end; justify-items: end; gap: var(--b-1); }

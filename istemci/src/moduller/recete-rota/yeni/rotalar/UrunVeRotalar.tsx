@@ -308,7 +308,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
             <span className="tc-rr1-ozetgrup" role="group" aria-label="Rota özeti">
               {o.yetki.maliyetOku && (
                 <span className="tc-rr1-ozet" title={birimMaliyet === null ? maliyetSonucu?.neden ?? 'Maliyet okuma yetkiniz yok ya da maliyet okunamadı.' : 'Girenlerin birim maliyet toplamı; işçilik ve makine hariç'}>
-                  Birim malzeme <b>{birimMaliyet === null ? YOK : `${sayi(Math.round(birimMaliyet * 100) / 100)} ₺`}</b>
+                  Birim malzeme maliyeti <b>{birimMaliyet === null ? YOK : `${sayi(Math.round(birimMaliyet * 100) / 100)} ₺`}</b>
                 </span>
               )}
               {sorunlar.length > 0 ? (
@@ -351,6 +351,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
               )}
             </span>
             <span className="tc-rr1-grow" />
+            {/* 4353: miktar seçimi ile sipariş miktarı birlikte satır değiştirir; sayı kutusu tek başına alt satıra düşmez. */}
+            <span className="tc-rr1-miktargrup">
             <span className="tc-rr1-seg" role="group" aria-label="Gösterilen miktar">
               <button type="button" aria-pressed={kip === 'baz'} onClick={() => { tercih('miktar-kipi', 'baz', setKip); }}>Baz miktar</button>
               <button type="button" aria-pressed={kip !== 'baz'} onClick={() => { tercih('miktar-kipi', 'siparis', setKip); }}>Sipariş</button>
@@ -359,6 +361,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
               <input className="tc-rr1-sayi" inputMode="decimal" aria-label="Sipariş miktarı" value={String(siparis)}
                 onChange={(e) => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n) && n > 0) { setSiparis(n); tercihYaz('siparis', String(n)); } }} />
             )}
+            </span>
           </div>
         )}
         {excelAcik && <RotaExcelPenceresi durum={o.veri.durum} kapat={() => { setExcelAcik(false); }} />}
