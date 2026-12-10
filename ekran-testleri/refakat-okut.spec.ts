@@ -52,5 +52,7 @@ test('4348 A4: emri okuyamayan kişide başlık kartın etiketidir', async ({ pa
   const bas = page.locator('.tc-stok-okut-sonuc-bas').first();
   await expect(bas.getByText('Hammadde: ORNEK Yuvarlak çubuk Ø50 · Lot LT-000001')).toBeVisible();
   await expect(bas.locator('strong')).toHaveText('ORN-UE-000077-P2');
-  expect(ag.hatalar.filter((h) => h !== '403 GET /api/uretim-emirleri/9077')).toEqual([]);
+  // Beklenen yalnız emrin 403'üdür; tarayıcı onu konsola da yazar.
+  const beklenen = (h: string) => h === '403 GET /api/uretim-emirleri/9077' || h === 'konsol: Failed to load resource: the server responded with a status of 403 (Forbidden)';
+  expect(ag.hatalar.filter((h) => !beklenen(h))).toEqual([]);
 });
