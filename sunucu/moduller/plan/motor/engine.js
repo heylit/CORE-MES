@@ -71,6 +71,13 @@ const FASON_DIS_KONTROL_AD='Dış kontrol';
 function disKontrolHatti(w){return Object.assign(fasonBelirsizi(w),{id:FASON_DIS_KONTROL,ad:FASON_DIS_KONTROL_AD,disKontrol:true});}
 /* sunucu çözümü dış kontrol adımına kendi hattını kurar (emirler.js); hat disKontrol işaretini taşır, maliyet ve teklif onu fiyat aramaz */
 const disKontrolHattiMi=f=>!!(f&&(f.disKontrol||f.id===FASON_DIS_KONTROL));
+/* 4366 a: adımdan sonraki bekleme (kuruma, soğuma, dinlenme; rotada beklemeDk) adetten bağımsız, tezgâhsız takvim süresidir: adımın ardından
+   kendi hattında (FASON_BEKLEME, hemen çıkan, kapasitesiz) sentetik bir işlem olur (kimlik sipariş.'b'+adım), ardılın bağı ona bekleyen
+   olarak geçer (akışlı devir beklemeyle kalkar: bekleme bütün partiden sonradır). Gece ve tatil akar; tezgâh beklemede boştur. Satın
+   alınmaz: fiyat, fason uyarısı ve katkı onu saymaz (satinAlinmazHatMi). Bitmiş adımın kalan beklemesi henüz yoktur (sonraki dilim). */
+const FASON_BEKLEME='~bekleme';
+const FASON_BEKLEME_AD='Bekleme';
+const satinAlinmazHatMi=f=>disKontrolHattiMi(f)||!!(f&&(f.satinAlinmaz||f.id===FASON_BEKLEME));
 function fasonBelirsizi(w){const g=w&&+w.fasonGun>0?+w.fasonGun:FASON_VARSAYILAN_GUN;return {id:FASON_BELIRSIZ,ad:FASON_BELIRSIZ_AD,hemen:true,sureGun:g,kapasite:null};}
 function mesaiCarpani(D){const c=D&&D.planTL?+D.planTL.mesaiCarpan:NaN;return c>0?c:MESAI_CARPANI;}
 /* B-2483-12: ek mesai haftası pazartesi başlar (sunucu kurallar.ts haftaBasi ile aynı); gün plan başlangıcından sayılır */
@@ -258,6 +265,7 @@ function compile(st){olcekKur(st.w);
   const FS=Object.fromEntries((D.fasoncular||[]).map(f=>[f.id,f]));
   FS[FASON_BELIRSIZ]=Object.assign({},FS[FASON_BELIRSIZ]||{},fasonBelirsizi(st.w));
   FS[FASON_DIS_KONTROL]=Object.assign({},FS[FASON_DIS_KONTROL]||{},disKontrolHatti(st.w));
+  FS[FASON_BEKLEME]=Object.assign({},FS[FASON_BEKLEME]||{},{id:FASON_BEKLEME,ad:FASON_BEKLEME_AD,hemen:true,sureGun:0,kapasite:null,satinAlinmaz:true});
   /* 3355 a: fason adımın firması sırayla rotadan, emrin adımından, açık fason siparişinden (st.fasonFirma[iş]); fason listesinde olmayan
      firma atlanır, hiçbiri yoksa adım FASON_BELIRSIZ hattına yerleşir */
   const fasonFirmasi=(o,id)=>{if(o.fason===FASON_DIS_KONTROL)return FASON_DIS_KONTROL;const e=(st.fasonFirma||{})[id]||[];const f=[o.fason,...e].find(x=>x!=null&&x!==FASON_BELIRSIZ&&FS[x]);return f||FASON_BELIRSIZ;};
@@ -270,7 +278,7 @@ function compile(st){olcekKur(st.w);
       for(let i=Math.max(0,Math.floor(a/SL+1e-9));i<Math.min(NS,Math.ceil(b/SL-1e-9));i++)cap[i]=Math.max(0,cap[i]-(+x.adet||0));}
     IK[k.id]={...k,cap};IKK[k.kart+'@'+(k.istasyon==null?'':k.istasyon)]=k.id;}
   // işlemler
-  const ops=[],jobs={},bolunen={},bolme={},elenen={},otoBolunen={};
+  const ops=[],jobs={},bolunen={},bolme={},elenen={},otoBolunen={},bekleme={};
   /* 3681: bölünmüş adımın başlamış paylarının gerçekleşen kaydı her derlemede yeniden kurulur (bolunmusPayKur); eskisi kalmaz */
   if(st.gercek)for(const k in st.gercek)if(st.gercek[k]&&st.gercek[k].bolPay)delete st.gercek[k];
   const tezgahAdi=m=>{const t=(D.tezgahlar||[]).find(x=>String(x.id)===String(m));return String((t&&(t.kod||t.ad))||m);};
@@ -330,8 +338,14 @@ function compile(st){olcekKur(st.w);
         program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
       if(ep&&gB)bolunmusPayKur(st,gB,ep,p,id,pid,c,ad0,o);
       if(N>1)bolunen[id].push(pid);
-      ops.push(op);jobs[j.id].ops.push(op);}}
+      ops.push(op);jobs[j.id].ops.push(op);}
+      if(+o.bekleme>0){const bid=j.id+'.b'+o.k;bekleme[id]=bid;
+        const bo={id:bid,job:j.id,k:'b'+o.k,ad:FASON_BEKLEME_AD,c:[{m:'@'+FASON_BEKLEME,fas:1,gun:+o.bekleme/24}],sig:0,pr:[[id,'b']],aile:'',aparat:null,ik:null,
+          program:false,fai:false,adet:ad0,devirAdedi:null,x:1,matYok:false,ayarsiz:true,ayarSaat:null,bekleme:+o.bekleme,beklemeAdimi:id};
+        ops.push(bo);jobs[j.id].ops.push(bo);}}
   }
+  /* 4366 a: beklemeli adımın ardılı adımı değil beklemesini bekler (bekleyen bağ); bekleme işlemi adımın bütün paylarını bekler (aşağıda) */
+  for(const op of ops)if(!op.bekleme&&op.pr.some(([p])=>bekleme[p]))op.pr=op.pr.map(([p,t])=>bekleme[p]?[bekleme[p],'b']:[p,t]);
   /* bölünen adımı bekleyen ardıl bütün payları bekler (aynı bağ türüyle) */
   for(const op of ops)if(op.pr.some(([p])=>bolunen[p]))op.pr=op.pr.flatMap(([p,t])=>bolunen[p]?bolunen[p].map(q=>[q,t]):[[p,t]]);
   const byId=Object.fromEntries(ops.map(o=>[o.id,o]));
@@ -355,7 +369,7 @@ function compile(st){olcekKur(st.w);
     if(j.ops.some(o=>L[o.id]&&L[o.id].yerinde))continue;
     if((st.donukEmir&&st.donukEmir[jid])||j.ops.some(o=>L[o.id]&&L[o.id].gecici&&!L[o.id].yerinde)){j.geriAtlandi='donuk';continue;}
     const sure={},yol=o=>{if(sure[o.id])return sure[o.id];sure[o.id]=[0,0];const m=o.c.filter(c=>!c.fas);
-      const w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:+((FS[(o.c[0]||{m:'@'}).m.slice(1)]||{}).sureGun||0)*24;
+      const w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:o.bekleme?+o.bekleme:+((FS[(o.c[0]||{m:'@'}).m.slice(1)]||{}).sureGun||0)*24;
       let bw=0,bf=0;for(const [p] of o.pr){const q=byId[p];if(q&&q.job===jid){const [a,b]=yol(q);if(a+b>bw+bf){bw=a;bf=b;}}}
       return sure[o.id]=[bw+w,bf+f];};
     let kw=0,kf=0;for(const o of j.ops){const [a,b]=yol(o);if(a+b>kw+kf){kw=a;kf=b;}}

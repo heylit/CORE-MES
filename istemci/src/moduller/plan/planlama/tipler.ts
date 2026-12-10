@@ -22,6 +22,8 @@ export interface RotaAdimi extends ExtraAlanlar {
   aile?: string;
   // 4366 a: tezgâhın bir çevrimde işlediği parça (rotada çevrimde parça > 1); süre çevrim başına sayılır (sureAdedi).
   cevrimde?: number;
+  // 4366 a: adımdan sonraki bekleme (saat); motor ardına tezgâhsız bekleme işlemi kurar.
+  bekleme?: number;
 }
 
 export interface Urun extends ExtraAlanlar {
@@ -102,7 +104,7 @@ export interface Personel extends ExtraAlanlar { id: string; ad?: string; vardiy
 export interface Malzeme extends ExtraAlanlar { kod: string; ad?: string; birim?: string; stok?: number; birimFiyat?: number; tedarikGun?: number; muayeneGun?: number }
 
 // disKontrol (4362): dış kontrol adımlarının hattı (fason gibi gün beklemesi, satın alınmaz; motor girdi.js ve emirler.js kurar).
-export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean }
+export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean; satinAlinmaz?: boolean }
 
 // Çalışmanın verisi. Kaynak okuması (tezgâh, kişi, takvim, ürün, malzeme, sipariş, fason) her açılışta sunucudan yeniden kurulur
 // (girdi.betik TMI_KAYNAK_ALANLARI); planlamaya özgü alanlar (ağırlık, karar, TL ayarı) yalnız bu belgededir.

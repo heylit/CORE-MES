@@ -129,8 +129,9 @@ describe('3355: firması belirlenmemiş fason adım (sunucu çözümü)', () => 
     const D = (g.st as { D: { fasoncular: { id: string; ad: string; sureGun: number }[] } }).D;
     const m = motorYukle();
     const p = m.schedule(m.stHazirla({ ...g.st, w: { ...m.W0, ...(g.st['w'] as object) } }), 'yeni', null) as unknown as { ops: Record<string, Is>; fail?: string[] };
-    // Genel hatlar (firmasız ve dış kontrol, 4362) her girdide durur; sayılan adım başına kurulan hattır.
-    return { hat: D.fasoncular.filter((f) => f.id.startsWith('~') && f.id !== '~belirsiz' && f.id !== '~dis-kontrol'), ops: p.ops, fail: p.fail ?? [] };
+    // Genel hatlar (firmasız, dış kontrol 4362, adım sonrası bekleme 4366) her girdide durur; sayılan adım başına kurulan hattır.
+    const genel = new Set(['~belirsiz', '~dis-kontrol', '~bekleme']);
+    return { hat: D.fasoncular.filter((f) => f.id.startsWith('~') && !genel.has(f.id)), ops: p.ops, fail: p.fail ?? [] };
   };
 
   test('firmasız adım "Firma belirlenmedi" hattında motor ayarının süresiyle yerleşir; ardılı ondan sonra başlar', () => {

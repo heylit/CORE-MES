@@ -218,6 +218,9 @@ function rrCevir(st) {
       /* 4366 a: rotadaki çevrimde parça (3814 a); motor süreyi çevrim başına sayar (engine sureAdedi). Fason adımda tezgâh çevrimi yoktur. */
       const kCevrim = !sFason && Number.isInteger(+s.cevrimdeParca) && +s.cevrimdeParca > 1 ? +s.cevrimdeParca : null;
       if (kCevrim !== null) { if (!o0 || o0.cevrimde !== kCevrim) z.cevrimde = kCevrim; } else if (o0 && 'cevrimde' in o0) z.cevrimde = undefined;
+      /* 4366 a: adımdan sonraki bekleme (rota beklemeDk, dakika) motorda saattir; engine compile adımın ardına bekleme işlemi kurar */
+      const bkDk = rrSayi(s.beklemeDk), bkSaat = bkDk !== null && bkDk > 0 ? bkDk / 60 : null;
+      if (bkSaat !== null) { if (!o0 || o0.bekleme !== bkSaat) z.bekleme = bkSaat; } else if (o0 && 'bekleme' in o0) z.bekleme = undefined;
       /* 1952: rotadaki "paralel böl" (Reçete ve Rota split 'bol') motorun bölme işaretidir (engine compile) */
       if (s.split === 'bol') { if (!o0 || !o0.bol) z.bol = true; } else if (o0 && 'bol' in o0) z.bol = undefined;
       if (!o0 || ref.minLot !== s.minLot) { if (+s.minLot > 0 || (o0 && 'minParti' in o0)) z.minParti = +s.minLot; }
@@ -453,13 +456,15 @@ function tmiFasoncular(st, firmalar, D, onceki) {
     const a = eski(String(f.id));
     const y = { id: String(f.id), ad: f.name, kapasite: null, sureGun: sure[f.id] || FASON_VARSAYILAN_GUN, cikisGunleri: gunler.length ? gunler : GUNLER.slice(0, 5), cikisSaat: 16 };
     return a ? Object.assign({}, y, rrKopya(a), { id: y.id, ad: y.ad }) : y;
-  }).concat([fasonBelirsizKaydi(), disKontrolKaydi()]);
+  }).concat([fasonBelirsizKaydi(), disKontrolKaydi(), beklemeKaydi()]);
 }
 /* 3355 a: firması belirlenmemiş fason adımların hattı; ekranlar hattın adını fasoncu listesinden okur. Süresi motor ayarındandır (engine.js
    fasonBelirsizi her derlemede yazar); burada yalnız ad ve kimlik. */
 const fasonBelirsizKaydi = () => ({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 });
 /* 4362: dış kontrol adımlarının hattı (fason gibi gün beklemesi; firması yoktur). Süresi engine.js disKontrolHatti'ndandır. */
 const disKontrolKaydi = () => ({ id: FASON_DIS_KONTROL, ad: FASON_DIS_KONTROL_AD, sureGun: 7, disKontrol: true });
+/* 4366 a: adımdan sonraki beklemelerin hattı (satın alınmaz; süresi işlemin kendisindedir, engine.js FASON_BEKLEME). */
+const beklemeKaydi = () => ({ id: FASON_BEKLEME, ad: FASON_BEKLEME_AD, sureGun: 0, satinAlinmaz: true });
 /* Gerçek an -> planın saat ekseni (başlangıç günü 00:00'dan saat); okunamazsa null. */
 function tmiSaat(D, an) {
   if (an == null) return null; const s = duvarSaati(an); return s == null ? null : parseT(D, s);
