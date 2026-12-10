@@ -10,7 +10,7 @@ export const DOLULUK = 0.9;
 // Bu açıdan keskin yüz geçişi kenar sayılır (silindirin üçgen dikişleri çizilmez).
 const KENAR_ACISI = 30;
 // Çok noktalı ağda kadraj için her noktaya bakılmaz; adım toplamı bu sayıda tutar.
-const AZAMI_KADRAJ_NOKTASI = 200_000;
+export const AZAMI_KADRAJ_NOKTASI = 200_000;
 
 // Keskin kenarlar ağın kendi çocuğu olur; dönüşü ve ölçeği ağdan alır. Görüntüleyici (Model3B) kenarsız kalır; çağıran çizimden
 // sonra çizgileri ağdan ayırıp geometrilerini bırakır.
@@ -25,7 +25,7 @@ export function kenarlariEkle(model: Object3D, malzeme: LineBasicMaterial): Line
 }
 
 // Kadraj kutu köşesine göre değil ağın kendi noktalarına göre kurulur: yuvarlak parçada köşe boşluğu parçayı küçültürdü.
-function dunyaNoktalari(model: Object3D): Float32Array {
+export function dunyaNoktalari(model: Object3D): Float32Array {
   const agler: Mesh[] = [];
   model.updateMatrixWorld(true);
   model.traverse((c) => { if (c instanceof Mesh) agler.push(c); });

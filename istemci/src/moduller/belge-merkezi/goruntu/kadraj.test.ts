@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, CylinderGeometry, Group, LineBasicMaterial, LineSegments, MathUtils, Mesh, Object3D, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Group, LineBasicMaterial, LineSegments, MathUtils, Mesh, Object3D, Vector3 } from 'three';
 import { BAKIS_YUKSEKLIGI, KARE_SAYISI } from '../onizleme-kurallari.ts';
-import { DOLULUK, kadrajlar, kenarlariEkle } from './kadraj.ts';
+import { AZAMI_KADRAJ_NOKTASI, DOLULUK, dunyaNoktalari, kadrajlar, kenarlariEkle } from './kadraj.ts';
 import type { Bakis } from './kadraj.ts';
 
 // Bakışın görüş düzleminde ağ noktalarının kapladığı alan (kamera -Z'ye bakar; Object3D aynı konum ve dönüşle görüşü verir).
@@ -75,6 +75,35 @@ describe('STEP önizleme kadrajı (4365)', () => {
     const oranlar = bakislar.map((b) => { const k = kaplanan(m, b); return (k.sagX - k.solX) / en; });
     expect(Math.max(...oranlar)).toBeCloseTo(DOLULUK, 3);
     expect(Math.min(...oranlar)).toBeLessThan(DOLULUK / 2);
+  });
+});
+
+describe('STEP önizleme kadrajı uç durumlar (4365)', () => {
+  it('boş (ağsız) model düşürmez: sekiz bakışın sınırları sonlu ve kare', () => {
+    const { r, bakislar } = kadrajlar(new Object3D());
+    expect(r).toBe(1);
+    expect(bakislar).toHaveLength(KARE_SAYISI);
+    for (const b of bakislar) {
+      for (const d of [b.sol, b.sag, b.alt, b.ust]) expect(Number.isFinite(d)).toBe(true);
+      expect(b.sag - b.sol).toBeGreaterThan(0);
+      expect(b.sag - b.sol).toBeCloseTo(b.ust - b.alt, 9);
+    }
+  });
+
+  it('çok noktalı ağda kadraj en çok AZAMI_KADRAJ_NOKTASI noktaya bakar ve yine kareyi DOLULUK kadar doldurur', () => {
+    // Kutunun 8 köşesi 60 bin kez tekrarlanır (480 bin nokta): adım 3 ile de her köşe örneklenir (3 ile 8 aralarında asal).
+    const kose = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [i & 1 ? 100 : 0, i & 2 ? 40 : 0, i & 4 ? 20 : 0]);
+    const konum = new Float32Array(kose.length * 60_000);
+    for (let i = 0; i < 60_000; i++) konum.set(kose, i * kose.length);
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(konum, 3));
+    const m = new Group(); m.add(new Mesh(g));
+    const sayi = dunyaNoktalari(m).length / 3;
+    expect(sayi).toBeLessThanOrEqual(AZAMI_KADRAJ_NOKTASI);
+    expect(sayi).toBeGreaterThan(AZAMI_KADRAJ_NOKTASI / 2);
+    const { bakislar } = kadrajlar(m);
+    const tek = new Group(); tek.add(new Mesh(new BoxGeometry(100, 40, 20).translate(50, 20, 10)));
+    const oranlar = bakislar.map((b) => { const k = kaplanan(tek, b); return Math.max(k.sagX - k.solX, k.ustY - k.altY) / (b.sag - b.sol); });
+    expect(Math.max(...oranlar)).toBeCloseTo(DOLULUK, 3);
   });
 });
 
