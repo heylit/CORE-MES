@@ -34,6 +34,31 @@ const enKucuk = (l: readonly (number | undefined)[]): number | null => {
   return x.length > 0 ? Math.min(...x) : null;
 };
 const SONSUZ = Number.POSITIVE_INFINITY;
+// Partinin ana emri numarasından okunur ("<ana no>/<n>"); parti değilse null.
+export const anaEmirNo = (no: string): string | null => (/\/\d+$/.test(no) ? no.replace(/\/\d+$/, '') : null);
+
+// 4361: plan sırası sütunları. Kaynak Reçete ve Rota'nın emirleri ve malzemeleri, planlamanın sipariş bağı ve emir projeleri; okunamayan alan null.
+export interface EmirBilgisi { tur: string | null; anaEmir: string | null; kod: string | null; ad: string | null; siparisAdedi: string | null; proje: { kod: string; ad: string } | null }
+interface BilgiKaynagi {
+  emirler?: { orders?: readonly { id: string; no: string; tur: string; itemId: string; parentId: string | null }[] } | null;
+  items?: readonly { id: string; code: string; name: string }[] | null;
+  siparisBaglari?: Readonly<Record<string, { miktar?: string | null }>> | null;
+  emirProjeleri?: Readonly<Record<string, { kod: string; ad: string }>> | null;
+}
+export function emirBilgileri(d: BilgiKaynagi | null | undefined, emirler: readonly Pick<KokpitEmri, 'id' | 'no' | 'urun'>[]): Map<string, EmirBilgisi> {
+  const sip = new Map((d?.emirler?.orders ?? []).map((o) => [o.id, o]));
+  const mal = new Map((d?.items ?? []).map((x) => [x.id, x]));
+  return new Map(emirler.map((e) => {
+    // Çok katmanlı emrin düğümü ("<emir>-Y<n>") kökün sipariş ve projesini taşır; malzemesi düğümün ürünüdür (adı plandan).
+    const kok = /^(.*?)(?:-Y\d+)+$/.exec(e.id)?.[1] ?? e.id, o = sip.get(kok), dugum = kok !== e.id;
+    const m = o && !dugum ? mal.get(o.itemId) : undefined;
+    const parentNo = o?.parentId ? sip.get(o.parentId)?.no ?? null : null;
+    return [e.id, {
+      tur: o?.tur ?? null, anaEmir: parentNo ?? anaEmirNo(e.no), kod: m?.code ?? null, ad: m?.name ?? (e.urun || null),
+      siparisAdedi: d?.siparisBaglari?.[kok]?.miktar ?? null, proje: d?.emirProjeleri?.[kok] ?? null,
+    }];
+  }));
+}
 
 export function siraliKartlar(kartlar: readonly SiraKarti[], isler: Isler, elle: readonly string[]): SiraliKart[] {
   const yer = new Map(elle.map((id, i) => [id, i]));
@@ -43,6 +68,10 @@ export function siraliKartlar(kartlar: readonly SiraKarti[], isler: Isler, elle:
       const ya = yer.get(a.e.id) ?? SONSUZ, yb = yer.get(b.e.id) ?? SONSUZ;
       return ya - yb || (bas.get(a.e.id) ?? SONSUZ) - (bas.get(b.e.id) ?? SONSUZ) || a.j - b.j;
     }).map((x) => x.e);
+    // 4361: aynı ana emrin partileri yan yana durur; öbeğin yeri ilk partisinin yeridir.
+    const obek = new Map<string, KokpitEmri[]>();
+    for (const e of emirler) { const a = anaEmirNo(e.no) ?? e.id, l = obek.get(a); if (l) l.push(e); else obek.set(a, [e]); }
+    emirler.splice(0, emirler.length, ...[...obek.values()].flat());
     const rutbe = enKucuk(k.emirler.map((e) => yer.get(e.id)));
     const ilk = enKucuk(k.emirler.map((e) => bas.get(e.id) ?? undefined));
     return { s: { k, emirler, planli: ilk !== null, elle: rutbe !== null }, rutbe, ilk, i };
@@ -54,13 +83,16 @@ export function siraliKartlar(kartlar: readonly SiraKarti[], isler: Isler, elle:
 // Listenin satırı. anahtar: kart satırında "k:<kart>", emir satırında "e:<emir>". Tek emirli kartın satırı hem kart hem emirdir.
 export interface SiraSatiri {
   anahtar: string;
-  tur: 'siparis' | 'emir';
   kart: string;
   // Kart satırında kartın, emir satırında emrin kendisi.
   emirler: readonly KokpitEmri[];
   // Kartın altındaki emir satırı mı.
   alt: boolean;
-  no: string; aciklama: string;
+  no: string;
+  // 4361 b: satırın siparişi (no ve müşteri; siparişi okuyamayanda ikisi null); siparişsiz emirde null.
+  siparis: { no: string | null; musteri: string | null } | null;
+  // 4361: sütunlar (tür, ana emir, malzeme, sipariş adedi, proje) ve emrin adedi.
+  bilgi: EmirBilgisi; adet: number | null;
   // Görünen sıra: "2" ya da "2.1"; planda yeri olmayan satırda null.
   sira: string | null;
   elle: boolean;
@@ -72,29 +104,31 @@ const AGIR: Record<EmirDurumu, number> = { gec: 3, risk: 2, plansiz: 1, iyi: 0 }
 const enAgir = (l: readonly KokpitEmri[]): EmirDurumu => l.reduce<EmirDurumu>((d, e) => (AGIR[e.durum] > AGIR[d] ? e.durum : d), 'iyi');
 const enGec = (l: readonly (number | null)[]): number | null => { const x = l.filter((v): v is number => v !== null); return x.length > 0 ? Math.max(...x) : null; };
 const enErken = (l: readonly (number | null)[]): number | null => { const x = l.filter((v): v is number => v !== null); return x.length > 0 ? Math.min(...x) : null; };
-const emirAciklamasi = (e: KokpitEmri): string => `${e.urun} · ${String(e.adet)} adet · ${String(e.adimlar.length)} adım`;
+const BOS_BILGI: EmirBilgisi = { tur: null, anaEmir: null, kod: null, ad: null, siparisAdedi: null, proje: null };
 
-export function siraSatirlari(sk: readonly SiraliKart[], isler: Isler): SiraSatiri[] {
+// 4361 b: sipariş kırılımı yok; her satır bir emir ya da partidir, sipariş bir sütundur. Siparişsiz tek emir kartın kendi satırıdır (alt değil);
+// siparişin ya da birden çok emri olan kartın emirleri kartın alt satırlarıdır (sıra "kart.emir"), art arda durur.
+export function siraSatirlari(sk: readonly SiraliKart[], isler: Isler, bilgiler: ReadonlyMap<string, EmirBilgisi> = new Map()): SiraSatiri[] {
+  const bilgi = (e: KokpitEmri): EmirBilgisi => bilgiler.get(e.id) ?? { ...BOS_BILGI, ad: e.urun || null, anaEmir: anaEmirNo(e.no) };
   let n = 0;
   return sk.flatMap((s): SiraSatiri[] => {
     const no = s.planli ? String(++n) : null;
-    const tek = s.k.emirler.length === 1 ? s.k.emirler[0]! : null;
-    const kart: SiraSatiri = {
-      anahtar: `k:${s.k.kok}`, tur: s.k.siparis ? 'siparis' : 'emir', kart: s.k.kok, emirler: s.emirler, alt: false,
-      no: s.k.siparis?.no ?? s.emirler[0]?.no ?? s.k.kok,
-      aciklama: tek ? emirAciklamasi(tek) : [s.k.siparis ? s.k.siparis.musteri : s.emirler[0]?.urun, `${String(s.emirler.length)} emir`].filter(Boolean).join(' · '),
-      sira: no, elle: s.elle, termin: s.k.termin, bitis: s.planli ? enGec(s.emirler.map((e) => e.bitis)) : null,
-      durum: enAgir(s.emirler), gecikme: enGec(s.emirler.map((e) => e.gecikme)),
-    };
-    if (tek) return [kart];
+    const tek = s.k.emirler.length === 1 && !s.k.siparis ? s.k.emirler[0]! : null;
+    if (tek) {
+      return [{
+        anahtar: `k:${s.k.kok}`, kart: s.k.kok, emirler: s.emirler, alt: false, no: tek.no, siparis: null, bilgi: bilgi(tek), adet: tek.adet,
+        sira: no, elle: s.elle, termin: s.k.termin, bitis: s.planli ? enGec(s.emirler.map((e) => e.bitis)) : null,
+        durum: enAgir(s.emirler), gecikme: enGec(s.emirler.map((e) => e.gecikme)),
+      }];
+    }
     let j = 0;
-    return [kart, ...s.emirler.map((e): SiraSatiri => {
+    return s.emirler.map((e): SiraSatiri => {
       const planli = emirBaslangici(e, isler) !== null;
       return {
-        anahtar: `e:${e.id}`, tur: 'emir', kart: s.k.kok, emirler: [e], alt: true, no: e.no, aciklama: emirAciklamasi(e),
+        anahtar: `e:${e.id}`, kart: s.k.kok, emirler: [e], alt: true, no: e.no, siparis: s.k.siparis, bilgi: bilgi(e), adet: e.adet,
         sira: no !== null && planli ? `${no}.${String(++j)}` : null, elle: s.elle, termin: e.termin, bitis: e.bitis, durum: e.durum, gecikme: e.gecikme,
       };
-    })];
+    });
   });
 }
 export const kartTermini = (l: readonly KokpitEmri[]): number | null => enErken(l.map((e) => e.termin));
@@ -187,10 +221,21 @@ export function secimEmirleri(satirlar: readonly SiraSatiri[], secim: ReadonlySe
 // Seçimin kartları: kart satırı seçiliyse ya da bir emri seçiliyse kart sayılır.
 export const secimKartlari = (satirlar: readonly SiraSatiri[], secim: ReadonlySet<string>): Set<string> =>
   new Set(satirlar.filter((s) => secim.has(s.anahtar)).map((s) => s.kart));
-// "2 seçili: 1 sipariş, 1 emir". Emri seçili kartın satırı ayrıca sayılmaz.
+// "2 emir seçili" (4361 b: sipariş satırı yok, her satır bir emirdir).
 export function secimOzeti(satirlar: readonly SiraSatiri[], secim: ReadonlySet<string>): string {
-  const l = satirlar.filter((s) => secim.has(s.anahtar));
-  const kartSecili = new Set(l.filter((s) => !s.alt).map((s) => s.kart));
-  const sp = l.filter((s) => !s.alt && s.tur === 'siparis').length, emir = l.filter((s) => (s.alt ? !kartSecili.has(s.kart) : s.tur === 'emir')).length;
-  return `${String(sp + emir)} seçili: ${[sp > 0 ? `${String(sp)} sipariş` : '', emir > 0 ? `${String(emir)} emir` : ''].filter(Boolean).join(', ')}`;
+  return `${String(satirlar.filter((s) => secim.has(s.anahtar)).length)} emir seçili`;
 }
+
+// 4361 (Arayüz bicim): uzun emir ve ana emir no ortadan kısalır; ayırt eden son kısım (-005, /2) görünür kalır, tamamı ipucundadır.
+export const KISA_NO = 22;
+export function ortadanKisalt(no: string, en = KISA_NO): string {
+  if (no.length <= en) return no;
+  const son = Math.ceil((en - 1) / 2);
+  return `${no.slice(0, en - 1 - son)}…${no.slice(-son)}`;
+}
+// Sıra sütununun sıra değeri: "2.10" sayı gibi (2, 10) sıralanır; plansız sonda.
+export const siraDegeri = (s: SiraSatiri): number | null => {
+  if (s.sira === null) return null;
+  const [a, b] = s.sira.split('.');
+  return Number(a) * 10_000 + (b === undefined ? 0 : Number(b));
+};

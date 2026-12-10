@@ -67,6 +67,7 @@ import { Yol } from './Yol.tsx';
 import { eksikPlanlanacaklar, yenidenPlanlanacaklar } from './yol.ts';
 import { BastanKur } from './BastanKur.tsx';
 import { PlanSirasi } from './PlanSirasi.tsx';
+import { emirBilgileri } from './plan-sirasi.ts';
 import { BastanKurSonucu } from './BastanKurSonucu.tsx';
 import { ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
 import { KilitIhlali } from './KilitIhlali.tsx';
@@ -367,6 +368,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const bag = o.depo.durum?.siparisBaglari ?? null;
   const kokBul = useMemo(() => kokCozucu(m.emirler), [m.emirler]);
   const kartlar = useMemo(() => siraKartlari(m, bag), [m, bag]);
+  const emirBilgisi = useMemo(() => emirBilgileri(o.depo.durum, m.emirler), [o.depo.durum, m.emirler]);
   // 4233 D1: dar yerlerde emir ve sipariş no tek kısaltmayla; aynı kısaltmaya düşen iki numara ayrılana kadar uzar.
   const emirKisa = useMemo(() => emirKisaltici([...m.emirler.map((e) => e.no), ...kartlar.flatMap((k) => (k.siparis?.no ? [k.siparis.no] : []))]), [m.emirler, kartlar]);
   const odakKarti = eOdak.siparis === null ? null : kartlar.find((k) => k.kok === eOdak.siparis) ?? null;
@@ -1367,7 +1369,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           ) : ldGorunum === 'emir' ? (
             <>
             <PlanSirasi
-              c={c} m={m} kartlar={listeKartlari} suzgecli={listeKartlari.length !== kartlar.length || ara.trim() !== '' || suz !== null || ufukSuz} zaman={zaman}
+              c={c} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} suzgecli={listeKartlari.length !== kartlar.length || ara.trim() !== '' || suz !== null || ufukSuz} zaman={zaman}
               taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
               yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
               bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
