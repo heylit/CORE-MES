@@ -214,7 +214,8 @@ export const planaAlGovdesi = z.object({
   anahtarlar: z.array(anahtar).min(1).max(200), tarih,
   erkenGerekce: z.string().trim().min(10, 'Erken çıkış gerekçesi en az 10 karakterdir.').max(400).nullable().prefault(null),
 });
-export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()) });
+// 4370: işe giren kalem satış kaleminin (takvim satırının) kalanını aşarsa uyarılar; kayıt durmaz.
+export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
 export const elleKalemGovdesi = z.object({
   tur: ELLE_TURU, yon: KALEM_YONU, firmaId: kimlik, malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),

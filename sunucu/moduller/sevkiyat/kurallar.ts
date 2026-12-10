@@ -622,6 +622,28 @@ export function kalemsizIsDurumu(durum: 'havuzda' | 'planlandi' | 'yolda' | 'tam
 }
 export const gunPlaniDurumu = (p: { var: boolean; onayli: boolean }): HaftaPlani => (!p.var ? 'yok' : p.onayli ? 'onayli' : 'taslak');
 
+// 4370 madde 5 (kullanıcı kararı 10.12): sevk kalemi takvim satırının (takvimsizde kalemin) kalanını aşarsa uyarılır, kayıt durmaz.
+// isteki: kaleme bağlı, iptal edilmemiş işteki sevk kalemleri (işe yeni giren dahil); takvimId sipariş kaleminin satırı ya da ürün kaleminde emrin
+// satırı. Satıra bağlı kalemler satırın adedini, bütün kalemler kalemin miktarını aşamaz; satır fazlası kalem fazlasından düşülür (iki kez
+// sayılmaz). Silinmiş satıra bağlı kalem bağsız sayılır.
+export interface SevkFazlasi { takvimId: number | null; sira: number | null; fazla: number }
+export function sevkFazlalari(
+  kalem: { miktar: string; takvim: readonly { id: number; sira: number; adet: string }[] }, isteki: readonly { takvimId: number | null; adet: number }[],
+): SevkFazlasi[] {
+  const yuvarla = (x: number): number => Math.round(x * 10_000) / 10_000;
+  const sonuc: SevkFazlasi[] = [];
+  let satirFazlasi = 0;
+  for (const t of kalem.takvim) {
+    const fazla = yuvarla(isteki.filter((k) => k.takvimId === t.id).reduce((x, k) => x + k.adet, 0) - Number(t.adet));
+    if (fazla > 0) { sonuc.push({ takvimId: t.id, sira: t.sira, fazla }); satirFazlasi += fazla; }
+  }
+  const kalemFazlasi = yuvarla(isteki.reduce((x, k) => x + k.adet, 0) - Number(kalem.miktar) - satirFazlasi);
+  if (kalemFazlasi > 0) sonuc.push({ takvimId: null, sira: null, fazla: kalemFazlasi });
+  return sonuc;
+}
+export const fazlaSevkUyarisi = (etiket: string, fazla: number): string =>
+  `${etiket}: ${String(fazla).replace('.', ',')} adet fazla sevk ediliyor.`;
+
 // 4323 D4a: emirsiz satış kaleminin sevke kalanı. Takvimsiz kalemde tek aday (kalem miktarı - açık sevk kalemleri). Takvimli kalemde aday
 // satır başınadır: satıra bağlı açık kalemler o satırdan, satırsız (göç öncesi ya da satırı silinmiş) kalemler en erken satırlardan düşülür.
 // Satır kalanı eksiye inmez (Risk n2: satır adedi bağlı kalemlerin altına inmiş olabilir) ve adaylar toplamı kalemin kalanını geçmez.

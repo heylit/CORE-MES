@@ -179,6 +179,18 @@ describe('HaftaPanosu', () => {
     expect(await screen.findByText(/sevk noktası yok/)).toBeTruthy();
   });
 
+  it('4370: kalemi aşan sevk uyarısı görünür, kalem güne alınmış olur', async () => {
+    sunucuKur((b) => [oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1' })], 200,
+      { islemler: ISLEMLER, planaAl: { isIdleri: [5], noktasiz: [], uyarilar: ['ORN-SIP-1 kalem 1: 200 adet fazla sevk ediliyor.'] } });
+    ac();
+    const serit = await screen.findByRole('group', { name: 'Plana alınacak' });
+    fireEvent.click(await within(serit).findByRole('checkbox', { name: 'ORN-S1 seç' }));
+    fireEvent.click(within(serit).getByRole('button', { name: 'Seçilenleri güne al' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Per / }));
+    expect(await screen.findByText('ORN-SIP-1 kalem 1: 200 adet fazla sevk ediliyor.')).toBeTruthy();
+    expect(screen.getByText(/1 kalem .* gününe alındı/)).toBeTruthy();
+  });
+
   it('Taşı: havuzdaki iş menüden başka güne; gövde işin alanları, yeni gün ve sürüm; araçtaki ve onaylı gündeki işte menü yok', async () => {
     const istenen = sunucuKur((b) => [
       oge(gunKaydir(b, 3), { parca: 'ORN-TASI', isId: 11 }),

@@ -8,6 +8,7 @@ import { isGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { PlanaAlCevabi, PlanaAlGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { isDegistirilebilir } from './kurallar.ts';
 import { bekleyeniIseCevir, bekleyenleriListele } from './servis.ts';
+import { fazlaSevkUyarilari } from './fazla-sevk.ts';
 import * as sorgu from './sorgular.ts';
 import { serbestBirak } from './tum-isler.ts';
 import type { Yazan } from './tum-isler.ts';
@@ -53,6 +54,7 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
   const liste = new Map((await bekleyenleriListele(db)).map((b) => [b.id, b]));
   const isIdleri: number[] = [];
   const noktasiz: number[] = [];
+  const iseGiren: number[] = [];
   for (const id of [...birakilmis, ...yeni]) {
     const b = liste.get(id);
     // Hazır olmayan kalem gerekçesiz bırakılmaz (serbestBirak reddeder); listede yoksa çıkamaz demektir.
@@ -61,6 +63,9 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
     // K3: noktasız firmanın kalemi serbest kalır (bekleme listesinde uyarıyla görünür), iş açılmaz.
     if (is === null) { noktasiz.push(id); continue; }
     isIdleri.push((await bekleyeniIseCevir(db, id, isGovdesi.parse(is))).id);
+    iseGiren.push(id);
   }
-  return { isIdleri, noktasiz };
+  // 4370 madde 5: fazla sevk uyarısı; kayıt durmaz.
+  const uyarilar = await fazlaSevkUyarilari(db, iseGiren);
+  return uyarilar.length > 0 ? { isIdleri, noktasiz, uyarilar } : { isIdleri, noktasiz };
 }

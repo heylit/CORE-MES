@@ -36,16 +36,21 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
   const gunEkle = async () => {
     setEkleniyor(true);
     let eklenen = 0;
+    // 4370 madde 5: işe giren kalem satış kalemini aşarsa sunucu uyarır; iş yine eklenir, uyarı eklenenlerle birlikte gösterilir.
+    const uyarilar: string[] = [];
     try {
       for (const b of secilenler) {
         const govde = hizliIsGovdesi(b, tarih);
-        if (govde) { await isKomutu.mutateAsync({ tur: 'ise-cevir', bekleyenId: b.id, govde }); eklenen += 1; }
+        if (govde) { uyarilar.push(...((await isKomutu.mutateAsync({ tur: 'ise-cevir', bekleyenId: b.id, govde })).uyarilar ?? [])); eklenen += 1; }
       }
       bildir('tamam', `${eklenen} iş ${gunAdi(tarih)} sevkiyatına eklendi; şimdi araca verin.`);
       setSecili(new Set());
     } catch (h) {
       bildir('hata', `${eklenen ? `${eklenen} iş eklendi; ` : ''}${hataIletisi(h, 'İş eklenemedi')}`);
-    } finally { setEkleniyor(false); }
+    } finally {
+      for (const u of uyarilar) bildir('uyari', u);
+      setEkleniyor(false);
+    }
   };
   const sevkiyataAl = (r: TumIsSatiri) => kalemKomutu.mutate({ tur: 'serbest-birak', govde: { anahtarlar: [r.anahtar], tasima: 'biz', erkenGerekce: null } }, {
     onSuccess: () => bildir('tamam', `${kalemAdi(r)} sevke hazır listesine alındı.`),

@@ -72,8 +72,9 @@ export function IsFormu({ is, bekleyen = null, tarih, noktalar, araclar, kapat }
     e.preventDefault();
     const govde = isGovdesi(t);
     komut.mutate(is ? { tur: 'guncelle', id: is.id, govde: { ...govde, surum: is.surum } } : bekleyen ? { tur: 'ise-cevir', bekleyenId: bekleyen.id, govde } : { tur: 'ekle', govde }, {
-      onSuccess: () => {
+      onSuccess: (c) => {
         bildir('tamam', is ? 'İş kaydedildi.' : 'İş sevkiyat havuzuna eklendi.');
+        for (const u of c.uyarilar ?? []) bildir('uyari', u);
         if (is || bekleyen) kapat(); else setT(taslakOf(null, t.tarih));
       },
     });

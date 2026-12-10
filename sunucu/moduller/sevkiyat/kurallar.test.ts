@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  sevkKalanlari,
+  sevkKalanlari, sevkFazlalari, fazlaSevkUyarisi,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
@@ -352,4 +352,19 @@ test('4323 D4a: sevkKalanlari satır başına; bağlı kalem kendi satırından,
   const uclu = { miktar: '3', termin: '2027-01-30', takvim: [{ id: 1, adet: '1', termin: '2027-01-10' }, { id: 2, adet: '1', termin: '2027-01-20' }, { id: 3, adet: '1', termin: '2027-01-30' }] };
   assert.deepEqual(ozet(sevkKalanlari(uclu, [{ takvimId: 1, adet: 2 }])), [[2, 2, '2027-01-20', 1]], 'satır 1 fazlası eksiye inmez, kalan satır 2');
   assert.deepEqual(sevkKalanlari({ ...kalem, takvim: [] }, [{ takvimId: null, adet: 9 }]), []);
+});
+
+test('4370 madde 5: sevkFazlalari satır adedini ve kalem miktarını aşanı verir; satır fazlası kalem fazlasına iki kez girmez; kalem içinde boş', () => {
+  const ozet = (l: ReturnType<typeof sevkFazlalari>) => l.map((x) => [x.takvimId, x.sira, x.fazla]);
+  const takvimsiz = { miktar: '1000', takvim: [] };
+  assert.deepEqual(ozet(sevkFazlalari(takvimsiz, [{ takvimId: null, adet: 1200 }])), [[null, null, 200]]);
+  assert.deepEqual(ozet(sevkFazlalari(takvimsiz, [{ takvimId: null, adet: 600 }, { takvimId: null, adet: 400 }])), [], 'tam kalem');
+  assert.deepEqual(ozet(sevkFazlalari(takvimsiz, [])), []);
+  const kalem = { miktar: '9', takvim: [{ id: 1, sira: 1, adet: '4' }, { id: 2, sira: 2, adet: '5' }] };
+  assert.deepEqual(ozet(sevkFazlalari(kalem, [{ takvimId: 1, adet: 6 }])), [[1, 1, 2]], 'satır fazlası; kalem toplamı aşılmadı');
+  assert.deepEqual(ozet(sevkFazlalari(kalem, [{ takvimId: 1, adet: 6 }, { takvimId: 2, adet: 5 }])), [[1, 1, 2]], 'kalem fazlası 2 satırda sayıldı');
+  assert.deepEqual(ozet(sevkFazlalari(kalem, [{ takvimId: 1, adet: 4 }, { takvimId: null, adet: 7 }])), [[null, null, 2]], 'bağsız kalem kalemle ölçülür');
+  assert.deepEqual(ozet(sevkFazlalari(kalem, [{ takvimId: 99, adet: 10 }])), [[null, null, 1]], 'silinmiş satıra bağlı kalem bağsız sayılır');
+  assert.deepEqual(ozet(sevkFazlalari({ miktar: '1', takvim: [] }, [{ takvimId: null, adet: 1.0005 }])), [[null, null, 0.0005]]);
+  assert.equal(fazlaSevkUyarisi('ORN-1 kalem 2', 0.5), 'ORN-1 kalem 2: 0,5 adet fazla sevk ediliyor.');
 });
