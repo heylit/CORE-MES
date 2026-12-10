@@ -1,18 +1,20 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
-import { ciktiAdaylari, ciktiEngeli, ciktiYaz, turKisa, type Adim, type Malzeme } from './kurallar.ts';
+import { ciktiAdaylari, ciktiEngeli, ciktiYaz, statuAdi, turKisa, ymOlusturYolu, type Adim, type Malzeme } from './kurallar.ts';
 import { Bolme } from './ortak.tsx';
 
 const LISTE_BOYU = 8;
 
 // Ara adımın çıktısı (3320 a): girenler gibi malzeme listesinden seçilir. Seçim yoksa adım statülü ara hâl çıkarır (bugünkü davranış);
 // seçilen kart adım bitince stoğa girer, sonraki adım onu tüketir. Son adımda bölüm yoktur (çıktı ürünün kendisidir).
-export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, rotali, yaz }: {
-  liste: readonly Malzeme[]; sahip: Malzeme; adimlar: readonly Adim[]; a: Adim; duzen: boolean; statuluBaslik: string;
+// 4352: "YM kartı oluştur" aday olsa da olmasa da durur; Malzeme Ekle önden dolu açılır, kayıttan sonra bu adıma döner.
+export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, opAdi, rotali, yaz }: {
+  liste: readonly Malzeme[]; sahip: Malzeme; adimlar: readonly Adim[]; a: Adim; duzen: boolean; statuluBaslik: string; opAdi: string | null;
   rotali: (id: string) => boolean; yaz: (f: (x: Adim) => Adim, metin: string) => void;
 }) {
   const git = useNavigate();
+  const yer = useLocation();
   const [q, setQ] = useState('');
   const [acik, setAcik] = useState(false);
   const [uyari, setUyari] = useState<string | null>(null);
@@ -68,13 +70,12 @@ export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, ro
         </div>
       )}
       {uyari && <p className="tc-rr1-warnbox" role="alert">{uyari}</p>}
-      {duzen && adaylar.length === 0 && a.ciktiId == null && (
-        <>
-          <p className="tc-rr1-ipucu">Uygun yarı mamul ya da mamul kartı yok; çıktı statülü kalır.</p>
-          <Dugme tur="ikincil" simge="plus" title="Yeni kart Malzeme Kataloğu'nda açılır" onClick={() => { void git('/malzemeler/yeni'); }}>
-            Malzeme Kataloğu&apos;nda oluştur
-          </Dugme>
-        </>
+      {duzen && adaylar.length === 0 && a.ciktiId == null && <p className="tc-rr1-ipucu">Uygun yarı mamul kartı yok.</p>}
+      {duzen && a.ciktiId == null && (
+        <Dugme tur="ikincil" simge="plus" title={`Malzeme Ekle açılır: tür YM, ad "${sahip.name} ${statuAdi(a, opAdi)}". Kaydedince bu adımın çıktısı olur.`}
+          onClick={() => { void git(ymOlusturYolu(sahip, a, opAdi, yer.pathname)); }}>
+          YM kartı oluştur
+        </Dugme>
       )}
     </Bolme>
   );
