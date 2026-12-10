@@ -12,9 +12,8 @@ import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.
 import {
   BELIRSIZ_SAYI, ISKONTO_ONAY_ESIGI, belirsizSayi, bosYap, fiyatMetni, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni,
 } from './gorunum.ts';
-import {
-  ODEME_TURLERI, ODEME_YONTEMLERI, VADE_BIRIMLERI, odemeHatasi, odemeMetni, odemeSecimi, vadeli, type OdemeSecimi, type OdemeTuru, type OdemeYontemi,
-} from './odeme-kosulu.ts';
+import { odemeHatasi, odemeMetni, odemeSecimi, type OdemeListeleri, type OdemeSecimi } from './odeme-kosulu.ts';
+import { OdemeSecici } from './OdemeSecici.tsx';
 import { PlanSeridi } from './PlanSeridi.tsx';
 import { bugun, teslimGunu, terminGunu } from './teslim-suresi.ts';
 import { FIYAT_ONERISI_YOK, GIZLI } from './gizli.ts';
@@ -30,12 +29,8 @@ interface Degerler {
   kdvOrani: string;
   teslimGun: string;
   terminTarihi: string;
-  // Ödeme koşulu seçimle kurulur (odeme-kosulu.ts); düz metin alanlar form.alan'a bağlanır, gönderimde metne çevrilir.
-  odemeTuru: string;
-  odemeSure: string;
-  odemeBirim: string;
-  odemeKosulu: string;
-  odemeYontemi: string;
+  // Ödeme koşulu seçimle kurulur (odeme-kosulu.ts, 4341: listeler Ayarlar'dan); gönderimde metne çevrilir.
+  odeme: OdemeSecimi;
   gecerlilik: string;
   aciklama: string;
   yerlesim: TerminYerlesimi;
@@ -57,14 +52,6 @@ function teslimVeTermin(gun: number | null, termin: string | null): { teslimGun:
   return { teslimGun: n === null ? '' : String(n), terminTarihi: termin ?? '' };
 }
 
-const odemeDegerleri = (metin: string | null) => {
-  const o = odemeSecimi(metin);
-  return { odemeTuru: o.tur, odemeSure: o.sure, odemeBirim: o.birim, odemeKosulu: o.metin, odemeYontemi: o.yontem };
-};
-const odemeSecimiOku = (d: Degerler): OdemeSecimi => ({
-  tur: d.odemeTuru as OdemeTuru, sure: d.odemeSure, birim: d.odemeBirim === 'ay' ? 'ay' : 'gun', metin: d.odemeKosulu,
-  yontem: d.odemeYontemi as OdemeYontemi,
-});
 
 const GUN_ETIKETI: Record<TerminYerlesimi, string> = { arkaya: 'İstenen termin seç', geriye: 'Termin günü seç', baslat: 'Başlangıç' };
 // Başlangıç günü yalnız "seçilen günde başlat"ta gider; öteki yerleşimlerin gövdesi değişmez.
@@ -77,7 +64,7 @@ const MALIYET_TURU: Record<MaliyetKalemi['tur'], string> = {
 };
 
 // Önceki sürümün değerleri doldurulur (prototip: "Önceki sürümün değerleri dolduruldu").
-function ilkDegerler(t: TeklifAyrintiCevabi): Degerler {
+function ilkDegerler(t: TeklifAyrintiCevabi, odemeListeleri: OdemeListeleri): Degerler {
   const son = t.surumler.at(-1);
   // 4341: satış birimli kalemde fiyat satış birimindedir (girilen hal).
   const fiyat = new Map((son?.fiyatlar ?? []).map((f) => [f.satirId, girilenFiyat(f)]));
@@ -87,7 +74,7 @@ function ilkDegerler(t: TeklifAyrintiCevabi): Degerler {
     kdvOrani: (t.kdvSecenekleri.oranlar.length > 0 ? kdvDegeri : kdvKutuMetni)(son?.kdvOrani ?? t.kdvSecenekleri.genel),
     // 3326: önceki sürüm yoksa termin talepteki istenen tarihtir; süre ondan hesaplanır.
     ...teslimVeTermin(son?.teslimGun ?? null, son?.terminTarihi ?? t.istenenTarih),
-    ...odemeDegerleri(son?.odemeKosulu ?? null),
+    odeme: odemeSecimi(son?.odemeKosulu ?? null, odemeListeleri),
     gecerlilik: son?.gecerlilik ?? '',
     aciklama: son?.aciklama ?? '',
     // V6: varsayılan planın arkasına ekle; kimseyi kaydırmaz.
@@ -112,7 +99,7 @@ const fiyatEtiketi = (s: TalepSatiri, pb: string): string => `${s.tanim} birim f
 const tutarMetni = (n: number | null, pb: string): string => (n === null || !Number.isFinite(n) ? '—' : paraMetni(n.toFixed(2), pb));
 
 // Kâr oranı maliyet görmeyene gösterilmez ve sorulmaz; alan zorunlu denetimine girmez (3401-1 a).
-function dogrula(planli: boolean, denenir: boolean, karGorunur: boolean) {
+function dogrula(planli: boolean, denenir: boolean, karGorunur: boolean, odemeListeleri: OdemeListeleri) {
   return (d: Degerler): AlanHatalari => {
     const hata: AlanHatalari = {};
     d.fiyatlar.forEach((f, i) => {
@@ -130,7 +117,7 @@ function dogrula(planli: boolean, denenir: boolean, karGorunur: boolean) {
     else if (belirsizSayi(d.kdvOrani)) hata['kdvOrani'] = BELIRSIZ_SAYI;
     const gun = d.teslimGun.trim();
     if (gun !== '' && !/^\d+$/.test(gun)) hata['teslimGun'] = 'Teslim süresi gün olarak tam sayı yazılır.';
-    const odeme = odemeHatasi(odemeSecimiOku(d));
+    const odeme = odemeHatasi(d.odeme, odemeListeleri);
     if (odeme !== null) hata['odemeSure'] = odeme;
     return hata;
   };
@@ -144,12 +131,13 @@ interface Ozellikler {
   talepKirli: boolean;
   // Sürüm verildi: sayfa sonucu (onay bekliyor ya da teklif formu) gösterir.
   verildi: (cevap: TeklifAyrintiCevabi) => void;
+  odemeListeleri: OdemeListeleri;
 }
 
 // 44: teklif sürümü istenirse planlama tezgâhının denemesiyle verilir. Termin ve maliyet aynı yerleşimden gelir; satışçı kârı seçer, fiyat
 // önerilir ve değiştirilebilir. 3427-2 b: form elle termin ve fiyatla açılır; deneme yalnız "Planda dene" ile açılır, açılmazsa sürüm
 // planda yer tutmaz. Motor yoksa, kalemlerin kartı yoksa ya da termin deneme yetkisi yoksa düğme yoktur.
-export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozellikler) {
+export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi, odemeListeleri }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const terminDener = useTerminDener();
@@ -167,8 +155,8 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
   const planliRef = useRef(false);
   const planTerminRef = useRef<string | null>(null);
   const form = useForm<Degerler, TeklifAyrintiCevabi>({
-    ilk: ilkDegerler(teklif),
-    dogrula: (d) => dogrula(planliRef.current, denenir, maliyetGorur)(d),
+    ilk: ilkDegerler(teklif, odemeListeleri),
+    dogrula: (d) => dogrula(planliRef.current, denenir, maliyetGorur, odemeListeleri)(d),
     hataIletisi: 'Sürüm verilemedi.',
     kaydet: (d) => {
       const planli = planliRef.current;
@@ -179,7 +167,7 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
         kdvOrani: sayiGirdisi(d.kdvOrani),
         // Planlı teklifte süre plan termininden hesaplanır (3326); sunucu termini plandan yazar.
         teslimGun: planli ? teslimGunu(planTerminRef.current, bugun()) : d.teslimGun.trim() === '' ? null : Number(d.teslimGun),
-        odemeKosulu: odemeMetni(odemeSecimiOku(d)),
+        odemeKosulu: odemeMetni(d.odeme, odemeListeleri),
         gecerlilik: d.gecerlilik === '' ? null : d.gecerlilik,
         aciklama: bosYap(d.aciklama),
         terminTarihi: planli || d.terminTarihi === '' ? null : d.terminTarihi,
@@ -483,19 +471,10 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
                 {teklif.istenenTarih !== null && <div><dt>Talepte istenen</dt><dd>{tarihMetni(teklif.istenenTarih)}</dd></div>}
               </dl>
             )}
-            <Secim etiket="Ödeme koşulu" bosSecenek="Belirtilmedi" secenekler={ODEME_TURLERI} {...form.alan('odemeTuru')} />
-            <Secim
-              etiket="Ödeme yöntemi" bosSecenek="Belirtilmedi" secenekler={ODEME_YONTEMLERI}
-              {...(odemeMetni(odemeSecimiOku(d)) === null ? {} : { ipucu: `Formda: ${odemeMetni(odemeSecimiOku(d)) ?? ''}` })}
-              {...form.alan('odemeYontemi')}
+            <OdemeSecici
+              deger={d.odeme} listeler={odemeListeleri} sureHatasi={form.hata('odemeSure')}
+              degistir={(p) => { form.degistir({ odeme: { ...d.odeme, ...p } }); }}
             />
-            {vadeli(d.odemeTuru as OdemeTuru) && (
-              <div className="tc-sp-vade" role="group" aria-label="Vade seçimi">
-                <Girdi etiket="Vade" inputMode="numeric" autoComplete="off" {...form.alan('odemeSure')} />
-                <Secim etiket="Vade birimi" secenekler={VADE_BIRIMLERI} {...form.alan('odemeBirim')} />
-              </div>
-            )}
-            {d.odemeTuru === 'diger' && <Girdi etiket="Ödeme koşulu metni" autoComplete="off" placeholder="Örnek: %50 avans, kalan teslimde" {...form.alan('odemeKosulu')} />}
             {!denenir && <Girdi etiket="Geçerlilik tarihi" type="date" {...form.alan('gecerlilik')} />}
           </div>
           <CokSatir etiket="Müşteriye not" placeholder="Fiyata kaplama dahildir, nakliye alıcıya aittir vb." {...form.alan('aciklama')} />

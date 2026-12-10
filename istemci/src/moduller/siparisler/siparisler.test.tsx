@@ -17,6 +17,7 @@ import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
   AdetDenemesiCevabi, AtolyeTaslaklariCevabi, BirimSecenekleriCevabi, MalzemeSecenekleriCevabi, PlanTaslaklariCevabi, Siparis, SiparisAyrintisi, SiparisListesiCevabi, SiparisDonusumCevabi, SiparisRevizyonlariCevabi, Teklif, TeklifAyrintiCevabi, TeklifAyrintisi,
   TeklifListesiCevabi, TerminDenemesiCevabi,
+  OdemeSecenekleriCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
@@ -114,6 +115,15 @@ const CARPAN_VAR = {
 } satisfies SiparisCarpaniCevabi;
 const PLANLAMACI: Kullanici = { id: 4, ad: 'Deneme Planlamaci', islemler: [...KOK, 'plan.yaz', 'siparisler.termin-onayla', 'finans.maliyet-oku'] };
 
+// 4341: ödeme çeşitleri ve yöntemleri (Ayarlar > Siparişler); adlar sunucunun ilk listesiyle aynı.
+const odemeSecenegi = (id: number, tur: 'cesit' | 'yontem', ad: string, vadeli = false) => ({ id, tur, ad, vadeli, aktif: true, sira: id, surum: 1 });
+const ODEME_SECENEKLERI = {
+  secenekler: [
+    odemeSecenegi(1, 'cesit', 'Şimdi peşin'), odemeSecenegi(2, 'cesit', 'Terminde peşin'), odemeSecenegi(3, 'cesit', 'Terminden itibaren', true),
+    odemeSecenegi(4, 'cesit', 'Şimdiden itibaren', true), odemeSecenegi(5, 'yontem', 'Açık hesap'), odemeSecenegi(6, 'yontem', 'Çek'),
+    odemeSecenegi(7, 'yontem', 'Nakit'), odemeSecenegi(8, 'yontem', 'Havale / EFT'),
+  ],
+} satisfies OdemeSecenekleriCevabi;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const hata = (durum: number, govde: HataGovdesi) => json(durum, govde);
 
@@ -139,6 +149,7 @@ function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
       if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return json(200, FIRMALAR);
       if (yol.startsWith('/siparisler/malzeme-secenekleri')) return json(200, MALZEMELER);
       if (yol === '/siparisler/birim-secenekleri') return json(200, BIRIMLER);
+      if (yol === '/siparisler/odeme-secenekleri') return json(200, ODEME_SECENEKLERI);
       if (/^\/plan\/siparisler\/\d+\/carpan$/.test(yol)) return json(200, CARPAN_YOK);
       if (yol === '/uretim-emirleri/siparis-acilisi/5') return json(200, ACILIS);
       if (/^\/siparisler\/\d+\/surumler$/.test(yol)) return json(200, { revizyonlar: [] } satisfies SiparisRevizyonlariCevabi);
@@ -1364,6 +1375,50 @@ describe('Yeni satış siparişi', () => {
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeVadesiGun: 90 });
   });
 
+  it('4341 T5 (Risk r3): eski serbest metinli, vadesi boş sipariş başka alan değişince kaydedilir; ödeme koşulu ve vade aynen gider', async () => {
+    // 3400-4 biçimli eski metin seçime çözülür ("..., çek ile" -> Çek); seçiciye dokunulmadıkça yeniden yazılmaz, vade önerilmez.
+    const eski = { ...AYRINTI_TASLAK, odemeKosulu: 'Terminden itibaren 30 gün vadeli, çek ile', odemeVadesiGun: null } satisfies SiparisAyrintisi;
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/5') return json(200, eski);
+      return yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, eski) : undefined;
+    });
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    expect(screen.getByLabelText<HTMLSelectElement>('Ödeme çeşidi').value).toBe('3');
+    expect(screen.getByLabelText<HTMLSelectElement>('Ödeme yöntemi').value).toBe('6');
+    expect((await screen.findByLabelText<HTMLInputElement>(/^Ödeme vadesi/)).value).toBe('');
+    fireEvent.change(screen.getByLabelText(/^Müşteri sipariş no/), { target: { value: 'DM-101' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ musteriSiparisNo: 'DM-101', odemeKosulu: 'Terminden itibaren 30 gün vadeli, çek ile', odemeVadesiGun: null });
+  });
+
+  it('4341: siparişte ödeme çeşidi ve yöntemi Ayarlar listesinden seçilir; vadeli çeşit seçilince boş vade önerilir ve değiştirilebilir', async () => {
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, AYRINTI_TASLAK) : undefined));
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    const cesit = screen.getByLabelText<HTMLSelectElement>('Ödeme çeşidi');
+    expect([...cesit.options].map((o) => o.text)).toEqual(['Belirtilmedi', 'Şimdi peşin', 'Terminde peşin', 'Terminden itibaren … vadeli', 'Şimdiden itibaren … vadeli', 'Diğer (elle yazılır)']);
+    expect([...screen.getByLabelText<HTMLSelectElement>('Ödeme yöntemi').options].map((o) => o.text)).toEqual(['Belirtilmedi', 'Açık hesap', 'Çek', 'Nakit', 'Havale / EFT']);
+    fireEvent.change(cesit, { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Vade'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Ödeme yöntemi'), { target: { value: '6' } });
+    expect(screen.getByText('Formda: Terminden itibaren 45 gün vadeli, Çek')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Ödeme vadesi/).value).toBe('45');
+    fireEvent.change(screen.getByLabelText(/^Ödeme vadesi/), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeKosulu: 'Terminden itibaren 45 gün vadeli, Çek', odemeVadesiGun: 50 });
+  });
+
+  it('4341: ödeme seçenekleri alınamazsa sipariş formu açılmaz, hata ve yeniden dene görünür', async () => {
+    sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/odeme-secenekleri'
+      ? hata(500, { kod: 'SUNUCU', mesaj: 'Beklenmeyen hata.' }) : undefined));
+    ac('/siparisler/yeni');
+    expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeTruthy();
+    expect(screen.queryByLabelText('Ödeme çeşidi')).toBeNull();
+  });
+
   it('düzenleme ceza alanlarını korur; boşaltılan alan null gider', async () => {
     // Sunucu numeric metni "1.000" biçiminde verir; belirsiz sayı sanılıp düzenleme kilitlenmemeli.
     const cezali = { ...AYRINTI_TASLAK, cezaOraniGun: '0.100', cezaTavaniOrani: '10.00', satirlar: [{ ...SATIR, miktar: '1.000' }] } satisfies SiparisAyrintisi;
@@ -1617,7 +1672,7 @@ describe('Teklifler', () => {
     expect(yazmalar(istekler)[0]).toMatchObject({ govde: { kdvOrani: '18' } });
   });
 
-  it('ödeme koşulu seçilir: vadede süre ve gün ya da ay; süre hatalıysa gitmez, metin olarak gider', async () => {
+  it('4341 ödeme çeşidi Ayarlar listesinden seçilir: vadede süre ve gün ya da ay; süre hatalıysa gitmez, metin olarak gider', async () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
       if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, TEKLIF_YENI);
       if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, TEKLIF_VERILDI);
@@ -1626,10 +1681,10 @@ describe('Teklifler', () => {
     ac('/siparisler/teklifler/21/teklif-ver');
     fireEvent.change(await screen.findByLabelText(/^Deneme Mil 20mm birim fiyat/), { target: { value: '10' } });
     fireEvent.change(await screen.findByLabelText('Teslim süresi (gün)'), { target: { value: '14' } });
-    const odeme = screen.getByLabelText('Ödeme koşulu') as HTMLSelectElement;
-    expect([...odeme.options].map((o) => o.text)).toEqual(['Belirtilmedi', 'Şimdi peşin', 'Terminde peşin', 'Terminde vade', 'Şimdiden vade', 'Diğer (elle yazılır)']);
+    const odeme = screen.getByLabelText('Ödeme çeşidi') as HTMLSelectElement;
+    expect([...odeme.options].map((o) => o.text)).toEqual(['Belirtilmedi', 'Şimdi peşin', 'Terminde peşin', 'Terminden itibaren … vadeli', 'Şimdiden itibaren … vadeli', 'Diğer (elle yazılır)']);
     expect(screen.queryByLabelText('Vade')).toBeNull();
-    fireEvent.change(odeme, { target: { value: 'termin-vade' } });
+    fireEvent.change(odeme, { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Vade'), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi ver' }));
     expect((await screen.findAllByText('Vade süresi 1 ile 999 arasında tam sayı olmalı.')).length).toBeGreaterThan(0);
@@ -1646,7 +1701,7 @@ describe('Teklifler', () => {
     sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, vadeli) : undefined));
     ac('/siparisler/teklifler/21/teklif-ver');
     await screen.findByLabelText(/^Deneme Mil 20mm birim fiyat/);
-    expect((await screen.findByLabelText<HTMLSelectElement>('Ödeme koşulu')).value).toBe('termin-vade');
+    expect((await screen.findByLabelText<HTMLSelectElement>('Ödeme çeşidi')).value).toBe('3');
     expect(screen.getByLabelText<HTMLInputElement>('Vade').value).toBe('45');
     expect(screen.getByLabelText<HTMLSelectElement>('Vade birimi').value).toBe('gun');
     cleanup();
@@ -1654,7 +1709,7 @@ describe('Teklifler', () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver' ? json(200, TEKLIF_VERILDI) : undefined));
     ac('/siparisler/teklifler/21/teklif-ver');
     await screen.findByLabelText(/^Deneme Mil 20mm birim fiyat/);
-    expect((await screen.findByLabelText<HTMLSelectElement>('Ödeme koşulu')).value).toBe('diger');
+    expect((await screen.findByLabelText<HTMLSelectElement>('Ödeme çeşidi')).value).toBe('diger');
     const metin = screen.getByLabelText<HTMLInputElement>('Ödeme koşulu metni');
     expect(metin.value).toBe('30 gün');
     fireEvent.change(metin, { target: { value: '%50 avans, kalan teslimde' } });
@@ -1663,7 +1718,7 @@ describe('Teklifler', () => {
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeKosulu: '%50 avans, kalan teslimde' });
   });
 
-  it('3400-4: ödeme yöntemi koşul metnine eklenir, formda nasıl yazacağı görünür; önceki sürümün yöntemi geri dolar', async () => {
+  it('3400-4, 4341: ödeme yöntemi Ayarlar listesinden seçilir ve metne eklenir, formda nasıl yazacağı görünür; eski "..., çek ile" metni seçime geri dolar', async () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
       if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, TEKLIF_YENI);
       if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, TEKLIF_VERILDI);
@@ -1674,20 +1729,20 @@ describe('Teklifler', () => {
     fireEvent.change(await screen.findByLabelText('Teslim süresi (gün)'), { target: { value: '14' } });
     const yontem = screen.getByLabelText('Ödeme yöntemi') as HTMLSelectElement;
     expect([...yontem.options].map((o) => o.text)).toEqual(['Belirtilmedi', 'Açık hesap', 'Çek', 'Nakit', 'Havale / EFT']);
-    fireEvent.change(screen.getByLabelText('Ödeme koşulu'), { target: { value: 'termin-vade' } });
+    fireEvent.change(screen.getByLabelText('Ödeme çeşidi'), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Vade'), { target: { value: '60' } });
-    fireEvent.change(yontem, { target: { value: 'cek' } });
-    expect(screen.getByText('Formda: Terminden itibaren 60 gün vadeli, çek ile')).toBeTruthy();
+    fireEvent.change(yontem, { target: { value: '6' } });
+    expect(screen.getByText('Formda: Terminden itibaren 60 gün vadeli, Çek')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi ver' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
-    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeKosulu: 'Terminden itibaren 60 gün vadeli, çek ile' });
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeKosulu: 'Terminden itibaren 60 gün vadeli, Çek' });
     cleanup();
     const cekli = { ...TEKLIF_VERILDI, surumler: [{ ...SURUM_1, odemeKosulu: 'Terminden itibaren 60 gün vadeli, çek ile' }] } satisfies TeklifAyrintisi;
     sunucuKur(FIYATCI, (y, yol) => (y === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, cekli) : undefined));
     ac('/siparisler/teklifler/21/teklif-ver');
     await screen.findByLabelText(/^Deneme Mil 20mm birim fiyat/);
-    expect((await screen.findByLabelText<HTMLSelectElement>('Ödeme yöntemi')).value).toBe('cek');
-    expect(screen.getByLabelText<HTMLSelectElement>('Ödeme koşulu').value).toBe('termin-vade');
+    expect((await screen.findByLabelText<HTMLSelectElement>('Ödeme yöntemi')).value).toBe('6');
+    expect(screen.getByLabelText<HTMLSelectElement>('Ödeme çeşidi').value).toBe('3');
     expect(screen.getByLabelText<HTMLInputElement>('Vade').value).toBe('60');
   });
 

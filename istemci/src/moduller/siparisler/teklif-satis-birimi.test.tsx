@@ -7,7 +7,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { BirimSecenekleriCevabi, SiparisBirimleriCevabi, TeklifAyrintisi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirimSecenekleriCevabi, SiparisBirimleriCevabi, TeklifAyrintisi, TeklifSurumuCevabi, OdemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 import { satisIskontolu } from './satis-birimi.ts';
@@ -39,6 +39,15 @@ const TEKLIF = {
   siparisteSurumNo: null, kdvSecenekleri: { oranlar: ['20.00'], genel: '20.00' }, satirlar: [SATIR], surumler: [],
 } satisfies TeklifAyrintisi;
 
+// 4341: ödeme çeşitleri ve yöntemleri (Ayarlar > Siparişler); adlar sunucunun ilk listesiyle aynı.
+const odemeSecenegi = (id: number, tur: 'cesit' | 'yontem', ad: string, vadeli = false) => ({ id, tur, ad, vadeli, aktif: true, sira: id, surum: 1 });
+const ODEME_SECENEKLERI = {
+  secenekler: [
+    odemeSecenegi(1, 'cesit', 'Şimdi peşin'), odemeSecenegi(2, 'cesit', 'Terminde peşin'), odemeSecenegi(3, 'cesit', 'Terminden itibaren', true),
+    odemeSecenegi(4, 'cesit', 'Şimdiden itibaren', true), odemeSecenegi(5, 'yontem', 'Açık hesap'), odemeSecenegi(6, 'yontem', 'Çek'),
+    odemeSecenegi(7, 'yontem', 'Nakit'), odemeSecenegi(8, 'yontem', 'Havale / EFT'),
+  ],
+} satisfies OdemeSecenekleriCevabi;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Istek { yontem: string; yol: string; govde: unknown }
 
@@ -53,6 +62,7 @@ function sunucuKur(kullanici: Kullanici) {
     if (yontem === 'GET' && yol.startsWith('/musteri-tedarikci/firmalar/secim')) return json(200, FIRMALAR);
     if (yontem === 'GET' && yol === '/siparisler/birim-secenekleri') return json(200, BIRIM_SECENEKLERI);
     if (yontem === 'GET' && yol === '/siparisler/siparis-birimleri') return json(200, SATIS_BIRIMLERI);
+    if (yontem === 'GET' && yol === '/siparisler/odeme-secenekleri') return json(200, ODEME_SECENEKLERI);
     if (yontem === 'POST' && yol.startsWith('/siparisler/teklifler/')) return json(200, TEKLIF);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
