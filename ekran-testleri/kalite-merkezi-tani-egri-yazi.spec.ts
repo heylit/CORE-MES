@@ -11,15 +11,12 @@ const YAZILAR: EgriYazi[] = Array.from({ length: 80 }, (_, i) => {
   return [70 + c * 72, 60 + r * 62, SOZCUKLER[i % SOZCUKLER.length]!, (r + c) % 3 === 0] as const;
 });
 
-async function sahte(page: Page): Promise<void> {
+async function sahte(page: Page, pdf = egriYaziliPdf(YAZILAR, ['40 20 762 555 re S'], 45, [[[560, 525, 680, 545], '27 ±0.2']])): Promise<void> {
   const resim = {
     id: 1, malzemeNo: 900001, tur: 'resim', merkezBelgeId: 11, ozet: 'e'.repeat(64), ad: 'ORN- eğri yazılı resim', revizyon: 'A', aktif: true, surum: 1,
     eklendi: '2026-12-01T08:00:00.000Z', gruplarSurum: 1, karakteristikSurum: 1, kontrolAsamasi: 'on_seri', kontrolTablosuSurum: 1,
     balonlar: [], gruplar: [],
   };
-  // Yazı boyu 4.55 pt (em'in 450'de biri): OCR'ın noktayı atladığı küçük yazı.
-  // Resme sonradan yazılmış serbest metin yorumu: yorum katmanından okunur, görüntüden ikinci kez okunmaz.
-  const pdf = egriYaziliPdf(YAZILAR, ['40 20 762 555 re S'], 45, [[[560, 525, 680, 545], '27 ±0.2']]);
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-0004', ad: 'Deneme pim', aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: { resimler: [resim], alinmamis: 0, operasyonlar: [], numunePlanlari: [] } }));
@@ -28,6 +25,8 @@ async function sahte(page: Page): Promise<void> {
   await page.route('**/api/kalite-merkezi/yeterlilik?*', (r) => r.fulfill({ json: { balonlar: [], esikler: { ppkEnAz: 1.67, enAzOlcum: 25 } } }));
 }
 
+// Varsayılan resim: yazı boyu 4.55 pt (em'in 450'de biri), OCR'ın noktayı atladığı küçük yazı; sağ üstte resme sonradan yazılmış serbest
+// metin yorumu (yorum katmanından okunur, görüntüden ikinci kez okunmaz).
 test.use({ hesap: 'ornek.yonetici' });
 test('eğriye çevrilmiş küçük yazıda OCR\'ın atladığı ondalık nokta harf şekillerinden geri gelir', async ({ page, ac, ag }, bilgi) => {
   test.setTimeout(120_000);
@@ -69,6 +68,36 @@ test('eğriye çevrilmiş küçük yazıda OCR\'ın atladığı ondalık nokta h
   const liste = await oneriler.locator('.tc-ay5-olcumler').boundingBox();
   expect(liste?.height ?? 0, 'liste en az birkaç satır yer kaplar').toBeGreaterThan(120);
   await page.screenshot({ path: bilgi.outputPath('egri-yazi-130.png') });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
+});
+
+// 4346 D3: bölge okuma. Dar uzun bölge dikey yazıdır; bölge yazı boyuna göre büyütülür. Önceden bölge en çok 4 kat büyütülüyor, harfler
+// yüzlerce piksel olup kalın çizgi süzgecinde siliniyordu: dikey ölçünün bölgesi boş okunuyordu.
+test('dikey ölçünün çevresi çerçevelenince bölge okuması ölçüyü okur', async ({ page, ac, ag }, bilgi) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1200, 'bölge sürükleme masaüstü işi; okuma genişlikten bağımsız');
+  test.setTimeout(120_000);
+  // Yazı boyu 13.65 pt (em'in 150'de biri), dikey "(1.5)" sağda; yatay yazılar resmin metinsiz okunması için.
+  const boy = 2048 / 150;
+  await sahte(page, egriYaziliPdf([[600, 300, '(1.5)', true], [450, 300, '52 ±0.1'], [450, 200, 'R5'], [450, 400, '24.5']], ['40 20 762 555 re S'], 15));
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await expect(oneriler).toBeVisible({ timeout: 90_000 });
+  await oneriler.getByRole('button', { name: 'Kapat' }).click();
+  await page.getByRole('button', { name: /Bölge oku/ }).first().click();
+  await expect(page.getByText('Okunacak ölçüyü parmağınla çerçeve içine al')).toBeVisible();
+  // Resim sahneye sığdırılır (object-fit: contain): PDF noktası ekran noktasına.
+  const b = await page.locator('img.tc-ay5-pdf').boundingBox();
+  if (!b) throw new Error('resim yok');
+  const k = Math.min(b.width / 842, b.height / 595), ox = b.x + (b.width - 842 * k) / 2, oy = b.y + (b.height - 595 * k) / 2;
+  const ekran = (x: number, y: number) => [ox + x * k, oy + (595 - y) * k] as const;
+  const [x0, y0] = ekran(600 - boy, 300 + boy * 3.2), [x1, y1] = ekran(600 + boy * 0.35, 300 - boy * 0.3);
+  await page.mouse.move(x0, y0); await page.mouse.down();
+  await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await page.mouse.move(x1, y1, { steps: 4 }); await page.mouse.up();
+  const yeni = page.getByRole('dialog', { name: 'Yeni kontrol noktası' });
+  await expect(yeni).toBeVisible({ timeout: 60_000 });
+  expect(await yeni.locator('input').evaluateAll((l) => l.map((e) => (e as HTMLInputElement).value))).toContain('(1.5)');
+  await page.screenshot({ path: bilgi.outputPath('bolge-dikey.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });

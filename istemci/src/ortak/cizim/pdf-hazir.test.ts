@@ -70,5 +70,9 @@ describe('hazır PDF okuması (731)', () => {
   it('biçimi tutmayan saklı kayıt yok sayılır', () => {
     for (const k of [null, undefined, {}, { w: 4, h: 2 }, { w: 4, h: 2, inkBits: [1] }, { w: 400, h: 2, inkBits: new Uint8Array(1) }]) expect(saklananiAc(k)).toBeNull();
     expect(saklananiAc({ w: 4, h: 2, inkBits: new Uint8Array([0b11001100]) })?.ink.length).toBe(8);
+    // Yorum katmanından önceki kayıtta yorum yok: boş sayılır; olan kayıtta korunur.
+    expect(saklananiAc({ w: 4, h: 2, inkBits: new Uint8Array(1) })?.yorumlar).toEqual([]);
+    const y = { s: '38', x: 1, y: 1, h: 1, a: 0, w: 1 };
+    expect(saklananiAc({ w: 4, h: 2, inkBits: new Uint8Array(1), yorumlar: [y] })?.yorumlar).toEqual([y]);
   });
 });

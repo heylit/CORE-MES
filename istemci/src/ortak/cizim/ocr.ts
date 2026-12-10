@@ -1,5 +1,5 @@
 import { bekle, tesseract } from './kitaplik.ts';
-import { capIsaretiMi, kelimeAyikla, ocrDuzelt, otsu, satirBirlestir, satirlaDegistir, yaziMaskele, yenidenOkumaBolgesi, yenidenOkunacaklar, type MetinOgesi } from './okuma.ts';
+import { bolgeCarpanlari, bolgeYonu, capIsaretiMi, olcuOnerileri, kelimeAyikla, yonOnceligi, type BolgeYonu, ocrDuzelt, otsu, satirBirlestir, satirlaDegistir, yaziMaskele, yenidenOkumaBolgesi, yenidenOkunacaklar, type MetinOgesi } from './okuma.ts';
 import { glifleOku } from './glif.ts';
 import { pdfAltYollar, pdfBolge, type PdfBelgesi } from './pdf.ts';
 
@@ -59,7 +59,8 @@ async function hazirla(img0: ImageData, rot: boolean, box?: readonly number[] | 
   return { png: new Uint8Array(await blob.arrayBuffer()), ow, oh, bx, by, bw, bh, bin: ob, S };
 }
 
-export interface OcrSecenegi { box?: readonly number[] | null; rotate?: boolean; onProgress?: ((p: number) => void) | null }
+// yon: bölge okumasında bölgenin şekli; çakışan iki geçişten o yöndeki okuma kalır (dar uzun bölgede dikey yazı).
+export interface OcrSecenegi { box?: readonly number[] | null; rotate?: boolean; yon?: BolgeYonu; onProgress?: ((p: number) => void) | null }
 
 // Sayfa görüntüsünden yazı okunur; öğeler pdf metin katmanıyla aynı biçimdedir. Büyük sayfa karo karo okunur: arayüz donmaz, ilerleme görünür.
 export async function ocrGoruntu(img: ImageData, opt: OcrSecenegi = {}): Promise<OcrOgesi[]> {
@@ -104,7 +105,7 @@ export async function ocrGoruntu(img: ImageData, opt: OcrSecenegi = {}): Promise
     }
     done++;
   }
-  return kelimeAyikla(items);
+  return kelimeAyikla(items, yonOnceligi(opt.yon ?? null));
 }
 
 export interface OcrSayfasi { w: number; h: number; scale: number; ink: Uint8Array | null }
@@ -150,6 +151,23 @@ export async function glifDuzelt(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ogel
     console.warn('Harf şekilleri okunamadı', e);
     return ogeler;
   }
+}
+
+// Bölge okuması (4346): bölge yeniden çizilip iki yönde okunur, bölgenin şeklindeki yön öne geçer. Çarpanlar sırayla denenir (bolgeCarpanlari);
+// ölçü önerisi çıkan ilk okuma, çıkmazsa önerisi çok olan alınır. Sayfa okumasındaki gibi ± yeniden okuması ve harf şekli düzeltmesi
+// uygulanır. box sayfa pikselidir [x, y, w, h].
+export async function ocrBolge(pdf: PdfBelgesi, n: number, P: OcrSayfasi, box: readonly number[], onProgress: ((p: number) => void) | null = null): Promise<OcrOgesi[]> {
+  const yon = bolgeYonu(box);
+  let en: OcrOgesi[] = [], enSay = -1;
+  for (const f of bolgeCarpanlari(box)) {
+    const C = await pdfBolge(pdf, n, P.scale, box, f);
+    const it = (await ocrGoruntu(C.img, { onProgress, yon }))
+      .map((o) => Object.assign(o, { x: box[0]! + o.x / C.f, y: box[1]! + o.y / C.f, h: o.h / C.f, w: o.w / C.f }));
+    const say = olcuOnerileri(it, 'm', { w: P.w, h: P.h, ink: P.ink, ocr: true, region: true }).length;
+    if (say > enSay) { en = it; enSay = say; }
+    if (say > 0) break;
+  }
+  return glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, en, 2));
 }
 
 // 4342: ± okunamayan yazının bölgesi iki kat çözünürlükte yeniden çizilip okunur; satır ± ölçü çıkarsa ilk okumanın sözcüklerinin yerine geçer.
