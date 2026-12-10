@@ -2517,3 +2517,7 @@ export function performansAnahtariCoz(anahtar: string): number | null {
   const id = m === null ? null : Number(m[1]);
   return id === null || id > 2_147_483_647 ? null : id;
 }
+
+// 4359: talebin kalem ve sipariş takibini açan uçların yetkisi (uclar.ts GET /satin-alma-talepleri/:id/kalem-zarflari ve /siparis-takibi;
+// testle eşit tutulur).
+export const SATIN_ALMA_OKUMA_ISLEMLERI = ['satin-alma.oku', 'satin-alma.yaz'] as const;

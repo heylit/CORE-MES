@@ -136,10 +136,10 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
     assert.deepEqual(kapsamadi.ayrinti.diger, { adet: 1, moduller: ['Satın alma'] });
   });
 
-  test('kablolamadaki gerçek okuyucular: her anahtar bir kart izi modülü; üç tür adlanır, izleri "diğer"de ikinci kez sayılmaz', async () => {
+  test('kablolamadaki gerçek okuyucular: her anahtar bir kart izi modülü; türler adlanır, izleri "diğer"de ikinci kez sayılmaz', async () => {
     const izModulleri = Object.keys(KART_IZI_KAYNAKLARI);
     for (const m of Object.keys(KART_KULLANIMI_OKUYUCULARI)) assert.ok(izModulleri.includes(m), `${m} kart izlerinde yok`);
-    assert.deepEqual(Object.keys(KART_KULLANIMI_OKUYUCULARI).sort(), ['Reçete-rota', 'Rota', 'Üretim emirleri']);
+    assert.deepEqual(Object.keys(KART_KULLANIMI_OKUYUCULARI).sort(), ['Reçete-rota', 'Rota', 'Satın alma', 'Siparişler', 'Stok', 'Üretim emirleri']);
     const b = malzemelerBaglari().find((x) => x.ad.startsWith('kart kullanımı'));
     assert.equal(b?.eksik, false);
     b?.kur();
@@ -149,9 +149,17 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
                       SELECT 'ORN-UE-KK-1', 'ORN-P', 'ORN parça', 1, acan_kisi_id, no FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
     await vt().sorgu(`INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) SELECT no, 'ORN-Rota', acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
     await vt().sorgu('INSERT INTO recete_rota_adim_bagi (malzeme_id, op_no, cikti_malzeme_id, guncelleyen_kisi_id) SELECT $1, 10, no, acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $2', [urun.no, k.kimlik]);
+    const firma = (await vt().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'ORN Firma', 'musteri', acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $1 RETURNING id", [k.kimlik]))!.id;
+    await vt().sorgu(`WITH s AS (INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+                        SELECT 'SS-2026-991', 'taslak', $2, current_date, current_date + 30, 20, acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $1 RETURNING id)
+                      INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar) SELECT s.id, 1, $3, 1 FROM s`, [k.kimlik, firma, k.no]);
+    await vt().sorgu(`WITH t AS (INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum)
+                        SELECT gen_random_uuid(), 2026, 991, 'ORN talep', acan_kisi_id, acan_kisi_id, 'taslak' FROM malzeme_katalog_karti WHERE kimlik = $1 RETURNING id)
+                      INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, uygulanan_malzeme_no) SELECT t.id, gen_random_uuid(), 1, 'ORN kalem', 1, $2 FROM t`, [k.kimlik, k.no]);
     const { ayrinti } = await ret(onayci, k.kimlik);
     assert.deepEqual(ayrinti.kullanim.map(({ tur, adet, yetkisiz }) => ({ tur, adet, yetkisiz })).sort((a, b2) => a.tur.localeCompare(b2.tur)), [
       { tur: 'rota', adet: 1, yetkisiz: false }, { tur: 'ürün reçetesi', adet: 1, yetkisiz: false }, { tur: 'üretim emri', adet: 1, yetkisiz: false },
+      { tur: 'satış siparişi', adet: 1, yetkisiz: false }, { tur: 'satın alma talebi', adet: 1, yetkisiz: false },
     ].sort((a, b2) => a.tur.localeCompare(b2.tur)));
     assert.equal(ayrinti.kullanim.find((x) => x.tur === 'üretim emri')?.ornekler[0]?.etiket, 'ORN-UE-KK-1');
     assert.equal(ayrinti.diger, null);

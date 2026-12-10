@@ -329,6 +329,11 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
   );
 }
 
+// 4359: silinemeyen kartın stok hareketi sayısı (yalnız okuma; hareket fişe bağlı değil, örnek gösterilmez).
+export async function kartStokHareketiSayisi(db: Db, kartNo: number): Promise<number> {
+  return (await db.tek<{ adet: number }>('SELECT count(*)::int AS adet FROM stok_hareketi WHERE malzeme_id = $1', [kartNo]))?.adet ?? 0;
+}
+
 // 2151 (analiz): tüketim, kartın stoktan kullanıma çıkan net miktarıdır. Tedarikçiye iade tüketim değildir (alım geri döner); geri alma,
 // geri aldığı çıkışın ayına ve nedenine düşülür. Ay tesis saatine göredir. Sıfır olan ay dönmez; çağıran ayları kendisi doldurur.
 const TUKETIM_NEDENLERI = "('uretime_sarf', 'fire', 'sevk', 'numune', 'diger')";

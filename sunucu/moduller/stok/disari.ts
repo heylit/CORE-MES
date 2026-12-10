@@ -393,6 +393,8 @@ export { kayitAramaKaynaklari } from './kayit-aramasi.ts';
 export type { MalzemeKimligi } from '#paylasilan/sozlesme/kimlikler.ts';
 export { malzemeKimligi } from '#paylasilan/sozlesme/kimlikler.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4359: silinemeyen kartın stok hareketi sayısı (malzemeler kablolamadan okur; yetkiyi malzemeler süzer).
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 
 // Hazırlık matrisinin malzeme maddesi (2146-1 a, yalnız uyarır): iş emrinin stoklanan her girdisinin serbest stoğu var mı (miktar değil
 // varlık). Girdisi olmayan adımda madde gerekmez. 3764 a: yalnız iş emrinin istasyonundaki stok sayılır; sayım da yalnız oradan düşer

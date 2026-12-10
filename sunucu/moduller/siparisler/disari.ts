@@ -65,6 +65,8 @@ export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from
 export { LOGODAN_ALINMIS, logodanSiparisAc, musteriNoluSiparisler } from './logodan-alma.ts';
 export type { SiparislerLogoBaglamaSirasi } from './logo-gonderim.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4359: silinemeyen kartın kullanıldığı siparişler ve teklifler (malzemeler kablolamadan okur; yetkiyi malzemeler süzer).
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 // teklif formunun anteti (kurum bilgisi); satın almanın teklif isteme formu okur.
 export { kurumBilgisi as teklifFormuKurumBilgisi } from './teklif-formu.ts';
 // 3829 dilim 2b: RFQ belge klasörü (Ortak Dosyalar kablolamada bağlanır).

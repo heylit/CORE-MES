@@ -157,6 +157,8 @@ export { satisSatiriAcikTalepleriKilitle, satisSatiriAcikTalepNolari, satisSatir
 // Takvim (891): beklenen teslim günündeki siparişler. Yetki denetlemez; çağıran satin-alma.oku'yu denetler.
 export { takvimKayitlari } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4359: silinemeyen kartın kullanıldığı talepler ve siparişler (malzemeler kablolamadan okur; yetkiyi malzemeler süzer).
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 
 // 3175: emrin ihtiyaç tablosunun satın alma sütunu (malzeme başına en ileri aşama: sipariş, talep, ön talep); numara ve termin, fiyat ve
 // tedarikçi yok. Yetki denetlemez; çağıran satın alma ya da açık sipariş okumasını denetler.
