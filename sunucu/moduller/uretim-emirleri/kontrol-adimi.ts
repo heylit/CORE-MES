@@ -4,8 +4,8 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
-import { fasonBaglami, gkkFasonuBul, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
+import { adimaGiren, dalBasiAdedi, fasonBaglami, gkkFasonuBul, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { DIS_KONTROL_DEGIL, DIS_KONTROL_FASON_YOLU, DIS_KONTROL_KAPANDI, DIS_KONTROL_ONCUL_SURER, EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, adimOnculleri, disKontrolSonucIhlali, disKontrolYolu, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
@@ -136,6 +136,66 @@ export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneG
       muayeneIsEmriId: a.id, fasonIsEmriId: f.id, uretimEmriId: a.uretimEmriId, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, opNo: f.opNo,
       firmaId: f.fasonFirmaId, gonderilen: gidisler.reduce((t, h) => t + h.adet, 0), ilkGidis: gidisler[0]!.zaman, sureSaat: f.muayeneSuresiSaat,
       zorunlu: b.zorunlu, eksik: b.eksik, yuklenen: b.belgeler.length,
+    });
+  }
+  return sonuc;
+}
+
+// 4354: öncülü fason olmayan dış kontrol (Kalite Merkezi sonucu). Adıma gelen: öncüllerin sağlamı (adimaGiren); öncülsüz adımda emir adedi.
+async function disKontrolGeleni(db: Db, e: { id: number; adet: number }, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<number> {
+  return (await adimaGiren(db, e.id, hepsi, adim)) ?? dalBasiAdedi(e.adet, adim);
+}
+const onculBitti = (hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): boolean => adimOnculleri(hepsi, adim).every((o) => o.adim.durum === 'tamam');
+
+// Tek giriş: bütün öncüller bitmiş ve sağlam + red adıma gelene eşit olmalı (Risk r1). Adım sağlamla biter; red ayrı yazılmaz (istasyonsuz
+// adımın sayım satırı olmaz), adıma gelenden sağlamın farkıdır. Stok hareketi yazılmaz: parça atölye stoğunda durumunu korur. Muayene belge
+// kapısı yoktur: belge firmadaki kaynağında muayenenindir (fason öncüllü KYM yolu).
+export async function disKontrolSonucuGir(
+  db: Db, kullanici: Kullanici, isEmriId: number, g: { saglam: number; red: number },
+): Promise<{ uretimEmriId: number }> {
+  if (!islemVarMi(kullanici, 'kalite-merkezi.onayla')) throw yetkiYok();
+  const ilk = await s.isEmriBul(db, isEmriId);
+  if (ilk === null) throw bulunamadi(IS_EMRI_YOK);
+  const emirId = ilk.uretimEmriId;
+  // Emir satırı kilitlenir: eşzamanlı iki giriş sırayla okunur, ikincisi kapanmış adımı görür (tek kapanış).
+  await ustuOnceKilitle(db, emirId);
+  const e = await s.ustEmirBul(db, emirId, true);
+  if (e === null) throw bulunamadi(EMIR_YOK);
+  const hepsi = await s.isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((i) => i.id === isEmriId);
+  if (adim === undefined || !adim.kontrolDisi) throw cakisma(DIS_KONTROL_DEGIL);
+  if (adim.durum === 'tamam') throw cakisma(DIS_KONTROL_KAPANDI);
+  if (disKontrolYolu(hepsi, adim, await kymTipiId(db)) !== 'kalite') throw cakisma(DIS_KONTROL_FASON_YOLU);
+  if (!onculBitti(hepsi, adim)) throw cakisma(DIS_KONTROL_ONCUL_SURER);
+  const ihlal = disKontrolSonucIhlali(await disKontrolGeleni(db, e, hepsi, adim), g.saglam, g.red);
+  if (ihlal !== null) throw dogrulama(ihlal, 'saglam');
+  const an = await s.anAl(db);
+  if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
+  await kontrolAdiminiBitir(db, kullanici.id, emirId, adim, g.saglam, an);
+  return { uretimEmriId: emirId };
+}
+
+// Kalite Merkezi'nin Dış kontrol listesi: açık emirlerde öncülü fason olmayan açık dış kontrol adımları; öncül sürerken de görünür (bekler).
+export interface DisKontrolGorevi {
+  isEmriId: number; uretimEmriId: number; emirNo: string; parcaNo: string; parcaAd: string; opNo: number; ad: string; terminGun: number | null;
+  gelen: number; onculBitti: boolean;
+}
+export async function disKontrolGorevleri(db: Db): Promise<DisKontrolGorevi[]> {
+  const acik = await s.acikDisKontrolAdimlari(db);
+  if (acik.length === 0) return [];
+  const emirIdleri = [...new Set(acik.map((a) => a.uretimEmriId))];
+  const hepsi = await s.isEmirleriGetir(db, emirIdleri);
+  const emirler = new Map((await s.ustEmirlerBul(db, emirIdleri)).map((e) => [e.id, e]));
+  const kym = await kymTipiId(db);
+  const sonuc: DisKontrolGorevi[] = [];
+  for (const a of acik) {
+    const emrin = hepsi.filter((i) => i.uretimEmriId === a.uretimEmriId);
+    const adim = emrin.find((i) => i.id === a.id);
+    const e = emirler.get(a.uretimEmriId);
+    if (adim === undefined || e === undefined || disKontrolYolu(emrin, adim, kym) !== 'kalite') continue;
+    sonuc.push({
+      isEmriId: adim.id, uretimEmriId: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, opNo: adim.opNo, ad: adim.ad, terminGun: adim.terminGun,
+      gelen: await disKontrolGeleni(db, e, emrin, adim), onculBitti: onculBitti(emrin, adim),
     });
   }
   return sonuc;

@@ -1,4 +1,4 @@
-import type { KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmDisKontrolSatiri, KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { YOK } from '../bicim.ts';
 
@@ -70,6 +70,19 @@ export function fasonAraniyor(f: KmFasonGkkSatiri, q: string): boolean {
   const s = sadeles(q.trim());
   if (!s) return true;
   return [f.emirNo, `OP ${String(f.opNo)}`, f.parcaNo, f.parcaAd, f.firmaAdi, f.malKabulNo, f.malzemeKod].some((d) => d !== null && sadeles(d).includes(s));
+}
+// 4354: dış kontrol sonucu yalnız öncül bitince ve adıma gelenin tamamı için girilir (sunucu aynı kuralı denetler).
+export const DIS_KONTROL_ONCUL_BEKLENIYOR = 'Öncül adım sürer; sonuç öncül bitince girilir.';
+export function disKontrolIhlali(d: Pick<KmDisKontrolSatiri, 'gelen' | 'onculBitti'>, saglam: number, red: number): string | null {
+  if (!d.onculBitti) return DIS_KONTROL_ONCUL_BEKLENIYOR;
+  if (![saglam, red].every((x) => Number.isInteger(x) && x >= 0)) return 'Adetler sıfır ya da pozitif tam sayıdır.';
+  if (saglam + red !== d.gelen) return `Sağlam ve red toplamı adıma gelen ${String(d.gelen)} adede eşit olmalı.`;
+  return null;
+}
+export function disKontrolAraniyor(d: KmDisKontrolSatiri, q: string): boolean {
+  const s = sadeles(q.trim());
+  if (!s) return true;
+  return [d.emirNo, `OP ${String(d.opNo)}`, d.parcaNo, d.parcaAd, d.ad].some((x) => sadeles(x).includes(s));
 }
 export function muayeneAraniyor(m: KmKaynaktaMuayeneSatiri, q: string): boolean {
   const s = sadeles(q.trim());

@@ -4,7 +4,7 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmKaynaktaMuayeneOnayGovdesi, kmDisKontrolSonucGovdesi, kmDisKontrolSonucCevabi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import * as servis from './servis.ts';
@@ -244,6 +244,16 @@ export const uclar: Uc[] = [
     govde: kmKaynaktaMuayeneOnayGovdesi,
     cevap: kmKaynaktaMuayeneOnayCevabi,
     isle: ({ db, kullanici, parametre, govde }) => fasonGiris.kaynaktaMuayeneOnayVer(db, kullanici, parametre.isEmriId, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/dis-kontrol/:isEmriId/sonuc',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmFasonParametresi,
+    govde: kmDisKontrolSonucGovdesi,
+    cevap: kmDisKontrolSonucCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => fasonGiris.disKontrolSonucVer(db, kullanici, parametre.isEmriId, govde),
   }),
   uc({
     yontem: 'GET',

@@ -2,13 +2,13 @@ import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  KmFasonGkkKarari, KmFasonGkkKararCevabi, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri,
+  KmDisKontrolSatiri, KmFasonGkkKarari, KmFasonGkkKararCevabi, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkSatirlari } from '../stok/disari.ts';
 import {
-  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
+  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla, disKontrolGorevleri, disKontrolSonucuGir,
 } from '../uretim-emirleri/disari.ts';
 
 // 3809: fason dönüşünün GKK'sı ve kaynağında muayene Kalite Merkezi'ndedir. Stok parçanın karantinadaki adedini ve kararın hareketini,
@@ -64,6 +64,11 @@ export async function kaynaktaMuayeneOnayVer(db: Db, kullanici: Kullanici, isEmr
   const s = await kaynaktaMuayeneOnayla(db, kullanici, isEmriId, g);
   return { uretimEmriId: s.uretimEmriId };
 }
+
+// 4354: öncülü fason olmayan dış kontrol; yetkiyi üretim emirleri denetler (kalite-merkezi.onayla).
+export const disKontrolBekleyenleri = (db: Db): Promise<KmDisKontrolSatiri[]> => disKontrolGorevleri(db);
+export const disKontrolSonucVer = (db: Db, kullanici: Kullanici, isEmriId: number, g: { saglam: number; red: number }): Promise<{ uretimEmriId: number }> =>
+  disKontrolSonucuGir(db, kullanici, isEmriId, g);
 
 export async function fasonGkkYapilanlar(db: Db, a: { baslangic: string; bitis: string; sinir: number }): Promise<KmFasonGkkKarari[]> {
   const satirlar = await fasonGkkKararHareketleri(db, a);

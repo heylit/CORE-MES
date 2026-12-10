@@ -7,7 +7,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { AdimEkipmaniGovdesi, FarkCevabi, KaydetGovdesiCikti, KomutCevabi, RevizyonAyrintisi, KopyaIstegiCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { operasyonluAktifKartlar } from '../../malzemeler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
-import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, disKontrolOnculIhlali, dortGozEngeli, taslakSureleri } from '../kurallar.ts';
+import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, dortGozEngeli, taslakSureleri } from '../kurallar.ts';
 import type { FarkAdimi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import { bekleyenEmirlereUygula } from './bekleyen-emir.ts';
@@ -195,11 +195,8 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
   })));
   if ('hata' in ayrilmis) throw dogrulama(ayrilmis.hata.ileti, ayrilmis.hata.alan);
   const adimlar = ilkAdimiDuzenle(ayrilmis.adimlar);
-  const hata = taslakDenetle(adimlar, { urunId: r.malzemeId, taslaktakiOpNolari: mevcut.adimlar.map((a) => a.opNo) })
-    ?? disKontrolOnculIhlali(adimlar.map((a) => {
-      const eski = a.opNo === null ? undefined : mevcut.adimlar.find((m) => m.opNo === a.opNo);
-      return { ...a, dal: a.dal === undefined ? eski?.dal ?? null : a.dal, birlesen: a.birlesen ?? eski?.birlesen ?? [] };
-    }));
+  // 4354: dış kontrolün öncülü serbesttir; öncülü fason değilse adım Kalite Merkezi'nin dış kontrol sonucuyla kapanır.
+  const hata = taslakDenetle(adimlar, { urunId: r.malzemeId, taslaktakiOpNolari: mevcut.adimlar.map((a) => a.opNo) });
   if (hata) throw dogrulama(hata.ileti, hata.alan);
   const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
   const eskiKartlar = new Set([...mevcut.bilesenler.map((b) => b.malzemeId), ...mevcut.yanUrunler.map((y) => y.malzemeId), ...(mevcut.ekipman ?? []).flatMap((x) => (x.malzemeId === null ? [] : [x.malzemeId]))]);

@@ -21,7 +21,7 @@ import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
-import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
+import { disKontrolBekleyenleri, fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi } from '../siparisler/disari.ts';
 import { girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
@@ -512,7 +512,7 @@ export async function girisBekleyenListesi(db: Db): Promise<KmGirisBekleyenCevab
   const idler = [...new Set([...(await girisKontroluSatirlari(db, null)).map((s) => s.malKabulSatirId), ...(await sorgular.kararBekleyenGirisler(db))])];
   return {
     kayitlar: (await girisKayitlari(db, idler)).filter((k) => k.durum !== 'kapandi'),
-    fason: await fasonGkkBekleyenleri(db), kaynakta: await kaynaktaMuayeneBekleyenleri(db),
+    fason: await fasonGkkBekleyenleri(db), kaynakta: await kaynaktaMuayeneBekleyenleri(db), disKontrol: await disKontrolBekleyenleri(db),
   };
 }
 

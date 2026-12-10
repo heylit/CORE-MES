@@ -303,10 +303,25 @@ export const kmKaynaktaMuayeneSatiri = z.object({
   yuklenen: z.number().int(),
 });
 export type KmKaynaktaMuayeneSatiri = z.output<typeof kmKaynaktaMuayeneSatiri>;
+// 4354: öncülü fason olmayan dış kontrol adımı; sonuç bütün öncüller bitince ve adıma gelenin tamamı için girilir.
+export const kmDisKontrolSatiri = z.object({
+  isEmriId: z.number().int(),
+  uretimEmriId: z.number().int(),
+  emirNo: z.string(),
+  parcaNo: z.string(),
+  parcaAd: z.string(),
+  opNo: z.number().int(),
+  ad: z.string(),
+  terminGun: z.number().int().nullable(),
+  gelen: z.number().int(),
+  onculBitti: z.boolean(),
+});
+export type KmDisKontrolSatiri = z.output<typeof kmDisKontrolSatiri>;
 export const kmGirisBekleyenCevabi = z.object({
   kayitlar: z.array(kmGirisKaydi),
   fason: z.array(kmFasonGkkSatiri),
   kaynakta: z.array(kmKaynaktaMuayeneSatiri),
+  disKontrol: z.array(kmDisKontrolSatiri),
 });
 export const kmFasonParametresi = z.object({ isEmriId: z.coerce.number<number>().int().positive().max(2147483647) });
 const tamAdet = z.number().int('Adet tam sayıdır.').min(0).max(1_000_000);
@@ -323,6 +338,9 @@ export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
 export const kmKaynaktaMuayeneOnayGovdesi = z.object({ saglam: tamAdet, red: tamAdet }).strict();
 export type KmKaynaktaMuayeneOnayGovdesi = z.input<typeof kmKaynaktaMuayeneOnayGovdesi>;
 export const kmKaynaktaMuayeneOnayCevabi = z.object({ uretimEmriId: z.number().int() });
+export const kmDisKontrolSonucGovdesi = z.object({ saglam: tamAdet, red: tamAdet }).strict();
+export type KmDisKontrolSonucGovdesi = z.input<typeof kmDisKontrolSonucGovdesi>;
+export const kmDisKontrolSonucCevabi = z.object({ uretimEmriId: z.number().int() });
 // 3809: Yapılan sekmesindeki fason GKK kararları (hareket başına; en yeni üstte).
 export const kmFasonGkkKarari = z.object({
   uretimEmriId: z.number().int(),

@@ -12,8 +12,8 @@ import type { IsEmriGirdisi } from './disari.ts';
 import {
   adimliAyrinti, adimUretimBilgileri, fasonBaglami, isEmirleriniYenile, planlanacakIsEmirleri, istasyondaParcaOkuyucusuKaydet, fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
 } from './is-emri-servis.ts';
-import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
-import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU } from './kurallar.ts';
+import { disKontrolGorevleri, disKontrolSonucuGir, fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
+import { DIS_KONTROL_FASON_YOLU, DIS_KONTROL_KAPANDI, DIS_KONTROL_ONCUL_SURER, FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL } from './kurallar.ts';
 import { emirBaslat, emirBitir } from './servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
 import { testAcilisKontrolModeli } from './disari.ts';
@@ -170,6 +170,74 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     }
   });
 
+  // 4354 (KURGU 3c, Risk r1, Test 2-5): öncülü fason olmayan dış kontrol Kalite Merkezi sonucuyla kapanır.
+  const hata = (durum: number, ileti: string | RegExp) => (h: unknown) =>
+    h instanceof UygulamaHatasi && h.durum === durum && (typeof ileti === 'string' ? h.message === ileti : ileti.test(h.message));
+  const icBitir = async (id: number, saglam = 10) =>
+    o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = $2 WHERE id = $1", [id, saglam]);
+  const planli = async (id: number) => o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [id]);
+  const izSayisi = async () => (await o().sahip.tek<{ n: number }>(
+    'SELECT (SELECT count(*) FROM stok_hareketi) + (SELECT count(*) FROM uretim_sayimi) + (SELECT count(*) FROM uretim_emirleri_fason_hareketi) AS n'))!.n;
+
+  test('4354: iç adım ardındaki dış kontrol emirde açılır; öncül sürerken 409, eksik ya da fazla 400 ve hiçbir şey yazılmaz', async () => {
+    const e = await ac([ic(10), dis(20, cmmTipi), ic(30)]);
+    await planli(e.id);
+    const [ilkId, disId] = e.adimlar as [number, number, number];
+    const gorev = async () => (await tx((db) => disKontrolGorevleri(db))).find((g) => g.isEmriId === disId);
+    assert.deepEqual([(await gorev())?.onculBitti, (await gorev())?.ad], [false, 'Dış kontrol 20']);
+    const once = await izSayisi();
+    await assert.rejects(tx((db) => disKontrolSonucuGir(db, yonetici, disId, { saglam: 0, red: 0 })), hata(409, DIS_KONTROL_ONCUL_SURER));
+    await icBitir(ilkId);
+    assert.deepEqual([(await gorev())?.onculBitti, (await gorev())?.gelen], [true, 10]);
+    await assert.rejects(tx((db) => disKontrolSonucuGir(db, yonetici, disId, { saglam: 8, red: 1 })), hata(400, /eşit olmalı \(10\)/));
+    await assert.rejects(tx((db) => disKontrolSonucuGir(db, yonetici, disId, { saglam: 9, red: 2 })), hata(400, /eşit olmalı \(10\)/));
+    assert.deepEqual([await durum(disId), await izSayisi()], ['bekliyor', once]);
+  });
+
+  test('4354: sağlam 8 red 2 ile adım biter, sonraki adıma 8 gelir, stok ve sayım yazılmaz; ikinci giriş 409; yetkisiz 403', async () => {
+    const e = await ac([ic(10), dis(20, kymTipi), ic(30)]);
+    await planli(e.id);
+    const [ilkId, disId, sonId] = e.adimlar as [number, number, number];
+    await icBitir(ilkId);
+    const yetkisiz = { ...yonetici, islemler: yonetici.islemler.filter((x) => x !== 'kalite-merkezi.onayla') };
+    await assert.rejects(tx((db) => disKontrolSonucuGir(db, yetkisiz, disId, { saglam: 8, red: 2 })), (h: unknown) => h instanceof UygulamaHatasi && h.durum === 403);
+    const once = await izSayisi();
+    await tx((db) => disKontrolSonucuGir(db, yonetici, disId, { saglam: 8, red: 2 }));
+    const adimlar = await tx((db) => isEmirleriGetir(db, [e.id]));
+    assert.deepEqual([adimlar.find((i) => i.id === disId)?.durum, adimlar.find((i) => i.id === disId)?.saglamAdet], ['tamam', 8]);
+    assert.equal(await izSayisi(), once, 'stok hareketi, sayım ya da fason hareketi yazılmaz');
+    assert.equal((await tx((db) => adimliAyrinti(db, e.id))).isEmirleri.find((i) => i.id === sonId)?.durum, 'bekliyor');
+    assert.equal((await tx((db) => disKontrolGorevleri(db))).some((g) => g.isEmriId === disId), false);
+    await assert.rejects(tx((db) => disKontrolSonucuGir(db, yonetici, disId, { saglam: 8, red: 2 })), hata(409, DIS_KONTROL_KAPANDI));
+    const { adimaGiren } = await import('./is-emri-servis.ts');
+    assert.equal(await tx(async (db) => adimaGiren(db, e.id, await isEmirleriGetir(db, [e.id]), (await isEmirleriGetir(db, [e.id])).find((i) => i.id === sonId)!)), 8);
+  });
+
+  test('4354: eşzamanlı iki sonuçtan biri yazılır, öteki 409; adım bir kez kapanır', async () => {
+    const e = await ac([ic(10), dis(20, cmmTipi), ic(30)]);
+    await planli(e.id);
+    const [ilkId, disId] = e.adimlar as [number, number, number];
+    await icBitir(ilkId);
+    const sonuclar = await Promise.allSettled([1, 2].map(() => tx((db) => disKontrolSonucuGir(db, yonetici, disId, { saglam: 10, red: 0 }))));
+    assert.deepEqual(sonuclar.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    const red = sonuclar.find((x) => x.status === 'rejected');
+    assert.ok(red?.status === 'rejected' && hata(409, DIS_KONTROL_KAPANDI)(red.reason), String(red?.status === 'rejected' ? red.reason : ''));
+    assert.equal(await durum(disId), 'tamam');
+  });
+
+  test('4354: fason öncüllü dış kontrol bu yoldan kapanmaz (409) ve listede yok; dalda iki öncüllü dış kontrol listede, gelen en küçük kol', async () => {
+    const f = await fasondaEmir([ic(10), fason(20), dis(30, cmmTipi), ic(40)]);
+    const fDis = f.adimlar[2]!;
+    await assert.rejects(tx((db) => disKontrolSonucuGir(db, yonetici, fDis, { saglam: 10, red: 0 })), hata(409, DIS_KONTROL_FASON_YOLU));
+    assert.equal((await tx((db) => disKontrolGorevleri(db))).some((g) => g.isEmriId === fDis), false);
+    const e = await ac([ic(10), { ...ic(20), bagimlilik: 'bagimsiz' }, { ...dis(30, cmmTipi), onculler: [{ opNo: 10, tur: 'bekleyen', devirAdedi: null }, { opNo: 20, tur: 'bekleyen', devirAdedi: null }] }]);
+    await planli(e.id);
+    await icBitir(e.adimlar[0]!, 10);
+    await icBitir(e.adimlar[1]!, 7);
+    const g = (await tx((db) => disKontrolGorevleri(db))).find((x) => x.isEmriId === e.adimlar[2]);
+    assert.deepEqual([g?.onculBitti, g?.gelen], [true, 7]);
+  });
+
   test('dış muayene: görev listesinde, adım durumu muayene der; belgesiz onay ve yetkisiz onay ret; dönüş onaydan önce ve onaylanandan fazla girmez', async () => {
     const e = await fasondaEmir([ic(10), fason(20, 'gkk'), dis(30, kymTipi), ic(40)]);
     const [, fasonId, kymId, sonId] = e.adimlar as [number, number, number, number];
@@ -224,24 +292,24 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
 
   // D2b: ekran adımı bayrağıyla okur; yeri emirde değişmez (kaynaksız kısıt satırı reddederdi, 500 yerine 409).
   test('dış kontrol adımı ayrıntıda bayrağıyla gelir; emirde içeriye ya da fasona alınmaz', async () => {
-    const e = await ac([ic(10), fason(20), dis(30, gkkTipi), ic(40)]);
+    const e = await ac([ic(10), fason(20, 'gkk'), dis(30, gkkTipi), ic(40)]);
     const a = await tx((db) => adimliAyrinti(db, e.id));
     assert.deepEqual(a.isEmirleri.map((i) => i.kontrolDisi), [false, false, true, false]);
     for (const yer of ['fason', 'ic'] as const) {
       await assert.rejects(tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 30, yer, firmaId: yer === 'fason' ? firma : null, terminGun: null, surum: a.surum })),
         (h: unknown) => h instanceof UygulamaHatasi && h.durum === 409 && h.message === URETIM_YERI_DIS_KONTROL);
     }
-    // Risk n3: dış kontrolün fason öncülü içeri alınmaz (r1 çıkmazı); başka firmaya alınabilir.
-    await assert.rejects(tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 20, yer: 'ic', firmaId: null, terminGun: null, surum: a.surum })),
-      (h: unknown) => h instanceof UygulamaHatasi && h.durum === 409 && h.message === URETIM_YERI_DIS_KONTROL_ONCULU);
+    // 4354: dış kontrolün fason öncülü başka firmaya da içeri de alınır; içeride dış kontrol Kalite Merkezi sonucuyla kapanır.
     await tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 20, yer: 'fason', firmaId: firma, terminGun: 4, surum: a.surum }));
+    const s1 = (await tx((db) => adimliAyrinti(db, e.id))).surum;
+    await tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 20, yer: 'ic', firmaId: null, terminGun: null, surum: s1 }));
     const sade = await ac([ic(10), fason(20, 'gkk'), ic(30)]);
     const s2 = (await tx((db) => adimliAyrinti(db, sade.id))).surum;
     await tx((db) => uretimYeriDegistir(db, yonetici, sade.id, { opNo: 20, yer: 'ic', firmaId: null, terminGun: null, surum: s2 }));
   });
 
-  // Risk n4: rota uygulanırken korunan (başlamış) adım rotadaki fasondan farklı kalırsa ardındaki dış kontrol yazılmaz ya da eklenmez.
-  test('rota uygulamada öncülü fason olmayacak dış kontrol güncellenmez ya da eklenmez ve söylenir', async () => {
+  // 4354 (4298 Risk n4'ün yerine; Test 6): korunan (başlamış) öncül fason olmasa da dış kontrol yazılır ya da eklenir.
+  test('4354: rota uygulamada öncülü fason olmayan dış kontrol de yazılır ve eklenir', async () => {
     // OP 10 bitti, OP 20 (rotada fason, emirde iç) başladı: ikisi de korunur, sıra değişmez.
     const baslat = async (id: number) => {
       await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 10 WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) AND op_no = 10", [id]);
@@ -252,13 +320,13 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     const g = await ac([ic(10), ic(20), ic(30), ic(40)]);
     await baslat(g.adimlar[1]!);
     const r = await tx((db) => isEmirleriniYenile(db, yonetici, g.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
-    assert.ok(r.degisenler.includes('OP 30: öncülü fason değil, dış kontrol olarak yazılmadı'), JSON.stringify(r.degisenler));
-    assert.deepEqual([(await op30(g.id))?.kontrolDisi, (await op30(g.id))?.operasyonTipiId], [false, tipId]);
+    assert.ok(!r.degisenler.some((d) => d.includes('öncülü fason değil')), JSON.stringify(r.degisenler));
+    assert.deepEqual([(await op30(g.id))?.kontrolDisi, (await op30(g.id))?.operasyonTipiId], [true, gkkTipi]);
     const e = await ac([ic(10), ic(20), ic(40)]);
     await baslat(e.adimlar[1]!);
     const r2 = await tx((db) => isEmirleriniYenile(db, yonetici, e.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
-    assert.ok(r2.degisenler.includes('OP 30: öncülü fason değil, dış kontrol eklenmedi'), JSON.stringify(r2.degisenler));
-    assert.equal(await op30(e.id), undefined);
+    assert.ok(r2.degisenler.includes('OP 30 eklendi'), JSON.stringify(r2.degisenler));
+    assert.equal((await op30(e.id))?.kontrolDisi, true);
     // Öncül başlamamışsa rota bütünüyle uygulanır: fason ve ardındaki dış kontrol.
     const t = await ac([ic(10), ic(20), ic(30), ic(40)]);
     const r3 = await tx((db) => isEmirleriniYenile(db, yonetici, t.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));

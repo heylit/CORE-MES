@@ -635,10 +635,11 @@ export const dogrudanSevkHedefi = isEmri.dogrudanSevkHedefi;
 export const fasonGidisiDogrudan = isEmri.fasonGidisiDogrudan;
 // 3809: otomatik kontrol adımları Kalite Merkezi'nin kararıyla yürür. Fason GKK kararı (stok yazdıktan sonra) GKK adımına sağlam ekler, bekleyen
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
-// Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).
+// Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur). 4354: öncülü fason
+// olmayan dış kontrol Kalite Merkezi'nin sonucuyla (disKontrolSonucuGir, yetkiyi kendisi denetler) kapanır.
 export {
   fasonEmriniKilitle, fasonGkkKarariniIsle, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
-  type KaynaktaMuayeneGorevi, type FasonGkkBaglami,
+  disKontrolSonucuGir, disKontrolGorevleri, type KaynaktaMuayeneGorevi, type FasonGkkBaglami, type DisKontrolGorevi,
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
 export const fasonIsEmirleri = isEmri.fasonIsEmirleri;

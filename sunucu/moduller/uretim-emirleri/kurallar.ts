@@ -319,8 +319,6 @@ export const FIRMASIZ_KAYNAKLI = 'Firması seçilmemiş fason adımın kaynağı
 export const FASON_TERMINSIZ = 'Fason iş emrinin termin günü olmalı; süresi olmaz.';
 export const TERMIN_FASON_DISI = 'Termin günü yalnız fason ve dış kontrol iş emrinde olur.';
 export const KONTROL_DISI_KAYNAKLI = 'Dış kontrol iş emrinde kaynak ve süre olmaz; yalnız gün girilir.';
-// 4298 (Risk r1): dış kontrol fason dönüşünün kararıyla ya da kaynağında muayene onayıyla kapanır; ikisi de tek öncül fasonu arar.
-export const KONTROL_DISI_ONCULSUZ = 'Dış kontrol iş emri yalnız fason iş emrinin hemen ardında olur (tek öncülü fason).';
 export const DEVIR_TUTARSIZ = 'Devir adedi yalnız akışlı iş emrinde ve sıfırdan büyük olur.';
 export const TESLIM_ONCE = 'Teslim başlangıçtan önce olamaz.';
 export const PLANA_AL_DURUMU = 'Yalnız taslak emir plana alınır.';
@@ -435,20 +433,7 @@ export function isEmirleriIhlali(isEmirleri: readonly IsEmriGirdisiOzeti[]): str
     }
     if ((i.bagimlilik === 'akisli') !== (i.devirAdedi !== null) || (i.devirAdedi !== null && i.devirAdedi <= 0)) return DEVIR_TUTARSIZ;
   }
-  return onculsuzDisKontroller(isEmirleri).length > 0 ? KONTROL_DISI_ONCULSUZ : null;
-}
-
-// 4298 (Risk r1): tek öncülü fason olmayan dış kontrol adımlarının op numaraları; karar yolu onları bulamaz, adım kapanmazdı.
-type OnculOzeti = Pick<IsEmriGirdisiOzeti, 'sira' | 'opNo' | 'kaynakTuru' | 'fasonFirmasiz' | 'bagimlilik' | 'kontrolDisi' | 'oncullerOpNo'>;
-export function onculsuzDisKontroller(isEmirleri: readonly OnculOzeti[]): number[] {
-  return isEmirleri.filter((i) => {
-    if (i.kontrolDisi !== true) return false;
-    const onceki = [...isEmirleri].filter((x) => x.sira < i.sira).sort((a, b) => b.sira - a.sira)[0];
-    const onculler = i.oncullerOpNo != null ? isEmirleri.filter((x) => i.oncullerOpNo!.includes(x.opNo))
-      : i.bagimlilik === 'bagimsiz' || onceki === undefined ? [] : [onceki];
-    const oncul = onculler.length === 1 ? onculler[0] : undefined;
-    return oncul === undefined || (oncul.kaynakTuru !== 'fason' && oncul.fasonFirmasiz !== true);
-  }).map((i) => i.opNo);
+  return null;
 }
 
 export const teslimIhlali = (baslangic: string | null, teslim: string | null): string | null =>
@@ -682,7 +667,6 @@ export function kaynakDegisimIhlali(isEmri: { durum: IsEmriDurumu; kaynakTuru: I
 export type UretimYeri = 'ic' | 'fason';
 // 4298: dış kontrol adımı kaynaksızdır (kısıt); yeri rotada seçilir, emirde değişirse kısıt satırı reddederdi.
 // Risk n3: ardında dış kontrol adımı olan fason içeri alınırsa dış kontrolün öncülü fason olmaktan çıkar (r1 çıkmazı).
-export const URETIM_YERI_DIS_KONTROL_ONCULU = 'Ardında dış kontrol adımı olan fason adımı içeri alınmaz; dış kontrolün öncülü fason kalmalı.';
 export const URETIM_YERI_DIS_KONTROL = 'Dış kontrol adımının yeri rotadan gelir; emirde içeriye ya da fasona alınmaz.';
 export const URETIM_YERI_BASLAMIS = 'Başlamış ya da bitmiş adımın üretim yeri değişmez; yalnız başlamamış adım içeriye ya da fasona alınır.';
 export const URETIM_YERI_FASON_HAREKETI = 'Bu adımda fasona gönderim yazılmış; üretim yeri değişmez.';
@@ -1855,6 +1839,25 @@ export function disKontrolArdili<T extends { id: number; sira: number; kontrolDi
     const o = adetOnculleri(adimlar, a);
     return o.length === 1 && o[0]!.id === fason.id;
   });
+}
+
+// 4354: dış kontrolün kapanış yolu. Tek öncülü fason ise fason dönüşünden: KYM tipi kaynağında muayene onayıyla, öteki kalite tipleri
+// GKK kararıyla. Öncülü fason değilse (iç adım, birden çok öncül, öncülsüz) Kalite Merkezi'nin dış kontrol sonucuyla kapanır.
+export type DisKontrolYolu = 'gkk' | 'kaynakta' | 'kalite';
+export function disKontrolYolu<T extends { id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean }>(
+  adimlar: readonly T[], adim: { sira: number; operasyonTipiId: number; onculler?: readonly { id: number }[] | null }, kymTipiId: number | null,
+): DisKontrolYolu {
+  const o = adetOnculleri(adimlar, adim);
+  if (o.length === 1 && fasonMu(o[0]!)) return adim.operasyonTipiId === kymTipiId ? 'kaynakta' : 'gkk';
+  return 'kalite';
+}
+export const DIS_KONTROL_DEGIL = 'Bu adım dış kontrol adımı değil.';
+export const DIS_KONTROL_FASON_YOLU = 'Bu dış kontrol fason dönüşüyle kapanır (mal kabulde GKK ya da kaynağında muayene).';
+export const DIS_KONTROL_KAPANDI = 'Bu dış kontrol kapandı.';
+export const DIS_KONTROL_ONCUL_SURER = 'Öncül adım sürer; dış kontrol sonucu öncül bitince girilir.';
+// Risk r1 (4354): tek giriş adıma gelenin tamamını karşılar; eksik ya da fazla adet kapalı adımda kalmaz, kaybolmaz.
+export function disKontrolSonucIhlali(gelen: number, saglam: number, red: number): string | null {
+  return saglam + red === gelen ? null : `Sağlam ve red toplamı adıma gelen adede eşit olmalı (${String(gelen)}).`;
 }
 
 // 4298 (D4 e): dış kontrol parçayı çevirmez; dış kontrolün ardındaki adıma giden yarı parça, kontrolün tek öncülü fasonun statüsündedir.

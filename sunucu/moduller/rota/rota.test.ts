@@ -1620,11 +1620,14 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(await alan([yeniAdim(), disKontrol({ operasyonTipiId: tip('TRN') })]), 'adimlar.1.kontrolDisi');
     // Test 3: gün boş kabul; istasyonlu GKK iç adımı bugünkü gibi kaydedilir (işaretsiz, günsüz).
     const icGkk = yeniAdim({ ad: 'Giriş kontrol', operasyonTipiId: tip('GKK'), kaynak: { tur: 'istasyon', id: istasyonA }, bilesenler: [] });
-    // Risk r1: dış kontrolün tek öncülü fason olmalı; öncülü iç adım ya da bağımsız (öncülsüz) dış kontrol reddedilir.
+    // 4354 (Risk r1 kalktı): öncülü iç adım olan ya da bağımsız (öncülsüz) dış kontrol de kaydedilir; sonucu Kalite Merkezi'nden girilir.
     const fason2 = yeniAdim({ ad: 'Boya', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 4, bilesenler: [] });
-    assert.equal(await alan([yeniAdim(), icGkk, disKontrol()]), 'adimlar.2.kontrolDisi');
-    assert.equal(await alan([yeniAdim(), fason, disKontrol({ bagimlilik: 'bagimsiz' })]), 'adimlar.2.kontrolDisi');
-    const k = await kaydet(id, 1, [yeniAdim(), fason, disKontrol({ terminGun: null, operasyonTipiId: tip('KYM') }), fason2, icGkk]);
+    const k0 = await kaydet(id, 1, [yeniAdim(), icGkk, disKontrol()]);
+    assert.equal(k0.statusCode, 200, k0.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((x) => x.kontrolDisi), [false, false, true]);
+    const k1 = await kaydet(id, k0.json<KomutCevabi>().surum, [yeniAdim(), fason, disKontrol({ bagimlilik: 'bagimsiz' })]);
+    assert.equal(k1.statusCode, 200, k1.body);
+    const k = await kaydet(id, k1.json<KomutCevabi>().surum, [yeniAdim(), fason, disKontrol({ terminGun: null, operasyonTipiId: tip('KYM') }), fason2, icGkk]);
     assert.equal(k.statusCode, 200, k.body);
     const a = await ayrinti(id);
     assert.deepEqual(a.adimlar.map((x) => [x.kontrolDisi, x.kaynak?.tur ?? null, x.terminGun]),
