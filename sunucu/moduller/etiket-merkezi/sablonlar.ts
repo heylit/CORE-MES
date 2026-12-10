@@ -32,7 +32,8 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'adimlar', ad: 'İşlem sırası' }, { anahtar: 'rota', ad: 'Rota (adım başına satır)' }, { anahtar: 'lot', ad: 'Lot, parti, döküm, sertifika' },
     { anahtar: 'adet', ad: 'Adet' }, { anahtar: 'termin', ad: 'Termin' }, { anahtar: 'adim1Ad', ad: 'İşlem satırları (no, ad, yer, piktogram)' },
     { anahtar: 'lotNo', ad: 'Lot no' }, { anahtar: 'lotEk', ad: 'Döküm, sertifika, tedarikçi partisi' }, { anahtar: 'kopya', ad: 'Kopya sırası (n/N)' },
-    { anahtar: 'kartKodu', ad: 'Refakat kodu (elle yazılacak, RP …)' },
+    { anahtar: 'kartKodu', ad: 'Refakat kodu (elle yazılacak, RP …)' }, { anahtar: 'adetBaslik', ad: 'Adet başlığı (kart ya da emir)' },
+    { anahtar: 'adetEmir', ad: 'Emir adedi (kartta küçük)' }, { anahtar: 'lotMalzeme', ad: 'Hammadde adı (lot bandında)' },
   ],
   istasyon: [{ anahtar: 'qr', ad: 'Kod (LOC)' }, { anahtar: 'kod', ad: 'İstasyon kodu' }, { anahtar: 'ad', ad: 'İstasyon adı' }],
   'kalite-durum': [
@@ -115,14 +116,15 @@ const refakatGovdesi = [
     const yarim = yer.bw * 0.45;
     return [
       kutu(yer.bx, y, yer.bw, 12.5, 0.4), kutu(yer.bx + yarim, y, 0.4, 12.5, 0.4),
-      baslik(yer.bx + 1.5, y + 1.2, yarim - 2, 'EMİR ADEDİ'), metin(yer.bx + 1.5, y + 3.6, yarim - 2, 7.2, 6.6, 'adet', true),
+      metin(yer.bx + 1.5, y + 1.2, yarim - 2, 2.2, 1.9, 'adetBaslik'), metin(yer.bx + 1.5, y + 3.4, yarim - 2, 6.2, 5.8, 'adet', true),
+      metin(yer.bx + 1.5, y + 9.7, yarim - 3, 2.6, 2.3, 'adetEmir', true),
       baslik(yer.bx + yarim + 1.8, y + 1.2, yer.bw - yarim - 3, 'TERMİN'), metin(yer.bx + yarim + 1.8, y + 4.8, yer.bw - yarim - 3, 4.6, 4, 'termin', true),
     ];
   }),
   ozel('lot', 12.3, (y, yer) => [
     bandKutusu(yer.bx, y, yer.bw, 11.5, 'lotNo'),
     metin(yer.bx + 1.5, y + 1.2, 28, 2.2, 1.9, '=LOT', false, { ters: true, kosul: 'lotNo' }), metin(yer.bx + 1.5, y + 3.6, 28, 6, 5, 'lotNo', true, { ters: true }),
-    metin(yer.bx + 31, y + 1.8, yer.bw - 32.5, 7.6, 2.1, 'lotEk', false, { ters: true }),
+    metin(yer.bx + 31, y + 1.2, yer.bw - 32.5, 3.4, 2.8, 'lotMalzeme', true, { ters: true }), metin(yer.bx + 31, y + 5, yer.bw - 32.5, 6, 2.1, 'lotEk', false, { ters: true }),
   ]),
 ];
 
@@ -264,7 +266,7 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
     adimlar: '10 Torna (Örnek tezgâh) · 20 Kaplama (Örnek fason, fason) · 30 Son kontrol',
     rota: ['10 Torna (Örnek tezgâh)', '20 Kaplama (Örnek fason, fason)', '30 Son kontrol'].join(SATIR_BASI), lot: 'Lot LT-000123 · Döküm D-01 · Sertifika S-01',
     lotNo: 'LT-000123', lotEk: 'Döküm D-01 · Sertifika S-01',
-    adet: '40', termin: '30.10.2026', kopya: 'Kopya 1/2', kartKodu: 'RP 1234',
+    adet: '40', adetBaslik: 'KART ADEDİ', adetEmir: 'Emir adedi 40', lotMalzeme: 'Örnek çelik mil Ø20', termin: '30.10.2026', kopya: 'Kopya 1/2', kartKodu: 'RP 1234',
     ...refakatAdimlari([{ opNo: 10, ad: 'Torna', yer: 'Örnek tezgâh', fason: false }, { opNo: 20, ad: 'Kaplama', yer: 'Örnek fason', fason: true }, { opNo: 30, ad: 'Son kontrol', yer: null, fason: false }]),
   },
   istasyon: { qr: ozetOrnegi('LOC:IST-CNC-01', { AD: 'Örnek CNC tezgâhı' }), kod: 'IST-CNC-01', ad: 'Örnek CNC tezgâhı' },
