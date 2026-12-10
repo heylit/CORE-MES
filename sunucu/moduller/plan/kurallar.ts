@@ -103,10 +103,17 @@ export function icAdimlar<A extends {
   });
 }
 
-// İşin süresi: ayar + adet x birim süre (dakika). Süresi bilinmeyen iş motorca yerleşmez.
-export function isSuresi(ayarDk: number | null, birimDk: number | null, adet: number): number | null {
+// İşin süresi: ayar + adet x birim süre (dakika; çevrimde parça varsa adet çevrimin katına yuvarlanır). Süresi bilinmeyen iş motorca yerleşmez.
+export function isSuresi(ayarDk: number | null, birimDk: number | null, adet: number, cevrimdeParca: number | null = 1): number | null {
   if (birimDk === null) return null;
-  return (ayarDk ?? 0) + adet * birimDk;
+  return (ayarDk ?? 0) + sureAdedi(adet, cevrimdeParca) * birimDk;
+}
+// 4366 a: tezgâh bir çevrimde k parça işler (iş emri çevrimde parça, 3814 a); plan süreyi çevrim başına sayar: adet k'nın katına yukarı
+// yuvarlanır (30 adet, 100'lük çevrim: 100 parçalık süre). Birim süre parça başıdır, değişmez. Motor aynı kuralı uygular (motor/engine.js
+// sureAdedi). İş emri hedef süresi, OEE ve maliyet doğrusal kalır.
+export function sureAdedi(adet: number, cevrimdeParca: number | null | undefined): number {
+  const k = cevrimdeParca == null ? 1 : Math.floor(cevrimdeParca);
+  return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
 }
 
 // Kaynaktaki süre: verim yalnız işlemeye uygulanır, ayar verimden bağımsızdır (prototip: ayar + işleme / verim).

@@ -215,6 +215,9 @@ function rrCevir(st) {
       /* 2513 a: hazırlığın (setup) ayarcı isteyen kısmı rotadaki ayar dakikasıdır (engine ayarciBitis); girilmemişse alan yoktur */
       const ayarDk = s.ayarli === false ? null : rrSayi(s.ayarDk);
       if (ayarDk !== null) { if (!o0 || o0.ayarDk !== ayarDk) z.ayarDk = ayarDk; } else if (o0 && 'ayarDk' in o0) z.ayarDk = undefined;
+      /* 4366 a: rotadaki çevrimde parça (3814 a); motor süreyi çevrim başına sayar (engine sureAdedi). Fason adımda tezgâh çevrimi yoktur. */
+      const kCevrim = !sFason && Number.isInteger(+s.cevrimdeParca) && +s.cevrimdeParca > 1 ? +s.cevrimdeParca : null;
+      if (kCevrim !== null) { if (!o0 || o0.cevrimde !== kCevrim) z.cevrimde = kCevrim; } else if (o0 && 'cevrimde' in o0) z.cevrimde = undefined;
       /* 1952: rotadaki "paralel böl" (Reçete ve Rota split 'bol') motorun bölme işaretidir (engine compile) */
       if (s.split === 'bol') { if (!o0 || !o0.bol) z.bol = true; } else if (o0 && 'bol' in o0) z.bol = undefined;
       if (!o0 || ref.minLot !== s.minLot) { if (+s.minLot > 0 || (o0 && 'minParti' in o0)) z.minParti = +s.minLot; }

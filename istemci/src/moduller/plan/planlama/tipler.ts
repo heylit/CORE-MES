@@ -20,6 +20,8 @@ export interface RotaAdimi extends ExtraAlanlar {
   minParti?: number;
   bag?: unknown[][];
   aile?: string;
+  // 4366 a: tezgâhın bir çevrimde işlediği parça (rotada çevrimde parça > 1); süre çevrim başına sayılır (sureAdedi).
+  cevrimde?: number;
 }
 
 export interface Urun extends ExtraAlanlar {
@@ -47,6 +49,11 @@ export interface Siparis extends ExtraAlanlar {
 }
 
 // Planın dışındaki sipariş: havuzdaki (taslak, teklif) ya da iptal edilen. Plan, maliyet, malzeme ve gecikme hesapları bunları saymaz.
+// 4366 a: motorun kuralı (engine.betik sureAdedi): çevrimde k parça işlenen adımda süreyi taşıyan adet k'nın katına yukarı yuvarlanır.
+export const sureAdedi = (cevrimde: unknown, adet: number): number => {
+  const k = Math.floor(Number(cevrimde));
+  return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
+};
 export const planDisi = (s: Pick<Siparis, 'havuz' | 'iptal'>): boolean => s.havuz === true || s.iptal === true;
 
 // Ekranda adım adıyla söylenir; adı yoksa ya da yalnız boşluksa rota anahtarıyla (baştaki ve sondaki boşluk ekranda ayırt edilmez, sayılmaz). Aynı rotada aynı adlı başka adım varsa ad tek başına hangisi olduğunu söylemez:

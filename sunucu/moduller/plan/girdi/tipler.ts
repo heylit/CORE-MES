@@ -65,6 +65,8 @@ export interface MotorRotaAdimi {
   fai?: boolean;
   program?: boolean;
   fasonIzin?: boolean;
+  // 4366 a: tezgâhın bir çevrimde işlediği parça (rotada çevrimde parça > 1); motor süreyi çevrim başına sayar.
+  cevrimde?: number;
 }
 
 export interface MotorUrunu {
@@ -177,7 +179,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -262,6 +264,7 @@ export const ROTA_ADIMI_ALANLARI = {
   fai: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
   program: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
   fasonIzin: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
+  cevrimde: { kaynak: 'sunucu', sahip: 'rota', kart: 4366 },
 } as const satisfies AlanTablosu<MotorRotaAdimi>;
 
 export const MALZEME_ALANLARI = {

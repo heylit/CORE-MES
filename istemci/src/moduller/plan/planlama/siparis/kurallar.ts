@@ -1,7 +1,7 @@
 import { disKontrolIsi, kisaTl, maliyetBaglami, siparisMaliyeti, type SiparisMaliyeti } from '../maliyet/kurallar.ts';
 import { DURUM_ADI, DURUM_TONU, tedarikciAdi, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import type { ExtraAlanlar, Fasoncu, Malzeme, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis } from '../tipler.ts';
-import { adimAdi, planDisi } from '../tipler.ts';
+import { adimAdi, planDisi, sureAdedi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 
 // P2'nin saf hesapları (205 a): Siparişler, Terminler ve Termin ve kâr görünümlerinin kayıtlı plandan ve çalışmanın verisinden çıkan değerleri.
@@ -541,7 +541,7 @@ export function darbogaz(D: PlanVerisi, p: KayitliPlan, jid: string, simdiSaat: 
   const m = en.r.m;
   const alt = (en.o.fason ? [] : en.o.tezgahlar ?? [])
     .filter((t) => t.id !== m && D.tezgahlar.some((x) => x.id === t.id))
-    .map((t) => ({ id: t.id, sure: (s.adet * (+(t.cevrim ?? 0) || 0)) / 60 / verim(t.id) + (+(t.ayar ?? 0) || 0) / 60 }))
+    .map((t) => ({ id: t.id, sure: (sureAdedi(en.o.cevrimde, s.adet) * (+(t.cevrim ?? 0) || 0)) / 60 / verim(t.id) + (+(t.ayar ?? 0) || 0) / 60 }))
     .sort((a, b) => a.sure - b.sure).map((t) => t.id);
   return { k: en.o.k, m, alt };
 }

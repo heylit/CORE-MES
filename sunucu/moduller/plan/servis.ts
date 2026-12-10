@@ -38,7 +38,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, calismaBitisi,
+  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, sureAdedi, calismaBitisi,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -313,7 +313,7 @@ async function isKur(
   return {
     ...i, durum: i.durum === 'taslak' ? 'planli' : i.durum, taslakEmir: i.durum === 'taslak', urunKodu: urunler.get(i.malzemeNo)!.kod, urunAdi: urunler.get(i.malzemeNo)!.ad,
     rotaKaynaklari: adim ? await planKaynaklari(db, [...(adimKaynagi ? [adimKaynagi] : []), ...adim.adaylar.map((x) => x.kaynak)], istasyonMakineleri) : [],
-    sureDk: isSuresi(ayar, birim, i.adimAdedi ?? i.adet), ayarDk: ayar, devirDk: null, devirAyarDk: null, devirSonDk: null,
+    sureDk: isSuresi(ayar, birim, i.adimAdedi ?? i.adet, i.cevrimdeParca), ayarDk: ayar, devirDk: null, devirAyarDk: null, devirSonDk: null,
   };
 }
 
@@ -333,14 +333,14 @@ function onculeGore(is: Is, o: IcOncul): Is {
 
 // Akışlı devir (PL-02): ardıl, öncülün devir adedini üretmesini (öncülün ayarı ve birim süresi) bekler; son devir partisini kendi birim
 // süresiyle öncülün bitişinden sonra işler. Açık öncülü olmayan (bitmiş) adımda devir yoktur. 1248 a: devir öncül başınadır
-// (motorOnculleri); işin devirDk'sı ilk akışlı öncülünkidir, son parti en büyük devir adedidir.
+// (motorOnculleri); işin devirDk'sı ilk akışlı öncülünkidir, son parti en büyük devir adedidir. 4366 a: devir partisi de çevrim başına sayılır.
 function devirleriKur(isler: Map<number, Is>): void {
   const sayi = (x: string | null) => (x === null ? null : Number(x));
   for (const i of isler.values()) {
     const devir = (o: IcOncul): Pick<MotorOnculu, 'devirDk' | 'devirAyarDk'> => {
       const ob = sayi(o.is.birimSureDk);
       return ob === null ? { devirDk: null, devirAyarDk: null }
-        : { devirDk: (sayi(o.is.ayarSuresiDk) ?? 0) + devirPartisi(o.devirAdedi, o.is.adimAdedi ?? o.is.adet) * ob, devirAyarDk: sayi(o.is.ayarSuresiDk) };
+        : { devirDk: (sayi(o.is.ayarSuresiDk) ?? 0) + sureAdedi(devirPartisi(o.devirAdedi, o.is.adimAdedi ?? o.is.adet), o.is.cevrimdeParca) * ob, devirAyarDk: sayi(o.is.ayarSuresiDk) };
     };
     const l = icOnculler(isler, i);
     i.motorOnculleri = l.map((o) => ({ id: o.is.id, tur: o.tur, ...(o.tur === 'akisli' ? devir(o) : {}) }));
@@ -348,7 +348,7 @@ function devirleriKur(isler: Map<number, Is>): void {
     if (akisli.length === 0) continue;
     const b = sayi(i.birimSureDk);
     Object.assign(i, devir(akisli[0]!));
-    i.devirSonDk = b === null ? null : Math.max(...akisli.map((o) => devirPartisi(o.devirAdedi, i.adimAdedi ?? i.adet))) * b;
+    i.devirSonDk = b === null ? null : sureAdedi(Math.max(...akisli.map((o) => devirPartisi(o.devirAdedi, i.adimAdedi ?? i.adet))), i.cevrimdeParca) * b;
   }
 }
 
@@ -637,7 +637,7 @@ const fiiliKaynaklar = (acik: readonly PlanIsEmri[]): Baglam['fiili'] => new Map
 function calisanKalani(i: PlanIsEmri): { kalanDk: number; ayarDk: number } | null {
   if (i.durum !== 'basladi' || i.adimDurumu !== 'calisiyor' || i.islenenAdet === undefined) return null;
   const ayarDk = !kurulumBekliyor(i) || i.ayarSuresiDk === null ? 0 : Number(i.ayarSuresiDk);
-  const kalanDk = isSuresi(ayarDk, i.birimSureDk === null ? null : Number(i.birimSureDk), Math.max((i.adimAdedi ?? i.adet) - i.islenenAdet, 0));
+  const kalanDk = isSuresi(ayarDk, i.birimSureDk === null ? null : Number(i.birimSureDk), Math.max((i.adimAdedi ?? i.adet) - i.islenenAdet, 0), i.cevrimdeParca);
   return kalanDk === null ? null : { kalanDk, ayarDk };
 }
 
@@ -1049,7 +1049,7 @@ const isgal = (yerler: readonly Yer[]): Yer[] =>
 const bolunmus = (y: Pick<YerlesimSatiri, 'parcalar'> | undefined): boolean => (y?.parcalar?.length ?? 0) > 0;
 const BOLUNMUS_ISI = 'Bölünmüş iş parça parça yazılır (Reçete ve Rota plan ekranı); burada önce parçaları birleştir.';
 const parcaSuresi = (is: Is, adet: number): number | null =>
-  isSuresi(is.ayarSuresiDk === null ? null : Number(is.ayarSuresiDk), is.birimSureDk === null ? null : Number(is.birimSureDk), adet);
+  isSuresi(is.ayarSuresiDk === null ? null : Number(is.ayarSuresiDk), is.birimSureDk === null ? null : Number(is.birimSureDk), adet, is.cevrimdeParca);
 // Bölme yazıldıktan sonra önceki adım hurdayla bitince adım adedi düşer; parçaların yazılı adetleri değişmez, süreleri adım adedine oranla
 // hesaplanır (40'tan 39 sağlam: her parça 39/40). Adet yalnız azalır ya da aynı kalır (ek adet bölmeyi geçersiz kılmaz).
 function uzlasikParcalar<P extends { adet: number }>(is: Is, parcalar: readonly P[]): P[] {
