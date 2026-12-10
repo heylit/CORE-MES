@@ -16,6 +16,7 @@ import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kay
 import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU } from './kurallar.ts';
 import { emirBaslat, emirBitir } from './servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
+import { adimUretimSatiriGetir, adimUretimSatirlariGetir, emirAdimZinciriGetir, emirAdimZincirleriGetir } from './sorgular.ts';
 import { testAcilisKontrolModeli } from './disari.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -299,6 +300,29 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [bos.id]);
     const ardil = (await tx((db) => planlanacakIsEmirleri(db, { fasonGun: 6 }))).find((x) => x.uretimEmriId === bos.id && x.opNo === 40);
     assert.deepEqual([ardil?.fasonBekleGun, ardil?.muayeneBekleGun], [3 + 6, 6]);
+  });
+
+  // 4368: dış kontrol parça üretmez, statü çevirmez; stok ardılın parçasını kontrolün öncülünde (fason) arar. Tekil ve toplu sorgu ayrı
+  // ölçülür: yalnız birinde kural olursa Teslim al ile sayım ayrı statü okur.
+  test('önceki ve öncül adımlarda dış kontrol yok: tekil ve toplu sorgu aynı; dallı emirde öncül kontrolün fasonudur', async () => {
+    const e = await ac([ic(10), fason(20), dis(30, gkkTipi), fason(40), dis(50, kymTipi), ic(60)]);
+    const tekil = await tx((db) => adimUretimSatiriGetir(db, e.adimlar[5]!));
+    const toplu = (await tx((db) => adimUretimSatirlariGetir(db, [e.adimlar[5]!])))[0];
+    assert.deepEqual([tekil?.oncekiOpNolari, toplu?.oncekiOpNolari], [[10, 20, 40], [10, 20, 40]]);
+    assert.deepEqual((await tx((db) => adimUretimSatiriGetir(db, e.adimlar[2]!)))?.oncekiOpNolari, [10, 20], 'kontrolün kendi öncekileri değişmez');
+    const b = (op: number) => ({ opNo: op, tur: 'bekleyen' as const, devirAdedi: null });
+    const d = await ac([
+      { ...ic(10), onculler: [] }, { ...fason(20), onculler: [b(10)] }, { ...dis(30, gkkTipi), onculler: [b(20)] },
+      { ...ic(40), onculler: [] }, { ...ic(50), onculler: [b(30), b(40)] },
+    ]);
+    const birlesme = d.adimlar[4]!;
+    assert.deepEqual([
+      (await tx((db) => adimUretimSatiriGetir(db, birlesme)))?.onculOpNolari,
+      (await tx((db) => adimUretimSatirlariGetir(db, [birlesme])))[0]?.onculOpNolari,
+      (await tx((db) => emirAdimZinciriGetir(db, d.id))).find((x) => x.opNo === 50)?.onculOpNolari,
+      (await tx((db) => emirAdimZincirleriGetir(db, [d.id]))).find((x) => x.opNo === 50)?.onculOpNolari,
+    ], [[20, 40], [20, 40], [20, 40], [20, 40]]);
+    assert.deepEqual((await tx((db) => emirAdimZinciriGetir(db, d.id))).find((x) => x.opNo === 30)?.onculOpNolari, [20], 'kontrolün kendi öncülü fason');
   });
 
   // Test notu (D1a): istasyonlu dış kontrol adımı emre girmez; doğrulama hatası uçta 400 olur.
