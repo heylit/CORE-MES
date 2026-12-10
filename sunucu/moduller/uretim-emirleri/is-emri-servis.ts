@@ -1202,7 +1202,7 @@ async function emrinFasonYolu(
   if (model === 'eski') return fasonYolu(isEmri.kontrolTuru, sonraki !== undefined && fasonMu(sonraki));
   const dis = disKontrolArdili(hepsi, isEmri);
   if (dis === undefined) return fasonYoluRota(null);
-  if (gkkAdimiMi(dis, await gkkTipiId(db))) return fasonYoluRota('gkk');
+  if (gkkAdimiMi(dis, await kymTipiId(db))) return fasonYoluRota('gkk');
   return fasonYoluRota((await muayeneAdimiOku(db, dis)) ? 'kaynakta' : null);
 }
 
@@ -1211,8 +1211,8 @@ async function emrinFasonYolu(
 async function fasonSirasinda(db: Db, model: 'eski' | 'rota', hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<boolean> {
   if (fasonSirasindaMi(hepsi, isEmri)) return true;
   if (model !== 'rota' || isEmri.durum === 'tamam') return false;
-  const gkk = await gkkTipiId(db);
-  const f = girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkk));
+  const kym = await kymTipiId(db);
+  const f = girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, kym));
   return f !== undefined && f.durum !== 'bekliyor';
 }
 
@@ -1232,9 +1232,9 @@ export async function adimaGiren(db: Db, emirId: number, hepsi: readonly IsEmriS
   if (onceki === undefined) return null;
   const gkk = onculler.length === 1 && (await gkkFasonuBul(db, hepsi, isEmri)) !== null;
   // 4298 (D4 d): 'rota' emirde sonraki fasona giren, önceki fasonun TMI girişinin sağlamıdır (fire düşülmüş; fason bitmeden de).
-  const gkkTipiDegeri = fasonMu(isEmri) ? await gkkTipiId(db) : null;
+  const kymTipiDegeri = fasonMu(isEmri) ? await kymTipiId(db) : null;
   const girisli = fasonMu(isEmri) && onculler.length === 1 && (await s.kontrolModeliGetir(db, emirId)) === 'rota'
-    ? girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkkTipiDegeri)) : undefined;
+    ? girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, kymTipiDegeri)) : undefined;
   if (girisli !== undefined) {
     const bolunen = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).filter((p) => p.bolunmeSira === isEmri.sira).reduce((t, p) => t + p.adet, 0);
     return fasonOzeti(await s.fasonHareketleriGetir(db, [girisli.id])).donenSaglam + (await birlesenGelen(db, emirId, isEmri)) - bolunen;
@@ -1293,8 +1293,8 @@ export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number;
 export async function dogrudanSevkHedefi(db: Db, emirId: number, isEmriId: number): Promise<{ isEmriId: number; firmaId: number } | null> {
   if ((await s.kontrolModeliGetir(db, emirId)) !== 'rota') return null;
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
-  const gkk = await gkkTipiId(db);
-  const h = hepsi.find((a) => girisliFasonOnculu(hepsi, a, (x) => gkkAdimiMi(x, gkk))?.id === isEmriId);
+  const kym = await kymTipiId(db);
+  const h = hepsi.find((a) => girisliFasonOnculu(hepsi, a, (x) => gkkAdimiMi(x, kym))?.id === isEmriId);
   return h === undefined || h.fasonFirmaId === null ? null : { isEmriId: h.id, firmaId: h.fasonFirmaId };
 }
 
@@ -1973,7 +1973,7 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
 // Tip yalnız önceki adım fasonsa okunur: sayım ve stok yolunda her adımda sorgu açılmaz.
 export async function gkkFasonuBul(db: Db, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<IsEmriSatiri | null> {
   if (oncekiAdim(hepsi, adim)?.fasonFirmaId == null) return null;
-  return gkkFasonu(hepsi, adim, await gkkTipiId(db));
+  return gkkFasonu(hepsi, adim, await gkkTipiId(db), adim.kontrolDisi ? await kymTipiId(db) : null);
 }
 
 // 1868: adimUretimBilgisi'nin toplu biçimi (stok Teslim al istasyondaki her adımı okur): aynı alanlar, iş emri sayısından bağımsız
@@ -1988,6 +1988,7 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
   const tasinanlar = new Map((await s.tasinanGirdileriGetir(db, emirIdleri)).map((t) => [t.uretimEmriId, { malzemeNo: t.malzemeNo, miktar: t.miktar }]));
   const zincirler = await s.emirAdimZincirleriGetir(db, emirIdleri);
   let gkkTipi: number | null | undefined;
+  let kymTipi: number | null | undefined;
   const sonuc = new Map<number, AdimUretimBilgisi>();
   for (const { isEmriId, ...a } of satirlar) {
     const emrin = hepsi.filter((i) => i.uretimEmriId === a.uretimEmriId);
@@ -1995,7 +1996,8 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
     let fason: IsEmriSatiri | null = null;
     if (adim !== undefined && oncekiAdim(emrin, adim)?.fasonFirmaId != null) {
       if (gkkTipi === undefined) gkkTipi = await gkkTipiId(db);
-      fason = gkkFasonu(emrin, adim, gkkTipi);
+      if (adim.kontrolDisi && kymTipi === undefined) kymTipi = await kymTipiId(db);
+      fason = gkkFasonu(emrin, adim, gkkTipi, kymTipi ?? null);
     }
     sonuc.set(isEmriId, {
       ...a, girdiler: girdiler.filter((g) => g.isEmriId === isEmriId).map((g) => ({ malzemeNo: g.malzemeNo, miktar: g.miktar })),

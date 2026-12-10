@@ -118,7 +118,10 @@ describe('uretim-emirleri fason kontrol türü kuralları (3708)', () => {
       [true, false, true, true]);
     const dGkk = k({ kontrolDisi: true, operasyonTipiId: GKK });
     const dKym = k({ kontrolDisi: true, operasyonTipiId: MUAYENE });
-    assert.deepEqual([gkkAdimiMi(dGkk, GKK), gkkAdimiMi(dKym, GKK), gkkAdimiMi(k({ operasyonTipiId: GKK }), GKK), gkkAdimiMi(dGkk, null)], [true, false, false, false]);
+    // 4354: KYM dışındaki her dış kalite adımı GKK yolundadır; bayraksız iç kalite adımı (iç CMM) değildir.
+    const dCmm = k({ kontrolDisi: true, operasyonTipiId: 77 });
+    assert.deepEqual([gkkAdimiMi(dGkk, MUAYENE), gkkAdimiMi(dKym, MUAYENE), gkkAdimiMi(k({ operasyonTipiId: GKK }), MUAYENE), gkkAdimiMi(dCmm, MUAYENE),
+      gkkAdimiMi(k({ operasyonTipiId: 77 }), MUAYENE)], [true, false, false, true, false]);
     assert.deepEqual([muayeneAdimiMi(dKym, MUAYENE), muayeneAdimiMi(dGkk, MUAYENE), muayeneAdimiMi(k({ tur: 'ek', ekAciklama: OTOMATIK_MUAYENE }), null)], [true, false, true]);
     const a = (id: number, ek: { kontrolDisi?: boolean; onculler?: { id: number }[] | null } = {}) => ({ id, sira: id, onculler: null, ...ek });
     assert.equal(disKontrolArdili([a(1), a(2), a(3, { kontrolDisi: true })], { id: 2 })?.id, 3);

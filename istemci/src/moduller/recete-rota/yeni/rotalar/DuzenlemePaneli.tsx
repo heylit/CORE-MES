@@ -116,7 +116,7 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
   const disKontrol = disKontrolMu(a);
   const firmasiz = fason && !a.fasonId;
   const op = r.duzen.h.op.get(a.opId);
-  // 4298: GKK ve kaynağında muayene rotada dış kontrol adımı olarak seçilir; seçenek yalnız bu tiplerde (ya da seçiliyken) görünür.
+  // 4354: Kalite kontrol grubundaki her adım rotada dış kontrol olarak seçilir; seçenek yalnız bu grupta (ya da seçiliyken) görünür.
   const kontrolSecilir = disKontrol || kontrolOperasyonuMu(op);
   const yaz = (f: (x: Adim) => Adim, metin: string) => { r.duzen.degistir(s.urunId, (l) => adimGuncelle(l, a.id, f), metin); };
   const bilinmeyen = fason && !!a.fasonId && !firmalar.some((f) => f.id === a.fasonId);
@@ -163,7 +163,7 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
       )}
       {fason && (
         <p className="tc-rr1-ipucu tc-rr1-genis">
-          Fason dönüşündeki kontrol rotada ayrı adımdır: arkasına GKK ya da kaynağında muayene adımı ekleyip &quot;Dış kontrol&quot; seçin.
+          Fason dönüşündeki kontrol rotada ayrı adımdır: arkasına Kalite kontrol grubundan bir adım ekleyip &quot;Dış kontrol&quot; seçin.
         </p>
       )}
       {disKontrol && (

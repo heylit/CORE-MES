@@ -800,7 +800,10 @@ export const otomatikKontrolMu = (i: { tur: string; ekAciklama: string | null })
 // başlamaz, Kalite Merkezi'nin kararıyla kapanır. Türü operasyon tipinden okunur (bayrak yalnız bu iki tipte durur).
 export const kontrolAdimiMi = (i: { tur: string; ekAciklama: string | null; kontrolDisi?: boolean }): boolean => otomatikKontrolMu(i) || i.kontrolDisi === true;
 type KontrolAdayi = { tur: string; ekAciklama: string | null; kontrolDisi?: boolean; operasyonTipiId: number };
-export const gkkAdimiMi = (i: KontrolAdayi, gkkTipiId: number | null): boolean => otomatikGkkMi(i) || (i.kontrolDisi === true && i.operasyonTipiId === gkkTipiId);
+// 4354: dış kontrolde kaynağında muayene (KYM) dışındaki her kalite tipi GKK yolundan kapanır; iç kalite adımı (bayraksız) bu yola girmez.
+export const disGkkMi = (i: { kontrolDisi?: boolean; operasyonTipiId: number }, kymTipiId: number | null): boolean =>
+  i.kontrolDisi === true && i.operasyonTipiId !== kymTipiId;
+export const gkkAdimiMi = (i: KontrolAdayi, kymTipiId: number | null): boolean => otomatikGkkMi(i) || disGkkMi(i, kymTipiId);
 export const muayeneAdimiMi = (i: KontrolAdayi, kymTipiId: number | null): boolean => otomatikMuayeneMi(i) || (i.kontrolDisi === true && i.operasyonTipiId === kymTipiId);
 export function muayeneTipiSec<T extends { kod: string; grup: string; aktif: boolean }>(tipler: readonly T[]): T | null {
   return tipler.find((t) => t.aktif && t.grup === 'KAL' && t.kod === KAYNAKTA_MUAYENE_TIPI) ?? null;
@@ -869,9 +872,11 @@ export const fasonDonusPayiMs = (kontrol: FasonKontrol, sonrakiFason: boolean, p
 // GKK adımı fason adımının hemen arkasındaki GKK tipli adımdır; girdisi fasona gönderilendir, dönen değil (1207 c). Fason adımı döner.
 // Dallı rotada fason, GKK'nın öncülüdür; sırası bir küçük olan adım başka dalda olabilir.
 export function gkkFasonu<T extends { id?: number; sira: number; operasyonTipiId: number; fasonFirmaId: number | null }>(
-  adimlar: readonly T[], adim: { sira: number; operasyonTipiId: number; onculler?: readonly { id: number }[] | null }, gkkTipiId: number | null,
+  adimlar: readonly T[], adim: { sira: number; operasyonTipiId: number; kontrolDisi?: boolean; onculler?: readonly { id: number }[] | null }, gkkTipiId: number | null,
+  kymTipiId: number | null = null,
 ): T | null {
-  if (gkkTipiId === null || adim.operasyonTipiId !== gkkTipiId) return null;
+  const gkk = adim.kontrolDisi === true ? disGkkMi(adim, kymTipiId) : gkkTipiId !== null && adim.operasyonTipiId === gkkTipiId;
+  if (!gkk) return null;
   const onculler = adetOnculleri(adimlar, adim);
   const onceki = onculler.length === 1 ? onculler[0] : undefined;
   return onceki !== undefined && onceki.fasonFirmaId !== null ? onceki : null;
