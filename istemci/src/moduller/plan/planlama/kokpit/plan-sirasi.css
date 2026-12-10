@@ -119,3 +119,5 @@
 .tc-pyq-ps:not(:has(.tc-pyq-ps-icerik)) .tc-pyq-ps-ust { padding-bottom: var(--b-2); }
 .tc-pyq-ps-icerik { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 @media (pointer: coarse) { .tc-pyq-ps-ac { min-height: var(--dokunma); } }
+/* 4361 (Arayüz bicim): telefon kartında emir ve ana emir no sarılır; ortadan kısaltılmış no'nun ayırt eden sonu büyük yazıda da görünür. */
+.tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-ad b, .tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-ana { white-space: normal; overflow-wrap: anywhere; }
