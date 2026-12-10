@@ -12,6 +12,13 @@ export function useEmirAdimlari(uretimEmriId: number): NonNullable<EmirAyrintiCe
   return q.data?.ilerleme?.adimlar ?? [];
 }
 
+// 4348 A4: okutulan refakat kartının başlığı kâğıttaki gibi parçanın adıdır; aynı okuma (ikinci istek yok). Emri okuyamayan
+// kişide (403), istenmeyince (iptal kart, 3155) ya da veri gelmeden null döner; çağıran kartın etiketini gösterir.
+export function useEmirParcaAdi(uretimEmriId: number, iste = true): string | null {
+  const q = useQuery({ queryKey: anahtarlar.ayrinti(uretimEmriId), queryFn: () => api.get<EmirAyrintiCevabi>(`/uretim-emirleri/${uretimEmriId}`), retry: false, enabled: iste });
+  return q.data?.emir.parcaAd ?? null;
+}
+
 // adetli (3162): adımın altında yüzde yerine yapılan / hedef adet.
 export function KartEmirOzeti({ uretimEmriId, etiket, adetli = false }: { uretimEmriId: number; etiket: string; adetli?: boolean }) {
   const q = useQuery({

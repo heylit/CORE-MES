@@ -14,8 +14,21 @@ import { IsEmriniAc, KartSatirlari } from './KartSatirlari.tsx';
 import { PartiIziPenceresi } from './PartiIzi.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
-import { KartEmirOzeti } from '../uretim-emirleri/disari.ts';
+import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { KartMalzemeAkisi, useKartDurumu } from './KartMalzemeAkisi.tsx';
+
+// 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
+// Emir okunamazsa ve iptal kartta (emir istenmez, 3155) başlık kartın etiketidir.
+function KartBasligi({ r }: { r: RefakatPartisi }) {
+  const parca = useEmirParcaAdi(r.uretimEmriId, r.durum !== 'iptal');
+  return (
+    <>
+      <strong>{parca ?? r.etiket}</strong>
+      <span className="tc-stok-mono">{[r.etiket, r.adet != null && `kart ${String(r.adet)} adet`].filter(Boolean).join(' · ')}</span>
+      <span>Hammadde: {r.malzemeAd ?? r.malzemeKod ?? `Kart ${String(r.malzemeId)}`} · {r.lotNo === null ? 'lot bekliyor' : `Lot ${r.lotNo}`}</span>
+    </>
+  );
+}
 
 // Panelde okutulan kod (soru 89): sonuç okuyucunun altında durur, iş buradan seçilir. Gözler, lotlar ve toplam yalnız stok okuması
 // olana (soru 93 a); herkes alabileceği yerdeki serbest miktarı ve kapsamı dışındaki istasyonları görür.
@@ -184,8 +197,8 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
       <div className="tc-stok-form">
         <div className="tc-stok-okut-sonuc-bas">
           <Rozet ton={malzeme ? 'tamam' : 'bilgi'}>{malzeme ? (refakat ? 'Refakat kartı' : malzeme.parti ? 'Lot' : 'Malzeme') : KONUM_ETIKETI[c.tur === 'yer' ? c.yer.tur : 'raf_gozu']}</Rozet>
-          <strong>{baslik}</strong>
-          {malzeme?.parti && <span className="tc-stok-mono">{malzeme.parti.etiket}</span>}
+          {refakat ? <KartBasligi r={refakat} /> : <strong>{baslik}</strong>}
+          {malzeme?.parti && !refakat && <span className="tc-stok-mono">{malzeme.parti.etiket}</span>}
           {kabulde.length > 0 && <Rozet ton="uyari">Kabulde</Rozet>}
           <Dugme simge="x" aria-label="Okutma sonucunu kapat" onClick={kapat} />
         </div>
