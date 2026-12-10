@@ -4,7 +4,7 @@ import { Dugme, Menu, OnayPenceresi, Simge, useBildirim, type MenuOgesi } from '
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import {
   kolaEkle, katilanDalEkle, adimSil, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, malzemeMaliyetiSonucu, rotaSahibiOlur, rotaSorunlari,
-  sirali, statuNo, yeniAdim, yururlukteki, type Operasyon,
+  sirali, statuNo, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
 } from './kurallar.ts';
 import { sayi, YOK } from '../bicim.ts';
 import { tercihOku, tercihYaz, type RotaEkrani, type Secim } from './ortak.tsx';
@@ -120,6 +120,33 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     const hafta = o.veri.ek.takvim?.hafta;
     return (wcId: string | null) => ortalamaGunSaati(wcId === null ? undefined : hafta?.[wcId], (id) => dk.get(id) ?? 0);
   }, [o.veri.durum.cal, o.veri.ek.takvim]);
+  // 4352: Malzeme Ekle'den yeni YM ile dönüş (`?urun&adim&ciktiKod`): kart aktifse adımın çıktısı olur ve adım açılır; onaydaysa
+  // (katalog onay akışı) rotada yoktur, bağlanmaz, uyarı verilir. Açık taslak varsa dönüş onun üstüne yazar.
+  const donusUygulandi = useRef(false);
+  useEffect(() => {
+    if (donusUygulandi.current) return;
+    const urun = sorgu.get('urun'); const adimId = sorgu.get('adim'); const kod = sorgu.get('ciktiKod');
+    if (urun === null || adimId === null || kod === null) return;
+    donusUygulandi.current = true;
+    // Yönlendirici değil tarayıcı geçmişi: sayfa sorgu değişince yeniden kurulur ve henüz kaydedilmemiş taslak düşerdi.
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?urun=${encodeURIComponent(urun)}`);
+    const kart = [...h.malzeme.values()].find((m) => m.code === kod);
+    if (!kart) { bildir('uyari', `${kod} kaydedildi ve onaya gönderildi. Onaylanınca bu adımın çıktısı olarak listeden seç.`); return; }
+    if (kart.aktif === false) { bildir('uyari', `${kod} kullanım dışı; çıktı olamaz.`); return; }
+    // Revizyon seçimi açılışta boştur; gösterilen ve yazılan revizyon kendiliğinden açık taslaktır (useRotaDuzeni gorulen).
+    const a = tamDuzen.adimlar(urun).find((x) => x.id === adimId);
+    if (!a || !tamDuzen.duzenlenebilir(urun)) { bildir('uyari', `${kod} kaydedildi; rota şu an düzenlenemiyor. Çıktıyı adımın Malzeme bölümünden seç.`); return; }
+    // Elle yazılmış adresle de seçim listesinin kuralı geçerli: aday olmayan (hammadde, rotanın ürünü, giren, başka adımın çıktısı) ya da
+    // kendi rotası olan kart bağlanmaz.
+    const engel = ciktiEngeli(kart, (id) => (tamDuzen.durum.routeRevs ?? []).some((x) => x.itemId === id));
+    if (engel !== null) { bildir('uyari', engel); return; }
+    if (!ciktiAdaylari([kart], '', urun, tamDuzen.adimlar(urun), adimId).length) { bildir('uyari', `${kod} bu adımın çıktısı olamaz.`); return; }
+    setDuzenKipi(true);
+    tamDuzen.degistir(urun, (l) => adimGuncelle(l, adimId, (x) => ciktiYaz(x, kart.id)), `${kod} çıktı seçildi`);
+    bildir('tamam', `${kod} kaydedildi ve OP ${String(statuNo(a))} çıktısı oldu.`);
+    setSecim({ tur: 'adim', urunId: urun, adimId, seq: a.seq, miktar: 1 });
+    setPanelAcik(true);
+  }, [sorgu, h, tamDuzen, bildir]);
   const kokSec = (id: string) => { setKok(id); tercihYaz('kok', id); setRevUrun(null); setListe(false); setKapali(new Set()); setOdak(null); };
   const r: RotaEkrani = {
     duzen, yetki: o.yetki, secim, sec: secimYaz, git: o.git, kokSec, kapali, gunSaati, odak, araKartlar,

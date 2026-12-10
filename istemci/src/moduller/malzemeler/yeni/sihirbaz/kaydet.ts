@@ -29,7 +29,8 @@ export interface Kaydetme { calistir: () => Promise<void>; suruyor: boolean; ile
 
 // Prototipte `saveItem` ve `saveVariants`. Denetim sırası ve iletiler prototipteki gibidir; son söz sunucunundur
 // (kod, kategori, mükerrer gerekçesi ve sürüm uçta yeniden denetlenir).
-export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[]): Kaydetme {
+// `rotayaDonulur`: kayıttan sonra Reçete ve Rota'ya dönülür (4352); kayıt bildirimini orası verir, iki bildirim üst üste çıkmaz.
+export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotayaDonulur = false): Kaydetme {
   const kaydet = useKartKaydet();
   const kopyaIste = useReceteRotaKopyasi();
   const bagla = useRevizyonOlarakBagla();
@@ -171,9 +172,9 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[]): Kayde
         d.onay = item.onay;
         delete d._dupOk;
       });
-      secimYaz({ sonKayit: c.id });
+      secimYaz({ sonKayit: c.id, sonKod: c.kod });
       if (D.fam && D.grade) sonaKoy(D.fam, K.clsKeyFor(D, b), D.grade);
-      bildir(`${c.kod} kaydedildi${K.onayDurum(item, b) === 'onayda' ? '; onaya gönderildi' : ''}.`, 'tamam');
+      if (!rotayaDonulur) bildir(`${c.kod} kaydedildi${K.onayDurum(item, b) === 'onayda' ? '; onaya gönderildi' : ''}.`, 'tamam');
       if (kaynak) await receteRotaIste(c.id, kaynak);
       if (bag) await revizyonBagla(c.id, bag, String(item.g.rev ?? '').trim());
     } catch (e) {
