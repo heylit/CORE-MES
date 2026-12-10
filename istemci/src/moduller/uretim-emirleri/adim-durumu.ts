@@ -21,6 +21,7 @@ export const STATU: Readonly<Record<AdimStatusu, StatuGorunumu>> = {
   siparis: { ad: 'Sipariş bekliyor', kisa: 'Sipariş', ton: 'uyari', simge: 'cart' },
   malzeme: { ad: 'Malzeme bekliyor', kisa: 'Malzeme', ton: 'uyari', simge: 'box' },
   firma: { ad: 'Fason firma bekleniyor', kisa: 'Fason firma', ton: 'uyari', simge: 'truck' },
+  bekleme: { ad: 'Bekleme sürüyor', kisa: 'Bekleme', ton: 'uyari', simge: 'clock' },
   baslayabilir: { ad: 'Başlayabilir', kisa: 'Başlayabilir', ton: 'tamam', simge: 'play' },
   onceki: { ad: 'Önceki adımı bekliyor', kisa: 'Önceki adım', ton: 'pasif', simge: 'clock' },
   diger: { ad: 'Diğer', kisa: 'Diğer', ton: 'pasif', simge: 'help' },
@@ -30,7 +31,7 @@ export const STATU: Readonly<Record<AdimStatusu, StatuGorunumu>> = {
 export const STATU_KAYNAGI: Readonly<Record<AdimStatusu, string>> = {
   bitti: 'Terminal kaydı', uretimde: 'Terminal kaydı', duraklatildi: 'Terminal kaydı', durdu: 'Terminal kaydı', fasonda: 'Fason hareketi',
   beklemede: 'Emir bekletmesi', program: 'CNC Kurulum', cizim: 'Kalite Merkezi', yayin: 'Üretim Hazırlık', makine: 'İstasyonlar',
-  talep: 'Satın alma', siparis: 'Satın alma', malzeme: 'Stok Merkezi', firma: 'Satın alma', baslayabilir: 'Hazırlık tamam',
+  talep: 'Satın alma', siparis: 'Satın alma', malzeme: 'Stok Merkezi', firma: 'Satın alma', bekleme: 'Rota beklemesi', baslayabilir: 'Hazırlık tamam',
   onceki: 'Rota sırası', diger: 'Diğer',
 };
 

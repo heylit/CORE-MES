@@ -1526,7 +1526,7 @@ export type ArsiveAlCevabi = z.output<typeof arsiveAlCevabi>;
 // Sıra öncelik sırasıdır: bir adımda birden çok neden varsa görünen statü listede önce gelenidir (bitti en sonda değil, ilk denetlenir).
 export const ADIM_STATULERI = [
   'bitti', 'uretimde', 'duraklatildi', 'durdu', 'fasonda', 'beklemede', 'program', 'cizim', 'yayin', 'makine', 'talep', 'siparis', 'malzeme',
-  'firma', 'baslayabilir', 'onceki', 'diger',
+  'firma', 'bekleme', 'baslayabilir', 'onceki', 'diger',
 ] as const;
 export const adimStatusu = z.enum(ADIM_STATULERI);
 // Elle yazılabilen statüler: çalışma, bitiş ve "Başlayabilir" sistemden gelir; yanlış "Bitti" ya da "Üretimde" planı yanıltır.

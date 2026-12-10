@@ -2408,6 +2408,8 @@ export interface AdimStatuGirdisi {
   tedarik: readonly AdimTedariki[];
   // 3050 a: emir beklemedeyse nedeni. Başlamamış ve fasonda olmayan adım "Beklemede" görünür; çalışan adım kendi hâlini söyler.
   bekletme?: BeklemeNedeni | null;
+  // 4372: öncülün adımdan sonraki beklemesi sürüyorsa bitiş anı (ms); bitmiş ya da beklemesiz öncülde null.
+  beklemeBitisi?: number | null;
 }
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
   ? `${t.fason ? 'Fason talebi' : 'Talep'} ${t.talepNo} siparişe dönmedi`
@@ -2435,7 +2437,10 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   }
   if (ilk) return { statu: ilk[1], nedenler };
   if (fasonTalebi.length > 0) return { statu: 'talep', nedenler };
-  return { statu: g.oncekiBekleniyor ? 'onceki' : 'baslayabilir', nedenler };
+  if (g.oncekiBekleniyor) return { statu: 'onceki', nedenler };
+  // 4372: bekleme bitmeden başlatma kural geçişiyle sorulur; satır yeşil "Başlayabilir" görünmez, bitiş nedende yazılır.
+  if (g.beklemeBitisi != null) return { statu: 'bekleme', nedenler: [...nedenler, `Bekleme sürüyor (bitiş ${tesisSaati(g.beklemeBitisi)})`] };
+  return { statu: 'baslayabilir', nedenler };
 }
 
 // Önceki adım: dal öncülleri varsa onlar, yoksa sıraca önceki adımlar. Bekleyen bağımlılıkta öncül bitmeli, akışlıda başlamış olmalı;

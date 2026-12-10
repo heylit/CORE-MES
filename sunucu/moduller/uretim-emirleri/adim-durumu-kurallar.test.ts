@@ -33,6 +33,16 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
     assert.equal(adimSistemStatusu(g({ oncekiBekleniyor: true })).statu, 'onceki');
   });
 
+  test('4372: öncülün beklemesi sürerken "Bekleme sürüyor" ve bitiş nedende; eksik madde, önceki adım ve emir bekletmesi önce gelir', () => {
+    const an = Date.UTC(2026, 11, 9, 13, 30);
+    assert.deepEqual(adimSistemStatusu(g({ beklemeBitisi: an })), { statu: 'bekleme', nedenler: ['Bekleme sürüyor (bitiş 2026-12-09 16:30)'] });
+    assert.equal(adimSistemStatusu(g({ beklemeBitisi: null })).statu, 'baslayabilir');
+    assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, oncekiBekleniyor: true })).statu, 'onceki', 'paralel öncül bitmediyse önce o beklenir');
+    assert.deepEqual(adimSistemStatusu(g({ beklemeBitisi: an }, [['cnc', 'eksik']])), { statu: 'program', nedenler: ['NC program eksik'] });
+    assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, bekletme: 'kalite' })).statu, 'beklemede');
+    assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, durum: 'calisiyor', calisma: 'calisiyor' })).statu, 'uretimde', 'erken başlatılan adım kendi hâlini söyler');
+  });
+
   test('D2: malzeme eksiğinde açık talep "talep", yalnız sipariş "siparis"; fason talebi siparişe dönmediyse "talep"', () => {
     const talep = { asama: 'talep' as const, fason: false, talepNo: 'ST-2026-001', siparisNo: null, termin: null };
     const siparis = { asama: 'siparis' as const, fason: false, talepNo: 'ST-2026-002', siparisNo: 'SP-2026-007', termin: '2026-11-20' };

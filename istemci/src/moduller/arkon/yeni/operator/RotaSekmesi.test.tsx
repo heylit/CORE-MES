@@ -123,4 +123,12 @@ describe('İş ayrıntısı · Rota (4240 D3)', () => {
     ciz();
     expect(screen.queryByText(/Bekleme bitişi/)).toBeNull();
   });
+
+  it('4372: beklemesi süren adım yeşil "Başlayabilir" değil, uyarı tonunda "Bekleme sürüyor"', () => {
+    const rota: AdimDurumuTerminalCevabi = { emirId: 9907, adimlar: ROTA_70.adimlar.map((a) => (a.isEmriId === 99730 ? { ...a, statu: 'bekleme' as const } : a)) };
+    ciz({}, { 9907: rota, 9908: ROTA_71 });
+    const cip = within(satir('Freze')).getByText('Bekleme sürüyor').closest('.tc-ay1-hz-cip')!;
+    expect(cip.getAttribute('data-ton')).toBe('uyari');
+    expect(within(satir('Freze')).queryByText('Başlayabilir')).toBeNull();
+  });
 });
