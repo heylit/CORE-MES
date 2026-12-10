@@ -123,3 +123,29 @@ export function egriYaziliPdf(yazilar: readonly EgriYazi[], cizgiler: readonly s
   s += `trailer<</Size ${String(nesneler.length + 1)}/Root 1 0 R>>\nstartxref\n${String(xref)}\n%%EOF\n`;
   return Buffer.from(s, 'latin1');
 }
+
+// Geometrik tolerans çerçevesi çizimi (4346 D4): kutu, hücre ayraçları ve sembol hücresinde sembol (yol olarak). Hücre yazıları ayrıca
+// eğri yazı olarak verilir (gdtYazilari). x, y sol alt köşe; g çerçeve yüksekliği; hucreler genişlikler (ilki sembol hücresi).
+export function gdtCercevesiCiz(x: number, y: number, g: number, hucreler: readonly number[], sembol: string): string[] {
+  const top = hucreler.reduce((a, b) => a + b, 0), f = (v: number) => v.toFixed(2), out = [`${f(x)} ${f(y)} ${f(top)} ${f(g)} re S`];
+  let k = x; for (const w of hucreler.slice(0, -1)) { k += w; out.push(`${f(k)} ${f(y)} m ${f(k)} ${f(y + g)} l S`); }
+  const s = hucreler[0]!, cx = x + s / 2, cy = y + g / 2, r = g * 0.28;
+  const cember = (rr: number) => { const c = rr * 0.5523; return `${f(cx + rr)} ${f(cy)} m ${f(cx + rr)} ${f(cy + c)} ${f(cx + c)} ${f(cy + rr)} ${f(cx)} ${f(cy + rr)} c ${f(cx - c)} ${f(cy + rr)} ${f(cx - rr)} ${f(cy + c)} ${f(cx - rr)} ${f(cy)} c ${f(cx - rr)} ${f(cy - c)} ${f(cx - c)} ${f(cy - rr)} ${f(cx)} ${f(cy - rr)} c ${f(cx + c)} ${f(cy - rr)} ${f(cx + rr)} ${f(cy - c)} ${f(cx + rr)} ${f(cy)} c S`; };
+  const cizgi = (x0: number, y0: number, x1: number, y1: number) => `${f(x0)} ${f(y0)} m ${f(x1)} ${f(y1)} l S`;
+  const d = g * 0.36;
+  if (sembol === '⌖') out.push(cember(r), cizgi(cx - d, cy, cx + d, cy), cizgi(cx, cy - d, cx, cy + d));
+  else if (sembol === '⟂') out.push(cizgi(cx - d, cy - d * 0.8, cx + d, cy - d * 0.8), cizgi(cx, cy - d * 0.8, cx, cy + d * 0.8));
+  else if (sembol === '∥') out.push(cizgi(cx - d * 0.7, cy - d * 0.8, cx - d * 0.1, cy + d * 0.8), cizgi(cx + d * 0.1, cy - d * 0.8, cx + d * 0.7, cy + d * 0.8));
+  else if (sembol === '⏥') out.push(`${f(cx - d)} ${f(cy - d * 0.5)} m ${f(cx + d * 0.5)} ${f(cy - d * 0.5)} l ${f(cx + d)} ${f(cy + d * 0.5)} l ${f(cx - d * 0.5)} ${f(cy + d * 0.5)} l h S`);
+  else if (sembol === '○') out.push(cember(r));
+  else if (sembol === '◎') out.push(cember(r), cember(r * 0.45));
+  else throw new Error('Sembol yok: ' + sembol);
+  return out;
+}
+// Hücre yazıları: her hücrenin ortasına (yazı boyu boy pt, yaklaşık genişlik harf başına 0.55 boy).
+export function gdtYazilari(x: number, y: number, g: number, hucreler: readonly number[], yazilar: readonly string[], boy: number): EgriYazi[] {
+  const out: EgriYazi[] = [];
+  let k = x + hucreler[0]!;
+  yazilar.forEach((s, i) => { const w = hucreler[i + 1]!; out.push([k + (w - s.length * 0.55 * boy) / 2, y + (g - 0.72 * boy) / 2, s]); k += w; });
+  return out;
+}
