@@ -15,6 +15,7 @@ import { aralikSaniye } from './servis.ts';
 import * as s from './sorgular.ts';
 import { farkDegisti, farkOku, smartesKodlari } from './terminal-hedef.ts';
 import type { TerminalHedefi } from './terminal-hedef.ts';
+import { sayilmayanProgramlar } from './sayilmayan.ts';
 
 // Örnek makine terminali Doğrudan kip (4289 D3, ADR 0033 Ek 4): tezgâh sayacının yeni üretim artışı onay beklemeden, Üretim Terminali'nin
 // sayım komutuyla (aynı kurallar, terminal kanalı) makinedeki işi açan kişi adına yazılır. Tezgâha hiçbir şey gönderilmez.
@@ -59,7 +60,7 @@ export async function makineyiYaz(db: Db, m: DogrudanMakinesi, simdi: Date, zorl
   const bas = Math.max(Date.parse(im.imlec), Date.parse(ku.ilkBaslama) - 1);
   const satirlar = await s.sayacArtislari(db, [m.cihazAdi], new Date(bas + 1), new Date(simdi.getTime() + 1));
   const f = await farkOku(db, h, simdi);
-  const k = dogrudanKarari({ artislar: artislar(satirlar.map((x) => ({ ...x, zaman: Date.parse(x.zaman) }))), cevrimdeParca: f.cevrimdeParca, fark: f });
+  const k = dogrudanKarari({ artislar: artislar(satirlar.map((x) => ({ ...x, zaman: Date.parse(x.zaman) })), await sayilmayanProgramlar(db)), cevrimdeParca: f.cevrimdeParca, fark: f });
   if (k.tur === 'yok') {
     if (im.bekleme !== null) await bekletme(db, m.makineId, null, simdi);
     return 'yok';

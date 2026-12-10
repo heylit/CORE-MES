@@ -87,4 +87,14 @@ export const TEZGAH_BAGLANTISI_AYARLARI = {
     baslik: 'Tezgâh: sayım yazımı',
     aciklama: 'Örnek makine terminalinde tezgâh sayacından gelen sağlam adedin üretim emrine yazılışı. Onayla: operatör "Sayımı onayla" ile yazar. Doğrudan: okunan yeni üretim artışı onay beklemeden, yaklaşık 10 saniyede bir, makinedeki işi açan kişi adına yazılır; geçişten önce birikmiş fark yazılmaz. Çok büyük artış, adıma girenden fazla sayım, eşlenmemiş ya da yetkisiz kişi ve SmartES\'ten sayılan makine yazılmaz, terminalde nedeniyle bekler. Kapalı: makine adedi yazılmaz; fire, duruş ve bitir yine çalışır. Tezgâha hiçbir şey gönderilmez.',
   },
+  // Kart 4347 D4 (n1): ısınma ve benzeri programların sayaç artışı üretim değil deneme sayılır; Onayla, Doğrudan ve OEE aynı listeyi okur.
+  'tezgah-baglantisi.sayilmayan-programlar': {
+    modul: 'tezgah-baglantisi',
+    tur: 'metin',
+    varsayilan: '',
+    enUzun: 2000,
+    bosOlabilir: true,
+    baslik: 'Tezgâh: sayılmayan programlar',
+    aciklama: 'Sayaç artışı üretim sayılmayan NC programları (ısınma, ölçüm, temizlik); virgülle ya da noktalı virgülle ayırın. Program adı tam eşleşir (klasör yolu, büyük-küçük harf ve I/İ farkı yok sayılır). Bu programların artışı deneme sayılır: tezgâh adedine, Onayla farkına ve Doğrudan yazımına girmez; Sayım\'da iş satırında "ısınma programı" işareti çıkar. Değişiklik geçmiş günlerin deneme sayfasını da yeniden hesaplar; önceden yazılmış sayım değişmez. Boşsa her program sayılır.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

@@ -32,7 +32,7 @@ const BICIM = { program: 'ORN-P-1-OP10.H', kip: 'AUTOMATIC', dryrun: false, sing
 
 describe('Doğrudan kip kuralları (kart 4289 D3, saf)', () => {
   const art = (dk: number, adet: number, ek: Partial<Artis> = {}): Artis =>
-    ({ zaman: z(`08:${String(dk).padStart(2, '0')}`).getTime(), adet, uretim: true, program: null, geriGitti: false, ...ek });
+    ({ zaman: z(`08:${String(dk).padStart(2, '0')}`).getTime(), adet, uretim: true, program: null, geriGitti: false, sayilmayan: false, deger: 0, ...ek });
   const fark = (n: number | null) => ({ fark: n, tezgah: null, terminal: null, neden: n === null ? SAYAC_SIFIRLANDI : null });
   test('yazılan yeni artışla farkın küçüğü; artış yok, fark sıfır ya da eksi yazmaz; sıçrama ve geri gidiş bekler', () => {
     assert.deepEqual(dogrudanKarari({ artislar: [art(1, 1), art(2, 2), art(3, 1, { uretim: false })], cevrimdeParca: 2, fark: fark(9) }), { tur: 'yaz', adet: 6, bit: z('08:02').getTime() });
@@ -338,6 +338,40 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     assert.equal((await imlec(m))?.bekleme, null);
     await tazeTur('08:55');
     assert.equal(await toplam(m), BUYUK_FARK_CEVRIMI + 2, 'onaylanan artış tur tarafından yeniden yazılmaz');
+  });
+
+  test('sayaç öğesi değişince yazılan taban satırı Doğrudan\'da yazılmaz, sıçrama beklemesi de açmaz; sonraki artış yazılır (4347 D3, Risk r1)', async () => {
+    await kip('dogrudan');
+    const m = await kur();
+    await tazeTur('08:20');
+    // Öğe değişti: yeni öğenin değeri (500) taban satırıdır; önceki öğeden (100) 400'lük artış sayılmaz.
+    await o().vt.tx((db) => sayacDegisimiYaz(db, m.cihaz, z('08:21'), null, 500, BICIM, 'ORN-PC2'));
+    await tazeTur('08:22');
+    assert.deepEqual(await sayimlar(m), []);
+    assert.equal((await imlec(m))?.bekleme ?? null, null);
+    await o().vt.tx((db) => sayacDegisimiYaz(db, m.cihaz, z('08:23'), 500, 501, BICIM, 'ORN-PC2'));
+    await tazeTur('08:24');
+    assert.equal(await toplam(m), 1);
+  });
+
+  test('sayılmayan programın artışı Doğrudan\'da yazılmaz, Onayla farkına da girmez; listede olmayan program sayılır (4347 D4, Risk n1)', async () => {
+    await kip('dogrudan');
+    await ayar('tezgah-baglantisi.sayilmayan-programlar', 'ORN-ISINMA.H; ORN-PROB.H');
+    try {
+      const m = await kur();
+      await tazeTur('08:30');
+      await artir(m, '08:31', 3, { program: 'TNC:\\ORN\\orn-isinma.h' });
+      await tazeTur('08:32');
+      assert.deepEqual(await sayimlar(m), [], 'ısınma artışı yazılmaz');
+      assert.equal((await imlec(m))?.bekleme ?? null, null, 'ısınma artışı bekleme de açmaz');
+      const f = await o().vt.tx(async (db) => farkOku(db, await terminalHedefi(db, m.cihaz), z('08:32')));
+      assert.equal(f.fark, 0, 'Onayla farkı ısınmayı saymaz');
+      await artir(m, '08:33');
+      await tazeTur('08:34');
+      assert.equal(await toplam(m), 1, 'listede olmayan programın artışı yazılır');
+    } finally {
+      await ayar('tezgah-baglantisi.sayilmayan-programlar', '');
+    }
   });
 
   test('sayaç geri gidince ve okuma eskiyse yazılmaz, nedeni bekler', async () => {

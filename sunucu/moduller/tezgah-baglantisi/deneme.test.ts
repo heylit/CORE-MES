@@ -145,7 +145,7 @@ describe('Tezgâh deneme sayfası eşleme (gerçek PostgreSQL)', () => {
     const ozet = (sayac: number) => ({ durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'ORN-P.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: null });
     const z = (dk: number) => new Date(Date.parse('2026-11-27T10:00:00Z') + dk * 60_000);
     await vt().tx(async (db) => {
-      for (const [dk, n] of [[0, 5], [1, 5], [2, 6], [3, 0]] as const) await sayacDegisiminiIsle(db, 'ORN-SAY', ozet(n), [], z(dk));
+      for (const [dk, n] of [[0, 5], [1, 5], [2, 6], [3, 0]] as const) await sayacDegisiminiIsle(db, 'ORN-SAY', ozet(n), [], z(dk), { oge: null, eskiOge: null });
     });
     const satirlar = await vt().tx((db) => sayacArtislari(db, ['ORN-SAY'], z(-1), z(10)));
     assert.deepEqual(satirlar.map((r) => [r.onceki, r.deger, r.program, r.kip]), [[null, 5, 'ORN-P.H', 'AUTOMATIC'], [5, 6, 'ORN-P.H', 'AUTOMATIC'], [6, 0, 'ORN-P.H', 'AUTOMATIC']]);

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { VARSAYILAN_CEVRIMDE_PARCA, VARSAYILAN_DURUS_ESIGI_DK } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
-import type { AlarmKaynagi, DenemePenceresi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlarmKaynagi, DenemePenceresi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahDurusCevabi, TezgahEslemeCevabi, TezgahGecisCevabi, TezgahOeeCevabi, TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { makineler as coreMakineleri } from '../istasyonlar/disari.ts';
@@ -12,15 +12,16 @@ import { makineOeeleri } from '../oee/disari.ts';
 import { makineIsAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  artislar, bolum, durumCizgisi, duruslar, enSikAlarmlar, gecisOlcutleri, gercekCevrim, hazirMi, hizDusurme, isEmriAninda, isSayimlari, kes, programKullanimi,
+  artislar, bolum, durumCizgisi, kaynakDegisimleri, sayacUyarilari, duruslar, enSikAlarmlar, gecisOlcutleri, gercekCevrim, hazirMi, hizDusurme, isEmriAninda, isSayimlari, kes, programKullanimi,
   standartSupheliMi, sure,
 } from './deneme-kurallar.ts';
 import type { AlarmOlayi, Aralik, Artis, CizgiParcasi, IsAraligi, IsSayimi, ProgramSurumu, SayimAni } from './deneme-kurallar.ts';
 import { pencereAraligi } from './deneme-kurallar.ts';
-import { eslemeOnerisi } from './kurallar.ts';
+import { cokluSayacMi, eslemeOnerisi } from './kurallar.ts';
 import type { TezgahOgesi } from './kurallar.ts';
-import { lsv2ListesiOku } from './servis.ts';
+import { lsv2ListesiOku, sayacDegisiminiIsle, sayacliOzet } from './servis.ts';
 import * as s from './sorgular.ts';
+import { sayilmayanProgramlar } from './sayilmayan.ts';
 
 // Deneme sayfası (kart 3811): yalnız kendi tablolarına yazar (eşleme ve deneme ayarları); başka modülleri disari.ts ile okur.
 
@@ -30,6 +31,7 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
   const lsv2 = new Set((await lsv2ListesiOku(db)).map((m) => m.cihazAdi.toLowerCase()));
   const adlar = await kisiAdlari(db, [...new Set([...eslemeler.values()].map((e) => e.degistirenKisiId))]);
   const cihazlar = [...new Set([...(await s.okumalar(db)).map((o) => o.cihazAdi), ...eslemeler.keys()])].sort((a, b) => a.localeCompare(b, 'tr'));
+  const adaylar = await s.sayacAdaylariGetir(db);
   return {
     makineler,
     cihazlar: cihazlar.map((cihazAdi) => {
@@ -44,21 +46,34 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
         alarmKaynagi: e?.alarmKaynagi ?? null,
         degistiren: e === undefined ? null : adlar.get(e.degistirenKisiId) ?? null,
         degisti: e?.degisti ?? null,
+        sayacAdaylari: adaylar.filter((a) => a.cihazAdi === cihazAdi).map(({ cihazAdi: _c, ...a }) => a),
+        sayacOgesi: e?.sayacOgesi ?? null,
+        cokluSayac: cokluSayacMi(adaylar.filter((a) => a.cihazAdi === cihazAdi), e?.sayacOgesi ?? null),
       };
     }),
   };
 }
 
 export async function eslemeKaydet(
-  db: Db, kullanici: Kullanici, cihazAdi: string, govde: { makineId: number | null; cevrimdeParca: number; durusEsigiDk: number },
+  db: Db, kullanici: Kullanici, cihazAdi: string, govde: { makineId: number | null; cevrimdeParca: number; durusEsigiDk: number; sayacOgesi?: string | null | undefined },
 ): Promise<TezgahEslemeCevabi> {
-  if (await s.okumaGetir(db, cihazAdi) === null) throw bulunamadi('Tezgâh bulunamadı.');
+  const okuma = await s.okumaGetir(db, cihazAdi);
+  if (okuma === null) throw bulunamadi('Tezgâh bulunamadı.');
+  if (govde.sayacOgesi != null && !(await s.sayacAdaylariGetir(db)).some((a) => a.cihazAdi === cihazAdi && a.kimlik === govde.sayacOgesi)) {
+    throw dogrulama('Bu tezgâhta böyle bir parça sayacı yok.', 'sayacOgesi');
+  }
   if (govde.makineId !== null) {
     if (!(await coreMakineleri(db, { pasiflerDahil: false })).some((m) => m.id === govde.makineId)) throw dogrulama('Makine bulunamadı ya da pasif.', 'makineId');
     const baska = await s.makineninEslemesi(db, govde.makineId);
     if (baska !== null && baska !== cihazAdi) throw dogrulama(`Bu makine ${baska} tezgâhına eşli.`, 'makineId');
   }
-  await s.eslemeYaz(db, cihazAdi, govde, kullanici.id);
+  await s.eslemeYaz(db, cihazAdi, { ...govde, sayacOgesi: govde.sayacOgesi }, kullanici.id);
+  // Seçim değiştiyse yeni öğenin son okunan değeri hemen taban olur: yoksa taban, öğenin bir sonraki değişimini yutardı (bir çevrim).
+  // Zaman son okumanınkidir ki sayaç satırları okuma sırasında kalsın.
+  if (govde.sayacOgesi !== undefined) {
+    const { ozet, secim } = await sayacliOzet(db, cihazAdi, okuma.ogeler);
+    await sayacDegisiminiIsle(db, cihazAdi, ozet, okuma.ogeler, new Date(okuma.okundu), secim);
+  }
   return esleme(db);
 }
 
@@ -83,6 +98,7 @@ interface Cihaz {
   cevrimdeParca: number;
   durusEsigiDk: number;
   alarmKaynagi: AlarmKaynagi | null;
+  cokluSayac: boolean;
 }
 
 interface Baglam {
@@ -92,6 +108,8 @@ interface Baglam {
   isler: Map<string, IsAraligi[]>;
   sayimlar: Map<string, SayimAni[]>;
   artis: Map<string, Artis[]>;
+  // Sayaç öğesi değişim anları (4347 D3/D4).
+  kaynak: Map<string, number[]>;
   plan: Map<string, Aralik[] | null>;
   cizgi: Map<string, CizgiParcasi[]>;
   surumler: Map<string, ProgramSurumu[] | null>;
@@ -130,7 +148,7 @@ async function cihazlariOku(db: Db): Promise<Cihaz[]> {
   const makine = new Map(e.makineler.map((m) => [m.id, m]));
   return e.cihazlar.map((c) => ({
     cihazAdi: c.cihazAdi, kaynak: c.kaynak, makine: c.makineId === null ? null : makine.get(c.makineId) ?? null, cevrimdeParca: c.cevrimdeParca, durusEsigiDk: c.durusEsigiDk,
-    alarmKaynagi: c.alarmKaynagi,
+    alarmKaynagi: c.alarmKaynagi, cokluSayac: c.cokluSayac,
   }));
 }
 
@@ -145,11 +163,12 @@ async function baglamKur(db: Db, ad: DenemePenceresi, simdi: number): Promise<Ba
   const takvimler = makineIdleri.length === 0 ? new Map() : await calismaTakvimleri(db, makineIdleri.map((id) => ({ tur: 'makine' as const, id })),
     { baslangic: gunEkle(tesisGunu(aralik.bas), -1), bitis: gunEkle(tesisGunu(aralik.bit), 1) });
   const artisSatirlari = await s.sayacArtislari(db, adlar, new Date(aralik.bas), new Date(aralik.bit));
+  const sayilmayanlar = await sayilmayanProgramlar(db);
   const ornekler = await s.durumOrnekleri(db, adlar, new Date(aralik.bas), new Date(aralik.bit));
   const surumSatirlari = await s.programSurumleri(db, cihazlar.filter((c) => c.kaynak === 'lsv2').map((c) => c.cihazAdi));
   const baglam: Baglam = {
     pencere: { ad, baslangic: bas, bitis: bit }, aralik, cihazlar,
-    isler: new Map(), sayimlar: new Map(), artis: new Map(), plan: new Map(), cizgi: new Map(), surumler: new Map(), nc: new Map(),
+    isler: new Map(), sayimlar: new Map(), artis: new Map(), kaynak: new Map(), plan: new Map(), cizgi: new Map(), surumler: new Map(), nc: new Map(),
   };
   for (const c of cihazlar) {
     const id = c.makine?.id;
@@ -158,7 +177,9 @@ async function baglamKur(db: Db, ad: DenemePenceresi, simdi: number): Promise<Ba
       ilkParcaOnayi: i.ilkParcaOnayi === null ? null : ms(i.ilkParcaOnayi), cevrimdeParca: i.cevrimdeParca,
     })));
     baglam.sayimlar.set(c.cihazAdi, id === undefined ? [] : (sayimMap.get(id) ?? []).map(({ zaman, ...x }) => ({ zaman: ms(zaman), ...x })));
-    baglam.artis.set(c.cihazAdi, artislar(artisSatirlari.filter((a) => a.cihazAdi === c.cihazAdi).map((a) => ({ ...a, zaman: ms(a.zaman) }))));
+    const satirlar = artisSatirlari.filter((a) => a.cihazAdi === c.cihazAdi).map((a) => ({ ...a, zaman: ms(a.zaman) }));
+    baglam.artis.set(c.cihazAdi, artislar(satirlar, sayilmayanlar));
+    baglam.kaynak.set(c.cihazAdi, kaynakDegisimleri(satirlar));
     // Vardiyası tanımlanmamış makinenin planı yoktur (0 dakika değil, bilinmiyor).
     const t = id === undefined ? null : takvimler.get(`makine:${String(id)}`) ?? null;
     const takvim = t === null || t.vardiyaTanimli === false ? null : t;
@@ -175,6 +196,20 @@ const isSayimiOku = (b: Baglam, c: Cihaz): IsSayimi[] =>
   isSayimlari(b.isler.get(c.cihazAdi) ?? [], b.artis.get(c.cihazAdi) ?? [], b.sayimlar.get(c.cihazAdi) ?? [], c.cevrimdeParca, b.aralik, b.surumler.get(c.cihazAdi) ?? null,
     (i) => b.nc.get(ncAnahtari(i.parcaNo, i.op)) ?? []);
 
+// İşin standart çevrimi (saniye): terminal sayımlarının standart süresi (parça başı) × çevrimde parça; sayım yoksa tezgâhın gerçek
+// çevrimi (sayaç artışları arası ortanca); ikisi de yoksa null (donuk işareti çıkmaz).
+function isSayacUyarilari(b: Baglam, c: Cihaz, bas: number, bitis: number | null, cevrimdeParca: number): SayacUyarisi[] {
+  const bit = Math.min(bitis ?? b.aralik.bit, b.aralik.bit);
+  const ss = (b.sayimlar.get(c.cihazAdi) ?? []).filter((y) => y.zaman >= bas && y.zaman < bit);
+  const sureli = ss.reduce((t, y) => t + y.saglam - y.suresizSaglam, 0);
+  const cizgi = b.cizgi.get(c.cihazAdi) ?? [];
+  const artis = b.artis.get(c.cihazAdi) ?? [];
+  const standart = sureli > 0 ? (ss.reduce((t, y) => t + y.standartSaniye, 0) / sureli) * cevrimdeParca : gercekCevrim(artis, cizgi, c.durusEsigiDk).saniye;
+  return sayacUyarilari({
+    bas, bit, artis, kaynakDegisimleri: b.kaynak.get(c.cihazAdi) ?? [], calisma: cizgi.filter((p) => p.hal === 'calisiyor'), standartCevrimSn: standart,
+  });
+}
+
 export async function sayim(db: Db, ad: DenemePenceresi, simdi = Date.now()): Promise<TezgahSayimCevabi> {
   const b = await baglamKur(db, ad, simdi);
   const eksikler: string[] = [];
@@ -183,10 +218,11 @@ export async function sayim(db: Db, ad: DenemePenceresi, simdi = Date.now()): Pr
   return {
     pencere: b.pencere, eksikler,
     makineler: b.cihazlar.map((c) => ({
-      cihazAdi: c.cihazAdi, makine: c.makine, cevrimdeParca: c.cevrimdeParca,
+      cihazAdi: c.cihazAdi, makine: c.makine, cevrimdeParca: c.cevrimdeParca, cokluSayac: c.cokluSayac,
       isler: isSayimiOku(b, c).map(({ baslangic, bitis, uretimArtisSayisi: _u, ilkEslesme: _i, ...x }) => ({
         ...x, baslangic: iso(baslangic), bitis: bitis === null ? null : iso(bitis),
         farkYuzde: x.farkYuzde === null ? null : Math.round(x.farkYuzde * 10) / 10,
+        sayacUyarilari: isSayacUyarilari(b, c, baslangic, bitis, x.cevrimdeParca),
       })),
       programKullanimi: programKullanimi(b.isler.get(c.cihazAdi) ?? [], b.artis.get(c.cihazAdi) ?? [], b.aralik.bit)
         .map((p) => ({ ...p, ilk: iso(p.ilk), son: iso(p.son) })),

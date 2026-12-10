@@ -1,4 +1,5 @@
 import type { TezgahDurumu, TezgahKarsilastirmaAlani } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
+import { SAYILMAYAN_SAYAC_ALT_TURLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { XmlOgesi } from './xml.ts';
 
 // Okuma aralığı Sistem Ayarları'ndadır (5-60 sn, varsayılan 5). Servis başka sistemleri de besleyebilir: yineleme yok, art arda
@@ -136,6 +137,9 @@ const sayi = (m: string | null): number | null => {
 };
 
 const esit = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+// Probe tanımındaki tür büyük harf ve alt çizgiyle gelir (CONTROLLER_MODE_OVERRIDE), akıştaki öğe adı deve biçimindedir
+// (ControllerModeOverride); karşılaştırma ikisini de tanır (4347 benzeticisi bulgusu).
+export const turAnahtari = (tur: string): string => tur.replace(/_/g, '').toLowerCase();
 
 // Tür adı sürüme göre değişir (1.2: SpindleSpeed; sonrası RotaryVelocity). İlk dolu değer alınır.
 function ilk(ogeler: readonly TezgahOgesi[], turler: readonly string[], bilesen?: string): string | null {
@@ -177,6 +181,29 @@ export function ozetle(ogeler: readonly TezgahOgesi[]): TezgahOzeti {
     alarm,
   };
 }
+
+// Sayılacak sayaç (4347 D3). Seçili öğe akışta varsa o, yoksa hedef/kalan alt türü olmayan ilk PartCount sayılır (değeri boş olsa da:
+// değer geçici boşken başka sayaca atlamak kaynağı değiştirip artışı yitirirdi). eskiOge, öğe kimliği yazılmadan önceki satırların
+// kaynağıdır (eski kural: değeri dolu ilk PartCount); o satırdan sonraki okuma bununla karşılaştırılır.
+export interface SayacSecimi { oge: string | null; deger: number | null; eskiOge: string | null; coklu: boolean }
+export function sayacSec(ogeler: readonly TezgahOgesi[], b: { secili: string | null; atlanacak: readonly string[] }): SayacSecimi {
+  const sayaclar = ogeler.filter((o): o is TezgahOgesi & { kimlik: string } => o.kosul === null && o.kimlik !== null && turAnahtari(o.tur) === 'partcount');
+  const atla = new Set(b.atlanacak);
+  const sayilan = sayaclar.filter((o) => !atla.has(o.kimlik));
+  const eskiOge = sayaclar.find((o) => o.deger !== null)?.kimlik ?? null;
+  const secilen = (b.secili === null ? undefined : sayaclar.find((o) => o.kimlik === b.secili)) ?? sayilan[0];
+  // Kimliksiz akışta (dataItemId yok) eski kural sürer.
+  if (secilen === undefined) {
+    const eski = sayi(ilk(ogeler, ['PartCount']));
+    return { oge: null, deger: sayaclar.length === 0 && eski !== null ? Math.trunc(eski) : null, eskiOge, coklu: false };
+  }
+  const deger = sayi(secilen.deger);
+  return { oge: secilen.kimlik, deger: deger === null ? null : Math.trunc(deger), eskiOge, coklu: b.secili === null && sayilan.length > 1 };
+}
+
+// Eşleme ve sayım ekranındaki "birden çok sayaç, seçin" uyarısı: seçim yok ve hedef/kalan dışında birden çok PartCount var.
+export const cokluSayacMi = (adaylar: readonly { altTur: string | null }[], secili: string | null): boolean =>
+  secili === null && adaylar.filter((a) => !(SAYILMAYAN_SAYAC_ALT_TURLERI as readonly string[]).includes((a.altTur ?? '').toUpperCase())).length > 1;
 
 export interface SmartesDegerleri {
   durum: string;
@@ -897,9 +924,6 @@ const acikKapali = (d: string | null | undefined): boolean | null => {
   const t = (d ?? '').trim().toUpperCase();
   return t === 'ON' ? true : t === 'OFF' ? false : null;
 };
-// Probe tanımındaki tür büyük harf ve alt çizgiyle gelir (CONTROLLER_MODE_OVERRIDE), akıştaki öğe adı deve biçimindedir
-// (ControllerModeOverride); karşılaştırma ikisini de tanır (4347 benzeticisi bulgusu).
-const turAnahtari = (tur: string): string => tur.replace(/_/g, '').toLowerCase();
 export function sayacBaglami(ozet: Pick<TezgahOzeti, 'program' | 'mod'>, ogeler: readonly TezgahOgesi[], tanimlar: readonly { kimlik: string; tur: string; altTur: string | null }[]): SayacBaglami {
   const deger = (alt: string): boolean | null => {
     const kimlikler = new Set(tanimlar.filter((t) => turAnahtari(t.tur) === 'controllermodeoverride' && t.altTur === alt).map((t) => t.kimlik));

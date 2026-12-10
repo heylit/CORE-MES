@@ -1,3 +1,4 @@
+import type { SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { SahteAlan, SahteTezgah } from './sahte-mtconnect.ts';
 
 // Tezgâh benzeticisinin senaryoları (kart 4347). Cihaz, program ve iş adları uydurmadır (ORN-). Bir senaryo tezgâhın ilk hâlini, zamana
@@ -32,6 +33,8 @@ export interface BeklenenSayim {
   terminalFarki: number | null;
   // Doğrudan kipte terminale hiçbir şey girilmemişken kararı: "yok", "yaz N" ya da "bekle <neden>".
   dogrudan: string;
+  // Senaryonun tamamı tek iş sayıldığında iş satırındaki sayaç sağlığı işaretleri (D4; standart çevrim 60 sn).
+  uyarilar: SayacUyarisi[];
 }
 
 export interface Senaryo {
@@ -41,6 +44,8 @@ export interface Senaryo {
   tezgahlar: SahteTezgah[];
   adimlar: BenzeticiAdimi[];
   cevrimdeParca: number;
+  // "Sayılmayan programlar" ayarı (D4); senaryo koşarken Sistem Ayarları'na yazılır.
+  sayilmayanlar: readonly string[];
   // Gerçekte üretilen iyi ve hurda parça; operatör terminale bunu girer.
   terminal: { saglam: number; hurda: number };
   // Fark nedeni: bugünkü sayım gerçekten ayrışıyorsa zorunlu; ayrışmayan senaryoda okuyana not.
@@ -79,9 +84,9 @@ const alan = (saniye: number, alanlar: Partial<Record<SahteAlan, string | undefi
 const B01 = 'ORN-B01';
 const tezgah = (ek: Partial<SahteTezgah> = {}): SahteTezgah =>
   ({ ad: B01, calisma: 'READY', mod: 'AUTOMATIC', program: ORN_PROGRAM, sayac: '100', ...ek });
-const beklenen = (b: Omit<BeklenenSayim, 'tezgah' | 'denemeArtisi' | 'geriGitti' | 'baglantiYok'> & Partial<BeklenenSayim>): BeklenenSayim[] =>
-  [{ tezgah: B01, denemeArtisi: 0, geriGitti: false, baglantiYok: false, ...b }];
-const sade = { cevrimdeParca: 1, neden: null, eksik: null };
+const beklenen = (b: Omit<BeklenenSayim, 'tezgah' | 'denemeArtisi' | 'geriGitti' | 'baglantiYok' | 'uyarilar'> & Partial<BeklenenSayim>): BeklenenSayim[] =>
+  [{ tezgah: B01, denemeArtisi: 0, geriGitti: false, baglantiYok: false, uyarilar: [], ...b }];
+const sade = { cevrimdeParca: 1, sayilmayanlar: [], neden: null, eksik: null };
 
 const TASLAKLAR: readonly Senaryo[] = [
   {
@@ -100,17 +105,16 @@ const TASLAKLAR: readonly Senaryo[] = [
     ...sade, ad: 'donuk', baslik: 'Donuk sayaç (M kodu saymıyor)',
     aciklama: 'Beş çevrim çalışır ama sayaç artmaz: program M30 yerine M02 ile biter ya da sayma parametresi kapalıdır.',
     tezgahlar: [tezgah()], adimlar: sayacsizCevrimler(0, 10, 5, 60), terminal: { saglam: 5, hurda: 0 },
-    neden: 'Sayaç artmadığı için tezgâh adedi 0; operatörün girdiği 5 parça eksi fark olarak görünür.',
-    eksik: { dilim: 'D4', hedef: 'Otomatikte 3 × standart çevrim boyunca artış yoksa "Sayaç donuk" rozeti.' },
-    beklenen: beklenen({ uretimArtisi: 0, tezgahAdedi: 0, enBuyukArtis: 0, terminalFarki: -5, dogrudan: 'yok' }),
+    neden: 'Sayaç artmadığı için tezgâh adedi 0; operatörün girdiği 5 parça eksi fark olarak görünür. İş satırında "sayaç donuk" işareti (D4).',
+    beklenen: beklenen({ uretimArtisi: 0, tezgahAdedi: 0, enBuyukArtis: 0, terminalFarki: -5, dogrudan: 'yok', uyarilar: ['donuk'] }),
   },
   {
     ...sade, ad: 'm99', baslik: 'M99 döngüsü',
     aciklama: 'Program M99 ile kendini tekrarlar (çubuk sürücü); çalışma hiç durmaz, sayaç artmaz. Bazı kumandalar M99\'u parametreyle sayar; bu senaryo saymayanı gösterir.',
-    tezgahlar: [tezgah()], adimlar: [alan(10, { calisma: 'ACTIVE' })], terminal: { saglam: 5, hurda: 0 },
-    neden: 'Döngü bitmediği için sayaç artmaz; operatörün girdiği 5 parça eksi fark olarak görünür.',
-    eksik: { dilim: 'D4', hedef: 'Otomatikte 3 × standart çevrim boyunca artış yoksa "Sayaç donuk" rozeti.' },
-    beklenen: beklenen({ uretimArtisi: 0, tezgahAdedi: 0, enBuyukArtis: 0, terminalFarki: -5, dogrudan: 'yok' }),
+    // Takım değişimleri yalnız zamanı ilerletir (beş döngü × 70 sn).
+    tezgahlar: [tezgah()], adimlar: [alan(10, { calisma: 'ACTIVE' }), ...[1, 2, 3, 4, 5].map((n) => alan(10 + n * 70, { takim: String(n) }))], terminal: { saglam: 5, hurda: 0 },
+    neden: 'Döngü bitmediği için sayaç artmaz; operatörün girdiği 5 parça eksi fark olarak görünür. İş satırında "sayaç donuk" işareti (D4).',
+    beklenen: beklenen({ uretimArtisi: 0, tezgahAdedi: 0, enBuyukArtis: 0, terminalFarki: -5, dogrudan: 'yok', uyarilar: ['donuk'] }),
   },
   {
     ...sade, ad: 'cok-parcali', baslik: 'Çok parçalı çevrim', cevrimdeParca: 2,
@@ -133,17 +137,15 @@ const TASLAKLAR: readonly Senaryo[] = [
     tezgahlar: [tezgah()],
     adimlar: [...cevrimler(0, 10, 3, 60, 100), alan(220, { sayac: '0' }), alan(220, { calisma: 'ACTIVE' }), alan(220, { calisma: 'READY', sayac: '1' })],
     terminal: { saglam: 4, hurda: 0 },
-    neden: 'Sıfırlamadan sonraki ilk değer 1: o parça artış olarak görünmez (kayıp olası).',
-    eksik: { dilim: 'D4', hedef: 'Sıfırlama sonrası ilk değer sıfırdan büyükse "Kayıp olası" rozeti.' },
-    beklenen: beklenen({ uretimArtisi: 3, geriGitti: true, tezgahAdedi: 3, enBuyukArtis: 1, terminalFarki: null, dogrudan: 'bekle sayac-sifirlandi' }),
+    neden: 'Sıfırlamadan sonraki ilk değer 1: o parça artış olarak görünmez. İş satırında "sıfırlamada kayıp olası" işareti (D4).',
+    beklenen: beklenen({ uretimArtisi: 3, geriGitti: true, tezgahAdedi: 3, enBuyukArtis: 1, terminalFarki: null, dogrudan: 'bekle sayac-sifirlandi', uyarilar: ['kayip-olasi'] }),
   },
   {
     ...sade, ad: 'elle-sicrama', baslik: 'Elle sıçrama > 20 çevrim',
     aciklama: 'İki çevrimden sonra sayaç elle 150 yapılır (kip otomatikte kalır).',
     tezgahlar: [tezgah()], adimlar: [...cevrimler(0, 10, 2, 60, 100), alan(160, { sayac: '150' })], terminal: { saglam: 2, hurda: 0 },
-    neden: 'Elle girilen 48 artış üretim sayılır; Doğrudan kip 20 çevrimden büyük farkı insana bırakır.',
-    eksik: { dilim: 'D4', hedef: 'Tek okumada 20 çevrimden büyük artışta "Sıçrama" rozeti.' },
-    beklenen: beklenen({ uretimArtisi: 50, tezgahAdedi: 50, enBuyukArtis: 48, terminalFarki: 48, dogrudan: 'bekle buyuk-fark' }),
+    neden: 'Elle girilen 48 artış üretim sayılır; Doğrudan kip 20 çevrimden büyük farkı insana bırakır. İş satırında "büyük sıçrama" işareti (D4).',
+    beklenen: beklenen({ uretimArtisi: 50, tezgahAdedi: 50, enBuyukArtis: 48, terminalFarki: 48, dogrudan: 'bekle buyuk-fark', uyarilar: ['sicrama'] }),
   },
   {
     ...sade, ad: 'deneme-kesimi', baslik: 'Deneme kesimi (ilk parça öncesi)',
@@ -166,22 +168,20 @@ const TASLAKLAR: readonly Senaryo[] = [
     beklenen: beklenen({ uretimArtisi: 3, denemeArtisi: 2, tezgahAdedi: 3, enBuyukArtis: 1, terminalFarki: 0, dogrudan: 'yaz 3' }),
   },
   {
-    ...sade, ad: 'isinma', baslik: 'Isınma programı',
-    aciklama: 'Vardiya başında ısınma programı otomatikte koşar ve M30 ile sayacı bir artırır; sonra dört üretim çevrimi.',
+    ...sade, ad: 'isinma', baslik: 'Isınma programı', sayilmayanlar: [ORN_ISINMA],
+    aciklama: 'Vardiya başında ısınma programı otomatikte koşar ve M30 ile sayacı bir artırır; sonra dört üretim çevrimi. Program "Sayılmayan programlar" ayarındadır.',
     tezgahlar: [tezgah({ program: ORN_ISINMA })],
     adimlar: [...cevrimler(0, 10, 1, 60, 100), alan(75, { program: ORN_PROGRAM }), ...cevrimler(0, 80, 4, 60, 101)],
     terminal: { saglam: 4, hurda: 0 },
-    neden: 'Isınma programının artışı üretim sayılır: tezgâh adedi bir fazla.',
-    eksik: { dilim: 'D4', hedef: '"Sayılmayan programlar" ayarındaki program deneme sayılır; Onayla ve Doğrudan aynı.' },
-    beklenen: beklenen({ uretimArtisi: 5, tezgahAdedi: 5, enBuyukArtis: 1, terminalFarki: 1, dogrudan: 'yaz 5' }),
+    neden: 'D4 öncesi ısınma artışı üretim sayılırdı (tezgâh adedi bir fazla); ayardaki program artık deneme sayılır, iş satırında "ısınma programı" işareti.',
+    beklenen: beklenen({ uretimArtisi: 4, denemeArtisi: 1, tezgahAdedi: 4, enBuyukArtis: 1, terminalFarki: 0, dogrudan: 'yaz 4', uyarilar: ['isinma'] }),
   },
   {
     ...sade, ad: 'iki-sayac', baslik: 'İki PartCount (hedef alt türü önde)',
     aciklama: 'Kumanda hedef adedi (TARGET, 500) ve asıl sayacı ayrı PartCount öğesi olarak verir; hedef önce gelir. İki yollu tezgâhta da iki sayaç olur.',
     tezgahlar: [tezgah({ hedefSayac: '500' })], adimlar: cevrimler(0, 10, 5, 60, 100), terminal: { saglam: 5, hurda: 0 },
-    neden: 'Bugün ilk PartCount okunur: hedef adedi (500) hiç değişmez, artış görünmez.',
-    eksik: { dilim: 'D3', hedef: 'TARGET/REMAINING atlanır; birden çok sayaçta eşlemede "Sayılacak sayaç" seçilir.' },
-    beklenen: beklenen({ uretimArtisi: 0, tezgahAdedi: 0, enBuyukArtis: 0, terminalFarki: -5, dogrudan: 'yok' }),
+    neden: 'D3 öncesi ilk PartCount (hedef 500) okunurdu, artış görünmezdi; artık hedef/kalan alt türü atlanır. Birden çok asıl sayaçta eşlemede "Sayılacak sayaç" seçilir.',
+    beklenen: beklenen({ uretimArtisi: 5, tezgahAdedi: 5, enBuyukArtis: 1, terminalFarki: 0, dogrudan: 'yaz 5' }),
   },
   {
     ...sade, ad: 'ajan-yeniden-basla', baslik: 'Ajan yeniden başladı',

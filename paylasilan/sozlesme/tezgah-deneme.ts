@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -28,6 +28,11 @@ export const tezgahEslemeCevabi = z.object({
     alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable(),
     degistiren: z.string().nullable(),
     degisti: zamanSemasi.nullable(),
+    // 4347 D3: probe'daki PartCount öğeleri ve sayılacak olarak seçilen (null: ilk sayaç; hedef/kalan alt türü atlanır).
+    sayacAdaylari: z.array(z.object({ kimlik: z.string(), altTur: z.string().nullable(), bilesen: z.string().nullable() })),
+    sayacOgesi: z.string().nullable(),
+    // Seçim yok ve hedef/kalan dışında birden çok sayaç var.
+    cokluSayac: z.boolean(),
   })),
 });
 export type TezgahEslemeCevabi = z.output<typeof tezgahEslemeCevabi>;
@@ -35,6 +40,8 @@ export const tezgahEslemeGovdesi = z.object({
   makineId: z.number().int().positive().nullable(),
   cevrimdeParca: z.number().int().min(1).max(1000),
   durusEsigiDk: z.number().int().min(1).max(240),
+  // 4347 D3: verilmezse kayıtlı seçim korunur; null ilk sayaçtır. Öğe tezgâhın sayaç adaylarından biri olmalıdır.
+  sayacOgesi: z.string().min(1).max(100).nullable().optional(),
 });
 // Alarmı okunamayan tezgâhta geçişte alarmın alınacağı kaynak (4128); null seçimi kaldırır.
 export const tezgahAlarmKaynagiGovdesi = z.object({ alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable() });
@@ -47,6 +54,8 @@ export const tezgahSayimCevabi = z.object({
     cihazAdi: z.string(),
     makine: makineSemasi,
     cevrimdeParca: z.number().int(),
+    // 4347 D3: tezgâh birden çok parça sayacı gönderiyor ve sayılacak olan seçilmedi (ilk sayaç sayılıyor).
+    cokluSayac: z.boolean(),
     isler: z.array(z.object({
       // Terminaldeki makine kullanım aralığı; iş bilgisi (iş emri, OP, parça) başka modülden gelmezse null.
       baslangic: zamanSemasi,
@@ -78,6 +87,8 @@ export const tezgahSayimCevabi = z.object({
       programDegisti: z.boolean().nullable(),
       // Geçiş açık olsaydı operatöre öneri olarak düşecek adet; hiçbir yere yazılmaz.
       golgeOneri: z.number().int().nullable(),
+      // 4347 D4: sayaç sağlığı işaretleri (yalnız gösterim): donuk, büyük sıçrama, ısınma programı, sıfırlamada kayıp olası, kaynak değişti.
+      sayacUyarilari: z.array(z.enum(SAYAC_UYARILARI)),
     })),
     // Makinede pencerede sayaç artışı görülen programlar; isEmirleri boşsa program hiçbir işe bağlanmadı.
     programKullanimi: z.array(z.object({

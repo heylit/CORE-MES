@@ -209,3 +209,8 @@
 .tc-tzb-mt-bekleme { display: flex; flex-direction: column; align-items: center; gap: var(--b-2); }
 /* Kadranın altındaki iki gösterge: iki uca yaslı, sığmazsa alt alta (büyük yazıda birbirine değmez). */
 .tc-tzb-mt-kadran-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2) var(--b-4); width: 100%; }
+/* 4347: bölüm başı sayaç uyarısı; dar ekranda sarar, simge ilk satırda kalır. */
+.tc-tzb-uyari-not { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); overflow-wrap: anywhere; min-width: 0; }
+.tc-tzb-uyari-not > svg { flex-shrink: 0; }
+/* 4347: sayaç sağlığı işareti; telefonda okunur, uzun etiket sarar. */
+.tc-tzb-isaret { font-size: var(--yazi-s); font-weight: 600; white-space: normal; }

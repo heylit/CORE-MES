@@ -4,11 +4,11 @@ import type { Lsv2Makinesi } from './ayar.ts';
 import {
   ARALIK_AYARI, diziyiDurumaCevir, durumdanDiziye, etkinAralikMs, gecmisiBosalt, gecmisiSuz, LSV2_KATEGORILERI, LSV2_OKUMA_AYARI, LSV2_PLC_SAYACI_AYARI,
   LSV2_SEYREK_ARALIK_AYARI, LSV2_SEYREK_OKUMA_AYARI, lsv2AlanTanimlari, lsv2Degisenler, lsv2Durumu, lsv2GecmisteYok, lsv2Ogeleri, lsv2TanimImzasi, lsv2TaniMetni,
-  OKUMA_AYARI, ozetle, sayaciArttir, seyrekAralikMs, takimDegisenleri, VARSAYILAN_ARALIK_SN,
+  OKUMA_AYARI, sayaciArttir, seyrekAralikMs, takimDegisenleri, VARSAYILAN_ARALIK_SN,
 } from './kurallar.ts';
 import type { GecmisOgeDurumu, Lsv2Okumasi, Lsv2Uyarisi, SuzulecekOge, TezgahOgeleriHaritasi, TezgahOgesi } from './kurallar.ts';
 import type { Lsv2Istemcisi, Lsv2OkumaSecenegi, Lsv2Sonucu } from './lsv2.ts';
-import { alarmOlaylariniIsle, sayacDegisiminiIsle, lsv2ListesiOku, temizlikTuru } from './servis.ts';
+import { alarmOlaylariniIsle, sayacDegisiminiIsle, sayacliOzet, lsv2ListesiOku, temizlikTuru } from './servis.ts';
 import type { TurBellegi } from './servis.ts';
 import * as s from './sorgular.ts';
 
@@ -176,11 +176,11 @@ async function isle(db: Db, cihazAdi: string, mb: Lsv2MakineBellegi, r: Lsv2Sonu
   if (!okundu && kayitli !== null && degisen.length === 0) return bos;
   const durum = lsv2Durumu(onceki, yeni, okundu);
   const ogeler = durumdanDiziye(durum);
-  const ozet = ozetle(ogeler);
+  const { ozet, secim } = await sayacliOzet(db, cihazAdi, ogeler);
   if ((await s.oncekiDurum(db, cihazAdi)) !== ozet.durum) await s.ornekYaz(db, cihazAdi, zaman, ozet.durum, ozet.sayac);
   await s.okumaYaz(db, cihazAdi, ozet, ogeler, zaman);
   await alarmOlaylariniIsle(db, cihazAdi, ogeler, zaman);
-  await sayacDegisiminiIsle(db, cihazAdi, ozet, ogeler, zaman);
+  await sayacDegisiminiIsle(db, cihazAdi, ozet, ogeler, zaman, secim);
   // Geçmişe EVENT ve CONDITION yalnız değişince, SAMPLE her okumada süzgeçten geçerek gider.
   const adaylar: SuzulecekOge[] = [];
   const degisenKimlik = new Set(degisen.map((d) => d.kimlik));
