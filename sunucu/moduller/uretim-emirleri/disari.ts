@@ -737,7 +737,7 @@ export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKay
 export interface AdimUretimBilgisi {
   uretimEmriId: number;
   opNo: number;
-  // Emirde bu adımdan önceki adımlar, sırayla; ilk adımda boş.
+  // Emirde bu adımdan önceki adımlar, sırayla; ilk adımda boş. Dış kontrol adımları yoktur: parça fasonun hâlinde sürer (4368).
   oncekiOpNolari: number[];
   // 1348 a: dallı emirde adımın öncülleri (op no, sırayla; boş: dal başı); 1248 öncesi emirde null (sıra kuralı geçerli).
   onculOpNolari: number[] | null;
