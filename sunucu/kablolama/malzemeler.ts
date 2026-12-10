@@ -10,9 +10,9 @@ import { malzemeKartiIzleri as markalamaKartIzleri } from '../moduller/markalama
 import { malzemeKartiIzleri as planKartIzleri } from '../moduller/plan/disari.ts';
 import * as receteRota from '../moduller/recete-rota/disari.ts';
 import { durumRevizyonlari, malzemeKartiIzleri as rotaKartIzleri, malzemeKartiKullanimi as rotaKartKullanimi } from '../moduller/rota/disari.ts';
-import { malzemeKartiIzleri as satinAlmaKartIzleri } from '../moduller/satin-alma/disari.ts';
+import { malzemeKartiIzleri as satinAlmaKartIzleri, malzemeKartiKullanimi as satinAlmaKartKullanimi } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
-import { malzemeKartiIzleri as siparisKartIzleri } from '../moduller/siparisler/disari.ts';
+import { malzemeKartiIzleri as siparisKartIzleri, malzemeKartiKullanimi as siparisKartKullanimi } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
@@ -52,6 +52,7 @@ export const KART_IZI_KAYNAKLARI = {
 // Anahtarlar kart izlerindeki modül adlarıdır (testle denetlenir): okuyucunun kapsamadığı izler o adla "diğer kayıtlar"a girer.
 export const KART_KULLANIMI_OKUYUCULARI = {
   'Rota': rotaKartKullanimi, 'Reçete-rota': receteRota.malzemeKartiKullanimi, 'Üretim emirleri': uretimEmirleri.malzemeKartiKullanimi,
+  'Stok': stok.malzemeKartiKullanimi, 'Satın alma': satinAlmaKartKullanimi, 'Siparişler': siparisKartKullanimi,
 };
 
 // `malzemeler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.

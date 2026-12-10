@@ -1181,6 +1181,22 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
   );
 }
 
+// 4359: silinemeyen kartı kullanan satış siparişleri ve teklifler; sayı ve en yeni 3 kayıt (yalnız okuma).
+export async function kartSiparisKullanimi(db: Db, kartNo: number): Promise<{ siparisAdet: number; siparisler: { id: number; no: string }[]; teklifAdet: number; teklifler: { id: number; no: string }[] }> {
+  const r = await db.tek<{ siparisAdet: number; siparisler: { id: number; no: string }[]; teklifAdet: number; teklifler: { id: number; no: string }[] }>(
+    `WITH s AS (SELECT DISTINCT siparis_id AS id FROM siparisler_siparis_satiri WHERE malzeme_no = $1),
+          t AS (SELECT DISTINCT teklif_id AS id FROM siparisler_teklif_satiri WHERE malzeme_no = $1)
+     SELECT (SELECT count(*)::int FROM s) AS "siparisAdet",
+            COALESCE((SELECT json_agg(json_build_object('id', x.id, 'no', x.no) ORDER BY x.id DESC)
+                        FROM (SELECT o.id, o.no FROM siparisler_siparis o JOIN s ON s.id = o.id ORDER BY o.id DESC LIMIT 3) x), '[]'::json) AS siparisler,
+            (SELECT count(*)::int FROM t) AS "teklifAdet",
+            COALESCE((SELECT json_agg(json_build_object('id', x.id, 'no', x.no) ORDER BY x.id DESC)
+                        FROM (SELECT o.id, o.no FROM siparisler_teklif o JOIN t ON t.id = o.id ORDER BY o.id DESC LIMIT 3) x), '[]'::json) AS teklifler`,
+    [kartNo],
+  );
+  return r ?? { siparisAdet: 0, siparisler: [], teklifAdet: 0, teklifler: [] };
+}
+
 // ---- Teklif formu (3245 d) ----
 export interface TeklifFormuSablonSatiri { id: number; ad: string; dil: 'tr' | 'en'; varsayilan: boolean; icerik: unknown; surum: number }
 const SABLON_SUTUNLARI = 'id, ad, dil, varsayilan, icerik, surum';

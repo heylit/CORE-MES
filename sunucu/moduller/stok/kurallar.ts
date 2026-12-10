@@ -6,6 +6,7 @@ import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FABRIKA_GENELI_ALAN_TURLERI, HARITA_ALAN_TURLERI, type HaritaAlanTuru } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import type { LotSirasi } from '#paylasilan/sozlesme/stok.ts';
+import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 
 // ---- Miktar: numeric(14,3) metni binde tam sayıya çevrilir; ondalık hata payı olmaz ------------------------------
 const MIKTAR = /^(-)?(\d+)(?:\.(\d{1,3}))?$/;
@@ -2060,3 +2061,6 @@ export function rezervePaylari(miktar: bigint, agirliklar: readonly number[], ta
   paylar[son] = paylar[son]! + miktar - paylar.reduce((t, p) => t + p, 0n);
   return paylar;
 }
+
+// 4359: malzemenin stok ayrıntısını açan ucun yetkisi (uclar.ts GET /stok/malzemeler/:id; testle eşit tutulur).
+export const STOK_OKUMA_ISLEMLERI = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
