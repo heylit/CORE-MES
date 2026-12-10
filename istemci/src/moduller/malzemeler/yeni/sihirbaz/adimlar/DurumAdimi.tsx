@@ -32,7 +32,7 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const standart = standartTercihi(d);
   const [ara, araYaz] = useState('');
   const [acikListe, acikListeYaz] = useState<ReadonlySet<string>>(new Set());
-  const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari), [b.ortam.malzemeAyari]);
+  const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari, d.grade), [b.ortam.malzemeAyari, d.grade]);
   const f = d.fam ? aileler(b)[d.fam] : undefined;
   if (!f) return <p className="tc-my-bos">Önce bir malzeme ailesi seç.</p>;
   const c = d.fam && d.cls ? f.classes[d.cls] : undefined;

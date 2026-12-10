@@ -7,7 +7,7 @@ import { newDraft } from './taslak.ts';
 import { optStatus } from './uyumluluk.ts';
 
 const sinif = (k: string) => FAMS.metal!.classes[k]!;
-const taslak = (cls: string, grade: string, form: string | null) => ({ ...newDraft(), fam: 'metal', cls, grade, form });
+const taslak = (cls: string, grade: string, form: string | null, standart: 'astm' | 'en' = 'en') => ({ ...newDraft(), fam: 'metal', cls, grade, form, standart });
 
 afterEach(() => { malzemeAyarUygula(MA_BOS()); });
 
@@ -85,6 +85,38 @@ describe('3436: yeni kartta standart kendiliğinden seçilir', () => {
     standartlariDoldur(d, { cls: 'aluminyum', form: 'cubuk', grade: '6082' });
     expect(d.opts['mekstd']).toBe('EN 754-2');
     expect(optStatus('mekstd', 'EN 754-2', d).s).toBe('no');
+  });
+
+  test('4356: kaldırılan standart seçimi yeniden doldurulmaz; bağlam değişse de boş kalır', () => {
+    const d = standartlariDoldur(taslak('aluminyum', '6082', 'cubuk'));
+    d.opts['kimstd'] = '';
+    d.opts['mekstd'] = '';
+    standartlariDoldur(d, { cls: 'aluminyum', form: 'cubuk', grade: '6082', standart: 'en' });
+    expect(d.opts['kimstd']).toBe('');
+    expect(d.opts['mekstd']).toBe('');
+    d.form = 'levha';
+    standartlariDoldur(d, { cls: 'aluminyum', form: 'cubuk', grade: '6082', standart: 'en' });
+    expect(d.opts['mekstd']).toBe('');
+  });
+
+  test('4356: varsayılan standart kartın seçtiği tarafa göre (17-4PH: ASTM A564 ya da EN 10088)', () => {
+    const astm = standartlariDoldur(taslak('paslanmaz', '174PH', 'cubuk', 'astm'));
+    expect(astm.opts['kimstd']).toBe('ASTM A564/A564M');
+    expect(astm.opts['mekstd']).toBe('ASTM A564/A564M');
+    expect(optStatus('mekstd', 'ASTM A564/A564M', astm).s).toBe('rec');
+    const en = standartlariDoldur(taslak('paslanmaz', '174PH', 'cubuk', 'en'));
+    expect(en.opts['kimstd']).toBe('EN 10088-1');
+    expect(en.opts['mekstd']).toBe('EN 10088-3');
+  });
+
+  test('4356: standart ASTM\'den EN\'e geçince kendiliğinden seçilenler değişir, elle seçilen kalır', () => {
+    const d = standartlariDoldur(taslak('islah', '42CRMO4', 'cubuk', 'astm'));
+    expect(d.opts['kimstd']).toBe('ASTM A29/A29M');
+    d.opts['mekstd'] = 'ASTM A322';
+    d.standart = 'en';
+    standartlariDoldur(d, { cls: 'islah', form: 'cubuk', grade: '42CRMO4', standart: 'astm' });
+    expect(d.opts['kimstd']).toBe('EN ISO 683-2');
+    expect(d.opts['mekstd']).toBe('ASTM A322');
   });
 
   test('kayıtlı kart (id) ve metal dışı aile değişmez', () => {

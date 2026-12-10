@@ -2,6 +2,8 @@ import { CAST, CFORM, CLS_BASE, D, DIMRULES, FAMS, FORMS, GA, GFORM, NO, R, REC,
 import { renderWizard, toast } from './ortam.ts';
 import { clsOfGrade, saveDraft } from './taslak.ts';
 import { compatIssues } from './turler.ts';
+import { standartTercihi } from '../../standart-adlari.ts';
+import type { Standart } from '../../standart-adlari.ts';
 import type { Taslak } from './tipler.ts';
 import { isNum } from './yardimcilar.ts';
 
@@ -19,6 +21,8 @@ export interface UyumBaglami {
   steel: boolean;
   cast: boolean;
   custom: boolean;
+  // 4356: kartın seçtiği standart (ASTM / EN); varsayılan standart önerisi buna göre.
+  standart: Standart | null;
 }
 // R tablosundaki seçenek kuralı.
 export type UyumKurali = (v: string, c: UyumBaglami) => UyumDurumu | null;
@@ -49,7 +53,7 @@ export function A(a: string[] | null, r?: string[]): IzinliSecenek { return ({ a
 export function ctxOf(d: Taslak = D): UyumBaglami {
     const cls0 = clsKeyFor(d), cls = (cls0 && CLS_BASE[cls0]) || cls0;
     return { fam: d.fam, cls, g: d.grade, form: d.form, o: d.opts || {}, t: (d.dims && isNum(d.dims.t)) ? d.dims.t : null,
-        cls0, steel: d.fam === 'metal' && STEEL_CLS.has(cls), cast: CAST.has(d.grade), custom: d.grade === '__ozel' };
+        cls0, steel: d.fam === 'metal' && STEEL_CLS.has(cls), cast: CAST.has(d.grade), custom: d.grade === '__ozel', standart: standartTercihi(d as unknown as { readonly [k: string]: unknown }) };
 }
 export function optStatus(k: string, v: string, d: Taslak = D): UyumDurumu {
     if (!d.fam || d.fam === 'diger')

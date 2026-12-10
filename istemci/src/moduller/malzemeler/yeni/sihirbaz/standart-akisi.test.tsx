@@ -8,6 +8,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 const adim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
 const dugme = (bas: string) => screen.getAllByRole('button').find((b) => b.textContent?.trim().startsWith(bas))!;
 const secili = (ad: string) => within(screen.getByRole('radiogroup', { name: ad })).queryAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? null;
+// 4356: kartın standardı (ASTM / EN) kendiliğinden seçilen kimyasal ve mekanik standardı belirler; yeni kart ASTM ile açılır.
+const standartSec = (x: 'ASTM' | 'EN') => { fireEvent.click(within(screen.getByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).getByRole('button', { name: x })); };
 const ozet = async () => {
   adim(/Kondisyon, üretim, yüzey/);
   await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
@@ -20,6 +22,7 @@ describe('3436 boş yeni kartta standartlar', () => {
     yeniEkranAc('/malzemeler/yeni');
     await screen.findByRole('heading', { name: 'Tür ve aile' });
     fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('EN');
     adim(/Kalite ve standart/);
     fireEvent.click(await screen.findByRole('button', { name: /^Alüminyum \(dövme \/ hadde\)/ }));
     fireEvent.click(dugme('EN AW-6082'));
@@ -36,6 +39,7 @@ describe('3436 boş yeni kartta standartlar', () => {
     yeniEkranAc('/malzemeler/yeni');
     await screen.findByRole('heading', { name: 'Tür ve aile' });
     fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('EN');
     adim(/Kalite ve standart/);
     fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
     fireEvent.click(dugme('C45'));
@@ -45,6 +49,28 @@ describe('3436 boş yeni kartta standartlar', () => {
     adim(/Kalite ve standart/);
     fireEvent.click(dugme('42CrMo4'));
     expect(await ozet()).toEqual({ kim: 'EN ISO 683-2', mek: 'EN ISO 683-2' });
+  });
+
+  test('4356: ASTM seçili kartta standartlar ASTM tarafından gelir; seçim kaldırılınca boş kalır, EN\'e geçince EN gelir', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('ASTM');
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
+    fireEvent.click(dugme('42CrMo4'));
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Yuvarlak çubuk'));
+    const once = await ozet();
+    expect(once.kim).toBe('ASTM A29/A29M');
+    expect(once.mek?.startsWith('ASTM') || once.mek?.startsWith('AMS')).toBe(true);
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Kimyasal kompozisyon' })).getByRole('radio', { name: 'ASTM A29/A29M' }));
+    expect(secili('Kimyasal kompozisyon')).toBeNull();
+    adim(/Form, ölçü, tolerans/);
+    expect((await ozet()).kim).toBeNull();
+    standartSec('EN');
+    expect(await ozet()).toEqual({ kim: null, mek: 'EN ISO 683-2' });
   });
 
   test('"Uyumsuz seçimleri kaldır" forma uymayan elle seçilmiş mekanik standardı formun standardıyla değiştirir', async () => {
@@ -66,6 +92,7 @@ describe('3436 boş yeni kartta standartlar', () => {
     yeniEkranAc('/malzemeler/yeni');
     await screen.findByRole('heading', { name: 'Tür ve aile' });
     fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('EN');
     adim(/Kalite ve standart/);
     fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
     fireEvent.click(dugme('C45'));
@@ -87,6 +114,7 @@ describe('3436 boş yeni kartta standartlar', () => {
     yeniEkranAc('/malzemeler/yeni');
     await screen.findByRole('heading', { name: 'Tür ve aile' });
     fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('EN');
     adim(/Kalite ve standart/);
     fireEvent.click(await screen.findByRole('button', { name: /^Alüminyum \(dövme \/ hadde\)/ }));
     fireEvent.click(dugme('EN AW-6082'));

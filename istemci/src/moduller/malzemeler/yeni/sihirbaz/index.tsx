@@ -82,7 +82,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   bRef.current = b;
   const degistir = useCallback((fn: Degistirici) => {
     hamDegistir((t) => {
-      const once = { cls: t.cls, form: t.form, grade: t.grade };
+      const once = { cls: t.cls, form: t.form, grade: t.grade, standart: standartTercihi(t) };
       fn(t);
       t.opts = K.standartlariDoldur(t, once, bRef.current).opts;
     });
@@ -166,7 +166,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
       secimYaz({ kaliteArama: '' });
       sonaKoy(fam, y.cls, kod);
       if (!y.id) y = K.varsayilanlariUygula(y, b);
-      y = K.standartlariDoldur(y, { cls: d.cls, form: d.form, grade: d.grade }, b);
+      y = K.standartlariDoldur(y, { cls: d.cls, form: d.form, grade: d.grade, standart: standartTercihi(d) }, b);
     }
     yenisiniKur(y, gidilen);
     if (kod === '__ozel') odakla('tc-my-ozel-ad');

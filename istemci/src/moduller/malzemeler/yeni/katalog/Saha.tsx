@@ -43,7 +43,7 @@ export function QrPenceresi({ kartlar, b, kapat, bulundu }: {
 // Prototipin sahaAc'ı: atölyede telefonla okunan kartın kısa bilgisi.
 // Durum kartın seçtiği standartla gösterilir (2117-1 b).
 export function sahaSatirlari(x: KartKaydi, b: KuralBaglami): [string, string][] {
-  const adlar = standartAdlari(b.ortam.malzemeAyari);
+  const adlar = standartAdlari(b.ortam.malzemeAyari, x.grade);
   const standart = standartTercihi(x);
   const etiket = (v: unknown) => (typeof v === 'string' && v ? standartEtiketi(v, adlar, standart) : v);
   const sat: [string, string][] = [];

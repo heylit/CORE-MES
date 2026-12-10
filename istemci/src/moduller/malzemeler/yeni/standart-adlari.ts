@@ -128,9 +128,9 @@ export const TABAN_STANDART_ADLARI: StandartAdlari = {
   'Çökelme sertleştirilmiş (H1000)': { astm: 'H1000' },
   'Çökelme sertleştirilmiş (H1050)': { astm: 'H1050' },
   'Çökelme sertleştirilmiş (H1075)': { astm: 'H1075' },
-  'Çökelme sertleştirilmiş (H1100)': { astm: 'H1100' },
+  'Çökelme sertleştirilmiş (H1100)': { astm: 'H1100', en: '+P960' },
   'Çökelme sertleştirilmiş (H1150D)': { astm: 'H1150D' },
-  'Çökelme sertleştirilmiş (H1150M)': { astm: 'H1150M' },
+  'Çökelme sertleştirilmiş (H1150M)': { astm: 'H1150M', en: '+P800' },
   'Çökelme sertleştirilmiş (TH1050)': { astm: 'TH1050' },
   'Çökelme sertleştirilmiş (RH950)': { astm: 'RH950' },
   'Çökelme sertleştirilmiş (CH900)': { astm: 'CH900' },
@@ -215,6 +215,16 @@ export const TABAN_STANDART_ADLARI: StandartAdlari = {
   'Kataforez (KTL)': { astm: 'E-coat (KTL)' },
 };
 
+// 4355: aynı değerin standart adı kaliteye göre değişebilir. Çökelme sertleşen paslanmazda (ASTM A564/A693/A705) çözeltiye alınmış hâlin
+// adı "Condition A"dır; östenitik paslanmazda (ASTM A484/A276) "solution annealed". EN 10088 iki durumda da +AT yazar. Kart değeri değişmez.
+// Sıra: taban < kalite < ayar (yöneticinin Ayarlar'daki düzeltmesi kazanır).
+export const KALITE_STANDART_ADLARI: Readonly<Record<string, StandartAdlari>> = {
+  '174PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
+  '155PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
+  '138MO': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
+  '177PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
+};
+
 const AD_SINIRI = 40;
 
 // 2117-1 b: standart kartın kaydındadır (`kayit.standart`). 3633: kartın standardı elle seçilmiş ya da yeni kartla birlikte yazılmış mı. Alanı olmayan eski kartta null: standarda bağlı yeni kurallar
@@ -273,8 +283,9 @@ export function ayardakiStandartAdlari(ayar: { [k: string]: unknown } | null | u
   return out;
 }
 
-export function standartAdlari(ayar: { [k: string]: unknown } | null | undefined): StandartAdlari {
-  return { ...TABAN_STANDART_ADLARI, ...ayardakiStandartAdlari(ayar) };
+export function standartAdlari(ayar: { [k: string]: unknown } | null | undefined, kalite?: string | null): StandartAdlari {
+  const k = kalite ? KALITE_STANDART_ADLARI[kalite] : undefined;
+  return { ...TABAN_STANDART_ADLARI, ...k, ...ayardakiStandartAdlari(ayar) };
 }
 
 // 3633: standardı seçilmiş kartta yalnız seçili standardın adı görünür ("H1025"); seçili tarafın adı yoksa öteki ad, hiç yoksa değerin kendisi.
@@ -340,6 +351,11 @@ export function aramaMetinleri(degerler: readonly unknown[], adlar: StandartAdla
     const a = adlar[d];
     if (a?.astm) out.push(a.astm);
     if (a?.en) out.push(a.en);
+    // Kaliteye özgü ad ("Condition A") da bulunsun; katalog araması kart başına kaliteyi bilmez.
+    for (const k of Object.values(KALITE_STANDART_ADLARI)) {
+      const x = k[d]?.astm;
+      if (x && !out.includes(x)) out.push(x);
+    }
   }
   return out;
 }
