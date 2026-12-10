@@ -185,6 +185,21 @@ describe('plan: adımdan sonraki bekleme sunucu çözümünde (4366 a)', () => {
       assert.equal(await ardil({}), '2026-10-19T05:00:00.000Z');
     });
   }
+  // D3: iş emrinde elle değişen bekleme (opYer.bekleme, dk; null = yok) rotadakinin yerine geçer; 360 ile '360.0000' aynıdır.
+  for (const kip of ['sabit', 'yeni'] as const) {
+    test(`${kip}: emirdeki bekleme rotadakinin yerine geçer; boş bekleme yok demektir; aynı değer sonucu değiştirmez`, async () => {
+      const ardil = async (bekleme: unknown) => {
+        const opYer = bekleme === undefined ? {} : { '1|root|1': { stationId: '10', setup: 0, cycle: 15, bekleme } };
+        const r = await coz(kaynak([sAdim(10, 15, { beklemeDk: 360 }), sAdim(30, 15)], { opYer }), istek(kip));
+        assert.deepEqual(r.yerlesmeyen, []);
+        return r.yerlesimler.find((x) => x.anahtar === 'E-1|30')!.baslangic;
+      };
+      assert.equal(await ardil(undefined), '2026-10-19T11:30:00.000Z');
+      assert.equal(await ardil(120), '2026-10-19T07:30:00.000Z');
+      assert.equal(await ardil(null), '2026-10-19T05:30:00.000Z');
+      assert.equal(await ardil('360.0000'), '2026-10-19T11:30:00.000Z');
+    });
+  }
 });
 
 // Rotadan denenen emir (Hızlı dene, yeni emir önizlemesi): bekleme ardıl iç adımın fasonBekleGun'üne girer, motor onu kendisi kurduğundan
