@@ -3,7 +3,7 @@ import { Dugme, Menu, OnayPenceresi, Simge, Tablo, type MenuOgesi } from '../../
 import { GecmisDugmesi } from '../../../denetim/disari.ts';
 import { tarih } from '../bicim.ts';
 import {
-  acikRevizyon, gkkUyarilari, REV_DURUMU, rotaEksikleri, rotaFarki, rotaSahibiOlur, yururlukteki, type Revizyon,
+  acikRevizyon, REV_DURUMU, rotaEksikleri, rotaFarki, rotaSahibiOlur, yururlukteki, type Revizyon,
 } from './kurallar.ts';
 import { useRotaSekmeleri } from './RotaSekmeleri.tsx';
 import type { RotaEkrani } from './ortak.tsx';
@@ -68,7 +68,6 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
   const fark = gosterilenAcik || (V && A && V.id !== A.id) ? rotaFarki(A?.data.steps ?? [], adimlar, adlar) : [];
   const taslaklar = agac.filter((x) => acikRevizyon(duzen.revler(x)) !== null || duzen.taslakVar(x));
   const eksikler = rotaEksikleri(adimlar, duzen.malzemeVar, duzen.opAdi);
-  const gkksizler = gkkUyarilari(adimlar, (id) => h.op.get(id)?.code ?? null, duzen.opAdi);
   const ac = (p: Panel) => {
     setPanel(panel === p ? null : p);
     if (p === 'gonder') setNot(duzen.taslakNotu(urunId) ?? V?.note ?? '');
@@ -151,10 +150,6 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
     ...(kayitHatasi ? [{ anahtar: 'kayit', ton: 'hata' as const, metin: `Taslak rota modülüne kaydedilemedi: ${kayitHatasi}` }] : []),
     ...(V?.status === 'taslak' && V.geriGondermeNedeni
       ? [{ anahtar: 'geri', ton: 'hata' as const, metin: `Rev ${V.no} onaydan düzeltmeye geri gönderildi: ${V.geriGondermeNedeni}` }] : []),
-    ...(gkksizler.length > 0 ? [{
-      anahtar: 'gkk', ton: 'bilgi' as const,
-      metin: `Fason dönüşünde GKK yok: ${gkksizler.map((x) => x.metin).join('; ')}. Onayı durdurmaz; emir açılınca fasonun arkasına otomatik GKK eklenir.`,
-    }] : []),
   ];
   const hataSayisi = uyarilar.filter((u) => u.ton === 'hata').length;
 

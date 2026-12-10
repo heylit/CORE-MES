@@ -53,13 +53,13 @@ describe('2681 düzenleme paneli', () => {
   it('kayıtlı firmasız fason adım dış üretimde açılır, uyarı yazılır', async () => {
     const panel = await panelAc({ stationId: null, fason: true, fasonId: null });
     await waitFor(() => expect(within(panel).getByText(/Fason firma seçilmedi\. Rota böyle kaydedilir/)).toBeTruthy());
-    expect(within(panel).getByRole('button', { name: /Dış üretim/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(panel).getByRole('button', { name: /Fason \(dış\)/ }).getAttribute('aria-pressed')).toBe('true');
     expect((within(panel).getByRole('combobox', { name: 'Fason firma' }) as HTMLSelectElement).value).toBe('');
   });
 
   it('fason firma yokken de dış üretim seçilir ve taslağa yazılır (yalnız ekran durumu değil)', async () => {
     const panel = await panelAc({});
-    const dis = await within(panel).findByRole('button', { name: /Dış üretim/ });
+    const dis = await within(panel).findByRole('button', { name: /Fason \(dış\)/ });
     expect((dis as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(dis);
     await waitFor(() => expect(within(panel).getByText(/Fason firma seçilmedi\. Rota böyle kaydedilir/)).toBeTruthy());

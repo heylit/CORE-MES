@@ -5,7 +5,7 @@ import {
   adimArkasinaTasi, adimBirlesen, adimCarpani, adimDali, adimOnculleri, adimSil, adimSurukle, kolaEkle, akisKarti, adimSuresi, bagimlilikYaz, fasonMu, kartBasligi, kartBirimi, sirali, sonrakiBagimlilik, statuNo, adimAdi,
   tuketilenAdimlar, turKisa, yeniAdim, type Adim, type Dugum, type Malzeme,
 } from './kurallar.ts';
-import { dalBilgileri, dalCarpaniYaz, dalYerlesimi, islemSuresiBos, kolaTasi, type DalBilgisi } from './kurallar.ts';
+import { dalBilgileri, dalCarpaniYaz, dalYerlesimi, fasonTuruAdi, islemSuresiBos, kolaTasi, type DalBilgisi } from './kurallar.ts';
 import { bagMetni, fasonAdi, renkSinifi, SayiAlani, type RotaEkrani } from './ortak.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 
@@ -135,7 +135,7 @@ function OpKutusu({ r, a, d, sonraki, secili, duzen, sahip, liste, i, onculler, 
       <span className="tc-rr1-obar"><span className="tc-rr1-abbr">{op?.abbr ?? op?.code ?? '???'}</span><span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; kayıtta bu numarayı alır' : undefined}>{a.seq}</span></span>
       <b className="tc-rr1-oname">{op?.name ?? 'Operasyon seç'}</b>
       <span className="tc-rr1-ost">
-        {fason ? <>Dış üretim: {a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : <b>firma seçilmedi</b>}</> : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi'}
+        {fason ? <>{fasonTuruAdi(a, op)}: {a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : <b>firma seçilmedi</b>}</> : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi'}
         {im && <em> {im.code}</em>}
       </span>
       <span className="tc-rr1-otime">

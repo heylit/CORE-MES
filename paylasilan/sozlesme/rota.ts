@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FASON_KONTROLLERI } from '../fason-kontrol.ts';
+import { FASON_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi } from '../zaman.ts';
@@ -153,6 +153,8 @@ export const adimGirdisi = z.object({
   muayeneSuresiSaat: z.number().positive('Muayene süresi sıfırdan büyük olmalı.').max(999).nullable().optional(),
   // 4298: fason sonrası kontrol dış adımı (GKK ya da kaynağında muayene tipi; kaynaksız, süresiz, günlü). Gelmeyen alan kayıtlı seçimi korur.
   kontrolDisi: z.boolean().optional(),
+  // 4360: fason türü (dış üretim ya da dış muayene); yalnız fasonda saklanır. Gelmeyen alan kayıtlı seçimi korur; boş = dış üretim.
+  fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
   // Gelmeyen dal ve birleşen (alanı bilmeyen eski görünüm) adımın kayıtlı değerini korur; yeni adımda ana hat, birleştirme yok.
   dal: dalAdi.nullable().optional(),
   birlesen: z.array(dalAdi).max(26).optional(),
@@ -285,6 +287,7 @@ export const adimSemasi = z.object({
   kontrolTuru: z.enum(FASON_KONTROLLERI),
   muayeneSuresiSaat: ondalikMetinSemasi.nullable(),
   kontrolDisi: z.boolean(),
+  fasonTuru: z.enum(FASON_TURLERI).nullable(),
   // ayarSuresiDk toplamdır: hazırlık + (ayar işaretliyse) ayar.
   hazirlikDk: ondalikMetinSemasi.nullable(),
   ayar: z.boolean(),

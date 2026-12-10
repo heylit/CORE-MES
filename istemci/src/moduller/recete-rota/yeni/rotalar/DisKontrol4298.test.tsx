@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, ornekDurum, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import {
-  disKontroleCevir, disKontrolMu, fasonaCevir, gkkUyarilari, islemSuresiBos, kaydetGovdesi, operasyonYaz, rotaSorunlari, yeniAdim, type Adim, type Operasyon,
+  disKontroleCevir, disKontrolMu, fasonaCevir, fasonTuruAdi, islemSuresiBos, kaydetGovdesi, operasyonYaz, rotaSorunlari, yeniAdim, type Adim, type Operasyon,
 } from './kurallar.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
@@ -45,13 +45,10 @@ describe('4298 dış kontrol kuralları', () => {
     expect(operasyonYaz(d, op)).toMatchObject({ kontrolDisi: false, opId: '21', stationId: '31', proc: 5 });
   });
 
-  it('işlem süresi ve istasyon eksiği dış kontrolde sayılmaz; fason arkasında GKK ya da KYM tipli adım varsa uyarı yok', () => {
+  it('işlem süresi ve istasyon eksiği dış kontrolde sayılmaz', () => {
     const d = { ...disKontroleCevir(adim({ id: 'b', seq: 20, opNo: 20 }, kym), kym, true) };
     expect(islemSuresiBos(d)).toBe(false);
     expect(rotaSorunlari([adim({ ins: [{ itemId: '12', qty: 1, scrap: 0 }] }), d], () => true, () => null)).toEqual([]);
-    const kod = (id: string) => opBul(id)?.code ?? null;
-    expect(gkkUyarilari([fason(), d], kod, () => null)).toEqual([]);
-    expect(gkkUyarilari([fason(), adim({ id: 'c', seq: 20, opNo: 20 })], kod, () => null).map((x) => x.adimId)).toEqual(['a']);
   });
 });
 
@@ -70,22 +67,47 @@ const panelAc = async (adimlar: Parameters<typeof adimOrnegi>[0][], ad = 'OP 10 
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
 
-describe('4298 düzenleme paneli', () => {
-  it('fason adımında kontrol seçimi yoktur; kontrolün ayrı adım olduğu yazılıdır; kontrol tipi olmayan adımda "Dış kontrol" çıkmaz', async () => {
+describe('4360 fason türü kuralları', () => {
+  it('fasona çevrilen adımın türü operasyon grubundan gelir, iç üretime dönünce silinir', () => {
+    expect(fasonaCevir(adim(), '7', op, true).fasonTuru).toBe('uretim');
+    expect(fasonaCevir(adim({}, gkk), '7', gkk, true).fasonTuru).toBe('muayene');
+    expect(fasonaCevir({ ...adim({}, gkk), fasonTuru: 'uretim' }, '7', gkk, true).fasonTuru).toBe('uretim');
+    expect(fasonaCevir(fason({ fasonTuru: 'muayene' }), null, op, false).fasonTuru).toBeNull();
+  });
+
+  it('kaydet gövdesi türü yalnız fasonda gönderir; seçilmemişse varsayılanı yazar; etiket türü söyler', () => {
+    expect(kaydetGovdesi([fason({ fasonTuru: 'muayene' })], [10], opBul)[0]).toMatchObject({ kaynak: { tur: 'fason', id: 7 }, fasonTuru: 'muayene' });
+    expect(kaydetGovdesi([fason({ fasonTuru: undefined })], [10], opBul)[0]).toMatchObject({ fasonTuru: 'uretim' });
+    expect(kaydetGovdesi([adim()], [10], opBul)[0]).toMatchObject({ fasonTuru: null });
+    expect(fasonTuruAdi({ fasonTuru: null }, gkk)).toBe('Dış muayene');
+    expect(fasonTuruAdi({ fasonTuru: null }, op)).toBe('Dış üretim');
+    expect(fasonTuruAdi({ fasonTuru: 'muayene' }, op)).toBe('Dış muayene');
+  });
+});
+
+describe('4360 düzenleme paneli: fason türü', () => {
+  it('fason adımında yalnız "Fason türü" seçilir; dönüşte kontrol seçimi yok, kontrolün ayrı operasyon olduğu yazılıdır; "Dış kontrol" çıkmaz', async () => {
     const panel = await panelAc([{ stationId: null, fason: true, fasonId: null }, { id: 'o20', seq: 20, opNo: 20, ins: [] }]);
-    expect(within(panel).queryByRole('radiogroup', { name: 'Kontrol' })).toBeNull();
-    expect(within(panel).getByText(/kontrol rotada ayrı adımdır/)).toBeTruthy();
+    expect((within(panel).getByLabelText('Fason türü') as HTMLSelectElement).value).toBe('uretim');
+    expect(within(panel).queryByLabelText('Dönüşte kontrol')).toBeNull();
+    expect(within(panel).getByText(/arkasına ayrı operasyon ekleyin/)).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: /Dış kontrol/ })).toBeNull();
   });
 
-  it('GKK tipli adımda "Dış kontrol" seçilince istasyon alanı kalkar, bekleme günü girilir', async () => {
+  it('kalite kontrol operasyonunda yeni adımda "Dış kontrol" yok; Fason seçilince tür varsayılan "Dış muayene"', async () => {
     const panel = await panelAc([{}, { id: 'o20', seq: 20, opNo: 20, opId: '22', name: 'Giriş kalite kontrol', ins: [] }], 'OP 20 Giriş kalite kontrol');
-    expect(within(panel).getByLabelText('İstasyon')).toBeTruthy();
-    fireEvent.click(within(panel).getByRole('button', { name: /Dış kontrol/ }));
-    await waitFor(() => expect(within(panel).getByRole('button', { name: /Dış kontrol/ }).getAttribute('aria-pressed')).toBe('true'));
-    expect(within(panel).queryByLabelText('İstasyon')).toBeNull();
+    expect(within(panel).queryByRole('button', { name: /Dış kontrol/ })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: /Fason \(dış\)/ }));
+    await waitFor(() => expect((within(panel).getByLabelText('Fason türü') as HTMLSelectElement).value).toBe('muayene'));
+  });
+
+  it('var olan dış kontrol adımı "Dış kontrol (eski)" olarak görünür, iç üretime çevrilince düğme kalkar', async () => {
+    const panel = await panelAc([{}, { id: 'o20', seq: 20, opNo: 20, opId: '22', name: 'Giriş kalite kontrol', stationId: null, kontrolDisi: true, setup: null, proc: null, cycle: null, ins: [] }],
+      'OP 20 Giriş kalite kontrol');
+    expect(within(panel).getByRole('button', { name: /Dış kontrol \(eski\)/ }).getAttribute('aria-pressed')).toBe('true');
     expect(within(panel).getByLabelText('Bekleme (gün)')).toBeTruthy();
     fireEvent.click(within(panel).getByRole('button', { name: /İç üretim/ }));
     await waitFor(() => expect(within(panel).getByLabelText('İstasyon')).toBeTruthy());
+    expect(within(panel).queryByRole('button', { name: /Dış kontrol/ })).toBeNull();
   });
 });

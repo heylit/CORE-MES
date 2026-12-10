@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FASON_TURLERI, FASON_TURU_ADLARI, fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
 import { Dugme, IsaretKutusu, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
@@ -7,7 +8,7 @@ import {
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, degisimOrani, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
-  disKontroleCevir, disKontrolMu, kontrolOperasyonuMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
+  disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
   type Adim, type Malzeme,
 } from './kurallar.ts';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
@@ -122,8 +123,9 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
   const disKontrol = disKontrolMu(a);
   const firmasiz = fason && !a.fasonId;
   const op = r.duzen.h.op.get(a.opId);
-  // 4298: GKK ve kaynağında muayene rotada dış kontrol adımı olarak seçilir; seçenek yalnız bu tiplerde (ya da seçiliyken) görünür.
-  const kontrolSecilir = disKontrol || kontrolOperasyonuMu(op);
+  // 4360: dış muayene fasonun türüdür; ayrı "Dış kontrol" seçeneği yalnız eski (4298) adımda, çevrilebilsin diye görünür.
+  const kontrolSecilir = disKontrol;
+  const tur = a.fasonTuru ?? fasonTuruVarsayilani(op ? { grup: op.group ?? null } : undefined);
   const yaz = (f: (x: Adim) => Adim, metin: string) => { r.duzen.degistir(s.urunId, (l) => adimGuncelle(l, a.id, f), metin); };
   const bilinmeyen = fason && !!a.fasonId && !firmalar.some((f) => f.id === a.fasonId);
   const ic = !fason && !disKontrol;
@@ -137,18 +139,21 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
         </button>
         <button type="button" className={`tc-rr1-depb${fason ? ' tc-rr1-on' : ''}`} aria-pressed={fason} disabled={!duzen} title="Fason firmada yapılır; termin gün olarak girilir."
           onClick={() => { if (!fason) yaz((x) => fasonaCevir(disKontrolMu(x) ? { ...x, kontrolDisi: false } : x, null, op, true), cevrimdeParca(a) > 1 ? `Dış üretime alındı; çevrimde parça ${String(cevrimdeParca(a))} → 1` : 'Dış üretime alındı'); }}>
-          <b>Dış üretim (fason)</b>
+          <b>Fason (dış)</b>
         </button>
         {kontrolSecilir && (
           <button type="button" className={`tc-rr1-depb${disKontrol ? ' tc-rr1-on' : ''}`} aria-pressed={disKontrol} disabled={!duzen}
             title="Kontrol atölye dışında ya da tedarikçide yapılır; bekleme gün olarak girilir."
             onClick={() => { if (!disKontrol) yaz((x) => disKontroleCevir(x, op, true), 'Dış kontrole alındı'); }}>
-            <b>Dış kontrol</b>
+            <b>Dış kontrol (eski)</b>
           </button>
         )}
       </div>
       {fason && (
         <div className="tc-rr1-ig">
+          <SecimAlani etiket="Fason türü" deger={tur} kapali={!duzen}
+            secenekler={FASON_TURLERI.map((t) => ({ deger: t, baslik: FASON_TURU_ADLARI[t] }))}
+            yaz={(v) => { const t = FASON_TURLERI.find((x) => x === v); if (t) yaz((x) => ({ ...x, fasonTuru: t }), FASON_TURU_ADLARI[t]); }} />
           <SecimAlani etiket="Fason firma" deger={a.fasonId ?? ''} kapali={!duzen} bos="Firma seçilmedi"
             secenekler={[...(bilinmeyen ? [{ deger: a.fasonId ?? '', baslik: `Fason firma #${a.fasonId ?? ''} (listede yok)` }] : []),
               ...firmalar.map((f) => ({ deger: f.id, baslik: `${f.code ? `${f.code} ` : ''}${f.name}` }))]}
@@ -169,7 +174,8 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
       )}
       {fason && (
         <p className="tc-rr1-ipucu tc-rr1-genis">
-          Fason dönüşündeki kontrol rotada ayrı adımdır: arkasına GKK ya da kaynağında muayene adımı ekleyip &quot;Dış kontrol&quot; seçin.
+          {tur === 'muayene' ? 'Parça firmada muayene edilir (NDT, CMM, sertlik vb.). ' : 'Parça firmada işlenir. '}
+          Dönüşte kontrol isteniyorsa arkasına ayrı operasyon ekleyin; örneğin muayene operasyonunu Fason seçip türünü &quot;Dış muayene&quot; yapın.
         </p>
       )}
       {disKontrol && (

@@ -13,6 +13,13 @@ export function fasonKontrolAdlari(kurumAdi: string | null): Readonly<Record<Fas
   };
 }
 
+// 4360: fason adımı iki türlüdür: dış üretim (parça işlenir) ya da dış muayene (parça firmada muayene edilir; NDT, CMM vb.). Akış ikisinde
+// aynıdır; dönüşte kontrol istenirse rotaya ayrı operasyon olarak eklenir. Seçilmemişse Kalite kontrol grubundaki operasyonda dış muayene.
+export const FASON_TURLERI = ['uretim', 'muayene'] as const;
+export type FasonTuru = (typeof FASON_TURLERI)[number];
+export const FASON_TURU_ADLARI: Readonly<Record<FasonTuru, string>> = { uretim: 'Dış üretim', muayene: 'Dış muayene' };
+export const fasonTuruVarsayilani = (op: { grup: string | null } | undefined): FasonTuru => (op?.grup === 'KAL' ? 'muayene' : 'uretim');
+
 // 3809: fason adımının arkasına konan kontrol adımının operasyon tipi addan değil koddan bulunur (kalite grubu); ad değişse de eşleme bozulmaz.
 export const KONTROL_TIPI_KODU: Readonly<Record<Exclude<FasonKontrol, 'kontrolsuz'>, string>> = { gkk: 'GKK', kaynakta: 'KYM' };
 // 4298: fason sonrası kontrol rotada dış adım olarak durur (kaynaksız, süresiz, günlü); yalnız bu iki kalite tipinde seçilir.
