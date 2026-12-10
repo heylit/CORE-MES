@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, IstekAcGovdesi, IstekMalzemeleriCevabi, KisiKoduCevabi, MalzemeYerleriCevabi, OkutCozCevabi, Teslim, TeslimGonderGovdesi, TeslimKutusuCevabi, TeslimYeri, YerdekiStokCevabi,
@@ -102,20 +102,32 @@ function TeslimDugmesi() {
 
 const SONUC_GORUNUMU: Record<SonucEylemi, Gorunum> = { kabul: 'al', sevk: 'et', 'okutarak-al': 'iste' };
 
-// Mod şeridi (1912): seçili mod büyük durur; açıklama ve "önce ne, sonra ne" altında. Mod komut kartından da seçilir.
+// Mod seçimi (1912; 4345): seçili mod tek büyük düğmede yazar ki yanlış modda okutulmasın; dokununca izinli bütün modlar büyük
+// kutucuklarda (eldivenle seçilir, kaydırmada mod gizlenmez). Mod komut kartından da seçilir.
 function ModSeridi({ modlar, mod, sec }: { modlar: readonly ModTanimi[]; mod: OkutModu; sec: (m: OkutModu) => void }) {
   const t = modTanimi(mod);
+  const [acik, setAcik] = useState(false);
+  const kimlik = useId();
+  // Seçimden sonra el okuyucu yine kod alanına yazsın (fareli cihazda odak alandadır; dokunmatikte pencere düzeyinde dinlenir).
+  const kapat = () => { setAcik(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('.tc-stok-teslim-panel input[data-ilk-odak]')?.focus()); };
   return (
     <section className="tc-stok-mod" aria-label="Okut modu">
-      <div className="tc-stok-mod-cipler" role="radiogroup" aria-label="Mod">
-        {modlar.map((m) => (
-          <button key={m.mod} type="button" role="radio" aria-checked={m.mod === mod} className="tc-stok-mod-cip" onClick={() => sec(m.mod)}>
-            <Simge ad={m.simge} />{m.ad}
-          </button>
-        ))}
-      </div>
-      <p className="tc-stok-mod-bilgi"><strong>{t.ad}</strong> · {t.aciklama}</p>
-      {t.adimlar.length > 1 && <ol className="tc-stok-okut-adimlar" aria-label="Bu modda sıra">{t.adimlar.map((a) => <li key={a}>{a}</li>)}</ol>}
+      <button type="button" className="tc-stok-mod-dugme" aria-label={`Mod: ${t.ad}`} aria-expanded={acik} onClick={() => (acik ? kapat() : setAcik(true))}>
+        <Simge ad={t.simge} boyut="b" />
+        <span><small>Mod</small><strong>{t.ad}</strong></span>
+        <Simge ad={acik ? 'up' : 'down'} />
+      </button>
+      {acik && (
+        <div className="tc-stok-mod-izgara" role="radiogroup" aria-label="Mod">
+          {modlar.map((m) => (
+            <button key={m.mod} type="button" role="radio" aria-checked={m.mod === mod} aria-label={m.ad} aria-describedby={`${kimlik}-${m.mod}`} title={m.aciklama} className="tc-stok-mod-kutu" onClick={() => { kapat(); sec(m.mod); }}>
+              <Simge ad={m.simge} boyut="b" />
+              <strong>{m.ad}</strong>
+              <span id={`${kimlik}-${m.mod}`}>{m.adimlar.join(' · ')}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
