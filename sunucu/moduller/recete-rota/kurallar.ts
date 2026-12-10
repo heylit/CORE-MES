@@ -55,6 +55,8 @@ export function planAlanlariniKoru(yeni: unknown, eski: unknown): unknown {
 // istasyon, makine, kişi, emir listesi, takvimin vardiya ve tatilleri, plan ayarının plan modülündeki beş alanı. Öteki dilimler kopya değildir,
 // olduğu gibi kalır: malzemede kartsız kalem ve kalemin yerel alanları, rotada ve revizyonda adımın çıktı kartı, çıkan ve giren statüsü
 // (ekran yeniden açılışta bunları yalnız kayıttan okur), henüz rota modülüne gitmemiş yerel revizyon, plan ayarının yerel alanları.
+// Reçete ve Rota'nın okuma uçlarının işlem listesi (uclar.ts OKUMA ile aynı; 4359 kart kullanımı örneği bu sayfayı açar).
+export const RECETE_ROTA_OKUMA_ISLEMLERI = ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] as const;
 export const BAGLI_DILIMLER = ['wcs', 'stations', 'machines', 'people', 'emirler'] as const;
 export const BAGLI_ALANLAR = { cal: ['shifts', 'holidays'], settings: ['rule', 'dir', 'buffer', 'freezeDays', 'peopleLimit'] } as const;
 export function bagliDilimleriAyikla(deger: unknown): unknown {

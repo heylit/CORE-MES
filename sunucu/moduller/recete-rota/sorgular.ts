@@ -231,6 +231,17 @@ export async function urunlerinAdimBaglari(db: Db, malzemeIdleri: readonly numbe
   );
 }
 
+// 4359: silinemeyen kartı adım çıktısı ya da giren malzeme olarak kullanan ürünler (en çok 3 kimlik). Yalnız okur.
+export async function kartReceteKullanimi(db: Db, kartNo: number): Promise<{ adet: number; urunler: number[] }> {
+  const r = await db.tek<{ adet: number; urunler: number[] }>(
+    `WITH u AS (SELECT malzeme_id FROM recete_rota_adim_bagi WHERE cikti_malzeme_id = $1
+                UNION SELECT malzeme_id FROM recete_rota_giren_statusu WHERE giren_malzeme_id = $1)
+     SELECT (SELECT count(*)::int FROM u) AS adet, ARRAY(SELECT malzeme_id FROM u ORDER BY malzeme_id LIMIT 3) AS urunler`,
+    [kartNo],
+  );
+  return r ?? { adet: 0, urunler: [] };
+}
+
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {
   if (kartlar.length === 0) return [];

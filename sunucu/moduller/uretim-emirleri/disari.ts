@@ -845,6 +845,8 @@ export const takvimKayitlari = isEmri.takvimKayitlari;
 export type { IsEmriKimligi, UretimEmriKimligi } from '#paylasilan/sozlesme/kimlikler.ts';
 export { isEmriKimligi, uretimEmriKimligi } from '#paylasilan/sozlesme/kimlikler.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4359: silinemeyen kartı kullanan üretim emirleri (sayı, en yeni 3 emir no); bağı kablolama/malzemeler.ts kurar.
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 
 // Dış işlem emri (DIE, 2428-2 a): belge bu modülündür. Satın alma (Fason talebi, Dış operasyonlar) ve stok (partinin gidişi, mal kabulde
 // dönüş, tamamlamada partiye giriş) bu fonksiyonları kendi transaction'ında çağırır; yetki denetlemezler, çağıranın ucu korur.

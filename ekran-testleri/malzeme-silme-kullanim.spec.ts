@@ -17,7 +17,11 @@ test('kullanılan kartta Sil reddedilir; pencere kullanıldığı yerleri listel
   await expect(pencere).toBeVisible();
   const liste = pencere.getByRole('list', { name: 'Kullanıldığı yerler' });
   await expect(liste.getByRole('listitem').first()).toBeVisible();
-  await expect(liste).toContainText(/Rota/);
+  // Rota ve emir okuyucuları (D2): tür, sayı ve tıklanır örnek; örnek veride Flanş'ın "Seri" rotası ve emri var.
+  await expect(liste).toContainText(/\d+ rota/);
+  await expect(liste.getByRole('link', { name: /^Seri/ })).toHaveAttribute('href', /\/recete-rota\/schema\?urun=\d+$/);
+  await expect(liste).toContainText(/\d+ üretim emri/);
+  await expect(liste.getByRole('link', { name: /^MM-ORN-00002-/ }).first()).toHaveAttribute('href', /\/uretim-emirleri\/\d+$/);
   const kutu = (await pencere.boundingBox())!;
   expect(kutu.x >= 0 && kutu.x + kutu.width <= page.viewportSize()!.width + 1, 'pencere ekrana sığar').toBe(true);
   const tasan = await liste.evaluate((ul) => [...ul.querySelectorAll('li')].filter((li) => li.scrollWidth > li.clientWidth + 1).length);

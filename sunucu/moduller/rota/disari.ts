@@ -56,6 +56,8 @@ export { konumOkuyucusuKaydet, type RotaKonumOkuyucusu } from './servis.ts';
 export { opNumaralariDizildiDinle, type OpNumaralariDizildi } from './servis.ts';
 export type { AraHalCozucusu, AraHalCozumu } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4359: silinemeyen kartın rotadaki kullanımı (tür, sayı, ilk 3 örnek); bağı kablolama/malzemeler.ts kurar.
+export { malzemeKartiKullanimi } from './servis.ts';
 // 4248 R: iş emrinin rota adımından kopyalanan giriş ve çıkış yeri (emir açılırken yazılır, sonra değişmez). Yetki denetlemez.
 export { isEmriYerleri } from './sorgular.ts';
 // Adım yerinde seçilebilen konum türleri (kural rotada, seçiciyi Reçete ve Rota doldurur).
