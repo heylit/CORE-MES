@@ -285,3 +285,44 @@ describe('4355: kaliteye göre standart adı (17-4PH Condition A)', () => {
     expect(a['Çökelme sertleştirilmiş (H1150M)']?.en).toBe('+P800');
   });
 });
+
+describe('4355-2 a: kalan ad düzeni (yalnız gösterim, kart değeri değişmez)', () => {
+  test('normalize hadde EN adı yalnız simge; STA uzun adıyla', () => {
+    expect(standartEtiketi('Normalize hadde (+N)', standartAdlari(null), 'en')).toBe('+N');
+    expect(standartEtiketi('Çözeltiye alınmış + yaşlandırılmış (STA)', standartAdlari(null), 'astm')).toBe('Solution treated and aged (STA)');
+  });
+
+  test('bakır EN 1173 sertlik kodu ASTM H04 ile karışmaz', () => {
+    const a = standartAdlari(null, 'CUETP', 'bakir');
+    expect(standartEtiketi('H040', a, 'en')).toBe('H040 (en az 40 HV)');
+    expect(standartEtiketi('H04 (sert)', a, 'astm')).toBe('H04');
+  });
+
+  test('15-5PH ve 13-8Mo H durumlarında EN 10088-3 +P adı yok; 17-4PH\'de var', () => {
+    for (const k of ['155PH', '138MO']) {
+      const a = standartAdlari(null, k, 'paslanmaz');
+      for (const h of ['H1025', 'H1100', 'H1150', 'H1150M']) {
+        expect(a[`Çökelme sertleştirilmiş (${h})`], `${k} ${h}`).toEqual({ astm: h });
+        expect(standartEtiketi(`Çökelme sertleştirilmiş (${h})`, a, 'en'), `${k} ${h}`).toBe(h);
+      }
+    }
+    expect(standartEtiketi('Çökelme sertleştirilmiş (H1025)', standartAdlari(null, '174PH', 'paslanmaz'), 'en')).toBe('+P1070');
+  });
+
+  test('+SR yalnız çelikte; titanyum, nikel, refrakter, dökme demir ve kobaltta EN adı yok', () => {
+    for (const s of ['titanyum', 'nikel', 'refrakter', 'dokme', 'kobalt']) {
+      expect(standartEtiketi('Gerilim giderilmiş', standartAdlari(null, null, s), 'en'), s).toBe('Stress relieved');
+    }
+    expect(standartEtiketi('Gerilim giderilmiş', standartAdlari(null, null, 'islah'), 'en')).toBe('+SR');
+  });
+
+  test('her metal sınıfının durum değeri ASTM ya da EN seçili kartta bir standart adı alır (alüminyum ve magnezyum temper kodu kendisidir)', () => {
+    const adsiz: string[] = [];
+    for (const [ck, c] of Object.entries(FAMS.metal!.classes)) {
+      if (ck === 'aluminyum' || ck === 'aldokum' || ck === 'magnezyum' || ck === 'cinko' || ck === 'wha') continue;
+      const a = standartAdlari(null, null, ck);
+      for (const d of c.durum ?? []) if (!a[d] && !/^R\d+$/.test(d)) adsiz.push(`${ck}: ${d}`);
+    }
+    expect(adsiz).toEqual([]);
+  });
+});
