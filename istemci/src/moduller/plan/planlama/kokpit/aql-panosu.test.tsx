@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { AdimPanosu } from './AdimPanosu.tsx';
-import { adimAqlsi, aqlYazisi, type KokpitAqlsi, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
+import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
+import { ornekCalisma } from '../motor/ornek.ts';
+import { adimAqlsi, aqlYazisi, modelKur, type KokpitAqlsi, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 
 afterEach(() => { cleanup(); });
 
@@ -57,5 +59,19 @@ describe('Kokpit: kalite adımının AQL numunesi (4367 D3)', () => {
     expect(adimAqlsi(D, 'E.20')).toEqual(NORMAL);
     expect([adimAqlsi(D, 'E.30'), adimAqlsi(D, 'E.40'), adimAqlsi(D, 'E.10'), adimAqlsi({}, 'E.20'), adimAqlsi({ opNumune: null }, 'E.20')]).toEqual([null, null, null, null, null]);
     expect(aqlYazisi({ ...NORMAL, n: 500, siddet: 'Durduruldu' })).toEqual({ normal: false, kisa: 'AQL 500 numune (%100, durduruldu)', kart: 'AQL 500/500 numune · %100 muayene, durduruldu' });
+  });
+
+  it('modelKur: D.opNumune olan adımın modeli aql taşır, kuralsız adım taşımaz', () => {
+    const kur = (c: ReturnType<typeof ornekCalisma>) => {
+      const p = planOku(c);
+      return modelKur(c, p, derle(girdiKur(c, plandanBitenler(c, p))), (id) => id);
+    };
+    const c = ornekCalisma();
+    const adimlar = kur(c).emirler.flatMap((e) => e.adimlar);
+    const hedef = adimlar[1]!.id;
+    expect(adimlar.some((a) => a.aql !== undefined)).toBe(false);
+    const ile = kur({ ...c, D: { ...c.D, opNumune: { [hedef]: { n: 50, N: 500, siddet: 'Normal', seviye: 'II', mj: '1.0' } } } });
+    const aqllilar = ile.emirler.flatMap((e) => e.adimlar).filter((a) => a.aql !== undefined);
+    expect(aqllilar.map((a) => [a.id, a.aql])).toEqual([[hedef, NORMAL]]);
   });
 });
