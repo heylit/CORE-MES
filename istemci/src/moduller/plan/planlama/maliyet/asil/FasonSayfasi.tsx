@@ -1,7 +1,7 @@
 import { Dugme, Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
-  fasonDurumu, fasoncular, fasonTalasliMi, fasonTutari, gunYaz, isoGun, isoSaat, pdDenge, pdKat, planIsleri, sayi, tl, tmAyar, zamanYaz,
+  disKontrolIsi, fasonDurumu, fasoncular, fasonTalasliMi, fasonTutari, gunYaz, isoGun, isoSaat, pdDenge, pdKat, planIsleri, sayi, tl, tmAyar, zamanYaz,
   type FasonIsi, type IsTanimi,
 } from '../kurallar.ts';
 import { fasonKararKaldirYaz, fasonTerminYaz, nesneMi, type Yaz } from '../yazmalar.ts';
@@ -51,7 +51,7 @@ export function FasonSayfasi({ c, I, L, para, yaz, emirNo = (j) => j }: { c: Pla
 function PlanKarti({ c, I, para, karar, emirNo }: { c: PlanlamaCalismasi; I: Map<string, IsTanimi> | null; para: boolean; karar: Record<string, unknown>; emirNo: EmirNo }) {
   const D = c.D;
   if (!c.plan || !I) return <AsilKart simge="truck" baslik="Fason planı"><Not>Önce plan kurulmalı.</Not></AsilKart>;
-  const fas = planIsleri(c).filter((r) => r.fas).sort((a, b) => a.S - b.S);
+  const fas = planIsleri(c).filter((r) => r.fas && !disKontrolIsi(D, r)).sort((a, b) => a.S - b.S);
   const FS = fasoncular(D);
   const topTL = fas.reduce((a, r) => a + (fasonTutari(D, r, I.get(r.id)) ?? 0), 0);
   return (

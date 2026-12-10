@@ -76,8 +76,8 @@ export function kapaliKisitlar(calisma: unknown): ReadonlySet<string> {
 // Rotanın iç adımları; fason adım iş olmaz, termini sonraki iç adımın beklemesine eklenir (termini girilmemiş fason motor ayarının fason
 // süresi kadar, 3355 a). 4194 a: kaynağında muayenede dönüşten sonra muayene süresi de beklenir (kapasite aranmaz; gerçek emirde
 // Üretim Emirleri'nin fasonBeklemesi aynı kuralı uygular). Süre boşsa yalnız termin sayılır.
-// 4298: rotadaki dış kontrol adımı (GKK ya da kaynağında muayene) da iş olmaz: günü (boşsa fason süresi) ardılın beklemesine eklenir; motor
-// onu rotada fason olarak bilmez, muayene payıyla da gider.
+// 4298: rotadaki dış kontrol adımı (GKK ya da kaynağında muayene) da iş olmaz: günü (boşsa fason süresi) ardılın beklemesine eklenir.
+// 4362: motor onu rotada fason gibi bilir (motor/girdi.js FASON_DIS_KONTROL): günü motora giden muayene payına girmez, iki kez sayılmaz.
 export function icAdimlar<A extends {
   sira: number; fason: { terminGun: number | null } | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null;
   kontrolDisi?: { terminGun: number | null } | null;
@@ -87,9 +87,7 @@ export function icAdimlar<A extends {
   let gun = 0, muayene = 0;
   return [...adimlar].sort((x, y) => x.sira - y.sira).flatMap((a) => {
     if (a.kontrolDisi != null) {
-      const g = a.kontrolDisi.terminGun ?? fasonGun;
-      gun += g;
-      muayene += g;
+      gun += a.kontrolDisi.terminGun ?? fasonGun;
       return [];
     }
     if (a.fason !== null) {

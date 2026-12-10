@@ -1509,6 +1509,17 @@ export function fasonBeklemesi(
   return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
 }
 
+// 4298, 4362: bitmemiş dış kontrol adımının bekleme başlangıcından bu yana geçen gün: adım başladıysa başlamasından, öncüllerinin hepsi
+// bittiyse son bitişten; başlamamışsa null. Plan bekleme hesabı ve motora giden emir dilimi (opYer gecenGun) aynı kuralı kullanır.
+export function disKontrolGecenGun(
+  emrinIsEmirleri: readonly BeklemeAdimi[], x: Pick<BeklemeAdimi, 'id' | 'sira' | 'onculler' | 'baslama'>, simdi: number,
+): number | null {
+  const onc = adetOnculleri(emrinIsEmirleri, x);
+  const bitisler = onc.every((y) => y.durum === 'tamam') ? onc.map((y) => (y.bitis ? Date.parse(y.bitis) : Number.NaN)) : [];
+  const bas = x.baslama ? Date.parse(x.baslama) : bitisler.length > 0 && bitisler.every(Number.isFinite) ? Math.max(...bitisler) : null;
+  return bas === null ? null : Math.max(0, (simdi - bas) / GUN_MS);
+}
+
 // 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
 // ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
 export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number, varsayilanGun: number = FASON_VARSAYILAN_GUN): number {
@@ -1535,14 +1546,12 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
       const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
       return Math.max(0, (Number.isFinite(dk) ? dk : 0) / (24 * 60) - gecen) + bekleme(x);
     }
-    // 4298: rotadan gelen dış kontrol plana girmez; günü (boşsa fason varsayılanı) fasonun ardında beklenir. Motor onu rotada fason olarak
-    // bilmez: muayene payıyla da gider. Geçen gün adımın başlamasından, yoksa öncüllerinin hepsi bittiyse son bitişten düşülür.
+    // 4298: rotadan gelen dış kontrol plana girmez; günü (boşsa fason varsayılanı) fasonun ardında beklenir. Geçen gün adımın başlamasından,
+    // yoksa öncüllerinin hepsi bittiyse son bitişten düşülür (disKontrolGecenGun). 4362: motor onu fason gibi bilir (plan opYer
+    // kontrolDisi, gecenGun): günü motora giden muayene payına girmez.
     if (x.kontrolDisi === true) {
-      if (x.durum === 'tamam') return bekleme(x);
-      const onc = adetOnculleri(emrinIsEmirleri, x);
-      const bitisler = onc.every((y) => y.durum === 'tamam') ? onc.map((y) => (y.bitis ? Date.parse(y.bitis) : Number.NaN)) : [];
-      const bas = x.baslama ? Date.parse(x.baslama) : bitisler.length > 0 && bitisler.every(Number.isFinite) ? Math.max(...bitisler) : null;
-      const gecen = simdi !== undefined && bas !== null ? Math.max(0, (simdi - bas) / GUN_MS) : 0;
+      if (x.durum === 'tamam' || o.yalnizMuayene) return bekleme(x);
+      const gecen = simdi === undefined ? 0 : disKontrolGecenGun(emrinIsEmirleri, x, simdi) ?? 0;
       return Math.max(0, (x.terminGun ?? varsayilanGun) - gecen) + bekleme(x);
     }
     if (!fasonMu(x)) return 0;

@@ -313,6 +313,8 @@ export const durumFasonSiparisSemasi = z.object({ tarih: tarihSemasi, siparisNo:
 export const durumEmirYeriSemasi = z.object({
   fasonId: kimlikMetni.nullable(), terminGun: z.number().int().nullable(), stationId: kimlikMetni.nullable(), setup: z.number().nullable(), cycle: z.number().nullable(),
   tahminGun: z.number().positive().optional(), fasonSiparis: durumFasonSiparisSemasi.optional(),
+  // 4362: dış kontrol adımı (plan motoru fason gibi gün beklemesi kurar; terminGun bekleme günü) ve beklemesinin başlangıcından geçen gün.
+  kontrolDisi: z.literal(true).optional(), gecenGun: z.number().nonnegative().optional(),
 });
 export const durumEmirlerSemasi = z.object({
   orders: z.array(durumEmirSemasi),

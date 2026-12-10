@@ -64,6 +64,13 @@ const FASON_BELIRSIZ_AD='Firma belirlenmedi';
 /* firmasız fason adımın notundaki süre kaynağı (teklif ve Kokpit uyarısı aynı dili kullanır) */
 function fasonSureMetni(r){const g=Math.round((r.C-r.S)/24);
   return r.gk==='siparis'?'satın alma siparişindeki tarihle':r.gk==='termin'?'girilen dönüş termini ile':r.gk==='rota'?`rotadaki ${g} gün ile`:`${g} gün ile (Motor ayarları > Fason süresi)`;}
+/* 4362: dış kontrol adımı (rotada ya da emirde kaynaksız kalite adımı) fason gibi gün beklemesidir: hemen çıkan, kapasitesiz hat; süresi
+   adımın termin günü, yoksa motor ayarının fason süresi. Firma aranmaz, firma uyarısı ve fason fiyatı yoktur. */
+const FASON_DIS_KONTROL='~dis-kontrol';
+const FASON_DIS_KONTROL_AD='Dış kontrol';
+function disKontrolHatti(w){return Object.assign(fasonBelirsizi(w),{id:FASON_DIS_KONTROL,ad:FASON_DIS_KONTROL_AD,disKontrol:true});}
+/* sunucu çözümü dış kontrol adımına kendi hattını kurar (emirler.js); hat disKontrol işaretini taşır, maliyet ve teklif onu fiyat aramaz */
+const disKontrolHattiMi=f=>!!(f&&(f.disKontrol||f.id===FASON_DIS_KONTROL));
 function fasonBelirsizi(w){const g=w&&+w.fasonGun>0?+w.fasonGun:FASON_VARSAYILAN_GUN;return {id:FASON_BELIRSIZ,ad:FASON_BELIRSIZ_AD,hemen:true,sureGun:g,kapasite:null};}
 function mesaiCarpani(D){const c=D&&D.planTL?+D.planTL.mesaiCarpan:NaN;return c>0?c:MESAI_CARPANI;}
 /* B-2483-12: ek mesai haftası pazartesi başlar (sunucu kurallar.ts haftaBasi ile aynı); gün plan başlangıcından sayılır */
@@ -243,9 +250,10 @@ function compile(st){olcekKur(st.w);
   const gen=merge(genW);
   const FS=Object.fromEntries((D.fasoncular||[]).map(f=>[f.id,f]));
   FS[FASON_BELIRSIZ]=Object.assign({},FS[FASON_BELIRSIZ]||{},fasonBelirsizi(st.w));
+  FS[FASON_DIS_KONTROL]=Object.assign({},FS[FASON_DIS_KONTROL]||{},disKontrolHatti(st.w));
   /* 3355 a: fason adımın firması sırayla rotadan, emrin adımından, açık fason siparişinden (st.fasonFirma[iş]); fason listesinde olmayan
      firma atlanır, hiçbiri yoksa adım FASON_BELIRSIZ hattına yerleşir */
-  const fasonFirmasi=(o,id)=>{const e=(st.fasonFirma||{})[id]||[];const f=[o.fason,...e].find(x=>x!=null&&x!==FASON_BELIRSIZ&&FS[x]);return f||FASON_BELIRSIZ;};
+  const fasonFirmasi=(o,id)=>{if(o.fason===FASON_DIS_KONTROL)return FASON_DIS_KONTROL;const e=(st.fasonFirma||{})[id]||[];const f=[o.fason,...e].find(x=>x!=null&&x!==FASON_BELIRSIZ&&FS[x]);return f||FASON_BELIRSIZ;};
   const AP=Object.fromEntries((D.aparatlar||[]).map(a=>[a.id,a]));
   /* 3199 (A): ikincil kaynak (aparat, özel takım) personel gibi dilim dizisiyle sayılır: kapasite adettir, kesinti (bakım, kalibrasyon,
      ödünç) dokunduğu her dilimde adedi düşürür (0'a kadar, V10). Aynı kart istasyonda ve ortakta ayrı kaynaktır (IKK: kart@istasyon). */
@@ -304,7 +312,7 @@ function compile(st){olcekKur(st.w);
       const pid=p===0?id:id+'~'+(p+1),ep=eb?eb[p]:null,ad=ep?(ep.basladi?ep.adet:Math.max(1,ep.kalan)):N>1?Math.floor(ad0/N)+(p<ad0%N?1:0):ad0;
       const tb=devirPartisi(o.transfer,ad,A.transferOran);
       const c=[];
-      if(o.fason){const f=fasonFirmasi(o,id);c.push(f===FASON_BELIRSIZ&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}:{m:'@'+f,fas:1});}
+      if(o.fason){const f=fasonFirmasi(o,id);c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}:{m:'@'+f,fas:1});}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
         c.push({m:t.id,run:ad*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:tb*cyc/mm.verim,pay:mm.pay});}
       if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});

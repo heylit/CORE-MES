@@ -327,6 +327,8 @@ export interface EmirKaydi {
     // öncüller (op_no). Tek katmanlı emirde düğüm yoktur.
     dugum?: { ad: string; malzemeNo: number; kaynakOpNo: number; birimCarpani?: string } | null;
     onculler?: readonly { opNo: number }[] | null;
+    // 4362: dış kontrol adımı ve beklemesinin başlangıcından geçen gün (uretim-emirleri; başlamadıysa null). Plan motoru adımı fason gibi kurar.
+    kontrolDisi?: true; disKontrolGecenGun?: number | null;
   }[];
 }
 
@@ -489,11 +491,14 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
       if (e.kaynakRotaRevizyonId !== null && i.durum !== 'tamam') {
         const fason = i.kaynak?.tur === 'fason' ? String(i.kaynak.id) : null;
+        const dis = fason === null && i.kontrolDisi === true;
         opYer[anahtar] = {
-          fasonId: fason, terminGun: fason === null ? null : i.terminGun ?? null, stationId: i.istasyonId === null ? null : String(i.istasyonId),
+          fasonId: fason, terminGun: fason === null && !dis ? null : i.terminGun ?? null, stationId: i.istasyonId === null ? null : String(i.istasyonId),
           setup: metindenSayi(i.ayarSuresiDk), cycle: metindenSayi(i.birimSureDk),
           ...(fason !== null && i.terminGun == null && i.tahminGun != null ? { tahminGun: i.tahminGun } : {}),
           ...(fason !== null && i.fasonSiparis != null ? { fasonSiparis: i.fasonSiparis } : {}),
+          // 4362: dış kontrol motorda fason gibi gün beklemesidir; geçen gün süresinden düşülür.
+          ...(dis ? { kontrolDisi: true as const, ...(i.disKontrolGecenGun != null ? { gecenGun: i.disKontrolGecenGun } : {}) } : {}),
         };
       }
     }
