@@ -75,6 +75,14 @@ describe('M1 yeni kart sihirbazı', () => {
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
 
+  test('4364: yalnız okuyan ?kopya= adresiyle de sihirbazı açamaz; kopya kurulmaz, istek gitmez', async () => {
+    const istekler = sunucuKur(OKUYAN);
+    ac('?kopya=mornek1');
+    expect(await screen.findByText('Bu bölümü görme yetkin yok.')).toBeTruthy();
+    expect(screen.queryByText(/Kopya oluşturuldu/)).toBeNull();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+
   test('kayıtlı kart son adımdan açılır; kod alanı salt okunurdur ve "Otomatik" düğmesi yoktur (kart #234 madde 10)', async () => {
     sunucuKur(YAZAN);
     ac('?kart=mornek1');
@@ -253,7 +261,7 @@ describe('M1 yeni kart sihirbazı', () => {
   test('kopya: ileti verilir, kimlik ve kod kopyaya geçmez, sorgu adresten silinir', async () => {
     sunucuKur(YAZAN);
     ac('?kopya=mornek1');
-    expect(await screen.findByText('Kopya oluşturuldu. Ölçüleri değiştirip yeni kod olarak kaydedebilirsin.')).toBeTruthy();
+    expect(await screen.findByText('Kopya oluşturuldu. ERP kodu boş geldi; teknik resim no, revizyon ve müşteri kodu kaynak karttaki gibi, yeni kartınkini kontrol edip kaydet.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
   });
 

@@ -63,6 +63,17 @@ export function kopyaTaslagi(kart: KatalogKarti, b: KuralBaglami): Acilis {
   return { taslak: d, adim: K.isGen(d, b) ? 1 : 2, ileti: 'Kopya oluşturuldu. Ölçüleri değiştirip yeni kod olarak kaydedebilirsin.' };
 }
 
+// 4364 (kullanıcı kararı 10.12): "Kopyala" yalnız ERP kodunu taşımaz; teknik resim no, revizyon ve müşteri kodu kopyaya geçer. Aynı
+// kalırsa kayıtta bugünkü mükerrer uyarısı çıkar ve gerekçeyle geçilir. Revizyon ekle ve şablon ERP kodunu da korur.
+export function kopyalaAcilisi(kart: KatalogKarti, b: KuralBaglami): Acilis {
+  const a = kopyaTaslagi(kart, b);
+  const d = a.taslak;
+  delete d.com.eskiKod;
+  // Kaynak kartın bekleyen değişiklik talebi kopyanın değil kaynağındır.
+  delete d.talep;
+  return { ...a, ileti: 'Kopya oluşturuldu. ERP kodu boş geldi; teknik resim no, revizyon ve müşteri kodu kaynak karttaki gibi, yeni kartınkini kontrol edip kaydet.' };
+}
+
 // Prototipte `applyTpl`: hazır ve kayıtlı şablonlar aynı biçimdedir.
 export function sablonTaslagi(id: string, kayitli: readonly Sablon[], b: KuralBaglami): Acilis | null {
   const t = ([...kayitli, ...S.SYS_TPL] as SablonAlanlari[]).find((x) => x.id === id);

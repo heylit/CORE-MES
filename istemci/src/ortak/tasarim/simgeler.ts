@@ -88,6 +88,7 @@ export const SIMGELER = {
   "yazi": "M5 7V4.5h14V7M12 4.5v15M9 19.5h6",
   "clipboard-check": "M9 4h6v3H9zM7 5H5v16h14V5h-2M8 13l3 3 5-6",
   "file": "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
+  "kopya": "M9 9h11v11H9zM15 9V4H4v11h5",
   "fire": "M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 3 2 0-2 0-4 0-6z",
   "helmet": "M4 16a8 8 0 0 1 16 0zM2 16h20v3H2zM12 8V5",
   "takim": "M9 3h6v6H9zM9 9l-1 12h8l-1-12M9.5 13l5 2M9.5 17l5 2",
