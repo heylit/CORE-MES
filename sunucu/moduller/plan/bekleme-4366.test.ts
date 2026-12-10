@@ -111,6 +111,16 @@ describe('plan: adımdan sonraki bekleme (4366 a)', () => {
     assert.ok(var_ <= yok - 48 + 1e-9, `beklemesiz ${String(yok)}, 48 saat beklemeli ${String(var_)}`);
   });
 
+  test('geri planlamada işlemin kendi günü sayılır: dış kontrol 4 gün, 1 güne göre 3 gün önce başlar (Risk notu, 4362)', () => {
+    const enGec = (gun: number) => {
+      const m = motorYukle();
+      const st = m.stHazirla(girdi({ adet: 4, adim20: { stationId: null, kontrolDisi: true, terminGun: gun, setup: null, cycle: null } }).st) as { w: Record<string, unknown> };
+      st.w = { ...st.w, yon: 'geri', geriTampon: 0 };
+      return (m.compile(st) as { jobs: Record<string, { enGec: number | null }> }).jobs['O1']!.enGec!;
+    };
+    assert.ok(enGec(4) <= enGec(1) - 72 + 1e-9, `1 gün ${String(enGec(1))}, 4 gün ${String(enGec(4))}`);
+  });
+
   test('fason adımdan sonra da bekleme kurulur', () => {
     const { op } = derle({ adet: 4, adim10: { stationId: null, fasonId: null, fason: true, terminGun: 2, beklemeDk: 60 } });
     assert.deepEqual([...op('O1.b10')!.pr.map((x) => [...x])], [['O1.10', 'b']]);

@@ -364,7 +364,7 @@ function compile(st){olcekKur(st.w);
   const succ={};for(const o of ops)for(const [p,t] of o.pr)(succ[p]=succ[p]||[]).push([o.id,t]);
   /* 3282 1c: geriye planlama. Yönü geri olan emir (emrin yönü, yoksa planınki) en geç başlamasından önce başlamaz: termin - geri tamponu -
      emrin kritik yolu. Kritik yol adımların en kısa aday süresiyle (ayar + işleme) en uzun öncül zinciridir; tezgâh süresi fabrikanın çalışma
-     saatinde geriye, fason süresi takvim saatiyle sayılır. Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
+     saatinde geriye, fason süresi takvim saatiyle sayılır (işlemin kendi günü: dış kontrol, firmasız fason, 4366 bekleme; yoksa hattın süresi). Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
      En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da elle kilitli adımı olan emir
      geciktirilmez: kalan adımları yarım işi bekletir; plan bunu söyler (4363). Dondurulmuş bölgede adımı olan emir de öyledir (248 a, 2529 a):
      kayıtlı planı çözen hesabın verdiği st.donukEmir ya da bölgenin geçici kilidi (dengeKilit); kişinin yön isteği (kilitsiz satır) geçici
@@ -376,7 +376,7 @@ function compile(st){olcekKur(st.w);
     if(j.ops.some(o=>L[o.id]&&L[o.id].yerinde))continue;
     if((st.donukEmir&&st.donukEmir[jid])||j.ops.some(o=>L[o.id]&&L[o.id].gecici&&!L[o.id].yerinde)){j.geriAtlandi='donuk';continue;}
     const sure={},yol=o=>{if(sure[o.id])return sure[o.id];sure[o.id]=[0,0];const m=o.c.filter(c=>!c.fas);
-      const w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:o.bekleme?+o.bekleme:+((FS[(o.c[0]||{m:'@'}).m.slice(1)]||{}).sureGun||0)*24;
+      const c0=o.c[0]||{m:'@'},w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:(+c0.gun||+((FS[c0.m.slice(1)]||{}).sureGun||0))*24;
       let bw=0,bf=0;for(const [p] of o.pr){const q=byId[p];if(q&&q.job===jid){const [a,b]=yol(q);if(a+b>bw+bf){bw=a;bf=b;}}}
       return sure[o.id]=[bw+w,bf+f];};
     let kw=0,kf=0;for(const o of j.ops){const [a,b]=yol(o);if(a+b>kw+kf){kw=a;kf=b;}}

@@ -261,6 +261,25 @@ describe('satış teklifi denemesi (Y4)', () => {
     assert.equal(e.warn.filter((w) => w.t === 'Firma belirlenmedi').length, 0, JSON.stringify(e.warn));
   });
 
+  test('4366: adımdan sonraki bekleme satın alınmaz: tutarı boş, "fason fiyatı" eksiği yok, ardıl beklemeden sonra', async () => {
+    // 97: torna (ardından 6 saat bekleme), torna.
+    const rota = { base: null, steps: [
+      { id: 'o-97-10', seq: 10, opNo: 10, opId: '13', stationId: '10', setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [], beklemeDk: 360 },
+      { id: 'o-97-20', seq: 20, opNo: 20, opId: '13', stationId: '10', setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [] },
+    ] };
+    const kayit = { ...KAYIT, items: [...KAYIT.items, { id: '97', code: 'MM-8', name: 'Ornek kapak', type: 'mamul' }], routes: { ...KAYIT.routes, 97: rota } };
+    const kaynak = { ...KAYNAK, durum: { ...KAYNAK.durum, fasonFirms: [] } };
+    const r = await teklifDenemesi(istek({ kayit, kaynak, kalemler: [{ id: 'TK-1', urun: '97', adet: 2 }] }));
+    const k = r?.kalemler[0];
+    assert.equal(k?.tamam, true, JSON.stringify(k?.eksik));
+    const b = k.islemler.find((x) => x.m === '@~bekleme')!;
+    assert.ok(b, 'bekleme işlemi teklif planında');
+    assert.equal(b.tl, null);
+    assert.equal(b.C - b.S, 6);
+    assert.equal(k.eksik.filter((x) => x.includes('fason fiyatı')).length, 0, JSON.stringify(k.eksik));
+    assert.ok(k.islemler.find((x) => x.adim === '20')!.S >= b.C);
+  });
+
   test('3347, 3484 c: uzatılmış ufka da sığmayan adımlı kalem tamam sayılmaz, termin verilmez; nedeni yazılır', async () => {
     const r = await teklifDenemesi(istek({ kalemler: [{ id: 'TK-1', urun: '60', adet: 1_000_000 }] }));
     const k = r?.kalemler[0];
