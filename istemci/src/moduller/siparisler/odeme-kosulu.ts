@@ -72,7 +72,7 @@ export function odemeSecimi(saklanan: string | null, l: OdemeListeleri): OdemeSe
     if (!c.vadeli && kucuk(c.ad) === kucuk(kosul)) return { ...temel, cesit: String(c.id) };
     if (c.vadeli) {
       const e = new RegExp(`^${kacir(c.ad)} (\\d{1,3}) (gün|ay) vadeli$`, 'iu').exec(kosul);
-      if (e) return { ...temel, cesit: String(c.id), sure: e[1] ?? '30', birim: e[2] === 'ay' ? 'ay' : 'gun' };
+      if (e) return { ...temel, cesit: String(c.id), sure: e[1] ?? '30', birim: kucuk(e[2] ?? '') === 'ay' ? 'ay' : 'gun' };
     }
   }
   return { ...temel, cesit: DIGER, metin: kosul };

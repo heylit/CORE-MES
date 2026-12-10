@@ -24,11 +24,16 @@ describe('4341 ödeme koşulu (Ayarlar listeleriyle)', () => {
   });
 
   it('yazılan metin seçime geri çözülür (pasif seçenek de); listede olmayan metin "Diğer" olarak aynen kalır', () => {
-    for (const x of [sec({ cesit: '2', yontem: '14' }), sec({ cesit: '3', sure: '60', yontem: '12' }), sec({ cesit: '5', sure: '90' }), sec({ yontem: '15' }),
+    for (const x of [sec({ cesit: '2', yontem: '14' }), sec({ cesit: '3', sure: '60', yontem: '12' }), sec({ cesit: '5', sure: '90' }), sec({ cesit: '4', sure: '6', birim: 'ay' }), sec({ yontem: '15' }),
       sec({ cesit: DIGER, metin: '%50 avans', yontem: '13' })]) {
       expect(odemeSecimi(odemeMetni(x, L), L)).toEqual(x);
     }
     expect(odemeSecimi('30 gün vadeli', L)).toEqual(sec({ cesit: DIGER, metin: '30 gün vadeli' }));
+    // Ay vadesi geri okununca gün olursa yeniden kayıtta ödeme koşulu sessizce değişir.
+    const ayli = odemeSecimi('Şimdiden itibaren 2 ay vadeli, Çek', L);
+    expect(ayli).toEqual(sec({ cesit: '4', sure: '2', birim: 'ay', yontem: '12' }));
+    expect(odemeMetni(ayli, L)).toBe('Şimdiden itibaren 2 ay vadeli, Çek');
+    expect(odemeMetni(odemeSecimi('Terminden itibaren 2 AY vadeli', L), L)).toBe('Terminden itibaren 2 ay vadeli');
     expect(odemeSecimi(null, L)).toEqual(sec({}));
   });
 
