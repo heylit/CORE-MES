@@ -823,6 +823,8 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
       ...(s.adetCarpani === undefined ? {} : { adetCarpani: adimDali(s) === null ? null : s.adetCarpani }),
       // Taşımayan yerel taslakta gönderilmez: sunucu kayıtlı değeri korur (3814 a). Fasonda tezgâh çevrimi yoktur.
       ...(s.cevrimdeParca === undefined ? {} : { cevrimdeParca: fason ? 1 : s.cevrimdeParca }),
+      // 4366 a: taşımayan yerel taslakta gönderilmez (sunucu korur). Bekleme fasonda da geçerlidir (dönüşte kuruma gibi).
+      ...(s.beklemeDk === undefined ? {} : { beklemeDk: s.beklemeDk }),
       // Çıktıyı taşımayan yerel taslakta alan gönderilmez: sunucu kayıtlı çıktıyı korur (3320 a).
       // Son adımın çıktısı ürünün kendisidir: sona taşınan adımın seçimi gönderilmez (sunucu son adımda çıktıyı reddeder).
       ...(s.ciktiId === undefined ? {} : { ciktiMalzemeId: s.ciktiId === null || son ? null : kimlik(s.ciktiId, s, 'Çıktı kalemi') }),
@@ -960,3 +962,17 @@ export function onizlemeMiktari(baz: boolean, miktar: number): { gonderilen: num
   const gecerli = Number.isInteger(miktar) && miktar >= 1 && miktar <= ONIZLEME_AZAMI_MIKTAR;
   return { gonderilen: gecerli && miktar !== 1 ? miktar : null, kesirli: !gecerli };
 }
+
+// 4366: süre her zaman dakika saklanır; ekran birimi yalnız gösterimdir. Gün takvim günüdür (yalnız beklemede: tezgâhı tutan sürede vardiya belirsiz).
+export type SureBirimi = 'dk' | 'sa' | 'gun';
+export const SURE_BIRIM_DK: Readonly<Record<SureBirimi, number>> = { dk: 1, sa: 60, gun: 1440 };
+export const SURE_BIRIM_ADI: Readonly<Record<SureBirimi, string>> = { dk: 'dk', sa: 'sa', gun: 'gün' };
+export function uygunBirim(dk: number | null, izinli: readonly SureBirimi[]): SureBirimi {
+  for (const b of ['gun', 'sa'] as const) if (izinli.includes(b) && dk !== null && dk > 0 && dk % SURE_BIRIM_DK[b] === 0) return b;
+  return 'dk';
+}
+export const birimliSure = (dk: number, izinli: readonly SureBirimi[] = ['dk', 'sa', 'gun']): string => {
+  const b = uygunBirim(dk, izinli);
+  return `${String(Math.round((dk / SURE_BIRIM_DK[b]) * 100) / 100).replace('.', ',')} ${SURE_BIRIM_ADI[b]}`;
+};
+export const beklemeYaz = (a: Adim, dk: number | null): Adim => ({ ...a, beklemeDk: dk === null || dk === 0 ? null : dk });

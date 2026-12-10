@@ -22,7 +22,7 @@ function farkAdimlari(ayrinti: RevizyonAyrintisi['adimlar'], kimlikler: Readonly
   return ayrinti.map((a) => ({
     opNo: a.opNo, ...(kimlikler.has(a.opNo) ? { kimlik: kimlikler.get(a.opNo) } : {}), sira: a.sira, ad: a.ad, operasyonTipi: a.operasyonTipi.ad, kaynak: a.kaynak === null ? null : a.kaynak.id === null ? 'Fason, firma seçilmedi' : (a.kaynak.kod ?? a.kaynak.ad),
     ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk,
-    terminGun: a.terminGun, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde, cevrimdeParca: a.cevrimdeParca,
+    terminGun: a.terminGun, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde, cevrimdeParca: a.cevrimdeParca, beklemeDk: a.beklemeDk,
     bilesenler: a.bilesenler.map((b) => ({ ad: b.malzeme.stokKodu ?? b.malzeme.ad, miktar: b.miktar })),
   }));
 }
@@ -287,7 +287,9 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     // Yeri göndermeyen (alanı bilmeyen) ekran kayıtlı yeri korur (4248 R).
     const girisKonumId = a.girisKonumId === undefined ? eski?.girisKonumId ?? null : a.girisKonumId;
     const cikisKonumId = a.cikisKonumId === undefined ? eski?.cikisKonumId ?? null : a.cikisKonumId;
-    return { ...a, dal, birlesen: a.birlesen ?? eski?.birlesen ?? [], adetCarpani: carpan === 1 ? null : carpan, ekipman, ciktiMalzemeId, cevrimdeParca, girisKonumId, cikisKonumId };
+    // Beklemeyi göndermeyen (alanı bilmeyen) ekran kayıtlı beklemeyi korur; açık null siler (4366 a).
+    const beklemeDk = a.beklemeDk === undefined ? eski?.beklemeDk ?? null : a.beklemeDk;
+    return { ...a, dal, birlesen: a.birlesen ?? eski?.birlesen ?? [], adetCarpani: carpan === 1 ? null : carpan, ekipman, ciktiMalzemeId, cevrimdeParca, girisKonumId, cikisKonumId, beklemeDk };
   });
   const carpanHatasi = dalli.findIndex((a) => a.dal === null && a.adetCarpani !== null);
   if (carpanHatasi >= 0) throw dogrulama('Adet çarpanı yalnız dal adımında girilir; ana hat bir mamul içindir.', `adimlar.${carpanHatasi}.adetCarpani`);

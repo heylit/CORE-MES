@@ -4,7 +4,7 @@ import type { RrYetkisi } from '../yetki.ts';
 import { sayi } from '../bicim.ts';
 import { AramaliSecim, Simge, type AramaliSecenek } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { sayiGirisi, type Adim, type Bagimlilik } from './kurallar.ts';
+import { sayiGirisi, SURE_BIRIM_ADI, SURE_BIRIM_DK, uygunBirim, type Adim, type Bagimlilik, type SureBirimi } from './kurallar.ts';
 import type { Haritalar, RotaDuzeni } from './useRotaDuzeni.ts';
 
 // Seçim düzenleme panelinin konusudur. Giren ve yan ürünün kimliği yoktur: adımdaki sırasıyla bulunur.
@@ -72,9 +72,9 @@ export function sayiAlaniHatasi(metin: string, enCok?: number, pozitif = false, 
   return null;
 }
 
-export function SayiAlani({ etiket, deger, yaz, kapali, yerTutucu, birim, ipucu, enCok, pozitif = false, tamSayi = false }: {
+export function SayiAlani({ etiket, deger, yaz, kapali, yerTutucu, birim, ipucu, enCok, pozitif = false, tamSayi = false, ek }: {
   etiket: string; deger: number | null; yaz: (v: number | null) => void; kapali?: boolean; yerTutucu?: string; birim?: string; ipucu?: string; enCok?: number;
-  pozitif?: boolean; tamSayi?: boolean;
+  pozitif?: boolean; tamSayi?: boolean; ek?: ReactNode;
 }) {
   const metin = deger === null ? '' : String(deger).replace('.', ',');
   const [yerel, setYerel] = useState(metin);
@@ -95,11 +95,30 @@ export function SayiAlani({ etiket, deger, yaz, kapali, yerTutucu, birim, ipucu,
           onChange={(e) => { setYerel(e.target.value); }} onBlur={isle}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); isle(); } }}
         />
+        {ek}
         {birim && <small>{birim}</small>}
       </span>
       {hata && <small className="tc-rr1-hata" role="alert">{hata}</small>}
       {ipucu && <small className="tc-rr1-ipucu">{ipucu}</small>}
     </label>
+  );
+}
+
+// 4366: süre alanı birim seçicili; değer dakika yazılır, ekran açılışta en uygun birimle gösterir (480 dk -> 8 sa).
+export function SureAlani({ etiket, dk, yaz, kapali, birimler = ['dk', 'sa'], yerTutucu, ipucu }: {
+  etiket: string; dk: number | null; yaz: (dk: number | null) => void; kapali?: boolean; birimler?: readonly SureBirimi[]; yerTutucu?: string; ipucu?: string;
+}) {
+  const [birim, setBirim] = useState<SureBirimi>(() => uygunBirim(dk, birimler));
+  const carpan = SURE_BIRIM_DK[birim];
+  const deger = dk === null ? null : Math.round((dk / carpan) * 10_000) / 10_000;
+  return (
+    <SayiAlani etiket={etiket} deger={deger} kapali={kapali} yerTutucu={yerTutucu} ipucu={ipucu} enCok={Math.floor(SURE_EN_COK / carpan)}
+      yaz={(v) => { yaz(v === null ? null : Math.round(v * carpan * 10_000) / 10_000); }}
+      ek={(
+        <select className="tc-rr1-secim tc-rr1-birim" value={birim} disabled={kapali} aria-label={`${etiket} birimi`} onChange={(e) => { setBirim(e.target.value as SureBirimi); }}>
+          {birimler.map((b) => <option key={b} value={b}>{SURE_BIRIM_ADI[b]}</option>)}
+        </select>
+      )} />
   );
 }
 

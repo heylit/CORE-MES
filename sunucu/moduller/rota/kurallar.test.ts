@@ -425,6 +425,9 @@ describe('fark', () => {
     // 3814 a: çevrimde parça farkı; alanı taşımayan eski adım 1 sayılır.
     assert.deepEqual(revizyonFarki([temel], [{ ...temel, cevrimdeParca: 4 }]), ['OP 10 çevrimde parça: 1 -> 4']);
     assert.deepEqual(revizyonFarki([temel], [{ ...temel, cevrimdeParca: 1 }]), []);
+    // 4366 a: bekleme farkı; metin ve sayı aynı değerdir, boş "yok".
+    assert.deepEqual(revizyonFarki([temel], [{ ...temel, beklemeDk: 360 }]), ['OP 10 bekleme (dk): yok -> 360']);
+    assert.deepEqual(revizyonFarki([{ ...temel, beklemeDk: '360.0000' }], [{ ...temel, beklemeDk: 360 }]), []);
     assert.deepEqual(revizyonFarki([temel], []), ['OP 10 çıkarıldı: Tornalama']);
   });
   test('3250-2 R4: adımlar operasyon kimliğiyle eşlenir; araya ekleme sonrakilerin numarasını kaydırır ama onları değişmiş göstermez', () => {
