@@ -27,6 +27,16 @@ export function yorumOgeleri(yorumlar: readonly PdfYorumu[], vt: readonly number
   return out;
 }
 
+// Sayfanın yorumları; okunamazsa (bozuk yorum sözlüğü) uyarı, yorumsuz devam.
+export async function sayfaYorumlari(page: { getAnnotations(o: { intent: 'display' }): Promise<unknown[]> }, vt: readonly number[]): Promise<MetinOgesi[]> {
+  try {
+    return yorumOgeleri(await page.getAnnotations({ intent: 'display' }) as PdfYorumu[], vt);
+  } catch (e) {
+    console.warn('PDF yorumları okunamadı', e);
+    return [];
+  }
+}
+
 // Görüntüden okumada silinecek okunabilir yazılar: metin katmanı (karışık PDF'te, çöp değilse) ve yorum katmanı. Yorum görünüşü sayfaya
 // çizilir; silinmezse OCR onu ikinci kez (ve belki yanlış) okur.
 export function ocrMaskesi(P: { items: readonly MetinOgesi[]; yorumlar: readonly MetinOgesi[]; junk: boolean }, metin: boolean): MetinOgesi[] | null {

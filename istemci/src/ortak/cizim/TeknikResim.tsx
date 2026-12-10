@@ -18,7 +18,7 @@ import {
 } from './kurallar.ts';
 import { dosyaOzeti, modelIsle, type Gorunum3B, type ModelKaydi } from './model.ts';
 import { Model3B } from './Model3B.tsx';
-import { ocrGoruntu, ocrPdfSayfasi } from './ocr.ts';
+import { ocrBolge, ocrGoruntu, ocrPdfSayfasi } from './ocr.ts';
 import { ocrMaskesi } from './yorum.ts';
 import { olcuBirlestir, olcuOnerileri, onayIster, tabloBul, type MetinOgesi, type OkumaIstatistigi, type OlcuListesi } from './okuma.ts';
 import { useCizimOrtami } from './ortam.tsx';
@@ -437,7 +437,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     const K = C;
     const dims: OlcuListesi = K.dims || [];
     if (K.stats && !dims.stats) dims.stats = K.stats;
-    pageRef.current = { items: K.items, yorumlar: K.yorumlar ?? [], w: K.w, h: K.h, ink: K.ink, scale: K.scale, n, dims, ck, junk: K.junk }; setPageTick((t) => t + 1);
+    pageRef.current = { items: K.items, yorumlar: K.yorumlar, w: K.w, h: K.h, ink: K.ink, scale: K.scale, n, dims, ck, junk: K.junk }; setPageTick((t) => t + 1);
     const pk = key + '#' + n;
     setDoc({
       kind: 'pdf', key: pk, ck, baseKey: key, name: name.replace(/\.pdf$/i, ''), file: name,
@@ -492,8 +492,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
       let items: MetinOgesi[];
       const pdf = await ensurePdf();
       if (box && pdf && P.scale) {
-        const C = await pdfBolge(pdf, P.n || 1, P.scale, box);
-        items = (await ocrGoruntu(C.img, { onProgress })).map((o) => Object.assign(o, { x: box[0]! + o.x / C.f, y: box[1]! + o.y / C.f, h: o.h / C.f, w: o.w / C.f }));
+        items = await ocrBolge(pdf, P.n || 1, P, box, onProgress);
       } else if (!box && pdf && P.scale) {
         const cf = cfgOf(), f = cf.dpi / P.scale;
         items = await ocrPdfSayfasi(pdf, P.n || 1, P, { img: f < 1.2 ? await ensureImg() : null, mask: ocrMaskesi(P, !!mask), dpi: cf.dpi, onProgress });
