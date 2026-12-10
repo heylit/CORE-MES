@@ -21,6 +21,7 @@ import { EKSEN_ADIM_ADLARI, EksenAdimi, SecimOzeti, adimDegerleri } from './ekse
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
+import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
   ALTERNATIF, ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, useAlternatifKaydet, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri, alternatifTaslagi, setTaslagi,
 } from './alternatif.tsx';
@@ -187,12 +188,17 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     kaliteSec, sifirla, sonKullanilanlar: sonlar, sonaKoy, cizimler, cizimlerYaz, cizimTazele,
   };
   useCizimYukleme({ taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir });
-  const kaydet = useKaydet(s, adimlar);
+  const rotaDonusu = rotayaDonus(arama.get('donus'));
+  const kaydet = useKaydet(s, adimlar, rotaDonusu !== null);
   const altKaydet = useAlternatifKaydet(bildir, (k) => { yarimAltYaz(null); git.katalog(k); });
   const yonlendir = useNavigate();
   const ortakKaydet = useOrtakKaydet(bildir, () => { yarimAltYaz(null); void yonlendir(ortakListesi()); }, () => {
     degistir((t) => { const a = alternatifBag(t); if (a?.ortak) t[ALTERNATIF] = { ...a, ortak: { ...a.ortak, genisSor: true } }; });
   });
+  // 4352: rotadan açılan YM kaydedilince rotaya döner; adımın çıktısını rota bağlar ve bildirimi o verir.
+  useEffect(() => {
+    if (secim.sonKod && rotaDonusu !== null) void yonlendir(donusAdresi(rotaDonusu, secim.sonKod));
+  }, [secim.sonKod, rotaDonusu, yonlendir]);
   const ortak = alternatif?.ortak !== undefined;
   const altIstendi = arama.has('alternatif');
   useEffect(() => {
@@ -341,7 +347,11 @@ function acilisTaslagi(
     if (a) return a;
   }
   const tur = arama.get('tur');
-  if (tur !== null) return baslangicTaslagi(b, tur);
+  if (tur !== null) {
+    const a = baslangicTaslagi(b, tur);
+    ymOnDolgu(a.taslak, arama);
+    return a;
+  }
   // Düzenlenecek kart listede yoksa (iptal edildi ya da kimlik yanlış) yarım taslak kullanılmaz; boş kart açılır.
   if (arama.get('kart') !== null) return { ...baslangicTaslagi(b, null), ileti: 'Kart katalogda bulunamadı; yeni kart açıldı.' };
   // Kayıtlı kartın yarım düzenlemesi yalnız kendi adresinde (`kart`) sürer; sorgusuz adreste yalnız yeni kartın taslağı sürer.

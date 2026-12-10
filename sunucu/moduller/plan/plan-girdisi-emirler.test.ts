@@ -65,6 +65,24 @@ describe('plan girdisi: sunucunun emirleri (13.1)', () => {
     assert.equal(ayni.S.dataVer, sonra.S.dataVer);
   });
 
+  // 4361: partilere dağıtılmış ana emir üretmez; ne çalışmada ne motorda yer alır. Önceki okumada çalışmaya girmişse düşer ve plan eskir.
+  test('üst kayıt ve adedi olmayan emir plana girmez; çalışmada kalmışsa düşer, plan eskir', () => {
+    type Surumlu = Sonuc & { S: { dataVer: number } };
+    const ac = (D: Record<string, unknown>, dataVer: number, emirler: unknown): Surumlu => planGirdisi({
+      calisma: { ...calisma(D), dataVer }, kayit: KAYIT, kaynak: { durum: durum(emirler), ek: null }, bugun: '2026-10-19',
+    }) as unknown as Surumlu;
+    const ilk = ac(D0, 1, { orders: [emir('7', 'UE-7', 'serbest'), emir('8', 'UE-8', 'serbest')] });
+    // Başlamış emir dağıtılınca üretilmiş adet üst kayıtta kalır (4282): adedi olsa da plana girmez.
+    const ust = { ...emir('8', 'UE-8', 'serbest'), qty: 4, ustKayit: true };
+    const parti = { ...emir('11', 'UE-8/1', 'serbest'), parentId: '8' };
+    const sonra = ac(ilk.S.D as unknown as Record<string, unknown>, ilk.S.dataVer, { orders: [emir('7', 'UE-7', 'serbest'), ust, parti, { ...emir('12', 'UE-12', 'serbest'), qty: 0 }] });
+    assert.deepEqual(sonra.S.D.siparisler.map((s) => s.id), ['7', '11']);
+    assert.deepEqual(sonra.st.D.siparisler.map((s) => s.id), ['7', '11']);
+    assert.ok(sonra.S.dataVer > ilk.S.dataVer);
+    const ops = (motorYukle().compile(sonra.st as never) as { ops: Array<{ id: string }> }).ops.map((o) => o.id);
+    assert.ok(ops.includes('11.10') && !ops.some((o) => o.startsWith('8.') || o.startsWith('12.')));
+  });
+
   test('taslak emir havuzdadır: çalışmada durur, motor görmez', () => {
     const r = kur(D0, { orders: [emir('7', 'UE-7', 'serbest'), emir('8', 'UE-8', 'taslak')] });
     assert.deepEqual(r.S.D.siparisler.map((s) => [s.id, !!s.havuz]), [['7', false], ['8', true]]);
