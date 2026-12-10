@@ -1,6 +1,7 @@
 import { bekle, tesseract } from './kitaplik.ts';
 import { capIsaretiMi, kelimeAyikla, ocrDuzelt, otsu, satirBirlestir, satirlaDegistir, yaziMaskele, yenidenOkumaBolgesi, yenidenOkunacaklar, type MetinOgesi } from './okuma.ts';
-import { pdfBolge, type PdfBelgesi } from './pdf.ts';
+import { glifleOku } from './glif.ts';
+import { pdfAltYollar, pdfBolge, type PdfBelgesi } from './pdf.ts';
 
 // Çevrimdışı OCR (ocr.ts): metni çizgiye dönüştürülmüş ya da taranmış resimler için. Tesseract eski Arkon'un dosyasıdır (kitaplik.ts).
 
@@ -117,7 +118,7 @@ export async function ocrPdfSayfasi(pdf: PdfBelgesi | null, n: number, P: OcrSay
     let img = opt.img; if (!img) return [];
     if (mask) { img = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height); yaziMaskele(img, mask, 0, 0, 1); }
     const ilk = await ocrGoruntu(img, { onProgress: opt.onProgress ?? null });
-    return pdf ? yenidenOku(pdf, n, P, ilk, 2) : ilk;
+    return pdf ? glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, ilk, 2)) : ilk;
   }
   const T = Math.round(1500 / f), ov = Math.round(T * 0.12), tiles: [number, number, number, number][] = [];
   for (let y = 0; y < P.h; y += T - ov) for (let x = 0; x < P.w; x += T - ov) tiles.push([x, y, Math.min(T, P.w - x), Math.min(T, P.h - y)]);
@@ -137,7 +138,18 @@ export async function ocrPdfSayfasi(pdf: PdfBelgesi | null, n: number, P: OcrSay
     const it = await ocrGoruntu(R.img, { onProgress: ilerleme ? (p) => ilerleme((t + p) / work.length) : null });
     for (const o of it) { o.x = b[0] + o.x / f; o.y = b[1] + o.y / f; o.w /= f; o.h /= f; all.push(o); }
   }
-  return yenidenOku(pdf, n, P, kelimeAyikla(all), Math.min(4, f * 2));
+  return glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, kelimeAyikla(all), Math.min(4, f * 2)));
+}
+
+// 4346: eğriye çevrilmiş yazıda sözcükler harf şekillerinden yeniden okunur (glif.ts). Çizim komutları alınamazsa OCR okuması kalır.
+export async function glifDuzelt(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ogeler: OcrOgesi[]): Promise<OcrOgesi[]> {
+  try {
+    const yollar = await pdfAltYollar(pdf, n, P.scale, 0.025 * Math.min(P.w, P.h));
+    return yollar.length ? glifleOku(ogeler, yollar, P.scale) : ogeler;
+  } catch (e) {
+    console.warn('Harf şekilleri okunamadı', e);
+    return ogeler;
+  }
 }
 
 // 4342: ± okunamayan yazının bölgesi iki kat çözünürlükte yeniden çizilip okunur; satır ± ölçü çıkarsa ilk okumanın sözcüklerinin yerine geçer.

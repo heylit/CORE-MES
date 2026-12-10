@@ -311,7 +311,8 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     return yan(sg.u0 - h * 0.6, sg.u0 + h * 0.35) && yan(sg.u1 - h * 0.35, sg.u1 + h * 0.6) ? 'kutu' : 'altigen';
   };
   // Sınıf işareti (altıgen içinde sayı) yazı öğesinden ayrılır: OCR onu komşu yazıyla tek sözcük okuyabilir ("9,(103)", "(101 )R76").
-  const SINIF = /\(\s*\d{1,3}\s*\)|\(\s*\d{1,3}\b|\b\d{1,3}\s*\)|^\d{1,3}$/;
+  // Ayraç içindeki ondalık sayı ("(3.5)") referans ölçüdür, sınıf işareti değildir.
+  const SINIF = /\(\s*\d{1,3}\s*\)|\(\s*\d{1,3}\b(?![.,]\d)|(?<![\w.,])\d{1,3}\s*\)|^\d{1,3}$/;
   const siniflar: { n: string; cx: number; cy: number; w: number; h: number; a: number }[] = [];
   for (let i = ink ? it.length - 1 : -1; i >= 0; i--) {
     const o = it[i]!, m = SINIF.exec(o.s); if (!m) continue;
