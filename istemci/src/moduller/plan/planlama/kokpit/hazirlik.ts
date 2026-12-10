@@ -62,13 +62,6 @@ export function emirHazirligi(harita: HazirlikHaritasi | null, m: Pick<KokpitMod
   return x ? isHazirligi(harita, x) : null;
 }
 
-// Çubuktaki rozetin eni: görünen çubuk yeterse simge ve sayı, daha darsa yalnız simge, çok darsa rozet yok (bilgi ipucunda ve kartta).
-// Çubuk yazısının alanı bu kadar daralır (4233 D1 kuralı rozetten sonra kalan yere uygulanır).
-// Değişiklik işaretinin eni (--b-4 + --pay-ince) ve 2 px aralık.
-export const GELEN_YERI = 20;
-export const HZ_SAYILI = 34, HZ_TEK = 22;
-export const hazirlikRozetEni = (gorunen: number): number => (gorunen >= 2 * HZ_SAYILI ? HZ_SAYILI : gorunen >= HZ_TEK + 8 ? HZ_TEK : 0);
-
 // Üst rozet: başlatmayı durduran eksiği olan ve tezgâhının önümüzdeki HAZIRLIK_UFKU açık saatinde başlayacak işler ve emirleri.
 export interface HazirliksizOzeti { isler: string[]; emirler: ReadonlySet<string> }
 export function hazirliksizOzeti(m: Pick<KokpitModeli, 'acik' | 'simdi' | 'isler'>, harita: HazirlikHaritasi | null): HazirliksizOzeti {
