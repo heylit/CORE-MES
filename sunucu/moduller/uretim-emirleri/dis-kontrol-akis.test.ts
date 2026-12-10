@@ -10,7 +10,7 @@ import { adimDurumu } from './adim-durumu.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  adimliAyrinti, isEmirleriniYenile, planlanacakIsEmirleri, istasyondaParcaOkuyucusuKaydet, fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
+  adimliAyrinti, adimUretimBilgileri, fasonBaglami, isEmirleriniYenile, planlanacakIsEmirleri, istasyondaParcaOkuyucusuKaydet, fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
 } from './is-emri-servis.ts';
 import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
 import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU } from './kurallar.ts';
@@ -29,6 +29,7 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
   let tipId = 0;
   let gkkTipi = 0;
   let kymTipi = 0;
+  let cmmTipi = 0;
   let urunNo = 0;
   let rev = 0;
   let firma = 0;
@@ -77,6 +78,7 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('DK-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     gkkTipi = (await ortam.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK' AND grup = 'KAL'"))!.id;
     kymTipi = (await ortam.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'KYM' AND grup = 'KAL'"))!.id;
+    cmmTipi = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('DK-CMM', 'Deneme ölçüm', 'KAL') RETURNING id"))!.id;
     firma = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
     const im = await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('DKM1', 'Deneme Merkezi') RETURNING id");
@@ -139,6 +141,33 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 9, bekleyen: 0 })), { adimId: null, kapandi: false }, 'kapanan adım yeniden aranmaz');
     await tx((db) => emirBaslat(db, yonetici.id, e.id, undefined, sonId));
     await tx((db) => emirBitir(db, yonetici.id, e.id, undefined, null, undefined, sonId));
+  });
+
+  // 4354 (KURGU 3b, Test 7, Risk n1): KYM dışındaki kalite tipi dış kontrolde GKK yolundan kapanır; muayene listesine girmez; aynı tipte iç adım bu yola girmez.
+  test('4354: fason arkasında dış CMM GKK kararıyla kapanır, muayene listesinde yok; iç CMM GKK adımı sayılmaz', async () => {
+    const e = await fasondaEmir([ic(10), fason(20), dis(30, cmmTipi), ic(40)]);
+    const [, fasonId, cmmId] = e.adimlar as [number, number, number, number];
+    assert.equal(await otomatikSayisi(e.id), 0);
+    assert.equal([...(await tx((db) => fasonGkkBaglamlari(db, [{ uretimEmriId: e.id, opNo: 20 }]))).values()][0]?.gkkAdimId, cmmId);
+    assert.equal((await tx((db) => kaynaktaMuayeneGorevleri(db))).some((g) => g.muayeneIsEmriId === cmmId), false);
+    await tx((db) => fasonDonusuKaydet(db, yonetici.id, e.id, fasonId, 10, 0));
+    assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 6, bekleyen: 4 })), { adimId: cmmId, kapandi: false });
+    await tx((db) => fasonTamamla(db, yonetici, e.id, fasonId));
+    assert.equal(await durum(cmmId), 'tamam');
+    const icCmm = await fasondaEmir([ic(10), fason(20), { ...ic(30), operasyonTipiId: cmmTipi }, ic(40)]);
+    assert.equal([...(await tx((db) => fasonGkkBaglamlari(db, [{ uretimEmriId: icCmm.id, opNo: 20 }]))).values()][0]?.gkkAdimId, null, 'iç CMM GKK adımı değildir');
+  });
+
+  // Test bakışı (4354 D1): emir verisinin kapanış yolu servisten; fason arkası dış KYM muayenede kalır, dış GKK ve CMM mal kabul (GKK) yolundadır.
+  test("4354: 'rota' emirde fasonun yolu ve adımın GKK fasonu dış kontrol tipine göre (KYM muayene, GKK ve CMM mal kabul)", async () => {
+    for (const [tip, malKabul, gkkFasonlu] of [[gkkTipi, 'gkk', true], [cmmTipi, 'gkk', true], [kymTipi, 'adet-hasar', false]] as const) {
+      const e = await fasondaEmir([ic(10), fason(20), dis(30, tip), ic(40)]);
+      const [, fasonId, disId] = e.adimlar as [number, number, number, number];
+      await o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'rota' WHERE id = $1", [e.id]);
+      assert.equal((await tx((db) => fasonBaglami(db, e.id, fasonId))).yol.malKabul, malKabul, `tip ${String(tip)}`);
+      const bilgi = (await tx((db) => adimUretimBilgileri(db, [disId]))).get(disId);
+      assert.equal(bilgi?.gkkFasonIsEmriId, gkkFasonlu ? fasonId : null, `tip ${String(tip)}`);
+    }
   });
 
   test('dış muayene: görev listesinde, adım durumu muayene der; belgesiz onay ve yetkisiz onay ret; dönüş onaydan önce ve onaylanandan fazla girmez', async () => {

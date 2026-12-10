@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, ornekDurum, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import {
-  disKontroleCevir, disKontrolMu, fasonaCevir, gkkUyarilari, islemSuresiBos, kaydetGovdesi, operasyonYaz, rotaSorunlari, yeniAdim, type Adim, type Operasyon,
+  disKontroleCevir, disKontrolMu, fasonaCevir, gkkUyarilari, islemSuresiBos, kaydetGovdesi, kontrolOperasyonuMu, operasyonYaz, rotaSorunlari, yeniAdim, type Adim, type Operasyon,
 } from './kurallar.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
@@ -16,7 +16,8 @@ const gkk = { id: '22', code: 'GKK', name: 'Giriş kalite kontrol', group: 'KAL'
 const kym = { id: '23', code: 'KYM', name: 'Kaynağında muayene', group: 'KAL', stationId: null, setup: 0, cycle: 1, aktif: true } as unknown as Operasyon;
 const adim = (ek: Partial<Adim> = {}, o: Operasyon = op): Adim => ({ ...yeniAdim(o, 'a'), seq: 10, opNo: 10, ...ek });
 const fason = (ek: Partial<Adim> = {}): Adim => ({ ...fasonaCevir(adim(), '7', op, true), ...ek });
-const opBul = (id: string) => [op, gkk, kym].find((x) => x.id === id);
+const cmm = { id: '24', code: 'KMM', name: 'Koordinat ölçüm (CMM)', group: 'KAL', stationId: '33', setup: 5, cycle: 8, aktif: true } as unknown as Operasyon;
+const opBul = (id: string) => [op, gkk, kym, cmm].find((x) => x.id === id);
 
 describe('4298 dış kontrol kuralları', () => {
   it('dış kontrole çevrilen adımın istasyonu, makinesi, adayı ve süresi kalkar; kapatılınca operasyonun istasyonu ve süresi döner', () => {
@@ -45,6 +46,15 @@ describe('4298 dış kontrol kuralları', () => {
     expect(operasyonYaz(d, op)).toMatchObject({ kontrolDisi: false, opId: '21', stationId: '31', proc: 5 });
   });
 
+  // 4354: dış kontrol Kalite kontrol grubundaki her tipte seçilir (GKK ve KYM ile sınırlı değil); başka gruptaki tip seçmez.
+  it('4354: Kalite kontrol grubundaki her tip dış kontrol olur; tip KAL içinde değişince adım dış kalır', () => {
+    expect([gkk, kym, cmm, op].map(kontrolOperasyonuMu)).toEqual([true, true, true, false]);
+    const d = disKontroleCevir(adim({}, cmm), cmm, true);
+    expect(d).toMatchObject({ kontrolDisi: true, stationId: null, proc: null });
+    expect(operasyonYaz(d, gkk)).toMatchObject({ kontrolDisi: true, opId: '22', stationId: null });
+    expect(operasyonYaz(disKontroleCevir(adim({}, gkk), gkk, true), cmm)).toMatchObject({ kontrolDisi: true, opId: '24', stationId: null });
+  });
+
   it('işlem süresi ve istasyon eksiği dış kontrolde sayılmaz; fason arkasında GKK ya da KYM tipli adım varsa uyarı yok', () => {
     const d = { ...disKontroleCevir(adim({ id: 'b', seq: 20, opNo: 20 }, kym), kym, true) };
     expect(islemSuresiBos(d)).toBe(false);
@@ -55,10 +65,11 @@ describe('4298 dış kontrol kuralları', () => {
   });
 });
 
+const CMM_TANIMI = { id: '24', code: 'KMM', abbr: 'C', name: 'Koordinat ölçüm (CMM)', group: 'KAL', groupName: 'Kalite', stationId: '31', setup: 5, cycle: 8, aktif: true };
 const panelAc = async (adimlar: Parameters<typeof adimOrnegi>[0][], ad = 'OP 10 Tornalama') => {
   const d = rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'taslak', 1, adimlar.map((x) => adimOrnegi(x)))]);
   sunucuKur(YONETICI, {
-    durum: () => json(200, { ...d, opdefs: [...(ornekDurum().opdefs ?? []), { id: '22', code: 'GKK', abbr: 'G', name: 'Giriş kalite kontrol', group: 'KAL', groupName: 'Kalite', stationId: '31', setup: 10, cycle: 3, aktif: true }] }),
+    durum: () => json(200, { ...d, opdefs: [...(ornekDurum().opdefs ?? []), { id: '22', code: 'GKK', abbr: 'G', name: 'Giriş kalite kontrol', group: 'KAL', groupName: 'Kalite', stationId: '31', setup: 10, cycle: 3, aktif: true }, CMM_TANIMI] }),
   });
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
@@ -87,5 +98,18 @@ describe('4298 düzenleme paneli', () => {
     expect(within(panel).getByLabelText('Bekleme (gün)')).toBeTruthy();
     fireEvent.click(within(panel).getByRole('button', { name: /İç üretim/ }));
     await waitFor(() => expect(within(panel).getByLabelText('İstasyon')).toBeTruthy());
+  });
+
+  it('4354: GKK ya da KYM olmayan Kalite kontrol adımında (CMM) "Dış kontrol" seçilir', async () => {
+    const panel = await panelAc([{}, { id: 'o20', seq: 20, opNo: 20, opId: '24', name: 'Koordinat ölçüm (CMM)', ins: [] }], 'OP 20 Koordinat ölçüm (CMM)');
+    fireEvent.click(within(panel).getByRole('button', { name: /Dış kontrol/ }));
+    await waitFor(() => expect(within(panel).getByRole('button', { name: /Dış kontrol/ }).getAttribute('aria-pressed')).toBe('true'));
+    expect(within(panel).getByLabelText('Bekleme (gün)')).toBeTruthy();
+  });
+
+  it('4354: fason ipucu kontrol adımını Kalite kontrol grubundan önerir (eski GKK/KYM metni yok)', async () => {
+    const panel = await panelAc([{ stationId: null, fason: true, fasonId: null }, { id: 'o20', seq: 20, opNo: 20, ins: [] }]);
+    expect(within(panel).getByText(/Kalite kontrol grubundan bir adım/)).toBeTruthy();
+    expect(within(panel).queryByText(/GKK ya da kaynağında muayene adımı/)).toBeNull();
   });
 });

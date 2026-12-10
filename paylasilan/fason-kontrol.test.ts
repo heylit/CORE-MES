@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { FASON_KONTROLLERI, KONTROLSUZ_GKKYA_DONDU, MUAYENE_SURESI_YOK, fasonKontrolDuzelt, fasonKontrolSecilebilir, fasonKontrolUyarisi, fasonYolu } from './fason-kontrol.ts';
+import { FASON_KONTROLLERI, KONTROL_DISI_TIPI_ILETISI, kontrolTipiMi, KONTROLSUZ_GKKYA_DONDU, MUAYENE_SURESI_YOK, fasonKontrolDuzelt, fasonKontrolSecilebilir, fasonKontrolUyarisi, fasonYolu } from './fason-kontrol.ts';
 
 describe('fason kontrol türü (3708)', () => {
   test('GKK bugünkü sonucu verir: fiziksel GKK, TMI\'ye dönüş, payı eklenir', () => {
@@ -32,4 +32,11 @@ describe('fason kontrol türü (3708)', () => {
     assert.equal(fasonKontrolUyarisi('kaynakta', 2), null);
     assert.equal(fasonKontrolUyarisi('gkk', null), null);
   });
+});
+
+// 4354: dış kontrol Kalite kontrol grubundaki her tipte seçilir; başka grupta seçilmez; ileti grubu söyler.
+test('4354: dış kontrol tipi Kalite kontrol grubunun tamamı', () => {
+  assert.deepEqual([{ grup: 'KAL', kod: 'GKK' }, { grup: 'KAL', kod: 'KYM' }, { grup: 'KAL', kod: 'KMM' }, { grup: 'KAL', kod: 'NDT' }, { grup: 'TAL', kod: 'TRN' }, { grup: null, kod: 'GKK' }]
+    .map(kontrolTipiMi), [true, true, true, true, false, false]);
+  assert.match(KONTROL_DISI_TIPI_ILETISI, /Kalite kontrol grubundaki/);
 });

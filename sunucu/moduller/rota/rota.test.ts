@@ -1586,6 +1586,21 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     await assert.rejects(yaz('termin_gun = 3', ic), /rota_adimi_termin_fasonda/);
   });
 
+  // 4354: dış kontrol Kalite kontrol grubundaki her tipte (örnek CMM) kaydedilir; ileti grubu söyler.
+  test('4354: GKK ve KYM dışındaki kalite tipinde dış kontrol kaydedilir; başka grupta ileti grubu söyler', async () => {
+    const urun = await mamulAc();
+    const { id } = (await taslakAc(urun)).json<KomutCevabi>();
+    const fason = yeniAdim({ ad: 'Kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [] });
+    const dis = (kod: string) =>
+      yeniAdim({ ad: kod, operasyonTipiId: tip(kod), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true, bilesenler: [] });
+    const red = await kaydet(id, 1, [yeniAdim(), fason, dis('TRN')]);
+    assert.equal(red.statusCode, 400, red.body);
+    assert.match(red.body, /Kalite kontrol grubundaki/);
+    const k = await kaydet(id, 1, [yeniAdim(), fason, dis('KMM')]);
+    assert.equal(k.statusCode, 200, k.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((x) => x.kontrolDisi), [false, false, true]);
+  });
+
   // 4298 D1a (Testler 3, 5, 22, 25): dış kontrol adımı yalnız GKK ya da KYM tipinde, kaynaksız ve süresiz seçilir; gün isteğe bağlıdır.
   test('4298 D1a: dış kontrol adımı kaynaksız ve günlü kaydedilir, tip ve kaynak denetlenir; eski kontrol türü ve bayrak kayıtta korunur', async () => {
     const urun = await mamulAc();
@@ -1601,7 +1616,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     // Test 3: kaynak ya da süre verilen dış kontrol adımı reddedilir.
     assert.match(await alan([yeniAdim(), disKontrol({ kaynak: { tur: 'istasyon', id: istasyonA } })]), /^adimlar\.1\./);
     assert.match(await alan([yeniAdim(), disKontrol({ birimSureDk: 2 })]), /^adimlar\.1\./);
-    // Test 22: GKK ya da KYM dışındaki tipte işaret reddedilir.
+    // Test 22 (4354): Kalite kontrol grubu dışındaki tipte işaret reddedilir.
     assert.equal(await alan([yeniAdim(), disKontrol({ operasyonTipiId: tip('TRN') })]), 'adimlar.1.kontrolDisi');
     // Test 3: gün boş kabul; istasyonlu GKK iç adımı bugünkü gibi kaydedilir (işaretsiz, günsüz).
     const icGkk = yeniAdim({ ad: 'Giriş kontrol', operasyonTipiId: tip('GKK'), kaynak: { tur: 'istasyon', id: istasyonA }, bilesenler: [] });

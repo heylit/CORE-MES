@@ -196,7 +196,7 @@ export const durumRotaAdimiSemasi = z.object({
   // 3708: fason adımın kontrolü (GKK, kaynağında muayene, kontrolsüz) ve muayene süresi (saat); yerel taslak adım taşımazsa kayıtlı değer korunur.
   kontrolTuru: z.enum(FASON_KONTROLLERI).optional(),
   muayeneSuresiSaat: sayiAlani.optional(),
-  // 4298: GKK ya da kaynağında muayene tipindeki adım dış kontroldür (kaynaksız, süresiz, terminGun bekleme günü). Yerel taslak taşımazsa
+  // 4298, 4354: Kalite kontrol grubundaki adım dış kontrol olabilir (kaynaksız, süresiz, terminGun bekleme günü). Yerel taslak taşımazsa
   // sunucu kayıtlı seçimi korur.
   kontrolDisi: z.boolean().optional(),
   // Çok dallı rota (1248 a): dal (boş: ana hat) ve birleştirme adımında birleşen dallar. Yerel taslak adım taşımazsa ana hat sayılır.

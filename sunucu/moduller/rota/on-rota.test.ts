@@ -63,7 +63,7 @@ describe('ön rotadan taslak eşlemesi (saf kural)', () => {
       [[false, { tur: 'fason', id: null }, null, null], [true, null, null, null], [true, null, null, null]]);
     const red = onRotaAdimlariniKur([girdi(10, { dis: { islem: 'Kontrol', tur: 'gkk' } })], [], 99, tipler);
     assert.deepEqual(red.hatalar.map((h) => h.alan), ['adimlar.0.operasyonTipiId']);
-    assert.match(red.hatalar[0]?.ileti ?? '', /^OP 10: Dış kontrol yalnız GKK/);
+    assert.match(red.hatalar[0]?.ileti ?? '', /^OP 10: Dış kontrol yalnız Kalite kontrol grubundaki/);
   });
 
   test('ürün kendi bileşeni olamaz; aynı bileşen iki kez verilemez', () => {
