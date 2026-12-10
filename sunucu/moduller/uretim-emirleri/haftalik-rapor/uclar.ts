@@ -8,6 +8,6 @@ export const HAFTALIK_RAPOR_OKUMA = { biri: ['arkon.yonetici', 'uretim-emirleri.
 export const haftalikRaporUclari = [
   uc({
     yontem: 'GET', yol: '/uretim-emirleri/haftalik-rapor', yetki: HAFTALIK_RAPOR_OKUMA, sorgu: haftalikRaporSorgusu, cevap: haftalikRaporCevabi,
-    isle: ({ db, sorgu }) => haftalikRapor(db, sorgu),
+    isle: ({ db, sorgu, kullanici }) => haftalikRapor(db, sorgu, new Date(), kullanici),
   }),
 ];

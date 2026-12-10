@@ -10,5 +10,7 @@
 }
 .tc-haftalik-bosluk { flex: 1; }
 .tc-haftalik-gruplar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0 0 var(--b-3); }
+/* Satırlar hafta sonuna, gün bugüne göre: iki zaman tek cümleyle açıklanır (Arayüz 4318 D4). */
+.tc-haftalik-not { margin: var(--b-2) 0 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-haftalik-baglanti { margin: var(--b-3) 0 0; }
 .tc-haftalik-baglanti a { color: var(--done); font-weight: 600; text-decoration: underline; }
