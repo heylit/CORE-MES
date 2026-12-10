@@ -19,7 +19,7 @@ import type { KuralBaglami } from '../../kurallar/index.ts';
 // 2117: hizmette ısıl işlem ve yüzey seçimleri (ör. hedef temper) hammaddedeki durumla aynı ASTM / EN adlarıyla görünür.
 function hizmetEtiketi(d: Taslak, b: KuralBaglami): (x: string) => string {
   if (d.tur !== 'hizmet') return (x) => x;
-  const adlar = standartAdlari(b.ortam.malzemeAyari);
+  const adlar = standartAdlari(b.ortam.malzemeAyari, d.grade);
   const standart = standartTercihi(d);
   return (x) => standartEtiketi(x, adlar, standart);
 }

@@ -254,3 +254,34 @@ describe('3633 kalite ve norm karşılıkları seçili standarda göre sıralan�
     expect(kaliteAdi(a.f.classes.c.grades[0]!, 'astm', k)).toBe('A1');
   });
 });
+
+describe('4355: kaliteye göre standart adı (17-4PH Condition A)', () => {
+  const AT = 'Çözeltiye alınmış (+AT)';
+  test('çökelme sertleşen paslanmazda ASTM adı Condition A, östenitikte solution annealed; EN iki durumda +AT', () => {
+    for (const k of ['174PH', '155PH', '138MO', '177PH']) {
+      expect(standartEtiketi(AT, standartAdlari(null, k), 'astm'), k).toBe('Condition A');
+      expect(standartEtiketi(AT, standartAdlari(null, k), 'en'), k).toBe('+AT');
+    }
+    expect(standartEtiketi(AT, standartAdlari(null, '316L'), 'astm')).toBe('Solution annealed');
+    expect(standartEtiketi(AT, standartAdlari(null), 'astm')).toBe('Solution annealed');
+    // Standardı seçilmemiş eski kart: ASTM adı önce, EN parantezde.
+    expect(standartEtiketi(AT, standartAdlari(null, '174PH'), null)).toBe('Condition A (+AT)');
+  });
+
+  test('yöneticinin Ayarlar düzeltmesi kalite adının da üstündedir', () => {
+    const ayar = { standartAdlari: { [AT]: { astm: 'ORN-AD', en: '+AT' } } };
+    expect(standartEtiketi(AT, standartAdlari(ayar, '174PH'), 'astm')).toBe('ORN-AD');
+  });
+
+  test('katalog araması Condition A ile çözeltiye alınmış kartı bulur', () => {
+    expect(aramaMetinleri([AT], standartAdlari(null))).toContain('Condition A');
+  });
+
+  test('EN 10088-3 +P sınıfları ASTM A564 en az değerleriyle aynı: H1025 +P1070, H1100 +P960, H1150 +P930, H1150M +P800', () => {
+    const a = standartAdlari(null, '174PH');
+    expect(a['Çökelme sertleştirilmiş (H1025)']?.en).toBe('+P1070');
+    expect(a['Çökelme sertleştirilmiş (H1100)']?.en).toBe('+P960');
+    expect(a['Çökelme sertleştirilmiş (H1150)']?.en).toBe('+P930');
+    expect(a['Çökelme sertleştirilmiş (H1150M)']?.en).toBe('+P800');
+  });
+});
