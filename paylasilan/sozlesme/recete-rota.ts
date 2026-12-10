@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FASON_KONTROLLERI } from '../fason-kontrol.ts';
+import { FASON_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
 import { ILK_PARCA_SECIMLERI } from './rota.ts';
 import { TALEP_DURUMLARI } from './satin-alma.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -199,6 +199,8 @@ export const durumRotaAdimiSemasi = z.object({
   // 4298: GKK ya da kaynağında muayene tipindeki adım dış kontroldür (kaynaksız, süresiz, terminGun bekleme günü). Yerel taslak taşımazsa
   // sunucu kayıtlı seçimi korur.
   kontrolDisi: z.boolean().optional(),
+  // 4360: fason türü (dış üretim ya da dış muayene); yalnız fasonda anlamlı. Taşımayan taslakta sunucu kayıtlı seçimi korur.
+  fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
   // Çok dallı rota (1248 a): dal (boş: ana hat) ve birleştirme adımında birleşen dallar. Yerel taslak adım taşımazsa ana hat sayılır.
   dal: z.string().nullable().optional(),
   birlesen: z.array(z.string()).optional(),
