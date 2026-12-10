@@ -217,6 +217,8 @@ describe('Reçete dışı lot uyarısı (4348 A1)', () => {
     const bolum = await screen.findByRole('region', { name: 'Lota bağla' });
     fireEvent.change(within(bolum).getByLabelText('Lot etiketi ya da refakat kartı'), { target: { value: 'LOT:LT-000041' } });
     fireEvent.click(within(bolum).getByRole('button', { name: 'Lota bağla' }));
-    expect((await within(bolum).findByRole('status')).textContent).toBe(`${RECETE_DISI.mesaj} Bağlandı; iz kaydedildi.`);
+    // Kart sayfası bağlanınca bölümü kapatır; uyarı bildirimde kalır.
+    expect(await screen.findByText(`${RECETE_DISI.mesaj} Lota bağlandı; iz kaydedildi.`)).toBeTruthy();
+    expect(screen.queryByText('Lota bağlandı.')).toBeNull();
   });
 });

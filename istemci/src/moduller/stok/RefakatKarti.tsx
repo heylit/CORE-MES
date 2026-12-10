@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type {
   RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartileriCevabi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
@@ -80,15 +80,19 @@ function AltPartiKartiAc({ r, ac }: { r: RefakatPartisi; ac: (id: number) => voi
 function LotaBagla({ r, bagladi }: { r: RefakatPartisi; bagladi: (id: number) => void }) {
   const [kod, setKod] = useState('');
   const [sonuc, setSonuc] = useState<RefakatLotaBaglaCevabi | null>(null);
+  const { bildir } = useBildirim();
+  // 4348 A1: reçete dışı lot uyarısı bildirimde söylenir; kart sayfası bağlanınca bu bölümü kapatır, satır içi uyarı görünmezdi.
   const komut = useStokKomutu((g: RefakatLotaBaglaGovdesi) => korumaliPost<RefakatLotaBaglaCevabi>(`/stok/refakat-partileri/${r.id}/lota-bagla`, g).then((c) => {
-    setSonuc(c); setKod(''); bagladi(c.refakat.id); return c;
-  }), 'Lota bağlandı.');
+    setSonuc(c); setKod('');
+    if (c.uyari === undefined) bildir('tamam', 'Lota bağlandı.');
+    else bildir('bilgi', `${c.uyari} Lota bağlandı; iz kaydedildi.`, { sure: 10_000 });
+    bagladi(c.refakat.id); return c;
+  }), null);
   return (
     <section className="tc-stok-form" aria-label="Lota bağla">
       <h3 className="tc-stok-alt-baslik">Lota bağla</h3>
       <p className="tc-stok-not">Malzeme stokta yokken sayıldı; düşüm lotsuz yapıldı. Gerçek lotu ya da malzemenin geldiği refakat kartını okutun.</p>
       <Girdi etiket="Lot etiketi ya da refakat kartı" value={kod} onChange={(e) => setKod(e.target.value)} />
-      {sonuc?.uyari !== undefined && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{sonuc.uyari} Bağlandı; iz kaydedildi.</p>}
       {sonuc && Number(sonuc.bekleyen) > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{birimliMiktar(sonuc.baglanan, r.birim)} bağlandı; lotta yetmeyen {birimliMiktar(sonuc.bekleyen, r.birim)} bekliyor.</p>}
       {komut.komut.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(komut.komut.error)}</p>}
       <div><Dugme simge="tag" disabled={kod.trim() === ''} yukleniyor={komut.komut.isPending} onClick={() => komut.komut.mutate({ kod: kod.trim(), surum: r.surum })}>Lota bağla</Dugme></div>
