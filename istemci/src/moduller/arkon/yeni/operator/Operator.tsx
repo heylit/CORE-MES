@@ -90,7 +90,7 @@ import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
 } from './Cark.tsx';
 import { SiraOnizleme } from './SiraOnizleme.tsx';
-import { eylemGorunur, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
+import { eylemGorunur, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
   CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIstegi,
@@ -1784,10 +1784,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4399: tezgâha bağlı makinede Şimdi satırının altında tezgâh şeridi; eşlenmemiş makinede ve önizlemede çizilmez.
   // 4399: tezgâhın saydığı fark terminalin toplu sağlam girişiyle yazılır (sayaç, izin, ilk parça kuralı ve geri al terminalindir).
   // Kuyrukta bekleyen sayım farktan düşer, yerel sayı geri alınınca düğme döner (Risk k1: bağlantı kopukken çift sayım yok).
+  // Terminal fazla saymışsa yetkili "N düş" ile sayım düzeltmesi yazar; operatör "Amir düzeltir" görür.
   const tezgahSeridi = pv ? null : (
     <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)}
       bekleyenAdet={kuyruktakiSayim(bekleyen.kuyruk, o.pkg?.id ?? null)} yerelAdet={o.good + o.scrap}
-      iyiYaz={(adet) => topluKaydet({ saglam: adet, hurda: 0, neden: null })} />
+      iyiYaz={(adet) => topluKaydet({ saglam: adet, hurda: 0, neden: null })}
+      iyiDus={(adet) => {
+        // N düş (4396 "N düş" kartı a): terminalin İyi −1 düzeltmesinin N katı; izin prod.fix, geri al terminalin. Kabul adımında yok.
+        if (kabulAdimi || o.good < adet || !iyiSayimOk('prod.fix')) return false;
+        undoable(`${sayimAdi(opT)} −${String(adet)} · ${sayi(o.good - adet)}`, 'minus', 'idle', () => patch({ good: o.good - adet }));
+        return true;
+      }}
+      duzeltebilir={yetkiVar('prod.fix')} />
   );
   const simdiSeridi = (mobil: boolean) => {
     // 4051: numune kalitedeyken şerit de bildirimdir ("İlk parça · Numune kalitede"); üstte yazar, Şimdi yuvasında tekrarlanmaz.

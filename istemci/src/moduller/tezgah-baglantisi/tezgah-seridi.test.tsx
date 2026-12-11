@@ -6,14 +6,17 @@ import { cevrimMetni, sureMetni, TezgahSeridi } from './TezgahSeridi.tsx';
 
 const BOS = {
   durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null,
-  yazilabilir: false,
+  yazilabilir: false, dusulebilir: false,
 } as const;
 const CALISAN: MakineSeridiCevabi = {
   esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: null, tezgah: 12, terminal: 12, fark: 0, durumSn: 754, okunduSn: 2,
-  eski: false, sonCevrimSn: 92, isEmriId: 7, yazilabilir: false,
+  eski: false, sonCevrimSn: 92, isEmriId: 7, yazilabilir: false, dusulebilir: false,
 };
 
-type Ek = { makineKodu?: string | null; isEmriId?: number | null; iyiYaz?: (n: number) => boolean; bekleyenAdet?: number; yerelAdet?: number | null };
+type Ek = {
+  makineKodu?: string | null; isEmriId?: number | null; iyiYaz?: (n: number) => boolean; iyiDus?: (n: number) => boolean; duzeltebilir?: boolean;
+  bekleyenAdet?: number; yerelAdet?: number | null;
+};
 function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {}) {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (a: string) => {
@@ -26,7 +29,7 @@ function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {})
       {/* Kardeş öğe terminalin geri kalanını temsil eder: şerit çizimde hata atarsa ağaçla birlikte o da düşer. */}
       <p>ORN kardeş</p>
       <TezgahSeridi makineKodu={e.makineKodu === undefined ? 'ORN-M-1' : e.makineKodu} isEmriId={e.isEmriId ?? null} iyiYaz={e.iyiYaz}
-        bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} />
+        iyiDus={e.iyiDus} duzeltebilir={e.duzeltebilir} bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} />
     </QueryClientProvider>
   );
   const g = render(ciz(ek));
@@ -171,6 +174,59 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
     ] as const) {
       ac(cevap, ek);
       await waitFor(() => expect(serit()?.textContent).toContain('Fark+2'));
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    }
+  });
+  it('N düş: terminal fazla saymışsa yetkili terminalin düzeltmesini N ile çağırır; yansıyana kadar düğme dönmez, geri alınınca döner', async () => {
+    let cevap: MakineSeridiCevabi = { ...CALISAN, tezgah: 12, terminal: 15, fark: -3, dusulebilir: true };
+    const iyiDus = vi.fn(() => true);
+    const { istemci, yeniden } = ac(() => cevap, { isEmriId: 7, iyiDus, duzeltebilir: true, yerelAdet: 15 });
+    await waitFor(() => expect(serit()?.textContent).toContain('3 fazla'));
+    expect(serit()?.textContent).toContain('Terminal');
+    fireEvent.click(screen.getByRole('button', { name: '3 düş' }));
+    expect(iyiDus).toHaveBeenCalledWith(3);
+    expect(screen.queryByRole('button')).toBeNull();
+    // Düzeltme yerelde oldu, sunucuya henüz ulaşmadı: süre geçse de aynı fark ikinci kez düşülmez.
+    yeniden({ isEmriId: 7, iyiDus, duzeltebilir: true, yerelAdet: 12 });
+    await istemci.refetchQueries();
+    expect(screen.queryByRole('button')).toBeNull();
+    // Geri alındı: yerel sayı eski yerine döner, düğme geri gelir.
+    yeniden({ isEmriId: 7, iyiDus, duzeltebilir: true, yerelAdet: 15 });
+    expect(await screen.findByRole('button', { name: '3 düş' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '3 düş' }));
+    yeniden({ isEmriId: 7, iyiDus, duzeltebilir: true, yerelAdet: 12 });
+    // Sunucuya ulaştı: terminal 12, fark 0; düğme yok, şerit olağan alanlara döner.
+    cevap = { ...cevap, terminal: 12, fark: 0, dusulebilir: false };
+    await istemci.refetchQueries();
+    await waitFor(() => expect(serit()?.textContent).toContain('Fark0'));
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(iyiDus).toHaveBeenCalledTimes(2);
+  });
+  it('N düş: yetkisi olmayan "Amir düzeltir" görür, düğme yok; düzeltme reddedilirse düğme kalır', async () => {
+    const iyiDus = vi.fn(() => false);
+    ac({ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 7, iyiDus, duzeltebilir: false, yerelAdet: 14 });
+    await waitFor(() => expect(serit()?.textContent).toContain('2 fazla'));
+    expect(serit()?.textContent).toContain('Amir düzeltir');
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    ac({ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 7, iyiDus, duzeltebilir: true, yerelAdet: 14 });
+    fireEvent.click(await screen.findByRole('button', { name: '2 düş' }));
+    expect(iyiDus).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: '2 düş' })).toBeTruthy();
+  });
+  it('N düş yok: sunucu düşülemez derse, iş başkaysa, kuyrukta sayım varken, okuma eskiyse ya da düzeltme işlevi yoksa', async () => {
+    const dus = { iyiDus: () => true, duzeltebilir: true, yerelAdet: 14 };
+    for (const [cevap, ek, gorunen] of [
+      [{ ...CALISAN, fark: -2, dusulebilir: false }, { isEmriId: 7, ...dus }, 'Fark−2'],
+      [{ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 8, ...dus }, 'Fark−2'],
+      [{ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 7, ...dus, bekleyenAdet: 1 }, 'Fark−3'],
+      [{ ...CALISAN, fark: -2, dusulebilir: true, eski: true }, { isEmriId: 7, ...dus }, 'Sayım terminalden sürer'],
+      [{ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 7, duzeltebilir: true }, 'Fark−2'],
+    ] as const) {
+      ac(cevap, ek);
+      await waitFor(() => expect(serit()?.textContent).toContain(gorunen));
+      expect(serit()?.textContent).not.toContain('fazla');
       expect(screen.queryByRole('button')).toBeNull();
       cleanup();
     }
