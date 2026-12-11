@@ -1518,6 +1518,15 @@ export function refakatAnaEylemi(k: {
   return buradakiler.some((i) => k.baslamisIstasyonlar.has(i)) ? 'ise-git' : 'isi-ac';
 }
 
+// 4404 D4 (A2): okutulan malzeme etiketi (TS). Yoldaki teslimi alan istasyon tek dokunuşla alır; gönderen kendi etiketinde, kapsamı dışındaki
+// kişi başka istasyona yoldakinde yalnız bilgi görür. Kapanmış etiket eskidir (R1): onunla teslim alınmaz, parçanın şimdiki yeri gösterilir.
+export type TeslimOkutEylemi = 'teslim-al' | 'gonderdin' | 'yolda' | 'kapandi';
+export function teslimOkutEylemi(t: { durum: TeslimDurumu; gonderenBenim: boolean; alabilir: boolean }): TeslimOkutEylemi {
+  if (t.durum !== 'yolda') return 'kapandi';
+  if (t.gonderenBenim) return 'gonderdin';
+  return t.alabilir ? 'teslim-al' : 'yolda';
+}
+
 export function refakatLotEngeli(lot: { uretimEmriId: number | null }): string | null {
   return lot.uretimEmriId !== null ? 'Bu lot bir üretim emrinin çıktısı; refakat kartı depodan verilen lotla açılır.' : null;
 }
