@@ -22,9 +22,12 @@ const acilis = (t: Talep) => acilisCevabi.parse({
   },
 });
 
-async function ayrintiyiAc(page: Page, git: (yol: string) => Promise<void>, t: Talep): Promise<void> {
+async function ayrintiyiAc(page: Page, git: (yol: string) => Promise<void>, t: Talep, cizimGecikmesiMs = 0): Promise<void> {
   await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis(t) }));
-  await page.route(`**/api/satin-alma-talepleri/${ID}/**`, (r) => r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } }));
+  await page.route(`**/api/satin-alma-talepleri/${ID}/**`, async (r) => {
+    if (cizimGecikmesiMs > 0) await new Promise((bitti) => { setTimeout(bitti, cizimGecikmesiMs); });
+    await r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } });
+  });
   await git(`/satin-alma/talepler?talep=${ID}`);
   await expect(page.getByRole('list', { name: 'Talebin adımları' })).toBeVisible({ timeout: 20_000 });
 }
@@ -58,6 +61,19 @@ test.describe('4317 D4 satın alma talep ayrıntısı', () => {
     if (await geri.evaluate((e) => { const b = e.getBoundingClientRect(), orta = b.top + b.height / 2; return orta > 0 && orta < innerHeight; })) expect(await ustte(geri)).toBe(true);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
+  });
+
+  test('4373: Kalemlerle açılışta şerit, altındaki gövde sonra çizilse de kökün üstüne (kaydırma payıyla) ya da sayfa sonuna oturur', async ({ page, ac }) => {
+    // Çizim listesi geç gelir (yavaş ağ): adım gövdesi şerit kaydırıldıktan sonra büyür.
+    await ayrintiyiAc(page, ac, talep({}), 1500);
+    // İlk kaydırma sayfa kısayken yapılırsa şerit ~100 px aşağıda kalıyordu (telefonda kök scrollTop 227, olması gereken 329).
+    await expect.poll(() => page.locator('.sa-adim-serit-kap').evaluate((e) => {
+      const kok = e.closest('.sa-kok');
+      if (!kok) return 'kok yok';
+      const fark = e.getBoundingClientRect().top - kok.getBoundingClientRect().top - parseFloat(getComputedStyle(e).scrollMarginTop);
+      const sonda = kok.scrollTop >= kok.scrollHeight - kok.clientHeight - 1;
+      return Math.abs(fark) <= 2 || (sonda && fark > 0) ? 'yerinde' : `fark ${Math.round(fark)}, scrollTop ${kok.scrollTop}/${kok.scrollHeight - kok.clientHeight}`;
+    }), { timeout: 8_000 }).toBe('yerinde');
   });
 
   test('değerlendirmedeki talepte altı adım; gelinmemiş Onay basılmaz, biten Kalemler açılır; şerit ekrana sığar', async ({ page, ac }) => {
