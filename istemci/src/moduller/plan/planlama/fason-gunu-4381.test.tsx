@@ -65,4 +65,13 @@ describe('4381: fason dönüş günü adım başına', () => {
     expect([...(tablo?.querySelectorAll('th') ?? [])].map((h) => h.textContent)).toEqual(['Fasoncu', 'Fiyat', 'Taşıma']);
     expect(tablo?.textContent).not.toContain('gün');
   });
+
+  it('fason fiyatları: satın alınmayan motor hatları (bekleme, dış kontrol) yok, firması belirlenmemiş hat fiyatlanır', () => {
+    const c = ornekCalisma();
+    c.D.fasoncular = [...(c.D.fasoncular ?? []), { id: '~belirsiz', ad: 'Firma belirlenmedi' }, { id: '~dis-kontrol', ad: 'Dış kontrol' }, { id: '~bekleme', ad: 'Bekleme' }, { id: 'F9', ad: 'Deneme muayene', satinAlinmaz: true }];
+    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><MaliyetSayfasi c={c} b={maliyetBaglami(c)} para yaz={() => true} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+    const tablo = screen.getAllByRole('table').find((t) => t.querySelector('th')?.textContent === 'Fasoncu');
+    const adlar = [...(tablo?.querySelectorAll('tbody tr td:first-child b') ?? [])].map((b) => b.textContent);
+    expect(adlar).toEqual(['Deneme kaplama', 'Firma belirlenmedi']);
+  });
 });
