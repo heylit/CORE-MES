@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Perm } from '../cekirdek/tipler.ts';
 import { IS_TURLERI } from '../hazirlik/kurallar.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
-import { EYLEMLER, eylemGorunur, gorunenEylemler, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
+import { EYLEMLER, eylemGorunur, gorunenEylemler, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
 import { durumDugmeleri, isSekmeleri, mobilGorunumler } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -56,6 +56,16 @@ describe('eksi tuşu ve sayım adı', () => {
     expect(sayimEksiIletisi('cnc', '33')).toBe('İyi parça −1 · 33');
     expect(sayimEksiEtiketi('depo')).toBe('Toplanan −1');
     expect(sayimEksiAria('depo')).toBe('Toplanan eksi bir');
+  });
+});
+
+describe('tezgâh şeridinden N düş (4399)', () => {
+  it('kabul adımında ve iyi sayı N\'den azken düşmez, nedeni söylenir; sıfır düşmez', () => {
+    expect(iyiDusReddi({ kabulAdimi: false, iyi: 15, adet: 3 })).toBeNull();
+    expect(iyiDusReddi({ kabulAdimi: false, iyi: 3, adet: 3 })).toBeNull();
+    expect(iyiDusReddi({ kabulAdimi: false, iyi: 2, adet: 3 })).toBe('Terminalde 2 iyi parça var · 3 düşülemez');
+    expect(iyiDusReddi({ kabulAdimi: true, iyi: 15, adet: 3 })).toBe('Kabul adımında tezgâh farkı düşülmez');
+    expect(iyiDusReddi({ kabulAdimi: false, iyi: 15, adet: 0 })).toBe('Düşülecek adet yok');
   });
 });
 

@@ -25,12 +25,15 @@ export const cevrimMetni = (sn: number | null): string =>
   sn === null ? '—' : sn >= 3600 ? sureMetni(sn) : `${String(Math.floor(sn / 60))}:${String(sn % 60).padStart(2, '0')}`;
 const farkMetni = (f: number | null): string => (f === null ? '—' : f > 0 ? `+${String(f)}` : f < 0 ? `−${String(-f)}` : '0');
 
-export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, bekleyenAdet = 0, yerelAdet = null }: {
+export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duzeltebilir = false, bekleyenAdet = 0, yerelAdet = null }: {
   makineKodu: string | null;
   // Terminalin ekranındaki iş; fark yalnız makinede süren iş buysa yazılır.
   isEmriId?: number | null;
   // Terminalin toplu sağlam girişi (izin, ilk parça kuralı ve geri al onundur); yazdıysa true.
   iyiYaz?: (adet: number) => boolean;
+  // Terminalin sayım düzeltmesi (İyi −N; izin prod.fix ve geri al onundur); düştüyse true. Yetkisi olmayan "Amir düzeltir" görür.
+  iyiDus?: (adet: number) => boolean;
+  duzeltebilir?: boolean;
   // Terminalin bu işte sunucuya henüz ulaşmamış sayımı (kuyrukta, net); farktan düşer (Risk k1).
   bekleyenAdet?: number;
   // Terminalin bu işteki yerel sayısı (iyi + hurda); geri alınınca düşer.
@@ -48,24 +51,28 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, bekleyenAdet
   const { refetch } = q;
   const acik = makineKodu !== null && makineKodu !== '';
   useEffect(() => { kuyrukDegistiYaz(Date.now()); if (acik) void refetch(); }, [bekleyenAdet, refetch, acik]);
-  // Basıldıktan sonra yazı ne sunucuda ne kuyrukta görünene kadar düğme gizli; yerel sayı geri alınırsa (geri al, ret) yeniden açılır.
-  // Süreyle açılmaz: bağlantı kopukken de aynı fark ikinci kez yazılmaz.
-  const [yazilan, yazilanYaz] = useState<{ terminal: number | null; bekleyen: number; yerel: number | null; yerelArtti: boolean } | null>(null);
+  // Basıldıktan sonra yazı ne sunucuda ne kuyrukta görünene kadar düğme gizli; yerel sayı yazı yönünde oynayıp geri dönerse (geri al,
+  // ret) yeniden açılır. Süreyle açılmaz: bağlantı kopukken de aynı fark ikinci kez yazılmaz. yon: yaz +1, düş −1.
+  const [yazilan, yazilanYaz] = useState<{ terminal: number | null; bekleyen: number; yerel: number | null; yon: 1 | -1; oynadi: boolean } | null>(null);
   const s = q.data;
-  const yerelArtti = yazilan !== null && (yazilan.yerelArtti || (yazilan.yerel !== null && yerelAdet !== null && yerelAdet > yazilan.yerel));
-  const geriAlindi = yazilan !== null && yerelArtti && yazilan.yerel !== null && yerelAdet !== null && yerelAdet <= yazilan.yerel;
+  const kayma = yazilan === null || yazilan.yerel === null || yerelAdet === null ? null : yazilan.yon * (yerelAdet - yazilan.yerel);
+  const oynadi = yazilan !== null && (yazilan.oynadi || (kayma !== null && kayma > 0));
+  const geriAlindi = oynadi && kayma !== null && kayma <= 0;
   const yansidi = yazilan !== null && s !== undefined && (s.terminal !== yazilan.terminal || bekleyenAdet !== yazilan.bekleyen || geriAlindi);
   useEffect(() => {
     if (yansidi) yazilanYaz(null);
-    else if (yazilan !== null && yerelArtti && !yazilan.yerelArtti) yazilanYaz({ ...yazilan, yerelArtti: true });
-  }, [yansidi, yerelArtti, yazilan]);
+    else if (yazilan !== null && oynadi && !yazilan.oynadi) yazilanYaz({ ...yazilan, oynadi: true });
+  }, [yansidi, oynadi, yazilan]);
   if (!s || !s.esli || s.durum === null) return null;
   const d = DURUM[s.durum];
   const bagSiz = s.durum === 'baglanti-yok' || s.eski;
   const fark = s.fark === null ? null : s.fark - bekleyenAdet;
   const taze = q.dataUpdatedAt >= kuyrukDegisti;
-  const yazar = iyiYaz !== undefined && !bagSiz && taze && (yazilan === null || yansidi) && s.yazilabilir && fark !== null && fark > 0
-    && isEmriId !== null && isEmriId === s.isEmriId;
+  const acikFark = !bagSiz && taze && (yazilan === null || yansidi) && fark !== null && isEmriId !== null && isEmriId === s.isEmriId;
+  const yazar = iyiYaz !== undefined && acikFark && s.yazilabilir && fark > 0;
+  // Terminal fazla saymış: yetkili düşer, operatör amire bırakır. Kuyrukta sayım varken düşülmez (henüz sunucuda değil).
+  const fazla = iyiDus !== undefined && acikFark && s.dusulebilir && fark < 0 && bekleyenAdet === 0;
+  const yazildi = (yon: 1 | -1) => yazilanYaz({ terminal: s.terminal, bekleyen: bekleyenAdet, yerel: yerelAdet, yon, oynadi: false });
 
   const alan = (ad: string, deger: ReactNode, sinif?: string, fark?: boolean) => (
     <span className={sinif ? `tc-tz-alan ${sinif}` : 'tc-tz-alan'} data-fark={fark ? '' : undefined}><small>{ad}</small><b>{deger}</b></span>
@@ -88,10 +95,16 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, bekleyenAdet
     govde = <>{programAlani}{tezgahAlani}{farkAlani}</>;
     const n = fark!;
     eylem = (
-      <Dugme tur="birincil" simge="check" onClick={() => { if (iyiYaz(n)) yazilanYaz({ terminal: s.terminal, bekleyen: bekleyenAdet, yerel: yerelAdet, yerelArtti: false }); }}>
+      <Dugme tur="birincil" simge="check" onClick={() => { if (iyiYaz(n)) yazildi(1); }}>
         {`${String(n)} iyi yaz`}
       </Dugme>
     );
+  } else if (fazla) {
+    const n = -fark!;
+    govde = <>{tezgahAlani}<span className="tc-tz-metin" data-ton="hold"><small>Terminal</small><b>{`${String(n)} fazla`}</b></span></>;
+    eylem = duzeltebilir
+      ? <Dugme tur="ikincil" simge="minus" onClick={() => { if (iyiDus(n)) yazildi(-1); }}>{`${String(n)} düş`}</Dugme>
+      : <span className="tc-tz-not"><Simge ad="lock" boyut="k" />Amir düzeltir</span>;
   } else if (s.alarm !== null) {
     govde = <><span className="tc-tz-metin" data-ton="stop" title={s.alarm}><small>Alarm</small><b>{s.alarm}</b></span>{tezgahAlani}{cevrimAlani}</>;
   } else {

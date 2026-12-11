@@ -23,6 +23,9 @@
 .tc-tz-metin { display: grid; flex: 1 1 8rem; min-width: 0; }
 .tc-tz-metin > small, .tc-tz-metin > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-tz-metin[data-ton="stop"] > small { color: var(--stop); font-weight: 700; }
+.tc-tz-metin[data-ton="hold"] > b { color: var(--hold); }
+/* Eksi farkta yetkisi olmayan operatöre düğme yerine not (N düş amirdedir). */
+.tc-tz-not { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 .tc-tz-eylem { display: flex; align-items: center; gap: var(--b-2); flex: none; margin-inline-start: auto; }
 .tc-tz-satir:has(> .tc-tz-eylem) > .tc-tz-durum > span { display: none; }
 @container tezgah-seridi (max-width: 420px) {

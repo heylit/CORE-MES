@@ -203,7 +203,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('4399 şerit iskeleti: makine kodu onaylı eşlemeyle tezgâha bağlanır; bilinmeyen makine eşlenmemiş, değerler boş; yetkisiz 403', async () => {
     const serit = async (kim: string, kod: string) => app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/makine-seridi/${encodeURIComponent(kod)}`, headers: { cookie: cerez.get(kim) ?? '' } });
-    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false };
+    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false };
     const esli = await serit('operator4289', 'ORN-M-1');
     assert.equal(esli.statusCode, 200, esli.body);
     assert.deepEqual(esli.json<MakineSeridiCevabi>(), { esli: true, cihazAdi: 'ORN-T01', ...bos });
@@ -341,7 +341,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')));
     assert.deepEqual(s, {
       esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: 'ORN-ILETI 1', tezgah: d.tezgah, terminal: d.terminal, fark: d.fark,
-      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true,
+      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false,
     });
     const gec = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))));
     assert.equal(gec.eski, true);
@@ -355,7 +355,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     assert.equal(uc.json<MakineSeridiCevabi>().fark, d.fark);
   });
 
-  test('4399 şerit yazılabilirlik kapısı: kip Kapalı ya da beklemesiz Doğrudan, SmartES makinesi, durmuş iş, sıfır fark ve araya giren iş değişimi yazdırmaz', async () => {
+  test('4399 şerit yazılabilirlik ve düşülebilirlik kapısı: kip Kapalı ya da beklemesiz Doğrudan, SmartES makinesi, durmuş iş, sıfır fark ve araya giren iş değişimi yazdırmaz; eksi fark düşülür', async () => {
     const seritAl = (oku?: Parameters<typeof makineSeridi>[3]) => o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('08:59')), oku));
     const kip = (k: string | null) => (k === null
       ? o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'tezgah-baglantisi.sayim-yazimi'")
@@ -390,7 +390,29 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const f = (await seritAl()).fark!;
     assert.equal((await komut('yonetici', 'ORN-T01', 'sayim-onayla', { fark: f })).statusCode, 200);
     const sifir = await seritAl();
-    assert.deepEqual([sifir.fark, sifir.yazilabilir], [0, false]);
+    assert.deepEqual([sifir.fark, sifir.yazilabilir, sifir.dusulebilir], [0, false, false]);
+    // N düş: terminal tezgâhtan fazla saymışsa (eksi fark) düşülebilir; yazılamaz. Kapalı kipte, SmartES makinesinde ve durmuş işte düşülmez.
+    await o().vt.tx((db) => emirSayim(db, yonetici, emirId, { tur: 'saglam', adet: 2 }, { isEmriId }));
+    const fazla = await seritAl();
+    assert.deepEqual([fazla.fark, fazla.yazilabilir, fazla.dusulebilir], [-2, false, true]);
+    await kip('dogrudan');
+    assert.equal((await seritAl()).dusulebilir, true, 'Doğrudan kipte de düşülür');
+    await kip('kapali');
+    assert.deepEqual([(await seritAl()).fark, (await seritAl()).dusulebilir], [-2, false], 'Kapalı kip: fark görünür, düşülmez');
+    await kip(null);
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
+       VALUES ('orn-t01', 9499, 'calisiyor', now(), NULL, NULL, NULL, NULL, now())`);
+    const smartesFazla = await seritAl();
+    await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
+    assert.equal(smartesFazla.dusulebilir, false, 'SmartES makinesi');
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date('2026-04-10T08:59:40Z'), 'bekliyor', sayac));
+    assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
+    assert.equal((await seritAl()).dusulebilir, false, 'durmuş iş');
+    assert.equal((await komut('yonetici', 'ORN-T01', 'devam')).statusCode, 200);
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date('2026-04-10T08:59:50Z'), 'calisiyor', sayac));
+    await o().vt.tx((db) => emirSayim(db, yonetici, emirId, { tur: 'saglam', adet: -2 }, { isEmriId }));
+    assert.deepEqual([(await seritAl()).fark, (await seritAl()).dusulebilir], [0, false], 'düşülünce fark sıfır');
   });
 
   test('4399 şerit: makinede iş yoksa fark yok ve yazılamaz; okuma yine görünür', async () => {
@@ -399,7 +421,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
       return makineSeridi(db, 'ORN-M-2', new Date(z('08:56')));
     });
     assert.equal(issiz.durum, 'bekliyor');
-    assert.deepEqual([issiz.fark, issiz.tezgah, issiz.terminal, issiz.isEmriId, issiz.yazilabilir, issiz.sonCevrimSn], [null, null, null, null, false, null]);
+    assert.deepEqual([issiz.fark, issiz.tezgah, issiz.terminal, issiz.isEmriId, issiz.yazilabilir, issiz.dusulebilir, issiz.sonCevrimSn], [null, null, null, null, false, false, null]);
   });
 
   test('bitir: ret Üretim Terminali\'ndekiyle aynı döner; karardan sonra adım biter, makinede iş kalmaz, sonraki komut "iş yok" der', async () => {
