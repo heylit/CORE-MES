@@ -69,6 +69,15 @@ describe('Rota adımında AQL bilgi satırı (4367 D4)', () => {
     expect(await within(panel).findByText(AQL)).toBeTruthy();
   });
 
+  // Test bakışı: kural op başınadır; ürünün başka bir opundaki AQL kuralı bu adımda satır çıkarmaz.
+  it('ürünün başka opunda AQL kuralı varken bu kalite adımında satır yok', async () => {
+    kur(YONETICI, { operasyonlar: [{ opNo: 10, ad: 'Tornalama', plan: { ilkParca: null, surum: 2, aql: false } }, { opNo: 20, ad: 'Kontrol', plan: { ilkParca: null, surum: 1, aql: true } }] }, 'KAL');
+    const panel = await opSekmesi();
+    expect(await within(panel).findByText('Süreler')).toBeTruthy();
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(within(panel).queryByText(AQL)).toBeNull();
+  });
+
   it('kural yoksa, eski sunucu alanı göndermezse ya da op kalite grubunda değilse satır yok', async () => {
     for (const [plan, grup] of [[{ ilkParca: null, surum: 2, aql: false }, 'KAL'], [{ ilkParca: null, surum: 2 }, 'KAL'], [null, 'KAL'], [{ ilkParca: null, surum: 2, aql: true }, undefined]] as const) {
       kur(YONETICI, { operasyonlar: [{ opNo: 10, ad: 'Tornalama', plan }] }, grup);
