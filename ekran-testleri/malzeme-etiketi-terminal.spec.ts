@@ -45,6 +45,14 @@ test('4404: Teslim edilecek tüpünden Etiket bas ve teslim et teslimi açar ve 
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', yanit({ istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1' }, gelen: { bekleyen: [], yolda: [gelenTeslim] }, cikan: [cikanSatir] }));
   await page.route('**/api/stok/teslimler/gonder', (r) => { gonderilen.push(r.request().postDataJSON()); return r.fulfill({ json: { teslim: yeniTeslim } }); });
   await page.route('**/api/stok/teslim-kutusu', yanit(kutu));
+  // Operatöre etiket-merkezi.bas ayrı dilimle (D3y, rol izni göçü) verilir; bu dilim ondan bağımsız birleşebilsin diye izin oturum
+  // cevabına burada eklenir. Baskı ucu zaten uydurulur.
+  await page.route('**/api/oturum', async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const c = await r.fetch();
+    const j = await c.json() as { kullanici: { islemler: string[] } };
+    return r.fulfill({ response: c, json: { ...j, kullanici: { ...j.kullanici, islemler: [...j.kullanici.islemler, 'etiket-merkezi.bas'] } } });
+  });
   await page.route('**/api/etiket-merkezi/sablonlar/teslim-100x50/bas', (r) => { basilan.push(r.request().postDataJSON()); return r.fulfill({ json: { baskiId: 1, sonuc: 'gonderildi', ileti: null } }); });
   await ac('/uretim-terminali');
   await yaziciSec(page);
