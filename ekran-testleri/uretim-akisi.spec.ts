@@ -1068,6 +1068,8 @@ test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca tesl
   await page.getByRole('menuitem', { name: /Depo · ORN Raf A-1/ }).click();
   const istek = tablo.getByRole('group', { name: /Malzeme iste, ORN Raf A-1 → / });
   await istek.getByLabel('Miktar (kg)').fill('2,5');
+  // 4401 D3 Arayüz: özet sarması Nereden onayına da yansır; resmi.
+  await foto(page, 'nereden-onay', istek);
   await istek.getByRole('button', { name: 'Onayla' }).click();
   await expect.poll(() => govdeler.at(-1)?.yol).toBe('/api/stok/malzeme-istekleri/ac');
   expect(govdeler.at(-1)!.govde).toMatchObject({ malzemeId: 70, miktar: '2.5', istasyonId: 3, uretimEmriId: 7 });
