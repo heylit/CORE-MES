@@ -117,6 +117,7 @@ export interface MotorSiparisi {
   ustAdim?: string;
   birim?: number;
   dugumBiten?: string[];
+  dugumBekleKalan?: Record<string, number>;
   dugumFirma?: Record<string, string>;
   dugumFirmaKim?: Record<string, string[]>;
   // Sayfanın öncelik ağırlığı (durum.betik agHazirla): elle çarpan, gerekçesi, giren ve geçişte saklanan eski sınıf.
@@ -186,7 +187,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -310,6 +311,7 @@ export const SIPARIS_ALANLARI = {
   ustAdim: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 1717 },
   birim: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 1717 },
   dugumBiten: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 1717 },
+  dugumBekleKalan: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 4375 },
   dugumFirma: { kaynak: 'sunucu', sahip: 'satin-alma', kart: 3330 },
   dugumFirmaKim: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 3383 },
   elle: { kaynak: 'sayfa', sahip: 'plan', kart: 1720 },
