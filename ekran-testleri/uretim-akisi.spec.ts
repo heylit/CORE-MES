@@ -1087,3 +1087,68 @@ test('Üretim akışı 4278: aynı adlı makineler kodla seçilir', async ({ pag
   expect(govdeler.map((g) => g.makineId)).toEqual([6]);
   await sayfaTasmaz(page);
 });
+
+// 4394 D2 (Test bakışı): satır düzeni plan maddeleri 4, 6 ve 7.
+// Hücre, tablonun kaydırılan kabının görünür alanında mı (kabın sol ve sağ kenarı arasında).
+const kaptaGorunur = (hucre: Locator): Promise<boolean> => hucre.evaluate((td) => {
+  let kap = td.parentElement;
+  while (kap && !(kap.scrollWidth > kap.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(kap).overflowX))) kap = kap.parentElement;
+  const k = (kap ?? document.documentElement).getBoundingClientRect();
+  const h = td.getBoundingClientRect();
+  return h.left >= k.left - 1 && h.right <= Math.min(k.right, window.innerWidth) + 1;
+});
+
+test('Üretim akışı 4394 D2: 1280x800\'de Kalan, Sağlam, Hurda ve Sipariş adedi kaydırmadan; telefonda giriş kipinde süzgeç ve Yenile yok, Emir ilk ekranda', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const genislik = page.viewportSize()!.width;
+  if (genislik >= 1280) await page.setViewportSize({ width: 1280, height: 800 });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(page.getByRole('combobox', { name: 'Zaman' })).toBeVisible();
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+  await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Tab');
+  await hucreYaz(page, 'OP 30 ORN Taşlama', 'Escape');
+  if (genislik < 768) {
+    // Giriş kipi: süzgeçler ve Yenile gizli; ilk taslak kartının Emir alanı ilk ekranda.
+    await expect(page.getByRole('combobox', { name: 'Zaman' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Yenile/ })).toHaveCount(0);
+    await page.evaluate(() => { window.scrollTo(0, 0); });
+    const emir = await tablo.getByRole('button', { name: /^Yeni üretim Emir:/ }).boundingBox();
+    expect(emir!.y + emir!.height, 'Emir alanı ilk ekranda').toBeLessThanOrEqual(page.viewportSize()!.height);
+    return;
+  }
+  if (genislik < 1280) return;
+  await tablo.evaluate((t) => { let k = t.parentElement; while (k) { k.scrollLeft = 0; k = k.parentElement; } });
+  const adlar = (await tablo.getByRole('columnheader').allInnerTexts()).map((b) => b.trim());
+  const satir = tablo.locator('tbody tr').first();
+  for (const ad of ['Kalan', 'Sağlam', 'Hurda', 'Sipariş adedi']) {
+    expect(await kaptaGorunur(satir.locator('td').nth(adlar.indexOf(ad))), `${ad} kaydırmadan görünür`).toBe(true);
+  }
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-1280x800.png') });
+});
+
+test('Üretim akışı 4394 D2: Emre göre "+" yalnız girilebilir emirde ve girilebilir adımda; bitmiş emirde ve operasyonunda yok', async ({ page, ac }) => {
+  const satirlar = [
+    { ...BOS, id: 'k5', zaman: '2026-12-05T06:30:00Z', asama: 'uretim', islem: 'Çalışma', sonuc: 'yazildi', emir: { id: 7, no: 'ORN-UE-7' },
+      adim: { id: 31, opNo: 30, ad: 'ORN Taşlama' }, saglam: 5, hurda: 0 },
+    { ...BOS, id: 'k6', zaman: '2026-12-05T06:20:00Z', asama: 'uretim', islem: 'Çalışma', sonuc: 'yazildi', emir: { id: 9, no: 'ORN-UE-9' },
+      adim: { id: 91, opNo: 10, ad: 'ORN Kesim' }, saglam: 4, hurda: 0 },
+    ...SATIRLAR,
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as typeof SATIRLAR) }));
+  // ORN-UE-9 bitmiş: seçeneklerde yok. ORN-UE-7'nin OP 20'si bitmiş: adımlarında yok.
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  if (page.viewportSize()!.width < 768) return;
+  await page.getByRole('button', { name: 'Emre göre' }).click();
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByRole('button', { name: 'ORN-UE-7 üretim ekle' })).toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'ORN-UE-7 OP 30 ORN Taşlama üretim ekle' })).toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'ORN-UE-7 OP 20 ORN Tornalama üretim ekle' })).toHaveCount(0);
+  await expect(tablo.getByRole('button', { name: /^ORN-UE-9 .*üretim ekle$/ })).toHaveCount(0);
+  await expect(tablo.getByText('ORN-UE-9', { exact: true }).first()).toBeVisible();
+  await tablo.getByRole('button', { name: 'ORN-UE-7 üretim ekle' }).click();
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Emir: ORN-UE-7 ORN Flanş' })).toBeVisible();
+});
