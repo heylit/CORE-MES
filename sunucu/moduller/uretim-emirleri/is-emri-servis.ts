@@ -1266,7 +1266,7 @@ async function fasonSirasinda(db: Db, model: 'eski' | 'rota', hepsi: readonly Is
 }
 
 // Eski emirde sırası bir küçük olan adım (bağımsız adımda da); öncül listeli adımda en yakın öncülü.
-const oncekiAdim = (hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): IsEmriSatiri | undefined =>
+export const oncekiAdim = (hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): IsEmriSatiri | undefined =>
   isEmri.onculler !== null ? adimOnculleri(hepsi, isEmri).at(-1)?.adim : hepsi.filter((i) => i.sira < isEmri.sira).sort((a, b) => b.sira - a.sira)[0];
 
 // Öncülü olmayan adıma (ilk adım, dal başı) emir adedi girer; dal adımında çarpanla (1257 a: bir mamul için o daldan kaç parça).
