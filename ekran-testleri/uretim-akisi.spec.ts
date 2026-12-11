@@ -91,8 +91,8 @@ test('Üretim akışı: saatsiz ve yalnız tarihli giriş; boş saat null, tarih
   await ac('/uretim-emirleri?gorunum=akis');
   const doldur = async (bas: string, bit: string) => {
     await page.getByRole('button', { name: 'Üretim ekle' }).click();
-    await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
-    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], [bas, 'Tab'], [bit, 'Tab'], ['40', 'Enter']] as const) {
+    await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['40', 'Tab'], ['', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], [bas, 'Tab'], [bit, 'Enter']] as const) {
       await hucreYaz(page, deger, tus);
     }
   };
@@ -302,8 +302,11 @@ test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kal
 // Açılır hücre (4270) tarayıcının seçim kutusudur: odaktaki kutuda başlıkla seçilir; yazılan hücreye klavyeyle yazılır.
 const hucreYaz = async (page: Page, deger: string, tus: string): Promise<void> => {
   const kutu = page.locator('.tc-tablo select:focus');
+  const girdi = page.locator('.tc-tablo input:focus');
   if (deger !== '') {
     if (await kutu.count() > 0) await kutu.selectOption({ label: deger });
+    // 4394: emir hücresi yazılan girdidir (öneri listeli); var olan değer silinip yazılır.
+    else if (await girdi.count() > 0) await girdi.fill(deger);
     else await page.keyboard.type(deger);
   }
   await page.keyboard.press(tus);
@@ -335,8 +338,8 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
   const doldur = async () => {
     await page.getByRole('button', { name: 'Üretim ekle' }).click();
     // Yeni satırın ilk hücresi açılıp odak alınca yazılır.
-    await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
-    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Tab'], ['2', 'Tab'], ['ORN Çapak', 'Enter']] as const) {
+    await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['40', 'Tab'], ['2', 'Tab'], ['ORN Çapak', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Enter']] as const) {
       await hucreYaz(page, deger, tus);
     }
   };
@@ -367,7 +370,7 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
   } else {
     // Geniş ekranda giriş sütunları Sonuç'tan hemen sonra; aşama çipleri taslak denetimlerinin üstünde tam satır.
     const basliklar = (await tablo.getByRole('columnheader').allInnerTexts()).map((b) => b.trim());
-    expect(basliklar.slice(0, 4)).toEqual(['Zaman', 'Sonuç', 'Emir', 'Adım']);
+    expect(basliklar.slice(0, 4)).toEqual(['Sonuç', 'Emir', 'Adım', 'Kalan']);
     const cipler = await page.getByRole('group', { name: 'Aşamaya göre süz' }).boundingBox();
     expect(kaydet!.y).toBeGreaterThanOrEqual(cipler!.y + cipler!.height);
   }
@@ -411,8 +414,8 @@ test('Üretim akışı: elle giriş istek kimliği taslağa bağlı; ağ hatası
   await ac('/uretim-emirleri?gorunum=akis');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
-  await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
-  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Enter']] as const) {
+  await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['40', 'Tab'], ['', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Enter']] as const) {
     await hucreYaz(page, deger, tus);
   }
   const kaydetVeBekle = async (n: number) => {
@@ -467,8 +470,8 @@ test('Üretim akışı 4275: iki taslakta yalnız onaylanan engelOnayi ile gider
   await ac('/uretim-emirleri?gorunum=akis');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const doldur = async (adet: string) => {
-    await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
-    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['', 'Tab'], ['', 'Tab'], [adet, 'Enter']] as const) {
+    await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], [adet, 'Tab'], ['', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Enter']] as const) {
       await hucreYaz(page, deger, tus);
     }
   };
@@ -520,8 +523,8 @@ test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay e
   await ac('/uretim-emirleri?gorunum=akis');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
-  await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
-  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Enter']] as const) {
+  await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['40', 'Tab'], ['', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Enter']] as const) {
     await hucreYaz(page, deger, tus);
   }
   await page.getByRole('button', { name: 'Kaydet (1)' }).click();
@@ -575,19 +578,22 @@ test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun,
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   const kutu = page.locator('.tc-tablo select:focus');
-  await expect(kutu).toHaveCount(1);
   const basliklar = async () => (await kutu.locator('option').allInnerTexts()).map((x) => x.trim());
-  expect(await basliklar()).toEqual(['—', 'ORN-UE-7 ORN Flanş', 'ORN-UE-8 ORN Mil']);
+  // 4394: emir yazarak aranır; öneri listesi bütün girilebilir emirleri başlıklarıyla taşır.
+  const emirGirdisi = page.locator('.tc-tablo input:focus');
+  await expect(emirGirdisi).toHaveCount(1);
+  expect(await emirGirdisi.evaluate((g) => [...((g as HTMLInputElement).list?.options ?? [])].map((o) => o.value))).toEqual(['ORN-UE-7 ORN Flanş', 'ORN-UE-8 ORN Mil']);
   await hucreYaz(page, 'ORN-UE-8 ORN Mil', 'Escape');
-  await expect(kutu).toHaveCount(0);
+  await expect(emirGirdisi).toHaveCount(0);
   // Adım seçilmeden Üreten bütün operatörlerdir.
   await tablo.getByRole('button', { name: /^Yeni üretim Üreten:/ }).press('Enter');
   expect(await basliklar()).toEqual(['—', 'ORN Operatör', 'ORN Operatör İki', 'ORN Başka Merkez']);
   await page.keyboard.press('Escape');
-  // Beş seçim sütununun hepsi açılır liste.
-  for (const ad of ['Emir', 'Adım', 'Makine', 'Üreten', 'Hurda nedeni']) {
+  // Emir dışındaki dört seçim sütunu açılır liste; emir yazılan hücre.
+  for (const ad of ['Adım', 'Makine', 'Üreten', 'Hurda nedeni']) {
     await expect(tablo.getByRole('button', { name: new RegExp(`^Yeni üretim ${ad}:`) })).toHaveAttribute('aria-haspopup', 'listbox');
   }
+  await expect(tablo.getByRole('button', { name: /^Yeni üretim Emir:/ })).not.toHaveAttribute('aria-haspopup', 'listbox');
   await tablo.getByRole('button', { name: /^Yeni üretim Emir:/ }).press('Enter');
   await hucreYaz(page, 'ORN-UE-8 ORN Mil', 'Tab');
   // İki adımlı emirde adım seçilmez; liste yalnız bu emrin adımları.
@@ -597,10 +603,15 @@ test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun,
   // 4394: siparişsiz emir ve önceki adımı parça vermemiş adım adet sütunlarında yazıyla.
   await expect(tablo.getByText('Siparişsiz', { exact: true })).toBeVisible();
   await expect(tablo.getByText('Önceki adım parça vermedi', { exact: true })).toBeVisible();
+  // 4394: adımdan sonra Tab Sağlam'a gelir (adetler emir ve adımın hemen ardında).
+  await expect(page.locator('.tc-tablo textarea:focus')).toHaveAttribute('aria-label', /Sağlam/);
+  await page.keyboard.press('Escape');
   // Makine: adımın istasyonundaki makineler.
+  await tablo.getByRole('button', { name: /^Yeni üretim Makine:/ }).press('Enter');
   expect(await basliklar()).toEqual(['—', 'ORN-FRZ-1']);
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
   // Üreten: adımın tek adayı kendiliğinden seçili, liste yalnız o.
+  await tablo.getByRole('button', { name: /^Yeni üretim Üreten:/ }).press('Enter');
   expect(await basliklar()).toEqual(['—', 'ORN Operatör İki']);
   await expect(kutu).toHaveValue('ORN Operatör İki');
   await page.keyboard.press('Escape');
@@ -993,7 +1004,7 @@ test('Üretim akışı: fason yetkisizde fason öğesi pasif, girdisi olmayan sa
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
-  await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
+  await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
   for (const deger of ['ORN-UE-7 ORN Flanş', 'OP 30 ORN Taşlama']) await hucreYaz(page, deger, 'Tab');
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Adım: OP 30 ORN Taşlama' }), 'taslağın adımı seçili').toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Nereye seç: OP 30' })).toHaveCount(0);
@@ -1064,13 +1075,12 @@ test('Üretim akışı 4278: aynı adlı makineler kodla seçilir', async ({ pag
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   const kutu = page.locator('.tc-tablo select:focus');
-  await expect(kutu).toHaveCount(1);
-  await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Tab');
-  await hucreYaz(page, 'OP 30 ORN Taşlama', 'Tab');
+  await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
+  // 4394 Tab sırası: Emir, Adım, Sağlam, Hurda, Hurda nedeni, Üreten, Başlangıç, Bitiş, Makine.
+  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['40', 'Tab'], ['', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['', 'Tab'], ['', 'Tab']] as const) await hucreYaz(page, deger, tus);
   // Atanmış makine (4) koduyla görünür; liste iki makineyi kodlarıyla ayırır.
   expect((await kutu.locator('option').allInnerTexts()).map((x) => x.trim())).toEqual(['—', 'ORN-TAŞ-1 ORN Taşlama tezgahı', 'ORN-TAŞ-2 ORN Taşlama tezgahı']);
-  await hucreYaz(page, 'ORN-TAŞ-2 ORN Taşlama tezgahı', 'Tab');
-  for (const [deger, tus] of [['ORN Operatör', 'Tab'], ['', 'Tab'], ['', 'Tab'], ['40', 'Enter']] as const) await hucreYaz(page, deger, tus);
+  await hucreYaz(page, 'ORN-TAŞ-2 ORN Taşlama tezgahı', 'Enter');
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-2 ORN Taşlama tezgahı' })).toBeVisible();
   await page.getByRole('button', { name: 'Kaydet (1)' }).click();
   await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
