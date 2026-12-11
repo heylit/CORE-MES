@@ -8,7 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
+import type { MakineSeridiCevabi, TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -191,6 +191,17 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     // Okuma sayfa işlemiyle de açık (Varsayım 2); yazma yine terminal.uret ister.
     const okuma = await app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/terminal/ORN-T01', headers: { cookie: cerez.get('sayfaci4289') ?? '' } });
     assert.equal(okuma.statusCode, 200, okuma.body);
+  });
+
+  test('4399 şerit iskeleti: makine kodu onaylı eşlemeyle tezgâha bağlanır; bilinmeyen makine eşlenmemiş, değerler boş; yetkisiz 403', async () => {
+    const serit = async (kim: string, kod: string) => app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/makine-seridi/${encodeURIComponent(kod)}`, headers: { cookie: cerez.get(kim) ?? '' } });
+    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null };
+    const esli = await serit('operator4289', 'ORN-M-1');
+    assert.equal(esli.statusCode, 200, esli.body);
+    assert.deepEqual(esli.json<MakineSeridiCevabi>(), { esli: true, cihazAdi: 'ORN-T01', ...bos });
+    assert.deepEqual((await serit('operator4289', 'ORN-YOK')).json<MakineSeridiCevabi>(), { esli: false, cihazAdi: null, ...bos });
+    await islemliKisi('hicbiri4399', ['oee.oku']);
+    assert.equal((await serit('hicbiri4399', 'ORN-M-1')).statusCode, 403);
   });
 
   test('eşlenmemiş tezgâh ve süren işi olmayan makine 409 ile nedenini söyler; bilinmeyen tezgâh 404', async () => {

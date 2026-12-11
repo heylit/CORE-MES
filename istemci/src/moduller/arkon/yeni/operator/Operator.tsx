@@ -124,7 +124,7 @@ import { KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
 import { BitenSepet, SepetTupu, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { ikiliOku } from '../../baglanti.ts';
+import { TezgahSeridi, ikiliOku } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { MalzemeGostergesi, UretimGostergesi } from './YanGostergeler.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
@@ -1781,6 +1781,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   </>) : !pv ? <p className="tc-ay1-soluk tc-ay1-izin">Bu rol üretim kaydı yapamaz</p> : null);
   // 702: Şimdi kartı ve numune şeridi tek şeritte (şerit görevin başlığının altında); ikisi de yoksa şerit çizilmez.
   // 1999 a: genişte sıradaki işin "İşi başlat" görevi alttaki ana düğmenin tekrarıdır; çizilmez.
+  // 4399: tezgâha bağlı makinede Şimdi satırının altında tezgâh şeridi; eşlenmemiş makinede ve önizlemede çizilmez.
+  const tezgahSeridi = pv ? null : <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} />;
   const simdiSeridi = (mobil: boolean) => {
     // 4051: numune kalitedeyken şerit de bildirimdir ("İlk parça · Numune kalitede"); üstte yazar, Şimdi yuvasında tekrarlanmaz.
     // 4152: genişte numune planı hep üstteki Bildirimler satırındadır (genisBildirimler); Şimdi yuvası yalnız görevi taşır.
@@ -2151,6 +2153,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               {uyariSeridi}
               {/* 685, 702: sayaç ilk ekrandadır; üstünde yalnız tek satırlık Şimdi ve numune şeridi. Bekleyen işte Şimdi'deki "İşi başlat" tekrarı yok (çubukta var). */}
               {(o.state === 'queued' && task?.act === 'start') || (cubuk !== null && simdiTekrariMi(tekTus, task?.act)) ? null : simdiSeridi(true)}
+              {tezgahSeridi}
               {kaliteGorunumu ?? sayac}
               {durumDugmeleri(true)}
             </div>
@@ -2238,6 +2241,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <div className="tc-ay1-orta tc-ay1-sutun">
           <section className="tc-ay1-sahne" aria-label="Üretim">
             {simdiSeridi(false)}
+            {tezgahSeridi}
             {kaliteGorunumu ?? sayac}
             {durumDugmeleri(false)}
           </section>

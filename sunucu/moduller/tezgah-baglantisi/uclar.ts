@@ -1,12 +1,13 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tezgahAyrintisiCevabi, tezgahBaglantisiDurumCevabi, tezgahParametresi, tezgahTakimTablosuCevabi, tezgahTuruCevabi, tezgahTuruGovdesi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import {
-  denemeSorgusu, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
+  denemeSorgusu, makineKoduParametresi, makineSeridiCevabi, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
 } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import * as deneme from './deneme-servis.ts';
 import { lsv2Bellegi, turBellegi } from './isler.ts';
 import * as servis from './servis.ts';
+import { makineSeridi } from './serit.ts';
 import { terminalDurumu, terminalKomutu, yenidenDene } from './terminal-komut.ts';
 
 // Deneme ekranı okunan değerleri gösterir; yazmalar tezgâh türü seçimi, eşleme ve örnek terminal komutlarıdır. Sayfa işlemi hiçbir role verilmez (yalnız yönetici).
@@ -103,6 +104,15 @@ export const uclar = [
     sorgu: denemeSorgusu,
     cevap: tezgahGecisCevabi,
     isle: ({ db }) => deneme.gecis(db),
+  }),
+  // 4399: Üretim Terminali tezgâh şeridi; terminalin yetkisiyle yalnız okur (yeni işlem yok).
+  uc({
+    yontem: 'GET',
+    yol: '/tezgah-baglantisi/makine-seridi/:makineKodu',
+    yetki: { biri: ['sayfa.tezgah-baglantisi', 'terminal.uret'] },
+    parametre: makineKoduParametresi,
+    cevap: makineSeridiCevabi,
+    isle: ({ db, parametre }) => makineSeridi(db, parametre.makineKodu),
   }),
   // Örnek makine terminali (4289): üretim emrine Üretim Terminali'nin yetkisiyle yazar (yeni işlem yok); tezgâha hiçbir şey gönderilmez.
   uc({

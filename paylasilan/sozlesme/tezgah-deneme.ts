@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
+import { TEZGAH_DURUMLARI } from './tezgah-baglantisi.ts';
 import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
@@ -203,3 +204,18 @@ export const terminalDurumCevabi = z.object({
 });
 export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
 export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });
+
+// 4399: Üretim Terminali tezgâh şeridi. Terminal makineyi koduyla bilir; onaylı eşleme yoksa şerit yoktur. Değerler yalnız okunur,
+// tezgâha hiçbir şey gönderilmez. İskelet (D1) yalnız eşlemeyi söyler; durum ve sayaç alanları D2'de dolar, boşken şerit çizilmez.
+export const makineKoduParametresi = z.object({ makineKodu: z.string().min(1).max(100) });
+export const makineSeridiCevabi = z.object({
+  esli: z.boolean(),
+  cihazAdi: z.string().nullable(),
+  durum: z.enum(TEZGAH_DURUMLARI).nullable(),
+  program: z.string().nullable(),
+  alarm: z.string().nullable(),
+  tezgah: z.number().int().nullable(),
+  terminal: z.number().int().nullable(),
+  fark: z.number().int().nullable(),
+});
+export type MakineSeridiCevabi = z.output<typeof makineSeridiCevabi>;
