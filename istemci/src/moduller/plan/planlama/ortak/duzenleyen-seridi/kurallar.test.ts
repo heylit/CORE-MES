@@ -25,4 +25,8 @@ describe('duzenleyen', () => {
     expect(duzenleyenMetni(d)).toMatch(/^Şu an Deneme B bu planı düzenliyor \(son değişiklik \d\d:\d\d\)\. Canlıya almadan önce ona haber verin\.$/);
     expect(duzenleyenMetni({ ...d, eski: true })).toMatch(/Sayfanızdaki çalışma eski; yenilemeden yaptığınız değişiklik kaydedilmez\.$/);
   });
+  it('4379: son değişiklik saati tesis saatiyle (tarayıcı dilimi karışmaz)', () => {
+    const d = duzenleyen(cevap({ zaman: '2026-11-08T22:30:00Z' }), 1, null, Date.parse('2026-11-08T22:35:00Z'))!;
+    expect(duzenleyenMetni(d)).toContain('(son değişiklik 01:30)');
+  });
 });
