@@ -212,7 +212,7 @@ export function alanDegeri(alan: string, veri: AlanDegerleri): string | null {
 // Kodun içeriği etiket türünden ve TASARIM boyundan çıkar, yerleşimden ve özel ölçüden bağımsızdır (KURGU 3.8): okuyan ekran her yerleşimde aynı
 // bilgiyi bulur. Sığmayan son alanlar düşer (kod-yaz.ts); bilgi yazısı kodun neyi taşıdığını ve düşen alanı söyler (KURGU 3.7).
 const KOD_TUR_ADI: Record<SablonTuru, string> = {
-  konum: 'KONUM', raf: 'RAF', malzeme: 'MALZEME', lot: 'LOT', refakat: 'REFAKAT', istasyon: 'İSTASYON', 'kalite-durum': 'KALİTE', 'hatali-parca': 'HATALI PARÇA', 'sevk-koli': 'SEVK KOLİSİ', deneme: 'DENEME',
+  konum: 'KONUM', raf: 'RAF', malzeme: 'MALZEME', lot: 'LOT', refakat: 'REFAKAT', istasyon: 'İSTASYON', 'kalite-durum': 'KALİTE', 'hatali-parca': 'HATALI PARÇA', 'sevk-koli': 'SEVK KOLİSİ', teslim: 'TESLİM', deneme: 'DENEME',
 };
 export function kodHazirla(tur: SablonTuru, tasarim: { genislik: number; yukseklik: number }, veri: AlanDegerleri): AlanDegerleri {
   const ham = veri['qr'];
