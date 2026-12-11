@@ -148,10 +148,10 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Durdurur: ortak cihazda başlat, sürdür, bitir, duruş ve hurda kişi kartı ister. Uyarır: kart istenmez, kayıt oturumdaki kişiye yazılır ve geçiş listeye yazılır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
-  // 4390 (kullanıcı 11.12 "a"): Gerekçeyle geç yoktur; sayımda gerekçe penceresi açılmaz, eksik sayım anında bilinir. Kurulumda Durdurur
-  // (karar 3340); alışma ön ayarı bu satıra dokunmaz. SmartES ve tezgâhtan gelen sayım her etkide durur (operatör uyarıyı görmez).
+  // 4390 (kullanıcı 11.12 "a"): Gerekçeyle geç yoktur; sayımda gerekçe penceresi açılmaz, eksik sayım anında bilinir. Kurulumda Uyarır
+  // (kullanıcı 11.12 "durdurmasın varsayılan ayar uyarsın"; 3340'ın Durdurur'u satırdan seçilir); alışma ön ayarı bu satıra dokunmaz. SmartES ve tezgâhtan gelen sayım her etkide durur (operatör uyarıyı görmez).
   'uretim-emirleri.terminal-malzeme-yok': {
-    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: IKI_ETKI,
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: malzeme istasyonda yok',
     aciklama: 'Sayımda girdi (hammadde ya da önceki adımın parçası) istasyonda yetmezse. Durdurur: sayım yazılmaz. Uyarır: sayım yazılır, eksik girdi istasyonda eksiye düşer ve stok iş kutusunda düzeltilecek satır olur; operatör uyarıyı görür, geçiş listeye yazılır. SmartES ve tezgâhtan gelen sayım her etkide durur.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
