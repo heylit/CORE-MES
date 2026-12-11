@@ -207,7 +207,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const secenek = useQuery({
     queryKey: [...anahtarlar.hepsi, 'uretim-akisi', 'elle-hareket-secenekleri'] as const,
     queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler'),
-    enabled: girebilir && taslaklar.length > 0,
+    // 4394: Emre göre'de başlıktaki "+" yalnız girilebilir emirde ve adımda çıkar; liste o görünümde de okunur.
+    enabled: girebilir && (taslaklar.length > 0 || emreGore),
   });
   const sec = secenek.data;
   const emirBul = (id: string) => sec?.emirler.find((e) => String(e.id) === id);
@@ -223,16 +224,18 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: makineBasligi(m) }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
-    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
+    // 4394: emir yazarak aranır (emir no ya da parça adı, tarayıcının öneri listesiyle); uzun listede açılır liste yavaştı.
+    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
     { anahtar: 'adim', baslik: 'Adım', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
-    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', acilir: true, secenekler: tumMakineler },
-    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', acilir: true, secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
-    { anahtar: 'baslangic', baslik: 'Başlangıç' },
-    { anahtar: 'bitis', baslik: 'Bitiş' },
+    // 4394: adetler emir ve adımdan hemen sonra (Tab sırası da): 1280'de yazılacak hücreler kaydırmadan görünür.
     { anahtar: 'saglam', baslik: 'Sağlam', tur: 'sayi' },
     { anahtar: 'hurda', baslik: 'Hurda', tur: 'sayi' },
     { anahtar: 'neden', baslik: 'Hurda nedeni', tur: 'secim', acilir: true, secenekler: (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad })) },
+    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', acilir: true, secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
+    { anahtar: 'baslangic', baslik: 'Başlangıç' },
+    { anahtar: 'bitis', baslik: 'Bitiş' },
+    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', acilir: true, secenekler: tumMakineler },
     // Yalnız düzeltme taslağında, Neden sütununda yazılır.
     { anahtar: 'aciklama', baslik: 'Düzeltme nedeni' },
   ];
@@ -392,12 +395,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const grup: TabloGrubu<UretimAkisiSatiri> | undefined = !emreGore || girisKipi ? undefined : {
     // Yeni giriş taslağı grupsuz en üstte; düzeltme taslağı asıl satırının grubunda kalır.
     yol: (s) => (s.id.startsWith(TASLAK_ONEKI) && taslakBul(s.id)?.duzelt === undefined ? [] : grupYolu(s)),
-    // Operasyon başlığındaki "+" o emrin taslağını açar; adım hâlâ girilebilirse o da seçili gelir.
+    // 4394: "+" yalnız girilebilir emirde (emir başlığı: emir seçili taslak) ve girilebilir adımda (operasyon başlığı: emir ve adım seçili).
+    // Bitmiş emirde ya da bitmiş adımda çıkmaz: seçeneklerde olmayan taslak açılmasın.
     on: (yol, l) => {
       const ilk = l[0];
-      if (!girebilir || yol.length !== 2 || ilk?.emir == null) return null;
+      if (!girebilir || ilk?.emir == null || emirBul(String(ilk.emir.id)) === undefined) return null;
       const emir = String(ilk.emir.id);
-      const adim = ilk.adim === null ? undefined : String(ilk.adim.id);
+      if (yol.length === 1) return <Dugme simge="plus" aria-label={`${yol[0]} üretim ekle`} onClick={(o) => { o.stopPropagation(); ekle({ emir }); }} />;
+      if (yol.length !== 2 || ilk.adim === null || adimBul(emir, String(ilk.adim.id)) === undefined) return null;
+      const adim = String(ilk.adim.id);
       return <Dugme simge="plus" aria-label={`${yol[0]} ${yol[1]} üretim ekle`} onClick={(o) => { o.stopPropagation(); ekle({ emir, adim }); }} />;
     },
     baslik: (yol) => {
@@ -466,9 +472,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
   });
   // Taslak varken giriş sütunları Sonuç'tan hemen sonra gelir: geniş ekranda yazılacak hücreler kaydırmadan görünür (Arayüz bakışı).
   const sutunSirasi = !taslakVar ? tabanSutunlari : [
-    ...tabanSutunlari.filter((x) => x.anahtar === 'zaman' || x.anahtar === 'durum'),
+    // 4394: geniş ekranda Zaman giriş sütunlarından sonra: taslağın Zaman'ı yalnız "Yeni" rozeti, 1280'de Sağlam ve Hurda kaydırmadan
+    // görünsün. Telefonda kartın başı Zaman'dır (düzeltmede düzeltilen kaydın kimliği), yerinde kalır.
+    ...tabanSutunlari.filter((x) => x.anahtar === 'durum' || (telefon && x.anahtar === 'zaman')),
     ...duzenSutunlari.flatMap((d) => tabanSutunlari.filter((x) => x.anahtar === d.anahtar)),
-    ...tabanSutunlari.filter((x) => x.anahtar !== 'zaman' && x.anahtar !== 'durum' && !duzenSutunlari.some((d) => d.anahtar === x.anahtar)),
+    ...tabanSutunlari.filter((x) => x.anahtar !== 'durum' && !(telefon && x.anahtar === 'zaman') && !duzenSutunlari.some((d) => d.anahtar === x.anahtar)),
   ];
   const sutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? tabanSutunlari : sutunSirasi.map((x): Sutun<UretimAkisiSatiri> => {
     if (x.anahtar === 'zaman') {
@@ -523,7 +531,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
       const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) }
         : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) }
           : d.anahtar === 'ureten' ? { ...d, secenekler: uretenSecenekleri(t.d.emir, t.d.adim) } : d;
-      return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
+      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
     } };
   });
   // 4394 (kart "b": adetler tablo sütunu): taslak varken Adım'dan sonra Kalan (yazılacak Sağlam'ın sınırı), Hurda'dan sonra Sipariş adedi ve
@@ -533,8 +541,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
     if (t === undefined || t.duzelt !== undefined) return null;
     return { e: emirBul(t.d.emir), a: adimBul(t.d.emir, t.d.adim) };
   };
+  // 4394: Kalan, Sipariş adedi ve Emir adedi taslağın yerel sütunlarıdır; sunucu süzgeci yok (süzgeç simgesi de yok).
   const siparisSutunu: Sutun<UretimAkisiSatiri> = {
-    anahtar: 'siparisAdedi', baslik: 'Sipariş adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    anahtar: 'siparisAdedi', baslik: 'Sipariş adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (r) => {
       const e = taslakAdetleri(r)?.e;
       if (e === undefined) return null;
@@ -543,11 +552,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
     },
   };
   const emirAdediSutunu: Sutun<UretimAkisiSatiri> = {
-    anahtar: 'emirAdedi', baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    anahtar: 'emirAdedi', baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (r) => taslakAdetleri(r)?.e?.adet ?? null,
   };
   const kalanSutunu: Sutun<UretimAkisiSatiri> = {
-    anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (r) => {
       const k = adimKalani(taslakAdetleri(r)?.a);
       if (k === null) return null;
@@ -614,8 +623,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
   return (
     <>
       {/* Ters aralıkta sorgu gitmez: "Yükleniyor" yazısı görünmez ama yeri kalır (süzgeçler kaymaz). */}
-      <div className={gunHatasi === null ? 'tc-ua-yenile' : 'tc-ua-yenile tc-ua-gizli'}><Yenile sorgu={sorgu} ad="Üretim akışı" /></div>
-      {suzgecler}
+      {/* 4394: telefonda giriş kipinde yalnız taslak kartları; süzgeçler listeyle birlikte gizlenir, ilk kart yukarı gelir. */}
+      {!girisKipi && <div className={gunHatasi === null ? 'tc-ua-yenile' : 'tc-ua-yenile tc-ua-gizli'}><Yenile sorgu={sorgu} ad="Üretim akışı" /></div>}
+      {!girisKipi && suzgecler}
       {sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
       {sorgu.isError && !veri && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Üretim akışı alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {veri && (
@@ -627,7 +637,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           )}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Giriş adımı başlatır; adım giren adede ulaşınca biter. Saat boşsa giriş bugüne, yalnız tarih yazılırsa o günün sonuna yazılır. Adetler sonradan satırın Düzelt'iyle düzeltilir.</p>}
-          <div className="tc-ua-liste">
+          <div className="tc-ua-liste" data-taslak={taslakVar ? "" : undefined}>
             <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={adetliSutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.engeller ? 'uyari' : taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
               izgara={{ anahtar: IZGARA, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
