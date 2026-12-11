@@ -88,8 +88,6 @@ button.tc-sp-govde { cursor: pointer; }
 @container sp-sayac (max-height: 330px) {
   .tc-sp-etiket { display: none; }
   .tc-sp { gap: var(--pay-ince); }
-  .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { min-block-size: 0; row-gap: 0; padding-block: var(--pay-ince); }
-  .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
 }
 
 /* En alçak sayaçta (1366x657 tarayıcı, dizüstünde %130 yazı) yüzde ve Hatalı büyük sayının yanına çıkar, sayı küçülür, çubuk altta kalır. */
@@ -100,6 +98,9 @@ button.tc-sp-govde { cursor: pointer; }
   .tc-sp-alan, .tc-sp-kutular { gap: var(--pay-ince); }
   .tc-sp { padding-block: var(--pay-ince); }
   .tc-sp-sayi { font-size: var(--yazi-xl); }
+  /* 4399: kutular en son sıkışır; tezgâh şeridi sayacı alçalttığında dört kutu önce büyük sayıdan yer alır (tüpler küçülmez). */
+  .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { min-block-size: 0; row-gap: 0; padding-block: var(--pay-ince); }
+  .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
 }
 
 @media (prefers-reduced-motion: reduce) {
