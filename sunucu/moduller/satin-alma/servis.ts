@@ -38,7 +38,7 @@ import {
 import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from '../ortak-dosyalar/disari.ts';
 import {
   talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinProjeleri, emirNolari, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
-  bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap,
+  bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../uretim-emirleri/disari.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
@@ -402,8 +402,10 @@ async function birimiDenetle(db: Db, birim: string | null): Promise<void> {
 }
 
 // Üretim emri boş bırakılabilir; yeni bağlanan emir açık olmalı. Bağı değişmeyen talep, emri sonradan kapansa da düzenlenir.
+// 4391 (kullanıcı karar metni): partilere dağıtılmış ana emre (üst kayıt) yeni talep bağı kurulmaz, partilerden birine bağlanır.
 async function emriDenetle(db: Db, emirId: number | null, eskiEmirId: number | null): Promise<void> {
   if (emirId === null || emirId === eskiEmirId) return;
+  if ((await uretimEmriOzeti(db, emirId))?.ustKayit === true) throw cakisma(UST_KAYIT_ISLEM);
   if (!emirAcikMi((await emirDurumlari(db, [emirId])).get(emirId))) throw dogrulama(ILETILER.emirKapali, 'uretimEmriId');
 }
 
