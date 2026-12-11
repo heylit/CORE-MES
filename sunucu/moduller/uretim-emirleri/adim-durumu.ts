@@ -53,15 +53,25 @@ export async function acikTalepler(db: Db, emirIdleri: readonly number[], isEmri
   return [...talepler].map(([no, id]) => ({ id, no })).sort((x, y) => x.no.localeCompare(y.no));
 }
 // Hammadde talebi adımın girdisine (emir bağı + malzeme no) eşlenir; emre bağlanmamış ya da katalogsuz kalem eşlenmez. Fason satırı iş emrine.
+// 4391: partide üst kayıt atalarına (dağıtımdan önce) bağlanmış talep ve sipariş de okunur: hammadde atanın emir bağıyla, fason atanın aynı
+// OP numaralı adımıyla eşlenir. Yalnız görünümdür; veri yeniden yazılmaz, kilit ve iptal uyarısı (acikTalepler) atayı okumaz (Risk k4).
 async function adimTedarikleri(db: Db, emirId: number, idler: readonly number[]): Promise<Map<number, AdimTedariki[]>> {
   const sonuc = new Map<number, AdimTedariki[]>(idler.map((id) => [id, []]));
   if (tedarikCozucusu === null || idler.length === 0) return sonuc;
-  const satirlar = await tedarikCozucusu(db, [emirId], idler);
+  const atalar = (await s.ustKayitAtalariGetir(db, [emirId])).map((r) => r.ataId);
+  const emirler = new Set([emirId, ...atalar]);
+  const kendi = await s.isEmirleriGetir(db, [emirId]);
+  const ataAdimlari = atalar.length === 0 ? [] : await s.isEmirleriGetir(db, atalar);
+  const esler = new Map(idler.map((id) => {
+    const op = kendi.find((i) => i.id === id)?.opNo;
+    return [id, new Set([id, ...ataAdimlari.filter((a) => a.opNo === op).map((a) => a.id)])] as const;
+  }));
+  const satirlar = await tedarikCozucusu(db, [...emirler], [...new Set([...esler.values()].flatMap((x) => [...x]))]);
   for (const id of idler) {
     const girdiler = new Set((await s.adimGirdileriGetir(db, id)).map((g) => g.malzemeNo));
     for (const r of satirlar) {
       const fason = r.isEmriId !== null;
-      if (fason ? r.isEmriId !== id : r.uretimEmriId !== emirId || r.malzemeNo === null || !girdiler.has(r.malzemeNo)) continue;
+      if (fason ? !esler.get(id)!.has(r.isEmriId!) : r.uretimEmriId === null || !emirler.has(r.uretimEmriId) || r.malzemeNo === null || !girdiler.has(r.malzemeNo)) continue;
       sonuc.get(id)?.push({ asama: r.asama, fason, talepNo: r.talepNo, siparisNo: r.siparisNo, termin: r.termin });
     }
   }

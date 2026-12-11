@@ -272,6 +272,21 @@ export function ustKayitlarinPartileri(db: Db, idler: readonly number[]): Promis
   );
 }
 
+// 4391: emirlerin üst kayıt ataları: emirden yukarı, üst dağıtım kaydı (ust_kayit) olduğu sürece çıkılır (telafi kökü kuralı, 4322 Risk
+// x4). Üstü üst kayıt olmayan emrin atası yoktur; partinin partisi (üst kayıtsız bölme) kendi işini taşır.
+export function ustKayitAtalariGetir(db: Db, idler: readonly number[]): Promise<{ emirId: number; ataId: number }[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE yol(emir_id, ust, derinlik) AS (
+       SELECT e.id, e.ust_emir_id, 0 FROM uretim_emri e WHERE e.id = ANY($1::int[])
+       UNION ALL
+       SELECT y.emir_id, u.ust_emir_id, y.derinlik + 1 FROM yol y JOIN uretim_emri u ON u.id = y.ust WHERE u.ust_kayit AND y.derinlik < 50
+     )
+     SELECT y.emir_id AS "emirId", y.ust AS "ataId" FROM yol y JOIN uretim_emri u ON u.id = y.ust WHERE u.ust_kayit ORDER BY y.emir_id, y.derinlik`,
+    [[...idler]],
+  );
+}
+
 // Ekranın üst kayıt durumu: verilen üst kayıtlardan partilerinden biri başlamış (ya da bitmiş) olanlar.
 export async function partisiBaslamisUstKayitlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
   if (idler.length === 0) return new Set();

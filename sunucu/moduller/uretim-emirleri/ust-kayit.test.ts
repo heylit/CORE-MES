@@ -17,7 +17,8 @@ import {
   acikEmir, acikEmirler, acikIsEmirleri, dokunulmamisEmirIdleri, emirBaslat, emirBitir, emirDevam, emirDilimi, emirlerinMalzemeIhtiyaci, emirSayim, fasonIsEmirleri,
   makineDevral, malzemelerinAcikEmirleri, planlanacakIsEmirleri, projeninIsEmirleri, smartesHareketi, smartesSayimi, talepEmirSecenekleri, uretimEmriAc,
 } from './disari.ts';
-import { adimMatrisi } from './adim-durumu.ts';
+import { acikTalepler, adimDurumu, adimMatrisi } from './adim-durumu.ts';
+import { adimTedarikCozucusu, type EmirTedarikSatiri } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { istasyondaEmirAra } from './arama/sorgular.ts';
 import { elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
@@ -322,6 +323,31 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     // Kapanan üst kayıt biten listesinde de satır olmaz.
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [id]);
     assert.ok(!(await matris(true)).includes(id), 'madde 10: biten matriste üst kayıt yok');
+  });
+
+  test('4391 madde 3: partinin adım durumu üst kayda bağlı hammadde talebini ve aynı OP\'li fason siparişini de gösterir; iptal uyarısı (kilit tarafı) üst kaydı okumaz', async () => {
+    const { id, altlar: [p1] } = await ustKayitAc(20);
+    const ustAdimlari = await o().sahip.sorgu<{ id: number; op: number }>('SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id]);
+    const ust20 = ustAdimlari.find((a) => a.op === 20)!.id;
+    const baska = await ac(5, 1);
+    const satirlar: EmirTedarikSatiri[] = [
+      { uretimEmriId: id, isEmriId: null, malzemeNo: hammaddeNo, asama: 'talep', talepNo: 'ST-2099-101', siparisNo: null, termin: null },
+      { uretimEmriId: null, isEmriId: ust20, malzemeNo: null, asama: 'siparis', talepNo: 'ST-2099-102', siparisNo: 'SP-2099-102', termin: '2099-04-01' },
+      { uretimEmriId: baska, isEmriId: null, malzemeNo: hammaddeNo, asama: 'talep', talepNo: 'ST-2099-103', siparisNo: null, termin: null },
+    ];
+    const istenen = (emirler: readonly number[], isEmirleri: readonly number[]) =>
+      satirlar.filter((r) => (r.uretimEmriId !== null && emirler.includes(r.uretimEmriId)) || (r.isEmriId !== null && isEmirleri.includes(r.isEmriId)));
+    const onceki = adimTedarikCozucusu(async (_db, emirler, isEmirleri) => istenen(emirler, isEmirleri));
+    try {
+      const d = await tx((db) => adimDurumu(db, p1!));
+      assert.deepEqual(d.adimlar.map((a) => [a.opNo, a.tedarik.map((x) => [x.talepNo, x.fason])]), [
+        [10, [['ST-2099-101', false]]],
+        [20, [['ST-2099-101', false], ['ST-2099-102', true]]],
+      ], 'üst kaydın hammadde talebi girdisi olan adıma, fason siparişi aynı OP\'li adıma; başka emrin talebi yok');
+      assert.deepEqual(await tx((db) => acikTalepler(db, [p1!], [])), [], 'iptal penceresi uyarısı yalnız partinin kendi bağını okur');
+    } finally {
+      adimTedarikCozucusu(onceki);
+    }
   });
 
   test('madde 12, D6: /bol partiye bölmez (yalnız kol); eski yoldan bölünmüş emir (ana emirde adet kalmış) üst kayıt değildir, terminalde görünür', async () => {
