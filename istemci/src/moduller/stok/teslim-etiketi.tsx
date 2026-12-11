@@ -28,16 +28,22 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
     const metin = (govde: string) => [on, govde, son].filter((m) => m !== '').join(' ');
     if (teslimler.length === 0) { if (on !== '' || son !== '') bildir(hata ? 'hata' : 'tamam', metin('')); return; }
     const nolar = teslimler.map((t) => t.no).join(', ');
+    // Çekme ve bırakma teslimi hemen kapatır; gönderim yolda açar.
+    const ad = teslimler.every((t) => t.durum !== 'yolda') ? 'Teslim kaydedildi' : 'Teslim açıldı';
     if (basim.yazici !== null) {
       const yeni = [...new Set(teslimler.map((t) => t.id))].filter((id) => !kendiliginden.has(id));
       for (const id of yeni) kendiliginden.add(id);
       if (yeni.length > 0) basim.bas(yeni);
-      bildir(hata ? 'hata' : 'tamam', metin(`${yeni.length > 0 ? 'Etiket basıldı' : 'Teslim açıldı'} · ${nolar}`));
+      bildir(hata ? 'hata' : 'tamam', metin(`${yeni.length > 0 ? 'Etiket basıldı' : ad} · ${nolar}`));
       return;
     }
+    // Basılacaklar yalnız istasyona yolda giden teslimi listeler (D2); depoya giden teslimin etiketi orada beklemez.
+    // Hemen kapanan teslimde (çekme, bırakma) etiket yalnız yazıcı varsa çıkar; yoksa ileti ekranın kendi iletisidir.
+    if (ad === 'Teslim kaydedildi') { bildir(hata ? 'hata' : 'tamam', on !== '' || son !== '' ? metin('') : `${ad} · ${nolar}`); return; }
     const neden = basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil';
-    bildir(hata ? 'hata' : 'uyari', metin(`Teslim açıldı · ${nolar}; ${BEKLIYOR} (${neden}).`),
-      merkez && git !== null
+    const bekler = teslimler.some((t) => t.durum === 'yolda' && t.hedef.istasyonId !== null);
+    bildir(hata ? 'hata' : 'uyari', metin(`${ad} · ${nolar}; ${bekler ? BEKLIYOR : 'etiket basılamadı'} (${neden}).`),
+      bekler && merkez && git !== null
         ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(`/etiket-merkezi?tur=teslim&id=${teslimler.map((t) => t.id).join(',')}`); } } }
         : undefined);
   };

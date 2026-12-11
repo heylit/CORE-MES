@@ -60,7 +60,12 @@ export function OncekiSepetSatiri({ istasyonId, x }: { istasyonId: number; x: Ge
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const [miktar, setMiktar] = useState(() => miktarMetni(x.miktar).replace(/\./g, ''));
   const [eksikAcik, setEksikAcik] = useState(false);
-  const cek = useStokKomutu((g: SepettenCekGovdesi) => korumaliPost('/stok/teslim-kutusu/sepet/cek', g), 'Teslim alındı; malzeme istasyonunuza geçti.', () => setKimlik(yeniKimlik()));
+  const etiketle = useTeslimEtiketi();
+  // 4404: çekilen parçanın malzeme etiketi alanın cihazında basılır.
+  const cek = useStokKomutu((g: SepettenCekGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslim-kutusu/sepet/cek', g).then((c) => {
+    etiketle(cevaptakiTeslimler(c), { on: 'Teslim alındı; malzeme istasyonunuza geçti.' });
+    return c;
+  }), null, () => setKimlik(yeniKimlik()));
   const cekGonder = (m: string) => cek.komut.mutate({
     istasyonId, kaynakIstasyonId: x.kaynak.id, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, miktar: m, kaynakKimligi: kimlik,
   });

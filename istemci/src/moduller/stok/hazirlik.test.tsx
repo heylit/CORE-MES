@@ -4,9 +4,11 @@ import { focusManager } from '@tanstack/react-query';
 import type { CikisOnerisiCevabi, LotBekleyenKartlarCevabi, MalzemeIstegi, TeslimKutusuCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
-import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { DEPOCU, OKUYUCU, ac, json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
+import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
+import { basilanTeslimleriSifirla } from './teslim-etiketi.tsx';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); basilanTeslimleriSifirla(); });
 
 const ISTEK: MalzemeIstegi = {
   id: 31, no: 'MI-000031', kaynakKimligi: 'k', malzemeId: 901, malzemeAd: 'Deneme sac', miktar: '3.000', karsilanan: null, istasyonId: 4, istasyonAd: 'Torna 1',
@@ -45,7 +47,7 @@ describe('Hazırlık: malzeme istekleri', () => {
       'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
       'GET /stok/ara': KABUL_ARA,
       'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, yerdeki),
-      'POST /stok/teslimler/gonder': () => json(200, {}),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
     });
     ac('/stok/hazirlik');
     const satir = (await screen.findByText('MI-000031')).closest('tr')!;
@@ -82,7 +84,7 @@ describe('Hazırlık: malzeme istekleri', () => {
         { bakiyeId: 2, konumId: 5, konumKod: 'KABUL', partiId: 8, partiEtiketi: 'TP-8', miktar: '3' },
       ] } satisfies CikisOnerisiCevabi),
       'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '28' }] }),
-      'POST /stok/teslimler/gonder': () => json(200, {}),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
     });
     ac('/stok/hazirlik');
     fireEvent.click(within((await screen.findByText('MI-000031')).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
@@ -106,7 +108,7 @@ describe('Hazırlık: malzeme istekleri', () => {
         { malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '5' },
         { malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 9, partiEtiketi: 'TP-9', statuId: null, miktar: '5' },
       ] }),
-      'POST /stok/teslimler/gonder': () => json(200, {}),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
     });
     ac('/stok/hazirlik');
     fireEvent.click(within((await screen.findByText('MI-000031')).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
@@ -128,7 +130,7 @@ describe('Hazırlık: malzeme istekleri', () => {
       'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
       'GET /stok/ara': KABUL_ARA,
       'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: cagri++ === 0 ? [tp8, tp9] : [tp9, tp8] }),
-      'POST /stok/teslimler/gonder': () => json(200, {}),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
     });
     ac('/stok/hazirlik');
     fireEvent.click(within((await screen.findByText('MI-000031')).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
@@ -263,7 +265,7 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     'GET /stok/ara': KABUL_ARA,
     'GET /stok/teslim-kutusu': () => json(200, KUTU),
     'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '5' }] }),
-    'POST /stok/teslimler/gonder': () => json(200, {}),
+    'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
     'POST /stok/malzeme-istekleri/32/teslim-et': () => json(200, {}),
     'GET /stok/uretim-emirleri/77/refakat-partileri': kartlar,
   });
@@ -282,7 +284,8 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     await teslimEt();
     expect(await screen.findByText(ILETI)).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/etiket-merkezi/'))).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Etiketlere git' }));
+    // 4404: teslimin malzeme etiketi de kendi bildirimini verir; refakat kartının düğmesi kendi bildiriminde.
+    fireEvent.click(within(screen.getByText(ILETI).parentElement!).getByRole('button', { name: 'Etiketlere git' }));
     await waitFor(() => expect(screen.queryByText('MI-000031')).toBeNull());
   });
 
@@ -320,6 +323,25 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     ac('/stok/hazirlik');
     await teslimEt();
     expect(await screen.findByText("Refakat kartı okunamadı; kâğıdı Etiket Merkezi'nin bekleyenlerinden basın.")).toBeTruthy();
+  });
+
+  // 4404: depo teslimi (DEPO -> OP) malzeme etiketidir; bu cihazın varsayılan yazıcısına bir kez basılır.
+  it('4404: depo teslimi açılan teslimin malzeme etiketini bu cihazda basar', async () => {
+    cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi · teslim 100x50' });
+    const BASAN: Kullanici = { ...MERKEZLI, islemler: [...MERKEZLI.islemler, 'etiket-merkezi.bas'] };
+    const istekler = sunucuKur(BASAN, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([ISTEK])),
+      'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+      'GET /stok/ara': KABUL_ARA,
+      'GET /stok/teslim-kutusu': () => json(200, KUTU),
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '5' }] }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
+      'POST /etiket-merkezi/sablonlar/teslim-100x50/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
+    });
+    ac('/stok/hazirlik');
+    await teslimEt();
+    expect(await screen.findByText('MI-000031 için teslim gönderildi. Etiket basıldı · TS-000900')).toBeTruthy();
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/teslim-100x50/bas').map((i) => i.govde)).toMatchObject([{ kayit: { tur: 'teslim', idler: [900] } }]));
   });
 
   it('emirsiz istekte kart aranmaz', async () => {

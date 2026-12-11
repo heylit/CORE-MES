@@ -4,11 +4,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 
 // Stok yazan ama tanım ve geri alma yetkisi olmayan kişi (depo rolü kart #1225'ten beri tanım da taşır).
 export const DEPOCU: Kullanici = { id: 5, ad: 'Deneme Depocu', islemler: ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.toplama'] };
+// Teslim açan uçların (gönder, çek, okutarak al, serbest al) cevabı için en küçük geçerli teslim kaydı.
+export const ornekTeslim = (ek: Partial<Teslim> = {}): Teslim => ({
+  id: 900, no: 'TS-000900', malzemeId: 901, malzemeAd: 'Deneme sac', miktar: '1.000', partiId: null, statuId: null,
+  kaynak: { konumId: 5, kod: 'KABUL', ad: 'Mal kabul', istasyonId: null }, hedef: { konumId: 40, kod: 'IST-4', ad: 'Torna 1', istasyonId: 4 },
+  uretimEmriId: null, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'Deneme Depocu', kapatanAd: null, aliciAd: null,
+  gonderim: '2026-11-11T08:00:00Z', kapanis: null, surum: 1, ...ek,
+});
 export const OKUYUCU: Kullanici = { id: 6, ad: 'Deneme Okuyucu', islemler: ['sayfa.stok'] };
 export const MUDUR: Kullanici = { id: 7, ad: 'Deneme Müdür', islemler: ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.geri-al', 'stok.toplama'] };
 

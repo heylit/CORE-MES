@@ -11,6 +11,7 @@ import { istasyonSepetleriAnahtari } from './IstasyonSepetleri.tsx';
 import { useStatuAdi } from './statu.ts';
 import { useEmirAdimlari } from '../uretim-emirleri/disari.ts';
 import { SONRAKI_YOK } from './sepet-satirlari.tsx';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 // 3162 a (B "Yer listesi"): kart okutulunca tek cümle (malzeme nerede, sırada ne var), okutan kişiye göre tek düğme ve kartın yerleri.
 // Gönderme ve alma bugünkü uçlardır; blok yalnız onları kartın yanına getirir. Gönderim bırakma değildir: alan onaylayınca taşınır.
@@ -35,7 +36,9 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
   const gonderebilir = useIslem('stok.istek');
   const [depo, setDepo] = useState('');
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
-  const gonder = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g), 'Gönderildi; alan taraf onaylayınca stok taşınır.', () => setKimlik(yeniIstekKimligi()));
+  const etiketle = useTeslimEtiketi();
+  const gonder = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g).then((c) => { etiketle(cevaptakiTeslimler(c)); return c; }),
+    null, () => setKimlik(yeniIstekKimligi()));
 
   const kartin = (sepet.data?.cikan ?? []).filter((x) => x.uretimEmriId === r.uretimEmriId && (r.partiId === null || x.partiId === r.partiId));
   // S2: hedef yalnız sunucunun depo listesinden. S3: "son adım" sunucunun sonrakiYok'undan, statü adından tahmin edilmez.

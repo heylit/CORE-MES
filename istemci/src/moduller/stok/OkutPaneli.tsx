@@ -19,6 +19,7 @@ import { OkutmaSonucu, stokKodCozAnahtari, type Okunan } from './OkutmaSonucu.ts
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
 import './stok.css';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 const yerMetni = (y: OkutYeri): string => `${y.ad ?? y.kod}${y.ad ? ` (${y.kod})` : ''} · ${KONUM_ETIKETI[y.tur]}`;
 const hedefMetni = (h: OkutHedefi): string => (kisiHedefiMi(h) ? `${h.alici.ad ?? 'Okutulan kişi'} · ${h.istasyon.ad} (${h.istasyon.kod})` : yerMetni(h));
@@ -372,13 +373,15 @@ function Onay({ kaynak, hedef, geri, bitti }: { kaynak: OkutKaynagi; hedef: Okut
   const cevrimdisi = typeof navigator !== 'undefined' && navigator.onLine === false;
   const tasima = useStokKomutu((g: ReturnType<typeof tasimaGovdesi>) => korumaliPost<HareketCevabi>('/stok/tasima', g)
     .then((c) => { bitti({ ton: 'yapildi', baslik: `Taşındı: ${hedefAdi(hedef)}`, satirlar: [kaynak.malzemeAd], teslimNolari: [] }); return c; }), 'Taşındı.');
+  const etiketle = useTeslimEtiketi();
   const teslim = useStokKomutu((g: ReturnType<typeof teslimGovdesi>) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g)
     .then((c) => {
+      etiketle(cevaptakiTeslimler(c));
       bitti(c.teslim.durum !== 'teslim'
         ? { ton: 'yolda', baslik: `Teslim edildi: ${hedefAdi(hedef)}`, satirlar: [`${kaynak.malzemeAd} · ${c.teslim.no}`], teslimNolari: [c.teslim.no] }
         : { ton: 'yapildi', baslik: kisiHedefiMi(hedef) ? `Elden teslim edildi: ${hedefAdi(hedef)}` : `Bırakıldı: ${hedefAdi(hedef)}`, satirlar: [`${kaynak.malzemeAd} · ${c.teslim.no}`], teslimNolari: [c.teslim.no] });
       return c;
-    }), 'Teslim kaydedildi.');
+    }), null);
   // Bırakınca teslim (Soru 133): ayrı kimlik; aynı onayda Teslim et ile karışmaz.
   const [birakKimligi] = useState(yeniIstekKimligi);
   const komut = yol === 'tasima' ? tasima.komut : teslim.komut;
