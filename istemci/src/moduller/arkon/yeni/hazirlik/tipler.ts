@@ -1,7 +1,7 @@
 // Hazırlığın kayıt biçimi Arkon'un ortak modelidir (arkon/shared/model.ts): eski ekranla yeni ekran aynı paketi okur ve yazar.
 // Modelde `any` kalan alanlar (kurallar, istasyon ayarı, numune kuralı) burada tiplenir; kayıttaki değer olduğu gibi kalır.
 export type {
-  Meas, OpType, Order, Pin, Pkg, PkgFile, PlanItem, Result, SampleRequest, Step,
+  Meas, OpType, Order, Pin, Pkg, PkgFile, PlanItem, Plant, Result, SampleRequest, Step,
 } from '../../../../../../arkon/shared/model.ts';
 
 export type UyariSeviyesi = 'info' | 'warn' | 'crit';

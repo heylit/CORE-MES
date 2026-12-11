@@ -29,6 +29,10 @@ export const OPERATOR: Deneme = {
 export interface SahteSunucu {
   belgeler?: Record<string, { kimlik: string; surum: number; govde: unknown }[]>;
   kayitlar?: Record<string, unknown[]>;
+  // Okunamayan kayıt türleri (yetkisiz kişi): okuma 403 döner.
+  kayitHatasi?: readonly string[];
+  // Okuması bu söz çözülene dek bekleyen kayıt türleri (veri tablo çizildikten sonra gelsin diye).
+  kayitBekle?: Record<string, Promise<void>>;
   // Kayıt ekleme cevabı (TMI reddi gibi); verilmezse kayıt sessizce kabul edilir.
   kayitEkle?: (tur: string, satirlar: Record<string, unknown>[]) => unknown;
   // Başka okuma uçlarının cevabı (anahtar `GET /arkon/...`, sorgusuz yol); verilmeyen uç 404'tür.
@@ -91,6 +95,8 @@ export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
     }
     if (yontem === 'POST' && /^\/arkon\/belgeler\/[^/]+\/[^/]+\/yaz$/.test(yol)) return json(200, { sonuc: 'yazildi', surum: 1 + kayma });
     const kayit = /^\/arkon\/kayitlar\/([^/]+)$/.exec(yol);
+    if (yontem === 'GET' && kayit && s.kayitHatasi?.includes(kayit[1] ?? '')) return json(403, { hata: { kod: 'yetkisiz', mesaj: 'Yetkisiz' } });
+    if (yontem === 'GET' && kayit) await s.kayitBekle?.[kayit[1] ?? ''];
     if (yontem === 'GET' && kayit) return json(200, { satirlar: s.kayitlar?.[kayit[1] ?? ''] ?? [] });
     const ekle = /^\/arkon\/kayitlar\/([^/]+)\/ekle$/.exec(yol);
     if (yontem === 'POST' && ekle) {

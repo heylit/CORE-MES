@@ -2229,6 +2229,17 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual((tmiPlani(liste.get(`${ieKimligi(ie1!)}-p1`)?.govde) as { kaynak?: unknown } | undefined)?.kaynak, { tur: 'makine', id: m1 });
   });
 
+  // 4386: kişiye atanmış iş emrinin paketinde bugünkü yer kişinin adını taşır (Hazırlık "Kişi" sütunu, plan yokken); makinede ad yazılmaz.
+  test('kişiye atanmış iş emrinin paketinde tmi.yer kişi adını taşır', async () => {
+    const r = await rotaliEmirKur();
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, kisi_id = $2 WHERE id = $1', [ie1, yoneticiId]);
+    const liste = await paketler();
+    const yer = (id: number) => (liste.get(ieKimligi(id))?.govde['tmi'] as { yer?: unknown } | undefined)?.yer;
+    assert.deepEqual(yer(ie1!), { tur: 'kisi', id: yoneticiId, ad: 'Deneme Yönetici' });
+    assert.deepEqual(yer(ie2!), await makinesi(ie2!));
+  });
+
   const canliPlanAyari = async (acik: boolean): Promise<void> => {
     await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'arkon.yalniz-canli-plan'");
     if (acik) await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('arkon.yalniz-canli-plan', 'true', $1)", [yoneticiId]);

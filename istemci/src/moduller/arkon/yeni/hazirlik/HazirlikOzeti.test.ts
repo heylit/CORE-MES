@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
-import { MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, ilkParcaDurumu, ozelSutunMu, planBilgisi, varsayilanGizli } from './HazirlikOzeti.ts';
+import {
+  MADDE_SUTUNLARI, SUTUNLAR, emirAdedi, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, ilkParcaDurumu, kisiBilgisi, makineEtiketi, makineMetni, ozelSutunMu,
+  planBilgisi, sonKisiSorgusu, sonKisiler, varsayilanGizli,
+} from './HazirlikOzeti.ts';
 
 const satir = (madde: HazirlikSatiri['madde'], hal: HazirlikSatiri['hal'], uyarir: boolean, isEmriDuzeyi = true): HazirlikSatiri =>
   ({ madde, hal, uyarir, isEmriDuzeyi, muafTutulur: false, muaf: null });
@@ -88,5 +91,64 @@ describe('3816 hazırlık özeti', () => {
     expect(enKotuIlkParca(['onay', null, 'bekliyor'])).toBe('bekliyor');
     expect(enKotuIlkParca(['bekliyor', 'ret', 'onay'])).toBe('ret');
     expect(enKotuIlkParca([null, null])).toBeNull();
+  });
+
+  it('4386 makine adı: plan makinesi, yoksa istasyon adı, o da yoksa kod; tesiste olmayan kod kendisi kalır', () => {
+    const tesis = { sts: [{ id: 'ORN-IST', name: 'ORN tezgah' }], mcs: [{ id: 'ORN-M1', name: 'ORN makine bir' }] };
+    expect(makineEtiketi({ machine: 'ORN-IST', mc: 'ORN-M1' }, tesis)).toEqual({ ad: 'ORN makine bir', kod: 'ORN-M1' });
+    expect(makineEtiketi({ machine: 'ORN-IST', mc: null }, tesis)).toEqual({ ad: 'ORN tezgah', kod: 'ORN-IST' });
+    expect(makineEtiketi({ machine: 'ORN-IST', mc: 'ORN-YOK' }, tesis)).toEqual({ ad: 'ORN tezgah', kod: 'ORN-IST' });
+    expect(makineEtiketi({ machine: 'ORN-BILINMEZ' }, tesis)).toEqual({ ad: null, kod: 'ORN-BILINMEZ' });
+    expect(makineEtiketi({ machine: 'ORN-IST2', mc: 'ORN-M9' }, { sts: [], mcs: [] })).toEqual({ ad: null, kod: 'ORN-M9' });
+    expect(makineEtiketi({}, { sts: [], mcs: [] })).toEqual({ ad: null, kod: '' });
+    expect(makineMetni({ ad: 'ORN tezgah', kod: 'ORN-IST' })).toBe('ORN tezgah ORN-IST');
+    expect(makineMetni({ ad: null, kod: 'ORN-BILINMEZ' })).toBe('ORN-BILINMEZ');
+  });
+
+  it('4386 kişi kaynağı: plan > atama > terminalde son kişi > yok; pakette en geç kayıt kazanır', () => {
+    const son = sonKisiler([
+      { pkgId: 'p1', userName: 'ORN Bir', at: 10 }, { pkgId: 'p1', userName: 'ORN İki', at: 30 }, { pkgId: 'p1', userName: 'ORN Üç', at: 20 },
+      { pkgId: 'p2', userName: null, at: 40 }, { pkgId: null, userName: 'ORN Dört', at: 50 },
+    ]);
+    expect(son.get('p1')).toEqual({ ad: 'ORN İki', at: 30 });
+    expect(son.has('p2')).toBe(false);
+    const atanmis = { tmi: { yer: { tur: 'kisi', id: 4, ad: 'ORN Atanan' } } };
+    expect(kisiBilgisi(atanmis, { kisi: 'ORN Planlı' }, son.get('p1'))).toEqual({ ad: 'ORN Planlı', kaynak: 'plan' });
+    expect(kisiBilgisi(atanmis, { kisi: null }, son.get('p1'))).toEqual({ ad: 'ORN Atanan', kaynak: 'atama' });
+    expect(kisiBilgisi({ tmi: { yer: { tur: 'makine', id: 2 } } }, { kisi: null }, son.get('p1'))).toEqual({ ad: 'ORN İki', kaynak: 'terminal', at: 30 });
+    // Adı gelmemiş atama (sunucu okuyamadı) kişi uydurmaz; terminale düşer.
+    expect(kisiBilgisi({ tmi: { yer: { tur: 'kisi', id: 4 } } }, { kisi: null }, undefined)).toBeNull();
+    expect(kisiBilgisi({}, { kisi: null }, undefined)).toBeNull();
+  });
+
+  it('4386 sütun sırası: Makine, Kişi, Üretim emirden hemen sonra; Rota ve Çizim ardından', () => {
+    expect(SUTUNLAR.slice(0, 5).map((s) => s.anahtar)).toEqual(['makine', 'kisi', 'uretim', 'rota', 'cizim']);
+    expect(SUTUNLAR.filter((s) => s.anahtar === 'uretim')).toHaveLength(1);
+  });
+
+  it('4386 emir adedi: hedef paketlerden; biten son paketli operasyonun sağlamı (ters sırada önceki sayılmaz); hurda toplam; sonuç yoksa null', () => {
+    const op = (target: number | null, sonuc: { good: number; scrap: number } | null, paketli = true) => ({ paket: paketli ? { target } : null, sonuc });
+    expect(emirAdedi([op(52, { good: 52, scrap: 2 }), op(52, { good: 12, scrap: 1 }), op(null, null, false)])).toEqual({ hedef: 52, biten: 12, hurda: 3 });
+    // Ters sıra: ilk operasyon sayılmadan sonraki sayım yaptı; biten sonuncudan.
+    expect(emirAdedi([op(40, null), op(40, { good: 5, scrap: 0 })])).toEqual({ hedef: 40, biten: 5, hurda: 0 });
+    // Önceki operasyon üretti, son başlamadı: 0 bitti (sonuç var); hiç sonuç yoksa null.
+    expect(emirAdedi([op(40, { good: 30, scrap: 0 }), op(40, null)])).toEqual({ hedef: 40, biten: 0, hurda: 0 });
+    expect(emirAdedi([op(40, null), op(40, null)])).toEqual({ hedef: 40, biten: null, hurda: 0 });
+    // Boş veri: hedef yoksa null, paketsiz emir sıfır uydurmaz.
+    expect(emirAdedi([op(null, null), op(0, null)])).toEqual({ hedef: null, biten: null, hurda: 0 });
+    expect(emirAdedi([op(null, null, false)])).toEqual({ hedef: null, biten: null, hurda: 0 });
+    expect(emirAdedi([op(30, null), op(52, null)]).hedef).toBe(52);
+  });
+
+  it('4386 terminal kişileri artımlı: açılışta 14 gün, sonra yalnız son okumadan beri; değişiklik yoksa aynı harita', () => {
+    const simdi = 1_700_000_000_000;
+    expect(sonKisiSorgusu(null, simdi)).toEqual({ from: simdi - 14 * 864e5, limit: 20000 });
+    expect(sonKisiSorgusu(simdi - 2000, simdi)).toEqual({ from: simdi - 2000 - 5 * 60_000, limit: 2000 });
+    const ilk = sonKisiler([{ pkgId: 'p1', userName: 'ORN Bir', at: 10 }]);
+    expect(sonKisiler([{ pkgId: 'p1', userName: 'ORN Bir', at: 10 }, { pkgId: 'p1', userName: 'ORN Eski', at: 5 }], ilk)).toBe(ilk);
+    const yeni = sonKisiler([{ pkgId: 'p2', userName: 'ORN İki', at: 20 }, { pkgId: 'p1', userName: 'ORN Üç', at: 30 }], ilk);
+    expect(yeni).not.toBe(ilk);
+    expect([...yeni]).toEqual([['p1', { ad: 'ORN Üç', at: 30 }], ['p2', { ad: 'ORN İki', at: 20 }]]);
+    expect(ilk.get('p1')).toEqual({ ad: 'ORN Bir', at: 10 });
   });
 });
