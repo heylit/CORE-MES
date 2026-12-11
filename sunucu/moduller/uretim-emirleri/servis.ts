@@ -921,7 +921,8 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   throw cakisma(ihlal, ayrinti);
 }
 
-// 4401 D2: Kaydı düzelt'te eski girişin (hâlâ etkin sayımı olan) kullanımları; yeni girişin aralık denetimi bunları yok sayar.
+// 4401 D2: Kaydı düzelt'te eski girişin (hâlâ etkin sayımı olan) kullanımları; yeni girişin aralık denetimi bunları yok sayar ve yeni
+// giriş, yeri ne olursa olsun, kullanım yazmaz: süre eski kullanımda sayılıdır, iki makinede sayılmaz (Risk D2 k1).
 const elleHaricleri = new WeakMap<Db, ReadonlySet<number>>();
 export async function elleHaricKullanimlarla<T>(db: Db, idler: readonly number[], is: () => Promise<T>): Promise<T> {
   if (idler.length === 0) return is();
@@ -942,6 +943,7 @@ export async function elleKullanimYaz(
   const yer = { istasyonId, makineler };
   if (await havuzYeriMi(db, yer)) return;
   if (!(await elleAraliginiDenetle(db, yer, bas, bit))) return;
+  if (elleHaricleri.has(db)) return;
   for (const m of makineler) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, m, kisiId, bas, false, bit);
   if (makineler.length === 0) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, null, kisiId, bas, false, bit);
 }

@@ -89,6 +89,7 @@ export const DUZELT_DEGISIKLIK_YOK = 'Adet ve hurda nedeni aynı; değişiklik y
 export const DUZELT_SONRAKI = 'Sonraki adım bu adetten fazlasını işledi; önce onu düzeltin.';
 export const DUZELT_EKSI = 'Adımın toplamı eksiye inemez.';
 export const YENIDEN_YAZ_TUR = 'Kaydı düzelt satırın türünde yazılır (sağlam satıra sağlam, hurda satırına hurda); öteki adet 0 olmalı.';
+export const YENIDEN_YAZ_SURE_ESKIDE = 'Makine süresi eski kayıtta kaldı; öteki satır da düzeltilince taşınır.';
 export const DUZELT_NOTR_ZATEN = 'Satır zaten nötrlenmiş (adedi 0); yeniden girmek için yeni üretim girişi yazın.';
 
 export interface DuzeltilecekSayimOzeti {
