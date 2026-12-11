@@ -50,7 +50,7 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   if (a.tur === 'dis-kontrol') {
     return (
       <span className="tc-ua-ipucu tc-ua-ipucu-is">
-        <small>Dış kontrol: burada sayılmaz, karar Kalite Merkezi'nde girilir.</small>
+        <span>Dış kontrol: burada sayılmaz, karar Kalite Merkezi'nde girilir.</span>
         <Link className="tc-dugme" to="/kalite-merkezi/giris"><Simge ad="next" />Kalite Merkezi</Link>
       </span>
     );
@@ -62,7 +62,7 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   const sayi = /^\d+$/.test(adet.trim()) ? Number(adet.trim()) : null;
   return (
     <span className="tc-ua-ipucu tc-ua-ipucu-is">
-      <small>Fason: burada sayılmaz. Gönderilebilir {f.gonderilebilir} · gönderilen {f.gonderilen} · dönen {f.donen}</small>
+      <span>Fason: burada sayılmaz. Gönderilebilir {f.gonderilebilir} · gönderilen {f.gonderilen} · dönen {f.donen}</span>
       {fasonYetkili && (
         <span className="tc-ua-ipucu-dugmeler">
           <Dugme simge="truck" disabled={kalan === 0} onClick={() => { setAdet(String(kalan)); setHata(null); setGonderAcik(true); }}>Fasona gönder ({kalan})</Dugme>
