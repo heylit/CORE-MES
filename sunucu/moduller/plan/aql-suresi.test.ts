@@ -1,6 +1,7 @@
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { muayenePlaniOner } from '../kalite-merkezi/disari.ts';
 import { calisanAdimlar } from './disari.ts';
 import { KAYNAK_OKUMA_ISLEMLERI, kaynakOku, planCozumKaynagi } from './planlama-servis.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
@@ -73,7 +74,7 @@ describe('plan (gerçek PostgreSQL): AQL numunesi plan süresinde (4367 a)', () 
     const e = await emirAc([10, 20]);
     const k = await vt().tx((db) => planCozumKaynagi(db));
     const ek = (k.kaynak as { ek: { numuneAdetleri: Record<string, unknown> | null } }).ek;
-    assert.deepEqual(ek.numuneAdetleri?.[`${e.emirNo}|20`], { n: 50, N: 500, siddet: 'Normal', ...AQL });
+    assert.deepEqual(ek.numuneAdetleri?.[`${e.emirNo}|20`], { n: 50, N: 500, siddet: 'Normal', ...AQL, kaynak: 'op' });
     assert.equal(ek.numuneAdetleri?.[`${e.emirNo}|10`], undefined);
   });
 
@@ -124,6 +125,34 @@ describe('plan (gerçek PostgreSQL): AQL numunesi plan süresinde (4367 a)', () 
         await db.sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [e.muayene]);
         await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL WHERE id = $1", [e.muayene]);
       });
+    }
+  });
+
+  // 4367 D5: müşteriye göre AQL (Kalite Merkezi Ayarlar listesi, majör 0,65: 500 adette 80 numune) opun kuralı yoksa emrin müşterisinde.
+  test('müşteri AQL: kuralsız kalite adımı müşterinin listesiyle 80 numune (20 + 80 x 0,2 = 36 dk), terminal planı da 80; listesizde 120', async () => {
+    const e = await emirAc([]);
+    const tek = async (sql: string, p: unknown[]): Promise<number> => (await ortamAl().sahip.tek<{ id: number }>(sql, p))!.id;
+    const firma = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Musteri AQL', 'musteri', $1) RETURNING id", [yoneticiId]);
+    const siparis = await tek(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('SS-ORN-4367', 'onayli', $1, current_date, current_date + 30, 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]);
+    const satir = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 500, 1) RETURNING id', [siparis, e.urun]);
+    const emirId = await tek('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE emir_no = $1 RETURNING id', [e.emirNo, satir]);
+    const ayar = (liste: unknown[]) => ortamAl().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('settings', 'genel', $1::jsonb, $2)
+       ON CONFLICT (koleksiyon, kimlik) DO UPDATE SET govde = EXCLUDED.govde`, [JSON.stringify({ musteriAql: liste }), yoneticiId]);
+    try {
+      assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 120, 'liste yokken kuralsız');
+      await ayar([{ firmaId: firma, firma: 'ORN Musteri AQL', seviye: 'II', kritik: '%100', major: '0.65', minor: '2.5' }]);
+      assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 36);
+      const op = { malzemeNo: e.urun, opNo: 20 };
+      const terminal = await vt().tx((db) => muayenePlaniOner(db, { parcaNo: 'ORN-P-4367', N: 500, ayar: null, op, uretimEmriId: emirId }));
+      const genel = await vt().tx((db) => muayenePlaniOner(db, { parcaNo: 'ORN-P-4367', N: 500, ayar: null, op }));
+      assert.deepEqual(['plan' in terminal ? terminal.plan.n : null, 'plan' in genel ? genel.plan.n : null], [80, 50], 'emirsiz istek genel ayarda (II, 1,0)');
+      await ayar([]);
+      assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 120, 'liste boşalınca kuralsız');
+    } finally {
+      await ortamAl().sahip.sorgu("DELETE FROM kalite_merkezi_belge WHERE koleksiyon = 'settings' AND kimlik = 'genel'");
     }
   });
 });

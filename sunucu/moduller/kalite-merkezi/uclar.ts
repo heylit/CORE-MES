@@ -113,6 +113,14 @@ export const uclar: Uc[] = [
     cevap: kmTedarikciFirmalariCevabi,
     isle: async ({ db }) => ({ firmalar: await servis.tedarikciFirmaSecenekleri(db) }),
   }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/musteri-firmalari',
+    // 4367 D5: Ayarlar'daki müşteriye göre AQL listesinin firma seçicisi. Ayarları yazan yönetici açar; liste onay yetkisiyle okunur.
+    yetki: 'kalite-merkezi.onayla',
+    cevap: kmTedarikciFirmalariCevabi,
+    isle: async ({ db }) => ({ firmalar: await servis.musteriFirmaSecenekleri(db) }),
+  }),
   // 2466 (2461-2 a): tedarikçinin kategori başına Kalite kararı. Tedarikçi kaydını yazan onay yetkisi kararı da verir; ekranı da o açar.
   uc({
     yontem: 'GET',

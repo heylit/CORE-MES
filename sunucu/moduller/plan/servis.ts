@@ -640,6 +640,7 @@ export async function aqlNumuneleri(db: Db, isler: readonly PlanIsEmri[]): Promi
   const ozetler = await malzemeOzetleri(db, adaylar.map((i) => i.malzemeNo));
   const n = await numuneAdetleri(db, adaylar.map((i) => ({
     anahtar: String(i.id), malzemeNo: i.malzemeNo, opNo: i.opNo, parcaNo: ozetler.get(i.malzemeNo)?.kod ?? '', N: i.adimAdedi ?? i.adet,
+    uretimEmriId: i.uretimEmriId, siparisSatiriId: i.siparisSatiriId ?? null,
   })));
   return new Map(adaylar.flatMap((i) => { const x = n.get(String(i.id)); return x === undefined ? [] : [[i.id, x] as const]; }));
 }

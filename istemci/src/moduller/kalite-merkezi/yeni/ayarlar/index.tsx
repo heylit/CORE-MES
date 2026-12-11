@@ -10,7 +10,8 @@ import { AQL_DEGERLERI, aqlMetni, SEVIYELER, YUZDE_YUZ } from '../aql.ts';
 import { trd } from '../bicim.ts';
 import { bugun } from '../kurallar.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
-import type { KmAyarlari } from '../tipler.ts';
+import type { KmAyarlari, KmMusteriAqli } from '../tipler.ts';
+import { MusteriAql } from './MusteriAql.tsx';
 import { useKmKomutu } from '../veri.ts';
 import { resimDosyalari, SON_YEDEK_ANAHTARI, YEDEK_BICIMI, yedekBelgeleri, yedekOku, type YedekDosyasi } from './yedek.ts';
 import '../gostergeler/k4.css';
@@ -31,12 +32,13 @@ function blobBase64(b: Blob): Promise<string> {
   });
 }
 
-// Uygulamanın "Ayarlar ve veri" penceresi: firma ve belge başlığı, varsayılan AQL, yedek. Pencere yalnız yöneticide açılır (229 a),
+// Uygulamanın "Ayarlar ve veri" penceresi: firma ve belge başlığı, varsayılan AQL, müşteriye göre AQL (4367 D5), yedek. Pencere yalnız yöneticide açılır (229 a),
 // kapanınca Bugün'e dönülür; geri yükleme geri-yükle işlemiyle. "Tüm verileri sil" yok (210.7), örnek veri yok.
 export function Ayarlar({ veri, yetki, git }: EkranOzellikleri) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const [f, fYaz] = useState<Form>(() => ilk(veri.ayarlar));
+  const [musteriAql, musteriAqlYaz] = useState<KmMusteriAqli[]>(() => [...(veri.ayarlar.musteriAql ?? [])]);
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
   const [yedekleniyor, yedekleniyorYaz] = useState(false);
   const [okunan, okunanYaz] = useState<{ yedek: YedekDosyasi; kayit: number; dosya: number } | null>(null);
@@ -51,7 +53,7 @@ export function Ayarlar({ veri, yetki, git }: EkranOzellikleri) {
     }
     kaydediliyorYaz(true);
     try {
-      await komut.ayarKaydet({ ...f, firma: f.firma.trim() });
+      await komut.ayarKaydet({ ...f, firma: f.firma.trim(), musteriAql });
       bildir('tamam', 'Ayarlar kaydedildi');
       git('bugun');
     } catch (e) {
@@ -128,6 +130,7 @@ export function Ayarlar({ veri, yetki, git }: EkranOzellikleri) {
           <Secim etiket="Majör AQL" secenekler={aqlSecenekleri(false)} {...alan('major')} />
           <Secim etiket="Minör AQL" secenekler={aqlSecenekleri(false)} {...alan('minor')} />
         </div>
+        <MusteriAql liste={musteriAql} degistir={musteriAqlYaz} varsayilan={{ seviye: f.seviye, kritik: f.kritik, major: f.major, minor: f.minor }} />
         <h3 className="tc-km4-panel-baslik">Veri ve yedek</h3>
         <p className="tc-km-soluk">Veriler yerel sunucudaki <b>veri</b> klasöründe tutuluyor; ağdaki herkes aynı verileri görür.</p>
         <div className="tc-km4-satir">

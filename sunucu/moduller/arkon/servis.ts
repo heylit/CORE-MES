@@ -24,7 +24,7 @@ import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts'
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ceviri.ts';
-import { aqlKurallari, ilkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
+import { etkinAqlKurallari, ilkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
 import { kmPlaniBagli, kmTaslakDoldur, sablonPlaniniAyikla } from './km-plan-ceviri.ts';
 import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
 import type { KmOlcumKaynagi, KmOlcumVerisi } from '../kalite-merkezi/disari.ts';
@@ -415,16 +415,19 @@ async function isEmriTaslaklari(
   const kmResimleri = await taslakResimleri(db, kayitsizlar.flatMap((g) => (g.sablon === null || !Array.isArray(g.sablon['plan']) || g.sablon['plan'].length === 0 || !kmPlaniBagli(g.sablon['plan']) ? [g.isEmri.malzemeNo] : [])));
   const malzemeBelgeleri = await kayitlaraBagliBelgeler(db, 'malzemeler', [...new Set(kayitsizlar.map((g) => g.isEmri.malzemeNo))]);
   // 564 2 a: kalite istasyonunun lot planı; parti paketin hedef adedidir (bölünmüş işte parçanınki), aynı parça ve adet bir kez hesaplanır.
-  // 4367: opun AQL lot kuralı (Kalite Merkezi numune planı) varsa plan ondan, yoksa genel ayardan; anahtar parça, op ve adettir.
+  // 4367: adımın geçerli AQL kuralı (opun numune planı kuralı, yoksa emrin müşterisinin kuralı; D5) varsa plan ondan, yoksa genel
+  // ayardan; anahtar parça, kural ve adettir.
   const aqlPlanlari = new Map<string, ReturnType<typeof tmiAqlPlani>>();
   const kaliteGirdileri = girdiler.filter((g) => paketTuru(g.opGrubu, g.istasyon) === 'kalite');
-  const aqlKurallariHaritasi = await aqlKurallari(db, kaliteGirdileri.map((g) => g.isEmri.malzemeNo));
-  const aqlAnahtari = (g: IsEmriPaketGirdisi) => `${g.emir.parcaNo}\n${String(g.isEmri.malzemeNo)}:${String(g.isEmri.opNo)}\n${String(g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet)}`;
+  const etkinKurallar = await etkinAqlKurallari(db, kaliteGirdileri.map((g) => ({
+    anahtar: String(g.isEmri.id), malzemeNo: g.isEmri.malzemeNo, opNo: g.isEmri.opNo, uretimEmriId: g.isEmri.uretimEmriId,
+  })));
+  const aqlKuraliBul = (g: IsEmriPaketGirdisi) => etkinKurallar.get(String(g.isEmri.id))?.ayar ?? null;
+  const aqlAnahtari = (g: IsEmriPaketGirdisi) => `${g.emir.parcaNo}\n${JSON.stringify(aqlKuraliBul(g))}\n${String(g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet)}`;
   for (const g of kaliteGirdileri) {
     const N = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet;
     const anahtar = aqlAnahtari(g);
-    const aqlKurali = aqlKurallariHaritasi.get(g.isEmri.malzemeNo)?.get(g.isEmri.opNo) ?? null;
-    if (!aqlPlanlari.has(anahtar)) aqlPlanlari.set(anahtar, tmiAqlPlani(await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali })));
+    if (!aqlPlanlari.has(anahtar)) aqlPlanlari.set(anahtar, tmiAqlPlani(await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g) })));
   }
   const acikAdimi = (ie: { id: number; uretimEmriId: number }) => emirler.get(ie.uretimEmriId)?.acikAdimlar?.find((a) => a.isEmriId === ie.id);
   const hatali = await hataliToplamlari(db, girdiler.flatMap((g) => (acikAdimi(g.isEmri)?.hataliAdet === undefined ? [g.isEmri.uretimEmriId] : [])));

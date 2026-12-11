@@ -136,6 +136,8 @@ describe('plan: AQL kurallı kalite adımında süre numune başına (4367 a)', 
     const D = (n: Numune) => (girdi({ adet: 500, numune: n }).st.D as { opNumune?: unknown }).opNumune;
     assert.deepEqual(D({ 'E-1|10': { n: 50, N: 500, siddet: 'Normal', seviye: 'II', mj: '1.0', fazla: 1 } as never }), { 'O1.10': { n: 50, N: 500, siddet: 'Normal', seviye: 'II', mj: '1.0' } });
     assert.deepEqual(D({ 'E-1|10': { n: '50', N: 500 } }), {});
+    // 4367 D5: kuralın kaynağı (op ya da müşteri) Kokpit'e geçer.
+    assert.deepEqual(D({ 'E-1|10': { n: 80, N: 500, kaynak: 'musteri' } as never }), { 'O1.10': { n: 80, N: 500, kaynak: 'musteri' } });
     assert.equal(D(null), undefined);
   });
 
