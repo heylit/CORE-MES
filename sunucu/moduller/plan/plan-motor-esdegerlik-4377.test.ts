@@ -100,13 +100,7 @@ function motor(): MotorBaglami {
 
 // Sunucunun gözüyle süreler (dakika): isKur sureDk, devirleriKur devirDk / devirSonDk, icAdimlar fasonBekleGun. Rota doğrusaldır: her iç
 // adımın öncülü bir önceki iç adımdır (arada fason varsa motor öncülü fason, sunucu fason beklemesi).
-// Bilinen fark F1 (4377 bulgusu, karar bekliyor): motor firmalı fasonun süresini firma başına tutar: rotalardaki termin gününün en büyüğü, hiç
-// yoksa motorun sabit 7 günü (motor/girdi.js tmiFasoncular, engine.js FASON_VARSAYILAN_GUN). Sunucu adım başına sayar: adımın termin günü,
-// yoksa motor ayarının fason günü (icAdimlar). Kural birleşince firmaKurali kalkar.
-const firmaKurali = (o: Ornek): Ornek => {
-  const enBuyuk = Math.max(0, ...o.adimlar.filter((a) => a.tur === 'adli' && (a.terminGun ?? 0) > 0).map((a) => a.terminGun!));
-  return { ...o, adimlar: o.adimlar.map((a) => (a.tur === 'adli' ? { ...a, terminGun: enBuyuk > 0 ? enBuyuk : 7 } : a)) };
-};
+// 4381 a: firmalı fasonun süresi iki tarafta da adım başınadır: adımın termin günü, yoksa motor ayarının fason günü (F1 kapandı).
 function sunucuSureleri(o: Ornek) {
   const sureli = (a: Adim) => ({ ayarSuresiDk: String(a.setup), birimSureDk: String(a.cycle), cevrimdeParca: a.cevrimdeParca ?? undefined, numuneOrani: a.numune ? numuneOrani(a.numune.n, a.numune.N) : undefined });
   const icler = icAdimlar(o.adimlar.map((a) => ({ ...a, sira: a.seq,
@@ -140,11 +134,10 @@ function karsilastir(o: Ornek) {
   const hatGunu = (h: string) => (h === '~belirsiz' ? m.fasonBelirsizi(st.w).sureGun : h === '~dis-kontrol' ? m.disKontrolHatti(st.w).sureGun
     : (st.D.fasoncular ?? []).find((f) => f.id === h)?.sureGun ?? 0);
   const farklar: string[] = [];
-  const sayac = { sure: 0, devir: 0, bekleme: 0, firma: 0 };
+  const sayac = { sure: 0, devir: 0, bekleme: 0 };
   const fark = (ne: string, ts: number | null, mo: number | null) => {
     if (ts === null || mo === null ? ts !== mo : !yakin(ts, mo)) farklar.push(`${ne}: sunucu ${String(ts)}, motor ${String(mo)}`);
   };
-  const firmaGunu = new Map(sunucuSureleri(firmaKurali(o)).map((x) => [x.a.seq, x.bekleGun]));
   const motorGunu = new Map<number, number>();
   for (const s of sunucuSureleri(o)) {
     const id = `O1.${String(s.a.seq)}`, mo = op(id);
@@ -165,8 +158,7 @@ function karsilastir(o: Ornek) {
     for (let p = mo.pr[0], x = p && op(p[0]); x && x.c[0]?.fas; p = x.pr[0], x = p && op(p[0])) gun += Number(x.c[0].gun) || hatGunu(x.c[0].m.slice(1));
     motorGunu.set(s.a.seq, gun);
     if (s.bekleGun > 0) sayac.bekleme++;
-    if (!yakin(s.bekleGun, gun) && yakin(firmaGunu.get(s.a.seq)!, gun)) sayac.firma++;
-    else fark(`${id} takvim beklemesi (gün)`, s.bekleGun, gun);
+    fark(`${id} takvim beklemesi (gün)`, s.bekleGun, gun);
   }
   return { farklar, sayac, motorGunu, sunucuGunu: new Map(sunucuSureleri(o).map((x) => [x.a.seq, x.bekleGun])) };
 }
@@ -177,7 +169,7 @@ describe('plan: sunucu TS planı ile motor aynı rotadan aynı süreyi çıkarı
   test(`${String(ORNEK_SAYISI)} tohumlu rastgele rota: süre, devir partileri, bağ türü ve takvim beklemesi aynı`, () => {
     const r = tohumlu(4377);
     const farklar: string[] = [];
-    const toplam = { sure: 0, devir: 0, bekleme: 0, firma: 0 };
+    const toplam = { sure: 0, devir: 0, bekleme: 0 };
     for (let k = 0; k < ORNEK_SAYISI; k++) {
       const o = ornekUret(r);
       const s = karsilastir(o);
@@ -189,16 +181,16 @@ describe('plan: sunucu TS planı ile motor aynı rotadan aynı süreyi çıkarı
     assert.ok(toplam.sure > 500 && toplam.devir > 100 && toplam.bekleme > 100, JSON.stringify(toplam));
   });
 
-  test('bilinen fark F1: firmalı fasonun süresi motorda firma başına, sunucuda adım başına (karar bekliyor)', () => {
+  test('F1 kapandı (4381 a): firmalı fasonun süresi iki tarafta da adım başına', () => {
     const ic = (seq: number): Adim => ({ seq, tur: 'ic', setup: 10, cycle: 2, cevrimdeParca: null, beklemeDk: null, dep: 'bagimli', depQty: null, terminGun: null, numune: null });
     const adli = (seq: number, terminGun: number | null): Adim => ({ ...ic(seq), tur: 'adli', terminGun });
-    // Aynı firmanın iki adımı: birinin termin günü yok, öbürününki 15. Sunucu ilkine motor ayarının fason gününü (7), motor firmanın 15 gününü verir.
+    // Aynı firmanın iki adımı: birinin termin günü yok, öbürününki 15. İki taraf da ilkine motor ayarının fason gününü (7), ikincisine 15 verir.
     const a = karsilastir({ adet: 10, fasonGun: 7, adimlar: [ic(10), adli(20, null), ic(30), adli(40, 15), ic(50)] });
-    assert.deepEqual([a.sunucuGunu.get(30), a.motorGunu.get(30)], [7, 15]);
+    assert.deepEqual([a.sunucuGunu.get(30), a.motorGunu.get(30)], [7, 7]);
     assert.deepEqual([a.sunucuGunu.get(50), a.motorGunu.get(50)], [15, 15]);
-    // Termin günü hiç yoksa sunucu motor ayarının fason gününü (3), motor sabit 7 günü kullanır.
+    // Termin günü hiç yoksa iki taraf da motor ayarının fason gününü (3) kullanır; sabit 7 gün yok.
     const b = karsilastir({ adet: 10, fasonGun: 3, adimlar: [ic(10), adli(20, null), ic(30)] });
-    assert.deepEqual([b.sunucuGunu.get(30), b.motorGunu.get(30)], [3, 7]);
+    assert.deepEqual([b.sunucuGunu.get(30), b.motorGunu.get(30)], [3, 3]);
     assert.deepEqual([a.farklar, b.farklar], [[], []]);
   });
 });

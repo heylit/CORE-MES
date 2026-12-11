@@ -108,9 +108,10 @@ describe('3282 1c: en geç başlamanın hesabı', () => {
 
   test('fason süresi takvim saatiyle düşülür', () => {
     const m = motor();
-    // 2 sa tezgâh + 2 gün fason; termin cuma 16:00 - 48 sa = çarşamba 16:00, tezgâh işi çarşamba 14:00'te başlar.
-    const urunler = [{ id: 'F1', rota: [sure('10', [['T1', 60]]), { k: '20', ad: 'Kaplama', fason: 'F', bag: [['10', 'b']] }] }];
-    const fasoncular = [{ id: 'F', ad: 'Fason', sureGun: 2, cikisGunleri: GUN, cikisSaat: 16 }];
+    // 2 sa tezgâh + 2 gün fason; termin cuma 16:00 - 48 sa = çarşamba 16:00, tezgâh işi çarşamba 14:00'te başlar. 4381 a: süre adımındır
+    // (adımın termin günü); firmanın kaydındaki süre okunmaz.
+    const urunler = [{ id: 'F1', rota: [sure('10', [['T1', 60]]), { k: '20', ad: 'Kaplama', fason: 'F', fasonGun: 2, bag: [['10', 'b']] }] }];
+    const fasoncular = [{ id: 'F', ad: 'Fason', sureGun: 5, cikisGunleri: GUN, cikisSaat: 16 }];
     const { p } = coz(m, durum(m, [{ ...S1, urun: 'F1' }], { yon: 'geri' }, {}, { urunler, fasoncular }));
     assert.equal(p.ops['S1.10']?.S, 9 * 24 + 14);
   });

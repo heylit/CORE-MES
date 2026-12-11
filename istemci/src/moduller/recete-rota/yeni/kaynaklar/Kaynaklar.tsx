@@ -607,7 +607,6 @@ function FasonVeAparat() {
           sutunlar={[
             { anahtar: 'ad', baslik: 'Firma', hucre: (f) => f.ad || YOK },
             { anahtar: 'kapasite', baslik: 'Kapasite (iş)', hizala: 'sag', hucre: (f) => sayi(f.kapasite) },
-            { anahtar: 'sure', baslik: 'Süre (gün)', hizala: 'sag', hucre: (f) => sayi(f.sureGun) },
             { anahtar: 'saat', baslik: 'Çıkış saati', hucre: (f) => f.cikisSaat ?? YOK },
             { anahtar: 'gunler', baslik: 'Çıkış günleri', hucre: (f) => gunListesi(f.cikisGunleri) || YOK },
           ]}

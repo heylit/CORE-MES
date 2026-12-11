@@ -345,16 +345,38 @@ describe('ufuk', () => {
     expect(v?.kaba[0]?.r.bas).toBe(7);
   });
 
-  it('geriye zamanlama en hızlı tezgâhta, iş günü olarak; fason adım fasoncunun süresi', () => {
-    const c = calisma({ fasoncular: [{ id: 'F1', sureGun: 3, cikisGunleri: ['pzt', 'per'] }] });
+  it('geriye zamanlama en hızlı tezgâhta, iş günü olarak; fason adım adımın günü (4381 a), firmanın süresi sayılmaz', () => {
+    const c = calisma({ fasoncular: [{ id: 'F1', sureGun: 9, cikisGunleri: ['pzt', 'per'] }] });
     const z = zaman(c);
     const cal = ufukTakvimi(c.D, z);
-    const u = { id: 'U2', rota: [{ k: '10', tezgahlar: [{ id: 'T1', ayar: 60, cevrim: 6 }, { id: 'T2', ayar: 0, cevrim: 12 }] }, { k: '20', fason: 'F1' }] };
+    const fs = { F1: { id: 'F1', sureGun: 9, cikisGunleri: ['pzt', 'per'] } };
+    const u = { id: 'U2', rota: [{ k: '10', tezgahlar: [{ id: 'T1', ayar: 60, cevrim: 6 }, { id: 'T2', ayar: 0, cevrim: 12 }] }, { k: '20', fason: 'F1', fasonGun: 3 }] };
     const tezOf = Object.fromEntries(c.D.tezgahlar.map((t) => [t.id, t]));
-    const r = geriZamanla(cal, u, 10, 14 * 24, 1, tezOf, { F1: { id: 'F1', sureGun: 3, cikisGunleri: ['pzt', 'per'] } }, { T1: 8, T2: 8 });
+    const r = geriZamanla(cal, u, 10, 14 * 24, 1, tezOf, fs, { T1: 8, T2: 8 }, 5);
     expect(r.adim.map((a) => a.m ?? a.fas)).toEqual(['T1', 'F1']);
     expect(r.adim[1]?.a).toBe(14 * 24 - (3 + 7 / 2 / 2) * 24);
     expect(r.adim[0]?.h).toBe(2);
+    const gunsuz = { id: 'U3', rota: [{ k: '20', fason: 'F1' }] };
+    expect(geriZamanla(cal, gunsuz, 10, 14 * 24, 1, tezOf, fs, {}, 5).adim[0]?.a).toBe(14 * 24 - (5 + 7 / 2 / 2) * 24);
+    expect(geriZamanla(cal, gunsuz, 10, 14 * 24, 1, tezOf, fs, {}).adim[0]?.a).toBe(14 * 24 - (7 + 7 / 2 / 2) * 24);
+  });
+
+  it('4381 a: plan dışı siparişte günü olmayan fason adımı ayardaki fason gününü kullanır; hemen çıkan hatta çıkış beklemesi eklenmez', () => {
+    const bas = (ayar: number) => {
+      const c = calisma({
+        urunler: [{ id: 'U5', rota: [{ k: '10', fason: 'F1' }] }], fasoncular: [{ id: 'F1', sureGun: 30, cikisGunleri: ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'] }],
+        siparisler: [{ id: 'S5', urun: 'U5', adet: 10, termin: '2026-12-15' }],
+      }, { plan: { dataVer: 3, ops: {} } });
+      (c.w as Record<string, unknown>)['fasonGun'] = ayar;
+      const v = ufukVerisi(c, zaman(c), false);
+      return v?.kaba.find((k) => k.s.id === 'S5')?.r.adim[0]?.a ?? NaN;
+    };
+    expect(bas(5) - bas(9)).toBe(4 * 24);
+    const c = calisma();
+    const cal = ufukTakvimi(c.D, zaman(c));
+    const hat = { '~S9.10': { id: '~S9.10', hemen: true, sureGun: 4, cikisGunleri: ['pzt'] } };
+    const r = geriZamanla(cal, { id: 'U9', rota: [{ k: '10', fason: '~S9.10' }] }, 10, 14 * 24, 1, {}, hat, {}, 9);
+    expect(r.adim[0]?.a).toBe(14 * 24 - 4 * 24);
   });
 
   it('malzeme: stok önce, sonra açık sipariş öne çekilir, kalanı yeni alım; en geç talep ihtiyaç − muayene − tedarik', () => {

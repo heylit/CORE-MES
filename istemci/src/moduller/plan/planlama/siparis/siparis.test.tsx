@@ -218,14 +218,17 @@ describe('P2 Terminler', () => {
 
   it('3355: firması belirlenmemiş fason hattı fasoncu katsayı tablosunda yer almaz', async () => {
     const deger = structuredClone(CALISMA_DEGERI);
-    (deger.D.fasoncular as { id: string; ad: string; sureGun: number }[]).push({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 });
+    (deger.D.fasoncular as { id: string; ad: string; sureGun?: number }[]).push({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 }, { id: '~bekleme', ad: 'Bekleme' });
     sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger }]);
     ac('/plan/terminler');
     await parca('terminler');
     tumAc();
     const tablo = await screen.findByRole('table', { name: 'Fasoncu katsayıları' });
     expect(within(tablo).queryByText('Firma belirlenmedi')).toBeNull();
+    expect(within(tablo).queryByText('Bekleme')).toBeNull();
     expect(within(tablo).getAllByRole('row').length).toBeGreaterThan(1);
+    // 4381 a: dönüş günü adımındır; firmanın süresi ve ondan türeyen varsayılan dönüş gösterilmez.
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Fasoncu', 'Katsayı ×', 'Ek gün / 100 adet']);
   }, 20000);
 
   it('malzemesi stoktan karşılanan planda malzeme satırı ve termin bekleyen yoktur (eski çerçeve gibi)', async () => {

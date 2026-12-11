@@ -103,7 +103,7 @@ describe('R2 saf hesapları', () => {
     const belge = { plan: { fasoncular: [{ id: 'f1', ad: 'Fason A', kapasite: 2, sureGun: 5, cikisSaat: '16:00', cikisGunleri: ['cum', 'pzt', 3] }, { ad: 'kimliksiz' }],
       aparatlar: [{ id: 'a1', ad: 'Mengene', adet: 'iki' }] } };
     const e = planEkleri(belge);
-    expect(e.fasoncular).toEqual([{ id: 'f1', ad: 'Fason A', kapasite: 2, sureGun: 5, cikisSaat: '16:00', cikisGunleri: ['cum', 'pzt'] }]);
+    expect(e.fasoncular).toEqual([{ id: 'f1', ad: 'Fason A', kapasite: 2, cikisSaat: '16:00', cikisGunleri: ['cum', 'pzt'] }]);
     expect(e.aparatlar).toEqual([{ id: 'a1', ad: 'Mengene', adet: null }]);
     expect(gunListesi(e.fasoncular[0]!.cikisGunleri)).toBe('Pzt, Cum');
     expect(planEkleri(null)).toEqual({ fasoncular: [], aparatlar: [] });

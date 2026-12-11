@@ -69,6 +69,8 @@ export interface MotorRotaAdimi {
   cevrimde?: number;
   // 4366 a: adımdan sonraki bekleme (saat; rota beklemeDk / 60); motor ardına bekleme işlemi kurar.
   bekleme?: number;
+  // 4381 a: fason adımının dönüş günü (rotadaki termin günü); yoksa motor ayarının fason günü (engine.js donusGunu).
+  fasonGun?: number;
 }
 
 export interface MotorUrunu {
@@ -133,7 +135,8 @@ export interface MotorFasoncusu {
   id: MotorKimligi;
   ad: string;
   kapasite: number;
-  sureGun: number;
+  // 4381 a: yalnız motorun kendi hatlarında (firmasız, dış kontrol, bekleme); firma kaydı süre taşımaz, dönüş adımın günüdür.
+  sureGun?: number;
   cikisGunleri: GunAdi[];
   cikisSaat: number;
   sapmaGun?: number;
@@ -187,7 +190,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375 | 4381;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -275,6 +278,7 @@ export const ROTA_ADIMI_ALANLARI = {
   fasonIzin: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
   cevrimde: { kaynak: 'sunucu', sahip: 'rota', kart: 4366 },
   bekleme: { kaynak: 'sunucu', sahip: 'rota', kart: 4366 },
+  fasonGun: { kaynak: 'sunucu', sahip: 'rota', kart: 4381 },
 } as const satisfies AlanTablosu<MotorRotaAdimi>;
 
 export const MALZEME_ALANLARI = {
@@ -325,7 +329,7 @@ export const SIPARIS_ALANLARI = {
 export const FASONCU_ALANLARI = {
   id: { kaynak: 'sunucu', sahip: 'musteri-tedarikci', kart: 1717 },
   ad: { kaynak: 'sunucu', sahip: 'musteri-tedarikci', kart: 1717 },
-  sureGun: { kaynak: 'karma', sahip: 'rota', kart: 1717 },
+  sureGun: { kaynak: 'sunucu', sahip: 'rota', kart: 4381 },
   kapasite: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
   cikisGunleri: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
   cikisSaat: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },

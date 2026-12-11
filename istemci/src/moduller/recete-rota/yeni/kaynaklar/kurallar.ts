@@ -229,7 +229,7 @@ export function yetkinlikDegistir(mevcut: readonly string[], istasyonId: string)
 }
 
 // Kayıt belgesindeki plan ekleri (Fason ve aparat): yalnız okunur. Biçim prototipindir; beklenmeyen satır atlanır.
-export interface FasonEki { id: string; ad: string; kapasite: number | null; sureGun: number | null; cikisSaat: string | null; cikisGunleri: string[] }
+export interface FasonEki { id: string; ad: string; kapasite: number | null; cikisSaat: string | null; cikisGunleri: string[] }
 export interface AparatEki { id: string; ad: string; adet: number | null }
 const sayiYaDaNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 export function planEkleri(belge: unknown): { fasoncular: FasonEki[]; aparatlar: AparatEki[] } {
@@ -237,7 +237,7 @@ export function planEkleri(belge: unknown): { fasoncular: FasonEki[]; aparatlar:
   const liste = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object') : []);
   return {
     fasoncular: liste(plan?.fasoncular).filter((f) => typeof f['id'] === 'string').map((f) => ({
-      id: f['id'] as string, ad: typeof f['ad'] === 'string' ? f['ad'] : '', kapasite: sayiYaDaNull(f['kapasite']), sureGun: sayiYaDaNull(f['sureGun']),
+      id: f['id'] as string, ad: typeof f['ad'] === 'string' ? f['ad'] : '', kapasite: sayiYaDaNull(f['kapasite']),
       cikisSaat: typeof f['cikisSaat'] === 'string' ? f['cikisSaat'] : null,
       cikisGunleri: Array.isArray(f['cikisGunleri']) ? (f['cikisGunleri'] as unknown[]).filter((g): g is string => typeof g === 'string') : [],
     })),
