@@ -1187,7 +1187,18 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
   await expect(tablo.getByRole('button', { name: /^Yeni üretim Sağlam:/ })).toHaveCount(0);
   await expect(page.getByText('1 taslak', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Kaydet (0)' })).toBeDisabled();
-  await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason.png'), fullPage: true });
+  // İpucu ve düğmeler hücrede sarar, kırpılmaz; ekranda görünür (Arayüz bakışı).
+  const ipucuKirpilmaz = async (metin: string) => {
+    const i = tablo.locator('.tc-ua-ipucu').filter({ hasText: metin });
+    expect(await i.evaluate((e) => {
+      const kap = e.closest('td') ?? e.parentElement!;
+      return Math.max(e.scrollWidth - e.clientWidth, e.getBoundingClientRect().right - kap.getBoundingClientRect().right);
+    }), `${metin} kırpılmaz`).toBeLessThanOrEqual(0);
+  };
+  await ipucuKirpilmaz('Fason: burada sayılmaz.');
+  await tablo.getByRole('button', { name: 'Fason tamamla' }).scrollIntoViewIfNeeded();
+  await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason.png') });
   await tablo.getByRole('button', { name: 'Fasona gönder (30)' }).click();
   const pencere = page.getByRole('dialog', { name: 'ORN-UE-7 · OP 40 ORN Kaplama: fasona gönder' });
   await expect(pencere.getByRole('textbox', { name: /Gönderilen adet/ })).toHaveValue('30');
@@ -1202,6 +1213,20 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
   await expect(tablo.getByText("Dış kontrol: burada sayılmaz, karar Kalite Merkezi'nde girilir.")).toBeVisible();
   await expect(tablo.getByRole('link', { name: 'Kalite Merkezi' })).toHaveAttribute('href', '/kalite-merkezi/giris');
   await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toHaveCount(0);
+  await ipucuKirpilmaz('Dış kontrol: burada sayılmaz');
+  await tablo.getByRole('link', { name: 'Kalite Merkezi' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-dis-kontrol.png') });
   await sayfaTasmaz(page);
+  // 277 px = 360 px'te %130 yazı: fason satırı da kırpılmaz, düğmeler ekranda.
+  if (page.viewportSize()!.width === 360) {
+    await tablo.getByRole('button', { name: /^Yeni üretim Adım:/ }).press('Enter');
+    await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Enter');
+    await page.setViewportSize({ width: 277, height: page.viewportSize()!.height });
+    await ipucuKirpilmaz('Fason: burada sayılmaz.');
+    await tablo.getByRole('button', { name: 'Fason tamamla' }).scrollIntoViewIfNeeded();
+    await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-277.png') });
+    await sayfaTasmaz(page);
+  }
   expect(komutlar.filter(([y]) => y === 'elle')).toEqual([]);
 });
