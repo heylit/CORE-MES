@@ -1599,3 +1599,53 @@ test('Üretim akışı: Mal kabul ve fason dönüşü yetkisi olmayanda Fason d�
     await page.setViewportSize(olcu);
   }
 });
+
+// 4401 D3: Başka yere taşı. Son taşımanın yanında menü; bugünkü yer listede yok. Seçilen yer satırda onaylanır (rota dışında gerekçe),
+// tek istek son taşımayı geri alıp parçayı yeni yere gönderir; çift tık tek istek, istek kimliği gövdedeki kaynak kimliğiyle aynı.
+test('Üretim akışı 4401 D3: Başka yere taşı menüsü bugünkü yeri listelemez; rota dışı gerekçe ister; çift tık tek istek', async ({ page, ac }) => {
+  const ara1 = { tur: 'ara_alan', ad: 'ORN Ara 1', konumId: 30, istasyonId: null, firmaId: null, rota: false };
+  const tasinmis = { ...AKIS_SATIRI, nereye: { ...ara1, islem: { tur: 'teslim', id: 5, durum: 'alindi', hareketId: 77 } } };
+  let satir: Record<string, unknown> = tasinmis;
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([satir] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => {
+    const c = yerCevabi(new URL(r.request().url()).searchParams.get('yon') ?? '');
+    return r.fulfill({ json: { ...c, yerler: [...c.yerler, { tur: 'ara_alan', ad: 'ORN Ara 2', konumId: 31, istasyonId: null, firmaId: null, rota: false, serbest: null, pasif: null }] } });
+  });
+  const istekler: { govde: Record<string, unknown>; kimlik: string | undefined }[] = [];
+  await page.route('**/api/stok/hareketler/77/baska-yere', async (r) => {
+    istekler.push({ govde: r.request().postDataJSON() as Record<string, unknown>, kimlik: r.request().headers()['istek-kimligi'] });
+    await new Promise((s) => { setTimeout(s, 300); });
+    satir = { ...AKIS_SATIRI, nereye: { tur: 'ara_alan', ad: 'ORN Ara 2', konumId: 31, istasyonId: null, firmaId: null, rota: false, islem: { tur: 'teslim', id: 6, durum: 'alindi', hareketId: 78 } } };
+    return r.fulfill({ json: {} });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('Taşındı')).toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'Geri al: taşıma' })).toBeVisible();
+  await tablo.getByRole('button', { name: 'Başka yere taşı: OP 20' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'İstasyon · ORN İst B (rota)' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /ORN Ara 1/ })).toHaveCount(0);
+  await foto(page, 'baska-liste', menu);
+  await menu.getByRole('menuitem', { name: 'Ara alan · ORN Ara 2 · rota dışı, gerekçe ister' }).click();
+  const onay = tablo.getByRole('group', { name: 'ORN-UE-7 · OP 20 ORN Tornalama: Başka yere taşı, ORN Ara 1 → ORN Ara 2' });
+  await expect(onay.getByText('Son taşıma geri alınır, parçanın tamamı bu yere gider; ikisi tek işlemdir.')).toBeVisible();
+  await expect(onay.getByLabel(/Miktar/)).toHaveCount(0);
+  await onay.getByRole('button', { name: 'Onayla' }).click();
+  await expect(onay.getByText('Rota dışı yere taşıyorsunuz; gerekçe yazın (en az 3 harf).')).toBeVisible();
+  expect(istekler, 'gerekçesiz gönderilmez').toHaveLength(0);
+  await onay.getByLabel('Gerekçe (rota dışı)').fill('ORN yanlış ara alan');
+  await sayfaTasmaz(page);
+  await foto(page, 'baska-yere', onay);
+  await onay.getByRole('button', { name: 'Onayla' }).dblclick();
+  await expect(page.getByText('Başka yere taşındı.')).toBeVisible();
+  expect(istekler, 'çift tık tek istek').toHaveLength(1);
+  expect(istekler[0]!.govde).toEqual({ hedef: { konumId: 31 }, gerekce: 'ORN yanlış ara alan', kaynakKimligi: istekler[0]!.kimlik });
+  await expect(tablo.getByText('ORN Ara 2')).toBeVisible();
+  // Rota içi yer gerekçe istemez.
+  await tablo.getByRole('button', { name: 'Başka yere taşı: OP 20' }).click();
+  await page.getByRole('menuitem', { name: 'İstasyon · ORN İst B (rota)' }).click();
+  await expect(tablo.getByLabel('Gerekçe (rota dışı)')).toHaveCount(0);
+  await tablo.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(tablo.getByRole('group')).toHaveCount(0);
+});
