@@ -137,7 +137,10 @@ function KayitDuzeltFormu({ satir, b, s, tur, baslik, kapat }: {
   const bildirim = useBildirim();
   const [emirId, setEmirId] = useState(String(b.emirId));
   const emir = s.emirler.find((e) => String(e.id) === emirId);
-  const [adimId, setAdimId] = useState(b.kayit.isEmriId === null ? '' : String(b.kayit.isEmriId));
+  // Bitmiş (ya da elle girişe kapalı) adıma yeni giriş yazılmaz: satırın adımı seçeneklerde yoksa adım boş gelir, nedeni yazılır;
+  // yanlış emre ya da adıma girilen satır yine doğru yere taşınabilir.
+  const eskiAdimAcik = s.emirler.find((e) => e.id === b.emirId)?.adimlar.some((a) => a.id === b.kayit.isEmriId && a.tur === 'uretim') === true;
+  const [adimId, setAdimId] = useState(eskiAdimAcik && b.kayit.isEmriId !== null ? String(b.kayit.isEmriId) : '');
   const adimlar = (emir?.adimlar ?? []).filter((a) => a.tur === 'uretim');
   const adim = adimlar.find((a) => String(a.id) === adimId);
   const [kisiId, setKisiId] = useState(String(b.kayit.operatorId));
@@ -199,6 +202,12 @@ function KayitDuzeltFormu({ satir, b, s, tur, baslik, kapat }: {
     )}>
     <div className="tc-emir-form">
       <p>Eski satır nötrlenir, aşağıdaki bilgiyle doğru satır yazılır; ikisi tek işlemdir, biri yazılamazsa hiçbiri yazılmaz.</p>
+      {!eskiAdimAcik && (
+        <Bant ton="uyari">
+          Satırın adımı bitti ya da elle girişe kapalı; bitmiş adıma yeni giriş yazılmaz. Adet yanlışsa Düzelt ile düzeltin; yanlış emre ya da adıma
+          girildiyse doğru emri ve adımı seçin.
+        </Bant>
+      )}
       <div className="tc-ua-form-iki">
         <Secim etiket="Emir" value={emirId} secenekler={[
           ...(emir === undefined ? [{ deger: emirId, baslik: satir.emir?.no ?? emirId }] : []),
