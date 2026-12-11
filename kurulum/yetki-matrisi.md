@@ -193,6 +193,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `kalite` | Kalite | `sayfa.etiket-merkezi` | `etiket-merkezi.oku` `etiket-merkezi.bas` |
 | `depo` | Depo | `sayfa.etiket-merkezi` | `etiket-merkezi.oku` `etiket-merkezi.bas` |
 | `vardiya_sorumlusu` | Vardiya Sorumlusu | `sayfa.etiket-merkezi` | `etiket-merkezi.oku` `etiket-merkezi.bas` |
+| `operator` | Operatör | - | `etiket-merkezi.bas` |
 
 ### Finans ve muhasebe (`finans`)
 
