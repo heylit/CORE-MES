@@ -35,7 +35,7 @@ export function GelenTeslim({ t, bitti }: { t: Teslim; bitti?: () => void }) {
   return (
     <TeslimSatiri t={t}>
       <div className="tc-stok-dugmeler">
-        <Dugme tur="birincil" simge="check" yukleniyor={al.komut.isPending && !duzeltAcik} disabled={al.komut.isPending}
+        <Dugme tur={duzeltAcik ? 'ikincil' : 'birincil'} simge="check" yukleniyor={al.komut.isPending && !duzeltAcik} disabled={al.komut.isPending}
           onClick={() => al.komut.mutate({ surum: t.surum, alinan: t.miktar })}>Teslim al, {miktarMetni(t.miktar)}</Dugme>
         <Dugme onClick={() => setDuzeltAcik((a) => !a)} aria-expanded={duzeltAcik}>Sayıyı düzelt</Dugme>
         <Dugme simge="x" onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>Reddet</Dugme>
