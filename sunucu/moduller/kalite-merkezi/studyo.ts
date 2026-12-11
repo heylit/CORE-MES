@@ -361,7 +361,8 @@ export async function numunePlaniYaz(
 // (ilk parça kuralı ve kapı) ve planın sürümü; planı olmayan op haritada yoktur (çağıran geçiş kuralıyla rotadaki eski seçime bakar).
 // Plan operasyon kimliğiyle rotanın bugünkü numarasına eşlenir (`studyoParcasi` gibi). Yetki denetlemez.
 // `ilkParca` null: plan var ama ilk parçayı belirlemez (kapılı ilk parça yok, kural var); rota seçimi geçerlidir.
-export interface IlkParcaPlani { ilkParca: boolean | null; surum: number }
+// 4367 D4: aql, opun planında AQL lot kuralı olup olmadığıdır (rota adımı bilgi satırı).
+export interface IlkParcaPlani { ilkParca: boolean | null; surum: number; aql: boolean }
 export async function ilkParcaPlanlari(db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, IlkParcaPlani>>> {
   const sonuc = new Map<number, Map<number, IlkParcaPlani>>();
   const nolar = [...new Set(malzemeNolari)];
@@ -370,7 +371,8 @@ export async function ilkParcaPlanlari(db: Db, malzemeNolari: readonly number[])
   for (const p of await sorgular.parcalarinNumunePlanlari(db, nolar)) {
     const opNo = (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo;
     const harita = sonuc.get(p.malzemeNo) ?? new Map<number, IlkParcaPlani>();
-    harita.set(opNo, { ilkParca: plandanIlkParca({ kurallar: kurallarSemasi.parse(p.kurallar) }), surum: p.surum });
+    const kurallar = kurallarSemasi.parse(p.kurallar);
+    harita.set(opNo, { ilkParca: plandanIlkParca({ kurallar }), surum: p.surum, aql: kurallar.some((k) => k.ne === 'aql') });
     sonuc.set(p.malzemeNo, harita);
   }
   return sonuc;

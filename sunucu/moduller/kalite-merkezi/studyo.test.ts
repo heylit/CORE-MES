@@ -638,13 +638,13 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     const ilk = await yaz(kalite, yol, { surum: null, kurallar: [{ kimlik: 'i', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true }] });
     assert.equal(ilk.statusCode, 200, ilk.body);
     const kaynak = async () => ((await oku(kalite, `/kalite-merkezi/ilk-parca/${flans}`)).json() as KmIlkParcaKaynagiCevabi).operasyonlar.find((x) => x.opNo === 30)?.plan;
-    assert.deepEqual(await kaynak(), { ilkParca: true, surum: 1 });
+    assert.deepEqual(await kaynak(), { ilkParca: true, surum: 1, aql: false });
     const kapisiz = await yaz(kalite, yol, { surum: 1, kurallar: [{ kimlik: 'h', ne: 'her', n: 50, kim: ['operator'], balonlar: 'kritik' }] });
     assert.equal(kapisiz.statusCode, 200, kapisiz.body);
-    assert.deepEqual(await kaynak(), { ilkParca: null, surum: 2 }, 'R1 geçiş: kapılı ilk parça yoksa karar rotadaki seçimde kalır');
+    assert.deepEqual(await kaynak(), { ilkParca: null, surum: 2, aql: false }, 'R1 geçiş: kapılı ilk parça yoksa karar rotadaki seçimde kalır');
     const bos = await yaz(kalite, yol, { surum: 2, kurallar: [] });
     assert.equal(bos.statusCode, 200, bos.body);
-    assert.deepEqual(await kaynak(), { ilkParca: false, surum: 3 }, 'kuralsız plan: plan var, ilk parça yok');
+    assert.deepEqual(await kaynak(), { ilkParca: false, surum: 3, aql: false }, 'kuralsız plan: plan var, ilk parça yok');
     assert.equal((await oku(operator, `/kalite-merkezi/ilk-parca/${flans}`)).statusCode, 403, 'Kalite Merkezi ve rota okuma yetkisi olmayan');
     assert.equal((await oku(null, `/kalite-merkezi/ilk-parca/${flans}`)).statusCode, 401);
     const gecmis = (await oku(kalite, `${yol}/gecmis`)).json() as KmNumunePlaniGecmisiCevabi;
@@ -667,6 +667,9 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([iki.statusCode, ileti(iki)], [400, STUDYO_ILETILER.aqlTekrar]);
     const r = await yaz(kalite, yol, { surum: null, kurallar: [kural] });
     assert.equal(r.statusCode, 200, r.body);
+    // 4367 D4: rota adımının bilgi satırı için ilk parça özeti opun AQL kuralını söyler; rota okuyan da görür.
+    const ozet = ((await oku(kalite, `/kalite-merkezi/ilk-parca/${mil}`)).json() as KmIlkParcaKaynagiCevabi).operasyonlar;
+    assert.deepEqual([ozet.find((x) => x.opNo === 20)?.plan?.aql, ozet.find((x) => x.opNo === 10)?.plan?.aql ?? null], [true, null]);
 
     const ki = (await o().vt.tx((db) => kullaniciYukle(db, yonId)))!;
     await o().vt.tx((db) => kmSorgular.yaz(db, 'settings', 'genel', { seviye: 'II', kritik: '%100', major: '0.65', minor: '2.5' }, yonId));
