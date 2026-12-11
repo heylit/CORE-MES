@@ -41,7 +41,7 @@ import { SEVKIYAT_ISLEMLERI } from './islemler/sevkiyat.ts';
 import { SIPARISLER_ISLEMLERI } from './islemler/siparisler.ts';
 import { SMARTES_ISLEMLERI } from './islemler/smartes.ts';
 import { STOK_ESKI_ISLEMLERI, STOK_FIS_ISLEMLERI, STOK_ISLEMLERI, STOK_ISTEK_ISLEMLERI } from './islemler/stok.ts';
-import { STOK_SAYIM_ONAY_ISLEMLERI } from './islemler/stok.ts';
+import { STOK_FASON_DONUS_ISLEMLERI, STOK_SAYIM_ONAY_ISLEMLERI } from './islemler/stok.ts';
 import { TAKVIM_ISLEMLERI } from './islemler/takvim.ts';
 import { TAKIMHANE_ISLEMLERI } from './islemler/takimhane.ts';
 import { FORMLAR_ISLEMLERI } from './islemler/formlar.ts';
@@ -104,6 +104,7 @@ export const VERI_ISLEMLERI = [
   ...STOK_ISTEK_ISLEMLERI,
   ...STOK_FIS_ISLEMLERI,
   ...STOK_SAYIM_ONAY_ISLEMLERI,
+  ...STOK_FASON_DONUS_ISLEMLERI,
   ...TAKVIM_ISLEMLERI,
   ...TAKIMHANE_ISLEMLERI,
   ...TOPLANTILAR_ISLEMLERI,
