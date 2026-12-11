@@ -216,6 +216,11 @@
   border-right-style: dashed;
   background: linear-gradient(90deg, var(--panel-solid) var(--gercek), color-mix(in oklab, var(--panel-solid) 45%, transparent) var(--gercek));
 }
+/* 4383: dar çubuk (birkaç dakikalık iş, ör. tek adetlik ilk parça) iç payı kadar çizilir ve hemen ardından başlayan işin çubuğu üstüne biner.
+   Dar çubuk üstte durur ki görünsün ve basılınca kendi adımı açılsın; odak, seçim ve komşu vurgusu da onu örtmez. Art arda iki dar çubukta
+   öndeki üsttedir (sonraki dar çubuğun sağı açıkta kalır). Süre ve yer değişmez. */
+.tc-pyq-tahta .tc-pyq-is[data-dar="alt"] { z-index: 2; }
+.tc-pyq-tahta .tc-pyq-is[data-dar="ust"] { z-index: 3; }
 .tc-pyq-ic { position: relative; width: calc(var(--bas-en) + var(--en)); min-width: 100%; }
 .tc-pyq-satir { display: flex; min-height: var(--satir); border-bottom: var(--cizgi-ince) solid var(--edge); }
 .tc-pyq-satir[data-aday="evet"] { background: color-mix(in oklab, var(--run) 10%, transparent); }
