@@ -855,3 +855,14 @@ export function teslimBekleyenleri(
     tur: 'teslim' as const, id: t.id, baslik: t.no, ayrinti: birlestir([t.malzemeAd, `${miktarYazisi(t.miktar)} adet`, t.emirNo]) ?? '', zaman: t.gonderim, etiketSayisi: 1,
   }]));
 }
+
+// 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan kişi (operatör) yalnız malzeme etiketini (teslim kaydı) basar, indirir, yazdırır ve
+// atlar; başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
+export const DAR_BASMA_ILETISI = 'Yalnız malzeme etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';
+export function darBasmaEngeli(okur: boolean, kayitTuru: KayitTuru | null): string | null {
+  return okur || kayitTuru === 'teslim' ? null : DAR_BASMA_ILETISI;
+}
+// "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
+export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {
+  return okur || baskiKisiId === kisiId ? null : 'Yalnız kendi baskınızı çıkmadı diye işaretleyebilirsiniz.';
+}
