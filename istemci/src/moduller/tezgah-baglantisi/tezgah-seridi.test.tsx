@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MakineSeridiCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { cevrimMetni, sureMetni, TezgahSeridi } from './TezgahSeridi.tsx';
@@ -23,18 +23,23 @@ function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {})
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ciz = (e: Ek) => (
     <QueryClientProvider client={istemci}>
+      {/* Kardeş öğe terminalin geri kalanını temsil eder: şerit çizimde hata atarsa ağaçla birlikte o da düşer. */}
+      <p>ORN kardeş</p>
       <TezgahSeridi makineKodu={e.makineKodu === undefined ? 'ORN-M-1' : e.makineKodu} isEmriId={e.isEmriId ?? null} iyiYaz={e.iyiYaz}
         bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} />
     </QueryClientProvider>
   );
   const g = render(ciz(ek));
   // Cevap işlenip bileşen yeniden çizildikten sonra bakılır (yalnız istek gitti diye değil).
-  const cizildi = () => waitFor(() => expect(istemci.getQueryState(['tezgah-baglantisi', 'serit', 'ORN-M-1'])?.status).toBe('success'));
+  const cizildi = async () => {
+    await waitFor(() => expect(istemci.getQueryState(['tezgah-baglantisi', 'serit', 'ORN-M-1'])?.status).toBe('success'));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+  };
   return { istekler, istemci, g, cizildi, yeniden: (e: Ek) => g.rerender(ciz(e)) };
 }
 const serit = () => document.querySelector('section[aria-label="Tezgâh"]');
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
   it('eşlenmemiş makinede şerit yok; istek makine koduyla gider', async () => {
@@ -44,9 +49,12 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
     expect(serit()).toBeNull();
   });
   it('eşli ama okuması yoksa şerit yok (terminal bugünkü gibi)', async () => {
+    const hata = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { cizildi } = ac({ esli: true, cihazAdi: 'ORN-T01', ...BOS });
     await cizildi();
     expect(serit()).toBeNull();
+    expect(screen.getByText('ORN kardeş')).toBeTruthy();
+    expect(hata).not.toHaveBeenCalled();
   });
   it('makine kodu yoksa istek gitmez', async () => {
     const { istekler } = ac(CALISAN, { makineKodu: null });
@@ -107,6 +115,17 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
     vi.useRealTimers();
     expect(screen.queryByRole('button')).toBeNull();
     expect(iyiYaz).toHaveBeenCalledOnce();
+  });
+  it('bağlantı kopukken tezgâh üretmeye devam ederse kuyruktaki yazının üstündeki fark yeniden yazılabilir', async () => {
+    let cevap: MakineSeridiCevabi = { ...CALISAN, tezgah: 14, fark: 2, yazilabilir: true };
+    const iyiYaz = vi.fn(() => true);
+    const { istemci, yeniden } = ac(() => cevap, { isEmriId: 7, iyiYaz, bekleyenAdet: 0, yerelAdet: 12 });
+    fireEvent.click(await screen.findByRole('button', { name: '2 iyi yaz' }));
+    // Yazı kuyrukta (sunucunun terminal sayısı değişmez), tezgâh 3 parça daha yaptı: 5 - 2 = 3.
+    cevap = { ...cevap, tezgah: 17, fark: 5 };
+    yeniden({ isEmriId: 7, iyiYaz, bekleyenAdet: 2, yerelAdet: 14 });
+    await istemci.refetchQueries();
+    expect(await screen.findByRole('button', { name: '3 iyi yaz' })).toBeTruthy();
   });
   it('kuyruk boşalınca eski okumayla düğme çıkmaz: kuyruktan sonra gelen okuma beklenir', async () => {
     let cevap: MakineSeridiCevabi = { ...CALISAN, tezgah: 15, fark: 3, yazilabilir: true };
