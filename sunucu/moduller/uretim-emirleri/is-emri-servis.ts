@@ -47,7 +47,7 @@ import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
-import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
+import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
 import { kuralEtkisiyleGec } from './kural-gecisi.ts';
@@ -893,10 +893,18 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
       dugum: e.besledigiDugum,
     },
     altParcaEmirleri: await s.besleyenEmirler(db, id),
+    dagitilmamisTakvim: await dagitilmamisTakvimOku(db, e, altEmirIdleri.length > 0),
     eski: eski === null ? null : {
       durum: eski.eskiDurum, istasyon: istasyonAdi(ad, eski.istasyonId), baslama: eski.baslama, bitis: eski.bitis, saglamAdet: eski.saglamAdet,
     },
   };
+}
+
+// 4371 madde 1: kök emrin kalem takvimi (2+ satır) dağıtılmadıysa ilk teslim satırı. Parti, üst kayıt ve arşivdeki emir takvimi taşımaz.
+async function dagitilmamisTakvimOku(db: Db, e: UstEmirSatiri, altVar: boolean): Promise<AdimliEmirAyrintisi['dagitilmamisTakvim']> {
+  if (e.siparisSatiriId === null || e.ustEmirId !== null || e.arsiv) return null;
+  const takvim = (await siparisSatiriOzetleri(db, [e.siparisSatiriId])).get(e.siparisSatiriId)?.teslimTakvimi ?? [];
+  return dagitilmamisTakvim({ durum: e.durum, emirTuru: e.emirTuru, siparisTakvimId: e.siparisTakvimId, altVar: altVar || e.ustKayit }, takvim);
 }
 
 // 3455-1: emir ayrıntısının "Geçmiş giriş" rozeti; iş emri başına etkin (geri alınmamış) giriş.

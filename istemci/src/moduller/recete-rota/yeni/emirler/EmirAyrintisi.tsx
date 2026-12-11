@@ -26,7 +26,7 @@ import {
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { IhtiyacSatinAlma, MalzemeIhtiyaciCevabi, MalzemeIhtiyaciSatiri } from '#paylasilan/sozlesme/recete-rota.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
-import type { TakvimPartileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirCevabi, TakvimPartileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { planMetni, tamponRozeti, turAdi, type TamponRozeti } from './gorunum.ts';
 import { seriRotasiNotu } from './kurallar.ts';
 import type { AdimTablosuYuvasi, TabloSatiri } from '../../../uretim-emirleri/disari.ts';
@@ -146,7 +146,7 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
 
       {/* Parça revizyonu uyarısı yalnız bu panelde: emir sayfası kendi şeridini çizer (EmirAdimBolumu orada gömülüdür). */}
       <ParcaRevizyonuUyarisi emir={o} />
-      <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bittiNotu />
+      <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bittiNotu bolAc={() => { setIslem('bol'); }} />
 
       <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={islem === 'ek' ? null : islem} islemKapat={() => { setIslem(null); }} />
       {acik && islem === 'ek' && yetki.emirAdimYaz && !o.rotasiz && (
@@ -183,10 +183,18 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
 }
 
 // Emrin uyarıları: rota revizyonu farkı ve arşivdeki açık kapanış; `bittiNotu` Reçete ve Rota listesinde üretimi biten emre yol gösterir.
-function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false }: {
-  durum: RrDurumu; emir: Emir; yetki: EkranOzellikleri['yetki']; komut: ReturnType<typeof useEmirKomutu>; bittiNotu?: boolean;
+function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bolAc }: {
+  durum: RrDurumu; emir: Emir; yetki: EkranOzellikleri['yetki']; komut: ReturnType<typeof useEmirKomutu>; bittiNotu?: boolean; bolAc?: () => void;
 }) {
   const yonlen = useNavigate();
+  // 4371 madde 1: kalemin 2+ satırlı teslim takvimi bu emirde dağıtılmadıysa ilk teslim satırı; kök ve açık emirde sorulur, sunucu hesaplar.
+  const takvimIsareti = useQuery({
+    queryKey: [...RR_ANAHTARI, 'takvim-isareti', o.id, o.surum] as const,
+    enabled: acikMi(o) && o.ustKayit !== true && o.parentId === null,
+    queryFn: () => api.get<AdimliEmirCevabi>(`/adimli-emirler/${encodeURIComponent(o.id)}`),
+    retry: false,
+  }).data?.emir.dagitilmamisTakvim ?? null;
+  const bolebilir = bolAc !== undefined && yetki.emirBol && emirAdimlari(d, o).length > 0;
   const arsivKapanisi = useArsivKapanisi(o).data ?? null;
   const fark = rotaFarki(d, o);
   // 3411 a: not, ürünün bu türe bağlı rotası varsa çıkar; rotalar yeni emir formu ve bölmeyle aynı önbellekten okunur.
@@ -200,6 +208,13 @@ function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false }: {
   const seri = seriRotasiNotu(d, o, urunRotalari.data?.rotalar);
   return (
     <>
+      {takvimIsareti && (
+        <div className="tc-rr3-uyari-kutu" role="status" data-takvim-isareti="">
+          <Simge ad="calendar" />
+          <span>Teslim takvimi dağıtılmadı; ilk teslim {tarih(takvimIsareti.ilkTermin)}, {sayi(takvimIsareti.ilkAdet)} adet</span>
+          {bolebilir && <Dugme simge="layers" onClick={bolAc}>Bölme'den dağıt</Dugme>}
+        </div>
+      )}
       {seri && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{seri}</span></div>
       )}
@@ -885,7 +900,7 @@ export function EmirAdimBolumu({ durum: d, emir: o, yetki, komut, satirEki }: Pa
   const yerde = isl.islem === 'ek' && isl.yer !== null && (isl.yer === EMRIN_BASI || yerler.some((y) => y.opNo === isl.yer));
   return (
     <div className="tc-rr3-sayfa-adim">
-      <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} />
+      <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bolAc={() => { isl.ac('bol'); }} />
       {o.parentId !== null && acikMi(o) && yetki.emirDuzenle && isl.islem === 'tur' && <EmirTuruPaneli emir={o} komut={komut} kapat={isl.kapat} />}
       <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={isl.islem === 'ek' || isl.islem === 'tur' ? null : isl.islem} islemKapat={isl.kapat} />
       {ekAcik && isl.islem === 'ek' && !yerde && (

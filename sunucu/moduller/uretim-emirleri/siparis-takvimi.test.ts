@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
-import type { AdimliListeCevabi, TakvimPartileriCevabi, TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirCevabi, AdimliListeCevabi, TakvimPartileriCevabi, TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -242,6 +242,19 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     const p2 = (await emirler(s.satirlar[0]!)).find((e) => e.takvim === t2)!;
     await tamam(c.yazan, 'POST', `/adimli-emirler/${String(p2.id)}/teslim-bagla`, { surum: await surum('uretim_emri', p2.id) });
     assert.equal((await emirler(s.satirlar[0]!)).find((e) => e.id === p2.id)?.teslim, '2027-01-20');
+  });
+
+  test('4371 madde 1 (D2): dağıtılmamış takvimli emrin ayrıntısında ilk teslim satırı; Bölme ile dağıtınca ana ve partide yok; rework emrinde yok', async () => {
+    const { s, ana } = await dagitilmamis([['6', '2027-01-20'], ['4', '2027-01-10'], ['5', '2027-01-24']]);
+    const isaret = async (id: number) => (await tamam<AdimliEmirCevabi>(c.yazan, 'GET', `/adimli-emirler/${String(id)}`)).emir.dagitilmamisTakvim;
+    assert.deepEqual(await isaret(ana.id), { ilkTermin: '2027-01-10', ilkAdet: 4, satirSayisi: 3 });
+    await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [ana.id]);
+    assert.equal(await isaret(ana.id), null, 'rework kalemin teslimini taşımaz');
+    await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'seri' WHERE id = $1", [ana.id]);
+    const r = await dagit(ana.id, (await takvimPartileri(ana.id)).partiler.map((p) => ({ adet: p.adet, takvimId: p.takvimId })));
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(await isaret(ana.id), null, 'üst kayıt');
+    for (const p of (await emirler(s.satirlar[0]!)).filter((e) => e.ust === ana.id)) assert.equal(await isaret(p.id), null, `parti ${String(p.id)}`);
   });
 
   test('4323 D3b Bölme redleri: adet satırdan farklı, başka kalemin satırı ve aynı satır iki kez 400; açık emre bağlı satır 409 ve varsayılan yok; başlangıçtan önceki parti teslimi 400; red emri dağıtmaz', async () => {

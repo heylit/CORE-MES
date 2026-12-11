@@ -131,6 +131,25 @@ describe('4282 D5 partilere tam dağıtım ekranı', () => {
     expect(dagitim(istekler)[0]?.govde).toEqual({ surum: 1, partiler: [{ adet: 4, teslim: '2027-01-10', takvimId: 31 }, { adet: 6, teslim: '2027-01-18', takvimId: 32 }] });
   });
 
+  it('4371 D2: dağıtılmamış takvimli emirde ilk teslim işareti; "Bölme\'den dağıt" Bölme\'yi takvim partileriyle açar; işaret yoksa bant yok', async () => {
+    const takvimli = { ...emir61, dagitilmamisTakvim: { ilkTermin: '2027-01-10', ilkAdet: 4, satirSayisi: 2 } };
+    sunucuKur(YONETICI, {
+      durum: ucAdimli(),
+      yazmalar: {
+        'GET /adimli-emirler/61': () => json(200, { emir: takvimli }),
+        'GET /adimli-emirler/61/takvim-partileri': () => json(200, { partiler: [{ takvimId: 31, adet: 4, termin: '2027-01-10' }, { takvimId: 32, adet: 6, termin: '2027-01-20' }] }),
+      },
+    });
+    const ayrinti = await sayfa();
+    const bant = await within(ayrinti).findByText('Teslim takvimi dağıtılmadı; ilk teslim 10.01.2027, 4 adet');
+    fireEvent.click(within(bant.closest('[data-takvim-isareti]') as HTMLElement).getByRole('button', { name: 'Bölme\'den dağıt' }));
+    await waitFor(() => { expect(adetler(ayrinti)).toEqual(['4', '6']); });
+    cleanup();
+    sunucuKur(YONETICI, { durum: ucAdimli(), yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: { ...emir61, dagitilmamisTakvim: null } }) } });
+    const bos = await sayfa();
+    await waitFor(() => { expect(within(bos).queryByText(/Teslim takvimi dağıtılmadı/)).toBeNull(); });
+  });
+
   it('4323 D3b: adedi değişen partinin satır bağı kalkar; "Teslim takviminden doldur" geri getirir, hızlı doldurma bağları kaldırır; takvimsiz emirde düğme yok, boş teslim ana emrinki', async () => {
     const { ayrinti } = await partiPaneli();
     expect(within(ayrinti).queryByRole('button', { name: 'Teslim takviminden doldur' })).toBeNull();

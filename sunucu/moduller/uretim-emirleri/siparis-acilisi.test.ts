@@ -89,14 +89,14 @@ describe('UE-SA kuralları (saf)', () => {
     assert.equal(takvimDagitimUyarisi(2, 'Emrin adımı yok; önce adım ekleyin.'), "Kalem 2: teslim takvimi partileri açılamadı (Emrin adımı yok; önce adım ekleyin); emri Bölme'den dağıtın.");
   });
 
-  test('4371 madde 1: 2+ satırlı takvim dağıtılmadıysa ilk satır (en erken termin, eşitse önce girilen); bağlı, partili, tek satır, iptal, bitti ve telafide yok', () => {
+  test('4371 madde 1: 2+ satırlı takvim dağıtılmadıysa ilk satır (en erken termin, eşitse önce girilen); bağlı, partili, tek satır, iptal, bitti, telafi ve rework\'te yok', () => {
     const takvim = [{ id: 41, adet: '60', termin: '2027-02-10' }, { id: 40, adet: '30', termin: '2027-01-10' }, { id: 39, adet: '10', termin: '2027-01-10' }];
     const e = { durum: 'taslak', emirTuru: 'seri', siparisTakvimId: null, altVar: false };
     assert.deepEqual(dagitilmamisTakvim(e, takvim), { ilkTermin: '2027-01-10', ilkAdet: 10, satirSayisi: 3 });
     assert.deepEqual(dagitilmamisTakvim({ ...e, durum: 'basladi' }, takvim.slice(0, 2)), { ilkTermin: '2027-01-10', ilkAdet: 30, satirSayisi: 2 });
     assert.equal(dagitilmamisTakvim(e, takvim.slice(0, 1)), null, 'tek satır');
     assert.equal(dagitilmamisTakvim(e, []), null, 'takvimsiz');
-    for (const d of [{ siparisTakvimId: 40 }, { altVar: true }, { durum: 'iptal' }, { durum: 'bitti' }, { emirTuru: 'telafi' }]) {
+    for (const d of [{ siparisTakvimId: 40 }, { altVar: true }, { durum: 'iptal' }, { durum: 'bitti' }, { emirTuru: 'telafi' }, { emirTuru: 'rework' }]) {
       assert.equal(dagitilmamisTakvim({ ...e, ...d }, takvim), null, JSON.stringify(d));
     }
   });
