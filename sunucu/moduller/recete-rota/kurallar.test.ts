@@ -262,6 +262,20 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     assert.doesNotThrow(() => durumEmirlerSemasi.parse(emirleriCevir([fasonlu])));
   });
 
+  test('4375 a: biten düğüm adımının kalan beklemesi taşınır; bitmemiş, sıfır ve sonsuz kalan taşınmaz; sözleşme pozitif ister', () => {
+    const e = katmanliEmir();
+    const kalanli = (kalan: number, sira = 1) => ({ ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === sira ? { ...i, beklemeKalanSaat: kalan } : i)) });
+    const ilk = (x: EmirKaydi) => dugumleriCevir(x)!.find((d) => d.dugum === '0.1.1')!.adimlar[0];
+    assert.deepEqual(ilk(kalanli(3.5)), { opNo: 1030, kaynakOpNo: 10, durum: 'tamam', beklemeKalanSaat: 3.5 });
+    for (const k of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) assert.deepEqual(ilk(kalanli(k)), { opNo: 1030, kaynakOpNo: 10, durum: 'tamam' }, String(k));
+    assert.deepEqual(dugumleriCevir(kalanli(2, 2))!.find((d) => d.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, 'bitmemiş adım');
+    const d = emirleriCevir([kalanli(3.5)]);
+    assert.doesNotThrow(() => durumEmirlerSemasi.parse(d));
+    assert.equal(d.opBekleme, undefined, 'düğüm adımı kökün opBekleme anahtarına yazılmaz');
+    const bozuk = { ...d, orders: d.orders.map((o) => ({ ...o, dugumler: o.dugumler?.map((x) => ({ ...x, adimlar: x.adimlar.map((a) => ({ ...a, beklemeKalanSaat: 0 })) })) })) };
+    assert.throws(() => durumEmirlerSemasi.parse(bozuk));
+  });
+
   test('1476-D reddedilen: tüketen adım bulunamazsa ustOpNo, okunamayan çarpanda adet null; tek katmanlı ve rotasız emirde alan yok', () => {
     const e = katmanliEmir();
     const bagsiz = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === 5 ? { ...i, onculler: [{ opNo: 10 }] } : i.sira === 1 ? { ...i, dugum: { ...i.dugum!, birimCarpani: 'x' } } : i)) };
