@@ -162,9 +162,11 @@ export function ozetle(ogeler: readonly TezgahOgesi[]): TezgahOzeti {
   const alarm = hatalar.length === 0 ? null
     : hatalar.map((o) => (o.deger === null ? o.tur : `${o.tur}: ${o.deger}`)).join(' · ').slice(0, AZAMI_DEGER_UZUNLUGU);
   let durum: TezgahDurumu;
+  // 4397: çalışma hâli alarmın önündedir. Heidenhain her iletiyi Fault diye verir (sınıf yok); işleyen tezgâh alarm, dolayısıyla
+  // duruş sayılmasın. Alarm metni yine taşınır (en sık alarmlar, terminal şeridi); arıza yalnız tezgâh dururken önerilir.
   if (erisim === null || !esit(erisim, 'AVAILABLE')) durum = 'baglanti-yok';
-  else if (alarm !== null) durum = 'alarm';
   else if (calisma !== null && CALISAN.has(calisma.toUpperCase())) durum = 'calisiyor';
+  else if (alarm !== null) durum = 'alarm';
   else if (calisma !== null && BEKLEYEN.has(calisma.toUpperCase())) durum = 'bekliyor';
   else durum = 'bilinmiyor';
   const sayac = sayi(ilk(ogeler, ['PartCount']));
