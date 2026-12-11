@@ -315,6 +315,11 @@ export const siparisAkisEmriSemasi = z.object({
   planBitis: zamanSemasi.nullable(),
   // Yalnız bitmiş emirde dolu (son iş emrinin sağlamı).
   saglam: z.number().int().nonnegative().nullable(),
+  // 4391 madde 8: partilere dağıtılmış ana emir (üst kayıt, 4282) iş satırı değil başlıktır: "N parti, X adet" partiOzeti'nden; partileri
+  // ustEmirId ile altında durur. Üst kaydın sağlamı 0'dır, kalemin toplamları değişmez.
+  ustKayit: z.boolean().optional(),
+  ustEmirId: KIMLIK.nullable().optional(),
+  partiOzeti: z.object({ parti: z.number().int().nonnegative(), adet: z.number().int().nonnegative() }).nullable().optional(),
 });
 
 export const siparisAkisKalemiSemasi = z.object({

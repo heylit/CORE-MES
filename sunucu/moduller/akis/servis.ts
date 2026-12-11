@@ -18,7 +18,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { receteRotaStatuleri } from '../recete-rota/disari.ts';
 import { emirlerinSevkDurumu, siparisinSevkleri } from '../sevkiyat/disari.ts';
 import { emrinAkisHareketleri, partiGirisZamanlari, refakatKartiKapsami, type AkisHareketi } from '../stok/disari.ts';
-import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
   aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, siparisAsamasi,
@@ -244,11 +244,18 @@ export async function siparisAkisiOku(db: Db, siparisId: number): Promise<Sipari
   const isEmirleri = await emirlerinIsEmriIdleri(db, emirIdleri);
   const plan = await canliPlan(db, [...isEmirleri.values()].flat());
   const isBitisi = new Map(plan.map((p) => [p.isEmriId, p.bitis]));
-  const emirler = new Map<number, SiparisAkisEmri>();
+  const ozetler = new Map<number, UretimEmriOzeti>();
   for (const id of emirIdleri) {
     const e = await uretimEmriOzeti(db, id);
-    if (e === null) continue;
-    emirler.set(id, { id, no: e.emirNo, durum: e.durum, adet: e.adet, planBitis: enGecBitis((isEmirleri.get(id) ?? []).map((i) => isBitisi.get(i))), saglam: e.durum === 'bitti' ? e.saglamAdet : null });
+    if (e !== null) ozetler.set(id, e);
+  }
+  const partiOzetleri = await ustKayitPartiOzetleri(db, [...ozetler.values()].filter((e) => e.ustKayit).map((e) => e.id));
+  const emirler = new Map<number, SiparisAkisEmri>();
+  for (const [id, e] of ozetler) {
+    emirler.set(id, {
+      id, no: e.emirNo, durum: e.durum, adet: e.adet, planBitis: enGecBitis((isEmirleri.get(id) ?? []).map((i) => isBitisi.get(i))), saglam: e.durum === 'bitti' ? e.saglamAdet : null,
+      ustKayit: e.ustKayit, ustEmirId: e.ustEmirId, partiOzeti: partiOzetleri.get(id) ?? null,
+    });
   }
   const sevkler = s.durum === 'taslak' ? [] : await siparisinSevkleri(db, siparisId);
   const kalemler = s.satirlar.map((k) => {

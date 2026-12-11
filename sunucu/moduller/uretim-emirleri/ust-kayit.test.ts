@@ -24,6 +24,7 @@ import { istasyondaEmirAra } from './arama/sorgular.ts';
 import { elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { hataliKaydet } from './hatali-parca.ts';
+import { emrinHazirlikGorevleriniAc, hazirlikMatrisi, projeninHazirlikHedefleri } from './hazirlik-gorevi.ts';
 import { PARTI_BOL_KAPALI, UST_KAYIT_ISLEM } from './kurallar.ts';
 import { emirAyrintisi, emirBeklet, izlemeListesi } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -348,6 +349,99 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     } finally {
       adimTedarikCozucusu(onceki);
     }
+  });
+
+  test('4391 madde 4: dağıtımda üst kaydın açık hazırlık görevleri partilere OP eşiyle kopyalanır, üst kayıtta gerekçeli kapanır; eşsiz adımın görevi açık kalır', async () => {
+    const id = await ac(30, 3);
+    const adimlar = await o().sahip.sorgu<{ id: number; op: number }>('SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id]);
+    const adimId = (op: number): number => adimlar.find((a) => a.op === op)!.id;
+    // İlk adım dağıtımdan önce biter: bölünen adım OP 20, partilerde OP 10 yok.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 30 WHERE id = $1", [adimId(10)]);
+    const gorev = async (madde: string, isEmriId: number | null, durum = 'yapilacak'): Promise<number> => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id, durum, sorumlu_kisi_id,
+                                   gercek_baslangic, gercek_bitis, ilerleme)
+       VALUES ($1, $2, current_date, current_date + 3, $3, $2, $4, $5, $6, $3, CASE WHEN $6 = 'bitti' THEN current_date END, CASE WHEN $6 = 'bitti' THEN current_date END,
+               CASE WHEN $6 = 'bitti' THEN 100 ELSE 0 END) RETURNING id`,
+      [projeId, madde, yoneticiId, id, isEmriId, durum]))!.id;
+    const emirGenel = await gorev('cizim', null, 'suruyor');
+    const op30 = await gorev('aparat', adimId(30));
+    const op10 = await gorev('takim', adimId(10));
+    const biten = await gorev('olcu', null, 'bitti');
+    const adimli = await gorev('cnc', null);
+    await o().sahip.sorgu(
+      `INSERT INTO projeler_gorev_adimi (gorev_id, sira, ad, hazirlik_is_emri_id, yapildi, yapan_id, an)
+       VALUES ($1, 1, 'OP 10', $2, false, NULL, NULL), ($1, 2, 'OP 20', $3, true, $4, now()), ($1, 3, 'OP 30', $5, false, NULL, NULL)`,
+      [adimli, adimId(10), adimId(20), yoneticiId, adimId(30)]);
+    const c = await dagit(id, [10, 20]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const partiler = [...c.govde.altEmirIdleri].sort((a, b) => a - b);
+    const satirlar = async (emirId: number) => o().sahip.sorgu<{ id: number; madde: string; durum: string; is: number | null; guncelleyen: number | null }>(
+      `SELECT id, hazirlik_maddesi AS madde, durum, hazirlik_is_emri_id AS "is", guncelleyen_id AS guncelleyen FROM projeler_gorev WHERE hazirlik_emri_id = $1 ORDER BY hazirlik_maddesi`, [emirId]);
+    for (const p of partiler) {
+      const op = async (n: number) => (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [p, n]))!.id;
+      const kopya = await satirlar(p);
+      assert.deepEqual(kopya.map((g) => [g.madde, g.durum, g.is]), [['aparat', 'yapilacak', await op(30)], ['cizim', 'suruyor', null], ['cnc', 'yapilacak', null]], `parti ${String(p)}: eşi olmayan ve biten görev yok`);
+      const cnc = kopya.find((g) => g.madde === 'cnc')!.id;
+      assert.deepEqual(await o().sahip.sorgu('SELECT sira, ad, yapildi, hazirlik_is_emri_id AS "is" FROM projeler_gorev_adimi WHERE gorev_id = $1 ORDER BY sira', [cnc]),
+        [{ sira: 1, ad: 'OP 20', yapildi: true, is: await op(20) }, { sira: 2, ad: 'OP 30', yapildi: false, is: await op(30) }], 'adımlar eşiyle, işaret korunur');
+    }
+    const planlamaId = kim('planlama').id;
+    assert.deepEqual((await satirlar(id)).map((g) => [g.id, g.durum, g.durum === 'iptal' ? g.guncelleyen : null]).sort((a, b) => Number(a[0]) - Number(b[0])), [
+      [emirGenel, 'iptal', planlamaId], [op30, 'iptal', planlamaId], [op10, 'yapilacak', null], [biten, 'bitti', null], [adimli, 'iptal', planlamaId],
+    ], 'taşınan kapanır (kapatan dağıtan), eşsiz adımın görevi açık kalır (Risk k6), biten yerinde');
+    const olay = await o().sahip.tek<{ olay: string; kisi: number; gerekce: string }>('SELECT olay, kisi_id AS kisi, gerekce FROM projeler_gorev_olayi WHERE gorev_id = $1', [emirGenel]);
+    const nolar = (await o().sahip.sorgu<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id', [partiler])).map((x) => x.no);
+    assert.deepEqual(olay, { olay: 'iptal', kisi: planlamaId, gerekce: `Partilere dağıtıldı: ${nolar.join(', ')}` });
+
+    // D4a: üst kayıt matriste yalnız açık görevi kaldıkça satırdır; dağıtım hedefi olmaz, ona görev açılmaz.
+    const yon = (await tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const matristekiler = async () => (await tx((db) => hazirlikMatrisi(db, yon, projeId))).emirler.map((e) => e.id).filter((e) => e === id || partiler.includes(e)).sort((a, b) => a - b);
+    assert.deepEqual(await matristekiler(), [id, ...partiler], 'eşsiz adımın görevi açıkken üst kayıt satırı görünür');
+    await o().sahip.sorgu("UPDATE projeler_gorev SET durum = 'iptal' WHERE id = $1", [op10]);
+    assert.deepEqual(await matristekiler(), partiler, 'açık görevi kalmayan üst kayıt matriste satır değil');
+    const hedefler = (await tx((db) => projeninHazirlikHedefleri(db, projeId))).hedefler.map((h) => h.hedef.emriId);
+    assert.ok(!hedefler.includes(id) && partiler.every((p) => hedefler.includes(p)), 'dağıtım hedefi partiler');
+    await assert.rejects(tx((db) => emrinHazirlikGorevleriniAc(db, yoneticiId, id, projeId, null)), { message: UST_KAYIT_ISLEM }, 'üst kayda hazırlık görevi açılmaz');
+
+    // Parti iptali kopyalarını kapatır (bugünkü emir iptali bağı).
+    const ip = await istek('planlama', 'POST', `/adimli-emirler/${partiler[0]!}/iptal`, { surum: (await satir(partiler[0]!)).surum });
+    assert.equal(ip.durum, 200, JSON.stringify(ip.govde));
+    assert.deepEqual((await satirlar(partiler[0]!)).map((g) => g.durum), ['iptal', 'iptal', 'iptal']);
+  });
+
+  test('4391 madde 4: kısmi dağıtımda (ana emirde adet kalır, üst kayıt olmaz) hazırlık görevi taşınmaz', async () => {
+    const id = await ac(10, 2);
+    const gorevId = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id)
+       VALUES ($1, 'ORN-kismi', current_date, current_date, $2, 'cizim', $3) RETURNING id`, [projeId, yoneticiId, id]))!.id;
+    await tx((db) => emirBaslat(db, op(), id));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 3 }));
+    const c = await dagit(id, [3, 4]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await satir(id)).ustKayit, false, 'çalışan adımda sayım varken ana emir üst kayıt olmaz');
+    assert.deepEqual(await o().sahip.sorgu('SELECT id, durum FROM projeler_gorev WHERE hazirlik_emri_id = ANY($1::int[])', [[id, ...c.govde.altEmirIdleri]]),
+      [{ id: gorevId, durum: 'yapilacak' }], 'görev ana emirde kalır, partiye kopya yok');
+  });
+
+  test('4391 madde 4: hazırlık görevi taşınamazsa dağıtım bütünüyle geri alınır (aynı işlem)', async () => {
+    const id = await ac(10, 2);
+    await o().sahip.sorgu(
+      `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id)
+       VALUES ($1, 'ORN-bozuk', current_date, current_date, $2, 'cizim', $3)`, [projeId, yoneticiId, id]);
+    await o().sahip.sorgu(`CREATE FUNCTION ukt_bozuk() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.ad = 'ORN-bozuk' AND NEW.hazirlik_emri_id <> ${String(id)} THEN RAISE EXCEPTION 'deneme kopya hatası'; END IF; RETURN NEW; END $$`);
+    await o().sahip.sorgu('CREATE TRIGGER ukt_bozuk BEFORE INSERT ON projeler_gorev FOR EACH ROW EXECUTE FUNCTION ukt_bozuk()');
+    try {
+      const c = await dagit(id, [4, 6]);
+      assert.notEqual(c.durum, 200);
+    } finally {
+      await o().sahip.sorgu('DROP TRIGGER ukt_bozuk ON projeler_gorev');
+      await o().sahip.sorgu('DROP FUNCTION ukt_bozuk()');
+    }
+    const ana = await satir(id);
+    assert.deepEqual([ana.ustKayit, ana.adet], [false, 10], 'üst kayıt olmadı');
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [id]))!.n, 0, 'parti açılmadı');
+    assert.deepEqual(await o().sahip.sorgu("SELECT durum FROM projeler_gorev WHERE hazirlik_emri_id = $1", [id]), [{ durum: 'yapilacak' }], 'görev yerinde');
   });
 
   test('madde 12, D6: /bol partiye bölmez (yalnız kol); eski yoldan bölünmüş emir (ana emirde adet kalmış) üst kayıt değildir, terminalde görünür', async () => {

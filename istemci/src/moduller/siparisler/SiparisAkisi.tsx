@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SiparisAkisEmri, SiparisAkisKalemi, SiparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
+import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 import { DurumKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -26,16 +27,25 @@ const EMIR_DURUMU: Record<SiparisAkisEmri['durum'], { etiket: string; ton: Rozet
 };
 const FATURA: Record<SiparisAkisiCevabi['fatura'], string> = { yok: 'Kesilmedi', kismi: 'Kısmi', tam: 'Tamam', karsilastirilamaz: 'Kontrol edin' };
 
+// 4391 madde 8: partilere dağıtılmış ana emir (üst kayıt) iş değildir; durumu yerine partileri yazan başlıktır, partileri hemen ardından gelir.
+function ustKayitSirasi(emirler: readonly SiparisAkisEmri[]): SiparisAkisEmri[] {
+  const ustler = new Set(emirler.filter((e) => e.ustKayit === true).map((e) => e.id));
+  const altta = (e: SiparisAkisEmri) => e.ustEmirId != null && ustler.has(e.ustEmirId);
+  return emirler.filter((e) => !altta(e)).flatMap((e) => [e, ...(ustler.has(e.id) ? emirler.filter((a) => a.ustEmirId === e.id) : [])]);
+}
+
 function Emirler({ k }: { k: SiparisAkisKalemi }) {
   if (k.emirler.length === 0) {
     return <span className="tc-sp-soluk">{k.karsilama !== 'uret' ? KARSILAMA_YOLU_ADLARI[k.karsilama] : k.uretilir ? 'Emir yok' : 'Üretilmez'}</span>;
   }
   return (
     <span className="tc-sp-akis-emirler">
-      {k.emirler.map((e) => (
+      {ustKayitSirasi(k.emirler).map((e) => (
         <span key={e.id} className="tc-sp-akis-emir">
           <span className="tc-sp-akis-no">{e.no}</span>
-          <Rozet ton={EMIR_DURUMU[e.durum].ton} gorunum="cizgi">{EMIR_DURUMU[e.durum].etiket}</Rozet>
+          {e.ustKayit === true && e.partiOzeti != null
+            ? <span className="tc-sp-soluk">{ustKayitAdetMetni(e)}</span>
+            : <Rozet ton={EMIR_DURUMU[e.durum].ton} gorunum="cizgi">{EMIR_DURUMU[e.durum].etiket}</Rozet>}
         </span>
       ))}
     </span>

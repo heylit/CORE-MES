@@ -682,6 +682,21 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     expect(screen.getAllByText('Kısmi sevk').length).toBeGreaterThan(0);
   });
 
+  it('4391 madde 8: partilere dağıtılmış ana emir durum yerine "N parti, X adet" başlığıdır, partileri hemen ardından gelir', async () => {
+    const parti = (id: number, durum: 'planli' | 'basladi') => ({ id, no: `UE-ORN-0080/${String(id - 80)}`, durum, adet: 50, planBitis: null, saglam: null, ustKayit: false, ustEmirId: 80, partiOzeti: null });
+    akisli({ ...AKIS, kalemler: [{ ...AKIS_KALEMI, emirler: [
+      { id: 80, no: 'UE-ORN-0080', durum: 'planli', adet: 0, planBitis: null, saglam: null, ustKayit: true, ustEmirId: null, partiOzeti: { parti: 2, adet: 100 } },
+      { id: 79, no: 'UE-ORN-0079', durum: 'bitti', adet: 10, planBitis: null, saglam: 10, ustKayit: false, ustEmirId: null, partiOzeti: null },
+      parti(81, 'basladi'), parti(82, 'planli'),
+    ] }] });
+    ac('/siparisler/6');
+    const tablo = await screen.findByRole('table', { name: 'Kalemlerin akışı' });
+    const hucre = within(tablo).getByText('UE-ORN-0080').closest('.tc-sp-akis-emirler') as HTMLElement;
+    expect([...hucre.querySelectorAll('.tc-sp-akis-emir')].map((e) => e.textContent)).toEqual([
+      'UE-ORN-00802 parti, 100 adet', 'UE-ORN-0080/1Üretimde', 'UE-ORN-0080/2Planlı', 'UE-ORN-0079Bitti',
+    ]);
+  });
+
   it('3429-3 F: stoktan karşılanan kalemin emir hücresi yolu söyler, şeritte üretilen sayılmaz', async () => {
     akisli({ ...AKIS, kalemler: [AKIS_KALEMI, { ...AKIS_KALEMI, id: 51, sira: 2, uretilir: false, karsilama: 'stok', emirler: [], planBitis: null, uretilen: null, sevkEdilen: 0, yolda: 0 }] });
     ac('/siparisler/6');
