@@ -30,13 +30,14 @@ const [K1, K2] = Object.keys(guncelCalisma().plan?.ops ?? {}) as [string, string
 const veri = (p: Partial<CanliyaAlOnizlemesiCevabi> = {}): CanliyaAlOnizlemesiCevabi => ({
   kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [], ...p,
 });
+// Saatler ekranda tesis saatiyle (UTC+3, 4379): 05:00Z "08:00" görünür.
 const IHLAL: CanliyaAlOnizlemesiCevabi['ihlaller'][number] = {
-  isEmriId: 9, emirNo: 'ORN-E-1', opNo: 70, k: K2, kilitli: true, baslangic: '2026-10-21T08:00:00.000Z',
-  oncul: { emirNo: 'ORN-E-1', opNo: 60, k: K1, bitis: '2026-10-21T10:30:00.000Z' }, farkDk: 150,
+  isEmriId: 9, emirNo: 'ORN-E-1', opNo: 70, k: K2, kilitli: true, baslangic: '2026-10-21T05:00:00.000Z',
+  oncul: { emirNo: 'ORN-E-1', opNo: 60, k: K1, bitis: '2026-10-21T07:30:00.000Z' }, farkDk: 150,
 };
 const ONERI: NonNullable<CanliyaAlOnizlemesiCevabi['oneri']> = {
-  adimlar: [{ isEmriId: 9, emirNo: 'ORN-E-1', opNo: 70, k: K2, eskiBaslangic: '2026-10-21T08:00:00.000Z', yeniBaslangic: '2026-10-21T10:30:00.000Z', yeniBitis: '2026-10-21T12:00:00.000Z' }],
-  emirler: [{ emirNo: 'ORN-E-1', once: '2026-10-21T12:00:00.000Z', sonra: '2026-10-21T14:30:00.000Z', termin: '2026-10-30' }], kalanIhlal: 0,
+  adimlar: [{ isEmriId: 9, emirNo: 'ORN-E-1', opNo: 70, k: K2, eskiBaslangic: '2026-10-21T05:00:00.000Z', yeniBaslangic: '2026-10-21T07:30:00.000Z', yeniBitis: '2026-10-21T09:00:00.000Z' }],
+  emirler: [{ emirNo: 'ORN-E-1', once: '2026-10-21T09:00:00.000Z', sonra: '2026-10-21T11:30:00.000Z', termin: '2026-10-30' }], kalanIhlal: 0,
 };
 
 const GERI_AL = '/plan/planlama-calismasi/geri-al';

@@ -1,6 +1,6 @@
 import type { CanliyaAlmaGecmisiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CanliFarkiCevabi, TabanVeCanliCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
 import { emirKuyrugu, isAdi, type EmirNo } from '../../ortak/emir-no.ts';
@@ -372,7 +372,8 @@ export function gunYeni(c: PlanlamaCalismasi, p: OkunanPlan, k: string): Record<
 }
 // Anahtar sırasından bağımsız karşılaştırma: sunucu belgeyi anahtarları yeniden sıralayarak döndürebilir.
 const sirali = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (nesne(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
-export function gunAnahtari(t: number): string { const d = new Date(t); return `${d.getFullYear()}-${iki(d.getMonth() + 1)}-${iki(d.getDate())}`; }
+// Tesisin günü (4379): tarayıcı başka dilimdeyse gece yarısına yakın iz satırı yanlış güne düşmesin.
+export const gunAnahtari = (t: number): string => tesisGunu(t);
 // İki planın sipariş bitişi farkı (etki): çeyrek saatten büyük fark, mutlak büyüklüğe göre.
 export interface BitisFarki { j: string; d: number; gec: '' | 'gecikmeye düşer' | 'zamanına girer' }
 export function bitisFarklari(once: Record<string, { C: number | null; T: number | null }>, sonra: OkunanPlan['J']): BitisFarki[] {
