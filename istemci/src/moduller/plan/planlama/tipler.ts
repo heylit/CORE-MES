@@ -24,6 +24,8 @@ export interface RotaAdimi extends ExtraAlanlar {
   cevrimde?: number;
   // 4366 a: adımdan sonraki bekleme (saat); motor ardına tezgâhsız bekleme işlemi kurar.
   bekleme?: number;
+  // 4381 a: fason adımının dönüş günü (rotadaki termin günü; girdi.betik sFasonGun).
+  fasonGun?: number;
 }
 
 export interface Urun extends ExtraAlanlar {
@@ -55,6 +57,14 @@ export interface Siparis extends ExtraAlanlar {
 export const sureAdedi = (cevrimde: unknown, adet: number): number => {
   const k = Math.floor(Number(cevrimde));
   return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
+};
+// 4381 a: fasonun dönüş günü adımındır (engine.betik donusGunu): adımın termin günü, yoksa adım başına hattın (hemen çıkan fasoncu) günü, yoksa ayardaki fason günü
+// (w.fasonGun), o da yoksa 7; senaryo olayının ek günü (ekGun) üstüne. Firmanın kendi süresi sayılmaz.
+export const FASON_VARSAYILAN_GUN = 7;
+export const fasonAdimGunu = (adimGunu: unknown, f: { sureGun?: unknown; ekGun?: unknown; hemen?: unknown } | null | undefined, ayarGunu: unknown): number => {
+  const p = (x: unknown) => { const v = Number(x); return Number.isFinite(v) && v > 0 ? v : 0; };
+  const hat = f?.hemen === true ? p(f.sureGun) : 0;
+  return (p(adimGunu) || hat || p(ayarGunu) || FASON_VARSAYILAN_GUN) + (Number(f?.ekGun) || 0);
 };
 export const planDisi = (s: Pick<Siparis, 'havuz' | 'iptal'>): boolean => s.havuz === true || s.iptal === true;
 
@@ -104,7 +114,7 @@ export interface Personel extends ExtraAlanlar { id: string; ad?: string; vardiy
 export interface Malzeme extends ExtraAlanlar { kod: string; ad?: string; birim?: string; stok?: number; birimFiyat?: number; tedarikGun?: number; muayeneGun?: number }
 
 // disKontrol (4362): dış kontrol adımlarının hattı (fason gibi gün beklemesi, satın alınmaz; motor girdi.js ve emirler.js kurar).
-export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; ekGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean; satinAlinmaz?: boolean }
+export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; ekGun?: number; hemen?: boolean; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean; satinAlinmaz?: boolean }
 
 // Çalışmanın verisi. Kaynak okuması (tezgâh, kişi, takvim, ürün, malzeme, sipariş, fason) her açılışta sunucudan yeniden kurulur
 // (girdi.betik TMI_KAYNAK_ALANLARI); planlamaya özgü alanlar (ağırlık, karar, TL ayarı) yalnız bu belgededir.

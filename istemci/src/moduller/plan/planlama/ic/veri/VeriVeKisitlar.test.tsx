@@ -172,6 +172,8 @@ describe('Veri ve kısıtlar', () => {
     const { degisiklikler } = ekranAc();
     bolum('Fason ve aparat');
     expect(satirlar('Fasoncular')[0]?.textContent).toContain('Sal, Per · 16:00');
+    // 4381 a: firmanın süresi yok (dönüş adımın günüdür).
+    expect(within(screen.getByRole('table', { name: 'Fasoncular' })).queryByRole('columnheader', { name: 'Süre' })).toBeNull();
     fireEvent.click(within(satirlar('Aparatlar')[0]!).getByRole('button', { name: 'Sil' }));
     expect(await screen.findByText('U1 rotasında kullanılıyor.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -1,4 +1,4 @@
-import { sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
+import { fasonAdimGunu, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
 // Yıllık plan ve Ufuk'un saf hesapları (205 a). Ölçüt bugünkü sayfadır: cerceve/planlama/parca/zz9-yillik.betik ve zz39-ufuk.betik; hesaplar
@@ -632,13 +632,14 @@ export interface GeriZamanlama { bas: number; adim: GeriAdim[] }
 
 // Bir ürün partisini terminden geriye zamanlar: adımlar rota sırasının tersiyle, her adım en hızlı tezgâhında; üstüne adım başı bekleme.
 export function geriZamanla(cal: UfukTakvimi, u: Urun, adet: number, due: number, kuyruk: number, tezOf: Record<string, Tezgah>,
-  fsOf: Record<string, Fasoncu>, gunH: Record<string, number>): GeriZamanlama {
+  fsOf: Record<string, Fasoncu>, gunH: Record<string, number>, ayarGunu: unknown = null): GeriZamanlama {
   const adim: GeriAdim[] = []; let t = due;
   for (const o of [...(u.rota ?? [])].reverse()) {
     const ts = (o.tezgahlar ?? []).filter((x) => tezOf[x.id]);
     if (o.fason || !ts.length) {
       const f = o.fason ? fsOf[o.fason] : undefined;
-      const gun = f ? n(f.sureGun) + 7 / Math.max(1, (f.cikisGunleri ?? []).length) / 2 : 2;
+      // 4381 a: dönüş adımın günü (fasonAdimGunu); hemen çıkmayan firmada çıkış aralığının yarısı kadar bekleme üstüne.
+      const gun = f ? fasonAdimGunu(o.fasonGun, f, ayarGunu) + (f.hemen === true ? 0 : 7 / Math.max(1, (f.cikisGunleri ?? []).length) / 2) : 2;
       const a = t - gun * 24;
       adim.push({ o, fas: o.fason || '?', a, b: t, h: 0 });
       t = geriIsGunu(cal, a, kuyruk);
@@ -791,7 +792,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
     if (planli.has(s.id) || s.iptal === true) continue;
     const u = urunOf[s.urun]; const due = saatOku(z, s.termin);
     if (!u || due === null) continue;
-    let r = geriZamanla(cal, u, n(s.adet), due, A.kuyruk, tezOf, fsOf, gunH); let gec = 0;
+    let r = geriZamanla(cal, u, n(s.adet), due, A.kuyruk, tezOf, fsOf, gunH, c.w.fasonGun); let gec = 0;
     if (r.bas < now) {
       const dt = now - r.bas;
       for (const x of r.adim) { x.a += dt; x.b += dt; }
@@ -817,7 +818,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
   const ong = ongoruGoster ? ufukOngorusu(D, z, aylar, now, gec, Y) : [];
   for (const o of ong) {
     const u = urunOf[o.urun]; if (!u) continue;
-    let r = geriZamanla(cal, u, o.net, Math.min(o.due, son - 1), A.kuyruk, tezOf, fsOf, gunH);
+    let r = geriZamanla(cal, u, o.net, Math.min(o.due, son - 1), A.kuyruk, tezOf, fsOf, gunH, c.w.fasonGun);
     if (r.bas < now) { const dt = now - r.bas; for (const x of r.adim) { x.a += dt; x.b += dt; } r = { ...r, bas: now }; }
     o.r = r;
     for (const x of r.adim) if (!x.fas && x.g) ekle(x.g, 'ongoru', x.a, x.b, x.h, { j: `Öngörü ${u.id} ${o.ay.ad}`, adim: x.o.k, ad: x.o.ad ?? '' });

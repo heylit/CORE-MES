@@ -1,7 +1,7 @@
 import { bitenler, planOku, plandanBitenler, simdiSaati as motorSimdiSaati } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Siparis, Tezgah } from '../tipler.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
-import { planDisi } from '../tipler.ts';
+import { fasonAdimGunu, planDisi } from '../tipler.ts';
 
 // P3'ün saf hesapları (205 a): maliyet, genel gider, ek mesai ve fason. Bugünkü sayfanın hesaplarının aynısıdır (cerceve/planlama/parca
 // zu-yan-sayfalar, zz6-maliyet-mesai, zv-termin; motor/durum.betik ymAyar, wipAyar, agBedel; motor/engine.betik compile ve matAlloc'un
@@ -351,7 +351,7 @@ export function sureSapmasi(c: PlanlamaCalismasi): Record<string, number> {
   }
   return out;
 }
-export interface IsTanimi { id: string; job: string; ad: string; adet: number; fason: string | null; fasonIzin: boolean; secenekler: { m: string; run: number }[]; onculler: string[] }
+export interface IsTanimi { id: string; job: string; ad: string; adet: number; fason: string | null; fasonGun: number | null; fasonIzin: boolean; secenekler: { m: string; run: number }[]; onculler: string[] }
 export function isTanimlari(c: PlanlamaCalismasi, T: Takvim): Map<string, IsTanimi> {
   const D = c.D;
   const out = new Map<string, IsTanimi>();
@@ -372,7 +372,7 @@ export function isTanimlari(c: PlanlamaCalismasi, T: Takvim): Map<string, IsTani
         }
       }
       out.set(id, {
-        id, job: j.id, ad: metin(o.ad), adet: ad, fason: o.fason ?? null, fasonIzin: Boolean(o.fasonIzin), secenekler: sec,
+        id, job: j.id, ad: metin(o.ad), adet: ad, fason: o.fason ?? null, fasonGun: sayiOku(o.fasonGun), fasonIzin: Boolean(o.fasonIzin), secenekler: sec,
         onculler: (o.bag ?? []).map((b) => `${j.id}.${metin(b[0])}`),
       });
     }
@@ -381,10 +381,10 @@ export function isTanimlari(c: PlanlamaCalismasi, T: Takvim): Map<string, IsTani
 }
 
 // ---------- fason ----------
-export interface FasoncuBilgisi { id: string; ad: string; fiyat: number | null; saatFiyat: number | null; tasima: number | null; sureGun: number | null; kapasite: number | null; terminKat: number | null; terminEk: number | null }
+export interface FasoncuBilgisi { id: string; ad: string; fiyat: number | null; saatFiyat: number | null; tasima: number | null; sureGun: number | null; ekGun: number | null; hemen: boolean; kapasite: number | null; terminKat: number | null; terminEk: number | null }
 export function fasoncular(D: PlanVerisi): FasoncuBilgisi[] {
   return (D.fasoncular ?? []).map((f) => ({
-    id: f.id, ad: metin(f.ad) || f.id, fiyat: sayiOku(f.fiyat), saatFiyat: sayiOku(f.saatFiyat), tasima: sayiOku(f.tasima), sureGun: sayiOku(f.sureGun),
+    id: f.id, ad: metin(f.ad) || f.id, fiyat: sayiOku(f.fiyat), saatFiyat: sayiOku(f.saatFiyat), tasima: sayiOku(f.tasima), sureGun: sayiOku(f.sureGun), ekGun: sayiOku(f.ekGun), hemen: f.hemen === true,
     kapasite: sayiOku(f.kapasite), terminKat: sayiOku(f.terminKat), terminEk: sayiOku(f.terminEk),
   }));
 }
@@ -962,8 +962,9 @@ export function planMaliyeti(b: MaliyetBaglami): PlanMaliyeti {
 }
 // ---------- fason dönüş terminleri (zv-termin tmFason) ----------
 export interface FasonIsi { id: string; r: PlanIsi; tanim: IsTanimi | undefined; f: FasoncuBilgisi | null; ger: number | null; enGec: number | null; T: number | null; tahmini: number; yakin: boolean; ref: number | null }
-export function fasonSuresi(f: FasoncuBilgisi | null, adet: number, A: TerminAyari): number {
-  return ((f?.sureGun || 1) * (f?.terminKat ?? A.katFas) + ((f?.terminEk ?? A.ekFas) * adet) / 100) * 24;
+// 4381 a: taban gün adımındır (fasonAdimGunu); katsayı ve ek gün firmanın kendisi, yoksa genel (kancalar.betik tmSureFas).
+export function fasonSuresi(f: FasoncuBilgisi | null, gun: number, adet: number, A: TerminAyari): number {
+  return (gun * (f?.terminKat ?? A.katFas) + ((f?.terminEk ?? A.ekFas) * adet) / 100) * 24;
 }
 export function fasonIsleri(c: PlanlamaCalismasi, I: Map<string, IsTanimi>): FasonIsi[] {
   const D = c.D;
@@ -972,11 +973,11 @@ export function fasonIsleri(c: PlanlamaCalismasi, I: Map<string, IsTanimi>): Fas
   const k = nesneMi(D.fasonTermin) ? D.fasonTermin : {};
   const ref = nesneMi(D.fasonRef) ? D.fasonRef : {};
   const ops = planIsleri(c);
-  // Fason gecikme olayı fasoncunun süresini uzatır (applyEvent fason); dönüş tahmini motorun gördüğü süreyle yapılır (cx.FS).
+  // Fason gecikme olayı fasoncunun bütün adımlarına ek gün koyar (applyEvent fason, 4381 a ekGun); dönüş tahmini motorun gördüğü süreyle yapılır.
   const FS = fasoncular(D).map((f) => ({ ...f }));
   for (const ev of c.olaylar) {
     const f = ev.tip === 'fason' ? FS.find((x) => x.id === metin(ev.f)) : undefined;
-    if (f) f.sureGun = (f.sureGun || 1) + (sayiOku(ev.gun) ?? 0);
+    if (f) f.ekGun = (f.ekGun ?? 0) + (sayiOku(ev.gun) ?? 0);
   }
   const out: FasonIsi[] = [];
   for (const r of ops) {
@@ -992,7 +993,7 @@ export function fasonIsleri(c: PlanlamaCalismasi, I: Map<string, IsTanimi>): Fas
     const bol = due !== null && C !== null ? Math.max(0, due - C) : 0;
     const f = FS.find((x) => `@${x.id}` === r.m) ?? null;
     out.push({
-      id: r.id, r, tanim: o, f, ger, enGec: ger === null ? null : ger + bol, T: saatOku(D, k[r.id]), tahmini: r.S + fasonSuresi(f, o?.adet ?? j.adet, A),
+      id: r.id, r, tanim: o, f, ger, enGec: ger === null ? null : ger + bol, T: saatOku(D, k[r.id]), tahmini: r.S + fasonSuresi(f, fasonAdimGunu(o?.fasonGun, f, c.w.fasonGun), o?.adet ?? j.adet, A),
       yakin: r.S <= now + A.esik * 24, ref: saatOku(D, ref[r.id]),
     });
   }

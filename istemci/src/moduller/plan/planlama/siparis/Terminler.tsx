@@ -14,7 +14,7 @@ import { fasonTanimi } from './formlar.ts';
 import { BosHarita, GorunumBasligi, IsiIzgarasi, Lejant, TumSatirlar, type AcilimSecenegi, type Secim } from './IsiHaritasi.tsx';
 import { SayiGirdisi } from './SayiGirdisi.tsx';
 import {
-  AYAR_SINIRI, KAT_SINIRI, fasonDurumu, fasonKalemleri, fasonSatirlari, malzemeKalemleri, fasonTerminiYaz, gunYaz, katsayi, kayitliPlan, sayi, sinirliSayi,
+  AYAR_SINIRI, KAT_SINIRI, fasonDurumu, fasonKalemleri, fasonSatirlari, malzemeKalemleri, fasonTerminiYaz, gunYaz, kayitliPlan, sayi, sinirliSayi,
   saatYaz, tarihGirdisi, terminAyari, terminIsisi, terminUyarisi, type FasonSatiri, type FasonTerminAyari, type TerminSatiri,
 } from './kurallar.ts';
 import { isAdi, useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
@@ -86,15 +86,12 @@ function KatsayiKarti({ D, komut, uyar }: { D: PlanVerisi; komut: CalismaKomutu 
   const fas: KatSatiri[] = gercekFasoncular(D.fasoncular).map((x) => ({ tur: 'fas', x }));
   const fasSut: Sutun<KatSatiri>[] = [
     { anahtar: 'fasoncu', baslik: 'Fasoncu', hucre: (r) => <><b>{r.x.ad ?? r.x.id}</b><small className="tc-pys-not mono">{r.x.id}</small></> },
-    { anahtar: 'sure', baslik: 'Süre', hizala: 'sag', hucre: (r) => <span className="mono">{sayi(+(r.x.sureGun ?? 0) || 1, 1)} gün</span> },
     { anahtar: 'kat', baslik: 'Katsayı ×', hizala: 'sag', hucre: (r) => gir(r, 'terminKat', A.katFas, `${r.x.ad ?? r.x.id} katsayı`) },
     { anahtar: 'ek', baslik: 'Ek gün / 100 adet', hizala: 'sag', hucre: (r) => gir(r, 'terminEk', A.ekFas, `${r.x.ad ?? r.x.id} ek gün`) },
-    { anahtar: 'donus', baslik: 'Varsayılan dönüş', hizala: 'sag', hucre: (r) => (
-      <><b className="mono">{sayi((+(r.x.sureGun ?? 0) || 1) * katsayi(r.x, 'terminKat', A.katFas), 1)} gün</b><small className="tc-pys-not">{r.x.terminKat != null ? 'firmanın kendi' : 'genel'}</small></>) },
   ];
   return (
     <Kart baslik="Fasoncu başına katsayı" simge="list">
-      <p className="tc-pys-kucuk">Varsayılan dönüş fason firmasına göre değişir. Boş bırakılan alan genel katsayıyı kullanır (gri yazılan değer).</p>
+      <p className="tc-pys-kucuk">Dönüş süresi adımın termin günüdür, yoksa ayardaki fason günü; firmanın katsayısı onu çarpar. Boş bırakılan alan genel katsayıyı kullanır (gri yazılan değer).</p>
       <Tablo etiket="Fasoncu katsayıları" sutunlar={fasSut} satirlar={fas} satirAnahtari={(r) => r.x.id} bosMesaj="Fasoncu yok." />
     </Kart>
   );

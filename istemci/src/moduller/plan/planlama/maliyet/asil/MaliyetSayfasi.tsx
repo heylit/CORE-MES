@@ -169,7 +169,7 @@ function FasonFiyatKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boole
     <AsilKart simge="truck" baslik="Fason fiyatları">
       <div className="tc-tablo-kap">
         <table className="tc-tablo">
-          <thead><tr><th>Fasoncu</th><th className="tc-pyk-num">Fiyat</th><th className="tc-pyk-num">Taşıma</th><th className="tc-pyk-num">Süre</th></tr></thead>
+          <thead><tr><th>Fasoncu</th><th className="tc-pyk-num">Fiyat</th><th className="tc-pyk-num">Taşıma</th></tr></thead>
           <tbody>
             {(D.fasoncular ?? []).map((f) => {
               const k = fasonFiyatAlani(D, f.id);
@@ -182,7 +182,6 @@ function FasonFiyatKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boole
                     {' '}<span className="tc-pyk-soluk">{f.id === tal && tal !== '' ? 'TL/sa' : 'TL/adet'}</span>
                   </td>
                   <td className="tc-pyk-num"><SayiGir deger={sayiOf(f.tasima)} ad={`${ad} taşıma`} yer="0" kapali={kapali} yaz={(v) => y((z) => fasonAlanYaz(z, D, f.id, 'tasima', v))} /> <span className="tc-pyk-soluk">TL/adet</span></td>
-                  <td className="tc-pyk-num">{sayi(f.sureGun ?? null, 1)} gün</td>
                 </tr>
               );
             })}
