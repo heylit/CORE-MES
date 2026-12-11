@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { BekleyenPenceresi, SayacCipi, bekleyenBildirimi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, SayacCipi, bekleyenBildirimi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, kuyruktakiSayim, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
 
 // Bağlantı yokken bekleyen işlemler (3158 a, 3167 b). Emir numaraları uydurmadır (ORN-).
 
@@ -138,5 +138,18 @@ describe('sayaç çipi ve pencere', () => {
     fireEvent.change(within(pencere).getByLabelText(/Gönderilecek adet/), { target: { value: '2' } });
     fireEvent.click(within(pencere).getByRole('button', { name: /Gönder$/ }));
     await waitFor(() => { expect(coz).toHaveBeenCalledWith(expect.objectContaining({ anahtar: 1 }), 'duzelt', 2); });
+  });
+});
+
+describe('kuyruktaki sayım (4399 tezgâh şeridi, Risk k1)', () => {
+  const s = (delta: number, ek: Partial<Bekleyen> = {}, pkgId = 'P1', kind = 'good') => kayit({ ...ek, satir: { cid: `c${String(delta)}`, kind, delta, pkgId } });
+  it('işin bekleyen, gönderilen ve karar bekleyen sayımları net toplanır (hurda dahil); vazgeçilen, düzeltilen, başka iş ve sayım dışı sayılmaz', () => {
+    const kuyruk = [
+      s(3), s(2, { durum: 'gonderiliyor' }), s(1, { durum: 'karar' }), s(-1), s(4, {}, 'P1', 'scrap'),
+      s(5, { durum: 'vazgecildi' }), s(6, { durum: 'duzeltildi' }), s(7, {}, 'P2'), kayit({ tur: 'events', satir: { pkgId: 'P1', delta: 9 } }),
+    ];
+    expect(kuyruktakiSayim(kuyruk, 'P1')).toBe(9);
+    expect(kuyruktakiSayim(kuyruk, null)).toBe(0);
+    expect(kuyruktakiSayim([], 'P1')).toBe(0);
   });
 });

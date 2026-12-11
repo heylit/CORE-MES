@@ -234,3 +234,91 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     }
   });
 });
+
+// 4399 (kullanıcı 11.12 "tüpler kapanmasın", tur 3 a): tezgâh şeridi gelince dört kutu ve sayım tuşları yerinde kalır: kapanmaz,
+// küçülmez, ekran dışına itilmez; şerit her düzende tek satırdır (en çok 64 px). Şerit cevabı tarayıcıda uydurulur (ORN- sentetik).
+const SERIT = {
+  esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: null, tezgah: 15, terminal: 12, fark: 3, durumSn: 754, okunduSn: 2,
+  eski: false, sonCevrimSn: 92, isEmriId: 99200, yazilabilir: true,
+};
+type Yer = { ad: string; x: number; y: number; width: number; height: number };
+async function yerler(page: Page): Promise<Yer[]> {
+  return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-sp-kutular > .tc-ay1-gosterge:not([data-bos]), .tc-ay1-sayac .tc-ay1-tus').evaluateAll(
+    (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { ad: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30), x: r.x, y: r.y, width: r.width, height: r.height }; }),
+  );
+}
+test.describe('tezgâh şeridi (4399)', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  for (const [alarmli, buyuk] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+    test(`şerit tek satır; dört kutu ve tuşlar kapanmaz, küçülmez, ekranda kalır${alarmli ? ' (alarm metniyle)' : ''}${buyuk ? ' %130 yazı' : ''}`, async ({ page, ac }, bilgi) => {
+      // %130 yazıda telefon en dar hâldir (Arayüz g1); öteki genişlikler %130'u tüp testlerinde taşır.
+      test.skip(buyuk && bilgi.project.name !== 'g360', 'telefon %130');
+      if (buyuk) await yazi130(page);
+      await kur(page, true);
+      let cevap: object = { ...SERIT, esli: false, cihazAdi: null };
+      await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: cevap }));
+      await ac('/uretim-terminali');
+      await olc(page);
+      const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+      await expect(terminal.locator('section[aria-label="Tezgâh"]')).toHaveCount(0);
+      const once = await yerler(page);
+      expect(once.length).toBeGreaterThanOrEqual(4);
+      cevap = alarmli ? { ...SERIT, fark: 0, alarm: 'ORN-ILETI 1 İş mili soğutma basıncı düşük, kontrol edin' } : SERIT;
+      await page.reload();
+      const serit = terminal.locator('section[aria-label="Tezgâh"]');
+      await expect(serit).toBeVisible({ timeout: 15_000 });
+      if (!alarmli) await expect(serit.getByRole('button', { name: '3 iyi yaz' })).toBeVisible();
+      await olc(page);
+      const kutu = await serit.boundingBox();
+      expect(kutu?.height ?? 99, 'şerit tek satır değil').toBeLessThanOrEqual(64);
+      const sonra = await yerler(page);
+      const boy = page.viewportSize()!.height;
+      expect(sonra.map((y) => y.ad)).toEqual(once.map((y) => y.ad));
+      for (const [i, y] of sonra.entries()) {
+        const o = once[i]!;
+        expect(Math.abs(y.width - o.width), `${y.ad} daraldı`).toBeLessThanOrEqual(1);
+        expect(Math.abs(y.height - o.height), `${y.ad} küçüldü`).toBeLessThanOrEqual(1);
+        // İlk ekranda görünen kutu ve tuş şerit gelince ekran dışına itilmez.
+        if (o.y + o.height <= boy) expect(y.y + y.height, `${y.ad} ekran dışına itildi`).toBeLessThanOrEqual(boy + 1);
+      }
+      // Şerit yazısı kendi satırında kalır, taşmaz.
+      const tasan = await serit.evaluate((s) => {
+        const k = s.getBoundingClientRect();
+        return [...s.querySelectorAll<HTMLElement>('b, small, button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > k.right + 1 || r.bottom > k.bottom + 1); }).map((e) => e.textContent);
+      });
+      expect(tasan, 'şerit yazısı taşıyor').toEqual([]);
+      const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+      if (klasor) await page.screenshot({ path: `${klasor}/tezgah-seridi${alarmli ? '-alarm' : ''}${buyuk ? '-130' : ''}-${bilgi.project.name}.png` });
+    });
+  }
+
+  // Test 7: "N iyi yaz" Üretim Terminali'nin toplu girişidir: emre N sağlam, hurda yok; büyük sayaç N artar. Yazı sunucuya gitmez (yakalanır).
+  test('"3 iyi yaz" toplu girişle 3 sağlam yazar, hurda yazmaz; düğme kalkar', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    // Sayım yalnız istasyon tabletinde yazılır (istasyon seçili).
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await page.route('**/api/adimli-emirler/9903/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9903, adimlar: [
+      { isEmriId: 99200, opNo: 10, ad: 'Tornalama', statu: 'uretimde', elle: false, yuzde: 10, nedenler: [], tedarik: [] },
+    ] } }));
+    await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-tup-99200', surum: 1,
+      govde: { id: 'ekran-tup-99200', no: 'UE-ORN-TUP', state: 'running', good: 12, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+    const yazilar: unknown[] = [];
+    await page.route('**/api/arkon/kayitlar/counts/ekle', async (r) => {
+      yazilar.push(...(r.request().postDataJSON() as { satirlar: unknown[] }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    await page.route('**/api/arkon/belgeler/results/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: Date.now() } }));
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { ...SERIT, terminal: 12 + yazilar.length * 3, fark: yazilar.length === 0 ? 3 : 0 } }));
+    await ac('/uretim-terminali');
+    const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+    const sayi = terminal.locator('.tc-sp-sayi').first();
+    await expect(sayi).toHaveText('12', { timeout: 15_000 });
+    await terminal.getByRole('button', { name: '3 iyi yaz' }).click();
+    await expect(sayi).toHaveText('15');
+    await expect.poll(() => yazilar.length, { timeout: 10_000 }).toBe(1);
+    expect(yazilar[0]).toMatchObject({ kind: 'good', delta: 3, toplu: true, pkgId: 'ekran-tup-99200' });
+    await expect(terminal.getByRole('button', { name: /iyi yaz$/ })).toHaveCount(0);
+    expect(yazilar.some((y) => (y as { kind?: string }).kind === 'scrap')).toBe(false);
+  });
+});

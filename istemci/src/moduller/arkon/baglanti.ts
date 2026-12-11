@@ -22,6 +22,9 @@ export { durumMetni, isMalzemesiniAc, useIsMalzemeDurumu } from '../stok/disari.
 // Terminalin iki sepeti (745, 758 a): gelen ve çıkan, seçili emir için; okuma ve düğmeler stok modülündedir.
 export { CikanSepet, IstasyonSepetleri, useIstasyonSepetiSayilari } from '../stok/disari.ts';
 
+// Terminalin tezgâh şeridi (4399): okuma ve çizim tezgâh bağlantısı modülündedir.
+export { TezgahSeridi } from '../tezgah-baglantisi/disari.ts';
+
 // Arkon'un "sunucu adresi"; gerçek bir yol değildir, yalnız bu katman tanır.
 export const SANAL_SUNUCU = '/arkon-tmi';
 // Sunucunun parça sınırının altında kalır (paylasilan/sozlesme/arkon.ts DOSYA_PARCASI).
