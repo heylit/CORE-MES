@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { HazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
@@ -9,7 +10,9 @@ import { KarmaGorunum, SERIT_KARTI, type KarmaOzellikleri } from './KarmaGorunum
 import { modelKur, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
 
-beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+vi.mock('../../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
+
+beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); vi.mocked(csvIndir).mockClear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 // Örnek çalışma uydurmadır: ORN-2 (geç; 2.20 süren iş tezgâh 3'te, 2.30 fason, 2.40 tezgâh 5) ve ORN-3 (riskli; 3.10 tezgâh 1, 3.20 tezgâh 4).
@@ -136,5 +139,25 @@ describe('Kokpit Tezgâhlar Tablo · Kanban (4395 D2)', () => {
     expect(satirAdlari().at(-1)).toBe('Örnek CNC Torna 2');
     fireEvent.click(screen.getByRole('button', { name: 'İşler (plan sırasıyla) sütunu' }));
     expect(screen.queryByRole('menuitem', { name: /süz/i })).toBeNull();
+  });
+
+  it('7 gün yük sütununa göre sıralanır: en dolu tezgâh başta, yükü bilinmeyen sonda', () => {
+    const m = kur();
+    // Tezgâh 5'in açık saati yok: yükü bilinmez (null).
+    ciz({ ...m, acik: { ...m.acik, '5': [] } });
+    fireEvent.click(screen.getByRole('button', { name: '7 gün yük sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Azalan sırala' }));
+    const adlar = satirAdlari();
+    expect(adlar[0]).toBe('Örnek CNC Torna 1');
+    expect(adlar.indexOf('Örnek Koordinat Ölçüm')).toBeGreaterThan(adlar.indexOf('Örnek Dik İşlem 2'));
+  });
+
+  it('CSV tablo sütunlarını aktarır; iş şeridi girmez', () => {
+    ciz(kur());
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    const [ad, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]!;
+    expect(ad).toBe('kokpit-karma-tezgah');
+    expect(basliklar).toEqual(['Tezgâh', 'Şu an', '7 gün yük', 'İş']);
+    expect(satirlar.find((r) => r[0] === 'Örnek CNC Torna 1')).toEqual(['Örnek CNC Torna 1', 'Boşta', '%2', 1]);
   });
 });
