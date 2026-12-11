@@ -34,7 +34,7 @@ import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorg
 import { adimRotaYerleri } from './rota-yeri.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
-import { elleKanalindaMi, elleMalzemeYokGec } from '../../uretim-emirleri/disari.ts';
+import { elleKanalindaMi, malzemeYokGec, terminalMalzemeYokGecer } from '../../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
@@ -510,7 +510,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
 
 // Karar 110 b: adımın girdisi istasyonda bir adetlik yokken iş yine başlar. Eksik, başlatmayla aynı işlemde istasyona açılan malzeme
 // isteğiyle iz bırakır (Hazırlık'ta depo karşılar ya da iptal eder); stok burada yazılmaz. Kart 3340: girdi istasyona gelmeden
-// sayım yazılmaz, stok eksiye inmez.
+// sayım yazılmaz, stok eksiye inmez; 4390: terminalin "Malzeme istasyonda yok" satırı Uyarır iken sayım istasyonda eksiye düşer.
 baslatmaDenetle(async (db, o) => {
   const emir = await uretimEmriOzeti(db, o.uretimEmriId);
   if (!emir) return null;
@@ -518,7 +518,7 @@ baslatmaDenetle(async (db, o) => {
   if (eksikler.length === 0) return null;
   const adlar = eksikler.map((e) => `${e.kod ?? e.ad ?? `#${e.malzemeId}`}${e.istek === null ? '' : ` (istek ${e.istek.no})`}`);
   const kapali = (await sistemAyariOku(db, 'uretim-emirleri.terminal-otomatik-malzeme-istegi')) === false;
-  return { uyari: baslatmaEksikUyarisi(adlar, kapali && eksikler.some((e) => e.istek === null)) };
+  return { uyari: baslatmaEksikUyarisi(adlar, kapali && eksikler.some((e) => e.istek === null), await terminalMalzemeYokGecer(db)) };
 });
 
 // 3337-2 a: kartla ya da gerekçeyle ilk başlatma iz bırakır (kart listesinde "Sahada" ve "Gerekçeli"). Kart birleştiyse etkin kartı sayılır.
@@ -1395,11 +1395,13 @@ async function girdiStokUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: num
     if (kaynaklar.every((k) => binde(k.serbest) <= 0n)) yok.push(ad);
     else if (!kaynaklar.some((k) => k.konumId === konumId && binde(k.serbest) > 0n)) teslimsiz.push(ad);
   }
-  // 562 2 b: istasyona teslim edilmemiş girdi depodan düşülmez; kart 3340: sayım yazılmaz. Operatör bunu başlatmada ve sayımda görür.
+  // 562 2 b: istasyona teslim edilmemiş girdi depodan düşülmez; kart 3340: sayım yazılmaz (4390: terminal satırı Uyarır iken istasyonda
+  // eksiye düşer). Operatör bunu başlatmada ve sayımda görür.
+  const eksiye = yok.length + teslimsiz.length > 0 && await terminalMalzemeYokGecer(db);
   const uyarilar = [
     ...(await tasinanTeslimUyarisi(db, emir.malzemeNo, bilgi, g.uretimEmriId, g.isEmriId, konumId)),
-    ...(yok.length === 0 ? [] : [`OP ${String(bilgi.opNo)}: girdi stokta yok (${yok.join(', ')}); malzeme istasyona gelmeden sayım yazılmaz. Malzemeyi istasyona teslim ettirin.`]),
-    ...(teslimsiz.length === 0 ? [] : [`OP ${String(bilgi.opNo)}: girdi istasyona teslim edilmedi (${teslimsiz.join(', ')}); sayım depodan düşmez; teslim alınmadan sayım yazılmaz. Malzemeyi teslim alın.`]),
+    ...(yok.length === 0 ? [] : [`OP ${String(bilgi.opNo)}: girdi stokta yok (${yok.join(', ')}); ${eksiye ? 'malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer' : 'malzeme istasyona gelmeden sayım yazılmaz'}. Malzemeyi istasyona teslim ettirin.`]),
+    ...(teslimsiz.length === 0 ? [] : [`OP ${String(bilgi.opNo)}: girdi istasyona teslim edilmedi (${teslimsiz.join(', ')}); sayım depodan düşmez; ${eksiye ? 'teslim alınmadan sayılırsa istasyonda eksiye düşer' : 'teslim alınmadan sayım yazılmaz'}. Malzemeyi teslim alın.`]),
   ];
   return uyarilar.length === 0 ? null : uyarilar.join(' ');
 }
@@ -1520,11 +1522,11 @@ async function eksikGirdiReddi(db: Db, y: UretimYazimi, malzemeId: number, statu
 // Kart "a" (4275 D2c, Risk D2c R1; kullanıcı 08.12 07:35: önceki adımın parçası da aynı kural): elle girişte Uyarıyla geçilen eksik girdi
 // (hammadde ya da önceki adımın statülü parçası) istasyonda kendi statüsünde partisiz eksiye düşer (onaylı eksi, kişi sayan). Eksi bakiye
 // stok iş kutusunda kalır; parti sonradan insanca bağlanır (otomatik kapama yok). Onaysız istekte de yazılır: giriş 409 ile bütün işlemi
-// geri alır. Bağlam dışında (terminal, SmartES) false: ret sürer.
+// geri alır. 4390: Üretim Terminali'nde terminal satırı Uyarır iken aynı yol yürür. Öteki yollarda (SmartES, tezgâh) false: ret sürer.
 async function elleEksiyeDus(
   db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire', ilkAdim: boolean,
 ): Promise<boolean> {
-  if (!(await elleEksigiGec(db, malzemeId, eksik, ilkAdim))) return false;
+  if (!(await eksikGirdiyiGec(db, y, malzemeId, eksik, ilkAdim, cikisNedeni === 'fire' ? 'hurda' : 'sayim'))) return false;
   await sorgular.hareketYaz(db, hareket({
     tur: 'cikis', malzemeId, miktar: bindenMetin(eksik), kisiId: y.kisiId, partiId: null, partiSecimi: null, kaynakKonumId: y.konumId, kaynakStatuId: statuId,
     kaynakKaliteDurumu: 'serbest', onayliEksi: true, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
@@ -1533,11 +1535,13 @@ async function elleEksiyeDus(
   await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -eksik });
   return true;
 }
-async function elleEksigiGec(db: Db, malzemeId: number, eksik: bigint, ilkAdim: boolean): Promise<boolean> {
-  if (!elleKanalindaMi(db)) return false;
+// Elle girişte engel listeye girer; terminalde iz aynı işlemde yazılır ve operatöre sayım cevabında uyarı döner (sayım durmaz).
+async function eksikGirdiyiGec(db: Db, y: UretimYazimi, malzemeId: number, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda'): Promise<boolean> {
   const kart = await malzemeOzeti(db, malzemeId);
-  const ne = ilkAdim ? 'Hammadde' : 'Önceki adımın parçası';
-  return elleMalzemeYokGec(db, `${ne} (${kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`}) istasyonda ${bindenMetin(eksik)} eksik; istasyonda eksiye düşer.`);
+  const girdi = `${ilkAdim ? 'Hammadde' : 'Önceki adımın parçası'} (${kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`}) istasyonda ${bindenMetin(eksik)} eksik`;
+  const gecis = await malzemeYokGec(db, `${girdi}; istasyonda eksiye düşer.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem });
+  if (gecis === 'terminal') y.uyarilar?.add(`${girdi}; eksiye düştü, stok düzeltecek.`);
+  return gecis !== null;
 }
 
 // ---- 4235 (2522 a): doğrusal rotada elle verilen taşınanın havuz hesabı ---------------------------------------------------------------
@@ -1750,10 +1754,11 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       pay(cevirmePayi, a.partiId, a.miktar);
       cevrilen += a.miktar;
     }
-    // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) hammadde ya da
-    // önceki adımın parçası istasyonda kendi statüsünde partisiz eksiden çevrilir.
+    // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve terminalde
+    // Uyarır'da (4390) hammadde ya da önceki adımın parçası, bütün adaylar (öncülün istasyonu dahil) düşüldükten sonra kalan kadar,
+    // istasyonda kendi statüsünde partisiz eksiden çevrilir.
     const eksik = c.miktar - cevrilen;
-    if (eksik > 0n && await elleEksigiGec(db, c.malzemeId, eksik, c.tasinan !== true)) {
+    if (eksik > 0n && await eksikGirdiyiGec(db, y, c.malzemeId, eksik, c.tasinan !== true, 'sayim')) {
       giren = await statuTasi(db, y.kisiId, {
         malzemeId: c.malzemeId, partiId: null, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
         kaynakKalite: 'serbest', hedefKalite: kalite, miktar: eksik, aciklama: y.aciklama, uretimEmriId: y.uretimEmriId,

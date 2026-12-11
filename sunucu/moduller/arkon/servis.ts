@@ -47,7 +47,7 @@ import { depoDolulugu, eksikDosyalar as kisininEksikDosyalari, modulDeposuTutama
 import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
-  acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar,
+  acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
   calismaDevral, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
@@ -1483,7 +1483,8 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
   }
   // Bitmiş emre yeniden gelen bitirme (Arkon ekranı sonucu yeniden gönderir): yapılacak değişiklik yoktur, ret değildir.
   if (komut.komut === 'bitir' && emir.durum === 'bitti') return { sonuc: 'eslenemedi', neden: BITMIS_BITIR };
-  const sonuc = await kayitNoktasi(db, is);
+  // 4390 (Risk k2): Üretim Terminali operatör kaynağıdır; "Malzeme istasyonda yok" Uyarır yalnız bu kaynakta geçer, uyarı operatöre döner.
+  const sonuc = await kayitNoktasi(db, () => operatorTerminaliyle(db, is));
   if (sonuc.tamam) {
     // Sayım stoktan malzeme düşemeyecekse operatör başlatırken (girdisiz rota ya da stokta olmayan girdi) ve sayarken (stokta yok) görür.
     if (komut.komut === 'basla-ya-da-devam' || komut.komut === 'saglam') {
