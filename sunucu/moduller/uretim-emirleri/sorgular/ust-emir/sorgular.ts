@@ -534,6 +534,25 @@ export function satirlarinAcikAdetleri(db: Db, satirIdleri: readonly number[]): 
     [[...new Set(satirIdleri)]]);
 }
 
+// 4370: kaleme bağlı adet (T); gelir, plan payı ve açılış uyarısı aynı ölçüyü okur. İptal, telafi (hurdanın yerini tutar) ve rework (aynı parçayı
+// yeniden işler) sayılmaz; taslak sayılır (gelire pay veren kümeyle aynı). Bölünen emrin üst kaydı 0 adetle girer, partiler sayılır.
+export function satirlarinGelirAdetleri(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; adet: string }[]> {
+  return db.sorgu(
+    `SELECT siparis_satiri_id AS "satirId", sum(adet)::text AS adet FROM uretim_emri
+      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' AND emir_turu NOT IN ('telafi', 'rework') GROUP BY siparis_satiri_id`,
+    [[...new Set(satirIdleri)]]);
+}
+
+// 4370 (Risk k2): gelir payı emir başına dağıtılır; küme satirlarinGelirAdetleri ile aynıdır.
+export function satirlarinGelirEmirleri(
+  db: Db, satirIdleri: readonly number[],
+): Promise<{ satirId: number; emirId: number; durum: string; adet: string; baslama: string | null; bitis: string | null }[]> {
+  return db.sorgu(
+    `SELECT siparis_satiri_id AS "satirId", id AS "emirId", durum, adet::text AS adet, baslama::text AS baslama, bitis::text AS bitis FROM uretim_emri
+      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' AND emir_turu NOT IN ('telafi', 'rework') ORDER BY siparis_satiri_id, id`,
+    [[...new Set(satirIdleri)]]);
+}
+
 export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id: number; emirNo: string }[]> {
   return db.sorgu(`SELECT id, emir_no AS "emirNo" FROM uretim_emri WHERE id = ANY($1::int[])`, [[...idler]]);
 }

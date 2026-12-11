@@ -268,12 +268,49 @@ export function gostergeler(
 }
 
 // fatura: payın siparişinin faturalanan oranı ve o kısmın ortalama fatura kuru (faturaDurumu); faturası yoksa null.
-export interface GelirPayi { adet: number; birimFiyat: number | null; kur: number | null; iptal: boolean; fatura: FaturaDurumu | null }
+// kalemPayi: emrin gelire giren adedi (kalemGelirPaylari); yoksa adet olduğu gibi gelire girer (eski davranış).
+export interface GelirPayi {
+  adet: number; birimFiyat: number | null; kur: number | null; iptal: boolean; fatura: FaturaDurumu | null; kalemPayi?: number | null;
+}
 export interface FaturaDurumu { oran: number; kur: number }
 // kurFarki: faturalanan kısmın bugünün kuruyla değeri eksi fatura kuruyla değeri (1398 a); gelire eklenmez, ayrı satırdır.
 export interface ProjeGeliri { gelir: number | null; kurFarki: number | null }
 
-// PM-36 (226 a, 225, 1398 a): proje geliri = emir adedi x bağlı sipariş satırının birim fiyatı; siparişin faturalanan oranı fatura kuruyla,
+// PM-36a (kullanıcı kararı 10.12, dağıtım Soru Merkezi a 11.12, 4370): proje geliri kalem adedini aşmaz. Kaleme bağlı emirlerin (iptal, telafi, rework hariç; bütün
+// projelerden) gelire giren adedi kalem miktarından (M) en ilerideki emirden başlayarak dağıtılır: biten (önce biten), başlamış (önce
+// başlayan), planlı, taslak; eşitte önce açılan. Bitmiş emrin payı sonradan biten emirle kaymaz (Risk k1). Fazla, en geride kalan emirdedir (henüz üretilmemiş ya da sonradan açılmış olan): onayın açtığı dokunulmamış taslak üretilen emrin
+// gelirini bölmez. Toplam M'yi aşmaz; fazla gelir değildir, stokta kalır. Miktarı bilinmeyen (0 ya da boş) kalemde sınır yoktur.
+const GELIR_SIRASI: Readonly<Record<string, number>> = { bitti: 0, basladi: 1, planli: 2, taslak: 3 };
+export interface KalemEmri { emirId: number; durum: string; adet: number; baslama?: string | null; bitis?: string | null }
+export function kalemGelirPaylari(miktar: number, emirler: readonly KalemEmri[]): Map<number, number> {
+  const sonuc = new Map(emirler.map((e) => [e.emirId, e.adet]));
+  if (!(miktar > 0)) return sonuc;
+  let kalan = miktar;
+  const sira = (d: string): number => GELIR_SIRASI[d] ?? 1;
+  // Zaman sayıya çevrilip karşılaştırılır (metin sırası kesir ve ofsette yanılır); boşu en sona.
+  const an = (e: KalemEmri): number => {
+    const z = e.durum === 'bitti' ? e.bitis : e.durum === 'basladi' ? e.baslama : null;
+    const n = z == null ? Number.NaN : Date.parse(z);
+    return Number.isNaN(n) ? Number.POSITIVE_INFINITY : n;
+  };
+  for (const e of [...emirler].sort((a, b) => sira(a.durum) - sira(b.durum) || (an(a) === an(b) ? 0 : an(a) < an(b) ? -1 : 1) || a.emirId - b.emirId)) {
+    const pay = Math.max(0, Math.min(e.adet, kalan));
+    sonuc.set(e.emirId, pay);
+    kalan -= pay;
+  }
+  return sonuc;
+}
+export function gelirAdedi(p: Pick<GelirPayi, 'adet' | 'kalemPayi'>): number {
+  return p.kalemPayi ?? p.adet;
+}
+// Projenin kalemden fazla adedi: kendi emirlerinin adedi eksi gelire giren adedi; iptal sipariş ve fazlasız durumda null (sıfır yazılmaz).
+export function kalemdenFazlaAdet(paylar: readonly Pick<GelirPayi, 'adet' | 'kalemPayi' | 'iptal'>[]): number | null {
+  const f = paylar.reduce((t, p) => (p.iptal ? t : t + p.adet - gelirAdedi(p)), 0);
+  const yuvarlak = Math.round(f * 1000) / 1000;
+  return yuvarlak > 0 ? yuvarlak : null;
+}
+
+// PM-36 (226 a, 225, 1398 a; PM-36a ile adet kalemle sınırlı): proje geliri = emir adedi x bağlı sipariş satırının birim fiyatı; siparişin faturalanan oranı fatura kuruyla,
 // kalanı bugünün kuruyla TRY'ye çevrilir. Bugünün kuru bütün tutara uygulanırsa TL değer kaybettikçe döviz satışlı projenin katkısı
 // kendiliğinden artardı. Aynı siparişin projeleri yalnız kendi emirlerinin payını alır (#9). İptal siparişin satırı gelir değildir (#38).
 // Satıra bağlı emir yoksa, bir payın fiyatı ya da kuru bilinmiyorsa gelir de kur farkı da bilinmez.
@@ -284,7 +321,7 @@ export function projeGeliri(paylar: readonly GelirPayi[]): ProjeGeliri {
   for (const p of paylar) {
     if (p.iptal) continue;
     if (p.birimFiyat === null || p.kur === null) return { gelir: null, kurFarki: null };
-    const doviz = p.adet * p.birimFiyat;
+    const doviz = gelirAdedi(p) * p.birimFiyat;
     const oran = p.fatura?.oran ?? 0;
     const faturaKuru = p.fatura?.kur ?? p.kur;
     gelir += doviz * oran * faturaKuru + doviz * (1 - oran) * p.kur;

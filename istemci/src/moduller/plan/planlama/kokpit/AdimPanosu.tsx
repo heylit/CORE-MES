@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
-import { adimKimligi, adimPaylari, durumYazisi, payIlerlemeYazisi, payNedeni, payYazisi, sureYaz, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
+import { adimKimligi, adimPaylari, aqlYazisi, durumYazisi, payIlerlemeYazisi, payNedeni, payYazisi, sureYaz, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { HazirlikAyrintisi, HazirlikCipi } from './HazirlikPanosu.tsx';
 import { isHazirligi, useHazirlik } from './hazirlik.ts';
 import { ilerlemeOzeti, komsuOzeti, tezgahSecenekleri, type AdimSayimi, type TasimaTahmini } from './pano.ts';
@@ -70,6 +70,8 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
   const secenek = tezgahSecenekleri(m, e, x);
   const ihlal = surukle ? hedef.neden ?? hedef.tahmin.ihlal : null;
   const adi = e.adimlar.find((a) => a.id === x.id)?.ad ?? x.ad;
+  // 4367: AQL kurallı kalite adımında plan süresi numune başınadır; sayı ve sıkılık Kalite Merkezi'nden (paylarda adımınki).
+  const aql = e.adimlar.find((a) => a.id === adimId)?.aql ?? null, aqlY = aql ? aqlYazisi(aql) : null;
   const fark = surukle ? hedef.S - x.S : 0;
   // 3681: bölünmüş adımın payları (kaynak, adet, sayılan, süre) ve bölmenin nedeni; bölünemeyen adımda nedeni.
   const paylar = adimPaylari(m, adimId), bolme = paylar.length > 1;
@@ -91,8 +93,14 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <div className="tc-pyq-pano-sat" data-pano="zaman">
             <Simge ad="clock" boyut="k" />
             <span>{gunsuz(zaman(x.S))} – {saatYaz(zaman, x.C)}</span>
-            <small>{sureYaz(x.C - x.S)} · {kod(x.m)} · {e.adet} adet</small>
+            <small>{sureYaz(x.C - x.S)}{aqlY && <span data-pano-aql-ici=""> · <b data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kisa}</b></span>} · {kod(x.m)} · {e.adet} adet</small>
           </div>
+          {aqlY && (
+            <div className="tc-pyq-pano-sat" data-pano="aql-kart">
+              <Simge ad={aqlY.normal ? 'check' : 'alert'} boyut="k" />
+              <span data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kart}</span>
+            </div>
+          )}
           <div className="tc-pyq-pano-sat" data-pano="ilerleme">
             {il.oran !== null ? <span className="tc-pyq-pano-cubuk" role="img" aria-label={`İlerleme %${String(Math.round(il.oran * 100))}`}><i ref={(el) => { el?.style.setProperty('--oran', String(il.oran)); }} />{il.planOran !== null && <u ref={(el) => { el?.style.setProperty('--plan', String(il.planOran)); }} />}</span> : <span className="tc-pyq-pano-cubuk" aria-hidden="true" />}
             <span data-pano="ilerleme-yazi">{il.kisa}</span>
@@ -125,6 +133,15 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
               : <>{zaman(x.S)} – {saatYaz(zaman, x.C)} <small>({sureYaz(x.C - x.S)} · {kod(x.m)})</small></>}
           </dd>
         </div>
+        {aql && aqlY && (
+          <div data-pano="aql">
+            <dt>Muayene</dt>
+            <dd>
+              <span data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kart}</span>
+              <small>{` AQL lot kuralı${aql.mj ? ` · majör ${aql.mj.replace('.', ',')}` : ''}${aql.seviye ? ` · seviye ${aql.seviye}` : ''}: plan süresi ${String(aql.N)} adet yerine ${String(aql.n)} numune üzerinden. Sıkılık Kalite Merkezi'nin lot geçmişinden.`}</small>
+            </dd>
+          </div>
+        )}
         <div data-pano="etki">
           <dt>Etki</dt>
           <dd>
