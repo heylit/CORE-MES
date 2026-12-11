@@ -155,6 +155,8 @@ describe('plan: AQL kurallı kalite adımında süre numune başına (4367 a)', 
     // 4376 a: lot olan adet (adımın tamamı ya da payı) basamaktan, parti oranla; null basamak lot adedidir, numune adedi aşmaz.
     const tablo = planNumunesi(50, 500, BASAMAK)!;
     assert.deepEqual([250, 167, 150, 100, 13, 5, 1].map((x) => numuneliAdet(x, tablo)), [50, 50, 20, 20, 5, 5, 1]);
+    // Basamağın en az adedi o basamaktadır (kod harfi sınırı): 151 -> 50, 51 -> 20, 14 -> 13, 6 -> 5; bir eksiği önceki basamakta.
+    assert.deepEqual([151, 150, 51, 50, 14, 13, 6].map((x) => numuneliAdet(x, tablo)), [50, 20, 20, 13, 13, 5, 5]);
     assert.deepEqual([numuneliAdet(250, tablo, true), numuneliAdet(500, tablo), numuneliAdet(500, tablo, true)], [25, 50, 50]);
     // Bölünmüş parça lot, devir partisi parti: 250 adetlik parça 50 numune; ayarsız 100'lük devir partisi 10; numunesiz adım doğrusal.
     const adim = { ayarSuresiDk: '20', birimSureDk: '0.2', numune: tablo };
@@ -171,6 +173,14 @@ describe('plan: AQL pay başına tablodan, akışlı ardıl lot kararını bekle
     const paylar = cx.ops.filter((o) => o.id.startsWith('O1.10')).sort((x, y) => x.id.localeCompare(y.id));
     assert.deepEqual([...paylar.map((o) => o.adet)], [250, 250]);
     for (const p of paylar) assert.deepEqual(kosu(p), [5], p.id);
+  });
+
+  // Test bakışı: pay adedi basamağın en az adedine eşitken o basamak (151 -> 50); %100 basamaktaki pay lot adedi kadar (5 -> 5).
+  test('basamak sınırındaki pay o basamağın numunesini, %100 basamaktaki pay kendi adedini alır (151 / 344 / 5 -> 5 / 5 / 0,5 saat)', () => {
+    const { cx } = derle({ adet: 500, numune: TABLO, elleBol: { 'O1.10': [{ adet: 151, m: '100' }, { adet: 344, m: '101' }, { adet: 5, m: '102' }] } });
+    const paylar = cx.ops.filter((o) => o.id.startsWith('O1.10')).sort((x, y) => x.id.localeCompare(y.id));
+    assert.deepEqual([...paylar.map((o) => o.adet)], [151, 344, 5]);
+    assert.deepEqual(yalin(paylar.map((p) => kosu(p))), [[5], [5], [0.5]]);
   });
 
   test('bölünmeyen adım adımın numunesini kullanır (500 -> 50, 5 saat); devir partisi oranla kalır', () => {
