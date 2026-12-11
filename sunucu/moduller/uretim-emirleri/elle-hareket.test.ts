@@ -20,7 +20,7 @@ import { elleIlkParcaCozucusu, emirBaslat, planAyrimiCozucusu, sahaAtamasiCozucu
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, ELLE_FASON,
-  ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI, elleGirenAsimi,
+  ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI, elleGirenAsimi, elleTersSira,
 } from './elle-hareket-kurallar.ts';
 import { adimCalismaSahibi, kayitEkle } from './sorgular.ts';
 import { ADIM_BASLAMIS, ELLE_KAYNAK, KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI, SMARTES_URETIMI, TERMINAL_KAYNAK, elleAralikCakismasi, sahipReddiMetni } from './kurallar.ts';
@@ -555,6 +555,55 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [kapali.id]);
     const c2 = await istek<{ emirler: { id: number }[] }>('planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler');
     assert.deepEqual(c2.govde.emirler.filter((x) => x.id === kapali.id || x.id === taslak.id), []);
+  });
+
+  test('4394: seçenekler emir adedini, sipariş satırını (yalnız sipariş okuyana) ve adımın giren/gireni taşır; düzeltme kalanı artırır; ters sıra iletisi; giren elle sınırıyla aynı', async () => {
+    type Secenek = { emirler: { id: number; adet: number; siparis: { no: string; satirNo: number; adet: string } | null; adimlar: { id: number; opNo: number; giren: number; girilen: number }[] }[] };
+    const secenek = async (id: number, ad = 'planlama') => {
+      const c = await istek<Secenek>(ad, 'GET', '/adimli-emirler/elle-hareket/secenekler');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.emirler.find((e) => e.id === id);
+    };
+    const adimAdet = (e: Secenek['emirler'][number] | undefined, opNo: number) => {
+      const a = e?.adimlar.find((x) => x.opNo === opNo);
+      return a === undefined ? undefined : { giren: a.giren, girilen: a.girilen };
+    };
+    const { id } = await emirAc(50);
+    const siparisId = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('SP-ORN-4394', 'onayli', $1, current_date, current_date + 30, 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]))!.id;
+    const satirId = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 2, $2, 120, 5) RETURNING id', [siparisId, urunNo]))!.id;
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [id, satirId]);
+
+    const e = await secenek(id);
+    assert.equal(e?.adet, 50);
+    assert.deepEqual(e?.siparis === null || e?.siparis === undefined ? e?.siparis : { ...e.siparis, adet: Number(e.siparis.adet) }, { no: 'SP-ORN-4394', satirNo: 2, adet: 120 });
+    assert.deepEqual([adimAdet(e, 10), adimAdet(e, 20)], [{ giren: 50, girilen: 0 }, { giren: 0, girilen: 0 }], 'ilk adıma emir adedi girer; önceki adım sayılmadan sonrakine 0');
+    // Risk k1: üretim ekleyebilen ama siparişi okuyamayan (üretim müdürü) sipariş satırını görmez, emir adedini görür.
+    const mudur = await secenek(id, 'uretimmuduru');
+    assert.deepEqual([mudur?.adet, mudur?.siparis], [50, null]);
+    const siparissiz = await emirAc(7);
+    assert.deepEqual([(await secenek(siparissiz.id))?.siparis, (await secenek(siparissiz.id))?.adet], [null, 7]);
+
+    const adimlar = (await ayrinti(id)).isEmirleri;
+    const [a1, a2, a3] = [10, 20, 30].map((n) => adimlar.find((a) => a.opNo === n)!.id);
+    // Madde 3: önceki adım parça vermeden giriş sıra iletisiyle reddedilir (aşım iletisi değil).
+    const ters = await gir(id, govde(a3!, { saglam: 1, hurda: 0, hurdaNedeniId: null }));
+    assert.deepEqual([ters.durum, ters.govde.mesaj], [409, elleTersSira(20)]);
+
+    assert.equal((await gir(id, govde(a1!, { saglam: 30, hurda: 2 }))).durum, 200);
+    assert.deepEqual([adimAdet(await secenek(id), 10), adimAdet(await secenek(id), 20)], [{ giren: 50, girilen: 32 }, { giren: 30, girilen: 0 }]);
+    // Test 1: düzeltme (-5) kalanı geri artırır, sonraki adımın gireni düşer.
+    const saglam = (await sayimlar(a1!)).find((x) => x.tur === 'saglam')!;
+    assert.equal((await duzelt(id, { sayimId: saglam.id, adet: 25, hurdaNedeniId: null, neden: 'ORN- sayım hatası' })).durum, 200);
+    const sonra = await secenek(id);
+    assert.deepEqual([adimAdet(sonra, 10), adimAdet(sonra, 20)], [{ giren: 50, girilen: 27 }, { giren: 25, girilen: 0 }]);
+    // Risk k3: seçenekteki kalan elle girişin sınırıdır: kalan + 1 aşım, kalan girer.
+    const kalan = adimAdet(sonra, 20)!.giren - adimAdet(sonra, 20)!.girilen;
+    const asan = await gir(id, govde(a2!, { saglam: kalan + 1, hurda: 0, hurdaNedeniId: null }));
+    assert.deepEqual([asan.durum, asan.govde.mesaj], [409, elleGirenAsimi(kalan)]);
+    assert.equal((await gir(id, govde(a2!, { saglam: kalan, hurda: 0, hurdaNedeniId: null }))).durum, 200);
   });
 
   test('defter yalnız eklenir: satır değiştirilemez', async () => {

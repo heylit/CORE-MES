@@ -12,6 +12,7 @@ import {
   DurumKutusu, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, tabloCsvSatirlari, Yenile, useBildirim, useHucreDuzeni, useTelefon,
   type DuzenSutunu, type RozetTonu, type Sutun, type TabloGrubu,
 } from '../../ortak/arayuz/index.ts';
+import { sayiYaz } from '../../ortak/arayuz/durum.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -140,6 +141,13 @@ function Ayrinti({ s }: { s: UretimAkisiSatiri }) {
     </>
   );
 }
+
+type ElleEmri = ElleHareketSecenekleri['emirler'][number];
+type ElleAdimi = ElleEmri['adimlar'][number];
+
+// 4394: adımın kalanı (giren - girilen); giren elle girişin aşım sınırıyla aynı hesaptır (sunucu). Önceki adım parça vermediyse giren 0.
+const adimKalani = (a: ElleAdimi | undefined): { giren: number; girilen: number; kalan: number } | null =>
+  (a === undefined ? null : { giren: a.giren, girilen: a.girilen, kalan: Math.max(a.giren - a.girilen, 0) });
 
 export function UretimAkisi({ ara }: { ara: string }) {
   const [aralik, setAralik] = useState<UretimAkisiAraligi>('24s');
@@ -518,6 +526,37 @@ export function UretimAkisi({ ara }: { ara: string }) {
       return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
     } };
   });
+  // 4394 (kart "b": adetler tablo sütunu): taslak varken Adım'dan sonra Kalan (yazılacak Sağlam'ın sınırı), Hurda'dan sonra Sipariş adedi ve
+  // Emir adedi. Yazılmış ve düzeltme satırında boştur (akış satırı adet taşımaz).
+  const taslakAdetleri = (r: UretimAkisiSatiri): { e: ElleEmri | undefined; a: ElleAdimi | undefined } | null => {
+    const t = taslakBul(r.id);
+    if (t === undefined || t.duzelt !== undefined) return null;
+    return { e: emirBul(t.d.emir), a: adimBul(t.d.emir, t.d.adim) };
+  };
+  const siparisSutunu: Sutun<UretimAkisiSatiri> = {
+    anahtar: 'siparisAdedi', baslik: 'Sipariş adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    hucre: (r) => {
+      const e = taslakAdetleri(r)?.e;
+      if (e === undefined) return null;
+      if (e.siparis === null) return <span className="tc-ua-ipucu-hucre">Siparişsiz</span>;
+      return <span title={`Sipariş ${e.siparis.no} / satır ${String(e.siparis.satirNo)}`}>{sayiYaz(Number(e.siparis.adet))}</span>;
+    },
+  };
+  const emirAdediSutunu: Sutun<UretimAkisiSatiri> = {
+    anahtar: 'emirAdedi', baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    hucre: (r) => taslakAdetleri(r)?.e?.adet ?? null,
+  };
+  const kalanSutunu: Sutun<UretimAkisiSatiri> = {
+    anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    hucre: (r) => {
+      const k = adimKalani(taslakAdetleri(r)?.a);
+      if (k === null) return null;
+      if (k.giren === 0) return <span className="tc-ua-ipucu-hucre" data-bos="">Önceki adım parça vermedi</span>;
+      return <span title={`Giren ${String(k.giren)} · girilen ${String(k.girilen)}`}>{k.kalan}</span>;
+    },
+  };
+  const adetliSutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? sutunlar : sutunlar.flatMap((x) =>
+    (x.anahtar === 'adim' ? [x, kalanSutunu] : x.anahtar === 'hurda' ? [x, siparisSutunu, emirAdediSutunu] : [x]));
   const girisDugmeleri = !girebilir ? null : !taslakVar
     ? <Dugme tur="birincil" simge="plus" onClick={() => { ekle(); }}>Üretim ekle</Dugme>
     : (
@@ -589,7 +628,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Giriş adımı başlatır; adım giren adede ulaşınca biter. Saat boşsa giriş bugüne, yalnız tarih yazılırsa o günün sonuna yazılır. Adetler sonradan satırın Düzelt'iyle düzeltilir.</p>}
           <div className="tc-ua-liste">
-            <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
+            <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={adetliSutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.engeller ? 'uyari' : taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
               izgara={{ anahtar: IZGARA, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
                 sol: girisKipi ? null : cipler, sag: <>{csvDugmesi}{girisDugmeleri}</>, gorunum: { anahtar: IZGARA },

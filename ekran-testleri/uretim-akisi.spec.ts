@@ -309,7 +309,9 @@ const hucreYaz = async (page: Page, deger: string, tus: string): Promise<void> =
   await page.keyboard.press(tus);
 };
 const SECENEKLER = {
-  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: 4, makineler: [{ id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN-TAŞ-1' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN-TAŞ-2' }], operatorIdleri: [2] }] }],
+  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adet: 50, siparis: { no: 'SP-ORN-0007', satirNo: 1, adet: '120' }, adimlar: [
+    { id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: 4, makineler: [{ id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN-TAŞ-1' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN-TAŞ-2' }], operatorIdleri: [2], giren: 40, girilen: 8 },
+  ] }],
   operatorler: [{ id: 2, ad: 'ORN Operatör' }],
   hurdaNedenleri: [{ id: 5, ad: 'ORN Çapak' }],
 };
@@ -343,6 +345,16 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
   await expect(page.getByText('1 taslak', { exact: true })).toBeVisible();
   // Adım seçilince atanmış makinesi görünür; dokunulmazsa gövdede boş gider (sunucu atanmış makineyle başlatır).
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-1' })).toBeVisible();
+  // 4394 (kart "b"): adetler taslak satırında kendi sütunlarında: siparişin satır miktarı, emir adedi ve adımın kalanı (giren - girilen).
+  await expect(tablo.getByTitle('Sipariş SP-ORN-0007 / satır 1')).toHaveText('120');
+  await expect(tablo.getByTitle('Giren 40 · girilen 8')).toHaveText('32');
+  if (!telefon) {
+    const adlar = (await tablo.getByRole('columnheader').allInnerTexts()).map((b) => b.trim());
+    expect(adlar.indexOf('Kalan')).toBe(adlar.indexOf('Adım') + 1);
+    expect(adlar.slice(adlar.indexOf('Hurda') + 1, adlar.indexOf('Hurda') + 3)).toEqual(['Sipariş adedi', 'Emir adedi']);
+    const emirAdedi = adlar.indexOf('Emir adedi');
+    await expect(tablo.locator('tbody tr').first().locator('td').nth(emirAdedi)).toHaveText('50');
+  }
   // Giriş kipi: telefonda yalnız taslak kartı; geniş ekranda kayıtlar taslağın altında kalır.
   await expect(tablo.getByText('ORN bu emir SmartES üretimidir')).toHaveCount(telefon ? 0 : 1);
   // Kaydetmeden önce not (4275): giriş adımı başlatır, giren adede ulaşınca biter; saat boş ya da yalnız tarih olabilir.
@@ -544,10 +556,12 @@ test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay e
 // istasyonunda çalışabilen operatörlerdir; tek adımlı emirde adım, tek adaylı adımda Üreten kendiliğinden seçilir.
 const SECENEKLER_4270 = {
   emirler: [
-    { id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: null, makineler: [{ id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN-TAŞ-1' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN-TAŞ-2' }], operatorIdleri: [2] }] },
-    { id: 8, no: 'ORN-UE-8', parca: 'ORN Mil', adimlar: [
-      { id: 41, opNo: 10, ad: 'ORN Tornalama', makineId: null, makineler: [{ id: 9, kod: 'ORN-TRN-1', ad: 'ORN-TRN-1' }], operatorIdleri: [2, 3] },
-      { id: 42, opNo: 20, ad: 'ORN Frezeleme', makineId: null, makineler: [{ id: 10, kod: 'ORN-FRZ-1', ad: 'ORN-FRZ-1' }], operatorIdleri: [3] },
+    { id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adet: 10, siparis: null, adimlar: [
+      { id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: null, makineler: [{ id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN-TAŞ-1' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN-TAŞ-2' }], operatorIdleri: [2], giren: 10, girilen: 0 },
+    ] },
+    { id: 8, no: 'ORN-UE-8', parca: 'ORN Mil', adet: 5, siparis: null, adimlar: [
+      { id: 41, opNo: 10, ad: 'ORN Tornalama', makineId: null, makineler: [{ id: 9, kod: 'ORN-TRN-1', ad: 'ORN-TRN-1' }], operatorIdleri: [2, 3], giren: 5, girilen: 0 },
+      { id: 42, opNo: 20, ad: 'ORN Frezeleme', makineId: null, makineler: [{ id: 10, kod: 'ORN-FRZ-1', ad: 'ORN-FRZ-1' }], operatorIdleri: [3], giren: 0, girilen: 0 },
     ] },
   ],
   operatorler: [{ id: 2, ad: 'ORN Operatör' }, { id: 3, ad: 'ORN Operatör İki' }, { id: 5, ad: 'ORN Başka Merkez' }],
@@ -580,6 +594,9 @@ test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun,
   await expect(kutu).toHaveCount(1);
   expect(await basliklar()).toEqual(['—', 'OP 10 ORN Tornalama', 'OP 20 ORN Frezeleme']);
   await hucreYaz(page, 'OP 20 ORN Frezeleme', 'Tab');
+  // 4394: siparişsiz emir ve önceki adımı parça vermemiş adım adet sütunlarında yazıyla.
+  await expect(tablo.getByText('Siparişsiz', { exact: true })).toBeVisible();
+  await expect(tablo.getByText('Önceki adım parça vermedi', { exact: true })).toBeVisible();
   // Makine: adımın istasyonundaki makineler.
   expect(await basliklar()).toEqual(['—', 'ORN-FRZ-1']);
   await page.keyboard.press('Tab');
