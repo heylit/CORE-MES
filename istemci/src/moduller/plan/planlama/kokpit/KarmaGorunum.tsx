@@ -3,7 +3,7 @@ import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } fro
 import { HazirlikCipi } from './HazirlikPanosu.tsx';
 import { isHazirligi, useHazirlik } from './hazirlik.ts';
 import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
-import { ARALIKLAR, ARALIK_ANAHTARI, ASAMALAR, ASAMA_ADI, aralikCoz, cizgiler, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, type IsAsamasi, type IsSatiri, type KarmaSatiri, type KarmaTuru, type SeritTuru } from './is-gorunumu.ts';
+import { ARALIKLAR, ARALIK_ANAHTARI, ASAMALAR, ASAMA_ADI, aralikCoz, cizgiler, emirSatirlari, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, type IsAsamasi, type IsSatiri, type KarmaSatiri, type KarmaTuru, type SeritTuru } from './is-gorunumu.ts';
 import { ortadanKisalt, type EmirBilgisi } from './plan-sirasi.ts';
 import { SU_AN_ADI, tarihSaat, type SuAn } from './tablo.ts';
 import type { SiraKarti } from './yerlestirme.ts';
@@ -32,32 +32,20 @@ const ASAMA_SIMGE: Readonly<Record<IsAsamasi, 'clock' | 'list' | 'play' | 'truck
 const SU_AN_TONU: Readonly<Record<SuAn, RozetTonu>> = { durus: 'hata', calisiyor: 'bilgi', bosta: 'pasif' };
 // Şeritte en çok bu kadar kart; kalanı "+N iş daha" (çok tezgâh ve işte çizim hafif kalsın).
 export const SERIT_KARTI = 40;
+// Durum sütununda sıralama: önce geç, sonra riskli, plansız, zamanında.
+const DURUM_SIRASI: Readonly<Record<EmirDurumu, number>> = { gec: 0, risk: 1, plansiz: 2, iyi: 3 };
 const MOD_ADI: Readonly<Record<SeritTuru, string>> = { kart: 'tablo ve kanban', zaman: 'tablo ve Gantt' };
 
 export function KarmaGorunum(o: KarmaOzellikleri) {
   const ad = o.tur === 'tezgah' ? 'Tezgâhlar' : 'Siparişler';
   return (
     <section className="tc-pyq-bolum tc-pyq-km" aria-label={`${ad}: ${MOD_ADI[o.serit]}`} data-serit={o.serit}>
-      {o.tur === 'tezgah' ? <TezgahKarma o={o} /> : <Kabuk o={o} />}
+      <TabloKarma o={o} />
     </section>
   );
 }
 
-// Henüz gelmeyen mod (Tablo · Gantt şeridi ve Siparişler sonraki dilimlerde): boş tablo ve yönlendirme.
-function Kabuk({ o }: { o: KarmaOzellikleri }) {
-  const sutunlar = useMemo((): Sutun<{ anahtar: string }>[] => [
-    { anahtar: o.tur === 'tezgah' ? 'ad' : 'emir', baslik: o.tur === 'tezgah' ? 'Tezgâh' : 'Emir', sabit: 'sol', hucre: () => null, csv: false },
-    { anahtar: 'isler', baslik: o.serit === 'zaman' ? 'Zaman çizelgesi' : 'Adımlar (rota sırasıyla)', kartTamSatir: true, csv: false, suzgecsiz: true, hucre: () => null },
-  ], [o.tur, o.serit]);
-  return (
-    <div className="tc-pyq-km-tablo">
-      <Tablo etiket={o.tur === 'tezgah' ? 'Tezgâhlar' : 'Emirler'} kip="kayit" sutunlar={sutunlar} satirlar={[]} satirAnahtari={(s) => s.anahtar}
-        bosMesaj="Bu mod hazırlanıyor; şimdilik Gantt'ı kullanın." />
-    </div>
-  );
-}
-
-function TezgahKarma({ o }: { o: KarmaOzellikleri }) {
+function TabloKarma({ o }: { o: KarmaOzellikleri }) {
   const { m } = o;
   const [aralik, setAralik] = useState<number>(() => { try { return aralikCoz(localStorage.getItem(ARALIK_ANAHTARI)); } catch { return aralikCoz(null); } });
   const aralikSec = (h: number): void => { setAralik(h); setKayma(0); try { localStorage.setItem(ARALIK_ANAHTARI, String(h)); } catch { /* yalnız bu oturumda */ } };
@@ -65,11 +53,11 @@ function TezgahKarma({ o }: { o: KarmaOzellikleri }) {
   const bas = pencereBasi(m.simdi, aralik, kayma);
   const pencere = useMemo((): Pencere => [bas, bas + aralik], [bas, aralik]);
   const isler = useMemo(() => isSatirlari(m, o.kartlar), [m, o.kartlar]);
-  const satirlar = useMemo(() => tezgahSatirlari(m, isler), [m, isler]);
-  const sutunlar = useMemo(() => tezgahSutunlari(o, pencere), [o, pencere]);
+  const satirlar = useMemo(() => (o.tur === 'tezgah' ? tezgahSatirlari(m, isler) : emirSatirlari(o.kartlar, isler)), [o.tur, o.kartlar, m, isler]);
+  const sutunlar = useMemo(() => (o.tur === 'tezgah' ? tezgahSutunlari(o, pencere) : emirSutunlari(o, pencere)), [o, pencere]);
   const izgara = useIzgaraListesi({
     anahtar: `kokpit-karma-${o.tur}-${o.serit}`, sutunlar, satirlar, degerListesi: true,
-    siraDegeri: { yuk: (s) => s.yuk ?? null, sayi: (s) => s.isler.length },
+    siraDegeri: { yuk: (s) => s.yuk ?? null, sayi: (s) => s.isler.length, termin: (s) => s.termin ?? null, durum: (s) => (s.durum ? DURUM_SIRASI[s.durum] : null) },
   });
   const say = useMemo(() => { const y = new Map<IsAsamasi, number>(); for (const s of isler) y.set(s.asama, (y.get(s.asama) ?? 0) + 1); return y; }, [isler]);
   const ust = (
@@ -94,11 +82,13 @@ function TezgahKarma({ o }: { o: KarmaOzellikleri }) {
   if (m.tezgahlar.length === 0 && isler.length === 0) return <p className="tc-pyq-ig-bos" role="status">Plan kurulmamış; önce planı kurun.</p>;
   return (
     <div className="tc-pyq-km-tablo">
-      <Tablo etiket="Tezgâhlar" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar}
+      <Tablo etiket={o.tur === 'tezgah' ? 'Tezgâhlar' : 'Emirler'} kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-        serit={(s) => (s.suan === 'durus' ? 'hata' : null)}
-        arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-karma-tezgah', satirlar: izgara.satirlar }, sol: ust }}
-        grup={{ yol: (s: KarmaSatiri) => (s.grup ? [s.grup] : []), baslik: (y: readonly string[]) => grupBasligi(satirlar.filter((x) => x.grup === y[0]), y[0] ?? '') }}
+        serit={(s) => (s.durum ? DURUM_TONU[s.durum] : s.suan === 'durus' ? 'hata' : null)}
+        arac={{ gorunum: izgara.gorunum, csv: { ad: `kokpit-karma-${o.tur}`, satirlar: izgara.satirlar }, sol: ust }}
+        grup={o.tur === 'siparis'
+          ? { yol: (s: KarmaSatiri) => (s.siparis ? [s.siparis] : []), baslik: (y: readonly string[]) => siparisBasligi(satirlar.find((x) => x.siparis === y[0]), y[0] ?? '') }
+          : { yol: (s: KarmaSatiri) => (s.grup ? [s.grup] : []), baslik: (y: readonly string[]) => grupBasligi(satirlar.filter((x) => x.grup === y[0]), y[0] ?? '') }}
         bosMesaj="Süzgeçle eşleşen satır yok" />
     </div>
   );
@@ -127,9 +117,13 @@ function KucukKart({ s, o }: { s: IsSatiri; o: KarmaOzellikleri }) {
   return (
     <article className="tc-pyq-ig-kart tc-pyq-km-kart" data-asama={s.asama} data-d={s.emirDurumu} data-secili={o.secIs === s.isId ? '' : undefined}>
       <button type="button" className="tc-pyq-ig-kart-ac" aria-label={`${s.emirNo} ${String(s.adimNo)}. adım ${s.adimAd}`} onClick={() => { o.sec(s.job, s.isId); }}>
-        <span className="tc-pyq-ig-kart-ust"><b className="tc-pyq-ig-no" title={s.emirNo}>{ortadanKisalt(s.emirNo, 16)}</b>{s.kilitli && <Simge ad="lock" boyut="k" />}</span>
-        <span className="tc-pyq-ig-adim">{s.adimNo}. {s.adimAd}{s.pay && <small> · pay {s.pay}</small>}</span>
-        <span className="tc-pyq-km-asama" data-asama={s.asama}><Simge ad={ASAMA_SIMGE[s.asama]} boyut="k" />{ASAMA_ADI[s.asama]}{ton && <Rozet ton={ton}>{DURUM_YAZI[s.emirDurumu]}</Rozet>}</span>
+        {o.tur === 'tezgah' && <span className="tc-pyq-ig-kart-ust"><b className="tc-pyq-ig-no" title={s.emirNo}>{ortadanKisalt(s.emirNo, 16)}</b>{s.kilitli && <Simge ad="lock" boyut="k" />}</span>}
+        <span className="tc-pyq-ig-adim">{s.adimNo}. {s.adimAd}{s.pay && <small> · pay {s.pay}</small>}{o.tur === 'siparis' && s.kilitli && <Simge ad="lock" boyut="k" />}</span>
+        <span className="tc-pyq-km-asama" data-asama={s.asama}>
+          <Simge ad={ASAMA_SIMGE[s.asama]} boyut="k" />{ASAMA_ADI[s.asama]}
+          {o.tur === 'siparis' && s.tezgahAdi && <small> · {s.tezgahAdi.split(' · ')[0]}</small>}
+          {o.tur === 'tezgah' && ton && <Rozet ton={ton}>{DURUM_YAZI[s.emirDurumu]}</Rozet>}
+        </span>
         {s.S !== null && s.C !== null && <span className="tc-pyq-km-saat"><Simge ad="clock" boyut="k" />{tarihSaat(o.zaman, s.S)} · {sureYaz(s.C - s.S)}</span>}
       </button>
       {hz && <HazirlikCipi hz={hz} ac={null} kimlik={s.isId} />}
@@ -143,6 +137,40 @@ function grupBasligi(l: readonly KarmaSatiri[], ad: string) {
   const yukler = l.map((s) => s.yuk).filter((y): y is number => y != null);
   const bos = l.filter((s) => s.suan === 'bosta').length;
   return <span className="tc-pyq-ig-grup-bas"><b>{ad}</b><small>{bos} boşta{yukler.length > 0 ? ` · ort. yük ${yuzde(yukler.reduce((t, y) => t + y, 0) / yukler.length)}` : ''}</small></span>;
+}
+// Sipariş grubu başlığı: sipariş no ve müşteri (müşteriyi okuyamayana boş gelir).
+function siparisBasligi(s: KarmaSatiri | undefined, no: string) {
+  return <span className="tc-pyq-ig-grup-bas"><b>{no}</b>{s?.musteri && <small>{s.musteri}</small>}</span>;
+}
+function serit(o: KarmaOzellikleri, p: Pencere, kartBasligi: string): Sutun<KarmaSatiri> {
+  return o.serit === 'zaman'
+    ? { anahtar: 'isler', baslik: zamanBasligi(o, p), kartTamSatir: true, kartta: true, csv: false, suzgecsiz: true, hucre: (s) => <ZamanSeridi s={s} o={o} p={p} /> }
+    : { anahtar: 'isler', baslik: kartBasligi, kartTamSatir: true, kartta: true, csv: false, suzgecsiz: true, hucre: (s) => <Serit s={s} o={o} /> };
+}
+function emirSutunlari(o: KarmaOzellikleri, p: Pencere): Sutun<KarmaSatiri>[] {
+  const gun = (n: number | null | undefined): string | null => (n == null ? null : o.zaman(n).slice(0, 10));
+  const durumYazi = (s: KarmaSatiri): string | null => (s.durum ? DURUM_YAZI[s.durum] ?? 'Zamanında' : null);
+  const durumRozeti = (s: KarmaSatiri) => (s.durum && DURUM_TONU[s.durum] ? <Rozet ton={DURUM_TONU[s.durum]!}>{DURUM_YAZI[s.durum]}</Rozet> : <span>Zamanında</span>);
+  return [
+    {
+      anahtar: 'emir', baslik: 'Emir', sabit: 'sol', sirala: true,
+      hucre: (s) => (
+        <span className="tc-pyq-ig-is">
+          <b title={s.baslik}>{ortadanKisalt(s.baslik, 22)}</b>{s.alt && <small>{s.alt}</small>}
+          <span className="tc-pyq-km-dar">{durumRozeti(s)}<small>{s.adet ?? '—'} adet · {s.biten ?? 0}/{s.toplam ?? 0} adım</small></span>
+        </span>
+      ),
+      csv: (s) => s.baslik,
+    },
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, hucre: (s) => <span className="tc-pyq-ig-is">{durumRozeti(s)}<small>{s.biten ?? 0}/{s.toplam ?? 0} adım bitti</small></span>, csv: durumYazi },
+    { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, hucre: (s) => (s.adet == null ? null : String(s.adet)), csv: (s) => s.adet ?? null },
+    {
+      anahtar: 'termin', baslik: 'Termin', sirala: true, kirilmaz: true, kartta: true,
+      hucre: (s) => <span className="tc-pyq-ig-is"><b>{gun(s.termin) ?? '—'}</b>{s.bitis != null && <small>Plan {gun(s.bitis)}</small>}</span>,
+      csv: (s) => gun(s.termin),
+    },
+    serit(o, p, 'Adımlar (rota sırasıyla)'),
+  ];
 }
 function tezgahSutunlari(o: KarmaOzellikleri, p: Pencere): Sutun<KarmaSatiri>[] {
   return [
@@ -158,9 +186,7 @@ function tezgahSutunlari(o: KarmaOzellikleri, p: Pencere): Sutun<KarmaSatiri>[] 
       csv: (s) => (s.yuk == null ? null : yuzde(s.yuk)),
     },
     { anahtar: 'sayi', baslik: 'İş', hizala: 'sag', sirala: true, kartta: true, hucre: (s) => String(s.isler.length), csv: (s) => s.isler.length },
-    o.serit === 'zaman'
-      ? { anahtar: 'isler', baslik: zamanBasligi(o, p), kartTamSatir: true, kartta: true, csv: false, suzgecsiz: true, hucre: (s) => <ZamanSeridi s={s} o={o} p={p} /> }
-      : { anahtar: 'isler', baslik: 'İşler (plan sırasıyla)', kartTamSatir: true, kartta: true, csv: false, suzgecsiz: true, hucre: (s) => <Serit s={s} o={o} /> },
+    serit(o, p, 'İşler (plan sırasıyla)'),
   ];
 }
 
@@ -208,8 +234,8 @@ function Cubuk({ x, o, a, span }: { x: IsSatiri; o: KarmaOzellikleri; a: number;
       ref={(el) => { oran(el, '--x', (S - a) / span); oran(el, '--w', Math.max(0, C - S) / span); }}
       onClick={() => { o.sec(x.job, x.isId); }}>
       {x.kilitli && <Simge ad="lock" boyut="k" />}
-      <b>{ortadanKisalt(x.emirNo, 14)}</b>
-      <small>{x.adimNo}. {x.adimAd}</small>
+      <b>{o.tur === 'tezgah' ? ortadanKisalt(x.emirNo, 14) : `${String(x.adimNo)}. ${x.adimAd}`}</b>
+      <small>{o.tur === 'tezgah' ? `${String(x.adimNo)}. ${x.adimAd}` : (x.tezgahAdi?.split(' · ')[0] ?? '')}</small>
     </button>
   );
 }

@@ -80,6 +80,9 @@ export function acikSaat(pencereler: readonly (readonly [number, number])[] | un
 export interface KarmaSatiri {
   anahtar: string; baslik: string; alt: string | null; isler: IsSatiri[];
   tezgah?: string; suan?: SuAn; yuk?: number | null; birakilir?: boolean; grup?: string | null;
+  // Emir satırı (Siparişler): sipariş grubu, adet, termin ve planın bitişi, biten adım sayısı.
+  job?: string; siparis?: string | null; musteri?: string | null; adet?: number; termin?: number | null; bitis?: number | null;
+  durum?: EmirDurumu; biten?: number; toplam?: number;
 }
 
 const planSirasi = (a: IsSatiri, b: IsSatiri): number => (a.S ?? Infinity) - (b.S ?? Infinity);
@@ -143,4 +146,24 @@ export function penceredekiler(isler: readonly IsSatiri[], a: number, b: number)
     once: isler.filter((x) => x.C !== null && x.C <= a && x.asama !== 'bitti').length,
     sonra: isler.filter((x) => x.S !== null && x.S >= b).length,
   };
+}
+
+// Emir satırları (Siparişler): Kokpit'in kart sırasıyla; şeritte adımlar rota sırasıyla (bölünmüş adımın payları art arda). Plan bitişi
+// emrin en geç biten işi; "N/M adım bitti" bugün biten adımları sayar (önceki gün bitenler satırda yok, sayıya da girmez).
+export function emirSatirlari(kartlar: readonly SiraKarti[], isler: readonly IsSatiri[]): KarmaSatiri[] {
+  const emre = new Map<string, IsSatiri[]>();
+  for (const s of isler) { const v = emre.get(s.job); if (v) v.push(s); else emre.set(s.job, [s]); }
+  const l: KarmaSatiri[] = [];
+  for (const k of kartlar) {
+    for (const e of k.emirler) {
+      const ls = (emre.get(e.id) ?? []).sort((a, b) => a.adimNo - b.adimNo || (a.S ?? 0) - (b.S ?? 0));
+      const biten = new Set(ls.filter((s) => s.asama === 'bitti').map((s) => s.adimId));
+      const bitis = ls.reduce<number | null>((t, s) => (s.C === null ? t : Math.max(t ?? -Infinity, s.C)), null);
+      l.push({
+        anahtar: e.id, job: e.id, baslik: e.no, alt: e.urun, isler: ls, siparis: k.siparis?.no ?? null, musteri: k.siparis?.musteri ?? null,
+        adet: e.adet, termin: e.termin, bitis, durum: e.durum, biten: biten.size, toplam: e.adimlar.length,
+      });
+    }
+  }
+  return l;
 }

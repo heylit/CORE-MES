@@ -40,10 +40,10 @@
 .tc-pyq-ig-adim { font-size: var(--yazi-s); font-weight: 600; }
 .tc-pyq-ig-adim small { color: var(--muted); font-weight: 400; }
 
-/* Tablet: Şu an/İş ayrı sütun yerine ilk hücrede; şerit en az iki kart görünür kalır. */
+/* Tablet: Şu an/İş (emirde Durum/Adet) ayrı sütun yerine ilk hücrede; şerit en az iki kart görünür kalır. */
 .tc-pyq-km-dar { display: none; flex-wrap: wrap; align-items: center; gap: var(--b-1); margin-block-start: var(--b-1); }
 @container km-tablo (max-width: 900px) {
-  .tc-tablo-kap:not([data-kip="kart"]) :is(th, td):is([data-sutun="suan"], [data-sutun="sayi"]) { display: none; }
+  .tc-tablo-kap:not([data-kip="kart"]) :is(th, td):is([data-sutun="suan"], [data-sutun="sayi"], [data-sutun="durum"], [data-sutun="adet"]) { display: none; }
   .tc-tablo-kap:not([data-kip="kart"]) .tc-pyq-km-dar { display: flex; }
 }
 .tc-pyq-km-tablo > .tc-tablo-kap { max-height: var(--ekran-boy-70); overflow: auto; }
@@ -72,8 +72,8 @@
   .tc-pyq-km-yer { flex-basis: 78%; }
 }
 
-/* Tablo · Gantt: zaman şeridi geniş kalsın diye Şu an ve İş her genişlikte ilk hücrede. */
-.tc-pyq-km[data-serit="zaman"] .tc-tablo-kap:not([data-kip="kart"]) :is(th, td):is([data-sutun="suan"], [data-sutun="sayi"]) { display: none; }
+/* Tablo · Gantt: zaman şeridi geniş kalsın diye Şu an ve İş (emirde Durum ve Adet) her genişlikte ilk hücrede. */
+.tc-pyq-km[data-serit="zaman"] .tc-tablo-kap:not([data-kip="kart"]) :is(th, td):is([data-sutun="suan"], [data-sutun="sayi"], [data-sutun="durum"], [data-sutun="adet"]) { display: none; }
 .tc-pyq-km[data-serit="zaman"] .tc-tablo-kap:not([data-kip="kart"]) .tc-pyq-km-dar { display: flex; }
 .tc-pyq-km-aralik { display: inline-flex; gap: var(--pay-ince); padding: var(--pay-ince); border-radius: var(--yari-1); background: var(--panel2); }
 .tc-pyq-km-aralik > button {

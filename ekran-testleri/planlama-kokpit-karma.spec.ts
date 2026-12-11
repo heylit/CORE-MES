@@ -102,3 +102,30 @@ test('Kokpit 4395: Tezgâhlar Tablo · Gantt zaman şeridi; çubuklar, aralık d
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-zaman-${bilgi.project.name}.png` });
   expect(ag.hatalar).toEqual([]);
 });
+
+// Siparişler: her emir bir satır; Tablo · Kanban'da adımlar kart, Tablo · Gantt'ta çubuk. Tablette ve Tablo · Gantt'ta Durum ve Adet ilk
+// hücrede. Taşma yok.
+test('Kokpit 4395: Siparişler Tablo · Kanban ve Tablo · Gantt emir satırlarıyla açılır; taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T10:00:00+03:00'));
+  await ac('/plan/kokpit');
+  await expect(page.locator('.tc-pyq')).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  await page.locator('[data-ld-gorunum="siparis"]').first().click();
+  await page.locator('[data-ld-mod="karma"]').first().click();
+  const kanban = page.getByRole('region', { name: 'Siparişler: tablo ve kanban' });
+  await expect(kanban.getByRole('list', { name: /işleri$/ })).toHaveCount(3);
+  await expect(kanban.getByRole('list', { name: /işleri$/ }).first().getByRole('listitem')).toHaveCount(1);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  const en = page.viewportSize()?.width ?? 1280;
+  if (en >= 768 && en < 1280) await expect(kanban.getByRole('columnheader', { name: 'Durum' })).toBeHidden();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-siparis-kanban-${bilgi.project.name}.png` });
+  await page.locator('[data-ld-mod="zaman"]').first().click();
+  const zaman = page.getByRole('region', { name: 'Siparişler: tablo ve Gantt' });
+  await expect(zaman.getByRole('list', { name: /zaman çizelgesi$/ })).toHaveCount(3);
+  if (en >= 768) await expect(zaman.getByRole('columnheader', { name: 'Durum' })).toBeHidden();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-siparis-zaman-${bilgi.project.name}.png` });
+  expect(ag.hatalar).toEqual([]);
+});
