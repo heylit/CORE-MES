@@ -262,6 +262,16 @@ export function ustKaydiKapanisYaz(
     );
 }
 
+// 4384: listelerin üst kayıt özeti için verilen üst kayıtların doğrudan partileri (ustKaydinPartileri'nin toplu biçimi).
+export function ustKayitlarinPartileri(db: Db, idler: readonly number[]): Promise<{ ustEmirId: number; durum: EmirDurumu; birlesti: boolean; adet: number }[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT ust_emir_id AS "ustEmirId", durum, birlestigi_emir_id IS NOT NULL AS birlesti, adet
+       FROM uretim_emri WHERE ust_emir_id = ANY($1::int[]) ORDER BY id`,
+    [[...idler]],
+  );
+}
+
 // Ekranın üst kayıt durumu: verilen üst kayıtlardan partilerinden biri başlamış (ya da bitmiş) olanlar.
 export async function partisiBaslamisUstKayitlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
   if (idler.length === 0) return new Set();

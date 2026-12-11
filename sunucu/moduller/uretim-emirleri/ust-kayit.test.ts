@@ -8,7 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { PartilereDagitCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimliListeCevabi, type AdimliListeCevabi, type PartilereDagitCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -216,6 +216,28 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     assert.equal((await ayrinti(id)).durum, 'basladi');
     const http = await istek<{ emir: { ustKayit?: boolean; durum: string } }>('yonetici', 'GET', `/uretim-emirleri/${id}`);
     assert.deepEqual([http.durum, http.govde.emir.ustKayit, http.govde.emir.durum], [200, true, 'basladi'], 'şema alanı geçirir');
+  });
+
+  // 4384: proje sayfası ve malzeme Üretim sekmesi listeyi bu uçtan okur; üst kayıt "0 adetli" sıradan emirden ayrılır.
+  test('emir listesi (GET /adimli-emirler) üst kaydı ustKayit ve partiOzeti ile verir; partiler parti.ustEmirId ile bağlıdır; öbür emirde alanlar false/null', async () => {
+    const { id, altlar } = await ustKayitAc(100);
+    const duz = await ac(7, 1);
+    const oku = async (sorgu: string) => {
+      const c = await istek<AdimliListeCevabi>('planlama', 'GET', `/adimli-emirler${sorgu}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      adimliListeCevabi.parse(c.govde);
+      return new Map(c.govde.emirler.map((e) => [e.id, e]));
+    };
+    for (const sorgu of [`?projeId=${String(projeId)}`, `?malzemeNo=${String(urunNo)}`, `?malzemeNo=${String(urunNo)}&kapsam=hepsi`, '']) {
+      const l = await oku(sorgu);
+      const ust = l.get(id)!;
+      assert.deepEqual([ust.adet, ust.ustKayit, ust.partiOzeti], [0, true, { parti: 2, adet: 100 }], sorgu);
+      for (const p of altlar) assert.deepEqual([l.get(p)!.ustKayit, l.get(p)!.partiOzeti, l.get(p)!.parti?.ustEmirId, l.get(p)!.adet], [false, null, id, 50], sorgu);
+      assert.deepEqual([l.get(duz)!.ustKayit, l.get(duz)!.partiOzeti], [false, null], sorgu);
+    }
+    // İptal edilen parti özetten düşer.
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [altlar[1]!]);
+    assert.deepEqual((await oku(`?projeId=${String(projeId)}`)).get(id)!.partiOzeti, { parti: 1, adet: 50 });
   });
 
   test('beklemedeki emir dağıtılınca bekletme uyarısı üst kayıttan gelmez', async () => {
