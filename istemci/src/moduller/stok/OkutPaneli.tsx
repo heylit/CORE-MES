@@ -19,6 +19,7 @@ import { OkutmaSonucu, stokKodCozAnahtari, type Okunan } from './OkutmaSonucu.ts
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
 import './stok.css';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 const yerMetni = (y: OkutYeri): string => `${y.ad ?? y.kod}${y.ad ? ` (${y.kod})` : ''} · ${KONUM_ETIKETI[y.tur]}`;
 const hedefMetni = (h: OkutHedefi): string => (kisiHedefiMi(h) ? `${h.alici.ad ?? 'Okutulan kişi'} · ${h.istasyon.ad} (${h.istasyon.kod})` : yerMetni(h));
@@ -29,6 +30,7 @@ function okutmaAdi(c: OkutCozCevabi): string {
     case 'raf': return `Raf ${c.raf.kod}`;
     case 'malzeme': return c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
     case 'kisi': return c.kisi.ad ?? 'Kişi kodu';
+    case 'teslim': return `${c.teslim.no} · ${c.teslim.malzemeAd ?? `Malzeme #${c.teslim.malzemeId}`}`;
     // UE: kodu emir kartında, sevk kolisinde, hatalı parça ve fason belgesinde de durur; ortak olan emirdir.
     case 'eski-kart': return `Emir #${String(c.uretimEmriId)}`;
     case 'bilinmiyor': return 'Kod tanınmadı';
@@ -145,8 +147,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       } else if (d.adim === 'ne') okundu?.(kod, c);
       const p = panelOkutuldu(d, c);
       const ileti = p.tur === 'akis' && 'ileti' in p.durum ? p.durum.ileti : null;
-      // Raf okutması göz seçtirir: iletisi bir sonraki adımı söyler, yanlış değildir.
-      gecmis.bildir(kod, c.tur === 'bilinmiyor' ? 'hata' : ileti && c.tur !== 'raf' ? 'uyari' : 'tamam', ileti ?? ad);
+      // Raf okutması göz seçtirir: iletisi bir sonraki adımı söyler, yanlış değildir. Malzeme etiketinde (4404) yalnız eski etiket uyarıdır.
+      const ton = c.tur === 'bilinmiyor' ? 'hata' : c.tur === 'teslim' ? (c.eylem === 'kapandi' ? 'uyari' : 'tamam') : ileti && c.tur !== 'raf' ? 'uyari' : 'tamam';
+      gecmis.bildir(kod, ton, ileti ?? ad);
       if (p.tur === 'teslim-et') { setDurum(OKUT_BASI); teslimEteGec(p.hedef); } else setDurum(p.durum);
     },
   });
@@ -372,13 +375,15 @@ function Onay({ kaynak, hedef, geri, bitti }: { kaynak: OkutKaynagi; hedef: Okut
   const cevrimdisi = typeof navigator !== 'undefined' && navigator.onLine === false;
   const tasima = useStokKomutu((g: ReturnType<typeof tasimaGovdesi>) => korumaliPost<HareketCevabi>('/stok/tasima', g)
     .then((c) => { bitti({ ton: 'yapildi', baslik: `Taşındı: ${hedefAdi(hedef)}`, satirlar: [kaynak.malzemeAd], teslimNolari: [] }); return c; }), 'Taşındı.');
+  const etiketle = useTeslimEtiketi();
   const teslim = useStokKomutu((g: ReturnType<typeof teslimGovdesi>) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g)
     .then((c) => {
+      etiketle(cevaptakiTeslimler(c));
       bitti(c.teslim.durum !== 'teslim'
         ? { ton: 'yolda', baslik: `Teslim edildi: ${hedefAdi(hedef)}`, satirlar: [`${kaynak.malzemeAd} · ${c.teslim.no}`], teslimNolari: [c.teslim.no] }
         : { ton: 'yapildi', baslik: kisiHedefiMi(hedef) ? `Elden teslim edildi: ${hedefAdi(hedef)}` : `Bırakıldı: ${hedefAdi(hedef)}`, satirlar: [`${kaynak.malzemeAd} · ${c.teslim.no}`], teslimNolari: [c.teslim.no] });
       return c;
-    }), 'Teslim kaydedildi.');
+    }), null);
   // Bırakınca teslim (Soru 133): ayrı kimlik; aynı onayda Teslim et ile karışmaz.
   const [birakKimligi] = useState(yeniIstekKimligi);
   const komut = yol === 'tasima' ? tasima.komut : teslim.komut;

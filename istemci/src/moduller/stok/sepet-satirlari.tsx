@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../ortak/veri/api.ts';
 import type {
-  GelecekSepetCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, SepettenCekGovdesi, Teslim, TeslimAlGovdesi, TeslimCevabi, TeslimGonderGovdesi, TeslimReddetGovdesi,
+  GelecekSepetCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, SepettenCekGovdesi, Teslim, TeslimAlGovdesi, TeslimCevabi, TeslimGonderGovdesi,
+  TeslimKutusuCevabi, TeslimReddetGovdesi, TeslimYeri,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Secim, Simge, useBildirim, type Secenek } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
-import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
+import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { useStatuAdi } from './statu.ts';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
@@ -17,27 +20,38 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 // Malzeme · Teslim panelinin ve terminalin iki sepetinin (745) ortak satırları: gelen teslim, önceki istasyonda bekleyen, istasyonda duran.
 const yeniKimlik = yeniIstekKimligi;
 
-// 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır, "Eksik geldi" miktar alanını açar.
-export function GelenTeslim({ t }: { t: Teslim }) {
+// 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır. 4404 k1: "Sayıyı düzelt" saydığı adedi açar; azı eksik alımdır (kalan
+// gönderende kalır), fazlası uyarıyla alınır: gönderenin yerinde serbestse düşülür ve gönderene bildirilir, değilse sunucu almaz.
+// bitti: teslim alındı ya da reddedildi (4404 D4: okutma sonucu kapanır, ikinci dokunuş eski sürümle gitmez).
+export function GelenTeslim({ t, bitti }: { t: Teslim; bitti?: () => void }) {
   const [alinan, setAlinan] = useState(miktarMetni(t.miktar).replace(/\./g, ''));
-  const [eksikAcik, setEksikAcik] = useState(false);
+  const [duzeltAcik, setDuzeltAcik] = useState(false);
   const [redAcik, setRedAcik] = useState(false);
   const [neden, setNeden] = useState('');
-  const al = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`);
-  const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`);
+  const al = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`, bitti);
+  const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
+  const sayilan = miktarGirdisi(alinan);
+  const fazla = alinan.trim() !== '' && Number.isFinite(Number(sayilan)) && Number(sayilan) > Number(t.miktar) ? Math.round((Number(sayilan) - Number(t.miktar)) * 1000) / 1000 : null;
   return (
     <TeslimSatiri t={t}>
       <div className="tc-stok-dugmeler">
-        <Dugme tur="birincil" simge="check" yukleniyor={al.komut.isPending && !eksikAcik} disabled={al.komut.isPending}
+        <Dugme tur={duzeltAcik ? 'ikincil' : 'birincil'} simge="check" yukleniyor={al.komut.isPending && !duzeltAcik} disabled={al.komut.isPending}
           onClick={() => al.komut.mutate({ surum: t.surum, alinan: t.miktar })}>Teslim al, {miktarMetni(t.miktar)}</Dugme>
-        <Dugme onClick={() => setEksikAcik((a) => !a)} aria-expanded={eksikAcik}>Eksik geldi</Dugme>
+        <Dugme onClick={() => setDuzeltAcik((a) => !a)} aria-expanded={duzeltAcik}>Sayıyı düzelt</Dugme>
         <Dugme simge="x" onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>Reddet</Dugme>
       </div>
-      {eksikAcik && (
+      {duzeltAcik && (
         <div className="tc-stok-dugmeler">
-          <Girdi etiket="Alınan miktar" inputMode="decimal" value={alinan} onChange={(o) => setAlinan(o.target.value)} />
+          <Girdi etiket="Sayılan adet" inputMode="decimal" value={alinan} onChange={(o) => setAlinan(o.target.value)} />
           <Dugme tur="birincil" simge="check" yukleniyor={al.komut.isPending} disabled={alinan.trim() === ''}
-            onClick={() => al.komut.mutate({ surum: t.surum, alinan: miktarGirdisi(alinan) })}>Bu miktarı al</Dugme>
+            onClick={() => al.komut.mutate({ surum: t.surum, alinan: sayilan, ...(fazla === null ? {} : { fazlaOnayi: true as const }) })}>
+            {fazla === null ? 'Bu adedi al' : 'Fazlayla al'}
+          </Dugme>
+          {fazla !== null && (
+            <span className="tc-stok-not tc-stok-bilgi-uyari" role="status">
+              <Simge ad="alert" /> Gönderilenden {miktarMetni(String(fazla))} fazla: gönderenin yerinde serbestse oradan düşülür ve gönderene bildirilir.
+            </span>
+          )}
         </div>
       )}
       {redAcik && (
@@ -57,7 +71,12 @@ export function OncekiSepetSatiri({ istasyonId, x }: { istasyonId: number; x: Ge
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const [miktar, setMiktar] = useState(() => miktarMetni(x.miktar).replace(/\./g, ''));
   const [eksikAcik, setEksikAcik] = useState(false);
-  const cek = useStokKomutu((g: SepettenCekGovdesi) => korumaliPost('/stok/teslim-kutusu/sepet/cek', g), 'Teslim alındı; malzeme istasyonunuza geçti.', () => setKimlik(yeniKimlik()));
+  const etiketle = useTeslimEtiketi();
+  // 4404: çekilen parçanın malzeme etiketi alanın cihazında basılır.
+  const cek = useStokKomutu((g: SepettenCekGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslim-kutusu/sepet/cek', g).then((c) => {
+    etiketle(cevaptakiTeslimler(c), { on: 'Teslim alındı; malzeme istasyonunuza geçti.' });
+    return c;
+  }), null, () => setKimlik(yeniKimlik()));
   const cekGonder = (m: string) => cek.komut.mutate({
     istasyonId, kaynakIstasyonId: x.kaynak.id, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, miktar: m, kaynakKimligi: kimlik,
   });
@@ -93,21 +112,27 @@ export const SONRAKI_YOK: Record<NonNullable<IstasyonSepetiSatiri['sonrakiYok']>
 // emirli: gönderim satırın emriyle yazılır (iki sepet, 745); gelen sepet yoldaki teslimi emirden bulur. Panel sepeti emirsiz gönderir.
 // Sarf yalnız sayımdan düşer (896 a): sepet satırında elle kullanım yoktur.
 // kilitli: toplu gönderim sürerken satır düğmesi kapalıdır; aynı satır ikinci kimlikle iki kez gönderilmesin.
+// 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" tek dokunuştur: teslim yolda açılır ve malzeme etiketi bu cihazda basılır. Adet kasa
+// kasa bölünebilir (varsayılan tamamı, değişmezse satırın miktarı aynen gider); "Teslim yeri" rotadaki sonraki istasyonla gelir, kişi teslim kutusunun hedeflerinden başkasını seçebilir.
 export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: {
   istasyonId: number; x: IstasyonSepetiSatiri; emirler: IstasyonSepetiCevabi['emirler']; emirli?: boolean; kilitli?: boolean;
 }) {
   const statuAdi = useStatuAdi();
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const kartiSoyle = useAcilanKartBildirimi('gidiyor');
-  // Emirli gönderim emrin kartını açabilir (2931 a); açılan kart cevapta gelir.
+  const etiketle = useTeslimEtiketi();
+  const [adet, setAdet] = useState(() => adetGirdisi(x.miktar));
+  const [yer, setYer] = useState(() => (x.sonraki ? yerDegeri({ istasyonId: x.sonraki.istasyonId }) : ''));
+  // Emirli gönderim emrin kartını açabilir (2931 a); açılan kart cevapta gelir. Başarı iletisi etiketin iletisidir.
   const gonder = useStokKomutu(async (g: TeslimGonderGovdesi) => {
     const c = await korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g);
     kartiSoyle(c.acilanKartlar);
+    etiketle(cevaptakiTeslimler(c));
     return c;
-  },
-    x.sonraki ? `${x.sonraki.ad} istasyonuna gönderildi; alan taraf onaylayınca stok taşınır.` : 'Gönderildi.', () => setKimlik(yeniKimlik()));
+  }, null, () => setKimlik(yeniKimlik()));
   const not = x.sonrakiYok ? SONRAKI_YOK[x.sonrakiYok] : null;
   const serbestVar = Number(x.miktar) > 0;
+  const hedef = yerCoz(yer);
   return (
     <li className="tc-stok-is tc-stok-teslim-satir">
       <div>
@@ -116,11 +141,16 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: 
         {Number(x.yolda) > 0 && <span>{miktarMetni(x.yolda)} yolda; alan onaylayınca düşer</span>}
         {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
         {x.sonraki && serbestVar && x.koken === 'uretim' && (
-          <div className="tc-stok-dugmeler">
-            <Dugme tur="birincil" simge="upload" disabled={kilitli} yukleniyor={gonder.komut.isPending} onClick={() => gonder.komut.mutate({
-              malzemeId: x.malzemeId, miktar: x.miktar, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef: { istasyonId: x.sonraki!.istasyonId },
-              not: null, kaynakKimligi: kimlik, ...(emirli ? { uretimEmriId: x.uretimEmriId } : {}),
-            })}>Sonraki istasyona: {x.sonraki.ad} (OP {x.sonraki.opNo})</Dugme>
+          <div className="tc-stok-dugmeler tc-stok-eylem-sar">
+            <TeslimYeriSecimi istasyonId={istasyonId} sonraki={x.sonraki} value={yer} onChange={setYer} />
+            <Girdi etiket="Teslim edilecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)} />
+            <Dugme tur="birincil" simge="tag" disabled={kilitli || hedef === null || adet.trim() === ''} yukleniyor={gonder.komut.isPending} onClick={() => {
+              if (hedef === null) return;
+              gonder.komut.mutate({
+                malzemeId: x.malzemeId, miktar: adet === adetGirdisi(x.miktar) ? x.miktar : miktarGirdisi(adet), partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef,
+                not: null, kaynakKimligi: kimlik, ...(emirli ? { uretimEmriId: x.uretimEmriId } : {}),
+              });
+            }}>Etiket bas ve teslim et</Dugme>
           </div>
         )}
         {not && <span className="tc-stok-not">{not}</span>}
@@ -130,6 +160,41 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: 
   );
 }
 
+// Sepet satırının miktarı ("2.000") adet kutusuna binlik ayırıcısız yazılır; miktarGirdisi geri çevirir.
+const adetGirdisi = (miktar: string): string => miktarMetni(miktar).replace(/\./g, '');
+const yerDegeri = (y: TeslimYeri): string => ('istasyonId' in y ? `i:${y.istasyonId}` : `k:${y.konumId}`);
+function yerCoz(deger: string): TeslimYeri | null {
+  const m = /^([ik]):(\d+)$/.exec(deger);
+  if (!m) return null;
+  return m[1] === 'i' ? { istasyonId: Number(m[2]) } : { konumId: Number(m[2]) };
+}
+
+// 4404: seçenekler teslim kutusunun hedefleridir (bugünkü Teslim et'in listesi: aktif istasyonlar, ara alanlar, depo); gerisini sunucu
+// denetler. Kutu okunamazsa yalnız rotadaki sonraki istasyon kalır. Rota dışı yer engellenmez (Uyarıyla geç): satır altında söylenir ve
+// etikette SONRAKİ olarak seçilen yer basılır.
+function TeslimYeriSecimi({ istasyonId, sonraki, value, onChange }: {
+  istasyonId: number; sonraki: NonNullable<IstasyonSepetiSatiri['sonraki']>; value: string; onChange: (deger: string) => void;
+}) {
+  const yetkili = useIslem('stok.istek');
+  const kutu = useQuery({ queryKey: TESLIM_KUTUSU, queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu'), enabled: yetkili, retry: false });
+  const rotada = yerDegeri({ istasyonId: sonraki.istasyonId });
+  const ad = (k: { kod: string; ad: string | null }) => (k.ad ? `${k.ad} (${k.kod})` : k.kod);
+  const secenekler: Secenek[] = [
+    { deger: rotada, baslik: `OP ${sonraki.opNo} · ${sonraki.ad} (rotada sonraki)` },
+    ...(kutu.data?.hedefIstasyonlar ?? []).filter((i) => i.id !== istasyonId && i.id !== sonraki.istasyonId)
+      .map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), baslik: `İstasyon · ${ad(i)}` })),
+    ...(kutu.data?.araAlanlar ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Ara alan · ${ad(k)}` })),
+    ...(kutu.data?.depoKonumlari ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Depo · ${ad(k)}` })),
+  ];
+  return (
+    <>
+      <Secim etiket="Teslim yeri" secenekler={secenekler} value={value} onChange={(o) => onChange(o.target.value)} />
+      {value !== rotada && (
+        <span className="tc-stok-not tc-stok-bilgi-uyari" role="status"><Simge ad="alert" /> Rota dışı yer: rotada sonraki OP {sonraki.opNo} {sonraki.ad}. Teslim yine açılır; etikete seçtiğiniz yer basılır.</span>
+      )}
+    </>
+  );
+}
 
 // 2920 a: burada üretilen ve rotası belli satırlar tek dokunuşla sonraki istasyona gider; her satır ayrı teslim kaydıdır (satır
 // düğmesiyle aynı uç ve gövde). Yalnız üretim kökenli satır: depodan gelen statüsüz girdi sunucuda "son işlenmiş hâl" sayılır
@@ -150,26 +215,31 @@ export function RotayaGoreGonder({ istasyonId, satirlar, suruyor }: {
   // Satırdan gönderilen ya da başka yoldan giden satır sepette serbest miktarı kalmayınca listeden düşer.
   const duranlar = new Set(satirlar.filter((x) => Number(x.miktar) > 0).map(satirAnahtari));
   const gorunenKalanlar = kalanlar.filter((k) => duranlar.has(k.anahtar));
+  const etiketle = useTeslimEtiketi();
+  // 4404: her teslim ayrı malzeme etiketidir; bütün etiketler tek iletide söylenir.
   const gonder = useMutation({
     mutationFn: async () => {
       let giden = 0;
+      const teslimler: Teslim[] = [];
       const kalan: { anahtar: string; metin: string }[] = [];
       for (const x of gidenler) {
         const g: TeslimGonderGovdesi = {
           malzemeId: x.malzemeId, miktar: x.miktar, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef: { istasyonId: x.sonraki!.istasyonId },
           not: null, kaynakKimligi: yeniKimlik(),
         };
-        try { await korumaliPost('/stok/teslimler/gonder', g); giden += 1; } catch (h) {
+        try { teslimler.push(...cevaptakiTeslimler(await korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g))); giden += 1; } catch (h) {
           const onayli = h instanceof ApiHatasi && h.govde.kod === 'ONAY_GEREKLI';
           kalan.push({ anahtar: satirAnahtari(x), metin: `${satirAdi(x)}: ${onayli ? 'onay istiyor, satırdan gönderin' : hataMetni(h)}` });
         }
       }
-      return { giden, kalan };
+      return { giden, kalan, teslimler };
     },
-    onSuccess: ({ giden, kalan }) => {
+    onSuccess: ({ giden, kalan, teslimler }) => {
       setKalanlar(kalan);
-      const metin = `${giden} satır rotadaki sonraki istasyona gönderildi; alan taraf onaylayınca stok taşınır.`;
-      if (kalan.length === 0) bildir('tamam', metin); else bildir('hata', `${metin} ${kalan.length} satır sepette kaldı.`);
+      etiketle(teslimler, {
+        on: `${giden} satır rotadaki sonraki istasyona gönderildi.`,
+        ...(kalan.length === 0 ? {} : { son: `${kalan.length} satır sepette kaldı.`, hata: true }),
+      });
     },
     onError: (h) => bildir('hata', hataMetni(h)),
     onMutate: () => suruyor?.(true),

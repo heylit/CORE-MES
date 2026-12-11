@@ -23,11 +23,13 @@ export function tusEkle(d: OkuyucuDurumu, tus: string, zaman: number): { durum: 
 // Terminal refakat kartını (RP:<kimlik>) işi açmak için okur. Lot ve malzeme etiketi (1908 a) çalışan işin rota girdisiyle
 // karşılaştırılır; alma ve teslim yine üst çubuktaki Okut panelindedir.
 // Önek ve biçim paylasilan/kod-sozlugu.ts ile aynıdır (test eşliği sabitler); okutma buraya `okutmaDuzelt`ten geçmiş gelir.
-export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'etiket'; kod: string } | { tur: 'baska'; kod: string };
+// 4404 D5: malzeme etiketi (TS) yalnız iş başlatma penceresinde karta çevrilir (sunucu çözer); başka yerde kart değildir.
+export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'teslim'; kod: string } | { tur: 'etiket'; kod: string } | { tur: 'baska'; kod: string };
 export function terminalOkutmasi(ham: string): TerminalOkutmasi {
   // Basılı kart özet kod (CM1/RP:12/...) taşır; çıplak RP:12 ve elle yazılan da aynı sözlükten geçer.
   const t = kodTuru(ham);
   if (t.tur === 'refakat-partisi') return { tur: 'kart', kartId: Number(t.deger) };
+  if (t.tur === 'teslim') return { tur: 'teslim', kod: ham.trim() };
   return t.tur === 'lot' || t.tur === 'malzeme' ? { tur: 'etiket', kod: ham.trim() } : { tur: 'baska', kod: ham.trim() };
 }
 export const KART_DEGIL_ILETISI = 'Refakat kartı değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';

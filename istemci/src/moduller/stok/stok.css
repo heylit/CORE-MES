@@ -261,13 +261,21 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
   background: var(--sig); color: var(--on-sig); font-size: var(--yazi-xs); font-weight: 700; line-height: var(--b-5); text-align: center;
 }
 .tc-stok-teslim-baslik { margin: var(--b-3) 0 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.tc-stok-teslim-liste { list-style: none; margin: 0; padding: 0; }
+.tc-stok-teslim-liste { list-style: none; margin: 0; padding: 0; container: tc-stok-teslim / inline-size; }
 .tc-stok-teslim-satir { align-items: flex-start; min-inline-size: 0; }
 /* Uzun konum adı ya da alma düğmesi satırı genişletmez: metin sütunu daralır, düğme yazısı kelime arasından alt satıra geçer; yalnız
    sığmayan uzun kod bölünür. Telefonda rozet üstte ayrı satırdadır, metin sütunu tam genişlik alır. */
 .tc-stok-teslim-satir > div { flex: 1 1 auto; }
 .tc-stok-teslim-satir > div > *, .tc-stok-teslim-satir .tc-stok-eylem .tc-dugme { min-inline-size: 0; }
 .tc-stok-teslim-satir span { overflow-wrap: break-word; }
+/* Rozet her genişlikte kendi boyunu korur. Dar listede (iki sütunlu sepet penceresi, 768) rozet metnin üstüne geçer; metin tam genişlikte
+   kalır. Satır eylemindeki alanlar (teslim yeri, adet) ve uyarısı tam satır. */
+.tc-stok-teslim-satir > .tc-rozet { flex: none; }
+@container tc-stok-teslim (max-width: 26rem) {
+  .tc-stok-teslim-satir { flex-direction: column; align-items: stretch; }
+  .tc-stok-teslim-satir > .tc-rozet { order: -1; align-self: flex-start; }
+}
+.tc-stok-eylem-sar > .tc-alan, .tc-stok-eylem-sar > .tc-stok-not { flex: 1 1 100%; min-inline-size: 0; }
 .tc-stok-teslim-satir .tc-stok-eylem .tc-dugme { max-inline-size: 100%; white-space: normal; text-align: start; overflow-wrap: break-word; }
 @media (max-width: 479px) {
   .tc-stok-teslim-satir { flex-direction: column; align-items: stretch; }
@@ -848,6 +856,12 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
   .tc-stok-okut-sonuc .tc-stok-teslim-satir { flex-wrap: wrap; }
   .tc-stok-okut-sonuc .tc-stok-teslim-satir > div { flex: 1 1 100%; }
   .tc-stok-okut-sonuc .tc-stok-teslim-satir > .tc-rozet { order: -1; }
+}
+/* Telefonda satır sütuna döner (479 px altı); ızgarada gerilen satırın yüksekliği belli olduğundan sarma ve %100 taban metni ikinci sütuna
+   itiyordu (okutma sonucunda başlık sağa taşıyordu). */
+@media (max-width: 479px) {
+  .tc-stok-okut-sonuc .tc-stok-teslim-satir { flex-wrap: nowrap; }
+  .tc-stok-okut-sonuc .tc-stok-teslim-satir > div { flex: 0 1 auto; }
 }
 
 /* 3162: kartın malzeme akışı (tek cümle, tek düğme, malzeme nerede). Düğmeler dokunma ölçüsünde, uzun ad sarar. */

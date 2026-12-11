@@ -1230,6 +1230,12 @@ export type RefakatPartisiKartiCevabi = z.output<typeof refakatPartisiKartiCevab
 export const kodCozSorgusu = z.object({ kod: z.string().trim().min(1).max(OKUTULAN_KOD_EN_FAZLA) });
 // 3215 c: hammaddede kesit çizimi için biçim ve ölçüler (mm); başka kart alanı taşınmaz. Hammadde değilse ya da ölçü yoksa null.
 export const malzemeKesiti = z.object({ form: z.string().min(1).max(40), olcu: z.record(z.string().max(10), z.number().positive()) }).strict();
+// 4404 D5: terminal işi malzeme etiketiyle (TS) başlatırken etiketi emrin refakat kartına çevirtir; başlatma bugünkü kart yoluyla gider.
+export const baslatmaKartiSorgusu = z.object({
+  kod: z.string().trim().min(1).max(OKUTULAN_KOD_EN_FAZLA), uretimEmriId: z.coerce.number<number>().int().min(1), isEmriId: z.coerce.number<number>().int().min(1),
+});
+export const baslatmaKartiCevabi = z.object({ refakatPartisiId: z.number().int(), etiket: z.string(), teslimNo: z.string() });
+export type BaslatmaKartiCevabi = z.output<typeof baslatmaKartiCevabi>;
 export const kodCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('konum'), konum, bakiyeler: z.array(bakiyeSatiri) }),
   z.object({ tur: z.literal('malzeme'), ozet: malzemeOzetiCevabi.shape.ozet, toplam: ondalikMetinSemasi, bakiyeler: z.array(bakiyeSatiri), kesit: malzemeKesiti.nullable() }),
@@ -1461,7 +1467,8 @@ export const akisBaskaYereGovdesi = z.object({
 }).strict();
 export type AkisBaskaYereGovdesi = z.input<typeof akisBaskaYereGovdesi>;
 // Teslim alan eksi onay veremez (STK-T6): kaynakta yetmezse teslim reddedilir, gönderen düzeltir.
-export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi });
+// 4404 k1: gönderilenden fazla sayıldıysa alan onaylar (fazlaOnayi); onaysız fazla reddedilir.
+export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi, fazlaOnayi: z.literal(true).optional() });
 export type TeslimAlGovdesi = z.input<typeof teslimAlGovdesi>;
 export const teslimReddetGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().min(1, 'Red nedeni yazın.').max(200) });
 export type TeslimReddetGovdesi = z.input<typeof teslimReddetGovdesi>;
@@ -1617,6 +1624,9 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
   // Raf etiketi (RAF:<kod>): raf stok yeri değildir; okutan rafın açık gözlerinden birini seçer.
   // Gözün içeriği (1338 a) yer okutmasıyla aynı kuraldır: alabileceği gözde serbest satırlar, alamadığında null.
   z.object({ tur: z.literal('raf'), raf: z.object({ id: z.number().int(), kod: z.string() }), gozler: z.array(okutYeri.extend({ satirlar: yerdekiStokCevabi.shape.satirlar.nullable().optional() })), baskaSepetler }),
+  // 4404 D4: malzeme etiketi (TS). eylem okutana göredir (teslim-al, gonderdin, yolda, kapandi); kapanmış etikette `guncel` aynı emrin
+  // malzemesiyle açılan en son teslimdir (parça şimdi orada ya da oraya yolda), yoksa null. Etiket okutma yetkisi olan herkese gelir.
+  z.object({ tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'gonderdin', 'yolda', 'kapandi']), guncel: teslim.nullable() }),
   // Eski refakat kartı (UE:<emir>, 614 3a): teslimde geçmez; depodan refakat kartı istenir.
   z.object({ tur: z.literal('eski-kart'), kod: z.string(), uretimEmriId: z.number().int() }),
   // Kişi kodu (299 b): imzası ve süresi doğrulanmış; teslim o kişinin bulunduğu istasyona, o kişiye yazılır.

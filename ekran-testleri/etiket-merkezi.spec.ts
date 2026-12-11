@@ -15,7 +15,7 @@ test('Pano açılır, sayılar ve hızlı bas görünür; okuma yazmaz, yatay ta
 
 test('Otomatik baskılar olay tablosunu ve kendiliğinden basılmadığını gösterir', async ({ page, ag, ac }) => {
   await ac('/etiket-merkezi/otomatik');
-  await expect(page.getByText(/Refakat kartı dışında etiket kendiliğinden basılmaz/)).toBeVisible();
+  await expect(page.getByText(/Refakat kartı ve malzeme etiketi dışında etiket kendiliğinden basılmaz/)).toBeVisible();
   await expect(page.getByText('Mal kabul kaydedilince').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);

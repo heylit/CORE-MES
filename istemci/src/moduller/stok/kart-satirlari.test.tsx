@@ -10,7 +10,7 @@ import { DepoSepeti } from './Sepet.tsx';
 import { OkutmaSonucu } from './OkutmaSonucu.tsx';
 import { teslimGovdesi } from './okut-akisi.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -45,7 +45,7 @@ describe('Kart satırları (kart #155, Soru 128, 133)', () => {
   it('satır seçilince kendi istasyonuna Serbest Al gider; yoldaki görünür; serbest olmayan satır seçilmez', async () => {
     const istekler = sunucuKur(OPERATOR, {
       'GET /stok/teslim-kutusu': () => json(200, KUTU),
-      'POST /stok/refakat-partileri/12/serbest-al': () => json(200, {}),
+      'POST /stok/refakat-partileri/12/serbest-al': () => json(200, { teslim: ornekTeslim({ durum: 'teslim' }) }),
     });
     ciz(<KartSatirlari r={KART} satirlar={[satir({}), satir({ konumId: 32, konumKod: 'IST-T2', konumAd: 'Torna 2', istasyonId: 5, kaliteDurumu: 'karar_bekliyor', alinabilir: '0' })]} />);
     const liste = screen.getByRole('list', { name: 'Kartın satırları listesi' });

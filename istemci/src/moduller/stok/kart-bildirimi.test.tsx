@@ -8,12 +8,12 @@ import type { AcilanKart, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
-import { kendiligindenBasilanlariSifirla, useAcilanKartBildirimi, useKartBildirimi, type KartTeslimi } from './kart-bildirimi.tsx';
+import { useAcilanKartBildirimi, useKartBildirimi, type KartTeslimi } from './kart-bildirimi.tsx';
 import { DEPOCU, OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 
-// 2931 a: kart sunucuda açılır; bildirim kartı söyler, düğme Etiket Merkezi'ni o kart seçili açar. 4348 A3 (2944 kalktı): bu cihazda
-// refakat kartının varsayılan yazıcısı ve basma izni varsa yeni açılan kart oraya iki kopya basılır.
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); kendiligindenBasilanlariSifirla(); });
+// 2931 a: kart sunucuda açılır; bildirim kartı söyler, düğme Etiket Merkezi'ni o kart seçili açar. 4404 D5 (4348 A3'ü değiştirir):
+// açılan kart varsayılan yazıcı ve basma izni olsa da kendiliğinden basılmaz.
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const MERKEZLI: Kullanici = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi'] };
 const BASAN: Kullanici = { ...MERKEZLI, islemler: [...MERKEZLI.islemler, 'etiket-merkezi.bas'] };
@@ -119,60 +119,22 @@ describe('refakat kartı bildirimi', () => {
   });
 });
 
-describe('Açılan kart varsayılan yazıcıya basılır (4348 A3)', () => {
+describe('Açılan kart kendiliğinden basılmaz (4404 D5)', () => {
   const basimlar = (istekler: { yontem: string; yol: string; govde: unknown }[]) => istekler.filter((i) => `${i.yontem} ${i.yol}` === BAS);
 
-  it('gönderimle açılan kart bu cihazın varsayılan yazıcısına iki kopya gider; baskı Etiket Merkezi ucundan, ileti yazıcıyı söyler', async () => {
+  it('varsayılan yazıcı ve basma izni olsa da gönderimle açılan kart basılmaz; ileti Etiket Merkezi\'ni söyler', async () => {
     varsayilanYazici();
     const istekler = sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
     ciz(<Gonderim />);
     fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    const ileti = await screen.findByText('Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).');
+    const ileti = await screen.findByText("Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.");
     expect(ileti.closest('.tc-bildirim')?.className).toContain('tc-bildirim-bilgi');
-    await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
-    expect(basimlar(istekler)[0]?.govde).toEqual({ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [51] } });
-    expect(screen.queryByRole('button', { name: 'Etiketlere git' })).toBeNull();
-  });
-
-  it('yinelenen istek aynı kartı yeniden getirse de kart bir kez basılır', async () => {
-    varsayilanYazici();
-    const istekler = sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
-    ciz(<Gonderim />);
-    const dugme = await screen.findByRole('button', { name: 'Gönder' });
-    fireEvent.click(dugme);
-    await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
-    fireEvent.click(dugme);
-    await new Promise((r) => setTimeout(r, 100));
-    expect(basimlar(istekler)).toHaveLength(1);
-  });
-
-  it('varsayılan yazıcı yoksa basılmaz; bugünkü ileti ve Etiket Merkezi düğmesi çıkar (kart Basılacaklar\'da kalır)', async () => {
-    const istekler = sunucuKur(BASAN, {});
-    ciz(<Gonderim />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText("Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Etiketlere git' })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 100));
     expect(basimlar(istekler)).toHaveLength(0);
   });
 
-  it('basma izni yoksa varsayılan yazıcı olsa da basılmaz', async () => {
-    varsayilanYazici();
-    const istekler = sunucuKur(MERKEZLI, {});
-    ciz(<Gonderim />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText(/kâğıdı Etiket Merkezi'nden basın/)).toBeTruthy();
-    expect(basimlar(istekler)).toHaveLength(0);
-  });
-
-  it('yazıcı hata verirse kişi uyarılır (kart Basılacaklar\'da kalır, sunucu başarısız baskıyı basılmış saymaz)', async () => {
-    varsayilanYazici();
-    sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }) });
-    ciz(<Gonderim />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText(/Yazıcıya ulaşılamadı\. Yazıcıyı kontrol edin/)).toBeTruthy();
-  });
-
-  it('depo teslimi: bu teslimle açılan kart basılır; önceden açılmış kart basılmaz, bugünkü gibi söylenir', async () => {
+  it('depo teslimi: bu teslimle açılan kart da önceden açılmış kart da basılmaz', async () => {
     varsayilanYazici();
     const istekler = sunucuKur(BASAN, {
       'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [BASKA_LOT, KART] }),
@@ -180,26 +142,21 @@ describe('Açılan kart varsayılan yazıcıya basılır (4348 A3)', () => {
     });
     ciz(<><DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: [{ id: 51, etiket: 'UE-000077-P1' }] }} /></>);
     fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText(/UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi/)).toBeTruthy();
-    await waitFor(() => expect(basimlar(istekler).map((i) => (i.govde as { kayit: { idler: number[] } }).kayit.idler)).toEqual([[51]]));
+    expect(await screen.findByText("Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
     cleanup();
     const ikinci = sunucuKur(BASAN, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [BASKA_LOT] }), [BAS]: () => json(200, {}) });
     ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 9, malzemeId: 901 }} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
     expect(await screen.findByText("Refakat kartı UE-000077-P2 bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
-    expect(basimlar(ikinci)).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 100));
+    expect([...basimlar(istekler), ...basimlar(ikinci)]).toHaveLength(0);
   });
 
-  it('iptal ya da birleşmiş kart açılan listede olsa da basılmaz', async () => {
-    varsayilanYazici();
-    const istekler = sunucuKur(BASAN, {
-      'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [{ ...KART, durum: 'iptal' }] }),
-      [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
-    });
+  it('iptal ya da birleşmiş kart açılan listede olsa da söylenmez', async () => {
+    sunucuKur(BASAN, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [{ ...KART, durum: 'iptal' }] }) });
     ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: [{ id: 51, etiket: 'UE-000077-P1' }] }} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
     await new Promise((r) => setTimeout(r, 150));
-    expect(basimlar(istekler)).toHaveLength(0);
     expect(screen.queryByText(/Refakat kartı/)).toBeNull();
   });
 });
@@ -207,12 +164,11 @@ describe('Açılan kart varsayılan yazıcıya basılır (4348 A3)', () => {
 // 4348 A1: kart reçete dışı lotla açıldıysa (Uyarır) uyarı iletinin başında söylenir.
 describe('Reçete dışı lotla açılan kart (4348 A1)', () => {
   const UYARI = 'Deneme sac emir UE-000077 reçetesinde yok. Yanlış lot olabilir.';
-  it('gönderimle açılan kartın uyarısı iletinin başında, baskıyla birlikte söylenir', async () => {
-    varsayilanYazici();
-    sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
+  it('gönderimle açılan kartın uyarısı iletinin başında söylenir', async () => {
+    sunucuKur(BASAN, {});
     ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1', uyari: UYARI }]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    const ileti = await screen.findByText(`${UYARI} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).`);
+    const ileti = await screen.findByText(`${UYARI} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.`);
     // 4348 A5: uyarı turuncu tonda (pencereyle aynı); uyarısız ileti bilgi tonunda kalır.
     expect(ileti.closest('.tc-bildirim')?.className).toContain('tc-bildirim-uyari');
   });

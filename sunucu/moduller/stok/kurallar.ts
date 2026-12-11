@@ -854,10 +854,25 @@ export function istenenFazlaNotu(istenen: string, verilen: string): string | nul
 }
 // STK-T6: teslim alan gönderilenden fazlasını alamaz; kaynakta alınan kadar yoksa teslim alınamaz. Eksiye düşmeyi alan
 // onaylayamaz: kaynağın sahibi gönderen olduğundan teslimi o iptal edip düzeltir.
-export function teslimAlimMiktariEngeli(gonderilen: string, alinan: string, kaynakta: string): string | null {
-  if (binde(alinan) > binde(gonderilen)) return `Gönderilenden (${bindenMetin(binde(gonderilen))}) fazla alınamaz.`;
-  if (binde(alinan) > binde(kaynakta)) return `Kaynakta yeterli stok yok (mevcut ${bindenMetin(binde(kaynakta))}); gönderen teslimi iptal edip düzeltmeli.`;
+// 4404 k1 (Sayıyı düzelt): alan saydığından fazlasını yalnız Teslim al'da ve onaylayarak alır. Fazla pay gönderenin yerindeki aynı malzeme,
+// parti, statü ve kalitenin serbest bakiyesinden (bakiye eksi yoldaki teslimler, bu teslim dahil) karşılanır; başka lot ya da yolda ayrılan
+// karşılamaz. Yetmezse alınmaz: kaynakta olmayan parça iki yerde sayılırdı (Durdur).
+export function teslimAlimMiktariEngeli(gonderilen: string, alinan: string, kaynakta: string, fazla?: { yolda: string; onay: boolean }): string | null {
+  const a = binde(alinan), g = binde(gonderilen);
+  if (a > g) {
+    if (!fazla) return `Gönderilenden (${bindenMetin(g)}) fazla alınamaz.`;
+    if (!fazla.onay) return `Gönderilenden ${bindenMetin(a - g)} fazla; fazlayla almak için onaylayın.`;
+    const serbest = binde(kaynakta) - binde(fazla.yolda);
+    if (a - g > serbest) return `Gönderilenden ${bindenMetin(a - g)} fazla alınamaz: gönderenin yerinde bu partiden serbest ${bindenMetin(serbest > 0n ? serbest : 0n)} var; fazlayı gönderen ayrı teslimle göndermeli.`;
+    return null;
+  }
+  if (a > binde(kaynakta)) return `Kaynakta yeterli stok yok (mevcut ${bindenMetin(binde(kaynakta))}); gönderen teslimi iptal edip düzeltmeli.`;
   return null;
+}
+// Fazla alınan teslimin izi (hareket açıklaması ve gönderene bildirim); fazla yoksa null.
+export function teslimFazlasi(gonderilen: string, alinan: string): string | null {
+  const f = binde(alinan) - binde(gonderilen);
+  return f > 0n ? bindenMetin(f) : null;
 }
 // Kısmi karşılanan isteğin kalanı (kart #1410, kullanıcı kararı "Kalanla açık"): istek karşılananla kapanır, kalan yeni istekle açık kalır.
 export function istekKalani(istenen: string, karsilanan: string): string | null {
@@ -1516,6 +1531,38 @@ export function refakatAnaEylemi(k: {
   const buradakiler = k.satirIstasyonlari.filter((i): i is number => i !== null && k.kapsamdakiIstasyonlar.has(i));
   if (!k.kartAcik || buradakiler.length === 0) return 'teslim-et';
   return buradakiler.some((i) => k.baslamisIstasyonlar.has(i)) ? 'ise-git' : 'isi-ac';
+}
+
+// 4404 D4 (A2): okutulan malzeme etiketi (TS). Yoldaki teslimi alan istasyon tek dokunuşla alır; gönderen kendi etiketinde, kapsamı dışındaki
+// kişi başka istasyona yoldakinde yalnız bilgi görür. Kapanmış etiket eskidir (R1): onunla teslim alınmaz, parçanın şimdiki yeri gösterilir.
+export type TeslimOkutEylemi = 'teslim-al' | 'gonderdin' | 'yolda' | 'kapandi';
+export function teslimOkutEylemi(t: { durum: TeslimDurumu; gonderenBenim: boolean; alabilir: boolean }): TeslimOkutEylemi {
+  if (t.durum !== 'yolda') return 'kapandi';
+  if (t.gonderenBenim) return 'gonderdin';
+  return t.alabilir ? 'teslim-al' : 'yolda';
+}
+
+// 4404 D5 (Risk k3): iş malzeme etiketiyle (TS) başlar; terminal etiketi emrin refakat kartına çevirtir, başlatma kartla gider. Etiket alınmış
+// teslim olmalı (yoldaki önce alınır), bu istasyona gelmiş ve bu emrin ya da yakın emrin (üst, alt) teslimi olmalı.
+export function teslimBaslatmaEngeli(t: {
+  durum: TeslimDurumu; hedefIstasyonId: number | null; hedefAd: string | null; istasyonId: number; teslimEmriId: number | null; uretimEmriId: number; yakinEmirler: readonly number[];
+}): string | null {
+  if (t.durum === 'yolda') return 'Bu malzeme etiketi henüz teslim alınmadı; önce teslim alın.';
+  if (t.durum !== 'teslim') return 'Bu malzeme etiketinin teslimi kapandı (reddedildi ya da iptal); geçerli etiketi okutun.';
+  if (t.hedefIstasyonId !== t.istasyonId) return `Bu malzeme etiketi ${t.hedefAd ?? 'başka bir yer'} için; bu istasyona gelen etiketi okutun.`;
+  if (t.teslimEmriId === null || (t.teslimEmriId !== t.uretimEmriId && !t.yakinEmirler.includes(t.teslimEmriId))) return 'Bu malzeme etiketi bu iş emrinin değil.';
+  return null;
+}
+// TS -> refakat kartı (Risk k3, k2 ile aynı): etiketin partisi başlatılan emrin açık kartlarından birinin partisiyse o kart; değilse (sonraki
+// adımlarda parça emrin üretim partisiyle gider) emrin tek açık kartı; birden çoksa kart uydurulmaz, kişi kartı okutur. Hiç yoksa null.
+// Lot kartı yoksa emrin lot bekleyen istisna kartı (parti boş) kullanılır.
+export function teslimdenKart(partiId: number | null, kartlar: readonly { id: number; partiId: number | null }[]): { id: number } | 'birden' | null {
+  const lotlu = kartlar.filter((k) => k.partiId !== null);
+  const eslesen = partiId === null ? undefined : lotlu.find((k) => k.partiId === partiId);
+  if (eslesen) return { id: eslesen.id };
+  if (lotlu.length > 1) return 'birden';
+  const tek = lotlu[0] ?? kartlar.find((k) => k.partiId === null);
+  return tek ? { id: tek.id } : null;
 }
 
 export function refakatLotEngeli(lot: { uretimEmriId: number | null }): string | null {

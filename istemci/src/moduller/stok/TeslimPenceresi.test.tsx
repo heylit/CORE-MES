@@ -6,7 +6,6 @@ import type { MalzemeIstegi, TeslimLotlariCevabi } from '#paylasilan/sozlesme/st
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazTercihleriniSifirla } from '../../ortak/veri/cihaz-tercihi.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
-import { kendiligindenBasilanlariSifirla } from './kart-bildirimi.tsx';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 
@@ -14,7 +13,7 @@ import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 const ESKI_BEKLEME = getConfig().asyncUtilTimeout;
 beforeAll(() => { configure({ asyncUtilTimeout: 8_000 }); });
 afterAll(() => { configure({ asyncUtilTimeout: ESKI_BEKLEME }); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); cihazTercihleriniSifirla(); kendiligindenBasilanlariSifirla(); try { localStorage.clear(); } catch { /* yok */ } });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); cihazTercihleriniSifirla(); try { localStorage.clear(); } catch { /* yok */ } });
 
 const ISTEK: MalzemeIstegi = {
   id: 31, no: 'MI-ORN-0031', kaynakKimligi: 'k', malzemeId: 12, malzemeAd: 'Örnek çelik çubuk', miktar: '6.000', karsilanan: null, istasyonId: 4, istasyonAd: 'Örnek torna',
@@ -118,7 +117,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(istekler.some((i) => i.yol.includes('lotlarla-gonder'))).toBe(false);
   });
 
-  it('4348 A3: lotlarla teslimde açılan kart varsayılan yazıcıya basılır; önceden açık kart basılmaz, düğme yalnız onu Etiket Merkezi\'nde açar', async () => {
+  it('4404 D5: lotlarla teslimde açılan kart varsayılan yazıcı olsa da basılmaz; düğme malzemeyle giden kartları Etiket Merkezi\'nde açar', async () => {
     cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
     const kart = (id: number, partiId: number) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId, durum: 'acik', birlestigi: null });
     const { istekler } = kur({
@@ -129,10 +128,10 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
     for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
     fireEvent.click(teslimDugmesi());
-    expect(await screen.findByText(/Açılan kart 2 kopya yazıcıya gönderildi \(Depo yazıcısı\)\./)).toBeTruthy();
-    const basim = istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/refakat-100x150/bas');
-    expect(basim.map((i) => i.govde)).toEqual([{ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [70] } }]);
-    expect(screen.getByRole('button', { name: /Refakat kartını bas · 1 kart/ })).toBeTruthy();
+    expect(await screen.findByText(/Malzemeyle giden refakat kartı: ORN-UE-7-P70, ORN-UE-7-P69\./)).toBeTruthy();
+    expect(screen.queryByText(/yazıcıya gönderildi/)).toBeNull();
+    expect(istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/refakat-100x150/bas')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Refakat kartını bas · 2 kart/ })).toBeTruthy();
   });
 
   it('3916: kartsiz lot reddinde kart donusturulur ve gonderim o lotun kartiyla yinelenir; ikinci kartsiz lot sirayla sorulur', async () => {

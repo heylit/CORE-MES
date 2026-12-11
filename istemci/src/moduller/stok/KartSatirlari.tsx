@@ -8,6 +8,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { birimliMiktar, KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { hataMetni, KaliteRozeti, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 const satirAnahtari = (x: RefakatKartSatiri): string => `${x.konumId}:${x.partiId}:${x.statuId ?? 0}:${x.kaliteDurumu}`;
 const yerMetni = (x: RefakatKartSatiri): string => `${x.konumAd ?? x.konumKod} · ${KONUM_ETIKETI[x.konumTur]}`;
@@ -61,7 +62,12 @@ function SatirIslemi({ r, s, bitti }: { r: RefakatPartisi; s: RefakatKartSatiri;
   const [miktar, setMiktar] = useState(miktarMetni(s.alinabilir).replace(/\./g, ''));
   // Kaynak kimliği seçim başına bir kez: yeniden gönderim ikinci teslim açmaz.
   const [kimlik] = useState(yeniIstekKimligi);
-  const al = useStokKomutu((g: KartlaAlGovdesi) => korumaliPost<TeslimCevabi>(`/stok/refakat-partileri/${r.id}/serbest-al`, g).then((c) => { bitti(); return c; }), 'Alındı; kaynak tarafa bildirildi.');
+  const etiketle = useTeslimEtiketi();
+  const al = useStokKomutu((g: KartlaAlGovdesi) => korumaliPost<TeslimCevabi>(`/stok/refakat-partileri/${r.id}/serbest-al`, g).then((c) => {
+    etiketle(cevaptakiTeslimler(c), { on: 'Alındı; kaynak tarafa bildirildi.' });
+    bitti();
+    return c;
+  }), null);
   const sepete = useStokKomutu((g: SepetEkleGovdesi) => korumaliPost<SepetCevabi>('/stok/sepet/satir-ekle', g).then((c) => { bitti(); return c; }), 'Sepete eklendi.');
   const m = miktarGirdisi(miktar);
   const buradaMi = s.istasyonId !== null && s.istasyonId === istasyonId;

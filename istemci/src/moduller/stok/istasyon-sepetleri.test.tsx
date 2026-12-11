@@ -45,7 +45,7 @@ describe('iki sepet (745)', () => {
     expect(within(gelen).getByRole('button', { name: /Teslim al, 3/ })).toBeTruthy();
     expect(within(gelen).getByText(/Torna 1 \(T1\)/)).toBeTruthy();
     const cikan = screen.getByRole('list', { name: 'Çıkan' });
-    expect(within(cikan).getByRole('button', { name: 'Sonraki istasyona: Taşlama 3 (OP 30)' })).toBeTruthy();
+    expect(within(cikan).getByRole('button', { name: 'Etiket bas ve teslim et' })).toBeTruthy();
     expect(within(cikan).queryByRole('button', { name: 'Üretimde kullan' })).toBeNull();
     expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=2&uretimEmriId=30')).toBe(true);
   });
@@ -58,7 +58,7 @@ describe('iki sepet (745)', () => {
       'POST /stok/teslim-kutusu/sepet/cek': () => json(200, { teslim: { ...YOLDA, id: 43, durum: 'teslim' } }),
     });
     ac();
-    fireEvent.click(await screen.findByRole('button', { name: 'Sonraki istasyona: Taşlama 3 (OP 30)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 }, statuId: 7 }));
     const gelen = screen.getByRole('list', { name: 'Gelen' });
     fireEvent.click(within(gelen).getByRole('button', { name: 'Teslim al, 1' }));
@@ -101,7 +101,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       'POST /stok/teslimler/gonder': () => json(200, { teslim: { ...YOLDA, id: 42 } }),
     });
     tek();
-    fireEvent.click(await screen.findByRole('button', { name: 'Sonraki istasyona: Taşlama 3 (OP 30)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }));
     expect(screen.queryByRole('list', { name: 'Gelen' })).toBeNull();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 } }));
   });
@@ -109,7 +109,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }) });
     tek();
     expect(await screen.findByText('Bu istasyonda bu emrin parçası yok.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Sonraki istasyona/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
   });
 });
 
