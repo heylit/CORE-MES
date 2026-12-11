@@ -1,4 +1,6 @@
-import type { EmirDurumu } from './kurallar.ts';
+import { adimPaylari, bugunBasi, fasonMu, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
+import { suAn, type SuAn } from './tablo.ts';
+import type { SiraKarti } from './yerlestirme.ts';
 
 // 4395: Kokpit'in Tablo · Gantt ve Tablo · Kanban modları aynı iş satırlarından çizilir. Bir satır bir rota adımıdır (bölünmüş adımın
 // her payı ayrı satır); aşama plandan ve sahadan gelir: plansız, sırada, 24 saat içinde başlayacak, üretimde, fasonda, bugün biten.
@@ -7,6 +9,10 @@ export const ASAMALAR: readonly IsAsamasi[] = ['plansiz', 'sirada', 'yakin', 'ur
 export const ASAMA_ADI: Readonly<Record<IsAsamasi, string>> = {
   plansiz: 'Plansız', sirada: 'Sırada', yakin: '24 saatte başlar', uretimde: 'Üretimde', fason: 'Fasonda', bitti: 'Bugün bitti',
 };
+// Yakında başlayacak sayılan pencere (saat): hazırlık çipi de yalnız bu pencerede okunur.
+export const YAKIN_SAAT = 24;
+// Tezgâh yükü penceresi (saat): önümüzdeki 7 günün açık saatine göre doluluk.
+export const YUK_SAATI = 7 * 24;
 
 // Satırın tablo kısmı: Tezgâhlar'da tezgâh, Siparişler'de emir. Satırın sağı iş şerididir: 'kart' plan ya da rota sırasıyla kartlar
 // (Tablo · Kanban), 'zaman' zaman eksenli çubuklar (Tablo · Gantt).
@@ -25,4 +31,85 @@ export interface IsSatiri {
   asama: IsAsamasi; kilitli: boolean; fason: boolean;
   // Bölünmüş adımın payı: "2/3".
   pay: string | null;
+}
+
+type Model = Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'simdi' | 'bas' | 'bugun'>;
+
+// Kartlardaki (Kokpit araması ve süzgeçten geçmiş) emirlerin adımları. Planda yeri olmayan adım tek "plansız" satırdır; bölünmüş adımın
+// her payı ayrı satırdır. Bugünden önce biten pay gösterilmez.
+export function isSatirlari(m: Model, kartlar: readonly SiraKarti[]): IsSatiri[] {
+  const tez = new Map(m.tezgahlar.map((t) => [t.id, t]));
+  const bugun = bugunBasi(m);
+  const l: IsSatiri[] = [];
+  for (const k of kartlar) {
+    for (const e of k.emirler) {
+      e.adimlar.forEach((a, i) => {
+        const paylar = adimPaylari(m, a.id);
+        const ortak = {
+          adimId: a.id, job: e.id, emirNo: e.no, urun: e.urun, adet: e.adet, siparisNo: k.siparis?.no ?? null, musteri: k.siparis?.musteri ?? null,
+          adimNo: i + 1, adimAd: a.ad, termin: e.termin, emirDurumu: e.durum,
+        };
+        if (paylar.length === 0) {
+          const fason = a.adaylar.length > 0 && a.adaylar.every(fasonMu);
+          l.push({ ...ortak, anahtar: a.id, isId: a.id, sayilan: null, tezgah: null, tezgahAdi: null, S: null, C: null, asama: 'plansiz', kilitli: false, fason, pay: null });
+          return;
+        }
+        for (const x of paylar) {
+          if (x.bitti === true && x.C < bugun) continue;
+          const asama: IsAsamasi = x.bitti === true ? 'bitti' : x.fason ? 'fason' : x.basladi ? 'uretimde' : x.S < m.simdi + YAKIN_SAAT ? 'yakin' : 'sirada';
+          const t = tez.get(x.m);
+          const tezgahAdi = fasonMu(x.m) ? (t?.ad ? `Fason · ${t.ad}` : 'Fason') : t ? (t.ad && t.ad !== t.kod ? `${t.kod} · ${t.ad}` : t.kod) : x.m;
+          l.push({
+            ...ortak, anahtar: x.id, isId: x.id, sayilan: x.sayilan ?? null, tezgah: x.m, tezgahAdi, S: x.S, C: x.C, asama, kilitli: x.kilitli, fason: x.fason,
+            pay: paylar.length > 1 && x.pay ? `${String(x.pay.no)}/${String(paylar.length)}` : null,
+          });
+        }
+      });
+    }
+  }
+  return l;
+}
+
+// Pencerelerin [a, b) ile kesişen açık saati; tezgâhın takvimi yoksa bütün aralık açıktır.
+export function acikSaat(pencereler: readonly (readonly [number, number])[] | undefined, a: number, b: number): number {
+  if (!pencereler) return b - a;
+  return pencereler.reduce((t, [x, y]) => t + Math.max(0, Math.min(b, y) - Math.max(a, x)), 0);
+}
+
+// Tablo satırı: Tezgâhlar'da tezgâh (ya da Plansız / Fason), Siparişler'de emir. Sağdaki şerit satırın işleridir.
+export interface KarmaSatiri {
+  anahtar: string; baslik: string; alt: string | null; isler: IsSatiri[];
+  tezgah?: string; suan?: SuAn; yuk?: number | null; birakilir?: boolean; grup?: string | null;
+}
+
+const planSirasi = (a: IsSatiri, b: IsSatiri): number => (a.S ?? Infinity) - (b.S ?? Infinity);
+
+// Tezgâh satırları: Plansız (iş varsa) en üstte, modeldeki tezgâh sırası, fason işler en altta tek "Fason" satırında. Yük: önümüzdeki
+// 7 günün açık saatinin planlı işlerle dolu payı; açık saat yoksa bilinmez (null, 0 değil).
+export function tezgahSatirlari(m: Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'simdi' | 'acik' | 'durus'>, isler: readonly IsSatiri[]): KarmaSatiri[] {
+  const kova = new Map<string, IsSatiri[]>();
+  for (const s of isler) {
+    const k = s.tezgah === null ? '_plansiz' : fasonMu(s.tezgah) ? '_fason' : s.tezgah;
+    const v = kova.get(k);
+    if (v) v.push(s); else kova.set(k, [s]);
+  }
+  const tum = Object.values(m.isler);
+  const ufuk = m.simdi + YUK_SAATI;
+  const l: KarmaSatiri[] = [];
+  const plansiz = kova.get('_plansiz');
+  if (plansiz) l.push({ anahtar: '_plansiz', baslik: 'Plansız', alt: 'Planda yeri yok', isler: plansiz.sort(planSirasi), birakilir: false });
+  for (const t of m.tezgahlar) {
+    if (fasonMu(t.id)) continue;
+    const ls = (kova.get(t.id) ?? []).sort(planSirasi);
+    const durusta = (m.durus[t.id] ?? []).some((d) => d.a <= m.simdi && m.simdi < d.b);
+    const acik = acikSaat(m.acik[t.id], m.simdi, ufuk);
+    const dolu = ls.reduce((s, x) => s + (x.S === null || x.C === null ? 0 : acikSaat(m.acik[t.id], Math.max(x.S, m.simdi), Math.min(x.C, ufuk))), 0);
+    l.push({
+      anahtar: t.id, tezgah: t.id, baslik: t.kod, alt: t.ad && t.ad !== t.kod ? t.ad : null, isler: ls, suan: suAn(tum, t.id, durusta),
+      yuk: acik > 0 ? dolu / acik : null, birakilir: true, grup: t.grupAdi ?? null,
+    });
+  }
+  const fason = kova.get('_fason');
+  if (fason) l.push({ anahtar: '_fason', baslik: 'Fason', alt: 'Firmada', isler: fason.sort(planSirasi), birakilir: false });
+  return l;
 }

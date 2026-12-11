@@ -82,14 +82,29 @@ describe('Kokpit Tezgâhlar ve Siparişler modları (4395 D1)', () => {
     expect(screen.getByRole('region', { name: 'Tezgâhlar' })).toBeTruthy();
   });
 
-  it('telefon için kısa ad düğmede durur, tam ad ipucunda; kabukta tablo ve boş durum yazısı', () => {
+  it('telefon için kısa ad düğmede durur, tam ad ipucunda; henüz gelmeyen modda kabuk ve boş durum yazısı', () => {
     ac();
-    gorunumSec('Tezgâhlar');
+    gorunumSec('Siparişler');
     const d = screen.getByRole('button', { name: 'Tablo · Kanban' });
     expect(d.getAttribute('title')).toBe('Tablo · Kanban');
     expect(d.querySelector('.tc-pyq-mod-kisa')?.textContent).toBe('Kanban');
     fireEvent.click(d);
-    const bolum = screen.getByRole('region', { name: 'Tezgâhlar: tablo ve kanban' });
+    const bolum = screen.getByRole('region', { name: 'Siparişler: tablo ve kanban' });
     expect(within(bolum).getByText("Bu mod hazırlanıyor; şimdilik Gantt'ı kullanın.")).toBeTruthy();
+  });
+
+  // 4395 D2: karma mod Kokpit'in süzülmüş kart listesinden çizilir (Gantt'la aynı arama ve durum süzgeci).
+  it('Kokpit araması ve Geç süzgeci Tablo · Kanban şeritlerini daraltır', () => {
+    ac();
+    gorunumSec('Tezgâhlar');
+    fireEvent.click(screen.getByRole('button', { name: 'Tablo · Kanban' }));
+    const bolum = (): HTMLElement => screen.getByRole('region', { name: 'Tezgâhlar: tablo ve kanban' });
+    const emirler = (): string[] => [...new Set([...bolum().querySelectorAll('.tc-pyq-km-kart .tc-pyq-ig-no')].map((b) => b.getAttribute('title') ?? ''))].sort();
+    expect(emirler()).toEqual(['2', '3']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: '3' } });
+    expect(emirler()).toEqual(['3']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: '' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Durum süzgeci' })).getByRole('button', { name: /Geç/ }));
+    expect(emirler()).toEqual(['2']);
   });
 });
