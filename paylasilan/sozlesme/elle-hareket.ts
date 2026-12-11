@@ -68,7 +68,9 @@ export const elleDuzeltmeGovdesi = z.object({
   adet: ADET,
   hurdaNedeniId: KIMLIK.nullable(),
   neden: z.string().trim().min(1, 'Düzeltme nedeni zorunlu.').max(ELLE_NEDEN_EN_COK),
-}).strict();
+  // 4401 D1: Nötrle satırı sıfırlar (adet 0); işaret, zaten sıfır olan satırın yeniden nötrlenmesini ayrı iletiyle reddettirir.
+  notr: z.literal(true).optional(),
+}).strict().refine((g) => g.notr !== true || g.adet === 0, { message: 'Nötrlemede adet 0 olur.', path: ['adet'] });
 export const elleDuzeltmeParametresi = z.object({ sayimId: z.coerce.number().pipe(KIMLIK) });
 
 // Düzelt basılınca satırın etkin adedi (önceki düzeltmelerden sonra) ve düzeltilip düzeltilemeyeceği; engel varsa nedeni.
@@ -79,6 +81,8 @@ export const elleDuzeltmeBilgisiCevabi = z.object({
   adet: z.number().int(),
   hurdaNedeniId: KIMLIK.nullable(),
   engel: z.string().nullable(),
+  // 4401 D1: engel kapanış onayıysa ekran "Kapanışı geri aç" bağlantısını gösterir.
+  kapanisKilitli: z.boolean(),
   hurdaNedenleri: z.array(adli),
 });
 

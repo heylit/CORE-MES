@@ -8,7 +8,7 @@ import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/di
 import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
 import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
-  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
+  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
@@ -195,19 +195,20 @@ async function duzeltmeBaglami(db: Db, kullanici: Kullanici, sayimId: number, ki
   const e = await s.ustEmirBul(db, sayim.emirId, kilit);
   if (e === null) throw bulunamadi(EMIR_YOK);
   const kapanis = await s.kapanisBul(db, sayim.emirId);
-  const engel = elleDuzeltmeIhlali(sayim, e) ?? (kapanis?.durum === 'tamam' ? KAPANIS_KILITLI : null);
+  const kapanisKilitli = kapanis?.durum === 'tamam';
+  const engel = elleDuzeltmeIhlali(sayim, e) ?? (kapanisKilitli ? KAPANIS_KILITLI : null);
   const yetki = elleDuzeltmeYetkiIhlali(sayim.kaynak, islemVarMi(kullanici, 'uretim-emirleri.sayim-duzelt'));
   const son = await sayimSonDuzeltmesi(db, sayim.id);
   const etkin = son ?? { adet: sayim.adet, hurdaNedeniId: sayim.hurdaNedeniId };
-  return { sayim, engel, yetki, etkin };
+  return { sayim, engel, yetki, etkin, kapanisKilitli: kapanisKilitli && engel === KAPANIS_KILITLI };
 }
 
 export async function elleDuzeltmeBilgisi(db: Db, kullanici: Kullanici, sayimId: number): Promise<ElleDuzeltmeBilgisi> {
-  const { sayim, engel, yetki, etkin } = await duzeltmeBaglami(db, kullanici, sayimId, false);
+  const { sayim, engel, yetki, etkin, kapanisKilitli } = await duzeltmeBaglami(db, kullanici, sayimId, false);
   const hurdaNedenleri = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).map((n) => ({ id: n.id, ad: n.ad }));
   return {
     sayimId: sayim.id, emirId: sayim.emirId, tur: sayim.tur === 'hurda' ? 'hurda' : 'saglam', adet: etkin.adet, hurdaNedeniId: etkin.hurdaNedeniId,
-    engel: engel ?? yetki, hurdaNedenleri,
+    engel: engel ?? yetki, kapanisKilitli, hurdaNedenleri,
   };
 }
 
@@ -244,6 +245,7 @@ export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: El
   const isEmriId = sayim.isEmriId;
   if (isEmriId === null) throw cakisma(DUZELT_KAYNAKSIZ);
   await servis.kapsaminda(db, kullanici.id, sayim.istasyonId);
+  if (g.notr === true && etkin.adet === 0) throw cakisma(DUZELT_NOTR_ZATEN);
   const tur = sayim.tur === 'hurda' ? 'hurda' : 'saglam';
   const yeniNeden = tur === 'hurda' && g.adet > 0 ? (g.hurdaNedeniId ?? etkin.hurdaNedeniId) : null;
   if (tur === 'hurda' && g.adet > 0 && yeniNeden === null) throw dogrulama(ELLE_HURDA_NEDENI, 'hurdaNedeniId');
