@@ -203,7 +203,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('4399 şerit iskeleti: makine kodu onaylı eşlemeyle tezgâha bağlanır; bilinmeyen makine eşlenmemiş, değerler boş; yetkisiz 403', async () => {
     const serit = async (kim: string, kod: string) => app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/makine-seridi/${encodeURIComponent(kod)}`, headers: { cookie: cerez.get(kim) ?? '' } });
-    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false };
+    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false, durus: null };
     const esli = await serit('operator4289', 'ORN-M-1');
     assert.equal(esli.statusCode, 200, esli.body);
     assert.deepEqual(esli.json<MakineSeridiCevabi>(), { esli: true, cihazAdi: 'ORN-T01', ...bos });
@@ -341,7 +341,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')));
     assert.deepEqual(s, {
       esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: 'ORN-ILETI 1', tezgah: d.tezgah, terminal: d.terminal, fark: d.fark,
-      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false,
+      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null,
     });
     const gec = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))));
     assert.equal(gec.eski, true);
@@ -422,6 +422,43 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     });
     assert.equal(issiz.durum, 'bekliyor');
     assert.deepEqual([issiz.fark, issiz.tezgah, issiz.terminal, issiz.isEmriId, issiz.yazilabilir, issiz.dusulebilir, issiz.sonCevrimSn], [null, null, null, null, false, false, null]);
+  });
+
+  test('4398 şerit duruşu: tezgâh eşikten uzun durunca süre ve alarm; kısa duruşta, eski okumada, SmartES makinesinde, durmuş işte ve çalışırken yok', async () => {
+    const t = (hms: string) => new Date(`2026-04-10T${hms}Z`);
+    const okuma = (durum: 'calisiyor' | 'bekliyor' | 'alarm', an: string, alarm: string | null = null) => o().vt.tx((db) => okumaYaz(db, 'ORN-T01', {
+      durum, calisma: durum === 'calisiyor' ? 'ACTIVE' : 'READY', mod: 'AUTOMATIC', program: 'ORN-P-1-OP10.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm,
+    }, [], t(an)));
+    const seritAl = (an: string) => o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', t(an)));
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:10:00'), 'calisiyor', sayac));
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:11:00'), 'bekliyor', sayac));
+    await okuma('bekliyor', '09:15:58');
+    assert.equal((await seritAl('09:15:59')).durus, null, 'eşik (5 dk) altı');
+    await okuma('bekliyor', '09:15:59');
+    assert.deepEqual((await seritAl('09:16:00')).durus, { sn: 300, alarmli: false, basladi: '2026-04-10T09:11:00.000Z' });
+    await okuma('bekliyor', '09:16:09', 'ORN-ILETI 3');
+    assert.deepEqual((await seritAl('09:16:10')).durus, { sn: 310, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'dururken açık ileti');
+    // Duruş içinde alarm: süre aynı duruş başından, alarmlı.
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:16:30'), 'alarm', sayac));
+    await okuma('alarm', '09:17:30');
+    assert.deepEqual((await seritAl('09:17:31')).durus, { sn: 391, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'alarm durumu, iletisiz (Test tur 1)');
+    await okuma('alarm', '09:17:59', 'ORN-ILETI 2');
+    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' });
+    assert.equal((await seritAl('09:30:00')).durus, null, 'eski okuma');
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
+       VALUES ('orn-t01', 9499, 'bekliyor', now(), NULL, NULL, NULL, NULL, now())`);
+    const smartes = await seritAl('09:18:00');
+    await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
+    assert.equal(smartes.durus, null, 'SmartES makinesi (Risk k1)');
+    assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
+    // CORE'da durmuş işte süre döner; neden girilmiş mi kararı terminalindir (nedensiz durmuşsa yalnız neden ekler; Risk kod bakışı).
+    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'CORE\'da durmuş iş');
+    assert.equal((await komut('yonetici', 'ORN-T01', 'devam')).statusCode, 200);
+    // Tezgâh yeniden çalışınca soru kalkar.
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:18:30'), 'calisiyor', sayac));
+    await okuma('calisiyor', '09:18:59');
+    assert.equal((await seritAl('09:19:00')).durus, null, 'çalışıyor');
   });
 
   test('bitir: ret Üretim Terminali\'ndekiyle aynı döner; karardan sonra adım biter, makinede iş kalmaz, sonraki komut "iş yok" der', async () => {

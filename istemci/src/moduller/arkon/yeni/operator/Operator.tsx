@@ -90,7 +90,7 @@ import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
 } from './Cark.tsx';
 import { SiraOnizleme } from './SiraOnizleme.tsx';
-import { eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
+import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
   CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIstegi,
@@ -1018,6 +1018,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   /* üretim kayıtları: durum değişimi ve sayımlar (OEE, vardiya özeti); her kaynaktan gelen değişiklik yakalanır */
   const autoCallT = useRef<ReturnType<typeof setTimeout>>();
+  // 4398 D2: tezgâh duruşu için son amir çağrısının anahtarı (tezgâh + duruş başı); aynı duruşta ikinci çağrı açılmaz.
+  const tezgahCagrisi = useRef<string | null>(null);
   const autoRef = useRef({ state: false, cnt: false });
   const scrapWhy = useRef<string | null>(null);
   const [hataliGidiyor, hataliGidiyorYaz] = useState(false);
@@ -1789,6 +1791,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4399: tezgâhın saydığı fark terminalin toplu sağlam girişiyle yazılır (sayaç, izin, ilk parça kuralı ve geri al terminalindir).
   // Kuyrukta bekleyen sayım farktan düşer, yerel sayı geri alınınca düğme döner (Risk k1: bağlantı kopukken çift sayım yok).
   // Terminal fazla saymışsa yetkili "N düş" ile sayım düzeltmesi yazar; operatör "Amir düzeltir" görür.
+  // Makine verisiyle durmuş, nedeni girilmemiş iş (son duruş diliminde neden yok): şeritteki Onayla nedeni bu duruşa yazar (noteStop).
+  const sonDilim = segs.length ? segs[segs.length - 1] : undefined;
+  const nedensizDurdu = o.state === 'stopped' && sonDilim?.s === 'stopped' && !sonDilim.n;
   const tezgahSeridi = pv ? null : (
     <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)}
       bekleyenAdet={kuyruktakiSayim(bekleyen.kuyruk, o.pkg?.id ?? null)} yerelAdet={o.good + o.scrap}
@@ -1801,7 +1806,35 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         undoable(`${sayimAdi(opT)} −${String(adet)} · ${sayi(o.good - adet)}`, 'minus', 'idle', () => patch({ good: o.good - adet }));
         return true;
       }}
-      duzeltebilir={yetkiVar('prod.fix')} />
+      duzeltebilir={yetkiVar('prod.fix')}
+      durusSorusu={{
+        // 4398: tezgâh durunca neden şeritte sorulur. SmartES'ten üretilen işte sorulmaz (duruş CORE'a SmartES'ten yazılır, Risk k1).
+        sorulur: durusSorulur({ uretir, smartesIs, durum: o.state, nedensizDurdu }),
+        oneri: (alarmli) => {
+          const kod = durusOnerisi(reasonSuggest(), alarmli);
+          return kod === null ? null : { kod, ad: nedenAdiOku(kod) || kod };
+        },
+        onayla: (kod, ad) => {
+          if (!ok('prod.run')) return false;
+          if (o.state === 'stopped') noteStop(kod);
+          else undoable(`Duruş kaydedildi · ${ad}`, 'stop', 'stop', () => go('stopped', kod));
+          return true;
+        },
+        degistir: () => ovYaz('reason'),
+        // D2: terminal durmuşken tezgâh çalışıyorsa Sürdür, terminalin Yeniden Başlat yoludur (izin, kişi kartı, ilk parça uyarısı onun).
+        ...(o.state === 'stopped' && uretir && !smartesIs ? { surdur: () => { act('restart'); } } : null),
+        // D2: soru 15 dk cevapsız kalırsa istasyon tabletinden bir kez vardiya amiri çağrılır; kurum otomatik çağrıyı kapattıysa,
+        // açık çağrı varsa ya da bu duruş için çağrı açıldıysa (yenilemeden sonra da) açılmaz.
+        cagir: (anahtar, dk) => {
+          const acilmislar = [tezgahCagrisi.current, yerel.oku<string>(`tezgahCagrisi:${MACHINE}`)];
+          if (!tezgahCagrisiAcilir({ onizleme: pv, otomatik: POLICY.autoCall, acikCagri: call !== null, tablet: istasyonTableti(), anahtar, acilmislar })) return;
+          const amir = CAGRI_EKIPLERI.find((c) => c.k === 'amir');
+          if (!amir) return;
+          tezgahCagrisi.current = anahtar;
+          yerel.yaz(`tezgahCagrisi:${MACHINE}`, anahtar);
+          startCall(amir, `Otomatik · Tezgâh ${String(dk)} dk duruyor, neden girilmedi`);
+        },
+      }} />
   );
   const simdiSeridi = (mobil: boolean) => {
     // 4051: numune kalitedeyken şerit de bildirimdir ("İlk parça · Numune kalitede"); üstte yazar, Şimdi yuvasında tekrarlanmaz.

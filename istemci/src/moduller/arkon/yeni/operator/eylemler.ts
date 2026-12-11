@@ -43,3 +43,16 @@ export const iyiDusReddi = (g: { kabulAdimi: boolean; iyi: number; adet: number 
   g.kabulAdimi ? 'Kabul adımında tezgâh farkı düşülmez'
     : g.adet <= 0 ? 'Düşülecek adet yok'
       : g.iyi < g.adet ? `Terminalde ${String(g.iyi)} iyi parça var · ${String(g.adet)} düşülemez` : null;
+// 4398: tezgâh durunca nedeni şeritte sorulur: üretim izni varsa, iş çalışıyorsa ya da makine verisiyle nedensiz durmuşsa. SmartES'ten
+// üretilen işte sorulmaz: duruş CORE'a SmartES'ten yazılır, terminalin hareketi reddedilir (Risk k1).
+export const durusSorulur = (g: { uretir: boolean; smartesIs: boolean; durum: string; nedensizDurdu: boolean }): boolean =>
+  g.uretir && !g.smartesIs && (g.durum === 'running' || (g.durum === 'stopped' && g.nedensizDurdu));
+// 4398 D2: tezgâh duruşu için amir çağrısı yalnız istasyon tabletinden, kurum otomatik çağrıya izin veriyorsa, açık çağrı yokken ve bu
+// duruş (makine + duruş başı) için daha önce açılmadıysa açılır; anahtar yenilemeden sonra da yerelde kalır (iki kez çağrı yok).
+export const tezgahCagrisiAcilir = (g: { onizleme: boolean; otomatik: boolean; acikCagri: boolean; tablet: boolean; anahtar: string; acilmislar: readonly (string | null | undefined)[] }): boolean =>
+  !g.onizleme && g.otomatik && !g.acikCagri && g.tablet && !g.acilmislar.includes(g.anahtar);
+// Şeritteki önerilen neden (KURGU "alarmla duruş"): alarmda makine arızası (D-02); yalnız takvimdeki planlı duruş, bekleyen kalite
+// kontrolü ve biten takım ömrü onun önüne geçer. Mola, son duruş nedeni ve malzeme önerisi alarmı ezmez (makinedeki iz daha güçlü).
+export const durusOnerisi = (oneriler: readonly { code: string; why: string }[], alarmli: boolean): string | null =>
+  !alarmli ? (oneriler[0]?.code ?? null)
+    : (oneriler.find((x) => x.why.startsWith('Takvimde planlı') || x.code === 'D-05' || x.code === 'D-04')?.code ?? 'D-02');

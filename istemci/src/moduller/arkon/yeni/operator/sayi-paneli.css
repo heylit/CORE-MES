@@ -95,10 +95,13 @@ button.tc-sp-govde { cursor: pointer; }
   .tc-sp { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--b-2); }
   .tc-sp > :is(.tc-sp-cubuk, .tc-sp-cevrim) { grid-column: 1 / -1; }
   .tc-sp-alt { grid-column: 2; grid-row: 1; justify-content: flex-end; gap: 0 var(--b-2); }
-  .tc-sp-alan, .tc-sp-kutular { gap: var(--pay-ince); }
+  .tc-sp-alan { gap: var(--pay-ince); }
   .tc-sp { padding-block: var(--pay-ince); }
   .tc-sp-sayi { font-size: var(--yazi-xl); }
-  /* 4399: kutular en son sıkışır; tezgâh şeridi sayacı alçalttığında dört kutu önce büyük sayıdan yer alır (tüpler küçülmez). */
+}
+/* 4399/4398: kutular en son sıkışır; tezgâh şeridi (duruş sorusu dahil) sayacı alçalttığında dört kutu önce büyük sayıdan yer alır. */
+@container sp-sayac (max-height: 220px) {
+  .tc-sp-kutular { gap: var(--pay-ince); }
   .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { min-block-size: 0; row-gap: 0; padding-block: var(--pay-ince); }
   .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
 }

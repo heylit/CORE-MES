@@ -2,20 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MakineSeridiCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
-import { cevrimMetni, sureMetni, TezgahSeridi } from './TezgahSeridi.tsx';
+import { cevrimMetni, DURUS_CAGRI_SN, sureMetni, TezgahSeridi, type DurusSorusu } from './TezgahSeridi.tsx';
 
 const BOS = {
   durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null,
-  yazilabilir: false, dusulebilir: false,
+  yazilabilir: false, dusulebilir: false, durus: null,
 } as const;
 const CALISAN: MakineSeridiCevabi = {
   esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: null, tezgah: 12, terminal: 12, fark: 0, durumSn: 754, okunduSn: 2,
-  eski: false, sonCevrimSn: 92, isEmriId: 7, yazilabilir: false, dusulebilir: false,
+  eski: false, sonCevrimSn: 92, isEmriId: 7, yazilabilir: false, dusulebilir: false, durus: null,
 };
 
 type Ek = {
   makineKodu?: string | null; isEmriId?: number | null; iyiYaz?: (n: number) => boolean; iyiDus?: (n: number) => boolean; duzeltebilir?: boolean;
-  bekleyenAdet?: number; yerelAdet?: number | null;
+  bekleyenAdet?: number; yerelAdet?: number | null; durusSorusu?: DurusSorusu;
 };
 function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {}) {
   const istekler: string[] = [];
@@ -29,7 +29,7 @@ function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {})
       {/* Kardeş öğe terminalin geri kalanını temsil eder: şerit çizimde hata atarsa ağaçla birlikte o da düşer. */}
       <p>ORN kardeş</p>
       <TezgahSeridi makineKodu={e.makineKodu === undefined ? 'ORN-M-1' : e.makineKodu} isEmriId={e.isEmriId ?? null} iyiYaz={e.iyiYaz}
-        iyiDus={e.iyiDus} duzeltebilir={e.duzeltebilir} bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} />
+        iyiDus={e.iyiDus} duzeltebilir={e.duzeltebilir} durusSorusu={e.durusSorusu} bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} />
     </QueryClientProvider>
   );
   const g = render(ciz(ek));
@@ -228,6 +228,94 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
       await waitFor(() => expect(serit()?.textContent).toContain(gorunen));
       expect(serit()?.textContent).not.toContain('fazla');
       expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    }
+  });
+  const DURAN: MakineSeridiCevabi = { ...CALISAN, durum: 'bekliyor', durumSn: 312, durus: { sn: 312, alarmli: true, basladi: '2026-04-10T09:00:00.000Z' } };
+  const soru = (ek: Partial<DurusSorusu> = {}): DurusSorusu => ({
+    sorulur: true, oneri: vi.fn((alarmli: boolean) => (alarmli ? { kod: 'D-02', ad: 'Mekanik arıza' } : null)), onayla: vi.fn(() => true), degistir: vi.fn(), ...ek,
+  });
+  it('4398: tezgâh eşikten uzun durunca süre ve önerilen neden; Onayla nedeni kodla terminale verir, Değiştir neden penceresini açar', async () => {
+    const d = soru();
+    ac(DURAN, { isEmriId: 7, durusSorusu: d });
+    await waitFor(() => expect(serit()?.textContent).toContain('Duruş 5 dk · Neden'));
+    expect(serit()?.textContent).toContain('Mekanik arıza?');
+    expect(d.oneri).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(d.onayla).toHaveBeenCalledWith('D-02', 'Mekanik arıza');
+    fireEvent.click(screen.getByRole('button', { name: 'Neden değiştir' }));
+    expect(d.degistir).toHaveBeenCalledOnce();
+  });
+  it('4398: öneri yoksa "Neden seç" neden penceresini açar', async () => {
+    const d = soru();
+    ac({ ...DURAN, durus: { sn: 400, alarmli: false, basladi: '2026-04-10T09:00:00.000Z' } }, { isEmriId: 7, durusSorusu: d });
+    await waitFor(() => expect(serit()?.textContent).toContain('Girilmedi'));
+    fireEvent.click(screen.getByRole('button', { name: 'Neden seç' }));
+    expect(d.degistir).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+  it('4398: terminal sormuyorsa, ekrandaki iş makinedeki iş değilse (Risk k3), okuma eskiyse ya da sunucu duruş demiyorsa soru yok', async () => {
+    for (const [cevap, ek] of [
+      [DURAN, { isEmriId: 7, durusSorusu: soru({ sorulur: false }) }],
+      [DURAN, { isEmriId: 8, durusSorusu: soru() }],
+      [DURAN, { isEmriId: null, durusSorusu: soru() }],
+      [{ ...DURAN, eski: true }, { isEmriId: 7, durusSorusu: soru() }],
+      [{ ...DURAN, durus: null }, { isEmriId: 7, durusSorusu: soru() }],
+      [DURAN, { isEmriId: 7 }],
+    ] as const) {
+      ac(cevap, ek);
+      await waitFor(() => expect(serit()).not.toBeNull());
+      expect(serit()?.textContent).not.toContain('Neden');
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    }
+  });
+  it('4398 D2: terminal durmuşken tezgâh 30 sn\'den uzun çalışıyorsa "Sürdür" terminalin sürdürme yolunu çağırır', async () => {
+    const surdur = vi.fn();
+    ac({ ...CALISAN, durumSn: 30 }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur }) });
+    await waitFor(() => expect(serit()?.textContent).toContain('Tezgâh çalışıyor'));
+    expect(serit()?.textContent).toContain('Terminal durmuş · tezgâh 30 sn');
+    fireEvent.click(screen.getByRole('button', { name: 'Sürdür' }));
+    expect(surdur).toHaveBeenCalledOnce();
+  });
+  it('4398 D2: Sürdür yok: terminal durmamış, tezgâh kısa süredir çalışıyor, iş başka, okuma eski ya da tezgâh duruyor', async () => {
+    for (const [cevap, ek] of [
+      [CALISAN, { isEmriId: 7, durusSorusu: soru({ sorulur: false }) }],
+      [{ ...CALISAN, durumSn: 29 }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
+      [CALISAN, { isEmriId: 8, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
+      [{ ...CALISAN, eski: true }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
+      [{ ...DURAN, durus: null }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
+    ] as const) {
+      const { cizildi } = ac(cevap, ek);
+      await cizildi();
+      expect(serit()).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sürdür' })).toBeNull();
+      cleanup();
+    }
+  });
+  it('4398 D2: soru 15 dk cevapsız kalınca duruş başına bir kez amir çağrısı istenir (tezgâh + duruş başı anahtarıyla)', async () => {
+    const cagir = vi.fn();
+    const uzun = { ...DURAN, durus: { sn: DURUS_CAGRI_SN, alarmli: true, basladi: '2026-04-10T09:00:00.000Z' } };
+    const { cizildi, istemci } = ac(uzun, { isEmriId: 7, durusSorusu: soru({ cagir }) });
+    await cizildi();
+    expect(cagir).toHaveBeenCalledExactlyOnceWith('ORN-T01|2026-04-10T09:00:00.000Z', 15);
+    // Aynı duruşun sonraki okuması (süre uzadı) yeni çağrı istemez.
+    istemci.setQueryData(['tezgah-baglantisi', 'serit', 'ORN-M-1'], { ...uzun, durus: { ...uzun.durus, sn: DURUS_CAGRI_SN + 5 } });
+    await cizildi();
+    expect(cagir).toHaveBeenCalledOnce();
+  });
+  it('4398 D2: amir çağrısı istenmez: 15 dk dolmadı, soru sorulmuyor (cevaplandı), iş başka ya da okuma eski', async () => {
+    const uzun = { ...DURAN, durus: { sn: DURUS_CAGRI_SN, alarmli: true, basladi: '2026-04-10T09:00:00.000Z' } };
+    for (const [cevap, isEmriId, sorulur] of [
+      [{ ...uzun, durus: { ...uzun.durus, sn: DURUS_CAGRI_SN - 1 } }, 7, true],
+      [uzun, 7, false],
+      [uzun, 8, true],
+      [{ ...uzun, eski: true }, 7, true],
+    ] as const) {
+      const cagir = vi.fn();
+      const { cizildi } = ac(cevap, { isEmriId, durusSorusu: soru({ sorulur, cagir }) });
+      await cizildi();
+      expect(cagir).not.toHaveBeenCalled();
       cleanup();
     }
   });

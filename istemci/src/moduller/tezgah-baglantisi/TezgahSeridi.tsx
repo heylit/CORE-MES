@@ -25,7 +25,26 @@ export const cevrimMetni = (sn: number | null): string =>
   sn === null ? '—' : sn >= 3600 ? sureMetni(sn) : `${String(Math.floor(sn / 60))}:${String(sn % 60).padStart(2, '0')}`;
 const farkMetni = (f: number | null): string => (f === null ? '—' : f > 0 ? `+${String(f)}` : f < 0 ? `−${String(-f)}` : '0');
 
-export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duzeltebilir = false, bekleyenAdet = 0, yerelAdet = null }: {
+// 4398: tezgâh eşikten uzun durunca terminal duruş nedenini sorar. sorulur: terminalde iş çalışıyor (ya da nedensiz durmuş) ve iş
+// SmartES'ten üretilmiyor. onayla terminalin bugünkü duruş yoludur (kişiyle, emre yansır); yazdıysa true. degistir neden penceresidir.
+export interface DurusSorusu {
+  sorulur: boolean;
+  oneri: (alarmli: boolean) => { kod: string; ad: string } | null;
+  onayla: (kod: string, ad: string) => boolean;
+  degistir: () => void;
+  // D2: terminal durmuşken tezgâh yeniden çalışıyorsa önerilen sürdürme (terminalin Yeniden Başlat yolu; kendiliğinden sürdürülmez:
+  // kişisiz yazma olurdu). Terminal durmamışsa ya da iş SmartES'tense verilmez.
+  surdur?: () => void;
+  // D2: soru DURUS_CAGRI_SN boyunca cevapsız kalırsa duruş başına bir kez amir çağrısı (tekrarı ve açık çağrıyı terminal eler).
+  cagir?: (anahtar: string, dk: number) => void;
+}
+
+// Tezgâh bu kadar süredir duruyor ve neden girilmediyse amir çağrılır (KURGU D2, rapor "15 dk").
+export const DURUS_CAGRI_SN = 15 * 60;
+// Sürdür önerisi tezgâh bu kadar süredir çalışıyorsa çıkar: kısa ısınma ya da tek çevrim denemesi terminali sürdürtmez.
+export const SURDUR_ESIGI_SN = 30;
+
+export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duzeltebilir = false, bekleyenAdet = 0, yerelAdet = null, durusSorusu }: {
   makineKodu: string | null;
   // Terminalin ekranındaki iş; fark yalnız makinede süren iş buysa yazılır.
   isEmriId?: number | null;
@@ -38,6 +57,7 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   bekleyenAdet?: number;
   // Terminalin bu işteki yerel sayısı (iyi + hurda); geri alınınca düşer.
   yerelAdet?: number | null;
+  durusSorusu?: DurusSorusu;
 }) {
   const q = useQuery({
     queryKey: ['tezgah-baglantisi', 'serit', makineKodu],
@@ -63,6 +83,13 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
     if (yansidi) yazilanYaz(null);
     else if (yazilan !== null && oynadi && !yazilan.oynadi) yazilanYaz({ ...yazilan, oynadi: true });
   }, [yansidi, oynadi, yazilan]);
+  // Soru görünürken eşik geçerse amir çağrılır; anahtar tezgâh (cihaz adı) + duruş başı: her okumada aynı, yenileme tekrar etmez.
+  const ds = s?.esli && s.durus && s.durum !== 'baglanti-yok' && !s.eski && durusSorusu?.sorulur && isEmriId !== null && isEmriId === s.isEmriId
+    && s.durus.sn >= DURUS_CAGRI_SN ? s.durus : null;
+  const cagriAnahtari = ds === null ? null : `${s?.cihazAdi ?? ''}|${ds.basladi}`;
+  const cagriDk = ds === null ? 0 : Math.floor(ds.sn / 60);
+  const cagir = durusSorusu?.cagir;
+  useEffect(() => { if (cagriAnahtari !== null && cagir) cagir(cagriAnahtari, cagriDk); }, [cagriAnahtari, cagir, cagriDk]);
   if (!s || !s.esli || s.durum === null) return null;
   const d = DURUM[s.durum];
   const bagSiz = s.durum === 'baglanti-yok' || s.eski;
@@ -72,6 +99,12 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   const yazar = iyiYaz !== undefined && acikFark && s.yazilabilir && fark > 0;
   // Terminal fazla saymış: yetkili düşer, operatör amire bırakır. Kuyrukta sayım varken düşülmez (henüz sunucuda değil).
   const fazla = iyiDus !== undefined && acikFark && s.dusulebilir && fark < 0 && bekleyenAdet === 0;
+  // Soru terminalin hâliyle kalkar: Onayla terminali durdurur (sorulur false), Geri al yeniden sordurur.
+  const durus = durusSorusu !== undefined && durusSorusu.sorulur && !bagSiz && s.durus !== null && isEmriId !== null && isEmriId === s.isEmriId
+    ? { ...s.durus, oneri: durusSorusu.oneri(s.durus.alarmli), soru: durusSorusu }
+    : null;
+  const surdur = durusSorusu?.surdur !== undefined && !bagSiz && s.durum === 'calisiyor' && s.durumSn !== null && s.durumSn >= SURDUR_ESIGI_SN
+    && isEmriId !== null && isEmriId === s.isEmriId ? durusSorusu.surdur : null;
   const yazildi = (yon: 1 | -1) => yazilanYaz({ terminal: s.terminal, bekleyen: bekleyenAdet, yerel: yerelAdet, yon, oynadi: false });
 
   const alan = (ad: string, deger: ReactNode, sinif?: string, fark?: boolean) => (
@@ -91,6 +124,30 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
         <b>Sayım terminalden sürer</b>
       </span>
     );
+  } else if (durus !== null) {
+    const { oneri, soru } = durus;
+    govde = (
+      <span className="tc-tz-metin" data-ton="hold">
+        <small>{`Duruş ${sureMetni(durus.sn)} · Neden`}</small>
+        <b>{oneri === null ? 'Girilmedi' : `${oneri.ad}?`}</b>
+      </span>
+    );
+    eylem = oneri === null
+      ? <Dugme tur="birincil" simge="list" onClick={soru.degistir}>Neden seç</Dugme>
+      : (
+        <>
+          <Dugme tur="birincil" simge="check" aria-label="Onayla" onClick={() => { soru.onayla(oneri.kod, oneri.ad); }}><span className="tc-tz-yazi">Onayla</span></Dugme>
+          <Dugme tur="ikincil" simge="edit" aria-label="Neden değiştir" title="Neden değiştir" onClick={soru.degistir} />
+        </>
+      );
+  } else if (surdur !== null) {
+    govde = (
+      <span className="tc-tz-metin" data-ton="run">
+        <small>{`Terminal durmuş · tezgâh ${sureMetni(s.durumSn ?? 0)}`}</small>
+        <b>Tezgâh çalışıyor</b>
+      </span>
+    );
+    eylem = <Dugme tur="birincil" simge="play" aria-label="Sürdür" onClick={surdur}><span className="tc-tz-yazi">Sürdür</span></Dugme>;
   } else if (yazar) {
     govde = <>{programAlani}{tezgahAlani}{farkAlani}</>;
     const n = fark!;
@@ -119,7 +176,7 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
           <span><b>{d.metin}</b>{s.durumSn !== null && <small>{sureMetni(s.durumSn)}</small>}</span>
         </span>
         {govde}
-        {eylem !== null && <span className="tc-tz-eylem" role="group" aria-label="Sayaç farkı">{eylem}</span>}
+        {eylem !== null && <span className="tc-tz-eylem" role="group" aria-label={durus !== null ? 'Duruş nedeni' : surdur !== null ? 'Terminal durumu' : 'Sayaç farkı'}>{eylem}</span>}
       </div>
     </section>
   );

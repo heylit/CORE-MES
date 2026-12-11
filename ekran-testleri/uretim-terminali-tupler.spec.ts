@@ -43,9 +43,19 @@ async function kur(page: Page, malzemeli: boolean): Promise<void> {
 // Terminal işin son durumunu gecikmeli yazar ve bekleyeni sayfa kapanırken (pagehide) gönderir; kapanışta yakalayıcılar kalkmış olur
 // ve yazı önizleme veritabanına gider. Sayım değiştiren test bitmeden bekleyen yazıyı yakalayıcılar yerindeyken gönderir.
 async function bekleyeniGonder(page: Page): Promise<void> {
-  const yazi = page.waitForRequest('**/api/arkon/belgeler/results/*/yaz', { timeout: 5_000 });
+  // Bekleyen yazı yoksa istek de olmaz; o zaman sızacak bir şey yoktur.
+  const yazi = page.waitForRequest('**/api/arkon/belgeler/results/*/yaz', { timeout: 3_000 }).catch(() => null);
   await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); });
   await yazi;
+}
+
+// Terminalde iş çalışıyor (adım üretimde, sonuç belgesi running); sayım düzeltme ve duruş testleri bunun üstüne kurulur.
+async function isCalisiyor(page: Page, iyi: number, durum: 'running' | 'stopped' = 'running'): Promise<void> {
+  await page.route('**/api/adimli-emirler/9903/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9903, adimlar: [
+    { isEmriId: 99200, opNo: 10, ad: 'Tornalama', statu: 'uretimde', elle: false, yuzde: 10, nedenler: [], tedarik: [] },
+  ] } }));
+  await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-tup-99200', surum: 1,
+    govde: { id: 'ekran-tup-99200', no: 'UE-ORN-TUP', state: durum, good: iyi, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
 }
 
 type Kutu = { x: number; y: number; width: number; height: number };
@@ -250,11 +260,15 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
 // küçülmez, ekran dışına itilmez; şerit her düzende tek satırdır (en çok 64 px). Şerit cevabı tarayıcıda uydurulur (ORN- sentetik).
 const SERIT = {
   esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: null, tezgah: 15, terminal: 12, fark: 3, durumSn: 754, okunduSn: 2,
-  eski: false, sonCevrimSn: 92, isEmriId: 99200, yazilabilir: true, dusulebilir: false,
+  eski: false, sonCevrimSn: 92, isEmriId: 99200, yazilabilir: true, dusulebilir: false, durus: null,
 };
 // 4399 N düş: terminal tezgâhtan 3 fazla saymış (tezgâh 12, terminal 15).
 const FAZLA = { ...SERIT, tezgah: 12, terminal: 15, fark: -3, yazilabilir: false, dusulebilir: true };
-type Cesit = 'olagan' | 'alarm' | 'fazla';
+// 4398: tezgâh 5 dk'dan uzun duruyor, alarm iletisiyle; terminal nedeni sorar.
+const DURAN = { ...SERIT, durum: 'bekliyor', durumSn: 312, fark: 0, yazilabilir: false, durus: { sn: 312, alarmli: true, basladi: '2026-04-10T09:00:00.000Z' } };
+type Cesit = 'olagan' | 'alarm' | 'fazla' | 'durus' | 'surdur';
+// 4398 D2: terminal durmuş, tezgâh 95 sn'dir çalışıyor.
+const CALISIYOR = { ...SERIT, fark: 0, yazilabilir: false, durumSn: 95 };
 type Yer = { ad: string; x: number; y: number; width: number; height: number };
 async function yerler(page: Page): Promise<Yer[]> {
   return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-sp-kutular > .tc-ay1-gosterge:not([data-bos]), .tc-ay1-sayac .tc-ay1-tus').evaluateAll(
@@ -262,17 +276,21 @@ async function yerler(page: Page): Promise<Yer[]> {
   );
 }
 function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
-  const ad = cesit === 'alarm' ? ' (alarm metniyle)' : cesit === 'fazla' ? ` (terminal fazla, ${amir ? 'amir' : 'operatör'})` : '';
+  const kim = amir ? 'amir' : 'operatör';
+  const ad = cesit === 'alarm' ? ' (alarm metniyle)' : cesit === 'fazla' ? ` (terminal fazla, ${kim})` : cesit === 'durus' ? ` (duruş sorusu, ${kim})` : cesit === 'surdur' ? ` (Sürdür önerisi, ${kim})` : '';
   test(`şerit tek satır; dört kutu ve tuşlar kapanmaz, küçülmez, ekranda kalır${ad}${buyuk ? ' %130 yazı' : ''}`, async ({ page, ac }, bilgi) => {
     // %130 yazıda telefon en dar hâldir (Arayüz g1); öteki genişlikler %130'u tüp testlerinde taşır.
     test.skip(buyuk && bilgi.project.name !== 'g360', 'telefon %130');
     // N düş resimleri Arayüz'ün istediği ölçülerde: 1280x800 ve 360 (%130 dahil).
-    test.skip(cesit === 'fazla' && bilgi.project.name === 'g768', 'N düş 1280 ve 360');
+    test.skip((cesit === 'fazla' || cesit === 'durus' || cesit === 'surdur') && bilgi.project.name === 'g768', 'N düş ve duruş sorusu 1280 ve 360');
     const alarmli = cesit === 'alarm';
     if (buyuk) await yazi130(page);
     // Amir hesabı istasyona bağlı tablette çalışır (yoksa istasyon seçimi açılır).
     if (amir) await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
     await kur(page, true);
+    // Duruş sorusu çalışan işte sorulur: adım üretimde, terminalde iş çalışıyor.
+    if (cesit === 'durus') await isCalisiyor(page, 15);
+    if (cesit === 'surdur') await isCalisiyor(page, 15, 'stopped');
     let cevap: object = { ...SERIT, esli: false, cihazAdi: null };
     await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: cevap }));
     await ac('/uretim-terminali');
@@ -281,11 +299,20 @@ function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
     await expect(terminal.locator('section[aria-label="Tezgâh"]')).toHaveCount(0);
     const once = await yerler(page);
     expect(once.length).toBeGreaterThanOrEqual(4);
-    cevap = alarmli ? { ...SERIT, fark: 0, alarm: 'ORN-ILETI 1 İş mili soğutma basıncı düşük, kontrol edin' } : cesit === 'fazla' ? FAZLA : SERIT;
+    cevap = alarmli ? { ...SERIT, fark: 0, alarm: 'ORN-ILETI 1 İş mili soğutma basıncı düşük, kontrol edin' } : cesit === 'fazla' ? FAZLA : cesit === 'durus' ? DURAN : cesit === 'surdur' ? CALISIYOR : SERIT;
     await page.reload();
     const serit = terminal.locator('section[aria-label="Tezgâh"]');
     await expect(serit).toBeVisible({ timeout: 15_000 });
     if (cesit === 'olagan') await expect(serit.getByRole('button', { name: '3 iyi yaz' })).toBeVisible();
+    if (cesit === 'surdur') {
+      await expect(serit).toContainText('Tezgâh çalışıyor');
+      await expect(serit.getByRole('button', { name: 'Sürdür' })).toBeVisible();
+    }
+    if (cesit === 'durus') {
+      await expect(serit).toContainText('Duruş 5 dk · Neden');
+      await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible();
+      await expect(serit.getByRole('button', { name: 'Neden değiştir' })).toBeVisible();
+    }
     if (cesit === 'fazla') {
       await expect(serit).toContainText('3 fazla');
       if (amir) await expect(serit.getByRole('button', { name: '3 düş' })).toBeVisible();
@@ -314,16 +341,16 @@ function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
     });
     expect(tasan, 'şerit yazısı taşıyor').toEqual([]);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
-    const ek = cesit === 'olagan' ? '' : cesit === 'alarm' ? '-alarm' : `-fazla-${amir ? 'amir' : 'operator'}`;
+    const ek = cesit === 'olagan' ? '' : cesit === 'alarm' ? '-alarm' : `-${cesit}-${amir ? 'amir' : 'operator'}`;
     if (klasor) await page.screenshot({ path: `${klasor}/tezgah-seridi${ek}${buyuk ? '-130' : ''}-${bilgi.project.name}.png` });
   });
 }
 test.describe('tezgâh şeridi (4399)', () => {
   test.use({ hesap: 'ornek.operator1' });
-  for (const cesit of ['olagan', 'alarm', 'fazla'] as const) for (const buyuk of [false, true]) seritDuzeniTesti(cesit, buyuk);
+  for (const cesit of ['olagan', 'alarm', 'fazla', 'durus', 'surdur'] as const) for (const buyuk of [false, true]) seritDuzeniTesti(cesit, buyuk);
   test.describe('amir (prod.fix)', () => {
     test.use({ hesap: 'ornek.yonetici' });
-    for (const buyuk of [false, true]) seritDuzeniTesti('fazla', buyuk, true);
+    for (const cesit of ['fazla', 'durus'] as const) for (const buyuk of [false, true]) seritDuzeniTesti(cesit, buyuk, true);
   });
 
   // Test 7: "N iyi yaz" Üretim Terminali'nin toplu girişidir: emre N sağlam, hurda yok; büyük sayaç N artar. Yazı sunucuya gitmez (yakalanır).
@@ -363,11 +390,7 @@ test.describe('tezgâh şeridi (4399)', () => {
     async function dusKur(page: Page, ac: (yol: string) => Promise<void>, iyi: number) {
       await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
       await kur(page, true);
-      await page.route('**/api/adimli-emirler/9903/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9903, adimlar: [
-        { isEmriId: 99200, opNo: 10, ad: 'Tornalama', statu: 'uretimde', elle: false, yuzde: 10, nedenler: [], tedarik: [] },
-      ] } }));
-      await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-tup-99200', surum: 1,
-        govde: { id: 'ekran-tup-99200', no: 'UE-ORN-TUP', state: 'running', good: iyi, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+      await isCalisiyor(page, iyi);
       const yazilar: { kind?: string; delta?: number; toplu?: boolean }[] = [];
       await page.route('**/api/arkon/kayitlar/counts/ekle', async (r) => {
         yazilar.push(...(r.request().postDataJSON() as { satirlar: typeof yazilar }).satirlar);
@@ -411,5 +434,113 @@ test.describe('tezgâh şeridi (4399)', () => {
       await expect(terminal.getByRole('button', { name: '3 düş' })).toBeVisible();
       expect(yazilar).toEqual([]);
     });
+  });
+
+  // 4398: tezgâh durunca şeritte "Neden: <önerilen>? Onayla": terminal bugünkü duruş yoluyla durur (events, nedenli, kişiyle sunucuda);
+  // soru terminalin hâliyle kalkar, Geri al ile döner.
+  test('"Onayla" önerilen nedenle terminali durdurur (duruş kaydı D-02); Geri al soruyu geri getirir', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await isCalisiyor(page, 12);
+    const olaylar: { state?: string; reason?: string | null }[] = [];
+    await page.route('**/api/arkon/kayitlar/events/ekle', async (r) => {
+      olaylar.push(...(r.request().postDataJSON() as { satirlar: typeof olaylar }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: DURAN }));
+    await ac('/uretim-terminali');
+    const serit = page.getByRole('region', { name: 'Üretim Terminali' }).locator('section[aria-label="Tezgâh"]');
+    await expect(serit).toContainText('Duruş 5 dk · Neden', { timeout: 15_000 });
+    await expect(serit.locator('.tc-tz-metin > b')).toHaveText(/\?$/);
+    await serit.getByRole('button', { name: 'Onayla' }).click();
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
+    await expect.poll(() => olaylar.find((x) => x.state === 'stopped'), { timeout: 10_000 }).toMatchObject({ state: 'stopped', reason: 'D-02' });
+    await page.getByRole('button', { name: 'Geri al' }).click();
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible();
+    await bekleyeniGonder(page);
+  });
+
+  // 4398 D2: duruş sorusu 15 dk cevapsız kalınca istasyon tabletinden bir kez vardiya amiri çağrılır; sayfa yenilense de aynı duruş
+  // için ikinci çağrı açılmaz.
+  test('15 dk cevapsız duruşta bir kez amir çağrısı; yenilemede tekrar yok', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await isCalisiyor(page, 12);
+    const cagrilar: { team?: string; phase?: string; note?: string | null }[] = [];
+    await page.route('**/api/arkon/kayitlar/calls/ekle', async (r) => {
+      cagrilar.push(...(r.request().postDataJSON() as { satirlar: typeof cagrilar }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    await page.route(/\/api\/arkon\/iletiler(\?.*)?$/, (r) => (r.request().method() === 'POST' ? r.fulfill({ json: { tamam: true } }) : r.fallback()));
+    const UZUN = { ...DURAN, durumSn: 905, durus: { ...DURAN.durus, sn: 905 } };
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: UZUN }));
+    await ac('/uretim-terminali');
+    const serit = page.getByRole('region', { name: 'Üretim Terminali' }).locator('section[aria-label="Tezgâh"]');
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => cagrilar.filter((c) => c.phase === 'open'), { timeout: 10_000 })
+      .toEqual([expect.objectContaining({ team: 'amir', phase: 'open', note: 'Otomatik · Tezgâh 15 dk duruyor, neden girilmedi' })]);
+    await page.reload();
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible({ timeout: 15_000 });
+    // Şerit en az iki kez daha okunur (5 sn aralık); aynı duruş için çağrı açılmaz.
+    await page.waitForResponse('**/api/tezgah-baglantisi/makine-seridi/*');
+    await page.waitForResponse('**/api/tezgah-baglantisi/makine-seridi/*');
+    expect(cagrilar.filter((c) => c.phase === 'open')).toHaveLength(1);
+  });
+
+  // 4398 D2: terminal durmuşken tezgâh yeniden çalışıyorsa şeritte "Sürdür": terminalin Yeniden Başlat yolu (kendiliğinden değil).
+  test('terminal durmuş, tezgâh çalışıyor: "Sürdür" terminali çalışır hâle getirir', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await isCalisiyor(page, 12, 'stopped');
+    const olaylar: { state?: string; reason?: string | null }[] = [];
+    await page.route('**/api/arkon/kayitlar/events/ekle', async (r) => {
+      olaylar.push(...(r.request().postDataJSON() as { satirlar: typeof olaylar }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { ...SERIT, fark: 0, yazilabilir: false, durumSn: 95 } }));
+    await ac('/uretim-terminali');
+    const serit = page.getByRole('region', { name: 'Üretim Terminali' }).locator('section[aria-label="Tezgâh"]');
+    await expect(serit).toContainText('Tezgâh çalışıyor', { timeout: 15_000 });
+    await expect(serit).toContainText('Terminal durmuş · tezgâh 1 dk');
+    await serit.getByRole('button', { name: 'Sürdür' }).click();
+    await expect.poll(() => olaylar.map((x) => x.state), { timeout: 10_000 }).toContain('running');
+    await expect(serit.getByRole('button', { name: 'Sürdür' })).toHaveCount(0);
+    await bekleyeniGonder(page);
+  });
+
+  // 4398: makine verisiyle nedensiz durmuş terminal (Arkon "Makine durdu · nedeni seç"): şeritteki Onayla yeni duruş açmaz, nedeni ekler (noteStop).
+  test('makine verisiyle nedensiz durmuş işte "Onayla" yalnız nedeni ekler; soru kalkar', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await isCalisiyor(page, 12);
+    const olaylar: { state?: string; reason?: string | null }[] = [];
+    await page.route('**/api/arkon/kayitlar/events/ekle', async (r) => {
+      olaylar.push(...(r.request().postDataJSON() as { satirlar: typeof olaylar }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    let durdur = false;
+    await page.route(/\/api\/arkon\/iletiler(\?.*)?$/, (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const ileti = durdur ? [{ type: 'mc', st: 'ORN-TORNA-1', kind: 'state', state: 'stopped' }] : [];
+      durdur = false;
+      return r.fulfill({ json: { son: 1, iletiler: ileti } });
+    });
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: DURAN }));
+    await ac('/uretim-terminali');
+    const serit = page.getByRole('region', { name: 'Üretim Terminali' }).locator('section[aria-label="Tezgâh"]');
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible({ timeout: 15_000 });
+    durdur = true;
+    // Makine verisinin duruşu sunucuda zaten kayıtlıdır (src auto): terminal olay yazmaz, neden penceresini açar.
+    await expect(page.getByRole('dialog', { name: 'Neden durdu?' })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('dialog', { name: 'Neden durdu?' }).getByRole('button', { name: 'Vazgeç' }).click();
+    await serit.getByRole('button', { name: 'Onayla' }).click();
+    await expect.poll(() => olaylar.filter((x) => x.state === 'stopped').map((x) => x.reason ?? null), { timeout: 10_000 }).toEqual(['D-02']);
+    await expect(page.getByText('Duruş nedeni kaydedildi', { exact: false })).toBeVisible();
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
+    await bekleyeniGonder(page);
   });
 });
