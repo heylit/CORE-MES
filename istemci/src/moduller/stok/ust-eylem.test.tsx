@@ -194,8 +194,9 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(liste).getByText(/Deneme Usta/)).toBeTruthy();
     expect(within(liste).getByText(/Deneme Depocu/)).toBeTruthy();
     expect(within(liste).getByText(/2 yolda/)).toBeTruthy();
-    expect(within(liste).getAllByRole('button', { name: /Sonraki istasyona/ })).toHaveLength(1);
-    fireEvent.click(within(liste).getByRole('button', { name: 'Sonraki istasyona: Torna 1 (OP 30)' }));
+    expect(within(liste).getAllByRole('button', { name: 'Etiket bas ve teslim et' })).toHaveLength(1);
+    expect(within(liste).getByRole('option', { name: 'OP 30 · Torna 1 (rotada sonraki)', selected: true })).toBeTruthy();
+    fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
       malzemeId: 901, miktar: '5.000', partiId: 4, statuId: 7, kaynak: { istasyonId: 2 }, hedef: { istasyonId: 1 },
     }));
@@ -209,7 +210,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     const liste = await screen.findByRole('list', { name: 'Freze 2 sepeti' });
-    fireEvent.click(within(liste).getByRole('button', { name: 'Sonraki istasyona: Torna 1 (OP 30)' }));
+    fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
     expect(await screen.findByText('Refakat kartı UE-70-P2 açıldı ve bu teslimle gidiyor; kâğıdı Depo ya da Vardiya Sorumlusu basar.')).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('refakat-partileri'))).toBe(false);
   });
@@ -225,6 +226,10 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       SEPET.satirlar[1]!,
     ],
   };
+
+  // Satır düğmeleri aynı adı taşır; satır malzeme adından bulunur.
+  const flansDugmesi = () => screen.getAllByRole('listitem').filter((li) => li.textContent?.includes('Deneme flans'))
+    .flatMap((li) => within(li).queryAllByRole('button', { name: 'Etiket bas ve teslim et' }))[0]!;
 
   it('2920 a: rotaya gore gonder rotasi belli her satiri kendi sonraki istasyonuna ayri teslimle yollar; rotasiz satir gitmez', async () => {
     const istekler = ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, ROTALI), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) }, KUTU_ISTASYONLU);
@@ -265,9 +270,9 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Rotaya göre gönder (2 satır)' }));
-    const satirDugmeleri = () => screen.getAllByRole('button', { name: /^Sonraki istasyona/ }) as HTMLButtonElement[];
+    const satirDugmeleri = () => screen.getAllByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement[];
     await waitFor(() => expect(satirDugmeleri().every((d) => d.disabled)).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: 'Sonraki istasyona: Taşlama 3 (OP 40)' }));
+    fireEvent.click(flansDugmesi());
     expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
     birak(json(200, { teslim: GELEN }));
     await waitFor(() => expect(satirDugmeleri().some((d) => d.disabled)).toBe(false));
@@ -287,7 +292,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Rotaya göre gönder (2 satır)' }));
     expect(await screen.findByRole('list', { name: 'Sepette kalanlar' })).toBeTruthy();
     sepet = { ...ROTALI, satirlar: ROTALI.satirlar.filter((x) => x.malzemeId !== 901 && x.malzemeId !== 903) };
-    fireEvent.click(screen.getByRole('button', { name: 'Sonraki istasyona: Taşlama 3 (OP 40)' }));
+    fireEvent.click(flansDugmesi());
     fireEvent.click(await screen.findByRole('button', { name: 'Yine de yaz' }));
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Sepette kalanlar' })).toBeNull());
   });
@@ -312,16 +317,16 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
 
-  it('2920 a: depodan gelen ya da kokeni bilinmeyen satirda tekli "Sonraki istasyona" da cikmaz (yasak)', async () => {
+  it('2920 a: depodan gelen ya da kokeni bilinmeyen satirda tekli "Etiket bas ve teslim et" de cikmaz (yasak)', async () => {
     const bilinmeyen = { ...ROTALI.satirlar[0]!, koken: null, malzemeId: 905, kod: 'YM-5', ad: 'Deneme pul' };
     ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, { ...ROTALI, satirlar: [...ROTALI.satirlar, bilinmeyen] }) }, KUTU_ISTASYONLU);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     const liste = await screen.findByRole('list', { name: 'Freze 2 sepeti' });
     const satir = (ad: string) => within(liste).getByText(new RegExp(ad)).closest('li')!;
-    expect(within(satir('Deneme cubuk girdi')).queryByRole('button', { name: /Sonraki istasyona/ })).toBeNull();
-    expect(within(satir('Deneme pul')).queryByRole('button', { name: /Sonraki istasyona/ })).toBeNull();
-    expect(within(satir('Deneme flans')).getByRole('button', { name: 'Sonraki istasyona: Taşlama 3 (OP 40)' })).toBeTruthy();
+    expect(within(satir('Deneme cubuk girdi')).queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
+    expect(within(satir('Deneme pul')).queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
+    expect(within(satir('Deneme flans')).getByRole('button', { name: 'Etiket bas ve teslim et' })).toBeTruthy();
   });
 
   it('2920 a: rotasi belli tek satirda toplu dugme cikmaz, satir dugmesi yeter', async () => {
