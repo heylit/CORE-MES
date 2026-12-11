@@ -24,6 +24,7 @@ import { akisZamanMetni, zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
+import { UretimAkisiAdimIsi, adimSayilmaz } from './UretimAkisiAdimIsi.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
   type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
@@ -146,8 +147,9 @@ type ElleEmri = ElleHareketSecenekleri['emirler'][number];
 type ElleAdimi = ElleEmri['adimlar'][number];
 
 // 4394: adımın kalanı (giren - girilen); giren elle girişin aşım sınırıyla aynı hesaptır (sunucu). Önceki adım parça vermediyse giren 0.
+// Fason ve dış kontrol adımında kalan yoktur (burada sayılmaz; satır adımın işini gösterir, D3).
 const adimKalani = (a: ElleAdimi | undefined): { giren: number; girilen: number; kalan: number } | null =>
-  (a === undefined ? null : { giren: a.giren, girilen: a.girilen, kalan: Math.max(a.giren - a.girilen, 0) });
+  (a === undefined || adimSayilmaz(a) ? null : { giren: a.giren, girilen: a.girilen, kalan: Math.max(a.giren - a.girilen, 0) });
 
 export function UretimAkisi({ ara }: { ara: string }) {
   const [aralik, setAralik] = useState<UretimAkisiAraligi>('24s');
@@ -212,8 +214,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
   });
   const sec = secenek.data;
   const emirBul = (id: string) => sec?.emirler.find((e) => String(e.id) === id);
-  const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: adimBasligi(a) }));
+  // 4394 D3: fason ve dış kontrol adımı da listededir; başlık türünü söyler, satır işini gösterir (sayılmaz).
+  const turEki = (a: ElleAdimi) => (a.tur === 'fason' ? ' · fason' : a.tur === 'dis-kontrol' ? ' · dış kontrol' : '');
+  const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: `${adimBasligi(a)}${turEki(a)}` }));
   const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
+  const sayilmaz = (t: Taslak | undefined): boolean => t !== undefined && t.duzelt === undefined && adimSayilmaz(adimBul(t.d.emir, t.d.adim));
   // Seçim başlıktan geri eşlenir: aynı adlı makineler ayrılsın diye başlık tekil koddur (4278).
   const makineBasligi = (m: { kod: string; ad: string }) => (m.ad === m.kod ? m.kod : `${m.kod} ${m.ad}`);
   const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: makineBasligi(m) }));
@@ -255,6 +260,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const taslakSatirlari = taslaklar.map(taslakSatiri);
   const simdi = new Date();
   const hatalar = (t: Taslak): Partial<Record<GirisAlani, string>> => {
+    if (sayilmaz(t)) return {};
     if (t.duzelt === undefined) return taslakHatalari(t.d, simdi);
     const h = duzeltmeHatalari(t.d[t.duzelt.tur], t.d.aciklama, t.duzelt.etkin);
     return { ...(h.adet === undefined ? {} : { [t.duzelt.tur]: h.adet }), ...(h.aciklama === undefined ? {} : { aciklama: h.aciklama }) };
@@ -264,6 +270,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     etiket: (r) => (taslakBul(r.id)?.duzelt === undefined ? 'Yeni üretim' : 'Düzeltme'),
     // Düzeltme taslağında yalnız satırın türündeki adet ve neden yazılır; yeni girişte düzeltme nedeni yoktur.
     kapali: (r, a) => {
+      // Fason ve dış kontrol satırında yalnız emir ve adım değişir; adet, kişi ve saat yazılmaz.
+      if (sayilmaz(taslakBul(r.id))) return a !== 'emir' && a !== 'adim';
       const z = taslakBul(r.id)?.duzelt;
       return z === undefined ? a === 'aciklama' : a !== z.tur && a !== 'aciklama';
     },
@@ -330,6 +338,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const vazgec = () => { duzen.kapat(); setTaslaklar([]); };
   const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length, 0);
+  const kaydedilecek = taslaklar.filter((t) => !sayilmaz(t)).length;
   // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar. onayli: engel listesi
   // onaylanan taslak (4275), yalnız o engelOnayi ile gider.
   const kaydet = async (onayli?: string) => {
@@ -341,6 +350,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     try {
       for (const t of taslaklar) {
         const z = t.duzelt;
+        // 4394 D3: fason ve dış kontrol satırı kaydedilmez (komut 409 verirdi); işi satırdaki düğmeyle ya da bağlantıyla yapılır.
+        if (sayilmaz(t)) continue;
         const g = z === undefined ? taslakGovdesi(t.d, new Date()) : null;
         const dg = z === undefined ? null : duzeltmeGovdesi(z.sayimId, t.d[z.tur], t.d.aciklama, z.etkin);
         if (g === null && dg === null) continue;
@@ -514,7 +525,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     }
     const d = duzenSutunlari.find((y) => y.anahtar === x.anahtar);
     if (d === undefined) return x;
-    return { ...x, bossaGizle: false, kartta: girisKipi ? true : x.kartta, hucre: (r) => {
+    // 4394 D3: Adım hücresi fason/dış kontrol satırında ipucu ve düğme taşır; kartta etiketin altında tam satır (dar ekranda sıkışmaz).
+    return { ...x, bossaGizle: false, kartta: girisKipi ? true : x.kartta, kartTamSatir: x.anahtar === 'adim' ? true : x.kartTamSatir, hucre: (r) => {
       const t = taslakBul(r.id);
       if (t === undefined) return x.hucre(r);
       if (t.duzelt !== undefined) {
@@ -531,7 +543,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
       const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) }
         : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) }
           : d.anahtar === 'ureten' ? { ...d, secenekler: uretenSecenekleri(t.d.emir, t.d.adim) } : d;
-      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
+      const e = d.anahtar === 'adim' && t.duzelt === undefined ? emirBul(t.d.emir) : undefined;
+      const is = e === undefined ? null : <UretimAkisiAdimIsi emirId={e.id} emirNo={e.no} a={adimBul(t.d.emir, t.d.adim)} />;
+      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}{is}</span>;
     } };
   });
   // 4394 (kart "b": adetler tablo sütunu): taslak varken Adım'dan sonra Kalan (yazılacak Sağlam'ın sınırı), Hurda'dan sonra Sipariş adedi ve
@@ -574,7 +588,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
         <Dugme simge="plus" aria-label="Bir satır daha" disabled={kaydediliyor} onClick={() => { ekle(); }} />
         <Dugme simge="x" disabled={kaydediliyor} onClick={vazgec}>Vazgeç</Dugme>
         <span className="tc-ua-kir" aria-hidden="true" />
-        <Dugme tur="birincil" simge="check" disabled={kaydediliyor} onClick={() => { void kaydet(); }}>Kaydet ({taslaklar.length})</Dugme>
+        <Dugme tur="birincil" simge="check" disabled={kaydediliyor || kaydedilecek === 0} onClick={() => { void kaydet(); }}>Kaydet ({kaydedilecek})</Dugme>
       </div>
     );
   // 4276-3: CSV ekrandaki süzgeçle bütün eşleşen satırları sunucudan alır (yalnız bu sayfa değil); çok kayıtta sunucu "daraltın" der.

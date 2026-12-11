@@ -77,3 +77,10 @@
 .tc-ua-hucre:is([data-sutun="saglam"], [data-sutun="hurda"]) .tc-dt-deger { max-width: var(--simge-damga); white-space: normal; }
 /* 4394 D2: taslak varken uzun sonuç rozeti (ör. "Reddedildi · sahip ...") sarar: 1280'de giriş ve adet sütunlarına yer kalır. */
 .tc-ua-liste[data-taslak] .tc-rozet { white-space: normal; max-inline-size: var(--damga-dar); }
+/* 4394 D3: fason ve dış kontrol adımında satırın işi, Adım hücresinin altında (sütunu genişletmez, sarar). */
+.tc-ua-ipucu { display: block; max-width: var(--acilir-enaz); margin-top: var(--b-1); color: var(--muted); font-size: var(--yazi-s); white-space: normal; }
+.tc-ua-ipucu-is { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
+.tc-ua-ipucu-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+/* Düğme yazısı yalnız boşluktan sarar, kelime ortasından kırılmaz. */
+.tc-ua-ipucu-dugmeler .tc-dugme { overflow-wrap: normal; word-break: normal; }
+[data-kip="kart"] .tc-ua-ipucu { max-width: none; }
