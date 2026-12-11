@@ -26,7 +26,7 @@ import {
   type AdimBagi, type KokpitEmri, type KokpitIsi, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import {
-  bitenAdim, emirAraligi, etiketAlani, etiketYeri, gorunenSatirSayisi, kademe, KUME_BOSLUK, KUME_DAR, kumeYazisi, okKumesi, okunurGenislik, siparisCubukYazisi, siparisOzeti, tekSeritYerlesim, istasyonBasligi, istasyonGruplari, type IstasyonSatiri, ufukCizgisi, ufukYazisi,
+  bitenAdim, emirAraligi, etiketAlani, etiketYeri, gorunenSatirSayisi, kademe, KUME_BOSLUK, KUME_DAR, kumeYazisi, darOrtusu, okKumesi, okunurGenislik, siparisCubukYazisi, siparisOzeti, tekSeritYerlesim, istasyonBasligi, istasyonGruplari, type IstasyonSatiri, ufukCizgisi, ufukYazisi,
   type EtiketYeri, type Kademe, type SatirBoyu, type SiparisGrubu, type SiparisOzeti,
   HUCRE_ROZET_EN, hucreAdi, hucreKipi, tezgahGunleri,
 } from './yogunluk.ts';
@@ -1197,7 +1197,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const birlesOnayi = birlesOnay ? payBirlesmesi(m, birlesOnay.kaynak, birlesOnay.hedef) : null;
   const birlesUygula = (): void => { if (birlesOnayi?.komut && birlestir) birlestir(birlesOnayi.komut); setBirlesOnay(null); };
   const aktifPay = tiklananPay !== null && secIs !== null && tiklananPay.split('~')[0] === secIs ? tiklananPay : secIs;
-  const isDugmesi = (x: KokpitIsi, tek = false, termin: number | null = null) => {
+  const isDugmesi = (x: KokpitIsi, tek = false, termin: number | null = null, ortu = 0) => {
     const e = emir.get(x.job), canli = once?.[x.id];
     const S = canli ? canli.S : x.S, C = canli ? canli.C : x.C;
     const kayma = canli ? x.S - canli.S : 0;
@@ -1222,7 +1222,9 @@ export function Tahta(o: TahtaOzellikleri) {
     // 4344: çubuğun üstünde işaret yok (hazırlık rozeti, gelen değişiklik; kalabalık Gantt'ı karıştırıyordu, kullanıcı 09.12). Hazırlık ve
     // gelen değişiklik çubuğun adında (ipucu, ekran okuyucu) ve kartta; değişen emirleri "iş etkilendi" şeridi yakar.
     const secili = secIs === adimKimligi(x) && (x.pay === undefined || aktifPay === x.id);
-    const alan = etiketAlani(cizEn, sag, termin === null ? null : (termin - cizS) * px, kod);
+    const alan0 = etiketAlani(cizEn, sag, termin === null ? null : (termin - cizS) * px, kod);
+    // 4383: soldaki dar çubuğun örttüğü baş yazı alanından düşer.
+    const alan = ortu > alan0.sol ? { sol: ortu, en: Math.max(0, alan0.en - (ortu - alan0.sol)) } : alan0;
     const etiket: EtiketYeri = etiketYeri(o.satirBoyu === 'siki' ? 0 : alan.en, kod, ek);
     const hzBilgi = isHazirligi(hazirlik, x), hzYazi = hzBilgi ? ` · Hazırlık: ${rozetYazisi(hzBilgi)}` : '';
     const pgYazi = pg ? ` · ${planGercekYazisi(pg)}${pg.tahmin !== null ? ` · bu hızla bitiş ${zaman(pg.tahmin)}` : ''}` : '';
@@ -1234,7 +1236,7 @@ export function Tahta(o: TahtaOzellikleri) {
         aria-pressed={secili} data-pay={x.pay ? String(x.pay.no) : undefined} data-pay-kardes={x.pay && secIs === adimKimligi(x) && aktifPay !== x.id ? '' : undefined} data-suruyor={x.basladi ? '' : undefined} data-emir-secili={secEmir === x.job ? '' : undefined} data-yanan={yanan?.has(x.job) ? '' : undefined} data-sonuk={uyar(x.job) && (!yanan || yanan.has(x.job)) ? undefined : ''}
         data-sabit={neden && !x.pay ? '' : undefined} data-durdurma-bekliyor={x.durdurmaBekliyor ? '' : undefined} data-tasinan={tasinan?.id === x.id || birles?.kaynak === x.id ? '' : undefined} data-birles-aday={birlesAdaylari.has(x.id) ? '' : undefined} data-birles-hedef={birles?.hedef === x.id || birlesOnay?.hedef === x.id ? '' : undefined} data-kaydi={(canli && Math.abs(kayma) > 0.25) || itilen !== undefined || gKaydi ? '' : undefined}
         data-taslak={bolOn?.taslak.has(x.id) ? '' : undefined}
-        data-kisa={kisa ? '' : undefined} data-gecikir={gecikir ? '' : undefined} data-etiket={etiket} data-etiket-sol={alan.sol > 0 ? '' : undefined}
+        data-kisa={kisa ? '' : undefined} data-dar={cizEn < KISA_IS ? (ortu > 0 ? 'alt' : 'ust') : undefined} data-gecikir={gecikir ? '' : undefined} data-etiket={etiket} data-etiket-sol={alan.sol > 0 ? '' : undefined}
         data-hazirlik={hzBilgi?.tur}
         data-odak={odakHiza?.id === x.id ? '' : undefined} data-komsu={komsu.get(x.id)}
         ref={(el) => {
@@ -1618,11 +1620,17 @@ export function Tahta(o: TahtaOzellikleri) {
               {bolEskileri(r)}
               {(r.siparis || r.emirCubugu) && kademeCubugu(r)}
               {hucreGunleri?.has(r.kimlik) && gunHucreleri(r, hucreSirasi, hucreDurakAnahtari)}
-              {!r.siparis && !r.emirCubugu && !hucreGunleri?.has(r.kimlik) && !(r.paylar !== undefined && !r.payAlt) && r.isler.map((x) => {
-                const k = r.adim ? undefined : yerlesim.kumeOf.get(x.id);
-                if (k === undefined) return isDugmesi(x, r.adim, r.termin ?? null);
-                return k === x.id ? kumeDugmesi(k, r.termin ?? null) : null;
-              })}
+              {!r.siparis && !r.emirCubugu && !hucreGunleri?.has(r.kimlik) && !(r.paylar !== undefined && !r.payAlt) && (() => {
+                const ortu = darOrtusu(r.isler.filter((x) => r.adim || !yerlesim.kumeOf.has(x.id)).map((x) => {
+                  const y = once?.[x.id] ?? x, c = yerlesim.is.get(x.id);
+                  return { id: x.id, sol: (y.S - m.bas) * px, en: Math.max(6, c?.en ?? (y.C - y.S) * px), serit: r.adim ? 0 : c?.serit ?? 0 };
+                }), KISA_IS);
+                return r.isler.map((x) => {
+                  const k = r.adim ? undefined : yerlesim.kumeOf.get(x.id);
+                  if (k === undefined) return isDugmesi(x, r.adim, r.termin ?? null, ortu.get(x.id));
+                  return k === x.id ? kumeDugmesi(k, r.termin ?? null) : null;
+                });
+              })()}
               {oneriIsi && oneri && !tasinanIs && (goz === 'T' ? oneri.tezgah : oneriIsi.job) === r.kimlik && (
                 <span className="tc-pyq-hayalet" data-oneri="" ref={(el) => { yerYaz(el, (oneri.baslangic - m.bas) * px, (oneriIsi.C - oneriIsi.S) * px); }}>
                   {goz === 'T' ? '' : `${m.tezgahlar.find((t) => t.id === oneri.tezgah)?.kod ?? ''} · `}{zaman(oneri.baslangic).slice(6)} · −{sureYaz(oneriIsi.S - oneri.baslangic)}

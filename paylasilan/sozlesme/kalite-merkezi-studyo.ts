@@ -171,7 +171,8 @@ export const kmNumunePlaniCevabi = z.object({ plan: kmNumunePlani });
 export const kmIlkParcaKaynagiCevabi = z.object({
   operasyonlar: z.array(z.object({
     opNo: z.number().int().positive(), ad: z.string(),
-    plan: z.object({ ilkParca: z.boolean().nullable(), surum: z.number().int().positive() }).nullable(),
+    // 4367 D4: opun numune planında AQL lot kuralı var mı (rota adımında bilgi satırı). Eski sunucu alanı göndermez.
+    plan: z.object({ ilkParca: z.boolean().nullable(), surum: z.number().int().positive(), aql: z.boolean().optional() }).nullable(),
   })),
 });
 // 3689-2: plan geçmişi denetim kaydındaki yazımlardan, yeniden eskiye; kurallar okunamayan eski gövdede null.

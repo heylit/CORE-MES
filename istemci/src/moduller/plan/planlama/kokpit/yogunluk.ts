@@ -74,6 +74,23 @@ export function tekSeritYerlesim(l: readonly SeritGirdisi[], k: SeritKurali): { 
   return { birimler, serit: Math.max(1, seritler.length) };
 }
 
+// 4383: dar çubuk (kisa px'ten dar) ekranda en az CUBUK_EN_AZ çizilir (CSS iç payı b-2 + b-1 ve iki ince kenar) ve komşusunun üstünde durur.
+// Hemen ardından başlayan çubuğun sol başı onun altında kalır; o çubuğun yazısı örtülen kadar içeriden başlar. Çubuk başına örtülen px (yoksa yok).
+export const CUBUK_EN_AZ = 14;
+export interface OrtuGirdisi { id: string; sol: number; en: number; serit: number }
+export function darOrtusu(l: readonly OrtuGirdisi[], kisa: number): Map<string, number> {
+  const ortu = new Map<string, number>();
+  for (const d of l) {
+    if (d.en >= kisa) continue;
+    const sag = d.sol + Math.max(d.en, CUBUK_EN_AZ);
+    for (const x of l) {
+      if (x.id === d.id || x.serit !== d.serit || x.sol <= d.sol || x.sol >= sag) continue;
+      ortu.set(x.id, Math.max(ortu.get(x.id) ?? 0, sag - x.sol));
+    }
+  }
+  return ortu;
+}
+
 // 4233 D3: Tezgâhlar gözünde istasyon grubu başlıkları (Torna, Freze...). İşi olmayan tezgâh grubunda katlıdır; başlıktaki
 // "N boş" ile açılır. Hiç grup bilgisi yoksa liste olduğu gibi kalır (başlık ve katlama yok). Grupsuz tezgâhlar "Diğer", fason "Dış atölye".
 export type IstasyonSatiri = { tur: 'baslik'; ad: string; sayi: number; bos: number; acik: boolean; idler: string[] } | { tur: 'tezgah'; id: string };
