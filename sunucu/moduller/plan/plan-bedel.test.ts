@@ -137,8 +137,11 @@ describe('plan (gerçek PostgreSQL): öncelik, bedel ve maliyet', () => {
   });
 
   test('220 a: motor yerleşimi yazmadan döner; plan ekranını açan okur, açamayan okuyamaz (232 a); Planı kur aynı yerleri yazar', async () => {
+    // Önceki testlerin canlı planı makine A'da durur. Başlangıcı geçmiş ama başlamamış iş motorda plana göre süren sayılıp yerinde kalır,
+    // Planı kur ise kuyruğu şimdiden dizer: aradan dakika dönerse A'daki her iş bir dakika kayar. Karşılaştırılan işler boş makinededir.
+    const { makineB } = durum();
     await gunduzde(async () => {
-      const [a1, a2] = await isEmirleriAc([yeniAdim(), yeniAdim()], 10, '2030-05-10');
+      const [a1, a2] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: makineB } }), yeniAdim({ kaynak: { tur: 'makine', id: makineB } })], 10, '2030-05-10');
       const surum = (await istek(c.kalite, 'GET', '/plan/surum')).json<{ planSurumu: number }>().planSurumu;
       const m = await tamam<MotorYerlesimiCevabi>(c.kalite, 'GET', '/plan/motor-yerlesimi');
       assert.equal((await istek(c.kalite, 'GET', '/plan/surum')).json<{ planSurumu: number }>().planSurumu, surum, 'okumak canlıyı değiştirmez');
@@ -151,6 +154,7 @@ describe('plan (gerçek PostgreSQL): öncelik, bedel ve maliyet', () => {
       const p = await taslaktaOner(c.planlama, undefined, m);
       try {
         // Motor "şimdi"den sayar: iki çağrı arasındaki saniyeler dışında aynı yer ve kaynak.
+        assert.deepEqual(m.yerlesimler.filter((y) => y.kaynak.tur === 'makine' && y.kaynak.id === makineB).map((y) => y.isEmriId).sort((x, y) => x - y), [a1!, a2!].sort((x, y) => x - y), 'karşılaştırılan işler boş makinede');
         for (const id of [a1, a2]) {
           assert.deepEqual(yer(p, id!).kaynak, satir(id).kaynak);
           assert.ok(Math.abs(Date.parse(yer(p, id!).baslangic) - Date.parse(satir(id).baslangic)) < 60_000, 'Planı kur motorun yerini yazar');
