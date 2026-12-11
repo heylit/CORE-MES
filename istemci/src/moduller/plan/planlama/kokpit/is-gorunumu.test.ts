@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
-import { ACILIS_ARALIGI, acikSaat, aralikCoz, cizgiler, emirSatirlari, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, YAKIN_SAAT, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
+import { ACILIS_ARALIGI, acikSaat, aralikCoz, birakmaSaati, cizgiler, tasinirMi, zamanBirakma, emirSatirlari, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, YAKIN_SAAT, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
 import { modelKur, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
 
@@ -146,5 +146,29 @@ describe('emirSatirlari (4395 D4)', () => {
     const t = { ...m, isler };
     const kartlar = siraKartlari(t);
     expect(emirSatirlari(kartlar, isSatirlari(t, kartlar)).find((s) => s.job === '3')?.bitis).toBeNull();
+  });
+});
+
+describe('taşıma kuralları (4395 D5)', () => {
+  it('yalnız plansız, sırada ve 24 saatte başlayan; fason ve kilitli taşınmaz', () => {
+    const t = (asama: IsSatiri['asama'], ek: Partial<IsSatiri> = {}) => tasinirMi({ asama, fason: false, kilitli: false, ...ek });
+    expect([t('plansiz'), t('sirada'), t('yakin')]).toEqual([true, true, true]);
+    expect([t('uretimde'), t('fason'), t('bitti')]).toEqual([false, false, false]);
+    expect(t('sirada', { fason: true })).toBe(false);
+    expect(t('sirada', { kilitli: true })).toBe(false);
+  });
+  it('kanban bırakma saati: önceki işin bitişi; başa ilk işin başı; boş şeritte şimdi; geçmişe düşmez', () => {
+    const l = [{ S: 20, C: 24 }, { S: 30, C: 34 }];
+    expect(birakmaSaati(l, 1, 10)).toBe(24);
+    expect(birakmaSaati(l, 2, 10)).toBe(34);
+    expect(birakmaSaati(l, 0, 10)).toBe(20);
+    expect(birakmaSaati([], 0, 10)).toBe(10);
+    expect(birakmaSaati([{ S: 2, C: 5 }], 1, 10)).toBe(10);
+  });
+  it('zaman bırakma: tutulan noktaya göre, çeyreğe yuvarlanır, şimdiden önce olmaz', () => {
+    expect(zamanBirakma(30.4, 0, 10)).toBe(30.5);
+    expect(zamanBirakma(30.4, 2, 10)).toBe(28.5);
+    expect(zamanBirakma(30.1, 0, 10)).toBe(30);
+    expect(zamanBirakma(9, 0, 10)).toBe(10);
   });
 });

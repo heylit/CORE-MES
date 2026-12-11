@@ -1261,7 +1261,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             </section>
             </>
           ) : karmaModu !== null ? (
-            <KarmaGorunum key={`${ldGorunum}-${karmaModu}`} tur={ldGorunum} serit={karmaModu === 'zaman' ? 'zaman' : 'kart'} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} zaman={zaman} secIs={secIs} sec={sec} />
+            <KarmaGorunum key={`${ldGorunum}-${karmaModu}`} tur={ldGorunum} serit={karmaModu === 'zaman' ? 'zaman' : 'kart'} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} zaman={zaman} secIs={secIs} sec={sec} tasi={yazabilir && !tur && !salt ? tasiDene : null} />
           ) : ldGorunum === 'tezgah' ? (
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Tezgâhlar">{listeTahtasiYap(true)}</section>
           ) : (

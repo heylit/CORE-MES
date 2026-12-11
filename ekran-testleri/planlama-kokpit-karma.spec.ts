@@ -129,3 +129,109 @@ test('Kokpit 4395: Siparişler Tablo · Kanban ve Tablo · Gantt emir satırlar�
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-siparis-zaman-${bilgi.project.name}.png` });
   expect(ag.hatalar).toEqual([]);
 });
+
+// Taşıma (D5): taslak ve önizleme ağ katmanında uydurmadır; komut sırası oynatılarak görünüm kurulur (yalnız "tasi"). Geniş ekranda kart
+// başka tezgâhın şeridine sürüklenir; telefonda sürükleme yok, Taşı düğmesinin listesinden seçilir. İkisinde de taslağa tek değişiklik
+// yazılır, kart yeni şeridinde görünür, Geri al geri alır.
+type Is = { job: string; m: string; S: number; C: number };
+async function taslakSunucusu(page: Page) {
+  const s = { satirlar: [] as { komut: Record<string, unknown>; ne: string; t: number; hata: null }[], surum: 0 };
+  const ops = (): Record<string, Is> => {
+    let o: Record<string, Is> = { ...OPS };
+    for (const { komut: k } of s.satirlar) {
+      const id = String(k['isId']), x = o[id], S = Number(k['baslangic']);
+      if (k['tur'] === 'tasi' && x) o = { ...o, [id]: { ...x, m: String(k['tezgah']), S, C: S + (x.C - x.S) } };
+    }
+    return o;
+  };
+  const c = () => { const b = calisma(); return { ...b, plan: { ...b.plan, ops: ops() } }; };
+  const cevap = () => ({ taslak: s.satirlar.length === 0 ? null : { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: c(), surum: 1 });
+  await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum: null }));
+  await page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
+  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: c(), surum: 1 }));
+  await page.route('**/api/plan/taslagim', (r) => json(r, cevap()));
+  await page.route('**/api/plan/taslagim/komut', (r) => {
+    const k = (r.request().postDataJSON() as { komut: Record<string, unknown> }).komut;
+    s.satirlar.push({ komut: k, ne: `tasi ${String(k['isId'])}`, t: 0, hata: null }); s.surum += 1;
+    return json(r, cevap());
+  });
+  await page.route('**/api/plan/taslagim/geri-al', (r) => { s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
+  await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const id = q.get('isId') ?? '', S = Number(q.get('baslangic')), x = ops()[id];
+    return json(r, { calismaSurumu: 1, gecerli: true, ileti: null, isler: x ? [{ isId: id, tezgah: q.get('tezgah'), S, C: S + (x.C - x.S), eskiTezgah: x.m, eskiS: x.S, tur: 'tasinan' }] : [] });
+  });
+  return s;
+}
+// Chromium'da sürükle-bırak sentetik olaylarla (aynı DataTransfer): fareyle sürükleme başsız tarayıcıda şeride ulaşmıyor.
+async function surukle(page: Page, kaynak: string, hedef: string): Promise<void> {
+  await page.evaluate(([k, h]) => {
+    const a = document.querySelector(k), b = document.querySelector(h);
+    if (!a || !b) throw new Error('sürükleme öğesi yok');
+    const dt = new DataTransfer();
+    a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    b.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    a.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, [kaynak, hedef] as const);
+}
+
+test('Kokpit 4395: Tablo · Kanban taşıma taslağa yazar, kart yeni şeridinde, Geri al geri alır; telefonda Taşı ile; taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const s = await taslakSunucusu(page);
+  const bolum = await karmaAc(page, ac);
+  const en = page.viewportSize()?.width ?? 1280;
+  const t1 = bolum.getByRole('list', { name: 'ORN-T1 işleri' }), t3 = bolum.getByRole('list', { name: 'ORN-T3 işleri' });
+  await expect(t1.getByRole('listitem')).toHaveCount(2);
+  if (en < 768) {
+    await expect(bolum.locator('.tc-pyq-km-serit [draggable="true"]')).toHaveCount(0);
+    await expect(page.getByText(/Taşı'ya basın/)).toBeVisible();
+    const dugme = t1.getByRole('button', { name: /S1 1\. adımı başka tezgâha taşı/ });
+    await dugme.scrollIntoViewIfNeeded();
+    await dugme.click();
+    await t1.getByRole('group', { name: 'Taşınacak tezgâh' }).getByRole('button', { name: /ORN-T3/ }).click();
+  } else {
+    await expect(bolum.locator('.tc-pyq-km-serit [draggable="true"]').first()).toBeVisible();
+    await surukle(page, '[aria-label="ORN-T1 işleri"] article[draggable="true"]', '[aria-label="ORN-T3 işleri"]');
+  }
+  await expect.poll(() => s.satirlar.length).toBe(1);
+  expect(s.satirlar[0]?.komut).toMatchObject({ tur: 'tasi', tezgah: 'M3' });
+  await expect(t3.getByRole('listitem')).toHaveCount(1);
+  await expect(t1.getByRole('listitem')).toHaveCount(1);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-tasima-${bilgi.project.name}.png` });
+  await page.getByRole('button', { name: 'Geri al' }).first().click();
+  await expect(t1.getByRole('listitem')).toHaveCount(2);
+  await expect(t3).toContainText('İş yok');
+  expect(ag.hatalar).toEqual([]);
+});
+
+// Çok veri: 300 emir, 40 tezgâh; bir tezgâhta 70 iş. Şeritte en çok 40 kart çizilir, kalanı "+N iş daha"; sayfa taşmaz (süre iddiası yok).
+test('Kokpit 4395: çok veride şerit başına 40 kart ve "+N iş daha"; taşma yok', async ({ page, ac, ag }) => {
+  const tezgahlar = Array.from({ length: 40 }, (_, i) => ({ id: `M${String(i + 1)}`, kod: `ORN-T${String(i + 1)}`, ad: `Deneme tezgâh ${String(i + 1)}` }));
+  const ops: Record<string, { job: string; m: string; S: number; C: number }> = {};
+  const J: Record<string, { C: number; T: number }> = {};
+  for (let i = 0; i < 300; i++) {
+    const job = `S${String(i + 1)}`, m = i < 70 ? 'M1' : `M${String(2 + (i % 39))}`, S = 12 + (i < 70 ? i : Math.floor(i / 39)) * 2;
+    ops[`${job}.a1`] = { job, m, S, C: S + 2 }; J[job] = { C: S + 2, T: 0 };
+  }
+  const c = {
+    ...calisma(),
+    D: {
+      ...calisma().D, tezgahlar,
+      siparisler: Object.keys(J).map((id) => ({ id, urun: 'U1', adet: 2, termin: '2026-11-30 17:00' })),
+      urunler: [{ id: 'U1', ad: 'ORN-Deneme burc', rota: [{ k: 'a1', ad: 'Torna', tezgahlar: tezgahlar.map((t) => ({ id: t.id, cevrim: 60 })) }] }],
+    },
+    plan: { dataVer: 3, ops, warn: [], ozet: { wT: 0, T: 0, late: 0 }, J },
+  };
+  await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum: null }));
+  await page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
+  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: c, surum: 1 }));
+  await page.route('**/api/plan/taslagim', (r) => json(r, { taslak: null, calisma: c, surum: 1 }));
+  const bolum = await karmaAc(page, ac);
+  const t1 = bolum.getByRole('list', { name: 'ORN-T1 işleri' });
+  await expect(t1.getByRole('listitem')).toHaveCount(40);
+  await expect(t1).toContainText('+30 iş daha');
+  await expect(bolum.getByRole('list', { name: /işleri$/ })).toHaveCount(40);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
