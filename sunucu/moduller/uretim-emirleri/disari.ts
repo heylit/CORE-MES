@@ -134,6 +134,15 @@ export const emrinSonAni = (db: Db, emirId: number): Promise<string | null> => e
 export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './kurallar.ts';
 // 4391: üst kayda iş yaratan bağ kuran modül (satın alma talebi, stok elle rezervi) aynı iletiyle 409 verir.
 export { UST_KAYIT_ISLEM } from './kurallar.ts';
+// 4391: dağıtımda üst kaydın iş emirlerinin partilerdeki eşi (aynı OP numarası); eşi olmayan iş emri haritada yoktur. Yetki denetlemez.
+export async function partiAdimEsleri(db: Db, ustEmirId: number, partiIdleri: readonly number[]): Promise<Map<number, Map<number, number>>> {
+  const ust = await isEmirleriGetir(db, [ustEmirId]);
+  const partiAdimlari = await isEmirleriGetir(db, partiIdleri);
+  return new Map(partiIdleri.map((p) => [p, new Map(ust.flatMap((u) => {
+    const es = partiAdimlari.find((a) => a.uretimEmriId === p && a.opNo === u.opNo);
+    return es === undefined ? [] : [[u.id, es.id] as const];
+  }))]));
+}
 // 4391: partinin üst kayıt ataları (yakından uzağa); satın alma emrin tedarik görünümünde atanın kalemlerini de okur. Atasız emir haritada
 // boş dizidir. Yetki denetlemez.
 export async function ustKayitAtalari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {

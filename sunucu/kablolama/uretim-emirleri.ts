@@ -36,6 +36,16 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4282 (Risk p6): dağıtılan emrin ayrılanı partilere aynı işlemde geçer.
     bag('emir partilere dağıtıldı -> stok', uretimEmirleri.emirDagitildiDinle, stok.emirDagitildiYansit),
+    // 4391: üst kaydın açık hazırlık görevleri partilere aynı işlemde geçer (eşleme OP numarasıyla).
+    bag('emir partilere dağıtıldı -> projeler hazırlık görevleri', uretimEmirleri.emirDagitildiDinle, async (db: Db, o: { uretimEmriId: number; ustKayit: boolean; partiler: readonly { emirId: number }[]; kisiId: number }) => {
+      if (!o.ustKayit) return;
+      const idler = o.partiler.map((p) => p.emirId);
+      const esler = await uretimEmirleri.partiAdimEsleri(db, o.uretimEmriId, idler);
+      const nolar = await uretimEmirleri.emirNolari(db, idler);
+      await projeler.dagitimHazirlikTasi(db, {
+        ustEmirId: o.uretimEmriId, kisiId: o.kisiId, partiler: idler.map((id) => ({ emirId: id, emirNo: nolar.get(id) ?? String(id), adimEsi: esler.get(id) ?? new Map() })),
+      });
+    }),
     // 4280 D4: emirde elle alternatif seçimi ve geri alma önce emirdeki kullanımı (net sarf + ayrılan) sorar.
     bag('stok emir kart kullanımı -> emirde alternatif seçimi', uretimEmirleri.ikameKullanimCozucusu, async (db: Db, emirId: number, malzemeNo: number) =>
       Number((await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0') + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
