@@ -383,6 +383,8 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
         opNo: a.opNo, kaynakOpNo: a.dugum!.kaynakOpNo, durum: a.durum,
         // 2694: firmasız fason emre gitmez (rota reddeder); gitse de "null" firma kimliği yazılmasın.
         ...(a.durum !== 'tamam' && a.kaynak?.tur === 'fason' && a.kaynak.id != null ? { fasonId: String(a.kaynak.id), terminGun: a.terminGun ?? null, ...(a.fasonSiparis != null ? { fasonSiparis: a.fasonSiparis } : {}) } : {}),
+        // 4375 a (Risk k1): yalnız sonlu ve sıfırdan büyük kalan yazılır; sözleşme pozitif ister, bozuk değer bütün cevabı düşürmesin.
+        ...(a.durum === 'tamam' && a.beklemeKalanSaat !== undefined && Number.isFinite(a.beklemeKalanSaat) && a.beklemeKalanSaat > 0 ? { beklemeKalanSaat: a.beklemeKalanSaat } : {}),
       })),
     };
   });
@@ -494,7 +496,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       // Biten adımın ilerlemesi prototipte durumdan okunur; ilerleme yalnız süren adımın kendi sayacıdır (sayım yoksa yazılmaz).
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
-      if (i.durum === 'tamam' && i.beklemeKalanSaat !== undefined && i.beklemeKalanSaat > 0) opBekleme[anahtar] = i.beklemeKalanSaat;
+      if (i.durum === 'tamam' && i.beklemeKalanSaat !== undefined && Number.isFinite(i.beklemeKalanSaat) && i.beklemeKalanSaat > 0) opBekleme[anahtar] = i.beklemeKalanSaat;
       if (e.kaynakRotaRevizyonId !== null && i.durum !== 'tamam') {
         const fason = i.kaynak?.tur === 'fason' ? String(i.kaynak.id) : null;
         const dis = fason === null && i.kontrolDisi === true;

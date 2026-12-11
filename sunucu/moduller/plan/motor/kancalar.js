@@ -197,7 +197,7 @@ function montajUygula() {
       for (const [pj, , e] of aralik(ust)) {
         const op = cx.byId[pj + '.' + b.adim]; if (!op) continue; const gerek = e * b.birim;
         const bek = A2.filter(([, ca]) => ca < gerek - 1e-9);
-        for (const [cj] of bek) for (const sid of son(cj)) { if (op.pr.some(([p]) => p === sid)) continue; op.pr.push([sid, 'b']); (cx.succ[sid] = cx.succ[sid] || []).push([op.id, 'b']); }
+        for (const [cj] of bek) for (const sid of son(cj)) bagEkle(cx, pj + '.' + b.adim, sid);
         const pjob = cx.jobs[pj]; const d = pjob.dueB == null ? pjob.due : pjob.dueB; if (d == null) continue;
         let kuyruk = 0; const gor = new Set(); const yig = [op.id];
         while (yig.length) { const id = yig.pop(); if (gor.has(id)) continue; gor.add(id); const o = cx.byId[id]; const m = o.c.filter(c => !c.fas);
@@ -229,12 +229,12 @@ function kolBagiUygula() {
     const icinde = j => new Set(cx.jobs[j].ops.map(o => o.id));
     const ilk = j => { const ic = icinde(j); return cx.jobs[j].ops.filter(o => !o.pr.some(([p]) => ic.has(p))); };
     const son = j => { const ic = icinde(j); return cx.jobs[j].ops.filter(o => !(cx.succ[o.id] || []).some(([s]) => ic.has(s))); };
-    const bagla = (onculler, ardillar) => { for (const a of ardillar) for (const p of onculler) { if (a.pr.some(([q]) => q === p.id)) continue; a.pr.push([p.id, 'b']); (cx.succ[p.id] = cx.succ[p.id] || []).push([a.id, 'b']); } };
+    /* 4375 a: bağ engine.js bagEkle ile: üstün ayrılma adımının beklemesi (bitmişse kalanı) beklenir, bölünen adımın payları bağlanır */
     for (const ck in K) {
       const b = K[ck];
       for (const cj of gr[ck] || []) {
-        if (b.once != null) for (const pj of gr[b.onceUst] || []) bagla(cx.jobs[pj].ops.filter(o => o.k === b.once), ilk(cj));
-        if (b.sonra != null) for (const pj of gr[b.sonraUst] || []) bagla(son(cj), cx.jobs[pj].ops.filter(o => o.k === b.sonra));
+        if (b.once != null) for (const pj of gr[b.onceUst] || []) for (const a of ilk(cj)) bagEkle(cx, a.id, pj + '.' + b.once);
+        if (b.sonra != null) for (const pj of gr[b.sonraUst] || []) for (const p of son(cj)) bagEkle(cx, pj + '.' + b.sonra, p.id);
       }
     }
     return cx;

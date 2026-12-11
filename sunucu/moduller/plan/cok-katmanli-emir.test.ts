@@ -15,7 +15,7 @@ const calisma = (D: Record<string, unknown>): Record<string, unknown> => ({
 });
 const adim = (urun: string, op: number, ins: { itemId: string; qty: number }[] = []) =>
   ({ id: `${urun}-o${String(op)}`, seq: op, opNo: op, opId: '13', stationId: '10', setup: 10, cycle: 2, alts: [], altTimes: {}, ins });
-type Dugum = { dugum: string; itemId: string; carpan: number | null; birim: number | null; ust: string; ustOpNo: number | null; adimlar: { opNo: number; kaynakOpNo: number; durum: string; fasonId?: string; terminGun?: number | null; fasonSiparis?: { tarih: string; siparisNo: string | null; firmaId?: number } }[] };
+type Dugum = { dugum: string; itemId: string; carpan: number | null; birim: number | null; ust: string; ustOpNo: number | null; adimlar: { opNo: number; kaynakOpNo: number; durum: string; fasonId?: string; terminGun?: number | null; beklemeKalanSaat?: number; fasonSiparis?: { tarih: string; siparisNo: string | null; firmaId?: number } }[] };
 const DUGUMLER: Dugum[] = [
   { dugum: '0.1.1', itemId: '70', carpan: 6, birim: 3, ust: '0.1', ustOpNo: 10,
     adimlar: [{ opNo: 1030, kaynakOpNo: 10, durum: 'tamam' }, { opNo: 1040, kaynakOpNo: 20, durum: 'bekliyor' }] },
@@ -43,7 +43,7 @@ const durum = (dugumler: Dugum[] | undefined, status = 'serbest') => ({
   },
 });
 type Siparis = { id: string; urun: string; adet: number; termin: string | null; ust?: string; ustAdim?: string; birim?: number; gelir?: number | null };
-type Sonuc = { S: { D: Record<string, unknown> & { siparisler: Siparis[] } }; st: { D: { siparisler: Siparis[] }; bitti?: Record<string, number>; montaj?: Record<string, unknown>; fasonSiparis?: Record<string, string>; fasonFirma?: Record<string, string[]> } };
+type Sonuc = { S: { D: Record<string, unknown> & { siparisler: Siparis[] } }; st: { D: { siparisler: Siparis[] }; bitti?: Record<string, number>; montaj?: Record<string, unknown>; fasonSiparis?: Record<string, string>; fasonFirma?: Record<string, string[]>; bekleKalan?: Record<string, number> } };
 const kur = (dugumler: Dugum[] | undefined, D: Record<string, unknown> = D0, status?: string): Sonuc =>
   planGirdisi({ calisma: calisma(D), kayit: KAYIT, kaynak: { durum: durum(dugumler, status), ek: null }, bugun: '2026-10-19' }) as unknown as Sonuc;
 
@@ -66,6 +66,13 @@ describe('plan girdisi: çok katmanlı emrin düğümleri montaj bağıyla (1476
     const r = kur(dugumler);
     assert.deepEqual(r.st.fasonSiparis, { '7-Y1.20': '2026-10-27 08:00' });
     assert.equal(kur(DUGUMLER).st.fasonSiparis, undefined);
+  });
+
+  // 4375 a: biten düğüm adımının kalan beklemesi (sunucu, saat) düğüm siparişinin adımına eşlenir; bitmemiş adımın değeri alınmaz.
+  test('4375: biten düğüm adımının kalan beklemesi st.bekleKalan\'a gelir; bitmemiş adımınki gelmez', () => {
+    const ile = DUGUMLER.map((d) => ({ ...d, adimlar: d.adimlar.map((a) => (a.opNo === 1030 ? { ...a, beklemeKalanSaat: 5 } : a.opNo === 1040 ? { ...a, beklemeKalanSaat: 3 } : a)) }));
+    assert.deepEqual(kur(ile).st.bekleKalan, { '7-Y1-Y1.10': 5 });
+    assert.equal(kur(DUGUMLER).st.bekleKalan, undefined);
   });
 
   test('3383: düğüm adımının fason firması emrin adımından, yoksa açık siparişin firmasından gelir; bitmiş adımda gelmez', () => {

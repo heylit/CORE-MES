@@ -165,6 +165,8 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {Map<string, { eski: number, yeni: number }>} [kilitKaymalari]
     @property {Record<string, {kod: string, metin: string}>} bolme
     @property {Record<string, string[]>} [otoBolunen]
+    @property {Record<string, string>} [bekleme] adım -> adımdan sonraki bekleme işlemi (4366 a; bağ kancaları okur, 4375 a)
+    @property {Record<string, string[]>} [bolunen] bölünen adım -> payları
     @property {any[]} ops
     @property {any} byId
     @property {Record<string, any>} jobs
@@ -362,8 +364,8 @@ function compile(st){olcekKur(st.w);
   /* bölünen adımı bekleyen ardıl bütün payları bekler (aynı bağ türüyle) */
   for(const op of ops)if(op.pr.some(([p])=>bolunen[p]))op.pr=op.pr.flatMap(([p,t])=>bolunen[p]?bolunen[p].map(q=>[q,t]):[[p,t]]);
   const byId=Object.fromEntries(ops.map(o=>[o.id,o]));
-  /* emirler arası öncül (st.ekOncul [işlem, öncül]; sunucu girdisi, 690 b): biten ya da planda olmayan öncül beklenmez */
-  for(const [a0,p0] of st.ekOncul||[])for(const a of bolunen[a0]||[a0])for(const p of bolunen[p0]||[p0])if(byId[a]&&byId[p]&&!byId[a].pr.some(([q])=>q===p))byId[a].pr.push([p,'b']);
+  /* emirler arası öncül (st.ekOncul [işlem, öncül]; sunucu girdisi, 690 b): biten ya da planda olmayan öncül beklenmez; 4375 a: beklemesi beklenir */
+  for(const [a0,p0] of st.ekOncul||[])bagEkle({byId,bekleme,bolunen},a0,p0);
   for(const jid in jobs){const j=jobs[jid];let v=0;for(const o of j.ops){const m=o.c.filter(c=>!c.fas);if(m.length){const p=Math.min(...m.map(c=>c.run*(1-(c.pay||0))));v+=(o.sig*p)**2;}
       else{const f=FS[(o.c[0]||{m:'@'}).m.slice(1)];if(f&&f.sapmaGun)v+=(f.sapmaGun*24)**2;}}
     j.buf=st.w.tampon?(+st.w.tamponZ||0)*Math.sqrt(v):0;j.dueB=j.due==null?null:j.due-j.buf;}
@@ -393,8 +395,18 @@ function compile(st){olcekKur(st.w);
   const mat=matAlloc(st,jobs);
   // program
   const progRel=A.programSaat?adv(gen,openAt(gen,st.now),A.programSaat):st.now;
-  return {st,D,A,M,days,gen,capTot,capAyar,ayarTanim,capG,PK,FS,AP,IK,IKK,ops,byId,jobs,succ,mat,progRel,bolme,otoBolunen};
+  return {st,D,A,M,days,gen,capTot,capAyar,ayarTanim,capG,PK,FS,AP,IK,IKK,ops,byId,jobs,succ,mat,progRel,bolme,otoBolunen,bekleme,bolunen};
 }
+/* 4375 a: emirler arası, kol ve montaj bağı tek yoldan kurulur. Öncül adımın beklemesi varsa (rotadaki ya da bitmiş adımın kalanı,
+   c.bekleme: adım -> bekleme işlemi) ardıl beklemeyi bekler; bölünen adımın (c.bolunen) bütün payları bağlanır. Planda olmayan öncül
+   (bitmiş, kalan beklemesi yok) beklenmez; aynı bağ ikinci kez kurulmaz. c.succ varsa (derlenmiş plan) ardıl ona da yazılır.
+   @param {{byId:Record<string,any>,bekleme?:Record<string,string>,bolunen?:Record<string,string[]>,succ?:Record<string,any[]>}} c
+   @param {string} a0 ardıl adım ya da işlem @param {string} p0 öncül adım ya da işlem */
+function bagEkle(c,a0,p0){const B=c.bekleme||{},P=c.bolunen||{};
+  const onculler=B[p0]&&c.byId[B[p0]]?[B[p0]]:P[p0]||[p0];
+  for(const a of P[a0]||[a0])for(const p of onculler){const o=c.byId[a];
+    if(!o||!c.byId[p]||a===p||o.pr.some(([q])=>q===p))continue;
+    o.pr.push([p,'b']);if(c.succ)(c.succ[p]=c.succ[p]||[]).push([a,'b']);}}
 /** @param {MotorDurumu} [st] @param {any} [jobs] */
 function matAlloc(st,jobs){
   // etkin geliş = söz tarihi + tedarikçinin ortalama gecikmesi + giriş muayenesi (+ olay gecikmesi, risk sapması)

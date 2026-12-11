@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KuyrukYazCevabi, MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { emirDugumleri, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
+import { durumEmirlerSemasi, type ReceteRotaDurumCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -37,6 +38,31 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     const [d1, d2, k1] = [sira[0]!.opNo, sira[1]!.opNo, sira[2]!.opNo];
     assert.ok(yer(d1) && yer(d2) && yer(k1), JSON.stringify(p.yerlesmemis));
     assert.ok(Date.parse(yer(k1)!.baslangic) >= Date.parse(yer(d2)!.bitis), 'kökün tüketen adımı alt düğümün son adımını bekler');
+  });
+
+  // 4375 a (Risk k1): biten düğüm adımının kalan beklemesi kök adımdaki gibi hesaplanır ve uçtan gider; süresi geçen kalan alan yazmaz,
+  // cevap sözleşmeden geçer. Bekleme 600 dk: bitişten 1 sa sonra 9 sa kalır, 11 sa sonra kalmaz.
+  test('4375: biten düğüm adımının kalan beklemesi /recete-rota/durum cevabında; süresi geçince yok', async () => {
+    const { makineA, denemeProjeId } = durum();
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const alt = await o.kartAc('yarimamul');
+    await o.yururlugeAlinmisRota(alt, [a({ beklemeDk: 600 }), a({ bilesenler: [] })]);
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] })]);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const satirlar = await o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number }>(
+      'SELECT id, uretim_emri_id AS u, op_no AS n FROM uretim_emirleri_is_emri WHERE id = ANY($1::bigint[]) ORDER BY op_no', [k.isEmriIdleri]));
+    const d1 = satirlar.filter((x) => x.n >= 1000)[0]!;
+    const kalan = async (once: string) => {
+      await o.vt().tx((db) => db.sorgu(`UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '${once}', bitis = now() - interval '${once}', saglam_adet = 5 WHERE id = $1`, [d1.id]));
+      const d = await tamam<ReceteRotaDurumCevabi>(c.planlama, 'GET', '/recete-rota/durum');
+      assert.doesNotThrow(() => durumEmirlerSemasi.parse(d.emirler));
+      const emir = d.emirler!.orders.find((x) => x.id === String(d1.u))!;
+      return emir.dugumler!.flatMap((x) => x.adimlar).find((x) => x.opNo === d1.n)!.beklemeKalanSaat;
+    };
+    const birSaatSonra = await kalan('1 hour');
+    assert.ok(birSaatSonra !== undefined && birSaatSonra > 8.9 && birSaatSonra <= 9, String(birSaatSonra));
+    assert.equal(await kalan('11 hours'), undefined);
   });
 
   // 1559 a: emirde fasona alınan alt düğüm adımı kökteki gibi döner (988 a): tezgâha yerleşmez, düğümün ardıl adımı önceki iç adımın

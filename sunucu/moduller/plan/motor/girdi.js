@@ -294,7 +294,7 @@ function rrCevir(st) {
   /* 1476-D: alt düğüm ürününün yürürlükteki rotasıyla dizilir (983 b: emir eski revizyondan açıldıysa rotada olmayan adımı yerleşmez).
      Adedi kök adedi x kök başına adet; termini yoktur, motor tüketen üst adımın başlangıcından geriye kurar. Tüketen adım bulunamazsa
      bağ uydurulmaz, düğüm emrin terminiyle bağımsız iş olur. Ürünü, rotası ya da çarpanı okunamayan düğüm plana girmez (adımları yerleşmez).
-     Gelir ve ceza yalnız kök emrindir. dugumBiten: düğümün biten adımları (tmiBitenler). */
+     Gelir ve ceza yalnız kök emrindir. dugumBiten: düğümün biten adımları (tmiBitenler); dugumBekleKalan: bitenlerin kalan beklemesi (4375 a). */
   const dugumSiparisleri = [];
   for (const o of st.orders || []) for (const d of o.dugumler || []) {
     const steps = rotaAdimlari(st, d.itemId), ak = adimAnahtari[d.itemId];
@@ -304,6 +304,8 @@ function rrCevir(st) {
     const ustAdim = d.ustOpNo == null || ustUrun == null ? null : kOf(ustUrun, rotaAdimlari(st, ustUrun), d.ustOpNo);
     const ana = siparisler.find(x => String(x.id) === String(o.id)) || {};
     const biten = (d.adimlar || []).filter(x => x.durum === 'tamam').map(x => kOf(d.itemId, steps, x.kaynakOpNo)).filter(k => k != null);
+    /* 4375 a: biten düğüm adımının kalan beklemesi (saat; sunucu kök adımdaki gibi hesaplar) */
+    const bekleKalan = Object.fromEntries((d.adimlar || []).filter(x => x.durum === 'tamam' && +x.beklemeKalanSaat > 0).map(x => [kOf(d.itemId, steps, x.kaynakOpNo), +x.beklemeKalanSaat]).filter(x => x[0] != null));
     const firma = Object.fromEntries((d.adimlar || []).filter(x => x.fasonSiparis && x.fasonSiparis.tarih).map(x => [kOf(d.itemId, steps, x.kaynakOpNo), x.fasonSiparis.tarih]).filter(x => x[0] != null));
     /* 3383: düğüm adımının fason firması kökteki gibi emrin adımından, yoksa açık siparişin firmasından (engine.js fasonFirmasi sırası) */
     const firmaKim = Object.fromEntries((d.adimlar || []).map(x => [kOf(d.itemId, steps, x.kaynakOpNo), [x.fasonId, (x.fasonSiparis || {}).firmaId].filter(f => f != null && f !== '').map(String)])
@@ -317,6 +319,7 @@ function rrCevir(st) {
       gelir: null, cezaGun: null, malzeme: mal, dugum: d.dugum,
       ust: bagli ? (d.ust === '0' ? String(o.id) : dugumSipId(o, d.ust)) : undefined, ustAdim: bagli ? String(ustAdim) : undefined, birim: bagli ? +d.birim : undefined,
       dugumBiten: biten.length ? biten : undefined,
+      dugumBekleKalan: Object.keys(bekleKalan).length ? bekleKalan : undefined,
       dugumFirma: Object.keys(firma).length ? firma : undefined,
       dugumFirmaKim: Object.keys(firmaKim).length ? firmaKim : undefined,
     }));
@@ -545,7 +548,10 @@ function tmiBitenler(emirler, D) {
     if (biten.length + disinda.length === rota.length) y.siparis[s.id] = 1;
     else {
       for (const a of biten) y.adim[`${s.id}.${a.k}`] = 1;
-      if (!s.dugum && !kolda) rota.forEach((a, i) => { const h = +bekleKalan[`${s.id}|root|${i + 1}`]; if (h > 0 && y.adim[`${s.id}.${a.k}`]) y.bekleKalan[`${s.id}.${a.k}`] = h; });
+      /* 4375 a: kolda yalnız kolun kendi aralığında biten adım (y.adim) sayılır; anahtar opStatus gibi kolun kaymış sırasıdır. Düğümde kalan
+         düğüm siparişinin dugumBekleKalan'ındadır (adım anahtarı -> saat) */
+      if (!s.dugum) rota.forEach((a, i) => { const h = +bekleKalan[`${s.id}|root|${i + 1}`]; if (h > 0 && y.adim[`${s.id}.${a.k}`]) y.bekleKalan[`${s.id}.${a.k}`] = h; });
+      else for (const [k, h] of Object.entries(s.dugumBekleKalan || {})) if (+h > 0 && y.adim[`${s.id}.${k}`]) y.bekleKalan[`${s.id}.${k}`] = +h;
       if (kolda) {
         const n = +kollar[s.id].n, m = +kollar[s.id].m;
         /* kol üst emrine ayrıldığı ve katıldığı adımla bağlanır (kancalar.js kolBagiUygula) */
