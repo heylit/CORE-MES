@@ -128,6 +128,30 @@ describe('Projede sipariş kalemleri (3244)', () => {
     expect(disi.map((r) => r.closest('li')?.textContent?.includes('ORN-EMR-13'))).toEqual([true]);
   });
 
+  // 4384: takvimden iki partiye dağıtılan emir kalemin emirlerinde "0 ad" yazmaz; ana emir "2 parti, 100 ad", partiler altında.
+  it('4384: dağıtılmış ana emir kalemde "2 parti, 100 ad" yazar; partiler ana emrin altında sıralanır', async () => {
+    const [k1] = KALEMLER.siparisler[0]!.kalemler;
+    const takvim = [{ id: 501, sira: 1, adet: '10.000', termin: '2026-11-05' }, { id: 502, sira: 2, adet: '90.000', termin: '2026-11-15' }];
+    const kalemler = { ...KALEMLER, siparisler: [{ ...KALEMLER.siparisler[0]!, kalemler: [{ ...k1!, partiler: [], takvim }] }] } satisfies ProjeSiparisKalemleriCevabi;
+    const parti = (id: number, no: string, adet: number, takvimId: number, teslim: string): AdimliEmirOzeti => ({
+      ...emir(id, no, teslim), adet, siparisTakvimId: takvimId, ustKayit: false, partiOzeti: null, parti: { ustEmirId: 20, bolunmeSira: 1, altEmirIdleri: [], birlestigiEmirId: null },
+    });
+    const emirler = { emirler: [
+      parti(21, 'ORN-EMR-20/1', 10, 501, '2026-11-05'),
+      { ...emir(20, 'ORN-EMR-20', '2026-11-15'), adet: 0, ustKayit: true, partiOzeti: { parti: 2, adet: 100 } },
+      parti(22, 'ORN-EMR-20/2', 90, 502, '2026-11-15'),
+    ] } satisfies AdimliListeCevabi;
+    sunucuKur(YAZAR, proje({}), kalemler, emirler);
+    sar(<ProjeAyrinti />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Siparişler/ }));
+    const tablo = await screen.findByRole('table', { name: 'SS-2026-0021 kalemleri' });
+    await within(tablo).findByText('ORN-EMR-20');
+    const satirlar = within(tablo).getAllByRole('listitem').filter((l) => l.textContent?.includes('ORN-EMR-'));
+    expect(satirlar.map((l) => within(l).getByRole('link').textContent)).toEqual(['ORN-EMR-20', 'ORN-EMR-20/1', 'ORN-EMR-20/2']);
+    expect(satirlar[0]!.textContent).toContain('2 parti, 100 ad · teslim 15.11.2026');
+    expect(satirlar.some((l) => /(^|\D)0 ad ·/.test(l.textContent ?? ''))).toBe(false);
+  });
+
   it('elle değişmiş bitiş "Siparişe bağla" ile termine bağlanır; okuyan bağlayamaz', async () => {
     const cagrilar = sunucuKur(YAZAR, proje({}));
     sar(<ProjeAyrinti />);

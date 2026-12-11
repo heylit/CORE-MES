@@ -5,10 +5,11 @@ import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { ParcaSopCevabi } from '#paylasilan/sozlesme/proses-sop.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { DurumKutusu, GitBaglantisi, IsaretKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, GitBaglantisi, IsaretKutusu, Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { ilerlemeyeGirer, ustKayitAdetMetni, ustKayitAgaci } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 
 type Revizyon = UrunRevizyonlariCevabi['revizyonlar'][number];
 type RotaSatiri = UrunRevizyonlariCevabi['rotalar'][number] & { yururlukte: Revizyon | null; acik: Revizyon | null };
@@ -37,12 +38,27 @@ const ROTA_OKUMA = ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] a
 // Emir listesi ucunun okuma kümesi; tip sunucudaki listeye bağlar (istemci sözleşmeden değer ithal etmez).
 const ADIMLI_OKUMA_ISLEMLERI: typeof SUNUCUDAKI_LISTE = ['sayfa.uretim-emirleri', 'sayfa.rota', ...URETIM_EMRI_YAZMA_ISLEMLERI, 'uretim-emirleri.fason', 'plan.yaz'];
 
-const EMIR_SUTUNLARI: readonly Sutun<AdimliEmirOzeti>[] = [
-  { anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (e) => <GitBaglantisi to={`/uretim-emirleri/${String(e.id)}`}>{e.emirNo}</GitBaglantisi> },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet.toLocaleString('tr-TR') },
-  { anahtar: 'ilerleme', baslik: 'Adım', kirilmaz: true, kartta: true, hucre: (e) => (e.adimSayisi === 0 ? '—' : `${String(e.tamamAdim)} / ${String(e.adimSayisi)}`) },
-  { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: (e) => tarih(e.teslim) },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (e) => <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet> },
+type EmirSatiri = { emir: AdimliEmirOzeti; derinlik: number };
+
+// 4384: partilere dağıtılmış ana emir (üst kayıt) Üretim Emirleri'ndeki gibi: adedi "N parti, X adet", partileri hemen altında; kendi adımları
+// çalışmadığı için adım sütunu boş.
+const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
+  {
+    anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true,
+    hucre: ({ emir: e, derinlik }) => (
+      <span className="tc-ms-emir-no" data-derinlik={derinlik > 0 ? String(Math.min(derinlik, 2)) : undefined}>
+        {derinlik > 0 && <Simge ad="layers" boyut="k" />}
+        <GitBaglantisi to={`/uretim-emirleri/${String(e.id)}`}>{e.emirNo}</GitBaglantisi>
+      </span>
+    ),
+  },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: ({ emir: e }) => ustKayitAdetMetni(e) ?? e.adet.toLocaleString('tr-TR') },
+  {
+    anahtar: 'ilerleme', baslik: 'Adım', kirilmaz: true, kartta: true,
+    hucre: ({ emir: e }) => (e.adimSayisi === 0 || !ilerlemeyeGirer(e) ? '—' : `${String(e.tamamAdim)} / ${String(e.adimSayisi)}`),
+  },
+  { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: ({ emir: e }) => tarih(e.teslim) },
+  { anahtar: 'durum', baslik: 'Durum', hucre: ({ emir: e }) => <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet> },
 ];
 
 // Sekmeyi Reçete ve Rota'yı, üretim emirlerini ya da parça SOP'sini okuyan görür (o modüllerin okuma işlemleri; ekran gizler, uçlar kendi listesiyle denetler).
@@ -119,7 +135,7 @@ function Emirler({ urunId }: { urunId: number }) {
       <IsaretKutusu etiket="Bitenler de" checked={hepsi} onChange={(e) => { hepsiYaz(e.target.checked); }} />
       {s.isPending ? <DurumKutusu durum="yukleniyor" />
         : s.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Üretim emirleri alınamadı')} yenile={() => { void s.refetch(); }} />
-        : <Tablo etiket="Üretim emirleri" sutunlar={EMIR_SUTUNLARI} satirlar={s.data.emirler} satirAnahtari={(e) => e.id} bosMesaj={hepsi ? 'Bu ürünün üretim emri yok.' : 'Bu ürünün açık üretim emri yok.'} />}
+        : <Tablo etiket="Üretim emirleri" sutunlar={EMIR_SUTUNLARI} satirlar={ustKayitAgaci(s.data.emirler)} satirAnahtari={(r) => r.emir.id} bosMesaj={hepsi ? 'Bu ürünün üretim emri yok.' : 'Bu ürünün açık üretim emri yok.'} />}
     </Kart>
   );
 }

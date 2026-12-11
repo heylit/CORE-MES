@@ -121,6 +121,19 @@ describe('Akış Süresi', () => {
     expect(istekler.some((y) => y.startsWith('/akis/emirler?') && new URLSearchParams(y.split('?')[1]).get('ara') === 'FLANS')).toBe(true);
   });
 
+  // 4388: partilere dağıtılmış ana emir (üst kayıt) listede "0" yazmaz; partileriyle yazar, partilerin adedi değişmez.
+  it('4388: üst kayıt Adet sütununda "2 parti, 30 adet" yazar, 0 yazmaz', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { ...LISTE, satirlar: [
+      { ...LISTE.satirlar[0]!, id: 11, emirNo: 'UE-000011', adet: 0, ustKayit: true, partiOzeti: { parti: 2, adet: 30 } },
+      { ...LISTE.satirlar[0]!, id: 12, emirNo: 'UE-000011/1', adet: 12, ustKayit: false, partiOzeti: null },
+    ] })));
+    ac('/akis');
+    const ust = (await screen.findByText('UE-000011')).closest('tr')!;
+    expect(within(ust).getByText('2 parti, 30 adet')).toBeTruthy();
+    expect(within(ust).queryByText('0')).toBeNull();
+    expect(within(screen.getByText('UE-000011/1').closest('tr')!).getByText('12')).toBeTruthy();
+  });
+
   it('4079: listede akış ölçüleri; ölçülmeyen değer sıfır değil "Veri yok", süre çubuğu yalnız ölçülen parçalarla', async () => {
     sunucuKur();
     ac('/akis');

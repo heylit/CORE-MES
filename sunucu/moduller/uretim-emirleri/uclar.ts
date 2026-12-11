@@ -426,7 +426,7 @@ const adimliUclar = [
     yetki: ADIMLI_OKUMA,
     parametre: emirParametresi,
     cevap: refakatKartiCevabi,
-    isle: ({ db, parametre }) => isEmri.refakatKarti(db, parametre.id),
+    isle: ({ db, parametre }) => isEmri.emirRefakatKarti(db, parametre.id),
   }),
   uc({
     yontem: 'GET',

@@ -26,6 +26,7 @@ import * as servis from './servis.ts';
 import { tedarikciOnayDurumlari } from '../kalite-merkezi/disari.ts';
 import { ILETILER, karneTeslimOlayi, onayliTalepGelisi, talepEdenGorunumu } from './kurallar.ts';
 import { kablola } from '../../kablolama.ts';
+import { UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
 import { emirTedarikDurumlari, onayliTalepGelisleri, takvimKayitlari, terminDinle } from './disari.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { acikTalepMiktarlari, siparisOdemeKosullari, terminKalemleriOku } from './sorgular.ts';
@@ -786,13 +787,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(new Set(katalog.map((k) => k.kod)).size, katalog.length);
   });
 
-  async function emirAc(durum: 'planli' | 'iptal' = 'planli'): Promise<number> {
+  async function emirAc(durum: 'planli' | 'iptal' = 'planli', ustKayit = false): Promise<number> {
     const n = randomUUID().slice(0, 8).toUpperCase();
     const im = await ortam!.sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`TEM${n}`, 'Deneme Merkezi']);
     const ist = await ortam!.sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [`TEI${n}`, 'Deneme istasyon', im!.id]);
     const e = await ortam!.sahip.tek<{ id: number }>(
-      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum, iptal) VALUES ('P-TE', 'Deneme', 1, $1, $2, $3, ${durum === 'iptal' ? 'now()' : 'NULL'}) RETURNING id`,
-      [ist!.id, yoneticiId, durum]);
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum, iptal, ust_kayit) VALUES ('P-TE', 'Deneme', $4, $1, $2, $3, ${durum === 'iptal' ? 'now()' : 'NULL'}, $5) RETURNING id`,
+      [ist!.id, yoneticiId, durum, ustKayit ? 0 : 1, ustKayit]);
     return e!.id;
   }
 
@@ -817,6 +818,36 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([korundu.uretimEmriId, korundu.baslik], [acik, 'Emir kapandıktan sonra']);
     const bosaltildi = tamam<Talep>(await kaydet(c.talep, { ...govde(korundu), uretimEmriId: null }));
     assert.deepEqual([bosaltildi.uretimEmriId, bosaltildi.uretimEmriNo], [null, null]);
+    // 4391: partilere dağıtılmış ana emre (üst kayıt) yeni talep bağı kurulmaz; açılışta da düzenlemede de 409.
+    const ust = await emirAc('planli', true);
+    for (const r of [await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ uretimEmriId: ust })), await kaydet(c.talep, { ...govde(bosaltildi), uretimEmriId: ust })]) {
+      assert.equal(r.statusCode, 409, r.body);
+      assert.match(r.body, new RegExp(UST_KAYIT_ISLEM));
+    }
+    // Hızlı açılışta kalem emri de aynı denetimden geçer.
+    const hizli = await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', uretimEmriId: ust }] });
+    assert.equal(hizli.statusCode, 409, hizli.body);
+    // Dağıtımdan önce bağlanan talep, emir üst kayıt olduktan sonra aynı bağla kaydedilir (bağ değişmedikçe denetim yok).
+    const onceden = await emirAc();
+    const bagli = tamam<Talep>(await kaydet(c.talep, { ...govde(bosaltildi), uretimEmriId: onceden }));
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [onceden]);
+    const yeniden = tamam<Talep>(await kaydet(c.talep, { ...govde(bagli), baslik: 'Dağıtımdan sonra' }));
+    assert.deepEqual([yeniden.uretimEmriId, yeniden.baslik], [onceden, 'Dağıtımdan sonra']);
+  });
+
+  test('4391 madde 3: partinin satın alma durumu üst kayda (dağıtımdan önce) bağlanmış talebi de gösterir; ilgisiz emir göstermez, kalem yeniden yazılmaz', async () => {
+    const ana = await emirAc(), ilgisiz = await emirAc();
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ uretimEmriId: ana })));
+    const parti = await emirAc();
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [ana]);
+    const no = (await ortam!.sahip.tek<{ n: number }>('SELECT malzeme_no AS n FROM satin_alma_katalog WHERE id = $1', [KATALOG]))!.n;
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1, malzeme_no = $3 WHERE id = $2', [ana, parti, no]);
+    const durum = async (id: number) => (await vt().tx((db) => servis.emrinSatinAlmaDurumlari(db, id, 'ORN-UE')).then((m) => m.get(no)));
+    assert.deepEqual([(await durum(parti))?.asama, (await durum(parti))?.no], ['talep', t.no], 'partide üst kaydın talebi');
+    assert.equal(await durum(ilgisiz), undefined, 'ilgisiz emirde yok');
+    assert.deepEqual((await vt().tx((db) => emirTedarikDurumlari(db, [parti], []))).filter((x) => x.talepNo === t.no), [], 'ortak tedarik okuması (kilit) atayı okumaz');
+    assert.equal((await ortam!.sahip.tek<{ e: number }>('SELECT uretim_emri_id AS e FROM satin_alma_talep WHERE id = $1', [t.id]))!.e, ana, 'bağ yeniden yazılmaz');
   });
 
   test('talep üretim emri: hızlı açma emri taşır, kapalı emri reddeder; açık emir listesi yalnız açık emirleri verir', async () => {

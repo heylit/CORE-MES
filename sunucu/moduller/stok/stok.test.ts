@@ -29,7 +29,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { parcaRevizyonuCozucusu, malzemePartiBakiyeleri, statuListesiCozucusu, degerGrubuToplamlari, dusukStokSayisi, partiKaliteDurumuYap, partilerinRedBakiyeleri, karantinadanBirak, karantinaDisiKonumlar, hareketPartileri, partilerinRedGirisleri, partileriBul, emrinAkisHareketleri, emrinPartileri, partiGirisZamanlari, sonPartiler, konumAdlari, malzemeIstegiAc, malzemeIstekleri, malzemeStokDurumlari, stokMiktarlari, stokYokIstekleri, lotEtiketleri, partilerinMalzemeleri, haritaStokluMalzemeleri, gozSilmeEngelleri } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { cikisYap, kaliteDegistir } from './servis.ts';
-import { acikEmirler } from '../uretim-emirleri/disari.ts';
+import { acikEmirler, UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 // Rol x işlem satırları kisiler modülünün göçüyle gelecek (BASKA-MODUL-ISTEKLERI); test kendi şemasında ekler.
@@ -1657,6 +1657,17 @@ describe('stok (gerçek PostgreSQL)', () => {
         assert.notEqual((await istek('depo', 'POST', yol, {})).durum, 403, yol);
       }
       assert.deepEqual(await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db)), []);
+    });
+
+    test('4391: partilere dağıtılmış ana emre (üst kayıt) elle rezerv 409, stok ve rezerv değişmez', async () => {
+      const st = await statuAc('OP 25 Bekleme');
+      const x = await hazirla('4');
+      assert.equal((await degistir(x, null, st, '4')).durum, 200);
+      const ust = await emir();
+      await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [ust]);
+      const r = await depo<Hata>('POST', '/stok/rezerve-et', { malzemeId: x.k, statuId: st, uretimEmriId: ust, miktar: '1' });
+      assert.deepEqual([r.durum, r.govde.mesaj], [409, UST_KAYIT_ISLEM]);
+      assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_rezerve WHERE uretim_emri_id = $1', [ust]))!.n, 0);
     });
 
     test('STK-S3 statülü stok çıkışa, önerilere ve kullanılabilire girmez; serbeste dönen stok çıkar', async () => {

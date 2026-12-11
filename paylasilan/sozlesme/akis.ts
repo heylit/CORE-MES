@@ -266,6 +266,10 @@ export const emirListesiCevabi = listeCevapSemasi(z.object({
   durum: emirDurumu,
   teslim: tarihSemasi.nullable(),
   ozet: listeOzetiSemasi,
+  // 4388: partilere dağıtılmış ana emir (üst kayıt) 0 adetlidir, üretmez; ekran adet yerine partileri ("2 parti, 30 adet") yazar.
+  // İsteğe bağlı: sunucu her zaman yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
+  ustKayit: z.boolean().optional(),
+  partiOzeti: z.object({ parti: z.number().int().nonnegative(), adet: z.number().int().nonnegative() }).nullable().optional(),
 }));
 
 export type ListeOzeti = z.output<typeof listeOzetiSemasi>;
@@ -311,6 +315,11 @@ export const siparisAkisEmriSemasi = z.object({
   planBitis: zamanSemasi.nullable(),
   // Yalnız bitmiş emirde dolu (son iş emrinin sağlamı).
   saglam: z.number().int().nonnegative().nullable(),
+  // 4391 madde 8: partilere dağıtılmış ana emir (üst kayıt, 4282) iş satırı değil başlıktır: "N parti, X adet" partiOzeti'nden; partileri
+  // ustEmirId ile altında durur. Üst kaydın sağlamı 0'dır, kalemin toplamları değişmez.
+  ustKayit: z.boolean().optional(),
+  ustEmirId: KIMLIK.nullable().optional(),
+  partiOzeti: z.object({ parti: z.number().int().nonnegative(), adet: z.number().int().nonnegative() }).nullable().optional(),
 });
 
 export const siparisAkisKalemiSemasi = z.object({

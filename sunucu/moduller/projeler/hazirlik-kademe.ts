@@ -51,6 +51,39 @@ export async function emirIptalHazirlikKapat(db: Db, olay: { uretimEmriId: numbe
     await kademeBildirimleriniKapat(db, g.id);
   }
 }
+// 4391 (kullanıcı karar metni; Risk k5, k6): emir partilere dağıtılıp üst kayıt olunca (4282) açık hazırlık görevleri, dağıtımla aynı
+// işlemde, her partiye kopyalanır ve üst kayıtta kapanır. Eşleme OP numarasıyladır (kablolama verir: üst kaydın iş emri -> partinin).
+// İş emrine bağlı görev yalnız eşi olan partiye; adımlı görevde yalnız eşi olan adımlar, hiçbiri yoksa o partiye kopya yok. Hiçbir
+// partiye kopyalanamayan görev üst kayıtta açık kalır (kaybolmaz, k6). Biten ve iptal görev taşınmaz. Hata dağıtımı geri alır.
+export interface DagitimHazirlikTasima {
+  ustEmirId: number;
+  kisiId: number;
+  partiler: readonly { emirId: number; emirNo: string; adimEsi: ReadonlyMap<number, number> }[];
+}
+export async function dagitimHazirlikTasi(db: Db, g: DagitimHazirlikTasima): Promise<number> {
+  let tasinan = 0;
+  const gerekce = `Partilere dağıtıldı: ${g.partiler.map((p) => p.emirNo).join(', ')}`.slice(0, 500);
+  for (const gorev of await sorgular.emrinTasinacakHazirliklari(db, g.ustEmirId)) {
+    let kopyalandi = false;
+    for (const p of g.partiler) {
+      const isEmriId = gorev.isEmriId === null ? null : p.adimEsi.get(gorev.isEmriId) ?? null;
+      if (gorev.isEmriId !== null && isEmriId === null) continue;
+      const adimlar = gorev.adimlar.flatMap((a) => (a.isEmriId === null ? [a] : p.adimEsi.has(a.isEmriId) ? [{ ...a, isEmriId: p.adimEsi.get(a.isEmriId)! }] : []));
+      if (gorev.adimlar.some((a) => a.isEmriId !== null) && !adimlar.some((a) => a.isEmriId !== null)) continue;
+      kopyalandi = true;
+      const kopya = await sorgular.hazirlikGoreviKopyala(db, gorev.id, p.emirId, isEmriId, g.kisiId);
+      if (kopya === null) continue;
+      for (const [i, a] of adimlar.entries()) await sorgular.gorevAdimiKopyala(db, kopya.id, { ...a, sira: i + 1 });
+    }
+    if (!kopyalandi || (await sorgular.tasinanGoreviKapat(db, gorev.id, g.kisiId)) === null) continue;
+    await sorgular.gorevOlayiEkle(db, gorev.id, 'iptal', g.kisiId, gerekce);
+    await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorev.id) });
+    await kademeBildirimleriniKapat(db, gorev.id);
+    tasinan += 1;
+  }
+  return tasinan;
+}
+
 export async function emirlerinAcikHazirlikSayisi(db: Db, emirIdleri: readonly number[]): Promise<number> {
   return emirIdleri.length === 0 ? 0 : (await sorgular.emirlerinAcikHazirliklari(db, emirIdleri)).length;
 }

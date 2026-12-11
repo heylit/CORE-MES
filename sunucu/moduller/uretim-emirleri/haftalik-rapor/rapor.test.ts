@@ -75,7 +75,7 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
   });
 
   // 2030-W02: Pazartesi 2030-01-07 ... Pazar 2030-01-13 (tesis saati). Gelecek hafta 2030-01-14 ... 2030-01-20.
-  test('sayım: tamamlanan, zamanında, termini yok, sağlam ve hurda; hafta sınırı tesis saatiyle; iptal, açık ve deneme emri yok', async () => {
+  test('sayım: tamamlanan, zamanında, termini yok, sağlam ve hurda; hafta sınırı tesis saatiyle; iptal, açık, deneme emri ve üst kayıt yok (4391)', async () => {
     const sahip = vt().sahip;
     const t = (gun: string, saat: number, dakika = 0) => new Date(tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000);
     const im = (await sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('HR-IM', 'Deneme merkezi') RETURNING id"))!.id;
@@ -117,12 +117,19 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     // İptal emrin pencerede biten adımı biten adıma ve istasyona girmez.
     await adim(await emir({ no: 'HR-5', durum: 'iptal', teslim: '2030-01-09' }), 1, t('2030-01-09', 9));
     await emir({ no: 'HR-6', durum: 'planli', teslim: '2030-01-09' });
-    const ana = await emir({ no: 'HR-7', teslim: '2030-01-12', bitis: t('2030-01-12', 9), saglam: 20, ustKayit: true, adet: 0 });
+    // 4391: dağıtım kaydı (üst kayıt) satır olmaz, kapanışta sağlamı 0'dır; partisi rapor köküdür.
+    const ana = await emir({ no: 'HR-7', teslim: '2030-01-12', bitis: t('2030-01-12', 9), saglam: 0, ustKayit: true, adet: 0 });
+    // Dağıtımdan önce üst kayıtta sayılan hurda satırsız, bir kez özete (Risk 4391 k2).
+    await hurda(ana, 2);
     const parti = await emir({ no: 'HR-7/1', teslim: '2030-01-12', bitis: t('2030-01-11', 9), saglam: 20, ust: ana });
     await hurda(parti, 3);
     await adim(parti, 1, t('2030-01-11', 9));
-    // Partinin partisi (yeniden bölünmüş): hurdası da kök emre (Risk D2 n1).
+    // Partinin partisi (üst kayıt olmadan yeniden bölünmüş): hurdası partinin satırına (Risk D2 n1).
     await hurda(await emir({ no: 'HR-7/1/1', teslim: '2030-01-12', bitis: t('2030-01-11', 10), saglam: 5, ust: parti }), 1);
+    // Deneme işaretli üst kaydın partisi de raporda yok (ata zinciri).
+    const denemeUst = await emir({ no: 'HR-12', teslim: '2030-01-10', bitis: t('2030-01-10', 9), saglam: 0, ustKayit: true, adet: 0 });
+    await sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(denemeUst), yoneticiId]);
+    await emir({ no: 'HR-12/1', teslim: '2030-01-10', bitis: t('2030-01-10', 9), ust: denemeUst });
     const deneme = await emir({ no: 'HR-8', teslim: '2030-01-09', bitis: t('2030-01-09', 12) });
     await sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme), yoneticiId]);
     // Deneme kök emrin partisinin adımı da sayılmaz (Risk D2 n2).
@@ -136,15 +143,20 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     const g1p = await emir({ no: 'HR-9/1', durum: 'planli', teslim: '2030-01-15', ust: g1 });
     await adim(await emir({ no: 'HR-9/1/1', durum: 'planli', teslim: '2030-01-15', ust: g1p }), 1, null);
     await emir({ no: 'HR-10', durum: 'taslak', teslim: '2030-01-15' });
+    // 4391: açık üst kaydın bekleyen adımı gelecek listesine girmez; partisi kendi satırıdır.
+    const g2 = await emir({ no: 'HR-11', durum: 'planli', teslim: '2030-01-16', ustKayit: true, adet: 0 });
+    await adim(g2, 1, null);
+    await adim(g2, 2, null);
+    await adim(await emir({ no: 'HR-11/1', durum: 'planli', teslim: '2030-01-16', ust: g2 }), 1, null);
 
     const r = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W02' }, t('2030-01-20', 9)));
     assert.deepEqual(r.tamamlananlar.map((e) => [e.emirNo, e.bitis, e.sapma]), [
-      ['HR-2', '2030-01-09', 1], ['HR-1', '2030-01-09', 0], ['HR-7', '2030-01-12', 0], ['HR-3', '2030-01-13', null],
-    ], 'partisi ayrı sayılmaz; Pazar 23:30 bu hafta, Pazartesi 00:30 sonraki hafta; termin+1 01:00 geç');
-    assert.deepEqual(r.tamamlananlar.map((e) => [e.saglam, e.hurda]), [[5, 0], [9, 1], [20, 4], [7, 0]], 'partinin ve partisinin partisinin hurdası kök emre');
-    assert.deepEqual(r.ozet, { tamamlanan: 4, zamaninda: 2 / 3, terminiYok: 1, saglam: 41, hurda: 5, bitenAdim: 5, geciken: null, nedensiz: null });
+      ['HR-2', '2030-01-09', 1], ['HR-1', '2030-01-09', 0], ['HR-7/1', '2030-01-11', -1], ['HR-3', '2030-01-13', null],
+    ], 'üst kayıt yerine partisi; partinin partisi ayrı sayılmaz; Pazar 23:30 bu hafta, Pazartesi 00:30 sonraki hafta; termin+1 01:00 geç');
+    assert.deepEqual(r.tamamlananlar.map((e) => [e.saglam, e.hurda]), [[5, 0], [9, 1], [20, 4], [7, 0]], 'partinin partisinin hurdası partinin satırına');
+    assert.deepEqual(r.ozet, { tamamlanan: 4, zamaninda: 2 / 3, terminiYok: 1, saglam: 41, hurda: 7, bitenAdim: 5, geciken: null, nedensiz: null });
     assert.deepEqual(r.istasyonlar, [{ ad: 'ORN-Torna 1', adim: 4 }, { ad: 'İstasyonsuz adım', adim: 1 }]);
-    assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 3, null, false]]);
+    assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 3, null, false], ['HR-11/1', '2030-01-16', 1, null, false]]);
   });
   // 2030-W05: Pazartesi 2030-01-28 ... Pazar 2030-02-03. Gecikme satırları 4319 tablosundan; okuyanın kaynak yetkisiyle süzülür (Risk 4318 n1).
   test('gecikenler: hafta sonunda açık olanlar, yalnız okuyanın kaynağından; gecikme günü yalnız geçen haftanın raporunda', async () => {

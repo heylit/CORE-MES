@@ -49,6 +49,7 @@ describe('haftalık rapor kuralları (4318)', () => {
   test('özet: oran yalnız terminli emirden, boş hafta null; bilinmeyen sağlam toplamı boşaltmaz; plan bitişi termini aşınca risk', () => {
     const t = (gun: string, saat: number) => new Date(tesisGunBasi(gun) + saat * 3_600_000).toISOString();
     assert.deepEqual(ozetle([]), { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: null });
+    assert.deepEqual(ozetle([], 2), { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: 2 }, '4391: satırsız üst kayıt hurdası özete');
     assert.deepEqual(ozetle([{ saglam: null, hurda: 0, termin: null, bitis: t('2030-01-09', 9) }]), { tamamlanan: 1, zamaninda: null, terminiYok: 1, saglam: null, hurda: 0 });
     assert.deepEqual(ozetle([
       { saglam: 5, hurda: 1, termin: '2030-01-09', bitis: t('2030-01-09', 9) },

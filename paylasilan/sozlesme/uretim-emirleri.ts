@@ -804,6 +804,11 @@ export const adimliEmirOzeti = z.object({
   siparisTakvimId: KIMLIK.nullable().optional(),
   // 3272-2 a: siparişten rotasız açılmış emir rotasının yürürlüğe girmesini bekler; adımı yoktur, planlanmaz. İsteğe bağlı: sunucu her zaman yazar.
   rotaBekliyor: z.boolean().optional(),
+  // 4384: partilere dağıtılmış ana emir (üst kayıt) üretmez, adımları partilerde yürür; listeler onu "0 adetli" emir gibi değil, partileriyle
+  // gösterir (partiler parti.ustEmirId ile bağlanır). partiOzeti: partileri (iptal ve birleşip kapananlar sayılmaz) ve adetleri toplamı; üst
+  // kayıt değilse null. İsteğe bağlı: sunucu her zaman yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
+  ustKayit: z.boolean().optional(),
+  partiOzeti: z.object({ parti: z.number().int().nonnegative(), adet: z.number().int().nonnegative() }).nullable().optional(),
   adimSayisi: z.number().int().nonnegative(),
   tamamAdim: z.number().int().nonnegative(),
   // Bitmemiş ilk iş emri; hepsi bitmişse ya da emir iş emirsizse null.

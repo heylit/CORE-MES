@@ -504,6 +504,51 @@ export function emirlerinAcikHazirliklari(db: Db, emirIdleri: readonly number[])
     [[...emirIdleri]],
   );
 }
+// 4391: dağıtılan üst kaydın açık hazırlık görevleri ve adımları (partilere kopya için).
+export interface TasinacakGorev { id: number; isEmriId: number | null; adimlar: { sira: number; ad: string; yapildi: boolean; yapanId: number | null; an: string | null; isEmriId: number | null }[] }
+export function emrinTasinacakHazirliklari(db: Db, emirId: number): Promise<TasinacakGorev[]> {
+  return db.sorgu(
+    `SELECT g.id, g.hazirlik_is_emri_id AS "isEmriId",
+            COALESCE((SELECT json_agg(json_build_object('sira', a.sira, 'ad', a.ad, 'yapildi', a.yapildi, 'yapanId', a.yapan_id, 'an', a.an, 'isEmriId', a.hazirlik_is_emri_id) ORDER BY a.sira)
+                        FROM projeler_gorev_adimi a WHERE a.gorev_id = g.id), '[]'::json) AS adimlar
+       FROM projeler_gorev g
+      WHERE g.hazirlik_maddesi IS NOT NULL AND g.hazirlik_emri_id = $1 AND g.durum IN ('yapilacak', 'suruyor', 'bekliyor', 'kontrolde') ORDER BY g.id`,
+    [emirId],
+  );
+}
+// 4391: görevin partiye kopyası: atama, tarih, durum ve onay aynen; kimlik, sürüm ve oluşturma yeni, toplantı ve APQP bağı yok. Aynı emre
+// aynı madde ikinci kez yazılmaz (hazırlık tekil dizini); yazılmadıysa null.
+export function hazirlikGoreviKopyala(db: Db, kaynakId: number, emirId: number, isEmriId: number | null, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `INSERT INTO projeler_gorev (proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, gercek_baslangic, gercek_bitis, ilerleme,
+                                 durum, onceki_gorev_id, olusturan_id, guncelleyen_id, guncelleme, asama, yapan_rol_id, kontrol_rol_id, kontrol_kisi_id,
+                                 yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onaylandi, hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id,
+                                 kanit_zorunlu, ustlenilen_rol_id, kabul_son, kanit_no, kanit_rev, risk_notu)
+     SELECT proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, gercek_baslangic, gercek_bitis, ilerleme,
+            durum, onceki_gorev_id, olusturan_id, $4, now(), asama, yapan_rol_id, kontrol_rol_id, kontrol_kisi_id,
+            yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onaylandi, hazirlik_maddesi, $2, $3,
+            kanit_zorunlu, ustlenilen_rol_id, kabul_son, kanit_no, kanit_rev, risk_notu
+       FROM projeler_gorev WHERE id = $1
+     ON CONFLICT (hazirlik_emri_id, (COALESCE(hazirlik_is_emri_id, 0)), hazirlik_maddesi) WHERE hazirlik_maddesi IS NOT NULL AND durum <> 'iptal' DO NOTHING
+     RETURNING id`,
+    [kaynakId, emirId, isEmriId, kisiId],
+  );
+}
+export async function gorevAdimiKopyala(
+  db: Db, gorevId: number, a: { sira: number; ad: string; yapildi: boolean; yapanId: number | null; an: string | null; isEmriId: number | null },
+): Promise<void> {
+  await db.sorgu('INSERT INTO projeler_gorev_adimi (gorev_id, sira, ad, yapildi, yapan_id, an, hazirlik_is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    [gorevId, a.sira, a.ad, a.yapildi, a.yapanId, a.an, a.isEmriId]);
+}
+// 4391: partilere taşınan görev üst kayıtta kapanır; kapatan dağıtan kişidir (geçmişe olay ayrıca yazılır).
+export function tasinanGoreviKapat(db: Db, id: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE projeler_gorev SET durum = 'iptal', guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND hazirlik_maddesi IS NOT NULL AND durum IN ('yapilacak', 'suruyor', 'bekliyor', 'kontrolde') RETURNING id`,
+    [id, kisiId],
+  );
+}
+
 export function hazirlikGoreviniKapat(db: Db, id: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `UPDATE projeler_gorev SET durum = 'iptal', guncelleyen_id = NULL, guncelleme = now(), surum = surum + 1

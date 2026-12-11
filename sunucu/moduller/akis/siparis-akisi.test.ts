@@ -266,6 +266,24 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
     assert.equal(a.kapanisEksikleri[0], 'Kalem 1: teslim edilen 4 / 6.');
   });
 
+  test('4391 madde 8: partilere dağıtılmış ana emir başlık bilgisiyle gelir (N parti, X adet); kalemin toplamları değişmez', async () => {
+    const s = await siparisAc([{ malzemeNo: urunNo, miktar: 30, fiyat: 10 }]);
+    const ana = await emirAc(s.satirlar[0]!, 30);
+    const p1 = await emirAc(s.satirlar[0]!, 10);
+    const p2 = await emirAc(s.satirlar[0]!, 20);
+    const p3 = await emirAc(s.satirlar[0]!, 5);
+    // Dağıtımın veri sonucu doğrudan yazılır (dağıtım komutu ust-kayit.test.ts'te): ana 0 adetli üst kayıt, partiler altında; iptal parti sayılmaz.
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [ana]);
+    for (const [i, p] of [p1, p2, p3].entries()) await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = $3 WHERE id = $1', [p, ana, i + 1]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [p3]);
+    await emirBitsin(p1, 10);
+    const k = (await akis('mudur', s.id)).kalemler[0]!;
+    assert.deepEqual(k.emirler.map((e) => [e.id, e.ustKayit, e.ustEmirId, e.partiOzeti]), [
+      [ana, true, null, { parti: 2, adet: 30 }], [p1, false, ana, null], [p2, false, ana, null], [p3, false, ana, null],
+    ]);
+    assert.equal(k.uretilen, 10, 'üst kaydın sağlamı toplama girmez');
+  });
+
   test('3429-3 F: üretilen türde "Stoktan" ya da "Satın al" kalem üretilmez sayılır, karşılama yolu akışta döner', async () => {
     const s = await siparisAc([
       { malzemeNo: yariNo, miktar: 6, fiyat: 10 },
