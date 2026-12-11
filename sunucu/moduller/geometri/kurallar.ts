@@ -1747,3 +1747,85 @@ export function onselSure(g: OnselGirdisi, k: OnselDegerleri): OnselSonucu {
   const alt = uygula((x) => x.altDk), ust = uygula((x) => x.ustDk);
   return { altDk: dk4(alt), ortaDk: dk4(ara), ustDk: dk4(ust), dokum };
 }
+
+// ---- Şekil imzası ve benzerlik (4405, CAPP K1; 1196 a değişti: imza geometri'de) ----
+// İmza yalnız kayıtlı analizden (kutu, hacim, alan, yüz özeti, tanınan özellik sayısı) türer; dosya yeniden okunmaz.
+// Ağırlıklar ve ölçekler VARSAYIM: gerçek parça ailesiyle denenmedi; değişirse IMZA_SURUMU artar, eski imzalar yeniden hesaplanır.
+export const IMZA_SURUMU = 1;
+// Bir turda en çok bu kadar imza yazılır (Risk k2): ilk kurulumda bütün analizler birkaç tura yayılır.
+export const IMZA_TUR_BASINA = 200;
+// İlk beş boyut ölçüdür (oranlar, boy, doluluk, yüzey yoğunluğu); kaba imzayla karşılaştırma yalnız bunlarla yapılır.
+export const IMZA_OLCU_BOYUTU = 5;
+export const IMZA_AGIRLIKLARI: readonly number[] = [16, 16, 9, 9, 4, 9, 4, 4, 4, 4, 2, 2, 2];
+const IMZA_SAYI_TAVANI = 50;
+const KURE_YOGUNLUGU = 4.836; // alan / hacim^(2/3), kürede en küçük
+
+type YuzGrubu = 0 | 1 | 2 | 3;
+const YUZ_GRUBU: Record<YuzTuru, YuzGrubu> = {
+  duzlem: 0, silindir: 1, koni: 2, kure: 2, torus: 2, donel: 2, bezier: 3, bspline: 3, ekstruzyon: 3, ofset: 3, diger: 3,
+};
+
+export interface ImzaGirdisi {
+  obb: { a: number; b: number; c: number; yon: readonly (readonly number[])[] };
+  hacimMm3: number | null;
+  alanMm2: number;
+  // Yüz özeti yoksa (libcascade okuyamadı ya da sınırı aştı) null: imza kaba olur.
+  yuzler: readonly DonelYuz[] | null;
+  ozellikSayisi: { delik: number; pah: number; radyus: number };
+}
+export interface SekilImzasi { donel: boolean; kaba: boolean; vektor: number[] }
+
+const sinirla = (x: number, alt = 0, ust = 1): number => (Number.isFinite(x) ? Math.min(ust, Math.max(alt, x)) : alt);
+const sayiOlcegi = (n: number): number => sinirla(Math.log1p(Math.max(0, n)) / Math.log1p(IMZA_SAYI_TAVANI));
+const sayiGeri = (v: number): number => Math.round(Math.expm1(v * Math.log1p(IMZA_SAYI_TAVANI)));
+const yuvarla6 = (x: number): number => Math.round(x * 1e6) / 1e6;
+
+// Ölçeğe bağlı tek boyut boydur (log); öbürleri oran: aynı şeklin iki katı büyüğü yalnız boyda ayrılır. Kenarı sıfır olan kutu imzasızdır.
+export function sekilImzasi(g: ImzaGirdisi): SekilImzasi | null {
+  const { a, b, c } = g.obb;
+  if (!(a > 0) || !(b >= 0) || !(c >= 0) || !Number.isFinite(a + b + c)) return null;
+  const kutu = a * b * c;
+  const hacim = g.hacimMm3 !== null && g.hacimMm3 > 0 ? g.hacimMm3 : null;
+  const dolgu = hacim !== null && kutu > 0 ? sinirla(hacim / kutu) : 0.5;
+  const yogunluk = hacim !== null ? sinirla(Math.log(g.alanMm2 / hacim ** (2 / 3) / KURE_YOGUNLUGU) / 3) : 0.5;
+  const olcu = [sinirla(b / a), sinirla(c / a), sinirla(Math.log10(Math.max(a, 1)) / 3), dolgu, yogunluk];
+  const kaba = g.yuzler === null || g.yuzler.length === 0;
+  if (kaba) return { donel: false, kaba: true, vektor: [...olcu, 0, 0, 0, 0, 0, 0, 0, 0].map(yuvarla6) };
+  const yuzler = g.yuzler!;
+  const donel = donelEksen(g.obb, yuzler) !== null;
+  const toplam = yuzler.reduce((t, y) => t + Math.max(0, y.alanMm2), 0);
+  const pay = [0, 0, 0, 0];
+  for (const y of yuzler) pay[YUZ_GRUBU[y.tur]]! += toplam > 0 ? Math.max(0, y.alanMm2) / toplam : 0;
+  const s = g.ozellikSayisi;
+  return {
+    donel, kaba: false,
+    vektor: [...olcu, donel ? 1 : 0, ...pay, sayiOlcegi(s.delik), sayiOlcegi(s.pah), sayiOlcegi(s.radyus)].map(yuvarla6),
+  };
+}
+
+// Ağırlıklı Öklid uzaklığı; biri kabaysa yalnız ölçü boyutları. Benzerlik 1 / (1 + d): aynı imza 1.
+export function imzaUzakligi(x: SekilImzasi, y: SekilImzasi): number {
+  const n = x.kaba || y.kaba ? IMZA_OLCU_BOYUTU : Math.min(x.vektor.length, y.vektor.length, IMZA_AGIRLIKLARI.length);
+  let t = 0;
+  for (let i = 0; i < n; i++) t += (IMZA_AGIRLIKLARI[i] ?? 0) * ((x.vektor[i] ?? 0) - (y.vektor[i] ?? 0)) ** 2;
+  return Math.sqrt(t);
+}
+export const benzerlik = (x: SekilImzasi, y: SekilImzasi): number => yuvarla6(1 / (1 + imzaUzakligi(x, y)));
+
+// Kullanıcıya en çok dört kısa neden: şekil türü, boy, oranlar, delik sayısı; kaba karşılaştırma ayrıca söylenir.
+export function benzerlikNedenleri(kaynak: SekilImzasi, aday: SekilImzasi): string[] {
+  const n: string[] = [];
+  if (kaynak.kaba || aday.kaba) n.push('yalnız ölçüyle karşılaştırıldı');
+  else if (kaynak.donel === aday.donel) n.push(kaynak.donel ? 'ikisi de dönel' : 'ikisi de prizmatik');
+  else n.push(`şekil türü farklı (kaynak ${kaynak.donel ? 'dönel' : 'prizmatik'})`);
+  const boy = (v: SekilImzasi) => 10 ** (3 * (v.vektor[2] ?? 0));
+  const oran = boy(aday) / boy(kaynak);
+  n.push(Math.abs(oran - 1) <= 0.15 ? 'boyu yakın' : `boyu %${String(Math.round(Math.abs(oran - 1) * 100))} ${oran > 1 ? 'büyük' : 'küçük'}`);
+  const oranFarki = Math.max(Math.abs((kaynak.vektor[0] ?? 0) - (aday.vektor[0] ?? 0)), Math.abs((kaynak.vektor[1] ?? 0) - (aday.vektor[1] ?? 0)));
+  if (oranFarki <= 0.1) n.push('en-boy oranları yakın');
+  if (!kaynak.kaba && !aday.kaba) {
+    const d1 = sayiGeri(kaynak.vektor[10] ?? 0), d2 = sayiGeri(aday.vektor[10] ?? 0);
+    if (d1 > 0 && d1 === d2) n.push(`delik sayısı aynı (${String(d1)})`);
+  }
+  return n.slice(0, 4);
+}

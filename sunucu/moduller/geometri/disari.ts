@@ -16,3 +16,7 @@ export { malzemeModelRevizyonlari } from './servis.ts';
 // Terminalin 3B montaj sahnesi (3209 a): sahnenin model revizyonunun dosyası. Yetki ve sahiplik denetlemez; çağıran (arkon) iş, talimat ve
 // sahne bağını, ardından modelin ürünün yayındaki modeli olduğunu denetler.
 export { modelDosyasi } from './servis.ts';
+// Benzer parçadan ön rota (4405): malzemenin 3B modeline en çok benzeyen öbür malzemeler (şekil imzası). Yetki denetlemez; çağıran
+// (proses) kendi okuma işlemini ister.
+export { benzerMalzemeler } from './servis.ts';
+export type { BenzerDurumu, BenzerMalzeme, BenzerMalzemeler, BenzerOlcu } from './servis.ts';

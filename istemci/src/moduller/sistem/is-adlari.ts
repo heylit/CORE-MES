@@ -12,6 +12,7 @@ const IS_ADLARI: Readonly<Record<string, string>> = {
   'dosya-temizlik': 'Dosya temizliği',
   'finans-gunluk-skor': 'Finans: günlük sağlık skoru',
   'geometri-hesap': '3D model hesabı',
+  'geometri-imza': '3D şekil imzası (benzer parça)',
   'guvenlik-taramasi': 'Güvenlik taraması',
   'kisiler-cikis-pasif': 'İşten çıkan kişiyi pasife alma',
   'logo-malzeme-gonderimi': 'Logo: malzeme kartı gönderimi',
