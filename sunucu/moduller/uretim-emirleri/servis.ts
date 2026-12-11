@@ -904,7 +904,8 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   if (elle?.kullanimsiz === true || (await havuzYeriMi(db, yer))) return;
   const an = kayitAnlari.get(db);
   if (elle?.kapanis !== undefined && an !== undefined) {
-    if (!(await elleAraliginiDenetle(db, yer, an, elle.kapanis))) elle.kullanimsiz = true;
+    // 4401 D2: Kaydı düzelt eski kullanımı tutuyorsa başlatma da kullanım açmaz (süre iki yerde sayılmaz).
+    if (!(await elleAraliginiDenetle(db, yer, an, elle.kapanis)) || elleHaricleri.has(db)) elle.kullanimsiz = true;
     return;
   }
   const [acik] = await sorgular.acikKullanimlar(db, yer.istasyonId, yer.makineler);
