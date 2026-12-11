@@ -8,7 +8,7 @@ import { motorKodu } from './plan-motoru.ts';
 // Veriler uydurmadır: gündüz vardiyası 08-16 hafta içi, 2026-01-05 pazartesi 00:00'dan saat; şimdi pazartesi 08:00.
 type Kayit = Record<string, unknown>;
 interface Yer { S: number; C: number; job: string }
-interface Plan { ops: Record<string, Yer>; fail?: string[]; cx?: { jobs: Record<string, { enGec: number | null }>; byId: Record<string, { pr: [string, string][] }> } }
+interface Plan { ops: Record<string, Yer>; fail?: string[]; cx?: { jobs: Record<string, { enGec: number | null }>; byId: Record<string, { pr: [string, string][] }>; succ: Record<string, [string, string][]> } }
 interface Ic { W0: Kayit; stHazirla: (st: unknown) => Kayit; schedule: (st: unknown, kip: string, taban: unknown) => Plan; tmiBitenler: (emirler: unknown, D: unknown) => { bekleKalan: Record<string, number>; adim: Record<string, number> } }
 function motor(): Ic {
   const b = vm.createContext({}); b['self'] = b;
@@ -64,10 +64,22 @@ describe('4375: emirler arası bağ (ekOncul) beklemeyi sayar', () => {
     assert.deepEqual([...(p.cx?.byId['S1.20']?.pr ?? []).map((x) => [...x])], [['S1.b10', 'b']]);
   });
 
-  test('geri planlama yalnız emrin kendi bağlarını sayar: bağlı emrin erken termini öncül emri öne çekmez', () => {
-    const tek = coz([U, V], [{ ...sip('S1'), termin: '2026-01-16 16:00', yon: 'geri' }], {}, { yon: 'ileri' });
-    const bagli = coz([U, V], [{ ...sip('S1'), termin: '2026-01-16 16:00', yon: 'geri' }, { ...sip('S2', 'V'), termin: '2026-01-07 16:00' }], { ekOncul: [['S2.10', 'S1.10']] }, { yon: 'ileri' });
+  test('geri planlama yalnız emrin kendi bağlarını sayar: bağlı emrin uzun adımı öncül emri öne çekmez', () => {
+    // S2'nin adımı 20 sa (S1'in OP10'dan sonraki yolu 10 sa bekleme + 4 sa): emirler arası bağ sayılsaydı S1 iki gün önce başlardı.
+    const V20 = { id: 'V', rota: [{ ...adim('10', ['T4']), tezgahlar: [{ id: 'T4', cevrim: 600, ayar: 0 }] }] };
+    const S1 = { ...sip('S1'), termin: '2026-01-16 16:00', yon: 'geri' };
+    const tek = coz([U, V20], [S1], {}, { yon: 'ileri' });
+    const bagli = coz([U, V20], [S1, { ...sip('S2', 'V'), termin: '2026-01-16 16:00' }], { ekOncul: [['S2.10', 'S1.10']] }, { yon: 'ileri' });
+    assert.equal(tek.cx?.jobs['S1']?.enGec, 10 * 24 + 14);
     assert.equal(bagli.cx?.jobs['S1']?.enGec, tek.cx?.jobs['S1']?.enGec);
+  });
+
+  test('bölünmüş öncülün bütün payları beklenir', () => {
+    // S1.10 iki paya: ilk pay 1 adet (1 sa, T1), ikinci 3 adet (3 sa, T3); bağlı iş uzun payın bitişini bekler.
+    const B = { id: 'B', rota: [adim('10', ['T1', 'T3'])] };
+    const p = coz([B, V], [sip('S1', 'B', 4), sip('S2', 'V')], { ekOncul: [['S2.10', 'S1.10']], elleBol: { 'S1.10': [{ adet: 1, m: 'T1' }, { adet: 3, m: 'T3' }] } });
+    assert.ok(yer(p, 'S1.10~2').C > yer(p, 'S1.10').C);
+    assert.ok(yer(p, 'S2.10').S >= yer(p, 'S1.10~2').C - 1e-9, `bağlı ${yer(p, 'S2.10').S}, uzun pay ${yer(p, 'S1.10~2').C}`);
   });
 });
 
@@ -77,6 +89,8 @@ describe('4375: Kokpit kol bağı ve montaj bağı beklemeyi sayar', () => {
   test('kolun ilk adımı üstün ayrılma adımının beklemesini bekler', () => {
     const p = coz([U], [sip('S1'), sip('S2')], { kol, kolDisi: { 'S2.10': 1, 'S2.30': 1 } });
     assert.ok(yer(p, 'S2.20').S >= yer(p, 'S1.b10').C - 1e-9, `kol ${yer(p, 'S2.20').S}, bekleme bitişi ${yer(p, 'S1.b10').C}`);
+    // Kanca derlenmiş plana bağlar: ardıl listesi de güncellenir (bolluk ve devir hesabı onu okur).
+    assert.ok((p.cx?.succ['S1.b10'] ?? []).some(([id]) => id === 'S2.20'));
   });
 
   test('üstün ayrılma adımı bitmiş ve beklemesi sürüyorsa kol kalanı bekler', () => {
@@ -121,5 +135,11 @@ describe('4375: kolda biten adımın kalan beklemesi girdiye gelir', () => {
     };
     const y = motor().tmiBitenler(emirler, D);
     assert.deepEqual({ ...y.bekleKalan }, { 'S1.20': 9, 'S2.20': 4 });
+  });
+
+  test('düğümde yalnız biten adımın kalanı alınır', () => {
+    const D = { urunler: [U], siparisler: [{ ...sip('S3-Y1'), dugum: '0.1', dugumBiten: ['10'], dugumBekleKalan: { 10: 5, 20: 3 } }] };
+    const y = motor().tmiBitenler({ orders: [], opStatus: {} }, D);
+    assert.deepEqual({ ...y.bekleKalan }, { 'S3-Y1.10': 5 });
   });
 });
