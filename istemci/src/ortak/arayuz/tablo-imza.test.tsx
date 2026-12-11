@@ -1,0 +1,54 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { Tablo, satirImzacisi, type Sutun } from './Tablo.tsx';
+
+// 4387: canlı vurgunun satır imzası. Büyük listede her çizimde bütün satırları yazıya çevirmek ekranı kilitliyordu: imza yalnız
+// satır listesi değişince ve yalnız yeni satır nesnesi için çıkarılır; satırların paylaştığı alt kayıt bir kez çevrilir.
+afterEach(() => { cleanup(); });
+
+interface Satir { no: number; ad: string; ust: { okunma: number } }
+const SUTUNLAR: Sutun<Satir>[] = [{ anahtar: 'ad', baslik: 'Ad', hucre: (s) => s.ad }];
+// Alt kaydın her okunuşu sayılır: imza çıkarılırken alan okunur.
+function sayacliUst() {
+  const sayac = { n: 0 };
+  const ust = { get okunma() { sayac.n += 1; return 1; } };
+  return { sayac, ust };
+}
+
+describe('satirImzacisi', () => {
+  it('aynı içerik aynı imza, değişen iç alan farklı imza; tarih değeriyle karşılaştırılır', () => {
+    const imza = satirImzacisi();
+    expect(imza({ a: 1, b: { c: [1, 2] } })).toBe(satirImzacisi()({ a: 1, b: { c: [1, 2] } }));
+    expect(imza({ a: 1, b: { c: [1, 3] } })).not.toBe(imza({ a: 1, b: { c: [1, 2] } }));
+    expect(imza({ t: new Date(1) })).not.toBe(imza({ t: new Date(2) }));
+  });
+  it('döngülü satırın imzası yok; sonraki satır yine imzalanır', () => {
+    const imza = satirImzacisi();
+    const d: Record<string, unknown> = { a: 1 };
+    d.ben = d;
+    expect(imza(d)).toBeNull();
+    expect(imza({ a: 2 })).not.toBeNull();
+  });
+  it('bir geçişte satırların paylaştığı alt kayıt bir kez okunur', () => {
+    const { sayac, ust } = sayacliUst();
+    const imza = satirImzacisi();
+    for (let i = 0; i < 5; i++) imza({ no: i, ust });
+    expect(sayac.n).toBe(1);
+  });
+});
+
+describe('Tablo canlı vurgu imzası', () => {
+  it('aynı satır listesiyle yeniden çizim ve aynı satır nesneleri imzayı yeniden çıkarmaz; yeni nesne çıkarır', () => {
+    const { sayac, ust } = sayacliUst();
+    const satirlar: Satir[] = [{ no: 1, ad: 'ORN-A', ust }, { no: 2, ad: 'ORN-B', ust }];
+    const { rerender } = render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.no} />);
+    expect(screen.getByText('ORN-A')).toBeTruthy();
+    const ilk = sayac.n;
+    expect(ilk).toBeGreaterThan(0);
+    rerender(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.no} />);
+    rerender(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={[...satirlar]} satirAnahtari={(s) => s.no} />);
+    expect(sayac.n).toBe(ilk);
+    rerender(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={[satirlar[0]!, { no: 2, ad: 'ORN-B', ust }]} satirAnahtari={(s) => s.no} />);
+    expect(sayac.n).toBe(ilk + 1);
+  });
+});
