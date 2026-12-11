@@ -181,8 +181,8 @@ describe('motor girdisi eşdeğerliği (1715)', () => {
     const t110 = D.tezgahlar.find((m) => m.id === '110');
     assert.deepEqual([t110?.ucret, t110?.verim], [1200, 1]);
     const f = D.fasoncular?.find((x) => x.id === '900');
-    // ad sahibinden, kapasite ve çıkış ayarı elle (999 varsayılanı yalnız kaydı olmayan firmada).
-    assert.deepEqual([f?.ad, f?.kapasite, f?.cikisGunleri, f?.sureGun], ['Ornek fasoncu', 2, ['pzt', 'per'], 4]);
+    // ad sahibinden, kapasite ve çıkış ayarı elle (999 varsayılanı yalnız kaydı olmayan firmada); 4381 a: eski kayıttaki firma süresi taşınmaz.
+    assert.deepEqual([f?.ad, f?.kapasite, f?.cikisGunleri, f && 'sureGun' in f], ['Ornek fasoncu', 2, ['pzt', 'per'], false]);
     const m = D.malzemeler.find((x) => x.kod === '60');
     // Bulgu (TASARIM.md 5.1): ham malzemenin motor ayarı açık çalışmadan değil Reçete ve Rota kaydından alınır (girdi.js sunucuKaydi
     // urun0 yalnız ürünlere bakar); çalışmadaki tedarik ve muayene günü kaynak okundukça 0'a döner. Yeni yol 1719 kararına kadar bunu korur.
