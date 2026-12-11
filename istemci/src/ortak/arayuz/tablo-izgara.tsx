@@ -163,7 +163,8 @@ const SABIT_PAYI = 0.6;
 
 function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: readonly HTMLTableCellElement[]): void {
   const hucreler = (a: string) => tablo.querySelectorAll<HTMLElement>(`:scope > * > tr > [data-sutun="${CSS.escape(a)}"]`);
-  for (const h of tablo.querySelectorAll<HTMLElement>('[data-sutun]')) {
+  // Yalnız önceki hesabın yazdığı hücreler temizlenir; büyük tabloda her hücreye dokunmak gereksiz stil hesabı doğurur (4387).
+  for (const h of tablo.querySelectorAll<HTMLElement>('[data-sutun][style*="left"], [data-sutun][style*="right"], [data-sutun][data-serbest]')) {
     h.style.removeProperty('left'); h.style.removeProperty('right'); h.removeAttribute('data-serbest');
   }
   let butce = kap.clientWidth * SABIT_PAYI;
@@ -181,7 +182,8 @@ function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: r
       }
       butce -= en;
       const k: number = onceki ? onceki.kenar + onceki.en : Number.parseFloat(st.getPropertyValue(kenar)) || 0;
-      if (onceki) for (const h of hucreler(a)) if (getComputedStyle(h).position === 'sticky') h.style.setProperty(kenar, `${String(k)}px`);
+      // Önce hepsi okunur, sonra yazılır: okuma ve yazma iç içe olunca tarayıcı her hücrede stili yeniden hesaplar (4387).
+      if (onceki) for (const h of [...hucreler(a)].filter((x) => getComputedStyle(x).position === 'sticky')) h.style.setProperty(kenar, `${String(k)}px`);
       onceki = { kenar: k, en };
     }
   };

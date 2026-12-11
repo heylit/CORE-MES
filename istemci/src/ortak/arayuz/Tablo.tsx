@@ -178,8 +178,28 @@ export interface TopluEylem<S> {
 // ekran her çizimde yeni nesne üretse de değişmeyen satır vurgulanmaz. İlk çizimde ve yeni gelen satırda (sayfa değişimi)
 // vurgu yoktur.
 const VURGU_MS = 1400;
-function satirImzasi(satir: unknown): string | null {
-  try { return JSON.stringify(satir) ?? null; } catch { return null; }
+// İmza yalnız kendisiyle karşılaştırılır. Bir geçişte aynı nesne (satırların paylaştığı alt kayıt) bir kez yazıya çevrilir: büyük
+// listede her satır aynı üst kaydı taşıyınca JSON.stringify satır sayısının karesiyle büyüyordu (4387). Döngülü satırın imzası yoktur.
+export function satirImzacisi(): (satir: unknown) => string | null {
+  const onbellek = new Map<object, string>();
+  const yol = new Set<object>();
+  const yaz = (d: unknown): string => {
+    if (typeof d === 'function' || typeof d === 'symbol' || d === undefined) return '';
+    if (d === null || typeof d !== 'object') return JSON.stringify(d) ?? '';
+    const hazir = onbellek.get(d);
+    if (hazir !== undefined) return hazir;
+    const j = (d as { toJSON?: unknown }).toJSON;
+    if (typeof j === 'function') return yaz((j as () => unknown).call(d));
+    if (yol.has(d)) throw new Error('döngü');
+    yol.add(d);
+    const metin = Array.isArray(d)
+      ? `[${d.map(yaz).join(',')}]`
+      : `{${Object.keys(d).map((k) => `${JSON.stringify(k)}:${yaz((d as Record<string, unknown>)[k])}`).join(',')}}`;
+    yol.delete(d);
+    onbellek.set(d, metin);
+    return metin;
+  };
+  return (satir) => { try { return yaz(satir); } catch { yol.clear(); return null; } };
 }
 
 export interface SatirEylemi<S> {
@@ -534,28 +554,35 @@ export function Tablo<S>({
   const [kart, kartYaz] = useState(false);
   const kaydirma = useSatirKaydirma(kart && satirEylemi !== undefined);
   useIzgaraOlcusu(kap, izgaraEtkin && !kart, duzen, `${sutunlar.map((s) => s.anahtar).join(',')}|${yogunluk ?? ''}`, satirlar);
-  const imzalar = useRef<Map<string, string | null> | null>(null);
+  const imzalar = useRef<Map<string, { satir: S; imza: string | null }> | null>(null);
   const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const anahtar = (satir: S) => String(satirAnahtari(satir));
   const kimlik = useId();
 
+  // Yalnız satır listesi değişince karşılaştırılır; aynı satır nesnesinin imzası yeniden çıkarılmaz (4387: büyük listede her çizimde
+  // bütün satırları yazıya çevirmek ekranı saniyelerce kilitliyordu).
   useLayoutEffect(() => {
-    const yeni = new Map(satirlar.map((satir) => [anahtar(satir), satirImzasi(satir)] as const));
     const onceki = imzalar.current;
+    const imzala = satirImzacisi();
+    const yeni = new Map(satirlar.map((satir) => {
+      const k = anahtar(satir);
+      const o = onceki?.get(k);
+      return [k, { satir, imza: o !== undefined && o.satir === satir ? o.imza : imzala(satir) }] as const;
+    }));
     imzalar.current = yeni;
     const el = kap.current;
     if (!onceki || !el || !etkiAcik('canli-vurgu')) return;
     for (const tr of el.querySelectorAll<HTMLTableRowElement>('tbody tr[data-satir]')) {
       const k = tr.getAttribute('data-satir') ?? '';
-      const eski = onceki.get(k);
-      if (eski === undefined || eski === null || eski === yeni.get(k)) continue;
+      const eski = onceki.get(k)?.imza;
+      if (eski === undefined || eski === null || eski === yeni.get(k)?.imza) continue;
       tr.removeAttribute('data-degisti');
       void tr.offsetWidth;
       tr.setAttribute('data-degisti', '');
       setTimeout(() => { tr.removeAttribute('data-degisti'); }, VURGU_MS);
     }
-  });
+  }, [satirlar]);
 
   // Listede artık olmayan satır seçimden düşer (sayfa değişti, kayıt silindi).
   useEffect(() => {

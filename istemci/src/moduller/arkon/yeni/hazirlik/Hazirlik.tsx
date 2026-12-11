@@ -210,11 +210,14 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const listeRef = useRef<HTMLElement | null>(null);
   const cekmeceRef = useRef<HTMLElement | null>(null);
   const cekmeceMi = () => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
+  // 4387: etki seçili paketin kendisine değil varlığına bağlıdır: panelde her tuşta listenin inert'i kalkıp geri gelince büyük tablonun
+  // bütün hücrelerinin stili yeniden hesaplanıyordu.
+  const seciliVar = secili !== null;
   useEffect(() => {
     const l = listeRef.current;
     const c = cekmeceRef.current;
     if (!l) return undefined;
-    const modal = duzenAcik && secili !== null && cekmeceMi();
+    const modal = duzenAcik && seciliVar && cekmeceMi();
     if (modal) l.setAttribute('inert', ''); else l.removeAttribute('inert');
     if (c && modal) { c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); } else if (c) { c.removeAttribute('role'); c.removeAttribute('aria-modal'); }
     if (!duzenAcik) return undefined;
@@ -234,7 +237,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     };
     document.addEventListener('keydown', tus);
     return () => { document.removeEventListener('keydown', tus); l.removeAttribute('inert'); c?.removeAttribute('role'); c?.removeAttribute('aria-modal'); };
-  }, [duzenAcik, secili]);
+  }, [duzenAcik, seciliVar]);
   const [takipSuz, takipSuzYaz] = useState<TakipSuzgeci>(() => takipSuzgeciOku(oturum.oku('prepTakip')));
   const takipSuzSec = (d: TakipSuzgeci) => { takipSuzYaz(d); oturum.yaz('prepTakip', d); };
   const [suzAcik, suzAcikYaz] = useState(() => yerel.oku('prepSuzAcik') === true);
@@ -700,8 +703,19 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     } catch (e) { soyle('İçe aktarılamadı: ' + (e as Error).message, 'stop'); }
   };
 
-  const grupAdi: GrupAdi = (tur, kod) => (tur === 'istasyon' ? istasyonBul(tesis, kod).name : makineBul(tesis, kod)?.name) || undefined;
-  const liste = paketleriSuz(paketler, suz, ara);
+  const grupAdi = useCallback<GrupAdi>((tur, kod) => (tur === 'istasyon' ? istasyonBul(tesis, kod).name : makineBul(tesis, kod)?.name) || undefined, [tesis]);
+  const liste = useMemo(() => paketleriSuz(paketler, suz, ara), [paketler, suz, ara]);
+  // 4387: tablo kendi verisi değişmedikçe çizilmez (paket panelinde yazmak büyük listede her tuşta saniyelerce kilitliyordu);
+  // olay işlevleri kimliğini korur, her çağrıda son hâli okur.
+  const sonTakipOlayi = { ac: sec, geriCekSor: geriSorYaz, benzerSor: (l: readonly Pkg[]) => benzerPlanYaz(topluDoldurmaPlani(l, paketler)), suzYaz: takipSuzSec };
+  const takipOlayi = useRef(sonTakipOlayi);
+  takipOlayi.current = sonTakipOlayi;
+  const takipOlaylari = useMemo(() => ({
+    ac: (x: Pkg, ilk?: 'steps' | 'pub', el?: HTMLElement) => { if (el) sonTik.current = el; void takipOlayi.current.ac(x, ilk); },
+    geriCekSor: (l: readonly Pkg[], toplu: boolean) => takipOlayi.current.geriCekSor({ l, toplu }),
+    benzerSor: (l: readonly Pkg[]) => takipOlayi.current.benzerSor(l),
+    suzYaz: (d: TakipSuzgeci) => takipOlayi.current.suzYaz(d),
+  }), []);
   const nSuzAlan = suzgecSayisi(suz) + (eksikMadde ? 1 : 0);
   const nSuz = nSuzAlan + (ara.trim() ? 1 : 0);
   const temizle = () => { suzKoy({}); araYaz(''); eksikMaddeSec(''); };
@@ -819,10 +833,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
             </div>
           ) : null}
           <TakipTablosu
-            paketler={liste} sonuclar={sonuclar} hazirlik={hz.harita} hazirlikOkundu={hz.zaman !== null} suz={takipSuz} suzYaz={takipSuzSec} eksikMadde={eksikMadde}
+            paketler={liste} sonuclar={sonuclar} hazirlik={hz.harita} hazirlikOkundu={hz.zaman !== null} suz={takipSuz} suzYaz={takipOlaylari.suzYaz} eksikMadde={eksikMadde}
             grup={grup} grupAdi={grupAdi} yayinlar={yayinlar} seciliId={duzenAcik && p ? p.id : null}
-            ac={(x, ilk, el) => { if (el) sonTik.current = el; void sec(x, ilk); }} geriCekSor={(l, toplu) => geriSorYaz({ l, toplu })}
-            duzenler={duzenler} gonderSor={gonderSorYaz} benzerSor={(l) => benzerPlanYaz(topluDoldurmaPlani(l, paketler))} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
+            ac={takipOlaylari.ac} geriCekSor={takipOlaylari.geriCekSor}
+            duzenler={duzenler} gonderSor={gonderSorYaz} benzerSor={takipOlaylari.benzerSor} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
           />
           {paketler.length && !liste.length ? (
             <div className="tc-ay2-soluk tc-ay2-bos-satir">Süzgece uyan paket yok.<button type="button" className="tc-ay2-bag" onClick={temizle}><Simge ad="x" boyut="k" />Süzgeci temizle</button></div>

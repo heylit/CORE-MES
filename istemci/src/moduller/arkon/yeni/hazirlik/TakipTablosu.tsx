@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Dugme, GorunumSekmeleri, Menu, OnayPenceresi, Simge, sutunSuzgeciUygula, Tablo, type MenuOgesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
@@ -184,7 +184,9 @@ interface EmirVerisi {
 }
 type Satir = { tur: 'emir'; anahtar: string; v: EmirVerisi; acik: boolean } | { tur: 'op'; anahtar: string; v: EmirVerisi; x: OpBilgisi };
 
-export function TakipTablosu({
+// 4387: büyük listede Hazırlık'ın her çizimi (paket panelinde yazmak, sekme değiştirmek) tabloyu baştan çizip saniyelerce
+// kilitliyordu; tablo yalnız kendi özellikleri değişince çizilir, satır nesneleri değişmeyen emirde aynı kalır.
+export const TakipTablosu = memo(function TakipTablosu({
   paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, gonderSor, benzerSor, kmDoldurSor, kmYenileSor,
 }: Ozellikler) {
   const gruplar = useMemo(() => paketleriGrupla(paketler, grup, grupAdi), [paketler, grup, grupAdi]);
@@ -225,12 +227,19 @@ export function TakipTablosu({
   // Seçilebilir: yayındaki başlamamış iş (geri çekme) ya da gönderilebilir iş (3362-1). Başlamış iş tek tek çekilir.
   const secilebilirMi = (p: Pkg, r: Result | null | undefined) => topluGeriCekilebilir(p, r) || topluGonderilebilir(p, r);
   const secilebilir = useMemo(() => new Set(emirler.flatMap((e) => e.satirlar.flatMap((s) => (s.paket && secilebilirMi(s.paket, s.sonuc) ? [s.paket.id] : [])))), [emirler]);
+  // Hücre özetleri (hazırlık, plan, ilk parça) yalnız veri değişince hesaplanır; seçim ve aç-kapa bunları yeniden hesaplatmaz.
+  // opBilgileri yalnız hazirlik ve hazirlikOkundu'yu okur; ikisi bağımlılıktadır.
+  const emirOplari = useMemo(() => new Map(emirler.map((e) => [e, opBilgileri(e.satirlar)] as const)), [emirler, hazirlik, hazirlikOkundu]);
+  // Değişmeyen emrin verisi ve satırları aynı nesne kalır: tablonun canlı vurgusu yalnız değişen satırı karşılaştırır.
+  const oncekiVeri = useRef(new Map<string, EmirVerisi>());
   const veriler: EmirVerisi[] = emirler.map((e) => {
     const emirde = e.satirlar.flatMap((s) => (s.paket && secilebilir.has(s.paket.id) ? [s.paket.id] : []));
     const secilen = emirde.filter((id) => secili.has(id)).length;
+    const oplar = emirOplari.get(e) ?? opBilgileri(e.satirlar);
+    const eski = oncekiVeri.current.get(e.anahtar);
+    if (eski && eski.e === e && eski.oplar === oplar && eski.secilen === secilen && eski.emirde.join('\u0000') === emirde.join('\u0000')) return eski;
     // "Hazır" sayısı açık adımların hazırlığıdır: paketsiz ve bitmiş adım paydadadır ama hazır sayılmaz (renk tek başına anlam taşımaz).
     const acikAdim = e.satirlar.filter((s) => !s.bitti);
-    const oplar = opBilgileri(e.satirlar);
     const acikOplar = oplar.filter((x) => !x.s.bitti && x.s.paket);
     return {
       e, emirde, secilen, hepsi: emirde.length > 0 && secilen === emirde.length, acikAdim,
@@ -245,6 +254,7 @@ export function TakipTablosu({
       fason: e.satirlar.some((s) => s.paket?.tmi?.fasonDonusu === true),
     };
   });
+  oncekiVeri.current = new Map(veriler.map((v) => [v.e.anahtar, v]));
   const sorunluGizli = SUTUNLAR.filter((k) => gizli.has(k.anahtar) && veriler.some((v) => v.oplar.some((x) => {
     if (x.s.bitti || !x.s.paket) return false;
     const i = MADDE_INDEKSI.get(k.anahtar);
@@ -546,10 +556,19 @@ export function TakipTablosu({
   ];
   const metin = (k: Sutun<Satir>, r: Satir) => { const c = k.csv; return typeof c === 'function' ? String(c(r) ?? '') : ''; };
   const suzgecVar = Object.values(sutunSuzgeci).some((x) => x.trim());
+  const oncekiSatir = useRef(new Map<string, Satir>());
+  const yeniSatir = new Map<string, Satir>();
+  const satiri = <R extends Satir>(r: R): R => {
+    const eski = oncekiSatir.current.get(r.anahtar);
+    const ayni = eski !== undefined && eski.tur === r.tur && eski.v === r.v && (r.tur === 'emir' ? eski.tur === 'emir' && eski.acik === r.acik : eski.tur === 'op' && eski.x === r.x);
+    const sonuc = ayni ? eski as R : r;
+    yeniSatir.set(r.anahtar, sonuc);
+    return sonuc;
+  };
   const satirlar: Satir[] = veriler.flatMap((v) => {
     const acik = acikMi(v.e.anahtar, v.e.satirlar);
-    const emirSatiri: Satir = { tur: 'emir', anahtar: `e:${v.e.anahtar}`, v, acik };
-    const opSatirlari: Satir[] = v.oplar.map((x) => ({ tur: 'op', anahtar: x.s.paket ? `p:${x.s.paket.id}` : `s:${x.s.anahtar}`, v, x }));
+    const emirSatiri = satiri({ tur: 'emir' as const, anahtar: `e:${v.e.anahtar}`, v, acik });
+    const opSatirlari: Satir[] = v.oplar.map((x) => satiri({ tur: 'op', anahtar: x.s.paket ? `p:${x.s.paket.id}` : `s:${x.s.anahtar}`, v, x }));
     if (!suzgecVar) return acik ? [emirSatiri, ...opSatirlari] : [emirSatiri];
     const emirTutar = sutunSuzgeciUygula(sutunlar, [emirSatiri], sutunSuzgeci, metin).length > 0;
     const tutanOplar = sutunSuzgeciUygula(sutunlar, opSatirlari, sutunSuzgeci, metin);
@@ -557,6 +576,7 @@ export function TakipTablosu({
     const emirAcik: Satir = { ...emirSatiri, acik: acilan.get(v.e.anahtar) ?? true };
     return emirAcik.acik ? [emirAcik, ...(tutanOplar.length ? tutanOplar : opSatirlari)] : [emirAcik];
   });
+  oncekiSatir.current = yeniSatir;
   const satirSec = (r: Satir) => {
     if (r.tur === 'emir') { acKapa(r.v.e.anahtar, !r.acik); return; }
     const p = r.x.s.paket;
@@ -629,7 +649,7 @@ export function TakipTablosu({
       ) : null}
     </div>
   );
-}
+});
 
 // Tek ve toplu geri çekme aynı pencereden geçer (ayrıntıdaki düğme dahil). Başlamış iş ayrıca söylenir.
 export function GeriCekPenceresi({ paketler, sonuclar, mesgul, kapat, onayla }: {
