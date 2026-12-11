@@ -14,13 +14,13 @@ import { gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
+import { etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, teslimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti,
+  BEKLEYEN_GUN, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
@@ -215,6 +215,11 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
         id: x.kalemId, baslik, degerler: sevkKoliDegerleri(x, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
       }))];
     }));
+  }
+  if (k.tur === 'teslim') {
+    // 4404: olmayan teslim basılmaz (eksik); deftere teslimin kimliği yazılır, başlık teslim no.
+    const basim = new Date();
+    return tekli(new Map((await teslimEtiketleri(db, k.idler)).map((t) => [t.id, { id: t.id, baslik: t.no, degerler: teslimDegerleri(t, basim) }])));
   }
   if (k.tur === 'malzeme') {
     const ozetler = await malzemeOzetleri(db, k.idler);
@@ -525,6 +530,11 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
   const kaliteAtlamalari = await sonAtlamalar(db, 'kalite-durum', degisimler.map((d) => d.bakiyeId));
   const refakatAtlamalari = await sonAtlamalar(db, 'refakat-partisi', verilisler.map((v) => v.refakatPartisiId));
   const hataliAtlamalari = await sonAtlamalar(db, 'hatali-parca', hatalilar.map((h) => h.id));
+  const teslimler = await etiketTeslimleri(db, baslangic);
+  const teslimBasimlari = await sonBasimlar(db, 'teslim', teslimler.map((t) => t.id));
+  const teslimAtlamalari = await sonAtlamalar(db, 'teslim', teslimler.map((t) => t.id));
+  const teslimAdlari = await malzemeOzetleri(db, [...new Set(teslimler.map((t) => t.malzemeId))]);
+  const teslimEmirNolari = await emirNolari(db, [...new Set(teslimler.flatMap((t) => (t.uretimEmriId === null ? [] : [t.uretimEmriId])))]);
   return {
     gun: BEKLEYEN_GUN,
     bekleyenler: [
@@ -534,6 +544,9 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
         verilisler.map((v) => ({ ...v, malzemeAd: adlar.get(v.malzemeId)?.ad ?? null, emirNo: nolar.get(v.uretimEmriId) ?? null })), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari,
       ),
       ...hataliBekleyenleri(hatalilar, baslangic, hataliBasimlari, hataliAtlamalari),
+      ...teslimBekleyenleri(teslimler.map((t) => ({
+        ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,
+      })), teslimBasimlari, teslimAtlamalari),
     ].sort(bekleyenSirasi),
   };
 }

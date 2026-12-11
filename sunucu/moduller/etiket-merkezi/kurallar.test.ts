@@ -8,7 +8,7 @@ import { KOD_KENAR_MODUL, SATIR_ARALIGI, type Sablon } from '#paylasilan/sozlesm
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
-import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru } from './kurallar.ts';
+import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri } from './kurallar.ts';
 import { alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
@@ -843,5 +843,39 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
         assert.ok(o && o.tur === 'metin' && o.yaziMm === 2.5, `${durum} ${alan}`);
       }
     }
+  });
+});
+
+describe('4404 malzeme etiketi (teslim)', () => {
+  const t = {
+    id: 124, no: 'TS-000124', malzemeKod: 'ORN-FL-01', malzemeAd: 'Örnek flanş', miktar: '40.000', birim: 'adet', statuAd: 'OP 20 sonrası',
+    kaynak: { ad: 'Örnek Freze 1', opNo: 20 }, hedef: { ad: 'Örnek Kontrol', opNo: 30 }, uretimEmriId: 4512, emirNo: 'UE-004512', lotNo: 'ORN-LT-1',
+    gonderenAd: 'Örnek Operatör', gonderim: '2026-12-11T11:05:00Z',
+  };
+  test('kod teslimi gösterir; yapıldığı ve sonraki adım noyla, adet birimle; kod emir, adet, sonraki adım ve lot taşır', () => {
+    const d = teslimDegerleri(t, new Date('2026-12-11T11:06:00Z'));
+    assert.deepEqual(kodTuru(d['qr']!), { tur: 'teslim', deger: '124', bicim: 'kimlik' });
+    assert.deepEqual(cm1Coz(d['qr']!)!.alanlar.map((a) => `${a.anahtar}:${a.deger}`).slice(0, 5), ['TS:124', 'UE:4512', 'ADT:40', 'OP:30', 'LOT:ORN-LT-1']);
+    assert.equal(d['yapildigi'], 'OP 20 · Örnek Freze 1');
+    assert.equal(d['sonraki'], 'OP 30 · Örnek Kontrol');
+    assert.equal(d['adet'], '40 adet');
+    assert.equal(d['parca'], 'ORN-FL-01 · Örnek flanş');
+  });
+  test('rotasız ve lotsuz teslimde adım no ve lot boş, statüsüz teslim Serbest (uydurulmaz)', () => {
+    const d = teslimDegerleri({ ...t, kaynak: { ad: 'Örnek depo', opNo: null }, hedef: { ad: '', opNo: null }, lotNo: null, statuAd: null, uretimEmriId: null, emirNo: null }, new Date('2026-12-11T11:06:00Z'));
+    assert.equal(d['yapildigi'], 'Örnek depo');
+    assert.equal(d['sonraki'], null);
+    assert.equal(d['lot'], null);
+    assert.equal(d['emirNo'], null);
+    assert.equal(d['statu'], 'Serbest');
+    assert.equal(cm1Coz(d['qr']!)!.alanlar.some((a) => a.anahtar === 'LOT' || a.anahtar === 'OP' || a.anahtar === 'UE'), false);
+  });
+  test('yoldaki teslim etiketi bekler; gönderimden sonra basılan ya da atlanan düşer, önceki basım saymaz', () => {
+    const satir = { id: 124, no: 'TS-000124', malzemeAd: 'Örnek flanş', miktar: '40', emirNo: 'UE-004512', gonderim: '2026-12-11T11:05:00Z' };
+    assert.equal(teslimBekleyenleri([satir], new Map()).length, 1);
+    assert.equal(teslimBekleyenleri([satir], new Map([[124, '2026-12-11T11:04:00Z']])).length, 1);
+    assert.equal(teslimBekleyenleri([satir], new Map([[124, '2026-12-11T11:06:00Z']])).length, 0);
+    assert.equal(teslimBekleyenleri([satir], new Map(), new Map([[124, '2026-12-11T11:06:00Z']])).length, 0);
+    assert.deepEqual(teslimBekleyenleri([satir], new Map())[0], { tur: 'teslim', id: 124, baslik: 'TS-000124', ayrinti: 'Örnek flanş · 40 adet · UE-004512', zaman: satir.gonderim, etiketSayisi: 1 });
   });
 });

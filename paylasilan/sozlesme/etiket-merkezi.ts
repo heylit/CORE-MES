@@ -25,7 +25,7 @@ export const EN_COK_ADET = 500;
 // refakat-partisi: stoktaki refakat kartı (emir + lot, kart #127), refakat şablonuyla basılır. Emirden lotsuz kart basılmaz (Soru 587 a).
 // kalite-durum: stokun bakiye satırı (kalite durumu satırdadır, 1286 a); hatali-parca: Üretim Emirleri'nin hatalı parça kaydı (1285 a);
 // sevk-koli: Sevkiyat'ın müşteriye giden kalemi (1287 a).
-export const KAYIT_TURLERI = ['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'mal-kabul', 'kalite-durum', 'hatali-parca', 'sevk-koli'] as const;
+export const KAYIT_TURLERI = ['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'mal-kabul', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim'] as const;
 export type KayitTuru = (typeof KAYIT_TURLERI)[number];
 export const EN_COK_KAYIT = 200;
 const kayitId = z.number().int().positive().max(2147483647);
@@ -341,7 +341,7 @@ export type EtiketlerCevabi = z.infer<typeof etiketlerCevabi>;
 
 // Bekleyen etiketler (2223-1 a): görevden doğan ve henüz basılmamış etiketler kaynak kayıtlardan türetilir; tablo yoktur.
 // Kayıt seçimi Etiket Merkezi adresidir: /etiket-merkezi?tur=<tur>&id=<id>. Son basımdan sonra değişen kayıt yeniden bekler.
-export const BEKLEYEN_TURLERI = ['mal-kabul', 'kalite-durum', 'refakat-partisi', 'hatali-parca'] as const satisfies readonly (typeof KAYIT_TURLERI)[number][];
+export const BEKLEYEN_TURLERI = ['mal-kabul', 'kalite-durum', 'refakat-partisi', 'hatali-parca', 'teslim'] as const satisfies readonly (typeof KAYIT_TURLERI)[number][];
 export const bekleyenSemasi = z.object({
   tur: z.enum(BEKLEYEN_TURLERI),
   id: z.number().int(),

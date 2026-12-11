@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1189,4 +1189,21 @@ test('4390 başlatma eksik malzeme uyarısı satırın etkisine göre', () => {
   assert.equal(baslatmaEksikUyarisi(['ORN-1'], false), 'Malzeme eksik: ORN-1. İş başladı; malzeme istasyona gelmeden sayım yazılmaz.');
   assert.equal(baslatmaEksikUyarisi(['ORN-1'], true, true),
     'Malzeme eksik: ORN-1. İş başladı; malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer. Otomatik istek kapalı; gerekirse "Malzeme iste" ile isteyin.');
+});
+
+describe('4404 malzeme etiketi adım numaraları', () => {
+  const rota = [
+    { opNo: 10, sira: 1, istasyonId: 1, tamam: true }, { opNo: 20, sira: 2, istasyonId: 2, tamam: false },
+    { opNo: 30, sira: 3, istasyonId: 1, tamam: false }, { opNo: 40, sira: 4, istasyonId: 3, tamam: false },
+  ];
+  test('sonraki hedef istasyonun bitmemiş ilk adımı, yapıldığı kaynakta ondan önceki son adım', () => {
+    assert.deepEqual(teslimEtiketAdimlari(rota, 1, 2), { kaynak: 10, hedef: 20 });
+    assert.deepEqual(teslimEtiketAdimlari(rota, 1, 3), { kaynak: 30, hedef: 40 });
+  });
+  test('istasyon dışı uç ya da rotada karşılığı olmayan istasyon boş kalır', () => {
+    assert.deepEqual(teslimEtiketAdimlari(rota, null, 2), { kaynak: null, hedef: 20 });
+    assert.deepEqual(teslimEtiketAdimlari(rota, 2, null), { kaynak: 20, hedef: null });
+    assert.deepEqual(teslimEtiketAdimlari(rota, 9, 8), { kaynak: null, hedef: null });
+    assert.deepEqual(teslimEtiketAdimlari([], 1, 2), { kaynak: null, hedef: null });
+  });
 });

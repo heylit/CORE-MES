@@ -422,7 +422,7 @@ export function kayitSablonTuru(kayitTuru: KayitTuru): SablonTuru {
 export const defterTuru = (kayitTuru: KayitTuru): string => (kayitTuru === 'refakat-partisi' ? 'refakat-partisi' : kayitSablonTuru(kayitTuru));
 
 // Defterdeki tür, baskı geçmişinden yeniden basmanın kayıt türüdür; eski emir düzeyli refakat satırında kimlik parti değil emirdir (null).
-const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli']);
+const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim']);
 export const defterKayitTuru = (defter: string | null): KayitTuru | null => (defter !== null && DEFTER_KAYIT_TURLERI.has(defter) ? defter as KayitTuru : null);
 
 // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki baskıda ve henüz işaretlenmemişse anlamlıdır (3598).
@@ -819,3 +819,39 @@ export function olculuAd(ad: string, tasarim: { genislik: number; yukseklik: num
 
 // 3306 a: yazıcı denemesi yazıcının kendisini sınar; varsayılan ölçüsü değişmez.
 export const olcusuDegisirMi = (tur: string): boolean => tur !== 'deneme';
+
+// 4404: teslimde basılan malzeme etiketi. Kod teslimin kendisidir (TS); emir, adet, sonraki adım ve lot kodun ek alanlarıdır.
+// Değeri olmayan alan basılmaz (EM-4): rotasız teslimde adım no, iki lotlu emirde lot boş kalır.
+export interface TeslimEtiketiGirdisi {
+  id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
+  kaynak: { ad: string; opNo: number | null }; hedef: { ad: string; opNo: number | null };
+  uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
+}
+const adimYazisi = (u: { ad: string; opNo: number | null }): string | null => birlestir([u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
+export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDegerleri {
+  const adet = miktarYazisi(t.miktar);
+  return {
+    qr: ozetKod(`${KOD_ONEKI.teslim}:${t.id}`, {
+      UE: t.uretimEmriId === null ? null : String(t.uretimEmriId), ADT: adet, OP: t.hedef.opNo === null ? null : String(t.hedef.opNo), LOT: t.lotNo,
+    }, null, basim),
+    tsNo: t.no,
+    parca: birlestir([t.malzemeKod, t.malzemeAd]),
+    adet: [adet, t.birim].filter(Boolean).join(' '),
+    statu: t.statuAd ?? 'Serbest',
+    yapildigi: adimYazisi(t.kaynak),
+    sonraki: adimYazisi(t.hedef),
+    emirNo: t.emirNo,
+    lot: t.lotNo,
+    gonderen: birlestir([t.gonderenAd, anYazisi(t.gonderim)]),
+  };
+}
+
+// 4404: malzeme etiketi yoldaki teslim için bekler; teslimden sonra basılan ya da atlanan düşer. Alınan teslim zaten listede değildir.
+export function teslimBekleyenleri(
+  teslimler: readonly { id: number; no: string; malzemeAd: string | null; miktar: string; emirNo: string | null; gonderim: string }[],
+  basimlar: ReadonlyMap<number, string>, atlamalar: ReadonlyMap<number, string> = new Map(),
+): Bekleyen[] {
+  return teslimler.flatMap((t) => (sonra(basimlar.get(t.id), t.gonderim) || sonra(atlamalar.get(t.id), t.gonderim) ? [] : [{
+    tur: 'teslim' as const, id: t.id, baslik: t.no, ayrinti: birlestir([t.malzemeAd, `${miktarYazisi(t.miktar)} adet`, t.emirNo]) ?? '', zaman: t.gonderim, etiketSayisi: 1,
+  }]));
+}

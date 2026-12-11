@@ -535,3 +535,7 @@ export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.
   return new Set([...ozet].flatMap(([id, y]) => (
     y.giren?.miktar != null || y.neredenIstek?.durum === 'alindi' || (y.nereden !== null && y.nereden.id === y.istasyonKonumId) ? [id] : [])));
 }
+// 4404: teslimde basılan malzeme etiketinin değerleri (Etiket Merkezi basar). Olmayan kimlik sonuçta yoktur. Yetki denetlemez.
+export { teslimEtiketleri, type TeslimEtiketi } from './servis/teslim-etiketi.ts';
+// 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
+export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
