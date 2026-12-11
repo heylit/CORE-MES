@@ -39,12 +39,13 @@ describe('Kartsız teslim (3337-2 a)', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/teslimler/gonder')).toHaveLength(2));
     expect(istekler.find((i) => i.yol === '/stok/refakat-partileri/ac')?.govde).toEqual({ uretimEmriId: 1, partiId: 40 });
     expect(istekler.filter((i) => i.yol === '/stok/teslimler/gonder')[1]?.govde).toMatchObject({ ...GOVDE, refakatPartisiId: 12, partiId: 40 });
-    expect(await screen.findByText(/varsayılan yazıcı yok/)).toBeTruthy();
+    expect(await screen.findByText('Kart ORN-UE-1-P1 açıldı; teslim kartla yapılır, malzeme etiketi basılır.')).toBeTruthy();
   });
 
   const KARTSIZ = { kod: 'DOGRULAMA', mesaj: 'Lot etiketiyle emre teslim edilmez.', alan: 'refakatPartisiId', ayrinti: { kartsiz: { uretimEmriId: 1, partiId: 40, malzemeId: 901 } } };
 
-  it('varsayılan yazıcı varken kart bir kez, kartın kimliğiyle basılır; gönderim başarılı olunca pencere kapanır', async () => {
+  // 4404 D7: varsayılan yazıcı olsa da kart açılınca basılmaz (sahada malzeme etiketi dolaşır).
+  it('varsayılan yazıcı varken de kart basılmaz; gönderim başarılı olunca pencere kapanır', async () => {
     cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
     let deneme = 0;
     const istekler = sunucuKur({ ...DEPO, islemler: [...DEPO.islemler, 'etiket-merkezi.bas'] }, {
@@ -57,9 +58,8 @@ describe('Kartsız teslim (3337-2 a)', () => {
     expect(await screen.findByRole('dialog', { name: 'Refakat kartıyla gider' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Refakat kartına dönüştür' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/teslimler/gonder')).toHaveLength(2));
-    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/etiket-merkezi/'))).toHaveLength(1));
-    expect(istekler.find((i) => i.yol.startsWith('/etiket-merkezi/'))?.govde).toMatchObject({ yaziciId: 3, kayit: { tur: 'refakat-partisi', idler: [12] } });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Refakat kartıyla gider' })).toBeNull());
+    expect(istekler.filter((i) => i.yol.startsWith('/etiket-merkezi/'))).toEqual([]);
   });
 
   it('Vazgeç pencereyi kapatır, kart açılmaz', async () => {

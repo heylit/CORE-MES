@@ -35,7 +35,7 @@ export const STOK_IKINCI_MENU = {
         { anahtar: 'hareketler', baslik: 'Hareketler', yol: '/stok/hareketler', simge: 'sort', islem: 'sayfa.stok' },
         // 3417 a: göz sayımı, kartı sıfırlama, onay bekleyen farklar (1279 a) ve son düzeltmeler; eski Sayım onayları yolu buraya yönlenir.
         { anahtar: 'sayim-duzeltme', baslik: 'Sayım ve düzeltme', yol: '/stok/sayim-duzeltme', simge: 'check', islem: 'stok.sayim', veya: ['stok.sayim-onayla'] },
-        { anahtar: 'refakat-kartlari', baslik: 'Refakat kartları', yol: '/stok/refakat-kartlari', simge: 'route', islem: 'sayfa.stok' },
+        { anahtar: 'refakat-kartlari', baslik: 'Malzeme akışı', yol: '/stok/refakat-kartlari', simge: 'route', islem: 'sayfa.stok' },
         { anahtar: 'malzeme-fisleri', baslik: 'Belgeler', yol: '/stok/malzeme-fisleri', simge: 'list', islem: 'sayfa.stok' },
         // Göz ve etiket okutarak kör sayım; okuyucunun hafızasından aktarım da buradan (1905).
         // Okut panelinin Seri modunda toplanan listeler; düzeltilip bir işe verilir (1915).

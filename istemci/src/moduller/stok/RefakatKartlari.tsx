@@ -443,8 +443,8 @@ export function RefakatKartlari() {
   return (
     <section className="tc-stok tc-refakat">
       <SayfaBasi
-        baslik="Refakat kartları"
-        aciklama="Kart nerede, hangi adımda, sırada ne var; kartı okutun ya da listeden seçin."
+        baslik="Malzeme akışı"
+        aciklama="Refakat kartının malzemesi nerede, hangi adımda, kimden kime teslim edildi; kartı okutun ya da listeden seçin."
         sag={(
           <label className="tc-refakat-okut">
             <Simge ad="scan" boyut="k" />
