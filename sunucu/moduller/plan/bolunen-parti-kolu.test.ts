@@ -342,10 +342,11 @@ describe('"Partiyi böl" ölçümü plana göre süren adımı ilk partinin aded
   });
 
   test('PB-10: fasonda süren adım bütün partilerde plandaki dönüşüyle kalır', async () => {
-    // 10. adım fason (firması seçilmemiş): 08:00'de çıktı, 176. saatte döner. Parçalar birlikte dışarıdadır; hiçbir parti yeniden gönderilmez.
+    // 10. adım fason: 08:00'de çıktı, adımın termin günüyle (2 gün, 4381 a) 56. saatte döner. Parçalar birlikte dışarıdadır; hiçbir parti
+    // yeniden gönderilmez.
     const fasonlu = kayit([{ ...adim(10, '20', 60, 0), stationId: null as unknown as string, fasonId: 'F1', terminGun: 2 } as unknown as ReturnType<typeof adim>, adim(20, '10', 60, 0), adim(30, '20', 60, 0)]);
     const ops = await bol([emir('2', 6)], { kayit: fasonlu }, '2', [4, 2], SONRA);
-    assert.deepEqual([ops['2/1.10']!.C, ops['2/2.10']!.C, ops['2/1.20']!.S, ops['2/2.20']!.S], [176, 176, 176, 180]);
+    assert.deepEqual([ops['2/1.10']!.C, ops['2/2.10']!.C, ops['2/1.20']!.S, ops['2/2.20']!.S], [56, 56, 56, 60]);
   });
 
   test('PB-11: ilk parça kontrolü olan süren adımda ilk parçanın süresi ayarda kalır, işleme süresine yeniden eklenmez', async () => {
