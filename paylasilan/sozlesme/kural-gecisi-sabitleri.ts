@@ -43,6 +43,7 @@ export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
   'atama-disi': 'İş başka yere atanmış', 'makine-ayrimi': 'Makine başka işe ayrılmış',
 };
 // Elle girişin geçiş defterine yazdığı, terminalde karşılığı olmayan kurallar (öteki elle engelleri terminal kuralının adıyla yazılır).
+// 4390: malzeme-yok terminalden de 'gec' kipiyle yazılır.
 export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok'] as const;
 export type ElleGecisKurali = (typeof ELLE_GECIS_KURALLARI)[number];
 
@@ -76,6 +77,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
   'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
   'uretim-emirleri.terminal-kisi-karti': 'durdur', 'uretim-emirleri.terminal-bekleme-bitmedi': 'gec',
+  // 4390 (kullanıcı 11.12 "a"): karar 3340 terminalde ayarlı olur; kurulumda bugünkü gibi durdurur. Elle girişin satırından ayrıdır.
+  'uretim-emirleri.terminal-malzeme-yok': 'durdur',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
@@ -87,4 +90,5 @@ export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
 export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
   'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi',
   'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
+  'uretim-emirleri.terminal-malzeme-yok',
 ];

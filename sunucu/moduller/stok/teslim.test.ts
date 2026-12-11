@@ -1246,6 +1246,17 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(await uyari(girdili, 1), null, 'kendi girdisi olmayan sonraki adım taşınanla yürür');
     await malKabul(hm, '3');
     assert.match((await uyari(girdili, 0)) ?? '', /^OP 10: girdi istasyona teslim edilmedi \(.+\); sayım depodan düşmez; teslim alınmadan sayım yazılmaz/, '562 2 b: depodan düşülmez, uyarılır');
+    // 4390: terminalin "Malzeme istasyonda yok" satırı Uyarır iken uyarı sayımın eksiye düşeceğini söyler (sayım yazılmaz demez).
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-malzeme-yok', '"gec"', min(id) FROM kisi
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`);
+    try {
+      assert.match((await uyari(girdili, 0)) ?? '', /^OP 10: girdi istasyona teslim edilmedi \(.+\); sayım depodan düşmez; teslim alınmadan sayılırsa istasyonda eksiye düşer\. Malzemeyi teslim alın\.$/);
+      assert.match((await uyari(await ac([adim(1, [{ malzemeNo: await kart('hammadde'), miktar: '1' }])]), 0)) ?? '',
+        /^OP 10: girdi stokta yok \(.+\); malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer\. Malzemeyi istasyona teslim ettirin\.$/);
+    } finally {
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'");
+    }
   });
 
   test('kart #1289 adım çıktısı: çıktılı ara adım taşınan HM\'yi düşer, çıktı YM\'yi girer; sonraki adım o YM\'yi taşır; düşüş geri alır', async () => {
@@ -1486,6 +1497,20 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const u2 = b2.govde.uyari;
     assert.ok(u2 === null || /^Hazırlık uyarısı: [^.]+ eksik\. İş başladı; eksik maddeyi tamamla\.$/.test(u2), `girdi istasyondaysa malzeme uyarısı yok: ${String(u2)}`);
     assert.deepEqual([b2.durum, (await istekler(e2)).length], [200, 0], 'girdi istasyondaysa istek yok');
+
+    // 4390: terminalin "Malzeme istasyonda yok" satırı Uyarır iken başlatma uyarısı sayımın eksiye düşeceğini söyler.
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-malzeme-yok', '"gec"', min(id) FROM kisi
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`);
+    try {
+      const { uretimEmriId: e3 } = await ac(await makineKur((await istasyon()).id));
+      const b3 = await uretim('operator', (db, k) => emirBaslat(db, k, e3));
+      assert.equal(b3.durum, 200, JSON.stringify(b3.govde));
+      assert.match(b3.govde.uyari ?? '', /^Malzeme eksik: .*\(istek [^)]+\)\. İş başladı; malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer\./,
+        'Uyarır iken başlatma uyarısı');
+    } finally {
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'");
+    }
   });
 
   test('3337-2 a: terminalden iş adımı refakat kartı okutularak başlar; kartsızı yalnız yetkili gerekçeyle başlatır, ikisi de iz bırakır', async () => {

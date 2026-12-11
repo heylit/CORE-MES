@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1182,4 +1182,11 @@ describe('stok kuralları: 4282 ayrılanın partilere paylaştırılması (Risk 
       assert.ok(p.every((x) => x >= 0n));
     }
   });
+});
+
+// 4390: başlatma uyarısı terminalin "Malzeme istasyonda yok" satırını söyler: Durdurur'da sayım yazılmaz, Uyarır'da istasyonda eksiye düşer.
+test('4390 başlatma eksik malzeme uyarısı satırın etkisine göre', () => {
+  assert.equal(baslatmaEksikUyarisi(['ORN-1'], false), 'Malzeme eksik: ORN-1. İş başladı; malzeme istasyona gelmeden sayım yazılmaz.');
+  assert.equal(baslatmaEksikUyarisi(['ORN-1'], true, true),
+    'Malzeme eksik: ORN-1. İş başladı; malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer. Otomatik istek kapalı; gerekirse "Malzeme iste" ile isteyin.');
 });

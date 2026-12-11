@@ -1574,10 +1574,11 @@ export function baslatmaKartiEngeli(g: {
 }
 
 // Karar 110 b, 4213 B10: başlatmada eksik girdi uyarısı. İstek açılmayan eksik (Çalışma kurallarında otomatik istek kapalı) için
-// elle istenmesi söylenir; sayım kuralı (3340) her durumda aynıdır.
-export function baslatmaEksikUyarisi(adlar: readonly string[], istekAcilmayanVar: boolean): string {
+// elle istenmesi söylenir. Sayım kuralı terminalin "Malzeme istasyonda yok" satırıdır (3340 Durdurur; 4390 Uyarır'da eksiye düşer).
+export function baslatmaEksikUyarisi(adlar: readonly string[], istekAcilmayanVar: boolean, eksiyeDuser = false): string {
   const ek = istekAcilmayanVar ? ' Otomatik istek kapalı; gerekirse "Malzeme iste" ile isteyin.' : '';
-  return `Malzeme eksik: ${adlar.join(', ')}. İş başladı; malzeme istasyona gelmeden sayım yazılmaz.${ek}`;
+  const sayim = eksiyeDuser ? 'malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer' : 'malzeme istasyona gelmeden sayım yazılmaz';
+  return `Malzeme eksik: ${adlar.join(', ')}. İş başladı; ${sayim}.${ek}`;
 }
 
 export const KARTSIZ_TESLIM = 'Lot etiketiyle emre teslim edilmez. Malzemeyi sepete alın, "Refakat kartına dönüştür" deyin ve kartla teslim edin.';
