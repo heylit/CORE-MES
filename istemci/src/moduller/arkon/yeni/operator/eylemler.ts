@@ -37,3 +37,9 @@ export const sayimArtiIletisi = (tur: OpType, toplam: string): string => `${sayi
 export const sayimEksiEtiketi = (tur: OpType): string => (sayimAdi(tur) === 'İyi parça' ? 'İyi −1' : `${sayimAdi(tur)} −1`);
 export const sayimEksiAria = (tur: OpType): string => `${sayimAdi(tur) === 'İyi parça' ? 'İyi parça' : sayimAdi(tur)} eksi bir`;
 export const sayimEksiIletisi = (tur: OpType, toplam: string): string => `${sayimAdi(tur)} −1 · ${toplam}`;
+// 4399 N düş: tezgâh şeridinden İyi −N. Kabul adımında yok (sayılan kabul adedidir); terminalin iyi sayısı N'den azsa düşmez (eksiye
+// inmez). Ret metni operatöre söylenir; null ise düşülür.
+export const iyiDusReddi = (g: { kabulAdimi: boolean; iyi: number; adet: number }): string | null =>
+  g.kabulAdimi ? 'Kabul adımında tezgâh farkı düşülmez'
+    : g.adet <= 0 ? 'Düşülecek adet yok'
+      : g.iyi < g.adet ? `Terminalde ${String(g.iyi)} iyi parça var · ${String(g.adet)} düşülemez` : null;
