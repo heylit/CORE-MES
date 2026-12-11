@@ -67,7 +67,7 @@ export type AlanTuru = 'metin' | 'tarih' | 'liste' | 'islemler' | 'durum' | 'sir
 interface AlanTanimi { readonly ad: string; readonly tur: AlanTuru; /** Sık değişir: çevrimdışı gösterimde soluk ve "doğrulanmadı". */ readonly eskir?: true }
 export const ALANLAR: Readonly<Record<string, AlanTanimi>> = {
   LOC: { ad: 'Konum', tur: 'metin' }, RAF: { ad: 'Raf', tur: 'metin' }, MLZ: { ad: 'Malzeme', tur: 'metin' }, LOT: { ad: 'Lot', tur: 'liste' },
-  UE: { ad: 'Üretim emri', tur: 'metin' }, RP: { ad: 'Refakat partisi', tur: 'metin' }, KOL: { ad: 'Koli', tur: 'metin' }, HP: { ad: 'Hatalı parça kaydı', tur: 'metin' },
+  UE: { ad: 'Üretim emri', tur: 'metin' }, RP: { ad: 'Refakat partisi', tur: 'metin' }, KOL: { ad: 'Koli', tur: 'metin' }, HP: { ad: 'Hatalı parça kaydı', tur: 'metin' }, TS: { ad: 'Teslim', tur: 'metin' },
   AD: { ad: 'Ad', tur: 'metin' }, YER: { ad: 'Yer', tur: 'metin' }, SK: { ad: 'Stok kodu', tur: 'metin' }, OL: { ad: 'Ölçü', tur: 'metin' }, KL: { ad: 'Kalite', tur: 'metin' },
   TPN: { ad: 'Tedarikçi lotu', tur: 'metin' }, DKM: { ad: 'Döküm no', tur: 'metin' }, SRT: { ad: 'Sertifika no', tur: 'metin' }, SKT: { ad: 'Son kullanma', tur: 'tarih' },
   MK: { ad: 'Mal kabul no', tur: 'metin' }, GT: { ad: 'Giriş tarihi', tur: 'tarih' }, TDR: { ad: 'Tedarikçi', tur: 'metin' }, DRM: { ad: 'Durum', tur: 'durum', eskir: true },
@@ -92,6 +92,7 @@ export const TUR_SIRASI: Readonly<Record<string, readonly string[]>> = {
   LOT: ['LOT', 'TPN', 'DKM', 'SRT', 'SKT', 'MK', 'GT', 'TDR', 'DRM', 'BT'],
   UE: ['UE', 'PRC', 'REV', 'RRV', 'LOT', 'ADT', 'TRM', 'OPS', 'KPY', 'BT'], RP: ['RP', 'PRC', 'REV', 'RRV', 'LOT', 'ADT', 'TRM', 'OPS', 'KPY', 'BT'],
   KOL: ['KOL', 'NN', 'SVK', 'MSN', 'PRC', 'REV', 'ADT', 'LOT', 'UT', 'BT'], HP: ['HP', 'UE', 'OP', 'ADT', 'KRR', 'BT'],
+  TS: ['TS', 'UE', 'ADT', 'OP', 'LOT', 'BT'],
 };
 
 /** Koddan düşen alanların anahtarları (düşen sayısı kadar, sondan). Tür tanınmazsa boş: sayı yine `eksikSayisi`ndadır. */

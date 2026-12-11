@@ -114,3 +114,14 @@ test('kod sözlüğü: CM1 ABD klavyesi kaymasında da çözülür', () => {
   assert.equal(okutmaDuzelt(bozuk), duz);
   assert.deepEqual(kodTuru(bozuk), { tur: 'lot', deger: 'ORN-LT-2041' });
 });
+
+test('kod sözlüğü: malzeme etiketi (4404) kimlikle ve belge no ile teslime yönlendirir', () => {
+  assert.deepEqual(kodTuru('TS:124'), { tur: 'teslim', deger: '124', bicim: 'kimlik' });
+  assert.deepEqual(kodTuru(' ts:124 '), { tur: 'teslim', deger: '124', bicim: 'kimlik' });
+  assert.deepEqual(kodTuru('TS-000124'), { tur: 'teslim', deger: 'TS-000124', bicim: 'no' });
+  assert.deepEqual(kodTuru('CM1/TS:124/UE:4512/ADT:40/BT:261211'), { tur: 'teslim', deger: '124', bicim: 'kimlik' });
+});
+
+test('kod sözlüğü: rakam gövdesiz TS kodu teslim sayılmaz (talimat kodu, ORN parça no, bozuk kimlik)', () => {
+  for (const k of ['TS-CNC', 'TS-ORN-1', 'TS:', 'TS:ABC', 'TS:1234567890', 'TS124']) assert.equal(kodTuru(k).tur, 'bilinmiyor', k);
+});

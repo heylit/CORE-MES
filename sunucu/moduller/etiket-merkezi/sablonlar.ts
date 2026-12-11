@@ -54,6 +54,12 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'qr', ad: 'Kod (UE, kalemin emri)' }, { anahtar: 'musteri', ad: 'Müşteri' }, { anahtar: 'parca', ad: 'Parça no ve adı' },
     { anahtar: 'adet', ad: 'Koli içi adet' }, { anahtar: 'koli', ad: 'Koli sırası (n/N)' }, { anahtar: 'koliSira', ad: 'Koli sırası, kısa' }, { anahtar: 'adetSayi', ad: 'Koli içi adet, sayı' }, { anahtar: 'adetBaslik', ad: 'Adet başlığı (koli içi ya da kalem toplamı)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'sevk', ad: 'Sevk tarihi ve belge no' },
   ],
+  // Teslimde basılan malzeme etiketi (4404): değerler teslim kaydından; yapıldığı kaynak, sonraki seçilen hedef yer.
+  teslim: [
+    { anahtar: 'qr', ad: 'Kod (TS)' }, { anahtar: 'tsNo', ad: 'Teslim no' }, { anahtar: 'parca', ad: 'Parça no ve adı' }, { anahtar: 'adet', ad: 'Adet' },
+    { anahtar: 'statu', ad: 'Statü (adım sonrası)' }, { anahtar: 'yapildigi', ad: 'Yapıldığı istasyon' }, { anahtar: 'sonraki', ad: 'Sonraki istasyon' },
+    { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'lot', ad: 'Lot' }, { anahtar: 'gonderen', ad: 'Gönderen ve zaman' },
+  ],
   deneme: [{ anahtar: 'qr', ad: 'Kod (DataMatrix)' }, { anahtar: 'kimlik', ad: 'Kod (QR, yalnız kimlik)' }, { anahtar: 'yazici', ad: 'Dil ve çözünürlük' }],
 };
 export const ALANLAR: Record<SablonTuru, { anahtar: string; ad: string }[]> = Object.fromEntries(
@@ -195,6 +201,26 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
   dene('istasyon-100x50', 'Yer 100x50 · Teslim yeri', 'istasyon', 100, 50, {
     turAdi: 'TESLİM YERİ', simge: 'siyah:tezgah', bloklar: [govdeBasligi('TESLİM YERİ'), ana('kod', 7), satir('AD', 'ad', 4)],
   }),
+  // Teslim etiketi: alan istasyon uzaktan "SONRAKİ"yi ve adedi okur.
+  dene('teslim-100x50', 'Malzeme etiketi · teslim 100x50', 'teslim', 100, 50, {
+    turAdi: 'TESLİM', simge: 'siyah:refakat', bloklar: [
+      govdeBasligi('MALZEME ETİKETİ', false, false, [{ alan: 'tsNo', genislik: 'kalan', yazi: 2.4, kalin: true }]),
+      ana('parca', 4.4),
+      ozel('rota', 9.6, (y, yer) => {
+        const yarim = (yer.bw - 2) / 2;
+        return [
+          kutu(yer.bx, y, yer.bw, 9, 0.4), kutu(yer.bx + yarim, y, 0.4, 9, 0.4),
+          baslik(yer.bx + 1.2, y + 0.6, yarim - 2, 'YAPILDIĞI'), metin(yer.bx + 1.2, y + 3.2, yarim - 2, 5.4, 3, 'yapildigi', true),
+          bandKutusu(yer.bx + yarim + 0.4, y, yer.bw - yarim - 0.4, 9),
+          metin(yer.bx + yarim + 1.6, y + 0.6, yarim - 2, 2.2, 1.9, '=SONRAKİ →', false, { ters: true }),
+          metin(yer.bx + yarim + 1.6, y + 3.2, yarim - 2, 5.4, 3, 'sonraki', true, { ters: true }),
+        ];
+      }),
+      yanSatir([['ADET', 'adet', 0.35], ['STATÜ', 'statu', 0.65]], 2.8),
+      yanSatir([['EMİR', 'emirNo', 0.5], ['LOT', 'lot', 0.5]]),
+      yanSatir([['GÖNDEREN', 'gonderen', 1]]),
+    ],
+  }),
   dene('malzeme-durum-100x50', 'Malzeme etiketi 100x50', 'kalite-durum', 100, 50, {
     turAdi: 'LOT', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeBloklari,
   }),
@@ -283,6 +309,11 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
     qr: ozetOrnegi('UE:4513', { HP: '7', OP: '20', ADT: '2', KRR: 'BEKLIYOR' }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT']), durum: 'KARAR BEKLİYOR', emirNo: 'UE-004512 · kol UE-004513', parca: 'ORN-FL-01 · Örnek flanş', islem: 'OP 20 Örnek frezeleme',
     adetNeden: '2 adet · Örnek ölçü dışı', ayiran: 'Ayıran Örnek Operatör · 18.10.2026 10:42', karar: null,
     kararSimge: 'cizgili:bekliyor', redCerceve: null,
+  },
+  teslim: {
+    qr: ozetOrnegi('TS:124', { UE: '4512', ADT: '40', OP: '20', LOT: 'LT-000123' }), tsNo: 'TS-000124', parca: 'ORN-FL-01 · Örnek flanş',
+    adet: '40 adet', statu: 'OP 20 sonrası', yapildigi: 'OP 20 Örnek Freze 1', sonraki: 'OP 30 Örnek Kontrol', emirNo: 'UE-004512',
+    lot: 'LT-000123', gonderen: 'Örnek Operatör · 11.12.2026 14:05',
   },
   // Deneme kodu genişletilmiş setin en uzunu kadardır (ORN- veri): yazıcı ve okuyucu en kötü durumda sınanır; ikinci kod eski QR'dır.
   deneme: {

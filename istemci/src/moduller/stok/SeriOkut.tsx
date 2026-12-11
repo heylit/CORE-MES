@@ -15,7 +15,7 @@ import './stok.css';
 // sonrakilere geçer. Panel açılınca kişinin son açık telefon listesi sürer.
 export const SERI_ANAHTARI = ['stok', 'seri-listeler'] as const;
 export const SERI_SIMGESI: Readonly<Record<SeriTuru, SimgeAdi>> = {
-  goz: 'target', lot: 'box', malzeme: 'layers', raf: 'grid', kart: 'tag', 'is-emri': 'clipboard-check', bilinmiyor: 'alert',
+  goz: 'target', lot: 'box', malzeme: 'layers', raf: 'grid', kart: 'tag', 'is-emri': 'clipboard-check', teslim: 'upload', bilinmiyor: 'alert',
 };
 
 export function SeriOkut({ komut: ustKomut }: { komut?: KomutIsleyici }) {
