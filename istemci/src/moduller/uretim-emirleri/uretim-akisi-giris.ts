@@ -54,6 +54,14 @@ const saatliMi = (z: string | null | undefined): boolean => typeof z === 'string
 
 const adet = (m: string): number | null => (/^\s*\d{1,9}\s*$/.test(m) ? Number(m) : null);
 
+// 4401 D2: kayıtlı anı girişin okuduğu biçimde yazar (GG.AA.YYYY SS:DD, yerel saat); boşsa boş.
+export function elleZamanMetni(iso: string | null): string {
+  if (iso === null) return '';
+  const t = new Date(iso);
+  const iki = (n: number) => String(n).padStart(2, '0');
+  return `${iki(t.getDate())}.${iki(t.getMonth() + 1)}.${String(t.getFullYear())} ${iki(t.getHours())}:${iki(t.getMinutes())}`;
+}
+
 export const SAAT_ORNEGI = 'Saat ya da tarih yazın (ör. 08:30, 05.12 ya da 05.12 08:30) ya da boş bırakın (bugüne yazılır)';
 
 // Hücre başına ilk eksik; hepsi doluysa boş nesne.

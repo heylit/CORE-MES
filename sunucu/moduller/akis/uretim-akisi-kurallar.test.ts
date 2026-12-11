@@ -32,6 +32,15 @@ test('hurda ve kalite reddi hurda sütununda, kalite kararları Kalite aşaması
   assert.equal(kaynakTuru('baska'), null);
 });
 
+test('4401 D1: nötrlenen sağlam ve hurda satırı eski adediyle Geri alındı, neden "Nötrlendi: ..."; başka türde işaret yok sayılır', () => {
+  const s = akisSatiri(kaynak({ tur: 'saglam', kaynak: 'elle', notrNedeni: 'ORN- yanlış emir' }), ILETILER);
+  assert.deepEqual([s.sonuc, s.saglam, s.neden], ['geri_alindi', 5, 'Nötrlendi: ORN- yanlış emir']);
+  const h = akisSatiri(kaynak({ tur: 'hurda', nedenAdi: 'Ölçü dışı', notrNedeni: 'ORN- sayılmadı' }), ILETILER);
+  assert.deepEqual([h.sonuc, h.hurda, h.neden], ['geri_alindi', 5, 'Ölçü dışı · Nötrlendi: ORN- sayılmadı']);
+  assert.equal(akisSatiri(kaynak({ tur: 'duzeltme', notrNedeni: 'ORN-' }), ILETILER).sonuc, 'yazildi');
+  assert.equal(akisSatiri(kaynak({ notrNedeni: null }), ILETILER).sonuc, 'yazildi');
+});
+
 test('ret satırı Reddedildi; komut adı ve aşaması yoldan, sahiplik reddi sahibiyle (4219 D4)', () => {
   const ret = (neden: string, yol = '/adimli-emirler/:id/adim-durumu/terminal', modul = 'uretim-emirleri') =>
     akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { kod: 'CAKISMA', neden, modul, yol } }), ILETILER);

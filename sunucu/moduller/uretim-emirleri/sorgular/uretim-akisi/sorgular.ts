@@ -41,6 +41,8 @@ export interface AkisKaynakSatiri extends UretimAkisiImleci {
   adimBaslama: string | null;
   // 4276: saat girilmeden yazılmış elle sayım (zamanı giriş anı ya da günün sonu, üretim saati değil).
   saatsiz: boolean;
+  // 4401 D1: sağlam ya da hurda sayımının son düzeltmesi adedi 0'a indirdiyse (nötr) o düzeltmenin nedeni; öteki satırlarda boş.
+  notrNedeni: string | null;
 }
 
 // Her kol kendi zaman dizininden imleçten sonraki en yeni `sinir` satırı verir; birleşimin en yeni `sinir` satırı kolların ilk satırları içindedir.
@@ -52,7 +54,8 @@ export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<A
             COALESCE(b.makine_id, i.makine_id) AS "makineId", b.kisi_id AS "kisiId", b.adet, b.durus_nedeni_id AS "durusNedeniId",
             b.hurda_nedeni_id AS "hurdaNedeniId", b.kaynak, ${NULLU_ISO('b.baslangic')} AS baslangic, ${ISO('b.an')} AS zaman, ${AKIS_IMLEC_ANI('b.an')} AS "imlecAni", b.id AS "imlecId",
             b.ret_kodu AS "retKodu", b.ret_nedeni AS "retNedeni", b.ret_modulu AS "retModulu", b.ret_yolu AS "retYolu", b.ret_girilen AS "retGirilen",
-            CASE WHEN i.durum = 'calisiyor' THEN ${NULLU_ISO('i.baslama')} END AS "adimBaslama", b.saatsiz
+            CASE WHEN i.durum = 'calisiyor' THEN ${NULLU_ISO('i.baslama')} END AS "adimBaslama", b.saatsiz,
+            CASE WHEN n.adet = 0 THEN n.neden END AS "notrNedeni"
        FROM (
          (SELECT 'k' || k.id AS id, k.olay AS tur, k.emir_id, k.is_emri_id, k.istasyon_id, NULL::int AS makine_id, k.kisi_id,
                  k.saglam_adet AS adet, NULL::int AS durus_nedeni_id, NULL::int AS hurda_nedeni_id, NULL::text AS kaynak,
@@ -82,6 +85,12 @@ export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<A
        ) b
        LEFT JOIN uretim_emri e ON e.id = b.emir_id
        LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
+       -- Kimlikler tek harf ve sayıdır ('s' || sayım kimliği); dönüşüm her kolda geçerlidir, eşleşme yalnız sayım kolundadır.
+       LEFT JOIN LATERAL (
+         SELECT h.saglam_adet + h.hurda_adet AS adet, h.neden FROM uretim_emirleri_elle_hareket h
+          WHERE b.tur IN ('saglam', 'hurda') AND left(b.id, 1) = 's' AND h.duzeltilen_sayim_id = substr(b.id, 2)::int
+          ORDER BY h.id DESC LIMIT 1
+       ) n ON true
       ${AKIS_SIRASI('b.an', 'b.id')}`,
     akisParametreleri(p),
   );

@@ -904,7 +904,8 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   if (elle?.kullanimsiz === true || (await havuzYeriMi(db, yer))) return;
   const an = kayitAnlari.get(db);
   if (elle?.kapanis !== undefined && an !== undefined) {
-    if (!(await elleAraliginiDenetle(db, yer, an, elle.kapanis))) elle.kullanimsiz = true;
+    // 4401 D2: Kaydı düzelt eski kullanımı tutuyorsa başlatma da kullanım açmaz (süre iki yerde sayılmaz).
+    if (!(await elleAraliginiDenetle(db, yer, an, elle.kapanis)) || elleHaricleri.has(db)) elle.kullanimsiz = true;
     return;
   }
   const [acik] = await sorgular.acikKullanimlar(db, yer.istasyonId, yer.makineler);
@@ -921,6 +922,19 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   throw cakisma(ihlal, ayrinti);
 }
 
+// 4401 D2: Kaydı düzelt'te eski girişin (hâlâ etkin sayımı olan) kullanımları; yeni girişin aralık denetimi bunları yok sayar ve yeni
+// giriş, yeri ne olursa olsun, kullanım yazmaz: süre eski kullanımda sayılıdır, iki makinede sayılmaz (Risk D2 k1).
+const elleHaricleri = new WeakMap<Db, ReadonlySet<number>>();
+export async function elleHaricKullanimlarla<T>(db: Db, idler: readonly number[], is: () => Promise<T>): Promise<T> {
+  if (idler.length === 0) return is();
+  elleHaricleri.set(db, new Set(idler));
+  try {
+    return await is();
+  } finally {
+    elleHaricleri.delete(db);
+  }
+}
+
 // 4274: elle girişin aralığı yerin kayıtlı başka çalışmasıyla kesişemez (açık kullanım şimdiye kadar sürer sayılır).
 // İki elle giriş aynı anda aynı aralığı yazamasın: kapalı kullanımı benzersiz dizin korumaz, yer işlem sonuna dek kilitlenir.
 // 4275: çalışan adıma iki saatli elle giriş: aralık yerin kayıtlı çalışmasıyla denetlenir, kullanım o aralıkla kapalı yazılır.
@@ -930,6 +944,7 @@ export async function elleKullanimYaz(
   const yer = { istasyonId, makineler };
   if (await havuzYeriMi(db, yer)) return;
   if (!(await elleAraliginiDenetle(db, yer, bas, bit))) return;
+  if (elleHaricleri.has(db)) return;
   for (const m of makineler) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, m, kisiId, bas, false, bit);
   if (makineler.length === 0) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, null, kisiId, bas, false, bit);
 }
@@ -937,8 +952,11 @@ export async function elleKullanimYaz(
 // 4275 (Risk e2): kesişmede Uyarıyla geç seçiliyse giriş sürer ama kullanım yazılmaz (false): makine süresi ve OEE iki kez sayılmaz.
 async function elleAraliginiDenetle(db: Db, yer: Yer, bas: string, bit: string): Promise<boolean> {
   await sorgular.yeriKilitle(db, yer.istasyonId, yer.makineler);
-  const [kesisen] = await sorgular.araliktakiKullanimlar(db, yer.istasyonId, yer.makineler, bas, bit);
-  if (kesisen === undefined) return true;
+  const hepsi = await sorgular.araliktakiKullanimlar(db, yer.istasyonId, yer.makineler, bas, bit);
+  const haric = elleHaricleri.get(db);
+  const kesisen = hepsi.find((k) => haric?.has(k.id) !== true);
+  // 4401 D2: düzeltilen girişin kendi kullanımı engel değildir; süre o kullanımda sayılıdır, yenisi yazılmaz (iki kez sayılmaz).
+  if (kesisen === undefined) return hepsi.length === 0;
   const makine = kesisen.makineId === null ? null : await makineGetir(db, kesisen.makineId);
   const metin = elleAralikCakismasi(makine?.ad ?? null, kesisen.emirNo, kesisen.baslama);
   const kod = yer.makineler.length > 0 ? 'makine-dolu' : 'istasyon-dolu';
