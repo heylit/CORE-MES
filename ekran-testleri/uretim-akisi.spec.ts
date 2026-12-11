@@ -934,12 +934,14 @@ test('Üretim akışı 4401 D2: Kaydı düzelt önceki değerlerle dolu, yalnız
   await sayfaTasmaz(page);
 });
 
-test('Üretim akışı 4401 D2: başka emir seçilince adım sıfırlanır, doğru emrin adımı seçilir; kapanış onaylıysa form yok, neden ve bağlantı', async ({ page, ac }) => {
+test('Üretim akışı 4401 D2: başka emir seçilince adım sıfırlanır, doğru emrin adımı seçilir; adım bittiyse adım boş ve neden yazılı; kapanış onaylıysa form yok, neden ve bağlantı', async ({ page, ac }) => {
   let kapali = false;
+  let bitti = false;
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM] as unknown as typeof SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-duzeltme/12', (r) => r.fulfill({ json: kapali
     ? { ...BILGI_D2, kapanisKilitli: true, engel: 'Emrin kapanışı tamamlandı; kayıtları değişmez. Müdür gerekçeyle geri açabilir.' } : BILGI_D2 }));
-  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D2 }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: bitti
+    ? { ...SECENEKLER_D2, emirler: SECENEKLER_D2.emirler.map((e) => (e.id === 7 ? { ...e, adimlar: [] } : e)) } : SECENEKLER_D2 }));
   const govdeler: unknown[] = [];
   await page.route('**/api/adimli-emirler/7/elle-yeniden-yaz', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketId: 21, uyari: null } }); });
   await ac('/uretim-emirleri?gorunum=akis');
@@ -956,10 +958,18 @@ test('Üretim akışı 4401 D2: başka emir seçilince adım sıfırlanır, doğ
   await pencere.getByRole('button', { name: 'Düzeltmeyi yaz', exact: true }).click();
   await expect(pencere.getByText('Adımı seçin.')).toBeVisible();
   await pencere.getByLabel('Adım').selectOption('41');
+  // Yazınca seçenekler yeniden okunur; o okumada satırın adımı artık bitmiş (seçeneklerde yok).
+  bitti = true;
   await pencere.getByRole('button', { name: 'Düzeltmeyi yaz', exact: true }).click();
   await expect(pencere).toHaveCount(0);
   expect(govdeler).toHaveLength(1);
   expect((govdeler[0] as { yeni: Record<string, unknown> }).yeni).toMatchObject({ uretimEmriId: 9, isEmriId: 41 });
+  pencere = await ac2();
+  await expect(pencere.getByText('Satırın adımı bitti ya da elle girişe kapalı', { exact: false })).toBeVisible();
+  await expect(pencere.getByLabel('Adım')).toHaveValue('');
+  await resim4401(page, 'kayit-duzelt-adim-bitti');
+  await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(pencere).toHaveCount(0);
   kapali = true;
   pencere = await ac2();
   await expect(pencere.getByText('Emrin kapanışı tamamlandı; kayıtları değişmez.', { exact: false })).toBeVisible();
