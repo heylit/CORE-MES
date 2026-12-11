@@ -20,6 +20,13 @@ export function useIlkParcaDurumu(malzemeNo: number, opNo: number | null, rotaSe
   return plan.ilkParca === null ? { kaynak: 'rota', acik: rotaAcik, planSurum: plan.surum } : { kaynak: 'plan', acik: plan.ilkParca, surum: plan.surum };
 }
 
+// 4367 D4: opun Kalite Merkezi numune planında AQL lot kuralı varsa kalite adımının plan süresi numune başına sayılır; rota yalnız söyler.
+// Plan okunamazsa ya da kural yoksa false (satır çıkmaz).
+export function useAqlKurali(malzemeNo: number, opNo: number | null): boolean {
+  const k = useIlkParcaKaynagi(malzemeNo > 0 ? malzemeNo : null);
+  return k.data?.operasyonlar.find((o) => o.opNo === opNo)?.plan?.aql === true;
+}
+
 export const ilkParcaOzeti = (d: IlkParcaDurumu): string => `ilk parça ${d.acik ? 'açık' : 'kapalı'} (${d.kaynak === 'plan' ? 'kalite planı' : 'rota seçimi'})`;
 
 export function IlkParcaSatiri({ malzemeNo, d }: { malzemeNo: number; d: IlkParcaDurumu }) {

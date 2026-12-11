@@ -14,7 +14,7 @@ import {
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
 import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
-import { IlkParcaSatiri, ilkParcaOzeti, useIlkParcaDurumu } from './IlkParcaKaynagi.tsx';
+import { IlkParcaSatiri, ilkParcaOzeti, useAqlKurali, useIlkParcaDurumu } from './IlkParcaKaynagi.tsx';
 import { HamOnerisi } from './HamOnerisi.tsx';
 import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi } from './ortak.tsx';
 import { useRevizyonSartnameleri, useTalimatlar } from '../sartnameler/veri.ts';
@@ -205,6 +205,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const ekipmanSay = useAdimEkipmanSayisi(gorulen, a?.opNo ?? null);
   const talimat = useTalimatlar(Number(s.urunId), a?.opNo ?? null, gorulen ? Number(gorulen.id) : null);
   const ilkParca = useIlkParcaDurumu(Number(s.urunId), a?.opNo ?? null, a?.ilkParca);
+  const aqlKurali = useAqlKurali(Number(s.urunId), a?.opNo ?? null);
   // Çevrimde parçası yeni değişen adım: işlem / adet korunduğu söylenir; başka adıma geçince düşer.
   const [kDegisenAdim, kDegisenAdimYaz] = useState<string | null>(null);
   // 3844 a: yatay hatta ayrıntı hattın altındadır; adım seçilince başlığı görünmüyorsa sayfa, hat ve başlık birlikte görünecek kadar kayar.
@@ -443,6 +444,10 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               </>
             )}
             </div>
+            {aqlKurali && op?.group === 'KAL' && (
+              // 4367 D4: süre Kalite Merkezi'nin AQL numunesiyle sayılır; rota yalnız söyler, alanlar değişmez.
+              <small className="tc-rr1-ipucu" data-aql-bilgi>Numune başına sayılır (Kalite Merkezi AQL): planda işlem süresi lotun numune adedi kadardır, emrin hedef süresi tüm adettir.</small>
+            )}
             <div className="tc-rr1-sure4">
               <SureAlani etiket="Bekleme (adımdan sonra)" dk={a.beklemeDk ?? null} kapali={!duzen} birimler={['dk', 'sa', 'gun']} yerTutucu="yok"
                 yaz={(v) => { yaz((x) => beklemeYaz(x, v), 'Bekleme süresi değişti'); }} />
