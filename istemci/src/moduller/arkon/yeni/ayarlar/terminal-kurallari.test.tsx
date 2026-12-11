@@ -36,7 +36,7 @@ const etkiAyarlari = () => [
   etkiSatiri('uretim-emirleri.terminal-durusta-sayim', 'duruştaki işte sayım', 'durdur', IKI),
   etkiSatiri('uretim-emirleri.terminal-muayene-belgesi', 'muayene adımında zorunlu belge eksik', 'durdur', IKI),
   etkiSatiri('uretim-emirleri.terminal-kisi-karti', 'ortak cihazda kişi kartı', 'gec', IKI),
-  etkiSatiri('uretim-emirleri.terminal-malzeme-yok', 'malzeme istasyonda yok', 'durdur', IKI),
+  etkiSatiri('uretim-emirleri.terminal-malzeme-yok', 'malzeme istasyonda yok', 'gec', IKI),
 ];
 const madde = (kod: string, ad: string, etki: string, kurulum: string, o: { kilitli?: boolean; acik?: boolean; sistem?: boolean } = {}) => ({
   kod, ad, kisa: ad, sistem: o.sistem ?? true, acik: o.acik ?? true, etki, kurulum, kilitli: o.kilitli ?? false, surum: 3,
@@ -127,10 +127,11 @@ describe('4273 satır başına etki', () => {
     expect(within(within(k).getByRole('group', { name: 'Duruştaki işte sayım' })).getAllByRole('button').map((d) => d.textContent)).toEqual(['Uyarır', 'Durdurur']);
     expect(within(k).getByRole('group', { name: 'Başlatırken' }).textContent).toContain('12 kural');
     expect(within(k).getByRole('group', { name: 'Üretim sırasında' }).textContent).toContain('7 kural + 2 kilitli');
-    // 4390: malzeme yok kilitli listeden çıktı, Üretim sırasında Uyarır / Durdurur satırıdır (kurulum Durdurur, işaretsiz).
+    // 4390: malzeme yok kilitli listeden çıktı, Üretim sırasında Uyarır / Durdurur satırıdır (kullanıcı 11.12: kurulum Uyarır, işaretsiz).
     const malzeme = within(k).getByRole('group', { name: 'Malzeme istasyonda yok' });
     expect(within(malzeme).getAllByRole('button').map((d) => d.textContent)).toEqual(['Uyarır', 'Durdurur']);
-    expect(within(malzeme).getByRole('button', { name: 'Durdurur' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(malzeme).getByRole('button', { name: 'Uyarır' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(malzeme.closest('.tc-ay6-satir') as HTMLElement).queryByText(/Varsayılan:/)).toBeNull();
     expect(within(k).queryByText('Malzeme istasyona gelmeden sayım')).toBeNull();
     // Kilitli madde düğmesiz, kapalı madde listelenmez, özel madde ayarlıdır.
     const cizim = within(k).getByText('Çizim revizyonu').closest('.tc-ay6-satir') as HTMLElement;

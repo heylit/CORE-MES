@@ -81,6 +81,12 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     if (yol === '/sayim') return emirSayim(db, k, e, sayimGovdesi.parse(govde));
     throw new Error(`bilinmeyen komut ${yol}`);
   });
+  // 4390: terminalin "Malzeme istasyonda yok" satırı (kurulum Uyarır, kullanıcı 11.12). 3340'ı (Durdurur) sınayan testler satırı açıkça yazar.
+  const malzemeYokSatiri = (deger: 'durdur' | 'gec' | null) => deger === null
+    ? o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'")
+    : o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-malzeme-yok', $1::jsonb, min(id) FROM kisi
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger)]);
   async function kisiEkle(ad: string, rolKodu: string): Promise<void> {
     const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
     const yonetici = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
@@ -1222,6 +1228,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
   });
 
   test('kart #1289 girdi uyarısı: girdisiz rotada başlatmada söylenir; girdi hiçbir yerde serbest değilse stokta yok; stok gelince ve sonraki adımda yok', async () => {
+    await malzemeYokSatiri('durdur');
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TGU-${sira}`]))!.id;
@@ -1247,15 +1254,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await malKabul(hm, '3');
     assert.match((await uyari(girdili, 0)) ?? '', /^OP 10: girdi istasyona teslim edilmedi \(.+\); sayım depodan düşmez; teslim alınmadan sayım yazılmaz/, '562 2 b: depodan düşülmez, uyarılır');
     // 4390: terminalin "Malzeme istasyonda yok" satırı Uyarır iken uyarı sayımın eksiye düşeceğini söyler (sayım yazılmaz demez).
-    await o().sahip.sorgu(
-      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-malzeme-yok', '"gec"', min(id) FROM kisi
-       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`);
+    await malzemeYokSatiri(null);
     try {
       assert.match((await uyari(girdili, 0)) ?? '', /^OP 10: girdi istasyona teslim edilmedi \(.+\); sayım depodan düşmez; teslim alınmadan sayılırsa istasyonda eksiye düşer\. Malzemeyi teslim alın\.$/);
       assert.match((await uyari(await ac([adim(1, [{ malzemeNo: await kart('hammadde'), miktar: '1' }])]), 0)) ?? '',
         /^OP 10: girdi stokta yok \(.+\); malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer\. Malzemeyi istasyona teslim ettirin\.$/);
     } finally {
-      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'");
+      await malzemeYokSatiri(null);
     }
   });
 
@@ -1339,6 +1344,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
   });
 
   test('562 2 b, 3340: istasyonda yetmeyen statüsüz girdi depodan düşülmez, eksiye de düşülmez; sayım yazılmaz', async () => {
+    await malzemeYokSatiri('durdur');
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TK3-${sira}`]))!.id;
@@ -1373,6 +1379,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([await bakiye(hm, ka), await kayit()], [null, [[ka, '2.000']]]);
     assert.match((await o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: isEmriIdleri[0]!, istasyonId: a.id, stokYok: true }))) ?? '',
       /girdi istasyona teslim edilmedi.+teslim alınmadan sayım yazılmaz/, 'terminal uyarısı');
+    await malzemeYokSatiri(null);
   });
 
   test('denetim #1: emre elle sarf edilen girdi sayımda yeniden düşülmez; sayım düşüşü elle sarfı geri almaz', async () => {
@@ -1449,6 +1456,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
   });
 
   test('karar 110 b, 3340: girdi istasyonda yokken iş uyarıyla başlar, eksik istasyona istek olarak açılır; malzeme gelmeden sayım yazılmaz', async () => {
+    await malzemeYokSatiri('durdur');
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`T110-${sira}`]))!.id;
@@ -1499,9 +1507,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([b2.durum, (await istekler(e2)).length], [200, 0], 'girdi istasyondaysa istek yok');
 
     // 4390: terminalin "Malzeme istasyonda yok" satırı Uyarır iken başlatma uyarısı sayımın eksiye düşeceğini söyler.
-    await o().sahip.sorgu(
-      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-malzeme-yok', '"gec"', min(id) FROM kisi
-       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`);
+    await malzemeYokSatiri(null);
     try {
       const { uretimEmriId: e3 } = await ac(await makineKur((await istasyon()).id));
       const b3 = await uretim('operator', (db, k) => emirBaslat(db, k, e3));
@@ -1509,7 +1515,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       assert.match(b3.govde.uyari ?? '', /^Malzeme eksik: .*\(istek [^)]+\)\. İş başladı; malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer\./,
         'Uyarır iken başlatma uyarısı');
     } finally {
-      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'");
+      await malzemeYokSatiri(null);
     }
   });
 
@@ -3580,6 +3586,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
   // 4213: Çalışma kurallarının Üretim Terminali satırları. Kipi yönetici ve üretim müdürü değiştirir (karar 3); "Sorarak geç"te operatör
   // kartsız başlatmayı gerekçeyle yapar (karar 4); otomatik istek kapalıyken başlatma istek açmaz (B10). Varsayılan bugünkü davranıştır.
   test('4213: terminal kuralları; kartsız başlatma "Sorarak geç" ve otomatik malzeme isteği kapalı', async () => {
+    await malzemeYokSatiri('durdur');
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`T4213-${sira}`]))!.id;
@@ -3659,5 +3666,6 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       if (deger(son, KARTSIZ) !== 'durdur') await yaz('yonetici', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
       if (deger(son, OTOMATIK) !== true) await yaz('yonetici', OTOMATIK, true, false);
     }
+    await malzemeYokSatiri(null);
   });
 });
