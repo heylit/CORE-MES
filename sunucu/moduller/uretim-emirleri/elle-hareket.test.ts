@@ -824,6 +824,10 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(await akisNotru(saglam.id), 'ORN- yanlış emre girilmiş', 'asıl satır nötr nedeniyle');
     const fark = (await sayimlar(a1)).find((x) => x.duzeltme)!;
     assert.equal(await akisNotru(fark.id), null, 'düzeltme satırı notr işareti taşımaz');
+    // Nötr birleşmesi kimliği "tek harf + sayı" diye çözer (sorgular/uretim-akisi/sorgular.ts): her kol bu biçimde kalmalı.
+    const kimlikler = (await o().vt.tx((db) => uretimAkisiKayitlari(db, { bas: once(48), bit: null, imlec: null, sinir: 5000 }))).map((k) => k.id);
+    assert.ok(kimlikler.length > 0);
+    assert.deepEqual(kimlikler.filter((k) => !/^[a-z]\d+$/.test(k)), [], 'akış kaynak kimlikleri tek harf ve sayı');
   });
 
   test('4401 D1 nötrle hurda: hurda sayacı ve fire olayı -n, etkin nedenle; akışta notr', async () => {
@@ -853,6 +857,8 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const eksiBir = await kopya(iki.saglam.id, -1, true, 'terminal');
     const terminal = await notrle(iki.id, eksiBir, {}, 'uretimmuduru');
     assert.deepEqual([terminal.durum, terminal.govde.mesaj], [409, DUZELT_DUZELTME], 'terminal -1 sayım düzeltmesidir, nötrlenmez');
+    const bilgi = await istek<{ engel: string | null }>('uretimmuduru', 'GET', `/adimli-emirler/elle-duzeltme/${String(eksiBir)}`);
+    assert.deepEqual([bilgi.durum, bilgi.govde.engel], [200, DUZELT_DUZELTME], 'bilgi de -1 satırının engelini söyler');
     assert.equal((await duzeltmeSatirlari(id)).length, 0);
     assert.equal((await duzeltmeSatirlari(iki.id)).length, 1, 'yalnız ilk nötr yazıldı');
   });
