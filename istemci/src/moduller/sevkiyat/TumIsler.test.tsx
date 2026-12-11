@@ -6,7 +6,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { FirmaAramaCevabi, TumIsSatiri, TumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { FirmaAramaCevabi, SerbestBirakCevabi, TumIsSatiri, TumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { bugun } from './bicim.ts';
 import { GIDIS_CIKMADI } from './tum-isler.ts';
 import { TumIsler } from './TumIsler.tsx';
@@ -40,7 +40,7 @@ const FIRMA = { id: 9, ad: 'Örnek Firma B', kod: 'DENEME-F9', tur: 'musteri', f
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR) {
+function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR, birakis: SerbestBirakCevabi = { kalemIdleri: [50] }) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -49,7 +49,7 @@ function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR) {
     if (istek.yol.startsWith('/sevkiyat/tum-isler?')) return json(200, satirlar);
     if (istek.yol.startsWith('/sevkiyat/firmalar?')) return json(200, { firmalar: [FIRMA] } satisfies FirmaAramaCevabi);
     if (istek.yol === '/sevkiyat/tum-isler/elle') return json(200, { kalemIdleri: [60, 61] });
-    if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [50] });
+    if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, birakis);
     if (istek.yol === '/sevkiyat/isler/6/tetikle') return json(200, SATIRLAR);
     if (istek.yol === '/sevkiyat/bekleyenler/51/ise-cevir') return json(200, { is: { id: 99 }, uyarilar: ['DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.'] });
     if (istek.yol === '/stok/depo-sevk/42/cikis') return json(200, { kalemId: 42, hareketIdler: [9], uyarilar: [] });
@@ -85,6 +85,15 @@ describe('Tüm işler', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Şimdi sevke çıkar' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
     expect(yazmalar(istekler)[1]!.govde).toEqual({ anahtarlar: ['fason:70'], tasima: 'biz', erkenGerekce: 'Son kontrol bitti, emir kapatılmadı' });
+  });
+
+  it('4389: serbest bırakma cevabındaki uyarı (üst kayıt yerine partileri bırakıldı) bildirimde görünür', async () => {
+    const uyari = 'DENEME-UE-11 partilere dağıtılmış; yerine partileri bırakıldı.';
+    sunucuKur(SEVKIYATCI, SATIRLAR, { kalemIdleri: [50, 51], uyarilar: [uyari] });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
+    fireEvent.click(within(satirOf(tablo, 'DENEME-UE-11')).getByRole('button', { name: 'Sevke gönder' }));
+    expect(await screen.findByText(uyari)).toBeTruthy();
   });
 
   it('3429-3 F4: emirsiz satış kalemi sipariş no ve karşılama yoluyla görünür, sevkiyat serbest bırakır', async () => {

@@ -38,7 +38,7 @@ const TUM_ISLER = {
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler, fazla = false) {
+function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler, fazla = false, birakisUyarisi?: string) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -48,7 +48,7 @@ function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleye
     if (istek.yol === `/sevkiyat/planlar/${TARIH}`) return json(200, GUN_PLANI);
     if (istek.yol === '/sevkiyat/bekleyenler') return json(200, { bekleyenler } satisfies BekleyenlerCevabi);
     if (istek.yol.startsWith('/sevkiyat/tum-isler?')) return json(200, TUM_ISLER);
-    if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [51] });
+    if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [51], ...(birakisUyarisi ? { uyarilar: [birakisUyarisi] } : {}) });
     if (istek.yol.endsWith('/ise-cevir')) return json(200, { is: GUN_PLANI.isler[3], ...(fazla ? { uyarilar: ['DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.'] } : {}) });
     if (istek.yol.endsWith('/kaldir')) return json(200, { id: 7 });
     if (istek.yol.endsWith('/bol')) return json(200, { id: 7, yeniId: 13 });
@@ -95,6 +95,15 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     fireEvent.click(within(birakilmamis).getByRole('button', { name: 'Sevkiyata al' }));
     await waitFor(() => expect(yazmalar(istekler).length).toBe(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/sevkiyat/tum-isler/serbest-birak', govde: { anahtarlar: ['urun:21'], tasima: 'biz', erkenGerekce: null } });
+  });
+
+  it('4389: "Sevkiyata al" cevabındaki uyarı bildirimde görünür', async () => {
+    const uyari = 'DENEME-UE-21 partilere dağıtılmış; yerine partileri bırakıldı.';
+    sunucuKur(PLANCI, BEKLEYENLER.bekleyenler, false, uyari);
+    ac();
+    const birakilmamis = await screen.findByRole('region', { name: 'Sevkiyata bırakılmamış' });
+    fireEvent.click(within(birakilmamis).getByRole('button', { name: 'Sevkiyata al' }));
+    expect(await screen.findByText(uyari)).toBeTruthy();
   });
 
   it('fason kaydı firmanın noktasıyla işe çevrilir; gün, yük ve belge no formdan gider', async () => {

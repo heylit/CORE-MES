@@ -874,6 +874,37 @@ export function urunKokKalemi(db: Db, uretimEmriId: number): Promise<BekleyenSat
     `SELECT ${BEKLEYEN_ALANLARI} FROM sevkiyat_bekleyen WHERE kaynak = 'urun' AND uretim_emri_id = $1 AND ust_bekleyen_id IS NULL FOR UPDATE`, [uretimEmriId],
   );
 }
+// 4389: dağıtılan emrin açık ürün kalemleri, taşıma için kilitli (iptal edilen işte kalan geçmiş kayıt sayılmaz, yükü açık kopyadadır).
+export function emrinAcikUrunKalemleri(db: Db, uretimEmriId: number): Promise<KalemSatiri[]> {
+  return db.sorgu<KalemSatiri>(
+    `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
+      WHERE b.kaynak = 'urun' AND b.uretim_emri_id = $1 AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
+      ORDER BY b.id FOR UPDATE OF b`, [uretimEmriId],
+  );
+}
+// 4389: verilenlerden kaldırılmamış ürün kalemi olan emirler (iptal edilen işte kalan geçmiş kayıt sayılmaz; çıkmış kalem sayılır).
+export async function urunKalemliEmirler(db: Db, emirIdleri: readonly number[]): Promise<ReadonlySet<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT b.uretim_emri_id AS id FROM ${KALEM_KAYNAKLARI}
+      WHERE b.kaynak = 'urun' AND b.uretim_emri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`,
+    [[...new Set(emirIdleri)]],
+  );
+  return new Set(satirlar.map((x) => x.id));
+}
+// 4389: kalemin serbest bırakılışı (anı, taşıma, erken çıkış) partinin kök kalemine geçer; yazan "otomatik" ve dağıtan kişidir. İstenen gün
+// boş kalır: parti bitince partinin teslimi yazılır (dağıtımda partinin teslimi henüz yazılmamış olabilir). Partinin kök kalemi varsa
+// dokunulmaz (null döner).
+export async function urunKaleminiPartiyeKopyala(db: Db, kaynakId: number, partiEmirId: number, kisiId: number): Promise<number | null> {
+  return (await db.tek<{ id: number }>(
+    `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih, serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer,
+       son_yazan_zamani, erken_zamani, erken_kisi_id, erken_gerekce)
+     SELECT kaynak, yon, $2, malzeme_no, NULL, NULL, serbest_zamani, tasima, $3, 'otomatik', now(), erken_zamani, erken_kisi_id, erken_gerekce
+       FROM sevkiyat_bekleyen WHERE id = $1 AND kaynak = 'urun'
+     ON CONFLICT (uretim_emri_id) WHERE kaynak = 'urun' AND ust_bekleyen_id IS NULL DO NOTHING
+     RETURNING id`, [kaynakId, partiEmirId, kisiId],
+  ))?.id ?? null;
+}
 // Serbest bırakma ya da erkene çevirme: serbest anı ilk bırakıştır; taşıma ve son yazan her yazımda yenilenir.
 export function serbestYaz(db: Db, id: number, s: SerbestYazisi): Promise<unknown> {
   return db.sorgu(
