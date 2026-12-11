@@ -16,6 +16,7 @@ import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
 import { kaliteDegistir, tersCevir } from './hareket.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz } from './ortak.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import { teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, uretimAdiminiYaz, rezerveDegistir } from './uretim.ts';
@@ -444,6 +445,9 @@ export async function fasonIsindenDonus(
 ): Promise<{ miktar: bigint; hareketId: number; adet: bigint }> {
   const is = await isEmriOzeti(db, d.isEmriId);
   if (!is || is.kaynak?.tur !== 'fason') throw dogrulama('Fason işi bulunamadı.', `${d.alan}.fasonIsi`);
+  // 4394 madde 12: aynı işe iki dönüş (Mal kabul ve Üretim akışı, iki kişi) aynı anda gelirse ikincisi birincinin bitmesini bekler ve
+  // firmada kalanı onun ardından okur: dönen sayaç ve üretim girişi iki kez sayılmaz. Kilit işlem boyudur, iş emri başına.
+  await islemKilidiAl(db, 'stok_fason_donus', d.isEmriId);
   if (d.adet <= 0n || d.adet % 1000n !== 0n) throw dogrulama('Fason işinden dönen sağlam adet sıfırdan büyük tam sayıdır.', `${d.alan}.miktar`);
   const plan = await fasonDonusPlani(db, is.uretimEmriId, d.isEmriId, d.adet);
   if (!plan) throw dogrulama('Fason işinin emri bulunamadı.', `${d.alan}.fasonIsi`);

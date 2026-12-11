@@ -1,4 +1,7 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
+import { yetkiYok } from '#cekirdek/hata.ts';
+import { islemVarMi } from '#cekirdek/yetki.ts';
+import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
 import { rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
@@ -54,6 +57,9 @@ const ESLEME = { biri: STOK_ESLEME_ISLEMLERI } as const;
 // olarak satın almacıya ve planlayıcıya açıktır. Artığı depo keserken kaydeder (stok.cikis; VARSAYIM, yeni işlem yok).
 const KONTROL_OKUMA = { biri: [...OKUMA.biri, 'satin-alma.yaz', 'plan.yaz'] } as const;
 const ACIK_SIPARIS_OKUMA = { biri: ['stok.giris', 'plan.planlama-oku'] } as const;
+// 4394 yetki kartı a: fason dönüşü Üretim akışından da yazılır; dar yetki yalnız fason işine bağlı dönüş satırını yazar (yalnizFasonDonusuMu).
+// Açık sipariş satırlarını bu roller (planlama, üretim müdürü) plan okumasıyla zaten okur.
+const FASON_DONUS_YAZMA = { biri: ['stok.giris', 'stok.fason-donus'] } as const;
 export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/is-kutusu', yetki: OKUMA, cevap: isKutusuCevabi, isle: ({ db, kullanici }) => s.isKutusu(db, kullanici.islemler, kullanici.id) }),
   uc({ yontem: 'GET', yol: '/stok/ozet', yetki: 'oturum', sahiplik: 'yok', cevap: stokOzetiCevabi, isle: ({ db, kullanici }) => s.stokOzeti(db, kullanici.islemler) }),
@@ -118,11 +124,12 @@ export const uclar = [
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/partiler/:id/son-kullanma', yetki: 'stok.skt-onayla', parametre: kimlikParametresi, govde: sktDuzeltGovdesi, cevap: sktDuzeltCevabi, isle: ({ db, kullanici, parametre, govde }) => s.sktDuzelt(db, kullanici.id, parametre.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/partiler/:id/iz', yetki: OKUMA, parametre: kimlikParametresi, cevap: partiIziCevabi, isle: ({ db, parametre }) => s.partiIzi(db, parametre.id) }),
 
-  uc({ yontem: 'GET', yol: '/stok/fason-isleri', yetki: 'stok.giris', sorgu: fasonIsleriSorgusu, cevap: fasonIsleriCevabi, isle: ({ db, sorgu }) => s.fasonIsleri(db, sorgu) }),
+  uc({ yontem: 'GET', yol: '/stok/fason-isleri', yetki: FASON_DONUS_YAZMA, sorgu: fasonIsleriSorgusu, cevap: fasonIsleriCevabi, isle: ({ db, sorgu }) => s.fasonIsleri(db, sorgu) }),
   // 3708: kaynağında muayene (sonraki adım fason) ve kontrolsüz geçişte fason adımı aktarımla kapanır; yetki fason dönüşünü yazanla aynıdır.
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/fason-aktarimi', yetki: 'stok.giris', govde: fasonAktarimGovdesi, cevap: fasonAktarimCevabi, isle: ({ db, kullanici, govde }) => s.fasonAktar(db, kullanici.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/acik-siparis-satirlari', yetki: ACIK_SIPARIS_OKUMA, cevap: acikSiparisSatirlariCevabi, isle: ({ db }) => s.acikSiparisSatirlari(db) }),
-  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/mal-kabul', yetki: 'stok.giris', govde: malKabulGovdesi, cevap: malKabulCevabi, isle: async ({ db, kullanici, govde, denetimEki }) => {
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/mal-kabul', yetki: FASON_DONUS_YAZMA, govde: malKabulGovdesi, cevap: malKabulCevabi, isle: async ({ db, kullanici, govde, denetimEki }) => {
+    if (!islemVarMi(kullanici, 'stok.giris') && !yalnizFasonDonusuMu(govde)) throw yetkiYok(FASON_DONUS_YETKI_DISI);
     s.eksiOnayiDenetle(kullanici, govde);
     const c = await s.malKabulYap(db, kullanici, govde, denetimEki);
     // 3091 a: form taslaktan devam ettiyse taslak aynı işlemde silinir; aynı teslim taslaktan ikinci kez yapılamaz.

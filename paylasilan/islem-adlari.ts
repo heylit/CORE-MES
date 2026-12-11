@@ -248,6 +248,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'stok.harita-yaz': 'Depo haritası ve göz kalemleri',
   'stok.malzeme-ayari': 'Malzemenin stok ayarı',
   'stok.geri-al': 'Stok hareketini geri alma',
+  'stok.fason-donus': 'Fason dönüşünü üretim akışından yazma',
   'stok.eksi-onayla': 'Stoğu eksiye düşürmeyi onaylama',
   'stok.skt-onayla': 'Son kullanma tarihi geçmiş lotu onaylama',
   'stok.sayim-onayla': 'Sayım farkını onaylama',

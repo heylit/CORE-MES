@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
-import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU } from './kurallar.ts';
+import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, FASON_DONUS_YETKI_DISI } from './kurallar.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -360,6 +360,47 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
   const kaliteli = async (konumId: number, emirId: number, kalite: string): Promise<number> => Number((await o().sahip.tek<{ m: string }>(
     `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.konum_id = $1 AND p.uretim_emri_id = $2 AND b.kalite_durumu = $3`, [konumId, emirId, kalite]))!.m);
+
+  // 4394 yetki kartı a, madde 12: fason dönüşü Üretim akışından da yazılır. Dar yetki (`stok.fason-donus`: planlama, üretim müdürü) yalnız
+  // fason işine bağlı, hizmet sipariş satırlı dönüşü yazar; aynı işe eşzamanlı iki dönüş firmada kalanı bir kez sayar (danışma kilidi).
+  test('4394 D4: fason dönüşü yetkisi yalnız fason dönüşünü yazar; eşzamanlı iki dönüş tek sayılır', async () => {
+    await kisiEkle('uretimmuduru', 'uretim_muduru');
+    const f = await fasonFirmaKur(false);
+    const e = await fasonluEmir(f.firmaId);
+    const gidis = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 9 });
+    assert.deepEqual([gidis.durum, gidis.govde.tasinamayan ?? 0], [200, 0], JSON.stringify(gidis.govde));
+    const sip = await hizmetSiparisi(f.firmaId);
+    const krn = await karantina();
+    const satir = (adet: number, fasonlu = true) => ({
+      malzemeId: urunNo, miktar: String(adet), siparisSatirId: sip.siparisSatirId, konumId: krn, ...(fasonlu ? { fasonIsi: { isEmriId: e.fasonIsEmriId } } : {}),
+    });
+    const kabul = (ad: string, govde: unknown) => istek<{ kod?: string; mesaj?: string }>(ad, 'POST', '/stok/mal-kabul', govde);
+    // Yetkisiz ve kapsam dışı: operatör 403; dar yetkiyle fasonsuz satır, satırlardan biri fasonsuz ve taslak silme 403; hiçbiri yazmaz.
+    assert.equal((await kabul('operator', { tur: 'satin_alma', satirlar: [satir(1)] })).durum, 403);
+    for (const govde of [
+      { tur: 'satin_alma', satirlar: [satir(1, false)] },
+      { tur: 'satin_alma', satirlar: [satir(1), satir(1, false)] },
+      { tur: 'satin_alma', satirlar: [satir(1)], taslakSil: true },
+    ]) {
+      const r = await kabul('planlama_proje', govde);
+      assert.deepEqual([r.durum, r.govde.mesaj], [403, FASON_DONUS_YETKI_DISI], JSON.stringify(govde));
+    }
+    const donen = async () => (await o().sahip.tek<{ n: number }>(
+      "SELECT COALESCE(sum(adet), 0)::int AS n FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'donus'", [e.fasonIsEmriId]))!.n;
+    assert.equal(await donen(), 0, 'reddedilen istek dönüş yazmaz');
+    // Dar yetki dönüş satırını görür (fason işleri) ve yazar.
+    assert.equal((await istek('uretimmuduru', 'GET', `/stok/fason-isleri?isEmriId=${String(e.fasonIsEmriId)}`)).durum, 200);
+    assert.equal((await istek('operator', 'GET', `/stok/fason-isleri?isEmriId=${String(e.fasonIsEmriId)}`)).durum, 403);
+    const ilk = await kabul('planlama_proje', { tur: 'satin_alma', satirlar: [satir(2)] });
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.equal(await donen(), 2);
+    // Kalan 7: iki kişi aynı anda 7 yazar; biri yazar, öteki firmada kalanı onun ardından okur ve "hepsi döndü" alır.
+    const iki = await Promise.all([kabul('planlama_proje', { tur: 'satin_alma', satirlar: [satir(7)] }), kabul('uretimmuduru', { tur: 'satin_alma', satirlar: [satir(7)] })]);
+    assert.deepEqual(iki.map((r) => r.durum).sort(), [200, 400], JSON.stringify(iki.map((r) => r.govde)));
+    assert.equal(iki.find((r) => r.durum === 400)?.govde.mesaj, FASON_DONUS_HEPSI_DONDU);
+    assert.equal(await donen(), 9, 'dönen sayaç gidenden fazla olmaz');
+    assert.equal(await bakiye('k.id', krn, e.id), 9, 'karantinaya dokuz adet girer, iki kez değil');
+  });
 
   // 960, 962 a: Tüm işlerden bırakılan fason adımında gidişi depo çıkışı yazar; parça istasyondan firmanın fason konumuna geçer (Yolda'da
   // kalmaz). Dönüş kalemi gidiş çıkınca hazırdır; mal kabul satırı onu dönen adetle kapatır.
