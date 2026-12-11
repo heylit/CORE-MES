@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Perm } from '../cekirdek/tipler.ts';
 import { IS_TURLERI } from '../hazirlik/kurallar.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
-import { durusOnerisi, durusSorulur, EYLEMLER, eylemGorunur, gorunenEylemler, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
+import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, EYLEMLER, eylemGorunur, gorunenEylemler, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
 import { durumDugmeleri, durusOnerileri, isSekmeleri, mobilGorunumler } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -70,6 +70,17 @@ describe('tezgâh şeridinden N düş (4399)', () => {
 });
 
 describe('tezgâh duruşu sorusu (4398)', () => {
+  it('D2 amir çağrısı: tablette, otomatik çağrı açıkken, açık çağrı yokken ve bu duruş için ilk kez açılır', () => {
+    const g = { onizleme: false, otomatik: true, acikCagri: false, tablet: true, anahtar: 'ORN-M-1|t1', acilmislar: [null, undefined] };
+    expect(tezgahCagrisiAcilir(g)).toBe(true);
+    expect(tezgahCagrisiAcilir({ ...g, acilmislar: ['ORN-M-1|t0', null] })).toBe(true);
+    expect(tezgahCagrisiAcilir({ ...g, acilmislar: ['ORN-M-1|t1', null] })).toBe(false);
+    expect(tezgahCagrisiAcilir({ ...g, acilmislar: [null, 'ORN-M-1|t1'] })).toBe(false);
+    expect(tezgahCagrisiAcilir({ ...g, onizleme: true })).toBe(false);
+    expect(tezgahCagrisiAcilir({ ...g, otomatik: false })).toBe(false);
+    expect(tezgahCagrisiAcilir({ ...g, acikCagri: true })).toBe(false);
+    expect(tezgahCagrisiAcilir({ ...g, tablet: false })).toBe(false);
+  });
   it('alarmda öneri D-02; molayı ve son nedeni ezer, takvimdeki planlı duruş, kalite ve takım önüne geçer; alarmsız terminalin ilk önerisi', () => {
     const mola = { code: 'D-08', why: 'Mola saati' };
     const son = { code: 'D-06', why: 'Son duruş nedeni' };

@@ -108,6 +108,7 @@ function yerelAyarKur(): void {
   yaz('theme', 'dark');
   yaz('station', 'CNC-1');
   yaz('machine', 'CNC-1-M2');
+  yaz('tezgahCagrisi:IST-1', 'ORN-T01|2026-04-10T09:00:00.000Z');
   yaz('cihaz', '0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b');
   yaz('opName', 'Ali Veli');
   yaz('lastUser', '1');
@@ -156,6 +157,8 @@ describe('Arkon çıkışında yerel veri temizliği', () => {
     // 3392 a: cihazın makine bağı ve kimliği kişi değişince kalır.
     expect(ls('machine')).toBe('CNC-1-M2');
     expect(ls('cihaz')).toBe('0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b');
+    // 4398 D2: tezgâh duruşunun amir çağrısı makinenindir; vardiya değişip kişi çıkınca aynı duruş için ikinci çağrı açılmaz.
+    expect(ls('tezgahCagrisi:IST-1')).toBe('ORN-T01|2026-04-10T09:00:00.000Z');
   });
 
   it('aynı kişi yeniden girince kuyruktaki kayıt temizlikten sağ çıkmış belgeyle sunucuya gider', async () => {

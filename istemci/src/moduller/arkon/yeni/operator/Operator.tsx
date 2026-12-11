@@ -90,7 +90,7 @@ import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
 } from './Cark.tsx';
 import { SiraOnizleme } from './SiraOnizleme.tsx';
-import { durusOnerisi, durusSorulur, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
+import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
   CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIstegi,
@@ -1014,6 +1014,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   /* üretim kayıtları: durum değişimi ve sayımlar (OEE, vardiya özeti); her kaynaktan gelen değişiklik yakalanır */
   const autoCallT = useRef<ReturnType<typeof setTimeout>>();
+  // 4398 D2: tezgâh duruşu için son amir çağrısının anahtarı (tezgâh + duruş başı); aynı duruşta ikinci çağrı açılmaz.
+  const tezgahCagrisi = useRef<string | null>(null);
   const autoRef = useRef({ state: false, cnt: false });
   const scrapWhy = useRef<string | null>(null);
   const [hataliGidiyor, hataliGidiyorYaz] = useState(false);
@@ -1815,6 +1817,19 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           return true;
         },
         degistir: () => ovYaz('reason'),
+        // D2: terminal durmuşken tezgâh çalışıyorsa Sürdür, terminalin Yeniden Başlat yoludur (izin, kişi kartı, ilk parça uyarısı onun).
+        ...(o.state === 'stopped' && uretir && !smartesIs ? { surdur: () => { act('restart'); } } : null),
+        // D2: soru 15 dk cevapsız kalırsa istasyon tabletinden bir kez vardiya amiri çağrılır; kurum otomatik çağrıyı kapattıysa,
+        // açık çağrı varsa ya da bu duruş için çağrı açıldıysa (yenilemeden sonra da) açılmaz.
+        cagir: (anahtar, dk) => {
+          const acilmislar = [tezgahCagrisi.current, yerel.oku<string>(`tezgahCagrisi:${MACHINE}`)];
+          if (!tezgahCagrisiAcilir({ onizleme: pv, otomatik: POLICY.autoCall, acikCagri: call !== null, tablet: istasyonTableti(), anahtar, acilmislar })) return;
+          const amir = CAGRI_EKIPLERI.find((c) => c.k === 'amir');
+          if (!amir) return;
+          tezgahCagrisi.current = anahtar;
+          yerel.yaz(`tezgahCagrisi:${MACHINE}`, anahtar);
+          startCall(amir, `Otomatik · Tezgâh ${String(dk)} dk duruyor, neden girilmedi`);
+        },
       }} />
   );
   const simdiSeridi = (mobil: boolean) => {

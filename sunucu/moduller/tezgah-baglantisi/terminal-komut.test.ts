@@ -435,15 +435,15 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await okuma('bekliyor', '09:15:58');
     assert.equal((await seritAl('09:15:59')).durus, null, 'eşik (5 dk) altı');
     await okuma('bekliyor', '09:15:59');
-    assert.deepEqual((await seritAl('09:16:00')).durus, { sn: 300, alarmli: false });
+    assert.deepEqual((await seritAl('09:16:00')).durus, { sn: 300, alarmli: false, basladi: '2026-04-10T09:11:00.000Z' });
     await okuma('bekliyor', '09:16:09', 'ORN-ILETI 3');
-    assert.deepEqual((await seritAl('09:16:10')).durus, { sn: 310, alarmli: true }, 'dururken açık ileti');
+    assert.deepEqual((await seritAl('09:16:10')).durus, { sn: 310, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'dururken açık ileti');
     // Duruş içinde alarm: süre aynı duruş başından, alarmlı.
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:16:30'), 'alarm', sayac));
     await okuma('alarm', '09:17:30');
-    assert.deepEqual((await seritAl('09:17:31')).durus, { sn: 391, alarmli: true }, 'alarm durumu, iletisiz (Test tur 1)');
+    assert.deepEqual((await seritAl('09:17:31')).durus, { sn: 391, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'alarm durumu, iletisiz (Test tur 1)');
     await okuma('alarm', '09:17:59', 'ORN-ILETI 2');
-    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true });
+    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' });
     assert.equal((await seritAl('09:30:00')).durus, null, 'eski okuma');
     await o().sahip.sorgu(
       `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
@@ -453,7 +453,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     assert.equal(smartes.durus, null, 'SmartES makinesi (Risk k1)');
     assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
     // CORE'da durmuş işte süre döner; neden girilmiş mi kararı terminalindir (nedensiz durmuşsa yalnız neden ekler; Risk kod bakışı).
-    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true }, 'CORE\'da durmuş iş');
+    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'CORE\'da durmuş iş');
     assert.equal((await komut('yonetici', 'ORN-T01', 'devam')).statusCode, 200);
     // Tezgâh yeniden çalışınca soru kalkar.
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:18:30'), 'calisiyor', sayac));

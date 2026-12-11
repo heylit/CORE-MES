@@ -14,7 +14,8 @@ const KALAN_ANAHTARLAR: ReadonlySet<string> = new Set([
   'server', 'theme', 'station', 'machine', 'cihaz', 'lite', 'feat', 'scale', 'cihazKipi',
   'readCfg', 'pvStation', 'labOpen', 'setTab', 'planTab', 'maintTab', 'repRange', 'prepGrup', 'prepSuzAcik', 'planWc', 'boardWc',
 ]);
-const KALAN_ONEKLER: readonly string[] = ['bal:', 'lastState:'];
+// tezgahCagrisi: tezgâh duruşu başına açılan amir çağrısı (4398 D2) makinenindir; kişi değişince aynı duruş yeniden çağrılmaz.
+const KALAN_ONEKLER: readonly string[] = ['bal:', 'lastState:', 'tezgahCagrisi:'];
 
 /** `arkon:` önekli anahtardan (öneksiz ad) silinmesi gerekip gerekmediği; bilinmeyen yeni anahtar silinir. */
 export const anahtarSilinir = (ad: string): boolean => !KALAN_ANAHTARLAR.has(ad) && !KALAN_ONEKLER.some((o) => ad.startsWith(o));
