@@ -624,6 +624,8 @@
 .tc-ay2-takip-uretim { display: grid; gap: 0; }
 .tc-ay2-takip-uretim small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ay2-takip-tek { white-space: nowrap; }
+/* 4386: kişi simgesi adla aynı satırda. */
+.tc-ay2-takip-kisi { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
 .tc-ay2-takip-kutu-alan { display: inline-grid; place-items: center; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); cursor: pointer; }
 @container (max-width: 560px) {
   .tc-ay2-takip-toplu { position: sticky; inset-block: auto 0; order: 99; border-color: var(--sig); background: var(--panel-solid); flex-wrap: nowrap; padding-inline: var(--b-2); }

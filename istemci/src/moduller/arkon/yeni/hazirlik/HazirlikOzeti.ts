@@ -85,11 +85,13 @@ export type SutunAnahtari =
   | 'rota' | 'cizim' | 'makine' | 'kisi' | 'planBas' | 'malzeme' | 'fason' | 'nc' | 'takim' | 'aparat' | 'olcu' | 'ilkParca' | 'kontrolPlani'
   | 'talimat' | 'paket' | 'uretim' | OzelSutun;
 export interface SutunSecenegi { anahtar: SutunAnahtari; baslik: string; grup: SutunGrubu; varsayilan: boolean }
+// 4386: işin ayrıntısı (makine, kişi, adet) emirden hemen sonra gelir ki 1280'de yana kaydırmadan görünsün; hazırlık maddeleri ardından.
 export const SUTUNLAR: readonly SutunSecenegi[] = [
-  { anahtar: 'rota', baslik: 'Rota', grup: 'Rota', varsayilan: true },
-  { anahtar: 'cizim', baslik: 'Çizim rev', grup: 'Rota', varsayilan: true },
   { anahtar: 'makine', baslik: 'Makine', grup: 'Plan', varsayilan: true },
   { anahtar: 'kisi', baslik: 'Kişi', grup: 'Plan', varsayilan: true },
+  { anahtar: 'uretim', baslik: 'Üretim', grup: 'Terminal', varsayilan: true },
+  { anahtar: 'rota', baslik: 'Rota', grup: 'Rota', varsayilan: true },
+  { anahtar: 'cizim', baslik: 'Çizim rev', grup: 'Rota', varsayilan: true },
   { anahtar: 'planBas', baslik: 'Plan başlangıcı', grup: 'Plan', varsayilan: false },
   { anahtar: 'malzeme', baslik: 'Girdi stoğu', grup: 'Malzeme', varsayilan: true },
   { anahtar: 'fason', baslik: 'Fason', grup: 'Malzeme', varsayilan: false },
@@ -101,7 +103,6 @@ export const SUTUNLAR: readonly SutunSecenegi[] = [
   { anahtar: 'kontrolPlani', baslik: 'Kontrol planı', grup: 'Kalite', varsayilan: true },
   { anahtar: 'talimat', baslik: 'Talimat', grup: 'Terminal', varsayilan: true },
   { anahtar: 'paket', baslik: 'Paket', grup: 'Terminal', varsayilan: true },
-  { anahtar: 'uretim', baslik: 'Üretim', grup: 'Terminal', varsayilan: true },
   ...OZEL_MADDELER.map((m): SutunSecenegi => ({ anahtar: ozelSutun(m), baslik: OZEL[m].baslik, grup: OZEL[m].grup, varsayilan: false })),
 ];
 const SUTUN_ANAHTARLARI = new Set<string>(SUTUNLAR.map((s) => s.anahtar));
@@ -145,3 +146,62 @@ export function ilkParcaDurumu(p: { tmi?: unknown }, karar: 'onay' | 'ret' | nul
 const ILK_PARCA_AGIRLIK: Readonly<Record<Exclude<IlkParcaDurumu, null>, number>> = { ret: 3, bekliyor: 2, onay: 1 };
 export const enKotuIlkParca = (l: readonly IlkParcaDurumu[]): IlkParcaDurumu =>
   l.reduce<IlkParcaDurumu>((a, b) => (b !== null && (a === null || ILK_PARCA_AGIRLIK[b] > ILK_PARCA_AGIRLIK[a]) ? b : a), null);
+
+// 4386: makinenin adı. Sunucu planın makinesini pakete `mc` diye yazar; yoksa istasyonun adı, o da yoksa kod.
+interface TesisAdlari { sts: readonly { id: string; name: string }[]; mcs: readonly { id: string; name: string }[] }
+export interface MakineEtiketi { ad: string | null; kod: string }
+export function makineEtiketi(p: { machine?: string | null; mc?: string | null }, tesis: TesisAdlari): MakineEtiketi {
+  const mc = p.mc ? tesis.mcs.find((m) => m.id === p.mc) : undefined;
+  if (mc?.name) return { ad: mc.name, kod: mc.id };
+  const st = p.machine ? tesis.sts.find((s) => s.id === p.machine) : undefined;
+  if (st?.name) return { ad: st.name, kod: st.id };
+  return { ad: null, kod: p.mc || p.machine || '' };
+}
+export const makineMetni = (m: MakineEtiketi): string => (m.ad ? `${m.ad} ${m.kod}`.trim() : m.kod);
+
+// 4386: terminalde paketin son hareketini yazan kişi (durum kaydı). Aynı pakette en geç kayıt kazanır. Yeni kayıtlar öncekine eklenir
+// (ekran yalnız son okumadan sonrakileri ister); hiçbir paket değişmezse önceki harita aynen döner, tablo yeniden çizilmez.
+export interface SonKisi { ad: string; at: number }
+export function sonKisiler(
+  kayitlar: readonly { pkgId?: string | null; userName?: string | null; at: number }[], onceki: ReadonlyMap<string, SonKisi> = new Map(),
+): ReadonlyMap<string, SonKisi> {
+  let m: Map<string, SonKisi> | null = null;
+  for (const k of kayitlar) {
+    if (!k.pkgId || !k.userName) continue;
+    const o = (m ?? onceki).get(k.pkgId);
+    if (o && k.at <= o.at) continue;
+    m ??= new Map(onceki);
+    m.set(k.pkgId, { ad: k.userName, at: k.at });
+  }
+  return m ?? onceki;
+}
+// Açılışta son 14 gün; sonra yalnız son okumadan bu yana (saat farkı ve geç yazılan kayıt için 5 dk geri payla; aynı kayıt yeniden
+// gelirse etkisizdir).
+export function sonKisiSorgusu(sonOkuma: number | null, simdi: number): { from: number; limit: number } {
+  return sonOkuma === null ? { from: simdi - 14 * 864e5, limit: 20000 } : { from: sonOkuma - 5 * 60_000, limit: 2000 };
+}
+// Kişi sırası: canlı plandaki kişi, işin atandığı kişi (iş emri ya da saha ataması; sunucu tmi.yer'e adıyla yazar), terminalde son
+// hareketi yazan kişi. Hiçbiri yoksa null.
+export type KisiBilgisi = { ad: string; kaynak: 'plan' | 'atama' } | { ad: string; kaynak: 'terminal'; at: number } | null;
+export function kisiBilgisi(p: { tmi?: unknown }, plan: Pick<PlanBilgisi, 'kisi'>, son: SonKisi | undefined): KisiBilgisi {
+  if (plan.kisi) return { ad: plan.kisi, kaynak: 'plan' };
+  const yer = (p.tmi as { yer?: { tur?: unknown; ad?: unknown } | null } | null | undefined)?.yer;
+  if (yer?.tur === 'kisi' && typeof yer.ad === 'string' && yer.ad) return { ad: yer.ad, kaynak: 'atama' };
+  return son ? { ad: son.ad, kaynak: 'terminal', at: son.at } : null;
+}
+
+// 4386: emrin adedi ve biten adet. Adet paketlerin hedefidir (CORE emrinde her operasyon aynı hedefi taşır; farklıysa en büyüğü).
+// Biten: son paketli operasyonun sağlamı (parça son operasyondan geçince biter); önceki operasyonlar sayılmaz. Hiçbir operasyonda
+// sonuç yoksa null (sıfır uydurulmaz); başka operasyon başladıysa ve sonuncusu başlamadıysa 0. Satırlar rota sırasındadır.
+export interface EmirAdedi { hedef: number | null; biten: number | null; hurda: number }
+export function emirAdedi(oplar: readonly { paket: { target?: number | null } | null; sonuc: { good: number; scrap: number } | null }[]): EmirAdedi {
+  const paketli = oplar.filter((x) => x.paket);
+  const hedefler = paketli.flatMap((x) => (typeof x.paket!.target === 'number' && x.paket!.target > 0 ? [x.paket!.target] : []));
+  const son = paketli[paketli.length - 1];
+  const sonucVar = paketli.some((x) => x.sonuc);
+  return {
+    hedef: hedefler.length ? Math.max(...hedefler) : null,
+    biten: !sonucVar ? null : son?.sonuc ? son.sonuc.good : 0,
+    hurda: paketli.reduce((a, x) => a + (x.sonuc?.scrap ?? 0), 0),
+  };
+}
