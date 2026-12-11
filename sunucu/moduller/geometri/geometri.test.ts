@@ -251,8 +251,9 @@ describe('geometri: model listesi, analiz kuyruğu ve ayrı hesap süreci (gerç
     const a = await analiz(s.revizyonId);
     assert.equal(a.durum, 'bitti', 'öksüz iş kuyruğa döner ve aynı turda yeniden hesaplanır');
     assert.equal(a.is?.denemeSayisi, 2);
-    assert.equal(isler.length, 1);
+    assert.deepEqual(isler.map((i) => i.ad), ['geometri-hesap', 'geometri-imza']);
     assert.equal(await isiBirKezCalistir(o().vt, isler[0]!), 'tamam');
+    assert.equal(await isiBirKezCalistir(o().vt, isler[1]!), 'tamam');
   });
 
   test('G-A7 eski bağlantı: yeni revizyon yayınlanınca eski revizyon aynı belgenin yayındaki revizyonunu verir; arşivde null; işlemsiz 403', async () => {
