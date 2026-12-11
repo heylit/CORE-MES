@@ -177,6 +177,18 @@ describe('4404 malzeme akışı teslim zinciri (gerçek PostgreSQL)', () => {
     assert.equal((await akis(999999)).durum, 404);
   });
 
+  test('kasa kasa: aynı lotun iki gönderimi iki teslim, iki malzeme etiketi; ikisi de Basılacaklar\'da', async () => {
+    const k = await kur();
+    const { e } = await k.emirAc();
+    const r = await kartAc(e, (await malKabul(k.hm)).lot_no);
+    const [birinci, ikinci] = [await gonder(k, r, k.a.id, null), await gonder(k, r, k.a.id, null)];
+    assert.notEqual(birinci.no, ikinci.no);
+    assert.deepEqual((await zincir(r)).teslimler.map((t) => [t.id, Number(t.miktar)]), [[birinci.id, 2], [ikinci.id, 2]]);
+    const b = await istek<{ bekleyenler: { tur: string; id: number }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    assert.deepEqual(b.govde.bekleyenler.filter((x) => x.tur === 'teslim' && [birinci.id, ikinci.id].includes(x.id)).map((x) => x.id).sort((x, y) => x - y), [birinci.id, ikinci.id]);
+  });
+
   test('sınır: ilk TESLIM_ZINCIRI_SINIRI satır ve sınırda işareti', async () => {
     const k = await kur();
     const { e } = await k.emirAc();

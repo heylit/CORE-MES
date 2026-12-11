@@ -167,6 +167,8 @@ describe('stok: kapanış maddeleri (gerçek PostgreSQL)', () => {
     await kartAc(e2, sertifikali);
     const k = await kartAc(e2, sertifikasiz);
     assert.deepEqual(await iz(e1), { durum: 'tamam', ayrinti: '1 refakat kartında lot ve sertifika no dolu' });
+    // 4404 k2: refakat kartı kâğıdı basılmaz (sahada malzeme etiketi dolaşır); izlenebilirlik baskıya bakmaz, kâğıtsız kart tamamdır.
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM etiket_merkezi_baski'))?.n, 0);
     assert.deepEqual(await iz(e2), { durum: 'eksik', ayrinti: 'sertifika no yok: 1 (toplam 2 kart)' });
     assert.deepEqual(await iz(e3), { durum: 'eksik', ayrinti: 'Refakat kartı yok' });
     assert.deepEqual(await iz(e4), { durum: 'gerekmez', ayrinti: 'Stoklu malzeme yok' });
