@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CanliyaAlOnizlemesiCevabi, KilitCakismasiAyrintisi } from '#paylasilan/sozlesme/plan.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
@@ -65,10 +66,13 @@ export function useGondermeOnizlemesi(a: { calisma: PlanlamaCalismasi | null; ko
 export type Ihlal = CanliyaAlOnizlemesiCevabi['ihlaller'][number];
 const GUN = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'] as const;
 const iki = (n: number) => String(n).padStart(2, '0');
-// "25.11 Çar 08:20": Kokpit saatiyle (saatYaz) aynı biçim; gün adı ve tarih her saatin yanında yazılır.
+// "25.11 Çar 08:20": Kokpit saatiyle (saatYaz) aynı biçim; gün adı ve tarih her saatin yanında yazılır. Tesis saatidir: tarayıcının saat
+// dilimi sunucunun yazdığı saatten farklı gün ya da saat göstermesin (4379).
 export function gunSaat(iso: string | null | undefined): string {
-  const d = iso ? new Date(iso) : null;
-  return d === null || Number.isNaN(d.getTime()) ? '—' : `${iki(d.getDate())}.${iki(d.getMonth() + 1)} ${GUN[d.getDay()]!} ${iki(d.getHours())}:${iki(d.getMinutes())}`;
+  const an = iso ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(an)) return '—';
+  const [y, a, g, s, d] = tesisSaati(an).split(/[- :]/).map(Number) as [number, number, number, number, number];
+  return `${iki(g)}.${iki(a)} ${GUN[new Date(Date.UTC(y, a - 1, g)).getUTCDay()]!} ${iki(s)}:${iki(d)}`;
 }
 export const adimAdi = (x: { opNo: number }): string => `OP ${String(x.opNo)}`;
 export const sureMetni = (dk: number): string => {

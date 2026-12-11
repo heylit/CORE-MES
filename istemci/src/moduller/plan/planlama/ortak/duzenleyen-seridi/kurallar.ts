@@ -1,4 +1,5 @@
 import type { DuzenleyenCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
 // 2311 S1, 2311-1 b: birden çok planlayıcı aynı çalışmayı yazar; canlıya almadan önce sözlü haber kuralı. Şerit, çalışmayı son DUZENLIYOR_DK
 // dakikada başka biri yazdıysa onu gösterir. Bu, açık oturum değil son yazmadır: kişi sayfayı açıp yazmıyorsa görünmez.
@@ -16,7 +17,8 @@ export function duzenleyen(c: DuzenleyenCevabi | null, benId: number, benimSurum
   return { kisi: c.kisi ?? 'Başka bir kişi', zaman, eski: benimSurum !== null && c.surum !== null && c.surum !== benimSurum };
 }
 
-const saat = (t: number): string => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+// Tesis saati (4379): tarayıcının saat dilimi başka olsa da son değişiklik atölyenin saatiyle yazılır.
+const saat = (t: number): string => tesisSaati(t).slice(11);
 export function duzenleyenMetni(d: Duzenleyen): string {
   const bas = `Şu an ${d.kisi} bu planı düzenliyor (son değişiklik ${saat(d.zaman)}).`;
   return d.eski

@@ -1,3 +1,4 @@
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
   degisenIs, donemAraligi, donemEtiketi, donemKumesi, donemYaz, nabizFarki, nabizOlc, nabizReferansi, nabizTarihcesi, saatYazi,
@@ -61,8 +62,9 @@ export function egriNoktalari(l: number[]): { noktalar: string; son: number } {
 
 // Şu anki planı referans al (nb-sabitle): ölçü, kısa iş kaydı [tezgâh, başlangıç, bitiş, ayar] ve sipariş [bitiş, gecikme].
 export function sabitReferans(p: OkunanPlan, cur: Record<string, number | null>, an: Date) {
-  const iki = (x: number) => String(x).padStart(2, '0');
-  const ad = `${iki(an.getDate())}.${iki(an.getMonth() + 1)} ${iki(an.getHours())}:${iki(an.getMinutes())}`;
+  // Ad tesis saatiyle (4379): "11.12 08:20".
+  const [, a, g, s, d] = tesisSaati(an).split(/[- :]/) as [string, string, string, string, string];
+  const ad = `${g}.${a} ${s}:${d}`;
   const ops: Record<string, [string, number, number, number]> = {};
   for (const [id, r] of Object.entries(p.ops)) if (Number.isFinite(r.S)) ops[id] = [r.m, Math.round(r.S * 4) / 4, Math.round(r.C * 4) / 4, r.su];
   const J: Record<string, [number | null, number | null]> = {};
