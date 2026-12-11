@@ -525,7 +525,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     }
     const d = duzenSutunlari.find((y) => y.anahtar === x.anahtar);
     if (d === undefined) return x;
-    return { ...x, bossaGizle: false, kartta: girisKipi ? true : x.kartta, hucre: (r) => {
+    // 4394 D3: Adım hücresi fason/dış kontrol satırında ipucu ve düğme taşır; kartta etiketin altında tam satır (dar ekranda sıkışmaz).
+    return { ...x, bossaGizle: false, kartta: girisKipi ? true : x.kartta, kartTamSatir: x.anahtar === 'adim' ? true : x.kartTamSatir, hucre: (r) => {
       const t = taslakBul(r.id);
       if (t === undefined) return x.hucre(r);
       if (t.duzelt !== undefined) {
