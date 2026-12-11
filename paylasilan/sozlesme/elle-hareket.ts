@@ -41,7 +41,7 @@ export const elleHareketCevabi = z.object({ hareketId: z.number().int(), uyari: 
 // 4394: emrin adedi (partide partinin) ve sipariş satırı (yalnız sipariş okuyabilene; siparişsiz emirde ve yetkisizde null; miktar sipariş biriminde);
 // adımın girenı (elle girişin aşım sınırı) ve girileni (sağlam + karar bekleyen + hurda). Kalan = giren - girilen.
 // Tablodaki taslak satırın seçenekleri, giriş yetkisiyle tek okumada: açık emirler ve yalnız elle girilebilir adımları (başlamamış,
-// istasyonlu, fason olmayan) ve makineleri, etkin kişiler (üreten) ve etkin hurda nedenleri. Kişi ve neden listesi için ayrı okuma yetkisi istenmez.
+// istasyonlu, fason olmayan; 4394 D3: bitmemiş fason ve dış kontrol adımı da, türüyle) ve makineleri, etkin kişiler (üreten) ve etkin hurda nedenleri. Kişi ve neden listesi için ayrı okuma yetkisi istenmez.
 export const elleHareketSecenekleriCevabi = z.object({
   emirler: z.array(z.object({
     id: KIMLIK, no: z.string(), parca: z.string().nullable(), adet: z.number().int(),
@@ -52,6 +52,9 @@ export const elleHareketSecenekleriCevabi = z.object({
     adimlar: z.array(z.object({
       id: KIMLIK, opNo: z.number().int(), ad: z.string(), makineId: KIMLIK.nullable(), makineler: z.array(adli.extend({ kod: z.string() })), operatorIdleri: z.array(KIMLIK),
       giren: z.number().int(), girilen: z.number().int(),
+      // 4394 D3: fason ve dış kontrol adımı da listelenir; elle sayılmaz (komut 409), satır işini gösterir. fason: yalnız fason adımda.
+      tur: z.enum(['uretim', 'fason', 'dis-kontrol']),
+      fason: z.object({ gonderilebilir: z.number().int(), gonderilen: z.number().int(), donen: z.number().int() }).nullable(),
     })),
   })),
   // operatorler: üretim yapan kişiler (Arkon operatörü); 4270.

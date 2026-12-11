@@ -2841,6 +2841,16 @@ export async function fasonGonderimleri(db: Db, isler: readonly { isEmriId: numb
   }
   return sonuc;
 }
+// 4394 D3: Üretim akışındaki fason satırının sayaçları (gidişle aynı hesap, fasonGonderimleri) ve dönen sağlam. Kilit almaz.
+export async function fasonSayaclari(
+  db: Db, isler: readonly { isEmriId: number; uretimEmriId: number; adet: number }[],
+): Promise<Map<number, { gonderilebilir: number; gonderilen: number; donen: number }>> {
+  const gonderim = await fasonGonderimleri(db, isler);
+  const hareketler = await s.fasonHareketleriGetir(db, isler.map((x) => x.isEmriId));
+  return new Map([...gonderim].map(([id, g]) => [id, {
+    gonderilebilir: g.gonderilebilir, gonderilen: g.gonderilen, donen: fasonOzeti(hareketler.filter((h) => h.isEmriId === id)).donenSaglam,
+  }]));
+}
 // Fason iş emri belgesi (FİE, 960): depo çıkışında basılır, kabul penceresi aynı belgeyle açılır. Şartname kütüphanesi ve emre
 // dondurulmuş resim revizyonu henüz yok; ikisi de null gelir, sıfır ya da güncel revizyon yazılmaz. Fason olmayan adımda null.
 export interface FasonIsEmriBelgesi {
