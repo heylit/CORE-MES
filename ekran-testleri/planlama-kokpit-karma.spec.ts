@@ -1,7 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Kart 4395: Kokpit Tezgâhlar'ın Tablo · Kanban modu. Her tezgâh ortak tablonun satırı, son sütun işlerin kart şeridi. 1280'de bütün
+// Kart 4395: Kokpit Tezgâhlar'ın Tablo · Kanban ve Tablo · Gantt modu. Her tezgâh ortak tablonun satırı, son sütun işlerin kart şeridi. 1280'de bütün
 // sütunlar yan yana; tablo alanı 900 px altında (768) Şu an ve İş ilk hücreye iner; telefonda (360) her satır kayıt kartı, şerit kartın
 // içinde yana kayar. Hiçbir genişlikte sayfa yatay taşmaz. Çalışma ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz.
 test.use({ hesap: 'ornek.yonetici' });
@@ -68,5 +68,37 @@ test('Kokpit 4395: Tezgâhlar Tablo · Kanban açılır; satırlar ve kart şeri
   await expect(seritT1.getByRole('listitem').first()).toBeInViewport();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-karma-${bilgi.project.name}.png` });
+  expect(ag.hatalar).toEqual([]);
+});
+
+// Tablo · Gantt: Şu an ve İş her genişlikte ilk hücrede (zaman şeridi geniş kalsın); telefonda şerit kart eninden geniş çizilir ve yana
+// kayar, çubuk en az dokunma payı (44 px) kadardır. Aralık düğmeleri ve ‹ Bugün › ekrandadır; sayfa taşmaz.
+test('Kokpit 4395: Tezgâhlar Tablo · Gantt zaman şeridi; çubuklar, aralık düğmeleri, telefonda yana kayar; taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await sunucu(page);
+  await karmaAc(page, ac);
+  await page.locator('[data-ld-mod="zaman"]').first().click();
+  const bolum = page.getByRole('region', { name: 'Tezgâhlar: tablo ve Gantt' });
+  await expect(bolum).toBeVisible();
+  await expect(bolum.getByRole('group', { name: 'Zaman aralığı' }).getByRole('button', { name: '3 gün' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bolum.getByRole('button', { name: 'Bugün' })).toBeVisible();
+  const seritT1 = bolum.getByRole('list', { name: 'ORN-T1 zaman çizelgesi' });
+  await expect(seritT1.getByRole('listitem')).toHaveCount(2);
+  await expect(bolum.getByRole('columnheader', { name: 'Şu an' })).toBeHidden();
+  const en = page.viewportSize()?.width ?? 1280;
+  const cubuk = seritT1.getByRole('listitem').first();
+  if (en < 768) {
+    const kap = seritT1.locator('xpath=..');
+    expect(await kap.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto');
+    expect(await kap.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect((await cubuk.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+  } else {
+    await expect(bolum.locator('.tc-pyq-km-dar').first()).toBeVisible();
+  }
+  await cubuk.scrollIntoViewIfNeeded();
+  await expect(cubuk).toBeInViewport();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await bolum.getByRole('group', { name: 'Zaman aralığı' }).getByRole('button', { name: 'Hafta' }).click();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4395-zaman-${bilgi.project.name}.png` });
   expect(ag.hatalar).toEqual([]);
 });
