@@ -155,6 +155,22 @@ export async function sayimKanaliyla<T>(db: Db, kanal: 'terminal' | 'elle', is: 
   }
 }
 
+// 4390 (Risk k2): yalnız Üretim Terminali'nin (Arkon) komutu operatör terminali kaynağıdır; terminal kanalını açan başka yol (tezgâh
+// Doğrudan kipi, örnek makine terminali) operatöre uyarı göstermez, ayarlı geçişte de Durdurur sayılır. Kaynak açıkça verilir.
+const operatorTerminalleri = new WeakSet<Db>();
+export async function operatorTerminaliyle<T>(db: Db, is: () => Promise<T>): Promise<T> {
+  if (operatorTerminalleri.has(db)) return is();
+  operatorTerminalleri.add(db);
+  try {
+    return await is();
+  } finally {
+    operatorTerminalleri.delete(db);
+  }
+}
+// Operatörün Üretim Terminali'nden gelen sayımı: terminal kanalı, operatör kaynağı, SmartES ve elle girişi değil.
+export const operatorTerminalSayimiMi = (db: Db): boolean =>
+  operatorTerminalleri.has(db) && sayimKanallari.get(db) === 'terminal' && !kayitKaynaklari.has(db) && !elleKanalindaMi(db);
+
 export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: () => Promise<T>): Promise<T> {
   if (kayitKaynaklari.has(db)) throw new Error('Sayım kaynağı kapsamı iç içe açılamaz.');
   kayitKaynaklari.set(db, kaynakKimligi);

@@ -76,7 +76,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
     varsayilan: 'gec',
     secenekler: GECIS_KIPLERI,
     baslik: 'Üretim Terminali: hedefi aşan sağlam sayım',
-    aciklama: 'Durdurur: hedefe varınca sağlam +1 kapanır. Gerekçeyle geç: hedef aşılırken operatör bir kez gerekçe yazar. Uyarır: sayım sorulmadan sürer, fazla adet sayıma girer. Malzeme istasyona gelmeden sayım kuralı her kipte geçerlidir.',
+    aciklama: 'Durdurur: hedefe varınca sağlam +1 kapanır. Gerekçeyle geç: hedef aşılırken operatör bir kez gerekçe yazar. Uyarır: sayım sorulmadan sürer, fazla adet sayıma girer. Malzeme istasyonda yoksa "Malzeme istasyonda yok" satırı geçerlidir.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   'uretim-emirleri.terminal-eksik-bitirme': {
@@ -148,12 +148,20 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Durdurur: ortak cihazda başlat, sürdür, bitir, duruş ve hurda kişi kartı ister. Uyarır: kart istenmez, kayıt oturumdaki kişiye yazılır ve geçiş listeye yazılır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4390 (kullanıcı 11.12 "a"): Gerekçeyle geç yoktur; sayımda gerekçe penceresi açılmaz, eksik sayım anında bilinir. Kurulumda Durdurur
+  // (karar 3340); alışma ön ayarı bu satıra dokunmaz. SmartES ve tezgâhtan gelen sayım her etkide durur (operatör uyarıyı görmez).
+  'uretim-emirleri.terminal-malzeme-yok': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: IKI_ETKI,
+    baslik: 'Üretim Terminali: malzeme istasyonda yok',
+    aciklama: 'Sayımda girdi (hammadde ya da önceki adımın parçası) istasyonda yetmezse. Durdurur: sayım yazılmaz. Uyarır: sayım yazılır, eksik girdi istasyonda eksiye düşer ve stok iş kutusunda düzeltilecek satır olur; operatör uyarıyı görür, geçiş listeye yazılır. SmartES ve tezgâhtan gelen sayım her etkide durur.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-otomatik-malzeme-istegi': {
     modul: 'uretim-emirleri',
     tur: 'boolean',
     varsayilan: true,
     baslik: 'Üretim Terminali: başlatırken eksik malzeme için otomatik istek',
-    aciklama: 'Açıkken iş başlatılırken istasyonda olmayan her girdi için depoya malzeme isteği açılır. Kapalıyken istek açılmaz; iş yine uyarıyla başlar, eksik malzeme uyarıda kalır ve gerekirse "Malzeme iste" ile elle istenir. Malzeme istasyona gelmeden sayım yazılmaz kuralı değişmez.',
+    aciklama: 'Açıkken iş başlatılırken istasyonda olmayan her girdi için depoya malzeme isteği açılır. Kapalıyken istek açılmaz; iş yine uyarıyla başlar, eksik malzeme uyarıda kalır ve gerekirse "Malzeme iste" ile elle istenir. Malzeme istasyona gelmeden sayım "Malzeme istasyonda yok" satırına göre durur ya da eksiye düşer.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   // 4275 (kart madde 6; karar 07.12 SM3 "c" ilk parça ve SmartES makinesi dahil): Üretim akışından elle üretim girişinin engelleri.

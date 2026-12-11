@@ -20,6 +20,9 @@ import {
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { adimDurumu as adimDurumuOku, adimDurumuTerminal } from './adim-durumu.ts';
 import { acikEmir, adimliEmirAyrintisi } from './disari.ts';
+import { elleEngelleriyle } from './kural-gecisi.ts';
+import { malzemeYokGec, type MalzemeYokIzi } from './malzeme-yok.ts';
+import { operatorTerminaliyle, sayimKanaliyla, smartesKaynagiyla } from './servis.ts';
 
 // 4213-2 (karar 4213 madde 1): makine ayrımı (B3) ve atama dışı (B4) "Durdur / Sorarak geç". Durdur bugünkü 409; Sorarak geç'te
 // gerekçesiz başlatma bütün geçilebilir engelleri tek 409 ayrıntısında döner; gerekçeyle geçer ve iz yazılır.
@@ -721,5 +724,68 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     const e2 = await o().vt.tx((db) => acikEmir(db, biten.emir));
     assert.ok(e2, 'açık emir');
     assert.deepEqual(e2.baslatilabilirAdimlar, [biten.i2]);
+  });
+
+  // 4390 (kullanıcı 11.12 "a"; Risk k2; Test plan 2, 4): "Malzeme istasyonda yok" terminal satırı. Kapı yalnız Üretim Terminali'nin
+  // operatör kaynağında ve satır Uyarır iken geçer, izi aynı işlemde 'gec' kipiyle yazar; SmartES, kaynaksız terminal kanalı (tezgâh) ve
+  // kanalsız yol geçmez. Elle bağlamı yalnız elle satırını okur. Satırı yalnız yönetici değiştirir; kurulum Durdurur'a döndürür, alışma
+  // ön ayarı dokunmaz.
+  test('4390: malzeme yok kapısı yalnız operatör terminalinde ve Uyarır iken geçer, izi yazar; SmartES, tezgâh ve kanalsız yol geçmez; elle satırı ayrı', async () => {
+    const SATIR = 'uretim-emirleri.terminal-malzeme-yok';
+    const ELLE = 'uretim-emirleri.elle-engel-malzeme-yok';
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const iz: MalzemeYokIzi = { uretimEmriId: emir, isEmriId: i1!, kisiId: operator.id, eylem: 'sayim' };
+    const ayar = (anahtar: string, deger: string) => o().sahip.sorgu(
+      'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger',
+      [anahtar, JSON.stringify(deger), yoneticiId]);
+    const izler = () => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; kisi: number; ayrinti: string }>(
+      'SELECT kural, kip, eylem, kisi_id AS kisi, ayrinti FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emir]);
+    const yollar = {
+      operator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz)))),
+      kaynaksiz: () => o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz))),
+      smartes: () => o().vt.tx((db) => operatorTerminaliyle(db, () => smartesKaynagiyla(db, 1, () => malzemeYokGec(db, 'ORN eksik', iz)))),
+      kanalsiz: () => o().vt.tx((db) => malzemeYokGec(db, 'ORN eksik', iz)),
+      elle: () => o().vt.tx(async (db) => (await elleEngelleriyle(db, () => sayimKanaliyla(db, 'elle', () => malzemeYokGec(db, 'ORN eksik', iz)))).deger),
+    };
+    const sonuclar = async () => Object.fromEntries(await Promise.all(Object.entries(yollar).map(async ([ad, f]) => [ad, await f()] as const)));
+    // Kurulum (satır yok) Durdurur; elle satırı Durdur.
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    await ayar(ELLE, 'durdur');
+    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: null, smartes: null, kanalsiz: null, elle: null });
+    // Elle Uyarıyla geç terminali geçirmez; terminal Uyarır elle girişi geçirmez.
+    await ayar(ELLE, 'uyar');
+    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: null, smartes: null, kanalsiz: null, elle: 'elle' });
+    await ayar(ELLE, 'durdur');
+    await ayar(SATIR, 'gec');
+    assert.deepEqual(await sonuclar(), { operator: 'terminal', kaynaksiz: null, smartes: null, kanalsiz: null, elle: null });
+    // Yalnız operatör yolu iz yazdı (elle iz giriş sonunda yazılır, burada yok); izsiz geçiş yok.
+    assert.deepEqual((await izler()).map((x) => [x.kural, x.kip, x.eylem, x.kisi, x.ayrinti]), [['malzeme-yok', 'gec', 'sayim', operator.id, 'ORN eksik']]);
+    // Göç (4390): malzeme-yok terminalden yalnız 'gec' kipiyle yazılır; 'sor' kısıta takılır.
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'malzeme-yok', 'sor', 'sayim', 'ORN')`, [emir, operator.id]),
+    /emir_adimi_kural_gecisi_elle_kurali/);
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = ANY($1)', [[SATIR, ELLE]]);
+  });
+
+  test('4390: "Malzeme istasyonda yok" satırını yalnız yönetici değiştirir, Gerekçeyle geç yoktur; kurulum Durdurur\'a döndürür, alışma ön ayarı dokunmaz', async () => {
+    const SATIR = 'uretim-emirleri.terminal-malzeme-yok';
+    const y = await yonetici();
+    const mudur = await kisiEkle('mudur4390', 'uretim_muduru');
+    await assert.rejects(o().vt.tx((db) => terminalKuraliniDegistir(db, mudur, SATIR, 'gec', 'durdur')),
+      (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK' && h.message === YALNIZ_YONETICI);
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, SATIR)), 'durdur', 'kurulum varsayılanı Durdurur');
+    await assert.rejects(o().vt.tx((db) => terminalKuraliniDegistir(db, y, SATIR, 'sor', 'durdur')), 'Gerekçeyle geç seçeneği yok');
+    await o().vt.tx((db) => terminalKuraliniDegistir(db, y, SATIR, 'gec', 'durdur'));
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, SATIR)), 'gec');
+    const satir = (await o().vt.okumaTx((db) => terminalKurallari(db, y))).ayarlar.find((a) => a.ayar.anahtar === SATIR);
+    assert.equal(satir?.ayar.baslik, 'Üretim Terminali: malzeme istasyonda yok');
+    assert.deepEqual(satir?.ayar.tur === 'secim' ? satir.ayar.secenekler.map((x) => x.deger) : null, ['durdur', 'gec']);
+    const alis = await o().vt.tx((db) => onAyarUygula(db, y, 'alisma'));
+    assert.ok(!alis.degisen.includes(SATIR), 'alışma ön ayarı satıra dokunmaz');
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, SATIR)), 'gec');
+    const kurulum = await o().vt.tx((db) => onAyarUygula(db, y, 'kurulum'));
+    assert.ok(kurulum.degisen.includes(SATIR), JSON.stringify(kurulum));
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, SATIR)), 'durdur', 'kurulum Durdurur\'a döndürür');
+    await kip(AYRIM, 'durdur'); await kip(ATAMA, 'durdur'); await kip(CNC, 'durdur');
   });
 });
