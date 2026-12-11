@@ -5,7 +5,7 @@ import type {
   GelecekSepetCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, SepettenCekGovdesi, Teslim, TeslimAlGovdesi, TeslimCevabi, TeslimGonderGovdesi,
   TeslimKutusuCevabi, TeslimReddetGovdesi, TeslimYeri,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, Girdi, Secim, useBildirim, type Secenek } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Secim, Simge, useBildirim, type Secenek } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -174,7 +174,7 @@ function TeslimYeriSecimi({ istasyonId, sonraki, value, onChange }: {
     <>
       <Secim etiket="Teslim yeri" secenekler={secenekler} value={value} onChange={(o) => onChange(o.target.value)} />
       {value !== rotada && (
-        <span className="tc-stok-not" role="status">Rota dışı yer: rotada sonraki OP {sonraki.opNo} {sonraki.ad}. Teslim yine açılır; etikete seçtiğiniz yer basılır.</span>
+        <span className="tc-stok-not tc-stok-bilgi-uyari" role="status"><Simge ad="alert" /> Rota dışı yer: rotada sonraki OP {sonraki.opNo} {sonraki.ad}. Teslim yine açılır; etikete seçtiğiniz yer basılır.</span>
       )}
     </>
   );
