@@ -743,7 +743,11 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     const yollar = {
       operator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz)))),
       kaynaksiz: () => o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz))),
-      smartes: () => o().vt.tx((db) => operatorTerminaliyle(db, () => smartesKaynagiyla(db, 1, () => malzemeYokGec(db, 'ORN eksik', iz)))),
+      // SmartES: operatör kaynağı ve terminal kanalı açıkken de geçmez (yalnız kaynak koşulu durdurur).
+      smartes: () => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal',
+        () => smartesKaynagiyla(db, 1, () => malzemeYokGec(db, 'ORN eksik', iz))))),
+      // Operatör kaynağı var, terminal kanalı yok: geçmez (yalnız kanal koşulu durdurur).
+      kanalsizOperator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => malzemeYokGec(db, 'ORN eksik', iz))),
       kanalsiz: () => o().vt.tx((db) => malzemeYokGec(db, 'ORN eksik', iz)),
       elle: () => o().vt.tx(async (db) => (await elleEngelleriyle(db, () => sayimKanaliyla(db, 'elle', () => malzemeYokGec(db, 'ORN eksik', iz)))).deger),
     };
@@ -751,13 +755,13 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     // Kurulum (satır yok) Durdurur; elle satırı Durdur.
     await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
     await ayar(ELLE, 'durdur');
-    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: null, smartes: null, kanalsiz: null, elle: null });
+    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: null, smartes: null, kanalsizOperator: null, kanalsiz: null, elle: null });
     // Elle Uyarıyla geç terminali geçirmez; terminal Uyarır elle girişi geçirmez.
     await ayar(ELLE, 'uyar');
-    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: null, smartes: null, kanalsiz: null, elle: 'elle' });
+    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: null, smartes: null, kanalsizOperator: null, kanalsiz: null, elle: 'elle' });
     await ayar(ELLE, 'durdur');
     await ayar(SATIR, 'gec');
-    assert.deepEqual(await sonuclar(), { operator: 'terminal', kaynaksiz: null, smartes: null, kanalsiz: null, elle: null });
+    assert.deepEqual(await sonuclar(), { operator: 'terminal', kaynaksiz: null, smartes: null, kanalsizOperator: null, kanalsiz: null, elle: null });
     // Yalnız operatör yolu iz yazdı (elle iz giriş sonunda yazılır, burada yok); izsiz geçiş yok.
     assert.deepEqual((await izler()).map((x) => [x.kural, x.kip, x.eylem, x.kisi, x.ayrinti]), [['malzeme-yok', 'gec', 'sayim', operator.id, 'ORN eksik']]);
     // Göç (4390): malzeme-yok terminalden yalnız 'gec' kipiyle yazılır; 'sor' kısıta takılır.
