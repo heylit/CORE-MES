@@ -19,6 +19,10 @@ export { emirBittiYansit, isEmriKopyalandiYansit } from './servis.ts';
 export { adimBittiYansit } from './servis/sureler.ts';
 // 3D Atölyesi süre kartı (3278 D): yürürlükteki rotanın talaşlı adımları, teorik işlem ve son ölçümler; bağı kablolama.ts kurar.
 export { talasliAdimSureleri } from './servis/sureler.ts';
+// Benzer parçadan ön rota (4405): yürürlükteki rota ön rota operasyon girdisine geri çevrilir; süre yalnız ölçülen ortanca (gösterim).
+export { yururluktekiRotadanOnRota } from './servis/on-rota.ts';
+export type { OnRotaTersi } from './servis/on-rota.ts';
+export type { OnRotaTersAdimi } from './kurallar.ts';
 // Adım başına teorik ve kabul bekleyen gerçekleşen süre: Proses parça dosyası okur (3290); yetki denetlemez.
 export { sureler } from './servis/sureler.ts';
 // Emre sabitlenen işlem şartnameleri (971 a): kalite, sevkiyat ve satın alma okur; tabloya yazmaz.
