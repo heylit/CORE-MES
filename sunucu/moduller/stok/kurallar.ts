@@ -1556,6 +1556,14 @@ export function teslimBaslatmaEngeli(t: {
 // TS -> refakat kartı (Risk k3, k2 ile aynı): etiketin partisi başlatılan emrin açık kartlarından birinin partisiyse o kart; değilse (sonraki
 // adımlarda parça emrin üretim partisiyle gider) emrin tek açık kartı; birden çoksa kart uydurulmaz, kişi kartı okutur. Hiç yoksa null.
 // Lot kartı yoksa emrin lot bekleyen istisna kartı (parti boş) kullanılır.
+// 4404 D6: kartın malzeme akışı emrin teslimleridir; başka kartın lot partisi dışarıda (lot uydurulmaz). Başka lotlu kart varken lotu ayrılamayan
+// teslim (parti boş ya da emrin üretim partisi) iki kartta da görünür; toplanırsa çift sayılır, "ortak" diye işaretlenir (Risk bilgi).
+export function teslimZinciriSecimi(kart: { id: number; partiId: number | null }, emrinKartlari: readonly { id: number; partiId: number | null }[]): {
+  haricPartiler: number[]; ortakMi: (partiId: number | null) => boolean;
+} {
+  const haricPartiler = [...new Set(emrinKartlari.flatMap((k) => (k.id !== kart.id && k.partiId !== null && k.partiId !== kart.partiId ? [k.partiId] : [])))];
+  return { haricPartiler, ortakMi: (partiId) => haricPartiler.length > 0 && (partiId === null || partiId !== kart.partiId) };
+}
 export function teslimdenKart(partiId: number | null, kartlar: readonly { id: number; partiId: number | null }[]): { id: number } | 'birden' | null {
   const lotlu = kartlar.filter((k) => k.partiId !== null);
   const eslesen = partiId === null ? undefined : lotlu.find((k) => k.partiId === partiId);

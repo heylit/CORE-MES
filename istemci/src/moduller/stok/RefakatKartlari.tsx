@@ -13,6 +13,7 @@ import {
   type Asama, type DagilimTuru, type Ton,
 } from './refakat-akisi.ts';
 import { KartIslemleri, RefakatIzi, RefakatKartPenceresi } from './RefakatKarti.tsx';
+import { TeslimZinciri } from './TeslimZinciri.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -373,6 +374,10 @@ export function KartAkisi({ k, sec }: { k: RefakatKartlariSatiri; sec: (id: numb
           <RotaAdimlari liste={liste} />
         </div>
       )}
+      <section className="tc-refakat-bolum" aria-label="Malzeme akışı">
+        <strong className="tc-refakat-bolum-baslik">Malzeme akışı</strong>
+        <TeslimZinciri id={id} />
+      </section>
       <div className="tc-refakat-bolum tc-refakat-ac-kapa">
         {k.emir === 'tamam' && <Dugme simge="gantt" aria-expanded={analiz} onClick={() => setAnaliz(!analiz)}>Süre analizi</Dugme>}
         <Dugme simge="list" aria-expanded={iz} onClick={() => setIz(!iz)}>Bağlı kartlar ve sevkler</Dugme>

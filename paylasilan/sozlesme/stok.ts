@@ -1489,7 +1489,12 @@ export const teslim = z.object({
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
+// 4404 D6: kartın malzeme akışı (teslim zinciri). ortakIdler: iki lot kartlı emirde lotu ayrılamayan (parti boş ya da üretim partisi) teslimler;
+// her iki kartta da görünür, toplanırsa çift sayılır. sinirda: TESLIM_ZINCIRI_SINIRI aşıldı, ilk satırlar gösterilir.
+export const TESLIM_ZINCIRI_SINIRI = 200;
 export const teslimCevabi = z.object({ teslim, ekTeslimler: z.array(teslim).optional(), acilanKartlar: z.array(acilanKart).optional() });
+export const teslimZinciriCevabi = z.object({ teslimler: z.array(teslim), ortakIdler: z.array(z.number().int()), sinirda: z.boolean() });
+export type TeslimZinciriCevabi = z.output<typeof teslimZinciriCevabi>;
 export type TeslimCevabi = z.output<typeof teslimCevabi>;
 
 // ---- 3187 a: teslim penceresi (öneri kartları ve hızlı liste) -----------------------------------------------------------------------

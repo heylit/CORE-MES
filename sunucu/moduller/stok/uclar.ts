@@ -26,7 +26,7 @@ import {
 import { depoCikisCevabi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
-import { lotBekleyenKartlarCevabi, refakatIziCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { statulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
@@ -230,6 +230,8 @@ export const uclar = [
     isle: async ({ db, parametre }) => ({ refakat: (await s.refakatPartisiOku(db, parametre.id)).refakat, satirlar: await s.refakatKartSatirlari(db, parametre.id) }) }),
   // Serbest Al (Soru 133): kaynak onayı yok, kaynak taraf itiraz eder; alan kendi istasyonuna alır.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/refakat-partileri/:id/serbest-al', yetki: 'stok.istek', parametre: kimlikParametresi, govde: kartlaAlGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.kartlaAl(db, kullanici, parametre.id, govde) }),
+  // 4404 D6: kartın malzeme akışı (teslim zinciri); /iz ile aynı okuma yetkisi.
+  uc({ yontem: 'GET', yol: '/stok/refakat-partileri/:id/akis', yetki: OKUMA, parametre: kimlikParametresi, cevap: teslimZinciriCevabi, isle: ({ db, parametre }) => s.refakatTeslimZinciri(db, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/refakat-partileri/:id/iz', yetki: OKUMA, parametre: kimlikParametresi, cevap: refakatIziCevabi, isle: ({ db, parametre }) => s.refakatIzi(db, parametre.id) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/refakat-partileri/:id/kol-ac', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: refakatKolAcGovdesi, cevap: refakatPartisiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.refakatKolKartiAc(db, kullanici.id, parametre.id, govde) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/refakat-partileri/:id/lota-bagla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: refakatLotaBaglaGovdesi, cevap: refakatLotaBaglaCevabi, isle: ({ db, kullanici, parametre, govde }) => s.refakatLotaBagla(db, kullanici.id, parametre.id, govde) }),
