@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KokpitEmri } from './kurallar.ts';
-import { ETIKET_HARF, ETIKET_PAYI, KUME_BOSLUK, TERMIN_PAYI, etiketAlani, KUME_DAR, YOGUN_SATIR, etiketEni, kumele, kumeYazisi, tekSeritYerlesim, istasyonGruplari, istasyonBasligi, okunurGenislik, satirBoyuCoz, etiketYeri, bitenAdim, emirAraligi, gecKumele, gunCizelgesi, hucreAdi, hucreOzeti, hucreKipi, acikDilimler, acikYazisi, saatMetni, tarihMetni, tezgahGunleri, pencereAdimi, pencereDegeri, gecOzeti, pencereSonu, pencereYazisi, seritOzeti, gunlukDoluluk, inisGorunumu, pencereBasi, pencereOlcegi, seritSaati, seritX, kademe, siparisCubukYazisi, siparisGruplari, siparisOzeti, gorunenSatirSayisi, okKumesi, ufkaSigmayanSayisi, ufkaSigmaz, ufukCizgisi, ufukYazisi } from './yogunluk.ts';
+import { CUBUK_EN_AZ, darOrtusu, ETIKET_HARF, ETIKET_PAYI, KUME_BOSLUK, TERMIN_PAYI, etiketAlani, KUME_DAR, YOGUN_SATIR, etiketEni, kumele, kumeYazisi, tekSeritYerlesim, istasyonGruplari, istasyonBasligi, okunurGenislik, satirBoyuCoz, etiketYeri, bitenAdim, emirAraligi, gecKumele, gunCizelgesi, hucreAdi, hucreOzeti, hucreKipi, acikDilimler, acikYazisi, saatMetni, tarihMetni, tezgahGunleri, pencereAdimi, pencereDegeri, gecOzeti, pencereSonu, pencereYazisi, seritOzeti, gunlukDoluluk, inisGorunumu, pencereBasi, pencereOlcegi, seritSaati, seritX, kademe, siparisCubukYazisi, siparisGruplari, siparisOzeti, gorunenSatirSayisi, okKumesi, ufkaSigmayanSayisi, ufkaSigmaz, ufukCizgisi, ufukYazisi } from './yogunluk.ts';
 
 // Uydurma örnek (ORN-). Saatler planın saat ekseninde.
 const zaman = (t: number): string => `${String(Math.floor(t / 24) + 1).padStart(2, '0')}.12.2026 ${String(t % 24).padStart(2, '0')}:00`;
@@ -314,5 +314,26 @@ describe('yoğunluk dilim 3c: G tezgâh doluluk hücreleri', () => {
     expect(acikYazisi(d)).toBe('08:00–16:00');
     expect(acikYazisi(acikDilimler([[0, 8.5], [16, 30]], 0, 24))).toBe('00:00–08:30, 16:00–24:00');
     expect(acikYazisi([])).toBe('kapalı');
+  });
+});
+
+describe('4383: dar çubuğun örttüğü komşu', () => {
+  const K = 40;
+  it('dar çubuğun en az çizim eni içinde başlayan sonraki çubuk örtülen kadar px alır; dar çubuğun kendisi almaz', () => {
+    const o = darOrtusu([{ id: 'a', sol: 100, en: 6, serit: 0 }, { id: 'b', sol: 106, en: 64, serit: 0 }], K);
+    expect(o.get('b')).toBe(CUBUK_EN_AZ - 6);
+    expect(o.has('a')).toBe(false);
+  });
+  it('gerçekte örtüşen (aynı anda başlayan) sonraki çubuk daha çok örtülür', () => {
+    expect(darOrtusu([{ id: 'a', sol: 100, en: 6, serit: 0 }, { id: 'b', sol: 102, en: 64, serit: 0 }], K).get('b')).toBe(CUBUK_EN_AZ - 2);
+  });
+  it('yer varsa, başka şeritte, solda ya da çubuk dar değilse örtü yok', () => {
+    expect(darOrtusu([{ id: 'a', sol: 100, en: 6, serit: 0 }, { id: 'b', sol: 100 + CUBUK_EN_AZ, en: 64, serit: 0 }], K).size).toBe(0);
+    expect(darOrtusu([{ id: 'a', sol: 100, en: 6, serit: 0 }, { id: 'b', sol: 106, en: 64, serit: 1 }], K).size).toBe(0);
+    expect(darOrtusu([{ id: 'a', sol: 100, en: 6, serit: 0 }, { id: 'b', sol: 40, en: 64, serit: 0 }], K).size).toBe(0);
+    expect(darOrtusu([{ id: 'a', sol: 100, en: K, serit: 0 }, { id: 'b', sol: 106, en: 64, serit: 0 }], K).size).toBe(0);
+  });
+  it('dar çubuk kendi eninden genişse (okunur genişlik) o enle örter', () => {
+    expect(darOrtusu([{ id: 'a', sol: 100, en: 30, serit: 0 }, { id: 'b', sol: 120, en: 64, serit: 0 }], K).get('b')).toBe(10);
   });
 });
