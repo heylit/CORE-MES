@@ -41,7 +41,7 @@ export { aqlKurallari } from './studyo.ts';
 // 4367 (D2): plan süresi kalite adımının lot numunesiyle (yalnız AQL lot kuralı olan op); Plan adım adedini verir. Yetki denetlemez.
 export { etkinAqlKurallari, numuneAdetleri, type AqlKaynagi, type EtkinAqlKurali, type NumuneAdedi } from './servis.ts';
 export type { MuayenePlaniSonucu } from './servis.ts';
-export type { AqlSinifi, LotBulunani, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani } from './kurallar.ts';
+export type { AqlSinifi, LotBulunani, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 // Stüdyo (595 1 b, 597 a, 600 a): teknik resim, balon, numune planı, numune ve ölçümün sahibi Kalite Merkezi'dir. Arkon kalite
 // istasyonu ve Hazırlık parçanın resim ve planını buradan okur; numuneyi, ölçümü (kaynak: operatör, kalite, CMM) ve numune kararını
 // buraya yazar. Yetkiyi ve emrin kapsamını çağıranın ucu denetler; yazan kişi kayıtta tutulur.
