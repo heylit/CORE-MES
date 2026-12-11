@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimlardanGorunum, hazirligiKapatanEmir, SAYIM_DUZELTME_ISLEMI } from './kurallar.ts';
+import { adimlardanGorunum, hazirligiKapatanEmir, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { hataliKaydet } from './hatali-parca.ts';
 import type { HataliCevabi, HataliKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -22,7 +22,7 @@ import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTak
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, ustKayitAtalariGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir,
 } from './sorgular.ts';
 import type {
@@ -149,6 +149,12 @@ export async function ustKayitAtalari(db: Db, emirIdleri: readonly number[]): Pr
   const sonuc = new Map<number, number[]>(emirIdleri.map((id) => [id, []]));
   for (const r of await ustKayitAtalariGetir(db, [...new Set(emirIdleri)])) sonuc.get(r.emirId)?.push(r.ataId);
   return sonuc;
+}
+// 4391: üst kayıtların "N parti, X adet" özeti (Üretim Emirleri listesiyle aynı kural); üst kayıt olmayan kimlik haritada yoktur. Yetki denetlemez.
+export async function ustKayitPartiOzetleri(db: Db, ustKayitIdleri: readonly number[]): Promise<Map<number, { parti: number; adet: number }>> {
+  const partileri = new Map<number, { durum: string; birlesti: boolean; adet: number }[]>(ustKayitIdleri.map((id) => [id, []]));
+  for (const p of await ustKayitlarinPartileri(db, [...new Set(ustKayitIdleri)])) partileri.get(p.ustEmirId)?.push(p);
+  return new Map([...partileri].map(([id, l]) => [id, ustKaydinOzeti(l)]));
 }
 // 3760: SmartES iş emri hareketi CORE komutundan geçer (aynı kurallar, aynı defter); an SmartES'teki zamandır. Terminal yetkisi ve başlatma
 // kartı istenmez (kart kuralı terminal içindir), SmartES engeli kalkar. Kişi, SmartES kullanıcısının eşlendiği kişidir. Tekillik çağıranın
