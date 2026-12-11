@@ -58,7 +58,11 @@ describe('4404 malzeme etiketi okutma sonucu', () => {
 
   it('4404 k1 sayıyı düzelt: azı onaysız gider; fazlası uyarıyla "Fazlayla al" ve onay alanıyla gider', async () => {
     const { istekler } = ac(okutma());
+    const tamAl = screen.getByRole('button', { name: /Teslim al, 40/ });
+    expect(tamAl.classList.contains('tc-dugme-birincil')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Sayıyı düzelt' }));
+    // Arayüz bakışı: düzeltme açıkken tek birincil düğme sayılan adedi alandır.
+    expect(tamAl.classList.contains('tc-dugme-ikincil')).toBe(true);
     const girdi = screen.getByRole('textbox', { name: 'Sayılan adet' });
     expect((girdi as HTMLInputElement).value).toBe('40');
     fireEvent.change(girdi, { target: { value: '38' } });
