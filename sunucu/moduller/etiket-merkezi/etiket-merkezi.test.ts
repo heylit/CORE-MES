@@ -48,6 +48,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
   const AG = { ad: 'Zebra kabul', dil: 'zpl', dpi: 203, baglanti: 'ag', adres: '127.0.0.1' };
 
   // Tek işlem taşıyan yerleşik rol yok: geçici rol doğrudan yazılır; kişi uygulamanın kendi atama işleviyle alır.
+  // 4404 k6: okuması olmayan basma işlemi yalnız malzeme etiketini açar (dar-basma.test.ts); buradaki genel basan okur da.
   async function tekIslemliKisi(kullaniciAdi: string, islemler: string[]): Promise<string> {
     const vt = ortam!.vt;
     const rol = await vt.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi}`]);
@@ -197,7 +198,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(yonetici, '/ayarlar/etiket-merkezi.dogrudan-baski/degistir', { deger: true })).statusCode, 200);
     assert.equal(((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).dogrudanBaski.acik, true);
 
-    const basan = await tekIslemliKisi('basan', ['etiket-merkezi.bas']);
+    const basan = await tekIslemliKisi('basan', ['etiket-merkezi.bas', 'etiket-merkezi.oku']);
     const okuyan2 = await tekIslemliKisi('okuyan2', ['etiket-merkezi.oku']);
     assert.equal((await yaz(okuyan2, '/etiket-merkezi/sablonlar/deneme-50x25/bas', { yaziciId: ag.id, adet: 1 })).statusCode, 403);
     assert.equal((await yaz(basan, '/etiket-merkezi/sablonlar/lot-100x50/bas', { yaziciId: ag.id, adet: 1 })).statusCode, 400);
@@ -325,7 +326,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.ok(ag && dosya);
     const a = await konumAc('ETK-D04');
     const yok = 2147483002;
-    const basan = await tekIslemliKisi('indiren', ['etiket-merkezi.bas']);
+    const basan = await tekIslemliKisi('indiren', ['etiket-merkezi.bas', 'etiket-merkezi.oku']);
     const okuyan = await tekIslemliKisi('indiremez', ['etiket-merkezi.oku']);
     const govde = { yaziciId: dosya.id, adet: 3, kayit: { tur: 'konum', idler: [a, yok] } };
     assert.equal((await yaz(okuyan, '/etiket-merkezi/sablonlar/konum-50x25/indir', govde)).statusCode, 403);
@@ -876,7 +877,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     const a = await konumAc('ETK-V01');
     const b = await konumAc('ETK-V02');
     const yok = 2147483003;
-    const basan = await tekIslemliKisi('yazdiran', ['etiket-merkezi.bas']);
+    const basan = await tekIslemliKisi('yazdiran', ['etiket-merkezi.bas', 'etiket-merkezi.oku']);
     const okuyan = await tekIslemliKisi('yazdiramaz', ['etiket-merkezi.oku']);
     const yol = '/etiket-merkezi/sablonlar/konum-50x25/yazdir';
     const govde = { adet: 3, kayit: { tur: 'konum', idler: [a, yok, b] } };

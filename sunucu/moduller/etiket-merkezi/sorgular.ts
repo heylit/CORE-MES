@@ -76,11 +76,11 @@ export const sonBaskilar = (db: Db, sinir: number, pencereBasi: string): Promise
     [sinir, pencereBasi],
   );
 
-export interface DusumBaskisi { id: number; sonuc: BaskiSonucu; kayitSayisi: number; pencerede: boolean; dusum: BaskiDusumNedeni | null }
+export interface DusumBaskisi { id: number; kisiId: number; sonuc: BaskiSonucu; kayitSayisi: number; pencerede: boolean; dusum: BaskiDusumNedeni | null }
 
 export const dusumBaskisiOku = (db: Db, id: number, pencereBasi: string): Promise<DusumBaskisi | null> =>
   db.tek<DusumBaskisi>(
-    `SELECT b.id, b.sonuc, b.zaman >= $2::timestamptz AS pencerede, d.neden AS dusum,
+    `SELECT b.id, b.kisi_id AS "kisiId", b.sonuc, b.zaman >= $2::timestamptz AS pencerede, d.neden AS dusum,
             (SELECT count(*)::int FROM etiket_merkezi_baski_kaydi k WHERE k.baski_id = b.id) AS "kayitSayisi"
        FROM etiket_merkezi_baski b LEFT JOIN etiket_merkezi_baski_dusumu d ON d.baski_id = b.id WHERE b.id = $1`,
     [id, pencereBasi],
