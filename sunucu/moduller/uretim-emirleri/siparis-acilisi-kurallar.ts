@@ -78,11 +78,12 @@ export function takvimDagitimi(takvim: readonly AcilisTakvimSatiri[]): { partile
 }
 // 4371 madde 1 (kullanıcı kararı 10.12): takvimi 2+ satırlı kalemin emri partilere dağıtılmadıysa (satıra bağlı değil, açık alt partisi
 // yok) tek parça, en geç terminle kalır; ilk teslim satırı (en erken termin, eşitse önce girilen) işaretlenir. Dağıtım yapılınca, emir
-// iptal ya da bitmişse ve telafi emrinde işaret yoktur. Okunurken hesaplanır; kayıt tutulmaz.
+// iptal ya da bitmişse, telafi ve rework emrinde (kalemin teslimini taşımaz; Risk 4371 D1 notu) işaret yoktur. Okunurken hesaplanır;
+// kayıt tutulmaz.
 export interface TakvimliEmir { durum: string; emirTuru: string; siparisTakvimId: number | null; altVar: boolean }
 export interface DagitilmamisTakvim { ilkTermin: string; ilkAdet: number; satirSayisi: number }
 export function dagitilmamisTakvim(e: TakvimliEmir, takvim: readonly AcilisTakvimSatiri[]): DagitilmamisTakvim | null {
-  if (takvim.length < 2 || e.siparisTakvimId !== null || e.altVar || e.durum === 'iptal' || e.durum === 'bitti' || e.emirTuru === 'telafi') return null;
+  if (takvim.length < 2 || e.siparisTakvimId !== null || e.altVar || e.durum === 'iptal' || e.durum === 'bitti' || e.emirTuru === 'telafi' || e.emirTuru === 'rework') return null;
   const ilk = [...takvim].sort((a, b) => a.termin.localeCompare(b.termin) || a.id - b.id)[0]!;
   return { ilkTermin: ilk.termin, ilkAdet: Number(ilk.adet), satirSayisi: takvim.length };
 }
