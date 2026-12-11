@@ -2,7 +2,6 @@ import { useSearchParams } from 'react-router-dom';
 import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dugme, DurumKutusu, OnayPenceresi, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
-import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { calismaOku, planGuncel } from '../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
@@ -28,7 +27,7 @@ import { useBitinceBildir } from './bitince-bildir.ts';
 import { KAYNAK_KISITLARI, ayarTaslagi, emirYonu, kaynakAdi, kaynakSecimi, planYonu, secimAdi } from '../ayarlar/alanlar.ts';
 import { TabloAraci, useTablo } from './Tablo.tsx';
 import { siralaGecikme, siralaPlan } from './tablo.ts';
-import { GENEL_ANAHTARI, HUCRE_ROZET_EN, SATIR_ANAHTARI, hucreKipi, YOGUN_OK_ACIKLAMASI, YOGUN_SATIR, gorunenSatirSayisi, KADEME_YAZISI, inisGorunumu, kademe, pencereOlcegi, satirBoyuCoz, siparisGruplari, siparisOzeti, ufkaSigmaz, ufkaSigmayanSayisi, type SatirBoyu } from './yogunluk.ts';
+import { HUCRE_ROZET_EN, hucreKipi, YOGUN_OK_ACIKLAMASI, YOGUN_SATIR, gorunenSatirSayisi, KADEME_YAZISI, kademe, siparisGruplari, siparisOzeti, ufkaSigmaz, ufkaSigmayanSayisi } from './yogunluk.ts';
 import { Kapasite } from './Kapasite.tsx';
 import { OlcekSeridi } from '../../../../ortak/gantt/OlcekSeridi.tsx';
 import { Engeller } from './Engeller.tsx';
@@ -40,7 +39,7 @@ import { useSatirEtkisi } from './satir-etkisi.ts';
 import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideEmirleri, gorunumdeBekleyenler, guncellemeEtkisi, type Degisiklik } from './degisiklikler.ts';
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
 import {
-  SAAT_ENI, YAKIN_EN_AZ, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, sonDurumYazisi, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, yakinSinirla, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
+  SAAT_ENI, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, sonDurumYazisi, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
   type EmirDurumu, type KokpitEmri, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
@@ -59,7 +58,7 @@ import { TaslakCubugu } from './TaslakCubugu.tsx';
 import { AdimPanosu } from './AdimPanosu.tsx';
 import { adimSayimlari } from './pano.ts';
 import { gerideOzeti } from './plan-gercek.ts';
-import { HAZIRLIK_UFKU, HazirlikBaglami, hazirliksizOzeti, useHazirlikOzeti } from './hazirlik.ts';
+import { HazirlikBaglami, hazirliksizOzeti, useHazirlikOzeti } from './hazirlik.ts';
 import { EmirAdimlari, SiraSeridi, type GeriOzeti, type PlanlaDurumu, type PlanlaIstegi, type YerlestirmeHedefi } from './Yerlestirme.tsx';
 import { ilkKart, kartAnahtari, kokCozucu, siparisAramasi, siraKartlari } from './yerlestirme.ts';
 import { Tur, type TurDurumu } from './Tur.tsx';
@@ -73,6 +72,13 @@ import { ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.t
 import { KilitIhlali } from './KilitIhlali.tsx';
 import { gorunenKilitKaydi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
+import { Acilir, Sayi } from './Acilir.tsx';
+import { BOLUM_ADI, DURUMLAR, DURUM_ADI, GOZLER, LD_GORUNUMLER, ONIZLEME_EN_AZ, ONIZLEME_PAYI, SIGDIRMA_ENI, TUR_ACIK, YON_ACIKLAMASI, YON_ADI, tahtasiz, tutuluyor, yazimda, type Goz } from './kokpit-sabitleri.ts';
+import { useKokpitOlcegi } from './olcek.ts';
+import { useHucrePaneli } from './hucre-paneli.ts';
+import { useKokpitTercihleri } from './tercihler.ts';
+import { YolIzi } from './YolIzi.tsx';
+import { GerideRozeti, HazirlikRozeti } from './Rozetler.tsx';
 import './kokpit.css';
 
 // Motor menüde değildir (4246 a): okunur tahtası, haritası ve özeti buradan açılır.
@@ -85,75 +91,10 @@ const MOTOR_TAHTASI_NOTU = 'Planın okunur tahtası, haritası ve özeti';
 // alır. Planı etkileyen değişiklikler plan şeridindeki listededir (3317 a); Canlıya al (yetkisi olmayanda Onaya gönder) onay sayfasını açar: onaya gönderme, müdür
 // onayı ve canlıya alma yalnız buradadır (3282-4 a) ve ortak çalışmadandır; taslak varken kapalıdır.
 
-type Goz = 'T' | 'S' | 'M' | 'B';
-const GOZLER: readonly (readonly [Goz, string])[] = [['T', 'Tezgâh'], ['S', 'Sipariş'], ['M', 'Matris'], ['B', '3B']];
-const BOLUM_ADI: Record<Goz, string> = { T: 'Tezgâhlar', S: 'Emirlere göre plan', M: 'Matris', B: '3B' };
-// Matris ve 3B'de tahta yoktur: iş ok tuşuyla kaymaz; emrin neden geciktiği emrin satırında yazar.
-const tahtasiz = (g: Goz): boolean => g === 'M' || g === 'B';
-const DURUM_ADI: Record<Exclude<EmirDurumu, 'iyi'>, string> = { gec: 'Geç', risk: 'Riskli', plansiz: 'Plansız' };
-// 3493 b: liste düzeninin görünümleri; ilk açılış Emirler (emir satırlı Gantt).
-const LD_GORUNUMLER: readonly (readonly ['emir' | 'tezgah' | 'siparis', string, SimgeAdi])[] = [['emir', 'Emirler', 'gantt'], ['tezgah', 'Tezgâhlar', 'cpu'], ['siparis', 'Siparişler', 'list']];
-const DURUMLAR = ['gec', 'risk', 'plansiz'] as const;
-const yazimda = (): boolean => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
-// Tahtada iş tutulurken ya da tutma menüsü açıkken ok tuşları iş kaydırmaz.
-const tutuluyor = (): boolean => document.querySelector('.tc-pyq [data-tasinan], .tc-pyq-menu') !== null;
 // 3B görünümü three'yi getirir; Planlama açılırken değil, 3B seçilince yüklenir.
 const Kokpit3B = lazy(async () => ({ default: (await import('./Kokpit3B.tsx')).Kokpit3B }));
 // Onay ve canlı bölümü Stüdyo'nun ekranını ve stillerini getirir; düğmeye basılınca yüklenir.
 const KokpitOnay = lazy(async () => ({ default: (await import('./KokpitOnay.tsx')).KokpitOnay }));
-const Sayi = ({ n }: { n: number }) => (n > 0 ? <b className="tc-pyq-rozet" aria-hidden="true">{n}</b> : null);
-const YON_ADI = { ileri: 'İleriye', geri: 'Teslimden geriye' } as const;
-// Sorun turu şimdilik kapalıdır (3304 a: üst şeritte benzer düğmeler azaltıldı); girişi bu değerle geri gelir.
-const TUR_ACIK = false as boolean;
-// Ctrl + tekerleğin bir adımı saat enini bu oranda büyütür ya da küçültür; sığdırmada tahta ölçülemezse (ilk çizim) bu genişlik alınır.
-// Telefonda tezgâh adı sütunu dar alanı yer; önizleme aralığı en az bu enle sığdırılır (yatay kaydırılır) ki paylar hücre kipine düşmesin.
-const TEKER_ORANI = 1.25, SIGDIRMA_ENI = 1000, ONIZLEME_EN_AZ = 40, ONIZLEME_PAYI = 44;
-const YON_ACIKLAMASI = { ileri: 'Bütün planı ileriye diz: iş ilk boş saatte başlar', geri: 'Bütün planı teslimden geriye diz: iş termine yetişecek en geç saatte başlar' } as const;
-
-// Menü düğmenin sağ kenarına yaslı açılır; düğme şeridin solundaysa menü sola taşıp kesilir. O zaman düğmenin sol kenarına yaslanır.
-// Menü ekranın altından da taşmaz: üstüyle pencere altı arasındaki boşluğa sığar, fazlası içinde kaydırılır (şeridin üstüne bilgi satırı gelince düğme aşağı iner).
-const ALT_PAY = 8, EN_AZ_BOY = 160;
-const solaYasla = (el: HTMLDivElement | null): void => {
-  if (!el) return;
-  const k = el.getBoundingClientRect();
-  if (typeof window !== 'undefined' && window.innerHeight > 0) el.style.setProperty('--acilir-boy', `${String(Math.max(EN_AZ_BOY, Math.floor(window.innerHeight - k.top - ALT_PAY)))}px`);
-  if (el.hasAttribute('data-hiza')) return;
-  const sinir = Math.max(0, el.closest('.tc-pyq')?.getBoundingClientRect().left ?? 0);
-  if (k.left < sinir) el.setAttribute('data-hiza', 'sol');
-};
-
-// Üst şeritte açılır menü (3297): az kullanılan araçlar ve planın yönü tek düğmenin altında durur. Dışarı tıklamak, Esc ve seçim kapatır.
-function Acilir({ ad, etiket, simge, sinif, etkin, disabled, children }: {
-  ad: string; etiket: string; simge: SimgeAdi; sinif?: string; etkin?: boolean; disabled?: boolean; children: (kapat: () => void) => ReactNode;
-}) {
-  const [acik, setAcik] = useState(false);
-  const kok = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    if (!acik) return undefined;
-    const dis = (ev: PointerEvent): void => { if (!kok.current?.contains(ev.target as Node)) setAcik(false); };
-    const tus = (ev: KeyboardEvent): void => {
-      if (ev.key === 'Escape') { ev.stopPropagation(); setAcik(false); kok.current?.querySelector('button')?.focus(); return; }
-      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
-      // Menüde ok tuşları açık seçenekler arasında dolaşır.
-      const l = [...(kok.current?.querySelectorAll<HTMLButtonElement>('[role="menu"] button:not(:disabled)') ?? [])].filter((b) => !b.closest('[data-kapali]'));
-      if (!l.length) return;
-      ev.preventDefault(); ev.stopPropagation();
-      const i = l.indexOf(document.activeElement as HTMLButtonElement);
-      l[(i + (ev.key === 'ArrowDown' ? 1 : l.length - 1) + (i < 0 && ev.key === 'ArrowUp' ? 1 : 0)) % l.length]?.focus();
-    };
-    document.addEventListener('pointerdown', dis); document.addEventListener('keydown', tus, true);
-    return () => { document.removeEventListener('pointerdown', dis); document.removeEventListener('keydown', tus, true); };
-  }, [acik]);
-  return (
-    <span className={`tc-pyq-acilir${sinif ? ` ${sinif}` : ''}`} ref={kok}>
-      <button type="button" className="tc-pyq-ok" aria-haspopup="menu" aria-expanded={acik} data-etkin={etkin ? '' : undefined} disabled={disabled} title={etiket} onClick={() => { setAcik(!acik); }}>
-        <Simge ad={simge} boyut="k" /><span>{ad}</span><Simge ad="down" boyut="k" />
-      </button>
-      {acik && <div className="tc-pyq-acilir-menu" role="menu" aria-label={etiket} ref={solaYasla}>{children(() => { setAcik(false); })}</div>}
-    </span>
-  );
-}
-
 export function Kokpit(o: PlanlamaEkranOzellikleri) {
   if (!o.calisma) return <div className="tc-pyq"><DurumKutusu durum="bos" mesaj="Henüz plan yok. Plan, Planlama motoru sayfasında kurulur." /></div>;
   return <Taslakli {...o} c={o.calisma} />;
@@ -213,10 +154,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const emir = useMemo(() => new Map(m.emirler.map((e) => [e.id, e])), [m]);
 
   const [goz, setGoz] = useState<Goz>('T');
-  const [olcek, setOlcek] = useState<KokpitOlcegi>('3');
-  const [odak, setOdak] = useState<number | null>(null);
-  // Sürekli yakınlaştırma (3365): null ise ölçeğin sabit saat enidir.
-  const [saatEni, setSaatEni] = useState<number | null>(null);
+  const kok = useRef<HTMLDivElement | null>(null);
+  const { olcek, setOlcek, odak, setOdak, saatEni, setSaatEni, olcekSec, inisSigdir, pencereGenislet, simdikiEn, yakinlas } = useKokpitOlcegi(m.bas, kok);
   // Telefonda gün gün tablo dardır; adım adım düzen açılır.
   const [duzen, setDuzen] = useState<MatrisDuzeni>(() => (darEkran() ? 'Y' : 'A'));
   const [ara, setAra] = useState('');
@@ -229,14 +168,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [hazirlikSuz, setHazirlikSuz] = useState(false);
   // Dilim 3 (E): kademe çubuğuna basınca inilen sipariş ve emir; yol izi buradan çizilir ve geri döner.
   const [eOdak, setEOdak] = useState<{ siparis: string | null; emir: string | null }>({ siparis: null, emir: null });
-  // Dilim 2 (T4): satır boyu; dokunmatikte hep Rahat. Seçim bu tarayıcıda saklanır (okunamazsa Rahat).
-  const dokunmatik = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const [satirBoyu, setSatirBoyu] = useState<SatirBoyu>(() => { try { return satirBoyuCoz(localStorage.getItem(SATIR_ANAHTARI), dokunmatik); } catch { return 'rahat'; } });
-  // Dilim 3b (F): genel bakış şeridi açık mı (tarayıcıda hatırlanır, Arayüz Z5); tahtanın görünen aralığı ve şeritten istenen kaydırma.
-  const [genelAcik, setGenelAcik] = useState<boolean>(() => { try { return localStorage.getItem(GENEL_ANAHTARI) === 'acik'; } catch { return false; } });
-  const genelSec = (a: boolean): void => { setGenelAcik(a); try { localStorage.setItem(GENEL_ANAHTARI, a ? 'acik' : 'kapali'); } catch { /* saklanamazsa yalnız bu oturumda */ } };
+  const { dokunmatik, satirBoyu, satirBoyuSec, genelAcik, genelSec } = useKokpitTercihleri();
+  // Genel bakış şeridinde tahtanın görünen aralığı ve şeritten istenen kaydırma.
   const [pencereDeposu] = useState(pencereDeposuKur);
-  const satirBoyuSec = (b: SatirBoyu): void => { setSatirBoyu(b); try { localStorage.setItem(SATIR_ANAHTARI, b); } catch { /* saklanamazsa yalnız bu oturumda */ } };
   const [onceAcik, setOnceAcik] = useState(false);
   // 4236 K4: seçilen andaki onaylı planla karşılaştırma paneli; onaylı planı okuyabilene.
   const [dunAcik, setDunAcik] = useState(false);
@@ -315,7 +249,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Görünüm ve ölçek seçenekleri bir düğmenin ardındadır (3414); tahta dışı bir görünüm seçiliyken açık durur.
   const [gorunumAcik, setGorunumAcik] = useState(false);
   useEffect(() => { onayIstegiAl(); if (onayIstendi.current) setOnayAcik(true); }, [setOnayAcik]);
-  const kok = useRef<HTMLDivElement | null>(null);
 
   const yazabilir = yetki.planYaz && komut !== null && taslak !== null;
   const uyarYaz = useCallback((ileti: string) => { bildir('bilgi', ileti); }, [bildir]);
@@ -380,20 +313,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const gorunen = useMemo(() => m.emirler.filter((e) => (odakKumesi === null || odakKumesi.has(e.id)) && (suz === null || e.durum === suz) && (!ufukSuz || ufkaSigmaz(e)) && (!gerideSuz || sayimGeride.emirler.has(e.id)) && (!hazirlikSuz || hazirliksiz.emirler.has(e.id)) && (aramaUyar(e, m, ara) || siparisAramasi(e.id, bag, ara))), [m, suz, ufukSuz, gerideSuz, sayimGeride, hazirlikSuz, hazirliksiz, ara, bag, odakKumesi]);
   const ufukDisiSay = useMemo(() => ufkaSigmayanSayisi(m.emirler), [m]);
   const gerideRozeti = sayimGeride.isler.length > 0 || gerideSuz ? (
-    <button
-      type="button" className="tc-pyq-ok tc-pyq-geride-rozet" aria-pressed={gerideSuz} data-geride={sayimGeride.isler.length > 0 ? '' : undefined} disabled={tur !== null || onayAcik}
-      aria-label={`${String(sayimGeride.adet)} adet geride, ${String(sayimGeride.isler.length)} süren iş sayımda plana göre geride`}
-      title={`${String(sayimGeride.adet)} adet geride · ${String(sayimGeride.isler.length)} iş: süren işlerden sayılan adedi standart süreye göre geride kalanlar; basınca yalnız onların emirleri görünür`}
-      onClick={() => { setGerideSuz(!gerideSuz); }}
-    ><Simge ad="gauge" boyut="k" /><b>{sayimGeride.adet}</b><small className="tc-pyq-ok-kisa" aria-hidden="true">geride</small><span>{`adet geride · ${String(sayimGeride.isler.length)} iş`}</span></button>
+    <GerideRozeti adet={sayimGeride.adet} isSayisi={sayimGeride.isler.length} basili={gerideSuz} kapali={tur !== null || onayAcik} degistir={() => { setGerideSuz(!gerideSuz); }} />
   ) : null;
-  const hazirlikTanimi = `${String(hazirliksiz.isler.length)} iş hazırlıksız: başlatmayı durduran hazırlık maddesi (CNC kurulumu, çizim, terminale gönderim) eksik ve önümüzdeki ${String(HAZIRLIK_UFKU)} açık saatte başlayacak; basınca yalnız bu işlerin emirleri görünür`;
   const hazirlikRozeti = hazirliksiz.isler.length > 0 || hazirlikSuz ? (
-    <button
-      type="button" className="tc-pyq-ok tc-pyq-hazirlik-rozet" aria-pressed={hazirlikSuz} data-hazirlik-rozet="" disabled={tur !== null || onayAcik}
-      aria-label={hazirlikTanimi} title={hazirlikTanimi}
-      onClick={() => { setHazirlikSuz(!hazirlikSuz); }}
-    ><Simge ad="x" boyut="k" /><b>{hazirliksiz.isler.length}</b><small className="tc-pyq-ok-kisa" aria-hidden="true">hazırlıksız</small><span>iş hazırlıksız</span></button>
+    <HazirlikRozeti isSayisi={hazirliksiz.isler.length} basili={hazirlikSuz} kapali={tur !== null || onayAcik} degistir={() => { setHazirlikSuz(!hazirlikSuz); }} />
   ) : null;
   const gorunenKume = useMemo(() => new Set(gorunen.map((e) => e.id)), [gorunen]);
   // 3533: Emirler gözünün tablosu. Sıralama yalnız görünümü değiştirir; plan sırasına ve önceliğe yazılmaz (Risk B2).
@@ -573,7 +496,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const once = onceAcik && canli.tur === 'tamam' ? canli.canli : null;
 
   // --- ölçek ---
-  const olcekSec = useCallback((x: KokpitOlcegi, saat: number | null = null) => { setOlcek(x); setOdak(saat); setSaatEni(null); }, []);
   // Sipariş çubuğu Hafta'da o siparişin emirlerine, emir çubuğu Gün'de o emrin adımlarına iner (E kademeleri).
   // Kademeye inerken aralık görünen saat alanına sığar (Arayüz Z1); odak yeni kademenin yol izine geçer (Z4).
   const odakIste = useRef<string | null>(null);
@@ -583,12 +505,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     odakIste.current = null;
     (document.querySelector<HTMLElement>(q) ?? document.querySelector<HTMLElement>('[data-yol-izi] [aria-current]'))?.focus();
   });
-  const inisSigdir = useCallback((a: { S: number; C: number }) => {
-    const k = document.querySelector<HTMLElement>('.tc-pyq-tahta'), ad = k?.querySelector<HTMLElement>('.tc-pyq-bas')?.offsetWidth ?? 0;
-    const gorunen = (k?.clientWidth ?? 0) - ad - ODAK_PAYI;
-    const r = inisGorunumu(a, gorunen > 0 ? gorunen : SIGDIRMA_ENI);
-    setOlcek(r.olcek); setSaatEni(r.saatEni); setOdak(r.odak);
-  }, []);
   const kademeIn = useCallback((tur: 'siparis' | 'emir', id: string, S: number, C: number) => {
     odakIste.current = '[data-yol-izi] [aria-current]';
     if (tur === 'siparis') { setEOdak({ siparis: id, emir: null }); inisSigdir({ S, C }); return; }
@@ -610,58 +526,12 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   };
   const odakVar = eOdak.siparis !== null || eOdak.emir !== null;
   const yolIzi = (
-    <nav className="tc-pyq-yolizi" aria-label="Yol izi" data-yol-izi="" data-odak={odakVar ? '' : undefined}>
-      <ol>
-        <li>{odakVar
-          ? <button type="button" className="tc-pyq-ok" title="Bütün siparişlere çık" onClick={tumPlan}><Simge ad="zout" boyut="k" />Tüm plan</button>
-          : <b aria-current="page" tabIndex={-1}>Tüm plan</b>}</li>
-        {spAdi !== null && (
-          <li><span aria-hidden="true">›</span>{eOdak.emir === null
-            ? <b aria-current="page" tabIndex={-1}>{spAdi}</b>
-            : <button type="button" className="tc-pyq-ok" title="Siparişin emirlerine çık" onClick={sipariseDon}>{spAdi}</button>}</li>
-        )}
-        {odakEmri && <li><span aria-hidden="true">›</span><b aria-current="page" tabIndex={-1}>{emirKisa(odakEmri.no)}</b></li>}
-      </ol>
-      <small className="tc-pyq-yolizi-kademe" role="status">{KADEME_YAZISI[eKademe ?? kademe(olcek)]}</small>
-    </nav>
+    <YolIzi
+      odakVar={odakVar} siparisAdi={spAdi} emirAdi={odakEmri ? emirKisa(odakEmri.no) : null} emirde={eOdak.emir !== null}
+      kademeYazisi={KADEME_YAZISI[eKademe ?? kademe(olcek)]} tumPlan={tumPlan} sipariseDon={sipariseDon}
+    />
   );
-  // Pencere kenarı: aralık görünen ene sığar, başı yerinde kalır (tahta odağı kaydırır: sol kenar = odak - pay).
-  const pencereGenislet = useCallback((S: number, C: number) => {
-    const k = document.querySelector<HTMLElement>('.tc-pyq-tahta'), ad = k?.querySelector<HTMLElement>('.tc-pyq-bas')?.offsetWidth ?? 0;
-    const gorunen = (k?.clientWidth ?? 0) - ad;
-    const r = pencereOlcegi(S, C, gorunen > 0 ? gorunen : SIGDIRMA_ENI);
-    setOlcek(r.olcek); setSaatEni(r.saatEni); setOdak(S + ODAK_PAYI / r.saatEni);
-  }, []);
-  // Dilim 3c (G): açık doluluk hücresi (tezgâh, gün başı); kapanınca odak açan hücreye döner.
-  const [hucre, setHucre] = useState<{ tezgah: string; a: number } | null>(null);
-  const hucreAcan = useRef<HTMLElement | null>(null);
-  const hucreAc = useCallback((tezgah: string, a: number, el: HTMLElement) => {
-    hucreAcan.current = el;
-    setHucre((h) => (h && h.tezgah === tezgah && h.a === a ? null : { tezgah, a }));
-  }, []);
-  const hucreKapat = useCallback(() => {
-    const h = hucre;
-    setHucre(null);
-    const el = hucreAcan.current;
-    requestAnimationFrame(() => {
-      const hedef = el?.isConnected ? el : h ? document.querySelector<HTMLElement>(`[data-hucre^="${h.tezgah}|"][aria-expanded]`) : null;
-      hedef?.focus();
-    });
-  }, [hucre]);
-  // Panel tahtayı daraltır: açan hücre görünür kalsın.
-  useEffect(() => {
-    const el = hucreAcan.current;
-    const k = el?.closest<HTMLElement>('.tc-pyq-tahta');
-    if (!hucre || !el || !k) return;
-    // Yalnız yatay: dar ekranda panel altta açılır ve odak ondadır; sayfa dikeyde kaymaz.
-    requestAnimationFrame(() => {
-      const r = el.getBoundingClientRect(), kr = k.getBoundingClientRect(), ad = k.querySelector<HTMLElement>('.tc-pyq-bas')?.getBoundingClientRect().right ?? kr.left;
-      // Test 3c G1: genişte panel tahtanın sağ kenarını örter; hücre panelin solunda kalsın.
-      const pr = document.getElementById('tc-pyq-hpanel')?.getBoundingClientRect();
-      const sag = pr && pr.left > ad && pr.left < kr.right && pr.top < kr.bottom ? pr.left - ODAK_PAYI : kr.right;
-      if (r.right > sag) k.scrollLeft += r.right - sag + ODAK_PAYI; else if (r.left < ad) k.scrollLeft -= ad - r.left + ODAK_PAYI;
-    });
-  }, [hucre]);
+  const { hucre, hucreAc, hucreKapat } = useHucrePaneli();
   const emirNumarasi = useMemo(() => new Map(m.emirler.map((e) => [e.id, e.no])), [m.emirler]);
   // Arayüz 3c Z4: hücre kipinde rakamın ve işaretlerin anlamı tek satır (dokunmatikte ipucu yok).
   const panelli = (tahta: ReactNode, g: string) => (
@@ -702,40 +572,13 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       {genelAcik && <GenelBakis m={m} cx={cx} ufukSonu={ufukSonu} zaman={zaman} depo={pencereDeposu} genislet={pencereGenislet} />}
     </div>
   );
-  const simdikiEn = uzakMi(olcek) ? SAAT_ENI[olcek] : saatEni ?? SAAT_ENI[olcek];
-  // Yakınlaşırken görünümün ortasındaki saat yerinde kalır (tahta kaydırması ölçekle yeniden hesaplanır).
-  const yakinlas = useCallback((px: number) => {
-    const yeni = yakinSinirla(px), k = document.querySelector<HTMLElement>('.tc-pyq-tahta');
-    const yarim = (k?.clientWidth ?? 0) / 2, ad = k?.querySelector<HTMLElement>('.tc-pyq-bas')?.offsetWidth ?? 0;
-    // Ortadaki saat: içerikte ad sütunundan sonra gelen yer. Yeni ende aynı saat ortada kalsın diye tahtanın kaydırdığı odak buna göre seçilir.
-    const orta = k && yarim > 0 ? m.bas + (k.scrollLeft + yarim - ad) / simdikiEn : null;
-    setOdak(orta === null ? null : orta + (ad - yarim + ODAK_PAYI) / yeni);
-    setSaatEni(yeni); setOlcek(yakinOlcegi(yeni));
-  }, [m.bas, simdikiEn]);
   // Seçileni sığdır; işlev seçim ve kart okunduktan sonra kurulur (aşağıda), klavye buradan çağırır.
   const sigdirSon = useRef<() => void>(() => undefined);
-  const tekerSon = useRef<(ev: WheelEvent) => void>(() => undefined);
-  tekerSon.current = (ev: WheelEvent): void => {
-    if (uzakMi(olcek)) { setOdak(null); setOlcek((x) => olcekKomsusu(x, ev.deltaY > 0 ? 1 : -1)); return; }
-    const yeni = simdikiEn * (ev.deltaY > 0 ? 1 / TEKER_ORANI : TEKER_ORANI);
-    // Hafta'nın da altına uzaklaşınca Ay'a geçilir (gün yük hücreleri).
-    if (yeni < YAKIN_EN_AZ - 1e-6) { olcekSec('A'); return; }
-    yakinlas(yeni);
-  };
   const gunAc = useCallback((g: number) => {
     if (g >= Math.round((m.son - m.bas) / 24)) { bildir('bilgi', 'Bu gün planın ötesinde; emirler plana alınınca tahtada görünür.'); return; }
     // Yıl'dan haftaya (Ay ölçeği), öteki ölçeklerden güne inilir.
     setGoz('T'); olcekSec(olcek === 'Y' ? 'A' : 'G', m.bas + g * 24 + (olcek === 'Y' ? 0 : 6));
   }, [m, olcek, olcekSec, bildir]);
-  useEffect(() => {
-    const el = kok.current; if (!el) return undefined;
-    const teker = (ev: WheelEvent): void => {
-      if (!ev.ctrlKey || !(ev.target as Element).closest('.tc-pyq-tahta')) return;
-      ev.preventDefault(); tekerSon.current(ev);
-    };
-    el.addEventListener('wheel', teker, { passive: false });
-    return () => { el.removeEventListener('wheel', teker); };
-  }, []);
 
   // --- sorun turu ---
   const turBaslat = (): void => {
