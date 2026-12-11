@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
 import { belgeSil, belgeYaz, belgeler } from './servis.ts';
-import { ALET_ONEKI, BITMIS_BITIR, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_ERTELEME, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
+import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_ERTELEME, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -1856,7 +1856,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       'INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT m.id, g, $1 FROM is_merkezi m, generate_series(1, 7) g ON CONFLICT DO NOTHING', [tamGunVardiyasi]);
   }
 
-  async function rotaliEmirKur(secenek: { kart?: number; ucuncuIlkte?: boolean; plansiz?: boolean; ilkParcasizOp?: number; depo?: boolean } = {}): Promise<{
+  async function rotaliEmirKur(secenek: { kart?: number; ucuncuIlkte?: boolean; plansiz?: boolean; ilkParcasizOp?: number; depo?: boolean; girdi?: boolean } = {}): Promise<{
     emirId: number; ilk: string; ikinci: string; ilkId: number; ikinciId: number; kart: number; ilkMerkez: number; ikinciMerkez: number; makineKodlari: string[];
   }> {
     const sahip = ortam!.sahip;
@@ -1886,8 +1886,16 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id: makineId }, ayarSuresiDk: '10', birimSureDk: '1',
       terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
     });
+    // `girdi`: ilk adıma stokta olmayan bir hammadde girer (birim başına 1).
+    const hammadde = secenek.girdi ? (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'hammadde', 'YNS-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`yns-${(sayac += 1)}`, sayac, JSON.stringify({ id: `yns-${sayac}`, com: { ad: `Girdi ${sayac}` } }), yoneticiId],
+    ))!.no : null;
+    const ilkAdim = secenek.depo ? { ...adim(1, m1), bilesenler: [{ malzemeNo: kart, miktar: '2', fireYuzde: '0' }] }
+      : hammadde === null ? adim(1, m1) : { ...adim(1, m1), bilesenler: [{ malzemeNo: hammadde, miktar: '1', fireYuzde: '0' }] };
     const { uretimEmriId } = await vt().tx(async (db) => uretimEmriAc(db, (await kullaniciYukle(db, yoneticiId))!, {
-      projeId: denemeProjeId, malzemeNo: kart, adet: 20, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri: [secenek.depo ? { ...adim(1, m1), bilesenler: [{ malzemeNo: kart, miktar: '2', fireYuzde: '0' }] } : adim(1, m1), adim(2, m2), ...(secenek.ucuncuIlkte ? [adim(3, m1)] : [])],
+      projeId: denemeProjeId, malzemeNo: kart, adet: 20, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri: [ilkAdim, adim(2, m2), ...(secenek.ucuncuIlkte ? [adim(3, m1)] : [])],
     }));
     await rotaAdimlariniYaz(kart, uretimEmriId, secenek.ilkParcasizOp ?? null);
     if (!secenek.plansiz) {
@@ -2800,6 +2808,48 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const sil = await istek(yonetici, 'POST', `/arkon/belgeler/pkgs/${ieKimligi(ie1!)}/sil`, { taban: silinecek.surum, kaynak: 'y1' });
     assert.equal(sil.durum, 200, JSON.stringify(sil.govde));
     assert.equal(await paketOku(ieKimligi(ie1!)), null);
+  });
+
+  // 4390 (Test bakışı 1): Üretim Terminali'nin sayımı operatör kaynağıdır. "Malzeme istasyonda yok" Durdurur (kurulum) iken girdisi
+  // istasyonda olmayan sağlam sayım reddedilir; Uyarır iken yazılır, iz kalır ve uyarı aynı cevapta operatöre döner.
+  test('4390: Arkon sağlam sayımı girdi istasyonda yokken Durdurur\'da reddedilir; Uyarır\'da yazılır, iz kalır, cevapta uyarı döner', async () => {
+    const SATIR = 'uretim-emirleri.terminal-malzeme-yok';
+    const sahip = ortam!.sahip;
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10, girdi: true });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    await yayinla(ieKimligi(ie1!));
+    const uyarisi = (c: { govde: unknown }, cid: string): string =>
+      ((c.govde as { uyarilar?: { cid: string; ileti: string }[] }).uyarilar ?? []).find((u) => u.cid === cid)?.ileti ?? '';
+    const reddi = (c: { govde: unknown }, cid: string) => ((c.govde as { reddedilen?: { cid: string; ileti: string }[] }).reddedilen ?? []).filter((x) => x.cid === cid);
+    const izler = () => sahip.sorgu<{ kip: string; eylem: string; kisi: number }>(
+      "SELECT kip, eylem, kisi_id AS kisi FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND kural = 'malzeme-yok' ORDER BY id", [r.emirId]);
+    // Girdili adım kartsız yalnız yetkilinin gerekçesiyle başlar (3337); sayımı operatör yapar.
+    const basla = ieOlay(ie1!, 'running', { machine: r.ilk, [KARTSIZ_GEREKCE_ALANI]: 'ORN kart yok' });
+    assert.equal((await ekle(yonetici, 'events', basla)).durum, 200);
+    assert.equal((await yansima(basla.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(basla.cid)));
+
+    await sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    const red = ieSayim(ie1!, 'good', 2, { machine: r.ilk });
+    const c1 = await ekle(operator, 'counts', red);
+    assert.equal(c1.durum, 200, JSON.stringify(c1.govde));
+    assert.equal((await yansima(red.cid))?.sonuc, 'reddedildi', JSON.stringify(await yansima(red.cid)));
+    assert.equal(reddi(c1, red.cid).length, 1, 'Durdurur: operatöre ret döner');
+    assert.deepEqual(await izler(), [], 'Durdurur iz yazmaz');
+
+    await sahip.sorgu(
+      'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger',
+      [SATIR, JSON.stringify('gec'), yoneticiId]);
+    try {
+      const gec = ieSayim(ie1!, 'good', 2, { machine: r.ilk });
+      const c2 = await ekle(operator, 'counts', gec);
+      assert.equal(c2.durum, 200, JSON.stringify(c2.govde));
+      assert.equal((await yansima(gec.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(gec.cid)));
+      assert.deepEqual(reddi(c2, gec.cid), []);
+      assert.match(uyarisi(c2, gec.cid), /Hammadde \(.+\) istasyonda [\d.,]+ eksik; eksiye düştü, stok düzeltecek\./);
+      assert.deepEqual((await izler()).map((x) => [x.kip, x.eylem, x.kisi]), [['gec', 'sayim', operatorId]]);
+    } finally {
+      await sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    }
   });
 
   test('iş emri paketi (639): sonraki adımın paketi sırası gelmeden uyarıyla başlar ve sayar; önceki adım bitmeden bitmez; ilk adım bitince emir sürene geçer; bitmiş adımın paketi yazmaz', async () => {

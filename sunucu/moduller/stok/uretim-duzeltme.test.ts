@@ -11,7 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { elleEngelleriyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { elleEngelleriyle, operatorTerminaliyle, sayimKanaliyla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
 import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, uretimSayimiYansit } from './servis.ts';
@@ -342,5 +342,148 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await durum(hm3, u.e), onceAra, 'çevirme yolunun elle eksisi geri alındı: bakiye, ayrılan ve hareket girişten önceki gibi');
     await sayim(e.e, e.op10, a.id, '-5');
     assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
+  });
+
+  // 4390 (kullanıcı 11.12 "a"; Risk k1, k2; Test plan 1-4): Üretim Terminali'nin "Malzeme istasyonda yok" satırı. Durdurur (kurulum) ve
+  // okunamayan değerde 3340 reddi sürer, stok değişmez. Uyarır'da elle yolu yürür: statüsüz girdi partisiz onaylı eksi, önceki adımın parçası
+  // kendi statüsünde eksiden çevrilir, hurda fire eksisi; ayrılan eksik kadar düşer, iz 'malzeme-yok'/'gec' aynı işlemde, uyarı cevapta.
+  // Elle satırı terminali, terminal satırı elle girişi geçirmez; operatör kaynağı olmayan terminal kanalı (tezgâh) her etkide durur.
+  const ayarYaz = (anahtar: string, deger: unknown) => o().sahip.sorgu(
+    `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+    [anahtar, JSON.stringify(deger), kisiler.get('yonetici')]);
+  const TERMINAL_SATIRI = 'uretim-emirleri.terminal-malzeme-yok';
+  const terminalKipi = (deger: unknown) => ayarYaz(TERMINAL_SATIRI, deger);
+  const terminalSayim = (e: number, isEmriId: number, istasyonId: number, fark: string, operator = true) => o().vt.tx((db) => {
+    const is = () => sayimKanaliyla(db, 'terminal', () => uretimSayimiYansit(db, { uretimEmriId: e, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, fark }));
+    return operator ? operatorTerminaliyle(db, is) : is();
+  });
+  const terminalHurda = (e: number, isEmriId: number, istasyonId: number, fark: string) => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal',
+    () => hurdaSayimiYansit(db, { uretimEmriId: e, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark }))));
+  const gecisler = (e: number) => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; kisi: number; ayrinti: string; is: number | null }>(
+    'SELECT kural, kip, eylem, kisi_id AS kisi, ayrinti, is_emri_id AS is FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [e]);
+  // Bakiye, ayrılan ve hareket neti (geri alma ve geri çevirme düşülmüş), konum ve statü başına: bakiye ile hareket neti aynı olmalı (çift düşüm yok).
+  const stokDurumu = async (m: number, emirId: number) => ({
+    bakiye: (await o().vt.sorgu<{ k: number; s: number | null; p: number | null; q: string; m: string }>(
+      `SELECT konum_id AS k, statu_id AS s, parti_id AS p, kalite_durumu AS q, miktar::text AS m FROM stok_bakiye
+        WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY 1, 2 NULLS FIRST, 3 NULLS FIRST, 4`, [m])).map((x) => [x.k, x.s, x.p, x.q, Number(x.m)]),
+    ayrilan: (await o().vt.sorgu<{ s: number | null; m: string }>(
+      'SELECT statu_id AS s, miktar::text AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 ORDER BY 1 NULLS FIRST', [m, emirId])).map((x) => [x.s, Number(x.m)]),
+    hareket: (await o().vt.sorgu<{ k: number; s: number | null; m: string }>(
+      `SELECT k, s, sum(m)::text AS m FROM (
+         SELECT hedef_konum_id AS k, hedef_statu_id AS s, miktar AS m FROM stok_hareketi WHERE malzeme_id = $1 AND hedef_konum_id IS NOT NULL
+         UNION ALL SELECT kaynak_konum_id, kaynak_statu_id, -miktar FROM stok_hareketi WHERE malzeme_id = $1 AND kaynak_konum_id IS NOT NULL) x
+        GROUP BY 1, 2 HAVING sum(m) <> 0 ORDER BY 1, 2 NULLS FIRST`, [m])).map((x) => [x.k, x.s, Number(x.m)]),
+    hareketSayisi: (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1', [m]))!.n,
+  });
+  const konumNeti = (d: Awaited<ReturnType<typeof stokDurumu>>) => {
+    const t = new Map<string, number>();
+    for (const [k, st, , , m] of d.bakiye) t.set(`${String(k)}:${String(st)}`, Math.round(((t.get(`${String(k)}:${String(st)}`) ?? 0) + (m as number)) * 1000) / 1000);
+    return [...t].filter(([, m]) => m !== 0).sort();
+  };
+  const hareketNeti = (d: Awaited<ReturnType<typeof stokDurumu>>) => d.hareket.map(([k, st, m]) => [`${String(k)}:${String(st)}`, m] as [string, number]).sort();
+
+  test('4390: terminal "Malzeme istasyonda yok" Durdurur ve okunamayan değerde reddeder, stok değişmez; Uyarır eksiye düşer, ayrılanı düşer, iz ve uyarı yazar; geri alma kapatır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine, true);
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [e.op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await malKabul(hm, '1');
+    await teslimEt({ malzemeId: hm, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    const ka = await konumu(a.id);
+    // Sağlam yol (Test 1): girdi yeterken Uyarır'da da iz ve uyarı yoktur.
+    await terminalKipi('gec');
+    assert.deepEqual(await terminalSayim(e.e, e.op10, a.id, '1'), { uyari: null });
+    assert.deepEqual(await gecisler(e.e), [], 'girdi yeterken iz yok');
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    // Durdurur (kurulum varsayılanı, satır yok) ve okunamayan değerler ('sor', bozuk değer): bugünkü ileti, stok ve iz değişmez (Test 3).
+    const once = await stokDurumu(hm, e.e);
+    for (const deger of [null, 'durdur']) {
+      if (deger === null) await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [TERMINAL_SATIRI]);
+      else await terminalKipi(deger);
+      await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5'), /^UygulamaHatasi: Hammadde \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 2 eksik\. Hammaddeyi bu istasyona teslim ettirin\.$/, String(deger));
+      assert.deepEqual(await stokDurumu(hm, e.e), once, `değer ${JSON.stringify(deger)}: bakiye, ayrılan, hareket değişmez`);
+    }
+    // Tanıma uymayan saklanan değer ('sor', 'uyar', sayı, nesne) ayar modülünün ilkesiyle okunamaz: sayım yazılmaz, satır gevşemez.
+    for (const deger of ['sor', 'uyar', 7, { gec: true }]) {
+      await terminalKipi(deger);
+      await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5'), /yetmiyor|tanımın türüne uymuyor/, JSON.stringify(deger));
+      assert.deepEqual(await stokDurumu(hm, e.e), once, `değer ${JSON.stringify(deger)}: bakiye, ayrılan, hareket değişmez`);
+    }
+    assert.deepEqual(await gecisler(e.e), [], 'Durdurur: iz yok');
+    // Ters sıra: elle satırı Uyarıyla geç iken terminal satırı Durdurur ise terminal durur.
+    await ayarYaz('uretim-emirleri.elle-engel-malzeme-yok', 'uyar');
+    await terminalKipi('durdur');
+    await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5'), /2 eksik/, 'elle satırı terminali geçirmez');
+    // Risk k2: operatör kaynağı olmayan terminal kanalı (tezgâh Doğrudan, örnek makine terminali) Uyarır'da da durur.
+    await terminalKipi('gec');
+    await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5', false), /2 eksik/, 'kaynaksız terminal kanalı geçmez');
+    await assert.rejects(sayim(e.e, e.op10, a.id, '5'), /2 eksik/, 'kanalsız yol geçmez');
+    // Ters sıra: terminal satırı Uyarır iken elle satırı Durdur ise elle giriş durur.
+    await ayarYaz('uretim-emirleri.elle-engel-malzeme-yok', 'durdur');
+    await assert.rejects(o().vt.tx((db) => elleEngelleriyle(db, () => uretimSayimiYansit(db, {
+      uretimEmriId: e.e, isEmriId: e.op10, istasyonId: a.id, kisiId: kisiler.get('operator')!, fark: '5',
+    }))), /2 eksik/, 'terminal satırı elle girişi geçirmez');
+    assert.deepEqual(await stokDurumu(hm, e.e), once);
+    // Uyarır: 1 kg lottan, 2 kg partisiz onaylı eksi (kişi sayan); ayrılan statüsüz 2 düşer; iz ve uyarı.
+    const r = await terminalSayim(e.e, e.op10, a.id, '5');
+    assert.match(r.uyari ?? '', /^Hammadde \(UUD-DNM-\d+\) istasyonda 2 eksik; eksiye düştü, stok düzeltecek\.$/);
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [-2, 3]);
+    // OP 10 hammaddeyi kendi statüsüne çevirir: eksik kısım istasyonda partisiz, onaylı eksiden çevrilir (kişi sayan).
+    const eksi = await o().vt.sorgu<{ miktar: string; eksi: boolean; kaynak: string | null; kisi: number }>(
+      `SELECT miktar::text, onayli_eksi AS eksi, eksi_onay_kaynagi AS kaynak, kisi_id AS kisi FROM stok_hareketi
+        WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND parti_id IS NULL AND kaynak_statu_id IS NULL AND tur = 'transfer'`, [hm, e.e]);
+    assert.deepEqual(eksi.map((x) => [Number(x.miktar), x.eksi, x.kaynak, x.kisi]), [[2, true, 'kisi', kisiler.get('operator')]]);
+    // Ayrılan elle yoluyla aynı: statüsüz ayrılan çevrilen kadar düşer (sıfırın altına inmez), çevrilen 3 kg OP 10 statüsünde ayrılır.
+    assert.ok(Number(once.ayrilan.find(([st]) => st === null)?.[1] ?? 0) > 0, JSON.stringify(once.ayrilan));
+    assert.deepEqual((await stokDurumu(hm, e.e)).ayrilan, [[e.s10, 3]]);
+    const iz = await gecisler(e.e);
+    assert.deepEqual(iz.map((x) => [x.kural, x.kip, x.eylem, x.kisi, x.is]), [['malzeme-yok', 'gec', 'sayim', kisiler.get('operator'), e.op10]]);
+    assert.match(iz[0]!.ayrinti, /^Hammadde \(UUD-DNM-\d+\) istasyonda 2 eksik; istasyonda eksiye düşer\.$/);
+    // Eksi bakiye stok iş kutusunun sayacına girer (elle yoluyla aynı satır yapısı).
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [hm]))!.n, 1);
+    // Önceki adımın parçası (OP 20 B'de, girişi B): 0.6 yetmez; kendi statüsünde eksi; hurda da fire eksisi (iz eylem 'hurda').
+    const once20 = await stokDurumu(hm, e.e);
+    const r20 = await terminalSayim(e.e, e.op20, b.id, '1');
+    assert.match(r20.uyari ?? '', /^Önceki adımın parçası \(UUD-DNM-\d+\) istasyonda 0.6 eksik; eksiye düştü, stok düzeltecek\.$/);
+    const kb = await konumu(b.id);
+    assert.equal(await bakiye(hm, kb, e.s10, 'serbest'), -0.6, 'OP 10 statüsünde B istasyonunda eksi');
+    const h = await terminalHurda(e.e, e.op20, b.id, '1');
+    assert.match(h.uyari ?? '', /eksiye düştü, stok düzeltecek\.$/);
+    assert.deepEqual((await gecisler(e.e)).map((x) => [x.kural, x.kip, x.eylem]), [['malzeme-yok', 'gec', 'sayim'], ['malzeme-yok', 'gec', 'sayim'], ['malzeme-yok', 'gec', 'hurda']]);
+    assert.deepEqual(hareketNeti(await stokDurumu(hm, e.e)), konumNeti(await stokDurumu(hm, e.e)), 'bakiye hareket netine eşit');
+    // Geri alma: düzeltme sayımları eksiyi kapatır; stok girişten önceki gibidir (iz kalır).
+    await terminalHurda(e.e, e.op20, b.id, '-1');
+    await terminalSayim(e.e, e.op20, b.id, '-1');
+    assert.deepEqual(await stokDurumu(hm, e.e).then((d) => ({ ...d, hareketSayisi: 0 })), { ...once20, hareketSayisi: 0 }, 'OP 20 geri alındı');
+    await terminalSayim(e.e, e.op10, a.id, '-5');
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = ANY($1)', [[TERMINAL_SATIRI, 'uretim-emirleri.elle-engel-malzeme-yok']]);
+  });
+
+  test('4390 Risk k1: önceki istasyonda kısmi parça varken Uyarır önce bütün adayları düşer, yalnız kalanı eksiye çevirir; parça sonradan gelince net çift düşmez', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    // OP 20'nin giriş yeri seçilmemiş: parçayı önceki istasyondan (A) da alır (4338).
+    const e = await emir(ym, hm, a.makine, b.makine);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await malKabul(hm, '1.2');
+    await teslimEt({ malzemeId: hm, miktar: '0.6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '1');
+    const [ka, kb] = [await konumu(a.id), await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))];
+    assert.equal(await bakiye(hm, ka, e.s10, 'serbest'), 0.6, 'A istasyonunda bir parça (OP 10 statüsünde)');
+    await terminalKipi('gec');
+    const r = await terminalSayim(e.e, e.op20, b.id, '2');
+    assert.match(r.uyari ?? '', /^Önceki adımın parçası \(UUD-DNM-\d+\) istasyonda 0.6 eksik; eksiye düştü, stok düzeltecek\.$/, 'yalnız kalan 0.6 eksik');
+    assert.deepEqual([await bakiye(hm, ka, e.s10, 'serbest'), await bakiye(hm, kb, e.s10, 'serbest')], [0, -0.6], 'A tükendi, yalnız kalan B\'de eksi');
+    // Eksik parça sonradan üretilip B'ye taşınınca eksi kapanır; bakiye hareket netine eşittir, A'dan ikinci kez düşülmez.
+    await teslimEt({ malzemeId: hm, miktar: '0.6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '1');
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    const d = await stokDurumu(hm, e.e);
+    assert.deepEqual([await bakiye(hm, ka, e.s10, 'serbest'), await bakiye(hm, kb, e.s10, 'serbest')], [0, 0], 'eksi kapandı, A boş');
+    assert.deepEqual(hareketNeti(d), konumNeti(d), 'bakiye hareket netine eşit (çift düşüm yok)');
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [TERMINAL_SATIRI]);
   });
 });

@@ -36,6 +36,7 @@ const etkiAyarlari = () => [
   etkiSatiri('uretim-emirleri.terminal-durusta-sayim', 'duruştaki işte sayım', 'durdur', IKI),
   etkiSatiri('uretim-emirleri.terminal-muayene-belgesi', 'muayene adımında zorunlu belge eksik', 'durdur', IKI),
   etkiSatiri('uretim-emirleri.terminal-kisi-karti', 'ortak cihazda kişi kartı', 'gec', IKI),
+  etkiSatiri('uretim-emirleri.terminal-malzeme-yok', 'malzeme istasyonda yok', 'durdur', IKI),
 ];
 const madde = (kod: string, ad: string, etki: string, kurulum: string, o: { kilitli?: boolean; acik?: boolean; sistem?: boolean } = {}) => ({
   kod, ad, kisa: ad, sistem: o.sistem ?? true, acik: o.acik ?? true, etki, kurulum, kilitli: o.kilitli ?? false, surum: 3,
@@ -89,7 +90,7 @@ describe('4213 Üretim Terminali kuralları', () => {
       expect(yazilan).toEqual([{ yol: `/uretim-emirleri/terminal-kurallari/${KARTSIZ}/degistir`, govde: { deger: 'sor', beklenen: 'durdur' } }]);
     }, { timeout: 10000 });
     await waitFor(() => { expect(within(grup).getByRole('button', { name: 'Sorarak geç' }).getAttribute('aria-pressed')).toBe('true'); }, { timeout: 10000 });
-    expect(within(k).getByText(/Değişmeyen öteki engeller \(12\)/)).toBeTruthy();
+    expect(within(k).getByText(/Değişmeyen öteki engeller \(11\)/)).toBeTruthy();
   }, 30000);
 
   it('yetkisiz kişi kipleri kilitli görür, yazamaz', async () => {
@@ -125,7 +126,12 @@ describe('4273 satır başına etki', () => {
     expect(within(yetkinlik).queryByText(/Varsayılan:/)).toBeNull();
     expect(within(within(k).getByRole('group', { name: 'Duruştaki işte sayım' })).getAllByRole('button').map((d) => d.textContent)).toEqual(['Uyarır', 'Durdurur']);
     expect(within(k).getByRole('group', { name: 'Başlatırken' }).textContent).toContain('12 kural');
-    expect(within(k).getByRole('group', { name: 'Üretim sırasında' }).textContent).toContain('6 kural + 2 kilitli');
+    expect(within(k).getByRole('group', { name: 'Üretim sırasında' }).textContent).toContain('7 kural + 2 kilitli');
+    // 4390: malzeme yok kilitli listeden çıktı, Üretim sırasında Uyarır / Durdurur satırıdır (kurulum Durdurur, işaretsiz).
+    const malzeme = within(k).getByRole('group', { name: 'Malzeme istasyonda yok' });
+    expect(within(malzeme).getAllByRole('button').map((d) => d.textContent)).toEqual(['Uyarır', 'Durdurur']);
+    expect(within(malzeme).getByRole('button', { name: 'Durdurur' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(k).queryByText('Malzeme istasyona gelmeden sayım')).toBeNull();
     // Kilitli madde düğmesiz, kapalı madde listelenmez, özel madde ayarlıdır.
     const cizim = within(k).getByText('Çizim revizyonu').closest('.tc-ay6-satir') as HTMLElement;
     expect(within(cizim).queryAllByRole('button')).toHaveLength(0);
