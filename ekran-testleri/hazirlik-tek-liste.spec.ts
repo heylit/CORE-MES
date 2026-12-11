@@ -49,10 +49,10 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await resim('tek-liste');
     // 3816: emir tek satır; operasyonlar kapalı gelir. Emir satırı her sütunda operasyonların en kötüsünü yazar.
     await expect(liste.getByRole('button', { name: /^ORN-UE-050 Çizim rev: Çizim revizyonu eksik/ })).toBeVisible();
-    await expect(liste.getByRole('button', { name: /^Op 10 · Torna\s*ORN-TORNA-1/ })).toHaveCount(0);
+    await expect(liste.getByRole('button', { name: /^Op 10 · Torna\s*Örnek Torna 1/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Bütün operasyonları aç' }).click();
     // İlk işte üç madde eksik: her biri kendi sütununda.
-    const ilk = liste.locator('tr', { has: page.getByRole('button', { name: /^Op 10 · Torna\s*ORN-TORNA-1/ }) });
+    const ilk = liste.locator('tr', { has: page.getByRole('button', { name: /^Op 10 · Torna\s*Örnek Torna 1/ }) });
     await expect(ilk.getByRole('button', { name: /Çizim rev: Çizim revizyonu eksik/ })).toBeVisible();
     await expect(ilk.getByRole('button', { name: /Girdi stoğu: Malzeme \(girdi stoğu\) uyarılı/ })).toBeVisible();
     // 3820: Takım sütunu varsayılanda gizli; gizli sütundaki sorun Sütunlar düğmesinde söylenir, açılınca hücre görünür.
@@ -111,7 +111,7 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await sz.click();
     await page.getByRole('combobox', { name: 'Eksik madde' }).selectOption('makine');
     await expect(liste.getByRole('button', { name: /^Op 10 · Freze\s*ORN-FREZE-3/ })).toBeVisible();
-    await expect(liste.getByRole('button', { name: /^Op 10 · Torna\s*ORN-TORNA-1/ })).toHaveCount(0);
+    await expect(liste.getByRole('button', { name: /^Op 10 · Torna\s*Örnek Torna 1/ })).toHaveCount(0);
     await expect(sz).toContainText('1');
     await resim('tek-liste-suzgec');
     await page.getByRole('combobox', { name: 'Eksik madde' }).selectOption('');

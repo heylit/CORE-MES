@@ -289,7 +289,7 @@ export interface IsEmriPaketGirdisi {
   };
   ekAciklama?: string | null | undefined;
   // 3784: işin bugünkü kaynağı (saha ataması varsa o, yoksa iş emrininki); Plan Kuyruğu'nun Kişi görünümü buna göre dizer. Fason ve kaynaksızda yok.
-  yer?: { tur: 'makine' | 'kisi'; id: number } | null | undefined;
+  yer?: { tur: 'makine' | 'kisi'; id: number; ad?: string } | null | undefined;
   // Emrin bitmemiş bir fason adımı var (3703): depo mal kabul adımı fason dönüşü sayılır; yoksa ara stoktur. Bilinmiyorsa (okunmadıysa) yazılmaz.
   fasonDonusu?: boolean | undefined;
   // 3991: iş emrinin yayın maddesi elle onaylı (2893-2 b): sunucu taslak paketi başlatır, terminal de taslağı operatöre gösterir.

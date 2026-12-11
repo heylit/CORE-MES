@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
+import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek, type SahteSunucu } from '../test-ortak.tsx';
 import type { Pkg } from './tipler.ts';
 
 // 3111: takip tablosu. Emir 7'nin üç adımı: OP 10 yayında ve başlamamış, OP 20 yayında ve çalışıyor, OP 30'un paketi yok.
@@ -14,12 +14,13 @@ const paket = (id: string, no: string, opNo: number, isEmriId: number): Pkg => (
   due: '', priority: 'normal', material: '', note: '', files: [], primary: null, plan: [], steps: [], status: 'published', version: 1, dirty: false,
   createdAt: 1, updatedAt: 2, by: 'ORN', publishedAt: 2, tmi: { emirId: 7, isEmriId, opNo },
 } as Pkg);
-function kur(d: Deneme, ek: string, perms?: unknown, ozet?: unknown, ekA: Partial<Pkg> = {}) {
+function kur(d: Deneme, ek: string, perms?: unknown, ozet?: unknown, ekA: Partial<Pkg> = {}, { hurdasiz, ...kayit }: Pick<SahteSunucu, 'kayitlar' | 'kayitHatasi' | 'kayitBekle'> & { hurdasiz?: boolean } = {}) {
   const a = { ...paket(`tmi-ie-${ek}1`, `ORN-UE-${ek}`, 10, 1), ...ekA } as Pkg, b = paket(`tmi-ie-${ek}2`, `ORN-UE-${ek}`, 20, 2);
   const istekler = sunucuKur(d, {
+    ...kayit,
     belgeler: {
       pkgs: [a, b].map((p) => ({ kimlik: p.id, surum: 1, govde: p })),
-      results: [{ kimlik: b.id, surum: 1, govde: { id: b.id, no: b.no, state: 'running', good: 12, scrap: 1, meas: {}, pins: [], at: 1_700_000_000_000 } }],
+      results: [{ kimlik: b.id, surum: 1, govde: { id: b.id, no: b.no, state: 'running', good: 12, scrap: hurdasiz ? 0 : 1, meas: {}, pins: [], at: 1_700_000_000_000 } }],
       kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, ...(perms ? [{ kimlik: 'perms', surum: 1, govde: { v: perms } }] : [])],
     },
     uclar: {
@@ -198,6 +199,67 @@ describe('3111 Hazırlık takip tablosu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ORN görünüm' }));
     await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).toBeNull(); });
     expect(t.querySelector('th[data-sutun="op:ayna"]')).not.toBeNull();
+  }, 40000);
+
+  // 4386: makine adı (altında kod), terminalde son kişi, adetler; süzgeç metni kişi adını okur. Kayıtlar okunamazsa kişi plandan, tablo çizilir.
+  const hucre = (t: HTMLElement, satir: string, sutun: string) => t.querySelector<HTMLElement>(`tr[data-satir="${satir}"] td[data-sutun="${sutun}"]`)!;
+  it('4386 ayrıntılar: makine adı ve kodu, terminalde son kişi, adet ve hurda; emir satırında biten/hedef; kişi süzgeci', async () => {
+    kur(YONETICI, 'A', undefined, undefined, {}, { kayitlar: { events: [
+      { id: 'ORN-k1', cid: 'ORN-k1', kind: 'status', pkgId: 'tmi-ie-A2', userName: 'ORN Önceki', at: 1_700_000_000_000 },
+      { id: 'ORN-k2', cid: 'ORN-k2', kind: 'status', pkgId: 'tmi-ie-A2', userName: 'ORN Operatör', at: 1_700_000_100_000 },
+    ] } });
+    const t = await tablo();
+    expect(hucre(t, 'p:tmi-ie-A1', 'makine').textContent).toContain('ORN tezgah');
+    expect(hucre(t, 'p:tmi-ie-A1', 'makine').textContent).toContain('ORN-IST');
+    expect(hucre(t, 'p:tmi-ie-A2', 'uretim').textContent).toMatch(/12 \/ 40 adet/);
+    expect(hucre(t, 'p:tmi-ie-A2', 'uretim').textContent).toMatch(/1 hurda/);
+    expect(hucre(t, 'p:tmi-ie-A1', 'uretim').textContent).not.toMatch(/hurda/);
+    await waitFor(() => { expect(hucre(t, 'p:tmi-ie-A2', 'kisi').textContent).toContain('ORN Operatör'); }, { timeout: 10000 });
+    expect(hucre(t, 'p:tmi-ie-A2', 'kisi').textContent).toMatch(/Terminalde ·/);
+    expect(hucre(t, 'p:tmi-ie-A1', 'kisi').textContent).not.toMatch(/ORN/);
+    const emir = t.querySelector<HTMLElement>('tr[data-satir^="e:"]')!;
+    expect(within(emir).getByText(/12 \/ 40 bitti/)).toBeTruthy();
+    expect(emir.querySelector('td[data-sutun="uretim"]')!.textContent).toMatch(/1 hurda/);
+    expect(emir.querySelector('td[data-sutun="makine"]')!.textContent).toContain('ORN tezgah');
+    expect(emir.querySelector('td[data-sutun="kisi"]')!.textContent).toContain('ORN Operatör');
+    expect([...t.querySelectorAll('thead tr:first-child th[data-sutun]')].map((th) => th.getAttribute('data-sutun')).filter((a) => a !== 'sec').slice(0, 5)).toEqual(['ad', 'makine', 'kisi', 'uretim', 'rota']);
+    fireEvent.click(within(t).getByRole('button', { name: 'Kişi sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Kişi süzgeci' }), { target: { value: 'ORN Operatör' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Kişi süzgeci' }), { key: 'Enter' });
+    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-A1"]')).toBeNull(); });
+    expect(t.querySelector('tr[data-satir="p:tmi-ie-A2"]')).not.toBeNull();
+  }, 40000);
+
+  it('4386 kayıtlar okunamazsa kişi yalnız plandan gelir; tablo çizilir, hata gösterilmez', async () => {
+    kur(YONETICI, 'Y', undefined, undefined, { tmi: { emirId: 7, isEmriId: 1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: { tur: 'kisi', id: 4, ad: 'ORN Planlı' } } } } as unknown as Partial<Pkg>, { kayitHatasi: ['events'] });
+    const t = await tablo();
+    expect(hucre(t, 'p:tmi-ie-Y1', 'kisi').textContent).toContain('ORN Planlı');
+    expect(hucre(t, 'p:tmi-ie-Y2', 'kisi').textContent).not.toMatch(/ORN/);
+    expect(hucre(t, 'p:tmi-ie-Y2', 'uretim').textContent).toMatch(/12 \/ 40 adet/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  }, 40000);
+
+  it('4386 hurda yoksa hurda yazılmaz; makine süzgeci adı okur; kişi bilgisi tablo çizildikten sonra gelince hücre güncellenir', async () => {
+    let birak = () => {};
+    const bekle = new Promise<void>((r) => { birak = r; });
+    kur(YONETICI, 'H', undefined, undefined, {}, { hurdasiz: true, kayitBekle: { events: bekle }, kayitlar: { events: [
+      { id: 'ORN-k3', cid: 'ORN-k3', kind: 'status', pkgId: 'tmi-ie-H2', userName: 'ORN Geç Gelen', at: 1_700_000_200_000 },
+    ] } });
+    const t = await tablo();
+    const emir = t.querySelector<HTMLElement>('tr[data-satir^="e:"]')!;
+    expect(emir.querySelector('td[data-sutun="uretim"]')!.textContent).toMatch(/12 \/ 40 bitti/);
+    expect(emir.querySelector('td[data-sutun="uretim"]')!.textContent).not.toMatch(/hurda/);
+    expect(hucre(t, 'p:tmi-ie-H2', 'uretim').textContent).not.toMatch(/hurda/);
+    expect(hucre(t, 'p:tmi-ie-H2', 'kisi').textContent).not.toMatch(/ORN/);
+    birak();
+    await waitFor(() => { expect(hucre(t, 'p:tmi-ie-H2', 'kisi').textContent).toContain('ORN Geç Gelen'); }, { timeout: 10000 });
+    expect(emir.querySelector('td[data-sutun="kisi"]')!.textContent).toContain('ORN Geç Gelen');
+    fireEvent.click(within(t).getByRole('button', { name: 'Makine sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Makine süzgeci' }), { target: { value: 'ORN tezgah' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Makine süzgeci' }), { key: 'Enter' });
+    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-H3"], tr[data-satir^="s:"]')).toBeNull(); });
+    expect(t.querySelector('tr[data-satir="p:tmi-ie-H1"]')).not.toBeNull();
+    expect(t.querySelector('tr[data-satir="p:tmi-ie-H2"]')).not.toBeNull();
   }, 40000);
 
   // Testler karışık sırayla koşar; her testin harfi (kur'un ek'i) dosyada tektir, yoksa önceki testin paketi bu testinkinin yerine geçer.

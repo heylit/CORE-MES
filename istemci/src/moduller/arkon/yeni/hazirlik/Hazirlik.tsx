@@ -11,6 +11,9 @@ import {
 import { KM_BAGSIZ_ILK_PARCA_UYARISI } from '../../../../../../arkon/web/src/data/numune.ts';
 import { ilkParcaKalemleri } from '../operator/kurallar.ts';
 import { paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
+import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
+import { sonKisiSorgusu, sonKisiler as sonKisileriTopla, type SonKisi } from './HazirlikOzeti.ts';
+import type { LogEvent } from '../../../../../../arkon/shared/model.ts';
 import { ISTASYONSUZ_GONDERIM, gonderimUyarisi, istasyonsuzMu, rotaEksigi, type GonderimUyarisi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { sablonUygula, tmiPaketiMi } from '../../../../../../arkon/web/src/data/yeni-paket.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
@@ -274,6 +277,28 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   seciliRef.current = secili;
   const Folder = klasorOf(depo);
 
+  // 4386: terminalde paketin son hareketini yazan kişi; durum kayıtları açılışta son 14 günden bir kez okunur (Pano'nun okuduğu tür).
+  // Sonra her yeni kayıt bildiriminde (2 sn seyreltilir) yalnız son okumadan bu yana yazılanlar istenir ve haritaya eklenir: atölye
+  // yoğunken açık her Hazırlık ekranı 14 günü yeniden okumasın. Okunamazsa kişi sütunu yalnız plan kişisini gösterir; liste beklemez.
+  const [sonKisiler, sonKisilerYaz] = useState<ReadonlyMap<string, SonKisi>>(() => new Map());
+  useEffect(() => {
+    let canli = true;
+    let sonOkuma: number | null = null;
+    const oku = async () => {
+      const simdi = Date.now();
+      const tam = sonOkuma === null;
+      try {
+        const k = (await depo.Log.query('events', sonKisiSorgusu(sonOkuma, simdi))) as unknown as LogEvent[];
+        if (!canli) return;
+        sonOkuma = simdi;
+        sonKisilerYaz((o) => sonKisileriTopla(k, tam ? new Map() : o));
+      } catch { /* yetki ya da ağ: sonraki bildirimde yeniden denenir */ }
+    };
+    void oku();
+    const s = seyrelt(() => { void oku(); }, 2000);
+    const birak = depo.Log.on((t) => { if (kayitIlgili(t, null, ['events'], null)) s.tetikle(); });
+    return () => { canli = false; birak(); s.birak(); };
+  }, [depo]);
   const okuma = useRef(sonOkumaSayaci()).current;
   const yenile = useCallback(async (): Promise<Pkg[]> => {
     const k = okuma.baslat();
@@ -834,7 +859,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
           ) : null}
           <TakipTablosu
             paketler={liste} sonuclar={sonuclar} hazirlik={hz.harita} hazirlikOkundu={hz.zaman !== null} suz={takipSuz} suzYaz={takipOlaylari.suzYaz} eksikMadde={eksikMadde}
-            grup={grup} grupAdi={grupAdi} yayinlar={yayinlar} seciliId={duzenAcik && p ? p.id : null}
+            grup={grup} grupAdi={grupAdi} yayinlar={yayinlar} tesis={tesis} sonKisiler={sonKisiler} seciliId={duzenAcik && p ? p.id : null}
             ac={takipOlaylari.ac} geriCekSor={takipOlaylari.geriCekSor}
             duzenler={duzenler} gonderSor={gonderSorYaz} benzerSor={takipOlaylari.benzerSor} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
           />

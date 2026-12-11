@@ -397,6 +397,12 @@ async function isEmriTaslaklari(
       });
     }
   }
+  // 4386: kişiye atanmış işin (iş emri ya da saha ataması) kişisinin adı Hazırlık'ın Kişi sütunu içindir; tek okuma.
+  const yerKisileri = [...new Set(girdiler.flatMap((g) => (g.yer?.tur === 'kisi' ? [g.yer.id] : [])))];
+  if (yerKisileri.length) {
+    const adlar = await kisiAdlari(db, yerKisileri);
+    for (const g of girdiler) { const ad = g.yer?.tur === 'kisi' ? adlar.get(g.yer.id) : undefined; if (g.yer && ad) g.yer = { ...g.yer, ad }; }
+  }
   const hazirliklar = await isEmriHazirlikDurumlari(db, girdiler.flatMap((g) => (g.istasyon?.tip === 'talasli' ? [g.isEmri.id] : [])));
   // 744 a: ilk parça kararı ve seçimi adım başınadır. 3689-2: rotada ve planda bulunmayan adım (rotasız emir, ek adım) ilk parça istemez.
   const ilkParcalar = await adimIlkParcaKararlari(db, girdiler.map((g) => g.isEmri.id));
