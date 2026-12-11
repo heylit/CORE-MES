@@ -22,7 +22,8 @@ const saniye = (simdi: Date, an: string): number => Math.max(0, Math.floor((simd
 
 // Terminalin makine kodu onaylı eşlemeyle tezgâha bağlanır. Bilinmeyen ya da pasif makine eşlenmemiş sayılır; okuması olmayan tezgâhta
 // değerler boştur ve terminal şerit çizmez, hata da göstermez. Fark ve yazılabilirlik örnek terminalin okumasıyla aynıdır (terminalDurumu).
-export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date()): Promise<MakineSeridiCevabi> {
+// oku: farkın okuyucusu (testte araya giren iş değişimi için değiştirilir).
+export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(), oku: typeof terminalDurumu = terminalDurumu): Promise<MakineSeridiCevabi> {
   const m = (await makineler(db, { pasiflerDahil: false })).find((x) => x.kod === makineKodu);
   const cihazAdi = m === undefined ? null : await makineninEslemesi(db, m.id);
   if (cihazAdi === null) return { esli: false, cihazAdi, ...BOS };
@@ -31,7 +32,7 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
   const ornek = await sonDurumOrnegi(db, cihazAdi);
   const satirlar = await sonSayacSatirlari(db, cihazAdi, CEVRIM_SATIRI);
   const sonCevrimSn = sonCevrimSaniye(artislar(satirlar.map((s) => ({ ...s, zaman: Date.parse(s.zaman) })), await sayilmayanProgramlar(db)));
-  const td = await sayimOkumasi(db, cihazAdi, simdi);
+  const td = await sayimOkumasi(() => oku(db, cihazAdi, simdi));
   const smartes = (await smartesKodlari(db)).has(cihazAdi.toLowerCase());
   const onayAcik = td !== null && td.is !== null && !td.is.durdu && (td.kip === 'onayla' || (td.kip === 'dogrudan' && ONAYA_ACIK.includes(td.bekleme)));
   return {
@@ -47,9 +48,9 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
 }
 
 // Şerit 5 sn'de bir okur: okuma ile yazma arasında makinedeki iş değişirse (409) fark gösterilmez, şerit hata vermez.
-async function sayimOkumasi(db: Db, cihazAdi: string, simdi: Date): Promise<TerminalDurumCevabi | null> {
+async function sayimOkumasi(oku: () => Promise<TerminalDurumCevabi>): Promise<TerminalDurumCevabi | null> {
   try {
-    return await terminalDurumu(db, cihazAdi, simdi);
+    return await oku();
   } catch (e) {
     if (e instanceof UygulamaHatasi && e.kod === 'CAKISMA') return null;
     throw e;

@@ -23,6 +23,7 @@ import { DOGRUDAN_YAZIYOR, dogrudanMakineleri, dogrudanTuru, KIP_KAPALI, makiney
 import { eslemeYaz, sayacDegisimiYaz } from './sorgular.ts';
 import { farkOku, SMARTES_MAKINESI, terminalHedefi } from './terminal-hedef.ts';
 import { yenidenDene } from './terminal-komut.ts';
+import { makineSeridi } from './serit.ts';
 
 // Kart 4289 D3: Doğrudan kip. Gerçek PostgreSQL; makine, cihaz ve emir adları uydurmadır (ORN-). Anlar sabittir (2026-04-10) ve tura
 // "şimdi" olarak verilir; beklenti sunucunun saatine bağlı değildir.
@@ -338,6 +339,29 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     assert.equal((await imlec(m))?.bekleme, null);
     await tazeTur('08:55');
     assert.equal(await toplam(m), BUYUK_FARK_CEVRIMI + 2, 'onaylanan artış tur tarafından yeniden yazılmaz');
+  });
+
+  test('4399 Risk k2: Doğrudan kipte onay beklerken farkı terminal yazarsa (makinesiz toplu giriş) Yeniden dene ve sonraki tur aynı parçayı yeniden yazmaz', async () => {
+    await kip('dogrudan');
+    const m = await kur();
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [m.makineId]))!.kod;
+    await tazeTur('09:10');
+    await artir(m, '09:11', BUYUK_FARK_CEVRIMI + 1);
+    await tazeTur('09:12');
+    assert.equal(await toplam(m), 0);
+    const d = await durum(m.cihaz);
+    assert.equal(d.bekleme, 'buyuk-fark');
+    const once = await o().vt.tx((db) => makineSeridi(db, kod, z('09:12')));
+    assert.deepEqual([once.fark, once.yazilabilir], [BUYUK_FARK_CEVRIMI + 1, true]);
+    // Üretim Terminali'nin toplu girişi sayımı makinesiz yazar (Arkon sayım gövdesinde makine yok).
+    await o().vt.tx((db) => emirSayim(db, yonetici, m.emirId, { tur: 'saglam', adet: once.fark! }, { isEmriId: m.isEmriId }));
+    assert.equal(await toplam(m), BUYUK_FARK_CEVRIMI + 1);
+    await o().vt.tx((db) => yenidenDene(db, m.cihaz, z('09:13')));
+    await tazeTur('09:14');
+    await tazeTur('09:30');
+    assert.equal(await toplam(m), BUYUK_FARK_CEVRIMI + 1, 'terminalin yazdığı parça Doğrudan turunda ikinci kez yazılmaz');
+    const sonra = await o().vt.tx((db) => makineSeridi(db, kod, z('09:30')));
+    assert.deepEqual([sonra.fark, sonra.yazilabilir], [0, false]);
   });
 
   test('sayaç öğesi değişince yazılan taban satırı Doğrudan\'da yazılmaz, sıçrama beklemesi de açmaz; sonraki artış yazılır (4347 D3, Risk r1)', async () => {

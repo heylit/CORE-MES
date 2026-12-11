@@ -249,8 +249,11 @@ async function yerler(page: Page): Promise<Yer[]> {
 }
 test.describe('tezgâh şeridi (4399)', () => {
   test.use({ hesap: 'ornek.operator1' });
-  for (const alarmli of [false, true]) {
-    test(`şerit tek satır; dört kutu ve tuşlar kapanmaz, küçülmez, ekranda kalır${alarmli ? ' (alarm metniyle)' : ''}`, async ({ page, ac }, bilgi) => {
+  for (const [alarmli, buyuk] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+    test(`şerit tek satır; dört kutu ve tuşlar kapanmaz, küçülmez, ekranda kalır${alarmli ? ' (alarm metniyle)' : ''}${buyuk ? ' %130 yazı' : ''}`, async ({ page, ac }, bilgi) => {
+      // %130 yazıda telefon en dar hâldir (Arayüz g1); öteki genişlikler %130'u tüp testlerinde taşır.
+      test.skip(buyuk && bilgi.project.name !== 'g360', 'telefon %130');
+      if (buyuk) await yazi130(page);
       await kur(page, true);
       let cevap: object = { ...SERIT, esli: false, cihazAdi: null };
       await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: cevap }));
@@ -285,7 +288,37 @@ test.describe('tezgâh şeridi (4399)', () => {
       });
       expect(tasan, 'şerit yazısı taşıyor').toEqual([]);
       const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
-      if (klasor) await terminal.screenshot({ path: `${klasor}/tezgah-seridi${alarmli ? '-alarm' : ''}-${bilgi.project.name}.png` });
+      if (klasor) await page.screenshot({ path: `${klasor}/tezgah-seridi${alarmli ? '-alarm' : ''}${buyuk ? '-130' : ''}-${bilgi.project.name}.png` });
     });
   }
+
+  // Test 7: "N iyi yaz" Üretim Terminali'nin toplu girişidir: emre N sağlam, hurda yok; büyük sayaç N artar. Yazı sunucuya gitmez (yakalanır).
+  test('"3 iyi yaz" toplu girişle 3 sağlam yazar, hurda yazmaz; düğme kalkar', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    // Sayım yalnız istasyon tabletinde yazılır (istasyon seçili).
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await page.route('**/api/adimli-emirler/9903/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9903, adimlar: [
+      { isEmriId: 99200, opNo: 10, ad: 'Tornalama', statu: 'uretimde', elle: false, yuzde: 10, nedenler: [], tedarik: [] },
+    ] } }));
+    await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-tup-99200', surum: 1,
+      govde: { id: 'ekran-tup-99200', no: 'UE-ORN-TUP', state: 'running', good: 12, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+    const yazilar: unknown[] = [];
+    await page.route('**/api/arkon/kayitlar/counts/ekle', async (r) => {
+      yazilar.push(...(r.request().postDataJSON() as { satirlar: unknown[] }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    await page.route('**/api/arkon/belgeler/results/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: Date.now() } }));
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { ...SERIT, terminal: 12 + yazilar.length * 3, fark: yazilar.length === 0 ? 3 : 0 } }));
+    await ac('/uretim-terminali');
+    const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+    const sayi = terminal.locator('.tc-sp-sayi').first();
+    await expect(sayi).toHaveText('12', { timeout: 15_000 });
+    await terminal.getByRole('button', { name: '3 iyi yaz' }).click();
+    await expect(sayi).toHaveText('15');
+    await expect.poll(() => yazilar.length, { timeout: 10_000 }).toBe(1);
+    expect(yazilar[0]).toMatchObject({ kind: 'good', delta: 3, toplu: true, pkgId: 'ekran-tup-99200' });
+    await expect(terminal.getByRole('button', { name: /iyi yaz$/ })).toHaveCount(0);
+    expect(yazilar.some((y) => (y as { kind?: string }).kind === 'scrap')).toBe(false);
+  });
 });

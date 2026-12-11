@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
-import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { cakisma, UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -353,6 +353,44 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const uc = await app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/makine-seridi/ORN-M-1', headers: { cookie: cerez.get('operator4289') ?? '' } });
     assert.equal(uc.statusCode, 200, uc.body);
     assert.equal(uc.json<MakineSeridiCevabi>().fark, d.fark);
+  });
+
+  test('4399 şerit yazılabilirlik kapısı: kip Kapalı ya da beklemesiz Doğrudan, SmartES makinesi, durmuş iş, sıfır fark ve araya giren iş değişimi yazdırmaz', async () => {
+    const seritAl = (oku?: Parameters<typeof makineSeridi>[3]) => o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('08:59')), oku));
+    const kip = (k: string | null) => (k === null
+      ? o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'tezgah-baglantisi.sayim-yazimi'")
+      : o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('tezgah-baglantisi.sayim-yazimi', $1::jsonb, $2)
+          ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(k), yoneticiId]));
+    const once = await seritAl();
+    assert.ok(once.fark !== null && once.fark > 0 && once.yazilabilir, JSON.stringify(once));
+    await kip('kapali');
+    assert.equal((await seritAl()).yazilabilir, false, 'Kapalı kip');
+    await kip('dogrudan');
+    assert.equal((await seritAl()).yazilabilir, false, 'Doğrudan kipte onay beklemeyen makine');
+    await kip(null);
+    assert.equal((await seritAl()).yazilabilir, true);
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
+       VALUES ('orn-t01', 9499, 'calisiyor', now(), NULL, NULL, NULL, NULL, now())`);
+    const smartes = await seritAl();
+    await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
+    assert.deepEqual([smartes.fark, smartes.yazilabilir], [once.fark, false], 'SmartES makinesi: fark görünür, yazılamaz');
+    // Okuma ile fark arasında makinedeki iş değişirse (409) şerit hata vermez: fark yok, okuma görünür; başka hata yukarı gider.
+    const degisti = await seritAl(async () => { throw cakisma(IS_DEGISTI); });
+    assert.deepEqual([degisti.durum, degisti.fark, degisti.isEmriId, degisti.yazilabilir], ['calisiyor', null, null, false]);
+    await assert.rejects(seritAl(async () => { throw new Error('vt koptu'); }), /vt koptu/);
+    // Durmuş işte fark yazılmaz.
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date(z('08:59')), 'bekliyor', sayac));
+    assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
+    const durdu = await seritAl();
+    assert.deepEqual([durdu.isEmriId, durdu.fark, durdu.yazilabilir], [isEmriId, null, false]);
+    assert.equal((await komut('yonetici', 'ORN-T01', 'devam')).statusCode, 200);
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date('2026-04-10T08:59:30Z'), 'calisiyor', sayac));
+    // Fark yazılınca sıfırdır, yazılamaz.
+    const f = (await seritAl()).fark!;
+    assert.equal((await komut('yonetici', 'ORN-T01', 'sayim-onayla', { fark: f })).statusCode, 200);
+    const sifir = await seritAl();
+    assert.deepEqual([sifir.fark, sifir.yazilabilir], [0, false]);
   });
 
   test('4399 şerit: makinede iş yoksa fark yok ve yazılamaz; okuma yine görünür', async () => {

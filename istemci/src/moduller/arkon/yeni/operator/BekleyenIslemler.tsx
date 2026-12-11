@@ -91,17 +91,30 @@ export function kesinlesenleriKat(onceki: readonly Bekleyen[], yeni: readonly Be
   }), ...yeni];
 }
 
+// 4399 (Risk k1): işin kuyrukta bekleyen sayımı (iyi ve hurda, net), sunucuya henüz yazılmamış adet. Vazgeçilen ve düzeltilen sayılmaz;
+// karar bekleyen sayılır (kişi yeniden deneyebilir). Tezgâh şeridi bunu farktan düşer: aynı parça kuyruktayken yeniden yazılmaz.
+export function kuyruktakiSayim(kuyruk: readonly Pick<Bekleyen, 'tur' | 'durum' | 'satir'>[], pkgId: string | null): number {
+  if (pkgId === null) return 0;
+  return kuyruk.reduce((t, k) => {
+    if (k.tur !== 'counts' || k.satir['pkgId'] !== pkgId || !(k.durum === 'bekliyor' || k.durum === 'gonderiliyor' || k.durum === 'karar')) return t;
+    const d = k.satir['delta'];
+    return typeof d === 'number' && Number.isFinite(d) ? t + d : t;
+  }, 0);
+}
+
 export function useBekleyenIslemler(): {
-  liste: readonly Bekleyen[]; kopuk: boolean; yenile: () => void; reddedileniDene: (k: Bekleyen) => Promise<boolean>;
+  liste: readonly Bekleyen[]; kuyruk: readonly Bekleyen[]; kopuk: boolean; yenile: () => void; reddedileniDene: (k: Bekleyen) => Promise<boolean>;
 } {
   const { depo } = useArkon();
   const d = useArkonDurumu();
   const sunucuda = d.mode === 'server';
   const [liste, listeYaz] = useState<readonly Bekleyen[]>([]);
+  // Yalnız kuyrukta duranlar (listedeki kesinleşmiş satırlar olmadan).
+  const [kuyruk, kuyrukYaz] = useState<readonly Bekleyen[]>([]);
   const sonuclar = useRef(new Map<string, DusenSonucu>());
   const yenile = useCallback(() => {
-    if (!sunucuda) { listeYaz([]); return; }
-    void depo.Log.bekleyenler().then((yeni) => { listeYaz((onceki) => kesinlesenleriKat(onceki, yeni, sonuclar.current)); }, () => undefined);
+    if (!sunucuda) { listeYaz([]); kuyrukYaz([]); return; }
+    void depo.Log.bekleyenler().then((yeni) => { kuyrukYaz(yeni); listeYaz((onceki) => kesinlesenleriKat(onceki, yeni, sonuclar.current)); }, () => undefined);
   }, [depo, sunucuda]);
   useEffect(() => { yenile(); }, [yenile, d.pending, d.online]);
   useEffect(() => {
@@ -147,7 +160,7 @@ export function useBekleyenIslemler(): {
     yenile();
     return true;
   }, [depo, yenile]);
-  return { liste, kopuk: sunucuda && !d.online, yenile, reddedileniDene };
+  return { liste, kuyruk, kopuk: sunucuda && !d.online, yenile, reddedileniDene };
 }
 
 const DURUMLAR: Record<Bekleyen['durum'], { ad: string; simge: SimgeAdi; ton: string }> = {
