@@ -100,6 +100,9 @@ interface Baglam {
   // Emrin katkı payı (kâr riskinin tabanı, 227 a), üretim emri kimliğiyle; çözücüler kayıtsızken boş. Fiyatı görmeyen kişide de okunur:
   // TL amacı (denetim #21) motorun sırasını değiştirir, plan bakanın yetkisine göre değişmemeli; tutarı yalnız fiyatı gören görür.
   katkilar: Map<number, string | null>;
+  // 4370 D2: emrin gelire giren adedi (kalem en ilerideki emirden dağıtılır, PM-36a), üretim emri kimliğiyle; çözücü kayıtsızken ya da
+  // emir haritada yoksa emrin adedi.
+  gelirAdetleri?: Map<number, number>;
   // Bedel ayarı (209 a) taslakta da canlı plan ayarından okunur: senaryo bedeli değiştirmez.
   bedelAyari: BedelAyari;
   // 1383 a: finansın bugünkü TRY faizinin günlük yüzdesi; yoksa null ve bedel ayarındaki elle oran kullanılır.
@@ -443,11 +446,20 @@ export type MalzemeMaliyetiCozucusu = (db: Db, uretimEmriIdleri: readonly number
 let malzemeMaliyeti: MalzemeMaliyetiCozucusu | null = null;
 export function malzemeMaliyetiCozucusuKaydet(cozucu: MalzemeMaliyetiCozucusu | null): void { malzemeMaliyeti = cozucu; }
 
-// 225: emrin bedel satırı, satırın tutarı yerine emrin payıyla (birim fiyat × emrin adedi).
+// 4370 D2 (PM-36a): emrin kalem payı proje maliyetinin dağıtımıdır (en ilerideki emirden); plan bu modülü ithal etmez, kablolamayla alır.
+export type GelirAdetleriCozucusu = (db: Db, siparisSatiriIdleri: readonly number[]) => Promise<Map<number, number>>;
+let gelirAdetleriCozucu: GelirAdetleriCozucusu | null = null;
+export function gelirAdetleriCozucusuKaydet(cozucu: GelirAdetleriCozucusu | null): void { gelirAdetleriCozucu = cozucu; }
+export async function gelirAdetleriOku(db: Db, siparisSatiriIdleri: readonly number[]): Promise<Map<number, number>> {
+  return gelirAdetleriCozucu === null || siparisSatiriIdleri.length === 0 ? new Map() : gelirAdetleriCozucu(db, [...new Set(siparisSatiriIdleri)]);
+}
+const gelirAdedi = (b: Pick<Baglam, 'gelirAdetleri'>, i: Pick<Is, 'uretimEmriId' | 'adet'>): number => b.gelirAdetleri?.get(i.uretimEmriId) ?? i.adet;
+
+// 225: emrin bedel satırı, satırın tutarı yerine emrin payıyla (birim fiyat × emrin adedi; 4370 D2: gelire giren adedi).
 // 1397 a: satırın plan günündeki kuru da taşınır; kuru olmayan döviz satırda null (bedeli bilinmez).
-function emirSatiri(b: Pick<Baglam, 'siparisSatirlari' | 'kurlar'>, i: Pick<Is, 'siparisSatiriId' | 'adet'>) {
+function emirSatiri(b: Pick<Baglam, 'siparisSatirlari' | 'kurlar' | 'gelirAdetleri'>, i: Pick<Is, 'siparisSatiriId' | 'adet' | 'uretimEmriId'>) {
   const satir = i.siparisSatiriId == null ? null : b.siparisSatirlari.get(i.siparisSatiriId) ?? null;
-  return satir && { ...satir, tutar: emirTutari(satir, i.adet), kur: b.kurlar.get(satir.paraBirimi) ?? null };
+  return satir && { ...satir, tutar: emirTutari(satir, gelirAdedi(b, i)), kur: b.kurlar.get(satir.paraBirimi) ?? null };
 }
 
 // 815 (699/3 a): plana yalnız emrin önceliği girer; gecikme bedelinin çarpanı da emrin öncelik çarpanıdır. Siparişin elle çarpanı ve
@@ -538,6 +550,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     izinli: kullanici ? await bir('izinli', () => kisininIzinliIsMerkezleri(db, kullanici.id)) : [],
     fiyatGorur: kullanici !== null && islemVarMi(kullanici, 'siparisler.fiyat-oku'), katkilar: new Map(), gercek: gerceklesenler(simdi, acik, oranlar), fiili: fiiliKaynaklar(acik),
     bekleyenEmirler: await bekleyenEmirler(db, [...new Set([...isler.values()].map((i) => i.uretimEmriId))]), kapali,
+    gelirAdetleri: await bir(`gelir-adetleri:${t}`, () => gelirAdetleriOku(db, acik.flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId])))),
   };
   if (tahminiMaliyet && malzemeMaliyeti) {
     const emirler = new Map<number, BedelSatiri & { kur: number | null }>();
@@ -1195,7 +1208,7 @@ function tlToplami(b: Baglam, emirler: readonly { id: number; teslimDk: number |
     // 284 a: ceza ve vade müşteriyle anlaşılan terminden işler (satırın, yoksa siparişin); emrin teslimi yalnız sıralamadadır.
     return {
       bitDk: e.bit, teslimDk: satir ? teslimDk(b, satir.termin) : e.teslimDk, satir: satir && { ...satir, katkiPayi: b.katkilar.get(e.id) ?? null },
-      carpan: emirCarpani(b, i ?? null), pay: i ? adetPayi(ham, i.adet) : 1,
+      carpan: emirCarpani(b, i ?? null), pay: i ? adetPayi(ham, i.adet, gelirAdedi(b, i)) : 1,
     };
   // 1448 a: finansman oranı yalnız finansın tek oranıdır; finansta yoksa finansman bedele girmez (elle orana düşülmez).
   }), { tabanSaat: b.bedelAyari.tabanBedelSaat, finansmanOraniGun: b.finansmanOraniGun, karRiskiOraniGun: b.bedelAyari.karRiskiOraniGun });
@@ -1232,7 +1245,7 @@ function gosterge(b: Baglam, yerler: readonly Yer[]) {
   }), [...emirler.values()].map((e) => {
     const i = ilkIs.get(e.id)!;
     const satir = i.siparisSatiriId == null ? null : b.siparisSatirlari.get(i.siparisSatiriId) ?? null;
-    return { ...e, oncelik: oncelikSinifi(i.oncelik), pay: adetPayi(satir, i.adet) };
+    return { ...e, oncelik: oncelikSinifi(i.oncelik), pay: adetPayi(satir, i.adet, gelirAdedi(b, i)) };
   }));
   // İlk sistem: personel kısıtı kapalıyken sınırlı gün sayılmaz (0); kişi verisi olan iş merkezi yoksa bilinmez (null).
   return { ...g, ...ek, personelGun: personel.length === 0 ? null : b.ayar.personelKisiti ? sinirliGunSayisi(personel) : 0 };

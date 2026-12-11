@@ -435,7 +435,8 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     if (!derslerYazildi) komut.bildir('hata', 'Emir açıldı ama okunan notların onayı yazılamadı; emir sayfasında yeniden onaylayın.');
     const uyarilar = (c.sonuc as { uyarilar?: string[] } | null)?.uyarilar ?? [];
     const altParcaSayisi = (c.sonuc as { altEmirler?: unknown[] } | null)?.altEmirler?.length ?? 0;
-    if (!rotali) komut.bildir('tamam', 'Rotasız emir açıldı: adımlarını emrin içinden ekleyin.');
+    if (!rotali && uyarilar.length > 0) komut.bildir('bilgi', `Rotasız emir açıldı: adımlarını emrin içinden ekleyin. ${uyarilar.join(' ')}`);
+    else if (!rotali) komut.bildir('tamam', 'Rotasız emir açıldı: adımlarını emrin içinden ekleyin.');
     else if (tamam && uyarilar.length > 0) komut.bildir('bilgi', `Emir açıldı. ${uyarilar.join(' ')}`);
     else if (tamam && altParcaSayisi > 0) komut.bildir('tamam', `Ana emir ve ${String(altParcaSayisi)} alt parça emri açıldı.`);
     else if (tamam) komut.bildir('tamam', b ? 'Emir açıldı: alt emirler bağlandı.' : 'Emir açıldı.');

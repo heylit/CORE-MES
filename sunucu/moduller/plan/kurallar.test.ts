@@ -104,6 +104,9 @@ describe('plan kuralları', () => {
     assert.equal(adetPayi({ miktar: '20' }, 30), 1, 'satırdan büyük emir payı 1');
     assert.equal(adetPayi({ miktar: '0' }, 10), 1, 'miktarı bilinmeyen satır');
     assert.equal(adetPayi(null, 10), 1, 'satırsız emir');
+    // 4370 D2: pay gelire giren adettendir; kalemi aşan emrin fazlası pay taşımaz (600 + 600, kalem 1000 -> 0,6 + 0,4; fazla emir 0).
+    assert.deepEqual([adetPayi({ miktar: '1000' }, 600, 600), adetPayi({ miktar: '1000' }, 600, 400), adetPayi({ miktar: '10' }, 10, 0)], [0.6, 0.4, 0]);
+    assert.equal(adetPayi({ miktar: '0' }, 10, 0), 1, 'miktarı bilinmeyen satırda gelir adedi bakılmaz');
     assert.equal(gecikmeMaliyeti(fiyatsiz, 1, { bitisSaat: 10, teslimSaat: 0 }, ayar, 0.5), 750);
     assert.equal(gecikmeMaliyeti(fiyatsiz, 1, { bitisSaat: 10, teslimSaat: 0 }, ayar), 1500, 'pay verilmezse 1');
     const yarim = { bitDk: 10 * 60, teslimDk: 0, satir: fiyatsiz, carpan: 1, pay: 0.5 };

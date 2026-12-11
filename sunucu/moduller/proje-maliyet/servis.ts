@@ -204,6 +204,20 @@ export async function uretimEmriMalzemeMaliyetleri(db: Db, uretimEmriIdleri: rea
   return sonuc;
 }
 
+// 4370 D2 (PM-36a): satırlara bağlı emirlerin gelire giren adedi (kalem en ilerideki emirden), üretim emri kimliğiyle. Plan kablolamayla
+// okur: plan geliri ve gecikme ağırlığı proje gelirindeki payla aynı olsun. Yetki denetlemez.
+export async function emirlerinGelirAdetleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, number>> {
+  const sonuc = new Map<number, number>();
+  if (satirIdleri.length === 0) return sonuc;
+  const satirlar = await siparisSatiriOzetleri(db, [...satirIdleri]);
+  for (const [satirId, emirler] of await siparisSatirlarininGelirEmirleri(db, satirIdleri)) {
+    const satir = satirlar.get(satirId);
+    if (satir === undefined) continue;
+    for (const [emirId, pay] of kalemGelirPaylari(Number(satir.miktar), emirler)) sonuc.set(emirId, pay);
+  }
+  return sonuc;
+}
+
 // PM-36, 1398 a: emirlerin sipariş satırı payları; siparişin faturalanan kısmı fatura kuruyla, kalanı para birimi başına bugünün kuruyla.
 // Satırsız emir gelire girmez ve bildirilir.
 // 4322 D3: telafi emri gelire girmez; eksik adedi yeniden üretir, satırın geliri kaynak emirdedir (aynı satır iki kez sayılmaz).

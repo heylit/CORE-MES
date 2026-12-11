@@ -2733,3 +2733,13 @@ export function uretenAdaylariSec<K extends { id: number }>(kisiler: readonly K[
 export function adimUretenleri(adaylar: readonly { id: number }[], isMerkeziId: number | null, izinliMi: (kisiId: number, isMerkeziId: number) => boolean): number[] {
   return adaylar.filter((k) => isMerkeziId === null || izinliMi(k.id, isMerkeziId)).map((k) => k.id);
 }
+
+// 4370 madde 4 (kullanıcı kararı 10.12): kaleme bağlı adet (iptal, telafi, rework hariç) ile yeni emrin adedi kalem miktarını aşarsa açılış
+// uyarır, reddetmez (emir adedi üst sınır değildir; fazla stokta kalır). Telafi ve rework açılışı uyarmaz (kaleme sayılmaz); miktarı
+// bilinmeyen (0) kalemde uyarı yok.
+const adetYazisi = (n: number): string => String(Math.round(n * 1000) / 1000).replace('.', ',');
+export function fazlaAcilisUyarisi(miktar: number, acik: number, yeni: number, emirTuru: string): string | null {
+  if (emirTuru === 'telafi' || emirTuru === 'rework' || !(miktar > 0)) return null;
+  const fazla = Math.round((acik + yeni - miktar) * 1000) / 1000;
+  return fazla > 0 ? `Kalem ${adetYazisi(miktar)}, açık emirler ${adetYazisi(acik)}; ${adetYazisi(fazla)} adet fazla açılıyor.` : null;
+}

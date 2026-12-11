@@ -118,4 +118,25 @@ describe('plan kaynak okuması: sipariş bedeli (gerçek PostgreSQL, 1460 a, 146
     const gormez = await bedeller(false);
     assert.deepEqual(gormez?.[tl], { gelir: null, cezaOran: null, cezaTavan: null });
   });
+  test('4370 D2 (PM-36a, kart a 11.12): kalemi aşan emirlerde gelir en ilerideki emirden; fazla emir gelir taşımaz, toplam kalem tutarı', async () => {
+    // Satır 10 adet × 100; aynı satıra iki emir 10 + 10. İkisi planlıyken önce açılan 1000, sonraki 0; sonraki başlayınca yer değişir.
+    const [a, b] = [(await isEmirleriAc([yeniAdim()], 10, '2030-04-10'))[0]!, (await isEmirleriAc([yeniAdim()], 10, '2030-04-10'))[0]!];
+    const [ea, eb] = await ortam!.sahip.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 4370P', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+      const id = (await db.tek<{ id: number }>(`INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, para_birimi, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+        VALUES ('SS-2030-4370', 'onayli', $1, current_date, current_date + 30, 'TRY', 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]))!.id;
+      const emir = async (isEmriId: number) => (await db.tek<{ id: number; malzeme_no: number }>('SELECT e.id, e.malzeme_no FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1', [isEmriId]))!;
+      const [x, y] = [await emir(a), await emir(b)];
+      const satir = (await db.tek<{ id: number }>('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 10, 100) RETURNING id', [id, x.malzeme_no]))!.id;
+      await db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = ANY($2::int[])', [satir, [x.id, y.id]]);
+      return [String(x.id), String(y.id)];
+    });
+    const gelirler = async () => {
+      const g = ((await ortam!.vt.tx((db) => kaynakOku(db, okuyucu(true)))).ek as { siparisBedelleri: Record<string, { gelir: number | null }> | null }).siparisBedelleri;
+      return [g?.[ea]?.gelir, g?.[eb]?.gelir];
+    };
+    assert.deepEqual(await gelirler(), [1000, 0]);
+    await ortam!.sahip.tx((db) => db.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1", [Number(eb)]));
+    assert.deepEqual(await gelirler(), [0, 1000]);
+  });
 });
