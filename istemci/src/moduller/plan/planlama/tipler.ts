@@ -104,7 +104,7 @@ export interface Personel extends ExtraAlanlar { id: string; ad?: string; vardiy
 export interface Malzeme extends ExtraAlanlar { kod: string; ad?: string; birim?: string; stok?: number; birimFiyat?: number; tedarikGun?: number; muayeneGun?: number }
 
 // disKontrol (4362): dış kontrol adımlarının hattı (fason gibi gün beklemesi, satın alınmaz; motor girdi.js ve emirler.js kurar).
-export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean; satinAlinmaz?: boolean }
+export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; ekGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean; satinAlinmaz?: boolean }
 
 // Çalışmanın verisi. Kaynak okuması (tezgâh, kişi, takvim, ürün, malzeme, sipariş, fason) her açılışta sunucudan yeniden kurulur
 // (girdi.betik TMI_KAYNAK_ALANLARI); planlamaya özgü alanlar (ağırlık, karar, TL ayarı) yalnız bu belgededir.
