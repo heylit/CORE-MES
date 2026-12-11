@@ -77,7 +77,7 @@ test('benzer parçadan: liste okunur, onayla operasyonlar değişir, kaydetmeden
   await expect(p).toHaveCount(0);
 
   await expect(bolum.getByRole('button', { name: /^OP 30 No:/ })).toBeVisible();
-  await expect(bolum.getByText('ORN bitiş torna')).toBeVisible();
+  await expect(bolum.getByRole('button', { name: 'OP 20 Tanım / açıklama: ORN bitiş torna, değişti' }), 'alınan tanım değişti işaretli').toBeVisible();
   await expect(bolum.getByText('ORN eski torna')).toHaveCount(0);
   await expect(bolum.getByRole('button', { name: /^Kaydet \(\d+ değişiklik\)$/ })).toBeVisible();
   expect(yazmalar, 'kaydetmeden yazma isteği yok').toEqual([]);
