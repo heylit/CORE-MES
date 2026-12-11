@@ -31,13 +31,14 @@ describe('rota: yürürlükteki rotadan ön rota eşlemesi (4405; saf)', () => {
     assert.deepEqual(t.adimlar.map((a) => [a.opNo, a.istasyonId, a.makineIdleri, a.dusenMakine]), [[10, 1, [11], 0], [20, 1, [11], 1], [30, null, [21], 0]]);
   });
 
-  test('fason, kişi ve dış kontrol adımı: istasyon ve makine yok; sıra rotanın sırası', () => {
+  test('fason, kişi ve dış kontrol adımı (makine kaynaklı olsa da): istasyon ve makine yok; sıra rotanın sırası', () => {
     const t = onRotaTersEsle(
-      [g(1, 30, { tur: 'fason', id: null }, { sira: 3 }), g(2, 10, { tur: 'kisi', id: 5 }, { sira: 1 }), g(3, 20, null, { sira: 2, kontrolDisi: true })],
-      new Map(), makineler, aktifIstasyon, new Map(),
+      [g(1, 30, { tur: 'fason', id: null }, { sira: 3 }), g(2, 10, { tur: 'kisi', id: 5 }, { sira: 1 }), g(3, 20, null, { sira: 2, kontrolDisi: true }),
+        g(4, 40, { tur: 'makine', id: 11 }, { sira: 4, kontrolDisi: true })],
+      new Map([[4, [11]]]), makineler, aktifIstasyon, new Map(),
     );
-    assert.deepEqual(t.adimlar.map((a) => [a.opNo, a.fason, a.kisiKaynakli, a.kontrolDisi, a.istasyonId, a.makineIdleri]),
-      [[10, false, true, false, null, []], [20, false, false, true, null, []], [30, true, false, false, null, []]]);
+    assert.deepEqual(t.adimlar.map((a) => [a.opNo, a.fason, a.kisiKaynakli, a.kontrolDisi, a.istasyonId, a.makineIdleri, a.dusenMakine]),
+      [[10, false, true, false, null, [], 0], [20, false, false, true, null, [], 0], [30, true, false, false, null, [], 0], [40, false, false, true, null, [], 0]]);
   });
 
   test('ölçüm: son 5 ölçümün ortancası (ortalama ya da tümü değil), adım toplamı; ölçüm yoksa null, sıfır değil', () => {
