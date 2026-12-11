@@ -10,6 +10,8 @@ export const anahtarlar = {
   onRota: (id: number) => ['proses', 'on-rota', id] as const,
   onRotaMaddeleri: (id: number) => ['proses', 'on-rota', id, 'maddeler'] as const,
   onRotaSecenekleri: () => ['proses', 'on-rota-secenekleri'] as const,
+  // Benzer parçalar (4405): kartın modeline göre; analiz ve rota değiştikçe sunucu yeniden hesaplar.
+  benzerParcalar: (malzemeNo: number) => ['proses', 'benzer-parcalar', malzemeNo] as const,
   sop: (malzemeNo: number) => ['proses', 'sop', malzemeNo] as const,
   pfmea: (malzemeNo: number) => ['proses', 'pfmea', malzemeNo] as const,
   // Yayınlanmış revizyon değişmez: yazmalar bu anahtarı tazelemez.
