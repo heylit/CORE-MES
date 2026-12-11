@@ -1288,3 +1288,86 @@ test('Üretim akışı: fason yetkisi olmayanda Fasona gönder ve Fason tamamla 
   await expect(tablo.getByRole('button', { name: 'Fason tamamla' })).toBeDisabled();
   await expect(tablo.getByText('Fasona gönderme ve fason tamamlama yetkiniz yok.')).toBeVisible();
 });
+
+// 4394 D4 (madde 11): fason dönüşü Üretim akışından, Mal kabul'deki komutla (POST /stok/mal-kabul, hizmet satırı ve fasonIsi).
+const SECENEKLER_D4 = { ...SECENEKLER_D3, emirler: [{ ...SECENEKLER_D3.emirler[0]!, adimlar: [
+  fasonAdimi(32, 40, 'ORN Kaplama', { gonderilebilir: 40, gonderilen: 10, donen: 2 }),
+] }] };
+const hizmetSatiri = (id: number, isEmriId: number) => ({
+  id, siparisNo: `ORN-SA-${String(id)}`, talepNo: 'ORN-T-1', tedarikciAdi: 'ORN Kaplamacı', malzemeId: 90, malzemeTur: 'hizmet', kalemAdi: 'ORN Kaplama hizmeti',
+  miktar: '10', kalanMiktar: '8', birim: 'adet', isEmriId,
+});
+const fasonIsiCevabi = (donen: number) => ({ isler: [{
+  isEmriId: 32, emirNo: 'ORN-UE-7', opNo: 40, adim: 'ORN Kaplama', gonderilen: 10, donen, hurda: 0,
+  donenKart: { malzemeId: 77, kod: 'ORN-YM-1', ad: 'ORN Flanş kaplı', birim: 'adet' }, statulu: false, donusYolu: 'gkk',
+}] });
+const donusPenceresiniAc = async (page: Page) => {
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Enter');
+  await tablo.getByRole('button', { name: 'Fason dönüşü (8)' }).click();
+  return page.getByRole('dialog', { name: 'ORN-UE-7 · OP 40 ORN Kaplama: fason dönüşü' });
+};
+
+test('Üretim akışı: Fason dönüşü yalnız işin açık hizmet satırını listeler, varsayılan firmada kalan; Mal kabul komutunu yazar, indirileni söyler', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(501, 32), hizmetSatiri(502, 99)] } }));
+  let donen = 2;
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(donen) }));
+  const govdeler: unknown[] = [];
+  await page.route('**/api/stok/mal-kabul', async (r) => {
+    govdeler.push(r.request().postDataJSON());
+    // Sunucu firmada kalana indirir: 8 istendi, firmada 3 vardı.
+    donen += 3;
+    await new Promise((coz) => setTimeout(coz, 300));
+    return r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: new Date().toISOString(), kisiAd: null, satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [9] } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const pencere = await donusPenceresiniAc(page);
+  const secim = pencere.getByRole('combobox', { name: /Hizmet sipariş satırı/ });
+  expect((await secim.locator('option').allInnerTexts()).map((x) => x.trim())).toEqual(['ORN-SA-501 · ORN Kaplamacı · kalan 8 adet']);
+  await expect(pencere.getByRole('textbox', { name: /Dönen adet/ })).toHaveValue('8');
+  await expect(pencere.getByText('Firmada 8 adet var (gönderilen 10, dönen 2).', { exact: false })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-donus.png') });
+  await pencere.getByRole('button', { name: 'Dönüşü yaz' }).dblclick();
+  await expect(page.getByText('8 istendi, 3 yazıldı: firmada kalan buydu.')).toBeVisible();
+  await expect(pencere).toHaveCount(0);
+  expect(govdeler).toEqual([{ tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '8', parti: null, siparisSatirId: 501, fasonIsi: { isEmriId: 32 }, ambalaj: null }] }]);
+});
+
+test('Üretim akışı: açık hizmet satırı yoksa Fason dönüşü uyarı verir, Dönüşü yaz pasif', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(502, 99)] } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
+  let yazildi = false;
+  await page.route('**/api/stok/mal-kabul', (r) => { yazildi = true; return r.abort(); });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const pencere = await donusPenceresiniAc(page);
+  await expect(pencere.getByText('Bu işin açık hizmet sipariş satırı yok', { exact: false })).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Dönüşü yaz' })).toBeDisabled();
+  await expect(pencere.getByRole('combobox', { name: /Hizmet sipariş satırı/ })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-donus-satirsiz.png') });
+  expect(yazildi).toBe(false);
+});
+
+test('Üretim akışı: Mal kabul ve fason dönüşü yetkisi olmayanda Fason dönüşü pasif, nedeni yazılı', async ({ page, ac }) => {
+  await page.route('**/api/oturum', async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { kullanici: { islemler: string[] } };
+    g.kullanici.islemler = g.kullanici.islemler.filter((i) => i !== 'stok.giris' && i !== 'stok.fason-donus');
+    return r.fulfill({ response: c, json: g });
+  });
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Enter');
+  await expect(tablo.getByRole('button', { name: 'Fason dönüşü (8)' })).toBeDisabled();
+  await expect(tablo.getByText('Fason dönüşü yazma yetkiniz yok', { exact: false })).toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeEnabled();
+});

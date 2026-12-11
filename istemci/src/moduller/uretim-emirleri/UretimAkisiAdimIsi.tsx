@@ -8,6 +8,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { FasonDonusPenceresi } from './FasonDonusPenceresi.tsx';
 import { tasinamayanUyarisi } from './fason-uyari.ts';
 
 type ElleAdimi = ElleHareketSecenekleri['emirler'][number]['adimlar'][number];
@@ -23,6 +24,7 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [gonderAcik, setGonderAcik] = useState(false);
+  const [donusAcik, setDonusAcik] = useState(false);
   const [adet, setAdet] = useState('');
   const [hata, setHata] = useState<string | null>(null);
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
@@ -62,15 +64,21 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   const f = a.fason ?? { gonderilebilir: 0, gonderilen: 0, donen: 0 };
   const kalan = Math.max(f.gonderilebilir - f.gonderilen, 0);
   const fasonYetkili = yetki.var('uretim-emirleri.fason');
+  // 4394 madde 11: dönüş Mal kabul'deki yetkiyle ya da yalnız fason dönüşü yazan dar yetkiyle (yetki kartı "a").
+  const donusYetkili = yetki.var('stok.giris') || yetki.var('stok.fason-donus');
+  const firmada = Math.max(f.gonderilen - f.donen, 0);
   const sayi = /^\d+$/.test(adet.trim()) ? Number(adet.trim()) : null;
   return (
     <span className="tc-ua-ipucu tc-ua-ipucu-is">
       <span>Fason: burada sayılmaz. Gönderilebilir {f.gonderilebilir} · gönderilen {f.gonderilen} · dönen {f.donen}</span>
       <span className="tc-ua-ipucu-dugmeler">
         <Dugme simge="truck" disabled={!fasonYetkili || kalan === 0} onClick={() => { setAdet(String(kalan)); setHata(null); setGonderAcik(true); }}>Fasona gönder ({kalan})</Dugme>
+        <Dugme simge="box" disabled={!donusYetkili || firmada === 0} onClick={() => { setDonusAcik(true); }}>Fason dönüşü ({firmada})</Dugme>
         <Dugme simge="check" disabled={!fasonYetkili || f.gonderilen === 0 || f.donen < f.gonderilen} yukleniyor={tamamla.isPending} onClick={() => { tamamla.mutate(); }}>Fason tamamla</Dugme>
       </span>
       {!fasonYetkili && <span>Fasona gönderme ve fason tamamlama yetkiniz yok.</span>}
+      {!donusYetkili && <span>Fason dönüşü yazma yetkiniz yok (Mal kabul ya da fason dönüşü yetkisi).</span>}
+      {donusAcik && <FasonDonusPenceresi isEmriId={a.id} baslik={`${emirNo} · OP ${String(a.opNo)} ${a.ad}`} acik kapat={() => { setDonusAcik(false); }} />}
       <Pencere acik={gonderAcik} kapat={() => { setGonderAcik(false); }} baslik={`${emirNo} · OP ${String(a.opNo)} ${a.ad}: fasona gönder`} alt={(
         <>
           <Dugme onClick={() => { setGonderAcik(false); }}>Vazgeç</Dugme>
