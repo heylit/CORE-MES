@@ -41,7 +41,7 @@ import {
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
 import { emirTutari, satirKuru } from './kurallar.ts';
-import { aqlNumuneleri, calisanAdimlar, canliOzeti, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
+import { aqlNumuneleri, calisanAdimlar, canliOzeti, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { teklifDenemesi, type DenemeSonucu, type TeklifTaslagi } from './teklif-denemesi.ts';
 
@@ -385,11 +385,13 @@ async function siparisBedelleri(db: Db, kullanici: Kullanici): Promise<Record<st
   if (!yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA)) return Object.fromEntries([...emirler.keys()].map((id) => [String(id), BEDELSIZ]));
   const satirlar = await siparisSatiriOzetleri(db, [...emirler.values()].flatMap((e) => (e.siparisSatiriId === null ? [] : [e.siparisSatiriId])));
   const kur = new Map([...await kurlar(db, tesisGunu(Date.now()))].map(([pb, k]) => [pb, Number(k.kur)]));
+  // 4370 D2: emrin geliri kalemdeki gelir payıyla (PM-36a, en ilerideki emirden); kalemi aşan emrin fazlası gelir taşımaz.
+  const gelirler = await gelirAdetleriOku(db, [...satirlar.keys()]);
   const sayi = (x: string | null): number | null => (x == null ? null : Number(x));
   return Object.fromEntries([...emirler].map(([id, e]) => {
     const satir = e.siparisSatiriId === null ? null : satirlar.get(e.siparisSatiriId) ?? null;
     if (satir === null) return [String(id), BEDELSIZ];
-    const tutar = sayi(emirTutari(satir, e.adet));
+    const tutar = sayi(emirTutari(satir, gelirler.get(id) ?? e.adet));
     const k = satirKuru({ paraBirimi: satir.paraBirimi, kur: kur.get(satir.paraBirimi) ?? null });
     return [String(id), { gelir: tutar === null || k === null ? null : tutar * k, cezaOran: sayi(satir.cezaOraniGun), cezaTavan: sayi(satir.cezaTavaniOrani) }];
   }));

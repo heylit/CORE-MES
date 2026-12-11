@@ -41,6 +41,8 @@ export type { TahminiMaliyetCozucusu };
 // 227 a: üretim emrinin plan malzeme maliyeti (Proje maliyet) planın katkı payından düşülür; bağı kablolama.ts kurar.
 export const malzemeMaliyetiCozucusu = (cozucu: MalzemeMaliyetiCozucusu | null): void => malzemeMaliyetiCozucusuKaydet(cozucu);
 export type { MalzemeMaliyetiCozucusu };
+// 4370 D2: emrin kalemdeki gelir adedi (proje maliyetinin dağıtımı, PM-36a) kablolamayla gelir.
+export { gelirAdetleriCozucusuKaydet as gelirAdetleriCozucusu, type GelirAdetleriCozucusu } from './servis.ts';
 
 
 // 227 a: kâr riski oranının tek kaynağı plan bedel ayarıdır (müdür, 210 a); Proje maliyet buradan okur.
