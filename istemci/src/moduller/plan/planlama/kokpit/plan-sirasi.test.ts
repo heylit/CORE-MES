@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import {
-  basaAl, elleSira, elleSirayiKaldir, emirBilgileri, emirTasi, kartTasi, ortadanKisalt, satirYonu, secimEmirleri, secimOzeti, siraDegeri, siraIpucu, siraSatirlari, siraliKartlar, yonKomutlari,
+  basaAl, elleSira, elleSirayiKaldir, emirBilgileri, emirTasi, kartTasi, ortadanKisalt, satirYonu, secimEmirleri, secimOzeti, siraDegeri, siraIpucu, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari,
   type SiraSatiri,
 } from './plan-sirasi.ts';
 import type { SiraKarti } from './yerlestirme.ts';
@@ -137,9 +137,16 @@ describe('plan sırası 4361', () => {
       emirProjeleri: { 7: { kod: 'ORN-PR', ad: 'ORN proje' } },
     };
     const b = emirBilgileri(d, [{ id: '8', no: 'ORN-UE-7/1', urun: 'ORN Mil' }, { id: '7-Y1', no: 'ORN-UE-7-Y1', urun: 'ORN Yarı mamul' }]);
-    expect(b.get('8')).toEqual({ tur: 'seri', anaEmir: 'ORN-UE-7', kod: 'ORN-MM-1', ad: 'ORN Mil', siparisAdedi: '20.000', proje: null });
-    expect(b.get('7-Y1')).toEqual({ tur: 'seri', anaEmir: null, kod: null, ad: 'ORN Yarı mamul', siparisAdedi: '20.000', proje: { kod: 'ORN-PR', ad: 'ORN proje' } });
-    expect(emirBilgileri(null, [{ id: '9', no: 'ORN-UE-9', urun: '' }]).get('9')).toEqual({ tur: null, anaEmir: null, kod: null, ad: null, siparisAdedi: null, proje: null });
+    expect(b.get('8')).toEqual({ tur: 'seri', anaEmir: 'ORN-UE-7', kod: 'ORN-MM-1', ad: 'ORN Mil', siparisAdedi: '20.000', proje: null, takvim: null });
+    expect(b.get('7-Y1')).toEqual({ tur: 'seri', anaEmir: null, kod: null, ad: 'ORN Yarı mamul', siparisAdedi: '20.000', proje: { kod: 'ORN-PR', ad: 'ORN proje' }, takvim: null });
+    expect(emirBilgileri(null, [{ id: '9', no: 'ORN-UE-9', urun: '' }]).get('9')).toEqual({ tur: null, anaEmir: null, kod: null, ad: null, siparisAdedi: null, proje: null, takvim: null });
+  });
+
+  it('4371: dağıtılmamış takvim işareti emrin kendi satırında; çok katmanlı düğümde yok; metin kullanıcının yazdığı gibi', () => {
+    const takvim = { ilkTermin: '2026-12-18', ilkAdet: 1250, satirSayisi: 2 };
+    const b = emirBilgileri({ siparisBaglari: { 7: { miktar: '2000', takvim } } }, [{ id: '7', no: 'ORN-UE-7', urun: '' }, { id: '7-Y1', no: 'ORN-UE-7-Y1', urun: '' }]);
+    expect([b.get('7')?.takvim, b.get('7-Y1')?.takvim]).toEqual([takvim, null]);
+    expect(takvimMetni(takvim)).toBe('Teslim takvimi dağıtılmadı; ilk teslim 18.12.2026, 1.250 adet');
   });
 
   it('sıra değeri sayısal: 1.10, 1.9\'dan sonra; plansız null', () => {

@@ -175,6 +175,9 @@ export const durumCevabi = receteRotaDurumCevabi.extend({
     siparis: z.string(), no: z.string().nullable(), musteri: z.string().nullable(), kalem: z.number().int().nullable(),
     // 4361: kalemin sipariş adedi (kartın biriminde, ondalık metin); siparişi okuyamayana null. Eski cevapta yok.
     miktar: z.string().nullable().optional(),
+    // 4371 madde 1: kalemin 2+ satırlı teslim takvimi bu emirde dağıtılmadıysa ilk teslim satırı (en erken termin) ve satır sayısı; yoksa null.
+    // Adet ve tarihtir, siparişi okuyamayan da görür. Eski cevapta yok.
+    takvim: z.object({ ilkTermin: tarihSemasi, ilkAdet: z.number().positive(), satirSayisi: z.number().int().min(2) }).nullable().optional(),
   })).nullable().optional(),
   // 4361: emrin projesi (kod, ad), Kokpit plan sırasının Proje sütunu. Anahtar emir kimliği; projesiz emir listede yoktur. Emirleri okuyamayana null.
   emirProjeleri: z.record(z.string(), z.object({ kod: z.string(), ad: z.string() })).nullable().optional(),
