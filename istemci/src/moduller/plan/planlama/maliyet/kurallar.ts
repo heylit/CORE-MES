@@ -393,6 +393,10 @@ export function fasoncular(D: PlanVerisi): FasoncuBilgisi[] {
 export const disKontrolIsi = (D: PlanVerisi, r: { m: string; fas?: unknown }): boolean =>
   !!r.fas && (r.m === '@~dis-kontrol' || r.m === '@~bekleme'
     || (D.fasoncular ?? []).some((f) => `@${f.id}` === r.m && (f.disKontrol === true || f.satinAlinmaz === true)));
+// Fiyatı girilen fasoncular: satın alınmayan hatlar (dış kontrol, adım sonrası bekleme, satın alınmaz firma) fiyat tablosunda yoktur.
+// Firması belirlenmemiş hat (~belirsiz) kalır: firmasız fason adımın tutarı onun fiyatıyla sayılır (fasonTutari).
+export const fiyatliFasoncular = <T extends { id: string }>(D: PlanVerisi, l: readonly T[] | null | undefined): T[] =>
+  (l ?? []).filter((f) => !disKontrolIsi(D, { m: `@${f.id}`, fas: 1 }));
 // Fason adımının tutarı: rotadaki fason adet fiyatı + taşıma; talaşlı fason işin en kısa tezgâh süresi × saat fiyatı + taşıma (ymFasonTL).
 export function fasonTutari(D: PlanVerisi, r: PlanIsi, tanim: IsTanimi | undefined): number | null {
   const f = fasoncular(D).find((x) => `@${x.id}` === r.m);

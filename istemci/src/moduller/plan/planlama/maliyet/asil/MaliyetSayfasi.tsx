@@ -6,7 +6,7 @@ import { planGuncel } from '../../durum.ts';
 import type { PlanlamaGorunumu } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
-  agAyar, birimMaliyet, fasonTalasId, kgFiyatlari, kgSatiri, malzemeler, mesaiSistemi, ML_CINS, ML_FORM,
+  agAyar, birimMaliyet, fasonTalasId, fiyatliFasoncular, kgFiyatlari, kgSatiri, malzemeler, mesaiSistemi, ML_CINS, ML_FORM,
   norm, planMaliyeti, sayi, sayiGirdisi, talasFiyatlari, tl, tlEksi, tlSaat, wipAyar, ymAyar, yuzde, type KgBasvurusu, type MaliyetBaglami,
 } from '../kurallar.ts';
 import {
@@ -171,7 +171,7 @@ function FasonFiyatKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boole
         <table className="tc-tablo">
           <thead><tr><th>Fasoncu</th><th className="tc-pyk-num">Fiyat</th><th className="tc-pyk-num">Taşıma</th></tr></thead>
           <tbody>
-            {(D.fasoncular ?? []).map((f) => {
+            {fiyatliFasoncular(D, D.fasoncular).map((f) => {
               const k = fasonFiyatAlani(D, f.id);
               const ad = f.ad ?? f.id;
               return (
