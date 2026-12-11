@@ -251,8 +251,10 @@ for (const buyukYazi of [false, true]) {
     await t2.scrollIntoViewIfNeeded();
     await page.mouse.click(2, 2);
     await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
-    const kt = await t2.boundingBox();
     const hedefSatir = tz.locator('[data-satir="M3"] .tc-pyq-alan').first();
+    // Araç çubuğu iki satıra sarılınca (Tezgâhlar modu düğmesi) hedef satır ekranın altında kalabilir; pay ortaya alınır, komşu hedef satırla birlikte görünür.
+    await t2.evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
+    const kt = await t2.boundingBox();
     const ht = await hedefSatir.boundingBox();
     if (!kt || !ht) throw new Error('tezgâh satırı yok');
     await page.mouse.move(kt.x + kt.width / 2, kt.y + kt.height / 2);
