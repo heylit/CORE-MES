@@ -52,19 +52,19 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
     yazilabilir: onayAcik && !smartes && (td?.fark ?? 0) > 0,
     // Kapalı kipte tezgâh sayacına güvenilmez: fark yalnız gösterilir.
     dusulebilir: td !== null && td.is !== null && !td.is.durdu && td.kip !== 'kapali' && !smartes && (td.fark ?? 0) < 0,
-    durus: durus === null ? null : { sn: durus, alarmli: ok.durum === 'alarm' || ok.alarm !== null },
+    durus: durus === null ? null : { sn: durus.sn, alarmli: ok.durum === 'alarm' || ok.alarm !== null, basladi: durus.basladi },
   };
 }
 
 // Duruş başı örnek terminalin durdur komutuyla aynıdır (son 24 saatin çalışmayan son dizisinin ilk örneği); eşik eşlemenin duruş
 // eşiğidir. Eşikten kısa duruşta null (soru yok).
-async function durusSuresi(db: Db, cihazAdi: string, simdi: Date): Promise<number | null> {
+async function durusSuresi(db: Db, cihazAdi: string, simdi: Date): Promise<{ sn: number; basladi: string } | null> {
   const ornekler = await durumOrnekleri(db, [cihazAdi], new Date(simdi.getTime() - 24 * 3_600_000), new Date(simdi.getTime() + 1));
   const bas = durusBasi(ornekler.map((o) => ({ zaman: Date.parse(o.zaman), durum: o.durum })));
   const esik = await durusEsigiDk(db, cihazAdi);
   if (bas === null || esik === null) return null;
   const sn = Math.max(0, Math.floor((simdi.getTime() - bas) / 1000));
-  return sn >= esik * 60 ? sn : null;
+  return sn >= esik * 60 ? { sn, basladi: new Date(bas).toISOString() } : null;
 }
 
 // Şerit 5 sn'de bir okur: okuma ile yazma arasında makinedeki iş değişirse (409) fark gösterilmez, şerit hata vermez.
