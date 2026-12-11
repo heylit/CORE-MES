@@ -3010,3 +3010,56 @@ describe('Kokpit personel kısıtı uyarısı (4302)', () => {
     expect(await screen.findByText(/Plan bu kısıtla yeniden hesaplanmadı/)).toBeTruthy();
   });
 });
+
+// 4380: Kokpit.tsx bölünürken taşınan parçaların davranış tanıkları (önceden testi olmayan davranışlar; rozetler Rozetler.test.tsx'te).
+describe('Kokpit bölünme tanıkları (4380)', () => {
+  // Örnek planda şimdi tahtanın başındadır (kaydırma 0); inişte kaydırma siparişin başına gider.
+  it('sipariş kademesine inince tahta siparişin aralığına kayar (şimdiye değil)', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const kaydir = vi.fn();
+    const eski = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = kaydir as never;
+    try {
+      ac();
+      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Sipariş' }));
+      fireEvent.click(within(screen.getByRole('group', { name: 'Ölçek' })).getByRole('button', { name: 'Ay' }));
+      kaydir.mockClear();
+      fireEvent.click(document.querySelector<HTMLElement>('.tc-pyq-tahta [data-kademe="siparis"][data-kademe-id="2"]')!);
+      const sol = (kaydir.mock.calls.at(-1)?.[0] as { left: number } | undefined)?.left;
+      expect(sol).toBeGreaterThan(0);
+    } finally {
+      HTMLElement.prototype.scrollTo = eski;
+    }
+  });
+
+  it('açık doluluk hücresine yeniden basmak paneli kapatır, başka hücre paneli o hücreye taşır', () => {
+    ac();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâh' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Ölçek' })).getByRole('button', { name: 'Hafta' }));
+    const etkin = [...document.querySelectorAll<HTMLButtonElement>('.tc-pyq-tahta [data-hucre]')].filter((h) => !h.disabled);
+    expect(etkin.length).toBeGreaterThan(1);
+    const [a, b] = etkin;
+    const panel = (): string | null => document.querySelector('[data-hucre-paneli]')?.getAttribute('data-hucre-paneli') ?? null;
+    fireEvent.click(a!);
+    expect(panel()).toBe(a!.getAttribute('data-hucre'));
+    fireEvent.click(b!);
+    expect(panel()).toBe(b!.getAttribute('data-hucre'));
+    fireEvent.click(b!);
+    expect(panel()).toBeNull();
+  });
+
+  it('tarayıcı deposu okunamaz ve yazılamazsa satırlar Rahat, genel bakış kapalı açılır; seçimler yalnız bu oturumda geçerli', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('depo kapalı'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('depo kapalı'); });
+    ac();
+    const kok = (): HTMLElement => document.querySelector<HTMLElement>('.tc-pyq')!;
+    const genel = (): HTMLElement => screen.getByRole('button', { name: 'Genel bakış' });
+    expect(kok().getAttribute('data-satir-boyu')).toBe('rahat');
+    expect(genel().getAttribute('aria-expanded')).toBe('false');
+    if (!screen.queryByRole('menu', { name: 'Araçlar' })) fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Araçlar' })).getByText('Sıkı satırlar').closest('button')!);
+    expect(kok().getAttribute('data-satir-boyu')).toBe('siki');
+    fireEvent.click(genel());
+    expect(genel().getAttribute('aria-expanded')).toBe('true');
+  });
+});
