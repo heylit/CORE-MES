@@ -1387,6 +1387,23 @@ function istasyonDegisti(b: Baglam, y: Pick<YerlesimSatiri, 'isEmriId' | 'elleSi
   const yeni = rotaIstasyonu(b, is);
   return yeni !== null && yeni !== eski ? { eski, yeni } : null;
 }
+// 4403 (Risk k1): canlıya almada yalnız planlamacının elle kararı "elle" yazılır. Canlı planı motorla okuyan yollar (hedef taslak değil:
+// motor yerleşimi, planlanabilirlik, emir önizlemesi) canlı sıra ve tezgâha sadık kalsın diye canlı satırı elle okur; motorOner elle sıralı
+// işi yerinde bırakır. Tezgâh rotadaysa istasyonu rotanınkidir, değilse tezgâhın kendi istasyonu: rota istasyonu sonradan değişen iş
+// istasyonDegisti ile bugünkü elle satır gibi serbest kalır. Sıra değeri tezgâhtaki canlı başlangıç sırasıdır (motorOner yalnız var olduğuna bakar).
+function canliyiElleOku(b: Baglam, satirlar: readonly YerlesimSatiri[]): YerlesimSatiri[] {
+  const sira = new Map<number, number>();
+  const tezgahta = new Map<string, YerlesimSatiri[]>();
+  for (const y of satirlar) tezgahta.set(kaynakAnahtari(y.kaynak), [...(tezgahta.get(kaynakAnahtari(y.kaynak)) ?? []), y]);
+  for (const l of tezgahta.values()) [...l].sort((p, q) => p.baslangic.getTime() - q.baslangic.getTime() || p.isEmriId - q.isEmriId).forEach((y, n) => sira.set(y.isEmriId, n + 1));
+  return satirlar.map((y) => {
+    const is = b.isler.get(y.isEmriId);
+    if (!is || (y.elleSira !== null && y.elleKaynak)) return y;
+    if (y.elleSira !== null) return { ...y, elleKaynak: true };
+    const istasyon = is.rotaKaynaklari.some((k) => ayniKaynak(k, y.kaynak)) ? rotaIstasyonu(b, is) : b.kaynaklar.get(kaynakAnahtari(y.kaynak))?.istasyon?.id ?? null;
+    return { ...y, elleSira: sira.get(y.isEmriId) ?? 1, elleIstasyonId: istasyon, elleKaynak: true };
+  });
+}
 type ElleSiraDusen = NonNullable<PlanCevabi['elleSiraDusenler']>[number];
 async function elleSiraDusenleri(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[]): Promise<ElleSiraDusen[]> {
   const elle = satirlar.filter((y) => y.elleSira !== null && (y.elleIstasyonId ?? null) !== null && y.isEmriId > 0);
@@ -2782,7 +2799,8 @@ async function motorYerlesimiKur(db: Db, k: Kullanici, taslak?: number): Promise
   const hedef = taslak ?? null;
   await hedefDenetle(db, hedef);
   const b = await baglamKur(db, k, hedef);
-  const satirlar = await s.yerlesimler(db, hedef);
+  const kayitli = await s.yerlesimler(db, hedef);
+  const satirlar = hedef === null ? canliyiElleOku(b, kayitli) : kayitli;
   const oneri = await motorOner(db, b, satirlar);
   const { sabitler } = oneri;
   const sonuc = { ...oneri, yerlesimler: [...oneri.yerinde, ...oneri.yerlesimler] };
@@ -2844,7 +2862,7 @@ async function planlanabilirlikKur(db: Db, k: Kullanici): Promise<Planlanabilirl
   const acik = [...b.isler.values()].filter(planlanacak);
   const acikEmir = new Set(acik.map((i) => i.uretimEmriId)).size;
   if (planMotoru === null) return { motorZamani: null, acikEmir, emirler: [] };
-  const oneri = await motorOner(db, b, await s.yerlesimler(db, null));
+  const oneri = await motorOner(db, b, canliyiElleOku(b, await s.yerlesimler(db, null)));
   const nedenler = new Map(oneri.yerlesmeyen.filter((x) => b.isler.has(x.isEmriId)).map((x) => [x.isEmriId, x.neden]));
   const adlar = await istasyonAdlari(db, [...new Set([...nedenler.keys()].flatMap((id) => { const x = b.isler.get(id)?.istasyonId; return x == null ? [] : [x]; }))]);
   const bagli = partiBaglariOf(b);
@@ -2981,7 +2999,8 @@ export async function onizle(db: Db, k: Kullanici, g: {
   const b = await baglamKur(db, k, g.taslak);
   const r = await revizyonGetir(db, g.revizyonId);
   if (!r || r.durum !== 'yururlukte') throw gecersiz('Yalnız yürürlükteki rota önizlenir.');
-  const mevcut = await s.yerlesimler(db, g.taslak);
+  const kayitli = await s.yerlesimler(db, g.taslak);
+  const mevcut = g.taslak === null ? canliyiElleOku(b, kayitli) : kayitli;
   const kos = async () => {
     const m = await motorOner(db, b, mevcut);
     const satirlar: YerlesimSatiri[] = [...sabitYerleri(m.sabitler), ...m.yerinde, ...m.yerlesimler].map((y) => ({
