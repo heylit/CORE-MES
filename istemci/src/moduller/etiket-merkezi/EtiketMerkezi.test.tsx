@@ -1080,10 +1080,10 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     expect(screen.getByText('Pano açık')).toBeTruthy();
   });
 
-  it('Otomatik baskılar her olayı, düğmenin ekranını ve tek dokunuş durumunu gösterir; etiketlerin kendiliğinden basılmadığını, istisnaların refakat kartı ve malzeme etiketi olduğunu söyler', async () => {
+  it('Otomatik baskılar her olayı, düğmenin ekranını ve tek dokunuş durumunu gösterir; etiketlerin kendiliğinden basılmadığını, istisnanın malzeme etiketi olduğunu, refakat kartının basılmadığını söyler (4404 D7)', async () => {
     sunucuKur({ islemler: OKUR });
     ac(<OtomatikBaskilar />, '/etiket-merkezi/otomatik');
-    expect(await screen.findByText(/Refakat kartı ve malzeme etiketi dışında etiket kendiliğinden basılmaz: kart ya da teslim açılınca bu cihazın yazıcısına gider/)).toBeTruthy();
+    expect(await screen.findByText(/Malzeme etiketi dışında etiket kendiliğinden basılmaz: teslim açılınca malzeme etiketi bu cihazın yazıcısına gider.*Refakat kartı açılınca basılmaz/)).toBeTruthy();
     for (const is of OTOMATIK_ISLER) expect(screen.getByText(is.olay)).toBeTruthy();
     expect(screen.getAllByText('Etiket Merkezi\'ni açar')).toHaveLength(OTOMATIK_ISLER.filter((i) => i.tekDokunus === 'hayir').length);
     expect(screen.getAllByText('Yazıcı atanmadı')).toHaveLength(OTOMATIK_ISLER.filter((i) => i.tekDokunus !== 'hayir').length);
@@ -1092,8 +1092,8 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     expect(screen.getByText(`${String(OTOMATIK_ISLER.length)} olay · ayrıntı için satıra dokunun`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Hepsini aç' }));
     expect(screen.getByRole('button', { name: 'Hepsini kapat' })).toBeTruthy();
-    // Hazırlık teslimi hem refakat kartını hem malzeme etiketini basar: iki satırda aynı bağlantı.
-    expect(screen.getAllByRole('link', { name: 'Stok · Hazırlık (teslim)' }).map((a) => a.getAttribute('href'))).toEqual(['/stok/hazirlik', '/stok/hazirlik']);
+    // 4404 D7: Hazırlık teslimi yalnız malzeme etiketini basar; refakat kartı satırında Hazırlık yok.
+    expect(screen.getAllByRole('link', { name: 'Stok · Hazırlık (teslim)' }).map((a) => a.getAttribute('href'))).toEqual(['/stok/hazirlik']);
     expect(screen.queryByRole('combobox', { name: 'Yazıcı' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Etiket türleri' }));
     expect(await screen.findByText('Lot etiketi')).toBeTruthy();
@@ -1120,7 +1120,7 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
   it('3306 a (Test T3): açılan satırda türün ölçüsü seçilir ve bu cihazda kendiliğinden kaydedilir', async () => {
     const IKI_OLCU: SablonlarCevabi = {
       ...SABLONLAR,
-      sablonlar: [...SABLONLAR.sablonlar, { anahtar: 'malzeme-etiketi-100x50', ad: 'Malzeme etiketi 100x50', tur: 'lot', genislik: 100, yukseklik: 50, ogeler: [], tasarim: { genislik: 100, yukseklik: 50 }, degisiklik: null, yerlesim: 'serit', taban: 'malzeme-etiketi-100x50', varsayilan: false }],
+      sablonlar: [...SABLONLAR.sablonlar, { anahtar: 'malzeme-etiketi-100x50', ad: 'Lot etiketi 100x50', tur: 'lot', genislik: 100, yukseklik: 50, ogeler: [], tasarim: { genislik: 100, yukseklik: 50 }, degisiklik: null, yerlesim: 'serit', taban: 'malzeme-etiketi-100x50', varsayilan: false }],
     };
     cihazYazicisiKaydet('lot', ZEBRA_LOT);
     const IKI_AG: YazicilarCevabi = { ...YAZICILAR, yazicilar: [...YAZICILAR.yazicilar, { id: 3, ad: 'Zebra kabul', dil: 'zpl', dpi: 203, baglanti: 'ag', adres: '10.0.5.21', sade: false, aktif: true, surum: 1 }] };
@@ -1128,9 +1128,9 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     ac(<OtomatikBaskilar />, '/etiket-merkezi/otomatik');
     fireEvent.click(await screen.findByText('Mal kabul kaydedilince'));
     const olcu = await screen.findByRole('combobox', { name: 'Ölçü' });
-    await waitFor(() => expect(screen.getByRole('option', { name: '100x50 mm · Malzeme etiketi 100x50' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('option', { name: '100x50 mm · Lot etiketi 100x50' })).toBeTruthy());
     fireEvent.change(olcu, { target: { value: 'malzeme-etiketi-100x50' } });
-    expect(cihazYazicilari().lot).toMatchObject({ yaziciId: 1, sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Malzeme etiketi 100x50' });
+    expect(cihazYazicilari().lot).toMatchObject({ yaziciId: 1, sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Lot etiketi 100x50' });
     expect(screen.getByText('Kaydedildi')).toBeTruthy();
     // Yazıcı değişince seçilen ölçü korunur.
     fireEvent.change(screen.getByRole('combobox', { name: 'Yazıcı' }), { target: { value: 'ag:3' } });

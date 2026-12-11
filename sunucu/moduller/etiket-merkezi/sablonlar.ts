@@ -181,7 +181,7 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
   dene('malzeme-50x25', 'Malzeme 50x25', 'malzeme', 50, 25, {
     turAdi: 'MALZEME', simge: 'siyah:malzeme', bloklar: [ana('kod', 3.8, { satir: 2 }), satir('', 'kart', 2.2), satir('', 'ad', 2.2)],
   }),
-  dene('malzeme-etiketi-100x50', 'Malzeme etiketi 100x50', 'lot', 100, 50, {
+  dene('malzeme-etiketi-100x50', 'Lot etiketi 100x50', 'lot', 100, 50, {
     turAdi: 'LOT', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeBloklari,
   }),
   dene('lot-100x50', 'Lot 100x50', 'lot', 100, 50, {
