@@ -63,6 +63,10 @@ export const teslimNoyla = (db: Db, no: string): Promise<TeslimHam | null> => db
 export const sonrakiTeslim = (db: Db, t: { id: number; uretimEmriId: number; malzemeId: number; partiId: number | null }): Promise<TeslimHam | null> =>
   db.tek(`${TESLIM_SECIMI} WHERE t.uretim_emri_id = $1 AND t.malzeme_id = $2 AND t.parti_id IS NOT DISTINCT FROM $3 AND t.id > $4 AND t.durum <> 'iptal'
     ORDER BY t.id DESC LIMIT 1`, [t.uretimEmriId, t.malzemeId, t.partiId, t.id]);
+// 4404 D6: kartın malzeme akışı; emrin teslimleri gönderim sırasıyla, başka kartların lot partileri dışarıda. sinir + 1 okunur (sınır aşıldı mı).
+export const emrinTeslimZinciri = (db: Db, uretimEmriId: number, haricPartiler: readonly number[], sinir: number): Promise<TeslimHam[]> =>
+  db.sorgu(`${TESLIM_SECIMI} WHERE t.uretim_emri_id = $1 AND (t.parti_id IS NULL OR NOT (t.parti_id = ANY($2::int[]))) ORDER BY t.gonderim, t.id LIMIT $3`,
+    [uretimEmriId, haricPartiler, sinir + 1]);
 export const teslimKaynaktan = (db: Db, kaynakKimligi: string): Promise<TeslimHam | null> => db.tek(`${TESLIM_SECIMI} WHERE t.kaynak_kimligi = $1`, [kaynakKimligi]);
 // Adında verilen sözcük geçen konumlar (istasyon konumu sayılmaz); tam ad eşleşmesini Türkçe harf kuralıyla çağıran yapar.
 export const adiGecenKonumlar = (db: Db, sozcuk: string): Promise<{ id: number; kod: string; ad: string; tur: KonumTuru }[]> =>

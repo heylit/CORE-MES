@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { baslatmaEksikUyarisi, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
-  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
+  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
@@ -1244,5 +1244,16 @@ describe('4404 malzeme etiketi adım numaraları', () => {
     assert.deepEqual(teslimEtiketAdimlari(rota, 2, null), { kaynak: 20, hedef: null });
     assert.deepEqual(teslimEtiketAdimlari(rota, 9, 8), { kaynak: null, hedef: null });
     assert.deepEqual(teslimEtiketAdimlari([], 1, 2), { kaynak: null, hedef: null });
+  });
+  test('4404 D6 teslim zinciri: başka kartın lotu çıkar, lotu ayrılamayan teslim ortak', () => {
+    const tek = teslimZinciriSecimi({ id: 1, partiId: 20 }, [{ id: 1, partiId: 20 }]);
+    assert.deepEqual(tek.haricPartiler, []);
+    assert.equal(tek.ortakMi(99), false, 'tek kartta ortak yok');
+    const iki = teslimZinciriSecimi({ id: 1, partiId: 20 }, [{ id: 1, partiId: 20 }, { id: 2, partiId: 30 }, { id: 3, partiId: 30 }, { id: 4, partiId: null }, { id: 5, partiId: 20 }]);
+    assert.deepEqual(iki.haricPartiler, [30], 'aynı lotlu kol kartı ve lotsuz istisna kartı dışlamaz');
+    assert.equal(iki.ortakMi(20), false);
+    assert.equal(iki.ortakMi(99), true, 'üretim partisi');
+    assert.equal(iki.ortakMi(null), true);
+    assert.deepEqual(teslimZinciriSecimi({ id: 4, partiId: null }, [{ id: 4, partiId: null }, { id: 2, partiId: 30 }]).haricPartiler, [30]);
   });
 });

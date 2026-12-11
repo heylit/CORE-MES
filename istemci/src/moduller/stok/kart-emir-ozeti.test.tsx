@@ -18,6 +18,8 @@ const KART: RefakatPartisi = {
   partiId: 40, lotNo: 'LT-000040', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, verilen: '10', adet: null, durum: 'acik', surum: 1, kayitZamani: '2026-10-22T10:00:00+03:00', lotaBaglanmaZamani: null,
   ust: null, birlestigi: null, birlesmeZamani: null,
 };
+// 4404 D6: blok kartın teslim zincirini de okur; bu testlerde zincir boştur.
+const AKIS = { 'GET /stok/refakat-partileri/12/akis': () => json(200, { teslimler: [], ortakIdler: [], sinirda: false }) };
 const satir = (x: Partial<RefakatKartSatiri>): RefakatKartSatiri => ({
   konumId: 31, konumKod: 'IST-T1', konumAd: 'Torna 1', konumTur: 'istasyon', istasyonId: 3, malzemeId: 901, malzemeKod: 'HM-1', malzemeAd: 'Deneme sac', birim: 'adet',
   partiId: 40, partiEtiketi: 'LT-000040', statuId: null, kaliteDurumu: 'serbest', miktar: '6', yolda: '2', alinabilir: '4', ...x,
@@ -54,7 +56,7 @@ function ciz(c: OkutCozCevabi) {
 
 describe('Refakat kartı okutulunca emrin özeti (3155)', () => {
   it('emri okuyabilen özeti görür: adım sayısı, sunucunun rota yüzdesi, şu anki adım, adımın yapılan / hedef adedi', async () => {
-    sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
+    sunucuKur(OPERATOR, { ...AKIS, 'GET /uretim-emirleri/1': () => json(200, EMIR) });
     ciz(cevap());
     const ozet = await screen.findByRole('region', { name: 'Emir özeti' });
     expect(ozet.textContent).toContain('2/5 adım bitti · %49');
@@ -64,7 +66,7 @@ describe('Refakat kartı okutulunca emrin özeti (3155)', () => {
   });
 
   it('emri okuyamayan (403) özeti görmez; okutma sonucu bugünkü gibi kalır', async () => {
-    const istekler = sunucuKur(DEPOCU, { 'GET /uretim-emirleri/1': () => json(403, { kod: 'YETKI_YOK', mesaj: 'Yetkiniz yok.' }) });
+    const istekler = sunucuKur(DEPOCU, { ...AKIS, 'GET /uretim-emirleri/1': () => json(403, { kod: 'YETKI_YOK', mesaj: 'Yetkiniz yok.' }) });
     ciz(cevap());
     await waitFor(() => expect(istekler.some((i) => i.yol === '/uretim-emirleri/1')).toBe(true));
     expect(screen.queryByRole('region', { name: 'Emir özeti' })).toBeNull();
@@ -74,7 +76,7 @@ describe('Refakat kartı okutulunca emrin özeti (3155)', () => {
   });
 
   it('iptal kartta özet istenmez', () => {
-    const istekler = sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
+    const istekler = sunucuKur(OPERATOR, { ...AKIS, 'GET /uretim-emirleri/1': () => json(200, EMIR) });
     ciz(cevap({ refakat: { ...KART, durum: 'iptal' } }));
     expect(istekler.some((i) => i.yol === '/uretim-emirleri/1')).toBe(false);
     expect(screen.getByText('UE-000001-P1', { selector: 'strong' })).toBeTruthy();
@@ -83,7 +85,7 @@ describe('Refakat kartı okutulunca emrin özeti (3155)', () => {
 
 describe('Okutulan kartın başlığı parçadır (4348 A4)', () => {
   it('başlık emrin parça adı; altında kartın etiketi ve adedi, hammadde ve lot; hammadde başlık olmaz', async () => {
-    sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
+    sunucuKur(OPERATOR, { ...AKIS, 'GET /uretim-emirleri/1': () => json(200, EMIR) });
     ciz(cevap({ refakat: { ...KART, adet: 18 } }));
     expect(await screen.findByText('Deneme parça', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByText('UE-000001-P1 · kart 18 adet')).toBeTruthy();
@@ -92,7 +94,7 @@ describe('Okutulan kartın başlığı parçadır (4348 A4)', () => {
   });
 
   it('adedi yazılmamış eski kartta adet uydurulmaz; lotu bekleyen kartta "lot bekliyor"', async () => {
-    sunucuKur(OPERATOR, { 'GET /uretim-emirleri/1': () => json(200, EMIR) });
+    sunucuKur(OPERATOR, { ...AKIS, 'GET /uretim-emirleri/1': () => json(200, EMIR) });
     ciz(cevap({ refakat: { ...KART, adet: null, lotNo: null, partiId: null } }));
     expect(await screen.findByText('Deneme parça', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByText('UE-000001-P1', { selector: '.tc-stok-mono' })).toBeTruthy();
@@ -101,7 +103,7 @@ describe('Okutulan kartın başlığı parçadır (4348 A4)', () => {
   });
 
   it('lot okutulunca başlık bugünkü gibi malzemedir', () => {
-    sunucuKur(DEPOCU, {});
+    sunucuKur(DEPOCU, { ...AKIS });
     ciz(cevap({ refakat: undefined, kartSatirlari: undefined, anaEylem: undefined }));
     expect(screen.getByText('Deneme sac', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByText('LT-000040', { selector: '.tc-stok-mono' })).toBeTruthy();
@@ -110,7 +112,7 @@ describe('Okutulan kartın başlığı parçadır (4348 A4)', () => {
 
 describe('Gelen kartta "Al ve işi aç" (3155)', () => {
   it('teslimi alır ve terminali emir ve kartla açar', async () => {
-    const istekler = sunucuKur(OPERATOR, { 'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'alindi' } }) });
+    const istekler = sunucuKur(OPERATOR, { ...AKIS, 'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'alindi' } }) });
     ciz(cevap({ gelenler: [GELEN], anaEylem: 'teslim-al' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Al ve işi aç' }));
     expect(await screen.findByText('Adres /uretim-terminali?emir=1&kart=12')).toBeTruthy();
@@ -119,7 +121,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
 
   it('teslim alınamazsa iş açılmaz, neden söylenir; önceki alınanlar alınmış kalır', async () => {
     const ikinci = { ...GELEN, id: 502, no: 'TS-000502', surum: 1 };
-    sunucuKur(OPERATOR, {
+    sunucuKur(OPERATOR, { ...AKIS,
       'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'alindi' } }),
       'POST /stok/teslimler/502/teslim-al': () => json(409, { kod: 'SURUM', mesaj: 'Teslim değişmiş.' }),
     });
@@ -133,7 +135,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
 
   it('yarıda kalan alımda da kartın durumu sunucudan yeniden okunur (alınan teslim ekranda eski kalmaz)', async () => {
     const ikinci = { ...GELEN, id: 502, no: 'TS-000502', surum: 1 };
-    const istekler = sunucuKur(OPERATOR, {
+    const istekler = sunucuKur(OPERATOR, { ...AKIS,
       'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'alindi' } }),
       'POST /stok/teslimler/502/teslim-al': () => json(409, { kod: 'SURUM', mesaj: 'Teslim değişmiş.' }),
       'GET /stok/teslim-kutusu/kod-coz': () => json(200, cevap({ gelenler: [ikinci], anaEylem: 'teslim-al' })),
@@ -147,7 +149,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
   });
 
   it('onay isteyen teslimde iş açılmaz; tek tek yola yönlendirir, onaysız yazılmaz', async () => {
-    const istekler = sunucuKur(OPERATOR, { 'POST /stok/teslimler/501/teslim-al': () => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Yetersiz stok.', ayrinti: { mevcut: '0' } }) });
+    const istekler = sunucuKur(OPERATOR, { ...AKIS, 'POST /stok/teslimler/501/teslim-al': () => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Yetersiz stok.', ayrinti: { mevcut: '0' } }) });
     ciz(cevap({ gelenler: [GELEN], anaEylem: 'teslim-al' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Al ve işi aç' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Bu teslim onay istiyor; iş açılmadı.*Yalnız teslim al/);
@@ -156,7 +158,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
   });
 
   it('terminalde üretmeyen kişide tek düğme yok; teslim al bugünkü gibi birincil', async () => {
-    const istekler = sunucuKur(DEPOCU, {});
+    const istekler = sunucuKur(DEPOCU, { ...AKIS });
     ciz(cevap({ gelenler: [GELEN], anaEylem: 'teslim-al' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/oturum')).toBe(true));
     expect(await screen.findByRole('button', { name: 'Teslim al' })).toBeTruthy();

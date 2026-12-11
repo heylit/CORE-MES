@@ -12,6 +12,7 @@ import { useStatuAdi } from './statu.ts';
 import { useEmirAdimlari } from '../uretim-emirleri/disari.ts';
 import { SONRAKI_YOK } from './sepet-satirlari.tsx';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { TeslimZinciri } from './TeslimZinciri.tsx';
 
 // 3162 a (B "Yer listesi"): kart okutulunca tek cümle (malzeme nerede, sırada ne var), okutan kişiye göre tek düğme ve kartın yerleri.
 // Gönderme ve alma bugünkü uçlardır; blok yalnız onları kartın yanına getirir. Gönderim bırakma değildir: alan onaylayınca taşınır.
@@ -107,6 +108,7 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
       <p className="tc-stok-akis-cumle" role="status"><Simge ad={eylem ? 'bolt' : 'eye'} boyut="k" /> <span>{cumle}</span></p>
       {eylem && <div className="tc-stok-eylem tc-stok-al-ac">{eylem}</div>}
       <div><h4>Malzeme nerede</h4>{yerler || <p className="tc-stok-not">Stokta görünmüyor.</p>}</div>
+      <div><h4>Teslim zinciri</h4><TeslimZinciri id={r.id} /></div>
       {gonder.onayPenceresi}
     </section>
   );

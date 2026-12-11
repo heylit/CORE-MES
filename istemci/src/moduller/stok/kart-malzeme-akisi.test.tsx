@@ -44,6 +44,9 @@ const GELEN: Teslim = {
   gonderim: '2026-10-22T10:00:00+03:00', kapanis: null, surum: 3,
 };
 
+// 4404 D6: blok kartın teslim zincirini de okur; bu testlerde zincir boştur (zincirin kendisi teslim-zinciri.test.tsx'te).
+const AKIS = { 'GET /stok/refakat-partileri/12/akis': () => json(200, { teslimler: [], ortakIdler: [], sinirda: false }) };
+
 function ciz(c: OkutCozCevabi, salt = false) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -58,7 +61,7 @@ const cumle = async () => (await within(await blok()).findByRole('status')).text
 describe('Kartla malzeme akışı (3162 a)', () => {
   it('işi biten tek düğmeyle sonraki istasyona gönderir (bırakmadan); sonra cümle ve liste yolda der', async () => {
     let gonderildi = false;
-    const istekler = sunucuKur(OPERATOR, {
+    const istekler = sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [gonderildi ? cikan({ miktar: '0', yolda: '10' }) : cikan({})] })),
       'POST /stok/teslimler/gonder': () => { gonderildi = true; return json(200, { teslim: GELEN, acilanKartlar: [] }); },
@@ -75,7 +78,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('son adım sunucunun sonrakiYok değerinden okunur; depo yeri yalnız depo listesinden, Depoya teslim et', async () => {
-    const istekler = sunucuKur(OPERATOR, {
+    const istekler = sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3, [{ id: 901, kod: 'MD-1', ad: 'Mamul deposu' }, { id: 902, kod: 'SVK', ad: 'Sevk alanı' }])),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'son-adim' })] })),
       'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN, acilanKartlar: [] }),
@@ -88,7 +91,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('sonraki adım fasonsa düğme yok, Teslim et yolu söylenir; başka yerden gelen girdi gönderilmez (2920 a)', async () => {
-    sunucuKur(OPERATOR, {
+    sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'fason' })] })),
     });
@@ -96,7 +99,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     await waitFor(async () => expect(await cumle()).toMatch(/Sonraki adım fason: Teslim et ile gönderin/));
     expect(within(await blok()).queryByRole('button')).toBeNull();
     cleanup();
-    sunucuKur(OPERATOR, {
+    sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ koken: 'teslim' })] })),
     });
@@ -106,7 +109,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('gönderilmemiş parça önceki istasyonda bekliyorsa sıra sende der, Teslim al blokta', async () => {
-    sunucuKur(OPERATOR, {
+    sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(4)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ istasyon: F2, gelen: { bekleyen: [{ ...cikan({}), kaynak: T1 }], yolda: [] } })),
     });
@@ -116,7 +119,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('bana gönderilmişse Al ve işi aç blokta ve en üstte; Yalnız teslim al altında', async () => {
-    sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu': () => json(200, kutu(4)) });
+    sunucuKur(OPERATOR, { ...AKIS, 'GET /stok/teslim-kutusu': () => json(200, kutu(4)) });
     ciz(cevap({ gelenler: [GELEN], anaEylem: 'teslim-al' }));
     expect(await cumle()).toMatch(/sana yolda/);
     const dugmeler = await within(await blok()).findAllByRole('button');
@@ -124,7 +127,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('bilgi kipinde ve gönderme yetkisi olmayanda düğme yok; bölünmüş partide iki yer sayılır', async () => {
-    sunucuKur(PLANCI, { 'GET /stok/teslim-kutusu': () => json(200, kutu(null)) });
+    sunucuKur(PLANCI, { ...AKIS, 'GET /stok/teslim-kutusu': () => json(200, kutu(null)) });
     ciz(cevap({ kartSatirlari: [satir({ miktar: '8' }), satir({ konumId: 41, konumKod: 'IST-F2', konumAd: 'Freze 2', istasyonId: 4, miktar: '2', yolda: '2', alinabilir: '0' })] }), true);
     expect(await cumle()).toMatch(/Malzeme 2 yerde: Torna 1 8 adet, Freze 2 2 adet\./);
     const yerler = within(screen.getByRole('list', { name: 'Malzeme nerede' })).getAllByRole('listitem');
@@ -133,7 +136,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('gönderebilecek durumda bile bilgi kipinde de, gönderme yetkisi olmayanda da düğme yok; cümle aynı', async () => {
-    const yollar = {
+    const yollar = { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({})] })),
     };
@@ -150,7 +153,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
 
   it('her başarılı gönderimden sonra istek kimliği yenilenir; hatalı gönderim aynı kimlikle yeniden denenir', async () => {
     let n = 0;
-    const istekler = sunucuKur(OPERATOR, {
+    const istekler = sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({})] })),
       'GET /stok/teslim-kutusu/kod-coz': () => json(200, cevap()),
@@ -170,7 +173,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
   });
 
   it('iptal kartta blok yok', () => {
-    sunucuKur(OPERATOR, {});
+    sunucuKur(OPERATOR, { ...AKIS,});
     ciz(cevap({ refakat: { ...KART, durum: 'iptal' } }));
     expect(screen.queryByRole('region', { name: 'Malzeme akışı' })).toBeNull();
   });
