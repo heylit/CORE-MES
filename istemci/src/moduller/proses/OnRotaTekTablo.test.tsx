@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OnRotaCevabi, OnRotaMaddeleriCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -39,6 +40,18 @@ const MADDELER: OnRotaMaddeleriCevabi = {
   maddeler: [madde(1, { operasyon: '10', kritiklik: 1 }), madde(2, { operasyon: 'OP 30', kritiklik: 37 }), madde(3), madde(4, { operasyon: '40' })],
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+// 4405: benzer parçanın rotası; biçim benzer.test.ts cevabından. OP 40 eski Madde 4'ün OP'siyle aynı numaradır.
+const BENZER: BenzerParcalarCevabi = {
+  durum: 'tamam', rotaGorunur: true, kaynak: { malzeme: { id: 7, kod: 'ORN-PRC-1001', ad: null }, olcu: null },
+  adaylar: [{
+    malzeme: { id: 11, kod: 'ORN-PRC-11', ad: null }, benzerlik: 0.9, ayniModel: false, kaba: false, nedenler: [], olcu: { aMm: 120, bMm: 40, cMm: 40, donel: true },
+    rota: { harf: 'A', adimSayisi: 2 }, olculenBirimDk: 5,
+    operasyonlar: [
+      { opNo: 10, operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', aktif: true }, tanim: 'ORN benzer torna', disarida: false, istasyonId: 1, makineIdleri: [], dusenMakine: 0, olculenBirimDk: 5 },
+      { opNo: 40, operasyonTipi: { id: 2, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL', aktif: true }, tanim: 'ORN benzer sertleştirme', disarida: true, istasyonId: null, makineIdleri: [], dusenMakine: 0, olculenBirimDk: null },
+    ],
+  }],
+};
 
 // reddet: yol sonu -> durum (409 sürüm çakışması gibi).
 function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<string, number> = {}) {
@@ -53,6 +66,7 @@ function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<st
     }
     if (yol === '/proses/on-rotalar/10/maddeler') return json(200, maddeler);
     if (yol === '/proses/on-rota-secenekleri') return json(200, SECENEKLER);
+    if (yol === '/proses/benzer-parcalar?malzemeNo=7') return json(200, BENZER);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
@@ -288,5 +302,29 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     sunucuKur({ ...MADDELER, maddeler: [] });
     cizdir({ ...ON_ROTA, operasyonlar: [] });
     expect(await screen.findByText('Operasyon ve madde yok. Aşağıdan ekleyin.')).toBeTruthy();
+  });
+  it('Benzer parçadan (4405): onayla operasyonlar değişir, maddeler OP numarasıyla bağlanır; kaydetmeden istek yok, geri al döner', async () => {
+    const istekler = sunucuKur();
+    cizdir({ ...ON_ROTA, malzeme: { id: 7, kod: 'ORN-PRC-1001', ad: null } });
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'Benzer parçadan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-PRC-11 operasyonlarını al' }));
+    expect(await screen.findByText(/Mevcut 2 operasyon, ORN-PRC-11 rotasının 2 adımıyla değişir/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    // OP 30 yeni listede yok: Madde 2 Genel'e düşer; Madde 4'ün OP 40'ı artık var, ona bağlanır.
+    expect(await sira()).toEqual(['[OP 10]', 'OP 10', 'Madde 1', '[OP 40]', 'OP 40', 'Madde 4', '[Genel]', 'Madde 2', 'Madde 3']);
+    expect(hucre('OP 10', 'Tanım / açıklama').textContent).toBe('ORN benzer torna');
+    expect(screen.getByRole('button', { name: /^Kaydet \(\d+ değişiklik\)$/ })).toBeTruthy();
+    expect(istekler).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri geri al' }));
+    expect(await sira()).toEqual(['[OP 10]', 'OP 10', 'Madde 1', '[OP 30]', 'OP 30', 'Madde 2', '[Genel]', 'Madde 3', 'Madde 4']);
+  });
+
+  it('Benzer parçadan: parça kartı olmayan ön rotada pasif', async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    expect((screen.getByRole('button', { name: 'Benzer parçadan' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

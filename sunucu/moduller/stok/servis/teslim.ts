@@ -14,6 +14,7 @@ import type {
   StoktanDusKomutu, TeslimKomutu, MalzemeIstegi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstegiDurumu, MalzemeIstekleriListesi, IstekAcGovdesi, IstekMalzemeleriCevabi, Teslim,
   TeslimCevabi, TeslimKutusuCevabi, SonIslemlerimCevabi, TeslimYeri, YerdekiStokCevabi, OkutCozCevabi, IstekKabulGovdesi, IstekReddetGovdesi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutarakAlGovdesi, ItirazGovdesi,
   OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, GelecekSepetCevabi, IstasyonSepetleriCevabi, SepettenCekGovdesi, AcilanKart,
+  AkisBaskaYereGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeIstegiAcGirdisi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
@@ -32,10 +33,11 @@ import {
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
 import { zeminDurumu, say, anaDepo } from './depo.ts';
-import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle } from './hareket.ts';
+import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, varsayilanKonum, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { refakatPartileriCevir, refakatPartisiAc } from './refakat.ts';
@@ -1359,4 +1361,30 @@ export async function teslimItiraz(db: Db, k: Kullanici, id: number, g: ItirazGo
     if (iadeId !== null) await sorgular.iadeBagla(db, t.id, iadeId);
   }
   return teslimOku(db, id);
+}
+
+export const BASKA_YERE_AKIS_DEGIL = 'Yalnız Üretim akışından yapılmış taşıma başka yere taşınır.';
+export const BASKA_YERE_KAPALI = 'Taşıma kapanmamış ya da geri alınmış; başka yere taşınmaz.';
+// 4401 D3: Üretim akışından yanlış yere bırakılan parça tek işlemde doğru yere. Taşıma Stok Merkezi'nin elle geri alma kuralıyla
+// (1388 a) geri alınır, aynı parça aynı kaynaktan, aynı adımla yeni hedefe yeniden gönderilir; biri reddedilirse hiçbiri yazılmaz.
+// Yetki iki adımı ayrı ayrı yapabilenle aynıdır: uç geri almayı (stok.geri-al), burada akıştan göndermeyi (stok.istek) ister.
+export async function akisTeslimiBaskaYere(db: Db, k: Kullanici, hareketId: number, g: AkisBaskaYereGovdesi): Promise<TeslimCevabi> {
+  if (!islemVarMi(k, 'stok.istek')) throw yetkiYok('Akıştan gönderme yetkiniz yok; başka yere taşınamaz.');
+  const t = await hareketinAkisTeslimi(db, hareketId);
+  if (t === null) throw cakisma(BASKA_YERE_AKIS_DEGIL);
+  const h = await sorgular.hareketBul(db, hareketId);
+  if (!h) throw bulunamadi('Hareket bulunamadı.');
+  const hedef = await yerCoz(db, k, g.hedef, 'hedef', false, await kapsamOku(db, k.id));
+  if (hedef === t.hedefKonumId) throw dogrulama('Parça zaten bu yerde.', 'hedef');
+  if (hedef === t.kaynakKonumId) throw dogrulama('Bu yer taşımanın çıktığı yer; Geri al yeter.', 'hedef');
+  // Risk k4: üç konumun satırı işlem başında tek sırayla kilitlenir; geri alma ve yeni teslim aynı satırları yeniden ister.
+  const kalite = h.hedefKaliteDurumu ?? 'serbest';
+  await siraliKilitle(db, ...[t.kaynakKonumId, t.hedefKonumId, hedef].map((konumId) => ({ malzemeId: h.malzemeId, konumId, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite })));
+  // Durum kilitten sonra okunur: aynı taşımayı aynı anda taşıyan ikinci istek ilkinin geri almasını görür.
+  if ((await hareketinAkisTeslimi(db, hareketId))?.durum !== 'teslim') throw cakisma(BASKA_YERE_KAPALI);
+  await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, true);
+  return teslimGonder(db, k, {
+    malzemeId: h.malzemeId, miktar: h.miktar, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite, kaynak: { konumId: t.kaynakKonumId }, hedef: g.hedef,
+    uretimEmriId: t.uretimEmriId, birak: true, not: null, kaynakKimligi: g.kaynakKimligi, akis: { isEmriId: t.kaynakIsEmriId, gerekce: g.gerekce ?? null },
+  });
 }

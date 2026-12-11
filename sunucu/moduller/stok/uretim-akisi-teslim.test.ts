@@ -15,7 +15,7 @@ import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri } from './disari.ts';
 import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
-import { istasyonKonumuBul } from './servis/teslim.ts';
+import { BASKA_YERE_AKIS_DEGIL, BASKA_YERE_KAPALI, istasyonKonumuBul } from './servis/teslim.ts';
 import * as sorgular from './sorgular.ts';
 
 // 4248 G5 D4 (Risk a, c, d', i): üretim akışından adım çıktısını bırakınca teslim. D5 (STK-UA6, Risk b', g): sonraki adım parçayı
@@ -713,5 +713,119 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     assert.equal(ist.durum, 200, JSON.stringify(ist.govde));
     const f = await emirKur('fason');
     assert.equal((await onayOku(f.op10, 'nereye'))?.fasonIsEmriId, f.op20);
+  });
+  // 4401 D3: Başka yere taşı = akış teslimini geri al + aynı parçayı aynı kaynaktan yeni hedefe gönder, tek işlemde.
+  const baskaYere = (kim: string, hareketId: number, g: Record<string, unknown>, kimlik: string = randomUUID()) =>
+    app.inject({
+      method: 'POST', url: `/api/stok/hareketler/${String(hareketId)}/baska-yere`, headers: { cookie: cerezler.get(kim) ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik },
+      payload: { kaynakKimligi: randomUUID(), ...g },
+    }).then((c) => ({ durum: c.statusCode, govde: (c.body ? c.json() : undefined) as TeslimCevabi & Hata & { kod?: string } }));
+  const sayi = async (sql: string, p: unknown[]) => (await o().vt.tek<{ n: number }>(sql, p))!.n;
+  const hareketi = async (teslimId: number) => (await o().vt.tek<{ id: number }>('SELECT hareket_id::int AS id FROM stok_teslim WHERE id = $1', [teslimId]))!.id;
+  const teslimDurumu = async (teslimId: number) => (await o().vt.tek<{ durum: string }>('SELECT durum FROM stok_teslim WHERE id = $1', [teslimId]))!.durum;
+  const yerdeki = async (x: Awaited<ReturnType<typeof emirKur>>, konumId: number) => Number((await o().vt.tek<{ m: string | null }>(
+    'SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [x.hm, konumId, x.s10]))!.m ?? 0);
+  const yanlisYere = async (x: Awaited<ReturnType<typeof emirKur>>) => {
+    const c = await gonder('operator', akisla(x, { hedef: { konumId: x.ara }, akis: { isEmriId: x.op10, gerekce: 'ORN yanlış yer' } }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return { teslimId: c.govde.teslim.id, hareketId: await hareketi(c.govde.teslim.id) };
+  };
+
+  test('4401 D3: yanlış ara alana bırakılan parça doğru istasyona tek işlemde; eski teslim iptal, yeni teslim aynı adımın izli teslimi; çift tık tek işlem', async () => {
+    const x = await emirKur();
+    const y = await yanlisYere(x);
+    assert.equal(await yerdeki(x, x.ara), 1.2);
+    const kimlik = randomUUID();
+    const govde = { hedef: { istasyonId: x.b }, kaynakKimligi: randomUUID() };
+    const c = await baskaYere('yonetici', y.hareketId, govde, kimlik);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const ikinci = await baskaYere('yonetici', y.hareketId, govde, kimlik);
+    assert.deepEqual([ikinci.durum, ikinci.govde.teslim.id], [200, c.govde.teslim.id], 'aynı istek kimliği aynı cevap');
+    assert.equal(await teslimDurumu(y.teslimId), 'iptal');
+    assert.equal(c.govde.teslim.durum, 'teslim');
+    assert.equal(c.govde.teslim.hedef.istasyonId, x.b);
+    assert.deepEqual([await yerdeki(x, x.ara), await yerdeki(x, c.govde.teslim.hedef.konumId), await yerdeki(x, x.ka)], [0, 1.2, 4.8], 'ara alan boş, parça B istasyonunda, kaynak ayrıca düşmedi');
+    assert.deepEqual(await izler(c.govde.teslim.id), [{ rota_disi: false, gerekce: null, kaynak_is_emri_id: x.op10, kisi_id: kisiler.get('yonetici') }]);
+    const ozet = (await o().vt.tx((db) => adimYerOzetleri(db, [{ isEmriId: x.op10, uretimEmriId: x.e, istasyonId: x.a }]))).get(x.op10)!;
+    assert.deepEqual([ozet.nereye?.istasyonId, ozet.nereyeTeslim?.id], [x.b, c.govde.teslim.id]);
+  });
+
+  test('4401 D3 ret: aynı yer, çıktığı yer, rota dışı gerekçesiz, akışsız taşıma, kapanmamış teslim; hiçbiri geri almaz', async () => {
+    const x = await emirKur();
+    const y = await yanlisYere(x);
+    const ayni = await baskaYere('yonetici', y.hareketId, { hedef: { konumId: x.ara } });
+    assert.deepEqual([ayni.durum, ayni.govde.alan], [400, 'hedef'], JSON.stringify(ayni.govde));
+    const cikis = await baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.a } });
+    assert.deepEqual([cikis.durum, cikis.govde.alan], [400, 'hedef'], JSON.stringify(cikis.govde));
+    // Atomiklik: geri alma yazıldıktan sonra yeni gönderim reddedilir (rota dışı, gerekçesiz); ikisi de geri döner.
+    const ara2 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, $1, 'ara_alan', 'ORN ara alan 2' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-ARA2-${String(x.e)}`, x.ka]))!.id;
+    const gerekcesiz = await baskaYere('yonetici', y.hareketId, { hedef: { konumId: ara2 } });
+    assert.deepEqual([gerekcesiz.durum, gerekcesiz.govde.alan], [400, 'akis.gerekce'], JSON.stringify(gerekcesiz.govde));
+    assert.equal(await teslimDurumu(y.teslimId), 'teslim', 'taşıma geri alınmadı');
+    assert.deepEqual([await yerdeki(x, x.ara), await yerdeki(x, ara2)], [1.2, 0]);
+    const duz = await gonder('operator', akisla(x, { hedef: { istasyonId: x.b } }));
+    const akissiz = await baskaYere('yonetici', await hareketi(duz.govde.teslim.id), { hedef: { konumId: x.ara }, gerekce: 'ORN' + ' deneme' });
+    assert.deepEqual([akissiz.durum, akissiz.govde.mesaj], [409, BASKA_YERE_AKIS_DEGIL]);
+    assert.equal((await baskaYere('yonetici', 987654321, { hedef: { istasyonId: x.b } })).durum, 409, 'teslimi olmayan hareket');
+    // Geri alınmış taşıma yeniden taşınmaz.
+    assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${String(y.hareketId)}/geri-al`, { aciklama: null })).durum, 200);
+    const iptal = await baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.b } });
+    assert.deepEqual([iptal.durum, iptal.govde.mesaj], [409, BASKA_YERE_KAPALI]);
+  });
+
+  test('4401 D3 Risk k4: aynı taşıma aynı anda iki kez başka yere: biri yazar, öteki 409; tek geri alma, tek yeni teslim, bakiye bir kez', async () => {
+    const x = await emirKur();
+    const y = await yanlisYere(x);
+    const ara2 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, $1, 'ara_alan', 'ORN ara alan 3' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-ARA3-${String(x.e)}`, x.ka]))!.id;
+    const [a, b] = await Promise.all([
+      baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.b } }),
+      baskaYere('yonetici', y.hareketId, { hedef: { konumId: ara2 }, gerekce: 'ORN ikinci yer' }),
+    ]);
+    const durumlar = [a, b].map((c) => c.durum).sort();
+    assert.deepEqual(durumlar, [200, 409], JSON.stringify([a.govde, b.govde]));
+    assert.equal([a, b].find((c) => c.durum === 409)!.govde.mesaj, BASKA_YERE_KAPALI);
+    assert.equal(await sayi('SELECT count(*)::int AS n FROM stok_hareketi WHERE geri_alinan_id = $1', [y.hareketId]), 1, 'tek geri alma');
+    assert.equal(await sayi("SELECT count(*)::int AS n FROM stok_teslim WHERE uretim_emri_id = $1 AND durum = 'teslim' AND id <> $2", [x.e, y.teslimId]), 1, 'tek yeni teslim');
+    const yeni = [a, b].find((c) => c.durum === 200)!.govde.teslim.hedef.konumId;
+    assert.deepEqual([await yerdeki(x, x.ara), await yerdeki(x, yeni), await yerdeki(x, x.ka)], [0, 1.2, 4.8], 'parça bir kez taşındı');
+  });
+
+  test('4401 D3 yetki: stok.geri-al yoksa 403 (uç), stok.istek yoksa 403 (servis); ikisi de bir şey yazmaz', async () => {
+    const x = await emirKur();
+    const y = await yanlisYere(x);
+    const op = await baskaYere('operator', y.hareketId, { hedef: { istasyonId: x.b } });
+    assert.equal(op.durum, 403, 'operatörde stok.geri-al yok');
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'sevkiyat' ON CONFLICT DO NOTHING");
+    try {
+      const sv = await baskaYere('sevkiyat', y.hareketId, { hedef: { istasyonId: x.b } });
+      assert.equal(sv.durum, 403, JSON.stringify(sv.govde));
+    } finally {
+      await o().sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'stok.geri-al' AND rol_id = (SELECT id FROM rol WHERE kod = 'sevkiyat')");
+    }
+    assert.equal(await teslimDurumu(y.teslimId), 'teslim');
+  });
+
+  test('4401 D3 Risk k5: yanlış yerde parça kullanıldıysa geri alma ONAY_GEREKLI, taşıma yazılmaz; eksi onayı yalnız stok.eksi-onayla ile', async () => {
+    const x = await emirKur();
+    const y = await yanlisYere(x);
+    // Yanlış yerdeki parçanın bir kısmı oradan başka yere gitti (aynı statüyle).
+    const kullan = await gonder('depo', { malzemeId: x.hm, miktar: '0.5', statuId: x.s10, kaynak: { konumId: x.ara }, hedef: { konumId: await kabulKonumu() }, birak: true });
+    assert.equal(kullan.durum, 200, JSON.stringify(kullan.govde));
+    const red = await baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.b } });
+    assert.deepEqual([red.durum, red.govde.kod], [409, 'ONAY_GEREKLI'], JSON.stringify(red.govde));
+    assert.deepEqual([await teslimDurumu(y.teslimId), await yerdeki(x, x.ara), await yerdeki(x, x.ka)], ['teslim', 0.7, 4.8]);
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    try {
+      const yetkisiz = await baskaYere('depo', y.hareketId, { hedef: { istasyonId: x.b }, eksiOnay: true });
+      assert.equal(yetkisiz.durum, 403, 'depoda stok.eksi-onayla yok');
+    } finally {
+      await o().sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'stok.geri-al' AND rol_id = (SELECT id FROM rol WHERE kod = 'depo')");
+    }
+    const onayli = await baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.b }, eksiOnay: true });
+    assert.equal(onayli.durum, 200, JSON.stringify(onayli.govde));
+    assert.deepEqual([await yerdeki(x, x.ara), await yerdeki(x, onayli.govde.teslim.hedef.konumId), await yerdeki(x, x.ka)], [-0.5, 1.2, 4.8], 'yanlış yerden gidenin kadarı onaylı eksi kalır');
+    assert.equal((await o().vt.tek<{ e: boolean }>('SELECT onayli_eksi AS e FROM stok_hareketi WHERE geri_alinan_id = $1', [y.hareketId]))?.e, true, 'geri alma onaylı eksi');
   });
 });

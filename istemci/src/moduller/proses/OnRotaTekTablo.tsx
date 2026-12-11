@@ -16,7 +16,7 @@ import {
 } from './on-rota-madde.ts';
 import { opHatalari, opKapali, opOku, opSutunlari, opYaz, sonrakiOpNo, type OpSutunu } from './on-rota-tablo.ts';
 import { excelSatiri, MADDE_ALANI, OP_ALANI, SATIR_TURU_BASLIGI, TEK_TABLO_SUTUNLARI, tekTabloYapistir, type Ortak } from './tek-tablo.ts';
-import { bosOp, govdeKur, ilkDegerler, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { benzerdenOperasyonlar, bosOp, govdeKur, ilkDegerler, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { IslemTuruPenceresi, MaddeFormu } from './OnRotaMaddeleri.tsx';
 import './proses.css';
@@ -409,7 +409,8 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
           ekle={(o, m) => { if (o.length > 0) opDegistir((l) => [...l, ...o]); if (m.length > 0) maddeDegistir((l) => [...l, ...m]); yapistirilanYaz(null); }} />
       )}
       {benzerAcik && r.malzeme !== null && (
-        <BenzerParcalarPenceresi malzeme={{ id: r.malzeme.id, kod: r.malzeme.kod }} kapat={() => { benzerAcikYaz(false); }} />
+        <BenzerParcalarPenceresi malzeme={{ id: r.malzeme.id, kod: r.malzeme.kod }} mevcutOperasyon={opListe.length}
+          al={(p) => { opDegistir(() => benzerdenOperasyonlar(p)); }} kapat={() => { benzerAcikYaz(false); }} />
       )}
       {turSecili !== null && (
         <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}

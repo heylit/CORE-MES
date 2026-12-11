@@ -40,3 +40,7 @@ Model dosyası `test-ortak.ts` ile üretilen sentetik kutudur (gerçek parça de
 | Yeni revizyon (2140-4 a): önceki işaretli revizyonun işaretleri tür, yön, alan, yarıçap, eksen ve konumu aynı yüzlere öneri olarak gelir; okumada yazılmaz; eşleşmeyen taşınmaz | `GEO-YZ3`, `GEO-YZ-A4` |
 | Talaştan kaba süre (3278): talaş ham - parça; kaba hız güç sınırından (Q = Pc x verim x 60000 / kc), alt 0,3 katı; finiş yüzey alanından; delik çap ve derinlikten, delik hacmi kabadan düşülür; talaş yoksa sonuç yok; yalnız ekranda, kalibresiz | `GEO-SU1`..`GEO-SU10` |
 | Süre kartının rota karşılaştırması (3278 D): talaşlı adımları rota verir (kablolama bağı); bağ yoksa 'rota-bagli-degil', rota yoksa 'rota-yok'; teorik toplam dolu adımlardan, boş adım eksik der; ölçüm toplamı ölçülü adımlardan, yoksa null; rota tahmini değiştirmez, rotaya yazılmaz | `GEO-SU11`, `GEO-SU12`, `GEO-SU5` (gerçek bağ) |
+| Şekil imzası (4405): kayıtlı analizden; ölçek yalnız boyda, oranlar ölçekten bağımsız; dönel/prizmatik; yüz özeti yoksa kaba ve yalnız ölçüyle karşılaştırma; kenarı sıfır kutu imzasız | `imza.test.ts` saf blok |
+| İmza tablosu: analiz başına tek, analiz silinince silinir, sürüm zorunlu | `imza.test.ts` tablo bloğu |
+| İmza doldurma işi: tur başına sınır, eşzamanlı tur, bozuk satır atlanır ve günlüğe düşer, yeniden analizde yeniden yazılır, geç gelen eski hesap yeniyi ezmez | `imza.test.ts` doldurma bloğu |
+| Benzer malzemeler: durumlar, seçili model (kapak, yoksa son revizyon), aynı dosya %100, kendisi ve analizsiz kart aday değil | `imza.test.ts` doldurma bloğu |

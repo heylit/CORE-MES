@@ -1,9 +1,10 @@
 import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaOlcumAleti, OnRotaSertifikasi, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
+import type { BenzerParca } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OnRotaCevabi, OnRotaEkleGovdesi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { SeciliKayit } from '../../ortak/arayuz/index.ts';
-import { karttanTanim } from './on-rota.ts';
+import { karttanTanim, tiptenDisTur, tiptenSinif } from './on-rota.ts';
 
 // Ön rotanın düzenleme taslağı (form ve hücre içi tablo aynı taslağı yazar, 4208): sunucu kaydından taslak, doğrulama ve kayıt gövdesi.
 
@@ -111,4 +112,18 @@ export function govdeKur(d: Degerler, tipAdi: (id: string) => string | undefined
       };
     }),
   };
+}
+
+// Benzer parçanın yürürlükteki rotasından operasyon satırları (4405): sınıf ve dış tür formdaki kuralla tipten çıkar. Süre boş gelir
+// (1195 c); pasif tip eski künye olarak kalır, seçenek listesinde yoksa adı yine görünür.
+export function benzerdenOperasyonlar(p: BenzerParca): OpSatiri[] {
+  return p.operasyonlar.map((o) => {
+    const t = o.operasyonTipi;
+    const tip = t === null ? undefined : { kod: t.kod, grup: t.grup };
+    return {
+      ...bosOp(o.opNo), sinif: tiptenSinif(tip, o.disarida), operasyonTipiId: t === null ? '' : String(t.id), tanim: o.tanim,
+      disTur: o.disarida ? tiptenDisTur(tip) : '', istasyonId: o.disarida || o.istasyonId === null ? '' : String(o.istasyonId),
+      makineIdleri: o.disarida ? [] : [...o.makineIdleri], eskiTip: t === null || t.aktif ? null : { id: t.id, kod: t.kod, ad: t.ad },
+    };
+  });
 }

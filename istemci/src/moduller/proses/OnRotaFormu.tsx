@@ -13,7 +13,7 @@ import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
-import { bosOp, dogrula, govdeKur, ilkDegerler, tipIstasyonu, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { benzerdenOperasyonlar, bosOp, dogrula, govdeKur, ilkDegerler, tipIstasyonu, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 import {
   APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
   tiptenDisTur, tiptenSinif, type TipOzeti,
@@ -202,7 +202,9 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
         <Dugme simge="plus" onClick={() => { form.degistir({ operasyonlar: [...d.operasyonlar, bosOp(sonrakiOp())] }); }}>Operasyon ekle</Dugme>
       </fieldset>
       {benzerAcik && d.parca !== null && (
-        <BenzerParcalarPenceresi malzeme={{ id: d.parca.id, kod: d.parca.kod }} kapat={() => { benzerAcikYaz(false); }} />
+        <BenzerParcalarPenceresi malzeme={{ id: d.parca.id, kod: d.parca.kod }} mevcutOperasyon={d.operasyonlar.filter((o) => o.operasyonTipiId !== '').length}
+          al={(p) => { form.degistir({ operasyonlar: benzerdenOperasyonlar(p) }); bildirim.bildir('tamam', `${p.malzeme.kod} rotasından ${String(p.operasyonlar.length)} operasyon alındı; süreleri girip kaydedin.`); }}
+          kapat={() => { benzerAcikYaz(false); }} />
       )}
     </FormPenceresi>
   );

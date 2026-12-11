@@ -152,6 +152,19 @@ export function akisHedefKonumlari(db: Db): Promise<StokAkisKonumu[]> {
       WHERE k.aktif AND k.tur IN ('istasyon', 'ara_alan') ORDER BY (k.tur = 'istasyon') DESC, k.kod, k.id`,
   );
 }
+// 4401 D3: hareketin akıştan yapılmış teslimi ve izi (Başka yere taşı aynı parçayı aynı kaynaktan, aynı adımla yeniden gönderir).
+export interface HareketinAkisTeslimi {
+  teslimId: number; durum: string; kaynakKonumId: number; hedefKonumId: number; statuId: number | null; uretimEmriId: number; kaynakIsEmriId: number;
+}
+export function hareketinAkisTeslimi(db: Db, hareketId: number): Promise<HareketinAkisTeslimi | null> {
+  return db.tek<HareketinAkisTeslimi>(
+    `SELECT t.id AS "teslimId", t.durum, t.kaynak_konum_id AS "kaynakKonumId", t.hedef_konum_id AS "hedefKonumId", t.statu_id AS "statuId",
+            a.uretim_emri_id AS "uretimEmriId", a.kaynak_is_emri_id AS "kaynakIsEmriId"
+       FROM stok_teslim t JOIN stok_uretim_akisi_teslimi a ON a.teslim_id = t.id
+      WHERE t.hareket_id = $1`,
+    [hareketId],
+  );
+}
 // 4248 G5: akış teslim izi (yalnız ekler); teslimle aynı işlemde yazılır.
 export function akisTeslimIziYaz(db: Db, z: { teslimId: number; uretimEmriId: number; kaynakIsEmriId: number; rotaDisi: boolean; gerekce: string | null; kisiId: number }): Promise<unknown> {
   return db.sorgu(

@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { OP_ARALIGI, onRotaAdimlariniKur, revizyonHarfi, type OnRotaAdimGirdisi, type OnRotaBilesenGirdisi, type OnRotaHatasi } from '../kurallar.ts';
+import { olcumPenceresi, OP_ARALIGI, onRotaAdimlariniKur, onRotaTersEsle, revizyonHarfi, type OnRotaAdimGirdisi, type OnRotaBilesenGirdisi, type OnRotaHatasi, type OnRotaTersAdimi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
-import { operasyonTipleri, ROTA_BASKA_URUNUN, rotaKurulabilirUrun, TASLAK_ACIK, taslagiAc, urunOzetleri, type YeniAdim } from './ortak.ts';
+import { istasyonlar as istasyonListesi, makineler as makineListesi } from '../../istasyonlar/disari.ts';
+import { gerceklesenSatirlari, operasyonTipleri, ROTA_BASKA_URUNUN, rotaKurulabilirUrun, TASLAK_ACIK, taslagiAc, urunOzetleri, type YeniAdim } from './ortak.ts';
 
 // Proses'in "Rotaya aktar" penceresi (3958-6 b) bu girdiyi verir. Ön rota ve sürümü rotaya yalnız kaynak olarak yazılır.
 export interface OnRotaAktarimi {
@@ -103,4 +104,31 @@ export async function onRotadanTaslakAc(db: Db, kullanici: Kullanici, g: OnRotaA
   const cevap = await taslagiAc(db, kullanici.id, g.urunId, { tur: 'on-rota', onRotaId: g.kaynak.onRotaId, onRotaSurumu: g.kaynak.onRotaSurumu, adimlar: yeniAdimlar }, g.rotaId);
   const r = await s.revizyonOku(db, cevap.id);
   return { revizyonId: cevap.id, rotaId: r!.rotaId, opEslemesi: onizleme.adimlar.map((a) => ({ onRotaOpNo: a.onRotaOpNo, rotaOpNo: a.opNo })) };
+}
+
+// Benzer parçadan ön rota (4405): ürünlerin yürürlükteki rotası ön rota operasyon girdisine geri çevrilir; adım başına son ölçümlerin
+// ortancası ve toplamı yalnız gösterim içindir (1195 c). Yürürlükte rotası olmayan ürün eşlemde yoktur. Yalnız okur, yetki denetlemez.
+export interface OnRotaTersi { revizyonId: number; harf: string; adimlar: OnRotaTersAdimi[]; olcumToplamDk: number | null }
+export async function yururluktekiRotadanOnRota(db: Db, malzemeIdleri: readonly number[]): Promise<Map<number, OnRotaTersi>> {
+  const revizyonlar = await s.yururluktekiRevizyonIdleri(db, [...new Set(malzemeIdleri)]);
+  if (revizyonlar.size === 0) return new Map();
+  const icerikler = await s.iceriklerOku(db, [...revizyonlar.values()]);
+  const harfler = new Map((await s.revizyonKunyeleri(db, [...revizyonlar.values()])).map((r) => [r.id, r.harf]));
+  const makineler = new Map((await makineListesi(db, { pasiflerDahil: true })).map((m) => [m.id, { istasyonId: m.istasyonId, aktif: m.aktif }]));
+  const aktifIstasyonlar = new Set((await istasyonListesi(db, { pasiflerDahil: false })).map((i) => i.id));
+  const operasyonlar = [...icerikler.values()].flatMap((i) => i.adimlar.map((a) => a.operasyonId));
+  const kayitlar = operasyonlar.length === 0 ? [] : await s.gerceklesenSureler(db, operasyonlar);
+  const sonuc = new Map<number, OnRotaTersi>();
+  for (const [malzemeId, revizyonId] of revizyonlar) {
+    const icerik = icerikler.get(revizyonId) ?? { adimlar: [], adaylar: [] };
+    const adaylar = new Map<number, number[]>();
+    for (const x of icerik.adaylar) if (x.kaynak.tur === 'makine') adaylar.set(x.adimId, [...(adaylar.get(x.adimId) ?? []), x.kaynak.id]);
+    const olcumler = new Map(icerik.adimlar.map((a) => [a.operasyonId as number,
+      olcumPenceresi(gerceklesenSatirlari(kayitlar, a.operasyonId), null).islem.flatMap((x) => (x.sureDk === null ? [] : [x.sureDk]))]));
+    const t = onRotaTersEsle(icerik.adimlar.map((a) => ({
+      id: a.id, opNo: a.opNo, sira: a.sira, operasyonTipiId: a.operasyonTipiId, ad: a.ad, operasyonId: a.operasyonId, kaynak: a.kaynak, kontrolDisi: a.kontrolDisi,
+    })), adaylar, makineler, aktifIstasyonlar, olcumler);
+    sonuc.set(malzemeId, { revizyonId, harf: harfler.get(revizyonId) ?? '', ...t });
+  }
+  return sonuc;
 }

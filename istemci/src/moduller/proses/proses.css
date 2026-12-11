@@ -450,3 +450,9 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-benzer-cubuk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-proses-benzer-cubuk > small { color: var(--muted); font-size: var(--yazi-s); flex: 1 1 calc(var(--b-6) * 8); min-width: 0; }
 .tc-proses-benzer { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-proses-benzer-kaynak { margin: 0; display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: baseline; }
+.tc-proses-benzer-kaynak small, .tc-proses-benzer-parca small, .tc-proses-benzer-rota small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-proses-benzer-parca, .tc-proses-benzer-rota { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-proses-benzer-oran { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
+.tc-proses-benzer-zincir { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.tc-proses-benzer-rota .tc-proses-benzer-uyari { color: var(--hold); }

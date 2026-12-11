@@ -51,10 +51,11 @@ function temizle(simdi: number): void {
   for (const [k, i] of isler) if (i.durum !== 'suruyor' && simdi - i.bitis > SONUC_OMRU_MS) isler.delete(k);
 }
 
-// Tek modeli iş parçacığında çözer. Süre aşılırsa iş parçacığı durdurulur.
-export function modelCoz(istek: YillikCozGovdesi, sureMs: number = istek.sure * 1000 + PAY_MS): Promise<YillikCozumu> {
+// Tek modeli iş parçacığında çözer. Süre aşılırsa iş parçacığı durdurulur. isciKodu yalnız testte değişir: hiç bitmeyen iş parçacığıyla
+// süre sınırı, çözücünün hızından bağımsız sınanır.
+export function modelCoz(istek: YillikCozGovdesi, sureMs: number = istek.sure * 1000 + PAY_MS, isciKodu: string = ISCI): Promise<YillikCozumu> {
   return new Promise((coz, reddet) => {
-    const isci = new Worker(ISCI, { eval: true, resourceLimits: isciSinirlari(), workerData: { highs: HIGHS, istek } });
+    const isci = new Worker(isciKodu, { eval: true, resourceLimits: isciSinirlari(), workerData: { highs: HIGHS, istek } });
     let bitti = false;
     const bitir = hesapBasladi('yillik');
     const sonlan = (f: () => void, sonuc: HesapSonucu = 'hata'): void => { if (bitti) return; bitti = true; clearTimeout(sayac); bitir(sonuc); f(); void isci.terminate(); };
