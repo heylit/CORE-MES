@@ -353,6 +353,33 @@ describe('plan (gerçek PostgreSQL): öncelik, bedel ve maliyet', () => {
     }
   }));
 
+  test('4370 D2 (Test bakışı): fiyatsız satırda kalemi bitmiş emir doldurunca planlı emrin gecikme tabanı ve öncelik ağırlıklı gecikmesi düşer (pay 0)', async () => anSabit(async () => {
+    // Fiyatsız satır: tutar yok, bedel yalnız tabandır (35 b); taban ve ağırlıklı gecikme emrin gelir payıyla çarpılır.
+    const [g] = await isEmirleriAc([yeniAdim()], 10, '2020-01-10');
+    const [h] = await isEmirleriAc([yeniAdim()], 10, '2020-01-10');
+    const [satirId, bitmis] = await ortam!.sahip.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 4370D2b', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+      const id = (await db.tek<{ id: number }>(`INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+        VALUES ('SS-2030-4371', 'onayli', $1, '2020-01-01', current_date + 30, 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]))!.id;
+      const emir = async (isEmriId: number) => (await db.tek<{ id: number; malzeme_no: number }>('SELECT e.id, e.malzeme_no FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1', [isEmriId]))!;
+      const [x, y] = [await emir(g!), await emir(h!)];
+      const satir = (await db.tek<{ id: number }>("INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, termin) VALUES ($1, 1, $2, 10, '2020-01-10') RETURNING id", [id, x.malzeme_no]))!.id;
+      await db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = $2', [satir, x.id]);
+      await db.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now() - interval '2 hours', bitis = now() - interval '1 hour', saglam_adet = 10 WHERE id = $1", [y.id]);
+      return [satir, y.id];
+    });
+    const p = await taslaktaOner(c.yonetici);
+    try {
+      const once = p.gostergeler;
+      await ortam!.sahip.tx((db) => db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = $2', [satirId, bitmis]));
+      const sonra = (await planOku(p.taslak!.id, c.yonetici)).gostergeler;
+      assert.ok(sonra.maliyetTl! < once.maliyetTl!, `taban payla düşer: ${String(once.maliyetTl)} -> ${String(sonra.maliyetTl)}`);
+      assert.ok(sonra.agirlikliGecikmeSaat! < once.agirlikliGecikmeSaat!, `ağırlıklı gecikme payla düşer: ${String(once.agirlikliGecikmeSaat)} -> ${String(sonra.agirlikliGecikmeSaat)}`);
+    } finally {
+      await tamam(c.yonetici, 'POST', `/plan/senaryolar/${p.taslak!.id}/vazgec`, { surum: (await planOku(p.taslak!.id, c.yonetici)).taslak!.surum });
+    }
+  }));
+
   test('35 b: fiyatsız satırda geciken emrin tabanı satır adedindeki payıyla sayılır; emrin payı yarıya inince tabanı da yarıya iner', async () => anSabit(async () => {
     const [g] = await isEmirleriAc([yeniAdim()], 10, '2020-01-10');
     const satirId = await ortam!.sahip.tx(async (db) => {
