@@ -73,5 +73,7 @@
 .tc-ua-ipucu-hucre[data-bos] { color: var(--hold); }
 /* 4394: seçilen emrin başlığı (no + parça) sütunu genişletmez, parça adı alt satıra sarar; adet hücresindeki eksik iletisi de sarar:
    1280'de Kalan, Sağlam, Hurda ve Sipariş adedi kaydırmadan görünür. */
-.tc-ua-hucre[data-sutun="emir"] .tc-dt-deger { max-width: var(--acilir-enaz); white-space: normal; text-align: start; }
+.tc-ua-hucre[data-sutun="emir"] .tc-dt-deger { max-width: var(--simge-damga); white-space: normal; text-align: start; }
 .tc-ua-hucre:is([data-sutun="saglam"], [data-sutun="hurda"]) .tc-dt-deger { max-width: var(--simge-damga); white-space: normal; }
+/* 4394 D2: taslak varken uzun sonuç rozeti (ör. "Reddedildi · sahip ...") sarar: 1280'de giriş ve adet sütunlarına yer kalır. */
+.tc-ua-liste[data-taslak] .tc-rozet { white-space: normal; max-inline-size: var(--damga-dar); }

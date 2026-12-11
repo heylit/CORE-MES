@@ -541,8 +541,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
     if (t === undefined || t.duzelt !== undefined) return null;
     return { e: emirBul(t.d.emir), a: adimBul(t.d.emir, t.d.adim) };
   };
+  // 4394: Kalan, Sipariş adedi ve Emir adedi taslağın yerel sütunlarıdır; sunucu süzgeci yok (süzgeç simgesi de yok).
   const siparisSutunu: Sutun<UretimAkisiSatiri> = {
-    anahtar: 'siparisAdedi', baslik: 'Sipariş adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    anahtar: 'siparisAdedi', baslik: 'Sipariş adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (r) => {
       const e = taslakAdetleri(r)?.e;
       if (e === undefined) return null;
@@ -551,11 +552,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
     },
   };
   const emirAdediSutunu: Sutun<UretimAkisiSatiri> = {
-    anahtar: 'emirAdedi', baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    anahtar: 'emirAdedi', baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (r) => taslakAdetleri(r)?.e?.adet ?? null,
   };
   const kalanSutunu: Sutun<UretimAkisiSatiri> = {
-    anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true,
+    anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (r) => {
       const k = adimKalani(taslakAdetleri(r)?.a);
       if (k === null) return null;
@@ -636,7 +637,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           )}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Giriş adımı başlatır; adım giren adede ulaşınca biter. Saat boşsa giriş bugüne, yalnız tarih yazılırsa o günün sonuna yazılır. Adetler sonradan satırın Düzelt'iyle düzeltilir.</p>}
-          <div className="tc-ua-liste">
+          <div className="tc-ua-liste" data-taslak={taslakVar ? "" : undefined}>
             <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={adetliSutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.engeller ? 'uyari' : taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
               izgara={{ anahtar: IZGARA, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
