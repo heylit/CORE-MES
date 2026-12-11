@@ -39,3 +39,7 @@
   kaliteden okunması sonraki dilim. Kurgu DEVIR dışı proje dosyasında (`devir-heylit/3278/KURGU.md`).
 - Süre kartı rota karşılaştırması (3278 görünüm d): talaşlı adımlar rotanın `disari.ts`'inden çözücüyle gelir, bağ `kablolama.ts`'te (ADR 0006
   madde 6). Yalnız işlem süresi karşılaştırılır (hazırlık ve değişim hariç); fark hesaplanmaz, kalibrasyonun girdisidir.
+- Şekil imzası (4405, CAPP K1; 1196 a değişti): `geometri_sekil_imzasi` analizden türer, `geometri-imza` işi (60 sn, tur başına 200) yazar.
+  Vektör 13 boyut: b/a, c/a, log boy, doluluk, yüzey yoğunluğu (ölçü), dönel, dört yüz grubu alan payı, delik/pah/radyüs sayısı (log).
+  Ağırlıklar VARSAYIM (gerçek aileyle denenmedi); kural değişince `IMZA_SURUMU` artar, eski imzalar kendiliğinden yeniden yazılır.
+  Analiz aynı revizyonda yeniden hesaplanınca `analiz_zamani` eskir. Aday listesi her istekte bellekte sıralanır (kart sayısı binlerde varsayıldı).

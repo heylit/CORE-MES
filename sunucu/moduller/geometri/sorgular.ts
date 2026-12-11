@@ -375,3 +375,53 @@ export async function sureTasarimiYaz(db: Db, revizyonId: number, ra: string, to
     [revizyonId, ra, tolerans, kisiId],
   );
 }
+
+// ---------------- Şekil imzası (4405) ----------------
+
+// İmzası olmayan, eski sürümlü ya da analizden eski imzalı analizler; en eski analiz önce. Kenarı sıfır kutu imzasızdır, alınmaz.
+export async function imzaBekleyenAnalizler(db: Db, imzaSurumu: number, enCok: number): Promise<number[]> {
+  return (await db.sorgu<{ revizyonId: number }>(
+    `SELECT a.revizyon_id AS "revizyonId"
+       FROM geometri_analiz a LEFT JOIN geometri_sekil_imzasi i ON i.revizyon_id = a.revizyon_id
+      WHERE a.obb_a_mm > 0 AND (i.revizyon_id IS NULL OR i.imza_surumu < $1 OR i.analiz_zamani < a.hesap_zamani)
+      ORDER BY a.hesap_zamani, a.revizyon_id LIMIT $2`,
+    [imzaSurumu, enCok],
+  )).map((r) => r.revizyonId);
+}
+
+export async function ozellikSayilari(db: Db, revizyonId: number): Promise<Partial<Record<string, number>>> {
+  const satirlar = await db.sorgu<{ tur: string; sayi: number }>(
+    'SELECT tur, count(*)::int AS sayi FROM geometri_ozellik WHERE revizyon_id = $1 GROUP BY tur', [revizyonId],
+  );
+  return Object.fromEntries(satirlar.map((s) => [s.tur, s.sayi]));
+}
+
+// Eşzamanlı iki tur (Risk k2): yalnız daha yeni sürüm ya da daha yeni analizden hesaplanan imza var olanın üstüne yazar.
+export async function imzaYaz(
+  db: Db, revizyonId: number, imzaSurumu: number, analizZamani: string, imza: { donel: boolean; kaba: boolean; vektor: readonly number[] },
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO geometri_sekil_imzasi (revizyon_id, imza_surumu, analiz_zamani, donel, kaba, vektor)
+     VALUES ($1, $2, $3::timestamptz, $4, $5, $6::numeric[])
+     ON CONFLICT (revizyon_id) DO UPDATE SET imza_surumu = EXCLUDED.imza_surumu, analiz_zamani = EXCLUDED.analiz_zamani, donel = EXCLUDED.donel,
+       kaba = EXCLUDED.kaba, vektor = EXCLUDED.vektor, hesap_zamani = now()
+     WHERE geometri_sekil_imzasi.imza_surumu < EXCLUDED.imza_surumu
+        OR (geometri_sekil_imzasi.imza_surumu = EXCLUDED.imza_surumu AND geometri_sekil_imzasi.analiz_zamani < EXCLUDED.analiz_zamani)`,
+    [revizyonId, imzaSurumu, analizZamani, imza.donel, imza.kaba, imza.vektor],
+  );
+}
+
+export interface ImzaSatiri {
+  revizyonId: number; ozet: string; donel: boolean; kaba: boolean; vektor: number[]; obbA: number; obbB: number; obbC: number;
+}
+
+// Güncel imzalar (bu sürüm, analizden yeni); hangisinin kartın seçili modeli olduğuna servis karar verir.
+export function guncelImzalar(db: Db, imzaSurumu: number): Promise<ImzaSatiri[]> {
+  return db.sorgu<ImzaSatiri>(
+    `SELECT i.revizyon_id AS "revizyonId", a.ozet, i.donel, i.kaba, i.vektor::float8[] AS vektor,
+            a.obb_a_mm::float8 AS "obbA", a.obb_b_mm::float8 AS "obbB", a.obb_c_mm::float8 AS "obbC"
+       FROM geometri_sekil_imzasi i JOIN geometri_analiz a ON a.revizyon_id = i.revizyon_id
+      WHERE i.imza_surumu = $1 AND i.analiz_zamani >= a.hesap_zamani`,
+    [imzaSurumu],
+  );
+}

@@ -15,9 +15,9 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { hammaddeKaliteleri, hammaddeStokOlculeri, kesmeKatsayisi, makineIsMiliGucu, malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
   bicimDenetimi, bilesenListesi, disTablosuOku, donelEksen, DOSYA_EN_BUYUK_BAYT, enAzHam, enYakinKart, formGerekleri, HAM_KESME_VARSAYILAN_MM, hamGeregi, hataMetniKisalt, hataSonrasiDurum, ILETILER, islemAnahtari, MOTOR, ozellikGruplari, saglikDegerlendir, STOK_FORMLARI,
-  baglamaSayisi, kalibrasyonHesapla, kalibreAralik, kalibreOrta, delikDk, ONSEL_ILETILERI, onselDegerleri, onselSatirlari, onselSiniri, onselSure, ortalamaCidarMm, VARSAYILAN_TASARIM, KALIBRASYON_ESIGI, malzemeBasinaModel, KALIBRASYON_ILETILERI, kienzleKc, rotaToplamlari, stokEslestir, SURE_HM_MM, SURE_ISO, SURE_TEZGAH_GUCU_KW, sureTahmini, TUR_BASINA_EN_COK_IS, YUZ_MOTORU, YUZEY_ILETILERI, yuzeyAlanlari, yuzeyKaydiDenetle, yuzleriEslestir,
+  baglamaSayisi, kalibrasyonHesapla, kalibreAralik, kalibreOrta, delikDk, ONSEL_ILETILERI, onselDegerleri, onselSatirlari, onselSiniri, onselSure, ortalamaCidarMm, VARSAYILAN_TASARIM, KALIBRASYON_ESIGI, malzemeBasinaModel, KALIBRASYON_ILETILERI, kienzleKc, rotaToplamlari, stokEslestir, SURE_HM_MM, SURE_ISO, SURE_TEZGAH_GUCU_KW, sureTahmini, TUR_BASINA_EN_COK_IS, YUZ_MOTORU, IMZA_SURUMU, IMZA_TUR_BASINA, sekilImzasi, benzerlik, benzerlikNedenleri, YUZEY_ILETILERI, yuzeyAlanlari, yuzeyKaydiDenetle, yuzleriEslestir,
 } from './kurallar.ts';
-import type { GeometriTipi, KalibrasyonCifti, KalibrasyonSonucu, OnselDegerleri, OnselElle, OnselSatiri, ToleransSinifi, YuzeyIsaretGirdisi, YuzeyRa } from './kurallar.ts';
+import type { SekilImzasi, GeometriTipi, KalibrasyonCifti, KalibrasyonSonucu, OnselDegerleri, OnselElle, OnselSatiri, ToleransSinifi, YuzeyIsaretGirdisi, YuzeyRa } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { GeometriSureci } from './surec.ts';
 
@@ -712,4 +712,76 @@ export async function geometriTuru(vt: Veritabani, surec: GeometriSureci, gunluk
 // Yetki denetlemez; çağıran kendi yazma işlemini ister.
 export async function malzemeModelRevizyonlari(db: Db, malzemeNo: number): Promise<number[]> {
   return (await modeller(db)).filter((x) => x.malzemeNo === malzemeNo).map((x) => x.revizyonId);
+}
+
+// ---------------- Şekil imzası ve benzer malzemeler (4405, CAPP K1) ----------------
+
+// Zamanlayıcı turu (Risk k2): imzası eksik ya da eski en çok IMZA_TUR_BASINA analiz. Her imza kendi kısa transaction'ında yazılır;
+// bozuk satır atlanır ve günlüğe düşer, tur sürer. Eşzamanlı iki tur aynı satırı bozmaz (imzaYaz koşullu).
+export async function imzaTuru(vt: Veritabani, gunluk: Gunluk): Promise<number> {
+  const bekleyenler = await vt.tx((db) => sorgular.imzaBekleyenAnalizler(db, IMZA_SURUMU, IMZA_TUR_BASINA));
+  let yazilan = 0;
+  for (const revizyonId of bekleyenler) {
+    try {
+      const yazildi = await vt.tx(async (db) => {
+        const a = await sorgular.analiz(db, revizyonId);
+        if (a === null) return false;
+        const yuzler = await sorgular.yuzler(db, revizyonId);
+        const o = await sorgular.ozellikSayilari(db, revizyonId);
+        const imza = sekilImzasi({
+          obb: { a: a.obbA, b: a.obbB, c: a.obbC, yon: [0, 1, 2].map((i) => a.obbYon.slice(i * 3, i * 3 + 3)) },
+          hacimMm3: a.hacimMm3, alanMm2: a.alanMm2, yuzler: yuzler.length === 0 ? null : yuzler,
+          ozellikSayisi: { delik: o.delik ?? 0, pah: o.pah ?? 0, radyus: o.radyus ?? 0 },
+        });
+        if (imza === null) return false;
+        await sorgular.imzaYaz(db, revizyonId, IMZA_SURUMU, a.hesapZamani, imza);
+        return true;
+      });
+      if (yazildi) yazilan += 1;
+    } catch (e) {
+      gunluk.uyar(`Şekil imzası yazılamadı (revizyon ${String(revizyonId)}): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return yazilan;
+}
+
+export type BenzerDurumu = 'tamam' | 'model-yok' | 'analiz-bekliyor' | 'analiz-hatali' | 'imza-bekliyor';
+export interface BenzerOlcu { aMm: number; bMm: number; cMm: number; donel: boolean | null }
+export interface BenzerMalzeme {
+  malzemeNo: number; revizyonId: number; benzerlik: number; ayniModel: boolean; kaba: boolean; nedenler: string[]; olcu: BenzerOlcu;
+}
+export interface BenzerMalzemeler { durum: BenzerDurumu; kaynak: { revizyonId: number; olcu: BenzerOlcu } | null; adaylar: BenzerMalzeme[] }
+
+const imzaOlcusu = (i: sorgular.ImzaSatiri): BenzerOlcu => ({ aMm: i.obbA, bMm: i.obbB, cMm: i.obbC, donel: i.kaba ? null : i.donel });
+const imzaOf = (i: sorgular.ImzaSatiri): SekilImzasi => ({ donel: i.donel, kaba: i.kaba, vektor: i.vektor });
+
+// Malzemenin seçili modeline (kapak, yoksa son revizyon) en çok benzeyen öbür malzemeler, benzerlik azalan. Aynı dosya (özet) başka kartta
+// benzerlik 1 ve "aynı model". Yetki denetlemez: çağıran kendi okuma işlemini ister.
+export async function benzerMalzemeler(db: Db, malzemeNo: number, enCok: number): Promise<BenzerMalzemeler> {
+  const secili = malzemeBasinaModel(await modeller(db));
+  const m = secili.get(malzemeNo);
+  if (m === undefined) return { durum: 'model-yok', kaynak: null, adaylar: [] };
+  const imzalar = new Map((await sorgular.guncelImzalar(db, IMZA_SURUMU)).map((i) => [i.revizyonId, i]));
+  const k = imzalar.get(m.revizyonId);
+  if (k === undefined || k.ozet !== m.ozet) {
+    const a = await sorgular.analiz(db, m.revizyonId);
+    if (a !== null && a.ozet === m.ozet) return { durum: 'imza-bekliyor', kaynak: null, adaylar: [] };
+    const is = await sorgular.is(db, m.revizyonId);
+    return { durum: is?.durum === 'hata' ? 'analiz-hatali' : 'analiz-bekliyor', kaynak: null, adaylar: [] };
+  }
+  const kaynakImza = imzaOf(k);
+  const adaylar: BenzerMalzeme[] = [];
+  for (const [no, model] of secili) {
+    if (no === malzemeNo) continue;
+    const i = imzalar.get(model.revizyonId);
+    if (i === undefined || i.ozet !== model.ozet) continue;
+    const ayniModel = i.ozet === k.ozet;
+    const aday = imzaOf(i);
+    adaylar.push({
+      malzemeNo: no, revizyonId: model.revizyonId, benzerlik: ayniModel ? 1 : benzerlik(kaynakImza, aday), ayniModel, kaba: kaynakImza.kaba || aday.kaba,
+      nedenler: ayniModel ? ['aynı 3B model dosyası'] : benzerlikNedenleri(kaynakImza, aday), olcu: imzaOlcusu(i),
+    });
+  }
+  adaylar.sort((x, y) => y.benzerlik - x.benzerlik || x.malzemeNo - y.malzemeNo);
+  return { durum: 'tamam', kaynak: { revizyonId: m.revizyonId, olcu: imzaOlcusu(k) }, adaylar: adaylar.slice(0, enCok) };
 }
