@@ -52,7 +52,10 @@ const DIS: DisBaglantilarCevabi = { baglantilar: [
 let EKRAN: EkranHatalariCevabi = { donem: '7g', son24Saat: 2, toplam: 140, enCok: 100, sonBildirim: new Date(simdi - 120_000).toISOString(), satirlar: [
   { id: 5, hata: 'TypeError: ad okunamadı', sayfa: '/uretim-emirleri', yigin: 'TypeError: ad okunamadı\n  at Satir (a.js:1)', surum: '0.9.14', kez: 23, kisiSayisi: 4, sonKisiId: 12, ilkAn: once(3), sonAn: new Date(simdi - 60_000).toISOString() },
 ] };
-let veritabani: VeritabaniCevabi = { enCok: 20, eklenti: 'yok', sorgular: [], tablolar: [{ ad: 'plan_adimlari', okunanSatir: 5000, tamTarama: 1940, dizinTaramasi: 210, yazma: 4200, dizinEksikOlabilir: true }] };
+const VERITABANI_ILK: VeritabaniCevabi = { enCok: 20, eklenti: 'yok', sorgular: [], tablolar: [{ ad: 'plan_adimlari', okunanSatir: 5000, tamTarama: 1940, dizinTaramasi: 210, yazma: 4200, dizinEksikOlabilir: true }] };
+let veritabani: VeritabaniCevabi = VERITABANI_ILK;
+// Testler rastgele sırada koşar: bir testin değiştirdiği cevap ötekine sızmasın.
+beforeEach(() => { veritabani = VERITABANI_ILK; });
 
 function sunucuKur(gunluk: (adres: string) => Response = () => json(200, { satirlar: [], sonraki: null, dosyalar: [], gunler: [] } satisfies GunlukCevabi)) {
   const istekler: string[] = [];
