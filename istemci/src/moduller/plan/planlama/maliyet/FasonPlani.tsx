@@ -7,7 +7,7 @@ import { FasonSayfasi } from './asil/FasonSayfasi.tsx';
 import { gunSutunlari } from './EkMesaiPlani.tsx';
 import { fasonTerminFormu } from './formlar.ts';
 import {
-  baslangicMs, fasoncular, fasonDurumu, fasonIsleri, gunYaz, isoSaat, isTanimlari, kucukHarf, takvimKur, YOK,
+  baslangicMs, fasoncular, fasonDurumu, fasonIsleri, gunYaz, isoSaat, isTanimlari, kucukHarf, takvimKur,
   type FasoncuBilgisi, type FasonIsi, type IsTanimi,
 } from './kurallar.ts';
 import { hucreKoy, IsiSayfasi, yazici, type Acilim, type FormTanimi, type Hucre, type IsiBos, type IsiSatiri, type IsiVerisi } from './ortak.tsx';
@@ -49,7 +49,7 @@ export function fasonIsisi(c: PlanlamaCalismasi, h: Hazirlik): IsiVerisi<Satir> 
       });
     }
     return {
-      k: fs.id, ad: fs.ad, alt: `${String(L.length)} iş · ${fs.sureGun === null ? YOK : String(fs.sureGun)} gün`, simge: 'truck' as const,
+      k: fs.id, ad: fs.ad, alt: `${String(L.length)} iş`, simge: 'truck' as const,
       ton: kotu >= 4 ? 'hata' as const : kotu >= 2 ? 'uyari' as const : '' as const, h: hc, veri: { f: fs, L, kotu, ak: akm },
     };
   }).sort((a, b) => b.veri.kotu - a.veri.kotu);
