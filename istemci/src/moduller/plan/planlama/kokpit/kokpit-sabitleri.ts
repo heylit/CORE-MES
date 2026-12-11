@@ -9,7 +9,15 @@ export const BOLUM_ADI: Record<Goz, string> = { T: 'Tezgâhlar', S: 'Emirlere g�
 export const tahtasiz = (g: Goz): boolean => g === 'M' || g === 'B';
 export const DURUM_ADI: Record<Exclude<EmirDurumu, 'iyi'>, string> = { gec: 'Geç', risk: 'Riskli', plansiz: 'Plansız' };
 // 3493 b: liste düzeninin görünümleri; ilk açılış Emirler (emir satırlı Gantt).
-export const LD_GORUNUMLER: readonly (readonly ['emir' | 'tezgah' | 'siparis', string, SimgeAdi])[] = [['emir', 'Emirler', 'gantt'], ['tezgah', 'Tezgâhlar', 'cpu'], ['siparis', 'Siparişler', 'list']];
+export type LdGorunum = 'emir' | 'tezgah' | 'siparis';
+export const LD_GORUNUMLER: readonly (readonly [LdGorunum, string, SimgeAdi])[] = [['emir', 'Emirler', 'gantt'], ['tezgah', 'Tezgâhlar', 'cpu'], ['siparis', 'Siparişler', 'list']];
+// 4395 tur 3 a: Tezgâhlar ve Siparişler üç modda çizilir; Emirler'de mod yok (Plan sırası tablosu zaten orada).
+// [kimlik, ad, simge, telefonda kısa ad]
+export type LdModu = 'gantt' | 'zaman' | 'karma';
+export type ModluGorunum = Exclude<LdGorunum, 'emir'>;
+export const LD_MODLARI: readonly (readonly [LdModu, string, SimgeAdi, string])[] = [
+  ['gantt', 'Gantt', 'gantt', 'Gantt'], ['zaman', 'Tablo · Gantt', 'calendar', 'Zaman'], ['karma', 'Tablo · Kanban', 'kanban', 'Kanban'],
+];
 export const DURUMLAR = ['gec', 'risk', 'plansiz'] as const;
 export const yazimda = (): boolean => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
 // Tahtada iş tutulurken ya da tutma menüsü açıkken ok tuşları iş kaydırmaz.

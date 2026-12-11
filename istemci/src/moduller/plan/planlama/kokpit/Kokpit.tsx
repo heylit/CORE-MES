@@ -74,7 +74,9 @@ import { KilitIhlali } from './KilitIhlali.tsx';
 import { gorunenKilitKaydi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
 import { Acilir, Sayi } from './Acilir.tsx';
-import { BOLUM_ADI, DURUMLAR, DURUM_ADI, GOZLER, LD_GORUNUMLER, ONIZLEME_EN_AZ, ONIZLEME_PAYI, SIGDIRMA_ENI, TUR_ACIK, YON_ACIKLAMASI, YON_ADI, tahtasiz, tutuluyor, yazimda, type Goz } from './kokpit-sabitleri.ts';
+import { BOLUM_ADI, DURUMLAR, DURUM_ADI, GOZLER, LD_GORUNUMLER, LD_MODLARI, ONIZLEME_EN_AZ, ONIZLEME_PAYI, SIGDIRMA_ENI, TUR_ACIK, YON_ACIKLAMASI, YON_ADI, tahtasiz, tutuluyor, yazimda, type Goz, type LdGorunum, type LdModu, type ModluGorunum } from './kokpit-sabitleri.ts';
+import { modOku, modYaz, type ModTercihi } from './kokpit-modu.ts';
+import { KarmaGorunum } from './KarmaGorunum.tsx';
 import { useKokpitOlcegi } from './olcek.ts';
 import { useHucrePaneli } from './hucre-paneli.ts';
 import { useKokpitTercihleri } from './tercihler.ts';
@@ -203,7 +205,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   }, [sorguYaz]);
   const [butunTezgahlar, setButunTezgahlar] = useState(false);
   // 3493 b: liste düzeninin görünümü. Emirler: emir satırlı Gantt ağacı (açılır kapanır); Tezgâhlar: tezgâh tahtası; Siparişler: sipariş tablosu.
-  const [ldGorunum, setLdGorunum] = useState<'emir' | 'tezgah' | 'siparis'>('emir');
+  const [ldGorunum, setLdGorunum] = useState<LdGorunum>('emir');
+  // 4395: Tezgâhlar ve Siparişler'in modu (Gantt, Tablo · Gantt, Tablo · Kanban), görünüm başına; bu tarayıcıda hatırlanır.
+  const [ldModu, setLdModu] = useState<ModTercihi>(modOku);
+  const modSec = (g: ModluGorunum, k: LdModu): void => { const y = { ...ldModu, [g]: k }; setLdModu(y); modYaz(y); };
+  const karmaModu = ldGorunum === 'emir' ? null : ldModu[ldGorunum] === 'gantt' ? null : ldModu[ldGorunum];
   const [agacAcik, setAgacAcik] = useState<ReadonlySet<string>>(() => new Set());
   const agacAc = useCallback((id: string): void => { setAgacAcik((o) => { const y = new Set(o); if (y.has(id)) y.delete(id); else y.add(id); return y; }); }, []);
   const onayIstendi = useRef(onayIstegiVar());
@@ -843,7 +849,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   }, [coklu, secIs, secEmir, yanan, m, bildir, goz]);
   sigdirSon.current = sigdir;
   // 3792: önizleme açılınca paylar ve kayan iş görünüme gelir (telefonda ölçek küçülür, kapanınca eski ölçek döner); Esc önizlemeyi iptal eder.
-  const bolOncesi = useRef<{ saatEni: number | null; olcek: KokpitOlcegi; odak: number | null; gorunum: 'emir' | 'tezgah' | 'siparis' } | null>(null);
+  const bolOncesi = useRef<{ saatEni: number | null; olcek: KokpitOlcegi; odak: number | null; gorunum: LdGorunum } | null>(null);
   const bolAcik = bolOn !== null;
   const bolIlk = bolOn?.isId ?? null, bolBas = bolOn?.aralik.bas ?? 0, bolSon = bolOn?.aralik.son ?? 0;
   const bolKayanlar = Object.keys(bolOn?.kayanEski ?? {}).join('|');
@@ -1070,6 +1076,13 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               ))}
             </span>
           )}
+          {!tahtasiz(goz) && ldGorunum !== 'emir' && (
+            <span className="tc-pyq-seg tc-pyq-ld-mod" role="group" aria-label={`${ldGorunum === 'tezgah' ? 'Tezgâhlar' : 'Siparişler'} modu`}>
+              {LD_MODLARI.map(([k, ad, simge, kisa]) => (
+                <button type="button" key={k} data-ld-mod={k} aria-pressed={ldModu[ldGorunum] === k} title={ad} aria-label={ad} onClick={() => { modSec(ldGorunum, k); }}><Simge ad={simge} boyut="k" /><span className="tc-pyq-mod-uzun">{ad}</span><span className="tc-pyq-mod-kisa" aria-hidden>{kisa}</span></button>
+              ))}
+            </span>
+          )}
           <span className="tc-pyq-suzgec" role="group" aria-label="Durum süzgeci">
             {DURUMLAR.map((d) => (
               <button type="button" key={d} data-d={d} aria-pressed={suz === d} onClick={() => { setSuz(suz === d ? null : d); }}><b>{say[d]}</b>{DURUM_ADI[d]}</button>
@@ -1247,6 +1260,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               <Liste adimSayim={adimSayim} m={m} cx={cx} goz="S" emirler={emirSirali} sira={tablo.sira} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} sorunBildir={null} emirNotu={emirNotu} yanan={tur ? null : gelenYanan?.k ?? null} {...gelenListe} />
             </section>
             </>
+          ) : karmaModu !== null ? (
+            <KarmaGorunum key={`${ldGorunum}-${karmaModu}`} tur={ldGorunum} serit={karmaModu === 'zaman' ? 'zaman' : 'kart'} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} zaman={zaman} secIs={secIs} sec={sec} />
           ) : ldGorunum === 'tezgah' ? (
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Tezgâhlar">{listeTahtasiYap(true)}</section>
           ) : (

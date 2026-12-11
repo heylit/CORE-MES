@@ -1,0 +1,10 @@
+/* 4395: Tezgâhlar ve Siparişler'in Tablo · Gantt ve Tablo · Kanban modu. */
+.tc-pyq-km { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-pyq-km-tablo { min-width: 0; font-variant-numeric: tabular-nums; container: km-tablo / inline-size; }
+
+/* Mod düğmesi: telefonda kısa ad (Gantt | Zaman | Kanban); tam ad ipucunda ve ekran okuyucuda. */
+.tc-pyq-mod-kisa { display: none; }
+@media (max-width: 760px) {
+  .tc-pyq-ld-mod .tc-pyq-mod-uzun { display: none; }
+  .tc-pyq-ld-mod .tc-pyq-mod-kisa { display: inline; }
+}
