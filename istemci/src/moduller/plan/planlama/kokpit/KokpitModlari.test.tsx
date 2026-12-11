@@ -82,7 +82,7 @@ describe('Kokpit Tezgâhlar ve Siparişler modları (4395 D1)', () => {
     expect(screen.getByRole('region', { name: 'Tezgâhlar' })).toBeTruthy();
   });
 
-  it('telefon için kısa ad düğmede durur, tam ad ipucunda; henüz gelmeyen modda kabuk ve boş durum yazısı', () => {
+  it('telefon için kısa ad düğmede durur, tam ad ipucunda; Siparişler Tablo · Kanban emir satırlarıyla açılır', () => {
     ac();
     gorunumSec('Siparişler');
     const d = screen.getByRole('button', { name: 'Tablo · Kanban' });
@@ -90,7 +90,8 @@ describe('Kokpit Tezgâhlar ve Siparişler modları (4395 D1)', () => {
     expect(d.querySelector('.tc-pyq-mod-kisa')?.textContent).toBe('Kanban');
     fireEvent.click(d);
     const bolum = screen.getByRole('region', { name: 'Siparişler: tablo ve kanban' });
-    expect(within(bolum).getByText("Bu mod hazırlanıyor; şimdilik Gantt'ı kullanın.")).toBeTruthy();
+    expect(within(bolum).getByRole('table', { name: 'Emirler' })).toBeTruthy();
+    expect(within(bolum).getAllByRole('list', { name: /işleri$/ }).length).toBe(2);
   });
 
   // 4395 D2: karma mod Kokpit'in süzülmüş kart listesinden çizilir (Gantt'la aynı arama ve durum süzgeci).

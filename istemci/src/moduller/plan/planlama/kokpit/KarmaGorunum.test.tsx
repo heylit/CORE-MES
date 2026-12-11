@@ -119,13 +119,10 @@ describe('Kokpit Tezgâhlar Tablo · Kanban (4395 D2)', () => {
     expect(ozet.querySelector('[data-asama="fason"] b')?.textContent).toBe('1');
   });
 
-  it('plan yoksa "Plan kurulmamış"; Siparişler henüz kabuk', () => {
+  it('plan yoksa "Plan kurulmamış"', () => {
     const m = kur();
     ciz({ ...m, tezgahlar: [], isler: {}, emirler: [] });
     expect(screen.getByRole('status').textContent).toContain('Plan kurulmamış');
-    cleanup();
-    ciz(m, { tur: 'siparis' });
-    expect(screen.getByText("Bu mod hazırlanıyor; şimdilik Gantt'ı kullanın.")).toBeTruthy();
   });
 
   it('İş sütununa göre sıralanır; şerit CSV ve süzgeç dışı', () => {
@@ -222,5 +219,53 @@ describe('Kokpit Tezgâhlar Tablo · Gantt (4395 D3)', () => {
     zamanCiz();
     expect(document.querySelector('.tc-pyq-km-zaman [draggable="true"]')).toBeNull();
     expect(document.querySelector('.tc-pyq-km-simdi')).toBeTruthy();
+  });
+});
+
+describe('Kokpit Siparişler Tablo · Kanban ve Tablo · Gantt (4395 D4)', () => {
+  const sipCiz = (serit: 'kart' | 'zaman', m: KokpitModeli = kur()) => {
+    const kartlar = siraKartlari(m).map((k) => (k.emirler.some((e) => e.id === '2') ? { ...k, siparis: { no: 'ORN-SP-1', musteri: 'ORN Müşteri' } } : k));
+    return ciz(m, { tur: 'siparis', serit, kartlar });
+  };
+  const emirSatiri = (no: string): HTMLElement => screen.getByRole('list', { name: `${no} işleri` }).closest('tr')!;
+
+  it('her emir bir satır, sipariş grubu başlığında no ve müşteri; durum, "N/M adım bitti", adet, termin ve plan bitişi', () => {
+    const m = { ...kur(), bugun: 0 };
+    sipCiz('kart', { ...m, isler: { ...m.isler, '2.20': { ...m.isler['2.20']!, bitti: true, C: 4 } } });
+    expect(screen.getByRole('table', { name: 'Emirler' })).toBeTruthy();
+    expect(screen.getByText('ORN-SP-1').parentElement?.textContent).toContain('ORN Müşteri');
+    const r = emirSatiri('ORN-2');
+    expect(r.textContent).toContain('Geç');
+    expect(r.textContent).toContain('1/3 adım bitti');
+    expect(r.textContent).toMatch(/Plan \d\d\.\d\d/);
+    expect(emirSatiri('ORN-3').textContent).toContain('Riskli');
+  });
+
+  it('şeritte adımlar rota sırasıyla, kartta aşama ve makine; emir no kartta tekrar yazılmaz', () => {
+    const { sec } = sipCiz('kart');
+    const kartlar = within(screen.getByRole('list', { name: 'ORN-2 işleri' })).getAllByRole('listitem');
+    expect(kartlar.map((k) => k.querySelector('.tc-pyq-ig-adim')?.textContent?.slice(0, 2))).toEqual(['1.', '2.', '3.']);
+    expect(kartlar[0]!.textContent).toContain('Örnek Dik İşlem 1');
+    expect(kartlar[1]!.textContent).toContain('Fasonda');
+    expect(kartlar[0]!.querySelector('.tc-pyq-ig-no')).toBeNull();
+    fireEvent.click(within(kartlar[2]!).getByRole('button'));
+    expect(sec).toHaveBeenCalledWith('2', '2.40');
+  });
+
+  it('Tablo · Gantt: çubukta adım ve makine; sürüklenmez', () => {
+    sipCiz('zaman');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+    const c = within(screen.getByRole('list', { name: 'ORN-3 zaman çizelgesi' })).getAllByRole('listitem')[0]!;
+    expect(c.querySelector('b')?.textContent).toMatch(/^1\. /);
+    expect(c.querySelector('small')?.textContent).toBe('Örnek CNC Torna 1');
+    expect(document.querySelector('.tc-pyq-km-zaman [draggable="true"]')).toBeNull();
+  });
+
+  it('Durum sütunu geç önce sıralanır', () => {
+    sipCiz('kart');
+    fireEvent.click(screen.getByRole('button', { name: 'Durum sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    const adlar = within(screen.getByRole('table', { name: 'Emirler' })).getAllByRole('row').map((r) => r.querySelector('td b')?.getAttribute('title')).filter(Boolean);
+    expect(adlar[0]).toBe('ORN-2');
   });
 });

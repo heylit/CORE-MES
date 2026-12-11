@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
-import { ACILIS_ARALIGI, acikSaat, aralikCoz, cizgiler, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, YAKIN_SAAT, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
+import { ACILIS_ARALIGI, acikSaat, aralikCoz, cizgiler, emirSatirlari, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, YAKIN_SAAT, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
 import { modelKur, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
 
@@ -117,5 +117,34 @@ describe('Tablo · Gantt penceresi (4395 D3)', () => {
     expect(r.gorunen.map((x) => x.S)).toEqual([9, 12]);
     expect(r.once).toBe(1);
     expect(r.sonra).toBe(1);
+  });
+});
+
+describe('emirSatirlari (4395 D4)', () => {
+  it('kart sırasıyla emir başına satır; adımlar rota sırasıyla; plan bitişi en geç iş; bugün biten adım sayılır', () => {
+    const m = { ...kur(), bugun: 0 };
+    const t = isDegis(m, '2.20', { bitti: true, C: 4 });
+    const kartlar = siraKartlari(t);
+    const l = emirSatirlari(kartlar, isSatirlari(t, kartlar));
+    expect(l.map((s) => s.baslik)).toEqual(kartlar.flatMap((k) => k.emirler.map((e) => e.no)));
+    const e2 = l.find((s) => s.job === '2')!;
+    expect(e2.isler.map((s) => s.adimNo)).toEqual([1, 2, 3]);
+    expect([e2.biten, e2.toplam]).toEqual([1, 3]);
+    expect(e2.bitis).toBe(t.isler['2.40']!.C);
+    expect(e2.durum).toBe('gec');
+  });
+  it('sipariş kartında sipariş no ve müşteri; okuyamayanda ya da emir kartında boş', () => {
+    const m = kur();
+    const kartlar = siraKartlari(m).map((k, i) => (i === 0 ? { ...k, siparis: { no: 'ORN-SP-1', musteri: 'ORN Müşteri' } } : k));
+    const l = emirSatirlari(kartlar, isSatirlari(m, kartlar));
+    expect(l[0]).toMatchObject({ siparis: 'ORN-SP-1', musteri: 'ORN Müşteri' });
+    expect(l.at(-1)).toMatchObject({ siparis: null, musteri: null });
+  });
+  it('planda hiç işi olmayan emirde plan bitişi yok (null)', () => {
+    const m = kur();
+    const isler = Object.fromEntries(Object.entries(m.isler).filter(([, x]) => x.job !== '3'));
+    const t = { ...m, isler };
+    const kartlar = siraKartlari(t);
+    expect(emirSatirlari(kartlar, isSatirlari(t, kartlar)).find((s) => s.job === '3')?.bitis).toBeNull();
   });
 });
