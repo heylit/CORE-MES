@@ -760,6 +760,8 @@ const duzeltGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Pr
   await expect(tablo.getByText('5 Ara 2026 10:40').first()).toBeVisible();
   for (const [zaman, gorur] of [['5 Ara 2026 10:40', elle], ['5 Ara 2026 10:30', terminal]] as const) {
     await expect(tablo.getByRole('button', { name: `Düzelt: ${zaman} Sağlam` })).toHaveCount(gorur ? 1 : 0);
+    // 4401: Diğer düzeltmeler (Nötrle) Düzelt'le aynı koşulda görünür.
+    await expect(tablo.getByRole('button', { name: new RegExp(`^Diğer düzeltmeler: ${zaman} Sağlam`) })).toHaveCount(gorur ? 1 : 0);
   }
 };
 test.describe('Üretim akışı Düzelt yetkisiz: kalite', () => {
@@ -769,6 +771,91 @@ test.describe('Üretim akışı Düzelt yetkisiz: kalite', () => {
 test.describe('Üretim akışı Düzelt: planlama terminal sayımını düzeltemez', () => {
   test.use({ hesap: 'ornek.planlama' });
   test('ornek.planlama elle sayımda Düzelt görür, terminal sayımında görmez', async ({ page, ac }) => { await duzeltGorunur({ page, ac }, true, false); });
+});
+
+// 4401 D1: Düzelt'in yanındaki "Diğer düzeltmeler" menüsünden Nötrle. Neden zorunlu; gövde adet 0 ve notr işaretiyle gider; çift tık tek
+// istek. Nötrlenen satır silinmez: "Geri alındı", nedeni "Nötrlendi: ..." ve eski adet üstü çizili; Düzelt ve menü kalkar.
+// hedef verilirse her ölçüde ikinci resim hedef ortadayken (geniş tabloda satırın sonu: adet ve neden).
+const resim4401 = async (page: Page, ad: string, hedef?: Locator): Promise<void> => {
+  const v = page.viewportSize()!;
+  const cek = async (ek: string) => {
+    // Menü düğmesine tık tabloyu yana kaydırır; ilk resimde satırın başı (Sonuç) görünsün.
+    await page.getByRole('table', { name: 'Üretim akışı' }).evaluate((e) => { for (let p = e.parentElement; p !== null; p = p.parentElement) p.scrollLeft = 0; });
+    await page.screenshot({ path: test.info().outputPath(`4401-${ad}${ek}.png`) });
+    if (hedef === undefined) return;
+    await hedef.evaluate((e) => { e.scrollIntoView({ block: 'center', inline: 'center' }); });
+    await page.screenshot({ path: test.info().outputPath(`4401-${ad}-hedef${ek}.png`) });
+  };
+  await cek('');
+  const ikinci = v.width === 1280 ? { width: 1280, height: 1000, ek: '-1280x1000' } : v.width === 360 ? { width: 277, height: 600, ek: '-360-130' } : null;
+  if (ikinci === null) return;
+  await page.setViewportSize({ width: ikinci.width, height: ikinci.height });
+  await cek(ikinci.ek);
+  await page.setViewportSize(v);
+};
+const notrPenceresiniAc = async (page: Page) => {
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await tablo.getByRole('button', { name: /^Diğer düzeltmeler: 5 Ara 2026 10:40 Sağlam 40/ }).click();
+  await page.getByRole('menuitem', { name: /Nötrle \(satırı sıfırla\)/ }).click();
+  const pencere = page.getByRole('dialog', { name: 'Nötrle: ORN-UE-7 · OP 20' });
+  await expect(pencere).toBeVisible();
+  return { tablo, pencere };
+};
+
+test('Üretim akışı 4401: Nötrle menüden, neden zorunlu, çift tık tek istek; satır Geri alındı ve eski adet üstü çizili', async ({ page, ac }) => {
+  let notrlendi = false;
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([notrlendi
+    ? { ...SAYIM, sonuc: 'geri_alindi', neden: 'Nötrlendi: ORN yanlış emre girilmiş' } : SAYIM] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-duzeltme/12', (r) => r.fulfill({
+    json: { sayimId: 12, emirId: 7, tur: 'saglam', adet: 40, hurdaNedeniId: null, engel: null, kapanisKilitli: false, hurdaNedenleri: [] },
+  }));
+  const govdeler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-duzeltme', async (r) => {
+    govdeler.push(r.request().postDataJSON());
+    await new Promise((s) => { setTimeout(s, 300); });
+    notrlendi = true;
+    return r.fulfill({ json: { hareketId: 9, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const { tablo, pencere } = await notrPenceresiniAc(page);
+  await expect(pencere.getByText('5 Ara 2026 10:40 Sağlam 40 satırı sıfırlanır', { exact: false })).toBeVisible();
+  await resim4401(page, 'notr-pencere');
+  await pencere.getByRole('button', { name: 'Nötrle', exact: true }).click();
+  await expect(pencere.getByText('Nötrleme nedenini yazın.')).toBeVisible();
+  expect(govdeler).toEqual([]);
+  await pencere.getByLabel(/Nötrleme nedeni/).fill('ORN yanlış emre girilmiş');
+  await pencere.getByRole('button', { name: 'Nötrle', exact: true }).dblclick();
+  await expect(page.getByText('nötrlendi; satır "Geri alındı" olarak kaldı.', { exact: false })).toBeVisible();
+  await expect(pencere).toHaveCount(0);
+  expect(govdeler, 'çift tık tek istek').toEqual([{ sayimId: 12, adet: 0, hurdaNedeniId: null, neden: 'ORN yanlış emre girilmiş', notr: true }]);
+  await expect(tablo.getByText('Geri alındı').first()).toBeVisible();
+  await expect(tablo.getByText('Nötrlendi: ORN yanlış emre girilmiş')).toBeVisible();
+  await expect(tablo.getByRole('button', { name: /^Düzelt: 5 Ara 2026 10:40/ })).toHaveCount(0);
+  await expect(tablo.getByRole('button', { name: /^Diğer düzeltmeler/ })).toHaveCount(0);
+  if (page.viewportSize()!.width >= 768) await expect(tablo.locator('s', { hasText: '40' })).toBeVisible();
+  // Bildirim telefonda kartın üstüne biner: resimden önce kapatılır.
+  await page.getByRole('button', { name: 'Bildirimi kapat' }).click();
+  await resim4401(page, 'geri-alindi', tablo.getByText('Nötrlendi: ORN yanlış emre girilmiş'));
+  await sayfaTasmaz(page);
+});
+
+test('Üretim akışı 4401: kapanış onaylıyken Nötrle pasif, neden bantta ve Kapanışı geri aç bağlantısı', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-duzeltme/12', (r) => r.fulfill({
+    json: { sayimId: 12, emirId: 7, tur: 'saglam', adet: 40, hurdaNedeniId: null, kapanisKilitli: true, hurdaNedenleri: [],
+      engel: 'Emrin kapanışı tamamlandı; kayıtları değişmez. Müdür gerekçeyle geri açabilir.' },
+  }));
+  const govdeler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-duzeltme', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketId: 9, uyari: null } }); });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const { pencere } = await notrPenceresiniAc(page);
+  await expect(pencere.getByText('Emrin kapanışı tamamlandı; kayıtları değişmez.', { exact: false })).toBeVisible();
+  await expect(pencere.getByRole('link', { name: 'Kapanışı geri aç' })).toHaveAttribute('href', '/uretim-emirleri/kapanis?emir=7');
+  await expect(pencere.getByRole('button', { name: 'Nötrle', exact: true })).toBeDisabled();
+  await expect(pencere.getByLabel(/Nötrleme nedeni/)).toBeDisabled();
+  await resim4401(page, 'kapanis-kilidi');
+  expect(govdeler).toEqual([]);
+  await sayfaTasmaz(page);
 });
 
 // 4248 D6 (4218 ek 1 A2, madde 10): Giren/Nereden/Çıkan/Nereye. Nereye'den yer seçilir, satırda miktar ve (rota dışıysa) gerekçeyle
