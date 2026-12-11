@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { MotorYerlesimiCevabi, PlanCevabi, PlanlanabilirlikCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { MotorYerlesimiCevabi, OnizlemeCevabi, PlanCevabi, PlanlanabilirlikCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CalismaTaslagiCevabi, DegerlendirmeDurumuCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
@@ -100,5 +100,53 @@ describe('plan (gerçek PostgreSQL): 4403 canlıya almada elle işareti', () => 
     const q = iz.get(String(mk2))!;
     assert.deepEqual([k.elleSira !== null, k.elleKaynak, k.kilitli], [true, true, true], 'kilitli iş: sıra ve tezgâh elle, sabit');
     assert.deepEqual([q.elleSira !== null, q.elleKaynak, q.kilitli], [true, false, false], 'w.sira emri: yalnız sıra elle');
+
+    // Elle bölme planlamacının tezgâh kararıdır: payları elle_kaynak taşır, sırası elle değildir.
+    const c2 = await calismaOku();
+    await kaydet({ ...c2.calisma, locks: {}, w: { ...c2.calisma.w, sira: [] }, elleBol: { [kilitli[0]]: [{ adet: 5, m: String(mk1) }, { adet: 5, m: String(mk2) }] } }, c2.surum);
+    await planiKurVeKaydet();
+    const y3 = await tamam<CalismaTaslagiCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/taslak-yaz', { ad: 'Deneme 4403 c', calismaSurumu: (await calismaOku()).surum });
+    const paylar = await sahip.sorgu<{ elleSira: number | null; elleKaynak: boolean; makineId: number }>(
+      `SELECT p.elle_sira AS "elleSira", p.elle_kaynak AS "elleKaynak", p.makine_id AS "makineId" FROM plan_senaryo_yerlesim_parcasi p
+       WHERE p.senaryo_id = $1 AND p.is_emri_id = ANY($2::int[]) ORDER BY p.parca_no`, [y3.taslak.id, idler]);
+    assert.deepEqual(paylar.map((x) => [x.makineId, x.elleSira, x.elleKaynak]), [[mk1, null, true], [mk2, null, true]], 'elle bölünen işin payları');
+
+    // Canlı okuyan yollar canlı yeri okur (Risk k1): istasyonun vardiyası kalkınca motor işi yeniden yerleştiremezdi; canlıdaki yerinde kalır,
+    // planlanamayan sayılmaz ve emir önizlemesinin "önce" planı canlı işleri canlı saatinde taşır.
+    await sahip.sorgu('DELETE FROM vardiya_matrisi WHERE is_merkezi_id = $1', [merkez]);
+    const vardiyasiz = await tamam<PlanlanabilirlikCevabi>(c.planlama, 'GET', '/plan/planlanabilirlik');
+    assert.deepEqual(vardiyasiz.emirler.filter((e) => emirler.includes(Number(e.uretimEmriId))), [], 'canlıdaki iş vardiyasız da planlanamayan sayılmaz');
+    const rev = (await sahip.sorgu<{ r: number }>('SELECT DISTINCT kaynak_rota_revizyonu_id AS r FROM uretim_emri WHERE id = ANY($1::int[])', [emirler]))[0]!.r;
+    const on = await tamam<OnizlemeCevabi>(c.planlama, 'GET', `/plan/onizle?${new URLSearchParams({ revizyonId: String(rev), adet: '2', oncelik: '3' }).toString()}`);
+    const canliSon = Math.max(...(await sahip.sorgu<{ b: Date }>('SELECT bitis AS b FROM plan_yerlesimi WHERE is_emri_id = ANY($1::int[])', [idler])).map((x) => x.b.getTime()));
+    assert.ok(on.once.sonBitis !== null && Date.parse(on.once.sonBitis) >= canliSon, `önizlemenin önce planı canlı işleri taşır: ${String(on.once.sonBitis)}`);
+  });
+
+  test('CE-4403-2: canlı okumada rotadaki tezgâh rota istasyonuyla elle kalır, rota dışındaki tezgâhtaki iş (başka istasyon) serbest kalır', async () => {
+    const sahip = durum().ortam!.sahip;
+    const merkez = (await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'RT-F43', ad: 'Deneme 4403 F', aciklama: null })).id;
+    const ist = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'RT-F43A', ad: 'Deneme 4403 FA', isMerkeziId: merkez })).id;
+    const ist2 = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'RT-F43B', ad: 'Deneme 4403 FB', isMerkeziId: merkez })).id;
+    await tamam(c.yonetici, 'POST', '/makineler', { kod: 'RT-F431', ad: 'Deneme 4403 F1', istasyonId: ist });
+    const aday = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: 'RT-F432', ad: 'Deneme 4403 F2', istasyonId: ist2 })).id;
+    const disari = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: 'RT-F433', ad: 'Deneme 4403 F3', istasyonId: ist2 })).id;
+    const vardiya = (await sahip.sorgu<{ id: number }>("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('ORN 4403 F', '08:00', '17:00') RETURNING id"))[0]!.id;
+    await sahip.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT $1, g, $2 FROM generate_series(1, 7) g', [merkez, vardiya]);
+    const adim = () => yeniAdim({ kaynak: { tur: 'istasyon', id: ist }, ayarSuresiDk: 30, birimSureDk: 10, adaylar: [{ kaynak: { tur: 'makine', id: aday }, ayarSuresiDk: 30, birimSureDk: 10 }] });
+    const [i1] = await isEmirleriAc([adim()], 10) as [number];
+    const [i2] = await isEmirleriAc([adim()], 10) as [number];
+    await planiKurVeKaydet();
+    const y = await tamam<CalismaTaslagiCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/taslak-yaz', { ad: 'Deneme 4403 F', calismaSurumu: (await calismaOku()).surum });
+    await canliyaAl(y.taslak.id);
+    assert.deepEqual((await canliIzi([i1, i2])).map((x) => x.elleSira), [null, null]);
+    // i1 rotanın aday tezgâhında (başka istasyon), i2 rotada olmayan tezgâhta; ikisi de iki gün ileride.
+    await sahip.sorgu(`UPDATE plan_yerlesimi SET makine_id = CASE is_emri_id WHEN $1 THEN $3::int ELSE $4::int END, kisi_id = NULL,
+      baslangic = date_trunc('day', now()) + interval '2 days 9 hours', bitis = date_trunc('day', now()) + interval '2 days 11 hours' WHERE is_emri_id IN ($1, $2)`, [i1, i2, aday, disari]);
+    const canli = new Map((await canliIzi([i1, i2])).map((x) => [x.isEmriId, x]));
+    const motor = new Map((await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi')).yerlesimler.map((x) => [x.isEmriId, x]));
+    assert.deepEqual([motor.get(i1)!.kaynak, Date.parse(motor.get(i1)!.baslangic)], [{ tur: 'makine', id: aday }, canli.get(i1)!.baslangic.getTime()], 'rotadaki aday tezgâh: rota istasyonuyla elle, yerinde');
+    const i2y = motor.get(i2);
+    assert.ok(i2y === undefined || !(i2y.kaynak.tur === 'makine' && i2y.kaynak.id === disari && Date.parse(i2y.baslangic) === canli.get(i2)!.baslangic.getTime()),
+      'rota dışındaki tezgâh başka istasyonda: istasyonu değişmiş sayılır, motor yeniden yerleştirir');
   });
 });

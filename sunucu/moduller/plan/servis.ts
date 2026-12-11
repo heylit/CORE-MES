@@ -1388,20 +1388,15 @@ function istasyonDegisti(b: Baglam, y: Pick<YerlesimSatiri, 'isEmriId' | 'elleSi
   return yeni !== null && yeni !== eski ? { eski, yeni } : null;
 }
 // 4403 (Risk k1): canlıya almada yalnız planlamacının elle kararı "elle" yazılır. Canlı planı motorla okuyan yollar (hedef taslak değil:
-// motor yerleşimi, planlanabilirlik, emir önizlemesi) canlı sıra ve tezgâha sadık kalsın diye canlı satırı elle okur; motorOner elle sıralı
-// işi yerinde bırakır. Tezgâh rotadaysa istasyonu rotanınkidir, değilse tezgâhın kendi istasyonu: rota istasyonu sonradan değişen iş
-// istasyonDegisti ile bugünkü elle satır gibi serbest kalır. Sıra değeri tezgâhtaki canlı başlangıç sırasıdır (motorOner yalnız var olduğuna bakar).
+// motor yerleşimi, planlanabilirlik, emir önizlemesi) canlı sıra ve tezgâha sadık kalsın diye elle sırası olmayan canlı satırı elle sıralı
+// okur: motorOner elle sıralı işi motora vermez, yerinde bırakır (değere bakmaz). Tezgâh rotadaysa istasyonu rotanınkidir, değilse tezgâhın
+// kendi istasyonu: rota istasyonu sonradan değişen iş istasyonDegisti ile bugünkü elle satır gibi serbest kalır.
 function canliyiElleOku(b: Baglam, satirlar: readonly YerlesimSatiri[]): YerlesimSatiri[] {
-  const sira = new Map<number, number>();
-  const tezgahta = new Map<string, YerlesimSatiri[]>();
-  for (const y of satirlar) tezgahta.set(kaynakAnahtari(y.kaynak), [...(tezgahta.get(kaynakAnahtari(y.kaynak)) ?? []), y]);
-  for (const l of tezgahta.values()) [...l].sort((p, q) => p.baslangic.getTime() - q.baslangic.getTime() || p.isEmriId - q.isEmriId).forEach((y, n) => sira.set(y.isEmriId, n + 1));
   return satirlar.map((y) => {
     const is = b.isler.get(y.isEmriId);
-    if (!is || (y.elleSira !== null && y.elleKaynak)) return y;
-    if (y.elleSira !== null) return { ...y, elleKaynak: true };
+    if (!is || y.elleSira !== null) return y;
     const istasyon = is.rotaKaynaklari.some((k) => ayniKaynak(k, y.kaynak)) ? rotaIstasyonu(b, is) : b.kaynaklar.get(kaynakAnahtari(y.kaynak))?.istasyon?.id ?? null;
-    return { ...y, elleSira: sira.get(y.isEmriId) ?? 1, elleIstasyonId: istasyon, elleKaynak: true };
+    return { ...y, elleSira: 1, elleIstasyonId: istasyon };
   });
 }
 type ElleSiraDusen = NonNullable<PlanCevabi['elleSiraDusenler']>[number];
