@@ -2065,3 +2065,15 @@ export function rezervePaylari(miktar: bigint, agirliklar: readonly number[], ta
 
 // 4359: malzemenin stok ayrıntısını açan ucun yetkisi (uclar.ts GET /stok/malzemeler/:id; testle eşit tutulur).
 export const STOK_OKUMA_ISLEMLERI = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
+
+// 4404: malzeme etiketindeki adım numaraları. Sonraki: hedef istasyondaki bitmemiş ilk adım (teslimin bağlandığı adım, 142 a).
+// Yapıldığı: kaynak istasyonda sonrakinden önceki son adım; sonraki yoksa kaynak istasyonun son adımı. İstasyon dışı uçta ya da
+// rotada karşılığı yoksa null (uydurulmaz).
+export function teslimEtiketAdimlari(
+  adimlar: readonly { opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[], kaynakIstasyonId: number | null, hedefIstasyonId: number | null,
+): { kaynak: number | null; hedef: number | null } {
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  const hedef = hedefIstasyonId === null ? undefined : sirali.find((a) => a.istasyonId === hedefIstasyonId && !a.tamam);
+  const kaynaktakiler = kaynakIstasyonId === null ? [] : sirali.filter((a) => a.istasyonId === kaynakIstasyonId && (hedef === undefined || a.sira < hedef.sira));
+  return { kaynak: kaynaktakiler.at(-1)?.opNo ?? null, hedef: hedef?.opNo ?? null };
+}

@@ -12,6 +12,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { bosOp, dogrula, govdeKur, ilkDegerler, tipIstasyonu, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 import {
   APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
@@ -133,6 +134,7 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
+  const [benzerAcik, benzerAcikYaz] = useState(false);
   const secenekler = useQuery({ queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri') });
   const form = useForm<Degerler, OnRotaYazmaCevabi>({
     ilk: ilkDegerler(onRota, ustId),
@@ -186,6 +188,10 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
       <CokSatir etiket="Notlar" {...form.alan('notlar')} />
       <fieldset className="tc-proses-form-liste">
         <legend>Operasyon sırası</legend>
+        <div className="tc-proses-benzer-cubuk">
+          <Dugme simge="layers" disabled={d.parca === null} onClick={() => { benzerAcikYaz(true); }}>Benzer parçadan başla</Dugme>
+          <small>{d.parca === null ? 'Önce parça kartı seçin; benzerlik kartın 3B modelinden bulunur.' : 'Şekli en çok benzeyen parçanın yürürlükteki rotasından operasyonları alır.'}</small>
+        </div>
         {secenekler.isPending ? <DurumKutusu durum="yukleniyor" />
           : secenekler.isError ? <DurumKutusu durum="hata" hata={secenekler.error} yenile={() => { void secenekler.refetch(); }} />
           : d.operasyonlar.map((o, i) => (
@@ -195,6 +201,9 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
         {form.hata('operasyonlar') !== undefined && <p className="tc-proses-form-hata" role="alert">{form.hata('operasyonlar')}</p>}
         <Dugme simge="plus" onClick={() => { form.degistir({ operasyonlar: [...d.operasyonlar, bosOp(sonrakiOp())] }); }}>Operasyon ekle</Dugme>
       </fieldset>
+      {benzerAcik && d.parca !== null && (
+        <BenzerParcalarPenceresi malzeme={{ id: d.parca.id, kod: d.parca.kod }} kapat={() => { benzerAcikYaz(false); }} />
+      )}
     </FormPenceresi>
   );
 }
