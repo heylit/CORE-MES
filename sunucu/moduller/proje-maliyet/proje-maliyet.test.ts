@@ -680,6 +680,29 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [1500, null]);
   });
 
+  test('PM-36a (4370, Test danışması): onayın açtığı taslak dururken yanına elle emir açılırsa proje geliri kalem tutarında kalır, fazla taslak kadar görünür', async () => {
+    const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4370T', tur: 'musteri' }))).firma.id;
+    const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      satirlar: [{ malzemeNo: await mamulAc(), miktar: '10', birimFiyat: '250', termin: null, aciklama: null }],
+    }));
+    const sp = await tamam<SiparisAyrintisi>(gonder(yonetici, `/siparisler/${taslak.id}/onayla`, { surum: taslak.surum }));
+    const satirId = sp.satirlar[0]!.id;
+    const a = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod: 'PM.4370T', ad: 'Taslak yanında elle' }));
+    const sh = ortam!.sahip;
+    const emri = async (isEmriId: number) => (await sh.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    const ok = () => vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), a.id, SIMDI));
+    // Elle açılan emir 10; aynı projede onayın açtığı başlamamış taslak 10 (kablolu koşuya bağlı kalmasın diye elle kurulur).
+    await isEmriAc(a.id, { adet: 10, siparisSatiriId: satirId });
+    const tas = await emri((await isEmriAc(a.id, { adet: 10, siparisSatiriId: satirId })).isEmriId);
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'taslak', acilis_kaynagi = 'siparis_onayi' WHERE id = $1", [tas]);
+    // T = 20, M = 10: kalem önce elle açılan (planlı) emre gider, taslağa kalmaz; proje toplamı kalem tutarı; fazla, açık kalan taslak kadar.
+    assert.deepEqual([(await ok()).gelir, (await ok()).fazlaAdet], [2500, 10]);
+    // Taslak iptal edilince fazla kalkar, gelir aynı.
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [tas]);
+    assert.deepEqual([(await ok()).gelir, (await ok()).fazlaAdet], [2500, null]);
+  });
+
   test('4118 a (gerçek PostgreSQL): bütün işi bitmiş projede işçiliğin planı yokken katkı gerçekleşenle dolar ve uyarı çıkmaz; bir kalemin gerçeği bilinmiyorsa katkı yok', async () => {
     const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4118', tur: 'musteri' }))).firma.id;
     const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {

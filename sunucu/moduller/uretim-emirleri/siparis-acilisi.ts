@@ -13,6 +13,7 @@ import type { SiparisDurumOlayi, SiparisOnaylandiOlayi } from '../siparisler/dis
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { rotaBekleyenEmirAc, takvimPartilerineDagit } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
+import { fazlaAcilisUyarisi } from './kurallar.ts';
 import {
   PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi,
   projeKoduOnerisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
@@ -174,6 +175,12 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
   const cozulmus = d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && e.projeId === projeId);
   const esle = yenidenEsle(eksikler, cozulmus);
   const uyarilar: string[] = [];
+  // 4370 madde 4: açılan ve bağlanan partiler kalemi aşarsa kalem başına uyarı (açılış durmaz); telafi ve rework partisi kaleme sayılmaz.
+  const yeniAdet = new Map<number, number>();
+  for (const p of [...esle.bagla.map((b) => b.parti), ...esle.ac]) {
+    if (p.emirTuru !== 'telafi' && p.emirTuru !== 'rework') yeniAdet.set(p.kalemId, (yeniAdet.get(p.kalemId) ?? 0) + p.adet);
+  }
+  const acikAdet = new Map((yeniAdet.size === 0 ? [] : await s.satirlarinGelirAdetleri(db, [...yeniAdet.keys()])).map((x) => [x.satirId, Number(x.adet)]));
   for (const b of esle.bagla) {
     await s.kalemeBagla(db, b.emirId, { satirId: b.parti.kalemId, partiId: b.parti.partiId, adet: b.parti.adet, teslim: b.parti.teslim });
     const [e] = await s.siparisEmirleriKilitle(db, [b.emirId]);
@@ -191,6 +198,11 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
       await s.acilisKaynagiYaz(db, uretimEmriId);
       await takvimeDagit(db, kullanici, uretimEmriId, p, false, uyarilar);
     }
+  }
+  for (const k of d.siparis.satirlar) {
+    const yeni = yeniAdet.get(k.id);
+    const u = yeni === undefined ? null : fazlaAcilisUyarisi(Number(k.miktar), acikAdet.get(k.id) ?? 0, yeni, 'seri');
+    if (u !== null) uyarilar.push(`Kalem ${String(k.sira)}: ${u}`);
   }
   return { projeId, acilan: esle.ac.length, baglanan: esle.bagla.length, uyarilar };
 }

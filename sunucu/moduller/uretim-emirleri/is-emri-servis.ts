@@ -35,7 +35,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
+  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
@@ -328,7 +328,10 @@ export async function uretimEmriAc(db: Db, kullanici: Kullanici, g: UretimEmriGi
   await emirAcildiBildir(db, { uretimEmriId: id, kisiId: acanId, stoktanRezerve: g.stoktanRezerve === true });
   // 4298 madde 7: yeni emir 'rota'dır; eski kontrol seçimi kalan fasonlar açılışta uyarılır (emir açılır).
   const kontrolUyarilari = (await s.kontrolModeliGetir(db, id)) === 'rota' ? eskiKontrolAyariUyarilari(await s.isEmirleriGetir(db, [id])) : [];
-  return { uretimEmriId: id, isEmriIdleri, uyarilar: [...(parcaUyarisi === null ? [] : [parcaUyarisi]), ...kontrolUyarilari] };
+  return {
+    uretimEmriId: id, isEmriIdleri,
+    uyarilar: [...(baslik.fazlaUyarisi === null ? [] : [baslik.fazlaUyarisi]), ...(parcaUyarisi === null ? [] : [parcaUyarisi]), ...kontrolUyarilari],
+  };
 }
 
 type EmirBasligi = Omit<UretimEmriGirdisi, 'kaynakRotaRevizyonId' | 'isEmirleri'>;
@@ -344,6 +347,8 @@ interface DenetlenmisBaslik {
   teslim: string | null;
   teslimBagli: boolean;
   siparisPartiId: number | null;
+  // 4370 madde 4: kalemi aşan açılışın uyarısı; açılış durmaz.
+  fazlaUyarisi: string | null;
 }
 
 async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik> {
@@ -391,6 +396,8 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
     if (ihlal !== null) throw dogrulama(ihlal, 'siparisPartiId');
     emirTuru = satir?.partiler.find((p) => p.id === siparisPartiId)?.emirTuru ?? emirTuru;
   }
+  const fazlaUyarisi = satir === null ? null
+    : fazlaAcilisUyarisi(Number(satir.miktar), Number((await s.satirlarinGelirAdetleri(db, [satir.id]))[0]?.adet ?? 0), g.adet, emirTuru);
   const teslim = kalemTeslimi(g.teslim, satir?.termin ?? null);
   const tarihIhlali = teslimIhlali(baslangic, teslim.teslim);
   if (tarihIhlali !== null) throw dogrulama(tarihIhlali, 'teslim');
@@ -400,7 +407,7 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   const eskiRevizyonGerekcesi = rev === null || rev.yururlukte ? null : (g.eskiRevizyonGerekcesi?.trim() || null);
   return {
     urun, oncelik, baslangic, aciklama, emirTuru, eskiRevizyonGerekcesi, proje: proje === null ? null : { id: proje.id, kod: proje.kod, firmaKodu: proje.firmaKodu }, siparisSatiriId,
-    teslim: teslim.teslim, teslimBagli: teslim.bagli, siparisPartiId,
+    teslim: teslim.teslim, teslimBagli: teslim.bagli, siparisPartiId, fazlaUyarisi,
   };
 }
 
@@ -472,10 +479,12 @@ export async function acilisSecenekleri(db: Db, kullanici: Kullanici, malzemeNo:
 
 // UE-RA-0 (B13): malzemeli emir rota seçmeden, adımsız açılır; adımları sonradan Reçete ve Rota'da eklenir. "Rotasız üretim emri"
 // ayarı kapalıysa açılmaz.
-export async function rotasizEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi): Promise<{ uretimEmriId: number }> {
+export async function rotasizEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi): Promise<{ uretimEmriId: number; uyarilar?: string[] }> {
   const acanId = islemDenetle(kullanici, ['uretim-emirleri.rotasiz-ac']);
   if (!(await sistemAyariOku(db, 'uretim-emirleri.rotasiz-emir'))) throw cakisma(ROTASIZ_EMIR_KAPALI);
-  return { uretimEmriId: (await basligiYaz(db, acanId, g, await basligiDenetle(db, g), null, null)).id };
+  const b = await basligiDenetle(db, g);
+  const uretimEmriId = (await basligiYaz(db, acanId, g, b, null, null)).id;
+  return b.fazlaUyarisi === null ? { uretimEmriId } : { uretimEmriId, uyarilar: [b.fazlaUyarisi] };
 }
 
 // UE-SA-04 (3272-2 a): sipariş onayında yürürlükte rotası olmayan kalemin emri adımsız, "rota bekliyor" ve taslak açılır. Rotasız emir

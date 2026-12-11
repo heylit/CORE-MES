@@ -661,7 +661,7 @@ export const rotasizEmirGovdesi = z.object({
   // 3755: emre sabitlenecek parça (çizim) revizyonu; verilmezse kartın yayındaki çizimi.
   parcaCizimRevizyonId: KIMLIK.nullish(),
 }).strict();
-export const rotasizEmirCevabi = z.object({ uretimEmriId: KIMLIK });
+export const rotasizEmirCevabi = z.object({ uretimEmriId: KIMLIK, uyarilar: z.array(z.string()).optional() });
 
 // E-1, 224: emir açma ekranlarının (rotasız emir, Emre kopyala) proje ve sipariş satırı seçenekleri. Satırlar sunucunun bağlayacağı
 // satırlardır (projenin onaylı siparişi, aynı malzeme). Tek satırlı projede seçim gerekmez, sunucu bağlar; birden çoksa seçilir. Fiyat yok.

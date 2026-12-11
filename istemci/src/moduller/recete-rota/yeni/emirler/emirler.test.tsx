@@ -451,6 +451,19 @@ describe('R3 Üretim emirleri: komutlar', () => {
     expect(istekler.find((i) => i.yol === '/adimli-emirler/rotasiz')?.govde).toMatchObject({ malzemeNo: 11, adet: 25, emirTuru: 'seri' });
   });
 
+  it('4370 madde 4: kalemi aşan rotasız açılışta sunucunun uyarısı bildirime girer; emir açılır', async () => {
+    sunucuKur(YONETICI, {
+      yazmalar: {
+        'GET /adimli-emirler/acilis-secenekleri': () => json(200, { projeZorunlu: false, projeler: [] }),
+        'POST /adimli-emirler/rotasiz': () => json(200, { uretimEmriId: 62, uyarilar: ['Kalem 10, açık emirler 8; 2 adet fazla açılıyor.'] }),
+      },
+    });
+    const form = await pencere();
+    fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '4' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    await screen.findByText('Rotasız emir açıldı: adımlarını emrin içinden ekleyin. Kalem 10, açık emirler 8; 2 adet fazla açılıyor.');
+  });
+
   it('3438 a: kart yürürlükteki revizyon değilse form uyarır, gerekçe emir isteğine girer', async () => {
     const revizyon = { etiket: 'R01', yururlukte: false, yururluktekiNo: 2, yururluktekiKodu: 'ORN-MM-00002', yururluktekiEtiketi: 'R02' };
     const istekler = sunucuKur(YONETICI, {
