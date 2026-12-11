@@ -57,7 +57,29 @@ export function adimPaylari(m: Pick<KokpitModeli, 'isler'>, adim: string): Kokpi
 // Adımın bitişi: son payın bitişi (ardıl bütün payları bekler).
 export const adimSonu = (m: Pick<KokpitModeli, 'isler'>, adim: string): number | null => { const l = adimPaylari(m, adim); return l.length ? Math.max(...l.map((y) => y.C)) : null; };
 // onculler: adımın rotadaki bitmemiş öncülleri ve bağ türü (b: öncül bitince başlar, o: örtüşmeli, öncül bitmeden başlayabilir).
-export interface KokpitAdimi { id: string; ad: string; adaylar: string[]; onculler?: readonly (readonly [string, BagTuru])[] }
+// 4367: AQL lot kuralı olan kalite adımının numunesi (Kalite Merkezi, motor girdisi D.opNumune): plan süresi numune başınadır. N adımın
+// adedi, n numune; siddet Normal, Sıkılaştırılmış ya da Durduruldu (n = N). Kuralsız adımda yok.
+export interface KokpitAqlsi { n: number; N: number; siddet: string | null; seviye: string | null; mj: string | null }
+export interface KokpitAdimi { id: string; ad: string; adaylar: string[]; onculler?: readonly (readonly [string, BagTuru])[]; aql?: KokpitAqlsi }
+const metinMi = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+export function adimAqlsi(D: { readonly [alan: string]: unknown }, id: string): KokpitAqlsi | null {
+  const l = D['opNumune'], x = l !== null && typeof l === 'object' ? (l as Record<string, unknown>)[id] : undefined;
+  if (x === null || typeof x !== 'object') return null;
+  const r = x as Record<string, unknown>;
+  if (typeof r['n'] !== 'number' || typeof r['N'] !== 'number' || !(r['N'] > 0) || !Number.isFinite(r['n'])) return null;
+  return { n: r['n'], N: r['N'], siddet: metinMi(r['siddet']), seviye: metinMi(r['seviye']), mj: metinMi(r['mj']) };
+}
+export const AQL_NORMAL = 'Normal';
+// Kartta ve şeritte kısa yazı; sıkılaştırılmış ve durdurulmuşta sıkılık eklenir.
+export function aqlYazisi(a: KokpitAqlsi): { kisa: string; kart: string; normal: boolean } {
+  const normal = a.siddet === null || a.siddet === AQL_NORMAL;
+  const durdu = a.siddet === 'Durduruldu';
+  return {
+    normal,
+    kisa: `AQL ${String(a.n)} numune${normal ? '' : durdu ? ' (%100, durduruldu)' : ' (sıkı)'}`,
+    kart: `AQL ${String(a.n)}/${String(a.N)} numune${normal ? '' : ` · ${durdu ? '%100 muayene, durduruldu' : 'sıkılaştırılmış'}`}`,
+  };
+}
 // Sınır dakika çözünürlüğünde yarı açıktır (plan dakikayla yazılır, 3662): aynı dakikada biten ve başlayan adım ters sayılmaz.
 // Tahtada çizilen bağ: öncülün ve ardılın planda yeri vardır. ters: "bitince" bağlı ardıl öncülü bitmeden başlıyor (geçersiz sıra).
 // Bölünmüş adımda bağ paylar arasındadır: ardılın her payı öncülün bütün paylarını bekler (motor), ok her öncül payından her ardıl payına çizilir.
@@ -171,7 +193,7 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
     if (!j.ops.length) continue;
     emirler.push({
       id: j.id, no: emirNo(j.id), urun: urunAdi.get(s?.urun ?? '') ?? s?.ad ?? '', adet: j.adet, termin: j.due, bitis: plansiz ? null : bitis, durum, gecikme, ...(ufukEksik > 0 ? { ufukEksik } : {}),
-      adimlar: j.ops.map((a) => ({ id: a.id, ad: a.ad, adaylar: a.c, ...(a.pr.length ? { onculler: a.pr.map(([q, t]) => [q, t === 'o' ? 'o' : 'b'] as const) } : {}) })),
+      adimlar: j.ops.map((a) => { const aql = adimAqlsi(c.D, a.id); return { id: a.id, ad: a.ad, adaylar: a.c, ...(a.pr.length ? { onculler: a.pr.map(([q, t]) => [q, t === 'o' ? 'o' : 'b'] as const) } : {}), ...(aql ? { aql } : {}) }; }),
     });
   }
   const tezgahlar: KokpitTezgahi[] = c.D.tezgahlar.filter((t) => cx.M[t.id]).map((t) => ({ id: t.id, kod: t.kod ?? t.ad ?? t.id, ad: t.kod ? t.ad ?? '' : '', fason: false, ...(t.grup ? { grup: t.grup } : {}), ...(t.grupAd ?? t.grupKod ? { grupAdi: t.grupAd ?? t.grupKod } : {}) }));
