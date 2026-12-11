@@ -360,30 +360,34 @@ test.describe('tezgâh şeridi (4399)', () => {
   // N düş (kart a, 11.12 15:22Z): terminal fazla saymışsa amir "3 düş" ile terminalin İyi −N düzeltmesini yazar; Geri al terminalindir.
   test.describe('amir N düş', () => {
     test.use({ hesap: 'ornek.yonetici' });
-    test('"3 düş" iyi sayıyı 3 düşürür (düzeltme kaydı −3, toplu değil); Geri al sayıyı ve düğmeyi geri getirir', async ({ page, ac }, bilgi) => {
-      test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    async function dusKur(page: Page, ac: (yol: string) => Promise<void>, iyi: number) {
       await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
       await kur(page, true);
       await page.route('**/api/adimli-emirler/9903/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9903, adimlar: [
         { isEmriId: 99200, opNo: 10, ad: 'Tornalama', statu: 'uretimde', elle: false, yuzde: 10, nedenler: [], tedarik: [] },
       ] } }));
       await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-tup-99200', surum: 1,
-        govde: { id: 'ekran-tup-99200', no: 'UE-ORN-TUP', state: 'running', good: 15, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+        govde: { id: 'ekran-tup-99200', no: 'UE-ORN-TUP', state: 'running', good: iyi, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
       const yazilar: { kind?: string; delta?: number; toplu?: boolean }[] = [];
       await page.route('**/api/arkon/kayitlar/counts/ekle', async (r) => {
         yazilar.push(...(r.request().postDataJSON() as { satirlar: typeof yazilar }).satirlar);
         return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
       });
       await page.route('**/api/arkon/belgeler/results/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: Date.now() } }));
-      // Sunucunun terminal sayısı ulaşan düzeltmelerle değişir.
+      // Sunucuda terminal 15, tezgâh 12; sunucu sayısı ulaşan düzeltmelerle değişir (yerel sayı bundan geride olabilir).
       await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => {
         const terminal = 15 + yazilar.reduce((t, y) => t + (y.kind === 'good' ? y.delta ?? 0 : 0), 0);
-        return r.fulfill({ json: { ...FAZLA, terminal, fark: 12 - terminal, dusulebilir: 12 - terminal < 0 } });
+        return r.fulfill({ json: { ...FAZLA, tezgah: 12, terminal, fark: 12 - terminal, dusulebilir: 12 - terminal < 0 } });
       });
       await ac('/uretim-terminali');
       const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
       const sayi = terminal.locator('.tc-sp-sayi').first();
-      await expect(sayi).toHaveText('15', { timeout: 15_000 });
+      await expect(sayi).toHaveText(String(iyi), { timeout: 15_000 });
+      return { yazilar, terminal, sayi };
+    }
+    test('"3 düş" iyi sayıyı 3 düşürür (düzeltme kaydı −3, toplu değil); Geri al sayıyı ve düğmeyi geri getirir', async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+      const { yazilar, terminal, sayi } = await dusKur(page, ac, 15);
       await terminal.getByRole('button', { name: '3 düş' }).click();
       await expect(sayi).toHaveText('12');
       await expect.poll(() => yazilar.length, { timeout: 10_000 }).toBe(1);
@@ -396,6 +400,16 @@ test.describe('tezgâh şeridi (4399)', () => {
       expect(yazilar[1]).toMatchObject({ kind: 'good', delta: 3 });
       await expect(terminal.getByRole('button', { name: '3 düş' })).toBeVisible({ timeout: 15_000 });
       await bekleyeniGonder(page);
+    });
+    // Test tur D3 1: terminalin iyi sayısı N'den azsa (yerel sayı sunucudan geride) sayı eksiye inmez, kayıt gitmez, neden söylenir.
+    test('terminalde N\'den az iyi parça varken "3 düş" sayıyı değiştirmez, kayıt yazmaz', async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+      const { yazilar, terminal, sayi } = await dusKur(page, ac, 2);
+      await terminal.getByRole('button', { name: '3 düş' }).click();
+      await expect(page.getByText('Terminalde 2 iyi parça var · 3 düşülemez')).toBeVisible();
+      await expect(sayi).toHaveText('2');
+      await expect(terminal.getByRole('button', { name: '3 düş' })).toBeVisible();
+      expect(yazilar).toEqual([]);
     });
   });
 });
