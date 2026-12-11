@@ -319,18 +319,18 @@ describe('Proje maliyet sekmesi', () => {
   it('4322 D3: telafi emirlerinin maliyeti ayrı kartta, toplamlara dahil yazısıyla; telafi yoksa kart yok, gizli ayda tutar "Gizli"', async () => {
     sunucuKur(() => json(200, cevap(false, { telafi: { emirSayisi: 2, plan: 300, gerceklesen: 450 } })), { id: 1, ad: 'Deneme Planlamacı', islemler: ['finans.maliyet-oku'] });
     cizdir();
-    const kart = (await screen.findByText('Telafi emirleri')).closest('div')!;
+    const kart = (await screen.findByText('Telafi maliyeti')).closest('div')!;
     expect(kart.textContent).toContain('450 TL');
     expect(kart.textContent).toContain('2 emir · plan 300 TL · toplamlara dahil');
     cleanup();
     sunucuKur(() => json(200, cevap(true)), { id: 1, ad: 'Deneme Müdür', islemler: ['finans.maliyet-oku'] });
     cizdir();
     expect(await screen.findByText('Gerçekleşen maliyet')).toBeTruthy();
-    expect(screen.queryByText('Telafi emirleri')).toBeNull();
+    expect(screen.queryByText('Telafi maliyeti')).toBeNull();
     cleanup();
     sunucuKur(() => json(200, cevap(true, { genelGiderGizli: true, telafi: { emirSayisi: 1, plan: null, gerceklesen: null } })), { id: 1, ad: 'Deneme Müdür', islemler: ['finans.maliyet-oku'] });
     cizdir();
-    const gizli = (await screen.findByText('Telafi emirleri')).closest('div')!;
+    const gizli = (await screen.findByText('Telafi maliyeti')).closest('div')!;
     expect(gizli.textContent).toContain('Gizli');
     expect(gizli.textContent).toContain('1 emir · plan Gizli · toplamlara dahil');
   });

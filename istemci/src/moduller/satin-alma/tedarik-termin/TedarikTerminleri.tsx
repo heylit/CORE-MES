@@ -83,20 +83,20 @@ function durumRozeti(x: Satir) {
 // Arayüz 4321: dar ekranda (899 px altı) Durum sütunu ekran dışında kalır; sorunlu durum, erken ve kayma kalemin altında da görünür
 // (geniş ekranda gizli). Rozet değil tek satır kısa yazı (%130 yazıda rozet kelime ortasından kırılıyordu); tam metin ipucunda.
 // D2b: uyarı ve hata yalnız renkle ayrılmasın diye önünde simge var; kayma yazısı "İhtiyaç" diye başlar.
+// 4382: 768-899 px tablo kipinde Durum sütunu gizlenir (aynı bilgi iki kez yazılmasın); orada sorunsuz durum da kalem altındadır.
+// Parçalar ayraçsız, aralıkla dizilir: telefonda ikinci parça alt satıra inince satır sonunda ayraç kalmaz.
 const DARDA_DURUMLAR: readonly TerminDurumu[] = ['gecikti', 'gec_kaliyor', 'teslim_tarihi_yok', 'eksik', 'termin_bekleniyor', 'erken_geliyor'];
-function darParca(ton: RozetTonu | undefined, metin: string) {
+function darParca(ton: RozetTonu | undefined, metin: string, yalnizTablo = false) {
   const simgeli = ton === 'uyari' || ton === 'hata';
-  return <span data-ton={ton}>{simgeli && <Simge ad="alert" boyut="k" />}{metin}</span>;
+  return <span data-ton={ton} data-yalniz-tablo={yalnizTablo ? '' : undefined}>{simgeli && <Simge ad="alert" boyut="k" />}{metin}</span>;
 }
 function darEk(x: Satir) {
-  const durum = DARDA_DURUMLAR.includes(x.durum);
+  const sorunlu = DARDA_DURUMLAR.includes(x.durum);
   const k = x.kayma;
-  if (!durum && !k) return null;
-  const tam = [durum ? durumAdi(x) : null, k ? `${kaymaAdi(k)} (önceki ihtiyaç tarihi ${tarihMetni(k.onceki)})` : null].filter(Boolean).join('; ');
+  const tam = [durumAdi(x), k ? `${kaymaAdi(k)} (önceki ihtiyaç tarihi ${tarihMetni(k.onceki)})` : null].filter(Boolean).join('; ');
   return (
     <span className="sa-tt-dar" title={tam}>
-      {durum && darParca(DURUM[x.durum].ton, durumAdi(x))}
-      {durum && k && ' · '}
+      {darParca(DURUM[x.durum].ton, durumAdi(x), !sorunlu)}
       {k && darParca(k.gun > 0 ? 'bilgi' : 'uyari', `İhtiyaç ${k.gun > 0 ? '+' : '-'}${String(Math.abs(k.gun))} gün`)}
     </span>
   );
