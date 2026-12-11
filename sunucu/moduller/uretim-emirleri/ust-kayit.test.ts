@@ -404,8 +404,23 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     await assert.rejects(tx((db) => emrinHazirlikGorevleriniAc(db, yoneticiId, id, projeId, null)), { message: UST_KAYIT_ISLEM }, 'üst kayda hazırlık görevi açılmaz');
 
     // Parti iptali kopyalarını kapatır (bugünkü emir iptali bağı).
-    const ip = await istek('planlama', 'POST', `/adimli-emirler/${partiler[0]!}/iptal`, { surum: (await satir(partiler[0]!)).surum, neden: 'Deneme' });
-    if (ip.durum === 200) assert.deepEqual((await satirlar(partiler[0]!)).map((g) => g.durum), ['iptal', 'iptal', 'iptal']);
+    const ip = await istek('planlama', 'POST', `/adimli-emirler/${partiler[0]!}/iptal`, { surum: (await satir(partiler[0]!)).surum });
+    assert.equal(ip.durum, 200, JSON.stringify(ip.govde));
+    assert.deepEqual((await satirlar(partiler[0]!)).map((g) => g.durum), ['iptal', 'iptal', 'iptal']);
+  });
+
+  test('4391 madde 4: kısmi dağıtımda (ana emirde adet kalır, üst kayıt olmaz) hazırlık görevi taşınmaz', async () => {
+    const id = await ac(10, 2);
+    const gorevId = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id)
+       VALUES ($1, 'ORN-kismi', current_date, current_date, $2, 'cizim', $3) RETURNING id`, [projeId, yoneticiId, id]))!.id;
+    await tx((db) => emirBaslat(db, op(), id));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 3 }));
+    const c = await dagit(id, [3, 4]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await satir(id)).ustKayit, false, 'çalışan adımda sayım varken ana emir üst kayıt olmaz');
+    assert.deepEqual(await o().sahip.sorgu('SELECT id, durum FROM projeler_gorev WHERE hazirlik_emri_id = ANY($1::int[])', [[id, ...c.govde.altEmirIdleri]]),
+      [{ id: gorevId, durum: 'yapilacak' }], 'görev ana emirde kalır, partiye kopya yok');
   });
 
   test('4391 madde 4: hazırlık görevi taşınamazsa dağıtım bütünüyle geri alınır (aynı işlem)', async () => {
