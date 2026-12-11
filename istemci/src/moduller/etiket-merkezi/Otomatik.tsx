@@ -130,7 +130,7 @@ function IsListesi() {
         <span className="tc-etk-serit-simge" aria-hidden="true"><Rozet ton="bilgi">Bilgi</Rozet></span>
         <p className="tc-etk-not">
           Malzeme etiketi dışında etiket kendiliğinden basılmaz: teslim açılınca malzeme etiketi bu cihazın yazıcısına gider, yazıcı yoksa Basılacaklar'da bekler. Refakat kartı açılınca basılmaz.
-          Öteki olaylarda ekranda etiket düğmesi çıkar; bu cihazda yazıcısı atanmış {atanan} iş tek dokunuşla basılır.
+          Öteki olaylarda ekranda etiket düğmesi çıkar; {atanan > 0 ? `bu cihazda yazıcısı atanmış ${String(atanan)} iş tek dokunuşla basılır.` : 'bu cihazda yazıcısı atanmış iş yok.'}
         </p>
       </div>
       <div className="tc-etk-ak-ust">
