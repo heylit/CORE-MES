@@ -19,7 +19,8 @@ export function ustKayitAgaci<T extends Satir>(emirler: readonly T[]): { emir: T
     if (yerlesen.has(e.id)) return;
     yerlesen.add(e.id);
     sonuc.push({ emir: e, derinlik });
-    for (const a of altlar.get(e.id) ?? []) ekle(a, derinlik + 1);
+    // Partiler açılış sırasıyla (/1, /2 ...): liste en yeni önce gelse de.
+    for (const a of [...(altlar.get(e.id) ?? [])].sort((x, y) => x.id - y.id)) ekle(a, derinlik + 1);
   };
   const altta = new Set([...altlar.values()].flat().map((e) => e.id));
   for (const e of emirler) if (!altta.has(e.id)) ekle(e, 0);

@@ -8,7 +8,7 @@ const sira = (l: readonly S[]) => ustKayitAgaci(l).map((r) => `${String(r.emir.i
 
 describe('4384 emir listesinde üst kayıt gösterimi', () => {
   test('partiler üst kaydın hemen altına gelir (derinlik 1); öbür emirlerin sırası korunur', () => {
-    assert.deepEqual(sira([parti(2, 1), { id: 5 }, { id: 1, ustKayit: true }, parti(3, 1)]), ['5:0', '1:0', '2:1', '3:1']);
+    assert.deepEqual(sira([parti(3, 1), { id: 5 }, { id: 1, ustKayit: true }, parti(2, 1)]), ['5:0', '1:0', '2:1', '3:1'], 'partiler açılış sırasıyla');
   });
 
   test('partiden yeniden dağıtılmış parti iki derin; üstü listede olmayan parti ve üst kayıt olmayan emrin alt emri yerinde kalır', () => {
