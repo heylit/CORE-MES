@@ -151,6 +151,21 @@ describe('akis emir yolculuğu (gerçek PostgreSQL)', () => {
     assert.equal((await istek('yonetici', 'GET', '/akis/emirler/2147483647')).durum, 404);
   });
 
+  // 4388: partilere dağıtılmış ana emir (üst kayıt) listede partileriyle; partilerin satırı değişmez.
+  test('AKS-U1b: liste üst kaydı ustKayit ve partiOzeti ile verir; partilerde ve öbür emirde alanlar false/null', async () => {
+    const { id } = await fasonluEmir();
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
+    const d = await istek<{ altEmirIdleri: number[] }>('yonetici', 'POST', `/adimli-emirler/${String(id)}/partilere-dagit`, { surum, partiler: [{ adet: 4 }, { adet: 6 }] });
+    assert.equal(d.durum, 200, JSON.stringify(d.govde));
+    const duz = await fasonluEmir();
+    const liste = await istek('yonetici', 'GET', '/akis/emirler');
+    assert.equal(liste.durum, 200, JSON.stringify(liste.govde));
+    const satir = new Map(emirListesiCevabi.parse(liste.govde).satirlar.map((e) => [e.id, e]));
+    assert.deepEqual([satir.get(id)?.adet, satir.get(id)?.ustKayit, satir.get(id)?.partiOzeti], [0, true, { parti: 2, adet: 10 }]);
+    for (const p of d.govde.altEmirIdleri) assert.deepEqual([satir.get(p)?.ustKayit, satir.get(p)?.partiOzeti], [false, null]);
+    assert.deepEqual([satir.get(duz.id)?.ustKayit, satir.get(duz.id)?.partiOzeti], [false, null]);
+  });
+
   test('AKS-U4 (AKS-5 a): liste sunucuda sayfalanır, durum kodu sözleşmeden geçer; arama Türkçe harfi düz harfle eşler', async () => {
     const a = await fasonluEmir();
     const b = await fasonluEmir();
