@@ -824,6 +824,16 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       assert.equal(r.statusCode, 409, r.body);
       assert.match(r.body, new RegExp(UST_KAYIT_ISLEM));
     }
+    // Hızlı açılışta kalem emri de aynı denetimden geçer.
+    const hizli = await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', uretimEmriId: ust }] });
+    assert.equal(hizli.statusCode, 409, hizli.body);
+    // Dağıtımdan önce bağlanan talep, emir üst kayıt olduktan sonra aynı bağla kaydedilir (bağ değişmedikçe denetim yok).
+    const onceden = await emirAc();
+    const bagli = tamam<Talep>(await kaydet(c.talep, { ...govde(bosaltildi), uretimEmriId: onceden }));
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [onceden]);
+    const yeniden = tamam<Talep>(await kaydet(c.talep, { ...govde(bagli), baslik: 'Dağıtımdan sonra' }));
+    assert.deepEqual([yeniden.uretimEmriId, yeniden.baslik], [onceden, 'Dağıtımdan sonra']);
   });
 
   test('talep üretim emri: hızlı açma emri taşır, kapalı emri reddeder; açık emir listesi yalnız açık emirleri verir', async () => {
