@@ -55,3 +55,5 @@
 .tc-km1-grup-tumu { margin-inline-start: auto; }
 /* 3755: emrin çizim revizyonu kalitedeki resimden farklıysa uyarı satırı; ölçüm durmaz. */
 .tc-km1-rev-uyari { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--hazard-ink); font-size: var(--yazi-s); }
+/* 4382: karar penceresinde alanlar birbirine yapışmasın. */
+.tc-km1-alanlar { display: grid; gap: var(--b-4); }

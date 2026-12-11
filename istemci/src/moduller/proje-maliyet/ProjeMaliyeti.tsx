@@ -156,7 +156,7 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
             : planaOran === null ? `Hedef ${tl(m.hedef)}` : `Hedefin ${yuzde(planaOran)}'i · ${m.butce === null ? 'plan' : 'bütçe'} ${tl(m.hedef)}`} />
         {m.telafi !== null && (
           // 4322 D3: hurda/red sonrası yeniden üretimin maliyeti; gerçekleşene ve plana dahildir, ayrıca görünür.
-          <SayiKarti baslik="Telafi emirleri" simge="tool" metin={gizliVeyaDeger(tl(m.telafi.gerceklesen), g)}
+          <SayiKarti baslik="Telafi maliyeti" simge="tool" metin={gizliVeyaDeger(tl(m.telafi.gerceklesen), g)}
             altMetin={`${m.telafi.emirSayisi} emir · plan ${gizliVeyaDeger(tl(m.telafi.plan), g)} · toplamlara dahil`} />
         )}
         {m.fiyatGorunur && (

@@ -95,7 +95,7 @@ describe('Termin takibi (2433)', () => {
     expect(within(await tablo()).queryByText('HM-DEN-H')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Tümü/ }));
     const t = await tablo();
-    expect(within(t).getByText('Plan istemiyor').closest('.tc-rozet')?.className).toContain('pasif');
+    expect(within(t).getAllByText('Plan istemiyor').find((x) => x.closest('.sa-tt-dar') === null)?.closest('.tc-rozet')?.className).toContain('pasif');
     expect(within(satirOf('HM-DEN-H')).queryByRole('button', { name: /Talep aç/ })).toBeNull();
   });
 
@@ -225,7 +225,7 @@ describe('Termin takibi (2433)', () => {
     expect(within(satirOf('HM-DEN-M')).queryByText(/^İhtiyaç [+-]|gün$/)).toBeNull();
   });
 
-  it('4321 D2b: dar ekranda sorunlu durum da kalem altında, uyarı ve hata simgeli; zamanında olan yazılmaz', async () => {
+  it('4321 D2b, 4382: dar ekranda sorunlu durum da kalem altında, uyarı ve hata simgeli; sorunsuz durum yalnız tablo kipinde', async () => {
     ac(KARISIK);
     await tablo();
     const gec = within(satirOf('HM-DEN-A')).getAllByText('Gecikti').find((x) => x.closest('.sa-tt-dar') !== null)!;
@@ -234,7 +234,9 @@ describe('Termin takibi (2433)', () => {
     expect(eksik.getAttribute('data-ton')).toBe('uyari');
     fireEvent.click(screen.getByRole('tab', { name: /^Tümü/ }));
     await tablo();
-    expect(satirOf('HM-DEN-F').querySelector('.sa-tt-dar')).toBeNull();
+    // 4382: sorunsuz durum yalnız 768-899 px tablo kipinde (Durum sütunu gizliyken) yazılır; telefonda rozet zaten başlıkta.
+    const f = satirOf('HM-DEN-F').querySelector('.sa-tt-dar')!;
+    expect([...f.children].map((c) => c.hasAttribute('data-yalniz-tablo'))).toEqual([true]);
   });
 
   const ERKEN = satir({
