@@ -2821,9 +2821,9 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(await paketOku(ieKimligi(ie1!)), null);
   });
 
-  // 4390 (Test bakışı 1): Üretim Terminali'nin sayımı operatör kaynağıdır. "Malzeme istasyonda yok" Durdurur (kurulum) iken girdisi
-  // istasyonda olmayan sağlam sayım reddedilir; Uyarır iken yazılır, iz kalır ve uyarı aynı cevapta operatöre döner.
-  test('4390: Arkon sağlam sayımı girdi istasyonda yokken Durdurur\'da reddedilir; Uyarır\'da yazılır, iz kalır, cevapta uyarı döner', async () => {
+  // 4390 (Test bakışı 1): Üretim Terminali'nin sayımı operatör kaynağıdır. "Malzeme istasyonda yok" Durdurur iken girdisi istasyonda
+  // olmayan sağlam sayım reddedilir; Uyarır iken (satır yokken de: kurulum Uyarır, kullanıcı 11.12) yazılır, iz kalır, uyarı cevapta döner.
+  test('4390: Arkon sağlam sayımı girdi istasyonda yokken Durdurur\'da reddedilir; Uyarır\'da (kurulum) yazılır, iz kalır, cevapta uyarı döner', async () => {
     const SATIR = 'uretim-emirleri.terminal-malzeme-yok';
     const sahip = ortam!.sahip;
     const r = await rotaliEmirKur({ ilkParcasizOp: 10, girdi: true });
@@ -2839,7 +2839,10 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await ekle(yonetici, 'events', basla)).durum, 200);
     assert.equal((await yansima(basla.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(basla.cid)));
 
-    await sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    const kipYaz = (deger: string) => sahip.sorgu(
+      'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger',
+      [SATIR, JSON.stringify(deger), yoneticiId]);
+    await kipYaz('durdur');
     const red = ieSayim(ie1!, 'good', 2, { machine: r.ilk });
     const c1 = await ekle(operator, 'counts', red);
     assert.equal(c1.durum, 200, JSON.stringify(c1.govde));
@@ -2847,9 +2850,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(reddi(c1, red.cid).length, 1, 'Durdurur: operatöre ret döner');
     assert.deepEqual(await izler(), [], 'Durdurur iz yazmaz');
 
-    await sahip.sorgu(
-      'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger',
-      [SATIR, JSON.stringify('gec'), yoneticiId]);
+    await kipYaz('gec');
     try {
       const gec = ieSayim(ie1!, 'good', 2, { machine: r.ilk });
       const c2 = await ekle(operator, 'counts', gec);
@@ -2858,6 +2859,13 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       assert.deepEqual(reddi(c2, gec.cid), []);
       assert.match(uyarisi(c2, gec.cid), /Hammadde \(.+\) istasyonda [\d.,]+ eksik; eksiye düştü, stok düzeltecek\./);
       assert.deepEqual((await izler()).map((x) => [x.kip, x.eylem, x.kisi]), [['gec', 'sayim', operatorId]]);
+      // Satır yok: kurulum Uyarır; sayım yine yazılır, ikinci iz ve uyarı.
+      await sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+      const kurulum = ieSayim(ie1!, 'good', 1, { machine: r.ilk });
+      const c3 = await ekle(operator, 'counts', kurulum);
+      assert.equal((await yansima(kurulum.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(kurulum.cid)));
+      assert.match(uyarisi(c3, kurulum.cid), /istasyonda [\d.,]+ eksik; eksiye düştü, stok düzeltecek\./);
+      assert.equal((await izler()).length, 2);
     } finally {
       await sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
     }

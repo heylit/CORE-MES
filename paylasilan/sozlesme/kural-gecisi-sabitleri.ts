@@ -24,7 +24,7 @@ export type IstemciGecisKurali = (typeof ISTEMCI_GECIS_KURALLARI)[number];
 // satırlarından ayrıdır: elle girişte terminal etkisi okunmaz. Kullanıcı 08.12: üretenin istasyon kapsamı, çizim ve malzeme yok da
 // ayarlıdır (varsayılan Uyarıyla geç); girenin kendi kapsamı ve elle giriş yetkisi geçilmez. Yayın başlatmada sorulmaz (yalnız görünüm),
 // elle girişi zaten durdurmaz. Malzeme yok (kart "a"; kullanıcı 08.12 07:35 önceki adımın parçası da): yalnız elle girişte eksik girdi
-// istasyonda eksiye düşer (karar 3340 terminalde sürer).
+// istasyonda eksiye düşer. Terminalin kendi satırı ayrıdır (4390).
 export const ELLE_ENGELLERI = [
   'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
 ] as const;
@@ -77,8 +77,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
   'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
   'uretim-emirleri.terminal-kisi-karti': 'durdur', 'uretim-emirleri.terminal-bekleme-bitmedi': 'gec',
-  // 4390 (kullanıcı 11.12 "a"): karar 3340 terminalde ayarlı olur; kurulumda bugünkü gibi durdurur. Elle girişin satırından ayrıdır.
-  'uretim-emirleri.terminal-malzeme-yok': 'durdur',
+  // 4390 (kullanıcı 11.12): karar 3340 terminalde ayarlı olur; kurulumda Uyarır, Durdurur satırdan seçilir. Elle girişin satırından ayrıdır.
+  'uretim-emirleri.terminal-malzeme-yok': 'gec',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [

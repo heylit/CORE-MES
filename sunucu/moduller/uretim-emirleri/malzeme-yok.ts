@@ -5,12 +5,13 @@ import { elleKanalindaMi, elleMalzemeYokGec } from './kural-gecisi.ts';
 import { operatorTerminalSayimiMi } from './servis.ts';
 import { type KuralGecisiEylemi, kuralGecisiEkle } from './sorgular.ts';
 
-// 4390 (kullanıcı 11.12 "a"): sayımda istasyonda yetmeyen girdinin (hammadde ya da önceki adımın parçası) geçişi. Elle girişte elle
+// 4390 (kullanıcı 11.12): sayımda istasyonda yetmeyen girdinin (hammadde ya da önceki adımın parçası) geçişi. Elle girişte elle
 // satırı (4275 D2c), Üretim Terminali'nde terminal satırı okunur; iki satır birbirini okumaz. Öteki yollar (SmartES, tezgâh, kaynaksız)
 // geçmez: karar 3340 reddi sürer.
 const TERMINAL_MALZEME_YOK = 'uretim-emirleri.terminal-malzeme-yok' satisfies TerminalEtkiAyari;
 
-// Yalnız Uyarır geçer; okunamayan değer, 'sor' ya da satır yoksa Durdurur (kuralEtkisi ile aynı ilke).
+// Yalnız Uyarır geçer. Satır yoksa kurulum varsayılanı Uyarır'dır (kullanıcı 11.12); tanıma uymayan saklı değer ('sor' gibi) okunamaz,
+// sayım yazılmaz (ayar ilkesi).
 export const terminalMalzemeYokGecer = async (db: Db): Promise<boolean> => (await sistemAyariOku(db, TERMINAL_MALZEME_YOK)) === 'gec';
 
 export interface MalzemeYokIzi { uretimEmriId: number; isEmriId: number | null; kisiId: number; eylem: Extract<KuralGecisiEylemi, 'sayim' | 'hurda'> }

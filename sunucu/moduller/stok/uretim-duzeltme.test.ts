@@ -344,7 +344,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
   });
 
-  // 4390 (kullanıcı 11.12 "a"; Risk k1, k2; Test plan 1-4): Üretim Terminali'nin "Malzeme istasyonda yok" satırı. Durdurur (kurulum) ve
+  // 4390 (kullanıcı 11.12; Risk k1, k2; Test plan 1-4): Üretim Terminali'nin "Malzeme istasyonda yok" satırı (kurulum Uyarır). Durdurur ve
   // okunamayan değerde 3340 reddi sürer, stok değişmez. Uyarır'da elle yolu yürür: statüsüz girdi partisiz onaylı eksi, önceki adımın parçası
   // kendi statüsünde eksiden çevrilir, hurda fire eksisi; ayrılan eksik kadar düşer, iz 'malzeme-yok'/'gec' aynı işlemde, uyarı cevapta.
   // Elle satırı terminali, terminal satırı elle girişi geçirmez; operatör kaynağı olmayan terminal kanalı (tezgâh) her etkide durur.
@@ -382,7 +382,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
   };
   const hareketNeti = (d: Awaited<ReturnType<typeof stokDurumu>>) => d.hareket.map(([k, st, m]) => [`${String(k)}:${String(st)}`, m] as [string, number]).sort();
 
-  test('4390: terminal "Malzeme istasyonda yok" Durdurur ve okunamayan değerde reddeder, stok değişmez; Uyarır eksiye düşer, ayrılanı düşer, iz ve uyarı yazar; geri alma kapatır', async () => {
+  test('4390: terminal "Malzeme istasyonda yok" Durdurur ve okunamayan değerde reddeder, stok değişmez; Uyarır (satır yokken de) eksiye düşer, ayrılanı düşer, iz ve uyarı yazar; geri alma kapatır', async () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];
     const e = await emir(ym, hm, a.makine, b.makine, true);
@@ -397,11 +397,11 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await terminalSayim(e.e, e.op10, a.id, '1'), { uyari: null });
     assert.deepEqual(await gecisler(e.e), [], 'girdi yeterken iz yok');
     await terminalSayim(e.e, e.op10, a.id, '-1');
-    // Durdurur (kurulum varsayılanı, satır yok) ve okunamayan değerler ('sor', bozuk değer): bugünkü ileti, stok ve iz değişmez (Test 3).
+    // Durdurur (satırda seçilir; kurulum Uyarır, kullanıcı 11.12) ve okunamayan değerler ('sor', bozuk değer): 3340 iletisi, stok ve iz
+    // değişmez (Test 3).
     const once = await stokDurumu(hm, e.e);
-    for (const deger of [null, 'durdur']) {
-      if (deger === null) await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [TERMINAL_SATIRI]);
-      else await terminalKipi(deger);
+    for (const deger of ['durdur']) {
+      await terminalKipi(deger);
       await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5'), /^UygulamaHatasi: Hammadde \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 2 eksik\. Hammaddeyi bu istasyona teslim ettirin\.$/, String(deger));
       assert.deepEqual(await stokDurumu(hm, e.e), once, `değer ${JSON.stringify(deger)}: bakiye, ayrılan, hareket değişmez`);
     }
@@ -416,8 +416,9 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     await ayarYaz('uretim-emirleri.elle-engel-malzeme-yok', 'uyar');
     await terminalKipi('durdur');
     await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5'), /2 eksik/, 'elle satırı terminali geçirmez');
-    // Risk k2: operatör kaynağı olmayan terminal kanalı (tezgâh Doğrudan, örnek makine terminali) Uyarır'da da durur.
-    await terminalKipi('gec');
+    // Risk k2: operatör kaynağı olmayan terminal kanalı (tezgâh Doğrudan, örnek makine terminali) Uyarır'da da durur. Buradan sonra satır
+    // yazılı değil: kurulum varsayılanı Uyarır'dır (kullanıcı 11.12), operatör sayımı geçer, öteki yollar durur.
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [TERMINAL_SATIRI]);
     await assert.rejects(terminalSayim(e.e, e.op10, a.id, '5', false), /2 eksik/, 'kaynaksız terminal kanalı geçmez');
     await assert.rejects(sayim(e.e, e.op10, a.id, '5'), /2 eksik/, 'kanalsız yol geçmez');
     // Ters sıra: terminal satırı Uyarır iken elle satırı Durdur ise elle giriş durur.
@@ -426,7 +427,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
       uretimEmriId: e.e, isEmriId: e.op10, istasyonId: a.id, kisiId: kisiler.get('operator')!, fark: '5',
     }))), /2 eksik/, 'terminal satırı elle girişi geçirmez');
     assert.deepEqual(await stokDurumu(hm, e.e), once);
-    // Uyarır: 1 kg lottan, 2 kg partisiz onaylı eksi (kişi sayan); ayrılan statüsüz 2 düşer; iz ve uyarı.
+    // Uyarır (satır yok, kurulum): 1 kg lottan, 2 kg partisiz onaylı eksi (kişi sayan); ayrılan statüsüz 2 düşer; iz ve uyarı.
     const r = await terminalSayim(e.e, e.op10, a.id, '5');
     assert.match(r.uyari ?? '', /^Hammadde \(UUD-DNM-\d+\) istasyonda 2 eksik; eksiye düştü, stok düzeltecek\.$/);
     assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [-2, 3]);
