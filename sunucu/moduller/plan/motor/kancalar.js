@@ -89,7 +89,8 @@ function tlAmacUygula() {
   tFason = function (o, c, cx, ctx, b) { const r = f0(o, c, cx, ctx, b); if (r && r.cost == null && o.cTum && o.cTum.some(x => x.opt && x.m === c.m)) { const f = cx.FS[c.m.slice(1)]; const h = Math.min(...o.cTum.filter(x => !x.fas).map(x => x.run), Infinity); if (f && isFinite(h) && f.saatFiyat != null) r.cost = h * f.saatFiyat; } return r; };
 }
 tlAmacUygula();
-const tmSureFas = (f, adet, A) => ((+(f && f.sureGun) || FASON_VARSAYILAN_GUN) * (f && f.terminKat != null ? +f.terminKat : A.katFas) + (f && f.terminEk != null ? +f.terminEk : A.ekFas) * adet / 100) * 24;
+/* 4381 a: taban gün adımındır (işlemin günü); firmanın senaryo gecikmesi (ekGun) donusGunu'nde */
+const tmSureFas = (f, adet, A, c) => (donusGunu(c, f, FASON_VARSAYILAN_GUN) * (f && f.terminKat != null ? +f.terminKat : A.katFas) + (f && f.terminEk != null ? +f.terminEk : A.ekFas) * adet / 100) * 24;
 /* motora bağlanan kısım (ana iş parçacığı ve işçi): genel gider her tezgâh saatine yük olarak, termin uyarıları, fason dönüşü */
 function terminUygula() {
   if (self.__tmU) return; self.__tmU = 1;
@@ -117,7 +118,7 @@ function terminUygula() {
     const D = cx.st.D, fs = cx.st.fasonSiparis, Ts = fs && fs[o.id] ? parseT(D, fs[o.id]) : null;
     if (cx.FS[c.m.slice(1)].hemen && Ts == null) return r;
     const k = D.fasonTermin && D.fasonTermin[o.id]; const T = Ts != null ? Ts : k ? parseT(D, k) : null;
-    const C = T != null ? Math.max(r.S + 1, T) : r.S + tmSureFas(cx.FS[c.m.slice(1)], o.adet, A);
+    const C = T != null ? Math.max(r.S + 1, T) : r.S + tmSureFas(cx.FS[c.m.slice(1)], o.adet, A, c);
     r.C = r.lot1 = C; r.run = C - r.S; if (r.gk && T != null) r.gk = Ts != null ? 'siparis' : 'termin'; return r;
   };
 }

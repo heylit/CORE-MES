@@ -192,7 +192,7 @@ describe('4211: motor elle sırayı kesin uygular', () => {
   test('geri yönlü ve sırada öne alınan emirde fason + muayene beklemesi düşülmez', () => {
     const m = motor();
     const D: Kayit = {
-      urunler: [{ id: 'U', rota: [icAdim('10')] }, { id: 'UF', rota: [icAdim('10'), { k: '20', ad: 'Kaplama', fason: 'F', bag: [['10', 'b']] },
+      urunler: [{ id: 'U', rota: [icAdim('10')] }, { id: 'UF', rota: [icAdim('10'), { k: '20', ad: 'Kaplama', fason: 'F', fasonGun: 2, bag: [['10', 'b']] },
         { k: 'f30', ad: 'fason', bag: [['20', 'b']], aile: '', fason: 'M', tezgahlar: [] }, icAdim('30', 'f30')] }],
       fasoncular: [{ id: 'F', ad: 'Fason', sureGun: 2, cikisGunleri: GUN, cikisSaat: 16 }, { id: 'M', ad: 'fason', hemen: true, sureGun: 3, kapasite: null, cikisGunleri: GUN }],
       siparisler: [{ id: 'S1', urun: 'UF', adet: 2, termin: '2026-01-30 16:00' }, { id: 'S2', urun: 'U', adet: 8, termin: '2026-01-06 16:00' }],

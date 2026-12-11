@@ -510,7 +510,8 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
     } else if (ev.tip === 'sureOp' && typeof ev.id === 'string') {
       g.sapma[ev.id] = Number(ev.oran);
     } else if (ev.tip === 'fason') {
-      D.fasoncular = (D.fasoncular ?? []).map((f) => (f.id === ev.f ? { ...f, sureGun: (Number(f.sureGun) || 1) + Number(ev.gun) } : f));
+      // 4381 a: dönüş süresi adımındır; olay firmanın her dönüşüne gecikme ekler (engine.js applyEvent ile aynı).
+      D.fasoncular = (D.fasoncular ?? []).map((f) => (f.id === ev.f ? { ...f, ekGun: (Number(f.ekGun) || 0) + Number(ev.gun) } : f));
     } else if (ev.tip === 'mesai' && typeof ev.m === 'string' && typeof ev.vardiya === 'string' && sayi(ev.gun) !== null) {
       g.ekMesai.push({ m: ev.m, gun: ev.gun as number, vardiya: ev.vardiya });
     }

@@ -1,7 +1,7 @@
 import { disKontrolIsi, kisaTl, maliyetBaglami, siparisMaliyeti, type SiparisMaliyeti } from '../maliyet/kurallar.ts';
 import { DURUM_ADI, DURUM_TONU, tedarikciAdi, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import type { ExtraAlanlar, Fasoncu, Malzeme, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis } from '../tipler.ts';
-import { adimAdi, planDisi, sureAdedi } from '../tipler.ts';
+import { adimAdi, fasonAdimGunu, planDisi, sureAdedi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 
 // P2'nin saf hesapları (205 a): Siparişler, Terminler ve Termin ve kâr görünümlerinin kayıtlı plandan ve çalışmanın verisinden çıkan değerleri.
@@ -217,8 +217,9 @@ export function sinirliSayi(deger: string, min: number, max: number): number | n
   return Number.isFinite(x) && x >= min && x <= max ? x : null;
 }
 
-export const fasonSuresi = (f: Fasoncu | undefined, adet: number, A: TerminAyari): number =>
-  ((+(f?.sureGun ?? 0) || 1) * (f && f.terminKat != null ? +(f.terminKat as number) : A.katFas) + (f && f.terminEk != null ? +(f.terminEk as number) : A.ekFas) * adet / 100) * 24;
+// 4381 a: taban gün adımındır (fasonAdimGunu); katsayı ve ek gün firmanın kendisi, yoksa genel (kancalar.betik tmSureFas).
+export const fasonSuresi = (f: Fasoncu | undefined, gun: number, adet: number, A: TerminAyari): number =>
+  (gun * (f && f.terminKat != null ? +(f.terminKat as number) : A.katFas) + (f && f.terminEk != null ? +(f.terminEk as number) : A.ekFas) * adet / 100) * 24;
 
 export interface FasonSatiri {
   id: string; r: PlanIsi; s: Siparis; f: Fasoncu | undefined; adet: number;
@@ -248,7 +249,7 @@ export function fasonSatirlari(c: PlanlamaCalismasi, p: KayitliPlan): FasonSatir
     const adet = opAdet[id] != null && Number.isFinite(+(opAdet[id] as number)) ? +(opAdet[id] as number) : s.adet;
     out.push({
       id, r, s, f, adet, ger, enGec: ger == null ? null : ger + bol, T: k[id] ? saatOku(D, k[id]) : null, ref: saatOku(D, ref[id]),
-      tahmini: r.S + fasonSuresi(f, adet, A), yakin: r.S <= now + A.esik * 24,
+      tahmini: r.S + fasonSuresi(f, fasonAdimGunu((u.rota ?? []).find((o) => o.k === adim)?.fasonGun, f, c.w.fasonGun), adet, A), yakin: r.S <= now + A.esik * 24,
     });
   }
   return out.sort((a, b) => a.r.S - b.r.S);

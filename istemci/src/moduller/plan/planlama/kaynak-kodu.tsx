@@ -22,12 +22,13 @@ export function kaynakAdlariKur(D: Pick<PlanVerisi, 'tezgahlar' | 'fasoncular'> 
   return { kaynak: (m) => k.get(m) ?? cip(m), grup: (x) => g.get(x) ?? x, emir };
 }
 
-// Firması belirlenmemiş fason adımların hattı ve dış kontrol hattı (4362; motor girdi.js): plan ve adı taşır, ama gerçek firma değildir;
-// firma listelerinde ve seçimlerde gösterilmez (süresi motor ayarındandır, buradaki kayıt değil).
+// Motorun kendi hatları (motor girdi.js): firması belirlenmemiş fason (~belirsiz), dış kontrol (~dis-kontrol, 4362), adım sonrası bekleme
+// (~bekleme, 4366). Plan ve adı taşırlar, ama gerçek firma değildirler; firma listelerinde ve seçimlerde gösterilmezler. Hat kimliği "~" ile
+// başlar, gerçek firma kimliği başlamaz.
 export const FASON_BELIRSIZ = '~belirsiz';
 export const FASON_DIS_KONTROL = '~dis-kontrol';
 export const gercekFasoncular = <T extends { id: string }>(l: readonly T[] | null | undefined): T[] =>
-  (l ?? []).filter((f) => f.id !== FASON_BELIRSIZ && f.id !== FASON_DIS_KONTROL);
+  (l ?? []).filter((f) => !f.id.startsWith('~'));
 
 export const KaynakAdlariBaglami = createContext<KaynakAdlari>(KIMLIK_ADLARI);
 export const useKaynakAdlari = (): KaynakAdlari => useContext(KaynakAdlariBaglami);

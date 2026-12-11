@@ -315,12 +315,11 @@ export function FasonListesi({ c, komut, planYaz, uyar }: ListeOzellikleri) {
           sutunlar={[
             { anahtar: 'id', baslik: 'Kod', hucre: (f) => mono(f.id) }, { anahtar: 'ad', baslik: 'Ad', hucre: (f) => f.ad ?? '—' },
             { anahtar: 'kap', baslik: 'Kapasite', sag: true, hucre: (f) => sayiYazi(f.kapasite) },
-            { anahtar: 'sure', baslik: 'Süre', sag: true, hucre: (f) => `${sayiYazi(f.sureGun, 1)} gün` },
             { anahtar: 'cikis', baslik: 'Çıkış', hucre: (f) => `${(f.cikisGunleri ?? []).map((g) => GUN_AD[g as keyof typeof GUN_AD] ?? g).join(', ')} · ${f.cikisSaat ?? 16}:00` },
             islem(() => <SahipDugmesi ad="Sil" simge="trash" />),
           ]}
         />
-        <p className="tc-pyi-k">Fason iş yalnız çıkış gününde ve saatinde gider, süre sonunda döner; aynı anda en çok &quot;kapasite&quot; kadar iş alır.</p>
+        <p className="tc-pyi-k">Fason iş yalnız çıkış gününde ve saatinde gider, adımın termin gününde (yoksa ayardaki fason gününde) döner; aynı anda en çok &quot;kapasite&quot; kadar iş alır.</p>
         <SahipNotu />
       </VeriKarti>
       <PlanlamaListesi<Aparat>

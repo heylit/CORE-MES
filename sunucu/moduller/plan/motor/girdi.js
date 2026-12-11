@@ -205,7 +205,8 @@ function rrCevir(st) {
          günü, yoksa motor ayarının fason süresi. Rotanın fason alanı değişmez (Reçete ve Rota ekranı onu fason diye gösterir). */
       const sFason = s.kontrolDisi && !s.stationId && !s.fasonId ? FASON_DIS_KONTROL : (s.fasonId || s.fason) && !s.stationId ? (s.fasonId || '~belirsiz') : null;
       if (!o0 || (ref.fasonId || null) !== sFason) { if (sFason) z.fason = sFason; else if (o0 && 'fason' in o0) z.fason = undefined; }
-      const sFasonGun = (sFason === '~belirsiz' || sFason === FASON_DIS_KONTROL) && +s.terminGun > 0 ? +s.terminGun : undefined;
+      /* 4381 a: firmalı fasonun süresi de adımındır (termin günü, yoksa motor ayarının fason süresi; engine.js compile) */
+      const sFasonGun = sFason && +s.terminGun > 0 ? +s.terminGun : undefined;
       if (sFasonGun !== undefined || (o0 && 'fasonGun' in o0)) z.fasonGun = sFasonGun;
       if (!o0 || ref.dep !== s.dep) { if (s.dep === 'ortulu') z.ortusebilir = true; else if (o0 && 'ortusebilir' in o0) z.ortusebilir = false; }
       /* 982 a: akışlı adımın devir adedi rotadandır (1 de); yoksa motor adedin dörtte birini devreder */
@@ -444,21 +445,20 @@ function tmiKaynakIle(st, kaynak, D) {
   return o;
 }
 /* Fason firmanın sahibi Müşteri ve Tedarikçi'dir; durum okuması aktif fason firmaları verir (fasonFirms). Motor fason adımı yalnız
-   fasoncular listesindeki firmaya yerleştirir; liste boşken her fason adımı yerleşmez. Firma başına süre rota adımlarının termin gününün
-   en büyüğüdür (yoksa motorun 1 günü); çıkış günleri takvimin çalışma günleridir; aynı anda iş sınırı yoktur (firmanın kapasitesi bilinmez).
-   Sayfada değiştirilen süre, kapasite ve çıkış ayarı aynı kimlikte korunur; ad sahibinden gelir. */
+   fasoncular listesindeki firmaya yerleştirir; liste boşken her fason adımı yerleşmez. 4381 a: dönüş süresi firmanın değil adımındır (termin
+   günü, yoksa motor ayarının fason süresi; engine.js compile); firma kaydı süre taşımaz, eski kayıttaki süre kopyalanmaz. Çıkış günleri
+   takvimin çalışma günleridir; aynı anda iş sınırı yoktur (firmanın kapasitesi bilinmez). Sayfada değiştirilen kapasite ve çıkış ayarı aynı
+   kimlikte korunur; ad sahibinden gelir. */
 function tmiFasoncular(st, firmalar, D, onceki) {
-  const sure = {};
-  for (const r of Object.values(st.routes || {})) for (const a of (r && r.steps) || []) {
-    if (a.fasonId && +a.terminGun > 0) sure[a.fasonId] = Math.max(sure[a.fasonId] || 0, +a.terminGun);
-  }
   const cg = D.calismaGunleri || {};
   const gunler = GUNLER.filter(g => (cg[g] || []).length);
   const eski = id => ((onceki && onceki.fasoncular) || D.fasoncular || []).find(f => String(f.id) === id) || null;
   return firmalar.map(f => {
     const a = eski(String(f.id));
-    const y = { id: String(f.id), ad: f.name, kapasite: null, sureGun: sure[f.id] || FASON_VARSAYILAN_GUN, cikisGunleri: gunler.length ? gunler : GUNLER.slice(0, 5), cikisSaat: 16 };
-    return a ? Object.assign({}, y, rrKopya(a), { id: y.id, ad: y.ad }) : y;
+    const y = { id: String(f.id), ad: f.name, kapasite: null, cikisGunleri: gunler.length ? gunler : GUNLER.slice(0, 5), cikisSaat: 16 };
+    if (!a) return y;
+    const { sureGun: _eskiSure, ...kalan } = rrKopya(a);
+    return Object.assign({}, y, kalan, { id: y.id, ad: y.ad });
   }).concat([fasonBelirsizKaydi(), disKontrolKaydi(), beklemeKaydi()]);
 }
 /* 3355 a: firması belirlenmemiş fason adımların hattı; ekranlar hattın adını fasoncu listesinden okur. Süresi motor ayarındandır (engine.js
