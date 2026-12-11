@@ -19,7 +19,7 @@ import {
   fazlaAcilisUyarisi, kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
 } from './kurallar.ts';
 import { emirPlanBilgisiYaz, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
-import { isEmriSureleri, projeninIsEmirleri, rotasizIsEmirleri } from './is-emri-servis.ts';
+import { isEmriSureleri, projeninIsEmirleri, rotasizIsEmirleri, uretimEmriAc } from './is-emri-servis.ts';
 import { terminKarariVer } from './termin-onerisi.ts';
 
 // UE-SS (176 a): emir sipariş satırına bağlanır; zincir sipariş, proje, emir. Veriler uydurmadır.
@@ -268,6 +268,23 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE siparis_satiri_id = $1', [s.satirId]))!.n, 3);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = ANY($1::int[])", [[bir.govde.uretimEmriId, fazla.govde.uretimEmriId]]);
     assert.equal((await ac2(4)).govde.uyarilar, undefined, 'iptaller sayılmaz: 6 + 4 = 10');
+  });
+
+  test('4370 madde 4: rotalı açılış (uretimEmriAc) kalemi aşınca cevapta uyarı verir, emir yine açılır; kalemi aşmayan açılışta uyarı yok', async () => {
+    const m = await malzeme();
+    const s = await siparis('onayli', m);
+    const p = await proje(s.siparisId);
+    const tip = await tek("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('USS-FA', 'Deneme tipi', 'TAL') RETURNING id");
+    const rev = await tek("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'FA', 'iptal', $2, $2, now()) RETURNING id", [m, yoneticiId]);
+    const acan: Kullanici = { id: yoneticiId, ad: 'Deneme', islemler: ['uretim-emirleri.emir-ac'] };
+    const ac2 = (adet: number) => o().vt.tx((db) => uretimEmriAc(db, acan, {
+      malzemeNo: m, adet, teslim: null, projeId: p, siparisSatiriId: s.satirId, kaynakRotaRevizyonId: rev,
+      isEmirleri: [{ sira: 1, opNo: 10, ad: 'Adım 10', operasyonTipiId: tip, kaynak: null, ayarSuresiDk: '5', birimSureDk: '1', terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [] }],
+    }));
+    assert.deepEqual((await ac2(6)).uyarilar, []);
+    const fazla = await ac2(6);
+    assert.deepEqual(fazla.uyarilar, ['Kalem 10, açık emirler 6; 2 adet fazla açılıyor.']);
+    assert.equal(await emrinSatiri(fazla.uretimEmriId), s.satirId, 'üst sınır değil (#31)');
   });
 
   test('B-2500-6: açılış seçenekleri "Rotasız üretim emri" ayarını taşır; ayar kapanınca false olur', async () => {

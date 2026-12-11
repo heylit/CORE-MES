@@ -352,6 +352,36 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4370 madde 4: toplu açılışta çözülmüş taslak emre bağlanan parti kalemi aşarsa uyarır; rework partisi kaleme sayılmaz', async () => {
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.siparis-onayinda-ac', 'false', $1)", [yoneticiId]);
+    try {
+      const ac = (id: number) => istek<{ acilan: number; baglanan: number; uyarilar: string[] }>('yonetici', 'POST', `/uretim-emirleri/siparis-acilisi/${id}/ac`, {});
+      // Bağlama: iki seri parti (4 + 6) açılır, onay geri alınınca ikisi de çözülür; 6'lık emir 9 adetle kaleme elle geri bağlanır.
+      // Yeniden açılışta 4'lük parti çözülmüş taslağa bağlanır (yeni emir açılmaz): açık 9 + 4 = 13 > 10.
+      const s = await siparis([{ malzemeNo: await malzeme(), miktar: 10, partiler: [{ tur: 'seri', adet: 4 }, { tur: 'seri', adet: 6 }] }]);
+      assert.equal((await onayla('onayci', s.id)).durum, 200);
+      assert.deepEqual((await ac(s.id)).govde.uyarilar, []);
+      const [dort, alti] = (await emirler(s.satirlar)).sort((a, b) => Number(a.adet) - Number(b.adet));
+      assert.equal((await geriAl(s.id)).durum, 200);
+      const p6 = (await o().sahip.tek<{ id: number }>('SELECT id FROM siparisler_siparis_satiri_parti WHERE satir_id = $1 AND adet = 6', [s.satirlar[0]]))!.id;
+      await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2, siparis_parti_id = $3, adet = 9 WHERE id = $1', [alti!.id, s.satirlar[0], p6]);
+      assert.equal((await onayla('onayci', s.id)).durum, 200);
+      const bag = await ac(s.id);
+      assert.equal(bag.durum, 200, JSON.stringify(bag.govde));
+      assert.deepEqual([bag.govde.acilan, bag.govde.baglanan], [0, 1]);
+      assert.equal((await emirler(s.satirlar)).find((e) => e.id === dort!.id)?.satir, s.satirlar[0]);
+      assert.deepEqual(bag.govde.uyarilar, ['Kalem 1: Kalem 10, açık emirler 9; 3 adet fazla açılıyor.']);
+      // Rework: seri 10 + rework 3 açılır; rework kaleme sayılmaz, uyarı yok.
+      const r = await siparis([{ malzemeNo: await malzeme(), miktar: 10, partiler: [{ tur: 'seri', adet: 10 }, { tur: 'rework', adet: 3 }] }]);
+      assert.equal((await onayla('onayci', r.id)).durum, 200);
+      const rw = await ac(r.id);
+      assert.equal(rw.durum, 200, JSON.stringify(rw.govde));
+      assert.deepEqual([rw.govde.acilan, rw.govde.uyarilar], [2, []]);
+    } finally {
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.siparis-onayinda-ac'");
+    }
+  });
+
   test('UE-SA-02 eşzamanlı: iki "Proje ve emirleri aç" aynı anda gelir; sipariş kilidiyle biri açar, öteki 0 açar, emir çiftlenmez', async () => {
     await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.siparis-onayinda-ac', 'false', $1)", [yoneticiId]);
     try {
