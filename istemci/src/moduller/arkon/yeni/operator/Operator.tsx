@@ -1782,7 +1782,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 702: Şimdi kartı ve numune şeridi tek şeritte (şerit görevin başlığının altında); ikisi de yoksa şerit çizilmez.
   // 1999 a: genişte sıradaki işin "İşi başlat" görevi alttaki ana düğmenin tekrarıdır; çizilmez.
   // 4399: tezgâha bağlı makinede Şimdi satırının altında tezgâh şeridi; eşlenmemiş makinede ve önizlemede çizilmez.
-  const tezgahSeridi = pv ? null : <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} />;
+  // 4399: tezgâhın saydığı fark terminalin toplu sağlam girişiyle yazılır (sayaç, izin, ilk parça kuralı ve geri al terminalindir).
+  const tezgahSeridi = pv ? null : (
+    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)}
+      iyiYaz={(adet) => topluKaydet({ saglam: adet, hurda: 0, neden: null })} />
+  );
   const simdiSeridi = (mobil: boolean) => {
     // 4051: numune kalitedeyken şerit de bildirimdir ("İlk parça · Numune kalitede"); üstte yazar, Şimdi yuvasında tekrarlanmaz.
     // 4152: genişte numune planı hep üstteki Bildirimler satırındadır (genisBildirimler); Şimdi yuvası yalnız görevi taşır.

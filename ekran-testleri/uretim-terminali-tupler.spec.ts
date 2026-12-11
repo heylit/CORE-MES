@@ -234,3 +234,58 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     }
   });
 });
+
+// 4399 (kullanıcı 11.12 "tüpler kapanmasın", tur 3 a): tezgâh şeridi gelince dört kutu ve sayım tuşları yerinde kalır: kapanmaz,
+// küçülmez, ekran dışına itilmez; şerit her düzende tek satırdır (en çok 64 px). Şerit cevabı tarayıcıda uydurulur (ORN- sentetik).
+const SERIT = {
+  esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: null, tezgah: 15, terminal: 12, fark: 3, durumSn: 754, okunduSn: 2,
+  eski: false, sonCevrimSn: 92, isEmriId: 99200, yazilabilir: true,
+};
+type Yer = { ad: string; x: number; y: number; width: number; height: number };
+async function yerler(page: Page): Promise<Yer[]> {
+  return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-sp-kutular > .tc-ay1-gosterge:not([data-bos]), .tc-ay1-sayac .tc-ay1-tus').evaluateAll(
+    (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { ad: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30), x: r.x, y: r.y, width: r.width, height: r.height }; }),
+  );
+}
+test.describe('tezgâh şeridi (4399)', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  for (const alarmli of [false, true]) {
+    test(`şerit tek satır; dört kutu ve tuşlar kapanmaz, küçülmez, ekranda kalır${alarmli ? ' (alarm metniyle)' : ''}`, async ({ page, ac }, bilgi) => {
+      await kur(page, true);
+      let cevap: object = { ...SERIT, esli: false, cihazAdi: null };
+      await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: cevap }));
+      await ac('/uretim-terminali');
+      await olc(page);
+      const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+      await expect(terminal.locator('section[aria-label="Tezgâh"]')).toHaveCount(0);
+      const once = await yerler(page);
+      expect(once.length).toBeGreaterThanOrEqual(4);
+      cevap = alarmli ? { ...SERIT, fark: 0, alarm: 'ORN-ILETI 1 İş mili soğutma basıncı düşük, kontrol edin' } : SERIT;
+      await page.reload();
+      const serit = terminal.locator('section[aria-label="Tezgâh"]');
+      await expect(serit).toBeVisible({ timeout: 15_000 });
+      if (!alarmli) await expect(serit.getByRole('button', { name: '3 iyi yaz' })).toBeVisible();
+      await olc(page);
+      const kutu = await serit.boundingBox();
+      expect(kutu?.height ?? 99, 'şerit tek satır değil').toBeLessThanOrEqual(64);
+      const sonra = await yerler(page);
+      const boy = page.viewportSize()!.height;
+      expect(sonra.map((y) => y.ad)).toEqual(once.map((y) => y.ad));
+      for (const [i, y] of sonra.entries()) {
+        const o = once[i]!;
+        expect(Math.abs(y.width - o.width), `${y.ad} daraldı`).toBeLessThanOrEqual(1);
+        expect(Math.abs(y.height - o.height), `${y.ad} küçüldü`).toBeLessThanOrEqual(1);
+        // İlk ekranda görünen kutu ve tuş şerit gelince ekran dışına itilmez.
+        if (o.y + o.height <= boy) expect(y.y + y.height, `${y.ad} ekran dışına itildi`).toBeLessThanOrEqual(boy + 1);
+      }
+      // Şerit yazısı kendi satırında kalır, taşmaz.
+      const tasan = await serit.evaluate((s) => {
+        const k = s.getBoundingClientRect();
+        return [...s.querySelectorAll<HTMLElement>('b, small, button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > k.right + 1 || r.bottom > k.bottom + 1); }).map((e) => e.textContent);
+      });
+      expect(tasan, 'şerit yazısı taşıyor').toEqual([]);
+      const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+      if (klasor) await terminal.screenshot({ path: `${klasor}/tezgah-seridi${alarmli ? '-alarm' : ''}-${bilgi.project.name}.png` });
+    });
+  }
+});

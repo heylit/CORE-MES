@@ -46,6 +46,20 @@ export function artislar(satirlar: readonly SayacDegisimi[], sayilmayanlar: read
   });
 }
 
+// 4399 şeridinin son çevrimi: son iki üretim artışı arası, son artışın adedine bölünür (bir okumada birden çok çevrim). Arada sayaç geri
+// gittiyse ya da iki artış yoksa null. Yükleme ve bekleme süresi dahildir (tezgâhın gördüğü parça başı süre).
+export function sonCevrimSaniye(artis: readonly Artis[]): number | null {
+  let son: Artis | null = null;
+  for (let i = artis.length - 1; i >= 0; i -= 1) {
+    const a = artis[i]!;
+    if (a.geriGitti) return null;
+    if (!a.uretim || a.adet <= 0) continue;
+    if (son === null) { son = a; continue; }
+    return Math.round((son.zaman - a.zaman) / 1000 / son.adet);
+  }
+  return null;
+}
+
 // Sayaç öğesi değişimi (4347 D3): öncesinde satırı olan taban satırının anı. Cihazın ilk satırı değişim değildir.
 export const kaynakDegisimleri = (satirlar: readonly Pick<SayacDegisimi, 'zaman' | 'onceki'>[]): number[] =>
   satirlar.flatMap((s, i) => (i > 0 && s.onceki === null ? [s.zaman] : []));

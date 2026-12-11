@@ -15,8 +15,9 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { BASKA_MAKINE_PAYI, SAYAC_OKUNMADI, SAYAC_SIFIRLANDI, artislar, durusBasi, terminalFarki } from './deneme-kurallar.ts';
-import { eslemeYaz, ornekYaz, sayacDegisimiYaz } from './sorgular.ts';
+import { BASKA_MAKINE_PAYI, SAYAC_OKUNMADI, SAYAC_SIFIRLANDI, artislar, durusBasi, sonCevrimSaniye, terminalFarki } from './deneme-kurallar.ts';
+import { makineSeridi } from './serit.ts';
+import { eslemeYaz, okumaYaz, ornekYaz, sayacDegisimiYaz } from './sorgular.ts';
 import { ESLENMEDI, IS_DEGISTI, IS_DURDU, SUREN_IS_YOK, TEZGAH_CALISIYOR, farkOku, hedefDegismedi, terminalHedefi } from './terminal-komut.ts';
 
 // Kart 4289: örnek makine terminali komutları. Gerçek PostgreSQL; makine, cihaz ve emir adları uydurmadır (ORN-). Anlar sabittir
@@ -50,6 +51,13 @@ describe('Örnek makine terminali farkı (kart 4289, saf)', () => {
     assert.equal(durusBasi([o(1, 'bekliyor'), o(2, 'calisiyor'), o(3, 'bekliyor'), o(4, 'alarm')]), Date.parse(z('08:03')));
     assert.equal(durusBasi([o(1, 'bekliyor'), o(2, 'calisiyor')]), null);
     assert.equal(durusBasi([]), null);
+  });
+  test('4399 son çevrim: son iki üretim artışı arası, son artışın adedine bölünür; deneme artışı atlanır, arada sıfırlama ya da tek artış null', () => {
+    assert.equal(sonCevrimSaniye([art(1, 1), art(3, 1)]), 120);
+    assert.equal(sonCevrimSaniye([art(1, 1), art(2, 1, { uretim: false }), art(5, 2)]), 120, 'denemeyi atlar, iki çevrim tek okumada');
+    assert.equal(sonCevrimSaniye([art(1, 1), art(2, 0, { geriGitti: true }), art(3, 1)]), null);
+    assert.equal(sonCevrimSaniye([art(3, 1)]), null);
+    assert.equal(sonCevrimSaniye([]), null);
   });
 });
 
@@ -195,7 +203,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('4399 şerit iskeleti: makine kodu onaylı eşlemeyle tezgâha bağlanır; bilinmeyen makine eşlenmemiş, değerler boş; yetkisiz 403', async () => {
     const serit = async (kim: string, kod: string) => app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/makine-seridi/${encodeURIComponent(kod)}`, headers: { cookie: cerez.get(kim) ?? '' } });
-    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null };
+    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false };
     const esli = await serit('operator4289', 'ORN-M-1');
     assert.equal(esli.statusCode, 200, esli.body);
     assert.deepEqual(esli.json<MakineSeridiCevabi>(), { esli: true, cihazAdi: 'ORN-T01', ...bos });
@@ -320,6 +328,40 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
       await assert.rejects(hedefDegismedi(db, { ...h, makineId: h.makineId + 1000 }, false), (e: unknown) => e instanceof UygulamaHatasi && e.message === IS_DEGISTI);
       await hedefDegismedi(db, { ...h, makineId: h.makineId + 1000 }, true);
     });
+  });
+
+  test('4399 şerit: okuma, durum süresi, eskilik, son çevrim; fark ve terminal örnek terminalinkiyle aynı; uç operatöre açık', async () => {
+    await artir('08:50', 4);
+    await o().vt.tx(async (db) => {
+      await ornekYaz(db, 'ORN-T01', new Date(z('08:55')), 'calisiyor', sayac);
+      await okumaYaz(db, 'ORN-T01', { durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'ORN-P-1-OP10.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: 'ORN-ILETI 1' }, [], new Date(z('08:56')));
+    });
+    const d = await durumu();
+    assert.ok(d.fark !== null && d.fark > 0, JSON.stringify(d));
+    const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')));
+    assert.deepEqual(s, {
+      esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: 'ORN-ILETI 1', tezgah: d.tezgah, terminal: d.terminal, fark: d.fark,
+      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true,
+    });
+    const gec = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))));
+    assert.equal(gec.eski, true);
+    assert.equal(gec.okunduSn, 240);
+    // Durum örneği okumayla başka durumu söylüyorsa süre bilinmez (null), uydurulmaz.
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date(z('08:57')), 'bekliyor', sayac));
+    assert.equal((await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('08:58'))))).durumSn, null);
+    await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date(z('08:58')), 'calisiyor', sayac));
+    const uc = await app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/makine-seridi/ORN-M-1', headers: { cookie: cerez.get('operator4289') ?? '' } });
+    assert.equal(uc.statusCode, 200, uc.body);
+    assert.equal(uc.json<MakineSeridiCevabi>().fark, d.fark);
+  });
+
+  test('4399 şerit: makinede iş yoksa fark yok ve yazılamaz; okuma yine görünür', async () => {
+    const issiz = await o().vt.tx(async (db) => {
+      await okumaYaz(db, 'ORN-T02', { durum: 'bekliyor', calisma: 'READY', mod: null, program: null, sayac: null, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: null }, [], new Date(z('08:56')));
+      return makineSeridi(db, 'ORN-M-2', new Date(z('08:56')));
+    });
+    assert.equal(issiz.durum, 'bekliyor');
+    assert.deepEqual([issiz.fark, issiz.tezgah, issiz.terminal, issiz.isEmriId, issiz.yazilabilir, issiz.sonCevrimSn], [null, null, null, null, false, null]);
   });
 
   test('bitir: ret Üretim Terminali\'ndekiyle aynı döner; karardan sonra adım biter, makinede iş kalmaz, sonraki komut "iş yok" der', async () => {
