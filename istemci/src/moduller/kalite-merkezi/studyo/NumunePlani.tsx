@@ -96,7 +96,7 @@ function AqlKurali({ k, sira, yaz, sil }: { k: KmNumuneKurali; sira: number; yaz
         </label>
         <span>{nN === null ? 'Lot en az 2 parça olmalı.' : `Normal ${String(nN)} numune · Sıkılaştırılmış ${String(nS ?? nN)} numune`}</span>
       </div>
-      <p className="km-st-soluk km-np-aql-not"><Simge ad="help" boyut="k" /><span>Kalite istasyonu lot numunesini ve kabul sayısını bu kuraldan alır. Sıkılık lot geçmişinden gelir.</span></p>
+      <p className="km-st-soluk km-np-aql-not"><Simge ad="help" boyut="k" /><span>Kalite istasyonu lot numunesini ve kabul sayısını bu kuraldan alır; kalite adımında plan süresi numune başına hesaplanır. Sıkılık lot geçmişinden gelir.</span></p>
     </li>
   );
 }

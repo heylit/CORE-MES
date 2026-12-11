@@ -848,6 +848,27 @@ export async function muayenePlaniOner(db: Db, g: {
   return plan === null ? { gecersiz: true } : { plan };
 }
 
+// 4367 (D2): plan süresi için kalite adımlarının lot numunesi. Yalnız AQL lot kuralı olan op haritadadır (kuralsız adım bugünkü hesapta
+// kalır, genel ayar plana etki etmez). N adımın işleyeceği adettir (önceki hurda düşülmüş, çağıranın). Sıkılık parçanın lot geçmişinden;
+// durdurulmuşta ve tablonun planı olmayan küçük lotta (N < 2) numune N'dir, numune N'yi aşmaz. Yetki denetlemez.
+export interface NumuneAdedi { n: number; N: number; siddet: AqlSiddeti | typeof AQL_DURDURULDU; ayar: MuayeneAqlAyari }
+export async function numuneAdetleri(
+  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; parcaNo: string; N: number }[],
+): Promise<Map<string, NumuneAdedi>> {
+  const sonuc = new Map<string, NumuneAdedi>();
+  const kurallar = await aqlKurallari(db, adimlar.map((a) => a.malzemeNo));
+  const kurallilar = adimlar.flatMap((a) => { const ayar = kurallar.get(a.malzemeNo)?.get(a.opNo); return ayar === undefined ? [] : [{ ...a, ayar }]; });
+  if (kurallilar.length === 0) return sonuc;
+  const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
+  for (const a of kurallilar) {
+    const N = Math.max(0, Math.floor(a.N));
+    const siddet = lotSikiligi(lotlar, lotAnahtari(a.parcaNo, ''));
+    const plan = siddet === AQL_DURDURULDU ? null : muayenePlani(N, a.ayar, siddet);
+    sonuc.set(a.anahtar, { n: plan === null ? N : Math.min(plan.n, N), N, siddet, ayar: a.ayar });
+  }
+  return sonuc;
+}
+
 // 564 6 a: istasyonun lot kararı lot kabul kaydı olur. Plan sunucuda yeniden hesaplanır, karar planla bulunandan çıkar (istemcinin
 // kararı sayılmaz). Aynı kaynak anahtarı ikinci kaydı açmaz, var olan döner. Kayıt genel yazmanın kurallarından geçer; muayeneci
 // yazan kişidir. Stoktaki parçanın serbest ya da red olması stoğun işidir (çağıran aynı işlemde yapar). Yetkiyi çağıranın ucu denetler.

@@ -41,7 +41,7 @@ import {
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
 import { emirTutari, satirKuru } from './kurallar.ts';
-import { calisanAdimlar, canliOzeti, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
+import { aqlNumuneleri, calisanAdimlar, canliOzeti, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { teklifDenemesi, type DenemeSonucu, type TeklifTaslagi } from './teklif-denemesi.ts';
 
@@ -353,12 +353,20 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
   const esle = motorAnahtarlari(acik, motorNo);
   const ikincil = await ikincilEkiOku(db, { istasyon: yetkiliMi(kullanici, ISTASYON_OKUMA), emir: emirOkur, alet: true },
     acik.map((i) => ({ id: i.id, emirNo: i.emirNo, opNo: motorNo.get(i.id) ?? i.opNo })));
+  // 4367: AQL kurallı kalite adımının numunesi; motor süreyi numune başına sayar (girdi.js tmiNumuneler). Anahtar adım adedi gibi
+  // emir no|op no, motora rotanın numarasıyla. Emri okuyamayanda null: girdi.betik alana dokunmaz.
+  const numuneAdetleri = emirOkur ? Object.fromEntries([...await aqlNumuneleri(db, acik)].flatMap(([id, x]) => {
+    const i = acik.find((a) => a.id === id);
+    if (i === undefined) return [];
+    const a = `${i.emirNo}|${String(i.opNo)}`;
+    return [[esle.get(a) ?? a, { n: x.n, N: x.N, siddet: x.siddet, ...x.ayar }]];
+  })) : null;
   // 1329: fiyat alanı birleştirmede hep bulunur (malzemeyi okuyamayanda null): girdi.betik önceki kayıttaki fiyatı taşımaz.
   return {
     // Ekrana giden okuma (planlamaKaynagi) emrin numarasını korur; yalnız motora giden kopya rotanın numarasına çevrilir.
     durum: { ...d, ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
       ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }) },
-    ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil },
+    ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri },
   };
 }
 

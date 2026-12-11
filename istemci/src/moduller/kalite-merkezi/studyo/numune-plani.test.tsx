@@ -109,6 +109,7 @@ describe('Numune planı düzenleyicisi (3689-2, A)', () => {
     fireEvent.change(within(p).getByLabelText('1. kural ne zaman'), { target: { value: 'aql' } });
     expect(within(p).getByText('Normal 50 numune · Sıkılaştırılmış 80 numune')).toBeTruthy();
     expect(within(p).getByText(/lot numunesini ve kabul sayısını bu kuraldan alır/)).toBeTruthy();
+    expect(within(p).getByText(/plan süresi numune başına hesaplanır/)).toBeTruthy();
     fireEvent.change(within(p).getByLabelText('1. kural Majör AQL'), { target: { value: '0.65' } });
     expect(within(p).getByText('Normal 80 numune · Sıkılaştırılmış 50 numune')).toBeTruthy();
     fireEvent.change(within(p).getByLabelText('Örnek lot adedi'), { target: { value: '1' } });

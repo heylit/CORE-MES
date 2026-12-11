@@ -4052,15 +4052,18 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
   test('4367: kalite istasyonunun lot planı ve lot kararı opun AQL kuralından; kuralsız op genel ayarda', async () => {
     const r = await rotaliEmirKur();
     await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
-    const ie2 = (await isEmriIdleri(r.emirId))[1]!;
+    const [ie1, ie2] = (await isEmriIdleri(r.emirId)) as [number, number];
     const gkk = (await ortam!.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK'"))!.id;
-    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = $2 WHERE id = $1', [ie2, gkk]);
+    // Test danışma 2: aynı parça ve adette iki kalite opu; kuralsız op 10'un planı kurallı op 20'ye geçmemeli (önbellek anahtarı op'u taşır).
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = $2 WHERE id = ANY($1::int[])', [[ie1, ie2], gkk]);
     const kimlik = ieKimligi(ie2);
     const aql = async () => ((await paketler()).get(kimlik)!.govde['tmi'] as { aql: { n: number; ac: number; seviye: string } }).aql;
     assert.deepEqual(await aql().then((a) => [a.n, a.ac]), [13, 0], 'kuralsız: genel ayar');
     const kural = { kimlik: 'q', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: { seviye: 'II', kr: '%100', mj: '6.5', mn: '6.5' } };
     await ortam!.sahip.sorgu('INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id) VALUES ($1, 20, $2::jsonb, $3)', [r.kart, JSON.stringify([kural]), yoneticiId]);
     assert.deepEqual(await aql().then((a) => [a.n, a.ac]), [8, 1], 'kurallı op');
+    const aql1 = ((await paketler()).get(ieKimligi(ie1))!.govde['tmi'] as { aql: { n: number } }).aql;
+    assert.equal(aql1.n, 13, 'aynı parça ve adetteki kuralsız op genel ayarda kalır');
     const taslak = (await paketler()).get(kimlik)!.govde;
     assert.equal((await paketYaz(kimlik, null, { ...taslak, status: 'published', steps: [{ id: 's1' }], plan: [{ id: 1 }] })).durum, 200);
     const c = await istek(yonetici, 'POST', `/arkon/belgeler/results/${kimlik}/yaz`, {

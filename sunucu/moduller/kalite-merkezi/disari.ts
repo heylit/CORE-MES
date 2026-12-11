@@ -38,6 +38,8 @@ export type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
 export { lotKarariYaz, muayenePlaniOner } from './servis.ts';
 // 4367: opun AQL lot kuralı (numune planı); Arkon terminalin lot planını, Plan opun süresini (numune başına) buradan okur. Yetki denetlemez.
 export { aqlKurallari } from './studyo.ts';
+// 4367 (D2): plan süresi kalite adımının lot numunesiyle (yalnız AQL lot kuralı olan op); Plan adım adedini verir. Yetki denetlemez.
+export { numuneAdetleri, type NumuneAdedi } from './servis.ts';
 export type { MuayenePlaniSonucu } from './servis.ts';
 export type { AqlSinifi, LotBulunani, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani } from './kurallar.ts';
 // Stüdyo (595 1 b, 597 a, 600 a): teknik resim, balon, numune planı, numune ve ölçümün sahibi Kalite Merkezi'dir. Arkon kalite
