@@ -2451,12 +2451,14 @@ describe('Kokpit Plan menüsü (3335-2, 3504 b)', () => {
   it('menüdeki Planı güncelle (N) bekleyen değişiklikleri plana işletir; bekleyen yokken pasiftir ve nedenini yazar', async () => {
     const b = (id: string, isler: string[]): BekleyenDegisiklik => ({ id, ne: `Değişti ${id}`, ayrinti: '', kim: 'Deneme Kisi', t: 1, isler, geri: [] });
     const c = ornekCalisma();
+    // 4402: örnekte 1. emrin planda izi yoktur (yeni emir), 2. emir planlıdır; menü basılmadan neyi işleyeceğini yazar.
     const bekleyenli = { ...c, bekleyen: [b('ORN-a', ['1']), b('ORN-b', ['2'])] } as ReturnType<typeof ornekCalisma>;
     expect(bekleyenli.plan?.dataVer).not.toBe(bekleyenli.dataVer);
     const kaydet = vi.fn(() => Promise.resolve(null));
     kur(bekleyenli, { ...SAHA, komut: { ...komutKur(0), kaydet } });
     const guncelle = satir(await menu(), /^Planı güncelle \(2\)/);
     expect(guncelle.disabled).toBe(false);
+    expect(guncelle.querySelector('[data-guncelle-ozet]')?.textContent).toBe('1 yeni emir yerleşecek · 1 emrin saatleri yeniden hesaplanacak (Değişti ORN-b) · sıra korunur');
     expect(kaydet).not.toHaveBeenCalled();
     fireEvent.click(guncelle);
     await waitFor(() => { expect(kaydet).toHaveBeenCalledTimes(1); });

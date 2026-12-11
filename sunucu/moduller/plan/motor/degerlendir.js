@@ -632,7 +632,35 @@ function donukEmirleriKur(st, taban, geride = {}) {
 /* 4363: arama elle sırayı bozan adayı almaz (mevcut plandan fazla ihlal); ihlali azaltan aday serbesttir. */
 /** @param {any} aday @param {any} cur @param {MotorDurumu} st @param {Derleme} cx */
 const siraTutar = (aday, cur, st, cx) => !st.sira || !Object.keys(st.sira).length || siraIhlalleri(aday, st, cx) <= siraIhlalleri(cur, st, cx);
+/* 4402: yeni emir, plan kurulduğunda çalışmada olmayan emirdir: kayıtlı planın hesabında (J) yoktur, planda işi de yoktur. J'si olmayan
+   eski kayıtta yerleşmeme kaydı da yoktur. Biten emir motora girmez (bitenUygula), sayılmaz. */
+function yeniEmirler() {
+  const p = S.plan, J = p.J && typeof p.J === 'object' ? p.J : null, izli = new Set();
+  for (const r of Object.values(p.ops)) izli.add(r.job);
+  if (!J) for (const id of p.fail || []) { const i = String(id).lastIndexOf('.'); if (i > 0) izli.add(String(id).slice(0, i)); }
+  const biten = (DG_BITEN && DG_BITEN.siparis) || {};
+  return new Set((S.D.siparisler || []).map(s => s.id).filter(id => !izli.has(id) && !biten[id] && !(J && Object.hasOwn(J, id))));
+}
+/* Bekleyen değişikliği uygula. 4402: istekte yeni emir öteki değişikliklerle birlikteyse iki adımda çözülür. Önce yeni emirler çalışmadan
+   geçici çıkarılıp öteki işler bugünkü kuralla dizilir; sonra o plan taban olur, öteki bütün işler yerinde kalır ve yeni emirler
+   "Plansızları yerleştir" ile aynı yoldan (yalnız onların istendiği uygulama) yönlerine göre boşluklara yerleşir. Tek adımda yeni emrin
+   işleri tabandaki sıralardan sonra, kuyruğun sonuna dizilirdi. Hesap süresi iki adıma bölünür. */
 function planUygula(isler) {
+  const Y = yeniEmirler(), hepsi = isler.includes('*');
+  const yeni = [...Y].filter(j => hepsi || isler.includes(j)), oteki = hepsi ? ['*'] : isler.filter(j => !Y.has(j));
+  const ms = (+S.w.sure || 10) * 1000;
+  if (!yeni.length || !oteki.length) { const u = uygulaHesabi(isler, ms); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer } }; }
+  const D0 = S.D, plan0 = S.plan, cx0 = DG_CX;
+  let a;
+  try { S.D = { ...D0, siparisler: D0.siparisler.filter(s => !Y.has(s.id)) }; DG_CX = null; a = uygulaHesabi(oteki, ms / 2); } finally { S.D = D0; DG_CX = cx0; }
+  const ops = {}; for (const id in a.cur.ops) ops[id] = { ...opKaydi(a.cur.ops[id]), ...payKaydi(a.cx.byId[id]) };
+  let b;
+  try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = uygulaHesabi(yeni, ms / 2); } finally { S.plan = plan0; }
+  return { plan: { ...planKaydi(b.cur, b.st, { ops: plan0.ops }), ilk: a.ilk, dataVer: S.dataVer } };
+}
+/* Uygulamanın hesabı (755 a): kayıtlı plan (S.plan) taban ve başvurudur. */
+/** @param {string[]} isler @param {number} ms */
+function uygulaHesabi(isler, ms) {
   const hepsi = isler.includes('*'), etk = new Set(isler);
   const acik = acikIstek(isler), acikHepsi = acik.has('*');
   const st = stHazirla(dengeKilit(stOf())); const var_ = new Set(st.D.siparisler.map(s => s.id));
@@ -653,20 +681,22 @@ function planUygula(isler) {
      öncülünden önce başlardı. O emrin geçici kilitleri kalkar (elle kilit durur). */
   if (gerideVar) { const ej = new Set(Object.keys(geride).map(id => S.plan.ops[id].job)); for (const r of Object.values(S.plan.ops)) if (ej.has(r.job) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id]; }
   donukEmirleriKur(st, S.plan, geride);
-  const cx = compile(st); const ms = (+S.w.sure || 10) * 1000; const t0 = Date.now();
+  const cx = compile(st); const t0 = Date.now();
   let cur = yerindeTutarakCoz(st, cx, siraAnahtarla({ ops: S.plan.ops, fail: [] }, st, geride), geride); slack(cur, cx);
   takvimYokla(cur, cx);
   delete st.geride;
   const ref = { ops: Object.keys(geride).length ? Object.fromEntries(Object.entries(S.plan.ops).filter(([id]) => !geride[id])) : S.plan.ops };
   let E = evaluate(cur, st, ref, true); const ilk = E.wT;
+  /* 4402: bütün işler istenince (rota, süre, ayar) tezgâh sırası korunur, saatler yeni girdiyle hesaplanır (sabit kip); arama sırayı
+     yeniden dizerdi. Sıranın da değişmesi Baştan kur'un işidir. Seçili emirlerde arama yalnız onları taşır (öteki işler kilitli). */
   let seed = 17, durgun = 0;
-  while (Date.now() - t0 < ms && durgun < 4) {
+  while (!hepsi && Date.now() - t0 < ms && durgun < 4) {
     const L = lns(st, cur, ref, { ms: Math.max(250, Math.min(1500, ms - (Date.now() - t0))), seed: seed++, free: false });
     if (cmpEv(L.e, E) > 0 && siraTutar(L.plan, cur, st, cx)) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
   }
   /* Arama serbest işi kilitli ardılının ötesine taşımış olabilir; son plan aynı ölçüyle bir kez daha bakılır. */
   cur = tutulamayaniOnar(cur, st, cx);
-  return { plan: { ...planKaydi(cur, st, ref), ilk, dataVer: S.dataVer } };
+  return { cur, st, cx, ref, ilk };
 }
 
 /* ---------- önizlemeli hamleler (2129-1 b; sayfanın c-masa hamleDene, hamleKur, oneAlAdaylari) ----------

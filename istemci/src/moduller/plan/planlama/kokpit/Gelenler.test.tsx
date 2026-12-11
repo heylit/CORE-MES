@@ -125,6 +125,7 @@ describe('Kokpit gelen değişiklikler (3532)', () => {
     expect(sonuc.textContent).toContain('1 iş kaydı');
     expect(sonuc.textContent).toContain('+3 sa');
     expect(sonuc.textContent).toContain('ortak çalışma planına yazıldı, canlıya değil');
+    expect(sonuc.querySelector('[data-yeni-emir]')).toBeNull();
     expect(document.querySelector('[data-eski-is="3.10"]')?.textContent).toMatch(/eski$/);
     expect(document.querySelector('[data-eski-is="2.40"]')).toBeNull();
     const cubuk = document.querySelector('[data-is="3.10"]')!;
@@ -144,6 +145,18 @@ describe('Kokpit gelen değişiklikler (3532)', () => {
     expect(screen.queryByRole('group', { name: 'Güncellemenin sonucu' })).toBeNull();
     expect(document.querySelector('[data-eski-is]')).toBeNull();
     expect(komut.geriAl).not.toHaveBeenCalled();
+  });
+
+  // 4402: güncellemeden önce planda izi olmayan emir yeni emirdir; sonuç çubuğu yerleşen ve yerleşemeyen yeni emirleri sayar.
+  it('Planı güncelle: yeni emir planda yerleşince sonuç çubuğu "Yeni emir: 1 yerleşti, 0 yerleşemedi" der', async () => {
+    const tam = ornekCalisma();
+    const plan = tam.plan as unknown as { ops: Ops; J?: Record<string, unknown>; fail?: string[] };
+    const J = plan.J ? Object.fromEntries(Object.entries(plan.J).filter(([id]) => id !== '3')) : undefined;
+    const ilk = { ...tam, plan: { ...tam.plan, ops: Object.fromEntries(Object.entries(plan.ops).filter(([, r]) => r.job !== '3')), ...(J ? { J } : {}), fail: [] }, bekleyen: [bekleyen(['3'])] } as Calisma;
+    ac({ ilk, sonra: { ...tam, bekleyen: [] } as Calisma });
+    await guncelle();
+    const sonuc = await screen.findByRole('group', { name: 'Güncellemenin sonucu' });
+    expect(sonuc.querySelector('[data-yeni-emir]')?.textContent).toBe(' · Yeni emir: 1 yerleşti, 0 yerleşemedi');
   });
 
   // Risk R3: Geri al ortak çalışmanın son adımını alır; alınamazsa söyler.

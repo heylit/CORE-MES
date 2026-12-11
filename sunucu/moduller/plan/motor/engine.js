@@ -1082,6 +1082,9 @@ function schedule(st,mode,base,opt={}){
     fin.idx=bv;commit(cx,ctx,fin);U.delete(fin.id);
   }
   for(const id of U){ctx.fail.push(id);const p=(cx.byId[id].pr.find(([q])=>!ctx.P[q])||[])[0];if(p)ctx.neden[id]={kod:'oncul',oncul:p};}
+  /* 4402: adayı (tezgâhı ya da fasoncusu) olmayan adım dağıtıma girmez; yerleşmeyenlere nedeniyle yazılır, yoksa plandan sessizce düşerdi
+     (Kokpit Engeller onu göremezdi). */
+  for(const o of cx.ops)if(!o.c.length&&!ctx.P[o.id]){ctx.fail.push(o.id);ctx.neden[o.id]={kod:'aday'};}
   const fail=[...new Set(ctx.fail)],failNeden={};for(const id of fail)failNeden[id]=ctx.neden[id]||{kod:'zaman'};
   const plan={ops:ctx.P,fail,failNeden,mode,downIds:durusDizini(st).ids};
   /* 3793 (istek 4): otomatik bölmenin bütün payları tek kaynağa düştüyse adım bölünmeden bir kez daha dizilir (st.tekPay kalır: aynı
