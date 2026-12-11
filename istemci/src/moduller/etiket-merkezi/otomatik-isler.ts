@@ -1,9 +1,9 @@
 import type { KayitTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 
 // Olaydan doğan etiket işleri: hangi olayda, hangi ekranda düğme çıkar, hangi etiket, kaç kopya, Basılacaklar'a düşer mi ve olay
-// ekranındaki düğme tek dokunuşla basabilir mi (2916 a). Sunucu hiçbir etiketi kendiliğinden basmaz; kişi düğmeye basar. İstisnalar refakat
-// kartı (4348 a: kartı açan ekran yeni kartı basar) ve malzeme etiketidir (4404: "Etiket bas ve teslim et" teslimin etiketini basar);
-// ikisi de bu cihazın varsayılan yazıcısına gider.
+// ekranındaki düğme tek dokunuşla basabilir mi (2916 a). Sunucu hiçbir etiketi kendiliğinden basmaz; kişi düğmeye basar. İstisna malzeme
+// etiketidir (4404: "Etiket bas ve teslim et" teslimin etiketini bu cihazın varsayılan yazıcısına basar). Refakat kartı 4404 D5'ten beri
+// açılınca basılmaz; yalnız adında "bas" geçen düğme (Dönüştür ve bas, Kart aç ve bas) basar.
 // Liste depodaki düğmelerden çıkarılmıştır (EtiketMerkeziDugmesi ve `/etiket-merkezi?tur=` bağlantıları); yeni düğme eklenince buraya da
 // satır eklenir, test her kayıt türünün listede olduğunu bekler.
 export interface OtomatikIs {
@@ -36,11 +36,12 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
     anahtar: 'malzeme', olay: 'Malzeme kartı', tur: 'malzeme', kopya: '1', basilacaklar: false, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Stok · Malzemeler', yol: '/stok/malzemeler' }, { ad: 'Hızlı işlem', yol: '/stok' }],
   },
-  // 4348 a (2944 kalktı): kartı açan ekran yeni kartı bu cihazın varsayılan yazıcısına kendisi basar; yazıcı yoksa ya da hata verirse
-  // kart Basılacaklar'da kalır. Kart listelerindeki düğme Etiket Merkezi'ni açar (yeniden basım).
+  // 4404 D5: sahada malzeme etiketi dolaşır; refakat kartı açılınca basılmaz, Basılacaklar'da bekler. Yalnız sepetteki "Dönüştür ve bas" ve
+  // toplu "Kart aç ve bas" kişinin isteğiyle bu cihazın yazıcısına basar; kart listelerindeki düğme Etiket Merkezi'ni açar.
   {
-    anahtar: 'refakat', olay: 'Refakat kartı açılınca (emre lot verilince)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'evet',
-    ekranlar: [{ ad: 'Stok · Hazırlık (teslim)', yol: '/stok/hazirlik' }, { ad: 'Okut · Refakat kartına geç, sepet', yol: '/stok' }],
+    anahtar: 'refakat', olay: 'Refakat kartı açılınca (emre lot verilince)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'basilacaklarda',
+    ekranlar: [{ ad: 'Okut · sepet, Dönüştür ve bas', yol: '/stok' }, { ad: 'Okut · sepet, Kart aç ve bas (toplu)', yol: '/stok' }],
+    neden: 'Kart kendiliğinden basılmaz (sahada malzeme etiketi dolaşır); kâğıt gerekirse Basılacaklar\'dan ya da adında "bas" geçen düğmeyle basılır.',
   },
   // 4404: istasyona yolda açılan her teslim malzeme etiketidir; yazıcı yoksa ya da hata verirse Basılacaklar'da kalır.
   {
