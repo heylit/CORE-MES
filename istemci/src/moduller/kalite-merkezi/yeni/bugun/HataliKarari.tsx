@@ -107,19 +107,21 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
           <>
             <p>{secili.uretimEmri.emirNo} Op {secili.isEmri.opNo} ({secili.isEmri.ad}), makine {secili.makine ? makineMetni(secili) : 'bilinmiyor'}: {secili.adet} adet, {secili.hurdaNedeni.ad}. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
             {secili.arsivde && <p className="tc-km1-soluk">Emir arşivde; rework verilemez, hurda, red ya da kabul verin.</p>}
-            <Secim
-              etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={eksikGoster && karar === '' ? 'Karar seçin.' : undefined}
-              onChange={(o) => { kararYaz(o.target.value as Karar | ''); }} secenekler={kararlar(secili)}
-            />
-            <Secim
-              etiket="Ciddiyet" value={ciddiyet} required bosSecenek="Seçiniz" hata={eksikGoster && ciddiyet === '' ? 'Ciddiyet seçin.' : undefined}
-              onChange={(o) => { ciddiyetYaz(o.target.value as Ciddiyet | ''); }}
-              secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))}
-            />
-            <CokSatir
-              etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={not} maxLength={500} required={karar === 'sartli_kabul'}
-              onChange={(o) => { notYaz(o.target.value); }}
-            />
+            <div className="tc-km1-alanlar">
+              <Secim
+                etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={eksikGoster && karar === '' ? 'Karar seçin.' : undefined}
+                onChange={(o) => { kararYaz(o.target.value as Karar | ''); }} secenekler={kararlar(secili)}
+              />
+              <Secim
+                etiket="Ciddiyet" value={ciddiyet} required bosSecenek="Seçiniz" hata={eksikGoster && ciddiyet === '' ? 'Ciddiyet seçin.' : undefined}
+                onChange={(o) => { ciddiyetYaz(o.target.value as Ciddiyet | ''); }}
+                secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))}
+              />
+              <CokSatir
+                etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={not} maxLength={500} required={karar === 'sartli_kabul'}
+                onChange={(o) => { notYaz(o.target.value); }}
+              />
+            </div>
           </>
         )}
       </OnayPenceresi>
