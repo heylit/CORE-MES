@@ -36,7 +36,8 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
   const td = await sayimOkumasi(() => oku(db, cihazAdi, simdi));
   const smartes = (await smartesKodlari(db)).has(cihazAdi.toLowerCase());
   const eski = eskiMi(ok.okundu, simdi, await aralikSaniye(db));
-  const durus = (ok.durum === 'bekliyor' || ok.durum === 'alarm') && !eski && !smartes && td !== null && td.is !== null && !td.is.durdu
+  // CORE'da durmuş işte de döner: makine verisiyle nedensiz durmuş terminal nedeni şeritten ekler (noteStop); nedenli duruşta terminal sormaz.
+  const durus = (ok.durum === 'bekliyor' || ok.durum === 'alarm') && !eski && !smartes && td !== null && td.is !== null
     ? await durusSuresi(db, cihazAdi, simdi)
     : null;
   const onayAcik = td !== null && td.is !== null && !td.is.durdu && (td.kip === 'onayla' || (td.kip === 'dogrudan' && ONAYA_ACIK.includes(td.bekleme)));

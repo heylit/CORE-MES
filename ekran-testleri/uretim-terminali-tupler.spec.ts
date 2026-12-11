@@ -453,4 +453,37 @@ test.describe('tezgâh şeridi (4399)', () => {
     await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible();
     await bekleyeniGonder(page);
   });
+
+  // 4398: makine verisiyle nedensiz durmuş terminal (Arkon "Makine durdu · nedeni seç"): şeritteki Onayla yeni duruş açmaz, nedeni ekler (noteStop).
+  test('makine verisiyle nedensiz durmuş işte "Onayla" yalnız nedeni ekler; soru kalkar', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düzenden bağımsız');
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    await kur(page, true);
+    await isCalisiyor(page, 12);
+    const olaylar: { state?: string; reason?: string | null }[] = [];
+    await page.route('**/api/arkon/kayitlar/events/ekle', async (r) => {
+      olaylar.push(...(r.request().postDataJSON() as { satirlar: typeof olaylar }).satirlar);
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
+    });
+    let durdur = false;
+    await page.route(/\/api\/arkon\/iletiler(\?.*)?$/, (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const ileti = durdur ? [{ type: 'mc', st: 'ORN-TORNA-1', kind: 'state', state: 'stopped' }] : [];
+      durdur = false;
+      return r.fulfill({ json: { son: 1, iletiler: ileti } });
+    });
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: DURAN }));
+    await ac('/uretim-terminali');
+    const serit = page.getByRole('region', { name: 'Üretim Terminali' }).locator('section[aria-label="Tezgâh"]');
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible({ timeout: 15_000 });
+    durdur = true;
+    // Makine verisinin duruşu sunucuda zaten kayıtlıdır (src auto): terminal olay yazmaz, neden penceresini açar.
+    await expect(page.getByRole('dialog', { name: 'Neden durdu?' })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('dialog', { name: 'Neden durdu?' }).getByRole('button', { name: 'Vazgeç' }).click();
+    await serit.getByRole('button', { name: 'Onayla' }).click();
+    await expect.poll(() => olaylar.filter((x) => x.state === 'stopped').map((x) => x.reason ?? null), { timeout: 10_000 }).toEqual(['D-02']);
+    await expect(page.getByText('Duruş nedeni kaydedildi', { exact: false })).toBeVisible();
+    await expect(serit.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
+    await bekleyeniGonder(page);
+  });
 });
