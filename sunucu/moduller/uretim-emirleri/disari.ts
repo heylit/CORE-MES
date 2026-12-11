@@ -234,6 +234,21 @@ export async function emirMalzemeleri(db: Db, idler: readonly number[]): Promise
   return new Map((await ustEmirlerBul(db, tekil)).map((r) => [r.id, { malzemeNo: r.malzemeNo, ustEmirId: r.ustEmirId }]));
 }
 
+// 4389: sevkiyat üst kaydı (partilere dağıtılmış, kendisi üretmeyen ana emir) aday yapmaz, serbest bırakmayı partilerine yönlendirir.
+// Verilenlerden üst kayıt olanlar ve her birinin açık doğrudan partileri (üstüne katılacak kol sayılmaz); üst kayıt olmayan haritada yoktur.
+export async function ustKayitPartileri(db: Db, idler: readonly number[]): Promise<Map<number, number[]>> {
+  const tekil = [...new Set(idler)];
+  if (tekil.length === 0) return new Map();
+  const ustler = (await ustEmirlerBul(db, tekil)).filter((e) => e.ustKayit).map((e) => e.id);
+  if (ustler.length === 0) return new Map();
+  const sonuc = new Map<number, number[]>(ustler.map((id) => [id, []]));
+  for (const p of await ustPartileriGetir(db, ustler)) {
+    if (p.birlesmeOpNo !== null || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(p.durum)) continue;
+    sonuc.get(p.ustEmirId)?.push(p.id);
+  }
+  return sonuc;
+}
+
 // Değişiklik yönetimi konfigürasyonu (3827): parçanın son kök emirleri ve emre sabitlenen revizyonlar; yetki denetlemez, çağıran korur.
 export type { KonfigurasyonEmriSatiri } from './sorgular.ts';
 export const malzemeninSonEmirleri = (db: Db, malzemeNo: number, sinir: number): ReturnType<typeof malzemeninSonEmirleriGetir> =>
@@ -270,6 +285,7 @@ export async function siparisSatirlarininGelirEmirleri(db: Db, satirIdleri: read
   return sonuc;
 }
 import { satirlarinGelirEmirleri as satirlarinGelirEmirleriOku } from './sorgular.ts';
+import { altPartilerGetir as ustPartileriGetir } from './sorgular.ts';
 
 // Plan katkı payı (1379 a): emrin bütün iş emirleri, durumu ve kaynağı ne olursa olsun (bitmiş ve fason dahil), sıra düzeniyle.
 // İş emri olmayan emir haritada yoktur.

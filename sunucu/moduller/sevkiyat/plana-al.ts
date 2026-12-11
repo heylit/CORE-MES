@@ -49,7 +49,8 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
     // Serbest bırakılmış (sevke gönderilmiş) kalem yeniden bırakılmaz; yalnız işe çevrilir.
     if (k.serbestZamani !== null) birakilmis.push(k.id); else birakilacak.push(a);
   }
-  const yeni = birakilacak.length === 0 ? [] : await serbestBirak(db, yazan, { anahtarlar: birakilacak, tasima: 'biz', erkenGerekce: govde.erkenGerekce ?? null });
+  const birakis = birakilacak.length === 0 ? { kalemIdleri: [], uyarilar: [] } : await serbestBirak(db, yazan, { anahtarlar: birakilacak, tasima: 'biz', erkenGerekce: govde.erkenGerekce ?? null });
+  const yeni = birakis.kalemIdleri;
 
   const liste = new Map((await bekleyenleriListele(db)).map((b) => [b.id, b]));
   const isIdleri: number[] = [];
@@ -66,6 +67,6 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
     iseGiren.push(id);
   }
   // 4370 madde 5: fazla sevk uyarısı; kayıt durmaz.
-  const uyarilar = await fazlaSevkUyarilari(db, iseGiren);
+  const uyarilar = [...birakis.uyarilar, ...await fazlaSevkUyarilari(db, iseGiren)];
   return uyarilar.length > 0 ? { isIdleri, noktasiz, uyarilar } : { isIdleri, noktasiz };
 }

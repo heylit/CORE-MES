@@ -111,9 +111,10 @@ export function TumIsler() {
   const hata = (h: unknown, yedek: string) => bildir('hata', hataIletisi(h, yedek));
   const serbestBirak = (anahtarlar: string[], tasima: Tasima, erkenGerekce: string | null = null, sonra?: () => void) => {
     komut.mutate({ tur: 'serbest-birak', govde: { anahtarlar, tasima, erkenGerekce } }, {
-      onSuccess: () => {
+      onSuccess: (c) => {
         const n = anahtarlar.length;
         bildir('tamam', tasima === 'firma' ? `${n} kalem: sevk yok; depo hareketi bekliyor.` : `${n} kalem sevke gönderildi.`);
+        for (const u of ('uyarilar' in c ? c.uyarilar : undefined) ?? []) bildir('uyari', u);
         setSecili(new Set()); sonra?.();
       },
       onError: (h) => hata(h, 'Sevke gönderilemedi'),

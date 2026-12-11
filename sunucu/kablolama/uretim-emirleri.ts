@@ -46,6 +46,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason tamamlandı -> kalite merkezi GKK adımı', uretimEmirleri.fasonTamamlandiDinle, kaliteMerkezi.fasonTamamlandiYansit),
     bag('rota operasyon kodu -> plan iş emri satırı', uretimEmirleri.operasyonKoduCozucusu, isEmriOperasyonKodlari),
     bag('emir bitti -> sevkiyat', uretimEmirleri.emirBittiDinle, sevkiyat.emirBittiYansit),
+    // 4389: dağıtılan emrin serbest bırakılmış ürün kalemi partilere aynı işlemde geçer (stok dinleyicisinden bağımsız).
+    bag('emir partilere dağıtıldı -> sevkiyat', uretimEmirleri.emirDagitildiDinle, sevkiyat.emirDagitildiYansit),
     bag('emir bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.emirBittiDinle, rotaEmirBittiYansit),
     bag('adım bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.adimBittiDinle, rotaAdimBittiYansit),
     bag('iş emri kopyalandı -> rota şartname sabiti', uretimEmirleri.isEmriKopyalandiDinle, isEmriKopyalandiYansit),

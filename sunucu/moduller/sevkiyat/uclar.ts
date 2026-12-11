@@ -102,7 +102,10 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({ yontem: 'GET', yol: '/sevkiyat/hafta', yetki: 'sevkiyat.oku', sorgu: haftaSorgusu, cevap: haftaCevabi, isle: ({ db, sorgu }) => hafta(db, sorgu.baslangic) }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/tum-isler/serbest-birak', yetki: { biri: SERBEST_BIRAKMA_ISLEMLERI }, tekrarKorumali: true, govde: serbestBirakGovdesi, cevap: serbestBirakCevabi,
-      isle: async ({ db, govde, kullanici }) => ({ kalemIdleri: await tumIsler.serbestBirak(db, yazan(kullanici), govde) }),
+      isle: async ({ db, govde, kullanici }) => {
+        const { kalemIdleri, uyarilar } = await tumIsler.serbestBirak(db, yazan(kullanici), govde);
+        return uyarilar.length > 0 ? { kalemIdleri, uyarilar } : { kalemIdleri };
+      },
     }),
     // 4316: Plana alınacak kalemi tek komutla güne iş yapar (serbest bırak + işe çevir); hazır olmayanda erken çıkış kuralı aynen.
     uc({
