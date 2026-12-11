@@ -361,6 +361,24 @@ describe('ufuk', () => {
     expect(geriZamanla(cal, gunsuz, 10, 14 * 24, 1, tezOf, fs, {}).adim[0]?.a).toBe(14 * 24 - (7 + 7 / 2 / 2) * 24);
   });
 
+  it('4381 a: plan dışı siparişte günü olmayan fason adımı ayardaki fason gününü kullanır; hemen çıkan hatta çıkış beklemesi eklenmez', () => {
+    const bas = (ayar: number) => {
+      const c = calisma({
+        urunler: [{ id: 'U5', rota: [{ k: '10', fason: 'F1' }] }], fasoncular: [{ id: 'F1', sureGun: 30, cikisGunleri: ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'] }],
+        siparisler: [{ id: 'S5', urun: 'U5', adet: 10, termin: '2026-12-15' }],
+      }, { plan: { dataVer: 3, ops: {} } });
+      (c.w as Record<string, unknown>)['fasonGun'] = ayar;
+      const v = ufukVerisi(c, zaman(c), false);
+      return v?.kaba.find((k) => k.s.id === 'S5')?.r.adim[0]?.a ?? NaN;
+    };
+    expect(bas(5) - bas(9)).toBe(4 * 24);
+    const c = calisma();
+    const cal = ufukTakvimi(c.D, zaman(c));
+    const hat = { '~S9.10': { id: '~S9.10', hemen: true, sureGun: 4, cikisGunleri: ['pzt'] } };
+    const r = geriZamanla(cal, { id: 'U9', rota: [{ k: '10', fason: '~S9.10' }] }, 10, 14 * 24, 1, {}, hat, {}, 9);
+    expect(r.adim[0]?.a).toBe(14 * 24 - 4 * 24);
+  });
+
   it('malzeme: stok önce, sonra açık sipariş öne çekilir, kalanı yeni alım; en geç talep ihtiyaç − muayene − tedarik', () => {
     const c = calisma({ satinalma: [{ kod: 'M1', miktar: 100, gelis: '2026-10-30', tedarikci: 'TD1' }], tedarikciler: [{ id: 'TD1', ortGecikmeGun: 2 }] });
     const z = zaman(c);
