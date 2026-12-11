@@ -740,22 +740,22 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
       assert.deepEqual(siralar(p.ops, eski), siralar(eski, eski));
     });
 
-    test('PD-4402-4: yerleşemeyen yeni emir yerleşmeyenlerde durur ya da adayı olmadığı motorun derlemesinde görünür (Engeller)', async () => {
+    test('PD-4402-4: yerleşemeyen yeni emir yerleşmeyenlerde nedeniyle durur; adayı olmayan adım da (sessizce düşmez)', async () => {
       const c = planliCalisma();
       // Ürün 52'nin ilk adımı tezgâhı olmayan istasyonda (aday yok), ikincisi tornada: ikinci adım öncülü yüzünden yerleşmez.
       const k = { ...yeniyle, items: [...yeniyle.items, { id: '52', code: 'MM-3', name: 'Ornek govde', type: 'mamul' }],
         routes: { ...yeniyle.routes, 52: { base: null, steps: [adim('52', 10, '30', 30, 0), adim('52', 20, '10', 30, 0)] } },
         orders: [...yeniyle.orders, { ...yeniEmir, id: 'O8', no: 'E-8', itemId: '52' }] };
       const kaynak = { ...BUYUK_KAYNAK, durum: { ...BUYUK_KAYNAK.durum, stations: [...BUYUK_KAYNAK.durum.stations, { id: '30', code: 'TAS', name: 'Taslama', wcId: '1', eff: 100, opPer: 1, count: 1, aktif: true }] } };
-      const u = sonuc(await degerlendirmeYap({ calisma: c, kayit: rotaDegisti(k), kaynak, bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler: ['*'] } }, AN));
-      if (u.tur !== 'plan-uygula') return assert.fail(u.tur);
-      const p = u.plan as { ops: Record<string, Is>; fail: string[] };
-      assert.equal(yeriOf(p.ops, 'O9').length, 2);
-      const gg = planGirdisi({ calisma: c, kayit: rotaDegisti(k), kaynak, bugun: '2026-10-19' });
-      const m = motorYukle(); const cx = m.compile(m.stHazirla(gg!.st)) as { jobs: Record<string, { ops: { id: string; c: unknown[] }[] } | undefined> };
-      assert.deepEqual(JSON.parse(JSON.stringify(cx.jobs['O8']?.ops.map((o) => [o.id, o.c.length]))), [['O8.10', 0], ['O8.20', 1]], 'adaysız adım derlemede, Kokpit Engeller onu söyler');
-      assert.deepEqual(yeriOf(p.ops, 'O8'), []);
-      assert.deepEqual(p.fail.filter((id) => id.startsWith('O8.')), ['O8.20']);
+      for (const isler of [['*'], ['O8', 'O9']]) {
+        const u = sonuc(await degerlendirmeYap({ calisma: c, kayit: rotaDegisti(k), kaynak, bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler } }, AN));
+        if (u.tur !== 'plan-uygula') return assert.fail(u.tur);
+        const p = u.plan as { ops: Record<string, Is>; fail: string[]; failNeden: Record<string, { kod: string; oncul?: string }> };
+        assert.equal(yeriOf(p.ops, 'O9').length, 2, isler.join());
+        assert.deepEqual(yeriOf(p.ops, 'O8'), []);
+        assert.deepEqual(p.fail.filter((id) => id.startsWith('O8.')).sort(), ['O8.10', 'O8.20']);
+        assert.deepEqual([p.failNeden['O8.10']?.kod, p.failNeden['O8.20']?.kod, p.failNeden['O8.20']?.oncul], ['aday', 'oncul', 'O8.10']);
+      }
     });
 
     // Risk 4402 k1: rota değişikliği adımların istasyonunu değiştirip yeni öncül bağı getirince sabit sıra iki tezgâh arasında çapraz
