@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ELLE_BITMIS_ADIM, ELLE_BOS, ELLE_FASON, ELLE_HURDA_NEDENI, ELLE_ISTASYONSUZ, ELLE_NEDEN_FAZLA, ELLE_SURE_UZUN, ELLE_ZAMAN_ESKI,
-  ELLE_ZAMAN_ILERI, ELLE_ZAMAN_SIRASI, elleAdetIhlali, elleAdimIhlali, elleGirenAsimi, elleZamanlari,
+  ELLE_ZAMAN_ILERI, ELLE_ZAMAN_SIRASI, elleAdetIhlali, elleAdimIhlali, elleAsimIletisi, elleGirenAsimi, elleZamanlari,
   DUZELT_DUZELTME, DUZELT_EMIR, DUZELT_GECMIS, DUZELT_KALITE, DUZELT_KAYNAKSIZ, DUZELT_SMARTES, DUZELT_SONRAKI, DUZELT_TUR, DUZELT_YETKI,
   elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
@@ -86,4 +86,11 @@ test('düzelt yetkisi: terminal satırı sayım düzeltme ister, elle satırı i
   assert.equal(sonrakiAsimIhlali(new Map([[1, 2]]), new Map([[1, 2]])), null, 'eski veride var olan aşım düzeltmeyi durdurmaz');
   assert.equal(sonrakiAsimIhlali(new Map([[1, 2]]), new Map([[1, 3]])), DUZELT_SONRAKI);
   assert.equal(sonrakiAsimIhlali(new Map(), new Map([[1, 1]])), DUZELT_SONRAKI);
+});
+
+test('4394 madde 3: adıma hiç parça girmemişse ileti önceki adımı söyler; parça girmişse aşım iletisi', () => {
+  assert.equal(elleAsimIletisi(0, 0, 20), 'Önceki adım (OP 20) henüz parça vermedi; önce onu girin.');
+  assert.equal(elleAsimIletisi(0, 0, null), 'Önceki adım henüz parça vermedi; önce onu girin.');
+  assert.equal(elleAsimIletisi(30, 10, 20), elleGirenAsimi(20));
+  assert.equal(elleAsimIletisi(30, 30, 20), elleGirenAsimi(0));
 });

@@ -38,16 +38,20 @@ export type ElleEngelleriAyrintisi = z.output<typeof elleEngelleriAyrintisi>;
 
 export const elleHareketCevabi = z.object({ hareketId: z.number().int(), uyari: z.string().nullable() });
 
+// 4394: emrin adedi (partide partinin) ve sipariş satırı (yalnız sipariş okuyabilene; siparişsiz emirde ve yetkisizde null; miktar sipariş biriminde);
+// adımın girenı (elle girişin aşım sınırı) ve girileni (sağlam + karar bekleyen + hurda). Kalan = giren - girilen.
 // Tablodaki taslak satırın seçenekleri, giriş yetkisiyle tek okumada: açık emirler ve yalnız elle girilebilir adımları (başlamamış,
 // istasyonlu, fason olmayan) ve makineleri, etkin kişiler (üreten) ve etkin hurda nedenleri. Kişi ve neden listesi için ayrı okuma yetkisi istenmez.
 export const elleHareketSecenekleriCevabi = z.object({
   emirler: z.array(z.object({
-    id: KIMLIK, no: z.string(), parca: z.string().nullable(),
+    id: KIMLIK, no: z.string(), parca: z.string().nullable(), adet: z.number().int(),
+    siparis: z.object({ no: z.string(), satirNo: z.number().int(), adet: z.string() }).nullable(),
     // makineler: adımın istasyonundaki etkin makineler, kodlarıyla (aynı adlı makineler kodla ayrılır, 4278); makineId adımın atanmış
     // makinesi (yoksa null, sunucu seçer).
     // operatorIdleri: operatorler listesinden adımın istasyonunun iş merkezinde çalışabilenler (kişi iş merkezi kısıtı, 4270).
     adimlar: z.array(z.object({
       id: KIMLIK, opNo: z.number().int(), ad: z.string(), makineId: KIMLIK.nullable(), makineler: z.array(adli.extend({ kod: z.string() })), operatorIdleri: z.array(KIMLIK),
+      giren: z.number().int(), girilen: z.number().int(),
     })),
   })),
   // operatorler: üretim yapan kişiler (Arkon operatörü); 4270.

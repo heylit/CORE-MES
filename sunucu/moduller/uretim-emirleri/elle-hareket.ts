@@ -9,10 +9,11 @@ import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliI
 import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
-  elleAdimIhlali, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleGirenAsimi, elleZamanlari, sonrakiAsimIhlali,
+  elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
-import { adimaGiren, adimliListe, dalBasiAdedi } from './is-emri-servis.ts';
+import { adimaGiren, adimliListe, dalBasiAdedi, oncekiAdim } from './is-emri-servis.ts';
+import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -61,7 +62,7 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
   const giren = (await adimaGiren(db, id, hepsi, adim)) ?? dalBasiAdedi(e.adet, adim);
   const once = adimTuketimi((await s.adimSayaclariGetir(db, [adim.id]))[0]);
   // Aşım, başlatmanın kendi reddinden (kaynak, kapsam, yetkinlik) sonra söylenir: asıl engel önce görünsün.
-  const asim = once + g.saglam + g.hurda > giren ? elleGirenAsimi(giren - once) : null;
+  const asim = once + g.saglam + g.hurda > giren ? elleAsimIletisi(giren, once, oncekiAdim(hepsi, adim)?.opNo ?? null) : null;
 
   const sayimAni = iso(zaman.sayim);
   const baslamaAni = iso(zaman.baslama);
@@ -133,7 +134,10 @@ async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
 }
 
 // Açık (planlı ya da başlamış) emirler açık liste kuralıyla (kişiye göre süzülmez; kapsam girişte denetlenir); girilebilir adımı olmayan emir listede yoktur.
-export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenekleri> {
+// 4394 madde 1-2: emir adedi ve sipariş satırı (no, sıra, miktar; fiyat yok) emirle, giren/girilen adımla gelir. Sipariş yalnız siparişi
+// okuyabilene (Kokpit sipariş bağı gibi; Risk k1); giren elle girişin aşım sınırıyla aynı hesaptır (adimaGiren, dal başında dalBasiAdedi; Risk k3).
+export const elleSiparisOkurMu = (kullanici: Kullanici): boolean => islemVarMi(kullanici, 'siparisler.oku');
+export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promise<ElleHareketSecenekleri> {
   const acikHam = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
   // 4282: üst kayda elle üretim girilmez; seçeneklerde yalnız partileri görünür.
   const ustKayitlar = new Set((await s.ustEmirlerBul(db, acikHam.map((e) => e.id))).filter((e) => e.ustKayit).map((e) => e.id));
@@ -150,12 +154,25 @@ export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenek
     const isMerkeziId = (await istasyonGetir(db, id))?.isMerkeziId ?? null;
     istasyonOperatorleri.set(id, adimUretenleri(operatorler, isMerkeziId, (k, m) => isMerkeziIzinliMi(izinler.get(k) ?? null, m)));
   }
+  const sayaclar = new Map((await s.adimSayaclariGetir(db, uygun.map((a) => a.id))).map((x) => [x.isEmriId, x]));
+  const adetler = new Map<number, { giren: number; girilen: number }>();
+  for (const a of uygun) {
+    const e = acik.find((x) => x.id === a.uretimEmriId)!;
+    const giren = (await adimaGiren(db, e.id, adimlar.filter((x) => x.uretimEmriId === e.id), a)) ?? dalBasiAdedi(e.adet, a);
+    adetler.set(a.id, { giren, girilen: adimTuketimi(sayaclar.get(a.id)) });
+  }
+  const siparisli = siparisOkur
+    ? await siparisSatiriOzetleri(db, acik.flatMap((e) => (e.siparisSatiriId == null ? [] : [e.siparisSatiriId])))
+    : null;
   const emirler = acik.flatMap((e) => {
     const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
       id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
       operatorIdleri: (a.istasyonId === null ? undefined : istasyonOperatorleri.get(a.istasyonId)) ?? adimUretenleri(operatorler, null, () => true),
+      ...adetler.get(a.id)!,
     }));
-    return girilebilir.length === 0 ? [] : [{ id: e.id, no: e.emirNo, parca: e.urun.ad, adimlar: girilebilir }];
+    const satir = siparisli === null || e.siparisSatiriId == null ? undefined : siparisli.get(e.siparisSatiriId);
+    const siparis = satir === undefined ? null : { no: satir.siparisNo, satirNo: satir.sira, adet: satir.miktar };
+    return girilebilir.length === 0 ? [] : [{ id: e.id, no: e.emirNo, parca: e.urun.ad, adet: e.adet, siparis, adimlar: girilebilir }];
   });
   const hurdaNedenleri = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).map((n) => ({ id: n.id, ad: n.ad }));
   return { emirler, operatorler, hurdaNedenleri };

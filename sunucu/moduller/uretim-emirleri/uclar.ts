@@ -23,7 +23,7 @@ import { ogrenilenUclari } from './ogrenilenler/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
-import { elleDuzelt, elleDuzeltmeBilgisi, elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
+import { elleDuzelt, elleDuzeltmeBilgisi, elleHareketGir, elleHareketSecenekleri, elleSiparisOkurMu } from './elle-hareket.ts';
 import {
   elleDuzeltmeBilgisiCevabi, elleDuzeltmeGovdesi, elleDuzeltmeParametresi, elleHareketCevabi, elleHareketGovdesi, elleHareketSecenekleriCevabi,
 } from '#paylasilan/sozlesme/elle-hareket.ts';
@@ -1000,7 +1000,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/elle-hareket/secenekler',
     yetki: 'uretim-emirleri.uretim-ekle',
     cevap: elleHareketSecenekleriCevabi,
-    isle: ({ db }) => elleHareketSecenekleri(db),
+    isle: ({ db, kullanici }) => elleHareketSecenekleri(db, elleSiparisOkurMu(kullanici)),
   }),
   uc({
     yontem: 'POST',
