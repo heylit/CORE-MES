@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MakineSeridiCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { TezgahSeridi } from './TezgahSeridi.tsx';
@@ -10,13 +10,17 @@ function ac(cevap: MakineSeridiCevabi, makineKodu: string | null = 'ORN-M-1') {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (a: string) => { istekler.push(a); return new Response(JSON.stringify(cevap), { status: 200 }); }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><TezgahSeridi makineKodu={makineKodu} /></QueryClientProvider>);
+  // Kardeş öğe terminalin geri kalanını temsil eder: şerit çizimde hata atarsa ağaçla birlikte o da düşer.
+  render(<QueryClientProvider client={istemci}><p>ORN kardeş</p><TezgahSeridi makineKodu={makineKodu} /></QueryClientProvider>);
   // Cevap işlenip bileşen yeniden çizildikten sonra bakılır (yalnız istek gitti diye değil).
-  const cizildi = () => waitFor(() => expect(istemci.getQueryState(['tezgah-seridi', makineKodu])?.status).toBe('success'));
+  const cizildi = async () => {
+    await waitFor(() => expect(istemci.getQueryState(['tezgah-seridi', makineKodu])?.status).toBe('success'));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+  };
   return { istekler, cizildi };
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Üretim Terminali tezgâh şeridi (kart 4399 D1 iskelet)', () => {
   it('eşlenmemiş makinede şerit yok; istek makine koduyla gider', async () => {
@@ -26,9 +30,12 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399 D1 iskelet)', () => {
     expect(document.querySelector('.tc-tezgah-seridi')).toBeNull();
   });
   it('eşli ama durum bilinmiyorsa şerit yok (terminal bugünkü gibi)', async () => {
+    const hata = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { cizildi } = ac({ esli: true, cihazAdi: 'ORN-T01', ...BOS });
     await cizildi();
     expect(document.querySelector('.tc-tezgah-seridi')).toBeNull();
+    expect(screen.getByText('ORN kardeş')).toBeTruthy();
+    expect(hata).not.toHaveBeenCalled();
   });
   it('durum gelince şerit adıyla görünür', async () => {
     ac({ esli: true, cihazAdi: 'ORN-T01', ...BOS, durum: 'calisiyor' });
