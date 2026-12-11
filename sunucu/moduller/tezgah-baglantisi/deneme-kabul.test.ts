@@ -191,6 +191,15 @@ describe('Durum çizgisi, duruş sınıfı ve geçiş ölçütü sınırları (k
     assert.deepEqual(d.adaylar.map((a) => [a.sinif, a.metin]), [['ariza', 'ORN eksen hatası']]);
   });
 
+  test('4397: işlerken açılıp kapanan alarm duruş açmaz, sonraki duruşu arıza yapmaz; çalışma süresi düşmez', () => {
+    const ornekler = [{ zaman: t('07:00:00'), durum: 'calisiyor' }, { zaman: t('08:00:00'), durum: 'bekliyor' }, { zaman: t('08:20:00'), durum: 'calisiyor' }];
+    const cizgi = durumCizgisi(ornekler, { bas: t('07:00:00'), bit: t('09:00:00') }, null);
+    assert.deepEqual(cizgi.map((p) => p.hal), ['calisiyor', 'bekliyor', 'calisiyor']);
+    const d = duruslar(cizgi, 5, [is({ ilkParcaOnayi: t('06:30:00') })], [{ bas: t('07:30:00'), bit: t('07:40:00'), kod: null, metin: 'ORN ileti' }], pencere.bit);
+    assert.deepEqual(d.adaylar.map((a) => a.sinif), ['neden-sorulacak']);
+    assert.equal(d.toplamSaniye, 20 * 60);
+  });
+
   test('ilk parça onayından önce ya da onay yokken duruş ölçümdür; onaydan sonra neden sorulur; iş yoksa iş yok', () => {
     const cizgi = [
       { bas: t('07:00:00'), bit: t('07:20:00'), hal: 'bekliyor' as const }, { bas: t('09:00:00'), bit: t('09:20:00'), hal: 'bekliyor' as const },

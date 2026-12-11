@@ -51,7 +51,7 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     assert.equal(iki.calisma, null);
   });
 
-  test('durum: hata koşulu alarmdır; bekleyen ve tanınmayan çalışma hali ayrılır; MTConnect olmayan kök null döner', () => {
+  test('durum: hata koşulu dururken alarmdır, işlerken değildir (4397); bekleyen ve tanınmayan çalışma hali ayrılır; MTConnect olmayan kök null döner', () => {
     const o = (t: Parameters<typeof currentMetni>[0][number]) => ozetle(akislariOku(xmlAyristir(currentMetni([t])))?.[0]?.ogeler ?? []);
     const alarm = o({ ad: 'ORN-T05', calisma: 'STOPPED', kosullar: [['LOGIC_PROGRAM', 'Normal', ''], ['MOTION_PROGRAM', 'Fault', 'ORN hata']] });
     assert.equal(alarm.durum, 'alarm');
@@ -60,6 +60,12 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     const uyari = o({ ad: 'ORN-T06', calisma: 'ACTIVE', kosullar: [['MOTION_PROGRAM', 'Warning', 'ORN uyari'], ['SYSTEM', 'Unavailable', '']] });
     assert.equal(uyari.durum, 'calisiyor');
     assert.equal(uyari.alarm, null);
+    // 4397: işleyen tezgâhta hata koşulu durumu alarm yapmaz (duruş sayılmaz), metni taşınır; durunca alarmdır.
+    const calisirken = o({ ad: 'ORN-T07', calisma: 'ACTIVE', kosullar: [['SYSTEM', 'Fault', 'ORN ileti']] });
+    assert.equal(calisirken.durum, 'calisiyor');
+    assert.equal(calisirken.alarm, 'SYSTEM: ORN ileti');
+    assert.equal(o({ ad: 'ORN-T08', calisma: 'FEED_HOLD', kosullar: [['SYSTEM', 'Fault', 'ORN ileti']] }).durum, 'alarm');
+    assert.equal(o({ ad: 'ORN-T09', kosullar: [['SYSTEM', 'Fault', 'ORN ileti']] }).durum, 'alarm');
     assert.equal(o({ ad: 'ORN-T', calisma: 'READY' }).durum, 'bekliyor');
     assert.equal(o({ ad: 'ORN-T', calisma: 'ORN-BILINMEYEN' }).durum, 'bilinmiyor');
     assert.equal(o({ ad: 'ORN-T' }).durum, 'bilinmiyor');
@@ -91,6 +97,9 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     assert.deepEqual(farklar(ozet({ sayac: 11 }), s, 1), [], 'eşit sayaç fark değil');
     assert.deepEqual(farklar(ozet({ sayac: 9 }), s, 1), ['sayac'], '+2 fark');
     assert.deepEqual(farklar(ozet({ sayac: 10 }), s), ['sayac'], 'tanımlı fark yokken +1 fark');
+    // 4397 (Risk k1): işleyen ve alarmlı tezgâhta SmartES "alarm" fark değildir; alarmsız işleyen tezgâhta farktır.
+    assert.deepEqual(farklar(ozet({ sayac: 11, alarm: 'SYSTEM: ORN ileti' }), { ...s, durum: 'alarm' }, 1), []);
+    assert.deepEqual(farklar(ozet({ sayac: 11 }), { ...s, durum: 'alarm' }, 1), ['durum']);
     // Sayaç arttığı an bir örnek sapabilir: payın içinde kalır.
     const sapmali = artiBir.map((o, i) => (i === 5 ? { ...o, sayac: o.sayac + 1 } : o));
     assert.equal(tanimliSayacFarki(sayacFarkDagilimi(sapmali, tezgah)), 1);
