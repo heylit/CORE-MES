@@ -1199,6 +1199,23 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
   await tablo.getByRole('button', { name: 'Fason tamamla' }).scrollIntoViewIfNeeded();
   await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason.png') });
+  // 277 px = 360 px'te %130 yazı (bildirimlerden önce): fason satırı kırpılmaz, düğme yazısı kelime ortasından kırılmaz.
+  const ilkOlcu = page.viewportSize()!;
+  if (ilkOlcu.width === 360) {
+    await page.setViewportSize({ width: 277, height: ilkOlcu.height });
+    await ipucuKirpilmaz('Fason: burada sayılmaz.');
+    for (const ad of ['Fasona gönder (30)', 'Fason tamamla']) {
+      const d = tablo.getByRole('button', { name: ad });
+      expect(await d.evaluate((e) => e.scrollWidth - e.clientWidth), `${ad} taşmaz`).toBeLessThanOrEqual(0);
+      // Kelime kırma kapalıyken taşma yoksa yazı yalnız boşluktan sarmıştır.
+      expect(await d.evaluate((e) => { const c = getComputedStyle(e); return [c.overflowWrap, c.wordBreak]; }), `${ad} kelime ortasından kırılmaz`).toEqual(['normal', 'normal']);
+    }
+    await tablo.getByRole('button', { name: 'Fason tamamla' }).scrollIntoViewIfNeeded();
+    await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-277.png') });
+    await sayfaTasmaz(page);
+    await page.setViewportSize(ilkOlcu);
+  }
   await tablo.getByRole('button', { name: 'Fasona gönder (30)' }).click();
   const pencere = page.getByRole('dialog', { name: 'ORN-UE-7 · OP 40 ORN Kaplama: fasona gönder' });
   await expect(pencere.getByRole('textbox', { name: /Gönderilen adet/ })).toHaveValue('30');
@@ -1217,16 +1234,5 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
   await tablo.getByRole('link', { name: 'Kalite Merkezi' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('uretim-akisi-dis-kontrol.png') });
   await sayfaTasmaz(page);
-  // 277 px = 360 px'te %130 yazı: fason satırı da kırpılmaz, düğmeler ekranda.
-  if (page.viewportSize()!.width === 360) {
-    await tablo.getByRole('button', { name: /^Yeni üretim Adım:/ }).press('Enter');
-    await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Enter');
-    await page.setViewportSize({ width: 277, height: page.viewportSize()!.height });
-    await ipucuKirpilmaz('Fason: burada sayılmaz.');
-    await tablo.getByRole('button', { name: 'Fason tamamla' }).scrollIntoViewIfNeeded();
-    await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeInViewport();
-    await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-277.png') });
-    await sayfaTasmaz(page);
-  }
   expect(komutlar.filter(([y]) => y === 'elle')).toEqual([]);
 });
