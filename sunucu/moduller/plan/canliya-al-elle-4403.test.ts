@@ -148,5 +148,11 @@ describe('plan (gerçek PostgreSQL): 4403 canlıya almada elle işareti', () => 
     const i2y = motor.get(i2);
     assert.ok(i2y === undefined || !(i2y.kaynak.tur === 'makine' && i2y.kaynak.id === disari && Date.parse(i2y.baslangic) === canli.get(i2)!.baslangic.getTime()),
       'rota dışındaki tezgâh başka istasyonda: istasyonu değişmiş sayılır, motor yeniden yerleştirir');
+    // Canlıda yerleşimi duran ama planlama bağlamında olmayan iş (emri iptal): canlı okuması onu atlar, okumalar hata vermez.
+    await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1)", [i2]);
+    assert.equal((await canliIzi([i2])).length, 1, 'iptal emrin canlı yerleşimi duruyor');
+    const sonra = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    assert.equal(sonra.yerlesimler.some((x) => x.isEmriId === i2), false);
+    await tamam<PlanlanabilirlikCevabi>(c.planlama, 'GET', '/plan/planlanabilirlik');
   });
 });
