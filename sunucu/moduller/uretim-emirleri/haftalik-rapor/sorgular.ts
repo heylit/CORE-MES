@@ -1,11 +1,19 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ISO, TARIH } from '../sorgular/ortak/sorgular.ts';
 
-// 4318: haftalık raporun okumaları. Emir kök emir başınadır (Risk h4): partiye bölünmüş emrin partileri ayrı sayılmaz, hurdası kök
-// emre toplanır; sağlam adet kök emrin kapanıştaki sağlamıdır (son adımdan). Deneme işaretli kök emir partileriyle raporda yoktur.
-// Parti yeniden bölünebilir (partinin partisi): kök emrin ağacı özyinelemeli toplanır.
+// 4318: haftalık raporun okumaları. Satır "rapor kökü" başınadır: partiye bölünmüş emrin partileri ayrı sayılmaz, hurdası köke
+// toplanır (Risk h4); sağlam adet kökün kapanıştaki sağlamıdır (son adımdan). Parti yeniden bölünebilir: kökün ağacı özyinelemeli toplanır.
+// 4391: dağıtım kaydı (üst kayıt, 4282) iş üretmez, satır olmaz; partilerinin her biri kendi rapor köküdür (telafi kökü kuralı, 4322 Risk
+// x4). Kök: üst kayıt olmayan, üstü olmayan ya da üstü üst kayıt olan emir; ağaç üst kayda inmez. Dağıtımdan önce üst kayıtta sayılan
+// hurda partilere bölünmez (uydurulmaz): üst kayıt kapandığı hafta özetin hurdasına satırsız girer (ustKayitHurdasi; Risk 4391 k2).
+// Deneme işareti emrin ya da herhangi bir atasının üzerindeyse satır yoktur.
 const AGAC = (kok: string): string =>
-  `(WITH RECURSIVE agac(id) AS (SELECT ${kok} UNION SELECT c.id FROM uretim_emri c JOIN agac a ON c.ust_emir_id = a.id) SELECT id FROM agac)`;
+  `(WITH RECURSIVE agac(id) AS (SELECT ${kok} UNION SELECT c.id FROM uretim_emri c JOIN agac a ON c.ust_emir_id = a.id WHERE NOT c.ust_kayit) SELECT id FROM agac)`;
+const RAPOR_KOKU = (e: string): string =>
+  `NOT ${e}.ust_kayit AND (${e}.ust_emir_id IS NULL OR EXISTS (SELECT 1 FROM uretim_emri u WHERE u.id = ${e}.ust_emir_id AND u.ust_kayit))`;
+const DENEME_DEGIL = (e: string, gizli: string): string =>
+  `NOT EXISTS (WITH RECURSIVE ata(id, ust) AS (SELECT ${e}.id, ${e}.ust_emir_id UNION SELECT u.id, u.ust_emir_id FROM uretim_emri u JOIN ata a ON u.id = a.ust)
+                SELECT 1 FROM ata WHERE ata.id = ANY(${gizli}))`;
 
 export interface TamamlananSatiri {
   id: number; emirNo: string; parca: string | null; adet: number; saglam: number | null; hurda: number; termin: string | null; bitis: string;
@@ -19,10 +27,22 @@ export function tamamlananlar(db: Db, bas: Date, son: Date, gizli: readonly numb
               WHERE s.tur = 'hurda' AND s.emir_id IN ${AGAC('e.id')}) AS hurda,
             ${TARIH('e.teslim')} AS termin, ${ISO('e.bitis')} AS bitis
        FROM uretim_emri e
-      WHERE e.durum = 'bitti' AND e.ust_emir_id IS NULL AND e.bitis >= $1 AND e.bitis < $2 AND NOT (e.id = ANY($3::int[]))
+      WHERE e.durum = 'bitti' AND ${RAPOR_KOKU('e')} AND e.bitis >= $1 AND e.bitis < $2 AND ${DENEME_DEGIL('e', '$3::int[]')}
       ORDER BY e.bitis, e.id`,
     [bas, son, [...gizli]],
   );
+}
+
+// 4391: pencerede kapanan (bitti) üst kayıtların kendi üzerinde sayılmış net hurdası (dağıtımdan önceki adımlar); satırların ağacı üst
+// kayda inmediği için iki kez sayılmaz.
+export async function ustKayitHurdasi(db: Db, bas: Date, son: Date, gizli: readonly number[]): Promise<number> {
+  const r = await db.tek<{ hurda: number }>(
+    `SELECT COALESCE(sum(s.adet), 0)::int AS hurda
+       FROM uretim_emri e JOIN uretim_sayimi s ON s.emir_id = e.id AND s.tur = 'hurda'
+      WHERE e.ust_kayit AND e.durum = 'bitti' AND e.bitis >= $1 AND e.bitis < $2 AND ${DENEME_DEGIL('e', '$3::int[]')}`,
+    [bas, son, [...gizli]],
+  );
+  return r?.hurda ?? 0;
 }
 
 // Pencerede biten adımlar (iş emri), istasyon başına; istasyonsuz adım null istasyonla gelir. Deneme süzgeci adımın emrinin kök emrine
@@ -45,14 +65,15 @@ export function bitenAdimlar(db: Db, bas: Date, son: Date, gizli: readonly numbe
 }
 
 export interface GelecekSatiri { id: number; emirNo: string; parca: string | null; termin: string; kalanAdim: number }
-// Termini [basGun, sonGun] aralığında olan açık kök emirler; kalan adım kök emrin ve bütün partilerinin bitmemiş iş emirleri.
+// Termini [basGun, sonGun] aralığında olan açık rapor kökleri; kalan adım kökün ve ağacındaki partilerin bitmemiş iş emirleri (üst kaydın
+// hiç çalışmayacak adımları girmez).
 export function gelecek(db: Db, basGun: string, sonGun: string, gizli: readonly number[]): Promise<GelecekSatiri[]> {
   return db.sorgu<GelecekSatiri>(
     `SELECT e.id, e.emir_no AS "emirNo", NULLIF(btrim(e.parca_ad), '') AS parca, ${TARIH('e.teslim')} AS termin,
             (SELECT count(*)::int FROM uretim_emirleri_is_emri i JOIN uretim_emri k ON k.id = i.uretim_emri_id
               WHERE k.id IN ${AGAC('e.id')} AND k.durum <> 'iptal' AND i.durum <> 'tamam') AS "kalanAdim"
        FROM uretim_emri e
-      WHERE e.durum IN ('planli', 'basladi') AND e.ust_emir_id IS NULL AND e.teslim BETWEEN $1::date AND $2::date AND NOT (e.id = ANY($3::int[]))
+      WHERE e.durum IN ('planli', 'basladi') AND ${RAPOR_KOKU('e')} AND e.teslim BETWEEN $1::date AND $2::date AND ${DENEME_DEGIL('e', '$3::int[]')}
       ORDER BY e.teslim, e.id`,
     [basGun, sonGun, [...gizli]],
   );

@@ -568,7 +568,7 @@ export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id:
 }
 
 // Değişiklik etkisi (1644): malzemenin bitmemiş emirleri. Başladı: emir ya da bir iş emri başladı. Fasonda: bir fason iş emrinde
-// gidenden dönmeyen (sağlam + hurda) adet var.
+// gidenden dönmeyen (sağlam + hurda) adet var. Üst kayıt (4282) sayılmaz, partileri sayılır (4391).
 export interface EtkilenenEmirSatiri {
   id: number; emirNo: string; malzemeNo: number; durum: 'taslak' | 'planli' | 'basladi'; baslangic: string | null; basladi: boolean; fasonda: boolean;
 }
@@ -583,7 +583,7 @@ export function malzemelerinAcikEmirleriGetir(db: Db, malzemeNolari: readonly nu
                GROUP BY i.id
               HAVING sum(f.adet) FILTER (WHERE f.yon = 'gidis') > coalesce(sum(f.adet + f.hurda_adet) FILTER (WHERE f.yon = 'donus'), 0)) AS fasonda
        FROM uretim_emri e
-      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('taslak', 'planli', 'basladi')
+      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.ust_kayit
       ORDER BY e.id`,
     [[...malzemeNolari]],
   );

@@ -2958,6 +2958,13 @@ export async function refakatKarti(db: Db, id: number): Promise<RefakatKartiCeva
   };
 }
 
+// 4391: emrin kendi refakat kartı ucu üst kayıtta (4282) basılmaz: adedi 0'dır, parça partilerle yürür. Stokun refakat partisi kartı
+// (dağıtımdan önce verilen malzeme üst kayıtta kalabilir) bu denetimden geçmez, refakatKarti'ni doğrudan çağırır.
+export async function emirRefakatKarti(db: Db, id: number): Promise<RefakatKartiCevabi> {
+  if ((await s.ustEmirBul(db, id))?.ustKayit === true) throw cakisma(UST_KAYIT_ISLEM);
+  return refakatKarti(db, id);
+}
+
 // Proje maliyeti (197 a) için okuma: çağıranın db'si, yetki çağıran uçta. İstasyon adı istasyonlar modülünden.
 export interface ProjeIsEmri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; istasyonAd: string | null;
