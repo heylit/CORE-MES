@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
@@ -26,6 +26,8 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   const [adet, setAdet] = useState('');
   const [hata, setHata] = useState<string | null>(null);
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
+  // Çift tık: mutasyonun bekleme durumu bir sonraki çizimde gelir; ikinci tık o araya düşerse ikinci istek gitmesin.
+  const gonderiliyor = useRef(false);
   const yol = `/adimli-emirler/${String(emirId)}/is-emirleri/${String(a?.id ?? 0)}`;
   // Sayaçlar seçeneklerle gelir; komuttan sonra seçenekler ve akış listesi yeniden okunur.
   const yenile = () => istemci.invalidateQueries({ queryKey: [...anahtarlar.hepsi, 'uretim-akisi'] });
@@ -39,6 +41,7 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
       void yenile();
     },
     onError: (x) => { setHata(hataIletisi(x, 'Kaydedilemedi; yeniden deneyin.')); },
+    onSettled: () => { gonderiliyor.current = false; },
   });
   const [tamamKimlik, setTamamKimlik] = useState(yeniIstekKimligi);
   const tamamla = useMutation({
@@ -63,16 +66,15 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   return (
     <span className="tc-ua-ipucu tc-ua-ipucu-is">
       <span>Fason: burada sayılmaz. Gönderilebilir {f.gonderilebilir} · gönderilen {f.gonderilen} · dönen {f.donen}</span>
-      {fasonYetkili && (
-        <span className="tc-ua-ipucu-dugmeler">
-          <Dugme simge="truck" disabled={kalan === 0} onClick={() => { setAdet(String(kalan)); setHata(null); setGonderAcik(true); }}>Fasona gönder ({kalan})</Dugme>
-          <Dugme simge="check" disabled={f.gonderilen === 0 || f.donen < f.gonderilen} yukleniyor={tamamla.isPending} onClick={() => { tamamla.mutate(); }}>Fason tamamla</Dugme>
-        </span>
-      )}
+      <span className="tc-ua-ipucu-dugmeler">
+        <Dugme simge="truck" disabled={!fasonYetkili || kalan === 0} onClick={() => { setAdet(String(kalan)); setHata(null); setGonderAcik(true); }}>Fasona gönder ({kalan})</Dugme>
+        <Dugme simge="check" disabled={!fasonYetkili || f.gonderilen === 0 || f.donen < f.gonderilen} yukleniyor={tamamla.isPending} onClick={() => { tamamla.mutate(); }}>Fason tamamla</Dugme>
+      </span>
+      {!fasonYetkili && <span>Fasona gönderme ve fason tamamlama yetkiniz yok.</span>}
       <Pencere acik={gonderAcik} kapat={() => { setGonderAcik(false); }} baslik={`${emirNo} · OP ${String(a.opNo)} ${a.ad}: fasona gönder`} alt={(
         <>
           <Dugme onClick={() => { setGonderAcik(false); }}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="truck" disabled={sayi === null || sayi === 0} yukleniyor={gonder.isPending} onClick={() => { if (sayi !== null) gonder.mutate(sayi); }}>Fasona gönder</Dugme>
+          <Dugme tur="birincil" simge="truck" disabled={sayi === null || sayi === 0} yukleniyor={gonder.isPending} onClick={() => { if (sayi === null || gonderiliyor.current) return; gonderiliyor.current = true; gonder.mutate(sayi); }}>Fasona gönder</Dugme>
         </>
       )}>
         <div className="tc-emir-form">
