@@ -214,6 +214,34 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
     ...(yazabilir ? [{ anahtar: 'sec', baslik: '', csv: false as const, kartRozet: true, hucre: (s: SiraSatiri) => {
       return <label className="tc-pyq-ps-kutu-yer"><input type="checkbox" className="tc-pyq-ps-kutu" checked={secim.has(s.anahtar)} aria-label={`${s.no} seç`} onChange={() => { secKapa(s.anahtar); }} /></label>;
     } }] : []),
+    // Planlamacının okuma sırası (4385 a): hangi iş, ne, kaç adet, ne zaman ve gecikiyor mu, nerede ya da kimde; bağlam (sipariş, proje) sonra; Yön çoğu emirde değişmez, en sonda.
+    { anahtar: 'emir', sirala: true, baslik: 'Sıra ve emir', csv: (s) => `${s.sira ?? '-'} ${s.no}`, hucre: (s) => (
+      <span className="tc-pyq-ps-emir">
+        <span className="tc-pyq-ps-no">{siraHucresi(s)}{s.elle && s.sira !== null && <span className="tc-pyq-ps-elle" title="Elle sırada: termin ve öncelikten önce gelir"><Simge ad="pin" boyut="k" /></span>}</span>
+        <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={s.no}>{ortadanKisalt(s.no)}</b></span>
+        {s.bilgi.takvim && <TakvimCipi t={s.bilgi.takvim} no={s.no} emirId={uretimEmriKimligi(s.emirler[0]!.id)} />}
+      </span>
+    ) },
+    { anahtar: 'malzeme', sirala: true, baslik: 'Malzeme', kartta: true, kartTamSatir: true, csv: (s) => [s.bilgi.kod, s.bilgi.ad].filter(Boolean).join(' '), hucre: (s) => (s.bilgi.kod === null && s.bilgi.ad === null ? null : (
+      <span className="tc-pyq-ps-ad">{s.bilgi.kod !== null && <b className="tc-pyq-mono">{s.bilgi.kod}</b>}{s.bilgi.ad !== null && <small>{s.bilgi.ad}</small>}</span>
+    )) },
+    { anahtar: 'adet', sirala: true, baslik: 'Adet', hizala: 'sag', kartta: true, csv: (s) => (s.adet === null ? '' : String(s.adet)), hucre: (s) => (s.adet === null ? null : s.adet.toLocaleString('tr-TR')) },
+    { anahtar: 'termin', sirala: true, baslik: 'Termin', kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : zaman(s.termin)) },
+    { anahtar: 'durum', sirala: true, baslik: 'Durum', csv: (s) => durumYazisi(s), hucre: (s) => <Rozet ton={TON[s.durum]} gorunum="cizgi">{durumYazisi(s)}</Rozet> },
+    { anahtar: 'bitis', sirala: true, baslik: 'Plan bitiş', kirilmaz: true, kartta: true, csv: (s) => (s.bitis === null ? '' : zaman(s.bitis)), hucre: (s) => (s.bitis === null ? '—' : zaman(s.bitis)) },
+    { anahtar: 'kaynak', sirala: true, baslik: 'Makine / kişi', kartta: true, kartTamSatir: true,
+      csv: (s) => { const a = siradakiAdim(s); return a === null ? '' : kaynakMetni(a); }, hucre: (s) => {
+        const a = siradakiAdim(s);
+        if (a === null) return null;
+        return <KaynakSecici a={a} cok={s.emirler[0]!.adimlar.length > 1} sec={tasi ? (k) => { kaynakSec(m, s.emirler[0]!, a, k, kaynakTasi); } : null} kilitli={taslak === null || mesgul} />;
+      } },
+    { anahtar: 'siparis', sirala: true, baslik: 'Sipariş', bossaGizle: true, kartta: true, csv: (s) => s.siparis?.no ?? '', hucre: (s) => (s.siparis === null || (s.siparis.no === null && s.siparis.musteri === null) ? null : (
+      <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono">{s.siparis.no ?? '—'}</b>{s.siparis.musteri !== null && <small>{s.siparis.musteri}</small>}</span>
+    )) },
+    { anahtar: 'proje', sirala: true, baslik: 'Proje', bossaGizle: true, kartta: true, csv: (s) => s.bilgi.proje?.kod ?? '', hucre: (s) => (s.bilgi.proje === null ? null : <span className="tc-pyq-mono" title={s.bilgi.proje.ad}>{s.bilgi.proje.kod}</span>) },
+    { anahtar: 'sipAdet', sirala: true, baslik: 'Sipariş adedi', bossaGizle: true, hizala: 'sag', kartta: true, csv: (s) => s.bilgi.siparisAdedi ?? '', hucre: (s) => (s.bilgi.siparisAdedi === null ? null : Number(s.bilgi.siparisAdedi).toLocaleString('tr-TR')) },
+    { anahtar: 'ana', sirala: true, baslik: 'Ana emir', bossaGizle: true, kartta: true, csv: (s) => s.bilgi.anaEmir ?? '', hucre: (s) => (s.bilgi.anaEmir === null ? null : <span className="tc-pyq-mono tc-pyq-ps-ana" title={`Partinin bağlı olduğu ana üretim emri: ${s.bilgi.anaEmir}`}>{ortadanKisalt(s.bilgi.anaEmir)}</span>) },
+    { anahtar: 'tur', sirala: true, baslik: 'Tür', kartta: true, csv: (s) => turAdi(s.bilgi.tur), hucre: (s) => turAdi(s.bilgi.tur) },
     { anahtar: 'yon', sirala: true, baslik: 'Yön', kartta: true, csv: (s) => satirYonu(c, s.emirler), hucre: (s) => {
       const yon = satirYonu(c, s.emirler), terminVar = s.emirler.some((e) => e.termin !== null);
       return (
@@ -226,33 +254,6 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
         </select>
       );
     } },
-    { anahtar: 'proje', sirala: true, baslik: 'Proje', bossaGizle: true, kartta: true, csv: (s) => s.bilgi.proje?.kod ?? '', hucre: (s) => (s.bilgi.proje === null ? null : <span className="tc-pyq-mono" title={s.bilgi.proje.ad}>{s.bilgi.proje.kod}</span>) },
-    { anahtar: 'malzeme', sirala: true, baslik: 'Malzeme', kartta: true, kartTamSatir: true, csv: (s) => [s.bilgi.kod, s.bilgi.ad].filter(Boolean).join(' '), hucre: (s) => (s.bilgi.kod === null && s.bilgi.ad === null ? null : (
-      <span className="tc-pyq-ps-ad">{s.bilgi.kod !== null && <b className="tc-pyq-mono">{s.bilgi.kod}</b>}{s.bilgi.ad !== null && <small>{s.bilgi.ad}</small>}</span>
-    )) },
-    { anahtar: 'emir', sirala: true, baslik: 'Sıra ve emir', csv: (s) => `${s.sira ?? '-'} ${s.no}`, hucre: (s) => (
-      <span className="tc-pyq-ps-emir">
-        <span className="tc-pyq-ps-no">{siraHucresi(s)}{s.elle && s.sira !== null && <span className="tc-pyq-ps-elle" title="Elle sırada: termin ve öncelikten önce gelir"><Simge ad="pin" boyut="k" /></span>}</span>
-        <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={s.no}>{ortadanKisalt(s.no)}</b></span>
-        {s.bilgi.takvim && <TakvimCipi t={s.bilgi.takvim} no={s.no} emirId={uretimEmriKimligi(s.emirler[0]!.id)} />}
-      </span>
-    ) },
-    { anahtar: 'siparis', sirala: true, baslik: 'Sipariş', bossaGizle: true, kartta: true, csv: (s) => s.siparis?.no ?? '', hucre: (s) => (s.siparis === null || (s.siparis.no === null && s.siparis.musteri === null) ? null : (
-      <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono">{s.siparis.no ?? '—'}</b>{s.siparis.musteri !== null && <small>{s.siparis.musteri}</small>}</span>
-    )) },
-    { anahtar: 'ana', sirala: true, baslik: 'Ana emir', bossaGizle: true, kartta: true, csv: (s) => s.bilgi.anaEmir ?? '', hucre: (s) => (s.bilgi.anaEmir === null ? null : <span className="tc-pyq-mono tc-pyq-ps-ana" title={`Partinin bağlı olduğu ana üretim emri: ${s.bilgi.anaEmir}`}>{ortadanKisalt(s.bilgi.anaEmir)}</span>) },
-    { anahtar: 'tur', sirala: true, baslik: 'Tür', kartta: true, csv: (s) => turAdi(s.bilgi.tur), hucre: (s) => turAdi(s.bilgi.tur) },
-    { anahtar: 'adet', sirala: true, baslik: 'Adet', hizala: 'sag', kartta: true, csv: (s) => (s.adet === null ? '' : String(s.adet)), hucre: (s) => (s.adet === null ? null : s.adet.toLocaleString('tr-TR')) },
-    { anahtar: 'sipAdet', sirala: true, baslik: 'Sipariş adedi', bossaGizle: true, hizala: 'sag', kartta: true, csv: (s) => s.bilgi.siparisAdedi ?? '', hucre: (s) => (s.bilgi.siparisAdedi === null ? null : Number(s.bilgi.siparisAdedi).toLocaleString('tr-TR')) },
-    { anahtar: 'kaynak', sirala: true, baslik: 'Makine / kişi', kartta: true, kartTamSatir: true,
-      csv: (s) => { const a = siradakiAdim(s); return a === null ? '' : kaynakMetni(a); }, hucre: (s) => {
-        const a = siradakiAdim(s);
-        if (a === null) return null;
-        return <KaynakSecici a={a} cok={s.emirler[0]!.adimlar.length > 1} sec={tasi ? (k) => { kaynakSec(m, s.emirler[0]!, a, k, kaynakTasi); } : null} kilitli={taslak === null || mesgul} />;
-      } },
-    { anahtar: 'termin', sirala: true, baslik: 'Termin', kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : zaman(s.termin)) },
-    { anahtar: 'bitis', sirala: true, baslik: 'Plan bitiş', kirilmaz: true, kartta: true, csv: (s) => (s.bitis === null ? '' : zaman(s.bitis)), hucre: (s) => (s.bitis === null ? '—' : zaman(s.bitis)) },
-    { anahtar: 'durum', sirala: true, baslik: 'Durum', csv: (s) => durumYazisi(s), hucre: (s) => <Rozet ton={TON[s.durum]} gorunum="cizgi">{durumYazisi(s)}</Rozet> },
     { anahtar: 'oklar', baslik: '', csv: false, sabit: 'sag', hucre: (s) => {
       if (!(tasinabilir && s.sira !== null)) return <span aria-hidden="true" />;
       const k = kartKonumu(s.kart);

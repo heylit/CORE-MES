@@ -358,7 +358,7 @@ describe('PlanSirasi adımları (4288)', () => {
   });
 });
 
-// 4361 (karar a, 10.12): sipariş bir sütundur; sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş ...; ortak tablo ızgarası; satırda
+// 4361 (karar a, 10.12): sipariş bir sütundur; sütun sırası 4385 a ile Sıra ve emir, Malzeme, Adet, Termin, Durum ...; ortak tablo ızgarası; satırda
 // sıradaki adımın makine / kişi seçicisi. Uydurma örnek (ORN-).
 const BILGI = (ek: Partial<EmirBilgisi> = {}): EmirBilgisi => ({ tur: 'seri', anaEmir: null, kod: 'ORN-MM-1', ad: 'ORN Mil', siparisAdedi: '20.000', proje: { kod: 'ORN-PR-1', ad: 'ORN proje' }, ...ek });
 const basliklar = (): string[] => [...document.querySelectorAll('.tc-pyq-ps-liste > .tc-tablo-kap > table > thead th')].map((x) => x.textContent?.trim() ?? '').filter(Boolean);
@@ -369,9 +369,9 @@ describe('PlanSirasi 4361', () => {
   // Tablo tercihi bellekte de tutulur; localStorage temizliği yetmez, sıra bağımsızlığı için ikisi de sıfırlanır.
   afterEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
 
-  it('sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş, Ana emir, Tür, Adet, Sipariş adedi, Makine / kişi, Termin, Plan bitiş, Durum', () => {
+  it('sütun sırası (4385 a) Sıra ve emir, Malzeme, Adet, Termin, Durum, Plan bitiş, Makine / kişi, Sipariş, Proje, Sipariş adedi, Ana emir, Tür, Yön', () => {
     kur({ bilgiler: new Map([['A1', BILGI({ anaEmir: 'ORN-UE-X' })], ['A2', BILGI()], ['B1', BILGI()], ['C1', BILGI()], ['D1', BILGI()]]) });
-    expect(basliklar().map((b) => b.replace(/\s+/g, ' ')).filter((b) => b !== 'Ayrıntı')).toEqual(['Yön', 'Proje', 'Malzeme', 'Sıra ve emir', 'Sipariş', 'Ana emir', 'Tür', 'Adet', 'Sipariş adedi', 'Makine / kişi', 'Termin', 'Plan bitiş', 'Durum']);
+    expect(basliklar().map((b) => b.replace(/\s+/g, ' ')).filter((b) => b !== 'Ayrıntı')).toEqual(['Sıra ve emir', 'Malzeme', 'Adet', 'Termin', 'Durum', 'Plan bitiş', 'Makine / kişi', 'Sipariş', 'Proje', 'Sipariş adedi', 'Ana emir', 'Tür', 'Yön']);
   });
 
   it('Sipariş sütunu no ve müşteriyi yazar; siparişsiz emirde boş; siparişi okuyamayanda boş ama emirler yine art arda ve "n.m" sıralı', () => {
