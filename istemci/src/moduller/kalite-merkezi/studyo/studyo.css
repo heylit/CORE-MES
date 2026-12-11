@@ -174,7 +174,7 @@
 :is(.km-st-kp, .km-st-yt) .tc-tablo-kap[data-kaydir] { padding-inline-end: var(--b-5); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-5)); }
 .km-st-kp textarea.km-st-kp-tepki { min-block-size: calc(var(--b-6) * 3); }
 /* Ortak kart kipi odak içeren satırı kaydırma eylemi varmış gibi sola iter; bu tabloda eylem yok, odaktaki alan yerinde kalır. */
-.km-st-cmm.km-st-kp [data-kip="kart"] .tc-tablo tr:not(:has(> .tc-tablo-eylem)) > td { transform: none; }
+.km-st-cmm.km-st-kp [data-kip="kart"] .tc-tablo tr:not([data-eylemli]) > td { transform: none; }
 .km-st-kp-baski { display: none; }
 @media print {
   body.km-st-kp-baskida > :not(.km-st-kp-baski) { display: none !important; }
