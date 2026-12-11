@@ -222,7 +222,7 @@ test('Kokpit 4288: Plan sırasında adımın makinesi seçilir, taslağa yazıl�
 });
 
 
-// 4361 (karar a): sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş ...; satırda sıradaki adımın makinesi seçilir (taslağa yazılır);
+// 4361 (karar a), 4385 a: sütun sırası Sıra ve emir, Malzeme, Adet, Termin, Durum, Plan bitiş ...; satırda sıradaki adımın makinesi seçilir (taslağa yazılır);
 // telefonda kart başlığı emir no. Üç genişlikte yatay taşma yok.
 test('Kokpit 4361: Plan sırası sütunları, Sipariş sütunu ve satırda makine seçimi; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const proje = bilgi.project.name;
@@ -245,7 +245,12 @@ test('Kokpit 4361: Plan sırası sütunları, Sipariş sütunu ve satırda makin
     expect(no.y).toBeLessThan(yon.y);
   } else {
     const basliklar = (await liste.locator('thead th').allTextContents()).map((x) => x.trim()).filter((x) => x !== '' && x !== 'Ayrıntı');
-    expect(basliklar.slice(0, 5)).toEqual(['Yön', 'Malzeme', 'Sıra ve emir', 'Sipariş', 'Tür']);
+    expect(basliklar.slice(0, 5)).toEqual(['Sıra ve emir', 'Malzeme', 'Adet', 'Termin', 'Durum']);
+    if (proje === 'g1280') {
+      // 4385: ne zaman ve gecikme kaydırmadan okunur; Durum başlığı tablonun görünen alanında biter.
+      const kap = (await liste.locator('.tc-tablo-kap').first().boundingBox())!, durum = (await liste.locator('thead th', { hasText: /^Durum/ }).boundingBox())!;
+      expect(durum.x + durum.width).toBeLessThanOrEqual(kap.x + kap.width);
+    }
   }
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4361-1-liste-${proje}.png` });
