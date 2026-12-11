@@ -25,6 +25,7 @@ import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
 import { UretimAkisiAdimIsi, adimSayilmaz } from './UretimAkisiAdimIsi.tsx';
+import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
   type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
@@ -75,6 +76,9 @@ const sureMetni = (dk: number | null): string | null => (dk === null ? null : dk
 const sonucMetni = (s: UretimAkisiSatiri): string => (s.sahip === null ? SONUC[s.sonuc].ad : `${SONUC[s.sonuc].ad} · sahip ${SAHIP[s.sahip]}`);
 const adimMetni = (s: UretimAkisiSatiri): string | null => (s.adim === null ? null : `OP ${s.adim.opNo} ${s.adim.ad}`);
 const ya = (d: string | number | null | undefined): ReactNode => (d === null || d === undefined || d === '' ? YOK : d);
+// 4401: nötrlenen üretim satırı eski adedini üstü çizili gösterir (adım sayacından düştü; kayıt durur).
+const adetHucresi = (s: UretimAkisiSatiri, d: number | null): ReactNode =>
+  (s.asama === 'uretim' && s.sonuc === 'geri_alindi' && d !== null ? <s aria-label={`${String(d)}, nötrlendi`}>{d}</s> : ya(d));
 const girenMetni = (s: UretimAkisiSatiri): string | null =>
   (s.giren === null ? null : [s.giren.ad, s.giren.miktar, s.giren.miktar === null ? null : s.giren.birim].filter((x) => x !== null && x !== '').join(' '));
 const cikanMetni = (s: UretimAkisiSatiri): string | null => (s.cikan === null ? null : `${String(s.cikan)} ad`);
@@ -104,8 +108,8 @@ const SUTUNLAR: readonly Sutun<UretimAkisiSatiri>[] = [
   { anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, bossaGizle: true, csv: (s) => zamanMetni(s.bitis), hucre: (s) => zamanMetni(s.bitis) },
   { anahtar: 'sure', baslik: 'Süre', mono: true, kirilmaz: true, bossaGizle: true, csv: (s) => s.sureDk, hucre: (s) => sureMetni(s.sureDk) },
   // CSV sayıyı yazar: hücrede Düzelt düğmesi de durabilir (düğmenin metni sayı değildir).
-  { anahtar: 'saglam', baslik: 'Sağlam', hizala: 'sag', mono: true, kirilmaz: true, csv: (s) => s.saglam, hucre: (s) => ya(s.saglam) },
-  { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', mono: true, kirilmaz: true, csv: (s) => s.hurda, hucre: (s) => ya(s.hurda) },
+  { anahtar: 'saglam', baslik: 'Sağlam', hizala: 'sag', mono: true, kirilmaz: true, csv: (s) => s.saglam, hucre: (s) => adetHucresi(s, s.saglam) },
+  { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', mono: true, kirilmaz: true, csv: (s) => s.hurda, hucre: (s) => adetHucresi(s, s.hurda) },
   { anahtar: 'kaynak', baslik: 'Kaynak', csv: (s) => (s.kaynak === null ? null : KAYNAK[s.kaynak].ad), hucre: (s) => <KaynakHucresi k={s.kaynak} /> },
   { anahtar: 'neden', kartta: true, kartTamSatir: true, baslik: 'Neden / ayrıntı', hucre: (s) => ya(s.neden) },
 ];
@@ -442,9 +446,13 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const duzeltDugmesi = (r: UretimAkisiSatiri) => {
     const aday = taslakBul(r.id) === undefined && duzeltmeTaslagi(r.id) === undefined ? duzeltmeAdayi(r, sayimDuzeltebilir) : null;
     if (aday === null) return null;
+    // 4401: Nötrle ve öteki düzeltmeler Düzelt'in yanındaki menüdedir; satıra tık (ayrıntı) menüye geçmez.
     return (
-      <Dugme simge="edit" aria-label={`Düzelt: ${zamanMetni(r.zaman) ?? ''} ${aday.tur === 'saglam' ? 'Sağlam' : 'Hurda'}`} title="Düzelt" disabled={kaydediliyor}
-        onClick={(o) => { o.stopPropagation(); void duzeltmeAc(r); }}>Düzelt</Dugme>
+      <span className="tc-ua-duzelt-eylem" onClick={durdur} onKeyDown={durdur}>
+        <Dugme simge="edit" aria-label={`Düzelt: ${zamanMetni(r.zaman) ?? ''} ${aday.tur === 'saglam' ? 'Sağlam' : 'Hurda'}`} title="Düzelt" disabled={kaydediliyor}
+          onClick={(o) => { o.stopPropagation(); void duzeltmeAc(r); }}>Düzelt</Dugme>
+        <UretimAkisiKayitDuzelt satir={r} sayimId={aday.sayimId} tur={aday.tur} />
+      </span>
     );
   };
   const duzeltSutunu = telefon ? 'neden' : null;

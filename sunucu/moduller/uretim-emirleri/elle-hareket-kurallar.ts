@@ -88,6 +88,7 @@ export const DUZELT_YETKI = 'Terminal sayımını düzeltmek için sayım düzel
 export const DUZELT_DEGISIKLIK_YOK = 'Adet ve hurda nedeni aynı; değişiklik yok.';
 export const DUZELT_SONRAKI = 'Sonraki adım bu adetten fazlasını işledi; önce onu düzeltin.';
 export const DUZELT_EKSI = 'Adımın toplamı eksiye inemez.';
+export const DUZELT_NOTR_ZATEN = 'Satır zaten nötrlenmiş (adedi 0); yeniden girmek için yeni üretim girişi yazın.';
 
 export interface DuzeltilecekSayimOzeti {
   tur: string; duzeltme: boolean; kaynak: string | null; kaliteAdimi: boolean; isEmriId: number | null;

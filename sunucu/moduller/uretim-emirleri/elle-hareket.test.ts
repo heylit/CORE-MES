@@ -19,7 +19,7 @@ import { dogrulama } from '#cekirdek/hata.ts';
 import { elleIlkParcaCozucusu, emirBaslat, fasonDonusuKaydet, planAyrimiCozucusu, sahaAtamasiCozucusu, emirBitir, emirDevam, emirDuraklat, emirSayim, katil, smartesHareketi, smartesSayimi, uretimAkisiKayitlari, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, ELLE_FASON,
+  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, ELLE_FASON,
   ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI, elleGirenAsimi, elleTersSira,
 } from './elle-hareket-kurallar.ts';
 import { adimCalismaSahibi, kayitEkle } from './sorgular.ts';
@@ -794,6 +794,88 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const defter = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = ANY($1::int[]) AND tur = 'duzeltme'", [[id, eksiAdim.id]]);
     assert.equal(defter?.n, 0);
   });
+  // 4401 D1: Nötrle = elle düzeltme adet 0 + notr işareti; satır silinmez, akışta "Geri alındı" (notrNedeni) olur.
+  const notrle = (id: number, sayimId: number, ek: Record<string, unknown> = {}, ad = 'planlama', kimlik: string = randomUUID()) =>
+    app.inject({
+      method: 'POST', url: `/api/adimli-emirler/${String(id)}/elle-duzeltme`, headers: { cookie: cerezler.get(ad) ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik },
+      payload: { sayimId, adet: 0, hurdaNedeniId: null, neden: 'ORN- yanlış emre girilmiş', notr: true, ...ek },
+    }).then((c) => ({ durum: c.statusCode, govde: (c.body ? c.json() : undefined) as { hareketId?: number; mesaj?: string; alan?: string } }));
+  const akisNotru = async (sayimId: number): Promise<string | null | undefined> =>
+    (await o().vt.tx((db) => uretimAkisiKayitlari(db, { bas: once(48), bit: null, imlec: null, sinir: 5000 }))).find((k) => k.id === `s${String(sayimId)}`)?.notrNedeni;
+  const duzeltmeSatirlari = async (id: number) => o().sahip.sorgu<{ sayim: number; saglam: number; hurda: number; neden: string }>(
+    `SELECT duzeltilen_sayim_id AS sayim, saglam_adet AS saglam, hurda_adet AS hurda, neden FROM uretim_emirleri_elle_hareket
+      WHERE uretim_emri_id = $1 AND tur = 'duzeltme' ORDER BY id`, [id]);
+
+  test('4401 D1 nötrle sağlam: adımdan ve stok olayından -n, defterde adet 0 nedenli satır, akışta notr; aynı istek kimliği ikinci kez yazmaz', async () => {
+    const { id, a1, saglam } = await elleAdimi();
+    assert.equal(await akisNotru(saglam.id), null, 'nötrden önce akış satırı notr değil');
+    const olaylar: string[] = [];
+    const birak = saglamSayimDinle(async (_db, olay) => { if (olay.uretimEmriId === id) olaylar.push(olay.fark); });
+    const kimlik = randomUUID();
+    const r = await notrle(id, saglam.id, {}, 'planlama', kimlik);
+    const ikinci = await notrle(id, saglam.id, {}, 'planlama', kimlik);
+    birak();
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual([ikinci.durum, ikinci.govde.hareketId], [200, r.govde.hareketId], 'çift tık: ikinci istek aynı cevabı alır');
+    assert.deepEqual(olaylar, ['-100'], 'stok olayı bir kez, etkin adet kadar ters');
+    assert.equal(await saglamAdedi(id, a1), 0);
+    assert.deepEqual(await duzeltmeSatirlari(id), [{ sayim: saglam.id, saglam: 0, hurda: 0, neden: 'ORN- yanlış emre girilmiş' }], 'defterde tek nötr satırı');
+    assert.deepEqual((await sayimlar(a1)).filter((x) => x.duzeltme).map((x) => [x.tur, x.adet]), [['saglam', -100]]);
+    assert.equal(await akisNotru(saglam.id), 'ORN- yanlış emre girilmiş', 'asıl satır nötr nedeniyle');
+    const fark = (await sayimlar(a1)).find((x) => x.duzeltme)!;
+    assert.equal(await akisNotru(fark.id), null, 'düzeltme satırı notr işareti taşımaz');
+  });
+
+  test('4401 D1 nötrle hurda: hurda sayacı ve fire olayı -n, etkin nedenle; akışta notr', async () => {
+    const { id, a1, hurda } = await elleAdimi();
+    const fireler: [string, number][] = [];
+    const birak = hurdaSayimDinle(async (_db, olay) => { if (olay.uretimEmriId === id) fireler.push([olay.fark, olay.hurdaNedeniId]); });
+    const r = await notrle(id, hurda.id);
+    birak();
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(fireler, [['-2', nedenId]]);
+    assert.equal((await sayimlar(a1)).filter((x) => x.tur === 'hurda').reduce((t, x) => t + x.adet, 0), 0, 'adımın hurda toplamı 0');
+    assert.equal(await akisNotru(hurda.id), 'ORN- yanlış emre girilmiş');
+  });
+
+  test('4401 D1 nötr reddi: sonraki adım işlemiş, nötrün nötrü, nötrde adet 0 dışı, terminal -1 satırı; hiçbiri sayacı değiştirmez', async () => {
+    const { id, a1, a2, saglam } = await elleAdimi();
+    assert.equal((await gir(id, govde(a2, { baslangic: once(8), bitis: once(7), saglam: 98, hurda: 2 }))).durum, 200);
+    const sonraki = await notrle(id, saglam.id);
+    assert.deepEqual([sonraki.durum, sonraki.govde.mesaj], [409, DUZELT_SONRAKI]);
+    assert.equal(await saglamAdedi(id, a1), 100);
+    const iki = await elleAdimi(5);
+    assert.equal((await notrle(iki.id, iki.saglam.id)).durum, 200);
+    const tekrar = await notrle(iki.id, iki.saglam.id, { neden: 'ORN- ikinci kez' });
+    assert.deepEqual([tekrar.durum, tekrar.govde.mesaj], [409, DUZELT_NOTR_ZATEN]);
+    const adetli = await notrle(iki.id, iki.hurda.id, { adet: 1 });
+    assert.deepEqual([adetli.durum, adetli.govde.alan], [400, 'adet'], 'nötrde adet yalnız 0');
+    const eksiBir = await kopya(iki.saglam.id, -1, true, 'terminal');
+    const terminal = await notrle(iki.id, eksiBir, {}, 'uretimmuduru');
+    assert.deepEqual([terminal.durum, terminal.govde.mesaj], [409, DUZELT_DUZELTME], 'terminal -1 sayım düzeltmesidir, nötrlenmez');
+    assert.equal((await duzeltmeSatirlari(id)).length, 0);
+    assert.equal((await duzeltmeSatirlari(iki.id)).length, 1, 'yalnız ilk nötr yazıldı');
+  });
+
+  test('4401 D1 nötr: yetkisiz 403, boş neden 400, kapanış onaylıysa 409 ve bilgi kapanış kilidini söyler; hiçbiri yazmaz', async () => {
+    const { id, a1, saglam } = await elleAdimi();
+    const yetkisiz = await notrle(id, saglam.id, {}, 'operator');
+    assert.equal(yetkisiz.durum, 403);
+    const bos = await notrle(id, saglam.id, { neden: '   ' });
+    assert.deepEqual([bos.durum, bos.govde.alan], [400, 'neden']);
+    const once_ = await istek<{ engel: string | null; kapanisKilitli: boolean }>('planlama', 'GET', `/adimli-emirler/elle-duzeltme/${String(saglam.id)}`);
+    assert.deepEqual([once_.govde.engel, once_.govde.kapanisKilitli], [null, false]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum, eski, tamamlanma) VALUES ($1, 'tamam', true, now())
+       ON CONFLICT (uretim_emri_id) DO UPDATE SET durum = 'tamam', eski = true, tamamlanma = now()`, [id]);
+    const kapali = await notrle(id, saglam.id);
+    assert.deepEqual([kapali.durum, kapali.govde.mesaj], [409, KAPANIS_KILITLI]);
+    const bilgi = await istek<{ engel: string | null; kapanisKilitli: boolean }>('planlama', 'GET', `/adimli-emirler/elle-duzeltme/${String(saglam.id)}`);
+    assert.deepEqual([bilgi.durum, bilgi.govde.engel, bilgi.govde.kapanisKilitli], [200, KAPANIS_KILITLI, true]);
+    assert.equal(await saglamAdedi(id, a1), 100);
+    assert.equal((await duzeltmeSatirlari(id)).length, 0);
+  });
+
   test('4248 K2: aktarım açıkken yok makinesinde terminal, elle kapalı makinede elle reddedilir; Terminal + SmartES\'te çalışmanın sahibi başlatandır', async () => {
     const aktarim = async (deger: boolean) => {
       const c = await istek('yonetici', 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger });

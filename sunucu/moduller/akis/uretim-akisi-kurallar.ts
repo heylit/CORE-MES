@@ -40,6 +40,8 @@ export interface AkisKaynagi {
   adimBaslama?: string | null;
   // 4276: saatsiz elle sayım.
   saatsiz?: boolean;
+  // 4401 D1: nötrlenmiş sayım satırının (son düzeltmesi adedi 0'a indirdi) düzeltme nedeni.
+  notrNedeni?: string | null;
   // Duruş ya da hurda nedeninin adı.
   nedenAdi: string | null;
   ret: { kod: string; neden: string; modul: string; yol: string; girilen?: RetGirilen | null } | null;
@@ -139,7 +141,9 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const saglamTuru = tur === 'saglam' || tur === 'duzeltme' || tur === 'kalite_onay' || tur === 'bitir';
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
-  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi].filter((x): x is string => x !== null && x !== '');
+  const notr = k.notrNedeni != null && (tur === 'saglam' || tur === 'hurda');
+  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null]
+    .filter((x): x is string => x !== null && x !== '');
   return {
     ...ortak,
     asama: tur === 'kalite_onay' || tur === 'kalite_red' ? 'kalite' : 'uretim',
@@ -147,7 +151,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     baslangic, bitis, sureDk: sureDakika(baslangic, bitis),
     saglam: saglamTuru ? k.adet : null,
     hurda: hurdaTuru ? k.adet : null,
-    sonuc: 'yazildi', sahip: null,
+    // Nötrlenen satır silinmez: eski adedi ve kaydıyla kalır, sonucu "Geri alındı" olur.
+    sonuc: notr ? 'geri_alindi' : 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
     ...(k.saatsiz === true ? { saatsiz: true as const } : {}),
   };
