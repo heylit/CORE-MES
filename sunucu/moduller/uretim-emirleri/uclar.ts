@@ -23,9 +23,9 @@ import { ogrenilenUclari } from './ogrenilenler/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
-import { elleDuzelt, elleDuzeltmeBilgisi, elleHareketGir, elleHareketSecenekleri, elleSiparisOkurMu } from './elle-hareket.ts';
+import { elleDuzelt, elleDuzeltmeBilgisi, elleYenidenYaz, elleHareketGir, elleHareketSecenekleri, elleSiparisOkurMu } from './elle-hareket.ts';
 import {
-  elleDuzeltmeBilgisiCevabi, elleDuzeltmeGovdesi, elleDuzeltmeParametresi, elleHareketCevabi, elleHareketGovdesi, elleHareketSecenekleriCevabi,
+  elleDuzeltmeBilgisiCevabi, elleDuzeltmeGovdesi, elleYenidenYazGovdesi, elleDuzeltmeParametresi, elleHareketCevabi, elleHareketGovdesi, elleHareketSecenekleriCevabi,
 } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -1030,6 +1030,17 @@ const adimliUclar = [
     govde: elleDuzeltmeGovdesi,
     cevap: elleHareketCevabi,
     isle: ({ db, kullanici, parametre, govde }) => elleDuzelt(db, kullanici, parametre.id, govde),
+  }),
+  // 4401 D2: Kaydı düzelt (eski sayım nötr + doğru elle giriş, tek işlem). Yetki Düzelt'inkidir; yol emri eski sayımın emridir.
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/elle-yeniden-yaz',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: elleYenidenYazGovdesi,
+    cevap: elleHareketCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => elleYenidenYaz(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',

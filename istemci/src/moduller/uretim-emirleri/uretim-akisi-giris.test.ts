@@ -3,7 +3,7 @@ import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { AgHatasi, ApiHatasi } from '../../ortak/veri/api.ts';
 import { OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 import {
-  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, tarihCoz, zamanCoz,
+  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, elleZamanMetni, tarihCoz, zamanCoz,
   type ElleKomut,
 } from './uretim-akisi-giris.ts';
 
@@ -12,6 +12,12 @@ const SIMDI = new Date(2026, 11, 6, 15, 0, 0, 0);
 const yerel = (ay: number, gun: number, saat: number, dk: number, yil = 2026) => new Date(yil, ay, gun, saat, dk).toISOString();
 
 describe('Üretim akışı elle giriş taslağı (4248 E1)', () => {
+  it('kayıt düzeltme formu kayıtlı zamanı tam tarihle doldurur ve geri aynı ana çözülür (4401 D2)', () => {
+    const iso = yerel(10, 30, 7, 5);
+    expect(elleZamanMetni(iso)).toBe('30.11.2026 07:05');
+    expect(zamanCoz(elleZamanMetni(iso), SIMDI)).toBe(iso);
+    expect(elleZamanMetni(null)).toBe('');
+  });
   it('saat bugün, gün.ay bu yıl, tam tarih olduğu gibi; okunamayan null', () => {
     expect(zamanCoz('08:30', SIMDI)).toBe(yerel(11, 6, 8, 30));
     expect(zamanCoz('05.12 22:15', SIMDI)).toBe(yerel(11, 5, 22, 15));

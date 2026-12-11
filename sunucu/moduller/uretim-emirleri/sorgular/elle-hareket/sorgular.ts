@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { ISO } from '../ortak/sorgular.ts';
+import { ISO, NULLU_ISO } from '../ortak/sorgular.ts';
 
 // 4248 E1: web'den saatle girilen üretimin ve düzeltmesinin defteri. Sayım ve çalışma olağan komutlarla yazılır; burada yalnız iz.
 
@@ -64,14 +64,14 @@ export async function hareketEkle(db: Db, y: ElleHareketYazisi): Promise<number>
 export interface DuzeltilecekSayim {
   id: number; emirId: number; isEmriId: number | null; istasyonId: number; kisiId: number; makineId: number | null;
   refakatPartisiId: number | null; tur: string; adet: number; hurdaNedeniId: number | null; duzeltme: boolean; kaynak: string | null;
-  kaliteAdimi: boolean;
+  kaliteAdimi: boolean; zaman: string;
 }
 
 export function duzeltilecekSayim(db: Db, sayimId: number): Promise<DuzeltilecekSayim | null> {
   return db.tek(
     `SELECT s.id, s.emir_id AS "emirId", s.is_emri_id AS "isEmriId", s.istasyon_id AS "istasyonId", s.kisi_id AS "kisiId",
             s.makine_id AS "makineId", s.refakat_partisi_id AS "refakatPartisiId", s.tur, s.adet, s.hurda_nedeni_id AS "hurdaNedeniId",
-            s.duzeltme, s.kaynak,
+            s.duzeltme, s.kaynak, ${ISO('s.zaman')} AS zaman,
             EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi k WHERE k.kalite_is_emri_id = s.is_emri_id) AS "kaliteAdimi"
        FROM uretim_sayimi s WHERE s.id = $1`,
     [sayimId],
@@ -84,6 +84,20 @@ export function sayimSonDuzeltmesi(db: Db, sayimId: number): Promise<{ adet: num
     `SELECT CASE WHEN s.tur = 'hurda' THEN h.hurda_adet ELSE h.saglam_adet END AS adet, h.hurda_nedeni_id AS "hurdaNedeniId"
        FROM uretim_emirleri_elle_hareket h JOIN uretim_sayimi s ON s.id = h.duzeltilen_sayim_id
       WHERE h.duzeltilen_sayim_id = $1 ORDER BY h.id DESC LIMIT 1`,
+    [sayimId],
+  );
+}
+
+// 4401 D2: elle sayımın girişi (defterin üretim satırı: aynı emir, adım, kişi ve sayım anı) ve girişin öteki olağan sayımları.
+// Terminal sayımının girişi yoktur (null). Saatsiz girişte baslangic/bitis boştur.
+export function sayiminGirisi(db: Db, sayimId: number): Promise<{ id: number; baslangic: string | null; bitis: string | null; sayimlar: number[] } | null> {
+  return db.tek(
+    `SELECT h.id, ${NULLU_ISO('h.baslangic')} AS baslangic, ${NULLU_ISO('h.bitis')} AS bitis,
+            ARRAY(SELECT o.id FROM uretim_sayimi o WHERE o.emir_id = s.emir_id AND o.is_emri_id = s.is_emri_id AND o.kisi_id = s.kisi_id
+                    AND o.zaman = s.zaman AND o.kaynak = 'elle' AND NOT o.duzeltme ORDER BY o.id) AS sayimlar
+       FROM uretim_sayimi s JOIN uretim_emirleri_elle_hareket h
+         ON h.tur = 'uretim' AND h.uretim_emri_id = s.emir_id AND h.is_emri_id = s.is_emri_id AND h.operator_id = s.kisi_id AND h.kayit_ani = s.zaman
+      WHERE s.id = $1 AND s.kaynak = 'elle' ORDER BY h.id LIMIT 1`,
     [sayimId],
   );
 }

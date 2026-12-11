@@ -204,6 +204,8 @@ export function araliktakiKullanimlar(db: Db, istasyonId: number, makineIdleri: 
     `SELECT ${KULLANIM} FROM uretim_emirleri_makine_kullanimi k JOIN uretim_emri e ON e.id = k.emir_id
       WHERE ${makineli ? 'k.makine_id = ANY($1::int[])' : 'k.istasyon_id = $1 AND k.makine_id IS NULL AND NOT k.havuz'}
         AND k.baslama < $3::timestamptz AND COALESCE(k.bitis, now()) > $2::timestamptz
+        -- 4401 D2: sıfır süreli kullanım (nötrlenen girişinki) yeri doldurmaz.
+        AND (k.bitis IS NULL OR k.bitis > k.baslama)
       ORDER BY k.baslama, k.id`,
     [makineli ? [...makineIdleri] : istasyonId, bas, bit],
   );
@@ -366,4 +368,18 @@ export function emrinKatilimlariniKapat(db: Db, emirId: number, an: string, isEm
       WHERE emir_id = $1 AND cikis IS NULL AND ($3::int IS NULL OR is_emri_id = $3 OR is_emri_id IS NULL)`,
     [emirId, an, isEmriId],
   );
+}
+
+// 4401 D2: elle girişin yazdığı kapalı kullanımlar (aynı emir, adım, kişi ve aralık). Nötrlenen girişin süresi sıfırlanır: makine süresi
+// ve OEE düzeltilen kayıtla ikinci kez sayılmaz; satır silinmez (bitiş başlamaya çekilir, kapatan düzelten kişidir).
+export function girisKullanimlari(db: Db, emirId: number, isEmriId: number, kisiId: number, bas: string, bit: string): Promise<{ id: number }[]> {
+  return db.sorgu<{ id: number }>(
+    `SELECT id FROM uretim_emirleri_makine_kullanimi
+      WHERE emir_id = $1 AND is_emri_id = $2 AND kisi_id = $3 AND baslama = $4::timestamptz AND bitis = $5::timestamptz ORDER BY id FOR UPDATE`,
+    [emirId, isEmriId, kisiId, bas, bit],
+  );
+}
+export function kullanimlariSifirla(db: Db, idler: readonly number[], kapatanId: number): Promise<unknown> {
+  if (idler.length === 0) return Promise.resolve();
+  return db.sorgu('UPDATE uretim_emirleri_makine_kullanimi SET bitis = baslama, kapatan_id = $2 WHERE id = ANY($1::int[])', [[...idler], kapatanId]);
 }
