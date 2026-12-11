@@ -732,6 +732,16 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
       assert.ok(p.ops['O9.10']!.S < Math.max(...f.map((r) => r.S)), 'kuyruk sonuna değil boşluğa');
     });
 
+    test('PD-4402-6 (Risk bilgisi): yeni emre güncellemeden önce elle sıra ve elle bölme verilmişse ilk aşama onları emirsiz görür, hata vermez; yeni emir yerleşir', async () => {
+      const c = planliCalisma();
+      const w = (c['w'] ?? {}) as Record<string, unknown>;
+      const ilk = Object.keys((c['plan'] as { ops: Record<string, Is> }).ops)[0]!;
+      const elle = { ...c, w: { ...w, sira: ['O9', ilk.slice(0, ilk.lastIndexOf('.'))] }, elleBol: { 'O9.10': [{ adet: 3, m: '200' }, { adet: 3, m: '200' }] } };
+      const p = await uygula(elle, rotaDegisti(yeniyle), ['*']);
+      assert.ok(yeriOf(p.ops, 'O9').length >= 2, JSON.stringify(p.fail));
+      assert.deepEqual(p.fail.filter((id) => String(id).startsWith('O9.')), []);
+    });
+
     test('PD-4402-3: yeni emir yokken bütün işlerin güncellemesi (*) tezgâh sırasını korur', async () => {
       const c = planliCalisma();
       const p = await uygula(c, rotaDegisti(taban), ['*']);
