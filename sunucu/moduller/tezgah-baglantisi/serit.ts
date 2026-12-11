@@ -2,17 +2,17 @@ import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { MakineSeridiCevabi, TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { makineler } from '../istasyonlar/disari.ts';
-import { artislar, sonCevrimSaniye } from './deneme-kurallar.ts';
+import { artislar, durusBasi, sonCevrimSaniye } from './deneme-kurallar.ts';
 import { eskiMi } from './kurallar.ts';
 import { sayilmayanProgramlar } from './sayilmayan.ts';
 import { aralikSaniye } from './servis.ts';
-import { makineninEslemesi, sonDurumOrnegi, sonSayacSatirlari, seritOkumasi } from './sorgular.ts';
+import { durumOrnekleri, durusEsigiDk, makineninEslemesi, sonDurumOrnegi, sonSayacSatirlari, seritOkumasi } from './sorgular.ts';
 import { terminalDurumu } from './terminal-komut.ts';
 import { smartesKodlari } from './terminal-hedef.ts';
 
 const BOS = {
   durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false,
-  dusulebilir: false,
+  dusulebilir: false, durus: null,
 } as const;
 // Son çevrim için yeterli satır: araya giren deneme ve geri gidiş satırları dahil son iki üretim artışını bulur.
 const CEVRIM_SATIRI = 20;
@@ -35,19 +35,35 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
   const sonCevrimSn = sonCevrimSaniye(artislar(satirlar.map((s) => ({ ...s, zaman: Date.parse(s.zaman) })), await sayilmayanProgramlar(db)));
   const td = await sayimOkumasi(() => oku(db, cihazAdi, simdi));
   const smartes = (await smartesKodlari(db)).has(cihazAdi.toLowerCase());
+  const eski = eskiMi(ok.okundu, simdi, await aralikSaniye(db));
+  const durus = (ok.durum === 'bekliyor' || ok.durum === 'alarm') && !eski && !smartes && td !== null && td.is !== null && !td.is.durdu
+    ? await durusSuresi(db, cihazAdi, simdi)
+    : null;
   const onayAcik = td !== null && td.is !== null && !td.is.durdu && (td.kip === 'onayla' || (td.kip === 'dogrudan' && ONAYA_ACIK.includes(td.bekleme)));
   return {
     esli: true, cihazAdi, durum: ok.durum, program: ok.program, alarm: ok.alarm,
     tezgah: td?.tezgah ?? null, terminal: td?.terminal ?? null, fark: td?.fark ?? null,
     durumSn: ornek !== null && ornek.durum === ok.durum ? saniye(simdi, ornek.zaman) : null,
     okunduSn: saniye(simdi, ok.okundu),
-    eski: eskiMi(ok.okundu, simdi, await aralikSaniye(db)),
+    eski,
     sonCevrimSn,
     isEmriId: td?.is?.isEmriId ?? null,
     yazilabilir: onayAcik && !smartes && (td?.fark ?? 0) > 0,
     // Kapalı kipte tezgâh sayacına güvenilmez: fark yalnız gösterilir.
     dusulebilir: td !== null && td.is !== null && !td.is.durdu && td.kip !== 'kapali' && !smartes && (td.fark ?? 0) < 0,
+    durus: durus === null ? null : { sn: durus, alarmli: ok.durum === 'alarm' || ok.alarm !== null },
   };
+}
+
+// Duruş başı örnek terminalin durdur komutuyla aynıdır (son 24 saatin çalışmayan son dizisinin ilk örneği); eşik eşlemenin duruş
+// eşiğidir. Eşikten kısa duruşta null (soru yok).
+async function durusSuresi(db: Db, cihazAdi: string, simdi: Date): Promise<number | null> {
+  const ornekler = await durumOrnekleri(db, [cihazAdi], new Date(simdi.getTime() - 24 * 3_600_000), new Date(simdi.getTime() + 1));
+  const bas = durusBasi(ornekler.map((o) => ({ zaman: Date.parse(o.zaman), durum: o.durum })));
+  const esik = await durusEsigiDk(db, cihazAdi);
+  if (bas === null || esik === null) return null;
+  const sn = Math.max(0, Math.floor((simdi.getTime() - bas) / 1000));
+  return sn >= esik * 60 ? sn : null;
 }
 
 // Şerit 5 sn'de bir okur: okuma ile yazma arasında makinedeki iş değişirse (409) fark gösterilmez, şerit hata vermez.

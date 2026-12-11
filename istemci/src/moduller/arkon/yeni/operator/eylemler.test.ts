@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Perm } from '../cekirdek/tipler.ts';
 import { IS_TURLERI } from '../hazirlik/kurallar.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
-import { EYLEMLER, eylemGorunur, gorunenEylemler, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
+import { durusSorulur, EYLEMLER, eylemGorunur, gorunenEylemler, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
 import { durumDugmeleri, isSekmeleri, mobilGorunumler } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -66,6 +66,21 @@ describe('tezgâh şeridinden N düş (4399)', () => {
     expect(iyiDusReddi({ kabulAdimi: false, iyi: 2, adet: 3 })).toBe('Terminalde 2 iyi parça var · 3 düşülemez');
     expect(iyiDusReddi({ kabulAdimi: true, iyi: 15, adet: 3 })).toBe('Kabul adımında tezgâh farkı düşülmez');
     expect(iyiDusReddi({ kabulAdimi: false, iyi: 15, adet: 0 })).toBe('Düşülecek adet yok');
+  });
+});
+
+describe('tezgâh duruşu sorusu (4398)', () => {
+  const g = { uretir: true, smartesIs: false, durum: 'running', nedensizDurdu: false };
+  it('çalışan işte ve nedensiz durmuş işte sorulur', () => {
+    expect(durusSorulur(g)).toBe(true);
+    expect(durusSorulur({ ...g, durum: 'stopped', nedensizDurdu: true })).toBe(true);
+  });
+  it('SmartES işinde, üretim izni yokken, nedenli duruşta, duraklatmada ve hazırlıkta sorulmaz', () => {
+    expect(durusSorulur({ ...g, smartesIs: true })).toBe(false);
+    expect(durusSorulur({ ...g, uretir: false })).toBe(false);
+    expect(durusSorulur({ ...g, durum: 'stopped' })).toBe(false);
+    expect(durusSorulur({ ...g, durum: 'paused', nedensizDurdu: true })).toBe(false);
+    expect(durusSorulur({ ...g, durum: 'setup' })).toBe(false);
   });
 });
 

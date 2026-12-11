@@ -37,6 +37,9 @@
   .tc-tz-metin > b {
     white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
+  /* 4398: duruş sorusunda süre başlığı kalır; neden tek satır, Onayla yalnız simgeye iner ki önerilen neden okunsun. */
+  .tc-tz-metin[data-ton="hold"] > b { display: block; white-space: nowrap; }
+  .tc-tz-yazi { display: none; }
 }
 /* Telefonda şerit en alçak hâlindedir (54 px altı): dört tüp ve sayaç ilk ekranda kalır. */
 @media (max-width: 767px) { .tc-tezgah-seridi { padding-block: var(--b-1); } }

@@ -230,5 +230,9 @@ export const makineSeridiCevabi = z.object({
   // Fark eksi (terminal tezgâhtan fazla saymış), iş durmamış, sayım yazımı kapalı değil ve SmartES'ten sayılmıyor: terminalin
   // sayım düzeltmesiyle (prod.fix) fark kadar düşülebilir (4399 N düş).
   dusulebilir: z.boolean(),
+  // 4398: tezgâh eşleme eşiğinden uzun süredir çalışmıyor (bekliyor/alarm), okuma taze, makinede süren iş CORE'da durmamış ve makine
+  // SmartES'ten okunmuyor: terminal duruş nedenini sorar. sn duruşun süresi (durdur komutuyla aynı duruş başından), alarmlı alarm hâli
+  // ya da açık alarm iletisi.
+  durus: z.object({ sn: z.number().int().nonnegative(), alarmli: z.boolean() }).nullable(),
 });
 export type MakineSeridiCevabi = z.output<typeof makineSeridiCevabi>;
