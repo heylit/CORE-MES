@@ -59,10 +59,10 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(satir).getByText(/Torna 1 \(IST-1\) → Freze 2 \(IST-2\)/)).toBeTruthy();
     fireEvent.click(within(satir).getByRole('button', { name: 'Reddet' }));
     expect((within(satir).getByRole('button', { name: 'Reddi gönder' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(within(satir).queryByLabelText('Alınan miktar')).toBeNull();
-    fireEvent.click(within(satir).getByRole('button', { name: 'Eksik geldi' }));
-    fireEvent.change(within(satir).getByLabelText('Alınan miktar'), { target: { value: '2,5' } });
-    fireEvent.click(within(satir).getByRole('button', { name: 'Bu miktarı al' }));
+    expect(within(satir).queryByLabelText('Sayılan adet')).toBeNull();
+    fireEvent.click(within(satir).getByRole('button', { name: 'Sayıyı düzelt' }));
+    fireEvent.change(within(satir).getByLabelText('Sayılan adet'), { target: { value: '2,5' } });
+    fireEvent.click(within(satir).getByRole('button', { name: 'Bu adedi al' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ surum: 1, alinan: '2.5' }));
   });
 

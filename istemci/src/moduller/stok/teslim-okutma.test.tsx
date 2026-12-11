@@ -46,14 +46,35 @@ describe('4404 malzeme etiketi okutma sonucu', () => {
     expect(await screen.findByText('TS-000124 teslim alındı.')).toBeTruthy();
   });
 
-  it('eksik geldi ve reddet aynı satırda; reddedince sonuç kapanır', async () => {
+  it('sayıyı düzelt ve reddet aynı satırda; reddedince sonuç kapanır', async () => {
     const { istekler, kapat } = ac(okutma());
     fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Red nedeni' }), { target: { value: 'Kasa boş geldi' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reddi gönder' }));
     await waitFor(() => expect(kapat).toHaveBeenCalledTimes(1));
     expect(istekler.find((i) => i.yol === '/stok/teslimler/124/reddet')?.govde).toEqual({ surum: 3, neden: 'Kasa boş geldi' });
-    expect(screen.getByRole('button', { name: 'Eksik geldi' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sayıyı düzelt' })).toBeTruthy();
+  });
+
+  it('4404 k1 sayıyı düzelt: azı onaysız gider; fazlası uyarıyla "Fazlayla al" ve onay alanıyla gider', async () => {
+    const { istekler } = ac(okutma());
+    fireEvent.click(screen.getByRole('button', { name: 'Sayıyı düzelt' }));
+    const girdi = screen.getByRole('textbox', { name: 'Sayılan adet' });
+    expect((girdi as HTMLInputElement).value).toBe('40');
+    fireEvent.change(girdi, { target: { value: '38' } });
+    expect(screen.queryByText(/fazla:/)).toBeNull();
+    fireEvent.change(girdi, { target: { value: '42' } });
+    expect(screen.getByText(/Gönderilenden 2 fazla: gönderenin yerinde serbestse oradan düşülür ve gönderene bildirilir\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fazlayla al' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '42', fazlaOnayi: true }));
+  });
+
+  it('4404 k1: eksik sayım onay alanı taşımaz', async () => {
+    const { istekler } = ac(okutma());
+    fireEvent.click(screen.getByRole('button', { name: 'Sayıyı düzelt' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sayılan adet' }), { target: { value: '38' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bu adedi al' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '38' }));
   });
 
   it('gönderen, başka istasyon ve Bilgi modu teslim alamaz; yalnız bilgi', () => {

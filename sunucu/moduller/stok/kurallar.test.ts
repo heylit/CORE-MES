@@ -5,7 +5,7 @@ import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, statuAramasi, statuKodlari, stoksuzStatuler,
-  baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
+  baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
@@ -71,6 +71,15 @@ describe('stok kuralları (saf)', () => {
     assert.equal(teslimAlimMiktariEngeli('5.000', '5', '5.000'), null);
     assert.match(teslimAlimMiktariEngeli('5.000', '5.001', '9')!, /fazla/);
     assert.match(teslimAlimMiktariEngeli('5.000', '5', '4.999')!, /Kaynakta/);
+    // 4404 k1: fazla yalnız onayla ve gönderenin serbest payından (bakiye eksi yolda, bu teslim dahil).
+    assert.match(teslimAlimMiktariEngeli('5.000', '6', '9', { yolda: '5', onay: false })!, /1 fazla; fazlayla almak için onaylayın/);
+    assert.equal(teslimAlimMiktariEngeli('5.000', '6', '9', { yolda: '5', onay: true }), null);
+    assert.equal(teslimAlimMiktariEngeli('5.000', '9', '9', { yolda: '5', onay: true }), null, 'serbest tam fazla kadar');
+    assert.match(teslimAlimMiktariEngeli('5.000', '9.001', '9', { yolda: '5', onay: true })!, /serbest 4 var/);
+    assert.match(teslimAlimMiktariEngeli('5.000', '6', '7', { yolda: '8', onay: true })!, /serbest 0 var/, 'eksi serbest sıfır yazılır');
+    assert.equal(teslimAlimMiktariEngeli('5.000', '4', '9', { yolda: '5', onay: false }), null, 'eksik alımda onay aranmaz');
+    assert.equal(teslimFazlasi('5.000', '6.5'), '1.5');
+    assert.equal(teslimFazlasi('5.000', '5'), null);
     assert.equal(buradakiIstasyon(4, [3, 4]), 4, 'açık iş kapsamda');
     assert.equal(buradakiIstasyon(9, [3, 4]), null, 'kapsam dışı açık iş seçilmez');
     assert.equal(buradakiIstasyon(null, [3]), 3, 'tek istasyon');

@@ -854,10 +854,25 @@ export function istenenFazlaNotu(istenen: string, verilen: string): string | nul
 }
 // STK-T6: teslim alan gönderilenden fazlasını alamaz; kaynakta alınan kadar yoksa teslim alınamaz. Eksiye düşmeyi alan
 // onaylayamaz: kaynağın sahibi gönderen olduğundan teslimi o iptal edip düzeltir.
-export function teslimAlimMiktariEngeli(gonderilen: string, alinan: string, kaynakta: string): string | null {
-  if (binde(alinan) > binde(gonderilen)) return `Gönderilenden (${bindenMetin(binde(gonderilen))}) fazla alınamaz.`;
-  if (binde(alinan) > binde(kaynakta)) return `Kaynakta yeterli stok yok (mevcut ${bindenMetin(binde(kaynakta))}); gönderen teslimi iptal edip düzeltmeli.`;
+// 4404 k1 (Sayıyı düzelt): alan saydığından fazlasını yalnız Teslim al'da ve onaylayarak alır. Fazla pay gönderenin yerindeki aynı malzeme,
+// parti, statü ve kalitenin serbest bakiyesinden (bakiye eksi yoldaki teslimler, bu teslim dahil) karşılanır; başka lot ya da yolda ayrılan
+// karşılamaz. Yetmezse alınmaz: kaynakta olmayan parça iki yerde sayılırdı (Durdur).
+export function teslimAlimMiktariEngeli(gonderilen: string, alinan: string, kaynakta: string, fazla?: { yolda: string; onay: boolean }): string | null {
+  const a = binde(alinan), g = binde(gonderilen);
+  if (a > g) {
+    if (!fazla) return `Gönderilenden (${bindenMetin(g)}) fazla alınamaz.`;
+    if (!fazla.onay) return `Gönderilenden ${bindenMetin(a - g)} fazla; fazlayla almak için onaylayın.`;
+    const serbest = binde(kaynakta) - binde(fazla.yolda);
+    if (a - g > serbest) return `Gönderilenden ${bindenMetin(a - g)} fazla alınamaz: gönderenin yerinde bu partiden serbest ${bindenMetin(serbest > 0n ? serbest : 0n)} var; fazlayı gönderen ayrı teslimle göndermeli.`;
+    return null;
+  }
+  if (a > binde(kaynakta)) return `Kaynakta yeterli stok yok (mevcut ${bindenMetin(binde(kaynakta))}); gönderen teslimi iptal edip düzeltmeli.`;
   return null;
+}
+// Fazla alınan teslimin izi (hareket açıklaması ve gönderene bildirim); fazla yoksa null.
+export function teslimFazlasi(gonderilen: string, alinan: string): string | null {
+  const f = binde(alinan) - binde(gonderilen);
+  return f > 0n ? bindenMetin(f) : null;
 }
 // Kısmi karşılanan isteğin kalanı (kart #1410, kullanıcı kararı "Kalanla açık"): istek karşılananla kapanır, kalan yeni istekle açık kalır.
 export function istekKalani(istenen: string, karsilanan: string): string | null {

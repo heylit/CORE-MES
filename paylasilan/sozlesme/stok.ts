@@ -1461,7 +1461,8 @@ export const akisBaskaYereGovdesi = z.object({
 }).strict();
 export type AkisBaskaYereGovdesi = z.input<typeof akisBaskaYereGovdesi>;
 // Teslim alan eksi onay veremez (STK-T6): kaynakta yetmezse teslim reddedilir, gönderen düzeltir.
-export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi });
+// 4404 k1: gönderilenden fazla sayıldıysa alan onaylar (fazlaOnayi); onaysız fazla reddedilir.
+export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi, fazlaOnayi: z.literal(true).optional() });
 export type TeslimAlGovdesi = z.input<typeof teslimAlGovdesi>;
 export const teslimReddetGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().min(1, 'Red nedeni yazın.').max(200) });
 export type TeslimReddetGovdesi = z.input<typeof teslimReddetGovdesi>;
