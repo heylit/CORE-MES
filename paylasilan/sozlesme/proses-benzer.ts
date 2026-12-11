@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ON_ROTA_DIS_TURLERI, ON_ROTA_SINIFLARI } from './proses-on-rota-sabitleri.ts';
+import { OPERASYON_GRUP_KODLARI } from './istasyonlar.ts';
 
 // Benzer parçadan ön rota (4405, CAPP K1): kartın 3B modeline en çok benzeyen ve rotası yürürlükte olan kartlar. Benzerlik yalnız
 // geometri analizinden (şekil imzası, geometri modülü; 1196 a değişti); süre yalnız gösterilir, ön rotaya yazılmaz (1195 c).
@@ -14,13 +14,14 @@ export const BENZER_DURUMLARI = ['tamam', 'model-yok', 'analiz-bekliyor', 'anali
 const olcu = z.object({ aMm: z.number(), bMm: z.number(), cMm: z.number(), donel: z.boolean().nullable() });
 const kunye = z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() });
 
-// Ön rota operasyon satırına dönüşen rota adımı. Süre gelmez; ölçülen ortanca yalnız gösterim içindir.
+// Ön rota operasyon satırına dönüşen rota adımı. Sınıf ve dış türü istemci tipten çıkarır (ön rota formuyla aynı kural); süre gelmez,
+// ölçülen ortanca yalnız gösterim içindir.
 export const benzerOperasyon = z.object({
   opNo: z.number().int(),
-  sinif: z.enum(ON_ROTA_SINIFLARI),
-  operasyonTipi: kunye.extend({ aktif: z.boolean() }).nullable(),
-  tanim: z.string().nullable(),
-  disTur: z.enum(ON_ROTA_DIS_TURLERI).nullable(),
+  operasyonTipi: kunye.extend({ grup: z.enum(OPERASYON_GRUP_KODLARI), aktif: z.boolean() }).nullable(),
+  tanim: z.string(),
+  // Fason ya da dış kontrol adımı: ön rotada dış operasyon.
+  disarida: z.boolean(),
   istasyonId: z.number().int().nullable(),
   makineIdleri: z.array(z.number().int()),
   // Kaynak rotada olup katalogda pasif olduğu için alınmayan makine sayısı.
