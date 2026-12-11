@@ -20,28 +20,38 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 // Malzeme · Teslim panelinin ve terminalin iki sepetinin (745) ortak satırları: gelen teslim, önceki istasyonda bekleyen, istasyonda duran.
 const yeniKimlik = yeniIstekKimligi;
 
-// 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır, "Eksik geldi" miktar alanını açar.
+// 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır. 4404 k1: "Sayıyı düzelt" saydığı adedi açar; azı eksik alımdır (kalan
+// gönderende kalır), fazlası uyarıyla alınır: gönderenin yerinde serbestse düşülür ve gönderene bildirilir, değilse sunucu almaz.
 // bitti: teslim alındı ya da reddedildi (4404 D4: okutma sonucu kapanır, ikinci dokunuş eski sürümle gitmez).
 export function GelenTeslim({ t, bitti }: { t: Teslim; bitti?: () => void }) {
   const [alinan, setAlinan] = useState(miktarMetni(t.miktar).replace(/\./g, ''));
-  const [eksikAcik, setEksikAcik] = useState(false);
+  const [duzeltAcik, setDuzeltAcik] = useState(false);
   const [redAcik, setRedAcik] = useState(false);
   const [neden, setNeden] = useState('');
   const al = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`, bitti);
   const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
+  const sayilan = miktarGirdisi(alinan);
+  const fazla = alinan.trim() !== '' && Number.isFinite(Number(sayilan)) && Number(sayilan) > Number(t.miktar) ? Math.round((Number(sayilan) - Number(t.miktar)) * 1000) / 1000 : null;
   return (
     <TeslimSatiri t={t}>
       <div className="tc-stok-dugmeler">
-        <Dugme tur="birincil" simge="check" yukleniyor={al.komut.isPending && !eksikAcik} disabled={al.komut.isPending}
+        <Dugme tur="birincil" simge="check" yukleniyor={al.komut.isPending && !duzeltAcik} disabled={al.komut.isPending}
           onClick={() => al.komut.mutate({ surum: t.surum, alinan: t.miktar })}>Teslim al, {miktarMetni(t.miktar)}</Dugme>
-        <Dugme onClick={() => setEksikAcik((a) => !a)} aria-expanded={eksikAcik}>Eksik geldi</Dugme>
+        <Dugme onClick={() => setDuzeltAcik((a) => !a)} aria-expanded={duzeltAcik}>Sayıyı düzelt</Dugme>
         <Dugme simge="x" onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>Reddet</Dugme>
       </div>
-      {eksikAcik && (
+      {duzeltAcik && (
         <div className="tc-stok-dugmeler">
-          <Girdi etiket="Alınan miktar" inputMode="decimal" value={alinan} onChange={(o) => setAlinan(o.target.value)} />
+          <Girdi etiket="Sayılan adet" inputMode="decimal" value={alinan} onChange={(o) => setAlinan(o.target.value)} />
           <Dugme tur="birincil" simge="check" yukleniyor={al.komut.isPending} disabled={alinan.trim() === ''}
-            onClick={() => al.komut.mutate({ surum: t.surum, alinan: miktarGirdisi(alinan) })}>Bu miktarı al</Dugme>
+            onClick={() => al.komut.mutate({ surum: t.surum, alinan: sayilan, ...(fazla === null ? {} : { fazlaOnayi: true as const }) })}>
+            {fazla === null ? 'Bu adedi al' : 'Fazlayla al'}
+          </Dugme>
+          {fazla !== null && (
+            <span className="tc-stok-not tc-stok-bilgi-uyari" role="status">
+              <Simge ad="alert" /> Gönderilenden {miktarMetni(String(fazla))} fazla: gönderenin yerinde serbestse oradan düşülür ve gönderene bildirilir.
+            </span>
+          )}
         </div>
       )}
       {redAcik && (
