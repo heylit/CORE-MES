@@ -250,7 +250,9 @@ describe('rol dağılımı: Arkon rolleri, bakım rolü ve malzeme tanım yetkis
       yonetici: tum,
       mudur: tum,
       depo: { ...tum, geriAl: false },
-      planlama_proje: { ...salt, toplama: true },
+      // 4394 yetki kartı "a": dar stok.fason-donus mal kabul kapısını geçer; gövde yalnız fason dönüşü olabilir, öteki mal kabul 403
+      // (fason-iki-adim.test.ts "4394 D4").
+      planlama_proje: { ...salt, toplama: true, giris: true },
       // Kullanıcı kararı 22.11.2026: sevkiyat terminalden yükler; stok.cikis Stok Merkezi'nin çıkış uçlarını da açar.
       sevkiyat: { ...salt, cikis: true },
       bakim: salt,
