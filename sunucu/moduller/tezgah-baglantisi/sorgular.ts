@@ -20,6 +20,16 @@ export function okumaGetir(db: Db, cihazAdi: string): Promise<(OkumaSatiri & { o
   return db.tek(`SELECT ${SUTUNLAR}, ogeler FROM tezgah_okuma WHERE cihaz_adi = $1`, [cihazAdi]);
 }
 
+// 4399 şeridi: her 5 sn okunur, öğeler (büyük JSON) gelmez.
+export function seritOkumasi(db: Db, cihazAdi: string): Promise<{ durum: TezgahDurumu; program: string | null; alarm: string | null; okundu: string } | null> {
+  return db.tek(`SELECT durum, program, alarm, ${zamanMetni('okundu')} AS okundu FROM tezgah_okuma WHERE cihaz_adi = $1`, [cihazAdi]);
+}
+
+// Son durum örneği: örnek yalnız durum değişince yazılır, anı şimdiki durumun başıdır.
+export function sonDurumOrnegi(db: Db, cihazAdi: string): Promise<{ zaman: string; durum: TezgahDurumu } | null> {
+  return db.tek(`SELECT ${zamanMetni('zaman')} AS zaman, durum FROM tezgah_ornek WHERE cihaz_adi = $1 ORDER BY zaman DESC, id DESC LIMIT 1`, [cihazAdi]);
+}
+
 export async function oncekiDurum(db: Db, cihazAdi: string): Promise<TezgahDurumu | null> {
   return (await db.tek<{ durum: TezgahDurumu }>('SELECT durum FROM tezgah_okuma WHERE cihaz_adi = $1', [cihazAdi]))?.durum ?? null;
 }
@@ -418,6 +428,16 @@ export function sayacArtislari(db: Db, cihazlar: readonly string[], baslangic: D
      ORDER BY cihaz_adi, zaman, id`,
     [[...cihazlar], baslangic, bitis],
   );
+}
+
+// Son sayaç satırları zaman sırasıyla (4399 şeridinin son çevrimi; pencere yok, satır sayısıyla sınırlı).
+export async function sonSayacSatirlari(db: Db, cihazAdi: string, adet: number): Promise<SayacArtisiSatiri[]> {
+  const r = await db.sorgu<SayacArtisiSatiri>(
+    `SELECT cihaz_adi AS "cihazAdi", ${zamanMetni('zaman')} AS zaman, onceki::float8 AS onceki, deger::float8 AS deger, program, kip, dryrun, singleblock
+       FROM tezgah_sayac_artisi WHERE cihaz_adi = $1 ORDER BY zaman DESC, id DESC LIMIT $2`,
+    [cihazAdi, adet],
+  );
+  return r.reverse();
 }
 
 export async function programSurumleriYaz(db: Db, cihazAdi: string, dosyalar: readonly Lsv2ProgramDosyasi[], zaman: Date): Promise<void> {

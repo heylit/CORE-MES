@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
+import { TEZGAH_DURUMLARI } from './tezgah-baglantisi.ts';
 import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
@@ -203,3 +204,28 @@ export const terminalDurumCevabi = z.object({
 });
 export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
 export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });
+
+// 4399: Üretim Terminali tezgâh şeridi. Terminal makineyi koduyla bilir; onaylı eşleme yoksa şerit yoktur. Değerler yalnız okunur,
+// tezgâha hiçbir şey gönderilmez. Tezgâhın okuması yoksa durum null'dır ve şerit çizilmez. Süreler sunucunun anına göre saniyedir.
+export const makineKoduParametresi = z.object({ makineKodu: z.string().min(1).max(100) });
+export const makineSeridiCevabi = z.object({
+  esli: z.boolean(),
+  cihazAdi: z.string().nullable(),
+  durum: z.enum(TEZGAH_DURUMLARI).nullable(),
+  program: z.string().nullable(),
+  alarm: z.string().nullable(),
+  tezgah: z.number().int().nullable(),
+  terminal: z.number().int().nullable(),
+  fark: z.number().int().nullable(),
+  // Şimdiki durumun süresi (durum örneği okumayla aynı durumu söylüyorsa), son okumanın yaşı ve okuma eskidiyse eski.
+  durumSn: z.number().int().nonnegative().nullable(),
+  okunduSn: z.number().int().nonnegative().nullable(),
+  eski: z.boolean(),
+  // Son iki üretim artışı arası (yükleme ve bekleme dahil); sıfırlama arada kaldıysa ya da iki artış yoksa null.
+  sonCevrimSn: z.number().int().nonnegative().nullable(),
+  // Farkın ait olduğu iş (makinede süren adım); terminal farkı yalnız ekranındaki iş buysa yazar.
+  isEmriId: z.number().int().nullable(),
+  // Fark pozitif ve sayım yazımı bu makinede onaya açık (kip Onayla ya da Doğrudan kipte onay bekleyen makine; SmartES'ten sayılan değil).
+  yazilabilir: z.boolean(),
+});
+export type MakineSeridiCevabi = z.output<typeof makineSeridiCevabi>;
