@@ -12,6 +12,7 @@ import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { receteDisiMi } from './KartsizTeslim.tsx';
+import { TeslimZinciri } from './TeslimZinciri.tsx';
 import './stok.css';
 
 // Refakat partisi (kart #123): depo lotu okutup emre ayırınca kart basılır; teslim kartla yapılır, alan kartı okutur.
@@ -210,6 +211,10 @@ export function RefakatKartPenceresi({ id: ilkId, kapat, kapaliEmir }: { id: num
           </div>
           {depocu && r.durum === 'acik' && r.birlestigi === null && r.partiId === null && <LotaBagla r={r} bagladi={setId} />}
           {r.durum === 'acik' && r.birlestigi === null && r.partiId !== null && <AltPartiKartiAc r={r} ac={setId} />}
+          <section className="tc-stok-form" aria-label="Malzeme akışı">
+            <h3 className="tc-stok-alt-baslik">Malzeme akışı</h3>
+            <TeslimZinciri id={r.id} />
+          </section>
           <RefakatIzi id={r.id} git={setId} />
         </div>
       )}

@@ -15,7 +15,7 @@ import type {
   TeslimCevabi, TeslimKutusuCevabi, SonIslemlerimCevabi, TeslimYeri, YerdekiStokCevabi, OkutCozCevabi, IstekKabulGovdesi, IstekReddetGovdesi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutarakAlGovdesi, ItirazGovdesi,
   OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, GelecekSepetCevabi, IstasyonSepetleriCevabi, SepettenCekGovdesi, AcilanKart,
 } from '#paylasilan/sozlesme/stok.ts';
-import { malzemeIstegiAcGirdisi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi, type TeslimZinciriCevabi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
@@ -28,7 +28,7 @@ import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirA
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -656,6 +656,19 @@ export async function teslimOku(db: Db, id: number): Promise<TeslimCevabi> {
   const t = await sorgular.teslimBul(db, id);
   if (!t) throw bulunamadi('Teslim bulunamadı.');
   return { teslim: (await teslimleriAdlandir(db, [t]))[0]! };
+}
+// 4404 D6: kartın malzeme akışı (teslim zinciri); okuma /iz ile aynı yetkide.
+export async function refakatTeslimZinciri(db: Db, id: number): Promise<TeslimZinciriCevabi> {
+  const r = await sorgular.refakatPartisiBul(db, id);
+  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
+  const sec = teslimZinciriSecimi(r, await sorgular.emrinRefakatPartileri(db, r.uretimEmriId));
+  const satirlar = await sorgular.emrinTeslimZinciri(db, r.uretimEmriId, sec.haricPartiler, TESLIM_ZINCIRI_SINIRI);
+  const gosterilen = satirlar.slice(0, TESLIM_ZINCIRI_SINIRI);
+  return {
+    teslimler: await teslimleriAdlandir(db, gosterilen),
+    ortakIdler: gosterilen.filter((t) => sec.ortakMi(t.partiId)).map((t) => t.id),
+    sinirda: satirlar.length > TESLIM_ZINCIRI_SINIRI,
+  };
 }
 // Stoklanan, kullanılabilir kart; hizmet istenmez (satın alma talebiyle alınır).
 export async function istenebilirKart(db: Db, malzemeId: number) {
