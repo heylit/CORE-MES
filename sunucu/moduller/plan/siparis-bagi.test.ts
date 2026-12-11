@@ -34,22 +34,29 @@ describe('plan kaynak okuması: sipariş bağı (gerçek PostgreSQL, 3297-5 a)',
       for (const [sira, e] of [[1, bir], [2, iki]] as const) {
         const satir = (await db.tek<{ id: number }>('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, $2, $3, 10, 100) RETURNING id', [id, sira, e.malzemeNo]))!.id;
         await db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = $2', [satir, e.id]);
+        // 4371 D3: birinci kalemin iki satırlı takvimi partilere dağıtılmadı; ikinci kalemin tek satırlı takvimi işaret değildir.
+        const takvim = sira === 1 ? [[4, '2030-05-01'], [6, '2030-05-20']] : [[10, '2030-05-20']];
+        for (const [j, [adet, termin]] of takvim.entries()) {
+          await db.sorgu('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, $2, $3, $4)', [satir, j + 1, adet, termin]);
+        }
       }
       return String(id);
     });
     // 4361: kalemin miktarı (numeric(14,3) metni) yalnız siparişi okuyana.
     const MIKTAR = '10.000';
+    // 4371 D3: takvim işareti emri görene; siparişi okumayan da görür (yetkiye bakmaz, KURGU madde 3).
+    const TAKVIM = { ilkTermin: '2030-05-01', ilkAdet: 4, satirSayisi: 2 };
     const oku = (k: Kullanici) => ortam!.vt.tx((db) => siparisBaglari(db, k));
 
     const gorur = await oku(kisi(['siparisler.oku']));
-    assert.deepEqual(gorur?.[String(bir.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 1, miktar: MIKTAR });
-    assert.deepEqual(gorur?.[String(iki.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 2, miktar: MIKTAR });
+    assert.deepEqual(gorur?.[String(bir.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 1, miktar: MIKTAR, takvim: TAKVIM });
+    assert.deepEqual(gorur?.[String(iki.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 2, miktar: MIKTAR, takvim: null });
     assert.equal(gorur?.[String(bagsiz.id)], undefined);
 
     // Fiyatı gören ama siparişi okuyamayan da adı görmez: ad yalnız siparisler.oku ile.
     const gormez = await oku(kisi(['siparisler.fiyat-oku']));
-    assert.deepEqual(gormez?.[String(bir.id)], { siparis: siparisId, no: null, musteri: null, kalem: null, miktar: null });
-    assert.deepEqual(gormez?.[String(iki.id)], { siparis: siparisId, no: null, musteri: null, kalem: null, miktar: null });
+    assert.deepEqual(gormez?.[String(bir.id)], { siparis: siparisId, no: null, musteri: null, kalem: null, miktar: null, takvim: TAKVIM });
+    assert.deepEqual(gormez?.[String(iki.id)], { siparis: siparisId, no: null, musteri: null, kalem: null, miktar: null, takvim: null });
 
     assert.equal(await oku(kisi(['siparisler.oku'], false)), null);
   });

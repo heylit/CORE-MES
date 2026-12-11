@@ -6,6 +6,7 @@ import {
 } from './kurallar.ts';
 import type { MaliyetSatiri, PersonelMerkezi } from './kurallar.ts';
 import { kalanBaslangici, kurulumBekliyor } from './kurallar.ts';
+import { ilkTeslimAni, ilkTeslimUyarisi } from './kurallar.ts';
 
 const M1 = { tur: 'makine' as const, id: 1 };
 const M2 = { tur: 'makine' as const, id: 2 };
@@ -415,3 +416,27 @@ describe('kurulumBekliyor ve kalanBaslangici', () => {
     assert.equal(kalanBaslangici({ adimBaslama: BAS, sonSayimAni: null, sonKurulumAni: BAS }), BAS);
   });
 });
+
+// 4371 madde 2 (KURGU "İlk satırın bitme anı"): N = 100, ayar 100 dk, adım 0-1000 dk.
+describe('PL-4371 ilk teslim satırının çıkış anı (saf)', () => {
+  const Y = { baslangic: 0, bitis: 1000, ayarDk: 100, adet: 100, devirAdedi: 10, islenen: 0 };
+  test('devir adedi yoksa adımın bitişi; varsa ceil(q/D)·D parçanın ayardan sonra doğrusal bitişi; hepsini gerektiren satır bitişte', () => {
+    assert.equal(ilkTeslimAni({ ...Y, devirAdedi: null }, 25, null), 1000);
+    assert.equal(ilkTeslimAni(Y, 25, null), 100 + (900 * 30) / 100);
+    assert.equal(ilkTeslimAni(Y, 30, null), 370);
+    assert.equal(ilkTeslimAni(Y, 95, null), 1000);
+  });
+  test('işlenmiş adet satırı karşıladıysa yetişti (null); karşılamadıysa kalan parçadan, ayarsız sayılır', () => {
+    assert.equal(ilkTeslimAni({ ...Y, islenen: 30 }, 25, null), null);
+    assert.equal(ilkTeslimAni({ ...Y, islenen: 10 }, 25, null), (1000 * 20) / 90);
+  });
+  test('çalışma takviminde: kapalı aralık atlanır', () => {
+    const t = [{ baslangic: 0, bitis: 500 }, { baslangic: 1000, bitis: 1500 }];
+    assert.equal(ilkTeslimAni({ ...Y, bitis: 1500, ayarDk: 0, devirAdedi: 50 }, 50, t), 500);
+    assert.equal(ilkTeslimAni({ ...Y, bitis: 1500, ayarDk: 0, devirAdedi: 60 }, 50, t), 1100);
+  });
+  test('uyarı metni kullanıcının yazdığı gibi', () => {
+    assert.equal(ilkTeslimUyarisi('ORN-UE-4', '2026-12-18', 1250), 'ORN-UE-4: ilk teslim (18.12.2026, 1.250) geç kalıyor; takvimi dağıtın');
+  });
+});
+

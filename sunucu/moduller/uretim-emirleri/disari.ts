@@ -526,6 +526,8 @@ export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;
 export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
+// 4371 madde 1: dağıtılmamış teslim takviminin ilk satırı, emir kimliğiyle (Kokpit plan sırası işareti). Yetki denetlemez.
+export const dagitilmamisTakvimler = isEmri.dagitilmamisTakvimler;
 // Reçete ve Rota'nın emir ilerlemesi (kart #1185): iş emirlerinin durumu ve sağlam adedi; arşivdeki eski (adımsız) emir yoktur.
 export const emirDilimi = isEmri.emirDilimi;
 // 3050 a: verilen emirlerden bekletilmiş olanların kimlikleri (plan bekleyen emrin adımını yerinde tutar).

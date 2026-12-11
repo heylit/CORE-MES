@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { Dugme, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { EtkiBolumu, useEtki } from './etki.tsx';
+import { EMIR_SAYFASI, uretimEmriKimligi, useHazirlik } from './hazirlik.ts';
 import { SUREN_TASIMA, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
 import {
   YON_YAZISI, basaAl, elleSira, emirBaslangici, elleSirayiKaldir, emirTasi, kartTasi, planYonuYazisi, satirYonu, secimEmirleri, secimKartlari, secimOzeti,
-  ortadanKisalt, siraDegeri, siraIpucu, siraKomutu, siraSatirlari, siraliKartlar, yonKomutlari, type EmirBilgisi, type SiraIstegi, type SiraSatiri,
+  ortadanKisalt, siraDegeri, siraIpucu, siraKomutu, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari, type EmirBilgisi, type SiraIstegi, type SiraSatiri, type TakvimIsareti,
 } from './plan-sirasi.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { TaslakYazici } from './taslak.ts';
@@ -232,6 +234,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
       <span className="tc-pyq-ps-emir">
         <span className="tc-pyq-ps-no">{siraHucresi(s)}{s.elle && s.sira !== null && <span className="tc-pyq-ps-elle" title="Elle sırada: termin ve öncelikten önce gelir"><Simge ad="pin" boyut="k" /></span>}</span>
         <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={s.no}>{ortadanKisalt(s.no)}</b></span>
+        {s.bilgi.takvim && <TakvimCipi t={s.bilgi.takvim} no={s.no} emirId={uretimEmriKimligi(s.emirler[0]!.id)} />}
       </span>
     ) },
     { anahtar: 'siparis', sirala: true, baslik: 'Sipariş', bossaGizle: true, kartta: true, csv: (s) => s.siparis?.no ?? '', hucre: (s) => (s.siparis === null || (s.siparis.no === null && s.siparis.musteri === null) ? null : (
@@ -482,4 +485,17 @@ function KaynakSecici({ a, cok, sec, kilitli }: { a: AdimSatiri; cok: boolean; s
       {a.durum === 'basladi' && a.kaynakNedeni === null && <small className="tc-pyq-ps-suren" data-suren-tasima="">{SUREN_TASIMA}</small>}
     </label>
   );
+}
+
+// 4371: takvimi dağıtılmamış emrin çipi. Emir sayfasını ve bölmeyi açabilen kişide emrin Bölme panelini açar; ötekinde yalnız işaret.
+const BOL_ISLEMI = 'uretim-emirleri.bol-birlestir';
+export function TakvimCipi({ t, no, emirId }: { t: TakvimIsareti; no: string; emirId: number | null }) {
+  const { acabilir } = useHazirlik();
+  const yonlendirici = useInRouterContext();
+  const metin = takvimMetni(t);
+  const ic = <><Simge ad="calendar" boyut="k" />Takvim dağıtılmadı</>;
+  if (emirId !== null && yonlendirici && acabilir(EMIR_SAYFASI.islem) && acabilir(BOL_ISLEMI)) {
+    return <Link className="tc-pyq-ps-takvim" data-takvim-isareti="" to={`${EMIR_SAYFASI.yol(emirId)}?sekme=adimlar&islem=bol`} title={`${metin}. Bölme'den dağıt`} aria-label={`${no}: ${metin}; Bölme'den dağıt`}>{ic}</Link>;
+  }
+  return <span className="tc-pyq-ps-takvim" data-takvim-isareti="" role="img" title={metin} aria-label={`${no}: ${metin}`}>{ic}</span>;
 }

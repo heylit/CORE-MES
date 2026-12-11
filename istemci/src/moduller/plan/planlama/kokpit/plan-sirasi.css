@@ -121,3 +121,14 @@
 @media (pointer: coarse) { .tc-pyq-ps-ac { min-height: var(--dokunma); } }
 /* 4361 (Arayüz bicim): telefon kartında emir ve ana emir no sarılır; ortadan kısaltılmış no'nun ayırt eden sonu büyük yazıda da görünür. */
 .tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-ad b, .tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-ana { white-space: normal; overflow-wrap: anywhere; }
+
+/* 4371: takvimi dağıtılmamış emir. Çip tek satırdır; uyarı tonu (iş durmaz). */
+.tc-pyq-ps-takvim {
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--b-1); padding: 0 var(--b-1); border-radius: var(--yari-1); white-space: nowrap;
+  font-size: var(--yazi-xs); font-weight: 600; text-decoration: none;
+  background: color-mix(in oklab, var(--d-risk) 16%, transparent); color: var(--d-risk);
+}
+a.tc-pyq-ps-takvim:hover, a.tc-pyq-ps-takvim:focus-visible { text-decoration: underline; }
+/* Telefonda (kart) emir no en az bu genişliği alır; çip sığmazsa no'nun altına iner, no satırlara bölünmez. */
+.tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-emir { flex-wrap: wrap; }
+.tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-emir .tc-pyq-ps-ad { flex: 1 1 0; min-width: calc(var(--b-6) * 6); }

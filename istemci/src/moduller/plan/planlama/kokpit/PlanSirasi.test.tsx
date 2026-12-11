@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { SUREN_TASIMA, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
-import { PlanSirasi, type PlanSirasiOzellikleri } from './PlanSirasi.tsx';
+import { MemoryRouter } from 'react-router-dom';
+import { HazirlikBaglami } from './hazirlik.ts';
+import { PlanSirasi, TakvimCipi, type PlanSirasiOzellikleri } from './PlanSirasi.tsx';
 import { kartTasi, siraliKartlar, type EmirBilgisi } from './plan-sirasi.ts';
 import { sahteTaslak } from './taslak-test-yardim.ts';
 import type { SiraKarti } from './yerlestirme.ts';
@@ -508,3 +510,37 @@ describe('PlanSirasi 4361 satırda makine / kişi', () => {
     expect(satirSecici('k:E1')?.disabled).toBe(true);
   });
 });
+
+// 4371 D3: iki satırlı teslim takvimi partilere dağıtılmamış emrin satırında işaret; emir sayfası ve bölme yetkisi olana emrin Bölme paneline
+// bağlantı, öteki kişide yalnız işaret. Uydurma örnek (ORN-).
+describe('PlanSirasi 4371 takvim işareti', () => {
+  const T = { ilkTermin: '2026-12-18', ilkAdet: 4, satirSayisi: 2 };
+  const METIN = 'Teslim takvimi dağıtılmadı; ilk teslim 18.12.2026, 4 adet';
+  afterEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+
+  it('işaret yalnız takvimi dağıtılmamış emrin satırında; metin başlıkta', () => {
+    kur({ bilgiler: new Map([['C1', { ...BILGI(), takvim: T }], ['D1', BILGI()]]) });
+    const isaret = satir('k:C1').querySelector<HTMLElement>('[data-takvim-isareti]');
+    expect(isaret?.textContent).toBe('Takvim dağıtılmadı');
+    expect(isaret?.getAttribute('title')).toBe(METIN);
+    expect(satir('k:D1').querySelector('[data-takvim-isareti]')).toBeNull();
+  });
+
+  it('eylem: emir sayfası ve bölme yetkisi varsa Bölme paneline bağlantı; biri eksikse ya da emir kimliği yoksa yalnız işaret', () => {
+    const ciz = (islemler: readonly string[], emirId: number | null = 12) => render(
+      <MemoryRouter><HazirlikBaglami.Provider value={{ harita: null, acabilir: (i) => islemler.includes(i) }}>
+        <TakvimCipi t={T} no="ORN-UE-12" emirId={emirId} />
+      </HazirlikBaglami.Provider></MemoryRouter>,
+    );
+    ciz(['sayfa.uretim-emirleri', 'uretim-emirleri.bol-birlestir']);
+    const bag = screen.getByRole('link', { name: `ORN-UE-12: ${METIN}; Bölme'den dağıt` });
+    expect(bag.getAttribute('href')).toBe('/uretim-emirleri/12?sekme=adimlar&islem=bol');
+    for (const [islemler, id] of [[['sayfa.uretim-emirleri'], 12], [['uretim-emirleri.bol-birlestir'], 12], [['sayfa.uretim-emirleri', 'uretim-emirleri.bol-birlestir'], null]] as const) {
+      cleanup();
+      ciz(islemler, id);
+      expect(screen.queryByRole('link')).toBeNull();
+      expect(screen.getByRole('img', { name: `ORN-UE-12: ${METIN}` })).toBeTruthy();
+    }
+  });
+});
+

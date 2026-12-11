@@ -22,7 +22,7 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, emirlerinProjeleri, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, kisiVardiyalari, makinePlanliDuruslari, vardiyaMatrisi } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
@@ -220,6 +220,7 @@ export async function siparisBaglari(db: Db, kullanici: Kullanici): Promise<Duru
     if (i.siparisSatiriId != null && !emirler.has(i.uretimEmriId)) emirler.set(i.uretimEmriId, i.siparisSatiriId);
   }
   const satirlar = await siparisSatiriOzetleri(db, [...emirler.values()]);
+  const takvimler = await dagitilmamisTakvimler(db, [...emirler.keys()]);
   const okur = yetkiliMi(kullanici, SIPARIS_OKUMA);
   const adlar = okur ? await firmaAdlari(db, [...satirlar.values()].map((x) => x.firmaId)) : new Map<number, string>();
   return Object.fromEntries([...emirler].flatMap(([id, satirId]) => {
@@ -227,7 +228,7 @@ export async function siparisBaglari(db: Db, kullanici: Kullanici): Promise<Duru
     if (!satir) return [];
     return [[String(id), {
       siparis: String(satir.siparisId), no: okur ? satir.siparisNo : null, musteri: okur ? adlar.get(satir.firmaId) ?? null : null, kalem: okur ? satir.sira : null,
-      miktar: okur ? satir.miktar : null,
+      miktar: okur ? satir.miktar : null, takvim: takvimler.get(id) ?? null,
     }]];
   }));
 }
