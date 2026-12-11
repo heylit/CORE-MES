@@ -90,7 +90,7 @@ import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
 } from './Cark.tsx';
 import { SiraOnizleme } from './SiraOnizleme.tsx';
-import { eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
+import { durusSorulur, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
   CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIstegi,
@@ -1789,6 +1789,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4399: tezgâhın saydığı fark terminalin toplu sağlam girişiyle yazılır (sayaç, izin, ilk parça kuralı ve geri al terminalindir).
   // Kuyrukta bekleyen sayım farktan düşer, yerel sayı geri alınınca düğme döner (Risk k1: bağlantı kopukken çift sayım yok).
   // Terminal fazla saymışsa yetkili "N düş" ile sayım düzeltmesi yazar; operatör "Amir düzeltir" görür.
+  // Makine verisiyle durmuş, nedeni girilmemiş iş (son duruş diliminde neden yok): şeritteki Onayla nedeni bu duruşa yazar (noteStop).
+  const sonDilim = segs.length ? segs[segs.length - 1] : undefined;
+  const nedensizDurdu = o.state === 'stopped' && sonDilim?.s === 'stopped' && !sonDilim.n;
   const tezgahSeridi = pv ? null : (
     <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)}
       bekleyenAdet={kuyruktakiSayim(bekleyen.kuyruk, o.pkg?.id ?? null)} yerelAdet={o.good + o.scrap}
@@ -1801,7 +1804,23 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         undoable(`${sayimAdi(opT)} −${String(adet)} · ${sayi(o.good - adet)}`, 'minus', 'idle', () => patch({ good: o.good - adet }));
         return true;
       }}
-      duzeltebilir={yetkiVar('prod.fix')} />
+      duzeltebilir={yetkiVar('prod.fix')}
+      durusSorusu={{
+        // 4398: tezgâh durunca neden şeritte sorulur. SmartES'ten üretilen işte sorulmaz (duruş CORE'a SmartES'ten yazılır, Risk k1).
+        sorulur: durusSorulur({ uretir, smartesIs, durum: o.state, nedensizDurdu }),
+        oneri: (alarmli) => {
+          // Tezgâh alarmdaysa en güçlü iz makinededir: öneri Mekanik arızadır; yoksa terminalin kendi önerisi (takvim, mola, takım, kalite).
+          const kod = alarmli ? 'D-02' : (reasonSuggest()[0]?.code ?? null);
+          return kod === null ? null : { kod, ad: nedenAdiOku(kod) || kod };
+        },
+        onayla: (kod, ad) => {
+          if (!ok('prod.run')) return false;
+          if (o.state === 'stopped') noteStop(kod);
+          else undoable(`Duruş kaydedildi · ${ad}`, 'stop', 'stop', () => go('stopped', kod));
+          return true;
+        },
+        degistir: () => ovYaz('reason'),
+      }} />
   );
   const simdiSeridi = (mobil: boolean) => {
     // 4051: numune kalitedeyken şerit de bildirimdir ("İlk parça · Numune kalitede"); üstte yazar, Şimdi yuvasında tekrarlanmaz.

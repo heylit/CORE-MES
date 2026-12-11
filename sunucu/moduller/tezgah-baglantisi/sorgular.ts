@@ -355,6 +355,10 @@ export async function alarmKaynagiYaz(db: Db, cihazAdi: string, alarmKaynagi: 's
   );
 }
 
+export async function durusEsigiDk(db: Db, cihazAdi: string): Promise<number | null> {
+  return (await db.tek<{ dk: number }>('SELECT durus_esigi_dk AS dk FROM tezgah_makine_esleme WHERE cihaz_adi = $1', [cihazAdi]))?.dk ?? null;
+}
+
 export async function makineninEslemesi(db: Db, makineId: number): Promise<string | null> {
   return (await db.tek<{ cihazAdi: string }>('SELECT cihaz_adi AS "cihazAdi" FROM tezgah_makine_esleme WHERE makine_id = $1', [makineId]))?.cihazAdi ?? null;
 }

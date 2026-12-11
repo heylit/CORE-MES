@@ -43,3 +43,7 @@ export const iyiDusReddi = (g: { kabulAdimi: boolean; iyi: number; adet: number 
   g.kabulAdimi ? 'Kabul adımında tezgâh farkı düşülmez'
     : g.adet <= 0 ? 'Düşülecek adet yok'
       : g.iyi < g.adet ? `Terminalde ${String(g.iyi)} iyi parça var · ${String(g.adet)} düşülemez` : null;
+// 4398: tezgâh durunca nedeni şeritte sorulur: üretim izni varsa, iş çalışıyorsa ya da makine verisiyle nedensiz durmuşsa. SmartES'ten
+// üretilen işte sorulmaz: duruş CORE'a SmartES'ten yazılır, terminalin hareketi reddedilir (Risk k1).
+export const durusSorulur = (g: { uretir: boolean; smartesIs: boolean; durum: string; nedensizDurdu: boolean }): boolean =>
+  g.uretir && !g.smartesIs && (g.durum === 'running' || (g.durum === 'stopped' && g.nedensizDurdu));
