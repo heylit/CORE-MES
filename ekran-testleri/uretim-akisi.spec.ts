@@ -1353,11 +1353,12 @@ test('Üretim akışı: açık hizmet satırı yoksa Fason dönüşü uyarı ver
   expect(yazildi).toBe(false);
 });
 
-test('Üretim akışı: Mal kabul ve fason dönüşü yetkisi olmayanda Fason dönüşü pasif, nedeni yazılı', async ({ page, ac }) => {
+test('Üretim akışı: Mal kabul ve fason dönüşü yetkisi olmayanda Fason dönüşü pasif, nedeni yazılı; fason yetkisi de yoksa iki neden alt alta', async ({ page, ac }) => {
+  let suzulen = ['stok.giris', 'stok.fason-donus'];
   await page.route('**/api/oturum', async (r) => {
     const c = await r.fetch();
     const g = (await c.json()) as { kullanici: { islemler: string[] } };
-    g.kullanici.islemler = g.kullanici.islemler.filter((i) => i !== 'stok.giris' && i !== 'stok.fason-donus');
+    g.kullanici.islemler = g.kullanici.islemler.filter((i) => !suzulen.includes(i));
     return r.fulfill({ response: c, json: g });
   });
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
@@ -1370,4 +1371,22 @@ test('Üretim akışı: Mal kabul ve fason dönüşü yetkisi olmayanda Fason d�
   await expect(tablo.getByRole('button', { name: 'Fason dönüşü (8)' })).toBeDisabled();
   await expect(tablo.getByText('Fason dönüşü yazma yetkiniz yok', { exact: false })).toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeEnabled();
+  // Arayüz bakışı: hiçbir fason yetkisi olmayan kişide üç düğme pasif, iki neden alt alta; 360'ta %130 yazı (277) dahil resim.
+  suzulen = [...suzulen, 'uretim-emirleri.fason'];
+  await page.reload();
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Enter');
+  for (const ad of ['Fasona gönder (30)', 'Fason dönüşü (8)', 'Fason tamamla']) await expect(tablo.getByRole('button', { name: ad })).toBeDisabled();
+  await expect(tablo.getByText('Fasona gönderme ve fason tamamlama yetkiniz yok.')).toBeVisible();
+  await tablo.getByText('Fason dönüşü yazma yetkiniz yok', { exact: false }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-yetkisiz.png') });
+  const olcu = page.viewportSize()!;
+  if (olcu.width === 360) {
+    await page.setViewportSize({ width: 277, height: olcu.height });
+    await tablo.getByText('Fason dönüşü yazma yetkiniz yok', { exact: false }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-yetkisiz-277.png') });
+    await sayfaTasmaz(page);
+    await page.setViewportSize(olcu);
+  }
 });
