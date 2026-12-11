@@ -132,6 +132,8 @@ export const smartesSayimi = (
 export const emrinSonAni = (db: Db, emirId: number): Promise<string | null> => emrinSonAniOku(db, emirId);
 // 4277 D4: SmartES doğrudan sayımı yazılamayınca akış nedeni türüyle gösterir (ham ileti akışa çıkmaz); tür bu iletilerden tanınır.
 export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './kurallar.ts';
+// 4391: üst kayda iş yaratan bağ kuran modül (satın alma talebi, stok elle rezervi) aynı iletiyle 409 verir.
+export { UST_KAYIT_ISLEM } from './kurallar.ts';
 // 3760: SmartES iş emri hareketi CORE komutundan geçer (aynı kurallar, aynı defter); an SmartES'teki zamandır. Terminal yetkisi ve başlatma
 // kartı istenmez (kart kuralı terminal içindir), SmartES engeli kalkar. Kişi, SmartES kullanıcısının eşlendiği kişidir. Tekillik çağıranın
 // hareket izindedir (satır kimliği ve sıra); komut reddedilirse ret aynen döner.

@@ -2763,6 +2763,8 @@ export interface UretimEmriOzeti {
   parcaRevizyonKodu: string | null;
   // 4298: 'rota' emirde fason dönüşü her zaman TMI girişidir; stok gidişin kaynağını buna göre seçer.
   kontrolModeli: 'eski' | 'rota';
+  // 4391: partilere dağıtılmış ana emir (4282); iş yaratan bağ (talep, elle rezerv) üst kayda kurulmaz.
+  ustKayit: boolean;
 }
 
 // 335: üretimden giriş fişine giren hurda (stok ve Logo okur). Emrin bütün adımlarındaki net hurda adedi, düzeltmeler düşülmüş; yalnız
@@ -2788,7 +2790,7 @@ export async function uretimEmriOzeti(db: Db, id: number): Promise<UretimEmriOze
     id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, durum: gorunenDurum(e.durum, kendi.some((i) => i.durum !== 'bekliyor')),
     arsiv: e.arsiv, oncelik: e.oncelik, baslangic: e.baslangic, teslim: e.teslim, saglamAdet: e.saglamAdet, siradakiIsEmriId: siradakiIsEmri(kendi)?.id ?? null,
     kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, siparisSatiriId: e.siparisSatiriId, ustEmirId: e.ustEmirId, besledigiEmirId: e.besledigiEmirId,
-    parcaRevizyonKodu: e.parcaRevizyonKodu, kontrolModeli: e.kontrolModeli,
+    parcaRevizyonKodu: e.parcaRevizyonKodu, kontrolModeli: e.kontrolModeli, ustKayit: e.ustKayit,
   };
 }
 

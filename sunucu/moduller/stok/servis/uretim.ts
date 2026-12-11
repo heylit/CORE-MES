@@ -20,7 +20,7 @@ import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari }
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri,
-  aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari,
+  aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
@@ -1981,6 +1981,8 @@ export async function rezerveEt(db: Db, kisiId: number, g: RezerveEtKomutu): Pro
   const miktar = binde(g.miktar);
   const emir = await uretimEmriOzeti(db, uretimEmriId);
   if (!emir || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) throw dogrulama('Açık üretim emri bulunamadı.', 'uretimEmriId');
+  // 4391 (Durdur): üst kayıtta ayrılan malzeme hiçbir iş tarafından tüketilmez; görünmeyen ya da partilerle çift ayrılmış rezerv kalırdı.
+  if (emir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   const urun = emir.malzemeNo;
   const oplar = urun === null || adimStatusu === null ? [] : (await adimliEmirAyrintisi(db, uretimEmriId)).isEmirleri.map((i) => i.opNo);
   let rotada = false;
