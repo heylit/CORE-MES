@@ -17,7 +17,7 @@ test.describe('4273 terminal kuralları satır başına etki', () => {
   test('bölümler, kilitli madde, NC program etkisi; Kurulum varsayılanları değişecek satırları gösterir; sayfa taşmaz', async ({ page, ac }) => {
     await ac('/arkon/ayarlar');
     const k = await kart(page);
-    await expect(k.getByRole('group', { name: 'Üretim sırasında' })).toContainText('6 kural + 2 kilitli');
+    await expect(k.getByRole('group', { name: 'Üretim sırasında' })).toContainText('7 kural + 2 kilitli');
     const cizim = k.locator('.tc-ay6-satir', { hasText: 'Çizim revizyonu' });
     await expect(cizim.getByText('Kilitli · Yanlış revizyonla üretilir.')).toBeVisible();
     await expect(cizim.getByRole('button')).toHaveCount(0);
