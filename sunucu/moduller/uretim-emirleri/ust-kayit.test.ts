@@ -8,15 +8,16 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { PartilereDagitCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimliListeCevabi, type AdimliListeCevabi, type PartilereDagitCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  acikEmir, acikEmirler, acikIsEmirleri, emirBaslat, emirBitir, emirDevam, emirDilimi, emirlerinMalzemeIhtiyaci, emirSayim, makineDevral, planlanacakIsEmirleri,
-  smartesHareketi, smartesSayimi, talepEmirSecenekleri, uretimEmriAc,
+  acikEmir, acikEmirler, acikIsEmirleri, dokunulmamisEmirIdleri, emirBaslat, emirBitir, emirDevam, emirDilimi, emirlerinMalzemeIhtiyaci, emirSayim, fasonIsEmirleri,
+  makineDevral, malzemelerinAcikEmirleri, planlanacakIsEmirleri, projeninIsEmirleri, smartesHareketi, smartesSayimi, talepEmirSecenekleri, uretimEmriAc,
 } from './disari.ts';
+import { adimMatrisi } from './adim-durumu.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { istasyondaEmirAra } from './arama/sorgular.ts';
 import { elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
@@ -218,6 +219,28 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     assert.deepEqual([http.durum, http.govde.emir.ustKayit, http.govde.emir.durum], [200, true, 'basladi'], 'şema alanı geçirir');
   });
 
+  // 4384: proje sayfası ve malzeme Üretim sekmesi listeyi bu uçtan okur; üst kayıt "0 adetli" sıradan emirden ayrılır.
+  test('emir listesi (GET /adimli-emirler) üst kaydı ustKayit ve partiOzeti ile verir; partiler parti.ustEmirId ile bağlıdır; öbür emirde alanlar false/null', async () => {
+    const { id, altlar } = await ustKayitAc(100);
+    const duz = await ac(7, 1);
+    const oku = async (sorgu: string) => {
+      const c = await istek<AdimliListeCevabi>('planlama', 'GET', `/adimli-emirler${sorgu}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      adimliListeCevabi.parse(c.govde);
+      return new Map(c.govde.emirler.map((e) => [e.id, e]));
+    };
+    for (const sorgu of [`?projeId=${String(projeId)}`, `?malzemeNo=${String(urunNo)}`, `?malzemeNo=${String(urunNo)}&kapsam=hepsi`, '']) {
+      const l = await oku(sorgu);
+      const ust = l.get(id)!;
+      assert.deepEqual([ust.adet, ust.ustKayit, ust.partiOzeti], [0, true, { parti: 2, adet: 100 }], sorgu);
+      for (const p of altlar) assert.deepEqual([l.get(p)!.ustKayit, l.get(p)!.partiOzeti, l.get(p)!.parti?.ustEmirId, l.get(p)!.adet], [false, null, id, 50], sorgu);
+      assert.deepEqual([l.get(duz)!.ustKayit, l.get(duz)!.partiOzeti], [false, null], sorgu);
+    }
+    // İptal edilen parti özetten düşer.
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [altlar[1]!]);
+    assert.deepEqual((await oku(`?projeId=${String(projeId)}`)).get(id)!.partiOzeti, { parti: 1, adet: 50 });
+  });
+
   test('beklemedeki emir dağıtılınca bekletme uyarısı üst kayıttan gelmez', async () => {
     const id = await ac(10, 2);
     await tx((db) => emirBeklet(db, yoneticiId, id, { neden: 'malzeme' }));
@@ -264,6 +287,41 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     assert.equal((await ihtiyac(hepsi)).toFixed(3), ihtiyacOnce.toFixed(3), 'malzeme ihtiyacı (plan, MRP, stok panosu)');
     assert.equal(await yuk(hepsi), yukOnce, 'iş yükü (Kokpit, plan motoru)');
     assert.equal(await ihtiyac([id]), 0, 'üst kaydın ihtiyacı kalmaz');
+  });
+
+  test('4391: iş yaratan listeler üst kaydı vermez, partilerini verir: fason, proje iş emirleri, değişiklik etkisi, adım matrisi, refakat kartı', async () => {
+    const id = await ac(40, 2);
+    // İkinci adım fason: dağıtımda partilere kopyalanır, üst kayıtta sonsuza dek bekler.
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firmasiz = true, makine_id = NULL, kisi_id = NULL, istasyon_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE uretim_emri_id = $1 AND sira = 2', [id]);
+    const c = await dagit(id, [15, 25]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const partiler = [...c.govde.altEmirIdleri].sort((a, b) => a - b);
+    const ilgili = (l: readonly number[]): number[] => [...new Set(l.filter((e) => e === id || partiler.includes(e)))].sort((a, b) => a - b);
+    assert.deepEqual(ilgili((await tx((db) => fasonIsEmirleri(db))).map((f) => f.uretimEmriId)), partiler, 'madde 1: fason iş emri listesi');
+    assert.deepEqual(ilgili((await tx((db) => malzemelerinAcikEmirleri(db, [urunNo]))).map((e) => e.id)), partiler, 'madde 9: değişiklik etkisi');
+    const matris = async (biten: boolean): Promise<number[]> => ilgili((await tx((db) => adimMatrisi(db, kim('planlama'), biten))).emirler.map((e) => e.emirId));
+    assert.deepEqual(await matris(false), partiler, 'madde 10: adım matrisi');
+    assert.deepEqual((await istek('planlama', 'GET', `/adimli-emirler/${id}/refakat-karti`)).durum, 409, 'refakat kartı üst kayıtta basılmaz');
+    assert.equal((await istek('planlama', 'GET', `/adimli-emirler/${partiler[0]!}/refakat-karti`)).durum, 200, 'partide basılır');
+
+    // Madde 6: üst kaydın hiç çalışmayacak adımları proje iş emirlerinde yok; dağıtımdan önce bitmiş adımı (gerçek iş, maliyet) kalır.
+    const isler = async (): Promise<[number, number][]> =>
+      (await tx((db) => projeninIsEmirleri(db, projeId))).filter((i) => i.uretimEmriId === id || partiler.includes(i.uretimEmriId)).map((i) => [i.uretimEmriId, i.opNo]);
+    const partiAdimlari = (await isler()).filter(([e]) => e !== id);
+    assert.deepEqual((await isler()).filter(([e]) => e === id), [], 'bitmemiş adımlar düşer');
+    assert.ok(partiAdimlari.length > 0 && partiler.every((p) => partiAdimlari.some(([e]) => e === p)), 'partilerin adımları kalır');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 40 WHERE uretim_emri_id = $1 AND sira = 1", [id]);
+    assert.deepEqual((await isler()).filter(([e]) => e === id), [[id, 10]], 'biten adım kalır');
+
+    // Risk 4391 k1: sipariş iptali bağı (kablolama/siparisler.ts) emirleri projenin iş emirlerinden toplar; bitmiş adımı olmayan üst kayıt
+    // düşse de partileri listededir ve dokunulmamış (siparişten açılmış taslak) olmadıkları için iptali kilitler.
+    await tx((db) => emirBaslat(db, op(), partiler[0]!));
+    assert.deepEqual([...new Set(partiAdimlari.map(([e]) => e))].sort((a, b) => a - b), partiler, 'partiler bağın emir listesinde');
+    assert.deepEqual([...(await tx((db) => dokunulmamisEmirIdleri(db, partiler)))], [], 'partiler iptali kilitler');
+
+    // Kapanan üst kayıt biten listesinde de satır olmaz.
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [id]);
+    assert.ok(!(await matris(true)).includes(id), 'madde 10: biten matriste üst kayıt yok');
   });
 
   test('madde 12, D6: /bol partiye bölmez (yalnız kol); eski yoldan bölünmüş emir (ana emirde adet kalmış) üst kayıt değildir, terminalde görünür', async () => {

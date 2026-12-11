@@ -266,6 +266,10 @@ export const emirListesiCevabi = listeCevapSemasi(z.object({
   durum: emirDurumu,
   teslim: tarihSemasi.nullable(),
   ozet: listeOzetiSemasi,
+  // 4388: partilere dağıtılmış ana emir (üst kayıt) 0 adetlidir, üretmez; ekran adet yerine partileri ("2 parti, 30 adet") yazar.
+  // İsteğe bağlı: sunucu her zaman yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
+  ustKayit: z.boolean().optional(),
+  partiOzeti: z.object({ parti: z.number().int().nonnegative(), adet: z.number().int().nonnegative() }).nullable().optional(),
 }));
 
 export type ListeOzeti = z.output<typeof listeOzetiSemasi>;

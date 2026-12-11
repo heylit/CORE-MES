@@ -24,6 +24,7 @@ export async function haftalikRapor(
   const { bas, son } = haftaPenceresi(aralik);
   const gizli = await denemeIsaretliKimlikler(db, 'uretim_emri');
   const biten = await s.tamamlananlar(db, bas, son, gizli);
+  const ustKayitHurdasi = await s.ustKayitHurdasi(db, bas, son, gizli);
   const adimlar = await s.bitenAdimlar(db, bas, son, gizli);
   const sonraki = sonrakiHafta(aralik);
   const gelecek = await s.gelecek(db, sonraki.baslangic, sonraki.bitis, gizli);
@@ -33,7 +34,7 @@ export async function haftalikRapor(
   return {
     ...aralik,
     ...komsuHaftalar(aralik, simdi),
-    ozet: { ...ozetle(biten), bitenAdim: adimlar.reduce((t, a) => t + a.adim, 0), geciken: gecikme?.toplam ?? null, nedensiz: gecikme?.nedensiz ?? null },
+    ozet: { ...ozetle(biten, ustKayitHurdasi), bitenAdim: adimlar.reduce((t, a) => t + a.adim, 0), geciken: gecikme?.toplam ?? null, nedensiz: gecikme?.nedensiz ?? null },
     tamamlananlar: biten.map((e) => ({
       emirId: e.id, emirNo: e.emirNo, parca: e.parca, adet: e.adet, saglam: e.saglam, hurda: e.hurda, termin: e.termin, bitis: tesisGunu(Date.parse(e.bitis)),
       sapma: sapmaGunu(e.bitis, e.termin),

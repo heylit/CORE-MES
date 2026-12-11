@@ -7,8 +7,9 @@ import type {
   BitisBaglaGovdesi, Proje, ProjeSiparisCikarGovdesi, ProjeSiparisEkleGovdesi, ProjeSiparisi, ProjeSiparisKalemi, ProjeSiparisKalemleriCevabi, SiparisSecenekleriCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import type { AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ustKayitAdetMetni, ustKayitAgaci } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gosterim.ts';
 
@@ -48,13 +49,14 @@ function KalemEmirleri({ kalem, emirler }: { kalem: ProjeSiparisKalemi; emirler:
   if (emirler.length === 0) return <span className="tc-prj-soluk">Emir yok</span>;
   return (
     <ul className="tc-prj-kalem-emirleri">
-      {emirler.map((e) => {
+      {ustKayitAgaci(emirler).map(({ emir: e, derinlik }) => {
         const satir = takvimSatiri(kalem, e);
         return (
-          <li key={e.id}>
+          <li key={e.id} className="tc-prj-emir-no" data-derinlik={derinlik > 0 ? String(Math.min(derinlik, 2)) : undefined}>
+            {derinlik > 0 && <Simge ad="layers" boyut="k" />}
             <Link to={`/uretim-emirleri?ara=${encodeURIComponent(e.emirNo)}`}>{e.emirNo}</Link>
             {e.emirTuru !== undefined && <span className="tc-prj-soluk">{EMIR_TURU_ADLARI[e.emirTuru]}</span>}
-            <span className="tc-prj-soluk">{`${String(e.adet)} ad · teslim ${tarihMetni(e.teslim)}${satir === null ? '' : ` · teslim satırı ${String(satir.sira)}`}`}</span>
+            <span className="tc-prj-soluk">{`${ustKayitAdetMetni(e, 'ad') ?? `${String(e.adet)} ad`} · teslim ${tarihMetni(e.teslim)}${satir === null ? '' : ` · teslim satırı ${String(satir.sira)}`}`}</span>
             <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet>
             {e.teslim !== null && e.teslim !== (satir?.termin ?? kalem.termin) && <Rozet ton="uyari" gorunum="cizgi">Teslim termin dışı</Rozet>}
           </li>

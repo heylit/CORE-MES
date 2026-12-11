@@ -517,7 +517,8 @@ export async function fasonAktarimiEkle(db: Db, isEmriId: number, hedefFirmaId: 
 
 // Satın almanın dış operasyon listesi: bitmemiş fason iş emirleri ve hareket toplamları. Gün dönüşümü bağlantının saat dilimiyle
 // (tesis, İstanbul) yapılır. Toplam yalnız o yönde hareket varsa doludur. Plan tarihi emirde tutulmaz; satın alma canlı plandan alır.
-// Dönüşler gün sırasıyla (gün, adet, hurda): satın almanın adet ağırlıklı gecikmesi için.
+// Dönüşler gün sırasıyla (gün, adet, hurda): satın almanın adet ağırlıklı gecikmesi için. Üst kaydın (4282) bekleyen adımları hiç
+// çalışmaz, iş partilerdedir (4391).
 export function fasonIsEmirleri(db: Db): Promise<FasonIsEmri[]> {
   return db.sorgu<FasonIsEmri>(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_ad AS urun, i.op_no AS "opNo", i.ad AS adim, i.fason_firma_id AS "firmaId",
@@ -538,7 +539,7 @@ export function fasonIsEmirleri(db: Db): Promise<FasonIsEmri[]> {
          (sum(f.adet) FILTER (WHERE f.yon = 'donus'))::int AS donen, (sum(f.hurda_adet) FILTER (WHERE f.yon = 'donus'))::int AS hurda
        FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id
      ) h ON true
-     WHERE (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv
+     WHERE (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit
      ORDER BY e.id, i.sira`,
   );
 }

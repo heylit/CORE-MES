@@ -39,7 +39,7 @@ const STATULER = { statuler: [], serbestStatu: true, ayarSurum: 1 } satisfies St
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yontem: string; yol: string; govde: unknown }
 
-function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE) {
+function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE, emirler: AdimliListeCevabi = EMIRLER) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -53,7 +53,7 @@ function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => jso
     if (yontem === 'GET' && yol === '/projeler/2') return json(200, P2);
     if (yontem === 'GET' && yol === '/projeler/2/yonetim') return json(200, YONETIM);
     if (yontem === 'GET' && yol === '/projeler/statuler') return json(200, STATULER);
-    if (yontem === 'GET' && yol === '/adimli-emirler?projeId=1') return json(200, EMIRLER);
+    if (yontem === 'GET' && yol === '/adimli-emirler?projeId=1') return json(200, emirler);
     if (yontem === 'GET' && yol.startsWith('/projeler')) return json(200, liste);
     if (yontem === 'POST') return yazmaCevabi();
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -209,6 +209,25 @@ describe('Projeler', () => {
     expect(screen.queryByRole('table', { name: 'Projenin üretim emirleri' })).toBeNull();
     expect(okurCagrilari.some((c) => c.yol.startsWith('/adimli-emirler'))).toBe(false);
     expect(screen.queryByRole('tab', { name: /Üretim emirleri/ })).toBeNull();
+  });
+
+  // 4384: takvimli kalemden açılıp iki partiye dağıtılan emir proje listesinde Üretim Emirleri'ndeki gibi görünür; "0 adetli" satır yok.
+  it('4384: üst kayıt "2 parti, 396 adet" yazar, partiler altında; proje ilerlemesine üst kaydın çalışmayan adımları girmez', async () => {
+    const ust: AdimliEmirOzeti = { ...emir(20, 'EMR-20', 1), adet: 0, ustKayit: true, partiOzeti: { parti: 2, adet: 396 }, adimSayisi: 4, tamamAdim: 0 };
+    const parti = (id: number, no: string, adet: number): AdimliEmirOzeti => ({
+      ...emir(id, no, 1), adet, ustKayit: false, partiOzeti: null, adimSayisi: 4, tamamAdim: 2, parti: { ustEmirId: 20, bolunmeSira: 1, altEmirIdleri: [], birlestigiEmirId: null },
+    });
+    sunucuKur(PLANLAMA, undefined, undefined, { emirler: [parti(21, 'EMR-20/1', 176), ust, parti(22, 'EMR-20/2', 220)] });
+    ac('/projeler/1');
+    expect(await screen.findByText('%50')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('tab', { name: /Üretim emirleri/ }));
+    const tablo = await screen.findByRole('table', { name: 'Projenin üretim emirleri' });
+    await within(tablo).findByText('EMR-20');
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    expect(satirlar.map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual(['EMR-20', 'EMR-20/1', 'EMR-20/2']);
+    expect(within(satirlar[0]!).getAllByRole('cell').map((c) => c.textContent).slice(2, 4)).toEqual(['2 parti, 396 adet', '—']);
+    expect(within(satirlar[1]!).getAllByRole('cell')[2]?.textContent).toBe('176');
+    expect(satirlar.some((r) => within(r).getAllByRole('cell')[2]?.textContent === '0')).toBe(false);
   });
 
   it('Maliyet sekmesi yalnız maliyet okuyana görünür; açılınca projenin maliyeti istenir', async () => {

@@ -30,6 +30,21 @@ describe('3855 malzeme sayfası: Üretim sekmesinde üretim emirleri', () => {
     expect(screen.queryByRole('table', { name: 'Rotalar' })).toBeNull();
   });
 
+  // 4384: partilere dağıtılmış ana emir (üst kayıt) "0" adetle görünmez: "N parti, X adet", partileri hemen altında; adım sütunu boş.
+  test('üst kayıt "2 parti, 100 adet" yazar, partiler ana emrin altında sıralanır; 0 adet hücresi yok', async () => {
+    const ust = { ...emir(7, 'ORN-UE-0007', 'planli'), adet: 0, ustKayit: true, partiOzeti: { parti: 2, adet: 100 } };
+    const parti = (id: number, no: string) => ({ ...emir(id, no, 'planli'), adet: 50, ustKayit: false, partiOzeti: null, parti: { ustEmirId: 7, bolunmeSira: 1, altEmirIdleri: [], birlestigiEmirId: null } });
+    sunucuKur(EMIRCI, { 'GET /adimli-emirler': () => json(200, { emirler: [parti(8, 'ORN-UE-0007/1'), emir(5, 'ORN-UE-0005', 'basladi'), ust, parti(9, 'ORN-UE-0007/2')] }) });
+    yeniEkranAc('/malzemeler/kart/mornek1?sekme=uretim');
+    const tablo = within(await screen.findByRole('table', { name: 'Üretim emirleri' }));
+    await tablo.findByText('ORN-UE-0007');
+    const satirlar = tablo.getAllByRole('row').slice(1);
+    expect(satirlar.map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual(['ORN-UE-0005', 'ORN-UE-0007', 'ORN-UE-0007/1', 'ORN-UE-0007/2']);
+    const ustHucre = within(satirlar[1]!).getAllByRole('cell');
+    expect([ustHucre[1]?.textContent, ustHucre[2]?.textContent]).toEqual(['2 parti, 100 adet', '—']);
+    expect(satirlar.some((r) => within(r).getAllByRole('cell')[1]?.textContent === '0')).toBe(false);
+  });
+
   test('"Bitenler de" seçilince aynı uç kapsam=hepsi ile okunur; boş listede mesaj kapsama göredir', async () => {
     const istekler = sunucuKur(EMIRCI, {
       'GET /adimli-emirler': (_g, yol) => json(200, { emirler: yol?.includes('kapsam=hepsi') ? [emir(6, 'ORN-UE-0006', 'bitti')] : [] }),

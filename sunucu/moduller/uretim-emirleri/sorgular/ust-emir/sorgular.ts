@@ -262,6 +262,16 @@ export function ustKaydiKapanisYaz(
     );
 }
 
+// 4384: listelerin üst kayıt özeti için verilen üst kayıtların doğrudan partileri (ustKaydinPartileri'nin toplu biçimi).
+export function ustKayitlarinPartileri(db: Db, idler: readonly number[]): Promise<{ ustEmirId: number; durum: EmirDurumu; birlesti: boolean; adet: number }[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT ust_emir_id AS "ustEmirId", durum, birlestigi_emir_id IS NOT NULL AS birlesti, adet
+       FROM uretim_emri WHERE ust_emir_id = ANY($1::int[]) ORDER BY id`,
+    [[...idler]],
+  );
+}
+
 // Ekranın üst kayıt durumu: verilen üst kayıtlardan partilerinden biri başlamış (ya da bitmiş) olanlar.
 export async function partisiBaslamisUstKayitlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
   if (idler.length === 0) return new Set();
@@ -558,7 +568,7 @@ export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id:
 }
 
 // Değişiklik etkisi (1644): malzemenin bitmemiş emirleri. Başladı: emir ya da bir iş emri başladı. Fasonda: bir fason iş emrinde
-// gidenden dönmeyen (sağlam + hurda) adet var.
+// gidenden dönmeyen (sağlam + hurda) adet var. Üst kayıt (4282) sayılmaz, partileri sayılır (4391).
 export interface EtkilenenEmirSatiri {
   id: number; emirNo: string; malzemeNo: number; durum: 'taslak' | 'planli' | 'basladi'; baslangic: string | null; basladi: boolean; fasonda: boolean;
 }
@@ -573,7 +583,7 @@ export function malzemelerinAcikEmirleriGetir(db: Db, malzemeNolari: readonly nu
                GROUP BY i.id
               HAVING sum(f.adet) FILTER (WHERE f.yon = 'gidis') > coalesce(sum(f.adet + f.hurda_adet) FILTER (WHERE f.yon = 'donus'), 0)) AS fasonda
        FROM uretim_emri e
-      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('taslak', 'planli', 'basladi')
+      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.ust_kayit
       ORDER BY e.id`,
     [[...malzemeNolari]],
   );

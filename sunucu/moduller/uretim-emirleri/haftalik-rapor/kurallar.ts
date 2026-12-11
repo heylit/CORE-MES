@@ -54,7 +54,8 @@ export interface SayimGirdisi { saglam: number | null; hurda: number; termin: st
 export interface Ozet { tamamlanan: number; zamaninda: number | null; terminiYok: number; saglam: number | null; hurda: number | null }
 // Zamanında oranı yalnız termini olan emirlerdendir; termini olan yoksa null (sıfır uydurulmaz). Sağlamı bilinmeyen emir toplamı
 // boşaltmaz, bilinen yoksa null.
-export function ozetle(emirler: readonly SayimGirdisi[]): Ozet {
+// 4391: satırsız hurda (kapanan üst kaydın dağıtımdan önceki hurdası) toplam hurdaya eklenir; satır ve sağlam değişmez.
+export function ozetle(emirler: readonly SayimGirdisi[], satirsizHurda = 0): Ozet {
   const terminli = emirler.filter((e) => e.termin !== null);
   const zamaninda = terminli.filter((e) => (sapmaGunu(e.bitis, e.termin) ?? 1) <= 0).length;
   const saglamlar = emirler.flatMap((e) => (e.saglam === null ? [] : [e.saglam]));
@@ -63,7 +64,7 @@ export function ozetle(emirler: readonly SayimGirdisi[]): Ozet {
     zamaninda: terminli.length === 0 ? null : zamaninda / terminli.length,
     terminiYok: emirler.length - terminli.length,
     saglam: saglamlar.length === 0 ? null : saglamlar.reduce((t, x) => t + x, 0),
-    hurda: emirler.length === 0 ? null : emirler.reduce((t, e) => t + e.hurda, 0),
+    hurda: emirler.length === 0 && satirsizHurda === 0 ? null : emirler.reduce((t, e) => t + e.hurda, satirsizHurda),
   };
 }
 

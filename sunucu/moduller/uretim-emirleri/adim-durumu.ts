@@ -434,8 +434,9 @@ function matrisMaddeleri(
 }
 export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean): Promise<AdimMatrisiCevabi> {
   const gizli = new Set(await denemeIsaretliKimlikler(db, 'uretim_emri'));
-  const emirler = (await s.ustEmirler(db, false, null, false)).filter((e) => !gizli.has(e.id) && e.durum !== 'bitti' && e.durum !== 'iptal');
-  if (biten) emirler.push(...(await s.bitenUstEmirler(db, { durum: 'bitti', ara: null, gizli: [...gizli] }, { sinir: MATRIS_BITEN_SAYISI, atla: 0 })));
+  // 4391: üst kayıt (4282) satır olmaz; işi partilerindedir (izleme listesiyle aynı, servis.ts).
+  const emirler = (await s.ustEmirler(db, false, null, false)).filter((e) => !gizli.has(e.id) && !e.ustKayit && e.durum !== 'bitti' && e.durum !== 'iptal');
+  if (biten) emirler.push(...(await s.bitenUstEmirler(db, { durum: 'bitti', ara: null, gizli: [...gizli] }, { sinir: MATRIS_BITEN_SAYISI, atla: 0 })).filter((e) => !e.ustKayit));
   const hesaplar = new Map<number, SistemHesabi>();
   for (const e of emirler) hesaplar.set(e.id, await sistemHesabi(db, e.id, e.durum));
   const idler = [...hesaplar.values()].flatMap((h) => h.isEmirleri.map((i) => i.id));

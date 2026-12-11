@@ -34,7 +34,10 @@ const tekil = (d: readonly (number | null)[]): number[] => [...new Set(d.filter(
 // vermediği için satırlar bir kez okunup dilimlenir (3000 emirde ölçüm: uç 0,05-0,12 sn).
 export async function emirListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined }): Promise<EmirListesiCevabi> {
   const { emirler } = await adimliEmirListesi(db, false);
-  const satirlar = emirler.map((e) => ({ id: e.id, emirNo: e.emirNo, urun: `${e.urun.kod} ${e.urun.ad}`.trim(), adet: e.adet, durum: e.durum, teslim: e.teslim }));
+  const satirlar = emirler.map((e) => ({
+    id: e.id, emirNo: e.emirNo, urun: `${e.urun.kod} ${e.urun.ad}`.trim(), adet: e.adet, durum: e.durum, teslim: e.teslim,
+    ustKayit: e.ustKayit === true, partiOzeti: e.partiOzeti ?? null,
+  }));
   const aranan = aramaMetni(sorgu.ara ?? '');
   const uyan = aranan === '' ? satirlar : satirlar.filter((e) => aramaMetni(`${e.emirNo} ${e.urun}`).includes(aranan));
   // 4079: özet yalnız sayfadaki emirler için, emir yolculuğuyla aynı hesapla; sayfa boyu bu yüzden kısılır.

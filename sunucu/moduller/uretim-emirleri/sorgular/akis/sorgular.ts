@@ -190,6 +190,7 @@ export function fasonGecmisiGetir(db: Db, secim: { firmaId: number | null; malze
 }
 
 // Proje maliyeti (197 a): projenin emirlerinin iş emirleri, iptal edilmiş emir hariç (arşivdeki dahil: maliyeti projede kalır).
+// 4391: üst kaydın (4282) bitmemiş adımları hiç çalışmaz, iş partilerdedir; dağıtımdan önce biten adımları gerçek iştir, kalır.
 export interface ProjeIsEmriSatiri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null;
   makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; adet: number; saglam: number | null;
@@ -203,7 +204,7 @@ export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeI
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSureDk", i.durum, e.durum AS "emirDurumu", ${NULLU_ISO('i.bitis')} AS bitis,
             e.siparis_satiri_id AS "siparisSatiriId", e.emir_turu AS "emirTuru"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE e.proje_id = $1 AND e.durum <> 'iptal'
+      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam')
       ORDER BY e.id, i.sira`,
     [projeId],
   );

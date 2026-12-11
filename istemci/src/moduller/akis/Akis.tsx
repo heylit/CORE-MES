@@ -7,6 +7,7 @@ import type {
 import { DurumKutusu, Girdi, Kart, Rozet, Sayfalama, SayiKarti, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni, tarihSaatMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -34,7 +35,8 @@ const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
     hucre: (e) => (e.ozet.enUzunBekleme === null ? '–' : <span className="tc-akis-enuzun">OP{e.ozet.enUzunBekleme.opNo} · {sureMetni(e.ozet.enUzunBekleme.dk)}</span>),
     csv: (e) => (e.ozet.enUzunBekleme === null ? '' : `OP${String(e.ozet.enUzunBekleme.opNo)} ${String(e.ozet.enUzunBekleme.dk)}`) },
   { anahtar: 'urun', baslik: 'Ürün', kartta: true, kes: true, hucre: (e) => e.urun },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet },
+  // 4388: dağıtılmış ana emir 0 adet değil, partileriyle.
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => ustKayitAdetMetni(e) ?? e.adet, csv: (e) => e.adet },
   { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: (e) => tarihMetni(e.teslim), csv: (e) => e.teslim ?? '' },
 ];
 const IZGARA = 'akis-emirler';
