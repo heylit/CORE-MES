@@ -314,6 +314,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       istek<{ emir: AdimliEmirAyrintisi; hareketId: number } & Hata>(kisi, 'POST', `/adimli-emirler/${id}/is-emirleri/${ie2}/${yol}`, govde, ik);
     const fason = (yol: string, govde?: unknown, ik = randomUUID()) => fasonKisi('depo', yol, govde, ik);
     assert.equal((await fasonKisi('operator', 'fason-gidis', { adet: 1 })).durum, 403);
+    assert.equal((await fasonKisi('operator', 'fason-tamamla')).durum, 403, 'tamamlama da fason yetkisi ister');
     // Kart #97: panelin "Fasona gönder" bölümü sıradaki fason iş emrini okur; yalnız gönderebilen okur.
     const siradaki = async (kisi = 'depo') => istek<SiradakiFasonCevabi>(kisi, 'GET', `/adimli-emirler/${id}/siradaki-fason`);
     assert.equal((await siradaki('operator')).durum, 403);

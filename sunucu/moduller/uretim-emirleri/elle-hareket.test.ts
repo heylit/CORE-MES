@@ -16,7 +16,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { elleIlkParcaCozucusu, emirBaslat, planAyrimiCozucusu, sahaAtamasiCozucusu, emirBitir, emirDevam, emirDuraklat, emirSayim, katil, smartesHareketi, smartesSayimi, uretimAkisiKayitlari, uretimEmriAc } from './disari.ts';
+import { elleIlkParcaCozucusu, emirBaslat, fasonDonusuKaydet, planAyrimiCozucusu, sahaAtamasiCozucusu, emirBitir, emirDevam, emirDuraklat, emirSayim, katil, smartesHareketi, smartesSayimi, uretimAkisiKayitlari, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, ELLE_FASON,
@@ -628,6 +628,9 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const gidis = await istek('yonetici', 'POST', `/adimli-emirler/${id}/is-emirleri/${a2!.id}/fason-gidis`, { adet: 40 });
     assert.equal(gidis.durum, 200, JSON.stringify(gidis.govde));
     assert.deepEqual((await oku()).find((a) => a.id === a2!.id)?.fason, { gonderilebilir: 100, gonderilen: 40, donen: 0 });
+    // Test 2 (1): dönüş M sağlam + hurda yazılınca sayaçta dönen M (hurda sayılmaz).
+    await tx((db) => fasonDonusuKaydet(db, yoneticiId, id, a2!.id, 30, 2));
+    assert.deepEqual((await oku()).find((a) => a.id === a2!.id)?.fason, { gonderilebilir: 100, gonderilen: 40, donen: 30 });
     // Kural değişmez: elle giriş komutu fason ve dış kontrol adımında reddedilir, emir değişmez.
     const defter = await defterSayisi(id);
     assert.deepEqual([(await gir(id, govde(a2!.id))).durum, (await gir(id, govde(a2!.id))).govde.mesaj], [409, ELLE_FASON]);
