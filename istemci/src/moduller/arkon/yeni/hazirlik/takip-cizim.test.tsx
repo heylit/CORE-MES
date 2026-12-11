@@ -39,6 +39,9 @@ describe('4387 Hazırlık listesi çizimi', () => {
     const bolum = await screen.findByRole('dialog', { name: 'İş paketi' }, { timeout: 10000 });
     const not = await waitFor(() => { const x = bolum.querySelector('textarea'); expect(x).not.toBeNull(); return x!; }, { timeout: 10000 });
     await waitFor(() => { expect(within(bolum).getByRole('heading', { level: 1 }).textContent).toContain('ORN-UE-C'); });
+    // 4392: açık paketin satırı ve emir satırı biçimini :has yerine satır türünden alır.
+    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')!.getAttribute('data-tur')).toBe('op guncel');
+    expect(t.querySelector('[data-satir^="e:"]')!.getAttribute('data-tur')).toBe('emir');
     const liste = screen.getByRole('complementary', { hidden: true, name: 'İş paketleri' });
     await waitFor(() => { expect(liste.hasAttribute('inert')).toBe(true); });
     const inertDegisimi: MutationRecord[] = [];
