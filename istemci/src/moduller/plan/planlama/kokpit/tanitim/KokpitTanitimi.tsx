@@ -27,9 +27,9 @@ export const BOLGELER = [
 ] as const;
 
 const FIILLER: readonly { ad: string; simge: SimgeAdi; ne: string; zaman: string; sahne: 'guncelle' | 'bastan' | 'yerlestir' }[] = [
-  { ad: 'Planı güncelle', simge: 'rotate', sahne: 'guncelle', ne: 'Sıra korunur; saatler yeni kayıtlara göre hesaplanır. Başlamış ve elle kilitli iş yerinde kalır.', zaman: 'Gün içinde, yeni emir ya da değişiklik geldiğinde. Bekleyen sayısı düğmede yazar.' },
-  { ad: 'Baştan kur', simge: 'layers', sahne: 'bastan', ne: 'Sıra da yeniden dizilir; plansız emirler de yerleşir. Başlamış ve elle kilitli iş yerinde kalır.', zaman: 'Hafta başında ya da büyük bir değişiklikten sonra. Önce onay sorar.' },
-  { ad: 'Yerleştir', simge: 'target', sahne: 'yerlestir', ne: 'Yeri olmayan emirler boşluklara yerleşir; öteki işler yerinde kalır.', zaman: 'Plansız emir varken. Seçili siparişi İleriye ya da Teslimden geriye yerleştirmek "Diğer seçenekler" altındadır.' },
+  { ad: 'Planı güncelle', simge: 'rotate', sahne: 'guncelle', ne: 'Değişenler işlenir; tezgâh sırası korunur, kilitli ve başlamış iş yerinde kalır. Rota ya da ayar değiştiyse bütün işlerin saati yeniden hesaplanır.', zaman: 'Yeni emir, adet, süre, rota ya da bitiş kaydı geldiğinde. Bekleyen sayısı düğmede, neyi işleyeceği menüde yazar.' },
+  { ad: 'Baştan kur', simge: 'layers', sahne: 'bastan', ne: 'Sıra da yeniden kurulur; plansız emirler de yerleşir. Kapsamı ve kilitleri pencerede seçersiniz.', zaman: 'Kişi, tezgâh ya da öncelik değiştiğinde ya da sıra da yeniden kurulsun istendiğinde. Önce onay sorar.' },
+  { ad: 'Yerleştir', simge: 'target', sahne: 'yerlestir', ne: 'Yeri olmayan emirler boşluklara yerleşir; öteki işler oynamaz.', zaman: 'Plansız emir varken. Seçili siparişi İleriye ya da Teslimden geriye yerleştirmek "Diğer seçenekler" altındadır.' },
 ];
 
 const AKIS: readonly { ad: string; metin: string; simge: SimgeAdi }[] = [

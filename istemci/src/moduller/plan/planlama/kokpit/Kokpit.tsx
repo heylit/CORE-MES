@@ -48,6 +48,7 @@ import { pencereDeposuKur } from './pencereDeposu.ts';
 import { HucrePaneli } from './HucrePaneli.tsx';
 import { ODAK_PAYI, Tahta, type CanliYer, type OkKipi } from './Tahta.tsx';
 import { GuncellemeSonucu } from './GuncellemeSonucu.tsx';
+import { guncellemeOzeti, islenecekYeniler, yeniEmirSonucu, yeniEmirleri } from './guncelleme-ozeti.ts';
 import { Liste } from './Liste.tsx';
 import { ListeDuzeni, satirBirincilIster } from './ListeDuzeni.tsx';
 import { adimMalzemeAnlari, emirMalzemeleri } from './malzeme.ts';
@@ -95,6 +96,11 @@ const MOTOR_TAHTASI_NOTU = 'Planın okunur tahtası, haritası ve özeti';
 const Kokpit3B = lazy(async () => ({ default: (await import('./Kokpit3B.tsx')).Kokpit3B }));
 // Onay ve canlı bölümü Stüdyo'nun ekranını ve stillerini getirir; düğmeye basılınca yüklenir.
 const KokpitOnay = lazy(async () => ({ default: (await import('./KokpitOnay.tsx')).KokpitOnay }));
+// 4402: Plan menüsünün üç fiili aynı kalıpla anlatılır: ne zaman kullanılır, neyi değiştirir, neyi korur (kullanıcının metni).
+const GUNCELLE_NOTU = 'Yeni emir, adet, süre, rota ya da bitiş kaydı geldiğinde. Değişenler işlenir; tezgâh sırası korunur, kilitli ve başlamış iş yerinde kalır.';
+const PLANSIZ_NOTU = 'Yeri olmayan emirler boşluklara yerleşir; öteki işler oynamaz.';
+const BASTAN_NOTU = 'Kişi, tezgâh ya da öncelik değiştiğinde ya da sıra da yeniden kurulsun istendiğinde. Kapsamı ve kilitleri pencerede seçersiniz.';
+
 export function Kokpit(o: PlanlamaEkranOzellikleri) {
   if (!o.calisma) return <div className="tc-pyq"><DurumKutusu durum="bos" mesaj="Henüz plan yok. Plan, Planlama motoru sayfasında kurulur." /></div>;
   return <Taslakli {...o} c={o.calisma} />;
@@ -264,10 +270,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 3532 (Risk R1, R2): "Planı güncelle" ortak çalışmaya yazar. Basılırken model saklanır; başarı gelince sonuç çubuğu o modelle bugünkünü
   // karşılaştırır (Önce/sonra değil). Hata gelirse saklanan atılır.
   // Sonuç, güncellemenin yazdığı çalışma ilk geldiğinde bir kez dondurulur (Risk 3532 K1): çubuk açıkken gelen başka yazım sayılara girmez.
-  const guncelOnce = useRef<{ m: KokpitModeli; c: PlanlamaCalismasi } | null>(null);
-  const [guncelleme, setGuncelleme] = useState<{ once: KokpitModeli; c: PlanlamaCalismasi; sonra: KokpitModeli | null } | null>(null);
+  const guncelOnce = useRef<{ m: KokpitModeli; c: PlanlamaCalismasi; yeni: ReadonlySet<string> } | null>(null);
+  const [guncelleme, setGuncelleme] = useState<{ once: KokpitModeli; c: PlanlamaCalismasi; yeni: ReadonlySet<string>; sonra: KokpitModeli | null } | null>(null);
   const guncelleUyar = useCallback((ileti: string) => { guncelOnce.current = null; uyarYaz(ileti); }, [uyarYaz]);
-  const guncelleTamam = useCallback((ileti: string) => { const x = guncelOnce.current; guncelOnce.current = null; uyarYaz(ileti); if (x) setGuncelleme({ once: x.m, c: x.c, sonra: null }); }, [uyarYaz]);
+  const guncelleTamam = useCallback((ileti: string) => { const x = guncelOnce.current; guncelOnce.current = null; uyarYaz(ileti); if (x) setGuncelleme({ once: x.m, c: x.c, yeni: x.yeni, sonra: null }); }, [uyarYaz]);
   const bekleyenUygulayici = useBekleyenUygula(ortak, guncelleUyar, guncelleTamam);
   // Kişi kendi değişikliğine başlayınca (taslak) sonuç kapanır: Geri al artık başka adımı alırdı.
   useEffect(() => { if (taslakVar) setGuncelleme(null); }, [taslakVar]);
@@ -724,6 +730,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // gösterdiğiyle aynı liste).
   const disSatir = yuva.dis ?? null;
   const ortakBekleyen = useMemo(() => bekleyenDegisiklikleri(ortakCalisma, disSatir), [ortakCalisma, disSatir]);
+  // 4402: Planı güncelle basılmadan neyi işleyeceğini söyler (yeni emirler, saati yeniden hesaplanacak emirler, '*').
+  const yeniKume = useMemo(() => yeniEmirleri(ortakCalisma?.plan ?? null, m.emirler), [ortakCalisma, m.emirler]);
+  const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
   // Taslakta uygulanan satır listeden düşer (3317 a, 2. adım); toplu düğme ortak çalışmanın bekleyenlerini sayar.
   const bekleyenDegisiklikler = useMemo(() => gorunumdeBekleyenler(ortakBekleyen, c), [ortakBekleyen, c]);
   const satirEtkisi = useSatirEtkisi({ c, taslak: yazabilir ? taslak : null, liste: bekleyenDegisiklikler });
@@ -755,6 +764,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   }, [m, gelen, gelenYanan]);
   useEffect(() => { if (guncelleme && guncelleme.sonra === null && c !== guncelleme.c) setGuncelleme({ ...guncelleme, sonra: m }); }, [guncelleme, c, m]);
   const guncellemeSonucu = useMemo(() => (guncelleme?.sonra ? guncellemeEtkisi(guncelleme.once, guncelleme.sonra) : null), [guncelleme]);
+  // Sonuç yalnız bu basışta işlenen yeni emirleri sayar; işlenmemiş eski plansız emir yerleşemedi sayılmaz.
+  const yeniSonucu = useMemo(() => (guncelleme?.sonra ? yeniEmirSonucu(guncelleme.yeni, guncelleme.sonra) : null), [guncelleme]);
   // Hayalet yalnız bu güncellemenin kaydırdığı işlerde.
   const eskiYer = useMemo((): Record<string, CanliYer> | null => {
     if (!guncelleme || !guncellemeSonucu) return null;
@@ -773,7 +784,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const kayanKilit = gorunenKilitKaydi(m, sonTasima, tOzet.n, !!tur || !!mesgul);
   const kayanEmir = kayanKilit === null ? undefined : m.emirler.find((e) => e.id === m.isler[kayanKilit.isId]?.job);
   const sonucCubugu = (guncellemeSonucu && !tur && (
-    <GuncellemeSonucu e={guncellemeSonucu} m={m} zaman={zaman} geriAl={komut ? guncellemeyiGeriAl : null} kapat={() => { setGuncelleme(null); }} />
+    <GuncellemeSonucu e={guncellemeSonucu} yeni={yeniSonucu} m={m} zaman={zaman} geriAl={komut ? guncellemeyiGeriAl : null} kapat={() => { setGuncelleme(null); }} />
   )) || (kayanKilit !== null && (
     <KilitKaydiSatiri
       k={kayanKilit} m={m} zaman={zaman} tamam={() => { setSonTasima(null); }}
@@ -997,14 +1008,15 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     const guncelle = bekleyenUygulayici;
     return (
       <>
-        <button type="button" role="menuitem" disabled={!guncelle || guncelle.suruyor} onClick={() => { kapat(); if (guncelle) { guncelOnce.current = { m, c }; setGuncelleme(null); guncelle.uygula(); } }}>
-          <span>{guncelle ? `Planı güncelle (${String(guncelle.say)})` : 'Planı güncelle'}<small>{guncelle ? 'Sıra korunur; saatler yeni kayıtlara göre hesaplanır. Başlamış ve elle kilitli iş yerinde kalır.' : taslakVar ? 'Değişiklikleriniz varken taslak çubuğundan güncellenir' : 'Plan güncel; işlenecek yeni kayıt yok'}</small></span>
+        <button type="button" role="menuitem" disabled={!guncelle || guncelle.suruyor} onClick={() => { kapat(); if (guncelle) { guncelOnce.current = { m, c, yeni: islenecekYeniler(ortakBekleyen, yeniKume) }; setGuncelleme(null); guncelle.uygula(); } }}>
+          <span>{guncelle ? `Planı güncelle (${String(guncelle.say)})` : 'Planı güncelle'}<small>{GUNCELLE_NOTU}</small>
+            <small data-guncelle-ozet="">{guncelle ? guncelleOzeti : taslakVar ? 'Değişiklikleriniz varken taslak çubuğundan güncellenir' : 'Plan güncel; işlenecek yeni kayıt yok'}</small></span>
         </button>
         <button type="button" role="menuitem" disabled={planYok || plansizlar.length === 0} onClick={() => { kapat(); void yenidenPlanla(plansizlar, `${String(plansizlar.length)} plansız emir yerleştirildi.`); }}>
-          <span>Plansızları yerleştir ({plansizlar.length})<small>{plansizlar.length === 0 ? 'Yeri olmayan emir yok' : planYok ? PLAN_YOK : 'Yeri olmayan emirler boşluklara yerleşir; öteki işler yerinde kalır'}</small></span>
+          <span>Plansızları yerleştir ({plansizlar.length})<small>{plansizlar.length === 0 ? 'Yeri olmayan emir yok' : planYok ? PLAN_YOK : PLANSIZ_NOTU}</small></span>
         </button>
         <button type="button" role="menuitem" disabled={planYok} onClick={() => { kapat(); setBastanKur(ilkSecim('tum', null)); }}>
-          <span>Baştan kur…<small>{planYok ? PLAN_YOK : 'Sıra da yeniden dizilir; plansız emirler de yerleşir. Kapsamı ve kilitleri pencerede seçersiniz; başlamış iş yerinde kalır.'}</small></span>
+          <span>Baştan kur…<small>{planYok ? PLAN_YOK : BASTAN_NOTU}</small></span>
         </button>
         {/* Seyrek kullanılanlar bir basışla açılır (3414): menü ilk bakışta üç iş gösterir. */}
         <button type="button" className="tc-pyq-menu-diger-dugme" aria-expanded={digerAcik} onClick={() => { setDigerAcik(!digerAcik); }}>
