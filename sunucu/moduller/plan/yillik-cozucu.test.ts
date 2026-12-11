@@ -38,8 +38,10 @@ describe('yıllık plan çözücüsü', () => {
     assert.notEqual((await modelCoz({ lp: BOZUK, sure: 5, want: [] })).s, 7);
   });
 
+  // Gerçek HiGHS küçük modeli 1 ms'lik sınırdan önce bitirebilir (hızlı makinede ileti zamanlayıcıdan önce okunur): iş parçacığı hiç
+  // bitmez, cevap yalnız süre sınırından gelebilir. Durdurulmazsa açık kalan iş parçacığı test sürecini kapatmaz.
   test('YC-03: süre aşılınca iş parçacığı durdurulur ve çağrı reddedilir', async () => {
-    await assert.rejects(modelCoz({ lp: MIP, sure: 1, want: [] }, 1), /saniyede çözülemedi/);
+    await assert.rejects(modelCoz({ lp: MIP, sure: 1, want: [] }, 1, 'setInterval(() => undefined, 60_000);'), /saniyede çözülemedi/);
   });
 
   test('YC-04: başlatma hemen döner; sonuç yalnız başlatana, bir kez verilir', async () => {
