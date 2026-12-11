@@ -8,7 +8,9 @@ import {
   onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaMaddeleriCevabi, onRotaMaddeleriKaydetGovdesi, onRotaOnaylaGovdesi, onRotaParametresi,
   onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
+import { benzerParcalar } from './benzer.ts';
 import { parcaSop } from './sop.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
@@ -39,6 +41,16 @@ export const uclar = [
     sorgu: prosesParcaSorgusu,
     cevap: prosesParcaCevabi,
     isle: ({ db, sorgu }) => parcaDosyasi(db, sorgu.malzemeNo, sorgu.rev ?? null),
+  }),
+  // Benzer parçadan ön rota (4405): kartın 3B modeline benzeyen, rotası yürürlükte kartlar; yalnız okuma. Rota bilgisi
+  // recete-rota.oku ister, işleyici yetkisi olmayana rota alanlarını boş döner (uç tanımı iki işlemi birden isteyemez).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/benzer-parcalar',
+    yetki: 'proses.oku',
+    sorgu: benzerParcalarSorgusu,
+    cevap: benzerParcalarCevabi,
+    isle: ({ db, kullanici, sorgu }) => benzerParcalar(db, kullanici, sorgu.malzemeNo),
   }),
   // Parça SOP'si (3957 1 b): operasyonlar ve operatöre gidecek talimat adımları; yalnız okuma (talimat rota modülünde yazılır).
   uc({

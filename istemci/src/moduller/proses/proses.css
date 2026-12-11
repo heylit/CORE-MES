@@ -445,3 +445,8 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-tt-kayar { display: flex; justify-content: flex-end; }
 .tc-proses-uyari:has(> .tc-dugme) { flex-wrap: wrap; align-items: center; }
 .tc-proses-uyari > .tc-dugme { flex: none; }
+
+/* 4405 benzer parçadan ön rota */
+.tc-proses-benzer-cubuk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-proses-benzer-cubuk > small { color: var(--muted); font-size: var(--yazi-s); flex: 1 1 calc(var(--b-6) * 8); min-width: 0; }
+.tc-proses-benzer { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }

@@ -17,6 +17,7 @@ import {
 import { opHatalari, opKapali, opOku, opSutunlari, opYaz, sonrakiOpNo, type OpSutunu } from './on-rota-tablo.ts';
 import { excelSatiri, MADDE_ALANI, OP_ALANI, SATIR_TURU_BASLIGI, TEK_TABLO_SUTUNLARI, tekTabloYapistir, type Ortak } from './tek-tablo.ts';
 import { bosOp, govdeKur, ilkDegerler, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { IslemTuruPenceresi, MaddeFormu } from './OnRotaMaddeleri.tsx';
 import './proses.css';
 
@@ -101,6 +102,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [kismi, kismiYaz] = useState<string | null>(null);
+  const [benzerAcik, benzerAcikYaz] = useState(false);
   const [opKimlik, opKimlikYaz] = useState(yeniIstekKimligi);
   const [maddeKimlik, maddeKimlikYaz] = useState(yeniIstekKimligi);
   const opListe = ops ?? ilk.operasyonlar;
@@ -347,6 +349,8 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
         <div className="tc-proses-nc-eylem">
           <Dugme simge="upload" onClick={() => { yapistirilanYaz(''); }}>Excel'den yapıştır</Dugme>
           <Dugme simge="download" disabled={satirlar.length === 0} onClick={excelIndir}>Excel'e indir</Dugme>
+          <Dugme simge="layers" disabled={r.malzeme === null} onClick={() => { benzerAcikYaz(true); }}
+            {...(r.malzeme === null ? { title: 'Parça kartı olmayan ön rotada benzer parça aranamaz.' } : {})}>Benzer parçadan</Dugme>
           {kirli && <Dugme simge="x" onClick={geriAl}>Değişiklikleri geri al</Dugme>}
           <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
             {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
@@ -403,6 +407,9 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
       {yapistirilan !== null && (
         <YapistirPenceresi ilk={yapistirilan} d={{ ilk, ops: opListe, maddeler: maddeListe, kayitli, s }} kapat={() => { yapistirilanYaz(null); }}
           ekle={(o, m) => { if (o.length > 0) opDegistir((l) => [...l, ...o]); if (m.length > 0) maddeDegistir((l) => [...l, ...m]); yapistirilanYaz(null); }} />
+      )}
+      {benzerAcik && r.malzeme !== null && (
+        <BenzerParcalarPenceresi malzeme={{ id: r.malzeme.id, kod: r.malzeme.kod }} kapat={() => { benzerAcikYaz(false); }} />
       )}
       {turSecili !== null && (
         <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}
