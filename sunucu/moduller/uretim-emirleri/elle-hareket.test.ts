@@ -19,7 +19,7 @@ import { dogrulama } from '#cekirdek/hata.ts';
 import { elleIlkParcaCozucusu, emirBaslat, fasonDonusuKaydet, planAyrimiCozucusu, sahaAtamasiCozucusu, emirBitir, emirDevam, emirDuraklat, emirSayim, katil, smartesHareketi, smartesSayimi, uretimAkisiKayitlari, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_TUR, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, ELLE_FASON,
+  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_TUR, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, YENIDEN_YAZ_SURE_ESKIDE, ELLE_FASON,
   ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI, elleGirenAsimi, elleTersSira,
 } from './elle-hareket-kurallar.ts';
 import { adimCalismaSahibi, kayitEkle } from './sorgular.ts';
@@ -947,6 +947,49 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     }
     assert.equal(bakiye, 0, 'önce +n sonra -n: bakiye hiç eksiye inmedi');
     assert.equal(await saglamToplami(id, a1), 50);
+  });
+
+  test('4401 D2 makine değişikliği girişin öteki satırı etkinken (Risk D2 k1): süre eski makinede kalır, yeni makineye yazılmaz, uyarı; öteki satır da taşınınca eski sıfır, yenide tek kullanım', async () => {
+    const { id, istasyonlar, makineler } = await emirAc();
+    const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
+    assert.equal((await gir(id, govde(a1, { saglam: 50 }))).durum, 200);
+    const satirlar = await sayimlar(a1);
+    const saglam = satirlar.find((x) => x.tur === 'saglam')!;
+    const hurda = satirlar.find((x) => x.tur === 'hurda')!;
+    const ikinci = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`GGMK-Y-${String(id)}`, 'Tezgah Y', istasyonlar[0]]))!.id;
+    const sureli = () => o().sahip.sorgu<{ makine: number | null }>(
+      'SELECT makine_id AS makine FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis > baslama ORDER BY id', [id]).then((r) => r.map((x) => x.makine));
+    assert.deepEqual(await sureli(), [makineler[0]]);
+    const r = await yenidenYaz(id, saglam.id, dogru(id, a1, { makineId: ikinci }));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(r.govde.uyari, YENIDEN_YAZ_SURE_ESKIDE);
+    assert.deepEqual(await sureli(), [makineler[0]], 'süre eski makinede, yeni makinede kullanım yok (iki makinede sayılmaz)');
+    const r2 = await yenidenYaz(id, hurda.id, dogru(id, a1, { saglam: 0, hurda: 2, hurdaNedeniId: nedenId, makineId: ikinci }));
+    assert.equal(r2.durum, 200, JSON.stringify(r2.govde));
+    assert.equal(r2.govde.uyari ?? null, null);
+    assert.deepEqual(await sureli(), [ikinci], 'giriş bütünüyle taşındı: eski sıfır, yeni makinede tek kullanım, engel yok');
+  });
+
+  test('4401 D2 yanlış adım: aynı emirde başka adıma taşınır (eski adımda 0, doğru adımda n); önceki adım işlememişse reddedilir, hiçbiri yazılmaz', async () => {
+    const { id, a1, a2 } = await tekSatirliGiris();
+    assert.equal((await gir(id, govde(a1, { baslangic: once(8), bitis: once(7), saglam: 20, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    const yanlis = (await sayimlar(a1)).filter((x) => x.tur === 'saglam' && x.adet === 20)[0]!;
+    const r = await yenidenYaz(id, yanlis.id, dogru(id, a2, { saglam: 20, baslangic: once(6), bitis: once(5) }));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual([await saglamToplami(id, a1), await saglamToplami(id, a2)], [50, 20]);
+    // Ters sıra: tek girişli emirde parça doğru adıma taşınırsa önceki adım 0 kalır; ikinci yazma reddedilir, ilki de kalmaz.
+    const iki = await tekSatirliGiris();
+    const say = async () => [
+      await sayi('SELECT count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1', [iki.id]),
+      await sayi('SELECT count(*)::int AS n FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = $1', [iki.id]),
+      await sayi('SELECT count(*)::int AS n FROM stok_hareketi'),
+      await sayi('SELECT count(*)::int AS n FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1', [iki.id]),
+    ];
+    const once_ = await say();
+    const ters = await yenidenYaz(iki.id, iki.saglam.id, dogru(iki.id, iki.a2, { baslangic: once(6), bitis: once(5) }));
+    assert.deepEqual([ters.durum, ters.govde.mesaj], [409, DUZELT_SONRAKI]);
+    assert.deepEqual(await say(), once_, 'sayım, defter, stok hareketi ve kullanım değişmedi');
+    assert.deepEqual([await saglamToplami(iki.id, iki.a1), await saglamToplami(iki.id, iki.a2)], [50, 0]);
   });
 
   test('4401 D2 saat düzeltmesi eski aralığına takılmaz (Risk k2); nötrlenen girişin aralığına sonra yeni giriş de girer', async () => {

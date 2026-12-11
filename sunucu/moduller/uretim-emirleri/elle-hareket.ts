@@ -8,7 +8,7 @@ import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/di
 import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
 import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
-  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_TUR, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
+  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_SURE_ESKIDE, YENIDEN_YAZ_TUR, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
@@ -335,6 +335,6 @@ export async function elleYenidenYaz(db: Db, kullanici: Kullanici, id: number, g
   const r = await servis.elleHaricKullanimlarla(db, haric, () => elleHareketGir(db, kullanici, uretimEmriId, yeni, { isEmriId: b.isEmriId, adet: b.etkin.adet }));
   const notr = await duzeltmeUygula(db, kullanici, id, b, { adet: 0, hurdaNedeniId: null, neden: g.neden });
   await netDenetle(db, id, b.isEmriId, once);
-  const uyarilar = [r.uyari, notr.uyari].filter((u): u is string => u !== null);
+  const uyarilar = [r.uyari, notr.uyari, haric.length === 0 ? null : YENIDEN_YAZ_SURE_ESKIDE].filter((u): u is string => u !== null);
   return { hareketId: r.hareketId, uyari: uyarilar.length === 0 ? null : uyarilar.join(' ') };
 }
