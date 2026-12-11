@@ -283,9 +283,14 @@ function enUzunArtan(a: readonly number[]): Set<number> {
 }
 
 // 503 a: yazılacak işler plan modülünün kuyruk diliyle (sayfanın soKuyruklari): kaynak başına çalışmadaki başlangıç sırasıyla, kuyruğun
-// başlangıcı şimdiden önce olamaz; yer ve sıra planlamacının kararıdır (elle, elleKaynak), saat önizlemedir. B-2500-1: çalışmada
-// sabitlenen işin (kaydın locks'u; motorun geçici kilidi sayılmaz) anahtarı sabitler'dedir: plan modülü onu önizlemedeki saatine koyar.
-export function calismaKuyruklari(baslangic: string, isler: readonly CalismaIsi[], simdi: number, kilitler: ReadonlySet<string> = new Set()) {
+// başlangıcı şimdiden önce olamaz; saat önizlemedir. B-2500-1: çalışmada sabitlenen işin (kaydın locks'u; motorun geçici kilidi sayılmaz)
+// anahtarı sabitler'dedir: plan modülü onu önizlemedeki saatine koyar. 4403: yalnız planlamacının elle kararı "elle" taşır, öteki işler
+// motorun önerisidir ve sonraki öneri hesabı onları yeniden yerleştirebilir. Kilit (Kokpit'te sürükleme de kilit yazar) yeri ve sırayı,
+// elle bölme ya da birleştirme tezgâhı, elle plan sırası (w.sira) emrin işlerinin sırasını elle yapar.
+export function calismaKuyruklari(
+  baslangic: string, isler: readonly CalismaIsi[], simdi: number, kilitler: ReadonlySet<string> = new Set(),
+  elleBol: ReadonlySet<string> = new Set(), elleSiraliEmirler: ReadonlySet<string> = new Set(),
+) {
   const gruplar = new Map<string, { kaynak: CalismaKaynagi; l: CalismaIsi[] }>();
   for (const i of isler) {
     const g = gruplar.get(kaynakKodu(i.kaynak)) ?? { kaynak: i.kaynak, l: [] };
@@ -294,6 +299,11 @@ export function calismaKuyruklari(baslangic: string, isler: readonly CalismaIsi[
   }
   // Elle bölünen işin payı sabitlenmez (kilit yalnız bütün işte; plan modülü parçayı kilitlemez).
   const sabitler = new Set(isler.filter((i) => kilitler.has(i.k) && !i.parca).map((i) => i.anahtar));
+  const elleIzi = (i: CalismaIsi) => {
+    const kilitli = kilitler.has(i.k);
+    const elleKaynak = kilitli || (elleBol.has(i.k) && !i.parca?.motorBolmesi);
+    return { elle: kilitli || elleSiraliEmirler.has(isinEmri(i.k)), elleKaynak };
+  };
   const kuyruklar = [...gruplar.values()].map(({ kaynak, l }) => {
     const sirali = [...l].sort((p, q) => p.S - q.S);
     return {
@@ -302,13 +312,21 @@ export function calismaKuyruklari(baslangic: string, isler: readonly CalismaIsi[
       isler: sirali.map((i) => {
         const b = i.anahtar.lastIndexOf('|');
         return {
-          emirNo: i.anahtar.slice(0, b), opNo: Number(i.anahtar.slice(b + 1)), dondurulmus: false, elle: true, elleKaynak: true,
+          emirNo: i.anahtar.slice(0, b), opNo: Number(i.anahtar.slice(b + 1)), dondurulmus: false, ...elleIzi(i),
           onizleme: { baslangic: planAni(baslangic, i.S), bitis: planAni(baslangic, i.C) }, ...(i.parca ? { parca: i.parca } : {}),
         };
       }),
     };
   });
   return { kuyruklar, sabitler };
+}
+
+// Motor işinin kimliği emrin kimliği, nokta ve adımdır (Kokpit isTasi ile aynı kural).
+const isinEmri = (k: string): string => { const n = k.lastIndexOf('.'); return n > 0 ? k.slice(0, n) : k; };
+// 4211 (karar 2 a): planlamacının elle verdiği plan sırası, kaydın w.sira'sı (motor girdi.betik ile aynı: emir kimlikleri, metin olmayan atlanır).
+export function calismaElleSirasi(kayit: unknown): Set<string> {
+  const l = nesne(nesne(kayit)?.['w'])?.['sira'];
+  return new Set(Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []);
 }
 
 // 3414-6 a: planlamacının durdurup kalanını taşıdığı işler (kaydın w.durdurulan'ı, işlem kimliğiyle).

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, kaymaNedeni, planAni,
+  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, kaymaNedeni, planAni,
   taslaktanCalismaya,
 } from './planlama-kurallar.ts';
 
@@ -86,6 +86,29 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual(q[0]!.isler[1], {
       emirNo: 'E-1', opNo: 20, dondurulmus: false, elle: true, elleKaynak: true, onizleme: { baslangic: planAni(b, 12), bitis: planAni(b, 13) },
     });
+  });
+
+  test('4403: canlıya almada yalnız elle iz "elle": iz yok ikisi false, kilit ikisi true ve sabit, elle bölme payı yalnız tezgâh, w.sira emri yalnız sıra', () => {
+    const b = '2026-10-19';
+    const m = (id: number) => ({ tur: 'makine' as const, id });
+    const isler = [
+      { k: '1.10', anahtar: 'E-1|10', kaynak: m(5), S: 1, C: 2 }, { k: '2.10', anahtar: 'E-2|10', kaynak: m(5), S: 3, C: 4 },
+      { k: '3.10', anahtar: 'E-3|10', kaynak: m(6), S: 1, C: 2, parca: { no: 1, adet: 6 } }, { k: '3.10', anahtar: 'E-3|10', kaynak: m(7), S: 1, C: 2, parca: { no: 2, adet: 4 } },
+      { k: '4.10', anahtar: 'E-4|10', kaynak: m(6), S: 3, C: 4 }, { k: '4.20', anahtar: 'E-4|20', kaynak: m(7), S: 5, C: 6 },
+      { k: '5.10', anahtar: 'E-5|10', kaynak: m(8), S: 1, C: 2, parca: { no: 1, adet: 3, motorBolmesi: true as const } },
+    ];
+    const izler = (q: ReturnType<typeof calismaKuyruklari>['kuyruklar']) => Object.fromEntries(q.flatMap((x) => x.isler.map((i) => [`${i.emirNo}|${String(i.opNo)}${i.parca ? `~${String(i.parca.no)}` : ''}`, [i.elle, i.elleKaynak]])));
+    const hic = calismaKuyruklari(b, isler, 0);
+    assert.ok(Object.values(izler(hic.kuyruklar)).every(([e, k]) => !e && !k), 'elle hiçbir şey yapılmamış çalışma: bütün işler motorun önerisi');
+    assert.deepEqual(hic.sabitler.size, 0);
+    const r = calismaKuyruklari(b, isler, 0, new Set(['2.10']), new Set(['3.10', '5.10']), new Set(['4', 'yok']));
+    assert.deepEqual(izler(r.kuyruklar), {
+      'E-1|10': [false, false], 'E-2|10': [true, true], 'E-3|10~1': [false, true], 'E-3|10~2': [false, true],
+      'E-4|10': [true, false], 'E-4|20': [true, false], 'E-5|10~1': [false, false],
+    }, 'kilit ikisi, elle bölme payı tezgâh, w.sira emrinin bütün adımları sıra; motorun bölmesi elle değil');
+    assert.deepEqual([...r.sabitler], ['E-2|10'], 'kilitli iş sabitlerde kalır');
+    assert.deepEqual([...calismaElleSirasi({ w: { sira: ['4', 7, '9'] } })], ['4', '9'], 'w.sira: metin olmayan kimlik atlanır');
+    assert.deepEqual([...calismaElleSirasi({ w: {} })], []);
   });
 
   test('RR-507-2: ek vardiya sayı kimlikli tezgâh ve vardiyayla, gün takvim günü; elle girilmiş kimlik yazılamaz, tekrar bir kez', () => {
