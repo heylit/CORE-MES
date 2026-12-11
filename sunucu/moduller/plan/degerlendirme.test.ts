@@ -676,6 +676,100 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.ok(Object.keys(eski).some((id) => kur[id]?.m !== eski[id]?.m || kur[id]?.S !== eski[id]?.S), 'plan kur kayıtlı yerlere bağlı kalmaz: en az bir iş yer değiştirir');
   });
 
+  // 4402: yeni emir (O9, ürün 51: ilk adımı Freze'de) öteki değişikliklerle aynı güncellemeye düşse de "Plansızları yerleştir" gibi
+  // boşluğa yerleşir; bütün işlerin istendiği güncellemede öteki işlerin tezgâh sırası korunur.
+  describe('4402: Planı güncelle ve yeni emir', () => {
+    type Is = { job: string; m: string; S: number; C: number };
+    const yeniEmir = { id: 'O9', no: 'E-9', itemId: '51', qty: 6, start: '2026-10-19', due: '2026-10-30', priority: 2, status: 'serbest' };
+    const taban = { ...BUYUK_KAYIT, orders: BUYUK_KAYIT.orders.slice(0, 7) };
+    const yeniyle = { ...taban, orders: [...taban.orders, yeniEmir] };
+    // Rota değişikliği: ürün 50'nin torna adımı kısalır (motor '*' ister).
+    const rotaDegisti = (k: typeof taban) => ({ ...k, routes: { ...k.routes, 50: { base: null, steps: [adim('50', 10, '10', 50, 60), adim('50', 20, '20', 90, 30)] } } });
+    const planliCalisma = () => {
+      const g = planGirdisi({ calisma: calismaKur(), kayit: taban, kaynak: BUYUK_KAYNAK, bugun: '2026-10-19' });
+      assert.ok(g);
+      const m = motorYukle(); const p = m.schedule(g.st, 'dagit', null);
+      const e = m.evaluate(p, g.st, null, false) as { J: Record<string, { C: number; T: number }> };
+      return { ...g.S, plan: { ops: p.ops, fail: [], J: Object.fromEntries(Object.entries(e.J).map(([k, x]) => [k, { C: x.C, T: x.T }])), dataVer: g.S['dataVer'] } } as Record<string, unknown>;
+    };
+    const uygula = async (calisma: Record<string, unknown>, kayit: unknown, isler: string[]) => {
+      const u = sonuc(await degerlendirmeYap({ calisma, kayit, kaynak: BUYUK_KAYNAK, bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler } }, AN));
+      if (u.tur !== 'plan-uygula') return assert.fail(u.tur);
+      return u.plan as { ops: Record<string, Is>; fail: string[]; J: Record<string, unknown> };
+    };
+    // Tezgâh başına iş sırası (yeni emir hariç). Şimdiden (AN, 09:00) önce başlaması gereken başlamamış iş (geride) güncellemede şimdiden
+    // sonraya dizilir (3335-2b); sıra karşılaştırmasına girmez.
+    const SIMDI = 9;
+    const siralar = (ops: Record<string, Is>, taban: Record<string, Is>) => {
+      const t: Record<string, string[]> = {};
+      for (const [id, r] of Object.entries(ops).sort((a, b) => a[1].S - b[1].S)) if (taban[id] && taban[id].S >= SIMDI) (t[r.m] ??= []).push(id);
+      return t;
+    };
+    const yeriOf = (ops: Record<string, Is>, j: string) => Object.entries(ops).filter(([, r]) => r.job === j).map(([id, r]) => [id, r.m, r.S] as const).sort();
+
+    test('PD-4402-1: yalnız ekleme: yeni emrin bütün adımları planda, öteki işler tezgâhı ve başlangıcıyla yerinde', async () => {
+      const c = planliCalisma();
+      const p = await uygula(c, yeniyle, ['O9']);
+      const eski = (c['plan'] as { ops: Record<string, Is> }).ops;
+      assert.equal(yeriOf(p.ops, 'O9').length, 2, JSON.stringify(p.fail));
+      for (const id of Object.keys(eski)) assert.deepEqual([p.ops[id]?.m, p.ops[id]?.S], [eski[id]?.m, eski[id]?.S], id);
+      // Boşluk: freze kuyruğunun son işinden önce başlar (kuyruk sonuna dizilmez).
+      const f = Object.values(p.ops).filter((r) => r.m === '200' && r.job !== 'O9');
+      assert.ok(p.ops['O9.10']!.S < Math.max(...f.map((r) => r.S)), JSON.stringify(yeriOf(p.ops, 'O9')));
+    });
+
+    test('PD-4402-2: ekleme + rota değişikliği (*): yeni emir Plansızları yerleştir ile aynı yere, öteki emirlerin tezgâh sırası değişmez', async () => {
+      const c = planliCalisma();
+      const p = await uygula(c, rotaDegisti(yeniyle), ['*']);
+      assert.equal(yeriOf(p.ops, 'O9').length, 2, JSON.stringify(p.fail));
+      // Önce rota değişikliği tek başına (yeni emirsiz), sonra o planda yalnız yeni emir: Plansızları yerleştir'in yolu.
+      const a = await uygula(c, rotaDegisti(taban), ['*']);
+      const b = await uygula({ ...c, plan: { ...(c['plan'] as object), ops: a.ops, fail: a.fail } }, rotaDegisti(yeniyle), ['O9']);
+      assert.deepEqual(yeriOf(p.ops, 'O9'), yeriOf(b.ops, 'O9'));
+      const eski = (c['plan'] as { ops: Record<string, Is> }).ops;
+      assert.deepEqual(siralar(p.ops, eski), siralar(eski, eski), 'tezgâh sırası korunur');
+      const f = Object.values(p.ops).filter((r) => r.m === '200' && r.job !== 'O9');
+      assert.ok(p.ops['O9.10']!.S < Math.max(...f.map((r) => r.S)), 'kuyruk sonuna değil boşluğa');
+    });
+
+    test('PD-4402-3: yeni emir yokken bütün işlerin güncellemesi (*) tezgâh sırasını korur', async () => {
+      const c = planliCalisma();
+      const p = await uygula(c, rotaDegisti(taban), ['*']);
+      const eski = (c['plan'] as { ops: Record<string, Is> }).ops;
+      assert.ok(Object.values(eski).some((r) => r.S >= SIMDI));
+      assert.deepEqual(siralar(p.ops, eski), siralar(eski, eski));
+    });
+
+    test('PD-4402-4: yerleşemeyen yeni emir yerleşmeyenlerde durur ya da adayı olmadığı motorun derlemesinde görünür (Engeller)', async () => {
+      const c = planliCalisma();
+      // Ürün 52'nin ilk adımı tezgâhı olmayan istasyonda (aday yok), ikincisi tornada: ikinci adım öncülü yüzünden yerleşmez.
+      const k = { ...yeniyle, items: [...yeniyle.items, { id: '52', code: 'MM-3', name: 'Ornek govde', type: 'mamul' }],
+        routes: { ...yeniyle.routes, 52: { base: null, steps: [adim('52', 10, '30', 30, 0), adim('52', 20, '10', 30, 0)] } },
+        orders: [...yeniyle.orders, { ...yeniEmir, id: 'O8', no: 'E-8', itemId: '52' }] };
+      const kaynak = { ...BUYUK_KAYNAK, durum: { ...BUYUK_KAYNAK.durum, stations: [...BUYUK_KAYNAK.durum.stations, { id: '30', code: 'TAS', name: 'Taslama', wcId: '1', eff: 100, opPer: 1, count: 1, aktif: true }] } };
+      const u = sonuc(await degerlendirmeYap({ calisma: c, kayit: rotaDegisti(k), kaynak, bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler: ['*'] } }, AN));
+      if (u.tur !== 'plan-uygula') return assert.fail(u.tur);
+      const p = u.plan as { ops: Record<string, Is>; fail: string[] };
+      assert.equal(yeriOf(p.ops, 'O9').length, 2);
+      const gg = planGirdisi({ calisma: c, kayit: rotaDegisti(k), kaynak, bugun: '2026-10-19' });
+      const m = motorYukle(); const cx = m.compile(m.stHazirla(gg!.st)) as { jobs: Record<string, { ops: { id: string; c: unknown[] }[] } | undefined> };
+      assert.deepEqual(JSON.parse(JSON.stringify(cx.jobs['O8']?.ops.map((o) => [o.id, o.c.length]))), [['O8.10', 0], ['O8.20', 1]], 'adaysız adım derlemede, Kokpit Engeller onu söyler');
+      assert.deepEqual(yeriOf(p.ops, 'O8'), []);
+      assert.deepEqual(p.fail.filter((id) => id.startsWith('O8.')), ['O8.20']);
+    });
+
+    // Risk 4402 k1: rota değişikliği adımların istasyonunu değiştirip yeni öncül bağı getirince sabit sıra iki tezgâh arasında çapraz
+    // döngü kurabilir (X.20 torna kuyruğunda Y.10'dan önce, Y.20 frezede X.10'dan önce). Hesap takılmaz, iş kaybolmaz; plan sıraya
+    // aykırı ve çakışan iş taşımaz, yerleşemeyen yerleşmeyenlerdedir.
+    test('PD-4402-5: istasyonları yer değiştiren rota (*) ile hesap biter, iş kaybolmaz, plan geçerli', async () => {
+      const c = planliCalisma();
+      const ters = (k: typeof taban) => ({ ...k, routes: { 50: { base: null, steps: [adim('50', 10, '20', 60, 60), adim('50', 20, '10', 90, 30)] }, 51: { base: null, steps: [adim('51', 10, '10', 50, 45), adim('51', 20, '20', 80, 30)] } } });
+      const p = await uygula(c, ters(yeniyle), ['*']);
+      const hepsi = [...taban.orders, yeniEmir].flatMap((o) => [`${o.id}.10`, `${o.id}.20`]);
+      for (const id of hepsi) assert.ok(p.ops[id] !== undefined || p.fail.includes(id), `${id} kayboldu`);
+      assert.deepEqual(planBozuklari(p.ops as unknown as Record<string, PlanIsi>), []);
+    });  });
+
   test('PD-15: süre kuyruğa girişten sayılır: süre biterse hesap durdurulur, sırası gelene süre kalmadıysa koşmadan reddedilir (ikisi de meşgul)', async () => {
     const { calisma } = buyukPlanli();
     const g = { calisma, kayit: BUYUK_KAYIT, kaynak: BUYUK_KAYNAK, bugun: '2026-10-19', istek: { tur: 'plan-secenekleri' } as const };
