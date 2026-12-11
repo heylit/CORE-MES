@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type HTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { csvIndir, type CsvDegeri } from '../veri/csv.ts';
 import { etkiAcik } from '../veri/etki.ts';
@@ -157,6 +157,9 @@ interface Ozellikler<S> {
   // (kısmi), kırmızı hata (gecikti), gri pasif (bekliyor, planlı); verilmeyen satırda şerit yoktur. Ton rozetin tonudur; renk tek başına anlam taşımaz,
   // rozet metni durumu söyler.
   serit?: (satir: S) => RozetTonu | null | undefined;
+  // Satırın türü (`data-tur`, boşlukla ayrılmış sözcükler): ekran satıra göre biçim verir. Biçim `tr[data-tur~="..."]` ile yazılır;
+  // `tr:has(...)` yazılmaz (4392: büyük tabloda yazılan her harf bütün hücrelerin stilini yeniden hesaplatıyordu).
+  satirTuru?: (satir: S) => string | undefined;
   // Verilince satırlar katlanır başlıklarla gruplanır (kart 3284); katlama tablo açık kaldıkça sürer.
   grup?: TabloGrubu<S>;
   // 3797: verilince satırın solunda açma oku çıkar; açılan satırın altında tam genişlikte bu içerik durur (kalem alt tablosu gibi).
@@ -445,6 +448,9 @@ function TabloIskeleti<S>({ etiket, sutunlar }: { etiket: string; sutunlar: read
 
 interface Kaydirma { x0: number; y0: number; dx: number; kimlik: number; satir: HTMLTableRowElement; acikti: boolean }
 
+// Tarayıcı :focus-visible seçicisini tanımıyorsa (eski motor, test ortamı) klavye odağı sayılmaz.
+const odakGorunur = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return false; } };
+
 // Kart kipinde satır sola kaydırılınca hızlı eylem açılır; eşiği geçmeyen kaydırma kapanır. Aynı anda tek satır açıktır.
 function useSatirKaydirma(etkin: boolean) {
   const suren = useRef<Kaydirma | null>(null);
@@ -454,9 +460,19 @@ function useSatirKaydirma(etkin: boolean) {
     tr?.removeAttribute('data-eylem-acik');
     tr?.style.removeProperty('--kaydir-x');
   };
-  const olaylar = (): Pick<HTMLAttributes<HTMLTableRowElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onClickCapture'> => {
+  const olaylar = (): Pick<HTMLAttributes<HTMLTableRowElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onClickCapture' | 'onFocus' | 'onBlur'> => {
     if (!etkin) return {};
     return {
+      // Satırın içinde klavye odağı varken eylem görünür. CSS'te `tr:has(:focus-visible)` yazılmaz: :has sayfadaki her değişiklikte
+      // bütün hücreleri yeniden hesaplatır (4392); odak işareti satıra buradan yazılır.
+      onFocus: (o: FocusEvent<HTMLTableRowElement>) => {
+        if (o.target === o.currentTarget) return;
+        if (odakGorunur(o.target)) o.currentTarget.setAttribute('data-ic-odak', '');
+        else o.currentTarget.removeAttribute('data-ic-odak');
+      },
+      onBlur: (o: FocusEvent<HTMLTableRowElement>) => {
+        if (!(o.relatedTarget instanceof Node && o.currentTarget.contains(o.relatedTarget))) o.currentTarget.removeAttribute('data-ic-odak');
+      },
       onPointerDown: (o: PointerEvent<HTMLTableRowElement>) => {
         if (o.button !== 0 || !etkiAcik('satir-kaydirma')) return;
         if (o.target instanceof Element && o.target.closest('.tc-tablo-eylem')) return;
@@ -515,7 +531,7 @@ const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama = null, siralamaDegistir, sayfalama, mesgul = false, arac,
-  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, grup: verilenGrup, ayrinti, izgara,
+  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, izgara,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gizliSutunlar, sutunGizle] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
@@ -767,6 +783,8 @@ export function Tablo<S>({
               data-secili={topluAcik && secili.has(anahtar(satir)) ? '' : undefined}
               data-serit={kayitKarti ? (serit?.(satir) ?? undefined) : undefined}
               data-acik={acik ? '' : undefined}
+              data-tur={satirTuru?.(satir) || undefined}
+              data-eylemli={kart && satirEylemi ? '' : undefined}
               className={satirSec || acilabilir ? 'tc-tablo-secilir' : undefined}
               tabIndex={satirSec ? 0 : undefined}
               {...kaydirma()}
@@ -835,7 +853,7 @@ export function Tablo<S>({
   return (
     <>
       {ust}
-      <div ref={kap} className="tc-tablo-kap" data-olcer={kaydir ? undefined : ''} data-kaydir={kaydir ? '' : undefined} data-kip={kart ? 'kart' : undefined} data-kompakt={kayitKarti ? '' : undefined} data-buyuk-secim={topluAcik && toplu?.buyukSecim ? '' : undefined} data-yogunluk={yogunluk ?? undefined} aria-busy={mesgul || undefined}>
+      <div ref={kap} className="tc-tablo-kap" data-olcer={kaydir ? undefined : ''} data-kaydir={kaydir ? '' : undefined} data-sabit-sol={kaydir && sutunlar.some((s) => s.sabit === 'sol') ? '' : undefined} data-kip={kart ? 'kart' : undefined} data-kompakt={kayitKarti ? '' : undefined} data-buyuk-secim={topluAcik && toplu?.buyukSecim ? '' : undefined} data-yogunluk={yogunluk ?? undefined} aria-busy={mesgul || undefined}>
         {/* Kart kipinde sütun başlığı görünmez; sıralama düğmeleri kartların üstüne taşınır. */}
         {kart && siralanan.length > 0 && (
           <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">

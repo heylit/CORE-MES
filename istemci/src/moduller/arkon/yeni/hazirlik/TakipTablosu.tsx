@@ -554,6 +554,8 @@ export const TakipTablosu = memo(function TakipTablosu({
       },
     },
   ];
+  // Emir satırı ve açık paketin satırı biçimini satır türünden alır (hazirlik.css `tr[data-tur~=...]`; 4392).
+  const satirTuru = (r: Satir) => (r.tur === 'emir' ? 'emir' : r.x.s.paket && r.x.s.paket.id === seciliId ? 'op guncel' : 'op');
   const metin = (k: Sutun<Satir>, r: Satir) => { const c = k.csv; return typeof c === 'function' ? String(c(r) ?? '') : ''; };
   const suzgecVar = Object.values(sutunSuzgeci).some((x) => x.trim());
   const oncekiSatir = useRef(new Map<string, Satir>());
@@ -637,6 +639,7 @@ export const TakipTablosu = memo(function TakipTablosu({
             sutunlar={sutunlar}
             satirlar={satirlar}
             satirAnahtari={(r) => r.anahtar}
+            satirTuru={satirTuru}
             satirSec={satirSec}
             bosMesaj="Süzgece uyan iş yok."
             izgara={{

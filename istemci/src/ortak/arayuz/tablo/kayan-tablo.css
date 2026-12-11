@@ -54,14 +54,14 @@
   }
   .tc-tablo-siralar > * { flex: none; }
   .tc-tablo-arama { flex-basis: 100%; }
-  .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo tr > :is(th, td):first-child:not(.tc-tablo-sec) {
+  .tc-tablo-kap[data-kaydir]:not([data-sabit-sol]) .tc-tablo tr > :is(th, td):first-child:not(.tc-tablo-sec) {
     position: sticky; left: 0; z-index: 1; border-right: var(--cizgi-ince) solid var(--edge2);
   }
   /* Uzun ad yapışık kalınca öteki sütunlar altından geçer ve okunmaz; modül sabitinde olduğu gibi yarım menü genişliğinde "…". */
-  .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo tbody tr > td:first-child:not(.tc-tablo-sec) {
+  .tc-tablo-kap[data-kaydir]:not([data-sabit-sol]) .tc-tablo tbody tr > td:first-child:not(.tc-tablo-sec) {
     max-inline-size: calc(var(--menu-sabit) * .5); overflow: hidden; text-overflow: ellipsis;
   }
-  .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { z-index: 3; }
+  .tc-tablo-kap[data-kaydir]:not([data-sabit-sol]) .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { z-index: 3; }
 }
 
 /* Yapışık kimlik sütunu ile son sütun kaba birlikte sığmıyorsa (Tablo ölçer, data-sabit-akar) kimlik sütunu satırla akar: yoksa
