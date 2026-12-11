@@ -13,6 +13,9 @@ const paket = (isEmriId: number, op: string) => ({
 });
 
 async function kur(page: Page, malzemeli: boolean): Promise<void> {
+  // Sahte iş belgesi önizleme veritabanına yazılmaz: sonuç ve kayıt yazıları yakalanır (test kendi yakalayıcısını sonra kurar).
+  await page.route('**/api/arkon/belgeler/results/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: Date.now() } }));
+  await page.route('**/api/arkon/kayitlar/*/ekle', (r) => r.fulfill({ json: { eklenen: 0, reddedilen: [], uyarilar: [] } }));
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [
     { kimlik: 'ekran-tup-99200', surum: 1, govde: paket(99200, 'Op 10 · Tornalama') },
   ] } }));
@@ -35,6 +38,14 @@ async function kur(page: Page, malzemeli: boolean): Promise<void> {
     ], yolda: [] },
     cikan: [{ malzemeId: 8, kod: 'ORN-PRC-1', partiId: null, statuId: null, miktar: '4' }, { malzemeId: 7, kod: 'ORN-CUBUK-40', partiId: null, statuId: null, miktar: '1.2' }],
   } }));
+}
+
+// Terminal işin son durumunu gecikmeli yazar ve bekleyeni sayfa kapanırken (pagehide) gönderir; kapanışta yakalayıcılar kalkmış olur
+// ve yazı önizleme veritabanına gider. Sayım değiştiren test bitmeden bekleyen yazıyı yakalayıcılar yerindeyken gönderir.
+async function bekleyeniGonder(page: Page): Promise<void> {
+  const yazi = page.waitForRequest('**/api/arkon/belgeler/results/*/yaz', { timeout: 5_000 });
+  await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); });
+  await yazi;
 }
 
 type Kutu = { x: number; y: number; width: number; height: number };
@@ -259,6 +270,8 @@ function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
     test.skip(cesit === 'fazla' && bilgi.project.name === 'g768', 'N düş 1280 ve 360');
     const alarmli = cesit === 'alarm';
     if (buyuk) await yazi130(page);
+    // Amir hesabı istasyona bağlı tablette çalışır (yoksa istasyon seçimi açılır).
+    if (amir) await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
     await kur(page, true);
     let cevap: object = { ...SERIT, esli: false, cihazAdi: null };
     await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: cevap }));
@@ -341,6 +354,7 @@ test.describe('tezgâh şeridi (4399)', () => {
     expect(yazilar[0]).toMatchObject({ kind: 'good', delta: 3, toplu: true, pkgId: 'ekran-tup-99200' });
     await expect(terminal.getByRole('button', { name: /iyi yaz$/ })).toHaveCount(0);
     expect(yazilar.some((y) => (y as { kind?: string }).kind === 'scrap')).toBe(false);
+    await bekleyeniGonder(page);
   });
 
   // N düş (kart a, 11.12 15:22Z): terminal fazla saymışsa amir "3 düş" ile terminalin İyi −N düzeltmesini yazar; Geri al terminalindir.
@@ -381,6 +395,7 @@ test.describe('tezgâh şeridi (4399)', () => {
       await expect.poll(() => yazilar.length, { timeout: 10_000 }).toBe(2);
       expect(yazilar[1]).toMatchObject({ kind: 'good', delta: 3 });
       await expect(terminal.getByRole('button', { name: '3 düş' })).toBeVisible({ timeout: 15_000 });
+      await bekleyeniGonder(page);
     });
   });
 });
