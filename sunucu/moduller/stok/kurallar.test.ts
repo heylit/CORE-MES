@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { baslatmaEksikUyarisi, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
-  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
+  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
@@ -803,6 +803,27 @@ describe('DEP-55 geri düşme kodları', () => {
       assert.equal(teslimOkutEylemi({ durum, gonderenBenim: false, alabilir: true }), 'kapandi', durum);
       assert.equal(teslimOkutEylemi({ durum, gonderenBenim: true, alabilir: false }), 'kapandi', durum);
     }
+  });
+  test('4404 D5 malzeme etiketiyle başlatma (Risk k3): alınmış, bu istasyona gelmiş, bu ya da yakın emrin etiketi', () => {
+    const g = { durum: 'teslim' as const, hedefIstasyonId: 7, hedefAd: 'Örnek torna', istasyonId: 7, teslimEmriId: 5, uretimEmriId: 5, yakinEmirler: [] };
+    assert.equal(teslimBaslatmaEngeli(g), null);
+    assert.match(teslimBaslatmaEngeli({ ...g, durum: 'yolda' })!, /önce teslim alın/);
+    for (const durum of ['red', 'iptal'] as const) assert.match(teslimBaslatmaEngeli({ ...g, durum })!, /kapandı/, durum);
+    assert.match(teslimBaslatmaEngeli({ ...g, istasyonId: 8 })!, /Örnek torna için/);
+    assert.match(teslimBaslatmaEngeli({ ...g, hedefIstasyonId: null, hedefAd: null })!, /başka bir yer için/, 'depoya giden etiket');
+    assert.match(teslimBaslatmaEngeli({ ...g, teslimEmriId: 6 })!, /bu iş emrinin değil/);
+    assert.match(teslimBaslatmaEngeli({ ...g, teslimEmriId: null })!, /bu iş emrinin değil/, 'emirsiz teslim');
+    assert.equal(teslimBaslatmaEngeli({ ...g, teslimEmriId: 6, yakinEmirler: [6] }), null, 'yakın emir (üst ya da alt)');
+  });
+  test('4404 D5 etiketten refakat kartı: parti eşleşen kart; yoksa tek lot kartı; birden çoksa uydurulmaz; lot kartı yoksa istisna kartı', () => {
+    const k = (id: number, partiId: number | null) => ({ id, partiId });
+    assert.deepEqual(teslimdenKart(30, [k(1, 20), k(2, 30)]), { id: 2 });
+    assert.deepEqual(teslimdenKart(99, [k(1, 20)]), { id: 1 }, 'üretim partisiyle gelen parça emrin tek kartına');
+    assert.deepEqual(teslimdenKart(null, [k(1, 20), k(3, null)]), { id: 1 }, 'lot kartı istisnadan önce');
+    assert.equal(teslimdenKart(99, [k(1, 20), k(2, 30)]), 'birden');
+    assert.equal(teslimdenKart(null, [k(1, 20), k(2, 30)]), 'birden');
+    assert.deepEqual(teslimdenKart(99, [k(3, null)]), { id: 3 }, 'istisna kartı');
+    assert.equal(teslimdenKart(99, []), null);
   });
   test('3744 başlamış adımda refakat kartı işi yeniden açmaz, işe götürür; gelen teslim yine önce gelir', () => {
     const kapsam = new Set([7, 9]);

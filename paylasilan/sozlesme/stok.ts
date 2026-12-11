@@ -1230,6 +1230,12 @@ export type RefakatPartisiKartiCevabi = z.output<typeof refakatPartisiKartiCevab
 export const kodCozSorgusu = z.object({ kod: z.string().trim().min(1).max(OKUTULAN_KOD_EN_FAZLA) });
 // 3215 c: hammaddede kesit çizimi için biçim ve ölçüler (mm); başka kart alanı taşınmaz. Hammadde değilse ya da ölçü yoksa null.
 export const malzemeKesiti = z.object({ form: z.string().min(1).max(40), olcu: z.record(z.string().max(10), z.number().positive()) }).strict();
+// 4404 D5: terminal işi malzeme etiketiyle (TS) başlatırken etiketi emrin refakat kartına çevirtir; başlatma bugünkü kart yoluyla gider.
+export const baslatmaKartiSorgusu = z.object({
+  kod: z.string().trim().min(1).max(OKUTULAN_KOD_EN_FAZLA), uretimEmriId: z.coerce.number<number>().int().min(1), isEmriId: z.coerce.number<number>().int().min(1),
+});
+export const baslatmaKartiCevabi = z.object({ refakatPartisiId: z.number().int(), etiket: z.string(), teslimNo: z.string() });
+export type BaslatmaKartiCevabi = z.output<typeof baslatmaKartiCevabi>;
 export const kodCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('konum'), konum, bakiyeler: z.array(bakiyeSatiri) }),
   z.object({ tur: z.literal('malzeme'), ozet: malzemeOzetiCevabi.shape.ozet, toplam: ondalikMetinSemasi, bakiyeler: z.array(bakiyeSatiri), kesit: malzemeKesiti.nullable() }),

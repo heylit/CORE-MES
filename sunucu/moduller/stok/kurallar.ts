@@ -1537,6 +1537,29 @@ export function teslimOkutEylemi(t: { durum: TeslimDurumu; gonderenBenim: boolea
   return t.alabilir ? 'teslim-al' : 'yolda';
 }
 
+// 4404 D5 (Risk k3): iş malzeme etiketiyle (TS) başlar; terminal etiketi emrin refakat kartına çevirtir, başlatma kartla gider. Etiket alınmış
+// teslim olmalı (yoldaki önce alınır), bu istasyona gelmiş ve bu emrin ya da yakın emrin (üst, alt) teslimi olmalı.
+export function teslimBaslatmaEngeli(t: {
+  durum: TeslimDurumu; hedefIstasyonId: number | null; hedefAd: string | null; istasyonId: number; teslimEmriId: number | null; uretimEmriId: number; yakinEmirler: readonly number[];
+}): string | null {
+  if (t.durum === 'yolda') return 'Bu malzeme etiketi henüz teslim alınmadı; önce teslim alın.';
+  if (t.durum !== 'teslim') return 'Bu malzeme etiketinin teslimi kapandı (reddedildi ya da iptal); geçerli etiketi okutun.';
+  if (t.hedefIstasyonId !== t.istasyonId) return `Bu malzeme etiketi ${t.hedefAd ?? 'başka bir yer'} için; bu istasyona gelen etiketi okutun.`;
+  if (t.teslimEmriId === null || (t.teslimEmriId !== t.uretimEmriId && !t.yakinEmirler.includes(t.teslimEmriId))) return 'Bu malzeme etiketi bu iş emrinin değil.';
+  return null;
+}
+// TS -> refakat kartı (Risk k3, k2 ile aynı): etiketin partisi başlatılan emrin açık kartlarından birinin partisiyse o kart; değilse (sonraki
+// adımlarda parça emrin üretim partisiyle gider) emrin tek açık kartı; birden çoksa kart uydurulmaz, kişi kartı okutur. Hiç yoksa null.
+// Lot kartı yoksa emrin lot bekleyen istisna kartı (parti boş) kullanılır.
+export function teslimdenKart(partiId: number | null, kartlar: readonly { id: number; partiId: number | null }[]): { id: number } | 'birden' | null {
+  const lotlu = kartlar.filter((k) => k.partiId !== null);
+  const eslesen = partiId === null ? undefined : lotlu.find((k) => k.partiId === partiId);
+  if (eslesen) return { id: eslesen.id };
+  if (lotlu.length > 1) return 'birden';
+  const tek = lotlu[0] ?? kartlar.find((k) => k.partiId === null);
+  return tek ? { id: tek.id } : null;
+}
+
 export function refakatLotEngeli(lot: { uretimEmriId: number | null }): string | null {
   return lot.uretimEmriId !== null ? 'Bu lot bir üretim emrinin çıktısı; refakat kartı depodan verilen lotla açılır.' : null;
 }

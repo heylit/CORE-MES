@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type {
-  RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartileriCevabi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
+  RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
-import { useAcilanKartBasimi } from './kart-bildirimi.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { receteDisiMi } from './KartsizTeslim.tsx';
@@ -229,18 +229,13 @@ export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: s
   const [adetAcik, setAdetAcik] = useState(false);
   const adetGecerli = adet === '' || /^[1-9]\d{0,5}$/.test(adet);
   const sepetten = 'sepetSatirId' in kaynak;
-  const basim = useAcilanKartBasimi();
+  // 4404 D5: lottan açılan kart kendiliğinden basılmaz, kart penceresi açılır (Bas oradadır). Sepetten "Dönüştür ve bas" kişinin kendi
+  // basma eylemidir: kart bu cihazın varsayılan yazıcısına gider (yoksa Etiket Merkezi'nde bekler).
+  const basim = useDogrudanBasim('refakat-partisi');
   const ac = useStokKomutu(async (g: RefakatPartisiAcGovdesi) => {
-    const onceki = sepetten ? null : await api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(g.uretimEmriId)}/refakat-partileri`)
-      .then((r) => new Set(r.partiler.map((p) => p.id))).catch(() => null);
     const c = await korumaliPost<RefakatPartisiCevabi>('/stok/refakat-partileri/ac', g);
-    const kartim = [{ id: c.refakat.id, etiket: c.refakat.etiket }];
-    if (!sepetten) {
-      if (onceki !== null && !onceki.has(c.refakat.id)) basim.bas(kartim);
-      setKart(c.refakat.id);
-      return c;
-    }
-    basim.bas(kartim);
+    if (!sepetten) { setKart(c.refakat.id); return c; }
+    if (basim.yazici !== null) basim.bas([c.refakat.id]);
     kapat();
     return c;
   }, sepetten ? (basim.yazici !== null ? 'Refakat kartı açıldı, yazıcıya gönderildi.' : "Refakat kartı açıldı; bu cihazda varsayılan yazıcı yok, kartı Etiket Merkezi'nden basın.") : 'Refakat kartı hazır.');

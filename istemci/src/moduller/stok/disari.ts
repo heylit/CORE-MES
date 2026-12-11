@@ -1,6 +1,6 @@
 // Başka modül ekranlarının ithal edebildiği tek dosya.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { IsMalzemeleriCevabi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { BaslatmaKartiCevabi, IsMalzemeleriCevabi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TESLIM_KUTUSU, isMalzemeleriAnahtari } from './is-malzeme-durumu.ts';
@@ -59,6 +59,8 @@ export interface TerminalKartOkutmasi {
   isGirdileri: { uretimEmriId: number; opNo: number; malzemeIdler: number[] }[] | null;
   // null: kod bir refakat kartı değil (eski kart, lot, bilinmeyen).
   kartiAl: (kod: string) => Promise<KartTeslimi | null>;
+  // 4404 D5: iş başlatmada okutulan malzeme etiketini başlatılan emrin refakat kartına çevirir; ret iletisi Error olarak döner.
+  teslimdenKart: (kod: string, uretimEmriId: number, isEmriId: number) => Promise<number>;
 }
 // Miktarlar üç ondalıklıdır; toplam üç ondalığa yuvarlanır ki 0,1 + 0,2 gibi kayan nokta artığı iletiye çıkmasın.
 const toplamMiktar = (ms: readonly string[]): string => ms.reduce((t, m) => t + Number(m), 0).toFixed(3);
@@ -101,7 +103,11 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
       alinanTeslimIdler: alinanlar.map((t) => t.id),
     };
   };
-  return { yetkili, isGirdileri, kartiAl };
+  const teslimdenKart = async (kod: string, uretimEmriId: number, isEmriId: number): Promise<number> => {
+    const q = new URLSearchParams({ kod, uretimEmriId: String(uretimEmriId), isEmriId: String(isEmriId) });
+    try { return (await api.get<BaslatmaKartiCevabi>(`/stok/teslimler/baslatma-karti?${q.toString()}`)).refakatPartisiId; } catch (h) { throw new Error(hataMetni(h)); }
+  };
+  return { yetkili, isGirdileri, kartiAl, teslimdenKart };
 }
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';

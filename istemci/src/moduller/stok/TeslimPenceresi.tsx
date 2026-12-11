@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import type {
   IstegeLotlarlaGonderGovdesi, LotSirasi, SepetEkleGovdesi, MalzemeIstegi, MalzemeOzetiCevabi, OkutCozCevabi, RefakatPartileriCevabi, TeslimCevabi, TeslimLotlariCevabi,
@@ -12,7 +11,6 @@ import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
-import { useAcilanKartBasimi } from './kart-bildirimi.tsx';
 import { KartaDonusturPenceresi, kartsizBilgisi, type KartsizBilgi } from './KartsizTeslim.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adim, binde, bindenMetin, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
@@ -41,12 +39,11 @@ const yaz = (b: number): string => miktarMetni(bindenMetin(b));
 
 type Ileti = { ton: 'tamam' | 'uyari' | 'hata'; metin: string } | null;
 type Kart = { id: number; etiket: string };
-// basilan (4348 A3): bu teslimle açılıp bu cihazın varsayılan yazıcısına gönderilen kartlar; düğme kalanları Etiket Merkezi'nde açar.
-interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; satirlar: { lot: TeslimLotu; miktar: number; onay: Onay }[]; kartlar: Kart[]; basilan: number[]; yazici: string | null; uyarilar: string[] }
+// 4404 D5: kart kendiliğinden basılmaz; düğme malzemeyle giden kartları Etiket Merkezi'nde açar (kâğıt gerekirse).
+interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; satirlar: { lot: TeslimLotu; miktar: number; onay: Onay }[]; kartlar: Kart[]; uyarilar: string[] }
 
 function useTeslim(istek: MalzemeIstegi) {
   const istemci = useQueryClient();
-  const basim = useAcilanKartBasimi();
   const etiketle = useTeslimEtiketi();
   const istenen = binde(istek.miktar);
   const [secilenSira, setSira] = useState<LotSirasi | null>(null);
@@ -152,9 +149,7 @@ function useTeslim(istek: MalzemeIstegi) {
       const acik = istek.uretimEmriId === null ? [] : await api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(istek.uretimEmriId)}/refakat-partileri`)
         .then((r) => r.partiler.filter((p) => p.durum === 'acik' && p.birlestigi === null && dolu.some((s) => s.lot.partiId === p.partiId))).catch(() => []);
       const kartlar = new Map<number, Kart>([...(c.acilanKartlar ?? []), ...acik.map((p) => ({ id: p.id, etiket: p.etiket }))].map((k) => [k.id, k]));
-      // 4348 A3: yalnız bu teslimle açılan kart basılır; önceden açılmış kart malzemeyle gider, basılmaz.
-      const basilan = basim.bas(c.acilanKartlar ?? []) > 0 ? (c.acilanKartlar ?? []).map((k) => k.id) : [];
-      return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()], basilan, yazici: basim.yazici,
+      return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()],
         uyarilar: (c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])) };
     },
     onSuccess: async (s) => { setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
@@ -186,7 +181,7 @@ function useTeslim(istek: MalzemeIstegi) {
         await korumaliPost('/stok/sepet/satir-ekle', g);
         sepeteEklenen.current.add(s.lot.bakiyeId);
       }
-      return { tur: 'sepet', teslimler: [], satirlar: dolu, kartlar: [], basilan: [], yazici: null, uyarilar: [] };
+      return { tur: 'sepet', teslimler: [], satirlar: dolu, kartlar: [], uyarilar: [] };
     },
     onSuccess: async (s) => { sepeteEklenen.current.clear(); setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
     onError: (hata) => {
@@ -323,7 +318,7 @@ function Sonucu({ t, s }: { t: T; s: Sonuc }) {
           ))}
         </ul>
         <p className="tc-stok-not">{s.tur === 'teslim'
-          ? `${t.istek.istasyonAd ?? 'İstasyon'} "Teslim al" deyince stok taşınır ve istek kapanır.${s.kartlar.length > 0 ? ` Malzemeyle giden refakat kartı: ${s.kartlar.map((k) => k.etiket).join(', ')}.` : ''}${s.basilan.length > 0 ? ` Açılan kart ${String(REFAKAT_KOPYA_SAYISI)} kopya yazıcıya gönderildi (${s.yazici ?? ''}).` : ''}`
+          ? `${t.istek.istasyonAd ?? 'İstasyon'} "Teslim al" deyince stok taşınır ve istek kapanır.${s.kartlar.length > 0 ? ` Malzemeyle giden refakat kartı: ${s.kartlar.map((k) => k.etiket).join(', ')}.` : ''}`
           : `Sepetteki satırlar bu istekle ilişkilendirildi. ${t.istek.istasyonAd ? `Sepeti şu istasyona teslim edin: ${t.istek.istasyonAd}` : 'Sepeti istasyona teslim edin'}; istasyon alınca istek kapanır.`}</p>
         {s.uyarilar.length > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{s.uyarilar.join(' ')}</p>}
       </div>
@@ -341,7 +336,7 @@ export function TeslimPenceresi({ istek, kapat, elle }: { istek: MalzemeIstegi; 
   const pencere = { acik: true, kapat, baslik, ...(liste ? { tur: 'yan' as const, genis: true } : {}) };
 
   if (t.sonuc !== null) {
-    const kartlar = t.sonuc.kartlar.filter((k) => !t.sonuc!.basilan.includes(k.id));
+    const kartlar = t.sonuc.kartlar;
     return (
       <Pencere {...pencere} alt={(
         <>
