@@ -227,5 +227,8 @@ export const makineSeridiCevabi = z.object({
   isEmriId: z.number().int().nullable(),
   // Fark pozitif ve sayım yazımı bu makinede onaya açık (kip Onayla ya da Doğrudan kipte onay bekleyen makine; SmartES'ten sayılan değil).
   yazilabilir: z.boolean(),
+  // Fark eksi (terminal tezgâhtan fazla saymış), iş durmamış, sayım yazımı kapalı değil ve SmartES'ten sayılmıyor: terminalin
+  // sayım düzeltmesiyle (prod.fix) fark kadar düşülebilir (4399 N düş).
+  dusulebilir: z.boolean(),
 });
 export type MakineSeridiCevabi = z.output<typeof makineSeridiCevabi>;

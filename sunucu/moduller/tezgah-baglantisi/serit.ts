@@ -12,6 +12,7 @@ import { smartesKodlari } from './terminal-hedef.ts';
 
 const BOS = {
   durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false,
+  dusulebilir: false,
 } as const;
 // Son çevrim için yeterli satır: araya giren deneme ve geri gidiş satırları dahil son iki üretim artışını bulur.
 const CEVRIM_SATIRI = 20;
@@ -44,6 +45,8 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
     sonCevrimSn,
     isEmriId: td?.is?.isEmriId ?? null,
     yazilabilir: onayAcik && !smartes && (td?.fark ?? 0) > 0,
+    // Kapalı kipte tezgâh sayacına güvenilmez: fark yalnız gösterilir.
+    dusulebilir: td !== null && td.is !== null && !td.is.durdu && td.kip !== 'kapali' && !smartes && (td.fark ?? 0) < 0,
   };
 }
 
