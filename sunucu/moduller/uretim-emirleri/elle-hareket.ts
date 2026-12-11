@@ -12,7 +12,7 @@ import {
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
-import { adimaGiren, adimliListe, dalBasiAdedi, oncekiAdim } from './is-emri-servis.ts';
+import { adimaGiren, adimliListe, dalBasiAdedi, fasonSayaclari, oncekiAdim } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
@@ -143,7 +143,14 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const ustKayitlar = new Set((await s.ustEmirlerBul(db, acikHam.map((e) => e.id))).filter((e) => e.ustKayit).map((e) => e.id));
   const acik = acikHam.filter((e) => !ustKayitlar.has(e.id));
   const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));
-  const uygun = adimlar.filter((a) => elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null);
+  // 4394 D3: fason ve dış kontrol adımı da listelenir (bitmemişse); satırda sayılmaz, işi gösterilir. Elle giriş komutu onlarda 409 kalır.
+  const turu = (a: (typeof adimlar)[number]): 'uretim' | 'fason' | 'dis-kontrol' | null =>
+    (elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null ? 'uretim'
+      : a.durum === 'tamam' ? null : fasonMu(a) ? 'fason' : a.kontrolDisi ? 'dis-kontrol' : null);
+  const uygun = adimlar.filter((a) => turu(a) !== null);
+  const fasonlar = await fasonSayaclari(db, uygun.filter((a) => turu(a) === 'fason').map((a) => ({
+    isEmriId: a.id, uretimEmriId: a.uretimEmriId, adet: acik.find((e) => e.id === a.uretimEmriId)!.adet,
+  })));
   const operatorler = await uretenAdaylari(db);
   const izinler = new Map<number, number[]>();
   for (const k of operatorler) izinler.set(k.id, await kisininIzinliIsMerkezleri(db, k.id));
@@ -168,7 +175,7 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
     const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
       id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
       operatorIdleri: (a.istasyonId === null ? undefined : istasyonOperatorleri.get(a.istasyonId)) ?? adimUretenleri(operatorler, null, () => true),
-      ...adetler.get(a.id)!,
+      ...adetler.get(a.id)!, tur: turu(a)!, fason: fasonlar.get(a.id) ?? null,
     }));
     const satir = siparisli === null || e.siparisSatiriId == null ? undefined : siparisli.get(e.siparisSatiriId);
     const siparis = satir === undefined ? null : { no: satir.siparisNo, satirNo: satir.sira, adet: satir.miktar };

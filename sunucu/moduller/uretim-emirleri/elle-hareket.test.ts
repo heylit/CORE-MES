@@ -529,14 +529,16 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const red = await istek('operator', 'GET', '/adimli-emirler/elle-hareket/secenekler');
     assert.equal(red.durum, 403);
     const c = await istek<{
-      emirler: { id: number; adimlar: { id: number; makineId: number | null; makineler: { id: number; kod: string; ad: string }[]; operatorIdleri: number[] }[] }[];
+      emirler: { id: number; adimlar: { id: number; tur: string; makineId: number | null; makineler: { id: number; kod: string; ad: string }[]; operatorIdleri: number[] }[] }[];
       operatorler: { id: number }[]; hurdaNedenleri: { id: number }[];
     }>(
       'planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const e = c.govde.emirler.find((x) => x.id === id);
-    assert.deepEqual(e?.adimlar.map((a) => a.id), [a3!.id], 'biten adım, fason adım ve istasyonsuz (kaynaksız) adım listelenmez');
-    const op30 = e?.adimlar[0];
+    // 4394 D3: bitmemiş fason adımı türüyle listelenir (satırda sayılmaz); biten adım listelenmez.
+    const a2 = adimlar.find((a) => a.opNo === 20);
+    assert.deepEqual(e?.adimlar.map((a) => [a.id, a.tur]), [[a2!.id, 'fason'], [a3!.id, 'uretim']], 'biten adım listelenmez; fason adım türüyle');
+    const op30 = e?.adimlar.find((a) => a.id === a3!.id);
     assert.ok(op30?.makineId !== null && op30?.makineler.some((m) => m.id === op30.makineId), 'atanmış makine istasyonun makineleri arasında');
     // 4278: aynı adlı makineler ekranda kodla ayrılır; seçenek makinenin kendi kodunu taşır.
     const atanan = (await o().sahip.tek<{ kod: string; ad: string }>('SELECT kod, ad FROM makine WHERE id = $1', [op30!.makineId]))!;
@@ -604,6 +606,33 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const asan = await gir(id, govde(a2!, { saglam: kalan + 1, hurda: 0, hurdaNedeniId: null }));
     assert.deepEqual([asan.durum, asan.govde.mesaj], [409, elleGirenAsimi(kalan)]);
     assert.equal((await gir(id, govde(a2!, { saglam: kalan, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+  });
+
+  test('4394 D3: fason adımı sayaçlarıyla, dış kontrol adımı türüyle listelenir; gidiş sayacı artırır; elle giriş ikisinde de 409 kalır', async () => {
+    const gkk = (await o().sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK' AND grup = 'KAL'"))!.id;
+    const yerler = [await makine(), await makine()];
+    const dis: IsEmriGirdisi = { ...adim(3, null), ad: 'Dış kontrol 30', operasyonTipiId: gkk, ayarSuresiDk: null, birimSureDk: null, terminGun: 1, kontrolDisi: true };
+    const r = await tx((db) => uretimEmriAc(db, kim('planlama'), {
+      malzemeNo: urunNo, adet: 102, teslim: null, kaynakRotaRevizyonId: rev, projeId: null, emirTuru: 'stok',
+      isEmirleri: [adim(1, { tur: 'makine', id: yerler[0]!.makine }), adim(2, { tur: 'fason', id: firma }), dis, adim(4, { tur: 'makine', id: yerler[1]!.makine })],
+    }));
+    const id = r.uretimEmriId;
+    const [a1, a2, a3, a4] = (await ayrinti(id)).isEmirleri;
+    assert.equal((await gir(id, govde(a1!.id))).durum, 200);
+    type Secenek = { emirler: { id: number; adimlar: { id: number; tur: string; giren: number; fason: { gonderilebilir: number; gonderilen: number; donen: number } | null }[] }[] };
+    const oku = async () => (await istek<Secenek>('planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler')).govde.emirler.find((x) => x.id === id)!.adimlar;
+    const once = await oku();
+    assert.deepEqual(once.map((a) => [a.id, a.tur]), [[a2!.id, 'fason'], [a3!.id, 'dis-kontrol'], [a4!.id, 'uretim']]);
+    assert.deepEqual(once.find((a) => a.id === a2!.id)?.fason, { gonderilebilir: 100, gonderilen: 0, donen: 0 }, 'gönderilebilir önceki adımın sağlamı');
+    assert.equal(once.find((a) => a.id === a3!.id)?.fason, null, 'dış kontrolde fason sayacı yok');
+    const gidis = await istek('yonetici', 'POST', `/adimli-emirler/${id}/is-emirleri/${a2!.id}/fason-gidis`, { adet: 40 });
+    assert.equal(gidis.durum, 200, JSON.stringify(gidis.govde));
+    assert.deepEqual((await oku()).find((a) => a.id === a2!.id)?.fason, { gonderilebilir: 100, gonderilen: 40, donen: 0 });
+    // Kural değişmez: elle giriş komutu fason ve dış kontrol adımında reddedilir, emir değişmez.
+    const defter = await defterSayisi(id);
+    assert.deepEqual([(await gir(id, govde(a2!.id))).durum, (await gir(id, govde(a2!.id))).govde.mesaj], [409, ELLE_FASON]);
+    assert.equal((await gir(id, govde(a3!.id))).durum, 409);
+    assert.equal(await defterSayisi(id), defter);
   });
 
   test('defter yalnız eklenir: satır değiştirilemez', async () => {
