@@ -1451,6 +1451,15 @@ export const teslimGonderGovdesi = z.object({
   akis: z.object({ isEmriId: kimlik, gerekce: z.string().trim().min(3, 'Gerekçe en az 3 karakter.').max(200).nullable().optional() }).strict().optional(),
 });
 export type TeslimGonderGovdesi = z.input<typeof teslimGonderGovdesi>;
+// 4401 D3: Üretim akışından yanlış yere bırakılan parça tek işlemde doğru yere: taşıma geri alınır, aynı parça aynı kaynaktan yeni
+// hedefe yeniden gönderilir (akış teslimi; rota dışında gerekçe). Eksi onayı geri almanındır (yanlış yerde parça kullanıldıysa).
+export const akisBaskaYereGovdesi = z.object({
+  hedef: teslimYeri,
+  gerekce: z.string().trim().min(3, 'Gerekçe en az 3 karakter.').max(200).nullable().optional(),
+  eksiOnay: z.boolean().optional(),
+  kaynakKimligi: z.string().trim().min(3).max(120),
+}).strict();
+export type AkisBaskaYereGovdesi = z.input<typeof akisBaskaYereGovdesi>;
 // Teslim alan eksi onay veremez (STK-T6): kaynakta yetmezse teslim reddedilir, gönderen düzeltir.
 export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi });
 export type TeslimAlGovdesi = z.input<typeof teslimAlGovdesi>;
