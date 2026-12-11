@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
+import type { OnRotaCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
 
@@ -18,16 +19,44 @@ const SECENEKLER: OnRotaSecenekleriCevabi = {
   ],
 };
 
-function cizdir() {
+// 4405: kartlı ön rota ve benzer parçanın rotası; biçim sunucu cevaplarından (on-rota.test.ts, benzer.test.ts).
+const ON_ROTA: OnRotaCevabi['onRota'] = {
+  id: 10, tanim: 'ORN gövde', malzeme: { id: 7, kod: 'ORN-PRC-1001', ad: null }, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null, seviye: 0,
+  balonNo: null, miktar: null, teminTipi: 'uretim', sertifikalar: [], notlar: null, durum: 'taslak', surum: 2, guncelleme: '2026-11-30T05:00:00.000Z',
+  guncelleyen: 'Örnek Mühendis', onay: null, onaylayan: null,
+  ozet: {
+    operasyon: 1, torna: 1, freze: 0, besEksen: 0, dis: { sayi: 0, islemler: [] }, isilIslem: [], yuzeyKaplama: [], yeniAparat: 0, yeniTakim: 0, yeniNc: null,
+    olcumAleti: 0, bilinmiyor: 0, ayarDk: '30', birimDk: '8', sureEksik: 0, makineler: [], standartlar: [],
+  },
+  operasyonlar: [
+    { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'ORN eski torna', disIslem: null, disTur: null, standart: null,
+      istasyon: { id: 1, kod: 'ORN-IST-1', ad: 'Torna hücresi' }, makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8',
+      ncGerekir: true, onayliNc: null },
+  ],
+};
+const BENZER: BenzerParcalarCevabi = {
+  durum: 'tamam', rotaGorunur: true, kaynak: { malzeme: { id: 7, kod: 'ORN-PRC-1001', ad: null }, olcu: null },
+  adaylar: [{
+    malzeme: { id: 11, kod: 'ORN-PRC-11', ad: null }, benzerlik: 0.9, ayniModel: false, kaba: false, nedenler: [], olcu: { aMm: 120, bMm: 40, cMm: 40, donel: true },
+    rota: { harf: 'A', adimSayisi: 2 }, olculenBirimDk: 5,
+    operasyonlar: [
+      { opNo: 10, operasyonTipi: { id: 2, kod: 'FRZ', ad: 'CNC freze', grup: 'TAL', aktif: true }, tanim: 'ORN benzer freze', disarida: false, istasyonId: 2, makineIdleri: [21], dusenMakine: 0, olculenBirimDk: 5 },
+      { opNo: 20, operasyonTipi: { id: 4, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL', aktif: true }, tanim: 'ORN benzer sertleştirme', disarida: true, istasyonId: null, makineIdleri: [], dusenMakine: 0, olculenBirimDk: null },
+    ],
+  }],
+};
+
+function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
     if (yol === '/proses/on-rota-secenekleri') return new Response(JSON.stringify(SECENEKLER), { status: 200 });
+    if (yol === '/proses/benzer-parcalar?malzemeNo=7') return new Response(JSON.stringify(BENZER), { status: 200 });
     return new Response(JSON.stringify({ kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' }), { status: 404 });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici>
-      <OnRotaFormu onRota={null} liste={[]} kapat={() => undefined} kaydedildi={() => undefined} />
+      <OnRotaFormu onRota={onRota} liste={[]} kapat={() => undefined} kaydedildi={() => undefined} />
     </BildirimSaglayici></QueryClientProvider>,
   );
 }
@@ -74,5 +103,36 @@ describe('Ön rota formu: tip seçilince istasyon (4313-8)', () => {
     await tipSec('5');
     fireEvent.change(within(await op()).getByRole('combobox', { name: 'Yer' }), { target: { value: 'ic' } });
     expect(await istasyon()).toBe('');
+  });
+});
+
+describe('Ön rota formu: benzer parçadan başla (4405)', () => {
+  it('parça kartı yokken düğme pasif ve ipucu', async () => {
+    cizdir();
+    await op();
+    expect((screen.getByRole('button', { name: 'Benzer parçadan başla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Önce parça kartı seçin; benzerlik kartın 3B modelinden bulunur.')).toBeTruthy();
+  });
+
+  it('operasyon varken onay: Vazgeç değiştirmez; Değiştir operasyonları benzer rotayla değiştirir, istasyon gelir, dış adım dışarıda', async () => {
+    cizdir(ON_ROTA);
+    await op();
+    fireEvent.click(screen.getByRole('button', { name: 'Benzer parçadan başla' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-PRC-11 operasyonlarını al' }));
+    expect(await screen.findByText(/Mevcut 1 operasyon, ORN-PRC-11 rotasının 2 adımıyla değişir/)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Operasyonlar değişsin mi?' })).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Benzer parçalar · ORN-PRC-1001' })).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    expect(screen.queryByRole('group', { name: 'OP 20' })).toBeNull();
+    expect(within(await op()).getByDisplayValue('ORN eski torna')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Benzer parçadan başla' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-PRC-11 operasyonlarını al' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
+    const op20 = await screen.findByRole('group', { name: 'OP 20' });
+    expect(within(await op()).getByDisplayValue('ORN benzer freze')).toBeTruthy();
+    expect(await istasyon()).toBe('2');
+    expect((within(op20).getByRole('combobox', { name: 'Yer' }) as HTMLSelectElement).value).toBe('dis');
+    expect(screen.queryByDisplayValue('ORN eski torna')).toBeNull();
+    expect(screen.getByText('ORN-PRC-11 rotasından 2 operasyon alındı; süreleri girip kaydedin.')).toBeTruthy();
   });
 });
