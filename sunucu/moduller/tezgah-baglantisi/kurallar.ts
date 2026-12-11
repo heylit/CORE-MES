@@ -257,7 +257,9 @@ export function tanimliSayacFarki(d: { dagilim: readonly SayacFarki[]; tezgahDeg
 // tanımlı farka eşitse (SmartES − tezgâh) fark sayılmaz.
 export function farklar(t: TezgahOzeti, s: SmartesDegerleri, tanimliSayac: number | null = null): TezgahKarsilastirmaAlani[] {
   const sonuc: TezgahKarsilastirmaAlani[] = [];
-  if (durumSinifi(t.durum) !== durumSinifi(s.durum)) sonuc.push('durum');
+  // 4397 (Risk k1): CORE işleyen tezgâhta alarmı durumun önüne koymaz, SmartES koyar; işleyen ve alarmlı tezgâhta SmartES'in "alarm"ı fark değildir.
+  const ayniAlarm = t.durum === 'calisiyor' && t.alarm !== null && durumSinifi(s.durum) === 'alarm';
+  if (!ayniAlarm && durumSinifi(t.durum) !== durumSinifi(s.durum)) sonuc.push('durum');
   if (t.durum === 'baglanti-yok') return sonuc;
   if (t.program !== null && s.program !== null && t.program.trim() !== s.program.trim()) sonuc.push('program');
   if (t.sayac !== null && s.sayac !== null && t.sayac !== s.sayac && s.sayac - t.sayac !== tanimliSayac) sonuc.push('sayac');

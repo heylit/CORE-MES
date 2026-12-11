@@ -97,6 +97,9 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     assert.deepEqual(farklar(ozet({ sayac: 11 }), s, 1), [], 'eşit sayaç fark değil');
     assert.deepEqual(farklar(ozet({ sayac: 9 }), s, 1), ['sayac'], '+2 fark');
     assert.deepEqual(farklar(ozet({ sayac: 10 }), s), ['sayac'], 'tanımlı fark yokken +1 fark');
+    // 4397 (Risk k1): işleyen ve alarmlı tezgâhta SmartES "alarm" fark değildir; alarmsız işleyen tezgâhta farktır.
+    assert.deepEqual(farklar(ozet({ sayac: 11, alarm: 'SYSTEM: ORN ileti' }), { ...s, durum: 'alarm' }, 1), []);
+    assert.deepEqual(farklar(ozet({ sayac: 11 }), { ...s, durum: 'alarm' }, 1), ['durum']);
     // Sayaç arttığı an bir örnek sapabilir: payın içinde kalır.
     const sapmali = artiBir.map((o, i) => (i === 5 ? { ...o, sayac: o.sayac + 1 } : o));
     assert.equal(tanimliSayacFarki(sayacFarkDagilimi(sapmali, tezgah)), 1);
