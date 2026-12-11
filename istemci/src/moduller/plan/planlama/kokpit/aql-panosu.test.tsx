@@ -74,4 +74,12 @@ describe('Kokpit: kalite adımının AQL numunesi (4367 D3)', () => {
     const aqllilar = ile.emirler.flatMap((e) => e.adimlar).filter((a) => a.aql !== undefined);
     expect(aqllilar.map((a) => [a.id, a.aql])).toEqual([[hedef, NORMAL]]);
   });
+
+  it('müşterinin AQL kuralından gelen numune (D.opNumune kaynak "musteri") Ayrıntı\'da müşteri kuralı yazar (4367 D5)', () => {
+    const musteri = adimAqlsi({ opNumune: { 'E.20': { n: 80, N: 500, siddet: 'Normal', seviye: 'II', mj: '0.65', kaynak: 'musteri' } } }, 'E.20');
+    expect(musteri).toEqual({ n: 80, N: 500, siddet: 'Normal', seviye: 'II', mj: '0.65', musteri: true });
+    expect(adimAqlsi({ opNumune: { 'E.20': { n: 80, N: 500, kaynak: 'op' } } }, 'E.20')?.musteri).toBeUndefined();
+    const satir = ciz('kenar', musteri!).querySelector<HTMLElement>('[data-pano="aql"]')!;
+    expect(satir.textContent).toContain("Müşterinin AQL kuralı · majör 0,65 · seviye II: plan süresi 500 adet yerine 80 numune üzerinden");
+  });
 });

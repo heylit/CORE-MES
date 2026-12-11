@@ -128,8 +128,11 @@ export interface KmAyarlari {
   seviye?: string; kritik?: string; major?: string; minor?: string;
   // Terimler ekranındaki "Ekranlarda gizle" (uygulamadaki terimKapali).
   terimKapali?: boolean;
+  // 4367 D5: müşteriye göre AQL (opun kuralı yoksa müşterinin emirlerinde kalite adımı bununla; sunucu kalite-merkezi musteriAqlAyarlari).
+  musteriAql?: KmMusteriAqli[];
   [alan: string]: unknown;
 }
+export interface KmMusteriAqli { firmaId: number; firma: string; seviye: string; kritik: string; major: string; minor: string }
 
 export interface KmKoleksiyonTipleri {
   ncr: Ncr; capa: Dof; insp: Muayene; dev: Cihaz; sup: Tedarikci; frm: FormKaydi; lot: Lot; tpl: Sablon; spc: OlcumSerisi;

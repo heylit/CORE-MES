@@ -118,6 +118,16 @@ describe('Tedarikçi onay durumu ve firma seçici (gerçek PostgreSQL, gerçek g
     assert.equal((await istek(muayeneci, '/kalite-merkezi/tedarikci-firmalari')).statusCode, 403);
   });
 
+  // 4367 D5: Ayarlar'daki müşteriye göre AQL listesinin seçicisi aynı yetkiyle açılır.
+  test('müşteri seçici ucu: onay işlemiyle aktif müşteri ve ikisi türündeki firmalar; tedarikçi ve pasif yok; yalnız yazan reddedilir', async () => {
+    const r = await istek(kalite, '/kalite-merkezi/musteri-firmalari');
+    assert.equal(r.statusCode, 200, r.body);
+    const ids = (r.json() as KmTedarikciFirmalariCevabi).firmalar.map((x) => x.id);
+    assert.ok(ids.includes(f.musteri) && ids.includes(f.ikisi));
+    assert.ok(!ids.includes(f.ted) && !ids.includes(f.pasif) && !ids.includes(f.eski));
+    assert.equal((await istek(muayeneci, '/kalite-merkezi/musteri-firmalari')).statusCode, 403);
+  });
+
   test('kayda firma bağı: aktif tedarikçi firma yazılır; müşteri, pasif, olmayan ve sayı olmayan kimlik 400', async () => {
     const r = await sup('sup_ted', { ad: 'Kalitedeki ad', kod: 'X-1', onay: 'Aday', firmaId: f.ted });
     assert.equal(r.statusCode, 200, r.body);

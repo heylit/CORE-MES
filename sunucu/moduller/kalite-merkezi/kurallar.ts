@@ -583,6 +583,11 @@ export const tedarikciFirmasiMi = (f: Pick<SeciciFirmasi, 'aktif' | 'tur'>): boo
 export function tedarikciFirmalari(firmalar: readonly SeciciFirmasi[]): { id: number; kod: string | null; ad: string }[] {
   return firmalar.filter(tedarikciFirmasiMi).map(({ id, kod, ad }) => ({ id, kod, ad })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr-TR') || a.id - b.id);
 }
+// 4367 D5: müşteri AQL listesinin seçicisi: aktif müşteri firmaları (müşteri ya da ikisi), ada göre.
+export function musteriFirmalari(firmalar: readonly SeciciFirmasi[]): { id: number; kod: string | null; ad: string }[] {
+  return firmalar.filter((f) => f.aktif && (f.tur === 'musteri' || f.tur === 'ikisi')).map(({ id, kod, ad }) => ({ id, kod, ad }))
+    .sort((a, b) => a.ad.localeCompare(b.ad, 'tr-TR') || a.id - b.id);
+}
 
 // 236 a: firma başına Kalite Merkezi onay durumu. Firma kimliği olan kayıt yalnız o firmaya bağlanır. Kimliği olmayan eski kayıt
 // bugünkü eşlemeyle bağlanır (iki tarafta kod varsa kod, yoksa ad; boşluk ve büyük-küçük harf sayılmaz); eşlemeyi bırakmak askıdaki
@@ -751,6 +756,26 @@ export interface MuayeneAqlAyari { seviye: string; kr: string; mj: string; mn: s
 export function varsayilanAqlAyari(genel: Record<string, unknown> | null): MuayeneAqlAyari {
   const m = (a: string, v: string): string => (typeof genel?.[a] === 'string' && (genel[a] as string) !== '' ? (genel[a] as string) : v);
   return { seviye: m('seviye', 'II'), kr: m('kritik', AQL_YUZDE_YUZ), mj: m('major', '1.0'), mn: m('minor', '2.5') };
+}
+
+// 4367 D5: müşteriye göre AQL, `settings/genel` kaydının `musteriAql` listesinde ({ firmaId, firma, seviye, kritik, majör, minör }; firma
+// adı yalnız ekran içindir). Kayıt genel yazmadan gelir, sunucu yorumlamaz: seçenek dışı değerli ya da kimliksiz satır yok sayılır, aynı
+// müşteri iki kez yazılmışsa ilki geçerlidir. Öncelik çağıranındır: opun kuralı > müşterininki > (yalnız terminal) genel ayar.
+const aqlDegeriMi = (v: unknown): v is string => typeof v === 'string' && (v === AQL_YUZDE_YUZ || AQL_DEGERLERI.includes(v));
+export function musteriAqlAyarlari(genel: Record<string, unknown> | null): Map<number, MuayeneAqlAyari> {
+  const sonuc = new Map<number, MuayeneAqlAyari>();
+  const liste = genel?.['musteriAql'];
+  if (!Array.isArray(liste)) return sonuc;
+  for (const s of liste as unknown[]) {
+    if (typeof s !== 'object' || s === null) continue;
+    const r = s as Record<string, unknown>;
+    const firmaId = r['firmaId'];
+    if (typeof firmaId !== 'number' || !Number.isInteger(firmaId) || firmaId <= 0 || sonuc.has(firmaId)) continue;
+    const { seviye, kritik, major, minor } = r;
+    if (typeof seviye !== 'string' || !(AQL_SEVIYELERI as readonly string[]).includes(seviye) || !aqlDegeriMi(kritik) || !aqlDegeriMi(major) || !aqlDegeriMi(minor)) continue;
+    sonuc.set(firmaId, { seviye, kr: kritik, mj: major, mn: minor });
+  }
+  return sonuc;
 }
 export interface MuayenePlani {
   N: number; ayar: MuayeneAqlAyari; siddet: AqlSiddeti; n: number;

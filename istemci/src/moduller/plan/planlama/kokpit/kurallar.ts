@@ -59,7 +59,8 @@ export const adimSonu = (m: Pick<KokpitModeli, 'isler'>, adim: string): number |
 // onculler: adımın rotadaki bitmemiş öncülleri ve bağ türü (b: öncül bitince başlar, o: örtüşmeli, öncül bitmeden başlayabilir).
 // 4367: AQL lot kuralı olan kalite adımının numunesi (Kalite Merkezi, motor girdisi D.opNumune): plan süresi numune başınadır. N adımın
 // adedi, n numune; siddet Normal, Sıkılaştırılmış ya da Durduruldu (n = N). Kuralsız adımda yok.
-export interface KokpitAqlsi { n: number; N: number; siddet: string | null; seviye: string | null; mj: string | null }
+// musteri: kural opun değil emrin müşterisinin (Kalite Merkezi müşteri AQL listesi, 4367 D5).
+export interface KokpitAqlsi { n: number; N: number; siddet: string | null; seviye: string | null; mj: string | null; musteri?: true }
 export interface KokpitAdimi { id: string; ad: string; adaylar: string[]; onculler?: readonly (readonly [string, BagTuru])[]; aql?: KokpitAqlsi }
 const metinMi = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 export function adimAqlsi(D: { readonly [alan: string]: unknown }, id: string): KokpitAqlsi | null {
@@ -67,7 +68,7 @@ export function adimAqlsi(D: { readonly [alan: string]: unknown }, id: string): 
   if (x === null || typeof x !== 'object') return null;
   const r = x as Record<string, unknown>;
   if (typeof r['n'] !== 'number' || typeof r['N'] !== 'number' || !(r['N'] > 0) || !Number.isFinite(r['n'])) return null;
-  return { n: r['n'], N: r['N'], siddet: metinMi(r['siddet']), seviye: metinMi(r['seviye']), mj: metinMi(r['mj']) };
+  return { n: r['n'], N: r['N'], siddet: metinMi(r['siddet']), seviye: metinMi(r['seviye']), mj: metinMi(r['mj']), ...(r['kaynak'] === 'musteri' ? { musteri: true as const } : {}) };
 }
 export const AQL_NORMAL = 'Normal';
 // Kartta ve şeritte kısa yazı; sıkılaştırılmış ve durdurulmuşta sıkılık eklenir.

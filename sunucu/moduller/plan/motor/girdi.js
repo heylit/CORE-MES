@@ -501,7 +501,7 @@ function tmiNumuneler(ek, st, D) {
   for (const [k, x] of Object.entries(a)) {
     if (!opOf[k] || !x || typeof x.n !== 'number' || typeof x.N !== 'number' || !isFinite(x.n) || !(x.N > 0)) continue;
     const r = { n: x.n, N: x.N };
-    for (const f of ['siddet', 'seviye', 'kr', 'mj', 'mn']) if (typeof x[f] === 'string') r[f] = x[f];
+    for (const f of ['siddet', 'seviye', 'kr', 'mj', 'mn', 'kaynak']) if (typeof x[f] === 'string') r[f] = x[f];
     y[opOf[k]] = r;
   }
   return y;
