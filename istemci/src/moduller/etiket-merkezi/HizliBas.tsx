@@ -20,7 +20,8 @@ const YAZICI_HATASI = "Yazıcıyı kontrol edin ya da Etiket Merkezi'nden başka
 
 // eksik (3584): yazici null ise nedeni; 'yetki' basma işlemi yok, 'yazici' bu cihazda bu türün varsayılanı yok. bas'ın sonuc geri
 // çağrısı her parçanın sonucunu verir (true: yazıcıya gitti); çağıran ekran kendi durumunu (örn. bekleyen sayısı) buna göre düşürür.
-export function useDogrudanBasim(kayitTuru: KayitTuru): {
+// sessiz: başarı iletisini çağıran ekran kendi iletisinde söyler (tek bildirim); hata iletisi yine çıkar.
+export function useDogrudanBasim(kayitTuru: KayitTuru, { sessiz = false }: { sessiz?: boolean } = {}): {
   yazici: CihazYazicisi | null; eksik: 'yetki' | 'yazici' | null; bas: (idler: readonly number[], sonuc?: (gitti: boolean, idler: number[]) => void) => void; basiyor: boolean;
 } {
   const izin = (useOturum().data?.islemler ?? []).includes(BAS_ISLEMI);
@@ -46,7 +47,7 @@ export function useDogrudanBasim(kayitTuru: KayitTuru): {
     onSuccess: (c, { y, idler, sonuc }) => {
       sonuc?.(c.sonuc !== 'hata', idler);
       if (c.sonuc === 'hata') bildir('hata', `${c.ileti ?? 'Yazıcı hata verdi.'} ${YAZICI_HATASI}`);
-      else bildir('tamam', `Etiketler gönderildi: ${y.yaziciAd}.`);
+      else if (!sessiz) bildir('tamam', `Etiketler gönderildi: ${y.yaziciAd}.`);
       void istemci.invalidateQueries({ queryKey: anahtarlar.baskilar });
       void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
     },

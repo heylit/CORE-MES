@@ -1,8 +1,9 @@
 import type { KayitTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 
 // Olaydan doğan etiket işleri: hangi olayda, hangi ekranda düğme çıkar, hangi etiket, kaç kopya, Basılacaklar'a düşer mi ve olay
-// ekranındaki düğme tek dokunuşla basabilir mi (2916 a). Sunucu hiçbir etiketi kendiliğinden basmaz; kişi düğmeye basar. Tek istisna refakat
-// kartıdır (4348 a): kartı açan ekran yeni kartı bu cihazın varsayılan yazıcısına basar.
+// ekranındaki düğme tek dokunuşla basabilir mi (2916 a). Sunucu hiçbir etiketi kendiliğinden basmaz; kişi düğmeye basar. İstisnalar refakat
+// kartı (4348 a: kartı açan ekran yeni kartı basar) ve malzeme etiketidir (4404: "Etiket bas ve teslim et" teslimin etiketini basar);
+// ikisi de bu cihazın varsayılan yazıcısına gider.
 // Liste depodaki düğmelerden çıkarılmıştır (EtiketMerkeziDugmesi ve `/etiket-merkezi?tur=` bağlantıları); yeni düğme eklenince buraya da
 // satır eklenir, test her kayıt türünün listede olduğunu bekler.
 export interface OtomatikIs {
@@ -41,10 +42,10 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
     anahtar: 'refakat', olay: 'Refakat kartı açılınca (emre lot verilince)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Stok · Hazırlık (teslim)', yol: '/stok/hazirlik' }, { ad: 'Okut · Refakat kartına geç, sepet', yol: '/stok' }],
   },
-  // 4404: istasyona yolda açılan her teslim malzeme etiketidir; Basılacaklar'a düşer.
+  // 4404: istasyona yolda açılan her teslim malzeme etiketidir; yazıcı yoksa ya da hata verirse Basılacaklar'da kalır.
   {
-    anahtar: 'teslim', olay: 'İstasyona teslim açılınca', tur: 'teslim', kopya: 'Teslim başına 1', basilacaklar: true, tekDokunus: 'basilacaklarda',
-    ekranlar: [], neden: 'Yalnız Basılacaklar\'dan basılır.',
+    anahtar: 'teslim', olay: 'İstasyona teslim açılınca', tur: 'teslim', kopya: 'Teslim başına 1', basilacaklar: true, tekDokunus: 'evet',
+    ekranlar: [{ ad: 'Üretim Terminali · Çıkan sepet', yol: '/arkon' }, { ad: 'Okut · Elimdekiler sepeti', yol: '/stok' }],
   },
   {
     anahtar: 'kalite-durum', olay: 'Kalite kararı verilince', tur: 'kalite-durum', kopya: '1', basilacaklar: true, tekDokunus: 'basilacaklarda',
