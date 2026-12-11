@@ -113,3 +113,34 @@ export function tezgahSatirlari(m: Pick<KokpitModeli, 'isler' | 'tezgahlar' | 's
   if (fason) l.push({ anahtar: '_fason', baslik: 'Fason', alt: 'Firmada', isler: fason.sort(planSirasi), birakilir: false });
   return l;
 }
+
+// Tablo · Gantt penceresi: Gün, 3 gün (açılış) ya da Hafta; seçim bu tarayıcıda saklanır.
+export const ARALIKLAR: readonly (readonly [number, string])[] = [[24, 'Gün'], [72, '3 gün'], [168, 'Hafta']];
+export const ACILIS_ARALIGI = 72;
+export const ARALIK_ANAHTARI = 'coremes.kokpit-zaman-aralik';
+export function aralikCoz(ham: string | null): number {
+  const v = Number(ham);
+  return ARALIKLAR.some(([h]) => h === v) ? v : ACILIS_ARALIGI;
+}
+// Pencerenin başı: Gün penceresi şimdiden biraz önce (3 saatlik dilimin başı; geçmiş yarım gün boş kalmasın), 3 gün ve Hafta gün başından.
+// Kayma aralık kadar ileri ya da geri götürür.
+export function pencereBasi(simdi: number, aralik: number, kayma: number): number {
+  const bas = aralik <= 24 ? Math.floor((simdi - 2) / 3) * 3 : Math.floor(simdi / 24) * 24;
+  return bas + kayma * aralik;
+}
+// Çizgiler: Gün'de 3, 3 gün'de 6 saatte bir, Hafta'da yalnız gün başı.
+export function cizgiler(a: number, b: number): number[] {
+  const span = b - a;
+  const adim = span <= 24 ? 3 : span <= 72 ? 6 : 24;
+  const l: number[] = [];
+  for (let t = Math.ceil(a / adim) * adim; t < b; t += adim) l.push(t);
+  return l;
+}
+// Satırın işleri pencereye göre: görünenler ve pencere dışında kalan bitmemiş işlerin sayısı (önce, sonra).
+export function penceredekiler(isler: readonly IsSatiri[], a: number, b: number): { gorunen: IsSatiri[]; once: number; sonra: number } {
+  return {
+    gorunen: isler.filter((x) => x.S !== null && x.C !== null && x.C > a && x.S < b),
+    once: isler.filter((x) => x.C !== null && x.C <= a && x.asama !== 'bitti').length,
+    sonra: isler.filter((x) => x.S !== null && x.S >= b).length,
+  };
+}

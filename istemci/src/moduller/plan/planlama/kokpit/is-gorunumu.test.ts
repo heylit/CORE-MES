@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
-import { acikSaat, isSatirlari, tezgahSatirlari, YAKIN_SAAT, YUK_SAATI } from './is-gorunumu.ts';
+import { ACILIS_ARALIGI, acikSaat, aralikCoz, cizgiler, isSatirlari, pencereBasi, penceredekiler, tezgahSatirlari, YAKIN_SAAT, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
 import { modelKur, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
 
@@ -87,5 +87,35 @@ describe('tezgahSatirlari (4395)', () => {
   it('acikSaat: takvim yoksa bütün aralık, varsa kesişim', () => {
     expect(acikSaat(undefined, 0, YUK_SAATI)).toBe(YUK_SAATI);
     expect(acikSaat([[2, 4], [10, 20]], 3, 12)).toBe(3);
+  });
+});
+
+describe('Tablo · Gantt penceresi (4395 D3)', () => {
+  it('Gün penceresi şimdiden biraz önce (3 saatlik dilim), 3 gün ve Hafta gün başından; kayma aralık kadar', () => {
+    expect(pencereBasi(50, 24, 0)).toBe(48);
+    expect(pencereBasi(49, 24, 0)).toBe(45);
+    expect(pencereBasi(50, 72, 0)).toBe(48);
+    expect(pencereBasi(50, 168, 0)).toBe(48);
+    expect(pencereBasi(50, 72, 1)).toBe(120);
+    expect(pencereBasi(50, 72, -1)).toBe(-24);
+  });
+  it('aralık tercihi yalnız Gün/3 gün/Hafta; yoksa ya da bozuksa 3 gün', () => {
+    expect(aralikCoz('24')).toBe(24);
+    expect(aralikCoz('168')).toBe(168);
+    expect(aralikCoz(null)).toBe(ACILIS_ARALIGI);
+    expect(aralikCoz('48')).toBe(ACILIS_ARALIGI);
+    expect(aralikCoz('x')).toBe(ACILIS_ARALIGI);
+  });
+  it('çizgiler: Gün 3, 3 gün 6 saatte bir, Hafta yalnız gün başı', () => {
+    expect(cizgiler(45, 69)).toEqual([45, 48, 51, 54, 57, 60, 63, 66]);
+    expect(cizgiler(48, 120).length).toBe(12);
+    expect(cizgiler(48, 216)).toEqual([48, 72, 96, 120, 144, 168, 192]);
+  });
+  it('pencere dışında kalan bitmemiş işler önce/sonra sayılır; biten iş önce sayılmaz', () => {
+    const is = (S: number | null, C: number | null, asama: IsSatiri['asama'] = 'sirada'): IsSatiri => ({ S, C, asama } as IsSatiri);
+    const r = penceredekiler([is(0, 5), is(0, 5, 'bitti'), is(9, 12), is(12, 30), is(30, 32), is(null, null, 'plansiz')], 10, 30);
+    expect(r.gorunen.map((x) => x.S)).toEqual([9, 12]);
+    expect(r.once).toBe(1);
+    expect(r.sonra).toBe(1);
   });
 });

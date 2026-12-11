@@ -71,3 +71,50 @@
 @media (max-width: 760px) {
   .tc-pyq-km-yer { flex-basis: 78%; }
 }
+
+/* Tablo · Gantt: zaman şeridi geniş kalsın diye Şu an ve İş her genişlikte ilk hücrede. */
+.tc-pyq-km[data-serit="zaman"] .tc-tablo-kap:not([data-kip="kart"]) :is(th, td):is([data-sutun="suan"], [data-sutun="sayi"]) { display: none; }
+.tc-pyq-km[data-serit="zaman"] .tc-tablo-kap:not([data-kip="kart"]) .tc-pyq-km-dar { display: flex; }
+.tc-pyq-km-aralik { display: inline-flex; gap: var(--pay-ince); padding: var(--pay-ince); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-pyq-km-aralik > button {
+  display: inline-flex; align-items: center; min-height: var(--dokunma-yogun); padding: 0 var(--b-2); border: 0; border-radius: var(--yari-1);
+  background: transparent; color: inherit; font: inherit; font-size: var(--yazi-xs); cursor: pointer;
+}
+.tc-pyq-km-aralik > button[aria-pressed="true"] { background: var(--panel-solid); font-weight: 600; }
+/* Zaman şeridi: konum oranları (--x, --w) ref ile yazılır. */
+.tc-pyq-km-zaman-kap { min-width: 0; }
+.tc-pyq-km-zaman {
+  position: relative; isolation: isolate; container-type: inline-size; width: 100%; min-width: calc(var(--b-6) * 10); block-size: calc(var(--dokunma) + var(--b-5)); overflow: hidden;
+  border-radius: var(--yari-1); background: var(--panel2);
+}
+.tc-pyq-km-zaman > .tc-pyq-ig-bos { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 var(--b-2); }
+.tc-pyq-km-gun, .tc-pyq-km-simdi { position: absolute; inset-block: 0; inset-inline-start: calc(var(--x) * 100%); border-inline-start: var(--cizgi-ince) solid var(--edge2); pointer-events: none; }
+.tc-pyq-km-gun:not([data-gun]) { border-inline-start-style: dotted; }
+.tc-pyq-km-gun:not([data-gun]) > small { opacity: var(--saydam-55); }
+.tc-pyq-km-gun > small { position: absolute; inset-block-start: 0; padding: 0 var(--pay-ince); color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
+.tc-pyq-km-simdi { border-inline-start: var(--cizgi-kalin) solid var(--d-gec); }
+.tc-pyq-km-cubuk {
+  position: absolute; inset-block: var(--b-4) var(--b-1); inset-inline-start: calc(var(--x) * 100%); z-index: 1; display: flex; flex-direction: column; justify-content: center;
+  inline-size: max(calc(var(--w) * 100%), var(--b-2)); min-width: 0; padding: 0 var(--b-1); overflow: hidden;
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); box-shadow: inset var(--kayma) 0 0 var(--edge2);
+  color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.tc-pyq-km-cubuk > b { overflow: hidden; font-family: var(--font-mono); font-size: var(--yazi-xs); text-overflow: ellipsis; }
+.tc-pyq-km-cubuk > small { overflow: hidden; color: var(--muted); font-size: var(--yazi-xs); text-overflow: ellipsis; }
+.tc-pyq-km-cubuk > .tc-simge { position: absolute; inset-block-start: var(--pay-ince); inset-inline-end: var(--pay-ince); }
+.tc-pyq-km-cubuk[data-d="gec"] { box-shadow: inset var(--kayma) 0 0 var(--d-gec); }
+.tc-pyq-km-cubuk[data-d="risk"] { box-shadow: inset var(--kayma) 0 0 var(--d-risk); }
+.tc-pyq-km-cubuk[data-asama="uretimde"] { border-color: var(--d-sur); background: color-mix(in oklab, var(--d-sur) 14%, var(--panel-solid)); }
+.tc-pyq-km-cubuk[data-asama="fason"] { border-style: dashed; }
+.tc-pyq-km-cubuk[data-asama="bitti"] { opacity: var(--saydam-55); }
+.tc-pyq-km-cubuk[data-hz] { border-block-end: var(--cizgi-kalin) solid var(--d-gec); }
+.tc-pyq-km-cubuk[data-secili] { border-color: var(--hazard); background: color-mix(in oklab, var(--hazard) 14%, var(--panel-solid)); }
+.tc-pyq-km-tasan { position: absolute; inset-block-end: var(--pay-ince); z-index: 2; padding: 0 var(--b-1); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-pyq-km-tasan[data-yon="once"] { inset-inline-start: var(--pay-ince); }
+.tc-pyq-km-tasan[data-yon="sonra"] { inset-inline-end: var(--pay-ince); }
+/* Dar şeritte yalnız gün başı yazılır, ara saat çizgileri yazısız kalır. */
+@container (max-width: 560px) { .tc-pyq-km-gun:not([data-gun]) > small { display: none; } }
+/* Telefonda (kayıt kartı) zaman şeridi kart eninden geniş çizilir ve yana kayar; çubuk en az dokunma payı kadar. */
+[data-kip="kart"] .tc-pyq-km-zaman-kap { overflow-x: auto; overscroll-behavior-x: contain; }
+[data-kip="kart"] .tc-pyq-km-zaman { min-width: calc(var(--b-6) * 24); }
+[data-kip="kart"] .tc-pyq-km-cubuk { inline-size: max(calc(var(--w) * 100%), var(--dokunma)); }

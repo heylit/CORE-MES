@@ -119,13 +119,10 @@ describe('Kokpit Tezgâhlar Tablo · Kanban (4395 D2)', () => {
     expect(ozet.querySelector('[data-asama="fason"] b')?.textContent).toBe('1');
   });
 
-  it('plan yoksa "Plan kurulmamış"; Tablo · Gantt ve Siparişler henüz kabuk', () => {
+  it('plan yoksa "Plan kurulmamış"; Siparişler henüz kabuk', () => {
     const m = kur();
     ciz({ ...m, tezgahlar: [], isler: {}, emirler: [] });
     expect(screen.getByRole('status').textContent).toContain('Plan kurulmamış');
-    cleanup();
-    ciz(m, { serit: 'zaman' });
-    expect(screen.getByText("Bu mod hazırlanıyor; şimdilik Gantt'ı kullanın.")).toBeTruthy();
     cleanup();
     ciz(m, { tur: 'siparis' });
     expect(screen.getByText("Bu mod hazırlanıyor; şimdilik Gantt'ı kullanın.")).toBeTruthy();
@@ -159,5 +156,71 @@ describe('Kokpit Tezgâhlar Tablo · Kanban (4395 D2)', () => {
     expect(ad).toBe('kokpit-karma-tezgah');
     expect(basliklar).toEqual(['Tezgâh', 'Şu an', '7 gün yük', 'İş']);
     expect(satirlar.find((r) => r[0] === 'Örnek CNC Torna 1')).toEqual(['Örnek CNC Torna 1', 'Boşta', '%2', 1]);
+  });
+});
+
+// Örnekte şimdi 8. saat; 3.10 128-130, 3.20 130-131.6, 2.20 138.6-181 (süren), 2.30 fason 184-208, 2.40 208-210.
+describe('Kokpit Tezgâhlar Tablo · Gantt (4395 D3)', () => {
+  const zamanCiz = (m: KokpitModeli = kur(), harita: HazirlikHaritasi | null = null) => ciz(m, { serit: 'zaman' }, harita);
+  const cubuk = (ad: RegExp): HTMLElement => screen.getByRole('listitem', { name: ad });
+  const zamanSeridi = (ad: string): HTMLElement => screen.getByRole('list', { name: `${ad} zaman çizelgesi` });
+  const css = (el: HTMLElement, ad: string): number => Number(el.style.getPropertyValue(ad));
+
+  it('açılış 3 gün, gün başından; pencere dışındaki işler "N iş sonra" ile sayılır', () => {
+    zamanCiz();
+    expect(screen.getByRole('button', { name: '3 gün' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('columnheader', { name: /Zaman çizelgesi \(01\.01 – 01\.01\)/ })).toBeTruthy();
+    expect(within(zamanSeridi('Örnek CNC Torna 1')).getByText('1 iş sonra ›')).toBeTruthy();
+    expect(within(zamanSeridi('Örnek CNC Torna 2')).getByText('İş yok')).toBeTruthy();
+  });
+
+  it('› aralık kadar kaydırır, çubuk konumu ve eni pencereye oranlı; Bugün başa döner', () => {
+    zamanCiz();
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+    const c = cubuk(/^ORN-3 1\./);
+    expect(css(c, '--x')).toBeCloseTo((128 - 72) / 72);
+    expect(css(c, '--w')).toBeCloseTo((kur().isler['3.10']!.C - 128) / 72);
+    expect(within(zamanSeridi('Örnek CNC Torna 1')).queryByText(/iş sonra/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Bugün' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Bugün' }));
+    expect(screen.queryByRole('listitem', { name: /^ORN-3 1\./ })).toBeNull();
+  });
+
+  it('pencereden önce kalan bitmemiş iş "‹ N"; aralık seçimi tarayıcıda saklanır', () => {
+    zamanCiz();
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta' }));
+    expect(localStorage.getItem('coremes.kokpit-zaman-aralik')).toBe('168');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+    expect(within(zamanSeridi('Örnek CNC Torna 1')).getByText('‹ 1')).toBeTruthy();
+    cleanup();
+    zamanCiz();
+    expect(screen.getByRole('button', { name: 'Hafta' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('çubuk işaretleri: geç/riskli sol kenar, üretimde, fason, hazırlık eksik, kilit; basınca adım panosu', () => {
+    const m = kur();
+    const t = { ...m, isler: { ...m.isler, '3.10': { ...m.isler['3.10']!, S: m.simdi + 2, C: m.simdi + 4, kilitli: true } } };
+    const cevap: HazirlikCevabi = { maddeler: [{ madde: 'malzeme', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: false }], muafiyetler: [], isEmirleri: [] };
+    const { sec } = zamanCiz(t, new Map([[3, cevap]]));
+    const c = cubuk(/^ORN-3 1\./);
+    expect(c.dataset['d']).toBe('risk');
+    expect(c.dataset['asama']).toBe('yakin');
+    expect(c.hasAttribute('data-hz')).toBe(true);
+    expect(c.getAttribute('title')).toContain('hazırlık eksik');
+    expect(c.querySelector('.tc-simge')).toBeTruthy();
+    fireEvent.click(cubuk(/^ORN-3 1\./));
+    expect(sec).toHaveBeenCalledWith('3', '3.10');
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta' }));
+    expect(cubuk(/^ORN-2 1\./).dataset['asama']).toBe('uretimde');
+    expect(cubuk(/^ORN-2 1\./).dataset['d']).toBe('gec');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+    expect(cubuk(/^ORN-2 2\./).dataset['asama']).toBe('fason');
+  });
+
+  it('çubuk sürüklenmez (D3 salt okunur); şimdi çizgisi pencerede', () => {
+    zamanCiz();
+    expect(document.querySelector('.tc-pyq-km-zaman [draggable="true"]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-km-simdi')).toBeTruthy();
   });
 });
