@@ -88,3 +88,6 @@
 [data-kip="kart"] .tc-ua-ipucu { max-width: none; }
 /* 4401: bant içindeki bağlantı düz yazıdan ayrılsın (genel bağlantı altı çizgisizdir). */
 .tc-ua-baglanti { text-decoration: underline; text-underline-offset: 0.2em; }
+/* 4401 D2: Kaydı düzelt formu geniş pencerede iki sütun (Arayüz bicim-5), dar ekranda tek sütun. */
+.tc-ua-form-iki { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--b-3) var(--b-4); }
+.tc-ua-form-iki > .tc-ua-form-tam { grid-column: 1 / -1; }

@@ -71,6 +71,16 @@ export const elleDuzeltmeGovdesi = z.object({
   // 4401 D1: Nötrle satırı sıfırlar (adet 0); işaret, zaten sıfır olan satırın yeniden nötrlenmesini ayrı iletiyle reddettirir.
   notr: z.literal(true).optional(),
 }).strict().refine((g) => g.notr !== true || g.adet === 0, { message: 'Nötrlemede adet 0 olur.', path: ['adet'] });
+// 4401 D2: Kaydı düzelt. Yanlış emir, adım, kişi, makine ya da saatle girilmiş sayım satırı tek işlemde nötrlenir (madde 1 yolu) ve
+// doğru bilgiyle elle giriş yazılır (bugünkü elle giriş kuralları). Biri yazılamazsa hiçbiri yazılmaz. Yeni girişin adedi satırın türündedir.
+export const elleYenidenYazGovdesi = z.object({
+  sayimId: KIMLIK,
+  neden: z.string().trim().min(1, 'Düzeltme nedeni zorunlu.').max(ELLE_NEDEN_EN_COK),
+  yeni: elleHareketGovdesi.extend({ uretimEmriId: KIMLIK }),
+}).strict();
+export type ElleYenidenYazGirdisi = z.output<typeof elleYenidenYazGovdesi>;
+export type ElleYenidenYazGovdesi = z.input<typeof elleYenidenYazGovdesi>;
+
 export const elleDuzeltmeParametresi = z.object({ sayimId: z.coerce.number().pipe(KIMLIK) });
 
 // Düzelt basılınca satırın etkin adedi (önceki düzeltmelerden sonra) ve düzeltilip düzeltilemeyeceği; engel varsa nedeni.
@@ -83,6 +93,11 @@ export const elleDuzeltmeBilgisiCevabi = z.object({
   engel: z.string().nullable(),
   // 4401 D1: engel kapanış onayıysa ekran "Kapanışı geri aç" bağlantısını gösterir.
   kapanisKilitli: z.boolean(),
+  // 4401 D2: Kaydı düzelt penceresinin önceki değerleri: satırın adımı, kişisi, makinesi; elle girişin aralığı (terminal ve saatsiz
+  // sayımda başlangıç boş, bitiş sayım anı).
+  kayit: z.object({
+    isEmriId: KIMLIK.nullable(), operatorId: KIMLIK, makineId: KIMLIK.nullable(), baslangic: z.string().nullable(), bitis: z.string().nullable(),
+  }),
   hurdaNedenleri: z.array(adli),
 });
 
