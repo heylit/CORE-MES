@@ -158,13 +158,16 @@ describe('Veri ve kısıtlar', () => {
   });
 
   it('Fason ve aparat: firması belirlenmemiş fason hattı fasoncu listesinde ve seçimlerde görünmez (3355)', () => {
-    ekranAc({ c: calismaKur((c) => { (c.D.fasoncular as { id: string; ad: string; sureGun: number }[]).push({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 }); }) });
+    // 4366 a: adım sonrası bekleme hattı (~bekleme) da firma değildir.
+    ekranAc({ c: calismaKur((c) => { (c.D.fasoncular as { id: string; ad: string; sureGun?: number }[]).push({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 }, { id: '~bekleme', ad: 'Bekleme' }); }) });
     bolum('Fason ve aparat');
     expect(satirlar('Fasoncular').map((r) => r.textContent).join(' ')).not.toContain('Firma belirlenmedi');
+    expect(satirlar('Fasoncular').map((r) => r.textContent).join(' ')).not.toContain('Bekleme');
     expect(satirlar('Fasoncular')).toHaveLength(1);
     bolum('Kısıtlar');
     const secenekler = [...(screen.getByRole('combobox', { name: 'Talaşlı fasoncu' }) as HTMLSelectElement).options].map((o) => o.textContent);
     expect(secenekler).not.toContain('Firma belirlenmedi');
+    expect(secenekler).not.toContain('Bekleme');
     expect(secenekler).toContain('Deneme fason');
   });
 
