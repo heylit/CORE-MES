@@ -47,3 +47,8 @@ export const iyiDusReddi = (g: { kabulAdimi: boolean; iyi: number; adet: number 
 // üretilen işte sorulmaz: duruş CORE'a SmartES'ten yazılır, terminalin hareketi reddedilir (Risk k1).
 export const durusSorulur = (g: { uretir: boolean; smartesIs: boolean; durum: string; nedensizDurdu: boolean }): boolean =>
   g.uretir && !g.smartesIs && (g.durum === 'running' || (g.durum === 'stopped' && g.nedensizDurdu));
+// Şeritteki önerilen neden (KURGU "alarmla duruş"): alarmda makine arızası (D-02); yalnız takvimdeki planlı duruş, bekleyen kalite
+// kontrolü ve biten takım ömrü onun önüne geçer. Mola, son duruş nedeni ve malzeme önerisi alarmı ezmez (makinedeki iz daha güçlü).
+export const durusOnerisi = (oneriler: readonly { code: string; why: string }[], alarmli: boolean): string | null =>
+  !alarmli ? (oneriler[0]?.code ?? null)
+    : (oneriler.find((x) => x.why.startsWith('Takvimde planlı') || x.code === 'D-05' || x.code === 'D-04')?.code ?? 'D-02');

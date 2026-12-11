@@ -90,7 +90,7 @@ import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
 } from './Cark.tsx';
 import { SiraOnizleme } from './SiraOnizleme.tsx';
-import { durusSorulur, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
+import { durusOnerisi, durusSorulur, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
   CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIstegi,
@@ -1805,8 +1805,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         // 4398: tezgâh durunca neden şeritte sorulur. SmartES'ten üretilen işte sorulmaz (duruş CORE'a SmartES'ten yazılır, Risk k1).
         sorulur: durusSorulur({ uretir, smartesIs, durum: o.state, nedensizDurdu }),
         oneri: (alarmli) => {
-          // Tezgâh alarmdaysa en güçlü iz makinededir: öneri Mekanik arızadır; yoksa terminalin kendi önerisi (takvim, mola, takım, kalite).
-          const kod = alarmli ? 'D-02' : (reasonSuggest()[0]?.code ?? null);
+          const kod = durusOnerisi(reasonSuggest(), alarmli);
           return kod === null ? null : { kod, ad: nedenAdiOku(kod) || kod };
         },
         onayla: (kod, ad) => {

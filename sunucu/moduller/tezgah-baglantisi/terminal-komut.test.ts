@@ -440,6 +440,8 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     assert.deepEqual((await seritAl('09:16:10')).durus, { sn: 310, alarmli: true }, 'dururken açık ileti');
     // Duruş içinde alarm: süre aynı duruş başından, alarmlı.
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:16:30'), 'alarm', sayac));
+    await okuma('alarm', '09:17:30');
+    assert.deepEqual((await seritAl('09:17:31')).durus, { sn: 391, alarmli: true }, 'alarm durumu, iletisiz (Test tur 1)');
     await okuma('alarm', '09:17:59', 'ORN-ILETI 2');
     assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true });
     assert.equal((await seritAl('09:30:00')).durus, null, 'eski okuma');
@@ -450,7 +452,8 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
     assert.equal(smartes.durus, null, 'SmartES makinesi (Risk k1)');
     assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
-    assert.equal((await seritAl('09:18:00')).durus, null, 'CORE\'da durmuş iş');
+    // CORE'da durmuş işte süre döner; neden girilmiş mi kararı terminalindir (nedensiz durmuşsa yalnız neden ekler; Risk kod bakışı).
+    assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true }, 'CORE\'da durmuş iş');
     assert.equal((await komut('yonetici', 'ORN-T01', 'devam')).statusCode, 200);
     // Tezgâh yeniden çalışınca soru kalkar.
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:18:30'), 'calisiyor', sayac));
