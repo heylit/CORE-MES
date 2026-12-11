@@ -151,7 +151,8 @@ export interface MotorSatinAlmasi { kod: MotorKimligi; miktar: number; gelis: Du
 export interface MotorAyarlari { tasimaSaat?: number; programSaat?: number; faiSaat?: number; transferOran?: number; fasonTalas?: MotorKimligi; mesaiUcret?: number }
 export interface MotorAparati { id: string; adet: number }
 export interface MotorAyarGecisi { den: string; ye: string; dk: number }
-export interface MotorNumunesi { n: number; N: number; siddet?: string; seviye?: string; kr?: string; mj?: string; mn?: string; kaynak?: string }
+// 4376 a: basamaklar [en az adet, numune | null (lot adedi)]; bölünmüş adımın payı kendi adediyle tablodan sayılır.
+export interface MotorNumunesi { n: number; N: number; siddet?: string; seviye?: string; kr?: string; mj?: string; mn?: string; kaynak?: string; basamaklar?: [number, number | null][] }
 export interface MotorTedarikcisi { id: string; ortGecikmeGun?: number; sapmaGun?: number }
 
 // Motorun okuduğu üst düzey alanlar (st.D). Sayfanın yalnız kendi hesabında kullandığı ayarlar (plan dengesi, yıllık çözüm, maliyet

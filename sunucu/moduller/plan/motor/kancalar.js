@@ -306,7 +306,8 @@ function ortusUygula() {
     let deg = false;
     for (const o of cx.ops) { const j = cx.jobs[o.job]; if (!j || !(j.ortus || (A && (A[o.job] || A[o.job.split('/')[0]])))) continue;
       const u = (st.D.urunler || []).find(z => z.id === j.urun); const a = u && u.rota.find(x => x.k === o.k); if (!a || !a.ortusebilir) continue;
-      o.pr = o.pr.map(([p, t]) => [p, t === 'b' && p.slice(0, p.lastIndexOf('.')) === o.job ? 'o' : t]); deg = true; }
+      // 4376 a: AQL lot kuralı olan kalite adımının ardılı lot kararını bekler; örtüşme o bağı açmaz (engine.js lotKarariBekler).
+      o.pr = o.pr.map(([p, t]) => [p, t === 'b' && p.slice(0, p.lastIndexOf('.')) === o.job && !lotKarariBekler(st.D, p.split('~')[0]) ? 'o' : t]); deg = true; }
     if (deg) { const succ = {}; for (const o of cx.ops) for (const [p, t] of o.pr) (succ[p] = succ[p] || []).push([o.id, t]); cx.succ = succ; }
     return cx;
   };

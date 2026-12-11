@@ -185,9 +185,22 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
    payların her biri aynı yardımcıdan geçer; iş emri hedef süresi, OEE ve maliyet doğrusal kalır. Sunucu planı (plan/kurallar.ts sureAdedi)
    aynı kuralı uygular. */
 /** @param {any} o @param {number} ad @returns {number} */
-/* 4367: AQL kurallı kalite adımında (o.sureOrani: D.opNumune'nin numunesi / adım adedi) süre numune başıdır: adet orana yukarı yuvarlanır,
-   sonra çevrime. Sunucu planı (plan/kurallar.ts numuneliAdet) aynı kuralı uygular. */
-function sureAdedi(o,ad){const s=o&&o.sureOrani!=null&&ad>0?Math.ceil(ad*o.sureOrani-1e-9):ad;const k=o?Math.floor(+o.cevrimde):NaN;return k>1&&s>0?Math.ceil(s/k-1e-9)*k:s;}
+/* 4367, 4376 a: AQL kurallı kalite adımında (o.numune: D.opNumune'nin numunesi n, adım adedi N, basamaklar) süre numune başıdır. Lot olan
+   adet (adımın tamamı ya da bölünmüş adımın payı; terminal her payı ayrı lot sayar) numunesini tablodan alır; lotun partisi (akışlı devir
+   partisi, parti) oranla (n / N, yukarı yuvarlanır). Basamağı olmayan girdi oranla sayılır. Sonra çevrime yuvarlanır. Sunucu planı
+   (plan/kurallar.ts numuneliAdet) aynı kuralı uygular. */
+/** @param {any} nu @param {number} ad @param {boolean} [parti] @returns {number} */
+function numuneAdedi(nu,ad,parti){if(!nu||!(ad>0))return ad;
+  if(!parti&&ad===+nu.N)return Math.min(+nu.n,ad);
+  if(!parti&&Array.isArray(nu.basamaklar)&&nu.basamaklar.length){let v=ad;for(const [e,n] of nu.basamaklar)if(e<=ad)v=n;return v==null?ad:Math.min(v,ad);}
+  return Math.ceil(ad*nu.n/nu.N-1e-9);}
+/* 4376 a: AQL lot kuralı olan kalite adımının ardılı lot kararını bekler: akışlı ('o') bağ bekleyen ('b') olur; Kokpit'in örtüşmesi
+   (kancalar.js ortusUygula) de bu bağı açmaz. Karar adımın bütün numunesi muayene edilince verilir. Sunucu planı (plan/servis.ts
+   icOnculler) aynı kuralı uygular. */
+/** @param {any} D @param {string} id @returns {boolean} */
+function lotKarariBekler(D,id){const nu=D&&D.opNumune&&D.opNumune[id];return !!(nu&&isFinite(+nu.n)&&+nu.N>0);}
+/** @param {any} o @param {number} ad @param {boolean} [parti] @returns {number} */
+function sureAdedi(o,ad,parti){const s=numuneAdedi(o&&o.numune,ad,parti);const k=o?Math.floor(+o.cevrimde):NaN;return k>1&&s>0?Math.ceil(s/k-1e-9)*k:s;}
 /** @param {any} [devirAdedi] @param {number} [adet] @param {any} [yedekOran] @returns {number} */
 function devirPartisi(devirAdedi,adet,yedekOran){
   if(!(adet>0))return 0;
@@ -200,7 +213,7 @@ function ilkRun(o,c,cx){
   if(o.ilkAdet===undefined){let q=null;
     for(const [sid,t] of (cx.succ&&cx.succ[o.id])||[]){if(t!=='o')continue;const s=cx.byId[sid];if(!s)continue;const v=devirPartisi(s.devirAdedi,o.adet,cx.A.transferOran);if(q==null||v>q)q=v;}
     o.ilkAdet=q==null?devirPartisi(o.devirAdedi,o.adet,cx.A.transferOran):q;}
-  return sureAdedi(o,o.ilkAdet)*c.cyc;}
+  return sureAdedi(o,o.ilkAdet,true)*c.cyc;}
 /** @param {MotorDurumu} st @returns {Derleme} */
 function compile(st){olcekKur(st.w);
   const D=st.D,A=D.ayarlar;
@@ -313,7 +326,7 @@ function compile(st){olcekKur(st.w);
         continue;}
       /* adımın işleyeceği adet (24 a): önceki biten adımın hurdası düşülmüş; verilmezse sipariş adedi */
       const ad0=D.opAdet&&D.opAdet[id]!=null&&isFinite(+D.opAdet[id])?+D.opAdet[id]:j.adet;
-      const nu=D.opNumune&&D.opNumune[id],so=nu&&isFinite(+nu.n)&&+nu.N>0?Math.min(1,Math.max(0,+nu.n/+nu.N)):null,os=so==null?o:{...o,sureOrani:so};
+      const nu=D.opNumune&&D.opNumune[id],so=nu&&isFinite(+nu.n)&&+nu.N>0?{n:Math.min(+nu.N,Math.max(0,+nu.n)),N:+nu.N,...(Array.isArray(nu.basamaklar)?{basamaklar:nu.basamaklar}:{})}:null,os=so==null?o:{...o,numune:so};
       const adaylar=o.fason?[]:(o.tezgahlar||[]).filter(t=>M[t.id]);
       /* 1952 (1956 a, 1958 a): rotada "paralel böl" adımı adayları arasında N paya bölünür; N = aday sayısı, adet / en küçük parça ve
          bölme sınırının (st.w.bolMaks) en küçüğü. Elle kilitli, çalışan
@@ -350,13 +363,13 @@ function compile(st){olcekKur(st.w);
       if(o.fason){const f=fasonFirmasi(o,id),h=FS[f];c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}
         :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
-        c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb)*cyc/mm.verim,pay:mm.pay});}
+        c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay});}
       if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
       const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
-      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
+      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
-        program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{sureOrani:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
+        program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{numune:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
       if(ep&&gB)bolunmusPayKur(st,gB,ep,p,id,pid,c,ad0,os);
       if(N>1)bolunen[id].push(pid);
       ops.push(op);jobs[j.id].ops.push(op);}
@@ -537,7 +550,7 @@ function bolunmusPayKur(st,g,ep,p,id,pid,c,ad0,o){
   if(!(ep.sayilan>0))return;
   const cyc=(c.find(x=>!x.fas)||{cyc:0}).cyc;
   const sonSayim=g.sayim!=null&&isFinite(+g.sayim)?+g.sayim:st.now;
-  st.gercek[pid]={m:ep.m,S:g.S,n:ep.sayilan,A:ep.adet,kalan:sureAdedi(o,ep.kalan)*cyc,sayim:Math.max(g.S,st.now),bolPay:1,
+  st.gercek[pid]={m:ep.m,S:g.S,n:ep.sayilan,A:ep.adet,kalan:(o.numune?sureAdedi({cevrimde:o.cevrimde},Math.max(0,numuneAdedi(o.numune,ep.adet)-(+ep.sayilan||0))):sureAdedi(o,ep.kalan))*cyc,sayim:Math.max(g.S,st.now),bolPay:1,
     ...(ep.kalan<=0?{C:Math.max(g.S,Math.min(st.now,sonSayim)),kalan:0}:{})};}
 /* Duruş satırları tezgâha göre dizinlenir. Her yerleştirme denemesi yalnız kendi tezgâhının duruşuna bakar; satırların hepsi her denemede
    taranırsa hesap süresi atölyedeki bütün tezgâhların duruş sayısıyla büyür (planlı duruş her tezgâha, her tekrarına ayrı satırdır). Dizin

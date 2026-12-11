@@ -360,7 +360,7 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
     const i = acik.find((a) => a.id === id);
     if (i === undefined) return [];
     const a = `${i.emirNo}|${String(i.opNo)}`;
-    return [[esle.get(a) ?? a, { n: x.n, N: x.N, siddet: x.siddet, ...x.ayar, kaynak: x.kaynak }]];
+    return [[esle.get(a) ?? a, { n: x.n, N: x.N, siddet: x.siddet, ...x.ayar, kaynak: x.kaynak, basamaklar: x.basamaklar }]];
   })) : null;
   // 1329: fiyat alanı birleştirmede hep bulunur (malzemeyi okuyamayanda null): girdi.betik önceki kayıttaki fiyatı taşımaz.
   return {
