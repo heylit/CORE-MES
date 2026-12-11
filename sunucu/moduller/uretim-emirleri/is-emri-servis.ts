@@ -902,7 +902,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
       dugum: e.besledigiDugum,
     },
     altParcaEmirleri: await s.besleyenEmirler(db, id),
-    dagitilmamisTakvim: await dagitilmamisTakvimOku(db, e, altEmirIdleri.length > 0),
+    dagitilmamisTakvim: (await dagitilmamisTakvimler(db, [id])).get(id) ?? null,
     eski: eski === null ? null : {
       durum: eski.eskiDurum, istasyon: istasyonAdi(ad, eski.istasyonId), baslama: eski.baslama, bitis: eski.bitis, saglamAdet: eski.saglamAdet,
     },
@@ -910,10 +910,20 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
 }
 
 // 4371 madde 1: kök emrin kalem takvimi (2+ satır) dağıtılmadıysa ilk teslim satırı. Parti, üst kayıt ve arşivdeki emir takvimi taşımaz.
-async function dagitilmamisTakvimOku(db: Db, e: UstEmirSatiri, altVar: boolean): Promise<AdimliEmirAyrintisi['dagitilmamisTakvim']> {
-  if (e.siparisSatiriId === null || e.ustEmirId !== null || e.arsiv) return null;
-  const takvim = (await siparisSatiriOzetleri(db, [e.siparisSatiriId])).get(e.siparisSatiriId)?.teslimTakvimi ?? [];
-  return dagitilmamisTakvim({ durum: e.durum, emirTuru: e.emirTuru, siparisTakvimId: e.siparisTakvimId, altVar: altVar || e.ustKayit }, takvim);
+// Emir ayrıntısı ve plan kaynağı (Kokpit plan sırası) aynı okumayı kullanır; işaretsiz emir haritada yoktur.
+export async function dagitilmamisTakvimler(db: Db, idler: readonly number[]): Promise<Map<number, NonNullable<AdimliEmirAyrintisi['dagitilmamisTakvim']>>> {
+  const sonuc = new Map<number, NonNullable<AdimliEmirAyrintisi['dagitilmamisTakvim']>>();
+  const emirler = (await s.ustEmirlerBul(db, [...new Set(idler)])).filter((e) => e.siparisSatiriId !== null && e.ustEmirId === null && !e.arsiv);
+  if (emirler.length === 0) return sonuc;
+  const kokler = new Set(emirler.map((e) => e.id));
+  const partili = new Set((await s.altPartilerGetir(db, [...kokler])).flatMap((a) => (a.durum !== 'iptal' && a.ustEmirId !== null && kokler.has(a.ustEmirId) ? [a.ustEmirId] : [])));
+  const satirlar = await siparisSatiriOzetleri(db, emirler.map((e) => e.siparisSatiriId!));
+  for (const e of emirler) {
+    const d = dagitilmamisTakvim({ durum: e.durum, emirTuru: e.emirTuru, siparisTakvimId: e.siparisTakvimId, altVar: partili.has(e.id) || e.ustKayit },
+      satirlar.get(e.siparisSatiriId!)?.teslimTakvimi ?? []);
+    if (d !== null) sonuc.set(e.id, d);
+  }
+  return sonuc;
 }
 
 // 3455-1: emir ayrıntısının "Geçmiş giriş" rozeti; iş emri başına etkin (geri alınmamış) giriş.

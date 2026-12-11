@@ -38,13 +38,17 @@ const SONSUZ = Number.POSITIVE_INFINITY;
 export const anaEmirNo = (no: string): string | null => (/\/\d+$/.test(no) ? no.replace(/\/\d+$/, '') : null);
 
 // 4361: plan sırası sütunları. Kaynak Reçete ve Rota'nın emirleri ve malzemeleri, planlamanın sipariş bağı ve emir projeleri; okunamayan alan null.
-export interface EmirBilgisi { tur: string | null; anaEmir: string | null; kod: string | null; ad: string | null; siparisAdedi: string | null; proje: { kod: string; ad: string } | null }
+export interface EmirBilgisi { tur: string | null; anaEmir: string | null; kod: string | null; ad: string | null; siparisAdedi: string | null; proje: { kod: string; ad: string } | null; takvim?: TakvimIsareti | null }
+// 4371: iki satırlı teslim takvimi partilere dağıtılmadı; yalnız emrin kendi satırında (çok katmanlı düğümde değil).
+export interface TakvimIsareti { ilkTermin: string; ilkAdet: number; satirSayisi: number }
 interface BilgiKaynagi {
   emirler?: { orders?: readonly { id: string; no: string; tur: string; itemId: string; parentId: string | null }[] } | null;
   items?: readonly { id: string; code: string; name: string }[] | null;
-  siparisBaglari?: Readonly<Record<string, { miktar?: string | null }>> | null;
+  siparisBaglari?: Readonly<Record<string, { miktar?: string | null; takvim?: TakvimIsareti | null }>> | null;
   emirProjeleri?: Readonly<Record<string, { kod: string; ad: string }>> | null;
 }
+// Kullanıcı metni (4371): "Teslim takvimi dağıtılmadı; ilk teslim <gg.aa.yyyy>, <adet> adet".
+export const takvimMetni = (t: TakvimIsareti): string => `Teslim takvimi dağıtılmadı; ilk teslim ${t.ilkTermin.split('-').reverse().join('.')}, ${t.ilkAdet.toLocaleString('tr-TR')} adet`;
 export function emirBilgileri(d: BilgiKaynagi | null | undefined, emirler: readonly Pick<KokpitEmri, 'id' | 'no' | 'urun'>[]): Map<string, EmirBilgisi> {
   const sip = new Map((d?.emirler?.orders ?? []).map((o) => [o.id, o]));
   const mal = new Map((d?.items ?? []).map((x) => [x.id, x]));
@@ -56,6 +60,7 @@ export function emirBilgileri(d: BilgiKaynagi | null | undefined, emirler: reado
     return [e.id, {
       tur: o?.tur ?? null, anaEmir: parentNo ?? anaEmirNo(e.no), kod: m?.code ?? null, ad: m?.name ?? (e.urun || null),
       siparisAdedi: d?.siparisBaglari?.[kok]?.miktar ?? null, proje: d?.emirProjeleri?.[kok] ?? null,
+      takvim: dugum ? null : d?.siparisBaglari?.[kok]?.takvim ?? null,
     }];
   }));
 }

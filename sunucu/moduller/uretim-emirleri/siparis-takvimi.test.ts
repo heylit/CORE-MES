@@ -257,6 +257,17 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     for (const p of (await emirler(s.satirlar[0]!)).filter((e) => e.ust === ana.id)) assert.equal(await isaret(p.id), null, `parti ${String(p.id)}`);
   });
 
+  test('4371 D3 (Test bakışı): partileri iptal edilmiş, üst kaydı kalkmış emirde işaret geri gelir; iptal parti dağıtılmış saymaz', async () => {
+    const { s, ana } = await dagitilmamis([['6', '2027-01-20'], ['4', '2027-01-10'], ['5', '2027-01-24']]);
+    const isaret = async (id: number) => (await tamam<AdimliEmirCevabi>(c.yazan, 'GET', `/adimli-emirler/${String(id)}`)).emir.dagitilmamisTakvim;
+    const r = await dagit(ana.id, (await takvimPartileri(ana.id)).partiler.map((p) => ({ adet: p.adet, takvimId: p.takvimId })));
+    assert.equal(r.statusCode, 200, r.body);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE ust_emir_id = $1", [ana.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = false, adet = $2 WHERE id = $1', [ana.id, ana.adet]);
+    assert.ok((await emirler(s.satirlar[0]!)).some((e) => e.ust === ana.id && e.durum === 'iptal'));
+    assert.deepEqual(await isaret(ana.id), { ilkTermin: '2027-01-10', ilkAdet: 4, satirSayisi: 3 });
+  });
+
   test('4323 D3b Bölme redleri: adet satırdan farklı, başka kalemin satırı ve aynı satır iki kez 400; açık emre bağlı satır 409 ve varsayılan yok; başlangıçtan önceki parti teslimi 400; red emri dağıtmaz', async () => {
     const { s, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20']], true);
     const [t1, t2] = s.takvim[0]!;

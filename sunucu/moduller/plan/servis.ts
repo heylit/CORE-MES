@@ -32,14 +32,14 @@ import { fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disa
 import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '../siparisler/disari.ts';
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
-  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, emirDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, isEmriVarliklari, makineYetkinlikIhlali,
+  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, isEmriVarliklari, makineYetkinlikIhlali,
   planlanacakIsEmirleri, rotadanAdimAdetleri,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari, kisiVardiyalari, takvimAnahtari, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, numuneOrani, parcaSuresi, calismaBitisi,
+  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, numuneOrani, parcaSuresi, calismaBitisi,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -136,6 +136,8 @@ interface Baglam {
   bekleyenEmirler: Set<number>;
   // 3669: çalışmanın kapalı kısıtları. Süre ve yerleşim kayıtlı çalışmanın kapalı listesine uyar (kokpit ile canlı aynı süreyi kullanır).
   kapali: ReadonlySet<string>;
+  // 4371 madde 2: iki satırlı teslim takvimi partilere dağıtılmamış emir (üretim emri kimliği) -> ilk teslim satırı.
+  takvimIsaretleri: ReadonlyMap<number, { ilkTermin: string; ilkAdet: number }>;
 }
 // İstasyonun planda açıldığı kaynaklar: aktif makineleri, makinesi yoksa kişileri (1888 b).
 type IstasyonMakineleri = Map<number, Kaynak[]>;
@@ -551,6 +553,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     fiyatGorur: kullanici !== null && islemVarMi(kullanici, 'siparisler.fiyat-oku'), katkilar: new Map(), gercek: gerceklesenler(simdi, acik, oranlar), fiili: fiiliKaynaklar(acik),
     bekleyenEmirler: await bekleyenEmirler(db, [...new Set([...isler.values()].map((i) => i.uretimEmriId))]), kapali,
     gelirAdetleri: await bir(`gelir-adetleri:${t}`, () => gelirAdetleriOku(db, acik.flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId])))),
+    takvimIsaretleri: await bir(`takvim-isareti:${t}`, () => dagitilmamisTakvimler(db, [...new Set(acik.map((i) => i.uretimEmriId))])),
   };
   if (tahminiMaliyet && malzemeMaliyeti) {
     const emirler = new Map<number, BedelSatiri & { kur: number | null }>();
@@ -1181,7 +1184,21 @@ function uyariListesi(b: Baglam, y: Yer, yerler: readonly Yer[]): string[] {
   // yalnız önceden yerleşmiş ya da motorsuz kurulumdaki iş içindir. Kapasiteye girmez.
   if ([y.kaynak, ...(y.parcalar ?? []).map((p) => p.kaynak)].some((x) => x.tur === 'kisi' && (b.takvimler.get(kaynakAnahtari(x)) ?? null) === null)) u.push(KISI_VARDIYASIZ);
   if (is.taslakEmir) u.push('Taslak emir: plana alınınca kesinleşir.');
+  const ilk = ilkTeslimGecikmesi(b, is, y);
+  if (ilk !== null) u.push(ilk);
   return u;
+}
+
+// 4371 madde 2: takvimi dağıtılmamış emrin son adımı ilk teslim satırını termininin gün sonundan (tesis saati) sonra çıkarıyorsa uyarı;
+// emrin dizilişi değişmez. Son adım emrin plandaki (açık) adımlarından en büyük sıralısıdır.
+function ilkTeslimGecikmesi(b: Baglam, is: Is, y: Yer): string | null {
+  const t = b.takvimIsaretleri.get(is.uretimEmriId);
+  if (t === undefined) return null;
+  for (const x of b.isler.values()) if (x.uretimEmriId === is.uretimEmriId && x.sira > is.sira) return null;
+  const an = ilkTeslimAni({
+    baslangic: y.baslangic, bitis: y.bitis, ayarDk: is.ayarDk, adet: is.adimAdedi ?? is.adet, devirAdedi: is.devirAdedi, islenen: is.islenenAdet ?? 0,
+  }, t.ilkAdet, takvim(b)(y.kaynak));
+  return an !== null && an > (gunSonu(t.ilkTermin) - b.simdi) / DK ? ilkTeslimUyarisi(is.emirNo, t.ilkTermin, t.ilkAdet) : null;
 }
 
 const planlanacak = (i: Is) => i.durum === 'planli' || i.durum === 'basladi';

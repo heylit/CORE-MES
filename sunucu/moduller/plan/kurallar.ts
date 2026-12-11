@@ -824,3 +824,22 @@ export function mesaiToplami(satirlar: readonly (number | null)[]): { toplam: nu
   if (bilinen.length === 0) return { toplam: null, bilinmeyen };
   return { toplam: Math.round(bilinen.reduce((t, s) => t + s, 0) * 100) / 100, bilinmeyen };
 }
+
+// 4371 madde 2 (kullanıcı varsayımı, KURGU "İlk satırın bitme anı"): takvimi dağıtılmamış emirde ilk teslim satırının (q adet) son adımdan
+// çıktığı an. Devir adedi (D) varsa parçalar D'lik partilerle çıkar: min(N, ceil(q/D)·D) parçanın bittiği an, adımın çalışma takviminde
+// ayardan sonra doğrusal; D yoksa adımın bitişi. İşlenmiş adet q'yu karşıladıysa null (yetişti). Zamanlar dakika.
+export interface SonAdimYeri { baslangic: number; bitis: number; ayarDk: number | null; adet: number; devirAdedi: number | null; islenen: number }
+export function ilkTeslimAni(a: SonAdimYeri, q: number, takvim: Takvim): number | null {
+  if (a.islenen >= q) return null;
+  const kalan = a.adet - a.islenen;
+  if (a.devirAdedi === null || !(a.devirAdedi > 0) || kalan <= 0) return a.bitis;
+  const k = Math.min(a.adet, Math.ceil(q / a.devirAdedi) * a.devirAdedi) - a.islenen;
+  if (k >= kalan) return a.bitis;
+  const ayar = a.islenen > 0 ? 0 : Math.max(0, a.ayarDk ?? 0);
+  const calisma = Math.max(0, kesisimDk(takvim, a.baslangic, a.bitis) - ayar);
+  return Math.min(a.bitis, calismaBitisi(takvim, a.baslangic, ayar + (calisma * k) / kalan) ?? a.bitis);
+}
+// Kullanıcı metni (4371): "<emir no>: ilk teslim (<gg.aa.yyyy>, <adet>) geç kalıyor; takvimi dağıtın".
+export const ilkTeslimUyarisi = (emirNo: string, termin: string, adet: number): string =>
+  `${emirNo}: ilk teslim (${termin.split('-').reverse().join('.')}, ${adet.toLocaleString('tr-TR')}) geç kalıyor; takvimi dağıtın`;
+
