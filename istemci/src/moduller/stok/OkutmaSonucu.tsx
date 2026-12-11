@@ -16,6 +16,7 @@ import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { KartMalzemeAkisi, useKartDurumu } from './KartMalzemeAkisi.tsx';
+import { TeslimOkutmaSonucu } from './TeslimOkutma.tsx';
 
 // 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
 // Emir okunamazsa ve iptal kartta (emir istenmez, 3155) başlık kartın etiketidir.
@@ -179,6 +180,7 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
   const [baskaAcik, setBaskaAcik] = useState(false);
   const okur = useStokOkur();
   const kart = useKartDurumu(c.tur === 'malzeme' ? c.refakat ?? null : null, c);
+  if (c.tur === 'teslim') return <TeslimOkutmaSonucu key={okunan.kod} c={c} salt={salt} kapat={kapat} />;
   if (c.tur !== 'malzeme' && c.tur !== 'yer') return null;
   const malzeme = c.tur === 'malzeme' ? c : null;
   const refakat = malzeme?.refakat ?? null;

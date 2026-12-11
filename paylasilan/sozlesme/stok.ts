@@ -1608,6 +1608,9 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
   // Raf etiketi (RAF:<kod>): raf stok yeri değildir; okutan rafın açık gözlerinden birini seçer.
   // Gözün içeriği (1338 a) yer okutmasıyla aynı kuraldır: alabileceği gözde serbest satırlar, alamadığında null.
   z.object({ tur: z.literal('raf'), raf: z.object({ id: z.number().int(), kod: z.string() }), gozler: z.array(okutYeri.extend({ satirlar: yerdekiStokCevabi.shape.satirlar.nullable().optional() })), baskaSepetler }),
+  // 4404 D4: malzeme etiketi (TS). eylem okutana göredir (teslim-al, gonderdin, yolda, kapandi); kapanmış etikette `guncel` aynı emrin
+  // malzemesiyle açılan en son teslimdir (parça şimdi orada ya da oraya yolda), yoksa null. Etiket okutma yetkisi olan herkese gelir.
+  z.object({ tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'gonderdin', 'yolda', 'kapandi']), guncel: teslim.nullable() }),
   // Eski refakat kartı (UE:<emir>, 614 3a): teslimde geçmez; depodan refakat kartı istenir.
   z.object({ tur: z.literal('eski-kart'), kod: z.string(), uretimEmriId: z.number().int() }),
   // Kişi kodu (299 b): imzası ve süresi doğrulanmış; teslim o kişinin bulunduğu istasyona, o kişiye yazılır.

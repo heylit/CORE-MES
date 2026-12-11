@@ -30,6 +30,7 @@ function okutmaAdi(c: OkutCozCevabi): string {
     case 'raf': return `Raf ${c.raf.kod}`;
     case 'malzeme': return c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
     case 'kisi': return c.kisi.ad ?? 'Kişi kodu';
+    case 'teslim': return `${c.teslim.no} · ${c.teslim.malzemeAd ?? `Malzeme #${c.teslim.malzemeId}`}`;
     // UE: kodu emir kartında, sevk kolisinde, hatalı parça ve fason belgesinde de durur; ortak olan emirdir.
     case 'eski-kart': return `Emir #${String(c.uretimEmriId)}`;
     case 'bilinmiyor': return 'Kod tanınmadı';
@@ -146,8 +147,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       } else if (d.adim === 'ne') okundu?.(kod, c);
       const p = panelOkutuldu(d, c);
       const ileti = p.tur === 'akis' && 'ileti' in p.durum ? p.durum.ileti : null;
-      // Raf okutması göz seçtirir: iletisi bir sonraki adımı söyler, yanlış değildir.
-      gecmis.bildir(kod, c.tur === 'bilinmiyor' ? 'hata' : ileti && c.tur !== 'raf' ? 'uyari' : 'tamam', ileti ?? ad);
+      // Raf okutması göz seçtirir: iletisi bir sonraki adımı söyler, yanlış değildir. Malzeme etiketinde (4404) yalnız eski etiket uyarıdır.
+      const ton = c.tur === 'bilinmiyor' ? 'hata' : c.tur === 'teslim' ? (c.eylem === 'kapandi' ? 'uyari' : 'tamam') : ileti && c.tur !== 'raf' ? 'uyari' : 'tamam';
+      gecmis.bildir(kod, ton, ileti ?? ad);
       if (p.tur === 'teslim-et') { setDurum(OKUT_BASI); teslimEteGec(p.hedef); } else setDurum(p.durum);
     },
   });

@@ -21,13 +21,14 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 const yeniKimlik = yeniIstekKimligi;
 
 // 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır, "Eksik geldi" miktar alanını açar.
-export function GelenTeslim({ t }: { t: Teslim }) {
+// bitti: teslim alındı ya da reddedildi (4404 D4: okutma sonucu kapanır, ikinci dokunuş eski sürümle gitmez).
+export function GelenTeslim({ t, bitti }: { t: Teslim; bitti?: () => void }) {
   const [alinan, setAlinan] = useState(miktarMetni(t.miktar).replace(/\./g, ''));
   const [eksikAcik, setEksikAcik] = useState(false);
   const [redAcik, setRedAcik] = useState(false);
   const [neden, setNeden] = useState('');
-  const al = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`);
-  const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`);
+  const al = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`, bitti);
+  const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
   return (
     <TeslimSatiri t={t}>
       <div className="tc-stok-dugmeler">

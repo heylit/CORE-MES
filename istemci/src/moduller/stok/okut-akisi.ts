@@ -39,11 +39,32 @@ export const EMIR_ETIKETI_ILETISI = (emirId: number): string =>
 export const RAF_ILETISI = (kod: string): string => `Raf ${kod}: gözü seç ya da gözün etiketini okut.`;
 const yerAdi = (y: OkutYeri): string => (y.ad ? `${y.ad} (${y.kod})` : y.kod);
 
+// 4404 D4 (A2, R1): malzeme etiketi okutulunca okuyucunun iletisi. Teslim almak okutma sonucundaki düğmeyledir; kapanmış etiket eskidir,
+// onunla teslim alınmaz ve parçanın şimdiki yeri söylenir (aynı emrin malzemesiyle açılan son teslimden).
+type TeslimOkutmasi = Extract<OkutCozCevabi, { tur: 'teslim' }>;
+const ucAdi = (u: TeslimOkutmasi['teslim']['hedef']): string => u.ad ?? u.kod;
+function parcaYeri(t: TeslimOkutmasi['teslim']): string {
+  if (t.durum === 'yolda') return `yolda, hedef ${ucAdi(t.hedef)}`;
+  return ucAdi(t.durum === 'teslim' ? t.hedef : t.kaynak);
+}
+export function teslimOkutIletisi(c: TeslimOkutmasi): string {
+  const t = c.teslim;
+  switch (c.eylem) {
+    case 'teslim-al': return `${t.no}: etiketli, sizi bekliyor; teslim alın.`;
+    case 'gonderdin': return `${t.no}: bu teslimi siz gönderdiniz; ${ucAdi(t.hedef)} alınca kapanır.`;
+    case 'yolda': return `${t.no}: yolda, hedef ${ucAdi(t.hedef)}; orada teslim alınır.`;
+    case 'kapandi': return c.guncel
+      ? `Bu etiket eski (${t.no} kapandı). Parça şimdi: ${parcaYeri(c.guncel)}; güncel etiket ${c.guncel.no}.`
+      : `Bu etiket eski (${t.no} kapandı). Parça şimdi: ${parcaYeri(t)}.`;
+  }
+}
+
 function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'bilinmiyor') return `Kod tanınmadı: ${c.kod}`;
   if (c.tur === 'kisi') return KISI_ILETISI;
   if (c.tur === 'eski-kart') return EMIR_ETIKETI_ILETISI(c.uretimEmriId);
   if (c.tur === 'raf') return RAF_ILETISI(c.raf.kod);
+  if (c.tur === 'teslim') return teslimOkutIletisi(c);
   if (c.tur === 'malzeme') {
     const ad = c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
     if (c.yerler.length === 0) {

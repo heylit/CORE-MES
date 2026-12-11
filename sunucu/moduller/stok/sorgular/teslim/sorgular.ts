@@ -57,6 +57,12 @@ export const teslimAc = async (db: Db, t: {
     [t.no, t.kaynakKimligi, t.malzemeId, t.miktar, t.partiId, t.statuId, t.kaynakKonumId, t.hedefKonumId, t.uretimEmriId, t.istekId, t.aciklama, t.gonderenKisiId,
       t.kaliteDurumu, t.isEmriId, t.aliciKisiId ?? null, t.itirazSonu ?? null]))?.id ?? null;
 export const teslimBul = (db: Db, id: number, kilit = false): Promise<TeslimHam | null> => db.tek(`${TESLIM_SECIMI} WHERE t.id = $1${kilit ? ' FOR UPDATE OF t' : ''}`, [id]);
+// 4404 D4: elle yazılan belge no (TS-000124); büyük-küçük harf okuyucuya göre değişir.
+export const teslimNoyla = (db: Db, no: string): Promise<TeslimHam | null> => db.tek(`${TESLIM_SECIMI} WHERE t.no = upper($1)`, [no]);
+// 4404 R1: kapanmış etiketin ardından aynı emrin aynı malzeme ve partisiyle açılan en son teslim (iptal sayılmaz); parça şimdi oradadır.
+export const sonrakiTeslim = (db: Db, t: { id: number; uretimEmriId: number; malzemeId: number; partiId: number | null }): Promise<TeslimHam | null> =>
+  db.tek(`${TESLIM_SECIMI} WHERE t.uretim_emri_id = $1 AND t.malzeme_id = $2 AND t.parti_id IS NOT DISTINCT FROM $3 AND t.id > $4 AND t.durum <> 'iptal'
+    ORDER BY t.id DESC LIMIT 1`, [t.uretimEmriId, t.malzemeId, t.partiId, t.id]);
 export const teslimKaynaktan = (db: Db, kaynakKimligi: string): Promise<TeslimHam | null> => db.tek(`${TESLIM_SECIMI} WHERE t.kaynak_kimligi = $1`, [kaynakKimligi]);
 // Adında verilen sözcük geçen konumlar (istasyon konumu sayılmaz); tam ad eşleşmesini Türkçe harf kuralıyla çağıran yapar.
 export const adiGecenKonumlar = (db: Db, sozcuk: string): Promise<{ id: number; kod: string; ad: string; tur: KonumTuru }[]> =>

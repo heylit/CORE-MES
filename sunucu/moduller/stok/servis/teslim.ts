@@ -28,7 +28,7 @@ import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirA
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -913,6 +913,15 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         }
         bulunan = { tur: 'raf', raf, gozler: icerikli };
       }
+    } else if (t.tur === 'teslim') {
+      const ts = t.bicim === 'kimlik' ? await sorgular.teslimBul(db, Number(t.deger)) : await sorgular.teslimNoyla(db, t.deger);
+      if (ts) {
+        const eylem = teslimOkutEylemi({ durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && banaGelen(ts, k.id) && await teslimAlabilir(db, k, ts) });
+        const sonraki = eylem === 'kapandi' && ts.uretimEmriId !== null
+          ? await sorgular.sonrakiTeslim(db, { id: ts.id, uretimEmriId: ts.uretimEmriId, malzemeId: ts.malzemeId, partiId: ts.partiId }) : null;
+        const [adli, guncel] = await teslimleriAdlandir(db, sonraki === null ? [ts] : [ts, sonraki]);
+        return { tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null };
+      }
     } else if (t.tur === 'uretim-emri' && t.bicim === 'kimlik') {
       return { tur: 'eski-kart', kod: ham.trim(), uretimEmriId: Number(t.deger) };
     }
@@ -932,7 +941,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     sepetler((c.tur === 'malzeme' || c.tur === 'yer') && stokOkurMu(k) ? { ...c, stok: await kodCoz(db, ham) } : c);
   const c = await sirayliCoz(db, ham, { onekli, konum: yerCevabi, malzeme: async (no) => malzemeCevabi(no, null, await sorgular.malzemeBakiyeleri(db, no)) });
   if (c === null) return { tur: 'bilinmiyor', kod: ham.trim() };
-  return c.tur === 'eski-kart' ? c : stokluCevap(c);
+  return c.tur === 'eski-kart' || c.tur === 'teslim' ? c : stokluCevap(c);
 }
 // Stok okuması (sayfa ya da herhangi bir stok işlemi): okutma cevabına gözler ve toplam eklenir; panel ayrıca istek atmaz.
 const stokOkurMu = (k: Kullanici): boolean => islemVarMi(k, 'sayfa.stok') || STOK_ISLEMLERI.some((i) => islemVarMi(k, i));
