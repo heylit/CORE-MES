@@ -970,6 +970,19 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual(await sureli(), [ikinci], 'giriş bütünüyle taşındı: eski sıfır, yeni makinede tek kullanım, engel yok');
   });
 
+  test('4401 D2 başlamamış adıma taşıma eski kullanım dururken (Risk D2 tur 2 bilgisi): başlatma da kullanım açmaz, uyarı', async () => {
+    const { id, saglam } = await elleAdimi(50);
+    const baska = await emirAc();
+    const b1 = (await ayrinti(baska.id)).isEmirleri[0]!;
+    assert.equal(b1.durum, 'bekliyor');
+    const r = await yenidenYaz(id, saglam.id, dogru(baska.id, b1.id, { operatorId: kim('operator').id }));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.ok(r.govde.uyari?.endsWith(YENIDEN_YAZ_SURE_ESKIDE), r.govde.uyari ?? 'uyarı yok');
+    assert.notEqual((await ayrinti(baska.id)).isEmirleri[0]!.durum, 'bekliyor', 'doğru emrin adımı başladı');
+    assert.equal(await sayi('SELECT count(*)::int AS n FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis > baslama', [baska.id]), 0, 'yeni yerde kullanım yok');
+    assert.equal(await sayi('SELECT count(*)::int AS n FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis > baslama', [id]), 1, 'süre eski kayıtta');
+  });
+
   test('4401 D2 yanlış adım: aynı emirde başka adıma taşınır (eski adımda 0, doğru adımda n); önceki adım işlememişse reddedilir, hiçbiri yazılmaz', async () => {
     const { id, a1, a2 } = await tekSatirliGiris();
     assert.equal((await gir(id, govde(a1, { baslangic: once(8), bitis: once(7), saglam: 20, hurda: 0, hurdaNedeniId: null }))).durum, 200);
