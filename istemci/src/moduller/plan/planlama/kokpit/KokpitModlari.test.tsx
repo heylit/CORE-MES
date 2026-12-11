@@ -108,4 +108,14 @@ describe('Kokpit Tezgâhlar ve Siparişler modları (4395 D1)', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Durum süzgeci' })).getByRole('button', { name: /Geç/ }));
     expect(emirler()).toEqual(['2']);
   });
+
+  it('planı yazan kişide Tablo · Kanban kartında Taşı ve sürükleme var (Kokpit taşımayı verir)', () => {
+    ac();
+    gorunumSec('Tezgâhlar');
+    fireEvent.click(screen.getByRole('button', { name: 'Tablo · Kanban' }));
+    const bolum = screen.getByRole('region', { name: 'Tezgâhlar: tablo ve kanban' });
+    expect(within(bolum).getAllByRole('button', { name: /başka tezgâha taşı/ }).length).toBeGreaterThan(0);
+    expect(bolum.querySelector('.tc-pyq-km-serit [draggable="true"]')).toBeTruthy();
+    expect(within(bolum).queryByText('Planı yalnız yazabilen kişi taşır.')).toBeNull();
+  });
 });

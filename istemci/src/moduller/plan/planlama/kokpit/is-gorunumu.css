@@ -118,3 +118,25 @@
 [data-kip="kart"] .tc-pyq-km-zaman-kap { overflow-x: auto; overscroll-behavior-x: contain; }
 [data-kip="kart"] .tc-pyq-km-zaman { min-width: calc(var(--b-6) * 24); }
 [data-kip="kart"] .tc-pyq-km-cubuk { inline-size: max(calc(var(--w) * 100%), var(--dokunma)); }
+
+/* Taşıma (yalnız planı yazabilen kişide). */
+.tc-pyq-km-serit[data-birakir], .tc-pyq-km-zaman[data-birakir] { outline: var(--cizgi-ince) dashed var(--edge2); }
+.tc-pyq-km-yer[data-hedef] { box-shadow: calc(var(--cizgi-kalin) * -2) 0 0 var(--hazard); }
+.tc-pyq-ig-kart[draggable="true"], .tc-pyq-km-cubuk[draggable="true"] { cursor: grab; }
+.tc-pyq-km-kart .tc-pyq-ig-kart-ust { padding-inline-end: var(--dokunma-yogun); }
+.tc-pyq-km-tasi {
+  position: absolute; inset-block-start: var(--b-1); inset-inline-end: var(--b-1); display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--dokunma-yogun); min-width: var(--dokunma-yogun); padding: 0; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1);
+  background: var(--panel-solid); color: inherit; cursor: pointer;
+}
+.tc-pyq-km-tasi[aria-expanded="true"] { border-color: var(--hazard); }
+.tc-pyq-km-tasi-liste { display: flex; flex-direction: column; gap: var(--pay-ince); margin: 0 var(--b-2) var(--b-2) var(--b-3); }
+.tc-pyq-km-tasi-liste > small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-pyq-km-tasi-liste > button {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pay-ince) var(--b-2); min-height: var(--dokunma); padding: var(--b-1) var(--b-2);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2); color: inherit; font: inherit; font-size: var(--yazi-xs); text-align: left; cursor: pointer;
+}
+.tc-pyq-km-tasi-liste > button > small { color: var(--muted); }
+.tc-pyq-km-iz { position: absolute; inset-block: 0; inset-inline-start: calc(var(--x) * 100%); z-index: 2; border-inline-start: var(--cizgi-kalin) dashed var(--hazard); pointer-events: none; }
+.tc-pyq-km-iz > small { position: absolute; inset-block-end: 0; padding: 0 var(--pay-ince); border-radius: var(--yari-1); background: var(--hazard); color: var(--hazard-ink); font-size: var(--yazi-xs); white-space: nowrap; }
+.tc-pyq-ig-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }

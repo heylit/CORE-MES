@@ -269,3 +269,187 @@ describe('Kokpit Siparişler Tablo · Kanban ve Tablo · Gantt (4395 D4)', () =>
     expect(adlar[0]).toBe('ORN-2');
   });
 });
+
+// Sürükle-bırak jsdom'da sentetik olaylarla: dataTransfer yalnız getData/setData taşır.
+function veri(d: Record<string, string> = {}) {
+  return { getData: (t: string) => d[t] ?? '', setData: (t: string, v: string) => { d[t] = v; }, effectAllowed: '' };
+}
+// jsdom'da DragEvent yok: konumlu olay fare olayı olarak gönderilir, dataTransfer üstüne eklenir.
+function konumlu(el: HTMLElement, tur: 'dragstart' | 'drop', d: ReturnType<typeof veri>, clientX: number): void {
+  const ev = new MouseEvent(tur, { bubbles: true, cancelable: true, clientX });
+  Object.defineProperty(ev, 'dataTransfer', { value: d });
+  fireEvent(el, ev);
+}
+describe('Kokpit karma modda taşıma (4395 D5)', () => {
+  const tasiCiz = (ek: Partial<KarmaOzellikleri> = {}, m: KokpitModeli = kur()) => { const tasi = vi.fn(); const r = ciz(m, { tasi, ...ek }); return { ...r, tasi }; };
+  const kart = (serit_: string, i = 0): HTMLElement => within(serit(serit_)).getAllByRole('listitem')[i]!.querySelector('article')!;
+
+  it('kanban: kart başka tezgâhın şeridine bırakılınca tasi(isId, tezgâh, önceki işin bitişi); hedefsiz bırakmada şeridin sonu', () => {
+    const m = kur();
+    const { tasi } = tasiCiz({}, m);
+    const d = veri();
+    fireEvent.dragStart(kart('Örnek CNC Torna 1'), { dataTransfer: d });
+    const hedef = serit('Örnek Dik İşlem 2');
+    fireEvent.dragOver(within(hedef).getAllByRole('listitem')[0]!, { dataTransfer: d });
+    fireEvent.drop(hedef, { dataTransfer: d });
+    expect(tasi).toHaveBeenLastCalledWith('3.10', '4', m.isler['3.20']!.S);
+    fireEvent.drop(serit('Örnek Koordinat Ölçüm'), { dataTransfer: veri({ 'text/x-kokpit-is': '3.10' }) });
+    expect(tasi).toHaveBeenLastCalledWith('3.10', '5', m.isler['2.40']!.C);
+  });
+
+  it('kanban: boş şeride bırakınca şimdi; Fason ve Plansız satırına bırakılmaz', () => {
+    const m0 = kur();
+    const { ['2.40']: _c, ...kalan } = m0.isler;
+    const m = { ...m0, isler: kalan };
+    const { tasi } = tasiCiz({}, m);
+    expect(within(serit('Örnek CNC Torna 2')).getByText('İş yok; kartı buraya bırakın')).toBeTruthy();
+    fireEvent.drop(serit('Örnek CNC Torna 2'), { dataTransfer: veri({ 'text/x-kokpit-is': '2.40' }) });
+    expect(tasi).toHaveBeenLastCalledWith('2.40', '2', m.simdi);
+    tasi.mockClear();
+    fireEvent.drop(serit('Fason'), { dataTransfer: veri({ 'text/x-kokpit-is': '3.10' }) });
+    fireEvent.drop(serit('Plansız'), { dataTransfer: veri({ 'text/x-kokpit-is': '3.10' }) });
+    expect(tasi).not.toHaveBeenCalled();
+  });
+
+  it('başlamış, fason ve kilitli kart sürüklenmez; plansız kart sürüklenir', () => {
+    const m0 = kur();
+    const { ['2.40']: _c, ...kalan } = m0.isler;
+    tasiCiz({}, { ...m0, isler: { ...kalan, '3.20': { ...kalan['3.20']!, kilitli: true } } });
+    expect(kart('Örnek Dik İşlem 1').getAttribute('draggable')).toBe('false');
+    expect(kart('Fason').getAttribute('draggable')).toBe('false');
+    expect(kart('Örnek Dik İşlem 2').getAttribute('draggable')).toBe('false');
+    expect(kart('Plansız').getAttribute('draggable')).toBe('true');
+    expect(kart('Örnek CNC Torna 1').getAttribute('draggable')).toBe('true');
+  });
+
+  it('bölünmüş adımın pay kartı bırakılınca payın kimliğiyle taşınır', () => {
+    const m0 = kur();
+    const ilk = m0.isler['3.10']!;
+    const m = { ...m0, isler: { ...m0.isler, '3.10': { ...ilk, pay: { no: 1, n: 2, asil: '3.10', adet: 5 } }, '3.10~2': { ...ilk, id: '3.10~2', adim: '3.10', S: ilk.C, C: ilk.C + 2, pay: { no: 2, n: 2, asil: '3.10', adet: 5 } } } };
+    const { tasi } = tasiCiz({}, m);
+    const d = veri();
+    fireEvent.dragStart(kart('Örnek CNC Torna 1', 1), { dataTransfer: d });
+    fireEvent.drop(serit('Örnek CNC Torna 2'), { dataTransfer: d });
+    expect(tasi).toHaveBeenLastCalledWith('3.10~2', '2', m.simdi);
+  });
+
+  it('Taşı menüsü uygun tezgâhları listeler; seçince öncüllerden sonraki ilk boşlukla tasi; Esc kapatır', () => {
+    const m = kur();
+    const { tasi } = tasiCiz({}, m);
+    const dugme = screen.getByRole('button', { name: 'ORN-3 1. adımı başka tezgâha taşı' });
+    fireEvent.click(dugme);
+    const liste = screen.getByRole('group', { name: 'Taşınacak tezgâh' });
+    const adaylar = m.emirler.find((e) => e.id === '3')!.adimlar[0]!.adaylar.filter((t) => t !== '1' && !t.startsWith('@'));
+    expect(within(liste).queryAllByRole('button')).toHaveLength(adaylar.length);
+    if (adaylar.length > 0) {
+      fireEvent.click(within(liste).getAllByRole('button')[0]!);
+      expect(tasi).toHaveBeenCalledWith('3.10', adaylar[0], expect.any(Number));
+      expect(tasi.mock.calls[0]![2]).toBeGreaterThanOrEqual(m.simdi);
+    } else {
+      expect(liste.textContent).toContain('başka uygun tezgâh yok');
+    }
+    fireEvent.click(dugme);
+    fireEvent.click(dugme);
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Taşınacak tezgâh' }), { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Taşınacak tezgâh' })).toBeNull();
+  });
+
+  it('taşınan kart yerinde kalır: yerini plan verir (iyimser taşıma yok)', () => {
+    const { tasi } = tasiCiz();
+    const d = veri();
+    fireEvent.dragStart(kart('Örnek CNC Torna 1'), { dataTransfer: d });
+    fireEvent.drop(serit('Örnek CNC Torna 2'), { dataTransfer: d });
+    expect(tasi).toHaveBeenCalled();
+    expect(within(serit('Örnek CNC Torna 1')).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(serit('Örnek CNC Torna 2')).getByText(/İş yok/)).toBeTruthy();
+  });
+
+  it('planı yazamayan kişide sürükleme ve Taşı yok, not yazar', () => {
+    ciz(kur(), { tasi: null });
+    expect(document.querySelector('.tc-pyq-km-serit [draggable="true"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /başka tezgâha taşı/ })).toBeNull();
+    expect(screen.getByText('Planı yalnız yazabilen kişi taşır.')).toBeTruthy();
+    expect(within(serit('Örnek CNC Torna 2')).getByText('İş yok')).toBeTruthy();
+  });
+
+  it('Siparişler Tablo · Kanban\'da taşıma yok', () => {
+    const { tasi } = tasiCiz({ tur: 'siparis' });
+    expect(document.querySelector('.tc-pyq-km-serit [draggable="true"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /başka tezgâha taşı/ })).toBeNull();
+    fireEvent.drop(screen.getByRole('list', { name: 'ORN-3 işleri' }), { dataTransfer: veri({ 'text/x-kokpit-is': '3.10' }) });
+    expect(tasi).not.toHaveBeenCalled();
+  });
+
+  it('dar ekranda sürükleme yok; Taşı kalır ve not "Taşı\'ya basın" der', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 760px)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      tasiCiz();
+      expect(document.querySelector('.tc-pyq-km-serit [draggable="true"]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'ORN-3 1. adımı başka tezgâha taşı' })).toBeTruthy();
+      expect(screen.getByText(/Taşı'ya basın/)).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  describe('Tablo · Gantt', () => {
+    // Sonraki aralık: pencere 72-144; jsdom'da şerit eni 0 (1 sayılır), clientX 0 pencerenin başıdır.
+    const zamanTasi = (ek: Partial<KarmaOzellikleri> = {}, m: KokpitModeli = kur()) => {
+      const r = tasiCiz({ serit: 'zaman', ...ek }, m);
+      fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+      return r;
+    };
+    const cubuk = (ad: RegExp): HTMLElement => screen.getByRole('listitem', { name: ad });
+
+    it('aynı satıra bırakınca saat değişir, tezgâh aynı; başka tezgâhın satırına tezgâh da değişir; tutulan nokta düşülür', () => {
+      const { tasi } = zamanTasi();
+      const d = veri();
+      konumlu(cubuk(/^ORN-3 1\./), 'dragstart', d, 0);
+      konumlu(screen.getByRole('list', { name: 'Örnek CNC Torna 1 zaman çizelgesi' }), 'drop', d, 0);
+      expect(tasi).toHaveBeenLastCalledWith('3.10', '1', 72);
+      konumlu(screen.getByRole('list', { name: 'Örnek CNC Torna 2 zaman çizelgesi' }), 'drop', veri({ 'text/x-kokpit-is': '3.10', 'text/x-kokpit-tut': '0' }), 0);
+      expect(tasi).toHaveBeenLastCalledWith('3.10', '2', 72);
+      konumlu(screen.getByRole('list', { name: 'Örnek CNC Torna 2 zaman çizelgesi' }), 'drop', veri({ 'text/x-kokpit-is': '3.10', 'text/x-kokpit-tut': '1' }), 0);
+      expect(tasi).toHaveBeenLastCalledWith('3.10', '2', 71);
+    });
+
+    it('çubuk bırakılan saate değil planın verdiği yere oturur', () => {
+      zamanTasi();
+      const once = cubuk(/^ORN-3 1\./).style.getPropertyValue('--x');
+      konumlu(screen.getByRole('list', { name: 'Örnek CNC Torna 1 zaman çizelgesi' }), 'drop', veri({ 'text/x-kokpit-is': '3.10' }), 0);
+      expect(cubuk(/^ORN-3 1\./).style.getPropertyValue('--x')).toBe(once);
+    });
+
+    it('başlamış, fason ve kilitli çubuk sürüklenmez; Fason satırına bırakılmaz', () => {
+      const m = kur();
+      const { tasi } = zamanTasi({}, { ...m, isler: { ...m.isler, '3.20': { ...m.isler['3.20']!, kilitli: true } } });
+      expect(cubuk(/^ORN-3 1\./).getAttribute('draggable')).toBe('true');
+      expect(cubuk(/^ORN-3 2\./).getAttribute('draggable')).toBe('false');
+      expect(cubuk(/^ORN-2 1\./).getAttribute('draggable')).toBe('false');
+      fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+      expect(cubuk(/^ORN-2 2\./).getAttribute('draggable')).toBe('false');
+      konumlu(screen.getByRole('list', { name: 'Fason zaman çizelgesi' }), 'drop', veri({ 'text/x-kokpit-is': '3.10' }), 0);
+      expect(tasi).not.toHaveBeenCalled();
+    });
+
+    it('Siparişler: kendi satırında saat değişir (tezgâh aynı); başka emrin satırına bırakmak bir şey yapmaz', () => {
+      const { tasi } = zamanTasi({ tur: 'siparis' });
+      konumlu(screen.getByRole('list', { name: 'ORN-3 zaman çizelgesi' }), 'drop', veri({ 'text/x-kokpit-is': '3.10', 'text/x-kokpit-tut': '0' }), 0);
+      expect(tasi).toHaveBeenLastCalledWith('3.10', '1', 72);
+      tasi.mockClear();
+      konumlu(screen.getByRole('list', { name: 'ORN-2 zaman çizelgesi' }), 'drop', veri({ 'text/x-kokpit-is': '3.10' }), 0);
+      expect(tasi).not.toHaveBeenCalled();
+    });
+
+    it('yazamayan kişide çubuk sürüklenmez, not yazar; dar ekranda not "çubuğa basın"', () => {
+      ciz(kur(), { serit: 'zaman', tasi: null });
+      expect(document.querySelector('.tc-pyq-km-zaman [draggable="true"]')).toBeNull();
+      expect(screen.getByText('Planı yalnız yazabilen kişi taşır.')).toBeTruthy();
+      cleanup();
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 760px)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      try {
+        tasiCiz({ serit: 'zaman' });
+        expect(document.querySelector('.tc-pyq-km-zaman [draggable="true"]')).toBeNull();
+        expect(screen.getByText(/çubuğa basın/)).toBeTruthy();
+      } finally { vi.unstubAllGlobals(); }
+    });
+  });
+});

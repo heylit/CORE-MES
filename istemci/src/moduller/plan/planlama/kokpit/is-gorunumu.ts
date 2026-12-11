@@ -167,3 +167,21 @@ export function emirSatirlari(kartlar: readonly SiraKarti[], isler: readonly IsS
   }
   return l;
 }
+
+// Taşınabilir iş: plansız, sırada ya da 24 saatte başlayacak; başlamış, biten, fason ve kilitli iş taşınmaz (kilitli işin yeri elle
+// verilmiştir; önce kilit kaldırılır).
+export function tasinirMi(s: Pick<IsSatiri, 'asama' | 'fason' | 'kilitli'>): boolean {
+  return (s.asama === 'plansiz' || s.asama === 'sirada' || s.asama === 'yakin') && !s.fason && !s.kilitli;
+}
+// Kanban şeridine bırakılan işin başlangıcı: bırakılan yerden önceki işin bitişi; şeridin başına bırakılırsa ilk işin başı, boş şeritte
+// şimdi; geçmişe düşmez. Çakışmayı plan çözer (tahtadaki taşımayla aynı yol).
+export function birakmaSaati(isler: readonly Pick<IsSatiri, 'S' | 'C'>[], sira: number, simdi: number): number {
+  const ust = isler[sira - 1];
+  if (ust?.C != null) return Math.max(simdi, ust.C);
+  return Math.max(simdi, isler[sira]?.S ?? simdi);
+}
+// Zaman şeridinde bırakılan saat: imlecin saati eksi çubuğun tutulan noktası, çeyrek saate yuvarlanır, şimdiden önce olmaz.
+export const CEYREK = 0.25;
+export function zamanBirakma(imlec: number, tut: number, simdi: number): number {
+  return Math.max(simdi, Math.round((imlec - tut) / CEYREK) * CEYREK);
+}
