@@ -41,6 +41,11 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
     anahtar: 'refakat', olay: 'Refakat kartı açılınca (emre lot verilince)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Stok · Hazırlık (teslim)', yol: '/stok/hazirlik' }, { ad: 'Okut · Refakat kartına geç, sepet', yol: '/stok' }],
   },
+  // 4404: istasyona yolda açılan her teslim malzeme etiketidir; Basılacaklar'a düşer.
+  {
+    anahtar: 'teslim', olay: 'İstasyona teslim açılınca', tur: 'teslim', kopya: 'Teslim başına 1', basilacaklar: true, tekDokunus: 'basilacaklarda',
+    ekranlar: [], neden: 'Yalnız Basılacaklar\'dan basılır.',
+  },
   {
     anahtar: 'kalite-durum', olay: 'Kalite kararı verilince', tur: 'kalite-durum', kopya: '1', basilacaklar: true, tekDokunus: 'basilacaklarda',
     ekranlar: [{ ad: 'Kalite Merkezi · Form belgesi', yol: '/kalite-merkezi' }],
