@@ -793,6 +793,28 @@ export function muayenePlani(N: number, ayar: MuayeneAqlAyari, siddet: AqlSiddet
   return { N: Math.floor(N), ayar, siddet, n: ornekli.length === 0 ? Math.floor(N) : Math.max(...ornekli.map((x) => x.n)), siniflar };
 }
 
+// 4367: N adetlik lotun numunesi. Durdurulmuşta ve tablonun planı olmayan küçük lotta (N < 2) numune N'dir; numune N'yi aşmaz.
+export function lotNumunesi(N: number, ayar: MuayeneAqlAyari, siddet: AqlSiddeti | typeof AQL_DURDURULDU): number {
+  const L = Math.max(0, Math.floor(N));
+  const plan = siddet === AQL_DURDURULDU ? null : muayenePlani(L, ayar, siddet);
+  return plan === null ? L : Math.min(plan.n, L);
+}
+// 4376 a: lot adedine göre numune basamakları; plan bölünmüş adımın her payını terminal gibi ayrı lot sayar (pay adedinden tablo).
+// Basamak [en az adet, numune]; numune null ise lot adedidir (%100). Numune yalnız kod harfi sınırında ya da bir sınıfın %100'e döndüğü
+// adette (tablo numunesi + 1) değişir; aradaki adetlerde ya sabit ya lot adedidir. Basamaklar enCok adede kadardır (pay adımı aşmaz).
+export type NumuneBasamagi = readonly [number, number | null];
+export function numuneBasamaklari(enCok: number, ayar: MuayeneAqlAyari, siddet: AqlSiddeti | typeof AQL_DURDURULDU): NumuneBasamagi[] {
+  const ust = Math.max(0, Math.floor(enCok));
+  const adaylar = [...new Set([0, 1, 2, ...KOD_TABLOSU.map((r) => r[0]), ...NUMUNELER.map((n) => n + 1)])].filter((a) => a <= ust).sort((a, b) => a - b);
+  const l: NumuneBasamagi[] = [];
+  for (const a of adaylar) {
+    const n = lotNumunesi(a, ayar, siddet);
+    const v = n === a ? null : n;
+    if (l.length === 0 || l.at(-1)![1] !== v) l.push([a, v]);
+  }
+  return l;
+}
+
 // Lot kararı: sayısı verilen her sınıfta bulunan Ac'yi aşmıyorsa Kabul. Sayısı verilmeyen sınıf (istasyon sınıf ayırmıyorsa) null
 // yazılır, sıfır sayılmaz; en az bir sınıfın sayısı gerekir.
 export type LotBulunani = Record<AqlSinifi, number | null>;

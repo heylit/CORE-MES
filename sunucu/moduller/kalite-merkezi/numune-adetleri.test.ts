@@ -41,7 +41,7 @@ describe('Kalite Merkezi plan numune adetleri (4367 D2, gerçek PostgreSQL)', ()
     const m = await adetler([
       { anahtar: 'a', opNo: 20, parcaNo: 'ORN-P1', N: 500 }, { anahtar: 'b', opNo: 30, parcaNo: 'ORN-P1', N: 500 }, { anahtar: 'c', opNo: 40, parcaNo: 'ORN-P1', N: 500 },
     ]);
-    assert.deepEqual(m.get('a'), { n: 50, N: 500, siddet: 'Normal', ayar: AQL, kaynak: 'op' });
+    assert.deepEqual(m.get('a'), { n: 50, N: 500, siddet: 'Normal', ayar: AQL, kaynak: 'op', basamaklar: [[0, null], [6, 5], [14, 13], [51, 20], [151, 50]] });
     assert.deepEqual([m.has('b'), m.has('c')], [false, false], 'genel ayar plana etki etmez');
   });
 

@@ -74,7 +74,7 @@ describe('plan (gerçek PostgreSQL): AQL numunesi plan süresinde (4367 a)', () 
     const e = await emirAc([10, 20]);
     const k = await vt().tx((db) => planCozumKaynagi(db));
     const ek = (k.kaynak as { ek: { numuneAdetleri: Record<string, unknown> | null } }).ek;
-    assert.deepEqual(ek.numuneAdetleri?.[`${e.emirNo}|20`], { n: 50, N: 500, siddet: 'Normal', ...AQL, kaynak: 'op' });
+    assert.deepEqual(ek.numuneAdetleri?.[`${e.emirNo}|20`], { n: 50, N: 500, siddet: 'Normal', ...AQL, kaynak: 'op', basamaklar: [[0, null], [6, 5], [14, 13], [51, 20], [151, 50]] });
     assert.equal(ek.numuneAdetleri?.[`${e.emirNo}|10`], undefined);
   });
 
@@ -153,6 +153,59 @@ describe('plan (gerçek PostgreSQL): AQL numunesi plan süresinde (4367 a)', () 
       assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 120, 'liste boşalınca kuralsız');
     } finally {
       await ortamAl().sahip.sorgu("DELETE FROM kalite_merkezi_belge WHERE koleksiyon = 'settings' AND kimlik = 'genel'");
+    }
+  });
+
+  // 4376 a: AQL kurallı kalite adımının akışlı ardılı lot kararını bekler (bekleyen bağ). Torna 120 dk (0-120), muayene 30 dk (120-150),
+  // son adım akışlı, devir 100. Kurallıda son adım muayenenin bitişinden (150) önce yerleşmez (sıraya aykırı); kuralsızda muayene 120 dk
+  // (120-240), ilk devir partisi 20 + 100 x 0,2 = 40 dk: son adım 165'te akışlı yerleşir.
+  test('akışlı ardıl AQL adımının lot kararını bekler: muayene bitmeden yerleşmez; kuralsız adımda akışlı kalır', async () => {
+    const ac = async (kurallar: number[]) => {
+      const urun = await mamulAc();
+      const rota = await yururlugeAlinmisRota(urun, [
+        yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 20, birimSureDk: 0.2 }),
+        yeniAdim({ operasyonTipiId: tip('BM'), kaynak: { tur: 'makine', id: makineB }, ayarSuresiDk: 20, birimSureDk: 0.2, bilesenler: [] }),
+        yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 20, birimSureDk: 0.2, bilesenler: [], bagimlilik: 'akisli', devirAdedi: 100 }),
+      ]);
+      for (const op of kurallar) await kuralYaz(urun, op);
+      return (await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rota}/emre-kopyala`, { projeId: denemeProjeId, adet: 500, teslim: null })).isEmriIdleri as [number, number, number];
+    };
+    const t = ileriAn(2, 9);
+    const an = (dk: number) => new Date(t.getTime() + dk * 60_000);
+    const son = async ([torna, muayene, s3]: [number, number, number], dk: number) => {
+      let r = await yerlestir(await bosTaslak([torna, muayene, s3]), torna, makineA, t);
+      assert.equal(r.statusCode, 200, r.body);
+      r = await yerlestir(r.json<PlanCevabi>(), muayene, makineB, an(120));
+      assert.equal(r.statusCode, 200, r.body);
+      const once = r.json<PlanCevabi>();
+      r = await yerlestir(once, s3, makineA, an(dk));
+      const p = r.statusCode === 200 ? r.json<PlanCevabi>() : once;
+      await tamam(c.planlama, 'POST', `/plan/senaryolar/${p.taslak!.id}/vazgec`, { surum: p.taslak!.surum });
+      return { muayene: sure(yer(p, muayene)), kod: r.statusCode, sira: r.body.includes('sıraya aykırı') };
+    };
+    const kurali = await ac([20]);
+    assert.deepEqual(await son(kurali, 145), { muayene: 30, kod: 409, sira: true });
+    assert.deepEqual(await son(kurali, 151), { muayene: 30, kod: 200, sira: false });
+    const kuralsiz = await ac([]);
+    assert.deepEqual(await son(kuralsiz, 165), { muayene: 120, kod: 200, sira: false });
+  });
+
+  // 4376 a: bölünmüş kalite adımının her payı terminal gibi kendi adediyle lot sayılır: 500 adet iki 250'lik paya bölünür, her pay tablodan
+  // 50 numune (20 + 50 x 0,2 = 30 dk); oranla 25 numune (25 dk) olurdu.
+  test('elle bölünen kalite adımında pay başına tablo numunesi: 250 adetlik pay 30 dk', async () => {
+    const e = await emirAc([20]);
+    const t = ileriAn(2, 9);
+    const isi = (no: number) => ({ emirNo: e.emirNo, opNo: 20, dondurulmus: false, elle: true, elleKaynak: true, parca: { no, adet: 250 } });
+    const r = await istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', { kuyruklar: [
+      { kaynak: { tur: 'makine', id: makineB }, baslangic: t.toISOString(), isler: [isi(1)] },
+      { kaynak: { tur: 'makine', id: makineA }, baslangic: t.toISOString(), isler: [isi(2)] },
+    ] });
+    assert.equal(r.statusCode, 200, r.body);
+    const p = await planOku(r.json<{ taslak: number }>().taslak);
+    try {
+      assert.deepEqual(yer(p, e.muayene).parcalar!.map((y) => [y.no, sure(y)]), [[1, 30], [2, 30]]);
+    } finally {
+      await tamam(c.planlama, 'POST', `/plan/senaryolar/${p.taslak!.id}/vazgec`, { surum: p.taslak!.surum });
     }
   });
 });

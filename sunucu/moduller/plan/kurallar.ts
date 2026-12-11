@@ -120,21 +120,32 @@ export function sureAdedi(adet: number, cevrimdeParca: number | null | undefined
   const k = cevrimdeParca == null ? 1 : Math.floor(cevrimdeParca);
   return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
 }
-// 4367: AQL lot kuralı olan kalite adımında süre numune başıdır. Oran Kalite Merkezi'nin numunesinin adım adedine oranıdır (n / N); adedin
-// her parçasına (devir partisi, bölünmüş parça) uygulanır ve yukarı yuvarlanır. Oransız adımda adet olduğu gibi kalır. Motor aynı kuralı
-// uygular (motor/engine.js sureAdedi, D.opNumune). İş emri hedef süresi ve maliyet doğrusal kalır.
-export function numuneOrani(n: number, N: number): number | undefined {
-  return N > 0 && Number.isFinite(n) ? Math.min(1, Math.max(0, n / N)) : undefined;
+// 4367: AQL lot kuralı olan kalite adımında süre numune başıdır (Kalite Merkezi'nin numunesi n, adım adedi N). 4376 a: lot olan adet
+// (adımın tamamı ya da bölünmüş adımın bir payı; terminal her payı ayrı lot sayar) numunesini tablodan alır (basamaklar, Kalite Merkezi
+// numuneBasamaklari); lotun bir partisi (akışlı devir partisi) oranla (n / N, yukarı yuvarlanır). Basamağı olmayan girdi oranla sayılır.
+// Numunesiz adımda adet olduğu gibi kalır. Motor aynı kuralı uygular (motor/engine.js numuneAdedi, D.opNumune). İş emri hedef süresi
+// ve maliyet doğrusal kalır.
+export type NumuneBasamagi = readonly [number, number | null];
+export interface PlanNumunesi { n: number; N: number; basamaklar?: readonly NumuneBasamagi[] | undefined }
+export function planNumunesi(n: number, N: number, basamaklar?: readonly NumuneBasamagi[]): PlanNumunesi | undefined {
+  return N > 0 && Number.isFinite(n) ? { n: Math.min(N, Math.max(0, n)), N, ...(basamaklar === undefined ? {} : { basamaklar }) } : undefined;
 }
-export function numuneliAdet(adet: number, oran: number | undefined): number {
-  return oran === undefined || !(adet > 0) ? adet : Math.ceil(adet * oran - 1e-9);
+export function numuneliAdet(adet: number, nu: PlanNumunesi | undefined, parti = false): number {
+  if (nu === undefined || !(adet > 0)) return adet;
+  if (!parti && adet === nu.N) return Math.min(nu.n, adet);
+  if (!parti && nu.basamaklar !== undefined && nu.basamaklar.length > 0) {
+    let v: number | null = adet;
+    for (const [enAz, n] of nu.basamaklar) if (enAz <= adet) v = n;
+    return v === null ? adet : Math.min(v, adet);
+  }
+  return Math.ceil((adet * nu.n) / nu.N - 1e-9);
 }
-// Adımın bir parçasının (bölünmüş parça, akışlı devir partisi) süresi: ayar + numune oranlı ve çevrime yuvarlanmış adet x birim. Birim
-// süresi bilinmeyen adımda null.
-export interface SureliAdim { ayarSuresiDk: string | null; birimSureDk: string | null; cevrimdeParca?: number | undefined; numuneOrani?: number | undefined }
-export function parcaSuresi(is: SureliAdim, adet: number, ayarDahil = true): number | null {
+// Adımın bir parçasının (bölünmüş parça: lot; akışlı devir partisi: parti) süresi: ayar + numuneli ve çevrime yuvarlanmış adet x birim.
+// Birim süresi bilinmeyen adımda null.
+export interface SureliAdim { ayarSuresiDk: string | null; birimSureDk: string | null; cevrimdeParca?: number | undefined; numune?: PlanNumunesi | undefined }
+export function parcaSuresi(is: SureliAdim, adet: number, ayarDahil = true, parti = false): number | null {
   const ayar = !ayarDahil || is.ayarSuresiDk === null ? null : Number(is.ayarSuresiDk);
-  return isSuresi(ayar, is.birimSureDk === null ? null : Number(is.birimSureDk), numuneliAdet(adet, is.numuneOrani), is.cevrimdeParca);
+  return isSuresi(ayar, is.birimSureDk === null ? null : Number(is.birimSureDk), numuneliAdet(adet, is.numune, parti), is.cevrimdeParca);
 }
 
 // Kaynaktaki süre: verim yalnız işlemeye uygulanır, ayar verimden bağımsızdır (prototip: ayar + işleme / verim).

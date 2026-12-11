@@ -39,12 +39,12 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, numuneOrani, parcaSuresi, calismaBitisi,
+  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
 import type { OnayBaglami, PersonelMerkezi, YetkinlikVerisi } from './kurallar.ts';
-import type { Aralik, BedelSatiri, DortSaatNedeni, Kaynak, MotorIsi, MotorOnculu, PlanYeri, Sabit, Takvim, Yerlesim } from './kurallar.ts';
+import type { Aralik, BedelSatiri, DortSaatNedeni, Kaynak, MotorIsi, MotorOnculu, PlanNumunesi, PlanYeri, Sabit, Takvim, Yerlesim } from './kurallar.ts';
 import { planBayatligi } from './bayat/servis.ts';
 import { eksikStokDenetle } from './eksik-stok.ts';
 import { planIhtiyaclariniBildir } from './plan-ihtiyaci.ts';
@@ -75,7 +75,7 @@ const BENZETIM_SAHIBI: Record<string, string> = {
 // verim: makinenin istasyonunun plan ayarı (1 = %100); süre verime bölünür. Kişide 1.
 interface KaynakBilgisi extends PlanKaynagi { isMerkeziId: number | null; verim: number }
 // Taslak emir (ayar "taslak emirleri de planla") planda planlı iş gibi yerleşir; uyarıyla ayrılır.
-type Is = Omit<PlanIsEmri, 'durum'> & { durum: 'planli' | 'basladi' | 'bitti' | 'iptal'; taslakEmir: boolean; urunKodu: string; urunAdi: string; rotaKaynaklari: Kaynak[]; sureDk: number | null; ayarDk: number | null; devirDk: number | null; devirAyarDk: number | null; devirSonDk: number | null; motorOnculleri?: MotorOnculu[]; numuneOrani?: number };
+type Is = Omit<PlanIsEmri, 'durum'> & { durum: 'planli' | 'basladi' | 'bitti' | 'iptal'; taslakEmir: boolean; urunKodu: string; urunAdi: string; rotaKaynaklari: Kaynak[]; sureDk: number | null; ayarDk: number | null; devirDk: number | null; devirAyarDk: number | null; devirSonDk: number | null; motorOnculleri?: MotorOnculu[]; numune?: PlanNumunesi };
 interface Baglam {
   simdi: number;
   // Bugünün başı (UTC), simdi'ye göre dakika: günler ve matris buradan sayılır.
@@ -305,7 +305,7 @@ async function dugumAdimi(db: Db, i: PlanIsEmri, rotalar: RotaOnbellek, dugumler
 }
 async function isKur(
   db: Db, i: PlanIsEmri, rotalar: RotaOnbellek, urunler: Map<number, { kod: string; ad: string }>, istasyonMakineleri: IstasyonMakineleri,
-  dugumler: DugumOnbellek = new Map(), kapali: ReadonlySet<string> = new Set(), numuneOrani?: number,
+  dugumler: DugumOnbellek = new Map(), kapali: ReadonlySet<string> = new Set(), numune?: PlanNumunesi,
 ): Promise<Is> {
   if (!rotalar.has(i.kaynakRotaRevizyonId)) rotalar.set(i.kaynakRotaRevizyonId, await revizyonGetir(db, i.kaynakRotaRevizyonId));
   if (!urunler.has(i.malzemeNo)) { const o = await malzemeOzeti(db, i.malzemeNo); urunler.set(i.malzemeNo, { kod: o?.kod ?? '?', ad: o?.ad ?? o?.kod ?? '?' }); }
@@ -319,18 +319,20 @@ async function isKur(
   return {
     ...i, durum: i.durum === 'taslak' ? 'planli' : i.durum, taslakEmir: i.durum === 'taslak', urunKodu: urunler.get(i.malzemeNo)!.kod, urunAdi: urunler.get(i.malzemeNo)!.ad,
     rotaKaynaklari: adim ? await planKaynaklari(db, [...(adimKaynagi ? [adimKaynagi] : []), ...adim.adaylar.map((x) => x.kaynak)], istasyonMakineleri) : [],
-    sureDk: isSuresi(ayar, birim, numuneliAdet(i.adimAdedi ?? i.adet, numuneOrani), i.cevrimdeParca), ayarDk: ayar, devirDk: null, devirAyarDk: null, devirSonDk: null,
-    ...(numuneOrani === undefined ? {} : { numuneOrani }),
+    sureDk: isSuresi(ayar, birim, numuneliAdet(i.adimAdedi ?? i.adet, numune), i.cevrimdeParca), ayarDk: ayar, devirDk: null, devirAyarDk: null, devirSonDk: null,
+    ...(numune === undefined ? {} : { numune }),
   };
 }
 
 // 1248 a: işin emir içi öncülleri. uretim-emirleri gerçek emirde listeyi çözülmüş verir; planın kendi denediği emirde liste yoktur, aynı
-// ortak işlevle (adimOnculleri) kurulur. Listede olup açık işlerde olmayan (bitmiş) öncül beklenmez.
+// ortak işlevle (adimOnculleri) kurulur. Listede olup açık işlerde olmayan (bitmiş) öncül beklenmez. 4376 a: AQL lot kuralı olan kalite
+// adımının ardılı lot kararını bekler: akışlı bağ bekleyen olur (motor/engine.js lotKarariBekler).
 type IcOncul = { is: Is; tur: 'bekleyen' | 'akisli'; devirAdedi: number | null };
+const lotKarariyla = (o: IcOncul): IcOncul => (o.tur === 'akisli' && o.is.numune !== undefined ? { ...o, tur: 'bekleyen' } : o);
 function icOnculler(isler: ReadonlyMap<number, Is>, i: Is): IcOncul[] {
-  if (i.onculler) return i.onculler.flatMap((o) => { const x = isler.get(o.isEmriId); return x ? [{ is: x, tur: o.tur, devirAdedi: o.devirAdedi }] : []; });
+  if (i.onculler) return i.onculler.flatMap((o) => { const x = isler.get(o.isEmriId); return x ? [lotKarariyla({ is: x, tur: o.tur, devirAdedi: o.devirAdedi })] : []; });
   const adimlar = [...isler.values()].filter((x) => x.uretimEmriId === i.uretimEmriId).map((x) => ({ id: x.id, sira: x.sira, bagimlilik: x.bagimlilik, devirAdedi: x.devirAdedi }));
-  return adimOnculleri(adimlar, adimlar.find((x) => x.id === i.id)!).map(({ adim, tur, devirAdedi }) => ({ is: isler.get(adim.id)!, tur, devirAdedi }));
+  return adimOnculleri(adimlar, adimlar.find((x) => x.id === i.id)!).map(({ adim, tur, devirAdedi }) => lotKarariyla({ is: isler.get(adim.id)!, tur, devirAdedi }));
 }
 // Sınır hesabı için iş, tek öncülüyle görülür: türü öncülün türü, devri o öncülünki (enErkenBaslangic, enErkenBitis).
 function onculeGore(is: Is, o: IcOncul): Is {
@@ -345,7 +347,7 @@ function devirleriKur(isler: Map<number, Is>): void {
   const sayi = (x: string | null) => (x === null ? null : Number(x));
   for (const i of isler.values()) {
     const devir = (o: IcOncul): Pick<MotorOnculu, 'devirDk' | 'devirAyarDk'> => {
-      const d = parcaSuresi(o.is, devirPartisi(o.devirAdedi, o.is.adimAdedi ?? o.is.adet));
+      const d = parcaSuresi(o.is, devirPartisi(o.devirAdedi, o.is.adimAdedi ?? o.is.adet), true, true);
       return d === null ? { devirDk: null, devirAyarDk: null } : { devirDk: d, devirAyarDk: sayi(o.is.ayarSuresiDk) };
     };
     const l = icOnculler(isler, i);
@@ -353,7 +355,7 @@ function devirleriKur(isler: Map<number, Is>): void {
     const akisli = l.filter((o) => o.tur === 'akisli');
     if (akisli.length === 0) continue;
     Object.assign(i, devir(akisli[0]!));
-    i.devirSonDk = parcaSuresi(i, Math.max(...akisli.map((o) => devirPartisi(o.devirAdedi, i.adimAdedi ?? i.adet))), false);
+    i.devirSonDk = parcaSuresi(i, Math.max(...akisli.map((o) => devirPartisi(o.devirAdedi, i.adimAdedi ?? i.adet))), false, true);
   }
 }
 
@@ -660,8 +662,8 @@ export async function aqlNumuneleri(db: Db, isler: readonly PlanIsEmri[]): Promi
   })));
   return new Map(adaylar.flatMap((i) => { const x = n.get(String(i.id)); return x === undefined ? [] : [[i.id, x] as const]; }));
 }
-const numuneOranlari = (m: ReadonlyMap<number, NumuneAdedi>): Map<number, number> =>
-  new Map([...m].flatMap(([id, x]) => { const o = numuneOrani(x.n, x.N); return o === undefined ? [] : [[id, o] as const]; }));
+const numuneOranlari = (m: ReadonlyMap<number, NumuneAdedi>): Map<number, PlanNumunesi> =>
+  new Map([...m].flatMap(([id, x]) => { const o = planNumunesi(x.n, x.N, x.basamaklar); return o === undefined ? [] : [[id, o] as const]; }));
 
 const fiiliKaynaklar = (acik: readonly PlanIsEmri[]): Baglam['fiili'] => new Map(acik.flatMap((i) =>
   (i.adimDurumu === 'calisiyor' && i.fiiliMakineId !== undefined ? [[i.id, { tur: 'makine', id: i.fiiliMakineId } as Kaynak] as const] : [])));
@@ -669,14 +671,14 @@ const fiiliKaynaklar = (acik: readonly PlanIsEmri[]): Baglam['fiili'] => new Map
 // 391 a: çalışan adımın kalanı tek yerde, adetten: parça sayılmadıysa ayar, artı kalan adet x birim süre (dakika, verimsiz). Plan
 // ekranı ve ortak motor (calisanAdimlar) bunu kullanır; çalışmayan ya da süresiz adımda null. 4367: AQL kurallı kalite adımında kalan
 // numuneden sayılır (numune - işlenen); terminalin saydığı numunedir (VARSAYIM, plan KURGU).
-function calisanKalani(i: PlanIsEmri, numuneOrani?: number): { kalanDk: number; ayarDk: number } | null {
+function calisanKalani(i: PlanIsEmri, numune?: PlanNumunesi): { kalanDk: number; ayarDk: number } | null {
   if (i.durum !== 'basladi' || i.adimDurumu !== 'calisiyor' || i.islenenAdet === undefined) return null;
   const ayarDk = !kurulumBekliyor(i) || i.ayarSuresiDk === null ? 0 : Number(i.ayarSuresiDk);
-  const kalanDk = isSuresi(ayarDk, i.birimSureDk === null ? null : Number(i.birimSureDk), Math.max(numuneliAdet(i.adimAdedi ?? i.adet, numuneOrani) - i.islenenAdet, 0), i.cevrimdeParca);
+  const kalanDk = isSuresi(ayarDk, i.birimSureDk === null ? null : Number(i.birimSureDk), Math.max(numuneliAdet(i.adimAdedi ?? i.adet, numune) - i.islenenAdet, 0), i.cevrimdeParca);
   return kalanDk === null ? null : { kalanDk, ayarDk };
 }
 
-function gerceklesenler(simdi: number, acik: readonly PlanIsEmri[], oranlar: ReadonlyMap<number, number> = new Map()): Baglam['gercek'] {
+function gerceklesenler(simdi: number, acik: readonly PlanIsEmri[], oranlar: ReadonlyMap<number, PlanNumunesi> = new Map()): Baglam['gercek'] {
   const h: Baglam['gercek'] = new Map();
   for (const i of acik) {
     const k = calisanKalani(i, oranlar.get(i.id));

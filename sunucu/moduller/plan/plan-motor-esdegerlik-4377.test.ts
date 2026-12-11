@@ -5,7 +5,7 @@ import { MOTOR_AYARI_VARSAYILAN } from '#paylasilan/sozlesme/plan.ts';
 import { devirPartisi } from '#paylasilan/devir-kurali.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
-import { icAdimlar, isSuresi, numuneOrani, numuneliAdet, parcaSuresi } from './kurallar.ts';
+import { icAdimlar, isSuresi, numuneliAdet, parcaSuresi, planNumunesi } from './kurallar.ts';
 import { planGirdisi } from './plan-girdisi.ts';
 import { motorKodu } from './plan-motoru.ts';
 
@@ -102,7 +102,7 @@ function motor(): MotorBaglami {
 // adımın öncülü bir önceki iç adımdır (arada fason varsa motor öncülü fason, sunucu fason beklemesi).
 // 4381 a: firmalı fasonun süresi iki tarafta da adım başınadır: adımın termin günü, yoksa motor ayarının fason günü (F1 kapandı).
 function sunucuSureleri(o: Ornek) {
-  const sureli = (a: Adim) => ({ ayarSuresiDk: String(a.setup), birimSureDk: String(a.cycle), cevrimdeParca: a.cevrimdeParca ?? undefined, numuneOrani: a.numune ? numuneOrani(a.numune.n, a.numune.N) : undefined });
+  const sureli = (a: Adim) => ({ ayarSuresiDk: String(a.setup), birimSureDk: String(a.cycle), cevrimdeParca: a.cevrimdeParca ?? undefined, numune: a.numune ? planNumunesi(a.numune.n, a.numune.N) : undefined });
   const icler = icAdimlar(o.adimlar.map((a) => ({ ...a, sira: a.seq,
     fason: a.tur === 'belirsiz' || a.tur === 'adli' ? { terminGun: a.terminGun } : null, kontrolDisi: a.tur === 'dis' ? { terminGun: a.terminGun } : null })), o.fasonGun);
   const sira = (a: Adim) => o.adimlar.findIndex((x) => x.seq === a.seq);
@@ -112,11 +112,12 @@ function sunucuSureleri(o: Ornek) {
     // Öncül bir önceki iç adım ve arada fason yoksa bağ rotadaki türüdür.
     const dogrudan = onceki !== null && sira(a) - sira(onceki) === 1;
     // Sunucu takvim beklemesi olan işte devri saymaz: öncülün bitişi + bekleme (servis.ts onculSiniri); motor da ardılı beklemeye bağlar.
-    const akisli = dogrudan && a.dep === 'ortulu' && fasonBekleGun === 0;
+    // 4376: AQL numuneli öncülün akışlı ardılı lot kararını bekler (servis.ts lotKarariyla, engine.js lotKarariBekler).
+    const akisli = dogrudan && a.dep === 'ortulu' && fasonBekleGun === 0 && !onceki.numune;
     return {
-      a, sureDk: isSuresi(a.setup, a.cycle, numuneliAdet(o.adet, s.numuneOrani), a.cevrimdeParca),
-      devirDk: akisli ? parcaSuresi(sureli(onceki), devirPartisi(a.depQty, o.adet)) : null,
-      devirSonDk: akisli ? parcaSuresi(s, devirPartisi(a.depQty, o.adet), false) : null,
+      a, sureDk: isSuresi(a.setup, a.cycle, numuneliAdet(o.adet, s.numune), a.cevrimdeParca),
+      devirDk: akisli ? parcaSuresi(sureli(onceki), devirPartisi(a.depQty, o.adet), true, true) : null,
+      devirSonDk: akisli ? parcaSuresi(s, devirPartisi(a.depQty, o.adet), false, true) : null,
       bekleGun: fasonBekleGun, akisli, onceki,
     };
   });

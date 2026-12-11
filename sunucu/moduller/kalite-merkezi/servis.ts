@@ -41,8 +41,8 @@ import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, gi
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar } from './kurallar.ts';
 import type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
-import { AQL_DURDURULDU, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotSikiligi, muayenePlani, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
-import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani } from './kurallar.ts';
+import { AQL_DURDURULDU, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
+import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
 } from './kurallar.ts';
@@ -899,7 +899,8 @@ export async function muayenePlaniOner(db: Db, g: {
 // haritadadır (kuralsız adım bugünkü hesapta kalır, genel ayar plana etki etmez). N adımın işleyeceği adettir (önceki hurda düşülmüş,
 // çağıranın). Sıkılık parçanın lot geçmişinden; durdurulmuşta ve tablonun planı olmayan küçük lotta (N < 2) numune N'dir, numune N'yi
 // aşmaz. Yetki denetlemez.
-export interface NumuneAdedi { n: number; N: number; siddet: AqlSiddeti | typeof AQL_DURDURULDU; ayar: MuayeneAqlAyari; kaynak: AqlKaynagi }
+// 4376 a: basamaklar adımın paylarının (bölünmüş adım) numunesidir: plan her payı terminal gibi kendi adediyle lot sayar.
+export interface NumuneAdedi { n: number; N: number; siddet: AqlSiddeti | typeof AQL_DURDURULDU; ayar: MuayeneAqlAyari; kaynak: AqlKaynagi; basamaklar: NumuneBasamagi[] }
 export async function numuneAdetleri(
   db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; parcaNo: string; N: number; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
 ): Promise<Map<string, NumuneAdedi>> {
@@ -911,8 +912,7 @@ export async function numuneAdetleri(
   for (const a of kurallilar) {
     const N = Math.max(0, Math.floor(a.N));
     const siddet = lotSikiligi(lotlar, lotAnahtari(a.parcaNo, ''));
-    const plan = siddet === AQL_DURDURULDU ? null : muayenePlani(N, a.ayar, siddet);
-    sonuc.set(a.anahtar, { n: plan === null ? N : Math.min(plan.n, N), N, siddet, ayar: a.ayar, kaynak: a.kaynak });
+    sonuc.set(a.anahtar, { n: lotNumunesi(N, a.ayar, siddet), N, siddet, ayar: a.ayar, kaynak: a.kaynak, basamaklar: numuneBasamaklari(N, a.ayar, siddet) });
   }
   return sonuc;
 }

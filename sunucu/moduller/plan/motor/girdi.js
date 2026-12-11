@@ -495,9 +495,19 @@ function tmiAdimAdetleri(durum, st, D) {
   for (const [k, n] of Object.entries(a)) if (opOf[k]) y[opOf[k]] = n;
   return y;
 }
+/* 4376 a: basamaklar artan en az adetle [adet, numune | null]; bozuk ya da sırasız liste düşer (motor oranla sayar). */
+function numuneBasamaklari(l) {
+  if (!Array.isArray(l) || l.length === 0) return undefined;
+  const y = []; let once = -1;
+  for (const x of l) {
+    if (!Array.isArray(x) || x.length !== 2 || !Number.isInteger(x[0]) || x[0] <= once || !(x[1] === null || (Number.isInteger(x[1]) && x[1] >= 0))) return undefined;
+    y.push([x[0], x[1]]); once = x[0];
+  }
+  return y;
+}
 /* 4367: AQL lot kuralı olan kalite adımının numunesi (Kalite Merkezi; sunucu ek.numuneAdetleri, "emir no|OP" -> { n, N, siddet, seviye,
-   kr, mj, mn }). D.opNumune işlem kimliğiyle: motor süreyi numune başına sayar (oran n / N adedin her parçasına uygulanır, engine.js
-   sureAdedi), Kokpit numuneyi ve sıkılığı gösterir. Sayısı bozuk satır yazılmaz; okunamayan (null) alana dokunulmaz, kuralı kalkan adım düşer. */
+   kr, mj, mn, basamaklar }). D.opNumune işlem kimliğiyle: motor süreyi numune başına sayar (lot olan adet tablodan, devir partisi oranla;
+   engine.js numuneAdedi), Kokpit numuneyi ve sıkılığı gösterir. Sayısı bozuk satır yazılmaz; okunamayan (null) alana dokunulmaz, kuralı kalkan adım düşer. */
 function tmiNumuneler(ek, st, D) {
   const a = ek && ek.numuneAdetleri && typeof ek.numuneAdetleri === 'object' ? ek.numuneAdetleri : null; if (!a) return undefined;
   const opOf = tmiIslemler(st, D); const y = {};
@@ -505,6 +515,7 @@ function tmiNumuneler(ek, st, D) {
     if (!opOf[k] || !x || typeof x.n !== 'number' || typeof x.N !== 'number' || !isFinite(x.n) || !(x.N > 0)) continue;
     const r = { n: x.n, N: x.N };
     for (const f of ['siddet', 'seviye', 'kr', 'mj', 'mn', 'kaynak']) if (typeof x[f] === 'string') r[f] = x[f];
+    const b = numuneBasamaklari(x.basamaklar); if (b) r.basamaklar = b;
     y[opOf[k]] = r;
   }
   return y;
