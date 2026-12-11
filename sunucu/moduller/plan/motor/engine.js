@@ -369,8 +369,10 @@ function compile(st){olcekKur(st.w);
     j.buf=st.w.tampon?(+st.w.tamponZ||0)*Math.sqrt(v):0;j.dueB=j.due==null?null:j.due-j.buf;}
   const succ={};for(const o of ops)for(const [p,t] of o.pr)(succ[p]=succ[p]||[]).push([o.id,t]);
   /* 3282 1c: geriye planlama. Yönü geri olan emir (emrin yönü, yoksa planınki) en geç başlamasından önce başlamaz: termin - geri tamponu -
-     emrin kritik yolu. Kritik yol adımların en kısa aday süresiyle (ayar + işleme) en uzun öncül zinciridir; tezgâh süresi fabrikanın çalışma
-     saatinde geriye, fason süresi takvim saatiyle sayılır (işlemin kendi günü: dış kontrol, firmasız fason, 4366 bekleme; yoksa hattın süresi). Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
+     emrin kritik yolu. 4374 a: her adımın en geç başlaması emrin içindeki ardıllarının en geç başlamasından (ardılı yoksa termin - tampon)
+     geriye kurulur; adım süresi en kısa aday süresidir (ayar + işleme). Tezgâh adımı fabrikanın çalışma saatinde geriye, tezgâhsız adım
+     takvim saatiyle sayılır (işlemin kendi günü: dış kontrol, firmasız fason, 4366 bekleme; yoksa hattın süresi); emrinki en küçüğüdür.
+     Bekleme ortadaysa sondaymış gibi düşülmez: ardındaki tezgâh adımı vardiya dışına kaymaz. Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
      En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da elle kilitli adımı olan emir
      geciktirilmez: kalan adımları yarım işi bekletir; plan bunu söyler (4363). Dondurulmuş bölgede adımı olan emir de öyledir (248 a, 2529 a):
      kayıtlı planı çözen hesabın verdiği st.donukEmir ya da bölgenin geçici kilidi (dengeKilit); kişinin yön isteği (kilitsiz satır) geçici
@@ -381,12 +383,11 @@ function compile(st){olcekKur(st.w);
     if(j.ops.some(o=>(st.gercek||{})[o.id]||(L[o.id]&&!L[o.id].gecici))){j.geriAtlandi='kilit';continue;}
     if(j.ops.some(o=>L[o.id]&&L[o.id].yerinde))continue;
     if((st.donukEmir&&st.donukEmir[jid])||j.ops.some(o=>L[o.id]&&L[o.id].gecici&&!L[o.id].yerinde)){j.geriAtlandi='donuk';continue;}
-    const sure={},yol=o=>{if(sure[o.id])return sure[o.id];sure[o.id]=[0,0];const m=o.c.filter(c=>!c.fas);
-      const c0=o.c[0]||{m:'@'},w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:(+c0.gun||+((FS[c0.m.slice(1)]||{}).sureGun||0))*24;
-      let bw=0,bf=0;for(const [p] of o.pr){const q=byId[p];if(q&&q.job===jid){const [a,b]=yol(q);if(a+b>bw+bf){bw=a;bf=b;}}}
-      return sure[o.id]=[bw+w,bf+f];};
-    let kw=0,kf=0;for(const o of j.ops){const [a,b]=yol(o);if(a+b>kw+kf){kw=a;kf=b;}}
-    const enGec=geriAdv(gen,j.due-geriT-kf,kw);j.enGec=isFinite(enGec)?enGec:null;
+    const LS={},son=j.due-geriT,ls=o=>{if(LS[o.id]!=null)return LS[o.id];LS[o.id]=son;const m=o.c.filter(c=>!c.fas);
+      let lf=son;for(const [s] of succ[o.id]||[]){const q=byId[s];if(q&&q.job===jid)lf=Math.min(lf,ls(q));}
+      const c0=o.c[0]||{m:'@'};
+      return LS[o.id]=m.length?geriAdv(gen,lf,Math.min(...m.map(c=>c.su+c.run))):lf-(+c0.gun||+((FS[c0.m.slice(1)]||{}).sureGun||0))*24;};
+    let enGec=Infinity;for(const o of j.ops)enGec=Math.min(enGec,ls(o));j.enGec=isFinite(enGec)?enGec:null;
     if(j.enGec!=null&&j.enGec>=st.now)j.rel=j.rel!=null?Math.max(j.rel,j.enGec):j.enGec;else j.geriSigmadi=true;}
   // malzeme
   const mat=matAlloc(st,jobs);

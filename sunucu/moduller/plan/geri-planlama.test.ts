@@ -144,6 +144,74 @@ describe('3282 1c: en geç başlamanın hesabı', () => {
   });
 });
 
+// 4374 a: en geç başlama adım adım geriye kurulur: tezgâh adımı çalışma saatinde, tezgâhsız adım (bekleme, fason) takvim saatiyle, her biri
+// kendi ardılının en geç başlamasından. Bekleme ya da fason ortadaysa sondaymış gibi düşülmez (RAPOR B1: son adım pazartesiye kayıyordu).
+describe('4374: en geç başlama adım adım geriye', () => {
+  const sure = (k: string, tezgah: string, cevrim: number, ek: Kayit = {}) => ({ k, ad: 'OP ' + k, tezgahlar: [{ id: tezgah, cevrim, ayar: 0 }], ...ek });
+  const fason = (k: string, gun: number, ek: Kayit = {}) => ({ k, ad: 'Fason ' + k, fason: '~belirsiz', fasonGun: gun, tezgahlar: [], ...ek });
+  const yer = (p: Plan, id: string) => p.ops[id]!;
+  // Cuma 16.01 23:59; son adım cuma 14:00-16:00'ya sığar.
+  const TERMIN = '2026-01-16 23:59', TERMIN_SA = 11 * 24 + 23 + 59 / 60;
+  const uc = (orta: Kayit) => [sure('10', 'T1', 60, orta['bekleme'] != null ? { bekleme: orta['bekleme'] } : {}), ...(orta['fason'] != null ? [fason('15', orta['fason'] as number, { bag: [['10', 'b']] })] : []),
+    sure('20', 'T2', 60, { bag: [[orta['fason'] != null ? '15' : '10', 'b']] })];
+  const coz1 = (m: Ic, rota: Kayit[], termin = TERMIN) => coz(m, durum(m, [{ id: 'S1', urun: 'R', adet: 2, termin }], { yon: 'geri' }, {}, { urunler: [{ id: 'R', rota }] })).p;
+
+  test('ortadaki 60 saat bekleme: ilk adım salı 14:00, son adım cuma, termine yetişir', () => {
+    const p = coz1(motor(), uc({ bekleme: 60 }));
+    assert.equal(ilk(p, 'S1'), 8 * 24 + 14);
+    assert.equal(yer(p, 'S1.20').S, 11 * 24 + 8);
+    assert.ok(son(p, 'S1') <= TERMIN_SA, `bitiş ${son(p, 'S1')}`);
+  });
+
+  test('ortadaki firmasız fason 2,5 gün: aynı', () => {
+    const p = coz1(motor(), uc({ fason: 2.5 }));
+    assert.equal(ilk(p, 'S1'), 8 * 24 + 14);
+    assert.ok(son(p, 'S1') <= TERMIN_SA, `bitiş ${son(p, 'S1')}`);
+  });
+
+  test('ortadaki 20 saat bekleme: gereksiz erken başlamaz (perşembe 14:00, son adım cuma 12:00-14:00)', () => {
+    const p = coz1(motor(), uc({ bekleme: 20 }));
+    assert.equal(ilk(p, 'S1'), 10 * 24 + 14);
+    assert.equal(son(p, 'S1'), 11 * 24 + 14);
+  });
+
+  test('baştaki fason hafta sonunu takvim saatiyle sayar: tezgâh adımı pazartesi 10:00, fason cumartesi 10:00', () => {
+    // Termin pazartesi 19.01 12:00; tezgâh adımı 2 sa: pazartesi 10:00. Fason 2 gün takvimle: cumartesi 10:00 (eskisi cuma 14:00).
+    const p = coz1(motor(), [fason('05', 2), sure('10', 'T1', 60, { bag: [['05', 'b']] })], '2026-01-19 12:00');
+    assert.equal(ilk(p, 'S1'), 12 * 24 + 10);
+    assert.equal(yer(p, 'S1.10').S, 14 * 24 + 10);
+    assert.equal(son(p, 'S1'), 14 * 24 + 12);
+  });
+
+  test('dallanan rota: beklemeli kısa kol uzun tezgâh kolundan önce başlatır; kritik kol tam hesapla seçilir', () => {
+    // A 2 sa -> 60 sa bekleme -> C; B 10 sa (T2) -> C; C 2 sa. C cuma 14:00; A kolu salı 14:00, B kolu perşembe 12:00: emir salı 14:00.
+    const rota = [sure('A', 'T1', 60, { bekleme: 60 }), sure('B', 'T2', 300), sure('C', 'T1', 60, { bag: [['A', 'b'], ['B', 'b']] })];
+    const p = coz1(motor(), rota);
+    assert.equal(ilk(p, 'S1'), 8 * 24 + 14);
+    assert.equal(yer(p, 'S1.A').S, 8 * 24 + 14);
+    assert.ok(son(p, 'S1') <= TERMIN_SA, `bitiş ${son(p, 'S1')}`);
+  });
+
+  test('bölünmüş adım: her pay kendi süresiyle geriye sayılır, bekleme bütün paylardan sonra', () => {
+    // OP10 2 adet iki tezgâha elle bölünür (pay 1 sa); bekleme 60 sa; OP20 cuma 14:00. Bekleme çarşamba 02:00, paylar salı 15:00.
+    const m = motor();
+    const rota = [{ ...sure('10', 'T1', 60, { bekleme: 60 }), tezgahlar: [{ id: 'T1', cevrim: 60, ayar: 0 }, { id: 'T3', cevrim: 60, ayar: 0 }] }, sure('20', 'T2', 60, { bag: [['10', 'b']] })];
+    const st = durum(m, [{ id: 'S1', urun: 'R', adet: 2, termin: TERMIN }], { yon: 'geri' }, { elleBol: { 'S1.10': [{ adet: 1, m: 'T1' }, { adet: 1, m: 'T3' }] } }, { urunler: [{ id: 'R', rota }] });
+    const { p } = coz(m, st);
+    assert.deepEqual([yer(p, 'S1.10').S, yer(p, 'S1.10~2').S], [8 * 24 + 15, 8 * 24 + 15]);
+    assert.ok(yer(p, 'S1.b10').S >= Math.max(yer(p, 'S1.10').C, yer(p, 'S1.10~2').C) - 1e-9);
+    assert.ok(son(p, 'S1') <= TERMIN_SA, `bitiş ${son(p, 'S1')}`);
+  });
+
+  test('döngülü (ters sıralı) bağ hesabı kilitlemez: en geç başlama sayı ya da boş, plan döner', () => {
+    const m = motor();
+    const rota = [sure('10', 'T1', 60, { bag: [['20', 'b']] }), sure('20', 'T2', 60, { bag: [['10', 'b']] })];
+    const p = coz1(m, rota) as Plan & { cx?: { jobs: Record<string, { enGec: number | null }> } };
+    const enGec = p.cx?.jobs['S1']?.enGec;
+    assert.ok(enGec === null || (typeof enGec === 'number' && Number.isFinite(enGec)), String(enGec));
+  });
+});
+
 describe('3282 1c: başlamış ya da kilitli emir', () => {
   test('ilk adımı başlamış emrin kalan adımı geri yönde de bekletilmez', () => {
     const m = motor();
