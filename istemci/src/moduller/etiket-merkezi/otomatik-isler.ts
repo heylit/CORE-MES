@@ -44,8 +44,11 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
   },
   // 4404: istasyona yolda açılan her teslim malzeme etiketidir; yazıcı yoksa ya da hata verirse Basılacaklar'da kalır.
   {
-    anahtar: 'teslim', olay: 'İstasyona teslim açılınca', tur: 'teslim', kopya: 'Teslim başına 1', basilacaklar: true, tekDokunus: 'evet',
-    ekranlar: [{ ad: 'Üretim Terminali · Çıkan sepet', yol: '/arkon' }, { ad: 'Okut · Elimdekiler sepeti', yol: '/stok' }],
+    anahtar: 'teslim', olay: 'Teslim açılınca ya da parça çekilince', tur: 'teslim', kopya: 'Teslim başına 1', basilacaklar: true, tekDokunus: 'evet',
+    ekranlar: [
+      { ad: 'Üretim Terminali · Çıkan sepet', yol: '/arkon' }, { ad: 'Okut · Elimdekiler sepeti, Teslim et', yol: '/stok' },
+      { ad: 'Stok · Hazırlık (teslim)', yol: '/stok/hazirlik' }, { ad: 'Malzeme · Teslim et', yol: '/stok' },
+    ],
   },
   {
     anahtar: 'kalite-durum', olay: 'Kalite kararı verilince', tur: 'kalite-durum', kopya: '1', basilacaklar: true, tekDokunus: 'basilacaklarda',

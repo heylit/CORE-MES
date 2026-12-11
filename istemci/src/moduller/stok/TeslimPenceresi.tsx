@@ -17,6 +17,7 @@ import { KartaDonusturPenceresi, kartsizBilgisi, type KartsizBilgi } from './Kar
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adim, binde, bindenMetin, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
 import './teslim-penceresi.css';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 // Teslim penceresi (3187 a, 3191 a): öneri hazır gelir, lot okutularak ya da dokunarak onaylanır, istek birden çok lottan gönderilir.
 // İki düzen aynı planı gösterir: Öneri kartları (az okuma) ve Hızlı liste (bütün lotlar); seçilen düzen cihazda hatırlanır.
@@ -46,6 +47,7 @@ interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; 
 function useTeslim(istek: MalzemeIstegi) {
   const istemci = useQueryClient();
   const basim = useAcilanKartBasimi();
+  const etiketle = useTeslimEtiketi();
   const istenen = binde(istek.miktar);
   const [secilenSira, setSira] = useState<LotSirasi | null>(null);
   const l = useQuery({
@@ -144,6 +146,8 @@ function useTeslim(istek: MalzemeIstegi) {
         })),
       };
       const c = await korumaliPost<TeslimCevabi>(`/stok/malzeme-istekleri/${String(istek.id)}/lotlarla-gonder`, govde);
+      // 4404: depo teslimi de malzeme etiketidir (DEPO -> OP); her parça (lot) ayrı teslim, ayrı etiket.
+      etiketle(cevaptakiTeslimler(c));
       // Malzemeyle giden kartlar: emrin o lotlardaki açık kartları (bu teslimle açılanlar dahil). Okunamazsa teslim yine geçerlidir.
       const acik = istek.uretimEmriId === null ? [] : await api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(istek.uretimEmriId)}/refakat-partileri`)
         .then((r) => r.partiler.filter((p) => p.durum === 'acik' && p.birlestigi === null && dolu.some((s) => s.lot.partiId === p.partiId))).catch(() => []);

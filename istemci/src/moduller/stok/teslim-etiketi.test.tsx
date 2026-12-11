@@ -6,7 +6,7 @@ import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim, TeslimKutus
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { json, sunucuKur } from './test-ortak.tsx';
-import { CikanSepet } from './disari.ts';
+import { CikanSepet, IstasyonSepetleri } from './disari.ts';
 import { basilanTeslimleriSifirla } from './teslim-etiketi.tsx';
 
 // 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" teslimi açar ve teslimin malzeme etiketini bu cihazın varsayılan yazıcısına bir kez
@@ -132,5 +132,40 @@ describe('4404 Etiket bas ve teslim et', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ hedef: { istasyonId: 5 } }));
     fireEvent.change(yer, { target: { value: 'k:70' } });
     expect(screen.getByText(/Rota dışı yer/)).toBeTruthy();
+  });
+});
+
+// 4404 (plan 8 "Çekme"): teslim edilmeden önceki istasyondan çekilen parçanın etiketi alanın cihazında basılır; yazıcı yoksa çekmenin
+// kendi iletisi kalır (kapanan teslim Basılacaklar'a düşmez).
+describe('4404 çekmede malzeme etiketi', () => {
+  const ONCEKI = { ...SATIR, miktar: '5.000', kaynak: { id: 1, kod: 'T1', ad: 'Torna 1' }, sonraki: { istasyonId: 2, kod: 'F2', ad: 'Freze 2', opNo: 20 } };
+  const CEKILEN: Teslim = { ...TESLIM, id: 130, no: 'TS-000130', durum: 'teslim', alinan: '5.000', kaynak: uc(20, 'IST-1', 'Torna 1', 1), hedef: uc(21, 'IST-2', 'Freze 2', 2) };
+  function cek(kullanici: Kullanici) {
+    const istekler = sunucuKur(kullanici, {
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...SEPET, gelen: { bekleyen: [ONCEKI], yolda: [] }, cikan: [] }),
+      'GET /stok/statuler': () => json(200, { statuler: [] }),
+      'POST /stok/teslim-kutusu/sepet/cek': () => json(200, { teslim: CEKILEN }),
+      [BAS]: () => json(200, { baskiId: 2, sonuc: 'gonderildi', ileti: null }),
+    });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><IstasyonSepetleri istasyonId={2} uretimEmriId={30} /></BildirimSaglayici></QueryClientProvider>);
+    return istekler;
+  }
+
+  it('yazıcı varsa çekilen teslimin etiketi alanın cihazında bir kez basılır', async () => {
+    yazicisiVar();
+    const istekler = cek(BASAN);
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/oturum')).toBe(true));
+    fireEvent.click(await within(await screen.findByRole('list', { name: 'Gelen' })).findByRole('button', { name: 'Teslim al, 5' }));
+    expect(await screen.findByText('Teslim alındı; malzeme istasyonunuza geçti. Etiket basıldı · TS-000130')).toBeTruthy();
+    await waitFor(() => expect(basimlar(istekler).map((i) => i.govde)).toMatchObject([{ kayit: { tur: 'teslim', idler: [130] } }]));
+  });
+
+  it('yazıcı yoksa çekme yine yazılır, baskı gitmez, Basılacaklar denmez', async () => {
+    const istekler = cek(BASAN);
+    fireEvent.click(await within(await screen.findByRole('list', { name: 'Gelen' })).findByRole('button', { name: 'Teslim al, 5' }));
+    expect(await screen.findByText('Teslim alındı; malzeme istasyonunuza geçti.')).toBeTruthy();
+    expect(screen.queryByText(/Basılacaklar/)).toBeNull();
+    expect(basimlar(istekler)).toHaveLength(0);
   });
 });

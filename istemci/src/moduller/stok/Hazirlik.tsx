@@ -24,6 +24,7 @@ import { useStatuAdi } from './statu.ts';
 import { DENETIM_BASI, lotSonucu, okutmaEngeli, toplamaOkutmasi, type Denetim, type ToplamaDenetimi } from './toplama-okutmasi.ts';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
+import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 // Hazırlık: üretimden gelen malzeme istekleri ile toplama listeleri tek ekranda. Depocu istekleri seçip bir liste açar; liste
 // en eski girişli gözlerden raf sırasıyla toplanır ve toplanan teslim yerine taşınır. Tek istek listesiz de teslim edilebilir.
@@ -249,8 +250,13 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
   const s = useKaynakSatiri(istek.malzemeId, konum, satir);
   const kartiSoyle = useKartBildirimi();
   const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
-  const gonderKomutu = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g).then((c) => { acilan.current = c.acilanKartlar; return c; }),
-    `${istek.no} için teslim gönderildi; istasyon alınca kapanır.`,
+  const etiketle = useTeslimEtiketi();
+  const gonderKomutu = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g).then((c) => {
+    acilan.current = c.acilanKartlar;
+    etiketle(cevaptakiTeslimler(c), { on: `${istek.no} için teslim gönderildi.` });
+    return c;
+  }),
+    null,
     () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId, acilanKartlar: acilan.current }).finally(kapat); });
   const gonder = (o: FormEvent) => {
     o.preventDefault();
