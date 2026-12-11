@@ -38,7 +38,7 @@ import {
 import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from '../ortak-dosyalar/disari.ts';
 import {
   talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinProjeleri, emirNolari, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
-  bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap, uretimEmriOzeti, UST_KAYIT_ISLEM,
+  bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap, uretimEmriOzeti, UST_KAYIT_ISLEM, ustKayitAtalari,
 } from '../uretim-emirleri/disari.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
@@ -1217,12 +1217,14 @@ async function planOnTalepleri(db: Db) {
 }
 // 3175: emrin ihtiyaç tablosunun satın alma sütunu. Emre bağlı talep kalemleri (2893 D2 okuması) ve bu emri anan plan ön talebi;
 // fiyat ve tedarikçi yok. Yetki denetlemez; çağıran satın alma ya da açık sipariş okumasını denetler.
+// 4391: partide üst kayıt atasına (dağıtımdan önce) bağlanmış talep ve sipariş kalemi de okunur; yalnız görünüm, kalem bölünmez.
 export async function emrinSatinAlmaDurumlari(db: Db, uretimEmriId: number, emirNo: string): Promise<Map<number, EmirSatinAlmaDurumu>> {
-  const kalemler = await s.emirTedarikDurumlariOku(db, [uretimEmriId], []);
+  const emirler = [uretimEmriId, ...((await ustKayitAtalari(db, [uretimEmriId])).get(uretimEmriId) ?? [])];
+  const kalemler = await s.emirTedarikDurumlariOku(db, emirler, []);
   // 4216 A: kırılımı olan satırda emrin payı kalmadıysa (açık talep ya da sipariş karşıladı) emir ön talepte sayılmaz.
   const onTalep = (await planOnTalepleri(db)).adaylar
     .filter((a) => (a.dagilim.length > 0 ? a.dagilim.some((d) => d.emirId === uretimEmriId) : a.emirler.includes(emirNo))).map((a) => a.malzemeNo);
-  return emirSatinAlmaDurumlari(kalemler.filter((k) => k.uretimEmriId === uretimEmriId), onTalep);
+  return emirSatinAlmaDurumlari(kalemler.filter((k) => k.uretimEmriId !== null && emirler.includes(k.uretimEmriId)), onTalep);
 }
 // Yalnız açık fason adım ya da gösterilen plan ihtiyacı yoksayılır. Fasonda ikinci kez yoksaymak ilk kararı bozmaz; planda karar o anki
 // kalanla yenilenir.

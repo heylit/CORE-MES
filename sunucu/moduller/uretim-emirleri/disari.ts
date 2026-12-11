@@ -22,7 +22,7 @@ import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTak
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, ustKayitAtalariGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir,
 } from './sorgular.ts';
 import type {
@@ -134,6 +134,13 @@ export const emrinSonAni = (db: Db, emirId: number): Promise<string | null> => e
 export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './kurallar.ts';
 // 4391: üst kayda iş yaratan bağ kuran modül (satın alma talebi, stok elle rezervi) aynı iletiyle 409 verir.
 export { UST_KAYIT_ISLEM } from './kurallar.ts';
+// 4391: partinin üst kayıt ataları (yakından uzağa); satın alma emrin tedarik görünümünde atanın kalemlerini de okur. Atasız emir haritada
+// boş dizidir. Yetki denetlemez.
+export async function ustKayitAtalari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {
+  const sonuc = new Map<number, number[]>(emirIdleri.map((id) => [id, []]));
+  for (const r of await ustKayitAtalariGetir(db, [...new Set(emirIdleri)])) sonuc.get(r.emirId)?.push(r.ataId);
+  return sonuc;
+}
 // 3760: SmartES iş emri hareketi CORE komutundan geçer (aynı kurallar, aynı defter); an SmartES'teki zamandır. Terminal yetkisi ve başlatma
 // kartı istenmez (kart kuralı terminal içindir), SmartES engeli kalkar. Kişi, SmartES kullanıcısının eşlendiği kişidir. Tekillik çağıranın
 // hareket izindedir (satır kimliği ve sıra); komut reddedilirse ret aynen döner.

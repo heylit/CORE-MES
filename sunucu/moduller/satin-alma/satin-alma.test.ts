@@ -836,6 +836,20 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([yeniden.uretimEmriId, yeniden.baslik], [onceden, 'Dağıtımdan sonra']);
   });
 
+  test('4391 madde 3: partinin satın alma durumu üst kayda (dağıtımdan önce) bağlanmış talebi de gösterir; ilgisiz emir göstermez, kalem yeniden yazılmaz', async () => {
+    const ana = await emirAc(), ilgisiz = await emirAc();
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ uretimEmriId: ana })));
+    const parti = await emirAc();
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [ana]);
+    const no = (await ortam!.sahip.tek<{ n: number }>('SELECT malzeme_no AS n FROM satin_alma_katalog WHERE id = $1', [KATALOG]))!.n;
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1, malzeme_no = $3 WHERE id = $2', [ana, parti, no]);
+    const durum = async (id: number) => (await vt().tx((db) => servis.emrinSatinAlmaDurumlari(db, id, 'ORN-UE')).then((m) => m.get(no)));
+    assert.deepEqual([(await durum(parti))?.asama, (await durum(parti))?.no], ['talep', t.no], 'partide üst kaydın talebi');
+    assert.equal(await durum(ilgisiz), undefined, 'ilgisiz emirde yok');
+    assert.deepEqual((await vt().tx((db) => emirTedarikDurumlari(db, [parti], []))).filter((x) => x.talepNo === t.no), [], 'ortak tedarik okuması (kilit) atayı okumaz');
+    assert.equal((await ortam!.sahip.tek<{ e: number }>('SELECT uretim_emri_id AS e FROM satin_alma_talep WHERE id = $1', [t.id]))!.e, ana, 'bağ yeniden yazılmaz');
+  });
+
   test('talep üretim emri: hızlı açma emri taşır, kapalı emri reddeder; açık emir listesi yalnız açık emirleri verir', async () => {
     const acik = await emirAc(), kapali = await emirAc('iptal');
     const g = (uretimEmriId: number | null) => ({ id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }] });
