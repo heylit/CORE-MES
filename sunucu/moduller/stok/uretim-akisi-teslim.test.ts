@@ -720,6 +720,7 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
       method: 'POST', url: `/api/stok/hareketler/${String(hareketId)}/baska-yere`, headers: { cookie: cerezler.get(kim) ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik },
       payload: { kaynakKimligi: randomUUID(), ...g },
     }).then((c) => ({ durum: c.statusCode, govde: (c.body ? c.json() : undefined) as TeslimCevabi & Hata & { kod?: string } }));
+  const sayi = async (sql: string, p: unknown[]) => (await o().vt.tek<{ n: number }>(sql, p))!.n;
   const hareketi = async (teslimId: number) => (await o().vt.tek<{ id: number }>('SELECT hareket_id::int AS id FROM stok_teslim WHERE id = $1', [teslimId]))!.id;
   const teslimDurumu = async (teslimId: number) => (await o().vt.tek<{ durum: string }>('SELECT durum FROM stok_teslim WHERE id = $1', [teslimId]))!.durum;
   const yerdeki = async (x: Awaited<ReturnType<typeof emirKur>>, konumId: number) => Number((await o().vt.tek<{ m: string | null }>(
@@ -771,6 +772,24 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${String(y.hareketId)}/geri-al`, { aciklama: null })).durum, 200);
     const iptal = await baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.b } });
     assert.deepEqual([iptal.durum, iptal.govde.mesaj], [409, BASKA_YERE_KAPALI]);
+  });
+
+  test('4401 D3 Risk k4: aynı taşıma aynı anda iki kez başka yere: biri yazar, öteki 409; tek geri alma, tek yeni teslim, bakiye bir kez', async () => {
+    const x = await emirKur();
+    const y = await yanlisYere(x);
+    const ara2 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, $1, 'ara_alan', 'ORN ara alan 3' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-ARA3-${String(x.e)}`, x.ka]))!.id;
+    const [a, b] = await Promise.all([
+      baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.b } }),
+      baskaYere('yonetici', y.hareketId, { hedef: { konumId: ara2 }, gerekce: 'ORN ikinci yer' }),
+    ]);
+    const durumlar = [a, b].map((c) => c.durum).sort();
+    assert.deepEqual(durumlar, [200, 409], JSON.stringify([a.govde, b.govde]));
+    assert.equal([a, b].find((c) => c.durum === 409)!.govde.mesaj, BASKA_YERE_KAPALI);
+    assert.equal(await sayi('SELECT count(*)::int AS n FROM stok_hareketi WHERE geri_alinan_id = $1', [y.hareketId]), 1, 'tek geri alma');
+    assert.equal(await sayi("SELECT count(*)::int AS n FROM stok_teslim WHERE uretim_emri_id = $1 AND durum = 'teslim' AND id <> $2", [x.e, y.teslimId]), 1, 'tek yeni teslim');
+    const yeni = [a, b].find((c) => c.durum === 200)!.govde.teslim.hedef.konumId;
+    assert.deepEqual([await yerdeki(x, x.ara), await yerdeki(x, yeni), await yerdeki(x, x.ka)], [0, 1.2, 4.8], 'parça bir kez taşındı');
   });
 
   test('4401 D3 yetki: stok.geri-al yoksa 403 (uç), stok.istek yoksa 403 (servis); ikisi de bir şey yazmaz', async () => {

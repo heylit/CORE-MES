@@ -1372,7 +1372,6 @@ export async function akisTeslimiBaskaYere(db: Db, k: Kullanici, hareketId: numb
   if (!islemVarMi(k, 'stok.istek')) throw yetkiYok('Akıştan gönderme yetkiniz yok; başka yere taşınamaz.');
   const t = await hareketinAkisTeslimi(db, hareketId);
   if (t === null) throw cakisma(BASKA_YERE_AKIS_DEGIL);
-  if (t.durum !== 'teslim') throw cakisma(BASKA_YERE_KAPALI);
   const h = await sorgular.hareketBul(db, hareketId);
   if (!h) throw bulunamadi('Hareket bulunamadı.');
   const hedef = await yerCoz(db, k, g.hedef, 'hedef', false, await kapsamOku(db, k.id));
@@ -1381,6 +1380,8 @@ export async function akisTeslimiBaskaYere(db: Db, k: Kullanici, hareketId: numb
   // Risk k4: üç konumun satırı işlem başında tek sırayla kilitlenir; geri alma ve yeni teslim aynı satırları yeniden ister.
   const kalite = h.hedefKaliteDurumu ?? 'serbest';
   await siraliKilitle(db, ...[t.kaynakKonumId, t.hedefKonumId, hedef].map((konumId) => ({ malzemeId: h.malzemeId, konumId, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite })));
+  // Durum kilitten sonra okunur: aynı taşımayı aynı anda taşıyan ikinci istek ilkinin geri almasını görür.
+  if ((await hareketinAkisTeslimi(db, hareketId))?.durum !== 'teslim') throw cakisma(BASKA_YERE_KAPALI);
   await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, true);
   return teslimGonder(db, k, {
     malzemeId: h.malzemeId, miktar: h.miktar, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite, kaynak: { konumId: t.kaynakKonumId }, hedef: g.hedef,

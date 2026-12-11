@@ -121,7 +121,7 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
     return (
       <span className="tc-ua-yer-onay" role="group" aria-label={ozet} onClick={durdur} onKeyDown={durdur}>
         <span className="tc-ua-yer-ozet">{ozet}</span>
-        <small className="tc-ua-yer-hal">Son taşıma geri alınır, parçanın tamamı bu yere gider; ikisi tek işlemdir.</small>
+        <small className="tc-ua-yer-not">Son taşıma geri alınır, parçanın tamamı bu yere gider; ikisi tek işlemdir.</small>
         {gerekceli && (
           <Girdi etiket="Gerekçe (rota dışı)" value={gerekce} maxLength={200} hata={gerekceHatasi} disabled={gonderiliyor}
             onChange={(o) => { setGerekce(o.target.value); }} />

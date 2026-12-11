@@ -63,6 +63,8 @@
 .tc-ua-yer-hal { display: block; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 /* 4401 Arayüz bicim-1: özet tablo hücresinin nowrap'ini almaz, sarar (yatay kaymada kenarda kırpılmasın). */
 .tc-ua-yer-ozet { font-size: var(--yazi-m); font-weight: 600; white-space: normal; overflow-wrap: break-word; }
+/* 4401 D3: onaydaki açıklama dar kartta sarar (hal yazısı gibi tek satır değil). */
+.tc-ua-yer-not { display: block; color: var(--muted); font-size: var(--yazi-s); white-space: normal; overflow-wrap: break-word; }
 .tc-ua-yer-bos { display: block; padding: var(--b-2) var(--b-3); color: var(--muted); }
 .tc-ua-eksik { color: var(--muted); font-style: italic; }
 .tc-ua-yer-onay { display: flex; flex-direction: column; align-items: stretch; gap: var(--b-2); min-width: 0; }
