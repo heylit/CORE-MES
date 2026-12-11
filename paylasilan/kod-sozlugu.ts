@@ -5,14 +5,16 @@ import { cm1Coz, kimlikKodu } from './etiket-kodu.ts';
 
 // Raf etiketi rafın kendisini gösterir (#116); stok yeri göz olduğundan raf kodu konum kodu değildir, öneki ayrıdır.
 // Refakat partisi (emir + depodan verilen lot) kendi kartını taşır; kart emri değil partiyi gösterdiği için öneki emirden ayrıdır.
+// Teslim (4404) bir istasyondan ötekine giden kasanın malzeme etiketidir; kimlik teslim kaydının kendisidir, belge no (TS-000124) elle yazılır.
 // Komut (1909, 1912) bir kayıt göstermez: ekrandaki düğmenin barkodudur (komut kartı). Kaydı sahibi modül değil, okutulan ekran yorumlar.
-export const KOD_ONEKI = { konum: 'LOC', malzeme: 'MLZ', lot: 'LOT', 'uretim-emri': 'UE', raf: 'RAF', 'refakat-partisi': 'RP', komut: 'CMD' } as const;
+export const KOD_ONEKI = { konum: 'LOC', malzeme: 'MLZ', lot: 'LOT', 'uretim-emri': 'UE', raf: 'RAF', 'refakat-partisi': 'RP', teslim: 'TS', komut: 'CMD' } as const;
 
 // uretim-emri iki biçimde gelir: refakat kartı QR'ı kimliği (UE:4512), elle yazılan ya da eski etiket emir numarasını (UE-004512) taşır.
 export type KodTuru =
   | { tur: 'konum' | 'malzeme' | 'lot' | 'raf'; deger: string }
   | { tur: 'uretim-emri'; deger: string; bicim: 'kimlik' | 'no' }
   | { tur: 'refakat-partisi'; deger: string }
+  | { tur: 'teslim'; deger: string; bicim: 'kimlik' | 'no' }
   | { tur: 'komut'; komut: Komut }
   | { tur: 'bilinmiyor'; deger: string };
 
@@ -36,6 +38,8 @@ export const komutKodu = (k: Komut): string =>
 const KIMLIK = /^\d{1,9}$/;
 const EMIR_NO = /^UE-\d+$/;
 const LOT_NO = /^LT-\d+$/;
+// Yalnız rakam gövdeli belge no teslimdir: talimat kodu (TS-CNC) ya da parça no (TS-ORN-1) teslim sayılmaz.
+const TESLIM_NO = /^TS-\d+$/;
 
 // Fabrika ayarındaki el okuyucu ABD klavyesinin tuşlarına basar; Türkçe Q düzenli bilgisayarda ":" tuşu "Ş", "-" tuşu "*" yazar.
 // Okuyucu cihaz cihaz ayarlanmadan çalışsın diye geri çevrilir. Yalnız ham metin tanınmıyor ve çevrilen metin bilinen bir kod oluyorsa:
@@ -93,6 +97,8 @@ function cozumle(ham: string, hosgoru = true): KodTuru {
   if (onek === KOD_ONEKI.lot && govde !== '') return { tur: 'lot', deger: govde };
   if (onek === KOD_ONEKI.raf && govde !== '') return { tur: 'raf', deger: govde };
   if (onek === KOD_ONEKI['refakat-partisi'] && KIMLIK.test(govde)) return { tur: 'refakat-partisi', deger: govde };
+  if (onek === KOD_ONEKI.teslim && KIMLIK.test(govde)) return { tur: 'teslim', deger: govde, bicim: 'kimlik' };
+  if (onek === null && TESLIM_NO.test(govde)) return { tur: 'teslim', deger: govde, bicim: 'no' };
   if (onek === KOD_ONEKI.komut) { const k = komutCoz(govde); if (k) return { tur: 'komut', komut: k }; }
   if (onek === KOD_ONEKI['uretim-emri'] && KIMLIK.test(govde)) return { tur: 'uretim-emri', deger: govde, bicim: 'kimlik' };
   if ((onek === null || onek === KOD_ONEKI['uretim-emri']) && EMIR_NO.test(govde)) return { tur: 'uretim-emri', deger: govde, bicim: 'no' };

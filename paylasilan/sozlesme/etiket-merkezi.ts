@@ -12,10 +12,10 @@ export const DOSYA_UZANTILARI: Record<YaziciDili, string> = { zpl: 'zpl', pplb: 
 export const COZUNURLUKLER = [203, 300] as const;
 export type Cozunurluk = (typeof COZUNURLUKLER)[number];
 
-export const SABLON_TURLERI = ['konum', 'raf', 'malzeme', 'lot', 'refakat', 'istasyon', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'deneme'] as const;
+export const SABLON_TURLERI = ['konum', 'raf', 'malzeme', 'lot', 'refakat', 'istasyon', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'deneme'] as const;
 export type SablonTuru = (typeof SABLON_TURLERI)[number];
 export const SABLON_TURU_ADLARI: Record<SablonTuru, string> = {
-  konum: 'Yer', raf: 'Raf', malzeme: 'Malzeme kartı', lot: 'Lot', refakat: 'Refakat kartı', istasyon: 'Yer · teslim yeri', 'kalite-durum': 'Kalite durumu', 'hatali-parca': 'Hatalı parça', 'sevk-koli': 'Sevk kolisi', deneme: 'Yazıcı denemesi',
+  konum: 'Yer', raf: 'Raf', malzeme: 'Malzeme kartı', lot: 'Lot', refakat: 'Refakat kartı', istasyon: 'Yer · teslim yeri', 'kalite-durum': 'Kalite durumu', 'hatali-parca': 'Hatalı parça', 'sevk-koli': 'Sevk kolisi', teslim: 'Malzeme etiketi · teslim', deneme: 'Yazıcı denemesi',
 };
 
 export const EN_COK_ADET = 500;
