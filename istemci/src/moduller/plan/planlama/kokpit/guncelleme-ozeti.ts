@@ -21,10 +21,15 @@ const NEDEN_EN_COK = 2;
 
 // Bekleyen satırların istediği işler: '*' bütün işlerdir (sunucu planUygula). Yeni emirler sayılır, kalan emirlerin saati yeniden hesaplanır;
 // neden o emirleri isteyen satırların adıdır (en çok iki). Boş parça yazılmaz.
+// Bu basışta işlenecek yeni emirler: '*' bütün yeni emirleri işler, değilse yalnız bekleyen satırların istediklerini (sunucu planUygula).
+export function islenecekYeniler(liste: readonly BekleyenDegisiklik[], yeni: ReadonlySet<string>): Set<string> {
+  const isler = new Set(liste.flatMap((b) => b.isler));
+  return isler.has('*') ? new Set(yeni) : new Set([...yeni].filter((id) => isler.has(id)));
+}
 export function guncellemeOzeti(liste: readonly BekleyenDegisiklik[], yeni: ReadonlySet<string>): string {
   const isler = new Set(liste.flatMap((b) => b.isler));
   const hepsi = isler.has('*');
-  const yeniSay = hepsi ? yeni.size : [...yeni].filter((id) => isler.has(id)).length;
+  const yeniSay = islenecekYeniler(liste, yeni).size;
   const parca: string[] = yeniSay > 0 ? [`${String(yeniSay)} yeni emir yerleşecek`] : [];
   if (hepsi) return [...parca, BUTUN_ISLER].join(' · ');
   const oteki = new Set([...isler].filter((id) => !yeni.has(id)));

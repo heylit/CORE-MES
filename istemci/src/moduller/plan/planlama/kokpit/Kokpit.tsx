@@ -48,7 +48,7 @@ import { pencereDeposuKur } from './pencereDeposu.ts';
 import { HucrePaneli } from './HucrePaneli.tsx';
 import { ODAK_PAYI, Tahta, type CanliYer, type OkKipi } from './Tahta.tsx';
 import { GuncellemeSonucu } from './GuncellemeSonucu.tsx';
-import { guncellemeOzeti, yeniEmirSonucu, yeniEmirleri } from './guncelleme-ozeti.ts';
+import { guncellemeOzeti, islenecekYeniler, yeniEmirSonucu, yeniEmirleri } from './guncelleme-ozeti.ts';
 import { Liste } from './Liste.tsx';
 import { ListeDuzeni, satirBirincilIster } from './ListeDuzeni.tsx';
 import { adimMalzemeAnlari, emirMalzemeleri } from './malzeme.ts';
@@ -270,10 +270,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 3532 (Risk R1, R2): "Planı güncelle" ortak çalışmaya yazar. Basılırken model saklanır; başarı gelince sonuç çubuğu o modelle bugünkünü
   // karşılaştırır (Önce/sonra değil). Hata gelirse saklanan atılır.
   // Sonuç, güncellemenin yazdığı çalışma ilk geldiğinde bir kez dondurulur (Risk 3532 K1): çubuk açıkken gelen başka yazım sayılara girmez.
-  const guncelOnce = useRef<{ m: KokpitModeli; c: PlanlamaCalismasi } | null>(null);
-  const [guncelleme, setGuncelleme] = useState<{ once: KokpitModeli; c: PlanlamaCalismasi; sonra: KokpitModeli | null } | null>(null);
+  const guncelOnce = useRef<{ m: KokpitModeli; c: PlanlamaCalismasi; yeni: ReadonlySet<string> } | null>(null);
+  const [guncelleme, setGuncelleme] = useState<{ once: KokpitModeli; c: PlanlamaCalismasi; yeni: ReadonlySet<string>; sonra: KokpitModeli | null } | null>(null);
   const guncelleUyar = useCallback((ileti: string) => { guncelOnce.current = null; uyarYaz(ileti); }, [uyarYaz]);
-  const guncelleTamam = useCallback((ileti: string) => { const x = guncelOnce.current; guncelOnce.current = null; uyarYaz(ileti); if (x) setGuncelleme({ once: x.m, c: x.c, sonra: null }); }, [uyarYaz]);
+  const guncelleTamam = useCallback((ileti: string) => { const x = guncelOnce.current; guncelOnce.current = null; uyarYaz(ileti); if (x) setGuncelleme({ once: x.m, c: x.c, yeni: x.yeni, sonra: null }); }, [uyarYaz]);
   const bekleyenUygulayici = useBekleyenUygula(ortak, guncelleUyar, guncelleTamam);
   // Kişi kendi değişikliğine başlayınca (taslak) sonuç kapanır: Geri al artık başka adımı alırdı.
   useEffect(() => { if (taslakVar) setGuncelleme(null); }, [taslakVar]);
@@ -731,7 +731,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const disSatir = yuva.dis ?? null;
   const ortakBekleyen = useMemo(() => bekleyenDegisiklikleri(ortakCalisma, disSatir), [ortakCalisma, disSatir]);
   // 4402: Planı güncelle basılmadan neyi işleyeceğini söyler (yeni emirler, saati yeniden hesaplanacak emirler, '*').
-  const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniEmirleri(ortakCalisma?.plan ?? null, m.emirler))), [ortakBekleyen, ortakCalisma, m.emirler]);
+  const yeniKume = useMemo(() => yeniEmirleri(ortakCalisma?.plan ?? null, m.emirler), [ortakCalisma, m.emirler]);
+  const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
   // Taslakta uygulanan satır listeden düşer (3317 a, 2. adım); toplu düğme ortak çalışmanın bekleyenlerini sayar.
   const bekleyenDegisiklikler = useMemo(() => gorunumdeBekleyenler(ortakBekleyen, c), [ortakBekleyen, c]);
   const satirEtkisi = useSatirEtkisi({ c, taslak: yazabilir ? taslak : null, liste: bekleyenDegisiklikler });
@@ -763,7 +764,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   }, [m, gelen, gelenYanan]);
   useEffect(() => { if (guncelleme && guncelleme.sonra === null && c !== guncelleme.c) setGuncelleme({ ...guncelleme, sonra: m }); }, [guncelleme, c, m]);
   const guncellemeSonucu = useMemo(() => (guncelleme?.sonra ? guncellemeEtkisi(guncelleme.once, guncelleme.sonra) : null), [guncelleme]);
-  const yeniSonucu = useMemo(() => (guncelleme?.sonra ? yeniEmirSonucu(yeniEmirleri(guncelleme.c.plan, guncelleme.once.emirler), guncelleme.sonra) : null), [guncelleme]);
+  // Sonuç yalnız bu basışta işlenen yeni emirleri sayar; işlenmemiş eski plansız emir yerleşemedi sayılmaz.
+  const yeniSonucu = useMemo(() => (guncelleme?.sonra ? yeniEmirSonucu(guncelleme.yeni, guncelleme.sonra) : null), [guncelleme]);
   // Hayalet yalnız bu güncellemenin kaydırdığı işlerde.
   const eskiYer = useMemo((): Record<string, CanliYer> | null => {
     if (!guncelleme || !guncellemeSonucu) return null;
@@ -1006,7 +1008,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     const guncelle = bekleyenUygulayici;
     return (
       <>
-        <button type="button" role="menuitem" disabled={!guncelle || guncelle.suruyor} onClick={() => { kapat(); if (guncelle) { guncelOnce.current = { m, c }; setGuncelleme(null); guncelle.uygula(); } }}>
+        <button type="button" role="menuitem" disabled={!guncelle || guncelle.suruyor} onClick={() => { kapat(); if (guncelle) { guncelOnce.current = { m, c, yeni: islenecekYeniler(ortakBekleyen, yeniKume) }; setGuncelleme(null); guncelle.uygula(); } }}>
           <span>{guncelle ? `Planı güncelle (${String(guncelle.say)})` : 'Planı güncelle'}<small>{GUNCELLE_NOTU}</small>
             <small data-guncelle-ozet="">{guncelle ? guncelleOzeti : taslakVar ? 'Değişiklikleriniz varken taslak çubuğundan güncellenir' : 'Plan güncel; işlenecek yeni kayıt yok'}</small></span>
         </button>
