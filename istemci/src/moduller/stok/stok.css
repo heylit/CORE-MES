@@ -857,6 +857,12 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
   .tc-stok-okut-sonuc .tc-stok-teslim-satir > div { flex: 1 1 100%; }
   .tc-stok-okut-sonuc .tc-stok-teslim-satir > .tc-rozet { order: -1; }
 }
+/* Telefonda satır sütuna döner (479 px altı); ızgarada gerilen satırın yüksekliği belli olduğundan sarma ve %100 taban metni ikinci sütuna
+   itiyordu (okutma sonucunda başlık sağa taşıyordu). */
+@media (max-width: 479px) {
+  .tc-stok-okut-sonuc .tc-stok-teslim-satir { flex-wrap: nowrap; }
+  .tc-stok-okut-sonuc .tc-stok-teslim-satir > div { flex: 0 1 auto; }
+}
 
 /* 3162: kartın malzeme akışı (tek cümle, tek düğme, malzeme nerede). Düğmeler dokunma ölçüsünde, uzun ad sarar. */
 .tc-stok-akis { display: grid; gap: var(--b-3); min-inline-size: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); }
