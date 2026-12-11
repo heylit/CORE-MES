@@ -58,9 +58,9 @@ export function KartlaBaslat({ is, kartlar, yetkili, kartla, kartsiz, kamera, ka
   return (
     <Pencere acik kapat={kapat} baslik="Refakat kartını okut" alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
       <p role="alert"><strong>Kart okutulmadan iş başlamaz.</strong></p>
-      <p>{is}: kartı ya da bu istasyona gelen malzeme etiketini el okuyucuyla okutun ya da kartın üstündeki numarayı yazın.</p>
+      <p>{is}: kartı ya da buraya gelen malzeme etiketini okutun ya da numarasını yazın.</p>
       <form onSubmit={(e) => { e.preventDefault(); gonder(); }}>
-        <Girdi etiket="Kart" autoFocus autoComplete="off" placeholder="RP 120, UE-000120-P1 ya da TS-000124" value={girdi} hata={hata ?? undefined}
+        <Girdi etiket="Kart" autoFocus autoComplete="off" placeholder="RP 120 ya da TS-000124" value={girdi} hata={hata ?? undefined}
           onChange={(e) => { girdiYaz(e.target.value); hataYaz(null); }} />
         <Dugme type="submit" simge="play" disabled={girdi.trim() === '' || cozuluyor}>Kartla başlat</Dugme>
         <Dugme type="button" tur="ikincil" simge="camera" onClick={kamera}>Kamerayla okut</Dugme>
