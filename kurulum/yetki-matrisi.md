@@ -748,11 +748,11 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `mudur` | Müdür | `sayfa.stok` | `stok.giris` `stok.cikis` `stok.transfer` `stok.sayim` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.geri-al` `stok.eksi-onayla` `stok.skt-onayla` `stok.sayim-onayla` `stok.toplama` `stok.istek` `stok.statu-degistir` |
 | `genel_mudur` | Genel Müdür | `sayfa.stok` | `stok.cikis` `stok.eksi-onayla` `stok.geri-al` `stok.giris` `stok.istek` `stok.sayim` `stok.sayim-onayla` `stok.skt-onayla` `stok.statu-degistir` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.toplama` `stok.transfer` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.stok` | `stok.cikis` `stok.eksi-onayla` `stok.geri-al` `stok.giris` `stok.istek` `stok.sayim` `stok.sayim-onayla` `stok.skt-onayla` `stok.statu-degistir` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.toplama` `stok.transfer` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.stok` | `stok.istek` `stok.toplama` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.stok` | `stok.istek` `stok.toplama` `stok.fason-donus` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.stok` | `stok.istek` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.stok` | - |
-| `uretim_muduru` | Üretim Müdürü | `sayfa.stok` | `stok.istek` |
-| `planlama_proje` | Planlama ve Proje | `sayfa.stok` | `stok.toplama` `stok.istek` |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.stok` | `stok.istek` `stok.fason-donus` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.stok` | `stok.toplama` `stok.istek` `stok.fason-donus` |
 | `kalite` | Kalite | `sayfa.stok` | `stok.istek` |
 | `cam` | CAM | - | `stok.istek` |
 | `proses_muhendisi` | Proses Mühendisi | - | `stok.istek` |
