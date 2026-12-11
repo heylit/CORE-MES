@@ -426,10 +426,11 @@ export function gecikmeMaliyeti(
   return (Math.max(ayar.tabanSaat * pay * gecikme, ceza + saatlik(katki, ayar.karRiskiOraniGun) * gecikme) + finansman) * carpan;
 }
 
-// 35 b: emrin sipariş satırı adedindeki payı (0-1]; satırsız, miktarı bilinmeyen ya da satırdan büyük emirde 1.
-export function adetPayi(satir: { miktar: string } | null, adet: number): number {
+// 35 b: emrin sipariş satırı adedindeki payı [0-1]; satırsız, miktarı bilinmeyen ya da satırdan büyük emirde 1.
+// 4370 D2: pay emrin gelire giren adedindendir (kalem en ilerideki emirden dağıtılır, PM-36a); kalemi aşan emrin fazlası pay taşımaz.
+export function adetPayi(satir: { miktar: string } | null, adet: number, gelirAdedi: number = adet): number {
   const miktar = satir === null ? 0 : Number(satir.miktar);
-  return miktar > 0 && adet > 0 ? Math.min(1, adet / miktar) : 1;
+  return miktar > 0 && adet > 0 ? Math.min(1, Math.max(0, gelirAdedi) / miktar) : 1;
 }
 
 // 225: aynı satıra bağlı her emir satırın birim fiyatıyla kendi adedi kadar tutar taşır; satırın tamamı her emre yazılmaz (bölünen parti
