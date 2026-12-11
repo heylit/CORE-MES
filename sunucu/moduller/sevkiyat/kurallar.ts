@@ -493,6 +493,15 @@ export function emirIlerlemesi(tamam: number, toplam: number, siradakiOp: number
   return siradakiOp === null ? `${String(tamam)}/${String(toplam)} adım` : `${String(tamam)}/${String(toplam)} adım · OP ${String(siradakiOp)} sırada`;
 }
 
+// 4389: dağıtımda partilere geçebilen ürün kalemi: listede, işe girmemiş, depodan çıkmamış ve adedi boş (emir bitmeden serbest bırakılmış).
+// İşteki ya da çıkmış kalem taşınırsa aynı yük iki kez sevk edilebilir; anada kalır, satırı uyarır.
+export const urunKalemiTasinabilir = (k: { kaldirildi: string | null; isId: number | null; depoZamani: string | null; adet: string | null }): boolean =>
+  k.kaldirildi === null && k.isId === null && k.depoZamani === null && k.adet === null;
+export const UST_KAYIT_KALEMI = 'Emir partilere dağıtıldı; bu kalem dolmaz, kaldırın.';
+export const ustKayitBirakildi = (emirNo: string | null): string => `${emirNo ?? 'Emir'} partilere dağıtılmış; yerine partileri bırakıldı.`;
+export const ANA_KALEMI_ACIK = 'Ana emrin kalemi partilere geçemedi; çift sevke dikkat.';
+export const UST_KAYIT_PARTISIZ = 'Emir partilere dağıtılmış ve bırakılacak açık partisi yok; listeyi yenileyin.';
+
 // G8: ayrı "Sevk et" / "Al" düğmesi yoktur (3348 a); kalem bizim taşımamızda plan onayıyla, firma taşımasında serbest bırakılınca depoya düşer.
 // 4037: fason gönderimi araç beklemeden kapandı (parça döndü ya da adım tamamlandı); iş yine yola çıkar ya da tamamlanır, stok hareketi yazılmaz.
 export const fasonDonmusUyarisi = (emirNo: string | null): string =>

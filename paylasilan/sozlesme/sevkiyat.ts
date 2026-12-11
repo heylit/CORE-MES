@@ -207,7 +207,8 @@ export const serbestBirakGovdesi = z.object({
   anahtarlar: z.array(anahtar).min(1).max(200), tasima: TASIMA,
   erkenGerekce: z.string().trim().min(10, 'Erken çıkış gerekçesi en az 10 karakterdir.').max(400).nullable().prefault(null),
 });
-export const serbestBirakCevabi = z.object({ kalemIdleri: z.array(z.number().int()) });
+// 4389: üst kayıt yerine partileri bırakıldı ya da dağıtılmış emrin kalemi uyarısı; kayıt durmaz.
+export const serbestBirakCevabi = z.object({ kalemIdleri: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Plana al (4316 K2-K8): Sevk planı haftasındaki "Plana alınacak" kalemleri tek komutla o güne iş olur (serbest bırak + işe çevir).
 // Hepsi ya da hiçbiri; yalnız noktası olmayan firmanın kalemi serbest kalır, iş açılmaz ve noktasiz listesinde döner.
 export const planaAlGovdesi = z.object({

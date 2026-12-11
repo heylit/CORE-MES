@@ -53,7 +53,10 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
     }
   };
   const sevkiyataAl = (r: TumIsSatiri) => kalemKomutu.mutate({ tur: 'serbest-birak', govde: { anahtarlar: [r.anahtar], tasima: 'biz', erkenGerekce: null } }, {
-    onSuccess: () => bildir('tamam', `${kalemAdi(r)} sevke hazır listesine alındı.`),
+    onSuccess: (c) => {
+      bildir('tamam', `${kalemAdi(r)} sevke hazır listesine alındı.`);
+      for (const u of ('uyarilar' in c ? c.uyarilar : undefined) ?? []) bildir('uyari', u);
+    },
     onError: (h) => bildir('hata', hataIletisi(h, 'Kalem alınamadı')),
   });
 
