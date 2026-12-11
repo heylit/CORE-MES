@@ -167,6 +167,17 @@ describe('LSV2 okuması TezgahOgesi\'ne çevrilir (kabul 2)', () => {
     assert.equal(ozet.calisma, 'STOPPED');
   });
 
+  test('4397: program çalışırken kumanda iletisi durumu alarm yapmaz, metni taşınır', async () => {
+    const s = await ac({ ...calisan(), hatalar: [{ sinif: 1, grup: 2, no: 1101, metin: 'ORN hata iletisi' }] });
+    const i = istemci(s);
+    const r = await i.oku();
+    i.kapat();
+    assert.equal(r.tur, 'basarili');
+    if (r.tur !== 'basarili') return;
+    const ozet = ozetle(lsv2Ogeleri(r.okuma, ZAMAN));
+    assert.deepEqual([ozet.durum, ozet.calisma, ozet.alarm], ['calisiyor', 'ACTIVE', 'SYSTEM: ORN hata iletisi']);
+  });
+
   test('tek kalıcı bağlantı: art arda okumalar aynı bağlantıdan, giriş bir kez', async () => {
     const s = await ac(calisan());
     const i = istemci(s);
