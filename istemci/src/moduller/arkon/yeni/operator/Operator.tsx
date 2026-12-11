@@ -691,6 +691,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Stok okuması yoksa ya da çözüm alınamazsa bugünkü gibi yalnız bu istasyonun kartları tanınır.
   // Atölye N1: kapasite kaynağı terminal verisinde yok; istasyonda bitmemiş montaj işi varsa istasyon insanlı sayılır.
   const kartOkutma = useTerminalKartOkutmasi(pv ? null : MACHINE);
+  // 4404 D5: başlatma penceresinde malzeme etiketi CORE işinde, stok yetkisiyle karta çevrilir (sunucu denetler); çevrimdışı ya da CORE dışı işte yok.
+  const etiketCagri = kartCagrisi(o.pkg);
+  const etiketCozucu = kartOkutma.yetkili && etiketCagri !== null && etiketCagri.isEmriId !== null
+    ? (kod: string) => kartOkutma.teslimdenKart(kod, etiketCagri.emirId, etiketCagri.isEmriId!) : null;
   // Adaylar iş anahtarıyla tutulur: pencere açıkken iş listesi yeniden okunup sırası değişse de aynı işler gösterilir.
   const [kartSecim, kartSecimYaz] = useState<{ kart: Pick<RefakatKarti, 'id' | 'etiket'>; alinan: string | null; neden: KartSecimNedeni; adaylar: string[] } | null>(null);
   const isSirasi = (emirId: number, opNo: number): number => isler.findIndex((x) => {
@@ -2006,10 +2010,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ov === 'kartbaslat' ? (
         <KartlaBaslat is={o.no} kartlar={kartlar.filter((k) => k.uretimEmriId === tmiEmirId(o.pkg))} yetkili={kartBaslatYetkili}
           kartla={(kart) => kartlaBaslat({ kart })} kartsiz={(kartsizGerekce) => kartlaBaslat({ kartsizGerekce })}
-          cagri={kartCagrisi(o.pkg)} izinle={(kartsizIzinId) => kartlaBaslat({ kartsizIzinId })}
-          kamera={() => scanYaz({ baslik: 'Refakat kartını okut', ipucu: 'Kartın karekodunu çerçeveye tutun', okundu: (k) => {
+          cagri={kartCagrisi(o.pkg)} izinle={(kartsizIzinId) => kartlaBaslat({ kartsizIzinId })} {...(etiketCozucu === null ? {} : { teslimden: etiketCozucu })}
+          kamera={() => scanYaz({ baslik: 'Refakat kartını okut', ipucu: 'Kartın ya da malzeme etiketinin karekodunu çerçeveye tutun', okundu: (k) => {
             const t = terminalOkutmasi(k);
-            if (t.tur === 'kart') kartlaBaslat({ kart: t.kartId }); else { bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); }
+            if (t.tur === 'kart') { kartlaBaslat({ kart: t.kartId }); return; }
+            if (t.tur === 'teslim' && etiketCozucu !== null) {
+              etiketCozucu(t.kod).then((kart) => kartlaBaslat({ kart }), (h: unknown) => { bip('nok'); say(h instanceof Error ? h.message : String(h), 'alert', 'hold'); });
+              return;
+            }
+            bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold');
           } })}
           kapat={() => { kartBekleyen.current = null; ovYaz(null); }} />
       ) : null}

@@ -6,11 +6,10 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RefakatIziCevabi, RefakatPartisi, RefakatPartisiKartiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
-import { kendiligindenBasilanlariSifirla } from './kart-bildirimi.tsx';
 import { RefakatAcPenceresi, RefakatKartPenceresi } from './RefakatKarti.tsx';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); kendiligindenBasilanlariSifirla(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const KART: RefakatPartisi = {
   id: 12, qr: 'RP:12', etiket: 'UE-000001-P1', uretimEmriId: 1, emirNo: 'UE-000001', sira: 1, malzemeId: 901, malzemeKod: 'HM-1', malzemeAd: 'Deneme sac', birim: 'kg',
@@ -102,8 +101,8 @@ describe('Refakat kartı: istisna kartı (kart #154)', () => {
   });
 });
 
-// 4348 A3: Okut'ta lotla "Refakat kartına geç" yeni kartı bu cihazın varsayılan yazıcısına basar; uç var olan kartı döndürürse basılmaz.
-describe('Okut\'tan açılan kart basılır (4348 A3)', () => {
+// 4404 D5 (4348 A3'ü değiştirir): Okut'ta lotla "Refakat kartına geç" yeni kartı kendiliğinden basmaz; kart penceresi açılır.
+describe('Okut\'tan açılan kart kendiliğinden basılmaz (4404 D5)', () => {
   const BASAN: Kullanici = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'etiket-merkezi.bas'] };
   const BAS_YOLU = '/etiket-merkezi/sablonlar/refakat-100x150/bas';
   function karttanAc(yollar: Parameters<typeof sunucuKur>[1]) {
@@ -131,22 +130,8 @@ describe('Okut\'tan açılan kart basılır (4348 A3)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kartı aç' }));
   };
 
-  it('emirde lotun kartı yoksa açılan kart iki kopya basılır', async () => {
+  it('emirde lotun kartı yoksa açılan kart varsayılan yazıcı olsa da basılmaz', async () => {
     const istekler = karttanAc({ 'GET /stok/uretim-emirleri/1/refakat-partileri': () => json(200, { partiler: [] }) });
-    await ac();
-    await waitFor(() => expect(istekler.filter((i) => i.yol === BAS_YOLU).map((i) => i.govde)).toEqual([{ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [12] } }]));
-  });
-
-  it('emirde lotun kartı zaten açıksa (uç onu döndürür) basılmaz', async () => {
-    const istekler = karttanAc({ 'GET /stok/uretim-emirleri/1/refakat-partileri': () => json(200, { partiler: [KART] }) });
-    await ac();
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/refakat-partileri/ac')).toBe(true));
-    await new Promise((r) => setTimeout(r, 100));
-    expect(istekler.filter((i) => i.yol === BAS_YOLU)).toHaveLength(0);
-  });
-
-  it('açık kart listesi okunamazsa kart açılır ama basılmaz (yeni mi bilinmez; Basılacaklar\'da bekler)', async () => {
-    const istekler = karttanAc({});
     await ac();
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/refakat-partileri/ac')).toBe(true));
     await new Promise((r) => setTimeout(r, 100));

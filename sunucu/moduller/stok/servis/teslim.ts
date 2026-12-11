@@ -16,7 +16,7 @@ import type {
   OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, GelecekSepetCevabi, IstasyonSepetleriCevabi, SepettenCekGovdesi, AcilanKart,
   AkisBaskaYereGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { malzemeIstegiAcGirdisi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { malzemeIstegiAcGirdisi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
@@ -25,11 +25,11 @@ import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -944,6 +944,31 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
   const c = await sirayliCoz(db, ham, { onekli, konum: yerCevabi, malzeme: async (no) => malzemeCevabi(no, null, await sorgular.malzemeBakiyeleri(db, no)) });
   if (c === null) return { tur: 'bilinmiyor', kod: ham.trim() };
   return c.tur === 'eski-kart' || c.tur === 'teslim' ? c : stokluCevap(c);
+}
+// 4404 D5 (Risk k3, k5): terminal işi malzeme etiketiyle başlatırken etiket başlatılan emrin refakat kartına çevrilir; başlatma bugünkü kart
+// yoluyla gider ve kartı orada yeniden denetler (bu okuma yalnız aramadır). Kart başlatılan emrindir, yakın emrin etiketinde de.
+export async function teslimBaslatmaKarti(db: Db, k: Kullanici, g: { kod: string; uretimEmriId: number; isEmriId: number }): Promise<BaslatmaKartiCevabi> {
+  const t = kodTuru(g.kod);
+  if (t.tur !== 'teslim') throw dogrulama('Malzeme etiketi değil; malzeme etiketini ya da refakat kartını okutun.', 'kod');
+  const ts = t.bicim === 'kimlik' ? await sorgular.teslimBul(db, Number(t.deger)) : await sorgular.teslimNoyla(db, t.deger);
+  if (!ts) throw dogrulama('Malzeme etiketi bulunamadı.', 'kod');
+  const adim = (await emirAdimlari(db, [g.uretimEmriId])).find((a) => a.isEmriId === g.isEmriId);
+  if (!adim || adim.istasyonId === null) throw bulunamadi('İş emri bulunamadı.');
+  if (!(await kapsamdakiIstasyonlar(db, await kapsamOku(db, k.id))).some((i) => i.id === adim.istasyonId)) throw yetkiYok();
+  const hedef = (await sorgular.teslimUclari(db, [ts.hedefKonumId]))[0];
+  const ustler = await emirMalzemeleri(db, ts.uretimEmriId === null ? [g.uretimEmriId] : [g.uretimEmriId, ts.uretimEmriId]);
+  const yakinEmirler = [ustler.get(g.uretimEmriId)?.ustEmirId ?? null].filter((x): x is number => x !== null);
+  if (ts.uretimEmriId !== null && ustler.get(ts.uretimEmriId)?.ustEmirId === g.uretimEmriId) yakinEmirler.push(ts.uretimEmriId);
+  const engel = teslimBaslatmaEngeli({
+    durum: ts.durum, hedefIstasyonId: hedef?.istasyonId ?? null, hedefAd: hedef?.ad ?? null, istasyonId: adim.istasyonId, teslimEmriId: ts.uretimEmriId, uretimEmriId: g.uretimEmriId, yakinEmirler,
+  });
+  if (engel !== null) throw dogrulama(engel, 'kod');
+  const kartlar = (await sorgular.emrinRefakatPartileri(db, g.uretimEmriId)).filter((r) => r.durum === 'acik' && r.birlestigiRefakatPartisiId === null);
+  const sec = teslimdenKart(ts.partiId, kartlar);
+  if (sec === 'birden') throw dogrulama(`Bu emrin ${String(kartlar.filter((r) => r.partiId !== null).length)} refakat kartı var; hangisiyle çalışıldığını kartı okutarak seçin.`, 'kod');
+  if (sec === null) throw dogrulama('Bu emrin açık refakat kartı yok; depo kartı açsın ya da yetkili gerekçeyle başlatsın.', 'kod');
+  const r = (await refakatPartileriCevir(db, kartlar.filter((x) => x.id === sec.id)))[0]!;
+  return { refakatPartisiId: r.id, etiket: r.etiket, teslimNo: ts.no };
 }
 // Stok okuması (sayfa ya da herhangi bir stok işlemi): okutma cevabına gözler ve toplam eklenir; panel ayrıca istek atmaz.
 const stokOkurMu = (k: Kullanici): boolean => islemVarMi(k, 'sayfa.stok') || STOK_ISLEMLERI.some((i) => islemVarMi(k, i));

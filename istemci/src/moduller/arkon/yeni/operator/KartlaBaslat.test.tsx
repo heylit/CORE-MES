@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { baslatmaKartAlani } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import { KartlaBaslat, kartGirdisiCoz } from './KartlaBaslat.tsx';
+import { ETIKET_BU_ISTE_YOK, KartlaBaslat, kartGirdisiCoz } from './KartlaBaslat.tsx';
 
 const kartlar = [{ id: 120, etiket: 'UE-000120-P1' }];
 afterEach(cleanup);
@@ -41,5 +41,37 @@ describe('3337-2 a: iş refakat kartıyla başlar', () => {
     fireEvent.change(screen.getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'Kart basılamadı' } });
     fireEvent.click(kartsiz);
     expect(giden).toEqual([120, 'Kart basılamadı']);
+  });
+});
+
+describe('4404 D5: iş malzeme etiketiyle de başlar', () => {
+  const ac = (teslimden?: (kod: string) => Promise<number>) => {
+    const giden: number[] = [];
+    render(<KartlaBaslat is="ORN-UE-1" kartlar={kartlar} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}}
+      {...(teslimden ? { teslimden } : {})} />);
+    const okut = (kod: string) => {
+      fireEvent.change(screen.getByLabelText(/^Kart/), { target: { value: kod } });
+      fireEvent.click(screen.getByRole('button', { name: /Kartla başlat/ }));
+    };
+    return { giden, okut };
+  };
+  it('etiket sunucuda bu emrin kartına çevrilir, iş o kartla başlar; etiket kart numarası sanılmaz', async () => {
+    const sorulan: string[] = [];
+    const { giden, okut } = ac(async (kod) => { sorulan.push(kod); return 120; });
+    okut('TS-000124');
+    await waitFor(() => { expect(giden).toEqual([120]); });
+    expect(sorulan).toEqual(['TS-000124']);
+    expect(kartGirdisiCoz('TS-000124', kartlar)).toBeNull();
+  });
+  it('sunucunun iletisi alanda görünür, iş başlamaz; çözülemeyen yerde etiket kullanılamaz', async () => {
+    const { giden, okut } = ac(async () => { throw new Error('Bu malzeme etiketi henüz teslim alınmadı; önce teslim alın.'); });
+    okut('TS:124');
+    expect(await screen.findByText(/önce teslim alın/)).toBeTruthy();
+    expect(giden).toEqual([]);
+    cleanup();
+    const yok = ac();
+    yok.okut('TS:124');
+    expect(screen.getByText(ETIKET_BU_ISTE_YOK)).toBeTruthy();
+    expect(yok.giden).toEqual([]);
   });
 });
