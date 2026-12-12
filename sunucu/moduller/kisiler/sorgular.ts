@@ -4,7 +4,9 @@ import type { KisiAlanlari } from './kurallar.ts';
 // Sınırlı hesap (2158-1 a) bitiş gününden sonra kullanıcı değildir: giremez, oturumu yüklenmez. Bayraklı rol ona bütün işlemleri
 // vermez; atama zaten reddedilir, bu ikinci kilittir. CURRENT_DATE tesis günüdür (veritabanı oturumu tesis dilimindedir).
 const SINIRLI_GECERLI = "(k.hesap_turu = 'ic' OR k.sinirli_bitis >= CURRENT_DATE)";
-const BAYRAKLI_ROL = `k.hesap_turu = 'ic' AND EXISTS (SELECT 1 FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id AND r.yonetici)`;
+const bayrakliRol = (a: string): string =>
+  `${a}.hesap_turu = 'ic' AND EXISTS (SELECT 1 FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = ${a}.id AND r.yonetici)`;
+const BAYRAKLI_ROL = bayrakliRol('k');
 
 export interface GirisKaydi {
   id: number;
@@ -36,19 +38,39 @@ export interface YetkiKaydi {
   roller: string[];
   sinirli_bitis: string | null;
   taahhut: boolean;
+  vekalet_islemleri: string[];
 }
 
 // Oturumun açılışı kişinin "bundan önceki oturumlar geçersiz" zamanından eskiyse kişi yüklenmez. Koşul yalnız oturum
 // verildiğinde eklenir: giriş (oturum henüz yok) bu sütunu hiç okumaz.
-const GECERSIZ_ONCE_SARTI = ' AND (k.oturumlar_gecersiz_once IS NULL OR $2::timestamptz > k.oturumlar_gecersiz_once)';
+const GECERSIZ_ONCE_SARTI = ' AND (k.oturumlar_gecersiz_once IS NULL OR $4::timestamptz > k.oturumlar_gecersiz_once)';
 
 // Kişiden alınan işlem (kart 3166) kişinin hiçbir yetki listesine girmez. Yetkiyi çözen her sorgu bu koşulu taşır; biri
 // unutulursa kısıtlı kişi o yoldan yetkili görünür. Bütün yetkili rolde liste okunmaz, kısıt da etkisizdir.
-const kisitsiz = (islemSutunu: string): string =>
-  `NOT EXISTS (SELECT 1 FROM kisi_islem_kisiti kk WHERE kk.kisi_id = k.id AND kk.islem = ${islemSutunu})`;
+const kisitsiz = (islemSutunu: string, a = 'k'): string =>
+  `NOT EXISTS (SELECT 1 FROM kisi_islem_kisiti kk WHERE kk.kisi_id = ${a}.id AND kk.islem = ${islemSutunu})`;
+
+// KIS-V2: işlemi kişinin KENDİ kaynağından (rol, kişiye verilen ek işlem ya da tam yetkili rol) taşıması; vekalet sayılmaz, zincir olmaz.
+const kendiIslemiVar = (a: string, islem: string): string =>
+  `((${bayrakliRol(a)}) OR ((EXISTS (SELECT 1 FROM kisi_rolu kr JOIN rol_islemi ri ON ri.rol_id = kr.rol_id WHERE kr.kisi_id = ${a}.id AND ri.islem = ${islem})
+      OR EXISTS (SELECT 1 FROM kisi_islemi ki WHERE ki.kisi_id = ${a}.id AND ki.islem = ${islem})) AND ${kisitsiz(islem, a)}))`;
+
+// Etkin vekalet (4415 a): iptal edilmemiş, bugün iki uç dahil aralıkta; veren bugün de etkin, girişli iç kullanıcı ve işlemi kendi
+// kaynağından taşır (KIS-V2); vekil iç kullanıcıdır, talep açma işlemini kendisi taşır (KIS-V4) ve işlem ona kısıtlanmamıştır (KIS-V3). `v` vekalet, `vekil` vekilin kişi
+// satırıdır; `bugun` tesis günü ifadesidir. Yetki çözümü, vekil listesi ve bildirim alıcıları bu tek koşulu kullanır.
+export const ETKIN_VEKALET_KOSULU = (vekil: string, bugun: string): string =>
+  `v.iptal_zamani IS NULL AND v.baslangic <= ${bugun} AND v.bitis >= ${bugun}
+     AND ${vekil}.aktif AND ${vekil}.kullanici_adi IS NOT NULL AND ${vekil}.hesap_turu = 'ic' AND ${kendiIslemiVar(vekil, "'satin-alma.talep-ac'")}
+     AND ${kisitsiz('v.islem', vekil)}
+     AND EXISTS (SELECT 1 FROM kisi vr WHERE vr.id = v.veren_kisi_id AND vr.aktif AND vr.kullanici_adi IS NOT NULL AND vr.hesap_turu = 'ic'
+                   AND ${kendiIslemiVar('vr', 'v.islem')})`;
 
 // Pasif kişi ve giriş bilgisi olmayan kişi kullanıcı değildir.
-export function yetkiKaydiBul(db: Db, kisiId: number, oturumAcildi: string | null = null): Promise<YetkiKaydi | null> {
+// Vekalet (KIS-V1, KIS-V3): etkin vekalet vekile yalnız `vekaletEki` işlemlerini ekler, vekile kısıtlanmış olan hariç. Yalnız bu istek yetkisi
+// sorgusu vekaleti okur (Risk k2): kişi listeleri, bildirim ve kademe seçenekleri vekaletsiz kalır. `bugun` yoksa tesis günüdür.
+export function yetkiKaydiBul(
+  db: Db, kisiId: number, oturumAcildi: string | null = null, vekaletEki: readonly string[] = [], bugun: string | null = null,
+): Promise<YetkiKaydi | null> {
   return db.tek<YetkiKaydi>(
     `SELECT k.id, k.ad, k.sinirli_bitis::text AS sinirli_bitis, k.gizlilik_taahhudu IS NOT NULL AS taahhut,
             ${BAYRAKLI_ROL} AS butun_islemler,
@@ -64,10 +86,14 @@ export function yetkiKaydiBul(db: Db, kisiId: number, oturumAcildi: string | nul
                FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id
               WHERE kr.kisi_id = k.id) AS acilis_sayfasi,
             -- Rol kodları yalnız istemcinin varsayılan görünümü içindir (1390 a); yetki işlem listesindedir.
-            ARRAY(SELECT r.kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY r.kod) AS roller
+            ARRAY(SELECT r.kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY r.kod) AS roller,
+            ARRAY(SELECT DISTINCT e.islem FROM unnest($3::text[]) e(islem)
+                   WHERE ${kisitsiz('e.islem')}
+                     AND EXISTS (SELECT 1 FROM kisi_vekaleti v WHERE v.vekil_kisi_id = k.id AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')})
+                   ORDER BY e.islem) AS vekalet_islemleri
        FROM kisi k
       WHERE k.id = $1 AND k.aktif AND k.kullanici_adi IS NOT NULL AND ${SINIRLI_GECERLI}${oturumAcildi === null ? '' : GECERSIZ_ONCE_SARTI}`,
-    oturumAcildi === null ? [kisiId] : [kisiId, oturumAcildi],
+    oturumAcildi === null ? [kisiId, bugun, vekaletEki] : [kisiId, bugun, vekaletEki, oturumAcildi],
   );
 }
 

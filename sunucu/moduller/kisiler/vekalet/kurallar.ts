@@ -5,6 +5,8 @@ export const VEKALET_ISLEMI = 'satin-alma.onayla';
 export const VEKALET_YONETICISI = 'satin-alma.ayar';
 // Karar onayı talep kaydet ucundan gider (uç yetkisi satin-alma.talep-ac); vekil bu işlemi kendisi taşımalı, vekaletle verilmez.
 export const VEKIL_ISLEMI = 'satin-alma.talep-ac';
+// KIS-V1 (Risk k3): etkin vekalet vekile yalnız bunları ekler; sayfa işlemi sayfası olmayan vekilin Onaylar'ı açabilmesi içindir.
+export const VEKALET_EKI = [VEKALET_ISLEMI, 'sayfa.satin-alma'] as const;
 
 export const ILETILER = {
   baskasiAdina: 'Onaycı yalnız kendi adına vekalet verir.',
@@ -28,12 +30,13 @@ export function vekaletDurumu(v: { baslangic: string; bitis: string; iptal: bool
 }
 
 // KIS-V2: kişinin kendi işlemleri (rol, kişiye verilen ek işlem ya da tam yetkili rol); vekaletle gelen sayılmaz, zincir olmaz.
-export function kendiIslemleri(k: Pick<Kullanici, 'islemler'>): readonly string[] {
-  return k.islemler;
+export function kendiIslemleri(k: Pick<Kullanici, 'islemler' | 'vekaletIslemleri'>): readonly string[] {
+  const vekalet = k.vekaletIslemleri ?? [];
+  return vekalet.length === 0 ? k.islemler : k.islemler.filter((i) => !vekalet.includes(i));
 }
 
 // KIS-V4: onaycı yalnız kendi adına, yönetici herkes adına tanımlar. Yetki reddi (403) ve alan reddi (400) ayrı döner.
-export function tanimYetkisiReddi(k: Pick<Kullanici, 'id' | 'islemler'>, verenKisiId: number): string | null {
+export function tanimYetkisiReddi(k: Pick<Kullanici, 'id' | 'islemler' | 'vekaletIslemleri'>, verenKisiId: number): string | null {
   if (k.islemler.includes(VEKALET_YONETICISI)) return null;
   if (verenKisiId !== k.id) return ILETILER.baskasiAdina;
   return kendiIslemleri(k).includes(VEKALET_ISLEMI) ? null : ILETILER.kendiYetkisiYok;

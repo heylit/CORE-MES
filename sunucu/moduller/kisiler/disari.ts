@@ -6,6 +6,8 @@ import {
   etkinKisiSecenekleri, kisiAra, kisiAdlariniBul, kisiGorevBul, kisiGorevleriniBul, kisiIslemSatirlari, kisiRolIslemSatirlari, kisininRolSatirlari, kullaniciAdindanKisiNo, rolBayrakSatirlari, rolKodSatirlari,
   rollerdekiKisiSatirlari,
 } from './sorgular.ts';
+import { etkinVekaletSatirlari, etkinVekilNolari, vekaletVerenSatirlari } from './vekalet/sorgular.ts';
+import type { EtkinVekaletSatiri } from './vekalet/sorgular.ts';
 
 export { kullaniciAdiniDuzelt } from './kurallar.ts';
 export {
@@ -26,6 +28,22 @@ export type { IkHesabi } from './servis.ts';
 // Rol komutları başka modüllerin test kurulumunda kullanılır; dışarıdan çağrıda da eylemi yapanın rol yönetme işlemi sorulur.
 // Serbest kişi ekleme, serbest hesap açma, elle pasife alma ve aktif yapma dışarı açılmaz: yalnız uçtan (yetki ve denetim kaydıyla) yapılır.
 export { rolAlYetkili as rolAl, rolAtaYetkili as rolAta } from './servis.ts';
+
+// Vekalet (4415 a). Yetki çözümü kullaniciYukle'dedir; bunlar onay kaydına hangi verenin adına yazılacağını (SAT-V5, başlangıcı en
+// eski önce) ve onay bildiriminin ek alıcılarını verir. Koşul yetki çözümüyle aynıdır (ETKIN_VEKALET_KOSULU). bugun yalnız testte verilir.
+export function etkinVekaletler(db: Db, vekilId: number, islem: string, bugun: string | null = null): Promise<EtkinVekaletSatiri[]> {
+  return etkinVekaletSatirlari(db, vekilId, islem, bugun);
+}
+export function etkinVekiller(db: Db, islem: string, bugun: string | null = null): Promise<number[]> {
+  return etkinVekilNolari(db, islem, bugun);
+}
+export type { EtkinVekaletSatiri } from './vekalet/sorgular.ts';
+// Vekalet kimliğinden veren (geçmiş onay kayıtları için; iptal ve bitmiş dahil). Boş dizide sorgu atılmaz.
+export async function vekaletVerenleri(db: Db, idler: readonly number[]): Promise<Map<number, { verenId: number; verenAdi: string }>> {
+  const benzersiz = [...new Set(idler)];
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await vekaletVerenSatirlari(db, benzersiz)).map((v) => [v.id, { verenId: v.verenId, verenAdi: v.verenAdi }]));
+}
 
 // Verilen kimliklerin adları tek sorguda. Boş dizide sorgu atılmaz; yinelenen kimlik tek kayıt, olmayan kimlik haritada yok,
 // pasif kişi adıyla döner.
