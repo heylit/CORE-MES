@@ -167,7 +167,7 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     const siparis = within(secici.getByRole('list', { name: 'Siparişler ve alt sayfaları' }));
     expect(siparis.getByRole('button', { name: /^Teklifler/ })).toBeTruthy();
     fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
-    expect(secici.getAllByRole('list', { name: / ve alt sayfaları$/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Siparişler ve alt sayfaları']);
+    expect(secici.getAllByRole('list', { name: / ve alt sayfaları$/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Siparişler ve alt sayfaları', 'Satın Alma ve alt sayfaları']);
     expect(secici.getAllByText('Teklif', { selector: 'mark' }).length).toBeGreaterThan(0);
     fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'ORN-yok' } });
     expect(secici.getByText('Bu adla sayfa yok')).toBeTruthy();
