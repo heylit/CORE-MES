@@ -1703,12 +1703,14 @@ export interface OnRotaTersAdimi {
   opNo: number; operasyonTipiId: number; ad: string; fason: boolean; kontrolDisi: boolean; kisiKaynakli: boolean;
   istasyonId: number | null; makineIdleri: number[]; dusenMakine: number;
   olcumOrtancaDk: number | null; olcumAdedi: number;
+  // Süre önerisi (4407): hazırlık ölçümlerinin ortancası, ön rotada ayar önerisinin girdisi; aynı pencere.
+  hazirlikOrtancaDk: number | null; hazirlikAdedi: number;
 }
 export function onRotaTersEsle(
   // adayMakineleri: adım kimliği -> aday makineler; olcumler: operasyon kimliği -> işlem ölçümleri (eskiden yeniye).
   adimlar: readonly TersAdimGirdisi[], adayMakineleri: ReadonlyMap<number, readonly number[]>,
   makineler: ReadonlyMap<number, { istasyonId: number | null; aktif: boolean }>, aktifIstasyonlar: ReadonlySet<number>,
-  olcumler: ReadonlyMap<number, readonly number[]>,
+  olcumler: ReadonlyMap<number, readonly number[]>, hazirliklar: ReadonlyMap<number, readonly number[]> = new Map(),
 ): { adimlar: OnRotaTersAdimi[]; olcumToplamDk: number | null } {
   const sonuc = [...adimlar].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo).map((a): OnRotaTersAdimi => {
     const k = a.kaynak;
@@ -1719,11 +1721,13 @@ export function onRotaTersEsle(
     const aktifMakine = tezgahli ? adayIdleri.filter((id) => makineler.get(id)?.aktif === true) : [];
     const istasyon = k?.tur === 'istasyon' ? k.id : k?.tur === 'makine' && k.id !== null ? makineler.get(k.id)?.istasyonId ?? null : null;
     const o = olcumOzeti((olcumler.get(a.operasyonId) ?? []).slice(-ON_ROTA_TERS_OLCUM_SAYISI));
+    const h = olcumOzeti((hazirliklar.get(a.operasyonId) ?? []).slice(-ON_ROTA_TERS_OLCUM_SAYISI));
     return {
       opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, fason, kontrolDisi: a.kontrolDisi, kisiKaynakli: kisi,
       istasyonId: tezgahli && istasyon !== null && aktifIstasyonlar.has(istasyon) ? istasyon : null,
       makineIdleri: aktifMakine, dusenMakine: tezgahli ? adayIdleri.length - aktifMakine.length : 0,
       olcumOrtancaDk: o === null ? null : Math.round(o.ortanca * 10000) / 10000, olcumAdedi: o?.n ?? 0,
+      hazirlikOrtancaDk: h === null ? null : Math.round(h.ortanca * 10000) / 10000, hazirlikAdedi: h?.n ?? 0,
     };
   });
   const olculen = sonuc.flatMap((a) => (a.olcumOrtancaDk === null ? [] : [a.olcumOrtancaDk]));
