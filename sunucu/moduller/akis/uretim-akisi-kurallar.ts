@@ -162,7 +162,7 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
 export type AsamaTuru =
   | 'emir_acildi' | 'emir_iptal'
   | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
-  | 'fason_gidis' | 'fason_donus'
+  | 'fason_gidis' | 'fason_donus' | 'fason_gidis_duzeltme'
   | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
   | 'kapanis_geri_acildi'
   // 4248 G3: Kalite aşaması (ilk parça ve numune Kalite Merkezi'nden, hatalı parça üretim emirlerinden).
@@ -193,7 +193,7 @@ const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, 
   emir_acildi: ['emir', 'Emir açıldı'], emir_iptal: ['emir', 'Emir iptal edildi'],
   hazirlik_onay: ['hazirlik', 'Hazırlık onaylandı'], hazirlik_eksik: ['hazirlik', 'Hazırlık eksik işaretlendi'],
   hazirlik_kaldir: ['hazirlik', 'Hazırlık onayı kaldırıldı'],
-  fason_gidis: ['fason', 'Fasona gönderildi'], fason_donus: ['fason', 'Fasondan döndü'],
+  fason_gidis: ['fason', 'Fasona gönderildi'], fason_donus: ['fason', 'Fasondan döndü'], fason_gidis_duzeltme: ['fason', 'Fason gidiş düzeltmesi'],
   kapanis_kalite_onay: ['kapanis', 'Kalite onayı'], kapanis_mudur_onay: ['kapanis', 'Müdür onayı'],
   kapanis_kalite_ret: ['kapanis', 'Kalite geri çevirdi'], kapanis_mudur_ret: ['kapanis', 'Müdür geri çevirdi'],
   kapanis_muaf: ['kapanis', 'Madde muaf tutuldu'], kapanis_tamamlandi: ['kapanis', 'Emir kapandı'], kapanis_geri_acildi: ['kapanis', 'Emir geri açıldı'],
@@ -212,7 +212,10 @@ const ASAMA_SONUCU: Partial<Readonly<Record<AsamaTuru, UretimAkisiSonucu>>> = {
 };
 // Adedi Neden'de yazılan satırlar ("N adet"): emir açılışı, ilk parça kararı ve hatalı parça. Hatalı parça kararı sayı sütunu taşımaz:
 // karar kendi sayımını (sağlam ya da hurda) yazar ve o sayım Üretim satırıdır; burada da sayılsa toplam iki kez sayardı (Risk G3).
-const adetNedende = (t: AsamaTuru): boolean => t === 'emir_acildi' || t.startsWith('ilk_parca_') || t.startsWith('hatali_');
+// 4410: gidiş düzeltmesinin adedi eksidir (Çıkan sütunu eksi taşımaz); Neden'de "-N adet" yazılır, parça firmadan döner.
+const adetNedende = (t: AsamaTuru): boolean => t === 'emir_acildi' || t === 'fason_gidis_duzeltme' || t.startsWith('ilk_parca_') || t.startsWith('hatali_');
+// Düzeltilen gidiş silinmez: terslerinin nedeni "Düzeltildi" ile görünür.
+const gerekceMetni = (k: AsamaAkisKaynagi): string | null => (k.tur === 'fason_gidis' && k.gerekce !== null ? `Düzeltildi: ${k.gerekce}` : k.gerekce);
 
 // Madde adları ekrandaki adlarla aynıdır (hazırlık ve kapanış ekranları); bilinmeyen kod olduğu gibi görünür.
 const HAZIRLIK_MADDE_ADI: Readonly<Record<Exclude<HazirlikMaddesi, keyof typeof OPERASYONA_OZGU_MADDE_ADI>, string>> = {
@@ -231,14 +234,14 @@ const kapanisMaddeAdi = (kod: string): string => (KAPANIS_MADDE_ADI as Readonly<
 
 export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
   const [asama, islem] = ASAMA_ISLEMLERI[k.tur];
-  const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus'
+  const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus' || k.tur === 'fason_gidis_duzeltme'
     ? { tur: 'fason', ad: k.firma?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: k.firma?.id ?? null, rota: false, islem: null }
     : null;
   const adet = adetNedende(k.tur) && k.adet !== null ? `${String(k.adet)} adet` : null;
   const madde = k.madde === null ? null : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
   const kritik = k.kritik === true ? 'Kritik' : null;
   const balon = k.balon == null ? null : `${String(k.balon)} balon`;
-  const nedenler = [kritik, adet, balon, madde, k.nedenAdi ?? null, k.gerekce].filter((x): x is string => x != null && x !== '');
+  const nedenler = [kritik, adet, balon, madde, k.nedenAdi ?? null, gerekceMetni(k)].filter((x): x is string => x != null && x !== '');
   return {
     id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
     baslangic: null, bitis: null, sureDk: null,
@@ -248,7 +251,7 @@ export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
     kaynak: null, sonuc: ASAMA_SONUCU[k.tur] ?? 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
     giren: null,
-    nereden: k.tur === 'fason_donus' ? fasonYeri : null,
+    nereden: k.tur === 'fason_donus' || k.tur === 'fason_gidis_duzeltme' ? fasonYeri : null,
     cikan: k.tur === 'fason_gidis' ? k.adet : null,
     nereye: k.tur === 'fason_gidis' ? fasonYeri : null,
   };

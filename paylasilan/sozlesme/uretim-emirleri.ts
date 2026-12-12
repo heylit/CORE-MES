@@ -740,6 +740,17 @@ export const siradakiFasonCevabi = z.object({
   }).nullable(),
 });
 export const fasonGidisGovdesi = z.object({ adet: fasonAdedi('Gönderilen adet').positive('Gönderilen adet sıfırdan büyük olmalı.') }).strict();
+// 4410: fazla yazılmış fason gidişinin ters kaydı. dogruAdet kayıtlı (net) adetten küçüktür (0 = gidişin tamamı); fark ters satırdır.
+// hedefKonumId fazla parçanın döneceği stok konumu; verilmezse önceki adımın istasyonu. eksiOnay firmada parça yoksa stok eksi onayıdır.
+export const fasonGidisDuzeltParametresi = isEmriParametresi.extend({ hareketId: yolKimligi });
+export const fasonGidisDuzeltGovdesi = z.object({
+  dogruAdet: fasonAdedi('Doğru adet'),
+  hedefKonumId: KIMLIK.nullable().optional(),
+  gerekce: z.string().trim().min(3, 'Düzeltme nedeni en az 3 harf olmalı.').max(200, 'Düzeltme nedeni en çok 200 harf olur.'),
+  eksiOnay: z.boolean().optional(),
+}).strict();
+// uyarilar: yazıldı ama bakılması gereken (çıkmış sevkiyat kalemi gibi); boş liste uyarı yok demektir.
+export const fasonGidisDuzeltCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), tersHareketId: KIMLIK, net: z.number().int().nonnegative(), uyarilar: z.array(z.string()) });
 
 const kodluKayit = z.object({ id: KIMLIK, kod: z.string().nullable(), ad: z.string() });
 export const isEmriKaynagi = z.object({
@@ -861,8 +872,9 @@ export const isEmriSemasi = z.object({
     donenSaglam: z.number().int().nonnegative(),
     donenHurda: z.number().int().nonnegative(),
     hareketler: z.array(z.object({
-      id: KIMLIK, kaynak: z.enum(['hareket', 'aktarim']).optional(), yon: z.enum(FASON_YONLERI), adet: z.number().int().nonnegative(), hurdaAdet: z.number().int().nonnegative().nullable(),
-      kisi: adliKayit, zaman: zamanSemasi,
+      // 4410: ters satırın adedi eksidir; tersHareketId düzelttiği gidiş, gerekce nedeni. İsteğe bağlı: sunucu her zaman yazar.
+      id: KIMLIK, kaynak: z.enum(['hareket', 'aktarim']).optional(), yon: z.enum(FASON_YONLERI), adet: z.number().int(), hurdaAdet: z.number().int().nonnegative().nullable(),
+      kisi: adliKayit, zaman: zamanSemasi, tersHareketId: KIMLIK.nullable().optional(), gerekce: z.string().nullable().optional(),
     })),
   }).nullable(),
   // Önceki adıma göre işlenmemiş (artı) ya da önceki adımda eksi kalan (eksi) adet; anlamı acikAdimSemasi.eksik ile aynı. İsteğe bağlı: sunucu her zaman yazar.
@@ -1345,6 +1357,8 @@ export type UretimYeriGovdesi = z.input<typeof uretimYeriGovdesi>;
 export type UretimYeri = (typeof URETIM_YERLERI)[number];
 export type FasonFirmalariCevabi = z.output<typeof fasonFirmalariCevabi>;
 export type FasonGidisGovdesi = z.input<typeof fasonGidisGovdesi>;
+export type FasonGidisDuzeltGovdesi = z.input<typeof fasonGidisDuzeltGovdesi>;
+export type FasonGidisDuzeltCevabi = z.output<typeof fasonGidisDuzeltCevabi>;
 export type SiradakiFasonCevabi = z.output<typeof siradakiFasonCevabi>;
 export type HataliGovdesi = z.input<typeof hataliGovdesi>;
 export type HataliKaydi = z.output<typeof hataliGovdesi>;

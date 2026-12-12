@@ -27,7 +27,7 @@ import { emirIptalDinle, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, f
 import type { EmirIptalOlayi, FasonHareketiOlayi, IsEmriGirdisi, SayimKirilimi } from './disari.ts';
 import {
   ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, PARTI_BOL_KAPALI, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
-  FASON_DISARIDA, fasonKarneOlayi, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI, FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ,
+  FASON_DISARIDA, fasonKarneOlayi, fasonTersAsimi, fasonTersIhlali, FASON_TERS_FAZLA_DEGIL, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI, FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ,
   ISTASYONSUZ_ADIM, ISTASYONSUZ_KISI, KAYNAK_BEKLEYENDE, KOL_ONCEKI_BITMEDI, PLANA_AL_DURUMU, REFAKAT_IPTAL, TERMIN_FASON_DISI,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, ROTASIZ_EMIR_KAPALI,
 } from './kurallar.ts';
@@ -2460,6 +2460,29 @@ describe('fason karne olayı kuralı (kart 1474)', () => {
     const l = [h('gidis', 5, '2026-03-10T08:00:00Z'), h('gidis', 5, '2026-03-09T08:00:00Z'), h('donus', 6, '2026-03-20T08:00:00Z'), h('donus', 3, '2026-03-22T08:00:00Z', 1)];
     assert.deepEqual(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, l, gun), { firmaId: 3, termin: '2026-03-19', zaman: '2026-03-22T08:00:00Z', tam: true });
     assert.equal(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, l.slice(0, 3), gun)?.tam, false);
+  });
+  // 4410: ters satır gönderileni düşürür; tamamı ters edilen gidiş ilk gidiş sayılmaz (termin sonraki gidişten).
+  test('4410: gidiş düzeltmesi gönderileni net sayar; tamamı geri alınan gidiş termini başlatmaz', () => {
+    const l = [
+      { id: 1, yon: 'gidis' as const, adet: 4, hurdaAdet: null, zaman: '2026-03-08T08:00:00Z' },
+      { id: 2, yon: 'gidis' as const, adet: 6, hurdaAdet: null, zaman: '2026-03-10T08:00:00Z' },
+      { id: 3, yon: 'gidis' as const, adet: -4, hurdaAdet: null, zaman: '2026-03-11T08:00:00Z', tersHareketId: 1 },
+      { id: 4, yon: 'gidis' as const, adet: -1, hurdaAdet: null, zaman: '2026-03-11T09:00:00Z', tersHareketId: 2 },
+      h('donus', 5, '2026-03-20T08:00:00Z'),
+    ];
+    assert.deepEqual(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, l, gun), { firmaId: 3, termin: '2026-03-20', zaman: '2026-03-20T08:00:00Z', tam: true });
+    assert.equal(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, [l[0]!, l[2]!, l[4]!], gun), null, 'tek gidiş tamamen geri alındıysa olay yok');
+  });
+  // 4410: düzeltme sınırı dönüşle aynı açıktır: GKK'da firmada hatalı sayılan (firmadaHatali) açıktan düşer. Servis bu durumu fasonBaglami'ndan,
+  // dönüş sınırıyla aynı kaynaktan (gkkHesabi) alır.
+  test('4410: düzeltme en çok min(net, açık); GKK firmada hatalı açıktan düşer; doğru adet net ve üstü alan hatası', () => {
+    const f = { durum: 'calisiyor' as const, fason: true, siradaki: true, gonderilen: 10, donenSaglam: 4, donenHurda: 1, gonderilebilir: 10 };
+    assert.equal(fasonTersIhlali(f, 10, 5), null, 'açık 5: 5 düşülür');
+    assert.deepEqual(fasonTersIhlali(f, 10, 4), { cakisma: fasonTersAsimi(5, 5) });
+    assert.deepEqual(fasonTersIhlali({ ...f, firmadaHatali: 3 }, 10, 5), { cakisma: fasonTersAsimi(2, 2) }, 'GKK hatalısı açıktan düşer');
+    assert.equal(fasonTersIhlali({ ...f, firmadaHatali: 3 }, 10, 8), null);
+    assert.deepEqual(fasonTersIhlali(f, 6, 6), { alan: FASON_TERS_FAZLA_DEGIL });
+    assert.deepEqual(fasonTersIhlali({ ...f, donenSaglam: 9 }, 10, 9), { cakisma: fasonTersAsimi(0, 0) }, 'hepsi döndüyse düşülmez');
   });
   test('reddedilen: firma, termin günü, gidiş ya da dönüş yoksa olay yok', () => {
     const l = [h('gidis', 5, '2026-03-10T08:00:00Z'), h('donus', 5, '2026-03-20T08:00:00Z')];

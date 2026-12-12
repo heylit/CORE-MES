@@ -185,6 +185,10 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Kaynağında muayene bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
     varsayilan: { mesaj: false, eposta: false },
   },
+  // 4410: fason gidişi düzeltildi ama gidişin sevkiyat kalemi çıkmıştı; belgedeki adet eski kaldı, sevkiyat bakar.
+  'uretim-emirleri.fason-gidis-duzeltildi': {
+    baslik: 'Fason gidişi düzeltildi', onem: 'uyari', alanIslemler: ['sevkiyat.is-yaz'], yol: '/sevkiyat', varsayilan: { mesaj: false, eposta: false },
+  },
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },

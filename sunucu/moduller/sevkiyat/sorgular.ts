@@ -970,6 +970,19 @@ export function depoKabulunuDus(db: Db, id: number, kabulAdet: string | null, ac
 export function fasonHareketiBagla(db: Db, id: number, hareketId: number): Promise<unknown> {
   return db.sorgu("UPDATE sevkiyat_bekleyen SET fason_hareket_id = $2 WHERE id = $1 AND kaynak = 'fason' AND fason_hareket_id IS NULL", [id, hareketId]);
 }
+// 4410 (Risk k2): gidişin fason kalemleri, satır kilitli; çıkmış (depodan çıkmış ya da işi yola çıkmış) kalem işaretli döner.
+export function gidisKalemleriKilitle(db: Db, hareketId: number): Promise<{ id: number; cikmis: boolean }[]> {
+  return db.sorgu(
+    `SELECT b.id, (b.depo_zamani IS NOT NULL OR (b.is_id IS NOT NULL AND i.durum NOT IN ('havuzda', 'planlandi'))) AS cikmis
+       FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
+      WHERE b.fason_hareket_id = $1 AND b.kaynak = 'fason' AND b.kaldirildi IS NULL ORDER BY b.id FOR UPDATE OF b`, [hareketId]);
+}
+// Çıkmamış gidiş kaleminin adedi net adede iner; net sıfırsa kalem kalkar (işe alınmışsa işten de çıkar).
+export function gidisKalemiDuzelt(db: Db, id: number, net: number, kisiId: number): Promise<unknown> {
+  return net > 0
+    ? db.sorgu('UPDATE sevkiyat_bekleyen SET adet = $2::numeric WHERE id = $1', [id, String(net)])
+    : db.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2, is_id = NULL WHERE id = $1', [id, kisiId]);
+}
 export function depoGeriAl(db: Db, id: number): Promise<unknown> {
   return db.sorgu('UPDATE sevkiyat_bekleyen SET depo_zamani = NULL, depo_kisi_id = NULL WHERE id = $1', [id]);
 }

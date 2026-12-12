@@ -438,12 +438,49 @@ export const rezerveKaydiYaz = (db: Db, k: { malzemeId: number; statuId: number 
   `INSERT INTO stok_rezerve_kaydi (malzeme_id, statu_id, uretim_emri_id, tur, miktar, neden, kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
   [k.malzemeId, k.statuId, k.uretimEmriId, k.tur, k.miktar, k.neden, k.kisiId]);
 
-// Fason gönderimiyle firmanın "Yolda" konumuna giren toplam (emrin bu kartı); geri alma ve dönüş bu toplama girmez.
+export const FASON_GONDERIMI = 'Fason gönderimi';
+export const FASON_GIDIS_DUZELTMESI = 'Fason gidiş düzeltmesi';
+// Fason gönderimiyle firmanın "Yolda" konumuna giren toplam (emrin bu kartı); geri alma ve dönüş bu toplama girmez. 4410: gidiş
+// düzeltmesinin firmadan (Yolda ya da fason konumu) geri taşıdığı düşülür; sayaç da net gidişi sayar.
 export const fasonaTasinan = async (db: Db, uretimEmriId: number, malzemeId: number, yoldaKonumId: number): Promise<string> =>
   (await db.tek<{ m: string }>(
-    `SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_hareketi
-      WHERE tur = 'transfer' AND uretim_emri_id = $1 AND malzeme_id = $2 AND hedef_konum_id = $3 AND aciklama LIKE 'Fason gönderimi%'`,
+    `SELECT (COALESCE(sum(h.miktar) FILTER (WHERE h.hedef_konum_id = $3 AND h.aciklama LIKE '${FASON_GONDERIMI}%'), 0)
+           - COALESCE(sum(h.miktar) FILTER (WHERE h.aciklama LIKE '${FASON_GIDIS_DUZELTMESI}%'
+               AND h.kaynak_konum_id IN (SELECT k.id FROM stok_konum k WHERE k.firma_id = (SELECT y.firma_id FROM stok_konum y WHERE y.id = $3))), 0))::text AS m
+       FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2`,
     [uretimEmriId, malzemeId, yoldaKonumId]))?.m ?? '0';
+// Kartın verilen konumlardaki artı bakiyesi (lot ve statü fark etmez): gidişin lotu bulunamazsa firmada parça olup olmadığını söyler.
+export const konumlardakiKart = async (db: Db, malzemeId: number, konumlar: readonly number[]): Promise<string> =>
+  (await db.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = ANY($2::int[]) AND miktar > 0',
+    [malzemeId, [...konumlar]]))?.m ?? '0';
+// 4410 (Risk k3): fason gidişinin stoğa yazdığı taşımalar, lot anahtarı başına: giden (firmanın Yolda'sına) ve gidişin önceki
+// düzeltmelerinin firmadan geri taşıdığı. Bağ açıklamadaki "· gidis <kimlik>" etiketidir; etiketsiz eski gidiş, taşımanın hareket fişinin
+// işlem kimliği gidiş satırını yazan işlemle (xmin, alt 32 bit) aynıysa eşlenir; fiş gidişten önce ve en çok bir gün önce açılmıştır.
+export interface GidisLotu { malzemeId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; giden: string; donen: string }
+export const fasonGidisLotlari = (db: Db, g: { uretimEmriId: number; yoldaKonumId: number; gidisId: number; islem: string; zaman: string }): Promise<GidisLotu[]> =>
+  db.sorgu<GidisLotu>(
+    `WITH giden AS (
+       SELECT h.malzeme_id, h.parti_id, h.hedef_statu_id AS statu_id, h.hedef_kalite_durumu AS kalite, sum(h.miktar) AS m
+         FROM stok_hareketi h
+        WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.hedef_konum_id = $2 AND h.aciklama LIKE '${FASON_GONDERIMI}%'
+          AND (h.aciklama LIKE '%· gidis ' || $3::text
+               OR (h.aciklama NOT LIKE '%· gidis %' AND $4 <> '' AND EXISTS (
+                     SELECT 1 FROM stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi f ON f.id = hs.fis_id
+                      WHERE hs.hareket_id = h.id AND f.islem_kimligi IS NOT NULL
+                        AND f.islem_kimligi::text::numeric % 4294967296 = $4::numeric
+                        AND f.zaman <= $5::timestamptz AND f.zaman > $5::timestamptz - interval '1 day')))
+        GROUP BY 1, 2, 3, 4),
+     donen AS (
+       SELECT h.malzeme_id, h.parti_id, h.kaynak_statu_id AS statu_id, h.kaynak_kalite_durumu AS kalite, sum(h.miktar) AS m
+         FROM stok_hareketi h
+        WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.aciklama LIKE '${FASON_GIDIS_DUZELTMESI}%· gidis ' || $3::text
+        GROUP BY 1, 2, 3, 4)
+     SELECT g.malzeme_id AS "malzemeId", g.parti_id AS "partiId", g.statu_id AS "statuId", g.kalite AS "kaliteDurumu",
+            g.m::text AS giden, COALESCE(d.m, 0)::text AS donen
+       FROM giden g LEFT JOIN donen d ON d.malzeme_id = g.malzeme_id AND d.parti_id IS NOT DISTINCT FROM g.parti_id
+                                    AND d.statu_id IS NOT DISTINCT FROM g.statu_id AND d.kalite IS NOT DISTINCT FROM g.kalite
+      ORDER BY g.parti_id NULLS LAST, g.statu_id NULLS LAST`,
+    [g.uretimEmriId, g.yoldaKonumId, String(g.gidisId), g.islem, g.zaman]);
 // 1868: Teslim al'daki iş malzemeleri istasyondaki her adım ve girdi için ayrı okuyordu (terminal dakikada bir çağırır). Aşağıdaki iki
 // okuma uretimGirdiKaynaklari ve istekleriKoktan'ın toplu biçimidir: kural ve sıra aynıdır, istek tek sorgudur. Anahtarın kolları
 // (birleşmiş kol emirleri) satır sırasıyla eşlenik iki diziyle gider: dizi içinde dizi parametresi yoktur.

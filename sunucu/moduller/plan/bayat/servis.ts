@@ -36,6 +36,13 @@ export async function fasonHareketiYansit(db: Db, olay: { hareketId: number }): 
   });
 }
 
+// 4410: fason gidişi düzeltildi; fason dönüşüyle aynı işaret, kaynak ters satırın kimliği (yeni olay türü açılmaz).
+export async function fasonGidisiDuzeltildiYansit(db: Db, olay: { uretimEmriId: number; tersHareketId: number }): Promise<void> {
+  await isaretYaz(db, async () => {
+    if (await s.canlidaVar(db, await isEmirleri(db, olay.uretimEmriId))) await s.olayYaz(db, 'fason-donusu', olay.uretimEmriId, olay.tersHareketId);
+  });
+}
+
 // 2327-1 a: emrin adımı değişti ve emir canlıdaysa işaret. kaynak_id canlı plan sürümüdür: aynı canlı planda emir başına bir satır,
 // yeni canlıya almadan sonraki değişiklik yeniden yazılır (tekil dizin ON CONFLICT ile önceki canlının satırına takılmaz).
 export async function isEmirleriDegistiYansit(db: Db, olay: { uretimEmriId: number }): Promise<void> {

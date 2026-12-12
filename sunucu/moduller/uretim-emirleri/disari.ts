@@ -756,6 +756,9 @@ export type {
 export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
 export { adimBittiDinle, fasonTamamlandiDinle } from './emir-olaylari.ts';
+// 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
+export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
+export type { FasonGidisiDuzeltildiDinleyicisi, FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';
 export type { AdimBittiDinleyicisi, AdimBittiOlayi, FasonTamamlandiDinleyicisi, FasonTamamlandiOlayi } from './emir-olaylari.ts';
 export type {
   EmirBittiDinleyicisi, EmirBittiOlayi, EmirIptalDinleyicisi, EmirIptalOlayi, FasonHareketiDinleyicisi, FasonHareketiOlayi, HazirlikTamamlandiDinleyicisi, HazirlikTamamlandiOlayi,

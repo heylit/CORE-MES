@@ -111,7 +111,7 @@ export function uretimAkisiEmirleri(db: Db, idler: readonly number[]): Promise<{
 export type AsamaKaynakTuru =
   | 'emir_acildi' | 'emir_iptal'
   | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
-  | 'fason_gidis' | 'fason_donus'
+  | 'fason_gidis' | 'fason_donus' | 'fason_gidis_duzeltme'
   | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
   | 'kapanis_geri_acildi'
   | 'hatali_ayrildi' | 'hatali_rework' | 'hatali_hurda' | 'hatali_red' | 'hatali_kabul' | 'hatali_sartli_kabul';
@@ -158,7 +158,10 @@ export function uretimAkisiAsamaKayitlari(db: Db, p: UretimAkisiPenceresi): Prom
             FROM uretim_emirleri_hazirlik_onayi h JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id
            WHERE ${AKIS_KOLU('h.zaman', "'h' || h.id")})
          UNION ALL
-         (SELECT 'f' || f.id, 'fason_' || f.yon, a.uretim_emri_id, a.id, NULL, f.kisi_id, f.adet, f.hurda_adet, NULL, NULL, NULL,
+         (SELECT 'f' || f.id, CASE WHEN f.ters_hareket_id IS NOT NULL THEN 'fason_gidis_duzeltme' ELSE 'fason_' || f.yon END,
+                 a.uretim_emri_id, a.id, NULL, f.kisi_id, f.adet, f.hurda_adet, NULL, NULL,
+                 -- 4410: düzeltilen gidiş, terslerinin nedenini taşır (satır silinmez, "Düzeltildi" olarak görünür).
+                 COALESCE(f.gerekce, (SELECT string_agg(t.gerekce, '; ' ORDER BY t.id) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = f.id)),
                  a.fason_firma_id, f.zaman
             FROM uretim_emirleri_fason_hareketi f
             LEFT JOIN uretim_emirleri_dis_islem_emri d ON d.id = f.die_id

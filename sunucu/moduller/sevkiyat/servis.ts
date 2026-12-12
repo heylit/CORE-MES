@@ -571,6 +571,14 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     adet: String(h.adet), istenenTarih: null, isId, isEmriId: h.isEmriId, serbest: { tasima: 'biz', yer: 'otomatik', kisiId: olay.kisiId, erken: null },
   });
 }
+// 4410: fason gidişi düzeltildi: gidişin çıkmamış kalemi net adede iner (net 0: kalkar). Çıkmış kaleme dokunulmaz; belge eski adedi
+// taşır, olay işaretlenir (düzelten uyarı ve sevkiyat bildirimi yazar).
+export async function fasonGidisiDuzeltildiYansit(db: Db, olay: { gidisHareketId: number; net: number; kisiId: number; kalemCikmis?: boolean }): Promise<void> {
+  for (const k of await sorgu.gidisKalemleriKilitle(db, olay.gidisHareketId)) {
+    if (k.cikmis) { olay.kalemCikmis = true; continue; }
+    await sorgu.gidisKalemiDuzelt(db, k.id, olay.net, olay.kisiId);
+  }
+}
 // 4037: fason adımı tamamlandı; adımın işe çevrilmemiş sevkiyat kalemleri kapanır.
 export async function fasonTamamlandiYansit(db: Db, olay: FasonTamamlandiOlayi): Promise<void> {
   await sorgu.fasonKalemleriniKapat(db, olay.isEmriId, olay.kisiId, 'hepsi');

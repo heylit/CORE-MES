@@ -9,15 +9,15 @@ import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
 import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
-import type { FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
+import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK } from '../kurallar.ts';
 import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
-import { kaliteDegistir, tersCevir } from './hareket.ts';
+import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import { belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz } from './ortak.ts';
+import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz } from './ortak.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import { teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, uretimAdiminiYaz, rezerveDegistir } from './uretim.ts';
 
@@ -398,7 +398,8 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
   const b = await fasonBaglami(db, olay.hareketId);
   if (!b) return;
   const { h, malzemeId } = b;
-  const aciklama = `Fason ${h.yon === 'gidis' ? 'gönderimi' : 'dönüşü'} · emir ${b.emirNo}`;
+  // 4410 (Risk k3): gidişin taşıması kimliğiyle etiketlenir; düzeltme geri taşırken yalnız bu taşımanın lotunu alır.
+  const aciklama = h.yon === 'gidis' ? `${sorgular.FASON_GONDERIMI} · emir ${b.emirNo} · gidis ${String(h.id)}` : `Fason dönüşü · emir ${b.emirNo}`;
   if (h.yon === 'gidis') {
     if (h.adet <= 0 || olay.oncekiIsEmriId === null) return;
     const onceki = await isEmriOzeti(db, olay.oncekiIsEmriId);
@@ -643,6 +644,82 @@ async function fasonGidisiniTasi(db: Db, kisiId: number, hareketId: number, faso
   await korumali(() => (yari
     ? yariParcayiTasi(db, kisiId, yari, { uretimEmriId: b.h.uretimEmriId, kaynaklar: [kaynak], hedef, miktar: adetMiktari(adet, yari.birim), aciklama }).then((x) => x.tasinan)
     : emirParcasiniTasi(db, kisiId, { malzemeId: b.malzemeId, uretimEmriId: b.h.uretimEmriId, kaynak, hedef, miktar: adet, aciklama })));
+}
+
+// ---- Fason gidiş düzeltmesi (4410) -----------------------------------------------------------------------------------------------
+// Fazla yazılmış gidişin parçası firmadan (önce Yolda, sonra fason konumu; dönüşteki sıra) hedefe döner: verilen konum, yoksa önceki adımın
+// istasyonu. Yalnız gidişin kendi taşımasının lot, statü ve kalite anahtarı alınır (Risk k3); gidişin taşıdığından fazlası taşınmaz (o
+// parça stoğa hiç girmemişti). Firmada lotta yeterli parça yoksa eksi onayı istenir (stok.eksi-onayla); onaylıysa Yolda eksiye düşer.
+// Gidişin taşıması bulunamaz ve firmada emrin parçası varsa durur: başka lotun dönmesi izlenebilirliği geri dönülmez bozar.
+export const FASON_TERS_HEDEF_YOK = 'Parçanın döneceği yeri seçin.';
+export const FASON_TERS_HEDEF_FIRMA = 'Parça firmanın konumuna dönemez; atölyede bir yer seçin.';
+export const FASON_TERS_LOT_YOK = 'Bu gidişin lotu bulunamadı.';
+export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzeltildiOlayi): Promise<void> {
+  const b = await fasonBaglami(db, olay.gidisHareketId);
+  if (!b) return;
+  const yari = b.yari;
+  const birim = yari ? yari.birim : '1';
+  const miktar = adetMiktari(BigInt(olay.adet) * 1000n, birim);
+  const yolda = await firmaKonumuBul(db, olay.firmaId, 'yolda');
+  const fason = await firmaKonumuBul(db, olay.firmaId, 'fason');
+  const lotlar = await sorgular.fasonGidisLotlari(db, {
+    uretimEmriId: olay.uretimEmriId, yoldaKonumId: yolda, gidisId: olay.gidisHareketId, islem: olay.gidisIslemi, zaman: olay.gidisZamani,
+  });
+  if (lotlar.length === 0) {
+    const firmada = await sorgular.konumlardakiKart(db, yari?.malzemeId ?? b.malzemeId, [yolda, fason]);
+    if (binde(firmada) > 0n) throw cakisma(FASON_TERS_LOT_YOK);
+    return;
+  }
+  const hedef = await gidisHedefi(db, olay);
+  const aciklama = `${sorgular.FASON_GIDIS_DUZELTMESI} · emir ${b.emirNo} · gidis ${String(olay.gidisHareketId)}`;
+  const tasi = async (l: sorgular.GidisLotu, kaynak: number, m: bigint, onayliEksi: boolean): Promise<void> => {
+    const anahtar = { malzemeId: l.malzemeId, partiId: l.partiId, statuId: l.statuId, kaliteDurumu: l.kaliteDurumu };
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'transfer', malzemeId: l.malzemeId, miktar: bindenMetin(m), kisiId: olay.kisiId, partiId: l.partiId, partiSecimi: l.partiId === null ? null : 'kisi',
+      kaynakKonumId: kaynak, hedefKonumId: hedef, kaynakStatuId: l.statuId, hedefStatuId: l.statuId, kaynakKaliteDurumu: l.kaliteDurumu,
+      hedefKaliteDurumu: l.kaliteDurumu, uretimEmriId: olay.uretimEmriId, aciklama, onayliEksi,
+    }));
+    await bakiyeDegistir(db, { ...anahtar, konumId: kaynak, fark: -m });
+    await bakiyeDegistir(db, { ...anahtar, konumId: hedef, fark: m, ilkGiris: new Date().toISOString() });
+  };
+  await korumali(async () => {
+    let kalan = miktar;
+    const eksikler: { l: sorgular.GidisLotu; m: bigint; mevcut: bigint }[] = [];
+    for (const l of lotlar) {
+      const anahtar = { malzemeId: l.malzemeId, partiId: l.partiId, statuId: l.statuId, kaliteDurumu: l.kaliteDurumu };
+      const payi = binde(l.giden) - binde(l.donen);
+      let lotKalan = payi < kalan ? payi : kalan;
+      if (lotKalan <= 0n) continue;
+      kalan -= lotKalan;
+      await siraliKilitle(db, { ...anahtar, konumId: yolda }, { ...anahtar, konumId: fason }, { ...anahtar, konumId: hedef });
+      let mevcut = 0n;
+      for (const kaynak of [yolda, fason]) {
+        const bk = await sorgular.bakiyeKilitle(db, l.malzemeId, kaynak, l.partiId, l.statuId, l.kaliteDurumu);
+        const olan = bk === null ? 0n : binde(bk.miktar);
+        if (olan > 0n) mevcut += olan;
+        const m = olan < lotKalan ? olan : lotKalan;
+        if (m <= 0n) continue;
+        await tasi(l, kaynak, m, false);
+        lotKalan -= m;
+      }
+      if (lotKalan > 0n) eksikler.push({ l, m: lotKalan, mevcut });
+    }
+    for (const e of eksikler) {
+      const onayli = dusumDenetle(bindenMetin(e.mevcut), bindenMetin(e.mevcut + e.m), olay.eksiOnay);
+      await tasi(e.l, yolda, e.m, onayli);
+    }
+  });
+}
+async function gidisHedefi(db: Db, olay: FasonGidisiDuzeltildiOlayi): Promise<number> {
+  if (olay.hedefKonumId !== null) {
+    const k = await aktifKonum(db, olay.hedefKonumId, 'hedefKonumId');
+    if (k.tur === 'yolda' || k.tur === 'fason' || (await sorgular.konumFirmasi(db, k.id)) !== null) throw dogrulama(FASON_TERS_HEDEF_FIRMA, 'hedefKonumId');
+    return k.id;
+  }
+  const onceki = olay.oncekiIsEmriId === null ? null : await isEmriOzeti(db, olay.oncekiIsEmriId);
+  const konum = onceki?.istasyonId == null ? null : await sorgular.istasyonKonumu(db, onceki.istasyonId);
+  if (konum === null) throw dogrulama(FASON_TERS_HEDEF_YOK, 'hedefKonumId');
+  return konum;
 }
 
 // ---- Ürün sevki (235 a) ---------------------------------------------------------------------------------------------------------
