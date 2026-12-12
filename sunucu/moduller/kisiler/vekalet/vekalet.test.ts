@@ -7,9 +7,14 @@ import type { Vekalet, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#payla
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../disari.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ILETILER } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
+// Uç testlerinde aralık bugüne göreli kurulur: sonuç takvim yılından bağımsızdır; her aralık bugünden en az bir gün uzaktır (gece yarısı payı).
+// saat-serbest: yalnız bugünün tesis günü okunur, assert gün farkına bağlıdır
+const BUGUN = tesisGunu(Date.now());
+const gun = (n: number): string => new Date(Date.parse(`${BUGUN}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -40,8 +45,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
       `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
        VALUES ($1, $2, 'satin-alma.onayla', $3, $4, $1) RETURNING id`, [veren, vekil, baslangic, bitis]).then((r) => r!.id);
   const liste = async (cerez: string) => app.inject({ method: 'GET', url: '/api/kisiler/vekaletler', headers: { cookie: cerez } });
-  // Sabit gelecek tarihler: sonuç bugüne bağlı değil (geçmiş başlangıç testi sabit geçmiş tarihle).
-  const ekle = (cerez: string, verenKisiId: number, vekilKisiId: number, baslangic = '2030-01-01', bitis = '2030-01-10', aciklama = 'İzin') =>
+  const ekle = (cerez: string, verenKisiId: number, vekilKisiId: number, baslangic = gun(30), bitis = gun(39), aciklama = 'İzin') =>
     app.inject({ method: 'POST', url: '/api/kisiler/vekaletler/ekle', headers: { cookie: cerez }, payload: { verenKisiId, vekilKisiId, baslangic, bitis, aciklama } });
   const iptal = (cerez: string, id: number, surum: number, not = '') =>
     app.inject({ method: 'POST', url: `/api/kisiler/vekaletler/${id}/iptal`, headers: { cookie: cerez }, payload: { surum, not } });
@@ -58,8 +62,8 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     const mudur2 = await kisi('mudur');
     const planlama = await kisi('planlama_proje');
     const satinalma = await kisi('satin_alma');
-    const v1 = await yaz(mudur.id, planlama.id, '2026-12-10', '2026-12-20');
-    const v2 = await yaz(mudur2.id, satinalma.id, '2026-12-10', '2026-12-20');
+    const v1 = await yaz(mudur.id, planlama.id, gun(400), gun(409));
+    const v2 = await yaz(mudur2.id, satinalma.id, gun(400), gun(409));
     assert.equal((await liste(planlama.cerez)).statusCode, 403, 'onay ve ayar işlemi yok');
     const m = (await liste(mudur.cerez)).json() as VekaletlerCevabi;
     assert.deepEqual(m.vekaletler.map((v) => v.id), [v1]);
@@ -127,12 +131,12 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
   test('KIS-V5: geçmiş başlangıç, ters aralık, kendine 400; eşzamanlı çakışan iki ekleme [200, 409]; iptalden sonra aynı aralık 200', async () => {
     const mudur = await kisi('mudur');
     const vekil = await kisi('planlama_proje');
-    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, '2020-01-01', '2030-01-10')).statusCode, 400);
-    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, '2030-01-10', '2030-01-01')).statusCode, 400);
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, gun(-1), gun(9))).statusCode, 400, 'geçmiş başlangıç');
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, gun(39), gun(30))).statusCode, 400, 'ters aralık');
     assert.equal((await ekle(mudur.cerez, mudur.id, mudur.id)).statusCode, 400);
-    const ikisi = await Promise.all([ekle(mudur.cerez, mudur.id, vekil.id, '2030-02-01', '2030-02-10'), ekle(mudur.cerez, mudur.id, vekil.id, '2030-02-05', '2030-02-20')]);
+    const ikisi = await Promise.all([ekle(mudur.cerez, mudur.id, vekil.id, gun(60), gun(69)), ekle(mudur.cerez, mudur.id, vekil.id, gun(64), gun(79))]);
     assert.deepEqual(ikisi.map((x) => x.statusCode).sort(), [200, 409]);
-    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, '2030-02-21', '2030-02-22')).statusCode, 200, 'kesişmeyen aralık kabul');
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, gun(80), gun(81))).statusCode, 200, 'kesişmeyen aralık kabul');
     const kazanan = (ikisi.find((x) => x.statusCode === 200)!.json() as Vekalet);
     assert.equal((await iptal(mudur.cerez, kazanan.id, kazanan.surum)).statusCode, 200);
     assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, kazanan.baslangic, kazanan.bitis)).statusCode, 200, 'iptal edilen çakışma sayılmaz');
@@ -143,7 +147,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     const mudur2 = await kisi('mudur');
     const vekil = await kisi('planlama_proje');
     const satinalma = await kisi('satin_alma');
-    const v = (await ekle(mudur.cerez, mudur.id, vekil.id, '2030-03-01', '2030-03-10')).json() as Vekalet;
+    const v = (await ekle(mudur.cerez, mudur.id, vekil.id, gun(100), gun(109))).json() as Vekalet;
     assert.equal((await iptal(mudur2.cerez, v.id, v.surum)).statusCode, 403, 'başka onaycı');
     assert.equal((await iptal(vekil.cerez, v.id, v.surum)).statusCode, 403, 'vekilin onay ve ayar işlemi yok');
     assert.equal((await iptal(mudur.cerez, v.id, v.surum + 1)).statusCode, 409, 'eski sürüm');
@@ -154,7 +158,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     assert.equal(ip.iptal?.not, 'Plan değişti');
     assert.equal(ip.iptalEdebilir, false);
     assert.equal((await iptal(mudur.cerez, v.id, ip.surum)).statusCode, 409, 'iki kez iptal');
-    const y = (await ekle(mudur.cerez, mudur.id, vekil.id, '2030-04-01', '2030-04-10')).json() as Vekalet;
+    const y = (await ekle(mudur.cerez, mudur.id, vekil.id, gun(120), gun(129))).json() as Vekalet;
     assert.equal((await iptal(satinalma.cerez, y.id, y.surum)).statusCode, 200, 'yönetici');
     const eski = await yaz(mudur.id, vekil.id, '2020-01-01', '2020-01-05');
     assert.equal((await iptal(mudur.cerez, eski, 1)).statusCode, 409, 'bitmiş vekalet');
