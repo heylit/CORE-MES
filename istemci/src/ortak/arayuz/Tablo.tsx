@@ -69,6 +69,8 @@ export interface TabloAraci<S> {
   // 3797: `gruplar` verilince menüde "Grupla" seçimi çıkar (Yok + seçenekler); seçim tabloya göre saklanır, ilk açılışta
   // `varsayilanGrup` (verilmezse Yok) geçer. Tabloya ayrıca `grup` verilmişse o geçerlidir, seçim çıkmaz.
   gorunum?: { anahtar: string; gruplar?: readonly TabloGrupSecenegi<S>[]; varsayilanGrup?: string };
+  // 4424: "Görünümü kaydet" araç satırında ayrı düğme değil, "Tablo seçenekleri" menüsünün ilk öğesidir.
+  gorunumKaydet?: () => void;
 }
 
 export interface TabloGrupSecenegi<S> {
@@ -252,10 +254,10 @@ const YOGUNLUK_SECENEKLERI: readonly [Yogunluk | null, string][] = [[null, 'Ciha
 
 // 4133: araç satırının sağında tek 3 nokta "Tablo seçenekleri": CSV indirme, satır aralığı, gruplama ve sütunlar.
 // `gorunum` verilmemiş tabloda yalnız CSV çıkar.
-function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv }: {
+function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv, gorunumKaydet }: {
   sutunlar: readonly Sutun<S>[]; gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   gruplar: readonly TabloGrupSecenegi<S>[]; grupSecili: string; grupSec: (secim: string) => void;
-  gorunum: boolean; csv?: { pasif: boolean; indir: () => void };
+  gorunum: boolean; csv?: { pasif: boolean; indir: () => void } | undefined; gorunumKaydet?: (() => void) | undefined;
 }) {
   const [yogunluk, yogunlukYaz] = useYogunluk();
   const kok = useRef<HTMLDetailsElement>(null);
@@ -279,6 +281,9 @@ function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grup
     >
       <summary className="tc-dugme tc-dugme-ikincil tc-dugme-normal" aria-label="Tablo seçenekleri" title="Tablo seçenekleri"><Simge ad="more" /></summary>
       <div className="tc-tablo-gorunum-panel" role="group" aria-label="Tablo seçenekleri">
+        {gorunumKaydet && (
+          <Dugme simge="plus" onClick={() => { gorunumKaydet(); acikYaz(false); }}>Görünümü kaydet</Dugme>
+        )}
         {csv && (
           <Dugme simge="download" disabled={csv.pasif} onClick={() => { csv.indir(); acikYaz(false); }}>CSV dışa aktar</Dugme>
         )}
@@ -386,7 +391,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
   suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean;
 }) {
-  const { arama, suzgec, csv, sag, sol, gorunum } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet } = arac;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
     <>
@@ -403,14 +408,14 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       {suzgec && suzgec.secenekler.length > 0 && (
         <FiltreCipleri etiket={suzgec.etiket} secenekler={suzgec.secenekler} secili={suzgec.secili} sec={suzgec.sec} />
       )}
-      {(csv || sag || gorunum || (sutunSuzgeci && suzgecPenceresi)) && (
+      {(csv || sag || gorunum || gorunumKaydet || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
           {sag}
           {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} />}
-          {(gorunum || csv) && (
+          {(gorunum || csv || gorunumKaydet) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
-              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined}
+              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet}
               csv={csv && {
                 pasif: aktarilan.length === 0,
                 indir: () => {
@@ -728,6 +733,7 @@ export function Tablo<S>({
           deger: sz.degerler[s.anahtar] ?? '', degistir: (d) => { sz.degistir(s.anahtar, d); },
           secili: sz.secim?.[s.anahtar] ?? null, secimDegistir: sz.secimDegistir ? (x) => { sz.secimDegistir?.(s.anahtar, x); } : undefined,
           secenekler: sz.secenekler ? () => sz.secenekler?.(s.anahtar) ?? [] : undefined,
+          ozel: sz.ozel?.(s.anahtar),
         } : undefined}
       />
     );

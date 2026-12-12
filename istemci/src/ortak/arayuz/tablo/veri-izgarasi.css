@@ -40,6 +40,7 @@
 .tc-tablo-suzgec-girdi::placeholder { color: var(--muted); }
 /* 4284: sütun süzgecinin değer listesi (girdinin altında, kendi içinde kayar), etkin süzgeç çipleri ve telefondaki süzgeç penceresi. */
 .tc-tablo-suzgec-kutu { display: flex; flex-direction: column; min-inline-size: 0; }
+.tc-tablo-suzgec-ozel { padding: var(--b-1) var(--b-2) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge2); }
 .tc-tablo-suzgec-liste {
   display: flex; flex-direction: column; margin: 0; padding: var(--b-1) 0; border: 0; border-block-end: var(--cizgi-ince) solid var(--edge2);
   max-block-size: calc(10 * var(--alan-boy)); overflow-y: auto; overscroll-behavior: contain;

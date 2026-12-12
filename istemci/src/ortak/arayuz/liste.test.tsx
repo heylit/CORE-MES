@@ -21,6 +21,19 @@ describe('Sayfalama', () => {
     expect(degistir.mock.calls.map((c) => c[0] as number)).toEqual([1, 1, 3, 3]);
   });
 
+  it('4424: boy verilince sayfa boyu secimi ozetin yaninda; secim degistir ile sayi doner, verilmeyince secim yok', () => {
+    const boy = vi.fn();
+    render(<Sayfalama sayfa={2} sayfaBoyu={50} toplam={120} degistir={vi.fn()} boy={{ secenekler: [25, 50, 100], degistir: boy }} />);
+    const secim = within(screen.getByRole('navigation', { name: 'Sayfalar' })).getByRole('combobox', { name: 'Sayfa boyu' }) as HTMLSelectElement;
+    expect(secim.value).toBe('50');
+    expect([...secim.options].map((o) => o.textContent)).toEqual(['25 satır', '50 satır', '100 satır']);
+    fireEvent.change(secim, { target: { value: '100' } });
+    expect(boy).toHaveBeenCalledWith(100);
+    cleanup();
+    render(<Sayfalama sayfa={2} sayfaBoyu={50} toplam={120} degistir={vi.fn()} />);
+    expect(screen.queryByRole('combobox', { name: 'Sayfa boyu' })).toBeNull();
+  });
+
   it('ilk sayfada geri, son sayfada ileri dugmeleri pasiftir ve basilinca sayfa degismez', () => {
     const degistir = vi.fn();
     const { rerender } = render(<Sayfalama sayfa={1} sayfaBoyu={50} toplam={120} degistir={degistir} />);

@@ -42,6 +42,36 @@ describe('Tablo araç çubuğu', () => {
     expect(screen.queryByRole('button', { name: /^(CSV|CSV indir|Görünüm)$/ })).toBeNull();
   });
 
+  it('4424: Görünümü kaydet Tablo seçenekleri menüsünün ilk öğesi, araç satırında ayrı düğme yok; basınca menü kapanır', () => {
+    const kaydet = vi.fn();
+    const { container } = render(
+      <Tablo etiket="Gider" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
+        arac={{ csv: { ad: 'gider' }, gorunum: { anahtar: 'test-kaydet' }, gorunumKaydet: kaydet }} />,
+    );
+    const ozet = screen.getByTitle('Tablo seçenekleri');
+    const kok = ozet.closest('details')!;
+    const arac = container.querySelector('.tc-tablo-arac')!;
+    expect(arac.querySelectorAll(':scope > button, :scope > * > button').length).toBe(0);
+    kok.open = true;
+    fireEvent(kok, new Event('toggle'));
+    const panel = screen.getByRole('group', { name: 'Tablo seçenekleri' });
+    const ilk = within(panel).getAllByRole('button')[0];
+    expect(ilk?.textContent).toBe('Görünümü kaydet');
+    expect(screen.getAllByRole('button', { name: 'Görünümü kaydet' })).toEqual([ilk]);
+    fireEvent.click(ilk!);
+    expect(kaydet).toHaveBeenCalledTimes(1);
+    expect(kok.open).toBe(false);
+  });
+
+  it('4424: gorunumKaydet tek başına da menüyü açar; verilmeyince menüde Görünümü kaydet yok', () => {
+    ac({ gorunumKaydet: vi.fn() });
+    expect(screen.getByTitle('Tablo seçenekleri')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Görünümü kaydet' })).toBeTruthy();
+    cleanup();
+    ac({ csv: { ad: 'gider' }, gorunum: { anahtar: 'test-yok' } });
+    expect(screen.queryByRole('button', { name: 'Görünümü kaydet' })).toBeNull();
+  });
+
   it('Tablo seçenekleri açılır açılmaz basılan Esc de menüyü kapatır', () => {
     ac({ csv: { ad: 'gider' } });
     const ozet = screen.getByTitle('Tablo seçenekleri');
