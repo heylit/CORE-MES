@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { TALEP_STATULERI, TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/satin-alma.ts';
+import { talepOnayiReddi, talepStatusu } from './kurallar.ts';
+
+// 4420 E2 (4416 a): görünen talep statüsü saklanan durumdan ve sipariş satırlarından hesaplanır; ayrı akış yoktur.
+type Girdi = Parameters<typeof talepStatusu>[0];
+const kalem = (id: string, miktar: string | null, birim = 'adet') => ({ id, miktar, birim }) as unknown as Girdi['kalemler'][number];
+const satir = (kalemId: string, miktar: string, teslimAlinan: string | null = null, birim = 'adet') => ({ kalemId, miktar, birim, teslimAlinan });
+const siparis = (satirlar: ReturnType<typeof satir>[], teslimDurumu: 'bekleniyor' | 'kismi' | 'tamam' = 'bekleniyor') =>
+  ({ teslimDurumu, satirlar }) as unknown as NonNullable<Girdi['karar']>['siparisler'][number];
+const t = (durum: Girdi['durum'], kalemler: Girdi['kalemler'] = [], siparisler: NonNullable<Girdi['karar']>['siparisler'] | null = null): Girdi =>
+  ({ durum, kalemler, karar: siparisler === null ? null : { siparisler } });
+
+test('saklanan durumdan gelen statüler: onay bekliyor, satın almada, teklifte, seçim onayında, iptal', () => {
+  assert.equal(talepStatusu(t('talep_onayda')), 'onay_bekliyor');
+  assert.equal(talepStatusu(t('taslak')), 'satin_almada');
+  assert.equal(talepStatusu(t('teklif_isteniyor')), 'teklifte');
+  assert.equal(talepStatusu(t('degerlendirme')), 'teklifte');
+  assert.equal(talepStatusu(t('onayda')), 'secim_onayinda');
+  assert.equal(talepStatusu(t('iptal', [kalem('k1', '10')], [siparis([satir('k1', '10', '10')], 'tamam')])), 'iptal');
+});
+
+test('siparişteki talep: kalem miktarı karşılanınca siparişte, eksikse kısmi siparişte', () => {
+  const ks = [kalem('k1', '10'), kalem('k2', '5')];
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10'), satir('k2', '5')])])), 'sipariste');
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10')])])), 'kismi_sipariste');
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '6'), satir('k2', '5')])])), 'kismi_sipariste');
+  // Bölünmüş karar: aynı kalem iki tedarikçide.
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '6'), satir('k2', '5')]), siparis([satir('k1', '4')])])), 'sipariste');
+});
+
+test('teslim: bir kalemde teslim varsa kısmi geldi, hepsi gelince karşılandı; tamam işaretli sipariş miktara bakmaz', () => {
+  const ks = [kalem('k1', '10'), kalem('k2', '5')];
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10', '3'), satir('k2', '5')], 'kismi')])), 'kismi_geldi');
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10', '10'), satir('k2', '5', '5')], 'tamam')])), 'karsilandi');
+  assert.equal(talepStatusu(t('teslim_alindi', ks, [siparis([satir('k1', '10', '9'), satir('k2', '5', '4')], 'tamam')])), 'karsilandi');
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10', '10')], 'tamam'), siparis([satir('k2', '5')])])), 'kismi_geldi');
+});
+
+test('birim farkı: sipariş birimi kalemden farklıysa miktar karşılaştırılmaz, satırın varlığı sipariş sayılır', () => {
+  const ks = [kalem('k1', '10', 'adet')];
+  assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '2', null, 'kg')])])), 'sipariste');
+  assert.equal(talepStatusu(t('siparis_verildi', [kalem('k1', null)], [siparis([satir('k1', '1')])])), 'sipariste');
+});
+
+test('kalemsiz siparişteki talep siparişte, teslim alınmış kalemsiz talep karşılandı', () => {
+  assert.equal(talepStatusu(t('siparis_verildi')), 'sipariste');
+  assert.equal(talepStatusu(t('teslim_alindi')), 'karsilandi');
+});
+
+test('statü listesi ve adları: on statü, her birinin Türkçe adı var', () => {
+  assert.equal(TALEP_STATULERI.length, 10);
+  for (const s of TALEP_STATULERI) assert.ok(TALEP_STATU_ADLARI[s].length > 0, s);
+  assert.equal(TALEP_STATU_ADLARI.on_talep, 'Ön talep');
+  assert.equal(TALEP_STATU_ADLARI.kismi_sipariste, 'Kısmi siparişte');
+});
+
+test('talep onayı reddi: son kayıt ret ise notuyla döner, yeniden gönderimden sonra boşalır', () => {
+  const ret = { id: 2, tur: 'ret' as const, zaman: '2026-12-01T08:00:00.000Z', kisiId: 3, kisiAdi: 'ORN Müdür', notlar: 'ORN miktar fazla', vekaletenAdi: null };
+  const gonder = { id: 1, tur: 'gonder' as const, zaman: '2026-11-30T08:00:00.000Z', kisiId: 4, kisiAdi: null, notlar: '', vekaletenAdi: null };
+  assert.equal(talepOnayiReddi([]), null);
+  assert.equal(talepOnayiReddi([gonder, ret]), 'ORN miktar fazla');
+  assert.equal(talepOnayiReddi([gonder, ret, { ...gonder, id: 3 }]), null);
+});

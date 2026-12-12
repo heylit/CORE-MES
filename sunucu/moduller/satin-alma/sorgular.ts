@@ -1315,8 +1315,10 @@ export function karneTeslimBilgisi(db: Db, siparisSatirId: number): Promise<Karn
 
 // Onay bekleyen talep, menüde ve panoda tek tanım: onaydaki talepte son onay kaydı "onay" değil (onaylanıp sipariş bekleyen sayılmaz;
 // ret sonrası yeniden gönderilen sayılır). Menü yalnız durumu sayınca boş Onaylar sayfasında sayaç 1 görünüyordu (TMI A4).
-const ONAY_BEKLEYEN_SQL = `SELECT count(*)::int FROM satin_alma_talep t WHERE t.durum = 'onayda'
-               AND (SELECT o.sonuc FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) IS DISTINCT FROM 'onay'`;
+// 4420 E2: talep onayında son kaydı gönderim olan talep de onay bekler (ret sonrası sahibinde olan beklemez).
+const ONAY_BEKLEYEN_SQL = `SELECT count(*)::int FROM satin_alma_talep t WHERE (t.durum = 'onayda'
+               AND (SELECT o.sonuc FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) IS DISTINCT FROM 'onay')
+            OR (t.durum = 'talep_onayda' AND (SELECT o.tur FROM satin_alma_talep_onayi o WHERE o.talep_id = t.id ORDER BY o.id DESC LIMIT 1) = 'gonder')`;
 
 // ---- İkinci menü sayıları (madde başına tek sorgu; yetki serviste süzülür)
 export async function menuSayilari(db: Db): Promise<{ acik: number; onayda: number; katalog: number; tedarikci: number }> {

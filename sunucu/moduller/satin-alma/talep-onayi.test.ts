@@ -283,4 +283,63 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.ok(sonra.sahipler.some((x) => x.malzemeNo === MALZEME && x.kisiId === kisi.talep2));
     assert.ok(!once.sahipler.some((x) => x.kisiId === kisi.talep2));
   });
+  test('4420 E2: statü çıktıda; bekleyen görev onaycılara ve vekile gider, açana gitmez; ret sahibine notla, Taleplerim düzenlenir, yeniden gönderim görevi açar, onay kapatır', async () => {
+    const TURLER = ['satin-alma.talep-onay-bekliyor', 'satin-alma.talep-reddedildi', 'satin-alma.talep-onaylandi'];
+    for (const tur of TURLER) {
+      await ortam!.sahip.sorgu('INSERT INTO bildirim_olay_acik (tur, acik) VALUES ($1, true) ON CONFLICT (tur) DO UPDATE SET acik = true', [tur]);
+    }
+    const acikGorev = async (id: string) => new Set((await ortam!.sahip.sorgu<{ kisi_id: number }>(
+      'SELECT kisi_id FROM bildirim_kaydi WHERE tekil_anahtar = $1 AND okundu IS NULL', [`satin-alma.talep-onay-bekliyor:${id}:talep-onayi`])).map((r) => r.kisi_id));
+    const sahibine = async (tur: string, id: string) => ortam!.sahip.sorgu<{ kisi_id: number; metin: string | null }>(
+      "SELECT kisi_id, metin FROM bildirim_kaydi WHERE tur = $1 AND tekil_anahtar LIKE $2 ORDER BY id", [tur, `${tur}:${id}:talep-onayi:%`]);
+    const onaySayaci = async () => tamam<Record<string, number | null>>(await istek(c.mudur2!, 'GET', '/satin-alma-menu-sayaclari')).onaylar;
+    const talebim = async (id: string) =>
+      tamam<{ talepler: Talebim[] }>(await istek(c.talep!, 'GET', '/satin-alma-taleplerim?sinir=500')).talepler.find((x) => x.id === id)!;
+
+    await ayar(true);
+    const once = await onaySayaci();
+    const h = tamam<Talebim>(await istek(c.talep!, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: MALZEME, miktar: '3' }] }));
+    assert.equal(h.statu, 'onay_bekliyor');
+    assert.equal(await onaySayaci(), once! + 1);
+    const gorev = await acikGorev(h.id);
+    for (const kim of ['mudur', 'mudur2', 'mudur3', 'vekil']) assert.ok(gorev.has(kisi[kim]!), kim);
+    assert.ok(!gorev.has(kisi.talep!));
+
+    const t = (await vt().tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [h.id]))!;
+    const r = tamam<Talep>(await karar('mudur', { id: h.id, surum: t.surum } as Talep, 'ret', 'ORN miktar fazla'));
+    assert.equal(r.statu, 'onay_bekliyor');
+    assert.equal((await acikGorev(h.id)).size, 0);
+    assert.equal(await onaySayaci(), once);
+    assert.deepEqual((await sahibine('satin-alma.talep-reddedildi', h.id)).map((x) => [x.kisi_id, x.metin?.includes('ORN miktar fazla')]), [[kisi.talep, true]]);
+    const bende = await talebim(h.id);
+    assert.deepEqual([bende.statu, bende.talepOnayiReddi, bende.duzenlenebilir], ['onay_bekliyor', 'ORN miktar fazla', true]);
+
+    const duz = tamam<Talebim>(await istek(c.talep!, 'POST', `/satin-alma-talepleri/${h.id}/talebimi-duzenle`, {
+      ihtiyacTarihi: null, aciklama: 'ORN düzeltildi', kalemler: [{ id: bende.kalemler[0]!.id, malzemeNo: MALZEME, miktar: '2', aciklama: '' }], surum: bende.surum,
+    }));
+    assert.equal(duz.durum, 'talep_onayda');
+    const d = (await vt().tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [h.id]))!;
+    tamam<Talep>(await gonder('talep', { id: h.id, surum: d.surum } as Talep));
+    assert.ok((await acikGorev(h.id)).has(kisi.mudur2!));
+    assert.equal(await onaySayaci(), once! + 1);
+    assert.equal((await talebim(h.id)).talepOnayiReddi, null);
+
+    const g = (await vt().tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [h.id]))!;
+    const o = tamam<Talep>(await karar('mudur3', { id: h.id, surum: g.surum } as Talep, 'onay'));
+    assert.equal(o.statu, 'satin_almada');
+    assert.equal((await acikGorev(h.id)).size, 0);
+    assert.deepEqual((await sahibine('satin-alma.talep-onaylandi', h.id)).map((x) => x.kisi_id), [kisi.talep]);
+    assert.equal((await talebim(h.id)).statu, 'satin_almada');
+  });
+
+  test('4420 E2: onaydaki talep iptal edilince bekleyen görev kapanır', async () => {
+    await ortam!.sahip.sorgu("INSERT INTO bildirim_olay_acik (tur, acik) VALUES ('satin-alma.talep-onay-bekliyor', true) ON CONFLICT (tur) DO UPDATE SET acik = true");
+    await ayar(true);
+    const t = await ac('talep');
+    const anahtar = `satin-alma.talep-onay-bekliyor:${t.id}:talep-onayi`;
+    const acik = async () => (await ortam!.sahip.sorgu('SELECT 1 FROM bildirim_kaydi WHERE tekil_anahtar = $1 AND okundu IS NULL', [anahtar])).length;
+    assert.ok(await acik() > 0);
+    tamam<Talep>(await kaydet(c.satinalma!, { ...govde(t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+    assert.equal(await acik(), 0);
+  });
 });

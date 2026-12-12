@@ -6,7 +6,7 @@ import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -312,6 +312,9 @@ export const ILETILER = {
 // 4416 a: talep onayının hâli son kayıttan okunur: gönderim bekliyor, ret sahibinde (düzeltilir), onay geçmiş. Kayıt yoksa talep onayından
 // geçmemiş (ayar kapalıyken açılmış) talep.
 export type TalepOnayiHali = 'bekliyor' | 'ret' | 'onay';
+// Son kayıt ret ise notu (sahibinde düzeltilecek), değilse boş.
+export const talepOnayiReddi = (kayitlar: readonly { tur: 'gonder' | 'onay' | 'ret'; notlar: string }[]): string | null =>
+  (kayitlar.at(-1)?.tur === 'ret' ? kayitlar.at(-1)!.notlar : null);
 export function talepOnayiHali(kayitlar: readonly { tur: 'gonder' | 'onay' | 'ret' }[]): TalepOnayiHali | null {
   const son = kayitlar.at(-1)?.tur;
   return son === undefined ? null : son === 'gonder' ? 'bekliyor' : son;
@@ -1524,8 +1527,8 @@ export function talebim(
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   return {
-    id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma,
-    uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null,
+    id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, statu: talepStatusu(t), talepOnayiReddi: talepOnayiReddi(t.talepOnaylari ?? []),
+    ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null,
     surum: t.surum, aciklama: t.notlar, duzenlenebilir: talebimDuzenlenirMi(t),
     guncellenebilir: guncellemeReddi(t, t.kalemler.some((k) => bag(k.id).uygulanan !== null || bag(k.id).fasonAdim !== null)) === null,
     ...(t.guncellemeGrubu === undefined ? {} : { guncellemeGrubu: t.guncellemeGrubu }),
@@ -1648,7 +1651,38 @@ export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisi
 
 // SAT-79 (2871-1 a): talep eden kendi talebini yalnız teklif istenmeden önce (taslak) düzenler; birleştirilmiş kaynak talep düzenlenmez
 // (kalemleri birleşik taleptedir). Sahiplik servis denetler. Teklif toplanırken güncelleme ayrı talep olarak açılır (kart 2876).
-export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme'>): boolean => t.durum === 'taslak' && t.birlesme == null;
+// 4416 a: talep onayında reddedilen talep de sahibince düzeltilir (sonra yeniden gönderilir).
+export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme' | 'talepOnaylari'>): boolean =>
+  t.birlesme == null && (t.durum === 'taslak' || (t.durum === 'talep_onayda' && talepOnayiHali(t.talepOnaylari ?? []) === 'ret'));
+
+// 4416 a: görünen statü. Sipariş öncesi durumdan; siparişte kalemlerin sipariş ve teslim hâlinden: bütün kalemler tam geldiyse Karşılandı,
+// bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
+// sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
+type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { karar: { siparisler: readonly {
+  teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
+export function talepStatusu(t: StatuTalebi): TalepStatusu {
+  switch (t.durum) {
+    case 'iptal': return 'iptal';
+    case 'talep_onayda': return 'onay_bekliyor';
+    case 'taslak': return 'satin_almada';
+    case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
+    case 'onayda': return 'secim_onayinda';
+    case 'siparis_verildi': case 'teslim_alindi': break;
+  }
+  const satirlar = (t.karar?.siparisler ?? []).flatMap((s) => s.satirlar.map((r) => ({ ...r, tamam: s.teslimDurumu === 'tamam' })));
+  const hal = t.kalemler.map((k) => {
+    const rs = satirlar.filter((r) => r.kalemId === k.id);
+    const ayniBirim = rs.every((r) => r.birim === k.birim) && k.miktar !== null;
+    const siparisli = rs.length > 0 && (!ayniBirim || rs.reduce((n, r) => n + Number(r.miktar), 0) >= Number(k.miktar));
+    const gelen = rs.reduce((n, r) => n + Number(r.teslimAlinan ?? 0), 0);
+    const geldi = siparisli && rs.every((r) => r.tamam || (r.teslimAlinan !== null && Number(r.teslimAlinan) >= Number(r.miktar)));
+    return { siparisli, geldi, teslimVar: gelen > 0 || rs.some((r) => r.tamam) };
+  });
+  if (hal.length === 0) return t.durum === 'teslim_alindi' ? 'karsilandi' : 'sipariste';
+  if (hal.every((h) => h.geldi)) return 'karsilandi';
+  if (hal.some((h) => h.teslimVar)) return 'kismi_geldi';
+  return hal.every((h) => h.siparisli) ? 'sipariste' : 'kismi_sipariste';
+}
 
 // 3442-2: talebin çizimi. Satın almayı okuyan, yazan ya da onaylayan görür; talep eden (açan ya da adına açılan) kendi talebini görür.
 // Ekleyip kaldırmak satın almayı yazanın her adımda, talep edenin yalnız talep düzenlenirken (taslak) işidir.

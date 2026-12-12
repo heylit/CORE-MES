@@ -12,6 +12,15 @@ import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.
 // Satın alma (sürüm 6): Satın Alma Merkezi'nin veri modelinin Türkçe karşılığı. Talep bütün olarak, sürümle kaydedilir;
 // alt kayıt kimlikleri istemcide üretilen uuid'dir. Tutarlar ondalık metindir (float yok).
 
+// 4416 a: kullanıcıya görünen talep statüsü; saklanmaz, durumdan ve kalemlerin sipariş/teslim hâlinden hesaplanır (sunucu, talepStatusu).
+// on_talep ayrı kayıttır (plan ve fason ön talepleri); aynı ad listesinden etiket alır.
+export const TALEP_STATULERI = ['on_talep', 'onay_bekliyor', 'satin_almada', 'teklifte', 'secim_onayinda', 'kismi_sipariste', 'sipariste', 'kismi_geldi',
+  'karsilandi', 'iptal'] as const;
+export type TalepStatusu = (typeof TALEP_STATULERI)[number];
+export const TALEP_STATU_ADLARI: Readonly<Record<TalepStatusu, string>> = {
+  on_talep: 'Ön talep', onay_bekliyor: 'Onay bekliyor', satin_almada: 'Satın almada', teklifte: 'Teklifte', secim_onayinda: 'Seçim onayında',
+  kismi_sipariste: 'Kısmi siparişte', sipariste: 'Siparişte', kismi_geldi: 'Kısmi geldi', karsilandi: 'Karşılandı', iptal: 'İptal',
+};
 export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
 export const TEDARIKCI_DURUMLARI = ['onayli', 'deneme', 'askida'] as const;
@@ -617,6 +626,8 @@ export const talepSemasi = z.object({
   ...talepAlanlari,
   teklifler: z.array(teklifCikisSemasi).max(30),
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
+  // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
+  statu: z.enum(TALEP_STATULERI).optional(),
   // 3571: talebin çizim sayısı (ilk tabloda talep numarasının yanında ataç).
   cizimSayisi: z.number().int().nonnegative().optional(),
   // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); yalnız çıkışta, teklif istenmemiş ya da eski talepte null.
@@ -1037,6 +1048,9 @@ export const talebimSemasi = z.object({
   no: z.string(),
   baslik: z.string(),
   durum: z.enum(TALEP_DURUMLARI),
+  // 4420 E2: hesaplanan statü; talep onayı reddedildiyse ret notu (sahibinde düzeltilir).
+  statu: z.enum(TALEP_STATULERI).optional(),
+  talepOnayiReddi: z.string().nullable().optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
   uretimEmriNo: z.string().nullable(),
