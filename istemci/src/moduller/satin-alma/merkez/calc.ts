@@ -699,6 +699,8 @@ export function durumEtiketi(r: PurchaseRequest): string {
 
 /* ---------------- Siparişler sayfası (2430) ---------------- */
 export interface SiparisSatiri {
+  /** 4418 D6: onaylanmış, siparişi verilmemiş karar (sipariş no boş); teslim, gecikme ve bu hafta sayılarına girmez. */
+  onaylandi: boolean;
   anahtar: string; talepId: string; talepNo: string; /** 4414: talebin RFQ numarası; eski talepte null. */ rfqNo: string | null; talepAdi: string; /** 3710: talebin açıldığı gün (YYYY-MM-DD); kayıt zamanı yoksa boş. */ talepTarihi: string; /** 3571: talebin çizim sayısı. */ cizimSayisi: number; orderNo: string; poNo: string; tedarikci: string; supplierId: string;
   /** TL, KDV hariç, iskonto ve masraf dahil (iş kutusu "Açık sipariş" tutarıyla aynı hesap); hesaplanamazsa null. */
   tutar: number | null;
@@ -712,10 +714,19 @@ export interface SiparisSatiri {
 }
 /** Verilmiş her sipariş bir satır. Geciken ve "bu hafta" tanımları iş kutusuyla aynıdır (2425): bitmemiş teslim, termin bugünden önce
  * ya da bugün ile bugün+6 arasında; beklenen teslim yoksa sipariş tarihi + teklif termini. */
+/** 4418 D6: karar onaylanmış, sipariş henüz verilmemiş (talep kayıtta hâlâ onayda). */
+const onayliKarar = (r: PurchaseRequest): boolean => r.status === "approval" && approvalState(r).state === "approved";
+/** Onaylandı satırının tutarı: kararın bu tedarikçiye düşen payı, TL, KDV hariç (onay formuyla aynı hesap); hesaplanamazsa null. */
+function kararPayiTL(r: PurchaseRequest, o: OrderInfo): number | null {
+  const x = awardTotals(r)?.ev.all.find((y) => y.q.id === o.qid);
+  if (!x) return null;
+  return o.items.reduce((t, it) => t + (x.c.lines[it.id]?.line ?? 0) * x.c.unitTRY, 0) + (x.c.ship + x.c.other) * x.c.rate;
+}
 export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
   const satirlar = spendLines();
-  return Object.values(S.requests).filter((r) => COMMITTED.includes(r.status)).flatMap((r) => awardOrders(r).map((o): SiparisSatiri => {
-    const termin = orderDue(o);
+  return Object.values(S.requests).filter((r) => COMMITTED.includes(r.status) || onayliKarar(r)).flatMap((r) => awardOrders(r).map((o): SiparisSatiri => {
+    const onaylandi = !COMMITTED.includes(r.status);
+    const termin = onaylandi ? "" : orderDue(o);
     const teslim = o.deliveredDate;
     const hatlar = (r.award?.lines ?? []).filter((l) => l.quoteId === o.qid);
     const geldi = (itemId: string) => teslim !== "" || hatlar.some((l) => l.itemId === itemId && l.qty !== undefined && (l.received ?? 0) >= l.qty);
@@ -725,8 +736,9 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
     const tutarlar = satirlar.filter((l) => l.reqId === r.id && l.supplierId === o.supplierId).map((l) => l.amount);
     const gecikme = !teslim && termin && termin < bugun ? dayDiff(termin, bugun) : null;
     return {
+      onaylandi,
       anahtar: `${r.id}:${o.qid}`, talepId: r.id, talepNo: r.no, rfqNo: r.rfqNo ?? null, talepAdi: r.title, talepTarihi: tsDate(r.createdAt || undefined), cizimSayisi: r.cizimSayisi ?? 0, orderNo: o.orderNo, poNo: o.poNo, tedarikci: supName(o.q), supplierId: o.supplierId,
-      tutar: tutarlar.length ? sum(tutarlar) : null, siparisTarihi: o.orderDate, termin, teslim, kalem: kalemler.length, gelenKalem: kalemler.filter((it) => geldi(it.id)).length,
+      tutar: onaylandi ? kararPayiTL(r, o) : tutarlar.length ? sum(tutarlar) : null, siparisTarihi: o.orderDate, termin, teslim, kalem: kalemler.length, gelenKalem: kalemler.filter((it) => geldi(it.id)).length,
       kalemAdlari: kalemler.map((it) => it.name).join(', '),
       tek: tekHat?.qty !== undefined ? { gelen: teslim ? tekHat.qty : tekHat.received ?? 0, miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
       gecikme, buHafta: !teslim && !!termin && termin >= bugun && dayDiff(bugun, termin) <= 6, logo: o.logo,
