@@ -47,6 +47,7 @@ import { SIPARISLER } from './yetki-beklentisi/siparisler.ts';
 import { SMARTES } from './yetki-beklentisi/smartes.ts';
 import { STOK } from './yetki-beklentisi/stok.ts';
 import { TAKIMHANE } from './yetki-beklentisi/takimhane.ts';
+import { TAKVIM } from './yetki-beklentisi/takvim.ts';
 import { TERMINAL } from './yetki-beklentisi/terminal.ts';
 import { TOPLANTILAR } from './yetki-beklentisi/toplantilar.ts';
 import { URETIM_EMIRLERI } from './yetki-beklentisi/uretim-emirleri.ts';
@@ -116,6 +117,7 @@ export const ROL_PARCALARI: Readonly<Record<string, RolParcasi>> = {
   smartes: SMARTES,
   stok: STOK,
   takimhane: TAKIMHANE,
+  takvim: TAKVIM,
   terminal: TERMINAL,
   toplantilar: TOPLANTILAR,
   'uretim-emirleri': URETIM_EMIRLERI,
