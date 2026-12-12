@@ -13,6 +13,8 @@ export const PROSES_IKINCI_MENU = {
     { maddeler: [
       { anahtar: 'pano', baslik: 'Proses panosu', yol: '/proses', simge: 'grid', islem: 'proses.oku' },
       { anahtar: 'on-rota', baslik: 'Ön rota', yol: '/proses/on-rota', simge: 'box', islem: 'proses.oku' },
+      // 4406 (CAPP K2): atölyenin doldurduğu özellikten operasyon kuralları; öneri ön rota formuna gelir.
+      { anahtar: 'operasyon-kurallari', baslik: 'Operasyon kuralları', yol: '/proses/operasyon-kurallari', simge: 'bolt', islem: 'proses.oku' },
       { anahtar: 'pfmea', baslik: 'PFMEA', yol: '/proses/pfmea', simge: 'alert', islem: 'proses.oku' },
       // 4181 b: kontrol planı PFMEA'dan çıkar, PFMEA'nın yanında; ekran ve kaydı Kalite Merkezi'nde, görmek onun okumasını da ister (sayfa söyler).
       { anahtar: 'kontrol-plani', baslik: 'Kontrol planı', yol: '/proses/kontrol-plani', simge: 'clipboard-check', islem: 'proses.oku' },
