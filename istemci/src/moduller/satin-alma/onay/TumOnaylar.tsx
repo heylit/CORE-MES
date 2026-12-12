@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Girdi, Rozet, Secim, Tablo, useIzgaraListesi, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { approvalState, awardTotals } from '../merkez/calc.ts';
+import { kararVeren } from '../merkez/onaylayan.ts';
 import { S, nameOf } from '../merkez/store.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { gecmisSuz, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type OnayTuru } from './gecmis.ts';
@@ -15,8 +16,8 @@ const tl = (t: number | null) => (t === null ? null : `${t.toLocaleString('tr-TR
 const zaman = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const gunFarki = (a: number, b: number) => Math.max(0, Math.round((b - a) / 86_400_000));
 
-export const kararKisisi = (s: Pick<OnayGecmisiSatiri, 'kararVerenAdi' | 'vekaletenAdi'>): string | null =>
-  (s.kararVerenAdi === null ? null : s.vekaletenAdi === null ? s.kararVerenAdi : `${s.kararVerenAdi} (vekaleten ${s.vekaletenAdi} adına)`);
+const kararKisisi = (s: Pick<OnayGecmisiSatiri, 'kararVerenAdi' | 'vekaletenAdi'>): string | null =>
+  (s.kararVerenAdi === null ? null : kararVeren({ name: s.kararVerenAdi, vekaleten: s.vekaletenAdi }));
 
 function kararMetni(s: OnayGecmisiSatiri, simdi: number): string {
   if (s.karar !== null) return s.gonderim === null ? zaman(s.karar) : `${zaman(s.karar)} (${gunFarki(s.gonderim, s.karar)} gün)`;

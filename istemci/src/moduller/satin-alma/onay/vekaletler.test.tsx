@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { AcilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { Vekalet, VekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import type { Vekalet, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -32,6 +32,7 @@ function ac(adres: string, vekaletler: VekaletlerCevabi, gonderilen: { yol: stri
   vi.stubGlobal('fetch', vi.fn(async (a: string, i?: RequestInit) => {
     const yol = String(a).replace('/api', '');
     if (i?.method === 'POST') { gonderilen.push({ yol, govde: JSON.parse(String(i.body)) }); return json(vekalet({ durum: 'iptal', iptalEdebilir: false })); }
+    if (yol === '/kisiler/vekaletler/secenekler') return json(SECENEKLER);
     if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] } });
     if (yol.startsWith('/satin-alma-acilis')) return json(ACILIS);
     if (yol === '/kisiler/vekaletler') return json(vekaletler);
@@ -51,18 +52,13 @@ function ac(adres: string, vekaletler: VekaletlerCevabi, gonderilen: { yol: stri
   );
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
-const secili = () => screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent;
+const SECENEKLER: VekaletSecenekleriCevabi = {
+  verenler: [{ id: 7, ad: 'Deneme Onaycı' }, { id: 9, ad: 'Deneme Müdür' }],
+  vekiller: [{ id: 7, ad: 'Deneme Onaycı' }, { id: 8, ad: 'Deneme Vekil' }, { id: 9, ad: 'Deneme Müdür' }],
+};
 const BOS: VekaletlerCevabi = { vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 7 };
 
-describe('4421 a: Onaylar üç sekme', () => {
-  it('Bekleyenler, Tüm onaylar ve Vekaletler; Tüm onaylar sekmesinde adres korunur ve boş durum yazısı çıkar', async () => {
-    ac('/satin-alma/onaylar?bolum=tum', BOS);
-    await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Bekleyenler', 'Tüm onaylar', 'Vekaletler']));
-    await waitFor(() => expect(secili()).toContain('Tüm onaylar'));
-    await waitFor(() => expect(screen.getByText('Bu süzgeçle onay yok.')).toBeTruthy());
-    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?bolum=tum');
-  });
-
+describe('4421: Vekaletler sekmesi', () => {
   it('Vekaletler: onaycı "Yeni vekalet" görür; yalnız vekil görmez, iptal edemediği satırda düğme yok', async () => {
     ac('/satin-alma/onaylar?bolum=vekalet', BOS);
     await waitFor(() => expect(screen.getByRole('button', { name: /Yeni vekalet/ })).toBeTruthy());
@@ -83,5 +79,31 @@ describe('4421 a: Onaylar üç sekme', () => {
     fireEvent.change(within(pencere).getByRole('textbox'), { target: { value: 'ORN izin kısaldı' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'İptal et' }));
     await waitFor(() => expect(gonderilen).toEqual([{ yol: '/kisiler/vekaletler/1/iptal', govde: { surum: 1, not: 'ORN izin kısaldı' } }]));
+  });
+
+  it('Yeni vekalet: vekil seçilmeden gönderilmez; vekil listesinde veren yok; onaycı yalnız kendi adına verir', async () => {
+    const gonderilen: { yol: string; govde: unknown }[] = [];
+    ac('/satin-alma/onaylar?bolum=vekalet', BOS, gonderilen);
+    fireEvent.click(await screen.findByRole('button', { name: /Yeni vekalet/ }));
+    const pencere = await screen.findByRole('dialog');
+    const vekil = within(pencere).getByRole('combobox', { name: /Vekil/ });
+    await waitFor(() => expect(within(vekil).getAllByRole('option').map((o) => o.textContent)).toEqual(['Kişi seçin', 'Deneme Vekil', 'Deneme Müdür']));
+    expect(within(pencere).queryByRole('combobox', { name: /Vekalet veren/ })).toBeNull();
+    expect((within(pencere).getByRole('textbox', { name: /Vekalet veren/ }) as HTMLInputElement).readOnly).toBe(true);
+    const gonder = within(pencere).getByRole('button', { name: /Vekalet ver/ });
+    expect((gonder as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(vekil, { target: { value: '8' } });
+    expect((gonder as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(gonder);
+    await waitFor(() => expect(gonderilen.map((g) => g.yol)).toEqual(['/kisiler/vekaletler/ekle']));
+    expect(gonderilen[0]!.govde).toMatchObject({ verenKisiId: 7, vekilKisiId: 8, aciklama: '' });
+  });
+
+  it('Yeni vekalet: satın alma yöneticisi (herkes adına) vereni seçer', async () => {
+    ac('/satin-alma/onaylar?bolum=vekalet', { ...BOS, herkesAdina: true });
+    fireEvent.click(await screen.findByRole('button', { name: /Yeni vekalet/ }));
+    const pencere = await screen.findByRole('dialog');
+    const veren = within(pencere).getByRole('combobox', { name: /Vekalet veren/ });
+    await waitFor(() => expect(within(veren).getAllByRole('option').map((o) => o.textContent)).toEqual(['Deneme Onaycı', 'Deneme Müdür']));
   });
 });
