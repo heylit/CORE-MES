@@ -83,7 +83,7 @@ function cariHareketAyikla(o: Record<string, unknown>): CariHareketi | null {
 
 // Ayıklanamayan tek satır bile sayfayı okunmamış sayar (Risk N2): satır sessizce atlanıp imleç üstünden geçmez; sonuç "belirsiz" olur,
 // akış günlüğünde görünür ve imleç aynı yerde kalır (yardımcı düzelene kadar bekleme süresiyle yinelenir).
-function donemli<T>(govde: unknown, satir: (o: Record<string, unknown>) => T | null): (Sayfa<T> & { firma: number; donem: number }) | null {
+export function donemli<T>(govde: unknown, satir: (o: Record<string, unknown>) => T | null): (Sayfa<T> & { firma: number; donem: number }) | null {
   if (govde === null || typeof govde !== 'object' || Array.isArray(govde)) return null;
   const g = govde as Record<string, unknown>;
   const ham = g['data'];
@@ -99,7 +99,7 @@ function donemli<T>(govde: unknown, satir: (o: Record<string, unknown>) => T | n
 // Cevap { firm, period, data: [...], next } biçimindedir (Material/purchases ile aynı); biçim bozuksa null (imleç ilerlemez, satır yazılmaz).
 export const faturaSayfasiniAyikla = (govde: unknown): FaturaSayfasi | null => donemli(govde, faturaAyikla);
 // Değişen faturalarda tür ve ISO değişme zamanı zorunludur (yoksa ya da ayrıştırılamazsa sayfa okunmamış sayılır; imleç NaN ile kalıp aynı sayfayı yinelemesin, Risk N3).
-const ISO_ZAMAN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+export const ISO_ZAMAN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
 export const faturaDegisenSayfasiniAyikla = (govde: unknown): FaturaSayfasi | null => donemli(govde, (o) => {
   const f = faturaAyikla(o);
   return f !== null && f.tur !== null && f.degisme !== null && ISO_ZAMAN.test(f.degisme) && !Number.isNaN(Date.parse(f.degisme)) ? f : null;
