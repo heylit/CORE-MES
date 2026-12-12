@@ -4,6 +4,12 @@ import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaOperasyonGirdisi, OnRotaOzeti, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { AZAMI_AGAC_SEVIYESI } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { ON_ROTA_SERTIFIKA_ADLARI, ON_ROTA_SERTIFIKALARI, type OnRotaSertifikasi } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
+import { parcaAnahtari } from '#paylasilan/atolye-sabitleri.ts';
+import type { GeometriTipi, OzellikSayimi, OzetDeligi } from '../geometri/disari.ts';
+import {
+  DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI, type KuralKosulu,
+} from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
 // yürürlük, onay ve kayıt varlığı halkaya çevrilir. Parça düzeyinde okunacak yeri olmayan halka "kaynak-yok" kalır (3291).
@@ -639,4 +645,115 @@ export function sopKaynagi(
   if (talimat === null) return varsayilanId === null ? 'yok' : 'sablon';
   if (talimat.koken === null) return 'elle';
   return talimat.koken.sablonId === varsayilanId ? 'varsayilan' : 'baska-sablon';
+}
+
+/* ---------------- Operasyon kuralları (4406, CAPP K2) ---------------- */
+
+export interface KuralParametresi { kosul: KuralKosulu; esik: number | null; deger: string | null }
+
+const KURAL_DEGER_LISTESI: Partial<Record<KuralKosulu, readonly string[]>> = {
+  tip: KURAL_PARCA_TIPLERI, 'delik-ld': KURAL_DELIK_TURLERI, sertifika: ON_ROTA_SERTIFIKALARI,
+};
+
+// PRS-K2-1: koşula göre eşik ve değer. Eşiksiz koşulda eşik, değersiz koşulda değer gelirse reddedilir (sessizce atılmaz: kullanıcı
+// yanlış koşulu seçmiş olabilir). Veritabanı kısıtı aynı kuralın ikinci savunmasıdır; değer listesi yalnız burada.
+export function kuralParametreReddi(k: KuralParametresi): { ileti: string; alan: 'esik' | 'deger' } | null {
+  const esikli = ESIKLI_KOSULLAR.includes(k.kosul);
+  const degerli = DEGERLI_KOSULLAR.includes(k.kosul);
+  if (esikli && k.esik === null) return { ileti: 'Bu koşul eşik ister.', alan: 'esik' };
+  if (!esikli && k.esik !== null) return { ileti: 'Bu koşul eşik almaz.', alan: 'esik' };
+  if (k.kosul === 'delik-ld' && k.esik !== null && (k.esik < 1 || k.esik > 50)) return { ileti: 'L/D eşiği 1 ile 50 arasında olmalı.', alan: 'esik' };
+  if (degerli && k.deger === null) return { ileti: 'Bu koşul değer ister.', alan: 'deger' };
+  if (!degerli && k.deger !== null) return { ileti: 'Bu koşul değer almaz.', alan: 'deger' };
+  if (k.deger === null) return null;
+  const liste = KURAL_DEGER_LISTESI[k.kosul];
+  if (liste !== undefined && !liste.includes(k.deger)) return { ileti: 'Değer listede yok.', alan: 'deger' };
+  if (k.kosul === 'metin' && [...k.deger].length < KURAL_METIN_EN_KISA) {
+    return { ileti: `Aranan kelime en az ${String(KURAL_METIN_EN_KISA)} harf olmalı.`, alan: 'deger' };
+  }
+  return null;
+}
+
+// PRS-K2-2: katalogda pasif operasyon tipiyle yeni kural yazılmaz, var olan kural başka pasif tipe taşınmaz. Tipi kullanımdan kalkmış
+// kural yalnız pasif yapılarak kaydedilebilir (kapatmanın yolu kapanmasın; tipi değiştirmek de serbesttir, yeni tip aktifse).
+export function kuralTipReddi(tipAktif: boolean | null, mevcut: { operasyonTipiId: number } | null, yeni: { operasyonTipiId: number; aktif: boolean }): string | null {
+  if (tipAktif === null) return 'Operasyon tipi bulunamadı.';
+  if (tipAktif) return null;
+  if (mevcut !== null && mevcut.operasyonTipiId === yeni.operasyonTipiId && !yeni.aktif) return null;
+  return 'Operasyon tipi kullanımdan kalktı; başka tip seçin ya da kuralı pasif yapın.';
+}
+
+// PRS-K2-4: tek kuralın parçaya uyup uymadığı ve okunur nedeni. Şekil verisi yoksa (model yok, analiz yok, tanıma yok) şekil kuralı
+// "değerlendirilmedi"dir, "tutmadı" değil. Ölçüsü bilinmeyen delik koşulda atlanır (null 0 sayılmaz). Birden çok delik grubunda tutan kural
+// tek sonuç verir; neden en uç değerle yazılır. Metin Türkçe harf ve büyük/küçük farkı gözetmeden aranır.
+export interface OneriSekli {
+  tip: GeometriTipi | null;
+  ozellik: OzellikSayimi | null;
+}
+export interface OneriMetinleri { hamMalzeme: string | null; sartnameNotu: string | null; notlar: string | null }
+export type KuralSonucu = { tur: 'tuttu'; neden: string } | { tur: 'tutmadi' } | { tur: 'degerlendirilmedi' };
+
+const sayiMetni = (x: number, basamak = 2): string => x.toLocaleString('tr-TR', { maximumFractionDigits: basamak, useGrouping: false });
+const adetli = (adet: number): string => (adet > 1 ? ` (${String(adet)} adet)` : '');
+const PARCA_TIPI_ADI: Readonly<Record<GeometriTipi, string>> = { donel: 'dönel', prizmatik: 'prizmatik', plaka: 'plaka' };
+const deligin = (d: OzetDeligi): string => (d.gecis === true ? 'Geçiş deliği' : d.gecis === false ? 'Kör delik' : 'Delik');
+const METIN_ALANLARI: readonly [keyof OneriMetinleri, string][] = [['hamMalzeme', 'Ham malzemede'], ['sartnameNotu', 'Şartname notunda'], ['notlar', 'Notlarda']];
+
+function enUc<T>(liste: readonly T[], deger: (x: T) => number, buyuk: boolean): T | undefined {
+  let en: T | undefined;
+  for (const x of liste) if (en === undefined || (buyuk ? deger(x) > deger(en) : deger(x) < deger(en))) en = x;
+  return en;
+}
+
+export function kuralEslesmesi(
+  k: { kosul: KuralKosulu; esik: number | null; deger: string | null }, sekil: OneriSekli, metinler: OneriMetinleri, sertifikalar: readonly string[],
+): KuralSonucu {
+  const tuttu = (neden: string): KuralSonucu => ({ tur: 'tuttu', neden });
+  const tutmadi: KuralSonucu = { tur: 'tutmadi' };
+  if (k.kosul === 'metin') {
+    const aranan = parcaAnahtari(k.deger ?? '');
+    if (aranan === '') return tutmadi;
+    const alan = METIN_ALANLARI.find(([a]) => parcaAnahtari(metinler[a] ?? '').includes(aranan));
+    return alan === undefined ? tutmadi : tuttu(`${alan[1]} "${k.deger ?? ''}"`);
+  }
+  if (k.kosul === 'sertifika') {
+    const s = k.deger as OnRotaSertifikasi | null;
+    return s !== null && sertifikalar.includes(s) ? tuttu(`Sertifika gereksinimi: ${ON_ROTA_SERTIFIKA_ADLARI[s] ?? s}`) : tutmadi;
+  }
+  if (k.kosul === 'tip') {
+    if (sekil.tip === null) return { tur: 'degerlendirilmedi' };
+    return sekil.tip === k.deger ? tuttu(`Parça tipi ${PARCA_TIPI_ADI[sekil.tip]}`) : tutmadi;
+  }
+  const o = sekil.ozellik;
+  if (o === null) return { tur: 'degerlendirilmedi' };
+  const esik = k.esik ?? 0;
+  switch (k.kosul) {
+    case 'delik-ld': {
+      const uyan = o.delikler.filter((d) => d.ldOrani !== null && d.ldOrani >= esik
+        && (k.deger === 'hepsi' || (k.deger === 'kor' && d.gecis === false) || (k.deger === 'gecis' && d.gecis === true)));
+      const d = enUc(uyan, (x) => x.ldOrani ?? 0, true);
+      if (d === undefined) return tutmadi;
+      const olcu = d.capMm === null ? '' : ` Ø${sayiMetni(d.capMm)}${d.derinlikMm === null ? '' : `, derinlik ${sayiMetni(d.derinlikMm)}`}`;
+      return tuttu(`${deligin(d)}${olcu}: L/D ${sayiMetni(d.ldOrani ?? 0, 1)} ≥ ${sayiMetni(esik, 1)}${adetli(d.adet)}`);
+    }
+    case 'delik-cap-alti':
+    case 'delik-cap-ustu': {
+      const alti = k.kosul === 'delik-cap-alti';
+      const uyan = o.delikler.filter((d) => d.capMm !== null && (alti ? d.capMm <= esik : d.capMm >= esik));
+      const d = enUc(uyan, (x) => x.capMm ?? 0, !alti);
+      return d === undefined ? tutmadi : tuttu(`Delik Ø${sayiMetni(d.capMm ?? 0)} ${alti ? '≤' : '≥'} ${sayiMetni(esik)} mm${adetli(d.adet)}`);
+    }
+    case 'dis-adayi': {
+      const uyan = o.delikler.filter((d) => d.disAdayi !== null);
+      const adet = uyan.reduce((t, d) => t + d.adet, 0);
+      return uyan.length === 0 ? tutmadi : tuttu(`Diş adayı delik: ${[...new Set(uyan.map((d) => d.disAdayi))].join(', ')}${adetli(adet)}`);
+    }
+    case 'ic-radyus-alti':
+      return o.icRadyusEnKucukMm !== null && o.icRadyusEnKucukMm <= esik
+        ? tuttu(`İç köşe radyüsü R${sayiMetni(o.icRadyusEnKucukMm)} ≤ ${sayiMetni(esik)} mm`) : tutmadi;
+    case 'pah':
+      return o.pahSayisi > 0 ? tuttu(`${String(o.pahSayisi)} pah`) : tutmadi;
+    case 'havsa':
+      return o.havsaSayisi > 0 ? tuttu(`${String(o.havsaSayisi)} havşa ya da kademe`) : tutmadi;
+  }
 }

@@ -4,6 +4,7 @@ import type { NcDurumu, NcKontrolu } from '#paylasilan/sozlesme/proses.ts';
 import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaSertifikasi, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { KuralKosulu } from '#paylasilan/sozlesme/proses-kural.ts';
 
 export interface NcProgramSatiri {
   id: number;
@@ -633,4 +634,42 @@ export function onRotaSurumIlerlet(db: Db, id: number, surum: number, kisiId: nu
   return db.tek<{ id: number; surum: number }>(
     `UPDATE proses_on_rota SET guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1, durum = 'taslak', onaylayan_kisi_id = NULL, onay = NULL
       WHERE id = $1 AND surum = $2 AND durum <> 'aktarildi' RETURNING id, surum`, [id, surum, kisiId]);
+}
+
+// Operasyon kuralları (4406, CAPP K2): sıra, sonra kimlik. Operasyon tipi künyesini çağıran istasyonlar disari'dan ekler.
+export interface OperasyonKuraliSatiri {
+  id: number; sira: number; kosul: KuralKosulu; esik: string | null; deger: string | null; operasyonTipiId: number; tanim: string | null; aktif: boolean;
+  surum: number; guncelleme: string; guncelleyenId: number;
+}
+export function operasyonKurallari(db: Db): Promise<OperasyonKuraliSatiri[]> {
+  return db.sorgu<OperasyonKuraliSatiri>(
+    `SELECT id, sira, kosul, esik::text AS esik, deger, operasyon_tipi_id AS "operasyonTipiId", tanim, aktif, surum, ${zamanMetni('guncelleme')} AS guncelleme,
+       guncelleyen_kisi_id AS "guncelleyenId"
+       FROM proses_operasyon_kurali ORDER BY sira, id`);
+}
+
+export interface OperasyonKuraliYazimi { sira: number; kosul: KuralKosulu; esik: number | null; deger: string | null; operasyonTipiId: number; tanim: string | null }
+const KURAL_YAZIMI = (y: OperasyonKuraliYazimi) => [y.sira, y.kosul, y.esik, y.deger, y.operasyonTipiId, y.tanim];
+
+export function operasyonKuraliBul(db: Db, id: number): Promise<{ id: number; operasyonTipiId: number; surum: number } | null> {
+  return db.tek<{ id: number; operasyonTipiId: number; surum: number }>(
+    'SELECT id, operasyon_tipi_id AS "operasyonTipiId", surum FROM proses_operasyon_kurali WHERE id = $1', [id]);
+}
+
+export async function operasyonKuraliEkle(db: Db, y: OperasyonKuraliYazimi, kisiId: number): Promise<{ id: number; surum: number }> {
+  const s = await db.tek<{ id: number; surum: number }>(
+    `INSERT INTO proses_operasyon_kurali (sira, kosul, esik, deger, operasyon_tipi_id, tanim, olusturan_kisi_id, guncelleyen_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id, surum`, [...KURAL_YAZIMI(y), kisiId]);
+  if (!s) throw new Error('Operasyon kuralı eklenemedi.');
+  return s;
+}
+
+// Sürüm koşullu yazma: arada başkası kaydettiyse satır dönmez (409).
+export function operasyonKuraliGuncelle(
+  db: Db, id: number, surum: number, y: OperasyonKuraliYazimi & { aktif: boolean }, kisiId: number,
+): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_operasyon_kurali SET sira = $1, kosul = $2, esik = $3, deger = $4, operasyon_tipi_id = $5, tanim = $6, aktif = $7,
+       guncelleyen_kisi_id = $8, guncelleme = now(), surum = surum + 1
+     WHERE id = $9 AND surum = $10 RETURNING id, surum`, [...KURAL_YAZIMI(y), y.aktif, kisiId, id, surum]);
 }

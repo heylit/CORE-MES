@@ -1,10 +1,12 @@
-import type {
-  OnRotaAparati, OnRotaDisTuru, OnRotaOlcumAleti, OnRotaSertifikasi, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
+import {
+  AZAMI_ON_ROTA_OPERASYONU, type OnRotaAparati, type OnRotaDisTuru, type OnRotaOlcumAleti, type OnRotaSertifikasi, type OnRotaSinifi, type OnRotaTakimi,
+  type OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import type { BenzerParca } from '#paylasilan/sozlesme/proses-benzer.ts';
+import type { OperasyonOnerisi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaEkleGovdesi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { SeciliKayit } from '../../ortak/arayuz/index.ts';
-import { karttanTanim, tiptenDisTur, tiptenSinif } from './on-rota.ts';
+import { disariVarsayilan, karttanTanim, tiptenDisTur, tiptenSinif } from './on-rota.ts';
 
 // Ön rotanın düzenleme taslağı (form ve hücre içi tablo aynı taslağı yazar, 4208): sunucu kaydından taslak, doğrulama ve kayıt gövdesi.
 
@@ -126,4 +128,30 @@ export function benzerdenOperasyonlar(p: BenzerParca): OpSatiri[] {
       makineIdleri: o.disarida ? [] : [...o.makineIdleri], eskiTip: t === null || t.aktif ? null : { id: t.id, kod: t.kod, ad: t.ad },
     };
   });
+}
+
+// Özellikten operasyon önerisi (4406): formda (kaydedilmemiş satırlar dahil) aynı operasyon tipi varsa öneri "zaten var"dır.
+export const zatenVar = (liste: readonly Pick<OpSatiri, 'operasyonTipiId'>[], o: OperasyonOnerisi): boolean =>
+  liste.some((x) => x.operasyonTipiId === String(o.operasyonTipi.id));
+
+// Seçilen öneriler listenin sonuna kural sırasıyla eklenir; OP no son OP'den 10'ar. Ön rota en çok AZAMI_ON_ROTA_OPERASYONU operasyon ve
+// OP 9999 taşır (Risk k3): sığmayan eklenmez, sayısı döner. Mevcut satırlar değişmez; süre boş (1195 c); istasyon tipin varsayılanından.
+export function onerilerdenOperasyonlar(
+  liste: readonly OpSatiri[], secilen: readonly OperasyonOnerisi[], istasyonlar: readonly { id: number }[],
+): { operasyonlar: OpSatiri[]; sigmayan: number } {
+  const son = Math.max(0, ...liste.map((o) => Number(o.opNo) || 0));
+  const yer = Math.max(0, AZAMI_ON_ROTA_OPERASYONU - liste.length);
+  const eklenen: OpSatiri[] = [];
+  for (const [i, o] of [...secilen].sort((a, b) => a.sira - b.sira || a.kuralId - b.kuralId).entries()) {
+    const opNo = (Math.floor(son / 10) + 1 + i) * 10;
+    if (eklenen.length >= yer || opNo > 9999) break;
+    const t = o.operasyonTipi;
+    const disarida = disariVarsayilan(t);
+    const bos = bosOp(opNo);
+    eklenen.push({
+      ...bos, operasyonTipiId: String(t.id), tanim: o.tanim, sinif: tiptenSinif(t, disarida), disTur: disarida ? tiptenDisTur(t) : '',
+      ...tipIstasyonu(bos, t.varsayilanIstasyonId, istasyonlar, disarida),
+    });
+  }
+  return { operasyonlar: [...liste, ...eklenen], sigmayan: secilen.length - eklenen.length };
 }

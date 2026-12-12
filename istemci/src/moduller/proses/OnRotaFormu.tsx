@@ -13,7 +13,10 @@ import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
-import { benzerdenOperasyonlar, bosOp, dogrula, govdeKur, ilkDegerler, tipIstasyonu, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { KuralOnerileriPenceresi, oneriBildirimi } from './KuralOnerileriPenceresi.tsx';
+import {
+  benzerdenOperasyonlar, bosOp, dogrula, govdeKur, ilkDegerler, onerilerdenOperasyonlar, tipIstasyonu, type Degerler, type OnRota, type OpSatiri,
+} from './on-rota-taslak.ts';
 import {
   APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
   tiptenDisTur, tiptenSinif, type TipOzeti,
@@ -135,6 +138,7 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const [benzerAcik, benzerAcikYaz] = useState(false);
+  const [oneriAcik, oneriAcikYaz] = useState(false);
   const secenekler = useQuery({ queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri') });
   const form = useForm<Degerler, OnRotaYazmaCevabi>({
     ilk: ilkDegerler(onRota, ustId),
@@ -191,6 +195,7 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
         <div className="tc-proses-benzer-cubuk">
           <Dugme simge="layers" disabled={d.parca === null} onClick={() => { benzerAcikYaz(true); }}>Benzer parçadan başla</Dugme>
           <small>{d.parca === null ? 'Önce parça kartı seçin; benzerlik kartın 3B modelinden bulunur.' : 'Şekli en çok benzeyen parçanın yürürlükteki rotasından operasyonları alır.'}</small>
+          <Dugme simge="bolt" onClick={() => { oneriAcikYaz(true); }}>Kurallardan öner</Dugme>
         </div>
         {secenekler.isPending ? <DurumKutusu durum="yukleniyor" />
           : secenekler.isError ? <DurumKutusu durum="hata" hata={secenekler.error} yenile={() => { void secenekler.refetch(); }} />
@@ -206,6 +211,19 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
           al={(p) => { form.degistir({ operasyonlar: benzerdenOperasyonlar(p) }); bildirim.bildir('tamam', `${p.malzeme.kod} rotasından ${String(p.operasyonlar.length)} operasyon alındı; süreleri girip kaydedin.`); }}
           kapat={() => { benzerAcikYaz(false); }} />
       )}
+      {oneriAcik && (() => {
+        // Boş satır (yeni ön rotanın ilk OP'si) önerilerle yer değiştirir; "zaten var" ve sınır dolu satırlardan.
+        const dolu = d.operasyonlar.filter((o) => o.operasyonTipiId !== '' || o.tanim.trim() !== '');
+        return (
+          <KuralOnerileriPenceresi baslik={d.parca?.kod ?? (d.tanim.trim() === '' ? 'yeni parça' : d.tanim)} mevcut={dolu} kapat={() => { oneriAcikYaz(false); }}
+            girdi={{ malzemeNo: d.parca?.id ?? null, hamMalzeme: d.hamMalzeme, sartnameNotu: d.sartnameNotu, notlar: d.notlar, sertifikalar: d.sertifikalar }}
+            ekle={(secilen) => {
+              const { operasyonlar, sigmayan } = onerilerdenOperasyonlar(dolu, secilen, secenekler.data?.istasyonlar ?? []);
+              form.degistir({ operasyonlar });
+              bildirim.bildir(sigmayan > 0 ? 'uyari' : 'tamam', oneriBildirimi(secilen.length, sigmayan));
+            }} />
+        );
+      })()}
     </FormPenceresi>
   );
 }

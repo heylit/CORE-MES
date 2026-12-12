@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
+import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaMaddeleriCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -53,6 +54,15 @@ const BENZER: BenzerParcalarCevabi = {
   }],
 };
 
+// 4406: kurallardan öneri; biçim oneri.test.ts cevabından. TRN ön rotada var ("zaten var", seçili gelmez).
+const ONERI: OperasyonOnerileriCevabi = {
+  sekil: 'tamam', kuralSayisi: 2, degerlendirilmeyen: 0,
+  oneriler: [
+    { kuralId: 1, sira: 10, tanim: 'CNC torna', neden: 'Parça tipi dönel', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 } },
+    { kuralId: 2, sira: 20, tanim: 'ORN derin delme', neden: 'Kör delik Ø6: L/D 8,1 ≥ 5', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 } },
+  ],
+};
+
 // reddet: yol sonu -> durum (409 sürüm çakışması gibi).
 function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<string, number> = {}) {
   const istekler: { yol: string; govde: unknown }[] = [];
@@ -67,6 +77,7 @@ function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<st
     if (yol === '/proses/on-rotalar/10/maddeler') return json(200, maddeler);
     if (yol === '/proses/on-rota-secenekleri') return json(200, SECENEKLER);
     if (yol === '/proses/benzer-parcalar?malzemeNo=7') return json(200, BENZER);
+    if (yol.startsWith('/proses/operasyon-onerileri')) return json(200, ONERI);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
@@ -326,5 +337,24 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     cizdir();
     await tablo();
     expect((screen.getByRole('button', { name: 'Benzer parçadan' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Kurallardan öner (4406): seçilenler sona eklenir ve değişti sayılır; kaydetmeden istek yok, geri al döner', async () => {
+    const istekler = sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'Kurallardan öner' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Önerilen operasyonlar · ORN gövde' }));
+    await p.findByText('Kör delik Ø6: L/D 8,1 ≥ 5');
+    expect(p.getAllByText('Zaten var')).toHaveLength(2);
+    fireEvent.click(p.getByRole('checkbox', { name: 'TRN · ORN derin delme ekle' }));
+    fireEvent.click(p.getByRole('button', { name: '1 operasyonu ekle' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect((await sira()).filter((x) => x.startsWith('OP'))).toEqual(['OP 10', 'OP 30', 'OP 40']);
+    expect(hucre('OP 40', 'Tanım / açıklama').textContent).toBe('ORN derin delme');
+    expect(screen.getByRole('button', { name: /^Kaydet \(\d+ değişiklik\)$/ })).toBeTruthy();
+    expect(istekler).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri geri al' }));
+    expect((await sira()).filter((x) => x.startsWith('OP'))).toEqual(['OP 10', 'OP 30']);
   });
 });

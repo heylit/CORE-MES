@@ -10,7 +10,13 @@ import {
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
+import {
+  operasyonKuraliEkleGovdesi, operasyonKuraliKaydetGovdesi, operasyonKuraliParametresi, operasyonKuraliYazmaCevabi, operasyonKurallariCevabi,
+  operasyonOnerileriCevabi, operasyonOnerileriSorgusu,
+} from '#paylasilan/sozlesme/proses-kural.ts';
 import { benzerParcalar } from './benzer.ts';
+import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi } from './kural.ts';
+import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
@@ -51,6 +57,44 @@ export const uclar = [
     sorgu: benzerParcalarSorgusu,
     cevap: benzerParcalarCevabi,
     isle: ({ db, kullanici, sorgu }) => benzerParcalar(db, kullanici, sorgu.malzemeNo),
+  }),
+  // Operasyon kuralları (4406, CAPP K2): atölyenin özellikten operasyon kural tablosu. Okuma proses.oku; yazma ön rotayı yazanın işidir
+  // (kural ön rota formuna öneri getirir), yeni işlem açılmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/operasyon-kurallari',
+    yetki: 'proses.oku',
+    cevap: operasyonKurallariCevabi,
+    isle: ({ db }) => operasyonKurallariListesi(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/operasyon-kurallari/ekle',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    govde: operasyonKuraliEkleGovdesi,
+    cevap: operasyonKuraliYazmaCevabi,
+    isle: ({ db, kullanici, govde }) => operasyonKuraliEkle(db, kullanici.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/operasyon-kurallari/:id/kaydet',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    parametre: operasyonKuraliParametresi,
+    govde: operasyonKuraliKaydetGovdesi,
+    cevap: operasyonKuraliYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => operasyonKuraliKaydet(db, kullanici.id, parametre.id, govde),
+  }),
+  // Öneri (4406 madde 4): formdaki kaydedilmemiş metin ve sertifikalar sorguda gelir; hiçbir şey yazılmaz. Okuma işlemiyle (düğme yalnız
+  // ön rota formunda, yani yazanda görünür; uç okuyana da açıktır, sonuç saklanmaz).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/operasyon-onerileri',
+    yetki: 'proses.oku',
+    sorgu: operasyonOnerileriSorgusu,
+    cevap: operasyonOnerileriCevabi,
+    isle: ({ db, sorgu }) => operasyonOnerileri(db, sorgu),
   }),
   // Parça SOP'si (3957 1 b): operasyonlar ve operatöre gidecek talimat adımları; yalnız okuma (talimat rota modülünde yazılır).
   uc({

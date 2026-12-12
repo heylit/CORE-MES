@@ -43,3 +43,6 @@
   Vektör 13 boyut: b/a, c/a, log boy, doluluk, yüzey yoğunluğu (ölçü), dönel, dört yüz grubu alan payı, delik/pah/radyüs sayısı (log).
   Ağırlıklar VARSAYIM (gerçek aileyle denenmedi); kural değişince `IMZA_SURUMU` artar, eski imzalar kendiliğinden yeniden yazılır.
   Analiz aynı revizyonda yeniden hesaplanınca `analiz_zamani` eskir. Aday listesi her istekte bellekte sıralanır (kart sayısı binlerde varsayıldı).
+- Özellik özeti (4406, CAPP K2): `malzemeOzellikOzeti` proses ön rotasının operasyon önerisine şekil girdisidir; kayıt tutmaz. "Tanıma yapıldı"
+  `ozellikCevabi` ile aynı kaynaktır (analiz bu dosyanın ve yüz özeti var); yoksa özet null ve durum `ozellik-yok` (Risk k1: `ozellikSayilari`
+  iki durumda da `{}` döner, `?? 0` kalıbı burada kullanılmaz). Parça tipi süre başlangıç katsayısıyla aynı `parcaTipi` işlevinden (ham pay ayardan).

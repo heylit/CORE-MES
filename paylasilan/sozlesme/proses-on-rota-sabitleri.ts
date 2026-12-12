@@ -12,6 +12,10 @@ export const ON_ROTA_DURUMLARI = ['taslak', 'onayli', 'aktarildi'] as const;
 // Ağaç ve eBOM başlıkları (3958-5 b): temin tipi, sertifika gereksinimi, dış işlem türü. Seviye ağaçtan hesaplanır.
 export const ON_ROTA_TEMIN_TIPLERI = ['uretim', 'alim', 'fason'] as const;
 export const ON_ROTA_SERTIFIKALARI = ['en10204-3.1', 'en10204-3.2', 'fai', 'ppap', 'rohs-reach'] as const;
+// Ön rota formu ve operasyon önerisinin nedeni (4406) aynı adı yazar.
+export const ON_ROTA_SERTIFIKA_ADLARI: Readonly<Record<(typeof ON_ROTA_SERTIFIKALARI)[number], string>> = {
+  'en10204-3.1': 'EN 10204 3.1', 'en10204-3.2': 'EN 10204 3.2', fai: 'FAI (AS9102)', ppap: 'PPAP', 'rohs-reach': 'RoHS / REACH',
+};
 export const ON_ROTA_DIS_TURLERI = ['isil-islem', 'yuzey-kaplama', 'diger', 'gkk', 'kaynaginda-muayene'] as const;
 // 4298: bu iki tür rotaya dış kontrol adımı olarak geçer (kaynaksız, süresiz, günlü; yalnız GKK ya da KYM tipinde).
 export const ON_ROTA_KONTROL_DIS_TURLERI: readonly OnRotaDisTuru[] = ['gkk', 'kaynaginda-muayene'];
