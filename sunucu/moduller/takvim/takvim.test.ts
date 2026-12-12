@@ -104,6 +104,23 @@ describe('takvim (gerçek PostgreSQL)', () => {
     assert.equal((await oku(c.yonetici, { baslangic: '2031-01-01', bitis: '2031-06-01' })).durum, 400);
   });
 
+  test('4426 a: Planlama ve Proje rolü ek işlemsiz takvimi açar; menü sayfası oturumda gelir, kaynaklar yöneticininkinin alt kümesidir', async () => {
+    const yonetici = await vt().tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'yonetici'");
+    const rol = (await vt().tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'planlama_proje'"))!.id;
+    await vt().tx(async (db) => {
+      const id = await yoneticiOlustur(db, { ad: 'Deneme planlama', kullaniciAdi: 'planlama', parola: PAROLA });
+      const kisi = await rolAta(db, yonetici!.id, id, rol);
+      for (const r of kisi.roller) if (r.id !== rol) await rolAl(db, yonetici!.id, id, r.id);
+    });
+    const cerez = await girisCerezi('planlama');
+    const ben = (await tamam<{ kullanici: { islemler: string[] } | null }>(cerez, 'GET', '/oturum')).kullanici!;
+    assert.ok(ben.islemler.includes('sayfa.takvim') && ben.islemler.includes('takvim.oku'));
+    const p = await oku(cerez);
+    assert.equal(p.durum, 200);
+    const hepsi = (await oku(c.yonetici)).govde.kaynaklar;
+    for (const k of p.govde.kaynaklar) assert.ok(hepsi.includes(k), k);
+  });
+
   test('TK-02: yönetici bütün kaynakları okur, bekleyen kaynak kalmadı; vergi tarihleri sıralı gelir', async () => {
     const g = (await oku(c.yonetici)).govde;
     assert.deepEqual(g.kaynaklar, ['siparis', 'emir-plan', 'emir-bitis', 'sevk', 'satin-alma', 'kalibrasyon', 'denetim', 'izin', 'vergi', 'planli-durus', 'toplanti']);
