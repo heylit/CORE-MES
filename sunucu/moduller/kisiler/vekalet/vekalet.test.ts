@@ -3,14 +3,15 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { VekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import type { Vekalet, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../disari.ts';
+import { ILETILER } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
-describe('onay vekaleti: GET /kisiler/vekaletler ve tablo kuralları (gerçek PostgreSQL)', () => {
+describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
@@ -39,6 +40,11 @@ describe('onay vekaleti: GET /kisiler/vekaletler ve tablo kuralları (gerçek Po
       `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
        VALUES ($1, $2, 'satin-alma.onayla', $3, $4, $1) RETURNING id`, [veren, vekil, baslangic, bitis]).then((r) => r!.id);
   const liste = async (cerez: string) => app.inject({ method: 'GET', url: '/api/kisiler/vekaletler', headers: { cookie: cerez } });
+  // Sabit gelecek tarihler: sonuç bugüne bağlı değil (geçmiş başlangıç testi sabit geçmiş tarihle).
+  const ekle = (cerez: string, verenKisiId: number, vekilKisiId: number, baslangic = '2030-01-01', bitis = '2030-01-10', aciklama = 'İzin') =>
+    app.inject({ method: 'POST', url: '/api/kisiler/vekaletler/ekle', headers: { cookie: cerez }, payload: { verenKisiId, vekilKisiId, baslangic, bitis, aciklama } });
+  const iptal = (cerez: string, id: number, surum: number, not = '') =>
+    app.inject({ method: 'POST', url: `/api/kisiler/vekaletler/${id}/iptal`, headers: { cookie: cerez }, payload: { surum, not } });
 
   before(async () => {
     ortam = await testVeritabaniKur('vekalet');
@@ -81,5 +87,78 @@ describe('onay vekaleti: GET /kisiler/vekaletler ve tablo kuralları (gerçek Po
     await assert.rejects(
       vt().sorgu(`INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
                   VALUES ($1, $2, 'ayarlar.yaz', '2026-12-10', '2026-12-20', $1)`, [mudur.id, vekil.id]), /kisi_vekaleti_islem/);
+  });
+
+  test('KIS-V4 tanım: onaycı kendi adına 200, başkası adına 403; satın alma yöneticisi herkes adına; uygun olmayan veren ve vekil 400', async () => {
+    const mudur = await kisi('mudur');
+    const mudur2 = await kisi('mudur');
+    const planlama = await kisi('planlama_proje');
+    const operator = await kisi('operator');
+    const satinalma = await kisi('satin_alma');
+    const r = await ekle(mudur.cerez, mudur.id, planlama.id);
+    assert.equal(r.statusCode, 200, r.body);
+    const v = r.json() as Vekalet;
+    assert.equal(v.veren.id, mudur.id);
+    assert.equal(v.vekil.id, planlama.id);
+    assert.equal(v.durum, 'planli');
+    assert.match(v.tanimlayanAdi, /^Deneme v\d+-mudur$/, 'tanımlayan adı döner');
+    const baska = await ekle(mudur.cerez, mudur2.id, planlama.id);
+    assert.equal(baska.statusCode, 403);
+    assert.match(baska.body, new RegExp(ILETILER.baskasiAdina));
+    assert.equal((await ekle(planlama.cerez, planlama.id, mudur.id)).statusCode, 403, 'onay ve ayar işlemi yok: uç 403');
+    const yon = await ekle(satinalma.cerez, mudur2.id, planlama.id);
+    assert.equal(yon.statusCode, 200, yon.body);
+    assert.equal((await vt().tek<{ t: number }>('SELECT tanimlayan_kisi_id AS t FROM kisi_vekaleti WHERE id = $1', [(yon.json() as Vekalet).id]))?.t, satinalma.id);
+    const verenUygunsuz = await ekle(satinalma.cerez, planlama.id, mudur.id);
+    assert.equal(verenUygunsuz.statusCode, 400, 'veren onay işlemini taşımıyor');
+    assert.match(verenUygunsuz.body, new RegExp(ILETILER.verenUygunDegil));
+    const vekilUygunsuz = await ekle(mudur.cerez, mudur.id, operator.id);
+    assert.equal(vekilUygunsuz.statusCode, 400, 'vekil talep açamıyor');
+    assert.match(vekilUygunsuz.body, new RegExp(ILETILER.vekilUygunDegil));
+    await vt().sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [mudur2.id]);
+    assert.equal((await ekle(mudur.cerez, mudur.id, mudur2.id)).statusCode, 400, 'pasif vekil');
+    const sec = (await app.inject({ method: 'GET', url: '/api/kisiler/vekaletler/secenekler', headers: { cookie: mudur.cerez } })).json() as VekaletSecenekleriCevabi;
+    assert.deepEqual(sec.verenler.map((x) => x.id), [mudur.id], 'onaycıya yalnız kendisi');
+    assert.ok(sec.vekiller.some((x) => x.id === planlama.id) && !sec.vekiller.some((x) => x.id === operator.id) && !sec.vekiller.some((x) => x.id === mudur2.id));
+    const secY = (await app.inject({ method: 'GET', url: '/api/kisiler/vekaletler/secenekler', headers: { cookie: satinalma.cerez } })).json() as VekaletSecenekleriCevabi;
+    assert.ok(secY.verenler.some((x) => x.id === mudur.id) && !secY.verenler.some((x) => x.id === planlama.id), 'yöneticiye onay işlemi taşıyanlar');
+  });
+
+  test('KIS-V5: geçmiş başlangıç, ters aralık, kendine 400; eşzamanlı çakışan iki ekleme [200, 409]; iptalden sonra aynı aralık 200', async () => {
+    const mudur = await kisi('mudur');
+    const vekil = await kisi('planlama_proje');
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, '2020-01-01', '2030-01-10')).statusCode, 400);
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, '2030-01-10', '2030-01-01')).statusCode, 400);
+    assert.equal((await ekle(mudur.cerez, mudur.id, mudur.id)).statusCode, 400);
+    const ikisi = await Promise.all([ekle(mudur.cerez, mudur.id, vekil.id, '2030-02-01', '2030-02-10'), ekle(mudur.cerez, mudur.id, vekil.id, '2030-02-05', '2030-02-20')]);
+    assert.deepEqual(ikisi.map((x) => x.statusCode).sort(), [200, 409]);
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, '2030-02-21', '2030-02-22')).statusCode, 200, 'kesişmeyen aralık kabul');
+    const kazanan = (ikisi.find((x) => x.statusCode === 200)!.json() as Vekalet);
+    assert.equal((await iptal(mudur.cerez, kazanan.id, kazanan.surum)).statusCode, 200);
+    assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, kazanan.baslangic, kazanan.bitis)).statusCode, 200, 'iptal edilen çakışma sayılmaz');
+  });
+
+  test('KIS-V6 iptal: veren ve yönetici 200; vekil ve başka onaycı 403; iptal edilmiş, bitmiş ve eski sürüm 409; satır kalır', async () => {
+    const mudur = await kisi('mudur');
+    const mudur2 = await kisi('mudur');
+    const vekil = await kisi('planlama_proje');
+    const satinalma = await kisi('satin_alma');
+    const v = (await ekle(mudur.cerez, mudur.id, vekil.id, '2030-03-01', '2030-03-10')).json() as Vekalet;
+    assert.equal((await iptal(mudur2.cerez, v.id, v.surum)).statusCode, 403, 'başka onaycı');
+    assert.equal((await iptal(vekil.cerez, v.id, v.surum)).statusCode, 403, 'vekilin onay ve ayar işlemi yok');
+    assert.equal((await iptal(mudur.cerez, v.id, v.surum + 1)).statusCode, 409, 'eski sürüm');
+    const r = await iptal(mudur.cerez, v.id, v.surum, 'Plan değişti');
+    assert.equal(r.statusCode, 200, r.body);
+    const ip = r.json() as Vekalet;
+    assert.equal(ip.durum, 'iptal');
+    assert.equal(ip.iptal?.not, 'Plan değişti');
+    assert.equal(ip.iptalEdebilir, false);
+    assert.equal((await iptal(mudur.cerez, v.id, ip.surum)).statusCode, 409, 'iki kez iptal');
+    const y = (await ekle(mudur.cerez, mudur.id, vekil.id, '2030-04-01', '2030-04-10')).json() as Vekalet;
+    assert.equal((await iptal(satinalma.cerez, y.id, y.surum)).statusCode, 200, 'yönetici');
+    const eski = await yaz(mudur.id, vekil.id, '2020-01-01', '2020-01-05');
+    assert.equal((await iptal(mudur.cerez, eski, 1)).statusCode, 409, 'bitmiş vekalet');
+    assert.equal((await iptal(mudur.cerez, 999999, 1)).statusCode, 404);
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM kisi_vekaleti WHERE id = ANY($1)', [[v.id, y.id, eski]]))?.n, 3, 'satırlar kalır');
   });
 });
