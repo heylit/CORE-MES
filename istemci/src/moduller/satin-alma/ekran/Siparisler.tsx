@@ -213,7 +213,8 @@ export function Siparisler() {
     // Gelen ve sipariş edilen tek hücrede, kalan altta (1280'de Beklenen teslim kesilmesin).
     {
       anahtar: 'gelen', baslik: 'Gelen / sipariş', hizala: 'sag', kirilmaz: true, kartta: true, csv: (s) => `${gelenMetni(s)} / ${miktarMetni(s)}`,
-      hucre: (s) => (!s.tek && !s.kalem ? '–' : <span className="sa-ekran-govde sa-sp-kod"><span>{s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`}</span><small>{`${nfm.format(kalanSayi(s))} kalan`}</small></span>),
+      // Onaylandı satırında henüz gelen yok: yalnız sipariş edilecek miktar.
+      hucre: (s) => (!s.tek && !s.kalem ? '–' : s.onaylandi ? <span className="sa-sp-nowrap">{miktarMetni(s)}</span> : <span className="sa-ekran-govde sa-sp-kod"><span>{s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`}</span><small>{`${nfm.format(kalanSayi(s))} kalan`}</small></span>),
     },
     // Sipariş tarihi ayrı sütun değil, beklenen teslimin altında (2449 "plan" kalıbı): 1280'de tablo kipinde kalmanın payı.
     {
@@ -298,7 +299,7 @@ export function Siparisler() {
           ),
         }} />
       <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null) : null} kapat={() => { belgeYaz(null); }}
-        {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})} />
+        {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})} />
       <p className="sa-ekran-not">{`${kilit ? '' : 'Tutarlar ₺, KDV hariç; '}bugün ${fmtDate(bugun)}. Geciken: teslimi bitmemiş ve beklenen teslimi geçmiş sipariş.`}{farkSekmesi
         ? ` Logo'da fark: aynı sipariş satırında CORE mal kabul miktarı ile Logo irsaliye miktarı tutmuyor.${okuma?.sonOkuma ? ` Logo son okuma ${new Date(okuma.sonOkuma).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' })}.` : ''}`
         : ''}</p>
