@@ -53,3 +53,7 @@
 .sa-kok .doc-ekf .ekf-ho{ color:red; font-weight:700; font-size:var(--yazi-xs); border-bottom:1.5px solid black; padding-bottom:var(--b-1); }
 .sa-kok .doc-ekf .ekf-uy{ font-size:var(--yazi-xs); padding-top:var(--b-1); }
 @media print{ .sa-baski-koku .doc.doc-ekf{ padding:0; width:auto; zoom:1; } }
+/* Sipariş Emri kalem sütunları (EkoTiger oranları); tanım sütunu kalan yeri alır. */
+.sa-kok .doc-ekf .ekf-sip th:nth-child(1){ width:5%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(3){ width:8%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(4){ width:7%; }
+.sa-kok .doc-ekf .ekf-sip th:nth-child(5){ width:12%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(6){ width:6%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(7){ width:13%; }
+.sa-kok .doc-ekf .ekf-sip th:nth-child(8){ width:12%; }
