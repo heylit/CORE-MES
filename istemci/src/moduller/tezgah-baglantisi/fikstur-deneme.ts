@@ -112,7 +112,7 @@ export const ORNEK_GECIS = (): TezgahGecisCevabi => ({
   pencere: { ad: 'yedi-gun', baslangic: saat(-144), bitis: saat(24) },
   makineler: [
     {
-      cihazAdi: 'ORN-T01', makine: M1, alarmKaynagi: null, hazir: false,
+      cihazAdi: 'ORN-T01', makine: M1, alarmKaynagi: null, hazir: false, smartes: false, oeeGecisi: null,
       olcutler: [
         { olcut: 'esleme', tamam: true, olculemez: false, deger: 'ORN-M-001', neden: null },
         { olcut: 'veri-boslugu', tamam: true, olculemez: false, deger: '%0,9', neden: null },
@@ -125,7 +125,7 @@ export const ORNEK_GECIS = (): TezgahGecisCevabi => ({
       ],
     },
     {
-      cihazAdi: 'ORNM002', makine: null, alarmKaynagi: null, hazir: false,
+      cihazAdi: 'ORNM002', makine: null, alarmKaynagi: null, hazir: false, smartes: false, oeeGecisi: null,
       olcutler: [
         { olcut: 'esleme', tamam: false, olculemez: false, deger: null, neden: 'öneri ORN-M-002, onay bekliyor' },
         { olcut: 'veri-boslugu', tamam: true, olculemez: false, deger: '%0,2', neden: null },

@@ -556,3 +556,46 @@ export async function sayimYazimiEkle(db: Db, y: {
     [y.makineId, y.cihazAdi, y.isEmriId, y.uretimEmriId, y.kisiId, y.kaynak, y.bas, y.bit, y.sayac, y.tezgahAdedi, y.terminalAdedi, y.adet, y.olusma],
   );
 }
+
+/* ---------------- OEE geçişi (4400) ---------------- */
+export interface OeeGecisiSatiri { makineId: number; baslangic: string; bitis: string | null; acanKisiId: number }
+const GECIS_SUTUNLARI = `makine_id AS "makineId", ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis, acan_kisi_id AS "acanKisiId"`;
+
+// Pencereye değen geçiş aralıkları (açık olan bitişsizdir).
+export function oeeGecisleri(db: Db, makineIdleri: readonly number[], baslangic: Date, bitis: Date): Promise<OeeGecisiSatiri[]> {
+  return db.sorgu<OeeGecisiSatiri>(
+    `SELECT ${GECIS_SUTUNLARI} FROM tezgah_oee_gecisi
+      WHERE makine_id = ANY($1::int[]) AND baslangic < $3 AND (bitis IS NULL OR bitis > $2) ORDER BY makine_id, baslangic, id`,
+    [[...makineIdleri], baslangic, bitis],
+  );
+}
+
+export function acikOeeGecisleri(db: Db): Promise<OeeGecisiSatiri[]> {
+  return db.sorgu<OeeGecisiSatiri>(`SELECT ${GECIS_SUTUNLARI} FROM tezgah_oee_gecisi WHERE bitis IS NULL ORDER BY makine_id`);
+}
+
+// Makine başına tek açık geçiş kısmi tekil dizinle korunur; yarışta ikinci yazma eklenmez (false döner).
+export async function oeeGecisiAc(db: Db, makineId: number, zaman: Date, kisiId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO tezgah_oee_gecisi (makine_id, baslangic, acan_kisi_id) VALUES ($1, $2, $3)
+     ON CONFLICT (makine_id) WHERE bitis IS NULL DO NOTHING RETURNING id`,
+    [makineId, zaman, kisiId],
+  );
+  return r !== null;
+}
+
+// Kapatma aralığı bitirir, silmez: geçmiş pencerelerin OEE'si değişmez.
+export async function oeeGecisiKapat(db: Db, makineId: number, zaman: Date, kisiId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    'UPDATE tezgah_oee_gecisi SET bitis = GREATEST($2, baslangic), kapatan_kisi_id = $3 WHERE makine_id = $1 AND bitis IS NULL RETURNING id',
+    [makineId, zaman, kisiId],
+  );
+  return r !== null;
+}
+
+export function makineCihazlari(db: Db, makineIdleri: readonly number[]): Promise<{ makineId: number; cihazAdi: string }[]> {
+  return db.sorgu(
+    'SELECT makine_id AS "makineId", cihaz_adi AS "cihazAdi" FROM tezgah_makine_esleme WHERE makine_id = ANY($1::int[])',
+    [[...makineIdleri]],
+  );
+}

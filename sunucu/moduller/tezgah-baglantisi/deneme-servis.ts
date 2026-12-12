@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { VARSAYILAN_CEVRIMDE_PARCA, VARSAYILAN_DURUS_ESIGI_DK } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { AlarmKaynagi, DenemePenceresi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
@@ -9,6 +9,7 @@ import { makineler as coreMakineleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeNoKoddan } from '../malzemeler/disari.ts';
 import { makineOeeleri } from '../oee/disari.ts';
+import { smartesMakineDegerleri } from '../smartes/disari.ts';
 import { makineIsAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
@@ -67,6 +68,9 @@ export async function eslemeKaydet(
     const baska = await s.makineninEslemesi(db, govde.makineId);
     if (baska !== null && baska !== cihazAdi) throw dogrulama(`Bu makine ${baska} tezgâhına eşli.`, 'makineId');
   }
+  // 4400: eşlemesi değişen makinenin açık OEE geçişi kapanır; tezgâhı okunamayan geçiş açık kalmaz (aralık biter, silinmez).
+  const onceki = (await s.eslemeleriGetir(db)).find((e) => e.cihazAdi === cihazAdi)?.makineId ?? null;
+  if (onceki !== null && onceki !== govde.makineId) await s.oeeGecisiKapat(db, onceki, new Date(), kullanici.id);
   await s.eslemeYaz(db, cihazAdi, { ...govde, sayacOgesi: govde.sayacOgesi }, kullanici.id);
   // Seçim değiştiyse yeni öğenin son okunan değeri hemen taban olur: yoksa taban, öğenin bir sonraki değişimini yutardı (bir çevrim).
   // Zaman son okumanınkidir ki sayaç satırları okuma sırasında kalsın.
@@ -362,6 +366,9 @@ function saatFarki(kaynak: Cihaz['kaynak'], okuma: (s.OkumaSatiri & { ogeler: Te
 
 export async function gecis(db: Db, simdi = Date.now()): Promise<TezgahGecisCevabi> {
   const b = await baglamKur(db, 'yedi-gun', simdi);
+  const smartes = await smartesAdlari(db);
+  const acikGecis = new Map((await s.acikOeeGecisleri(db)).map((g) => [g.makineId, g]));
+  const acanlar = await kisiAdlari(db, [...new Set([...acikGecis.values()].map((g) => g.acanKisiId))]);
   const makineler: TezgahGecisCevabi['makineler'] = [];
   for (const c of b.cihazlar) {
     const isler = isSayimiOku(b, c);
@@ -383,7 +390,49 @@ export async function gecis(db: Db, simdi = Date.now()): Promise<TezgahGecisCeva
       uretimArtisi: artis.length,
       iseBagliUretimArtisi: artis.filter((a) => isEmriAninda(a.zaman, isAraliklari, b.aralik.bit) !== null).length,
     });
-    makineler.push({ cihazAdi: c.cihazAdi, makine: c.makine, olcutler, alarmKaynagi: c.alarmKaynagi, hazir: hazirMi(olcutler, c.alarmKaynagi) });
+    const acik = c.makine === null ? undefined : acikGecis.get(c.makine.id);
+    makineler.push({
+      cihazAdi: c.cihazAdi, makine: c.makine, olcutler, alarmKaynagi: c.alarmKaynagi, hazir: hazirMi(olcutler, c.alarmKaynagi),
+      smartes: smartes.has(c.cihazAdi.toLowerCase()),
+      oeeGecisi: acik === undefined ? null : { baslangic: acik.baslangic, acan: acanlar.get(acik.acanKisiId) ?? null },
+    });
   }
   return { pencere: b.pencere, makineler };
+}
+
+// Risk d1/n2: SmartES makinesi cihaz adı SmartES makine koduyla aynı olandır (harf büyüklüğüne bakılmaz).
+const smartesAdlari = async (db: Db): Promise<Set<string>> => new Set((await smartesMakineDegerleri(db)).map((m) => m.makineKodu.toLowerCase()));
+
+const OEE_ESLEME_YOK = 'Tezgâh bir makineyle eşlenmedi.';
+const OEE_SMARTES = 'Bu makine SmartES’ten okunuyor; OEE geçişi alamaz.';
+const OEE_HAZIR_DEGIL = 'Geçiş ölçütleri tamam değil; OEE tezgâhtan alınamaz.';
+const OEE_ACIK = 'Bu makinede OEE zaten tezgâhtan alınıyor.';
+const OEE_KAPALI = 'Bu makinede açık OEE geçişi yok.';
+
+export type GecisHazirligi = (db: Db, cihazAdi: string, simdi: number) => Promise<boolean>;
+const gecisHazirMi: GecisHazirligi = async (db, cihazAdi, simdi) => (await gecis(db, simdi)).makineler.find((m) => m.cihazAdi === cihazAdi)?.hazir ?? false;
+
+async function eslenenMakine(db: Db, cihazAdi: string): Promise<number> {
+  const e = (await s.eslemeleriGetir(db)).find((x) => x.cihazAdi === cihazAdi);
+  if (e === undefined && (await s.okumaGetir(db, cihazAdi)) === null) throw bulunamadi('Tezgâh bulunamadı.');
+  if (e?.makineId == null) throw cakisma(OEE_ESLEME_YOK);
+  return e.makineId;
+}
+
+// 4400 (kart a): "OEE'yi tezgâhtan al". Yalnız eşli, SmartES'ten okunmayan ve geçiş ölçütleri tamam makinede açılır. An sunucu anıdır
+// (gövdede an alınmaz). Makine başına tek açık geçiş; ikinci açma anı değiştirmez. Hazırlık son 7 günün ölçütleridir (gecis ile aynı).
+export async function oeeGecisiAc(db: Db, kullanici: Kullanici, cihazAdi: string, simdi = Date.now(), hazirMiOku: GecisHazirligi = gecisHazirMi): Promise<TezgahGecisCevabi> {
+  const makineId = await eslenenMakine(db, cihazAdi);
+  if ((await smartesAdlari(db)).has(cihazAdi.toLowerCase())) throw cakisma(OEE_SMARTES);
+  if ((await s.acikOeeGecisleri(db)).some((g) => g.makineId === makineId)) throw cakisma(OEE_ACIK);
+  if (!(await hazirMiOku(db, cihazAdi, simdi))) throw cakisma(OEE_HAZIR_DEGIL);
+  if (!(await s.oeeGecisiAc(db, makineId, new Date(simdi), kullanici.id))) throw cakisma(OEE_ACIK);
+  return gecis(db, simdi);
+}
+
+// Terminale dönüş: açık aralık biter (bitiş sunucu anı, kapatan kişi), silinmez; geçmiş pencerelerin OEE'si değişmez.
+export async function oeeGecisiKapat(db: Db, kullanici: Kullanici, cihazAdi: string, simdi = Date.now()): Promise<TezgahGecisCevabi> {
+  const makineId = await eslenenMakine(db, cihazAdi);
+  if (!(await s.oeeGecisiKapat(db, makineId, new Date(simdi), kullanici.id))) throw cakisma(OEE_KAPALI);
+  return gecis(db, simdi);
 }

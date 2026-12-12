@@ -19,8 +19,8 @@ const cevap = (maliyetGorunur: boolean): OeeCevabi => ({
   isMerkezleri: [{ id: 1, kod: 'IM-A', ad: 'Deneme merkez', ...olcu() }],
   istasyonlar: [{ id: 2, kod: 'IS-A', ad: 'Deneme istasyon', isMerkeziId: 1, ...olcu({ suresizSaglam: 4 }) }],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, ...olcu({ oee: 0.5 }) },
-    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
+    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.5 }) },
+    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
   ],
 });
 
