@@ -1322,7 +1322,7 @@ const ONAY_BEKLEYEN_SQL = `SELECT count(*)::int FROM satin_alma_talep t WHERE t.
 export async function menuSayilari(db: Db): Promise<{ acik: number; onayda: number; katalog: number; tedarikci: number }> {
   return (await db.tek<{ acik: number; onayda: number; katalog: number; tedarikci: number }>(
     // "Açık" prototipteki tanımdır (OPEN: taslak, teklif isteniyor, değerlendirme, onayda): menü sayısı listeyle aynı olsun.
-    `SELECT (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')) AS acik,
+    `SELECT (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')) AS acik,
             (${ONAY_BEKLEYEN_SQL}) AS onayda,
             (SELECT count(*)::int FROM satin_alma_katalog) AS katalog,
             (SELECT count(*)::int FROM satin_alma_tedarikci) AS tedarikci`))!;
@@ -1355,15 +1355,15 @@ export async function panoSayilari(db: Db): Promise<PanoSayilariSatiri> {
        WHERE coalesce((SELECT sum(m.miktar) FROM satin_alma_teslim m WHERE m.siparis_satiri_id = s.id), 0) < s.miktar),
      termin AS (${ACIK_SIPARIS_TERMINI_SQL})
      SELECT (${ONAY_BEKLEYEN_SQL}) AS "onayBekleyen",
-            (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')) AS "acikTalep",
+            (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')) AS "acikTalep",
             (SELECT count(*)::int FROM bekleyen) AS "teslimBekleyenSatir",
             (SELECT count(*)::int FROM termin WHERE termin < current_date) AS "gecikenTeslim",
             (SELECT max(current_date - termin) FROM termin WHERE termin < current_date) AS "gecikenEnEskiGun",
             (SELECT count(*)::int FROM termin WHERE termin BETWEEN current_date AND current_date + 6) AS "buHaftaGelecekTeslim",
             (SELECT count(*)::int FROM satin_alma_talep t WHERE t.durum = 'onayda' AND ${SON_ONAY_SQL} = 'onay') AS "siparisVerilecek",
             (SELECT count(*)::int FROM satin_alma_talep WHERE durum = 'degerlendirme') AS "kararVerilecek",
-            (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda') AND ihtiyac_tarihi < current_date) AS "ihtiyaciGecen",
-            (SELECT max(current_date - ihtiyac_tarihi) FROM satin_alma_talep WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda') AND ihtiyac_tarihi < current_date) AS "ihtiyaciGecenEnEskiGun",
+            (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda') AND ihtiyac_tarihi < current_date) AS "ihtiyaciGecen",
+            (SELECT max(current_date - ihtiyac_tarihi) FROM satin_alma_talep WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda') AND ihtiyac_tarihi < current_date) AS "ihtiyaciGecenEnEskiGun",
             (SELECT count(*)::int FROM (SELECT DISTINCT talep_id, teklif_id FROM bekleyen) x) AS "acikSiparis",
             (SELECT CASE WHEN bool_and(kur IS NOT NULL) IS NOT FALSE THEN coalesce(round(sum(tutar * kur), 2), 0)::text END
                FROM (SELECT (sum(${etkin('f', 's.miktar')} * s.miktar * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100)) * (1 - q.iskonto_yuzdesi / 100) + q.nakliye + q.diger_masraf) AS tutar,
@@ -1845,7 +1845,7 @@ export function acikTalepMiktarlari(db: Db, malzemeNolar: readonly number[]): Pr
   return db.sorgu(
     `WITH sayilan AS (
        SELECT DISTINCT ON (coalesce(guncellenen_talep_id, id)) id FROM satin_alma_talep
-        WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+        WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')
         ORDER BY coalesce(guncellenen_talep_id, id), olusturma DESC, id DESC)
      SELECT c.malzeme_no AS "malzemeNo", k.birim, sum(k.miktar)::text AS miktar
        FROM satin_alma_talep_kalemi k JOIN sayilan t ON t.id = k.talep_id JOIN satin_alma_katalog c ON c.id = k.katalog_id
@@ -1862,7 +1862,7 @@ export function emreBagliTalepMiktarlari(db: Db, malzemeNolar: readonly number[]
   return db.sorgu<EmirBagliMiktar>(
     `WITH sayilan AS (
        SELECT DISTINCT ON (coalesce(guncellenen_talep_id, id)) id FROM satin_alma_talep
-        WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+        WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')
         ORDER BY coalesce(guncellenen_talep_id, id), olusturma DESC, id DESC)
      SELECT c.malzeme_no AS "malzemeNo", k.birim, ${KALEM_EMRI} AS "emirId", sum(k.miktar)::text AS miktar
        FROM satin_alma_talep_kalemi k JOIN sayilan s ON s.id = k.talep_id JOIN satin_alma_talep t ON t.id = k.talep_id
@@ -2117,7 +2117,7 @@ export function fasonSiparisSatirlari(db: Db, isEmriIdleri: readonly number[]): 
 }
 
 // Termin takibinde "açık" sayılan talep ve sipariş satırı; 4321 D3 talep sahiplerini aynı koşulla bulur.
-const ACIK_TALEP = "t.durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')";
+const ACIK_TALEP = "t.durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')";
 const ACIK_SIPARIS_SATIRI = "t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar";
 const SIPARIS_SATIRI_TESLIMI = 'LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true';
 
@@ -3053,4 +3053,21 @@ export async function kokNedenYaz(db: Db, k: { talepId: string; teklifId: string
 }
 export async function kokNedenSil(db: Db, k: { talepId: string; teklifId: string; kalemId: string }): Promise<void> {
   await db.sorgu('DELETE FROM satin_alma_teslim_kok_neden WHERE talep_id = $1 AND teklif_id = $2 AND kalem_id = $3', [k.talepId, k.teklifId, k.kalemId]);
+}
+
+// 4416 a: talep onayı defteri (gönderim, onay, ret); sıra kimlikle (aynı andaki kayıtlar da sıralı kalır).
+export type TalepOnayiSatiri = { id: number; tur: 'gonder' | 'onay' | 'ret'; kisiId: number; zaman: string; notlar: string; vekaletId: number | null };
+export async function talepOnaylariOku(db: Db, talepIdleri: readonly string[]): Promise<(TalepOnayiSatiri & { talepId: string })[]> {
+  if (talepIdleri.length === 0) return [];
+  return db.sorgu<TalepOnayiSatiri & { talepId: string }>(
+    `SELECT id::int AS id, talep_id AS "talepId", tur, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman, notlar, vekalet_id AS "vekaletId"
+       FROM satin_alma_talep_onayi WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, id`, [talepIdleri]);
+}
+export async function talepOnayiEkle(db: Db, talepId: string, tur: 'gonder' | 'onay' | 'ret', kisiId: number, notlar: string, vekaletId: number | null): Promise<void> {
+  await db.sorgu('INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, notlar, vekalet_id) VALUES ($1, $2, $3, $4, $5)',
+    [talepId, tur, kisiId, notlar, vekaletId]);
+}
+// Sürüm çağıranın kilidiyle (talepSurumuArttir) aynı işlemde artmıştır; burada yalnız durum yazılır.
+export async function talepOnayiDurumuYaz(db: Db, talepId: string, durum: 'taslak'): Promise<void> {
+  await db.sorgu("UPDATE satin_alma_talep SET durum = $2, durum_zamani = now(), guncelleme = now() WHERE id = $1 AND durum = 'talep_onayda'", [talepId, durum]);
 }

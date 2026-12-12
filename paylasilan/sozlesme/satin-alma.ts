@@ -12,7 +12,7 @@ import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.
 // Satın alma (sürüm 6): Satın Alma Merkezi'nin veri modelinin Türkçe karşılığı. Talep bütün olarak, sürümle kaydedilir;
 // alt kayıt kimlikleri istemcide üretilen uuid'dir. Tutarlar ondalık metindir (float yok).
 
-export const TALEP_DURUMLARI = ['taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
+export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
 export const TEDARIKCI_DURUMLARI = ['onayli', 'deneme', 'askida'] as const;
 export const KARAR_MODLARI = ['tek', 'bolunmus'] as const;
@@ -333,6 +333,16 @@ export const onaySemasi = z.object({
   // 4415 a: vekil verdiyse vekaleti verenin adı ("vekaleten X adına"); kendi adına verilende boş. Eski okuyucu için isteğe bağlı.
   vekaletenAdi: z.string().nullable().optional(),
 });
+// 4416 a: talep onayı defteri (gönderim, onay, ret; sıra kimlikle). Son kayıt talebin onaydaki hâlidir. Yalnız çıkışta.
+export const TALEP_ONAYI_TURLERI = ['gonder', 'onay', 'ret'] as const;
+export const talepOnayiSemasi = z.object({
+  id: z.number().int(), tur: z.enum(TALEP_ONAYI_TURLERI), zaman: z.string(), kisiId: kisiKimligi, kisiAdi: z.string().nullable(), notlar: z.string(),
+  vekaletenAdi: z.string().nullable(),
+});
+export type TalepOnayi = z.output<typeof talepOnayiSemasi>;
+export const talepOnayiKararGovdesi = z.object({ sonuc: z.enum(['onay', 'ret']), notlar: metin(1000), ...beklenenSurum });
+export type TalepOnayiKararYazimi = z.output<typeof talepOnayiKararGovdesi>;
+export const onayaGonderGovdesi = z.object({ ...beklenenSurum });
 export const hareketSemasi = z.object({
   id: uuid,
   zaman: z.string(),
@@ -606,6 +616,7 @@ export type TalepKaynagi = z.output<typeof talepKaynagiSemasi>;
 export const talepSemasi = z.object({
   ...talepAlanlari,
   teklifler: z.array(teklifCikisSemasi).max(30),
+  talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 3571: talebin çizim sayısı (ilk tabloda talep numarasının yanında ataç).
   cizimSayisi: z.number().int().nonnegative().optional(),
   // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); yalnız çıkışta, teklif istenmemiş ya da eski talepte null.
