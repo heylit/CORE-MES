@@ -80,18 +80,38 @@ function olcuSutunlari<S extends OeeOlcusu>(maliyet: boolean): Sutun<S>[] {
   return sutunlar;
 }
 
-// Ek rozet adın altında durur (pasif makine): ad sütunu kırılabilir, ölçü sütunları genişlemez.
-const adHucresi = (s: OeeSatiri) => (
-  <span className="tc-oee-ad"><span className="mono">{s.kod}</span> {s.ad}{!s.aktif && <> <Rozet ton="pasif">Pasif</Rozet></>}</span>
+// 4400: çalışma süresinin kaynağı. Makinelerin hepsi terminaldeyse rozet çizilmez (bugünkü görünüm); biri tezgâha geçince her satırda görünür.
+const KAYNAK: Record<OeeSatiri['kaynak'], { metin: string; ton: 'pasif' | 'tamam' | 'bilgi'; ipucu: string }> = {
+  terminal: { metin: 'Terminal', ton: 'pasif', ipucu: 'Çalışma süresi terminal kayıtlarından' },
+  tezgah: { metin: 'Tezgâh', ton: 'tamam', ipucu: 'Çalışma süresi tezgâhın çalışma sinyalinden (OEE geçişi açık)' },
+  karma: { metin: 'Karma', ton: 'bilgi', ipucu: 'Dönemin bir kısmı terminalden, bir kısmı tezgâhtan' },
+};
+function KaynakRozeti({ s }: { s: OeeSatiri }) {
+  const k = KAYNAK[s.kaynak];
+  const bosluk = s.veriBosluguDk > 0 ? ` Tezgâh bağlantısı yokken ${saat(s.veriBosluguDk)} terminalden alındı.` : '';
+  return (
+    <span className="tc-oee-kaynak" title={`${k.ipucu}.${bosluk}`}>
+      <Rozet ton={k.ton}>{k.metin}</Rozet>
+      {s.veriBosluguDk > 0 && <span className="tc-oee-bosluk">Veri boşluğu {saat(s.veriBosluguDk)}</span>}
+    </span>
+  );
+}
+
+// Ek rozet adın altında durur (pasif makine, kaynak): ad sütunu kırılabilir, ölçü sütunları genişlemez.
+const adHucresi = (kaynakGoster: boolean) => (s: OeeSatiri) => (
+  <span className="tc-oee-ad">
+    <span className="mono">{s.kod}</span> {s.ad}{!s.aktif && <> <Rozet ton="pasif">Pasif</Rozet></>}
+    {kaynakGoster && <> <KaynakRozeti s={s} /></>}
+  </span>
 );
 
 // Gruplanan sütun grup başlığının tekrarıdır: o gruplamada çizilmez, yer oran hücrelerine kalır (ilk ekranda ısı haritası görünsün).
-function sutunlar(maliyet: boolean, gruplama: Gruplama): Sutun<OeeSatiri>[] {
+function sutunlar(maliyet: boolean, gruplama: Gruplama, kaynakGoster: boolean): Sutun<OeeSatiri>[] {
   const ust: Sutun<OeeSatiri>[] = [];
   if (gruplama !== 'isMerkezi') ust.push({ anahtar: 'isMerkezi', baslik: 'İş merkezi', sirala: true, kes: true, hucre: (s) => s.isMerkezi ?? '—', csv: (s) => s.isMerkezi });
   if (gruplama !== 'istasyon') ust.push({ anahtar: 'istasyon', baslik: 'İstasyon', sirala: true, kes: true, hucre: (s) => s.istasyon ?? '—', csv: (s) => s.istasyon });
   return [
-    { anahtar: 'ad', baslik: 'Makine', sabit: 'sol', sirala: true, hucre: adHucresi, csv: (s) => `${s.kod} ${s.ad}` },
+    { anahtar: 'ad', baslik: 'Makine', sabit: 'sol', sirala: true, hucre: adHucresi(kaynakGoster), csv: (s) => `${s.kod} ${s.ad}` },
     ...ust,
     ...olcuSutunlari<OeeSatiri>(maliyet),
   ];
@@ -167,7 +187,8 @@ function grubu(veri: OeeCevabi, g: Gruplama): TabloGrubu<OeeSatiri> | undefined 
 function Liste({ veri }: { veri: OeeCevabi }) {
   const tumu = useMemo(() => makineSatirlari(veri), [veri]);
   const [gruplama, gruplamaSakla] = useState<Gruplama>(sonGruplama);
-  const sut = useMemo(() => sutunlar(veri.maliyetGorunur, gruplama), [veri.maliyetGorunur, gruplama]);
+  const kaynakGoster = veri.makineler.some((m) => m.kaynak !== 'terminal');
+  const sut = useMemo(() => sutunlar(veri.maliyetGorunur, gruplama, kaynakGoster), [veri.maliyetGorunur, gruplama, kaynakGoster]);
   const gruplamaSec = (g: Gruplama) => { gruplamaSakla(g); sonGruplama = g; };
   const grup = useMemo(() => grubu(veri, gruplama), [veri, gruplama]);
   const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar: sut, satirlar: tumu, siraDegeri: SIRA_DEGERLERI });

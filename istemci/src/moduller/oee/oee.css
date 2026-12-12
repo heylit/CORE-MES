@@ -4,6 +4,9 @@
 .tc-oee-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); max-width: 80ch; }
 .tc-oee-kartlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 8)), 1fr)); gap: var(--b-2); }
 .tc-oee-ad { overflow-wrap: anywhere; }
+/* 4400 kaynak rozeti ve veri boşluğu adın altında; boşluk metni küçük ve soluk. */
+.tc-oee-kaynak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.tc-oee-bosluk { color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 /* Makine adı uzun olabilir: sabit sütun dar kalır, ad iki satıra sarar; yer ısı haritası hücrelerine kalır. */
 .tc-oee-liste .tc-oee-ad { display: inline-block; max-width: calc(var(--b-6) * 7); white-space: normal; }
 .tc-oee-adet { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--b-1); }

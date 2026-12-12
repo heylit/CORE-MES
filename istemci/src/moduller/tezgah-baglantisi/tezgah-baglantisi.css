@@ -174,6 +174,9 @@
 .tc-tzb-olcutler li.tc-tzb-olculemez { color: var(--muted); }
 .tc-tzb-olcutler li > .tc-tzb-secim-satir { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: var(--b-1); }
 .tc-tzb-secim-satir select { max-width: 100%; }
+/* 4400: OEE kaynağı satırı kartın altında; dar ekranda düğme alt satıra iner. */
+.tc-tzb-oee-gecisi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); padding-top: var(--b-2); border-top: 1px solid var(--edge); }
+.tc-tzb-oee-gecisi-durum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-tzb-fark-deger { color: var(--hold); font-weight: 700; }
 .tc-tzb-sayi-girdi { width: 6rem; max-width: 100%; }
 
