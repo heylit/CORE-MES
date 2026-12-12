@@ -9,20 +9,42 @@ import type { Pkg } from './tipler.ts';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
 const TESIS = { wcs: [{ id: 'TAL', name: 'ORN merkez' }], sts: [{ id: 'ORN-IST', name: 'ORN tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
-const paket = (on: string, emir: number, opNo: number): Pkg => ({
+const paket = (on: string, emir: number, opNo: number, makine = 'ORN-IST'): Pkg => ({
   id: `tmi-ie-${on}${String(emir)}-${String(opNo)}`, no: `ORN-UE-${on}${String(emir).padStart(3, '0')}`, opType: 'cnc', st: {}, partNo: 'ORN-P', part: 'ORN parça',
-  rev: 'A', op: `Op ${String(opNo)}`, machine: 'ORN-IST', target: 10, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: null,
+  rev: 'A', op: `Op ${String(opNo)}`, machine: makine, target: 10, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: null,
   plan: [], steps: [], status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, by: 'ORN', publishedAt: 2,
   tmi: { emirId: emir, isEmriId: emir * 10 + opNo / 10, opNo },
 } as Pkg);
-function kur(on: string, emirSayisi: number, adres = '/arkon/hazirlik') {
-  const pkgs = Array.from({ length: emirSayisi }, (_, i) => [paket(on, i + 1, 10), paket(on, i + 1, 20)]).flat();
+// emirMakinesi: her emrin kendi istasyonu (istasyona göre gruplamada da emir sayısı kadar blok kalsın). ozet: hazırlık özeti cevabı.
+function kur(on: string, emirSayisi: number, adres = '/arkon/hazirlik', { emirMakinesi = false, ozet = { emirler: [] as unknown[] } } = {}) {
+  const pkgs = Array.from({ length: emirSayisi }, (_, i) => {
+    const m = emirMakinesi ? `ORN-M${String(i + 1)}` : undefined;
+    return [paket(on, i + 1, 10, m), paket(on, i + 1, 20, m)];
+  }).flat();
+  const belgeler = pkgs.map((p) => ({ kimlik: p.id, surum: 1, govde: p }));
   sunucuKur(YONETICI, {
-    belgeler: { pkgs: pkgs.map((p) => ({ kimlik: p.id, surum: 1, govde: p })), results: [], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] },
-    uclar: { 'GET /adimli-emirler/hazirlik-ozeti': { emirler: [] } },
+    belgeler: { pkgs: belgeler, results: [], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] },
+    uclar: { 'GET /adimli-emirler/hazirlik-ozeti': ozet },
   });
   arkonAc(adres);
+  return belgeler;
 }
+// Her emirde CNC programı eksik (emir ve iki iş emri düzeyinde): eksik madde süzgeci bütün emirleri bırakır.
+const cncEksik = (emirSayisi: number) => ({
+  emirler: Array.from({ length: emirSayisi }, (_, i) => ({
+    emirId: i + 1,
+    hazirlik: {
+      maddeler: [{ madde: 'cnc', durum: 'eksik', muafTutulur: true, isEmriDuzeyi: true }], muafiyetler: [],
+      isEmirleri: [10, 20].map((opNo) => ({ isEmriId: (i + 1) * 10 + opNo / 10, opNo, ad: 'ORN', bitti: false, maddeler: [{ madde: 'cnc', durum: 'eksik' }] })),
+    },
+  })),
+});
+// Başka sekmeden gelen ilerleme iletisi: ekran paketleri sunucudan yeniden okur.
+const iletiGelsin = () => { window.dispatchEvent(new StorageEvent('storage', { key: 'arkon:ping', newValue: JSON.stringify({ type: 'progress', mid: `orn-${String(Date.now())}` }) })); };
+const suzgecPaneli = () => {
+  const d = screen.getByRole('button', { name: 'Süzgeç ve gruplama' });
+  if (d.getAttribute('aria-expanded') !== 'true') fireEvent.click(d);
+};
 const tablo = async () => {
   const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 15000 });
   await waitFor(() => { expect(t.querySelector('tr[data-satir^="e:"]')).not.toBeNull(); }, { timeout: 15000 });
@@ -132,5 +154,38 @@ describe('4393 Hazırlık listesi sayfalı', () => {
     await waitFor(() => { expect(emirSatirlari(t)).toHaveLength(50); });
     expect((within(opSatirlari(t)[0]! as HTMLElement).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText('2 iş seçili')).toBeTruthy();
+  }, 60000);
+
+  it('eksik madde seçilince ilk sayfaya dönülür', async () => {
+    kur('X', 120, undefined, { ozet: cncEksik(120) });
+    await tablo();
+    sonraki();
+    await waitFor(() => { expect(ozet()).toBe('120 kayıttan 51–100'); });
+    suzgecPaneli();
+    fireEvent.change(screen.getByRole('combobox', { name: /Eksik madde/ }), { target: { value: 'cnc' } });
+    await waitFor(() => { expect(ozet()).toBe('120 kayıttan 1–50'); });
+  }, 60000);
+
+  it('gruplama değişince ilk sayfaya dönülür', async () => {
+    kur('G', 120, undefined, { emirMakinesi: true });
+    await tablo();
+    sonraki();
+    await waitFor(() => { expect(ozet()).toBe('120 kayıttan 51–100'); });
+    suzgecPaneli();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İşleri grupla' })).getByRole('button', { name: 'İstasyon' }));
+    await waitFor(() => { expect(ozet()).toBe('120 kayıttan 1–50'); });
+  }, 60000);
+
+  it('aynı süzgeçte emir sayısı azalınca son sayfanın ötesinde kalınmaz', async () => {
+    const belgeler = kur('K', 120);
+    const t = await tablo();
+    sonraki();
+    await waitFor(() => { expect(ozet()).toBe('120 kayıttan 51–100'); });
+    sonraki();
+    await waitFor(() => { expect(ozet()).toBe('120 kayıttan 101–120'); });
+    belgeler.splice(120);
+    iletiGelsin();
+    await waitFor(() => { expect(ozet()).toBe('60 kayıttan 51–60'); }, { timeout: 10000 });
+    expect(emirSatirlari(t)).toHaveLength(10);
   }, 60000);
 });
