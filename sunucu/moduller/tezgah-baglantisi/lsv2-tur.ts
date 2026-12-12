@@ -2,7 +2,7 @@ import type { Db, Veritabani } from '#cekirdek/db.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import type { Lsv2Makinesi } from './ayar.ts';
 import {
-  ARALIK_AYARI, diziyiDurumaCevir, durumdanDiziye, etkinAralikMs, gecmisiBosalt, gecmisiSuz, LSV2_KATEGORILERI, LSV2_OKUMA_AYARI, LSV2_PLC_SAYACI_AYARI,
+  ARALIK_AYARI, diziyiDurumaCevir, durumdanDiziye, eskimeMs, etkinAralikMs, gecmisiBosalt, gecmisiSuz, LSV2_KATEGORILERI, LSV2_OKUMA_AYARI, LSV2_PLC_SAYACI_AYARI,
   LSV2_SEYREK_ARALIK_AYARI, LSV2_SEYREK_OKUMA_AYARI, lsv2AlanTanimlari, lsv2Degisenler, lsv2Durumu, lsv2GecmisteYok, lsv2Ogeleri, lsv2TanimImzasi, lsv2TaniMetni,
   OKUMA_AYARI, sayaciArttir, seyrekAralikMs, takimDegisenleri, VARSAYILAN_ARALIK_SN,
 } from './kurallar.ts';
@@ -167,6 +167,8 @@ async function isle(db: Db, cihazAdi: string, mb: Lsv2MakineBellegi, r: Lsv2Sonu
   if (okundu && mb.tanimImzasi !== lsv2TanimImzasi(r.okuma)) await s.tanimlariYaz(db, [{ cihazAdi, alanlar: lsv2AlanTanimlari(r.okuma) }]);
   if (okundu && r.okuma.takimTablosu !== undefined) await takimTablosunuIsle(db, cihazAdi, r.okuma, zaman);
   if (!okundu && seyrekIstendi) await s.lsv2SeyrekYaz(db, cihazAdi, zaman, `Takım tablosu okunamadı: ${r.ileti}`, `Program listesi okunamadı: ${r.ileti}`);
+  // Okuma kesildiyse aradaki süre bağlantı yok olarak örneklenir (4400 Risk k1); okunamayan turda yeni bilgi yoktur.
+  if (okundu) await s.okumaBosluguYaz(db, zaman, eskimeMs((await sistemAyariOku(db, ARALIK_AYARI)) ?? VARSAYILAN_ARALIK_SN), { yalniz: cihazAdi });
   const kayitli = await s.ogeleriGetir(db, cihazAdi);
   const onceki = mb.durum ?? diziyiDurumaCevir(kayitli ?? []);
   const yeni = lsv2Ogeleri(okundu ? r.okuma : null, zaman);

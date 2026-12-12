@@ -129,8 +129,11 @@ describe('OEE geçişi (4400, gerçek PostgreSQL)', () => {
     assert.deepEqual(l.map((x) => [x.baslangic.getTime(), x.bitis?.getTime() ?? null]), [[AN, r!.bitis.getTime()], [ikinciAn, null]]);
   });
 
-  test('eşlemesi değişen makinenin açık geçişi kapanır, silinmez', async () => {
+  test('aynı makineyle yeniden kaydedilen eşleme açık geçişi kapatmaz; eşlemesi değişen makinenin açık geçişi kapanır, silinmez', async () => {
     assert.equal((await satirlar(makineA)).at(-1)?.bitis, null);
+    const ayni = await app.inject({ method: 'POST', url: '/api/tezgah-baglantisi/deneme/esleme/ORN-OG1/kaydet', headers: { cookie: yonetici }, payload: { makineId: makineA, cevrimdeParca: 2, durusEsigiDk: 7 } });
+    assert.equal(ayni.statusCode, 200, ayni.body);
+    assert.equal((await satirlar(makineA)).at(-1)?.bitis, null, 'yalnız çevrimde parça ve duruş eşiği değişti');
     const k = await app.inject({ method: 'POST', url: '/api/tezgah-baglantisi/deneme/esleme/ORN-OG1/kaydet', headers: { cookie: yonetici }, payload: { makineId: null, cevrimdeParca: 1, durusEsigiDk: 5 } });
     assert.equal(k.statusCode, 200, k.body);
     const l = await satirlar(makineA);
@@ -147,6 +150,7 @@ describe('OEE geçişi (4400, gerçek PostgreSQL)', () => {
     for (const [n, durum] of [[-10, 'bekliyor'], [30, 'calisiyor'], [120, 'baglanti-yok'], [150, 'calisiyor'], [300, 'bekliyor']] as const) {
       await s.sorgu("INSERT INTO tezgah_ornek (cihaz_adi, zaman, durum, sayac) VALUES ('ORN-OG2', $1, $2, NULL)", [new Date(dk(n)), durum]);
     }
+    await s.sorgu("UPDATE tezgah_okuma SET okundu = $1, durum = 'bekliyor' WHERE cihaz_adi = 'ORN-OG2'", [new Date(dk(300))]);
     const iso = (n: number) => new Date(dk(n)).toISOString();
     const c = await o().vt.tx((db) => tezgahCalismaAraliklari(db, [makineA, makineB], iso(0), iso(200)));
     assert.deepEqual([...c.keys()], [makineB], 'A geçişi pencereden önce bitti');
@@ -156,5 +160,22 @@ describe('OEE geçişi (4400, gerçek PostgreSQL)', () => {
       kopuk: [{ baslangic: iso(120), bitis: iso(150) }],
     });
     assert.equal((await o().vt.tx((db) => tezgahCalismaAraliklari(db, [], iso(0), iso(200)))).size, 0);
+  });
+
+  test('Risk k1: okuma şu an kesikse son okumadan eşik (2 x okuma aralığı) sonrası bağlantı yok sayılır; bağlantı yok hâlinde ek yok', async () => {
+    const s = o().sahip;
+    // Son okuma AN+170'te ve hâl çalışıyor: okuma servisi o andan beri susmuş.
+    await s.sorgu("UPDATE tezgah_okuma SET okundu = $1, durum = 'calisiyor' WHERE cihaz_adi = 'ORN-OG2'", [new Date(dk(170))]);
+    const iso = (n: number) => new Date(dk(n)).toISOString();
+    const kes = new Date(dk(170) + 10_000).toISOString();
+    const c = await o().vt.tx((db) => tezgahCalismaAraliklari(db, [makineB], iso(0), iso(200)));
+    assert.deepEqual(c.get(makineB), {
+      gecisler: [{ baslangic: iso(60), bitis: iso(200) }],
+      calisma: [{ baslangic: iso(60), bitis: iso(120) }, { baslangic: iso(150), bitis: kes }],
+      kopuk: [{ baslangic: iso(120), bitis: iso(150) }, { baslangic: kes, bitis: iso(200) }],
+    });
+    await s.sorgu("UPDATE tezgah_okuma SET durum = 'baglanti-yok' WHERE cihaz_adi = 'ORN-OG2'");
+    const b = await o().vt.tx((db) => tezgahCalismaAraliklari(db, [makineB], iso(0), iso(200)));
+    assert.deepEqual(b.get(makineB)?.calisma, [{ baslangic: iso(60), bitis: iso(120) }, { baslangic: iso(150), bitis: iso(200) }], 'son örnek çizgide; ek yok');
   });
 });

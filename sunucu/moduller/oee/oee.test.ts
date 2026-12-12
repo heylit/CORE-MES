@@ -532,4 +532,17 @@ describe('oee tezgâh geçişi (4400, gerçek PostgreSQL)', () => {
     assert.equal('kaynak' in ist, false);
     assert.equal('kaynak' in c.tesis, false);
   });
+
+  test('Risk k1: okuma servisi susarsa son "çalışıyor" hâli sürmez; eşikten sonrası kopuk, çalışma terminalden, veri boşluğu dolar', async () => {
+    const P = PAZARTESI_;
+    // Son okuma 13:29:50 (eşik 2 x 5 sn: 13:30'dan sonra kopuk); terminal 13:40-14:00 kullanmış.
+    await o().sahip.sorgu(
+      `INSERT INTO tezgah_okuma (cihaz_adi, durum, calisma, mod, program, sayac, takim, is_mili_hizi, is_mili_yuku, ilerleme, alarm, ogeler, okundu)
+       VALUES ('ORN-TZ2', 'calisiyor', 'ACTIVE', 'AUTOMATIC', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '[]'::jsonb, $1::timestamptz)`, [`${P}T13:29:50+03:00`]);
+    await o().sahip.sorgu("DELETE FROM tezgah_ornek WHERE cihaz_adi = 'ORN-TZ2' AND zaman > $1::timestamptz", [`${P}T13:29:50+03:00`]);
+    await kullanim(m.tezgah, [[an(P, '13:40'), an(P, '14:00')]]);
+    const t = (await makine(P)).get(m.tezgah)!;
+    assert.deepEqual([t.kaynak, t.veriBosluguDk, t.planliDk], ['karma', 150, 480], 'kopuk 13:30-16:00 plan içinde');
+    assert.equal(t.calismaDk, 290, 'tezgâh 08-12 (240) + 13:00-13:30 (30) + terminal 13:40-14:00 (20)');
+  });
 });

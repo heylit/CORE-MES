@@ -272,7 +272,9 @@ export function farklar(t: TezgahOzeti, s: SmartesDegerleri, tanimliSayac: numbe
 }
 
 // Son okuma iki turdan eskiyse "eski okuma".
-export const eskiMi = (okundu: string | Date, simdi: Date, aralikSn: number): boolean => simdi.getTime() - new Date(okundu).getTime() > 2 * aralikSn * 1000;
+// Okuma bu süreden eskiyse tezgâh verisi yok sayılır (şerit "eski okuma"; 4400: OEE geçişinde bağlantı yok).
+export const eskimeMs = (aralikSn: number): number => 2 * aralikSn * 1000;
+export const eskiMi = (okundu: string | Date, simdi: Date, aralikSn: number): boolean => simdi.getTime() - new Date(okundu).getTime() > eskimeMs(aralikSn);
 
 export interface AkisBasligi {
   instanceId: string | null;
