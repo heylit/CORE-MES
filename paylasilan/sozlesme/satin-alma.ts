@@ -227,6 +227,8 @@ export const siparisDegisikligiSemasi = z.object({
   yapanAdi: z.string().nullable(),
   onaylayanKisiId: z.number().int().nullable(),
   onaylayanAdi: z.string().nullable(),
+  // 4415 a: onaylayan ya da reddeden vekilse vekaleti verenin adı.
+  vekaletenAdi: z.string().nullable().optional(),
   kararNotu: z.string(),
   dortGozsuz: z.boolean(),
   zaman: z.string(),
@@ -326,6 +328,8 @@ export const onaySemasi = z.object({
   dortGozsuz: z.boolean(),
   notlar: metin(2000),
   oneri: onayOnerisiSemasi.nullish(),
+  // 4415 a: vekil verdiyse vekaleti verenin adı ("vekaleten X adına"); kendi adına verilende boş. Eski okuyucu için isteğe bağlı.
+  vekaletenAdi: z.string().nullable().optional(),
 });
 export const hareketSemasi = z.object({
   id: uuid,
