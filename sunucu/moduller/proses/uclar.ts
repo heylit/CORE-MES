@@ -12,9 +12,11 @@ import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesm
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
 import {
   operasyonKuraliEkleGovdesi, operasyonKuraliKaydetGovdesi, operasyonKuraliParametresi, operasyonKuraliYazmaCevabi, operasyonKurallariCevabi,
+  operasyonOnerileriCevabi, operasyonOnerileriSorgusu,
 } from '#paylasilan/sozlesme/proses-kural.ts';
 import { benzerParcalar } from './benzer.ts';
 import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi } from './kural.ts';
+import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
@@ -83,6 +85,16 @@ export const uclar = [
     govde: operasyonKuraliKaydetGovdesi,
     cevap: operasyonKuraliYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => operasyonKuraliKaydet(db, kullanici.id, parametre.id, govde),
+  }),
+  // Öneri (4406 madde 4): formdaki kaydedilmemiş metin ve sertifikalar sorguda gelir; hiçbir şey yazılmaz. Okuma işlemiyle (düğme yalnız
+  // ön rota formunda, yani yazanda görünür; uç okuyana da açıktır, sonuç saklanmaz).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/operasyon-onerileri',
+    yetki: 'proses.oku',
+    sorgu: operasyonOnerileriSorgusu,
+    cevap: operasyonOnerileriCevabi,
+    isle: ({ db, sorgu }) => operasyonOnerileri(db, sorgu),
   }),
   // Parça SOP'si (3957 1 b): operasyonlar ve operatöre gidecek talimat adımları; yalnız okuma (talimat rota modülünde yazılır).
   uc({

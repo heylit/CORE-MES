@@ -1,6 +1,6 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import {
-  ON_ROTA_SINIF_ADLARI, type OnRotaAparati, type OnRotaDisTuru, type OnRotaDurumu, type OnRotaOlcumAleti, type OnRotaSertifikasi, type OnRotaSinifi,
+  ON_ROTA_SERTIFIKA_ADLARI, ON_ROTA_SINIF_ADLARI, type OnRotaAparati, type OnRotaDisTuru, type OnRotaDurumu, type OnRotaOlcumAleti, type OnRotaSertifikasi, type OnRotaSinifi,
   type OnRotaTakimi, type OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import type { OnRotaOzeti } from '#paylasilan/sozlesme/proses-on-rota.ts';
@@ -20,9 +20,7 @@ export const TEMIN_ADI: Readonly<Record<OnRotaTeminTipi, string>> = { uretim: '�
 export const DIS_TUR_ADI: Readonly<Record<OnRotaDisTuru, string>> = {
   'isil-islem': 'Isıl işlem', 'yuzey-kaplama': 'Yüzey / kaplama', diger: 'Diğer', gkk: 'GKK', 'kaynaginda-muayene': 'Kaynağında muayene',
 };
-export const SERTIFIKA_ADI: Readonly<Record<OnRotaSertifikasi, string>> = {
-  'en10204-3.1': 'EN 10204 3.1', 'en10204-3.2': 'EN 10204 3.2', fai: 'FAI (AS9102)', ppap: 'PPAP', 'rohs-reach': 'RoHS / REACH',
-};
+export const SERTIFIKA_ADI: Readonly<Record<OnRotaSertifikasi, string>> = ON_ROTA_SERTIFIKA_ADLARI;
 export const OLCUM_ADI: Readonly<Record<OnRotaOlcumAleti, string>> = { gerekli: 'Gerekli', gerekmez: 'Gerekmez', bilinmiyor: 'Bilinmiyor' };
 
 // Makine birleşimi kısa: ilk iki kod ve kalan sayısı ("3 makine: M-01, M-04 +1").
