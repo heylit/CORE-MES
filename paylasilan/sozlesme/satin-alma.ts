@@ -1093,7 +1093,7 @@ export const TALEPLERIM_KAPSAMLARI = ['benim', 'hepsi'] as const;
 export const taleplerimSorgusu = z.object({ sinir: z.coerce.number<number>().int().min(1).max(500).prefault(10), kapsam: z.enum(TALEPLERIM_KAPSAMLARI).prefault('benim') });
 // 4414: talebin süreci (Talepler'de talep açılınca). Firma, fiyat, tutar ve onay notu yalnız satin-alma.oku (firma, not) ve
 // fiyat görende (fiyat, tutar) dolar; öteki okuyucuda alan null gelir. Geçmiş olaylar kayıttan türetilir; serbest hareket metni yalnız satın almaya.
-export const TALEP_OLAYLARI = ['acildi', 'onaya_gitti', 'onaylandi', 'reddedildi', 'teklif_istendi', 'fiyat_geldi', 'siparis_verildi', 'mal_kabul', 'iptal', 'not'] as const;
+export const TALEP_OLAYLARI = ['acildi', 'onaya_gitti', 'onaylandi', 'reddedildi', 'teklif_istendi', 'fiyat_geldi', 'siparis_verildi', 'mal_kabul', 'iptal', 'iptal_geri', 'not'] as const;
 export const talepSureciSemasi = z.object({
   talepId: uuid,
   satinAlmaGorur: z.boolean(),
@@ -1112,6 +1112,7 @@ export const talepSureciSemasi = z.object({
   gecmis: z.array(z.object({ zaman: z.string(), olay: z.enum(TALEP_OLAYLARI), kisiAdi: z.string().nullable(), ayrinti: z.string().nullable() })),
 });
 export type TalepSureci = z.output<typeof talepSureciSemasi>;
+export type TalepSebebi = (typeof TALEP_SEBEPLERI)[number];
 export const taleplerimCevabi = z.object({ talepler: z.array(talebimSemasi), toplam: z.number().int() });
 
 // 898 a: ön talep. Fason: açık emrin, siparişe ve açık talebe bağlanmamış, yoksayılmamış fason iş emri. Gereken tarih emrin teslim günüdür

@@ -79,7 +79,7 @@ export const uclar = [
   // Ana sayfa (#375): kişinin kendi talepleri, fiyatsız ve tedarikçisiz.
   uc({
     yontem: 'GET', yol: '/satin-alma-taleplerim', yetki: 'satin-alma.talep-ac', sorgu: taleplerimSorgusu, cevap: taleplerimCevabi,
-    isle: ({ db, kullanici, sorgu }) => servis.taleplerim(db, kullanici, sorgu.sinir),
+    isle: ({ db, kullanici, sorgu }) => servis.taleplerim(db, kullanici, sorgu.sinir, sorgu.kapsam),
   }),
   // 4414: talep sayfası (Talepler, talep açan herkes). Firma ve not yalnız satin-alma.oku, fiyat yalnız fiyat görende (servis süzer).
   uc({
