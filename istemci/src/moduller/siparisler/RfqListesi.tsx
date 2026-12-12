@@ -4,13 +4,13 @@ import { useNavigate } from 'react-router-dom';
 import { RfqGirisi } from './RfqGirisi.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Rfq, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Sekmeler, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RFQ_DURUMU, RFQ_SEKMELERI, type RfqSekmesi } from './rfq-gorunum.ts';
 import { tarihMetni } from './gorunum.ts';
-import { SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
+import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useRfqYazar } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
@@ -33,12 +33,13 @@ const SUTUNLAR: Sutun<Rfq>[] = [
     ),
     csv: (r) => `${r.no} · ${r.konu}`,
   },
+  // 4424: durum rozeti 1280'de kaydırma arkasında kalmasın; RFQ'dan hemen sonra.
+  { anahtar: 'durum', baslik: 'Durum', hucre: (r) => <Rozet ton={RFQ_DURUMU[r.durum].ton}>{RFQ_DURUMU[r.durum].etiket}</Rozet>, csv: (r) => RFQ_DURUMU[r.durum].etiket },
   { anahtar: 'firma', baslik: 'Müşteri', hucre: (r) => r.firmaAd ?? `Firma ${r.firmaId}` },
   { anahtar: 'musteriRfqNo', baslik: 'Müşteri RFQ no', kirilmaz: true, mono: true, hucre: (r) => r.musteriRfqNo ?? '—', csv: (r) => r.musteriRfqNo ?? '' },
   { anahtar: 'kalem', baslik: 'Kalem', kirilmaz: true, hucre: (r) => String(r.kalemSayisi) },
   { anahtar: 'son', baslik: 'Teklif son tarihi', kirilmaz: true, hucre: (r) => tarihMetni(r.sonTarih) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (r) => tarihMetni(r.olusturma) },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (r) => <Rozet ton={RFQ_DURUMU[r.durum].ton}>{RFQ_DURUMU[r.durum].etiket}</Rozet>, csv: (r) => RFQ_DURUMU[r.durum].etiket },
 ];
 
 // 3829: Satış RFQ listesi (müşterinin teklif istekleri); satır RFQ kaydına gider. Satın almadaki tedarikçi teklif isteği ayrı ekrandır.
@@ -95,10 +96,6 @@ export function RfqListesi() {
         )}
       >
         {izgara.gorunumler}
-        <Sekmeler etiket="RFQ durumu" sekmeler={RFQ_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />
-        <div className="tc-sp-arac tc-sp-liste-arac">
-          <Girdi etiket="Ara" type="search" placeholder="RFQ no, müşteri RFQ no ya da konu" value={arama} onChange={(o) => aramaYaz(o.target.value)} autoComplete="off" />
-        </div>
         {izgara.suzgecNotu}
         {rfqler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(rfqler.error, 'RFQ listesi alınamadı')} yenile={() => { void rfqler.refetch(); }} />
@@ -108,8 +105,11 @@ export function RfqListesi() {
             sutunlar={SUTUNLAR}
             satirlar={izgara.satirlar}
             kip="kaydir"
-            izgara={izgara.izgara}
-            arac={izgara.arac}
+            izgara={sunucuSuzgecli(izgara.izgara, { ara: { sutun: 'no', deger: arama, degistir: aramaYaz } })}
+            arac={{
+              ...izgara.arac,
+              sol: <Sekmeler etiket="RFQ durumu" sekmeler={RFQ_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
+            }}
             satirAnahtari={(r) => r.id}
             satirSec={(r) => { void gezin(`/siparisler/rfq/${r.id}`); }}
             mesgul={rfqler.isPending}
@@ -117,7 +117,7 @@ export function RfqListesi() {
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(rfqler.data
-              ? { sayfalama: { sayfa: rfqler.data.sayfa, sayfaBoyu: rfqler.data.sayfaBoyu, toplam: rfqler.data.toplam, degistir: liste.sayfaDegistir } }
+              ? { sayfalama: { sayfa: rfqler.data.sayfa, sayfaBoyu: rfqler.data.sayfaBoyu, toplam: rfqler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
               : {})}
           />
         )}

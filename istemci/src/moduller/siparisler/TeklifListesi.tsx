@@ -5,14 +5,14 @@ import { TeklifVer } from './TeklifVer.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Teklif, TeklifListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Girdi, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useLogoRozetleri, type Sutun,
+  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, TEKLIF_SEKMELERI, tarihMetni, zamanMetni, type TeklifSekmesi } from './gorunum.ts';
-import { FirmaSuzgeci, SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
+import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
@@ -126,23 +126,6 @@ export function TeklifListesi() {
         )}
       >
         {izgara.gorunumler}
-        <Sekmeler
-          etiket="Teklif durumu"
-          sekmeler={TEKLIF_SEKMELERI}
-          secili={sekme}
-          sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })}
-        />
-        <div className="tc-sp-arac tc-sp-liste-arac">
-          <Girdi
-            etiket="Ara"
-            type="search"
-            placeholder="Teklif no, konu ya da firma"
-            value={arama}
-            onChange={(o) => aramaYaz(o.target.value)}
-            autoComplete="off"
-          />
-          <FirmaSuzgeci deger={firma} degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }} />
-        </div>
         {izgara.suzgecNotu}
         {teklifler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(teklifler.error, 'Teklifler alınamadı')} yenile={() => { void teklifler.refetch(); }} />
@@ -152,8 +135,14 @@ export function TeklifListesi() {
             sutunlar={sutunlar}
             satirlar={izgara.satirlar}
             kip="kaydir"
-            izgara={izgara.izgara}
-            arac={izgara.arac}
+            izgara={sunucuSuzgecli(izgara.izgara, {
+              ara: { sutun: 'no', deger: arama, degistir: aramaYaz },
+              firma: { deger: firma, degistir: (f) => { firmaYaz(f); liste.sayfaDegistir(1); } },
+            })}
+            arac={{
+              ...izgara.arac,
+              sol: <Sekmeler etiket="Teklif durumu" sekmeler={TEKLIF_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
+            }}
             satirAnahtari={(t) => t.id}
             satirSec={(t) => { void gezin(`/siparisler/teklifler/${t.id}`); }}
             mesgul={teklifler.isPending}
@@ -161,7 +150,7 @@ export function TeklifListesi() {
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(teklifler.data
-              ? { sayfalama: { sayfa: teklifler.data.sayfa, sayfaBoyu: teklifler.data.sayfaBoyu, toplam: teklifler.data.toplam, degistir: liste.sayfaDegistir } }
+              ? { sayfalama: { sayfa: teklifler.data.sayfa, sayfaBoyu: teklifler.data.sayfaBoyu, toplam: teklifler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
               : {})}
           />
         )}

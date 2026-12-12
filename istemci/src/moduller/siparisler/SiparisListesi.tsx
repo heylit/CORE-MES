@@ -6,7 +6,7 @@ import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { Siparis, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Girdi, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useLogoRozetleri, type Sutun,
+  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { OtomatikAlmaSeridi } from '../logo/disari.ts';
@@ -16,7 +16,7 @@ import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, kalanGun, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
 import { SiparisAlmaPaneli } from './LogodanAl.tsx';
-import { FirmaSuzgeci, SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
+import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
@@ -161,6 +161,11 @@ export function SiparisListesi() {
     },
   });
 
+  const sunucuSuzgec = sunucuSuzgecli(izgara.izgara, {
+    ara: { sutun: 'no', deger: arama, degistir: aramaYaz },
+    firma: { deger: firma, degistir: (f) => { firmaYaz(f); liste.sayfaDegistir(1); } },
+  });
+
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -179,23 +184,6 @@ export function SiparisListesi() {
         <OtomatikAlmaSeridi tur="satis-siparisi" />
         {izgara.gorunumler}
         {!fiyatGorur && <KilitliSutunNotu ne="Tutar sütunu" yetki={YETKI_ADI.siparisFiyati} />}
-        <Sekmeler
-          etiket="Sipariş durumu"
-          sekmeler={SIPARIS_SEKMELERI}
-          secili={sekme}
-          sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })}
-        />
-        <div className="tc-sp-arac tc-sp-liste-arac">
-          <Girdi
-            etiket="Ara"
-            type="search"
-            placeholder="Sipariş no, müşteri sipariş no ya da firma"
-            value={arama}
-            onChange={(o) => aramaYaz(o.target.value)}
-            autoComplete="off"
-          />
-          <FirmaSuzgeci deger={firma} degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }} />
-        </div>
         {izgara.suzgecNotu}
         {siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />
@@ -205,8 +193,11 @@ export function SiparisListesi() {
             sutunlar={sutunlar}
             satirlar={izgara.satirlar}
             kip="kaydir"
-            izgara={izgara.izgara}
-            arac={izgara.arac}
+            izgara={sunucuSuzgec}
+            arac={{
+              ...izgara.arac,
+              sol: <Sekmeler etiket="Sipariş durumu" sekmeler={SIPARIS_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
+            }}
             satirAnahtari={(s) => s.id}
             satirSec={(s) => { void gezin(`/siparisler/${s.id}`); }}
             mesgul={siparisler.isPending}
@@ -217,7 +208,7 @@ export function SiparisListesi() {
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(siparisler.data
-              ? { sayfalama: { sayfa: siparisler.data.sayfa, sayfaBoyu: siparisler.data.sayfaBoyu, toplam: siparisler.data.toplam, degistir: liste.sayfaDegistir } }
+              ? { sayfalama: { sayfa: siparisler.data.sayfa, sayfaBoyu: siparisler.data.sayfaBoyu, toplam: siparisler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
               : {})}
           />
         )}

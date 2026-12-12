@@ -27,6 +27,18 @@ describe('3829 Satış RFQ', () => {
     expect(screen.getByRole('tablist', { name: 'RFQ durumu' })).toBeTruthy();
   });
 
+  it('4424: RFQ sütununun süzgeci sunucuda arar; üstte ayrı Ara kutusu yok, sekmeler araç satırında', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    ac('/siparisler/rfq');
+    await screen.findByText('RFQ-2026-001');
+    expect(screen.queryByRole('searchbox', { name: 'Ara' })).toBeNull();
+    expect(screen.getByRole('tablist', { name: 'RFQ durumu' }).closest('.tc-tablo-arac')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'RFQ sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'RFQ süzgeci' }), { target: { value: 'braket' } });
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/rfq?') && i.yol.includes('ara=braket'))).toBe(true));
+    expect(screen.queryByText(/bu sayfadaki/)).toBeNull();
+  });
+
   it('yeni RFQ: eksikte kayıt yok; müşteri, konu, kalem girilince ekle gövdesi doğru gider ve kayda geçilir', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/ekle' ? json(200, RFQ) : undefined));
     ac('/siparisler/rfq/yeni');

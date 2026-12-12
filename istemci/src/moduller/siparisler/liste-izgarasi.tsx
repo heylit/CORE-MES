@@ -2,12 +2,13 @@ import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import {
-  csvHucresi, Dugme, GorunumSekmeleri, Secim, sutunSuzgeciUygula, type Sutun, type TabloAraci, type TabloIzgarasi,
+  csvHucresi, GorunumSekmeleri, sutunSuzgeciUygula, type Sutun, type TabloAraci, type TabloIzgarasi,
 } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { duzenCoz, useGizliSutunlar, useKayitliGorunumler, useTabloDuzeni } from '../../ortak/veri/tablo-tercihi.ts';
-import { FirmaSecici, type SecilenFirma } from './FirmaSecici.tsx';
+import type { SecilenFirma } from './FirmaSecici.tsx';
+import { MusteriArama } from './MusteriArama.tsx';
 
 // 3903-2: satış listeleri (siparişler, teklifler, RFQ) malzeme kataloğu gibi veri ızgarasıdır: sütun genişliği, sırası,
 // sabitleme, gizleme, sütun süzgeci (başlık menüsünde), kayıtlı görünüm ve CSV. Liste sunucuda sayfalanır; sütun süzgeci yüklü sayfada
@@ -48,6 +49,7 @@ export interface ListeIzgarasi<S> {
   suzgecNotu: ReactNode;
   suzgecTemizle: () => void;
   suzgecli: boolean;
+  sayfaBoyuSecimi: { secenekler: readonly number[]; degistir: (boy: number) => void };
 }
 
 export function useListeIzgarasi<S, E extends object>({
@@ -97,20 +99,10 @@ export function useListeIzgarasi<S, E extends object>({
     arac: {
       gorunum: { anahtar },
       csv: { ad: anahtar, satirlar: suzulmus },
-      sag: (
-        <span className="tc-sp-izgara-arac">
-          {!seritte && kullaniciNo !== null && (
-            <Dugme simge="plus" title="Görünümü kaydet" onClick={() => { gorunumAcikYaz(true); }}>
-              <span className="tc-sp-dar-gizli">Görünümü kaydet</span>
-            </Dugme>
-          )}
-          <Secim
-            etiket="Sayfa boyu" value={String(sayfaBoyu ?? SAYFA_BOYLARI[0])} onChange={(o) => { sayfaBoyuDegistir(Number(o.target.value)); }}
-            secenekler={SAYFA_BOYLARI.map((b) => ({ deger: String(b), baslik: `${String(b)} satır` }))}
-          />
-        </span>
-      ),
+      // 4424: araç satırında yalnız "Tablo seçenekleri"; görünüm kaydetme onun içinde, sayfa boyu sayfalamada.
+      ...(!seritte && kullaniciNo !== null ? { gorunumKaydet: () => { gorunumAcikYaz(true); } } : {}),
     },
+    sayfaBoyuSecimi: { secenekler: SAYFA_BOYLARI, degistir: sayfaBoyuDegistir },
     gorunumler: seritte && (
       <GorunumSekmeleri
         etiket={`${etiket}: kayıtlı görünümler`} tablo={anahtar}
@@ -124,18 +116,27 @@ export function useListeIzgarasi<S, E extends object>({
   };
 }
 
-// Liste araç satırında firma süzgeci. 768 ve altında arama ile aynı satırda tek düğmedir, basınca açılır (ilk kayıt ilk
-// ekranda kalsın); geniş ekranda alanlar hep açıktır.
-export function FirmaSuzgeci({ deger, degistir }: { deger: SecilenFirma | null; degistir: (f: SecilenFirma | null) => void }) {
-  const [acik, acikYaz] = useState(false);
-  return (
-    <>
-      <Dugme className="tc-sp-firma-ac" simge="building" aria-expanded={acik} onClick={() => { acikYaz(!acik); }}>
-        {deger === null ? 'Firma' : deger.ad}
-      </Dugme>
-      <div className="tc-sp-firma-suzgec" data-acik={acik ? '' : undefined}>
-        <FirmaSecici etiket="Firma" bosSecenek="Tüm firmalar" deger={deger} degistir={degistir} />
-      </div>
-    </>
-  );
+// Arama sütun başlığındadır, liste üstünde ayrı arama satırı yoktur. `ara.sutun` sütununun süzgeci sunucu aramasıdır (bütün
+// kayıtlar); `firma` verilirse Firma sütununun süzgeci firma seçicisidir (sunucuda). Öbür sütunlar yüklü sayfada süzer (3903-2).
+export function sunucuSuzgecli(izgara: TabloIzgarasi, { ara, firma }: {
+  ara: { sutun: string; deger: string; degistir: (v: string) => void };
+  firma?: { deger: SecilenFirma | null; degistir: (f: SecilenFirma | null) => void };
+}): TabloIzgarasi {
+  const sz = izgara.suzgec;
+  if (sz === undefined) return izgara;
+  return {
+    ...izgara,
+    suzgec: {
+      ...sz,
+      degerler: { ...sz.degerler, [ara.sutun]: ara.deger, ...(firma ? { firma: firma.deger?.ad ?? '' } : {}) },
+      degistir: (a, v) => {
+        if (a === ara.sutun) ara.degistir(v);
+        else if (firma && a === 'firma') { if (v === '') firma.degistir(null); }
+        else sz.degistir(a, v);
+      },
+      ozel: (a) => (firma && a === 'firma'
+        ? <MusteriArama etiket="Firma" zorunlu={false} deger={firma.deger} degistir={firma.degistir} />
+        : sz.ozel?.(a)),
+    },
+  };
 }

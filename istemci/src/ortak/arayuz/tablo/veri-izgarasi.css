@@ -9,6 +9,8 @@
   inline-size: var(--dugme-boy); block-size: var(--dugme-boy); min-block-size: 0; border-color: transparent; background: none; color: var(--muted);
 }
 .tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge:is(:hover, [aria-expanded="true"]) { color: var(--ink); border-color: var(--edge2); }
+/* Menü kapanınca odak düğmeye döner; dış odak halkası dar başlığın yazısını örtmesin diye içe çizilir. */
+.tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge:focus-visible { outline-offset: calc(-1 * var(--kayma)); }
 .tc-tablo-genislik {
   position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--b-2); cursor: col-resize; touch-action: none; z-index: 1;
 }

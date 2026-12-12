@@ -14,10 +14,13 @@ interface Ozellikler {
   deger: SecilenFirma | null;
   degistir: (firma: SecilenFirma | null) => void;
   hata?: string;
+  // 4424: liste sütun süzgecinde "Firma" etiketiyle, zorunsuz.
+  etiket?: string;
+  zorunlu?: boolean;
 }
 
 // 3400-1: teklifte müşteri tek kutudan yazılıp listeden seçilir; firma kimlikle gider (adla eşleme yok). Yazmak seçimi bırakır.
-export function MusteriArama({ deger, degistir, hata }: Ozellikler) {
+export function MusteriArama({ deger, degistir, hata, etiket = 'Müşteri', zorunlu = true }: Ozellikler) {
   const [metin, metinYaz] = useState(deger?.ad ?? '');
   const [ara, araYaz] = useState('');
   useEffect(() => {
@@ -37,8 +40,8 @@ export function MusteriArama({ deger, degistir, hata }: Ozellikler) {
 
   return (
     <AramaKutusu
-      etiket="Müşteri"
-      zorunlu
+      etiket={etiket}
+      zorunlu={zorunlu}
       placeholder="Kod ya da ad yazın"
       metin={metin}
       yaz={(m) => { metinYaz(m); if (deger !== null) degistir(null); }}

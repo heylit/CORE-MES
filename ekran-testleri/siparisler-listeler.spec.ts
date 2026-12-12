@@ -5,7 +5,7 @@ import { oturumDosyasi } from './yollar.ts';
 
 // 3903-2: Satış siparişleri, Teklifler ve Satış RFQ listeleri malzeme kataloğu gibi veri ızgarasıdır: her genişlikte tablo
 // kalır (telefonda kart yok), ilk sütun yana kayarken yerinde durur, başlıkta sütun menüsü, süzgeç satırı ve kayıtlı görünüm
-// vardır; sayfa yatay taşmaz. 360'ta ilk kayıt satırı ilk ekranda görünür (firma süzgeci düğmeyle açılır).
+// vardır; sayfa yatay taşmaz. 360'ta ilk kayıt satırı ilk ekranda görünür (arama ve firma sütun başlığındadır, 4424).
 test.use({ hesap: 'ornek.yonetici' });
 
 const LISTELER = [
@@ -35,10 +35,11 @@ for (const l of LISTELER) {
   test(`${l.tablo}: ızgara her genişlikte tablo, ilk sütun yerinde, süzgeç satırı açılır, sayfa taşmaz`, async ({ page, ag, ac }) => {
     await ac(l.yol);
     const kap = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: l.tablo }) });
-    // Kayıtlı görünüm şeridi görünüm yokken kapalı; araç satırındaki düğme açar.
+    // Kayıtlı görünüm şeridi görünüm yokken kapalı; "Tablo seçenekleri" menüsünün ilk öğesi açar (4424).
     const serit = page.getByRole('group', { name: `${l.tablo}: kayıtlı görünümler` });
     await expect(serit).toHaveCount(0);
-    await page.getByRole('button', { name: 'Görünümü kaydet' }).click();
+    await page.getByTitle('Tablo seçenekleri').click();
+    await page.getByRole('group', { name: 'Tablo seçenekleri' }).getByRole('button', { name: 'Görünümü kaydet' }).click();
     await expect(serit.getByRole('button', { name: 'Varsayılan' })).toHaveAttribute('aria-pressed', 'true');
     const satir = kap.locator('tbody tr[data-satir]').first();
     if (await satir.count() > 0 || l.yol === '/siparisler/rfq') {
