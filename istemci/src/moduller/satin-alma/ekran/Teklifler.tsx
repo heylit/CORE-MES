@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { S } from '../merkez/store.ts';
-import { teklifListesi, type FirmaSatiri, type TeklifSatiri } from '../merkez/teklif-listesi.ts';
+import { tekliflerSecimi, teklifListesi, type FirmaSatiri, type TeklifSatiri } from '../merkez/teklif-listesi.ts';
 import { go } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, norm, todayStr } from '../merkez/util.ts';
 import { useSaIzgara } from './izgara.tsx';
@@ -41,8 +41,9 @@ function FirmaCevaplari({ s, kilit }: { s: TeklifSatiri; kilit: boolean }) {
 }
 
 export function Teklifler() {
-  const [durum, durumYaz] = useState<Durum>('acik');
-  const [ara, araYaz] = useState('');
+  const [durum, durumYaz] = useState<Durum>(DURUMLAR.some(([k]) => k === tekliflerSecimi.durum) ? tekliflerSecimi.durum as Durum : 'acik');
+  const [ara, araYaz] = useState(tekliflerSecimi.ara);
+  useEffect(() => { tekliflerSecimi.durum = durum; tekliflerSecimi.ara = ara; }, [durum, ara]);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const bugun = todayStr();
   const kilit = fiyatKilitli();

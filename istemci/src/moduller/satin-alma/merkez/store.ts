@@ -31,6 +31,10 @@ export interface State {
 export const FIRMA_KARTLARI: { id: string; ad: string }[] = [];
 export const S: State = { requests: {}, suppliers: {}, materials: {}, settings: null, users: {}, me: null, ready: false, online: true, ver: 0 };
 
+// Merkezin bağlı olduğu madde yolu; Teklifler yolunda talep ayrıntısı yerine teklif toplama sayfası çizilir.
+export const MERKEZ_YOLU: { yol: string } = { yol: "" };
+export const TEKLIF_TOPLAMA_YOLU = "/satin-alma/teklifler";
+export const teklifToplamaMi = (): boolean => MERKEZ_YOLU.yol === TEKLIF_TOPLAMA_YOLU;
 export type Page = "dash" | "requests" | "rfqs" | "orders" | "request" | "materials" | "material" | "suppliers" | "supplier" | "reports" | "settings";
 export interface ViewState {
   page: Page; id: string | null; tab: string | null;

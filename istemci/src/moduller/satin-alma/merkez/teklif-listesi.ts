@@ -65,3 +65,6 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
 export function teklifListesi(talepler: readonly PurchaseRequest[], bugun: string, fiyatGorur: boolean, firmaAdi?: FirmaAdi): TeklifSatiri[] {
   return talepler.flatMap((r) => teklifSatiri(r, bugun, fiyatGorur, firmaAdi) ?? []);
 }
+
+// Satırdan talebe gidip dönünce Teklifler yeniden kurulur; seçili Durum ve arama oturum boyunca burada kalır.
+export const tekliflerSecimi: { durum: string; ara: string } = { durum: 'acik', ara: '' };

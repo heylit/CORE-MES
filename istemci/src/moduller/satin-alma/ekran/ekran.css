@@ -118,7 +118,7 @@
 .sa-sp-kod > *, .sa-sp-nowrap { white-space: nowrap; }
 .sa-sp-logo-hata { align-items: flex-start; }
 /* Siparişler, Talepler ve Teklifler kendi tablosunda arar; merkezin genel araması burada ikinci kutu olurdu. */
-.mainwrap:has(.sa-ekran-siparisler, .sa-ekran-talepler, .sa-ekran-teklifler) .gsearch { display: none; }
+.mainwrap:has(.sa-ekran-siparisler, .sa-ekran-talepler, .sa-ekran-teklifler, .sa-teklif-toplama) .gsearch { display: none; }
 @media (max-width: 767px) {
   .sa-ekran-siparisler .tc-sbaslik-alt { white-space: normal; }
 }
