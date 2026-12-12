@@ -11,14 +11,53 @@ import {
   icHesapYap, kisiPasifeAl, sinirliHesapYap, rolAl, rolAta, rolIslemiDegistir, rolIslemleriGetir, rolleriGetir,
   raciFaaliyetiEkle, raciFaaliyetiGuncelle, raciGetir, raciKaydet,
 } from './servis.ts';
+import { vekaletEkleGovdesi, vekaletIptalGovdesi, vekaletParametresi, vekaletSecenekleriCevabi, vekaletSemasi, vekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import * as vekalet from './vekalet/servis.ts';
 
 // Ortak kişi seçicisini çağıran modüller (karar 1321 b): kişiler, bugün kişi seçen istasyonlar (atama), mesaj ve Arkon.
 // Seçiciyi alan modül (A5) işlemini buraya ekler.
 const SECIM_OKUMA = { biri: ['kisiler.oku', ...ISTASYON_KISI_SECEN_ISLEMLER, 'sayfa.mesaj', 'sayfa.arkon'] } as const;
 
+// 4421: vekalet uçları onaycıya ve satın alma yöneticisine açıktır; kim adına ve hangi satır, servis denetler.
+const VEKALET = { biri: ['satin-alma.onayla', 'satin-alma.ayar'] } as const;
+
 const bayrakGorur = (kullanici: Kullanici): boolean => kullanici.islemler.includes('kisiler.rol-yonet');
 
 export const uclar = [
+  // 4421 (karar 4415 a): onay vekaleti. Onaycı verdiği ve aldığını, satın alma yöneticisi hepsini görür.
+  uc({
+    yontem: 'GET',
+    yol: '/kisiler/vekaletler',
+    yetki: VEKALET,
+    cevap: vekaletlerCevabi,
+    isle: ({ db, kullanici }) => vekalet.vekaletler(db, kullanici),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kisiler/vekaletler/secenekler',
+    yetki: VEKALET,
+    cevap: vekaletSecenekleriCevabi,
+    isle: ({ db, kullanici }) => vekalet.vekaletSecenekleri(db, kullanici),
+  }),
+  // KIS-V4/V5: onaycı kendi adına, satın alma yöneticisi herkes adına; çakışan vekalet 409.
+  uc({
+    yontem: 'POST',
+    yol: '/kisiler/vekaletler/ekle',
+    yetki: VEKALET,
+    govde: vekaletEkleGovdesi,
+    cevap: vekaletSemasi,
+    isle: ({ db, kullanici, govde }) => vekalet.vekaletEkle(db, kullanici, govde),
+  }),
+  // KIS-V6: silinmez; veren ya da yönetici planlı ya da etkin vekaleti iptal eder.
+  uc({
+    yontem: 'POST',
+    yol: '/kisiler/vekaletler/:id/iptal',
+    yetki: VEKALET,
+    parametre: vekaletParametresi,
+    govde: vekaletIptalGovdesi,
+    cevap: vekaletSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => vekalet.vekaletIptal(db, kullanici, parametre.id, govde),
+  }),
   // Ortak seçici (kart #1320).
   uc({
     yontem: 'GET',
