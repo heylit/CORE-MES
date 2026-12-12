@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
+import '../../../ortak/arayuz/index.ts';
+import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
+import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
+// Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import { S, V, bump } from '../merkez/store.ts';
+import * as ui from '../merkez/ui.ts';
+import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
+import { Teklifler } from './Teklifler.tsx';
+
+// 4418 madde 2-4, 7: Teklifler listesi talep başına tek satır, fiyatsız; Durum seçimi sayılı; satıra basınca talebin teklif adımı.
+const gun = (fark: number) => { const d = new Date(`${todayStr()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + fark); return d.toISOString().slice(0, 10); };
+const teklif = (id: string, firma: string, fiyatlar: Record<string, number>): Quote => ({
+  id, supplierId: firma, supplierName: firma, date: gun(-2), validUntil: '', currency: 'TRY', fxRate: null,
+  prices: fiyatlar, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: '', deliveryIncluded: true,
+  leadDays: null, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: '',
+});
+const talep = (ek: Partial<PurchaseRequest>): PurchaseRequest => ({
+  id: 't', no: 'ST-ORN', title: 'ORN talep', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'rfq',
+  items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 1, unit: 'adet' }],
+  rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
+} as PurchaseRequest);
+
+beforeEach(() => {
+  S.requests = {
+    a: talep({ id: 'a', no: 'ST-ORN-A', rfqNo: 'RFQ-ORN-1', rfqs: [{ supplierId: 'f1', sentAt: gun(-5), dueDate: gun(-2) }, { supplierId: 'f2', sentAt: gun(-5), dueDate: gun(3) }], quotes: [teklif('q2', 'f2', { k1: 1250.5 })] }),
+    b: talep({ id: 'b', no: 'ST-ORN-B', status: 'eval', rfqs: [{ supplierId: 'f1', sentAt: gun(-4), dueDate: gun(4) }], quotes: [teklif('q1', 'f1', { k1: 3, k2: 4 })] }),
+    c: talep({ id: 'c', no: 'ST-ORN-C', status: 'cancelled', rfqs: [{ supplierId: 'f1', sentAt: gun(-9), dueDate: gun(-8) }] }),
+    d: talep({ id: 'd', no: 'ST-ORN-D', status: 'draft' }),
+  };
+  S.suppliers = { f1: { id: 'f1', name: 'ORN Bir' } as Supplier, f2: { id: 'f2', name: 'ORN İki' } as Supplier };
+  S.settings = { ...DEFAULT_SETTINGS };
+  V.status = 'all'; V.view = 'list';
+  bump();
+});
+afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); });
+function ciz() {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData(anahtarlar.oturum, null);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
+}
+const durumSecimi = () => screen.getByRole('combobox', { name: 'Durum' }) as HTMLSelectElement;
+const satirlar = () => screen.getAllByRole('row').slice(1);
+
+describe('Teklifler (4418)', () => {
+  it('Durum seçimi sayılı; açıkta iki talep, Süresi geçen bir, İptal bir; taslak ve teklifsiz talep listede yok', () => {
+    ciz();
+    expect([...durumSecimi().options].map((o) => o.text)).toEqual(['Açık (2)', 'Süresi geçen (1)', 'Siparişe dönen (0)', 'İptal (1)', 'Tümü (3)']);
+    expect(screen.getByText('ST-ORN-A')).toBeTruthy();
+    expect(screen.queryByText('ST-ORN-D')).toBeNull();
+    fireEvent.change(durumSecimi(), { target: { value: 'gecen' } });
+    expect(satirlar().map((r) => within(r).queryByText(/ST-ORN-/)?.textContent)).toEqual(['ST-ORN-A']);
+  });
+
+  it('RFQ no varsa yazılır, yoksa "–"; cevap "1/2 kalem" ve "1/2 firma"; geçen son gün uyarısı', () => {
+    ciz();
+    const a = satirlar().find((r) => within(r).queryByText('ST-ORN-A'))!;
+    expect(within(a).getByText('RFQ-ORN-1')).toBeTruthy();
+    expect(within(a).getByText('1/2 kalem')).toBeTruthy();
+    expect(within(a).getByText('1/2 firma')).toBeTruthy();
+    expect(within(a).getByText('2 gün geçti')).toBeTruthy();
+    const b = satirlar().find((r) => within(r).queryByText('ST-ORN-B'))!;
+    expect(within(b).getAllByText('–').length).toBeGreaterThan(0);
+  });
+
+  it('satıra basınca talebin teklif adımı; karar aşamasında karşılaştırma', () => {
+    const git = vi.spyOn(ui, 'go').mockImplementation(() => undefined);
+    ciz();
+    fireEvent.click(screen.getByText('ST-ORN-A'));
+    expect(git).toHaveBeenLastCalledWith('request', 'a', 'quotes');
+    fireEvent.click(screen.getByText('ST-ORN-B'));
+    expect(git).toHaveBeenLastCalledWith('request', 'b', 'compare');
+  });
+
+  it('ayrıntıda firma başına cevap: Teklif verdi, Bekleniyor, Süresi geçti', () => {
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    const firmalar = screen.getByRole('table', { name: 'ST-ORN-A firma cevapları' });
+    expect(within(firmalar).getByText('Süresi geçti')).toBeTruthy();
+    expect(within(firmalar).getByText('Teklif verdi')).toBeTruthy();
+  });
+
+  it('listede, ayrıntıda ve CSV değerlerinde para ya da birim fiyat yok', () => {
+    const { container } = ciz();
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    expect(container.textContent).not.toMatch(/₺|1\.250|1250/);
+  });
+
+  it('Risk k1: fiyat görmeyende fiyat alınan boş, "0/" yazılmaz, kilit notu durur; firma sayısı görünür', () => {
+    setFiyatKilidi(true);
+    S.requests = { a: { ...S.requests['a']!, quotes: [{ ...teklif('q2', 'f2', {}), prices: {} }] } };
+    bump();
+    const { container } = ciz();
+    expect(screen.getByText(/yetkinizde değil/)).toBeTruthy();
+    expect(container.querySelector('tbody')?.textContent).not.toMatch(/\b0\/2 kalem/);
+    expect(screen.getByText('1/2 firma')).toBeTruthy();
+  });
+
+  it('boş liste metinleri', () => {
+    S.requests = {}; bump();
+    ciz();
+    expect(screen.getByText('Henüz teklif istenmiş talep yok.')).toBeTruthy();
+    cleanup();
+    S.requests = { c: talep({ id: 'c', status: 'cancelled', rfqs: [{ supplierId: 'f1', sentAt: gun(-9), dueDate: gun(-8) }] }) }; bump();
+    ciz();
+    expect(screen.getByText('Bu süzgece uyan talep yok.')).toBeTruthy();
+  });
+});
