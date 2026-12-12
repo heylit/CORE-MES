@@ -17,17 +17,23 @@ export interface BelgePenceresiOzellikleri {
   uyari?: ReactNode;
 }
 
-export function BelgePenceresi({ baslik, html, kapat, eposta, ust, uyari }: BelgePenceresiOzellikleri) {
+/** Ölçekli kâğıt: kutuya sığacak kadar küçülür (en çok 1), genişlik değişince yeniden ölçülür. Ayar ön izlemesi de bunu kullanır. */
+export function BelgeKagidi({ html, etiket }: { html: string; etiket: string }) {
   const kutu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const k = kutu.current;
-    if (!k || html === null) return undefined;
+    if (!k) return undefined;
     kagidiOlcekle(k);
     if (typeof ResizeObserver === 'undefined') return undefined;
     const g = new ResizeObserver(() => { kagidiOlcekle(k); });
     g.observe(k);
     return () => { g.disconnect(); };
   }, [html]);
+  // Belge HTML'i kaçışlı üretilir (belge-parcalari.ts esc).
+  return <div ref={kutu} className="sa-belge-kutu sa-kok" aria-label={etiket} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export function BelgePenceresi({ baslik, html, kapat, eposta, ust, uyari }: BelgePenceresiOzellikleri) {
   return (
     <Pencere acik={html !== null} kapat={kapat} baslik={baslik} tur="tam" alt={html !== null && (
       <>
@@ -38,8 +44,7 @@ export function BelgePenceresi({ baslik, html, kapat, eposta, ust, uyari }: Belg
       </>
     )}>
       {uyari}
-      {/* Belge HTML'i kaçışlı üretilir (belge-parcalari.ts esc). */}
-      <div ref={kutu} className="sa-belge-kutu sa-kok" aria-label={`${baslik} ön izlemesi`} dangerouslySetInnerHTML={{ __html: html ?? '' }} />
+      {html !== null && <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />}
     </Pencere>
   );
 }

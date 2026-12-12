@@ -9,7 +9,7 @@ import { siparisListesi } from './calc.ts';
 import { render } from './views.ts';
 import { setRole } from './roles.ts';
 import { ekranCiz, ekranKaldir, talepSatiri, testOturumuYaz } from './test-ekrani.ts';
-import { addDays, todayStr } from './util.ts';
+import { addDays, setFiyatKilidi, todayStr } from './util.ts';
 import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
 
 const BUGUN = todayStr();
@@ -55,7 +55,7 @@ function kur(): void {
   S.ready = true;
   bump();
 }
-afterEach(() => { ekranKaldir(); testOturumuYaz(null); localStorage.clear(); tabloTercihleriniSifirla(); vi.unstubAllGlobals(); S.ready = false; setRole('buyer'); document.body.innerHTML = ''; });
+afterEach(() => { setFiyatKilidi(false); ekranKaldir(); testOturumuYaz(null); localStorage.clear(); tabloTercihleriniSifirla(); vi.unstubAllGlobals(); S.ready = false; setRole('buyer'); document.body.innerHTML = ''; });
 
 describe('Siparişler (2430)', () => {
   it('her sipariş bir satır; gecikme, bu hafta, teslim ve gelen miktar merkezin verisinden', () => {
@@ -76,7 +76,7 @@ describe('Siparişler (2430)', () => {
     const k = ekranCiz();
     const satirlar = [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
     expect(satirlar).toEqual(['t1:q1', 't2:qa']);
-    expect(secenekler(k)).toEqual(['Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (4)']);
+    expect(secenekler(k)).toEqual(['Onaylandı (0)', 'Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (4)']);
     expect(k.querySelector('.sa-ekran-sayilar, [role="tablist"][aria-label="Sipariş durumu"]')).toBeNull();
     expect(k.textContent).toContain('3 gün gecikti');
     expect(k.textContent).toContain('30 / 40 adet');
@@ -190,5 +190,90 @@ describe('Siparişler (2430)', () => {
     await vi.waitFor(() => { expect((within(k).getByRole('searchbox') as HTMLInputElement).value).toBe('kayış'); });
     expect(durumSecimi(k).value).toBe('hafta');
     expect([...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'))).toEqual(['t2:qa']);
+  });
+});
+
+// 4418 D6: onaylanmış, siparişi verilmemiş karar Siparişler'de "Onaylandı" satırıdır.
+function onayliKur(): void {
+  kur();
+  const q5 = teklif('q5', 'f2', { k6: 200 }), q6 = teklif('q6', 'f3', { k7: 30 });
+  const t = (id: string, no: string, status: PurchaseRequest['status'], karar: 'approved' | 'rejected' | null, items: PurchaseRequest['items'], q: Quote): PurchaseRequest => ({
+    id, no, title: `Deneme ${no}`, department: '', requester: '', priority: 'normal', needDate: gun(-10), notes: '', status, items, rfqs: [], quotes: [q], log: [], createdAt: 1,
+    award: { mode: 'single', quoteId: q.id, reason: '', by: 'Deneme Alıcı', decidedAt: gun(-2), approvals: karar ? [{ id: 'a', at: 1, by: 'u', name: 'Deneme Onaycı', decision: karar, note: '' }] : [] },
+  });
+  // t5 onaylı (satır), t6 onayda bekliyor (satır yok), t7 reddedilip değerlendirmeye dönmüş (satır yok).
+  S.requests['t5'] = t('t5', 'ST-DEN-005', 'approval', 'approved', [kalem('k6', 'Deneme mil', 3)], q5);
+  S.requests['t6'] = t('t6', 'ST-DEN-006', 'approval', null, [kalem('k7', 'Deneme pul', 10)], q6);
+  S.requests['t7'] = t('t7', 'ST-DEN-007', 'eval', 'rejected', [kalem('k7', 'Deneme pul', 10)], q6);
+  bump();
+}
+const satirlar = (k: HTMLElement) => [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
+
+describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
+  it('yalnız son onayı onay olan ve onayda duran karar satır olur; sipariş no boş, gecikme ve bu hafta yok, tutar kararın bu tedarikçiye düşen payı', () => {
+    onayliKur();
+    const l = siparisListesi(BUGUN);
+    expect(l.filter((s) => s.onaylandi).map((s) => s.anahtar)).toEqual(['t5:q5']);
+    expect(l.find((s) => s.anahtar === 't5:q5')).toMatchObject({ orderNo: '', termin: '', gecikme: null, buHafta: false, teslim: '', tutar: 600 });
+    expect(l.some((s) => s.talepId === 't6' || s.talepId === 't7')).toBe(false);
+  });
+
+  it('Test tur 3-3: Onaylandı satırı Açık, Geciken, Bu hafta ve Tamamlanan sayılarına girmez; Durum seçiminde ilk seçenek', () => {
+    onayliKur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    expect(secenekler(k)).toEqual(['Onaylandı (1)', 'Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (5)']);
+    expect(satirlar(k)).toEqual(['t1:q1', 't2:qa']);
+    fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
+    expect(satirlar(k)).toEqual(['t5:q5']);
+    const t5 = talepSatiri(k, 't5:q5')!;
+    expect(t5.textContent).toContain('Onaylandı');
+    expect(t5.textContent).toContain('Sipariş bekliyor');
+    expect(t5.textContent).not.toMatch(/gecikti|Bekleniyor|undefined|NaN/);
+  });
+
+  it('Test tur 3-2: "Siparişi ver" yazana görünür, bugünkü sipariş verme adımını (talebin Sipariş adımı) açar; okuyana görünmez', () => {
+    onayliKur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    testOturumuYaz({ id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'satin-alma.yaz'] } as never);
+    render();
+    const k = ekranCiz();
+    fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
+    const ver = within(talepSatiri(k, 't5:q5')!).getByRole('button', { name: /Siparişi ver/ });
+    const kayit = S.requests['t5'];
+    fireEvent.click(ver);
+    expect([V.page, V.id, V.tab]).toEqual(['request', 't5', 'order']);
+    // Düğme kaydı değiştirmez: sipariş verme bugünkü place-order işlemidir (dört göz ve onay kuralı orada).
+    expect(S.requests['t5']).toBe(kayit);
+    ekranKaldir();
+    V.page = 'orders'; V.id = null;
+    testOturumuYaz({ id: 8, ad: 'Deneme Okuyan', islemler: ['satin-alma.oku'] } as never);
+    const g = ekranCiz();
+    fireEvent.change(durumSecimi(g), { target: { value: 'onaylandi' } });
+    expect(within(talepSatiri(g, 't5:q5')!).queryByRole('button', { name: /Siparişi ver/ })).toBeNull();
+  });
+
+  it('PDF sütunu Sipariş Emri penceresini açar (Onaylandı satırında numarasız); fiyat görmeyende sütun ve düğme yok', async () => {
+    onayliKur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
+    fireEvent.click(within(talepSatiri(k, 't5:q5')!).getByRole('button', { name: /sipariş emri PDF/ }));
+    await vi.waitFor(() => { expect(document.querySelector('.doc-siparis-emri')).not.toBeNull(); });
+    const belge = document.querySelector('.doc-siparis-emri')!;
+    expect(belge.textContent).toContain('SATINALMA SİPARİŞ EMRİ');
+    expect(belge.textContent).toContain('verilince yazılır');
+    expect(belge.textContent).toContain('Deneme mil');
+    expect(belge.textContent).toContain('600,00');
+    expect(belge.textContent).toContain('Deneme Onaycı');
+    expect(document.body.textContent).toContain('Sipariş henüz verilmedi');
+    ekranKaldir();
+    setFiyatKilidi(true);
+    V.page = 'orders'; V.id = null;
+    const g = ekranCiz();
+    expect(g.querySelector('th[data-anahtar="pdf"], td[data-baslik="PDF"]')).toBeNull();
+    expect(within(g).queryByRole('button', { name: /sipariş emri PDF/ })).toBeNull();
   });
 });
