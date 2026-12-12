@@ -3,7 +3,9 @@ import { EMIR_TURU_ADLARI, type ELLE_SECILEN_TURLER } from '#paylasilan/sozlesme
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { KarsilamaYolu, SiparisAyrintisi, SiparisBirimi, SiparisBirimleriCevabi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, Rozet, Secim, YETKI_ADI, useBildirim, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
+import {
+  CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, OnayPenceresi, Rozet, SayfaIciForm, Secim, YETKI_ADI, useBildirim, useLogoRozetleri,
+} from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -242,11 +244,13 @@ interface FormOzellikleri {
   siparis: SiparisAyrintisi | null;
   yeniSurum?: boolean;
   odemeListeleri: OdemeListeleri;
+  // 4423: verilirse yeni sipariş listenin sayfasında açılmıştır: başlıkta kapatma düğmesi, Vazgeç ve kapatma bunu çağırır.
+  kapat?: () => void;
 }
 
 // SIP-40 (3427-4 a): onaylı siparişte müşteri, sipariş tarihi, para birimi, kalem, malzeme, miktar ve partiler değişmez (emir ve plan
 // bunlarla açıldı); fiyat, termin, açıklama ve ticari şartlar değişir, kayıt gerekçeyle yeni sürüm olur.
-function Form({ siparis, yeniSurum = false, odemeListeleri }: FormOzellikleri) {
+function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellikleri) {
   const gezin = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -302,6 +306,8 @@ function Form({ siparis, yeniSurum = false, odemeListeleri }: FormOzellikleri) {
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
   const d = form.degerler;
+  const [ilkDegerMetni] = useState(() => JSON.stringify(form.degerler));
+  const [kapatmaSoruyor, kapatmaSoruyorYaz] = useState(false);
   // Logo'ya gitmiş siparişte yeni sürüm Logo'ya gitmez; kaydetmeden önce söylenir (sürüm geçmişinde de işaretlenir).
   const logo = useLogoRozetleri('satis-siparisi', siparis === null ? [] : [siparis.id], yeniSurum);
   const logoda = siparis !== null && logo.durum(siparis.id)?.durum === 'logoda';
@@ -335,16 +341,13 @@ function Form({ siparis, yeniSurum = false, odemeListeleri }: FormOzellikleri) {
       .finally(() => { pdfHazirlaniyorYaz(false); });
   };
 
-  return (
-    <section className="tc-sp tc-spf">
-      <SayfaBasligi
-        baslik={siparis === null ? 'Yeni satış siparişi' : yeniSurum ? `Yeni sürüm: ${siparis.no}` : `Düzenle: ${siparis.no}`}
-        alt={siparis === null
-          ? 'Teklif süreci olmadan doğrudan sipariş taslağı açın; onay sonrası satırlar değişmez.'
-          : yeniSurum ? 'Fiyat, termin, açıklama ve ticari şartlar değişir; kayıt nedeniyle yeni sürüm olur, eski hâl sürüm geçmişinde kalır.' : 'Yalnız taslak sipariş düzenlenir.'}
-        geriYol={geri}
-        geriMetni={siparis === null ? 'Siparişlere dön' : 'Siparişe dön'}
-      />
+  const baslik = siparis === null ? 'Yeni satış siparişi' : yeniSurum ? `Yeni sürüm: ${siparis.no}` : `Düzenle: ${siparis.no}`;
+  const aciklama = siparis === null
+    ? 'Teklif süreci olmadan doğrudan sipariş taslağı açın; onay sonrası satırlar değişmez.'
+    : yeniSurum ? 'Fiyat, termin, açıklama ve ticari şartlar değişir; kayıt nedeniyle yeni sürüm olur, eski hâl sürüm geçmişinde kalır.' : 'Yalnız taslak sipariş düzenlenir.';
+  // Sayfa içi formda kapatma tek tıktır; yazılmış sipariş sorulmadan silinmesin.
+  const kapatSor = () => { if (kapat === undefined) return; if (JSON.stringify(form.degerler) === ilkDegerMetni) kapat(); else kapatmaSoruyorYaz(true); };
+  const govde = (
       <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate>
         {yeniSurum && logoda && (
           <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>Sipariş Logo'da</strong> Kaydedince Logo'daki kaydı elle güncellemeniz gerekir.</p>
@@ -599,18 +602,36 @@ function Form({ siparis, yeniSurum = false, odemeListeleri }: FormOzellikleri) {
           eksikler={eksikler}
           kaydetMetni={siparis === null ? 'Taslak aç' : yeniSurum ? 'Yeni sürümü kaydet' : 'Kaydet'}
           gonderiliyor={form.gonderiliyor}
-          vazgec={() => { void gezin(geri); }}
+          vazgec={() => { if (kapat === undefined) void gezin(geri); else kapatSor(); }}
           pdfIndir={pdfIndir}
           pdfHazirlaniyor={pdfHazirlaniyor}
         />
         </div>
       </form>
+  );
+  if (kapat !== undefined) {
+    return (
+      <>
+        <SayfaIciForm baslik={baslik} alt={aciklama} kapat={kapatSor}><div className="tc-spf">{govde}</div></SayfaIciForm>
+        <OnayPenceresi
+          acik={kapatmaSoruyor} baslik="Kaydedilmemiş değişiklikler" onayMetni="Kaydetmeden çık" tehlikeli
+          onayla={() => { kapatmaSoruyorYaz(false); kapat(); }} vazgec={() => { kapatmaSoruyorYaz(false); }}
+        >
+          <p>Yaptığınız değişiklikler kaydedilmedi. Çıkarsanız silinir.</p>
+        </OnayPenceresi>
+      </>
+    );
+  }
+  return (
+    <section className="tc-sp tc-spf">
+      <SayfaBasligi baslik={baslik} alt={aciklama} geriYol={geri} geriMetni={siparis === null ? 'Siparişlere dön' : 'Siparişe dön'} />
+      {govde}
     </section>
   );
 }
 
 // Düzenlemede kayıt önce okunur; form ilk değerlerini yalnız ilk çizimde alır.
-export function SiparisFormu({ duzenle = false, yeniSurum = false }: { duzenle?: boolean; yeniSurum?: boolean }) {
+export function SiparisFormu({ duzenle = false, yeniSurum = false, kapat }: { duzenle?: boolean; yeniSurum?: boolean; kapat?: () => void }) {
   const id = Number(useParams()['id']);
   const siparis = useQuery({
     queryKey: anahtarlar.siparisDuzenle(id),
@@ -626,7 +647,7 @@ export function SiparisFormu({ duzenle = false, yeniSurum = false }: { duzenle?:
       ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} yenile={() => { void odeme.refetch(); }} />
       : <DurumKutusu durum="yukleniyor" />;
   }
-  if (!duzenle && !yeniSurum) return <Form siparis={null} odemeListeleri={odeme.listeler} />;
+  if (!duzenle && !yeniSurum) return <Form siparis={null} odemeListeleri={odeme.listeler} {...(kapat === undefined ? {} : { kapat })} />;
   if (siparis.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (siparis.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(siparis.error, 'Sipariş alınamadı')} yenile={() => { void siparis.refetch(); }} />;
   if (yeniSurum) {

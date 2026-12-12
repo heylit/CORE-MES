@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { TeklifVer } from './TeklifVer.tsx';
+import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Teklif, TeklifListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   LogoBelgeAramasi, Dugme, DurumKutusu, Girdi, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useLogoRozetleri, type Sutun,
@@ -58,6 +60,7 @@ const ARSIV_SUTUNU: Sutun<Teklif> = {
 export function TeklifListesi() {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
+  const yeni = useYeniForm(yazabilir);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'] },
@@ -108,13 +111,16 @@ export function TeklifListesi() {
   });
 
   return (
-    <section className="tc-sp">
+    <YeniFormDuzeni
+      acik={yeni.acik}
+      form={() => <TeklifVer kapat={yeni.kapat} />}
+      liste={(
       <Kart
         baslik="Teklifler"
         sag={(
           <span className="tc-sp-islemler">
             <LogoBelgeAramasi tur="teklif" />
-            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { void gezin('/siparisler/teklifler/yeni'); }}>Yeni teklif</Dugme>}
+            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni teklif</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void teklifler.refetch(); }} yukleniyor={teklifler.isFetching} />
           </span>
         )}
@@ -160,6 +166,7 @@ export function TeklifListesi() {
           />
         )}
       </Kart>
-    </section>
+      )}
+    />
   );
 }

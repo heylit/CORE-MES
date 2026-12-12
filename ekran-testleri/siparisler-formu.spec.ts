@@ -52,8 +52,11 @@ test('Sipariş formu: tek akış ve en altta özet taşmadan çizilir; fiyatsız
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Yeni sipariş: boş formda eksikler özette listelenir', async ({ page, ag, ac }) => {
-  await ac('/siparisler/yeni');
+test('Yeni sipariş (4423): listenin sayfasında açılır; boş formda eksikler özette listelenir', async ({ page, ag, ac }) => {
+  await ac('/siparisler');
+  await page.getByRole('button', { name: 'Yeni sipariş' }).click();
+  await expect(page).toHaveURL(/\/siparisler\?yeni=1$/);
+  await expect(page.getByRole('region', { name: 'Yeni satış siparişi' })).toBeVisible();
   const ozet = page.getByRole('region', { name: 'Özet' });
   await expect(ozet.getByText('Müşteri: Firma seçin.')).toBeVisible();
   await expect(ozet.getByText('Kalem 1: Malzeme kartı seçin.')).toBeVisible();

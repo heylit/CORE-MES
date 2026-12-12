@@ -145,11 +145,13 @@ interface Ozellikler {
   kirliYaz: (kirli: boolean) => void;
   // Talep kaydedildi (açıldı ya da güncellendi): sayfa teklifin adresine geçer.
   kaydedildi: (cevap: TeklifAyrintiCevabi, sonra: TalepSonrasi) => void;
+  // 4423: yeni teklif listenin sayfasında açıldıysa çubukta Vazgeç listeye döner.
+  vazgec?: () => void;
 }
 
 // 3829 (A): talep bilgileri ve kalemler tek sayfada alt alta; talep yalnız ilk sürüm verilmeden düzenlenir (TKL-03).
 // Yeni talepte "Kaydet ve planda dene" talebi kaydedip plan denemesini açar: deneme kayıtlı talep ister.
-export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, kaydedildi }: Ozellikler) {
+export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, kaydedildi, vazgec }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ekle = useKorumaliGonderim();
@@ -307,6 +309,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
         <GonderimHatasi form={form} etiket={kalemAdi} />
         {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
         <div className="tc-sp-alt-cubuk">
+          {vazgec !== undefined && <Dugme onClick={vazgec} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
           {planOlur && <Dugme simge="gantt" disabled={form.gonderiliyor} onClick={() => gonder('plan')}>Kaydet ve planda dene</Dugme>}
           <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge={teklif === null && fiyatVerir ? 'next' : 'check'} yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
         </div>

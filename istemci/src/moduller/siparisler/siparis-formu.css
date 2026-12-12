@@ -77,3 +77,5 @@
   .tc-sp-takvim-satir { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; }
   .tc-sp-takvim-satir > .tc-alan:has(input[type="date"]) { grid-column: auto; grid-row: auto; }
 }
+/* 4423: sayfa içi formda dış çerçeve SayfaIciForm'undur; içteki akış ikinci kart olmaz. */
+.tc-sif .tc-spf-akis { padding: 0; background: none; border: 0; }

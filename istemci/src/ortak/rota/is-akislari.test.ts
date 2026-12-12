@@ -86,7 +86,7 @@ describe('adayGruplari (4312)', () => {
   });
 
   it('yalniz alt sayfa tutarsa grup yalniz o altlarla gelir; sayfa adi tutarsa butun altlari gelir', () => {
-    expect(adayGruplari('teklif').map((g) => [g.sayfa.yol, g.altlar.map((x) => x.baslik)])).toEqual([['/siparisler', ['Teklifler', 'Yeni teklif']]]);
+    expect(adayGruplari('teklif').map((g) => [g.sayfa.yol, g.altlar.map((x) => x.baslik)])).toEqual([['/siparisler', ['Teklifler']]]);
     const sevk = adayGruplari('sevkiyat').find((g) => g.sayfa.yol === '/sevkiyat');
     const maddeler = (IKINCI_MENULER.find((m) => m.kok === '/sevkiyat')?.gruplar ?? []).flatMap((g): readonly { yol: string }[] => g.maddeler);
     expect(sevk?.altlar.map((x) => x.yol)).toEqual(maddeler.map((m) => m.yol).filter((y) => y !== '/sevkiyat'));

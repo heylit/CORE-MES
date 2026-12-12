@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, Girdi, Kart, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, Kart, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -129,7 +129,8 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
       istemci.setQueryData(anahtarlar.rfq(cevap.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.rfqListeleri });
       bildir('tamam', rfq === null ? `${cevap.no} açıldı.` : `${cevap.no} güncellendi.`);
-      if (kapat === undefined) void gezin(`/siparisler/rfq/${String(cevap.id)}`, { replace: true });
+      // Yerinde düzenleme kapanır; yeni RFQ (liste sayfasında açılsa da) kendi kaydına gider.
+      if (kapat === undefined || rfq === null) void gezin(`/siparisler/rfq/${String(cevap.id)}`, { replace: true });
       else kapat();
     },
     hatada: (hata) => { if (rfq !== null) eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), hata); },
@@ -226,24 +227,27 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
       </YerindeForm>
     );
   }
-  return (
-    <section className="tc-sp">
-      <SayfaBasligi
-        baslik="Yeni satış RFQ"
-        alt="Müşterinin teklif isteği: müşteri, müşterinin RFQ numarası, konu, tarihler ve kalemler. Kendi RFQ numaramız kayıtta verilir."
-        geriYol={geriYol}
-        geriMetni="RFQ listesine dön"
-      />
+  const baslik = 'Yeni satış RFQ';
+  const aciklama = 'Müşterinin teklif isteği: müşteri, müşterinin RFQ numarası, konu, tarihler ve kalemler. Kendi RFQ numaramız kayıtta verilir.';
+  const govde = (
       <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="RFQ">
         {kartlar}
         <GonderimHatasi form={form} etiket={kalemAdi} />
         <div className="tc-sp-kademe-cubuk tc-sp-rfq-cubuk">
           <div className="tc-sp-alt-cubuk">
             {hataSayisi > 0 && <p className="tc-sp-rfq-cubuk-hata">{`${String(hataSayisi)} alanda eksik`}</p>}
+            {kapat !== undefined && <Dugme onClick={kapat} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
             <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor}>{rfq === null ? "RFQ'yu aç" : 'Kaydet'}</Dugme>
           </div>
         </div>
       </form>
+  );
+  // 4423: yeni RFQ listenin sayfasında açılır (kapat verilir); eski adres listeye yönlenir.
+  if (kapat !== undefined) return <SayfaIciForm baslik={baslik} alt={aciklama} kapat={kapat}>{govde}</SayfaIciForm>;
+  return (
+    <section className="tc-sp">
+      <SayfaBasligi baslik={baslik} alt={aciklama} geriYol={geriYol} geriMetni="RFQ listesine dön" />
+      {govde}
     </section>
   );
 }

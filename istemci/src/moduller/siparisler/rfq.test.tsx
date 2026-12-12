@@ -53,6 +53,22 @@ describe('3829 Satış RFQ', () => {
     expect(await screen.findByRole('heading', { name: /RFQ-2026-001/ })).toBeTruthy();
   });
 
+  it('4423: Yeni RFQ listenin sayfasında açılır, Vazgeç listeye döner; yazamayan ?yeni=1 ile de listeyi görür', async () => {
+    sunucuKur(OKUYUCU);
+    ac('/siparisler/rfq?yeni=1');
+    expect(await screen.findByText('RFQ-2026-001')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Yeni satış RFQ' })).toBeNull();
+    cleanup();
+    sunucuKur(YAZAR);
+    ac('/siparisler/rfq');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni RFQ' }));
+    const form = await screen.findByRole('region', { name: 'Yeni satış RFQ' });
+    expect(screen.queryByText('RFQ-2026-001')).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'Vazgeç' }));
+    expect(await screen.findByText('RFQ-2026-001')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Yeni satış RFQ' })).toBeNull();
+  });
+
   it('kayıt: aşama şeridi RFQ aşamasında, bilgiler ve kalemler; taslakta düzenle ve iptal yazana görünür', async () => {
     sunucuKur(YAZAR);
     ac('/siparisler/rfq/41');

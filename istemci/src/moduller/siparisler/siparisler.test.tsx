@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ESKI_SURUM_NEDENI, type HataGovdesi } from '#paylasilan/hata.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -21,6 +21,7 @@ import type {
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
+import { komutlar } from './komutlar.ts';
 import { rotalar } from './rotalar.tsx';
 import { ESKI_SURUM_ILETISI } from './yazma.ts';
 import type { KagitVerisi } from './siparis-pdf.ts';
@@ -176,6 +177,16 @@ async function kartSec(ad = 'Deneme Braket', sira = 1) {
 }
 
 function Arama() { return <p data-testid="arama" hidden>{useLocation().search}</p>; }
+// Tarayıcının geri ve ileri tuşları: bellek yönlendiricisinin geçmişinde gezer.
+function Gecmis() {
+  const git = useNavigate();
+  return (
+    <p hidden>
+      <button type="button" data-testid="geri" onClick={() => { void git(-1); }} />
+      <button type="button" data-testid="ileri" onClick={() => { void git(1); }} />
+    </p>
+  );
+}
 
 function ac(adres: string) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -184,6 +195,7 @@ function ac(adres: string) {
       <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
           <Arama />
+          <Gecmis />
           <Routes>
             {rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
           </Routes>
@@ -1033,6 +1045,97 @@ describe('Sipariş ayrıntısında çarpan geçmişi (815)', () => {
     await screen.findByText('Deneme Braket');
     await waitFor(() => expect(istekler.some((i) => i.yol === '/plan/siparisler/5/carpan')).toBe(true));
     expect(screen.queryByRole('heading', { name: 'Öncelik çarpanı geçmişi' })).toBeNull();
+  });
+});
+
+describe('4423 yeni kayıt listenin sayfasında', () => {
+  const arama = () => screen.getByTestId('arama').textContent;
+
+  it('yazamayan ?yeni=1 ile de listeyi görür: form ve Yeni düğmesi yoktur (sipariş ve teklif)', async () => {
+    sunucuKur(OKUYUCU);
+    ac('/siparisler?yeni=1');
+    expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Yeni satış siparişi' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yeni sipariş' })).toBeNull();
+    cleanup();
+    sunucuKur(OKUYUCU);
+    ac('/siparisler/teklifler?yeni=1');
+    expect(await screen.findByRole('heading', { name: 'Teklifler' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Yeni teklif' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yeni teklif' })).toBeNull();
+  });
+
+  it('Yeni sipariş formu listenin yerinde açar; değişiksiz Vazgeç sormadan listeye döner', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni sipariş' }));
+    const form = await screen.findByRole('region', { name: 'Yeni satış siparişi' });
+    expect(arama()).toBe('?yeni=1');
+    expect(screen.queryByRole('heading', { name: 'Satış siparişleri' })).toBeNull();
+    await within(form).findByRole('combobox', { name: /^Müşteri/ });
+    fireEvent.click(within(form).getByRole('button', { name: 'Vazgeç' }));
+    expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(arama()).toBe('');
+    expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).toBeNull();
+  });
+
+  it('Yeni geçmişe yazılır: geri listeye döner, ileri formu boş açar', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni sipariş' }));
+    const kutu = await within(await screen.findByRole('region', { name: 'Yeni satış siparişi' })).findByRole('combobox', { name: /^Müşteri/ });
+    fireEvent.change(kutu, { target: { value: 'Deneme' } });
+    fireEvent.click(screen.getByTestId('geri'));
+    expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(arama()).toBe('');
+    fireEvent.click(screen.getByTestId('ileri'));
+    const form = await screen.findByRole('region', { name: 'Yeni satış siparişi' });
+    expect(arama()).toBe('?yeni=1');
+    expect((await within(form).findByRole('combobox', { name: /^Müşteri/ }) as HTMLInputElement).value).toBe('');
+  });
+
+  it('yazılmış siparişte kapatma sorar; Vazgeç formda bırakır, "Kaydetmeden çık" listeye döner', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler?yeni=1');
+    await musteriSec();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni satış siparişi: kapat' }));
+    const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' });
+    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.getByRole('region', { name: 'Yeni satış siparişi' })).toBeTruthy();
+    expect(arama()).toBe('?yeni=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni satış siparişi: kapat' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).getByRole('button', { name: 'Kaydetmeden çık' }));
+    expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(arama()).toBe('');
+  });
+
+  it('Yeni teklif Teklifler sayfasında açılır; Vazgeç listeye döner', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/teklifler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni teklif' }));
+    const form = await screen.findByRole('region', { name: 'Yeni teklif' });
+    expect(arama()).toBe('?yeni=1');
+    fireEvent.click(within(form).getByRole('button', { name: 'Vazgeç' }));
+    expect(await screen.findByRole('heading', { name: 'Teklifler' })).toBeTruthy();
+    expect(arama()).toBe('');
+  });
+
+  it('eski adresler ve Ctrl K komutları formu listenin sayfasında açar; toplu yükleme adresi listeye döner', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    expect(await screen.findByRole('region', { name: 'Yeni satış siparişi' })).toBeTruthy();
+    expect(arama()).toBe('?yeni=1');
+    cleanup();
+    sunucuKur(FIYATCI);
+    ac('/siparisler/teklifler/yeni');
+    expect(await screen.findByRole('region', { name: 'Yeni teklif' })).toBeTruthy();
+    cleanup();
+    sunucuKur({ ...FIYATCI, islemler: [...FIYATCI.islemler, 'siparisler.toplu-yukle'] });
+    ac('/siparisler/toplu-yukleme');
+    expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(arama()).toBe('');
+    expect(screen.queryByText(/Toplu yükleme/)).toBeNull();
+    expect(komutlar.filter((k) => k.anahtar.endsWith('-yeni')).map((k) => k.yol)).toEqual(['/siparisler?yeni=1', '/siparisler/teklifler?yeni=1']);
   });
 });
 
@@ -1997,10 +2100,10 @@ describe('Teklifler', () => {
     });
     ac('/siparisler/teklifler/yeni');
     await screen.findByRole('combobox', { name: /^Müşteri/ });
-    // Kaydedilmemiş talepte fiyat ve termin açılmaz; nedeni yazar. Dört bölüm aynı sayfadadır, üstte atlama düğmeleri.
-    expect(screen.getByText(/Önce talebi kaydedin/)).toBeTruthy();
-    expect(within(screen.getByRole('navigation', { name: 'Teklif bölümleri' })).getAllByRole('button').map((b) => b.textContent))
-      .toEqual(['Müşteri ve konu', 'Kalemler', 'Fiyat ve termin']);
+    // 4423: yeni teklif listenin sayfasında yalnız müşteri ve kalemlerle açılır; fiyat ve termin kayıttan sonra teklifin sayfasındadır.
+    expect(screen.getByRole('region', { name: 'Yeni teklif' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Teklif bölümleri' })).toBeNull();
+    expect(screen.queryByLabelText('İskonto (%)')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet, fiyata geç' }));
     expect(await screen.findAllByText('Firma seçin.')).toHaveLength(2);
@@ -2089,8 +2192,8 @@ describe('Teklifler', () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/teklifler/ekle' ? json(200, TEKLIF_YENI) : undefined));
     ac('/siparisler/teklifler/yeni');
     await musteriSec();
-    // Fiyat yetkisi olmayan fiyat bölümünde yalnız nedeni görür (3829).
-    expect(screen.getByText('Fiyatı fiyat yetkisi olan girip sürümü verir.')).toBeTruthy();
+    // Fiyat yetkisi olmayanın talebi "Talebi aç" ile biter; fiyat alanı yoktur (3829).
+    expect(screen.getByRole('button', { name: 'Talebi aç' })).toBeTruthy();
     expect(screen.queryByLabelText('İskonto (%)')).toBeNull();
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ihtiyacı' } });
     fireEvent.change(await screen.findByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
