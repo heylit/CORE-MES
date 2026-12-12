@@ -145,7 +145,8 @@ export function Siparisler() {
       hucre: (s) => {
         const no = s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>;
         // 4419: kaynak satırın başında görünür (Logo sütunu dar ekranda dışarıda kalır); Logo sütunu kaydı "Logo'da" gösterir.
-        return s.logo?.logodanAlindi ? <span className="sa-ekran-govde sa-sp-kod">{no}<Rozet ton="bilgi">Logo'dan alındı</Rozet></span> : no;
+        // Rozet değil yazı: yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css), yazı kelime arasından kırılır.
+        return s.logo?.logodanAlindi ? <span className="sa-ekran-govde">{no}<small className="sa-sp-kaynak">Logo'dan alındı</small></span> : no;
       },
     },
     {
