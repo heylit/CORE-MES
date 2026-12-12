@@ -151,3 +151,48 @@
 @media (max-width: 1099px) { .tc-tf-buyut { display: flex; justify-content: flex-end; margin-block-end: var(--b-2); } }
 .tc-tf-kutu-olcek[data-buyuk] { overflow-x: auto; block-size: auto; }
 .tc-tf-kutu-olcek[data-buyuk] > .tc-tf-kagit { transform: none; }
+
+/* 4422: EkoTiger Satış Teklifi düzeni. */
+.tc-tf2 { gap: var(--b-3); padding: 12mm 19mm 10mm; }
+.tc-tf2-bant { inline-size: 100%; border-collapse: collapse; border: var(--cizgi-kalin) solid var(--ink); }
+.tc-tf2-bant td { border: var(--cizgi-ince) solid var(--ink); padding: var(--b-1) var(--b-2); vertical-align: middle; }
+.tc-tf2-ad { text-align: center; inline-size: 42%; }
+.tc-tf2-logo { text-align: center; block-size: 18mm; }
+.tc-tf2-gizlilik { color: var(--stop); font-weight: 700; }
+.tc-tf2-belge-et { inline-size: 12%; border-block-style: dotted; }
+.tc-tf2-belge { inline-size: 16%; border-block-style: dotted; font-variant-numeric: tabular-nums; }
+.tc-tf2-kunye { display: grid; grid-template-columns: repeat(3, auto minmax(0, 1fr)); align-items: baseline; column-gap: var(--b-3);
+  padding-block: var(--b-2); border-block: var(--cizgi) solid var(--bp); }
+.tc-tf2-kunye > div { display: contents; }
+.tc-tf2-kunye dt { color: var(--muted); }
+.tc-tf2-kunye dd { margin: 0; font-weight: 700; font-size: var(--yazi-s); }
+.tc-tf2-ikili { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-3) var(--b-6); }
+.tc-tf2-kutu h2 { font-size: var(--yazi-xs); text-transform: uppercase; letter-spacing: var(--harf-aralik-10); color: var(--bp); font-weight: 700;
+  padding-block-end: var(--b-1); margin-block-end: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--bp-dim); }
+.tc-tf2-adres { display: grid; gap: var(--b-1); }
+.tc-tf2-adres strong { font-size: var(--yazi-s); }
+.tc-tf2-et { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-1) var(--b-3); margin: 0; }
+.tc-tf2-et > div { display: contents; }
+.tc-tf2-et dt { color: var(--muted); }
+.tc-tf2-et dd { margin: 0; font-weight: 700; }
+.tc-tf2-giris { font-size: var(--yazi-s); }
+.tc-tf2-tablo { inline-size: 100%; border-collapse: collapse; }
+.tc-tf2-tablo thead th { color: var(--bp); font-weight: 700; text-align: start; padding: var(--b-2) var(--b-1);
+  border-block: var(--cizgi) solid var(--bp); }
+.tc-tf2-tablo tbody td { padding: var(--b-2) var(--b-1); vertical-align: top; border-block-end: var(--cizgi-ince) solid var(--edge2); font-variant-numeric: tabular-nums; }
+.tc-tf2-tablo thead th.tc-tf-sag { text-align: end; }
+.tc-tf2-tablo tfoot th { text-align: end; font-weight: 600; padding: var(--b-1); }
+.tc-tf2-tablo tfoot td { text-align: end; padding: var(--b-1); font-variant-numeric: tabular-nums; border-block-end: var(--cizgi-ince) solid var(--edge2); }
+.tc-tf2-genel th, .tc-tf2-genel td { color: var(--bp); font-weight: 700; border-block-end: var(--cizgi) solid var(--bp); }
+.tc-tf2-no { text-align: center; inline-size: 4%; }
+.tc-tf2-kalem { display: block; }
+.tc-tf2-kod { display: block; font-family: var(--font-mono); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-tf2-isk { display: block; color: var(--muted); }
+.tc-tf2-sartlar { margin: 0; padding-inline-start: var(--b-4); display: grid; gap: var(--b-1); }
+.tc-tf2-imzalar { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--b-5); }
+.tc-tf2-imzalar .tc-tf2-kutu { display: flex; flex-direction: column; gap: var(--b-1); min-block-size: 30mm; }
+.tc-tf2-soluk { color: var(--muted); }
+.tc-tf2-imza { margin-block-start: auto; block-size: 9mm; border: var(--cizgi-ince) solid var(--bp-dim); display: flex; align-items: flex-end;
+  justify-content: flex-end; padding: var(--b-1) var(--b-2); color: var(--muted); }
+.tc-tf2-alt { margin-block-start: auto; display: grid; gap: var(--b-1); padding-block-start: var(--b-1); border-block-start: var(--cizgi) solid var(--ink); font-size: var(--yazi-xs); }
+.tc-tf2-kurum { display: grid; gap: var(--b-1); font-size: var(--yazi-xs); text-align: end; }

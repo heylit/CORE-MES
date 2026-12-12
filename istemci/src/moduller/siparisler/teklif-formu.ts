@@ -12,6 +12,10 @@ export const FORM_SOZLERI = {
     tel: 'Tel', ilgili: 'İlgili', vergi: 'Vergi no', termin: 'Termin', unvan: 'Ünvan', adres: 'Adres', konu: 'Konu', kod: 'Kod', aciklama: 'Açıklama',
     birim: 'Birim', yerlilik: 'Yerlilik', dokumanNo: 'Doküman no', yayin: 'Yayın tarihi', revTarihi: 'Rev. tarihi', revNo: 'Rev. no', vergiDairesi: 'Vergi dairesi', tur: 'Tür',
     satisTeklifi: 'Satış teklifi', firmaOnayi: 'FİRMA ONAYI / COMPANY CONFIRMATION', musteriOnayi: 'MÜŞTERİ ONAYI / CUSTOMER CONFIRMATION',
+    gizlilikDerecesi: 'Gizlilik derecesi', gizlilik: 'TASNİF DIŞI', teklifiVeren: 'Teklifi veren', odemeVeFiyat: 'Ödeme ve fiyat',
+    teslimatVeReferans: 'Teslimat ve referans', kdvOrani: 'KDV %', teslimTarihi: 'Teslim', isk: 'isk.', teklifSartlari: 'Teklif şartları',
+    hazirlayan: 'Hazırlayan', onaylayan: 'Onaylayan', musteriOnayiKisa: 'Müşteri onayı', imza: 'İmza', adSoyadTarih: 'Ad Soyad / Tarih', kaseImza: 'Kaşe / İmza',
+    olusturan: 'Bu doküman {KURUM} tarafından oluşturulmuştur.', kontrolsuzKopya: 'KONTROLSÜZ KOPYA',
   },
   en: {
     musteri: 'Customer', teklif: 'Quotation', no: 'Quotation no', surum: 'Revision', tarih: 'Date', gecerlilik: 'Valid until', kalem: 'Item', miktar: 'Qty',
@@ -20,6 +24,10 @@ export const FORM_SOZLERI = {
     tel: 'Tel', ilgili: 'Attn.', vergi: 'Tax no', termin: 'Due date', unvan: 'Name', adres: 'Address', konu: 'Subject', kod: 'Code', aciklama: 'Description',
     birim: 'Unit', yerlilik: 'Local content', dokumanNo: 'Document no', yayin: 'Issue date', revTarihi: 'Rev. date', revNo: 'Rev. no', vergiDairesi: 'Tax office', tur: 'Type',
     satisTeklifi: 'Sales quotation', firmaOnayi: 'COMPANY CONFIRMATION', musteriOnayi: 'CUSTOMER CONFIRMATION',
+    gizlilikDerecesi: 'Classification', gizlilik: 'UNCLASSIFIED', teklifiVeren: 'Offered by', odemeVeFiyat: 'Payment and price',
+    teslimatVeReferans: 'Delivery and reference', kdvOrani: 'VAT %', teslimTarihi: 'Delivery', isk: 'disc.', teklifSartlari: 'Terms of offer',
+    hazirlayan: 'Prepared by', onaylayan: 'Approved by', musteriOnayiKisa: 'Customer approval', imza: 'Signature', adSoyadTarih: 'Name / Date', kaseImza: 'Stamp / Signature',
+    olusturan: 'This document was issued by {KURUM}.', kontrolsuzKopya: 'UNCONTROLLED COPY',
   },
 } as const satisfies Record<TeklifFormuDili, Record<string, string>>;
 
@@ -45,7 +53,7 @@ export const FORM_ALAN_TANIMLARI: readonly AlanTanimi[] = [
   a('toplamAra', 'Toplamlar', 'ara'), a('toplamIskonto', 'Toplamlar', 'iskonto'), a('toplamKdvHaric', 'Toplamlar', 'kdvHaric'), a('toplamKdv', 'Toplamlar', 'kdv'),
   a('toplamGenel', 'Toplamlar', 'genel'),
   a('kosulTeslim', 'Teslim ve ödeme', 'teslim'), a('kosulTermin', 'Teslim ve ödeme', 'termin'), a('kosulOdeme', 'Teslim ve ödeme', 'odeme'), a('kosulGecerlilik', 'Teslim ve ödeme', 'gecerlilik'),
-  a('imzaFirma', 'İmzalar', 'firmaOnayi', 'serbest'), a('imzaMusteri', 'İmzalar', 'musteriOnayi', 'serbest'),
+  a('imzaFirma', 'İmzalar', 'hazirlayan', 'serbest'), a('imzaMusteri', 'İmzalar', 'musteriOnayiKisa', 'serbest'),
 ];
 export const FORM_ALAN_BOLUMLERI: readonly AlanBolumu[] = ['Müşteri', 'Teklif', 'Kalem sütunları', 'Toplamlar', 'Teslim ve ödeme', 'İmzalar'];
 export const ALAN_ETIKETI_EN_COK = 60;

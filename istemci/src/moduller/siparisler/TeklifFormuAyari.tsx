@@ -8,7 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
 import { AlanPaneli } from './AlanPaneli.tsx';
 import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
-import { useKagitOlcegi } from './teklif-formu.ts';
+import { FORM_SOZLERI, useKagitOlcegi } from './teklif-formu.ts';
 import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
 
@@ -171,7 +171,7 @@ export function TeklifFormuAyari() {
         </Kart>
 
         <Kart baslik="Doküman kutusu" simge="file">
-          <p className="tc-tf-ipucu">Kalite sisteminin doküman bilgisi; antetin sağında basılır. Hepsi boşsa kutu basılmaz.</p>
+          <p className="tc-tf-ipucu">Kalite sisteminin doküman bilgisi; antetin sağında basılır. Hepsi boşsa kutu basılmaz. Gizlilik derecesi ve alt uyarı antet ile alt bilgidedir.</p>
           <div className="tc-tf-iki">
             <Girdi etiket="Doküman no" autoComplete="off" maxLength={40} value={belge.no} onChange={(o) => belgeYaz('no', o.target.value)} />
             <Girdi etiket="Yayın tarihi" autoComplete="off" maxLength={40} value={belge.yayin} onChange={(o) => belgeYaz('yayin', o.target.value)} />
@@ -179,6 +179,12 @@ export function TeklifFormuAyari() {
           <div className="tc-tf-iki">
             <Girdi etiket="Revizyon tarihi" autoComplete="off" maxLength={40} value={belge.revTarihi} onChange={(o) => belgeYaz('revTarihi', o.target.value)} />
             <Girdi etiket="Revizyon no" autoComplete="off" maxLength={20} value={belge.revNo} onChange={(o) => belgeYaz('revNo', o.target.value)} />
+          </div>
+          <div className="tc-tf-iki">
+            <Girdi etiket="Gizlilik derecesi" autoComplete="off" maxLength={40} placeholder={FORM_SOZLERI[taslak.dil].gizlilik} value={taslak.icerik.gizlilik ?? ''}
+              ipucu="Antette ve alt bilgide basılır; boşsa varsayılan." onChange={(o) => icerikYaz({ gizlilik: o.target.value })} />
+            <Girdi etiket="Alt uyarı" autoComplete="off" maxLength={60} placeholder={FORM_SOZLERI[taslak.dil].kontrolsuzKopya} value={taslak.icerik.uyari ?? ''}
+              ipucu="Alt bilginin sonunda kırmızı basılır; boşsa varsayılan." onChange={(o) => icerikYaz({ uyari: o.target.value })} />
           </div>
         </Kart>
 
