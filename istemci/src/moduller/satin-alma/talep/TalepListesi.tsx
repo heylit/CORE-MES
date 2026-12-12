@@ -95,7 +95,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   const metin = ara.trim().toLocaleLowerCase('tr');
   const aranan = (x: TalepSatiri) => (x.tur === 'on'
     ? [onBaslik(x.o), onAlt(x.o), SEBEP_ADI[x.o.kaynak]]
-    : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], ...x.t.kalemler.map((k) => k.ad), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
+    : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
   ).join(' ').toLocaleLowerCase('tr');
   const satirlar = kapsamda.filter((x) => uyar(x, durum) && (metin === '' || aranan(x).includes(metin)));
   const say = (d: Durum) => kapsamda.filter((x) => uyar(x, d)).length;
@@ -174,7 +174,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
         serit={(x) => (x.tur === 'on' ? null : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}
         satirSec={(x) => { if (x.tur === 'talep') sec(x.t); else if (cevir) cevir([x.o]); }}
         arac={{
-          arama: { deger: ara, degistir: araYaz, yerTutucu: 'Talep, kalem, kişi, sipariş no' },
+          arama: { deger: ara, degistir: araYaz, yerTutucu: 'Talep, kalem, kişi, emir, sipariş no' },
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: durumlar },
           sol: <FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} />,
           csv: { ad: 'talepler' },

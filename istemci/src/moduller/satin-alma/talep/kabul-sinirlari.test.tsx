@@ -4,10 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import type { AlternatifZarfi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { KabulZarfiCevabi, MalzemeSecenekleriCevabi, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { KabulZarfiCevabi, MalzemeSecenekleriCevabi, Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
-import { Taleplerim } from './Taleplerim.tsx';
+import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 
 // 3437-2: talep formunda kalemin kabul sınırı kartın zarfından gelir; talep eden daraltır, gövdeye yalnız değişen sınır girer.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -44,6 +44,17 @@ function sunucuKur() {
 const sar = (cocuk: ReactNode) => render(
   <MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici>{cocuk}</BildirimSaglayici></QueryClientProvider></MemoryRouter>,
 );
+// 4414: kalem tablosu talebin sayfasındadır; liste ucu tek talebi, süreç ucu boş süreci döner.
+async function talebinKalemleri(kalemler: Talebim['kalemler']) {
+  vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+    if (adres.includes('/satin-alma-taleplerim?')) return json(200, { talepler: [talep(kalemler)], toplam: 1 } satisfies TaleplerimCevabi);
+    if (/\/surec$/.test(adres)) return json(200, { talepId: talep([]).id, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] } satisfies TalepSureci);
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+  }));
+  sar(<TaleplerimSayfasi />);
+  fireEvent.click(await within(await screen.findByRole('table', { name: 'Talepler' })).findByText('ST-2026-001'));
+  return screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+}
 async function kartSec(ad: RegExp) {
   fireEvent.focus(screen.getByRole('combobox', { name: 'Malzeme' }));
   fireEvent.click(await screen.findByRole('option', { name: ad }));
@@ -145,35 +156,32 @@ describe('3437-2: talep formunda kabul sınırları', () => {
     expect(cagrilar.filter((c) => c.yol.startsWith('/satin-alma-kabul-zarfi/')).map((c) => c.yol)).toEqual(['/satin-alma-kabul-zarfi/21']);
   });
 
-  it('Taleplerim daraltılmış sınırı tek satırda gösterir; sınırsız kalemde satır yok', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep([
+  it('talebin sayfası daraltılmış sınırı tek satırda gösterir; sınırsız kalemde boş', async () => {
+    const tablo = await talebinKalemleri([
       { ad: 'Deneme çubuk', miktar: '6', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzemeNo: 21,
         kabul: { yalnizAyni: false, sartliKabul: false, kaliteler: ['6061'], durumlar: [], payMm: 2 } },
       { ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzemeNo: 22, kabul: null },
-    ])], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
+    ]);
     // 4086: sınır kalem tablosunda kendi sütunundadır; sınırsız kalemin hücresi boştur.
-    const satirlar = (await screen.findByRole('table', { name: /^ST-.* kalemleri$/ })).querySelectorAll('td[data-sutun="kabul"]');
-    expect([...satirlar].map((td) => td.textContent)).toEqual(['kalite muadili 6061 · durum yalnız istenen · ölçü en çok +2 mm', '—Girilmemiş']);
+    expect([...tablo.querySelectorAll('td[data-sutun="kabul"]')].map((td) => td.textContent)).toEqual(['kalite muadili 6061 · durum yalnız istenen · ölçü en çok +2 mm', '—Girilmemiş']);
   });
 });
 
-describe('3462 a: Taleplerim kalem termini ve üretim emri', () => {
-  it('her kalem kendi termini ve emriyle sütunda görünür; değeri olmayan kalemde boş', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep([
+describe('3462 a: talebin sayfasında kalem termini ve üretim emri', () => {
+  it('her kalem kendi istenen günü ve emriyle sütunda görünür; değeri olmayan kalemde boş', async () => {
+    const tablo = await talebinKalemleri([
       { ad: 'Deneme çubuk', miktar: '6', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzemeNo: 21, kabul: null,
         ihtiyacTarihi: '2026-12-05', uretimEmriId: 41, uretimEmriNo: 'UE-ORN-0412' },
       { ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzemeNo: 22, kabul: null,
         ihtiyacTarihi: null, uretimEmriId: null, uretimEmriNo: null },
-    ])], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
-    const satirlar = within(await screen.findByRole('table', { name: /^ST-.* kalemleri$/ })).getAllByRole('row').slice(1);
-    const hucre = (satir: HTMLElement, etiket: string) => satir.querySelector(`td[data-baslik="${etiket}"]`)!.textContent;
-    expect(hucre(satirlar[0]!, 'Üretim emri')).toBe('UE-ORN-0412');
-    expect(hucre(satirlar[0]!, 'Termin')).toMatch(/12\.2026|Ara/);
-    // 3748-2: değeri olmayan hücre ortak tablonun boş işaretidir; dar kapta sütun başlığı hücrenin önünde yazılır (ayrı alt satır yok).
-    expect(hucre(satirlar[1]!, 'Üretim emri')).toContain('Girilmemiş');
+    ]);
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    const hucre = (satir: HTMLElement, sutun: string) => satir.querySelector(`td[data-sutun="${sutun}"]`)!.textContent;
+    expect(hucre(satirlar[0]!, 'emir')).toBe('UE-ORN-0412');
+    expect(hucre(satirlar[0]!, 'istenen')).toBe(new Date('2026-12-05T00:00:00').toLocaleDateString('tr-TR'));
+    // 3748-2: değeri olmayan hücre ortak tablonun boş işaretidir.
+    expect(hucre(satirlar[1]!, 'emir')).toContain('Girilmemiş');
+    expect(hucre(satirlar[1]!, 'istenen')).toContain('Girilmemiş');
   });
 });
+

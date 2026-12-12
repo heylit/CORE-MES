@@ -3,11 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, OnTalep, OnTalepleriCevabi, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, OnTalep, OnTalepleriCevabi, Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { BELIRSIZ_MIKTAR } from '../../../ortak/veri/miktar.ts';
 import { TalepAc } from './TalepAc.tsx';
-import { Taleplerim } from './Taleplerim.tsx';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 import { anahtarlar, karsilikYaz, kartKarsiligi } from './ortak.ts';
 import { rotalar } from '../rotalar.tsx';
@@ -97,6 +96,23 @@ function hucre(tablo: Sorgu, satir: string, sutun: string): string | null {
 const BOS = '—Girilmemiş';
 const basliklar = (tablo: Sorgu) => tablo.getAllByRole('columnheader').map((th: HTMLElement) => th.getAttribute('data-sutun')).filter(Boolean);
 
+// 4414: eski kısa liste ve kalem tablosunun kuralları talebin sayfasındadır: liste ucu verilen talepleri, süreç ucu boş süreci döner.
+function talepSayfasiKur(talepler: Talebim[]) {
+  vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+    const yol = adres.replace('/api', '');
+    if (yol.startsWith('/satin-alma-taleplerim?')) return json(200, { talepler, toplam: talepler.length } satisfies TaleplerimCevabi);
+    const surec = /^\/satin-alma-taleplerim\/([^/]+)\/surec$/.exec(yol);
+    if (surec) return json(200, { talepId: surec[1]!, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] } satisfies TalepSureci);
+    if (yol === '/satin-alma-on-talepleri') return json(200, { onTalepler: [], yoksayilanlar: [] });
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+  }));
+}
+async function talebiAc(no: string) {
+  if (!screen.queryByRole('table', { name: 'Talepler' })) sar(<TaleplerimSayfasi />);
+  fireEvent.click(await within(await screen.findByRole('table', { name: 'Talepler' })).findByText(no));
+  await screen.findByRole('button', { name: /Taleplere dön/ });
+}
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); onListe = ON_TALEPLER; kartListesi = KARTLAR; });
 
 describe('Ana sayfadan talep (#375)', () => {
@@ -163,44 +179,45 @@ describe('Ana sayfadan talep (#375)', () => {
     await waitFor(() => expect((screen.getByLabelText(/Üretim emri/) as HTMLSelectElement).value).toBe(''));
   });
 
-  it('Taleplerim satırında emir no görünür', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep(1, { uretimEmriNo: 'UE-000031' })], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim />);
-    expect((await screen.findByText(/üretim emri UE-000031/)).textContent).toContain('UE-000031');
+  it('talebin sayfasında üretim emri no görünür; emirsiz talepte satır yok; listede emir noyla aranır', async () => {
+    talepSayfasiKur([talep(1, { uretimEmriNo: 'UE-000031' }), talep(2)]);
+    sar(<TaleplerimSayfasi />);
+    fireEvent.change(await screen.findByLabelText('Ara'), { target: { value: 'ue-000031' } });
+    await waitFor(() => expect(screen.queryByText('ST-2026-002')).toBeNull());
+    await talebiAc('ST-2026-001');
+    expect(screen.getByText('Üretim emri', { selector: 'dt' }).nextElementSibling!.textContent).toBe('UE-000031');
+    fireEvent.click(screen.getByRole('button', { name: /Taleplere dön/ }));
+    fireEvent.change(await screen.findByLabelText('Ara'), { target: { value: '' } });
+    await talebiAc('ST-2026-002');
+    expect(screen.queryByText('Üretim emri', { selector: 'dt' })).toBeNull();
   });
-
-  it('3711: Taleplerim siparişli kalemde sipariş terminini etiketli yazar; istenenden sonraysa "N gün geç" düz metni, bölünmüş kalemde en geç pay ipucu; siparişsizde istenen tarih kalır', async () => {
+  it('3711: talebin sayfasında kalemin beklenen gelişi sipariş terminidir; istenenden sonraysa "+N gün", bölünmüş kalemde en geç pay ve firma sayısı; siparişsizde boş, istenen gün ayrı sütunda', async () => {
     const g = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString('tr-TR');
     const k = (ad: string, ek: Partial<Talebim['kalemler'][number]>): Talebim['kalemler'][number] =>
       ({ ad, miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, ihtiyacTarihi: '2026-12-10', siparisTermini: null, ...ek });
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep(1, { durum: 'siparis_verildi', ihtiyacTarihi: '2026-12-10', kalemler: [
+    talepSayfasiKur([talep(1, { durum: 'siparis_verildi', ihtiyacTarihi: '2026-12-10', kalemler: [
       k('Deneme çubuk', { siparisTermini: '2026-12-20', siparisPayAdedi: 2 }),
       k('Deneme levha', { siparisTermini: '2026-12-10', siparisPayAdedi: 1 }),
       k('Deneme flanş', { siparisTermini: '2026-12-05', siparisPayAdedi: 1 }),
       k('Deneme burç', {}),
-    ] })], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
-    const kalemTablosu = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
-    const hucre = (ad: string) => within(kalemTablosu.getByText(ad).closest('tr')!).getByText((_, e) => e?.getAttribute('data-baslik') === 'Termin' && e.tagName === 'TD').textContent;
-    expect(hucre('Deneme çubuk')).toBe(`${g('2026-12-20')}sipariş · istenen ${g('2026-12-10')} · 10 gün geç`);
-    expect(hucre('Deneme levha')).toBe(`${g('2026-12-10')}sipariş`);
-    expect(hucre('Deneme flanş')).toBe(`${g('2026-12-05')}sipariş · istenen ${g('2026-12-10')}`);
-    expect(hucre('Deneme burç')).toBe(g('2026-12-10'));
-    expect(screen.getByTitle('Birden çok firmaya bölünmüş; en geç payın günü').textContent).toBe(g('2026-12-20'));
+    ] })]);
+    await talebiAc('ST-2026-001');
+    const kalem = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
+    expect(['Deneme çubuk', 'Deneme levha', 'Deneme flanş', 'Deneme burç'].map((ad) => hucre(kalem, ad, 'beklenen')))
+      .toEqual([`${g('2026-12-20')}+10 gün2 firmada`, g('2026-12-10'), g('2026-12-05'), '—']);
+    expect(hucre(kalem, 'Deneme çubuk', 'istenen')).toBe(g('2026-12-10'));
+    expect(kalem.getByTitle('En geç payın günü').textContent).toBe('2 firmada');
   });
-
-  it('SAT-78 (2871): Taleplerim kalemi kg karşılığını gösterir; karşılığı olmayan kalemde gösterilmez', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep(1, { kalemler: [
+  it('SAT-78 (2871): talebin sayfasında kalem kg karşılığını gösterir; karşılığı olmayan kalemde boş', async () => {
+    talepSayfasiKur([talep(1, { kalemler: [
       { ad: 'Deneme çubuk', miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, karsilik: { miktar: '10.25', birim: 'kg' } },
       { ad: 'Deneme levha', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, karsilik: null },
-    ] })], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim />);
-    const satir = await screen.findByText(/Deneme çubuk 4 adet/);
-    expect(satir.textContent).toContain('Deneme çubuk 4 adet (≈ 10,25 kg), Deneme levha 3 adet');
-    expect(satir.textContent).not.toContain('Deneme levha 3 adet (');
+    ] })]);
+    await talebiAc('ST-2026-001');
+    const kalem = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
+    expect(hucre(kalem, 'Deneme çubuk', 'karsilik')).toBe('≈ 10,25 kg');
+    expect(hucre(kalem, 'Deneme levha', 'karsilik')).toBe(BOS);
   });
-
   it('SAT-78 (2871): yeni talepte kartın birim ağırlığı ve girilen miktarın kg karşılığı görünür', async () => {
     sunucuKur();
     sar(<TalepAc />);
@@ -284,39 +301,29 @@ describe('Ana sayfadan talep (#375)', () => {
     });
   });
 
-  it('4317 D2: yan pencerede Düzenle yalnız düzenlenebilir talepte, Güncelleme talebi aç yalnız teklif toplanırken; onaydaki talepte ikisi de yok', async () => {
+  it('4317 D2: talebin sayfasında Düzenle yalnız düzenlenebilir talepte, Güncelleme talebi aç yalnız teklif toplanırken; onaydaki talepte ikisi de yok', async () => {
     const kalemli = (ad: string) => [{ ad, miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null }];
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [
-      talep(1, { durum: 'taslak', duzenlenebilir: true, guncellenebilir: false, kalemler: kalemli('Deneme taslak') }),
-      talep(2, { durum: 'teklif_isteniyor', duzenlenebilir: false, guncellenebilir: true, kalemler: kalemli('Deneme teklifte') }),
-      talep(3, { durum: 'onayda', duzenlenebilir: false, guncellenebilir: false, kalemler: kalemli('Deneme onayda') }),
-    ], toplam: 3 } satisfies TaleplerimCevabi)));
-    const duzenle = vi.fn();
-    sar(<Taleplerim tam duzenle={duzenle} />);
-    const pencere = async (ad: string) => {
-      fireEvent.click(await screen.findByText(ad, { selector: 'td b' }));
-      return within(screen.getByRole('dialog', { name: ad }));
-    };
-    const kapat = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    };
-    const taslak = await pencere('Deneme taslak');
-    expect(taslak.queryByRole('button', { name: 'Güncelleme talebi aç' })).toBeNull();
-    fireEvent.click(taslak.getByRole('button', { name: 'Düzenle' }));
-    expect(duzenle).toHaveBeenLastCalledWith(expect.objectContaining({ no: 'ST-2026-001' }), 'duzenle');
-    await kapat();
-    const teklifte = await pencere('Deneme teklifte');
-    expect(teklifte.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    fireEvent.click(teklifte.getByRole('button', { name: 'Güncelleme talebi aç' }));
-    expect(duzenle).toHaveBeenLastCalledWith(expect.objectContaining({ no: 'ST-2026-002' }), 'guncelle');
-    await kapat();
-    const onayda = await pencere('Deneme onayda');
-    expect(onayda.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    expect(onayda.queryByRole('button', { name: 'Güncelleme talebi aç' })).toBeNull();
-    expect(onayda.getByRole('table', { name: 'ST-2026-003 kalemleri' })).toBeTruthy();
+    talepSayfasiKur([
+      talep(1, { durum: 'taslak', benim: true, duzenlenebilir: true, guncellenebilir: false, kalemler: kalemli('Deneme taslak') }),
+      talep(2, { durum: 'teklif_isteniyor', benim: true, duzenlenebilir: false, guncellenebilir: true, kalemler: kalemli('Deneme teklifte') }),
+      talep(3, { durum: 'onayda', benim: true, duzenlenebilir: false, guncellenebilir: false, kalemler: kalemli('Deneme onayda') }),
+    ]);
+    const dugmeler = () => ['Düzenle', 'Güncelleme talebi aç'].filter((ad) => screen.queryByRole('button', { name: ad }) !== null);
+    const don = () => fireEvent.click(screen.getByRole('button', { name: /Taleplere dön/ }));
+    await talebiAc('ST-2026-001');
+    expect(dugmeler()).toEqual(['Düzenle']);
+    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
+    expect(await screen.findByText('Talebi düzenle: ST-2026-001')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    don();
+    await talebiAc('ST-2026-002');
+    expect(dugmeler()).toEqual(['Güncelleme talebi aç']);
+    don();
+    await talebiAc('ST-2026-003');
+    expect(dugmeler()).toEqual([]);
+    expect(screen.getByRole('table', { name: 'ST-2026-003 kalemleri' })).toBeTruthy();
   });
-
   it('#1192: kalem alanı odaklanınca açılır liste olur; ok ve Enter ile seçilir, satırda kategori ve birim görünür', async () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
@@ -481,18 +488,6 @@ describe('Ana sayfadan talep (#375)', () => {
     await waitFor(() => expect(gonderilenMiktar(cagrilar)).toBe('3'));
     expect(ac().at(-1)!.kimlik).not.toBe(ilk.kimlik);
   }, 15_000);
-
-  it('Taleplerim son 10 talebi durumuyla gösterir, kart bekleyeni işaretler; "Tümü" hepsini açar', async () => {
-    const cagrilar = sunucuKur();
-    sar(<Taleplerim />);
-    await screen.findByText('ST-2026-001');
-    expect(screen.getAllByRole('listitem')).toHaveLength(10);
-    expect(screen.getByText('Onayda')).toBeTruthy();
-    expect(screen.getByText('1 kalem kart bekliyor')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Tümü (12)' }));
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(12));
-    expect(cagrilar.map((c) => c.yol)).toContain('/satin-alma-taleplerim?sinir=500');
-  });
 });
 
 describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
@@ -758,34 +753,30 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
 describe('4086: kalem listesi tablodur', () => {
   it('kalem tablosunda bütün kalemlerde boş sütun yoktur; onay bekleyen şartlı alternatif sütunda "Onayınızda" yazar', async () => {
     const sartli = { teklifId: '00000000-0000-4000-8000-000000000901', alternatif: { kalite: '6082', durum: null, yuzey: null, olcu: {} }, nedenler: [], izin: null, izinZaman: null, izinNotu: null };
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep(5, { kalemler: [
+    talepSayfasiKur([talep(5, { benim: true, kalemler: [
       { id: '00000000-0000-4000-8000-000000000801', ad: 'Deneme çubuk', miktar: '6', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, sartliAlternatifler: [sartli] },
       { id: '00000000-0000-4000-8000-000000000802', ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null },
-    ] })], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
-    const kalem = within(await screen.findByRole('table', { name: 'ST-2026-005 kalemleri' }));
-    expect(basliklar(kalem)).toEqual(['kalem', 'miktar', 'alternatif']);
+    ] })]);
+    await talebiAc('ST-2026-005');
+    const kalem = within(screen.getByRole('table', { name: 'ST-2026-005 kalemleri' }));
+    expect(basliklar(kalem)).toEqual(['kalem', 'miktar', 'gelen', 'kalan', 'istenen', 'nerede', 'beklenen', 'alternatif']);
     expect(hucre(kalem, 'Deneme çubuk', 'alternatif')).toBe('Onayınızda');
     expect(hucre(kalem, 'Deneme lama', 'alternatif')).toBe(BOS);
     expect(screen.getByText('Onayınızı bekliyor')).toBeTruthy();
   });
-
   it('kalem satırı açılınca malzeme kartının ayrıntısı görünür; karşılığı olan kalemde Karşılık sütunu değerini yazar', async () => {
     const malzeme = { kalite: '6061', durum: null, islem: null, olcu: null, aciklama: null, ayrinti: [{ ad: 'Standart', deger: 'ORN-EN 573' }] };
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep(6, { kalemler: [
+    talepSayfasiKur([talep(6, { benim: true, kalemler: [
       { id: '00000000-0000-4000-8000-000000000811', ad: 'Deneme çubuk', miktar: '24', birim: 'kg', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme, malzemeNo: 21, karsilik: { miktar: '9.7', birim: 'adet' } },
-    ] })], toplam: 1 } satisfies TaleplerimCevabi)));
-    sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
-    const kalem = within(await screen.findByRole('table', { name: 'ST-2026-006 kalemleri' }));
+    ] })]);
+    await talebiAc('ST-2026-006');
+    const kalem = within(screen.getByRole('table', { name: 'ST-2026-006 kalemleri' }));
     expect(hucre(kalem, 'Deneme çubuk', 'karsilik')).toBe(karsilikYaz({ miktar: '9.7', birim: 'adet' }));
     expect(kalem.queryByText('ORN-EN 573')).toBeNull();
     fireEvent.click(kalem.getByRole('button', { name: 'Aç: Deneme çubuk' }));
     expect(kalem.getByText('Standart').tagName).toBe('DT');
     expect(kalem.getByText('ORN-EN 573').tagName).toBe('DD');
   });
-
   it('yoksayılan ön talepler "Ön talep" süzgecinin altındadır (ön talep kalmasa da); "Geri al" o kaydın kimliğiyle geri alır', async () => {
     onListe = { onTalepler: [], yoksayilanlar: [
       { id: 7, kaynak: 'plan', baslik: 'HM-00007 Deneme rulman', neden: 'Plan değişecek', kisiAdi: null, zaman: '2026-11-29T08:00:00Z' },

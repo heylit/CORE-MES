@@ -433,7 +433,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     const l = cizimler;
     let olmayan = 0;
     for (const c of l) { try { await cizimBagla(talepId, c); } catch { olmayan += 1; } }
-    if (olmayan > 0) bildir('hata', `${no}: ${String(olmayan)} çizim eklenemedi; Taleplerim'de talebi açıp yeniden ekleyin.`);
+    if (olmayan > 0) bildir('hata', `${no}: ${String(olmayan)} çizim eklenemedi; Talepler'de talebi açıp yeniden ekleyin.`);
   };
   const duzenleme = useMutation({
     mutationFn: ({ id, govde }: { id: string; govde: TalebimiDuzenleYazimi }) => (guncelleme

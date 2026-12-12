@@ -3,7 +3,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import type { OnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Pencere } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
-import type { Duzenleme } from './Taleplerim.tsx';
+import type { Duzenleme } from './KalemSutunlari.tsx';
 
 type Form = { tur: 'yeni'; taslak: readonly OnTalep[] | null; emir: number | null } | { tur: 'duzenle'; talep: Talebim; kip: Duzenleme };
 

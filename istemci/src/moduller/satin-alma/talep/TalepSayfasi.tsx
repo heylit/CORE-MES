@@ -1,4 +1,4 @@
-// 4414: Taleplerim'de talebe basınca listenin yerine gelen talep sayfası: başlık ve özet, sayılı adım şeridi, altta Kalemler, Teklifler,
+// 4414: Talepler'de talebe basınca listenin yerine gelen talep sayfası: başlık ve özet, sayılı adım şeridi, altta Kalemler, Teklifler,
 // Siparişler ve Geçmiş (hepsi ortak Tablo). Firma, fiyat, tutar ve onay notu sunucudan yalnız satın almaya gelir (öteki okuyucuda alan null).
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -10,9 +10,8 @@ import { kalemNerede, miktarMetni } from './nerede.ts';
 import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, cagri, gunYaz } from './ortak.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
-import { Beklenen } from './TalepKalemPenceresi.tsx';
-import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './Taleplerim.tsx';
-import { Noktalar } from './TaleplerimKalemleri.tsx';
+import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
+import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
 import { SATIN_ALMA_OKUR, kalemOzeti } from './TalepListesi.tsx';
 
 type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'gecmis';
@@ -164,6 +163,8 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         ['Talep eden', t.talepEdenAdi ?? null],
         ['Öncelik', t.oncelik === 'acil' ? <Rozet key="o" ton="hata" gorunum="cizgi">Acil</Rozet> : t.oncelik === 'dusuk' ? 'Düşük' : t.oncelik ? 'Normal' : null],
         ['İstenen gün', gunYaz(t.ihtiyacTarihi)],
+        // Talebin bağlı olduğu üretim emri (eski kısa listedeki "üretim emri" notu); emirsiz talepte satır yok.
+        ...(t.uretimEmriNo ? [['Üretim emri', <span key="e" className="mono">{t.uretimEmriNo}</span>] as const] : []),
       ]} />
       <BilgiListesi satirlar={[
         ['Kalemler', kalemOzeti(t)],
@@ -172,7 +173,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
       ]} />
       </div>
       {t.guncellemeGrubu && (
-        <p className="sa-talep-not">
+        <p className="sa-talep-not sa-ts-kilit">
           <Simge ad="layers" boyut="k" /> {t.guncellemeGrubu.find((x) => x.kok)?.id === t.id ? 'Güncellemeleri' : 'Güncelleme grubu'}:{' '}
           {t.guncellemeGrubu.filter((x) => x.id !== t.id).map((x) => `${x.no}${x.kok ? ' (ilk talep)' : ''} ${DURUM[x.durum].metin.toLocaleLowerCase('tr-TR')}`).join(', ')}
         </p>

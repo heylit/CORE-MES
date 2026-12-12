@@ -9,6 +9,8 @@ import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 import { TaleplerSayfasi } from '../SatinAlma.tsx';
 import { rotalar } from '../rotalar.tsx';
 import type * as Bagla from '../merkez/bagla.ts';
+import { OnTalepKarti } from '../OnTalepKarti.tsx';
+import { hizliIsler } from '../hizli-isler.ts';
 
 // 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır.
 vi.mock('../merkez/bagla.ts', async (asil) => ({
@@ -260,6 +262,39 @@ describe('4414 adresler', () => {
     );
     const form = within(await screen.findByRole('dialog', { name: 'Yeni talep' }));
     expect(form.getByText('Plan ihtiyacı', { selector: '.sa-talep-kaynak *' })).toBeTruthy();
+  });
+
+  it('T19: eski /taleplerim?bolum=on ve ?bolum=liste, hızlı iş ve iş kutusunun Ön talepler kartı tek tabloya düşer; sekme yok', async () => {
+    liste = [talep(1)];
+    sunucuKur();
+    const ekran = (yol: string) => rotalar.find((r) => r.yol === yol)!.ekran;
+    const [Eski, Talepler] = [ekran('/taleplerim'), ekran('/satin-alma/talepler')];
+    const agac = (giris: string, islemler: readonly string[]) => render(
+      <MemoryRouter initialEntries={[giris]}>
+        <QueryClientProvider client={istemciKur(islemler)}><BildirimSaglayici>
+          <Routes>
+            <Route path="/taleplerim" element={<Eski />} />
+            <Route path="/satin-alma/talepler" element={<Talepler />} />
+            <Route path="/satin-alma" element={<OnTalepKarti />} />
+          </Routes>
+        </BildirimSaglayici></QueryClientProvider>
+      </MemoryRouter>,
+    );
+    const tekTablo = async () => {
+      const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
+      await tablo.findByText('ST-2026-001');
+      await tablo.findByText('HM-00007 · Deneme rulman');
+      expect(screen.queryByRole('tablist')).toBeNull();
+      cleanup();
+    };
+    for (const islemler of [TALEP_ACAN, SATIN_ALMA]) {
+      for (const b of ['on', 'liste']) { agac(`/taleplerim?bolum=${b}`, islemler); await tekTablo(); }
+    }
+    agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-talep')!.yol, TALEP_ACAN);
+    await tekTablo();
+    agac('/satin-alma', SATIN_ALMA);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ön taleplere git' }));
+    await tekTablo();
   });
 
   it('T24: satın alma okuyucuda ?talep= adresi merkezin ayrıntısını açar; talep eden aynı adreste talebin sayfasını görür; adressiz tek tablo', async () => {

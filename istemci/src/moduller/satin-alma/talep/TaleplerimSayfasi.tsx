@@ -7,11 +7,10 @@ import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { TalepAlmaPaneli } from '../ekran/TalepLogodanAl.tsx';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { useOnTalepYoksay } from './OnTalepler.tsx';
-import { HEPSI } from './Taleplerim.tsx';
 import { TalepListesi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
 import { useTalepFormu } from './TalepFormu.tsx';
-import { SURE, anahtarlar, cagri } from './ortak.ts';
+import { HEPSI, SURE, anahtarlar, cagri } from './ortak.ts';
 import './talep.css';
 
 // 4414 (kullanıcı yazısı 12.12): Taleplerim ayrı sayfa değildir; Satın Alma'nın Talepler maddesi herkesin tek sayfasıdır. Ön talepler ve

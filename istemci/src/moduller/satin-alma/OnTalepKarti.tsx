@@ -5,7 +5,7 @@ import { Dugme, DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { SURE, anahtarlar, cagri } from './talep/ortak.ts';
 
-// İş kutusunda en yakın gerekenler; tamamı ve talebe çevirme Taleplerim'in "Ön talepler" bölümündedir.
+// İş kutusunda en yakın gerekenler; tamamı ve talebe çevirme Talepler sayfasındadır (4414).
 const GOSTERILEN = 8;
 
 const yerelGun = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -30,7 +30,7 @@ function sutunlar(bugun: string): Sutun<OnTalep>[] {
 }
 
 // İş kutusu kartı: planın stokla karşılanamayan malzemesi, firmaya gidecek fason adımlar (898 a) ve satış siparişinin "Satın al" kalemleri (3429-3 F3). Salt okunur; talebe çevirme
-// ve yoksayma Taleplerim'de kalır. Uç talep açabilene açıktır; kart yalnız satın almayı yazana çizilir (iş kutusunun sahibi).
+// ve yoksayma Talepler sayfasında kalır. Uç talep açabilene açıktır; kart yalnız satın almayı yazana çizilir (iş kutusunun sahibi).
 export function OnTalepKarti() {
   const islemler = useOturum().data?.islemler ?? [];
   const gorur = islemler.includes('satin-alma.yaz') && islemler.includes('satin-alma.talep-ac');

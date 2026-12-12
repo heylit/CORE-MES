@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { kalemNerede, kalemSatirlari, kalemSuzgeceUyar, miktarMetni, type Kalem } from './nerede.ts';
+import { kalemNerede, miktarMetni, type Kalem } from './nerede.ts';
 
 const kalem = (ek: Partial<Kalem> = {}): Kalem => ({ ad: 'Deneme çubuk', miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, ...ek });
 const talep = (durum: Talebim['durum'], kalemler: Kalem[] = [kalem()], ek: Partial<Talebim> = {}): Talebim => ({
@@ -65,23 +65,7 @@ describe('K2: beklenen geliş', () => {
   });
 });
 
-describe('kalem satırları ve süzgeç', () => {
-  it('çok kalemli talep her kalem için ayrı satır verir; satır anahtarı talep ve kalem kimliğidir', () => {
-    const t = talep('onayda', [kalem({ id: 'a1' }), kalem({ id: 'a2', ad: 'Deneme levha', siparisTermini: '2026-12-12' }), kalem({ ad: 'Deneme burç' })]);
-    const s = kalemSatirlari([t]);
-    expect(s.map((x) => x.k.ad)).toEqual(['Deneme çubuk', 'Deneme levha', 'Deneme burç']);
-    expect(s.map((x) => x.anahtar)).toEqual([`${t.id}:a1`, `${t.id}:a2`, `${t.id}:2`]);
-    expect(s.map((x) => x.n.grup)).toEqual(['satin', 'yolda', 'satin']);
-  });
-
-  it('açık süzgeç iptal ve gelmişi çıkarır; hepsi kapalıları da getirir; grup süzgeci yalnız o grubu', () => {
-    const g = (grup: 'sizde' | 'satin' | 'yolda' | 'geldi' | 'iptal') => ({ grup });
-    expect((['sizde', 'satin', 'yolda', 'geldi', 'iptal'] as const).map((x) => kalemSuzgeceUyar(g(x), 'acik'))).toEqual([true, true, true, false, false]);
-    expect((['sizde', 'satin', 'yolda', 'geldi', 'iptal'] as const).map((x) => kalemSuzgeceUyar(g(x), 'hepsi'))).toEqual([true, true, true, true, true]);
-    expect(kalemSuzgeceUyar(g('geldi'), 'geldi')).toBe(true);
-    expect(kalemSuzgeceUyar(g('satin'), 'geldi')).toBe(false);
-  });
-
+describe('miktar', () => {
   it('miktar yerel biçimle yazılır; sayı olmayan metin aynen kalır', () => {
     expect(miktarMetni('1250.5')).toBe('1.250,5');
     expect(miktarMetni('~')).toBe('~');
