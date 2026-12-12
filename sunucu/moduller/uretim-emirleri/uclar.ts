@@ -4,7 +4,7 @@ import {
   ADIMLI_OKUMA_ISLEMLERI, adimCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
-  adimKaynagiGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, siradakiFasonCevabi,
+  adimKaynagiGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
   asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, takvimPartileriCevabi, planaAlGovdesi,
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
   hataliCevabi, hataliGovdesi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
@@ -43,6 +43,7 @@ import {
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { alismaGecisleri, alismaKisiKartiYaz, maddeEtkisiniDegistir, onAyarUygula, terminalGecisYaz, terminalKuraliniDegistir, terminalKurallari } from './terminal-kurallari.ts';
 import * as isEmri from './is-emri-servis.ts';
+import { fasonGidisDuzelt } from './fason-gidis-duzelt.ts';
 import { emirleriTopluGuncelle } from './toplu-guncelle.ts';
 import { ARSIV_YETKISI, arsiveAl, arsivOnizleme } from './arsiv.ts';
 import { altlariylaIptal, iptalOnizleme } from './zincir-iptal.ts';
@@ -1202,6 +1203,22 @@ const adimliUclar = [
     isle: async ({ db, kullanici, parametre, govde }) => {
       const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), hareketId, tasinamayan };
+    },
+  }),
+  // 4410: fazla yazılmış gidişin ters kaydı. Uç fason yetkisini, servis ayrıca stok geri alma yetkisini ister (parça stokta geri taşınır).
+  // Yinelenen istek ikinci ters yazmaz: istek kimliği zorunludur.
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/is-emirleri/:isEmriId/fason-gidis/:hareketId/duzelt',
+    yetki: 'uretim-emirleri.fason',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: fasonGidisDuzeltParametresi,
+    govde: fasonGidisDuzeltGovdesi,
+    cevap: fasonGidisDuzeltCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => {
+      const c = await fasonGidisDuzelt(db, kullanici, parametre.id, parametre.isEmriId, parametre.hareketId, govde);
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), ...c };
     },
   }),
   uc({

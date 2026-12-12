@@ -31,6 +31,7 @@ export {
 export { kontrolModeliGetir } from './sorgular/ust-emir/sorgular.ts';
 export { satirlarinGelirAdetleri, satirlarinGelirEmirleri } from './sorgular/ust-emir/sorgular.ts';
 export { ustKayitlarinPartileri, ustKayitAtalariGetir } from './sorgular/ust-emir/sorgular.ts';
+export { gidisNetAdedi, fasonHareketiIslemi } from './sorgular/is-emri/sorgular.ts';
 export { kokunTelafileri, telafiKoku, telafiSayimi, type TelafiEmriSatiri, type TelafiSayimi } from './sorgular/telafi/sorgular.ts';
 export {
   type IsEmriSatiri, isEmirleriGetir, isEmirleriBul, isEmriBul, isEmriAyrimBilgileri, isEmriVarliklari, type AcikIsEmri, acikIsEmirleri, acikIsEmri, type PlanEmriBilgisi,

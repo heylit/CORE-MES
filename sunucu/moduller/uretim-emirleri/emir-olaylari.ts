@@ -62,6 +62,31 @@ export interface FasonHareketiOlayi {
   statuOpNo?: number;
 }
 
+// 4410: fazla yazılmış gidiş ters satırla düzeltildi. Aynı işlemde: stok fazla parçayı firmadan hedefe geri taşır (gidişin lotuyla),
+// sevkiyat gidişin çıkmamış kalemini net adede indirir, plan bayat işareti yazar. Dinleyici uyarıyı ve kalemin çıkmış olduğunu olaya yazar;
+// ters satır fasonHareketiBildir ile duyurulmaz (yeni kalem ve stok gidişi doğmasın).
+export interface FasonGidisiDuzeltildiOlayi {
+  tersHareketId: number;
+  gidisHareketId: number;
+  isEmriId: number;
+  uretimEmriId: number;
+  firmaId: number;
+  // Düşülen adet (artı) ve gidişin düzeltmeden sonraki net adedi.
+  adet: number;
+  net: number;
+  // Fason adımından önceki iş emri (varsayılan hedef: onun istasyonu); fason ilk adımsa null.
+  oncekiIsEmriId: number | null;
+  // Kullanıcının seçtiği stok konumu; null ise önceki adımın istasyon konumu.
+  hedefKonumId: number | null;
+  // Gidişi yazan veritabanı işleminin kimliği (satırın xmin'i) ve gidiş anı: etiketsiz eski gidişin stok hareketi bu işlemle eşlenir.
+  gidisIslemi: string;
+  gidisZamani: string;
+  eksiOnay: boolean;
+  kisiId: number;
+  uyarilar: string[];
+  kalemCikmis?: boolean;
+}
+
 // İş emri kopyalandı (1203 b): bölünen partinin kolu ve hatalı adımın tekrarı kaynak adımın kopyasıdır. Rota, kopyaya kaynak adımın
 // rota bağlarını bugünkü yürürlükteki şartname sürümüyle yeniden sabitler; şartname tablosu rotanındır, bu modül ona yazmaz.
 export interface IsEmriKopyalandiOlayi {
@@ -98,6 +123,7 @@ type Dinleyici<T> = (db: Db, olay: T) => Promise<void>;
 export type FasonTamamlandiDinleyicisi = Dinleyici<FasonTamamlandiOlayi>;
 export type EmirBittiDinleyicisi = Dinleyici<EmirBittiOlayi>;
 export type FasonHareketiDinleyicisi = Dinleyici<FasonHareketiOlayi>;
+export type FasonGidisiDuzeltildiDinleyicisi = Dinleyici<FasonGidisiDuzeltildiOlayi>;
 export type EmirIptalDinleyicisi = Dinleyici<EmirIptalOlayi>;
 export type EmirAcildiDinleyicisi = Dinleyici<EmirAcildiOlayi>;
 export type EmirBirlestiDinleyicisi = Dinleyici<EmirBirlestiOlayi>;
@@ -125,6 +151,7 @@ function kayit<T>() {
 
 const bitti = kayit<EmirBittiOlayi>();
 const fason = kayit<FasonHareketiOlayi>();
+const fasonTers = kayit<FasonGidisiDuzeltildiOlayi>();
 const iptal = kayit<EmirIptalOlayi>();
 const acildi = kayit<EmirAcildiOlayi>();
 const birlesti = kayit<EmirBirlestiOlayi>();
@@ -139,6 +166,8 @@ export const emirBittiDinle = bitti.dinle;
 export const emirBittiBildir = bitti.bildir;
 export const fasonHareketiDinle = fason.dinle;
 export const fasonHareketiBildir = fason.bildir;
+export const fasonGidisiDuzeltildiDinle = fasonTers.dinle;
+export const fasonGidisiDuzeltildiBildir = fasonTers.bildir;
 export const emirIptalDinle = iptal.dinle;
 export const emirIptalBildir = iptal.bildir;
 export const emirAcildiDinle = acildi.dinle;

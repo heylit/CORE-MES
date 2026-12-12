@@ -1,7 +1,7 @@
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
-import { adimBittiDinle, emirBittiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
+import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
 import { kymTipiId } from './is-emri-servis.ts';
 import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -65,6 +65,28 @@ fasonHareketiDinle(async (db, olay) => {
     tur: 'uretim-emirleri.kaynakta-muayene-bekliyor',
     baslik: `Kaynağında muayene: ${emir.emirNo} · OP ${String(fason.opNo)}`.slice(0, 200),
     metin: `${String(h.adet)} adet firmaya gitti; muayene raporu yüklenip onaylanır.`,
+    haric: olay.kisiId, kaynakKimlik: kaynaktaMuayeneKaynagi(muayene.id),
+  });
+});
+
+// 4410: gidişin tamamı ters edildi ve fason adımına giden kalmadıysa açık kaynağında muayene görevi "parça gitmedi" notuyla tazelenir
+// (görev muayene onayıyla kapanır; kapatmak muayene kararını atlamak olurdu). Kısmi düzeltmede görev değişmez.
+fasonGidisiDuzeltildiDinle(async (db, olay) => {
+  const hareketler = await s.fasonHareketleriGetir(db, [olay.isEmriId]);
+  if (hareketler.filter((h) => h.yon === 'gidis').reduce((t, h) => t + h.adet, 0) > 0) return;
+  const fason = await s.isEmriBul(db, olay.isEmriId);
+  if (fason === null) return;
+  const adimlar = await s.isEmirleriGetir(db, [fason.uretimEmriId]);
+  const dis = disKontrolArdili(adimlar, fason);
+  const muayene = dis !== undefined
+    ? (muayeneAdimiMi(dis, await kymTipiId(db)) ? dis : undefined)
+    : fason.kontrolTuru === 'kaynakta' ? adimlar.filter((a) => a.sira > fason.sira && otomatikMuayeneMi(a)).sort((a, b) => a.sira - b.sira)[0] : undefined;
+  const emir = await s.ustEmirBul(db, fason.uretimEmriId);
+  if (muayene === undefined || muayene.durum === 'tamam' || emir === null) return;
+  await bildirimGonder(db, {
+    tur: 'uretim-emirleri.kaynakta-muayene-bekliyor',
+    baslik: `Kaynağında muayene: ${emir.emirNo} · OP ${String(fason.opNo)}`.slice(0, 200),
+    metin: 'Parça gitmedi: gidiş düzeltildi, firmada bu adımın parçası yok.',
     haric: olay.kisiId, kaynakKimlik: kaynaktaMuayeneKaynagi(muayene.id),
   });
 });
