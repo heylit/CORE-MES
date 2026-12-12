@@ -44,3 +44,5 @@ Model dosyası `test-ortak.ts` ile üretilen sentetik kutudur (gerçek parça de
 | İmza tablosu: analiz başına tek, analiz silinince silinir, sürüm zorunlu | `imza.test.ts` tablo bloğu |
 | İmza doldurma işi: tur başına sınır, eşzamanlı tur, bozuk satır atlanır ve günlüğe düşer, yeniden analizde yeniden yazılır, geç gelen eski hesap yeniyi ezmez | `imza.test.ts` doldurma bloğu |
 | Benzer malzemeler: durumlar, seçili model (kapak, yoksa son revizyon), aynı dosya %100, kendisi ve analizsiz kart aday değil | `imza.test.ts` doldurma bloğu |
+| Özellik özeti (4406): parça tipi süre katsayısıyla aynı ayrım; delik ölçüsü gruptan, ölçüsü bilinmeyen null; iç radyüs yalnız içbükey; pah ve havşa (kademe dahil) sayısı | `ozet.test.ts` saf blok |
+| Özellik özeti durumları: model yok, analiz bekliyor, analiz hatalı, tanıma yok (özet null, 0 değil; Risk k1), tamam; seçili model (kapak, yoksa son revizyon) | `ozet.test.ts` PG bloğu |

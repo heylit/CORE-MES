@@ -15,9 +15,9 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { hammaddeKaliteleri, hammaddeStokOlculeri, kesmeKatsayisi, makineIsMiliGucu, malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
   bicimDenetimi, bilesenListesi, disTablosuOku, donelEksen, DOSYA_EN_BUYUK_BAYT, enAzHam, enYakinKart, formGerekleri, HAM_KESME_VARSAYILAN_MM, hamGeregi, hataMetniKisalt, hataSonrasiDurum, ILETILER, islemAnahtari, MOTOR, ozellikGruplari, saglikDegerlendir, STOK_FORMLARI,
-  baglamaSayisi, kalibrasyonHesapla, kalibreAralik, kalibreOrta, delikDk, ONSEL_ILETILERI, onselDegerleri, onselSatirlari, onselSiniri, onselSure, ortalamaCidarMm, VARSAYILAN_TASARIM, KALIBRASYON_ESIGI, malzemeBasinaModel, KALIBRASYON_ILETILERI, kienzleKc, rotaToplamlari, stokEslestir, SURE_HM_MM, SURE_ISO, SURE_TEZGAH_GUCU_KW, sureTahmini, TUR_BASINA_EN_COK_IS, YUZ_MOTORU, IMZA_SURUMU, IMZA_TUR_BASINA, sekilImzasi, benzerlik, benzerlikNedenleri, YUZEY_ILETILERI, yuzeyAlanlari, yuzeyKaydiDenetle, yuzleriEslestir,
+  baglamaSayisi, ozellikSayimi, parcaTipi, kalibrasyonHesapla, kalibreAralik, kalibreOrta, delikDk, ONSEL_ILETILERI, onselDegerleri, onselSatirlari, onselSiniri, onselSure, ortalamaCidarMm, VARSAYILAN_TASARIM, KALIBRASYON_ESIGI, malzemeBasinaModel, KALIBRASYON_ILETILERI, kienzleKc, rotaToplamlari, stokEslestir, SURE_HM_MM, SURE_ISO, SURE_TEZGAH_GUCU_KW, sureTahmini, TUR_BASINA_EN_COK_IS, YUZ_MOTORU, IMZA_SURUMU, IMZA_TUR_BASINA, sekilImzasi, benzerlik, benzerlikNedenleri, YUZEY_ILETILERI, yuzeyAlanlari, yuzeyKaydiDenetle, yuzleriEslestir,
 } from './kurallar.ts';
-import type { SekilImzasi, GeometriTipi, KalibrasyonCifti, KalibrasyonSonucu, OnselDegerleri, OnselElle, OnselSatiri, ToleransSinifi, YuzeyIsaretGirdisi, YuzeyRa } from './kurallar.ts';
+import type { SekilImzasi, GeometriTipi, KalibrasyonCifti, OzellikSayimi, KalibrasyonSonucu, OnselDegerleri, OnselElle, OnselSatiri, ToleransSinifi, YuzeyIsaretGirdisi, YuzeyRa } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { GeometriSureci } from './surec.ts';
 
@@ -329,7 +329,7 @@ async function sureHesapla(
   // yoksa ISO grubunun tipik yoğunluğu: yalnız tutma bandı için).
   const tasarim = onYuk.tasarim === undefined ? await sorgular.sureTasarimi(db, revizyonId) : onYuk.tasarim;
   const katsayilar = onYuk.katsayilar ?? onselDegerleri(onselSatirlari(await elleKatsayilar(db)));
-  const tip: GeometriTipi = ham.donel !== null ? 'donel' : ham.formlar.some((f) => f.form === 'levha' && f.neden === null) ? 'plaka' : 'prizmatik';
+  const tip = parcaTipi(ham);
   const cidarMm = ortalamaCidarMm(a.hacimMm3, a.alanMm2);
   const baglama = baglamaSayisi(tip, (oz ?? []).flatMap((o) => (o.eksen === null ? [] : [o.eksen])));
   const yogunluk = stok?.yogunluk ?? ISO_YOGUNLUK[iso];
@@ -784,4 +784,25 @@ export async function benzerMalzemeler(db: Db, malzemeNo: number, enCok: number)
   }
   adaylar.sort((x, y) => y.benzerlik - x.benzerlik || x.malzemeNo - y.malzemeNo);
   return { durum: 'tamam', kaynak: { revizyonId: m.revizyonId, olcu: imzaOlcusu(k) }, adaylar: adaylar.slice(0, enCok) };
+}
+
+// ---------------- Özellik özeti (4406, CAPP K2) ----------------
+
+// Ön rotaya operasyon önerisinin şekil girdisi. Model seçimi malzemeGeometrisi ile aynı (kapak, yoksa son yayına giren). "Tanıma yapıldı"
+// ozellikCevabi ile aynı kaynaktan (Risk k1): analiz bu dosyanın ve yüz özeti var. Tanıma yoksa ozellik null (0 adet değil), durum ayrı.
+export type OzellikOzetiDurumu = 'tamam' | 'model-yok' | 'analiz-bekliyor' | 'analiz-hatali' | 'ozellik-yok';
+export interface MalzemeOzellikOzeti { durum: OzellikOzetiDurumu; revizyonId: number | null; tip: GeometriTipi | null; ozellik: OzellikSayimi | null }
+
+export async function malzemeOzellikOzeti(db: Db, malzemeNo: number): Promise<MalzemeOzellikOzeti> {
+  const m = malzemeBasinaModel(await modeller(db)).get(malzemeNo);
+  if (m === undefined) return { durum: 'model-yok', revizyonId: null, tip: null, ozellik: null };
+  const a = await sorgular.analiz(db, m.revizyonId);
+  if (a === null || a.ozet !== m.ozet) {
+    const is = await sorgular.is(db, m.revizyonId);
+    return { durum: is?.durum === 'hata' ? 'analiz-hatali' : 'analiz-bekliyor', revizyonId: m.revizyonId, tip: null, ozellik: null };
+  }
+  const tip = parcaTipi(await hamCevabi(db, m, {}));
+  const oz = await ozellikCevabi(db, m);
+  if (oz.ozellikler === null || oz.gruplar === null) return { durum: 'ozellik-yok', revizyonId: m.revizyonId, tip, ozellik: null };
+  return { durum: 'tamam', revizyonId: m.revizyonId, tip, ozellik: ozellikSayimi(oz.ozellikler, oz.gruplar) };
 }

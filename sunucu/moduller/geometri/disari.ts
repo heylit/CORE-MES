@@ -20,3 +20,8 @@ export { modelDosyasi } from './servis.ts';
 // (proses) kendi okuma işlemini ister.
 export { benzerMalzemeler } from './servis.ts';
 export type { BenzerDurumu, BenzerMalzeme, BenzerMalzemeler, BenzerOlcu } from './servis.ts';
+// Özellikten operasyon önerisi (4406, CAPP K2): malzemenin seçili 3B modelinden parça tipi ve tanınan özelliklerin özeti. Tanıma yoksa
+// özet null ve durum nedenini söyler (0 adet sayılmaz). Yetki denetlemez; çağıran (proses) kendi okuma işlemini ister.
+export { malzemeOzellikOzeti } from './servis.ts';
+export type { MalzemeOzellikOzeti, OzellikOzetiDurumu } from './servis.ts';
+export type { GeometriTipi, OzellikSayimi, OzetDeligi } from './kurallar.ts';

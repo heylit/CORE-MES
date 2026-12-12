@@ -1829,3 +1829,33 @@ export function benzerlikNedenleri(kaynak: SekilImzasi, aday: SekilImzasi): stri
   }
   return n.slice(0, 4);
 }
+
+// ---- Özellik özeti (4406, CAPP K2) ----
+// Proses ön rotaya operasyon önerirken parçanın şeklini buradan okur. Yalnız tanınan özelliklerden sayılır; tanıma yapılmadıysa
+// (Risk k1) bu işlev çağrılmaz ve özet null kalır, "0 adet" uydurulmaz.
+
+// Parça tipi süre başlangıç katsayısıyla aynı ayrım (3363): dönel eksen varsa dönel; levha formu uygunsa plaka; değilse prizmatik.
+export function parcaTipi(ham: { donel: unknown; formlar: readonly { form: string; neden: unknown }[] }): GeometriTipi {
+  if (ham.donel !== null) return 'donel';
+  return ham.formlar.some((f) => f.form === 'levha' && f.neden === null) ? 'plaka' : 'prizmatik';
+}
+
+export interface OzetDeligi { capMm: number | null; derinlikMm: number | null; gecis: boolean | null; ldOrani: number | null; disAdayi: string | null; adet: number }
+export interface OzellikSayimi { delikler: OzetDeligi[]; icRadyusEnKucukMm: number | null; pahSayisi: number; havsaSayisi: number }
+
+// Delikler gruptan (aynı ölçü, aynı geçiş tek satır; ölçüsü bilinmeyen ölçü null kalır). İç radyüs yalnız içbükey köşeden; yoksa null.
+// Havşa sayısına kademe (havşa başı) da girer.
+export function ozellikSayimi(ozellikler: readonly GrupOzelligi[], gruplar: readonly OzellikGrubu[]): OzellikSayimi {
+  const sirayla = new Map(ozellikler.map((o) => [o.sira, o]));
+  const delikler = gruplar.flatMap((g): OzetDeligi[] => {
+    const t = g.tur === 'delik' ? sirayla.get(g.siralar[0] ?? 0) : undefined;
+    return t === undefined ? [] : [{ capMm: t.capMm, derinlikMm: t.derinlikMm, gecis: t.gecis, ldOrani: g.ldOrani, disAdayi: g.disAdayi, adet: g.adet }];
+  });
+  const icler = ozellikler.flatMap((o) => (o.tur === 'radyus' && o.ic === true && o.yaricapMm !== null ? [o.yaricapMm] : []));
+  return {
+    delikler,
+    icRadyusEnKucukMm: icler.length === 0 ? null : Math.min(...icler),
+    pahSayisi: ozellikler.filter((o) => o.tur === 'pah').length,
+    havsaSayisi: ozellikler.filter((o) => o.tur === 'havsa' || o.tur === 'kademe').length,
+  };
+}
