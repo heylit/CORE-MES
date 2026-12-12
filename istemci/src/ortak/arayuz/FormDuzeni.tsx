@@ -28,9 +28,12 @@ export function FormBolumu({ baslik, aciklama, araclar, no, children }: {
 
 export type FormGenisligi = 'kisa' | 'orta' | 'yarim' | 'tam';
 
-// 12 sütunlu ızgara: kısa (tarih, sayı) 3, orta 4, yarım 6, tam 12 sütun; 1023 px altında kısa/orta/yarım yarıya, 767 px altında hepsi tam.
-export function FormIzgara({ children }: { children: ReactNode }) {
-  return <div className="tc-fizgara">{children}</div>;
+// 12 sütunlu ızgara: kısa (tarih, sayı) 3, orta 4, yarım 6, tam 12 sütun. Etiket tek satırdır: aynı satırdaki kutular aynı hizada
+// başlar (4423). Ölçü ızgaranın kabından gelir (sayfa, yan pencere): 880 px altında iki sütun, 560 px altında tek sütun.
+// `esit`: kısa alanlar (sayı, seçim) geniş kapta tek satırda eşit genişlikte dizilir, sayıları ne olursa olsun alt satıra inmez;
+// hücre genişliği yok sayılır.
+export function FormIzgara({ esit = false, children }: { esit?: boolean; children: ReactNode }) {
+  return <div className="tc-fizgara-kap"><div className={esit ? 'tc-fizgara tc-fizgara-esit' : 'tc-fizgara'}>{children}</div></div>;
 }
 
 export function FormHucre({ genislik, children }: { genislik: FormGenisligi; children: ReactNode }) {

@@ -70,6 +70,7 @@ describe('4323 D1: sipariş kaleminde teslim takvimi', () => {
   it('takvim eklenir; toplam tutmazsa kayıt gitmez; tutunca satırlar gider, kalem termini boş gider ve kutu en geç günü gösterir', async () => {
     const yazmalar = sunucuKur(ayrinti(kalem()));
     ac('/siparisler/5/duzenle');
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     const blok = within(await screen.findByLabelText('Kalem 1 teslim takvimi'));
     fireEvent.click(blok.getByRole('button', { name: 'Teslim takvimi' }));
     const b = within(screen.getByLabelText('Kalem 1 teslim takvimi'));
@@ -89,6 +90,18 @@ describe('4323 D1: sipariş kaleminde teslim takvimi', () => {
     expect(yazmalar[0]?.govde).toMatchObject({ satirlar: [{ termin: null, teslimTakvimi: [{ adet: '30', termin: '2027-01-20' }, { adet: '60', termin: '2027-01-25' }] }] });
   });
 
+  it('4423: takvim toplamı tutmayınca kapalı kalem ayrıntısı açılır, hata görünür', async () => {
+    const yazmalar = sunucuKur(ayrinti(kalem({ teslimTakvimi: [{ id: 8, sira: 1, adet: '30.000', termin: '2027-01-10' }, { id: 9, sira: 2, adet: '50.000', termin: '2027-01-20' }] })));
+    ac('/siparisler/5/duzenle');
+    const dugme = await screen.findByRole('button', { name: /^Kalem 1 ayrıntı: teslim takvimi/ });
+    expect(dugme.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByLabelText('Kalem 1 teslim takvimi')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Teslim takviminin toplamı kalem miktarına eşit olmalı.')).toBeTruthy();
+    expect(screen.getByLabelText('Kalem 1 teslim takvimi')).toBeTruthy();
+    expect(yazmalar).toHaveLength(0);
+  });
+
   it('sipariş tarihinden önceki gün uyarılır ama kaydı durdurmaz', async () => {
     const yazmalar = sunucuKur(ayrinti(kalem({ teslimTakvimi: [{ id: 8, sira: 1, adet: '30.000', termin: '2026-11-20' }, { id: 9, sira: 2, adet: '60.000', termin: '2027-01-20' }] })));
     ac('/siparisler/5/duzenle');
@@ -101,6 +114,7 @@ describe('4323 D1: sipariş kaleminde teslim takvimi', () => {
   it('Risk d1: emre bağlı kalemde satırlar kimlikleriyle geri gider; adet kilitli, satır eklenmez, yalnız gün değişir', async () => {
     const yazmalar = sunucuKur(ayrinti(kalem({ emreBagli: true, teslimTakvimi: [{ id: 8, sira: 1, adet: '30.000', termin: '2027-01-10' }, { id: 9, sira: 2, adet: '60.000', termin: '2027-01-20' }] })));
     ac('/siparisler/5/duzenle');
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı: teslim takvimi/ }));
     const b = within(await screen.findByLabelText('Kalem 1 teslim takvimi'));
     expect((b.getByLabelText(/^Teslim 1 adet/) as HTMLInputElement).disabled).toBe(true);
     expect(b.queryByRole('button', { name: 'Satır ekle' })).toBeNull();

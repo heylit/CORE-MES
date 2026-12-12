@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { RfqGirisi } from './RfqGirisi.tsx';
+import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Rfq, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Sekmeler, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -43,6 +45,7 @@ const SUTUNLAR: Sutun<Rfq>[] = [
 export function RfqListesi() {
   const gezin = useNavigate();
   const yazabilir = useRfqYazar();
+  const yeni = useYeniForm(yazabilir);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: [...DURUMLAR] },
@@ -78,12 +81,15 @@ export function RfqListesi() {
   });
 
   return (
-    <section className="tc-sp">
+    <YeniFormDuzeni
+      acik={yeni.acik}
+      form={() => <RfqGirisi rfq={null} kapat={yeni.kapat} />}
+      liste={(
       <Kart
         baslik="Satış RFQ"
         sag={(
           <span className="tc-sp-islemler">
-            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { void gezin('/siparisler/rfq/yeni'); }}>Yeni RFQ</Dugme>}
+            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni RFQ</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void rfqler.refetch(); }} yukleniyor={rfqler.isFetching} />
           </span>
         )}
@@ -116,6 +122,7 @@ export function RfqListesi() {
           />
         )}
       </Kart>
-    </section>
+      )}
+    />
   );
 }

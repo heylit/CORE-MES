@@ -1,0 +1,42 @@
+/* 4423: kalem tablosu. Satır esnek kutudur; başlık ve satır aynı ağırlıkları taşır, sütunlar alt alta hizalanır. */
+.tc-kt { container: tc-kt / inline-size; display: grid; gap: 0; min-width: 0; }
+.tc-kt-liste { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.tc-kt-kalem { display: grid; gap: var(--b-2); padding: var(--b-2) 0; border-bottom: var(--cizgi-ince) solid var(--edge); min-width: 0; }
+.tc-kt-satir { display: flex; align-items: flex-start; gap: var(--b-2); min-width: 0; }
+.tc-kt-hucre { min-width: 0; }
+.tc-kt-no { flex: 0 0 var(--b-5); min-height: var(--alan-boy); display: flex; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tc-kt-dar { flex: 1 1 0; }
+.tc-kt-kisa { flex: 2 1 0; }
+.tc-kt-orta { flex: 3 1 0; }
+.tc-kt-genis { flex: 5 1 0; }
+.tc-kt-sag { text-align: end; justify-content: flex-end; }
+.tc-kt-eylem { flex: 0 0 calc(var(--dugme-boy) * 2 + var(--b-1)); display: flex; justify-content: flex-end; gap: var(--b-1); }
+.tc-kt-eylem .tc-dugme { inline-size: var(--dugme-boy); min-inline-size: 0; padding-inline: 0; justify-content: center; }
+/* Metin hücresi (tutar, birim) kutuyla aynı yükseklikte ortalanır. */
+.tc-kt-satir > .tc-kt-hucre:not(:has(.tc-alan)) { min-height: var(--alan-boy); display: flex; align-items: center; }
+.tc-kt-baslik { padding-bottom: var(--b-1); border-bottom: var(--cizgi-ince) solid var(--edge); color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; }
+.tc-kt-baslik > .tc-kt-hucre { min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Satırda sütun başlığı etiketin yerini tutar; etiket ekran okuyucuya kalır (karta dönünce de). */
+.tc-kt-kalem > .tc-kt-satir .tc-alan-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tc-kt-ayrinti { margin-inline-start: calc(var(--b-5) + var(--b-3)); padding: var(--b-3); border-radius: var(--yari-2); background: var(--panel2); min-width: 0; }
+.tc-kt-bos { color: var(--muted); padding: var(--b-3) 0; }
+.tc-kt-ekle { padding-top: var(--b-3); }
+/* Tablo düzeninde geniş hücrenin (kart, tanım) yardım metni satırı iki katına çıkarmasın; hata yine görünür. */
+.tc-kt-kalem > .tc-kt-satir > .tc-kt-genis .tc-alan:not(.tc-alan-hatali) > .tc-alan-alt { display: none; }
+
+/* Dar kap: kalem iki sütunlu kart; geniş hücre ve ayrıntı tam satır, etiketler görünür, başlık satırı yok. */
+@container tc-kt (max-width: 719px) {
+  .tc-kt-kalem { padding: var(--b-3) 0; }
+  .tc-kt-satir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-2) var(--b-3); }
+  .tc-kt-no { grid-column: 1; grid-row: 1; min-height: 0; font-weight: 700; color: var(--ink); }
+  .tc-kt-eylem { grid-column: 2; grid-row: 1; }
+  .tc-kt-genis { grid-column: 1 / -1; }
+  .tc-kt-kalem > .tc-kt-satir > .tc-kt-hucre[data-baslik]::before {
+    content: attr(data-baslik); display: block; margin-bottom: var(--b-1);
+    font-size: var(--yazi-s); font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tc-kt-kalem > .tc-kt-satir > .tc-kt-genis .tc-alan:not(.tc-alan-hatali) > .tc-alan-alt { display: block; }
+  .tc-kt-satir > .tc-kt-hucre:not(:has(.tc-alan)) { min-height: 0; display: block; }
+  .tc-kt-ayrinti { margin-inline-start: 0; }
+  .tc-kt-satir.tc-kt-baslik { display: none; }
+}

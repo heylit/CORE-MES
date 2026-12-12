@@ -10,6 +10,9 @@ export const takvimAnahtari = (): number => ++takvimSayaci;
 
 const gecerliSatirlar = (l: readonly TakvimDegeri[]) => l.filter((t) => t.termin !== '' && t.adet.trim() !== '' && !belirsizSayi(t.adet))
   .map((t) => ({ adet: sayiGirdisi(t.adet), termin: t.termin }));
+// 4423: uyarılı takvim (sipariş tarihinden önceki gün) kalem ayrıntısını açık getirir.
+export const takvimdeErkenGun = (siparisTarihi: string, l: readonly TakvimDegeri[]): boolean =>
+  siparistenOnceSatirlar(siparisTarihi, l.map((t) => ({ adet: '1', termin: t.termin === '' ? siparisTarihi : t.termin }))).length > 0;
 export const takvimKalemTermini = (l: readonly TakvimDegeri[]): string | null => takvimTermini(gecerliSatirlar(l));
 
 interface Ozellikler {

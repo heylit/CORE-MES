@@ -65,7 +65,10 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   await expect(page.getByRole('tablist', { name: 'RFQ durumu' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'liste yatay taşma').toBeLessThanOrEqual(0);
 
-  await ac('/siparisler/rfq/yeni');
+  // 4423: Yeni RFQ listenin sayfasında açılır.
+  await page.getByRole('button', { name: 'Yeni RFQ' }).click();
+  await expect(page).toHaveURL(/\/siparisler\/rfq\?yeni=1$/);
+  await expect(page.getByRole('region', { name: 'Yeni satış RFQ' })).toBeVisible();
   const form = page.getByRole('form', { name: 'RFQ' });
   await expect(form.getByLabel(/^Konu/)).toBeVisible();
   await expect(form.getByLabel(/^Müşteri RFQ no/)).toBeVisible();
