@@ -1,6 +1,6 @@
 /* 4418: EkoTiger yerleşimli formlar (Teklif Talep Formu, Satınalma Sipariş Emri). Kağıt belgedir: renkler baskı içindir, ekran teması
    uygulanmaz. Kağıt A4 genişliğinde kalır; pencerede kagidiOlcekle küçültür, baskıda ölçek 1'dir. */
-.sa-belge-uyari{ margin:0; padding:var(--b-2) var(--b-3); }
+.sa-belge-uyari{ margin:0 0 var(--b-3); padding:var(--b-3) var(--b-5); }
 .sa-belge-kutu{ background:var(--panel2); padding:var(--b-3); overflow:auto; border-radius:var(--yari-2); }
 .sa-kok .doc.doc-ekf{ background:white; color:black; width:794px; max-width:none; margin:0 auto; padding:var(--b-6); font-size:var(--yazi-s); line-height:1.4; zoom:var(--sa-kagit-olcek, 1); }
 .sa-kok .doc-ekf table{ border-collapse:collapse; width:100%; }
