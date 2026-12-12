@@ -196,6 +196,8 @@ export const siparisLogoSemasi = z.object({
   bekletmeIstegi: z.enum(['beklet', 'serbest']).nullable(),
   bekletmeDurumu: z.enum(LOGO_DURUMLARI).nullable(),
   bekletmeHata: z.string().nullable(),
+  // 4419: Logo'dan alınan sipariş; CORE Logo'ya yazmaz, satır, miktar ve fiyat Logo'da değişir (Madde 1 a).
+  logodanAlindi: z.boolean(),
 });
 // 3574-2a: sipariş değişikliği geçmişi (değişiklik öğesi ve satırı).
 export const SIPARIS_DEGISIKLIGI_ALANLARI = ['miktar', 'birim', 'birimFiyat', 'termin', 'not', 'iptal', 'vadeGun', 'kdvOrani', 'teslimYeri', 'tedarikciNotu', 'icNot'] as const;

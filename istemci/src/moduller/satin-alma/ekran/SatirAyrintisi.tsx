@@ -59,6 +59,7 @@ export function SiparisKalemleri({ talepId, anahtar }: { talepId: string; anahta
   ];
   return (
     <div className="sa-ekran-ayrinti">
+      {o.logo?.logodanAlindi && <p className="sa-ekran-not" role="note">{`Bu sipariş Logo'dan alındı (Logo kayıt ${o.logo.kayitNo ?? '—'}). Satır, miktar, fiyat, iptal ve kapatma Logo'da yapılır; CORE Logo'ya yazmaz. Termin, not ve mal kabul burada.`}</p>}
       <Tablo etiket={`${o.orderNo || r.no} kalemleri`} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.it.id} bosMesaj="Kalem yok." />
     </div>
   );

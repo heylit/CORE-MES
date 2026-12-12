@@ -47,6 +47,7 @@ function logoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
   if (l.bekletmeDurumu === 'hata') return ['hata', l.bekletmeIstegi === 'beklet' ? 'Bekletme hatası' : 'Serbest bırakma hatası', l.bekletmeHata ?? ''];
   if (l.bekletmeIstegi === 'beklet' && l.bekletmeDurumu === 'gonderildi') return ['uyari', "Logo'da bekletiliyor", l.kayitNo ?? ''];
   // 3344: temel üç durum ortak Logo rozetinin ad ve tonuyla (öteki belgelerle aynı görünür).
+  if (l.logodanAlindi) return ['bilgi', "Logo'dan alındı", l.kayitNo ?? ''];
   if (l.durum === 'gonderildi') return [LOGO_DURUM_TONU.logoda, LOGO_DURUM_ADI.logoda, l.kayitNo ?? ''];
   if (l.durum === 'hata') return [LOGO_DURUM_TONU.durdu, LOGO_DURUM_ADI.durdu, l.hata ?? ''];
   return [LOGO_DURUM_TONU.sirada, LOGO_DURUM_ADI.sirada, ''];

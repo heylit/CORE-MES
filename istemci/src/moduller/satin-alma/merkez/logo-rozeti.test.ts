@@ -4,7 +4,7 @@ import type { SiparisLogo } from '#paylasilan/sozlesme/satin-alma.ts';
 import './store.ts';
 import { BEKLETME_IPUCU, bekletmePenceresiSiparisleri, logoBekletDugmeleri, logoBekletilebilir, logoRozeti } from './views.ts';
 
-const logo = (ek: Partial<SiparisLogo>): SiparisLogo => ({ durum: 'bekliyor', kayitNo: null, hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, ...ek });
+const logo = (ek: Partial<SiparisLogo>): SiparisLogo => ({ durum: 'bekliyor', kayitNo: null, hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false, ...ek });
 const oku = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; const f = d.querySelector('.flag'); return f && [f.className, f.textContent, f.getAttribute('title')]; };
 
 describe('Sipariş Logo rozeti (#205)', () => {

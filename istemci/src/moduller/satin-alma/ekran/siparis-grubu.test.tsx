@@ -20,7 +20,7 @@ const teklif = (id: string, supplierId: string, kalem: string, currency: Quote['
   deliveryTerm: '', deliveryIncluded: true, leadDays: 10, payDays: 30, advancePct: 0, warrantyMonths: null, compliant: true, note: '',
 });
 const gonderilmis = { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null,
-  bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null } satisfies SiparisLogo;
+  bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false } satisfies SiparisLogo;
 function siparisli(id: string, no: string, siparisId: number, firma: string, ek: { para?: Quote['currency']; proje?: number | null; grup?: { id: string; no: string; logo?: SiparisGrubuLogosu | null }; logo?: SiparisLogo } = {}): PurchaseRequest {
   return {
     id, no: `ST-${id}`, title: `ORN talep ${id}`, department: '', requester: '', priority: 'normal', needDate: '2026-12-15', notes: '', status: 'ordered', projeId: ek.proje ?? null,
