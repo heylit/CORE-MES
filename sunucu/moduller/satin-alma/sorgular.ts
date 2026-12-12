@@ -27,6 +27,9 @@ export async function talepNoVarMi(db: Db, no: string): Promise<boolean> {
 export async function siparisNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM satin_alma_siparis WHERE no = $1', [no])) !== null;
 }
+export async function rfqNoVarMi(db: Db, no: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM satin_alma_talep WHERE rfq_no = $1', [no])) !== null;
+}
 
 // ---- Okuma: ana satırlar ve alt tablolar ayrı sorgularla, istemcinin bütününe burada değil serviste dizilir.
 export interface TalepSatiri {
@@ -35,12 +38,13 @@ export interface TalepSatiri {
   agirlikMaliyet: number | null; agirlikTermin: number | null; agirlikTedarikci: number | null; agirlikGaranti: number | null;
   teslimYontemi: 'firma_getirir' | 'biz_alacagiz' | null; uretimEmriId: number | null; surum: number; olusturma: string; guncelleme: string;
   birlesenTalepId: string | null; projeId: number | null; idariTalepId: number | null; guncellenenTalepId: string | null; ayrildigiTalepId: string | null;
+  rfqNo: string | null;
 }
 const TALEP = `id, no, baslik, birim, talep_eden_kisi_id AS "talepEdenKisiId", acan_kisi_id AS "acanKisiId", oncelik,
   ihtiyac_tarihi AS "ihtiyacTarihi", notlar, durum, iptal_nedeni AS "iptalNedeni", agirlik_maliyet AS "agirlikMaliyet",
   agirlik_termin AS "agirlikTermin", agirlik_tedarikci AS "agirlikTedarikci", agirlik_garanti AS "agirlikGaranti", teslim_yontemi AS "teslimYontemi", uretim_emri_id AS "uretimEmriId", surum,
   ${ISO('olusturma')} AS olusturma, ${ISO('guncelleme')} AS guncelleme, birlesen_talep_id AS "birlesenTalepId",
-  proje_id AS "projeId", idari_talep_id AS "idariTalepId", guncellenen_talep_id AS "guncellenenTalepId", ayrildigi_talep_id AS "ayrildigiTalepId"`;
+  proje_id AS "projeId", idari_talep_id AS "idariTalepId", guncellenen_talep_id AS "guncellenenTalepId", ayrildigi_talep_id AS "ayrildigiTalepId", rfq_no AS "rfqNo"`;
 
 // kisiId verilirse yalnız o kişinin açtığı ya da adına açılan talepler.
 export function talepSatirlariOku(db: Db, kisiId: number | null, id: string | null = null): Promise<TalepSatiri[]> {
@@ -360,7 +364,7 @@ export function talepSil(db: Db, id: string, surum: number): Promise<{ id: strin
   return db.tek<{ id: string }>('DELETE FROM satin_alma_talep WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
 }
 
-export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () => Promise<string>): Promise<void> {
+export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () => Promise<string>, yeniRfqNo: () => Promise<string>): Promise<void> {
   const id = t.id;
   const kalemIdleri = t.kalemler.map((k) => k.id);
   const teklifIdleri = t.teklifler.map((k) => k.id);
@@ -383,6 +387,11 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
   await db.sorgu('DELETE FROM satin_alma_teklif_istegi WHERE talep_id = $1', [id]);
   await db.sorgu('INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih) SELECT $1, * FROM unnest($2::int[], $3::date[], $4::date[])',
     [id, t.teklifIstekleri.map((r) => r.firmaId), t.teklifIstekleri.map((r) => r.gonderim), t.teklifIstekleri.map((r) => r.sonTarih)]);
+  // 4414 (B1): teklif isteği yalnız buradan yazılır; RFQ numarası ilk istekte bir kez verilir, istek silinse de durum geri dönse de kalır.
+  // Talep satırı bu işlemde sürüm denetimiyle kilitlidir: eşzamanlı ikinci ilk istek sürüm çatışmasıyla düşer, iki numara verilmez.
+  if (t.teklifIstekleri.length > 0 && (await db.tek('SELECT 1 FROM satin_alma_talep WHERE id = $1 AND rfq_no IS NULL', [id])) !== null) {
+    await db.sorgu('UPDATE satin_alma_talep SET rfq_no = $2 WHERE id = $1 AND rfq_no IS NULL', [id, await yeniRfqNo()]);
+  }
   await db.sorgu('DELETE FROM satin_alma_teklif WHERE talep_id = $1 AND NOT (id = ANY($2::uuid[]))', [id, teklifIdleri]);
   for (const [sira, q] of t.teklifler.entries()) {
     // SAT-13: pazarlık izi sunucunundur; istemcinin ilk toplam ve revizyonu yok sayılır.
@@ -1197,6 +1206,30 @@ export function isEmriFasonTutarlari(db: Db, isEmriIdler: readonly number[]): Pr
       GROUP BY s.is_emri_id, q.para_birimi
       ORDER BY s.is_emri_id, q.para_birimi`,
     [isEmriIdler],
+  );
+}
+
+// 4414 (B4): kalemin gelen toplamı için sipariş satırları: kendi birimi, alternatif kartı olup olmadığı ve net teslimi (teslim yoksa boş).
+export interface GelenSatiri { talepId: string; kalemId: string; birim: string; alternatif: boolean; gelen: string | null }
+export function gelenSatirlari(db: Db, talepIdleri: readonly string[]): Promise<GelenSatiri[]> {
+  if (talepIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<GelenSatiri>(
+    `SELECT s.talep_id AS "talepId", s.kalem_id AS "kalemId", s.birim, s.alternatif_malzeme_no IS NOT NULL AS alternatif,
+            (SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id)::text AS gelen
+       FROM satin_alma_siparis_satiri s WHERE s.talep_id = ANY($1::uuid[]) ORDER BY s.talep_id, s.id`,
+    [talepIdleri],
+  );
+}
+// 4414 (C1): talep sürecinde fiyat görene teklif toplamı ve sipariş tutarı (KDV hariç, satır ve teklif iskontolu; masraf ayrı değil).
+export function surecTutarlari(db: Db, talepId: string): Promise<{ teklifId: string; toplam: string | null; siparisTutari: string | null }[]> {
+  return db.sorgu(
+    `SELECT q.id AS "teklifId", round(satin_alma_teklif_toplami(q.talep_id, q.id), 2)::text AS toplam,
+            (SELECT round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)
+               FROM satin_alma_siparis_satiri s
+               JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
+              WHERE s.talep_id = q.talep_id AND s.teklif_id = q.id)::text AS "siparisTutari"
+       FROM satin_alma_teklif q WHERE q.talep_id = $1 ORDER BY q.sira`,
+    [talepId],
   );
 }
 

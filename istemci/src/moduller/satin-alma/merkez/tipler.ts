@@ -286,6 +286,8 @@ export interface PurchaseRequest {
   no: string;
   /** 3571: talebin çizim sayısı (ilk tabloda ataç); yalnız okunur. */
   cizimSayisi?: number;
+  /** 4414 (B1): talebin RFQ numarası; ilk teklif isteğinde bir kez verilir; yoksa numarasız. */
+  rfqNo?: string | null;
   title: string;
   department: string;
   requester: string;

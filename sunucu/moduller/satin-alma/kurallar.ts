@@ -6,7 +6,7 @@ import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -1341,7 +1341,7 @@ export function fasonTerminUyumu(gecmis: readonly FasonGecmisiSatiri[]): FasonTe
 
 // 898 a: kalemin bağları (uygulanan parça ve fason adım) ayrı okunur; tam talep görünümüne girmez. Bağı olmayan kalemde ikisi de null.
 // kendi: 3462 a kalemin talepten farklı termini ve emri (yalnız farklı olanda gelir).
-export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null } }
+export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean }
 // 3121: kalemin kartından kalite, durum, işlem ve ölçü; kartsız kalemde null.
 // 3133: kalem satırında kartın dört sütunu (kalite, durum, işlem, ölçü), açıklaması ve kart föyündeki ayrıntı listesi.
 export interface KalemOzelligi {
@@ -1406,6 +1406,7 @@ export function talebim(
   t: TalepCikisi, baglar: ReadonlyMap<string, KalemBagi> = new Map(), karsiliklar: ReadonlyMap<string, BirimKarsiligi> = new Map(),
   ozellikler: ReadonlyMap<string, KalemOzelligi> = new Map(), kabuller: ReadonlyMap<string, KalemKabulu> = new Map(),
   sartli: ReadonlyMap<string, SartliAlternatif[]> = new Map(), siparisTerminleri: ReadonlyMap<string, { gun: string; pay: number }> = new Map(),
+  gelenler: ReadonlyMap<string, string | null> = new Map(),
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   return {
@@ -1416,9 +1417,119 @@ export function talebim(
     ...(t.guncellemeGrubu === undefined ? {} : { guncellemeGrubu: t.guncellemeGrubu }),
     kaynak: t.kalemler.some((k) => bag(k.id).fasonAdim !== null) ? 'fason' : 'elle',
     kalemler: t.kalemler.map((k) => ({ id: k.id, aciklama: k.ozellik, ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.katalogId === null,
-      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
+      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(sartli.has(k.id) ? { sartliAlternatifler: sartli.get(k.id)! } : {}) })),
   };
+}
+
+// 4414 (C3, T28): talep sebebi. Sıra: fason adım > satış siparişi satırı bağı > üretim emri (talebin ya da kalemin) > serbest ("elle").
+// Plan ihtiyacından açılan talep kayıtta iz bırakmaz; "plan" yalnız ön talep satırındadır.
+export function talepSebebi(t: { uretimEmriId: number | null; kalemler: readonly { id: string }[] }, bag: (kalemId: string) => KalemBagi | undefined): TalepSebebi {
+  const baglar = t.kalemler.map((k) => bag(k.id));
+  if (baglar.some((b) => b?.fasonAdim != null)) return 'fason';
+  if (baglar.some((b) => b?.satis === true)) return 'siparis';
+  if (t.uretimEmriId !== null || baglar.some((b) => b?.kendi?.uretimEmriId != null)) return 'emir';
+  return 'elle';
+}
+
+// 4414 (C1): teklif sayıları; firma adı taşımaz. Sorulan: teklif isteği gönderilen ve elle teklifi girilen firmalar (aynı firma bir kez);
+// siparişte açılan firmanın kaydı (kaynak 'siparis', 3574-1 R2) sayılmaz. Teklif istenmemiş ve teklifsiz talepte null.
+type OzetTeklifi = { firmaId: number | null; tedarikciAdi: string; kaynak?: string | undefined; fiyatlar: readonly unknown[] };
+const firmaAnahtari = (q: Pick<OzetTeklifi, 'firmaId' | 'tedarikciAdi'>): string =>
+  (q.firmaId === null ? `ad:${q.tedarikciAdi.trim().toLocaleLowerCase('tr')}` : `firma:${q.firmaId}`);
+export function teklifOzeti(t: { teklifIstekleri: readonly { firmaId: number }[]; teklifler: readonly OzetTeklifi[] }): { soruldu: number; fiyatVeren: number } | null {
+  const sorulan = new Set(t.teklifIstekleri.map((r) => `firma:${r.firmaId}`));
+  const veren = new Set<string>();
+  for (const q of t.teklifler) {
+    if (q.kaynak === 'siparis') continue;
+    sorulan.add(firmaAnahtari(q));
+    if (q.fiyatlar.length > 0) veren.add(firmaAnahtari(q));
+  }
+  return sorulan.size === 0 ? null : { soruldu: sorulan.size, fiyatVeren: veren.size };
+}
+
+// 4414 (B4, Risk k6): kalemin gelen toplamı. Yalnız kalem biriminde ve alternatif kartsız sipariş satırları toplanır; farklı birimli ya da
+// alternatif kartlı satır varsa kalemde toplam yoktur (null; satır kendi biriminde Siparişler'de görünür). Hiç teslim yoksa null.
+export function kalemGeleni(birim: string, satirlar: readonly { birim: string; alternatif: boolean; gelen: string | null }[]): string | null {
+  if (satirlar.length === 0 || satirlar.some((r) => r.alternatif || r.birim !== birim)) return null;
+  const gelen = satirlar.flatMap((r) => (r.gelen === null ? [] : [r.gelen]));
+  return gelen.length === 0 ? null : ondalikTopla(gelen);
+}
+// Kalan sipariş miktarından gelen düşülerek bulunur ve sıfırın altına inmez (fazla teslimde 0).
+export function kalanMiktar(miktar: string, gelen: string | null): string {
+  if (gelen === null) return miktar;
+  return ondalikKiyas(gelen, miktar) >= 0 ? '0' : ondalikTopla([miktar, `-${gelen.replace(/^-/, '')}`]);
+}
+
+// 4414 (6, 6a): başkasının talebi listede ve süreçte izin listesinden kurulur; tam talepten ya da talep eden görünümünden yayılmaz.
+// Gelen alanlar: numara, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
+// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu. Açıklama, sürüm, şartlı alternatif ve izin notu,
+// kart ayrıntısı, kabul, uygulanan parça ve fason adımı gelmez.
+export function herkesGorunumu(b: Talebim): Talebim {
+  return {
+    id: b.id, no: b.no, baslik: b.baslik, durum: b.durum, ihtiyacTarihi: b.ihtiyacTarihi, olusturma: b.olusturma, uretimEmriNo: b.uretimEmriNo,
+    kaynak: b.kaynak, ...(b.sebep === undefined ? {} : { sebep: b.sebep }),
+    birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
+    talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
+    teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
+    rfqNo: b.rfqNo ?? null, siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
+    kalemler: b.kalemler.map((k) => ({
+      ...(k.id === undefined ? {} : { id: k.id }), ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.kartBekliyor, uygulanan: null, fasonAdim: null,
+      ihtiyacTarihi: k.ihtiyacTarihi ?? null, uretimEmriNo: k.uretimEmriNo ?? null, siparisTermini: k.siparisTermini ?? null, gelenMiktar: k.gelenMiktar ?? null,
+      ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
+    })),
+  };
+}
+
+// 4414 (6): talep sürecinde hangi alan kime açılır. Liste ve süreç aynı kuraldan okur.
+// Firma adı, seçim ve tedarikçi satın almayı okuyana (tamGorurMu) ve fiyat görene (fiyat firmasız okunamaz); talebin sahibi kendi talebinde
+// seçilen tedarikçiyi görür (SAT-53 b). Fiyat, tutar, onay notu, iptal nedeni ve serbest not yalnız fiyat görende; sahibi kendi yazdığını görür.
+export interface SurecIzni { satinAlma: boolean; firma: boolean; tedarikci: boolean; fiyat: boolean; not: boolean }
+export function surecIzni(islemler: readonly string[], benim: boolean): SurecIzni {
+  const fiyat = fiyatGorurMu(islemler);
+  const firma = tamGorurMu(islemler) || fiyat;
+  return { satinAlma: tamGorurMu(islemler), firma, tedarikci: firma || benim, fiyat, not: fiyat };
+}
+
+// 4414 (C1 Geçmiş): olaylar kayıttan türetilir ve zamana göre sıralanır. Teklif olayları firma adı taşımaz ("N firmaya", "N firmadan").
+// Onay notu, iptal nedeni ve serbest hareket metni yalnız izinde not açıksa ya da metni kişinin kendisi yazdıysa gelir; değilse olay metinsiz.
+export interface OlayKaynagi {
+  olusturma: string; talepEdenAdi: string | null; durum: string; iptalNedeni: string; acanKisiId: number; talepEdenKisiId: number | null;
+  teklifIstekleri: readonly { firmaId: number; gonderim: string }[];
+  teklifler: readonly (OzetTeklifi & { teklifTarihi: string })[];
+  karar: { kararTarihi?: string | null; kararVerenAdi: string | null; siparisler: readonly { no: string | null; siparisTarihi?: string | null; satirlar: readonly { sonTeslimTarihi: string | null }[] }[] } | null;
+  onaylar: readonly { zaman: string; kisiAdi: string | null; sonuc: 'onay' | 'ret'; notlar: string; kisiId: number | null }[];
+  hareketler: readonly { zaman: string; kisiId: number | null; kisiAdi: string | null; metin: string }[];
+}
+const IPTAL_GERI_ONEKI = 'İptal geri alındı';
+export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisiId: number): TalepSureci['gecmis'] {
+  const olaylar: TalepSureci['gecmis'] = [{ zaman: t.olusturma, olay: 'acildi', kisiAdi: t.talepEdenAdi, ayrinti: null }];
+  const gunlere = (l: readonly string[]) => [...l.reduce((m, g) => m.set(g, (m.get(g) ?? 0) + 1), new Map<string, number>())];
+  for (const [gun, n] of gunlere(t.teklifIstekleri.map((r) => r.gonderim))) olaylar.push({ zaman: gun, olay: 'teklif_istendi', kisiAdi: null, ayrinti: `${n} firmaya` });
+  const fiyatli = t.teklifler.filter((q) => q.kaynak !== 'siparis' && q.fiyatlar.length > 0);
+  for (const [gun, n] of gunlere(fiyatli.map((q) => q.teklifTarihi))) olaylar.push({ zaman: gun, olay: 'fiyat_geldi', kisiAdi: null, ayrinti: `${n} firmadan` });
+  if (t.karar?.kararTarihi) olaylar.push({ zaman: t.karar.kararTarihi, olay: 'onaya_gitti', kisiAdi: t.karar.kararVerenAdi, ayrinti: null });
+  for (const o of t.onaylar) {
+    const notu = o.notlar.trim() !== '' && (izin.not || o.kisiId === kisiId) ? o.notlar : null;
+    olaylar.push({ zaman: o.zaman, olay: o.sonuc === 'onay' ? 'onaylandi' : 'reddedildi', kisiAdi: o.kisiAdi, ayrinti: notu });
+  }
+  for (const sip of t.karar?.siparisler ?? []) {
+    if (sip.siparisTarihi) olaylar.push({ zaman: sip.siparisTarihi, olay: 'siparis_verildi', kisiAdi: null, ayrinti: sip.no });
+    for (const gun of new Set(sip.satirlar.flatMap((r) => (r.sonTeslimTarihi === null ? [] : [r.sonTeslimTarihi])))) {
+      olaylar.push({ zaman: gun, olay: 'mal_kabul', kisiAdi: null, ayrinti: sip.no });
+    }
+  }
+  for (const h of t.hareketler) {
+    const goren = izin.not || h.kisiId === kisiId;
+    const olay = h.metin.startsWith(IPTAL_GERI_ONEKI) ? 'iptal_geri' as const : 'not' as const;
+    olaylar.push({ zaman: h.zaman, olay, kisiAdi: h.kisiAdi, ayrinti: goren ? h.metin : null });
+  }
+  if (t.durum === 'iptal') {
+    const sahibi = kisiId === t.acanKisiId || kisiId === t.talepEdenKisiId;
+    const son = t.hareketler.at(-1)?.zaman ?? t.olusturma;
+    olaylar.push({ zaman: son, olay: 'iptal', kisiAdi: null, ayrinti: (izin.not || sahibi) && t.iptalNedeni !== '' ? t.iptalNedeni : null });
+  }
+  return olaylar.map((o, i) => ({ o, i })).sort((a, b) => (a.o.zaman < b.o.zaman ? -1 : a.o.zaman > b.o.zaman ? 1 : a.i - b.i)).map(({ o }) => o);
 }
 
 // SAT-79 (2871-1 a): talep eden kendi talebini yalnız teklif istenmeden önce (taslak) düzenler; birleştirilmiş kaynak talep düzenlenmez

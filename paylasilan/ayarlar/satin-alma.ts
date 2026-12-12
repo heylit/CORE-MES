@@ -44,6 +44,11 @@ export const SATIN_ALMA_AYARLARI = {
     modul: 'satin-alma', tur: 'numara', varsayilan: 'SP-{YYYY}-{SAYAC:3}', alanlar: [], baslik: 'Satın alma siparişi numarası',
     aciklama: NUMARA_ACIKLAMASI,
   },
+  // 4414 (B1): talebin ilk teklif isteğinde bir kez verilir; Talepler'de ayrı sütun.
+  'satin-alma.rfq-no': {
+    modul: 'satin-alma', tur: 'numara', varsayilan: 'RFQ-{YYYY}-{SAYAC:3}', alanlar: [], baslik: 'Teklif isteği (RFQ) numarası',
+    aciklama: NUMARA_ACIKLAMASI,
+  },
   // 2455-3 a, 2455-13 a: kg fiyatı listesinin izlenmesi. Eskime günü onuncu hatırlatmayı da açar (ayrı gün ayarı yok).
   'satin-alma.kg-fiyati-eskime-gun': {
     modul: 'satin-alma', tur: 'sayi', varsayilan: 30, enAz: 1, enCok: 365, ondalik: 0, baslik: 'Kg fiyatı eskime süresi (gün)',
