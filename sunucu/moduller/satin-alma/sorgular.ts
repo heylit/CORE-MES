@@ -539,7 +539,9 @@ export async function siparisKalemiYaz(db: Db, talepId: string, kalemId: string,
   await db.sorgu('UPDATE satin_alma_talep_kalemi SET miktar = $3, birim = $4 WHERE talep_id = $1 AND id = $2', [talepId, kalemId, miktar, birim]);
   await db.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = $3, birim = $4 WHERE talep_id = $1 AND kalem_id = $2', [talepId, kalemId, miktar, birim]);
 }
-// 4419 Madde 1 a (açıldığı taraf ana): Logo'dan alınan sipariş hiçbir kuyrukla Logo'ya yazılmaz; her Logo yazma işareti ve okuması bu koşulu taşır.
+// 4419 Madde 1 a (açıldığı taraf ana): Logo'dan alınan sipariş hiçbir kuyrukla Logo'ya yazılmaz; Logo kaydı olan siparişe bakan her Logo yazma
+// işareti ve okuması bu koşulu taşır. Yalnız kayıt numarasız (gönderilmemiş) siparişe bakan yerde gerekmez: alınan siparişin kaydı hep vardır
+// (kısıt satin_alma_siparis_logodan_alindi_logo ve satin_alma_siparis_logo_butun).
 const LOGOYA_YAZILIR = (p: string): string => `NOT ${p}logodan_alindi`;
 // ---- Logo (#205 karar 1). Sipariş verilince siparişler Logo kuyruğuna girer; kayıtsız tedarikçinin siparişi gönderilemez, hata olarak
 // görünür. Bağlantıdan önce verilmiş sipariş kuyruğa girmez (durum boş kalır).
@@ -547,7 +549,7 @@ export async function siparisleriLogoyaIsaretle(db: Db, talepId: string, kayitsi
   await db.sorgu(
     `UPDATE satin_alma_siparis p SET logo_gonderim_durumu = CASE WHEN q.firma_id IS NULL THEN 'hata' ELSE 'bekliyor' END,
        logo_hata = CASE WHEN q.firma_id IS NULL THEN $2 END, logo_gonderim_zamani = CASE WHEN q.firma_id IS NULL THEN now() END
-       FROM satin_alma_teklif q WHERE q.talep_id = p.talep_id AND q.id = p.teklif_id AND p.talep_id = $1 AND p.logo_gonderim_durumu IS NULL AND ${LOGOYA_YAZILIR('p.')}`,
+       FROM satin_alma_teklif q WHERE q.talep_id = p.talep_id AND q.id = p.teklif_id AND p.talep_id = $1 AND p.logo_gonderim_durumu IS NULL`,
     [talepId, kayitsizIletisi],
   );
 }
@@ -566,7 +568,7 @@ export async function siparisIptaliniLogoyaIsaretle(db: Db, talepId: string): Pr
       logo_kapatma_durumu = CASE WHEN logo_kapatma_durumu = 'gonderildi' THEN 'gonderildi' END, logo_kapatma_hata = NULL, ${BEKLEYEN_BEKLETME_DUSER}
     WHERE talep_id = $1 AND logo_kayit_no IS NOT NULL AND logo_iptal_durumu IS NULL AND ${LOGOYA_YAZILIR('')}`, [talepId]);
   await db.sorgu(`UPDATE satin_alma_siparis SET logo_gonderim_durumu = NULL, logo_hata = NULL, logo_gonderim_zamani = NULL
-    WHERE talep_id = $1 AND logo_kayit_no IS NULL AND ${LOGOYA_YAZILIR('')}`, [talepId]);
+    WHERE talep_id = $1 AND logo_kayit_no IS NULL`, [talepId]);
 }
 export interface LogoSiparisSatiri {
   id: number; no: string; tarih: string; firmaId: number; paraBirimi: string; kur: string | null; iskontoYuzdesi: string; termin: string | null;
@@ -2971,7 +2973,7 @@ export async function grupUyeKarsilamalariniBosalt(db: Db, grupId: string, satir
 // Ayrılan üyeler tek başına Logo kuyruğuna girer (Risk R5: zaman ve hata boş; ilk tur niyetle başlar). Teslimli üye kuyruğa girmez.
 export async function grupUyeleriniLogoKuyrugunaAl(db: Db, grupId: string): Promise<void> {
   await db.sorgu(`UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'bekliyor', logo_hata = NULL, logo_gonderim_zamani = NULL
-    WHERE grup_id = $1 AND logo_kayit_no IS NULL AND ${LOGOYA_YAZILIR('')}`, [grupId]);
+    WHERE grup_id = $1 AND logo_kayit_no IS NULL`, [grupId]);
 }
 // Teslim alma: siparişin açık grubu ayrılıyorsa (fiş iptali kuyrukta ya da reddedildi) teslim yazılmaz. Grup satırı paylaşımlı kilitlenir:
 // ayırma isteği (FOR UPDATE) teslim işlemini bekler, sonra teslimi görür.

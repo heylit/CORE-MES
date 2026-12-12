@@ -47,7 +47,6 @@ function logoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
   if (l.bekletmeDurumu === 'hata') return ['hata', l.bekletmeIstegi === 'beklet' ? 'Bekletme hatası' : 'Serbest bırakma hatası', l.bekletmeHata ?? ''];
   if (l.bekletmeIstegi === 'beklet' && l.bekletmeDurumu === 'gonderildi') return ['uyari', "Logo'da bekletiliyor", l.kayitNo ?? ''];
   // 3344: temel üç durum ortak Logo rozetinin ad ve tonuyla (öteki belgelerle aynı görünür).
-  if (l.logodanAlindi) return ['bilgi', "Logo'dan alındı", l.kayitNo ?? ''];
   if (l.durum === 'gonderildi') return [LOGO_DURUM_TONU.logoda, LOGO_DURUM_ADI.logoda, l.kayitNo ?? ''];
   if (l.durum === 'hata') return [LOGO_DURUM_TONU.durdu, LOGO_DURUM_ADI.durdu, l.hata ?? ''];
   return [LOGO_DURUM_TONU.sirada, LOGO_DURUM_ADI.sirada, ''];
@@ -143,7 +142,11 @@ export function Siparisler() {
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
     {
       anahtar: 'no', baslik: 'Sipariş', mono: true, sirala: true, sabit: 'sol', csv: (s) => siparisEtiketi(s),
-      hucre: (s) => (s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>),
+      hucre: (s) => {
+        const no = s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>;
+        // 4419: kaynak satırın başında görünür (Logo sütunu dar ekranda dışarıda kalır); Logo sütunu kaydı "Logo'da" gösterir.
+        return s.logo?.logodanAlindi ? <span className="sa-ekran-govde sa-sp-kod">{no}<Rozet ton="bilgi">Logo'dan alındı</Rozet></span> : no;
+      },
     },
     {
       anahtar: 'gecikme', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: gecikmeMetni,

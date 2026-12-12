@@ -3551,7 +3551,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   const logoAnahtari = (anahtar: string, deger: boolean) => istek(c.yonetici, 'POST', `/ayarlar/${anahtar}/degistir`, { deger });
 
   test("4419 Madde 1 a: Logo'dan alınan sipariş hiçbir kuyrukla Logo'ya yazılmaz; CORE'da satır, fiyat, iptal, kapatma, bekletme reddedilir, termin değişir", async () => {
-    const { s, k2, a, b } = await bolunmusSiparis();
+    const { s, k1, k2, a, b } = await bolunmusSiparis();
     const [ia, ib] = [await siparisNo(s.id, a), await siparisNo(s.id, b)];
     const satirA = siparisi(s, a).satirlar[0]!.id, satirB = siparisi(s, b).satirlar[0]!.id;
     await logoSonucu(ib, { kayitNo: '441902', satirlar: [{ satirId: satirB, logoSatirRef: '9102' }] });
@@ -3581,22 +3581,38 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([siparisi(terminli, a).beklenenTeslim, siparisi(terminli, a).logo?.guncellemeDurumu, siparisi(terminli, b).logo?.guncellemeDurumu],
       ['2026-10-25', null, 'bekliyor']);
 
-    // İkinci kat: işaretler Logo'dan alınanı almaz; durum elle yazılsa da okumalar döndürmez.
+    // İkinci kat: işaretler Logo'dan alınanı almaz.
     await vt().tx((db) => sorgu.siparisGuncellemesiniIsaretle(db, s.id, [a]));
+    assert.equal(siparisi(await acilistaki(s.id), a).logo?.guncellemeDurumu, null);
     assert.equal(await vt().tx((db) => sorgu.siparisiKapatmayaIsaretle(db, s.id, a)), false);
     assert.equal(await vt().tx((db) => sorgu.siparisiBekletmeyeIsaretle(db, s.id, a, 'beklet')), false);
-    assert.equal((await acilistaki(s.id)).karar!.siparisler.find((x) => x.teklifId === a)!.logo?.guncellemeDurumu, null);
-    await ortam!.sahip.sorgu(`UPDATE satin_alma_siparis SET logo_guncelleme_durumu = 'bekliyor', logo_kapatma_durumu = 'bekliyor', logo_bekletme_istegi = 'beklet',
-      logo_bekletme_durumu = 'bekliyor', logo_iptal_durumu = 'bekliyor' WHERE id = $1`, [ia]);
-    const kuyrukta = async () => [
-      ...(await vt().tx((db) => logoyaGidecekSiparisler(db, 10000))), ...(await vt().tx((db) => logoyaGuncellemeGidecekSiparisler(db, 10000))),
-      ...(await vt().tx((db) => logoyaBekletmeGidecekSiparisler(db, 10000))), ...(await vt().tx((db) => logoyaKapatmaGidecekSiparisler(db, 10000))),
-      ...(await vt().tx((db) => logoyaIptalGidecekSiparisler(db, 10000))),
-    ].filter((x) => x.id === ia);
-    assert.deepEqual(await kuyrukta(), []);
-    assert.deepEqual((await vt().tx((db) => logoyaGidecekKarsilamalar(db, 10000))).filter((x) => x.siparisSatirId === satirA), []);
+    // Okumalar: her kuyruk durumu tek başına iki siparişe elle yazılır; CORE'un gönderdiği (b) döner, alınan (a) dönmez.
+    const sifirla = `logo_guncelleme_durumu = NULL, logo_guncelleme_hata = NULL, logo_kapatma_durumu = NULL, logo_kapatma_hata = NULL,
+      logo_bekletme_istegi = NULL, logo_bekletme_durumu = NULL, logo_bekletme_hata = NULL, logo_iptal_durumu = NULL, logo_iptal_hata = NULL`;
+    type Vt = Parameters<typeof logoyaIptalGidecekSiparisler>[0];
+    const okumalar: [string, string, (db: Vt) => Promise<{ id: number }[]>][] = [
+      ['düzenleme', "logo_guncelleme_durumu = 'bekliyor'", (db) => logoyaGuncellemeGidecekSiparisler(db, 10000)],
+      ['bekletme', "logo_bekletme_istegi = 'beklet', logo_bekletme_durumu = 'bekliyor'", (db) => logoyaBekletmeGidecekSiparisler(db, 10000)],
+      ['kapatma', "logo_kapatma_durumu = 'bekliyor'", (db) => logoyaKapatmaGidecekSiparisler(db, 10000)],
+      ['iptal', "logo_iptal_durumu = 'bekliyor'", (db) => logoyaIptalGidecekSiparisler(db, 10000)],
+    ];
+    for (const [ad, durum, oku] of okumalar) {
+      await ortam!.sahip.sorgu(`UPDATE satin_alma_siparis SET ${sifirla} WHERE id = ANY($1::int[])`, [[ia, ib]]);
+      await ortam!.sahip.sorgu(`UPDATE satin_alma_siparis SET ${durum} WHERE id = ANY($1::int[])`, [[ia, ib]]);
+      assert.deepEqual((await vt().tx(oku)).map((x) => x.id).filter((x) => x === ia || x === ib), [ib], ad);
+    }
+    await ortam!.sahip.sorgu(`UPDATE satin_alma_siparis SET ${sifirla} WHERE id = ANY($1::int[])`, [[ia, ib]]);
     await vt().tx((db) => sorgu.siparisIptaliniLogoyaIsaretle(db, s.id));
-    assert.deepEqual(await kuyrukta(), []);
+    const iptalli = await acilistaki(s.id);
+    assert.deepEqual([siparisi(iptalli, a).logo?.iptalDurumu, siparisi(iptalli, b).logo?.iptalDurumu], [null, 'bekliyor']);
+    assert.deepEqual((await vt().tx((db) => logoyaIptalGidecekSiparisler(db, 10000))).map((x) => x.id).filter((x) => x === ia || x === ib), [ib]);
+    await ortam!.sahip.sorgu(`UPDATE satin_alma_siparis SET ${sifirla} WHERE id = ANY($1::int[])`, [[ia, ib]]);
+    // Karşılama: talep fişi Logo'da satır numarası alınca CORE'un gönderdiği satır kuyruğa girer, alınanın satırı girmez.
+    await talepSonucu(await talepNo(s.id), { kayitNo: 'T-4419', satirlar: [
+      { satirId: await kalemNo(s.id, k1), logoSatirRef: '441981' }, { satirId: await kalemNo(s.id, k2), logoSatirRef: '441982' }] });
+    assert.deepEqual((await karsilamalar([satirA, satirB])).map((x) => x.siparisSatirId), [satirB]);
+    // Grup: alınan sipariş gruba bağlanmaz (satır dönmez; kısıt hatasına düşmez).
+    assert.equal(await vt().tx((db) => sorgu.siparisleriGrubaBagla(db, randomUUID(), [ia])), 0);
     // D7: Logo'dan alınan sipariş CORE siparişi sayılmaz (Logo'da düzeltilir); CORE'un gönderdiği sayılır.
     assert.deepEqual([await vt().tx((db) => coreSiparisiMi(db, 'ORN-YOK', 441901)), await vt().tx((db) => coreSiparisiMi(db, 'ORN-YOK', 441902))], [false, true]);
   });

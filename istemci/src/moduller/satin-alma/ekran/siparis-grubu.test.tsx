@@ -268,14 +268,15 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
 
 
 describe("4419: Logo'dan alınan siparişin liste rozeti", () => {
-  it("Logo'dan alınan sipariş \"Logo'dan alındı\" ve Logo kaydını gösterir; CORE'un gönderdiği bugünkü gibi", () => {
+  it("Logo'dan alınan sipariş numarasının altında \"Logo'dan alındı\", Logo sütununda kaydı; CORE'un gönderdiği bugünkü gibi", () => {
     const alinan = siparisli('f', 'ORN-SP-6', 16, 'fa', { logo: { ...gonderilmis, kayitNo: 'ORN-L6', logodanAlindi: true } });
     S.requests = { ...S.requests, [alinan.id]: alinan };
     bump();
     ciz(['satin-alma.oku']);
     const satir = (no: string) => (screen.getAllByText(no)[0]!.closest('[role="row"]') ?? screen.getAllByText(no)[0]!.closest('tr')) as HTMLElement;
     expect(within(satir('ORN-SP-6')).getByText("Logo'dan alındı")).toBeTruthy();
-    expect(within(satir('ORN-SP-6')).getByText("Logo'dan alındı").closest('[title]')?.getAttribute('title')).toBe('ORN-L6');
+    expect(within(satir('ORN-SP-6')).getAllByText("Logo'dan alındı")).toHaveLength(1);
+    expect(within(satir('ORN-SP-6')).getByTitle('ORN-L6')).toBeTruthy();
     expect(within(satir('ORN-SP-5')).queryByText("Logo'dan alındı")).toBeNull();
   });
 });
