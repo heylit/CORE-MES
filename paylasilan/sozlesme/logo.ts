@@ -904,3 +904,50 @@ export const logodanTalepAlGovdesi = z.object({ logoKayitNo: z.number().int().po
 export type LogodanTalepAlGovdesi = z.input<typeof logodanTalepAlGovdesi>;
 export const logodanTalepAlCevabi = z.object({ talepId: z.string(), talepNo: z.string(), kalemSayisi: z.number().int() });
 export type LogodanTalepAlCevabi = z.output<typeof logodanTalepAlCevabi>;
+
+// 4422/4419 senkron S0: Logo'dan otomatik alma ve ayna (satış siparişi ve teklifi, satın alma siparişi ve talebi aynı mekanizma). İş birkaç dakikada bir
+// Logo'daki yeni fişleri okur, eşleşeni CORE'a hep taslak açar (4422 Madde 1 b); alınamayan nedeniyle listede bekler. Logo'ya yazılmaz.
+export const LOGO_OTOMATIK_ALMA_TURLERI = ['satis-siparisi', 'satis-teklifi', 'satin-alma-siparisi', 'satin-alma-talebi'] as const;
+export type LogoOtomatikAlmaTuru = (typeof LOGO_OTOMATIK_ALMA_TURLERI)[number];
+// "kapali": anahtar kapalı ya da köprü yok; "yardimci-eski": Logo yardımcısında okuma ucu yok; "durdu": tur koşamıyor (neden yazar).
+export const LOGO_OTOMATIK_ALMA_DURUMLARI = ['calisiyor', 'kapali', 'durdu', 'yardimci-eski'] as const;
+// "salt": eşleşme bekliyor (listede salt okunur); "bekliyor": çift sayım şüphesi; "hata": okunamadı.
+export const LOGO_ALINAMAYAN_DURUMLARI = ['salt', 'bekliyor', 'hata'] as const;
+export type LogoAlinamayanDurumu = (typeof LOGO_ALINAMAYAN_DURUMLARI)[number];
+export const logoOtomatikAlmaSorgusu = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI) });
+// Ayna satırının Logo'daki kalemleri (okunduğu hali); fiyat ve tutar yalnız fiyat görebilene.
+export const logoAynaKalemi = z.object({
+  kod: z.string().nullable(),
+  ad: z.string().nullable(),
+  miktar: ondalikMetinSemasi.nullable(),
+  birim: z.string().nullable(),
+  birimFiyat: ondalikMetinSemasi.nullable(),
+  tutar: ondalikMetinSemasi.nullable(),
+  // Kalem CORE'da yoksa nedeni (kartı açınca sonraki turda alınır).
+  eksik: z.string().nullable(),
+});
+export type LogoAynaKalemi = z.output<typeof logoAynaKalemi>;
+export const logoOtomatikAlmaCevabi = z.object({
+  durum: z.enum(LOGO_OTOMATIK_ALMA_DURUMLARI),
+  sonTur: zamanSemasi.nullable(),
+  // Kayıtların açıldığı kişi: anahtarı son açan.
+  acanKisi: z.string().nullable(),
+  durduNedeni: z.string().nullable(),
+  bugunAlinan: z.number().int().nonnegative(),
+  alinamayanlar: z.array(z.object({
+    logoKayitNo: z.number().int().positive(),
+    logoNo: z.string(),
+    tarih: tarihSemasi,
+    cariKodu: z.string().nullable(),
+    firmaAdi: z.string().nullable(),
+    durum: z.enum(LOGO_ALINAMAYAN_DURUMLARI),
+    nedenler: z.array(z.string()),
+    sonDeneme: zamanSemasi,
+    // Tutar yalnız fiyat görebilene; görmeyende null.
+    net: ondalikMetinSemasi.nullable(),
+    paraBirimi: z.string().nullable(),
+    satirlar: z.array(logoAynaKalemi),
+  })),
+  sonAlinanlar: z.array(z.object({ logoNo: z.string(), coreId: z.number().int().positive(), coreNo: z.string(), zaman: zamanSemasi })),
+});
+export type LogoOtomatikAlmaCevabi = z.output<typeof logoOtomatikAlmaCevabi>;

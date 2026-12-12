@@ -1,0 +1,23 @@
+/* 4422: Logo'dan otomatik alma şeridi (Siparişler, Teklifler; 4419 Satın Alma). */
+.tc-oa { display: grid; gap: var(--b-2); margin-block-end: var(--b-3); }
+.tc-oa-firma { display: grid; }
+.tc-oa-soluk { color: var(--muted); font-size: var(--yazi-s); }
+.tc-oa-nedenler { margin: 0; padding-left: var(--b-4); overflow-wrap: anywhere; }
+.tc-oa-son a { white-space: nowrap; }
+/* SENKRON S0: ayna satırı hücreleri ve yan pencere ayrıntısı. */
+.tc-ayna-govde { display: grid; gap: var(--b-1); }
+.tc-ayna-govde small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-ayna-rozet { white-space: nowrap; }
+.tc-ayna-eksik { display: inline-flex; gap: var(--b-1); align-items: flex-start; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ayna-ayrinti { display: grid; gap: var(--b-2); min-inline-size: 0; }
+.tc-ayna-ayrinti .tc-bant { max-inline-size: 100%; }
+.tc-ayna-ayrinti p, .tc-ayna-nedenler { overflow-wrap: anywhere; }
+.tc-ayna-nedenler { margin: 0; padding-left: var(--b-4); }
+.tc-ayna-ayrinti a { color: inherit; font-weight: 600; text-decoration: underline; }
+.tc-ayna-kunye { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--b-2); margin: 0; }
+.tc-ayna-kunye dt { color: var(--muted); font-size: var(--yazi-s); }
+.tc-ayna-kunye dd { margin: 0; overflow-wrap: anywhere; }
+.tc-ayna-satirlar { inline-size: 100%; border-collapse: collapse; font-size: var(--yazi-s); }
+.tc-ayna-satirlar th, .tc-ayna-satirlar td { text-align: start; padding: var(--b-1) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge); }
+.tc-ayna-satirlar td:first-child { white-space: nowrap; }
+.tc-ayna-satirlar .tc-ayna-sag { text-align: end; }

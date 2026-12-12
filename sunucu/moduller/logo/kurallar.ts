@@ -1623,6 +1623,11 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
   // 4172 (EK 1): dilimler geldikçe kaynak 'bagli' olur; satırın yeri dilimindir (her dilim yalnız kendi satırını değiştirir).
   { anahtar: 'satis-siparisi-okuma', yon: 'logo-tmi', baslik: 'Satış siparişi okuması', kaynak: 'bagli', ayarlar: ['logo.satis-siparisi-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'daki satış siparişlerinin başlıkları, içeriği (satırın irsaliye ve fatura bağıyla) ve bir malzemeyi taşıyan açık siparişler istenince okunur (SalesOrder/list, content, byItem); Logo\'ya yazılmaz. Tutarlar yalnız fiyat görene. Siparişler > Logo\'dan al bununla arar ve içeriği okur (belge araması da açık olmalı).' },
+  // 4422: Logo'dan otomatik alma; tür dilimi gelince kaynak 'bagli' olur.
+  { anahtar: 'satis-siparisi-otomatik-alma', yon: 'logo-tmi', baslik: 'Satış siparişi otomatik alma', kaynak: 'baglanmadi', ayarlar: ['logo.satis-siparisi-otomatik-alma'], belgeTurleri: [],
+    aciklama: 'Logo\'da açılan ve sevk edilebilir yapılan satış siparişleri beş dakikada bir okunur (SalesOrder/list), firma ve kartı eşleşen CORE\'a taslak olarak açılır; eşleşmeyen Siparişler\'de "Logo\'dan alınamayanlar"da nedeniyle bekler. Logo\'ya yazılmaz.' },
+  { anahtar: 'satis-teklifi-otomatik-alma', yon: 'logo-tmi', baslik: 'Satış teklifi otomatik alma', kaynak: 'baglanmadi', ayarlar: ['logo.satis-teklifi-otomatik-alma'], belgeTurleri: [],
+    aciklama: 'Logo\'da açılan satış teklifleri beş dakikada bir okunur (SalesOffer/list), firması eşleşen CORE\'a taslak teklif olarak açılır; eşleşmeyen Teklifler\'de bekler. Logo\'ya yazılmaz.' },
   { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'bagli', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir. Sonucu bilinmeyen talep gönderiminden sonra talep Logo\'da aranır: aynı içerikteyse kaydı bağlanır, yoksa bir kez yeniden gönderilir; içeriği farklıysa ya da aranamazsa bağlanmaz, gönderilmez. Logo\'ya yazmaz.' },
   { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'baglanmadi', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],

@@ -20,6 +20,8 @@ import { logodanTalepAl, logodanTalepOnizle } from './logodan-talep-alma.ts';
 import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, logodanTalepAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import { otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -84,6 +86,19 @@ const ARAMA_FIYAT_YETKISI: Readonly<Record<LogoBelgeAramaTuru, readonly Islem[]>
 const ALMA_FIYAT_YETKISI: Islem = 'siparisler.fiyat-oku';
 // 4174 onay yetkisi b: onaylayamayan Logo'dan taslak sipariş alır. Önizleme ve alma aynı kuralı kullanır.
 const onayliAlir = (k: Kullanici): boolean => islemVarMi(k, 'siparisler.onayla');
+// 4422: otomatik alma şeridini belgeyi görebilen okur; tutar yalnız fiyat görene. Satın alma (4419) kendi yetkilerini ekler.
+const OTOMATIK_ALMA_YETKISI: Readonly<Record<LogoOtomatikAlmaTuru, readonly Islem[]>> = {
+  'satis-siparisi': ['siparisler.oku', 'siparisler.yaz'],
+  'satis-teklifi': ['siparisler.oku', 'siparisler.yaz'],
+  'satin-alma-siparisi': ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
+  'satin-alma-talebi': ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
+};
+const OTOMATIK_ALMA_FIYAT: Readonly<Record<LogoOtomatikAlmaTuru, readonly Islem[]>> = {
+  'satis-siparisi': [ALMA_FIYAT_YETKISI],
+  'satis-teklifi': [ALMA_FIYAT_YETKISI],
+  'satin-alma-siparisi': SATIN_ALMA_FIYAT_GOREN_ISLEMLER,
+  'satin-alma-talebi': SATIN_ALMA_FIYAT_GOREN_ISLEMLER,
+};
 
 export const uclar = [
   // 3445 a: Logo yönetim sayfası. Görmek sayfa işlemiyle; "Şimdi oku" ve bağlantı testi ayarlar.yaz ister (aç/kapat ve sıklık genel
@@ -307,6 +322,19 @@ export const uclar = [
     isle: ({ db, kullanici, govde }) => {
       if (!islemVarMi(kullanici, BAGLAMA_YETKISI[govde.tur])) throw yetkiYok();
       return belgeBagla(db, kullanici.id, govde, new Date());
+    },
+  }),
+  // 4422: Logo'dan otomatik alma şeridi; yalnız okur, Logo'ya istek atmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/ayna',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    sorgu: logoOtomatikAlmaSorgusu,
+    cevap: logoOtomatikAlmaCevabi,
+    isle: ({ db, kullanici, sorgu }) => {
+      if (kullanici === null || !OTOMATIK_ALMA_YETKISI[sorgu.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      const fiyatGorur = OTOMATIK_ALMA_FIYAT[sorgu.tur].some((i) => islemVarMi(kullanici, i));
+      return otomatikAlmaCevabi(db, sorgu.tur, { fiyatGorur, kopruVar: ortamKoprusu !== null, simdi: new Date() });
     },
   }),
   // 4174 (madde 2 a): Logo'dan satış siparişi alma sipariş açma ve fiyat görme ister; onaylama yetkisi olan alırsa sipariş onaylı, olmayan
