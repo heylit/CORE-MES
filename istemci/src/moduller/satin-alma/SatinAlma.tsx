@@ -5,6 +5,8 @@ import { useBildirim } from '../../ortak/arayuz/Bildirim.tsx';
 import { Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { OnTalepKarti } from './OnTalepKarti.tsx';
+import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
+import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
 import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
@@ -49,7 +51,8 @@ export function IsKutusuSayfasi() {
   const var_ = (i: (typeof kullanici.islemler)[number]) => kullanici.islemler.includes(i);
   if (!var_('satin-alma.yaz')) {
     if (var_('satin-alma.onayla')) return <Navigate to="/satin-alma/onaylar" replace />;
-    if (var_('satin-alma.oku')) return <Navigate to="/satin-alma/talepler" replace />;
+    // 4414: okuyan da yalnız talep açan da Satın Alma'ya Talepler'den girer.
+    return <Navigate to="/satin-alma/talepler" replace />;
   }
   return (
     <div className="sa-is-kutusu">
@@ -60,7 +63,16 @@ export function IsKutusuSayfasi() {
   );
 }
 
-export const TaleplerSayfasi = () => <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
+// 4414: Talepler herkesin tek sayfasıdır (TaleplerimSayfasi, tek tablo). Satın almanın teklif, karar ve sipariş işi (merkezin talep ayrıntısı)
+// adresle açılır (`?talep=<id>[&bolum=...]`: RFQ ve sipariş no bağlantısı, Bugün, Ctrl K, bildirim); ayrıntıdan dönünce adres temizlenir, tablo gelir.
+export function TaleplerSayfasi() {
+  const { data: kullanici } = useOturum();
+  const [adres] = useSearchParams();
+  if (!kullanici) return null;
+  const satinAlma = kullanici.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i));
+  if (satinAlma && acilisOku(adres) !== null) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
+  return <TaleplerimSayfasi />;
+}
 // 3906 b: menüden kalkan sayfalar ana sayfanın ikinci sekmesidir; seçili sekme adreste "bolum" ile durur (geri tuşu, paylaşılan
 // bağlantı). "sekme" adı kullanılmaz: Analiz kendi alt sekmesini o adla adreste tutar. Görmeyen kişiye sekme çizilmez.
 type BolumSekmesi = Sekme<string> & { ekran: () => ReactNode; gorur?: boolean };

@@ -3,15 +3,15 @@ import type { SayfaRehberi } from '../../ortak/rota/rehber.ts';
 export const rehber: readonly SayfaRehberi[] = [
   {
     yol: '/taleplerim',
-    ozet: 'Kendi adınıza malzeme ya da hizmet satın alma talebi açar ve taleplerinizin durumunu görürsünüz.',
+    ozet: 'Satın Alma > Talepler: ön talepler ve bütün talepler tek tabloda; talep açar, her talebin adımlarını ve geçmişini görürsünüz.',
     nasil: [
-      '"Satın alma talebi" kartında türü seçin: "Malzeme" ya da "Hizmet".',
+      '"Yeni talep"e basın; açılan formda türü seçin: "Malzeme" ya da "Hizmet".',
       'Kartı arayıp seçin; listede yoksa "Adıyla yazın" ile kalem adı ve birim girin.',
       'Miktarı girin, gerekirse "Kalem ekle"; istenen tarihi yazıp "Talebi gönder"e basın.',
-      'Taleplerinizin durumu "Taleplerim" kartında görünür (Satın almada, Onayda, Sipariş verildi).',
+      'Ön talep satırında "Talebe çevir" formu doldurur; talebe basınca kalemler, teklifler, siparişler ve geçmiş açılır.',
     ],
     sinirlar: [
-      'Herkes yalnız kendi taleplerini görür; fiyat, teklif ve tedarikçi görünmez.',
+      'Herkesin talebi görünür; başkasının talebinde fiyat, firma ve tedarikçi görünmez. RFQ ve sipariş numarası satın alma yetkisiyle açılır.',
       'Kartsız kalem, malzeme kartı bağlanmadan siparişe dönmez.',
     ],
     sozcukler: ['talep', 'satın alma', 'istek', 'sipariş', 'malzeme iste'],

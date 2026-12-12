@@ -31,7 +31,7 @@ type Ozellik = NonNullable<Talebim['kalemler'][number]['malzeme']>;
 type OzellikAlani = 'kalite' | 'durum' | 'islem' | 'olcu' | 'aciklama';
 const OZELLIKLER: readonly [OzellikAlani, string][] = [['kalite', 'Kalite'], ['durum', 'Durum'], ['islem', 'İşlem'], ['olcu', 'Ölçü'], ['aciklama', 'Açıklama']];
 // 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür.
-function KartAyrintisi({ m }: { m: Ozellik }) {
+export function KartAyrintisi({ m }: { m: Ozellik }) {
   useKartSatirlari(m.kart); // hazır olunca yeniden çizilir
   const satirlar = ayrintiyiBirlestir(m.ayrinti, m.kart);
   if (!satirlar.length) return <p className="sa-talep-not">Kart ayrıntısı yok.</p>;
@@ -67,22 +67,34 @@ const ozellikSutunu = ([k, b]: readonly [OzellikAlani, string]): Sutun<Kalem> =>
 // Bütün kalemlerde boş olan sütun gizlenir; kart ayrıntısı satır açılınca, şartlı alternatif onayı tablonun altında durur.
 const KALEM_TABLOSU = 'taleplerim-kalemler';
 const islenenMetni = (x: Kalem) => (x.uygulanan ? [x.uygulananKod, x.uygulananAd].filter(Boolean).join(' ') || x.uygulanan : null);
+// 4414: talep sayfasının kalem tablosu da bu sütunları taşır (bütün kalemlerde boşsa gizli).
+export const KALEM_BAG_SUTUNLARI: readonly Sutun<Kalem>[] = [
+  { anahtar: 'islenen', baslik: 'İşlenen malzeme', kes: true, bossaGizle: true, csv: islenenMetni, hucre: (x) => (x.uygulanan ? (
+    <span className="sa-talep-kalem-hucre">
+      <span>{x.uygulananAd || x.uygulananKod || x.uygulanan}</span>
+      {(x.uygulananKod && x.uygulananAd) || x.uygulananRevizyon
+        ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
+    </span>
+  ) : null) },
+  { anahtar: 'fason', baslik: 'Fason adım', bossaGizle: true, hucre: (x) => x.fasonAdim },
+];
+export const KARSILIK_SUTUNU: Sutun<Kalem> = { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
+  csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) };
+export const KALEM_EK_SUTUNLARI: readonly Sutun<Kalem>[] = [
+  { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, bossaGizle: true, hucre: (x) => x.uretimEmriNo ?? null },
+  { anahtar: 'kabul', baslik: 'Kabul sınırı', kes: true, bossaGizle: true, csv: (x) => (x.kabul ? kabulOzeti(x.kabul) : null), hucre: (x) => (x.kabul ? kabulOzeti(x.kabul) : null) },
+  { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (x) => x.aciklama || null },
+  { anahtar: 'alternatif', baslik: 'Alternatif', bossaGizle: true, csv: (x) => (bekleyen(x) > 0 ? 'Onayınızda' : null),
+    hucre: (x) => (bekleyen(x) > 0 ? <Rozet ton="uyari">Onayınızda</Rozet> : null) },
+];
 function KalemTablosu({ t }: { t: Talebim }) {
   const sutunlar: Sutun<Kalem>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', kes: true, csv: (x) => x.ad, hucre: (x) => x.ad },
-    { anahtar: 'islenen', baslik: 'İşlenen malzeme', kes: true, bossaGizle: true, csv: islenenMetni, hucre: (x) => (x.uygulanan ? (
-      <span className="sa-talep-kalem-hucre">
-        <span>{x.uygulananAd || x.uygulananKod || x.uygulanan}</span>
-        {(x.uygulananKod && x.uygulananAd) || x.uygulananRevizyon
-          ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
-      </span>
-    ) : null) },
-    { anahtar: 'fason', baslik: 'Fason adım', bossaGizle: true, hucre: (x) => x.fasonAdim },
+    ...KALEM_BAG_SUTUNLARI,
     ...OZELLIKLER.map(ozellikSutunu),
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, csv: (x) => (x.miktar === null ? null : `${x.miktar} ${x.birim}`),
       hucre: (x) => (x.miktar === null ? null : `${miktarMetni(x.miktar)} ${x.birim}`) },
-    { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
-      csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) },
+    KARSILIK_SUTUNU,
     {
       anahtar: 'termin', baslik: 'Termin', kirilmaz: true, bossaGizle: true, csv: (x) => x.siparisTermini ?? x.ihtiyacTarihi ?? null,
       hucre: (x) => (x.siparisTermini ? (
@@ -92,11 +104,7 @@ function KalemTablosu({ t }: { t: Talebim }) {
         </span>
       ) : x.ihtiyacTarihi ? gunYaz(x.ihtiyacTarihi) : null),
     },
-    { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, bossaGizle: true, hucre: (x) => x.uretimEmriNo ?? null },
-    { anahtar: 'kabul', baslik: 'Kabul sınırı', kes: true, bossaGizle: true, csv: (x) => (x.kabul ? kabulOzeti(x.kabul) : null), hucre: (x) => (x.kabul ? kabulOzeti(x.kabul) : null) },
-    { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (x) => x.aciklama || null },
-    { anahtar: 'alternatif', baslik: 'Alternatif', bossaGizle: true, csv: (x) => (bekleyen(x) > 0 ? 'Onayınızda' : null),
-      hucre: (x) => (bekleyen(x) > 0 ? <Rozet ton="uyari">Onayınızda</Rozet> : null) },
+    ...KALEM_EK_SUTUNLARI,
   ];
   const sartlilar = t.kalemler.filter((x) => (x.sartliAlternatifler ?? []).length > 0);
   return (

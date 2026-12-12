@@ -27,7 +27,7 @@ function useKartKipi(): boolean {
 
 const GRUP_SIMGESI: Record<NeredeGrubu, 'alert' | 'cart' | 'truck' | 'check' | 'x'> = { sizde: 'alert', satin: 'cart', yolda: 'truck', geldi: 'check', iptal: 'x' };
 
-function Noktalar({ n }: { n: KalemSatiri['n'] }) {
+export function Noktalar({ n }: { n: KalemSatiri['n'] }) {
   if (n.sira === null) return <Rozet ton="pasif">İptal</Rozet>;
   const sira = n.sira;
   return (

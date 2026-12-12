@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
+import { IKINCI_MENULER, SAYFALAR, sayfaGorunurMu } from '#paylasilan/sayfalar.ts';
 import { gorunenKomutlar, komutAra, komutlariTopla } from '../../ortak/rota/komutlar.ts';
 import { komutlar } from './komutlar.ts';
 
@@ -12,7 +12,7 @@ const ROL_ISLEMLERI: Record<string, readonly string[]> = {
 };
 const gor = (rol: string) => {
   const islemler = ROL_ISLEMLERI[rol]!;
-  return gorunenKomutlar(komutlar, { sayfalar: SAYFALAR.filter((s) => islemler.includes(s.islem)), menuler: IKINCI_MENULER, islemler }).map((k) => k.anahtar);
+  return gorunenKomutlar(komutlar, { sayfalar: SAYFALAR.filter((s) => sayfaGorunurMu(s, islemler)), menuler: IKINCI_MENULER, islemler }).map((k) => k.anahtar);
 };
 
 describe('Satın alma Ctrl K komutları', () => {
@@ -20,7 +20,7 @@ describe('Satın alma Ctrl K komutları', () => {
     expect(komutlariTopla({ '../../moduller/satin-alma/komutlar.ts': { komutlar } }).map((k) => k.anahtar)).toEqual(komutlar.map((k) => k.anahtar));
   });
 
-  it('izinli: satın almacı ve talep eden Taleplerim formunu, müdür onayları görür; merkezde yeni talep komutu yok (2405 a)', () => {
+  it('izinli: satın almacı ve talep eden Talepler formunu (4414: talep eden Satın Alma\'yı Talepler maddesiyle görür), müdür onayları görür; merkezde yeni talep komutu yok (2405 a)', () => {
     expect(gor('satin_alma')).toEqual(['satin-alma-talep-ac']);
     expect(gor('mudur')).toEqual(['satin-alma-talep-ac', 'satin-alma-onay-bekleyenler']);
     expect(gor('kalite')).toEqual(['satin-alma-talep-ac']);
@@ -30,7 +30,7 @@ describe('Satın alma Ctrl K komutları', () => {
     expect(gor('muhasebe_finans')).toEqual([]);
   });
 
-  it('"talep aç" yalnız Taleplerim formunu bulur', () => {
+  it('"talep aç" yalnız Talepler formunu bulur', () => {
     expect(komutAra(komutlar, 'talep aç').map((k) => k.anahtar)).toEqual(['satin-alma-talep-ac']);
   });
 });

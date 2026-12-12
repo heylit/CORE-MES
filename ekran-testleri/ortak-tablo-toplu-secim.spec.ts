@@ -1,28 +1,24 @@
 import type { Page } from '@playwright/test';
-import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { taleplerimCevabi, type Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
-import { R1 } from './satin-alma-siparis-degistir.veri.ts';
 
 // 4224: ortak Tablo'da büyük seçim kipi (telefonda 44 px kutu). Başlıktaki "Tümünü seç" kutusu hücresinden taşmaz, kırpılmaz;
 // toplu işlem çubuğu açıkken son satır çubuğun altında kalmaz, kaydırılınca görünür. Örnek ekran Satın alma > Talepler (sentetik ORN- talep).
 test.use({ hesap: 'ornek.yonetici' });
 
-const talep = (i: number): Record<string, unknown> => ({
-  ...R1, id: `00000000-0000-4000-8000-0000000422${String(i).padStart(2, '0')}`, no: `ST-2026-9${String(i).padStart(2, '0')}`, baslik: `ORN toplu seçim ${String(i)}`,
-  durum: 'taslak', karar: null, onaylar: [], teklifler: [], siparisOnerisi: null, siparisOzellikleri: [],
+// 4414: Talepler tek tablodur; büyük seçim "Satın almada" çipindeki talep birleştirmesidir (satin-alma.yaz).
+const talep = (i: number): Talebim => ({
+  id: `00000000-0000-4000-8000-0000000422${String(i).padStart(2, '0')}`, no: `ST-2026-9${String(i).padStart(2, '0')}`, baslik: `ORN toplu seçim ${String(i)}`,
+  durum: 'taslak', ihtiyacTarihi: null, olusturma: '2026-12-01T08:00:00Z', uretimEmriNo: null, kaynak: 'elle', talepEdenAdi: 'ORN Kişi', oncelik: 'normal',
+  kalemler: [{ ad: 'ORN çubuk', miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null }],
 });
 
 async function ac(page: Page, git: (yol: string) => Promise<void>): Promise<void> {
   const talepler = Array.from({ length: 12 }, (_, i) => talep(i + 1));
-  const govde = acilisCevabi.parse({
-    kullanici: { id: 3, ad: 'Deneme Yönetici' }, talepler, tedarikciler: [], firmaKartlari: [], katalog: [],
-    ayarlar: {
-      sirket: '', agirliklar: { maliyet: 60, termin: 20, tedarikci: 10, garanti: 10 }, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10', kurTarihi: null,
-      kurlar: [{ paraBirimi: 'TRY', kur: null, aylikFaizYuzdesi: '3' }], kategoriler: [], birimler: [], onayLimitleri: [], dortGoz: true, surum: 1,
-    },
-  });
-  await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: govde }));
+  await page.route('**/api/satin-alma-taleplerim?*', (r) => r.fulfill({ json: taleplerimCevabi.parse({ talepler, toplam: talepler.length }) }));
+  await page.route('**/api/satin-alma-on-talepleri', (r) => r.fulfill({ json: { onTalepler: [], yoksayilanlar: [] } }));
   await git('/satin-alma/talepler');
+  await page.getByRole('group', { name: 'Durum' }).getByRole('button', { name: /^Satın almada/ }).click();
 }
 
 test('büyük seçimde "Tümünü seç" kutusu hücresinde tam; toplu çubuk son satırı örtmez', async ({ page, ac: git, ag }, bilgi) => {

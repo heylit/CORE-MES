@@ -133,15 +133,17 @@ describe('Taleplerim masaüstü: satır kalemdir', () => {
   });
 });
 
-describe('Taleplerim bölümü', () => {
-  it('talep yoksa "Henüz talep yok." ve Yeni talep düğmesi; düğme yeni talep bölümünü açar', async () => {
+describe('Talepler sayfası boşken', () => {
+  it('4414: talep yoksa boş tablo metni ve Yeni talep düğmesi; düğme yeni talep penceresini açar', async () => {
     liste = [];
     sunucu(); telefon(false);
-    sar(<TaleplerimSayfasi />);
-    fireEvent.click(screen.getByRole('tab', { name: /^Taleplerim/ }));
-    expect(await screen.findByText('Henüz talep yok.')).toBeTruthy();
+    const qc = istemci();
+    qc.setQueryData(['oturum'], { id: 5, ad: 'Deneme Kişi', islemler: ['satin-alma.talep-ac', 'sayfa.taleplerim'] });
+    sar(<TaleplerimSayfasi />, qc);
+    expect(await screen.findByText('Bu süzgeçle talep yok.')).toBeTruthy();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Yeni talep' }));
-    expect(screen.getByRole('tab', { name: /^Yeni talep/ }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('dialog', { name: 'Yeni talep' })).toBeTruthy();
   });
 });
 

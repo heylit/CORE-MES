@@ -49,7 +49,7 @@ export function OnTalepKarti() {
       baslik="Ön talepler"
       simge="list"
       {...(ozet === undefined ? {} : { baslikEki: ozet })}
-      sag={<Dugme simge="next" onClick={() => void git('/taleplerim')}>Ön taleplere git</Dugme>}
+      sag={<Dugme simge="next" onClick={() => void git('/satin-alma/talepler')}>Ön taleplere git</Dugme>}
     >
       {liste.isError ? <DurumKutusu durum="hata" yenile={() => void liste.refetch()} />
         : <Tablo etiket="Ön talepler" sutunlar={sutunlar(bugun)} satirlar={hepsi.slice(0, GOSTERILEN)} satirAnahtari={anahtar} mesgul={liste.isPending} bosMesaj="Bekleyen ön talep yok." />}
