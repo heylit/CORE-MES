@@ -11,6 +11,8 @@ import {
   icHesapYap, kisiPasifeAl, sinirliHesapYap, rolAl, rolAta, rolIslemiDegistir, rolIslemleriGetir, rolleriGetir,
   raciFaaliyetiEkle, raciFaaliyetiGuncelle, raciGetir, raciKaydet,
 } from './servis.ts';
+import { vekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import * as vekalet from './vekalet/servis.ts';
 
 // Ortak kişi seçicisini çağıran modüller (karar 1321 b): kişiler, bugün kişi seçen istasyonlar (atama), mesaj ve Arkon.
 // Seçiciyi alan modül (A5) işlemini buraya ekler.
@@ -19,6 +21,14 @@ const SECIM_OKUMA = { biri: ['kisiler.oku', ...ISTASYON_KISI_SECEN_ISLEMLER, 'sa
 const bayrakGorur = (kullanici: Kullanici): boolean => kullanici.islemler.includes('kisiler.rol-yonet');
 
 export const uclar = [
+  // 4421 (karar 4415 a): onay vekaleti. Onaycı verdiği ve aldığını, satın alma yöneticisi hepsini görür.
+  uc({
+    yontem: 'GET',
+    yol: '/kisiler/vekaletler',
+    yetki: { biri: ['satin-alma.onayla', 'satin-alma.ayar'] },
+    cevap: vekaletlerCevabi,
+    isle: ({ db, kullanici }) => vekalet.vekaletler(db, kullanici),
+  }),
   // Ortak seçici (kart #1320).
   uc({
     yontem: 'GET',

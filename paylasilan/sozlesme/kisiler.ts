@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { gizli } from '../gizli.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
-import { tarihSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 const KIMLIK = z.number().int().positive().max(2147483647);
 
@@ -216,3 +216,56 @@ export type RaciHucresi = z.output<typeof raciHucreSemasi>;
 export type RaciFaaliyetGovdesi = z.input<typeof raciFaaliyetGovdesi>;
 export type RaciFaaliyetGuncelleGovdesi = z.input<typeof raciFaaliyetGuncelleGovdesi>;
 export type RaciKaydetGovdesi = z.input<typeof raciKaydetGovdesi>;
+
+// 4421 (karar 4415 a): onay vekaleti. Onaycı kendi adına, satın alma yöneticisi (satin-alma.ayar) herkes adına tanımlar;
+// vekil aralıkta (tesis günü, iki uç dahil) verenin onay işlemini taşır. Vekalet silinmez, iptal edilir.
+export const VEKALET_ISLEMLERI = ['satin-alma.onayla'] as const;
+export const VEKALET_DURUMLARI = ['planli', 'etkin', 'bitti', 'iptal'] as const;
+export type VekaletDurumu = (typeof VEKALET_DURUMLARI)[number];
+
+const kisiKimligi = z.number().int().positive().max(2147483647);
+const kisiOzeti = z.object({ id: z.number().int(), ad: z.string() });
+
+export const vekaletSemasi = z.object({
+  id: z.number().int(),
+  veren: kisiOzeti,
+  vekil: kisiOzeti,
+  baslangic: tarihSemasi,
+  bitis: tarihSemasi,
+  aciklama: z.string(),
+  durum: z.enum(VEKALET_DURUMLARI),
+  tanimlayanAdi: z.string(),
+  olusturma: zamanSemasi,
+  iptal: z.object({ kisiAdi: z.string(), zaman: zamanSemasi, not: z.string() }).nullable(),
+  surum: surumSemasi,
+  // Satırı iptal edebilen: veren ya da satın alma yöneticisi, yalnız planlı ya da etkin vekalette.
+  iptalEdebilir: z.boolean(),
+});
+export type Vekalet = z.output<typeof vekaletSemasi>;
+
+// Onaycı yalnız verdiği ve aldığı vekaleti, yönetici hepsini görür. `yeniVerebilir`: kendi onay işlemi (vekaletle gelen değil) ya da yönetici.
+export const vekaletlerCevabi = z.object({
+  vekaletler: z.array(vekaletSemasi),
+  yeniVerebilir: z.boolean(),
+  herkesAdina: z.boolean(),
+  benId: z.number().int(),
+});
+export type VekaletlerCevabi = z.output<typeof vekaletlerCevabi>;
+
+// Yeni vekalet penceresinin seçenekleri: veren (yöneticiye onay işlemini kendisi taşıyanlar, onaycıya yalnız kendisi) ve vekil
+// (etkin, girişli, kendi satin-alma.talep-ac'ı olan kişiler; karar onayı talep kaydet ucundan gider).
+export const vekaletSecenekleriCevabi = z.object({ verenler: z.array(kisiOzeti), vekiller: z.array(kisiOzeti) });
+export type VekaletSecenekleriCevabi = z.output<typeof vekaletSecenekleriCevabi>;
+
+export const vekaletEkleGovdesi = z.object({
+  verenKisiId: kisiKimligi,
+  vekilKisiId: kisiKimligi,
+  baslangic: tarihSemasi,
+  bitis: tarihSemasi,
+  aciklama: z.string().trim().max(500).prefault(''),
+}).strict();
+export type VekaletEkleGovdesi = z.output<typeof vekaletEkleGovdesi>;
+
+export const vekaletParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
+export const vekaletIptalGovdesi = z.object({ surum: surumSemasi, not: z.string().trim().max(500).prefault('') }).strict();
+export type VekaletIptalGovdesi = z.output<typeof vekaletIptalGovdesi>;
