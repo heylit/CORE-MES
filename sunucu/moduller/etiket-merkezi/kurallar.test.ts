@@ -10,6 +10,7 @@ import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
 import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri } from './kurallar.ts';
 import { alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
+import { DAR_BASMA_ILETISI, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
 import { DENEME_KOD_SAYFALARI, DENEME_TURKCE, kodSayfasinda, pplb, pplbDenemesi, pplbKacir, pplbYaziSecimi, zpl, zplKacir } from './yazici-dili.ts';
@@ -877,5 +878,20 @@ describe('4404 malzeme etiketi (teslim)', () => {
     assert.equal(teslimBekleyenleri([satir], new Map([[124, '2026-12-11T11:06:00Z']])).length, 0);
     assert.equal(teslimBekleyenleri([satir], new Map(), new Map([[124, '2026-12-11T11:06:00Z']])).length, 0);
     assert.deepEqual(teslimBekleyenleri([satir], new Map())[0], { tur: 'teslim', id: 124, baslik: 'TS-000124', ayrinti: 'Örnek flanş · 40 adet · UE-004512', zaman: satir.gonderim, etiketSayisi: 1 });
+  });
+});
+
+describe('4404 k6: okuması olmayan basma işlemi', () => {
+  test('yalnız malzeme etiketi (teslim) basılır; başka tür ve kayıtsız deneme reddedilir; okuyan kişi etkilenmez', () => {
+    assert.equal(darBasmaEngeli(false, 'teslim'), null);
+    for (const tur of ['mal-kabul', 'lot', 'refakat-partisi', 'sevk-koli', 'hatali-parca', null] as const) {
+      assert.equal(darBasmaEngeli(false, tur), DAR_BASMA_ILETISI, String(tur));
+      assert.equal(darBasmaEngeli(true, tur), null, String(tur));
+    }
+  });
+  test('çıkmadı yalnız kendi baskısında; okuyan herkesinkini işaretler', () => {
+    assert.equal(darCikmadiEngeli(false, 7, 7), null);
+    assert.match(darCikmadiEngeli(false, 8, 7)!, /kendi baskınızı/);
+    assert.equal(darCikmadiEngeli(true, 8, 7), null);
   });
 });

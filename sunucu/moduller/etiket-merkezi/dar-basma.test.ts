@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+
+// 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan, yalnız basma işlemi olan kişi (operatör) yalnız malzeme etiketini (teslim kaydı)
+// basar, indirir, yazdırır ve atlar; başka kayıt türü ve kayıtsız deneme etiketi 403 alır. "Çıkmadı" yalnız kendi baskısında.
+// Okuması olan kişinin davranışı değişmez. Veriler ORN-/Deneme.
+const PAROLA = 'dogru-parola-1';
+
+describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  const cerez = new Map<string, string>();
+  const kisi = new Map<string, number>();
+  const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+  let teslimId = 0;
+  let yaziciId = 0;
+
+  const yaz = (kim: string, url: string, payload: object) =>
+    app.inject({ method: 'POST', url: `/api${url}`, headers: { cookie: cerez.get(kim) ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload });
+  async function kisiEkle(kullaniciAdi: string, islemler: string[]): Promise<void> {
+    const rol = await o().vt.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi}`]);
+    for (const islem of islemler) await o().vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol!.id, islem]);
+    kisi.set(kullaniciAdi, await o().vt.tx(async (db) => {
+      const id = await yoneticiOlustur(db, { ad: 'Deneme Kişi', kullaniciAdi, parola: PAROLA });
+      const k = await rolAta(db, yoneticiId, id, rol!.id);
+      for (const r of k.roller) if (r.id !== rol!.id) await rolAl(db, yoneticiId, id, r.id);
+      return id;
+    }));
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(g.statusCode, 200);
+    cerez.set(kullaniciAdi, String(g.headers['set-cookie']).split(';')[0] ?? '');
+  }
+
+  before(async () => {
+    ortam = await testVeritabaniKur('etiket_merkezi_dar');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await kisiEkle('dar', ['etiket-merkezi.bas']);
+    await kisiEkle('okur', ['etiket-merkezi.bas', 'etiket-merkezi.oku']);
+    // Malzeme etiketinin kaydı: depodan istasyona yoldaki bir teslim (SQL ile; teslim akışı bu testin konusu değil).
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('EDB-', 0)");
+    const malzeme = (await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('edb-1', 'hammadde', 'EDB-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'edb-1', com: { ad: 'Örnek çubuk' } }), yoneticiId]))!.no;
+    const kabul = (await ortam.vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const hedef = (await ortam.vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod <> 'KABUL' ORDER BY id LIMIT 1"))!.id;
+    teslimId = (await ortam.sahip.tek<{ id: number }>(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, gonderim, durum)
+       VALUES ('TS-900001', 'orn-edb-1', $1, 4, $2, $3, $4, '2026-10-14T08:00:00Z', 'yolda') RETURNING id`, [malzeme, kabul, hedef, yoneticiId]))!.id;
+    yaziciId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO etiket_merkezi_yazici (ad, dil, dpi, baglanti, adres, degistiren_kisi_id) VALUES ('ORN-DOSYA', 'pplb', 203, 'dosya', NULL, $1) RETURNING id", [yoneticiId]))!.id;
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('malzeme etiketi açık: yazdırma 200, indirme 200, atlama 200', async () => {
+    const yd = await yaz('dar', '/etiket-merkezi/sablonlar/teslim-100x50/yazdir', { adet: 1, kayit: { tur: 'teslim', idler: [teslimId] } });
+    assert.equal(yd.statusCode, 200, yd.body);
+    const ind = await yaz('dar', '/etiket-merkezi/sablonlar/teslim-100x50/indir', { yaziciId, adet: 1, kayit: { tur: 'teslim', idler: [teslimId] } });
+    assert.equal(ind.statusCode, 200, ind.body);
+    const at = await yaz('dar', '/etiket-merkezi/bekleyenler/atla', { tur: 'teslim', idler: [teslimId] });
+    assert.equal(at.statusCode, 200, at.body);
+  });
+
+  test('başka kayıt türü ve kayıtsız deneme: bas, indir, yazdır ve atla 403; okuması olan aynı istekte 403 almaz', async () => {
+    const kayit = { tur: 'mal-kabul', idler: [1] };
+    for (const [yol, govde] of [
+      ['/etiket-merkezi/sablonlar/lot-100x50/bas', { yaziciId, adet: 1, kayit }],
+      ['/etiket-merkezi/sablonlar/lot-100x50/indir', { yaziciId, adet: 1, kayit }],
+      ['/etiket-merkezi/sablonlar/lot-100x50/yazdir', { adet: 1, kayit }],
+      ['/etiket-merkezi/sablonlar/deneme-50x25/bas', { yaziciId, adet: 1 }],
+      ['/etiket-merkezi/sablonlar/deneme-50x25/yazdir', { adet: 1 }],
+      ['/etiket-merkezi/bekleyenler/atla', { tur: 'mal-kabul', idler: [1] }],
+    ] as const) {
+      const c = await yaz('dar', yol, govde);
+      assert.equal(c.statusCode, 403, `${yol} ${c.body}`);
+      assert.match(c.body, /Yalnız malzeme etiketini basabilirsiniz/);
+      assert.notEqual((await yaz('okur', yol, govde)).statusCode, 403, `okur ${yol}`);
+    }
+    assert.equal((await yaz('okur', '/etiket-merkezi/sablonlar/deneme-50x25/yazdir', { adet: 1 })).statusCode, 200);
+  });
+
+  test('çıkmadı: okuması olmayan kişi yalnız kendi baskısını işaretler', async () => {
+    const baski = async (kisiId: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO etiket_merkezi_baski (yazici_id, sablon_anahtar, adet, kisi_id, sonuc) VALUES ($1, 'teslim-100x50', 1, $2, 'gonderildi') RETURNING id", [yaziciId, kisiId]))!.id;
+    const baskasinin = await baski(kisi.get('okur')!);
+    const c = await yaz('dar', `/etiket-merkezi/baskilar/${String(baskasinin)}/cikmadi`, { neden: 'cikmadi' });
+    assert.equal(c.statusCode, 403, c.body);
+    // Kendi baskısında yetki engeli yoktur (kayıtsız baskı listede olmadığından kural iletisiyle döner).
+    const kendi = await yaz('dar', `/etiket-merkezi/baskilar/${String(await baski(kisi.get('dar')!))}/cikmadi`, { neden: 'cikmadi' });
+    assert.notEqual(kendi.statusCode, 403, kendi.body);
+    assert.notEqual((await yaz('okur', `/etiket-merkezi/baskilar/${String(baskasinin)}/cikmadi`, { neden: 'cikmadi' })).statusCode, 403);
+  });
+});
