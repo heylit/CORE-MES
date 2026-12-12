@@ -9,7 +9,7 @@ import { smartesHamOrnekleri, smartesMakineDegerleri, smartesSayacOrnekleri } fr
 import type { TezgahIstemcisi } from './istemci.ts';
 import type { Lsv2Bellegi } from './lsv2-tur.ts';
 import {
-  akislariOku, aktifAlarmlar, SAYAC_SAKLAMA_GUNU, sayacBaglami, ALARM_SAKLAMA_GUNU, alarmFarki, ARALIK_AYARI, LSV2_MAKINELERI_AYARI, LSV2_OKUMA_AYARI, LSV2_SEYREK_OKUMA_AYARI, lsv2UyariMetni, AZAMI_SAMPLE_SAYFASI, baslikOku, cihazSayisiOku, diziyiDurumaCevir, dolulukSeviyesi, dolulukYuzdesi, durumaIsle, durumdanDiziye, eskiMi,
+  akislariOku, aktifAlarmlar, SAYAC_SAKLAMA_GUNU, sayacBaglami, ALARM_SAKLAMA_GUNU, alarmFarki, ARALIK_AYARI, LSV2_MAKINELERI_AYARI, LSV2_OKUMA_AYARI, LSV2_SEYREK_OKUMA_AYARI, lsv2UyariMetni, AZAMI_SAMPLE_SAYFASI, baslikOku, cihazSayisiOku, diziyiDurumaCevir, dolulukSeviyesi, dolulukYuzdesi, durumaIsle, durumdanDiziye, eskiMi, eskimeMs,
   etkinAralikMs, farklar, GECMIS_SAKLAMA_MS, gecmisiBosalt, gecmisiSuz, OKUMA_AYARI, ORNEK_SAKLAMA_GUNU, ozetle, sayaciArttir, sayaciOzetle, SAMPLE_SAYISI,
   SATIR_SINIRI_AYARI, sonrakiSira, tamponAsildiMi, tanimlariOku, TEMIZLIK_ARALIGI_MS, TEMIZLIK_PARCASI, TEMIZLIK_TUR_BUTCESI_MS, TEMIZLIK_TUR_PARCASI,
   sayacSec, varliklariOku, VARLIK_ARALIGI_MS, VARSAYILAN_ARALIK_SN, VARSAYILAN_SATIR_SINIRI, yeniSatirSayaci, sayacFarkDagilimi, TANIMLI_FARK, tanimliSayacFarki,
@@ -148,6 +148,8 @@ export async function okumaTuru(vt: Pick<Veritabani, 'tx'>, o: TurOrtami): Promi
 
 async function oku(vt: Pick<Veritabani, 'tx'>, istemci: TezgahIstemcisi, o: TurOrtami, hata: (ileti: string) => TurSonucu): Promise<TurSonucu> {
   const b = o.bellek;
+  // Okuma boşluğu turda bir kez, ilk başarılı cevapta yazılır (4400 Risk k1).
+  let bosluguYazdi = false;
   // Servis yeniden başlarsa tur bir kez baştan kurulur: /probe, sonra /current.
   for (let deneme = 0; deneme < 2; deneme += 1) {
     if (!b.probeTamam) {
@@ -191,7 +193,12 @@ async function oku(vt: Pick<Veritabani, 'tx'>, istemci: TezgahIstemcisi, o: TurO
         continue;
       }
       const taban = istenen === null;
-      const isleme = await vt.tx((db) => isle(db, b, kendi, taban, zaman));
+      const boslukta = !bosluguYazdi;
+      bosluguYazdi = true;
+      const isleme = await vt.tx(async (db) => {
+        if (boslukta) await s.okumaBosluguYaz(db, zaman, eskimeMs(await aralikSaniye(db)), { haric: [...(lsv2 ?? [])] });
+        return isle(db, b, kendi, taban, zaman);
+      });
       // Bellek yalnız işlem kesinleşince değişir: geri alınan turda süzgeç eski haliyle kalır, aynı değerler yeniden süzülür.
       b.suzgec = isleme.suzgec;
       b.sayac = sayaciArttir(b.sayac, zaman.getTime(), isleme.yazilan, isleme.atlanan);

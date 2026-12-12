@@ -141,6 +141,17 @@ describe('Heidenhain (LSV2) okuma turu (gerçek PostgreSQL)', () => {
     assert.deepEqual([t2?.sayac, t2?.uyari], [null, 'PLC sayacı okuması kapalı (Sistem Ayarları)']);
   });
 
+  test('4400 Risk k1: Heidenhain okuması kesilip yeniden gelince aradaki süre bağlantı yok olarak örneklenir', async () => {
+    await ayar('tezgah-baglantisi.lsv2-okuma', true);
+    const m = [makine('ORN-H01', sahte.kapi)];
+    await tur(m);
+    const t0 = simdi;
+    simdi += 3_600_000;
+    await tur(m);
+    const l = await vt().sorgu<{ zaman: Date; durum: string }>("SELECT zaman, durum FROM tezgah_ornek WHERE cihaz_adi = 'ORN-H01' ORDER BY zaman, id");
+    assert.deepEqual(l.map((o) => [o.zaman.getTime(), o.durum]), [[t0, 'calisiyor'], [t0 + 10_000, 'baglanti-yok'], [simdi, 'calisiyor']]);
+  });
+
   test('kapalı makine: "bağlantı yok", değerler null, uyarı yazılır; art arda hatada aralık uzar; öteki makine okunur (kabul 3)', async () => {
     await ayar('tezgah-baglantisi.lsv2-okuma', true);
     const kapali = await sahteLsv2Ac();

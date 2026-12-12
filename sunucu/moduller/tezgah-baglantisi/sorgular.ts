@@ -474,16 +474,41 @@ export function programSurumleri(db: Db, cihazlar: readonly string[]): Promise<P
 
 export interface DurumOrnegiSatiri { cihazAdi: string; zaman: string; durum: TezgahDurumu }
 // Penceredeki durum örnekleri ve her cihazın pencereden önceki son örneği (pencere başındaki hâl).
+// Aynı andaki iki örnekte sonra yazılan geçerlidir (okuma boşluğunun yeniden yazdığı hâl, aynı turda değişen hâlden öncedir).
 export function durumOrnekleri(db: Db, cihazlar: readonly string[], baslangic: Date, bitis: Date): Promise<DurumOrnegiSatiri[]> {
   return db.sorgu<DurumOrnegiSatiri>(
-    `SELECT * FROM (
-       SELECT DISTINCT ON (cihaz_adi) cihaz_adi AS "cihazAdi", ${zamanMetni('zaman')} AS zaman, durum
-         FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman < $2 ORDER BY cihaz_adi, zaman DESC, id DESC) once
-     UNION ALL
-     SELECT cihaz_adi, ${zamanMetni('zaman')}, durum FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman >= $2 AND zaman < $3
-     ORDER BY 1, 2`,
+    `SELECT "cihazAdi", ${zamanMetni('zaman')} AS zaman, durum FROM (
+       SELECT * FROM (
+         SELECT DISTINCT ON (cihaz_adi) cihaz_adi AS "cihazAdi", zaman, durum, id
+           FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman < $2 ORDER BY cihaz_adi, zaman DESC, id DESC) once
+       UNION ALL
+       SELECT cihaz_adi, zaman, durum, id FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman >= $2 AND zaman < $3) t
+     ORDER BY "cihazAdi", t.zaman, id`,
     [[...cihazlar], baslangic, bitis],
   );
+}
+
+// 4400 Risk k1: durum örneği yalnız hâl değişince yazılır; okuma kesilince (servis ya da sunucu durdu) son hâl aralığı kapatırdı.
+// Okuma yeniden gelince son okumadan eşik sonra 'bağlantı yok', okuma anında son hâl yeniden yazılır; turun değişen hâli bundan sonra
+// yazılır (durumOrnekleri aynı anda sonrakini alır). Hâli zaten bağlantı yok olan tezgâhta yazılacak bir şey yoktur.
+export async function okumaBosluguYaz(db: Db, zaman: Date, esikMs: number, secim: { yalniz: string } | { haric: readonly string[] }): Promise<void> {
+  const [kosul, deger] = 'yalniz' in secim
+    ? ['cihaz_adi = $3', secim.yalniz] as const
+    : ['NOT (lower(cihaz_adi) = ANY($3::text[]))', secim.haric.map((a) => a.toLowerCase())] as const;
+  await db.sorgu(
+    `WITH eski AS (
+       SELECT cihaz_adi, okundu, durum, sayac FROM tezgah_okuma
+        WHERE okundu < $1::timestamptz - make_interval(secs => $2::float8 / 1000) AND durum <> 'baglanti-yok' AND ${kosul})
+     INSERT INTO tezgah_ornek (cihaz_adi, zaman, durum, sayac)
+     SELECT cihaz_adi, okundu + make_interval(secs => $2::float8 / 1000), 'baglanti-yok', NULL FROM eski
+     UNION ALL
+     SELECT cihaz_adi, $1::timestamptz, durum, sayac FROM eski`,
+    [zaman, esikMs, deger],
+  );
+}
+
+export function sonOkumaAnlari(db: Db, cihazlar: readonly string[]): Promise<{ cihazAdi: string; okundu: string; durum: TezgahDurumu }[]> {
+  return db.sorgu(`SELECT cihaz_adi AS "cihazAdi", ${zamanMetni('okundu')} AS okundu, durum FROM tezgah_okuma WHERE cihaz_adi = ANY($1::text[])`, [[...cihazlar]]);
 }
 
 // Seçili öğelerin sayı değerleri penceresinde (değer geçmişi 24 saattir), zaman sırasıyla.
