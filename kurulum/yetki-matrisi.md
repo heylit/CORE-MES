@@ -785,6 +785,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
+| `planlama_muduru` | Planlama Müdürü | `sayfa.takvim` | `takvim.oku` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.takvim` | `takvim.oku` |
 
 ### Terminal (`terminal`)

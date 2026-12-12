@@ -104,21 +104,24 @@ describe('takvim (gerçek PostgreSQL)', () => {
     assert.equal((await oku(c.yonetici, { baslangic: '2031-01-01', bitis: '2031-06-01' })).durum, 400);
   });
 
-  test('4426 a: Planlama ve Proje rolü ek işlemsiz takvimi açar; menü sayfası oturumda gelir, kaynaklar yöneticininkinin alt kümesidir', async () => {
-    const yonetici = await vt().tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'yonetici'");
-    const rol = (await vt().tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'planlama_proje'"))!.id;
-    await vt().tx(async (db) => {
-      const id = await yoneticiOlustur(db, { ad: 'Deneme planlama', kullaniciAdi: 'planlama', parola: PAROLA });
-      const kisi = await rolAta(db, yonetici!.id, id, rol);
-      for (const r of kisi.roller) if (r.id !== rol) await rolAl(db, yonetici!.id, id, r.id);
-    });
-    const cerez = await girisCerezi('planlama');
-    const ben = (await tamam<{ kullanici: { islemler: string[] } | null }>(cerez, 'GET', '/oturum')).kullanici!;
-    assert.ok(ben.islemler.includes('sayfa.takvim') && ben.islemler.includes('takvim.oku'));
-    const p = await oku(cerez);
-    assert.equal(p.durum, 200);
+  test('4426 a, b: Planlama ve Proje ile Planlama Müdürü ek işlemsiz takvimi açar; sayfa oturumda gelir, kaynaklar yöneticininkinin alt kümesidir', async () => {
+    const yonetici = (await vt().tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'yonetici'"))!.id;
     const hepsi = (await oku(c.yonetici)).govde.kaynaklar;
-    for (const k of p.govde.kaynaklar) assert.ok(hepsi.includes(k), k);
+    for (const kod of ['planlama_proje', 'planlama_muduru']) {
+      const rol = (await vt().tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]))!.id;
+      const kullaniciAdi = kod.replace('_', '.');
+      await vt().tx(async (db) => {
+        const id = await yoneticiOlustur(db, { ad: `Deneme ${kod}`, kullaniciAdi, parola: PAROLA });
+        const kisi = await rolAta(db, yonetici, id, rol);
+        for (const r of kisi.roller) if (r.id !== rol) await rolAl(db, yonetici, id, r.id);
+      });
+      const cerez = await girisCerezi(kullaniciAdi);
+      const ben = (await tamam<{ kullanici: { islemler: string[] } | null }>(cerez, 'GET', '/oturum')).kullanici!;
+      assert.ok(ben.islemler.includes('sayfa.takvim') && ben.islemler.includes('takvim.oku'), kod);
+      const p = await oku(cerez);
+      assert.equal(p.durum, 200, kod);
+      for (const k of p.govde.kaynaklar) assert.ok(hepsi.includes(k), `${kod}: ${k}`);
+    }
   });
 
   test('TK-02: yönetici bütün kaynakları okur, bekleyen kaynak kalmadı; vergi tarihleri sıralı gelir', async () => {
