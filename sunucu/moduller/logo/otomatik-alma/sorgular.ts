@@ -126,7 +126,7 @@ export async function alindiYaz(db: Db, id: number, core: { coreId: number; core
 }
 
 // Sonucu bilinmeyen CORE gönderimleri (Logo'ya gitti mi bilinmiyor): bu belgelerin firmasından Logo'da yeni görünen fiş CORE'un kendisi olabilir.
-export async function sonucuBilinmeyenGidenler(db: Db, belgeTuru: 'siparisler-siparisi'): Promise<number[]> {
+export async function sonucuBilinmeyenGidenler(db: Db, belgeTuru: 'siparisler-siparisi' | 'siparisler-teklifi'): Promise<number[]> {
   return (await db.sorgu<{ no: number }>(
     `SELECT belge_no AS no FROM logo_giden WHERE belge_turu = $1 AND islem = 'gonder' AND logo_kayit_no IS NULL AND son_sonuc = 'belirsiz'`,
     [belgeTuru])).map((r) => r.no);

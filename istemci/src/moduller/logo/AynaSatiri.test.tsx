@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { AynaAyrintisi, AynaNo, AynaTutar, OtomatikAlmaSeridi, aynaParaMetni, type LogoAynaSatiri } from './disari.ts';
 
 // SENKRON S0: değerler uydurma deneme değerleridir (ORN-).
@@ -15,9 +15,9 @@ const SALT: LogoAynaSatiri = {
     { kod: 'ORN-K-2', ad: 'ORN kalem 2', miktar: '1', birim: null, birimFiyat: null, tutar: null, eksik: 'CORE\'da yok' },
   ],
 };
-const sar = (c: ReactNode, veri?: LogoOtomatikAlmaCevabi) => {
+const sar = (c: ReactNode, veri?: LogoOtomatikAlmaCevabi, tur: LogoOtomatikAlmaTuru = 'satis-teklifi') => {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  if (veri) istemci.setQueryData(['logo', 'ayna', 'satis-teklifi'], veri);
+  if (veri) istemci.setQueryData(['logo', 'ayna', tur], veri);
   return render(<QueryClientProvider client={istemci}><MemoryRouter>{c}</MemoryRouter></QueryClientProvider>);
 };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -65,6 +65,10 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
     sar(<OtomatikAlmaSeridi tur="satis-teklifi" />, veri);
     expect(screen.getByText(/^Logo senkronu açık · son tur .+ · bugün 6 alındı · 1 salt okunur$/)).toBeTruthy();
+    expect(document.body.textContent).toContain('ORN Kisi A adına Logo fiyatlarıyla verilmiş teklif açılır.');
+    cleanup();
+    sar(<OtomatikAlmaSeridi tur="satis-siparisi" />, veri, 'satis-siparisi');
+    expect(document.body.textContent).toContain('ORN Kisi A adına taslak açılır.');
     cleanup();
     sar(<OtomatikAlmaSeridi tur="satis-teklifi" />, { ...veri, durum: 'kapali' });
     expect(screen.getByText(/Logo senkronu kapalı/)).toBeTruthy();

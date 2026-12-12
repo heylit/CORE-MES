@@ -84,3 +84,65 @@ export const coreNumarasi = (no: string): string => no.trim().toUpperCase();
 // Uçsuz açılışın denetim kaydı (iş adıyla; gerçek uç yolu değildir).
 export const OTOMATIK_ALMA_DENETIM_YOLU = '/is/logo-senkron';
 export const OTOMATIK_ALMA_KAYNAGI = 'Logo otomatik alma';
+
+// 4422 D4: Logo satış teklifi CORE teklifine. Firma Logo cari koduyla eşleşmeli; kalem kartla eşleşirse kartlı, eşleşmezse Logo kodu ve adıyla
+// tanım satırı (CORE teklifi kartsız parça tutar, siparişe dönüşmeden kart bağlanır). Birim fiyat Logo satır tutarı / miktar (satır iskontosu
+// fiyata girer; VARSAYIM), KDV satırlar tek oranlıysa o oran, değilse sürüm oransız. İptal teklif ve kalemsiz teklif alınmaz.
+export const SATIS_TEKLIFI_ILETILERI = {
+  iptal: 'Teklif Logo\'da iptal edilmiş; alınmaz.',
+  kalemYok: 'Teklifte kalem yok.',
+  miktar: (sira: number) => `${sira}. kalemde miktar sıfır ya da okunamadı.`,
+  fiyat: (sira: number) => `${sira}. kalemde birim fiyat okunamadı.`,
+  numaraCoreda: 'Bu numarada CORE\'da teklif var (CORE\'un gönderdiği teklif olabilir); çift kayıt olmasın diye bekler. Logo gönderimi sayfasında bağlayın.',
+  bilinmeyenGonderim: 'Bu müşteriye CORE\'dan gönderilen bir teklifin Logo sonucu bilinmiyor; çift kayıt olmasın diye bekler.',
+  icerikYok: 'Teklif içeriği okunmamış.',
+  yetkisiz: 'Anahtarı açan kişinin teklif yazma ya da fiyat görme yetkisi yok; anahtarı yetkili biri yeniden açmalı.',
+  logodaYok: 'Logo\'da bu kayıt numarasıyla satış teklifi yok.',
+} as const;
+
+export interface LogoTeklifKalemi { kod: string | null; ad: string | null; miktar: string; birim: string | null; fiyat: string | null; tutar: string | null; kdvOrani: string | null }
+export interface LogoTeklifi { no: string | null; iptal: boolean; dovizTuru: number | null; satirlar: readonly LogoTeklifKalemi[] }
+export interface TeklifTaslagi {
+  satirlar: { malzemeNo: number | null; tanim: string; miktar: string; birim: string | null }[];
+  birimFiyatlar: string[];
+  kdvOrani: string | null;
+  paraBirimi: string;
+}
+
+const ayniBirim = (a: string | null, b: string | null): boolean => a !== null && b !== null && a.trim().toLocaleUpperCase('tr') === b.trim().toLocaleUpperCase('tr');
+const dortOndalik = (n: number): string => n.toFixed(4).replace(/\.?0+$/, '');
+
+export function logoTeklifiDegerlendir(
+  t: LogoTeklifi, b: { firmaVar: boolean; firmaEksigi: string | null; kartlar: ReadonlyMap<string, { no: number; aktif: boolean; birim: string | null }>; paraBirimi: string | null; paraEksigi: string | null },
+): { eksikler: string[]; kalemEksikleri: (string | null)[]; taslak: TeklifTaslagi | null } {
+  const eksikler: string[] = [];
+  if (t.iptal) eksikler.push(SATIS_TEKLIFI_ILETILERI.iptal);
+  if (b.firmaEksigi !== null) eksikler.push(b.firmaEksigi);
+  if (b.paraEksigi !== null) eksikler.push(b.paraEksigi);
+  if (t.satirlar.length === 0) eksikler.push(SATIS_TEKLIFI_ILETILERI.kalemYok);
+  const kalemEksikleri: (string | null)[] = [];
+  const satirlar: TeklifTaslagi['satirlar'] = [];
+  const birimFiyatlar: string[] = [];
+  t.satirlar.forEach((k, i) => {
+    const miktar = Number(k.miktar);
+    const tutar = k.tutar === null ? null : Number(k.tutar);
+    const fiyat = tutar !== null && Number.isFinite(tutar) && miktar > 0 ? tutar / miktar : k.fiyat === null ? null : Number(k.fiyat);
+    let eksik: string | null = null;
+    if (!(miktar > 0)) eksik = SATIS_TEKLIFI_ILETILERI.miktar(i + 1);
+    else if (fiyat === null || !Number.isFinite(fiyat) || fiyat < 0) eksik = SATIS_TEKLIFI_ILETILERI.fiyat(i + 1);
+    kalemEksikleri.push(eksik);
+    if (eksik !== null) { eksikler.push(eksik); return; }
+    const kart = k.kod === null ? undefined : b.kartlar.get(k.kod);
+    // Birimi farklı karta bağlanmaz (miktar kartın biriminde sayılırdı); tanım satırı olur, kart siparişe dönüşmeden bağlanır. Kartsız satırda
+    // Logo birimi tanımda yazar (CORE birim listesinde olmayabilir).
+    const malzemeNo = kart?.aktif === true && ayniBirim(kart.birim, k.birim) ? kart.no : null;
+    const ad = [k.kod, k.ad].filter((x) => x !== null && x !== '').join(' · ') || `${String(i + 1)}. kalem`;
+    const tanim = malzemeNo === null && k.birim !== null ? `${ad} (${k.birim})` : ad;
+    satirlar.push({ malzemeNo, tanim: tanim.slice(0, 200), miktar: k.miktar, birim: null });
+    birimFiyatlar.push(dortOndalik(fiyat!));
+  });
+  const oranlar = new Set(t.satirlar.map((k) => k.kdvOrani));
+  const kdv = oranlar.size === 1 ? [...oranlar][0] ?? null : null;
+  const taslak = eksikler.length === 0 && b.firmaVar && b.paraBirimi !== null ? { satirlar, birimFiyatlar, kdvOrani: kdv, paraBirimi: b.paraBirimi } : null;
+  return { eksikler, kalemEksikleri, taslak };
+}

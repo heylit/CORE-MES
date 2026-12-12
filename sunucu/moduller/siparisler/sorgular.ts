@@ -178,6 +178,14 @@ export async function logoSiraFirmalari(db: Db, siraIdler: readonly number[]): P
       WHERE g.tur = 'siparis' AND g.id = ANY($1::int[])`, [siraIdler])).map((r) => r.firmaId);
 }
 
+// 4422 D4: aynısı teklif sıraları için.
+export async function logoTeklifSiraFirmalari(db: Db, siraIdler: readonly number[]): Promise<number[]> {
+  if (siraIdler.length === 0) return [];
+  return (await db.sorgu<{ firmaId: number }>(
+    `SELECT DISTINCT t.firma_id AS "firmaId" FROM siparisler_logo_gonderim g JOIN siparisler_teklif t ON t.id = g.teklif_id
+      WHERE g.tur = 'teklif' AND g.id = ANY($1::int[])`, [siraIdler])).map((r) => r.firmaId);
+}
+
 export interface BaslikAlanlari {
   firmaId: number;
   // 3399 a: yalnız eklenirken yazılır; numara bu kodla verildiği için sonra değişmez.
@@ -943,8 +951,12 @@ export async function terminKalanlari(db: Db, gizli: readonly number[]): Promise
 
 export async function logoTeklifSirasinaEkle(db: Db, teklifId: number, surumNo: number | null): Promise<void> {
   await db.sorgu(
-    `INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no)
-     SELECT 'teklif', $1, coalesce($2::smallint, max(surum_no)) FROM siparisler_teklif_surumu WHERE teklif_id = $1
+    // 4422: Logo'dan alınmış teklifin CORE'da verilen yeni sürümü Logo'ya ikinci teklif olarak gitmez (Logo'daki kayıt elle güncellenir).
+    `INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, durum)
+     SELECT 'teklif', $1, coalesce($2::smallint, max(surum_no)),
+            CASE WHEN EXISTS (SELECT FROM siparisler_logo_gonderim a WHERE a.tur = 'teklif' AND a.teklif_id = $1 AND a.logodan_alindi)
+                 THEN 'gonderilmeyecek' ELSE 'bekliyor' END
+       FROM siparisler_teklif_surumu WHERE teklif_id = $1
      ON CONFLICT ON CONSTRAINT siparisler_logo_gonderim_tek DO NOTHING`,
     [teklifId, surumNo],
   );
@@ -1103,6 +1115,20 @@ export function logodanAlinanSiraYaz(db: Db, siparisId: number, kayitNo: string,
     `INSERT INTO siparisler_logo_gonderim (tur, siparis_id, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi)
      VALUES ('siparis', $1, 'gonderildi', $2, $3::jsonb, now(), true) RETURNING id`,
     [siparisId, kayitNo, JSON.stringify(refler)],
+  );
+}
+
+// 4422: Logo'dan alınan teklifin verilmiş sürümünün sırası "gönderildi, Logo'dan alındı" olur (sürüm verilirken açılan bekleyen sıranın yerine).
+export function logodanAlinanTeklifSirasiYaz(db: Db, teklifId: number, surumNo: number, kayitNo: string, refler: Record<string, string>): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi)
+     VALUES ('teklif', $1, $2, 'gonderildi', $3, $4::jsonb, now(), true)
+     ON CONFLICT ON CONSTRAINT siparisler_logo_gonderim_tek DO UPDATE
+       SET durum = 'gonderildi', logo_kayit_no = EXCLUDED.logo_kayit_no, satir_refleri = EXCLUDED.satir_refleri, gonderildi = EXCLUDED.gonderildi,
+           hata = NULL, logodan_alindi = true
+       WHERE siparisler_logo_gonderim.durum <> 'gonderildi'
+     RETURNING id`,
+    [teklifId, surumNo, kayitNo, JSON.stringify(refler)],
   );
 }
 
