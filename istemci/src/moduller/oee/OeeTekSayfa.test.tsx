@@ -29,10 +29,10 @@ const cevap = (): OeeCevabi => ({
     { id: 6, kod: 'IS-B', ad: 'Freze hattı', isMerkeziId: 5, ...olcu({ oee: 0.9 }) },
   ],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Torna 1', istasyonId: 2, isMerkeziId: 1, aktif: true, ...olcu({ oee: 0.5, kullanilabilirlik: 0.55 }) },
-    { id: 4, kod: 'M-2', ad: 'Torna 2', istasyonId: 2, isMerkeziId: 1, aktif: true, ...olcu({ oee: 0.9 }) },
-    { id: 7, kod: 'M-3', ad: 'Freze 1', istasyonId: 6, isMerkeziId: 5, aktif: true, ...olcu({ oee: 0.7 }) },
-    { id: 8, kod: 'M-4', ad: 'Freze 2', istasyonId: 6, isMerkeziId: 5, aktif: true, ...olcu({ veriEksik: true, oee: null, performans: null, teep: null }) },
+    { id: 3, kod: 'M-1', ad: 'Torna 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.5, kullanilabilirlik: 0.55 }) },
+    { id: 4, kod: 'M-2', ad: 'Torna 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.9 }) },
+    { id: 7, kod: 'M-3', ad: 'Freze 1', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.7 }) },
+    { id: 8, kod: 'M-4', ad: 'Freze 2', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ veriEksik: true, oee: null, performans: null, teep: null }) },
   ],
 });
 

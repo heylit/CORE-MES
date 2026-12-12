@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { istasyonOeeleri } from './disari.ts';
+import { istasyonOeeleri, tezgahCalismaCozucusuKaydet } from './disari.ts';
 import { oee } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -363,5 +363,186 @@ describe('oee (gerçek PostgreSQL)', () => {
     } finally {
       await sahip.sorgu('DELETE FROM makine_kisi WHERE makine_id = $1 AND kisi_id = $2', [makineB, kisiler['personel']!]);
     }
+  });
+});
+
+// 4400 (kart a): OEE geçişi açık makinede çalışma süresi tezgâhtan. Geçiş, eşleme ve durum örnekleri tezgâh bağlantısının tablolarına
+// doğrudan yazılır (bu test hesabı sınar; geçiş ucunun kapıları tezgah-baglantisi/oee-gecisi.test.ts'de). Cihaz adları uydurmadır.
+describe('oee tezgâh geçişi (4400, gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  let yonetici = '';
+  let istasyon = 0;
+  const m: Record<'gecissiz' | 'tezgah' | 'karma' | 'kopuk' | 'kapanan' | 'eslemesiz', number> = { gecissiz: 0, tezgah: 0, karma: 0, kopuk: 0, kapanan: 0, eslemesiz: 0 };
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  const an = (gun: string, saat: string) => `${gun}T${saat}:00+03:00`;
+  const PAZARTESI_ = GELECEK_PAZARTESI;
+  const SALI_ = GELECEK_SALI;
+  const PERSEMBE = '2099-10-08';
+  const tamam = async <T>(yontem: 'GET' | 'POST', url: string, payload?: unknown, baslik: Record<string, string> = {}): Promise<T> => {
+    const c = await app.inject({ method: yontem, url: `/api${url}`, headers: { cookie: yonetici, ...baslik }, payload: payload as object | undefined });
+    assert.equal(c.statusCode, 200, c.body);
+    return c.json() as T;
+  };
+  const oku = (bas: string, bit = bas) => o().vt.tx(async (db) => oee(db, (await kullaniciYukle(db, yoneticiId))!, { baslangic: bas, bitis: bit }, SONRA));
+  const makine = async (bas: string, bit = bas) => new Map((await oku(bas, bit)).makineler.map((x) => [x.id, x]));
+
+  let tip = 0;
+  async function kullanim(makineId: number, araliklar: readonly (readonly [string, string])[], sayim?: { saglam: number; hurda: number; saat: string }): Promise<void> {
+    const s = o().sahip;
+    const emir = (await s.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum) VALUES ('P-TZ', 'Deneme parça', 100, $1, $2, 'planli') RETURNING id", [istasyon, yoneticiId]))!.id;
+    const isEmri = (await s.tek<{ id: number }>(
+      "INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id, makine_id, birim_sure_dk) VALUES ($1, 1, 10, $2, 'Tornalama', $3, $4, 1.5) RETURNING id",
+      [emir, tip, istasyon, makineId]))!.id;
+    for (const [b, e] of araliklar) {
+      await s.sorgu(
+        `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+         VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [emir, isEmri, istasyon, makineId, yoneticiId, b, e]);
+    }
+    if (sayim) {
+      await s.sorgu(`INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, zaman, is_emri_id) VALUES ($1, $2, $3, 'saglam', $4, $5::timestamptz, $6)`,
+        [emir, yoneticiId, istasyon, sayim.saglam, sayim.saat, isEmri]);
+      const neden = (await s.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ($1, 'Ölçü dışı', $2) RETURNING id", [`TZ-H${makineId}`, 900 + makineId]))!.id;
+      await s.sorgu(`INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, zaman, is_emri_id) VALUES ($1, $2, $3, 'hurda', $4, $5, $6::timestamptz, $7)`,
+        [emir, yoneticiId, istasyon, sayim.hurda, neden, sayim.saat, isEmri]);
+    }
+  }
+  const esle = (cihaz: string, makineId: number) => o().sahip.sorgu(
+    'INSERT INTO tezgah_makine_esleme (cihaz_adi, makine_id, cevrimde_parca, durus_esigi_dk, degistiren_kisi_id) VALUES ($1, $2, 1, 5, $3)', [cihaz, makineId, yoneticiId]);
+  const ornekler = async (cihaz: string, l: readonly (readonly [string, string])[]) => {
+    for (const [zaman, durum] of l) await o().sahip.sorgu('INSERT INTO tezgah_ornek (cihaz_adi, zaman, durum, sayac) VALUES ($1, $2::timestamptz, $3, NULL)', [cihaz, zaman, durum]);
+  };
+  const gecis = (makineId: number, bas: string, bit: string | null = null) => o().sahip.sorgu(
+    'INSERT INTO tezgah_oee_gecisi (makine_id, baslangic, bitis, acan_kisi_id, kapatan_kisi_id) VALUES ($1, $2::timestamptz, $3::timestamptz, $4, $5)',
+    [makineId, bas, bit, yoneticiId, bit === null ? null : yoneticiId]);
+
+  before(async () => {
+    ortam = await testVeritabaniKur('oeetz');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    yonetici = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    const merkez = (await tamam<{ id: number }>('POST', '/is-merkezleri', { kod: 'TZ-A', ad: 'Deneme merkez', aciklama: null })).id;
+    istasyon = (await tamam<{ id: number }>('POST', '/istasyonlar', { kod: 'TZ-IA', ad: 'Deneme istasyon', isMerkeziId: merkez })).id;
+    for (const ad of Object.keys(m) as (keyof typeof m)[]) {
+      m[ad] = (await tamam<{ id: number }>('POST', '/makineler', { kod: `TZ-${ad}`, ad: `Deneme ${ad}`, istasyonId: istasyon })).id;
+    }
+    // Pazartesi 08:00-16:00 molasız tek vardiya: makine başına 480 dk planlı.
+    const t = await tamam<TakvimCevabi>('POST', '/vardiyalar', { ad: 'TZ-Gündüz', baslangic: '08:00', bitis: '16:00', molalar: [] }, { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() });
+    await tamam('POST', '/vardiya-matrisi/degistir', { isMerkeziId: merkez, gun: 1, vardiyaId: t.vardiyalar.find((v) => v.ad === 'TZ-Gündüz')!.id, acik: true });
+    tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('TZ-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
+    const P = PAZARTESI_;
+    const durumlar = (cihaz: string) => ornekler(cihaz, [
+      [an('2099-10-04', '20:00'), 'bekliyor'], [an(P, '08:00'), 'calisiyor'], [an(P, '12:00'), 'bekliyor'], [an(P, '13:00'), 'calisiyor'], [an(P, '15:00'), 'bekliyor'],
+    ]);
+    // Geçişsiz ve tezgâhlı ikiz: aynı terminal kullanımı ve aynı sayım; tezgâh 08-12 ve 13-15 çalışıyor (360 dk).
+    for (const [ad, cihaz] of [['gecissiz', 'ORN-TZ1'], ['tezgah', 'ORN-TZ2']] as const) {
+      await esle(cihaz, m[ad]);
+      await durumlar(cihaz);
+      await kullanim(m[ad], [[an(P, '09:00'), an(P, '11:00')]], { saglam: 80, hurda: 4, saat: an(P, '10:00') });
+    }
+    await gecis(m.tezgah, an('2099-10-01', '00:00'));
+    // Karma: geçiş 12:00'de açılır; terminal 09-14 kullanır, tezgâh 11-13 çalışır.
+    await esle('ORN-TZ3', m.karma);
+    await ornekler('ORN-TZ3', [[an(P, '07:00'), 'bekliyor'], [an(P, '11:00'), 'calisiyor'], [an(P, '13:00'), 'bekliyor']]);
+    await kullanim(m.karma, [[an(P, '09:00'), an(P, '14:00')]]);
+    await gecis(m.karma, an(P, '12:00'));
+    // Kopuk: 07-10 çalışıyor, 10-11 bağlantı yok (terminal 10:00-10:30 kullanmış), 11-14 çalışıyor.
+    await esle('ORN-TZ4', m.kopuk);
+    await ornekler('ORN-TZ4', [[an(P, '07:00'), 'calisiyor'], [an(P, '10:00'), 'baglanti-yok'], [an(P, '11:00'), 'calisiyor'], [an(P, '14:00'), 'bekliyor']]);
+    await kullanim(m.kopuk, [[an(P, '10:00'), an(P, '10:30')]]);
+    await gecis(m.kopuk, an('2099-10-01', '00:00'));
+    // Kapanan: pazartesi terminal 09-11; geçiş salı 12:00 - çarşamba 10:00.
+    await esle('ORN-TZ5', m.kapanan);
+    await ornekler('ORN-TZ5', [[an('2099-10-04', '20:00'), 'calisiyor']]);
+    await kullanim(m.kapanan, [[an(P, '09:00'), an(P, '11:00')]]);
+    // Eşlemesiz: geçiş satırı var ama tezgâh eşlemesi yok (eşleme kaldırılmış); terminal 09-10.
+    await kullanim(m.eslemesiz, [[an(P, '09:00'), an(P, '10:00')]]);
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('geçişsiz makine bugünkü hesap, kaynak terminal; tezgâhlı makinede çalışma tezgâhtan, kaynak tezgâh', async () => {
+    const g = await makine(PAZARTESI_);
+    const a = g.get(m.gecissiz)!, t = g.get(m.tezgah)!;
+    assert.deepEqual([a.kaynak, a.calismaDk, a.planliDk, a.veriBosluguDk], ['terminal', 120, 480, 0]);
+    assert.deepEqual([t.kaynak, t.calismaDk, t.planliDk, t.veriBosluguDk, t.kullanilabilirlik], ['tezgah', 360, 480, 0, 0.75]);
+  });
+
+  test('performans/kalite payı: sayım, standart süre, kalite ve OEE geçişsiz ikizle aynı; yalnız kullanılabilirlik ile performans bölüşümü değişir', async () => {
+    const g = await makine(PAZARTESI_);
+    const a = g.get(m.gecissiz)!, t = g.get(m.tezgah)!;
+    assert.deepEqual([t.saglam, t.hurda, t.standartDk, t.kalite, t.oee], [a.saglam, a.hurda, a.standartDk, a.kalite, a.oee]);
+    assert.equal(t.oee, 0.25);
+    assert.notEqual(t.kullanilabilirlik, a.kullanilabilirlik);
+    assert.equal(t.performans, Math.round((0.25 / (0.75 * t.kalite!)) * 1e4) / 1e4);
+  });
+
+  test('geçiş pencere içinde açılır: önceki süre terminalden, sonrası tezgâhtan; an iki kez sayılmaz, boşluk kalmaz; kaynak karma', async () => {
+    const k = (await makine(PAZARTESI_)).get(m.karma)!;
+    assert.deepEqual([k.kaynak, k.calismaDk, k.planliDk, k.veriBosluguDk], ['karma', 240, 480, 0], 'terminal 09-12 (180) + tezgâh 12-13 (60)');
+  });
+
+  test('bağlantı yok dilimi terminalden alınır, planlı değişmez, veri boşluğu görünür; terminalin durduğu kopuk süre kayıptır', async () => {
+    const k = (await makine(PAZARTESI_)).get(m.kopuk)!;
+    assert.deepEqual([k.kaynak, k.planliDk, k.veriBosluguDk], ['karma', 480, 60]);
+    assert.equal(k.calismaDk, 330, 'tezgâh 08-10 (120) + terminal 10:00-10:30 (30) + tezgâh 11-14 (180); 10:30-11:00 kayıp');
+    assert.equal(k.vardiyaDisi.calismaDk, 60, '07-08 vardiya dışı');
+    assert.equal(k.kullanilabilirlik, 0.6875);
+  });
+
+  test('kapanan geçiş: geçişten önceki ve sonraki pencere terminal, geçişi kesen pencere karma; geçmiş pencere geçiş yazılınca değişmez', async () => {
+    const once = (await makine(PAZARTESI_)).get(m.kapanan)!;
+    await gecis(m.kapanan, an(SALI_, '12:00'), an('2099-10-07', '10:00'));
+    const sonra = (await makine(PAZARTESI_)).get(m.kapanan)!;
+    assert.deepEqual(sonra, once, 'pazartesi penceresi aynı');
+    assert.equal(sonra.kaynak, 'terminal');
+    assert.equal((await makine(SALI_)).get(m.kapanan)?.kaynak, 'karma');
+    assert.equal((await makine(PERSEMBE)).get(m.kapanan)?.kaynak, 'terminal');
+  });
+
+  test('eşlemesiz makine: geçişsiz bugünkü hesap; eşlemesi kalmamış geçişte tezgâh okunamaz, çalışma terminalden, boşluk görünür', async () => {
+    const once = (await makine(PAZARTESI_)).get(m.eslemesiz)!;
+    assert.deepEqual([once.kaynak, once.calismaDk], ['terminal', 60]);
+    await gecis(m.eslemesiz, an('2099-10-01', '00:00'));
+    const sonra = (await makine(PAZARTESI_)).get(m.eslemesiz)!;
+    assert.deepEqual([sonra.kaynak, sonra.calismaDk, sonra.veriBosluguDk], ['karma', 60, 480]);
+  });
+
+  test('çözücü kayıtlı değilse (kablolamasız) bütün makineler terminalden; hata yok', async () => {
+    const onceki = tezgahCalismaCozucusuKaydet(null);
+    try {
+      const g = await makine(PAZARTESI_);
+      assert.ok([...g.values()].every((x) => x.kaynak === 'terminal' && x.veriBosluguDk === 0));
+      assert.equal(g.get(m.tezgah)?.calismaDk, 120, 'terminal kullanımı');
+    } finally {
+      tezgahCalismaCozucusuKaydet(onceki);
+    }
+    assert.ok(onceki !== null, 'testler kablolamayla koşar');
+  });
+
+  test('üst düzey toplam makine hamlarından; kaynak yalnız makine satırında', async () => {
+    const c = await oku(PAZARTESI_);
+    const ist = c.istasyonlar.find((i) => i.id === istasyon)!;
+    assert.equal(ist.calismaDk, c.makineler.filter((x) => x.istasyonId === istasyon).reduce((t, x) => t + x.calismaDk, 0));
+    assert.equal('kaynak' in ist, false);
+    assert.equal('kaynak' in c.tesis, false);
+  });
+
+  test('Risk k1: okuma servisi susarsa son "çalışıyor" hâli sürmez; eşikten sonrası kopuk, çalışma terminalden, veri boşluğu dolar', async () => {
+    const P = PAZARTESI_;
+    // Son okuma 13:29:50 (eşik 2 x 5 sn: 13:30'dan sonra kopuk); terminal 13:40-14:00 kullanmış.
+    await o().sahip.sorgu(
+      `INSERT INTO tezgah_okuma (cihaz_adi, durum, calisma, mod, program, sayac, takim, is_mili_hizi, is_mili_yuku, ilerleme, alarm, ogeler, okundu)
+       VALUES ('ORN-TZ2', 'calisiyor', 'ACTIVE', 'AUTOMATIC', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '[]'::jsonb, $1::timestamptz)`, [`${P}T13:29:50+03:00`]);
+    await o().sahip.sorgu("DELETE FROM tezgah_ornek WHERE cihaz_adi = 'ORN-TZ2' AND zaman > $1::timestamptz", [`${P}T13:29:50+03:00`]);
+    await kullanim(m.tezgah, [[an(P, '13:40'), an(P, '14:00')]]);
+    const t = (await makine(P)).get(m.tezgah)!;
+    assert.deepEqual([t.kaynak, t.veriBosluguDk, t.planliDk], ['karma', 150, 480], 'kopuk 13:30-16:00 plan içinde');
+    assert.equal(t.calismaDk, 290, 'tezgâh 08-12 (240) + 13:00-13:30 (30) + terminal 13:40-14:00 (20)');
   });
 });

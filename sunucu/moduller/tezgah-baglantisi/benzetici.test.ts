@@ -113,8 +113,11 @@ describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, 
       const gruplar = new Map<number, typeof s.adimlar>();
       for (const a of s.adimlar) gruplar.set(a.saniye, [...(gruplar.get(a.saniye) ?? []), a]);
       for (const [saniye, adimlar] of [...gruplar].sort((x, y) => x[0] - y[0])) {
+        // Okuma servisi gibi en geç 5 sn'de bir okunur: daha seyrek okuma 4400'ten beri okuma boşluğu (bağlantı yok) sayılır.
+        const hedef = bas + (saniye + 1) * 1000;
+        while (simdi + 5000 < hedef) { simdi += 5000; await tur(); }
         for (const a of adimlar) b.uygula(a);
-        simdi = bas + (saniye + 1) * 1000;
+        simdi = hedef;
         await tur();
       }
       const adlar = s.tezgahlar.map((t) => t.ad);

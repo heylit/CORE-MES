@@ -1,5 +1,5 @@
 // OEE kuralları (kart #1330). Saf: veritabanı ve saat yok. Süreler dakika, tutarlar TRY.
-import type { OeeOlcusu } from '#paylasilan/sozlesme/oee.ts';
+import type { OEE_KAYNAKLARI, OeeOlcusu } from '#paylasilan/sozlesme/oee.ts';
 
 const DK_MS = 60_000;
 
@@ -217,3 +217,64 @@ export function topla(hamlar: readonly HamOlcu[]): HamOlcu {
 
 // Maliyet görme yetkisi olmayana tutarlar boş döner (OE-09); oranlar ve süreler aynı kalır.
 export const maliyetsiz = <O extends OeeOlcusu>(o: O): O => ({ ...o, makineMaliyeti: null, iscilikMaliyeti: null, birimMaliyet: null });
+
+// Aralık listesini sıralar, örtüşen ve bitişik olanları birleştirir; boş aralık düşer.
+export function aralikBirlestir(l: readonly Aralik[]): Aralik[] {
+  const s: Aralik[] = [];
+  for (const a of [...l].filter((x) => x.bit > x.bas).sort((x, y) => x.bas - y.bas)) {
+    const son = s.at(-1);
+    if (son !== undefined && a.bas <= son.bit) son.bit = Math.max(son.bit, a.bit);
+    else s.push({ ...a });
+  }
+  return s;
+}
+export function aralikKesisimi(a: readonly Aralik[], b: readonly Aralik[]): Aralik[] {
+  const s: Aralik[] = [];
+  for (const x of aralikBirlestir(a)) for (const y of aralikBirlestir(b)) {
+    const bas = Math.max(x.bas, y.bas), bit = Math.min(x.bit, y.bit);
+    if (bit > bas) s.push({ bas, bit });
+  }
+  return aralikBirlestir(s);
+}
+export function aralikFarki(a: readonly Aralik[], b: readonly Aralik[]): Aralik[] {
+  const cikan = aralikBirlestir(b);
+  const s: Aralik[] = [];
+  for (const x of aralikBirlestir(a)) {
+    let k = x.bas;
+    for (const y of cikan) {
+      if (y.bit <= k || y.bas >= x.bit) continue;
+      if (y.bas > k) s.push({ bas: k, bit: y.bas });
+      k = Math.max(k, y.bit);
+    }
+    if (x.bit > k) s.push({ bas: k, bit: x.bit });
+  }
+  return s;
+}
+const aralikMsToplami = (l: readonly Aralik[]): number => l.reduce((t, a) => t + (a.bit - a.bas), 0);
+
+export type OeeKaynagi = (typeof OEE_KAYNAKLARI)[number];
+// Tezgâh çözücüsünün makine başına verdiği: OEE geçiş aralıkları, geçiş içinde tezgâhın çalıştığı ve bağlantısının olmadığı dilimler.
+export interface TezgahDilimleri { gecisler: readonly Aralik[]; calisma: readonly Aralik[]; kopuk: readonly Aralik[] }
+
+// 4400 (kart a): geçiş aralığı içinde çalışma tezgâhın 'çalışıyor' dilimlerinden, dışında terminal kullanımından gelir. Bağlantı yok
+// diliminde çalışma terminalden alınır (Risk k2: tezgâh kapanınca bağlantı da kopar; bu süreyi plandan düşmek OEE'yi şişirirdi) ve
+// veri boşluğu olarak ayrıca döner (planla kesişen kısmı; takvim yoksa pencere). Planlı süre değişmez. Geçiş pencereye değmiyorsa
+// kullanımlar olduğu gibi döner: geçişsiz makinenin hesabı bugünkü hesaptır. Kaynak: pencere geçişin dışında terminal, tamamen içinde ve
+// boşluksuz tezgâh, öbür hâller karma.
+export function tezgahlaCalisma(
+  kullanimlar: readonly Aralik[], tezgah: TezgahDilimleri | null, plan: readonly Aralik[] | null, bas: number, bit: number,
+): { kullanimlar: readonly Aralik[]; kaynak: OeeKaynagi; veriBosluguMs: number } {
+  const pencere = [{ bas, bit }];
+  const g = tezgah === null ? [] : aralikKesisimi(tezgah.gecisler, pencere);
+  if (g.length === 0 || tezgah === null) return { kullanimlar, kaynak: 'terminal', veriBosluguMs: 0 };
+  const kopuk = aralikKesisimi(tezgah.kopuk, g);
+  const calisma = aralikFarki(aralikKesisimi(tezgah.calisma, g), kopuk);
+  const w = aralikBirlestir([
+    ...aralikFarki(kullanimlar, g),
+    ...calisma,
+    ...aralikKesisimi(kullanimlar, kopuk),
+  ]);
+  const veriBosluguMs = aralikMsToplami(aralikKesisimi(kopuk, plan ?? pencere));
+  const tamami = aralikMsToplami(g) >= bit - bas;
+  return { kullanimlar: w, kaynak: tamami && veriBosluguMs === 0 ? 'tezgah' : 'karma', veriBosluguMs };
+}

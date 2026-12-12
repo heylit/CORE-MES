@@ -8,10 +8,10 @@ import { isMerkezleri, istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamala
 import { makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
+  donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
-import type { Aralik, GunlukIscilik, HamOlcu } from './kurallar.ts';
+import type { Aralik, GunlukIscilik, HamOlcu, OeeKaynagi, TezgahDilimleri } from './kurallar.ts';
 
 const GUN_MS = 86_400_000;
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
@@ -27,6 +27,20 @@ async function saatMaliyetleri(db: Db, tur: 'istasyon' | 'kisi', kurlar: Readonl
 }
 
 const aralikMs = (a: { baslangic: string; bitis: string }): Aralik => ({ bas: Date.parse(a.baslangic), bit: Date.parse(a.bitis) });
+
+// 4400: tezgâh bağlantısı bu modülden üst kattadır (ADR 0006; makine OEE'sini o okur): geçişli makinelerin tezgâh dilimleri kablolamayla
+// bağlanan çözücüden okunur. Çözücü yoksa (kablolamasız süreç) bütün makineler terminalden hesaplanır; hata ya da sıfır yok (Risk k3).
+export interface IsoAralik { baslangic: string; bitis: string }
+export interface TezgahCalismaAraliklari { gecisler: readonly IsoAralik[]; calisma: readonly IsoAralik[]; kopuk: readonly IsoAralik[] }
+export type TezgahCalismaCozucusu = (db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string) => Promise<ReadonlyMap<number, TezgahCalismaAraliklari>>;
+let tezgahCalismaCozucusu: TezgahCalismaCozucusu | null = null;
+export function tezgahCalismaCozucusuKaydet(c: TezgahCalismaCozucusu | null): TezgahCalismaCozucusu | null {
+  const onceki = tezgahCalismaCozucusu;
+  tezgahCalismaCozucusu = c;
+  return onceki;
+}
+const tezgahDilimleri = (t: TezgahCalismaAraliklari | undefined): TezgahDilimleri | null =>
+  (t === undefined ? null : { gecisler: t.gecisler.map(aralikMs), calisma: t.calisma.map(aralikMs), kopuk: t.kopuk.map(aralikMs) });
 
 // Makine, istasyon, iş merkezi ve tesis OEE'si tek okumada (kart #1330). Kişi iş merkezi kısıtlıysa yalnız kendi iş merkezlerinin
 // makinelerini görür. Pencere bugün dahilse okuma anında biter: gelmemiş saat planlı süreye girmez.
@@ -91,6 +105,8 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     return plan === null ? null : penceredekiDakika(plan, b, s);
   };
   const takvimDk = (bit - bas) / 60_000;
+  const tezgahlar = tezgahCalismaCozucusu === null || makineIdleri.length === 0 ? new Map<number, TezgahCalismaAraliklari>() : await tezgahCalismaCozucusu(db, makineIdleri, basIso, bitIso);
+  const kaynaklar = new Map<number, { kaynak: OeeKaynagi; veriBosluguDk: number }>();
 
   const hamlar = new Map<number, HamOlcu>(makineler.map((m) => {
     const planliDk = pencereDk(`makine:${m.id}`);
@@ -99,9 +115,11 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       kisiler: (g.paylar.get(m.id) ?? []).map((p) => ({ pay: p.pay, mesaiDk: kisiMesaisi(p.kisiId, g.bas, g.bit), saatMaliyeti: kisiMaliyeti.get(p.kisiId) ?? null })),
     })));
     const plan = planAraliklari(`makine:${m.id}`);
+    const t = tezgahlaCalisma((kullanimlar.get(m.id) ?? []).map(aralikMs), tezgahDilimleri(tezgahlar.get(m.id)), plan, bas, bit);
+    kaynaklar.set(m.id, { kaynak: t.kaynak, veriBosluguDk: Math.round(t.veriBosluguMs / 6_000) / 10 });
     const { ici, disi } = vardiyaIleAyir(
       plan,
-      (kullanimlar.get(m.id) ?? []).map(aralikMs),
+      t.kullanimlar,
       penceredekiSayimlar(plan, (sayimlar.get(m.id) ?? []).map(({ zaman, ...a }) => ({ an: Date.parse(zaman), ...a })), bas, bit),
     );
     return [m.id, {
@@ -128,6 +146,6 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       .map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, ...olcu(makineIdleriNerede((x) => x.isMerkeziId === m.id)) }))),
     istasyonlar: sirala(istasyonListesi.filter((i) => makineler.some((x) => x.istasyonId === i.id))
       .map((i) => ({ id: i.id, kod: i.kod, ad: i.ad, isMerkeziId: i.isMerkeziId, ...olcu(makineIdleriNerede((x) => x.istasyonId === i.id)) }))),
-    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(olcuHesapla(hamlar.get(m.id)!)) }))),
+    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(olcuHesapla(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)! }))),
   };
 }

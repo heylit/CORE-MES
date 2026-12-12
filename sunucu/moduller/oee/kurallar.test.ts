@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
-  vardiyaIleAyir,
+  aralikBirlestir, aralikFarki, aralikKesisimi, donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler,
+  penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla, vardiyaIleAyir,
 } from './kurallar.ts';
 import type { HamOlcu } from './kurallar.ts';
 
@@ -198,5 +198,53 @@ describe('oee kuralları', () => {
     assert.deepEqual(dk(penceredekiSayimlar(plan, sayimlar, 2 * gun * DK, 3 * gun * DK)), [2 * gun]);
     assert.deepEqual(dk(penceredekiSayimlar(null, sayimlar, 0, gun * DK)), [900]);
     assert.deepEqual(dk(penceredekiSayimlar(null, sayimlar, gun * DK, 2 * gun * DK)), [gun, gun + 600]);
+  });
+});
+
+describe('4400 tezgâhla çalışma (saf)', () => {
+  const a = (bas: number, bit: number) => ({ bas: bas * DK, bit: bit * DK });
+  const dk = (l: readonly { bas: number; bit: number }[]) => l.map((x) => [x.bas / DK, x.bit / DK]);
+
+  test('aralık işlemleri: birleştirme, kesişim, fark', () => {
+    assert.deepEqual(dk(aralikBirlestir([a(50, 60), a(0, 10), a(10, 20), a(15, 30), a(40, 40)])), [[0, 30], [50, 60]]);
+    assert.deepEqual(dk(aralikKesisimi([a(0, 30), a(50, 60)], [a(20, 55)])), [[20, 30], [50, 55]]);
+    assert.deepEqual(dk(aralikFarki([a(0, 100)], [a(10, 20), a(15, 30), a(90, 120)])), [[0, 10], [30, 90]]);
+  });
+
+  test('geçiş pencereye değmiyorsa ya da çözücü yoksa kullanımlar olduğu gibi döner, kaynak terminal', () => {
+    const k = [a(60, 120)];
+    const yok = tezgahlaCalisma(k, null, null, 0, 1440 * DK);
+    assert.equal(yok.kullanimlar, k);
+    assert.deepEqual([yok.kaynak, yok.veriBosluguMs], ['terminal', 0]);
+    const disarida = tezgahlaCalisma(k, { gecisler: [a(1440, 2000)], calisma: [a(1500, 1600)], kopuk: [] }, null, 0, 1440 * DK);
+    assert.equal(disarida.kullanimlar, k);
+    assert.equal(disarida.kaynak, 'terminal');
+  });
+
+  test('pencere geçişin içinde ve bağlantı tam: çalışma tezgâhtan, terminal kullanımı yok sayılır, kaynak tezgâh', () => {
+    const t = tezgahlaCalisma([a(60, 120)], { gecisler: [a(-100, 2000)], calisma: [a(480, 720), a(780, 900)], kopuk: [] }, [a(480, 960)], 0, 1440 * DK);
+    assert.deepEqual(dk(t.kullanimlar), [[480, 720], [780, 900]]);
+    assert.deepEqual([t.kaynak, t.veriBosluguMs], ['tezgah', 0]);
+  });
+
+  test('geçiş pencere içinde başlar: önce terminal, sonra tezgâh; an iki kez sayılmaz, boşluk kalmaz', () => {
+    const t = tezgahlaCalisma([a(540, 840)], { gecisler: [a(720, 1440)], calisma: [a(660, 780)], kopuk: [] }, [a(480, 960)], 0, 1440 * DK);
+    assert.deepEqual(dk(t.kullanimlar), [[540, 780]], 'terminal 09:00-12:00 + tezgâh 12:00-13:00');
+    assert.equal(t.kaynak, 'karma');
+  });
+
+  test('bağlantı yok diliminde çalışma terminalden; veri boşluğu yalnız planla kesişen süre; boşluk varsa karma', () => {
+    const t = tezgahlaCalisma(
+      [a(600, 630), a(1200, 1260)],
+      { gecisler: [a(0, 1440)], calisma: [a(420, 600), a(660, 840)], kopuk: [a(600, 660), a(1140, 1320)] },
+      [a(480, 960)], 0, 1440 * DK,
+    );
+    assert.deepEqual(dk(t.kullanimlar), [[420, 630], [660, 840], [1200, 1260]]);
+    assert.equal(t.veriBosluguMs / DK, 60, 'gece kopukluğu plan dışında: boşluk sayılmaz');
+    assert.equal(t.kaynak, 'karma');
+    const gece = tezgahlaCalisma([], { gecisler: [a(0, 1440)], calisma: [a(480, 960)], kopuk: [a(1140, 1320)] }, [a(480, 960)], 0, 1440 * DK);
+    assert.deepEqual([gece.kaynak, gece.veriBosluguMs], ['tezgah', 0], 'plan dışı kopukluk kaynağı karma yapmaz');
+    const takvimsiz = tezgahlaCalisma([], { gecisler: [a(0, 1440)], calisma: [], kopuk: [a(1140, 1320)] }, null, 0, 1440 * DK);
+    assert.equal(takvimsiz.veriBosluguMs / DK, 180, 'takvim yoksa pencere');
   });
 });

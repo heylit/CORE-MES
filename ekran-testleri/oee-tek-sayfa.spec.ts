@@ -21,10 +21,10 @@ const CEVAP = {
     { id: 21, kod: 'ORN-F1', ad: 'Freze hattı', isMerkeziId: 2, ...olcu({ oee: 0.82 }) },
   ],
   makineler: [
-    { id: 101, kod: 'ORN-CNC-01', ad: 'Torna 1', istasyonId: 11, isMerkeziId: 1, aktif: true, ...olcu({ oee: 0.48, kullanilabilirlik: 0.57 }) },
-    { id: 102, kod: 'ORN-CNC-02', ad: 'Torna 2', istasyonId: 11, isMerkeziId: 1, aktif: true, ...olcu({ oee: 0.62 }) },
-    { id: 201, kod: 'ORN-VMC-01', ad: 'Dik işlem 1', istasyonId: 21, isMerkeziId: 2, aktif: true, ...olcu({ oee: 0.88, kullanilabilirlik: 0.92 }) },
-    { id: 202, kod: 'ORN-VMC-02', ad: 'Dik işlem 2', istasyonId: 21, isMerkeziId: 2, aktif: true, ...olcu({ oee: 0.76 }) },
+    { id: 101, kod: 'ORN-CNC-01', ad: 'Torna 1', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.48, kullanilabilirlik: 0.57 }) },
+    { id: 102, kod: 'ORN-CNC-02', ad: 'Torna 2', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.62 }) },
+    { id: 201, kod: 'ORN-VMC-01', ad: 'Dik işlem 1', istasyonId: 21, isMerkeziId: 2, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.88, kullanilabilirlik: 0.92 }) },
+    { id: 202, kod: 'ORN-VMC-02', ad: 'Dik işlem 2', istasyonId: 21, isMerkeziId: 2, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.76 }) },
   ],
 };
 

@@ -107,6 +107,63 @@ describe('tezgah bağlantısı denemesi (kart 3373, gerçek PostgreSQL)', () => 
     assert.deepEqual(p.tezgahlar.map((t) => [t.cihazAdi, t.durum, t.sayac, t.eski, t.smartes]), [['ORN-T01', 'bekliyor', 148, false, null], ['ORN-T04', 'bekliyor', 63, false, null]]);
   });
 
+  test('4400 Risk k1: okuma kesilip yeniden gelince aradaki süre bağlantı yok olarak örneklenir, son hâl okuma anında yeniden yazılır', async () => {
+    await tur();
+    const t0 = simdi;
+    simdi += 5000;
+    await tur();
+    const ornekler = () => vt().sorgu<{ zaman: Date; durum: string }>("SELECT zaman, durum FROM tezgah_ornek WHERE cihaz_adi = 'ORN-T01' ORDER BY zaman, id");
+    assert.deepEqual((await ornekler()).map((o) => [o.zaman.getTime(), o.durum]), [[t0, 'calisiyor']], 'eşik (2 x 5 sn) içinde boşluk yok');
+    const kesilme = simdi;
+    simdi += 3_600_000;
+    sahte.degistir(0, 'calisma', 'STOPPED');
+    await tur();
+    assert.deepEqual((await ornekler()).map((o) => [o.zaman.getTime(), o.durum]), [
+      [t0, 'calisiyor'], [kesilme + 10_000, 'baglanti-yok'], [simdi, 'calisiyor'], [simdi, 'bekliyor'],
+    ], 'aynı andaki iki örnekte turun değişen hâli sonradır');
+    const { durumOrnekleri } = await import('./sorgular.ts');
+    const cizgi = await vt().tx((db) => durumOrnekleri(db, ['ORN-T01'], new Date(t0), new Date(simdi + 1)));
+    assert.equal(cizgi.at(-1)?.durum, 'bekliyor');
+    simdi += 5000;
+    await tur();
+    assert.equal((await ornekler()).length, 4, 'okuma sürerken yeni boşluk yok');
+  });
+
+  test('4400 Test: bağlantısı zaten yok olan cihaz okunmadan geçen süre için yeni örnek almaz', async () => {
+    sahte.degistir(1, 'erisim', 'UNAVAILABLE');
+    await tur();
+    const t0 = simdi;
+    const ornekler = (cihaz: string) => vt().sorgu<{ zaman: Date; durum: string }>('SELECT zaman, durum FROM tezgah_ornek WHERE cihaz_adi = $1 ORDER BY zaman, id', [cihaz]);
+    assert.deepEqual((await ornekler('ORN-T04')).map((o) => [o.zaman.getTime(), o.durum]), [[t0, 'baglanti-yok']]);
+    simdi += 3_600_000;
+    await tur();
+    simdi += 3_600_000;
+    await tur();
+    assert.deepEqual((await ornekler('ORN-T04')).map((o) => [o.zaman.getTime(), o.durum]), [[t0, 'baglanti-yok']], 'bağlantı yok hâli yinelenmez');
+    assert.equal((await ornekler('ORN-T01')).filter((o) => o.durum === 'baglanti-yok').length, 2, 'öteki cihaz her kesintide bir boşluk alır');
+  });
+
+  test('4400 Test: iki sayfalı yavaş turda boşluk turda bir kez yazılır; geri dönen iki cihaz birer boşluk çifti alır', async () => {
+    await tur();
+    const t0 = simdi;
+    simdi += 3_600_000;
+    for (let n = 1; n <= 1100; n += 1) sahte.degistir(0, 'hiz', String(2350 + (n % 2)));
+    sahte.degistir(1, 'program', 'O2003');
+    const anlar: number[] = [];
+    // Her saat sorusu 20 sn ilerler: sayfalar arası eşikten (2 x 5 sn) uzundur; ikinci sayfa ilk sayfanın okumasını boşluk saymamalı.
+    const r = await okumaTuru(vt(), { istemci: istemci(), saat: () => { simdi += 20_000; anlar.push(simdi); return new Date(simdi); }, bellek });
+    assert.equal(r.tur, 'okundu');
+    assert.ok(sahte.istekler.filter((i) => i.yol.startsWith('/sample')).length >= 2, 'tur iki sayfa okudu');
+    for (const [cihaz, hal] of [['ORN-T01', 'calisiyor'], ['ORN-T04', 'bekliyor']] as const) {
+      const o = (await vt().sorgu<{ zaman: Date; durum: string }>('SELECT zaman, durum FROM tezgah_ornek WHERE cihaz_adi = $1 ORDER BY zaman, id', [cihaz]))
+        .map((x) => [x.zaman.getTime(), x.durum] as const);
+      assert.deepEqual(o.slice(0, 2), [[t0, hal], [t0 + 10_000, 'baglanti-yok']], cihaz);
+      assert.equal(o.length, 3, `${cihaz}: tek boşluk çifti`);
+      assert.equal(o[2]?.[1], hal);
+      assert.ok(anlar.slice(0, -1).includes(o[2]?.[0] ?? 0), 'son hâl ilk sayfanın okuma anında');
+    }
+  });
+
   test('tur aralığı: varsayılan 5 saniyede bir; ayar 30 yapılınca 30 saniyede bir', async () => {
     const say60 = async (): Promise<number> => {
       bellek = yeniTurBellegi();

@@ -26,3 +26,6 @@ async function denetimliOee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, sim
   if (!s.success) throw dogrulama(s.error.issues[0]?.message ?? 'Aralık geçersiz.', 'bitis');
   return oee(db, kullanici, s.data, simdi);
 }
+
+// Kablolama kancası (4400): geçişli makinelerin tezgâh dilimleri tezgah-baglantisi'nden (üst kat, ADR 0006).
+export { tezgahCalismaCozucusuKaydet, type TezgahCalismaCozucusu, type TezgahCalismaAraliklari } from './servis.ts';

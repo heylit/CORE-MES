@@ -19,8 +19,8 @@ const cevap = (maliyetGorunur: boolean): OeeCevabi => ({
   isMerkezleri: [{ id: 1, kod: 'IM-A', ad: 'Deneme merkez', ...olcu() }],
   istasyonlar: [{ id: 2, kod: 'IS-A', ad: 'Deneme istasyon', isMerkeziId: 1, ...olcu({ suresizSaglam: 4 }) }],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, ...olcu({ oee: 0.5 }) },
-    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
+    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.5 }) },
+    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
   ],
 });
 
@@ -56,6 +56,30 @@ describe('OEE ekranı', () => {
     expect(screen.getByText('Birim maliyet', { selector: '.tc-sayi-baslik' })).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Makineler' })).toBeTruthy();
     expect(screen.getByText('4 süresiz')).toBeTruthy();
+  });
+
+  it('4400: bütün makineler terminaldeyse kaynak rozeti yok; biri tezgâha geçince her satırda Terminal / Tezgâh / Karma ve veri boşluğu', async () => {
+    sunucuKur(() => json(200, cevap(true)));
+    cizdir(<Oee />);
+    const tablo = await screen.findByRole('table', { name: 'Makineler' });
+    expect(within(tablo).queryByText('Terminal')).toBeNull();
+    cleanup();
+    donemiUnut();
+    const c = cevap(true);
+    c.makineler[0] = { ...c.makineler[0]!, kaynak: 'tezgah' };
+    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90 };
+    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0 });
+    vi.unstubAllGlobals();
+    sunucuKur(() => json(200, c));
+    cizdir(<Oee />);
+    const t = await screen.findByRole('table', { name: 'Makineler' });
+    const satir = (kod: string) => within(within(t).getByText(kod).closest('tr')!);
+    expect(satir('M-1').getByText('Tezgâh')).toBeTruthy();
+    expect(satir('M-2').getByText('Karma')).toBeTruthy();
+    expect(satir('M-2').getByText('Veri boşluğu 1,5 sa')).toBeTruthy();
+    expect(satir('M-2').getByText('Karma').closest('[title]')?.getAttribute('title')).toMatch(/bağlantısı yokken 1,5 sa terminalden/);
+    expect(satir('M-3').getByText('Terminal')).toBeTruthy();
+    expect(satir('M-1').queryByText(/Veri boşluğu/)).toBeNull();
   });
 
   it('maliyet yetkisi yoksa birim maliyet ne kartta ne tabloda görünür', async () => {

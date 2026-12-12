@@ -474,16 +474,41 @@ export function programSurumleri(db: Db, cihazlar: readonly string[]): Promise<P
 
 export interface DurumOrnegiSatiri { cihazAdi: string; zaman: string; durum: TezgahDurumu }
 // Penceredeki durum örnekleri ve her cihazın pencereden önceki son örneği (pencere başındaki hâl).
+// Aynı andaki iki örnekte sonra yazılan geçerlidir (okuma boşluğunun yeniden yazdığı hâl, aynı turda değişen hâlden öncedir).
 export function durumOrnekleri(db: Db, cihazlar: readonly string[], baslangic: Date, bitis: Date): Promise<DurumOrnegiSatiri[]> {
   return db.sorgu<DurumOrnegiSatiri>(
-    `SELECT * FROM (
-       SELECT DISTINCT ON (cihaz_adi) cihaz_adi AS "cihazAdi", ${zamanMetni('zaman')} AS zaman, durum
-         FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman < $2 ORDER BY cihaz_adi, zaman DESC, id DESC) once
-     UNION ALL
-     SELECT cihaz_adi, ${zamanMetni('zaman')}, durum FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman >= $2 AND zaman < $3
-     ORDER BY 1, 2`,
+    `SELECT "cihazAdi", ${zamanMetni('zaman')} AS zaman, durum FROM (
+       SELECT * FROM (
+         SELECT DISTINCT ON (cihaz_adi) cihaz_adi AS "cihazAdi", zaman, durum, id
+           FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman < $2 ORDER BY cihaz_adi, zaman DESC, id DESC) once
+       UNION ALL
+       SELECT cihaz_adi, zaman, durum, id FROM tezgah_ornek WHERE cihaz_adi = ANY($1::text[]) AND zaman >= $2 AND zaman < $3) t
+     ORDER BY "cihazAdi", t.zaman, id`,
     [[...cihazlar], baslangic, bitis],
   );
+}
+
+// 4400 Risk k1: durum örneği yalnız hâl değişince yazılır; okuma kesilince (servis ya da sunucu durdu) son hâl aralığı kapatırdı.
+// Okuma yeniden gelince son okumadan eşik sonra 'bağlantı yok', okuma anında son hâl yeniden yazılır; turun değişen hâli bundan sonra
+// yazılır (durumOrnekleri aynı anda sonrakini alır). Hâli zaten bağlantı yok olan tezgâhta yazılacak bir şey yoktur.
+export async function okumaBosluguYaz(db: Db, zaman: Date, esikMs: number, secim: { yalniz: string } | { haric: readonly string[] }): Promise<void> {
+  const [kosul, deger] = 'yalniz' in secim
+    ? ['cihaz_adi = $3', secim.yalniz] as const
+    : ['NOT (lower(cihaz_adi) = ANY($3::text[]))', secim.haric.map((a) => a.toLowerCase())] as const;
+  await db.sorgu(
+    `WITH eski AS (
+       SELECT cihaz_adi, okundu, durum, sayac FROM tezgah_okuma
+        WHERE okundu < $1::timestamptz - make_interval(secs => $2::float8 / 1000) AND durum <> 'baglanti-yok' AND ${kosul})
+     INSERT INTO tezgah_ornek (cihaz_adi, zaman, durum, sayac)
+     SELECT cihaz_adi, okundu + make_interval(secs => $2::float8 / 1000), 'baglanti-yok', NULL FROM eski
+     UNION ALL
+     SELECT cihaz_adi, $1::timestamptz, durum, sayac FROM eski`,
+    [zaman, esikMs, deger],
+  );
+}
+
+export function sonOkumaAnlari(db: Db, cihazlar: readonly string[]): Promise<{ cihazAdi: string; okundu: string; durum: TezgahDurumu }[]> {
+  return db.sorgu(`SELECT cihaz_adi AS "cihazAdi", ${zamanMetni('okundu')} AS okundu, durum FROM tezgah_okuma WHERE cihaz_adi = ANY($1::text[])`, [[...cihazlar]]);
 }
 
 // Seçili öğelerin sayı değerleri penceresinde (değer geçmişi 24 saattir), zaman sırasıyla.
@@ -554,5 +579,48 @@ export async function sayimYazimiEkle(db: Db, y: {
     `INSERT INTO tezgah_sayim_yazimi (makine_id, cihaz_adi, is_emri_id, uretim_emri_id, kisi_id, kaynak, bas, bit, sayac, tezgah_adedi, terminal_adedi, adet, olusma)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [y.makineId, y.cihazAdi, y.isEmriId, y.uretimEmriId, y.kisiId, y.kaynak, y.bas, y.bit, y.sayac, y.tezgahAdedi, y.terminalAdedi, y.adet, y.olusma],
+  );
+}
+
+/* ---------------- OEE geçişi (4400) ---------------- */
+export interface OeeGecisiSatiri { makineId: number; baslangic: string; bitis: string | null; acanKisiId: number }
+const GECIS_SUTUNLARI = `makine_id AS "makineId", ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis, acan_kisi_id AS "acanKisiId"`;
+
+// Pencereye değen geçiş aralıkları (açık olan bitişsizdir).
+export function oeeGecisleri(db: Db, makineIdleri: readonly number[], baslangic: Date, bitis: Date): Promise<OeeGecisiSatiri[]> {
+  return db.sorgu<OeeGecisiSatiri>(
+    `SELECT ${GECIS_SUTUNLARI} FROM tezgah_oee_gecisi
+      WHERE makine_id = ANY($1::int[]) AND baslangic < $3 AND (bitis IS NULL OR bitis > $2) ORDER BY makine_id, baslangic, id`,
+    [[...makineIdleri], baslangic, bitis],
+  );
+}
+
+export function acikOeeGecisleri(db: Db): Promise<OeeGecisiSatiri[]> {
+  return db.sorgu<OeeGecisiSatiri>(`SELECT ${GECIS_SUTUNLARI} FROM tezgah_oee_gecisi WHERE bitis IS NULL ORDER BY makine_id`);
+}
+
+// Makine başına tek açık geçiş kısmi tekil dizinle korunur; yarışta ikinci yazma eklenmez (false döner).
+export async function oeeGecisiAc(db: Db, makineId: number, zaman: Date, kisiId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO tezgah_oee_gecisi (makine_id, baslangic, acan_kisi_id) VALUES ($1, $2, $3)
+     ON CONFLICT (makine_id) WHERE bitis IS NULL DO NOTHING RETURNING id`,
+    [makineId, zaman, kisiId],
+  );
+  return r !== null;
+}
+
+// Kapatma aralığı bitirir, silmez: geçmiş pencerelerin OEE'si değişmez.
+export async function oeeGecisiKapat(db: Db, makineId: number, zaman: Date, kisiId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    'UPDATE tezgah_oee_gecisi SET bitis = GREATEST($2, baslangic), kapatan_kisi_id = $3 WHERE makine_id = $1 AND bitis IS NULL RETURNING id',
+    [makineId, zaman, kisiId],
+  );
+  return r !== null;
+}
+
+export function makineCihazlari(db: Db, makineIdleri: readonly number[]): Promise<{ makineId: number; cihazAdi: string }[]> {
+  return db.sorgu(
+    'SELECT makine_id AS "makineId", cihaz_adi AS "cihazAdi" FROM tezgah_makine_esleme WHERE makine_id = ANY($1::int[])',
+    [[...makineIdleri]],
   );
 }
