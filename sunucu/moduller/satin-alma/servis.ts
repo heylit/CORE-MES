@@ -9,7 +9,7 @@ import type { KmGirisKarari, KmTedarikciDurumu } from '#paylasilan/sozlesme/kali
 import type { KmOnayliListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import type {
   AcilisCevabi, AlternatifIzniYazimi, KabulSiniri, KabulZarfiCevabi, KalemZarflariCevabi, AyarlarKaydi as Ayarlar, Ayarlar as AyarlarCikisi, Talep as TalepCikisi, TalepKaydi as Talep, ButceKullanimiCevabi, DegerlendirmeCevabi, DisOperasyonAyrintisiCevabi, KartAyrintilariCevabi, KartAyrintisi, DisOperasyonlarCevabi, FasonSureleriCevabi, SiparisBelgeleriCevabi, SiparisBelgesi, SiparisBelgesiYazimi, AyarlarKaydetYazimi, HizliAcYazimi, TalebimiDuzenleYazimi, TalebimGuncellemeYazimi, KatalogKaydetYazimi, KatalogKaydi, MalzemeSecenekleriCevabi, SatinAlmaOzetiCevabi, SiparisCikisi, SiparisFaturalariCevabi, SiparisFaturasiYazimi, SiparisKalemiDegistirYazimi, SiparisKapatYazimi, SiparisLogoBekletYazimi, TeslimYontemiYazimi, OdemePlaniYazimi, SiparisTakibiCevabi, TalepDurumu, TalepKaydetYazimi, TalepTuru,
-  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
+  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
@@ -570,6 +570,12 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number): Promise<T
   // Sipariş termini yalnız tarihtir (fiyat yok); birleştirilmiş kaynak talepte sipariş birleşik taleptedir.
   const siparisTerminleri = kalemSiparisTerminleri([...talepler, ...birlesenler.values()]);
   return { talepler: gorunenler.map((t) => talebim(t, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri)), toplam: satirlar.length };
+}
+
+// 4414: talebin süreci (Talepler'de talep sayfası). D1 iskelet: talep yoksa 404; teklif, sipariş ve geçmiş D2'de dolar.
+export async function talepSureci(db: Db, k: Kullanici, id: string): Promise<TalepSureci> {
+  if ((await talepOku(db, id)) === null) throw bulunamadi(ILETILER.talepYok);
+  return { talepId: id, satinAlmaGorur: tamGorurMu(k.islemler), fiyatGorur: fiyatGorurMu(k.islemler), teklifler: null, siparisler: [], gecmis: [] };
 }
 
 // SAT-79 (2871-1 a): talep eden kendi taslağını Taleplerim'den düzenler. Yalnız sahibi (açan ya da adına açılan) ve yalnız teklif istenmeden önce;

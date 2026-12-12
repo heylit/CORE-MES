@@ -602,6 +602,8 @@ export const talepSemasi = z.object({
   teklifler: z.array(teklifCikisSemasi).max(30),
   // 3571: talebin çizim sayısı (ilk tabloda talep numarasının yanında ataç).
   cizimSayisi: z.number().int().nonnegative().optional(),
+  // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); yalnız çıkışta, teklif istenmemiş ya da eski talepte null.
+  rfqNo: z.string().nullable().optional(),
   birlesme: birlesmeSemasi.nullable().optional(),
   kaynaklar: z.array(talepKaynagiSemasi).optional(),
   guncellemeGrubu: guncellemeGrubuSemasi.optional(),
@@ -1011,6 +1013,7 @@ export const hizliAcGovdesi = z.object({
   uretimEmriId: z.number().int().positive().max(2147483647).nullable().prefault(null),
   kalemler: z.array(hizliKalemSemasi).min(1, 'En az bir kalem girin.').max(50),
 });
+export const TALEP_SEBEPLERI = ['elle', 'fason', 'plan', 'siparis', 'emir'] as const;
 // Talep edenin gördüğü: fiyat, teklif, tedarikçi, karar, bütçe, kur yok.
 export const talebimSemasi = z.object({
   id: uuid,
@@ -1022,6 +1025,8 @@ export const talebimSemasi = z.object({
   uretimEmriNo: z.string().nullable(),
   // 898 a: fason ön talepten açılan talep "fason", gerisi "elle". Kalemde uygulanan parça ("kod · ad") ve fason adım ("emir no · Op n").
   kaynak: z.enum(['elle', 'fason']),
+  // 4414: Talep sebebi sütunu: talebin hangi ön talepten (fason adım, plan ihtiyacı, satış siparişi) ya da üretim emrinden açıldığı; serbest talep "elle".
+  sebep: z.enum(TALEP_SEBEPLERI).optional(),
   birlesme: birlesmeSemasi.nullable().optional(),
   // 2871-1 a: sahibi teklif istenmeden önce (taslak) düzenler; sürüm ve açıklama düzenleme formu içindir.
   surum: z.number().int().optional(),
@@ -1030,6 +1035,16 @@ export const talebimSemasi = z.object({
   // 2876: teklif toplanırken sahibi güncelleme talebi açar; grup eski ve yeni talebi birlikte gösterir.
   guncellenebilir: z.boolean().optional(),
   guncellemeGrubu: guncellemeGrubuSemasi.optional(),
+  // 4414: Talepler herkesin talebini gösterir; talep eden, öncelik, teklif sayıları ve sipariş numarası herkese, fiyat ve firma hiç gelmez.
+  // `benim`: oturumdaki kişi talebi açan ya da adına açılan kişidir (düzenleme, alternatif izni ve çizim yalnız onda).
+  talepEdenAdi: z.string().nullable().optional(),
+  benim: z.boolean().optional(),
+  oncelik: z.enum(ONCELIKLER).optional(),
+  // Teklif istenmemişse null. Sayılar firma adı taşımaz.
+  teklifOzeti: z.object({ soruldu: z.number().int(), fiyatVeren: z.number().int() }).nullable().optional(),
+  // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); teklif istenmemiş ya da eski talepte null.
+  rfqNo: z.string().nullable().optional(),
+  siparisler: z.array(z.object({ no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI) })).optional(),
   kalemler: z.array(z.object({
     id: uuid.optional(), aciklama: z.string().optional(),
     ad: z.string(), miktar: z.string().nullable(), birim: z.string(), kartBekliyor: z.boolean(), uygulanan: z.string().nullable(), fasonAdim: z.string().nullable(),
@@ -1041,6 +1056,8 @@ export const talebimSemasi = z.object({
     ihtiyacTarihi: z.string().nullable().optional(), uretimEmriId: z.number().int().nullable().optional(), uretimEmriNo: z.string().nullable().optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.
     siparisTermini: z.string().nullable().optional(),
+    // 4414: kalemin mal kabulde gelen net miktarı (bütün sipariş satırlarının toplamı); siparişsizde null.
+    gelenMiktar: z.string().nullable().optional(),
     // Kalem birden çok firmaya bölünmüşse pay sayısı (siparisTermini en geç paydır); bölünmemişte 1, siparişsizde gelmez.
     siparisPayAdedi: z.number().int().optional(),
     // 2871: kg ile kartın stok birimi arasındaki karşılık (kartın birim ağırlığıyla); hesaplanamıyorsa null, uydurulmaz.
@@ -1071,7 +1088,30 @@ export const talebimiDuzenleGovdesi = z.object({
 // 2876 (2871-1 b): teklif toplanırken güncelleme talebi. Gövde düzenlemeyle aynıdır, yeni talebin kimliğiyle; kimlikli kalem eski talebin
 // kalemidir (kartı, adı, birimi kopyalanır; miktar ve açıklama yeni), gelmeyen kalem yeni talebe girmez. Sürüm eski talebindir.
 export const talebimGuncellemeGovdesi = talebimiDuzenleGovdesi.extend({ id: uuid });
-export const taleplerimSorgusu = z.object({ sinir: z.coerce.number<number>().int().min(1).max(500).prefault(10) });
+// 4414: kapsam "benim" kişinin kendi talepleri (ana sayfa ve sayaç), "hepsi" bütün talepler (Talepler tablosu).
+export const TALEPLERIM_KAPSAMLARI = ['benim', 'hepsi'] as const;
+export const taleplerimSorgusu = z.object({ sinir: z.coerce.number<number>().int().min(1).max(500).prefault(10), kapsam: z.enum(TALEPLERIM_KAPSAMLARI).prefault('benim') });
+// 4414: talebin süreci (Talepler'de talep açılınca). Firma, fiyat, tutar ve onay notu yalnız satin-alma.oku (firma, not) ve
+// fiyat görende (fiyat, tutar) dolar; öteki okuyucuda alan null gelir. Geçmiş olaylar kayıttan türetilir; serbest hareket metni yalnız satın almaya.
+export const TALEP_OLAYLARI = ['acildi', 'onaya_gitti', 'onaylandi', 'reddedildi', 'teklif_istendi', 'fiyat_geldi', 'siparis_verildi', 'mal_kabul', 'iptal', 'not'] as const;
+export const talepSureciSemasi = z.object({
+  talepId: uuid,
+  satinAlmaGorur: z.boolean(),
+  fiyatGorur: z.boolean(),
+  teklifler: z.object({
+    rfqNo: z.string().nullable(), soruldu: z.number().int(), fiyatVeren: z.number().int(), sonTarih: z.string().nullable(),
+    // Satır satır sorulan firma; ad ve seçim yalnız satın almada (öteki okuyucuda null, satır "Firma n" yazar).
+    firmalar: z.array(z.object({ sira: z.number().int(), ad: z.string().nullable(), gonderim: z.string().nullable(), fiyatVerdi: z.boolean(), teklifTarihi: z.string().nullable(),
+      secildi: z.boolean().nullable(), toplam: z.string().nullable(), paraBirimi: z.string().nullable() })),
+  }).nullable(),
+  siparisler: z.array(z.object({
+    no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI), siparisTarihi: z.string().nullable(), termin: z.string().nullable(),
+    tedarikci: z.string().nullable(), tutar: z.string().nullable(), paraBirimi: z.string().nullable(),
+    satirlar: z.array(z.object({ kalem: z.string(), miktar: z.string(), gelen: z.string().nullable(), birim: z.string(), termin: z.string().nullable() })),
+  })),
+  gecmis: z.array(z.object({ zaman: z.string(), olay: z.enum(TALEP_OLAYLARI), kisiAdi: z.string().nullable(), ayrinti: z.string().nullable() })),
+});
+export type TalepSureci = z.output<typeof talepSureciSemasi>;
 export const taleplerimCevabi = z.object({ talepler: z.array(talebimSemasi), toplam: z.number().int() });
 
 // 898 a: ön talep. Fason: açık emrin, siparişe ve açık talebe bağlanmamış, yoksayılmamış fason iş emri. Gereken tarih emrin teslim günüdür
@@ -1212,6 +1252,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };
   'GET /satin-alma-taleplerim': { sorgu: z.input<typeof taleplerimSorgusu>; cevap: TaleplerimCevabi };
+  'GET /satin-alma-taleplerim/:id/surec': { cevap: TalepSureci };
   'GET /satin-alma-kabul-zarfi/:no': { sorgu: z.input<typeof kabulZarfiSorgusu>; cevap: KabulZarfiCevabi };
   'GET /satin-alma-talepleri/:id/kalem-zarflari': { cevap: KalemZarflariCevabi };
   'POST /satin-alma-talepleri/:id/alternatif-izni': { govde: z.input<typeof alternatifIzniGovdesi>; cevap: Talebim };
