@@ -21,9 +21,9 @@ const ON_ROTA: OnRotaCevabi['onRota'] = {
   onay: null, onaylayan: null, ozet: OZET,
   operasyonlar: [
     { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'Kaba torna', disIslem: null, disTur: null, standart: null, istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' },
-      makineler: [], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null },
+      makineler: [], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null, onerilenAyarDk: '30.00', onerilenBirimDk: '7.50' },
     { opNo: 30, sinif: 'dis', operasyonTipi: { id: 2, kod: 'SRT', ad: 'Sertleştirme' }, tanim: 'Sertleştirme', disIslem: null, disTur: 'isil-islem', standart: null, istasyon: null,
-      makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: false, onayliNc: null },
+      makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: false, onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null },
   ],
 };
 const SECENEKLER: OnRotaSecenekleriCevabi = {
@@ -174,6 +174,9 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     await waitFor(() => { expect(istekler).toHaveLength(2); });
     expect(istekler.map((x) => x.yol)).toEqual(['/proses/on-rotalar/10/kaydet', '/proses/on-rotalar/10/maddeler/kaydet']);
     expect((istekler[0]!.govde as { surum: number }).surum).toBe(2);
+    // 4407 (Risk 2): operasyonlar her kayıtta yeniden yazılır; tablodan kayıt uygulanmış süre önerisini geri yollamazsa öneri silinir.
+    const ops = (istekler[0]!.govde as { operasyonlar: { opNo: number; onerilenAyarDk: number | null; onerilenBirimDk: number | null }[] }).operasyonlar;
+    expect(ops.map((x) => [x.opNo, x.onerilenAyarDk, x.onerilenBirimDk])).toEqual([[10, 30, 7.5], [30, null, null]]);
     const g = istekler[1]!.govde as { surum: number; maddeler: { maddeNo: number; kritiklik: number | null; operasyon: string | null }[] };
     expect(g.surum, 'ikinci uç ilkinin döndüğü sürümle').toBe(3);
     expect(g.maddeler.map((m) => [m.maddeNo, m.kritiklik, m.operasyon])).toEqual([[1, 1, '10'], [2, 37, 'OP 30'], [3, 2, null], [4, null, '40']]);

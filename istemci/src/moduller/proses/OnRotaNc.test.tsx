@@ -30,7 +30,7 @@ const LISTE: OnRotaListeCevabi = {
 type Op = OnRotaCevabi['onRota']['operasyonlar'][number];
 const op = (opNo: number, sinif: Op['sinif'], ek: Partial<Op> = {}): Op => ({
   opNo, sinif, operasyonTipi: null, tanim: null, disIslem: null, disTur: null, standart: null, istasyon: null, makineler: [], aparat: null, takim: null,
-  takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: sinif !== 'dis', onayliNc: null, ...ek,
+  takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: sinif !== 'dis', onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null, ...ek,
 });
 // İki tornalama, araya ısıl işlem, frezeleme: dizi serbesttir (4077).
 const MIL: OnRotaCevabi = {

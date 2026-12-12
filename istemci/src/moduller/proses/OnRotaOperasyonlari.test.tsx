@@ -25,7 +25,7 @@ const ON_ROTA: OnRotaCevabi['onRota'] = {
   operasyonlar: [
     { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'Kaba torna', disIslem: null, disTur: null, standart: null,
       istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' }, makineler: [{ id: 3, kod: 'ORN-T1' }], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null,
-      ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null },
+      ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null },
   ],
 };
 

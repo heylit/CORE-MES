@@ -15,7 +15,7 @@ const alt: Satir = { ...kok, id: 2, tanim: 'ORN pim', malzeme: null, ustId: 1, s
 const ayrinti: OnRotaCevabi['onRota'] = { ...kok, operasyonlar: [
   { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'ORN kaba', disIslem: null, disTur: null, standart: null,
     istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' }, makineler: [{ id: 3, kod: 'ORN-T1' }], aparat: 'mevcut', takim: null, takimNotu: null, olcumAleti: null,
-    ayarDk: '30.0000', birimDk: '8.5000', ncGerekir: true, onayliNc: null }] };
+    ayarDk: '30.0000', birimDk: '8.5000', ncGerekir: true, onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null }] };
 
 describe('ön rota Excel dökümü (4208)', () => {
   const t = onRotaExcel([kok, alt], [ayrinti, { ...alt, operasyonlar: [] }]);

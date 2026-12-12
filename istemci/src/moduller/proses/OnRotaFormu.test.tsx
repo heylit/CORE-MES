@@ -32,7 +32,7 @@ const ON_ROTA: OnRotaCevabi['onRota'] = {
   operasyonlar: [
     { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'ORN eski torna', disIslem: null, disTur: null, standart: null,
       istasyon: { id: 1, kod: 'ORN-IST-1', ad: 'Torna hücresi' }, makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8',
-      ncGerekir: true, onayliNc: null },
+      ncGerekir: true, onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null },
   ],
 };
 const BENZER: BenzerParcalarCevabi = {

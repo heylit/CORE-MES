@@ -621,6 +621,7 @@ function onRotaKur(s: sorgular.OnRotaSatiri & { seviye: number }, ops: readonly 
       tanim: o.tanim, disIslem: o.disIslem, disTur: o.disTur, standart: o.standart,
       istasyon: o.istasyonId === null ? null : { id: o.istasyonId, kod: istasyon?.kod ?? `#${String(o.istasyonId)}`, ad: istasyon?.ad ?? null },
       makineler, aparat: o.aparat, takim: o.takim, takimNotu: o.takimNotu, olcumAleti: o.olcumAleti, ayarDk: o.ayarDk, birimDk: o.birimDk,
+      onerilenAyarDk: o.onerilenAyarDk, onerilenBirimDk: o.onerilenBirimDk,
       ncGerekir,
       onayliNc: s.malzemeNo === null || !ncGerekir ? null : k.onayliNc.has(`${String(s.malzemeNo)}:${String(o.opNo)}`),
     };

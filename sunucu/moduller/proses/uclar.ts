@@ -9,6 +9,7 @@ import {
   onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
+import { sureOnerileriCevabi, sureOnerileriSorgusu } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
 import {
   operasyonKuraliEkleGovdesi, operasyonKuraliKaydetGovdesi, operasyonKuraliParametresi, operasyonKuraliYazmaCevabi, operasyonKurallariCevabi,
@@ -18,6 +19,7 @@ import { benzerParcalar } from './benzer.ts';
 import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi } from './kural.ts';
 import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
+import { sureOnerileri } from './sure-onerisi.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
@@ -57,6 +59,16 @@ export const uclar = [
     sorgu: benzerParcalarSorgusu,
     cevap: benzerParcalarCevabi,
     isle: ({ db, kullanici, sorgu }) => benzerParcalar(db, kullanici, sorgu.malzemeNo),
+  }),
+  // Süre önerisi (4407, CAPP K3): ön rotanın iç operasyonlarına benzer parçaların ölçülmüş süresi; yalnız okuma, kaydedilmez. Ölçüm
+  // recete-rota.oku, tahmin geometri.oku ister; işleyici yetkisi olmayana o alanları boş döner.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/sure-onerileri',
+    yetki: 'proses.oku',
+    sorgu: sureOnerileriSorgusu,
+    cevap: sureOnerileriCevabi,
+    isle: ({ db, kullanici, sorgu }) => sureOnerileri(db, kullanici, sorgu.malzemeNo, sorgu.tip === undefined ? [] : Array.isArray(sorgu.tip) ? sorgu.tip : [sorgu.tip]),
   }),
   // Operasyon kuralları (4406, CAPP K2): atölyenin özellikten operasyon kural tablosu. Okuma proses.oku; yazma ön rotayı yazanın işidir
   // (kural ön rota formuna öneri getirir), yeni işlem açılmaz.
