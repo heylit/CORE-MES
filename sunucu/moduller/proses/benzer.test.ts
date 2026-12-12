@@ -73,7 +73,9 @@ describe('proses: benzer parçalar ucu (4405; gerçek PostgreSQL)', () => {
   }
   type Belge = { id: number; ad: string; surum: number; revizyonlar: { id: number }[] };
   // Çizim Merkezi'nde yayınlanmış 3B model; analiz ve imza satırı geometri'nin yazacağı biçimde doğrudan konur.
-  async function model(malzemeNo: number, dosya: string, vektor: number[] | null): Promise<number> {
+  const yayinli = new Map<number, { belgeId: number; ozet: string }>();
+  // vektor null: yalniz yayinli model (analiz yok); 'imzasiz': analiz var, imza henuz yazilmamis.
+  async function model(malzemeNo: number, dosya: string, vektor: number[] | 'imzasiz' | null): Promise<number> {
     const icerik = Buffer.from(`ISO-10303-21;\n/* ${dosya} */\nEND-ISO-10303-21;\n`);
     const ozet = createHash('sha256').update(icerik).digest('hex');
     await tamam('yonetici', 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
@@ -82,11 +84,13 @@ describe('proses: benzer parçalar ucu (4405; gerçek PostgreSQL)', () => {
     const b = c.belgeler.find((x) => x.ad === ad)!;
     const rev = b.revizyonlar[0]!.id;
     await tamam('yonetici', 'POST', `/cizimler/${String(b.id)}/revizyonlar/${String(rev)}/yayinla`, { surum: b.surum });
+    yayinli.set(rev, { belgeId: b.id, ozet });
     if (vektor === null) return rev;
     await o().sahip.sorgu(
       `INSERT INTO geometri_analiz (revizyon_id, belge_id, ozet, motor, kutu_x_mm, kutu_y_mm, kutu_z_mm, obb_a_mm, obb_b_mm, obb_c_mm, cap_mm, obb_yon,
          hacim_mm3, alan_mm2, govde_sayisi, kapali, ucgen_sayisi, hesap_suresi_ms)
        VALUES ($1, $2, $3, 'deneme', 120, 40, 40, 120, 40, 40, 40, '{1,0,0,0,1,0,0,0,1}', 192000, 22400, 1, true, 12, 1)`, [rev, b.id, ozet]);
+    if (vektor === 'imzasiz') return rev;
     await o().sahip.sorgu(
       `INSERT INTO geometri_sekil_imzasi (revizyon_id, imza_surumu, analiz_zamani, donel, kaba, vektor)
        SELECT revizyon_id, $2, hesap_zamani, true, false, $3::numeric[] FROM geometri_analiz WHERE revizyon_id = $1`, [rev, IMZA_SURUMU, vektor]);
@@ -158,8 +162,23 @@ describe('proses: benzer parçalar ucu (4405; gerçek PostgreSQL)', () => {
     assert.equal((await oku('proses', 2147483000)).durum, 404);
     const b = await benzer('proses', kart.kaynak!);
     assert.deepEqual([b.durum, b.rotaGorunur, b.kaynak.malzeme.id, b.adaylar], ['model-yok', true, kart.kaynak, []]);
-    await model(kart.kaynak!, 'kaynak', null);
+    const rev = await model(kart.kaynak!, 'kaynak', null);
     assert.equal((await benzer('proses', kart.kaynak!)).durum, 'analiz-bekliyor');
+    await o().sahip.sorgu(
+      "INSERT INTO geometri_is (revizyon_id, belge_id, ozet, dosya_turu, durum, deneme_sayisi, hata_metni) VALUES ($1, $2, $3, 'step', 'hata', 3, 'ORN okunamadı')",
+      [rev, yayinli.get(rev)!.belgeId, yayinli.get(rev)!.ozet]);
+    assert.equal((await benzer('proses', kart.kaynak!)).durum, 'analiz-hatali');
+    const imzasiz = await kartAc('imzasiz');
+    await model(imzasiz, 'imzasiz', 'imzasiz');
+    assert.equal((await benzer('proses', imzasiz)).durum, 'imza-bekliyor');
+  });
+
+  test('tamam + boş aday: imzalı benzer var ama hiçbirinin rotası yürürlükte değil', async () => {
+    const yalniz = await kartAc('yalniz');
+    await model(yalniz, 'yalniz', v(0.5));
+    await model(await kartAc('rotasiz-0'), 'rotasiz-0', v(0.52));
+    const b = await benzer('proses', yalniz);
+    assert.deepEqual([b.durum, b.adaylar, b.kaynak.olcu !== null], ['tamam', [], true]);
   });
 
   test('tamam: rotalı en çok 5 aday, benzerlik azalan; aynı model %100; rotasız ve kendisi yok; operasyonlar ön rotadan aktarılan zincir, süre yok', async () => {
