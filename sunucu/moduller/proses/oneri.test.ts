@@ -74,7 +74,8 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
   type Belge = { id: number; ad: string; surum: number; revizyonlar: { id: number }[] };
   interface Ozellik { tur: string; cap?: number | null; derinlik?: number | null; gecis?: boolean | null; yaricap?: number; ic?: boolean; ust?: number }
   // analiz: 'yok' yalnız yayınlı model; 'hata' analiz işi hatalı; 'yuzsuz' analiz var, yüz özeti yok (tanıma yapılmadı); dizi: tanınan özellikler.
-  async function model(malzemeNo: number, analiz: 'yok' | 'hata' | 'yuzsuz' | Ozellik[]): Promise<void> {
+  // eskiOzet: analiz satırı başka içeriğe ait (model dosyası değişti, eski analiz duruyor).
+  async function model(malzemeNo: number, analiz: 'yok' | 'hata' | 'yuzsuz' | Ozellik[], eskiOzet = false): Promise<void> {
     const icerik = Buffer.from(`ISO-10303-21;\n/* ORN ${String(malzemeNo)} */\nEND-ISO-10303-21;\n`);
     const ozet = createHash('sha256').update(icerik).digest('hex');
     await tamam('yonetici', 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
@@ -92,7 +93,7 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     await o().sahip.sorgu(
       `INSERT INTO geometri_analiz (revizyon_id, belge_id, ozet, motor, kutu_x_mm, kutu_y_mm, kutu_z_mm, obb_a_mm, obb_b_mm, obb_c_mm, cap_mm, obb_yon,
          hacim_mm3, alan_mm2, govde_sayisi, kapali, ucgen_sayisi, hesap_suresi_ms)
-       VALUES ($1, $2, $3, 'deneme', 120, 80, 60, 120, 80, 60, 140, '{1,0,0,0,1,0,0,0,1}', 576000, 38400, 1, true, 12, 1)`, [rev, b.id, ozet]);
+       VALUES ($1, $2, $3, 'deneme', 120, 80, 60, 120, 80, 60, 140, '{1,0,0,0,1,0,0,0,1}', 576000, 38400, 1, true, 12, 1)`, [rev, b.id, eskiOzet ? 'e'.repeat(64) : ozet]);
     if (analiz === 'yuzsuz') return;
     await o().sahip.sorgu(
       `INSERT INTO geometri_yuz (revizyon_id, sira, tur, ters, alan_mm2, motor) SELECT $1, g, 'duzlem', false, 100, 'deneme' FROM generate_series(1, 6) g`, [rev]);
@@ -123,6 +124,7 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     await kartAc('analizsiz');
     await kartAc('hatali');
     await kartAc('modelsiz');
+    await kartAc('eskianaliz');
     await model(kart.delikli!, [
       { tur: 'delik', cap: 8, derinlik: 50, gecis: false }, { tur: 'delik', cap: 8, derinlik: 50, gecis: false },
       { tur: 'delik', cap: 6, derinlik: 48.6, gecis: false }, { tur: 'pah' }, { tur: 'radyus', yaricap: 1.5, ic: true },
@@ -130,6 +132,7 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     await model(kart.yuzsuz!, 'yuzsuz');
     await model(kart.analizsiz!, 'yok');
     await model(kart.hatali!, 'hata');
+    await model(kart.eskianaliz!, [{ tur: 'pah' }], true);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -175,6 +178,7 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
       ['modelsiz', kart.modelsiz, 'model-yok', 2, ['ISL']],
       ['analizsiz', kart.analizsiz, 'analiz-bekliyor', 2, ['ISL']],
       ['hatali', kart.hatali, 'analiz-hatali', 2, ['ISL']],
+      ['eski analiz (dosya değişti)', kart.eskianaliz, 'analiz-bekliyor', 2, ['ISL']],
       ['yuzsuz (Risk k1)', kart.yuzsuz, 'ozellik-yok', 1, ['FRZ', 'ISL']],
       ['delikli', kart.delikli, 'tamam', 0, ['CPK', 'FRZ', 'ISL']],
     ];
