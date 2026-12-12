@@ -28,11 +28,11 @@ describe('Satın Alma ikinci menüsü', () => {
   });
 
   it('rol setleri: satın almacı iş kutusunu, müdür onayları görür; finans yalnız okur, planlama fiyat sayfalarını görmez; yalnız talep açan Satın Alma menüsünde yalnız Talepler maddesini görür (4414 T21)', () => {
-    expect(gorunen(ROL_ISLEMLERI['satin_alma']!)).toEqual(['is-kutusu', 'talepler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
-    expect(gorunen(ROL_ISLEMLERI['mudur']!)).toEqual(['talepler', 'siparisler', 'onaylar', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
+    expect(gorunen(ROL_ISLEMLERI['satin_alma']!)).toEqual(['is-kutusu', 'talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
+    expect(gorunen(ROL_ISLEMLERI['mudur']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'onaylar', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     // 3401-1 a: yalnız okuyan planlama içeriği bütünüyle fiyat olan Raporlar'ı (Analiz sekmesiyle) menüde görmez; Kg fiyatları sekmesi de ona çizilmez.
-    expect(gorunen(ROL_ISLEMLERI['planlama_proje']!)).toEqual(['talepler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler']);
-    expect(gorunen(ROL_ISLEMLERI['muhasebe_finans']!)).toEqual(['talepler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
+    expect(gorunen(ROL_ISLEMLERI['planlama_proje']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler']);
+    expect(gorunen(ROL_ISLEMLERI['muhasebe_finans']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     expect(gorunen(ROL_ISLEMLERI['kalite']!)).toEqual(['talepler']);
   });
 });

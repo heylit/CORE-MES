@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import {
-  DisOperasyonlarSayfasi, IsKutusuSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
+  DisOperasyonlarSayfasi, IsKutusuSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi, TekliflerSayfasi,
 } from './SatinAlma.tsx';
 import { TalepLogodanAl } from './ekran/TalepLogodanAl.tsx';
 
@@ -31,6 +31,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/satin-alma', ekran: IsKutusuSayfasi },
   { yol: '/satin-alma/talepler', ekran: TaleplerSayfasi },
   { yol: '/satin-alma/talepler/logodan-al', ekran: TalepLogodanAl },
+  { yol: '/satin-alma/teklifler', ekran: TekliflerSayfasi },
   { yol: '/satin-alma/onaylar', ekran: OnaylarSayfasi },
   { yol: '/satin-alma/dis-operasyonlar', ekran: DisOperasyonlarSayfasi },
   { yol: '/satin-alma/malzemeler', ekran: MalzemelerSayfasi },
