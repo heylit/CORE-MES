@@ -334,6 +334,15 @@ describe('AKS-10 kartın yeri, rotası ve lead', () => {
     assert.deepEqual(r.lead, { dk: 100, acik: true });
     assert.equal(r.sonAn?.tur, 'saglam');
   });
+  test('4410: gidiş düzeltmesi kendi anıdır (eksi miktar); kısmi düzeltmede kart fasonda, tamamında bekliyor', () => {
+    const girdi = (ters: number) => kartAnlari({
+      acilis: z(0), hammadde: [], teslimler: [], adimlar: [{ id: 2, opNo: 20, istasyon: null, fason: true }], olaylar: [], sayimlar: [], sevk: null,
+      fason: [{ id: 5, isEmriId: 2, yon: 'gidis', zaman: z(10), adet: 10 }, { id: 6, isEmriId: 2, yon: 'gidis', zaman: z(20), adet: -ters, tersHareketId: 5 }],
+    });
+    assert.deepEqual(girdi(3).map((a) => [a.tur, a.miktar]), [['kart_acildi', null], ['fason_gidis', '10'], ['fason_gidis_duzeltme', '-3']]);
+    assert.equal(kartKonumu({ durum: 'acik', acilis: z(0) }, girdi(3), adimlar, z(30)).konum.durum, 'fasonda', 'firmada 7 adet kaldı');
+    assert.equal(kartKonumu({ durum: 'acik', acilis: z(0) }, girdi(10), adimlar, z(30)).konum.durum, 'bekliyor', 'gidişin tamamı geri alındı');
+  });
   test('teslim gönderimi yolda, alınması bekliyor; anı yoksa depoda', () => {
     assert.equal(kartKonumu({ durum: 'acik', acilis: z(0) }, [an(1, 'teslim_gonderildi')], adimlar, z(10)).konum.durum, 'yolda');
     assert.equal(kartKonumu({ durum: 'acik', acilis: z(0) }, [an(1, 'teslim_gonderildi'), an(2, 'teslim_alindi')], adimlar, z(10)).konum.durum, 'bekliyor');

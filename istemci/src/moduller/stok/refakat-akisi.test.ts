@@ -117,6 +117,15 @@ describe('refakat kartının rotası (kart #708)', () => {
     expect(anlar.at(-1)?.zaman).toMatch(/^şimdi /);
   });
 
+  it('4410: fason gidiş düzeltmesi kendi adıyla ve eksi adetle görünür', () => {
+    const fason = { isEmriId: 8, opNo: 20, yer: 'Fason', kim: null, neden: null };
+    const d = { ...ORNEK_AKIS, anlar: [...ORNEK_AKIS.anlar,
+      { ...fason, zaman: t(4700), tur: 'fason_gidis' as const, miktar: '10' }, { ...fason, zaman: t(4710), tur: 'fason_gidis_duzeltme' as const, miktar: '-3' }] };
+    expect(anSatirlari(d, B).filter((r) => r.ad.startsWith('OP20')).map((r) => [r.ad, r.durum, r.cikan])).toEqual([
+      ['OP20 fasona gitti', 'Fasonda', '10'], ['OP20 fason gidiş düzeltmesi', 'Stokta', '-3'],
+    ]);
+  });
+
   it('listedeki küçük rota ve son an', () => {
     expect(miniRota(ORNEK_OZET)).toEqual(['gecti', 'gecti', 'simdi', 'sirada', 'sirada']);
     expect(sonAnMetni(ORNEK_OZET)).toBe('Torna 2 → Freze 1 yolunda');

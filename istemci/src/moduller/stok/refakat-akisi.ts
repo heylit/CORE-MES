@@ -81,6 +81,7 @@ export const AN: Record<KartAniTuru, { ad: string; ton: Ton }> = {
   hurda: { ad: 'Hurda sayıldı', ton: 'stop' },
   fason_gidis: { ad: 'Fasona gitti', ton: 'fason' },
   fason_donus: { ad: 'Fasondan döndü', ton: 'fason' },
+  fason_gidis_duzeltme: { ad: 'Fason gidiş düzeltmesi', ton: 'fason' },
   sevke_hazir: { ad: 'Sevke hazır', ton: 'yol' },
   sevk: { ad: 'Sevk edildi', ton: 'yol' },
 };
@@ -93,6 +94,8 @@ const AN_SONRASI: Record<KartAniTuru, { metin: string; ton: Ton }> = {
   duraklat: { metin: 'Duraklatıldı', ton: 'bekle' }, durdur: { metin: 'Duruş', ton: 'stop' }, bitir: { metin: 'Stokta', ton: 'stok' },
   saglam: { metin: 'Operasyonda', ton: 'run' }, hurda: { metin: 'Operasyonda', ton: 'run' },
   fason_gidis: { metin: 'Fasonda', ton: 'fason' }, fason_donus: { metin: 'Stokta', ton: 'stok' },
+  // Ters satır parçayı firmadan geri taşır: anın sonrası stoktur (kalan parça varsa kartın konumu yine Fasonda der).
+  fason_gidis_duzeltme: { metin: 'Stokta', ton: 'stok' },
   sevke_hazir: { metin: 'Stokta', ton: 'stok' }, sevk: { metin: 'Sevk edildi', ton: 'yol' },
 };
 
@@ -372,7 +375,7 @@ export function asamalar(d: KartAkisiCevabi, b: KartBaglami): Asama[] {
             { ad: 'Tekli ort.', deger: birimDk(so.kart.tekliOrtalamaDk) },
           ];
         }
-        if (x.tur === 'fason_gidis' || x.tur === 'fason_donus') return [{ ad: 'Adet', deger: miktar(x.miktar) }];
+        if (x.tur === 'fason_gidis' || x.tur === 'fason_donus' || x.tur === 'fason_gidis_duzeltme') return [{ ad: 'Adet', deger: miktar(x.miktar) }];
         return kim;
       }),
       adim: a, yoldaDk: 0,
@@ -678,7 +681,7 @@ export function anSatirlari(d: KartAkisiCevabi, b: KartBaglami): AnSatiri[] {
     if ((a.tur === 'durdur' || a.tur === 'duraklat') && op) {
       cikan = `${String(d.anlar.filter((x) => x.isEmriId === op.isEmriId && x.tur === 'saglam' && x.zaman <= a.zaman).reduce((t, x) => t + Number(x.miktar ?? 0), 0))} sağlam`;
     }
-    if ((a.tur === 'fason_gidis' || a.tur === 'fason_donus') && a.miktar !== null) (a.tur === 'fason_gidis' ? (cikan = miktar(a.miktar)) : (giren = miktar(a.miktar)));
+    if ((a.tur === 'fason_gidis' || a.tur === 'fason_gidis_duzeltme' || a.tur === 'fason_donus') && a.miktar !== null) (a.tur === 'fason_donus' ? (giren = miktar(a.miktar)) : (cikan = miktar(a.miktar)));
     ekle(an(a.zaman), {
       durum: durum.metin, durumTon: durum.ton,
       ad: `${op ? `${opKodu(op.opNo)} ` : ''}${AN[a.tur].ad}${a.neden !== null ? ` · ${a.neden}` : ''}`.replace(/^(OP\d+) (.)/, (_m, o: string, h: string) => `${o} ${h.toLocaleLowerCase('tr-TR')}`),

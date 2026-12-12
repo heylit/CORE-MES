@@ -144,6 +144,8 @@ export const kartParametresi = z.object({ id: z.coerce.number<number>().pipe(KIM
 export const KART_ANI_TURLERI = [
   'mal_kabul', 'kart_acildi', 'teslim_gonderildi', 'teslim_alindi', 'teslim_reddedildi',
   'ayar', 'baslat', 'duraklat', 'durdur', 'devam', 'bitir', 'saglam', 'hurda', 'fason_gidis', 'fason_donus', 'sevke_hazir', 'sevk',
+  // 4410: fazla yazılmış gidişin ters satırı (miktar eksi).
+  'fason_gidis_duzeltme',
 ] as const;
 export type KartAniTuru = (typeof KART_ANI_TURLERI)[number];
 export const kartAniSemasi = z.object({

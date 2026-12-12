@@ -3,6 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BitenEmirlerCevabi, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { FASON_GIDIS_DUZELT_PARAMETRESI } from '#paylasilan/sozlesme/fason-gidis-duzelt-sabitleri.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -13,6 +14,7 @@ import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { UretimAkisi } from './UretimAkisi.tsx';
+import { FasonGidisDuzeltPenceresi } from './FasonGidisDuzeltPenceresi.tsx';
 import './uretim-emirleri.css';
 
 type Gorunum = 'acik' | 'bitenler' | 'akis';
@@ -141,6 +143,9 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     if (adres.get('yeni') === '1' && acabilir) setYeni({ urun: adres.get('urun'), tur: adres.get('tur'), adet: adres.get('adet'), rota: adres.get('rota') });
     adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['yeni', 'urun', 'tur', 'adet', 'rota']) y.delete(k); return y; }, { replace: true });
   }, [adres, acabilir]);
+  // 4410: Dış operasyonlar'ın "Gidişi düzelt"i bu adrese gelir (emir-iş emri); pencere emrin akışı üstünde açılır, kapanınca adres temizlenir.
+  const gidisDuzelt = /^(\d{1,9})-(\d{1,9})$/.exec(adres.get(FASON_GIDIS_DUZELT_PARAMETRESI) ?? '');
+  const gidisDuzeltKapat = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.delete(FASON_GIDIS_DUZELT_PARAMETRESI); return y; }, { replace: true }); };
   const adresGorunumu = adres.get('gorunum');
   const gorunum: Gorunum = adresGorunumu === 'bitenler' || adresGorunumu === 'akis' ? adresGorunumu : 'acik';
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
@@ -253,6 +258,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     >
       <Sekmeler etiket="Liste" sekmeler={GORUNUMLER} secili={gorunum} sec={gorunumSec} />
       {gorunum === 'akis' && <UretimAkisi ara={araHam} />}
+      {gidisDuzelt !== null && <FasonGidisDuzeltPenceresi emirId={Number(gidisDuzelt[1])} isEmriId={Number(gidisDuzelt[2])} hareketId={null} kapat={gidisDuzeltKapat} />}
       {gorunum !== 'akis' && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}
       {gorunum !== 'akis' && sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
       {gorunum !== 'akis' && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}

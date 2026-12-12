@@ -1651,3 +1651,163 @@ test('Üretim akışı 4401 D3: Başka yere taşı menüsü bugünkü yeri liste
   await tablo.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(tablo.getByRole('group')).toHaveCount(0);
 });
+
+// 4410 D2: fason gidiş satırında "Diğer düzeltmeler" > Gidişi düzelt. Pencere emrin ayrıntısından (gidişler, net, açık) ve adımın yer
+// listesinden dolar; doğru adet ve neden girilince özet doğru adetin ve yerin altında; gövde önceki adımın istasyonunda hedefsiz gider.
+// Kayıttan sonra gidiş silinmez ("Düzeltildi: neden"), ters satır "Fason gidiş düzeltmesi" olarak görünür. Uçların kuralı sunucu testinde.
+const FASON_YERI = { tur: 'fason', ad: 'ORN Kaplama firması', konumId: null, istasyonId: null, firmaId: 41, rota: false, islem: null };
+const FASON_GIDISI = { ...BOS, id: 'f12', zaman: '2026-12-05T07:40:00Z', asama: 'fason', islem: 'Fasona gönderildi', sonuc: 'yazildi',
+  emir: { id: 5, no: 'ORN-UE-5' }, parca: { no: 'ORN-PRC-5', ad: 'ORN Mil' }, adim: { id: 52, opNo: 20, ad: 'ORN Kaplama' }, ureten: { id: 2, ad: 'ORN Depocu' },
+  cikan: 40, nereye: FASON_YERI };
+const FASON_TERSI = { ...BOS, id: 'f13', zaman: '2026-12-05T08:10:00Z', asama: 'fason', islem: 'Fason gidiş düzeltmesi', sonuc: 'yazildi',
+  emir: FASON_GIDISI.emir, parca: FASON_GIDISI.parca, adim: FASON_GIDISI.adim, ureten: { id: 1, ad: 'ORN Yönetici' }, neden: '-15 adet · ORN fazla yazıldı', nereden: FASON_YERI };
+const hareket4410 = (id: number, adet: number, zaman: string) => ({ id, kaynak: 'hareket', yon: 'gidis', adet, hurdaAdet: null, kisi: { id: 2, ad: 'ORN Depocu' }, zaman, tersHareketId: null, gerekce: null });
+const adim4410 = (opNo: number, ek: Record<string, unknown>) => ({
+  id: 50 + opNo / 10, opNo, sira: opNo / 10, tip: { id: 1, ad: 'ORN Tip', kod: 'ORN' }, ad: `ORN Adım ${String(opNo)}`, tur: 'rota', ekAciklama: null,
+  kaynak: { tur: 'makine', id: 4, kod: 'ORN-TRN-1', ad: 'ORN-TRN-1' }, istasyon: { id: 2, kod: 'ORN-IST', ad: 'ORN Torna hücresi' }, ayarSuresiDk: null, birimSureDk: null,
+  terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, durum: 'tamam', baslama: null, bitis: null, saglamAdet: 100,
+  bilesenler: [], adaylar: [], fason: null, uretimYeriDegisimi: null, ...ek,
+});
+const emir4410 = (donenSaglam = 30) => ({
+  id: 5, emirNo: 'ORN-UE-5', urun: { id: 501, kod: 'ORN-PRC-5', ad: 'ORN Mil' }, adet: 100, oncelik: 3, baslangic: null, teslim: null, durum: 'basladi', arsiv: false,
+  kaynakRotaRevizyonId: 1, adimSayisi: 2, tamamAdim: 1, siradaki: null, aciklama: null, acilma: '2026-12-01T08:00:00Z', surum: 4, eski: null,
+  isEmirleri: [adim4410(10, {}), adim4410(20, {
+    ad: 'ORN Kaplama', kaynak: { tur: 'fason', id: 41, kod: 'ORN-F', ad: 'ORN Kaplama firması' }, istasyon: null, durum: 'calisiyor', saglamAdet: null, terminGun: 5,
+    fason: { gonderilen: 100, donenSaglam, donenHurda: 0, hareketler: [hareket4410(11, 60, '2026-12-04T07:00:00Z'), hareket4410(12, 40, '2026-12-05T07:40:00Z')] },
+  })],
+});
+const EMIR_4410 = emir4410();
+const YERLER_4410 = { onay: null, yerler: [
+  { tur: 'istasyon', ad: 'ORN Torna hücresi', konumId: 301, istasyonId: 2, firmaId: null, rota: false, serbest: null, pasif: null },
+  { tur: 'ara_alan', ad: 'ORN Ara depo', konumId: 302, istasyonId: null, firmaId: null, rota: false, serbest: null, pasif: null },
+] };
+const resim4410 = async (page: Page, ad: string, hedef?: Locator): Promise<void> => {
+  const v = page.viewportSize()!;
+  const cek = async (ek: string) => {
+    await page.screenshot({ path: test.info().outputPath(`4410-${ad}${ek}.png`) });
+    if (hedef === undefined) return;
+    await hedef.evaluate((e) => { e.scrollIntoView({ block: 'center', inline: 'center' }); });
+    await page.screenshot({ path: test.info().outputPath(`4410-${ad}-hedef${ek}.png`) });
+  };
+  await cek('');
+  const ikinci = v.width === 1280 ? { width: 1280, height: 1000, ek: '-1280x1000' } : null;
+  if (ikinci === null) return;
+  await page.setViewportSize({ width: ikinci.width, height: ikinci.height });
+  await cek(ikinci.ek);
+  await page.setViewportSize(v);
+};
+const akis4410 = async (page: Page, duzeltildi: () => boolean): Promise<void> => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap((duzeltildi()
+    ? [FASON_TERSI, { ...FASON_GIDISI, neden: 'Düzeltildi: ORN fazla yazıldı' }] : [FASON_GIDISI]) as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/5', (r) => r.fulfill({ json: { emir: EMIR_4410 } }));
+  await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => r.fulfill({ json: YERLER_4410 }));
+};
+
+test('Üretim akışı 4410: Gidişi düzelt menüden; özet alanların altında, sınırda Düzelt pasif; çift tık tek istek; ters satır akışta', async ({ page, ac }) => {
+  let duzeltildi = false;
+  const govdeler: unknown[] = [];
+  await akis4410(page, () => duzeltildi);
+  await page.route('**/api/adimli-emirler/5/is-emirleri/52/fason-gidis/12/duzelt', async (r) => {
+    govdeler.push(r.request().postDataJSON());
+    await new Promise((s) => { setTimeout(s, 300); });
+    duzeltildi = true;
+    return r.fulfill({ json: { emir: EMIR_4410, tersHareketId: 13, net: 25, uyarilar: [] } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const menu = tablo.getByRole('button', { name: /^Diğer düzeltmeler: 5 Ara 2026 10:40 Fasona gönderildi 40/ });
+  await menu.click();
+  await resim4410(page, 'menu');
+  await page.getByRole('menuitem', { name: 'Gidişi düzelt (fazla gönderilen adet)' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Gidişi düzelt: ORN-UE-5 · OP 20' });
+  await expect(pencere.getByLabel(/^Gidiş/)).toHaveValue('12');
+  await expect(pencere.getByLabel(/Kayıtlı adet/)).toHaveValue('40');
+  await expect(pencere.getByLabel(/Parça nereye döner/)).toHaveValue('onceki');
+  await expect(pencere.getByText('0 = gidişin tamamı geri alınır')).toBeVisible();
+  await resim4410(page, 'pencere');
+  await pencere.getByLabel(/Düzeltme nedeni/).fill('ORN fazla yazıldı');
+  await pencere.getByLabel(/Doğru adet/).fill('25');
+  const ozet = pencere.getByText('15 adet ORN Torna hücresi konumuna döner; gönderilen 100 → 85, firmada açık 70 → 55.');
+  await expect(ozet).toBeVisible();
+  const [adetKutu, yerKutu, ozetKutu] = await Promise.all([pencere.getByLabel(/Doğru adet/).boundingBox(), pencere.getByLabel(/Parça nereye döner/).boundingBox(), ozet.boundingBox()]);
+  expect(ozetKutu!.y, 'özet doğru adet ve yerin altında').toBeGreaterThan(Math.max(adetKutu!.y, yerKutu!.y));
+  await resim4410(page, 'dolu', ozet);
+  await sayfaTasmaz(page);
+  await pencere.getByRole('button', { name: 'Düzelt', exact: true }).dblclick();
+  await expect(page.getByText('Gidiş düzeltildi: 15 adet ORN Torna hücresi konumuna döndü', { exact: false })).toBeVisible();
+  await expect(pencere).toHaveCount(0);
+  expect(govdeler, 'çift tık tek istek; önceki adımın istasyonu hedefsiz').toEqual([{ dogruAdet: 25, gerekce: 'ORN fazla yazıldı' }]);
+  await expect(tablo.getByText('Fason gidiş düzeltmesi')).toBeVisible();
+  await expect(tablo.getByText('Düzeltildi: ORN fazla yazıldı')).toBeVisible();
+  await page.getByRole('button', { name: 'Bildirimi kapat' }).click();
+  await resim4410(page, 'sonra', tablo.getByText('Düzeltildi: ORN fazla yazıldı'));
+  await sayfaTasmaz(page);
+});
+
+test('Üretim akışı 4410: firmadaki açığı aşan düşüş alan hatası, Düzelt pasif', async ({ page, ac }) => {
+  await akis4410(page, () => false);
+  await page.route('**/api/adimli-emirler/5', (r) => r.fulfill({ json: { emir: emir4410(80) } }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  await page.getByRole('table', { name: 'Üretim akışı' }).getByRole('button', { name: /^Diğer düzeltmeler: 5 Ara 2026 10:40 Fasona gönderildi 40/ }).click();
+  await page.getByRole('menuitem', { name: 'Gidişi düzelt (fazla gönderilen adet)' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Gidişi düzelt: ORN-UE-5 · OP 20' });
+  await pencere.getByLabel(/Düzeltme nedeni/).fill('ORN fazla yazıldı');
+  await pencere.getByLabel(/Doğru adet/).fill('5');
+  await expect(pencere.getByText('Firmada açık 20 adet var; en çok 20 düşülür (doğru adet en az 20).')).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Düzelt', exact: true })).toBeDisabled();
+  await resim4410(page, 'sinir');
+  await sayfaTasmaz(page);
+});
+
+// Menü Düzelt'le aynı koşulda (giriş yetkisi) görünür; fason yetkisi olup stok geri alma yetkisi olmayan planlamada pasif ve nedenli,
+// giriş yetkisi olmayan kalitede hiç yok.
+test.describe('Üretim akışı 4410 yetkisiz: planlama', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('ornek.planlama için Gidişi düzelt pasif, nedeni menüde', async ({ page, ac }) => {
+    await akis4410(page, () => false);
+    await ac('/uretim-emirleri?gorunum=akis');
+    await page.getByRole('table', { name: 'Üretim akışı' }).getByRole('button', { name: /^Diğer düzeltmeler: 5 Ara 2026 10:40 Fasona gönderildi 40/ }).click();
+    await expect(page.getByRole('menuitem', { name: /Gidişi düzelt/ })).toBeDisabled();
+    await expect(page.getByText('Parçayı geri taşımak için "Stok hareketini geri al" yetkisi gerekir.')).toBeVisible();
+    await resim4410(page, 'yetkisiz');
+  });
+});
+test.describe('Üretim akışı 4410 yetkisiz: kalite', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('ornek.kalite için fason gidiş satırında menü yok', async ({ page, ac }) => {
+    await akis4410(page, () => false);
+    await ac('/uretim-emirleri?gorunum=akis');
+    const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+    await expect(tablo.getByText('Fasona gönderildi')).toBeVisible();
+    await expect(tablo.getByRole('button', { name: /^Diğer düzeltmeler/ })).toHaveCount(0);
+  });
+});
+
+// 4410 D2: Dış operasyonlar satır menüsü pencereyi adresle açar (satın alma üretim emirlerini ithal etmez): Üretim emirleri akışı emre
+// süzülü, pencere üstünde; birden çok gidişte son gidiş seçili, gidiş değişince kayıtlı adet değişir; kapanınca adres temizlenir.
+test('Dış operasyonlar 4410: satır menüsünde Gidişi düzelt; akışta aynı pencere, son gidiş seçili', async ({ page, ac }) => {
+  await akis4410(page, () => false);
+  const satir = {
+    isEmriId: 52, uretimEmriId: 5, emirNo: 'ORN-UE-5', urun: 'ORN Mil', opNo: 20, adim: 'ORN Kaplama', firmaId: 41, firmaAdi: 'ORN Kaplama firması', teslimYeri: 'TMI', kaynaktaMuayene: false,
+    planlananGidis: '2026-12-04', gerceklesenGidis: '2026-12-04T07:00:00Z', termin: '2026-12-09', ilkDonus: '2026-12-05T09:00:00Z', sonDonus: '2026-12-05T09:00:00Z', gonderilen: 100, donen: 30, hurda: 0,
+    gecikmeGun: 0, gecikmeSonDonus: 0, gecikmeAgirlikli: 0, siparisSatirId: null, fasonKonumId: null, sirada: true, dieId: null, dieNo: null, durum: null,
+  };
+  await page.route('**/api/satin-alma-dis-operasyonlar', (r) => (r.request().method() === 'GET'
+    ? r.fulfill({ json: { hazir: true, operasyonlar: [satir], partiOperasyonlari: [] } }) : r.continue()));
+  await ac('/satin-alma/dis-operasyonlar');
+  await page.getByRole('button', { name: 'ORN-UE-5 Op 20 için işlemler' }).click({ timeout: 15_000 });
+  await resim4410(page, 'dis-menu');
+  await page.getByRole('menuitem', { name: 'Gidişi düzelt (fazla gönderilen adet)' }).click();
+  await expect(page).toHaveURL(/\/uretim-emirleri\?gorunum=akis&ara=ORN-UE-5&gidisDuzelt=5-52$/);
+  const pencere = page.getByRole('dialog', { name: 'Gidişi düzelt: ORN-UE-5 · OP 20' });
+  await expect(pencere.getByLabel(/^Gidiş/)).toHaveValue('12');
+  await expect(pencere.getByLabel(/Kayıtlı adet/)).toHaveValue('40');
+  await pencere.getByLabel(/^Gidiş/).selectOption('11');
+  await expect(pencere.getByLabel(/Kayıtlı adet/)).toHaveValue('60');
+  await expect(pencere.getByText('ORN Kaplama firması: giden 100, dönen 30, hurda 0, firmada açık 70.', { exact: false })).toBeVisible();
+  await resim4410(page, 'dis-pencere');
+  await sayfaTasmaz(page);
+  await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(page).toHaveURL(/\/uretim-emirleri\?gorunum=akis&ara=ORN-UE-5$/);
+  await expect(page.getByRole('table', { name: 'Üretim akışı' }).getByText('Fasona gönderildi')).toBeVisible();
+});

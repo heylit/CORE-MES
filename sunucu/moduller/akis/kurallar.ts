@@ -47,7 +47,7 @@ export interface AkisGirdisi {
   birimSureler: ReadonlyMap<number, number | null>;
   olaylar: readonly AkisOlayi[];
   sayimlar: readonly AkisSayimi[];
-  fason: readonly { isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number }[];
+  fason: readonly { id?: number; isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number; tersHareketId?: number | null }[];
   hareketler: readonly AkisHareketi[];
   statuler: ReadonlyMap<number, { ad: string; tur: 'HM' | 'YM' | 'MM' | null }>;
   partiGirisleri: ReadonlyMap<number, { lotNo: string | null; malKabul: string | null }>;
@@ -450,7 +450,7 @@ export interface KartAniGirdisi {
   adimlar: readonly { id: number; opNo: number; istasyon: string | null; fason: boolean }[];
   olaylar: readonly AkisOlayi[];
   sayimlar: readonly AkisSayimi[];
-  fason: readonly { isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number }[];
+  fason: readonly { id?: number; isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number; tersHareketId?: number | null }[];
   sevk: { hazir: string | null; sevk: string | null } | null;
   // Kişi, duruş nedeni ve hurda nedeni adları; haritada olmayan null yazılır.
   adlar?: { kisi: ReadonlyMap<number, string>; durus: ReadonlyMap<number, string>; hurda: ReadonlyMap<number, string> };
@@ -484,7 +484,8 @@ export function kartAnlari(g: KartAniGirdisi): KartAni[] {
     anlar.push({ zaman: s.zaman, tur: s.tur, ...adimli(s.isEmriId), miktar: String(s.adet), kim: ad('kisi', s.kisiId), neden: ad('hurda', s.hurdaNedeniId), sira: 3 });
   }
   for (const f of g.fason) {
-    anlar.push({ zaman: f.zaman, tur: f.yon === 'gidis' ? 'fason_gidis' : 'fason_donus', ...adimli(f.isEmriId), miktar: String(f.adet), kim: null, neden: null, sira: 3 });
+    const tur = f.tersHareketId != null ? 'fason_gidis_duzeltme' : f.yon === 'gidis' ? 'fason_gidis' : 'fason_donus';
+    anlar.push({ zaman: f.zaman, tur, ...adimli(f.isEmriId), miktar: String(f.adet), kim: null, neden: null, sira: 3 });
   }
   if (g.sevk?.hazir != null) anlar.push({ zaman: g.sevk.hazir, tur: 'sevke_hazir', ...bos, yer: null, miktar: null, sira: 4 });
   if (g.sevk?.sevk != null) anlar.push({ zaman: g.sevk.sevk, tur: 'sevk', ...bos, yer: null, miktar: null, sira: 4 });
@@ -537,10 +538,16 @@ export function kartKonumu(
     mal_kabul: 'depoda', kart_acildi: 'depoda', teslim_gonderildi: 'yolda', teslim_alindi: 'bekliyor', teslim_reddedildi: 'bekliyor',
     ayar: 'ayarda', baslat: 'uretimde', devam: 'uretimde', duraklat: 'duraklatildi', durdur: 'durdu', bitir: 'bekliyor',
     saglam: 'uretimde', hurda: 'uretimde', fason_gidis: 'fasonda', fason_donus: 'bekliyor', sevke_hazir: 'sevke_hazir', sevk: 'sevk_edildi',
+    fason_gidis_duzeltme: 'fasonda',
   };
+  // 4410: gidiş düzeltmesinden sonra adımın firmada açık adedi kalmadıysa parça dönmüştür (bekliyor); kaldıysa hâlâ fasondadır.
+  const fasondaKalan = (isEmriId: number | null): number => anlar
+    .filter((a) => a.isEmriId === isEmriId && (a.tur === 'fason_gidis' || a.tur === 'fason_gidis_duzeltme' || a.tur === 'fason_donus'))
+    .reduce((t, a) => t + (a.tur === 'fason_donus' ? -1 : 1) * Number(a.miktar ?? 0), 0);
+  const sonDurumu = (a: KartAni): KartKonumu['durum'] => (a.tur === 'fason_gidis_duzeltme' && fasondaKalan(a.isEmriId) <= 0 ? 'bekliyor' : durumu[a.tur]);
   const kapali = kart.durum !== 'acik';
   const konum: KartKonumu = {
-    durum: kapali ? 'kapandi' : son === null ? 'depoda' : durumu[son.tur],
+    durum: kapali ? 'kapandi' : son === null ? 'depoda' : sonDurumu(son),
     isEmriId: son?.isEmriId ?? null,
     opNo: son?.opNo ?? null,
     yer: son?.yer ?? null,

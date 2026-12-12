@@ -14,6 +14,11 @@ const satir = (ek: Partial<DisOperasyon>): DisOperasyon => ({
   gecikmeAgirlikli: 2, siparisSatirId: null, fasonKonumId: null, sirada: true, dieId: null, dieNo: null, durum: null, ...ek,
 });
 
+function UretimEmirleriSahte() {
+  const [adres] = useSearchParams();
+  return <p>{`Üretim emirleri ${adres.toString()}`}</p>;
+}
+
 function MalKabulSahte() {
   const [adres] = useSearchParams();
   return <p>{`Mal kabul sayfası, fason iş emri ${adres.get('fasonIsEmri') ?? 'yok'}`}</p>;
@@ -38,6 +43,7 @@ function ac(liste: () => Response, islemler: string[] = ['satin-alma.yaz'], komu
         <BildirimSaglayici><Routes>
           <Route path="/satin-alma/dis-operasyonlar" element={<DisOperasyonlar />} />
           <Route path="/stok/mal-kabul" element={<MalKabulSahte />} />
+          <Route path="/uretim-emirleri" element={<UretimEmirleriSahte />} />
         </Routes></BildirimSaglayici>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -103,7 +109,8 @@ describe('Dış operasyonlarda gidiş ve tamamla (#995); dönüş mal kabulde', 
     fireEvent.click(within(satirOf('UE-2026-001')).getByRole('button', { name: 'UE-2026-001 Op 30 için işlemler' }));
     const menu = await screen.findByRole('menu');
     const ogeler = within(menu).getAllByRole('menuitem');
-    expect(ogeler.map((o) => [o.textContent?.startsWith('Gönder') ? 'Gönder' : 'Tamamla', o.getAttribute('aria-disabled')])).toEqual([['Gönder', null], ['Tamamla', 'true']]);
+    expect(ogeler.map((o) => [o.textContent?.startsWith('Gönder') ? 'Gönder' : o.textContent?.startsWith('Tamamla') ? 'Tamamla' : 'Gidişi düzelt', o.getAttribute('aria-disabled')]))
+      .toEqual([['Gönder', null], ['Tamamla', 'true'], ['Gidişi düzelt', 'true']]);
     expect(within(menu).getByText('Bütün adet dönünce tamamlanır.')).toBeTruthy();
   });
 
@@ -176,6 +183,21 @@ describe('Dış operasyonlarda gidiş ve tamamla (#995); dönüş mal kabulde', 
     expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Tamam' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('4410: Gidişi düzelt firmada açık adet varken stok geri alma yetkisiyle açılır ve üretim emirleri akışına adresle gider; yoksa nedenini söyler', async () => {
+    ac(liste(satir({ donen: 10 }), satir({ isEmriId: 2, emirNo: 'UE-2026-002', donen: 40 })), ['uretim-emirleri.fason']);
+    fireEvent.click(within(await waitFor(() => satirOf('UE-2026-001'))).getByRole('button', { name: 'UE-2026-001 Op 30 için işlemler' }));
+    const duzelt = within(await screen.findByRole('menu')).getAllByRole('menuitem').find((o) => o.textContent?.startsWith('Gidişi düzelt'))!;
+    expect(duzelt.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('Parçayı geri taşımak için "Stok hareketini geri al" yetkisi gerekir.')).toBeTruthy();
+    fireEvent.click(within(satirOf('UE-2026-002')).getByRole('button', { name: 'UE-2026-002 Op 30 için işlemler' }));
+    expect(await screen.findByText('Firmada açık adet yok; dönen parça düzeltilmez.')).toBeTruthy();
+    cleanup();
+    ac(liste(satir({ donen: 10 })), ['uretim-emirleri.fason', 'stok.geri-al']);
+    fireEvent.click(within(await waitFor(() => satirOf('UE-2026-001'))).getByRole('button', { name: 'UE-2026-001 Op 30 için işlemler' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /Gidişi düzelt/ }));
+    expect(await screen.findByText('Üretim emirleri gorunum=akis&ara=UE-2026-001&gidisDuzelt=11-1')).toBeTruthy();
   });
 
   it('tamamla gövdesiz komutu yazar; dönüş burada yazılmaz, mal kabule götürür (karar 15.10 B)', async () => {

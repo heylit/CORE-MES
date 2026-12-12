@@ -26,6 +26,7 @@ import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
 import { UretimAkisiAdimIsi, adimSayilmaz } from './UretimAkisiAdimIsi.tsx';
 import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
+import { FasonGidisMenusu, fasonGidisDuzeltYetkisi } from './FasonGidisDuzeltPenceresi.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
   type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
@@ -456,6 +457,16 @@ export function UretimAkisi({ ara }: { ara: string }) {
     );
   };
   const duzeltSutunu = telefon ? 'neden' : null;
+  // Fason gidiş satırında "Diğer düzeltmeler" > Gidişi düzelt (fazla yazılan adet ters satırla düşer).
+  const fasonGidisMenusu = (r: UretimAkisiSatiri): ReactNode => {
+    if (!/^f\d+$/.test(r.id) || r.islem !== 'Fasona gönderildi' || r.adim === null || r.emir === null) return null;
+    return (
+      <span className="tc-ua-duzelt-eylem" onClick={durdur} onKeyDown={durdur}>
+        <FasonGidisMenusu etiket={`${zamanMetni(r.zaman) ?? ''} Fasona gönderildi ${String(r.cikan ?? '')}`} emirId={r.emir.id} isEmriId={r.adim.id} hareketId={Number(r.id.slice(1))}
+          pasifNedeni={fasonGidisDuzeltYetkisi(yerYetkisi.fason, yerYetkisi.geriAl)} />
+      </span>
+    );
+  };
   // Yer hücresi taslakta seçilmez (taslağın adımı henüz yazılmadı).
   const yerHucresi = (yon: 'nereden' | 'nereye') => (r: UretimAkisiSatiri): ReactNode =>
     (taslakBul(r.id) !== undefined ? yerYazisi(r[yon]) : <UretimAkisiYerHucresi satir={r} yon={yon} yetki={yerYetkisi} />);
@@ -472,6 +483,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
     if (x.anahtar === duzeltSutunu) {
       // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında görünür.
       return { ...x, hucre: (r) => {
+        const fm = fasonGidisMenusu(r);
+        if (fm !== null) {
+          return (
+            <span className="tc-ua-duzelt-kart">
+              {r.neden !== null && <span>{r.neden}</span>}
+              <span className="tc-ua-duzelt"><span>Çıkan {ya(cikanMetni(r))}</span>{fm}</span>
+            </span>
+          );
+        }
         const d = duzeltDugmesi(r);
         const aday = d === null ? null : duzeltmeAdayi(r, sayimDuzeltebilir);
         if (aday === null) return x.hucre(r);
@@ -481,6 +501,12 @@ export function UretimAkisi({ ara }: { ara: string }) {
             <span className="tc-ua-duzelt"><span>{aday.tur === 'saglam' ? 'Sağlam' : 'Hurda'} {ya(r[aday.tur])}</span>{d}</span>
           </span>
         );
+      } };
+    }
+    if (duzeltSutunu === null && x.anahtar === 'cikan') {
+      return { ...x, hucre: (r) => {
+        const fm = fasonGidisMenusu(r);
+        return fm === null ? x.hucre(r) : <span className="tc-ua-duzelt">{x.hucre(r)}{fm}</span>;
       } };
     }
     if (duzeltSutunu !== null || (x.anahtar !== 'saglam' && x.anahtar !== 'hurda')) return x;

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { DisOperasyon } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FasonGidisGovdesi, FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { fasonGidisDuzeltAdresi, fasonGidisDuzeltYetkisi } from '#paylasilan/sozlesme/fason-gidis-duzelt-sabitleri.ts';
 import { DurumKutusu, Dugme, Girdi, Kart, Menu, Pencere, Rozet, Tablo, useBildirim, type MenuOgesi, type Sutun } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { ApiHatasi, api } from '../../../ortak/veri/api.ts';
@@ -155,12 +156,16 @@ function IslemPenceresi({ x, islem, kapat }: { x: DisOperasyon; islem: Islem; ka
   );
 }
 
-export function islemOgeleri(x: DisOperasyon, ac: (islem: Islem) => void, malKabul: () => void): MenuOgesi[] {
+// Gidiş düzeltmesi (4410) üretim emirlerinin penceresidir; satın alma onu ithal etmez (aynı kat), mal kabul gibi adresle gider. Parçayı
+// firmadan geri taşıdığı için stok geri alma yetkisi olmayana pasif ve nedeniyle görünür.
+export function islemOgeleri(x: DisOperasyon, ac: (islem: Islem) => void, malKabul: () => void, gidisDuzelt: () => void = () => undefined, geriAl = false): MenuOgesi[] {
+  const duzeltNedeni = !x.gonderilen ? 'Gidiş yok.' : disarida(x) <= 0 ? 'Firmada açık adet yok; dönen parça düzeltilmez.' : fasonGidisDuzeltYetkisi(true, geriAl) ?? undefined;
   const gonderNedeni = x.firmaId === null ? 'Önce fason firması seçilmeli' : !x.sirada ? 'Önceki iş emirleri bitmeden fasona gönderilmez.' : undefined;
   return [
     { anahtar: 'gidis', baslik: 'Gönder', simge: 'truck', sec: () => ac('gidis'), pasif: gonderNedeni !== undefined, pasifNedeni: gonderNedeni },
     { anahtar: 'mal-kabul', baslik: 'Mal kabulde gir', simge: 'box', sec: malKabul, pasif: disarida(x) <= 0, pasifNedeni: 'Dışarıda adet yok; dönüş (sağlam ve hurda) mal kabulden girilir.' },
     { anahtar: 'tamamla', baslik: 'Tamamla', simge: 'check', sec: () => ac('tamamla'), pasif: !(x.gonderilen && disarida(x) <= 0), pasifNedeni: 'Bütün adet dönünce tamamlanır.' },
+    { anahtar: 'gidis-duzelt', baslik: 'Gidişi düzelt (fazla gönderilen adet)', simge: 'rotate', sec: gidisDuzelt, pasif: duzeltNedeni !== undefined, pasifNedeni: duzeltNedeni },
   ];
 }
 
@@ -170,6 +175,7 @@ export function DisOperasyonlar() {
   const { data: kullanici } = useOturum();
   const git = useNavigate();
   const yazar = kullanici?.islemler.includes('uretim-emirleri.fason') ?? false;
+  const geriAl = kullanici?.islemler.includes('stok.geri-al') ?? false;
   const [acik, acikYaz] = useState<{ x: DisOperasyon; islem: Islem } | null>(null);
   const l = useQuery({ queryKey: anahtarlar.disOperasyonlar, queryFn: () => cagri.get('/satin-alma-dis-operasyonlar', SURE) });
   const [metin, metinYaz] = useState('');
@@ -179,7 +185,7 @@ export function DisOperasyonlar() {
   const sutunlar: Sutun<DisOperasyon>[] = !yazar ? SUTUNLAR : [...SUTUNLAR, {
     // 2449: satırda yalnız sıradaki işlem görünür; öbürleri menüde, pasifse nedeniyle.
     anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, hucre: (x) => {
-      const ogeler = islemOgeleri(x, (islem) => acikYaz({ x, islem }), () => { void git(malKabulAdresi(x)); });
+      const ogeler = islemOgeleri(x, (islem) => acikYaz({ x, islem }), () => { void git(malKabulAdresi(x)); }, () => { void git(fasonGidisDuzeltAdresi(x)); }, geriAl);
       const siradaki = !x.gonderilen ? 'gidis' : disarida(x) > 0 ? 'mal-kabul' : 'tamamla';
       const sira = ogeler.find((o) => o.anahtar === siradaki && !o.pasif);
       return (

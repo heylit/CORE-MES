@@ -214,6 +214,9 @@ test('4248 G1: aşama satırı; madde adı ekrandaki adla, bilinmeyen madde kodu
   assert.deepEqual([asamaAkisSatiri(k({ tur: 'kapanis_mudur_ret' })).sonuc, asamaAkisSatiri(k({ tur: 'kapanis_tamamlandi' })).sonuc], ['reddedildi', 'yazildi']);
   assert.equal(asamaAkisSatiri(k({ tur: 'emir_acildi', adet: 5 })).neden, '5 adet');
   assert.equal(asamaAkisSatiri(k({ tur: 'emir_acildi', adet: 5 })).cikan, null, 'emrin adedi çıkan değildir');
+  const ters = asamaAkisSatiri(k({ tur: 'fason_gidis_duzeltme', adet: -20, gerekce: 'ORN fazla yazıldı', firma: { id: 7, ad: 'ORN Firma' } }));
+  assert.deepEqual([ters.islem, ters.neden, ters.cikan, ters.nereden?.ad, ters.nereye], ['Fason gidiş düzeltmesi', '-20 adet · ORN fazla yazıldı', null, 'ORN Firma', null], '4410: ters satır');
+  assert.equal(asamaAkisSatiri(k({ tur: 'fason_gidis', adet: 100, gerekce: 'ORN fazla yazıldı' })).neden, 'Düzeltildi: ORN fazla yazıldı', '4410: düzeltilen gidiş silinmez');
 });
 
 test('4248 G1: her tür kendi aşaması, işlem adı ve sonucuyla', () => {
