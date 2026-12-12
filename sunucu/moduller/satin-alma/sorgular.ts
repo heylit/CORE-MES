@@ -118,7 +118,7 @@ export interface AltKayitlar {
     talepId: string; teklifId: string; id: number; kalemId: string; miktar: string; birim: string; parcaRevizyonu: string | null;
     beklenenTeslim: string | null; notlar: string;
   }[];
-  onaylar: (Omit<Onay, 'kisiAdi'> & { talepId: string })[];
+  onaylar: (Omit<Onay, 'kisiAdi' | 'vekaletenAdi'> & { talepId: string; vekaletId: number | null })[];
   hareketler: (Omit<Hareket, 'kisiAdi'> & { talepId: string })[];
   senaryolar: { talepId: string; id: string; ad: string; kisiId: number | null; olusturma: string }[];
   paylar: { talepId: string; senaryoId: string; kalemId: string; teklifId: string; miktar: string }[];
@@ -171,7 +171,8 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
         s.parca_revizyonu AS "parcaRevizyonu", s.beklenen_teslim::text AS "beklenenTeslim", s.notlar
       FROM satin_alma_siparis_satiri s JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
       WHERE s.talep_id = ANY($1::uuid[]) ORDER BY s.talep_id, s.teklif_id, k.sira`),
-    onaylar: await q(`SELECT talep_id AS "talepId", id, ${ISO('zaman')} AS zaman, kisi_id AS "kisiId", sonuc, dort_gozsuz AS "dortGozsuz", notlar, oneri
+    onaylar: await q(`SELECT talep_id AS "talepId", id, ${ISO('zaman')} AS zaman, kisi_id AS "kisiId", sonuc, dort_gozsuz AS "dortGozsuz", notlar, oneri,
+        vekalet_id AS "vekaletId"
       FROM satin_alma_onay WHERE talep_id = ANY($1::uuid[]) ORDER BY zaman, id`),
     hareketler: await q(`SELECT talep_id AS "talepId", id, ${ISO('zaman')} AS zaman, kisi_id AS "kisiId", metin
       FROM satin_alma_hareket WHERE talep_id = ANY($1::uuid[]) ORDER BY zaman, id`),
@@ -520,10 +521,12 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
 }
 
 // Yalnız ekleme: kişi ve zaman sunucunun; aynı kimlik yeniden gelirse yok sayılır.
-export async function onayEkle(db: Db, talepId: string, o: Pick<Onay, 'id' | 'sonuc' | 'notlar' | 'oneri'>, kisiId: number, dortGozsuz: boolean): Promise<void> {
+export async function onayEkle(
+  db: Db, talepId: string, o: Pick<Onay, 'id' | 'sonuc' | 'notlar' | 'oneri'>, kisiId: number, dortGozsuz: boolean, vekaletId: number | null = null,
+): Promise<void> {
   await db.sorgu(
-    `INSERT INTO satin_alma_onay (id, talep_id, kisi_id, sonuc, dort_gozsuz, notlar, oneri) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) ON CONFLICT (id) DO NOTHING`,
-    [o.id, talepId, kisiId, o.sonuc, dortGozsuz, o.notlar, o.oneri ? JSON.stringify(o.oneri) : null],
+    `INSERT INTO satin_alma_onay (id, talep_id, kisi_id, sonuc, dort_gozsuz, notlar, oneri, vekalet_id) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8) ON CONFLICT (id) DO NOTHING`,
+    [o.id, talepId, kisiId, o.sonuc, dortGozsuz, o.notlar, o.oneri ? JSON.stringify(o.oneri) : null, vekaletId],
   );
 }
 // Borç 36: kalem ve sipariş satırları birlikte değişir; satır kimliği korunur (mal kabul ve GKK ona bağlı). Talep sürümü önce artar,
@@ -2619,24 +2622,27 @@ export async function talepKalemleriniSil(db: Db, talepId: string, kalemIdleri: 
 export interface SiparisDegisikligiOkuma {
   talepId: string; id: string; teklifId: string; degisiklikNo: number | null; sonuc: 'onaysiz' | 'onaylandi' | 'reddedildi' | 'geri-alindi';
   ozet: unknown; onceTutar: string | null; sonraTutar: string | null; gerekce: string; teyitKisi: string; teyitTarihi: string | null;
-  yapanKisiId: number; onaylayanKisiId: number | null; kararNotu: string; dortGozsuz: boolean; zaman: string;
+  yapanKisiId: number; onaylayanKisiId: number | null; kararNotu: string; dortGozsuz: boolean; zaman: string; vekaletId: number | null;
 }
 export function siparisDegisiklikleriOku(db: Db, talepIdleri: readonly string[]): Promise<SiparisDegisikligiOkuma[]> {
   if (talepIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<SiparisDegisikligiOkuma>(
     `SELECT talep_id AS "talepId", id, teklif_id AS "teklifId", degisiklik_no AS "degisiklikNo", sonuc, ozet, once_tutar::text AS "onceTutar",
             sonra_tutar::text AS "sonraTutar", gerekce, teyit_kisi AS "teyitKisi", teyit_tarihi::text AS "teyitTarihi", yapan_kisi_id AS "yapanKisiId",
-            onaylayan_kisi_id AS "onaylayanKisiId", karar_notu AS "kararNotu", dort_gozsuz AS "dortGozsuz", ${ISO('olusturma')} AS zaman
+            onaylayan_kisi_id AS "onaylayanKisiId", karar_notu AS "kararNotu", dort_gozsuz AS "dortGozsuz", ${ISO('olusturma')} AS zaman,
+            vekalet_id AS "vekaletId"
        FROM satin_alma_siparis_degisikligi WHERE talep_id = ANY($1::uuid[]) ORDER BY olusturma DESC, id`,
     [[...talepIdleri]]);
 }
-export async function siparisDegisikligiEkle(db: Db, d: Omit<SiparisDegisikligiOkuma, 'zaman' | 'talepId'> & { talepId: string; oneriZamani: string | null }): Promise<void> {
+export async function siparisDegisikligiEkle(
+  db: Db, d: Omit<SiparisDegisikligiOkuma, 'zaman' | 'talepId' | 'vekaletId'> & { talepId: string; oneriZamani: string | null; vekaletId?: number | null },
+): Promise<void> {
   await db.sorgu(
     `INSERT INTO satin_alma_siparis_degisikligi (id, talep_id, teklif_id, degisiklik_no, sonuc, ozet, once_tutar, sonra_tutar, gerekce, teyit_kisi,
-       teyit_tarihi, yapan_kisi_id, onaylayan_kisi_id, karar_notu, dort_gozsuz, oneri_zamani)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+       teyit_tarihi, yapan_kisi_id, onaylayan_kisi_id, karar_notu, dort_gozsuz, oneri_zamani, vekalet_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
     [d.id, d.talepId, d.teklifId, d.degisiklikNo, d.sonuc, JSON.stringify(d.ozet), d.onceTutar, d.sonraTutar, d.gerekce, d.teyitKisi, d.teyitTarihi,
-      d.yapanKisiId, d.onaylayanKisiId, d.kararNotu, d.dortGozsuz, d.oneriZamani]);
+      d.yapanKisiId, d.onaylayanKisiId, d.kararNotu, d.dortGozsuz, d.oneriZamani, d.vekaletId ?? null]);
 }
 
 // 3590 (P1): kalan kalemlerin gideceği talep kaynağın başlığıyla açılır; açan, talep eden, emir ve proje kaynaktandır (S6). Numara olağan sayaçtan.

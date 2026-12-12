@@ -164,6 +164,9 @@ export const ILETILER = {
   onayKisisiYetkisiz: (ad: string) => `${ad} satın alma onaylama yetkisi taşımıyor; basamağa yazılamaz.`,
   onayLimitiYonetici: 'Onay basamaklarını, eşiklerini ve rollerini yalnız yönetici değiştirir.',
   dortGozTalepEden: 'Talebi açan ya da talep eden kişi o talebi onaylayamaz.',
+  vekilKendiBelgesi: 'Vekaleten onayda kendi açtığınız, talep ettiğiniz, karar verdiğiniz ya da önerdiğiniz kaydı onaylayamazsınız.',
+  vekaletYok: 'Bu onay için etkin vekaletiniz yok.',
+  vekaletleYazilmaz: 'Vekaletle yalnız onay ve ret verilir; bu işlem için kendi satın alma yazma yetkiniz olmalı.',
   kisiYok: 'Talep eden kişi bulunamadı.',
   teslimMiktari: 'Teslim miktarı sıfırdan büyük olmalı.',
   teslimSiparisYok: 'Sipariş satırı bulunamadı.',
@@ -521,6 +524,58 @@ export function dortGozSonucu(
   if (!acik) return 'dortGozsuz';
   if (kararVeren !== null && kisiId === kararVeren) return 'red';
   return sonuc === 'onay' && talepEdenler.includes(kisiId) ? 'talepEdenRed' : 'normal';
+}
+
+// Onaya düşen sipariş önerisinin reti onay kaydı yazmaz, yalnız bu önekle harekete düşer; onay geçmişi (SAT-V6) reti buradan okur.
+export const SIPARIS_RET_ONEKI = 'Onaya düşen sipariş reddedildi';
+
+// 4415 a, SAT-V1: işlem kişinin kendisinde mi (rol, kişiye verilen ek işlem), yoksa yalnız vekaletle mi geliyor. Kendi yetkisi olan kendi
+// adına karar verir; vekalet yazılmaz.
+export function kendiYetkisi(k: { islemler: readonly string[]; vekaletIslemleri?: readonly string[] | undefined }, islem: string): boolean {
+  return k.islemler.includes(islem) && !(k.vekaletIslemleri ?? []).includes(islem);
+}
+
+// SAT-V2, SAT-V3: vekalet yolunda dört göz verene ayar açıkken uygulanır; vekile onayda ayardan bağımsız uygulanır (kendi açtığı ya da talep
+// ettiği talebi, kendi verdiği kararı ve önerdiği kaydı onaylayamaz). Ret serbesttir; ayar açıkken ret de olağan dört gözden geçer.
+export function vekaletDortGozu(
+  vekilId: number, verenId: number, kararVeren: number | null, acik: boolean, talepEdenler: readonly number[], sonuc: 'onay' | 'ret',
+): { ret: string } | { dortGozsuz: boolean } {
+  const vekil = dortGozSonucu(vekilId, kararVeren, acik || sonuc === 'onay', talepEdenler, sonuc);
+  if (vekil === 'red' || vekil === 'talepEdenRed') return { ret: acik ? ILETILER[vekil === 'red' ? 'dortGoz' : 'dortGozTalepEden'] : ILETILER.vekilKendiBelgesi };
+  const veren = dortGozSonucu(verenId, kararVeren, acik, talepEdenler, sonuc);
+  if (veren === 'red') return { ret: ILETILER.dortGoz };
+  if (veren === 'talepEdenRed') return { ret: ILETILER.dortGozTalepEden };
+  return { dortGozsuz: veren === 'dortGozsuz' };
+}
+
+// SAT-V5: birden çok verenden vekalet varsa sıradaki (başlangıcı en eski önce) ilk geçen kullanılır; hiçbiri geçmezse ilk ret nedeni döner.
+export function vekaletSec<T>(adaylar: readonly { aday: T; ret: string | null }[]): { aday: T } | { ret: string } {
+  const gecen = adaylar.find((a) => a.ret === null);
+  if (gecen !== undefined) return { aday: gecen.aday };
+  return { ret: adaylar[0]?.ret ?? ILETILER.vekaletYok };
+}
+
+// Risk k1: satın almada `satin-alma.onayla` geçen her uç burada sınıflıdır. Kabul: vekil girer (okuma ve onay/ret). Ret: işlem yalnız
+// vekaletle gelmişse (kişinin kendi yazma ya da onay yetkisi yoksa) 403 (`vekaletleYazamazReddi`). Liste dışında kalan yeni uç testi kırar.
+export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] } = {
+  kabul: [
+    'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
+    'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
+    'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
+    'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
+    'POST /satin-alma-talepleri/:id/siparis-onerisi-karari',
+    // Logo alış belgeleri ve içerikleri (okuma; Risk k1 bilgi satırı: vekil aralıkta fiyatlı görür).
+    'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
+    // Vekalet uçları: tanım yetkisi kişiler modülünde kendi işlemiyle denetlenir (KIS-V2, zincir yok).
+    'GET /kisiler/vekaletler', 'GET /kisiler/vekaletler/secenekler', 'POST /kisiler/vekaletler/ekle', 'POST /kisiler/vekaletler/:id/iptal',
+  ],
+  ret: [
+    'POST /satin-alma-talepleri/:id/siparis-degistir', 'POST /satin-alma-talepleri/:id/siparis-onerisi-geri-al',
+    'POST /satin-alma-talepleri/:id/siparis-kalemi-degistir',
+  ],
+};
+export function vekaletleYazamazReddi(k: { islemler: readonly string[]; vekaletIslemleri?: readonly string[] | undefined }): string | null {
+  return kendiYetkisi(k, ISLEM.yaz) || kendiYetkisi(k, ISLEM.onayla) || !k.islemler.includes(ISLEM.onayla) ? null : ILETILER.vekaletleYazilmaz;
 }
 
 // SAT-53: talep eden yalnız kendi talebini görür. Kararda seçilen teklif açıktır; rakip teklifler sayılsın diye kalır ama adsız ve
