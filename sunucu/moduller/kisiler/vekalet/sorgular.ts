@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { ETKIN_VEKALET_KOSULU } from '../sorgular.ts';
 
 export interface VekaletSatiri {
   id: number; verenId: number; verenAdi: string; vekilId: number; vekilAdi: string; baslangic: string; bitis: string; aciklama: string;
@@ -61,4 +62,40 @@ export function vekaletIptalEt(db: Db, id: number, surum: number, kisiId: number
 
 export async function vekaletVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM kisi_vekaleti WHERE id = $1) AS var', [id]))?.var ?? false;
+}
+
+export interface EtkinVekaletSatiri { id: number; verenId: number; verenAdi: string; baslangic: string }
+
+// Vekilin bugün etkin vekaletleri; başlangıcı en eski önce (SAT-V5 sırası). bugun null ise tesis günü.
+export function etkinVekaletSatirlari(db: Db, vekilId: number, islem: string, bugun: string | null): Promise<EtkinVekaletSatiri[]> {
+  return db.sorgu<EtkinVekaletSatiri>(
+    `SELECT v.id, v.veren_kisi_id AS "verenId", vr.ad AS "verenAdi", to_char(v.baslangic, 'YYYY-MM-DD') AS baslangic
+       FROM kisi_vekaleti v
+       JOIN kisi k ON k.id = v.vekil_kisi_id
+       JOIN kisi vr ON vr.id = v.veren_kisi_id
+      WHERE v.vekil_kisi_id = $1 AND v.islem = $2 AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($3::date, CURRENT_DATE)')}
+      ORDER BY v.baslangic, v.id`,
+    [vekilId, islem, bugun],
+  );
+}
+
+// Bugün bu işlem için etkin vekaleti olan vekiller (bildirim ek alıcısı).
+export async function etkinVekilNolari(db: Db, islem: string, bugun: string | null): Promise<number[]> {
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT k.id
+       FROM kisi_vekaleti v
+       JOIN kisi k ON k.id = v.vekil_kisi_id
+      WHERE v.islem = $1 AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')}
+      ORDER BY k.id`,
+    [islem, bugun],
+  );
+  return r.map((x) => x.id);
+}
+
+// Onay kaydındaki vekaletin vereni (çıktıda "vekaleten X adına"); iptal ya da bitmiş vekalet de geçmiş için okunur.
+export function vekaletVerenSatirlari(db: Db, idler: readonly number[]): Promise<{ id: number; verenId: number; verenAdi: string }[]> {
+  return db.sorgu<{ id: number; verenId: number; verenAdi: string }>(
+    `SELECT v.id, v.veren_kisi_id AS "verenId", k.ad AS "verenAdi" FROM kisi_vekaleti v JOIN kisi k ON k.id = v.veren_kisi_id WHERE v.id = ANY($1::int[])`,
+    [[...idler]],
+  );
 }
