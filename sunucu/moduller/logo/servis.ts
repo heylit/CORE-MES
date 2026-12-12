@@ -3,7 +3,7 @@ import { kayitNoktasi } from '#cekirdek/db.ts';
 import { bulunamadi, gecersiz, UygulamaHatasi } from '#cekirdek/hata.ts';
 import { LOGO_AYARLARI } from '#paylasilan/ayarlar/logo.ts';
 import { LOGO_CRM_DENETIM_SINIRI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
-import type { BirimSetleriCevabi, LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoCariHazirlikCevabi, LogoCrmCevabi, LogoCrmDenetimiCevabi, LogoCrmKodCevabi, LogoBaglantiDurumu, LogoGidenIzlemeCevabi, LogoRozetCevabi, LogoRozetTuru, LogoHazirlikCevabi, LogoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { BirimSetleriCevabi, LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoCariHazirlikCevabi, LogoCrmCevabi, LogoCrmDenetimiCevabi, LogoCrmKodCevabi, LogoBaglantiDurumu, LogoGidenIzlemeCevabi, LogoRozetCevabi, LogoRozetTuru, LogoHazirlikCevabi, LogoKontrolCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LOGO_BAGLANABILIR_TURLER, LOGO_MALZEME_ARAMA_EN_AZ, LOGO_MALZEME_ARAMA_EN_COK, LOGO_MALZEME_ARAMA_SONUCU } from '#paylasilan/sozlesme/logo.ts';
 import type { FisGonderimSekli, LogoFisBilgisi, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
@@ -24,6 +24,7 @@ import {
 import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
 import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
 import { logoSiraBelgeleri, logoSiralari, logoSiparisTeklifSiralari } from '../siparisler/disari.ts';
@@ -1996,6 +1997,8 @@ export async function kontrol(kopru: KopruIstemcisi | null, saat: () => Date = (
 // her verilen sürüm ayrı sıradır (Logo'da ayrı teklif). Rozet izi olan en yeni sıranındır: yeni sürüm sıradayken eski sürümün Logo kaydı
 // belgeyi "Logo'da" göstermez.
 const SATIS_SIRA_TURU: Partial<Record<LogoRozetTuru, 'teklif' | 'siparis'>> = { teklif: 'teklif', 'satis-siparisi': 'siparis' };
+const OTOMATIK_ALMA_ROZET_TURU: Partial<Record<LogoRozetTuru, LogoOtomatikAlmaTuru>> = { 'satis-siparisi': 'satis-siparisi', teklif: 'satis-teklifi' };
+export const LOGODAN_OTOMATIK_ALINDI = 'Logo\'dan alındı (otomatik)';
 export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly number[], simdi: Date): Promise<LogoRozetCevabi> {
   const tekil = [...new Set(idler)];
   const belgeler = ROZET_BELGELERI[tur] as readonly BelgeTuru[];
@@ -2045,6 +2048,12 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
         { no: b.teklifNo, surumNo: b.teklifSurumNo, sirahata: b.teklifHata, gonderilmeyecek: b.teklifGonderilmeyecek, siparisHata: b.siparisHata }, teklif);
       if (d !== null) durumlar.push({ id: b.siparisId, ...d, elle: false });
     }
+  }
+  // 4422: otomatik alınan belgenin "Logo'da" rozetinin altında nereden geldiği yazar (elle alınandan ayrılsın).
+  const aynaTuru = OTOMATIK_ALMA_ROZET_TURU[tur];
+  if (aynaTuru !== undefined) {
+    const otomatik = await otomatikAlinanlar(db, aynaTuru, tekil);
+    for (const d of durumlar) if (d.durum === 'logoda' && otomatik.has(d.id)) d.neden = LOGODAN_OTOMATIK_ALINDI;
   }
   return { durumlar };
 }

@@ -84,6 +84,7 @@ describe('4291 Satış siparişleri: Logo\'da ara penceresinde al', () => {
     ? { acik: true, neden: null }
     : yol.startsWith('/logo/satis-siparisi-alma') ? ARAMA
       : yol.startsWith('/logo/belge-ara') ? { durum: 'tamam', ileti: null, fiyatGorunur: true, belgeler: [] }
+        : yol.startsWith('/logo/ayna') ? { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] }
         : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, asamalar: [] }) as never);
   const listedeAra = async () => {
     fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
@@ -109,6 +110,13 @@ describe('4291 Satış siparişleri: Logo\'da ara penceresinde al', () => {
       cleanup();
       vi.restoreAllMocks();
     }
+  });
+
+  it('4422: liste Logo senkronu şeridini satış siparişi türüyle gösterir', async () => {
+    const get = listeSunucusu();
+    ciz(<SiparisListesi />, [...YAZAN]);
+    expect(await screen.findByText(/Logo senkronu kapalı/)).toBeTruthy();
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/ayna\?tur=satis-siparisi$/));
   });
 
   it('alma kipinde aynı metinle yeniden Ara sonucu yeniden okur ve "Alındı"yı sıfırlar', async () => {

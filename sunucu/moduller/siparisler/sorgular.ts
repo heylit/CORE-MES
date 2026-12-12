@@ -170,6 +170,14 @@ export async function siparisNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM siparisler_siparis WHERE no = $1', [no])) !== null;
 }
 
+// 4422 D2 (Logo senkronu): Logo sırası kimliklerinin arkasındaki siparişlerin firmaları (sonucu bilinmeyen gönderimin firması).
+export async function logoSiraFirmalari(db: Db, siraIdler: readonly number[]): Promise<number[]> {
+  if (siraIdler.length === 0) return [];
+  return (await db.sorgu<{ firmaId: number }>(
+    `SELECT DISTINCT s.firma_id AS "firmaId" FROM siparisler_logo_gonderim g JOIN siparisler_siparis s ON s.id = g.siparis_id
+      WHERE g.tur = 'siparis' AND g.id = ANY($1::int[])`, [siraIdler])).map((r) => r.firmaId);
+}
+
 export interface BaslikAlanlari {
   firmaId: number;
   // 3399 a: yalnız eklenirken yazılır; numara bu kodla verildiği için sonra değişmez.
