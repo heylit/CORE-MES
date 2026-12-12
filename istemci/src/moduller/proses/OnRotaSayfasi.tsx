@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import {
   DurumKutusu, Dugme, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type Sutun, type TabloAraci, type TabloSuzgeci,
 } from '../../ortak/arayuz/index.ts';
@@ -14,6 +14,8 @@ import { OnRotaFormu } from './OnRotaFormu.tsx';
 import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
 import { useParcaDuzeni } from './OnRotaParcalari.tsx';
 import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
+import { SureOnerisiPenceresi } from './SureOnerisiPenceresi.tsx';
+import { ilkDegerler } from './on-rota-taslak.ts';
 import { APARAT_ADI, DIS_TUR_ADI, makineOzeti, OLCUM_ADI, ON_ROTA_DURUM, SERTIFIKA_ADI, SINIF_ADI, sureOzeti, TAKIM_ADI, TEMIN_ADI } from './on-rota.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
@@ -70,6 +72,10 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
   const sorgu = useQuery({ queryKey: anahtarlar.onRota(id), queryFn: () => api.get<OnRotaCevabi>(`/proses/on-rotalar/${String(id)}`) });
   const [onayAcik, onayAcikYaz] = useState(false);
   const [aktarAcik, aktarAcikYaz] = useState(false);
+  const [sureAcik, sureAcikYaz] = useState(false);
+  const secenekler = useQuery({
+    queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri'), enabled: sureAcik,
+  });
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -115,6 +121,10 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
           {yazabilir && r.durum === 'taslak' && r.operasyonlar.length > 0 && (
             <Dugme tur="birincil" simge="check" onClick={() => { istekKimligiYaz(yeniIstekKimligi()); onayAcikYaz(true); }}>Onayla</Dugme>
           )}
+          {/* Aktarılan ön rota donar (4407 T3): süre önerisi yalnız görüntülenir, uygulanmaz. */}
+          {r.durum === 'aktarildi' && r.malzeme !== null && r.operasyonlar.length > 0 && (
+            <Dugme simge="clock" onClick={() => { sureAcikYaz(true); }}>Süre önerisi</Dugme>
+          )}
           {yazabilir && r.durum === 'onayli' && r.teminTipi !== 'alim' && (
             <Dugme tur="birincil" simge="route" onClick={() => { aktarAcikYaz(true); }}>Rotaya aktar</Dugme>
           )}
@@ -146,6 +156,10 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
         <p>Ön rota adınızla onaylanır. Onaylı ön rota sonradan kaydedilirse taslağa döner. Gerçek rotayı bu sayfa yazmaz.</p>
       </OnayPenceresi>
       {aktarAcik && <OnRotaAktarPenceresi onRota={r} liste={tumu} kapat={() => { aktarAcikYaz(false); }} />}
+      {sureAcik && r.malzeme !== null && (
+        <SureOnerisiPenceresi baslik={r.malzeme.kod} malzemeNo={r.malzeme.id} operasyonlar={ilkDegerler(r, null).operasyonlar}
+          tipler={secenekler.data?.operasyonTipleri ?? []} salt uygula={() => undefined} kapat={() => { sureAcikYaz(false); }} />
+      )}
     </section>
   );
 }

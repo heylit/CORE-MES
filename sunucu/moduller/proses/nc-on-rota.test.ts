@@ -69,7 +69,7 @@ describe('proses: NC programı kimliği ve ön rota bağı (gerçek PostgreSQL)'
   }
   const op = (ek: Pick<OnRotaOperasyonGirdisi, 'opNo' | 'sinif'> & Partial<OnRotaOperasyonGirdisi>): OnRotaOperasyonGirdisi => ({
     operasyonTipiId: null, tanim: null, disIslem: null, disTur: null, standart: null, istasyonId: null, makineIdleri: [], aparat: null, takim: null, takimNotu: null,
-    olcumAleti: null, ayarDk: null, birimDk: null, ...ek,
+    olcumAleti: null, ayarDk: null, birimDk: null, onerilenAyarDk: null, onerilenBirimDk: null, ...ek,
   });
   // İki tornalama, araya ısıl işlem, üç frezeleme: dizi serbesttir (kullanıcı isteği 4077).
   const DIZI = [

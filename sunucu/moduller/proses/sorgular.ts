@@ -460,6 +460,8 @@ export interface OnRotaOperasyonSatiri {
   olcumAleti: OnRotaOlcumAleti | null;
   ayarDk: string | null;
   birimDk: string | null;
+  onerilenAyarDk: string | null;
+  onerilenBirimDk: string | null;
 }
 
 const ON_ROTA_SUTUNLARI = `id, tanim, malzeme_no AS "malzemeNo", ham_malzeme AS "hamMalzeme", ham_olcu AS "hamOlcu", sartname_notu AS "sartnameNotu",
@@ -489,7 +491,8 @@ export function onRotaOperasyonlari(db: Db, onRotaIdleri: readonly number[]): Pr
   if (onRotaIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<OnRotaOperasyonSatiri>(
     `SELECT on_rota_id AS "onRotaId", op_no AS "opNo", sinif, operasyon_tipi_id AS "operasyonTipiId", tanim, dis_islem AS "disIslem", dis_tur AS "disTur", standart,
-            istasyon_id AS "istasyonId", aparat, takim, takim_notu AS "takimNotu", olcum_aleti AS "olcumAleti", ayar_dk AS "ayarDk", birim_dk AS "birimDk"
+            istasyon_id AS "istasyonId", aparat, takim, takim_notu AS "takimNotu", olcum_aleti AS "olcumAleti", ayar_dk AS "ayarDk", birim_dk AS "birimDk",
+            onerilen_ayar_dk AS "onerilenAyarDk", onerilen_birim_dk AS "onerilenBirimDk"
        FROM proses_on_rota_operasyonu WHERE on_rota_id = ANY($1::int[]) ORDER BY on_rota_id, op_no`, [onRotaIdleri]);
 }
 
@@ -575,7 +578,7 @@ export function onRotaAktarildi(db: Db, id: number, surum: number, kisiId: numbe
 export interface OnRotaOperasyonYazimi {
   opNo: number; sinif: OnRotaSinifi; operasyonTipiId: number | null; tanim: string | null; disIslem: string | null; disTur: OnRotaDisTuru | null; standart: string | null;
   istasyonId: number | null; makineIdleri: readonly number[]; aparat: OnRotaAparati | null; takim: OnRotaTakimi | null; takimNotu: string | null;
-  olcumAleti: OnRotaOlcumAleti | null; ayarDk: number | null; birimDk: number | null;
+  olcumAleti: OnRotaOlcumAleti | null; ayarDk: number | null; birimDk: number | null; onerilenAyarDk: number | null; onerilenBirimDk: number | null;
 }
 
 // Operasyonlar ve makineleri bütün yazılır (sürüm ana satırdadır); makine satırları operasyonla birlikte silinir.
@@ -584,13 +587,15 @@ export async function onRotaOperasyonlariYaz(db: Db, onRotaId: number, o: readon
   if (o.length === 0) return;
   await db.sorgu(
     `INSERT INTO proses_on_rota_operasyonu (on_rota_id, op_no, sinif, operasyon_tipi_id, tanim, dis_islem, standart, istasyon_id, aparat, takim,
-       takim_notu, olcum_aleti, ayar_dk, birim_dk, dis_tur)
+       takim_notu, olcum_aleti, ayar_dk, birim_dk, dis_tur, onerilen_ayar_dk, onerilen_birim_dk)
      SELECT $1, x.* FROM unnest($2::int[], $3::text[], $4::int[], $5::text[], $6::text[], $7::text[], $8::int[], $9::text[], $10::text[], $11::text[],
-       $12::text[], $13::numeric[], $14::numeric[], $15::text[])
-       AS x (op_no, sinif, operasyon_tipi_id, tanim, dis_islem, standart, istasyon_id, aparat, takim, takim_notu, olcum_aleti, ayar_dk, birim_dk, dis_tur)`,
+       $12::text[], $13::numeric[], $14::numeric[], $15::text[], $16::numeric[], $17::numeric[])
+       AS x (op_no, sinif, operasyon_tipi_id, tanim, dis_islem, standart, istasyon_id, aparat, takim, takim_notu, olcum_aleti, ayar_dk, birim_dk, dis_tur,
+         onerilen_ayar_dk, onerilen_birim_dk)`,
     [onRotaId, o.map((x) => x.opNo), o.map((x) => x.sinif), o.map((x) => x.operasyonTipiId), o.map((x) => x.tanim), o.map((x) => x.disIslem),
       o.map((x) => x.standart), o.map((x) => x.istasyonId), o.map((x) => x.aparat), o.map((x) => x.takim), o.map((x) => x.takimNotu),
-      o.map((x) => x.olcumAleti), o.map((x) => x.ayarDk), o.map((x) => x.birimDk), o.map((x) => x.disTur)]);
+      o.map((x) => x.olcumAleti), o.map((x) => x.ayarDk), o.map((x) => x.birimDk), o.map((x) => x.disTur),
+      o.map((x) => x.onerilenAyarDk), o.map((x) => x.onerilenBirimDk)]);
   const makineler = o.flatMap((x) => x.makineIdleri.map((m) => ({ opNo: x.opNo, m })));
   if (makineler.length === 0) return;
   await db.sorgu(

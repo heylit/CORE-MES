@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BenzerOperasyon, BenzerParca } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OperasyonOnerisi } from '#paylasilan/sozlesme/proses-kural.ts';
-import { benzerdenOperasyonlar, bosOp, govdeKur, onerilerdenOperasyonlar, zatenVar } from './on-rota-taslak.ts';
+import { benzerOlcumluOplar, benzerdenOperasyonlar, bosOp, govdeKur, onerilerdenOperasyonlar, sureBildirimi, sureleriUygula, zatenVar } from './on-rota-taslak.ts';
 
 // Biçim sunucunun cevabından (benzer.test.ts); örnek veri uydurmadır.
 const op = (ek: Partial<BenzerOperasyon> & Pick<BenzerOperasyon, 'opNo'>): BenzerOperasyon => ({
@@ -90,5 +90,25 @@ describe('önerilerden operasyonlar (4406 D5)', () => {
   it('zaten var: formdaki (kaydedilmemiş dahil) aynı tip', () => {
     expect(zatenVar([satir(10, '3')], oneri(1, 1, { id: 3, kod: 'DLM', grup: 'TAL' }))).toBe(true);
     expect(zatenVar([satir(10, '4'), satir(20)], oneri(1, 1, { id: 3, kod: 'DLM', grup: 'TAL' }))).toBe(false);
+  });
+});
+
+describe('süre önerisi uygulama (4407)', () => {
+  const a = { ...bosOp(10), k: 'a', ayarDk: '40' };
+  const b = { ...bosOp(20), k: 'b' };
+  it('seçilen alana yazar ve önerilen değeri saklar; seçilmeyen alan ve satır değişmez', () => {
+    const u = sureleriUygula([a, b], [{ k: 'a', alan: 'birim', dk: 4.5 }, { k: 'b', alan: 'ayar', dk: 25 }, { k: 'b', alan: 'birim', dk: 3 }]);
+    expect(u.map((o) => [o.k, o.ayarDk, o.birimDk, o.onerilenAyarDk, o.onerilenBirimDk])).toEqual([
+      ['a', '40', '4,5', null, 4.5], ['b', '25', '3', 25, 3],
+    ]);
+    expect(sureBildirimi([{ k: 'a', alan: 'birim', dk: 4.5 }, { k: 'b', alan: 'ayar', dk: 25 }, { k: 'b', alan: 'birim', dk: 3 }]))
+      .toBe('2 operasyonda 3 süre uygulandı; kaydetmeden yazılmaz.');
+  });
+
+  it('benzer ölçüm işareti: yalnız süresi önerilenle aynı kalan operasyon (Risk 3); elle değişen ve önerisiz işaretlenmez', () => {
+    const op = (opNo: number, ayarDk: string | null, birimDk: string | null, onerilenAyarDk: string | null, onerilenBirimDk: string | null) =>
+      ({ opNo, ayarDk, birimDk, onerilenAyarDk, onerilenBirimDk });
+    const r = { operasyonlar: [op(10, '25.00', '5.00', '25.00', '4.50'), op(20, '30.00', '5.00', null, '4.50'), op(30, null, '3.00', null, null), op(40, '10.00', '4.50', null, '4.50')] };
+    expect(benzerOlcumluOplar(r as unknown as Parameters<typeof benzerOlcumluOplar>[0])).toEqual([10, 40]);
   });
 });

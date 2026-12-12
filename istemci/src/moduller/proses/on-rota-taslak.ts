@@ -22,6 +22,8 @@ export interface OpSatiri {
   // İstasyon tipin varsayılanından kendiliğinden doldu (4313-8 m2): tip değişince yenilenir; kullanıcı istasyon ya da makine seçince
   // düşer ve bir daha ezilmez. Sunucuya gitmez.
   otoIstasyon: boolean;
+  // Süre önerisinden (4407) uygulanan değer: elle değişse de kalır ve kayıtla geri gider (yoksa ikinci kayıtta silinirdi).
+  onerilenAyarDk: number | null; onerilenBirimDk: number | null;
 }
 export interface Degerler {
   tanim: string; parca: SeciliKayit | null; hamMalzeme: string; hamOlcu: string; sartnameNotu: string;
@@ -38,7 +40,7 @@ const yeniAnahtar = (): string => { sayac += 1; return `y${String(sayac)}`; };
 export function bosOp(opNo: number): OpSatiri {
   return {
     k: yeniAnahtar(), opNo: String(opNo), sinif: 'diger', operasyonTipiId: '', tanim: '', disTur: '', standart: '', istasyonId: '', makineIdleri: [], aparat: '', takim: '',
-    takimNotu: '', olcumAleti: '', ayarDk: '', birimDk: '', eskiTip: null, otoIstasyon: false,
+    takimNotu: '', olcumAleti: '', ayarDk: '', birimDk: '', eskiTip: null, otoIstasyon: false, onerilenAyarDk: null, onerilenBirimDk: null,
   };
 }
 
@@ -61,6 +63,7 @@ export function ilkDegerler(r: OnRota | null, ustId: number | null): Degerler {
       eskiTip: o.operasyonTipi, disTur: o.disTur ?? '', standart: o.standart ?? '', istasyonId: o.istasyon === null ? '' : String(o.istasyon.id),
       makineIdleri: o.makineler.map((m) => m.id), aparat: o.aparat ?? '', takim: o.takim ?? '', takimNotu: o.takimNotu ?? '', olcumAleti: o.olcumAleti ?? '',
       ayarDk: ondalik(o.ayarDk), birimDk: ondalik(o.birimDk), otoIstasyon: false,
+      onerilenAyarDk: o.onerilenAyarDk === null ? null : Number(o.onerilenAyarDk), onerilenBirimDk: o.onerilenBirimDk === null ? null : Number(o.onerilenBirimDk),
     })),
   };
 }
@@ -111,6 +114,7 @@ export function govdeKur(d: Degerler, tipAdi: (id: string) => string | undefined
         standart: o.standart, istasyonId: dis ? null : kimlikYaz(o.istasyonId), makineIdleri: dis ? [] : o.makineIdleri,
         aparat: dis || o.aparat === '' ? null : (o.aparat as OnRotaAparati), takim: dis || o.takim === '' ? null : (o.takim as OnRotaTakimi), takimNotu: dis ? '' : o.takimNotu,
         olcumAleti: o.olcumAleti === '' ? null : (o.olcumAleti as OnRotaOlcumAleti), ayarDk: sayiYaz(o.ayarDk), birimDk: sayiYaz(o.birimDk),
+        onerilenAyarDk: o.onerilenAyarDk, onerilenBirimDk: o.onerilenBirimDk,
       };
     }),
   };
@@ -155,3 +159,18 @@ export function onerilerdenOperasyonlar(
   }
   return { operasyonlar: [...liste, ...eklenen], sigmayan: secilen.length - eklenen.length };
 }
+
+// Süre önerisi (4407): seçilen öneri alana yazılır ve önerilen değer satırda saklanır (sonra elle değişse de kalır, kayıtla gider).
+export interface SureUygulamasi { k: string; alan: 'ayar' | 'birim'; dk: number }
+export function sureleriUygula(liste: readonly OpSatiri[], secilen: readonly SureUygulamasi[]): OpSatiri[] {
+  return liste.map((o) => secilen.filter((u) => u.k === o.k).reduce<OpSatiri>((y, u) => (u.alan === 'ayar'
+    ? { ...y, ayarDk: ondalik(String(u.dk)), onerilenAyarDk: u.dk }
+    : { ...y, birimDk: ondalik(String(u.dk)), onerilenBirimDk: u.dk }), o));
+}
+export const sureBildirimi = (secilen: readonly SureUygulamasi[]): string =>
+  `${String(new Set(secilen.map((u) => u.k)).size)} operasyonda ${String(secilen.length)} süre uygulandı; kaydetmeden yazılmaz.`;
+// Aktarım önizlemesinde "benzer ölçüm" işareti (4407 Risk 3): süresi öneriden uygulanıp elle değişmemiş operasyonlar. Önerilen değer istemci
+// beyanıdır; işaret yalnız bilgi verir, onayı değiştirmez.
+export const benzerOlcumluOplar = (r: Pick<OnRota, 'operasyonlar'>): number[] => r.operasyonlar.filter((o) =>
+  (o.onerilenAyarDk !== null && o.ayarDk !== null && Number(o.ayarDk) === Number(o.onerilenAyarDk))
+  || (o.onerilenBirimDk !== null && o.birimDk !== null && Number(o.birimDk) === Number(o.onerilenBirimDk))).map((o) => o.opNo);

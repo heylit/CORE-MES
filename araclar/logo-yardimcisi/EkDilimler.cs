@@ -31,6 +31,7 @@ namespace LogoYardimcisi
             SatinAlmaSiparisiYollari();
             BelgeIcerigiYollari();
             MalzemeAnlikYollari();
+            DegisenYollariKur();
         }
 
         // 4172-1 satış siparişi okuma (yazar A)
@@ -47,6 +48,8 @@ namespace LogoYardimcisi
         partial void BelgeIcerigiYollari();
         // 4172-7 tek malzeme birim ve stok (yazar B)
         partial void MalzemeAnlikYollari();
+        // 4419 S5 değişen belgeler ve satış teklifi listesi
+        partial void DegisenYollariKur();
     }
 
     public sealed partial class Sorgular

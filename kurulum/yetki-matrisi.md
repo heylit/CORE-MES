@@ -781,6 +781,13 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `bakim` | Bakım | `sayfa.takimhane` | - |
 | `depo` | Depo | `sayfa.takimhane` | `takimhane.cikis-iade` |
 
+### Takvim (`takvim`)
+
+| Rol | Ad | Sayfalar | İşlemler |
+|---|---|---|---|
+| `planlama_muduru` | Planlama Müdürü | `sayfa.takvim` | `takvim.oku` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.takvim` | `takvim.oku` |
+
 ### Terminal (`terminal`)
 
 | Rol | Ad | Sayfalar | İşlemler |

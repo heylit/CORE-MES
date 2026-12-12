@@ -11,7 +11,7 @@ import { TeklifFormuAyari } from './TeklifFormuAyari.tsx';
 import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
-import { alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku } from './teklif-formu.ts';
+import { FORM_SOZLERI, alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku } from './teklif-formu.ts';
 
 vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
 
@@ -120,9 +120,8 @@ describe('Teklif formu kâğıdı', () => {
     expect(within(kagit).queryByText('Ara toplam')).toBeNull();
     expect(within(kagit).queryByText('İskontolu')).toBeNull();
     expect(within(kagit).getByText('12,00 TRY')).toBeTruthy();
-    // 3356: örnek formdaki gibi iki onay alanı her zaman basılır; boş vergi dairesi basılmaz.
-    expect(within(kagit).getByText('FİRMA ONAYI / COMPANY CONFIRMATION')).toBeTruthy();
-    expect(within(kagit).getByText('MÜŞTERİ ONAYI / CUSTOMER CONFIRMATION')).toBeTruthy();
+    // 4422: EkoTiger düzeninde üç imza kutusu imza adı boşken de basılır (onaylayan iskonto onayı yoksa boş); boş vergi dairesi basılmaz.
+    expect([...kagit.querySelectorAll('.tc-tf2-imzalar h2')].map((h) => h.textContent)).toEqual(['Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
     expect(within(kagit).queryByText('Vergi dairesi')).toBeNull();
     expect(within(kagit).getByText('Satış teklifi')).toBeTruthy();
     // Ödeme koşulu yoksa satır basılmaz.
@@ -131,20 +130,24 @@ describe('Teklif formu kâğıdı', () => {
   it('doküman kutusu yalnız doluyken antete basılır, kurum satırı alta iner; kod sütunu yalnız kodlu kalemde, birim ayrı sütundadır', () => {
     render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={veri} />);
     const bos = screen.getByRole('article', { name: 'Teklif TK-1' });
-    expect(bos.querySelector('.tc-tf-belge')).toBeNull();
-    expect(within(bos).queryByRole('columnheader', { name: 'Kod' })).toBeNull();
+    expect(bos.querySelector('.tc-tf2-belge')).toBeNull();
+    // Doküman kutusu yoksa antetin sağında firma bilgisi durur.
+    expect(bos.querySelector('.tc-tf2-kurum')?.textContent).toContain('Deneme adres');
+    expect(within(bos).getByRole('columnheader', { name: 'Açıklama' })).toBeTruthy();
     expect(within(bos).getByRole('columnheader', { name: 'Birim' })).toBeTruthy();
     cleanup();
     const belge = { no: 'ORN-F-01', yayin: '01.01.2026', revTarihi: '', revNo: '0' };
     const kodlu = { ...veri, satirlar: [{ ...veri.satirlar[0]!, kod: 'ORN-001', birim: 'adet' }] };
     render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, belge }} kurum={KURUM} logo={null} veri={kodlu} />);
     const kagit = screen.getByRole('article', { name: 'Teklif TK-1' });
-    const kutu = kagit.querySelector('.tc-tf-belge');
+    const kutu = kagit.querySelector('.tc-tf2-bant');
     expect(kutu?.textContent).toContain('ORN-F-01');
     expect(kutu?.textContent).not.toContain('Rev. tarihi');
-    expect(kagit.querySelector('.tc-tf-kurum-satir')?.textContent).toBe('Deneme adres · Tel 0000 · deneme@ornek.invalid · Deneme VD 1');
-    expect(within(kagit).getByRole('columnheader', { name: 'Kod' })).toBeTruthy();
-    expect(within(kagit).getByRole('cell', { name: 'ORN-001' })).toBeTruthy();
+    expect(kagit.querySelector('.tc-tf2-kurum')).toBeNull();
+    // Firma bilgisi "Teklifi veren" kutusuna iner.
+    expect(within(kagit).getByText('Deneme adres')).toBeTruthy();
+    expect(within(kagit).getByRole('columnheader', { name: 'Açıklama / Kod' })).toBeTruthy();
+    expect(kagit.querySelector('.tc-tf2-kod')?.textContent).toBe('ORN-001');
     expect(within(kagit).getByRole('cell', { name: 'adet' })).toBeTruthy();
   });
   it('3400-3: yerlilik sütunu yalnız oranı olan kalem varken basılır; oransız kalemde hücre boştur', () => {
@@ -164,15 +167,63 @@ describe('Teklif formu kâğıdı', () => {
     expect(screen.getByText('Grand total')).toBeTruthy();
     expect(screen.getByText('12.00 TRY')).toBeTruthy();
     expect(screen.getByText('Dear Deneme Kisi, TK-1')).toBeTruthy();
-    // 3356: onay başlığı şablon diliyle; eski şablonun başlık gibi yazılmış imza adı ('Müşteri onayı') tekrar basılmaz, gerçek ad basılır.
-    expect(screen.getByText('CUSTOMER CONFIRMATION')).toBeTruthy();
-    expect(screen.getByText('COMPANY CONFIRMATION')).toBeTruthy();
+    // 3356: imza başlıkları şablon diliyle; eski şablonun başlık gibi yazılmış imza adı ('Müşteri onayı') tekrar basılmaz, gerçek ad basılır.
+    expect(screen.getByText('Customer approval')).toBeTruthy();
+    expect(screen.getByText('Prepared by')).toBeTruthy();
+    expect(screen.getByText('UNCLASSIFIED', { selector: 'td' })).toBeTruthy();
     expect(screen.getByText('Sales quotation').previousElementSibling?.textContent).toBe('Type');
     expect(screen.getByText('Deneme VD').previousElementSibling?.textContent).toBe('Tax office');
-    // müşteri onayının altında müşteri firması
-    expect(screen.getByText('CUSTOMER CONFIRMATION').parentElement?.querySelector('small')?.textContent).toBe('Deneme Musteri');
+    // müşteri onayında imza adı yoksa müşteri firması
+    expect(screen.getByText('Customer approval').parentElement?.querySelector('strong')?.textContent).toBe('Deneme Musteri');
     expect(screen.queryByText('Müşteri onayı')).toBeNull();
     expect(screen.getByText('Hazırlayan')).toBeTruthy();
+  });
+});
+
+describe('4422 EkoTiger düzeni', () => {
+  const veri: FormVerisi = {
+    no: 'TK-9', surumNo: 1, tarih: '2026-12-01', gecerlilik: '2026-12-31', baslik: 'ORN konu', paraBirimi: 'EUR', teslimGun: 30, terminTarihi: null,
+    odemeKosulu: 'ORN 30 gün', iskontoOrani: '0',
+    satirlar: [{ id: 1, kod: 'ORN-K-1', ad: 'ORN kalem', miktar: '3', birim: 'adet', birimFiyat: '10.0000', iskontoluFiyat: '10.0000', tutar: '30.00', yerlilik: null }],
+    musteri: { ad: 'ORN Musteri', adres: null, vergiDairesi: null, vergiNo: null }, ilgili: '',
+    toplam: { araToplam: '30.00', iskontoTutari: '0.00', kdvHaric: '30.00', kdvOrani: '20', kdvTutari: '6.00', genelToplam: '36.00' },
+  };
+  it('bölüm sırası; KDV ve teslim satırda; onaylayan iskonto onayını veren; gizlilik ve kontrolsüz kopya basılır', () => {
+    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={{ ...veri, onaylayan: 'ORN Kisi A' }} />);
+    const k = screen.getByRole('article', { name: 'Teklif TK-9' });
+    expect([...k.querySelectorAll('.tc-tf2-ikili h2')].map((h) => h.textContent).slice(0, 4)).toEqual(['Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans']);
+    expect([...k.querySelectorAll('thead th')].map((h) => h.textContent)).toEqual(
+      ['#', 'Açıklama / Kod', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar (EUR)', 'Teslim']);
+    const satir = k.querySelector<HTMLElement>('.tc-tf2-tablo tbody tr')!;
+    expect(within(satir).getByRole('cell', { name: '%20' })).toBeTruthy();
+    expect(within(satir).getByRole('cell', { name: '30 gün' })).toBeTruthy();
+    expect(within(k).getByText('36,00 EUR')).toBeTruthy();
+    expect(within(k).getByText('Onaylayan').parentElement?.querySelector('strong')?.textContent).toBe('ORN Kisi A');
+    expect(within(k).getAllByText('TASNİF DIŞI').length).toBe(2);
+    expect(within(k).getByText('KONTROLSÜZ KOPYA')).toBeTruthy();
+  });
+  it('termin varsa satırda termin; gizlenen teslim alanları sütunu kaldırır; KDV oranı yoksa (toplam yok) sütun yok', () => {
+    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={{ ...veri, terminTarihi: '2027-01-15' }} />);
+    expect(within(screen.getByRole('article')).getByRole('cell', { name: '15.01.2027' })).toBeTruthy();
+    cleanup();
+    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, alanlar: { kosulTeslim: { durum: 'gizli' }, kosulTermin: { durum: 'gizli' } } }} kurum={KURUM} logo={null}
+      veri={{ ...veri, toplam: null }} />);
+    const k = screen.getByRole('article');
+    expect(within(k).queryByRole('columnheader', { name: 'Teslim' })).toBeNull();
+    expect(within(k).queryByRole('columnheader', { name: 'KDV %' })).toBeNull();
+  });
+  it('gizlilik derecesi ve alt uyarı şablondan gelir; boş ya da boşluksa dilin varsayılanı (Test bakışı madde 9)', () => {
+    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' }} kurum={KURUM} logo={null} veri={veri} />);
+    let k = screen.getByRole('article');
+    expect(within(k).getAllByText('ORN HİZMETE ÖZEL').length).toBe(2);
+    expect(within(k).getByText('ORN BASILI KOPYA')).toBeTruthy();
+    expect(within(k).queryByText('TASNİF DIŞI')).toBeNull();
+    expect(within(k).queryByText('KONTROLSÜZ KOPYA')).toBeNull();
+    cleanup();
+    render(<TeklifFormuKagidi dil="en" icerik={{ ...ICERIK, gizlilik: '  ', uyari: '' }} kurum={KURUM} logo={null} veri={veri} />);
+    k = screen.getByRole('article');
+    expect(within(k).getAllByText('UNCLASSIFIED').length).toBe(2);
+    expect(within(k).getByText(FORM_SOZLERI.en.kontrolsuzKopya)).toBeTruthy();
   });
 });
 
@@ -184,7 +235,7 @@ describe('Teklif formu penceresi', () => {
     await waitFor(() => expect(within(pencere).getByText('432,00 TRY')).toBeTruthy());
     expect((within(pencere).getByLabelText('Şablon') as HTMLSelectElement).value).toBe('1');
     // 3356: firmanın vergi dairesi sunucudan gelir, müşteri kutusunda vergi numarasından önce basılır.
-    const musteri = within(pencere).getByRole('article').querySelector('.tc-tf-bilgi section')!;
+    const musteri = within(pencere).getByRole('article').querySelector('.tc-tf2-ikili section')!;
     expect([...musteri.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Ünvan', 'Adres', 'Vergi dairesi', 'Vergi no']);
     expect(within(musteri as HTMLElement).getByText('Deneme VD')).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/siparisler/teklifler/21/form?surumNo=1&kdvOrani=20')).toBe(true);
@@ -455,14 +506,18 @@ describe('Sistem Ayarları › Formlar › Teklif formu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
     fireEvent.click(screen.getByRole('button', { name: '1. şartı sil' }));
     fireEvent.change(screen.getByLabelText('Doküman no'), { target: { value: 'ORN-F-01' } });
-    expect(document.querySelector('.tc-tf-belge')?.textContent).toContain('ORN-F-01');
+    expect(document.querySelector('.tc-tf2-bant')?.textContent).toContain('ORN-F-01');
+    fireEvent.change(screen.getByLabelText(/^Gizlilik derecesi/), { target: { value: 'ORN GİZLİ' } });
+    expect(document.querySelector('.tc-tf2-bant')?.textContent).toContain('ORN GİZLİ');
+    fireEvent.change(screen.getByLabelText(/^Alt uyarı/), { target: { value: 'ORN BASILI KOPYA' } });
+    expect(document.querySelector('.tc-tf2-alt')?.textContent).toContain('ORN BASILI KOPYA');
     expect(screen.getByText('Kaydedilmedi')).toBeTruthy();
     fireEvent.click(kaydet);
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({
       surum: 1, ad: 'Standart teklif', dil: 'tr', icerik: {
         ...ICERIK, baslik: 'FİYAT TEKLİFİ', giris: 'Merhaba {MUSTERI}', sartlar: ['Deneme şart 2', 'Deneme şart 3'],
-        belge: { no: 'ORN-F-01', yayin: '', revTarihi: '', revNo: '' },
+        belge: { no: 'ORN-F-01', yayin: '', revTarihi: '', revNo: '' }, gizlilik: 'ORN GİZLİ', uyari: 'ORN BASILI KOPYA',
       },
     });
     await waitFor(() => expect(screen.queryByText('Kaydedilmedi')).toBeNull());

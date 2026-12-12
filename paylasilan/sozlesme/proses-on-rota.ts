@@ -34,6 +34,10 @@ export const onRotaOperasyonGirdisi = z.object({
   olcumAleti: z.enum(ON_ROTA_OLCUM_ALETLERI).nullable(),
   ayarDk: z.number().min(0, 'Ayar süresi eksi olamaz.').max(99_999).nullable(),
   birimDk: z.number().positive('Birim süre sıfırdan büyük olmalı.').max(99_999).nullable(),
+  // Süre önerisinden (4407) uygulanan değer, istemci beyanı; alanı göndermeyen eski gövde null yazar. Kayıt iki haneye yuvarlar:
+  // 0,005'ten küçük birim önerisi yok sayılır (sütun sıfırdan büyük ister).
+  onerilenAyarDk: z.number().min(0).max(99_999).nullable().default(null),
+  onerilenBirimDk: z.number().positive().max(99_999).nullable().default(null).transform((x) => (x !== null && x < 0.005 ? null : x)),
 });
 
 const onRotaAlanlari = {
@@ -125,6 +129,9 @@ export const onRotaOperasyonu = z.object({
   olcumAleti: z.enum(ON_ROTA_OLCUM_ALETLERI).nullable(),
   ayarDk: ondalikMetinSemasi.nullable(),
   birimDk: ondalikMetinSemasi.nullable(),
+  // Süre önerisinden uygulanan değer (4407); öneri kullanılmadıysa null.
+  onerilenAyarDk: ondalikMetinSemasi.nullable(),
+  onerilenBirimDk: ondalikMetinSemasi.nullable(),
   // NC programı yalnız talaşlı imalat operasyonunda olur (4183); dış ve talaşlı olmayan operasyonda false.
   ncGerekir: z.boolean(),
   // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada ve NC gerekmeyen operasyonda null.

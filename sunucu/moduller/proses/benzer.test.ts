@@ -99,7 +99,7 @@ describe('proses: benzer parçalar ucu (4405; gerçek PostgreSQL)', () => {
   const v = (fark: number): number[] => [0.3 + fark, 0.3, 0.5, 0.8, 0.3, 1, 0.2, 0.8, 0, 0, 0, 0.2, 0];
   const op = (ek: Partial<OnRotaOperasyonGirdisi> & Pick<OnRotaOperasyonGirdisi, 'opNo' | 'sinif'>): OnRotaOperasyonGirdisi => ({
     operasyonTipiId: null, tanim: null, disIslem: null, disTur: null, standart: null, istasyonId: null, makineIdleri: [], aparat: null, takim: null, takimNotu: null,
-    olcumAleti: null, ayarDk: null, birimDk: null, ...ek,
+    olcumAleti: null, ayarDk: null, birimDk: null, onerilenAyarDk: null, onerilenBirimDk: null, ...ek,
   });
   const govde = (malzemeNo: number, operasyonlar: OnRotaOperasyonGirdisi[]): OnRotaEkleGovdesi => ({
     tanim: `ORN ${String(malzemeNo)}`, malzemeNo, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null, balonNo: null, miktar: null,

@@ -6,6 +6,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ON_ROTA_DURUM, TEMIN_ADI } from './on-rota.ts';
+import { benzerOlcumluOplar } from './on-rota-taslak.ts';
 
 type Satir = OnRotaListeCevabi['onRotalar'][number];
 type Adim = OnRotaAktarimCevabi['adimlar'][number];
@@ -42,6 +43,7 @@ export function OnRotaAktarPenceresi({ onRota, liste, kapat }: { onRota: OnRotaC
     queryFn: () => api.get<OnRotaAktarimCevabi>(`/proses/on-rotalar/${String(onRota.id)}/aktarim`),
   });
   const o = sorgu.data;
+  const benzerOlcum = benzerOlcumluOplar(onRota);
   const aktarilabilir = o !== undefined && o.red === null && o.hatalar.length === 0;
   const aktar = async () => {
     gonderiliyorYaz(true);
@@ -93,6 +95,12 @@ export function OnRotaAktarPenceresi({ onRota, liste, kapat }: { onRota: OnRotaC
                 )}
                 {sorgu.data.uyarilar.length > 0 && (
                   <ul className="tc-proses-not" aria-label="Uyarılar">{sorgu.data.uyarilar.map((u) => <li key={u}>{u}</li>)}</ul>
+                )}
+                {sorgu.data.red === null && benzerOlcum.length > 0 && (
+                  <p className="tc-proses-not">
+                    <Rozet ton="bilgi" gorunum="cizgi">Benzer ölçüm</Rozet>{' '}
+                    {`Ön rotada OP ${benzerOlcum.join(', ')} süresi benzer parçaların ölçümünden uygulandı; rota onayında gözden geçirin.`}
+                  </p>
                 )}
                 {sorgu.data.red === null && (
                   <Tablo etiket="Açılacak rota adımları" sutunlar={SUTUNLAR} satirlar={sorgu.data.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Adım yok." />

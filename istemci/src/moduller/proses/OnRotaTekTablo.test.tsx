@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaMaddeleriCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { SureOnerileriCevabi } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
@@ -21,9 +22,9 @@ const ON_ROTA: OnRotaCevabi['onRota'] = {
   onay: null, onaylayan: null, ozet: OZET,
   operasyonlar: [
     { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'Kaba torna', disIslem: null, disTur: null, standart: null, istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' },
-      makineler: [], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null },
+      makineler: [], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null, onerilenAyarDk: '30.00', onerilenBirimDk: '7.50' },
     { opNo: 30, sinif: 'dis', operasyonTipi: { id: 2, kod: 'SRT', ad: 'Sertleştirme' }, tanim: 'Sertleştirme', disIslem: null, disTur: 'isil-islem', standart: null, istasyon: null,
-      makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: false, onayliNc: null },
+      makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: false, onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null },
   ],
 };
 const SECENEKLER: OnRotaSecenekleriCevabi = {
@@ -63,6 +64,14 @@ const ONERI: OperasyonOnerileriCevabi = {
   ],
 };
 
+// 4407: süre önerisi; biçim sure-onerisi.test.ts cevabından. OP 10'un ayarı elle (30), birimi önerilir; OP 30 dış (sorulmaz).
+const SURE: SureOnerileriCevabi = {
+  benzer: 'tamam', adaySayisi: 1, tahmin: null,
+  satirlar: [{ sira: 0, operasyonTipiId: 1, neden: null,
+    ayar: { dk: 25, olcumAdedi: 5, azOlcum: false, kaynaklar: [{ malzeme: { id: 11, kod: 'ORN-PRC-11', ad: null }, benzerlik: 0.9, opNo: 10, olcumDk: 25, olcumAdedi: 5 }] },
+    birim: { dk: 6.5, olcumAdedi: 5, azOlcum: false, kaynaklar: [{ malzeme: { id: 11, kod: 'ORN-PRC-11', ad: null }, benzerlik: 0.9, opNo: 10, olcumDk: 6.5, olcumAdedi: 5 }] } }],
+};
+
 // reddet: yol sonu -> durum (409 sürüm çakışması gibi).
 function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<string, number> = {}) {
   const istekler: { yol: string; govde: unknown }[] = [];
@@ -78,6 +87,7 @@ function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<st
     if (yol === '/proses/on-rota-secenekleri') return json(200, SECENEKLER);
     if (yol === '/proses/benzer-parcalar?malzemeNo=7') return json(200, BENZER);
     if (yol.startsWith('/proses/operasyon-onerileri')) return json(200, ONERI);
+    if (yol.startsWith('/proses/sure-onerileri')) return json(200, SURE);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
@@ -174,6 +184,9 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     await waitFor(() => { expect(istekler).toHaveLength(2); });
     expect(istekler.map((x) => x.yol)).toEqual(['/proses/on-rotalar/10/kaydet', '/proses/on-rotalar/10/maddeler/kaydet']);
     expect((istekler[0]!.govde as { surum: number }).surum).toBe(2);
+    // 4407 (Risk 2): operasyonlar her kayıtta yeniden yazılır; tablodan kayıt uygulanmış süre önerisini geri yollamazsa öneri silinir.
+    const ops = (istekler[0]!.govde as { operasyonlar: { opNo: number; onerilenAyarDk: number | null; onerilenBirimDk: number | null }[] }).operasyonlar;
+    expect(ops.map((x) => [x.opNo, x.onerilenAyarDk, x.onerilenBirimDk])).toEqual([[10, 30, 7.5], [30, null, null]]);
     const g = istekler[1]!.govde as { surum: number; maddeler: { maddeNo: number; kritiklik: number | null; operasyon: string | null }[] };
     expect(g.surum, 'ikinci uç ilkinin döndüğü sürümle').toBe(3);
     expect(g.maddeler.map((m) => [m.maddeNo, m.kritiklik, m.operasyon])).toEqual([[1, 1, '10'], [2, 37, 'OP 30'], [3, 2, null], [4, null, '40']]);
@@ -356,5 +369,33 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     expect(istekler).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri geri al' }));
     expect((await sira()).filter((x) => x.startsWith('OP'))).toEqual(['OP 10', 'OP 30']);
+  });
+
+  it('Süre öner (4407): kartsız ön rotada pasif, nedeni düğmenin yanında yazılı (dokunmatikte ipucu görünmez)', async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    expect((screen.getByRole('button', { name: 'Süre öner' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Parça kartı yok: benzer parça ve süre önerisi kartın 3B modelinden bulunur.')).toBeTruthy();
+  });
+
+  it('Süre öner: elle ayar korunur, seçilen birim hücreye yazılır ve değişti sayılır; Kaydet önerilen değeri taşır; kaydetmeden istek yok', async () => {
+    const istekler = sunucuKur();
+    cizdir({ ...ON_ROTA, malzeme: { id: 7, kod: 'ORN-PRC-1001', ad: null } });
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'Süre öner' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Süre önerisi · ORN-PRC-1001' }));
+    await p.findByText('Parça toplamı');
+    expect((p.getByRole('checkbox', { name: 'OP 10 ayar 25 dk uygula' }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(p.getByRole('checkbox', { name: 'OP 10 birim 6,5 dk uygula' }));
+    fireEvent.click(p.getByRole('button', { name: '1 süreyi uygula' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(hucre('OP 10', 'Birim \\(dk/ad\\)').textContent).toBe('6,5');
+    expect(hucre('OP 10', 'Ayar \\(dk\\)').textContent).toBe('30');
+    expect(istekler).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet \(\d+ değişiklik\)$/ }));
+    await waitFor(() => { expect(istekler.length).toBeGreaterThan(0); });
+    const ops = (istekler[0]!.govde as { operasyonlar: { opNo: number; birimDk: number | null; onerilenAyarDk: number | null; onerilenBirimDk: number | null }[] }).operasyonlar;
+    expect(ops.map((o) => [o.opNo, o.birimDk, o.onerilenAyarDk, o.onerilenBirimDk])).toEqual([[10, 6.5, 30, 6.5], [30, null, null, null]]);
   });
 });

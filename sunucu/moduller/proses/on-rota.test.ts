@@ -63,7 +63,7 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
   }
   const op = (ek: Partial<OnRotaOperasyonGirdisi> & Pick<OnRotaOperasyonGirdisi, 'opNo' | 'sinif'>): OnRotaOperasyonGirdisi => ({
     operasyonTipiId: null, tanim: null, disIslem: null, disTur: null, standart: null, istasyonId: null, makineIdleri: [], aparat: null, takim: null, takimNotu: null,
-    olcumAleti: null, ayarDk: null, birimDk: null, ...ek,
+    olcumAleti: null, ayarDk: null, birimDk: null, onerilenAyarDk: null, onerilenBirimDk: null, ...ek,
   });
   const govde = (ek: Partial<OnRotaEkleGovdesi> = {}): OnRotaEkleGovdesi => ({
     tanim: 'ORN mil', malzemeNo: null, hamMalzeme: 'ORN-AL-7075', hamOlcu: 'Ø40 x 120', sartnameNotu: null,

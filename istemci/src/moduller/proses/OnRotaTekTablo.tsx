@@ -16,9 +16,12 @@ import {
 } from './on-rota-madde.ts';
 import { opHatalari, opKapali, opOku, opSutunlari, opYaz, sonrakiOpNo, type OpSutunu } from './on-rota-tablo.ts';
 import { excelSatiri, MADDE_ALANI, OP_ALANI, SATIR_TURU_BASLIGI, TEK_TABLO_SUTUNLARI, tekTabloYapistir, type Ortak } from './tek-tablo.ts';
-import { benzerdenOperasyonlar, bosOp, govdeKur, ilkDegerler, onerilerdenOperasyonlar, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import {
+  benzerdenOperasyonlar, bosOp, govdeKur, ilkDegerler, onerilerdenOperasyonlar, sureBildirimi, sureleriUygula, type Degerler, type OnRota, type OpSatiri,
+} from './on-rota-taslak.ts';
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { KuralOnerileriPenceresi, oneriBildirimi } from './KuralOnerileriPenceresi.tsx';
+import { SureOnerisiPenceresi } from './SureOnerisiPenceresi.tsx';
 import { IslemTuruPenceresi, MaddeFormu } from './OnRotaMaddeleri.tsx';
 import './proses.css';
 
@@ -105,6 +108,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const [kismi, kismiYaz] = useState<string | null>(null);
   const [benzerAcik, benzerAcikYaz] = useState(false);
   const [oneriAcik, oneriAcikYaz] = useState(false);
+  const [sureAcik, sureAcikYaz] = useState(false);
   const [opKimlik, opKimlikYaz] = useState(yeniIstekKimligi);
   const [maddeKimlik, maddeKimlikYaz] = useState(yeniIstekKimligi);
   const opListe = ops ?? ilk.operasyonlar;
@@ -354,6 +358,10 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
           <Dugme simge="layers" disabled={r.malzeme === null} onClick={() => { benzerAcikYaz(true); }}
             {...(r.malzeme === null ? { title: 'Parça kartı olmayan ön rotada benzer parça aranamaz.' } : {})}>Benzer parçadan</Dugme>
           <Dugme simge="bolt" onClick={() => { oneriAcikYaz(true); }}>Kurallardan öner</Dugme>
+          <Dugme simge="clock" disabled={r.malzeme === null} onClick={() => { sureAcikYaz(true); }}
+            {...(r.malzeme === null ? { title: 'Parça kartı olmayan ön rotada süre önerilmez.' } : {})}>Süre öner</Dugme>
+          {/* Pasif düğmenin ipucu dokunmatikte görünmez (Arayüz ön bakışı): neden yanında yazılır. */}
+          {r.malzeme === null && <small>Parça kartı yok: benzer parça ve süre önerisi kartın 3B modelinden bulunur.</small>}
           {kirli && <Dugme simge="x" onClick={geriAl}>Değişiklikleri geri al</Dugme>}
           <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
             {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
@@ -423,6 +431,11 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
             opDegistir(() => operasyonlar);
             bildirim.bildir(sigmayan > 0 ? 'uyari' : 'tamam', oneriBildirimi(secilen.length, sigmayan));
           }} />
+      )}
+      {sureAcik && r.malzeme !== null && (
+        <SureOnerisiPenceresi baslik={r.malzeme.kod} malzemeNo={r.malzeme.id} operasyonlar={opListe} tipler={s.operasyonTipleri} salt={false}
+          kapat={() => { sureAcikYaz(false); }}
+          uygula={(u) => { opDegistir((l) => sureleriUygula(l, u)); bildirim.bildir('tamam', sureBildirimi(u)); }} />
       )}
       {turSecili !== null && (
         <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}

@@ -14,8 +14,10 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { anahtarlar } from './anahtarlar.ts';
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { KuralOnerileriPenceresi, oneriBildirimi } from './KuralOnerileriPenceresi.tsx';
+import { SureOnerisiPenceresi } from './SureOnerisiPenceresi.tsx';
 import {
-  benzerdenOperasyonlar, bosOp, dogrula, govdeKur, ilkDegerler, onerilerdenOperasyonlar, tipIstasyonu, type Degerler, type OnRota, type OpSatiri,
+  benzerdenOperasyonlar, bosOp, dogrula, govdeKur, ilkDegerler, onerilerdenOperasyonlar, sureBildirimi, sureleriUygula, tipIstasyonu, type Degerler, type OnRota,
+  type OpSatiri,
 } from './on-rota-taslak.ts';
 import {
   APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
@@ -139,6 +141,7 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
   const [istekKimligi] = useState(yeniIstekKimligi);
   const [benzerAcik, benzerAcikYaz] = useState(false);
   const [oneriAcik, oneriAcikYaz] = useState(false);
+  const [sureAcik, sureAcikYaz] = useState(false);
   const secenekler = useQuery({ queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri') });
   const form = useForm<Degerler, OnRotaYazmaCevabi>({
     ilk: ilkDegerler(onRota, ustId),
@@ -196,6 +199,7 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
           <Dugme simge="layers" disabled={d.parca === null} onClick={() => { benzerAcikYaz(true); }}>Benzer parçadan başla</Dugme>
           <small>{d.parca === null ? 'Önce parça kartı seçin; benzerlik kartın 3B modelinden bulunur.' : 'Şekli en çok benzeyen parçanın yürürlükteki rotasından operasyonları alır.'}</small>
           <Dugme simge="bolt" onClick={() => { oneriAcikYaz(true); }}>Kurallardan öner</Dugme>
+          <Dugme simge="clock" disabled={d.parca === null} onClick={() => { sureAcikYaz(true); }}>Süre öner</Dugme>
         </div>
         {secenekler.isPending ? <DurumKutusu durum="yukleniyor" />
           : secenekler.isError ? <DurumKutusu durum="hata" hata={secenekler.error} yenile={() => { void secenekler.refetch(); }} />
@@ -210,6 +214,11 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
         <BenzerParcalarPenceresi malzeme={{ id: d.parca.id, kod: d.parca.kod }} mevcutOperasyon={d.operasyonlar.filter((o) => o.operasyonTipiId !== '').length}
           al={(p) => { form.degistir({ operasyonlar: benzerdenOperasyonlar(p) }); bildirim.bildir('tamam', `${p.malzeme.kod} rotasından ${String(p.operasyonlar.length)} operasyon alındı; süreleri girip kaydedin.`); }}
           kapat={() => { benzerAcikYaz(false); }} />
+      )}
+      {sureAcik && d.parca !== null && (
+        <SureOnerisiPenceresi baslik={d.parca.kod} malzemeNo={d.parca.id} operasyonlar={d.operasyonlar} tipler={secenekler.data?.operasyonTipleri ?? []}
+          salt={onRota?.durum === 'aktarildi'} kapat={() => { sureAcikYaz(false); }}
+          uygula={(u) => { form.degistir({ operasyonlar: sureleriUygula(d.operasyonlar, u) }); bildirim.bildir('tamam', sureBildirimi(u)); }} />
       )}
       {oneriAcik && (() => {
         // Boş satır (yeni ön rotanın ilk OP'si) önerilerle yer değiştirir; "zaten var" ve sınır dolu satırlardan.
