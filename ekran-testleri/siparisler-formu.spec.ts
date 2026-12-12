@@ -37,7 +37,7 @@ test('Sipariş formu: tek akış ve en altta özet taşmadan çizilir; fiyatsız
   await expect(ozet.getByText('1 kalem fiyatsız; toplama girmedi. Fiyatsız sipariş onaylanmaz.')).toBeVisible();
   // 3903-3: PDF ortak belge parçasıyla tarayıcıda basılır ve iner (basım penceresi yok); Türkçe harfler için yazı tipi uygulamayla gelir.
   const inen = page.waitForEvent('download');
-  await ozet.getByRole('button', { name: 'PDF indir' }).click();
+  await page.getByRole('button', { name: 'PDF indir' }).click();
   const dosya = await inen;
   // POSIX yerelli Linux'ta Chromium Türkçe harfli adı "download" yapar (C.UTF-8'de ad korunur); ad siparis-pdf.test.ts'de ölçülür.
   expect(dosya.suggestedFilename()).toMatch(/^(Satış siparişi .+\.pdf|download)$/);
@@ -47,6 +47,26 @@ test('Sipariş formu: tek akış ve en altta özet taşmadan çizilir; fiyatsız
   const bolumler = await page.locator('.tc-spf-bolum > h2').evaluateAll((l) => l.map((o) => o.firstChild?.textContent?.trim()));
   expect(bolumler).toEqual(['Müşteri ve sipariş', 'Kalemler', 'Sözleşme ve ödeme', 'Özet']);
   await expect(page.getByLabel('Kalem 1 tutar')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.yazmalar).toEqual([]);
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4423 D3: kalem ortak kalem tablosunda tek satır; Sözleşme ve ödemenin kısa alanları geniş ekranda tek satır (eşit ızgara).
+test('Sipariş formu (4423 D3): geniş ekranda kalem ve sözleşme alanları tek satırda, hiçbir genişlikte taşma yok', async ({ page, ag, ac }) => {
+  const id = await taslakAc(page);
+  ag.sifirla();
+  await ac(`/siparisler/${String(id)}/duzenle`);
+  const miktar = page.getByLabel(/^Kalem 1 miktar/);
+  await expect(miktar).toBeVisible();
+  const ust = async (alan: ReturnType<Page['getByLabel']>): Promise<number> => Math.round((await alan.boundingBox())?.y ?? -1);
+  if ((page.viewportSize()?.width ?? 0) >= 1280) {
+    const kalem = await ust(miktar);
+    for (const ad of [/^Kalem 1 termin/, /^Kalem 1 karşılama/]) expect(Math.abs(await ust(page.getByLabel(ad)) - kalem), String(ad)).toBeLessThanOrEqual(2);
+    const sozlesme = await ust(page.getByLabel(/^Ödeme çeşidi/));
+    const adlar = (await page.getByLabel(/^Gecikme cezası/).count()) > 0 ? [/^Gecikme cezası/, /^Ceza tavanı/, /^Ödeme vadesi/, /^Ödeme yöntemi/] : [/^Ödeme yöntemi/];
+    for (const ad of adlar) expect(Math.abs(await ust(page.getByLabel(ad)) - sozlesme), String(ad)).toBeLessThanOrEqual(2);
+  }
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);

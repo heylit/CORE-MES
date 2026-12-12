@@ -16,12 +16,13 @@ interface OzetOzellikleri {
   pdfHazirlaniyor: boolean;
 }
 
-// Özet formun en altında akışın parçasıdır (3903 E): kalem sayısı, ön hesap tutarları, eksik alanlar ve kayıt düğmeleri.
+// Özet formun en altında akışın parçasıdır (3903 E): kalem sayısı, ön hesap tutarları ve eksik alanlar; kayıt düğmeleri altında yapışık çubukta.
 // Tutar ön hesaptır; kesin tutarı sunucu kayıtta hesaplar. Fiyat yetkisi olmayan tutar görmez.
 export function SiparisFormuOzeti({ ozet, paraBirimi, kdvOrani, fiyatGorur, eksikler, kaydetMetni, gonderiliyor, vazgec, pdfIndir, pdfHazirlaniyor }: OzetOzellikleri) {
   const pb = paraBirimi.trim().toUpperCase();
   return (
-    <section className="tc-spf-bolum tc-spf-ozet-bolum" aria-labelledby="siparis-ozet">
+    <>
+      <section className="tc-spf-bolum tc-spf-ozet-bolum" aria-labelledby="siparis-ozet">
       <h2 id="siparis-ozet" className="tc-spf-baslik">Özet</h2>
         <div className="tc-spf-ozet">
           <dl className="tc-spf-tutarlar">
@@ -43,12 +44,14 @@ export function SiparisFormuOzeti({ ozet, paraBirimi, kdvOrani, fiyatGorur, eksi
                 <ul>{eksikler.map((e) => <li key={e}>{e}</li>)}</ul>
               </div>
             )}
-          <div className="tc-sp-alt-cubuk">
-            <Dugme onClick={vazgec} disabled={gonderiliyor}>Vazgeç</Dugme>
-            <Dugme simge="download" yukleniyor={pdfHazirlaniyor} onClick={pdfIndir}>PDF indir</Dugme>
-            <Dugme tur="birincil" type="submit" simge="check" yukleniyor={gonderiliyor}>{kaydetMetni}</Dugme>
-          </div>
         </div>
-    </section>
+      </section>
+      {/* 4423: düğmeler özetin dışında, formun altına yapışık: uzun formda Kaydet ilk ekranda görünür (teklif ve RFQ ile aynı). */}
+      <div className="tc-sp-alt-cubuk tc-spf-cubuk">
+        <Dugme onClick={vazgec} disabled={gonderiliyor}>Vazgeç</Dugme>
+        <Dugme simge="download" yukleniyor={pdfHazirlaniyor} onClick={pdfIndir}>PDF indir</Dugme>
+        <Dugme tur="birincil" type="submit" simge="check" yukleniyor={gonderiliyor}>{kaydetMetni}</Dugme>
+      </div>
+    </>
   );
 }

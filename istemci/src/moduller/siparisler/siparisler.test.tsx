@@ -176,6 +176,9 @@ async function kartSec(ad = 'Deneme Braket', sira = 1) {
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(ad) }));
 }
 
+// 4423: kalemin ikincil alanları (termin bağlantısı, üretim çeşidi, takvim, bağlı rozeti) satırın kapalı ayrıntısındadır.
+function ayrintiAc(sira = 1) { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Kalem ${String(sira)} ayrıntı`) })); }
+
 function Arama() { return <p data-testid="arama" hidden>{useLocation().search}</p>; }
 // Tarayıcının geri ve ileri tuşları: bellek yönlendiricisinin geçmişinde gezer.
 function Gecmis() {
@@ -1282,6 +1285,7 @@ describe('Yeni satış siparişi', () => {
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '100' } });
     expect((screen.getByLabelText(/^Kalem 1 termin/) as HTMLInputElement).value).toBe('2027-01-13');
+    ayrintiAc();
     expect(screen.getByText('Sipariş termini')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
@@ -1297,6 +1301,7 @@ describe('Yeni satış siparişi', () => {
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '100' } });
     expect(screen.queryByRole('button', { name: 'Parti ekle' })).toBeNull();
     expect(screen.queryByLabelText(/^Kalem 1 parti/)).toBeNull();
+    ayrintiAc();
     const cesit = screen.getByLabelText('Kalem 1 üretim çeşidi');
     expect(within(cesit).getByText('100 Seri')).toBeTruthy();
     expect(within(cesit).getByText(/Onayda tek emir açılır; FAI, numune gibi partiler üretim emrinde bölünür\./)).toBeTruthy();
@@ -1314,6 +1319,7 @@ describe('Yeni satış siparişi', () => {
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '7' } });
     const yol = screen.getByLabelText(/^Kalem 1 karşılama/) as HTMLSelectElement;
     expect(yol.value).toBe('uret');
+    ayrintiAc();
     expect(screen.getByText(/^Onayda tek emir açılır/)).toBeTruthy();
     fireEvent.change(yol, { target: { value: 'stok' } });
     expect(screen.queryByLabelText('Kalem 1 üretim çeşidi')).toBeNull();
@@ -1351,6 +1357,7 @@ describe('Yeni satış siparişi', () => {
       : yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, rotali) : undefined));
     ac('/siparisler/5/duzenle');
     await screen.findByText('Düzenle: SS-2026-0005');
+    ayrintiAc();
     const cesit = screen.getByLabelText('Kalem 1 üretim çeşidi');
     expect([within(cesit).getByText('10 FAI'), within(cesit).getByText('90 Seri')]).toHaveLength(2);
     expect(within(cesit).getByText('Eski kayıt: partiler değişmeden kalır; yeni bölme üretim emrinde yapılır. Elle seçilmiş rota korunur.')).toBeTruthy();
@@ -1368,6 +1375,7 @@ describe('Yeni satış siparişi', () => {
       : yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, partili) : undefined));
     ac('/siparisler/5/duzenle');
     await screen.findByText('Düzenle: SS-2026-0005');
+    ayrintiAc();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('Miktar eski partilerle tutmuyor; "Partileri kaldır" ile kalemi tek seri emre çevirin.')).toBeTruthy();
@@ -1402,6 +1410,7 @@ describe('Yeni satış siparişi', () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, AYRINTI_TASLAK) : undefined));
     ac('/siparisler/5/duzenle');
     await screen.findByText('Düzenle: SS-2026-0005');
+    ayrintiAc();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 termin/), { target: { value: '2026-10-20' } });
     expect(screen.getByText('Elle')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Siparişe bağla' }));
@@ -1462,6 +1471,7 @@ describe('Yeni satış siparişi', () => {
     expect((screen.getByLabelText(/^Kalem 2 miktar/) as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByRole('button', { name: 'Kalem 1 sil' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Kalem 2 sil' })).toBeTruthy();
+    ayrintiAc();
     expect(screen.getByText('Üretim emri açıldı; yalnız termin değişir.')).toBeTruthy();
     // Kilitli kalemde kart arama kutusu yok, kart metni salt okunur; bağsız kalemde kutu var.
     expect(screen.queryByRole('combobox', { name: /^Kalem 1 malzeme kartı/ })).toBeNull();
@@ -3120,8 +3130,8 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
     const ozet = within(screen.getByRole('region', { name: 'Özet' }));
     expect(ozet.getByText('Müşteri: Firma seçin.')).toBeTruthy();
     expect(ozet.getByText('Kalem 1: Malzeme kartı seçin.')).toBeTruthy();
-    expect(ozet.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
-    fireEvent.click(ozet.getByRole('button', { name: 'PDF indir' }));
+    expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
     expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: null, firma: null, fiyatGorur: true, kalemler: [{ ad: 'Kart seçilmedi' }] });
   });
@@ -3133,7 +3143,7 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
     const ozet = within(screen.getByRole('region', { name: 'Özet' }));
     expect(ozet.queryByText('Genel toplam')).toBeNull();
     pdf.indir.mockClear();
-    fireEvent.click(ozet.getByRole('button', { name: 'PDF indir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
     expect(pdf.indir.mock.calls[0]![0].fiyatGorur).toBe(false);
   });
@@ -3184,5 +3194,44 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     await waitFor(() => expect((screen.getByLabelText('Ara') as HTMLInputElement).value).toBe('braket'));
     expect(screen.getByRole('tab', { name: 'Müşteride' }).getAttribute('aria-selected')).toBe('true');
     expect((screen.getByRole('combobox', { name: 'Sayfa boyu' }) as HTMLSelectElement).value).toBe('100');
+  });
+});
+
+describe('4423 D3 sipariş formu düzeni', () => {
+  it('Sözleşme ve ödeme: ceza, tavan, vade, ödeme çeşidi ve yöntemi tek eşit ızgarada; açıklama ayrı', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    const bolum = await screen.findByRole('region', { name: /^Sözleşme ve ödeme/ });
+    const izgara = within(bolum).getByLabelText(/^Gecikme cezası/).closest('.tc-fizgara-esit');
+    expect(izgara).not.toBeNull();
+    for (const ad of [/^Ceza tavanı/, /^Ödeme vadesi/, /^Ödeme çeşidi/, /^Ödeme yöntemi/]) expect(within(bolum).getByLabelText(ad).closest('.tc-fizgara-esit')).toBe(izgara);
+    expect(within(bolum).getByLabelText(/^Açıklama/).closest('.tc-fizgara-esit')).toBeNull();
+  });
+
+  it('fiyat görmeyen: kalem tablosunda Birim fiyat ve Tutar sütunu yok; ticari şartlar kilit notuyla aynı satırda', async () => {
+    sunucuKur(YAZAR);
+    ac('/siparisler/yeni');
+    const kalemler = await screen.findByRole('group', { name: 'Kalem' });
+    expect(within(kalemler).queryByText('Birim fiyat')).toBeNull();
+    expect(within(kalemler).queryByText('Tutar')).toBeNull();
+    expect(screen.queryByLabelText(/^Kalem 1 birim fiyat/)).toBeNull();
+    expect(screen.queryByLabelText('Kalem 1 tutar')).toBeNull();
+    const izgara = screen.getByRole('group', { name: 'Ticari şartlar' }).closest('.tc-fizgara-esit');
+    expect(izgara).not.toBeNull();
+    expect(screen.getByLabelText(/^Ödeme çeşidi/).closest('.tc-fizgara-esit')).toBe(izgara);
+  });
+
+  it('boş miktar hücrede hata verir, odak o hücreye gider; istek gitmez', async () => {
+    const istekler = sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    await musteriSec();
+    fireEvent.change(screen.getByLabelText(/^Termin \(gün\)/), { target: { value: '45' } });
+    await kartSec();
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    expect(await screen.findByText('Miktar zorunlu.')).toBeTruthy();
+    const miktar = screen.getByLabelText(/^Kalem 1 miktar/);
+    await waitFor(() => { expect(document.activeElement).toBe(miktar); });
+    expect(miktar.closest('li')?.getAttribute('aria-label')).toBe('Kalem 1');
+    expect(yazmalar(istekler)).toHaveLength(0);
   });
 });
