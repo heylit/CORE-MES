@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { MalzemeSecenekleriCevabi, Talebim, Talep, TalepGovdesi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, MalzemeSecenekleriCevabi, Talebim, Talep, TalepGovdesi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -304,6 +304,11 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     const gorev = await acikGorev(h.id);
     for (const kim of ['mudur', 'mudur2', 'mudur3', 'vekil']) assert.ok(gorev.has(kisi[kim]!), kim);
     assert.ok(!gorev.has(kisi.talep!));
+    // Onaylar sayfasının açılış verisi (Bekleyenler ve Tüm onaylar buradan türer; ekran E3) onaycıya ve yalnız vekaletle gelen vekile talebi taşır.
+    for (const kim of ['mudur2', 'vekil']) {
+      const a = tamam<AcilisCevabi>(await istek(c[kim]!, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === h.id);
+      assert.deepEqual([a?.durum, a?.statu, a?.talepOnaylari?.map((x) => x.tur)], ['talep_onayda', 'onay_bekliyor', ['gonder']], kim);
+    }
 
     const t = (await vt().tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [h.id]))!;
     const r = tamam<Talep>(await karar('mudur', { id: h.id, surum: t.surum } as Talep, 'ret', 'ORN miktar fazla'));
