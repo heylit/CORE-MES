@@ -175,6 +175,7 @@ function SutunSecici({ gizli, gizliYaz, sorunluGizli }: { gizli: ReadonlySet<Sut
 const IZGARA = 'arkon-hazirlik-takip';
 type SutunSuzgeci = Readonly<Record<string, string>>;
 const BOS_SUZGEC: SutunSuzgeci = {};
+const SAYFA_BOYU = 50;
 const HAZIR_GORUNUMLER = [{ ad: 'Tümü', deger: { suz: 'acik', sutunSuzgeci: {} } }];
 const metinKaydi = (d: unknown): d is Record<string, string> => typeof d === 'object' && d !== null && !Array.isArray(d) && Object.values(d).every((v) => typeof v === 'string');
 
@@ -209,6 +210,7 @@ export const TakipTablosu = memo(function TakipTablosu({
     return [k, l.filter((x) => (k === 'paketsiz' ? !x.paket : !!x.paket)).length] as const;
   })), [gruplar, sonuclar, hazirlik, eksikMadde, emirGrubu]);
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
+  const [sayfaHam, sayfaYaz] = useState<{ anahtar: string; sayfa: number }>(() => ({ anahtar: '', sayfa: 1 }));
   // 3816: emir satırı tek satırdır; operasyonlar açılır. Kullanıcının açıp kapadığı hatırlanır; seçili paketin emri ve tek emirli liste açık gelir.
   const [acilan, acilanYaz] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const acikMi = (anahtar: string, satirlar: readonly TakipSatiri[]) =>
@@ -612,7 +614,7 @@ export const TakipTablosu = memo(function TakipTablosu({
     yeniSatir.set(r.anahtar, sonuc);
     return sonuc;
   };
-  const satirlar: Satir[] = veriler.flatMap((v) => {
+  const bloklar: Satir[][] = veriler.map((v) => {
     const acik = acikMi(v.e.anahtar, v.e.satirlar);
     const emirSatiri = satiri({ tur: 'emir' as const, anahtar: `e:${v.e.anahtar}`, v, acik });
     const opSatirlari: Satir[] = v.oplar.map((x) => satiri({ tur: 'op', anahtar: x.s.paket ? `p:${x.s.paket.id}` : `s:${x.s.anahtar}`, v, x }));
@@ -622,7 +624,24 @@ export const TakipTablosu = memo(function TakipTablosu({
     if (!emirTutar && !tutanOplar.length) return [];
     const emirAcik: Satir = { ...emirSatiri, acik: acilan.get(v.e.anahtar) ?? true };
     return emirAcik.acik ? [emirAcik, ...(tutanOplar.length ? tutanOplar : opSatirlari)] : [emirAcik];
-  });
+  }).filter((b) => b.length > 0);
+  // 4393: liste emir başına sayfalanır (emir ve açık operasyonları aynı sayfada kalır). Uzun listede "Bütün operasyonları aç"
+  // binlerce hücre çizip sayfayı kilitliyordu; bir sayfada en çok SAYFA_BOYU emir çizilir. Süzgeç değişince ilk sayfaya dönülür,
+  // açık paketin emri başka sayfadaysa o sayfaya gidilir.
+  // Sayfa, seçildiği süzgeçle birlikte saklanır: süzgeç (durum çipi, eksik madde, sütun süzgeci, gruplama) değişince 1. sayfa okunur.
+  const sayfaAnahtari = JSON.stringify([suz, eksikMadde, sutunSuzgeci, grup]);
+  const sayfaSayisi = Math.max(1, Math.ceil(bloklar.length / SAYFA_BOYU));
+  // Süzgeç değişince saklı sayfa da 1'e iner; yoksa eski süzgece dönünce eski sayfa geri gelirdi.
+  if (sayfaHam.anahtar !== sayfaAnahtari) sayfaYaz({ anahtar: sayfaAnahtari, sayfa: 1 });
+  const sayfa = sayfaHam.anahtar === sayfaAnahtari ? Math.min(sayfaHam.sayfa, sayfaSayisi) : 1;
+  const sayfaGit = (n: number) => { sayfaYaz({ anahtar: sayfaAnahtari, sayfa: n }); };
+  const seciliBlok = seciliId === null ? -1 : bloklar.findIndex((b) => b.some((r) => r.tur === 'op' && r.x.s.paket?.id === seciliId));
+  const seciliSayfa = seciliBlok < 0 ? null : Math.floor(seciliBlok / SAYFA_BOYU) + 1;
+  // Paket açılınca ya da açık paketin emri başka sayfaya kayınca o sayfaya gidilir; kullanıcı sayfayı değiştirirse açık paket onu geri çekmez.
+  useEffect(() => {
+    if (seciliSayfa !== null) sayfaYaz({ anahtar: sayfaAnahtari, sayfa: seciliSayfa });
+  }, [seciliId, seciliSayfa]);
+  const satirlar: Satir[] = bloklar.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).flat();
   oncekiSatir.current = yeniSatir;
   const satirSec = (r: Satir) => {
     if (r.tur === 'emir') { acKapa(r.v.e.anahtar, !r.acik); return; }
@@ -670,7 +689,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         {emirler.length > 1 ? (
           <button
             type="button" className="tc-ay2-takip-hepsi" aria-pressed={hepsiAcik} aria-label={hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}
-            title={hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'} onClick={() => hepsiniAc(!hepsiAcik)}
+            title={hepsiAcik ? 'Operasyonları kapat' : bloklar.length > SAYFA_BOYU ? 'Bütün sayfalardaki operasyonları açar' : 'Bütün operasyonları aç'} onClick={() => hepsiniAc(!hepsiAcik)}
           >
             <Simge ad={hepsiAcik ? 'up' : 'down'} boyut="k" /><span className="tc-ay2-takip-dar-gizli">{hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}</span>
           </button>
@@ -686,6 +705,7 @@ export const TakipTablosu = memo(function TakipTablosu({
             satirAnahtari={(r) => r.anahtar}
             satirTuru={satirTuru}
             satirSec={satirSec}
+            sayfalama={bloklar.length > SAYFA_BOYU ? { sayfa, sayfaBoyu: SAYFA_BOYU, toplam: bloklar.length, degistir: sayfaGit, etiket: 'Hazırlık listesi sayfaları' } : undefined}
             bosMesaj="Süzgece uyan iş yok."
             izgara={{
               anahtar: IZGARA,
