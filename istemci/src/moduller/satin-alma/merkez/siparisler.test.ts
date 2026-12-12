@@ -10,6 +10,7 @@ import { render } from './views.ts';
 import { setRole } from './roles.ts';
 import { ekranCiz, ekranKaldir, talepSatiri, testOturumuYaz } from './test-ekrani.ts';
 import { addDays, todayStr } from './util.ts';
+import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
 
 const BUGUN = todayStr();
 // 4418: durum sekme değil, araç satırında sayılı seçim.
@@ -54,7 +55,7 @@ function kur(): void {
   S.ready = true;
   bump();
 }
-afterEach(() => { ekranKaldir(); testOturumuYaz(null); vi.unstubAllGlobals(); S.ready = false; setRole('buyer'); document.body.innerHTML = ''; });
+afterEach(() => { ekranKaldir(); testOturumuYaz(null); localStorage.clear(); tabloTercihleriniSifirla(); vi.unstubAllGlobals(); S.ready = false; setRole('buyer'); document.body.innerHTML = ''; });
 
 describe('Siparişler (2430)', () => {
   it('her sipariş bir satır; gecikme, bu hafta, teslim ve gelen miktar merkezin verisinden', () => {
@@ -166,5 +167,28 @@ describe('Siparişler (2430)', () => {
     expect(istekler.filter((a) => a !== '/api/logo/belge-arama-durumu')).toEqual([]);
     expect(g.querySelector('.sa-sp-logo-ozet')).toBeNull();
     expect(secenekler(g).some((x) => x.startsWith("Logo'da fark"))).toBe(false);
+  });
+
+  it('Test bakışı 3: eski sekme değeri taşıyan kayıtlı görünüm: bilinen Durum seçilir, bu ekranda olmayan ya da bilinmeyen değer yok sayılır', async () => {
+    kur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    testOturumuYaz({ id: 9, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku'] } as never);
+    localStorage.setItem('tmi:kullanici:9:tablo:gorunumler:satin-alma-siparisler', JSON.stringify([
+      { ad: 'Eski hafta', deger: { bolum: 'hafta' } },
+      { ad: 'Eski Logo farkı', deger: { bolum: 'logo-fark' } },
+      { ad: 'Bilinmeyen', deger: { bolum: 'xyz', ara: 'kayış' } },
+    ]));
+    render();
+    const k = ekranCiz();
+    const gorunum = (ad: string) => { fireEvent.click(within(k).getByRole('button', { name: ad })); };
+    gorunum('Eski hafta');
+    await vi.waitFor(() => { expect(durumSecimi(k).value).toBe('hafta'); });
+    // Logo okuması kapalıyken "Logo'da fark" seçeneği yoktur; kayıtlı değer seçimi bozmaz.
+    gorunum('Eski Logo farkı');
+    expect(durumSecimi(k).value).toBe('hafta');
+    gorunum('Bilinmeyen');
+    await vi.waitFor(() => { expect((within(k).getByRole('searchbox') as HTMLInputElement).value).toBe('kayış'); });
+    expect(durumSecimi(k).value).toBe('hafta');
+    expect([...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'))).toEqual(['t2:qa']);
   });
 });

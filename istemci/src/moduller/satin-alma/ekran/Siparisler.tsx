@@ -195,7 +195,8 @@ export function Siparisler() {
   const izgara = useSaIzgara('satin-alma-siparisler', sutunlar, {
     simdiki: () => ({ bolum, tedarikci, ara, siralama }),
     uygula: (d) => {
-      if (typeof d.bolum === 'string' && BOLUMLER.some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
+      // Logo okuması kapalıyken "Logo'da fark" seçeneği yoktur; o değeri taşıyan eski görünüm seçimi bozmasın.
+      if (typeof d.bolum === 'string' && bolumler.some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
       if (typeof d.tedarikci === 'string') tedarikciYaz(d.tedarikci);
       if (typeof d.ara === 'string') araYaz(d.ara);
       if (d.siralama === null) siralamaYaz(null);
