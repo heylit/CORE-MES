@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ALARM_KAYNAKLARI, GECIS_ESIKLERI, type AlarmKaynagi, type GecisOlcutu } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahGecisCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
-import { Kart, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, Kart, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { GOLGE_NOTU, Kirilmaz, makineMetni, SorguDurumu, useDeneme } from './deneme-ortak.tsx';
 import './tezgah-baglantisi.css';
 
@@ -50,6 +52,49 @@ function AlarmKaynagiSecimi({ m }: { m: Makine }) {
   );
 }
 
+// 4400 (kart a): hazır makinede OEE çalışma süresi bu andan sonra tezgâhtan alınır; terminale dönüş aralığı bitirir. Geçmiş dönemler
+// değişmez. Düğme yalnız ölçütleri tamam, eşli ve SmartES'ten okunmayan makinede; açık geçişte "Terminale dön" her zaman görünür.
+function OeeGecisi({ m }: { m: Makine }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [onay, onayYaz] = useState(false);
+  const acik = m.oeeGecisi;
+  const ad = makineMetni(m.makine, m.cihazAdi);
+  const degistir = useMutation({
+    mutationFn: () => api.post(`/tezgah-baglantisi/deneme/gecis/${encodeURIComponent(m.cihazAdi)}/${acik === null ? 'oee-ac' : 'oee-kapat'}`, {}),
+    onSuccess: () => {
+      onayYaz(false);
+      void istemci.invalidateQueries({ queryKey: ['tezgah-baglantisi', 'deneme'] });
+      void istemci.invalidateQueries({ queryKey: ['oee'] });
+      bildir('tamam', acik === null ? `${m.makine?.kod ?? m.cihazAdi} OEE'si artık tezgâhtan` : `${m.makine?.kod ?? m.cihazAdi} OEE'si terminale döndü`);
+    },
+    onError: (h) => { onayYaz(false); bildir('hata', hataIletisi(h, 'OEE kaynağı değiştirilemedi')); },
+  });
+  if (acik === null && !(m.hazir && !m.smartes && m.makine !== null)) return null;
+  return (
+    <div className="tc-tzb-oee-gecisi">
+      {acik === null
+        ? <Dugme tur="birincil" simge="gauge" onClick={() => onayYaz(true)}>OEE'yi tezgâhtan al</Dugme>
+        : (
+          <>
+            <span className="tc-tzb-oee-gecisi-durum">
+              <Rozet ton="tamam">OEE tezgâhtan</Rozet>
+              <span className="tc-tzb-alt">{tarihSaatMetni(acik.baslangic)}{acik.acan !== null && ` · ${acik.acan}`}</span>
+            </span>
+            <Dugme simge="back" onClick={() => onayYaz(true)}>Terminale dön</Dugme>
+          </>
+        )}
+      <OnayPenceresi acik={onay} yukleniyor={degistir.isPending} vazgec={() => onayYaz(false)} onayla={() => degistir.mutate()}
+        baslik={acik === null ? `${ad}: OEE tezgâhtan alınsın mı?` : `${ad}: OEE terminale dönsün mü?`}
+        onayMetni={acik === null ? 'Tezgâhtan al' : 'Terminale dön'}>
+        {acik === null
+          ? <p>Bu andan sonra makinenin kullanılabilirliği tezgâhın çalışma süresinden hesaplanır. Bağlantı kopukken süre terminalden alınır ve veri boşluğu ayrıca gösterilir. Geçmiş dönemler değişmez; istediğiniz an terminale dönebilirsiniz.</p>
+          : <p>Bu andan sonra süre yine terminalden hesaplanır. Tezgâhtan alınan geçmiş dönemler olduğu gibi kalır.</p>}
+      </OnayPenceresi>
+    </div>
+  );
+}
+
 function MakineHazirligi({ m }: { m: Makine }) {
   const eksik = m.olcutler.filter((o) => !o.tamam && !o.olculemez).length;
   const secimBekliyor = m.olcutler.some((o) => o.olculemez) && m.alarmKaynagi === null;
@@ -70,6 +115,7 @@ function MakineHazirligi({ m }: { m: Makine }) {
           </li>
         ))}
       </ul>
+      <OeeGecisi m={m} />
     </section>
   );
 }
@@ -82,7 +128,7 @@ export function GecisHazirligi() {
       <div className="tc-tzb">
         <p className="tc-tzb-not">{GOLGE_NOTU}</p>
         <p className="tc-tzb-not">
-          Son 7 gün, makine başına. Rozet hiçbir şey açmaz; geçiş kararı ve anahtarı ayrı karttır. Eşikler öneridir.
+          Son 7 gün, makine başına. Eşikler öneridir. Hazır makinede “OEE'yi tezgâhtan al” o makinenin OEE çalışma süresini bu andan sonra tezgâhtan alır; geçmiş dönemler değişmez.
           “Ölçülemez”: kaynak bu bilgiyi hiç vermiyor (ör. Heidenhain kumandası alarmı vermiyor); eksik sayılmaz, alarmın alınacağı kaynak seçilince hazırlığı düşürmez.
         </p>
         <SorguDurumu sorgu={sorgu} baslik="Geçiş hazırlığı" />
