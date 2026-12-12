@@ -806,3 +806,19 @@ export async function malzemeOzellikOzeti(db: Db, malzemeNo: number): Promise<Ma
   if (oz.ozellikler === null || oz.gruplar === null) return { durum: 'ozellik-yok', revizyonId: m.revizyonId, tip, ozellik: null };
   return { durum: 'tamam', revizyonId: m.revizyonId, tip, ozellik: ozellikSayimi(oz.ozellikler, oz.gruplar) };
 }
+
+// Süre önerisi (4407, CAPP K3): malzemenin seçili modelinin (kapak, yoksa son revizyon) talaştan süre tahmini, kalibreyse kalibre aralığı,
+// değilse başlangıç katsayılarıyla aralık. Yalnız parça toplamının kontrolüdür; operasyona yazılmaz (1195 c). Model ya da hesap yoksa null.
+// Yetki denetlemez; çağıran (proses) geometri.oku ister.
+export interface MalzemeSureOzeti { altDk: number; ortaDk: number; ustDk: number; kalibre: boolean; n: number; hataYuzde: number | null }
+export async function malzemeSureOzeti(db: Db, malzemeNo: number): Promise<MalzemeSureOzeti | null> {
+  const m = malzemeBasinaModel(await modeller(db)).get(malzemeNo);
+  if (m === undefined) return null;
+  const t = await sureTahminiOku(db, m.revizyonId, {});
+  if (t.kalibrasyon !== null) {
+    const k = t.kalibrasyon;
+    return { altDk: k.altDk, ortaDk: k.ortaDk, ustDk: k.ustDk, kalibre: true, n: k.n, hataYuzde: k.hataYuzde };
+  }
+  const a = t.onsel ?? (t.altDk === null || t.ortaDk === null || t.ustDk === null ? null : { altDk: t.altDk, ortaDk: t.ortaDk, ustDk: t.ustDk });
+  return a === null ? null : { altDk: a.altDk, ortaDk: a.ortaDk, ustDk: a.ustDk, kalibre: false, n: 0, hataYuzde: null };
+}

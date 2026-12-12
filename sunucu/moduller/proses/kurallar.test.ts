@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   onRotaKritiklikReddi, onRotaMaddeReddi, kuralParametreReddi, kuralTipReddi, kuralEslesmesi,
-  akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
+  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
 
@@ -363,5 +363,65 @@ describe('proses: kuralın parçaya uyması (4406, PRS-K2-4)', () => {
     assert.equal(neden({ kosul: 'metin', esik: null, deger: 'ısıl' }, { tip: null, ozellik: null }, m), 'Şartname notunda "ısıl"', 'metin şekilsiz de çalışır');
     assert.equal(neden({ kosul: 'sertifika', esik: null, deger: 'fai' }, sekil([]), bos, ['ppap', 'fai']), 'Sertifika gereksinimi: FAI (AS9102)');
     assert.equal(es({ kosul: 'sertifika', esik: null, deger: 'fai' }, sekil([]), bos, ['ppap']).tur, 'tutmadi');
+  });
+});
+
+// 4407 (CAPP K3) süre önerisi: benzer parçanın ölçülmüş süresi ön rotanın iç operasyonuna tip ve sırayla eşlenir.
+describe('proses: süre önerisi eşlemesi (4407, PRS-K3)', () => {
+  const TORNA = 1;
+  const FREZE = 2;
+  const KAPLAMA = 3;
+  const x = (opNo: number, operasyonTipiId: number, islemDk: number | null, islemAdedi = 5, ek: Partial<SureAdayAdimi> = {}): SureAdayAdimi =>
+    ({ opNo, operasyonTipiId, disarida: false, islemDk, islemAdedi: islemDk === null ? 0 : islemAdedi, hazirlikDk: null, hazirlikAdedi: 0, ...ek });
+  const aday = (id: number, benzerlik: number, adimlar: SureAdayAdimi[]): SureAdayi => ({ malzeme: { id, kod: `ORN-${String(id)}`, ad: null }, benzerlik, adimlar });
+
+  test('PRS-K3-2 ortanca: tek sayıda ortadaki, çift sayıda ortadaki ikisinin ortalaması (T5); iki hane; boş ve 0,00 null', () => {
+    assert.equal(sureOrtancasi([6, 4]), 5);
+    assert.equal(sureOrtancasi([10, 3, 6, 4]), 5);
+    assert.equal(sureOrtancasi([7, 1, 3]), 3);
+    assert.equal(sureOrtancasi([1.236, 1.238]), 1.24);
+    assert.equal(sureOrtancasi([]), null);
+    assert.equal(sureOrtancasi([0.004]), null, 'sıfıra yuvarlanan öneri null (Risk 3); ön rota sütunu > 0 ister');
+  });
+
+  test('PRS-K3-1: k\'ıncı Freze adayın k\'ıncı Freze adımıyla eşleşir; adayda o sırada adım yoksa katkı vermez; sıra ve tekrar korunur', () => {
+    const s = sureOnerileriEsle([FREZE, TORNA, FREZE, FREZE], [
+      aday(1, 0.9, [x(10, TORNA, 8), x(20, FREZE, 4), x(30, FREZE, 10)]),
+      aday(2, 0.8, [x(10, FREZE, 6), x(20, TORNA, 12)]),
+    ]);
+    assert.deepEqual(s.map((r) => [r.sira, r.operasyonTipiId, r.birim?.dk ?? null, r.birim?.kaynaklar.map((k) => [k.malzeme.id, k.opNo]) ?? null, r.neden]), [
+      [0, FREZE, 5, [[1, 20], [2, 10]], null],
+      [1, TORNA, 10, [[1, 10], [2, 20]], null],
+      [2, FREZE, 10, [[1, 30]], null],
+      [3, FREZE, null, null, 'operasyon-yok'],
+    ]);
+  });
+
+  test('PRS-K3-3: fason ve dış kontrol adımı eşleşmez, sırayı da tüketmez; adaylarda olmayan tip operasyon-yok', () => {
+    const s = sureOnerileriEsle([FREZE, KAPLAMA], [aday(1, 0.9, [x(10, FREZE, 9, 5, { disarida: true }), x(20, FREZE, 3), x(30, KAPLAMA, 2, 5, { disarida: true })])]);
+    assert.deepEqual(s.map((r) => [r.birim?.dk ?? null, r.birim?.kaynaklar[0]?.opNo ?? null, r.neden]), [[3, 20, null], [null, null, 'operasyon-yok']]);
+  });
+
+  test('PRS-K3-2: ayar hazırlık ölçümünden, birim işlem ölçümünden; karışmaz; ölçümü olmayan adım sayılmaz; adım var ölçüm yok olcum-yok', () => {
+    const s = sureOnerileriEsle([TORNA, FREZE], [
+      aday(1, 0.9, [x(10, TORNA, 4, 5, { hazirlikDk: 30, hazirlikAdedi: 2 }), x(20, FREZE, null)]),
+      aday(2, 0.7, [x(10, TORNA, null, 0, { hazirlikDk: 20, hazirlikAdedi: 2 })]),
+    ]);
+    assert.deepEqual([s[0]!.ayar?.dk, s[0]!.ayar?.olcumAdedi, s[0]!.birim?.dk, s[0]!.birim?.olcumAdedi, s[0]!.birim?.kaynaklar.length], [25, 4, 4, 5, 1]);
+    assert.deepEqual([s[1]!.ayar, s[1]!.birim, s[1]!.neden], [null, null, 'olcum-yok'], 'sıfır uydurulmaz');
+  });
+
+  test('PRS-K3-5 az ölçüm (T4): 2 ölçüm uyarır, 3 ölçüm uyarmaz (n < 3); adet eşleşen adımların toplamı', () => {
+    assert.equal(SURE_AZ_OLCUM, 3);
+    const iki = sureOnerileriEsle([TORNA], [aday(1, 0.9, [x(10, TORNA, 4, 2)])])[0]!.birim!;
+    const uc = sureOnerileriEsle([TORNA], [aday(1, 0.9, [x(10, TORNA, 4, 2)]), aday(2, 0.8, [x(10, TORNA, 6, 1)])])[0]!.birim!;
+    assert.deepEqual([iki.olcumAdedi, iki.azOlcum], [2, true]);
+    assert.deepEqual([uc.olcumAdedi, uc.azOlcum, uc.dk], [3, false, 5]);
+  });
+
+  test('Risk 3: ortancası 0,00 olan birim önerisi null; aday yoksa her satır operasyon-yok', () => {
+    const s = sureOnerileriEsle([TORNA], [aday(1, 0.9, [x(10, TORNA, 0.004)])]);
+    assert.deepEqual([s[0]!.birim, s[0]!.neden], [null, 'olcum-yok']);
+    assert.deepEqual(sureOnerileriEsle([TORNA, FREZE], []).map((r) => r.neden), ['operasyon-yok', 'operasyon-yok']);
   });
 });

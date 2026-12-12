@@ -46,3 +46,6 @@
 - Özellik özeti (4406, CAPP K2): `malzemeOzellikOzeti` proses ön rotasının operasyon önerisine şekil girdisidir; kayıt tutmaz. "Tanıma yapıldı"
   `ozellikCevabi` ile aynı kaynaktır (analiz bu dosyanın ve yüz özeti var); yoksa özet null ve durum `ozellik-yok` (Risk k1: `ozellikSayilari`
   iki durumda da `{}` döner, `?? 0` kalıbı burada kullanılmaz). Parça tipi süre başlangıç katsayısıyla aynı `parcaTipi` işlevinden (ham pay ayardan).
+- Süre özeti (4407, CAPP K3): `malzemeSureOzeti` proses süre önerisinin parça toplamı kontrol satırıdır; operasyona yazılmaz (1195 c). Model seçimi
+  `malzemeOzellikOzeti` ile aynı; tahmin `sureTahminiOku` ile aynı (pay ayardan, ISO sınıftan ya da P). Kalibre aralık varsa o, yoksa başlangıç
+  katsayılarıyla aralık (kalibre false, n 0); talaş hesaplanamazsa null. Yetki denetlemez, çağıran geometri.oku ister.

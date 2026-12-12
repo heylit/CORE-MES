@@ -123,11 +123,13 @@ export async function yururluktekiRotadanOnRota(db: Db, malzemeIdleri: readonly 
     const icerik = icerikler.get(revizyonId) ?? { adimlar: [], adaylar: [] };
     const adaylar = new Map<number, number[]>();
     for (const x of icerik.adaylar) if (x.kaynak.tur === 'makine') adaylar.set(x.adimId, [...(adaylar.get(x.adimId) ?? []), x.kaynak.id]);
-    const olcumler = new Map(icerik.adimlar.map((a) => [a.operasyonId as number,
-      olcumPenceresi(gerceklesenSatirlari(kayitlar, a.operasyonId), null).islem.flatMap((x) => (x.sureDk === null ? [] : [x.sureDk]))]));
+    const pencere = new Map(icerik.adimlar.map((a) => [a.operasyonId as number, olcumPenceresi(gerceklesenSatirlari(kayitlar, a.operasyonId), null)]));
+    const sureler = (l: readonly { sureDk: number | null }[]) => l.flatMap((x) => (x.sureDk === null ? [] : [x.sureDk]));
+    const olcumler = new Map([...pencere].map(([k, p]) => [k, sureler(p.islem)]));
+    const hazirliklar = new Map([...pencere].map(([k, p]) => [k, sureler(p.hazirlik)]));
     const t = onRotaTersEsle(icerik.adimlar.map((a) => ({
       id: a.id, opNo: a.opNo, sira: a.sira, operasyonTipiId: a.operasyonTipiId, ad: a.ad, operasyonId: a.operasyonId, kaynak: a.kaynak, kontrolDisi: a.kontrolDisi,
-    })), adaylar, makineler, aktifIstasyonlar, olcumler);
+    })), adaylar, makineler, aktifIstasyonlar, olcumler, hazirliklar);
     sonuc.set(malzemeId, { revizyonId, harf: harfler.get(revizyonId) ?? '', ...t });
   }
   return sonuc;

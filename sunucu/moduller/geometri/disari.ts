@@ -25,3 +25,6 @@ export type { BenzerDurumu, BenzerMalzeme, BenzerMalzemeler, BenzerOlcu } from '
 export { malzemeOzellikOzeti } from './servis.ts';
 export type { MalzemeOzellikOzeti, OzellikOzetiDurumu } from './servis.ts';
 export type { GeometriTipi, OzellikSayimi, OzetDeligi } from './kurallar.ts';
+// Süre önerisi (4407, CAPP K3): malzemenin talaştan süre tahmini (kalibreyse kalibre aralık); yalnız kontrol satırı. Yetki denetlemez.
+export { malzemeSureOzeti } from './servis.ts';
+export type { MalzemeSureOzeti } from './servis.ts';

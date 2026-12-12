@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { SureOnerileriCevabi } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
 
@@ -32,7 +33,7 @@ const ON_ROTA: OnRotaCevabi['onRota'] = {
   operasyonlar: [
     { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'ORN eski torna', disIslem: null, disTur: null, standart: null,
       istasyon: { id: 1, kod: 'ORN-IST-1', ad: 'Torna hücresi' }, makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8',
-      ncGerekir: true, onayliNc: null },
+      ncGerekir: true, onayliNc: null, onerilenAyarDk: null, onerilenBirimDk: null },
   ],
 };
 const BENZER: BenzerParcalarCevabi = {
@@ -56,12 +57,23 @@ const ONERI: OperasyonOnerileriCevabi = {
   ],
 };
 
+// 4407: süre önerisi; biçim sunucu cevabından (sure-onerisi.test.ts).
+const SURE: SureOnerileriCevabi = {
+  benzer: 'tamam', adaySayisi: 1, tahmin: null,
+  satirlar: [{ sira: 0, operasyonTipiId: 1, neden: null, ayar: null,
+    birim: { dk: 4.5, olcumAdedi: 5, azOlcum: false, kaynaklar: [{ malzeme: { id: 11, kod: 'ORN-PRC-11', ad: null }, benzerlik: 0.9, opNo: 10, olcumDk: 4.5, olcumAdedi: 5 }] } }],
+};
+
 const istenen: string[] = [];
+const govdeler: unknown[] = [];
 function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
   istenen.length = 0;
+  govdeler.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     istenen.push(`${istek?.method ?? 'GET'} ${yol}`);
+    if (istek?.method === 'POST') { govdeler.push(JSON.parse(String(istek.body))); return new Response(JSON.stringify({ id: 10, surum: 3 }), { status: 200 }); }
+    if (yol.startsWith('/proses/sure-onerileri')) return new Response(JSON.stringify(SURE), { status: 200 });
     if (yol.startsWith('/proses/operasyon-onerileri')) return new Response(JSON.stringify(ONERI), { status: 200 });
     if (yol === '/proses/on-rota-secenekleri') return new Response(JSON.stringify(SECENEKLER), { status: 200 });
     if (yol === '/proses/benzer-parcalar?malzemeNo=7') return new Response(JSON.stringify(BENZER), { status: 200 });
@@ -182,5 +194,45 @@ describe('Ön rota formu: kurallardan öner (4406)', () => {
     expect(within(await op()).getByDisplayValue('ORN eski torna')).toBeTruthy();
     expect(within(op20).getByDisplayValue('ORN sertleştirme')).toBeTruthy();
     expect(istenen).toContain('GET /proses/operasyon-onerileri?malzemeNo=7');
+  });
+});
+
+describe('Ön rota formu: süre öner (4407)', () => {
+  const BOS_SURE: OnRotaCevabi['onRota'] = { ...ON_ROTA, operasyonlar: ON_ROTA.operasyonlar.map((o) => ({ ...o, birimDk: null })) };
+  const pencere = async () => within(await screen.findByRole('dialog', { name: 'Süre önerisi · ORN-PRC-1001' }));
+
+  it('kartsız formda düğme pasif', async () => {
+    cizdir();
+    await op();
+    expect((screen.getByRole('button', { name: 'Süre öner' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('T6: uygula -> birim elle 5 -> kaydet gövdesinde birimDk 5, onerilenBirimDk öneri; elle ayar korunur', async () => {
+    cizdir(BOS_SURE);
+    await op();
+    fireEvent.click(screen.getByRole('button', { name: 'Süre öner' }));
+    const p = await pencere();
+    await p.findByText('Parça toplamı');
+    expect(istenen).toContain('GET /proses/sure-onerileri?malzemeNo=7&tip=1');
+    fireEvent.click(p.getByRole('button', { name: '1 süreyi uygula' }));
+    expect((within(await op()).getByLabelText(/Birim \(dk\/adet\)/) as HTMLInputElement).value).toBe('4,5');
+    expect(screen.getByText('1 operasyonda 1 süre uygulandı; kaydetmeden yazılmaz.')).toBeTruthy();
+    fireEvent.change(within(await op()).getByLabelText(/Birim \(dk\/adet\)/), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(govdeler).toHaveLength(1); });
+    const g = govdeler[0] as { operasyonlar: { ayarDk: number | null; birimDk: number | null; onerilenAyarDk: number | null; onerilenBirimDk: number | null }[] };
+    expect(g.operasyonlar.map((o) => [o.ayarDk, o.birimDk, o.onerilenAyarDk, o.onerilenBirimDk])).toEqual([[30, 5, null, 4.5]]);
+  });
+
+  it('T6: uygulamadan Kapat formu değiştirmez, kayıt isteği atılmaz', async () => {
+    cizdir(BOS_SURE);
+    await op();
+    fireEvent.click(screen.getByRole('button', { name: 'Süre öner' }));
+    const p = await pencere();
+    await p.findByText('Parça toplamı');
+    fireEvent.click(p.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    expect(screen.queryByRole('dialog', { name: 'Süre önerisi · ORN-PRC-1001' })).toBeNull();
+    expect((within(await op()).getByLabelText(/Birim \(dk\/adet\)/) as HTMLInputElement).value).toBe('');
+    expect(istenen.some((x) => x.startsWith('POST '))).toBe(false);
   });
 });

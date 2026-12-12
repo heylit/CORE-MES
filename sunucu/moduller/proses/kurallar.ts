@@ -6,6 +6,7 @@ import type {
 import { AZAMI_AGAC_SEVIYESI } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { ON_ROTA_SERTIFIKA_ADLARI, ON_ROTA_SERTIFIKALARI, type OnRotaSertifikasi } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { parcaAnahtari } from '#paylasilan/atolye-sabitleri.ts';
+import type { SureOnerisiSatiri } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import type { GeometriTipi, OzellikSayimi, OzetDeligi } from '../geometri/disari.ts';
 import {
   DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI, type KuralKosulu,
@@ -756,4 +757,58 @@ export function kuralEslesmesi(
     case 'havsa':
       return o.havsaSayisi > 0 ? tuttu(`${String(o.havsaSayisi)} havşa ya da kademe`) : tutmadi;
   }
+}
+
+/* ---------------- Süre önerisi (4407, CAPP K3) ---------------- */
+
+// Benzer parçanın yürürlükteki rotasındaki adım: tipi, dışarıda mı ve ölçüm ortancaları (son 5 ölçüm; rota disari).
+export interface SureAdayAdimi {
+  opNo: number; operasyonTipiId: number; disarida: boolean;
+  islemDk: number | null; islemAdedi: number; hazirlikDk: number | null; hazirlikAdedi: number;
+}
+export interface SureAdayi { malzeme: { id: number; kod: string; ad: string | null }; benzerlik: number; adimlar: readonly SureAdayAdimi[] }
+
+// 2564 a ile aynı eşik: ortanca bundan az ölçüme dayanıyorsa ekran uyarır.
+export const SURE_AZ_OLCUM = 3;
+
+// PRS-K3-2: ortanca rota olcumOzeti ile aynı tanım (çift sayıda ortadaki ikisinin ortalaması); iki haneye yuvarlanır, 0,00 olursa null
+// (ön rota sütunu sıfırdan büyük ister; sıfır süre uydurulmaz).
+export function sureOrtancasi(x: readonly number[]): number | null {
+  if (x.length === 0) return null;
+  const s = [...x].sort((a, b) => a - b);
+  const o = Math.floor(s.length / 2);
+  const m = s.length % 2 === 1 ? s[o]! : (s[o - 1]! + s[o]!) / 2;
+  const r = Math.round(m * 100) / 100;
+  return r > 0 ? r : null;
+}
+
+type SureKaynagi = SureOnerisiSatiri['birim'] extends infer D ? D extends { kaynaklar: (infer K)[] } ? K : never : never;
+function sureDegeri(kaynaklar: SureKaynagi[]): SureOnerisiSatiri['birim'] {
+  const dk = sureOrtancasi(kaynaklar.map((k) => k.olcumDk));
+  if (dk === null) return null;
+  const olcumAdedi = kaynaklar.reduce((t, k) => t + k.olcumAdedi, 0);
+  return { dk, olcumAdedi, azOlcum: olcumAdedi < SURE_AZ_OLCUM, kaynaklar };
+}
+
+// PRS-K3-1, 3: ön rotanın iç operasyon tipleri (form sırasıyla) adayların rotasındaki aynı tip adımla sırayla eşleşir (k'ıncı Freze, adayın
+// k'ıncı Freze adımı); adayda o sırada adım yoksa aday o satıra katkı vermez. Dışarıdaki (fason, dış kontrol) adım eşleşmez.
+// PRS-K3-2: birim işlem, ayar hazırlık ölçümlerinden; neden yalnız ikisi de boşken: eşleşen adım yok "operasyon-yok", var ama ölçüm yok "olcum-yok".
+export function sureOnerileriEsle(tipler: readonly number[], adaylar: readonly SureAdayi[]): SureOnerisiSatiri[] {
+  const sirali = adaylar.map((a) => {
+    const m = new Map<number, SureAdayAdimi[]>();
+    for (const x of a.adimlar) if (!x.disarida) m.set(x.operasyonTipiId, [...(m.get(x.operasyonTipiId) ?? []), x]);
+    return { a, m };
+  });
+  const sayac = new Map<number, number>();
+  return tipler.map((t, sira) => {
+    const k = sayac.get(t) ?? 0;
+    sayac.set(t, k + 1);
+    const eslesen = sirali.flatMap(({ a, m }) => { const x = m.get(t)?.[k]; return x === undefined ? [] : [{ a, x }]; });
+    const kaynak = (dk: number | null, n: number, a: SureAdayi, x: SureAdayAdimi): SureKaynagi[] =>
+      (dk === null ? [] : [{ malzeme: a.malzeme, benzerlik: a.benzerlik, opNo: x.opNo, olcumDk: dk, olcumAdedi: n }]);
+    const birim = sureDegeri(eslesen.flatMap(({ a, x }) => kaynak(x.islemDk, x.islemAdedi, a, x)));
+    const ayar = sureDegeri(eslesen.flatMap(({ a, x }) => kaynak(x.hazirlikDk, x.hazirlikAdedi, a, x)));
+    const neden = birim !== null || ayar !== null ? null : eslesen.length === 0 ? 'operasyon-yok' as const : 'olcum-yok' as const;
+    return { sira, operasyonTipiId: t, ayar, birim, neden };
+  });
 }

@@ -49,6 +49,15 @@ describe('rota: yürürlükteki rotadan ön rota eşlemesi (4405; saf)', () => {
     const bos = onRotaTersEsle([g(1, 10, { tur: 'makine', id: 11 })], new Map(), makineler, aktifIstasyon, new Map());
     assert.deepEqual([bos.adimlar[0]?.olcumOrtancaDk, bos.olcumToplamDk], [null, null]);
   });
+
+  test('hazırlık (4407): ayrı ölçümlerin son 5 ortancası; işlem ortancasına ve toplama karışmaz; verilmezse null', () => {
+    const t = onRotaTersEsle([g(1, 10, { tur: 'makine', id: 11 }), g(2, 20, { tur: 'makine', id: 11 })], new Map(), makineler, aktifIstasyon,
+      new Map([[101, [4]]]), new Map([[101, [90, 20, 30, 40, 25, 35]], [102, [15]]]));
+    assert.deepEqual(t.adimlar.map((a) => [a.olcumOrtancaDk, a.olcumAdedi, a.hazirlikOrtancaDk, a.hazirlikAdedi]), [[4, 1, 30, 5], [null, 0, 15, 1]]);
+    assert.equal(t.olcumToplamDk, 4);
+    const eski = onRotaTersEsle([g(1, 10, { tur: 'makine', id: 11 })], new Map(), makineler, aktifIstasyon, new Map([[101, [4]]]));
+    assert.deepEqual([eski.adimlar[0]?.hazirlikOrtancaDk, eski.adimlar[0]?.hazirlikAdedi], [null, 0]);
+  });
 });
 
 describe('rota: yürürlükteki rotadan ön rota (4405; gerçek PostgreSQL)', () => {
@@ -116,9 +125,9 @@ describe('rota: yürürlükteki rotadan ön rota (4405; gerçek PostgreSQL)', ()
     return { urun, revizyonId: id };
   }
   // Terminal ve kabul satırı iş emrine bağlıdır (rota_gerceklesen_sure_is_emri); elle satır bağsızdır.
-  const olcumYaz = (urun: number, opNo: number, sureDk: number | null, kaynak = 'elle', isEmriId: number | null = null) => ortam!.sahip.sorgu(
-    'INSERT INTO rota_gerceklesen_sure (malzeme_id, op_no, tur, makine_id, sure_dk, kaynak, kisi_id, is_emri_id) VALUES ($1, $2, \'islem\', NULL, $3, $4, $5, $6)',
-    [urun, opNo, sureDk, kaynak, yoneticiId, isEmriId]);
+  const olcumYaz = (urun: number, opNo: number, sureDk: number | null, kaynak = 'elle', isEmriId: number | null = null, tur = 'islem') => ortam!.sahip.sorgu(
+    'INSERT INTO rota_gerceklesen_sure (malzeme_id, op_no, tur, makine_id, sure_dk, kaynak, kisi_id, is_emri_id) VALUES ($1, $2, $7, NULL, $3, $4, $5, $6)',
+    [urun, opNo, sureDk, kaynak, yoneticiId, isEmriId, tur]);
 
   before(async () => {
     ortam = await testVeritabaniKur('on_rota_ters');
@@ -177,15 +186,16 @@ describe('rota: yürürlükteki rotadan ön rota (4405; gerçek PostgreSQL)', ()
     assert.ok(t.adimlar.every((a) => !('ayarDk' in a) && !('birimDk' in a)), 'süre ön rotaya gitmez (1195 c)');
   });
 
-  test('ölçülen süre: pencerenin son 5 işlem ölçümünün ortancası, kabul satırı sayılmaz; toplam ölçülen adımlardan', async () => {
+  test('ölçülen süre: pencerenin son 5 işlem ölçümünün ortancası, kabul satırı sayılmaz; toplam ölçülen adımlardan; hazırlık ayrı (4407)', async () => {
     const { urun, revizyonId } = await yururlukteRota([adim({}), adim({ ad: 'Frezeleme' })]);
     const emir = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${revizyonId}/emre-kopyala`, { projeId, adet: 4, teslim: null });
     await olcumYaz(urun, 10, 50);
     await olcumYaz(urun, 10, null);
     for (const x of [1, 2, 3, 10, 11, 12]) await olcumYaz(urun, 10, x);
     await olcumYaz(urun, 20, 7, 'kabul', emir.isEmriIdleri[0]!);
+    for (const x of [40, 20]) await olcumYaz(urun, 10, x, 'elle', null, 'hazirlik');
     const t = (await vt().tx((db) => yururluktekiRotadanOnRota(db, [urun]))).get(urun)!;
-    assert.deepEqual(t.adimlar.map((a) => [a.opNo, a.olcumOrtancaDk, a.olcumAdedi]), [[10, 10, 5], [20, null, 0]]);
+    assert.deepEqual(t.adimlar.map((a) => [a.opNo, a.olcumOrtancaDk, a.olcumAdedi, a.hazirlikOrtancaDk, a.hazirlikAdedi]), [[10, 10, 5, 30, 2], [20, null, 0, null, 0]]);
     assert.equal(t.olcumToplamDk, 10);
   });
 });
