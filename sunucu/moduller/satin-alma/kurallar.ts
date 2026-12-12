@@ -144,7 +144,7 @@ export const ILETILER = {
   talepOnayiDortGoz: 'Talebi açan ya da talep eden onu onaylayamaz.',
   onayaGonderSahip: 'Talebi yalnız açan ya da talep eden yeniden onaya gönderir.',
   onayaGonderRetsiz: 'Yalnız reddedilen talep yeniden onaya gönderilir.',
-  birlestirmeTalepOnayinda: 'Onay bekleyen talep birleştirilemez; önce onaylanmalı.',
+  birlestirmeTalepOnayinda: (no: string): string => `${no} onay bekliyor; birleştirilemez, önce onaylanmalı.`,
   grupSipariste: (uyeler: readonly { no: string; durum: string }[]): string =>
     `Uyarı: güncelleme grubunda ${uyeler.map((x) => `${x.no} (${x.durum === 'teslim_alindi' ? 'teslim alındı' : 'sipariş verildi'})`).join(', ')}; aynı ihtiyaç için ikinci alım olabilir.`,
   guncellemeIptali: (no: string): string => `Güncellemeyle karşılandı: ${no} siparişe geçti.`,
@@ -418,9 +418,10 @@ export function oneriReddi(
   return null;
 }
 export const kararOnayliMi = (onaylar: readonly Pick<Onay, 'sonuc'>[]): boolean => onaylar.at(-1)?.sonuc === 'onay';
-// #205 S3 b: karar bu kayıtta onaylanınca talep fişi Logo'ya gider; iptal edilen talebin fişi gitmez.
+// #205 S3 b: karar bu kayıtta onaylanınca talep fişi Logo'ya gider; iptal edilen talebin fişi gitmez. 4416 a: talep onayındaki talep
+// satın alma adımına geçmemiştir, fişi gitmez.
 export const talepFisiGiderMi = (eskiOnaylar: readonly Pick<Onay, 'sonuc'>[], yeniOnaylar: readonly Pick<Onay, 'sonuc'>[], durum: TalepDurumu): boolean =>
-  durum !== 'iptal' && !kararOnayliMi(eskiOnaylar) && kararOnayliMi([...eskiOnaylar, ...yeniOnaylar]);
+  durum !== 'iptal' && durum !== 'talep_onayda' && !kararOnayliMi(eskiOnaylar) && kararOnayliMi([...eskiOnaylar, ...yeniOnaylar]);
 
 // B-002: sipariş durumuna girmek (taslaktan, onaydan ya da iptalden) onaylı karar ister; zaten siparişte olan talep serbesttir.
 export function siparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kararVar: boolean, onaylar: readonly Pick<Onay, 'sonuc'>[]): string | null {
@@ -2381,6 +2382,7 @@ export function haftaIciGunleri(baslangic: string, bitis: string, tatiller: Read
 export function birlestirmeReddi(t: Pick<Talep, 'no' | 'durum' | 'teklifler' | 'teklifIstekleri' | 'karar' | 'kalemler' | 'birlesme' | 'kaynaklar'>): string | null {
   if (t.birlesme != null) return ILETILER.birlesmis(t.birlesme.no);
   if ((t.kaynaklar ?? []).length > 0) return `${t.no} birleşik talep; birleşik talep yeniden birleştirilmez.`;
+  if (t.durum === 'talep_onayda') return ILETILER.birlestirmeTalepOnayinda(t.no);
   if (t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') return `${t.no} taslak ya da teklif isteniyor durumunda değil; birleştirilemez.`;
   if (t.teklifler.length > 0 || t.teklifIstekleri.length > 0 || t.karar !== null) return `${t.no} talebinin teklifi ya da kararı var; birleştirilemez.`;
   if (t.kalemler.length === 0) return `${t.no} talebinin kalemi yok; birleştirilemez.`;

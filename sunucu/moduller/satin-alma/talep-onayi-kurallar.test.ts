@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  GECISLER, ILETILER, VEKALET_UCLARI, gecisVarMi, haftaIciGunleri, hatirlatmalar, talepEdenGovdeDurumu, talepOnayiDortGozReddi, talepOnayiHali,
+  GECISLER, ILETILER, talepFisiGiderMi, VEKALET_UCLARI, gecisVarMi, haftaIciGunleri, hatirlatmalar, talepEdenGovdeDurumu, talepOnayiDortGozReddi, talepOnayiHali,
   talepOnayindaKayitReddi, tedarikAsamasi, type HatirlatmaAyarlari, type HatirlatmaTalebi,
 } from './kurallar.ts';
 
@@ -57,13 +56,13 @@ test('hatırlatma: onaydaki talebin ihtiyacı yaklaşırsa satın almaya hatırl
   assert.deepEqual(o.map((x) => x.tur), ['satin-alma.hatirlatma-ihtiyac-yaklasiyor']);
 });
 
-test('açık talep koşulu: satın alma sorgularındaki her açık durum listesi talep_onayda taşır (biri unutulursa plan ihtiyacı çift ister)', () => {
-  const metin = readFileSync(new URL('./sorgular.ts', import.meta.url), 'utf8');
-  const listeler = [...metin.matchAll(/durum IN \(([^)]*)\)/g)].map((m) => m[1]!).filter((l) => l.includes("'taslak'") && l.includes("'teklif_isteniyor'"));
-  assert.ok(listeler.length >= 6, `liste sayısı ${listeler.length}`);
-  for (const l of listeler) assert.match(l, /'talep_onayda'/, l);
-});
-
 test('vekalet uç listesi: talep onayı ucu kabulde', () => {
   assert.ok(VEKALET_UCLARI.kabul.includes('POST /satin-alma-talepleri/:id/talep-onayi'));
+});
+
+test('Logo talep fişi: onaydaki talep ve talep onayından dönen taslak fiş göndermez (fiş karar onayıyla gider)', () => {
+  assert.equal(talepFisiGiderMi([], [], 'talep_onayda'), false);
+  assert.equal(talepFisiGiderMi([], [{ sonuc: 'onay' }], 'talep_onayda'), false);
+  assert.equal(talepFisiGiderMi([], [], 'taslak'), false);
+  assert.equal(talepFisiGiderMi([], [{ sonuc: 'onay' }], 'onayda'), true);
 });

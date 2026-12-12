@@ -12,6 +12,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
+import * as servis from './servis.ts';
+import * as sorgu from './sorgular.ts';
 
 // 4420 E1 (4416 a): tek adımlı talep onayı. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır (2020-2099).
 const PAROLA = 'dogru-parola-1';
@@ -229,12 +231,56 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     const a = await ac('talep');
     const b = await ac('talep');
     const bir = await istek(c.satinalma!, 'POST', '/satin-alma-talepleri/birlestir', { id: randomUUID(), talepIdleri: [a.id, b.id] });
-    hata(bir, 422, 'birleştirilemez');
+    hata(bir, 422, ILETILER.birlestirmeTalepOnayinda(a.no));
 
     const iptal = tamam<Talep>(await kaydet(c.satinalma!, { ...govde(a), durum: 'iptal', iptalNedeni: 'ORN deneme' }));
     const geri = tamam<Talep>(await istek(c.satinalma!, 'POST', `/satin-alma-talepleri/${a.id}/iptali-geri-al`, { gerekce: 'ORN geri', surum: iptal.surum }));
     assert.equal(geri.durum, 'talep_onayda');
     const gs = (await vt().tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [a.id]))!.surum;
     assert.equal(tamam<Talep>(await karar('mudur', { ...geri, id: a.id, surum: gs }, 'onay')).durum, 'taslak');
+  });
+  test('idari talepten açılış: ayar açıkken çevrilen talep onaya düşer ve açanın gönderim kaydını taşır; kapalıyken taslak', async () => {
+    const idari = async (no: string) => (await ortam!.sahip.tx((db) => db.tek<{ id: number }>(
+      "INSERT INTO idari_isler_talep (no, kategori, yer, aciklama, acan_kisi_id) VALUES ($1, 'bina', 'ORN yer', 'ORN açıklama', $2) RETURNING id", [no, kisi.talep])))!.id;
+    const kim = { id: kisi.satinalma!, ad: 'Deneme satinalma', islemler: ['satin-alma.talep-ac'] } as Parameters<typeof servis.idariTaleptenTalepAc>[1];
+    const cevir = async (no: string) => {
+      const g = { idariTalepId: await idari(no), idariTalepNo: no, baslik: 'ORN raf', notlar: '', talepEdenKisiId: kisi.talep! };
+      return vt().tx((db) => servis.idariTaleptenTalepAc(db, kim, g));
+    };
+    await ayar(true);
+    const acik = await cevir('IT-ORN-1');
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM satin_alma_talep WHERE id = $1', [acik.id]))!.durum, 'talep_onayda');
+    assert.deepEqual((await kayitlar(acik.id)).map((x) => [x.tur, x.kisi_id]), [['gonder', kisi.satinalma]]);
+    await ayar(false);
+    const kapali = await cevir('IT-ORN-2');
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM satin_alma_talep WHERE id = $1', [kapali.id]))!.durum, 'taslak');
+    assert.equal((await kayitlar(kapali.id)).length, 0);
+  });
+
+  test('açık talep sayıları: onaydaki talep menüde, panoda, plan ön talebinin açık miktarında, termin takibinde ve talep sahiplerinde açıktır', async () => {
+    await rolluKisi('talep2', 'kalite');
+    const oku = () => vt().okumaTx(async (db) => ({
+      menu: (await sorgu.menuSayilari(db)).acik,
+      pano: await sorgu.panoSayilari(db),
+      miktar: (await sorgu.acikTalepMiktarlari(db, [MALZEME])).find((x) => x.birim === 'adet')?.miktar ?? '0',
+      termin: await sorgu.terminKalemleriOku(db),
+      sahipler: await sorgu.ihtiyacTalepSahipleri(db, [MALZEME]),
+    }));
+    await ayar(true);
+    const once = await oku();
+    const t = await ac('talep2');
+    assert.equal(t.durum, 'talep_onayda');
+    await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET ihtiyac_tarihi = '2020-01-02' WHERE id = $1", [t.id]);
+    const sonra = await oku();
+    assert.equal(sonra.menu, once.menu + 1);
+    const menu = tamam<Record<string, number | null>>(await istek(c.satinalma!, 'GET', '/satin-alma-menu-sayaclari'));
+    assert.equal(menu.talepler, sonra.menu);
+    assert.equal(sonra.pano.acikTalep, once.pano.acikTalep + 1);
+    assert.equal(sonra.pano.ihtiyaciGecen, once.pano.ihtiyaciGecen + 1);
+    assert.notEqual(sonra.pano.ihtiyaciGecenEnEskiGun, null);
+    assert.equal(Number(sonra.miktar) - Number(once.miktar), 10);
+    assert.ok(sonra.termin.some((x) => x.kaynak === 'talep' && x.talepId === t.id && x.talepDurumu === 'talep_onayda'));
+    assert.ok(sonra.sahipler.some((x) => x.malzemeNo === MALZEME && x.kisiId === kisi.talep2));
+    assert.ok(!once.sahipler.some((x) => x.kisiId === kisi.talep2));
   });
 });

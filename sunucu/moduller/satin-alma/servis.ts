@@ -537,6 +537,11 @@ async function acilisOnayi<T extends TalepYazimi>(db: Db, t: T): Promise<T> {
   return { ...t, durum: 'talep_onayda' };
 }
 
+// Onaya düşen talebin ilk kaydı açanın gönderimidir; her açılış yolu bunu yazar.
+async function acilisGonderiminiYaz(db: Db, t: TalepYazimi, kisiId: number): Promise<void> {
+  if (t.durum === 'talep_onayda') await s.talepOnayiEkle(db, t.id, 'gonder', kisiId, '', null);
+}
+
 export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: FiyatIziYazici): Promise<TalepCikisi> {
   if (!k.islemler.includes(ISLEM.yaz) && (!talepEdenDurumu(gelen.durum) || gelen.teklifler.length > 0 || gelen.karar !== null)) {
     throw yetkiYok(ILETILER.yalnizTaslak);
@@ -553,7 +558,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   await projeyiDenetle(db, t, null);
   const no = await belgeNo(db, 'satin-alma.talep-no', (x) => s.talepNoVarMi(db, x));
   await kisitKorumali({}, () => s.talepEkle(db, t, no, talepEden, k.id), { CAKISMA: ILETILER.talepVar });
-  if (t.durum === 'talep_onayda') await s.talepOnayiEkle(db, t.id, 'gonder', k.id, '', null);
+  await acilisGonderiminiYaz(db, t, k.id);
   await s.altKayitlariYaz(db, t, siparisNoVerici(db), rfqNoVerici(db));
   await siparisRevizyonlariniYaz(db, t.id);
   for (const h of t.hareketler) await s.hareketEkle(db, t.id, h.id, h.metin, k.id);
@@ -4198,7 +4203,7 @@ export async function idariTaleptenTalepAc(db: Db, k: Kullanici, g: IdaridenTale
   });
   const no = await belgeNo(db, 'satin-alma.talep-no', (x) => s.talepNoVarMi(db, x));
   await kisitKorumali({}, () => s.talepEkle(db, t, no, talepEden, k.id, g.idariTalepId), { CAKISMA: ILETILER.idariCevrildi('başka bir') });
-  if (t.durum === 'talep_onayda') await s.talepOnayiEkle(db, t.id, 'gonder', k.id, '', null);
+  await acilisGonderiminiYaz(db, t, k.id);
   const ad = (await kisiAdlari(db, [talepEden])).get(talepEden) ?? `#${talepEden}`;
   await s.hareketEkle(db, t.id, randomUUID(), `İdari talep ${g.idariTalepNo} çevrildi; talep eden: ${ad}`, k.id);
   return { id: t.id, no };
