@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { fireEvent, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SiparisLogoOzetiCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { PurchaseRequest, Quote, Supplier } from './tipler.ts';
@@ -8,10 +8,13 @@ import { S, V, bump } from './store.ts';
 import { siparisListesi } from './calc.ts';
 import { render } from './views.ts';
 import { setRole } from './roles.ts';
-import { ekranCiz, ekranKaldir, sekme, talepSatiri, testOturumuYaz } from './test-ekrani.ts';
+import { ekranCiz, ekranKaldir, talepSatiri, testOturumuYaz } from './test-ekrani.ts';
 import { addDays, todayStr } from './util.ts';
 
 const BUGUN = todayStr();
+// 4418: durum sekme değil, araç satırında sayılı seçim.
+const durumSecimi = (k: HTMLElement) => within(k).getByRole('combobox', { name: 'Durum' }) as HTMLSelectElement;
+const secenekler = (k: HTMLElement) => [...durumSecimi(k).options].map((o) => o.text);
 const gun = (n: number) => addDays(BUGUN, n);
 function teklif(id: string, firma: string, fiyatlar: Record<string, number>): Quote {
   return {
@@ -65,16 +68,16 @@ describe('Siparişler (2430)', () => {
     expect(bul('SP-DEN-003')).toMatchObject({ gecikme: null, buHafta: false, teslim: gun(-1), gelenKalem: 1 });
   });
 
-  it('varsayılan Açık: biten sipariş görünmez, geciken üstte; kırmızı sayı yalnız Geciken, Bu hafta sayısı başlıkta düz', () => {
+  it('varsayılan Açık: biten sipariş görünmez, geciken üstte; Durum seçiminde her durumun sayısı; sayı kartı ve sekme yok', () => {
     kur();
     V.page = 'orders'; V.id = null; V.tab = null;
     render();
     const k = ekranCiz();
     const satirlar = [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
     expect(satirlar).toEqual(['t1:q1', 't2:qa']);
-    expect(sekme(k, 'geciken')?.querySelector('.tc-sekme-sayi')?.textContent).toBe('1');
-    expect(sekme(k, 'hafta')?.querySelector('.tc-sekme-sayi')).toBeNull();
-    expect(sekme(k, 'hafta')?.textContent).toContain('Bu hafta gelecek · 1');
+    expect(secenekler(k)).toEqual(['Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (4)']);
+    expect(k.querySelector('.sa-ekran-sayilar, [role="tablist"][aria-label="Sipariş durumu"]')).toBeNull();
+    expect(k.textContent).toContain('3 gün gecikti');
     expect(k.textContent).toContain('30 / 40 adet');
     expect(k.textContent).toContain('10 kalan');
     // Karar 2464: para birimi her yerde ₺.
@@ -83,6 +86,35 @@ describe('Siparişler (2430)', () => {
     // Logo hatası nedeniyle metin olarak yazılır (yalnız title'da kalmaz).
     expect(k.querySelector('.sa-sp-logo-hata')?.textContent).toContain('Deneme hata');
     expect(k.textContent).not.toMatch(/undefined|NaN/);
+  });
+
+  it('4418: Durum "Kısmi geldi" ve gecikme birlikte; Gelen / sipariş tek hücre, kalan eksiye düşmez; RFQ no varsa yazılır, yoksa tire', () => {
+    kur();
+    S.requests['t1'] = { ...S.requests['t1']!, rfqNo: 'RFQ-DEN-1' };
+    bump();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    const t1 = talepSatiri(k, 't1:q1')!;
+    expect(t1.textContent).toContain('Kısmi geldi');
+    expect(t1.textContent).toContain('RFQ-DEN-1');
+    expect(talepSatiri(k, 't2:qa')!.querySelector('td[data-baslik="RFQ no"]')?.textContent).toBe('–');
+    expect(talepSatiri(k, 't2:qa')!.textContent).toContain('0 / 1 kalem');
+    ekranKaldir();
+    const a = S.requests['t1']!.award!;
+    S.requests['t1'] = { ...S.requests['t1']!, award: { ...a, lines: [{ ...a.lines![0]!, received: 45 }] } };
+    bump();
+    const g = ekranCiz();
+    expect(talepSatiri(g, 't1:q1')!.textContent).toContain('45 / 40 adet');
+    expect(talepSatiri(g, 't1:q1')!.textContent).toContain('0 kalan');
+  });
+
+  it('fiyat görmeyende (teklif fiyatı gelmez) tek teklifli siparişin kalemi sipariş satırından sayılır; "0 kalem" yazılmaz', () => {
+    kur();
+    const r = S.requests['t1']!;
+    S.requests = { t1: { ...r, quotes: r.quotes.map((q) => ({ ...q, prices: {} })) } };
+    bump();
+    expect(siparisListesi(BUGUN)[0]).toMatchObject({ kalem: 1, kalemAdlari: 'Deneme rulman 6204', tek: { gelen: 30, miktar: 40 } });
   });
 
   it('satıra basınca talebin Sipariş adımı açılır, dönüş Siparişler', () => {
@@ -119,12 +151,11 @@ describe('Siparişler (2430)', () => {
     expect(k.querySelector('.sa-sp-logo-ozet')?.textContent).toContain('Fatura yok');
     // 3472 b: iptal fatura ayrı rozetle.
     expect(k.querySelector('.sa-sp-logo-ozet .tc-rozet')?.textContent).toContain('Fatura ORN-F-9 iptal');
-    expect(sekme(k, 'logo-fark')?.textContent).toContain("Logo'da fark · 1");
+    expect(secenekler(k)).toContain("Logo'da fark (1)");
     expect(k.textContent).not.toMatch(/undefined|NaN/);
-    // Sayı kartına basınca "Logo'da fark" sekmesi seçilir ve yalnız farklı sipariş kalır.
+    // "Logo'da fark" seçilince yalnız farklı sipariş kalır.
     expect(k.querySelectorAll('tbody tr[data-satir]')).toHaveLength(2);
-    act(() => { k.querySelector<HTMLElement>('.sa-sp-kart-dugme')!.click(); });
-    await vi.waitFor(() => { expect(sekme(k, 'logo-fark')?.getAttribute('aria-selected')).toBe('true'); });
+    fireEvent.change(durumSecimi(k), { target: { value: 'logo-fark' } });
     expect([...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'))).toEqual(['t1:q1']);
     ekranKaldir();
 
@@ -134,6 +165,6 @@ describe('Siparişler (2430)', () => {
     const g = ekranCiz();
     expect(istekler.filter((a) => a !== '/api/logo/belge-arama-durumu')).toEqual([]);
     expect(g.querySelector('.sa-sp-logo-ozet')).toBeNull();
-    expect(sekme(g, 'logo-fark')).toBeNull();
+    expect(secenekler(g).some((x) => x.startsWith("Logo'da fark"))).toBe(false);
   });
 });
