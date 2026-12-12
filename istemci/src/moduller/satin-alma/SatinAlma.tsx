@@ -71,6 +71,7 @@ export function TaleplerSayfasi() {
   if (merkez) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
   return <TaleplerimSayfasi />;
 }
+export const TekliflerSayfasi = () => <Merkez rol="buyer" sayfa="rfqs" yol="/satin-alma/teklifler" />;
 // 3906 b: menüden kalkan sayfalar ana sayfanın ikinci sekmesidir; seçili sekme adreste "bolum" ile durur (geri tuşu, paylaşılan
 // bağlantı). "sekme" adı kullanılmaz: Analiz kendi alt sekmesini o adla adreste tutar. Görmeyen kişiye sekme çizilmez.
 type BolumSekmesi = Sekme<string> & { ekran: () => ReactNode; gorur?: boolean };
