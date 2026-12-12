@@ -674,7 +674,9 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     const { ikinci } = await o().vt.tx(async (db) => {
       await hurdaSayimiYansit(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark: '1' });
       const ikinci = sayim(x, '1').then(() => 'yazildi', (h: unknown) => String(h));
-      for (let i = 0; i < 400 && !(await bekleyen()); i += 1) await new Promise((r) => { setImmediate(r); });
+      // Yavaş makinede ikinci sayımın kilide varması turla ölçülmez; üst sınır yalnız takılmayı keser.
+      const son = Date.now() + 15_000;
+      while (Date.now() < son && !(await bekleyen())) await new Promise((r) => { setTimeout(r, 10); });
       assert.equal(await bekleyen(), true, 'sağlam sayım kilitte bekliyor');
       return { ikinci };
     });
