@@ -93,7 +93,7 @@
 .sa-ekran-govde > .sa-sp-kaynak { color: var(--done); font-weight: 700; }
 .sa-sp-logo-hata { align-items: flex-start; }
 /* Siparişler ve Teklifler kendi tablosunda arar; merkezin genel araması burada ikinci kutu olurdu. */
-.mainwrap:has(.sa-ekran-siparisler, .sa-ekran-teklifler) .gsearch { display: none; }
+.mainwrap:has(.sa-ekran-siparisler, .sa-ekran-teklifler, .sa-teklif-toplama) .gsearch { display: none; }
 @media (max-width: 767px) {
   .sa-ekran-siparisler .tc-sbaslik-alt { white-space: normal; }
 }

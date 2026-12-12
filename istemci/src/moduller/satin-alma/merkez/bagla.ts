@@ -6,7 +6,7 @@
 import "./styles.css";
 import "./yerlesim.css";
 import { setOnaylayabilir, setRole, type Role } from "./roles.ts";
-import { UNDO, V, init, yenile, setRenderer, setToaster, setUndoUI, undoLast, type Page } from "./store.ts";
+import { MERKEZ_YOLU, UNDO, V, init, yenile, setRenderer, setToaster, setUndoUI, undoLast, type Page } from "./store.ts";
 import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, toast, type BildirimYolu } from "./ui.ts";
 import { onAfterRender, render } from "./views.ts";
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
@@ -130,6 +130,7 @@ function kancalariKur(): void {
 
 export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => void {
   kok.innerHTML = ISKELET;
+  MERKEZ_YOLU.yol = secenek.yol;
   kok.dataset.saMerkez = "1";
   document.getElementById("modal-root")?.remove();
   const pencereKoku = document.createElement("div");
@@ -194,6 +195,11 @@ export function merkezAdresi(acilis: MerkezAcilisi | null): void {
   if (!etkin) return;
   if (acilis) { merkezAc(acilis); return; }
   if (V.page === "request") { icerdenAcilan = null; go(etkin.sayfa); }
+}
+
+// Teklif toplama sayfasından talebin bugünkü adımına (karşılaştırma, sipariş): karar ve sipariş orada kaydedilir.
+export function talepAdiminaGit(talepId: string, bolum: (typeof ACILIS_BOLUMLERI)[number]): void {
+  etkin?.git(`/satin-alma/talepler?talep=${encodeURIComponent(talepId)}&bolum=${bolum}`);
 }
 
 // Ayrıntının "geri" düğmesi: içeriden açıldıysa tarayıcı geçmişinde geri (liste kaydırması ve süzgeci yerinde kalır), değilse listeye.
