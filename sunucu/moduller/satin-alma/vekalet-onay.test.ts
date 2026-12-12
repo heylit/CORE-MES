@@ -110,6 +110,7 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
     await rolluKisi('talep', 'kalite');
     await rolluKisi('vekil', 'planlama_proje');
     await rolluKisi('kendi', 'mudur');
+    await rolluKisi('gecmis', 'planlama_proje');
     const firmaAc = async (ad: string): Promise<number> => {
       const f = tamam<{ firma: { id: number } }>(await istek(c.yonetici!, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci' })).firma;
       tamam<Tedarikci>(await istek(c.satinalma!, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: f.id, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
@@ -282,5 +283,16 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
     const talepOnce = await say('talep');
     await onayda('vekil');
     assert.equal(await say('talep'), talepOnce, 'iptal edilen vekaletin vekili almaz');
+  });
+  test('Onaylar sayacı: aralıktaki vekile gelir; aralığı geçmiş ya da iptal edilmiş vekalette gelmez (null)', async () => {
+    const sayac = async (k: string) => tamam<Record<string, number | null>>(await istek(c[k]!, 'GET', '/satin-alma-menu-sayaclari')).onaylar;
+    await vt().sorgu(
+      `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
+       VALUES ($1, $2, 'satin-alma.onayla', '2020-01-01', '2020-12-31', $1)`, [kisi.mudur, kisi.gecmis]);
+    assert.equal(await sayac('gecmis'), null);
+    const id = await vekaletVer('mudur2', 'gecmis');
+    assert.equal(typeof await sayac('gecmis'), 'number');
+    await vekaletIptal(id);
+    assert.equal(await sayac('gecmis'), null);
   });
 });
