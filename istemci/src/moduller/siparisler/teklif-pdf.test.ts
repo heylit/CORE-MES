@@ -28,21 +28,26 @@ describe('Teklif formu PDF belgesi (4026)', () => {
     const b = teklifBelgesi({ dil: 'tr', icerik: ICERIK, kurum: KURUM, veri: VERI });
     expect(b.baslik).toBe('SATIŞ TEKLİFİ');
     expect(b.altBaslik).toBe('ORN Kurum A.Ş. · ORN Sanayi Sitesi · Tel 0000 · orn@ornek.test');
-    expect(b.bilgiler).toEqual([{ etiket: 'Doküman no', deger: 'ORN-FR-01' }, { etiket: 'Rev. no', deger: '2' }]);
+    expect(b.bilgiler).toEqual([{ etiket: 'Gizlilik derecesi', deger: 'TASNİF DIŞI' }, { etiket: 'Doküman no', deger: 'ORN-FR-01' }, { etiket: 'Rev. no', deger: '2' }]);
+    // 4422: EkoTiger sırası: künye, müşteri, teklifi veren, ödeme, teslimat, giriş, kalemler, açıklama, şartlar.
+    expect(b.bolumler.filter((x) => x.tur === 'baslik').map((x) => x.metin)).toEqual(
+      ['Teklif', 'Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans', 'Açıklama', 'Teklif şartları']);
     expect(b.bolumler).toContainEqual({ tur: 'paragraf', metin: 'Sayın ORN Musteri B yetkilisi, TK-2026-0012 teklifimiz 15.12.2026 tarihine kadar geçerlidir.' });
     const tablo = b.bolumler.find((x) => x.tur === 'tablo');
     if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
-    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Açıklama', 'Miktar', 'Birim', 'Birim fiyat', 'İskontolu', 'Tutar (EUR)']);
-    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'Deneme mil', '1.200', 'adet', '12,50', '11,875', '14.250,00']);
-    expect(tablo.satirlar[1]?.slice(5)).toEqual(['—', '—', '—']);
+    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Açıklama', 'Miktar', 'Birim', 'Birim fiyat', 'İskontolu', 'KDV %', 'Tutar (EUR)', 'Teslim']);
+    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'Deneme mil', '1.200', 'adet', '12,50', '11,875', '%20', '14.250,00', '21 gün']);
+    expect(tablo.satirlar[1]?.slice(5)).toEqual(['—', '—', '%20', '—', '21 gün']);
     expect(tablo.toplamlar).toContainEqual({ etiket: 'İskonto (%5)', deger: '−750,00' });
     expect(tablo.toplamlar).toContainEqual({ etiket: 'KDV (%20)', deger: '2.850,00' });
     expect(tablo.toplamlar?.at(-1)).toEqual({ etiket: 'Genel toplam', deger: '17.100,00 EUR' });
     expect(b.bolumler).toContainEqual({ tur: 'paragraf', metin: '2. Nakliye alıcıya aittir.' });
     // Eski şablonlardaki "Müşteri onayı" imza adı başlığı tekrarlamaz.
-    expect(b.imzalar?.[1]).not.toMatch(/Müşteri onayı/i);
-    expect(b.imzalar?.[0]).toContain('Satış');
-    expect(b.altBilgi).toBe('ORN Kurum · TK-2026-0012 · TK-2026-0012 · Sürüm 3');
+    expect(b.imzalar).toEqual(['Hazırlayan · Satış', 'Onaylayan', 'Müşteri onayı · ORN Musteri B']);
+    expect(b.bolumler).toContainEqual({ tur: 'paragraf', metin: 'ORN Kurum · TK-2026-0012' });
+    expect(b.altBilgi).toBe('TASNİF DIŞI · Bu doküman ORN Kurum A.Ş. tarafından oluşturulmuştur. · TK-2026-0012 · Sürüm 3 · KONTROLSÜZ KOPYA');
+    // Onaylayan, sürümün iskonto onayını veren kişidir.
+    expect(teklifBelgesi({ dil: 'tr', icerik: ICERIK, kurum: KURUM, veri: { ...VERI, onaylayan: 'ORN Kisi A' } }).imzalar?.[1]).toBe('Onaylayan · ORN Kisi A');
     expect(teklifDosyaAdi(VERI)).toBe('Teklif TK-2026-0012 S3');
   });
 
@@ -60,8 +65,8 @@ describe('Teklif formu PDF belgesi (4026)', () => {
     const b = teklifBelgesi({ dil: 'tr', icerik, kurum: KURUM, veri: { ...VERI, iskontoOrani: null } });
     const tablo = b.bolumler.find((x) => x.tur === 'tablo');
     if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
-    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Birim', 'Birim fiyat', 'Tutar (EUR)']);
-    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'adet', '12,50', '14.250,00']);
+    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar (EUR)', 'Teslim']);
+    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'adet', '12,50', '%20', '14.250,00', '21 gün']);
     expect(tablo.toplamlar?.map((t) => t.etiket)).not.toContain('İskonto (%5)');
   });
 

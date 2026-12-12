@@ -114,6 +114,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
         birimFiyat: girilenFiyat(fiyat.get(s.id)), iskontoluFiyat: satisIskontolu(fiyat.get(s.id)?.iskontoluFiyat ?? null, s), tutar: fiyat.get(s.id)?.tutar ?? null,
       })),
       musteri: veri.data.musteri, ilgili,
+      onaylayan: surum.iskontoOnaylayan,
       toplam: {
         araToplam: veri.data.araToplam, iskontoTutari: veri.data.iskontoTutari, kdvHaric: veri.data.kdvHaric,
         kdvOrani: veri.data.kdvOrani, kdvTutari: veri.data.kdvTutari, genelToplam: veri.data.genelToplam,

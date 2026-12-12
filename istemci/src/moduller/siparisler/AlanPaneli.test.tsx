@@ -63,7 +63,7 @@ describe('3794 kâğıt', () => {
     expect(within(k).getByText('Sayın ORN Müşteri Şubesi')).toBeTruthy();
     expect(within(k).queryByRole('columnheader', { name: /Tutar/ })).toBeNull();
     expect(within(k).getByRole('columnheader', { name: 'Birim fiyat' })).toBeTruthy();
-    expect(within(k).queryByText('MÜŞTERİ ONAYI / CUSTOMER CONFIRMATION')).toBeNull();
+    expect(within(k).queryByText('Müşteri onayı')).toBeNull();
     expect(within(k).getByText('ONAY')).toBeTruthy();
     // Toplamlar sürümden gelir; gizlenmeyen genel toplam değişmeden basılır.
     expect(within(k).getByText('12,00 TRY')).toBeTruthy();

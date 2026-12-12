@@ -57,13 +57,15 @@ test('Teklif formu: satış hesabı şablonla formu açar, toplamlar ve kâğıt
   const kagit = pencere.getByRole('article', { name: `Teklif ${t.no}` });
   await expect(kagit.getByText('ORN Vergi Dairesi')).toBeVisible();
   await expect(kagit.getByText('Satış teklifi')).toBeVisible();
-  await expect(kagit.getByText('FİRMA ONAYI / COMPANY CONFIRMATION')).toBeVisible();
-  await expect(kagit.getByText('MÜŞTERİ ONAYI / CUSTOMER CONFIRMATION')).toBeVisible();
+  // 4422: EkoTiger düzeni; üç imza kutusu, gizlilik bandı ve kontrolsüz kopya satırı.
+  await expect(kagit.locator('.tc-tf2-imzalar h2')).toHaveText(['Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
+  await expect(kagit.locator('thead th', { hasText: 'KDV %' })).toBeVisible();
+  await expect(kagit.getByText('KONTROLSÜZ KOPYA')).toBeVisible();
   if (klasor) {
     const boyut = page.viewportSize() ?? { width: 1280, height: 800 };
     await page.setViewportSize({ width: boyut.width, height: 2600 });
     // geniş ekranda bütün kâğıt; dar ekranda onay alanları (kâğıt pencereye sığacak kadar küçülür)
-    await (boyut.width >= 1100 ? kagit : kagit.locator('.tc-tf-imzalar')).screenshot({ path: `${klasor}/3356-g${String(boyut.width)}.png` });
+    await (boyut.width >= 1100 ? kagit : kagit.locator('.tc-tf2-imzalar')).screenshot({ path: `${klasor}/3356-g${String(boyut.width)}.png` });
     await page.setViewportSize(boyut);
   }
   await expect(pencere.getByRole('button', { name: 'Yazdır / PDF' })).toBeEnabled();
