@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BenzerOperasyon, BenzerParca } from '#paylasilan/sozlesme/proses-benzer.ts';
-import { benzerdenOperasyonlar, govdeKur } from './on-rota-taslak.ts';
+import type { OperasyonOnerisi } from '#paylasilan/sozlesme/proses-kural.ts';
+import { benzerdenOperasyonlar, bosOp, govdeKur, onerilerdenOperasyonlar, zatenVar } from './on-rota-taslak.ts';
 
 // Biçim sunucunun cevabından (benzer.test.ts); örnek veri uydurmadır.
 const op = (ek: Partial<BenzerOperasyon> & Pick<BenzerOperasyon, 'opNo'>): BenzerOperasyon => ({
@@ -48,5 +49,46 @@ describe('benzer parçadan operasyonlar (4405 D5)', () => {
 
   it('her satırın ekran kimliği ayrıdır', () => {
     expect(new Set(ops.map((o) => o.k)).size).toBe(ops.length);
+  });
+});
+
+describe('önerilerden operasyonlar (4406 D5)', () => {
+  const oneri = (kuralId: number, sira: number, t: { id: number; kod: string; grup: 'TAL' | 'KAP' | 'ISL' | 'KAL'; varsayilanIstasyonId?: number | null }, tanim = `ORN ${t.kod}`): OperasyonOnerisi => ({
+    kuralId, sira, tanim, neden: 'ORN neden', operasyonTipi: { id: t.id, kod: t.kod, ad: `ORN ${t.kod}`, grup: t.grup, varsayilanIstasyonId: t.varsayilanIstasyonId ?? null },
+  });
+  const satir = (opNo: number, tipId = ''): ReturnType<typeof bosOp> => ({ ...bosOp(opNo), operasyonTipiId: tipId, tanim: `ORN OP ${String(opNo)}` });
+
+  it('sona kural sırasıyla eklenir, OP son+10; süre boş, istasyon yalnız seçeneklerdeki varsayılan; dış tipte istasyon yok; mevcut satırlar değişmez', () => {
+    const mevcut = [satir(10, '1'), satir(25, '2')];
+    const { operasyonlar, sigmayan } = onerilerdenOperasyonlar(mevcut, [
+      oneri(9, 30, { id: 7, kod: 'BM', grup: 'KAP', varsayilanIstasyonId: 3 }),
+      oneri(4, 10, { id: 3, kod: 'DLM', grup: 'TAL', varsayilanIstasyonId: 3 }),
+      oneri(5, 20, { id: 4, kod: 'KLV', grup: 'TAL', varsayilanIstasyonId: 99 }),
+    ], [{ id: 3 }]);
+    expect(sigmayan).toBe(0);
+    expect(operasyonlar.slice(0, 2)).toEqual(mevcut);
+    expect(operasyonlar.slice(2).map((o) => [o.opNo, o.operasyonTipiId, o.tanim, o.sinif, o.istasyonId, o.disTur, o.ayarDk, o.birimDk])).toEqual([
+      ['30', '3', 'ORN DLM', 'freze', '3', '', '', ''],
+      ['40', '4', 'ORN KLV', 'freze', '', '', '', ''],
+      ['50', '7', 'ORN BM', 'dis', '', 'yuzey-kaplama', '', ''],
+    ]);
+    expect(new Set(operasyonlar.map((o) => o.k)).size).toBe(5);
+  });
+
+  it('Risk k3: 58 operasyona 4 öneri -> 2 eklenir, 2 sığmadı; son OP 9990 iken 9999 aşılmaz', () => {
+    const dolu = Array.from({ length: 58 }, (_, i) => satir((i + 1) * 10, '1'));
+    const dort = [1, 2, 3, 4].map((i) => oneri(i, i, { id: 3, kod: 'DLM', grup: 'TAL' }));
+    const r = onerilerdenOperasyonlar(dolu, dort, []);
+    expect([r.operasyonlar.length, r.sigmayan]).toEqual([60, 2]);
+    expect(r.operasyonlar.slice(58).map((o) => o.opNo)).toEqual(['590', '600']);
+    const sinirda = onerilerdenOperasyonlar([satir(9980, '1'), satir(9990, '1')], dort.slice(0, 2), []);
+    expect([sinirda.operasyonlar.length, sinirda.sigmayan]).toEqual([2, 2]);
+    const biri = onerilerdenOperasyonlar([satir(9980, '1')], dort.slice(0, 2), []);
+    expect([biri.operasyonlar.map((o) => o.opNo), biri.sigmayan]).toEqual([['9980', '9990'], 1]);
+  });
+
+  it('zaten var: formdaki (kaydedilmemiş dahil) aynı tip', () => {
+    expect(zatenVar([satir(10, '3')], oneri(1, 1, { id: 3, kod: 'DLM', grup: 'TAL' }))).toBe(true);
+    expect(zatenVar([satir(10, '4'), satir(20)], oneri(1, 1, { id: 3, kod: 'DLM', grup: 'TAL' }))).toBe(false);
   });
 });

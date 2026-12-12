@@ -13,7 +13,9 @@ export const anahtarlar = {
   // Benzer parçalar (4405): kartın modeline göre; analiz ve rota değiştikçe sunucu yeniden hesaplar.
   benzerParcalar: (malzemeNo: number) => ['proses', 'benzer-parcalar', malzemeNo] as const,
   // Operasyon kuralları (4406): kural yazılınca öneriler de bu önekle tazelenir.
+  // Öneri kural anahtarının altında: kural yazılınca öneriler de tazelenir (4406).
   operasyonKurallari: () => ['proses', 'operasyon-kurallari'] as const,
+  operasyonOnerileri: (sorgu: string) => ['proses', 'operasyon-kurallari', 'oneri', sorgu] as const,
   sop: (malzemeNo: number) => ['proses', 'sop', malzemeNo] as const,
   pfmea: (malzemeNo: number) => ['proses', 'pfmea', malzemeNo] as const,
   // Yayınlanmış revizyon değişmez: yazmalar bu anahtarı tazelemez.

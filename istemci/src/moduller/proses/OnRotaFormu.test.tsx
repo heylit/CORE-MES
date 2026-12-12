@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
+import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
@@ -46,9 +47,22 @@ const BENZER: BenzerParcalarCevabi = {
   }],
 };
 
+// 4406: kural önerisi; biçim sunucu cevabından (oneri.test.ts).
+const ONERI: OperasyonOnerileriCevabi = {
+  sekil: 'model-yok', kuralSayisi: 2, degerlendirilmeyen: 1,
+  oneriler: [
+    { kuralId: 1, sira: 10, tanim: 'CNC torna', neden: 'Şartname notunda "ORN"', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 } },
+    { kuralId: 2, sira: 20, tanim: 'ORN sertleştirme', neden: 'Sertifika gereksinimi: FAI (AS9102)', operasyonTipi: { id: 4, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL', varsayilanIstasyonId: 1 } },
+  ],
+};
+
+const istenen: string[] = [];
 function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
-  vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+  istenen.length = 0;
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
+    istenen.push(`${istek?.method ?? 'GET'} ${yol}`);
+    if (yol.startsWith('/proses/operasyon-onerileri')) return new Response(JSON.stringify(ONERI), { status: 200 });
     if (yol === '/proses/on-rota-secenekleri') return new Response(JSON.stringify(SECENEKLER), { status: 200 });
     if (yol === '/proses/benzer-parcalar?malzemeNo=7') return new Response(JSON.stringify(BENZER), { status: 200 });
     return new Response(JSON.stringify({ kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' }), { status: 404 });
@@ -134,5 +148,39 @@ describe('Ön rota formu: benzer parçadan başla (4405)', () => {
     expect((within(op20).getByRole('combobox', { name: 'Yer' }) as HTMLSelectElement).value).toBe('dis');
     expect(screen.queryByDisplayValue('ORN eski torna')).toBeNull();
     expect(screen.getByText('ORN-PRC-11 rotasından 2 operasyon alındı; süreleri girip kaydedin.')).toBeTruthy();
+  });
+});
+
+describe('Ön rota formu: kurallardan öner (4406)', () => {
+  it('kartsız yeni formda boş ilk satır önerilerle yer değiştirir; istasyon tipten gelir, istek yalnız okuma', async () => {
+    cizdir();
+    await op();
+    fireEvent.click(screen.getByRole('button', { name: 'Kurallardan öner' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Önerilen operasyonlar · yeni parça' }));
+    await p.findByText('Sertifika gereksinimi: FAI (AS9102)');
+    expect(p.queryAllByText('Zaten var')).toHaveLength(0);
+    fireEvent.click(p.getByRole('button', { name: '2 operasyonu ekle' }));
+    const op20 = await screen.findByRole('group', { name: 'OP 20' });
+    expect(within(await op()).getByDisplayValue('CNC torna')).toBeTruthy();
+    expect(await istasyon()).toBe('1');
+    expect(within(op20).getByDisplayValue('ORN sertleştirme')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'OP 30' })).toBeNull();
+    expect(screen.getByText('2 operasyon eklendi. Süreleri girip kaydedin.')).toBeTruthy();
+    expect(istenen.filter((x) => x.includes('operasyon-onerileri'))).toEqual(['GET /proses/operasyon-onerileri']);
+    expect(istenen.every((x) => x.startsWith('GET '))).toBe(true);
+  });
+
+  it('kartlı formda var olan tip "Zaten var" ve seçili gelmez; yalnız seçilen sona eklenir, sorgu kartı taşır', async () => {
+    cizdir(ON_ROTA);
+    await op();
+    fireEvent.click(screen.getByRole('button', { name: 'Kurallardan öner' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Önerilen operasyonlar · ORN-PRC-1001' }));
+    await p.findByText('Zaten var');
+    expect((p.getByRole('checkbox', { name: 'TRN · CNC torna ekle' }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(p.getByRole('button', { name: '1 operasyonu ekle' }));
+    const op20 = await screen.findByRole('group', { name: 'OP 20' });
+    expect(within(await op()).getByDisplayValue('ORN eski torna')).toBeTruthy();
+    expect(within(op20).getByDisplayValue('ORN sertleştirme')).toBeTruthy();
+    expect(istenen).toContain('GET /proses/operasyon-onerileri?malzemeNo=7');
   });
 });
