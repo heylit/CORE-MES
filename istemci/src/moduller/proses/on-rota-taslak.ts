@@ -159,3 +159,18 @@ export function onerilerdenOperasyonlar(
   }
   return { operasyonlar: [...liste, ...eklenen], sigmayan: secilen.length - eklenen.length };
 }
+
+// Süre önerisi (4407): seçilen öneri alana yazılır ve önerilen değer satırda saklanır (sonra elle değişse de kalır, kayıtla gider).
+export interface SureUygulamasi { k: string; alan: 'ayar' | 'birim'; dk: number }
+export function sureleriUygula(liste: readonly OpSatiri[], secilen: readonly SureUygulamasi[]): OpSatiri[] {
+  return liste.map((o) => secilen.filter((u) => u.k === o.k).reduce<OpSatiri>((y, u) => (u.alan === 'ayar'
+    ? { ...y, ayarDk: ondalik(String(u.dk)), onerilenAyarDk: u.dk }
+    : { ...y, birimDk: ondalik(String(u.dk)), onerilenBirimDk: u.dk }), o));
+}
+export const sureBildirimi = (secilen: readonly SureUygulamasi[]): string =>
+  `${String(new Set(secilen.map((u) => u.k)).size)} operasyonda ${String(secilen.length)} süre uygulandı; kaydetmeden yazılmaz.`;
+// Aktarım önizlemesinde "benzer ölçüm" işareti (4407 Risk 3): süresi öneriden uygulanıp elle değişmemiş operasyonlar. Önerilen değer istemci
+// beyanıdır; işaret yalnız bilgi verir, onayı değiştirmez.
+export const benzerOlcumluOplar = (r: Pick<OnRota, 'operasyonlar'>): number[] => r.operasyonlar.filter((o) =>
+  (o.onerilenAyarDk !== null && o.ayarDk !== null && Number(o.ayarDk) === Number(o.onerilenAyarDk))
+  || (o.onerilenBirimDk !== null && o.birimDk !== null && Number(o.birimDk) === Number(o.onerilenBirimDk))).map((o) => o.opNo);

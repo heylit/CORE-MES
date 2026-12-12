@@ -64,6 +64,10 @@ function sunucuKur(ayrinti: OnRotaCevabi = AYRINTI, aktarim: typeof AKTARIM = AK
       return json(200, yol.endsWith('/aktar') ? { id: 10, surum: 4, revizyonId: 50, rotaId: 5 } : { id: 10, surum: 3 });
     }
     if (yol === '/proses/on-rotalar/10/aktarim') return json(200, aktarim);
+    if (yol.startsWith('/proses/sure-onerileri')) {
+      return json(200, { benzer: 'tamam', adaySayisi: 1, tahmin: null, satirlar: [{ sira: 0, operasyonTipiId: 1, neden: null, ayar: null,
+        birim: { dk: 7.5, olcumAdedi: 4, azOlcum: false, kaynaklar: [{ malzeme: { id: 9, kod: 'ORN-P-009', ad: null }, benzerlik: 0.88, opNo: 10, olcumDk: 7.5, olcumAdedi: 4 }] } }] });
+    }
     if (yol === '/proses/on-rotalar/10/maddeler') return json(200, { id: 10, surum: ayrinti.onRota.surum, durum: ayrinti.onRota.durum, maddeler: [] });
     if (yol === '/proses/on-rotalar') return json(200, liste);
     if (yol === '/proses/on-rota-secenekleri') return json(200, { istasyonlar: [{ id: 1, kod: 'ORN-TRN', ad: 'Torna' }], makineler: [{ id: 3, kod: 'ORN-T1', ad: 'ORN T1', istasyonId: 1 }], operasyonTipleri: [] });
@@ -139,6 +143,40 @@ describe('Ön rota sayfası (3958)', () => {
     expect(within(adimlar).getByText('ORN-P-009 × 2')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Rotaya aktar' }));
     await vi.waitFor(() => { expect(govdeler).toEqual([{ yol: '/proses/on-rotalar/10/aktar', govde: { surum: 3 } }]); });
+  });
+
+  it('4407 Risk 3: süresi benzer ölçümden uygulanmış operasyon aktarım önizlemesinde işaretli; elle değişen işaretlenmez', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const [o10, o30] = ONAYLI.onRota.operasyonlar;
+    sunucuKur({ onRota: { ...ONAYLI.onRota, operasyonlar: [{ ...o10!, onerilenBirimDk: '8.00', onerilenAyarDk: '25.00' }, o30!] } });
+    cizdir('/proses/on-rota?id=10');
+    fireEvent.click(within(await screen.findByRole('region', { name: 'ORN gövde ön rotası' })).getByRole('button', { name: 'Rotaya aktar' }));
+    const pencere = await screen.findByRole('dialog', { name: 'ORN gövde · rotaya aktar' });
+    await within(pencere).findByRole('table', { name: 'Açılacak rota adımları' });
+    expect(within(pencere).getByText('Benzer ölçüm')).toBeTruthy();
+    expect(within(pencere).getByText('Ön rotada OP 10 süresi benzer parçaların ölçümünden uygulandı; rota onayında gözden geçirin.')).toBeTruthy();
+    cleanup();
+    sunucuKur(ONAYLI);
+    cizdir('/proses/on-rota?id=10');
+    fireEvent.click(within(await screen.findByRole('region', { name: 'ORN gövde ön rotası' })).getByRole('button', { name: 'Rotaya aktar' }));
+    const p2 = await screen.findByRole('dialog', { name: 'ORN gövde · rotaya aktar' });
+    await within(p2).findByRole('table', { name: 'Açılacak rota adımları' });
+    expect(within(p2).queryByText('Benzer ölçüm')).toBeNull();
+  });
+
+  it('4407 T3: aktarılmış kartlı ön rotada süre önerisi yalnız görüntülenir; Uygula yok', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const aktarilmis = { onRotalar: [{ ...LISTE.onRotalar[0]!, durum: 'aktarildi' as const }, LISTE.onRotalar[1]!] };
+    const [o10, o30] = AYRINTI.onRota.operasyonlar;
+    sunucuKur({ onRota: { ...AYRINTI.onRota, durum: 'aktarildi', malzeme: { id: 5, kod: 'ORN-P-005', ad: null },
+      operasyonlar: [{ ...o10!, operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' } }, o30!] } }, AKTARIM, aktarilmis);
+    cizdir('/proses/on-rota?id=10');
+    fireEvent.click(within(await screen.findByRole('region', { name: 'ORN gövde ön rotası' })).getByRole('button', { name: 'Süre önerisi' }));
+    const p = await screen.findByRole('dialog', { name: 'Süre önerisi · ORN-P-005' });
+    await within(p).findByText('Parça toplamı');
+    expect(within(p).getByText('Ön rota rotaya aktarıldı; süreler yalnız görüntülenir.')).toBeTruthy();
+    expect((within(p).getByRole('checkbox', { name: 'OP 10 birim 7,5 dk uygula' }) as HTMLInputElement).disabled).toBe(true);
+    expect(within(p).queryByRole('button', { name: /uygula/ })).toBeNull();
   });
 
   it('taslak ön rotada aktarım düğmesi yok', async () => {
