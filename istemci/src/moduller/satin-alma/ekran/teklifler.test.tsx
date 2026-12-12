@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
 import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
+import { tekliflerSecimi } from '../merkez/teklif-listesi.ts';
 import { Teklifler } from './Teklifler.tsx';
 
 // 4418 madde 2-4, 7: Teklifler listesi talep başına tek satır, fiyatsız; Durum seçimi sayılı; satıra basınca talebin teklif adımı.
@@ -35,6 +36,7 @@ beforeEach(() => {
   S.suppliers = { f1: { id: 'f1', name: 'ORN Bir' } as Supplier, f2: { id: 'f2', name: 'ORN İki' } as Supplier };
   S.settings = { ...DEFAULT_SETTINGS };
   V.status = 'all'; V.view = 'list';
+  tekliflerSecimi.durum = 'acik'; tekliflerSecimi.ara = '';
   bump();
 });
 afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); });
@@ -108,5 +110,16 @@ describe('Teklifler (4418)', () => {
     S.requests = { c: talep({ id: 'c', status: 'cancelled', rfqs: [{ supplierId: 'f1', sentAt: gun(-9), dueDate: gun(-8) }] }) }; bump();
     ciz();
     expect(screen.getByText('Bu süzgece uyan talep yok.')).toBeTruthy();
+  });
+
+  it('Test bakışı 4: talebe gidip dönünce (liste yeniden kurulur) seçili Durum ve arama korunur', () => {
+    const { unmount } = ciz();
+    fireEvent.change(durumSecimi(), { target: { value: 'hepsi' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ST-ORN-C' } });
+    unmount();
+    ciz();
+    expect(durumSecimi().value).toBe('hepsi');
+    expect((screen.getByRole('searchbox', { name: 'Tekliflerde ara' }) as HTMLInputElement).value).toBe('ST-ORN-C');
+    expect(satirlar()).toHaveLength(1);
   });
 });

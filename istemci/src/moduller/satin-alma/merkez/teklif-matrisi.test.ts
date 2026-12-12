@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import type { PurchaseRequest, Quote } from './tipler.ts';
+// Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import './store.ts';
+import { teklifMatrisi, toplamaAsamasi } from './teklif-matrisi.ts';
+
+// 4418 D4: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması.
+const teklif = (id: string, firma: string, fiyatlar: Record<string, number>, ek: Partial<Quote> = {}): Quote => ({
+  id, supplierId: firma, supplierName: firma, date: '2026-12-05', validUntil: '', currency: 'TRY', fxRate: null,
+  prices: fiyatlar, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: '', deliveryIncluded: true,
+  leadDays: 10, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: '', ...ek,
+});
+const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
+  id: 't1', no: 'ST-ORN-1', title: 'ORN', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'eval',
+  items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 1, unit: 'kg' }],
+  rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
+} as PurchaseRequest);
+
+describe('teklifMatrisi (4418 D4)', () => {
+  it('en iyi fiyat TL karşılığıyla; tek teklifli kalemde en iyi yok; teklif vermeyen firma boş hücre', () => {
+    const r = talep({ quotes: [teklif('q1', 'f1', { k1: 100, k2: 5 }), teklif('q2', 'f2', { k1: 3 }, { currency: 'EUR', fxRate: 40 })] });
+    const m = teklifMatrisi(r, ['f1', 'f2', 'f3'], true);
+    expect(m[0]!.hucreler['f1']).toMatchObject({ fiyat: 100, enIyi: true });
+    expect(m[0]!.hucreler['f2']).toMatchObject({ fiyat: 3, paraBirimi: 'EUR', enIyi: false });
+    expect(m[1]!.hucreler['f1']).toMatchObject({ fiyat: 5, enIyi: false });
+    expect(m[1]!.hucreler['f2']!.fiyat).toBeNull();
+    expect(m[0]!.hucreler['f3']).toMatchObject({ teklif: null, fiyat: null });
+  });
+
+  it('seçim: tek teklifli kararda o teklifin hücreleri, kalem bazlı kararda kalemin teklifi', () => {
+    const q = [teklif('q1', 'f1', { k1: 1, k2: 1 }), teklif('q2', 'f2', { k1: 2, k2: 2 })];
+    const tek = teklifMatrisi(talep({ quotes: q, award: { mode: 'single', quoteId: 'q2', reason: '', by: '', decidedAt: '' } }), ['f1', 'f2'], true);
+    expect(tek.map((k) => [k.hucreler['f1']!.secili, k.hucreler['f2']!.secili])).toEqual([[false, true], [false, true]]);
+    const bol = teklifMatrisi(talep({ quotes: q, award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '' } }), ['f1', 'f2'], true);
+    expect(bol.map((k) => [k.hucreler['f1']!.secili, k.hucreler['f2']!.secili])).toEqual([[true, false], [false, true]]);
+  });
+
+  it('fiyat görmeyende fiyat ve en iyi boş; teklif varlığı ve termin görünür; siparişten doğan teklif yok sayılır', () => {
+    const r = talep({ quotes: [teklif('q1', 'f1', { k1: 100 }), teklif('q2', 'f2', { k1: 90 }), teklif('qs', 'f3', { k1: 1 }, { source: 'siparis' })] });
+    const m = teklifMatrisi(r, ['f1', 'f2', 'f3'], false);
+    expect(m[0]!.hucreler['f1']).toMatchObject({ fiyat: null, enIyi: false, terminGun: 10 });
+    expect(m[0]!.hucreler['f1']!.teklif?.id).toBe('q1');
+    expect(m[0]!.hucreler['f3']!.teklif).toBeNull();
+  });
+
+  it('aşama: istek yok 0, istek ya da teklif var 2, değerlendirme 3, onayda 4, onaylı 5, sipariş 6', () => {
+    expect(toplamaAsamasi(talep({ status: 'draft' }), false)).toBe(0);
+    expect(toplamaAsamasi(talep({ status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: '', dueDate: '' }] }), false)).toBe(2);
+    expect(toplamaAsamasi(talep({ status: 'eval' }), false)).toBe(3);
+    expect(toplamaAsamasi(talep({ status: 'approval' }), false)).toBe(4);
+    expect(toplamaAsamasi(talep({ status: 'approval' }), true)).toBe(5);
+    expect(toplamaAsamasi(talep({ status: 'ordered' }), false)).toBe(6);
+  });
+});

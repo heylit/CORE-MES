@@ -1,0 +1,78 @@
+import type { Page } from '@playwright/test';
+import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
+import { AYARLAR, TALEPLER, TALEPLER_FIYATSIZ, TEDARIKCILER } from './satin-alma-teklifler-4418.veri.ts';
+
+// 4418: Teklifler listesi ve teklif toplama sayfası 360, 768 ve 1280'de; geri dönüş, onaycı ve fiyat görmeyen hesap.
+// Açılış cevabı sentetiktir (ORN-) ve sözleşmeye karşı doğrulanır; yazma uçları çağrılmaz.
+const acilis = (talepler: Record<string, unknown>[]) => acilisCevabi.parse({
+  kullanici: { id: 2, ad: 'Örnek Kullanıcı' }, talepler, tedarikciler: TEDARIKCILER, firmaKartlari: [], katalog: [], ayarlar: AYARLAR,
+});
+const TALEP = '00000000-0000-4000-8000-000000441801';
+
+async function teklifleriAc(page: Page, ac: (yol: string) => Promise<void>, talepler = TALEPLER, yol = '/satin-alma/teklifler'): Promise<void> {
+  await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis(talepler) }));
+  await ac(yol);
+}
+const tasmaYok = async (page: Page) => {
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  // Kabuğun üst çubuk başlığı geri düğmesi görünürken dar ekranda kısalır; bu sayfanın değil kabuğun yerleşimidir.
+  expect((await kesilenBasliklar(page)).filter((b) => b !== 'Satın Alma')).toEqual([]);
+};
+
+test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+
+  test('liste talep başına tek satır; satırdan teklif toplamaya, "Tekliflere dön" ile seçili Durum ve aramayla listeye; taşma yok', async ({ page, ac }) => {
+    await teklifleriAc(page, ac);
+    await expect(page.getByRole('heading', { name: 'Teklifler', exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('ST-ORN-0201', { exact: true }).first()).toBeVisible();
+    await tasmaYok(page);
+
+    await page.getByRole('combobox', { name: 'Durum' }).selectOption('hepsi');
+    await page.getByRole('searchbox', { name: 'Tekliflerde ara' }).fill('ORN');
+    await page.getByText('ST-ORN-0201', { exact: true }).first().click();
+    await expect(page.getByRole('list', { name: 'Teklif toplama aşaması' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tedarikçiler' }).getByRole('article', { name: 'ORN Takım Sanayi' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Kalem ve tedarikçi teklifleri' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Yeni teklif' }).first()).toBeVisible();
+    await tasmaYok(page);
+
+    await page.getByRole('button', { name: 'Tekliflere dön' }).click();
+    await expect(page.getByRole('heading', { name: 'Teklifler', exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Durum' })).toHaveValue('hepsi');
+    await expect(page.getByRole('searchbox', { name: 'Tekliflerde ara' })).toHaveValue('ORN');
+  });
+
+  test('adresle bilinmeyen talep: "Talep bulunamadı" ve geri düğmesi', async ({ page, ac }) => {
+    await teklifleriAc(page, ac, TALEPLER, '/satin-alma/teklifler?talep=00000000-0000-4000-8000-000000449999');
+    await expect(page.getByRole('heading', { name: 'Talep bulunamadı' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Tekliflere dön' })).toBeVisible();
+  });
+});
+
+test.describe('4418 Teklifler: fiyat görmeyen ve onaycı', () => {
+  test.describe('planlama (satın alma okur, fiyat görmez)', () => {
+    test.use({ hesap: 'ornek.planlama' });
+    test('teklif toplamada fiyat ve yazma düğmesi yok; firma cevabı görünür', async ({ page, ac }) => {
+      await teklifleriAc(page, ac, TALEPLER_FIYATSIZ, `/satin-alma/teklifler?talep=${TALEP}`);
+      const tablo = page.getByRole('table', { name: 'Kalem ve tedarikçi teklifleri' });
+      await expect(tablo).toBeVisible({ timeout: 15_000 });
+      await expect(tablo.getByText('Teklif verdi').first()).toBeVisible();
+      await expect(tablo.getByText(/₺/)).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Yeni teklif' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Tedarikçi ekle' })).toHaveCount(0);
+      await tasmaYok(page);
+    });
+  });
+
+  test.describe('onaycı (müdür)', () => {
+    test.use({ hesap: 'ornek.mudur' });
+    test('Teklifler ortak ekranla açılır', async ({ page, ac }) => {
+      await teklifleriAc(page, ac);
+      await expect(page.getByRole('heading', { name: 'Teklifler', exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText('ST-ORN-0201', { exact: true }).first()).toBeVisible();
+      await tasmaYok(page);
+    });
+  });
+});
