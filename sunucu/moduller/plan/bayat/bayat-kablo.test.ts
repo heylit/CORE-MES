@@ -50,4 +50,21 @@ describe('plan (gerçek PostgreSQL): S7 bağları kablolamadan', () => {
     await vt().tx((db) => fasonDonusuKaydet(db, durum().yoneticiId, e, f1!, 10, 0));
     assert.equal((await say('fason-donusu', e))?.n, 1, 'dönüş işaretler');
   });
+
+  // 4410: gidiş düzeltmesi kendi olayıyla gelir (fason hareketi olayı değil); canlıdaki emri dönüşle aynı nedenle işaretler, kaynak ters satırdır.
+  test('BK-K3: fason gidişi düzeltme bağı: gerçek düzeltme canlıdaki emri işaretler; iş emri durumu değişmez', async () => {
+    const firma = (await tamam<{ firma: { id: number } }>(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme fasoncu 4410', tur: 'tedarikci', fason: true })).firma.id;
+    const fasonAdim = yeniAdim({ ad: 'Deneme kaplama', kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 2 });
+    const [f1, m1] = await isEmirleriAc([fasonAdim, yeniAdim()]);
+    await canliyaAl();
+    const e = await emriOf(m1!);
+    const gidis = await tamam<{ hareketId: number }>(c.yonetici, 'POST', `/adimli-emirler/${e}/is-emirleri/${f1}/fason-gidis`, { adet: 10 });
+    const durum = () => vt().tx((db) => db.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [f1]));
+    const once = await durum();
+    const ters = await tamam<{ tersHareketId: number }>(c.yonetici, 'POST', `/adimli-emirler/${e}/is-emirleri/${f1}/fason-gidis/${gidis.hareketId}/duzelt`, { dogruAdet: 7, gerekce: 'Fazla yazıldı' });
+    const isaret = await vt().tx((db) => db.tek<{ kaynak: number | null }>(
+      "SELECT kaynak_id AS kaynak FROM plan_bayat_olayi WHERE neden = 'fason-donusu' AND uretim_emri_id = $1", [e]));
+    assert.equal(isaret?.kaynak, ters.tersHareketId, 'düzeltme işaretler');
+    assert.deepEqual(await durum(), once);
+  });
 });

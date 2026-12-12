@@ -16,8 +16,11 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { FASON_TERS_HEDEF_FIRMA, FASON_TERS_LOT_YOK } from '../stok/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, testAcilisKontrolModeli, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
+import { adimDurumu } from './adim-durumu.ts';
 import { FASON_TERS_YETKI, KALEM_CIKMIS_UYARISI } from './fason-gidis-duzelt.ts';
-import { FASON_TERS_FAZLA_DEGIL, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonTersAsimi } from './kurallar.ts';
+import { FASON_TERS_DIS_ISLEM, FASON_TERS_FAZLA_DEGIL, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonTersAsimi } from './kurallar.ts';
+import * as s from './sorgular.ts';
+import { fasondaKalanlar } from './sorgular/arsiv/sorgular.ts';
 
 // Parça istasyondan firmanın Yolda konumuna giden (eski kontrol modelli) emir: gidişin stok taşıması istasyon > Yolda'dır.
 testAcilisKontrolModeli('eski');
@@ -110,12 +113,13 @@ describe('fason gidiş düzeltmesi (gerçek PostgreSQL)', () => {
   });
 
   // Önceki adımda 9 adet sayılmış ve istasyona girmiş, fason adımı bekleyen emir.
-  async function fasonluEmir(firmaId: number): Promise<{ id: number; fasonIsEmriId: number; istasyon: number }> {
+  async function fasonluEmir(firmaId: number, kaynakta = false): Promise<{ id: number; fasonIsEmriId: number; istasyon: number }> {
     const m1 = await makineKur();
     const m3 = await makineKur();
+    const fasonAdim = kaynakta ? { ...adim(2, { tur: 'fason', id: firmaId }), kontrolTuru: 'kaynakta' as const, muayeneSuresiSaat: 1 } : adim(2, { tur: 'fason', id: firmaId });
     const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
       projeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
-      isEmirleri: [adim(1, { tur: 'makine', id: m1.makineId }), adim(2, { tur: 'fason', id: firmaId }), adim(3, { tur: 'makine', id: m3.makineId })],
+      isEmirleri: [adim(1, { tur: 'makine', id: m1.makineId }), fasonAdim, adim(3, { tur: 'makine', id: m3.makineId })],
     }));
     await terminal(id, 'baslat');
     await terminal(id, 'sayim', { tur: 'saglam', adet: 9 });
@@ -155,7 +159,7 @@ describe('fason gidiş düzeltmesi (gerçek PostgreSQL)', () => {
     // Fason gidişi ve stok geri alma yetkisi olan, eksi onayı olmayan rol (yerleşik rollerde bu birleşim yok).
     const dar = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gd_duzeltici', 'Deneme düzeltici') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT $1, unnest(ARRAY['uretim-emirleri.fason', 'stok.geri-al', 'sayfa.uretim-emirleri'])", [dar]);
-    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['mudur', 'mudur'], ['duzeltici', 'gd_duzeltici']] as const) await kisiEkle(ad, rol);
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['mudur', 'mudur'], ['duzeltici', 'gd_duzeltici'], ['kalite', 'kalite']] as const) await kisiEkle(ad, rol);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('GD-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('GD-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     urunNo = (await ortam.sahip.tek<{ no: number }>(
@@ -338,6 +342,77 @@ describe('fason gidiş düzeltmesi (gerçek PostgreSQL)', () => {
       `SELECT COALESCE(sum(adet) FILTER (WHERE yon = 'gidis'), 0)::int AS giden, COALESCE(sum(adet + COALESCE(hurda_adet, 0)) FILTER (WHERE yon = 'donus'), 0)::int AS donen
          FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1`, [e2.fasonIsEmriId]);
     assert.ok(sayac2!.giden - sayac2!.donen >= 0, JSON.stringify(sayac2));
+  });
+
+  test('okuyucular net adedi verir: Dış operasyonlar, emir ayrıntısı, akış geçmişi, arşiv açığı, üst kayıt fasonda, adım durumu', async () => {
+    const firmaId = await firmaKur(false);
+    const e = await fasonluEmir(firmaId);
+    const gidis = await gonder(e, 6);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, 'donus', 1, 0, $2, now())", [e.fasonIsEmriId, yoneticiId]);
+    assert.equal((await duzelt('mudur', e, gidis, { dogruAdet: 4 })).durum, 200);
+    const okuyucular = async () => {
+      const isler = (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?isEmriId=${String(e.fasonIsEmriId)}`)).govde.isler[0]?.gonderilen ?? null;
+      const ayrinti = (await istek<{ emir: { isEmirleri: { id: number; fason?: { gonderilen: number } | null }[] } }>('mudur', 'GET', `/adimli-emirler/${String(e.id)}`))
+        .govde.emir.isEmirleri.find((i) => i.id === e.fasonIsEmriId)?.fason?.gonderilen ?? null;
+      return o().vt.tx(async (db) => ({
+        isler, ayrinti,
+        gecmis: (await s.fasonGecmisiGetir(db, { firmaId, malzemeNo: null, sonGun: null })).find((x) => x.isEmriId === e.fasonIsEmriId)?.adet ?? null,
+        arsiv: (await fasondaKalanlar(db, e.id)).find((x) => x.isEmriId === e.fasonIsEmriId)?.adet ?? 0,
+        ustFasonda: (await s.malzemelerinAcikEmirleriGetir(db, [urunNo])).find((x) => x.id === e.id)?.fasonda ?? null,
+        // Adım durumunun "fasonda" girdisi (adim-durumu.ts): gidiş eksi dönüş; çalışan adımda statü "üretimde" öne geçtiği için girdi ölçülür.
+        adimFasonda: (await s.akisFasonGetir(db, e.id)).filter((h) => h.isEmriId === e.fasonIsEmriId).reduce((n, h) => n + (h.yon === 'gidis' ? h.adet : -h.adet), 0),
+        adim: (await adimDurumu(db, e.id)).adimlar.some((i) => i.isEmriId === e.fasonIsEmriId),
+      }));
+    };
+    assert.deepEqual(await okuyucular(), { isler: 4, ayrinti: 4, gecmis: 4, arsiv: 3, ustFasonda: true, adimFasonda: 3, adim: true });
+    assert.equal((await duzelt('mudur', e, gidis, { dogruAdet: 1 })).durum, 200);
+    assert.deepEqual(await okuyucular(), { isler: 1, ayrinti: 1, gecmis: 1, arsiv: 0, ustFasonda: false, adimFasonda: 0, adim: true });
+  });
+
+  test('dış işlem emri gidişi buradan düzeltilmez (409, yazma yok)', async () => {
+    const firmaId = await firmaKur(false);
+    const e = await fasonluEmir(firmaId);
+    const die = (await o().sahip.tek<{ id: number }>(`INSERT INTO uretim_emirleri_dis_islem_emri (no, parti_id, acilis, olusturan_kisi_id, malzeme_no, adet, operasyon_tipi_id)
+       VALUES ('DIE-GD-1', 1, 'elle', $1, $2, 5, $3) RETURNING id`, [yoneticiId, urunNo, tipId]))!.id;
+    const gidis = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emirleri_fason_hareketi (die_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 5, $2, now()) RETURNING id", [die, yoneticiId]))!.id;
+    const r = await duzelt('mudur', e, gidis, { dogruAdet: 2 });
+    assert.deepEqual([r.durum, r.govde.mesaj], [409, FASON_TERS_DIS_ISLEM]);
+    assert.equal(await tersSayisi(gidis), 0);
+  });
+
+  test('tamamı düzeltilince kaynağında muayene görevi "parça gitmedi" notuyla tazelenir; iş emri ve muayene adımının durumu değişmez', async () => {
+    const firmaId = await firmaKur(false);
+    const e = await fasonluEmir(firmaId, true);
+    const gidis = await gonder(e, 6);
+    const gorev = () => o().sahip.sorgu<{ metin: string; yapildi: string | null }>(
+      "SELECT metin, yapildi::text FROM bildirim_kaydi WHERE tur = 'uretim-emirleri.kaynakta-muayene-bekliyor' AND kisi_id = $1 ORDER BY id", [kullanicilar.get('kalite')!.id]);
+    assert.equal((await gorev()).length, 1, 'gidiş muayene görevi açar');
+    const durumlar = () => o().sahip.sorgu<{ id: number; durum: string }>('SELECT id, durum FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id]);
+    const once = await durumlar();
+    assert.equal((await duzelt('mudur', e, gidis, { dogruAdet: 2 })).durum, 200);
+    assert.match((await gorev())[0]!.metin, /6 adet firmaya gitti/, 'kısmi düzeltmede görev değişmez');
+    assert.equal((await duzelt('mudur', e, gidis, { dogruAdet: 0 })).durum, 200);
+    const son = await gorev();
+    assert.deepEqual([son.length, son[0]!.metin, son[0]!.yapildi], [1, 'Parça gitmedi: gidiş düzeltildi, firmada bu adımın parçası yok.', null]);
+    assert.deepEqual(await durumlar(), once, 'adım durumları değişmez');
+  });
+
+  test('Risk k2: düzeltme ve depo çıkışı aynı anda: firmadaki parça net adede eşit, çıkmış kalemin adedi değişmez', async () => {
+    const firmaId = await firmaKur(false);
+    const e = await fasonluEmir(firmaId);
+    const gidis = await gonder(e, 6);
+    const k = (await kalem(gidis))!;
+    assert.equal(k.isId, null);
+    const [ters, cikis] = await Promise.all([duzelt('mudur', e, gidis, { dogruAdet: 2 }), istek<{ mesaj?: string }>('mudur', 'POST', `/stok/depo-sevk/${String(k.id)}/cikis`)]);
+    assert.equal(ters.durum, 200, JSON.stringify(ters.govde));
+    assert.ok(cikis.durum < 500, JSON.stringify(cikis.govde));
+    assert.equal(await net(e.fasonIsEmriId), 2);
+    assert.equal(await bakiye(yld(firmaId), e.id) + await bakiye(fsn(firmaId), e.id), 2, 'firmada net adet kalır');
+    assert.equal(await bakiye(e.istasyon, e.id), 7);
+    const sonra = await o().sahip.tek<{ adet: string; depo: boolean }>('SELECT adet::int::text AS adet, depo_zamani IS NOT NULL AS depo FROM sevkiyat_bekleyen WHERE id = $1', [k.id]);
+    if (cikis.durum === 200 && ters.govde.uyarilar.includes(KALEM_CIKMIS_UYARISI)) assert.deepEqual(sonra, { adet: '6', depo: true }, 'önce çıktı: kalem eski adette');
+    else assert.equal(sonra?.adet, '2', 'önce düzeltildi: kalem net adette');
   });
 
   test('tekrar: aynı istek kimliği ikinci kez ters yazmaz; ters olay fason hareketi olayını çağırmaz (yeni kalem yok)', async () => {
