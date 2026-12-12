@@ -218,6 +218,8 @@ describe('Heidenhain (LSV2) okuma turu (gerçek PostgreSQL)', () => {
     const h = p.tezgahlar.find((x) => x.cihazAdi === 'ORN-H01');
     assert.equal(h?.okundu, once);
     assert.equal(h?.program, 'TNC:/ORN/P200.h');
+    const bosluk = await vt().sorgu("SELECT 1 FROM tezgah_ornek WHERE cihaz_adi = 'ORN-H01' AND durum = 'baglanti-yok'");
+    assert.equal(bosluk.length, 0, '4400 Test: eşiği geçmiş Heidenhain makinesine MTConnect turu boşluk yazmaz');
     assert.equal(p.tezgahlar.find((x) => x.cihazAdi === 'ORN-T01')?.kaynak, 'mtconnect');
     await ayar('tezgah-baglantisi.okuma', false);
   });
