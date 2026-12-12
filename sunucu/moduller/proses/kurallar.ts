@@ -4,6 +4,10 @@ import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaOperasyonGirdisi, OnRotaOzeti, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { AZAMI_AGAC_SEVIYESI } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { ON_ROTA_SERTIFIKALARI } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
+import {
+  DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI, type KuralKosulu,
+} from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
 // yürürlük, onay ve kayıt varlığı halkaya çevrilir. Parça düzeyinde okunacak yeri olmayan halka "kaynak-yok" kalır (3291).
@@ -639,4 +643,40 @@ export function sopKaynagi(
   if (talimat === null) return varsayilanId === null ? 'yok' : 'sablon';
   if (talimat.koken === null) return 'elle';
   return talimat.koken.sablonId === varsayilanId ? 'varsayilan' : 'baska-sablon';
+}
+
+/* ---------------- Operasyon kuralları (4406, CAPP K2) ---------------- */
+
+export interface KuralParametresi { kosul: KuralKosulu; esik: number | null; deger: string | null }
+
+const KURAL_DEGER_LISTESI: Partial<Record<KuralKosulu, readonly string[]>> = {
+  tip: KURAL_PARCA_TIPLERI, 'delik-ld': KURAL_DELIK_TURLERI, sertifika: ON_ROTA_SERTIFIKALARI,
+};
+
+// PRS-K2-1: koşula göre eşik ve değer. Eşiksiz koşulda eşik, değersiz koşulda değer gelirse reddedilir (sessizce atılmaz: kullanıcı
+// yanlış koşulu seçmiş olabilir). Veritabanı kısıtı aynı kuralın ikinci savunmasıdır; değer listesi yalnız burada.
+export function kuralParametreReddi(k: KuralParametresi): { ileti: string; alan: 'esik' | 'deger' } | null {
+  const esikli = ESIKLI_KOSULLAR.includes(k.kosul);
+  const degerli = DEGERLI_KOSULLAR.includes(k.kosul);
+  if (esikli && k.esik === null) return { ileti: 'Bu koşul eşik ister.', alan: 'esik' };
+  if (!esikli && k.esik !== null) return { ileti: 'Bu koşul eşik almaz.', alan: 'esik' };
+  if (k.kosul === 'delik-ld' && k.esik !== null && (k.esik < 1 || k.esik > 50)) return { ileti: 'L/D eşiği 1 ile 50 arasında olmalı.', alan: 'esik' };
+  if (degerli && k.deger === null) return { ileti: 'Bu koşul değer ister.', alan: 'deger' };
+  if (!degerli && k.deger !== null) return { ileti: 'Bu koşul değer almaz.', alan: 'deger' };
+  if (k.deger === null) return null;
+  const liste = KURAL_DEGER_LISTESI[k.kosul];
+  if (liste !== undefined && !liste.includes(k.deger)) return { ileti: 'Değer listede yok.', alan: 'deger' };
+  if (k.kosul === 'metin' && [...k.deger].length < KURAL_METIN_EN_KISA) {
+    return { ileti: `Aranan kelime en az ${String(KURAL_METIN_EN_KISA)} harf olmalı.`, alan: 'deger' };
+  }
+  return null;
+}
+
+// PRS-K2-2: katalogda pasif operasyon tipiyle yeni kural yazılmaz, var olan kural başka pasif tipe taşınmaz. Tipi kullanımdan kalkmış
+// kural yalnız pasif yapılarak kaydedilebilir (kapatmanın yolu kapanmasın; tipi değiştirmek de serbesttir, yeni tip aktifse).
+export function kuralTipReddi(tipAktif: boolean | null, mevcut: { operasyonTipiId: number } | null, yeni: { operasyonTipiId: number; aktif: boolean }): string | null {
+  if (tipAktif === null) return 'Operasyon tipi bulunamadı.';
+  if (tipAktif) return null;
+  if (mevcut !== null && mevcut.operasyonTipiId === yeni.operasyonTipiId && !yeni.aktif) return null;
+  return 'Operasyon tipi kullanımdan kalktı; başka tip seçin ya da kuralı pasif yapın.';
 }

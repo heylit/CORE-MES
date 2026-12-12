@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
-  onRotaKritiklikReddi, onRotaMaddeReddi,
+  onRotaKritiklikReddi, onRotaMaddeReddi, kuralParametreReddi, kuralTipReddi,
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
@@ -255,5 +255,43 @@ describe('proses: ön rota kritiklik düzeyi (4313 madde 4)', () => {
     assert.equal(onRotaKritiklikReddi([{ maddeNo: 4, kritiklik: 37 }], [{ maddeNo: 4, kritiklik: 37 }]), null);
     assert.equal(onRotaKritiklikReddi([{ maddeNo: 4, kritiklik: 50 }], [{ maddeNo: 4, kritiklik: 37 }]), ileti(4));
     assert.equal(onRotaKritiklikReddi([{ maddeNo: 5, kritiklik: 37 }], [{ maddeNo: 4, kritiklik: 37 }]), ileti(5));
+  });
+});
+
+describe('proses: operasyon kuralı parametresi ve tipi (4406, PRS-K2-1, PRS-K2-2)', () => {
+  const red = (kosul: Parameters<typeof kuralParametreReddi>[0]['kosul'], esik: number | null, deger: string | null) => kuralParametreReddi({ kosul, esik, deger })?.alan ?? null;
+
+  test('PRS-K2-1: her koşul türünde eksik ve fazla parametre reddedilir, doğrusu geçer', () => {
+    // [koşul, geçerli eşik, geçerli değer]
+    const dogru: [Parameters<typeof red>[0], number | null, string | null][] = [
+      ['tip', null, 'donel'], ['delik-ld', 5, 'kor'], ['delik-cap-alti', 3, null], ['delik-cap-ustu', 20, null], ['dis-adayi', null, null],
+      ['ic-radyus-alti', 0.5, null], ['pah', null, null], ['havsa', null, null], ['metin', null, 'ısıl'], ['sertifika', null, 'fai'],
+    ];
+    for (const [kosul, esik, deger] of dogru) {
+      assert.equal(red(kosul, esik, deger), null, `${kosul} doğru parametreyle geçmeli`);
+      assert.equal(red(kosul, esik === null ? 4 : null, deger), 'esik', `${kosul}: eşik ${esik === null ? 'fazla' : 'eksik'}`);
+      assert.equal(red(kosul, esik, deger === null ? 'x' : null), 'deger', `${kosul}: değer ${deger === null ? 'fazla' : 'eksik'}`);
+    }
+  });
+
+  test('PRS-K2-1: değer listesi, L/D sınırı ve metin uzunluğu', () => {
+    assert.equal(red('tip', null, 'silindir'), 'deger');
+    assert.equal(red('delik-ld', 5, 'kör'), 'deger');
+    assert.equal(red('sertifika', null, 'FAI'), 'deger');
+    assert.equal(red('delik-ld', 1, 'hepsi'), null);
+    assert.equal(red('delik-ld', 50, 'gecis'), null);
+    assert.equal(red('delik-ld', 0.9, 'kor'), 'esik');
+    assert.equal(red('delik-ld', 50.1, 'kor'), 'esik');
+    assert.equal(red('metin', null, 'ı'), 'deger');
+    assert.equal(red('metin', null, 'ıs'), null);
+  });
+
+  test('PRS-K2-2: pasif tiple yeni kural ve başka pasif tipe taşıma reddedilir; tipi kalkmış kural yalnız pasif yapılarak kaydedilir', () => {
+    assert.equal(kuralTipReddi(true, null, { operasyonTipiId: 1, aktif: true }), null);
+    assert.equal(kuralTipReddi(null, null, { operasyonTipiId: 1, aktif: true }), 'Operasyon tipi bulunamadı.');
+    assert.notEqual(kuralTipReddi(false, null, { operasyonTipiId: 1, aktif: true }), null);
+    assert.notEqual(kuralTipReddi(false, { operasyonTipiId: 1 }, { operasyonTipiId: 1, aktif: true }), null);
+    assert.notEqual(kuralTipReddi(false, { operasyonTipiId: 2 }, { operasyonTipiId: 1, aktif: false }), null);
+    assert.equal(kuralTipReddi(false, { operasyonTipiId: 1 }, { operasyonTipiId: 1, aktif: false }), null);
   });
 });

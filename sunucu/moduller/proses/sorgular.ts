@@ -647,3 +647,29 @@ export function operasyonKurallari(db: Db): Promise<OperasyonKuraliSatiri[]> {
        guncelleyen_kisi_id AS "guncelleyenId"
        FROM proses_operasyon_kurali ORDER BY sira, id`);
 }
+
+export interface OperasyonKuraliYazimi { sira: number; kosul: KuralKosulu; esik: number | null; deger: string | null; operasyonTipiId: number; tanim: string | null }
+const KURAL_YAZIMI = (y: OperasyonKuraliYazimi) => [y.sira, y.kosul, y.esik, y.deger, y.operasyonTipiId, y.tanim];
+
+export function operasyonKuraliBul(db: Db, id: number): Promise<{ id: number; operasyonTipiId: number; surum: number } | null> {
+  return db.tek<{ id: number; operasyonTipiId: number; surum: number }>(
+    'SELECT id, operasyon_tipi_id AS "operasyonTipiId", surum FROM proses_operasyon_kurali WHERE id = $1', [id]);
+}
+
+export async function operasyonKuraliEkle(db: Db, y: OperasyonKuraliYazimi, kisiId: number): Promise<{ id: number; surum: number }> {
+  const s = await db.tek<{ id: number; surum: number }>(
+    `INSERT INTO proses_operasyon_kurali (sira, kosul, esik, deger, operasyon_tipi_id, tanim, olusturan_kisi_id, guncelleyen_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id, surum`, [...KURAL_YAZIMI(y), kisiId]);
+  if (!s) throw new Error('Operasyon kuralı eklenemedi.');
+  return s;
+}
+
+// Sürüm koşullu yazma: arada başkası kaydettiyse satır dönmez (409).
+export function operasyonKuraliGuncelle(
+  db: Db, id: number, surum: number, y: OperasyonKuraliYazimi & { aktif: boolean }, kisiId: number,
+): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_operasyon_kurali SET sira = $1, kosul = $2, esik = $3, deger = $4, operasyon_tipi_id = $5, tanim = $6, aktif = $7,
+       guncelleyen_kisi_id = $8, guncelleme = now(), surum = surum + 1
+     WHERE id = $9 AND surum = $10 RETURNING id, surum`, [...KURAL_YAZIMI(y), y.aktif, kisiId, id, surum]);
+}

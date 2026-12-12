@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OperasyonKurali } from '#paylasilan/sozlesme/proses-kural.ts';
+import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OperasyonKurallariSayfasi } from './OperasyonKurallariSayfasi.tsx';
 
@@ -13,22 +16,39 @@ const kural = (id: number, ek: Partial<OperasyonKurali>): OperasyonKurali => ({
   guncelleme: '2026-12-12T10:00:00.000Z', guncelleyen: 'ORN kişi', ...ek,
 });
 
-function cizdir(kurallar: OperasyonKurali[]) {
-  vi.stubGlobal('fetch', vi.fn(async (adres: string) => (adres.endsWith('/proses/operasyon-kurallari') ? json(200, { kurallar }) : json(404, {}))));
+const SECENEKLER = { istasyonlar: [], makineler: [], operasyonTipleri: [
+  { id: 13, kod: 'TRN', ad: 'Torna (CNC)', grup: 'TAL', varsayilanIstasyonId: null }, { id: 18, kod: 'DLM', ad: 'Delik delme', grup: 'TAL', varsayilanIstasyonId: null },
+] };
+
+function cizdir(kurallar: OperasyonKurali[], islemler: Kullanici['islemler'] = ['proses.oku']) {
+  const kullanici: Kullanici = { id: 4, ad: 'Deneme', islemler };
+  const gonderilen: { yol: string; govde: unknown }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+    const yol = adres.replace('/api', '');
+    if (istek?.method === 'POST') {
+      gonderilen.push({ yol, govde: JSON.parse(String(istek.body)) as unknown });
+      return json(200, { id: 9, surum: 2 });
+    }
+    if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
+    if (yol === '/proses/on-rota-secenekleri') return json(200, SECENEKLER);
+    return yol.endsWith('/proses/operasyon-kurallari') ? json(200, { kurallar }) : json(404, {});
+  }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  istemci.setQueryData(ortakAnahtarlar.oturum, kullanici);
+  render(
     <MemoryRouter>
       <QueryClientProvider client={istemci}>
         <BildirimSaglayici><OperasyonKurallariSayfasi /></BildirimSaglayici>
       </QueryClientProvider>
     </MemoryRouter>,
   );
+  return gonderilen;
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-// 4406 (CAPP K2) D1: kural listesi kabuğu. Kural cümlesi koşul türünden kurulur; pasif kural ve kullanımdan kalkan tip işaretlenir.
-describe('Operasyon kuralları sayfası (4406 D1)', () => {
+// 4406 (CAPP K2): kural listesi (D1) ve kural yazma (D2). Kural cümlesi koşul türünden kurulur; pasif kural ve kullanımdan kalkan tip işaretlenir.
+describe('Operasyon kuralları sayfası (4406)', () => {
   it('kural yokken boş durum örnek kuralları gösterir', async () => {
     cizdir([]);
     expect(await screen.findByText(/Henüz kural yok/)).toBeTruthy();
@@ -49,5 +69,54 @@ describe('Operasyon kuralları sayfası (4406 D1)', () => {
     expect(t.getByText('İç köşe radyüsü ≤ 0,5 mm')).toBeTruthy();
     expect(t.getAllByText('Pasif')).toHaveLength(1);
     expect(t.getAllByText('Tip kullanımdan kalktı')).toHaveLength(1);
+  });
+
+  it('ön rota yazma yetkisi yoksa Kural ekle ve Düzenle görünmez', async () => {
+    cizdir([kural(1, {})]);
+    await screen.findByRole('table', { name: 'Operasyon kuralları' });
+    expect(screen.queryByRole('button', { name: 'Kural ekle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /düzenle/ })).toBeNull();
+  });
+
+  it('koşul türüne göre eşik ve değer alanı değişir, cümle önizlemesi canlıdır; eklemede eşik ve değer koşula göre gider', async () => {
+    const gonderilen = cizdir([kural(1, {})], ['proses.oku', 'proses.on-rota-yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kural ekle' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Yeni operasyon kuralı' }));
+    expect(p.getByLabelText('Parça tipi')).toBeTruthy();
+    expect(p.queryByLabelText('L/D eşiği')).toBeNull();
+    expect(p.queryByLabelText(/Aktif/)).toBeNull();
+    expect((p.getByLabelText('Sıra') as HTMLInputElement).value).toBe('20');
+    fireEvent.change(p.getByLabelText('Koşul'), { target: { value: 'delik-ld' } });
+    expect(p.queryByLabelText('Parça tipi')).toBeNull();
+    expect(p.getByLabelText('Delik türü')).toBeTruthy();
+    fireEvent.change(p.getByLabelText('L/D eşiği'), { target: { value: '6,5' } });
+    expect(p.getByText('Kör delik L/D ≥ 6,5')).toBeTruthy();
+    fireEvent.change(p.getByLabelText('Koşul'), { target: { value: 'pah' } });
+    expect(p.queryByLabelText('L/D eşiği')).toBeNull();
+    expect(p.queryByLabelText('Delik türü')).toBeNull();
+    fireEvent.change(p.getByLabelText('Koşul'), { target: { value: 'delik-ld' } });
+    fireEvent.change(p.getByLabelText('L/D eşiği'), { target: { value: '5' } });
+    await waitFor(() => { expect(p.getAllByRole('option', { name: 'DLM · Delik delme' })).toHaveLength(1); });
+    fireEvent.change(p.getByLabelText('Önerilen operasyon tipi'), { target: { value: '18' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(gonderilen).toHaveLength(1); });
+    expect(gonderilen[0]).toEqual({
+      yol: '/proses/operasyon-kurallari/ekle', govde: { sira: 20, kosul: 'delik-ld', esik: 5, deger: 'kor', operasyonTipiId: 18, tanim: '' },
+    });
+  });
+
+  it('düzenleme sürümle kaydeder ve pasif yapabilir; kullanımdan kalkan tip seçili kalır', async () => {
+    const gonderilen = cizdir([kural(3, { kosul: 'ic-radyus-alti', esik: 0.5, surum: 4, operasyonTipi: tip(21, 'TEL', 'Tel erozyon', false) })], ['proses.oku', 'proses.on-rota-yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'İç köşe radyüsü ≤ 0,5 mm: düzenle' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Operasyon kuralı' }));
+    expect((p.getByLabelText('Eşik (mm)') as HTMLInputElement).value).toBe('0,5');
+    await waitFor(() => { expect(p.getByRole('option', { name: 'TEL · Tel erozyon (kullanımdan kalktı)' })).toBeTruthy(); });
+    fireEvent.click(p.getByLabelText(/Aktif/));
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(gonderilen).toHaveLength(1); });
+    expect(gonderilen[0]).toEqual({
+      yol: '/proses/operasyon-kurallari/3/kaydet',
+      govde: { sira: 30, kosul: 'ic-radyus-alti', esik: 0.5, deger: null, operasyonTipiId: 21, tanim: '', surum: 4, aktif: false },
+    });
   });
 });
