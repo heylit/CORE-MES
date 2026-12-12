@@ -280,6 +280,7 @@ describe('Tezgâh deneme ölçütleri (kart 4128)', () => {
         return asil(adres, init);
       });
       const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const gecersiz = vi.spyOn(istemci, 'invalidateQueries');
       render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><GecisHazirligi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
       const kart = await screen.findByRole('region', { name: /ORN-T01/ });
       expect(within(screen.getByRole('region', { name: /ORNM002/ })).queryByRole('button', { name: /tezgâhtan al/ })).toBeNull();
@@ -289,11 +290,43 @@ describe('Tezgâh deneme ölçütleri (kart 4128)', () => {
       fireEvent.click(within(pencere).getByRole('button', { name: 'Tezgâhtan al' }));
       await vi.waitFor(() => { expect(yollar).toEqual(['gecis/ORN-T01/oee-ac']); });
       expect(await within(kart).findByText('OEE tezgâhtan')).toBeTruthy();
+      await vi.waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      expect(gecersiz).toHaveBeenCalledWith({ queryKey: ['oee'] });
+      expect(gecersiz).toHaveBeenCalledWith({ queryKey: ['tezgah-baglantisi', 'deneme'] });
       expect(within(kart).getByText(/ORN Yönetici/)).toBeTruthy();
       fireEvent.click(within(kart).getByRole('button', { name: 'Terminale dön' }));
       fireEvent.click(within(await screen.findByRole('dialog', { name: /OEE terminale dönsün mü/ })).getByRole('button', { name: 'Terminale dön' }));
       await vi.waitFor(() => { expect(yollar).toEqual(['gecis/ORN-T01/oee-ac', 'gecis/ORN-T01/oee-kapat']); });
       expect(await within(kart).findByRole('button', { name: "OEE'yi tezgâhtan al" })).toBeTruthy();
+    } finally {
+      CEVAP['gecis'] = asilCevap;
+    }
+  });
+
+  it('4400 Geçiş: sunucu reddederse hata bildirilir, pencere kapanır, düğme yerinde kalır, sorgular yenilenmez', async () => {
+    const asilCevap = CEVAP['gecis']!;
+    CEVAP['gecis'] = () => {
+      const v = ORNEK_GECIS();
+      v.makineler[0] = { ...v.makineler[0]!, hazir: true };
+      return v;
+    };
+    try {
+      sunucuKur();
+      const asil = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (adres, init) => (/\/oee-ac$/.test(String(adres))
+        ? json(409, { kod: 'CAKISMA', mesaj: 'Geçiş ölçütleri tamam değil; OEE tezgâhtan alınamaz.' } satisfies HataGovdesi)
+        : asil(adres, init)));
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const gecersiz = vi.spyOn(istemci, 'invalidateQueries');
+      render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><GecisHazirligi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+      const kart = await screen.findByRole('region', { name: /ORN-T01/ });
+      fireEvent.click(within(kart).getByRole('button', { name: "OEE'yi tezgâhtan al" }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: /OEE tezgâhtan alınsın mı/ })).getByRole('button', { name: 'Tezgâhtan al' }));
+      expect(await screen.findByText(/Geçiş ölçütleri tamam değil/)).toBeTruthy();
+      await vi.waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      expect(within(kart).getByRole('button', { name: "OEE'yi tezgâhtan al" })).toBeTruthy();
+      expect(within(kart).queryByText('OEE tezgâhtan')).toBeNull();
+      expect(gecersiz).not.toHaveBeenCalled();
     } finally {
       CEVAP['gecis'] = asilCevap;
     }
