@@ -1,0 +1,167 @@
+import { hataOzeti, isBekliyor, type IsBekliyor } from '#cekirdek/zamanlayici.ts';
+import type { Db } from '#cekirdek/db.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
+import { kisiAdlari } from '../../kisiler/disari.ts';
+import type { KopruIstemcisi } from '../kopru.ts';
+import type { TxAcan } from '../servis.ts';
+import { BEKLEME_NEDENLERI } from '../servis.ts';
+import { OTOMATIK_ALMA_AYARI, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi } from './kurallar.ts';
+import * as s from './sorgular.ts';
+import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
+
+export type { AynaKaydi, LogoBasligi } from './sorgular.ts';
+
+// Türün değerlendirmesi: alınır ya da (eşleşme bekliyor) "salt" / (çift sayım şüphesi) "bekliyor" ve nedenleri.
+export interface AynaIcerigi { satirlar: LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
+export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'salt' | 'bekliyor'; nedenler: string[] };
+
+// SENKRON tür kaydı (S0). Okuma (Logo'ya GET) ve modül işi (değerlendir, aç, bağlı mı) türündür; imleç, geri pencere, günlük tam okuma,
+// yeniden değerlendirme ve "aç + ayna alındı" tek transaction'ı ortak sürücüdedir. Değişen okuma ve güncelleme S5'te eklenir.
+export interface OtomatikAlmaTurKaydi {
+  tur: LogoOtomatikAlmaTuru;
+  // since'tan büyük Logo kayıt no'lu, from günü ve sonrası tarihli başlıklar (bütün sayfalar), kayıt no sıralı.
+  yeniOku: (kopru: KopruIstemcisi, a: { since: number; from: string }) => Promise<LogoBasligi[]>;
+  // Kalemler; ek türe özgü içerik alanlarıdır (aynanın ek'ine eklenir), logoDurumu içerikte okunan Logo durumu (öneri gibi).
+  icerikOku: (kopru: KopruIstemcisi, b: LogoBasligi) => Promise<AynaIcerigi>;
+  // Yeniden değerlendirmeden önce içerik Logo'dan yeniden okunsun mu (ör. Logo'da öneri durumundaki sipariş); okunamayan satır her zaman okunur.
+  yenidenOkunur?: (a: AynaKaydi) => boolean;
+  // CORE'un Logo'ya gönderdiği fiş geri gelmez: kayıt no CORE'da bağlıysa atlanır (SENKRON kesin cevaplar 2).
+  coreBagliMi: (db: Db, b: LogoBasligi) => Promise<boolean>;
+  degerlendir: (db: Db, k: AynaKaydi) => Promise<AynaDegerlendirmesi>;
+  // Modül kaydını hep taslak açar (4422 Madde 1 b); ayna satırıyla aynı transaction'da çağrılır.
+  ac: (db: Db, k: AynaKaydi, kisiId: number) => Promise<{ coreId: number; coreNo: string }>;
+  // Logo yardımcısında okuma ucu yoksa tur koşmaz, şerit "yardımcı güncel değil" der.
+  yardimcidaYok?: () => boolean;
+}
+export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [];
+
+// Tür kaydının kullanıcıya gösterilebilir okuma hatası (köprü cevabından); başka hatanın iletisi gösterilmez, yalnız özeti yazılır.
+export class LogoOkumaHatasi extends Error {
+  readonly ileti: string;
+  constructor(ileti: string) { super(ileti); this.name = 'LogoOkumaHatasi'; this.ileti = ileti; }
+}
+const neden = (e: unknown): string => (e instanceof LogoOkumaHatasi ? e.ileti : hataOzeti(e));
+const kaydi = (tur: LogoOtomatikAlmaTuru): OtomatikAlmaTurKaydi | undefined => TUR_KAYITLARI.find((k) => k.tur === tur);
+
+export const OTOMATIK_ALMA_KAPALI = 'Logo\'dan otomatik alma kapalı (anahtarı açık ve bağlı tür yok); istek atılmıyor.';
+
+interface Acan { acik: boolean; kisiId: number | null; zaman: string | null }
+// Kayıtlar anahtarı son açan kişi adına açılır; başlangıç anahtarın açıldığı andır (öncesindeki fişler otomatik gelmez).
+async function anahtarlar(db: Db): Promise<Map<LogoOtomatikAlmaTuru, Acan>> {
+  const turler = LOGO_OTOMATIK_ALMA_TURLERI.filter((t) => OTOMATIK_ALMA_AYARI[t] !== null);
+  const sonlar = await ayarSonlari(db, turler.map((t) => OTOMATIK_ALMA_AYARI[t]!));
+  return new Map(turler.map((t, i) => {
+    const son = sonlar[i]!;
+    return [t, { acik: son.ayar.deger === true, kisiId: son.guncelleyenKisiId, zaman: son.zaman }];
+  }));
+}
+
+// Değerlendir ve uygunsa aç: modül kaydı ile ayna "alindi" aynı transaction'dadır (iki satır hiçbir anda birlikte görünmez, SENKRON Test 1).
+// Açma düşerse (ör. kayıt no tekil kısıtı) transaction geri alınır, satır "hata" ve nedeniyle kalır.
+async function degerlendirVeAc(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, kisiId: number, simdi: Date): Promise<void> {
+  try {
+    await vt.tx(async (db) => {
+      const kayit = await s.aynaKaydi(db, id);
+      if (kayit === null || kayit.durum === 'alindi') return;
+      const d = await k.degerlendir(db, kayit);
+      if (!d.alinir) { await s.durumYaz(db, id, d.durum, d.nedenler, simdi); return; }
+      await s.alindiYaz(db, id, await k.ac(db, kayit, kisiId), simdi);
+    });
+  } catch (e) {
+    await vt.tx((db) => s.durumYaz(db, id, 'hata', [`CORE'da açılamadı: ${neden(e)}`], simdi));
+  }
+}
+
+// Bir türün turu: yeni başlıkları okur, aynaya yazar ve değerlendirir; sonra alınamayanları (30 dk arayla, 30 gün boyunca) yeniden değerlendirir.
+// Okuma hatası türü "durdu"ya düşürür, imleç ilerlemez; sonraki tur aynı yerden okur.
+export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikAlmaTurKaydi, kisiId: number, baslangic: Date, simdi: Date): Promise<void> {
+  const imlec = await vt.tx((db) => s.imlecOku(db, k.tur));
+  const { since, tam } = okumaBaslangici({ sonRef: imlec?.sonRef ?? 0, sonTamOkuma: imlec?.sonTamOkuma ?? null }, simdi);
+  // VARSAYIM: Logo tarihi tesis günüdür; anahtarın açıldığı günden önceki tarihli fiş otomatik gelmez (Logo'dan da istenmez).
+  const ilkGun = tesisGunu(baslangic);
+  let basliklar: LogoBasligi[];
+  try {
+    basliklar = await k.yeniOku(kopru, { since, from: ilkGun });
+  } catch (e) {
+    await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo okunamadı: ${neden(e)}` }));
+    return;
+  }
+  let sonRef = imlec?.sonRef ?? 0;
+  let firma = imlec?.firma ?? null;
+  let donem = imlec?.donem ?? null;
+  for (const b of basliklar) {
+    // Dönem değişince kayıt no sırası baştan başlar: imleç yeni dönemin en büyüğüne iner.
+    if (donem !== null && (b.donem !== donem || b.firma !== firma)) sonRef = 0;
+    [firma, donem] = [b.firma, b.donem];
+    sonRef = Math.max(sonRef, b.logoKayitNo);
+    if (b.tarih < ilkGun) continue;
+    if (await vt.tx(async (db) => (await s.aynadaVarMi(db, k.tur, b)) || k.coreBagliMi(db, b))) continue;
+    let icerik: AynaIcerigi;
+    try {
+      icerik = await k.icerikOku(kopru, b);
+    } catch (e) {
+      await vt.tx((db) => s.aynaEkle(db, k.tur, b, { satirlar: [] }, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], simdi));
+      continue;
+    }
+    const id = await vt.tx((db) => s.aynaEkle(db, k.tur, b, icerik, 'salt', [], simdi));
+    if (id !== null) await degerlendirVeAc(vt, k, id, kisiId, simdi);
+  }
+  for (const a of await vt.tx((db) => s.alinmamislar(db, k.tur))) {
+    if (!yenidenDenenirMi(a, simdi)) continue;
+    if (a.durum === 'hata' || k.yenidenOkunur?.(a) === true) {
+      try {
+        const icerik = await k.icerikOku(kopru, a);
+        await vt.tx((db) => s.icerikYaz(db, a.id, icerik));
+      } catch (e) {
+        await vt.tx((db) => s.durumYaz(db, a.id, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], simdi));
+        continue;
+      }
+    }
+    await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
+  }
+  await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, sonRef, firma, donem, tam }));
+}
+
+// Zamanlanmış iş: köprü yoksa ya da ana bağlantı kapalıysa bekler; açık her bağlı türü sırayla döner (tek köprü oturumu, isler.ts sıralar).
+export async function otomatikAlmaIsi(vt: TxAcan, kopru: KopruIstemcisi | null, saat: () => Date = () => new Date()): Promise<IsBekliyor | undefined> {
+  if (kopru === null) return isBekliyor(BEKLEME_NEDENLERI['ortam-degiskeni-yok']);
+  const { baglanti, acanlar } = await vt.tx(async (db) => ({ baglanti: await sistemAyariOku(db, 'logo.baglanti'), acanlar: await anahtarlar(db) }));
+  if (baglanti !== true) return isBekliyor(BEKLEME_NEDENLERI.kapali);
+  let kostu = false;
+  for (const [tur, a] of acanlar) {
+    const k = kaydi(tur);
+    if (k === undefined || !a.acik || a.kisiId === null || a.zaman === null || k.yardimcidaYok?.() === true) continue;
+    kostu = true;
+    await turuCalistir(vt, kopru, k, a.kisiId, new Date(a.zaman), saat());
+  }
+  return kostu ? undefined : isBekliyor(OTOMATIK_ALMA_KAPALI);
+}
+
+// Şerit cevabı: durum, son tur, açan kişi, bugün alınan, alınamayanlar (Logo kalemleriyle) ve son alınanlar. Fiyat yalnız fiyat görebilene.
+export async function otomatikAlmaCevabi(
+  db: Db, tur: LogoOtomatikAlmaTuru, a: { fiyatGorur: boolean; kopruVar: boolean; simdi: Date },
+): Promise<LogoOtomatikAlmaCevabi> {
+  const acan = (await anahtarlar(db)).get(tur) ?? { acik: false, kisiId: null, zaman: null };
+  const k = kaydi(tur);
+  const imlec = await s.imlecOku(db, tur);
+  const durum = otomatikAlmaDurumu({
+    turBagli: k !== undefined, anahtarAcik: acan.acik, baglantiAcik: (await sistemAyariOku(db, 'logo.baglanti')) === true, kopruVar: a.kopruVar,
+    yardimcidaYok: k?.yardimcidaYok?.() === true, durduNedeni: imlec?.sonHata ?? null,
+  });
+  const ad = acan.acik && acan.kisiId !== null ? (await kisiAdlari(db, [acan.kisiId])).get(acan.kisiId) ?? null : null;
+  const alinamayanlar = await s.alinamayanlar(db, tur);
+  return {
+    durum,
+    sonTur: imlec?.sonTur ?? null,
+    acanKisi: ad,
+    durduNedeni: durum === 'durdu' ? imlec?.sonHata ?? null : null,
+    bugunAlinan: await s.alinanSayisi(db, tur, new Date(tesisGunBasi(tesisGunu(a.simdi)))),
+    alinamayanlar: alinamayanlar.map(({ cariAdi, net, paraBirimi, satirlar, ...x }) => ({
+      ...x, firmaAdi: cariAdi, net: a.fiyatGorur ? net : null, paraBirimi: a.fiyatGorur ? paraBirimi : null,
+      satirlar: a.fiyatGorur ? satirlar : satirlar.map((r) => ({ ...r, birimFiyat: null, tutar: null })),
+    })),
+    sonAlinanlar: await s.sonAlinanlar(db, tur),
+  };
+}

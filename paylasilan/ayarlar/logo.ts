@@ -349,6 +349,21 @@ export const LOGO_AYARLARI = {
     baslik: 'Logo: satış siparişi okuması',
     aciklama: 'Açıkken Logo\'daki satış siparişlerinin başlık ve satırları (irsaliye ve fatura bağlarıyla) okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
   },
+  // 4422: Logo'da açılan satış siparişi ve teklifi kendiliğinden CORE'a alınır; kapalı gelir. Kayıt anahtarı son açan kişi adına, hep taslak açılır (Madde 1 b).
+  'logo.satis-siparisi-otomatik-alma': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış siparişi otomatik alma',
+    aciklama: 'Açıkken Logo\'da açılan ve sevk edilebilir yapılan satış siparişleri birkaç dakikada bir CORE\'a taslak olarak alınır (anahtarı açan kişi adına; açıldığı andan sonraki fişler). Firma ve kartı eşleşmeyen sipariş alınmaz, Siparişler\'de "Logo\'dan alınamayanlar" listesinde nedeniyle bekler. Logo\'ya yazılmaz. "Logo bağlantısı" ve "Logo: satış siparişi okuması" da açık olmalı.',
+  },
+  'logo.satis-teklifi-otomatik-alma': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış teklifi otomatik alma',
+    aciklama: 'Açıkken Logo\'da açılan satış teklifleri birkaç dakikada bir CORE\'a taslak teklif olarak alınır (anahtarı açan kişi adına; açıldığı andan sonraki fişler). Firması eşleşmeyen teklif alınmaz, Teklifler\'de bekler. Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı; güncel Logo yardımcısı gerekir.',
+  },
   'logo.talep-okumasi': {
     modul: 'logo',
     tur: 'boolean',
