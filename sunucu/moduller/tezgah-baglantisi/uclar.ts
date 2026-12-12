@@ -105,6 +105,23 @@ export const uclar = [
     cevap: tezgahGecisCevabi,
     isle: ({ db }) => deneme.gecis(db),
   }),
+  // 4400: makine başına "OEE'yi tezgâhtan al" geçişi; yalnız bu modülün geçiş tablosuna yazar. Gövde yok: an sunucunundur.
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/deneme/gecis/:cihazAdi/oee-ac',
+    yetki: { biri: ['sayfa.tezgah-baglantisi'] },
+    parametre: tezgahParametresi,
+    cevap: tezgahGecisCevabi,
+    isle: ({ db, kullanici, parametre }) => deneme.oeeGecisiAc(db, kullanici, parametre.cihazAdi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/deneme/gecis/:cihazAdi/oee-kapat',
+    yetki: { biri: ['sayfa.tezgah-baglantisi'] },
+    parametre: tezgahParametresi,
+    cevap: tezgahGecisCevabi,
+    isle: ({ db, kullanici, parametre }) => deneme.oeeGecisiKapat(db, kullanici, parametre.cihazAdi),
+  }),
   // 4399: Üretim Terminali tezgâh şeridi; terminalin yetkisiyle yalnız okur (yeni işlem yok).
   uc({
     yontem: 'GET',

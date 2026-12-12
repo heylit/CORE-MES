@@ -52,6 +52,8 @@ export type OeeOlcusu = z.output<typeof oeeOlcusuSemasi>;
 
 const kimlik = z.number().int().positive();
 
+export const OEE_KAYNAKLARI = ['terminal', 'tezgah', 'karma'] as const;
+
 export const oeeCevabi = z.object({
   // Hesabın penceresi: başlangıç gününün başı, bitiş gününün sonu ya da (bugün dahilse) okuma anı.
   pencere: z.object({ baslangic: zamanSemasi, bitis: zamanSemasi }),
@@ -62,6 +64,11 @@ export const oeeCevabi = z.object({
   // Pasif makine yalnız pencerede çalışması ya da sayımı varsa listelenir (aktif: false); o dönem çalıştığından toplamlara girer.
   makineler: z.array(oeeOlcusuSemasi.extend({
     id: kimlik, kod: z.string(), ad: z.string(), istasyonId: kimlik, isMerkeziId: kimlik, aktif: z.boolean(),
+    // 4400: çalışma süresinin kaynağı. Tezgâh: pencere makinenin OEE geçişi içinde ve bağlantı boşluğu yok; karma: pencere geçişi kesiyor
+    // ya da geçişte bağlantı yok dilimi var. Üst düzeyde gösterilmez.
+    kaynak: z.enum(OEE_KAYNAKLARI),
+    // Geçiş içinde tezgâh bağlantısının olmadığı planlı süre (dakika); o sürede çalışma terminalden alınır.
+    veriBosluguDk: z.number(),
   })),
 });
 export type OeeCevabi = z.output<typeof oeeCevabi>;

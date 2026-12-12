@@ -175,6 +175,10 @@ export const tezgahGecisCevabi = z.object({
     // Ölçülemeyen alarm için seçilen başka kaynak; seçilince ölçüt hazırlığı düşürmez.
     alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable(),
     hazir: z.boolean(),
+    // SmartES'ten okunan makine OEE geçişi alamaz (4400).
+    smartes: z.boolean(),
+    // Makinenin açık OEE geçişi (4400): açıkken makine OEE'sinde çalışma süresi tezgâhtan gelir; kapalıyken null.
+    oeeGecisi: z.object({ baslangic: zamanSemasi, acan: z.string().nullable() }).nullable(),
   })),
 });
 export type TezgahGecisCevabi = z.output<typeof tezgahGecisCevabi>;
