@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PDFArray, PDFDocument, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
 import type { TeklifFormuIcerigi } from '#paylasilan/sozlesme/siparisler.ts';
 import { belgePdf } from '../../ortak/pdf/index.ts';
 import type { FormVerisi } from './TeklifFormuKagidi.tsx';
@@ -77,5 +78,55 @@ describe('Teklif formu PDF belgesi (4026)', () => {
     expect(tablo.satirlar[0]?.[3]).toBe('1,200');
     const pdf = await belgePdf({ ...b, baslik: 'SATIS TEKLIFI' }, 'yerlesik');
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
+  });
+  it('gizlilik derecesi ve alt uyarı şablondan; boşsa dilin varsayılanı (Test bakışı madde 9)', () => {
+    const b = teklifBelgesi({ dil: 'tr', icerik: { ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' }, kurum: KURUM, veri: VERI });
+    expect(b.bilgiler?.[0]).toEqual({ etiket: 'Gizlilik derecesi', deger: 'ORN HİZMETE ÖZEL' });
+    expect(b.altBilgi).toBe('ORN HİZMETE ÖZEL · Bu doküman ORN Kurum A.Ş. tarafından oluşturulmuştur. · TK-2026-0012 · Sürüm 3 · ORN BASILI KOPYA');
+    const bos = teklifBelgesi({ dil: 'en', icerik: { ...ICERIK, gizlilik: ' ', uyari: '' }, kurum: KURUM, veri: VERI });
+    expect(bos.bilgiler?.[0]?.deger).toBe('UNCLASSIFIED');
+    expect(bos.altBilgi?.startsWith('UNCLASSIFIED · ')).toBe(true);
+  });
+
+  // Test bakışı yol 26: çok kalemli teklif birden çok sayfaya geçer; tablo başlığı her sayfada, şartlar ve imzalar son sayfada.
+  it('40 kalemli teklif sayfalara bölünür: tablo başlığı her sayfada, şartlar ve imzalar son sayfada, alt bilgi her sayfada', async () => {
+    const satirlar = Array.from({ length: 40 }, (_, i) => ({
+      id: i + 1, kod: `ORN-${String(i + 1).padStart(3, '0')}`, ad: `Deneme kalem ${String(i + 1)} uzun aciklama metni alt satira kayar`, miktar: '10', birim: 'adet',
+      yerlilik: null, birimFiyat: '12.5000', iskontoluFiyat: '11.8750', tutar: '118.75',
+    }));
+    const icerik: TeklifFormuIcerigi = { ...ICERIK, sartlar: ['ORN sart bir', 'ORN sart iki'], imza1: 'Satis', imza2: 'Musteri', alt: '', gizlilik: 'ORN GIZLI', uyari: 'ORN UYARI' };
+    const b = teklifBelgesi({ dil: 'tr', icerik, kurum: KURUM, veri: { ...VERI, satirlar, musteri: { ...VERI.musteri, ad: 'ORN Musteri B' }, onaylayan: 'ORN Kisi A' } });
+    const pdf = await PDFDocument.load(await belgePdf(b, 'yerlesik'));
+    const toplam = pdf.getPageCount();
+    expect(toplam).toBeGreaterThan(1);
+    const metin = (n: number): string => {
+      const akis = pdf.getPage(n).node.Contents();
+      const akislar = akis instanceof PDFArray ? akis.asArray().map((r) => pdf.context.lookup(r)) : [akis];
+      return akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('');
+    };
+    // Yerleşik Helvetica metni onaltılık yazar; aranan metin aynı yazı tipiyle kodlanır.
+    const y = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+    const var_ = (n: number, s: string): boolean => metin(n).includes(y.encodeText(s).toString());
+    const tabloSayfalari = Array.from({ length: toplam }, (_, i) => i).filter((i) => Array.from({ length: 40 }, (_, k) => `ORN-${String(k + 1).padStart(3, '0')}`).some((kod) => var_(i, kod)));
+    expect(tabloSayfalari.length).toBeGreaterThan(1);
+    for (const i of tabloSayfalari) {
+      expect(var_(i, 'Kod'), `${String(i + 1)}. sayfa tablo basligi`).toBe(true);
+      expect(var_(i, 'Miktar'), `${String(i + 1)}. sayfa tablo basligi`).toBe(true);
+    }
+    const son = toplam - 1;
+    expect(var_(son, '2. ORN sart iki')).toBe(true);
+    const onay = 'Onaylayan · ORN Kisi A';
+    expect(b.imzalar?.[1]).toBe(onay);
+    expect(var_(son, onay)).toBe(true);
+    for (let i = 0; i < son; i += 1) expect(var_(i, onay), `${String(i + 1)}. sayfada imza yok`).toBe(false);
+    // Alt bilgi tek satırdır; şablonun gizlilik ve uyarı metni her sayfanın alt bilgisinde.
+    const hex = (m: string): string => y.encodeText(m).toString();
+    const [bas, sonu] = [hex('ORN GIZLI · Bu').slice(0, -1), hex(' · ORN UYARI').slice(1)];
+    expect(b.altBilgi?.startsWith('ORN GIZLI · ')).toBe(true);
+    expect(b.altBilgi?.endsWith(' · ORN UYARI')).toBe(true);
+    for (let i = 0; i < toplam; i += 1) {
+      const m = metin(i);
+      expect(m.includes(bas) && m.includes(sonu), `${String(i + 1)}. sayfa alt bilgi`).toBe(true);
+    }
   });
 });

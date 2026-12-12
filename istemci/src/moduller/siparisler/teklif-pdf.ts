@@ -12,6 +12,9 @@ const imzaAdi = (ad: string): string => (ONAY_ADLARI.has(ad.trim().toLocaleLower
 // parçasıyla basılır. Kâğıdın antet yerleşimi ve logosu PDF'te yoktur: kurum bilgisi alt başlıkta, gizlilik ve doküman kontrolü bilgi ızgarasındadır.
 export function teklifBelgesi({ dil, icerik, kurum, veri }: TeklifPdfGirdisi): BelgeModeli {
   const z = FORM_SOZLERI[dil];
+  // 4422: şablonda yazılmadıysa dilin varsayılanı.
+  const gizlilik = icerik.gizlilik?.trim() || z.gizlilik;
+  const uyari = icerik.uyari?.trim() || z.kontrolsuzKopya;
   const b = (k: TeklifFormuAlanAnahtari) => alanBasilir(icerik, k);
   const e = (k: TeklifFormuAlanAnahtari) => alanEtiketi(icerik, k, dil);
   const musteriAd = alanDegeri(icerik, 'musteriUnvan', veri.musteri.ad);
@@ -91,7 +94,7 @@ export function teklifBelgesi({ dil, icerik, kurum, veri }: TeklifPdfGirdisi): B
   ]);
   const belge = icerik.belge;
   const belgeSatirlari: BelgeBilgisi[] = [
-    { etiket: z.gizlilikDerecesi, deger: z.gizlilik },
+    { etiket: z.gizlilikDerecesi, deger: gizlilik },
     ...(belge === undefined ? [] : ([[z.dokumanNo, belge.no], [z.yayin, belge.yayin], [z.revTarihi, belge.revTarihi], [z.revNo, belge.revNo]] as const)
       .filter(([, d]) => d.trim() !== '').map(([etiket, deger]) => ({ etiket, deger }))),
   ];
@@ -125,7 +128,7 @@ export function teklifBelgesi({ dil, icerik, kurum, veri }: TeklifPdfGirdisi): B
     bilgiler: belgeSatirlari,
     bolumler,
     ...(imzalar.length > 0 ? { imzalar } : {}),
-    altBilgi: [z.gizlilik, z.olusturan.replace('{KURUM}', kurum.unvan), `${veri.no} · ${z.surum} ${String(veri.surumNo)}`, z.kontrolsuzKopya].join(' · '),
+    altBilgi: [gizlilik, z.olusturan.replace('{KURUM}', kurum.unvan), `${veri.no} · ${z.surum} ${String(veri.surumNo)}`, uyari].join(' · '),
   };
 }
 

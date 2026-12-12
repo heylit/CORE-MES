@@ -33,6 +33,9 @@ const imzaAdi = (ad: string): string => (ONAY_ADLARI.has(ad.trim().toLocaleLower
 // A4 teklif formu (3245 d; 4422 düzeni EkoTiger Satış Teklifi formundan, sistemin diliyle). Kâğıt her temada açık renklidir (data-theme="light").
 export const TeklifFormuKagidi = forwardRef<HTMLElement, Ozellikler>(function TeklifFormuKagidi({ dil, icerik, kurum, logo, veri }, ref) {
   const z = FORM_SOZLERI[dil];
+  // 4422: şablonda yazılmadıysa dilin varsayılanı.
+  const gizlilik = icerik.gizlilik?.trim() || z.gizlilik;
+  const uyari = icerik.uyari?.trim() || z.kontrolsuzKopya;
   // 3794: alanın etiketi, görünümü ve (metin alanında) bu forma yazılan değeri içerikten gelir.
   const b = (k: TeklifFormuAlanAnahtari) => alanBasilir(icerik, k);
   const e = (k: TeklifFormuAlanAnahtari) => alanEtiketi(icerik, k, dil);
@@ -116,7 +119,7 @@ export const TeklifFormuKagidi = forwardRef<HTMLElement, Ozellikler>(function Te
         <tbody>
           <tr>
             <td className="tc-tf2-gizlilik-et">{z.gizlilikDerecesi}</td>
-            <td className="tc-tf2-gizlilik">{z.gizlilik}</td>
+            <td className="tc-tf2-gizlilik">{gizlilik}</td>
             <td rowSpan={Math.max(2, belgeSatirlari.length)} className="tc-tf2-ad"><h1 className="tc-tf-baslik">{icerik.baslik}</h1></td>
             {belgeSatirlari.length > 0
               ? <><td className="tc-tf2-belge-et">{belgeSatirlari[0]![0]}</td><td className="tc-tf2-belge">{belgeSatirlari[0]![1]}</td></>
@@ -213,8 +216,8 @@ export const TeklifFormuKagidi = forwardRef<HTMLElement, Ozellikler>(function Te
         </div>
       )}
       <footer className="tc-tf2-alt">
-        <strong className="tc-tf2-gizlilik">{z.gizlilik}</strong>
-        <span>{`${z.olusturan.replace('{KURUM}', kurum.unvan)} ${veri.no} · ${z.surum} ${String(veri.surumNo)} · `}<span className="tc-tf2-gizlilik">{z.kontrolsuzKopya}</span></span>
+        <strong className="tc-tf2-gizlilik">{gizlilik}</strong>
+        <span>{`${z.olusturan.replace('{KURUM}', kurum.unvan)} ${veri.no} · ${z.surum} ${String(veri.surumNo)} · `}<span className="tc-tf2-gizlilik">{uyari}</span></span>
       </footer>
     </article>
   );

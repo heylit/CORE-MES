@@ -797,6 +797,9 @@ export const teklifFormuIcerikSemasi = z.object({
   belge: z.object({
     no: formMetni(40, 'Doküman no'), yayin: formMetni(40, 'Yayın tarihi'), revTarihi: formMetni(40, 'Revizyon tarihi'), revNo: formMetni(20, 'Revizyon no'),
   }).optional(),
+  // 4422: EkoTiger düzeninde antetin solundaki gizlilik derecesi ve alt bilgideki uyarı; boşsa dilin varsayılanı (TASNİF DIŞI, KONTROLSÜZ KOPYA).
+  gizlilik: formMetni(40, 'Gizlilik derecesi').optional(),
+  uyari: formMetni(60, 'Alt uyarı').optional(),
   alanlar: teklifFormuAlanlarSemasi.optional(),
 });
 const degersizIcerik = (i: { alanlar?: Partial<Record<string, { deger?: string | undefined } | undefined>> | undefined }) =>

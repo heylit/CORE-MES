@@ -11,7 +11,7 @@ import { TeklifFormuAyari } from './TeklifFormuAyari.tsx';
 import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
-import { alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku } from './teklif-formu.ts';
+import { FORM_SOZLERI, alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku } from './teklif-formu.ts';
 
 vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
 
@@ -211,6 +211,19 @@ describe('4422 EkoTiger düzeni', () => {
     const k = screen.getByRole('article');
     expect(within(k).queryByRole('columnheader', { name: 'Teslim' })).toBeNull();
     expect(within(k).queryByRole('columnheader', { name: 'KDV %' })).toBeNull();
+  });
+  it('gizlilik derecesi ve alt uyarı şablondan gelir; boş ya da boşluksa dilin varsayılanı (Test bakışı madde 9)', () => {
+    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' }} kurum={KURUM} logo={null} veri={veri} />);
+    let k = screen.getByRole('article');
+    expect(within(k).getAllByText('ORN HİZMETE ÖZEL').length).toBe(2);
+    expect(within(k).getByText('ORN BASILI KOPYA')).toBeTruthy();
+    expect(within(k).queryByText('TASNİF DIŞI')).toBeNull();
+    expect(within(k).queryByText('KONTROLSÜZ KOPYA')).toBeNull();
+    cleanup();
+    render(<TeklifFormuKagidi dil="en" icerik={{ ...ICERIK, gizlilik: '  ', uyari: '' }} kurum={KURUM} logo={null} veri={veri} />);
+    k = screen.getByRole('article');
+    expect(within(k).getAllByText('UNCLASSIFIED').length).toBe(2);
+    expect(within(k).getByText(FORM_SOZLERI.en.kontrolsuzKopya)).toBeTruthy();
   });
 });
 
@@ -494,13 +507,17 @@ describe('Sistem Ayarları › Formlar › Teklif formu', () => {
     fireEvent.click(screen.getByRole('button', { name: '1. şartı sil' }));
     fireEvent.change(screen.getByLabelText('Doküman no'), { target: { value: 'ORN-F-01' } });
     expect(document.querySelector('.tc-tf2-bant')?.textContent).toContain('ORN-F-01');
+    fireEvent.change(screen.getByLabelText(/^Gizlilik derecesi/), { target: { value: 'ORN GİZLİ' } });
+    expect(document.querySelector('.tc-tf2-bant')?.textContent).toContain('ORN GİZLİ');
+    fireEvent.change(screen.getByLabelText(/^Alt uyarı/), { target: { value: 'ORN BASILI KOPYA' } });
+    expect(document.querySelector('.tc-tf2-alt')?.textContent).toContain('ORN BASILI KOPYA');
     expect(screen.getByText('Kaydedilmedi')).toBeTruthy();
     fireEvent.click(kaydet);
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({
       surum: 1, ad: 'Standart teklif', dil: 'tr', icerik: {
         ...ICERIK, baslik: 'FİYAT TEKLİFİ', giris: 'Merhaba {MUSTERI}', sartlar: ['Deneme şart 2', 'Deneme şart 3'],
-        belge: { no: 'ORN-F-01', yayin: '', revTarihi: '', revNo: '' },
+        belge: { no: 'ORN-F-01', yayin: '', revTarihi: '', revNo: '' }, gizlilik: 'ORN GİZLİ', uyari: 'ORN BASILI KOPYA',
       },
     });
     await waitFor(() => expect(screen.queryByText('Kaydedilmedi')).toBeNull());
