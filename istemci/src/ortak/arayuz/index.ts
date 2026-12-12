@@ -53,6 +53,8 @@ export {
   BildirimSaglayici, BildirimSayfaIzleyici, useBildirim, type BildirimEylemi, type BildirimSecenegi, type BildirimTonu,
 } from './Bildirim.tsx';
 export { FormPenceresi } from './FormPenceresi.tsx';
+export { KalemTablosu, type KalemSutunGenisligi, type KalemSutunu } from './KalemTablosu.tsx';
+export { SayfaIciForm } from './SayfaIciForm.tsx';
 export type { MakineDurumu } from './durum.ts';
 export { TusTakimi } from './TusTakimi.tsx';
 export { Kadran, KadranEtiketi } from './Kadran.tsx';
