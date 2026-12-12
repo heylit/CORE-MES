@@ -1,7 +1,7 @@
 import * as arkon from '../moduller/arkon/disari.ts';
 import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
-import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
+import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirTedarikDurumlari, emrinAlternatifSiparisleri } from '../moduller/satin-alma/disari.ts';
@@ -80,6 +80,10 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 2319 (2311 S7, S10): saha olayı canlı planı bayat işaretler (plan değişmez); Arkon periyodik bakımı plan girdisine duruş olarak girer.
     bag('emir bitti -> plan bayat işareti', uretimEmirleri.emirBittiDinle, bayatEmirBittiYansit),
     bag('fason hareketi -> plan bayat işareti', uretimEmirleri.fasonHareketiDinle, bayatFasonHareketiYansit),
+    // 4410: fason gidişi düzeltmesi fasonHareketiBildir'i çağırmaz; dinleyicileri tek liste: stok, sevkiyat, plan (Risk k1).
+    bag('fason gidişi düzeltildi -> stok', uretimEmirleri.fasonGidisiDuzeltildiDinle, stok.fasonGidisiDuzeltildiYansit),
+    bag('fason gidişi düzeltildi -> sevkiyat kalemi', uretimEmirleri.fasonGidisiDuzeltildiDinle, sevkiyat.fasonGidisiDuzeltildiYansit),
+    bag('fason gidişi düzeltildi -> plan bayat işareti', uretimEmirleri.fasonGidisiDuzeltildiDinle, bayatFasonGidisiDuzeltildiYansit),
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),
     bag('emir iptal -> plan bayat işareti', uretimEmirleri.emirIptalDinle, bayatEmirIptalYansit),

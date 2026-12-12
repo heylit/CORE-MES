@@ -2461,6 +2461,18 @@ describe('fason karne olayı kuralı (kart 1474)', () => {
     assert.deepEqual(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, l, gun), { firmaId: 3, termin: '2026-03-19', zaman: '2026-03-22T08:00:00Z', tam: true });
     assert.equal(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, l.slice(0, 3), gun)?.tam, false);
   });
+  // 4410: ters satır gönderileni düşürür; tamamı ters edilen gidiş ilk gidiş sayılmaz (termin sonraki gidişten).
+  test('4410: gidiş düzeltmesi gönderileni net sayar; tamamı geri alınan gidiş termini başlatmaz', () => {
+    const l = [
+      { id: 1, yon: 'gidis' as const, adet: 4, hurdaAdet: null, zaman: '2026-03-08T08:00:00Z' },
+      { id: 2, yon: 'gidis' as const, adet: 6, hurdaAdet: null, zaman: '2026-03-10T08:00:00Z' },
+      { id: 3, yon: 'gidis' as const, adet: -4, hurdaAdet: null, zaman: '2026-03-11T08:00:00Z', tersHareketId: 1 },
+      { id: 4, yon: 'gidis' as const, adet: -1, hurdaAdet: null, zaman: '2026-03-11T09:00:00Z', tersHareketId: 2 },
+      h('donus', 5, '2026-03-20T08:00:00Z'),
+    ];
+    assert.deepEqual(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, l, gun), { firmaId: 3, termin: '2026-03-20', zaman: '2026-03-20T08:00:00Z', tam: true });
+    assert.equal(fasonKarneOlayi({ fasonFirmaId: 3, terminGun: 10 }, [l[0]!, l[2]!, l[4]!], gun), null, 'tek gidiş tamamen geri alındıysa olay yok');
+  });
   test('reddedilen: firma, termin günü, gidiş ya da dönüş yoksa olay yok', () => {
     const l = [h('gidis', 5, '2026-03-10T08:00:00Z'), h('donus', 5, '2026-03-20T08:00:00Z')];
     assert.equal(fasonKarneOlayi({ fasonFirmaId: null, terminGun: 10 }, l, gun), null);

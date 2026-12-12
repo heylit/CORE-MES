@@ -132,11 +132,17 @@ export function adimAraliklari(
 }
 
 // AKS-2: fason adım ilk gidişten son dönüşe kadar fasondadır; dönen adet gidenin altındaysa "şimdi"ye kadar sürer.
-export function fasonAraligi(hareketler: readonly { yon: 'gidis' | 'donus'; zaman: string; adet: number }[], simdi: number): Aralik | null {
+// 4410: ters satır ve tamamı ters edilen gidiş ilk gidiş değildir; giden net adettir (ters satır eksi).
+export function fasonAraligi(
+  hareketler: readonly { id?: number; yon: 'gidis' | 'donus'; zaman: string; adet: number; tersHareketId?: number | null }[], simdi: number,
+): Aralik | null {
   const gidis = hareketler.filter((h) => h.yon === 'gidis');
-  if (gidis.length === 0) return null;
+  const ters = new Map<number, number>();
+  for (const h of gidis) if (h.tersHareketId != null) ters.set(h.tersHareketId, (ters.get(h.tersHareketId) ?? 0) + h.adet);
+  const canli = gidis.filter((h) => h.tersHareketId == null && h.adet + (h.id === undefined ? 0 : ters.get(h.id) ?? 0) > 0);
+  if (canli.length === 0) return null;
   const donus = hareketler.filter((h) => h.yon === 'donus');
-  const bas = enKucuk(gidis.map((h) => an(h.zaman))) ?? simdi;
+  const bas = enKucuk(canli.map((h) => an(h.zaman))) ?? simdi;
   const giden = gidis.reduce((t, h) => t + h.adet, 0);
   const donen = donus.reduce((t, h) => t + h.adet, 0);
   const acik = donen < giden;

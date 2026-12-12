@@ -23,7 +23,7 @@ export interface AkisOlaySatiri {
 export interface AkisSayimSatiri {
   isEmriId: number | null; zaman: string; tur: 'saglam' | 'hurda'; adet: number; duzeltme: boolean; refakatPartisiId: number | null; kisiId: number; hurdaNedeniId: number | null;
 }
-export interface AkisFasonSatiri { isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number; hurdaAdet: number | null }
+export interface AkisFasonSatiri { id: number; isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number; hurdaAdet: number | null; tersHareketId: number | null }
 
 export function akisEmriGetir(db: Db, emirId: number): Promise<AkisEmirSatiri | null> {
   return db.tek<AkisEmirSatiri>(
@@ -67,7 +67,7 @@ export function akisSayimlariGetir(db: Db, emirId: number): Promise<AkisSayimSat
 
 export function akisFasonGetir(db: Db, emirId: number): Promise<AkisFasonSatiri[]> {
   return db.sorgu<AkisFasonSatiri>(
-    `SELECT h.is_emri_id AS "isEmriId", h.yon, ${ISO('h.zaman')} AS zaman, h.adet, h.hurda_adet AS "hurdaAdet"
+    `SELECT h.id, h.is_emri_id AS "isEmriId", h.yon, ${ISO('h.zaman')} AS zaman, h.adet, h.hurda_adet AS "hurdaAdet", h.ters_hareket_id AS "tersHareketId"
        FROM uretim_emirleri_fason_hareketi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
       WHERE i.uretim_emri_id = $1 ORDER BY h.zaman, h.id`,
     [emirId],
@@ -177,7 +177,9 @@ export function fasonGecmisiGetir(db: Db, secim: { firmaId: number | null; malze
      FROM uretim_emirleri_is_emri i
      JOIN uretim_emri e ON e.id = i.uretim_emri_id
      JOIN LATERAL (
-       SELECT min(f.zaman) FILTER (WHERE f.yon = 'gidis') AS ilk_gidis, max(f.zaman) FILTER (WHERE f.yon = 'donus') AS son_donus,
+       SELECT min(f.zaman) FILTER (WHERE f.yon = 'gidis' AND f.ters_hareket_id IS NULL
+                AND f.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = f.id), 0) > 0) AS ilk_gidis,
+              max(f.zaman) FILTER (WHERE f.yon = 'donus') AS son_donus,
          (sum(f.adet) FILTER (WHERE f.yon = 'gidis'))::int AS gonderilen
        FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id
      ) h ON h.ilk_gidis IS NOT NULL AND h.son_donus IS NOT NULL

@@ -5,7 +5,7 @@ import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
 import { fasonBaglami, gkkFasonuBul, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
+import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
@@ -131,12 +131,14 @@ export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneG
   for (const a of acik) {
     const f = fasonlar.get(a.id);
     const e = emirler.get(a.uretimEmriId);
-    const gidisler = f === undefined ? [] : hareketler.filter((h) => h.isEmriId === f.id && h.yon === 'gidis').sort((x, y) => x.zaman.localeCompare(y.zaman));
-    if (f === undefined || e === undefined || gidisler.length === 0) continue;
+    const gidisler = f === undefined ? [] : hareketler.filter((h) => h.isEmriId === f.id && h.yon === 'gidis');
+    // 4410: ilk gidiş tamamı ters edilmemiş gidiştir; gönderilen net (ters satır eksi).
+    const canli = canliGidisler(gidisler).sort((x, y) => x.zaman.localeCompare(y.zaman));
+    if (f === undefined || e === undefined || canli.length === 0) continue;
     const b = await muayeneBelgeleri(db, a.uretimEmriId, a.id);
     sonuc.push({
       muayeneIsEmriId: a.id, fasonIsEmriId: f.id, uretimEmriId: a.uretimEmriId, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, opNo: f.opNo,
-      firmaId: f.fasonFirmaId, gonderilen: gidisler.reduce((t, h) => t + h.adet, 0), ilkGidis: gidisler[0]!.zaman, sureSaat: f.muayeneSuresiSaat,
+      firmaId: f.fasonFirmaId, gonderilen: gidisler.reduce((t, h) => t + h.adet, 0), ilkGidis: canli[0]!.zaman, sureSaat: f.muayeneSuresiSaat,
       zorunlu: b.zorunlu, eksik: b.eksik, yuklenen: b.belgeler.length,
     });
   }

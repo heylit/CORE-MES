@@ -884,6 +884,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
         ...fasonOzeti(kendiHareketleri),
         hareketler: kendiHareketleri.map((h) => ({
           id: h.id, kaynak: h.kaynak, yon: h.yon, adet: h.adet, hurdaAdet: h.hurdaAdet, kisi: { id: h.kisiId, ad: kisi.get(h.kisiId) ?? `#${h.kisiId}` }, zaman: h.zaman,
+          tersHareketId: h.tersHareketId, gerekce: h.gerekce,
         })),
       },
       uretimYeriDegisimi: sonYer === undefined ? null : {
@@ -1516,7 +1517,7 @@ export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, 
 }
 
 // Kart 1474: fason dönüşü tedarikçi karnesine aynı işlemde olay olarak gider (iş emri başına tek; her dönüşte yenilenir).
-async function fasonKarnesiniYaz(db: Db, isEmri: { id: number; fasonFirmaId: number | null; terminGun: number | null }): Promise<void> {
+export async function fasonKarnesiniYaz(db: Db, isEmri: { id: number; fasonFirmaId: number | null; terminGun: number | null }): Promise<void> {
   const olay = fasonKarneOlayi(isEmri, await s.fasonHareketleriGetir(db, [isEmri.id]), (z) => tesisGunu(Date.parse(z)));
   if (olay === null) return;
   await karneOlayiYaz(db, { kaynak: 'uretim-emirleri', anahtar: `is-emri:${isEmri.id}`, firmaId: olay.firmaId, zaman: olay.zaman, tur: 'teslim',
@@ -2912,12 +2913,15 @@ export async function donmusFasonGidisleri(db: Db, gidisIdleri: readonly number[
   return sonuc;
 }
 // Stok (K-080) fason transferini bu satırın kimliğine bağlar.
+// 4410: gidişin adedi nettir (düzeltmeler düşülmüş): sonraki depo çıkışı, teslim ve çıkış geri alma yalnız kalan adedi taşır. Ters satırın
+// kendi özeti yoktur (null): yeni kalem ve stok gidişi doğurmasın.
 export async function fasonHareketiOzeti(db: Db, id: number): Promise<FasonHareketiOzeti | null> {
   const h = await s.fasonHareketiBul(db, id);
-  if (h === null) return null;
+  if (h === null || h.tersHareketId !== null) return null;
   const i = await s.isEmriBul(db, h.isEmriId);
   if (i === null || i.fasonFirmaId === null) return null;
-  return { id: h.id, isEmriId: h.isEmriId, uretimEmriId: i.uretimEmriId, firmaId: i.fasonFirmaId, yon: h.yon, adet: h.adet, hurdaAdet: h.hurdaAdet, zaman: h.zaman };
+  const adet = h.yon === 'gidis' ? ((await s.gidisNetAdedi(db, h.id)) ?? h.adet) : h.adet;
+  return { id: h.id, isEmriId: h.isEmriId, uretimEmriId: i.uretimEmriId, firmaId: i.fasonFirmaId, yon: h.yon, adet, hurdaAdet: h.hurdaAdet, zaman: h.zaman };
 }
 
 // Stokun eski emir özeti (EmirOzeti.istasyonId sayıdır) iş emirli emirde de dolu kalsın: satırdaki istasyon yoksa son başlamış,

@@ -761,6 +761,32 @@ export function fasonTamamIhlali(f: FasonDurumu): string | null {
   return hesabiKapanan(f) < f.gonderilen ? FASON_DISARIDA : null;
 }
 
+// 4410: fazla yazılmış gidiş silinmeden düzeltilir; fark kadar eksi adetli ters satır yazılır. Sayaçlar toplam olduğundan ters satır
+// gönderileni kendiliğinden düşürür. Düşülebilen en çok: gidişin net adedi (gidiş + önceki tersleri) ve firmada açık adet (gönderilen -
+// hesabı kapanan); fazlası gönderileni dönenin altına indirir, dönüş ve tamamlama kuralları iki kez sayardı (Durdur).
+export const FASON_TERS_FAZLA_DEGIL = 'Doğru adet kayıtlı adetten küçük olmalı; eksik gönderilen için Gönder kullanılır.';
+export const FASON_TERS_TERSE = 'Düzeltme satırı yeniden düzeltilmez; yanlış düzeltmeden sonra farkı Gönder ile yazın.';
+export const FASON_TERS_GIDIS_DEGIL = 'Düzeltilecek kayıt bu iş emrinin fason gidişi değil.';
+export const FASON_TERS_DIS_ISLEM = 'Dış işlem emri gidişi buradan düzeltilmez.';
+export const fasonTersAsimi = (acik: number, enCok: number): string => `Firmada açık ${String(acik)} adet var; en çok ${String(enCok)} düşülür.`;
+export const fasonAcigi = (f: FasonDurumu): number => f.gonderilen - hesabiKapanan(f);
+
+export function fasonTersIhlali(f: FasonDurumu, net: number, dogruAdet: number): { alan: string } | { cakisma: string } | null {
+  if (!f.fason) return { cakisma: FASON_DEGIL };
+  if (dogruAdet >= net) return { alan: FASON_TERS_FAZLA_DEGIL };
+  const acik = Math.max(0, fasonAcigi(f));
+  const enCok = Math.min(net, acik);
+  return net - dogruAdet > enCok ? { cakisma: fasonTersAsimi(acik, enCok) } : null;
+}
+
+// 4410: ilk gidiş (termin, fasonda kalış) yalnız düzeltilmemiş ya da kısmen düzeltilmiş gidiştir: ters satır ve tamamı ters edilen gidiş
+// aday değildir, yanlış gidişin günü termini başlatmasın.
+export function canliGidisler<T extends { id?: number; yon: 'gidis' | 'donus'; adet: number; tersHareketId?: number | null; kaynak?: string }>(hareketler: readonly T[]): T[] {
+  const ters = new Map<number, number>();
+  for (const h of hareketler) if (h.tersHareketId != null) ters.set(h.tersHareketId, (ters.get(h.tersHareketId) ?? 0) + h.adet);
+  return hareketler.filter((h) => h.yon === 'gidis' && h.kaynak !== 'aktarim' && h.tersHareketId == null && h.adet + (h.id === undefined ? 0 : ters.get(h.id) ?? 0) > 0);
+}
+
 // 1208: fason adımının hemen arkasında GKK adımı yoksa emre otomatik GKK girer. Yalnız bitmemiş fason adımına ve arkasındaki adım
 // başlamamışsa (başlamış adımın önüne girdi konmaz); op numarası iki adımın arasından, boş numara yoksa girmez (rota uyarısı görünür kalır).
 export const GKK_TIPI = KONTROL_TIPI_KODU.gkk;
@@ -2252,14 +2278,16 @@ export const kapanisGeriAcIhlali = (durum: 'acik' | 'tamam'): string | null => (
 // gidişi ya da dönüşü olmayan iş emrinde olay yoktur (null; söz yoksa gecikme uydurulmaz).
 export function fasonKarneOlayi(
   isEmri: { fasonFirmaId: number | null; terminGun: number | null },
-  hareketler: readonly { yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; zaman: string }[],
+  hareketler: readonly { id?: number; kaynak?: string; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; zaman: string; tersHareketId?: number | null }[],
   gunu: (zaman: string) => string,
 ): { firmaId: number; termin: string; zaman: string; tam: boolean } | null {
   if (isEmri.fasonFirmaId === null || isEmri.terminGun === null) return null;
+  // 4410: gönderilen net adettir (ters satırlar eksi); ilk gidiş tamamı ters edilmemiş gidişlerden.
   const gidisler = hareketler.filter((h) => h.yon === 'gidis');
   const donusler = hareketler.filter((h) => h.yon === 'donus');
-  if (gidisler.length === 0 || donusler.length === 0) return null;
-  const ilk = gidisler.reduce((a, h) => (Date.parse(h.zaman) < Date.parse(a.zaman) ? h : a));
+  const adaylar = canliGidisler(hareketler);
+  if (adaylar.length === 0 || donusler.length === 0) return null;
+  const ilk = adaylar.reduce((a, h) => (Date.parse(h.zaman) < Date.parse(a.zaman) ? h : a));
   const son = donusler.reduce((a, h) => (Date.parse(h.zaman) >= Date.parse(a.zaman) ? h : a));
   const gonderilen = gidisler.reduce((t, h) => t + h.adet, 0);
   const donen = donusler.reduce((t, h) => t + h.adet + (h.hurdaAdet ?? 0), 0);

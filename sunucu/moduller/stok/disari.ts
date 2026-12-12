@@ -321,6 +321,10 @@ export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));
 export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiYansit(db, olay));
 export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonSevkiYansit(db, olay));
+// 4410: gidiş düzeltmesinin stok reddi iletileri (düzelten modülün testleri ve ekranı aynı metni bekler).
+export { FASON_TERS_HEDEF_FIRMA, FASON_TERS_HEDEF_YOK, FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
+export const fasonGidisiDuzeltildiYansit = (db: Db, olay: Ilk<typeof servis.fasonGidisiDuzeltildiYansit>): Promise<void> =>
+  akistan(db, 'fason', () => servis.fasonGidisiDuzeltildiYansit(db, olay));
 export const urunSevkiYansit = (db: Db, olay: Ilk<typeof servis.urunSevkiYansit>): Promise<string[]> => akistan(db, 'sevk', () => servis.urunSevkiYansit(db, olay));
 // Refakat partisi (kart #123): Arkon kart QR'ından (`RP:<id>`) emri ve partiyi okur. Yoksa null; yetki denetlemez, çağıran korur.
 // Birleşmiş kolun kartı birleştiği kartı döndürür (kart #126).
