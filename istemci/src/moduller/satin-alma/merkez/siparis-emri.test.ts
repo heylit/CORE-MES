@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import type { PurchaseRequest, Quote } from './tipler.ts';
+import type { OrderInfo } from './calc.ts';
+import { BOS_SIPARIS_EMRI_AYARI, siparisEmriGirdisi, siparisEmriHTML, siparisEmriToplami, type SiparisEmriAyari, type SiparisEmriGirdisi } from './siparis-emri.ts';
+
+// 4418 D6: Satınalma Sipariş Emri (EkoTiger yerleşimi). Test tur 3-4 (kaçış), 3-5 (döviz, net fiyat, kalem başına KDV), Risk tur 3 (numarasız künye).
+const AYAR: SiparisEmriAyari = { ...BOS_SIPARIS_EMRI_AYARI, dokNo: 'ORN.FR.002', revTarihi: '01.01.2026', revNo: '00', gizlilik: 'ORN GİZLİLİK', uyari: 'ORN uyarı', sartname: 'ORN şartname atfı', genelSartlar: ['ORN şart 1', 'ORN şart 2'] };
+const temel = (ek: Partial<SiparisEmriGirdisi> = {}): SiparisEmriGirdisi => ({
+  siparisNo: 'ORN-SP-1', siparisTarihi: '2026-12-12', rfqNo: 'ORN-RFQ-1', talepNo: 'ORN-ST-1',
+  tedarikci: { ad: 'ORN Tedarikçi', kod: '', eposta: 'ted@orn.example' }, veren: { kurum: 'ORN Firma', birim: 'Satın Alma', hazirlayan: 'ORN Alıcı', eposta: '' },
+  odeme: '60 gün vade', paraBirimi: 'TRY', teslimYeri: 'ORN ambar', not: '',
+  kalemler: [
+    { ad: 'ORN Malzeme 1', kod: 'ORN-MLZ-001', ek: [], miktar: 12, birim: 'adet', net: 150, teslim: '2027-01-15' },
+    { ad: 'ORN Malzeme 2', kod: '', ek: [], miktar: 3, birim: 'kg', net: 378, teslim: '2027-01-15' },
+    { ad: 'ORN Hizmet', kod: '', ek: [], miktar: 1, birim: 'adet', net: 2500, teslim: '2027-01-20' },
+  ],
+  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) }, ...ek,
+});
+const metin = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+
+describe('siparisEmriToplami', () => {
+  it('EkoTiger örneği: ara toplam 5.434,00, KDV 1.086,80, genel 6.520,80', () => {
+    expect(siparisEmriToplami(temel())).toMatchObject({ ara: 5434, kdv: 1086.8, genel: 6520.8 });
+  });
+  it('KDV kalem başına kuruşa yuvarlanır, sonra toplanır (toplamdan hesaplanmaz)', () => {
+    // 0,05 x %18 = 0,009 -> 0,01 (kalem başına), üç kalemde 0,03; toplamdan hesaplansa 0,15 x %18 = 0,027 olurdu.
+    const g = temel({ kdvOrani: 18, kalemler: [1, 2, 3].map((i) => ({ ad: `ORN ${String(i)}`, kod: '', ek: [], miktar: 1, birim: 'adet', net: 0.05, teslim: '' })) });
+    const t = siparisEmriToplami(g);
+    expect(t.satirlar.map((x) => x.kdv)).toEqual([0.01, 0.01, 0.01]);
+    expect(t.kdv).toBe(0.03);
+    // Tutar = yuvarla(net x miktar): 0,333 x 3 = 0,999 -> 1,00.
+    expect(siparisEmriToplami(temel({ kalemler: [{ ad: 'ORN', kod: '', ek: [], miktar: 3, birim: 'adet', net: 0.333, teslim: '' }] })).satirlar[0]!.tutar).toBe(1);
+  });
+  it('fiyatı olmayan kalem ya da bilinmeyen KDV: toplam ve KDV boş (sıfır uydurulmaz)', () => {
+    const g = temel();
+    expect(siparisEmriToplami({ ...g, kdvOrani: null })).toMatchObject({ ara: 5434, kdv: null, genel: null });
+    const eksik = siparisEmriToplami({ ...g, kalemler: [...g.kalemler, { ad: 'ORN fiyatsız', kod: '', ek: [], miktar: 1, birim: 'adet', net: null, teslim: '' }] });
+    expect(eksik).toMatchObject({ ara: null, kdv: null, genel: null });
+  });
+});
+
+describe('siparisEmriHTML', () => {
+  it('EkoTiger yerleşimi: başlık, künye, kutular, kalem tablosu, toplamlar, şartlar, üç imza', () => {
+    const d = metin(siparisEmriHTML(temel(), AYAR, null));
+    const m = d.textContent ?? '';
+    expect(d.querySelector('.doc.doc-istek.doc-ekf')).not.toBeNull();
+    for (const x of ['SATINALMA SİPARİŞ EMRİ', 'ORN.FR.002', 'ORN-SP-1', '12.12.2026', 'ORN-RFQ-1', 'ORN Tedarikçi', 'E-posta: ted@orn.example', 'ORN Firma',
+      'Satın Alma · ORN Alıcı', '60 gün vade', 'ORN ambar', '1.800,00', '5.434,00', '1.086,80', '6.520,80', 'ORN şartname atfı', 'ORN şart 2', 'Hazırlayan', 'Tedarikçi teyidi', 'ORN uyarı']) {
+      expect(m).toContain(x);
+    }
+    expect([...d.querySelectorAll('.ekf-kalem thead th')].map((x) => x.textContent)).toEqual(['No', 'Malzeme / hizmet tanımı ve kodu', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar', 'Teslim tarihi']);
+    expect(d.querySelector('.ekf-kalem tbody tr td:last-child')?.textContent).toBe('15.01.2027');
+    // Para birimi TL olarak yazılır; onaylayan İstanbul saatiyle.
+    expect([...d.querySelectorAll('.ekf-kalem tfoot td.c')].map((x) => x.textContent)).toEqual(['TL', 'TL', 'TL']);
+    expect(m).toContain('14:30');
+  });
+
+  it('dövizli sipariş: para birimi korunur, TL\'ye çevrilmez', () => {
+    const d = metin(siparisEmriHTML(temel({ paraBirimi: 'EUR' }), AYAR, null));
+    expect([...d.querySelectorAll('.ekf-kalem tfoot td.c')].map((x) => x.textContent)).toEqual(['EUR', 'EUR', 'EUR']);
+    expect(d.textContent).not.toContain('TL');
+  });
+
+  it('Onaylandı satırı (numarasız): künyede "verilince yazılır", RFQ ve talep no durur; RFQ yoksa talep no', () => {
+    const d = metin(siparisEmriHTML(temel({ siparisNo: null, siparisTarihi: '', rfqNo: null }), AYAR, null));
+    const k = [...d.querySelectorAll('.ekf-kunye td')].map((x) => x.textContent);
+    expect(k).toEqual(['verilince yazılır', '', 'ORN-ST-1']);
+  });
+
+  it('onay adımı kapalı (onaysız sipariş): Onaylayan "—"', () => {
+    const d = metin(siparisEmriHTML(temel({ onaylayan: null }), AYAR, null));
+    const kutu = [...d.querySelectorAll('.ekf-kutu')].find((x) => x.querySelector('h3')?.textContent === 'Onaylayan');
+    expect(kutu?.querySelector('.ekf-kim')?.textContent).toBe('—');
+  });
+
+  it('boş ayar boş hücre basar (dok. no, revizyon, gizlilik uydurulmaz)', () => {
+    const d = metin(siparisEmriHTML(temel(), BOS_SIPARIS_EMRI_AYARI, null));
+    expect([...d.querySelectorAll('.ekf-dg')].map((x) => x.textContent)).toEqual(['', '', '', '']);
+    expect(d.querySelector('.ekf-giz2')?.textContent).toBe('');
+    expect(d.querySelector('.ekf-alt')).toBeNull();
+  });
+
+  it('kaçış: tanım, not, tedarikçi adı ve şablon metnindeki <, &, " betik ya da etiket olmaz', () => {
+    const kotu = '<img src=x onerror="alert(1)"> & "ORN"';
+    const g = temel({ not: kotu, tedarikci: { ad: kotu, kod: '', eposta: '' }, kalemler: [{ ad: kotu, kod: kotu, ek: [kotu], miktar: 1, birim: 'adet', net: 1, teslim: '' }] });
+    const html = siparisEmriHTML(g, { ...AYAR, dokNo: kotu, genelSartlar: [kotu], sartname: kotu }, null);
+    const d = metin(html);
+    expect(d.querySelector('img')).toBeNull();
+    expect(html).not.toContain('<img src=x');
+    expect(d.textContent).toContain('& "ORN"');
+  });
+});
+
+describe('siparisEmriGirdisi', () => {
+  const q: Quote = {
+    id: 'q1', supplierId: 'f1', supplierName: 'ORN', date: '2026-12-01', validUntil: '', currency: 'USD', fxRate: null, prices: { k1: 100, k2: 9.99 },
+    discountPct: 10, shipping: 25, otherCost: 0, deliveryTerm: '', deliveryIncluded: false, leadDays: 10, payDays: 30, advancePct: 0, warrantyMonths: null, compliant: true, note: '',
+  };
+  const r = {
+    id: 't1', no: 'ORN-ST-9', rfqNo: 'ORN-RFQ-9', title: '', needDate: '2027-02-01', status: 'approval', quotes: [q],
+    items: [{ id: 'k1', name: 'ORN 1', spec: 'ORN şart', qty: 3, unit: 'adet', istenenTermin: '2027-01-10' }, { id: 'k2', name: 'ORN 2', spec: '', qty: 7, unit: 'kg' }],
+    award: { mode: 'single', quoteId: 'q1', by: 'ORN Alıcı', approvals: [{ id: 'a', at: 1, by: 'u', name: 'ORN Onaycı', decision: 'approved', note: '' }], lines: [{ id: 1, itemId: 'k2', quoteId: 'q1', expectedDate: '2027-01-05' }], tedarikciNotu: 'ORN not' },
+  } as unknown as PurchaseRequest;
+  const o = { qid: 'q1', q, supplierId: 'f1', items: r.items, orderNo: '', poNo: '', orderDate: '', expectedDate: '' } as unknown as OrderInfo;
+  const kaynak = { tedarikci: { ad: 'ORN', eposta: '' }, kurum: { unvan: 'ORN Firma', eposta: '' }, ayar: { ...BOS_SIPARIS_EMRI_AYARI, teslimYeri: 'ORN ambar', kdvOrani: '20' } };
+
+  it('net birim fiyat iskonto düşülmüş; teslim satır termini, yoksa kalemin istenen teslimi; nakliye ayrı satır; para birimi siparişinki', () => {
+    const g = siparisEmriGirdisi(r, o, '', '30 gün vade', kaynak);
+    expect(g.kalemler.map((k) => [k.net, k.teslim])).toEqual([[90, '2027-01-10'], [9.99 * 0.9, '2027-01-05']]);
+    expect(g).toMatchObject({ siparisNo: null, rfqNo: 'ORN-RFQ-9', paraBirimi: 'USD', nakliye: 25, kdvOrani: 20, teslimYeri: 'ORN ambar', not: 'ORN not', onaylayan: { ad: 'ORN Onaycı' } });
+    // 8,991 x 7 = 62,937 -> 62,94; 90 x 3 = 270; + nakliye 25 = 357,94; KDV 54 + 12,59 + 5 = 71,59.
+    expect(siparisEmriToplami(g)).toMatchObject({ ara: 357.94, kdv: 71.59, genel: 429.53 });
+  });
+
+  it('siparişte girilen KDV oranı şablonun önüne geçer; son kayıt ret ise onaylayan yok', () => {
+    const r2 = { ...r, siparisGecmisi: { q1: { no: 0, kdvOrani: '10', degisiklikler: null } }, award: { ...r.award!, approvals: [{ id: 'a', at: 1, by: 'u', name: 'ORN', decision: 'rejected', note: '' }] } } as unknown as PurchaseRequest;
+    const g = siparisEmriGirdisi(r2, o, '2027-03-01', '', kaynak);
+    expect(g.kdvOrani).toBe(10);
+    expect(g.onaylayan).toBeNull();
+    // Satır termini yoksa siparişin beklenen teslimi istenen teslimden önce gelir.
+    expect(g.kalemler[0]!.teslim).toBe('2027-03-01');
+  });
+});
