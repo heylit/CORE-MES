@@ -456,3 +456,5 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-benzer-oran { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
 .tc-proses-benzer-zincir { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .tc-proses-benzer-rota .tc-proses-benzer-uyari { color: var(--hold); }
+/* 4406 operasyon kuralları: boş durumdaki örnek kurallar. */
+.tc-proses-kural-ornek { margin: 0; padding-inline-start: var(--b-4); display: grid; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-s); text-align: start; }

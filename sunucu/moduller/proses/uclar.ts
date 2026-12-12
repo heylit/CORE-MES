@@ -10,7 +10,9 @@ import {
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
+import { operasyonKurallariCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import { benzerParcalar } from './benzer.ts';
+import { operasyonKurallariListesi } from './kural.ts';
 import { parcaSop } from './sop.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
@@ -51,6 +53,14 @@ export const uclar = [
     sorgu: benzerParcalarSorgusu,
     cevap: benzerParcalarCevabi,
     isle: ({ db, kullanici, sorgu }) => benzerParcalar(db, kullanici, sorgu.malzemeNo),
+  }),
+  // Operasyon kuralları (4406, CAPP K2): atölyenin özellikten operasyon kural tablosu; yalnız okuma. Yazma ön rota yazma işlemiyle (D2).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/operasyon-kurallari',
+    yetki: 'proses.oku',
+    cevap: operasyonKurallariCevabi,
+    isle: ({ db }) => operasyonKurallariListesi(db),
   }),
   // Parça SOP'si (3957 1 b): operasyonlar ve operatöre gidecek talimat adımları; yalnız okuma (talimat rota modülünde yazılır).
   uc({

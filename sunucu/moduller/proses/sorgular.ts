@@ -4,6 +4,7 @@ import type { NcDurumu, NcKontrolu } from '#paylasilan/sozlesme/proses.ts';
 import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaSertifikasi, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { KuralKosulu } from '#paylasilan/sozlesme/proses-kural.ts';
 
 export interface NcProgramSatiri {
   id: number;
@@ -633,4 +634,16 @@ export function onRotaSurumIlerlet(db: Db, id: number, surum: number, kisiId: nu
   return db.tek<{ id: number; surum: number }>(
     `UPDATE proses_on_rota SET guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1, durum = 'taslak', onaylayan_kisi_id = NULL, onay = NULL
       WHERE id = $1 AND surum = $2 AND durum <> 'aktarildi' RETURNING id, surum`, [id, surum, kisiId]);
+}
+
+// Operasyon kuralları (4406, CAPP K2): sıra, sonra kimlik. Operasyon tipi künyesini çağıran istasyonlar disari'dan ekler.
+export interface OperasyonKuraliSatiri {
+  id: number; sira: number; kosul: KuralKosulu; esik: string | null; deger: string | null; operasyonTipiId: number; tanim: string | null; aktif: boolean;
+  surum: number; guncelleme: string; guncelleyenId: number;
+}
+export function operasyonKurallari(db: Db): Promise<OperasyonKuraliSatiri[]> {
+  return db.sorgu<OperasyonKuraliSatiri>(
+    `SELECT id, sira, kosul, esik::text AS esik, deger, operasyon_tipi_id AS "operasyonTipiId", tanim, aktif, surum, ${zamanMetni('guncelleme')} AS guncelleme,
+       guncelleyen_kisi_id AS "guncelleyenId"
+       FROM proses_operasyon_kurali ORDER BY sira, id`);
 }
