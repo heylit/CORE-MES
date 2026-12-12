@@ -62,6 +62,8 @@ describe('Gidişi düzelt: hesaplar', () => {
       { deger: ONCEKI_ADIM, ad: 'ORN Torna hücresi (önceki adım)' }, { deger: '302', ad: 'ORN Ara depo' },
     ]);
     expect(yerSecenekleri(isEmri(10, { istasyon: null }), YERLER.yerler).map((y) => y.deger), 'önceki adımın istasyonu yoksa seçim kullanıcıda').toEqual(['301', '302']);
+    const konumluFirma = { tur: 'fason' as const, ad: 'ORN Firma konumu', konumId: 304, istasyonId: null, firmaId: 42, rota: false, serbest: null, pasif: null };
+    expect(yerSecenekleri(isEmri(10), [...YERLER.yerler, konumluFirma]).map((y) => y.deger), 'konumu olan firma yeri de listede yok').toEqual([ONCEKI_ADIM, '302']);
   });
 
   it('doğru adet kayıtlıdan küçük olmalı; firmadaki açığı aşan düşüş sınır hatasıdır ve kaydetmez; özet yeri ve sayaçları söyler', () => {
