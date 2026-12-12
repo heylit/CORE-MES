@@ -3235,3 +3235,18 @@ describe('4423 D3 sipariş formu düzeni', () => {
     expect(yazmalar(istekler)).toHaveLength(0);
   });
 });
+
+describe('4423 D4 teklif formu düzeni', () => {
+  it('yeni teklif: başlık alanları tek hizalı ızgarada; kalemler ortak kalem tablosunda, satış birimi sütunu yalnız uyan birim varken', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/teklifler?yeni=1');
+    const konu = await screen.findByLabelText(/^Konu/);
+    const izgara = konu.closest('.tc-fizgara');
+    expect(izgara).not.toBeNull();
+    for (const ad of [/^İstenen teslim tarihi/, /^Para birimi/, /^Açıklama/]) expect(screen.getByLabelText(ad).closest('.tc-fizgara')).toBe(izgara);
+    const kalemler = screen.getByRole('group', { name: 'Kalem' });
+    for (const b of ['Tanım ya da malzeme kartı', 'Miktar', 'Birim', 'Yerlilik (%)']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
+    expect(within(kalemler).queryByText('Satış birimi')).toBeNull();
+    expect(screen.getByText('Kartsız kalem: siparişe dönüşmeden malzeme seçilir.')).toBeTruthy();
+  });
+});

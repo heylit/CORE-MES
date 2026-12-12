@@ -139,7 +139,7 @@ describe('3829 Satış RFQ', () => {
     const konu = await screen.findByLabelText(/^Konu/);
     expect((konu as HTMLInputElement).value).toBe('Deneme braket ailesi');
     expect((screen.getByLabelText(/^Müşteri RFQ no/) as HTMLInputElement).value).toBe('ORN-MRFQ-77');
-    const musteri = screen.getByLabelText(/^Müşteri(?! RFQ)/) as HTMLInputElement;
+    const musteri = screen.getByLabelText(/^Müşteri$/) as HTMLInputElement;
     expect([musteri.value, musteri.readOnly]).toEqual(['Deneme Musteri A', true]);
     expect(screen.queryByRole('combobox', { name: /^Müşteri/ })).toBeNull();
     fireEvent.change(konu, { target: { value: 'Yeni konu' } });
@@ -164,5 +164,21 @@ describe('3829 Satış RFQ', () => {
     sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...KARAR_BEKLEYEN, durum: 'teklife-dondu', teklifId: 90, teklifNo: 'TK-2026-090', karar: { karar: 'go', neden: null, aciklama: null, veren: null, zaman: '2026-11-29T10:00:00+03:00' } } satisfies RfqAyrintisi) : undefined));
     ac('/siparisler/rfq/41/duzenle');
     expect(await screen.findByText('Teklife dönmüş ya da iptal edilmiş RFQ düzenlenmez.')).toBeTruthy();
+  });
+});
+
+describe('4423 D4 RFQ formu düzeni', () => {
+  it('başlık alanları tek hizalı ızgarada; kalemler ortak kalem tablosunda, sütun başlıkları bir kez', async () => {
+    sunucuKur(YAZAR);
+    ac('/siparisler/rfq?yeni=1');
+    const konu = await screen.findByLabelText(/^Konu/);
+    const izgara = konu.closest('.tc-fizgara');
+    expect(izgara).not.toBeNull();
+    for (const ad of [/^Müşteri RFQ no/, /^Para birimi/, /^İlgili kişi/, /^Teklif son tarihi/]) expect(screen.getByLabelText(ad).closest('.tc-fizgara')).toBe(izgara);
+    const kalemler = screen.getByRole('group', { name: 'Kalem' });
+    for (const b of ['Tanım ya da malzeme kartı', 'Miktar', 'Yıllık adet', 'Parti miktarı', 'Birim']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
+    fireEvent.click(within(kalemler).getByRole('button', { name: 'Kalem ekle' }));
+    expect(within(kalemler).getAllByText('Yıllık adet')).toHaveLength(1);
+    expect(screen.getByLabelText(/^Kalem 2 yıllık adet/)).toBeTruthy();
   });
 });
