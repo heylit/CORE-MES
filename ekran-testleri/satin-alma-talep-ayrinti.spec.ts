@@ -28,7 +28,8 @@ async function ayrintiyiAc(page: Page, git: (yol: string) => Promise<void>, t: T
     if (cizimGecikmesiMs > 0) await new Promise((bitti) => { setTimeout(bitti, cizimGecikmesiMs); });
     await r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } });
   });
-  await git(`/satin-alma/talepler?talep=${ID}`);
+  // 4417: bölümsüz adres talebin sayfasını açar; merkezin ayrıntısı bölümle.
+  await git(`/satin-alma/talepler?talep=${ID}&bolum=items`);
   await expect(page.getByRole('list', { name: 'Talebin adımları' })).toBeVisible({ timeout: 20_000 });
 }
 

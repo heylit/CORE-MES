@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talepSatiri, sekme } from './test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 import { terminGunu, terminTarihi } from './calc.ts';
 import { addDays, todayStr } from './util.ts';
 import { S } from './store.ts';
@@ -46,8 +46,8 @@ async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Pr
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, bildirim });
-  await vi.waitFor(() => expect(talepSatiri(kok, id)).not.toBeNull());
-  talepSatiri(kok, id)!.click();
+  await vi.waitFor(() => expect(talepYuklendi(id)).toBe(true));
+  talebiAc(id);
   await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
   sekme(kok, 'quotes')!.click();
   return { kok, kapat, id };

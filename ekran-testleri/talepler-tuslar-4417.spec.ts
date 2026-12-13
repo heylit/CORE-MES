@@ -1,0 +1,106 @@
+import type { Page } from '@playwright/test';
+import type { Talebim, TalepCizimleriCevabi, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+
+// 4417 T9: Talepler'de talebin o anki adımının tuşu Talep hücresinin altında, talebin sayfasında birincil düğmededir. Tuş yalnız hedefe
+// gider (yazma yok); 360, 768 ve 1280'de ve %130 yazıyla satır taşmaz. "Bugün" yoktur; kök Talepler'e düşer. Talepler ağ katmanında
+// uydurmadır (page.route, ORN- veri).
+const kalem = (ad: string): Talebim['kalemler'][number] => ({ ad, miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null });
+const talep = (n: number, durum: Talebim['durum'], ek: Partial<Talebim> = {}): Talebim => ({
+  id: `00000000-0000-4000-8000-${String(4417_000 + n).padStart(12, '0')}`, no: `ORN-ST-2026-${String(n).padStart(3, '0')}`, baslik: `ORN-Deneme talep ${n} uzun başlıklı kalem grubu`,
+  durum, ihtiyacTarihi: '2026-12-20', olusturma: '2026-12-01T08:00:00Z', uretimEmriNo: null, kaynak: 'elle', kalemler: [kalem(`ORN-Deneme kalem ${n}`)],
+  talepEdenAdi: 'ORN Kişi', oncelik: 'normal', benim: false, ...ek,
+});
+const TALEPLER: Talebim[] = [
+  talep(1, 'taslak'),
+  talep(2, 'onayda', { kararOnayli: false, rfqNo: 'RFQ-2026-002', teklifOzeti: { soruldu: 3, fiyatVeren: 3 } }),
+  talep(3, 'onayda', { kararOnayli: true, rfqNo: 'RFQ-2026-003', teklifOzeti: { soruldu: 2, fiyatVeren: 2 } }),
+  talep(4, 'siparis_verildi', { siparisler: [{ no: 'ORN-SA-0004', teslimDurumu: 'bekleniyor' }] }),
+];
+const surec = (t: Talebim): TalepSureci => ({ talepId: t.id, satinAlmaGorur: true, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] });
+
+async function talepler(page: Page, git: (yol: string) => Promise<void>, yol = '/satin-alma/talepler') {
+  await page.route('**/api/satin-alma-taleplerim?*', (r) => r.fulfill({ json: { talepler: TALEPLER, toplam: TALEPLER.length } satisfies TaleplerimCevabi }));
+  await page.route('**/api/satin-alma-taleplerim/*/surec', (r) => {
+    const id = new URL(r.request().url()).pathname.split('/').at(-2);
+    return r.fulfill({ json: surec(TALEPLER.find((t) => t.id === id)!) });
+  });
+  await page.route('**/api/satin-alma-on-talepleri', (r) => r.fulfill({ json: { onTalepler: [], yoksayilanlar: [] } }));
+  await page.route('**/api/satin-alma-talepleri/*/cizimler', (r) => r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } satisfies TalepCizimleriCevabi }));
+  await git(yol);
+  await expect(page.getByRole('table', { name: 'Talepler' }).getByText('ORN-ST-2026-001').first()).toBeVisible({ timeout: 20_000 });
+}
+const satir = (page: Page, no: string) => page.getByRole('table', { name: 'Talepler' }).locator('tr', { hasText: no });
+// Tuş satırının içinde kalır, görünür alanın dışına taşmaz ve tam dokunma yüksekliğindedir.
+async function yerinde(page: Page, no: string, etiket: string) {
+  const tus = satir(page, no).getByRole('button', { name: etiket });
+  await expect(tus).toBeVisible();
+  const [t, s] = [await tus.boundingBox(), await satir(page, no).boundingBox()];
+  const genislik = page.viewportSize()!.width;
+  expect(t !== null && s !== null && t.x >= s.x - 1 && t.x + t.width <= s.x + s.width + 1 && t.x + t.width <= genislik + 1).toBe(true);
+  expect(t!.height).toBeGreaterThanOrEqual(32);
+}
+
+test.describe('satın almacı (yaz, onay yok)', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+
+  test('satırda adımın tuşu: taslakta Teklif al, onaylı kararda Siparişe çevir; onaysız onayda ve siparişte tuş yok; taşma yok', async ({ page, ac, ag }) => {
+    await talepler(page, ac);
+    await yerinde(page, 'ORN-ST-2026-001', 'Teklif al');
+    await yerinde(page, 'ORN-ST-2026-003', 'Siparişe çevir');
+    await expect(satir(page, 'ORN-ST-2026-002').locator('.sa-tl-on-dugme')).toHaveCount(0);
+    await expect(satir(page, 'ORN-ST-2026-004').locator('.sa-tl-on-dugme')).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await yazi130(page);
+    await yerinde(page, 'ORN-ST-2026-003', 'Siparişe çevir');
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
+
+  test('tuşa basmak talebin sayfasını açmaz, merkezin sipariş adımına gider; talebin sayfasında aynı tuş birincil', async ({ page, ac, ag }) => {
+    await talepler(page, ac);
+    await Promise.all([
+      page.waitForURL(new RegExp(`talep=${TALEPLER[2]!.id}&bolum=order`)),
+      satir(page, 'ORN-ST-2026-003').getByRole('button', { name: 'Siparişe çevir' }).click(),
+    ]);
+    await expect(page.getByRole('list', { name: 'ORN-ST-2026-003 adımları' })).toHaveCount(0);
+    await talepler(page, ac);
+    await satir(page, 'ORN-ST-2026-003').getByText('ORN-ST-2026-003').first().click();
+    await expect(page.getByRole('list', { name: 'ORN-ST-2026-003 adımları' })).toBeVisible();
+    const birincil = page.locator('.tc-sbaslik').getByRole('button', { name: 'Siparişe çevir' });
+    await expect(birincil).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
+test.describe('Bugün kalktı (D3)', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+
+  test('satın almacı Satın Alma köküyle Talepler\'e düşer; ikinci menüde Bugün yok; merkez açılmaz', async ({ page, ac, ag }) => {
+    await talepler(page, ac, '/satin-alma');
+    await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
+    const ikinci = page.getByRole('navigation', { name: 'Satın Alma Merkezi menüsü' });
+    await expect(ikinci.locator('[data-anahtar="talepler"]')).toHaveAttribute('aria-current', 'page');
+    await expect(ikinci.locator('[data-anahtar="is-kutusu"]')).toHaveCount(0);
+    await expect(ikinci.getByRole('link', { name: /^Bugün/ })).toHaveCount(0);
+    await expect(page.locator('.sa-kok')).toHaveCount(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
+test.describe('onaycı (onay var, yaz yok)', () => {
+  test.use({ hesap: 'ornek.mudur' });
+
+  test('yalnız onaysız onayda Teklifi onayla; basınca Onaylar\'daki talebe gider', async ({ page, ac, ag }) => {
+    await talepler(page, ac);
+    await yerinde(page, 'ORN-ST-2026-002', 'Teklifi onayla');
+    for (const no of ['ORN-ST-2026-001', 'ORN-ST-2026-003', 'ORN-ST-2026-004']) await expect(satir(page, no).locator('.sa-tl-on-dugme')).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await Promise.all([
+      page.waitForURL(new RegExp(`/satin-alma/onaylar\\?talep=${TALEPLER[1]!.id}`)),
+      satir(page, 'ORN-ST-2026-002').getByRole('button', { name: 'Teklifi onayla' }).click(),
+    ]);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});

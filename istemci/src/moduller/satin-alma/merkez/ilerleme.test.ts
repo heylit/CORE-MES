@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talepSatiri } from './test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi } from './test-ekrani.ts';
 import { adimSirasi, ilerlemeNoktalari } from './views.ts';
 import type { PurchaseRequest, RequestStatus } from './tipler.ts';
 
@@ -67,8 +67,8 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-    talepSatiri(kok, t.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+    talebiAc(t.id);
     const serit = () => kok.querySelector('ol[aria-label="Talebin adımları"]');
     await vi.waitFor(() => expect(serit()).not.toBeNull());
 

@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { PdfEkraniBaglami } from '../pdf-teklif/ekran.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talepSatiri, sekme } from './test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 
 // 3404: PDF ekranı burada açılmaz; teklif tablosunun aktarımı ve kayıtta PDF'in teklife eklenmesi ölçülür.
 const acilan: PdfEkraniBaglami[] = [];
@@ -43,8 +43,8 @@ describe('3404: PDF tekliften toplu teklif tablosuna', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, bildirim: { bildir: () => 0, kaldir: () => {} } });
-    await vi.waitFor(() => expect(talepSatiri(kok, talep.id)).not.toBeNull());
-    talepSatiri(kok, talep.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(talep.id)).toBe(true));
+    talebiAc(talep.id);
     await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
     sekme(kok, 'quotes')!.click();
     await vi.waitFor(() => expect(kok.querySelector('[data-act="pdf-oku"]')).not.toBeNull());

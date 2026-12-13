@@ -38,8 +38,9 @@ afterEach(() => { ekranKaldir(); S.ready = false; setRole('buyer'); document.bod
 
 // Her bölüm uydurma veriyle hata vermeden çizilir; boş, "undefined" ya da "NaN" metin çıkmaz.
 describe('satın alma ekran çizimi', () => {
+  // 4417: satın almacının iş kutusu (dash) ve merkezin Talepler listesi (requests) kalktı; o sayfalar Talepler tek tablosuna gider.
   const sayfalar: [Page, string | null][] = [
-    ['dash', null], ['requests', null], ['orders', null], ['request', 't2'], ['request', 't1'], ['materials', null], ['material', 'm1'],
+    ['orders', null], ['request', 't2'], ['request', 't1'], ['materials', null], ['material', 'm1'],
     ['suppliers', null], ['supplier', 'f1'], ['reports', null], ['settings', null],
   ];
   for (const [sayfa, id] of sayfalar) {
@@ -54,7 +55,7 @@ describe('satın alma ekran çizimi', () => {
     });
   }
 
-  for (const rol of ['buyer', 'requester', 'approver'] as Role[]) {
+  for (const rol of ['requester', 'approver'] as Role[]) {
     it(`ana sayfa ${rol} rolüyle çizilir`, () => {
       kur();
       setRole(rol);

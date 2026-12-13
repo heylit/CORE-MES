@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, sekme, talepSatiri } from './test-ekrani.ts';
+import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const K2 = '00000000-0000-4000-8000-0000000000c2';
@@ -47,8 +47,8 @@ async function ac(t: Talep): Promise<{ kok: HTMLElement; kapat: () => void }> {
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-  await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-  talepSatiri(kok, t.id)!.click();
+  await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+  talebiAc(t.id);
   await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
   sekme(kok, 'compare')!.click();
   await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
@@ -145,8 +145,8 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-    talepSatiri(kok, t.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+    talebiAc(t.id);
     await vi.waitFor(() => expect(kok.querySelector('.sa-adim-govde')).not.toBeNull());
     // Onaylı talep sipariş adımında açılır; karşılaştırma adımına adım şeridindeki gibi geçilir.
     const git = document.createElement('button');
@@ -166,8 +166,8 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-    talepSatiri(kok, t.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+    talebiAc(t.id);
     // Teklif toplanırken Karar adımı gelen tekliflerle açılır ("Şimdi yapılacak" Karşılaştır'ı sunar).
     await vi.waitFor(() => expect(sekme(kok, 'compare')?.hasAttribute('disabled')).toBe(false));
     sekme(kok, 'compare')!.click();

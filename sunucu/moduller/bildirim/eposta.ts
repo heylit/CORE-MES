@@ -29,6 +29,9 @@ import * as so from './sorgular/olay/sorgular.ts';
 export type EpostaAdresCozucusu = (db: Db, kisiIdleri: readonly number[]) => Promise<Map<number, string>>;
 let adresCozucusu: EpostaAdresCozucusu | null = null;
 export const epostaAdresCozucusuKaydet = (c: EpostaAdresCozucusu | null): void => { adresCozucusu = c; };
+// 4425: belge e-postasının kullanıcı adı kişinin iş e-postasıdır; çözücü bağlı değilse adres yoktur.
+export const kisiIsEpostalari = async (db: Db, kisiIdleri: readonly number[]): Promise<Map<number, string>> =>
+  (adresCozucusu === null || kisiIdleri.length === 0 ? new Map() : adresCozucusu(db, kisiIdleri));
 
 // Sistem ayarı ayarlar modülündedir; bildirim alt katta olduğu için okuyucu kablolamada verilir. Bağlı değilse e-posta kapalı sayılır,
 // diğer ayarlar tanımın varsayılanıyla okunur.
@@ -41,7 +44,7 @@ export type LogoOkuyucusu = (db: Db) => Promise<string | null>;
 let logoOkuyucusu: LogoOkuyucusu | null = null;
 export const epostaLogoOkuyucusuKaydet = (o: LogoOkuyucusu | null): void => { logoOkuyucusu = o; };
 const logoOku = async (db: Db): Promise<Buffer | null> => (logoOkuyucusu === null ? null : epostaLogosu(await logoOkuyucusu(db)));
-function sistemAyariOku<A extends AyarAnahtari>(db: Db, anahtar: A): Promise<AyarDegeri<A>> {
+export function sistemAyariOku<A extends AyarAnahtari>(db: Db, anahtar: A): Promise<AyarDegeri<A>> {
   if (ayarOkuyucusu !== null) return ayarOkuyucusu(db, anahtar);
   return Promise.resolve(anahtar === 'bildirim.eposta' ? false as AyarDegeri<A> : varsayilanDeger(anahtar));
 }
@@ -70,7 +73,7 @@ export function basliktanKayitNo(baslik: string): string | null {
 
 // Seçili kipin adresi (kurum içi sunucu ve yerel aktarıcı kurum içi adresi, dış servis dış adresi kullanır); yoksa null.
 // Hiç adres yoksa ayar okunmaz: posta kurulmamış sistemde her bildirim fazladan sorgu atmaz.
-async function postaAyari(db: Db): Promise<PostaAyari | null> {
+export async function postaAyari(db: Db): Promise<PostaAyari | null> {
   if (ortamPostaAyari(false) === null && ortamPostaAyari(true) === null) return null;
   return ortamPostaAyari(disKipMi(await sistemAyariOku(db, 'bildirim.eposta-kipi')));
 }

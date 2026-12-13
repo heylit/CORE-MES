@@ -26,6 +26,7 @@ import {
 import {
   gecikmeAksiyonEkleGovdesi, gecikmeAksiyonuParametresi, gecikmeAksiyonYapildiGovdesi, gecikmeKaydiCevabi, gecikmeNedenYazGovdesi, gecikmeSorgusu,
 } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
+import { belgeEpostaUclari } from './belge-eposta/uclar.ts';
 import { gecikmeAksiyonuEkle, gecikmeAksiyonuIsaretle, gecikmeKaydi, gecikmeNedeniYaz } from './gecikme.ts';
 import { acikTakipler, gecikenlerim, kademeAyarlari, kademeAyariYaz, seridim } from './kademe.ts';
 import {
@@ -50,6 +51,7 @@ const YAYIN_GORME = { biri: ['bildirim.yayinla', 'bildirim.yayin-oku'] } as cons
 const GECIKME_YETKISI = { biri: ['sayfa.bildirim-merkezi', 'bildirim.kademe-yonet'] } as const;
 
 export const uclar = [
+  ...belgeEpostaUclari,
   uc({
     yontem: 'GET', yol: '/bildirimler', yetki: 'oturum', sahiplik: 'kendi', sorgu: bildirimListeSorgusu, cevap: bildirimListeCevabi,
     isle: ({ db, kullanici, sorgu }) => bildirimListesi(db, kullanici, sorgu),

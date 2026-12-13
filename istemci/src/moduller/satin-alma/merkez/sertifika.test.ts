@@ -3,7 +3,7 @@ import type { AcilisCevabi, SiparisBelgeleriCevabi, Talep } from '#paylasilan/so
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talepSatiri, sekme } from './test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-000000000011';
 const QA = '00000000-0000-4000-8000-0000000000a1';
@@ -55,10 +55,8 @@ describe('sipariş satırına sertifika ve rapor', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(sekme(kok, 'ordered')).not.toBeNull());
-    sekme(kok, 'ordered')!.click();
-    await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
-    talepSatiri(kok, TALEP.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+    talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
     await vi.waitFor(() => expect(kok.querySelector('[data-act="order-certs"]')).not.toBeNull());
@@ -96,10 +94,8 @@ describe('sipariş satırına sertifika ve rapor', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(sekme(kok, 'ordered')).not.toBeNull());
-    sekme(kok, 'ordered')!.click();
-    await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
-    talepSatiri(kok, TALEP.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+    talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
     await vi.waitFor(() => expect(kok.querySelector('[data-act="order-certs"]')).not.toBeNull());

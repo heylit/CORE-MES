@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useBildirim } from '../../ortak/arayuz/Bildirim.tsx';
 import { Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { OnTalepKarti } from './OnTalepKarti.tsx';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
 import { Vekaletler } from './onay/Vekaletler.tsx';
@@ -45,33 +44,31 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   return <><div ref={kok} className="sa-kok" />{ekranYeri && createPortal(<MerkezEkrani />, ekranYeri)}</>;
 }
 
-// Kök sayfa iş kutusudur (satın alma). İş kutusunu görmeyen kişi kendi maddesine gider: onaylayan onaylara, okuyan taleplere.
-export function IsKutusuSayfasi() {
+// 4417: kök sayfanın kendi ekranı yok ("Bugün" kalktı). Satın almacı, okuyan ve talep açan Talepler'e; yazmayan onaylayan Onaylar'a gider.
+// Eski Bugün bağlantısının adresi (`?talep=&bolum=`, yer imi) korunur: talep aynı adımla açılır.
+export function KokSayfasi() {
   const { data: kullanici } = useOturum();
+  const { search } = useLocation();
   if (!kullanici) return null;
   const var_ = (i: (typeof kullanici.islemler)[number]) => kullanici.islemler.includes(i);
-  if (!var_('satin-alma.yaz')) {
-    if (var_('satin-alma.onayla')) return <Navigate to="/satin-alma/onaylar" replace />;
-    // 4414: okuyan da yalnız talep açan da Satın Alma'ya Talepler'den girer.
-    return <Navigate to="/satin-alma/talepler" replace />;
-  }
-  return (
-    <div className="sa-is-kutusu">
-      <Merkez rol="buyer" sayfa="dash" yol="/satin-alma" />
-      {/* Merkezin altında: üstte kalınca sayfa başlığının ve aramanın önüne geçiyordu (2400, kullanıcı ekran görüntüsü). */}
-      <OnTalepKarti />
-    </div>
-  );
+  const yol = !var_('satin-alma.yaz') && var_('satin-alma.onayla') ? '/satin-alma/onaylar' : '/satin-alma/talepler';
+  return <Navigate to={{ pathname: yol, search }} replace />;
 }
 
 // 4414: Talepler herkesin tek sayfasıdır (TaleplerimSayfasi, tek tablo). Satın almanın teklif, karar ve sipariş işi (merkezin talep ayrıntısı)
-// adresle açılır (`?talep=<id>[&bolum=...]`: RFQ ve sipariş no bağlantısı, Bugün, Ctrl K, bildirim); ayrıntıdan dönünce adres temizlenir, tablo gelir.
+// bölümlü adresle açılır (`?talep=<id>&bolum=...`: RFQ ve sipariş no bağlantısı, iş tuşu, bildirim); ayrıntıdan dönünce adres temizlenir, tablo gelir.
+// 4417: bölümsüz `?talep=<id>` (arama, bağlantılar) talebin sayfasını açar. Merkez açıldıktan sonra kendi adresini bölümsüz yazar; adreste
+// talep kaldıkça merkez açık kalır (merkezde), yoksa ilk yazışta talebin sayfasına düşerdi.
 export function TaleplerSayfasi() {
   const { data: kullanici } = useOturum();
   const [adres] = useSearchParams();
+  const [merkezde, merkezdeYaz] = useState(false);
+  const satinAlma = kullanici?.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i)) === true;
+  const acilis = acilisOku(adres);
+  const merkez = satinAlma && acilis !== null && (acilis.bolum !== null || merkezde);
+  if (merkez !== merkezde) merkezdeYaz(merkez);
   if (!kullanici) return null;
-  const satinAlma = kullanici.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i));
-  if (satinAlma && acilisOku(adres) !== null) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
+  if (merkez) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
   return <TaleplerimSayfasi />;
 }
 // 3906 b: menüden kalkan sayfalar ana sayfanın ikinci sekmesidir; seçili sekme adreste "bolum" ile durur (geri tuşu, paylaşılan
@@ -116,7 +113,7 @@ export function SiparislerSayfasi() {
 export function OnaylarSayfasi() {
   const { data: kullanici } = useOturum();
   if (!kullanici) return null;
-  if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma" replace />;
+  if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma/talepler" replace />;
   // 4421 a: Bekleyenler (merkez), Tüm onaylar (merkezin verisinden) ve Vekaletler sekmeleri; adresteki talep Bekleyenler'de açılır.
   return (
     <BolumluSayfa etiket="Onaylar" bolumler={[

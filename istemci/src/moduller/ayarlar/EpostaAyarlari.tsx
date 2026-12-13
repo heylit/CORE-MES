@@ -20,6 +20,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
+import { BelgeEpostasi } from './BelgeEpostasi.tsx';
 import './eposta.css';
 
 // E-posta kanalı (ADR 0015, 3397): sunucu bağlantısı ortam değişkenindedir ve burada yalnız okunur; şablonlar, gönderim ayarları ve
@@ -31,9 +32,11 @@ const ANAHTAR = {
   defter: (sayfa: number, sonuc: string) => ['ayarlar', 'eposta', 'defter', sayfa, sonuc] as const,
 };
 
-type EpostaSekmesi = 'sablonlar' | 'sunucu' | 'defter';
+type EpostaSekmesi = 'sablonlar' | 'belge' | 'sunucu' | 'defter';
 const SEKMELER: readonly Sekme<EpostaSekmesi>[] = [
   { anahtar: 'sablonlar', baslik: 'Şablonlar', simge: 'edit' },
+  // 4425: satın alma belgelerinin e-postası (kişi hesapları, belge şablonları).
+  { anahtar: 'belge', baslik: 'Belge e-postası', simge: 'file' },
   { anahtar: 'sunucu', baslik: 'Sunucu', simge: 'mail' },
   { anahtar: 'defter', baslik: 'Gönderim defteri', simge: 'list' },
 ];
@@ -54,13 +57,14 @@ const SIMGE_ADI: Record<EpostaSimgesi, string> = {
 
 const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function EpostaAyarlari({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode }) {
+export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode }) {
   const [secili, setSecili] = useState<EpostaSekmesi>('sablonlar');
   return (
     <div className="tc-eposta">
       <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={setSecili} />
       <div className="tc-ayar-bolum" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === secili)?.baslik}>
         {secili === 'sablonlar' && <EpostaSablonlari />}
+        {secili === 'belge' && <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />}
         {secili === 'sunucu' && <Sunucu gonderimAyarlari={gonderimAyarlari} />}
         {secili === 'defter' && <Defter />}
       </div>

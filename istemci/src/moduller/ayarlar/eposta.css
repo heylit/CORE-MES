@@ -176,3 +176,11 @@
 .tc-kim-alir-kisiler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-kim-alir-son { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-alici-alt-baslik { margin: 0; color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; text-transform: uppercase; letter-spacing: var(--harf-aralik-14); }
+/* 4425: belge e-postasi sekmesi. */
+.tc-belge-eposta { display: grid; gap: var(--b-3); }
+.tc-belge-sablon { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-belge-metin { margin: 0; white-space: pre-line; }
+.tc-belge-ekler { display: grid; gap: var(--b-2); margin: 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); }
+.tc-belge-ek { display: flex; gap: var(--b-2); align-items: center; justify-content: space-between; }
+.tc-eposta-hesap { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-eposta-hesap small { color: var(--muted); }

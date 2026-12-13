@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, persistUndoable, UNDO } from './store.ts';
 import { openModal, toast } from './ui.ts';
-import { YENILEME_MS, acilisOku, ayrintidanDon, merkezAc, merkezAdresi, merkeziBagla } from './bagla.ts';
+import { YENILEME_MS, acilisOku, ayrintidanDon, hedefAdres, merkezAc, merkezAdresi, merkeziBagla, sayfaYolu } from './bagla.ts';
 import { go } from './ui.ts';
 import { ekranliBagla } from './test-ekrani.ts';
 
@@ -119,6 +119,13 @@ describe('Merkez bağlama', () => {
   });
 
   // 1237: Ctrl K sonucu talebi adresle açar. 2405 a: eski yeni talep adresi merkezde pencere açmaz.
+  // 4417 T7c: "Bugün" kalktı; merkezin ana adımı satın almacıda ve talep edende Talepler'e, onaylayanda Onaylar'a gider.
+  it('4417 T7c: ana adım (dash) satın almacıyı Talepler\'e, onaylayanı Onaylar\'a götürür; talep ayrıntısı geldiği yolda kalır', () => {
+    expect([sayfaYolu('dash', 'buyer'), sayfaYolu('dash', 'requester'), sayfaYolu('dash', 'approver')]).toEqual(['/satin-alma/talepler', '/satin-alma/talepler', '/satin-alma/onaylar']);
+    expect(hedefAdres('dash', null, 'buyer', '/satin-alma/talepler')).toBe('/satin-alma/talepler');
+    expect(hedefAdres('request', 'a&b', 'buyer', '/satin-alma/talepler')).toBe('/satin-alma/talepler?talep=a%26b');
+  });
+
   it('açılış adresi: talep ayrıntısı bölümüyle açılır; bilinmeyen bölüm yok sayılır; yeni talep adresi yok sayılır', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     expect(acilisOku(new URLSearchParams(''))).toBeNull();

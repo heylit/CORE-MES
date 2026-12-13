@@ -32,8 +32,8 @@ function SatinAlmaMiniPanosu() {
       <MiniPanoKutucugu baslik="Geciken teslim" simge="clock" sayi={alan(d, 'gecikenTeslim')} altMetin={enEski(d, 'gecikenEnEskiGun', 'termini geçmiş')} ton="dikkat" yol="/satin-alma/talepler?durum=late" />
       <MiniPanoKutucugu baslik="İhtiyacı geçen talep" simge="calendar" sayi={alan(d, 'ihtiyaciGecen')} altMetin={enEski(d, 'ihtiyaciGecenEnEskiGun', 'sipariş yok')} ton="dikkat" yol="/satin-alma/talepler?durum=open" />
       <MiniPanoKutucugu baslik="Onay bekleyen" simge="check" sayi={alan(d, 'onayBekleyen')} altMetin="karar onay bekliyor" ton="uyari" yol="/satin-alma/onaylar" />
-      <MiniPanoKutucugu baslik="Sipariş verilecek" simge="cart" sayi={alan(d, 'siparisVerilecek')} altMetin="onaylı, sipariş geçilmemiş" ton="uyari" yol="/satin-alma" />
-      <MiniPanoKutucugu baslik="Karar verilecek" simge="clipboard-check" sayi={alan(d, 'kararVerilecek')} altMetin="teklif toplandı ya da geri döndü" yol="/satin-alma" />
+      <MiniPanoKutucugu baslik="Sipariş verilecek" simge="cart" sayi={alan(d, 'siparisVerilecek')} altMetin="onaylı, sipariş geçilmemiş" ton="uyari" yol="/satin-alma/talepler" />
+      <MiniPanoKutucugu baslik="Karar verilecek" simge="clipboard-check" sayi={alan(d, 'kararVerilecek')} altMetin="teklif toplandı ya da geri döndü" yol="/satin-alma/talepler" />
       <MiniPanoKutucugu baslik="Bu hafta gelecek" simge="truck" sayi={alan(d, 'buHaftaGelecekTeslim')} altMetin="termini bu hafta dolan sipariş" yol="/satin-alma/talepler?durum=ordered" />
     </MiniPanoIzgarasi>
   );
