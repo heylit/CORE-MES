@@ -169,6 +169,10 @@ interface Ozellikler<S> {
   // 3797: verilince satırın solunda açma oku çıkar; açılan satırın altında tam genişlikte bu içerik durur (kalem alt tablosu gibi).
   // null dönen satırda ok yoktur. `satirSec` verilmemişse satıra basmak da açar ve kapatır.
   ayrinti?: (satir: S) => ReactNode;
+  // 4440: verilince açma oku satırın alt satırlarını da açar (siparişin kalemleri gibi). Alt satırlar aynı sütunlarla, aynı ızgarada
+  // üst satırın hemen altında çizilir; yana kayınca üst satırla birlikte kayar. Seçime, CSV'ye ve durum şeridine girmez; sıralama
+  // ve gruplama üst satıra göredir. Anahtarı `<üst anahtar>/<alt anahtar>` olur. null ya da boş dizi dönen satırda alt satır yoktur.
+  altSatirlar?: (satir: S) => readonly S[] | null;
   // 3881: veri ızgarası (sütun genişliği, sırası, sabitleme, başlık menüsü ve içindeki sütun süzgeci); yalnız yana kayan tabloda etkilidir.
   izgara?: TabloIzgarasi;
 }
@@ -538,7 +542,7 @@ const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama = null, siralamaDegistir, sayfalama, mesgul = false, arac,
-  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, izgara,
+  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, izgara,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gizliSutunlar, sutunGizle] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
@@ -741,7 +745,7 @@ export function Tablo<S>({
     );
   };
 
-  const acilir = ayrinti !== undefined;
+  const acilir = ayrinti !== undefined || altSatirlar !== undefined;
   const sutunSayisi = sutunlar.length + (topluAcik ? 1 : 0) + (acilir ? 1 : 0) + (kart && satirEylemi ? 1 : 0);
   const acKapa = (k: string) => { acikSatirlarYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; }); };
   const ogeler: Ogesi<S>[] = grup ? grupOgeleri(satirlar, grup.yol) : satirlar.map((satir) => ({ tur: 'satir', satir }));
@@ -772,13 +776,49 @@ export function Tablo<S>({
       </tr>
     );
   };
+  const hucreler = (satir: S) => sutunlar.map((s) => {
+    const icerik = s.hucre(satir);
+    const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kayitKarti && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
+    return (
+      <td key={s.anahtar} data-sutun={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
+        {bosDeger(icerik) ? <BosHucre />
+          : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span>
+            : kaydir && !s.kirilmaz && duzMetin(icerik) ? <span className="tc-tablo-sinir">{icerik}</span> : icerik}
+      </td>
+    );
+  });
+  // Alt satır üst satırın sütunlarını kullanır; seçim, açma ve kaydırma eylemi hücreleri boş kalır ki sütunlar hizalı dursun.
+  const altSatirCiz = (ust: string, alt: S, id: string) => {
+    const k = `${ust}/${anahtar(alt)}`;
+    return (
+      <tr
+        key={`${ust}:alt:${anahtar(alt)}`} id={id} data-alt-satir={k} data-ust-satir={ust}
+        data-tur={satirTuru?.(alt) || undefined}
+        className={satirSec ? 'tc-tablo-secilir' : undefined}
+        tabIndex={satirSec ? 0 : undefined}
+        onClick={satirSec ? () => satirSec(alt) : undefined}
+        onKeyDown={satirSec ? (o) => {
+          if (o.target !== o.currentTarget || (o.key !== 'Enter' && o.key !== ' ')) return;
+          o.preventDefault();
+          satirSec(alt);
+        } : undefined}
+      >
+        {topluAcik && <td className="tc-tablo-sec" data-baslik="" />}
+        {acilir && <td className="tc-tablo-ac" data-baslik="" />}
+        {hucreler(alt)}
+        {kart && satirEylemi && <td className="tc-tablo-eylem" />}
+      </tr>
+    );
+  };
   const satirCiz = (satir: S) => {
     if (grup && gizli(grup.yol(satir), false)) return null;
     const k = anahtar(satir);
-    const icerik = acilir ? ayrinti(satir) : null;
-    const acilabilir = acilir && !bosDeger(icerik);
+    const icerik = ayrinti ? ayrinti(satir) : null;
+    const altlar = altSatirlar?.(satir) ?? [];
+    const acilabilir = acilir && (!bosDeger(icerik) || altlar.length > 0);
     const acik = acilabilir && acikSatirlar.has(k);
     const ayrintiKimligi = `${kimlik}-ayrinti-${k}`;
+    const acilanlar = [...altlar.map((_, i) => `${ayrintiKimligi}-${i}`), ...(bosDeger(icerik) ? [] : [ayrintiKimligi])].join(' ');
     const satirTiklama = satirSec ? () => satirSec(satir) : acilabilir ? (o: MouseEvent) => {
       // Satırdaki bağlantı, düğme ya da girdiye basmak satırı açıp kapatmaz.
       if ((o.target as Element).closest('a, button, input, select, textarea, label')) return;
@@ -819,7 +859,7 @@ export function Tablo<S>({
               {acilir && (
                 <td className="tc-tablo-ac" data-baslik="">
                   {acilabilir && (
-                    <button type="button" className="tc-tablo-ac-dugme" aria-expanded={acik} aria-controls={acik ? ayrintiKimligi : undefined}
+                    <button type="button" className="tc-tablo-ac-dugme" aria-expanded={acik} aria-controls={acik ? acilanlar : undefined}
                       aria-label={`${acik ? 'Kapat' : 'Aç'}: ${satirAdi(sutunlar[0], satir, k)}`} onClick={(o) => { o.stopPropagation(); acKapa(k); }}>
                       <Simge ad="chev-right" boyut="k" />
                       <span className="tc-tablo-ac-metin" aria-hidden="true">{acik ? 'Kapat' : 'Ayrıntı'}</span>
@@ -827,17 +867,7 @@ export function Tablo<S>({
                   )}
                 </td>
               )}
-              {sutunlar.map((s) => {
-                const icerik = s.hucre(satir);
-                const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kayitKarti && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
-                return (
-                  <td key={s.anahtar} data-sutun={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
-                    {bosDeger(icerik) ? <BosHucre />
-                      : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span>
-                        : kaydir && !s.kirilmaz && duzMetin(icerik) ? <span className="tc-tablo-sinir">{icerik}</span> : icerik}
-                  </td>
-                );
-              })}
+              {hucreler(satir)}
               {kart && satirEylemi && (
                 <td className="tc-tablo-eylem">
                   <button
@@ -850,7 +880,8 @@ export function Tablo<S>({
                 </td>
               )}
             </tr>,
-            acik && (
+            ...(acik ? altlar.map((alt, i) => altSatirCiz(k, alt, `${ayrintiKimligi}-${i}`)) : []),
+            acik && !bosDeger(icerik) && (
               <tr key={`${String(satirAnahtari(satir))}:ayrinti`} className="tc-tablo-ayrinti" id={ayrintiKimligi}>
                 <td colSpan={sutunSayisi}>{icerik}</td>
               </tr>

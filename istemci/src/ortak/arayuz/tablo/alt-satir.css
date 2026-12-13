@@ -1,0 +1,14 @@
+/* 4440 alt satır (siparişin kalemleri): üst satırla aynı sütunlarda durur, yana kayınca birlikte kayar. Açık zeminle üst satırdan
+   ayrılır; kayan tabloda zemin opaktır ki yapışık hücrenin altından kayan yazı görünmesin. */
+.tc-tablo tr[data-alt-satir] > td { background: var(--panel2); font-size: var(--yazi-s); border-bottom-style: dashed; }
+.tc-tablo tr[data-alt-satir] > td.tc-tablo-ac { box-shadow: inset 2px 0 0 var(--edge2); }
+.tc-tablo-kap[data-kaydir] .tc-tablo tr[data-alt-satir] > td { background: color-mix(in srgb, var(--panel-solid) 96%, var(--ink)); }
+.tc-tablo-kap[data-kaydir] .tc-tablo tr[data-alt-satir].tc-tablo-secilir:hover > td { background: color-mix(in srgb, var(--panel-solid) 92%, var(--ink)); }
+/* Kartta alt satır, üst kartın hemen altında içeri girmiş küçük karttır. */
+[data-kip="kart"] .tc-tablo tr[data-alt-satir] {
+  margin-top: calc(var(--b-3) * -1); margin-left: var(--b-4); padding-block: var(--b-1);
+  border-top: 0; border-radius: 0; background: var(--panel2);
+}
+[data-kip="kart"] .tc-tablo tr[data-alt-satir] > td { min-height: 0; background: none; box-shadow: none; }
+[data-kip="kart"] .tc-tablo tr[data-alt-satir] > td.tc-tablo-sec,
+[data-kip="kart"] .tc-tablo tr[data-alt-satir] > td.tc-tablo-eylem { display: none; }
