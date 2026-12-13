@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -74,5 +74,110 @@ describe('4419 S3 Talepler: Logo senkronu düğmesi', () => {
     ciz('/satin-alma/talepler?talepNo=ORN-ST-9', SATIN_ALMA);
     await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
     expect(adresler.at(-1)).toBe('?talepNo=ORN-ST-9');
+  });
+});
+
+// 4458 (kullanıcı 13.12): "Logodan al" düğmesi kalktı; yazan, Logo durum düğmesinin yanındaki "Logo'dan yenile" ile turu hemen ister.
+describe('4458 Talepler: Logo\'dan yenile', () => {
+  function cizYenile(islemler: readonly string[], a: { serit?: LogoOtomatikAlmaCevabi; ret?: string; sonra?: Partial<LogoOtomatikAlmaCevabi>; donmez?: boolean } = {}) {
+    const istekler: { yol: string; yontem: string; kimlik: string | null }[] = [];
+    let serit = a.serit ?? SERIT;
+    vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
+      istekler.push({ yol, yontem: init?.method ?? 'GET', kimlik: new Headers(init?.headers).get('istek-kimligi') });
+      if (yol === '/api/logo/ayna/satin-alma-talebi/simdi-al') {
+        if (a.ret !== undefined) return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: a.ret }), { status: 409 });
+        // Tur döndü: şeridin son turu ilerler (sayfa sık okur, değişince listeyi tazeler).
+        if (a.donmez !== true) serit = { ...serit, sonTur: '2026-12-12T09:01:00.000+03:00', bugunAlinan: 2, ...a.sonra };
+        return json({ sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' });
+      }
+      if (yol.startsWith('/api/satin-alma-taleplerim?')) return json({ talepler: [talep(1)], toplam: 1 } satisfies TaleplerimCevabi);
+      if (yol === '/api/logo/ayna?tur=satin-alma-talebi') return json(serit);
+      if (yol === '/api/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
+      return json({ acik: false });
+    }));
+    const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    q.setQueryData(['oturum'], { id: 5, ad: 'ORN Kişi', islemler });
+    render(<MemoryRouter initialEntries={['/satin-alma/talepler']}><QueryClientProvider client={q}><BildirimSaglayici><TaleplerimSayfasi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+    return istekler;
+  }
+  const listeOkumasi = (l: readonly { yol: string }[]) => l.filter((i) => i.yol.startsWith('/api/satin-alma-taleplerim?')).length;
+
+  it('yazanda "Logodan al" yok; Logo durumunun yanında Logo\'dan yenile var; okuyanda yenile yok', async () => {
+    cizYenile(SATIN_ALMA);
+    await screen.findByRole('button', { name: /^Logo senkronu:/ });
+    expect(screen.getByRole('button', { name: 'Logo\'dan yenile' })).toBeTruthy();
+    expect(screen.queryByText('Logodan al')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Logodan al/ })).toBeNull();
+    cleanup();
+    cizYenile(['satin-alma.oku']);
+    await screen.findByRole('button', { name: /^Logo senkronu:/ });
+    expect(screen.queryByRole('button', { name: 'Logo\'dan yenile' })).toBeNull();
+  });
+
+  it('senkron kapalıyken ya da yardımcı eskiyken yenile çizilmez; durdu iken çizilir (yeniden deneme)', async () => {
+    for (const [durum, var_] of [['kapali', false], ['yardimci-eski', false], ['durdu', true]] as const) {
+      cizYenile(SATIN_ALMA, { serit: { ...SERIT, durum, durduNedeni: durum === 'durdu' ? 'ORN Logo okunamadı' : null } });
+      await screen.findByRole('button', { name: /^Logo senkronu:/ });
+      expect(screen.queryByRole('button', { name: 'Logo\'dan yenile' }) !== null, durum).toBe(var_);
+      cleanup();
+    }
+  });
+
+  it('basınca tekrar korumalı istek gider; tur dönünce (son tur değişir) talep listesi yeniden okunur ve "Logo\'dan yenilendi" der', async () => {
+    const istekler = cizYenile(SATIN_ALMA);
+    const dugme = await screen.findByRole('button', { name: 'Logo\'dan yenile' });
+    await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
+    const once = listeOkumasi(istekler);
+    fireEvent.click(dugme);
+    await vi.waitFor(() => { expect(screen.getByText('Logo\'dan yenilendi.')).toBeTruthy(); }, { timeout: 8000 });
+    const post = istekler.filter((i) => i.yontem === 'POST');
+    expect(post.map((i) => i.yol)).toEqual(['/api/logo/ayna/satin-alma-talebi/simdi-al']);
+    expect(post[0]!.kimlik).toMatch(/^[0-9a-f-]{36}$/);
+    await vi.waitFor(() => { expect(listeOkumasi(istekler)).toBeGreaterThan(once); });
+    expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('tur döner ama Logo okunamadıysa (durdu) "yenilendi" denmez; neden hata bildiriminde', async () => {
+    cizYenile(SATIN_ALMA, { sonra: { durum: 'durdu', durduNedeni: 'Logo okunamadı: ORN bağlantı yok' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo\'dan yenile' }));
+    expect(await screen.findByText('Logo\'dan alınamadı. Logo okunamadı: ORN bağlantı yok', {}, { timeout: 8000 })).toBeTruthy();
+    expect(screen.queryByText('Logo\'dan yenilendi.')).toBeNull();
+  });
+
+  it('tur bir dakikada dönmezse uyarı çıkar, düğme dönmeyi bırakır; liste yeniden okunmaz (sahte saat)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+    try {
+      const istekler = cizYenile(SATIN_ALMA, { donmez: true });
+      const dugme = await screen.findByRole('button', { name: 'Logo\'dan yenile' });
+      await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
+      const once = listeOkumasi(istekler);
+      fireEvent.click(dugme);
+      // Bekleme istek dönünce başlar: şeridin sık okunması (2 sn) başladıysa istek dönmüştür.
+      const ayna = () => istekler.filter((i) => i.yol === '/api/logo/ayna?tur=satin-alma-talebi').length;
+      const aynaOnce = ayna();
+      await vi.waitFor(async () => { await act(async () => { await vi.advanceTimersByTimeAsync(500); }); expect(ayna()).toBeGreaterThan(aynaOnce); });
+      expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).getAttribute('aria-busy')).toBe('true');
+      await act(async () => { await vi.advanceTimersByTimeAsync(55_000); });
+      expect(screen.queryByText(/Logo turu bir dakikada dönmedi/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).getAttribute('aria-busy')).toBe('true');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(screen.getByText('Logo turu bir dakikada dönmedi; liste sonraki turda yenilenir.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).hasAttribute('aria-busy')).toBe(false);
+      expect(screen.queryByText('Logo\'dan yenilendi.')).toBeNull();
+      expect(listeOkumasi(istekler)).toBe(once);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sunucu reddederse (ör. son tur az önce) nedeni bildirimde; liste yeniden okunmaz', async () => {
+    const istekler = cizYenile(SATIN_ALMA, { ret: 'Son tur az önce yapıldı; 40 sn sonra yeniden deneyin.' });
+    const dugme = await screen.findByRole('button', { name: 'Logo\'dan yenile' });
+    await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
+    const once = listeOkumasi(istekler);
+    fireEvent.click(dugme);
+    expect(await screen.findByText(/Son tur az önce yapıldı; 40 sn sonra yeniden deneyin\./)).toBeTruthy();
+    expect(screen.queryByText('Logo\'dan yenilendi.')).toBeNull();
+    expect(listeOkumasi(istekler)).toBe(once);
   });
 });

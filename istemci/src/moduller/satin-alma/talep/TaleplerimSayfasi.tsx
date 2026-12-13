@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { LogoBelgeAramasi, SayfaBasligi, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
@@ -35,11 +35,10 @@ export function TaleplerimSayfasi() {
   const talepAcar = islemler.includes('satin-alma.talep-ac');
   const onTalepler = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE), enabled: talepAcar });
   const yoksay = useOnTalepYoksay();
-  const git = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const yazar = islemler.includes('satin-alma.yaz');
-  // 4268: "Logo'dan al" yalnız yazana ve Logo belge araması açıkken; "Logo'da ara" satın alma okuyucuda (bugünkü Talepler başlığı aynen).
+  // 4268: Logo belge aramasında "al" yalnız yazana ve arama açıkken; "Logo'da ara" satın alma okuyucuda (bugünkü Talepler başlığı aynen).
   const okur = islemler.some((i) => i === 'satin-alma.oku' || i === 'satin-alma.yaz' || i === 'satin-alma.onayla');
   const logoAramaAcik = useQuery({
     queryKey: ['logo', 'belge-arama-durumu'], queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'), staleTime: 60_000, retry: false, enabled: yazar,
@@ -49,6 +48,8 @@ export function TaleplerimSayfasi() {
       .then((c) => { bildir('tamam', `${c.no} birleşik talebi açıldı.`); void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); })
       .catch((h: unknown) => bildir('hata', h instanceof Error && h.message ? h.message : 'Birleştirilemedi.'));
   };
+  // 4458 (kullanıcı 13.12): "Logodan al" düğmesi kalktı; yazan, Logo durumunun yanındaki "Logo'dan yenile" ile turu hemen ister.
+  const listeyiTazele = useCallback(() => { void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); }, [istemci]);
   const liste = talepler.data?.talepler ?? [];
   // 4419 S3: Logo senkronu şeridindeki "son alınanlar" bağlantısı (?talepNo=) o talebi adresle açar (satın almada merkezin ayrıntısı).
   // Talepler yüklenince bulunur; bilinmeyen numara adresi değiştirmez.
@@ -70,8 +71,7 @@ export function TaleplerimSayfasi() {
     <div className="sa-talep">
       <SayfaBasligi baslik="Talepler" simge="list"
         {...(talepAcar ? { birincil: { etiket: 'Yeni talep', simge: 'plus' as const, yap: () => form.yeni() } } : {})}
-        {...(okur ? { ek: <><LogoSenkronDugmesi tur="satin-alma-talebi" /><LogoBelgeAramasi tur="talep" alma={yazar && logoAramaAcik ? (q) => <TalepAlmaPaneli aranan={q} /> : undefined} /></> } : {})}
-        eylemler={yazar ? [{ anahtar: 'logo', baslik: 'Logodan al', simge: 'download', sec: () => void git('/satin-alma/talepler/logodan-al') }] : []} />
+        {...(okur ? { ek: <><LogoSenkronDugmesi tur="satin-alma-talebi" {...(yazar ? { yenilendi: listeyiTazele } : {})} /><LogoBelgeAramasi tur="talep" alma={yazar && logoAramaAcik ? (q) => <TalepAlmaPaneli aranan={q} /> : undefined} /></> } : {})} />
       <TalepListesi talepler={liste} onTalepler={onTalepler.data?.onTalepler ?? []} yukleniyor={talepler.isPending}
         sec={(t) => seciliYaz(t.id)} cevir={talepAcar ? (l) => form.yeni(l) : null} yoksay={talepAcar ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
       {form.pencere}

@@ -1,13 +1,15 @@
 import { hataOzeti, isBekliyor, type IsBekliyor } from '#cekirdek/zamanlayici.ts';
 import type { Db } from '#cekirdek/db.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { EntegrasyonKomutCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
-import { LogoOkumaHatasi, OTOMATIK_ALMA_AYARI, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi } from './kurallar.ts';
+import { LogoOkumaHatasi, OTOMATIK_ALMA_AYARI, elleTurReddi, okumaBaslangici, otomatikAlmaDurumu, turSirasiGeldi, yenidenDenenirMi } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
@@ -151,18 +153,64 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
 }
 
 // Zamanlanmış iş: köprü yoksa ya da ana bağlantı kapalıysa bekler; açık her bağlı türü sırayla döner (tek köprü oturumu, isler.ts sıralar).
-export async function otomatikAlmaIsi(vt: TxAcan, kopru: KopruIstemcisi | null, saat: () => Date = () => new Date()): Promise<IsBekliyor | undefined> {
+// turler verilirse yalnız onlar döner.
+export async function otomatikAlmaIsi(
+  vt: TxAcan, kopru: KopruIstemcisi | null, saat: () => Date = () => new Date(), turler?: readonly LogoOtomatikAlmaTuru[],
+): Promise<IsBekliyor | undefined> {
   if (kopru === null) return isBekliyor(BEKLEME_NEDENLERI['ortam-degiskeni-yok']);
   const { baglanti, acanlar } = await vt.tx(async (db) => ({ baglanti: await sistemAyariOku(db, 'logo.baglanti'), acanlar: await anahtarlar(db) }));
   if (baglanti !== true) return isBekliyor(BEKLEME_NEDENLERI.kapali);
   let kostu = false;
   for (const [tur, a] of acanlar) {
+    if (turler !== undefined && !turler.includes(tur)) continue;
     const k = kaydi(tur);
     if (k === undefined || !a.acik || a.kisiId === null || a.zaman === null || k.yardimcidaYok?.() === true) continue;
     kostu = true;
     await turuCalistir(vt, kopru, k, a.kisiId, new Date(a.zaman), saat());
   }
   return kostu ? undefined : isBekliyor(OTOMATIK_ALMA_KAPALI);
+}
+
+// 4458: iş kısa aralıkla uyanır; türü beş dakikası dolunca ya da "Logo'dan yenile" isteyince döndürür. Sıra süreç belleğindedir: iş ve
+// istek aynı süreçtedir, tur zamanlayıcının kilidiyle tek koşar. Döndürecek tür yoksa son bekleme nedeni korunur (sağlık ayrıntısı).
+export interface SenkronSirasi { son: Map<LogoOtomatikAlmaTuru, number>; istenen: Set<LogoOtomatikAlmaTuru>; suren: Set<LogoOtomatikAlmaTuru>; bekleme: IsBekliyor | undefined }
+export const senkronSirasi = (): SenkronSirasi => ({ son: new Map(), istenen: new Set(), suren: new Set(), bekleme: undefined });
+const SIRA = senkronSirasi();
+
+export async function zamanliOtomatikAlma(
+  vt: TxAcan, kopru: KopruIstemcisi | null, saat: () => Date = () => new Date(), sira: SenkronSirasi = SIRA,
+): Promise<IsBekliyor | undefined> {
+  const an = saat().getTime();
+  const turler = LOGO_OTOMATIK_ALMA_TURLERI.filter((t) => turSirasiGeldi(sira.son.get(t) ?? null, sira.istenen.has(t), an));
+  if (turler.length === 0) return sira.bekleme;
+  for (const t of turler) { sira.son.set(t, an); sira.istenen.delete(t); sira.suren.add(t); }
+  try {
+    sira.bekleme = await otomatikAlmaIsi(vt, kopru, saat, turler);
+    return sira.bekleme;
+  } finally {
+    for (const t of turler) sira.suren.delete(t);
+  }
+}
+
+// "Logo'dan yenile": türün turunu sıradaki uyanışa (en çok birkaç saniye) ister. Kapalıyken, tur sürerken ya da sıradayken ve son turdan
+// bir dakika geçmeden istek reddedilir (409); Logo'ya bu istekle istek atılmaz, tur zamanlanmış turun aynısıdır (kayıtlar anahtarı açan
+// kişi adına açılır).
+export async function elleTurIste(
+  db: Db, tur: LogoOtomatikAlmaTuru, a: { kopruVar: boolean; simdi: Date }, sira: SenkronSirasi = SIRA,
+): Promise<EntegrasyonKomutCevabi> {
+  const acan = (await anahtarlar(db)).get(tur) ?? { acik: false, kisiId: null, zaman: null };
+  const k = kaydi(tur);
+  const imlec = await s.imlecOku(db, tur);
+  const durum = otomatikAlmaDurumu({
+    turBagli: k !== undefined, anahtarAcik: acan.acik, baglantiAcik: (await sistemAyariOku(db, 'logo.baglanti')) === true, kopruVar: a.kopruVar,
+    yardimcidaYok: k?.yardimcidaYok?.() === true, durduNedeni: imlec?.sonHata ?? null,
+  });
+  const ret = elleTurReddi({
+    durum, siradaMi: sira.istenen.has(tur) || sira.suren.has(tur), sonTur: imlec?.sonTur == null ? null : new Date(imlec.sonTur), simdi: a.simdi,
+  });
+  if (ret !== null) throw cakisma(ret);
+  sira.istenen.add(tur);
+  return { sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' };
 }
 
 // Şerit cevabı: durum, son tur, açan kişi, bugün alınan, alınamayanlar (Logo kalemleriyle) ve son alınanlar. Fiyat yalnız fiyat görebilene.
