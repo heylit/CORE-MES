@@ -11,7 +11,7 @@ import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
 import type { OtifTeslimi } from '#paylasilan/otif.ts';
 import type { FormCevabi, FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type {
-  AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
+  AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, SiparisListeSatiri, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
   TerminDenemesiKalemi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 
@@ -527,11 +527,14 @@ export function arsivdeReddi(arsivde: boolean): string | null {
 export function siparisFiyatsiz(s: Siparis): Siparis {
   return { ...s, araToplam: null, kdvTutari: null, genelToplam: null, cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null };
 }
+interface FiyatliKalem { birimFiyat: string | null; tutar: string | null; siparisBirimi: { birimFiyat: string | null } | null }
+const kalemFiyatsiz = <T extends FiyatliKalem>(m: T): T => ({ ...m, birimFiyat: null, tutar: null, siparisBirimi: m.siparisBirimi === null ? null : { ...m.siparisBirimi, birimFiyat: null } });
 export function siparisAyrintisiFiyatsiz(s: SiparisAyrintisi): SiparisAyrintisi {
-  return {
-    ...siparisFiyatsiz(s),
-    satirlar: s.satirlar.map((m) => ({ ...m, birimFiyat: null, tutar: null, siparisBirimi: m.siparisBirimi === null ? null : { ...m.siparisBirimi, birimFiyat: null } })),
-  };
+  return { ...siparisFiyatsiz(s), satirlar: s.satirlar.map(kalemFiyatsiz) };
+}
+// 4457 (Risk): liste satırındaki kalemler de fiyat taşır; başlık gibi kalem fiyatı da görmeyene null.
+export function siparisListeSatiriFiyatsiz(s: SiparisListeSatiri): SiparisListeSatiri {
+  return { ...siparisFiyatsiz(s), ...(s.kalemler === undefined ? {} : { kalemler: s.kalemler.map(kalemFiyatsiz) }) };
 }
 export function teklifFiyatsiz(t: TeklifAyrintisi): TeklifAyrintiCevabi {
   return {

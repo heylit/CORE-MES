@@ -148,11 +148,28 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(gizli.satirlar.map((m) => [m.miktar, m.birimFiyat, m.tutar]), [['100.000', null, null]]);
     const liste = (await oku(planlama, `/siparisler?ara=${encodeURIComponent(s.no)}`)).json<SiparisListesiCevabi>();
     assert.deepEqual(liste.satirlar.map((m) => [m.no, m.genelToplam]), [[s.no, null]]);
+    // 4457 (Risk): liste kalem kalem; kalem fiyatı da görmeyene null.
+    assert.deepEqual(liste.satirlar.map((m) => m.kalemler?.map((k) => [k.sira, k.malzemeAdi, k.miktar, k.birimFiyat, k.tutar])), [[[1, 'Deneme mamul', '100.000', null, null]]]);
+    const fiyatli = (await oku(mudur, `/siparisler?ara=${encodeURIComponent(s.no)}`)).json<SiparisListesiCevabi>();
+    assert.deepEqual(fiyatli.satirlar.map((m) => m.kalemler?.map((k) => [k.birimFiyat, k.tutar])), [[['12.5000', '1250.00']]]);
     for (const gorur of [yonetici, mudur]) {
       const acik = (await oku(gorur, `/siparisler/${s.id}`)).json<SiparisAyrintisi>();
       assert.deepEqual([acik.genelToplam, acik.satirlar[0]?.birimFiyat], [s.genelToplam, s.satirlar[0]?.birimFiyat]);
     }
     assert.equal(s.genelToplam, '1500.00');
+  });
+
+  test('4457 D4: listede her sipariş yalnız kendi kalemlerini sırasıyla taşır; kalemin malzeme kodu karttan gelir', async () => {
+    const kalem = (miktar: string) => ({ malzemeNo: mamulNo, miktar, birimFiyat: '1', termin: null, aciklama: null });
+    const a = await siparisAc({ musteriSiparisNo: 'ORN-4457-IKILI-A', satirlar: [kalem('3'), kalem('4')] });
+    const b = await siparisAc({ musteriSiparisNo: 'ORN-4457-IKILI-B', satirlar: [kalem('7')] });
+    const liste = (await oku(yonetici, '/siparisler?ara=ORN-4457-IKILI')).json<SiparisListesiCevabi>();
+    const kalemleri = (id: number) => liste.satirlar.find((x) => x.id === id)?.kalemler;
+    assert.deepEqual(kalemleri(a.id)?.map((k) => [k.sira, k.miktar]), [[1, '3.000'], [2, '4.000']]);
+    assert.deepEqual(kalemleri(b.id)?.map((k) => [k.sira, k.miktar]), [[1, '7.000']]);
+    const ayrinti = (await oku(yonetici, `/siparisler/${a.id}`)).json<SiparisAyrintisi>();
+    assert.match(kalemleri(a.id)?.[0]?.malzemeKodu ?? '', /^SIP-DNM-/);
+    assert.deepEqual(kalemleri(a.id)?.map((k) => k.malzemeKodu), ayrinti.satirlar.map((k) => k.malzemeKodu));
   });
 
   // Onaylı matristen bağımsız: yalnız verilen işlemleri taşıyan deneme rolü (rol bazında rol_islemi).

@@ -50,7 +50,7 @@ describe('3442-5 bölme kuralları', () => {
     ] } as unknown as Partial<PurchaseRequest>);
     const { talep: n } = bolunmusKarar(r, 'k1', { qa: 6, qb: 4 }, '');
     document.body.innerHTML = `<div>${viewApproval(n)}</div>`;
-    const satirlar = [...document.querySelectorAll('.sa-oi-kalemler tbody td.lead')].map((td) => td.textContent ?? '');
+    const satirlar = [...document.querySelectorAll('.sa-oi-kars tbody th.sa-oi-kalem')].map((td) => td.textContent ?? '');
     expect(satirlar.some((t) => t.includes('Deneme kalem 6 adet'))).toBe(true);
     expect(satirlar.some((t) => t.includes('Deneme kalem 4 adet'))).toBe(true);
     expect(satirlar.join(' ')).not.toMatch(/Öteki kalem \d/);

@@ -93,6 +93,8 @@ test('"Proje ve emirler" kartı: uzun emir no tam yazılır, rota bekleyen emir 
   await page.route(`**/api/siparisler/${String(id)}`, (r) => r.fulfill({ json: onayliSiparis(id) }));
   await page.route(`**/api/uretim-emirleri/siparis-acilisi/${String(id)}`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(emirli) }));
   await ac(`/siparisler/${String(id)}`);
+  // 4457 D5: sipariş içi sekmeli; açılmış emirler "Proje ve emirler" sekmesinde.
+  await page.getByRole('tab', { name: /^Proje ve emirler/ }).click();
   const tablo = page.getByRole('table', { name: 'Siparişin emirleri' });
   await tablo.scrollIntoViewIfNeeded();
   await expect(tablo.getByText('Rota bekliyor')).toBeVisible();
@@ -112,7 +114,9 @@ test('3272-2: onay geri alma penceresi talebi ya da hazırlığı olan emri uyar
   await page.route(`**/api/siparisler/${String(id)}`, (r) => r.fulfill({ json: onayliSiparis(id) }));
   await page.route(`**/api/uretim-emirleri/siparis-acilisi/${String(id)}`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(uyarili) }));
   await ac(`/siparisler/${String(id)}`);
-  await page.getByRole('button', { name: 'Onayı geri al' }).click();
+  // 4457 D5: ikincil işlemler başlıktaki "Diğer işlemler" menüsünde.
+  await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+  await page.getByRole('menuitem', { name: 'Onayı geri al' }).click();
   const pencere = page.getByRole('dialog', { name: 'Onayı geri al' });
   const uyari = pencere.getByRole('status').filter({ hasText: 'Bu emirler kalemden çözülür' });
   await expect(uyari).toBeVisible();
