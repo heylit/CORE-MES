@@ -182,8 +182,8 @@ export function quoteModal(r: PurchaseRequest, q?: Quote | null, presetSup?: str
       <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>Teklif tarihi</span><input type="date" id="q-date" value="${esc(draftQ.date)}"></label></div>
       <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>Geçerlilik</span><input type="date" id="q-valid" value="${esc(draftQ.validUntil || "")}"></label></div>
       <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>Para birimi</span><select id="q-cur">${CURS.map(c => `<option ${draftQ.currency === c ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>
-      <div class="tc-fhucre tc-fhucre-yarim" id="q-fx-wrap"><label class="f"><span>Teklif günü kuru <small>— kayıt için</small></span><input type="text" inputmode="decimal" id="q-fx" placeholder="boşsa teklif gününün kuru finanstan" value="${numIn(isNum(draftQ.fxRate) ? draftQ.fxRate : otomatikKur(draftQ.currency, draftQ.date, set))}"></label></div>
       <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>İskonto (%)</span><input type="text" inputmode="decimal" id="q-disc" value="${numIn(parseNum(draftQ.discountPct))}"></label></div>
+      <div class="tc-fhucre tc-fhucre-yarim" id="q-fx-wrap"><label class="f"><span>Teklif günü kuru <small>— kayıt için</small></span><input type="text" inputmode="decimal" id="q-fx" placeholder="boşsa teklif gününün kuru finanstan" value="${numIn(isNum(draftQ.fxRate) ? draftQ.fxRate : otomatikKur(draftQ.currency, draftQ.date, set))}"></label></div>
     </div></div>
     <fieldset class="fs"><legend>Birim fiyatlar <span class="muted small" data-sa-y="28">KDV hariç; teklif verilmeyen kalemi boş bırakın</span></legend>
       <div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th>Son alışa göre</th></tr></thead><tbody id="q-items">${fiyatSatirlari(r, draftQ)}</tbody></table></div>

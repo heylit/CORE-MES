@@ -57,12 +57,13 @@ describe('teklif ekranında firma kartlarından tedarikçi seçimi', () => {
     await vi.waitFor(() => expect(kok.querySelector('[data-act="new-quote"]')).not.toBeNull());
     kok.querySelector<HTMLElement>('[data-act="new-quote"]')!.click();
     expect(grubu(document.querySelector('#q-sup'))).toEqual(BEKLENEN);
-    // 4418 D8: formun üstü ortak form ızgarasında; tedarikçi yarım, tarih, para birimi ve iskonto kısa hücre, kur yarım (yalnız dövizde görünür).
+    // 4418 D8: formun üstü ortak form ızgarasında; tedarikçi yarım, tarih, para birimi ve iskonto kısa hücre, kur yarım ve sonda (yalnız dövizde görünür; TL'de boşluğu satır ortasında kalmasın).
     const hucre = (id: string) => document.querySelector(`#${id}`)?.closest('.tc-fhucre')?.className;
     expect(document.querySelector('#qform > .tc-fizgara-kap > .tc-fizgara')).not.toBeNull();
-    expect(['q-sup', 'q-newsup', 'q-date', 'q-valid', 'q-cur', 'q-fx', 'q-disc'].map(hucre)).toEqual([
-      'tc-fhucre tc-fhucre-yarim', 'tc-fhucre tc-fhucre-yarim', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-yarim', 'tc-fhucre tc-fhucre-kisa',
+    expect(['q-sup', 'q-newsup', 'q-date', 'q-valid', 'q-cur', 'q-disc', 'q-fx'].map(hucre)).toEqual([
+      'tc-fhucre tc-fhucre-yarim', 'tc-fhucre tc-fhucre-yarim', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-yarim',
     ]);
+    expect([...document.querySelectorAll('#qform .tc-fizgara > .tc-fhucre')].at(-1)?.id).toBe('q-fx-wrap');
     kapat();
   });
 });
