@@ -1,7 +1,8 @@
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PDFHexString, PDFName, StandardFonts, degrees, rgb, type PDFFont, type PDFImage, type PDFPage, type PDFRef } from 'pdf-lib';
 
-// Belge modelinden A4 PDF (dikey ya da yatay): ekranların kendi kağıdını çizmemesi için tek parça. Metin seçilebilir kalır; Türkçe harfler için
+// Belge modelinden A4 PDF (dikey ya da yatay): ekranların ve sunucunun kendi kağıdını çizmemesi için tek parça (4425: sunucu da
+// e-postaya eklenen belgeyi buradan üretir; DOM ve ağ yok, yazı tipini çağıran verir). Metin seçilebilir kalır; Türkçe harfler için
 // sabit TTF gömülür (uygulamanın değişken woff2 yazı tipleri PDF'te çizilmiyor). Sayı ve tarih biçimi çağıranın işidir.
 
 export interface BelgeBilgisi { etiket: string; deger: string }
@@ -264,8 +265,8 @@ function kagitBasligiCiz(k: Kagit, s: PDFPage, b: KagitBasligi, logo: PDFImage |
   });
 }
 
-async function yaziTipleriniGom(belge: PDFDocument, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<{ normal: PDFFont; kalin: PDFFont }> {
-  const tipler = yaziTipleri ?? await (await import('./yazi-tipi.ts')).yaziTipleriniYukle();
+// Yazı tipini çağıran verir: tarayıcı uygulamayla gelen dosyayı indirir (`istemci/src/ortak/pdf`), sunucu diskten okur.
+async function yaziTipleriniGom(belge: PDFDocument, tipler: YaziTipleri | 'yerlesik'): Promise<{ normal: PDFFont; kalin: PDFFont }> {
   belge.registerFontkit(fontkit);
   const normal = tipler === 'yerlesik' ? await belge.embedFont(StandardFonts.Helvetica) : await belge.embedFont(tipler.normal, { subset: true });
   const kalin = tipler === 'yerlesik' ? await belge.embedFont(StandardFonts.HelveticaBold) : await belge.embedFont(tipler.kalin, { subset: true });
@@ -353,7 +354,7 @@ function damgala(sayfalar: readonly { sayfa: PDFPage; damga: Damga }[], normal: 
 }
 
 // 'yerlesik': pdf-lib'in Helvetica'sı; ğ, ş, ı, İ gibi harfler '?' olur. Yalnız dizgi ölçümü (test) içindir; belge gömülü TTF ile basılır.
-export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
+export async function belgePdf(model: BelgeModeli, yaziTipleri: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
   const belge = await yeniBelge(model.baslik);
   const { normal, kalin } = await yaziTipleriniGom(belge, yaziTipleri);
   const kagitBasligi = model.kagitBasligi ?? null;
@@ -412,7 +413,7 @@ function yerImleriEkle(belge: PDFDocument, imler: readonly { ad: string; sayfa: 
   belge.catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
 }
 
-export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
+export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
   const belge = await yeniBelge(b.baslik);
   const { normal, kalin } = await yaziTipleriniGom(belge, yaziTipleri);
   const kagitBasligi = b.kagitBasligi ?? null;
@@ -451,14 +452,3 @@ export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri?: YaziTipleri
 
 // Dosya adı Windows'ta geçersiz harflerden arındırılır.
 export const pdfDosyaAdi = (ad: string): string => `${ad.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150)}.pdf`;
-
-export function pdfIndir(veri: Uint8Array, dosyaAdi: string): void {
-  const adres = URL.createObjectURL(new Blob([veri as BlobPart], { type: 'application/pdf' }));
-  const a = document.createElement('a');
-  a.href = adres;
-  a.download = dosyaAdi.endsWith('.pdf') ? dosyaAdi : pdfDosyaAdi(dosyaAdi);
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(adres), 0);
-}
