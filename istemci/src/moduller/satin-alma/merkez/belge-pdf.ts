@@ -36,6 +36,9 @@ export interface BelgePdfKaynagi {
 
 export const belgePdfYolu = (k: BelgePdfKaynagi): string =>
   `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/pdf?firmaId=${String(k.firmaId)}${k.sartname === false ? "&sartname=hayir" : ""}`;
+/** 4441 D8: pencerenin kâğıdı (PDF'in modeli); pencere bunu PDF'in çiziciyle SVG olarak çizer. */
+export const belgeKagidiYolu = (k: BelgePdfKaynagi): string =>
+  `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/kagit?firmaId=${String(k.firmaId)}`;
 /** Sunucunun verdiği adla aynı kural (4441 madde 9). */
 export const belgePdfDosyaAdi = (k: BelgePdfKaynagi): string => satinAlmaBelgeDosyaAdi(k.tur, k.no);
 

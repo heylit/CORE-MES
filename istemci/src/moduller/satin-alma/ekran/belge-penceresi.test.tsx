@@ -49,6 +49,10 @@ describe('BelgePenceresi', () => {
   // 4441 madde 2: belge sunucu PDF'ini taşıyorsa Yazdır / PDF e-posta ekiyle aynı dosyayı indirir; kâğıt tarayıcıya basılmaz.
   const KAGIT = '<div class="doc doc-istek doc-ekf"><b>ORN kâğıt</b></div>';
   const PDF = { tur: 'teklif-talebi' as const, talepId: 'ORN-talep-1', firmaId: 7, no: 'RFQ-ORN-1' };
+  const ORN_KAGIT = {
+    belgeAdi: 'ORN belge', baslik: 'ORN BAŞLIK', bant: { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '' }, kunye: [], giris: [], sutunlar: [],
+    satirlar: [], toplamEtiketSutunu: 0, toplamlar: [], alt: [], devamAlt: '',
+  };
 
   it('sunucu PDF\'i olan belgede Yazdır / PDF o PDF\'i indirir, printDoc çağrılmaz', async () => {
     const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
@@ -56,7 +60,8 @@ describe('BelgePenceresi', () => {
     const oku = vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(veri);
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
     render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
-    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+    // Kâğıt ucu bu testte yok: pencere ekrandaki kâğıda düşer (basılmayan notla).
+    expect(await screen.findByText('ORN kâğıt')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     await waitFor(() => { expect(kaydet).toHaveBeenCalledOnce(); });
     expect(oku).toHaveBeenCalledWith('/satin-alma-talepleri/ORN-talep-1/belgeler/teklif-talebi/pdf?firmaId=7');
@@ -107,5 +112,56 @@ describe('BelgePenceresi', () => {
     cleanup();
     sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
     expect(screen.queryByRole('checkbox', { name: /Şartnameyi ekle/ })).toBeNull();
+  });
+  // 4441 D8: sunucu belgesi olan pencerede kâğıt PDF'in modelinden çizilir (ekran = PDF); alınamazsa ekrandaki kâğıt notla.
+  it('kâğıt ucu cevap verince sayfalar SVG olarak çizilir: metin PDF genişliğinde (textLength), logo kâğıtta; Düzenle sonrası kâğıt yeniden alınır', async () => {
+    const kagitAl = vi.fn(async (adres: string) => {
+      if (!adres.includes('/belgeler/teklif-talebi/kagit?firmaId=7')) return new Response('{}', { status: 404 });
+      return new Response(JSON.stringify({ kagit: { ...ORN_KAGIT }, logo: 'data:image/png;base64,iVBORw0KGgo=' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', kagitAl);
+    const cizim = await import('./kagit-cizimi.ts');
+    vi.spyOn(cizim, 'kagitGorunumu').mockResolvedValue({ sayfalar: [[
+      { tur: 'metin', metin: 'ORN SVG BAŞLIK', x: 90, taban: 30, boyut: 14, genislik: 40.5, yazi: 'kalin', renk: '#000000' },
+      { tur: 'cizgi', x1: 19, y1: 40, x2: 191, y2: 40, kalinlik: 0.1, renk: '#000000', kesik: true },
+      { tur: 'kutu', x: 19, ust: 12.5, g: 172, h: 28.4, zemin: null, cerceve: '#000000', kalinlik: 0.55 },
+      { tur: 'resim', x: 20, ust: 20, g: 30, h: 15 },
+    ], [{ tur: 'metin', metin: 'ORN ikinci sayfa', x: 19, taban: 60, boyut: 9.6, genislik: 0, yazi: 'normal', renk: '#000000' }]] });
+    const { rerender } = render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
+    const metin = await screen.findByText('ORN SVG BAŞLIK');
+    expect(metin.tagName.toLowerCase()).toBe('text');
+    expect([metin.getAttribute('textLength'), metin.getAttribute('font-weight'), metin.getAttribute('y')]).toEqual(['40.5', '700', '30']);
+    expect(screen.getByText('ORN ikinci sayfa').getAttribute('textLength')).toBeNull();
+    expect(screen.getAllByRole('group').map((x) => x.getAttribute('aria-label'))).toEqual(['Sayfa 1 / 2', 'Sayfa 2 / 2']);
+    expect(document.querySelector('.sa-kagit image')?.getAttribute('href')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(document.querySelector('.sa-kagit line')?.getAttribute('stroke-dasharray')).not.toBeNull();
+    expect(screen.queryByText('ORN kâğıt')).toBeNull();
+    expect(cizim.kagitGorunumu).toHaveBeenCalledWith(expect.objectContaining({ baslik: 'ORN BAŞLIK' }), 'data:image/png;base64,iVBORw0KGgo=');
+    expect(kagitAl).toHaveBeenCalledTimes(1);
+    rerender(<BelgePenceresi baslik="ORN belge" html={{ html: `${KAGIT}<i>ORN kayıt sonrası</i>`, pdf: PDF }} kapat={() => undefined} />);
+    await waitFor(() => { expect(kagitAl).toHaveBeenCalledTimes(2); });
+  });
+
+  it('kâğıt alınamazsa (yetki, ağ) ekrandaki kâğıt basılmayan notla gösterilir; çizici hata verirse de', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ hata: { kod: 'YETKI_YOK', mesaj: 'ORN yok' } }), { status: 403, headers: { 'content-type': 'application/json' } })));
+    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
+    expect(await screen.findByText('ORN kâğıt')).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toContain('Kâğıt PDF çizimiyle gösterilemedi');
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kagit: { ...ORN_KAGIT }, logo: null }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const cizim = await import('./kagit-cizimi.ts');
+    vi.spyOn(cizim, 'kagitGorunumu').mockRejectedValue(new Error('ORN yazı tipi yok'));
+    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
+    expect(await screen.findByText('ORN kâğıt')).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toContain('tarayıcı çizimidir');
+  });
+
+  it('sunucu belgesi olmayan pencere kâğıt ucunu çağırmaz, ekrandaki kâğıdı notsuz gösterir', () => {
+    const al = vi.fn();
+    vi.stubGlobal('fetch', al);
+    render(<BelgePenceresi baslik="ORN belge" html={KAGIT} kapat={() => undefined} />);
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(al).not.toHaveBeenCalled();
   });
 });

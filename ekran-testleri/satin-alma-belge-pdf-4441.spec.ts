@@ -123,3 +123,37 @@ test.describe('4441 Sipariş Emri şartname eki', () => {
     await expect(page.getByText('Şartname yüklü değil; Sipariş Emri tek başına basılır.')).toBeVisible();
   });
 });
+
+// 4441 D8: pencerenin kâğıdı PDF'in modelinden aynı çiziciyle (SVG) çizilir; yazı tipi PDF'teki Carlito'dur. Kâğıt cevabı sentetiktir (ORN-).
+test.describe('4441 kâğıt PDF çizimiyle', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+  const KAGIT = {
+    belgeAdi: 'ORN belge', baslik: 'ORN E2E BAŞLIK', bant: { dokNo: 'ORN.FR.1', revTarihi: '', revNo: '', gizlilik: '', uyari: '' },
+    kunye: [['Teklif talep no', 'RFQ-2026-0201']], giris: [],
+    sutunlar: [{ baslik: 'No', genislik: 4, hiza: 'orta' }, { baslik: 'Malzeme', genislik: 40 }],
+    satirlar: Array.from({ length: 40 }, (_, i) => ({ hucreler: [String(i + 1), { ad: `ORN Malzeme ${String(i + 1)}`, ek: ['Malzeme özellikleri: ORN-C45'] }] })),
+    toplamEtiketSutunu: 1, toplamlar: [], alt: [{ tur: 'not', metin: 'ORN alt not' }], devamAlt: 'ORN devam',
+  };
+
+  test('kâğıt ucu cevabı sayfalara SVG olarak çizilir; sayfa sayısı ve "Sayfa n / N" PDF düzeninde, yazı tipi yüklenir; ekrandaki HTML kâğıt çizilmez', async ({ page, ac }) => {
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
+    await page.route('**/api/satin-alma-talepleri/*/belgeler/teklif-talebi/kagit**', (r) => r.fulfill({ json: { kagit: KAGIT, logo: null } }));
+    await ac('/satin-alma/teklifler');
+    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
+    const sayfalar = pencere.locator('svg.sa-kagit-sayfa');
+    await expect(sayfalar.first()).toBeVisible({ timeout: 20_000 });
+    const n = await sayfalar.count();
+    expect(n).toBeGreaterThan(1);
+    await expect(pencere.getByRole('group', { name: `Sayfa ${String(n)} / ${String(n)}` })).toBeAttached();
+    await expect(pencere.locator('svg text', { hasText: `1 / ${String(n)}` })).toHaveCount(1);
+    await expect(pencere.locator('svg text', { hasText: 'ORN Malzeme 40' })).toHaveCount(1);
+    await expect(pencere.locator('.doc-ekf')).toHaveCount(0);
+    await expect(pencere.getByRole('note').filter({ hasText: 'gösterilemedi' })).toHaveCount(0);
+    expect(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('12px CoreMesBelge'); })).toBe(true);
+    // Sayfa A4 oranında ve A4 genişliğini aşmaz.
+    const k = (await sayfalar.first().boundingBox())!;
+    expect(Math.abs(k.height / k.width - 297 / 210)).toBeLessThan(0.01);
+    expect(k.width).toBeLessThanOrEqual(794 + 1);
+  });
+});
