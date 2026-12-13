@@ -7,6 +7,22 @@
 .sa-belge-govde{ display:flex; flex-direction:column; gap:var(--b-3); height:100%; min-height:0; }
 .sa-belge-govde > .sa-belge-kutu.sa-kok{ flex:1; min-height:0; height:auto; margin:0; }
 .sa-belge-govde > :not(.sa-belge-kutu){ flex:none; margin:var(--b-3) var(--b-5) 0; }
+/* 4441 madde 5: boş ayar notundaki bağlantılar metinden ayrılsın. */
+.sa-belge-bos-ayar a{ color:inherit; font-weight:600; text-decoration:underline; }
+/* 4441 madde 6: "Düzenle" paneli geniş ekranda kâğıdın solunda, dar ekranda üstünde; ikisi birlikte kayar. */
+.sa-belge-govde > .sa-belge-icerik{ flex:1; min-height:0; margin:0; display:flex; flex-direction:column; gap:var(--b-3); overflow:auto; }
+.sa-belge-icerik > .sa-belge-kutu.sa-kok{ flex:none; height:auto; margin:0; overflow:visible; }
+.sa-belge-duzenle{ display:flex; flex-direction:column; gap:var(--b-3); padding:var(--b-4) var(--b-5); }
+.sa-belge-duzenle-baslik{ margin:0; font-size:var(--yazi-m); }
+.sa-belge-duzenle-not{ margin:0; color:var(--muted); font-size:var(--yazi-s); }
+.sa-belge-duzenle-kalem{ display:grid; gap:var(--b-2); margin:0; padding:var(--b-3); border:1px solid var(--edge); border-radius:var(--yari-2); min-width:0; }
+.sa-belge-duzenle-kalem legend{ padding:0 var(--b-1); font-weight:700; overflow-wrap:anywhere; }
+.sa-belge-duzenle-eylem{ display:flex; justify-content:flex-end; }
+@media (min-width: 1024px){
+  .sa-belge-govde > .sa-belge-icerik{ flex-direction:row; overflow:hidden; }
+  .sa-belge-icerik > .sa-belge-duzenle{ flex:0 0 360px; overflow:auto; }
+  .sa-belge-icerik > .sa-belge-kutu.sa-kok{ flex:1; min-width:0; overflow:auto; }
+}
 /* Alt çubuktaki seçim (Teklifler'de tedarikçi) dar ekranda düğmelerle aynı satırda sıkışmaz: kendi satırında tam genişlik. */
 @media (max-width: 767px){
   .tc-pencere-alt > .sa-belge-ust{ flex:1 1 100%; }

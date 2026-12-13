@@ -135,6 +135,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: ayrintiyiBirlestir(o.ayrinti, o.kart), ...(o.kart ? { kart: o.kart } : {}), ...(o.ic?.length ? { ic: o.ic } : {}) } } : {}))(t.kalemOzellikleri?.find((x) => x.kalemId === i.id)),
         ...((a) => (a && a.kartlar.length > 0 ? { alternatifler: a.kartlar } : {}))(t.kalemAlternatifleri?.find((x) => x.kalemId === i.id)),
         ...((k) => (k ? { istenenTermin: k.ihtiyacTarihi.slice(0, 10) } : {}))(t.kalemTerminleri?.find((x) => x.kalemId === i.id)),
+        ...((f) => (f ? { ...(f.istenenTeslim ? { formTeslim: f.istenenTeslim } : {}), ...(f.aciklama ? { formAciklama: f.aciklama } : {}) } : {}))(t.kalemFormBilgileri?.find((x) => x.kalemId === i.id)),
         ...(bag?.fason ? { fason: { emirNo: bag.fason.emirNo, opNo: bag.fason.opNo, adim: bag.fason.adim, firmaAdi: bag.fason.firmaAdi } } : {}),
         // Bağ satırı her bağ türünde gelir (satış siparişi ve die yalnız kimlikle); kalem bölünürse bağ yeni satıra geçmez.
         ...(bag ? { sabit: 'bag' as const } : t.kaynaklar?.some((x) => x.kalemIdleri.includes(i.id)) ? { sabit: 'kaynak' as const } : {}),
@@ -590,6 +591,20 @@ const backend: Backend = {
       if (sun === undefined) return false;
       try {
         const t = await uc.post('/satin-alma-talepleri/:id/talep-onayi', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
+  },
+  formKalemleriYaz(id, kalemler) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/form-kalemleri', { parametre: { id }, govde: { kalemler: [...kalemler], surum: sun.surum }, ...sure });
         applyLocal('requests', id, talepEkrana(t));
         return true;
       } catch (h) {

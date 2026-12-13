@@ -79,14 +79,14 @@ export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonT
   const giris = istekMetniDoldur(icerik.giris, d), kapanis = istekMetniDoldur(icerik.kapanis, d), alt = istekMetniDoldur(icerik.alt, d);
   const bant = teklifTalebiAyari(icerik);
   const antet = [kurum.adres, [kurum.telefon, kurum.eposta].filter(Boolean).join(" · "), kurum.vergi].filter(Boolean);
-  // İstenen teslim: talebin ihtiyaç tarihi; yoksa boş (uydurulmaz).
-  const istenen = r.needDate ? fmtDate(r.needDate) : "";
+  // İstenen teslim (4441 a madde 7, sunucu PDF'iyle aynı sıra): formda girilen gün, yoksa kalemin kendi termini, yoksa talebin ihtiyaç tarihi; yoksa boş.
+  const istenen = (it: RequestItem): string => { const g = it.formTeslim || it.istenenTermin || r.needDate; return g ? fmtDate(g) : ""; };
   const kalemler = (r.items || []).map((it, i) => {
     // 3712: parçası olan kalemde formda da aynı çerçeveli blok (dış alt küme: emir no ve firma yok); parçasız fason adımda yalnız işlem satırı.
     const ek = it.parca ? islenenMalzemeBlogu(it, false) : teklifMetniSatirlari(it).map((t) => `<div class="ekf-ek">${esc(t)}</div>`).join("");
     const miktar = parseNum(it.qty);
-    return `<tr><td class="r">${String(i + 1)}</td><td><div class="ekf-b">${esc(it.name)}</div>${it.spec ? `<div class="ekf-kod">${esc(it.spec)}</div>` : ""}${ek}${kalemMalzemesi(it, alternatif)}</td>`
-      + `<td class="r">${miktar === null ? "" : numIn(miktar)}</td><td class="c">${esc(it.unit.toLocaleUpperCase("tr-TR"))}</td><td class="c ekf-tes">${istenen}</td>${doldur.repeat(4)}</tr>`;
+    return `<tr><td class="r">${String(i + 1)}</td><td><div class="ekf-b">${esc(it.name)}</div>${it.spec ? `<div class="ekf-kod">${esc(it.spec)}</div>` : ""}${ek}${kalemMalzemesi(it, alternatif)}${it.formAciklama ? `<div class="ekf-ek">${esc(it.formAciklama)}</div>` : ""}</td>`
+      + `<td class="r">${miktar === null ? "" : numIn(miktar)}</td><td class="c">${esc(it.unit.toLocaleUpperCase("tr-TR"))}</td><td class="c ekf-tes">${istenen(it)}</td>${doldur.repeat(4)}</tr>`;
   }).join("");
   const imzalar = [icerik.imza1, icerik.imza2].filter((x) => x.trim() !== "");
   const dipnot = (r.items || []).some((it) => yazilanAlternatifler(it, alternatif).length > 0);

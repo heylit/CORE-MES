@@ -344,6 +344,12 @@ export const talepOnayiSemasi = z.object({
 });
 export type TalepOnayi = z.output<typeof talepOnayiSemasi>;
 export const talepOnayiKararGovdesi = z.object({ sonuc: z.enum(['onay', 'ret']), notlar: metin(1000), ...beklenenSurum });
+// 4441 a madde 7: Teklif Talep Formu "Düzenle" panelindeki kalem bilgisi; boş metin ve boş tarih alanı temizler. Gelmeyen kalem değişmez.
+export const kalemFormBilgileriGovdesi = z.object({
+  kalemler: z.array(z.object({ kalemId: uuid, istenenTeslim: tarih.nullable(), aciklama: z.string().trim().max(500, 'Açıklama en çok 500 karakter.') })).min(1).max(200),
+  ...beklenenSurum,
+});
+export type KalemFormBilgileriYazimi = z.output<typeof kalemFormBilgileriGovdesi>;
 export type TalepOnayiKararYazimi = z.output<typeof talepOnayiKararGovdesi>;
 export const onayaGonderGovdesi = z.object({ ...beklenenSurum });
 export const hareketSemasi = z.object({
@@ -637,6 +643,8 @@ export const talepSemasi = z.object({
   kalemOzellikleri: z.array(z.object({ kalemId: uuid, ...malzemeOzelligiAlanlari })).optional(),
   // 3696: kalemin kendi istenen termini (yalnız talepten farklıysa dolar; 3462 a); listede olmayan kalem talebin terminini taşır. Yalnız çıkışta.
   kalemTerminleri: z.array(z.object({ kalemId: uuid, ihtiyacTarihi: z.string() })).optional(),
+  // 4441 a madde 7: teklif formunda kalemin istenen teslim günü ve forma özel açıklaması; ikisi de boş kalem listede yoktur. Yalnız çıkışta.
+  kalemFormBilgileri: z.array(z.object({ kalemId: uuid, istenenTeslim: z.string().nullable(), aciklama: z.string().nullable() })).optional(),
   // 3593: kalemde talep edenin işaretlediği alternatif kartları (işaretlendiği hâliyle); işaretsiz kalem listede yoktur. Yalnız çıkışta.
   kalemAlternatifleri: z.array(z.object({ kalemId: uuid, kartlar: z.array(kalemAlternatifKartiSemasi) })).optional(),
   // 3121 (1105 a): sipariş satırında değerler siparişteki kart kopyasındandır; eski kopyada işlem ve ölçü kaydedilmemişse `kayitsiz`.
@@ -1326,6 +1334,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/parcali-onaya-gonder': { govde: z.input<typeof parcaliOnayaGonderGovdesi>; cevap: ParcaliOnayaGonderCevabi };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-karari': { govde: z.input<typeof siparisOnerisiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talep-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
+  'POST /satin-alma-talepleri/:id/form-kalemleri': { govde: z.input<typeof kalemFormBilgileriGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/onaya-gonder': { govde: z.input<typeof onayaGonderGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-degistir': { govde: z.input<typeof siparisDegistirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-geri-al': { govde: z.input<typeof siparisOnerisiGeriAlGovdesi>; cevap: Talep };

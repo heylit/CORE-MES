@@ -18,7 +18,7 @@ import {
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
   nf1, pct, sum, todayStr, toCSV, uid, kokIcinde, type FormEl } from "./util.ts";
-import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, PRESETS, rankHTML, readSplitAssign, render, summaryText, UI, updateSplitSum, verdictHTML } from "./views.ts";
+import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, PRESETS, rankHTML, readSplitAssign, render, summaryText, tekBolumAcKapa, tekBolumu, UI, updateSplitSum, verdictHTML } from "./views.ts";
 import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./memory.ts";
 import { partileriUnut } from "./partiler.ts";
 import { kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
@@ -47,7 +47,7 @@ import "../../../ortak/arayuz/form-duzeni.css";
 import "../../../ortak/arayuz/simge.css";
 // 4418 D5: teklif isteme formu kağıdı eski form düzenindeki belge stilini kullanır.
 import "../ekran/belge.css";
-import { belgeEpostasiAc } from "./belge-epostasi-kopru.ts";
+import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
@@ -1063,6 +1063,12 @@ function reqAction(v: string, r: PurchaseRequest): void {
   else if (v === "delete") confirmModal(`${r.no} ${r.title} talebi ve tüm teklifleri silinecek; fiyat geçmişinden de çıkar. Kaydı hafızada tutmak için iptal etmeyi tercih edin.`, () => { persistUndoable("requests", r.id, null, `${r.no} silindi`, () => go("request", r.id)); go("requests"); });
 }
 
+function siparisAcilisi(el: HTMLElement, r: PurchaseRequest | null): { tur: "siparis-emri"; talepId: string; firmaId: number; firma: string } | null {
+  const o = r ? awardOrders(r).find(x => `${r.id}:${x.qid}` === el.dataset.anahtar) : undefined;
+  if (!r || !o) return null;
+  return { tur: "siparis-emri", talepId: r.id, firmaId: Number(o.supplierId), firma: S.suppliers[o.supplierId]?.name ?? "" };
+}
+
 const ACTIONS: Record<string, Action> = {
   "menu": el => { const list = el.nextElementSibling as HTMLElement | null; if (!list) return; const open = list.hidden; closeMenus(list); list.hidden = !open; el.setAttribute("aria-expanded", String(open)); if (open) (list.querySelector("button") as HTMLElement | null)?.focus(); },
   "req-edit": (_el, r) => { if (r) reqAction("edit", r); },
@@ -1079,6 +1085,7 @@ const ACTIONS: Record<string, Action> = {
     const k = el.dataset.tab ?? null; V.tab = k; render();
     // bölüm başlığından başka bir yerden gelindiyse açılan bölüme kaydır
     if (!el.classList.contains("fsec-h")) requestAnimationFrame(() => $<HTMLElement>(".fsec.open")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    if (k) requestAnimationFrame(() => $<HTMLElement>(`[data-tek-bolum="${tekBolumu(k, S.requests[V.id ?? ""])}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
   },
   "status-chip": el => { V.status = el.dataset.v || "open"; render(); },
   "pano-git": el => { const h = el.dataset.v || "open"; if (h === "reports") { go("reports"); return; } V.status = h; V.view = "list"; go("requests"); },
@@ -1158,6 +1165,10 @@ const ACTIONS: Record<string, Action> = {
     if (!r) return; const sid = el.dataset.sid!;
     belgeEpostasiAc({ tur: "teklif-talebi", talepId: r.id, firmaId: Number(sid), firma: S.suppliers[sid]?.name ?? "" });
   },
+  // 4438 b: verilmiş siparişin kendi satırından Sipariş Emri (PDF) ve e-postası (4441 köprüsü); "Vazgeç" düzenleme alanını kapatır.
+  "si-belge": (el, r) => { const a = siparisAcilisi(el, r); if (a) belgePenceresiAc(a); },
+  "si-eposta": (el, r) => { const a = siparisAcilisi(el, r); if (a) belgeEpostasiAc(a); },
+  "si-vazgec": () => { V.tab = "order"; render(); },
   "remind": (el, r) => {
     if (!r) return; const sid = el.dataset.sid!;
     const x = (r.rfqs || []).find(x => x.supplierId === sid);
@@ -1474,7 +1485,7 @@ const ACTIONS: Record<string, Action> = {
     if (!r || !canWrite()) return; if (!(r.items || []).length) { toast("Önce kalem ekleyin."); return; }
     if (!OPEN.includes(r.status)) { bulkModal(r); return; }
     V.tab = "quotes"; render();
-    requestAnimationFrame(() => { const sec = $<HTMLElement>('[data-sec="quotes"]'); sec?.scrollIntoView({ block: "start", behavior: "smooth" }); const first = $<HTMLElement>("#bulk .bp"); first?.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => { const sec = $<HTMLElement>('[data-sec="quotes"], [data-tek-bolum="teklifler"]'); sec?.scrollIntoView({ block: "start", behavior: "smooth" }); const first = $<HTMLElement>("#bulk .bp"); first?.focus({ preventScroll: true }); });
   },
   "pdf-oku": (_el, r) => {
     if (!r || !canWrite() || !BULK) return;
@@ -1651,6 +1662,14 @@ ACTIONS["order-logo-hold-save"] = (el, r) => {
   void backend.siparisLogoBeklet(r.id, qid, istek).then(ok => { if (ok) toast(istek === "beklet" ? "Logo'da bekletme sıraya alındı" : "Logo'da serbest bırakma sıraya alındı"); });
 };
 // Kart #1310: seçili yönteme yeniden basmak seçimi kaldırır (belirtilmedi).
+// 4438 b: tek sayfada bölüm başlığı bölümü açar ya da kapatır; açılan bölüm görünür yere kayar.
+ACTIONS["tek-bolum"] = (el, r) => {
+  const k = el.dataset.bolum;
+  if (!r || !k) return;
+  tekBolumAcKapa(r, k);
+  render();
+  requestAnimationFrame(() => { $<HTMLElement>(`[data-tek-bolum="${k}"][data-acik]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+};
 ACTIONS["teslim-yontemi"] = (el, r) => {
   if (!r || !canWrite()) return;
   const v = el.dataset.v === "biz_alacagiz" ? "biz_alacagiz" : "firma_getirir";

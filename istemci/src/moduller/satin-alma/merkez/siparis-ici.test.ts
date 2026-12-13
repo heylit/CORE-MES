@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import './store.ts';
+import { S, V, bump } from './store.ts';
 import './ui.ts';
-import { tabDecision } from './views.ts';
+import { render, tabDecision } from './views.ts';
 import type { PurchaseRequest } from './tipler.ts';
+import { DEFAULT_SETTINGS } from './constants.ts';
+import { belgeEpostasiKur, belgePenceresiKur } from './belge-epostasi-kopru.ts';
+import { setFiyatKilidi } from './util.ts';
 
 // 4435: verilmiş siparişin adımı sade; tek ana düğme, öteki işlemler "Diğer işlemler" altında (sıra ve kurallar aynen), Teslim seçimi
 // kalemlerin üstünde, değişiklik geçmişi katlı. Veriler uydurmadır (ORN-).
@@ -14,7 +17,7 @@ const LOGODA = {
 const talep = (ek: { logo?: typeof LOGODA | null; gecmis?: boolean } = {}): PurchaseRequest => ({
   id: 't-si', no: 'ST-ORN-0435', title: 'ORN sipariş', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'ordered',
   items: [{ id: 'k1', name: 'ORN kalem A', spec: '', qty: 10, unit: 'adet' }],
-  quotes: [{ id: 'qa', supplierId: '', supplierName: 'ORN Tedarikçi', date: '2026-10-05', currency: 'TRY', payDays: 30, prices: { k1: 10 } }],
+  quotes: [{ id: 'qa', supplierId: '41', supplierName: 'ORN Tedarikçi', date: '2026-10-05', currency: 'TRY', payDays: 30, prices: { k1: 10 } }],
   award: {
     mode: 'single', quoteId: 'qa', reason: '', by: '', decidedAt: '2026-10-06', approvals: [], orderNo: 'SP-ORN-0435', orderDate: '2026-11-20', expectedDate: '2026-12-01',
     lines: [{ id: 1, itemId: 'k1', quoteId: 'qa', qty: 10, unit: 'adet', received: 3 }],
@@ -42,13 +45,17 @@ const eylem = (k: HTMLElement) => k.querySelector<HTMLElement>('.sa-sp-eylem')!;
 const diger = (k: HTMLElement) => k.querySelector<HTMLDetailsElement>('details.sa-sp-diger')!;
 const menu = (k: HTMLElement) => [...diger(k).querySelectorAll<HTMLButtonElement>('.sa-sp-diger-menu > button')].map((b) => b.textContent);
 
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => { document.body.innerHTML = ''; belgePenceresiKur(null); belgeEpostasiKur(null); setFiyatKilidi(false); S.requests = {}; V.page = 'dash'; V.id = null; V.tab = null; });
 
 describe('4435 sipariş içi sade düzen', () => {
   it('tek ana düğme "Sipariş bilgisini güncelle"; öteki işlemler kapalı "Diğer işlemler" listesinde, sırası aynı', () => {
     const k = ciz(talep());
-    const ana = [...eylem(k).querySelectorAll(':scope > button')];
-    expect(ana.map((b) => [b.textContent, b.classList.contains('primary')])).toEqual([['Sipariş bilgisini güncelle', true]]);
+    // 4438 b: önce okunur; tek ana düğme "Siparişi düzenle" alanları açar, içinde "Sipariş bilgisini güncelle" ve "Vazgeç".
+    const duzenle = eylem(k).querySelector<HTMLDetailsElement>(':scope > details.sa-si-duzenle')!;
+    expect(duzenle.open).toBe(false);
+    expect(duzenle.querySelector('summary.primary')!.textContent).toBe('Siparişi düzenle');
+    expect([...duzenle.querySelectorAll('.sa-si-duzenle-ic > .row:last-child > button')].map((b) => [b.textContent, b.classList.contains('primary')])).toEqual([['Sipariş bilgisini güncelle', true], ['Vazgeç', false]]);
+    expect(eylem(k).querySelectorAll(':scope > button')).toHaveLength(0);
     expect(diger(k).open).toBe(false);
     expect(diger(k).querySelector('summary')!.textContent).toBe('Diğer işlemler');
     // Logo'ya gitmemiş siparişte bekletme düğmesi yok (kural aynen).
@@ -80,5 +87,58 @@ describe('4435 sipariş içi sade düzen', () => {
     expect(kat.querySelector('[data-sa-sd-gecmis="qa"]')).not.toBeNull();
     k = ciz(talep());
     expect(k.querySelector('details[data-sa-sd-gecmis-kati]')).toBeNull();
+  });
+});
+
+// 4438 b: talep tek sayfasının Sipariş bölümü; her siparişin özet sırasının altında Sipariş emri (PDF) ve e-postası (4441 köprüsü).
+describe('4438 b sipariş belgesi ve düzenleme', () => {
+  const kur = (r: PurchaseRequest) => {
+    S.settings = { ...DEFAULT_SETTINGS }; S.suppliers = { '41': { id: '41', name: 'ORN Tedarikçi' } as never }; S.requests = { [r.id]: r }; S.ready = true;
+    V.page = 'request'; V.id = r.id; V.tab = 'order'; bump();
+    document.body.innerHTML = '<div data-sa-merkez><div id="gres"></div><div id="modal-root"></div><main id="main"></main></div>';
+    render();
+    return document.getElementById('main')!;
+  };
+  const belge = (k: HTMLElement) => [...k.querySelectorAll<HTMLButtonElement>('.sa-si-belge button')].map((b) => b.textContent);
+
+  it('köprü kuruluyken PDF ve e-posta; basınca siparişin firmasıyla açılır', () => {
+    const pdf = vi.fn(), posta = vi.fn();
+    belgePenceresiKur(pdf); belgeEpostasiKur(posta);
+    const k = kur(talep());
+    expect(belge(k)).toEqual(['Sipariş emri (PDF)', 'E-posta ile gönder']);
+    k.querySelector<HTMLElement>('[data-act="si-belge"]')!.click();
+    expect(pdf).toHaveBeenCalledWith({ tur: 'siparis-emri', talepId: 't-si', firmaId: 41, firma: 'ORN Tedarikçi' });
+    document.getElementById('main')!.querySelector<HTMLElement>('[data-act="si-eposta"]')!.click();
+    expect(posta).toHaveBeenCalledWith({ tur: 'siparis-emri', talepId: 't-si', firmaId: 41, firma: 'ORN Tedarikçi' });
+  });
+
+  it('e-posta köprüsü yoksa yalnız PDF; fiyat görmeyende Sipariş emri (fiyatlı belge) ve e-postası yok', () => {
+    belgePenceresiKur(vi.fn());
+    expect(belge(kur(talep()))).toEqual(['Sipariş emri (PDF)']);
+    belgeEpostasiKur(vi.fn());
+    setFiyatKilidi(true);
+    expect(belge(kur(talep()))).toEqual([]);
+  });
+
+  it('fiyat görende sipariş özetinde Tutar var, fiyat görmeyende yok', () => {
+    const ozet = (k: HTMLElement) => [...k.querySelectorAll<HTMLElement>('.sa-si-ozet .k')].map((x) => x.textContent);
+    expect(ozet(kur(talep()))).toContain('Tutar');
+    setFiyatKilidi(true);
+    const k = kur(talep());
+    expect(ozet(k).length).toBeGreaterThan(0);
+    expect(ozet(k)).not.toContain('Tutar');
+    expect(k.querySelector('.sa-si-ozet')?.textContent).not.toMatch(/100\b|KDV hariç/);
+  });
+
+  it('Vazgeç düzenleme alanlarını kapatır, girilen kaydedilmemiş değer atılır', () => {
+    const k = kur(talep());
+    const ac = () => document.querySelector<HTMLDetailsElement>('#main details.sa-si-duzenle')!;
+    ac().open = true;
+    const no = ac().querySelector<HTMLInputElement>('input')!;
+    no.value = 'ORN-DEGISIK';
+    ac().querySelector<HTMLElement>('[data-act="si-vazgec"]')!.click();
+    expect(ac().open).toBe(false);
+    expect(ac().querySelector<HTMLInputElement>('input')!.value).not.toBe('ORN-DEGISIK');
+    expect(k.isConnected).toBe(true);
   });
 });

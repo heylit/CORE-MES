@@ -63,6 +63,33 @@ describe('TMI taşıyıcısı', () => {
     expect(gSenaryo.map((s) => [s.id, s.ad, s.paylar, s.dengeler])).toEqual(senaryolar.map((s) => [s.id, s.ad, s.paylar, s.dengeler]));
   });
 
+  it('4441 a madde 7: form kalem bilgisi ekrana eşlenir, talep kaydında sunucuya gitmez', () => {
+    const r = talepEkrana({ ...TALEP, kalemFormBilgileri: [{ kalemId: K1, istenenTeslim: '2026-12-20', aciklama: 'ORN pahlı' }, { kalemId: K2, istenenTeslim: null, aciklama: null }] });
+    expect(r.items.map((i) => [i.formTeslim, i.formAciklama])).toEqual([['2026-12-20', 'ORN pahlı'], [undefined, undefined]]);
+    expect(JSON.stringify(talepSunucuya(r))).not.toContain('ORN pahlı');
+  });
+
+  it('4441 a madde 7: form kalem bilgisi son sürümle ayrı komutla gider, dönen talep ekrana yazılır; reddedilirse false', async () => {
+    const donen: Talep = { ...TALEP, surum: 7, kalemFormBilgileri: [{ kalemId: K1, istenenTeslim: '2026-12-20', aciklama: 'ORN pahlı' }] };
+    const json = (d: number, g: unknown) => new Response(JSON.stringify(g), { status: d, headers: { 'content-type': 'application/json' } });
+    const fetchSahte = vi.fn(async () => json(200, donen));
+    vi.stubGlobal('fetch', fetchSahte);
+    try {
+      talepEkrana({ ...TALEP, surum: 6 });
+      const kalemler = [{ kalemId: K1, istenenTeslim: '2026-12-20', aciklama: 'ORN pahlı' }];
+      expect(await backend.formKalemleriYaz(TALEP.id, kalemler)).toBe(true);
+      const [url, istek] = fetchSahte.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe(`/api/satin-alma-talepleri/${TALEP.id}/form-kalemleri`);
+      expect(JSON.parse(String(istek.body))).toEqual({ kalemler, surum: 6 });
+      expect(S.requests[TALEP.id]?.items.find((i) => i.id === K1)?.formTeslim).toBe('2026-12-20');
+      fetchSahte.mockImplementation(async () => json(409, { hata: { kod: 'CAKISMA', ileti: 'Kayıt değişti.' } }));
+      expect(await backend.formKalemleriYaz(TALEP.id, kalemler)).toBe(false);
+      expect(await backend.formKalemleriYaz('00000000-0000-4000-8000-000000000999', kalemler)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("SAT-38: teslim tarihi stoktan (yalnız tamamlanınca), kalite GKK'dan ekrana eşlenir; sunucuya teslim bilgisi gitmez", () => {
     const r = talepEkrana(TALEP);
     expect(r.award?.mode).toBe('split');

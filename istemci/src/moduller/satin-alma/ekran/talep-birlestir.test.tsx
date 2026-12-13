@@ -56,7 +56,7 @@ describe('2414 a: birleşik talepte Ayır', () => {
   });
 
   it('teklifi olan birleşik talepte Ayır pasif ve nedeni söyler; yazma yetkisi yoksa düğme yok', () => {
-    ac({ ...birlesik(), quotes: [{ id: 'q' } as never] }, ['satin-alma.yaz']);
+    ac({ ...birlesik(), quotes: [{ id: 'q', prices: {} } as never] }, ['satin-alma.yaz']);
     const dugme = screen.getByRole('button', { name: 'Ayır' }) as HTMLButtonElement;
     expect(dugme.disabled).toBe(true);
     expect(dugme.title).toBe('Teklifi ya da kararı olan birleşik talep ayrılamaz.');
