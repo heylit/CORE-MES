@@ -5,6 +5,10 @@ type LogodanAlmaSatirDurumu = (typeof LOGODAN_ALMA_SATIR_DURUMLARI)[number];
 
 // 4422: Logo'dan otomatik alma; satış siparişi, satış teklifi ve (4419) satın alma siparişi aynı iş, aynı tablo ve aynı sabitlerle döner.
 export const OTOMATIK_ALMA_ARALIGI_MS = 5 * 60_000;
+// 4458: "Logo'dan yenile" türün turunu beş dakikayı beklemeden ister; iş bu aralıkla uyanıp sırası gelen ya da istenen türü döndürür.
+export const OTOMATIK_ALMA_UYANMA_MS = 5_000;
+// Elle istenen tur, türün son turundan bu kadar geçmeden başlamaz (Logo'ya tür başına dakikada en çok bir ek okuma).
+export const ELLE_TUR_EN_AZ_ARA_MS = 60_000;
 // Risk k2: küçük kayıt no alıp geç kaydedilen Logo fişi kaçmasın diye her tur imleçten bu kadar geriden okur; günde bir kez baştan.
 export const GERI_PENCERE = 200;
 export const TAM_OKUMA_ARALIGI_MS = 24 * 3_600_000;
@@ -29,6 +33,21 @@ export function otomatikAlmaDurumu(d: {
   if (!d.turBagli || !d.anahtarAcik || !d.baglantiAcik || !d.kopruVar) return 'kapali';
   if (d.yardimcidaYok) return 'yardimci-eski';
   return d.durduNedeni === null ? 'calisiyor' : 'durdu';
+}
+
+// Türün turu bu uyanışta döner mi: istendiyse ya da son başlamasından beri beş dakika geçtiyse (hiç başlamadıysa hemen).
+export function turSirasiGeldi(sonBaslama: number | null, istendi: boolean, simdi: number): boolean {
+  return istendi || sonBaslama === null || simdi - sonBaslama >= OTOMATIK_ALMA_ARALIGI_MS;
+}
+
+// "Logo'dan yenile" neden başlamaz; null: başlar. Durdu türde yeniden deneme serbesttir (neden giderilmiş olabilir).
+export function elleTurReddi(d: { durum: OtomatikAlmaDurumu; siradaMi: boolean; sonTur: Date | null; simdi: Date }): string | null {
+  if (d.durum === 'kapali') return 'Logo senkronu kapalı; açmak için Sistem Ayarları > Logo.';
+  if (d.durum === 'yardimci-eski') return 'Logo yardımcısı güncel değil; Logo\'dan alma için güncellenmeli.';
+  if (d.siradaMi) return 'Logo turu zaten sürüyor; bitince liste yenilenir.';
+  const gecen = d.sonTur === null ? Infinity : d.simdi.getTime() - d.sonTur.getTime();
+  if (gecen < ELLE_TUR_EN_AZ_ARA_MS) return `Son tur az önce yapıldı; ${String(Math.ceil((ELLE_TUR_EN_AZ_ARA_MS - gecen) / 1000))} sn sonra yeniden deneyin.`;
+  return null;
 }
 
 // Alınamayan fiş yeniden denenir mi: salt, bekleyen ve okunamayan; ilk görülmeden 30 gün geçmişse denenmez.
