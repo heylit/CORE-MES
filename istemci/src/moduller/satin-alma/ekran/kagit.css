@@ -1,0 +1,6 @@
+/* 4441 D8: PDF çizimiyle aynı kâğıt (SVG, mm). Sayfalar alt alta, kutunun genişliğine ölçeklenir; A4 genişliğinden büyümez (.sa-kok svg kuralını aşmak için iki sınıf). Kâğıt
+   belgedir: zemin beyaz, renkler baskınındır; ekran teması uygulanmaz. */
+.sa-kagit{ display:flex; flex-direction:column; align-items:center; gap:var(--b-4); }
+.sa-kagit .sa-kagit-sayfa{ display:block; flex:none; width:100%; max-width:210mm; height:auto; aspect-ratio:210 / 297; box-shadow:var(--shadow); }
+.sa-kagit-zemin{ fill:white; }
+.sa-kagit-sayfa text{ white-space:pre; font-kerning:none; font-variant-ligatures:none; }

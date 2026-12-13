@@ -52,21 +52,21 @@ const TEKLIF: BelgePenceresiAcilisi = { tur: 'teklif-talebi', talepId: 't1', fir
 const SIPARIS: BelgePenceresiAcilisi = { ...TEKLIF, tur: 'siparis-emri' };
 
 describe('köprüyle açılan belge penceresi (4441)', () => {
-  it('teklif formu: pencere ve kâğıt açılır; E-posta düğmesi isteği köprüye verir ve pencereyi kapatır', () => {
+  it('teklif formu: pencere ve kâğıt açılır; E-posta düğmesi isteği köprüye verir ve pencereyi kapatır', async () => {
     const eposta = vi.fn();
     const kapat = vi.fn();
     ciz(TEKLIF, eposta, kapat);
     expect(screen.getByRole('dialog', { name: 'Teklif Talep Formu' })).toBeTruthy();
-    expect(screen.getByText('TEKLİF TALEP FORMU')).toBeTruthy();
+    expect(await screen.findByText('TEKLİF TALEP FORMU')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /E-posta/ }));
     expect(eposta).toHaveBeenCalledWith(TEKLIF);
     expect(kapat).toHaveBeenCalled();
   });
 
-  it('Sipariş Emri: verilmiş siparişte açılır; belge e-postası kapalıyken E-posta düğmesi yok', () => {
+  it('Sipariş Emri: verilmiş siparişte açılır; belge e-postası kapalıyken E-posta düğmesi yok', async () => {
     ciz(SIPARIS);
     expect(screen.getByRole('dialog', { name: 'Satınalma Sipariş Emri' })).toBeTruthy();
-    expect(screen.getByText('SATINALMA SİPARİŞ EMRİ')).toBeTruthy();
+    expect(await screen.findByText('SATINALMA SİPARİŞ EMRİ')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /E-posta/ })).toBeNull();
   });
 

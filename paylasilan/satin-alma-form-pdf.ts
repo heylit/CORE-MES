@@ -4,7 +4,7 @@ import type { BelgeLogosu, YaziTipleri } from './pdf/belge-pdf.ts';
 
 // 4441: satın alma formlarının (Satınalma Sipariş Emri, Teklif Talep Formu) eski form düzeninde A4 PDF'i. Ölçüler eski formun baskı
 // stilinden (mm, pt); kod alınmadı. Her sayfada üst bant (gizlilik, logo, başlık, Dok. No, Revizyon, Sayfa n / N) ve künye tekrarlanır;
-// kalem tablosu sığmazsa "Devamı sonraki sayfada", alt bölüm sığmazsa ayrı sayfa. Saf: DOM, ağ ve saat yok; yazı tipini çağıran verir.
+// kalem tablosu sığmazsa "Devamı sonraki sayfada", alt bölümün sığmayan bloğu sonraki sayfaya. Saf: DOM, ağ ve saat yok; yazı tipini çağıran verir.
 // Genel belge çizicisine (`pdf/belge-pdf.ts`) dokunulmaz: başka modüller de onu kullanır.
 
 export interface FormBandi { dokNo: string; revTarihi: string; revNo: string; gizlilik: string; uyari: string }
@@ -117,41 +117,79 @@ function parcaliSar(parcalar: readonly MetinParcasi[], y: Yazilar, boyut: number
   }, []));
 }
 
-// Çizim yüzeyi: koordinatlar mm ve sayfanın sol üstünden. `ciz` false iken yalnız ölçülür (sayfa sayısı için ilk geçiş).
+// Çizim yüzeyi: koordinatlar mm ve sayfanın sol üstünden. Hedefi yoksa (`ciz` geçişi değil) yalnız ölçülür (sayfa sayısı için ilk geçiş).
+// Hedef PDF sayfası ya da ekran görünümü (SVG için düz liste): ikisi aynı konum ve aynı ölçümle çizilir, ekran PDF'ten ayrılmaz.
 // Test için çizim kaydı: her metin ve çerçeve sayfa numarası ve mm konumuyla (renk yalnız kırmızı mı).
 export type CizimKaydi =
   | { tur: 'metin'; sayfa: number; metin: string; x: number; ust: number; boyut: number; kalin: boolean; kirmizi: boolean }
   | { tur: 'cerceve'; sayfa: number; x: number; ust: number; g: number; h: number };
+// Ekran görünümünün öğeleri (mm, sol üstten). Metinde taban çizgisi ve PDF'teki genişlik vardır: ekran aynı genişliğe sığdırır.
+export type GorunumOgesi =
+  | { tur: 'metin'; metin: string; x: number; taban: number; boyut: number; genislik: number; yazi: 'normal' | 'kalin' | 'es'; renk: string }
+  | { tur: 'cizgi'; x1: number; y1: number; x2: number; y2: number; kalinlik: number; renk: string; kesik: boolean }
+  | { tur: 'kutu'; x: number; ust: number; g: number; h: number; zemin: string | null; cerceve: string | null; kalinlik: number }
+  | { tur: 'resim'; x: number; ust: number; g: number; h: number };
+export interface FormGorunumu { sayfalar: GorunumOgesi[][] }
+interface Hedef {
+  metin(m: string, x: number, taban: number, boyut: number, yazi: PDFFont, ad: 'normal' | 'kalin' | 'es', renk: RGB, genislik: number): void;
+  cizgi(x1: number, y1: number, x2: number, y2: number, kalinlik: number, renk: RGB, kesik: boolean): void;
+  kutu(x: number, ust: number, g: number, h: number, o: { zemin?: RGB; cerceve?: RGB; kalinlik?: number }): void;
+  resim(r: PDFImage, x: number, ust: number, g: number, h: number): void;
+}
+function pdfHedefi(s: PDFPage): Hedef {
+  return {
+    metin: (m, x, taban, boyut, yazi, _ad, renk) => { s.drawText(m, { x: x * MM, y: (SAYFA.h - taban) * MM, size: boyut, font: yazi, color: renk }); },
+    cizgi: (x1, y1, x2, y2, kalinlik, renk, kesik) => {
+      s.drawLine({ start: { x: x1 * MM, y: (SAYFA.h - y1) * MM }, end: { x: x2 * MM, y: (SAYFA.h - y2) * MM }, thickness: kalinlik * MM, color: renk, ...(kesik ? { dashArray: [0.6, 0.9] } : {}) });
+    },
+    kutu: (x, ust, g, h, o) => {
+      s.drawRectangle({
+        x: x * MM, y: (SAYFA.h - ust - h) * MM, width: g * MM, height: h * MM,
+        ...(o.zemin ? { color: o.zemin } : {}), ...(o.cerceve ? { borderColor: o.cerceve, borderWidth: (o.kalinlik ?? 0.15) * MM } : {}),
+      });
+    },
+    resim: (r, x, ust, g, h) => { s.drawImage(r, { x: x * MM, y: (SAYFA.h - ust - h) * MM, width: g * MM, height: h * MM }); },
+  };
+}
+const onalti = (r: RGB): string => {
+  const c = r as unknown as { red: number; green: number; blue: number };
+  return `#${[c.red, c.green, c.blue].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+};
+function gorunumHedefi(l: GorunumOgesi[]): Hedef {
+  return {
+    metin: (metin, x, taban, boyut, _yazi, yazi, renk, genislik) => { l.push({ tur: 'metin', metin, x, taban, boyut, genislik, yazi, renk: onalti(renk) }); },
+    cizgi: (x1, y1, x2, y2, kalinlik, renk, kesik) => { l.push({ tur: 'cizgi', x1, y1, x2, y2, kalinlik, renk: onalti(renk), kesik }); },
+    kutu: (x, ust, g, h, o) => { l.push({ tur: 'kutu', x, ust, g, h, zemin: o.zemin ? onalti(o.zemin) : null, cerceve: o.cerceve ? onalti(o.cerceve) : null, kalinlik: o.kalinlik ?? 0.15 }); },
+    resim: (_r, x, ust, g, h) => { l.push({ tur: 'resim', x, ust, g, h }); },
+  };
+}
 class Kalem {
-  readonly sayfa: PDFPage | null;
+  readonly sayfa: Hedef | null;
   readonly y: Yazilar;
   readonly no: number;
   readonly kayit: CizimKaydi[] | null;
-  constructor(sayfa: PDFPage | null, y: Yazilar, no = 0, kayit: CizimKaydi[] | null = null) { this.sayfa = sayfa; this.y = y; this.no = no; this.kayit = kayit; }
+  constructor(sayfa: Hedef | null, y: Yazilar, no = 0, kayit: CizimKaydi[] | null = null) { this.sayfa = sayfa; this.y = y; this.no = no; this.kayit = kayit; }
   metin(m: string, x: number, ust: number, boyut: number, o: { yazi?: PDFFont; renk?: RGB } = {}): void {
     if (!this.sayfa || m === '') return;
     const yazi = o.yazi ?? this.y.normal;
     this.kayit?.push({ tur: 'metin', sayfa: this.no, metin: m, x, ust, boyut, kalin: yazi === this.y.kalin, kirmizi: o.renk === KIRMIZI });
-    // Taban çizgisi: satır kutusunun üstünden yazı boyunun ~%80'i aşağısı.
-    this.sayfa.drawText(temizle(m, yazi), { x: x * MM, y: (SAYFA.h - ust) * MM - boyut * 0.92, size: boyut, font: yazi, color: o.renk ?? SIYAH });
+    const t = temizle(m, yazi);
+    // Taban çizgisi: satır kutusunun üstünden yazı boyunun ~%92'si aşağısı.
+    this.sayfa.metin(t, x, ust + pt2mm(boyut * 0.92), boyut, yazi, yazi === this.y.kalin ? 'kalin' : yazi === this.y.es ? 'es' : 'normal', o.renk ?? SIYAH, gen(yazi, t, boyut));
   }
   cizgi(x1: number, y1: number, x2: number, y2: number, kalinlik: number, renk: RGB = SIYAH, kesik = false): void {
-    if (!this.sayfa) return;
-    this.sayfa.drawLine({ start: { x: x1 * MM, y: (SAYFA.h - y1) * MM }, end: { x: x2 * MM, y: (SAYFA.h - y2) * MM }, thickness: kalinlik * MM, color: renk, ...(kesik ? { dashArray: [0.6, 0.9] } : {}) });
+    this.sayfa?.cizgi(x1, y1, x2, y2, kalinlik, renk, kesik);
   }
   kutu(x: number, ust: number, g: number, h: number, o: { zemin?: RGB; cerceve?: RGB; kalinlik?: number }): void {
     if (!this.sayfa) return;
     if (o.cerceve) this.kayit?.push({ tur: 'cerceve', sayfa: this.no, x, ust, g, h });
-    this.sayfa.drawRectangle({
-      x: x * MM, y: (SAYFA.h - ust - h) * MM, width: g * MM, height: h * MM,
-      ...(o.zemin ? { color: o.zemin } : {}), ...(o.cerceve ? { borderColor: o.cerceve, borderWidth: (o.kalinlik ?? 0.15) * MM } : {}),
-    });
+    this.sayfa.kutu(x, ust, g, h, o);
   }
   resim(r: PDFImage, x: number, ust: number, g: number, h: number): void {
     if (!this.sayfa) return;
     const o = Math.min(g / pt2mm(r.width), h / pt2mm(r.height));
     const rg = pt2mm(r.width) * o, rh = pt2mm(r.height) * o;
-    this.sayfa.drawImage(r, { x: (x + (g - rg) / 2) * MM, y: (SAYFA.h - ust - (h + rh) / 2) * MM, width: rg * MM, height: rh * MM });
+    this.sayfa.resim(r, x + (g - rg) / 2, ust + (h - rh) / 2, rg, rh);
   }
 }
 
@@ -247,6 +285,16 @@ function kutuOgesi(k: Kalem, o: KutuOgesi, x: number, ust: number, g: number): n
       let u = ust;
       const eg = g * 0.4;
       for (const s of o.satirlar) {
+        // Etiket sütununa sığmayan etiket kutunun tam genişliğinde kendi satır(lar)ında durur, doldurma çizgisi altında tam genişlikte
+        // (çizgi etiketin üstüne binmez, soru ve cevap yeri ayrı kalır).
+        if (!s.para && gen(y.normal, s.etiket, 8.4) > eg - 2) {
+          const et = sar(s.etiket, y.normal, 8.4, g);
+          et.forEach((m, i) => { k.metin(m, x, u + 2.35 + i * satirH(8.4), 8.4); });
+          const h = 2.35 + et.length * satirH(8.4) + 5;
+          k.cizgi(x, u + h - 0.4, x + g, u + h - 0.4, 0.2, MAVI_CIZGI);
+          u += h;
+          continue;
+        }
         const h = 5.4 + 1.6;
         k.metin(s.etiket, x, u + h - 0.8 - satirH(8.4), 8.4);
         if (s.para) {
@@ -391,7 +439,7 @@ function toplamSatiri(k: Kalem, f: FormKagidi, t: ToplamSatiri, ust: number, son
 }
 
 // Yerleşim: sayfa sayısı ilk geçişte ölçülür, ikinci geçişte "Sayfa n / N" ile çizilir.
-function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => PDFPage | null, logo: PDFImage | null, toplam: number, kayit: CizimKaydi[] | null = null): number {
+function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => Hedef | null, logo: PDFImage | null, toplam: number, kayit: CizimKaydi[] | null = null): number {
   let no = 0;
   let k!: Kalem;
   let u = 0;
@@ -416,9 +464,11 @@ function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => PDFPage | null, log
   if (u + toplamH > sinir) { devam('Devamı sonraki sayfada'); yeni(); u = tabloBasligi(k, f, u + 3); }
   f.toplamlar.forEach((t, i) => { u = toplamSatiri(k, f, t, u, i === f.toplamlar.length - 1); });
   if (f.tabloAlti) u = blokCiz(k, { tur: 'not', metin: f.tabloAlti }, u);
-  const altH = f.alt.reduce((t, b) => t + olc((kk, uu) => blokCiz(kk, b, uu), 0), 0);
-  if (u + altH > sinir) { devam(f.devamAlt); yeni(); }
-  for (const b of f.alt) u = blokCiz(k, b, u);
+  // Alt bölüm blok blok yerleşir: sığmayan blok (ve ardındakiler) sonraki sayfaya geçer, sığanlar tablonun altında kalır.
+  f.alt.forEach((b, i) => {
+    if (u + olc((kk, uu) => blokCiz(kk, b, uu), u) > sinir) { devam(i === 0 ? f.devamAlt : 'Devamı sonraki sayfada'); yeni(); }
+    u = blokCiz(k, b, u);
+  });
   return no;
 }
 
@@ -445,6 +495,17 @@ export async function satinAlmaFormPdf(f: FormKagidi, t: YaziTipleri | 'yerlesik
   belge.setCreator('CORE MES');
   const y = await yaziTipleri(belge, t);
   const logo = await logoGom(belge, f.logo);
-  yerlestir(f, y, () => belge.addPage([SAYFA.g * MM, SAYFA.h * MM]), logo, toplam, kayit);
+  yerlestir(f, y, () => pdfHedefi(belge.addPage([SAYFA.g * MM, SAYFA.h * MM])), logo, toplam, kayit);
   return belge.save({ useObjectStreams: false });
+}
+
+// Ekrandaki kâğıt: PDF'in aynı yerleşimi ve ölçümü (aynı yazı tipi), çizim yerine öğe listesi. Pencere bunu SVG olarak çizer.
+export async function satinAlmaFormGorunumu(f: FormKagidi, t: YaziTipleri | 'yerlesik'): Promise<FormGorunumu> {
+  const belge = await PDFDocument.create();
+  const y = await yaziTipleri(belge, t);
+  const toplam = yerlestir(f, y, () => null, null, 0);
+  const logo = await logoGom(belge, f.logo);
+  const sayfalar: GorunumOgesi[][] = [];
+  yerlestir(f, y, () => { const l: GorunumOgesi[] = []; sayfalar.push(l); return gorunumHedefi(l); }, logo, toplam);
+  return { sayfalar };
 }

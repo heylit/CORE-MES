@@ -17,10 +17,11 @@ import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
-import { satinAlmaBelgesiDosyasi } from './belge-pdf.ts';
+import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi } from './belge-pdf.ts';
 import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
 import {
   belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, satinAlmaBelgesiParametresi,
+  satinAlmaBelgesiKagidiCevabi,
   satinAlmaBelgesiSorgusu,
 } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { belgeEpostasiGecmisi, belgeEpostasiGonder, belgeEpostasiHazirlik } from './belge-epostasi.ts';
@@ -197,6 +198,12 @@ export const uclar = [
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/pdf', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
     sorgu: satinAlmaBelgesiSorgusu, cevap: ikiliCevap,
     isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId, surum: sorgu.surum ?? null, sartname: sorgu.sartname !== 'hayir' }),
+  }),
+  // 4441 D8: pencerenin kâğıdı PDF'in modeliyle (ekran PDF'le aynı çizilir); yetki ve fiyat kuralı PDF ucuyla aynı.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/kagit', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
+    sorgu: satinAlmaBelgesiSorgusu, cevap: satinAlmaBelgesiKagidiCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiKagidi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId, surum: null }),
   }),
   // 4425 E6: belgeyi sistemden e-postayla gönderme penceresi: hazırlık (kime firma kartından, şablon dolu), gönder (kuyruğa) ve geçmiş.
   uc({

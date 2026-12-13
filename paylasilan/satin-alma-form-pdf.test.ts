@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { PDFDocument } from 'pdf-lib';
+import { inflateSync } from 'node:zlib';
+import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
 import { formYaziTipleri, sunucuYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
 import { siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
-import { satinAlmaFormPdf, type CizimKaydi } from './satin-alma-form-pdf.ts';
+import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
+import type { TeklifTalebiGirdisi } from './satin-alma-belgeleri.ts';
 
 // 4441: referans form düzenindeki kâğıt. Çizim kaydı sayfa, konum (mm) ve kırmızı/kalın bilgisini verir; PDF'in kendisi pdf-lib ile okunur.
 const AYAR: SiparisEmriAyari = {
@@ -23,6 +25,31 @@ async function ciz(n: number, ayar: SiparisEmriAyari = AYAR): Promise<{ sayfa: n
   const pdf = await satinAlmaFormPdf(siparisEmriKagidi(siparis(n), ayar, null), await formYaziTipleri(), kayit);
   return { sayfa: (await PDFDocument.load(pdf)).getPageCount(), kayit, pdf };
 }
+// PDF'in içerik akışındaki çizgi (m, l) ve dikdörtgen (cm, re yolu) işlemleri, mm ve sayfanın üstünden; ekranın çizimiyle karşılaştırılır.
+const PT = 72 / 25.4;
+const mm = (v: string) => (Number(v) / PT).toFixed(2);
+const ustten = (v: string, h: number) => ((h - Number(v)) / PT).toFixed(2);
+async function pdfCizimleri(pdf: Uint8Array): Promise<{ cizgi: string[]; kutu: string[] }[]> {
+  const d = await PDFDocument.load(pdf);
+  return d.getPages().map((p) => {
+    const h = p.getHeight();
+    const c = p.node.Contents();
+    const akislar = c instanceof PDFArray ? c.asArray().map((r) => d.context.lookup(r)) : [c];
+    const metin = akislar.map((a) => {
+      const s = a as PDFRawStream;
+      return Buffer.from(s.dict.get(PDFName.of('Filter')) ? inflateSync(s.getContents()) : s.getContents()).toString('latin1');
+    }).join('\n');
+    const cizgi = [...metin.matchAll(/([\d.-]+) w\n(?:\[[^\]]*\] [\d.-]+ d\n)?([\d.-]+) ([\d.-]+) m\n\2 \3 m\n([\d.-]+) ([\d.-]+) l\n/g)]
+      .map(([, w, x1, y1, x2, y2]) => [mm(x1!), ustten(y1!, h), mm(x2!), ustten(y2!, h), mm(w!)].join(' '));
+    const kutu = [...metin.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) cm\n1 0 0 1 0 0 cm\n1 0 0 1 0 0 cm\n0 0 m\n0 ([\d.-]+) l\n([\d.-]+) \3 l\n\4 0 l\n/g)]
+      .map(([, x, y, hh, g]) => [mm(x!), ((h - Number(y) - Number(hh)) / PT).toFixed(2), mm(g!), mm(hh!)].join(' '));
+    return { cizgi: cizgi.sort(), kutu: kutu.sort() };
+  });
+}
+const ekranCizimleri = (g: { sayfalar: GorunumOgesi[][] }) => g.sayfalar.map((s) => ({
+  cizgi: s.flatMap((o) => (o.tur === 'cizgi' ? [[o.x1, o.y1, o.x2, o.y2, o.kalinlik].map((v) => v.toFixed(2)).join(' ')] : [])).sort(),
+  kutu: s.flatMap((o) => (o.tur === 'kutu' ? [[o.x, o.ust, o.g, o.h].map((v) => v.toFixed(2)).join(' ')] : [])).sort(),
+}));
 const metinler = (k: CizimKaydi[], sayfa?: number) => k.flatMap((x) => (x.tur === 'metin' && (sayfa === undefined || x.sayfa === sayfa) ? [x] : []));
 
 describe('satın alma formu PDF çizimi (4441)', () => {
@@ -124,5 +151,92 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     assert.deepEqual(new Uint8Array(yedek.normal), new Uint8Array((await sunucuYaziTipleri()).normal));
     const pdf = await satinAlmaFormPdf(siparisEmriKagidi(siparis(2), AYAR, null), yedek);
     assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1);
+  });
+  // 4441 D8: ekrandaki kâğıt PDF'in aynı yerleşimidir; sayfa sayısı, her metnin sayfası, konumu, boyutu ve kalınlığı birebir.
+  test('görünüm PDF çizimiyle aynı: sayfa sayısı ve her metin aynı sayfada, aynı konum ve boyutta; taban çizgisi PDF formülüyle', async () => {
+    for (const n of [3, 30]) {
+      const model = siparisEmriKagidi(siparis(n), AYAR, null);
+      const kayit: CizimKaydi[] = [];
+      const pdf = await satinAlmaFormPdf(model, await formYaziTipleri(), kayit);
+      const g = await satinAlmaFormGorunumu(model, await formYaziTipleri());
+      assert.equal(g.sayfalar.length, (await PDFDocument.load(pdf)).getPageCount());
+      const pdfMetin = metinler(kayit).map((x) => [x.sayfa, x.metin, x.x.toFixed(3), (x.ust + (x.boyut * 0.92 * 25.4) / 72).toFixed(3), x.boyut, x.kalin]);
+      const ekran = g.sayfalar.flatMap((s, i) => s.flatMap((o) => (o.tur === 'metin' ? [[i + 1, o.metin, o.x.toFixed(3), o.taban.toFixed(3), o.boyut, o.yazi === 'kalin']] : [])));
+      assert.deepEqual(ekran, pdfMetin);
+      // Test bakışı (4441 D8): çizgiler ve kutular da PDF'teki yerinde ve kalınlığında; sayıları da aynı (kayan ya da eksik çizgi düşer).
+      const pdfC = await pdfCizimleri(pdf);
+      assert.ok(pdfC[0]!.cizgi.length > 10 && pdfC[0]!.kutu.length > 0, JSON.stringify(pdfC[0]));
+      assert.deepEqual(ekranCizimleri(g), pdfC);
+      if (n === 3) {
+        const tm = teklifTalebiKagidi(teklif(), TEKLIF_AYARI, null);
+        const tg = await satinAlmaFormGorunumu(tm, await formYaziTipleri());
+        assert.deepEqual(ekranCizimleri(tg), await pdfCizimleri(await satinAlmaFormPdf(tm, await formYaziTipleri())));
+      }
+      const ilk = g.sayfalar[0]!.find((o): o is Extract<GorunumOgesi, { tur: 'metin' }> => o.tur === 'metin' && o.metin === ': ORN GİZLİLİK');
+      assert.ok(ilk && ilk.renk === '#ff0000' && ilk.genislik > 10, JSON.stringify(ilk));
+    }
+  });
+
+  const teklif = (ek: Partial<TeklifTalebiGirdisi> = {}): TeklifTalebiGirdisi => ({
+    baslik: 'Teklif Talep Formu', rfqNo: 'RFQ-ORN-1', talepNo: 'T-ORN-1', konu: 'ORN', tarih: '2026-12-12', sonTarih: '2026-12-19', ihtiyac: '2027-01-15',
+    tedarikci: { ad: 'ORN Tedarikçi', yetkili: '', eposta: '' }, kurum: { unvan: 'ORN Kurum', antet: [] }, isteyen: { ad: 'ORN İsteyen', eposta: '' },
+    giris: 'Sayın {YETKILI},\nAşağıdaki kalemler için fiyat teklifinizi rica ederiz.', kapanis: 'ORN kapanış satırı bir.\nORN kapanış satırı iki.\nSaygılarımızla,', alt: '',
+    istenenler: ['ORN her kalem için birim fiyat ve para birimi (KDV hariç)', 'ORN ödeme şekli: vade (gün), varsa avans oranı; peşin ödemede ek iskonto',
+      'ORN termin: siparişten teslime kaç gün', 'ORN teslim şekli ve yeri; nakliyenin fiyata dahil olup olmadığı', 'ORN garanti süresi ve teklif geçerlilik tarihi',
+      'ORN teknik şartlardan sapma veya muadil ürün önerisi varsa açıkça'],
+    imzalar: ['Satın alma'], kalemler: [{ ad: 'ORN Malzeme 1', kod: '', ek: [], miktar: 5, birim: 'adet' }], ...ek,
+  });
+  const TEKLIF_AYARI = { ...AYAR, genelSartlar: ['ORN şart 1', 'ORN şart 2'] };
+
+  test('Teklif koşullarında uzun etiket kendi satırında (kutu genişliğinde), doldurma çizgisi altında: hiçbir çizgi etiket metninin üstünden geçmez', async () => {
+    const g = await satinAlmaFormGorunumu(teklifTalebiKagidi(teklif(), TEKLIF_AYARI, null), await formYaziTipleri());
+    const hepsi = g.sayfalar.flat();
+    const kutuG = (210 - 2 * 19 - 6) / 2;
+    const etiketler = hepsi.filter((o): o is Extract<GorunumOgesi, { tur: 'metin' }> => o.tur === 'metin' && o.x === 19 && o.boyut === 8.4);
+    const cizgiler = hepsi.filter((o): o is Extract<GorunumOgesi, { tur: 'cizgi' }> => o.tur === 'cizgi' && o.renk === '#9aa3b8' && o.kalinlik === 0.2 && o.x2 <= 19 + kutuG + 0.01);
+    assert.ok(etiketler.length >= 10, `etiket satırı ${String(etiketler.length)}`);
+    for (const e of etiketler) {
+      assert.ok(e.x + e.genislik <= 19 + kutuG + 0.01, `${e.metin} kutudan taşıyor`);
+      const ust = e.taban - (e.boyut * 0.92 * 25.4) / 72;
+      const kesen = cizgiler.filter((c) => c.y1 > ust && c.y1 < e.taban + 0.3 && c.x1 < e.x + e.genislik && c.x2 > e.x);
+      assert.deepEqual(kesen, [], `${e.metin} çizgiyle kesişiyor`);
+    }
+    // Her satıra bir doldurma çizgisi (Para birimi seçenekli, çizgisiz): 4 sabit + 6 istenen; kutu başlık çizgileri de bu renktedir.
+    assert.ok(cizgiler.length >= 4 + 6, String(cizgiler.length));
+  });
+
+  test('alt bölüm blok blok yerleşir: sığan blok tablonun altında kalır, sığmayan blok sonraki sayfaya geçer', async () => {
+    // Koşullar ilk sayfaya sığıp ardındaki onay bloğu sığmadığında yalnız sığmayan geçer (eskiden alt bölüm tümüyle geçerdi).
+    let bulundu = false;
+    for (let n = 0; n <= 6 && !bulundu; n++) {
+      const kayit: CizimKaydi[] = [];
+      await satinAlmaFormPdf(teklifTalebiKagidi(teklif({ istenenler: teklif().istenenler.slice(0, n) }), TEKLIF_AYARI, null), await formYaziTipleri(), kayit);
+      const m = metinler(kayit);
+      const para = m.find((x) => x.metin === 'Para birimi')!, ad = m.find((x) => x.metin === 'Ad Soyad / Unvan')!;
+      assert.ok(para.sayfa <= ad.sayfa);
+      if (para.sayfa === 1 && ad.sayfa === 2) {
+        bulundu = true;
+        assert.ok(metinler(kayit, 1).some((x) => x.metin === 'Devamı sonraki sayfada'));
+      }
+    }
+    assert.ok(bulundu, 'koşullar ilk sayfada, onay ikinci sayfada kalan durum yok');
+    // Çok kalemde koşullar ilk sayfaya sığmaz: önceki sayfada "Teklif koşulları ve onay sonraki sayfada", koşullar yeni sayfada.
+    const cok: CizimKaydi[] = [];
+    const kalemler = Array.from({ length: 14 }, (_, i) => ({ ad: `ORN Malzeme ${String(i + 1)}`, kod: '', ek: [], miktar: 5, birim: 'adet' }));
+    await satinAlmaFormPdf(teklifTalebiKagidi(teklif({ kalemler }), TEKLIF_AYARI, null), await formYaziTipleri(), cok);
+    const mc = metinler(cok);
+    const kosul = mc.find((x) => x.metin === 'Para birimi')!.sayfa;
+    const sonKalem = Math.max(...mc.filter((x) => x.metin.startsWith('ORN Malzeme')).map((x) => x.sayfa));
+    if (kosul > sonKalem) assert.ok(metinler(cok, sonKalem).some((x) => x.metin === 'Teklif koşulları ve onay sonraki sayfada'));
+    // Her sayfada gövde alt bilgi bölgesine taşmaz.
+    assert.deepEqual(mc.filter((x) => x.ust >= 297 - 15 - 8.5 && !AYAR.uyari.includes(x.metin.trim()) && x.metin !== 'ORN GİZLİLİK').map((x) => x.metin), []);
+  });
+
+  test('alternatif yazılan teklif formunda dipnot tablonun altındaki ilk blok; yoksa basılmaz', async () => {
+    for (const alternatifDipnotu of [true, false]) {
+      const kayit: CizimKaydi[] = [];
+      await satinAlmaFormPdf(teklifTalebiKagidi(teklif({ alternatifDipnotu }), TEKLIF_AYARI, null), await formYaziTipleri(), kayit);
+      assert.equal(metinler(kayit).some((x) => x.metin.startsWith('Ø: çap')), alternatifDipnotu);
+    }
   });
 });

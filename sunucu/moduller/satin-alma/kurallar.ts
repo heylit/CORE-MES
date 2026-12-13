@@ -2692,7 +2692,7 @@ export function kabulZarfi(zarf: AlternatifZarfi, k: KabulSiniri | null): Altern
 }
 
 // kayıtlı şablon sözleşmeye uymuyorsa (elle bozulmuş satır) boş başlıklı form basılmaz, hazır başlıkla açılır.
-const BOS_ISTEK_FORMU: TeklifIstekFormuIcerigi = { baslik: 'TEKLİF İSTEME FORMU', giris: '', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
+const BOS_ISTEK_FORMU: TeklifIstekFormuIcerigi = { baslik: 'TEKLİF TALEP FORMU', giris: '', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
 export function istekFormuIcerigi(ham: unknown): TeklifIstekFormuIcerigi {
   const c = teklifIstekFormuIcerigi.safeParse(ham);
   return c.success ? c.data : BOS_ISTEK_FORMU;
