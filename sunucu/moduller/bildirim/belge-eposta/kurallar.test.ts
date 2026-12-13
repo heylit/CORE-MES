@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { belgeSablonuDoldur } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import { hesapAnahtariOku } from './anahtar.ts';
-import { VARSAYILAN_BELGE_SABLONLARI, ozellikDurumu } from './kurallar.ts';
+import { VARSAYILAN_BELGE_SABLONLARI, ozellikDurumu, sablonCcKurali } from './kurallar.ts';
 
 test('BEP-02: özellik yalnız anahtar geçerli, posta adresi tanımlı ve ayar açıkken açıktır', () => {
   assert.deepEqual(ozellikDurumu({ ayarAcik: true, anahtar: 'tamam', postaVar: true }), { acik: true, neden: null });
@@ -32,4 +32,11 @@ test('BEP-01: yer tutucu doldurma; bilinmeyen yer tutucu olduğu gibi kalır, bo
   const m = belgeSablonuDoldur(VARSAYILAN_BELGE_SABLONLARI['teklif-talebi'].konu, { '{RFQ no}': 'ORN-RFQ-7' });
   assert.equal(m, 'Teklif Talebi - ORN-RFQ-7');
   assert.equal(belgeSablonuDoldur('{tedarikçi} {bilinmeyen} {son gün}.', { '{tedarikçi}': 'ORN Takım', '{son gün}': null }), 'ORN Takım {bilinmeyen} .');
+});
+
+test('BEP-09: şablonun varsayılan CC kuralı: alan adı tanımlı değilken dolu CC reddedilir, boş CC geçer; tanımlıyken yalnız şirket adresi', () => {
+  assert.equal(sablonCcKurali([], []), null);
+  assert.match(sablonCcKurali(['satinalma@ornek.local'], []) ?? '', /tanımlı değil/);
+  assert.equal(sablonCcKurali(['satinalma@ornek.local'], ['ornek.local']), null);
+  assert.match(sablonCcKurali(['dis@orn-baska.example'], ['ornek.local']) ?? '', /yalnız şirket/);
 });

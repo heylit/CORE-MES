@@ -90,5 +90,8 @@ anahtarla ve posta adresiyle açılır.
 | `POST /bildirimler/eposta/hesaplar/:kisiId/parola` | `bildirim.eposta-yonet` | kişi adına parola; kişi etkin, satın almada yazan, İK adresli olmalı; kaydeden yönetici yazılır; cevapta parola yok | `T5: yönetici kişi adına parola girer ...` | satın almacı 403; bakımcı 409; olmayan kişi 404 |
 | `POST /bildirimler/eposta/hesaplar/:kisiId/sil` | `bildirim.eposta-yonet` | kişinin hesabı silinir | `kişi kendi hesabını siler; yönetici ...` | hesap yoksa 404 |
 | `GET /bildirimler/eposta/belge-sablonlari` | `bildirim.eposta-yonet` | satır yoksa kod varsayılanı | yönetici 200 | satın almacı 403 |
+| `POST /bildirimler/eposta/belge-sablonlari/:tur/degistir` | `bildirim.eposta-yonet` | tür sabit listeden; gövde katı; konu ve CC'de satır sonu yok; CC yalnız şirket alan adı; sürüm koşullu (eski sürüm 409); yazan kişi kaydedilir | `BEP-01: kayıtlı şablon ...` | satın almacı 403 (`T9: ...`); izinsiz CC ve satır sonlu konu 400, şablon değişmez (`BEP-09: varsayılan CC ...`) |
+| `POST /bildirimler/eposta/belge-sablonlari/:tur/ekler/ekle` | `bildirim.eposta-yonet` | yalnız yüklenmiş içerik (özet); tür içerikten, yalnız PDF, resim, Office; en çok 5 dosya, toplam 10 MB; ad başlığa girer | `BEP-09: sabit ek ...` | satın almacı 403; tür dışı dosya ve yüklenmemiş özet 400, bağ yok |
+| `POST /bildirimler/eposta/belge-sablonlari/:tur/ekler/:ozet/sil` | `bildirim.eposta-yonet` | yalnız o türün bağı kalkar; içerik `dosya` modülünün çöp toplamasına kalır | `BEP-09: sabit ek ... silinir` | bağ yoksa 404 |
 
 - Yalnız ekranda kalan kural: Profilim kartı yalnız satın almada yazan kişide görünür (uç da aynı işlemi ister; kişiyi oturumdan alır).

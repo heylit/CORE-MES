@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { BelgeSablonlariCevabi, PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
+import type { BelgeSablonlariCevabi, BelgeSablonu, PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
 
@@ -28,13 +28,12 @@ const HESAPLAR = {
   ],
   ozellik: { acik: true, neden: null },
 } satisfies PostaHesaplariCevabi;
-const SABLONLAR = {
-  sablonlar: [
-    { tur: 'teklif-talebi', konu: 'Teklif Talebi - {RFQ no}', metin: 'Sayın {tedarikçi},', cc: ['satinalma@ornek.local'], ekler: [{ ozet: 'a'.repeat(64), ad: 'ORN Genel Şartlar.pdf', boyut: 2048 }], surum: 2 },
-    { tur: 'siparis-emri', konu: 'Satınalma Sipariş Emri - {sipariş no}', metin: 'Sayın {tedarikçi},', cc: [], ekler: [], surum: null },
-  ],
-  alanAdlari: ['ornek.local'],
-} satisfies BelgeSablonlariCevabi;
+const TEKLIF_SABLONU = {
+  tur: 'teklif-talebi', konu: 'Teklif Talebi - {RFQ no}', metin: 'Sayın {tedarikçi},', cc: ['satinalma@ornek.local'],
+  ekler: [{ ozet: 'a'.repeat(64), ad: 'ORN Genel Şartlar.pdf', boyut: 2048 }], surum: 2,
+} satisfies BelgeSablonu;
+const SIPARIS_SABLONU = { tur: 'siparis-emri', konu: 'Satınalma Sipariş Emri - {sipariş no}', metin: 'Sayın {tedarikçi},', cc: [], ekler: [], surum: null } satisfies BelgeSablonu;
+const SABLONLAR = { sablonlar: [TEKLIF_SABLONU, SIPARIS_SABLONU], alanAdlari: ['ornek.local'] } satisfies BelgeSablonlariCevabi;
 
 function belgeAc(ayarlar = () => <p>Belge ayarı listesi</p>) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -53,8 +52,9 @@ describe('Belge e-postası sekmesi (4425)', () => {
     expect(within(tablo).getByText('Örnek Satınalma')).toBeTruthy();
     expect(within(tablo).getByText(/Son hata: Sunucu kullanıcı adı/)).toBeTruthy();
     expect(within(tablo).getByText('Yok')).toBeTruthy();
-    expect(await screen.findByRole('region', { name: 'Teklif talebi' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Sipariş emri' })).toBeTruthy();
+    const teklif = await screen.findByRole('group', { name: 'Teklif talebi şablonu' });
+    expect((within(teklif).getByLabelText('Konu') as HTMLInputElement).value).toBe('Teklif Talebi - {RFQ no}');
+    expect(screen.getByRole('button', { name: 'Sipariş emri' })).toBeTruthy();
   });
 
   it('özellik kapalıyken nedeni hesaplar kartında yazılır', async () => {
@@ -100,5 +100,75 @@ describe('Belge e-postası sekmesi (4425)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Sil' }));
     expect(await screen.findByText('Örnek Satınalma hesabı silindi.')).toBeTruthy();
     expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/bildirimler/eposta/hesaplar/3/sil')).toBe(true);
+  });
+
+  it('şablon formu: tür seçilir, konu, metin ve CC sürümle kaydedilir; CC virgül ve boşlukla ayrılır', async () => {
+    const kaydedilen = { ...SIPARIS_SABLONU, konu: 'ORN Sipariş - {sipariş no}', cc: ['satinalma@ornek.local', 'muhasebe@ornek.local'], surum: 1 };
+    const istekler = sunucuKur({
+      'GET /bildirimler/eposta/hesaplar': () => json(200, HESAPLAR),
+      'GET /bildirimler/eposta/belge-sablonlari': () => json(200, SABLONLAR),
+      'POST /bildirimler/eposta/belge-sablonlari/siparis-emri/degistir': () => json(200, { ...SABLONLAR, sablonlar: [TEKLIF_SABLONU, kaydedilen] }),
+    });
+    belgeAc();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sipariş emri' }));
+    const form = await screen.findByRole('group', { name: 'Sipariş emri şablonu' });
+    expect(within(form).getByText(/Satınalma Sipariş Emri PDF'i/)).toBeTruthy();
+    expect(within(form).getByText(/Yalnız şirket adresleri \(ornek\.local\)/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText('Konu'), { target: { value: 'ORN Sipariş - {sipariş no}' } });
+    fireEvent.change(within(form).getByLabelText('Varsayılan CC'), { target: { value: 'satinalma@ornek.local, muhasebe@ornek.local;' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Sipariş emri şablonu kaydedildi.')).toBeTruthy();
+    expect(istekler.find((i) => i.yontem === 'POST')).toEqual({
+      yontem: 'POST', yol: '/bildirimler/eposta/belge-sablonlari/siparis-emri/degistir',
+      govde: { konu: 'ORN Sipariş - {sipariş no}', metin: 'Sayın {tedarikçi},', cc: ['satinalma@ornek.local', 'muhasebe@ornek.local'], surum: null },
+    });
+    await waitFor(() => { expect((within(screen.getByRole('group', { name: 'Sipariş emri şablonu' })).getByLabelText('Konu') as HTMLInputElement).value).toBe('ORN Sipariş - {sipariş no}'); });
+  });
+
+  it('sunucu reddederse ileti görünür ve form yazılanı korur', async () => {
+    sunucuKur({
+      'GET /bildirimler/eposta/hesaplar': () => json(200, HESAPLAR),
+      'GET /bildirimler/eposta/belge-sablonlari': () => json(200, SABLONLAR),
+      'POST /bildirimler/eposta/belge-sablonlari/teklif-talebi/degistir': () => json(400, { kod: 'DOGRULAMA', mesaj: 'Varsayılan CC yalnız şirket adresleri olabilir.' }),
+    });
+    belgeAc();
+    const form = await screen.findByRole('group', { name: 'Teklif talebi şablonu' });
+    fireEvent.change(within(form).getByLabelText('Varsayılan CC'), { target: { value: 'orn@baska.example' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Varsayılan CC yalnız şirket adresleri olabilir.')).toBeTruthy();
+    expect((within(form).getByLabelText('Varsayılan CC') as HTMLInputElement).value).toBe('orn@baska.example');
+  });
+
+  it('sabit ek: dosya yüklenip özetiyle eklenir; çıkarmak onay ister', async () => {
+    const ekli = { ozet: 'b'.repeat(64), ad: 'ORN-sartlar.pdf', boyut: 15 };
+    const istekler = sunucuKur({
+      'GET /bildirimler/eposta/hesaplar': () => json(200, HESAPLAR),
+      'GET /bildirimler/eposta/belge-sablonlari': () => json(200, SABLONLAR),
+      'POST /dosyalar/eksikler': () => json(200, { eksikler: [] }),
+      'POST /bildirimler/eposta/belge-sablonlari/teklif-talebi/ekler/ekle': () => json(200, {
+        ...SABLONLAR, sablonlar: [{ ...TEKLIF_SABLONU, ekler: [...TEKLIF_SABLONU.ekler, ekli] }, SIPARIS_SABLONU],
+      }),
+      [`POST /bildirimler/eposta/belge-sablonlari/teklif-talebi/ekler/${'a'.repeat(64)}/sil`]: () => json(200, {
+        ...SABLONLAR, sablonlar: [{ ...TEKLIF_SABLONU, ekler: [] }, SIPARIS_SABLONU],
+      }),
+    });
+    belgeAc();
+    const form = await screen.findByRole('group', { name: 'Teklif talebi şablonu' });
+    expect(within(form).getByText('ORN Genel Şartlar.pdf (2 KB)')).toBeTruthy();
+    const dosya = Object.defineProperty(new File(['%PDF-1.7 deneme'], 'ORN-sartlar.pdf', { type: 'application/pdf' }), 'arrayBuffer', {
+      configurable: true, value: async () => new TextEncoder().encode('%PDF-1.7 deneme').buffer,
+    });
+    fireEvent.change(within(form).getByLabelText('Dosya ekle'), { target: { files: [dosya] } });
+    expect(await screen.findByText('ORN-sartlar.pdf sabit eklere eklendi.')).toBeTruthy();
+    const ekle = istekler.find((i) => i.yol.endsWith('/ekler/ekle'));
+    expect(ekle?.govde).toEqual({ ozet: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown, ad: 'ORN-sartlar.pdf' });
+    expect(istekler.findIndex((i) => i.yol === '/dosyalar/eksikler')).toBeLessThan(istekler.indexOf(ekle as never));
+
+    fireEvent.click(within(form).getByRole('button', { name: 'ORN Genel Şartlar.pdf çıkar' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Sabit ek çıkarılsın mı?' });
+    expect(istekler.some((i) => i.yol.endsWith('/sil'))).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Çıkar' }));
+    expect(await screen.findByText('ORN Genel Şartlar.pdf sabit eklerden çıkarıldı.')).toBeTruthy();
+    expect(istekler.some((i) => i.yol === `/bildirimler/eposta/belge-sablonlari/teklif-talebi/ekler/${'a'.repeat(64)}/sil`)).toBe(true);
   });
 });
