@@ -11,7 +11,7 @@ import { kagidiOlcekle } from '../merkez/istek-formu.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { SartnameSecimi } from './BelgeEpostasiPenceresi.tsx';
 import { Kagit } from './Kagit.tsx';
-import { TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
+import { teklifDetayiDuzenlenir, TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
 import './belge.css';
 
 // 4418 D5/D6: belge (Teklif Talep Formu, Sipariş Emri) ön izleme penceresi. html çağıranın kaçışlı belgesidir; null pencereyi kapalı
@@ -53,16 +53,19 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
   const [hata, hataYaz] = useState<unknown>(null);
   const anahtar = pdf ? `${pdf.tur}:${pdf.talepId}:${String(pdf.firmaId)}` : '';
   useEffect(() => { hataYaz(null); }, [anahtar]);
-  // 4441 madde 6: düzenleme alanları kapalı gelir; "Düzenle" açar. Pencere kapanınca ya da başka talebin formu açılınca yeniden kapanır.
+  // 4441 madde 6 ve D9 madde 2: kâğıt üstünde düzenleme alanı yoktur; teklif formu önce "Teklif detayları" ön formuyla açılır,
+  // "Formu göster" kâğıda geçer, kâğıttaki "Teklif detayları" geri döner. Pencere kapanınca ya da başka talebin formu açılınca ön form yeniden gelir.
   const formTalepId = typeof belge === 'string' || belge === null ? null : belge.formTalepId ?? null;
   const bosAyarlar = typeof belge === 'string' || belge === null ? [] : belge.bosAyarlar ?? [];
   const bosBant = bosAyarlar.filter((x) => x !== 'Logo');
   // 4441 referans 2b: Sipariş Emri'nde şartname sipariş başına seçilir; seçim alt parçadan gelir (undefined: sunucu varsayılanı).
   const siparisEmri = pdf?.tur === 'siparis-emri';
   const [sartnameli, sartnameliYaz] = useState<boolean | undefined>(undefined);
-  const [duzenle, duzenleYaz] = useState(false);
   const duzenleAnahtari = html === null ? '' : formTalepId ?? '';
-  useEffect(() => { duzenleYaz(false); }, [duzenleAnahtari]);
+  const [gosterilen, gosterilenYaz] = useState<string | null>(null);
+  const kapali = html === null;
+  useEffect(() => { if (kapali) gosterilenYaz(null); }, [kapali]);
+  const detay = formTalepId !== null && html !== null && gosterilen !== duzenleAnahtari && teklifDetayiDuzenlenir(formTalepId);
   const yazdir = async () => {
     if (html === null) return;
     if (!pdf) { printDoc(html); yazdirildi?.(); return; }
@@ -83,11 +86,11 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
       <>
         {ust !== undefined && <div className="sa-belge-ust">{ust}</div>}
         <Dugme onClick={kapat}>Kapat</Dugme>
-        {formTalepId !== null && (
-          <Dugme simge="edit" aria-expanded={duzenle} aria-controls="sa-belge-duzenle" onClick={() => { duzenleYaz((x) => !x); }}>Düzenle</Dugme>
+        {!detay && formTalepId !== null && teklifDetayiDuzenlenir(formTalepId) && (
+          <Dugme simge="edit" onClick={() => { gosterilenYaz(null); }}>Teklif detayları</Dugme>
         )}
-        {eposta && <Dugme simge="mail" onClick={eposta}>E-posta</Dugme>}
-        <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>
+        {!detay && eposta && <Dugme simge="mail" onClick={eposta}>E-posta</Dugme>}
+        {!detay && <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>}
       </>
     )}>
       <div className="sa-belge-govde">
@@ -102,8 +105,8 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
         {uyari}
         {siparisEmri && html !== null && <SiparisSartnamesi key={anahtar} bildir={sartnameliYaz} />}
         {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
-        {html !== null && (duzenle && formTalepId !== null
-          ? <div className="sa-belge-icerik"><TeklifFormuDuzenle talepId={formTalepId} /><BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} /></div>
+        {html !== null && (detay && formTalepId !== null
+          ? <div className="sa-belge-icerik sa-belge-detay"><TeklifFormuDuzenle talepId={formTalepId} firmaId={pdf?.firmaId ?? null} formuGoster={() => { gosterilenYaz(duzenleAnahtari); }} /></div>
           : <BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} />)}
       </div>
     </Pencere>

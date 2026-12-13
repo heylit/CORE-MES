@@ -7,11 +7,12 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { bosBantAyarlari } from '../merkez/belge-pdf.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 
-// 4441 a madde 6-7: Teklif Talep Formu penceresinde düzenleme alanları kapalı gelir, "Düzenle" açar; kalem bilgisi (istenen teslim,
-// forma özel açıklama) kaydedilir. Kilitli talepte alanlar salt okunur, kaydetme yok.
+// 4441 a madde 6-7 ve D9 (kullanıcı 17:31Z madde 2): Teklif Talep Formu önce "Teklif detayları" ön formuyla açılır; kalem bilgisi
+// (istenen teslim, forma özel açıklama) orada kaydedilir, "Formu göster" kâğıda geçer. Kilitli talepte ön form yoktur, kâğıt açılır.
 const TALEP = 'ORN-talep-441';
 const talep = (status: PurchaseRequest['status']) => ({
-  id: TALEP, no: 'ST-ORN-1', status, needDate: '2026-12-30',
+  id: TALEP, no: 'ST-ORN-1', rfqNo: 'RFQ-ORN-1', title: 'ORN mil', status, needDate: '2026-12-30',
+  rfqs: [{ supplierId: '7', sentAt: '2026-12-10', dueDate: '2026-12-19' }],
   items: [
     { id: 'k1', name: 'ORN-MIL-40', spec: '', qty: 12, unit: 'adet', formTeslim: '2026-12-20', formAciklama: 'ORN pahlı' },
     { id: 'k2', name: 'ORN-PUL-8', spec: '', qty: 4, unit: 'adet' },
@@ -22,32 +23,53 @@ const ac = () => render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik=
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete S.requests[TALEP]; });
 
-describe('Teklif Talep Formu Düzenle paneli', () => {
-  it('pencere düzenleme alanları kapalı açılır; Düzenle açar ve kapatır; formTalepId yoksa Düzenle yok', () => {
+describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
+  const ozellik = (html: typeof BELGE | null, eposta?: () => void) => (
+    <MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" html={html} kapat={() => undefined} {...(eposta ? { eposta } : {})} /></BildirimSaglayici></MemoryRouter>
+  );
+  it('önce ön form (kâğıt, E-posta ve Yazdır yok); Formu göster kâğıda geçer, Teklif detayları geri döner; yeniden açılınca ön form; formTalepId yoksa ön form yok', () => {
     S.requests[TALEP] = talep('rfq');
-    const { unmount } = ac();
-    const dugme = screen.getByRole('button', { name: 'Düzenle' });
-    expect(dugme.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('region', { name: 'Formu düzenle' })).toBeNull();
-    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
-    fireEvent.click(dugme);
-    expect(dugme.getAttribute('aria-expanded')).toBe('true');
-    const panel = screen.getByRole('region', { name: 'Formu düzenle' });
+    const { rerender, unmount } = render(ozellik(BELGE, () => undefined));
+    const panel = screen.getByRole('region', { name: 'Teklif detayları' });
+    expect(within(panel).getByText('RFQ-ORN-1 · ORN mil')).toBeTruthy();
     expect(within(panel).getAllByLabelText('İstenen teslim').map((x) => (x as HTMLInputElement).value)).toEqual(['2026-12-20', '']);
+    expect(screen.queryByText('ORN kâğıt')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'E-posta' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Formu göster' }));
     expect(screen.getByText('ORN kâğıt')).toBeTruthy();
-    fireEvent.click(dugme);
-    expect(screen.queryByRole('region', { name: 'Formu düzenle' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Teklif detayları' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'E-posta' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yazdır / PDF' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Teklif detayları' }));
+    expect(screen.getByRole('region', { name: 'Teklif detayları' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
+    rerender(ozellik(null));
+    rerender(ozellik(BELGE));
+    expect(screen.getByRole('region', { name: 'Teklif detayları' })).toBeTruthy();
     unmount();
-    render(<MemoryRouter><BelgePenceresi baslik="Teklif Talep Formu" html={{ ...BELGE, formTalepId: undefined }} kapat={() => undefined} /></MemoryRouter>);
-    expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    render(ozellik({ ...BELGE, formTalepId: undefined } as unknown as typeof BELGE));
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teklif detayları' })).toBeNull();
   });
 
-  it('Test 22: değişmeyen formda Kaydet pasif; değişen kalemler gönderilir (boş tarih null, açıklama kırpılır)', async () => {
+  it('sunucu belgesinde ön form tedarikçiyi ve o firmanın son teklif tarihini gösterir', () => {
+    S.requests[TALEP] = talep('rfq');
+    S.suppliers['7'] = { id: '7', name: 'ORN Tedarik A' } as unknown as (typeof S.suppliers)[string];
+    try {
+      render(ozellik({ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 7, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE));
+      const ozet = screen.getByRole('region', { name: 'Teklif detayları' }).querySelector('dl')!;
+      expect([...ozet.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['RFQ-ORN-1 · ORN mil', 'ORN Tedarik A', '19.12.2026']);
+    } finally {
+      delete S.suppliers['7'];
+    }
+  });
+
+  it('Test 22: değişmeyen formda Kaydet pasif; değişen kalemler gönderilir (boş tarih null, açıklama kırpılır); "Kaydet ve formu göster" kaydedip kâğıda geçer, kayıt olmazsa ön formda kalır', async () => {
     S.requests[TALEP] = talep('eval');
-    const yaz = vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValue(true);
+    const yaz = vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValueOnce(false).mockResolvedValue(true);
     ac();
-    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
-    const panel = screen.getByRole('region', { name: 'Formu düzenle' });
+    const panel = screen.getByRole('region', { name: 'Teklif detayları' });
     const kaydet = within(panel).getByRole('button', { name: 'Kaydet' });
     expect((kaydet as HTMLButtonElement).disabled).toBe(true);
     const [t1, t2] = within(panel).getAllByLabelText('İstenen teslim');
@@ -56,22 +78,26 @@ describe('Teklif Talep Formu Düzenle paneli', () => {
     fireEvent.change(a2!, { target: { value: '  ORN 2RS  ' } });
     fireEvent.change(t2!, { target: { value: '2026-12-24' } });
     expect((a1 as HTMLInputElement).maxLength).toBe(500);
-    fireEvent.click(kaydet);
+    const devam = within(panel).getByRole('button', { name: 'Kaydet ve formu göster' });
+    fireEvent.click(devam);
     await waitFor(() => { expect(yaz).toHaveBeenCalledOnce(); });
     expect(yaz).toHaveBeenCalledWith(TALEP, [
       { kalemId: 'k1', istenenTeslim: null, aciklama: 'ORN pahlı' },
       { kalemId: 'k2', istenenTeslim: '2026-12-24', aciklama: 'ORN 2RS' },
     ]);
+    await waitFor(() => { expect((devam as HTMLButtonElement).disabled).toBe(false); });
+    expect(screen.getByRole('region', { name: 'Teklif detayları' })).toBeTruthy();
+    fireEvent.click(devam);
+    await waitFor(() => { expect(screen.getByText('ORN kâğıt')).toBeTruthy(); });
+    expect(yaz).toHaveBeenCalledTimes(2);
   });
 
-  it('kilitli talepte (onayda) alanlar salt okunur, Kaydet yok', () => {
+  it('kilitli talepte (onayda) ön form yok: kâğıt açılır, Teklif detayları düğmesi yok', () => {
     S.requests[TALEP] = talep('approval');
     ac();
-    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
-    const panel = screen.getByRole('region', { name: 'Formu düzenle' });
-    expect(within(panel).getAllByRole('group').every((f) => (f as HTMLFieldSetElement).disabled)).toBe(true);
-    expect(within(panel).queryByRole('button', { name: 'Kaydet' })).toBeNull();
-    expect(within(panel).getByText(/kalem bilgisi değişmez/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Teklif detayları' })).toBeNull();
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teklif detayları' })).toBeNull();
   });
 
   it('Test 19: boş bant ayarı ve logo basılmayan notla ve ayar bağlantısıyla söylenir; kâğıda girmez; dolu ayarda not yok', () => {

@@ -1,21 +1,28 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { Dugme, Girdi, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi } from '../../../ortak/arayuz/index.ts';
 import { backend, S } from '../merkez/store.ts';
+import { toast } from '../merkez/ui.ts';
 import { merkezAbone, merkezSurumu } from '../merkez/views.ts';
 import type { RequestItem } from '../merkez/tipler.ts';
+import { fmtDate } from '../merkez/util.ts';
 
-// 4441 a madde 6-7: Teklif Talep Formu penceresinde "Düzenle" ile açılan panel. Kalem başına istenen teslim günü ve forma özel açıklama
-// kaydedilir (e-postaya eklenen PDF de basar); giriş, kapanış ve istenen bilgiler formun ayarındadır. Onaydaki, siparişi verilmiş ya da
-// iptal edilmiş talepte alanlar salt okunurdur (sunucu da yazmaz).
+// 4441 a madde 6-7 ve D9 (kullanıcı 17:31Z madde 2): Teklif Talep Formu önce bu ön formla açılır ("Teklif detayları"); kalem başına
+// istenen teslim günü ve forma özel açıklama kaydedilir (e-postaya eklenen PDF de basar), "Formu göster" kâğıda geçer. Giriş, kapanış ve
+// istenen bilgiler formun ayarındadır. Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte ön form açılmaz (sunucu da yazmaz).
 const KILITLI = new Set(['approval', 'ordered', 'received', 'cancelled']);
 type Satir = { teslim: string; aciklama: string };
 const satirOf = (it: RequestItem): Satir => ({ teslim: it.formTeslim ?? '', aciklama: it.formAciklama ?? '' });
 
-export function TeklifFormuDuzenle({ talepId }: { talepId: string }) {
+/** Ön form açılır mı: talep merkezde var ve kalem bilgisi yazılabilir durumda. */
+export function teklifDetayiDuzenlenir(talepId: string): boolean {
+  const r = S.requests[talepId];
+  return r !== undefined && !KILITLI.has(r.status) && (r.items ?? []).length > 0;
+}
+
+export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster }: { talepId: string; firmaId: number | null; formuGoster: () => void }) {
   useSyncExternalStore(merkezAbone, merkezSurumu);
   const r = S.requests[talepId];
-  const { bildir } = useBildirim();
   const [degisen, degisenYaz] = useState<Record<string, Satir>>({});
   const [bekliyor, bekliyorYaz] = useState(false);
   if (!r) return null;
@@ -32,11 +39,20 @@ export function TeklifFormuDuzenle({ talepId }: { talepId: string }) {
     bekliyorYaz(true);
     const ok = await backend.formKalemleriYaz(talepId, farkli.map((it) => ({ kalemId: it.id, istenenTeslim: deger(it).teslim || null, aciklama: deger(it).aciklama.trim() })));
     bekliyorYaz(false);
-    if (ok) { degisenYaz({}); bildir('tamam', 'Kalem bilgisi kaydedildi; form ve e-posta PDF\'i bununla basılır.'); }
+    if (ok) { degisenYaz({}); toast('Kalem bilgisi kaydedildi; form ve e-posta PDF\'i bununla basılır.'); }
+    return ok;
   };
+  const devam = async () => { if (farkli.length === 0 || await kaydet()) formuGoster(); };
+  const sid = firmaId === null ? null : String(firmaId);
+  const istek = sid === null ? undefined : (r.rfqs ?? []).find((x) => x.supplierId === sid);
   return (
-    <section id="sa-belge-duzenle" className="sa-belge-duzenle" aria-label="Formu düzenle">
-      <h3 className="sa-belge-duzenle-baslik">Kalem bilgisi</h3>
+    <section id="sa-belge-duzenle" className="sa-belge-duzenle" aria-label="Teklif detayları">
+      <h3 className="sa-belge-duzenle-baslik">Teklif detayları</h3>
+      <dl className="sa-belge-detay-ozet">
+        <dt>Talep</dt><dd>{`${r.rfqNo || r.no} · ${r.title}`}</dd>
+        {sid !== null && <><dt>Tedarikçi</dt><dd>{S.suppliers[sid]?.name ?? '–'}</dd></>}
+        <dt>Son teklif tarihi</dt><dd>{fmtDate(istek?.dueDate)}</dd>
+      </dl>
       <p className="sa-belge-duzenle-not">
         {kilitli ? 'Talep onayda ya da siparişte: kalem bilgisi değişmez.' : 'İstenen teslim boşsa talebin ihtiyaç tarihi basılır. Kaydedilen bilgi e-postayla giden PDF\'e de basılır.'}
       </p>
@@ -50,11 +66,10 @@ export function TeklifFormuDuzenle({ talepId }: { talepId: string }) {
       <p className="sa-belge-duzenle-not">
         Giriş, kapanış ve istenen bilgiler formun ayarındadır: <Link to="/ayarlar?sekme=formlar">Sistem Ayarları &gt; Formlar</Link>
       </p>
-      {!kilitli && (
-        <div className="sa-belge-duzenle-eylem">
-          <Dugme tur="birincil" simge="check" yukleniyor={bekliyor} disabled={bekliyor || farkli.length === 0} onClick={() => { void kaydet(); }}>Kaydet</Dugme>
-        </div>
-      )}
+      <div className="sa-belge-duzenle-eylem">
+        {!kilitli && <Dugme simge="check" yukleniyor={bekliyor} disabled={bekliyor || farkli.length === 0} onClick={() => { void kaydet(); }}>Kaydet</Dugme>}
+        <Dugme tur="birincil" simge="file" disabled={bekliyor} onClick={() => { void devam(); }}>{farkli.length > 0 ? 'Kaydet ve formu göster' : 'Formu göster'}</Dugme>
+      </div>
     </section>
   );
 }

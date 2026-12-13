@@ -18,12 +18,12 @@ vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>()
 // bölümsüz yazar (bagla.ts hedefAdres); merkezYazar verilince sahte merkez de aynısını yapar.
 // 4443: sahte merkez, sayfanın adresten okuyup verdiği açılışı bağlandığı sayfayla yazar; açılışın gerçek merkezde talebin adımını
 // açtığını bagla.test (merkezAc, bolum) ölçer.
-const merkez = vi.hoisted(() => ({ yazar: null as string | null, bagli: null as { kok: HTMLElement; sayfa: string } | null }));
+const merkez = vi.hoisted(() => ({ yazar: null as string | null, bagli: null as { kok: HTMLElement; sayfa: string; eposta: boolean } | null }));
 vi.mock('../merkez/bagla.ts', async (asil) => ({
   ...(await asil<typeof Bagla>()),
   merkeziBagla: (kok: HTMLElement, secenek: Bagla.BaglamaSecenegi) => {
     kok.innerHTML = '<p>Satın alma merkezi</p>';
-    merkez.bagli = { kok, sayfa: secenek.sayfa };
+    merkez.bagli = { kok, sayfa: secenek.sayfa, eposta: secenek.belgeEpostasi !== undefined };
     if (merkez.yazar !== null) secenek.git(`/satin-alma/talepler?talep=${merkez.yazar}`, true);
     return () => { merkez.bagli = null; };
   },
@@ -534,5 +534,29 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Öncelik sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
     expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
+  });
+});
+
+describe('4441 D9: merkezin e-posta düğmesi', () => {
+  // Kullanıcı 17:31Z madde 7: belge e-postası özelliği kapalı olsa da yazanın E-posta düğmesi doğrudan gönderim penceresini açar
+  // (pencere eksik şartı yazar); e-posta programına yönlendiren taslak yalnız köprü kurulmamışken (yazmayan) kalır.
+  const ozellikKapali = () => {
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      if (adres.endsWith('/bildirimler/posta-hesabim')) {
+        return json(200, { adres: null, kayitli: false, kaydedildi: null, sonDeneme: null, sonSonuc: null, sonHata: null, ozellik: { acik: false } });
+      }
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+    }));
+  };
+  it('yazan: özellik kapalıyken de köprü kurulur', async () => {
+    ozellikKapali();
+    sar(<TekliflerSayfasi />, SATIN_ALMA, '/satin-alma/teklifler');
+    await waitFor(() => { expect(merkez.bagli?.eposta).toBe(true); });
+  });
+  it('yalnız okuyan: köprü kurulmaz', async () => {
+    ozellikKapali();
+    sar(<TekliflerSayfasi />, ['sayfa.satin-alma', 'satin-alma.oku'], '/satin-alma/teklifler');
+    await waitFor(() => { expect(merkez.bagli).not.toBeNull(); });
+    expect(merkez.bagli?.eposta).toBe(false);
   });
 });

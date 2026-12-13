@@ -154,6 +154,8 @@ describe('Teklifler (4418)', () => {
     fireEvent.click(within(firmalar).getByRole('button', { name: 'ORN İki teklif talep formu PDF' }));
     expect(ac).not.toHaveBeenCalled();
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
+    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu göster' }));
     await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')).not.toBeNull(); });
     expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN İki');
     expect(pencere.querySelector('.doc-istek')!.textContent).not.toContain('ORN Bir');

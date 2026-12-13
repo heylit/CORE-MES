@@ -35,3 +35,25 @@
 /* 4441 referans 2b: Sipariş Emri'nde "Şartnameyi ekle" (basılmaz); bağlantı ve not dar ekranda alta iner. */
 .sa-belge-sartname{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--b-2) var(--b-4); margin:0 0 var(--b-3); min-width:0; overflow-wrap:anywhere; }
 .sa-belge-sartname a{ color:inherit; font-weight:600; text-decoration:underline; }
+
+/* 4441 D9: firmanın göreceği e-postanın ön izlemesi (basılmaz); üst bilgi, metin, ek çipleri. Dar ekranda üst bilgi alt alta. */
+.sa-eposta-oniz{ display:flex; flex-direction:column; border:1px solid var(--edge); border-radius:var(--yari-2); background:var(--panel); min-width:0; }
+.sa-eposta-oniz-bas{ display:flex; flex-direction:column; gap:var(--b-2); padding:var(--b-3) var(--b-4); border-bottom:1px solid var(--edge); }
+.sa-eposta-oniz-konu{ margin:0; font-size:var(--yazi-m); overflow-wrap:anywhere; }
+.sa-eposta-oniz-kim{ display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:var(--b-1) var(--b-3); margin:0; }
+.sa-eposta-oniz-kim dt{ color:var(--muted); }
+.sa-eposta-oniz-kim dd{ margin:0; overflow-wrap:anywhere; }
+.sa-eposta-oniz-metin{ padding:var(--b-4); white-space:pre-wrap; overflow-wrap:anywhere; }
+.sa-eposta-oniz-ekler{ display:flex; flex-direction:column; gap:var(--b-2); padding:var(--b-3) var(--b-4); border-top:1px solid var(--edge); background:var(--panel2); }
+.sa-eposta-oniz-ek-baslik{ margin:0; color:var(--muted); font-size:var(--yazi-s); }
+.sa-eposta-oniz-ekler ul{ display:flex; flex-wrap:wrap; gap:var(--b-2); margin:0; padding:0; list-style:none; }
+.sa-eposta-oniz-ek{ display:flex; align-items:center; gap:var(--b-2); padding:var(--b-2) var(--b-3); border:1px solid var(--edge); border-radius:var(--yari-2); background:var(--panel); min-width:0; max-width:100%; }
+.sa-eposta-oniz-ek > svg{ flex:none; }
+.sa-eposta-oniz-ek-ad{ display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
+.sa-eposta-oniz-ek-ad small{ color:var(--muted); font-size:var(--yazi-s); }
+.sa-eposta-oniz-ek > button{ flex:none; }
+.sa-belge-eposta-once button{ margin-left:var(--b-2); }
+@media (max-width: 479px) {
+  .sa-eposta-oniz-kim{ grid-template-columns:minmax(0, 1fr); }
+  .sa-eposta-oniz-ek{ flex:1 1 100%; }
+}
