@@ -108,6 +108,12 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     const m = metinler(kayit);
     for (const b of ['Birim fiyat', 'Teklif edilen', 'Tutar', 'Ara toplam', 'Genel toplam', 'TEKLİF TALEP FORMU', 'ORN İsteyen']) assert.ok(m.some((x) => x.metin === b), b);
     assert.ok(!m.some((x) => /\d+,\d{2}$/.test(x.metin)), 'tutar biçimli metin yok');
+    // Referans 1: tek kalemde 4 boş doldurma satırı (No sütununda yalnız "1"); Tedarikçi notu kutusu başlığın altında, "Ad Soyad / Unvan" hizasında
+    // başlar, kaşe çerçevesiyle aynı çizgiye inmez.
+    assert.deepEqual(m.filter((x) => /^\d$/.test(x.metin) && x.x < 25).map((x) => x.metin), ['1']);
+    const cerceveler = kayit.flatMap((x) => (x.tur === 'cerceve' ? [x] : []));
+    const not = cerceveler.find((x) => x.h === 17), kase = cerceveler.find((x) => x.h === 9), adSoyad = m.find((x) => x.metin === 'Ad Soyad / Unvan');
+    assert.ok(not && kase && adSoyad && not.ust < kase.ust - 5 && Math.abs(not.ust - adSoyad.ust) < 3, JSON.stringify({ not, kase, adSoyad }));
   });
 
   test('yazı tipi: Carlito Türkçe harfleri taşır; okunamazsa Liberation Sans ile belge yine üretilir', async () => {

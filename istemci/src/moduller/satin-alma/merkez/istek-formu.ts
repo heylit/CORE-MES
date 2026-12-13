@@ -7,6 +7,7 @@ import type { PurchaseRequest, RequestItem, Supplier } from "./tipler.ts";
 import { islenenMalzemeBlogu, teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { altBilgi, bilgi, kunye, kutu, satirlar, ustBant } from "./belge-parcalari.ts";
 import { esc, fmtDate, numIn, parseNum } from "./util.ts";
+import { TEKLIF_FORMU_ENAZ_SATIR } from "#paylasilan/satin-alma-belgeleri.ts";
 
 export type IstekAlani = "TEDARIKCI" | "YETKILI" | "TALEP_NO" | "KONU" | "IHTIYAC" | "SON_TARIH" | "FIRMA";
 export type IstekDegerleri = Partial<Record<IstekAlani, string>>;
@@ -100,7 +101,7 @@ export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonT
     ${giris ? `<p class="ekf-giris">${metin(giris)}</p>` : ""}
     <table class="ekf-kalem"><colgroup><col class="ekf-k-no"><col class="ekf-k-tanim"><col class="ekf-k-mik"><col class="ekf-k-bir"><col class="ekf-k-tes"><col class="ekf-k-dol"><col class="ekf-k-kdv"><col class="ekf-k-dol"><col class="ekf-k-dol"></colgroup>
       <thead><tr><th class="r">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="c">İstenen teslim tarihi</th><th class="ekf-doldur">Birim fiyat</th><th class="ekf-doldur">KDV %</th><th class="ekf-doldur">Teklif edilen termin</th><th class="ekf-doldur">Tutar</th></tr></thead>
-      <tbody>${kalemler}</tbody>
+      <tbody>${kalemler}${`<tr class="ekf-bos"><td>&nbsp;</td>${"<td></td>".repeat(4)}${doldur.repeat(4)}</tr>`.repeat(Math.max(0, TEKLIF_FORMU_ENAZ_SATIR - (r.items || []).length))}</tbody>
       <tfoot><tr><td colspan="8" class="r">Ara toplam</td>${doldur}</tr><tr><td colspan="8" class="r">KDV</td>${doldur}</tr><tr class="ekf-gt"><td colspan="8" class="r">Genel toplam</td>${doldur}</tr></tfoot></table>
     <p class="ekf-ek ekf-silik">Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur.</p>
     ${dipnot ? `<p class="doc-note doc-ak-dipnot">${esc(ALTERNATIF_DIPNOTU)}</p>` : ""}

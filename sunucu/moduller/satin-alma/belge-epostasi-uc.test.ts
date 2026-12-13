@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { PDFDocument } from 'pdf-lib';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -225,6 +226,33 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal((await gonder(c.sa, ikinci.t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { yuklenenler: [{ ozet: yok, ad: 'x.pdf' }] }))).statusCode, 400);
     const gecmis = tamam<BelgeEpostasiGecmisiCevabi>(await istek(c.sa, 'GET', `${yol(ikinci.t, 'teklif-talebi')}/gecmis?firmaId=${String(firmaA)}`));
     assert.equal(gecmis.gonderimler.length, 0);
+  });
+
+  test('4441 referans 2b: Sipariş Emri e-postasında şartname sipariş başına seçilir; seçilmezse ek yalnız sipariş sayfası, seçilirse arkasında şartname', async () => {
+    const { t, k1, a } = await onayli(Buffer.from('%PDF-1.7\nORN cizim 2b\n%%EOF'));
+    const verilen = tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
+      siparisler: [{ teklifId: a, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: 'ORN Depo 1', tedarikciNotu: '', icNot: '' }],
+      paylar: [{ kalemId: k1, teklifId: a, miktar: '10', birimFiyat: '10', beklenenTeslim: null, notlar: '' }], gerekce: '', surum: t.surum,
+    }));
+    const belge = await PDFDocument.create();
+    for (let i = 0; i < 3; i++) belge.addPage();
+    const ozet = await yukle(c.sa, Buffer.from(await belge.save()));
+    tamam(await istek(c.sa, 'POST', '/satin-alma-siparis-emri-sartnamesi/bagla', { ozet, dosyaAdi: 'ORN Genel Şartname.pdf' }));
+    try {
+      const se = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, verilen, 'siparis-emri', firmaA));
+      assert.deepEqual([se.engel, se.sartname?.ad, se.sartname?.sayfa], [null, 'ORN Genel Şartname.pdf', 3]);
+      // Geçmiş her gönderimi döner; belge eki her satırın ilk ekidir.
+      const ekBoyutlari = async (g: Record<string, unknown>) => {
+        const r = tamam<BelgeEpostasiGecmisiCevabi>(await gonder(c.sa, verilen, 'siparis-emri', gonderimGovdesi(se, firmaA, g)));
+        return r.gonderimler.map((x) => x.ekler[0]!.boyut).sort((x, y) => x - y);
+      };
+      assert.deepEqual(await ekBoyutlari({ sartname: false }), [se.belge?.boyut]);
+      // Şartnameli dosya başka bir PDF'tir (birleştirilip yeniden yazılır; boyutu küçük de olabilir): ikinci ek şartnamesiz belgeden farklı.
+      const iki = await ekBoyutlari({});
+      assert.ok(iki.length === 2 && iki.includes(se.belge?.boyut ?? -1) && iki[0] !== iki[1], JSON.stringify([iki, se.belge?.boyut]));
+    } finally {
+      tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-emri-sartnamesi/${ozet}/kaldir`, {}));
+    }
   });
 
   test('Risk E5b notu: iptal edilmiş talebin belgesi ve iptali istenmiş siparişin Sipariş Emri gönderilmez (pencere nedeni, gönder 409)', async () => {
