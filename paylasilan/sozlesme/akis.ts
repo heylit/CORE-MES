@@ -365,8 +365,14 @@ export const siparisAsamalariSorgusu = z.object({
     .pipe(z.array(KIMLIK).min(1).max(SIPARIS_ASAMA_SINIRI)),
 });
 // Olmayan sipariş listede yoktur.
+// 4457 D4a: kalemlerin teslim edilen ve yoldaki adedi (sipariş akışındaki "Teslim edilen" ile aynı hesap). Sevki ölçülmeyen kalemde
+// (üretilmeyen kart, karşılama "üret") sevkEdilen null; taslakta sevk yoktur, değerler 0'dır. Alanı taşımayan eski sabit cevaplar
+// (ekran testleri) kalemsiz sayılır; sunucu her zaman yazar.
 export const siparisAsamalariCevabi = z.object({
-  asamalar: z.array(z.object({ siparisId: KIMLIK, asama: z.enum(SIPARIS_ASAMALARI), terminRiski: z.number().int().positive().nullable() })),
+  asamalar: z.array(z.object({
+    siparisId: KIMLIK, asama: z.enum(SIPARIS_ASAMALARI), terminRiski: z.number().int().positive().nullable(),
+    kalemler: z.array(z.object({ satirId: KIMLIK, sevkEdilen: miktar.nullable(), yolda: miktar })).optional(),
+  })),
 });
 
 export type SiparisAkisEmri = z.output<typeof siparisAkisEmriSemasi>;

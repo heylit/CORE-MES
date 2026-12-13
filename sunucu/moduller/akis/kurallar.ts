@@ -585,7 +585,7 @@ export interface AkisKalemi {
   sira: number; miktar: number; uretilir: boolean; karsilama?: 'uret' | 'stok' | 'satin-al'; emirler: readonly SiparisAkisEmri[]; sevkEdilen: number; yolda: number;
 }
 // Sevki ölçülen kalem: üretilen ya da emirsiz yolu seçilmiş kalem.
-const sevkiOlculur = (k: AkisKalemi): boolean => k.uretilir || k.karsilama === 'stok' || k.karsilama === 'satin-al';
+export const sevkiOlculur = (k: Pick<AkisKalemi, 'uretilir' | 'karsilama'>): boolean => k.uretilir || k.karsilama === 'stok' || k.karsilama === 'satin-al';
 
 // SPA-5: plan bitişi en geç bitiştir (emirde iş emirlerinin, kalemde emirlerinin); bitiş yoksa null.
 export function enGecBitis(bitisler: readonly (string | null | undefined)[]): string | null {
