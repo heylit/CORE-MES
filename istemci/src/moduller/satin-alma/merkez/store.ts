@@ -199,6 +199,8 @@ export interface Backend {
   siparisOnerisiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
   /** 4416 a: talebin kendi onayı (tek adım); ret notu zorunlu. */
   talepOnayiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
+  /** 4441 a madde 7: Teklif Talep Formu'nun kalem bilgisi (istenen teslim, forma özel açıklama). Başarısızsa ileti gösterilir, false döner. */
+  formKalemleriYaz(talepId: string, kalemler: readonly { kalemId: string; istenenTeslim: string | null; aciklama: string }[]): Promise<boolean>;
   /** 3574-2a: verilmiş siparişin değişikliği (bütün satırlar son hâliyle). 'onayda': değişiklik onaya düştü, sipariş eski hâliyle sürer.
    *  Başarısızsa ileti gösterilir, null döner. */
   siparisDegistir(talepId: string, govde: Omit<SiparisDegistirGovdesi, 'surum'>): Promise<'uygulandi' | 'onayda' | null>;

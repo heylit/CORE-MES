@@ -599,6 +599,20 @@ const backend: Backend = {
       }
     });
   },
+  formKalemleriYaz(id, kalemler) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/form-kalemleri', { parametre: { id }, govde: { kalemler: [...kalemler], surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
+  },
   siparisDegistir(id, govde) {
     return sirayla(id, async () => {
       const sun = talepSunucu.get(id);

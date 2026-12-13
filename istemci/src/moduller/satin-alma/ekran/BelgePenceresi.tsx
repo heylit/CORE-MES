@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
 import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { belgePdfAl, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
 import { kagidiOlcekle } from '../merkez/istek-formu.ts';
+import { TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
 import './belge.css';
 
 // 4418 D5/D6: belge (Teklif Talep Formu, Sipariş Emri) ön izleme penceresi. html çağıranın kaçışlı belgesidir; null pencereyi kapalı
@@ -43,6 +45,13 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
   const [hata, hataYaz] = useState<unknown>(null);
   const anahtar = pdf ? `${pdf.tur}:${pdf.talepId}:${String(pdf.firmaId)}` : '';
   useEffect(() => { hataYaz(null); }, [anahtar]);
+  // 4441 madde 6: düzenleme alanları kapalı gelir; "Düzenle" açar. Pencere kapanınca ya da başka talebin formu açılınca yeniden kapanır.
+  const formTalepId = typeof belge === 'string' || belge === null ? null : belge.formTalepId ?? null;
+  const bosAyarlar = typeof belge === 'string' || belge === null ? [] : belge.bosAyarlar ?? [];
+  const bosBant = bosAyarlar.filter((x) => x !== 'Logo');
+  const [duzenle, duzenleYaz] = useState(false);
+  const duzenleAnahtari = html === null ? '' : formTalepId ?? '';
+  useEffect(() => { duzenleYaz(false); }, [duzenleAnahtari]);
   const yazdir = async () => {
     if (html === null) return;
     if (!pdf) { printDoc(html); return; }
@@ -62,14 +71,27 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
       <>
         {ust !== undefined && <div className="sa-belge-ust">{ust}</div>}
         <Dugme onClick={kapat}>Kapat</Dugme>
+        {formTalepId !== null && (
+          <Dugme simge="edit" aria-expanded={duzenle} aria-controls="sa-belge-duzenle" onClick={() => { duzenleYaz((x) => !x); }}>Düzenle</Dugme>
+        )}
         {eposta && <Dugme simge="mail" onClick={eposta}>E-posta</Dugme>}
         <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>
       </>
     )}>
       <div className="sa-belge-govde">
+        {bosAyarlar.length > 0 && (
+          <p className="sa-ekran-not sa-belge-uyari sa-belge-bos-ayar" role="note">
+            {`Formun ayarında boş: ${bosAyarlar.join(', ')}. Kâğıtta bu yerler boş kalır; bu not basılmaz. `}
+            {bosBant.length > 0 && <Link to="/ayarlar?sekme=formlar">Sistem Ayarları &gt; Formlar</Link>}
+            {bosBant.length > 0 && bosAyarlar.includes('Logo') && ' · '}
+            {bosAyarlar.includes('Logo') && <Link to="/ayarlar?sekme=genel">Sistem Ayarları &gt; Genel (logo)</Link>}
+          </p>
+        )}
         {uyari}
         {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
-        {html !== null && <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />}
+        {html !== null && (duzenle && formTalepId !== null
+          ? <div className="sa-belge-icerik"><TeklifFormuDuzenle talepId={formTalepId} /><BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} /></div>
+          : <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />)}
       </div>
     </Pencere>
   );

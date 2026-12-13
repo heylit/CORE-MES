@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -40,7 +41,7 @@ function ciz(istek: BelgePenceresiAcilisi, eposta?: (i: BelgePenceresiAcilisi) =
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler: ['satin-alma.oku', 'satin-alma.yaz'] });
   istemci.setQueryData(anahtarlar.kurumLogosu, { logo: null });
-  return render(<QueryClientProvider client={istemci}><KopruBelgePenceresi istek={istek} kapat={kapat} eposta={eposta} /></QueryClientProvider>);
+  return render(<MemoryRouter><QueryClientProvider client={istemci}><KopruBelgePenceresi istek={istek} kapat={kapat} eposta={eposta} /></QueryClientProvider></MemoryRouter>);
 }
 const TEKLIF: BelgePenceresiAcilisi = { tur: 'teklif-talebi', talepId: 't1', firmaId: 5, firma: 'ORN Bir' };
 const SIPARIS: BelgePenceresiAcilisi = { ...TEKLIF, tur: 'siparis-emri' };

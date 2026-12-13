@@ -20,7 +20,7 @@ import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type Si
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
-import type { HazirBelge } from '../merkez/belge-pdf.ts';
+import { bosBantAyarlari, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import './siparis-grubu.css';
 
@@ -124,7 +124,7 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
   const firmaId = Number(s.supplierId);
   const pdf = yazar && !s.onaylandi && Number.isInteger(firmaId) && firmaId > 0
     ? { tur: 'siparis-emri' as const, talepId: s.talepId, firmaId, no: o.orderNo || r.no } : null;
-  return { html, pdf };
+  return { html, pdf, bosAyarlar: bosBantAyarlari(siparisEmriAyari(f?.icerik), logo) };
 }
 
 export function Siparisler() {
