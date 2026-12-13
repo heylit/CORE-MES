@@ -10,6 +10,9 @@ import { TaleplerSayfasi } from '../SatinAlma.tsx';
 import { rotalar } from '../rotalar.tsx';
 import type * as Bagla from '../merkez/bagla.ts';
 import { hizliIsler } from '../hizli-isler.ts';
+import { csvIndir } from '../../../ortak/veri/csv.ts';
+
+vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 // 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır. 4417: gerçek merkez açılınca talep adresini
 // bölümsüz yazar (bagla.ts hedefAdres); merkezYazar verilince sahte merkez de aynısını yapar.
@@ -478,6 +481,14 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'rfq')).toBe('RFQ-2026-001');
     expect(hucre(r, 'teklif')).toBe('3 firma · 2 fiyat');
+    // Dışa aktarımda da ayrı alanlar; İşlem sütunu girmez.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    const alan = (b: string) => satirlar[0]![basliklar.indexOf(b)];
+    expect(alan('RFQ no')).toBe('RFQ-2026-001');
+    expect(alan('Teklif')).toBe('3 firma · 2 fiyat');
+    expect(alan('Talep')).toBe('Deneme talep 1');
+    expect(basliklar).not.toContain('İşlem');
   });
 
   it('T7: başlık menüsünde değer listesiyle Durum süzülür; İhtiyaç tarihe, Öncelik önem sırasına göre sıralanır', async () => {
