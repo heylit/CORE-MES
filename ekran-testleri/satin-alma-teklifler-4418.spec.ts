@@ -9,6 +9,8 @@ const acilis = (talepler: Record<string, unknown>[]) => acilisCevabi.parse({
   kullanici: { id: 2, ad: 'Örnek Kullanıcı' }, talepler, tedarikciler: TEDARIKCILER, firmaKartlari: [], katalog: [], ayarlar: AYARLAR,
 });
 const TALEP = '00000000-0000-4000-8000-000000441801';
+// D8: teklif istenmemiş taslak talep (Yeni RFQ penceresinin tek adayı).
+const TASLAK = { ...TALEPLER.at(-1), id: '00000000-0000-4000-8000-000000441810', no: 'ST-ORN-0210', baslik: 'ORN yeni alım', durum: 'taslak', teklifIstekleri: [], rfqNo: null };
 
 async function teklifleriAc(page: Page, ac: (yol: string) => Promise<void>, talepler = TALEPLER, yol = '/satin-alma/teklifler'): Promise<void> {
   await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis(talepler) }));
@@ -44,6 +46,29 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await expect(page.getByRole('searchbox', { name: 'Tekliflerde ara' })).toHaveValue('ORN');
   });
 
+  test('D8 Yeni RFQ: başlıktaki düğme pencere açar; yalnız taslak talep seçilir, tedarikçiler ve son gün aynı pencerede; taşma yok', async ({ page, ac }) => {
+    await teklifleriAc(page, ac, [...TALEPLER, TASLAK]);
+    await page.getByRole('button', { name: 'Yeni RFQ' }).click();
+    const p = page.getByRole('dialog', { name: 'Yeni RFQ' });
+    await expect(p).toBeVisible();
+    const talep = p.getByRole('combobox', { name: /Talep/ });
+    await expect(talep.locator('option')).toHaveText(['Talep seçin', /ST-ORN-0210 · ORN yeni alım/]);
+    await talep.selectOption('00000000-0000-4000-8000-000000441810');
+    await expect(p.getByRole('checkbox', { name: 'ORN Takım Sanayi' })).toBeVisible();
+    await expect(p.getByLabel(/Son cevap tarihi/)).toBeVisible();
+    await tasmaYok(page);
+  });
+
+  test('D8 Yeni teklif: teklif formunun üstü ortak ızgarada, tarih ve para birimi aynı satırda; taşma yok', async ({ page, ac }) => {
+    await teklifleriAc(page, ac, TALEPLER, `/satin-alma/teklifler?talep=${TALEP}`);
+    await page.getByRole('button', { name: 'Yeni teklif' }).first().click();
+    await expect(page.locator('#qform .tc-fizgara')).toBeVisible();
+    const ust = async (id: string) => (await page.locator(`#${id}`).boundingBox())?.y ?? -1;
+    const genis = (page.viewportSize()?.width ?? 0) >= 1280;
+    if (genis) expect(Math.abs((await ust('q-date')) - (await ust('q-sup')))).toBeLessThan(2);
+    await tasmaYok(page);
+  });
+
   test('adresle bilinmeyen talep: "Talep bulunamadı" ve geri düğmesi', async ({ page, ac }) => {
     await teklifleriAc(page, ac, TALEPLER, '/satin-alma/teklifler?talep=00000000-0000-4000-8000-000000449999');
     await expect(page.getByRole('heading', { name: 'Talep bulunamadı' })).toBeVisible({ timeout: 15_000 });
@@ -63,6 +88,10 @@ test.describe('4418 Teklifler: fiyat görmeyen ve onaycı', () => {
       await expect(page.getByRole('button', { name: 'Yeni teklif' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Tedarikçi ekle' })).toHaveCount(0);
       await tasmaYok(page);
+      // D8: yazma yetkisi olmayana Teklifler başlığında Yeni RFQ yok.
+      await page.getByRole('button', { name: 'Tekliflere dön' }).click();
+      await expect(page.getByRole('heading', { name: 'Teklifler', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Yeni RFQ' })).toHaveCount(0);
     });
   });
 
