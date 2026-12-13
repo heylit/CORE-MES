@@ -10,6 +10,9 @@ import { TaleplerSayfasi } from '../SatinAlma.tsx';
 import { rotalar } from '../rotalar.tsx';
 import type * as Bagla from '../merkez/bagla.ts';
 import { hizliIsler } from '../hizli-isler.ts';
+import { csvIndir } from '../../../ortak/veri/csv.ts';
+
+vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 // 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır. 4417: gerçek merkez açılınca talep adresini
 // bölümsüz yazar (bagla.ts hedefAdres); merkezYazar verilince sahte merkez de aynısını yapar.
@@ -355,13 +358,13 @@ describe('4417 iş tuşları', () => {
     }));
   };
 
-  it('T4: satın almacının tuşu Talep hücresinde; taslakta Teklif al, onaylı kararda Siparişe çevir, onaysız onayda ve siparişte yok', async () => {
+  it('T4 (4433 T2): satın almacının tuşu İşlem sütununda; taslakta Teklif al, onaylı kararda Siparişe çevir, onaysız onayda ve siparişte yok', async () => {
     liste = dortTalep();
     sunucuKur();
     sayfa(YAZAN);
     durumSec(/^Hepsi/);
     expect(await tuslar()).toEqual({ 'ST-2026-001': ['Teklif al'], 'ST-2026-002': [], 'ST-2026-003': ['Siparişe çevir'], 'ST-2026-004': [] });
-    expect([...document.querySelectorAll('.sa-tl-on-dugme')].map((b) => b.closest('td')?.getAttribute('data-sutun'))).toEqual(['talep', 'talep']);
+    expect([...document.querySelectorAll('.sa-tl-on-dugme')].map((b) => b.closest('td')?.getAttribute('data-sutun'))).toEqual(['islem', 'islem']);
   });
 
   it('T4: tuşa basmak talebin sayfasını açmaz, hedef adrese gider (merkezin adımı)', async () => {
@@ -417,5 +420,98 @@ describe('4417 iş tuşları', () => {
     expect(screen.getByRole('button', { name: 'Siparişe çevir' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
     expect(document.querySelector('.sa-ts-eylem')).toBeNull();
+  });
+});
+
+describe('4433 sütunlar ve ortak ızgara', () => {
+  const OKUYAN = ['sayfa.satin-alma', 'satin-alma.oku'];
+  const tablo = () => screen.findByRole('table', { name: 'Talepler' });
+  const sutunlar = (t: HTMLElement) => [...t.querySelectorAll('thead th')].map((h) => h.getAttribute('data-sutun')).filter(Boolean);
+  const satir = (t: HTMLElement, metin: string): HTMLElement => {
+    const r = [...t.querySelectorAll<HTMLElement>('tbody tr')].find((x) => x.textContent?.includes(metin));
+    if (!r) throw new Error(`${metin} satırı yok`);
+    return r;
+  };
+  const hucre = (r: HTMLElement, sutun: string) => r.querySelector(`td[data-sutun="${sutun}"]`)?.textContent ?? null;
+  const nolar = (t: HTMLElement) => [...t.querySelectorAll<HTMLElement>('tbody tr')].map((r) => hucre(r, 'no'));
+
+  it('T1: her bilgi kendi sütununda, sırayla; Talep hücresinde yalnız başlık', async () => {
+    liste = [talep(1, { talepEdenAdi: 'Deneme Kişi', oncelik: 'acil', ihtiyacTarihi: '2026-12-20', sebep: 'siparis',
+      kalemler: [talep(1).kalemler[0]!, { ...talep(1).kalemler[0]!, ad: 'Deneme pul' }] })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-001');
+    expect(sutunlar(t)).toEqual(['no', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'rfq', 'teklif', 'siparis', 'islem']);
+    const r = satir(t, 'ST-2026-001');
+    expect(hucre(r, 'talep')).toBe('Deneme talep 1');
+    expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');
+    expect(hucre(r, 'ihtiyac')).toBe('20/12');
+    expect(hucre(r, 'eden')).toBe('Deneme Kişi');
+    expect(hucre(r, 'oncelik')).toBe('Acil');
+    expect(hucre(r, 'sebep')).toBe('Satış siparişi');
+  });
+
+  it('T3: ön talepte İşlem sütununda Talebe çevir ve Yoksay; Ön talep ayrıntısı sütunu yalnız ön talep varken', async () => {
+    liste = [talep(1)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const t = await tablo();
+    const on = await waitFor(() => satir(t, 'HM-00007 · Deneme rulman'));
+    const islem = within(on.querySelector('td[data-sutun="islem"]') as HTMLElement);
+    expect(islem.getByRole('button', { name: /Talebe çevir/ })).toBeTruthy();
+    expect(islem.getByRole('button', { name: 'Yoksay' })).toBeTruthy();
+    expect(hucre(on, 'talep')).toBe('HM-00007 · Deneme rulman');
+    expect(hucre(on, 'kalem')).toBe('6 adet · UE-000031');
+    expect(sutunlar(t)).toContain('ayrinti');
+    expect(hucre(satir(t, 'ST-2026-001'), 'ayrinti')).toMatch(/^—/);
+    cleanup();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t2 = await tablo();
+    await within(t2).findByText('ST-2026-001');
+    expect(sutunlar(t2)).not.toContain('ayrinti');
+  });
+
+  it('T5: RFQ no hücresinde yalnız numara, teklif sayısı Teklif sütununda', async () => {
+    liste = [talep(1, { durum: 'degerlendirme', rfqNo: 'RFQ-2026-001', teklifOzeti: { soruldu: 3, fiyatVeren: 2 } })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-001');
+    const r = satir(t, 'ST-2026-001');
+    expect(hucre(r, 'rfq')).toBe('RFQ-2026-001');
+    expect(hucre(r, 'teklif')).toBe('3 firma · 2 fiyat');
+    // Dışa aktarımda da ayrı alanlar; İşlem sütunu girmez.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    const alan = (b: string) => satirlar[0]![basliklar.indexOf(b)];
+    expect(alan('RFQ no')).toBe('RFQ-2026-001');
+    expect(alan('Teklif')).toBe('3 firma · 2 fiyat');
+    expect(alan('Talep')).toBe('Deneme talep 1');
+    expect(basliklar).not.toContain('İşlem');
+  });
+
+  it('T7: başlık menüsünde değer listesiyle Durum süzülür; İhtiyaç tarihe, Öncelik önem sırasına göre sıralanır', async () => {
+    liste = [
+      talep(1, { durum: 'onayda', ihtiyacTarihi: '2026-12-20', oncelik: 'dusuk' }),
+      talep(2, { durum: 'degerlendirme', ihtiyacTarihi: '2027-01-05', oncelik: 'acil' }),
+      talep(3, { durum: 'onayda', ihtiyacTarihi: '2026-11-30', oncelik: 'normal' }),
+    ];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-003');
+    fireEvent.click(screen.getByRole('button', { name: 'Durum sütunu' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Teklif toplanıyor/ }));
+    expect(nolar(t)).toEqual(['ST-2026-001', 'ST-2026-003']);
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Tümü/ }));
+    expect(nolar(t)).toEqual(['ST-2026-001', 'ST-2026-002', 'ST-2026-003']);
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Durum süzgeci' }), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'İhtiyaç sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    expect(nolar(t)).toEqual(['ST-2026-003', 'ST-2026-001', 'ST-2026-002']);
+    fireEvent.click(screen.getByRole('button', { name: 'Öncelik sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
   });
 });

@@ -36,7 +36,7 @@ function sunucuKur(sonra: Talebim) {
   return cagrilar;
 }
 const BOS_SUREC = { talepId: TALEP, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] };
-// Liste satırı "Alternatif onayınızda" der; talebe basınca talebin sayfası açılır.
+// Liste satırının Talep hücresinde "Alternatif onayınızda" adlı uyarı simgesi (4433); talebe basınca talebin sayfası açılır.
 const talebiAc = async () => {
   fireEvent.click(await within(await screen.findByRole('table', { name: 'Talepler' })).findByText('ST-2026-001'));
   await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
@@ -51,7 +51,8 @@ describe('3437-3b-1: Taleplerim şartlı alternatif onayı', () => {
   it('bekleyen alternatif kapalı satırda rozetle görünür; açınca nitelik ve neden; onay gördüğü alternatifle ve notla gider', async () => {
     const cagrilar = sunucuKur(talep({ izin: 'soru', izinZaman: '2026-11-19T10:00:00Z', izinNotu: 'Deneme izin' }));
     sar();
-    expect(await screen.findByText(/Alternatif onayınızda/)).toBeTruthy();
+    const uyari = await screen.findByRole('img', { name: 'Alternatif onayınızda' });
+    expect(uyari.closest('td')?.getAttribute('data-sutun')).toBe('talep');
     await talebiAc();
     expect(screen.getByText('Onayınızda')).toBeTruthy();
     expect(screen.getByText('Kalite 6262 · d 52 mm')).toBeTruthy();
