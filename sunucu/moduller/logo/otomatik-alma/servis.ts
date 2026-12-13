@@ -9,6 +9,7 @@ import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_AYARI, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
+import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { SATIS_TEKLIFI_TURU } from './satis-teklifi.ts';
 import * as s from './sorgular.ts';
@@ -43,7 +44,7 @@ export interface OtomatikAlmaTurKaydi {
   yardimcidaYok?: () => boolean;
 }
 // Bağlı türler (D2 satış siparişi; 4419 satın alma ve D4 teklif ekler). Testler kendi kaydını koyabilsin diye dizi değişebilir.
-export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU, SATIS_TEKLIFI_TURU, SATIN_ALMA_SIPARISI_TURU];
+export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU, SATIS_TEKLIFI_TURU, SATIN_ALMA_SIPARISI_TURU, SATIN_ALMA_TALEBI_TURU];
 
 const neden = (e: unknown): string => (e instanceof LogoOkumaHatasi ? e.ileti : hataOzeti(e));
 const kaydi = (tur: LogoOtomatikAlmaTuru): OtomatikAlmaTurKaydi | undefined => TUR_KAYITLARI.find((k) => k.tur === tur);

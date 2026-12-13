@@ -6,6 +6,7 @@ import { api } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { TalepAlmaPaneli } from '../ekran/TalepLogodanAl.tsx';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { OtomatikAlmaSeridi } from '../../logo/disari.ts';
 import { useOnTalepYoksay } from './OnTalepler.tsx';
 import { TalepListesi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
@@ -49,6 +50,13 @@ export function TaleplerimSayfasi() {
       .catch((h: unknown) => bildir('hata', h instanceof Error && h.message ? h.message : 'Birleştirilemedi.'));
   };
   const liste = talepler.data?.talepler ?? [];
+  // 4419 S3: Logo senkronu şeridindeki "son alınanlar" bağlantısı (?talepNo=) o talebi adresle açar (satın almada merkezin ayrıntısı).
+  // Talepler yüklenince bulunur; bilinmeyen numara adresi değiştirmez.
+  const istenenNo = adres.get('talepNo');
+  const hedefTalep = istenenNo === null ? undefined : liste.find((t) => t.no === istenenNo)?.id;
+  useEffect(() => {
+    if (hedefTalep !== undefined) adresYaz({ talep: hedefTalep }, { replace: true });
+  }, [hedefTalep, adresYaz]);
   const acik = secili === null ? null : liste.find((t) => t.id === secili) ?? null;
   if (acik) {
     return (
@@ -64,6 +72,7 @@ export function TaleplerimSayfasi() {
         {...(talepAcar ? { birincil: { etiket: 'Yeni talep', simge: 'plus' as const, yap: () => form.yeni() } } : {})}
         {...(okur ? { ek: <LogoBelgeAramasi tur="talep" alma={yazar && logoAramaAcik ? (q) => <TalepAlmaPaneli aranan={q} /> : undefined} /> } : {})}
         eylemler={yazar ? [{ anahtar: 'logo', baslik: 'Logodan al', simge: 'download', sec: () => void git('/satin-alma/talepler/logodan-al') }] : []} />
+      {okur && <OtomatikAlmaSeridi tur="satin-alma-talebi" />}
       <TalepListesi talepler={liste} onTalepler={onTalepler.data?.onTalepler ?? []} yukleniyor={talepler.isPending}
         sec={(t) => seciliYaz(t.id)} cevir={talepAcar ? (l) => form.yeni(l) : null} yoksay={talepAcar ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
       {form.pencere}

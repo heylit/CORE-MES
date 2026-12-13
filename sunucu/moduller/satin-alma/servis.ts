@@ -4029,16 +4029,20 @@ export async function belgeGenelGiderOranlari(db: Db, belgeIdler: readonly numbe
 export interface LogodanTalep {
   logoKayitNo: number; logoNo: string; logoTarihi: string | null; projeId: number | null;
   kalemler: readonly { malzemeNo: number; miktar: string; logoSatirRef: number }[];
+  // 4419 S3: otomatik almada harekete ve nota yazılır (ör. "Logo otomatik alma (anahtarı açan)"); elle almada yok.
+  kaynak?: string;
 }
 export async function logoTalepKartReddleri(db: Db, nolar: readonly number[]): Promise<Map<number, string | null>> {
   const kartlar = await malzemeOzetleri(db, [...new Set(nolar)]);
   return new Map([...new Set(nolar)].map((no) => [no, talepKartiReddi(kartlar.get(no), 'malzeme')]));
 }
-export async function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly number[]): Promise<Map<number, { talepId: string; no: string }>> {
+export async function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly number[]): Promise<Map<number, { talepId: string; sayiId: number; no: string }>> {
   if (kayitNolari.length === 0) return new Map();
-  return new Map((await s.logoKaydinaBagliTalepler(db, kayitNolari.map(String))).map((r) => [Number(r.kayitNo), { talepId: r.talepId, no: r.no }]));
+  return new Map((await s.logoKaydinaBagliTalepler(db, kayitNolari.map(String))).map((r) => [Number(r.kayitNo), { talepId: r.talepId, sayiId: r.sayiId, no: r.no }]));
 }
-export async function logodanTalepAc(db: Db, k: Kullanici, g: LogodanTalep, izYaz: FiyatIziYazici): Promise<{ id: string; no: string; kalemSayisi: number }> {
+export async function logodanTalepAc(
+  db: Db, k: Kullanici, g: LogodanTalep, izYaz: FiyatIziYazici,
+): Promise<{ id: string; no: string; kalemSayisi: number; sayiId: number }> {
   if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
   if (g.kalemler.length === 0) throw gecersiz('Logo fişinde alınacak satır yok.');
   const nolar = [...new Set(g.kalemler.map((x) => x.malzemeNo))];
@@ -4056,7 +4060,7 @@ export async function logodanTalepAc(db: Db, k: Kullanici, g: LogodanTalep, izYa
     const kopya = kartKopyasi(kartlar.get(x.malzemeNo)!);
     return { id: randomUUID(), katalogId: baglar.get(x.malzemeNo)!, ad: kopya.ad, ozellik: '', miktar: sade(x.miktar), birim: kopya.birim, kategori: kopya.kategori };
   });
-  const notlar = `Logo'dan alındı: talep fişi ${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}.`;
+  const notlar = `Logo'dan alındı: talep fişi ${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}${g.kaynak === undefined ? '' : ` (${g.kaynak})`}.`;
   const t: TalepYazimi = {
     id: randomUUID(), baslik: `Logo talebi ${g.logoNo}`.slice(0, 160), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: null,
     notlar, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null,
@@ -4068,7 +4072,7 @@ export async function logodanTalepAc(db: Db, k: Kullanici, g: LogodanTalep, izYa
   if (!bagli) throw cakisma(LOGODAN_TALEP_ILETILERI.alinmis);
   for (const [i, x] of g.kalemler.entries()) await s.talepKalemiLogodanRefYaz(db, t.id, kalemler[i]!.id, String(x.logoSatirRef));
   await s.hareketEkle(db, t.id, randomUUID(), notlar, k.id);
-  return { id: t.id, no: acilan.no, kalemSayisi: kalemler.length };
+  return { id: t.id, no: acilan.no, kalemSayisi: kalemler.length, sayiId: (await s.talepSayiKimligi(db, t.id))! };
 }
 export const LOGODAN_TALEP_ILETILERI = { alinmis: 'Bu Logo talep fişi CORE\'a daha önce alınmış.' } as const;
 

@@ -129,6 +129,9 @@ export const siparisNumarasiCoredaMi = (db: Db, nolar: readonly string[]): Promi
 export const siparisVeGrupFirmalari = (db: Db, siparisIdleri: readonly number[], grupSayiIdleri: readonly number[]): Promise<number[]> =>
   sorgu.siparisVeGrupFirmalari(db, siparisIdleri, grupSayiIdleri);
 export const siparissizAcikTalepKalemleri = (db: Db, malzemeNolari: readonly number[]) => sorgu.siparissizAcikTalepKalemleri(db, malzemeNolari);
+// 4419 S3: Logo talep fişinin numarası CORE talep numarasıysa otomatik alma bekler.
+export const talepNumarasiCoredaMi = (db: Db, nolar: readonly string[]): Promise<boolean> =>
+  sorgu.talepNumarasiCoredaMi(db, [...new Set(nolar.map((n) => n.trim().toUpperCase()).filter((n) => n !== ''))]);
 export type { IdaridenTalep } from './servis.ts';
 
 // Plan: fason süresi tahmini (sorgularla aynı sırada, takvim günü); veri yoksa null. Yetki denetlemez, yalnız okur.

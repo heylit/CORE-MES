@@ -745,9 +745,9 @@ export async function talepKalemiLogodanRefYaz(db: Db, talepId: string, kalemId:
     [talepId, kalemId, ref])) !== null;
 }
 // 4268: Logo kaydına bağlı CORE talebi (Logo'dan alınmış ya da CORE'dan gönderilmiş).
-export function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly string[]): Promise<{ kayitNo: string; talepId: string; no: string }[]> {
+export function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly string[]): Promise<{ kayitNo: string; talepId: string; sayiId: number; no: string }[]> {
   return db.sorgu(
-    'SELECT logo_kayit_no AS "kayitNo", id AS "talepId", no FROM satin_alma_talep WHERE logo_kayit_no = ANY($1::text[])',
+    'SELECT logo_kayit_no AS "kayitNo", id AS "talepId", sayi_id AS "sayiId", no FROM satin_alma_talep WHERE logo_kayit_no = ANY($1::text[])',
     [[...kayitNolari]],
   );
 }
@@ -3105,4 +3105,14 @@ export async function siparisiLogodanIsaretle(
 export async function talebiLogodanSipariseGecir(db: Db, talepId: string): Promise<void> {
   await db.sorgu(`UPDATE satin_alma_talep SET durum = 'siparis_verildi', durum_zamani = now(), surum = surum + 1, guncelleme = now()
     WHERE id = $1 AND durum = 'taslak'`, [talepId]);
+}
+
+// 4419 S3: Logo talep fişinin numarası CORE'un bir talep numarasıysa (CORE'un gönderdiği ama bağlanmamış fiş olabilir) alınmaz.
+export async function talepNumarasiCoredaMi(db: Db, nolar: readonly string[]): Promise<boolean> {
+  if (nolar.length === 0) return false;
+  return (await db.tek('SELECT 1 FROM satin_alma_talep WHERE upper(btrim(no)) = ANY($1::text[]) LIMIT 1', [[...nolar]])) !== null;
+}
+// 4419 S3: Logo senkronu şeridi talebe sayı kimliğiyle bağlanır (logo_ayna.core_id tam sayı).
+export async function talepSayiKimligi(db: Db, talepId: string): Promise<number | null> {
+  return (await db.tek<{ sayi: number }>('SELECT sayi_id AS sayi FROM satin_alma_talep WHERE id = $1', [talepId]))?.sayi ?? null;
 }

@@ -17,7 +17,7 @@ export const OTOMATIK_ALMA_AYARI: Readonly<Record<LogoOtomatikAlmaTuru, AyarAnah
   'satis-siparisi': 'logo.satis-siparisi-otomatik-alma',
   'satis-teklifi': 'logo.satis-teklifi-otomatik-alma',
   'satin-alma-siparisi': 'logo.satin-alma-siparisi-otomatik-alma',
-  'satin-alma-talebi': null,
+  'satin-alma-talebi': 'logo.satin-alma-talebi-otomatik-alma',
 };
 
 export type OtomatikAlmaDurumu = 'calisiyor' | 'kapali' | 'durdu' | 'yardimci-eski';

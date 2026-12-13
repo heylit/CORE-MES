@@ -12,7 +12,7 @@ import './otomatik-alma.css';
 // 4419 Madde 3 a: satın alma siparişi Logo'da verilmiştir, CORE'da onaysız sipariş olarak açılır.
 const ACILIS: Partial<Record<LogoOtomatikAlmaTuru, string>> = {
   'satis-siparisi': 'taslak açılır', 'satis-teklifi': 'Logo fiyatlarıyla verilmiş teklif açılır',
-  'satin-alma-siparisi': 'onaysız sipariş olarak açılır (Logo\'da verildi)',
+  'satin-alma-siparisi': 'onaysız sipariş olarak açılır (Logo\'da verildi)', 'satin-alma-talebi': 'taslak talep açılır',
 };
 const ONERI: Partial<Record<LogoOtomatikAlmaTuru, string>> = {
   'satis-siparisi': 'Logo\'da öneri durumundaki sipariş sevk edilebilir yapılınca gelir.',
@@ -32,13 +32,16 @@ export function OtomatikAlmaSeridi({ tur }: { tur: LogoOtomatikAlmaTuru }) {
   if (d.durum === 'durdu') {
     return <Bant ton="hata" baslik="Logo senkronu durdu">{d.durduNedeni ?? 'Neden bilinmiyor.'}</Bant>;
   }
+  const firma = ad.firma;
   const sutunlar: Sutun<LogoAynaSatiri>[] = [
     { anahtar: 'no', baslik: 'Logo no', mono: true, kirilmaz: true, hucre: (a) => a.logoNo },
     { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, hucre: (a) => tarihMetni(a.tarih) },
-    { anahtar: 'firma', baslik: ad.firma, kirilmaz: true, hucre: (a) => (
-      <span className="tc-oa-firma">{a.firmaAdi ?? 'CORE\'da yok'}<small className="tc-oa-soluk">{a.cariKodu ?? '—'}</small></span>
-    ) },
-    { anahtar: 'net', baslik: 'Net', hizala: 'sag', mono: true, kirilmaz: true, hucre: (a) => aynaParaMetni(a.net, a.paraBirimi) },
+    ...(firma === null ? [] : [
+      { anahtar: 'firma', baslik: firma, kirilmaz: true, hucre: (a: LogoAynaSatiri) => (
+        <span className="tc-oa-firma">{a.firmaAdi ?? 'CORE\'da yok'}<small className="tc-oa-soluk">{a.cariKodu ?? '—'}</small></span>
+      ) },
+      { anahtar: 'net', baslik: 'Net', hizala: 'sag' as const, mono: true, kirilmaz: true, hucre: (a: LogoAynaSatiri) => aynaParaMetni(a.net, a.paraBirimi) },
+    ]),
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: (a) => <Rozet ton={AYNA_DURUMU[a.durum].ton}>{AYNA_DURUMU[a.durum].metin}</Rozet> },
     { anahtar: 'neden', baslik: 'Neden', hucre: (a) => <ul className="tc-oa-nedenler">{a.nedenler.map((n) => <li key={n}>{n}</li>)}</ul> },
     { anahtar: 'son', baslik: 'Son deneme', kirilmaz: true, hucre: (a) => saatMetni(a.sonDeneme) },
@@ -53,9 +56,9 @@ export function OtomatikAlmaSeridi({ tur }: { tur: LogoOtomatikAlmaTuru }) {
         <p className="tc-oa-soluk tc-oa-son">
           {d.acanKisi !== null && `${d.acanKisi} adına ${ACILIS[tur] ?? 'açılır'}. `}
           {d.sonAlinanlar.length > 0 && <>Son alınanlar: {d.sonAlinanlar.map((a, i) => (
-            <span key={a.coreId}>{i > 0 && ', '}<Link to={`${ad.yol}${String(a.coreId)}`}>{a.coreNo}</Link></span>
+            <span key={a.coreId}>{i > 0 && ', '}<Link to={ad.baglanti?.(a) ?? `${ad.yol}${String(a.coreId)}`}>{a.coreNo}</Link></span>
           ))}. </>}
-          {n > 0 && `Eksik giderilince (firma ya da kart CORE'a alınınca) sonraki turda kendiliğinden alınır. ${ONERI[tur] ?? ''}`}
+          {n > 0 && `Eksik giderilince (${firma === null ? 'kart' : 'firma ya da kart'} CORE'a alınınca) sonraki turda kendiliğinden alınır. ${ONERI[tur] ?? ''}`}
         </p>
         {n > 0 && <Tablo etiket={`Logo'dan alınamayan ${ad.cogul}ler`} sutunlar={sutunlar} satirlar={d.alinamayanlar} satirAnahtari={(a) => a.logoKayitNo} />}
       </AcilirBolum>

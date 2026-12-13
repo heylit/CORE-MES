@@ -1631,6 +1631,9 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
   // 4419 S1: satın alma siparişi otomatik alma (senkron türü).
   { anahtar: 'satin-alma-siparisi-otomatik-alma', yon: 'logo-tmi', baslik: 'Satın alma siparişi otomatik alma', kaynak: 'bagli', ayarlar: ['logo.satin-alma-siparisi-otomatik-alma'], belgeTurleri: [],
     aciklama: 'Logo\'da açılan ve sevk edilebilir yapılan satın alma siparişleri beş dakikada bir okunur (PurchaseOrder/list), tedarikçi, kart ve satır termini eşleşen CORE\'a onaysız sipariş olarak açılır; eşleşmeyen Siparişler\'de "Logo\'dan alınamayanlar"da nedeniyle bekler. Logo\'ya yazılmaz.' },
+  // 4419 S3: satın alma talebi otomatik alma (senkron türü).
+  { anahtar: 'satin-alma-talebi-otomatik-alma', yon: 'logo-tmi', baslik: 'Satın alma talebi otomatik alma', kaynak: 'bagli', ayarlar: ['logo.satin-alma-talebi-otomatik-alma'], belgeTurleri: [],
+    aciklama: 'Logo\'da açılan talep fişleri beş dakikada bir okunur (DemandFiche/list), kartları eşleşen CORE\'a taslak talep olarak açılır; eşleşmeyen Talepler\'de "Logo\'dan alınamayanlar"da nedeniyle bekler. Logo\'ya yazılmaz.' },
   { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'bagli', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir. Sonucu bilinmeyen talep gönderiminden sonra talep Logo\'da aranır: aynı içerikteyse kaydı bağlanır, yoksa bir kez yeniden gönderilir; içeriği farklıysa ya da aranamazsa bağlanmaz, gönderilmez. Logo\'ya yazmaz.' },
   { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'baglanmadi', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
