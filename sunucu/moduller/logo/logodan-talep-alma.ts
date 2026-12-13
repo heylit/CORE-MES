@@ -23,7 +23,8 @@ async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, ref: number): Prom
   return { tur: 'tamam', icerik: r.belge };
 }
 
-async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[]): Promise<TalepAlmaBaglami[]> {
+// 4419 S3: otomatik alma (tür kaydı) aynı bağlamı kullanır.
+export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[]): Promise<TalepAlmaBaglami[]> {
   const kartHaritasi = await kartlar(db, fisler.flatMap((x) => x.satirlar.flatMap((r) => (r.kod === null ? [] : [r.kod]))));
   const kartReddi = await logoTalepKartReddleri(db, [...kartHaritasi.values()].map((k) => k.no));
   const core = await logoKaydinaBagliTalepler(db, fisler.map((x) => x.logoKayitNo));

@@ -16,8 +16,8 @@ export const DENEME_SURESI_GUN = 30;
 export const OTOMATIK_ALMA_AYARI: Readonly<Record<LogoOtomatikAlmaTuru, AyarAnahtari | null>> = {
   'satis-siparisi': 'logo.satis-siparisi-otomatik-alma',
   'satis-teklifi': 'logo.satis-teklifi-otomatik-alma',
-  'satin-alma-siparisi': null,
-  'satin-alma-talebi': null,
+  'satin-alma-siparisi': 'logo.satin-alma-siparisi-otomatik-alma',
+  'satin-alma-talebi': 'logo.satin-alma-talebi-otomatik-alma',
 };
 
 export type OtomatikAlmaDurumu = 'calisiyor' | 'kapali' | 'durdu' | 'yardimci-eski';

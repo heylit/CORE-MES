@@ -16,11 +16,19 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
   hata: { ton: 'hata', metin: 'Alınamadı' },
 };
 
-export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, { cogul: string; firma: string; yol: string; belge: string }>> = {
+// baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
+export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, {
+  cogul: string; firma: string | null; yol: string; belge: string; baglanti?: (a: { coreId: number; coreNo: string }) => string;
+}>> = {
   'satis-siparisi': { cogul: 'sipariş', firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi' },
   'satis-teklifi': { cogul: 'teklif', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif' },
-  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler/', belge: 'satın alma siparişi' },
-  'satin-alma-talebi': { cogul: 'talep', firma: 'Tedarikçi', yol: '/satin-alma/talepler/', belge: 'talep' },
+  // Satın alma siparişinin ayrıntısı talebindedir; liste ?siparis= ile o siparişin talebini açar.
+  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi' },
+  // Talep istemcide yalnız uzun kimlik ve numarasıyla bilinir; liste ?talepNo= ile o talebi açar.
+  'satin-alma-talebi': {
+    cogul: 'talep', firma: null, yol: '/satin-alma/talepler', belge: 'talep',
+    baglanti: (a) => `/satin-alma/talepler?talepNo=${encodeURIComponent(a.coreNo)}`,
+  },
 };
 
 // Ayna satırları ve şerit aynı sorgudan (tek istek); liste satırlarını buradan alır.
@@ -77,8 +85,8 @@ export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAy
       <dl className="tc-ayna-kunye">
         <div><dt>Logo no</dt><dd>{a.logoNo}</dd></div>
         <div><dt>Tarih</dt><dd>{tarihMetni(a.tarih)}</dd></div>
-        <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>
-        <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>
+        {t.firma !== null && <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>}
+        {t.firma !== null && <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>}
       </dl>
       {a.satirlar.length > 0 && (
         <table className="tc-ayna-satirlar">

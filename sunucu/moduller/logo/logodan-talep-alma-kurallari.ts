@@ -1,5 +1,5 @@
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
-import type { LogodanTalepKaydi } from '#paylasilan/sozlesme/logo.ts';
+import type { LOGODAN_TALEP_SATIR_DURUMLARI, LogodanTalepKaydi } from '#paylasilan/sozlesme/logo.ts';
 import type { AlmaKarti } from './logodan-alma-kurallari.ts';
 
 // 4268 (saf): Logo talep fişinin CORE satın alma talebine alınabilirliği. Kalem = CORE kartının Logo kodu (eşlemesi yoksa aynı stok kodu,
@@ -76,4 +76,22 @@ export function logodanTalepDegerlendir(f: LogoBelgeIcerigi, b: TalepAlmaBaglami
     eksikler, bilgiler, satirlar,
   };
   return { kayit, kalemler: durum === 'alinabilir' ? kalemler : null, projeId: durum === 'alinabilir' ? (b.proje?.id ?? null) : null };
+}
+
+// 4419 S3 (SENKRON): Logo talep fişinin otomatik alınması. Talepte cari yoktur: çift sayım şüphesi (kesin cevaplar 2) fiş numarasının CORE
+// talep numarası olması ya da sonucu bilinmeyen herhangi bir CORE talep gönderimidir.
+const TALEP_KALEM_EKSIGI: Readonly<Record<(typeof LOGODAN_TALEP_SATIR_DURUMLARI)[number], string | null>> = {
+  eslesti: null, karsilandi: 'Karşılanmış', kodsuz: 'Kodsuz', 'kart-yok': 'CORE\'da yok', 'kart-uygun-degil': 'Talebe uygun değil', 'birim-farkli': 'Birim farklı',
+};
+export const SATIN_ALMA_TALEBI_ILETILERI = {
+  logodaYok: 'Logo\'da bu kayıtla talep fişi bulunamadı.',
+  icerikYok: 'Logo içeriği aynada eksik; sonraki turda yeniden okunur.',
+  yetkisiz: 'Anahtarı açan kişinin satın alma yazma yetkisi yok; anahtarı yetkili biri yeniden açmalı.',
+  numaraCoreda: 'Bu numara CORE\'da bir talebin numarası: CORE\'un gönderdiği ama bağlanmamış fiş olabilir. Logo gönderimi sayfasında elle bağlayın.',
+  bilinmeyenGonderim: 'Sonucu bilinmeyen bir CORE talep gönderimi var; çift sayılmasın diye gönderimin sonucu bekleniyor.',
+  kalemEksigi: (d: (typeof LOGODAN_TALEP_SATIR_DURUMLARI)[number] | undefined): string | null => (d === undefined ? null : TALEP_KALEM_EKSIGI[d]),
+} as const;
+export function talepBekler(d: { numaraCoreda: boolean; bilinmeyenGonderimVar: boolean }): string[] {
+  const I = SATIN_ALMA_TALEBI_ILETILERI;
+  return [...(d.numaraCoreda ? [I.numaraCoreda] : []), ...(d.bilinmeyenGonderimVar ? [I.bilinmeyenGonderim] : [])];
 }

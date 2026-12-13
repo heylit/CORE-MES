@@ -49,7 +49,10 @@ describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
   it('tek düğme: başlıkta yalnız "Logo\'da ara"; alabilene pencerede alma araması, okuyana belge araması', async () => {
     const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu'
       ? { acik: true, neden: null }
-      : yol.startsWith('/logo/talep-alma') ? ARAMA : { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }) as never);
+      : yol.startsWith('/logo/talep-alma') ? ARAMA
+        // 4419 S3: Talepler başındaki Logo senkronu şeridi kendi ucunu sorar.
+        : yol.startsWith('/logo/ayna') ? { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] }
+          : { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }) as never);
     const pencereAra = async () => {
       fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
       const p = await screen.findByRole('dialog');
