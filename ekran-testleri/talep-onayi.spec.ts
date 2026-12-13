@@ -32,7 +32,8 @@ async function onaylardaAc(page: Page, git: (yol: string) => Promise<void>, t: T
   const satir = page.getByRole('row').filter({ hasText: 'ORN-ST-2026-4420' });
   await expect(satir).toBeVisible({ timeout: 20_000 });
   await expect(satir).toContainText('Talep onayı');
-  await satir.click();
+  // 4436: satırda Onayla/Reddet de var; ayrıntı talep numarasına tıklanınca açılır.
+  await satir.getByText('ORN-ST-2026-4420').click();
 }
 
 test.describe('4420 Talep onayı', () => {

@@ -8,9 +8,13 @@ import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import type { Approval, PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
+import { setOnaylayabilir } from '../merkez/roles.ts';
 import { S, bump } from '../merkez/store.ts';
 import { rotalar } from '../rotalar.tsx';
 import { TumOnaylar } from './TumOnaylar.tsx';
+
+const satirKarari = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('./satir-karari.ts', async (asil) => ({ ...(await asil<object>()), satirKarari }));
 
 // Kişiler uydurmadır. Zamanlar bugüne göredir (varsayılan aralık son 30 gün); gerçek saate sabit tarih yazılmaz.
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
@@ -41,8 +45,8 @@ function Adres() {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
-describe('4421 a: Onaylar sayfası sekmeleri', () => {
-  it('Bekleyenler, Tüm onaylar ve Vekaletler; Tüm onaylar sekmesinde adres korunur ve boş durum yazısı çıkar', async () => {
+describe('4436 a: Onaylar sayfası sekmeleri', () => {
+  it('Onaylar ve Vekaletler; eski Tüm onaylar adresi Onaylar sekmesini açar, adres korunur ve boş durum yazısı çıkar', async () => {
     vi.stubGlobal('fetch', vi.fn(async (a: string) => {
       const yol = String(a).replace('/api', '');
       if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] } });
@@ -60,15 +64,17 @@ describe('4421 a: Onaylar sayfası sekmeleri', () => {
         </MemoryRouter>
       </BildirimSaglayici></QueryClientProvider>,
     );
-    await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Bekleyenler', 'Tüm onaylar', 'Vekaletler']));
-    await waitFor(() => expect(screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('Tüm onaylar'));
+    await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Onaylar', 'Vekaletler']));
+    await waitFor(() => expect(screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('Onaylar'));
     await waitFor(() => expect(screen.getByText('Bu süzgeçle onay yok.')).toBeTruthy());
     expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?bolum=tum');
   });
 });
 
-describe('4421: Tüm onaylar tablosu', () => {
+describe('4421, 4436: Onaylar tablosu', () => {
   beforeEach(() => {
+    satirKarari.mockClear();
+    setOnaylayabilir(true);
     S.requests = Object.fromEntries([
       talep('a', 'ordered', [onay('o1', 2, { name: 'Deneme Vekil', by: '8', vekaleten: 'Deneme Müdür' })]),
       talep('b', 'eval', [onay('o2', 1, { decision: 'rejected', note: 'vade kısa' })]),
@@ -87,7 +93,7 @@ describe('4421: Tüm onaylar tablosu', () => {
       </MemoryRouter>,
     );
   });
-  const tablo = () => within(screen.getByRole('table', { name: 'Tüm onaylar' }));
+  const tablo = () => within(screen.getByRole('table', { name: 'Onaylar' }));
   const nolar = () => tablo().queryAllByText(/^T-/).map((e) => e.textContent);
 
   it('bekleyen önce, kararlar yeniden eskiye; aralık dışı (60 gün önce) karar varsayılan aralıkta yok; vekaletli karar eki', () => {
@@ -106,5 +112,44 @@ describe('4421: Tüm onaylar tablosu', () => {
   it('satır talebi Onaylar sayfasında açar', () => {
     fireEvent.click(tablo().getByText('T-a'));
     expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?talep=a');
+  });
+
+  it('4436: Onayla ve Reddet yalnız bekleyen satırda; satır tıklaması tetiklenmez', () => {
+    expect(tablo().getAllByRole('button', { name: /^Onayla: / }).map((d) => d.getAttribute('aria-label'))).toEqual(['Onayla: T-c']);
+    expect(tablo().getAllByRole('button', { name: /^Reddet: / })).toHaveLength(1);
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?bolum=tum');
+  });
+
+  it('4436: Onayla penceresi özeti gösterir, not isteğe bağlı; Vazgeç karar göndermez', async () => {
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
+    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: onayla' }));
+    expect(pencere.getByText('T-c')).toBeTruthy();
+    expect(pencere.getByText(/Deneme Tedarikçi, 1 teklif/)).toBeTruthy();
+    fireEvent.click(pencere.getByRole('button', { name: 'Vazgeç' }));
+    expect(satirKarari).not.toHaveBeenCalled();
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(satirKarari).toHaveBeenCalledTimes(1));
+    expect(satirKarari.mock.calls[0]).toEqual([expect.objectContaining({ anahtar: 'k:c', tur: 'karar' }), 'onay', '']);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('4436: Reddet notsuz gitmez (alan hatası), notla gider', async () => {
+    fireEvent.click(tablo().getByRole('button', { name: 'Reddet: T-c' }));
+    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: reddet' }));
+    fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
+    expect(pencere.getByText('Ret nedeni zorunlu.')).toBeTruthy();
+    expect(satirKarari).not.toHaveBeenCalled();
+    fireEvent.change(pencere.getByLabelText(/Ret nedeni/), { target: { value: '  vade kısa  ' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
+    await waitFor(() => expect(satirKarari).toHaveBeenCalledWith(expect.objectContaining({ anahtar: 'k:c' }), 'ret', 'vade kısa'));
+  });
+
+  it('4436: onay işlemi olmayana düğme çizilmez', () => {
+    cleanup();
+    setOnaylayabilir(false);
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(within(screen.getByRole('table', { name: 'Onaylar' })).queryAllByRole('button', { name: /^(Onayla|Reddet): / })).toHaveLength(0);
   });
 });
