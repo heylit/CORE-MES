@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
@@ -91,8 +92,8 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
   expect(ag.yazmalar).toEqual([]);
 });
 
-// Teklif formu basımda boş çıkmasın: başka modülün basım kuralı (body * gizli) basım kopyasını görünmez yapıyordu.
-test('Teklif formu basımda görünür: Yazdır / PDF kopyası kâğıda çıkar', async ({ page, ac }) => {
+// 4457: teklif verilince form penceresi açılır; ön izleme PDF'in sayfa resmidir, "PDF indir" aynı PDF'i indirir.
+test('Teklif formu PDF olarak iner: ön izleme görünür, dosya teklif ve sürüm adıyla', async ({ page, ac }) => {
   const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
     .firmalar.find((f) => f.tur !== 'tedarikci');
   test.skip(firma === undefined, 'örnek veride müşteri firması yok');
@@ -101,24 +102,25 @@ test('Teklif formu basımda görünür: Yazdır / PDF kopyası kâğıda çıkar
     headers: { 'istek-kimligi': randomUUID() }, data: { firmaId: firma?.id, baslik: 'Ekran testi teklifi', satirlar: [{ malzemeNo: null, tanim, miktar: '40' }] },
   });
   expect(c.status(), await c.text()).toBe(200);
-  const t = await c.json() as { id: number };
+  const t = await c.json() as { id: number; no: string };
   await ac(`/siparisler/teklifler/${String(t.id)}/teklif-ver`);
   await page.getByLabel(new RegExp(`^${tanim} birim fiyat`)).fill('11');
   await page.getByLabel('Teslim süresi (gün)').fill('14');
   await page.getByRole('button', { name: 'Teklifi ver' }).click();
-  await expect(page.getByRole('button', { name: 'Yazdır / PDF' })).toBeEnabled();
-  await page.emulateMedia({ media: 'print' });
-  const baski = page.locator('.tc-tf-baski .tc-tf-kagit');
-  await expect(baski).toBeVisible();
-  await expect(baski.getByText(tanim)).toBeVisible();
+  await expect(page.getByRole('document', { name: `Teklif ${t.no} formunun ön izlemesi` }).getByRole('img').first()).toBeVisible({ timeout: 15_000 });
+  const indirme = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'PDF indir' }).click();
+  const d = await indirme;
+  expect(d.suggestedFilename()).toBe(`${t.no}-S1.pdf`);
+  expect(readFileSync(await d.path()).subarray(0, 5).toString()).toBe('%PDF-');
 });
 
-// 4026: basım teklif formunun PDF'ini teklifin klasörüne (RFQ'suz teklifte müşteri klasörüne) kişinin kendi Ortak Dosyalar hakkıyla ekler.
+// 4026: PDF indirmek teklif formunun PDF'ini teklifin klasörüne (RFQ'suz teklifte müşteri klasörüne) kişinin kendi Ortak Dosyalar hakkıyla ekler.
 // Klasörün açık olup olmadığı ve kişinin hakkı örnek veriye bağlıdır; beklenen sonuç aynı kişinin API'sinden okunur, ekran onu söylemelidir.
 for (const kullanim of [{ hesap: 'ornek.yonetici' }, { hesap: 'ornek.satis' }] as const) {
   test.describe(`4026 teklif formu PDF'i Ortak Dosyalar'a · ${kullanim.hesap}`, () => {
     test.use(kullanim);
-    test('basınca PDF müşteri klasörüne eklenir ya da nedeni yazılır', async ({ page, ac, ag }, bilgi) => {
+    test('PDF indirince müşteri klasörüne eklenir ya da nedeni yazılır', async ({ page, ac, ag }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'yükleme genişliğe bağlı değil');
       const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar?: { id: number; tur: string }[] })
         .firmalar?.find((f) => f.tur !== 'tedarikci');
@@ -134,9 +136,8 @@ for (const kullanim of [{ hesap: 'ornek.yonetici' }, { hesap: 'ornek.satis' }] a
       await page.getByLabel(new RegExp(`^${tanim} birim fiyat`)).fill('11');
       await page.getByLabel('Teslim süresi (gün)').fill('14');
       await page.getByRole('button', { name: 'Teklifi ver' }).click();
-      await page.evaluate(() => { window.print = () => undefined; });
-      await expect(page.getByRole('button', { name: 'Yazdır / PDF' })).toBeEnabled();
-      await page.getByRole('button', { name: 'Yazdır / PDF' }).click();
+      await expect(page.getByRole('button', { name: 'PDF indir' })).toBeEnabled({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'PDF indir' }).click();
       const bildirim = page.getByText(/PDF('i)? .*(eklendi|eklenmedi)\.$/);
       await expect(bildirim).toBeVisible({ timeout: 15000 });
       const klasor = await page.request.get(`${ADRES}/api/ortak-dosyalar/kayit/firma/${String(firma?.id)}`);

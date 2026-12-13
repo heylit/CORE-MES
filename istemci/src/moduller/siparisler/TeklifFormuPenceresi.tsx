@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   TeklifAyrintiCevabi, TeklifFormuCevabi, TeklifFormuIcerigi, TeklifFormuMetni, TeklifFormuVerisiCevabi, TeklifSurumuCevabi,
@@ -12,9 +11,9 @@ import { AlanPaneli } from './AlanPaneli.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { formPdfIletisi, kayitKlasorunePdfYukle } from './form-pdf-kaydet.ts';
 import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
-import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
-import { FORM_SOZLERI, alanBasilir, alanEtiketi, kdvOraniOku, useKagitOlcegi } from './teklif-formu.ts';
-import { teklifDosyaAdi, teklifPdf } from './teklif-pdf.ts';
+import { FormOnizleme } from './FormOnizleme.tsx';
+import { FORM_SOZLERI, alanBasilir, alanEtiketi, kdvOraniOku, type FormVerisi } from './teklif-formu.ts';
+import { teklifDosyaAdi, teklifKagidi } from './teklif-pdf.ts';
 import { girilenFiyat, satisIskontolu } from './satis-birimi.ts';
 import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
@@ -32,8 +31,8 @@ const SEKMELER = [{ anahtar: 'duzen', baslik: 'Düzenle', simge: 'edit' }, { ana
 // 3461: KDV oranı sürümün oranıyla açılır (oransız eski sürümde 20); pencerede değiştirilen oran yalnız o basıma girer.
 // 3328: teklifi yazan, formun metnini (başlık, giriş, şartlar, imzalar, alt bilgi) yanındaki canlı kâğıtla bu teklif için değiştirir;
 // "Bu teklif için kaydet" metni teklife yazar, "Şablona dön" kaydı kaldırır. Kaydetmeden de basılır: basım ekrandaki metinle olur.
-// "Yazdır / PDF" tarayıcının basım penceresini açar; PDF orada "PDF olarak kaydet" ile alınır (yeni paket yok, Türkçe harf sorunsuz).
-// 4026: basımla birlikte aynı içerik ortak belge parçasıyla PDF olur ve teklifin RFQ klasörüne (RFQ'suz teklifte müşteri klasörüne) kişinin
+// 4457: ön izleme ve "PDF indir" aynı PDF'tir (referans form düzeni, satın alma formlarıyla aynı çizici); düzenleme alanları kapalı gelir,
+// "Formu düzenle" açar. 4026: indirilen PDF ve teklifin RFQ klasörüne (RFQ'suz teklifte müşteri klasörüne) kişinin
 // kendi Ortak Dosyalar hakkıyla eklenir; hakkı yoksa basım yine olur.
 export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler) {
   const ayar = useQuery({ queryKey: anahtarlar.teklifFormuAyari, queryFn: () => api.get<TeklifFormuCevabi>('/siparisler/teklif-formu'), enabled: acik });
@@ -63,6 +62,8 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
   const yazabilir = useYazabilir() && teklif.durum !== 'kabul' && teklif.durum !== 'red' && teklif.durum !== 'siparis';
   const [taslak, taslakYaz] = useState<TeklifFormuMetni | null>(null);
   const [gorunum, gorunumYaz] = useState<'duzen' | 'kagit'>('kagit');
+  const [duzenAcik, duzenAcikYaz] = useState(false);
+  const [indiriliyor, indiriliyorYaz] = useState(false);
   // 3794: dar ekranda küçülen kâğıt okunmazsa gerçek boyutta açılır, yana kaydırılır.
   const [buyuk, buyukYaz] = useState(false);
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
@@ -122,21 +123,22 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     };
   }, [veri.data, teklif, surum, ilgili]);
 
-  // PDF'in dosya adı belge başlığından gelir; basım bitince eski başlık döner.
-  useEffect(() => {
-    const eski = document.title;
-    const bitti = () => { document.title = eski; };
-    window.addEventListener('afterprint', bitti);
-    return () => { window.removeEventListener('afterprint', bitti); bitti(); };
-  }, []);
   // 4026 a: PDF fiyatlıdır; yalnız satış fiyatını gören yükler.
   const yetki = useYetki();
   const ortakDosyalarVar = yetki.var('sayfa.ortak-dosyalar') && yetki.var('siparisler.fiyat-oku');
-  const pdfKaydet = () => {
-    if (ayar.data === undefined || metin === null || formVerisi === null) return;
-    const girdi = { dil: metin.dil, icerik: metin.icerik, kurum: ayar.data.kurum, veri: formVerisi };
+  const kurum = ayar.data?.kurum;
+  const logoAdresi = logo.data?.logo ?? null;
+  // Kâğıt yalnız içeriği değişince yeniden kurulur (ön izleme her yeni kâğıtta yeniden çizer).
+  const kagit = useMemo(() => {
+    const dil = metin?.dil;
+    const icerik = metin?.icerik;
+    return dil === undefined || icerik === undefined || formVerisi === null || kurum === undefined ? null
+      : teklifKagidi({ dil, icerik, kurum, veri: formVerisi, logo: logoAdresi });
+  }, [metin?.dil, metin?.icerik, formVerisi, kurum, logoAdresi]);
+  const pdfKaydet = (pdf: Uint8Array) => {
+    if (formVerisi === null) return;
     const [tur, id, klasor] = teklif.rfqId === null ? ['firma', teklif.firmaId, 'müşteri'] as const : ['rfq', teklif.rfqId, 'RFQ'] as const;
-    kayitKlasorunePdfYukle(tur, id, teklifDosyaAdi(formVerisi), () => teklifPdf(girdi), ortakDosyalarVar).then(
+    kayitKlasorunePdfYukle(tur, id, teklifDosyaAdi(formVerisi), () => Promise.resolve(pdf), ortakDosyalarVar).then(
       (s) => {
         if (s === 'kaydedildi' && teklif.rfqId !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.rfqBelgeleri(teklif.rfqId) });
         const { ton, metin: ileti } = formPdfIletisi('Teklif formunun', klasor, s);
@@ -145,17 +147,22 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
       (h: unknown) => { bildir('hata', `Teklif formunun PDF'i Ortak Dosyalar'a eklenemedi: ${hataIletisi(h, 'bilinmeyen hata')}`); },
     );
   };
-  const yazdir = () => {
-    document.title = `${teklif.no}-S${String(surum.surumNo)}`;
-    window.print();
-    pdfKaydet();
+  const indir = async () => {
+    if (kagit === null) return;
+    indiriliyorYaz(true);
+    try {
+      const { formPdf, pdfIndir } = await import('../../ortak/pdf/index.ts');
+      const pdf = await formPdf(kagit);
+      pdfIndir(pdf, `${teklif.no}-S${String(surum.surumNo)}.pdf`);
+      pdfKaydet(pdf);
+    } catch (h) {
+      bildir('hata', `Teklif formunun PDF'i üretilemedi: ${hataIletisi(h, 'bilinmeyen hata')}`);
+    } finally {
+      indiriliyorYaz(false);
+    }
   };
 
-  const hazir = metin !== null && formVerisi !== null && ayar.data !== undefined;
-  const kagitOzellikleri = hazir ? { dil: metin.dil, icerik: metin.icerik, kurum: ayar.data.kurum, logo: logo.data?.logo ?? null, veri: formVerisi } : null;
-  const kutu = useRef<HTMLDivElement>(null);
-  const kagit = useRef<HTMLElement>(null);
-  useKagitOlcegi(kutu, kagit, acik && kagitOzellikleri !== null);
+  const hazir = kagit !== null;
 
   return (
     <Pencere
@@ -173,7 +180,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
               Bu teklif için kaydet
             </Dugme>
           )}
-          <Dugme tur={yazabilir && kaydedilmedi ? 'ikincil' : 'birincil'} simge="printer" onClick={yazdir} disabled={!hazir || veri.isFetching || kdvOrani === null}>Yazdır / PDF</Dugme>
+          <Dugme tur={yazabilir && kaydedilmedi ? 'ikincil' : 'birincil'} simge="download" onClick={() => { void indir(); }} yukleniyor={indiriliyor} disabled={!hazir || veri.isFetching || kdvOrani === null}>PDF indir</Dugme>
         </>
       )}
     >
@@ -202,10 +209,10 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
         )}
         {ayar.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(ayar.error, 'Form şablonları alınamadı')} yenile={() => { void ayar.refetch(); }} />}
         {veri.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(veri.error, 'Form verisi alınamadı')} yenile={() => { void veri.refetch(); }} />}
-        {!ayar.isError && !veri.isError && kagitOzellikleri === null && <DurumKutusu durum="yukleniyor" />}
-        {kagitOzellikleri !== null && metin !== null && (
-          <div className={yazabilir ? 'tc-tf-duzen tc-tf-pencere-duzen' : undefined} data-gorunum={gorunum}>
-            {yazabilir && (
+        {!ayar.isError && !veri.isError && kagit === null && <DurumKutusu durum="yukleniyor" />}
+        {kagit !== null && metin !== null && (
+          <div className={yazabilir && duzenAcik ? 'tc-tf-duzen tc-tf-pencere-duzen' : undefined} data-gorunum={gorunum}>
+            {yazabilir && duzenAcik && (
               <>
                 <div className="tc-tf-pencere-sekme"><Sekmeler etiket="Form görünümü" sekmeler={SEKMELER} secili={gorunum} sec={gorunumYaz} /></div>
                 <div className="tc-tf-sutun tc-tf-pencere-alanlar">
@@ -232,12 +239,19 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
               </>
             )}
             <div className="tc-tf-onizleme tc-tf-sutun">
-              <div className="tc-tf-buyut"><Dugme simge={buyuk ? 'fit' : 'zin'} aria-pressed={buyuk} onClick={() => buyukYaz((b) => !b)}>{buyuk ? 'Sığdır' : 'Büyüt'}</Dugme></div>
-              <div ref={kutu} className="tc-tf-kutu-olcek" data-buyuk={buyuk || undefined}>
-                <TeklifFormuKagidi ref={kagit} {...kagitOzellikleri} />
+              <div className="tc-tf-buyut">
+                {yazabilir && (
+                  <Dugme simge="edit" aria-expanded={duzenAcik} onClick={() => { duzenAcikYaz((d) => !d); gorunumYaz(duzenAcik ? 'kagit' : 'duzen'); }}>
+                    {duzenAcik ? 'Düzenlemeyi kapat' : 'Formu düzenle'}
+                  </Dugme>
+                )}
+                <Dugme simge={buyuk ? 'fit' : 'zin'} aria-pressed={buyuk} onClick={() => buyukYaz((b) => !b)}>{buyuk ? 'Sığdır' : 'Büyüt'}</Dugme>
+              </div>
+              <div className="tc-tf-kutu-olcek" data-buyuk={buyuk || undefined}>
+                <FormOnizleme kagit={kagit} etiket={`Teklif ${teklif.no} formunun ön izlemesi`} />
               </div>
               {gizliAna.length > 0 && <p className="tc-tf-sessiz-not" role="status">{`Gizli: ${gizliAna.join(', ')}. Form müşteriye bu hâliyle gider.`}</p>}
-              <p className="tc-tf-ipucu">{`PDF için basım penceresinde hedef olarak “PDF olarak kaydet” seçilir.${ortakDosyalarVar ? ' Basınca formun PDF’i, hakkınız varsa Ortak Dosyalar’da Fiyatlı formlar’a da eklenir.' : ''}`}</p>
+              <p className="tc-tf-ipucu">{`Ön izleme indirilecek PDF’in kendisidir.${ortakDosyalarVar ? ' İndirince PDF, hakkınız varsa Ortak Dosyalar’da Fiyatlı formlar’a da eklenir.' : ''}`}</p>
             </div>
           </div>
         )}
@@ -263,7 +277,6 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
       >
         <p>Bu teklife özel metin, alan etiketleri, gizlenen ve kaldırılan alanlar silinir; form seçili şablonla basılır.</p>
       </OnayPenceresi>
-      {acik && kagitOzellikleri !== null && createPortal(<div className="tc-tf-baski"><TeklifFormuKagidi {...kagitOzellikleri} /></div>, document.body)}
     </Pencere>
   );
 }
