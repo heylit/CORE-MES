@@ -7,6 +7,8 @@ const T = { id: 't1', name: 'ORN- Tedarikçi A', contact: 'ORN- Yetkili' } as un
 const ICERIK = { baslik: 'TEKLİF İSTEME FORMU', giris: 'Sayın {YETKILI},\nTalep {TALEP_NO} için teklifinizi rica ederiz.', istenenler: ['Birim fiyat', 'Termin'],
   kapanis: 'İhtiyaç {IHTIYAC}.\nSon tarih {SON_TARIH}.\nSaygılarımızla,', imza1: 'Satın alma', imza2: '', alt: '' };
 const KURUM = { unvan: 'ORN- Atölye', adres: 'ORN- adres', telefon: '', eposta: '', vergi: '' };
+const kutu = (d: HTMLElement, baslik: string): HTMLElement => [...d.querySelectorAll<HTMLElement>('.ekf-kutu')].find((k) => k.querySelector('h3')?.textContent === baslik)!;
+const kutuMetni = (d: HTMLElement, baslik: string) => (kutu(d, baslik).textContent ?? '').slice(baslik.length);
 
 describe('teklif isteme formu (3442-4)', () => {
   it('yer tutucular dolar; değeri olmayan alanın satırı basılmaz; tanınmayan yer tutucu kalır', () => {
@@ -15,12 +17,19 @@ describe('teklif isteme formu (3442-4)', () => {
   it('kağıtta antet, kalem ve miktar, istenenler, tek imza; fiyat sütunu boş', () => {
     const html = istekFormuHTML({ ...R, needDate: '' } as PurchaseRequest, T, '2026-11-22', ICERIK, KURUM, '', '2026-11-19');
     const d = document.createElement('div'); d.innerHTML = html;
-    expect(d.querySelector('.doc-co')?.textContent).toBe('ORN- Atölye');
-    expect(d.querySelector('h2')?.textContent).toBe('TEKLİF İSTEME FORMU');
-    expect(d.querySelector('.doc-t tbody tr')?.textContent).toContain('400 kg');
-    expect([...d.querySelectorAll('.doc-liste li')].map((x) => x.textContent)).toEqual(['Birim fiyat', 'Termin']);
-    expect(d.querySelectorAll('.sig')).toHaveLength(1);
-    const metin = [...d.querySelectorAll('.doc-metin')].map((x) => x.textContent);
+    expect(d.querySelector('.doc-ekf.doc-istek')).not.toBeNull();
+    expect(kutuMetni(d, 'Teklifi isteyen')).toBe('ORN- AtölyeORN- adres');
+    expect(d.querySelector('.ekf-bant .ekf-baslik')?.textContent).toBe('TEKLİF İSTEME FORMU');
+    const satir = [...(d.querySelector('.ekf-kalem tbody tr')?.querySelectorAll('td') ?? [])].map((x) => x.textContent);
+    expect(satir.slice(0, 5)).toEqual(['1', 'ORN- çubuk Ø50', '400', 'KG', '']);
+    // Tedarikçinin dolduracağı dört sütun boş.
+    expect(satir.slice(5)).toEqual(['', '', '', '']);
+    // Şablonun istenen bilgileri Teklif koşulları kutusunda EkoTiger maddelerinin altında, değer çizgisi boş.
+    expect([...kutu(d, 'Teklif koşulları (tedarikçi doldurur)').querySelectorAll('th')].map((x) => x.textContent))
+      .toEqual(['Para birimi', 'Ödeme planı / vade', 'Teslim şekli ve yeri', 'Teklif geçerlilik tarihi', 'Garanti / menşe', 'Birim fiyat', 'Termin']);
+    expect(kutu(d, 'Satın alma').textContent).toContain('İmza / tarih');
+    expect([...d.querySelectorAll('.ekf-kutu h3')].filter((x) => x.textContent === '')).toHaveLength(0);
+    const metin = [...d.querySelectorAll('.ekf-giris')].map((x) => x.textContent);
     expect(metin[0]).toBe('Sayın ORN- Yetkili,Talep ST-2026-009 için teklifinizi rica ederiz.');
     expect(metin[1]).toBe('Son tarih 22.11.2026.Saygılarımızla,');
     expect(html).not.toContain('{');
@@ -31,16 +40,15 @@ describe('teklif isteme formu (3442-4)', () => {
       fason: { emirNo: 'ORN-UE-1', opNo: 30, adim: 'Isıl işlem', firmaAdi: 'ORN- Isıl A.Ş.' } }] } as unknown as PurchaseRequest;
     const html = istekFormuHTML(r, T, '2026-11-22', ICERIK, KURUM, '', '2026-11-19');
     const d = document.createElement('div'); d.innerHTML = html;
-    expect(d.querySelector('.doc-t .sa-islenen')?.textContent).toBe('İşlenen malzemeORN- mil ORN-PRC-7Rev B120 adetOp 30 Isıl işlem');
+    expect(d.querySelector('.ekf-kalem .sa-islenen')?.textContent).toBe('İşlenen malzemeORN- mil ORN-PRC-7Rev B120 adetOp 30 Isıl işlem');
     expect(html).not.toContain('ORN-UE-1');
     expect(html).not.toContain('Isıl A.Ş.');
   });
   it('ilgili ve tedarikçi bilinmiyorsa kutu boş kalır (tire basılmaz); antet boşluğu ayrı söylenir', () => {
     const d = document.createElement('div');
     d.innerHTML = istekFormuHTML(R, undefined, '', ICERIK, { ...KURUM, unvan: '', adres: '' }, '', '2026-11-19');
-    const kv = [...d.querySelectorAll('.doc-kv td')].map((x) => x.textContent);
-    expect(kv[0]).toBe('');
-    expect(kv[2]).toBe('');
+    expect(kutuMetni(d, 'Tedarikçi')).toBe('');
+    expect(kutuMetni(d, 'Teklifi isteyen')).toBe('');
     expect(antetBosMu({ unvan: ' ', adres: '', telefon: '', eposta: '', vergi: '' })).toBe(true);
     expect(antetBosMu(KURUM)).toBe(false);
   });
@@ -56,13 +64,13 @@ describe('teklif isteme formu (3442-4)', () => {
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;&lt;img src=x onerror=1&gt;');
     const d = document.createElement('div'); d.innerHTML = html;
     expect(d.querySelectorAll('img, b')).toHaveLength(0);
-    expect(d.querySelector('.doc-liste li')?.textContent).toBe(kotu);
-    expect(d.querySelector('.doc-t tbody tr')?.textContent).toContain(kotu);
+    expect([...kutu(d, 'Teklif koşulları (tedarikçi doldurur)').querySelectorAll('th')].at(-1)?.textContent).toBe(kotu);
+    expect(d.querySelector('.ekf-kalem tbody tr')?.textContent).toContain(kotu);
   });
   it('3467: kurum logosu antetin solunda basılır; yoksa resim yok, değer öznitelikten taşamaz', () => {
     const d = document.createElement('div');
     d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19', 'data:image/png;base64,iVBORw0KGgo=');
-    expect(d.querySelector('.doc-h .doc-h-sol > img.doc-logo')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(d.querySelector('.ekf-bant .ekf-logo > img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
     d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19');
     expect(d.querySelector('img')).toBeNull();
     d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19', 'x" onerror="1');
@@ -99,5 +107,36 @@ describe('3593: teklif isteme formunda malzeme özellikleri ve kabul edilen alte
     const yok = kagit(undefined, [{ ...ITEM, alternatifler: [] }]);
     expect([...yok.querySelectorAll('.doc-kalem-oz dd')].at(-1)?.textContent).toBe('Yok; yalnız bu malzeme.');
     expect(kagit(undefined, [{ id: 'k2', name: 'ORN- vida', spec: '', qty: 3, unit: 'adet' }]).querySelector('.doc-kalem-oz')).toBeNull();
+  });
+});
+
+describe('4418 D5: Teklif Talep Formu (EkoTiger yerleşimi)', () => {
+  const kagit = (r: Partial<PurchaseRequest>, icerik: Partial<typeof ICERIK> & { teklifTalebi?: unknown } = {}) => {
+    const d = document.createElement('div');
+    d.innerHTML = istekFormuHTML({ ...R, ...r } as PurchaseRequest, T, '2026-11-22', { ...ICERIK, ...icerik } as typeof ICERIK, KURUM, '', '2026-11-19');
+    return d;
+  };
+  const bant = (d: HTMLElement) => [...d.querySelectorAll('.ekf-bant td.ekf-dg')].map((x) => x.textContent);
+  const kunyeDegerleri = (d: HTMLElement) => [...d.querySelectorAll('.ekf-kunye td')].map((x) => x.textContent);
+  it('künyede RFQ no; RFQ no yoksa talep no; tarih ve son teklif tarihi', () => {
+    expect(kunyeDegerleri(kagit({ rfqNo: 'RFQ-ORN-0001' }))).toEqual(['RFQ-ORN-0001', '19.11.2026', '22.11.2026']);
+    expect(kunyeDegerleri(kagit({ rfqNo: null }))[0]).toBe('ST-2026-009');
+  });
+  it('şablonda bant boşsa hücreler boş kalır (uydurulmaz); doluysa basılır, genel şartlar ve alt bilgi uyarısı ayardan', () => {
+    const bos = kagit({});
+    expect(bant(bos)).toEqual(['', '', '', '']);
+    expect(bos.querySelector('.ekf-giz2')?.textContent).toBe('');
+    expect(kutuMetni(bos, 'Genel şartlar')).toBe('');
+    expect(bos.querySelector('.ekf-alt')).toBeNull();
+    const dolu = kagit({}, { teklifTalebi: { dokNo: 'ORN-FR-01', revTarihi: '01.01.2026', revNo: '02', gizlilik: 'Hizmete özel', uyari: 'ORN- uyarı', genelSartlar: ['ORN- şart 1', 'ORN- şart 2'] } });
+    expect(bant(dolu)).toEqual(['ORN-FR-01', '01.01.2026', '02', '']);
+    expect(dolu.querySelector('.ekf-giz2')?.textContent).toBe(': Hizmete özel');
+    expect([...kutu(dolu, 'Genel şartlar').querySelectorAll('li')].map((x) => x.textContent)).toEqual(['ORN- şart 1', 'ORN- şart 2']);
+    expect(dolu.querySelector('.ekf-alt')?.textContent).toBe('Hizmete özelORN- uyarı');
+  });
+  it('istenen teslim talebin ihtiyaç tarihi; yoksa boş', () => {
+    const tes = (d: HTMLElement) => d.querySelector('.ekf-kalem tbody td.ekf-tes')?.textContent;
+    expect(tes(kagit({ needDate: '2026-12-10' }))).toBe('10.12.2026');
+    expect(tes(kagit({ needDate: '' }))).toBe('');
   });
 });

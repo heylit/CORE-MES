@@ -151,7 +151,7 @@ describe('3467 Teklif al ekranı', () => {
     const tarih = kok.querySelector<HTMLInputElement>('#rfq-due')!;
     tarih.value = secilen; degistir(tarih);
     kok.querySelector<HTMLButtonElement>('#main [data-act="rfq-form"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('#ifo-kagit img.doc-logo')?.getAttribute('src')).toBe(LOGO));
+    await vi.waitFor(() => expect(document.querySelector('#ifo-kagit .ekf-logo img')?.getAttribute('src')).toBe(LOGO));
     document.querySelector<HTMLButtonElement>('[data-act="rfq-form-back"]')!.click();
     await vi.waitFor(() => expect(document.querySelector('#ifo-kagit')).toBeNull());
     expect(kutu(42).checked).toBe(true);
