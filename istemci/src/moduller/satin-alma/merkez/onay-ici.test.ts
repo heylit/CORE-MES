@@ -113,6 +113,30 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(kars(tek)).toEqual([['Deneme rulman 40 adet', '85,00 ₺ 3.400 ₺'], ['Deneme pul 20 adet', '110,00 ₺ 2.200 ₺']]);
   });
 
+  it('T8 değerlendirme dışı teklif sütunda durur, etiketli, toplamı "–"; en ucuz sayılmaz; seçilen hücre ekran okuyucuya "seçilen"', () => {
+    // Tedarikçi kaydı olmayan teklif adını tekliften alır (kur() yalnız f1 ve f2'yi kurar).
+    const disarida = { ...teklif('q3', 'f3', { k1: 80, k2: 100 }), supplierName: 'Deneme C', compliant: false };
+    const k = kur(talep({ quotes: [teklif('q1', 'f1', { k1: 85, k2: 110 }), teklif('q2', 'f2', { k1: 92, k2: 105 }), disarida] }));
+    expect(firmalar(k).map((f) => f.split(' ').slice(0, 2).join(' '))).toEqual(['Deneme A', 'Deneme B', 'Deneme C']);
+    expect(firmalar(k)[2]).toContain('değerlendirme dışı');
+    const k1 = [...k.querySelectorAll('table.sa-oi-kars tbody tr[data-kalem="k1"] td:not(.sa-oi-miktar)')];
+    expect(k1.map((td) => td.classList.contains('sa-oi-enaz'))).toEqual([true, false, false]);
+    expect(metin(k1[2])).toBe('80,00 ₺ 3.200 ₺');
+    const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
+    expect(alt['Teklif toplamı']![2]).toBe('–');
+    expect([...k.querySelectorAll('table.sa-oi-kars td[aria-label="seçilen"]')].map((td) => td.closest('tr')?.getAttribute('data-kalem'))).toEqual(['k1', 'k2']);
+    expect(k.querySelectorAll('table.sa-oi-kars td.sa-oi-secilen:not([aria-label="seçilen"])')).toHaveLength(0);
+  });
+
+  it('T7 tek teklifte ön tabloda ödeme vade metni, teslimde termin ve teslim şekli; talep tarihi talebin geliş günü', () => {
+    const q1 = { ...teklif('q1', 'f1', { k1: 85, k2: 110 }), deliveryTerm: 'Deneme depo teslim' };
+    const k = kur(talep({ quotes: [q1, teklif('q2', 'f2', { k1: 92, k2: 105 })], createdAt: Date.parse('2026-09-01T09:00:00') }));
+    const b = bilgi(k);
+    expect(b['Ödeme']).toBe('30 gün vade');
+    expect(b['Teslim']).toBe('7 gün, Deneme depo teslim');
+    expect(b['Talep tarihi']).toBe('01.09.2026');
+  });
+
   it('teklif kartları, onay geçmişi ve hareketler kapalı Ayrıntılar içinde', () => {
     const k = kur(talep());
     const ayrinti = k.querySelector<HTMLDetailsElement>('details.sa-oi-ayrinti')!;
