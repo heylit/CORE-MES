@@ -47,6 +47,7 @@ import "../../../ortak/arayuz/form-duzeni.css";
 import "../../../ortak/arayuz/simge.css";
 // 4418 D5: teklif isteme formu kağıdı eski form düzenindeki belge stilini kullanır.
 import "../ekran/belge.css";
+import { belgeEpostasiAc } from "./belge-epostasi-kopru.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
 // kayan gövde, alt satır. İçerik prototipin dizgisi olarak kalır; .mh, .mb, .mf ortak bölmelere eşlenir.
@@ -1224,6 +1225,11 @@ const ACTIONS: Record<string, Action> = {
     if (!sel.length) { toast("İstendi olarak kaydetmek için en az bir tedarikçi seçin."); return; }
     if (!r) return; teklifIstendiKaydet(r, sel, $("#rfq-due").value);
     RFQ_TASLAK = null; V.tab = "rfq"; render(); toast("Teklif istekleri kaydedildi");
+  },
+  // 4425 E6: istenmiş tedarikçiye Teklif Talep Formu sistemden, kişinin kendi hesabıyla gider (pencere React'tedir).
+  "belge-eposta": (el, r) => {
+    if (!r) return; const sid = el.dataset.sid!;
+    belgeEpostasiAc({ tur: "teklif-talebi", talepId: r.id, firmaId: Number(sid), firma: S.suppliers[sid]?.name ?? "" });
   },
   "remind": (el, r) => {
     if (!r) return; const sid = el.dataset.sid!;

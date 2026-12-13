@@ -1,0 +1,131 @@
+import { randomUUID } from 'node:crypto';
+import type { Db } from '#cekirdek/db.ts';
+import { cakisma, dogrulama, UygulamaHatasi } from '#cekirdek/hata.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { BELGE_EK_TOPLAM_EN_COK, belgeSablonuDoldur, type BelgeDegerleri } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
+import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi } from '../bildirim/disari.ts';
+import { dosyaTutamagi } from '../dosya/disari.ts';
+import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
+import { BELGE_ILETILERI, satinAlmaBelgesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
+import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
+import { teklifIstekFormu } from './teklif-istek-formu.ts';
+
+// 4425 E6: satın almacı belgeyi (Teklif Talep Formu, Sipariş Emri) sistemden, kendi hesabıyla tedarikçiye gönderir. Kime yalnız firma
+// kartındaki adres (sunucuda çözülür), belge PDF'i kayıttan üretilir (E5), şablonun konu, metin, CC ve sabit ekleri gelir; talebin
+// çizimleri yalnız o talepten ve çizim okuma kuralıyla (Risk k2), yüklenen dosya yalnız yükleyenin kendi içeriği. Gönderim kuyruğa
+// girer; iş kişinin hesabıyla yollar (bildirim modülü, E3).
+
+const belgeKaydi = (talepId: string, firmaId: number) => `${talepId}:${String(firmaId)}`;
+const yuklenenler = dosyaTutamagi('satin-alma');
+const YUKLENEN_TURLERI = ['pdf', 'png', 'jpeg', 'docx', 'xlsx', 'pptx'] as const;
+const YUKLENEN_EN_BUYUK = BELGE_EK_TOPLAM_EN_COK;
+
+// Risk E5b notu: belge üretimi iptali denetlemez; iptal edilmiş talebin ya da iptali Logo'ya istenmiş siparişin belgesi gönderilmez.
+const IPTAL_ILETILERI = {
+  talep: 'Talep iptal edilmiş; belgesi gönderilemez.',
+  siparis: 'Bu siparişin iptali istenmiş; Sipariş Emri gönderilemez.',
+} as const;
+async function iptalEngeli(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, firmaId: number): Promise<string | null> {
+  const t = await talepOku(db, talepId);
+  if (t === null) return null;
+  if (t.durum === 'iptal') return IPTAL_ILETILERI.talep;
+  if (tur !== 'siparis-emri') return null;
+  const teklifler = new Set(t.teklifler.filter((q) => q.firmaId === firmaId).map((q) => q.id));
+  const siparis = (t.karar?.siparisler ?? []).find((x) => teklifler.has(x.teklifId));
+  return siparis?.logo?.iptalDurumu ? IPTAL_ILETILERI.siparis : null;
+}
+
+async function oku(akis: AsyncIterable<Buffer>): Promise<Buffer> {
+  const parcalar: Buffer[] = [];
+  for await (const p of akis) parcalar.push(p);
+  return Buffer.concat(parcalar);
+}
+
+function degerler(b: SatinAlmaBelgesi, k: Kullanici, kurum: string): BelgeDegerleri {
+  return {
+    '{RFQ no}': b.degerler.rfqNo, '{sipariş no}': b.degerler.siparisNo, '{tedarikçi}': b.degerler.tedarikci,
+    '{son gün}': b.degerler.sonGun ? `${b.degerler.sonGun.slice(8, 10)}.${b.degerler.sonGun.slice(5, 7)}.${b.degerler.sonGun.slice(0, 4)}` : null,
+    '{gönderen}': k.ad, '{kurum}': kurum,
+  };
+}
+
+export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, firmaId: number): Promise<BelgeEpostasiHazirligiCevabi> {
+  const h = await belgeEpostasiHazirligi(db, k.id);
+  const firma = (await firmaOzetleri(db, [firmaId])).get(firmaId) ?? null;
+  const kime = firma?.ePosta?.trim() || null;
+  let belge: SatinAlmaBelgesi | null = null;
+  let belgeEngeli: string | null = null;
+  try {
+    belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId, surum: null });
+  } catch (h2) {
+    // Sipariş verilmemiş firma, istenmemiş teklif: pencere nedeni gösterir. Başka hata (yetki, talep yok) olduğu gibi gider.
+    if (!(h2 instanceof UygulamaHatasi) || (h2.kod !== 'CAKISMA' && h2.kod !== 'BULUNAMADI') || (h2.kod === 'BULUNAMADI' && h2.message === BELGE_ILETILERI.talepYok)) throw h2;
+    belgeEngeli = h2.message;
+  }
+  const iptal = await iptalEngeli(db, tur, talepId, firmaId);
+  const sablon = await belgeSablonuIcerigi(db, tur);
+  const kurum = (await teklifIstekFormu(db)).kurum.unvan;
+  const d = belge ? degerler(belge, k, kurum) : {};
+  const cizimler = (await talepCizimleri(db, k, talepId)).cizimler;
+  const engel = !h.ozellik.acik ? h.ozellik.neden ?? 'Belge e-postası kapalı.'
+    : !h.hesapVar ? 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.'
+      : iptal !== null ? iptal
+      : kime === null ? 'Firma kartında e-posta adresi yok; adresi firma kartına yazın.'
+        : belgeEngeli;
+  return {
+    acik: h.ozellik.acik, engel, hesapVar: h.hesapVar, alanAdlari: h.alanAdlari, firma: firma?.ad ?? '', kime,
+    // Konu tek satırdır (E3 kuralı); yer tutucudan gelen değer (firma adı, kişi adı) satır sonu taşırsa boşluğa döner.
+    konu: belgeSablonuDoldur(sablon.konu, d).replace(/[\r\n]+/g, ' ').trim(), metin: belgeSablonuDoldur(sablon.metin, d), cc: sablon.cc,
+    belge: belge ? { ad: belge.dosyaAdi, no: belge.no, boyut: belge.pdf.length } : null,
+    surum: belge?.surum ?? 0,
+    sablonEkleri: sablon.ekler.map((e) => ({ ozet: e.ozet, ad: e.ad, boyut: e.icerik.length })),
+    talepDosyalari: cizimler.map((c) => ({ ozet: c.ozet, ad: c.ad, boyut: c.boyut })),
+  };
+}
+
+export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi): Promise<BelgeEpostasiGecmisiCevabi> {
+  const belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId: g.firmaId, surum: g.surum });
+  const iptal = await iptalEngeli(db, tur, talepId, g.firmaId);
+  if (iptal !== null) throw cakisma(iptal);
+  const firma = (await firmaOzetleri(db, [g.firmaId])).get(g.firmaId) ?? null;
+  const kime = firma?.ePosta?.trim() || null;
+  if (kime === null) throw cakisma('Firma kartında e-posta adresi yok; adresi firma kartına yazın.');
+  const sablon = await belgeSablonuIcerigi(db, tur);
+  const ekler: { ad: string; icerik: Buffer; kaynak: 'belge' | 'sablon' | 'talep' | 'yuklenen' }[] = [{ ad: belge.dosyaAdi, icerik: belge.pdf, kaynak: 'belge' }];
+  for (const o of new Set(g.sablonEkleri)) {
+    const e = sablon.ekler.find((x) => x.ozet === o);
+    if (!e) throw dogrulama('Şablon eki bulunamadı; pencereyi yenileyin.', 'sablonEkleri');
+    ekler.push({ ad: e.ad, icerik: e.icerik, kaynak: 'sablon' });
+  }
+  if (g.talepDosyalari.length > 0) {
+    const cizimler = (await talepCizimleri(db, k, talepId)).cizimler;
+    for (const o of new Set(g.talepDosyalari)) {
+      const c = cizimler.find((x) => x.ozet === o);
+      if (!c) throw dogrulama('Talep dosyası bu talepte yok.', 'talepDosyalari');
+      const akis = await talepCizimiDosyasi(db, k, talepId, o);
+      ekler.push({ ad: c.ad, icerik: await oku(akis.akis(db)), kaynak: 'talep' });
+    }
+  }
+  if (g.yuklenenler.length > 0) {
+    // Yüklenen dosya geçici bir kayda bağlanır (bağlayan içeriği kendisi göndermiş olmalı), okunur ve bağ kaldırılır; içerik gönderim
+    // satırına kopyalanmıştır, son sonuçtan sonra silinir (E3).
+    const kayit = `belge-eposta:${randomUUID()}`;
+    for (const y of g.yuklenenler) {
+      await yuklenenler.dosyaBagla(db, k, { ozet: y.ozet, kayit, ad: y.ad, belgeTuru: null }, { turler: YUKLENEN_TURLERI, azamiBayt: YUKLENEN_EN_BUYUK });
+      const akis = await yuklenenler.dosyaAkisi(db, kayit, y.ozet);
+      if (akis === null) throw dogrulama('Yüklenen dosya okunamadı.', 'yuklenenler');
+      ekler.push({ ad: y.ad, icerik: await oku(akis.akis(db)), kaynak: 'yuklenen' });
+    }
+    await yuklenenler.bagKaldir(db, kayit, null);
+  }
+  await belgeEpostasiKuyrugaAl(db, {
+    kisiId: k.id, belgeTuru: tur, belgeKaydi: belgeKaydi(talepId, g.firmaId), belgeNo: belge.no, belgeSurumu: belge.surum, pdfOzeti: belge.sha256,
+    firmaId: g.firmaId, firmaAdi: firma?.ad ?? '', kime, cc: g.cc, konu: g.konu, metin: g.metin, ekler,
+  });
+  return belgeEpostasiGecmisi(db, tur, talepId, g.firmaId);
+}
+
+export async function belgeEpostasiGecmisi(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, firmaId: number): Promise<BelgeEpostasiGecmisiCevabi> {
+  return { gonderimler: await belgeGonderimGecmisi(db, tur, belgeKaydi(talepId, firmaId)) };
+}

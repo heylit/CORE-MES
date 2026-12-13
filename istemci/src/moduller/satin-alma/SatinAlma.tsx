@@ -9,6 +9,7 @@ import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
 import { Vekaletler } from './onay/Vekaletler.tsx';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
 import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
+import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './ekran/BelgeEpostasiPenceresi.tsx';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
@@ -30,16 +31,27 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   const { bildir, kaldir } = useBildirim();
   // Ortak parçalarla çizilen ekranlar (2412-2) merkezin iskeletindeki #sa-ekran'a taşınır; iskelet her bağlamada yeniden kurulur.
   const [ekranYeri, ekranYeriYaz] = useState<HTMLElement | null>(null);
+  // 4425 E6: teklif toplamadaki "E-posta gönder" bu pencereyi açar; belge e-postası kapalıyken düğme çizilmez.
+  const epostaAcik = useBelgeEpostasiAcik();
+  const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
   useEffect(() => {
     const k = kok.current;
     if (!k) return undefined;
-    const coz = merkeziBagla(k, { rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir } });
+    const coz = merkeziBagla(k, {
+      rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir },
+      ...(epostaAcik ? { belgeEpostasi: epostaYaz } : {}),
+    });
     ekranYeriYaz(k.querySelector<HTMLElement>('#sa-ekran'));
     return () => { ekranYeriYaz(null); coz(); };
-  }, [rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git, bildir, kaldir]);
+  }, [rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git, bildir, kaldir, epostaAcik]);
   // Adresteki talep (Ctrl K 1237, geri ve ileri tuşu; 2412) ayrıntıyı açar; adreste talep kalmayınca ayrıntı kapanır.
   useEffect(() => { merkezAdresi(acilisOku(adres)); }, [adres]);
-  return <><div ref={kok} className="sa-kok" />{ekranYeri && createPortal(<MerkezEkrani />, ekranYeri)}</>;
+  return (
+    <>
+      <div ref={kok} className="sa-kok" />{ekranYeri && createPortal(<MerkezEkrani />, ekranYeri)}
+      <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
+    </>
+  );
 }
 
 // 4417: kök sayfanın kendi ekranı yok ("Bugün" kalktı). Satın almacı, okuyan ve talep açan Talepler'e; yazmayan onaylayan Onaylar'a gider.
