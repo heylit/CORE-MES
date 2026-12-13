@@ -8,19 +8,13 @@ import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
 import { KOSUL_SONUCLARI, MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
 import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.ts';
+import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
 
 // Satın alma (sürüm 6): Satın Alma Merkezi'nin veri modelinin Türkçe karşılığı. Talep bütün olarak, sürümle kaydedilir;
 // alt kayıt kimlikleri istemcide üretilen uuid'dir. Tutarlar ondalık metindir (float yok).
 
-// 4416 a: kullanıcıya görünen talep statüsü; saklanmaz, durumdan ve kalemlerin sipariş/teslim hâlinden hesaplanır (sunucu, talepStatusu).
-// on_talep ayrı kayıttır (plan ve fason ön talepleri); aynı ad listesinden etiket alır.
-export const TALEP_STATULERI = ['on_talep', 'onay_bekliyor', 'satin_almada', 'teklifte', 'secim_onayinda', 'kismi_sipariste', 'sipariste', 'kismi_geldi',
-  'karsilandi', 'iptal'] as const;
-export type TalepStatusu = (typeof TALEP_STATULERI)[number];
-export const TALEP_STATU_ADLARI: Readonly<Record<TalepStatusu, string>> = {
-  on_talep: 'Ön talep', onay_bekliyor: 'Onay bekliyor', satin_almada: 'Satın almada', teklifte: 'Teklifte', secim_onayinda: 'Seçim onayında',
-  kismi_sipariste: 'Kısmi siparişte', sipariste: 'Siparişte', kismi_geldi: 'Kısmi geldi', karsilandi: 'Karşılandı', iptal: 'İptal',
-};
+// 4416 a: görünen talep statüsü zodsuz dosyadadır (istemci değer olarak ithal eder).
+export { TALEP_STATULERI, TALEP_STATU_ADLARI, type TalepStatusu } from './talep-statu-sabitleri.ts';
 export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
 export const TEDARIKCI_DURUMLARI = ['onayli', 'deneme', 'askida'] as const;
@@ -1307,6 +1301,8 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/siparis-ver': { govde: z.input<typeof siparisVerGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/parcali-onaya-gonder': { govde: z.input<typeof parcaliOnayaGonderGovdesi>; cevap: ParcaliOnayaGonderCevabi };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-karari': { govde: z.input<typeof siparisOnerisiKararGovdesi>; cevap: Talep };
+  'POST /satin-alma-talepleri/:id/talep-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
+  'POST /satin-alma-talepleri/:id/onaya-gonder': { govde: z.input<typeof onayaGonderGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-degistir': { govde: z.input<typeof siparisDegistirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-geri-al': { govde: z.input<typeof siparisOnerisiGeriAlGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-kapat': { govde: z.input<typeof siparisKapatGovdesi>; cevap: Talep };

@@ -1,4 +1,4 @@
-import type { SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 /**
  * Sunucu ve arayüzün ortak veri tipleri.
@@ -10,7 +10,8 @@ import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 export const CURRENCIES = ["TRY", "USD", "EUR", "GBP"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-export const REQUEST_STATUSES = ["draft", "rfq", "eval", "approval", "ordered", "received", "cancelled"] as const;
+// 4416 a: "reqApproval" talebin kendisinin onayda olduğu hâl (sunucuda talep_onayda); onaylanınca "draft" olur.
+export const REQUEST_STATUSES = ["reqApproval", "draft", "rfq", "eval", "approval", "ordered", "received", "cancelled"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export const PRIORITIES = ["low", "normal", "urgent"] as const;
@@ -297,6 +298,12 @@ export interface PurchaseRequest {
   needDate: DateStr;
   notes: string;
   status: RequestStatus;
+  /** 4420: sunucunun hesapladığı görünen statü (TALEP_STATU_ADLARI); merkez yazmaz, kaydederken göndermez. */
+  statu?: TalepStatusu;
+  /** 4420: talep onayı defteri (gönder, onay, ret); son kayıt talebin onaydaki hâli. Yalnız okunur. */
+  talepOnaylari?: TalepOnayi[];
+  /** 4420: talebi açan kişi (talep onayında açan onaylayamaz). */
+  acanKisiId?: number;
   cancelReason?: string;
   /** Kart #1310: malzemeyi tedarikçi mi getirir, biz mi alırız; boş: belirtilmedi. */
   teslimYontemi?: 'firma_getirir' | 'biz_alacagiz' | null;

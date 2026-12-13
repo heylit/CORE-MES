@@ -33,7 +33,7 @@ export const korumali = <T>(gonder: (deneme: Deneme) => Promise<T>, istekKimligi
 
 /* ---------------- değer eşlemesi ---------------- */
 const DURUM: Record<RequestStatus, Talep['durum']> = {
-  draft: 'taslak', rfq: 'teklif_isteniyor', eval: 'degerlendirme', approval: 'onayda', ordered: 'siparis_verildi', received: 'teslim_alindi', cancelled: 'iptal',
+  reqApproval: 'talep_onayda', draft: 'taslak', rfq: 'teklif_isteniyor', eval: 'degerlendirme', approval: 'onayda', ordered: 'siparis_verildi', received: 'teslim_alindi', cancelled: 'iptal',
 };
 const ONCELIK: Record<Priority, Talep['oncelik']> = { low: 'dusuk', normal: 'normal', urgent: 'acil' };
 // 236 a: tedarikçinin onay durumu Kalite Merkezi'nindir; ekranın durumu ondan türer ve yazılmaz. "Aday" ve "Askıda" tedarikçiye sipariş
@@ -116,7 +116,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
   };
   return {
     id: t.id, no: t.no, ...(t.cizimSayisi ? { cizimSayisi: t.cizimSayisi } : {}), ...(t.rfqNo ? { rfqNo: t.rfqNo } : {}), title: t.baslik, department: t.birim ?? '', requester: t.talepEdenAdi ?? '', priority: ONCELIK_T[t.oncelik],
-    needDate: t.ihtiyacTarihi ?? '', notes: t.notlar, status: DURUM_T[t.durum], ...(t.iptalNedeni ? { cancelReason: t.iptalNedeni } : {}), teslimYontemi: t.teslimYontemi,
+    needDate: t.ihtiyacTarihi ?? '', notes: t.notlar, status: DURUM_T[t.durum], ...(t.statu ? { statu: t.statu } : {}),
+    ...(t.talepOnaylari?.length ? { talepOnaylari: t.talepOnaylari } : {}), acanKisiId: t.acanKisiId, ...(t.iptalNedeni ? { cancelReason: t.iptalNedeni } : {}), teslimYontemi: t.teslimYontemi,
     uretimEmriId: t.uretimEmriId, uretimEmriNo: t.uretimEmriNo,
     // 3279-2 a: teklifte projenin müşterisinin onayı (emirli talepte proje emirdedir; burada gelmez).
     projeId: t.proje?.id ?? null,
@@ -575,6 +576,20 @@ const backend: Backend = {
       if (sun === undefined) return false;
       try {
         const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-karari', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
+  },
+  talepOnayiKarari(id, sonuc, notlar) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/talep-onayi', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
         applyLocal('requests', id, talepEkrana(t));
         return true;
       } catch (h) {
