@@ -24,7 +24,7 @@ describe('teklif isteme formu (3442-4)', () => {
     expect(satir.slice(0, 5)).toEqual(['1', 'ORN- çubuk Ø50', '400', 'KG', '']);
     // Tedarikçinin dolduracağı dört sütun boş.
     expect(satir.slice(5)).toEqual(['', '', '', '']);
-    // Şablonun istenen bilgileri Teklif koşulları kutusunda EkoTiger maddelerinin altında, değer çizgisi boş.
+    // Şablonun istenen bilgileri Teklif koşulları kutusunda eski form maddelerinin altında, değer çizgisi boş.
     expect([...kutu(d, 'Teklif koşulları (tedarikçi doldurur)').querySelectorAll('th')].map((x) => x.textContent))
       .toEqual(['Para birimi', 'Ödeme planı / vade', 'Teslim şekli ve yeri', 'Teklif geçerlilik tarihi', 'Garanti / menşe', 'Birim fiyat', 'Termin']);
     expect(kutu(d, 'Satın alma').textContent).toContain('İmza / tarih');
@@ -116,7 +116,7 @@ describe('3593: teklif isteme formunda malzeme özellikleri ve kabul edilen alte
   });
 });
 
-describe('4418 D5: Teklif Talep Formu (EkoTiger yerleşimi)', () => {
+describe('4418 D5: Teklif Talep Formu (eski form düzeni)', () => {
   const kagit = (r: Partial<PurchaseRequest>, icerik: Partial<typeof ICERIK> & { teklifTalebi?: unknown } = {}) => {
     const d = document.createElement('div');
     d.innerHTML = istekFormuHTML({ ...R, ...r } as PurchaseRequest, T, '2026-11-22', { ...ICERIK, ...icerik } as typeof ICERIK, KURUM, '', '2026-11-19');

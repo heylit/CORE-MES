@@ -44,7 +44,7 @@ import { ONIZLEME } from "./karar-matrisi.ts";
 import "../../../ortak/arayuz/pencere.css";
 import "../../../ortak/arayuz/form-duzeni.css";
 import "../../../ortak/arayuz/simge.css";
-// 4418 D5: teklif isteme formu kağıdı EkoTiger yerleşimli belge stilini kullanır.
+// 4418 D5: teklif isteme formu kağıdı eski form düzenindeki belge stilini kullanır.
 import "../ekran/belge.css";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,

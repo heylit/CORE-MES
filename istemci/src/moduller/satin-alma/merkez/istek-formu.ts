@@ -1,5 +1,5 @@
 /**
- * tedarikçiye giden teklif isteme formu (yazdırılır, PDF olarak kaydedilir; 4418 D5: EkoTiger Teklif Talep Formu yerleşimi). Şablon Sistem Ayarları > Formlar'dadır;
+ * tedarikçiye giden teklif isteme formu (yazdırılır, PDF olarak kaydedilir; 4418 D5: eski Teklif Talep Formu düzeni). Şablon Sistem Ayarları > Formlar'dadır;
  * pencerede basmadan önce değiştirilir, değişiklik saklanmaz. Değeri olmayan alanın geçtiği satır basılmaz (veri uydurulmaz).
  */
 import type { TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
@@ -65,13 +65,13 @@ export type TeklifTalebiAyari = NonNullable<TeklifIstekFormuIcerigi["teklifTaleb
 export const BOS_TEKLIF_TALEBI_AYARI: TeklifTalebiAyari = { dokNo: "", revTarihi: "", revNo: "", gizlilik: "", uyari: "", genelSartlar: [] };
 export const teklifTalebiAyari = (i: TeklifIstekFormuIcerigi | null | undefined): TeklifTalebiAyari => ({ ...BOS_TEKLIF_TALEBI_AYARI, ...(i?.teklifTalebi ?? {}) });
 
-// EkoTiger formundaki teklif koşulları; tedarikçi doldurur. Şablonun "istenen bilgiler" maddeleri bunların altına eklenir.
+// Eski formdaki teklif koşulları; tedarikçi doldurur. Şablonun "istenen bilgiler" maddeleri bunların altına eklenir.
 const TEKLIF_KOSULLARI = ["Ödeme planı / vade", "Teslim şekli ve yeri", "Teklif geçerlilik tarihi", "Garanti / menşe"] as const;
 const PARA_SECENEKLERI = "☐ TL   ☐ USD   ☐ EUR   ☐ Diğer";
 const doldur = '<td class="ekf-doldur"></td>';
 
 /**
- * Formun kağıdı (4418 D5, EkoTiger yerleşimi): üst bant, künye, Tedarikçi ve Teklifi isteyen kutuları, giriş, kalem tablosu (tedarikçinin
+ * Formun kağıdı (4418 D5, eski form düzeni): üst bant, künye, Tedarikçi ve Teklifi isteyen kutuları, giriş, kalem tablosu (tedarikçinin
  * dolduracağı sütunlar boş), Teklif koşulları ve Genel şartlar, kapanış, Tedarikçi notu ve onayı, imzalar, alt bilgi. Fiyat yoktur.
  */
 export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonTarih: string, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, firma: string, bugun: string, logo: string | null = null, alternatif: AlternatifYazimi = VARSAYILAN_ALTERNATIF_YAZIMI): string {

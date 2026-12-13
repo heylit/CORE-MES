@@ -1,5 +1,5 @@
 /**
- * 4418: EkoTiger yerleşimli formların ortak parçaları (Teklif Talep Formu ve Satınalma Sipariş Emri). Düzen ve alanlar EkoTiger'deki
+ * 4418: Eski form düzenindeki formların ortak parçaları (Teklif Talep Formu ve Satınalma Sipariş Emri). Düzen ve alanlar eski formdaki
  * formla aynı; kod ve CSS alınmadı. Kurum adı, logo, doküman no, revizyon ve gizlilik ayardan gelir; boş ayar boş hücre basar, uydurulmaz.
  * Bütün metin esc'den geçer (yazdırma penceresine betik girmez).
  */
@@ -35,7 +35,7 @@ export const altBilgi = (a: BelgeBandi): string =>
 const nf2 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Belgedeki tutar yazımı: iki ondalık, binlik noktalı (1.800,00). */
 export const tutarMetni = (n: number): string => nf2.format(n);
-/** Kuruşa yuvarlama (EkoTiger hesabı: tutar ve KDV kalem başına yuvarlanır). */
+/** Kuruşa yuvarlama (eski form hesabı: tutar ve KDV kalem başına yuvarlanır). */
 export const yuvarla2 = (n: number): number => Math.round((n + (n >= 0 ? Number.EPSILON : -Number.EPSILON)) * 100) / 100;
 /** Para birimi belgede ISO kodudur; TRY "TL" yazılır. */
 export const paraAdi = (c: string): string => (c === "TRY" ? "TL" : c);

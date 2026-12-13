@@ -3,7 +3,7 @@ import type { PurchaseRequest, Quote } from './tipler.ts';
 import type { OrderInfo } from './calc.ts';
 import { BOS_SIPARIS_EMRI_AYARI, siparisEmriGirdisi, siparisEmriHTML, siparisEmriToplami, type SiparisEmriAyari, type SiparisEmriGirdisi } from './siparis-emri.ts';
 
-// 4418 D6: Satınalma Sipariş Emri (EkoTiger yerleşimi). Test tur 3-4 (kaçış), 3-5 (döviz, net fiyat, kalem başına KDV), Risk tur 3 (numarasız künye).
+// 4418 D6: Satınalma Sipariş Emri (eski form düzeni). Test tur 3-4 (kaçış), 3-5 (döviz, net fiyat, kalem başına KDV), Risk tur 3 (numarasız künye).
 const AYAR: SiparisEmriAyari = { ...BOS_SIPARIS_EMRI_AYARI, dokNo: 'ORN.FR.002', revTarihi: '01.01.2026', revNo: '00', gizlilik: 'ORN GİZLİLİK', uyari: 'ORN uyarı', sartname: 'ORN şartname atfı', genelSartlar: ['ORN şart 1', 'ORN şart 2'] };
 const temel = (ek: Partial<SiparisEmriGirdisi> = {}): SiparisEmriGirdisi => ({
   siparisNo: 'ORN-SP-1', siparisTarihi: '2026-12-12', rfqNo: 'ORN-RFQ-1', talepNo: 'ORN-ST-1',
@@ -19,7 +19,7 @@ const temel = (ek: Partial<SiparisEmriGirdisi> = {}): SiparisEmriGirdisi => ({
 const metin = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 
 describe('siparisEmriToplami', () => {
-  it('EkoTiger örneği: ara toplam 5.434,00, KDV 1.086,80, genel 6.520,80', () => {
+  it('Eski form örneği: ara toplam 5.434,00, KDV 1.086,80, genel 6.520,80', () => {
     expect(siparisEmriToplami(temel())).toMatchObject({ ara: 5434, kdv: 1086.8, genel: 6520.8 });
   });
   it('KDV kalem başına kuruşa yuvarlanır, sonra toplanır (toplamdan hesaplanmaz)', () => {
@@ -40,7 +40,7 @@ describe('siparisEmriToplami', () => {
 });
 
 describe('siparisEmriHTML', () => {
-  it('EkoTiger yerleşimi: başlık, künye, kutular, kalem tablosu, toplamlar, şartlar, üç imza', () => {
+  it('eski form düzeni: başlık, künye, kutular, kalem tablosu, toplamlar, şartlar, üç imza', () => {
     const d = metin(siparisEmriHTML(temel(), AYAR, null));
     const m = d.textContent ?? '';
     expect(d.querySelector('.doc.doc-istek.doc-ekf')).not.toBeNull();

@@ -1,7 +1,7 @@
 /**
- * 4418 D6: Satınalma Sipariş Emri (EkoTiger yerleşimi; KURGU bölüm 6). Fiyatlı belgedir, yalnız fiyat görene açılır (3401-1 a).
+ * 4418 D6: Satınalma Sipariş Emri (eski form düzeni; KURGU bölüm 6). Fiyatlı belgedir, yalnız fiyat görene açılır (3401-1 a).
  * Onaylandı satırında sipariş numarası yoktur: künyede "verilince yazılır" durur, sipariş verilince numarayla yeniden üretilir.
- * Hesap EkoTiger'deki gibi: birim fiyat iskonto düşülmüş nettir; tutar = yuvarla(net x miktar, 2); KDV kalem başına yuvarlanır.
+ * Hesap eski formdaki gibi: birim fiyat iskonto düşülmüş nettir; tutar = yuvarla(net x miktar, 2); KDV kalem başına yuvarlanır.
  * Para birimi siparişinkidir, TL'ye çevrilmez. Değeri olmayan alan boş hücredir; sıfır ya da tarih uydurulmaz.
  */
 import type { TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
