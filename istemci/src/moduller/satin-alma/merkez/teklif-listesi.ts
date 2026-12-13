@@ -6,7 +6,8 @@ import { dayDiff } from './util.ts';
 // 4418: Teklifler (RFQ) listesi; talep başına tek satır. Siparişten doğan teklif (source "siparis") teklif toplama değildir, sayılmaz.
 // Fiyat görmeyen okuyucuya teklifler fiyatsız gelir (sunucu fiyatsizGorunum): fiyattan çıkan sayılar boş kalır, sıfır yazılmaz.
 export type TeklifDurumGrubu = 'acik' | 'siparis' | 'iptal';
-export type FirmaCevabi = 'fiyat' | 'bekleniyor' | 'gecti';
+// sorulmadi: tabloya eklendi, form ya da e-posta henüz gitmedi (4450).
+export type FirmaCevabi = 'fiyat' | 'bekleniyor' | 'gecti' | 'sorulmadi';
 export interface FirmaSatiri {
   firmaId: string; ad: string; soruldu: string | null; sonGun: string | null; cevap: FirmaCevabi; teklifTarihi: string | null;
   fiyatKalem: number | null;
@@ -32,7 +33,7 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
     const istek = istekler.find((x) => x.supplierId === id);
     const t = teklifler.filter((q) => q.supplierId === id);
     const sonGun = istek?.dueDate || null;
-    const cevap: FirmaCevabi = t.length ? 'fiyat' : acik && sonGun !== null && sonGun < bugun ? 'gecti' : 'bekleniyor';
+    const cevap: FirmaCevabi = t.length ? 'fiyat' : istek && !istek.sentAt ? 'sorulmadi' : acik && sonGun !== null && sonGun < bugun ? 'gecti' : 'bekleniyor';
     const fiyatli = new Set(t.flatMap((q) => Object.entries(q.prices).filter(([, p]) => p > 0).map(([k]) => k)));
     return {
       firmaId: id, ad: firmaAdi(id) ?? (t[0]?.supplierName || 'Bilinmeyen tedarikçi'), soruldu: istek?.sentAt || null, sonGun, cevap, teklifTarihi: enKucuk(t.map((q) => q.date).filter(Boolean)),
@@ -49,14 +50,14 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
     return o.items.length || !hatlar.length ? o.items.length : kalemler.filter((k) => hatlar.some((l) => l.itemId === k.id)).length;
   };
   const siparisli = ['ordered', 'received'].includes(r.status) ? awardOrders(r).reduce((t, o) => t + siparisKalemi(o), 0) : 0;
-  const bekleyenGunler = firmalar.filter((f) => f.cevap !== 'fiyat' && f.sonGun !== null).map((f) => f.sonGun!);
+  const bekleyenGunler = firmalar.filter((f) => (f.cevap === 'bekleniyor' || f.cevap === 'gecti') && f.sonGun !== null).map((f) => f.sonGun!);
   const sonGun = acik ? enKucuk(bekleyenGunler) : null;
   return {
     talepId: r.id, talepNo: r.no, talepAdi: r.title, rfqNo: r.rfqNo ?? null, durum: r.status, durumAdi: stLabel(r.status), grup: durumGrubu(r.status),
-    tarih: enKucuk([...istekler.map((x) => x.sentAt), ...teklifler.map((q) => q.date)].filter(Boolean)),
+    tarih: enKucuk([...istekler.flatMap((x) => (x.sentAt ? [x.sentAt] : [])), ...teklifler.map((q) => q.date)].filter(Boolean)),
     kalem: kalemler.length, fiyatAlinan: fiyatGorur ? kalemler.filter((k) => fiyatli.has(k.id)).length : null,
     secilen: a ? karardaki : 0, sipariste: siparisli,
-    sorulan: firmaIdleri.length, cevaplayan: firmalar.filter((f) => f.cevap === 'fiyat').length,
+    sorulan: firmalar.filter((f) => f.cevap !== 'sorulmadi').length, cevaplayan: firmalar.filter((f) => f.cevap === 'fiyat').length,
     sonGun, gecenGun: sonGun !== null && sonGun < bugun ? dayDiff(sonGun, bugun) : null, firmalar,
     kalemAdlari: kalemler.map((k) => k.name).join(', '),
   };

@@ -6,6 +6,12 @@ import type { BelgeGonderimSatiri } from '#paylasilan/sozlesme/bildirim-belge-ep
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import * as aktarim from '../../../ortak/veri/dosya-aktarimi.ts';
+// Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import { S } from '../merkez/store.ts';
+import { transport } from '../merkez/tasiyici.ts';
+import * as gorunum from '../merkez/views.ts';
+import type { PurchaseRequest } from '../merkez/tipler.ts';
+import { todayStr } from '../merkez/util.ts';
 import { BelgeEpostasiPenceresi, oncekiGonderim, postaProgramiAdresi, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -53,7 +59,7 @@ async function gonderVeOnayla() {
   fireEvent.click(within(await onayPenceresi()).getByRole('button', { name: 'Gönder' }));
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); S.requests = {}; });
 
 // 4425 E6 (KURGU Testler: EpostaGonder, T10): pencere sunucunun hazırladığını gösterir; kime yazılmaz, gönderim kuyruğa girer.
 describe('Belge e-postası penceresi (4425 E6)', () => {
@@ -245,5 +251,22 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     const pasif = await screen.findByRole('checkbox', { name: 'Şartnameyi ekle' }) as HTMLInputElement;
     expect([pasif.checked, pasif.disabled]).toEqual([false, true]);
     expect(screen.getByRole('link', { name: /Sistem Ayarları > Formlar/ }).getAttribute('href')).toBe('/ayarlar?sekme=formlar');
+  });
+
+  it('4450 Test bakışı 6: pencereden gönderilince sorulmamış firma ekranda bugün sorulur; gönderimi sunucu yazdığı için kayıt yazımı yok', async () => {
+    S.requests = { [TALEP]: { id: TALEP, status: 'rfq', rfqs: [{ supplierId: '7', sentAt: null, dueDate: '2099-01-01' }, { supplierId: '8', sentAt: null, dueDate: '2099-01-01' }], quotes: [], items: [], log: [] } as unknown as PurchaseRequest };
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    sunucuKur({
+      [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK),
+      [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+      [`POST ${YOL}/gonder`]: () => json(200, { gonderimler: [satir(1, 'bekliyor')] }),
+    });
+    pencereAc();
+    await screen.findByLabelText('CC');
+    await gonderVeOnayla();
+    await waitFor(() => { expect(S.requests[TALEP]!.rfqs!.map((x) => x.sentAt)).toEqual([todayStr(), null]); });
+    expect(yaz).not.toHaveBeenCalled();
   });
 });

@@ -55,10 +55,13 @@ describe('BelgePenceresi', () => {
     const veri = new Uint8Array([37, 80, 68, 70]);
     const oku = vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(veri);
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
-    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
+    const yazdirildi = vi.fn();
+    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} yazdirildi={yazdirildi} />);
     expect(screen.getByText('ORN kâğıt')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     await waitFor(() => { expect(kaydet).toHaveBeenCalledOnce(); });
+    // 4450 (T11): PDF inince çağıran haber alır (teklif formu firmayı "soruldu" yapar).
+    expect(yazdirildi).toHaveBeenCalledOnce();
     expect(oku).toHaveBeenCalledWith('/satin-alma-talepleri/ORN-talep-1/belgeler/teklif-talebi/pdf?firmaId=7');
     expect(kaydet).toHaveBeenCalledWith(veri, 'Teklif-Talep-Formu-RFQ-ORN-1.pdf', 'application/pdf');
     expect(bas).not.toHaveBeenCalled();
@@ -68,19 +71,24 @@ describe('BelgePenceresi', () => {
     const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
     vi.spyOn(aktarim, 'ikiliOku').mockRejectedValue(new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'ORN yetki iletisi' }));
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
-    sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: { ...PDF, tur: 'siparis-emri', no: 'ORN-SIP-1' } }} kapat={() => undefined} />);
+    const yazdirildi = vi.fn();
+    sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: { ...PDF, tur: 'siparis-emri', no: 'ORN-SIP-1' } }} kapat={() => undefined} yazdirildi={yazdirildi} />);
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('ORN yetki iletisi');
     expect(kaydet).not.toHaveBeenCalled();
+    // 4450 (T11): PDF alınamazsa "soruldu" yazılmaz.
+    expect(yazdirildi).not.toHaveBeenCalled();
     expect(bas).not.toHaveBeenCalled();
   });
 
   it('PDF\'i olmayan belge (sipariş verilmemiş ya da yazma yetkisi yok) kâğıdı printDoc ile basar', () => {
     const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
     const oku = vi.spyOn(aktarim, 'ikiliOku');
-    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: null }} kapat={() => undefined} />);
+    const yazdirildi = vi.fn();
+    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: null }} kapat={() => undefined} yazdirildi={yazdirildi} />);
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     expect(bas).toHaveBeenCalledWith(KAGIT);
+    expect(yazdirildi).toHaveBeenCalledOnce();
     expect(oku).not.toHaveBeenCalled();
   });
 

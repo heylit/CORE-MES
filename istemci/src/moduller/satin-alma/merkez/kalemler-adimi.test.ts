@@ -3,7 +3,7 @@ import type { PurchaseRequest, Quote, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, bump } from './store.ts';
-import { tabItems } from './views.ts';
+import { tabItems, tabRfq } from './views.ts';
 
 // 3696: Kalemler adımı kalem başına istenen termini, gelen teklifi ve teklif istenen tarihleri gösterir.
 const teklif: Quote = {
@@ -60,5 +60,15 @@ describe('Kalemler adımı (3696)', () => {
     const k = ciz(tabItems(S.requests['t1']!));
     expect(k.querySelector('[data-sa-istek-ozeti]')).toBeNull();
     expect(k.querySelector('[data-sa-kalem-teklif]')!.textContent).toContain('istenmedi');
+  });
+  it('4450 Test bakışı 9: eklenip sorulmamış firma özette "eklendi, sorulmadı", Teklif al tablosunda "Sorulmadı"; sorulan tarihiyle', () => {
+    kur({ quotes: [], rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '2026-11-27' }, { supplierId: 'f2', sentAt: '2026-11-20', dueDate: '2026-11-27' }] });
+    const satirlar = [...ciz(tabItems(S.requests['t1']!)).querySelectorAll('[data-sa-istek-ozeti] li')].map((l) => l.textContent ?? '');
+    expect(satirlar[0]).toContain('ORN Tedarik A eklendi, sorulmadı, son cevap 27.11.2026');
+    expect(satirlar[0]).not.toContain('istendi');
+    expect(satirlar[1]).toContain('istendi 20.11.2026, son cevap 27.11.2026');
+    const tablo = ciz(tabRfq(S.requests['t1']!));
+    const istendi = [...tablo.querySelectorAll('tbody tr')].map((tr) => [tr.querySelector('td')?.textContent, tr.querySelectorAll('td')[1]?.textContent]);
+    expect(istendi).toEqual([['ORN Tedarik A', 'Sorulmadı'], ['ORN Tedarik B', '20.11.2026']]);
   });
 });

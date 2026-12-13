@@ -10,6 +10,7 @@ import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pence
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { belgePdfAl, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
+import { teklifIstendiIsaretle } from '../merkez/ui.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../../ortak/veri/istek-kimligi.ts';
 import './belge-epostasi.css';
@@ -158,6 +159,8 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
       istemci.setQueryData(anahtar(istek, 'gecmis'), c);
       yuklenenlerYaz([]);
       bildir('tamam', `${turAdi} ${istek.firma} için gönderim sırasına alındı.`);
+      // 4450: gönderim tarihini sunucu yazdı; ekran yalnız yerelde güncellenir.
+      if (istek.tur === 'teklif-talebi') teklifIstendiIsaretle(istek.talepId, String(istek.firmaId), 'e-posta', false);
     },
     onError: (e) => {
       onayYaz(false);

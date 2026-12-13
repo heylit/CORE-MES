@@ -20,6 +20,8 @@ export interface BelgePenceresiOzellikleri {
   html: string | HazirBelge | null;
   kapat: () => void;
   eposta?: () => void;
+  // Yazdır / PDF başarıyla açıldı ya da indi (4450: teklif formu indirilince firma "soruldu" olur); hata olursa çağrılmaz.
+  yazdirildi?: () => void;
   ust?: ReactNode;
   // Kâğıdın üstünde, basılmayan not (ör. ayar eksik, belge numarasız).
   uyari?: ReactNode;
@@ -41,7 +43,7 @@ export function BelgeKagidi({ html, etiket }: { html: string; etiket: string }) 
   return <div ref={kutu} className="sa-belge-kutu sa-kok" aria-label={etiket} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari }: BelgePenceresiOzellikleri) {
+export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi, ust, uyari }: BelgePenceresiOzellikleri) {
   const html = typeof belge === 'string' || belge === null ? belge : belge.html;
   const pdf = typeof belge === 'string' || belge === null ? null : belge.pdf;
   const [bekliyor, bekliyorYaz] = useState(false);
@@ -60,12 +62,13 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
   useEffect(() => { duzenleYaz(false); }, [duzenleAnahtari]);
   const yazdir = async () => {
     if (html === null) return;
-    if (!pdf) { printDoc(html); return; }
+    if (!pdf) { printDoc(html); yazdirildi?.(); return; }
     bekliyorYaz(true);
     hataYaz(null);
     try {
       const d = await belgePdfAl(siparisEmri && sartnameli !== undefined ? { ...pdf, sartname: sartnameli } : pdf);
       kaydet(d.veri, d.dosyaAdi, 'application/pdf');
+      yazdirildi?.();
     } catch (h) {
       hataYaz(h);
     } finally {

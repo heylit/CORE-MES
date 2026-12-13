@@ -13,6 +13,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { hatirlatmaTalepleriOku, teklifIstegiGonderildi } from './sorgular.ts';
 
 // 4425 E6 (KURGU Testler T1, T4, T9; Risk k1, k2): pencere ucu kimeyi firma kartından çözer, belgeyi sunucuda üretir, gönderimi kuyruğa
 // alır; talep dosyası yalnız o talepten. Posta gönderimi E3 testinde; burada kuyruk satırı ve geçmiş.
@@ -301,5 +302,120 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(tamam<BelgeEpostasiGecmisiCevabi>(await gecmis()).gonderimler.length, 0);
     const sonuc = tamam<BelgeEpostasiGecmisiCevabi>(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, f.id, { sablonEkleri: [ekOzeti] })));
     assert.deepEqual(sonuc.gonderimler.map((x) => [x.ekler.map((e) => e.ad), x.cc]), [[[h.belge?.ad, 'ORN Genel Şartlar.pdf'], ['satinalma@ornek.local']]]);
+  });
+
+  // 4450: tedarikçi eklemek teklif istemek değildir; gönderim form indirilince ya da e-posta kuyruğa alınınca yazılır.
+  async function eklenmis(): Promise<Talep> {
+    const g = {
+      id: randomUUID(), baslik: 'ORN eklenen tedarikçi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
+      hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+    } as unknown as TalepGovdesi;
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g));
+    const istekler = [firmaA, firmaB, firmaAdressiz].map((firmaId) => ({ firmaId, gonderim: null, sonTarih: '2026-11-10' }));
+    return tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'teklif_isteniyor', teklifIstekleri: istekler }));
+  }
+  const gonderimler = async (talepId: string): Promise<Record<number, string | null>> => Object.fromEntries((await ortam!.sahip.sorgu<{ firma_id: number; gonderim: string | null }>(
+    "SELECT firma_id, to_char(gonderim, 'YYYY-MM-DD') AS gonderim FROM satin_alma_teklif_istegi WHERE talep_id = $1", [talepId])).map((r) => [r.firma_id, r.gonderim]));
+  const kuyruk = async (talepId: string, firmaId: number): Promise<number> =>
+    (await istek(c.sa, 'GET', `/satin-alma-talepleri/${talepId}/belge-epostasi/teklif-talebi/gecmis?firmaId=${String(firmaId)}`)).json<BelgeEpostasiGecmisiCevabi>().gonderimler.length;
+
+  test('4450 (T8, T10): göç boş gönderimi kabul eder, tekrar koşusu hata vermez; eklenen firma sorulmamıştır, RFQ no yine verilir', async () => {
+    const t = await eklenmis();
+    assert.ok(t.rfqNo !== null && t.rfqNo !== undefined);
+    assert.deepEqual(t.teklifIstekleri.map((r) => r.gonderim), [null, null, null]);
+    assert.deepEqual(await gonderimler(t.id), { [firmaA]: null, [firmaB]: null, [firmaAdressiz]: null });
+    // Göçün tek komutu yeniden koşulunca hata vermez (sütun zaten boş kabul ediyor).
+    await ortam!.sahip.sorgu('ALTER TABLE satin_alma_teklif_istegi ALTER COLUMN gonderim DROP NOT NULL');
+    const { t: eski } = await onayli(Buffer.from('%PDF-1.7\nORN cizim 4450-8\n%%EOF'));
+    assert.deepEqual(Object.values(await gonderimler(eski.id)), ['2026-11-01', '2026-11-01', '2026-11-01']);
+  });
+
+  test('4450 (T1, T2, T3, T14): e-posta kuyruğa alınınca yalnız o firma bugün sorulur; ikinci e-posta ve eski kopya kaydı ilk tarihi değiştirmez', async () => {
+    const t = await eklenmis();
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    // Gün sunucunun tesis günüdür; burada yalnız dolduğu ve öteki firmaların boş kaldığı ölçülür (saate bağlı test yok).
+    const ilk = await gonderimler(t.id);
+    assert.match(ilk[firmaA] ?? '', /^\d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual([ilk[firmaB], ilk[firmaAdressiz]], [null, null]);
+    // İlk tarih başka güne alınır; ikinci e-posta onu değiştirmez.
+    await ortam!.sahip.sorgu('UPDATE satin_alma_teklif_istegi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2', [t.id, firmaA, '2026-11-02']);
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    assert.equal((await gonderimler(t.id))[firmaA], '2026-11-02');
+    // E-postadan önce okunmuş kopya (A boş) kaydedilir; yeni tarihli kopya da ilk tarihi ezmez.
+    const kayit = tamam<Talep>(await kaydet(c.sa, { ...govde(t), notlar: 'ORN eski kopya' }));
+    assert.equal((await gonderimler(t.id))[firmaA], '2026-11-02');
+    assert.equal(kayit.teklifIstekleri.find((r) => r.firmaId === firmaA)?.gonderim, '2026-11-02');
+    const yeniTarih = kayit.teklifIstekleri.map((r) => ({ ...r, gonderim: '2026-11-20' }));
+    tamam(await kaydet(c.sa, { ...govde(kayit), teklifIstekleri: yeniTarih }));
+    assert.deepEqual(await gonderimler(t.id), { [firmaA]: '2026-11-02', [firmaB]: '2026-11-20', [firmaAdressiz]: '2026-11-20' });
+  });
+
+  test('4450 (T1, T4): kuyruğa alınamayan e-posta gönderim yazmaz (adres yok; talep iptal); yazamayan kişinin kaydı 403, gönderim değişmez', async () => {
+    const t = await eklenmis();
+    const adressiz = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaAdressiz));
+    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 409);
+    assert.deepEqual([(await gonderimler(t.id))[firmaAdressiz], await kuyruk(t.id, firmaAdressiz)], [null, 0]);
+    const yazamayan = await kaydet(c.talep, { ...govde(t), teklifIstekleri: t.teklifIstekleri.map((r) => ({ ...r, gonderim: '2026-11-20' })) });
+    assert.equal(yazamayan.statusCode, 403);
+    assert.deepEqual(Object.values(await gonderimler(t.id)), [null, null, null]);
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaB));
+    const iptal = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+    assert.equal((await gonder(c.sa, iptal, 'teklif-talebi', gonderimGovdesi(h, firmaB, { surum: iptal.surum }))).statusCode, 409);
+    assert.deepEqual([(await gonderimler(t.id))[firmaB], await kuyruk(t.id, firmaB)], [null, 0]);
+  });
+
+  test('4450 (Test bakışı 1): kayıtta son cevap tarihi yeni değere geçer; gönderim aynı kalır', async () => {
+    const t = await eklenmis();
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    const once = await gonderimler(t.id);
+    tamam(await kaydet(c.sa, { ...govde(t), teklifIstekleri: t.teklifIstekleri.map((r) => ({ ...r, sonTarih: r.firmaId === firmaB ? '2026-11-24' : '2026-11-18' })) }));
+    const sonTarihler = Object.fromEntries((await ortam!.sahip.sorgu<{ firma_id: number; son_tarih: string }>(
+      "SELECT firma_id, to_char(son_tarih, 'YYYY-MM-DD') AS son_tarih FROM satin_alma_teklif_istegi WHERE talep_id = $1", [t.id])).map((r) => [r.firma_id, r.son_tarih]));
+    assert.deepEqual(sonTarihler, { [firmaA]: '2026-11-18', [firmaB]: '2026-11-24', [firmaAdressiz]: '2026-11-18' });
+    assert.deepEqual(await gonderimler(t.id), once);
+  });
+
+  test('4450 (T6): firma tablodan kaldırılınca istek satırı silinir, kalanların gönderimi kalır', async () => {
+    const t = await eklenmis();
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    tamam(await kaydet(c.sa, { ...govde(t), teklifIstekleri: t.teklifIstekleri.filter((r) => r.firmaId !== firmaB) }));
+    const kalan = await gonderimler(t.id);
+    assert.deepEqual(Object.keys(kalan).map(Number).sort((a, b) => a - b), [firmaA, firmaAdressiz].sort((a, b) => a - b));
+    assert.deepEqual([kalan[firmaA] !== null, kalan[firmaAdressiz]], [true, null]);
+  });
+
+  test('4450 (Risk U1): e-posta yazımı bitmeden başlayan eski kopya kaydı beklenir; kayıt gönderimi silmez', async () => {
+    const t = await eklenmis();
+    let birak: () => void = () => undefined;
+    const tutuluyor = new Promise<void>((r) => { birak = r; });
+    let kilitli: () => void = () => undefined;
+    const kilitAlindi = new Promise<void>((r) => { kilitli = r; });
+    const eposta = ortam!.vt.tx(async (db) => {
+      await teklifIstegiGonderildi(db, t.id, firmaA, '2026-11-03');
+      kilitli();
+      await tutuluyor;
+    });
+    await kilitAlindi;
+    const kayit = kaydet(c.sa, { ...govde(t), notlar: 'ORN eşzamanlı' });
+    await new Promise((r) => setTimeout(r, 100));
+    birak();
+    await eposta;
+    tamam<Talep>(await kayit);
+    assert.equal((await gonderimler(t.id))[firmaA], '2026-11-03');
+  });
+
+  test('4450 (Risk U2): yalnız eklenmiş istek hatırlatmaya istek sayılmaz; sorulan sayılır', async () => {
+    const t = await eklenmis();
+    const oku = async () => (await ortam!.vt.tx((db) => hatirlatmaTalepleriOku(db))).find((r) => r.talepId === t.id)!;
+    const once = await oku();
+    assert.deepEqual([once.teklifIstegiVar, once.istekler.length], [false, 0]);
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    const sonra = await oku();
+    assert.deepEqual([sonra.teklifIstegiVar, sonra.istekler.map((r) => r.firmaId)], [true, [firmaA]]);
   });
 });

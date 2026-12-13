@@ -18,7 +18,7 @@ test('4414 talep sebebi (T23, T28): fason adım > satış siparişi bağı > ür
 test('4414 teklif özeti: istek ve elle girilen teklif sayılır, aynı firma bir kez; siparişte açılan firma sayılmaz; hiç yoksa null', () => {
   assert.equal(teklifOzeti({ teklifIstekleri: [], teklifler: [] }), null);
   const ozet = teklifOzeti({
-    teklifIstekleri: [{ firmaId: 1 }, { firmaId: 2 }, { firmaId: 3 }],
+    teklifIstekleri: [{ firmaId: 1, gonderim: '2026-12-01' }, { firmaId: 2, gonderim: '2026-12-01' }, { firmaId: 3, gonderim: '2026-12-02' }],
     teklifler: [
       { firmaId: 1, tedarikciAdi: 'ORN A', fiyatlar: [{}] },
       { firmaId: null, tedarikciAdi: 'ORN Elle ', fiyatlar: [{}] },
@@ -27,6 +27,13 @@ test('4414 teklif özeti: istek ve elle girilen teklif sayılır, aynı firma bi
     ],
   });
   assert.deepEqual(ozet, { soruldu: 4, fiyatVeren: 2 });
+});
+
+test('4450 (T9): tabloya eklenip sorulmayan firma (boş gönderim) sorulan sayılmaz; yalnız eklenmiş ve teklifsiz talepte özet null', () => {
+  assert.equal(teklifOzeti({ teklifIstekleri: [{ firmaId: 1, gonderim: null }, { firmaId: 2, gonderim: null }], teklifler: [] }), null);
+  assert.deepEqual(teklifOzeti({ teklifIstekleri: [{ firmaId: 1, gonderim: '2026-12-02' }, { firmaId: 2, gonderim: null }], teklifler: [] }), { soruldu: 1, fiyatVeren: 0 });
+  // Sorulmamış firmanın teklifi elle girilince o firma sorulmuş sayılır (elle teklif kuralı).
+  assert.deepEqual(teklifOzeti({ teklifIstekleri: [{ firmaId: 2, gonderim: null }], teklifler: [{ firmaId: 2, tedarikciAdi: 'ORN B', fiyatlar: [{}] }] }), { soruldu: 1, fiyatVeren: 1 });
 });
 
 test('4414 gelen (T14, Risk k6): yalnız kalem birimindeki ve alternatifsiz satırlar toplanır; farklı birim ya da alternatif kart null; kalan eksiye düşmez', () => {
@@ -66,6 +73,16 @@ test('4414 izin listesi (6a, T1): başkasının talebinde açıklama, sürüm, �
   assert.equal(g.benim, false);
   assert.deepEqual([g.rfqNo, g.teklifOzeti, g.siparisler, g.talepEdenAdi, g.oncelik, g.sebep], ['RFQ-2026-001', { soruldu: 2, fiyatVeren: 1 }, [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }], 'ORN Kişi', 'acil', 'fason']);
   assert.deepEqual(g.kalemler.map((k) => [k.ad, k.miktar, k.gelenMiktar, k.siparisTermini]), [['ORN kalem', '4', '1', '2026-12-22']]);
+});
+
+test('4450 (T9): geçmişte "teklif istendi" yalnız gönderimi dolu firmalardan sayılır; hepsi boşsa olay yok', () => {
+  const t: OlayKaynagi = {
+    olusturma: '2026-12-01T08:00:00Z', talepEdenAdi: null, durum: 'teklif_isteniyor', iptalNedeni: '', acanKisiId: 5, talepEdenKisiId: 5,
+    teklifIstekleri: [{ firmaId: 1, gonderim: '2026-12-02' }, { firmaId: 2, gonderim: null }], teklifler: [], karar: null, onaylar: [], hareketler: [],
+  };
+  assert.deepEqual(talepOlaylari(t, { not: false }, 5).filter((o) => o.olay === 'teklif_istendi').map((o) => [o.zaman, o.ayrinti]), [['2026-12-02', '1 firmaya']]);
+  const bos = talepOlaylari({ ...t, teklifIstekleri: [{ firmaId: 2, gonderim: null }] }, { not: false }, 5);
+  assert.equal(bos.some((o) => o.olay === 'teklif_istendi'), false);
 });
 
 test('4414 geçmiş (T6, T11): olaylar zamana göre; teklif olayları firma adsız sayı; not, onay notu ve iptal nedeni yalnız not izninde ya da yazanda', () => {

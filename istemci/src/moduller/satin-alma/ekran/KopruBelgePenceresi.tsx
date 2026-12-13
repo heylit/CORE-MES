@@ -5,6 +5,7 @@ import type { BelgePenceresiAcilisi } from '../merkez/belge-epostasi-kopru.ts';
 import { siparisListesi } from '../merkez/calc.ts';
 import { S } from '../merkez/store.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
+import { teklifIstendiIsaretle } from '../merkez/ui.ts';
 import { fiyatKilitli } from '../merkez/util.ts';
 import type { BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
@@ -38,6 +39,7 @@ export function KopruBelgePenceresi({ istek, kapat, eposta }: Ozellikler) {
   const baslik = istek?.tur === 'siparis-emri' ? 'Satınalma Sipariş Emri' : 'Teklif Talep Formu';
   return (
     <BelgePenceresi baslik={baslik} html={bulunan?.belge ?? null} kapat={kapat}
+      {...(istek?.tur === 'teklif-talebi' ? { yazdirildi: () => { teklifIstendiIsaretle(istek.talepId, String(istek.firmaId), 'form'); } } : {})}
       {...(eposta && istek && bulunan?.epostaOlur ? { eposta: () => { eposta(istek); kapat(); } } : {})} />
   );
 }

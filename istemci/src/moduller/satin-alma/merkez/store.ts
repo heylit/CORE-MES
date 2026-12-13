@@ -157,6 +157,8 @@ export function saveRequestUndoable(r: PurchaseRequest, logText: string, label: 
 }
 export const saveSupplier = (s: Supplier): void => { s.updatedAt = Date.now(); persist("suppliers", s.id, s); };
 export const saveMaterial = (m: Material): void => { m.updatedAt = Date.now(); persist("materials", m.id, m); };
+// Uyarısız sorgu: kendiliğinden yapılan yazımlar (ör. 4450 form indirilince "soruldu") yazamayanda sessizce atlanır.
+export const yazabilir = (): boolean => transport.canWrite();
 export function canWrite(): boolean {
   if (transport.canWrite()) return true;
   notify("Salt okunur görünümdesiniz; değişiklik yapılamaz.");
