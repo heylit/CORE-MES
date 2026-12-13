@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Talebim, TalepCizimleriCevabi, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
-// 4417 T9: Talepler'de talebin o anki adımının tuşu Talep hücresinin altında, talebin sayfasında birincil düğmededir. Tuş yalnız hedefe
+// 4417 T9: Talepler'de talebin o anki adımının tuşu İşlem sütununda (4433), talebin sayfasında birincil düğmededir. Tuş yalnız hedefe
 // gider (yazma yok); 360, 768 ve 1280'de ve %130 yazıyla satır taşmaz. "Bugün" yoktur; kök Talepler'e düşer. Talepler ağ katmanında
 // uydurmadır (page.route, ORN- veri).
 const kalem = (ad: string): Talebim['kalemler'][number] => ({ ad, miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null });
@@ -31,10 +31,12 @@ async function talepler(page: Page, git: (yol: string) => Promise<void>, yol = '
   await expect(page.getByRole('table', { name: 'Talepler' }).getByText('ORN-ST-2026-001').first()).toBeVisible({ timeout: 20_000 });
 }
 const satir = (page: Page, no: string) => page.getByRole('table', { name: 'Talepler' }).locator('tr', { hasText: no });
-// Tuş satırının içinde kalır, görünür alanın dışına taşmaz ve tam dokunma yüksekliğindedir.
+// Tuş satırının içinde kalır, görünür alanın dışına taşmaz ve tam dokunma yüksekliğindedir. 4433: tuş İşlem sütunundadır; 768-1023'te
+// sütun satırla akar (ortak kural), tablo kaydırılınca görünür.
 async function yerinde(page: Page, no: string, etiket: string) {
   const tus = satir(page, no).getByRole('button', { name: etiket });
   await expect(tus).toBeVisible();
+  await tus.scrollIntoViewIfNeeded();
   const [t, s] = [await tus.boundingBox(), await satir(page, no).boundingBox()];
   const genislik = page.viewportSize()!.width;
   expect(t !== null && s !== null && t.x >= s.x - 1 && t.x + t.width <= s.x + s.width + 1 && t.x + t.width <= genislik + 1).toBe(true);
@@ -101,6 +103,36 @@ test.describe('onaycı (onay var, yaz yok)', () => {
       page.waitForURL(new RegExp(`/satin-alma/onaylar\\?talep=${TALEPLER[1]!.id}`)),
       satir(page, 'ORN-ST-2026-002').getByRole('button', { name: 'Teklifi onayla' }).click(),
     ]);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
+// 4433 T6: Talepler ortak veri ızgarasıdır; her bilgi kendi sütununda tek satır. Talep başlığı uzun olsa da tek satırda "…" ile biter.
+test.describe('4433 sütunlar', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+
+  test('Talep hücresi tek satır, bilgiler ayrı sütunda, başlık menüsünde süzgeç; sayfa taşmaz', async ({ page, ac, ag }) => {
+    await talepler(page, ac);
+    const r = satir(page, 'ORN-ST-2026-003');
+    const baslik = r.locator('td[data-sutun="talep"] .sa-tl-tek');
+    await expect(baslik).toHaveText('ORN-Deneme talep 3 uzun başlıklı kalem grubu');
+    const tekSatir = async () => {
+      const [k, y] = await baslik.evaluate((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.6]);
+      expect(k!).toBeLessThan(y! * 1.5);
+    };
+    await tekSatir();
+    await expect(r.locator('td[data-sutun="kalem"]')).toHaveText(/1 kalem/);
+    await expect(r.locator('td[data-sutun="teklif"]')).toHaveText('2 firma · 2 fiyat');
+    await expect(r.locator('td[data-sutun="talep"]')).not.toContainText('kalem ·');
+    if (page.viewportSize()!.width >= 768) {
+      await page.getByRole('button', { name: 'Durum sütunu' }).click();
+      await expect(page.getByRole('searchbox', { name: 'Durum süzgeci' })).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await yazi130(page);
+    await tekSatir();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
   });
 });

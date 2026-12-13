@@ -372,11 +372,6 @@
 .sa-ts-gecmis-metin { display: grid; gap: var(--cizgi-kalin); min-width: 0; overflow-wrap: anywhere; }
 .sa-ts-gecmis-metin > small { color: var(--muted); font-size: var(--yazi-xs); }
 .sa-ts-kilit { display: flex; align-items: center; gap: var(--b-1); margin: 0; }
-.sa-tl-dar { display: none; }
-@media (min-width: 768px) and (max-width: 1599px) {
-  .sa-taleplerim :is(th, td)[data-sutun="eden"], .sa-taleplerim :is(th, td)[data-sutun="oncelik"] { display: none; }
-  .sa-taleplerim .sa-tl-dar:not(:empty) { display: block; }
-}
 .sa-ts-ozet { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); margin: 0; }
 @media (max-width: 767px) { .sa-taleplerim .tc-tablo-ayrinti > td { padding-inline: 0; } }
 .sa-ts-bilgi { display: grid; gap: var(--b-2) var(--b-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); max-inline-size: 64rem; }
@@ -386,12 +381,6 @@
 .sa-tl-on-dugme { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
 .sa-tl-on-dugme:hover { text-decoration: underline; }
 .sa-tl-sebep { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
-/* 4414: 768-1023'te Talep sebebi sütunu kaydırmanın arkasında kalmasın; Talep hücresinin alt satırında yazar. */
-.sa-tl-dar-sebep { display: none; }
-@media (min-width: 768px) and (max-width: 1023px) {
-  .sa-taleplerim :is(th, td)[data-sutun="sebep"] { display: none; }
-  .sa-taleplerim .sa-tl-dar-sebep { display: block; }
-}
 .sa-ot-kirilim-ac > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); min-height: var(--dokunma); display: flex; align-items: center; }
 /* 4414: telefonda seçim kipinde (tablo kayar) Talep hücresi seçim ve Talep no'nun hemen yanında, kesilmeden sarılır; hangi satırın seçildiği
    yana kaydırmadan okunur. Durum sütunu bu kipte gizlidir: seçim olan çipte ("Ön talep", "Satın almada") bütün satırlar o durumdadır. */
@@ -402,3 +391,9 @@
 }
 /* 4417: telefonda kayıt kartının değerleri sağ hizalıdır; satırın iş tuşu da sağda durur. */
 @media (max-width: 767px) { .sa-tl-on-eylem { justify-content: flex-end; } }
+/* 4433: Talepler'de her bilgi kendi sütununda tek satırdır; işlem tuşu kendi sütununda, ön talep ayrıntısı tek satırda yan yana. */
+.sa-taleplerim .sa-tl-on-eylem { flex-wrap: nowrap; margin-top: 0; }
+/* Uyarı simgesi başlıkla aynı satırda; uzun başlık sütun sınırında "…" ile biter (ortak .tc-tablo-kes içinde). */
+.sa-tl-tek { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-tl-tek > .sa-talep-uyari { display: inline-flex; vertical-align: middle; margin-inline-end: var(--b-1); }
+.sa-tl-ayrinti { display: inline-flex; align-items: center; gap: var(--b-1) var(--b-3); white-space: nowrap; }
