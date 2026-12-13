@@ -50,7 +50,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
   ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, basamakEsigiReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararOnayliMi, talepFisiGiderMi,
-  KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, satinAlinabilirKartReddi, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
+  KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, satinAlinabilirKartReddi, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, herkesGorunumu, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
   askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
@@ -189,7 +189,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       logo: x.logoDurumu === null ? null
         : { durum: x.logoDurumu, kayitNo: x.logoKayitNo, hata: x.logoHata, iptalDurumu: x.logoIptalDurumu, iptalHata: x.logoIptalHata,
           guncellemeDurumu: x.logoGuncellemeDurumu, guncellemeHata: x.logoGuncellemeHata, kapatmaDurumu: x.logoKapatmaDurumu, kapatmaHata: x.logoKapatmaHata,
-          bekletmeIstegi: x.logoBekletmeIstegi, bekletmeDurumu: x.logoBekletmeDurumu, bekletmeHata: x.logoBekletmeHata },
+          bekletmeIstegi: x.logoBekletmeIstegi, bekletmeDurumu: x.logoBekletmeDurumu, bekletmeHata: x.logoBekletmeHata, logodanAlindi: x.logodanAlindi },
     };
   };
   const at = <T extends { talepId: string }>({ talepId: _t, ...r }: T) => r;
@@ -1629,6 +1629,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
     ?? kartsizSiparisReddi(eski.durum, temel.durum, temel.kalemler)
     ?? terminsizSiparisReddi(eski, temel)
     ?? siparisliKalemReddi(eski, temel.kalemler)
+    ?? logodanAlinanKayitReddi(eski, temel)
     ?? logoSiparisDegisikligiReddi(eski, temel)
     ?? logoIptalGeriAlmaReddi(eski, temel.durum)
     ?? alternatifKararReddi(temel);
@@ -1870,6 +1871,8 @@ export async function siparisDegistir(db: Db, k: Kullanici, id: string, g: Sipar
   const mevcut = await degisecekSiparis(db, eski, g.teklifId);
   const plan = siparisDegisikligiKur(mevcut, govde);
   if (typeof plan === 'string') throw gecersiz(plan);
+  const logodanRed = logodanAlinanSiparisReddi(eski, g.teklifId, plan.ozet.map((x) => x.alan));
+  if (logodanRed !== null) throw gecersiz(logodanRed);
   // 257 a: birimi değişen kartlı kalem kartın birimiyle girilir.
   const birimler = new Map(govde.satirlar.filter((r) => !r.iptal).map((r) => [r.kalemId, r.birim]));
   const eskiKalemler = eski.kalemler.filter((x) => birimler.has(x.id));
@@ -2133,7 +2136,7 @@ export async function siparisKapat(db: Db, k: Kullanici, id: string, g: SiparisK
   await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, g.surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
   const eski = (await talepOku(db, id))!;
   await logodakiGrupUyesiReddi(db, id, g.teklifId);
-  const red = siparisKapatmaReddi(eski, g.teklifId);
+  const red = logodanAlinanSiparisReddi(eski, g.teklifId) ?? siparisKapatmaReddi(eski, g.teklifId);
   if (red !== null) throw gecersiz(red);
   const gelislerOnce = await gelisOncesi(db, id);
   if (!(await s.siparisiKapatmayaIsaretle(db, id, g.teklifId))) throw gecersiz(ILETILER.kapatmaVar);
@@ -2151,7 +2154,7 @@ export async function siparisLogoBeklet(db: Db, k: Kullanici, id: string, g: Sip
   await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, g.surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
   const eski = (await talepOku(db, id))!;
   await logodakiGrupUyesiReddi(db, id, g.teklifId);
-  const red = siparisBekletmeReddi(eski, g.teklifId, g.istek);
+  const red = logodanAlinanSiparisReddi(eski, g.teklifId) ?? siparisBekletmeReddi(eski, g.teklifId, g.istek);
   if (red !== null) throw gecersiz(red);
   if (!(await s.siparisiBekletmeyeIsaretle(db, id, g.teklifId, g.istek))) throw gecersiz(ILETILER.bekletmeSirada);
   const sip = eski.karar!.siparisler.find((x) => x.teklifId === g.teklifId)!;

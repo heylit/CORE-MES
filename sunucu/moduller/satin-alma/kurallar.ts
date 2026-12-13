@@ -261,6 +261,7 @@ export const ILETILER = {
   birimYok: (ad: string): string => `Birim listede yok: ${ad}. Ayarlar'dan ekleyin ya da listeden seçin.`,
   logoyaGitmisSiparis: (nolar: readonly string[]): string => `Logo'ya gönderilmiş siparişin tedarikçisi ve para birimi değişmez, sipariş karardan çıkmaz; irsaliyesi gelmiş ya da kalanı kapatılmış siparişin satırı, miktarı, fiyatı ve termini de değişmez: ${nolar.join(', ')}.`,
   logoIptalliSiparis: 'Logo\'ya gönderilmiş sipariş iptalden geri alınmaz; yeni talep açın.',
+  logodanAlinan: (nolar: readonly string[]): string => `Logo'dan alınan siparişte satır, miktar, fiyat, tedarikçi, iptal, kapatma ve bekletme Logo'da yapılır; burada yalnız termin, not ve mal kabul değişir: ${nolar.join(', ')}.`,
   logoKayitsizTedarikci: 'Tedarikçi finansta kayıtlı değil; sipariş Logo\'ya gönderilemez.',
   kapaliSipariseTeslim: 'Siparişin kalanı kapatıldı; teslim yazılamaz.',
   kapatmaSiparisYok: 'Kapatılacak sipariş bu talepte yok.',
@@ -984,21 +985,48 @@ export function kartBekleyenAlternatifler(
 type LogoKiyas = Pick<TalepYazimi, 'kalemler' | 'teklifler' | 'karar'>;
 const sadeOndalik = (x: string | null | undefined): string | null => (x === null || x === undefined ? null : x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x);
 // Logo'daki siparişin içeriği: iskonto, termin ve satırlar (kalem, miktar, birim, birim fiyat). Kapsam sipariş satırlarının kuralıyla aynı.
-function logoIcerigi(t: LogoKiyas, teklifId: string): string {
+function logoIcerigi(t: LogoKiyas, teklifId: string, terminli = true): string {
   const q = t.teklifler.find((x) => x.id === teklifId);
   const k = t.karar;
   const kapsam = k === null ? [] : k.mod === 'tek' ? (q?.fiyatlar ?? []).map((f) => f.kalemId) : k.bolunme.filter((b) => b.teklifId === teklifId).map((b) => b.kalemId);
   const satirlar = t.kalemler.filter((x) => kapsam.includes(x.id) && x.miktar !== null)
     .map((x) => [x.id, sadeOndalik(x.miktar), x.birim, sadeOndalik(q?.fiyatlar.find((f) => f.kalemId === x.id)?.birimFiyat)])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-  const termin = k?.siparisler.find((x) => x.teklifId === teklifId)?.beklenenTeslim ?? null;
+  const termin = terminli ? k?.siparisler.find((x) => x.teklifId === teklifId)?.beklenenTeslim ?? null : null;
   return JSON.stringify([sadeOndalik(q?.iskontoYuzdesi), termin, satirlar]);
 }
 type LogoSiparisi = {
-  teklifId: string; no: string | null; logo: { kayitNo: string | null; iptalDurumu: string | null; kapatmaDurumu?: string | null; bekletmeIstegi?: string | null; bekletmeDurumu?: string | null } | null;
+  teklifId: string; no: string | null; logo: {
+    kayitNo: string | null; iptalDurumu: string | null; kapatmaDurumu?: string | null; bekletmeIstegi?: string | null; bekletmeDurumu?: string | null; logodanAlindi?: boolean;
+  } | null;
   satirlar: readonly { miktar?: string; teslimAlinan: string | null }[];
 };
 const logodaMi = (x: LogoSiparisi) => (x.logo?.kayitNo ?? null) !== null;
+const logodanMi = (x: LogoSiparisi) => x.logo?.logodanAlindi === true;
+type KararliTalep = { karar: { siparisler: readonly LogoSiparisi[] } | null };
+// 4419 Madde 1 a (açıldığı taraf ana): Logo'dan alınan siparişte CORE'da yalnız termin, not ve mal kabul değişir. Kapatma, bekletme ve
+// iptal Logo'da yapılır; CORE kuyruğa yazmaz (sorgulardaki LOGOYA_YAZILIR koşulu ikinci kattır).
+export const LOGODAN_ALINANDA_DEGISEBILIR: ReadonlySet<string> = new Set(['termin', 'not', 'icNot']);
+export function logodanAlinanSiparisReddi(eski: KararliTalep, teklifId: string, alanlar: readonly string[] | null = null): string | null {
+  const x = (eski.karar?.siparisler ?? []).find((y) => y.teklifId === teklifId);
+  if (x === undefined || !logodanMi(x)) return null;
+  if (alanlar !== null && alanlar.every((a) => LOGODAN_ALINANDA_DEGISEBILIR.has(a))) return null;
+  return ILETILER.logodanAlinan([x.no ?? x.teklifId]);
+}
+/** Talep kaydında: Logo'dan alınan sipariş karardan çıkmaz, firması, parası, satırı ve fiyatı değişmez; talep iptal edilmez. Termin serbest. */
+export function logodanAlinanKayitReddi(eski: LogoKiyas & KararliTalep & { durum: TalepDurumu }, yeni: LogoKiyas & { durum: TalepDurumu }): string | null {
+  const alinanlar = (eski.karar?.siparisler ?? []).filter(logodanMi);
+  if (alinanlar.length === 0) return null;
+  const iptal = yeni.durum === 'iptal' && eski.durum !== 'iptal';
+  const degisen = alinanlar.filter((x) => {
+    if (iptal || !(yeni.karar?.siparisler ?? []).some((y) => y.teklifId === x.teklifId)) return true;
+    const eq = eski.teklifler.find((q) => q.id === x.teklifId);
+    const yq = yeni.teklifler.find((q) => q.id === x.teklifId);
+    if (eq === undefined || yq === undefined || eq.firmaId !== yq.firmaId || eq.paraBirimi !== yq.paraBirimi) return true;
+    return logoIcerigi(eski, x.teklifId, false) !== logoIcerigi(yeni, x.teklifId, false);
+  });
+  return degisen.length === 0 ? null : ILETILER.logodanAlinan(degisen.map((x) => x.no ?? x.teklifId));
+}
 /** 4217 D2b: verilen siparişlerden Logo içeriği (kalem, miktar, fiyat, başlık) değişenler. Gruptaki siparişin kendi Logo kaydı yoktur
  *  (kayıt grubun fişidir); logoGuncellenecekSiparisler onu görmez, grup Logo'dayken değişiklik bununla yakalanır. */
 export function logoIcerigiDegisenler(eski: LogoKiyas, yeni: LogoKiyas, teklifIdler: readonly string[]): string[] {

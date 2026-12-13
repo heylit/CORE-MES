@@ -284,6 +284,8 @@ export function degisiklikOnerisiHTML(r: PurchaseRequest, onaylayabilir: boolean
 
 /** Sipariş adımındaki giriş düğmesi; bekleyen değişiklik varken kapalı ve nedeni okunur (R4). */
 export function siparisDegistirDugmesi(r: PurchaseRequest): string {
+  // 4419 Madde 1 a: Logo'dan alınan siparişin satırı, miktarı ve fiyatı Logo'da değişir; CORE Logo'ya yazmaz.
+  if (r.award?.logo?.logodanAlindi) return '<button class="btn" data-act="order-change" aria-disabled="true" aria-describedby="sd-logodan-neden">Siparişi değiştir</button><span class="small muted" id="sd-logodan-neden">Bu sipariş Logo\'dan alındı; satır, miktar, fiyat, iptal ve kapatma Logo\'da yapılır. Termin ve not burada girilir.</span>';
   return r.siparisOnerisi
     ? '<button class="btn" data-act="order-change" aria-disabled="true" aria-describedby="sd-bekleyen-neden">Siparişi değiştir</button><span class="small muted" id="sd-bekleyen-neden">Önce bekleyen değişiklik sonuçlansın.</span>'
     : '<button class="btn" data-act="order-change">Siparişi değiştir</button>';
