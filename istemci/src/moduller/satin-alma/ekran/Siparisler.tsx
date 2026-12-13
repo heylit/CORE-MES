@@ -8,7 +8,7 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { LogoSenkronDugmesi } from '../../logo/disari.ts';
 import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
-import { go, toast } from '../merkez/ui.ts';
+import { go, siparisAc, toast } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
 import { siparisKalemBilgileri, type KalemBilgisi } from './SatirAyrintisi.tsx';
 import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
@@ -24,7 +24,7 @@ import { bosBantAyarlari, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import './siparis-grubu.css';
 
-// Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca talebin Sipariş adımı açılır, geri tuşu buraya döner.
+// Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
 type Bolum = 'onaylandi' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'tamam' | 'hepsi';
 // Sade liste: durum sekme değil, araç satırında seçim; sayısı seçenekte yazar (Geciken sayısı da orada).
@@ -320,13 +320,13 @@ export function Siparisler() {
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
-      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca talebin Sipariş adımı açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>}
+      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca siparişin sayfası açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>}
         {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
       {yazar && <YeniSiparisPenceresi acik={yeniSiparis} kapat={() => { yeniSiparisYaz(false); }} onaylananlar={hepsi.filter((s) => s.onaylandi)} />}
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
         izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
-        satirSec={(s) => { go('request', s.talepId, 'order'); }}
+        satirSec={(s) => { if (s.onaylandi) go('request', s.talepId, 'order'); else siparisAc(s.talepId, s.anahtar.slice(s.talepId.length + 1)); }}
         altSatirlar={kalemSatirlari}
         {...(hepsi.some((s) => s.grup) ? { ayrinti: (s: ListeSatiri) => (s.grup && !s.kalemi ? <SiparisGrubuKarti grupId={s.grup.id} yazar={yazar} /> : null) } : {})}
         siralama={siralama} siralamaDegistir={siralamaYaz}

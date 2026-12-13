@@ -30,15 +30,18 @@ test.describe('4435 Siparişler tek liste', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 
-  test('sipariş içi: tek ana düğme; Diğer işlemler açılınca beş işlem görünür; taşma yok', async ({ page, ac }) => {
+  test('sipariş sayfası: başlıkta tek ana düğme; düzenle panelinde Diğer işlemler açılınca beş işlem görünür; taşma yok', async ({ page, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
     await page.route('**/api/satin-alma-talepleri/*/siparis-takibi', (r) => r.fulfill({ json: { siparisler: [] } }));
     await ac('/satin-alma/siparisler');
     await page.locator('tbody tr', { hasText: 'SP-ORN-0105' }).first().click();
-    const eylem = page.locator('.sa-sp-eylem');
-    await expect(eylem).toBeVisible({ timeout: 15_000 });
-    // 4438: tek ana düğme "Siparişi düzenle"; alanlar onun altında açılır.
-    await expect(eylem.locator('.primary:visible')).toHaveText(['Siparişi düzenle']);
+    // 4453: satır siparişin kendi sayfasını açar; tek ana düğme başlıkta "Siparişi düzenle", alanlar ve öteki işlemler onun panelinde.
+    await expect(page.locator('[data-sp-sayfa]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('tab')).toHaveText([/^Kalemler/, /^Mal kabul ve irsaliye/, /^Kalite/, /^Fatura ve ödeme/, /^Hareketler ve geçmiş/]);
+    await page.getByRole('button', { name: 'Siparişi düzenle' }).click();
+    const eylem = page.locator('[data-sp-duzenle] .sa-sp-eylem');
+    await expect(eylem).toBeVisible();
+    await expect(eylem.locator('.primary:visible')).toHaveText(['Kaydet']);
     const liste = page.getByRole('group', { name: 'Diğer sipariş işlemleri' });
     await expect(liste).toBeHidden();
     await page.getByText('Diğer işlemler', { exact: true }).click();
@@ -58,6 +61,7 @@ test.describe('4435 Siparişler tek liste', () => {
     await ac('/satin-alma/siparisler');
     await expect(page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first()).toContainText("Logo'dan alındı", { timeout: 15_000 });
     await page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first().click();
+    await page.getByRole('button', { name: 'Siparişi düzenle' }).click();
     await page.getByText('Diğer işlemler', { exact: true }).click();
     const liste = page.getByRole('group', { name: 'Diğer sipariş işlemleri' });
     await expect(liste.getByRole('button')).toHaveText(['Siparişi değiştir', 'Faturalar', 'Sertifikalar']);

@@ -42,8 +42,12 @@ export interface ViewState {
   q: string; status: string; view: "list" | "board"; prio: string; dept: string;
   mq: string; mcat: string; sq: string; period: "ytd" | "12m" | "all";
   sort: string; dir: 1 | -1;
+  /** 4453: talep ayrıntısında tek siparişin sayfası (teklif kimliği); boşsa talebin sayfası. */
+  siparis: string | null;
+  /** 4453: sipariş sayfasının açık sekmesi ve düzenleme panelinin açıklığı. */
+  siparisSekme: string; siparisDuzenle: boolean;
 }
-export const V: ViewState = { page: "dash", id: null, tab: null, q: "", status: "open", view: "list", prio: "", dept: "", mq: "", mcat: "", sq: "", period: "12m", sort: "", dir: 1 };
+export const V: ViewState = { page: "dash", id: null, tab: null, q: "", status: "open", view: "list", prio: "", dept: "", mq: "", mcat: "", sq: "", period: "12m", sort: "", dir: 1, siparis: null, siparisSekme: "kalemler", siparisDuzenle: false };
 
 export function settings(): Settings {
   const s = S.settings ?? DEFAULT_SETTINGS;

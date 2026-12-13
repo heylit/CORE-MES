@@ -10,14 +10,14 @@ import {
   awardTotals, budgetUse, evaluate, lateBy, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
   savingsOf, spendLines, supName, supplierStats, validity, vsLast, fiyatUyarisi, type EvalRow, type Evaluation, type PriceEntry,
   awardOrders, orderDue, itemCost, itemLineCost, planCost, type OrderInfo,
-  approvalState, durumEtiketi, gecikenSiparisSayisi, siparisEtiketi, terminMetni,
+  approvalState, durumEtiketi, gecikenSiparisSayisi, siparisEtiketi, siparisListesi, terminMetni, type SiparisSatiri,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, dayDiff, deltaHTML, esc, fiyatKilitli, fmtDate, fmtTs, isNum, kilitPaneli, money, MONTHS, nf0, nf2, nfx, norm, numIn,
   pad, parseNum, pct, short, sum, todayStr, tsDate, type FormEl,
 } from "./util.ts";
 import { viewMaterial, viewReports, viewSettings, viewSupplier } from "./memory.ts";
-import { siparisTakibiHTML } from "./takip.ts";
+import { siparisTakibiHTML, takipParcalari } from "./takip.ts";
 import { inlineBulkHTML, rfqPanelHTML } from "./ui.ts";
 import { kalemAdiParcayla, kalemBagMetinleri, parcaAltSatiri, uygulananSatiri } from "./kalem-bagi.ts";
 import { grupMetni, ikinciAlimUyarisi } from "./guncelleme-grubu.ts";
@@ -28,6 +28,7 @@ import { secilemezAlternatif, sonucRozeti } from "./alternatif.ts";
 import { alternatifOzetleriniDoldur } from "./alternatif-ozeti.ts";
 import { siparisKalemleriHTML } from "./kalem-kalem.ts";
 import { siparisIciHTML } from "./siparis-ici.ts";
+import { hareketlerHTML, siparisSayfasiHTML, siparisSekmesi, type Hareket, type SiparisBolumu } from "./siparis-sayfasi.ts";
 import { ayrilmaBagi, kararSayfasiHTML } from "./karar-matrisi.ts";
 import { siparisOnerisiHTML, siparisOzeti, siparisSatirlariHTML, taslak } from "./siparis-satirlari.ts";
 import { degisecekSiparisler, degisiklikGecmisiHTML, degisiklikOnerisiHTML, siparisDegistirDugmesi } from "./siparis-degistir.ts";
@@ -482,9 +483,73 @@ export function tekSayfaHTML(r: PurchaseRequest): string {
   const uyari = iptal ? `<div class="callout" data-sa-y="1">Bu talep iptal edildi${r.cancelReason ? ": " + esc(r.cancelReason) : "."} Kayıt ve teklifler hafızada kalır.${ikinciAlimUyarisi(r) ? ` <b>Uyarı:</b> ${esc(ikinciAlimUyarisi(r))}` : ""}</div>` : "";
   return `${uyari}${ayrilmaBagi(r)}<div class="sa-tek-sayfa sa-adim-govde" data-sec="${talepBolumu(r)}">${bolumler.join("")}</div>`;
 }
+const DEGISIKLIK_SONUCU: Record<string, string> = { onaysiz: "onaysız değişiklik", onaylandi: "onaylandı", reddedildi: "reddedildi", "geri-alindi": "geri alındı" };
+/** 4453: tek siparişin sayfası (Siparişler listesinden). Sipariş yoksa ya da verilmemişse null: talebin sayfası çizilir. */
+/** 4453: sipariş sayfasının verisi; başlık (ekran/TalepAyrinti.tsx) ve gövde aynı veriden çizer. Sipariş yoksa ya da verilmemişse null. */
+export interface SiparisSayfasiVerisi {
+  s: SiparisSatiri; o: OrderInfo;
+  /** Aşama şeridi: Sipariş, Teslim, Kalite, Fatura; sira sıradaki aşama, bilgi her aşamanın alt satırı. */
+  sira: number; bilgi: (string | null)[];
+  ust: string; bolumler: SiparisBolumu[];
+}
+export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSayfasiVerisi | null {
+  const orders = awardOrders(r);
+  const o = orders.find((x) => x.qid === qid);
+  const s = siparisListesi(todayStr()).find((x) => x.anahtar === `${r.id}:${qid}`);
+  if (!o || !s || !r.award || !COMMITTED.includes(r.status)) return null;
+  const a = r.award;
+  const isSplit = a.mode === "split";
+  const takip = takipParcalari(r, orders, qid);
+  const oneri = degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi?.onerenId === S.me?.id);
+  // Düzenleme başlıktaki "Siparişi düzenle" ile açılır; alanlar, teslim yöntemi ve öteki sipariş işlemleri bu paneldedir.
+  const duzenle = V.siparisDuzenle
+    ? `<section class="panel sa-si sa-sp-duzenle" data-sp-duzenle aria-label="Siparişi düzenle"><div class="panel-h"><h2>Siparişi düzenle</h2></div><div class="panel-b stack">
+      ${siparisBasligiHTML(r, [o])}${isSplit ? ordersFormHTML(r, [o]) : singleOrderHTML(r, a, false)}${teslimYontemiHTML(r)}
+      <div class="row sa-sp-eylem"><button class="btn primary" data-act="place-order">Kaydet</button><button type="button" class="btn ghost" data-act="si-vazgec">Vazgeç</button>${digerIslemlerHTML(r, [o])}</div></div></section>`
+    : "";
+  const kalemler = (a.lines ?? []).filter((l) => l.quoteId === qid);
+  const gelen = kalemler.filter((l) => (l.received ?? 0) >= (l.qty ?? 0)).length;
+  const hazir = takip.durum === "hazir";
+  const mk = takip.malKabuller ?? [];
+  const kalite = `<dl class="sa-si-ozet" aria-label="Kalite özeti"><div><dt class="k">Giriş kalite kontrolü</dt><dd class="v">${o.gkkBekleyen > 0 ? `<span class="flag warn">GKK bekliyor</span>` : o.quality ? esc(QUALITY[o.quality]) : "–"}</dd><dd class="d">${o.gkkBekleyen > 0 ? `${o.gkkBekleyen} parti bekliyor` : "Kalite'de giriş kontrolüyle girilir"}</dd></div>
+    <div><dt class="k">Fazla teslim</dt><dd class="v">${o.excess.length ? o.excess.map((f) => `${esc(f.item)} +${numIn(f.qty)} ${esc(f.unit)}`).join(", ") : "yok"}</dd></div></dl>
+    <div class="row"><button class="btn" data-act="order-certs">Sertifikalar ve raporlar</button><span class="small muted">Sertifika ve rapor sipariş satırına bağlanır; belge Çizim Merkezi'nde saklanır.</span></div>`;
+  const degisiklikler = r.siparisGecmisi?.[qid]?.degisiklikler ?? [];
+  const hareketler: Hareket[] = [
+    ...(o.orderDate ? [{ zaman: o.orderDate, baslik: "Sipariş verildi", ayrinti: [o.orderNo, o.poNo ? `dış no ${o.poNo}` : ""].filter(Boolean).join(", ") }] : []),
+    ...degisiklikler.filter((d) => d.degisiklikNo !== null && d.degisiklikNo > 0).map((d) => ({ zaman: d.zaman, baslik: `Değişiklik R${String(d.degisiklikNo)}`, ayrinti: [DEGISIKLIK_SONUCU[d.sonuc] ?? d.sonuc, d.gerekce].filter(Boolean).join(", ") })),
+    ...mk.map((m) => ({ zaman: m.zaman, baslik: "Mal kabul", ayrinti: [m.malKabulNo, m.irsaliyeNo ? `irsaliye ${m.irsaliyeNo}` : ""].filter(Boolean).join(", ") })),
+    ...takip.faturalar.map((f) => ({ zaman: f.belgeTarihi, baslik: "Fatura bağlandı", ayrinti: f.belgeNo ?? "" })),
+    ...(o.deliveredDate ? [{ zaman: o.deliveredDate, baslik: "Teslim tamamlandı", ayrinti: "" }] : []),
+  ];
+  const gecmis = degisiklikGecmisiHTML(r, qid);
+  const bolumler: SiparisBolumu[] = [
+    { anahtar: "kalemler", baslik: "Kalemler", sayi: kalemler.length, icerik: siparisKalemleriHTML(r, { tedarikciSutunu: false, baslik: false, teklifId: qid }) || '<p class="small muted">Kalem yok.</p>' },
+    { anahtar: "malkabul", baslik: "Mal kabul ve irsaliye", sayi: hazir ? mk.length : null, icerik: takip.malKabulHTML },
+    { anahtar: "kalite", baslik: "Kalite", sayi: o.gkkBekleyen > 0 ? o.gkkBekleyen : null, icerik: kalite },
+    { anahtar: "fatura", baslik: "Fatura ve ödeme", sayi: hazir ? takip.faturalar.length : null, icerik: `${takip.faturaHTML}<div class="row"><button class="btn" data-act="order-invoices" data-qid="${esc(qid)}">Fatura bağla</button></div>${takip.odemeHTML}` },
+    { anahtar: "hareketler", baslik: "Hareketler ve geçmiş", sayi: hareketler.length, icerik: `${hareketlerHTML(hareketler)}${gecmis ? `<details class="adv" data-sa-sd-gecmis-kati><summary>Değişiklik geçmişi (önce ve sonra)</summary>${gecmis}</details>` : ""}<p class="small muted">Talebin bütün geçmişi talep sayfasındadır.</p>` },
+  ];
+  // Şerit: teslim bitmeden Teslim, GKK bekliyorsa Kalite, fatura yoksa Fatura sıradadır; hepsi bittiyse şerit tamamdır.
+  const teslimBitti = !!o.deliveredDate || (kalemler.length > 0 && gelen === kalemler.length);
+  const sira = !teslimBitti ? 1 : o.gkkBekleyen > 0 ? 2 : hazir && !takip.faturalar.length ? 3 : hazir ? 4 : 3;
+  const bilgi = [
+    s.siparisTarihi ? fmtDate(s.siparisTarihi) : null,
+    kalemler.length ? `${gelen}/${kalemler.length} kalem geldi` : null,
+    o.gkkBekleyen > 0 ? `GKK bekliyor, ${o.gkkBekleyen} parti` : o.quality ? QUALITY[o.quality] : null,
+    hazir && takip.faturalar.length ? `${takip.faturalar.length} fatura` : null,
+  ];
+  return { s, o, sira, bilgi, ust: `${oneri}${duzenle}`, bolumler };
+}
+export function siparisSayfasi(r: PurchaseRequest, qid: string): string | null {
+  const d = siparisSayfasiVerisi(r, qid);
+  if (!d) return null;
+  return siparisSayfasiHTML(`${r.id}:${qid}`, d.ust, d.bolumler, siparisSekmesi(V.siparisSekme));
+}
 function viewRequest(): string {
   const r = S.requests[V.id!];
   if (!r) return "";
+  if (V.siparis && TEK_SAYFA && getRole() !== "requester") { const h = siparisSayfasi(r, V.siparis); if (h !== null) return h; }
   if (getRole() === "approver") return viewApproval(r);
   if (getRole() === "requester") return viewRequestRequester(r);
   return talepGovdesi(r);
@@ -983,10 +1048,12 @@ export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "appr
   if (part !== "all") return decided ? `<div class="stack">${part === "approval" ? p2 + pd + ps : part === "order" ? p3 + pt : pt + p4}</div>` : `<div class="panel">${empty("Henüz karar verilmedi", "Önce karşılaştırıp bir teklif ya da dağılım seçin; karar onaya gönderilince bu bölüm açılır.", '<button class="btn primary" data-act="tab" data-tab="compare">Karşılaştır ve karar ver</button>')}</div>`;
   return `<div class="stack">${p1}${p2}${pd}${p3}${pt}${p4}${ps}</div>`;
 }
-/** Siparişin Logo rozeti (#205 karar 1): durum, gönderildiyse Logo kayıt numarası, hatada metni. İptal varsa onun durumu öne geçer. */
-export function logoRozeti(l: SiparisLogo | null | undefined): string {
-  if (!l) return "";
-  const r = (ton: string, metin: string, baslik = "") => ` <span class="flag ${ton}"${baslik ? ` title="${esc(baslik)}"` : ""}>${esc(metin)}</span>`;
+/** Siparişin Logo durumu (#205 karar 1): durum, gönderildiyse Logo kayıt numarası, hatada metni. İptal varsa onun durumu öne geçer.
+ *  Merkez rozeti (logoRozeti) ve sipariş sayfasının başlığı (4453) aynı metni kullanır. */
+export interface LogoDurumu { ton: "info" | "mute" | "warn" | "bad" | "good"; metin: string; baslik: string }
+export function logoDurumu(l: SiparisLogo | null | undefined): LogoDurumu | null {
+  if (!l) return null;
+  const r = (ton: LogoDurumu["ton"], metin: string, baslik = ""): LogoDurumu => ({ ton, metin, baslik });
   // 4419: Logo'dan alınan siparişin Logo kuyruğu yoktur (CORE yazmaz); kaynağı ve Logo kaydı görünür.
   if (l.logodanAlindi) return r("info", `Logo'dan alındı${l.kayitNo ? ` (${l.kayitNo})` : ""}`, "Satır, miktar, fiyat, iptal ve kapatma Logo'da yapılır.");
   if (l.iptalDurumu === "gonderildi") return r("mute", `Logo: iptal edildi${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
@@ -995,7 +1062,7 @@ export function logoRozeti(l: SiparisLogo | null | undefined): string {
   if (l.kapatmaDurumu === "gonderildi") return r("mute", `Logo: kalanı kapatıldı${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.kapatmaDurumu === "bekliyor") return r("warn", "Logo: kapatma bekliyor");
   if (l.kapatmaDurumu === "hata") return r("bad", "Logo: kapatma hatası", l.kapatmaHata ?? "");
-  const bekletme = logoBekletmeRozeti(l, r);
+  const bekletme = logoBekletmeDurumu(l, r);
   if (bekletme) return bekletme;
   if (l.guncellemeDurumu === "bekliyor") return r("warn", `Logo: düzenleme bekliyor${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.guncellemeDurumu === "hata") return r("bad", "Logo: düzenleme hatası", l.guncellemeHata ?? "");
@@ -1003,12 +1070,16 @@ export function logoRozeti(l: SiparisLogo | null | undefined): string {
   if (l.durum === "hata") return r("bad", `Logo hatası: ${l.hata ?? ""}`);
   return r("warn", "Logo: gönderim bekliyor");
 }
+export function logoRozeti(l: SiparisLogo | null | undefined): string {
+  const d = logoDurumu(l);
+  return d ? ` <span class="flag ${d.ton}"${d.baslik ? ` title="${esc(d.baslik)}"` : ""}>${esc(d.metin)}</span>` : "";
+}
 export const BEKLETME_IPUCU = "Logo'da öneri (kesinleşmemiş sipariş) durumunda. CORE MES'te düzenleme ve mal kabul sürer.";
-function logoBekletmeRozeti(l: SiparisLogo, r: (ton: string, metin: string, baslik?: string) => string): string {
+function logoBekletmeDurumu(l: SiparisLogo, r: (ton: LogoDurumu["ton"], metin: string, baslik?: string) => LogoDurumu): LogoDurumu | null {
   if (l.bekletmeDurumu === "hata") return r("bad", l.bekletmeIstegi === "beklet" ? "Logo: bekletme hatası" : "Logo: serbest bırakma hatası", l.bekletmeHata ?? "");
   if (l.bekletmeDurumu === "bekliyor") return r("warn", l.bekletmeIstegi === "beklet" ? "Logo'da bekletme sırada" : "Logo'da serbest bırakma sırada");
   if (l.bekletmeIstegi === "beklet" && l.bekletmeDurumu === "gonderildi") return r("warn", `Logo'da bekletiliyor${l.kayitNo ? ` (${l.kayitNo})` : ""}`, BEKLETME_IPUCU);
-  return "";
+  return null;
 }
 /** Beklet / serbest bırak yalnız Logo'ya gitmiş, iptal ya da kapatılmamış, sırada iş bekletmeyen siparişte. */
 export function logoBekletilebilir(l: SiparisLogo | null | undefined): l is SiparisLogo {
