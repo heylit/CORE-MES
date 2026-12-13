@@ -117,14 +117,19 @@ export function OnaylarSayfasi() {
   const { data: kullanici } = useOturum();
   if (!kullanici) return null;
   if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma" replace />;
-  // 4421 a: Bekleyenler (merkez), Tüm onaylar (merkezin verisinden) ve Vekaletler sekmeleri; adresteki talep Bekleyenler'de açılır.
+  // 4436: Onaylar tek tablodur (bekleyen ve verilmiş, satırdan karar) ve Vekaletler; adresteki talep onayın ayrıntısını açar.
   return (
     <BolumluSayfa etiket="Onaylar" bolumler={[
-      { anahtar: 'bekleyen', baslik: 'Bekleyenler', simge: 'clock', ekran: () => <Merkez rol="approver" sayfa="dash" yol="/satin-alma/onaylar" /> },
-      { anahtar: 'tum', baslik: 'Tüm onaylar', simge: 'list', ekran: () => <Merkez rol="approver" sayfa="approvals" yol="/satin-alma/onaylar" /> },
+      { anahtar: 'onaylar', baslik: 'Onaylar', simge: 'check', ekran: () => <OnayTablosuYaDaAyrinti /> },
       { anahtar: 'vekalet', baslik: 'Vekaletler', simge: 'users', ekran: () => <Vekaletler /> },
     ]} />
   );
+}
+function OnayTablosuYaDaAyrinti() {
+  const [adres] = useSearchParams();
+  return acilisOku(adres) !== null
+    ? <Merkez rol="approver" sayfa="dash" yol="/satin-alma/onaylar" />
+    : <Merkez rol="approver" sayfa="approvals" yol="/satin-alma/onaylar" />;
 }
 // 3401-1 a: Kg fiyatları bütünüyle fiyattır; fiyat görmeyen (planlama) sekmeyi görmez, adresle de açamaz.
 export function MalzemelerSayfasi() {
