@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -64,6 +64,7 @@ async function sinirlariAc() {
   fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
   return screen.findByRole('region', { name: 'Kabul sınırları' });
 }
+const zarfOkumalari = (cagrilar: { yol: string }[]) => cagrilar.filter((c) => c.yol.startsWith('/satin-alma-kabul-zarfi/')).map((c) => c.yol);
 const gonder = async (cagrilar: { yol: string; govde: unknown }[]) => {
   fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '6' } });
   fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
@@ -120,6 +121,24 @@ describe('3437-2: talep formunda kabul sınırları', () => {
     expect((await gonder(cagrilar)).kabul).toEqual({ yalnizAyni: false, sartliKabul: true, kaliteler: ['6061', '6060'], durumlar: [], payMm: 2.5 });
   });
 
+  it('4439: kabul sınırı hatalıyken ayrıntı açık kalır, düğme kapatamaz; düzeltilince kapanır', async () => {
+    sunucuKur();
+    sar(<TalepAc />);
+    await kartSec(/ORN-HM-00021/);
+    const bolum = await sinirlariAc();
+    const dugme = () => screen.getByRole('button', { name: /^Kalem 1 ayrıntı/ }) as HTMLButtonElement;
+    fireEvent.change(within(bolum).getByLabelText('En çok fazla (mm)'), { target: { value: '9' } });
+    expect(dugme().getAttribute('aria-expanded')).toBe('true');
+    expect(dugme().disabled).toBe(true);
+    fireEvent.click(dugme());
+    expect(screen.getByRole('region', { name: 'Kabul sınırları' })).toBeTruthy();
+    fireEvent.change(within(bolum).getByLabelText('En çok fazla (mm)'), { target: { value: '2' } });
+    expect(dugme().disabled).toBe(false);
+    fireEvent.click(dugme());
+    expect(dugme().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('region', { name: 'Kabul sınırları' })).toBeNull();
+  });
+
   it('yalnız aynı malzeme: tablo kapanır, gövdede yalnız bu işaret', async () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
@@ -148,14 +167,15 @@ describe('3437-2: talep formunda kabul sınırları', () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
     await kartSec(/ORN-HM-00021/);
+    await waitFor(() => expect(zarfOkumalari(cagrilar)).toEqual(['/satin-alma-kabul-zarfi/21']));
     fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(await screen.findByText(/alternatif kapalı: Deneme müşteri şartı/)).toBeTruthy();
     expect(screen.queryByLabelText(/Yalnız aynı malzeme/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /kartı değiştir/ }));
     await kartSec(/ORN-SR-00007/);
     expect(screen.queryByRole('region', { name: 'Kabul sınırları' })).toBeNull();
-    // 4439: ayrıntı açılınca hammadde kartının zarfı yeniden okunabilir; hammadde dışı kartın zarfı hiç okunmaz.
-    expect([...new Set(cagrilar.filter((c) => c.yol.startsWith('/satin-alma-kabul-zarfi/')).map((c) => c.yol))]).toEqual(['/satin-alma-kabul-zarfi/21']);
+    // 4439: zarf kart seçilince bir kez, ayrıntı açılınca bir kez okunur (en çok iki); hammadde dışı kartın zarfı hiç okunmaz.
+    expect(zarfOkumalari(cagrilar)).toEqual(['/satin-alma-kabul-zarfi/21', '/satin-alma-kabul-zarfi/21']);
   });
 
   it('talebin sayfası daraltılmış sınırı tek satırda gösterir; sınırsız kalemde boş', async () => {
