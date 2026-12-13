@@ -1,4 +1,5 @@
 import { type Db } from '#cekirdek/db.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz, onayGerekli, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -15,6 +16,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
+import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
@@ -328,7 +330,7 @@ export async function emirMalzemeFisleri(db: Db, emirIdler: readonly number[]): 
 // ---- Sayım (DEP-16) ------------------------------------------------------------------------------------------------------------
 // Kör sayım (1279 a, 1691 teyit): beklenen verilmezse sistem miktarı kilit altında okunur. Fark deponun eşiğini aşarsa stoğa yazılmaz,
 // onaya gider (stok_sayim_farki); aynı gözde bekleyen fark varsa yeni sayım reddedilir. Eşik içi fark eskisi gibi hemen yazılır.
-export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu): Promise<SayimCevabi> {
+export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: Gunluk): Promise<SayimCevabi> {
   const konumId = Number(g.konumId);
   await aktifKonum(db, konumId, 'konumId');
   const esik = await sorgular.konumunSayimEsigi(db, konumId);
@@ -364,6 +366,7 @@ export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu): Promise<
     const sayilanlar = g.satirlar.map((s) => ({ malzemeId: Number(s.malzemeId), partiId: s.partiId === null ? null : Number(s.partiId) }));
     if (gozTamSayildiMi(await sorgular.konumBakiyeleri(db, konumId), sayilanlar)) await sorgular.konumSayildi(db, konumId);
   });
+  if (onayaGiden > 0) await sayimOnayBekliyorBildir(db, kisiId, gunluk);
   return { hareketIdler, farkSayisi: hareketIdler.length, onayaGiden };
 }
 
@@ -394,13 +397,14 @@ async function bekleyenSayimFarki(db: Db, kisiId: number, id: number): Promise<s
 }
 // Onayda sayımdaki fark (sayılan - sistem) hareketle yazılır; sayım ile onay arasındaki hareketler korunur. Hareketin kişisi
 // onaylayandır; sayanı fark kaydı taşır.
-export async function sayimFarkiOnayla(db: Db, kisiId: number, id: number, g: { surum: number; not?: string | null | undefined }): Promise<SayimFarklariCevabi> {
-  await sayimFarkiOnayYaz(db, kisiId, id, g);
+export async function sayimFarkiOnayla(db: Db, kisiId: number, id: number, g: { surum: number; not?: string | null | undefined }, gunluk?: Gunluk): Promise<SayimFarklariCevabi> {
+  const sayan = await sayimFarkiOnayYaz(db, kisiId, id, g);
+  await sayimSonucuBildir(db, [{ id, sayan }], 'onaylandi', kisiId, gunluk);
   return sayimFarklari(db);
 }
-// Tek farkın onayı; toplu onay (3417 a) her fark için ayrı ara kayıtta çağırır.
-export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: { surum: number; not?: string | null | undefined }): Promise<void> {
-  await korumali(async () => {
+// Tek farkın onayı; toplu onay (3417 a) her fark için ayrı ara kayıtta çağırır. Farkı sayan kişiyi döner (sonuç bildirimi ona gider).
+export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: { surum: number; not?: string | null | undefined }): Promise<number> {
+  return korumali(async () => {
     // Sıfırlama "gözü 0 yap" demektir (3417 a): gönderimden sonra stok değiştiyse ya da emre ayrıldıysa eski farkla yazılmaz.
     // Kilit sırası sıfırlama komutuyla aynı: kartın rezerve kilidi farkın satır kilidinden ve bakiyeden önce (kilitlenme olmasın).
     const on = await sorgular.sayimFarkiBul(db, id, false);
@@ -428,14 +432,16 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
       guncelle: () => sorgular.sayimFarkiKarar(db, id, g.surum, { durum: 'onaylandi', kisiId, not: g.not ?? null, hareketId }),
       varMi: () => sorgular.sayimFarkiVarMi(db, id), bulunamadiIletisi: 'Sayım farkı bulunamadı.',
     });
+    return f.sayanKisiId;
   });
 }
-export async function sayimFarkiReddet(db: Db, kisiId: number, id: number, g: { surum: number; neden: string }): Promise<SayimFarklariCevabi> {
-  await bekleyenSayimFarki(db, kisiId, id);
+export async function sayimFarkiReddet(db: Db, kisiId: number, id: number, g: { surum: number; neden: string }, gunluk?: Gunluk): Promise<SayimFarklariCevabi> {
+  const f = await bekleyenSayimFarki(db, kisiId, id);
   await surumluGuncelle({
     guncelle: () => sorgular.sayimFarkiKarar(db, id, g.surum, { durum: 'reddedildi', kisiId, not: g.neden, hareketId: null }),
     varMi: () => sorgular.sayimFarkiVarMi(db, id), bulunamadiIletisi: 'Sayım farkı bulunamadı.',
   });
+  await sayimSonucuBildir(db, [{ id, sayan: f.sayanKisiId }], 'reddedildi', kisiId, gunluk);
   return sayimFarklari(db);
 }
 export async function sayimEsigiDegistir(db: Db, depoId: number, g: { surum: number; esikYuzde: string }): Promise<SayimFarklariCevabi> {
