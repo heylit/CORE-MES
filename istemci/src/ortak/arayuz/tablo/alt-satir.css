@@ -12,3 +12,5 @@
 [data-kip="kart"] .tc-tablo tr[data-alt-satir] > td { min-height: 0; background: none; box-shadow: none; }
 [data-kip="kart"] .tc-tablo tr[data-alt-satir] > td.tc-tablo-sec,
 [data-kip="kart"] .tc-tablo tr[data-alt-satir] > td.tc-tablo-eylem { display: none; }
+/* Kalem kartında yalnız dolu alanlar görünür; üst satırın sütunları boş etiketle tekrar etmez. */
+[data-kip="kart"] .tc-tablo tr[data-alt-satir] > td:empty { display: none; }
