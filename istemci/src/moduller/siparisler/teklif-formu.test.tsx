@@ -168,6 +168,15 @@ describe('Teklif formu kâğıdı', () => {
     expect(k.satirlar[0]?.hucreler).toContain('ADET');
   });
 
+  it('4457: firma bilgisi boşsa "Teklifi veren" kutusu ve alt satırdaki "oluşturan" cümlesi basılmaz; başlık gibi yazılmış hazırlayan adı firmaya düşer', () => {
+    const bos = teklifKagidi({ dil: 'tr', icerik: ICERIK, kurum: { unvan: '', adres: '', telefon: '', eposta: '', vergi: '' }, logo: null, veri });
+    expect(kagitMetinleri(bos)).not.toContain('Teklifi veren');
+    expect(bos.bant.uyari).toBe('TK-1 · Sürüm 2 · KONTROLSÜZ KOPYA');
+    const k = kagit(ICERIK);
+    expect(k.bant.uyari.startsWith('Bu doküman Deneme Kurum A.Ş. tarafından oluşturulmuştur. TK-1')).toBe(true);
+    expect(imzaAdi(k, 'Hazırlayan')).toBe('Deneme Kurum A.Ş.');
+  });
+
   it('3400-3: yerlilik sütunu yalnız oranı olan kalem varken basılır; oransız kalemde hücre boştur', () => {
     expect(kagit(ICERIK).sutunlar.map((s) => s.baslik)).not.toContain('Yerlilik');
     const yerli = { ...veri, satirlar: [{ ...veri.satirlar[0]!, yerlilik: '62.50' }, { ...veri.satirlar[0]!, id: 2, ad: 'Deneme kalem 2' }] };

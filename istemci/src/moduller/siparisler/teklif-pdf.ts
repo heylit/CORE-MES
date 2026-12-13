@@ -5,7 +5,7 @@ import { FORM_SOZLERI, type FormVerisi, alanBasilir, alanDegeri, alanEtiketi, al
 
 export interface TeklifPdfGirdisi { dil: TeklifFormuDili; icerik: TeklifFormuIcerigi; kurum: TeklifFormuKurumu; veri: FormVerisi; logo: string | null }
 
-const ONAY_ADLARI = new Set(['müşteri onayı', 'firma onayı', 'onay', 'customer confirmation', 'company confirmation', 'customer approval']);
+const ONAY_ADLARI = new Set(['müşteri onayı', 'firma onayı', 'onay', 'hazırlayan', 'customer confirmation', 'company confirmation', 'customer approval', 'prepared by']);
 const imzaAdi = (ad: string): string => (ONAY_ADLARI.has(ad.trim().toLocaleLowerCase('tr')) ? '' : ad.trim());
 
 // Bütün metinler düz sırayla (test ve ekran okuyucu özeti için): bant, künye, bloklar, tablo, toplamlar.
@@ -152,6 +152,8 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
     ...(b('imzaMusteri') ? [imzaKutusu(e('imzaMusteri'), imzaAdi(icerik.imza2) || (musteriAd ?? ''), [{ tur: 'satir', metin: z.adSoyadTarih, soluk: true }], z.kaseImza)] : []),
   ];
   const belge = icerik.belge;
+  // Firma bilgisi hiç girilmemişse kutu boş basılmaz (Sistem Ayarları › Formlar'dan girilir).
+  const veren: Kutu[] = kurum.unvan.trim() === '' && kurumSatirlari.length === 0 ? [] : [{ baslik: z.teklifiVeren, ogeler: [{ tur: 'ad', metin: kurum.unvan || ' ' }, ...kurumSatirlari.map(satir)] }];
   const musteriKutusu: Kutu[] = b('musteriUnvan') || musteriSatirlari.length > 0
     ? [{ baslik: z.musteri, ogeler: [{ tur: 'ad', metin: musteriAd ?? '—' }, ...musteriSatirlari.map(satir)] }] : [];
   return {
@@ -159,12 +161,12 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
     baslik: icerik.baslik.toLocaleUpperCase(yerel),
     bant: {
       dokNo: belge?.no ?? '', revTarihi: belge?.revTarihi ?? '', revNo: belge?.revNo ?? '', gizlilik,
-      uyari: `${z.olusturan.replace('{KURUM}', kurum.unvan)} ${veri.no} · ${z.surum} ${String(veri.surumNo)} · ${uyari}`,
+      uyari: `${kurum.unvan.trim() === '' ? '' : `${z.olusturan.replace('{KURUM}', kurum.unvan.trim())} `}${veri.no} · ${z.surum} ${String(veri.surumNo)} · ${uyari}`,
     },
     logo: logoVerisi(logo),
     kunye,
     giris: [
-      ...kutular([...musteriKutusu, { baslik: z.teklifiVeren, ogeler: [{ tur: 'ad', metin: kurum.unvan || ' ' }, ...kurumSatirlari.map(satir)] }]),
+      ...kutular([...musteriKutusu, ...veren]),
       ...kutular([
         ...(odeme.length > 0 ? [{ baslik: z.odemeVeFiyat, ogeler: odeme }] : []),
         ...(teslimat.length > 0 ? [{ baslik: z.teslimatVeReferans, ogeler: teslimat }] : []),
