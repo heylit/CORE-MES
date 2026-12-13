@@ -10,3 +10,5 @@
 .tc-tablo-arac-sag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-left: auto; }
 /* Telefonda çipler kendi satırını alır (yana kayar); sayı ve menü alttaki satırda. Yoksa çiplere iki düğmelik yer kalıyordu. */
 @media (max-width: 767px) { .tc-tablo-arac > .tc-tablo-cipler { flex-basis: 100%; } }
+/* 4424: durum sekmeleri araç satırının solundaysa kalan genişliği alır ve sığmayınca kendi içinde kayar; üç nokta aynı satırda kalır. */
+.tc-tablo-arac > .tc-sekmeler { flex: 1 1 0; min-width: 0; }

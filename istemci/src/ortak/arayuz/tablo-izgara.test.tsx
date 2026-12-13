@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BOS_DUZEN, duzenCoz, tabloTercihleriniSifirla } from '../veri/tablo-tercihi.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
@@ -127,7 +127,7 @@ const SUTUNLAR: readonly Sutun<Satir>[] = [
 ];
 const SATIRLAR: Satir[] = [{ no: 1, ad: 'Mil', tur: 'Mamul', kg: 2 }, { no: 2, ad: 'Blok', tur: 'Hammadde', kg: 5 }];
 
-function Izgara({ gizle, grupla }: { gizle?: (a: string) => void; grupla?: (a: string) => void }) {
+function Izgara({ gizle, grupla, ozel }: { gizle?: (a: string) => void; grupla?: (a: string) => void; ozel?: (a: string) => ReactNode | undefined }) {
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [suzgec, suzgecYaz] = useState<Record<string, string>>({});
   const satirlar = sutunSuzgeciUygula(SUTUNLAR, SATIRLAR, suzgec, (k, r) => String(k.hucre(r)));
@@ -137,7 +137,7 @@ function Izgara({ gizle, grupla }: { gizle?: (a: string) => void; grupla?: (a: s
       siralama={siralama} siralamaDegistir={siralamaYaz}
       izgara={{
         anahtar: 'deneme', gizle, grupla: grupla ? { secenekler: { tur: 'Türe göre grupla' }, sec: grupla } : undefined,
-        suzgec: { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); } },
+        suzgec: { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); }, ...(ozel ? { ozel } : {}) },
       }}
     />
   );
@@ -152,6 +152,18 @@ beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
 afterEach(() => { cleanup(); });
 
 describe('Tablo ızgarası', () => {
+  it('eylem sütununun başlığında menü, genişlik tutamağı ve sürükleme yoktur; öbür sütunlar değişmez (4423-D5)', () => {
+    const sutunlar: readonly Sutun<Satir>[] = [...SUTUNLAR, { anahtar: 'pdf', baslik: 'PDF', hucre: (r) => <button type="button">{`${r.ad} PDF`}</button>, eylem: true, sabit: 'sag', csv: false }];
+    render(<Tablo etiket="Parçalar" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir" izgara={{ anahtar: 'deneme' }} />);
+    const th = within(screen.getByRole('table', { name: 'Parçalar' })).getByRole('columnheader', { name: 'PDF' });
+    expect(within(th).queryByRole('button')).toBeNull();
+    expect(within(th).queryByRole('separator')).toBeNull();
+    expect(th.getAttribute('draggable')).toBeNull();
+    expect(screen.getAllByRole('separator', { name: /sütun genişliği$/ })).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Ad sütunu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mil PDF' })).toBeTruthy();
+  });
+
   it('başlık adı sütun adıdır; her başlıkta menü ve genişlik tutamağı vardır', () => {
     render(<Izgara />);
     expect(basliklar()).toEqual(['Ad', 'Tür', 'Ağırlık']);
@@ -244,6 +256,20 @@ describe('Tablo ızgarası', () => {
     menuAc('Ağırlık');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sola taşı' }));
     expect(basliklar()).toEqual(['Ad', 'Ağırlık', 'Tür']);
+  });
+
+  it('4424: ozel verilen sütunun menüsünde metin girdisi yerine özel parça çizilir; vermeyen sütunda girdi kalır', () => {
+    render(<Izgara ozel={(a) => (a === 'tur' ? <label>Tür seç<select><option>ham</option></select></label> : undefined)} />);
+    menuAc('Tür');
+    const menu = screen.getByRole('dialog', { name: 'Tür sütunu' });
+    expect(within(menu).getByRole('combobox', { name: 'Tür seç' })).toBeTruthy();
+    expect(within(menu).queryByRole('searchbox')).toBeNull();
+    expect(within(menu).queryByRole('group')).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    cleanup();
+    render(<Izgara ozel={(a) => (a === 'tur' ? <span>özel</span> : undefined)} />);
+    menuAc('Ad');
+    expect(screen.getByRole('searchbox', { name: 'Ad süzgeci' })).toBeTruthy();
   });
 
   it('sütun süzgeci başlık menüsündedir: ayrı satır yok, girdi menü açılınca odakta, süzülen sütun başlıkta işaretlenir', () => {

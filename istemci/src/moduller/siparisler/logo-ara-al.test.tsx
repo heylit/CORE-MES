@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogodanAlmaKaydi, LogodanSiparisAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { LogoBelgeAramasi } from '../../ortak/arayuz/index.ts';
+import { BildirimSaglayici, LogoBelgeAramasi } from '../../ortak/arayuz/index.ts';
 import { LogodanAl, SiparisAlmaPaneli } from './LogodanAl.tsx';
 import { SiparisListesi } from './SiparisListesi.tsx';
 
@@ -23,7 +23,8 @@ const YAZAN = ['siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku'];
 function ciz(ic: React.ReactNode, islemler: string[], adres = '/') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
-  return render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={[adres]}>{ic}</MemoryRouter></QueryClientProvider>);
+  // Uygulamada her sayfa bildirim sağlayıcısının içindedir (liste satırı PDF hatasını bildirimle söyler, 4423-D5).
+  return render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}>{ic}</MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 

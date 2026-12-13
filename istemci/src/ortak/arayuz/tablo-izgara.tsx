@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import type { SutunSabiti, TabloDuzeni } from '../veri/tablo-tercihi.ts';
 import { Menu, type MenuOgesi } from './Menu.tsx';
@@ -29,6 +29,8 @@ export interface TabloSutunSuzgeci {
   secim?: Readonly<Record<string, readonly string[]>>;
   secimDegistir?: (sutun: string, secili: readonly string[] | null) => void;
   secenekler?: (sutun: string) => readonly SuzgecSecenegi[];
+  // 4424: sütunun kendi süzgeç alanı (ör. sunucuda süzülen firma seçicisi); verilirse metin girdisi ve değer listesi yerine çizilir.
+  ozel?: (sutun: string) => ReactNode | undefined;
 }
 
 export interface SuzgecSecenegi { deger: string; sayi: number }
@@ -361,13 +363,15 @@ export interface SutunSuzgeciOzellikleri {
   secili?: readonly string[] | null;
   secimDegistir?: (secili: readonly string[] | null) => void;
   secenekler?: () => readonly SuzgecSecenegi[];
+  ozel?: ReactNode;
 }
 
 // Menü açılınca odak girdidedir; yazdıkça liste süzülür, Enter ya da Esc menüyü kapatır, süzgeç kalır.
 // 4284: değer listesi girdideki yazıyla daralır; işareti kaldırılan değerin satırları gizlenir, "Tümü" seçimi kaldırır.
 // Bütün değerler yeniden işaretlenince seçim kendiliğinden kalkar (süzgeç etkin görünmez).
-export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegistir, secenekler }: SutunSuzgeciOzellikleri & { baslik: string }) {
+export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegistir, secenekler, ozel }: SutunSuzgeciOzellikleri & { baslik: string }) {
   const kimlik = useId();
+  if (ozel !== undefined && ozel !== null) return <div className="tc-tablo-suzgec-kutu tc-tablo-suzgec-ozel">{ozel}</div>;
   const liste = secenekler && secimDegistir ? secenekler() : null;
   const v = tlc(deger.trim());
   const gorunen = liste ? liste.filter((o) => !v || tlc(o.deger).includes(v)) : [];

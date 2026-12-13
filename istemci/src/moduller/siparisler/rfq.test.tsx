@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { KOK, OKUYUCU, YAZAR, RFQ, KARAR_BEKLEYEN, json, sunucuKur, ac, yazmalar, musteriSec } from './test-ortak.tsx';
+import { KOK, OKUYUCU, YAZAR, RFQ, KARAR_BEKLEYEN, SABLONLAR, json, sunucuKur, ac, yazmalar, musteriSec } from './test-ortak.tsx';
 
 // RFQ listesi ve RFQ sekmesi: açma, kayıt, düzenleme, iptal.
 
@@ -9,6 +9,10 @@ import { KOK, OKUYUCU, YAZAR, RFQ, KARAR_BEKLEYEN, json, sunucuKur, ac, yazmalar
 vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+// 4423-D5: liste satırındaki PDF düğmesi RFQ formunu basar; basım burada yalnız çağrıyla ölçülür.
+const rfqPdf = vi.hoisted(() => ({ indir: vi.fn<(r: RfqAyrintisi, tur: string) => Promise<void>>(() => Promise.resolve()) }));
+vi.mock('./rfq-pdf-kaydet.ts', async (asil) => ({ ...await asil<object>(), rfqFormPdfIndir: rfqPdf.indir }));
 
 describe('3829 Satış RFQ', () => {
   it('liste: RFQ no, konu, müşteri, kalem sayısı ve durum; yazamayan "Yeni RFQ" görmez', async () => {
@@ -25,6 +29,42 @@ describe('3829 Satış RFQ', () => {
     expect(screen.getByRole('button', { name: 'RFQ sütunu' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeni RFQ' })).toBeNull();
     expect(screen.getByRole('tablist', { name: 'RFQ durumu' })).toBeTruthy();
+  });
+
+  it('4424: RFQ sütununun süzgeci sunucuda arar; üstte ayrı Ara kutusu yok, sekmeler araç satırında', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    ac('/siparisler/rfq');
+    await screen.findByText('RFQ-2026-001');
+    expect(screen.queryByRole('searchbox', { name: 'Ara' })).toBeNull();
+    expect(screen.getByRole('tablist', { name: 'RFQ durumu' }).closest('.tc-tablo-arac')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'RFQ sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'RFQ süzgeci' }), { target: { value: 'braket' } });
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/rfq?') && i.yol.includes('ara=braket'))).toBe(true));
+    expect(screen.queryByText(/bu sayfadaki/)).toBeNull();
+  });
+
+  it('4423-D5: satırdaki PDF RFQ formunu basar, kayda gitmez; form doldurulmamışsa söyler', async () => {
+    rfqPdf.indir.mockClear();
+    sunucuKur(OKUYUCU);
+    ac('/siparisler/rfq');
+    await screen.findByText('RFQ-2026-001');
+    expect(screen.getByRole('columnheader', { name: 'PDF' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'RFQ-2026-001 RFQ formu PDF' }));
+    expect(await screen.findByText(/RFQ formu doldurulmamış; basılacak PDF yok/)).toBeTruthy();
+    expect(rfqPdf.indir).not.toHaveBeenCalled();
+    expect(screen.getByRole('table', { name: 'Satış RFQ' })).toBeTruthy();
+    cleanup();
+
+    const formlu = { ...RFQ, formlar: { ...RFQ.formlar, rfq: {
+      kayitId: 3, sablonSurum: 2, icerik: SABLONLAR.sablonlar[0]!.icerik, cevaplar: {}, yazan: 'Deneme Yazar', zaman: '2026-11-29T10:00:00+03:00', puan: null, oneri: null,
+    } } } satisfies RfqAyrintisi;
+    sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, formlu) : undefined));
+    ac('/siparisler/rfq');
+    fireEvent.click(await screen.findByRole('button', { name: 'RFQ-2026-001 RFQ formu PDF' }));
+    await waitFor(() => expect(rfqPdf.indir).toHaveBeenCalledTimes(1));
+    expect(rfqPdf.indir.mock.calls[0]![0].id).toBe(41);
+    expect(rfqPdf.indir.mock.calls[0]![1]).toBe('rfq');
+    expect(screen.getByRole('table', { name: 'Satış RFQ' })).toBeTruthy();
   });
 
   it('yeni RFQ: eksikte kayıt yok; müşteri, konu, kalem girilince ekle gövdesi doğru gider ve kayda geçilir', async () => {

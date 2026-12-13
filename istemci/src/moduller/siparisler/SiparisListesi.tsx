@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { SiparisFormu } from './SiparisFormu.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
-import type { Siparis, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { Siparis, SiparisAyrintisi, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Girdi, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useLogoRozetleri, type Sutun,
+  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { OtomatikAlmaSeridi } from '../logo/disari.ts';
@@ -16,8 +16,10 @@ import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, kalanGun, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
 import { SiparisAlmaPaneli } from './LogodanAl.tsx';
-import { FirmaSuzgeci, SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
+import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
+import { kayittanKagit, pdfSutunu } from './pdf-sutunu.tsx';
+import { siparisPdfIndir } from './siparis-pdf.ts';
 import './siparisler.css';
 
 const SIRALAMA_ALANLARI = ['no', 'siparisTarihi', 'termin'] as const;
@@ -145,7 +147,19 @@ export function SiparisListesi() {
   // listesi tanımlı olmayan kurulumda boş sütun müşterinin kodu eksikmiş gibi okunuyordu.
   const kodlu = (siparisler.data?.satirlar ?? []).some((s) => s.firmaKodu !== null);
   const temel = SUTUNLAR.filter((k) => (fiyatGorur || k.anahtar !== 'tutar') && (!arsivde || k.anahtar !== 'durum') && (kodlu || k.anahtar !== 'firmaKodu'));
-  const sutunlar = [...temel.map((k) => (k.anahtar === 'durum' ? durumSutunu : k)), logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])];
+  // 4423-D5: satırın PDF'i kayıttan basılır (formdaki "PDF indir" ile aynı kâğıt); fiyatı görmeyene tutarsız.
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [pdfMesgul, pdfMesgulYaz] = useState<number | null>(null);
+  const pdfIndir = (s: Siparis) => {
+    pdfMesgulYaz(s.id);
+    istemci.fetchQuery({ queryKey: anahtarlar.siparis(s.id), queryFn: () => api.get<SiparisAyrintisi>(`/siparisler/${String(s.id)}`) })
+      .then((a) => siparisPdfIndir(kayittanKagit(a, fiyatGorur)))
+      .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
+      .finally(() => { pdfMesgulYaz(null); });
+  };
+  const pdf = pdfSutunu<Siparis>({ etiket: (s) => `${s.no} sipariş PDF`, ipucu: 'Sipariş formu (PDF)', ac: pdfIndir, mesgul: pdfMesgul });
+  const sutunlar = [...temel.map((k) => (k.anahtar === 'durum' ? durumSutunu : k)), logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : []), pdf];
   const izgara = useListeIzgarasi({
     anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar, satirlar: siparisler.data?.satirlar ?? [],
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
@@ -159,6 +173,11 @@ export function SiparisListesi() {
         firmaYaz(firmaMi(d.firma) ? d.firma : null);
       },
     },
+  });
+
+  const sunucuSuzgec = sunucuSuzgecli(izgara.izgara, {
+    ara: { sutun: 'no', deger: arama, degistir: aramaYaz },
+    firma: { deger: firma, degistir: (f) => { firmaYaz(f); liste.sayfaDegistir(1); } },
   });
 
   return (
@@ -179,23 +198,6 @@ export function SiparisListesi() {
         <OtomatikAlmaSeridi tur="satis-siparisi" />
         {izgara.gorunumler}
         {!fiyatGorur && <KilitliSutunNotu ne="Tutar sütunu" yetki={YETKI_ADI.siparisFiyati} />}
-        <Sekmeler
-          etiket="Sipariş durumu"
-          sekmeler={SIPARIS_SEKMELERI}
-          secili={sekme}
-          sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })}
-        />
-        <div className="tc-sp-arac tc-sp-liste-arac">
-          <Girdi
-            etiket="Ara"
-            type="search"
-            placeholder="Sipariş no, müşteri sipariş no ya da firma"
-            value={arama}
-            onChange={(o) => aramaYaz(o.target.value)}
-            autoComplete="off"
-          />
-          <FirmaSuzgeci deger={firma} degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }} />
-        </div>
         {izgara.suzgecNotu}
         {siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />
@@ -205,8 +207,11 @@ export function SiparisListesi() {
             sutunlar={sutunlar}
             satirlar={izgara.satirlar}
             kip="kaydir"
-            izgara={izgara.izgara}
-            arac={izgara.arac}
+            izgara={sunucuSuzgec}
+            arac={{
+              ...izgara.arac,
+              sol: <Sekmeler etiket="Sipariş durumu" sekmeler={SIPARIS_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
+            }}
             satirAnahtari={(s) => s.id}
             satirSec={(s) => { void gezin(`/siparisler/${s.id}`); }}
             mesgul={siparisler.isPending}
@@ -217,7 +222,7 @@ export function SiparisListesi() {
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(siparisler.data
-              ? { sayfalama: { sayfa: siparisler.data.sayfa, sayfaBoyu: siparisler.data.sayfaBoyu, toplam: siparisler.data.toplam, degistir: liste.sayfaDegistir } }
+              ? { sayfalama: { sayfa: siparisler.data.sayfa, sayfaBoyu: siparisler.data.sayfaBoyu, toplam: siparisler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
               : {})}
           />
         )}

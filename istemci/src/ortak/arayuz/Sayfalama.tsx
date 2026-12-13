@@ -1,4 +1,5 @@
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
+import { Secim } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
 import './sayfalama.css';
 
@@ -13,13 +14,15 @@ export interface SayfalamaOzellikleri {
   // Bu sayfada gelen satır sayısı. Toplam bilinmiyorken son sayfayı (eksik dolu sayfa) ve özeti bu belirler.
   satirSayisi?: number;
   etiket?: string;
+  // 4424: sayfa boyu seçimi sayfalamanın yanında; araç satırında ayrı kutu değildir.
+  boy?: { secenekler: readonly number[]; degistir: (boy: number) => void };
 }
 
 const sayi = (n: number) => n.toLocaleString('tr-TR');
 // Sınır dışı girdi (sıfır, eksi, sayı olmayan) özeti ve sayfa sayısını bozmasın diye en küçük geçerli değere çekilir.
 const enAzBir = (n: number) => (Number.isFinite(n) && n >= 1 ? Math.trunc(n) : 1);
 
-export function Sayfalama({ sayfa: hamSayfa, sayfaBoyu: hamBoy, toplam: hamToplam, toplamSinirli = false, degistir, satirSayisi, etiket = 'Sayfalar' }: SayfalamaOzellikleri) {
+export function Sayfalama({ sayfa: hamSayfa, sayfaBoyu: hamBoy, toplam: hamToplam, toplamSinirli = false, degistir, satirSayisi, etiket = 'Sayfalar', boy }: SayfalamaOzellikleri) {
   const sayfa = enAzBir(hamSayfa);
   const sayfaBoyu = enAzBir(hamBoy);
   const altSinir = toplamSinirli && hamToplam !== null ? hamToplam : null;
@@ -52,6 +55,14 @@ export function Sayfalama({ sayfa: hamSayfa, sayfaBoyu: hamBoy, toplam: hamTopla
   return (
     <nav className="tc-sayfalama" aria-label={etiket}>
       <p className="tc-sayfalama-ozet" role="status">{ozet}</p>
+      {boy && (
+        <span className="tc-sayfalama-boy">
+          <Secim
+            etiket="Sayfa boyu" value={String(sayfaBoyu)} onChange={(o) => { boy.degistir(Number(o.target.value)); }}
+            secenekler={boy.secenekler.map((b) => ({ deger: String(b), baslik: `${sayi(b)} satır` }))}
+          />
+        </span>
+      )}
       {dugmeler && (
         <div className="tc-sayfalama-dugmeler">
           {sonSayfa !== null && dugme('first', 'İlk sayfa', 1, oncekiVar)}
