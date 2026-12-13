@@ -10,6 +10,8 @@ import { Vekaletler } from './onay/Vekaletler.tsx';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
 import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './ekran/BelgeEpostasiPenceresi.tsx';
+import { KopruBelgePenceresi } from './ekran/KopruBelgePenceresi.tsx';
+import type { BelgePenceresiAcilisi } from './merkez/belge-epostasi-kopru.ts';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
@@ -34,12 +36,14 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   // 4425 E6: teklif toplamadaki "E-posta gönder" bu pencereyi açar; belge e-postası kapalıyken düğme çizilmez.
   const epostaAcik = useBelgeEpostasiAcik();
   const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
+  // 4441: merkezin ekranları belge penceresini (Teklif Talep Formu, Sipariş Emri) köprüyle açar.
+  const [belge, belgeYaz] = useState<BelgePenceresiAcilisi | null>(null);
   useEffect(() => {
     const k = kok.current;
     if (!k) return undefined;
     const coz = merkeziBagla(k, {
       rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir },
-      ...(epostaAcik ? { belgeEpostasi: epostaYaz } : {}),
+      ...(epostaAcik ? { belgeEpostasi: epostaYaz } : {}), belgePenceresi: belgeYaz,
     });
     ekranYeriYaz(k.querySelector<HTMLElement>('#sa-ekran'));
     return () => { ekranYeriYaz(null); coz(); };
@@ -49,6 +53,7 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   return (
     <>
       <div ref={kok} className="sa-kok" />{ekranYeri && createPortal(<MerkezEkrani />, ekranYeri)}
+      <KopruBelgePenceresi istek={belge} kapat={() => { belgeYaz(null); }} eposta={epostaAcik ? epostaYaz : undefined} />
       <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
     </>
   );

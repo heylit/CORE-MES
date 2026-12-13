@@ -1,15 +1,18 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Dugme, Pencere } from '../../../ortak/arayuz/index.ts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
+import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { belgePdfAl, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
 import { kagidiOlcekle } from '../merkez/istek-formu.ts';
 import './belge.css';
 
-// 4418 D5/D6: belge (Teklif Talep Formu, Sipariş Emri) ön izleme penceresi. Yazdır tarayıcının yazdır / PDF olarak kaydet yoludur
-// (yeni paket yok, sunucuda belge üretilmez). html çağıranın kaçışlı belgesidir; null pencereyi kapalı tutar.
+// 4418 D5/D6: belge (Teklif Talep Formu, Sipariş Emri) ön izleme penceresi. html çağıranın kaçışlı belgesidir; null pencereyi kapalı
+// tutar. 4441 madde 2: belge sunucu PDF'ini de taşıyorsa (HazirBelge.pdf) "Yazdır / PDF" e-postaya eklenen PDF'i indirir; taşımıyorsa
+// ekrandaki kâğıt tarayıcının yazdır / PDF olarak kaydet yoluyla basılır.
 // ust: alt çubukta düğmelerden önce duran seçim (ör. Teklifler'de tedarikçi); eposta: verilirse E-posta düğmesi (4425 kararına bağlı).
 export interface BelgePenceresiOzellikleri {
   baslik: string;
-  html: string | null;
+  html: string | HazirBelge | null;
   kapat: () => void;
   eposta?: () => void;
   ust?: ReactNode;
@@ -33,17 +36,38 @@ export function BelgeKagidi({ html, etiket }: { html: string; etiket: string }) 
   return <div ref={kutu} className="sa-belge-kutu sa-kok" aria-label={etiket} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function BelgePenceresi({ baslik, html, kapat, eposta, ust, uyari }: BelgePenceresiOzellikleri) {
+export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari }: BelgePenceresiOzellikleri) {
+  const html = typeof belge === 'string' || belge === null ? belge : belge.html;
+  const pdf = typeof belge === 'string' || belge === null ? null : belge.pdf;
+  const [bekliyor, bekliyorYaz] = useState(false);
+  const [hata, hataYaz] = useState<unknown>(null);
+  const anahtar = pdf ? `${pdf.tur}:${pdf.talepId}:${String(pdf.firmaId)}` : '';
+  useEffect(() => { hataYaz(null); }, [anahtar]);
+  const yazdir = async () => {
+    if (html === null) return;
+    if (!pdf) { printDoc(html); return; }
+    bekliyorYaz(true);
+    hataYaz(null);
+    try {
+      const d = await belgePdfAl(pdf);
+      kaydet(d.veri, d.dosyaAdi, 'application/pdf');
+    } catch (h) {
+      hataYaz(h);
+    } finally {
+      bekliyorYaz(false);
+    }
+  };
   return (
     <Pencere acik={html !== null} kapat={kapat} baslik={baslik} tur="tam" alt={html !== null && (
       <>
         {ust}
         <Dugme onClick={kapat}>Kapat</Dugme>
         {eposta && <Dugme simge="mail" onClick={eposta}>E-posta</Dugme>}
-        <Dugme tur="birincil" simge="printer" onClick={() => { printDoc(html); }}>Yazdır / PDF</Dugme>
+        <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>
       </>
     )}>
       {uyari}
+      {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
       {html !== null && <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />}
     </Pencere>
   );

@@ -20,6 +20,7 @@ import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type Si
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
+import type { HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import './siparis-grubu.css';
 
@@ -106,7 +107,9 @@ const DEGER: Record<string, (s: SiparisSatiri) => string | number> = {
 };
 
 // 4418 D6: satırın Sipariş Emri belgesi; veri merkezin açılış verisinden (yeni uç yok). Kurum ve şablon yalnız yazana gelir; okuyanda boş hücre.
-export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null): string | null {
+// 4441: verilmiş siparişte yazana "Yazdır / PDF" sunucunun PDF'ini (e-posta ekiyle aynı) verir; onaylanmış ama verilmemiş siparişi sunucu
+// üretmez, kâğıt tarayıcıda basılır.
+export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar = false): HazirBelge | null {
   const r = S.requests[s.talepId];
   const o = r ? awardOrders(r).find((x) => `${r.id}:${x.qid}` === s.anahtar) : undefined;
   if (!r || !o) return null;
@@ -117,7 +120,11 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null): strin
     kurum: { unvan: f?.kurum.unvan || settings().company || '', eposta: f?.kurum.eposta ?? '' },
     ayar: siparisEmriAyari(f?.icerik),
   });
-  return siparisEmriHTML(g, siparisEmriAyari(f?.icerik), logo);
+  const html = siparisEmriHTML(g, siparisEmriAyari(f?.icerik), logo);
+  const firmaId = Number(s.supplierId);
+  const pdf = yazar && !s.onaylandi && Number.isInteger(firmaId) && firmaId > 0
+    ? { tur: 'siparis-emri' as const, talepId: s.talepId, firmaId, no: o.orderNo || r.no } : null;
+  return { html, pdf };
 }
 
 export function Siparisler() {
@@ -292,7 +299,7 @@ export function Siparisler() {
             </>
           ),
         }} />
-      <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null) : null} kapat={() => { belgeYaz(null); }}
+      <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null, yazar) : null} kapat={() => { belgeYaz(null); }}
         {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})}
         {...(epostaAcik && belge && !belge.onaylandi ? { eposta: () => { epostaYaz({ tur: 'siparis-emri', talepId: belge.talepId, firmaId: Number(belge.supplierId), firma: belge.tedarikci }); belgeYaz(null); } } : {})} />
       <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
