@@ -242,7 +242,7 @@ function AyarSatiri({ ayar, mesgul, degistir }: { ayar: Ayar; mesgul: boolean; d
   );
 }
 
-export type AyarKategorisi = 'genel' | 'konum' | 'onay' | 'logo' | 'smartes' | 'pdks' | 'numara' | 'arkon' | 'gorunum' | 'eposta' | 'mesai';
+export type AyarKategorisi = 'genel' | 'konum' | 'onay' | 'logo' | 'smartes' | 'pdks' | 'numara' | 'arkon' | 'gorunum' | 'eposta' | 'belge-eposta' | 'mesai';
 
 // Numara kalıpları türünden, ötekiler anahtardan ayrılır: dört göz ayarları `dort-goz` ile biter (modül adının ardından `.` ya da konu adının ardından `-`), dış bağlantıların (Logo,
 // SmartES) ayarları kendi adlarıyla başlar, PDKS kart okuyucu ayarı `nizamiye.pdks-` ile; hepsi Bağlantılar'da kendi alt sekmesine düşer. Arkon ayarları (üretim anomalisi eşikleri)
@@ -258,6 +258,8 @@ export function ayarKategorisi({ anahtar, tur }: { anahtar: string; tur: Ayar['t
   if (/[.-]dort-goz$/.test(anahtar)) return 'onay';
   if (anahtar.startsWith('arkon.')) return 'arkon';
   // E-posta gönderim ayarları E-posta sekmesinin Sunucu bölümündedir (3397).
+  // Belge e-postası (4425) E-posta sekmesinin Belge e-postası bölümündedir.
+  if (anahtar === 'bildirim.belge-epostasi') return 'belge-eposta';
   if (anahtar.startsWith('bildirim.eposta')) return 'eposta';
   // Mesai dışı kullanımın üç ayarı tek kartta birlikte kaydedilir (4119 dilim 4c); listede satır olarak çıkmaz.
   if (anahtar === 'guvenlik.engel-mesai-disi' || anahtar.startsWith('guvenlik.mesai-')) return 'mesai';
@@ -451,7 +453,8 @@ const SEKMELER: readonly Sekme<SayfaSekmesi>[] = [
 export function EpostaSayfasi() {
   return (
     <div className="tc-ayar-sayfa">
-      <EpostaAyarlari gonderimAyarlari={(ek) => <AyarListesi baslik="Gönderim ayarları" kategori="eposta" ek={ek} />} />
+      <EpostaAyarlari gonderimAyarlari={(ek) => <AyarListesi baslik="Gönderim ayarları" kategori="eposta" ek={ek} />}
+        belgeAyarlari={(ek) => <AyarListesi baslik="Belge e-postası" kategori="belge-eposta" ek={ek} />} />
     </div>
   );
 }
