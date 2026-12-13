@@ -58,3 +58,9 @@
 .sa-kok .doc-ekf .ekf-sip th:nth-child(1){ width:5%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(3){ width:8%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(4){ width:7%; }
 .sa-kok .doc-ekf .ekf-sip th:nth-child(5){ width:12%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(6){ width:6%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(7){ width:13%; }
 .sa-kok .doc-ekf .ekf-sip th:nth-child(8){ width:12%; }
+/* 4418 D5: Teklif Talep Formu kalem sütunları; tedarikçinin dolduracağı hücreler açık zeminli. */
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-no{ width:5%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-tanim{ width:31%; }
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-mik{ width:8%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-bir{ width:7%; }
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-tes{ width:11%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-dol{ width:10%; }
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-kdv{ width:7%; }
+.sa-kok .doc-ekf .ekf-kalem .ekf-doldur{ background:whitesmoke; }

@@ -1,10 +1,11 @@
 /**
- * tedarikçiye giden teklif isteme formu (yazdırılır, PDF olarak kaydedilir). Şablon Sistem Ayarları > Formlar'dadır;
+ * tedarikçiye giden teklif isteme formu (yazdırılır, PDF olarak kaydedilir; 4418 D5: EkoTiger Teklif Talep Formu yerleşimi). Şablon Sistem Ayarları > Formlar'dadır;
  * pencerede basmadan önce değiştirilir, değişiklik saklanmaz. Değeri olmayan alanın geçtiği satır basılmaz (veri uydurulmaz).
  */
 import type { TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { PurchaseRequest, RequestItem, Supplier } from "./tipler.ts";
 import { islenenMalzemeBlogu, teklifMetniSatirlari } from "./kalem-bagi.ts";
+import { altBilgi, bilgi, kunye, kutu, satirlar, ustBant } from "./belge-parcalari.ts";
 import { esc, fmtDate, numIn, parseNum } from "./util.ts";
 
 export type IstekAlani = "TEDARIKCI" | "YETKILI" | "TALEP_NO" | "KONU" | "IHTIYAC" | "SON_TARIH" | "FIRMA";
@@ -33,7 +34,7 @@ export function istekDegerleri(r: PurchaseRequest, s: Supplier | undefined, sonT
   };
 }
 
-const satirlar = (metin: string) => metin.split("\n").map((x) => esc(x)).join("<br>");
+const metin = (m: string) => m.split("\n").map((x) => esc(x)).join("<br>");
 
 // 3593 (KURGU 3.5, Risk S9): kalem altında malzeme özellikleri ve talep edenin kabul ettiği alternatif kartları; fiyat, firma ve kişi yok.
 // Şartlı kart talep edenin onayı gerektirdiği için varsayılan yazılmaz.
@@ -59,32 +60,55 @@ function kalemMalzemesi(it: RequestItem, a: AlternatifYazimi): string {
 }
 const ALTERNATIF_DIPNOTU = "Ø: çap, boy: uzunluk, ölçüler mm. \"Birebir\": ana malzemeyle aynı değer. Aralıklar uçlar dahildir. Alternatif teklifler yukarıdaki sınırlar içinde değerlendirilir; sınır dışı teklif kabul edilmez.";
 
-/** Formun kağıdı: antet, tedarikçi ve talep kutusu, kalemler, istenen bilgiler, kapanış ve imzalar. Fiyat yoktur. */
+/** 4418 D5: Teklif Talep Formu'nun bant, alt bilgi ve genel şartlar ayarı; kayıtta yoksa hepsi boş (belgede boş hücre). */
+export type TeklifTalebiAyari = NonNullable<TeklifIstekFormuIcerigi["teklifTalebi"]>;
+export const BOS_TEKLIF_TALEBI_AYARI: TeklifTalebiAyari = { dokNo: "", revTarihi: "", revNo: "", gizlilik: "", uyari: "", genelSartlar: [] };
+export const teklifTalebiAyari = (i: TeklifIstekFormuIcerigi | null | undefined): TeklifTalebiAyari => ({ ...BOS_TEKLIF_TALEBI_AYARI, ...(i?.teklifTalebi ?? {}) });
+
+// EkoTiger formundaki teklif koşulları; tedarikçi doldurur. Şablonun "istenen bilgiler" maddeleri bunların altına eklenir.
+const TEKLIF_KOSULLARI = ["Ödeme planı / vade", "Teslim şekli ve yeri", "Teklif geçerlilik tarihi", "Garanti / menşe"] as const;
+const PARA_SECENEKLERI = "☐ TL   ☐ USD   ☐ EUR   ☐ Diğer";
+const doldur = '<td class="ekf-doldur"></td>';
+
+/**
+ * Formun kağıdı (4418 D5, EkoTiger yerleşimi): üst bant, künye, Tedarikçi ve Teklifi isteyen kutuları, giriş, kalem tablosu (tedarikçinin
+ * dolduracağı sütunlar boş), Teklif koşulları ve Genel şartlar, kapanış, Tedarikçi notu ve onayı, imzalar, alt bilgi. Fiyat yoktur.
+ */
 export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonTarih: string, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, firma: string, bugun: string, logo: string | null = null, alternatif: AlternatifYazimi = VARSAYILAN_ALTERNATIF_YAZIMI): string {
   const d = istekDegerleri(r, s, sonTarih, kurum.unvan || firma);
   const giris = istekMetniDoldur(icerik.giris, d), kapanis = istekMetniDoldur(icerik.kapanis, d), alt = istekMetniDoldur(icerik.alt, d);
+  const bant = teklifTalebiAyari(icerik);
   const antet = [kurum.adres, [kurum.telefon, kurum.eposta].filter(Boolean).join(" · "), kurum.vergi].filter(Boolean);
+  // İstenen teslim: talebin ihtiyaç tarihi; yoksa boş (uydurulmaz).
+  const istenen = r.needDate ? fmtDate(r.needDate) : "";
   const kalemler = (r.items || []).map((it, i) => {
     // 3712: parçası olan kalemde formda da aynı çerçeveli blok (dış alt küme: emir no ve firma yok); parçasız fason adımda yalnız işlem satırı.
-    const ek = it.parca ? islenenMalzemeBlogu(it, false) : teklifMetniSatirlari(it).map((t) => `<br><small>${esc(t)}</small>`).join("");
+    const ek = it.parca ? islenenMalzemeBlogu(it, false) : teklifMetniSatirlari(it).map((t) => `<div class="ekf-ek">${esc(t)}</div>`).join("");
     const miktar = parseNum(it.qty);
-    return `<tr><td class="r">${String(i + 1)}</td><td>${esc(it.name)}${it.spec ? `<br><small>${esc(it.spec)}</small>` : ""}${ek}${kalemMalzemesi(it, alternatif)}</td><td class="r">${miktar === null ? "–" : `${numIn(miktar)} ${esc(it.unit)}`}</td><td class="doc-bos"></td><td class="doc-bos"></td></tr>`;
+    return `<tr><td class="r">${String(i + 1)}</td><td><div class="ekf-b">${esc(it.name)}</div>${it.spec ? `<div class="ekf-kod">${esc(it.spec)}</div>` : ""}${ek}${kalemMalzemesi(it, alternatif)}</td>`
+      + `<td class="r">${miktar === null ? "" : numIn(miktar)}</td><td class="c">${esc(it.unit.toLocaleUpperCase("tr-TR"))}</td><td class="c ekf-tes">${istenen}</td>${doldur.repeat(4)}</tr>`;
   }).join("");
   const imzalar = [icerik.imza1, icerik.imza2].filter((x) => x.trim() !== "");
   const dipnot = (r.items || []).some((it) => yazilanAlternatifler(it, alternatif).length > 0);
-  return `<div class="doc doc-istek">
-    <div class="doc-h"><div class="doc-h-sol">${logo ? `<img class="doc-logo" src="${esc(logo)}" alt="">` : ""}<div><div class="doc-co">${esc(kurum.unvan || firma || "")}</div>${antet.map((x) => `<div class="doc-antet">${esc(x)}</div>`).join("")}<h2>${esc(icerik.baslik)}</h2></div></div>
-      <table class="doc-meta"><tr><th>Talep no</th><td>${esc(r.no)}</td></tr><tr><th>Tarih</th><td>${fmtDate(bugun)}</td></tr>${sonTarih ? `<tr><th>Son cevap</th><td>${fmtDate(sonTarih)}</td></tr>` : ""}</table></div>
-    <table class="doc-kv"><tr><th>Tedarikçi</th><td>${s ? esc(s.name) : ""}</td><th>Konu</th><td>${esc(r.title)}</td></tr>
-      <tr><th>İlgili</th><td>${s?.contact ? esc(s.contact) : ""}</td><th>İhtiyaç tarihi</th><td>${r.needDate ? fmtDate(r.needDate) : "–"}</td></tr></table>
-    ${giris ? `<p class="doc-metin">${satirlar(giris)}</p>` : ""}
-    <h3>Teklif istenen kalemler</h3>
-    <table class="doc-t"><thead><tr><th class="r">#</th><th>Kalem</th><th class="r">Miktar</th><th>Birim fiyat</th><th>Termin (gün)</th></tr></thead><tbody>${kalemler}</tbody></table>
+  const kosullar: [string, string][] = [["Para birimi", PARA_SECENEKLERI], ...TEKLIF_KOSULLARI.map((k): [string, string] => [k, ""]),
+    ...icerik.istenenler.map((x): [string, string] => [istekMetniDoldur(x, d), ""])];
+  return `<div class="doc doc-istek doc-ekf">
+    ${ustBant(icerik.baslik, bant, logo)}
+    ${kunye([["Teklif talep no", r.rfqNo || r.no], ["Tarih", fmtDate(bugun)], ["Son teklif tarihi", sonTarih ? fmtDate(sonTarih) : ""]])}
+    <div class="ekf-iki">${kutu("Tedarikçi", s ? satirlar(s.name, [s.contact ? `Yetkili: ${s.contact}` : "", s.email ? `E-posta: ${s.email}` : ""]) : "")}${kutu("Teklifi isteyen", satirlar(kurum.unvan || firma, antet))}</div>
+    ${giris ? `<p class="ekf-giris">${metin(giris)}</p>` : ""}
+    <table class="ekf-kalem"><colgroup><col class="ekf-k-no"><col class="ekf-k-tanim"><col class="ekf-k-mik"><col class="ekf-k-bir"><col class="ekf-k-tes"><col class="ekf-k-dol"><col class="ekf-k-kdv"><col class="ekf-k-dol"><col class="ekf-k-dol"></colgroup>
+      <thead><tr><th class="r">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="c">İstenen teslim tarihi</th><th class="ekf-doldur">Birim fiyat</th><th class="ekf-doldur">KDV %</th><th class="ekf-doldur">Teklif edilen termin</th><th class="ekf-doldur">Tutar</th></tr></thead>
+      <tbody>${kalemler}</tbody>
+      <tfoot><tr><td colspan="8" class="r">Ara toplam</td>${doldur}</tr><tr><td colspan="8" class="r">KDV</td>${doldur}</tr><tr class="ekf-gt"><td colspan="8" class="r">Genel toplam</td>${doldur}</tr></tfoot></table>
+    <p class="ekf-ek ekf-silik">Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur.</p>
     ${dipnot ? `<p class="doc-note doc-ak-dipnot">${esc(ALTERNATIF_DIPNOTU)}</p>` : ""}
-    ${icerik.istenenler.length ? `<h3>Teklifte belirtilmesini istediklerimiz</h3><ul class="doc-liste">${icerik.istenenler.map((x) => `<li>${esc(istekMetniDoldur(x, d))}</li>`).join("")}</ul>` : ""}
-    ${kapanis ? `<p class="doc-metin">${satirlar(kapanis)}</p>` : ""}
-    ${imzalar.length ? `<div class="sigs">${imzalar.map((t) => `<div class="sig"><div class="sig-t">${esc(t)}</div><div class="sig-l">İmza / tarih</div></div>`).join("")}</div>` : ""}
-    ${alt ? `<p class="doc-note">${satirlar(alt)}</p>` : ""}
+    <div class="ekf-iki">${kutu("Teklif koşulları (tedarikçi doldurur)", bilgi(kosullar))}${kutu("Genel şartlar", bant.genelSartlar.length ? `<ol class="ekf-sart">${bant.genelSartlar.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : "")}</div>
+    ${kapanis ? `<p class="ekf-giris">${metin(kapanis)}</p>` : ""}
+    <div class="ekf-iki">${kutu("Tedarikçi notu", '<div class="ekf-imza"></div>')}${kutu("Tedarikçi onayı", `${bilgi([["Ad Soyad / Unvan", ""], ["Tarih", ""]])}<div class="ekf-imza">Kaşe / İmza</div>`)}</div>
+    ${imzalar.length ? `<div class="ekf-iki">${imzalar.map((t) => kutu(t, '<div class="ekf-imza">İmza / tarih</div>')).join("")}</div>` : ""}
+    ${alt ? `<p class="ekf-ek ekf-silik">${metin(alt)}</p>` : ""}
+    ${altBilgi(bant)}
   </div>`;
 }
 

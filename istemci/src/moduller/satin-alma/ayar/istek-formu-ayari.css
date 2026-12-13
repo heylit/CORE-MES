@@ -14,3 +14,4 @@
   .sa-ifa-cift { grid-template-columns: minmax(0, 1fr); }
   .sa-ifa-kagit .doc-wrap { padding: var(--b-2); }
 }
+.sa-ifa-ara { margin: var(--b-3) 0 0; }
