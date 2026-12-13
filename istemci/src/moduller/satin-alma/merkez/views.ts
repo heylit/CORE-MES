@@ -396,10 +396,10 @@ export function talepGovdesi(r: PurchaseRequest): string {
   const iptal = r.status === "cancelled" ? `<div class="callout" data-sa-y="1">Bu talep iptal edildi${r.cancelReason ? ": " + esc(r.cancelReason) : "."} Kayıt ve teklifler hafızada kalır.${ikinciAlimUyarisi(r) ? ` <b>Uyarı:</b> ${esc(ikinciAlimUyarisi(r))}` : ""}</div>` : "";
   let govde: string;
   // 3401-1 a: teklif girişi, karşılaştırma ve karar/onay adımı fiyat taşır; fiyat görmeyen okuyucuya kilit paneli çizilir.
-  if (fiyatKilitli() && (sec === "quotes" || sec === "compare" || sec === "approval")) govde = kilitPaneli("Teklif ve karar fiyatları");
+  // 4442: Teklif adımı ortak parçalarla çizilir (TalepAyrinti içinde teklif tablosu); merkezin gövdesi boş kalır.
+  if (sec === "rfq" || sec === "quotes") govde = "";
+  else if (fiyatKilitli() && (sec === "compare" || sec === "approval")) govde = kilitPaneli("Teklif ve karar fiyatları");
   else if (sec === "items") govde = tabItems(r);
-  else if (sec === "rfq") govde = tabRfq(r);
-  else if (sec === "quotes") govde = tabQuotes(r);
   else if (sec === "compare") {
     // 3590 (D): teklifler, kalem fiyatları, şartlar ve dağıtma tek tabloda; karar alttaki tek çubukta (karar-matrisi.ts).
     govde = evaluate(r).elig.length ? kararSayfasiHTML(r) : tabCompare(r);
@@ -499,7 +499,7 @@ export function nextStep(r: PurchaseRequest): { cls: string; t: string; s: strin
   if (aps.state === "rejected") return { cls: "bad", t: "Karar reddedildi", s: `${aps.last?.name || "Onaylayan"}: ${aps.last?.note || "gerekçe yazılmadı"}. Kararı gözden geçirip yeniden onaya gönderin.`, b: [["tab", "Kararı gözden geçir", 1, "compare"]] };
   if (a && ap && aps.state === "approved") return { cls: "", t: "Onaylandı, siparişi verin", s: `${ap.name || "Onaylayan"} onayladı. Sipariş verildiğinde kurlar sabitlenir.`, b: [["tab", "Sipariş ver", 1, "decision"]] };
   if (a) { const tt = awardTotals(r); const req = tt ? requiredApprover(tt.totalTRY) : null; return { cls: "warn", t: "Onay bekleniyor", s: `${[req ? req.role + " onayı gerekli" : "", tt ? money(tt.totalTRY, "TRY", 0) : ""].filter(Boolean).join(", ")}. Karar özetini onaylayana gönderebilirsiniz.`.replace(/^\. /, ""), b: [["tab", "Onay ekranı", 1, "decision"], ["copy-summary", "Özeti kopyala", 0]] }; }
-  if (!rfqs.length && !q) return { cls: "", t: "Tedarikçilerden teklif isteyin", s: "Hafıza bu kalemleri daha önce veren tedarikçileri önerir; hepsine aynı formatta soru gider.", b: [["rfq", "Teklif iste", 1], ["bulk", "Elimde teklifler var", 0]] };
+  if (!rfqs.length && !q) return { cls: "", t: "Tedarikçilerden teklif isteyin", s: "Hafıza bu kalemleri daha önce veren tedarikçileri önerir; hepsine aynı formatta soru gider.", b: [["rfq", "Tedarikçi ekle", 1], ["bulk", "Elimde teklifler var", 0]] };
   const ev = q ? evaluate(r) : null;
   if (!ev || !ev.elig.length) return { cls: "", t: pending.length ? `${pending.length} tedarikçiden cevap bekleniyor` : "Teklifleri girin", s: pending.length ? pending.map(x => (S.suppliers[x.supplierId] || {}).name).filter(Boolean).join(", ") : "", b: ([["bulk", "Teklifleri gir", 1], pending.length ? ["tab", "Hatırlat", 0, "rfq"] : null] as (NextBtn | null)[]).filter((x): x is NextBtn => !!x) };
   if (ev.elig.length < set.minQuotes && pending.length) return { cls: "warn", t: `${ev.elig.length} teklif geldi, ${pending.length} cevap bekleniyor`, s: `En az ${set.minQuotes} teklifle karar vermek önerilir. Beklemek istemiyorsanız şimdiki tekliflerle karar verebilirsiniz.`, b: [["bulk", "Teklifleri gir", 1], ["tab", "Hatırlat", 0, "rfq"], ["tab", "Karşılaştır", 0, "compare"]] };
@@ -594,14 +594,14 @@ export function tabItems(r: PurchaseRequest, simple = false): string {
   </div>` : ""}
   </div>`;
 }
-function tabQuotes(r: PurchaseRequest): string {
+export function tabQuotes(r: PurchaseRequest): string {
   const quotes = r.quotes || [], set = settings(), rfqs = r.rfqs || [];
   const pending = rfqs.filter(x => !quotes.some(q => q.supplierId === x.supplierId));
   const rfqPanel = pending.length ? `<div class="callout" data-sa-rfq-bekleyen=""><b>${pending.length} tedarikçiden cevap bekleniyor:</b> ${esc(pending.map(x => S.suppliers[x.supplierId]?.name ?? "Silinmiş tedarikçi").join(", "))}. <button class="btn sm ghost" data-act="tab" data-tab="rfq">Teklif isteklerini aç</button></div>` : "";
   return tabQuotesGovde(r, rfqPanel, quotes, set, rfqs);
 }
 /** Teklif al adımı (3467): gönderilen isteklerin takibi ve yeni istek (tedarikçi seçimi, e-posta taslağı, PDF form). */
-function tabRfq(r: PurchaseRequest): string {
+export function tabRfq(r: PurchaseRequest): string {
   if (!(r.items || []).length) return `<div class="panel">${empty("Kalem yok", "Teklif istemeden önce ne alınacağını miktar ve birimiyle girin.", '<button class="btn primary" data-act="edit-request">Kalem ekle</button>')}</div>`;
   const tablo = rfqTablosu(r);
   const form = OPEN.includes(r.status) && S.ready ? rfqPanelHTML(r) : "";

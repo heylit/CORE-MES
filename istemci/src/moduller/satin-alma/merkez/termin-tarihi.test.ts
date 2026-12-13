@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, etiketli, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 import { terminGunu, terminTarihi } from './calc.ts';
 import { addDays, todayStr } from './util.ts';
 import { S } from './store.ts';
@@ -12,7 +12,7 @@ const talep: Talep = {
   id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
   oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'degerlendirme', iptalNedeni: '', agirliklar: null,
   kalemler: [{ id: '00000000-0000-4000-8000-0000000000c1', katalogId: null, ad: 'Deneme kalem', ozellik: '', miktar: '10', birim: 'adet', kategori: '' }],
-  teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z', guncelleme: '2026-10-12T08:00:00.000Z',
+  teklifIstekleri: [{ firmaId: 41, gonderim: '2026-11-18', sonTarih: '2026-11-21' }, { firmaId: 42, gonderim: '2026-11-18', sonTarih: '2026-11-21' }], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z', guncelleme: '2026-10-12T08:00:00.000Z',
 };
 const acilis: AcilisCevabi = {
   kullanici: { id: 7, ad: 'Deneme Alıcı' }, talepler: [talep], tedarikciler: [], katalog: [],
@@ -23,7 +23,7 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 const istekler: string[] = [];
 const bildirimler: string[] = [];
@@ -43,6 +43,7 @@ async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Pr
   }));
   Element.prototype.scrollIntoView = () => {};
   window.scrollTo = () => {};
+  testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, bildirim });
@@ -54,6 +55,14 @@ async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Pr
 }
 
 const yaz = (i: HTMLInputElement, v: string): void => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+// 4442: teklif tablosu talep sayfasının Teklif adımındaki ortak tablonun giriş kipidir; sütun tedarikçidir (41, 42).
+const F1 = 'Örnek Kartlı Firma', F2 = 'Örnek Kartlı İkinci';
+async function girisAc(kok: HTMLElement): Promise<void> {
+  await vi.waitFor(() => expect(dugmesi(kok, 'Teklifleri gir')).not.toBeNull());
+  bas(dugmesi(kok, 'Teklifleri gir')!);
+  await vi.waitFor(() => expect(etiketli(kok, `${F1}: Termin tarihi`)).not.toBeNull());
+}
+const kutu = (kok: HTMLElement, firma: string, alan: string) => etiketli(kok, `${firma}: ${alan}`)!;
 
 describe('termin gün ve tarih hesabı', () => {
   it('takvim günüyle sayılır, ay sonunu geçer; boş tarih ya da boş gün boş kalır', () => {
@@ -70,15 +79,15 @@ describe('teklif formunda termin tarihi', () => {
     const kayitli: Talep['teklifler'] = [{ id: '00000000-0000-4000-8000-0000000000a1', firmaId: 41, tedarikciAdi: 'Örnek Kartlı Firma', teklifTarihi: '2026-11-20', gecerlilik: null,
       paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 15, vadeGun: 0, avansYuzdesi: '0',
       garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: talep.kalemler[0]!.id, birimFiyat: '100' }] }];
-    const { kapat, id } = await ac('degerlendirme', kayitli);
+    const { kok, kapat, id } = await ac('degerlendirme', kayitli);
     await vi.waitFor(() => expect(S.requests[id]?.quotes?.length).toBe(1));
     quoteModal(S.requests[id]!, S.requests[id]!.quotes![0]);
     await vi.waitFor(() => expect(document.querySelector('#q-lead-date')).not.toBeNull());
     expect(document.querySelector<HTMLInputElement>('#q-lead-date')!.value).toBe('2026-12-05');
     document.querySelector<HTMLElement>('[data-act="close"]')?.click();
-    // Teklifler sekmesindeki tablo kayıtlı teklifi ilk sütunda gösterir.
-    await vi.waitFor(() => expect(document.querySelector('#bulk [data-btermin][data-col="0"]')).not.toBeNull());
-    expect(document.querySelector<HTMLInputElement>('#bulk [data-btermin][data-col="0"]')!.value).toBe('2026-12-05');
+    // Teklif tablosunun giriş kipi kayıtlı teklifi kendi tedarikçisinin sütununda gösterir.
+    await girisAc(kok);
+    expect(kutu(kok, F1, 'Termin tarihi').value).toBe('2026-12-05');
     kapat();
   });
   it('tek teklif formu: tarih girilince gün, gün girilince tarih dolar; teklif tarihi değişince gün kalır', async () => {
@@ -100,30 +109,27 @@ describe('teklif formunda termin tarihi', () => {
   });
   it('teklif tablosu: her sütunda tarih ve gün birbirini doldurur, saklanan gündür', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(kok.querySelector('#bulk [data-btermin][data-col="1"]')).not.toBeNull());
-    yaz(kok.querySelector<HTMLInputElement>('#bulk [data-bf="date"][data-col="1"]')!, '2026-11-20');
-    yaz(kok.querySelector<HTMLInputElement>('#bulk [data-btermin][data-col="1"]')!, '2026-11-27');
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-bf="leadDays"][data-col="1"]')!.value).toBe('7');
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-bf="leadDays"][data-col="0"]')!.value).toBe('');
-    yaz(kok.querySelector<HTMLInputElement>('#bulk [data-bf="leadDays"][data-col="1"]')!, '30');
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-btermin][data-col="1"]')!.value).toBe('2026-12-20');
+    await girisAc(kok);
+    reactYaz(kutu(kok, F2, 'Teklif tarihi'), '2026-11-20');
+    reactYaz(kutu(kok, F2, 'Termin tarihi'), '2026-11-27');
+    expect(kutu(kok, F2, 'Termin (gün)').value).toBe('7');
+    expect(kutu(kok, F1, 'Termin (gün)').value).toBe('');
+    reactYaz(kutu(kok, F2, 'Termin (gün)'), '30');
+    expect(kutu(kok, F2, 'Termin tarihi').value).toBe('2026-12-20');
     kapat();
   });
   it('teklif tarihinden önceki termin tarihi eksi gün verir; kayıt sunucuya gitmez, tarih alanında ileti çıkar', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(kok.querySelector('#bulk [data-btermin][data-col="0"]')).not.toBeNull());
-    const sec = kok.querySelector<HTMLSelectElement>('#bulk select[data-bf="supplierId"][data-col="0"]')!;
-    sec.value = '41';
-    sec.dispatchEvent(new Event('input', { bubbles: true }));
-    yaz(kok.querySelector<HTMLInputElement>('#bulk [data-bi][data-col="0"]')!, '12');
-    yaz(kok.querySelector<HTMLInputElement>('#bulk [data-bf="date"][data-col="0"]')!, '2026-11-20');
-    yaz(kok.querySelector<HTMLInputElement>('#bulk [data-btermin][data-col="0"]')!, '2026-11-18');
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-bf="leadDays"][data-col="0"]')!.value).toBe('-2');
-    kok.querySelector<HTMLElement>('[data-act="bulk-save"]')!.click();
+    await girisAc(kok);
+    reactYaz(etiketli(kok, `Deneme kalem: ${F1} birim fiyat`)!, '12');
+    reactYaz(kutu(kok, F1, 'Teklif tarihi'), '2026-11-20');
+    reactYaz(kutu(kok, F1, 'Termin tarihi'), '2026-11-18');
+    expect(kutu(kok, F1, 'Termin (gün)').value).toBe('-2');
+    bas(dugmesi(kok, 'Teklifleri kaydet')!);
     await new Promise((bitti) => { setTimeout(bitti, 0); });
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
-    expect(bildirimler.at(-1)).toBe('Termin tarihi teklif tarihinden önce olamaz.');
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-btermin][data-col="0"]')!.getAttribute('aria-invalid')).toBe('true');
+    expect(kok.querySelector('[aria-label="Teklif girişi"]')?.textContent).toContain(`${F1}: Termin tarihi teklif tarihinden önce olamaz.`);
+    expect(kutu(kok, F1, 'Termin tarihi').getAttribute('aria-invalid')).toBe('true');
     kapat();
   });
   it('teklif tarihi boşsa taban bugündür', async () => {

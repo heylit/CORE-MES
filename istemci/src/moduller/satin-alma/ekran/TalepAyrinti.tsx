@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { DurumKutusu, Dugme, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { budgetUse, durumEtiketi } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
@@ -17,6 +17,7 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { KimlikSeridi, durumTonu } from './KimlikSeridi.tsx';
 import { MalzemeSeridi } from './MalzemeSeridi.tsx';
+import { TeklifToplamaGovdesi, tedarikciEkle, teklifleriGir } from './TeklifToplama.tsx';
 
 // Talep ayrıntısı: altı adımlı şerit (biten adım onay işaretli ve okunur, gelinmemiş adım soluk ve basılmaz), üstünde "Şimdi yapılacak"
 // ve tek ana düğme. Seçili adımın içeriği merkezin gövdesindedir (#main); düğmeler merkezin işlemlerini adıyla çağırır.
@@ -73,10 +74,6 @@ function AdimSeridi({ r, sec, curI, sunulan, yazar, kap }: {
         </ol>
         <Menu etiket={`${r.title}: diğer`} metin="Diğer" ogeler={diger} />
       </div>
-      {(sec === 'rfq' || sec === 'quotes') && (
-        <Sekmeler etiket="Teklif bölümleri" secili={sec} sec={bolumAc}
-          sekmeler={[{ anahtar: 'rfq', baslik: 'Teklif al', simge: 'mail' }, { anahtar: 'quotes', baslik: 'Teklifler', simge: 'tag' }]} />
-      )}
       <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">
         <TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} gorunum="satin-alma" />
       </Pencere>
@@ -91,6 +88,9 @@ const DONUS: Record<string, string> = { dash: "Bugün'e dön", requests: 'Talepl
 const dugmeVerisi = (b: NextBtn): Record<string, string> => (b[3] ? { tab: b[3] } : {});
 function calistir(b: NextBtn) {
   if (b[0] === 'tab') { V.tab = b[3] ?? null; render(); return; }
+  // 4442: "Tedarikçi ekle" teklif tablosunun ekleme penceresini, "Teklifleri gir" tablonun giriş kipini açar.
+  if (b[0] === 'rfq' && tedarikciEkle()) return;
+  if (b[0] === 'bulk' && teklifleriGir()) return;
   eylemCalistir(b[0], dugmeVerisi(b));
 }
 
@@ -214,6 +214,8 @@ export function TalepAyrinti() {
   if (!r) return <div className="sa-ekran">{geri}<DurumKutusu durum="bos" mesaj="Talep bulunamadı; silinmiş olabilir." /></div>;
 
   const sec = talepBolumu(r);
+  // 4442: Teklif adımı (eski Teklif al ve Teklifler bölümleri) tek teklif tablosudur; Teklifler sayfasıyla aynı gövde.
+  const teklifAdimi = sec === 'rfq' || sec === 'quotes';
   const curI = adimSirasi(r);
   const n = nextStep(r);
   // Açık adıma götüren düğme tekrar çizilmez (eski "Şimdi yapılacak" bandının kuralı).
@@ -259,7 +261,7 @@ export function TalepAyrinti() {
         </div>
       )}
       <AdimSeridi r={r} sec={sec} curI={curI} sunulan={n.b.flatMap((b) => (b[0] === 'tab' && b[3] ? [b[3]] : []))} yazar={yazar} kap={seritRef} />
-      {sec === 'log' ? <p className="sa-ekran-adim-ozet">Geçmiş</p> : bilgi[sec] && <p className="sa-ekran-adim-ozet">{BOLUM_ADI[sec]}: {bilgi[sec]}</p>}
+      {teklifAdimi ? <TeklifToplamaGovdesi key={r.id} r={r} /> : sec === 'log' ? <p className="sa-ekran-adim-ozet">Geçmiş</p> : bilgi[sec] && <p className="sa-ekran-adim-ozet">{BOLUM_ADI[sec]}: {bilgi[sec]}</p>}
     </div>
   );
 }

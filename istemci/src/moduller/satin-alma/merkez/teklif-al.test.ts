@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 import { acilisOku, merkezAc } from './bagla.ts';
 import { jobs } from './roles.ts';
 import { nextStep } from './views.ts';
@@ -37,7 +37,7 @@ const pr = (r: Partial<PurchaseRequest>): PurchaseRequest => ({
   items: [{ id: 'k1', name: 'ORN- Kalem', spec: '', qty: 1, unit: 'adet' }], quotes: [], rfqs: [], log: [], createdAt: 0, status: 'draft', ...r,
 } as PurchaseRequest);
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 describe('3467 Teklif al girişleri', () => {
   it('adresteki ?bolum=rfq tanınır', () => {
@@ -49,8 +49,10 @@ describe('3467 Teklif al girişleri', () => {
   });
 });
 
-describe('3467 Teklif al ekranı', () => {
-  it('Teklif iste Teklif al adımını açar; e-posta kenar durumları, form Geri ile seçim korunur, merkez formunda logo, taslak talebe özgü', async () => {
+// 4442: Teklif al paneli kalktı; tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde, e-posta taslağı firmanın E-posta düğmesinde,
+// form firmanın Form düğmesinde (teklif tablosu). Aralık dışı gün kutusu ve formdan Geri ile seçim koruma yok (pencere tek adımdır).
+describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
+  it('Tedarikçi ekle Teklif adımını ve pencereyi açar; e-posta kenar durumları, +2/+3 gün, formda logo, taslak talebe özgü', async () => {
     const acilis: AcilisCevabi = {
       kullanici: { id: 7, ad: 'ORN- Alıcı' }, talepler: [T1, T2, T3], tedarikciler: [POSTALI, POSTASIZ], firmaKartlari: [], katalog: [],
       ayarlar: {
@@ -62,119 +64,91 @@ describe('3467 Teklif al ekranı', () => {
         surum: 1, kurum: { unvan: 'ORN- Atölye', adres: '', telefon: '', eposta: '', vergi: '' },
       },
     } as AcilisCevabi;
-    vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(adres === '/api/kurum-logosu' ? { logo: LOGO } : acilis), { status: 200, headers: { 'content-type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (ayar?.method === 'POST') return new Response(JSON.stringify({ ...T1, ...(JSON.parse(String(ayar.body)) as object), surum: 2 }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify(adres === '/api/kurum-logosu' ? { logo: LOGO } : acilis), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
     const pano: string[] = [];
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (m: string) => { pano.push(m); } } });
-    // jsdom kaydırma yapmaz; "Teklif iste" adımı açınca bölüme kaydırır.
     Element.prototype.scrollIntoView = () => undefined;
+    window.scrollTo = () => undefined;
+    testOturumuYaz(YAZAN_OTURUM);
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
     await vi.waitFor(() => expect(talepYuklendi(T1.id)).toBe(true));
 
-    // İş kutusunda taslak talebin işi Teklif al adımına götürür.
+    // İş kutusunda taslak talebin işi Teklif adımına götürür.
     expect(jobs().draft?.find((j) => j.r.id === T1.id)?.tab).toBe('rfq');
 
     talebiAc(T1.id);
     const bolum = () => kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec');
     // 3696: talep hangi girişten açılırsa açılsın Kalemler adımıyla başlar.
     await vi.waitFor(() => expect(bolum()).toBe('items'));
-    // "Şimdi yapılacak"ın ana düğmesi (Teklif iste) Teklif al adımını açar.
+    // "Şimdi yapılacak"ın ana düğmesi (Tedarikçi ekle) Teklif adımını ve tedarikçi ekleme penceresini açar.
     const ana = kok.querySelector<HTMLButtonElement>('#sa-ekran .tc-dugme-birincil')!;
-    expect(ana.textContent).toContain('Teklif iste');
-    ana.click();
+    expect(ana.textContent).toContain('Tedarikçi ekle');
+    bas(ana);
     await vi.waitFor(() => expect(bolum()).toBe('rfq'));
+    const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Tedarikçi ekle'));
+    const kutu = (ad: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent === ad)?.querySelector('input') ?? null;
 
-    const kutu = (id: number) => kok.querySelector<HTMLInputElement>(`#main [data-rfq="${String(id)}"]`)!;
-    const degistir = (el: HTMLElement) => { el.dispatchEvent(new Event('change', { bubbles: true })); };
-    const alici = () => kok.querySelector('#rfq-alici')?.textContent;
-    const posta = () => kok.querySelector<HTMLAnchorElement>('#rfq-posta')!;
-    // Genel taslakta alıcı yok.
-    await vi.waitFor(() => expect(alici()).toBe('tedarikçi seçin'));
-    expect(posta().hidden).toBe(true);
-    // E-postası olmayan tedarikçi: alıcı yazılmaz, programda açma düğmesi gizli.
-    kutu(42).click(); degistir(kutu(42));
-    const sec = kok.querySelector<HTMLSelectElement>('#rfq-prev')!;
-    // 3589: işaretlenen tedarikçi taslağa kendiliğinden gelir.
-    expect(sec.value).toBe('42');
-    expect(alici()).toBe('e-posta adresi kayıtlı değil');
-    // Elle seçilen Genel, başka tedarikçi işaretlenince korunur; işaret kalkınca seçim kalanlara döner.
-    sec.value = ''; degistir(sec);
-    kutu(41).click(); degistir(kutu(41));
-    expect(sec.value).toBe('');
-    expect(alici()).toBe('tedarikçi seçin');
-    sec.value = '41'; degistir(sec);
-    expect(alici()).toBe('orn@ornek.invalid');
-    kutu(41).click(); degistir(kutu(41));
-    expect(sec.value).toBe('42');
-    expect(alici()).toBe('e-posta adresi kayıtlı değil');
-    expect(posta().hidden).toBe(true);
-    expect(posta().getAttribute('href')).toBeNull();
+    // 3706: son cevap tarihi gün sayısıyla da seçilir; varsayılan bugün + 3, düğmeler +2 ve +3.
+    const bugunden = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const tarih = () => pencere()!.querySelector<HTMLInputElement>('input[type="date"]')!;
+    expect(tarih().value).toBe(bugunden(3));
+    expect(dugmesi(pencere()!, '+3 gün')!.getAttribute('aria-pressed')).toBe('true');
+    bas(dugmesi(pencere()!, '+2 gün')!);
+    expect(tarih().value).toBe(bugunden(2));
+    expect(dugmesi(pencere()!, '+2 gün')!.getAttribute('aria-pressed')).toBe('true');
+    expect(dugmesi(pencere()!, '+3 gün')!.getAttribute('aria-pressed')).toBe('false');
+    expect(pencere()!.textContent).toMatch(/2 gün · \d\d\.\d\d\.\d{4}/);
+    bas(kutu('ORN- Postasız Tedarikçi')!);
+    bas(kutu('ORN- Postalı Tedarikçi')!);
+    bas(dugmesi(pencere()!, 'Teklif istendi olarak kaydet')!);
+    await vi.waitFor(() => expect(pencere()).toBeNull());
+
+    // E-postası olmayan tedarikçi: alıcı yazılmaz, programda açma bağlantısı yok; postalıda alıcı ve bağlantı var.
+    const eposta = (ad: string) => dugmesi(kok, `${ad} teklif isteme e-postası`);
+    await vi.waitFor(() => expect(eposta('ORN- Postasız Tedarikçi')).not.toBeNull());
+    bas(eposta('ORN- Postasız Tedarikçi')!);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Alıcı: e-posta adresi kayıtlı değil'));
+    expect(pencere()!.querySelector('a[href^="mailto:"]')).toBeNull();
     // Kopyalanan metin konuyla başlar.
-    kok.querySelector<HTMLButtonElement>('#main [data-act="copy-rfq"]')!.click();
+    bas(dugmesi(pencere()!, 'Metni kopyala')!);
     await vi.waitFor(() => expect(pano).toHaveLength(1));
     expect(pano[0]).toMatch(/^Konu: Fiyat teklifi talebi, ST-2026-011 ORN- ST-2026-011\n\n/);
+    bas(dugmesi(pencere()!, 'Kapat')!);
+    await vi.waitFor(() => expect(pencere()).toBeNull());
+    bas(eposta('ORN- Postalı Tedarikçi')!);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Alıcı: orn@ornek.invalid'));
+    expect(pencere()!.querySelector('a[href^="mailto:"]')?.getAttribute('href')).toMatch(/^mailto:orn%40ornek\.invalid\?subject=/);
+    bas(dugmesi(pencere()!, 'Kapat')!);
+    await vi.waitFor(() => expect(pencere()).toBeNull());
 
-    // 3706: son cevap tarihi gün sayısıyla da seçilir; varsayılan bugün + 3, düğmeler +2 ve +3, ikisi birbirinin karşılığıdır.
-    const gun = kok.querySelector<HTMLInputElement>('#rfq-gun')!;
-    const ozet = () => kok.querySelector('#rfq-due-ozet')?.textContent;
-    const bugunden = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-    expect(gun.value).toBe('3');
-    expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value).toBe(bugunden(3));
-    expect(ozet()).toMatch(/^3 gün · \d\d\.\d\d\.\d{4}$/);
-    kok.querySelector<HTMLButtonElement>('[data-act="rfq-gun"][data-gun="2"]')!.click();
-    expect(gun.value).toBe('2');
-    expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value).toBe(bugunden(2));
-    expect(kok.querySelector('[data-act="rfq-gun"][data-gun="2"]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(kok.querySelector('[data-act="rfq-gun"][data-gun="3"]')!.getAttribute('aria-pressed')).toBe('false');
-    gun.value = '5'; degistir(gun);
-    expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value).toBe(bugunden(5));
-    expect(ozet()).toMatch(/^5 gün · /);
-    expect(kok.querySelector('[data-act="rfq-gun"][data-gun="3"]')!.getAttribute('aria-pressed')).toBe('false');
-    // Aralık dışı değer tarihi silmez: tarih kalır, kutu hata gösterir; geçerli değer hatayı kaldırır.
-    for (const kotu of ['400', '-1', '2.5']) {
-      gun.value = kotu; degistir(gun);
-      expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value, kotu).toBe(bugunden(5));
-      expect(ozet(), kotu).toBe('Gün sayısı 0 ile 365 arasında, tam sayı olur.');
-      expect(gun.getAttribute('aria-invalid'), kotu).toBe('true');
-    }
-    gun.value = '6'; degistir(gun);
-    expect(gun.hasAttribute('aria-invalid')).toBe(false);
-    expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value).toBe(bugunden(6));
-    const takvim = kok.querySelector<HTMLInputElement>('#rfq-due')!;
-    takvim.value = bugunden(7); degistir(takvim);
-    expect(gun.value).toBe('7');
+    // Form: logo basılır.
+    bas(dugmesi(kok, 'ORN- Postalı Tedarikçi teklif talep formu')!);
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] .ekf-logo img')?.getAttribute('src')).toBe(LOGO));
+    bas(dugmesi(pencere()!, 'Kapat')!);
+    await vi.waitFor(() => expect(pencere()).toBeNull());
 
-    // Form: logo basılır; Geri seçimi ve son tarihi korur. Seçilen tarih bugünden uzak tutulur: sabit gün, başka talebin
-    // varsayılanı (bugün + 3) ile aynı güne düşüp karşılaştırmayı anlamsız kılıyordu.
-    const secilen = bugunden(40);
-    const tarih = kok.querySelector<HTMLInputElement>('#rfq-due')!;
-    tarih.value = secilen; degistir(tarih);
-    kok.querySelector<HTMLButtonElement>('#main [data-act="rfq-form"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('#ifo-kagit .ekf-logo img')?.getAttribute('src')).toBe(LOGO));
-    document.querySelector<HTMLButtonElement>('[data-act="rfq-form-back"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('#ifo-kagit')).toBeNull());
-    expect(kutu(42).checked).toBe(true);
-    expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value).toBe(secilen);
-    expect(alici()).toBe('e-posta adresi kayıtlı değil');
-
-    // Başka talep: önceki talebin seçimi taşınmaz; cevabı beklenen tedarikçi seçilemez.
+    // Başka talep: cevabı beklenen tedarikçi tabloda "Bekleniyor"; eklemede listede yok.
     merkezAc({ talep: T2.id, bolum: 'rfq' });
     await vi.waitFor(() => expect(kok.querySelector('[data-sa-geri]')?.nextElementSibling?.textContent).toBe(T2.no));
     await vi.waitFor(() => expect(bolum()).toBe('rfq'));
-    expect(kutu(42).checked).toBe(false);
-    expect(kutu(41).disabled).toBe(true);
-    expect(kok.querySelector<HTMLInputElement>('#rfq-due')!.value).not.toBe(secilen);
-    expect(kok.querySelector('.sa-ekran-adim-ozet')?.textContent).toBe('Teklif al: 1 tedarikçiden istendi');
-    // Teklifler adımında bekleyen notu.
-    sekme(kok, 'quotes')!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-sa-rfq-bekleyen]')?.textContent).toContain('1 tedarikçiden cevap bekleniyor'));
+    await vi.waitFor(() => expect(kok.querySelector('table[aria-label="Teklif tablosu"]')?.textContent).toContain('Bekleniyor'));
+    bas(dugmesi(kok, 'Tedarikçi ekle')!);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('ORN- Postasız Tedarikçi'));
+    expect(kutu('ORN- Postalı Tedarikçi')).toBeNull();
+    expect(tarih().value).toBe(bugunden(3));
 
-    // Kapalı (iptal) talepte Teklif iste bölümü çizilmez.
+    // Kapalı (iptal) talepte tedarikçi ekleme yok, tablo salt okunur.
     merkezAc({ talep: T3.id, bolum: 'rfq' });
     await vi.waitFor(() => expect(kok.querySelector('[data-sa-geri]')?.nextElementSibling?.textContent).toBe(T3.no));
     await vi.waitFor(() => expect(bolum()).toBe('rfq'));
-    expect(kok.querySelector('#sa-rfq')).toBeNull();
+    await vi.waitFor(() => expect(kok.textContent).toContain('Talep iptal edildi; teklifler salt okunur.'));
+    expect(dugmesi(kok, 'Tedarikçi ekle')).toBeNull();
     kapat();
   });
 });

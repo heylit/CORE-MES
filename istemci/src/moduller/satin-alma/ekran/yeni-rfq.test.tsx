@@ -12,6 +12,7 @@ import * as ui from '../merkez/ui.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { tekliflerSecimi } from '../merkez/teklif-listesi.ts';
 import { Teklifler } from './Teklifler.tsx';
+import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 
 // 4418 D8: Teklifler'de Yeni RFQ penceresi (ayrı sayfa yok); kayıt Teklif al adımının "istendi olarak kaydet" işidir.
 const yetki = vi.hoisted(() => ({ yazar: true }));
@@ -99,5 +100,30 @@ describe('Yeni RFQ (4418 D8)', () => {
     yetki.yazar = false;
     ciz();
     expect(screen.queryByRole('button', { name: 'Yeni RFQ' })).toBeNull();
+  });
+});
+
+// 4442 T16: teklif tablosunun "Tedarikçi ekle"si aynı pencereyi talebe bağlı açar.
+describe('Tedarikçi ekle (4442)', () => {
+  it('talep seçimi yok; önerilen firma üstte, teklif istenmiş firma listede yok; kayıt teklif istendi, sayfa değişmez', async () => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet', category: 'ORN-KAT' }] as PurchaseRequest['items'],
+      rfqs: [{ supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 3) }] });
+    S.suppliers['f3'] = { id: 'f3', name: 'ORN Üç', categories: ['ORN-KAT'] } as unknown as Supplier;
+    const kaydet = vi.spyOn(ui, 'teklifIstendiKaydet').mockImplementation(() => undefined);
+    const git = vi.spyOn(ui, 'go').mockImplementation(() => undefined);
+    const kapat = vi.fn();
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={kapat} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+    expect(within(p).queryByRole('combobox', { name: /Talep/ })).toBeNull();
+    expect(within(p).getAllByRole('checkbox').map((k) => k.parentElement?.textContent)).toEqual(['ORN Üç', 'ORN İki']);
+    expect(within(p).getByText('Önerilen')).toBeTruthy();
+    expect((within(p).getByLabelText(/Son cevap tarihi/) as HTMLInputElement).value).toBe(addDays(todayStr(), 3));
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Üç' }));
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3)); });
+    await vi.waitFor(() => { expect(kapat).toHaveBeenCalled(); });
+    expect(git).not.toHaveBeenCalled();
   });
 });

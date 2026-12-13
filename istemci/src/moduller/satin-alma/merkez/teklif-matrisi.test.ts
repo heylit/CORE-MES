@@ -27,6 +27,13 @@ describe('teklifMatrisi (4418 D4)', () => {
     expect(m[0]!.hucreler['f3']).toMatchObject({ teklif: null, fiyat: null });
   });
 
+  it('kademeli teklifte fiyat ve en iyi talep miktarında geçerli basamaktan; basamak eşiği döner (3181, 4442)', () => {
+    const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { tiers: { k1: [{ min: 2, price: 8 }, { min: 50, price: 6 }] } }), teklif('q2', 'f2', { k1: 9 })] });
+    const m = teklifMatrisi(r, ['f1', 'f2'], true);
+    expect(m[0]!.hucreler['f1']).toMatchObject({ fiyat: 8, basamak: 2, enIyi: true });
+    expect(m[0]!.hucreler['f2']).toMatchObject({ fiyat: 9, basamak: null, enIyi: false });
+  });
+
   it('seçim: tek teklifli kararda o teklifin hücreleri, kalem bazlı kararda kalemin teklifi', () => {
     const q = [teklif('q1', 'f1', { k1: 1, k2: 1 }), teklif('q2', 'f2', { k1: 2, k2: 2 })];
     const tek = teklifMatrisi(talep({ quotes: q, award: { mode: 'single', quoteId: 'q2', reason: '', by: '', decidedAt: '' } }), ['f1', 'f2'], true);
