@@ -3262,6 +3262,36 @@ export async function talepLogoSonucu(db: Db, id: number, sonuc: { kayitNo: stri
     if (!(await s.talepKalemiLogoRefYaz(db, t.talepId, r.satirId, r.logoSatirRef))) throw gecersiz(`Talep satırı ${r.satirId} bu talepte yok.`);
   }
 }
+// 4431 D2: Logo devir bağı (logo modülünün otomatik alması, aynı transaction). Kayıt kilitlenir, kilitten sonra yeniden okunur ve eşleme yeniden
+// kurulur: kilitsiz okumayla arada değişen kayıt bağlanmaz (Risk ek 2). Siparişte eşleme dışında Logo numaralı satır varsa (tamamı gelmiş satır)
+// bağlanmaz: eski dönem numarası yeni dönemde başka satırdır, düzenleme ve kapatma onu kullanırdı. Bağlanamazsa null; tekil ihlal fırlar.
+export interface LogoDevirBagi { coreId: number; eskiKayitNo: string; yeniKayitNo: string; yer: { firma: number; donem: number }; metin: string; kisiId: number | null }
+export type LogoDevirEslemesi = (taze: s.LogoBagliAcikKayit) => readonly { satirId: number; ref: string }[] | null;
+// bosalan: Logo satır numarası kalkan (siparişe geçmiş) talep kalemleri; karşılamaları kuyruktan düşer, Logo'da elle (Risk 4431 U3).
+export interface LogoDevirSonucu { esleme: readonly { satirId: number; ref: string }[]; bosalan: readonly { satirId: number; eskiRef: string }[] }
+export const LOGO_DEVIR_BOSALAN = (n: number) => ` ${String(n)} kalemin Logo satır bağı kalktı (siparişe geçmiş); karşılaması Logo'da elle yapılır.`;
+export async function siparisLogoDevriniBagla(db: Db, firmaId: number, g: LogoDevirBagi, esle: LogoDevirEslemesi): Promise<LogoDevirSonucu | null> {
+  if (!(await s.siparisLogoBaginiKilitle(db, g.coreId, g.eskiKayitNo))) return null;
+  const [taze] = await s.logoBagliAcikSiparisler(db, firmaId, g.coreId);
+  const esleme = taze === undefined ? null : esle(taze);
+  if (esleme === null || (await s.eslemeDisiLogoSatiriVar(db, g.coreId, esleme.map((x) => x.satirId)))) return null;
+  const p = await s.siparisLogoDevriYaz(db, g.coreId, g.yeniKayitNo, g.yer);
+  if (p === null) return null;
+  await s.siparisSatirLogoRefleriniYaz(db, p.talepId, p.teklifId, esleme);
+  await s.hareketEkle(db, p.talepId, randomUUID(), g.metin, g.kisiId);
+  return { esleme, bosalan: [] };
+}
+export async function talepLogoDevriniBagla(db: Db, g: LogoDevirBagi, esle: LogoDevirEslemesi): Promise<LogoDevirSonucu | null> {
+  if (!(await s.talepLogoBaginiKilitle(db, g.coreId, g.eskiKayitNo))) return null;
+  const [taze] = await s.logoBagliAcikTalepler(db, g.coreId);
+  const esleme = taze === undefined ? null : esle(taze);
+  if (esleme === null) return null;
+  const t = await s.talepLogoDevriYaz(db, g.coreId, g.yeniKayitNo, g.yer);
+  if (t === null) return null;
+  const bosalan = await s.talepKalemiLogoRefleriniYaz(db, t.talepId, esleme);
+  await s.hareketEkle(db, t.talepId, randomUUID(), bosalan.length === 0 ? g.metin : `${g.metin}${LOGO_DEVIR_BOSALAN(bosalan.length)}`, g.kisiId);
+  return { esleme, bosalan };
+}
 export interface LogoyaGidecekKarsilama extends s.LogoBagDamgasi {
   siparisSatirId: number; siparisKayitNo: string; talepSatirRef: string; siparisSatirRef: string; miktar: string; stokKodu: string; birim: string; firmaId: number;
   talepLogoFirma: number | null; talepLogoDonem: number | null; talepLogoZamani: Date | null;

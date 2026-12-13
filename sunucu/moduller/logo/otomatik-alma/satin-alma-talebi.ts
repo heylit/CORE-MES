@@ -4,14 +4,15 @@ import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.t
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari, kullaniciYukle } from '../../kisiler/disari.ts';
-import { logodanTalepAc, logoKaydinaBagliTalepler, talepNumarasiCoredaMi } from '../../satin-alma/disari.ts';
+import { logodanTalepAc, logoKaydinaBagliTalepler, talepLogoDevriniBagla, talepNumarasiCoredaMi } from '../../satin-alma/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { donemdekiBaglar } from '../logodan-alma.ts';
-import { baglamlar } from '../logodan-talep-alma.ts';
+import { baglamlar, talepDevirAdaylari, talepDevirSatirlari } from '../logodan-talep-alma.ts';
 import { logodanTalepDegerlendir, SATIN_ALMA_TALEBI_ILETILERI, talepBekler } from '../logodan-talep-alma-kurallari.ts';
 import { talepBasliklariniAyikla } from '../talep-fisi.ts';
+import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
@@ -63,7 +64,7 @@ const icerigi = (a: AynaKaydi): LogoBelgeIcerigi => {
 const yeri = (a: AynaKaydi) => ({ firma: a.firma, donem: a.donem });
 async function degerlendirme(db: Db, a: AynaKaydi, icerik: LogoBelgeIcerigi) {
   const [b] = await baglamlar(db, [icerik], yeri(a), a.ilkGorulme);
-  return { ...logodanTalepDegerlendir(icerik, b!), devir: b!.devir ?? null };
+  return { ...logodanTalepDegerlendir(icerik, b!), devir: b!.devir ?? null, kartlar: b!.kartlar };
 }
 
 // Değerlendirme: 4268 kuralının eksikleri; Logo'da iptal edilmiş fiş alınmaz. Kalem eksikleri ayna kalemlerine yazılır.
@@ -72,6 +73,12 @@ async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const d = await degerlendirme(db, a, icerik);
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi(d.kayit.satirlar[i]?.durum) })) });
   if (d.kayit.durum === 'iptal') return { alinir: false, durum: 'salt', nedenler: d.kayit.eksikler };
+  // 4431 D2: devir bağı (talepte tedarikçi yok); bağlanırsa talep açılmaz, ayna "bagli".
+  const bag = await devirBagla(db, 'satin-alma-talebi', {
+    logoKayitNo: a.logoKayitNo, no: icerik.no, ilkGorulme: a.ilkGorulme, satirlar: talepDevirSatirlari(icerik, d.kartlar),
+  }, yeri(a), await talepDevirAdaylari(db), (g, esle) => talepLogoDevriniBagla(db, g, esle));
+  if (bag?.tur === 'bagli') return { alinir: false, durum: 'bagli', bag: { coreId: bag.coreId, coreNo: bag.coreNo } };
+  if (bag?.tur === 'cakisti') return { alinir: false, durum: 'bekliyor', nedenler: [DEVIR_BAGI_ILETILERI.cakisti(bag.coreNo)] };
   const beklet = talepBekler({
     numaraCoreda: await talepNumarasiCoredaMi(db, [icerik.no ?? '']),
     bilinmeyenGonderimVar: (await s.sonucuBilinmeyenGidenler(db, 'talep')).length > 0,

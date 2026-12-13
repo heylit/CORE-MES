@@ -129,6 +129,10 @@ export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly num
 export type { LogoBagliAcikKayit } from './sorgular.ts';
 export const logoBagliAcikSiparisler = (db: Db, firmaId: number | null): Promise<sorgu.LogoBagliAcikKayit[]> => sorgu.logoBagliAcikSiparisler(db, firmaId);
 export const logoBagliAcikTalepler = (db: Db): Promise<sorgu.LogoBagliAcikKayit[]> => sorgu.logoBagliAcikTalepler(db);
+// 4431 D2: devir fişi eski CORE kaydına bağlanır (numara, damga, satır numaraları, hareket).
+export { siparisLogoDevriniBagla, talepLogoDevriniBagla } from './servis.ts';
+export type { LogoDevirBagi, LogoDevirEslemesi, LogoDevirSonucu } from './servis.ts';
+export { LOGO_DEVIR_BOSALAN } from './servis.ts';
 export const siparisNumarasiCoredaMi = (db: Db, nolar: readonly string[]): Promise<boolean> =>
   sorgu.siparisNumarasiCoredaMi(db, [...new Set(nolar.map((n) => n.trim().toUpperCase()).filter((n) => n !== ''))]);
 export const siparisVeGrupFirmalari = (db: Db, siparisIdleri: readonly number[], grupSayiIdleri: readonly number[]): Promise<number[]> =>

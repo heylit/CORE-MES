@@ -64,8 +64,8 @@ export async function donemBaslangici(db: Db, tur: LogoOtomatikAlmaTuru, yer: { 
 }
 
 // 4431 D1: Logo dönemlerinin CORE'da ilk görüldüğü anlar (bütün türlerin imleçleri; seçim logodan-alma-kurallari ilkDonemBaslangici).
-export function donemBaslangiclari(db: Db): Promise<{ firma: number; donem: number | null; baslangic: Date }[]> {
-  return db.sorgu('SELECT firma, donem, donem_baslangic AS baslangic FROM logo_ayna_imlec WHERE firma IS NOT NULL AND donem_baslangic IS NOT NULL');
+export function donemBaslangiclari(db: Db): Promise<{ firma: number; donem: number | null; baslangic: Date | null }[]> {
+  return db.sorgu('SELECT firma, donem, donem_baslangic AS baslangic FROM logo_ayna_imlec WHERE firma IS NOT NULL');
 }
 
 // 4428: liste zarfındaki firma ya da dönem imleçtekinden farklıysa (ya da imleç boşsa) yer ve başlangıç hemen yazılır; aynı tur içindeki
@@ -183,6 +183,12 @@ export async function alindiYaz(db: Db, id: number, core: { coreId: number; core
   await db.sorgu(
     `UPDATE logo_ayna SET durum = 'alindi', nedenler = '{}', core_id = $2, core_no = $3, alinma = $4, son_deneme = $4 WHERE id = $1`,
     [id, core.coreId, core.coreNo, simdi]);
+}
+
+// 4431 D2: devir bağı kurulan fiş CORE kaydına bağlıdır (alınmadı; alinma boş).
+export async function bagliYaz(db: Db, id: number, core: { coreId: number; coreNo: string }, simdi: Date): Promise<void> {
+  await db.sorgu(`UPDATE logo_ayna SET durum = 'bagli', nedenler = '{}', core_id = $2, core_no = $3, son_deneme = $4 WHERE id = $1 AND durum NOT IN ('alindi', 'bagli')`,
+    [id, core.coreId, core.coreNo.slice(0, 64), simdi]);
 }
 
 // Sonucu bilinmeyen CORE gönderimleri (Logo'ya gitti mi bilinmiyor): bu belgelerin firmasından Logo'da yeni görünen fiş CORE'un kendisi olabilir.

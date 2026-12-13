@@ -6,7 +6,8 @@ import { kisiAdlari, kullaniciYukle } from '../../kisiler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul } from '../../projeler/disari.ts';
 import {
-  logoBagliAcikSiparisler, logodanSiparisAc, logoKaydinaBagliSiparisler, siparisNumarasiCoredaMi, siparissizAcikTalepKalemleri, siparisVeGrupFirmalari,
+  logoBagliAcikSiparisler, logodanSiparisAc, logoKaydinaBagliSiparisler, siparisLogoDevriniBagla, siparisNumarasiCoredaMi, siparissizAcikTalepKalemleri,
+  siparisVeGrupFirmalari,
 } from '../../satin-alma/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { degisenOku } from '../degisen-sozlesmesi.ts';
@@ -18,6 +19,7 @@ import {
   type SatinAlmaIcerigi,
 } from '../logodan-satin-alma-kurallari.ts';
 import { satinAlmaBasliklariniAyikla } from '../satin-alma-siparisi.ts';
+import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, satisSiparisiBekler } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
@@ -114,10 +116,21 @@ async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const termin = satinAlmaTerminleri(d, terminler, icerik.tarih);
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_SIPARISI_ILETILERI.kalemEksigi(d.satirlar[i]?.durum) })) });
   if (d.durum === 'iptal') return { alinir: false, durum: 'salt', nedenler: d.eksikler };
+  const acik = await logoBagliAcikSiparisler(db, b.firma?.id ?? null);
+  // 4431 D2: devir bağı yalnız aynı tedarikçide (aday sorgusu firmayla süzülü); bağlanırsa sipariş alınmaz, ayna "bagli".
+  const firma = b.firma;
+  if (firma !== null) {
+    const bag = await devirBagla(db, 'satin-alma-siparisi', {
+      logoKayitNo: a.logoKayitNo, no: icerik.no, ilkGorulme: a.ilkGorulme,
+      satirlar: d.satirlar.map((x) => ({ anahtar: String(x.logoKayitNo), malzemeNo: x.malzemeNo, miktar: x.miktar, kalan: x.kalan })),
+    }, { firma: a.firma, donem: a.donem }, acik, (g, esle) => siparisLogoDevriniBagla(db, firma.id, g, esle));
+    if (bag?.tur === 'bagli') return { alinir: false, durum: 'bagli', bag: { coreId: bag.coreId, coreNo: bag.coreNo } };
+    if (bag?.tur === 'cakisti') return { alinir: false, durum: 'bekliyor', nedenler: [DEVIR_BAGI_ILETILERI.cakisti(bag.coreNo)] };
+  }
   const beklet = await bekler(db, icerik, b.firma?.id ?? null);
   // 4430: tedarikçi bilinmiyorsa kalem kümesiyle (C2) bakılmaz; yalnız Logo numarası (C1).
   const devir = await devirOlabilir(db, 'satin-alma-siparisi', { no: icerik.no, satirlar: b.firma === null ? [] : d.satirlar, ilkGorulme: a.ilkGorulme },
-    { firma: a.firma, donem: a.donem }, await logoBagliAcikSiparisler(db, b.firma?.id ?? null));
+    { firma: a.firma, donem: a.donem }, acik);
   if (devir !== null) beklet.push(SATIN_ALMA_SIPARISI_ILETILERI.devir(devir));
   if (beklet.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: beklet };
   const nedenler = [...d.eksikler, ...termin.eksikler];

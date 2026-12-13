@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import type { LogodanTalepAlCevabi, LogodanTalepAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { projeKoduIleBul } from '../projeler/disari.ts';
-import { LOGODAN_TALEP_ILETILERI, logoBagliAcikTalepler, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from '../satin-alma/disari.ts';
+import { LOGODAN_TALEP_ILETILERI, type LogoBagliAcikKayit, logoBagliAcikTalepler, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from '../satin-alma/disari.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
 import { devirOlabilir, donemdekiBaglar, kartlar } from './logodan-alma.ts';
 import type { LogoDonemi } from './logodan-alma-kurallari.ts';
@@ -28,6 +28,16 @@ async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, ref: number): Prom
 // 4419 S3: otomatik alma (tür kaydı) aynı bağlamı kullanır.
 // 4429: yer fişlerin Logo firma ve dönemidir; bağ yalnız aynı dönemdeyse "CORE'da" sayılır (null: dönem bilinmiyor, kayıt numarası yeter).
 // 4430: an fişin ilk görüldüğü andır (otomatik alma) ya da şimdi (elle alma); devir kalkanının penceresi ona göre.
+// 4430/4431: Logo'ya bağlı açık talepler; Logo numarası talepte tutulmaz, aynanın CORE kaydına yazdığı numara kullanılır.
+export async function talepDevirAdaylari(db: Db): Promise<LogoBagliAcikKayit[]> {
+  const acik = await logoBagliAcikTalepler(db);
+  const aynadaki = await aynaLogoNolari(db, 'satin-alma-talebi', acik.map((x) => x.coreId));
+  return acik.map((x) => ({ ...x, logoNo: x.logoNo ?? aynadaki.get(x.coreId) ?? null }));
+}
+export const talepDevirSatirlari = (x: LogoBelgeIcerigi, kartHaritasi: ReadonlyMap<string, { no: number }>) => x.satirlar.map((r) => ({
+  anahtar: String(r.logoKayitNo), malzemeNo: r.kod === null ? null : kartHaritasi.get(r.kod)?.no ?? null, miktar: r.miktar, kalan: kalanMiktar(r.miktar, r.karsilanan),
+}));
+
 export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer: LogoDonemi | null, an: Date): Promise<TalepAlmaBaglami[]> {
   const kartHaritasi = await kartlar(db, fisler.flatMap((x) => x.satirlar.flatMap((r) => (r.kod === null ? [] : [r.kod]))));
   const kartReddi = await logoTalepKartReddleri(db, [...kartHaritasi.values()].map((k) => k.no));
@@ -42,13 +52,10 @@ export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer
     const [ilk] = await donemdekiBaglar(db, 'satin-alma-talebi', baglar, yer);
     if (ilk !== undefined) donemde.set(kayitNo, { talepId: ilk.talepId, no: ilk.no });
   }
-  const acik = yer === null ? [] : await logoBagliAcikTalepler(db);
-  const aynadaki = await aynaLogoNolari(db, 'satin-alma-talebi', acik.map((x) => x.coreId));
-  const adaylar = acik.map((x) => ({ ...x, logoNo: x.logoNo ?? aynadaki.get(x.coreId) ?? null }));
+  const adaylar = yer === null ? [] : await talepDevirAdaylari(db);
   const devirler = new Map<number, string | null>();
   for (const x of fisler) {
-    const satirlar = x.satirlar.map((r) => ({ malzemeNo: r.kod === null ? null : kartHaritasi.get(r.kod)?.no ?? null, miktar: r.miktar, kalan: kalanMiktar(r.miktar, r.karsilanan) }));
-    devirler.set(x.logoKayitNo, await devirOlabilir(db, 'satin-alma-talebi', { no: x.no, satirlar, ilkGorulme: an }, yer, adaylar));
+    devirler.set(x.logoKayitNo, await devirOlabilir(db, 'satin-alma-talebi', { no: x.no, satirlar: talepDevirSatirlari(x, kartHaritasi), ilkGorulme: an }, yer, adaylar));
   }
   return fisler.map((x) => ({
     kartlar: kartHaritasi, kartReddi, core: donemde.get(x.logoKayitNo) ?? null, proje: x.projeKodu === null ? null : projeler.get(x.projeKodu) ?? null,

@@ -245,4 +245,34 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.equal((await aynaD(531))?.durum, 'alindi');
     assert.deepEqual(yazmalar(), []);
   });
+
+  // 4431 D2: dönem 3 (başlangıç sonra(60 * 40)); dönem 2'nin açık talepleri devir adayıdır.
+  test('4431 DB-7, DB-11: devir talep fişi (aynadaki Logo no ya da CORE no) eski talebe bağlanır; kalem satır numarası yeni; ikinci talep açılmaz', async () => {
+    const aynaD = (ref: number) => ortam.sahip.tek<{ durum: string; core_id: number | null; core_no: string | null }>(
+      "SELECT durum, core_id, core_no FROM logo_ayna WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = $1 AND donem = 3", [ref]);
+    const eski = (ref: string) => ortam.sahip.tek<{ sayi: number; id: string; no: string }>(
+      "SELECT sayi_id AS sayi, id, no FROM satin_alma_talep WHERE logo_kayit_no = $1 AND logo_donem = 2", [ref]);
+    const bag = (sayi: number) => ortam.sahip.tek<{ k: string; f: number; d: number; r: string[] }>(
+      `SELECT t.logo_kayit_no AS k, t.logo_firma AS f, t.logo_donem AS d, ARRAY(SELECT k.logo_satir_ref FROM satin_alma_talep_kalemi k WHERE k.talep_id = t.id ORDER BY k.sira) AS r
+         FROM satin_alma_talep t WHERE t.sayi_id = $1`, [sayi]);
+    const t531 = (await eski('531'))!;
+    const t501 = (await eski('501'))!;
+    degisen.donem = 3;
+    liste.length = 0;
+    belge.belgeler.length = 0;
+    fisEkle({ ref: 540, no: 'ORN-LT-2-531', satirlar: [{ ref: 5401, kod: kartKodu, miktar: 13 }] });
+    fisEkle({ ref: 541, no: t501.no, satirlar: [{ ref: 5411, kod: kartKodu, miktar: 7 }] });
+    await tur(acanId, sonra(60 * 40));
+    assert.deepEqual(await aynaD(540), { durum: 'bagli', core_id: t531.sayi, core_no: t531.no }, 'DB-7 aynadaki Logo no');
+    assert.deepEqual(await bag(t531.sayi), { k: '540', f: 1, d: 3, r: ['5401'] });
+    assert.deepEqual(await aynaD(541), { durum: 'bagli', core_id: t501.sayi, core_no: t501.no }, 'DB-11 CORE talep no');
+    assert.deepEqual(await bag(t501.sayi), { k: '541', f: 1, d: 3, r: ['5411'] });
+    assert.deepEqual([await talepSayisi(540), await talepSayisi(541)], [1, 1], 'bağlanan eski talep; yeni talep yok');
+    const h = await ortam.sahip.tek<{ metin: string }>("SELECT metin FROM satin_alma_hareket WHERE talep_id = $1 AND metin LIKE 'Logo devri:%'", [t531.id]);
+    assert.equal(h?.metin, 'Logo devri: kayıt 531 dönem 2 -> kayıt 540 dönem 3 (otomatik bağlandı).');
+    const d = await ortam.sahip.tek<{ govde: Record<string, unknown> }>(
+      "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'devir-bagi' AND govde->>'coreId' = $1", [String(t531.sayi)]);
+    assert.deepEqual((d?.govde['satirlar'] as { eskiRef: string; yeniRef: string }[]).map((x) => [x.eskiRef, x.yeniRef]), [['5311', '5401']]);
+    assert.deepEqual(yazmalar(), []);
+  });
 });

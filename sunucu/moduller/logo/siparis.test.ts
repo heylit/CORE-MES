@@ -1074,6 +1074,23 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     }
   });
 
+  test('4431 DK-4b (Risk U2) otomatik alma yeni dönemi görmediyse (imleçte firmanın eski dönemi) dönemsiz bağla istek gitmez; dönem görülünce başlangıca bakılır', async () => {
+    const yer = sahteSatisSiparisiKur(kopru);
+    yer.donem = 2;
+    await vt().sorgu("INSERT INTO logo_ayna_imlec (tur, firma, donem) VALUES ('satis-siparisi', 1, 1)");
+    try {
+      logodakiSiparis('SP-2026-866', [867]);
+      kaynak.kapatmalar.set(866, { no: 'SP-2026-866', logoKayitNo: '866', satirRefleri: ['867'], durum: 'bekliyor', hata: null, logoZamani: new Date(simdi) });
+      assert.deepEqual(await tur(ortami()), { tur: 'kapatma', no: 866, sonuc: 'ulasilamadi' });
+      assert.match(kaynak.kapatmalar.get(866)?.hata ?? '', /Logo dönemi değişti/);
+      await imlecYaz(2, new Date(simdi - 3600_000));
+      simdi += 3600_000;
+      assert.deepEqual(await tur(ortami()), { tur: 'kapatma', no: 866, sonuc: 'gonderildi' }, 'bağ başlangıçtan sonra');
+    } finally {
+      await imlecSil();
+    }
+  });
+
   test('4431 DK-5 dönem okunamazsa kapatma, iptal ve karşılama gitmez; ileti yazılır, sonraki turda yeniden denenir', async () => {
     logodakiSiparis('SP-2026-881', [882]);
     kaynak.kapatmalar.set(881, { no: 'SP-2026-881', logoKayitNo: '881', satirRefleri: ['882'], durum: 'bekliyor', hata: null });
