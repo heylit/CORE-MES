@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { PDFDocument } from 'pdf-lib';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { kablola } from '../../kablolama.ts';
+import { satinAlmaBelgesi } from './disari.ts';
+import { siparisEmriGirdisi } from './belge-pdf.ts';
+import { talepOku } from './servis.ts';
+
+// 4425 E5 (Risk k1): e-postaya eklenen belge sunucuda üretilir; sürüm, "yalnız o tedarikçinin siparişi" ve yetki sunucuda.
+const PAROLA = 'dogru-parola-1';
+type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
+describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  const c = { yonetici: '', sa: '', mudur: '', talep: '' };
+  const kisi: Record<string, number> = {};
+  let firmaA = 0;
+  let firmaB = 0;
+  let firmaC = 0;
+  let KATALOG = '';
+
+  const vt = () => ortam!.vt;
+  const giris = async (k: string) => {
+    const r = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: k, parola: PAROLA } });
+    assert.equal(r.statusCode, 200, r.body);
+    return String(r.headers['set-cookie']).split(';')[0] ?? '';
+  };
+  const istek = (cerez: string, yontem: 'GET' | 'POST', url: string, payload?: unknown): Promise<Cevap> =>
+    app.inject({
+      method: yontem, url: `/api${url}`, payload: payload as object | undefined,
+      headers: yontem === 'POST' ? { cookie: cerez, 'istek-kimligi': randomUUID() } : { cookie: cerez },
+    });
+  const tamam = <T>(r: Cevap): T => { assert.equal(r.statusCode, 200, r.body); return r.json() as T; };
+  async function rolluKisi(kullaniciAdi: string, rolKodu: string): Promise<string> {
+    const rol = (await vt().tx((db) => db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu])))!;
+    kisi[kullaniciAdi] = await vt().tx(async (db) => {
+      const id = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      const k = await rolAta(db, yoneticiId, id, rol.id);
+      for (const r of k.roller) if (r.id !== rol.id) await rolAl(db, yoneticiId, id, r.id);
+      return id;
+    });
+    return giris(kullaniciAdi);
+  }
+  const govde = (t: Talep) => {
+    const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...g } = t;
+    return g;
+  };
+  const kaydet = (cerez: string, t: Record<string, unknown> & { id: string }) => istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/kaydet`, t);
+  const kalem = (ad: string, miktar: string) => ({ id: randomUUID(), katalogId: KATALOG, ad, ozellik: 'ORN Ø20x1000', miktar, birim: 'adet', kategori: '' });
+  const teklif = (firmaId: number, ad: string, fiyatlar: [string, string][], ek: Record<string, unknown> = {}) => ({
+    id: randomUUID(), firmaId, tedarikciAdi: ad, teklifTarihi: '2026-11-05', gecerlilik: null, paraBirimi: 'TRY' as const, kur: null, iskontoYuzdesi: '10',
+    nakliye: '40', digerMasraf: '0', teslimSekli: '', nakliyeDahil: false, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true,
+    notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: fiyatlar.map(([kalemId, birimFiyat]) => ({ kalemId, birimFiyat })), ...ek,
+  });
+  const pdfAdresi = (t: Talep, tur: string, firmaId: number, surum?: number) =>
+    `/satin-alma-talepleri/${t.id}/belgeler/${tur}/pdf?firmaId=${String(firmaId)}${surum === undefined ? '' : `&surum=${String(surum)}`}`;
+  const pdfAc = async (r: Cevap) => {
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.headers['content-type'], 'application/pdf');
+    return PDFDocument.load(r.rawPayload);
+  };
+
+  // Teklif A ve B firmasından istenmiş, karar A (K1 10 x 10 TL, K2 4 x 5 TL, iskonto %10, nakliye 40 TL dahil değil), müdür onaylı.
+  async function onayli(ekA: Record<string, unknown> = {}): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
+    const g: TalepGovdesi = {
+      id: randomUUID(), baslik: 'ORN belge talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
+      hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+    } as unknown as TalepGovdesi;
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g));
+    const [k1, k2] = t.kalemler.map((k) => k.id) as [string, string];
+    const a = teklif(firmaA, 'ORN Tedarik A', [[k1, '10'], [k2, '5']], ekA);
+    const b = teklif(firmaB, 'ORN Tedarik B', [[k1, '12'], [k2, '5']]);
+    const istekler = [{ firmaId: firmaA, gonderim: '2026-11-01', sonTarih: '2026-11-10' }, { firmaId: firmaB, gonderim: '2026-11-01', sonTarih: null }];
+    const deg = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme', teklifIstekleri: istekler, teklifler: [a, b] }));
+    const onayda = tamam<Talep>(await kaydet(c.sa, {
+      ...govde(deg), durum: 'onayda', teklifIstekleri: istekler, teklifler: [a, b],
+      karar: { mod: 'tek', teklifId: a.id, bolunme: [], gerekce: '', kararVerenKisiId: kisi.satinalma!, kararTarihi: '2026-11-07', ogrenilenler: '', sabitKurlar: [], siparisler: [] },
+    }));
+    const son = tamam<Talep>(await kaydet(c.mudur, { ...govde(onayda), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] }));
+    return { t: son, k1, k2, a: a.id, b: b.id };
+  }
+  const siparisVer = async (t: Talep, teklifId: string, paylar: [string, string, string][]) => tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
+    siparisler: [{ teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: 'ORN Depo 1', tedarikciNotu: 'ORN teyit', icNot: 'ORN iç' }],
+    paylar: paylar.map(([kalemId, miktar, birimFiyat]) => ({ kalemId, teklifId, miktar, birimFiyat, beklenenTeslim: null, notlar: '' })), gerekce: '', surum: t.surum,
+  }));
+
+  before(async () => {
+    kablola();
+    ortam = await testVeritabaniKur('satin_alma_belge_pdf');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    c.yonetici = await giris('yonetici');
+    c.sa = await rolluKisi('satinalma', 'satin_alma');
+    c.mudur = await rolluKisi('mudur', 'mudur');
+    c.talep = await rolluKisi('talep', 'kalite');
+    const firmaAc = async (ad: string, ePosta: string): Promise<number> => {
+      const f = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci', ePosta })).firma;
+      tamam<Tedarikci>(await istek(c.sa, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: f.id, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
+      return f.id;
+    };
+    firmaA = await firmaAc('ORN Tedarik A', 'teklif@orn-a.example');
+    firmaB = await firmaAc('ORN Tedarik B', 'teklif@orn-b.example');
+    firmaC = await firmaAc('ORN Tedarik C', 'teklif@orn-c.example');
+    tamam(await istek(c.yonetici, 'POST', '/malzeme-katalogu-ayarlari/genel/kaydet', { deger: { onayAkisi: false } }));
+    tamam(await istek(c.yonetici, 'POST', '/malzeme-katalogu-kartlari/sa-bp-1/kaydet', {
+      kayit: { id: 'sa-bp-1', tur: 'hammadde', fam: 'metal', grade: 'S235', form: 'cubuk', dims: { d: 20, l: 1000 }, com: { kod: 'HM-BPD-00001', ad: 'ORN çubuk', birim: 'adet' }, onay: { durum: 'aktif' } },
+      ozet: { benzersiz_anahtar: 'hammadde|satin-alma|sa-bp-1', mukerrer_gerekcesi: null }, surum: null,
+    }));
+    const malzeme = tamam<MalzemeSecenekleriCevabi>(await istek(c.sa, 'GET', '/satin-alma-malzeme-secenekleri?ara=HM-BPD-00001')).malzemeler.find((m) => m.kod === 'HM-BPD-00001')!.no;
+    KATALOG = tamam<{ id: string }>(await istek(c.sa, 'POST', '/satin-alma-katalogu/kaydet', {
+      id: randomUUID(), malzemeNo: malzeme, ozellik: '', notlar: '', takmaAdlari: [], surum: null,
+    })).id;
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('T9: belge ucu satın almada yazmayı ister; talep eden (kalite) 403, oturumsuz 401', async () => {
+    const { t } = await onayli();
+    assert.equal((await istek(c.talep, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA))).statusCode, 403);
+    assert.equal((await app.inject({ method: 'GET', url: `/api${pdfAdresi(t, 'teklif-talebi', firmaA)}` })).statusCode, 401);
+  });
+
+  test('Teklif Talep Formu: yalnız teklif istenen firmaya; RFQ no başlıkta, istenmeyen firma 404, olmayan talep 404', async () => {
+    const { t } = await onayli();
+    const belge = await pdfAc(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA)));
+    assert.ok(belge.getPageCount() >= 1);
+    assert.ok((belge.getTitle() ?? '').endsWith(` ${t.rfqNo ?? t.no}`), belge.getTitle());
+    assert.equal((await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaC))).statusCode, 404);
+    assert.equal((await istek(c.sa, 'GET', pdfAdresi({ ...t, id: randomUUID() }, 'teklif-talebi', firmaA))).statusCode, 404);
+  });
+
+  test('Risk k1: Sipariş Emri sipariş verilmeden 409; verilince o firmanın siparişiyle üretilir; siparişi olmayan firma 409; eski sürüm 409', async () => {
+    const { t, k1, k2, a } = await onayli();
+    assert.equal((await istek(c.sa, 'GET', pdfAdresi(t, 'siparis-emri', firmaA))).statusCode, 409);
+    const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const no = verilen.karar!.siparisler[0]!.no!;
+    const belge = await pdfAc(await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaA, verilen.surum)));
+    assert.equal(belge.getTitle(), `Satınalma Sipariş Emri ${no}`);
+    assert.equal((await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaB))).statusCode, 409);
+    assert.equal((await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaA, verilen.surum - 1))).statusCode, 409);
+  });
+
+  test('dışa açık üretim: sha256 PDF baytlarınındır; yer tutucu değerleri ve dosya adı belgeden', async () => {
+    const { t, k1, k2, a } = await onayli();
+    const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const kullanici = { id: kisi.satinalma!, ad: 'Deneme satinalma', islemler: ['satin-alma.yaz'] } as const satisfies Kullanici;
+    const b = await vt().tx((db) => satinAlmaBelgesi(db, kullanici, { tur: 'siparis-emri', talepId: t.id, firmaId: firmaA, surum: null }));
+    assert.equal(b.sha256, createHash('sha256').update(b.pdf).digest('hex'));
+    assert.equal(b.surum, verilen.surum);
+    assert.equal(b.degerler.siparisNo, verilen.karar!.siparisler[0]!.no);
+    assert.equal(b.degerler.tedarikci, 'ORN Tedarik A');
+    assert.equal(b.dosyaAdi, `Satınalma Sipariş Emri ${b.no}.pdf`);
+    const tf = await vt().tx((db) => satinAlmaBelgesi(db, kullanici, { tur: 'teklif-talebi', talepId: t.id, firmaId: firmaA, surum: null }));
+    assert.deepEqual([tf.degerler.sonGun, tf.degerler.siparisNo], ['2026-11-10', null]);
+  });
+
+  test('fiyat kuralı: fiyat görmeyen kullanıcı (yalnız satin-alma.oku) Sipariş Emri alamaz (403), Teklif Talep Formu üretilir', async () => {
+    const { t, k1, k2, a } = await onayli();
+    await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const okuyan = { id: kisi.satinalma!, ad: 'Deneme okuyan', islemler: ['satin-alma.oku'] } as const satisfies Kullanici;
+    await assert.rejects(
+      vt().tx((db) => satinAlmaBelgesi(db, okuyan, { tur: 'siparis-emri', talepId: t.id, firmaId: firmaA, surum: null })),
+      (e: unknown) => (e as { kod?: string }).kod === 'YETKI_YOK',
+    );
+    const tf = await vt().tx((db) => satinAlmaBelgesi(db, okuyan, { tur: 'teklif-talebi', talepId: t.id, firmaId: firmaA, surum: null }));
+    assert.ok(tf.pdf.length > 0);
+  });
+
+  test('Sipariş Emri girdisi kayıttan: net fiyat iskontolu, iki satır miktarıyla, nakliye yalnız fiyata dahil değilse', async () => {
+    const ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
+    const kurum = { unvan: 'ORN Kurum', eposta: 'satin@orn.example' };
+    const ted = { ad: 'ORN Tedarik A', eposta: 'teklif@orn-a.example' };
+    const girdi = async (ekA: Record<string, unknown>) => {
+      const { t, k1, k2, a } = await onayli(ekA);
+      await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+      const kayit = (await vt().tx((db) => talepOku(db, t.id)))!;
+      return siparisEmriGirdisi(kayit, firmaA, ayar, kurum, ted);
+    };
+    const g = await girdi({});
+    assert.deepEqual(g.kalemler.map((x) => [x.ad, x.miktar, x.net]), [['ORN-MIL-20', 10, 9], ['ORN-PUL-8', 4, 4.5]]);
+    assert.equal(g.nakliye, 40);
+    assert.equal((await girdi({ nakliyeDahil: true })).nakliye, null);
+  });
+});

@@ -259,3 +259,7 @@ export const siparisLogoIzCozucusu = (cozucu: servis.SiparisLogoIzCozucusu): voi
 // (kablolama bağlar). Yetki denetlemez.
 export const emrinAlternatifSiparisleri = (db: Db, emirId: number): Promise<{ talepNo: string; anaNo: number; alternatifNo: number }[]> =>
   sorgu.emrinAlternatifSiparisleri(db, emirId);
+
+// 4425 E5: e-postaya eklenen satın alma belgesi sunucuda üretilir (Teklif Talep Formu, Sipariş Emri); sürüm ve fiyat kuralı içeride.
+export { satinAlmaBelgesi, BELGE_ILETILERI as SATIN_ALMA_BELGE_ILETILERI } from './belge-pdf.ts';
+export type { SatinAlmaBelgesi, SatinAlmaBelgesiIstegi, SatinAlmaBelgeTuru } from './belge-pdf.ts';
