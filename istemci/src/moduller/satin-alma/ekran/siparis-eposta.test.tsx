@@ -59,4 +59,12 @@ describe('Siparişler e-posta zarfı (4441)', () => {
     ciz(['satin-alma.oku', 'satin-alma.yaz']);
     expect(zarf()).toBeNull();
   });
+
+  it('onaylanmış ama verilmemiş siparişte PDF var, zarf yok', () => {
+    S.requests = { t1: { ...talep, status: 'approval', award: { ...talep.award!, approvals: [{ decision: 'approved' }] } } as unknown as PurchaseRequest };
+    ciz(['satin-alma.oku', 'satin-alma.yaz']);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Durum' }), { target: { value: 'onaylandi' } });
+    expect(screen.getAllByRole('button', { name: /sipariş emri PDF$/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /e-postayla gönder$/ })).toBeNull();
+  });
 });
