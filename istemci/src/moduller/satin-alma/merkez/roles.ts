@@ -5,19 +5,19 @@
  *  - Onaylayan (approver): onay bekleyen kararları tek sayfada inceler, onaylar ya da reddeder
  * Rol tarayıcıda saklanan bir görünüm tercihidir; yetki denetimi değildir.
  */
-import type { PurchaseRequest, RequestItem } from "./tipler.ts";
+import type { PurchaseRequest } from "./tipler.ts";
 import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { talepOnayiGovdesi, talepOnayiHali } from "./talep-onayi.ts";
-import { approvalState, awardOrders, awardTotals, budgetUse, evaluate, kurKilitli, lateBy, orderDue, panoSayilari, payText, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
-import { addDays, dayDiff, esc, fmtDate, fmtTs, money, nf0, numIn, parseNum, pct, todayStr } from "./util.ts";
-import { empty, faizUyarisi, headerFacts, prioDot, reqChip, tabItems, tabLog, verdictReasons } from "./views.ts";
-import { onayDagilimiHTML } from "./karar-matrisi.ts";
-import { onayUyarilari, simge, teklifKartlariHTML } from "./onay-karsilastirma.ts";
+import { approvalState, awardOrders, awardTotals, budgetUse, evaluate, lateBy, orderDue, panoSayilari, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
+import { addDays, dayDiff, esc, fmtDate, fmtTs, money, nf0, pct, todayStr } from "./util.ts";
+import { empty, headerFacts, prioDot, reqChip, tabItems, tabLog } from "./views.ts";
+import { onayUyarilari, simge } from "./onay-karsilastirma.ts";
 import { nameOf } from "./store.ts";
 import { geriDugmesiHTML } from "./ui.ts";
 import { gelisGunu, kalemOzeti } from "./kimlik.ts";
+import { onayIciHTML } from "./onay-ici.ts";
 import { siparisOnerisiHTML } from "./siparis-satirlari.ts";
 import { degisiklikOnerisiHTML } from "./siparis-degistir.ts";
 
@@ -268,7 +268,7 @@ export function viewApproval(r: PurchaseRequest): string {
   const req = requiredApprover(tt.totalTRY);
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
   const orders = awardOrders(r);
-  const chosenIsTop = r.award.mode === "single" && top && r.award.quoteId === top.q.id;
+  const chosenIsTop = r.award.mode === "single" && !!top && r.award.quoteId === top.q.id;
   const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last ? kararVeren(aps.last) : "") + ", " + fmtTs(aps.last?.at ?? 0) + "</span></span></div>"
     : aps.state === "rejected" ? '<div class="nextline bad"><span class="nd"></span><span class="nt"><b>Reddedildi</b> <span>' + esc(aps.last?.note || "") + "</span></span></div>"
     : r.status !== "approval" ? `<div class="nextline"><span class="nd"></span><span class="nt"><b>${esc(stLabel(r.status))}</b></span></div>` : "";
@@ -277,48 +277,14 @@ export function viewApproval(r: PurchaseRequest): string {
   const sonra = ret ? (r.log || []).filter(l => l.at > ret.at) : [];
   const yeniden = ret ? `<div class="callout sa-yeniden" role="note"><b>Yeniden gönderildi.</b> Önceki ret: ${esc(ret.name || nameOf(ret.by))}, ${fmtTs(ret.at)}${ret.note ? `: “${esc(ret.note)}”` : ""}
     ${sonra.length ? `<ul class="small">${sonra.slice(-8).map(l => `<li>${fmtTs(l.at)}: ${esc(l.t)}</li>`).join("")}</ul>` : '<p class="small muted">Retten sonra talepte kayıtlı değişiklik yok.</p>'}</div>` : "";
-  // Bölünmüş kalem aynı adla birden çok satırdadır (3442-5): o adda miktar da yazılır, tedarikçiler arası pay görünsün.
-  const adSayisi = new Map<string, number>(); for (const it of r.items || []) adSayisi.set(it.name, (adSayisi.get(it.name) ?? 0) + 1);
-  const kalemAdi = (it: RequestItem) => ((adSayisi.get(it.name) ?? 0) > 1 ? `${it.name} ${numIn(it.qty ?? 0)} ${it.unit ?? ""}`.trim() : it.name);
-  // 3466-1 (karar C): teklifler tedarikçi kartları olarak yan yana; onay kutusu yanda sabit, telefonda Onayla/Reddet altta.
   const secilen = new Set(orders.map(o => o.qid));
   const butceYuzde = bu && bu.budget ? (bu.used + (r.status === "approval" ? tt.totalTRY : 0)) / bu.budget * 100 : null;
   const uyarilar = onayUyarilari(r, ev, secilen, butceYuzde);
   const bekliyor = aps.state === "pending" && r.status === "approval";
-  const disarida = ev.all.filter(x => !ev.elig.includes(x));
-  const onaylar = r.award.approvals || [];
-  const yan = `<aside class="sa-oy-yan"><section class="panel appr-act sa-oy-onay"><div class="panel-h"><h2>Onayınız</h2><span class="spacer"></span>${bekliyor ? '<span class="flag warn">bekliyor</span>' : aps.state === "approved" ? '<span class="flag good">onaylandı</span>' : aps.state === "rejected" ? '<span class="flag bad">reddedildi</span>' : ""}</div><div class="panel-b">
-    <div><div class="xs muted">Tutar (KDV hariç)</div><div class="sa-oy-tutar num">${money(tt.totalTRY, "TRY", 0)}</div><div class="xs muted">net bugünkü maliyet ${money(tt.pvTRY, "TRY", 0)}</div></div>
-    <div><div class="xs muted">Gereken onay</div><div class="v" data-sa-y="22"><b>${esc(req?.role || "Limit tanımlı değil")}</b></div>${req ? `<div class="xs muted sa-onaylayan">${esc(onaylayabilecekler(settings(), req))}</div>` : `<div class="xs muted">Ayarlar'da onay limiti girilince onaylayan görünür</div>`}</div>
-    <div><div class="xs muted">${esc(r.department || "Birim")} bütçesi</div><div>${butceYuzde !== null ? pct(butceYuzde) : "–"}</div><div class="xs muted">${butceYuzde !== null ? "bu alımla birlikte" : "bütçe tanımlı değil"}</div></div>
-    ${onaylar.length ? `<ul class="sa-oy-gecmis">${onaylar.map(x => `<li>${simge(x.decision === "approved" ? "check" : "x")} <span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(kararVeren(x, nameOf(x.by)))}, ${fmtTs(x.at)}${x.note ? `: ${esc(x.note)}` : ""}</span></li>`).join("")}</ul>` : ""}
-    ${bekliyor ? `<label class="f"><span>Not <small>— ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa, tekrar pazarlık edin" data-onay-eylemi="reddet"></label>
-    <div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>` : ""}
-  </div></section></aside>`;
-  const alt = bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>` : "";
   // 3574-1: onaya düşen sipariş (onaylı kararı aşan ya da yeni firmalı) aynı sayfada onaylanır.
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
-  return back + head + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "") + `
-  <div class="sa-oy">
-    <div class="stack sa-oy-ana">
-      <section class="panel appr-main"><div class="panel-b">
-        <div class="vk">Satın almanın kararı</div>
-        <h2 data-sa-y="21">${simge("user")} ${r.award.mode === "split" ? `${orders.length} tedarikçiye bölünmüş sipariş` : esc(supName(tt.x!.q))}</h2>
-        <div class="appr-amt"><b class="num">${money(tt.totalTRY, "TRY", 0)}</b><span class="muted">KDV hariç, net bugünkü maliyet ${money(tt.pvTRY, "TRY", 0)}</span></div>
-        <ul class="appr-why">${orders.map(o => `<li><b>${esc(supName(o.q))}</b>: ${o.items.map(it => esc(kalemAdi(it))).join(", ")}; ${esc(payText(o.q))}, termin ${parseNum(o.q.leadDays) ?? "?"} gün</li>`).join("")}
-          ${chosenIsTop ? verdictReasons(r, ev).map(w => `<li>${esc(w)}</li>`).join("") : ""}</ul>
-        ${r.award.reason ? `<div class="note"><span class="xs muted">Gerekçe</span><br>${esc(r.award.reason)}</div>` : !chosenIsTop && r.award.mode === "single" ? '<div class="note small">Önerilen teklif seçilmedi; gerekçe yazılmamış.</div>' : ""}
-      </div></section>
-      ${r.award.mode === "split" ? onayDagilimiHTML(r) : ""}
-      <section class="panel sa-oy-teklifler"><div class="panel-h"><h2>Teklifler yan yana</h2><span class="sub">${ev.ranking.length} teklif, karar ilk sırada</span></div><div class="panel-b stack">
-        ${teklifKartlariHTML(r, ev, secilen, tt.pvTRY)}
-        ${disarida.length ? `<p class="small muted">Değerlendirme dışı: ${disarida.map(x => esc(supName(x.q)) + (x.q.compliant === false ? " (teknik uygun değil)" : " (fiyat girilmemiş)")).join(", ")}</p>` : ""}
-        ${faizUyarisi(ev.elig.filter(x => x.c.faizYok).map(x => x.q.currency))}
-        <p class="small muted">${simge("target")} satırın en iyi değeri. Tutarlar KDV hariç. Net bugünkü maliyet vade etkisi dahil, ${r.status === "approval" ? (kurKilitli(r) ? "onaya gönderimde sabitlenen" : "güncel") : "sipariş günü"} kurla TL.${r.award.mode === "split" ? " Bölünmüş kararda kartlar tekliflerin tamamıdır; siparişlere düşen tutar Onay formundadır." : ""}</p>
-      </div></section>
-      <details class="adv"><summary>Kalemler ve hareket geçmişi</summary>${tabItems(r, true)}${tabLog(r)}</details>
-    </div>
-    ${yan}
-  </div>${alt}`;
+  return back + head + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
+    + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, secilen, bekliyor, gerekenOnay: req?.role || "Limit tanımlı değil",
+      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop });
 }
