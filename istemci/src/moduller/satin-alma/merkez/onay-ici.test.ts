@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 import { S, bump } from './store.ts';
 import { viewApproval } from './roles.ts';
 
-// 4440 a: onay içi tek kart (düzen A). Kişi ve firma adları uydurmadır.
+// 4454: onay içi; solda talep ve sipariş ön tablosu, sağda kalem x tedarikçi karşılaştırması. Kişi ve firma adları uydurmadır.
 const teklif = (id: string, firma: string, fiyat: Record<string, number>): Quote => ({
   id, supplierId: firma, supplierName: firma, date: '2026-09-01', validUntil: '', currency: 'TRY', fxRate: null,
   prices: fiyat, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: '', deliveryIncluded: true,
@@ -35,46 +35,121 @@ function kur(r: PurchaseRequest): HTMLElement {
   k.innerHTML = viewApproval(r);
   return k;
 }
-const kalemSatirlari = (k: HTMLElement) => [...k.querySelectorAll('.sa-oi-kalemler tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent?.replace(/\s+/g, ' ').trim()));
+const bilgi = (k: HTMLElement) => Object.fromEntries([...k.querySelectorAll('table.sa-oi-bilgi tr')].map((tr) => [tr.querySelector('th')!.textContent!.trim(), metin(tr.querySelector('td'))]));
+// Metin düğümleri boşlukla birleşir: hücredeki birim fiyat ile tutar ayrı satırdadır.
+function metin(e: Element | null | undefined): string {
+  if (!e) return '';
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); const p: string[] = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.textContent?.replace(/\s+/g, ' ').trim(); if (t) p.push(t); }
+  return p.join(' ');
+}
+// Karşılaştırma: her satır [kalem, ...firma hücreleri]; hücrede birim fiyat, kalem tutarı, varsa "en ucuz".
+const kars = (k: HTMLElement, sec = 'tbody tr') => [...k.querySelectorAll(`table.sa-oi-kars ${sec}`)].map((tr) => [metin(tr.querySelector('th')), ...[...tr.querySelectorAll('td:not(.sa-oi-miktar)')].map(metin)]);
+const firmalar = (k: HTMLElement) => [...k.querySelectorAll('table.sa-oi-kars thead th.sa-oi-firma')].map(metin);
 
 beforeEach(() => { S.requests = {}; });
 
-describe('4440 a: onay içi tek kart', () => {
-  it('bekleyen kararda şerit (tutar, tedarikçi, gereken onay, gerekçe), Not ve üç düğme kartta; kalem tablosu seçilen fiyat ve diğer tekliflerle fark', () => {
-    const k = kur(talep());
-    const serit = k.querySelector('.sa-oi-serit')!.textContent!.replace(/\s+/g, ' ');
-    expect(serit).toContain('5.600');
-    expect(serit).toContain('Deneme A');
-    expect(serit).toContain('termin 7 gün');
-    expect(serit).toContain('Genel müdür');
-    expect(k.querySelector('.sa-oi-gerekce')?.textContent).toContain('En uygun fiyat');
-    const karar = k.querySelector('.sa-oi-karar')!;
+describe('4454: onay içi ön tablo ve karşılaştırma', () => {
+  it('T7 ön tablo talep ve sipariş bilgisini başta gösterir; Not ve üç düğme ön tabloda', () => {
+    const k = kur(talep({ no: 'T-7', rfqNo: 'RFQ-7', requester: 'Deneme Talep Eden', needDate: '2026-09-20' }));
+    const b = bilgi(k);
+    expect(b['Talep no']).toBe('T-7');
+    expect(b['RFQ no']).toBe('RFQ-7');
+    expect(b['Talep eden']).toBe('Deneme Talep Eden');
+    expect(b['Birim']).toBe('Bakım');
+    expect(b['İstenen termin']).not.toBe('–');
+    expect(b['Seçilen firma']).toBe('Deneme A');
+    expect(b['Sipariş tutarı']).toContain('5.600');
+    expect(b['Teslim']).toContain('7 gün');
+    expect(b['Gereken onay']).toContain('Genel müdür');
+    expect(b['Gerekçe']).toBe('En uygun fiyat');
+    const karar = k.querySelector('.sa-oi-on-panel .sa-oi-karar')!;
     expect(karar.querySelector('#ap-note')).not.toBeNull();
     expect(karar.querySelector('#ap-onayla[data-act="approve"]')?.getAttribute('data-onay-eylemi')).toBe('onayla');
     expect(karar.querySelector('[data-act="reject"]')).not.toBeNull();
     expect(karar.querySelector('[data-act="oneri-penceresi"]')).not.toBeNull();
-    expect(kalemSatirlari(k)).toEqual([
-      ['Deneme rulman', '40 adet', 'Deneme A', '85,00 ₺', '3.400 ₺', 'en ucuz'],
-      ['Deneme pul', '20 adet', 'Deneme A', '110,00 ₺', '2.200 ₺', 'Deneme B 100 ₺ ucuz'],
-    ]);
-    // Telefon alt çubuğu yalnız bekleyende; ret orada pencereyle not ister.
+    // Ön tablo karşılaştırmadan önce gelir; telefon alt çubuğu yalnız bekleyende.
+    expect(k.querySelector('.sa-oi-on-panel')!.compareDocumentPosition(k.querySelector('table.sa-oi-kars')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(k.querySelector('.sa-oy-alt [data-act="ret-penceresi"]')).not.toBeNull();
   });
 
-  it('teklif kartları, onay geçmişi ve hareketler kapalı Ayrıntılar içinde; bugünkü "Satın almanın kararı" kartı ve yan kutu yok', () => {
+  it('T8 karşılaştırma: kalem satırda, firma sütunda; seçilen ve en ucuz ayrı işaretli; teklif toplamı "Bu karar"dan ayrı', () => {
+    const k = kur(talep());
+    expect(firmalar(k).map((f) => f.split(' ').slice(0, 2).join(' '))).toEqual(['Deneme A', 'Deneme B']);
+    expect(firmalar(k)[0]).toContain('kararda 2 kalem');
+    expect(kars(k)).toEqual([
+      ['Deneme rulman 40 adet', '85,00 ₺ 3.400 ₺ en ucuz', '92,00 ₺ 3.680 ₺'],
+      ['Deneme pul 20 adet', '110,00 ₺ 2.200 ₺', '105,00 ₺ 2.100 ₺ en ucuz'],
+    ]);
+    const hucre = (kalem: string, i: number) => k.querySelectorAll(`table.sa-oi-kars tbody tr[data-kalem="${kalem}"] td:not(.sa-oi-miktar)`)[i]!;
+    expect(hucre('k2', 0).classList.contains('sa-oi-secilen')).toBe(true);
+    expect(hucre('k2', 0).classList.contains('sa-oi-enaz')).toBe(false);
+    expect(hucre('k2', 1).classList.contains('sa-oi-enaz')).toBe(true);
+    expect(hucre('k2', 1).classList.contains('sa-oi-secilen')).toBe(false);
+    const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
+    expect(alt['Teklif toplamı']).toEqual(['5.600 ₺', '5.780 ₺']);
+    expect(alt['Termin']).toEqual(['7 gün', '7 gün']);
+    expect(alt['Bu karar']).toEqual(['5.600 ₺', '']);
+  });
+
+  it('T9 bölünmüş kararda her firma kendi kalemleriyle; "Bu karar" karar tutarı; ön tabloda tedarikçi sayısı; dağılım Ayrıntılar içinde', () => {
+    const k = kur(talep({ award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
+    expect(bilgi(k)['Seçilen firma']).toBe('2 tedarikçi Deneme A, Deneme B');
+    expect(bilgi(k)['Sipariş tutarı']).toContain('5.500');
+    expect(firmalar(k).every((f) => f.includes('kararda 1 kalem'))).toBe(true);
+    expect(k.querySelector('tr[data-kalem="k1"] td.sa-oi-secilen')?.textContent).toContain('3.400');
+    expect(k.querySelector('tr[data-kalem="k2"] td.sa-oi-secilen')?.textContent).toContain('2.100');
+    const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
+    expect(alt['Teklif toplamı']).toEqual(['5.600 ₺', '5.780 ₺']);
+    expect(alt['Bu karar']).toEqual(['3.400 ₺', '2.100 ₺']);
+    expect(k.querySelector('details.sa-oi-ayrinti [data-sa-onay-dagilimi]')).not.toBeNull();
+  });
+
+  it('önerilen teklif seçilmeyip gerekçe yazılmamışsa ön tabloda uyarı; tek teklifte "en ucuz" işareti yok', () => {
+    const k = kur(talep({ award: { mode: 'single', quoteId: 'q2', reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
+    expect(k.querySelector('table.sa-oi-bilgi .sa-oi-uyari')?.textContent).toContain('Önerilen teklif seçilmedi');
+    const tek = kur(talep({ quotes: [teklif('q1', 'f1', { k1: 85, k2: 110 })] }));
+    expect(tek.querySelector('table.sa-oi-kars .sa-oi-enaz')).toBeNull();
+    expect(kars(tek)).toEqual([['Deneme rulman 40 adet', '85,00 ₺ 3.400 ₺'], ['Deneme pul 20 adet', '110,00 ₺ 2.200 ₺']]);
+  });
+
+  it('T8 değerlendirme dışı teklif sütunda durur, etiketli, toplamı "–"; en ucuz sayılmaz; seçilen hücre ekran okuyucuya "seçilen"', () => {
+    // Tedarikçi kaydı olmayan teklif adını tekliften alır (kur() yalnız f1 ve f2'yi kurar).
+    const disarida = { ...teklif('q3', 'f3', { k1: 80, k2: 100 }), supplierName: 'Deneme C', compliant: false };
+    const k = kur(talep({ quotes: [teklif('q1', 'f1', { k1: 85, k2: 110 }), teklif('q2', 'f2', { k1: 92, k2: 105 }), disarida] }));
+    expect(firmalar(k).map((f) => f.split(' ').slice(0, 2).join(' '))).toEqual(['Deneme A', 'Deneme B', 'Deneme C']);
+    expect(firmalar(k)[2]).toContain('değerlendirme dışı');
+    const k1 = [...k.querySelectorAll('table.sa-oi-kars tbody tr[data-kalem="k1"] td:not(.sa-oi-miktar)')];
+    expect(k1.map((td) => td.classList.contains('sa-oi-enaz'))).toEqual([true, false, false]);
+    expect(metin(k1[2])).toBe('80,00 ₺ 3.200 ₺');
+    const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
+    expect(alt['Teklif toplamı']![2]).toBe('–');
+    expect([...k.querySelectorAll('table.sa-oi-kars td[aria-label="seçilen"]')].map((td) => td.closest('tr')?.getAttribute('data-kalem'))).toEqual(['k1', 'k2']);
+    expect(k.querySelectorAll('table.sa-oi-kars td.sa-oi-secilen:not([aria-label="seçilen"])')).toHaveLength(0);
+  });
+
+  it('T7 tek teklifte ön tabloda ödeme vade metni, teslimde termin ve teslim şekli; talep tarihi talebin geliş günü', () => {
+    const q1 = { ...teklif('q1', 'f1', { k1: 85, k2: 110 }), deliveryTerm: 'Deneme depo teslim' };
+    const k = kur(talep({ quotes: [q1, teklif('q2', 'f2', { k1: 92, k2: 105 })], createdAt: Date.parse('2026-09-01T09:00:00') }));
+    const b = bilgi(k);
+    expect(b['Ödeme']).toBe('30 gün vade');
+    expect(b['Teslim']).toBe('7 gün, Deneme depo teslim');
+    expect(b['Talep tarihi']).toBe('01.09.2026');
+  });
+
+  it('teklif kartları, onay geçmişi ve hareketler kapalı Ayrıntılar içinde', () => {
     const k = kur(talep());
     const ayrinti = k.querySelector<HTMLDetailsElement>('details.sa-oi-ayrinti')!;
     expect(ayrinti.open).toBe(false);
     expect(ayrinti.querySelector('.sa-oy-gecmis, .small.muted')).not.toBeNull();
-    expect(ayrinti.textContent).toContain('Deneme B');
     expect(k.querySelector('.appr-main, .sa-oy-yan')).toBeNull();
     expect(k.textContent).not.toContain('Satın almanın kararı');
   });
 
-  it('kararlanmış onayda düğme ve Not yok; kart onay geçmişini gösterir; alt çubuk yok', () => {
+  it('T10 kararlanmış onayda düğme ve Not yok; ön tablo onay geçmişini gösterir; alt çubuk yok', () => {
     const k = kur(talep({ status: 'ordered' }, [{ id: 'o1', at: Date.parse('2026-09-03T10:00:00'), by: '9', name: 'Deneme Müdür', decision: 'approved', note: 'uygun' }]));
     expect(k.querySelector('[data-act="approve"], [data-act="reject"], #ap-note, .sa-oy-alt')).toBeNull();
-    expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('Deneme Müdür');
+    expect(k.querySelector('.sa-oi-on-panel .sa-oi-gecmis')?.textContent).toContain('Deneme Müdür');
     expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('uygun');
   });
 
@@ -86,7 +161,7 @@ describe('4440 a: onay içi tek kart', () => {
     expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('Deneme Müdür');
   });
 
-  it('sipariş önerisi olan talepte öneri kutusu tek kartın üstünde, ikisi birlikte', () => {
+  it('T11 sipariş önerisi olan talepte öneri kutusu ön tablonun üstünde, ikisi birlikte', () => {
     const r = talep({ siparisOnerisi: {
       tur: 'siparis-ver', paylar: [], basliklar: [], onayliTutar: 5600, yeniTutar: 6100, yeniFirmalar: [], gerekce: 'Deneme fiyat artışı',
       onerenId: '9', onerenAdi: 'Deneme Öneren', zaman: Date.parse('2026-09-04T08:00:00'),
@@ -94,23 +169,9 @@ describe('4440 a: onay içi tek kart', () => {
     const k = kur(r);
     const oneri = k.querySelector('[data-sa-siparis-onerisi]');
     expect(oneri?.textContent).toContain('Deneme fiyat artışı');
-    const kart = k.querySelector('.sa-oi');
-    expect(kart).not.toBeNull();
-    expect(oneri!.compareDocumentPosition(kart!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(k.querySelector('.sa-oi-kalemler')).not.toBeNull();
-  });
-
-  it('bölünmüş kararda her kalem kendi tedarikçisi ve tutarıyla; şeritte tedarikçi sayısı; dağılım matrisi Ayrıntılar içinde', () => {
-    const k = kur(talep({ award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
-    expect(k.querySelector('.sa-oi-serit')?.textContent).toContain('2 tedarikçi');
-    expect(kalemSatirlari(k).map((s) => [s[2], s[4], s[5]])).toEqual([['Deneme A', '3.400 ₺', 'en ucuz'], ['Deneme B', '2.100 ₺', 'en ucuz']]);
-    expect(k.querySelector('details.sa-oi-ayrinti [data-sa-onay-dagilimi]')).not.toBeNull();
-  });
-
-  it('önerilen teklif seçilmeyip gerekçe yazılmamışsa uyarı; tek teklifte "tek teklif"', () => {
-    const k = kur(talep({ award: { mode: 'single', quoteId: 'q2', reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
-    expect(k.querySelector('.sa-oi-gerekce')?.textContent).toContain('Önerilen teklif seçilmedi');
-    const tek = kur(talep({ quotes: [teklif('q1', 'f1', { k1: 85, k2: 110 })] }));
-    expect(kalemSatirlari(tek).map((s) => s[5])).toEqual(['tek teklif', 'tek teklif']);
+    const on = k.querySelector('.sa-oi-on-panel');
+    expect(on).not.toBeNull();
+    expect(oneri!.compareDocumentPosition(on!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(k.querySelector('table.sa-oi-kars')).not.toBeNull();
   });
 });
