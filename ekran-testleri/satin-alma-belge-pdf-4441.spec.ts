@@ -57,4 +57,18 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     expect(k && g && k.y + k.height <= g.y).toBe(true);
     expect(indi).toBe(false);
   });
+
+  test('alt çubukta tedarikçi seçimi düğmelerle çakışmaz, seçili firma adı okunur (dar ekranda kendi satırında)', async ({ page, ac }) => {
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
+    await ac('/satin-alma/teklifler');
+    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
+    const secim = pencere.getByLabel('Tedarikçi');
+    await expect(secim).toBeVisible({ timeout: 15_000 });
+    const s = (await secim.boundingBox())!;
+    const k = (await pencere.locator('.tc-pencere-alt').getByRole('button', { name: 'Kapat', exact: true }).boundingBox())!;
+    const ustuste = s.x < k.x + k.width && k.x < s.x + s.width && s.y < k.y + k.height && k.y < s.y + s.height;
+    expect(ustuste).toBe(false);
+    expect(s.width).toBeGreaterThan(150);
+  });
 });

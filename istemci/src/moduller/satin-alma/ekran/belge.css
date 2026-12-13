@@ -7,6 +7,11 @@
 .sa-belge-govde{ display:flex; flex-direction:column; gap:var(--b-3); height:100%; min-height:0; }
 .sa-belge-govde > .sa-belge-kutu.sa-kok{ flex:1; min-height:0; height:auto; margin:0; }
 .sa-belge-govde > :not(.sa-belge-kutu){ flex:none; margin:var(--b-3) var(--b-5) 0; }
+/* Alt çubuktaki seçim (Teklifler'de tedarikçi) dar ekranda düğmelerle aynı satırda sıkışmaz: kendi satırında tam genişlik. */
+@media (max-width: 767px){
+  .tc-pencere-alt > .sa-belge-ust{ flex:1 1 100%; }
+  .sa-belge-ust select{ width:100%; }
+}
 .sa-kok .doc.doc-ekf{ background:white; color:black; width:794px; max-width:none; margin:0 auto; padding:var(--b-6); font-size:var(--yazi-s); line-height:1.4; zoom:var(--sa-kagit-olcek, 1); }
 .sa-kok .doc-ekf table{ border-collapse:collapse; width:100%; }
 .sa-kok .doc.doc-ekf th, .sa-kok .doc.doc-ekf td{ background:transparent; color:black; border:0; padding:var(--b-1) var(--b-2); font-size:inherit; white-space:normal; vertical-align:top; text-align:left; }

@@ -60,7 +60,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
   return (
     <Pencere acik={html !== null} kapat={kapat} baslik={baslik} tur="tam" alt={html !== null && (
       <>
-        {ust}
+        {ust !== undefined && <div className="sa-belge-ust">{ust}</div>}
         <Dugme onClick={kapat}>Kapat</Dugme>
         {eposta && <Dugme simge="mail" onClick={eposta}>E-posta</Dugme>}
         <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>
