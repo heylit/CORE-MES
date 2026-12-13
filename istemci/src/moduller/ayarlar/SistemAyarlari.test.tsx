@@ -8,6 +8,7 @@ import type { Ayar, AyarlarCevabi, KarsilamaCevabi, NumaraSayaclariCevabi } from
 import type { KatalogKodSiralariCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { EpostaDurumuCevabi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { AyarEkrani } from '../../ortak/rota/ayar-ekranlari.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
@@ -151,6 +152,23 @@ describe('Sistem Ayarları', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([
       { yontem: 'POST', yol: '/ayarlar/bildirim.eposta/degistir', govde: { deger: true, beklenen: false } },
     ]));
+  });
+
+  it('4444: E-posta sekmesi Bildirim Merkezi bağlantısıyla birlikte kişilerin posta hesapları listesini gösterir; parola buradan girilir', async () => {
+    const HESAPLAR = {
+      hesaplar: [{ kisiId: 4, ad: 'Örnek Satınalma', adres: 'ornek.satinalma@ornek.local', kayitli: false, sonGonderim: null, sonHata: null }],
+      ozellik: { acik: true, neden: null },
+    } satisfies PostaHesaplariCevabi;
+    sunucuKur({ ek: { '/bildirimler/eposta/hesaplar': HESAPLAR } });
+    ac(undefined, ['bildirim.eposta-yonet'], 'E-posta');
+    expect(screen.getByRole('link', { name: 'Bildirim Merkezi > Bildirim ayarları > E-posta' }).getAttribute('href')).toBe('/bildirim-merkezi/yonetim?sekme=eposta');
+    const tablo = await screen.findByRole('table', { name: 'E-posta hesapları' });
+    const satir = within(tablo).getByText('Örnek Satınalma').closest('tr');
+    expect(satir && within(satir).getByRole('button', { name: 'Parola gir' })).toBeTruthy();
+    cleanup();
+    sunucuKur({ ek: { '/bildirimler/eposta/hesaplar': HESAPLAR } });
+    ac(undefined, ['ayarlar.yaz'], null);
+    expect(screen.queryByRole('tab', { name: 'E-posta' })).toBeNull();
   });
 
   it('başka yönetici arada değiştirdiyse sunucunun 409 iletisi uyarı olarak çıkar ve liste yeniden okunur', async () => {
