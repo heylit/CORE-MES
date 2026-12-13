@@ -11,7 +11,9 @@ import {
   icHesapYap, kisiPasifeAl, sinirliHesapYap, rolAl, rolAta, rolIslemiDegistir, rolIslemleriGetir, rolleriGetir,
   raciFaaliyetiEkle, raciFaaliyetiGuncelle, raciGetir, raciKaydet,
 } from './servis.ts';
-import { vekaletEkleGovdesi, vekaletIptalGovdesi, vekaletParametresi, vekaletSecenekleriCevabi, vekaletSemasi, vekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import {
+  VEKALET_ISLEMLERI, vekaletEkleCevabi, vekaletEkleGovdesi, vekaletIptalGovdesi, vekaletParametresi, vekaletSecenekleriCevabi, vekaletSemasi, vekaletlerCevabi,
+} from '#paylasilan/sozlesme/kisiler.ts';
 import * as vekalet from './vekalet/servis.ts';
 
 // Ortak kişi seçicisini çağıran modüller (karar 1321 b): kişiler, bugün kişi seçen istasyonlar (atama), mesaj ve Arkon.
@@ -19,7 +21,8 @@ import * as vekalet from './vekalet/servis.ts';
 const SECIM_OKUMA = { biri: ['kisiler.oku', ...ISTASYON_KISI_SECEN_ISLEMLER, 'sayfa.mesaj', 'sayfa.arkon'] } as const;
 
 // 4421: vekalet uçları onaycıya ve satın alma yöneticisine açıktır; kim adına ve hangi satır, servis denetler.
-const VEKALET = { biri: ['satin-alma.onayla', 'satin-alma.ayar'] } as const;
+// 4456 a: devredilebilir onayı taşıyan, satın alma yöneticisi ya da rol yöneticisi; satır görünürlüğü serviste.
+const VEKALET = { biri: [...VEKALET_ISLEMLERI, 'satin-alma.ayar', 'kisiler.rol-yonet'] } as const;
 
 const bayrakGorur = (kullanici: Kullanici): boolean => kullanici.islemler.includes('kisiler.rol-yonet');
 
@@ -39,13 +42,13 @@ export const uclar = [
     cevap: vekaletSecenekleriCevabi,
     isle: ({ db, kullanici }) => vekalet.vekaletSecenekleri(db, kullanici),
   }),
-  // KIS-V4/V5: onaycı kendi adına, satın alma yöneticisi herkes adına; çakışan vekalet 409.
+  // KIS-V4/V5/V7: onaycı kendi adına ve kendi onaylarını, rol yöneticisi herkes adına; seçilen her onay bir satır; çakışan 409.
   uc({
     yontem: 'POST',
     yol: '/kisiler/vekaletler/ekle',
     yetki: VEKALET,
     govde: vekaletEkleGovdesi,
-    cevap: vekaletSemasi,
+    cevap: vekaletEkleCevabi,
     isle: ({ db, kullanici, govde }) => vekalet.vekaletEkle(db, kullanici, govde),
   }),
   // KIS-V6: silinmez; veren ya da yönetici planlı ya da etkin vekaleti iptal eder.

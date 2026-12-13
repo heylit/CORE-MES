@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Islem } from '../islemler.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { gizli } from '../gizli.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
@@ -219,7 +220,16 @@ export type RaciKaydetGovdesi = z.input<typeof raciKaydetGovdesi>;
 
 // 4421 (karar 4415 a): onay vekaleti. Onaycı kendi adına, satın alma yöneticisi (satin-alma.ayar) herkes adına tanımlar;
 // vekil aralıkta (tesis günü, iki uç dahil) verenin onay işlemini taşır. Vekalet silinmez, iptal edilir.
-export const VEKALET_ISLEMLERI = ['satin-alma.onayla'] as const;
+// 4456 a: vekalet onay işlemi bazındadır. Aday listesi tablonun kısıtıyla aynıdır; devredilebilir olanlar modülün uçları
+// vekile göre sınıflanınca (4455 M dilimleri) VEKALET_ISLEMLERI'ne girer. Rol yöneticisi (kisiler.rol-yonet) herkes adına tanımlar.
+export const VEKALET_ADAY_ISLEMLERI = [
+  'satin-alma.onayla', 'malzemeler.onayla', 'siparisler.onayla', 'siparisler.iskonto-onayla', 'siparisler.termin-onayla', 'ik.izin-onay',
+  'projeler.gorev-kontrol', 'plan.canliya-al', 'rota.onayla', 'formlar.onayla', 'kalite-merkezi.onayla', 'finans.onay', 'stok.sayim-onayla',
+] as const satisfies readonly Islem[];
+export type VekaletAdayIslemi = (typeof VEKALET_ADAY_ISLEMLERI)[number];
+export const VEKALET_ISLEMLERI = ['satin-alma.onayla'] as const satisfies readonly VekaletAdayIslemi[];
+// Pencerede ayrı satırda durur, açılışta seçili gelmez (4456 Risk koşulu).
+export const AYRI_SECILEN_VEKALETLER: readonly VekaletAdayIslemi[] = ['finans.onay', 'stok.sayim-onayla'];
 export const VEKALET_DURUMLARI = ['planli', 'etkin', 'bitti', 'iptal'] as const;
 export type VekaletDurumu = (typeof VEKALET_DURUMLARI)[number];
 
@@ -230,6 +240,7 @@ export const vekaletSemasi = z.object({
   id: z.number().int(),
   veren: kisiOzeti,
   vekil: kisiOzeti,
+  islem: z.enum(VEKALET_ADAY_ISLEMLERI),
   baslangic: tarihSemasi,
   bitis: tarihSemasi,
   aciklama: z.string(),
@@ -238,7 +249,7 @@ export const vekaletSemasi = z.object({
   olusturma: zamanSemasi,
   iptal: z.object({ kisiAdi: z.string(), zaman: zamanSemasi, not: z.string() }).nullable(),
   surum: surumSemasi,
-  // Satırı iptal edebilen: veren ya da satın alma yöneticisi, yalnız planlı ya da etkin vekalette.
+  // Satırı iptal edebilen: veren, rol yöneticisi ya da (satın alma satırında) satın alma yöneticisi, yalnız planlı ya da etkin vekalette.
   iptalEdebilir: z.boolean(),
 });
 export type Vekalet = z.output<typeof vekaletSemasi>;
@@ -254,7 +265,11 @@ export type VekaletlerCevabi = z.output<typeof vekaletlerCevabi>;
 
 // Yeni vekalet penceresinin seçenekleri: veren (yöneticiye onay işlemini kendisi taşıyanlar, onaycıya yalnız kendisi) ve vekil
 // (etkin, girişli, kendi satin-alma.talep-ac'ı olan kişiler; karar onayı talep kaydet ucundan gider).
-export const vekaletSecenekleriCevabi = z.object({ verenler: z.array(kisiOzeti), vekiller: z.array(kisiOzeti) });
+// 4456: verenin yanında kendi (vekaletle gelmeyen) devredilebilir onayları durur; pencere yalnız bunları listeler.
+export const vekaletSecenekleriCevabi = z.object({
+  verenler: z.array(kisiOzeti.extend({ islemler: z.array(z.enum(VEKALET_ADAY_ISLEMLERI)) })),
+  vekiller: z.array(kisiOzeti),
+});
 export type VekaletSecenekleriCevabi = z.output<typeof vekaletSecenekleriCevabi>;
 
 export const vekaletEkleGovdesi = z.object({
@@ -263,8 +278,12 @@ export const vekaletEkleGovdesi = z.object({
   baslangic: tarihSemasi,
   bitis: tarihSemasi,
   aciklama: z.string().trim().max(500).prefault(''),
+  // 4456: seçilen her onay için bir satır (hepsi ya da hiçbiri). Verilmezse satın alma onayı (önceki pencere).
+  islemler: z.array(z.string().max(80)).min(1).max(VEKALET_ADAY_ISLEMLERI.length).prefault(['satin-alma.onayla']),
 }).strict();
 export type VekaletEkleGovdesi = z.output<typeof vekaletEkleGovdesi>;
+export const vekaletEkleCevabi = z.object({ vekaletler: z.array(vekaletSemasi) });
+export type VekaletEkleCevabi = z.output<typeof vekaletEkleCevabi>;
 
 export const vekaletParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 export const vekaletIptalGovdesi = z.object({ surum: surumSemasi, not: z.string().trim().max(500).prefault('') }).strict();

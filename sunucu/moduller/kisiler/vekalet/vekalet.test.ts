@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { Vekalet, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import { VEKALET_ADAY_ISLEMLERI, type Vekalet, type VekaletEkleCevabi, type VekaletlerCevabi, type VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../disari.ts';
@@ -47,6 +47,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
   const liste = async (cerez: string) => app.inject({ method: 'GET', url: '/api/kisiler/vekaletler', headers: { cookie: cerez } });
   const ekle = (cerez: string, verenKisiId: number, vekilKisiId: number, baslangic = gun(30), bitis = gun(39), aciklama = 'İzin') =>
     app.inject({ method: 'POST', url: '/api/kisiler/vekaletler/ekle', headers: { cookie: cerez }, payload: { verenKisiId, vekilKisiId, baslangic, bitis, aciklama } });
+  const ilk = (r: { json: () => unknown }): Vekalet => (r.json() as VekaletEkleCevabi).vekaletler[0]!;
   const iptal = (cerez: string, id: number, surum: number, not = '') =>
     app.inject({ method: 'POST', url: `/api/kisiler/vekaletler/${id}/iptal`, headers: { cookie: cerez }, payload: { surum, not } });
 
@@ -101,7 +102,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     const satinalma = await kisi('satin_alma');
     const r = await ekle(mudur.cerez, mudur.id, planlama.id);
     assert.equal(r.statusCode, 200, r.body);
-    const v = r.json() as Vekalet;
+    const v = ilk(r);
     assert.equal(v.veren.id, mudur.id);
     assert.equal(v.vekil.id, planlama.id);
     assert.equal(v.durum, 'planli');
@@ -112,7 +113,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     assert.equal((await ekle(planlama.cerez, planlama.id, mudur.id)).statusCode, 403, 'onay ve ayar işlemi yok: uç 403');
     const yon = await ekle(satinalma.cerez, mudur2.id, planlama.id);
     assert.equal(yon.statusCode, 200, yon.body);
-    assert.equal((await vt().tek<{ t: number }>('SELECT tanimlayan_kisi_id AS t FROM kisi_vekaleti WHERE id = $1', [(yon.json() as Vekalet).id]))?.t, satinalma.id);
+    assert.equal((await vt().tek<{ t: number }>('SELECT tanimlayan_kisi_id AS t FROM kisi_vekaleti WHERE id = $1', [ilk(yon).id]))?.t, satinalma.id);
     const verenUygunsuz = await ekle(satinalma.cerez, planlama.id, mudur.id);
     assert.equal(verenUygunsuz.statusCode, 400, 'veren onay işlemini taşımıyor');
     assert.match(verenUygunsuz.body, new RegExp(ILETILER.verenUygunDegil));
@@ -137,7 +138,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     const ikisi = await Promise.all([ekle(mudur.cerez, mudur.id, vekil.id, gun(60), gun(69)), ekle(mudur.cerez, mudur.id, vekil.id, gun(64), gun(79))]);
     assert.deepEqual(ikisi.map((x) => x.statusCode).sort(), [200, 409]);
     assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, gun(80), gun(81))).statusCode, 200, 'kesişmeyen aralık kabul');
-    const kazanan = (ikisi.find((x) => x.statusCode === 200)!.json() as Vekalet);
+    const kazanan = ilk(ikisi.find((x) => x.statusCode === 200)!);
     assert.equal((await iptal(mudur.cerez, kazanan.id, kazanan.surum)).statusCode, 200);
     assert.equal((await ekle(mudur.cerez, mudur.id, vekil.id, kazanan.baslangic, kazanan.bitis)).statusCode, 200, 'iptal edilen çakışma sayılmaz');
   });
@@ -147,7 +148,7 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     const mudur2 = await kisi('mudur');
     const vekil = await kisi('planlama_proje');
     const satinalma = await kisi('satin_alma');
-    const v = (await ekle(mudur.cerez, mudur.id, vekil.id, gun(100), gun(109))).json() as Vekalet;
+    const v = ilk(await ekle(mudur.cerez, mudur.id, vekil.id, gun(100), gun(109)));
     assert.equal((await iptal(mudur2.cerez, v.id, v.surum)).statusCode, 403, 'başka onaycı');
     assert.equal((await iptal(vekil.cerez, v.id, v.surum)).statusCode, 403, 'vekilin onay ve ayar işlemi yok');
     assert.equal((await iptal(mudur.cerez, v.id, v.surum + 1)).statusCode, 409, 'eski sürüm');
@@ -158,11 +159,80 @@ describe('onay vekaleti: /kisiler/vekaletler uçları ve tablo kuralları (gerç
     assert.equal(ip.iptal?.not, 'Plan değişti');
     assert.equal(ip.iptalEdebilir, false);
     assert.equal((await iptal(mudur.cerez, v.id, ip.surum)).statusCode, 409, 'iki kez iptal');
-    const y = (await ekle(mudur.cerez, mudur.id, vekil.id, gun(120), gun(129))).json() as Vekalet;
+    const y = ilk(await ekle(mudur.cerez, mudur.id, vekil.id, gun(120), gun(129)));
     assert.equal((await iptal(satinalma.cerez, y.id, y.surum)).statusCode, 200, 'yönetici');
     const eski = await yaz(mudur.id, vekil.id, '2020-01-01', '2020-01-05');
     assert.equal((await iptal(mudur.cerez, eski, 1)).statusCode, 409, 'bitmiş vekalet');
     assert.equal((await iptal(mudur.cerez, 999999, 1)).statusCode, 404);
     assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM kisi_vekaleti WHERE id = ANY($1)', [[v.id, y.id, eski]]))?.n, 3, 'satırlar kalır');
+  });
+
+  test('KIS-V7 (4456): kısıt aday listesiyle aynı; satırda onay döner; çakışma onay başına; devredilemeyen onay gövdeyle 400', async () => {
+    const tanim = (await vt().tek<{ d: string }>("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'kisi_vekaleti_islem' AND conrelid = 'kisi_vekaleti'::regclass"))!.d;
+    const kisittaki = [...tanim.matchAll(/'([a-z0-9.-]+)'/g)].map((m) => m[1]).sort();
+    assert.deepEqual(kisittaki, [...VEKALET_ADAY_ISLEMLERI].sort(), 'göç kısıtı ile aday listesi iki yönlü aynı');
+    const mudur = await kisi('mudur');
+    const vekil = await kisi('planlama_proje');
+    await vt().sorgu(
+      `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
+       VALUES ($1, $2, 'malzemeler.onayla', CURRENT_DATE + 200, CURRENT_DATE + 209, $1)`, [mudur.id, vekil.id]);
+    const r = await app.inject({ method: 'POST', url: '/api/kisiler/vekaletler/ekle', headers: { cookie: mudur.cerez },
+      payload: { verenKisiId: mudur.id, vekilKisiId: vekil.id, baslangic: gun(200), bitis: gun(209), islemler: ['satin-alma.onayla'] } });
+    assert.equal(r.statusCode, 200, `başka onayla çakışma sayılmaz: ${r.body}`);
+    assert.equal(ilk(r).islem, 'satin-alma.onayla');
+    const ayni = await app.inject({ method: 'POST', url: '/api/kisiler/vekaletler/ekle', headers: { cookie: mudur.cerez },
+      payload: { verenKisiId: mudur.id, vekilKisiId: vekil.id, baslangic: gun(205), bitis: gun(206), islemler: ['satin-alma.onayla'] } });
+    assert.equal(ayni.statusCode, 409, 'aynı onay, kesişen tarih');
+    for (const islemler of [['malzemeler.onayla'], ['satin-alma.onayla', 'malzemeler.onayla'], ['satin-alma.onayla', 'satin-alma.onayla'], []]) {
+      const red = await app.inject({ method: 'POST', url: '/api/kisiler/vekaletler/ekle', headers: { cookie: mudur.cerez },
+        payload: { verenKisiId: mudur.id, vekilKisiId: vekil.id, baslangic: gun(300), bitis: gun(301), islemler } });
+      assert.equal(red.statusCode, 400, `${JSON.stringify(islemler)}: devredilemeyen biri varsa hepsi reddedilir`);
+    }
+    const liste = (await (await app.inject({ method: 'GET', url: '/api/kisiler/vekaletler', headers: { cookie: mudur.cerez } })).json()) as VekaletlerCevabi;
+    assert.ok(liste.vekaletler.some((x) => x.islem === 'malzemeler.onayla'), 'satırda onay sütunu');
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM kisi_vekaleti WHERE veren_kisi_id = $1', [mudur.id]))?.n, 2, 'reddedilen hiçbir satır yazmadı');
+  });
+
+  test('KIS-V4/V6 (4456): satın alma yöneticisi başka onay satırını görmez ve iptal edemez; rol yöneticisi herkes adına görür, tanımlar ve iptal eder', async () => {
+    const mudur = await kisi('mudur');
+    const vekil = await kisi('planlama_proje');
+    const satinalma = await kisi('satin_alma');
+    const yonetici = await kisi('yonetici');
+    const malzeme = (await vt().tek<{ id: number }>(
+      `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
+       VALUES ($1, $2, 'malzemeler.onayla', CURRENT_DATE + 400, CURRENT_DATE + 409, $1) RETURNING id`, [mudur.id, vekil.id]))!.id;
+    const sa = (await (await app.inject({ method: 'GET', url: '/api/kisiler/vekaletler', headers: { cookie: satinalma.cerez } })).json()) as VekaletlerCevabi;
+    assert.equal(sa.vekaletler.some((x) => x.id === malzeme), false, 'satın alma yöneticisi yalnız satın alma satırlarını görür');
+    assert.equal((await iptal(satinalma.cerez, malzeme, 1)).statusCode, 403);
+    const yon = (await (await app.inject({ method: 'GET', url: '/api/kisiler/vekaletler', headers: { cookie: yonetici.cerez } })).json()) as VekaletlerCevabi;
+    assert.ok(yon.vekaletler.some((x) => x.id === malzeme && x.iptalEdebilir));
+    const r = await ekle(yonetici.cerez, mudur.id, vekil.id, gun(420), gun(421));
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await iptal(yonetici.cerez, malzeme, 1)).statusCode, 200);
+  });
+  test('KIS-V4/V7 (4456): vekil aldığı vekaleti görür ama seçeneklerde veren olamaz; yalnız rol yönetimi taşıyan herkes adına çalışır', async () => {
+    const mudur = await kisi('mudur');
+    const vekil = await kisi('planlama_proje');
+    const bugunku = (await vt().tek<{ id: number }>(
+      `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
+       VALUES ($1, $2, 'satin-alma.onayla', CURRENT_DATE - 1, CURRENT_DATE + 5, $1) RETURNING id`, [mudur.id, vekil.id]))!.id;
+    const l = await liste(vekil.cerez);
+    assert.equal(l.statusCode, 200, `vekalet satın alma onayını getirir: ${l.body}`);
+    const lv = l.json() as VekaletlerCevabi;
+    assert.deepEqual(lv.vekaletler.map((x) => x.id), [bugunku], 'yönetici olmayan vekil kendisine verileni görür');
+    assert.equal(lv.yeniVerebilir, false);
+    const sec = (await app.inject({ method: 'GET', url: '/api/kisiler/vekaletler/secenekler', headers: { cookie: vekil.cerez } })).json() as VekaletSecenekleriCevabi;
+    assert.deepEqual(sec.verenler, [], 'vekaletle gelen onay seçeneklerde verilecek onay olmaz');
+
+    const rolYon = await kisi('planlama_proje');
+    assert.equal((await liste(rolYon.cerez)).statusCode, 403, 'önce yetkisiz');
+    await vt().sorgu('INSERT INTO kisi_islemi (kisi_id, islem, veren_id) VALUES ($1, $2, $3)', [rolYon.id, 'kisiler.rol-yonet', yoneticiId]);
+    const ry = await liste(rolYon.cerez);
+    assert.equal(ry.statusCode, 200, `yalnız kisiler.rol-yonet ile uç açılır: ${ry.body}`);
+    const ryv = ry.json() as VekaletlerCevabi;
+    assert.equal(ryv.herkesAdina, true);
+    assert.ok(ryv.vekaletler.some((x) => x.id === bugunku));
+    const yeni = await ekle(rolYon.cerez, mudur.id, (await kisi('mudur')).id, gun(500), gun(501));
+    assert.equal(yeni.statusCode, 200, yeni.body);
   });
 });
