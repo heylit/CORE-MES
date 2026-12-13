@@ -1,7 +1,8 @@
 import { acilisCevabi, type Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4440 a: onay içi tek kart. Onayla ve Reddet ilk ekranda (360'ta altta sabit çubukta), kalem tablosu kartta, ayrıntılar kapalı.
+// 4454: onay içi; ön tablo (talep ve sipariş bilgisi, karar) başta, altında ya da yanında kalem x tedarikçi karşılaştırması.
+// Onayla ve Reddet ilk ekranda (360'ta altta sabit çubukta), ayrıntılar kapalı.
 // Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (notsuz ret, Vazgeç), veritabanına yazılmaz.
 test.use({ hesap: 'ornek.mudur' });
 const ID = '00000000-0000-4000-8000-000000444010';
@@ -33,14 +34,18 @@ const ACILIS = acilisCevabi.parse({
   },
 });
 
-test.describe('4440 onay ici tek kart', () => {
-  test('Onayla ve Reddet ilk ekranda; kalem tablosu kartta; ayrıntılar kapalı; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
+test.describe('4454 onay ici on tablo ve karsilastirma', () => {
+  test('Onayla ve Reddet ilk ekranda; ön tabloda talep no ve seçilen firma; karşılaştırmada iki firma; ayrıntılar kapalı; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac(`/satin-alma/onaylar?talep=${ID}`);
-    const tablo = page.locator('.sa-oi-kalemler');
-    await expect(tablo).toBeVisible({ timeout: 20_000 });
-    await expect(tablo.getByText('ORN-Rulman 6206')).toBeVisible();
-    await expect(tablo.getByText('ORN Tedarik B 100 ₺ ucuz')).toBeVisible();
+    const on = page.locator('.sa-oi-on-panel');
+    await expect(on).toBeVisible({ timeout: 20_000 });
+    await expect(on.locator('table.sa-oi-bilgi').first()).toContainText('ORN-ST-2026-4440');
+    await expect(on.locator('table.sa-oi-bilgi').nth(1)).toContainText('ORN Tedarik A');
+    const kars = page.locator('table.sa-oi-kars');
+    await expect(kars.locator('thead th.sa-oi-firma')).toHaveCount(2);
+    await expect(kars.locator('tbody tr', { hasText: 'ORN-Rulman 6206' }).locator('td.sa-oi-secilen')).toContainText('2.200');
+    await expect(kars.locator('tbody tr', { hasText: 'ORN-Rulman 6206' }).locator('td.sa-oi-enaz')).toContainText('2.100');
     await expect(page.locator('details.sa-oi-ayrinti')).not.toHaveAttribute('open', '');
     const telefon = (page.viewportSize()?.width ?? 0) <= 560;
     const kutu = telefon ? page.locator('.sa-oy-alt') : page.locator('.sa-oi-karar');
