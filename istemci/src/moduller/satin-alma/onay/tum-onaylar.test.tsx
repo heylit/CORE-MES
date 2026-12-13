@@ -146,6 +146,76 @@ describe('4421, 4436: Onaylar tablosu', () => {
     await waitFor(() => expect(satirKarari).toHaveBeenCalledWith(expect.objectContaining({ anahtar: 'k:c' }), 'ret', 'vade kısa'));
   });
 
+  it('4440: ok kalemleri aynı tabloda alt satır olarak açar (ad, kalem tutarı, miktar ve seçilen tedarikçi); kalem satırında karar düğmesi yok', () => {
+    fireEvent.click(tablo().getByRole('button', { name: 'Aç: T-c Deneme c' }));
+    const kalem = screen.getAllByRole('row').find((r) => r.getAttribute('data-alt-satir') === 'k:c/k1');
+    expect(kalem).toBeTruthy();
+    const h = within(kalem!);
+    expect(h.getByText('Deneme kalem')).toBeTruthy();
+    expect(h.getByText('100 TL')).toBeTruthy();
+    expect(h.getByText('10 adet, Deneme Tedarikçi')).toBeTruthy();
+    expect(h.queryByRole('button')).toBeNull();
+    fireEvent.click(kalem!);
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?talep=c');
+  });
+
+  const altSatirlar = (ust: string) => screen.getAllByRole('row').filter((r) => r.getAttribute('data-ust-satir') === ust);
+  const hucre = (tr: HTMLElement, sutun: string) => tr.querySelector(`td[data-sutun="${sutun}"]`)?.textContent ?? null;
+  const ac = (anahtar: string) => {
+    const tr = screen.getAllByRole('row').find((r) => r.getAttribute('data-satir') === anahtar);
+    fireEvent.click(within(tr!).getByRole('button', { name: /^Aç: / }));
+  };
+
+  it('4440: kalem satırında onay sütunları (Durum, İşlem, Tür, Karar veren, Tarih, Not) boş', () => {
+    ac('o:o2');
+    const [kalem] = altSatirlar('o:o2');
+    for (const s of ['durum', 'islem', 'tur', 'karar-veren', 'karar', 'not']) expect(hucre(kalem!, s), s).toBe('');
+    expect(hucre(kalem!, 'no')).toBe('Deneme kalem');
+  });
+
+  it('4440: talep onayı satırının kalemlerinde tutar ve tedarikçi yok, yalnız miktar (talebin kararı olsa da)', () => {
+    cleanup();
+    const gun = new Date(Date.now() - GUN).toISOString(); // saat-serbest: dönem süzgeci bugüne göredir; kayıt her zaman dünkü, sonuç günden bağımsız
+    S.requests.a = { ...S.requests.a!, talepOnaylari: [
+      { id: 1, tur: 'gonder', zaman: gun, kisiId: 4, kisiAdi: 'Deneme Talep Eden', notlar: '', vekaletenAdi: null },
+      { id: 2, tur: 'onay', zaman: gun, kisiId: 9, kisiAdi: 'Deneme Müdür', notlar: '', vekaletenAdi: null },
+    ] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    ac('t:2');
+    const [kalem] = altSatirlar('t:2');
+    expect(hucre(kalem!, 'tutar')).toBe('');
+    expect(hucre(kalem!, 'ozet')).toBe('10 adet');
+    ac('o:o1');
+    expect(hucre(altSatirlar('o:o1')[0]!, 'ozet')).toBe('10 adet, Deneme Tedarikçi');
+  });
+
+  it('4440: bölünmüş kararda her kalem kendi tedarikçisini ve tutarını yazar; üst satır "A +1"', () => {
+    cleanup();
+    const ikinci: Quote = { ...teklif, id: 'q2', supplierId: 'f2', supplierName: 'f2', prices: { k1: 12, k2: 3 } };
+    const ilk: Quote = { ...teklif, prices: { k1: 10, k2: 5 } };
+    const e = talep('e', 'approval', []);
+    S.requests.e = { ...e, items: [...e.items, { id: 'k2', materialId: null, name: 'Deneme ikinci kalem', spec: '', qty: 4, unit: 'kg' }],
+      quotes: [ilk, ikinci], award: { ...e.award!, mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' } } };
+    S.suppliers = { ...S.suppliers, f2: { id: 'f2', name: 'Deneme İkinci Tedarikçi' } as Supplier };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(tablo().getByText('Deneme Tedarikçi +1, 2 teklif')).toBeTruthy();
+    ac('k:e');
+    const [k1, k2] = altSatirlar('k:e');
+    expect([hucre(k1!, 'tutar'), hucre(k1!, 'ozet')]).toEqual(['100 TL', '10 adet, Deneme Tedarikçi']);
+    expect([hucre(k2!, 'tutar'), hucre(k2!, 'ozet')]).toEqual(['12 TL', '4 kg, Deneme İkinci Tedarikçi']);
+  });
+
+  it('4440: tedarikçi kartı olmayan teklifte Özet teklifteki adı yazar, "Tedarikçi" yazmaz', () => {
+    cleanup();
+    S.requests.c = { ...S.requests.c!, quotes: [{ ...teklif, supplierId: '', supplierName: 'ORN Serbest Tedarik' }] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(tablo().getByText('ORN Serbest Tedarik, 1 teklif')).toBeTruthy();
+    expect(tablo().queryByText(/^Tedarikçi,/)).toBeNull();
+  });
+
   it('4436: onay işlemi olmayana düğme çizilmez', () => {
     cleanup();
     setOnaylayabilir(false);
