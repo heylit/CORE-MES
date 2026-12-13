@@ -134,7 +134,7 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
   const f = S.istekFormu;
   const ted = S.suppliers[o.supplierId];
   const g = siparisEmriGirdisi(r, o, s.onaylandi ? '' : orderDue(o), payText(o.q), {
-    tedarikci: { ad: s.tedarikci, eposta: ted?.email ?? '' },
+    tedarikci: { ad: s.tedarikci, eposta: ted?.email ?? '', kod: ted?.cariKodu ?? '' },
     kurum: { unvan: f?.kurum.unvan || settings().company || '', eposta: f?.kurum.eposta ?? '' },
     ayar: siparisEmriAyari(f?.icerik),
   });

@@ -11,6 +11,20 @@ const kutu = (d: HTMLElement, baslik: string): HTMLElement => [...d.querySelecto
 const kutuMetni = (d: HTMLElement, baslik: string) => (kutu(d, baslik).textContent ?? '').slice(baslik.length);
 
 describe('teklif isteme formu (3442-4)', () => {
+  it('4441 a madde 4: Tedarikçi kutusunda cari kodu ve e-posta (Yetkili satırı yok); Teklifi isteyen hazırlayan kişi, Satın Alma ve e-postası; kişi yoksa kurum', () => {
+    const ted = { ...T, cariKodu: 'ORN-CARI-<1>', email: 'teklif@orn.example' } as Supplier;
+    const d = document.createElement('div');
+    d.innerHTML = istekFormuHTML(R, ted, '', ICERIK, KURUM, '', '2026-11-19', null, undefined, { ad: 'ORN <Satınalmacı>', eposta: 'sa@orn.example' });
+    expect(kutuMetni(d, 'Tedarikçi')).toBe('ORN- Tedarikçi ACari kodu: ORN-CARI-<1>E-posta: teklif@orn.example');
+    expect(kutu(d, 'Teklifi isteyen').querySelector('.ekf-b')?.textContent).toBe('ORN <Satınalmacı>');
+    expect(kutuMetni(d, 'Teklifi isteyen')).toBe('ORN <Satınalmacı>Satın AlmaE-posta: sa@orn.example');
+    d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19', null, undefined, { ad: 'ORN Kişi', eposta: '' });
+    expect(kutuMetni(d, 'Tedarikçi')).toBe('ORN- Tedarikçi A');
+    expect(kutuMetni(d, 'Teklifi isteyen')).toBe('ORN KişiSatın Alma');
+    d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19');
+    expect(kutuMetni(d, 'Teklifi isteyen')).toBe('ORN- AtölyeORN- adres');
+  });
+
   it('yer tutucular dolar; değeri olmayan alanın satırı basılmaz; tanınmayan yer tutucu kalır', () => {
     expect(istekMetniDoldur('Sayın {YETKILI},\nİhtiyaç {IHTIYAC}.\nNot {BILINMEYEN}', { YETKILI: 'ORN- Yetkili', IHTIYAC: '' })).toBe('Sayın ORN- Yetkili,\nNot {BILINMEYEN}');
   });

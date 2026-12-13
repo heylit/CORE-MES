@@ -74,7 +74,7 @@ const doldur = '<td class="ekf-doldur"></td>';
  * Formun kağıdı (4418 D5, eski form düzeni): üst bant, künye, Tedarikçi ve Teklifi isteyen kutuları, giriş, kalem tablosu (tedarikçinin
  * dolduracağı sütunlar boş), Teklif koşulları ve Genel şartlar, kapanış, Tedarikçi notu ve onayı, imzalar, alt bilgi. Fiyat yoktur.
  */
-export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonTarih: string, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, firma: string, bugun: string, logo: string | null = null, alternatif: AlternatifYazimi = VARSAYILAN_ALTERNATIF_YAZIMI): string {
+export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonTarih: string, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, firma: string, bugun: string, logo: string | null = null, alternatif: AlternatifYazimi = VARSAYILAN_ALTERNATIF_YAZIMI, isteyen: { ad: string; eposta: string } | null = null): string {
   const d = istekDegerleri(r, s, sonTarih, kurum.unvan || firma);
   const giris = istekMetniDoldur(icerik.giris, d), kapanis = istekMetniDoldur(icerik.kapanis, d), alt = istekMetniDoldur(icerik.alt, d);
   const bant = teklifTalebiAyari(icerik);
@@ -95,7 +95,8 @@ export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonT
   return `<div class="doc doc-istek doc-ekf">
     ${ustBant(icerik.baslik, bant, logo)}
     ${kunye([["Teklif talep no", r.rfqNo || r.no], ["Tarih", fmtDate(bugun)], ["Son teklif tarihi", sonTarih ? fmtDate(sonTarih) : ""]])}
-    <div class="ekf-iki">${kutu("Tedarikçi", s ? satirlar(s.name, [s.contact ? `Yetkili: ${s.contact}` : "", s.email ? `E-posta: ${s.email}` : ""]) : "")}${kutu("Teklifi isteyen", satirlar(kurum.unvan || firma, antet))}</div>
+    <div class="ekf-iki">${kutu("Tedarikçi", s ? satirlar(s.name, [s.cariKodu ? `Cari kodu: ${s.cariKodu}` : "", s.email ? `E-posta: ${s.email}` : ""]) : "")}${kutu("Teklifi isteyen", isteyen?.ad
+      ? satirlar(isteyen.ad, ["Satın Alma", isteyen.eposta ? `E-posta: ${isteyen.eposta}` : ""]) : satirlar(kurum.unvan || firma, antet))}</div>
     ${giris ? `<p class="ekf-giris">${metin(giris)}</p>` : ""}
     <table class="ekf-kalem"><colgroup><col class="ekf-k-no"><col class="ekf-k-tanim"><col class="ekf-k-mik"><col class="ekf-k-bir"><col class="ekf-k-tes"><col class="ekf-k-dol"><col class="ekf-k-kdv"><col class="ekf-k-dol"><col class="ekf-k-dol"></colgroup>
       <thead><tr><th class="r">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="c">İstenen teslim tarihi</th><th class="ekf-doldur">Birim fiyat</th><th class="ekf-doldur">KDV %</th><th class="ekf-doldur">Teklif edilen termin</th><th class="ekf-doldur">Tutar</th></tr></thead>

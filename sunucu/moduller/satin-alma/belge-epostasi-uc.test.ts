@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -145,6 +145,17 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     process.env = eskiOrtam;
     await app?.close();
     await ortam?.kaldir();
+  });
+
+  test('4441 a madde 4: açılış ekrandaki kâğıt için oturumdaki kişinin iş adresini ve firmanın cari kodunu (Logo cari kodu, yoksa firma kodu) verir', async () => {
+    await ortam!.sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'ORN-CARI-A' WHERE id = $1", [firmaA]);
+    const a = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
+    assert.equal(a.kullanici.eposta, 'satinalma@ornek.local');
+    assert.equal(a.tedarikciler.find((x) => x.firmaId === firmaA)?.cariKodu, 'ORN-CARI-A');
+    await ortam!.sahip.sorgu('UPDATE musteri_tedarikci_firma SET logo_cari_kodu = NULL WHERE id = $1', [firmaA]);
+    const kod = (await ortam!.sahip.tek<{ kod: string | null }>('SELECT kod FROM musteri_tedarikci_firma WHERE id = $1', [firmaA]))!.kod;
+    const b = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
+    assert.equal(b.tedarikciler.find((x) => x.firmaId === firmaA)?.cariKodu, kod || null);
   });
 
   test('T4, T9: özellik kapalıyken pencere nedeni gösterir, gönder 409; talep eden (kalite) üç uçta 403, oturumsuz 401', async () => {

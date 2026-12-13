@@ -96,6 +96,8 @@ export interface Supplier {
   email: string;
   city: string;
   taxNo: string;
+  /** Formlardaki "Cari kodu" (4441 a madde 4); sunucudan gelir, yazılmaz. */
+  cariKodu?: string;
   status: SupplierStatus;
   /** Kalite Merkezi'nin onay durumu (236 a); sunucudan gelir, yazılmaz. Kaydı yoksa null. */
   kaliteDurumu?: string | null;

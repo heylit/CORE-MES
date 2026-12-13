@@ -42,7 +42,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
-import { bildirimGonder, bildirimKapat, kalanGun, type KademeKaydi } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kalanGun, kisiIsEpostalari, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { resmiTatilGunleri } from '../ik/disari.ts';
 import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
@@ -315,7 +315,7 @@ async function tedarikcileriKur(db: Db, firmaId: number | null = null): Promise<
     const f = firmalar.get(t.firmaId);
     return {
       firmaId: t.firmaId, ad: f?.ad ?? '', vergiNo: f?.vergiNo ?? null, yetkili: null, telefon: f?.telefon ?? null,
-      eposta: f?.ePosta ?? null, sehir: f?.il ?? null, firmaAktif: f?.aktif ?? false, firmaSurum: f?.surum ?? null, durum: t.durum, kaliteDurumu: kalite.get(t.firmaId) ?? null, puan: t.puan, notlar: t.notlar,
+      eposta: f?.ePosta ?? null, sehir: f?.il ?? null, cariKodu: f?.logoCariKodu || f?.kod || null, firmaAktif: f?.aktif ?? false, firmaSurum: f?.surum ?? null, durum: t.durum, kaliteDurumu: kalite.get(t.firmaId) ?? null, puan: t.puan, notlar: t.notlar,
       kategoriler: kategoriler.filter((k) => k.firmaId === t.firmaId).map((k) => k.kategori),
       degerlendirmeler: degerlendirmeler.filter((d) => d.firmaId === t.firmaId).map(({ firmaId: _f, ...d }) => ({ ...d, kisiAdi: ad(kisiler, d.kisiId) })),
       surum: t.surum, olusturma: t.olusturma,
@@ -346,7 +346,7 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
   const { talepler, birlesenler } = await birlesmeyleKur(db, await s.talepSatirlariOku(db, tam ? null : k.id));
   const tedarikciler = tam ? await tedarikcileriKur(db) : [];
   return {
-    kullanici: { id: k.id, ad: k.ad },
+    kullanici: { id: k.id, ad: k.ad, eposta: (await kisiIsEpostalari(db, [k.id])).get(k.id) ?? null },
     talepler: tam ? talepler.map((t) => gorunen(k, t)) : talepler.map((t) => kaynakGorunumu(t, k.id, birlesenler)),
     tedarikciler,
     firmaKartlari: tam ? await firmaKartlari(db, new Set(tedarikciler.map((x) => x.firmaId))) : [],
