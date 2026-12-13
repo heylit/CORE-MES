@@ -65,13 +65,19 @@ export function IsKutusuSayfasi() {
 }
 
 // 4414: Talepler herkesin tek sayfasıdır (TaleplerimSayfasi, tek tablo). Satın almanın teklif, karar ve sipariş işi (merkezin talep ayrıntısı)
-// adresle açılır (`?talep=<id>[&bolum=...]`: RFQ ve sipariş no bağlantısı, Bugün, Ctrl K, bildirim); ayrıntıdan dönünce adres temizlenir, tablo gelir.
+// bölümlü adresle açılır (`?talep=<id>&bolum=...`: RFQ ve sipariş no bağlantısı, iş tuşu, bildirim); ayrıntıdan dönünce adres temizlenir, tablo gelir.
+// 4417: bölümsüz `?talep=<id>` (arama, bağlantılar) talebin sayfasını açar. Merkez açıldıktan sonra kendi adresini bölümsüz yazar; adreste
+// talep kaldıkça merkez açık kalır (merkezde), yoksa ilk yazışta talebin sayfasına düşerdi.
 export function TaleplerSayfasi() {
   const { data: kullanici } = useOturum();
   const [adres] = useSearchParams();
+  const [merkezde, merkezdeYaz] = useState(false);
+  const satinAlma = kullanici?.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i)) === true;
+  const acilis = acilisOku(adres);
+  const merkez = satinAlma && acilis !== null && (acilis.bolum !== null || merkezde);
+  if (merkez !== merkezde) merkezdeYaz(merkez);
   if (!kullanici) return null;
-  const satinAlma = kullanici.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i));
-  if (satinAlma && acilisOku(adres) !== null) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
+  if (merkez) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
   return <TaleplerimSayfasi />;
 }
 // 3906 b: menüden kalkan sayfalar ana sayfanın ikinci sekmesidir; seçili sekme adreste "bolum" ile durur (geri tuşu, paylaşılan

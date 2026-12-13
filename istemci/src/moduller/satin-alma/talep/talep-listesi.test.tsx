@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { OnTalep, Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
@@ -12,10 +12,16 @@ import type * as Bagla from '../merkez/bagla.ts';
 import { OnTalepKarti } from '../OnTalepKarti.tsx';
 import { hizliIsler } from '../hizli-isler.ts';
 
-// 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır.
+// 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır. 4417: gerçek merkez açılınca talep adresini
+// bölümsüz yazar (bagla.ts hedefAdres); merkezYazar verilince sahte merkez de aynısını yapar.
+const merkez = vi.hoisted(() => ({ yazar: null as string | null }));
 vi.mock('../merkez/bagla.ts', async (asil) => ({
   ...(await asil<typeof Bagla>()),
-  merkeziBagla: (kok: HTMLElement) => { kok.innerHTML = '<p>Satın alma merkezi</p>'; return () => undefined; },
+  merkeziBagla: (kok: HTMLElement, secenek: Bagla.BaglamaSecenegi) => {
+    kok.innerHTML = '<p>Satın alma merkezi</p>';
+    if (merkez.yazar !== null) secenek.git(`/satin-alma/talepler?talep=${merkez.yazar}`, true);
+    return () => undefined;
+  },
   merkezAdresi: () => undefined,
 }));
 
@@ -69,7 +75,7 @@ const talebiAc = async (no: string) => {
 };
 const bolum = (ad: RegExp) => fireEvent.click(screen.getByRole('tab', { name: ad }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; merkez.yazar = null; });
 
 describe('4414 Talepler tek sayfa: liste', () => {
   it('T3b: liste isteği herkesin talebini ister (kapsam=hepsi); "Benim" çipi yalnız kişinin talebini gösterir', async () => {
@@ -297,7 +303,7 @@ describe('4414 adresler', () => {
     await tekTablo();
   });
 
-  it('T24: satın alma okuyucuda ?talep= adresi merkezin ayrıntısını açar; talep eden aynı adreste talebin sayfasını görür; adressiz tek tablo', async () => {
+  it('T24, 4417 T6: satın alma okuyucuda bölümlü ?talep= merkezin ayrıntısını, bölümsüz ?talep= talebin sayfasını açar; talep eden ikisinde de talebin sayfasını görür', async () => {
     liste = [talep(1)];
     sunucuKur();
     const adres = `/satin-alma/talepler?talep=${liste[0]!.id}&bolum=quotes`;
@@ -312,5 +318,104 @@ describe('4414 adresler', () => {
     sar(<TaleplerSayfasi />, SATIN_ALMA);
     expect(await screen.findByRole('table', { name: 'Talepler' })).toBeTruthy();
     expect(screen.queryByText('Satın alma merkezi')).toBeNull();
+    cleanup();
+    sar(<TaleplerSayfasi />, SATIN_ALMA, `/satin-alma/talepler?talep=${liste[0]!.id}`);
+    expect(await screen.findByText('ST-2026-001 · Deneme talep 1')).toBeTruthy();
+    expect(screen.queryByText('Satın alma merkezi')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Teklif al' })).toBeTruthy();
+    cleanup();
+    sar(<TaleplerSayfasi />, TALEP_ACAN, `/satin-alma/talepler?talep=${liste[0]!.id}`);
+    expect(await screen.findByText('ST-2026-001 · Deneme talep 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teklif al' })).toBeNull();
+  });
+});
+
+describe('4417 iş tuşları', () => {
+  const YAZAN = ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.yaz'];
+  const ONAYCI = ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.onayla'];
+  const OKUYAN = ['sayfa.satin-alma', 'satin-alma.oku'];
+  // Talep 1 taslak, 2 onayda (karar onaysız), 3 onayda (karar onaylı), 4 siparişte.
+  const dortTalep = () => [talep(1), talep(2, { durum: 'onayda', kararOnayli: false }), talep(3, { durum: 'onayda', kararOnayli: true }), talep(4, { durum: 'siparis_verildi' })];
+  function Konum() {
+    const k = useLocation();
+    return <output aria-label="Konum">{`${k.pathname}${k.search}`}</output>;
+  }
+  const sayfa = (islemler: readonly string[]) => sar(
+    <Routes><Route path="/satin-alma/talepler" element={<TaleplerimSayfasi />} /><Route path="*" element={null} /></Routes>, islemler,
+  );
+  const sarKonumlu = (islemler: readonly string[]) => sar(<><Konum />{
+    <Routes><Route path="/satin-alma/talepler" element={<TaleplerSayfasi />} /><Route path="*" element={<p>Başka sayfa</p>} /></Routes>
+  }</>, islemler);
+  const tuslar = async () => {
+    const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
+    return Object.fromEntries([1, 2, 3, 4].map((n) => {
+      const no = `ST-2026-00${String(n)}`;
+      const hucre = tablo.getByText(no).closest('tr')!;
+      return [no, [...hucre.querySelectorAll('.sa-tl-on-dugme')].map((b) => b.textContent?.trim())];
+    }));
+  };
+
+  it('T4: satın almacının tuşu Talep hücresinde; taslakta Teklif al, onaylı kararda Siparişe çevir, onaysız onayda ve siparişte yok', async () => {
+    liste = dortTalep();
+    sunucuKur();
+    sayfa(YAZAN);
+    durumSec(/^Hepsi/);
+    expect(await tuslar()).toEqual({ 'ST-2026-001': ['Teklif al'], 'ST-2026-002': [], 'ST-2026-003': ['Siparişe çevir'], 'ST-2026-004': [] });
+    expect([...document.querySelectorAll('.sa-tl-on-dugme')].map((b) => b.closest('td')?.getAttribute('data-sutun'))).toEqual(['talep', 'talep']);
+  });
+
+  it('T4: tuşa basmak talebin sayfasını açmaz, hedef adrese gider (merkezin adımı)', async () => {
+    liste = dortTalep();
+    sunucuKur();
+    sarKonumlu(YAZAN);
+    durumSec(/^Hepsi/);
+    const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
+    fireEvent.click(within(tablo.getByText('ST-2026-003').closest('tr')!).getByRole('button', { name: /Siparişe çevir/ }));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/talepler?talep=${liste[2]!.id}&bolum=order`));
+    expect(await screen.findByText('Satın alma merkezi')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'ST-2026-003 adımları' })).toBeNull();
+  });
+
+  it('T6: merkez açılınca adresini bölümsüz yazsa da merkez açık kalır, talebin sayfasına düşmez', async () => {
+    liste = dortTalep();
+    merkez.yazar = liste[0]!.id;
+    sunucuKur();
+    sarKonumlu(YAZAN);
+    fireEvent.click(within((await screen.findByRole('table', { name: 'Talepler' })).querySelector('tbody')!).getByRole('button', { name: /Teklif al/ }));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/talepler?talep=${liste[0]!.id}`));
+    expect(screen.getByText('Satın alma merkezi')).toBeTruthy();
+    expect(screen.queryByText('ST-2026-001 · Deneme talep 1')).toBeNull();
+  });
+
+  it('T4: onaycı yalnız onaysız onayda Teklifi onayla görür, Onaylar\'daki talebe gider; talep eden ve yalnız okuyan hiç tuş görmez', async () => {
+    liste = dortTalep();
+    sunucuKur();
+    sarKonumlu(ONAYCI);
+    durumSec(/^Hepsi/);
+    expect(await tuslar()).toEqual({ 'ST-2026-001': [], 'ST-2026-002': ['Teklifi onayla'], 'ST-2026-003': [], 'ST-2026-004': [] });
+    fireEvent.click(screen.getByRole('button', { name: /Teklifi onayla/ }));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/onaylar?talep=${liste[1]!.id}`));
+    expect(screen.getByText('Başka sayfa')).toBeTruthy();
+    for (const islemler of [OKUYAN, TALEP_ACAN]) {
+      cleanup();
+      sayfa(islemler);
+      durumSec(/^Hepsi/);
+      expect(Object.values(await tuslar()).flat()).toEqual([]);
+    }
+  });
+
+  it('T5: talebin sayfasında adımın tuşu birincildir; kendi taslak talebinde Düzenle ikinci sırada; başkasının talebinde yalnız iş tuşu', async () => {
+    liste = [talep(1, { benim: true, duzenlenebilir: true }), talep(3, { durum: 'onayda', kararOnayli: true, benim: false })];
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-001');
+    const birincil = screen.getByRole('button', { name: 'Teklif al' });
+    expect(birincil.closest('.tc-sbaslik')).toBeTruthy();
+    expect(within(document.querySelector('.sa-ts-eylem')!).getByRole('button', { name: /Düzenle/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Taleplere dön/ }));
+    await talebiAc('ST-2026-003');
+    expect(screen.getByRole('button', { name: 'Siparişe çevir' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
+    expect(document.querySelector('.sa-ts-eylem')).toBeNull();
   });
 });
