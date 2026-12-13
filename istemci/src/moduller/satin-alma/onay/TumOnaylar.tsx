@@ -99,7 +99,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
       hucre: (s) => (s.k.kalem
         ? <span className="sa-onay-kisi">{s.k.kalem.name}<span className="sa-onay-vekaleten">{[miktar(s.k.kalem), s.k.kalem.spec].filter(Boolean).join(' · ')}</span></span>
         : s.baslik) },
-    { anahtar: 'firma', baslik: 'Seçilen firma', kartta: true, suzgecMetni: (s) => s.k.tedarikci, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
+    { anahtar: 'firma', baslik: 'Seçilen firma', kartta: true, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
     // Onay talebin bütünüdür: düğmeler yalnız onayın ilk kalem satırında; öteki satırlar tıklanınca onayın içi açılır.
     { anahtar: 'islem', baslik: 'İşlem', csv: false, suzgecsiz: true, kartta: true, kartTamSatir: true,
       hucre: (s) => (ilkMi(s) && satirKarariVerilir(s) ? (
@@ -108,7 +108,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
           <Dugme tur="tehlike" onClick={() => { kararAc(s, 'ret'); }} aria-label={`Reddet: ${s.talepNo}`}>Reddet</Dugme>
         </span>
       ) : <span />) },
-    { anahtar: 'kars', baslik: 'Karşılaştırma', kartta: true, csv: (s) => karsMetni(s.k), suzgecMetni: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
+    { anahtar: 'kars', baslik: 'Karşılaştırma', kartta: true, csv: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
     { anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.k.tutar === null ? null : String(Math.round(s.k.tutar))), hucre: (s) => (s.k.tutar === null ? null : (
         <span className="sa-onay-tutar">{tl(s.k.tutar)}{s.k.birimTL !== null && <span className="sa-onay-birim">{tl2(s.k.birimTL)} / {s.k.kalem?.unit || 'birim'}</span>}</span>
       )) },

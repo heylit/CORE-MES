@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { setOnaylayabilir } from '../merkez/roles.ts';
 import { S, bump } from '../merkez/store.ts';
 import { rotalar } from '../rotalar.tsx';
-import { TumOnaylar } from './TumOnaylar.tsx';
+import { TumOnaylar, karsMetni } from './TumOnaylar.tsx';
 
 const satirKarari = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('./satir-karari.ts', async (asil) => ({ ...(await asil<object>()), satirKarari }));
@@ -236,6 +236,57 @@ describe('4421, 4436: Onaylar tablosu', () => {
       ['RFQ-ORN-1', 'Deneme İsteyen', 'Deneme ikinci kalem', '4 kg', 'Deneme Tedarikçi'],
     ]);
     expect(e.map((v) => v[sutun('Karşılaştırma')])).toEqual(['En ucuz; sonraki teklif +%20', 'Daha ucuzu var: Deneme İkinci Tedarikçi %67 ucuz']);
+  });
+
+  it('4454 T1: üç teklifli kalemde karşılaştırma öteki en ucuzu yazar (seçilen en ucuzsa en yakın sonrakini)', () => {
+    ikiKalemli(false);
+    cleanup();
+    const ucuncu: Quote = { ...teklif, id: 'q3', supplierId: 'f3', supplierName: 'f3', prices: { k1: 15, k2: 4 } };
+    S.requests.e = { ...S.requests.e!, quotes: [...S.requests.e!.quotes, ucuncu] };
+    S.suppliers = { ...S.suppliers, f3: { id: 'f3', name: 'Deneme Üçüncü Tedarikçi' } as Supplier };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki teklif +%20');
+    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Daha ucuzu varDeneme İkinci Tedarikçi %67 ucuz');
+  });
+
+  it('4454: kalemsiz onay tablodan düşmez, tek satırdır ve Onayla taşır', () => {
+    cleanup();
+    S.requests.g = { ...talep('g', 'approval', []), items: [] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    const tr = satir('k:g');
+    expect(tr).toBeDefined();
+    expect(screen.getAllByRole('row').filter((r) => r.getAttribute('data-satir')?.startsWith('k:g'))).toHaveLength(1);
+    expect(within(tr!).getByRole('button', { name: 'Onayla: T-g' })).toBeTruthy();
+  });
+
+  it('4454: Tutar sıralaması onayın toplamına göredir; aynı onayın kalemleri bitişik kalır', () => {
+    ikiKalemli(false);
+    cleanup();
+    const f = talep('f', 'approval', []);
+    S.requests.f = { ...f, quotes: [{ ...teklif, prices: { k1: 5, k2: 15 } }],
+      items: [...f.items, { id: 'k2', materialId: null, name: 'Deneme ikinci kalem', spec: '', qty: 4, unit: 'kg' }] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Tutar (KDV hariç) sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    // e: 100 + 20 = 120 TL, f: 50 + 60 = 110 TL; kalem tutarıyla sıralansa satırlar karışırdı (20, 50, 60, 100).
+    const sira = screen.getAllByRole('row').map((r) => r.getAttribute('data-satir')).filter((a) => /^k:[ef]:/.test(a ?? ''));
+    expect(sira).toEqual(['k:f:k1', 'k:f:k2', 'k:e:k1', 'k:e:k2']);
+  });
+
+  it('4454: Karşılaştırma sütunu süzülür; "Daha ucuzu var" yalnız o kalemi bırakır', () => {
+    ikiKalemli(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Karşılaştırma sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Karşılaştırma süzgeci' }), { target: { value: 'Daha ucuzu' } });
+    expect(screen.getAllByRole('row').map((r) => r.getAttribute('data-satir')).filter(Boolean)).toEqual(['k:e:k2']);
+  });
+
+  it('4454: eşit tutarda seçilen en ucuz sayılır', () => {
+    const k = { kalem: null, tedarikci: 'A', birimTL: 10, tutar: 100, diger: { ad: 'B', tutar: 100 } };
+    expect(karsMetni(k)).toBe('En ucuz; sonraki teklif +%0');
+    expect(karsMetni({ ...k, diger: { ad: 'B', tutar: 99 } })).toBe('Daha ucuzu var: B %1 ucuz');
   });
 
   it('4436: onay işlemi olmayana düğme çizilmez', () => {
