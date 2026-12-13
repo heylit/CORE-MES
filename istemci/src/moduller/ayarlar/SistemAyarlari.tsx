@@ -15,6 +15,7 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { gorulenDeger } from './gorulen.ts';
 import { BaglantiHazirligi } from './BaglantiHazirligi.tsx';
+import { PostaHesaplari } from './BelgeEpostasi.tsx';
 import { EpostaAyarlari } from './EpostaAyarlari.tsx';
 import { GORUNUM_ANAHTARLARI, GorunumAyarlari } from './GorunumAyarlari.tsx';
 import { Guncelleme } from './Guncelleme.tsx';
@@ -519,10 +520,13 @@ export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readon
         {gecerli === 'formlar' && <Formlar ekranlar={formEkranlari} />}
         {gecerli === 'baglanti' && <Baglantilar ekranlar={baglantiEkranlari} hazirlikGorur={islemler.includes('saglik.ayrinti-oku')} />}
         {gecerli === 'eposta' && (
-          <p className="tc-ayar-aciklama">
-            E-posta ayarları Bildirim Merkezi&apos;ne taşındı: <Link to="/bildirim-merkezi/yonetim?sekme=eposta">Bildirim Merkezi &gt; Bildirim ayarları &gt; E-posta</Link>.
-            Kademeli uyarı da aynı menüdedir.
-          </p>
+          <>
+            <p className="tc-ayar-aciklama">
+              E-posta ayarları Bildirim Merkezi&apos;ne taşındı: <Link to="/bildirim-merkezi/yonetim?sekme=eposta">Bildirim Merkezi &gt; Bildirim ayarları &gt; E-posta</Link>.
+              Kademeli uyarı da aynı menüdedir. Kişilerin belge e-postası hesapları aşağıda da girilir.
+            </p>
+            <PostaHesaplari />
+          </>
         )}
         {gecerli === 'moduller' && <ModulSekmeleri ekranlar={moduller} />}
         {gecerli === 'guncelleme' && <Guncelleme />}

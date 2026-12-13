@@ -186,3 +186,5 @@
 .tc-belge-ek { display: flex; gap: var(--b-2); align-items: center; justify-content: space-between; }
 .tc-eposta-hesap { display: grid; gap: var(--b-1); justify-items: start; }
 .tc-eposta-hesap small { color: var(--muted); }
+.tc-eposta-adres-yok { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-eposta-adres-yok a { text-decoration: underline; }
