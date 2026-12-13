@@ -46,8 +46,9 @@ const YOLLAR: Partial<Record<Page, string>> = {
   requests: "/satin-alma/talepler", orders: "/satin-alma/siparisler", materials: "/satin-alma/malzemeler", material: "/satin-alma/malzemeler",
   suppliers: "/satin-alma/tedarikciler", supplier: "/satin-alma/tedarikciler", reports: "/satin-alma/raporlar", settings: "/ayarlar",
 };
-// Talep edenin ekranı şimdilik menüde yok (kullanıcı kararı); rol yine prototipte durur, iş kutusu yoluna düşer.
-const ANA_YOL: Record<Role, string> = { buyer: "/satin-alma", requester: "/satin-alma", approver: "/satin-alma/onaylar" };
+// Talep edenin ekranı şimdilik menüde yok (kullanıcı kararı); rol yine prototipte durur. 4417: "Bugün" kalktı; satın almacının ve talep
+// edenin ana adımı Talepler'dir.
+const ANA_YOL: Record<Role, string> = { buyer: "/satin-alma/talepler", requester: "/satin-alma/talepler", approver: "/satin-alma/onaylar" };
 export const sayfaYolu = (sayfa: Page, rol: Role): string | null => (sayfa === "dash" ? ANA_YOL[rol] : YOLLAR[sayfa] ?? null);
 
 // Talep ayrıntısı geldiği madde yolunda ?talep= ile durur (2412): tarayıcının geri tuşu ayrıntıdan listeye döner, ileri tuşu yeniden açar.

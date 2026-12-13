@@ -1,40 +1,11 @@
 import { Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { awardOrders, orderDue, supName, type OrderInfo } from '../merkez/calc.ts';
-import type { IsSatiri } from '../merkez/is-tablosu.ts';
-import { teslimatOf } from '../merkez/is-tablosu.ts';
+import { awardOrders, orderDue } from '../merkez/calc.ts';
 import { S } from '../merkez/store.ts';
-import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
+import type { RequestItem } from '../merkez/tipler.ts';
 import { fiyatKilitli, fmtDate, isNum, money, nfx } from '../merkez/util.ts';
-import { IsRozeti } from './IsTablosu.tsx';
 
-// 3798 (Öneri A): Talepler ve Siparişler satırı açılınca altında kalemleri. Bugün sayfasındaki kalem bilgisi talebin altında
-// toplanır; satır seçimi (talebi açmak) değişmez.
+// 3798 (Öneri A): Siparişler satırı açılınca altında kalemleri; satır seçimi (talebi açmak) değişmez.
 const miktarYaz = (qty: number | null | undefined, birim: string | undefined) => (isNum(qty) ? `${nfx.format(qty)} ${birim ?? ''}`.trim() : '–');
-
-interface TalepKalemi { it: RequestItem; siparis: OrderInfo | undefined }
-
-export function TalepKalemleri({ r, is }: { r: PurchaseRequest; is: IsSatiri | undefined }) {
-  const siparisler = awardOrders(r);
-  const verildi = r.status === 'ordered' || r.status === 'received';
-  const satirlar: TalepKalemi[] = (r.items ?? []).map((it) => ({ it, siparis: siparisler.find((o) => o.items.some((x) => x.id === it.id)) }));
-  const teslimat = teslimatOf(r);
-  const sutunlar: Sutun<TalepKalemi>[] = [
-    {
-      anahtar: 'kalem', baslik: 'Malzeme', kartTamSatir: true, csv: (x) => x.it.name,
-      hucre: (x) => <span className="sa-ekran-govde"><span>{x.it.name}</span>{x.it.spec.trim() && <small>{x.it.spec}</small>}</span>,
-    },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (x) => miktarYaz(x.it.qty, x.it.unit) },
-    { anahtar: 'istenen', baslik: 'İstenen termin', kirilmaz: true, bossaGizle: true, hucre: (x) => { const d = x.it.istenenTermin ?? r.needDate; return d ? fmtDate(d) : null; } },
-    { anahtar: 'tedarikci', baslik: 'Tedarikçi', bossaGizle: true, hucre: (x) => (x.siparis ? supName(x.siparis.q) : null) },
-    { anahtar: 'teslim', baslik: verildi ? 'Sipariş termini' : 'Beklenen teslim', kirilmaz: true, bossaGizle: true, hucre: (x) => { const d = x.siparis && verildi ? orderDue(x.siparis) : teslimat.tarih; return d ? fmtDate(d) : null; } },
-  ];
-  return (
-    <div className="sa-ekran-ayrinti">
-      {is && <p className="sa-ekran-ayrinti-ust"><span>Sıradaki iş</span> <IsRozeti tur={is.tur} /></p>}
-      <Tablo etiket={`${r.no} kalemleri`} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.it.id} bosMesaj="Kalem yok." />
-    </div>
-  );
-}
 
 interface SiparisKalemi { it: RequestItem; qty: number | null; birim: string; fiyat: number | null; gelen: number | null; termin: string }
 

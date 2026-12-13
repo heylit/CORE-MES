@@ -3,7 +3,8 @@ import type { Talebim, TalepCizimleriCevabi, TaleplerimCevabi, TalepSureci } fro
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4417 T9: Talepler'de talebin o anki adımının tuşu Talep hücresinin altında, talebin sayfasında birincil düğmededir. Tuş yalnız hedefe
-// gider (yazma yok); 360, 768 ve 1280'de ve %130 yazıyla satır taşmaz. Talepler ağ katmanında uydurmadır (page.route, ORN- veri).
+// gider (yazma yok); 360, 768 ve 1280'de ve %130 yazıyla satır taşmaz. "Bugün" yoktur; kök Talepler'e düşer. Talepler ağ katmanında
+// uydurmadır (page.route, ORN- veri).
 const kalem = (ad: string): Talebim['kalemler'][number] => ({ ad, miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null });
 const talep = (n: number, durum: Talebim['durum'], ek: Partial<Talebim> = {}): Talebim => ({
   id: `00000000-0000-4000-8000-${String(4417_000 + n).padStart(12, '0')}`, no: `ORN-ST-2026-${String(n).padStart(3, '0')}`, baslik: `ORN-Deneme talep ${n} uzun başlıklı kalem grubu`,
@@ -18,7 +19,7 @@ const TALEPLER: Talebim[] = [
 ];
 const surec = (t: Talebim): TalepSureci => ({ talepId: t.id, satinAlmaGorur: true, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] });
 
-async function talepler(page: Page, git: (yol: string) => Promise<void>) {
+async function talepler(page: Page, git: (yol: string) => Promise<void>, yol = '/satin-alma/talepler') {
   await page.route('**/api/satin-alma-taleplerim?*', (r) => r.fulfill({ json: { talepler: TALEPLER, toplam: TALEPLER.length } satisfies TaleplerimCevabi }));
   await page.route('**/api/satin-alma-taleplerim/*/surec', (r) => {
     const id = new URL(r.request().url()).pathname.split('/').at(-2);
@@ -26,7 +27,7 @@ async function talepler(page: Page, git: (yol: string) => Promise<void>) {
   });
   await page.route('**/api/satin-alma-on-talepleri', (r) => r.fulfill({ json: { onTalepler: [], yoksayilanlar: [] } }));
   await page.route('**/api/satin-alma-talepleri/*/cizimler', (r) => r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } satisfies TalepCizimleriCevabi }));
-  await git('/satin-alma/talepler');
+  await git(yol);
   await expect(page.getByRole('table', { name: 'Talepler' }).getByText('ORN-ST-2026-001').first()).toBeVisible({ timeout: 20_000 });
 }
 const satir = (page: Page, no: string) => page.getByRole('table', { name: 'Talepler' }).locator('tr', { hasText: no });
@@ -69,6 +70,21 @@ test.describe('satın almacı (yaz, onay yok)', () => {
     const birincil = page.locator('.tc-sbaslik').getByRole('button', { name: 'Siparişe çevir' });
     await expect(birincil).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
+test.describe('Bugün kalktı (D3)', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+
+  test('satın almacı Satın Alma köküyle Talepler\'e düşer; ikinci menüde Bugün yok; merkez açılmaz', async ({ page, ac, ag }) => {
+    await talepler(page, ac, '/satin-alma');
+    await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
+    const ikinci = page.getByRole('navigation', { name: 'Satın Alma Merkezi menüsü' });
+    await expect(ikinci.locator('[data-anahtar="talepler"]')).toHaveAttribute('aria-current', 'page');
+    await expect(ikinci.locator('[data-anahtar="is-kutusu"]')).toHaveCount(0);
+    await expect(ikinci.getByRole('link', { name: /^Bugün/ })).toHaveCount(0);
+    await expect(page.locator('.sa-kok')).toHaveCount(0);
     expect(ag.yazmalar).toEqual([]);
   });
 });

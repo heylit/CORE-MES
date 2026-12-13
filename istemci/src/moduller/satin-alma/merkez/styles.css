@@ -32,7 +32,6 @@
 /* kabuk */
 .sa-kok .app{ display:grid; grid-template-columns:232px minmax(0,1fr); min-height:100vh; }
 /* İş kutusunda merkezin altında ön talepler kartı durur; ekran boyu yükseklik kartı ekranın dışına itiyordu (2400). */
-.sa-is-kutusu .sa-kok .app{ min-height:0; }
 .sa-kok .nav{ position:sticky; top:env(safe-area-inset-top,0px); align-self:start; height:100vh; padding:var(--b-4) var(--b-3); border-right:1px solid var(--sa-line); display:flex; flex-direction:column; gap:var(--pay-ince); background:var(--sa-surface-2); overflow-y:auto; }
 .sa-kok .brand{ display:flex; gap:var(--b-2); align-items:center; padding:var(--pay-ince) var(--b-2) var(--b-4); }
 .sa-kok .brand b{ font-family:var(--sa-cond); font-size:var(--yazi-l); font-weight:700; line-height:1.05; }

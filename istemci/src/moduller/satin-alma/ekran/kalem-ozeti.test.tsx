@@ -1,25 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '../../../ortak/arayuz/index.ts';
-import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
+import type { RequestItem } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import { S, V, bump } from '../merkez/store.ts';
-import { IsTablosu } from './IsTablosu.tsx';
-import { KalemOzeti } from './KalemOzeti.tsx';
+import { S, V } from '../merkez/store.ts';
+import { CizimSayisi, KalemOzeti } from './KalemOzeti.tsx';
 
 const KARTLI: RequestItem = {
   id: 'k1', materialId: null, name: 'ORN- çubuk', spec: 'ORN- tezgah 3 için', qty: 2, unit: 'adet',
   malzeme: { kalite: 'ORN-K1', durum: 'ORN-tavlı', islem: null, olcu: 'Ø50', aciklama: null, ayrinti: [{ ad: 'Sertlik', deger: 'ORN-30 HRC' }] },
 };
 const KARTSIZ: RequestItem = { id: 'k2', materialId: null, name: 'ORN- vida', spec: '', qty: 5, unit: 'adet' };
-function talep(cizimSayisi?: number): PurchaseRequest {
-  return {
-    id: 't1', no: 'ORN-T-1', title: 'ORN talep', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'draft',
-    items: [KARTLI, KARTSIZ], rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...(cizimSayisi ? { cizimSayisi } : {}),
-  };
-}
 beforeEach(() => { S.materials = {}; S.suppliers = {}; S.settings = { ...DEFAULT_SETTINGS }; V.status = 'all'; V.view = 'list'; });
 afterEach(cleanup);
 
@@ -37,19 +29,12 @@ describe('3571 ilk tablo kalem alt satırları', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('tabloda talep numarasının yanında çizim sayısı; çizimsiz talepte yok', () => {
-    S.requests = { t1: talep(2) };
-    bump();
-    render(<MemoryRouter><IsTablosu /></MemoryRouter>);
-    const satirlar = screen.getAllByRole('row').slice(1);
-    expect(satirlar).toHaveLength(2);
-    expect(within(satirlar[0]!).getByText('2 çizim')).toBeTruthy();
-    expect(within(satirlar[0]!).getByTitle('ORN-K1 · Ø50 · ORN-tavlı')).toBeTruthy();
+  // 4417: Bugün'ün iş tablosu kalktı; çizim sayısı Siparişler satırında aynı parçayla çizilir.
+  it('çizim sayısı yalnız çizimli talepte yazılır', () => {
+    render(<CizimSayisi sayi={2} />);
+    expect(screen.getByText('2 çizim')).toBeTruthy();
     cleanup();
-    S.requests = { t1: talep() };
-    bump();
-    render(<MemoryRouter><IsTablosu /></MemoryRouter>);
-    expect(screen.getAllByRole('row').length).toBeGreaterThan(1);
-    expect(screen.queryByText(/^\d+ çizim$/)).toBeNull();
+    const { container } = render(<><CizimSayisi sayi={0} /><CizimSayisi sayi={undefined} /></>);
+    expect(container.textContent).toBe('');
   });
 });

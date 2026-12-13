@@ -19,7 +19,7 @@ function AcikTalepler() {
 }
 function TeslimBekleyen() {
   const o = useOzet();
-  return <SayiKarti baslik="Teslim beklenen sipariş satırı" simge="truck" sayi={o.data?.teslimBekleyenSatir} altMetin="Tamamı teslim alınmamış" yol="/satin-alma" hata={o.isError} />;
+  return <SayiKarti baslik="Teslim beklenen sipariş satırı" simge="truck" sayi={o.data?.teslimBekleyenSatir} altMetin="Tamamı teslim alınmamış" yol="/satin-alma/siparisler" hata={o.isError} />;
 }
 // Depo için aynı sayı mal kabule götürür; depo satın alma sayfasını görmez.
 function MalKabulBekleyen() {
@@ -28,17 +28,18 @@ function MalKabulBekleyen() {
 }
 function AcikSiparisler() {
   const o = useOzet();
-  return <SayiKarti baslik="Açık sipariş" simge="tag" sayi={o.data?.acikSiparis} altMetin="Teslimi tamamlanmamış" yol="/satin-alma" hata={o.isError} />;
+  return <SayiKarti baslik="Açık sipariş" simge="tag" sayi={o.data?.acikSiparis} altMetin="Teslimi tamamlanmamış" yol="/satin-alma/siparisler" hata={o.isError} />;
 }
 
-// Şirket özeti (yönetici): onay bekleyen sayısı iş kutusunda da kart olduğundan burada alt metinde kalır.
+// Şirket özeti (yönetici): onay bekleyen sayısı Onaylar'da da durduğundan burada alt metinde kalır. 4417: sipariş kartları Siparişler'e,
+// talepten başlayan akış Talepler'e gider ("Bugün" kalktı).
 // Sayı kartı yalnız sayı gösterir: tutar tam TL'ye yuvarlanır; kurlardan biri eksikse uç null verir.
 function SirketOzeti() {
   const o = useOzet();
   const d = o.data;
   const sayi = d === undefined ? undefined : d.acikSiparisTutari === null ? null : Math.round(Number(d.acikSiparisTutari));
   const alt = `TL, açık siparişler${d?.onayBekleyen ? ` · ${d.onayBekleyen} talep onay bekliyor` : ''}`;
-  return <SayiKarti baslik="Açık satın alma siparişi tutarı" simge="tag" sayi={sayi} altMetin={alt} yol="/satin-alma" hata={o.isError} />;
+  return <SayiKarti baslik="Açık satın alma siparişi tutarı" simge="tag" sayi={sayi} altMetin={alt} yol="/satin-alma/siparisler" hata={o.isError} />;
 }
 
 // Şirket özeti: tedarik akışı talepten teslime; kişinin göremediği sayı uçta null gelir ve adımda "–" yazar.
@@ -47,7 +48,7 @@ function TedarikAkisi() {
   const d = o.data;
   return (
     <AkisKarti
-      baslik="Tedarik akışı" simge="truck" yol="/satin-alma" hata={o.isError}
+      baslik="Tedarik akışı" simge="truck" yol="/satin-alma/talepler" hata={o.isError}
       adimlar={[
         { etiket: 'Açık talep', sayi: d?.acikTalep, altMetin: 'Sipariş verilmemiş' },
         { etiket: 'Onay bekleyen', sayi: d?.onayBekleyen, dikkat: true },

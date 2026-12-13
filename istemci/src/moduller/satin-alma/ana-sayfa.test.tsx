@@ -35,6 +35,8 @@ describe('Satın alma pano kartları (#489)', () => {
     expect(kart('Açık satın alma talepleri').getAttribute('href')).toBe('/satin-alma/talepler');
     expect(kart('Teslim beklenen sipariş satırı').textContent).toContain('5');
     expect(kart('Açık sipariş').textContent).toContain('3');
+    // 4417 T8: "Bugün" kalktı; sipariş kartları Siparişler'e gider.
+    expect([kart('Teslim beklenen sipariş satırı').getAttribute('href'), kart('Açık sipariş').getAttribute('href')]).toEqual(['/satin-alma/siparisler', '/satin-alma/siparisler']);
     expect(f.mock.calls.map((c) => String((c as unknown as [string])[0]))).toEqual(['/api/satin-alma/ozet']);
   });
 
@@ -67,7 +69,7 @@ describe('Satın alma pano kartları (#489)', () => {
     await screen.findByText((12501).toLocaleString('tr-TR'));
     const k = kart('Açık satın alma siparişi tutarı');
     expect(k.textContent).toContain('3 talep onay bekliyor');
-    expect(k.getAttribute('href')).toBe('/satin-alma');
+    expect(k.getAttribute('href')).toBe('/satin-alma/siparisler');
     cleanup();
     ac({ ...PANO_2425, onayBekleyen: 0, acikTalep: 0, teslimBekleyenSatir: 0, acikSiparis: 1, acikSiparisTutari: null });
     await screen.findByText('Veri yok');
@@ -98,5 +100,7 @@ describe('Satın alma pano kartları (#489)', () => {
     const adimlar = [...document.querySelectorAll('.tc-akis-adim')];
     expect(adimlar.map((a) => a.querySelector('.tc-akis-sayi')?.textContent)).toEqual(['–', '2', '3', '5']);
     expect(adimlar.map((a) => a.hasAttribute('data-dikkat'))).toEqual([false, true, false, false]);
+    // 4417 T8: akış talepten başlar; Talepler'e gider.
+    expect([...document.querySelectorAll('a[href^="/satin-alma"]')].map((a) => a.getAttribute('href'))).toEqual(['/satin-alma/talepler']);
   });
 });

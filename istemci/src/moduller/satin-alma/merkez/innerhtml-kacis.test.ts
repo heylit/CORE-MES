@@ -103,8 +103,9 @@ beforeEach(() => {
 afterEach(() => { ekranKaldir(); S.ready = false; document.body.innerHTML = ''; setRole('buyer'); setOnaylayabilir(false); });
 
 describe('satın alma ekranları kötü niyetli metni etiket olarak ayrıştırmaz (2201a)', () => {
+  // 4417: merkezin Talepler listesi (requests) kalktı; Talepler tek tablosu ortak Tablo ile metni metin olarak yazar.
   const sayfalar: [Page, string | null][] = [
-    ['requests', null], ['materials', null], ['material', MAT], ['suppliers', null], ['supplier', SUP_A], ['reports', null], ['settings', null],
+    ['materials', null], ['material', MAT], ['suppliers', null], ['supplier', SUP_A], ['reports', null], ['settings', null],
   ];
   it.each(sayfalar)('%s sayfası', (page, id) => {
     const ana = ciz(page, id);

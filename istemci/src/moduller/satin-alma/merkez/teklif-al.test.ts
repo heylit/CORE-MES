@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, sekme, talepSatiri } from './test-ekrani.ts';
+import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
 import { acilisOku, merkezAc } from './bagla.ts';
 import { jobs } from './roles.ts';
 import { nextStep } from './views.ts';
@@ -70,12 +70,12 @@ describe('3467 Teklif al ekranı', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(talepSatiri(kok, T1.id)).not.toBeNull());
+    await vi.waitFor(() => expect(talepYuklendi(T1.id)).toBe(true));
 
     // İş kutusunda taslak talebin işi Teklif al adımına götürür.
     expect(jobs().draft?.find((j) => j.r.id === T1.id)?.tab).toBe('rfq');
 
-    talepSatiri(kok, T1.id)!.click();
+    talebiAc(T1.id);
     const bolum = () => kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec');
     // 3696: talep hangi girişten açılırsa açılsın Kalemler adımıyla başlar.
     await vi.waitFor(() => expect(bolum()).toBe('items'));

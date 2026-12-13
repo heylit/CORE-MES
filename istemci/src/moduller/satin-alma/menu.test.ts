@@ -19,16 +19,16 @@ describe('Satın Alma ikinci menüsü', () => {
   const gorunen = (islemler: readonly string[]) =>
     menuMaddeleri(ikinciMenuyuSuz(tanim, islemler) ?? { ...tanim, gruplar: [] }).map((m) => m.anahtar);
 
-  it('her madde yolunun rotası vardır; menü dışındaki rotalar Taleplerim, Logodan alma alt sayfası (4268) ve sekmeye taşınan sayfaların eski adresleri (3906 b)', () => {
+  it('her madde yolunun rotası vardır; menü dışındaki rotalar kök (4417, yönlendirir), Taleplerim, Logodan alma alt sayfası (4268) ve sekmeye taşınan sayfaların eski adresleri (3906 b)', () => {
     const yollar = rotalar.map((r) => r.yol);
     for (const m of maddeler) expect(yollar).toContain(m.yol);
-    expect(yollar.filter((y) => !maddeler.some((m) => m.yol === y))).toEqual(['/satin-alma/talepler/logodan-al', ...Object.keys(ESKI_ADRESLER), '/taleplerim']);
+    expect(yollar.filter((y) => !maddeler.some((m) => m.yol === y))).toEqual(['/satin-alma', '/satin-alma/talepler/logodan-al', ...Object.keys(ESKI_ADRESLER), '/taleplerim']);
     for (const yeni of Object.values(ESKI_ADRESLER)) expect(maddeler.map((m) => m.yol)).toContain(yeni.split('?')[0]);
     expect(SAYFALAR.find((s) => s.yol === '/taleplerim')?.islem).toBe('sayfa.taleplerim');
   });
 
-  it('rol setleri: satın almacı iş kutusunu, müdür onayları görür; finans yalnız okur, planlama fiyat sayfalarını görmez; yalnız talep açan Satın Alma menüsünde yalnız Talepler maddesini görür (4414 T21)', () => {
-    expect(gorunen(ROL_ISLEMLERI['satin_alma']!)).toEqual(['is-kutusu', 'talepler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
+  it('rol setleri: "Bugün" maddesi yok (4417 T7), müdür onayları görür; finans yalnız okur, planlama fiyat sayfalarını görmez; yalnız talep açan Satın Alma menüsünde yalnız Talepler maddesini görür (4414 T21)', () => {
+    expect(gorunen(ROL_ISLEMLERI['satin_alma']!)).toEqual(['talepler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     expect(gorunen(ROL_ISLEMLERI['mudur']!)).toEqual(['talepler', 'siparisler', 'onaylar', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     // 3401-1 a: yalnız okuyan planlama içeriği bütünüyle fiyat olan Raporlar'ı (Analiz sekmesiyle) menüde görmez; Kg fiyatları sekmesi de ona çizilmez.
     expect(gorunen(ROL_ISLEMLERI['planlama_proje']!)).toEqual(['talepler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler']);

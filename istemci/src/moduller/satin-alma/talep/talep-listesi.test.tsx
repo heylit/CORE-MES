@@ -9,7 +9,6 @@ import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 import { TaleplerSayfasi } from '../SatinAlma.tsx';
 import { rotalar } from '../rotalar.tsx';
 import type * as Bagla from '../merkez/bagla.ts';
-import { OnTalepKarti } from '../OnTalepKarti.tsx';
 import { hizliIsler } from '../hizli-isler.ts';
 
 // 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır. 4417: gerçek merkez açılınca talep adresini
@@ -270,18 +269,18 @@ describe('4414 adresler', () => {
     expect(form.getByText('Plan ihtiyacı', { selector: '.sa-talep-kaynak *' })).toBeTruthy();
   });
 
-  it('T19: eski /taleplerim?bolum=on ve ?bolum=liste, hızlı iş ve iş kutusunun Ön talepler kartı tek tabloya düşer; sekme yok', async () => {
+  it('T19, 4417 T7: eski /taleplerim?bolum=on ve ?bolum=liste, hızlı işler ve Satın Alma kökü tek tabloya düşer; sekme yok', async () => {
     liste = [talep(1)];
     sunucuKur();
     const ekran = (yol: string) => rotalar.find((r) => r.yol === yol)!.ekran;
-    const [Eski, Talepler] = [ekran('/taleplerim'), ekran('/satin-alma/talepler')];
+    const [Eski, Talepler, Kok] = [ekran('/taleplerim'), ekran('/satin-alma/talepler'), ekran('/satin-alma')];
     const agac = (giris: string, islemler: readonly string[]) => render(
       <MemoryRouter initialEntries={[giris]}>
         <QueryClientProvider client={istemciKur(islemler)}><BildirimSaglayici>
           <Routes>
             <Route path="/taleplerim" element={<Eski />} />
             <Route path="/satin-alma/talepler" element={<Talepler />} />
-            <Route path="/satin-alma" element={<OnTalepKarti />} />
+            <Route path="/satin-alma" element={<Kok />} />
           </Routes>
         </BildirimSaglayici></QueryClientProvider>
       </MemoryRouter>,
@@ -298,8 +297,9 @@ describe('4414 adresler', () => {
     }
     agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-talep')!.yol, TALEP_ACAN);
     await tekTablo();
+    agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-is-kutusu')!.yol, SATIN_ALMA);
+    await tekTablo();
     agac('/satin-alma', SATIN_ALMA);
-    fireEvent.click(await screen.findByRole('button', { name: 'Ön taleplere git' }));
     await tekTablo();
   });
 

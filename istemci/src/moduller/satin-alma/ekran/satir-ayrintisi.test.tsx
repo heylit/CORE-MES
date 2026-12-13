@@ -9,7 +9,6 @@ import type { PurchaseRequest, Quote } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
 import { Siparisler } from './Siparisler.tsx';
-import { Talepler } from './Talepler.tsx';
 
 // 3798 (Öneri A): Talepler ve Siparişler satırı okla açılır, altında kalemler; Görünüm menüsünde Grupla (varsayılan Yok).
 const teklif = (id: string, supplierId: string, prices: Record<string, number>): Quote => ({
@@ -45,38 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); tabloTercihleriniSifirla(); localStorage.clear(); });
 
-describe('3798 Talepler açılır satır ve gruplama', () => {
-  it('ok kalemleri satırın altında açar; satıra basmak talebi açmaya devam eder (ok basışı talebi açmaz)', () => {
-    sarmala(<Talepler />);
-    fireEvent.click(screen.getByRole('button', { name: 'Aç: ORN-1' }));
-    const kalemler = screen.getByRole('table', { name: 'ORN-1 kalemleri' });
-    expect(within(kalemler).getByText('ORN-PUL-8')).toBeTruthy();
-    expect(within(kalemler).getByText('400 adet')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Kapat: ORN-1' }).getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('sipariş verilmiş talepte kalemin tedarikçisi ve sipariş termini görünür', () => {
-    sarmala(<Talepler />);
-    fireEvent.click(screen.getByRole('button', { name: 'Aç: ORN-2' }));
-    const kalemler = screen.getByRole('table', { name: 'ORN-2 kalemleri' });
-    expect(within(kalemler).getAllByText('ORN Tedarikçi A')).toHaveLength(2);
-    expect(within(kalemler).getByRole('columnheader', { name: 'Sipariş termini' })).toBeTruthy();
-    expect(within(kalemler).getAllByText('30.11.2026')).toHaveLength(2);
-  });
-
-  it('Grupla varsayılanı Sıradaki iş; Üretim emri seçilince grup başlıkları emre göre çizilir', () => {
-    const { container } = sarmala(<Talepler />);
-    const ilk = [...container.querySelectorAll('tr.tc-tablo-grup')].map((x) => x.textContent ?? '');
-    expect(ilk.some((b) => b.startsWith('Teklif bekleniyor'))).toBe(true);
-    expect(ilk.some((b) => b.startsWith('Teslimat bekleniyor'))).toBe(true);
-    expect((screen.getByRole('radio', { name: 'Sıradaki iş' }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: 'Üretim emri' }));
-    const basliklar = [...container.querySelectorAll('tr.tc-tablo-grup')].map((x) => x.textContent ?? '');
-    expect(basliklar.some((b) => b.startsWith('Emir ORN-E1'))).toBe(true);
-    expect(basliklar.some((b) => b.startsWith('Emirsiz'))).toBe(true);
-  });
-});
-
+// 4417: merkezin Talepler listesi kalktı; talebin kalemleri Talepler tek tablosunda talebin sayfasındadır (talep/).
 describe('3798 Siparişler açılır satır ve gruplama', () => {
   it('ok sipariş kalemlerini açar: miktar, satır termini (boşsa siparişin) ve gelen', () => {
     sarmala(<Siparisler />);

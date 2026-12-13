@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, sekme, talepSatiri } from './test-ekrani.ts';
+import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
 import { taslagiBirak } from './karar-matrisi.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
@@ -40,8 +40,8 @@ async function ac(istekler: { yol: string; govde: unknown }[]): Promise<{ kok: H
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-  await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-  talepSatiri(kok, t.id)!.click();
+  await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+  talebiAc(t.id);
   await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
   sekme(kok, 'compare')!.click();
   await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());

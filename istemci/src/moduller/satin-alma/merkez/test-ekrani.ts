@@ -7,6 +7,8 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { MerkezEkrani } from '../ekran/MerkezEkrani.tsx';
 import { merkeziBagla, type BaglamaSecenegi } from './bagla.ts';
+import { S } from './store.ts';
+import { go } from './ui.ts';
 
 // Yalnız testler için: satın almacının ortak parçalı ekranı (2412-2) uygulamada SatinAlma.tsx'in portalıyla #sa-ekran'a çizilir;
 // merkezi doğrudan bağlayan testler aynı yeri aynı parçayla doldurur.
@@ -49,6 +51,10 @@ export function ekranKaldir(): void {
 }
 
 export const talepSatiri = (kok: ParentNode, id: string) => kok.querySelector<HTMLElement>(`tr[data-satir="${id}"]`);
+// 4417: merkezin Talepler listesi kalktı (Talepler tek tablosu talep/ altında). Testler talebi açılış verisi gelince doğrudan açar;
+// eski satır tıklaması gibi Kalemler adımıyla.
+export const talepYuklendi = (id: string): boolean => S.requests[id] !== undefined;
+export function talebiAc(id: string): void { go('request', id, 'items'); }
 // Sekme ya da talep ayrıntısının adım şeridindeki düğme (4317 D4): Teklif al ve Teklifler Teklif adımının içinde alt sekmedir; adım
 // açık değilse adım düğmesi döner, adım şimdiki bölümüyle açılır.
 export const sekme = (kok: ParentNode, anahtar: string) => kok.querySelector<HTMLElement>(`[role="tab"][data-sekme="${anahtar}"]`)

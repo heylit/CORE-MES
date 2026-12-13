@@ -8,7 +8,6 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, backend, bump } from '../merkez/store.ts';
 import { bildirimYoluKur } from '../merkez/ui.ts';
-import { Talepler } from './Talepler.tsx';
 import { TalepAyrinti } from './TalepAyrinti.tsx';
 
 // 2414 a: sunucuda var olan birleştirme ve ayırma ekrandan çağrılır; koşullar ekranda aynıdır, red sunucunundur.
@@ -35,81 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); bildirimYoluKur(null); });
 
-// Ortak tablonun seçim sütunu: kutunun adı "Seç: <satırın ilk sütunu>"
-const sec = (no: string) => fireEvent.click(screen.getByRole('checkbox', { name: `Seç: ${no}` }));
-const toplu = () => screen.getByRole('toolbar', { name: 'Talepler: toplu işlem' });
-const birlestirDugmesi = () => within(toplu()).getByRole('button', { name: 'Birleştir' });
-
-describe('2414 a: Talepler çoklu seçim ve Birleştir', () => {
-  it('yazma yetkisi yoksa seçim kutusu ve Birleşir mi sütunu yoktur', () => {
-    ciz(<Talepler />, ['satin-alma.oku']);
-    expect(screen.queryAllByRole('checkbox', { name: /^Seç: / })).toHaveLength(0);
-    expect(screen.queryByText('Birleşir mi')).toBeNull();
-  });
-
-  it('iki talep seçilince ortak çubuk "2 seçili" der; Birleştir uygun gövdeyle çağrılır, başarıda seçim temizlenir', async () => {
-    const gonder = vi.spyOn(backend, 'talepleriBirlestir').mockResolvedValue({ id: 'x', no: 'ORN-9' });
-    ciz(<Talepler />, ['satin-alma.yaz']);
-    expect(screen.queryByRole('toolbar', { name: 'Talepler: toplu işlem' })).toBeNull();
-    sec('ORN-1'); sec('ORN-2');
-    expect(within(toplu()).getByText('2 seçili')).toBeTruthy();
-    fireEvent.click(birlestirDugmesi());
-    expect(gonder).toHaveBeenCalledWith(['a', 'b']);
-    await vi.waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Talepler: toplu işlem' })).toBeNull());
-    expect((screen.getByRole('checkbox', { name: 'Seç: ORN-1' }) as HTMLInputElement).checked).toBe(false);
-  });
-
-  it('seçim kutusuna basmak talep ayrıntısını açmaz; seçim çubuğu görünür', () => {
-    ciz(<Talepler />, ['satin-alma.yaz']);
-    sec('ORN-1');
-    expect(V.page).toBe('requests');
-    expect(V.id).toBeNull();
-    expect(toplu()).toBeTruthy();
-  });
-
-  it('tek talepte ve birleşmeyen seçimde düğme basılabilir kalır; neden bildirim olur, istek gitmez', () => {
-    const gonder = vi.spyOn(backend, 'talepleriBirlestir').mockResolvedValue(null);
-    const bildir = vi.fn();
-    bildirimYoluKur({ bildir } as never);
-    ciz(<Talepler />, ['satin-alma.yaz']);
-    sec('ORN-1');
-    expect((birlestirDugmesi() as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(birlestirDugmesi());
-    expect(bildir).toHaveBeenLastCalledWith('bilgi', 'En az iki talep seçin.');
-    sec('ORN-3');
-    fireEvent.click(birlestirDugmesi());
-    expect(bildir).toHaveBeenLastCalledWith('bilgi', expect.stringContaining('ORN-3'));
-    expect(gonder).not.toHaveBeenCalled();
-  });
-
-  it('farklı projedeki talepler birlikte seçilince neden proje', () => {
-    const bildir = vi.fn();
-    bildirimYoluKur({ bildir } as never);
-    ciz(<Talepler />, ['satin-alma.yaz']);
-    sec('ORN-1'); sec('ORN-4');
-    fireEvent.click(birlestirDugmesi());
-    expect(bildir).toHaveBeenLastCalledWith('bilgi', expect.stringContaining('farklı projelere'));
-  });
-
-  it('Birleşir mi sütunu her satırda evet ya da hayır ve nedeni görünür yazar', () => {
-    ciz(<Talepler />, ['satin-alma.yaz']);
-    const satir = (no: string) => within(screen.getByText(`ORN talep ${no}`).closest('tr')!);
-    expect(satir('ORN-1').getByText('Evet')).toBeTruthy();
-    const hayir = satir('ORN-3').getByText('Hayır: Durumu uygun değil');
-    expect(hayir.title).toContain('durumunda değil');
-  });
-
-  it('sunucu reddederse seçim durur (yeniden denenebilir)', async () => {
-    const gonder = vi.spyOn(backend, 'talepleriBirlestir').mockResolvedValue(null);
-    ciz(<Talepler />, ['satin-alma.yaz']);
-    sec('ORN-1'); sec('ORN-2');
-    fireEvent.click(birlestirDugmesi());
-    await vi.waitFor(() => expect(gonder).toHaveBeenCalled());
-    await vi.waitFor(() => expect((birlestirDugmesi() as HTMLButtonElement).disabled).toBe(false));
-    expect(within(toplu()).getByText('2 seçili')).toBeTruthy();
-  });
-});
-
+// 4417: merkezin Talepler listesindeki çoklu seçim ve Birleştir kalktı; Talepler tek tablosunda (talep-listesi.test T29).
 describe('2414 a: birleşik talepte Ayır', () => {
   const birlesik = () => talep('z', 'ORN-ST-0233', { kaynaklar: [{ id: 'a', no: 'ORN-1', kalemIdleri: ['a-k'] }, { id: 'b', no: 'ORN-2', kalemIdleri: ['b-k'] }] });
   const ac = (r: PurchaseRequest, islemler: string[]) => {

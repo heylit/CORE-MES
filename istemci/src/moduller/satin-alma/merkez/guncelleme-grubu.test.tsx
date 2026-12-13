@@ -1,7 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { cleanup } from '@testing-library/react';
 import type { Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V } from './store.ts';
@@ -10,7 +8,6 @@ import { grupMetni, ikinciAlimRiski, ikinciAlimUyarisi } from './guncelleme-grub
 import { talepEkrana } from './tasiyici.ts';
 import { filteredRequests, headerFacts, nextStep, talepGovdesi } from './views.ts';
 import type { PurchaseRequest } from './tipler.ts';
-import { Talepler } from '../ekran/Talepler.tsx';
 
 const KOK = '00000000-0000-4000-8000-000000000101', G1 = '00000000-0000-4000-8000-000000000102', G2 = '00000000-0000-4000-8000-000000000103';
 const uye = (id: string, no: string, status: PurchaseRequest['status'], kok = false) => ({ id, no, status, kok });
@@ -55,15 +52,12 @@ describe('2876: merkezde güncelleme grubu', () => {
     expect(talepGovdesi(temiz)).not.toContain('ikinci alım');
   });
 
-  it('Talepler listesinde grup alt satırı çıkar, aramada öteki üyenin numarasıyla bulunur', () => {
+  // 4417: merkezin Talepler listesi kalktı; grup metni talebin ayrıntısında ve Talepler tek tablosunda (talep/), arama burada kalır.
+  it('merkezin aramasında talep öteki üyenin numarasıyla bulunur', () => {
     const grup = [uye(KOK, 'ST-DEN-1', 'rfq', true), uye(G1, 'ST-DEN-2', 'draft')];
     S.requests[KOK] = talep(KOK, 'ST-DEN-1', 'rfq', grup);
     S.requests[G2] = talep(G2, 'ST-DEN-9', 'rfq');
     V.q = 'ST-DEN-2';
     expect(filteredRequests().map((r) => r.id)).toEqual([KOK]);
-    V.q = '';
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><Talepler /></MemoryRouter></QueryClientProvider>);
-    expect(document.body.textContent).toContain('Güncellemeleri: ST-DEN-2 satın almada');
-    expect(document.body.textContent?.match(/Güncelle/g)?.length).toBe(1);
   });
 });
