@@ -2,10 +2,11 @@
 .sa-kok .doc-onay-formu .ekf-tam{ margin-top:var(--b-4); }
 .sa-kok .doc-onay-formu .ekf-kalan{ margin:0 0 var(--b-3); padding:var(--b-2) var(--b-3); border:1px solid silver; }
 .sa-kok .doc-onay-formu .ekf-kalem tr.ekf-grup td{ font-weight:700; border-bottom:1px solid slategray; padding-top:var(--b-3); }
-.sa-kok .doc-onay-formu .ekf-kalem tr.ekf-ara td, .sa-kok .doc-onay-formu .ekf-kalem tr.ekf-sec td{ font-weight:700; }
+.sa-kok .doc-onay-formu .ekf-kalem tr.ekf-ara td, .sa-kok .doc-onay-formu .ekf-kalem tr.ekf-sec td:first-child{ font-weight:700; }
 .sa-kok .doc-onay-formu .ekf-of-gecmis{ margin-top:var(--b-2); }
-/* Tutar ve fiyat tek satırda kalır (Arayüz 4454 tur 1); tanım ve ödeme planı sarar. */
-.sa-kok .doc-onay-formu .ekf-kalem td.r, .sa-kok .doc-onay-formu .ekf-kalem th.r, .sa-kok .doc-onay-formu .ekf-kalem td.ekf-deger{ white-space:nowrap; overflow-wrap:normal; }
+/* Tutar ve fiyat tek satırda kalır (Arayüz 4454 tur 1); başlık, tanım ve ödeme planı sarar. */
+.sa-kok .doc-onay-formu .ekf-kalem td.r, .sa-kok .doc-onay-formu .ekf-kalem td.ekf-deger{ white-space:nowrap; overflow-wrap:normal; }
+.sa-kok .doc-onay-formu .ekf-kalem th{ overflow-wrap:normal; }
 .sa-kok .doc-onay-formu .ekf-kalem col.ekf-of-no{ width:5%; } .sa-kok .doc-onay-formu .ekf-kalem col.ekf-of-tanim{ width:45%; }
 .sa-kok .doc-onay-formu .ekf-kalem col.ekf-of-mik{ width:10%; } .sa-kok .doc-onay-formu .ekf-kalem col.ekf-of-bir{ width:8%; }
 .sa-kok .doc-onay-formu .ekf-kalem col.ekf-of-fiyat{ width:15%; } .sa-kok .doc-onay-formu .ekf-kalem col.ekf-of-tutar{ width:17%; }
