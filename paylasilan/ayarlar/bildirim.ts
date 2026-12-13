@@ -11,6 +11,14 @@ export const BILDIRIM_AYARLARI = {
     baslik: 'E-posta gönderimi',
     aciklama: 'Açıkken bildirimler seçili posta sunucusundan e-postayla da gider. Kapalıyken e-postalar kuyrukta birikir, gönderilmez. Sunucu adresi ortam değişkeninde yoksa açık olsa da gönderilmez.',
   },
+  // 4425: satın alma belgesi (Teklif Talep Formu, Sipariş Emri) gönderenin kendi posta hesabıyla, yalnız firma kartındaki adrese gider.
+  'bildirim.belge-epostasi': {
+    modul: 'bildirim',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Belge e-postası',
+    aciklama: 'Açıkken satın alma belgeleri (Teklif Talep Formu, Sipariş Emri) gönderen kişinin kendi posta hesabıyla, yalnız firma kartında kayıtlı adrese sistemden gider. Hesap şifreleme anahtarı (TMIV2_POSTA_HESAP_ANAHTARI) ortamda yoksa açık olsa da gönderilmez. Bildirim e-postaları bundan etkilenmez.',
+  },
   'bildirim.eposta-kipi': {
     modul: 'bildirim',
     tur: 'secim',

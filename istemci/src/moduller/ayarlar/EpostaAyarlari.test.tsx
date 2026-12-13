@@ -115,7 +115,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     expect(screen.getByText(/kuyrukta bekler/)).toBeTruthy();
     expect(screen.getByText('Gönderim ayarları listesi')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /Sunucu adresi/ })).toBeNull();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Şablonlar', 'Sunucu', 'Gönderim defteri']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Şablonlar', 'Belge e-postası', 'Sunucu', 'Gönderim defteri']);
   });
 
   it('deneme e-postası ve sınama uçlarını çağırır, sonucu bildirir', async () => {

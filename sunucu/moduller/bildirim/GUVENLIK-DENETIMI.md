@@ -71,3 +71,17 @@ Bütün uçlar `oturum` ile herkese açıktır (222 a, yetki genişletme onaylı
 - Davranış değişikliği (2147-3 a): otomatik acil bildirim (ekip çağrısı, makine durdu, teslim riski, güvenlik alarmı) ortadaki listeye girer; onay istemez. Ekran Y2'de gelir.
 - Görsel dosya modülünün yerel deposundadır (`medyaTutamagi('bildirim')`); dış servis yoktur.
 - Yalnız ekranda kalan kural: yok.
+
+## Belge e-postası (4425 a)
+
+Satın alma belgesi gönderenin kendi posta hesabıyla gider. Kullanıcı adı İK'daki iş e-postasıdır; parola şifreli durur (anahtar yalnız
+`TMIV2_POSTA_HESAP_ANAHTARI`), hiçbir cevapta, kayıtta ve hata metninde yer almaz. Özellik ayarla (`bildirim.belge-epostasi`, varsayılan kapalı),
+anahtarla ve posta adresiyle açılır.
+
+| Uç | İşlem | Sunucudaki kurallar | İzinli test | Reddeden test |
+|---|---|---|---|---|
+| `GET /bildirimler/posta-hesabim` | `satin-alma.yaz` | yalnız oturum kişisinin hesabı; adres İK'dan; parola alanı yok | `BEP-02: hesabım adresi İK'dan ...` | oturumsuz 401; satın almada yazmayan 403; kişi seçen parametre yok |
+| `GET /bildirimler/eposta/hesaplar` | `bildirim.eposta-yonet` | etkin girişli kişiler; parola alanı yok | yönetici 200 | satın almacı 403 (`hesap listesi ve belge şablonları ...`) |
+| `GET /bildirimler/eposta/belge-sablonlari` | `bildirim.eposta-yonet` | satır yoksa kod varsayılanı | yönetici 200 | satın almacı 403 |
+
+- Yalnız ekranda kalan kural: Profilim kartı yalnız satın almada yazan kişide görünür (uç da aynı işlemi ister; kişiyi oturumdan alır).
