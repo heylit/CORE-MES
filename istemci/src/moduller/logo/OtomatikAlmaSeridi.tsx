@@ -9,9 +9,14 @@ import './otomatik-alma.css';
 // 4422/SENKRON S0: Logo senkronu şeridi, listenin başında tek cümle. İş birkaç dakikada bir Logo'daki yeni fişleri okur, eşleşeni CORE'a
 // taslak açar; alınamayan salt okunur ayna satırı olarak bekler, eksik giderilince sonraki turda alınır.
 // Sipariş hep taslak açılır (onaylayan onaylar); teklif Logo'daki fiyatlarla verilmiş açılır.
-const ACILIS: Partial<Record<LogoOtomatikAlmaTuru, string>> = { 'satis-siparisi': 'taslak açılır', 'satis-teklifi': 'Logo fiyatlarıyla verilmiş teklif açılır' };
+// 4419 Madde 3 a: satın alma siparişi Logo'da verilmiştir, CORE'da onaysız sipariş olarak açılır.
+const ACILIS: Partial<Record<LogoOtomatikAlmaTuru, string>> = {
+  'satis-siparisi': 'taslak açılır', 'satis-teklifi': 'Logo fiyatlarıyla verilmiş teklif açılır',
+  'satin-alma-siparisi': 'onaysız sipariş olarak açılır (Logo\'da verildi)',
+};
 const ONERI: Partial<Record<LogoOtomatikAlmaTuru, string>> = {
   'satis-siparisi': 'Logo\'da öneri durumundaki sipariş sevk edilebilir yapılınca gelir.',
+  'satin-alma-siparisi': 'Logo\'da öneri durumundaki sipariş sevk edilebilir yapılınca, terminsiz satır Logo\'da teslim tarihi girilince gelir.',
 };
 
 export function OtomatikAlmaSeridi({ tur }: { tur: LogoOtomatikAlmaTuru }) {

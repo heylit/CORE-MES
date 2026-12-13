@@ -3,7 +3,8 @@ import { describe, test } from 'node:test';
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { belgeIceriginiAyikla } from './belge-icerigi.ts';
 import {
-  LOGODAN_SATIN_ALMA_ILETILERI as I, logodanSatinAlmaDegerlendir, satinAlmaEkleriniAyikla, type SatinAlmaBaglami, type SatinAlmaIcerigi,
+  LOGODAN_SATIN_ALMA_ILETILERI as I, logodanSatinAlmaDegerlendir, satinAlmaEkleriniAyikla, satinAlmaTerminleri, SATIN_ALMA_SIPARISI_ILETILERI as T,
+  type SatinAlmaBaglami, type SatinAlmaIcerigi,
 } from './logodan-satin-alma-kurallari.ts';
 
 // 4419 (saf): Logo satın alma siparişinin alınabilirliği. Veri ORN-.
@@ -143,5 +144,21 @@ describe('4419 Logo satın alma siparişi alınabilirliği (saf)', () => {
     const eski = satinAlmaEkleriniAyikla({ ...g, status: undefined }, belgeIceriginiAyikla({ ...g, status: undefined }, 'satin-alma-siparisi', true));
     assert.equal(eski?.durum, null);
     assert.equal(satinAlmaEkleriniAyikla(g, null), null);
+  });
+});
+
+describe('4419 S1 satır termini (saf): Logo teslim tarihi zorunlu, sipariş tarihinden önce olamaz', () => {
+  const d = logodanSatinAlmaDegerlendir(fis([satir(1, 'ORN-MLZ-001', '10', '64'), satir(2, 'ORN-MLZ-002', '5', '3'), satir(3, 'ORN-MLZ-003', '1', '1')]), baglam());
+  test('alınan her satır kendi terminini alır; alınmayan satırın termini sorulmaz', () => {
+    const r = satinAlmaTerminleri(d, { 1: '2026-12-20', 2: '2026-12-09' }, '2026-12-09');
+    assert.deepEqual(r.eksikler, []);
+    assert.deepEqual([...r.satirlar], [[1, '2026-12-20'], [2, '2026-12-09']]);
+  });
+  test('terminsiz ve sipariş tarihinden önceki satır eksik yazar; terminler okunamadıysa tek eksik', () => {
+    const r = satinAlmaTerminleri(d, { 1: null, 2: '2026-12-08' }, '2026-12-09');
+    assert.deepEqual(r.eksikler, [T.terminYok('ORN-MLZ-001'), T.terminOnce('ORN-MLZ-002', '2026-12-08')]);
+    assert.equal(r.satirlar.size, 0);
+    assert.deepEqual(satinAlmaTerminleri(d, null, '2026-12-09').eksikler, [T.terminOkunamadi]);
+    assert.deepEqual(satinAlmaTerminleri({ satirlar: [], govde: null }, null, null).eksikler, [], 'alınacak satır yoksa termin eksiği yazılmaz');
   });
 });

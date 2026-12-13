@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import { LogoBelgeAramasi, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Secim, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
+import { OtomatikAlmaSeridi } from '../../logo/disari.ts';
 import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { backend } from '../merkez/store.ts';
 import { siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
@@ -103,6 +105,15 @@ export function Siparisler() {
   const bugun = todayStr();
   const hepsi = siparisListesi(bugun);
   const yetki = useYetki();
+  // 4419 S1: Logo senkronu şeridindeki "son alınanlar" bağlantısı (?siparis=<kimlik>) o siparişin talebini Sipariş adımında açar.
+  // Açmayı merkez yapar (Ctrl K'nın ?talep=&bolum= adresi): burada go çağrılırsa merkez, adreste talep olmadığını görüp ayrıntıyı
+  // hemen kapatır. Adres yerine yazılır; geri tuşu bağlantıya değil listeye döner.
+  const [adres, adresYaz] = useSearchParams();
+  const istenen = Number(adres.get('siparis') ?? '');
+  const hedefTalep = Number.isInteger(istenen) && istenen > 0 ? hepsi.find((s) => s.siparisId === istenen)?.talepId : undefined;
+  useEffect(() => {
+    if (hedefTalep !== undefined) adresYaz({ talep: hedefTalep, bolum: 'order' }, { replace: true });
+  }, [hedefTalep, adresYaz]);
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
   const [grupluyor, grupluyorYaz] = useState(false);
@@ -227,6 +238,7 @@ export function Siparisler() {
   return (
     <div className="sa-ekran sa-ekran-siparisler">
       <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca talebin Sipariş adımı açılır." ek={<LogoBelgeAramasi tur="satin-alma-siparisi" />} />
+      <OtomatikAlmaSeridi tur="satin-alma-siparisi" />
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
         satirSec={(s) => { go('request', s.talepId, 'order'); }}

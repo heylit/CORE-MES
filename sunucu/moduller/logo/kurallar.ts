@@ -1628,6 +1628,9 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     aciklama: 'Logo\'da açılan ve sevk edilebilir yapılan satış siparişleri beş dakikada bir okunur (SalesOrder/list), firma ve kartı eşleşen CORE\'a taslak olarak açılır; eşleşmeyen Siparişler\'de "Logo\'dan alınamayanlar"da nedeniyle bekler. Logo\'ya yazılmaz.' },
   { anahtar: 'satis-teklifi-otomatik-alma', yon: 'logo-tmi', baslik: 'Satış teklifi otomatik alma', kaynak: 'bagli', ayarlar: ['logo.satis-teklifi-otomatik-alma'], belgeTurleri: [],
     aciklama: 'Logo\'da açılan satış teklifleri beş dakikada bir okunur (SalesOffer/list), firması eşleşen CORE\'a taslak teklif olarak açılır; eşleşmeyen Teklifler\'de bekler. Logo\'ya yazılmaz.' },
+  // 4419 S1: satın alma siparişi otomatik alma (senkron türü).
+  { anahtar: 'satin-alma-siparisi-otomatik-alma', yon: 'logo-tmi', baslik: 'Satın alma siparişi otomatik alma', kaynak: 'bagli', ayarlar: ['logo.satin-alma-siparisi-otomatik-alma'], belgeTurleri: [],
+    aciklama: 'Logo\'da açılan ve sevk edilebilir yapılan satın alma siparişleri beş dakikada bir okunur (PurchaseOrder/list), tedarikçi, kart ve satır termini eşleşen CORE\'a onaysız sipariş olarak açılır; eşleşmeyen Siparişler\'de "Logo\'dan alınamayanlar"da nedeniyle bekler. Logo\'ya yazılmaz.' },
   { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'bagli', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir. Sonucu bilinmeyen talep gönderiminden sonra talep Logo\'da aranır: aynı içerikteyse kaydı bağlanır, yoksa bir kez yeniden gönderilir; içeriği farklıysa ya da aranamazsa bağlanmaz, gönderilmez. Logo\'ya yazmaz.' },
   { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'baglanmadi', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],

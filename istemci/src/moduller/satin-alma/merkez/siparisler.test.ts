@@ -17,6 +17,9 @@ const BUGUN = todayStr();
 const durumSecimi = (k: HTMLElement) => within(k).getByRole('combobox', { name: 'Durum' }) as HTMLSelectElement;
 const secenekler = (k: HTMLElement) => [...durumSecimi(k).options].map((o) => o.text);
 const gun = (n: number) => addDays(BUGUN, n);
+// Logo senkronu şeridi (4419 S1) kendi ucunu sorar; kapalı cevap. Özet sayımından şerit ve "Logo'da ara" durum istekleri ayrılır.
+const AYNA_KAPALI = { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] };
+const ozetDisi = (a: string) => a !== '/api/logo/belge-arama-durumu' && !a.startsWith('/api/logo/ayna');
 function teklif(id: string, firma: string, fiyatlar: Record<string, number>): Quote {
   return {
     id, supplierId: firma, supplierName: `Deneme ${firma}`, date: gun(-20), validUntil: '', currency: 'TRY', fxRate: null,
@@ -140,14 +143,14 @@ describe('Siparişler (2430)', () => {
     const istekler: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
       istekler.push(adres);
-      return new Response(JSON.stringify(cevap), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify(adres.startsWith('/api/logo/ayna') ? AYNA_KAPALI : cevap), { status: 200, headers: { 'content-type': 'application/json' } });
     }));
     testOturumuYaz({ id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'logo.irsaliye-oku'] } as never);
     render();
     const k = ekranCiz();
     await vi.waitFor(() => { expect(k.querySelector('.sa-sp-logo-ozet')).not.toBeNull(); });
-    // Sayfa başlığındaki "Logo'da ara" (3360) kendi durumunu ayrıca sorar; özet tek toplu istektir.
-    expect(istekler.filter((a) => a !== '/api/logo/belge-arama-durumu')).toEqual([`/api/logo/satin-alma-siparisleri/ozet?nolar=${encodeURIComponent('SP-DEN-001')}`]);
+    // Sayfa başlığındaki "Logo'da ara" (3360) ve Logo senkronu şeridi (4419 S1) kendi durumunu ayrıca sorar; özet tek toplu istektir.
+    expect(istekler.filter(ozetDisi)).toEqual([`/api/logo/satin-alma-siparisleri/ozet?nolar=${encodeURIComponent('SP-DEN-001')}`]);
     expect(k.querySelector('.sa-sp-logo-ozet')?.textContent).toContain('İrsaliye 1/1 kalem · 1 kalemde fark');
     expect(k.querySelector('.sa-sp-logo-ozet')?.textContent).toContain('Fatura yok');
     // 3472 b: iptal fatura ayrı rozetle.
@@ -164,7 +167,7 @@ describe('Siparişler (2430)', () => {
     istekler.length = 0;
     testOturumuYaz({ id: 8, ad: 'Deneme Okuyan', islemler: ['satin-alma.oku'] } as never);
     const g = ekranCiz();
-    expect(istekler.filter((a) => a !== '/api/logo/belge-arama-durumu')).toEqual([]);
+    expect(istekler.filter(ozetDisi)).toEqual([]);
     expect(g.querySelector('.sa-sp-logo-ozet')).toBeNull();
     expect(secenekler(g).some((x) => x.startsWith("Logo'da fark"))).toBe(false);
   });

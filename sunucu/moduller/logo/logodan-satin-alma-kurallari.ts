@@ -154,3 +154,38 @@ export function logodanSatinAlmaDegerlendir(f: SatinAlmaIcerigi, b: SatinAlmaBag
     : null;
   return { durum, eksikler: [...new Set(eksikler)], bilgiler: [...new Set(bilgiler)], paraBirimi, satirlar, acikTalepler, govde };
 }
+
+// 4419 S1: otomatik alma (logo-senkron satın alma türü) iletileri ve satır termini.
+const KALEM_EKSIGI: Readonly<Record<SatinAlmaSatirDurumu, string | null>> = {
+  eslesti: null, 'kart-yok': 'CORE\'da yok', 'kart-pasif': 'Kart pasif', 'birim-farkli': 'Birim farklı', kodsuz: 'Kodsuz', fiyatsiz: 'Fiyat yok',
+  'malzeme-disi': 'Malzeme dışı satır', okunamadi: 'Okunamadı', 'sevk-edildi': 'Sevk edilmiş',
+};
+export const SATIN_ALMA_SIPARISI_ILETILERI = {
+  logodaYok: 'Logo\'da bu kayıtla satın alma siparişi bulunamadı.',
+  icerikYok: 'Logo içeriği aynada eksik; sonraki turda yeniden okunur.',
+  yetkisiz: 'Anahtarı açan kişinin satın alma yazma yetkisi yok; anahtarı yetkili biri yeniden açmalı.',
+  terminOkunamadi: 'Logo satır terminleri okunamadı (yardımcıda sipariş içeriği kapalı olabilir); sonraki turda yeniden okunur.',
+  terminYok: (kod: string) => `${kod}: Logo'da teslim tarihi yok; Logo'da satırın teslim tarihini girin.`,
+  terminOnce: (kod: string, termin: string) => `${kod}: Logo teslim tarihi ${termin.split('-').reverse().join('.')} sipariş tarihinden önce.`,
+  kalemEksigi: (d: SatinAlmaSatirDurumu | undefined): string | null => (d === undefined ? null : KALEM_EKSIGI[d]),
+} as const;
+
+// Alınacak her satırın termini Logo satır teslim tarihidir (ORFLINE.DUEDATE); CORE'da teslim tarihsiz sipariş açılmaz (2433-4 a) ve
+// tarih sipariş tarihinden önce olamaz (satin_alma_siparis_beklenen_sonra). Terminler okunamadıysa (null) tek eksik yazılır.
+export function satinAlmaTerminleri(
+  d: Pick<SatinAlmaSonucu, 'satirlar' | 'govde'>, terminler: Readonly<Record<string, string | null>> | null, tarih: string | null,
+): { eksikler: string[]; satirlar: Map<number, string> } {
+  const satirlar = new Map<number, string>();
+  const alinan = d.satirlar.filter((x) => x.durum === 'eslesti');
+  if (alinan.length === 0) return { eksikler: [], satirlar };
+  if (terminler === null) return { eksikler: [SATIN_ALMA_SIPARISI_ILETILERI.terminOkunamadi], satirlar };
+  const eksikler: string[] = [];
+  for (const x of alinan) {
+    const kod = x.malzemeKodu ?? x.logoKodu ?? String(x.logoKayitNo);
+    const t = terminler[String(x.logoKayitNo)] ?? null;
+    if (t === null) eksikler.push(SATIN_ALMA_SIPARISI_ILETILERI.terminYok(kod));
+    else if (tarih !== null && t < tarih) eksikler.push(SATIN_ALMA_SIPARISI_ILETILERI.terminOnce(kod, t));
+    else satirlar.set(x.logoKayitNo, t);
+  }
+  return { eksikler, satirlar };
+}

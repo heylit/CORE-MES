@@ -364,6 +364,14 @@ export const LOGO_AYARLARI = {
     baslik: 'Logo: satış teklifi otomatik alma',
     aciklama: 'Açıkken Logo\'da açılan satış teklifleri birkaç dakikada bir CORE\'a taslak teklif olarak alınır (anahtarı açan kişi adına; açıldığı andan sonraki fişler). Firması eşleşmeyen teklif alınmaz, Teklifler\'de bekler. Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı; güncel Logo yardımcısı gerekir.',
   },
+  // 4419 S1: Logo'da açılan satın alma siparişi kendiliğinden CORE'a sipariş olarak alınır (onaysız, Madde 3 a); kapalı gelir.
+  'logo.satin-alma-siparisi-otomatik-alma': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma siparişi otomatik alma',
+    aciklama: 'Açıkken Logo\'da açılan ve sevk edilebilir yapılan satın alma siparişleri birkaç dakikada bir CORE\'a sipariş olarak alınır (anahtarı açan kişi adına, CORE onayı olmadan; açıldığı andan sonraki fişler). Tedarikçisi, kartı ya da satır termini eksik sipariş alınmaz, Siparişler\'de "Logo\'dan alınamayanlar" listesinde nedeniyle bekler. Alınan sipariş Logo\'ya geri yazılmaz; CORE\'da yalnız termin, iç not ve mal kabul değişir. "Logo bağlantısı" da açık olmalı; güncel Logo yardımcısı gerekir.',
+  },
   'logo.talep-okumasi': {
     modul: 'logo',
     tur: 'boolean',

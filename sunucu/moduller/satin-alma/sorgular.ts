@@ -3048,3 +3048,61 @@ export async function kokNedenYaz(db: Db, k: { talepId: string; teklifId: string
 export async function kokNedenSil(db: Db, k: { talepId: string; teklifId: string; kalemId: string }): Promise<void> {
   await db.sorgu('DELETE FROM satin_alma_teslim_kok_neden WHERE talep_id = $1 AND teklif_id = $2 AND kalem_id = $3', [k.talepId, k.teklifId, k.kalemId]);
 }
+
+// 4419 S1: Logo kayıt numarası CORE'da bir siparişe (gönderilmiş ya da Logo'dan alınmış) ya da sipariş grubuna bağlı olanlar.
+export async function logoKaydinaBagliSiparisler(db: Db, logoKayitNolari: readonly string[]): Promise<Map<string, { coreId: number; coreNo: string }>> {
+  if (logoKayitNolari.length === 0) return new Map();
+  // Grup fişi de CORE'undur; ayna bağı grubun sayı kimliği ve numarasıyla gösterilir.
+  return new Map((await db.sorgu<{ kayitNo: string; coreId: number; coreNo: string }>(
+    `SELECT logo_kayit_no AS "kayitNo", id AS "coreId", no AS "coreNo" FROM satin_alma_siparis WHERE logo_kayit_no = ANY($1::text[])
+     UNION ALL SELECT logo_kayit_no, sayi_id, no FROM satin_alma_siparis_grubu WHERE logo_kayit_no = ANY($1::text[])`, [[...logoKayitNolari]]))
+    .map((r) => [r.kayitNo, { coreId: r.coreId, coreNo: r.coreNo }]));
+}
+
+// 4419 S1: CORE'un Logo'ya kendi numarasıyla gönderdiği fiş geri gelmesin: numara bir sipariş ya da grup numarasıysa CORE'undur.
+export async function siparisNumarasiCoredaMi(db: Db, nolar: readonly string[]): Promise<boolean> {
+  if (nolar.length === 0) return false;
+  return (await db.tek(`SELECT 1 WHERE EXISTS (SELECT 1 FROM satin_alma_siparis WHERE upper(btrim(no)) = ANY($1::text[]))
+      OR EXISTS (SELECT 1 FROM satin_alma_siparis_grubu WHERE upper(btrim(no)) = ANY($1::text[]))`, [[...nolar]])) !== null;
+}
+
+// 4419 S1: Logo gönderiminin sonucu bilinmeyen sipariş ve grupların firmaları (logo modülü giden kaydından kimlikleri verir).
+export async function siparisVeGrupFirmalari(db: Db, siparisIdleri: readonly number[], grupSayiIdleri: readonly number[]): Promise<number[]> {
+  if (siparisIdleri.length === 0 && grupSayiIdleri.length === 0) return [];
+  return (await db.sorgu<{ firmaId: number }>(
+    `SELECT q.firma_id AS "firmaId" FROM satin_alma_siparis p JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+       WHERE p.id = ANY($1::int[]) AND q.firma_id IS NOT NULL
+     UNION SELECT firma_id FROM satin_alma_siparis_grubu WHERE sayi_id = ANY($2::int[])`, [[...siparisIdleri], [...grupSayiIdleri]])).map((r) => r.firmaId);
+}
+
+// 4419 S1: aynı malzemede siparişsiz açık talep kalemleri (Logo'dan alınan siparişte çift sayım uyarısı; alma durmaz).
+export function siparissizAcikTalepKalemleri(db: Db, malzemeNolari: readonly number[]): Promise<{ talepId: string; no: string; malzemeNo: number }[]> {
+  if (malzemeNolari.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT t.id AS "talepId", t.no, c.malzeme_no AS "malzemeNo"
+       FROM satin_alma_talep t JOIN satin_alma_talep_kalemi k ON k.talep_id = t.id JOIN satin_alma_katalog c ON c.id = k.katalog_id
+      WHERE c.malzeme_no = ANY($1::int[]) AND t.durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+      ORDER BY t.no LIMIT 50`, [[...malzemeNolari]]);
+}
+
+// 4419 S1 (Madde 3 a): Logo'dan alınan sipariş Logo'da verilmiştir; CORE'da gönderilmiş ve Logo kaynaklı işaretlenir (Logo kuyruklarına hiç girmez).
+// Yalnız henüz Logo durumu olmayan sipariş işaretlenir; satırlar Logo satır kayıt numarasını alır.
+export async function siparisiLogodanIsaretle(
+  db: Db, talepId: string, teklifId: string, logoKayitNo: string, satirlar: readonly { kalemId: string; logoSatirRef: string }[],
+): Promise<{ id: number; no: string } | null> {
+  const p = await db.tek<{ id: number; no: string }>(
+    `UPDATE satin_alma_siparis SET logodan_alindi = true, logo_kayit_no = $3, logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now()
+      WHERE talep_id = $1 AND teklif_id = $2 AND logo_gonderim_durumu IS NULL RETURNING id, no`, [talepId, teklifId, logoKayitNo]);
+  if (p === null) return null;
+  await db.sorgu(
+    `UPDATE satin_alma_siparis_satiri s SET logo_satir_ref = b.ref FROM unnest($3::uuid[], $4::text[]) AS b(kalem, ref)
+      WHERE s.talep_id = $1 AND s.teklif_id = $2 AND s.kalem_id = b.kalem`,
+    [talepId, teklifId, satirlar.map((x) => x.kalemId), satirlar.map((x) => x.logoSatirRef)]);
+  return p;
+}
+
+// 4419 S1: Logo'dan alınan talep doğrudan siparişe geçer (onaysız, Madde 3 a); geçiş tablosu bu yolu tanımaz, yalnız bu işlev yazar.
+export async function talebiLogodanSipariseGecir(db: Db, talepId: string): Promise<void> {
+  await db.sorgu(`UPDATE satin_alma_talep SET durum = 'siparis_verildi', durum_zamani = now(), surum = surum + 1, guncelleme = now()
+    WHERE id = $1 AND durum = 'taslak'`, [talepId]);
+}

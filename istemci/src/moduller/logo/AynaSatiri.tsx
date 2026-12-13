@@ -19,7 +19,8 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
 export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, { cogul: string; firma: string; yol: string; belge: string }>> = {
   'satis-siparisi': { cogul: 'sipariş', firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi' },
   'satis-teklifi': { cogul: 'teklif', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif' },
-  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler/', belge: 'satın alma siparişi' },
+  // Satın alma siparişinin ayrıntısı talebindedir; liste ?siparis= ile o siparişin talebini açar.
+  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi' },
   'satin-alma-talebi': { cogul: 'talep', firma: 'Tedarikçi', yol: '/satin-alma/talepler/', belge: 'talep' },
 };
 
