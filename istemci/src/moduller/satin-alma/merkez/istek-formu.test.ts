@@ -145,4 +145,17 @@ describe('4418 D5: Teklif Talep Formu (eski form düzeni)', () => {
     expect(tes(kagit({ needDate: '2026-12-10' }))).toBe('10.12.2026');
     expect(tes(kagit({ needDate: '' }))).toBe('');
   });
+  // 4441 a madde 7: kalemin istenen teslimi formdaki gün, yoksa kalemin termini, yoksa talebin ihtiyacı; forma özel açıklama kalem altında (kaçışlı).
+  it('istenen teslim kalem başına; form açıklaması kalemin altında', () => {
+    const r = { ...R, items: [
+      { id: 'k1', name: 'ORN- a', spec: '', qty: 1, unit: 'adet', formTeslim: '2026-12-20', istenenTermin: '2026-12-15', formAciklama: 'ORN <uçlar> pahlı' },
+      { id: 'k2', name: 'ORN- b', spec: '', qty: 1, unit: 'adet', istenenTermin: '2026-12-15' },
+      { id: 'k3', name: 'ORN- c', spec: '', qty: 1, unit: 'adet' },
+    ] } as unknown as PurchaseRequest;
+    const d = document.createElement('div'); d.innerHTML = istekFormuHTML(r, T, '', ICERIK, KURUM, '', '2026-11-19');
+    const satirlar = [...d.querySelectorAll('.ekf-kalem tbody tr')];
+    expect(satirlar.map((x) => x.querySelector('.ekf-tes')?.textContent)).toEqual(['20.12.2026', '15.12.2026', '10.12.2026']);
+    expect(satirlar[0]?.querySelector('td:nth-child(2)')?.textContent).toContain('ORN <uçlar> pahlı');
+    expect(satirlar[1]?.querySelector('td:nth-child(2)')?.textContent).toBe('ORN- b');
+  });
 });

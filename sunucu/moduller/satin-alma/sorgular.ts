@@ -1722,6 +1722,25 @@ export async function kalemTerminEmirleriYaz(db: Db, talepId: string, satirlar: 
   );
 }
 
+// 4441 a madde 7: Teklif Talep Formu'nun kalem bilgisi; ikisi de boş kalem dönmez.
+export function kalemFormBilgileriOku(db: Db, talepIdleri: readonly string[]): Promise<{ talepId: string; kalemId: string; istenenTeslim: string | null; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT talep_id AS "talepId", id AS "kalemId", to_char(form_istenen_teslim, 'YYYY-MM-DD') AS "istenenTeslim", form_aciklama AS aciklama
+       FROM satin_alma_talep_kalemi WHERE talep_id = ANY($1::uuid[]) AND (form_istenen_teslim IS NOT NULL OR form_aciklama IS NOT NULL)
+      ORDER BY talep_id, sira`,
+    [talepIdleri],
+  );
+}
+// Boş açıklama NULL yazılır (kısıt boş metni reddeder). Dönen sayı yazılan kalem sayısıdır; talepte olmayan kalem yazılmaz.
+export async function kalemFormBilgileriYaz(db: Db, talepId: string, satirlar: readonly { kalemId: string; istenenTeslim: string | null; aciklama: string }[]): Promise<number> {
+  const r = await db.sorgu<{ id: string }>(
+    `UPDATE satin_alma_talep_kalemi k SET form_istenen_teslim = b.tarih, form_aciklama = NULLIF(b.aciklama, '')
+       FROM unnest($2::uuid[], $3::date[], $4::text[]) AS b(id, tarih, aciklama) WHERE k.talep_id = $1 AND k.id = b.id RETURNING k.id`,
+    [talepId, satirlar.map((x) => x.kalemId), satirlar.map((x) => x.istenenTeslim), satirlar.map((x) => x.aciklama)],
+  );
+  return r.length;
+}
+
 // 2428: dış işlem emrine bağlı talep kalemleri. Emre bağlı belgede bağ kalemin die_id'si ya da (DIE'den önce açılmış talepte) is_emri_id'sidir.
 export interface DieTalepKalemi { talepId: string; talepNo: string; kalemId: string; ad: string; miktar: string | null; birim: string; durum: TalepDurumu }
 export function dieTalepKalemleri(db: Db, dieId: number, isEmriId: number | null): Promise<DieTalepKalemi[]> {

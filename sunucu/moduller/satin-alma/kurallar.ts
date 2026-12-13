@@ -206,6 +206,8 @@ export const ILETILER = {
   askidakiTedarikci: (adlar: readonly string[]): string => `Kalite Merkezi'nde onayı Aday ya da Askıda olan tedarikçiye sipariş verilmez: ${adlar.join(', ')}. Kalite Merkezi'nde durumunu değiştirin ya da başka teklife karar verin.`,
   onayliKararDegismez: 'Onaylanmış karar değişmez; değişmesi için önce reddedilmelidir.',
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
+  formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
+  formKalemiYok: 'Formdaki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
   basamakEnAz: 'Üst basamağın eşiği 1. basamaktan (en az miktar) büyük olur.',
   kartsizSiparis: (adlar: readonly string[]): string => `Kart bekleyen kalemle sipariş verilmez; önce kalemi malzeme kartına bağlayın: ${adlar.join(', ')}. Malzemeler bölümünde kartı "Kataloğa ekle" ile ekleyin, sonra "Kataloğa bağla" ile kalemi seçin.`,
   siparisliKalem: (adlar: readonly string[]): string => `Siparişi verilmiş kalemin miktarı ve birimi kaydetle değişmez, kalem silinmez: ${adlar.join(', ')}. Siparişteki "Kalemi değiştir" ile gerekçe yazarak değiştirin (onay yetkisi gerekir).`,
@@ -450,6 +452,8 @@ export { KUR_KILIDI };
 
 // Onayın açtığı durumlar: bu durumlara karar onaydan geçmeden girilmez; dışındakilerde kilit yoktur.
 export const kilitliDurum = (d: TalepDurumu): boolean => d === 'onayda' || d === 'siparis_verildi' || d === 'teslim_alindi';
+// 4441 a madde 7: teklif formunun kalem bilgisi teklif aşamasına aittir; kilitli ya da iptal edilmiş talepte yazılmaz.
+export const formKalemiKilitliMi = (d: TalepDurumu): boolean => kilitliDurum(d) || d === 'iptal';
 export type KurKilidiIsi = 'kilitle' | 'sipariste-sabitle' | 'koru' | 'kaldir';
 // Kilit onaya girerken kurulur; siparişten onaya dönüş ya da iptal eski kilidi korur. Kilitsiz eski karar siparişe girerken
 // o anın kuru sabitlenir (göçten önceki akış), onay denetimi değişmez.

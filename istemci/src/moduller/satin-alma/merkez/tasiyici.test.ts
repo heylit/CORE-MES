@@ -63,6 +63,12 @@ describe('TMI taşıyıcısı', () => {
     expect(gSenaryo.map((s) => [s.id, s.ad, s.paylar, s.dengeler])).toEqual(senaryolar.map((s) => [s.id, s.ad, s.paylar, s.dengeler]));
   });
 
+  it('4441 a madde 7: form kalem bilgisi ekrana eşlenir, talep kaydında sunucuya gitmez', () => {
+    const r = talepEkrana({ ...TALEP, kalemFormBilgileri: [{ kalemId: K1, istenenTeslim: '2026-12-20', aciklama: 'ORN pahlı' }, { kalemId: K2, istenenTeslim: null, aciklama: null }] });
+    expect(r.items.map((i) => [i.formTeslim, i.formAciklama])).toEqual([['2026-12-20', 'ORN pahlı'], [undefined, undefined]]);
+    expect(JSON.stringify(talepSunucuya(r))).not.toContain('ORN pahlı');
+  });
+
   it("SAT-38: teslim tarihi stoktan (yalnız tamamlanınca), kalite GKK'dan ekrana eşlenir; sunucuya teslim bilgisi gitmez", () => {
     const r = talepEkrana(TALEP);
     expect(r.award?.mode).toBe('split');

@@ -130,6 +130,9 @@ export interface RequestItem {
   alternatifler?: { setId: number | null; ad: string; tur: 'tam' | 'ust' | 'sartli'; ozet: string }[];
   /** 3696: kalemin kendi istenen termini (talepten farklıysa); boşsa talebin terminidir. Yalnız okunur, kayıtta gönderilmez. */
   istenenTermin?: string;
+  /** 4441 a madde 7: Teklif Talep Formu'nda kalemin istenen teslim günü ve forma özel açıklaması ("Düzenle"de kaydedilir). Kayıtta gönderilmez. */
+  formTeslim?: string;
+  formAciklama?: string;
   /** 3442-5: kimliği değişmemesi gereken kalem (parça, fason, die ya da satış siparişi bağı; birleşik talebin kaynak kalemi). Yalnız okunur. */
   sabit?: "bag" | "kaynak";
 }

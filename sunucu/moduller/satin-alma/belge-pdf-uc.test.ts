@@ -14,7 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { satinAlmaBelgesi } from './disari.ts';
-import { siparisEmriGirdisi } from './belge-pdf.ts';
+import { siparisEmriGirdisi, teklifTalebiGirdisi } from './belge-pdf.ts';
 import { talepOku } from './servis.ts';
 
 // 4425 E5 (Risk k1): e-postaya eklenen belge sunucuda üretilir; sürüm, "yalnız o tedarikçinin siparişi" ve yetki sunucuda.
@@ -92,6 +92,21 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const son = tamam<Talep>(await kaydet(c.mudur, { ...govde(onayda), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] }));
     return { t: son, k1, k2, a: a.id, b: b.id };
   }
+  // Teklif istenmiş, değerlendirmede (kilitsiz) talep.
+  async function istenmis(): Promise<{ t: Talep; k1: string; k2: string }> {
+    const g = {
+      id: randomUUID(), baslik: 'ORN form talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
+      hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+    } as unknown as TalepGovdesi;
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g));
+    const [k1, k2] = t.kalemler.map((k) => k.id) as [string, string];
+    const deg = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'teklif_isteniyor', teklifIstekleri: [{ firmaId: firmaA, gonderim: '2026-11-01', sonTarih: '2026-11-10' }] }));
+    return { t: deg, k1, k2 };
+  }
+  const formYaz = (cerez: string, t: Talep, kalemler: unknown[], surum = t.surum) =>
+    istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/form-kalemleri`, { kalemler, surum });
+
   const siparisVer = async (t: Talep, teklifId: string, paylar: [string, string, string][]) => tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
     siparisler: [{ teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: 'ORN Depo 1', tedarikciNotu: 'ORN teyit', icNot: 'ORN iç' }],
     paylar: paylar.map(([kalemId, miktar, birimFiyat]) => ({ kalemId, teklifId, miktar, birimFiyat, beklenenTeslim: null, notlar: '' })), gerekce: '', surum: t.surum,
@@ -176,6 +191,41 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     );
     const tf = await vt().tx((db) => satinAlmaBelgesi(db, okuyan, { tur: 'teklif-talebi', talepId: t.id, firmaId: firmaA, surum: null }));
     assert.ok(tf.pdf.length > 0);
+  });
+
+  test('4441 a madde 7: form kalem bilgisi yazılır, talepte döner, sürüm artar, PDF girdisine geçer; boş değer temizler, talep kaydı korur', async () => {
+    const { t, k1, k2 } = await istenmis();
+    const y = tamam<Talep>(await formYaz(c.sa, t, [{ kalemId: k1, istenenTeslim: '2026-12-20', aciklama: '  ORN uçları pahlı  ' }, { kalemId: k2, istenenTeslim: null, aciklama: '' }]));
+    assert.equal(y.surum, t.surum + 1);
+    assert.deepEqual(y.kalemFormBilgileri, [{ kalemId: k1, istenenTeslim: '2026-12-20', aciklama: 'ORN uçları pahlı' }]);
+    const kurum = { unvan: 'ORN Kurum', adres: '', telefon: '', eposta: '', vergi: '' };
+    const icerik = { baslik: 'TEKLİF TALEP FORMU', giris: '', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
+    const g = teklifTalebiGirdisi((await vt().tx((db) => talepOku(db, t.id)))!, firmaA, icerik, kurum, { ad: 'ORN Tedarik A', eposta: '', kod: '' }, { ad: '', eposta: '' });
+    assert.deepEqual(g.kalemler.map((x) => [x.istenenTeslim ?? null, x.ek.at(-1) === 'ORN uçları pahlı']), [['2026-12-20', true], [null, false]]);
+    // Talebin kendi kaydı (kalemleri yeniden yazan) form bilgisini silmez.
+    const k = tamam<Talep>(await kaydet(c.sa, { ...govde(y), baslik: 'ORN form talebi 2' }));
+    assert.deepEqual(k.kalemFormBilgileri, y.kalemFormBilgileri);
+    const temiz = tamam<Talep>(await formYaz(c.sa, k, [{ kalemId: k1, istenenTeslim: null, aciklama: ' ' }]));
+    assert.deepEqual(temiz.kalemFormBilgileri, []);
+  });
+
+  test('4441 a madde 7: yazma yetkisi (kalite 403), eski sürüm 409, talepte olmayan kalem 400, kilitli talepte 422 ve yazılmaz', async () => {
+    const { t, k1 } = await istenmis();
+    const satir = [{ kalemId: k1, istenenTeslim: '2026-12-20', aciklama: 'ORN' }];
+    assert.equal((await formYaz(c.talep, t, satir)).statusCode, 403);
+    assert.equal((await formYaz(c.sa, t, satir, t.surum - 1)).statusCode, 409);
+    const yok = await formYaz(c.sa, t, [...satir, { kalemId: randomUUID(), istenenTeslim: null, aciklama: 'x' }]);
+    assert.equal(yok.statusCode, 400, yok.body);
+    assert.deepEqual((await vt().tx((db) => talepOku(db, t.id)))!.kalemFormBilgileri, []);
+    const { t: kilitli, k1: kk } = await onayli();
+    const r = await formYaz(c.sa, kilitli, [{ kalemId: kk, istenenTeslim: '2026-12-20', aciklama: 'ORN' }]);
+    assert.equal(r.statusCode, 422, r.body);
+    assert.deepEqual((await vt().tx((db) => talepOku(db, kilitli.id)))!.kalemFormBilgileri, []);
+    // Kısıt: boş ya da 500'den uzun açıklama veritabanına yazılmaz; geçerli değer yazılır.
+    const yaz = (a: string) => ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET form_aciklama = $3 WHERE talep_id = $1 AND id = $2', [t.id, k1, a]);
+    await assert.rejects(yaz(' '), /satin_alma_kalem_form_aciklama/);
+    await assert.rejects(yaz('x'.repeat(501)), /satin_alma_kalem_form_aciklama/);
+    await yaz('ORN');
   });
 
   test('Sipariş Emri girdisi kayıttan: net fiyat iskontolu, iki satır miktarıyla, nakliye yalnız fiyata dahil değilse', async () => {
