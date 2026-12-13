@@ -38,8 +38,13 @@ function kur(r: PurchaseRequest) {
 function ciz() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, null);
+  istemci.setQueryData(anahtarlar.kurumLogosu, { logo: null });
   return render(<QueryClientProvider client={istemci}><MemoryRouter><TeklifToplama /></MemoryRouter></QueryClientProvider>);
 }
+const ISTEK_FORMU = {
+  icerik: { baslik: 'TEKLİF TALEP FORMU', giris: 'Sayın {YETKILI},', istenenler: [], kapanis: 'Saygılarımızla,', imza1: 'Satın alma', imza2: '', alt: '' },
+  surum: 1, kurum: { unvan: 'ORN- Atölye', adres: '', telefon: '', eposta: '', vergi: '' },
+} as NonNullable<typeof S.istekFormu>;
 let eylem: ReturnType<typeof vi.spyOn>;
 let adim: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -47,7 +52,7 @@ beforeEach(() => {
   eylem = vi.spyOn(ui, 'eylemCalistir').mockImplementation(() => undefined);
   adim = vi.spyOn(bagla, 'talepAdiminaGit').mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; });
 
 describe('TeklifToplama (4418 D4)', () => {
   it('hiç tedarikçi yok: sırada "Tedarikçi seç", ana düğme Tedarikçi ekle (teklif isteme), tablo yerine boş metin', () => {
@@ -113,5 +118,22 @@ describe('TeklifToplama (4418 D4)', () => {
     expect(screen.getByText('Teklif verdi', { selector: '.sa-tt-hucre span' })).toBeTruthy();
     expect(screen.getByText(/yetkinizde değil/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Karşılaştır|Yeni teklif|Tedarikçi ekle|proforma|formu/ })).toBeNull();
+  });
+
+  it('D5b Form: teklif istenen firmanın kartında Teklif Talep Formu penceresi o firmayla açılır; şablon yoksa düğme yok', async () => {
+    kur(talep());
+    ciz();
+    expect(screen.queryByRole('button', { name: 'ORN Bir teklif talep formu' })).toBeNull();
+    cleanup();
+    S.istekFormu = ISTEK_FORMU;
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN İki teklif talep formu' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
+    await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')).not.toBeNull(); });
+    const belge = pencere.querySelector('.doc-istek')!.textContent ?? '';
+    expect(belge).toContain('ORN İki');
+    expect(belge).toContain('RFQ-ORN-1');
+    expect(belge).toContain('ORN-K1');
+    expect(eylem).not.toHaveBeenCalled();
   });
 });

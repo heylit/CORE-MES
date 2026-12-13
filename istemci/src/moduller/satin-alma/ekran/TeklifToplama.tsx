@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
+import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Tablo, YETKI_ADI, type Sutun } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { ayrintidanDon, talepAdiminaGit } from '../merkez/bagla.ts';
@@ -6,8 +8,10 @@ import { approvalState, awardOrders } from '../merkez/calc.ts';
 import { S, V } from '../merkez/store.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi, type MatrisSatiri } from '../merkez/teklif-matrisi.ts';
+import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { eylemCalistir } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
+import { BelgePenceresi } from './BelgePenceresi.tsx';
 import './teklif-toplama.css';
 
 // Teklif toplama (4418): talebin teklif adımları tek sayfada: aşama şeridi, tedarikçi kartları, kalem x tedarikçi tablosu, tek ana
@@ -16,7 +20,7 @@ import './teklif-toplama.css';
 const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'] };
 type AnaDugme = { ad: string; simge: SimgeAdi; yap: () => void };
 
-function FirmaKarti({ f, toplam, yazar, teklifId }: { f: FirmaSatiri; toplam: string | null; yazar: boolean; teklifId: string | null }) {
+function FirmaKarti({ f, toplam, yazar, teklifId, form }: { f: FirmaSatiri; toplam: string | null; yazar: boolean; teklifId: string | null; form: (() => void) | null }) {
   return (
     <article className="sa-tt-firma" aria-label={f.ad}>
       <header><b>{f.ad}</b><Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet></header>
@@ -25,11 +29,11 @@ function FirmaKarti({ f, toplam, yazar, teklifId }: { f: FirmaSatiri; toplam: st
         <dt>Son gün</dt><dd>{f.sonGun ? fmtDate(f.sonGun) : '–'}</dd>
         {toplam !== null && <><dt>Toplam</dt><dd className="sa-tt-sayi">{toplam}</dd></>}
       </dl>
-      {yazar && (
+      {(yazar || form) && (
         <div className="sa-tt-firma-dugmeler">
-          <Dugme simge="file" onClick={() => { eylemCalistir('rfq'); }} aria-label={`${f.ad} teklif talep formu`}>Form</Dugme>
-          <Dugme simge="upload" aria-label={`${f.ad} proforma`}
-            onClick={() => { if (teklifId) eylemCalistir('edit-quote', { qid: teklifId }); else eylemCalistir('new-quote', { sid: f.firmaId }); }}>Proforma</Dugme>
+          {form && <Dugme simge="file" onClick={form} aria-label={`${f.ad} teklif talep formu`}>Form</Dugme>}
+          {yazar && <Dugme simge="upload" aria-label={`${f.ad} proforma`}
+            onClick={() => { if (teklifId) eylemCalistir('edit-quote', { qid: teklifId }); else eylemCalistir('new-quote', { sid: f.firmaId }); }}>Proforma</Dugme>}
         </div>
       )}
     </article>
@@ -41,6 +45,9 @@ export function TeklifToplama() {
   const kilit = fiyatKilitli();
   // Eylemler (teklif, tedarikçi, karar, sipariş) yalnız satın almada yazana; okuyucu sayfayı izler.
   const yazar = useYetki().var('satin-alma.yaz');
+  // Teklif Talep Formu penceresi: hangi tedarikçinin formu açık (4418 D5b).
+  const [formFirma, formFirmaYaz] = useState<string | null>(null);
+  const logo = useKurumLogosu(formFirma !== null);
   if (!r) return <div className="sa-ekran"><SayfaBasligi baslik="Talep bulunamadı" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }} /></div>;
   const bugun = todayStr();
   const satir = teklifSatiri(r, bugun, !kilit, (id) => S.suppliers[id]?.name);
@@ -102,7 +109,8 @@ export function TeklifToplama() {
       )}
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <section className="sa-tt-firmalar" aria-label="Tedarikçiler">
-        {firmalar.map((f) => <FirmaKarti key={f.firmaId} f={f} toplam={toplam(f.firmaId)} yazar={yazar && !iptal} teklifId={teklifi(f.firmaId)?.id ?? null} />)}
+        {firmalar.map((f) => <FirmaKarti key={f.firmaId} f={f} toplam={toplam(f.firmaId)} yazar={yazar && !iptal} teklifId={teklifi(f.firmaId)?.id ?? null}
+          form={S.istekFormu && f.soruldu ? () => { formFirmaYaz(f.firmaId); } : null} />)}
         {firmalar.length === 0 && <p className="sa-tt-not">Henüz tedarikçi eklenmedi. "Tedarikçi ekle" ile teklif istenecek firmaları seçin.</p>}
       </section>
       {firmalar.length > 0 && (
@@ -116,6 +124,7 @@ export function TeklifToplama() {
       <AcilirBolum baslik="Geçmiş" sayi={(r.log ?? []).length} simge="clock">
         <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
       </AcilirBolum>
+      <BelgePenceresi baslik="Teklif Talep Formu" html={formFirma === null ? null : teklifTalepBelgesi(r, formFirma, logo.data?.logo ?? null)} kapat={() => { formFirmaYaz(null); }} />
     </div>
   );
 }
