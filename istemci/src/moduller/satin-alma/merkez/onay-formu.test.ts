@@ -93,12 +93,13 @@ describe('3590 Satın Alma Onay Formu (4454 D3: referans form düzeninde)', () =
     expect(metin(kutu(el, 'Onaylayan'))).toContain('Bekleniyor');
   });
 
-  it('T14 ayar boşken bant hücreleri boş kalır, değer uydurulmaz; boşluk ekranda not ister', () => {
-    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+  it('T14 ayar boşken bant hücreleri boş kalır, değer uydurulmaz; boşluk ekranda not ister; onay limiti yoksa onay içindeki gibi yazılır', () => {
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [] }; S.ready = true; bump();
     const el = form(talepEkrana(talep()), 0, null);
     expect([...el.querySelectorAll('.ekf-bant td.ekf-dg')].map((td) => td.textContent?.trim())).toEqual(['', '', '', '']);
     expect(el.querySelector('.ekf-bant td.ekf-giz2')?.textContent?.trim()).toBe('');
     expect(metin(el.querySelector('.ekf-kunye'))).not.toContain('undefined');
+    expect(metin(kutu(el, 'Karar'))).toContain('Gereken onayLimit tanımlı değil');
     expect([onayFormuBantEksik(null), onayFormuBantEksik({ ...BANT, dokNo: '' }), onayFormuBantEksik({ ...BANT, revNo: '' }), onayFormuBantEksik(BANT)]).toEqual([true, true, true, false]);
   });
 

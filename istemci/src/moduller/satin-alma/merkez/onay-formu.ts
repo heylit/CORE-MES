@@ -87,7 +87,7 @@ export function onayFormuHTML(r: PurchaseRequest, k: OnayFormuKaynagi): string {
     ${kalanNotu ? `<p class="ekf-kalan" data-doc-kalan>${kalanNotu}</p>` : ""}
     <div class="ekf-iki">${kutu("Talep", bilgi([["Konu", r.title], ["Talep eden", r.requester || ""], ["Birim", r.department || ""], ["İhtiyaç tarihi", tarih(r.needDate)], ["Öncelik", PRIO[r.priority || "normal"]]]))}
       ${kutu("Karar", bilgi([["Karar", coklu ? `Kalem bazlı, ${String(orders.length)} tedarikçi` : "Tek tedarikçi"], ["Seçilen firma", orders.map((o) => supName(o.q)).join(", ")],
-        ["Ödeme", tek ? payText(tek) : "tedarikçiye göre, aşağıda"], ["Gereken onay", ap ? (ap.rolAdi ?? ap.role) : ""]]))}</div>
+        ["Ödeme", tek ? payText(tek) : "tedarikçiye göre, aşağıda"], ["Gereken onay", ap ? (ap.rolAdi ?? ap.role) : "Limit tanımlı değil"]]))}</div>
     ${kutu("Sipariş edilecek kalemler", `<table class="ekf-kalem ekf-of-kalem">
       <colgroup><col class="ekf-of-no"><col class="ekf-of-tanim"><col class="ekf-of-mik"><col class="ekf-of-bir"><col class="ekf-of-fiyat"><col class="ekf-of-tutar"></colgroup>
       <thead><tr><th class="c">No</th><th>Malzeme / hizmet</th><th class="r">Miktar</th><th class="c">Birim</th><th class="r">Birim fiyat</th><th class="r">Tutar (TL)</th></tr></thead>
