@@ -111,6 +111,9 @@
 .tc-matris-varsayilan { color: var(--faint); }
 .tc-eposta .tc-tablo-grup-ic:has(.tc-matris-toplular) { flex-wrap: wrap; }
 .tc-matris-toplular { order: 1; display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin-left: auto; font-weight: 400; }
+/* 4445: Onaylar süzgecinde bütün onay olaylarının tek anahtar satırı; açıklamadan ayrı, başlık gibi. */
+.tc-matris-onay-toplu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); margin-top: var(--b-3); padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+.tc-matris-onay-toplu-baslik { font-weight: 600; margin-right: auto; }
 .tc-matris-toplu { display: inline-flex; flex-direction: column; align-items: flex-start; }
 .tc-matris-toplu-ad { font-weight: 400; color: var(--muted); }
 .tc-matris-toplu-sayi { color: var(--faint); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }

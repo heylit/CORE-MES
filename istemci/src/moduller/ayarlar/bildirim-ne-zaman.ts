@@ -98,11 +98,42 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'projeler.hazirlik-yoneticiye': 'Hazırlık gecikmesi sürünce, yöneticiye',
   'projeler.hazirlik-devret': 'Hazırlık görevi devredilecek kadar gecikince',
   'projeler.hazirlik-ozet': 'Geciken hazırlık görevleri için toplu özet',
+  'plan.taslak-onay-bekliyor': 'Plan taslağı onaya gönderilince, canlıya alabilenlere',
+  'plan.taslak-onaylandi': 'Onaydaki plan taslağı canlıya alınınca, gönderene',
+  'plan.taslak-geri-gonderildi': 'Plan taslağı nedeniyle geri gönderilince, gönderene',
+  'rota.revizyon-onay-bekliyor': 'Rota revizyonu onaya gönderilince',
+  'rota.revizyon-onaylandi': 'Rota revizyonu onaylanınca, gönderene',
+  'rota.revizyon-geri-gonderildi': 'Rota revizyonu geri gönderilince, gönderene',
+  'formlar.kayit-onay-bekliyor': 'Form kaydı onaya gönderilince, şablonun onaylayan rollerine',
+  'formlar.kayit-onaylandi': 'Form kaydı onaylanınca, dolduran kişiye',
+  'formlar.kayit-geri-gonderildi': 'Form kaydı geri gönderilince, dolduran kişiye',
+  'finans.onay-bekliyor': 'Finans onay talebi açılınca',
+  'finans.onaylandi': 'Finans onay talebi onaylanınca, talep edene',
+  'finans.reddedildi': 'Finans onay talebi reddedilince, talep edene',
+  'stok.sayim-farki-onay-bekliyor': 'Sayım farkı eşiği aşınca, sayımı onaylayabilenlere',
+  'stok.sayim-farki-onaylandi': 'Sayım farkı onaylanınca, sayana',
+  'stok.sayim-farki-reddedildi': 'Sayım farkı reddedilince, sayana',
 };
 export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 
 // Olayı başlatan kişinin kendi işlemi için bildirim almadığı alıcı ayarlı türler (sunucuda bildirimGonder `haric`).
 export const BASLATAN_ALMAZ: ReadonlySet<string> = new Set([
   'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor', 'satin-alma.talep-onay-bekliyor',
-  'malzemeler.kart-onay-bekliyor', 'ik.izin-onay-bekliyor', 'istasyonlar.makine-durdu',
+  'malzemeler.kart-onay-bekliyor', 'ik.izin-onay-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
+  'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
 ]);
+
+// 4445: "Onaylar" süzgeci. Onaya giden kaydın bekliyor görevi ve kararın gönderene giden sonucu, modülünden bağımsız tek listede.
+export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
+  'satin-alma.talep-onay-bekliyor', 'satin-alma.talep-onaylandi', 'satin-alma.talep-reddedildi',
+  'malzemeler.kart-onay-bekliyor', 'malzemeler.kart-onaylandi', 'malzemeler.kart-reddedildi',
+  'siparisler.onay-bekliyor', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi',
+  'siparisler.iskonto-onay-bekliyor', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onay-bekliyor', 'siparisler.termin-onaylandi',
+  'ik.izin-onay-bekliyor', 'ik.izin-onaylandi', 'ik.izin-reddedildi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-onaylandi',
+  'plan.taslak-onay-bekliyor', 'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi',
+  'rota.revizyon-onay-bekliyor', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi',
+  'formlar.kayit-onay-bekliyor', 'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi',
+  'finans.onay-bekliyor', 'finans.onaylandi', 'finans.reddedildi',
+  'stok.sayim-farki-onay-bekliyor', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
+]);
+export const ONAYLAR_SUZGECI = ':onaylar';

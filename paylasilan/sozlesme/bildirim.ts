@@ -58,10 +58,10 @@ const ELLE_TANIMLI_TURLER = {
   },
   // TMI A2: onay ve ret, talebi açana ve talep edene gider (kayda bağlı kişi, alan işlemi yok); onaylayan kendisi almaz.
   'satin-alma.talep-onaylandi': {
-    baslik: 'Satın alma talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Satın alma talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: true },
   },
   'satin-alma.talep-reddedildi': {
-    baslik: 'Satın alma talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Satın alma talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: true },
   },
   // 4321 a (D3): plan canlıya alınırken malzemenin gereken tarihi ayardaki eşik kadar (satin-alma.ihtiyac-kayma-gun) ileri ya da öne kayınca;
   // malzeme başına günde bir. Satın almacıya termin takibi; malzemenin açık talebini açana ve talep edene ayrı tür (yolu Taleplerim).
@@ -83,16 +83,16 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.hatirlatma-teslim-gecikti': { baslik: 'Siparişin teslimi gecikti', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-teslim-gecikti-yonetici': { baslik: 'Siparişin teslimi gecikti (yönetici)', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.ayar'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-kg-fiyati-eskidi': { baslik: 'Kg fiyatı eskidi', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/kg-fiyatlari', varsayilan: { mesaj: false, eposta: false } },
-  'malzemeler.kart-onay-bekliyor': { baslik: 'Malzeme kartı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['malzemeler.onayla'], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
-  'malzemeler.kart-reddedildi': { baslik: 'Malzeme kartın reddedildi', onem: 'uyari', alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
+  'malzemeler.kart-onay-bekliyor': { baslik: 'Malzeme kartı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['malzemeler.onayla'], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
+  'malzemeler.kart-reddedildi': { baslik: 'Malzeme kartın reddedildi', onem: 'uyari', alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
   // 3478: onay sonuçları işi başlatana gider (alıcı kayda bağlı); olay anahtarı varsayılan kapalıdır.
-  'malzemeler.kart-onaylandi': { baslik: 'Malzeme kartın onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
-  'siparisler.siparis-onaylandi': { baslik: 'Açtığın sipariş onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false } },
-  'siparisler.siparis-iptal-edildi': { baslik: 'Açtığın sipariş iptal edildi', onem: 'uyari', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false } },
-  'siparisler.iskonto-onaylandi': { baslik: 'Teklif iskontosu onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: false } },
-  'siparisler.termin-onaylandi': { baslik: 'Teklif termini onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: false } },
-  'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: false } },
-  'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: false } },
+  'malzemeler.kart-onaylandi': { baslik: 'Malzeme kartın onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
+  'siparisler.siparis-onaylandi': { baslik: 'Açtığın sipariş onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
+  'siparisler.siparis-iptal-edildi': { baslik: 'Açtığın sipariş iptal edildi', onem: 'uyari', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
+  'siparisler.iskonto-onaylandi': { baslik: 'Teklif iskontosu onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
+  'siparisler.termin-onaylandi': { baslik: 'Teklif termini onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
+  'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: true } },
+  'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.onay-bekliyor': {
     baslik: 'Sipariş onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.onayla'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true },
   },
@@ -107,6 +107,33 @@ const ELLE_TANIMLI_TURLER = {
   'ik.izin-onay-bekliyor': {
     baslik: 'İzin talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['ik.izin-onay'], yol: '/ik-islemlerim/onaylar', varsayilan: { mesaj: false, eposta: true },
   },
+  // 4445: onaya giden kayıt onaylayabilenlere görevdir (karar, geri çekme ya da kaydın kapanmasıyla kapanır); sonuç gönderene gider
+  // (kayda bağlı kişi, alan işlemi yok; karar veren kendisi almaz). Olay anahtarı varsayılan kapalı, e-postası açık.
+  'plan.taslak-onay-bekliyor': {
+    baslik: 'Plan taslağı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['plan.canliya-al'], yol: '/plan', varsayilan: { mesaj: false, eposta: true },
+  },
+  'plan.taslak-onaylandi': { baslik: 'Plan taslağın canlıya alındı', onem: 'bilgi', alanIslemler: [], yol: '/plan', varsayilan: { mesaj: false, eposta: true } },
+  'plan.taslak-geri-gonderildi': { baslik: 'Plan taslağın geri gönderildi', onem: 'uyari', alanIslemler: [], yol: '/plan', varsayilan: { mesaj: false, eposta: true } },
+  'rota.revizyon-onay-bekliyor': {
+    baslik: 'Rota revizyonu onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['rota.onayla'], yol: '/rota/operasyonlar', varsayilan: { mesaj: false, eposta: true },
+  },
+  'rota.revizyon-onaylandi': { baslik: 'Rota revizyonun onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/rota/operasyonlar', varsayilan: { mesaj: false, eposta: true } },
+  'rota.revizyon-geri-gonderildi': { baslik: 'Rota revizyonun geri gönderildi', onem: 'uyari', alanIslemler: [], yol: '/rota/operasyonlar', varsayilan: { mesaj: false, eposta: true } },
+  'formlar.kayit-onay-bekliyor': {
+    baslik: 'Form kaydı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: [], yol: '/formlar/kayitlar', varsayilan: { mesaj: false, eposta: true },
+  },
+  'formlar.kayit-onaylandi': { baslik: 'Form kaydın onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/formlar/kayitlar', varsayilan: { mesaj: false, eposta: true } },
+  'formlar.kayit-geri-gonderildi': { baslik: 'Form kaydın geri gönderildi', onem: 'uyari', alanIslemler: [], yol: '/formlar/kayitlar', varsayilan: { mesaj: false, eposta: true } },
+  'finans.onay-bekliyor': {
+    baslik: 'Finans işlemi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['finans.onay'], yol: '/finans/onaylar', varsayilan: { mesaj: false, eposta: true },
+  },
+  'finans.onaylandi': { baslik: 'Finans onay talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/finans/onaylar', varsayilan: { mesaj: false, eposta: true } },
+  'finans.reddedildi': { baslik: 'Finans onay talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/finans/onaylar', varsayilan: { mesaj: false, eposta: true } },
+  'stok.sayim-farki-onay-bekliyor': {
+    baslik: 'Sayım farkı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['stok.sayim-onayla'], yol: '/stok/sayim-duzeltme', varsayilan: { mesaj: false, eposta: true },
+  },
+  'stok.sayim-farki-onaylandi': { baslik: 'Sayım farkın onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/stok/sayim-duzeltme', varsayilan: { mesaj: false, eposta: true } },
+  'stok.sayim-farki-reddedildi': { baslik: 'Sayım farkın reddedildi', onem: 'uyari', alanIslemler: [], yol: '/stok/sayim-duzeltme', varsayilan: { mesaj: false, eposta: true } },
   // 4289 D4: eşlenmiş tezgâh üretim sayıyor ama makinede açık iş yok; olay başına tek, iş açılınca kapanır.
   'tezgah-baglantisi.is-acilmadan-calisiyor': {
     baslik: 'Tezgâh iş açılmadan çalışıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['sayfa.tezgah-baglantisi'], yol: '/tezgah-baglantisi/terminal', varsayilan: { mesaj: false, eposta: false },
@@ -290,7 +317,7 @@ const ELLE_TANIMLI_TURLER = {
   'projeler.gorev-geri-cevrildi': {
     baslik: 'Proje görevi geri çevrildi', onem: 'uyari', alanIslemler: ['projeler.gorev-yaz'], yol: '/proje-gorevlerim', varsayilan: { mesaj: false, eposta: false },
   },
-  'projeler.gorev-onaylandi': { baslik: 'Proje görevin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/proje-gorevlerim', varsayilan: { mesaj: false, eposta: false } },
+  'projeler.gorev-onaylandi': { baslik: 'Proje görevin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/proje-gorevlerim', varsayilan: { mesaj: false, eposta: true } },
   // 3396 a: hazırlık görevinin kademeleri (K2-K5) ve günlük özet. Alıcı kayda bağlıdır (yapan, kontrol eden, ayardaki rol); özet alıcı
   // ayarlıdır. Kademe yükselince projeler gönderir, görev bitince ya da kontrole düşünce kapatır. Gövde yalnız görev adı ve son gün (Risk K8).
   'projeler.hazirlik-hatirlatma': {
@@ -452,6 +479,8 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'arkon.ekip-cagrisi', 'projeler.gorev-atandi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-geri-cevrildi', 'projeler.gorev-onaylandi',
   'malzemeler.kart-onaylandi', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onaylandi',
   'ik.izin-onaylandi', 'ik.izin-reddedildi',
+  'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
+  'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,
 ];
@@ -469,6 +498,10 @@ export const EK_ALICI_GORME_ISLEMLERI = {
   // 3619: teslim ve istek kaydını teslim kutusu gösterir; kutuyu stok.istek açar.
   'stok.teslim-yolda': 'stok.istek', 'stok.teslim-alindi': 'stok.istek', 'stok.teslim-reddedildi': 'stok.istek', 'stok.istek-hazir': 'stok.istek',
   'stok.istek-teslim-edildi': 'stok.istek',
+  // 4445: onay sonucu; ek alıcı kaydın ekranını açabilen kişidir.
+  'plan.taslak-onaylandi': 'plan.oku', 'plan.taslak-geri-gonderildi': 'plan.oku', 'rota.revizyon-onaylandi': 'sayfa.rota', 'rota.revizyon-geri-gonderildi': 'sayfa.rota',
+  'formlar.kayit-onaylandi': 'sayfa.formlar', 'formlar.kayit-geri-gonderildi': 'sayfa.formlar', 'finans.onaylandi': 'finans.oku', 'finans.reddedildi': 'finans.oku',
+  'stok.sayim-farki-onaylandi': 'stok.sayim', 'stok.sayim-farki-reddedildi': 'stok.sayim',
 } as const satisfies Partial<Record<BildirimTuru, Islem>>;
 export type EkAliciTuru = keyof typeof EK_ALICI_GORME_ISLEMLERI;
 export const ekAliciTuruMu = (tur: string): tur is EkAliciTuru => Object.hasOwn(EK_ALICI_GORME_ISLEMLERI, tur);

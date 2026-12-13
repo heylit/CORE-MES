@@ -20,7 +20,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { KADEME_AYAR_ANAHTARI, KademeAyarPenceresi, kademeGovdesi, MiniMerdiven, modulAdi } from '../bildirim/disari.ts';
 import { KuralBolumu, useKurallar } from './BildirimKurallari.tsx';
 import { kuralliTurMu } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { BASLATAN_ALMAZ, NE_ZAMAN } from './bildirim-ne-zaman.ts';
+import { BASLATAN_ALMAZ, NE_ZAMAN, ONAY_OLAYLARI, ONAYLAR_SUZGECI } from './bildirim-ne-zaman.ts';
 import './eposta.css';
 
 // 3435-3 a: olay başına bütün kanallar tek tabloda (satır olay, sütun kanal); satıra basınca tek panel, tek Kaydet. Yetki modeli
@@ -350,7 +350,7 @@ export function BildirimMatrisi() {
   const moduller = [...new Set(tumu.map((m) => m.kaynakModul))];
   const aranan = arama.trim().toLocaleLowerCase('tr');
   const satirlar = tumu
-    .filter((m) => modul === '' || m.kaynakModul === modul)
+    .filter((m) => modul === '' || (modul === ONAYLAR_SUZGECI ? ONAY_OLAYLARI.has(m.tur) : m.kaynakModul === modul))
     .filter((m) => aranan === '' || m.baslik.toLocaleLowerCase('tr').includes(aranan));
   const secili = tumu.find((m) => m.tur === acik) ?? null;
   const seciliKaynak = kademe.data?.kaynaklar.find((k) => k.kaynak === kaynakAcik) ?? null;
@@ -491,6 +491,18 @@ export function BildirimMatrisi() {
         Alıcıyı değiştirmek için Alıcılar hücresine basın; e-posta şablonu, tekrar ve üst kademe kalem düğmesiyle açılan paneldedir. Kademeli uyarı kaynağı tek satırdır; merdiveni
         iş yapılmazsa sırayla çıkan basamaklardır (yaklaşıyor, gecikti, yöneticide, devret).
       </p>
+      {modul === ONAYLAR_SUZGECI && satirlar.length > 0 && (
+        <div className="tc-matris-onay-toplu" role="group" aria-label="Bütün onay olayları">
+          <span className="tc-matris-onay-toplu-baslik">Bütün onay olayları</span>
+          <AcikTopluAnahtar etiket="Bütün onay olayları" satirlar={satirlar.filter(anahtarli)} degistir={acikDegistir('Onay olayları')} disabled={acikYazici.bekliyor} />
+          {kanallar.includes('eposta') && (
+            <TopluAnahtar
+              etiket="Bütün onay olayları" satirlar={satirlar} kanal="eposta" degistir={topluDegistir('Onay olayları', 'eposta')}
+              disabled={satirlar.some((m) => bekliyor(m.tur, 'eposta'))}
+            />
+          )}
+        </div>
+      )}
       <Tablo
         etiket="Bildirim olayları"
         sutunlar={sutunlar}
@@ -519,7 +531,7 @@ export function BildirimMatrisi() {
           arama: { deger: arama, degistir: setArama, etiket: 'Olay ara' },
           suzgec: {
             etiket: 'Modül', secili: modul, sec: setModul,
-            secenekler: [{ deger: '', baslik: 'Bütün modüller' }, ...moduller.map((m) => ({ deger: m, baslik: modulAdi(m) }))],
+            secenekler: [{ deger: '', baslik: 'Bütün modüller' }, { deger: ONAYLAR_SUZGECI, baslik: 'Onaylar' }, ...moduller.map((m) => ({ deger: m, baslik: modulAdi(m) }))],
           },
           csv: { ad: 'bildirim-olaylari' },
         }}
