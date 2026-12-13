@@ -31,6 +31,7 @@ export const ALTERNATIF_SAYFASI = { yol: '/malzemeler/alternatifler', baslik: '�
 // Talep edenin gördüğü sade durum: satın almanın iç aşamaları (teklif, değerlendirme) ayrılmaz.
 export const DURUM: Record<Talebim['durum'], { metin: string; ton: RozetTonu }> = {
   taslak: { metin: 'Satın almada', ton: 'bilgi' },
+  talep_onayda: { metin: 'Onay bekliyor', ton: 'uyari' },
   teklif_isteniyor: { metin: 'Teklif toplanıyor', ton: 'bilgi' },
   degerlendirme: { metin: 'Teklif toplanıyor', ton: 'bilgi' },
   onayda: { metin: 'Onayda', ton: 'uyari' },
@@ -47,7 +48,7 @@ export const KAYNAK: Record<Talebim['kaynak'], { metin: string; simge: SimgeAdi 
 // Talep edenin gördüğü beş adım; iptal adımsızdır. Teslim alındı bütün adımları bitirir.
 export const ADIMLAR = ['Satın almada', 'Teklif', 'Onay', 'Sipariş', 'Teslim'] as const;
 export const ADIM_SIRASI: Record<Talebim['durum'], number | null> = {
-  taslak: 0, teklif_isteniyor: 1, degerlendirme: 1, onayda: 2, siparis_verildi: 3, teslim_alindi: 5, iptal: null,
+  taslak: 0, talep_onayda: 0, teklif_isteniyor: 1, degerlendirme: 1, onayda: 2, siparis_verildi: 3, teslim_alindi: 5, iptal: null,
 };
 // Talepler sayfasının liste sınırı (sunucunun üst sınırı).
 export const HEPSI = 500;

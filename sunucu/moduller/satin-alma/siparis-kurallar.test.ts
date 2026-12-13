@@ -48,6 +48,8 @@ test('SAT-3574-1 K1: onaysız karar ya da onayda olmayan talep sipariş vermez',
   const g = govde([baslik(QA)], [pay(K1, QA, '10', '50'), pay(K2, QA, '100', '2')]);
   assert.equal(siparisDuzeniKur(talep({ onaylar: [] }), g, ortam()), SIPARIS_ILETILERI.onaysiz);
   assert.equal(siparisDuzeniKur(talep({ durum: 'degerlendirme' }), g, ortam()), SIPARIS_ILETILERI.onaysiz);
+  // 4420 E1: talep onayındaki talep satın alma adımına geçmemiştir; sipariş vermez.
+  assert.equal(siparisDuzeniKur(talep({ durum: 'talep_onayda' }), g, ortam()), SIPARIS_ILETILERI.onaysiz);
 });
 
 test('SAT-3574-1: karardaki gibi verilen sipariş tek karar kalır; satır termini ve not taşınır, yeni firma yoktur', () => {

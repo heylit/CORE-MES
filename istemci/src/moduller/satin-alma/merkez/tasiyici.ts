@@ -85,7 +85,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     by: k.kararVerenAdi ?? '',
     decidedAt: k.kararTarihi,
     approvals: t.onaylar.map((o): Approval => ({
-      id: o.id, at: ms(o.zaman), by: kullaniciEkle(o.kisiId, o.kisiAdi), name: o.kisiAdi ?? '', decision: o.sonuc === 'onay' ? 'approved' : 'rejected', note: o.notlar,
+      id: o.id, at: ms(o.zaman), by: kullaniciEkle(o.kisiId, o.kisiAdi), name: o.kisiAdi ?? '', decision: o.sonuc === 'onay' ? 'approved' : 'rejected', note: o.notlar, vekaleten: o.vekaletenAdi ?? null,
       ...(o.oneri ? { oneri: { atama: Object.fromEntries(o.oneri.atama.map((x) => [x.kalemId, x.teklifId])), gerekce: o.oneri.gerekce } } : {}),
     })),
     lessons: k.ogrenilenler,

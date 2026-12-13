@@ -27,6 +27,7 @@ import type { KisiSatiri, RolSatiri } from './sorgular.ts';
 import { ikRolSatirlari, kisiSecimAra as kisiSecimSatirlari, kokluKullaniciAdlari } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
 import { etkinRaciHucreleri, raciFarkMi } from './kurallar.ts';
+import { VEKALET_EKI } from './vekalet/kurallar.ts';
 import type { RaciCevabi, RaciFaaliyeti, RaciSureci } from '#paylasilan/sozlesme/kisiler.ts';
 
 type RaciFaaliyetGirdisi = { surec: RaciSureci; ad: string; aciklama?: string | null | undefined; sira?: number | undefined };
@@ -72,13 +73,18 @@ export async function kartGirisDurumu(db: Db, kullaniciAdi: string): Promise<'uy
 }
 
 // oturumAcildi: oturumun açılış zamanı (veritabanının verdiği metin). Kişinin "bundan önceki oturumlar geçersiz"
-// zamanından eskiyse kullanıcı yüklenmez.
-export async function kullaniciYukle(db: Db, kisiId: number, oturumAcildi: string | null = null): Promise<Kullanici | null> {
-  const kayit = await yetkiKaydiBul(db, kisiId, oturumAcildi);
+// zamanından eskiyse kullanıcı yüklenmez. Etkin vekaletle gelen işlemler (4415 a) listeye eklenir ve ayrıca vekaletIslemleri'nde
+// durur: kişinin kendisinde olanlar oraya girmez, böylece "kendi yetkisi" (KIS-V2, SAT-V1) ayrılabilir. bugun yalnız testte verilir.
+export async function kullaniciYukle(db: Db, kisiId: number, oturumAcildi: string | null = null, bugun: string | null = null): Promise<Kullanici | null> {
+  const kayit = await yetkiKaydiBul(db, kisiId, oturumAcildi, VEKALET_EKI, bugun);
   if (kayit === null) return null;
+  const kendi = islemleriBirlestir(kayit.butun_islemler, kayit.islemler);
+  const vekalet = islemleriBirlestir(false, kayit.vekalet_islemleri).filter((i) => !kendi.includes(i));
   return {
-    id: kayit.id, ad: kayit.ad, islemler: islemleriBirlestir(kayit.butun_islemler, kayit.islemler), acilisSayfasi: kayit.acilis_sayfasi,
+    id: kayit.id, ad: kayit.ad, islemler: vekalet.length === 0 ? kendi : islemleriBirlestir(false, [...kendi, ...vekalet]),
+    acilisSayfasi: kayit.acilis_sayfasi,
     roller: kayit.roller,
+    ...(vekalet.length === 0 ? {} : { vekaletIslemleri: vekalet }),
     ...(kayit.sinirli_bitis === null ? {} : { sinirli: { bitis: kayit.sinirli_bitis, taahhut: kayit.taahhut } }),
   };
 }

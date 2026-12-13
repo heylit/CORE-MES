@@ -7,6 +7,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { OnTalepKarti } from './OnTalepKarti.tsx';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
+import { Vekaletler } from './onay/Vekaletler.tsx';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
 import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
@@ -116,7 +117,14 @@ export function OnaylarSayfasi() {
   const { data: kullanici } = useOturum();
   if (!kullanici) return null;
   if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma" replace />;
-  return <Merkez rol="approver" sayfa="dash" yol="/satin-alma/onaylar" />;
+  // 4421 a: Bekleyenler (merkez), Tüm onaylar (merkezin verisinden) ve Vekaletler sekmeleri; adresteki talep Bekleyenler'de açılır.
+  return (
+    <BolumluSayfa etiket="Onaylar" bolumler={[
+      { anahtar: 'bekleyen', baslik: 'Bekleyenler', simge: 'clock', ekran: () => <Merkez rol="approver" sayfa="dash" yol="/satin-alma/onaylar" /> },
+      { anahtar: 'tum', baslik: 'Tüm onaylar', simge: 'list', ekran: () => <Merkez rol="approver" sayfa="approvals" yol="/satin-alma/onaylar" /> },
+      { anahtar: 'vekalet', baslik: 'Vekaletler', simge: 'users', ekran: () => <Vekaletler /> },
+    ]} />
+  );
 }
 // 3401-1 a: Kg fiyatları bütünüyle fiyattır; fiyat görmeyen (planlama) sekmeyi görmez, adresle de açamaz.
 export function MalzemelerSayfasi() {

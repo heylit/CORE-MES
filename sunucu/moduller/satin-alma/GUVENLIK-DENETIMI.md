@@ -93,3 +93,13 @@ VARSAYIM: yoksayma ve geri alma sürümsüzdür (kayıt yalnız eklenir ya da si
 - İzinli ve reddedilen test `siparis-degistir.test.ts` (PG, 9 test), `siparis-ver.test.ts` (azaltma ve öneri), `satin-alma.test.ts` Borç 36 ve #205 (Logo düzenleme, irsaliyeli kilit), istemci `siparis-degistir.test.ts`.
 - 4324 D2 `GET /satin-alma/teslim-performansi` `satin-alma.oku`: yalnız okuma, fiyat ve tutar taşımaz (planlama da görür); dönem şemayla (ters dönem 400), firma süzgeci isteğe bağlı. Test `teslim-performansi.test.ts` (operatör 403, ters dönem 400).
 - 4324 D4 `POST /satin-alma/teslim-performansi/kok-neden` `satin-alma.yaz`: yalnız kök neden tablosuna yazar; satır sunucuda çözülür (iptal ya da onaydaki talep 404), kod listesi şemayla, "diğer" açıklamalı. Test `teslim-performansi.test.ts` (operatör 403, iptal 404, açıklamasız diğer 400).
+
+## Onay vekaleti (4421 D4, 4415 a)
+- Vekil, onayla'yı yalnız istek yetkisinde (kisiler `kullaniciYukle`) alır; `vekaletIslemleri` ile kendi yetkisinden ayrılır (`kendiYetkisi`).
+- Kabul uçları (`VEKALET_UCLARI.kabul`): okuma (açılış, onaylı liste, değerlendirme, bütçe, kart ayrıntıları, teklif ekleri, çizimler, Logo alış belgeleri; vekil aralıkta fiyatlı görür) ve onay/ret (`kaydet` onay kısmı, `siparis-onerisi-karari`). Karar verenin adına yazılır: `satin_alma_onay.vekalet_id`, `satin_alma_siparis_degisikligi.vekalet_id`, sipariş reti harekette "(vekaleten X adına)".
+- Ret uçları (`VEKALET_UCLARI.ret`): `siparis-degistir`, `siparis-onerisi-geri-al`, `siparis-kalemi-degistir`; kişinin kendi `satin-alma.yaz` ya da `onayla`'sı yoksa 403 (`vekaletleYazamazReddi`). Reddeden test `vekalet-onay.test.ts` "sipariş değişikliği"; liste kapsamı `vekalet-uc-listesi.test.ts` "Risk k1".
+- Dört göz ve kademe vekalet yolunda: `vekaletDortGozu` (vekilin kendi belgesi ayardan bağımsız, veren ayar açıkken), `onayKademesiReddi` verenin rolleriyle. Reddeden testler `vekalet-onay.test.ts` "SAT-V2", "SAT-V3", "SAT-V4, SAT-V5".
+## Talep onayı (4420 E1, 4416 a)
+- `POST /satin-alma-talepleri/:id/talep-onayi` (`satin-alma.onayla`, vekalet kabul listesinde): gövde sürüm taşır, kilit ve "son kayıt gönderim" denetimi aynı işlemde; açan, talep eden ve talep eden geçmişi dört göz ayarından bağımsız onaylayamaz, vekalette vekil ve veren de (`vekaletleKarar` `talepOnayi`). Reddeden testler `talep-onayi.test.ts` "onay:", "vekalet:", "sürüm:".
+- `POST /satin-alma-talepleri/:id/onaya-gonder` (`satin-alma.talep-ac`): yalnız açan ya da talep eden, yalnız ret sonrası; başkası 403. Reddeden test `talep-onayi.test.ts` "ret:".
+- Onaydaki talepte `kaydet` teklif, teklif isteği ve kararı reddeder (`talepOnayindaKayitReddi`), açılış da taşıyamaz (`acilisOnayi`). Reddeden test `talep-onayi.test.ts` "ayar açık".

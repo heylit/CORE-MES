@@ -8,6 +8,7 @@ import { Malzemeler } from './Malzemeler.tsx';
 import { Siparisler } from './Siparisler.tsx';
 import { TalepAyrinti } from './TalepAyrinti.tsx';
 import { Talepler } from './Talepler.tsx';
+import { TumOnaylar } from '../onay/TumOnaylar.tsx';
 import { Tedarikciler } from './Tedarikciler.tsx';
 import './ekran.css';
 
@@ -20,6 +21,7 @@ export function MerkezEkrani() {
   const onayTalebi = getRole() === 'approver' && V.page === 'request' && V.id ? S.requests[V.id] : undefined;
   if (onayTalebi) return <KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik" />;
   if (!ortakEkranMi()) return null;
+  if (V.page === 'approvals') return <TumOnaylar />;
   if (V.page === 'request') return <TalepAyrinti />;
   if (V.page === 'requests') return <Talepler />;
   if (V.page === 'orders') return <Siparisler />;

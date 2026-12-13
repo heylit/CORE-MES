@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import type { PurchaseRequest } from '../merkez/tipler.ts';
+import { kararVeren } from '../merkez/onaylayan.ts';
+import { SIPARIS_RET_ONEKI, gecmisSuz, onayGecmisi, siparisRetiCoz, type GecmisOrtami } from './gecmis.ts';
+
+// Kişi ve talep adları uydurmadır.
+const T0 = Date.parse('2026-12-01T09:00:00');
+const SAAT = 3_600_000;
+const talep = (ek: Partial<PurchaseRequest>): PurchaseRequest => ({
+  id: 't1', no: 'ST-ORN-1', title: 'ORN mil', status: 'approval', items: [], rfqs: [], quotes: [], log: [], createdAt: T0, ...ek,
+}) as PurchaseRequest;
+const award = (approvals: NonNullable<PurchaseRequest['award']>['approvals']) =>
+  ({ mode: 'single', quoteId: 'q1', reason: '', by: 'ORN Alıcı', decidedAt: '2026-12-01', approvals }) as NonNullable<PurchaseRequest['award']>;
+const ortam = (ek: Partial<GecmisOrtami> = {}): GecmisOrtami => ({ kararTutari: () => 1200, kararBekliyor: () => false, ad: (k) => `ad-${k}`, ...ek });
+
+describe('4421 SAT-V6: Tüm onaylar satırları yüklenmiş taleplerden türer', () => {
+  it('karar onayı ve reti, vekaleten adı ve kararın tutarı', () => {
+    const r = talep({ award: award([
+      { id: 'o1', at: T0 + SAAT, by: '5', name: 'ORN Müdür', decision: 'rejected', note: 'ORN fiyat yüksek' },
+      { id: 'o2', at: T0 + 2 * SAAT, by: '6', name: 'ORN Vekil', decision: 'approved', note: '', vekaleten: 'ORN Müdür' },
+    ]) });
+    const s = onayGecmisi([r], ortam());
+    expect(s.map((x) => [x.tur, x.durum, x.kararVerenAdi, x.vekaletenAdi, x.tutar, x.gonderenAdi, x.not])).toEqual([
+      ['karar', 'onaylandi', 'ORN Vekil', 'ORN Müdür', 1200, 'ORN Alıcı', ''],
+      ['karar', 'reddedildi', 'ORN Müdür', null, 1200, 'ORN Alıcı', 'ORN fiyat yüksek'],
+    ]);
+  });
+
+  it('sipariş onayı "Sipariş onayı" notundan ayrılır, tutarı yoktur; sipariş reti hareketten okunur (öneren, vekaleten, not)', () => {
+    const r = talep({
+      status: 'ordered',
+      award: award([{ id: 'o3', at: T0 + 3 * SAAT, by: '5', name: 'ORN Müdür', decision: 'approved', note: 'Sipariş onayı: ORN tamam' }]),
+      log: [
+        { id: 'h1', at: T0 + SAAT, by: '6', t: `${SIPARIS_RET_ONEKI} (öneren ORN Alıcı) (vekaleten ORN Müdür adına): ORN termin` },
+        { id: 'h2', at: T0, by: '6', t: 'Talep kaydedildi' },
+      ],
+    });
+    const s = onayGecmisi([r], ortam());
+    expect(s.map((x) => [x.anahtar, x.tur, x.durum, x.kararVerenAdi, x.vekaletenAdi, x.gonderenAdi, x.tutar, x.not])).toEqual([
+      ['o:o3', 'siparis', 'onaylandi', 'ORN Müdür', null, null, null, 'ORN tamam'],
+      ['h:h1', 'siparis', 'reddedildi', 'ad-6', 'ORN Müdür', 'ORN Alıcı', null, 'ORN termin'],
+    ]);
+  });
+
+  it('sipariş reti metni çözülür; önekli olmayan hareket satır üretmez', () => {
+    expect(siparisRetiCoz(`${SIPARIS_RET_ONEKI} (öneren ORN Alıcı)`)).toEqual({ oneren: 'ORN Alıcı', vekaleten: null, not: '' });
+    expect(siparisRetiCoz(`${SIPARIS_RET_ONEKI} (öneren ORN Alıcı): ORN not: iki nokta`)).toEqual({ oneren: 'ORN Alıcı', vekaleten: null, not: 'ORN not: iki nokta' });
+    expect(siparisRetiCoz('Talep kaydedildi')).toBeNull();
+  });
+
+  it('sipariş değişikliği: onaylanan ve reddedilen gelir, onaysız ve geri alınan gelmez', () => {
+    const d = (id: string, sonuc: string) => ({ id, degisiklikNo: 1, sonuc, ozet: [], onceTutar: '100', sonraTutar: '150.5', gerekce: '', teyitKisi: '',
+      teyitTarihi: null, yapanKisiId: 6, yapanAdi: 'ORN Alıcı', onaylayanKisiId: 5, onaylayanAdi: 'ORN Vekil', vekaletenAdi: 'ORN Müdür', kararNotu: 'ORN', dortGozsuz: false,
+      zaman: '2026-12-02T10:00:00.000Z' });
+    const r = talep({ status: 'ordered', siparisGecmisi: { q1: { no: 1, kdvOrani: null, degisiklikler: [d('d1', 'onaylandi'), d('d2', 'reddedildi'), d('d3', 'onaysiz'), d('d4', 'geri-alindi')] } } as unknown as PurchaseRequest['siparisGecmisi'] });
+    const s = onayGecmisi([r], ortam());
+    expect(s.map((x) => [x.anahtar, x.tur, x.durum, x.tutar, x.gonderenAdi, x.vekaletenAdi])).toEqual([
+      ['d:d1', 'degisiklik', 'onaylandi', 150.5, 'ORN Alıcı', 'ORN Müdür'], ['d:d2', 'degisiklik', 'reddedildi', 150.5, 'ORN Alıcı', 'ORN Müdür'],
+    ]);
+  });
+
+  it('bekleyenler: onaydaki karar ve onaya düşen öneri (sipariş ver ya da değiştir) önce gelir, en eski üstte', () => {
+    const karar = talep({ id: 'k', award: award([]) });
+    const oneri = (id: string, tur: 'siparis-ver' | 'siparis-degistir', zaman: number) => talep({ id, status: 'approval', award: award([]),
+      siparisOnerisi: { tur, onayliTutar: 100, yeniTutar: 110, yeniFirmalar: [], gerekce: 'ORN gerekçe', onerenId: '6', onerenAdi: 'ORN Alıcı', zaman, paylar: [], basliklar: [] } });
+    const s = onayGecmisi([oneri('s2', 'siparis-degistir', T0 + 5 * SAAT), karar, oneri('s1', 'siparis-ver', T0 + SAAT)], ortam({ kararBekliyor: (r) => r.id === 'k' }));
+    expect(s.map((x) => [x.anahtar, x.tur, x.durum, x.tutar])).toEqual([
+      ['k:k', 'karar', 'bekliyor', 1200], ['s:s1', 'siparis', 'bekliyor', 110], ['s:s2', 'degisiklik', 'bekliyor', 110],
+    ]);
+  });
+
+  it('tutar hesaplanamazsa null; kararsız talep satır üretmez', () => {
+    expect(onayGecmisi([talep({ award: null })], ortam({ kararBekliyor: () => true }))).toEqual([]);
+    const r = talep({ award: award([{ id: 'o1', at: T0, by: '5', name: '', decision: 'approved', note: '' }]) });
+    expect(onayGecmisi([r], ortam({ kararTutari: () => null })).map((x) => [x.tutar, x.kararVerenAdi])).toEqual([[null, 'ad-5']]);
+  });
+});
+
+describe('süzgeç: durum, tür, tarih aralığı (karar günü), yalnız vekaleten; bekleyen aralıktan bağımsız kalır', () => {
+  const r = talep({ award: award([
+    { id: 'o1', at: Date.parse('2026-11-01T10:00:00'), by: '5', name: 'A', decision: 'approved', note: '' },
+    { id: 'o2', at: Date.parse('2026-12-05T10:00:00'), by: '6', name: 'B', decision: 'rejected', note: 'x', vekaleten: 'A' },
+  ]) });
+  const s = onayGecmisi([r], ortam({ kararBekliyor: () => true }));
+  const suz = (ek: Partial<Parameters<typeof gecmisSuz>[1]>) => gecmisSuz(s, { durum: 'hepsi', tur: 'hepsi', bas: '', son: '', yalnizVekaleten: false, ...ek }).map((x) => x.anahtar);
+  it('aralık ve uçlar', () => {
+    expect(suz({})).toEqual(['k:t1', 'o:o2', 'o:o1']);
+    expect(suz({ bas: '2026-12-01', son: '2026-12-05' })).toEqual(['k:t1', 'o:o2']);
+    expect(suz({ bas: '2026-11-02', son: '2026-12-04' })).toEqual(['k:t1']);
+  });
+  it('durum, tür ve vekaleten', () => {
+    expect(suz({ durum: 'onaylandi' })).toEqual(['o:o1']);
+    expect(suz({ tur: 'siparis' })).toEqual([]);
+    expect(suz({ yalnizVekaleten: true })).toEqual(['o:o2']);
+  });
+});
+
+describe('4421: vekaleten karar her yerde verenin adını taşır', () => {
+  it('kararVeren', () => {
+    expect(kararVeren({ name: 'ORN Vekil', vekaleten: 'ORN Müdür' })).toBe('ORN Vekil (vekaleten ORN Müdür adına)');
+    expect(kararVeren({ name: '', vekaleten: null }, 'ORN Yedek')).toBe('ORN Yedek');
+  });
+});

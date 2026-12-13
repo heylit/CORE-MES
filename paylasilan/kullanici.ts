@@ -23,6 +23,8 @@ export const kullaniciSemasi = z.object({
   // Sınırlı hesap (2158-1 a): yalnız okur; çekirdek yazmayı ve dosya indirmeyi kapatır. Yoksa iç kişidir.
   // bitis: son geçerli gün (GGGG-AA-GG); taahhut: gizlilik taahhüdü onaylandı mı (onaylanmadan oturum dışına girilmez).
   sinirli: z.object({ bitis: tarihSemasi, taahhut: z.boolean() }).optional(),
+  // Etkin vekaletle gelen işlemler (4415 a): islemler'de de durur; kişinin kendisinde olan buraya girmez. Yoksa vekaleti yoktur.
+  vekaletIslemleri: z.array(z.string().refine((deger): deger is Islem => islemMi(deger))).optional(),
   // Oturumun açık olduğu cihazın profili; yoksa sınır yoktur (akıllı saat belirteci gibi). İşlem listesi buna göre süzülmüş gelir.
   cihazProfili: z.enum(CIHAZ_PROFILLERI).optional(),
 });
