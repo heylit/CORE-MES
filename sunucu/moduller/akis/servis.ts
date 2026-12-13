@@ -21,7 +21,7 @@ import { emrinAkisHareketleri, partiGirisZamanlari, refakatKartiKapsami, type Ak
 import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, siparisAsamasi,
+  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, siparisAsamasi, sevkiOlculur,
   type AkisGirdisi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -288,13 +288,17 @@ export async function siparisKapanisEksikleri(db: Db, siparisId: number): Promis
   return (await siparisAkisiOku(db, siparisId)).kapanisEksikleri;
 }
 
-// Liste rozetleri: olmayan sipariş atlanır. VARSAYIM: sayfa en çok 100 sipariş; her biri tam akışla okunur (liste sayfası 25).
+// Liste rozetleri ve kalem sevki (4457 D4a): olmayan sipariş atlanır. VARSAYIM: sayfa en çok 100 sipariş; her biri tam akışla okunur.
+// Sevki ölçülmeyen kalemde (kapanış eksikleriyle aynı kural) sevk edilen null; sıfır uydurulmaz.
 export async function siparisAsamalari(db: Db, idler: readonly number[]): Promise<SiparisAsamalariCevabi> {
   const asamalar: SiparisAsamalariCevabi['asamalar'] = [];
   for (const id of idler) {
     try {
       const a = await siparisAkisiOku(db, id);
-      asamalar.push({ siparisId: id, asama: a.asama, terminRiski: a.terminRiski });
+      asamalar.push({
+        siparisId: id, asama: a.asama, terminRiski: a.terminRiski,
+        kalemler: a.kalemler.map((k) => ({ satirId: k.id, sevkEdilen: sevkiOlculur(k) ? k.sevkEdilen : null, yolda: k.yolda })),
+      });
     } catch (h) {
       if (!(h instanceof UygulamaHatasi) || h.kod !== 'BULUNAMADI') throw h;
     }

@@ -207,6 +207,10 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
     const yolda = await sevkEt(emir, 1, 'yolda');
     a = await akis('mudur', s.id);
     assert.deepEqual([a.asama, a.kalemler[0]?.sevkEdilen, a.kalemler[0]?.yolda], ['kismi-sevk', 3, 1]);
+    const l = await istek('mudur', 'GET', `/akis/siparis-asamalari?idler=${String(s.id)}`);
+    assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar[0]?.kalemler, [
+      { satirId: s.satirlar[0], sevkEdilen: 3, yolda: 1 }, { satirId: s.satirlar[1], sevkEdilen: null, yolda: 0 },
+    ], '4457 D4a: listedeki kalem sevki akışla aynı; ticari mal kaleminin sevki ölçülmez, sıfır yazılmaz');
     await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'tamamlandi' WHERE id = $1", [yolda]);
 
     // Ara toplam 4 x 250 + 2 x 50 = 1100 (KDV hariç).
@@ -294,6 +298,8 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
     assert.deepEqual(a.kalemler.map((k) => [k.uretilir, k.karsilama]), [[true, 'uret'], [false, 'stok'], [false, 'satin-al']]);
     assert.deepEqual(a.kapanisEksikleri, ['Kalem 1: teslim edilen 0 / 6.', 'Kalem 2: teslim edilen 0 / 2.', 'Kalem 3: teslim edilen 0 / 1.', 'Fatura kesilmedi.'],
       '3429-3 F4: emirsiz kalemin sevki de ölçülür');
+    const l = await istek('mudur', 'GET', `/akis/siparis-asamalari?idler=${String(s.id)}`);
+    assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar[0]?.kalemler?.map((k) => k.sevkEdilen), [0, 0, 0], '4457 D4a: stok ve satın alma kaleminde sevk ölçülür');
   });
 
   test('SPA-6: Kokpit planı kalem termininden sonra bitince termin riski ve kademe kaydı; plan düzelince ya da teslim bitince kalkar', async () => {
@@ -323,7 +329,7 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
     assert.equal((await istek('mudur', 'GET', '/akis/siparisler/999999')).durum, 404);
     const l = await istek('mudur', 'GET', `/akis/siparis-asamalari?idler=${String(s.id)},999999`);
     assert.equal(l.durum, 200, JSON.stringify(l.govde));
-    assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar, [{ siparisId: s.id, asama: 'emir-bekliyor', terminRiski: null }]);
+    assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar, [{ siparisId: s.id, asama: 'emir-bekliyor', terminRiski: null, kalemler: [{ satirId: s.satirlar[0], sevkEdilen: 0, yolda: 0 }] }]);
     assert.equal((await istek('mudur', 'GET', '/akis/siparis-asamalari?idler=abc')).durum, 400);
   });
 });
