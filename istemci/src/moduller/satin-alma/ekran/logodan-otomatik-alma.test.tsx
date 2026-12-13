@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -12,7 +12,7 @@ import { S, V, bump } from '../merkez/store.ts';
 import { Siparisler } from './Siparisler.tsx';
 import type * as UiModulu from '../merkez/ui.ts';
 
-// 4419 S1: Siparişler başında Logo senkronu şeridi (satın alma türü) ve "son alınanlar" bağlantısının (?siparis=) talebi açması. Veri ORN-.
+// 4419 S1 (4434 düğme): Siparişler başlığında Logo senkronu düğmesi (satın alma türü) ve "son alınanlar" bağlantısının (?siparis=) talebi açması. Veri ORN-.
 const gidilen = vi.hoisted(() => [] as unknown[][]);
 vi.mock('../merkez/ui.ts', async (asil) => ({ ...(await asil<typeof UiModulu>()), go: (...a: unknown[]) => { gidilen.push(a); } }));
 
@@ -60,10 +60,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); tabloTercihleriniSifirla(); localStorage.clear(); });
 
-describe('4419 S1 Siparişler: Logo senkronu şeridi', () => {
-  it('şerit satın alma siparişinin onaysız açıldığını, alınamayanı nedeniyle ve son alınana talebi açan bağlantıyı gösterir', () => {
+describe('4419 S1 Siparişler: Logo senkronu düğmesi', () => {
+  it('düğme penceresi satın alma siparişinin onaysız açıldığını, alınamayanı nedeniyle ve son alınana talebi açan bağlantıyı gösterir', () => {
     ciz('/satin-alma/siparisler');
-    expect(screen.getByRole('status').textContent).toContain('Logo senkronu açık');
+    fireEvent.click(screen.getByRole('button', { name: /^Logo senkronu:/ }));
+    expect(within(screen.getByRole('dialog', { name: 'Logo senkronu' })).getByRole('status').textContent).toContain('Logo senkronu açık');
     expect(screen.getByText(/ORN Kişi adına onaysız sipariş olarak açılır/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ORN-SP-2' }).getAttribute('href')).toBe('/satin-alma/siparisler?siparis=12');
     const tablo = screen.getByRole('table', { name: 'Logo\'dan alınamayan siparişler' });
