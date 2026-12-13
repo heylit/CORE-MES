@@ -848,7 +848,16 @@ export const teklifIstekFormuIcerigi = z.object({
     sartname: istekFormMetni(300, 'Şartname atfı'),
     genelSartlar: z.array(z.string().trim().min(1, 'Şart boş olamaz.').max(300, 'Şart en çok 300 karakter olabilir.')).max(10, 'En çok 10 şart yazılır.'),
   }).optional(),
+  // 4454 D3: Satınalma Onay Formu'nun kendi doküman no ve revizyonu; gizlilik ve alt bilgi uyarısı Sipariş Emri'ninkidir.
+  onayFormu: z.object({
+    dokNo: istekFormMetni(40, 'Doküman no'),
+    revTarihi: istekFormMetni(20, 'Revizyon tarihi'),
+    revNo: istekFormMetni(10, 'Revizyon no'),
+  }).optional(),
 });
+// 4454 D3: onay formunun bandı; şablonun tamamı yalnız satın almayı yazana gider, onaylayana yalnız bu beş alan.
+export const onayFormuBandi = z.object({ dokNo: z.string(), revTarihi: z.string(), revNo: z.string(), gizlilik: z.string(), uyari: z.string() });
+export type OnayFormuBandi = z.output<typeof onayFormuBandi>;
 // Antet siparişlerden okunur (yalnız okuma; siparisler.ts bu dosyayı ithal ettiği için şekil burada yeniden yazılır).
 export const teklifIstekFormuKurumu = z.object({ unvan: z.string(), adres: z.string(), telefon: z.string(), eposta: z.string(), vergi: z.string() });
 export const teklifIstekFormuCevabi = z.object({ icerik: teklifIstekFormuIcerigi, surum: surumSemasi, kurum: teklifIstekFormuKurumu });
@@ -867,6 +876,8 @@ export const acilisCevabi = z.object({
   ayarlar: ayarlarSemasi,
   // teklif iste penceresi basar; eski ekran fikstürleri için isteğe bağlı.
   teklifIstekFormu: teklifIstekFormuCevabi.optional(),
+  // 4454 D3: satın almayı yazana ve onaylayana; eski ekran fikstürleri için isteğe bağlı.
+  onayFormuBandi: onayFormuBandi.optional(),
 });
 
 // Tedarikçi eklerken finanstaki firmayı seçmek için arama (kullanıcı kararı S1, 07.10.2026).
