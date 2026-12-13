@@ -59,3 +59,18 @@ export function talebiAc(id: string): void { go('request', id, 'items'); }
 // açık değilse adım düğmesi döner, adım şimdiki bölümüyle açılır.
 export const sekme = (kok: ParentNode, anahtar: string) => kok.querySelector<HTMLElement>(`[role="tab"][data-sekme="${anahtar}"]`)
   ?? kok.querySelector<HTMLElement>(`button.sa-adim[data-bolum~="${anahtar}"]`);
+
+// 4442: talep sayfasının Teklif adımı ortak teklif tablosudur (React); yazma düğmeleri oturumdaki yetkiye bağlıdır.
+export const YAZAN_OTURUM = { id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'satin-alma.yaz'] } as unknown as Kullanici;
+/** React kutusuna yazar: değer kutunun kendi ayarlayıcısıyla değil prototipinkiyle konur ki React değişikliği görsün. */
+export function reactYaz(el: HTMLInputElement | HTMLSelectElement, deger: string): void {
+  const ayarla = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, 'value')?.set;
+  act(() => {
+    ayarla?.call(el, deger);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+}
+export const etiketli = <T extends HTMLElement = HTMLInputElement>(kok: ParentNode, etiket: string) => kok.querySelector<T>(`[aria-label="${etiket}"]`);
+/** Ad ile düğme (tam metin ya da aria-label). */
+export const dugmesi = (kok: ParentNode, ad: string) => [...kok.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === ad) ?? null;
+export function bas(el: HTMLElement): void { act(() => { el.click(); }); }

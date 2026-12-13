@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
-import { V } from './store.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { S, V } from './store.ts';
+import { quoteModal } from './ui.ts';
 
 const talep: Talep = {
   id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
@@ -20,7 +21,7 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; V.status = 'open'; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; V.status = 'open'; });
 
 async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () => void }> {
   const veri: AcilisCevabi = { ...acilis, talepler: [{ ...talep, durum }] };
@@ -29,6 +30,7 @@ async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () 
   window.scrollTo = () => {};
   // Varsayılan "Açık" sekmesi sipariş verilmiş talebi göstermez; satır önceki testin belleğine değil bu testin verisine dayansın.
   V.status = 'all';
+  testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
@@ -45,17 +47,24 @@ const grubu = (secici: HTMLSelectElement | null) => {
 const BEKLENEN = { etiket: 'Firma kartlarından', secenekler: [['41', 'Örnek Kartlı Firma'], ['42', 'Örnek Kartlı İkinci']], kayitsiz: true };
 
 describe('teklif ekranında firma kartlarından tedarikçi seçimi', () => {
-  it('toplu teklif sütun seçicisinde, kayıtlı tedarikçi yokken firma kartları ayrı grupta gelir; kayıtsız (adla) seçeneği yerinde', async () => {
+  it('Tedarikçi ekle penceresinde, kayıtlı tedarikçi yokken firma kartları ayrı grupta gelir; kayıtsız (adla) seçenek yok (4442 varsayım 3)', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(kok.querySelector('select[data-bf="supplierId"]')).not.toBeNull());
-    expect(grubu(kok.querySelector('select[data-bf="supplierId"]'))).toEqual(BEKLENEN);
+    await vi.waitFor(() => expect(dugmesi(kok, 'Tedarikçi ekle')).not.toBeNull());
+    bas(dugmesi(kok, 'Tedarikçi ekle')!);
+    const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Firma kartlarından'));
+    const grup = [...pencere()!.querySelectorAll('h4')].find((h) => h.textContent === 'Firma kartlarından')!;
+    const kutular = [...grup.nextElementSibling!.querySelectorAll('label')].map((l) => l.textContent);
+    expect({ etiket: grup.textContent, secenekler: kutular, kayitsiz: /adla|kayıtsız/i.test(pencere()!.textContent ?? '') })
+      .toEqual({ etiket: BEKLENEN.etiket, secenekler: BEKLENEN.secenekler.map((x) => x[1]), kayitsiz: false });
     kapat();
   });
 
   it('tek teklif formunun tedarikçi seçicisinde de aynı gruplu liste gelir', async () => {
-    const { kok, kapat } = await ac('siparis_verildi');
-    await vi.waitFor(() => expect(kok.querySelector('[data-act="new-quote"]')).not.toBeNull());
-    kok.querySelector<HTMLElement>('[data-act="new-quote"]')!.click();
+    const { kapat } = await ac('siparis_verildi');
+    // 4442: tek teklif formu tablonun firma satırından açılır; teklifsiz sipariş verilmiş talepte form doğrudan açılır.
+    await vi.waitFor(() => expect(S.requests[talep.id]).toBeDefined());
+    quoteModal(S.requests[talep.id]!);
     expect(grubu(document.querySelector('#q-sup'))).toEqual(BEKLENEN);
     // 4418 D8: formun üstü ortak form ızgarasında; tedarikçi yarım, tarih, para birimi ve iskonto kısa hücre, kur yarım ve sonda (yalnız dövizde görünür; TL'de boşluğu satır ortasında kalmasın).
     const hucre = (id: string) => document.querySelector(`#${id}`)?.closest('.tc-fhucre')?.className;
