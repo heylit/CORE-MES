@@ -175,7 +175,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
 
   it('4440: talep onayı satırının kalemlerinde tutar ve tedarikçi yok, yalnız miktar (talebin kararı olsa da)', () => {
     cleanup();
-    const gun = new Date(Date.now() - GUN).toISOString();
+    const gun = new Date(Date.now() - GUN).toISOString(); // saat-serbest: dönem süzgeci bugüne göredir; kayıt her zaman dünkü, sonuç günden bağımsız
     S.requests.a = { ...S.requests.a!, talepOnaylari: [
       { id: 1, tur: 'gonder', zaman: gun, kisiId: 4, kisiAdi: 'Deneme Talep Eden', notlar: '', vekaletenAdi: null },
       { id: 2, tur: 'onay', zaman: gun, kisiId: 9, kisiAdi: 'Deneme Müdür', notlar: '', vekaletenAdi: null },
