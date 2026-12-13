@@ -44,6 +44,11 @@ test.describe('4088 Yeni talep formu', () => {
     // "Adıyla yazın" arama listesinin altında; ayrıntı tablonun içinde satırın altında açılır.
     await hucre('Malzeme').getByRole('combobox', { name: 'Malzeme' }).click();
     await expect(page.getByRole('button', { name: 'Adıyla yazın' })).toBeVisible();
+    // Liste kaydırılırken seçenek kendi içeriğinden kısa olmaz; olursa uzun ad alttaki seçenekle çakışır.
+    const secenekler = page.getByRole('listbox', { name: /kartları$/ }).getByRole('option');
+    await expect(secenekler.first()).toBeVisible();
+    const ezilen = await secenekler.evaluateAll((l) => l.filter((o) => o.scrollHeight > o.clientHeight + 1).length);
+    expect(ezilen).toBe(0);
     await page.locator('.sa-talep-giris').click();
     await ayrinti.click();
     await expect(kalem.locator('.tc-kt-ayrinti').getByLabel('Kalem açıklaması')).toBeVisible();
