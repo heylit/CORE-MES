@@ -9,7 +9,7 @@ import {
   tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, talepOnayiKararGovdesi, kalemFormBilgileriGovdesi, onayaGonderGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
-  talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi,
+  talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi, sartnameEkiCevabi, sartnameEkiParametresi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import { satinAlmaAnaliziCevabi } from '#paylasilan/sozlesme/satin-alma-analiz.ts';
 import { z } from 'zod';
@@ -18,6 +18,7 @@ import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_F
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi } from './belge-pdf.ts';
+import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
 import {
   belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, satinAlmaBelgesiParametresi,
   satinAlmaBelgesiSorgusu,
@@ -353,6 +354,24 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/kaldir', yetki: 'satin-alma.yaz',
     parametre: teklifEkiDosyaParametresi, cevap: teklifEkleriCevabi,
     isle: ({ db, parametre }) => servis.teklifEkiKaldir(db, parametre.id, parametre.teklifId, parametre.ozet),
+  }),
+  // 4441 (referans 2b): Sipariş Emri'nin arkasına eklenen şartname PDF'i. Formun ayarıdır: okuma ve değiştirme satın alma ayarınındır.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-siparis-emri-sartnamesi', yetki: 'satin-alma.ayar', cevap: sartnameEkiCevabi,
+    isle: ({ db }) => sartnameEki(db),
+  }),
+  uc({
+    yontem: 'GET', yol: '/satin-alma-siparis-emri-sartnamesi/:ozet/dosya', yetki: 'satin-alma.ayar', parametre: sartnameEkiParametresi, cevap: ikiliCevap,
+    isle: ({ db, parametre }) => sartnameDosyasi(db, parametre.ozet),
+  }),
+  uc({
+    yontem: 'POST', yol: '/satin-alma-siparis-emri-sartnamesi/bagla', yetki: 'satin-alma.ayar', tekrarKorumali: true,
+    govde: teklifEkiGovdesi, cevap: sartnameEkiCevabi,
+    isle: ({ db, kullanici, govde }) => sartnameEkiBagla(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/satin-alma-siparis-emri-sartnamesi/:ozet/kaldir', yetki: 'satin-alma.ayar', parametre: sartnameEkiParametresi, cevap: sartnameEkiCevabi,
+    isle: ({ db, parametre }) => sartnameEkiKaldir(db, parametre.ozet),
   }),
   // 3442-2: talebin çizimi. Kapı geniştir; kimin gördüğü ve eklediği servisteki kuraldadır (talep eden yalnız kendi talebinde).
   uc({

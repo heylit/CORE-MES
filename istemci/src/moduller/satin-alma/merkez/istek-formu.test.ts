@@ -167,9 +167,21 @@ describe('4418 D5: Teklif Talep Formu (eski form düzeni)', () => {
       { id: 'k3', name: 'ORN- c', spec: '', qty: 1, unit: 'adet' },
     ] } as unknown as PurchaseRequest;
     const d = document.createElement('div'); d.innerHTML = istekFormuHTML(r, T, '', ICERIK, KURUM, '', '2026-11-19');
-    const satirlar = [...d.querySelectorAll('.ekf-kalem tbody tr')];
+    const satirlar = [...d.querySelectorAll('.ekf-kalem tbody tr:not(.ekf-bos)')];
     expect(satirlar.map((x) => x.querySelector('.ekf-tes')?.textContent)).toEqual(['20.12.2026', '15.12.2026', '10.12.2026']);
     expect(satirlar[0]?.querySelector('td:nth-child(2)')?.textContent).toContain('ORN <uçlar> pahlı');
     expect(satirlar[1]?.querySelector('td:nth-child(2)')?.textContent).toBe('ORN- b');
+  });
+  // Referans 1 (PDF'le aynı): kalem tablosu en az 5 satır; eksik satırlar boş, 9 hücreli ve son dördü doldurulacak hücre.
+  it('kalem tablosu en az 5 satır: boş doldurma satırları', () => {
+    const d = document.createElement('div'); d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19');
+    const bos = [...d.querySelectorAll('.ekf-kalem tbody tr.ekf-bos')];
+    expect(d.querySelectorAll('.ekf-kalem tbody tr')).toHaveLength(5);
+    expect(bos).toHaveLength(4);
+    expect(bos.every((x) => x.querySelectorAll('td').length === 9 && x.querySelectorAll('td.ekf-doldur').length === 4 && x.textContent?.trim() === '')).toBe(true);
+    const alti = { ...R, items: Array.from({ length: 6 }, (_, i) => ({ ...R.items![0]!, id: `k${String(i)}` })) } as PurchaseRequest;
+    d.innerHTML = istekFormuHTML(alti, T, '', ICERIK, KURUM, '', '2026-11-19');
+    expect(d.querySelectorAll('.ekf-kalem tbody tr')).toHaveLength(6);
+    expect(d.querySelector('.ekf-bos')).toBeNull();
   });
 });
