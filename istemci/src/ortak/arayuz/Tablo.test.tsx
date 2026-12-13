@@ -369,6 +369,71 @@ describe('Açılır satır ve gruplama seçimi (3797)', () => {
   });
 });
 
+// 4440: alt satırlar (siparişin kalemleri) üst satırla aynı sütunlarda, aynı tabloda açılır.
+describe('Alt satırlar (4440)', () => {
+  afterEach(() => { cleanup(); tabloTercihleriniSifirla(); localStorage.clear(); });
+  interface U { no: string; durum: string; kalemler?: U[] }
+  const SUT: readonly Sutun<U>[] = [{ anahtar: 'no', baslik: 'No', hucre: (t) => t.no, sabit: 'sol' }, { anahtar: 'durum', baslik: 'Durum', hucre: (t) => t.durum }];
+  const L: U[] = [
+    { no: 'ORN-1', durum: 'Onayda', kalemler: [{ no: 'ORN-MIL-20', durum: '5 adet' }, { no: 'ORN-PUL-8', durum: '' }] },
+    { no: 'ORN-2', durum: 'Satın almada', kalemler: [] },
+  ];
+  const alt = (t: U) => t.kalemler ?? null;
+  const satirlar = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-satir') ?? tr.getAttribute('data-alt-satir'));
+
+  it('ok alt satırları üst satırın hemen altında aynı sütunlarla açar; ayrıntı yoksa ayrıntı satırı çizilmez; alt satırı olmayanda ok yok', () => {
+    const { container } = render(<Tablo etiket="Siparişler" sutunlar={SUT} satirlar={L} satirAnahtari={(t) => t.no} altSatirlar={alt} kip="kaydir" />);
+    expect(screen.queryByRole('button', { name: 'Aç: ORN-2' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Aç: ORN-1' }));
+    expect(satirlar(container)).toEqual(['ORN-1', 'ORN-1/ORN-MIL-20', 'ORN-1/ORN-PUL-8', 'ORN-2']);
+    expect(container.querySelector('tr.tc-tablo-ayrinti')).toBeNull();
+    const altTr = container.querySelector('tr[data-alt-satir="ORN-1/ORN-PUL-8"]');
+    expect(altTr?.getAttribute('data-ust-satir')).toBe('ORN-1');
+    expect([...(altTr?.children ?? [])].map((td) => td.className)).toEqual(['tc-tablo-ac', 'tc-tablo-sabit-sol', '']);
+    expect(altTr?.textContent).toBe('ORN-PUL-8');
+    expect(altTr?.querySelector('.tc-tablo-yok')).toBeNull();
+    const ok = screen.getByRole('button', { name: 'Kapat: ORN-1' });
+    expect(ok.getAttribute('aria-controls')?.split(' ').every((id) => container.ownerDocument.getElementById(id))).toBe(true);
+    fireEvent.click(ok);
+    expect(satirlar(container)).toEqual(['ORN-1', 'ORN-2']);
+  });
+
+  it('ayrıntı da verilince tek ok ikisini birlikte açar: önce alt satırlar, sonra ayrıntı', () => {
+    const { container } = render(<Tablo etiket="Siparişler" sutunlar={SUT} satirlar={L} satirAnahtari={(t) => t.no} altSatirlar={alt}
+      ayrinti={(t) => (t.no === 'ORN-1' ? <p>Not: ORN acil</p> : null)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Aç: ORN-1' }));
+    expect([...container.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-alt-satir') ?? tr.className)).toEqual(
+      ['tc-tablo-secilir', 'ORN-1/ORN-MIL-20', 'ORN-1/ORN-PUL-8', 'tc-tablo-ayrinti', '']);
+  });
+
+  it('alt satır seçime ve CSV\'ye girmez; satirSec alt satırla da çağrılır', () => {
+    const sec = vi.fn();
+    const yap = vi.fn();
+    const { container } = render(<Tablo etiket="Siparişler" sutunlar={SUT} satirlar={L} satirAnahtari={(t) => t.no} altSatirlar={alt} satirSec={sec}
+      toplu={{ eylemler: [{ anahtar: 'x', baslik: 'Yazdır', simge: 'check', yap }] }} arac={{ csv: { ad: 'siparis' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Aç: ORN-1' }));
+    const altTr = container.querySelector<HTMLElement>('tr[data-alt-satir="ORN-1/ORN-MIL-20"]');
+    expect(altTr?.querySelector('input')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tümünü seç' }));
+    expect(screen.getByText('2 seçili')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yazdır' }));
+    expect(yap.mock.calls[0]?.[0].map((u: U) => u.no)).toEqual(['ORN-1', 'ORN-2']);
+    if (altTr) fireEvent.click(altTr);
+    expect(sec).toHaveBeenLastCalledWith(L[0]?.kalemler?.[0]);
+    fireEvent.click(screen.getByTitle('Tablo seçenekleri'));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    expect(vi.mocked(csvIndir).mock.calls.at(-1)?.[2]).toEqual([['ORN-1', 'Onayda'], ['ORN-2', 'Satın almada']]);
+  });
+
+  it('gruplamada alt satırlar üst satırın altında kalır', () => {
+    const { container } = render(<Tablo etiket="Siparişler" sutunlar={SUT} satirlar={[...L].reverse()} satirAnahtari={(t) => t.no} altSatirlar={alt}
+      grup={{ yol: (t) => [t.durum], baslik: (y) => y[0] ?? '' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Aç: ORN-1' }));
+    expect([...container.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-satir') ?? tr.getAttribute('data-alt-satir') ?? tr.textContent)).toEqual(
+      ['Satın almada1', 'ORN-2', 'Onayda1', 'ORN-1', 'ORN-1/ORN-MIL-20', 'ORN-1/ORN-PUL-8']);
+  });
+});
+
 // 4284 D3: etkin süzgeç çipleri ve telefondaki süzgeç penceresi; kanca değer listesini açar.
 interface Parca { no: number; ad: string; tur: string }
 const PARCA_SUTUNLARI: readonly Sutun<Parca>[] = [
