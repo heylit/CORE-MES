@@ -168,6 +168,9 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
     assert.equal(h.engel, null);
     assert.deepEqual([h.firma, h.kime, h.belge?.no], ['ORN Tedarik A', 'teklif@orn-a.example', t.rfqNo ?? t.no]);
+    // 4441 madde 9: CC gönderenin kendi iş adresiyle dolu; ek adı referans biçiminde.
+    assert.deepEqual(h.cc, ['satinalma@ornek.local']);
+    assert.equal(h.belge?.ad, `Teklif-Talep-Formu-${t.rfqNo ?? t.no}.pdf`);
     assert.ok(h.konu.includes(t.rfqNo ?? t.no), h.konu);
     assert.deepEqual(h.talepDosyalari.map((d) => d.ozet), [cizimOzeti]);
     assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { kime: 'baska@orn-x.example' }))).statusCode, 400);
@@ -258,6 +261,6 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     const gecmis = () => istek(c.sa, 'GET', `${yol(t, 'teklif-talebi')}/gecmis?firmaId=${String(f.id)}`);
     assert.equal(tamam<BelgeEpostasiGecmisiCevabi>(await gecmis()).gonderimler.length, 0);
     const sonuc = tamam<BelgeEpostasiGecmisiCevabi>(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, f.id, { sablonEkleri: [ekOzeti] })));
-    assert.deepEqual(sonuc.gonderimler.map((x) => [x.ekler.map((e) => e.ad), x.cc]), [[[h.belge?.ad, 'ORN Genel Şartlar.pdf'], []]]);
+    assert.deepEqual(sonuc.gonderimler.map((x) => [x.ekler.map((e) => e.ad), x.cc]), [[[h.belge?.ad, 'ORN Genel Şartlar.pdf'], ['satinalma@ornek.local']]]);
   });
 });

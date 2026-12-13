@@ -4,10 +4,11 @@ import { cakisma, dogrulama, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { BELGE_EK_TOPLAM_EN_COK, belgeSablonuDoldur, type BelgeDegerleri } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi } from '../bildirim/disari.ts';
+import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, kisiIsEpostalari } from '../bildirim/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { BELGE_ILETILERI, satinAlmaBelgesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
+import { hazirCc } from './kurallar.ts';
 import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
@@ -76,7 +77,8 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
   return {
     acik: h.ozellik.acik, engel, hesapVar: h.hesapVar, alanAdlari: h.alanAdlari, firma: firma?.ad ?? '', kime,
     // Konu tek satırdır (E3 kuralı); yer tutucudan gelen değer (firma adı, kişi adı) satır sonu taşırsa boşluğa döner.
-    konu: belgeSablonuDoldur(sablon.konu, d).replace(/[\r\n]+/g, ' ').trim(), metin: belgeSablonuDoldur(sablon.metin, d), cc: sablon.cc,
+    konu: belgeSablonuDoldur(sablon.konu, d).replace(/[\r\n]+/g, ' ').trim(), metin: belgeSablonuDoldur(sablon.metin, d),
+    cc: hazirCc((await kisiIsEpostalari(db, [k.id])).get(k.id), sablon.cc, h.alanAdlari),
     belge: belge ? { ad: belge.dosyaAdi, no: belge.no, boyut: belge.pdf.length } : null,
     surum: belge?.surum ?? 0,
     sablonEkleri: sablon.ekler.map((e) => ({ ozet: e.ozet, ad: e.ad, boyut: e.icerik.length })),

@@ -2781,3 +2781,11 @@ export function performansAnahtariCoz(anahtar: string): number | null {
 // 4359: talebin kalem ve sipariş takibini açan uçların yetkisi (uclar.ts GET /satin-alma-talepleri/:id/kalem-zarflari ve /siparis-takibi;
 // testle eşit tutulur).
 export const SATIN_ALMA_OKUMA_ISLEMLERI = ['satin-alma.oku', 'satin-alma.yaz'] as const;
+
+// 4441 madde 9 (referans E4): belge e-postasının CC'si gönderenin kendi iş adresiyle dolu gelir, ardından şablonun CC'leri (tekrarsız).
+// Kendi adres izinli alan adında değilse eklenmez: gönderimde CC kuralı onu reddederdi.
+export function hazirCc(kendi: string | null | undefined, sablonCc: readonly string[], alanAdlari: readonly string[]): string[] {
+  const a = (kendi ?? '').trim().toLowerCase();
+  const izinli = /^[^\s@]+@[^\s@]+$/.test(a) && alanAdlari.includes(a.slice(a.indexOf('@') + 1));
+  return [...new Set([...(izinli ? [a] : []), ...sablonCc])];
+}

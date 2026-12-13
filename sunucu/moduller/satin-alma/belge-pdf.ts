@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { pdfDosyaAdi, type BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
+import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { satinAlmaFormPdf, type FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
 import {
-  belgeTarihi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
+  belgeTarihi, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import type { Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -92,9 +92,8 @@ export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBel
     degerler = { rfqNo: g.rfqNo, siparisNo: g.siparisNo, tedarikci, sonGun: null };
   }
   const pdf = Buffer.from(await satinAlmaFormPdf(model, await formYaziTipleri()));
-  const ad = istek.tur === 'teklif-talebi' ? 'Teklif Talep Formu' : 'Satınalma Sipariş Emri';
   return {
-    tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: pdfDosyaAdi(`${ad} ${no}`), pdf,
+    tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no), pdf,
     sha256: createHash('sha256').update(pdf).digest('hex'), degerler,
   };
 }

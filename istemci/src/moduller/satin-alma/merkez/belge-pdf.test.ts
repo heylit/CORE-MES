@@ -34,7 +34,7 @@ describe('Yazdır / PDF sunucu belgesi (4441)', () => {
     const k: BelgePdfKaynagi = { tur: 'siparis-emri', talepId: 'ORN talep/1', firmaId: 12, no: 'SP:ORN*1' };
     expect(belgePdfYolu(k)).toBe('/satin-alma-talepleri/ORN%20talep%2F1/belgeler/siparis-emri/pdf?firmaId=12');
     expect(belgePdfDosyaAdi(k)).toBe(pdfDosyaAdi('Satınalma Sipariş Emri SP:ORN*1'));
-    expect(belgePdfDosyaAdi({ ...k, tur: 'teklif-talebi', no: 'RFQ-ORN-1' })).toBe('Teklif Talep Formu RFQ-ORN-1.pdf');
+    expect(belgePdfDosyaAdi({ ...k, tur: 'teklif-talebi', no: 'RFQ-ORN-1' })).toBe('Teklif-Talep-Formu-RFQ-ORN-1.pdf');
   });
 
   it('teklif formu: teklif istenen firmada sunucu PDF\'i (RFQ no, yoksa talep no); istenmeyen firmada yok; şablon yoksa belge yok', () => {

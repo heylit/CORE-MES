@@ -1,6 +1,9 @@
 /* 4425 E6: belge e-postası penceresi. Tek sütun: form, eylemler, gönderim geçmişi; her genişlikte aynı sıra. */
 .sa-belge-eposta { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .sa-belge-eposta-engel { margin: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel2); }
+.sa-belge-eposta-engel a { margin-left: var(--b-1); color: inherit; font-weight: 600; text-decoration: underline; }
+/* 4441 E9: daha önce gönderildiyse bilgi satırı (engel değil; Gönder açık kalır). */
+.sa-belge-eposta-once { margin: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--muted); border-radius: var(--yari-2); background: var(--panel2); }
 .sa-belge-eposta-form { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .sa-belge-eposta-kime { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--b-2) var(--b-4); margin: 0; }
 .sa-belge-eposta-kime dt { color: var(--muted); }
@@ -9,7 +12,12 @@
 .sa-belge-eposta-ekler { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); min-width: 0; }
 .sa-belge-eposta-ekler legend { padding: 0 var(--b-1); font-weight: 700; }
 .sa-belge-eposta-ekler .tc-isaret { overflow-wrap: anywhere; }
-.sa-belge-eposta-ek { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); min-width: 0; overflow-wrap: anywhere; }
+.sa-belge-eposta-ek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); min-width: 0; overflow-wrap: anywhere; }
+.sa-belge-eposta-ek > :first-child { flex: 1 1 14rem; min-width: 0; }
+.sa-belge-eposta-ek > button { flex: none; overflow-wrap: normal; white-space: nowrap; }
+@media (max-width: 767px) {
+  .sa-belge-eposta-ek > :first-child, .sa-belge-eposta-ek > button { flex: 1 1 100%; }
+}
 .sa-belge-eposta-yukleme { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); }
 .sa-belge-eposta-eylemler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 .sa-belge-eposta-gecmis { display: flex; flex-direction: column; gap: var(--b-2); padding-top: var(--b-3); border-top: 1px solid var(--edge); }

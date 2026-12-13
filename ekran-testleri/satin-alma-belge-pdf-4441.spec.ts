@@ -1,6 +1,7 @@
 import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, test } from './ortak.ts';
 import { AYARLAR, TALEPLER, TEDARIKCILER } from './satin-alma-teklifler-4418.veri.ts';
+import * as SIPARISLER from './satin-alma-siparisler-4418.veri.ts';
 
 // 4441 madde 2: belge penceresindeki "Yazdır / PDF" e-postaya eklenen sunucu PDF'ini indirir (tarayıcının yazdırma penceresi değil).
 // Açılış cevabı sentetiktir (ORN-) ve sözleşmeye karşı doğrulanır; PDF ucu bu testte sahte bir PDF döner, yazma ucu çağrılmaz.
@@ -31,7 +32,7 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     const indirme = page.waitForEvent('download');
     await pencere.getByRole('button', { name: /Yazdır \/ PDF/ }).click();
     const d = await indirme;
-    expect(d.suggestedFilename()).toBe('Teklif Talep Formu RFQ-2026-0201.pdf');
+    expect(d.suggestedFilename()).toBe('Teklif-Talep-Formu-RFQ-2026-0201.pdf');
     expect(istenen).toHaveLength(1);
     expect(new URL(istenen[0]!).pathname).toBe('/api/satin-alma-talepleri/00000000-0000-4000-8000-000000441801/belgeler/teklif-talebi/pdf');
     expect(new URL(istenen[0]!).searchParams.get('firmaId')).toBe('11');
@@ -70,5 +71,30 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     const ustuste = s.x < k.x + k.width && k.x < s.x + s.width && s.y < k.y + k.height && k.y < s.y + s.height;
     expect(ustuste).toBe(false);
     expect(s.width).toBeGreaterThan(150);
+  });
+
+  test('e-posta penceresinde ek adı ve Önizle okunur: düğme harf harf kırılmaz, ek adının üstüne binmez', async ({ page, ac }) => {
+    const T5 = '00000000-0000-4000-8000-000000441805';
+    const hazir = {
+      acik: true, engel: null, hesapVar: true, firma: 'ORN Çelik Ticaret', kime: 'teklif@11.orn.example', alanAdlari: ['orn.example'],
+      konu: 'Satınalma Sipariş Emri - SP-ORN-0105', metin: 'ORN metin', cc: ['satinalma@orn.example'], surum: 6, sablonEkleri: [], talepDosyalari: [],
+      belge: { ad: 'Satınalma Sipariş Emri SP-ORN-0105.pdf', no: 'SP-ORN-0105', boyut: 668000 },
+    };
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilisCevabi.parse({
+      kullanici: { id: 2, ad: 'Örnek Kullanıcı' }, talepler: SIPARISLER.TALEPLER, tedarikciler: SIPARISLER.TEDARIKCILER, firmaKartlari: [], katalog: [],
+      ayarlar: SIPARISLER.AYARLAR,
+    }) }));
+    await page.route(`**/api/satin-alma-talepleri/${T5}/belge-epostasi/siparis-emri/gecmis*`, (r) => r.fulfill({ json: { gonderimler: [] } }));
+    await page.route(`**/api/satin-alma-talepleri/${T5}/belge-epostasi/siparis-emri?*`, (r) => r.fulfill({ json: hazir }));
+    await ac('/satin-alma/siparisler');
+    await page.getByRole('button', { name: 'SP-ORN-0105 sipariş emrini e-postayla gönder' }).first().click();
+    const pencere = page.getByRole('dialog', { name: 'Sipariş emri e-postası: ORN Çelik Ticaret' });
+    const onizle = pencere.getByRole('button', { name: 'Sipariş emri PDF\'ini önizle' });
+    await expect(onizle).toBeVisible({ timeout: 15_000 });
+    const d = (await onizle.boundingBox())!;
+    expect(d.width).toBeGreaterThan(d.height);
+    const ek = (await pencere.getByText('Satınalma Sipariş Emri SP-ORN-0105.pdf', { exact: false }).boundingBox())!;
+    const ustuste = ek.x < d.x + d.width && d.x < ek.x + ek.width && ek.y < d.y + d.height && d.y < ek.y + ek.height;
+    expect(ustuste).toBe(false);
   });
 });
