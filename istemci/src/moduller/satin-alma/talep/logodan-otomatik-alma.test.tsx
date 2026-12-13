@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -7,7 +7,7 @@ import type { Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesm
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 
-// 4419 S3: Talepler başında Logo senkronu şeridi (satın alma talebi türü) ve "son alınanlar" bağlantısının (?talepNo=) talebi açması. Veri ORN-.
+// 4419 S3 (4434 düğme): Talepler başlığında Logo senkronu düğmesi (satın alma talebi türü) ve "son alınanlar" bağlantısının (?talepNo=) talebi açması. Veri ORN-.
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200 });
 const talep = (n: number): Talebim => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, no: `ORN-ST-${String(n)}`, baslik: `ORN talep ${String(n)}`, durum: 'taslak',
@@ -43,9 +43,10 @@ function ciz(adres: string, islemler: readonly string[]) {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); adresler.length = 0; });
 
-describe('4419 S3 Talepler: Logo senkronu şeridi', () => {
-  it('satın almaya şerit: taslak talep açıldığı, alınamayan nedeni ve son alınana numarayla bağlantı', async () => {
+describe('4419 S3 Talepler: Logo senkronu düğmesi', () => {
+  it('satın almaya düğme ve penceresi: taslak talep açıldığı, alınamayan nedeni ve son alınana numarayla bağlantı', async () => {
     ciz('/satin-alma/talepler', SATIN_ALMA);
+    fireEvent.click(await screen.findByRole('button', { name: /^Logo senkronu:/ }));
     expect(await screen.findByText(/Logo senkronu açık · son tur .* · bugün 1 alındı · 1 salt okunur/)).toBeTruthy();
     expect(screen.getByText(/ORN Kişi adına taslak talep açılır/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ORN-ST-2' }).getAttribute('href')).toBe('/satin-alma/talepler?talepNo=ORN-ST-2');
@@ -56,10 +57,10 @@ describe('4419 S3 Talepler: Logo senkronu şeridi', () => {
     expect(screen.getByText(/Eksik giderilince \(kart CORE'a alınınca\)/)).toBeTruthy();
   });
 
-  it('yalnız talep açana şerit çizilmez, ayna sorulmaz', async () => {
+  it('yalnız talep açana düğme çizilmez, ayna sorulmaz', async () => {
     const istenen = ciz('/satin-alma/talepler', ['satin-alma.talep-ac']);
     await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
-    expect(screen.queryByText(/Logo senkronu/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Logo senkronu/ })).toBeNull();
     expect(istenen.some((y) => y.startsWith('/api/logo/ayna'))).toBe(false);
   });
 

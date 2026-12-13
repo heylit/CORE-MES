@@ -252,7 +252,7 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
         { siparisNo: 'ORN-SP-5', logoda: true, irsaliyeler: [], irsaliyeliKalem: 1, farkliKalem: 0, faturalar: ['ORN-F-5'], iptalFaturalar: [], grupFisi: null, kalemler: [{ ...kalem, siparisSatiriId: 15 }] },
       ],
     };
-    // Logo senkronu şeridi (4419 S1) kendi ucunu sorar: kapalı cevabı.
+    // Logo senkronu düğmesi (4419 S1, 4434) kendi ucunu sorar: kapalı cevabı.
     const kapali = { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] };
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(adres.startsWith('/api/logo/ayna') ? kapali : cevap), { status: 200, headers: { 'content-type': 'application/json' } })));
     ciz(['satin-alma.oku', 'logo.irsaliye-oku']);

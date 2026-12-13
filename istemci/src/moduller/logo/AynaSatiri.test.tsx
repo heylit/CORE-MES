@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { AynaAyrintisi, AynaNo, AynaTutar, OtomatikAlmaSeridi, aynaParaMetni, type LogoAynaSatiri } from './disari.ts';
+import { AynaAyrintisi, AynaNo, AynaTutar, LogoSenkronDugmesi, aynaParaMetni, type LogoAynaSatiri } from './disari.ts';
+import { SENKRON_GECIKME_MS, senkronOzeti } from './LogoSenkronDugmesi.tsx';
 
 // SENKRON S0: değerler uydurma deneme değerleridir (ORN-).
 const SALT: LogoAynaSatiri = {
@@ -20,7 +21,7 @@ const sar = (c: ReactNode, veri?: LogoOtomatikAlmaCevabi, tur: LogoOtomatikAlmaT
   if (veri) istemci.setQueryData(['logo', 'ayna', tur], veri);
   return render(<QueryClientProvider client={istemci}><MemoryRouter>{c}</MemoryRouter></QueryClientProvider>);
 };
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('Logo ayna satırı (SENKRON S0)', () => {
   it('liste hücreleri: Logo no ve durum rozeti, tutar "toplama girmez"; para metni Türkçe', () => {
@@ -58,19 +59,60 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     expect(screen.getByText('Logo\'dan okunamadı')).toBeTruthy();
   });
 
-  it('şerit tek cümle: son tur, bugün alınan, salt okunur sayısı; kapalıyken ayar yolu', () => {
+  it('4434 düğme: başlıkta yalnız küçük Logo düğmesi; basınca yan pencerede tek cümle, açılış kişisi; kapalıyken ayar yolu', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T11:10:00Z'));
     const veri: LogoOtomatikAlmaCevabi = {
       durum: 'calisiyor', sonTur: '2026-12-12T11:05:00Z', acanKisi: 'ORN Kisi A', durduNedeni: null, bugunAlinan: 6, alinamayanlar: [SALT], sonAlinanlar: [],
     };
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
-    sar(<OtomatikAlmaSeridi tur="satis-teklifi" />, veri);
-    expect(screen.getByText(/^Logo senkronu açık · son tur .+ · bugün 6 alındı · 1 salt okunur$/)).toBeTruthy();
-    expect(document.body.textContent).toContain('ORN Kisi A adına Logo fiyatlarıyla verilmiş teklif açılır.');
+    sar(<LogoSenkronDugmesi tur="satis-teklifi" />, veri);
+    expect(screen.queryByText(/Logo senkronu açık/)).toBeNull();
+    const dugme = screen.getByRole('button', { name: 'Logo senkronu: açık, 1 salt okunur' });
+    expect(dugme.getAttribute('data-ton')).toBe('uyari');
+    fireEvent.click(dugme);
+    const p = screen.getByRole('dialog', { name: 'Logo senkronu' });
+    expect(within(p).getByText(/^Logo senkronu açık · son tur .+ · bugün 6 alındı · 1 salt okunur$/)).toBeTruthy();
+    expect(p.textContent).toContain('ORN Kisi A adına Logo fiyatlarıyla verilmiş teklif açılır.');
+    expect(within(p).getByRole('table', { name: 'Logo\'dan alınamayan teklifler' }).textContent).toContain('ORN-TK-5003');
+    expect(p.textContent).not.toContain('15 dakikadan uzun');
     cleanup();
-    sar(<OtomatikAlmaSeridi tur="satis-siparisi" />, veri, 'satis-siparisi');
+    sar(<LogoSenkronDugmesi tur="satis-siparisi" />, veri, 'satis-siparisi');
+    fireEvent.click(screen.getByRole('button', { name: /^Logo senkronu:/ }));
     expect(document.body.textContent).toContain('ORN Kisi A adına taslak açılır.');
     cleanup();
-    sar(<OtomatikAlmaSeridi tur="satis-teklifi" />, { ...veri, durum: 'kapali' });
-    expect(screen.getByText(/Logo senkronu kapalı/)).toBeTruthy();
+    sar(<LogoSenkronDugmesi tur="satis-teklifi" />, { ...veri, durum: 'kapali' });
+    const kapali = screen.getByRole('button', { name: 'Logo senkronu: kapalı' });
+    expect(kapali.getAttribute('data-ton')).toBe('kapali');
+    fireEvent.click(kapali);
+    expect(screen.getByText(/Logo senkronu kapalı\. Açmak için Sistem Ayarları > Logo\./)).toBeTruthy();
+  });
+
+  it('4434 güncellik: tamam yalnız açık, salt okunursuz ve son tur 15 dakika içindeyse; gecikme, durdu ve eski yardımcı renk değiştirir', () => {
+    const t = Date.parse('2026-12-12T11:05:00Z');
+    const d: LogoOtomatikAlmaCevabi = {
+      durum: 'calisiyor', sonTur: '2026-12-12T11:05:00Z', acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [],
+    };
+    expect(senkronOzeti(d, t + SENKRON_GECIKME_MS)).toMatchObject({ ton: 'tamam', gecikti: false });
+    expect(senkronOzeti(d, t + SENKRON_GECIKME_MS + 1)).toMatchObject({ ton: 'uyari', gecikti: true });
+    expect(senkronOzeti(d, t + SENKRON_GECIKME_MS + 1).kisa).toMatch(/gecikti$/);
+    expect(senkronOzeti({ ...d, sonTur: null }, t)).toMatchObject({ ton: 'uyari', kisa: 'henüz tur yok', gecikti: true });
+    expect(senkronOzeti({ ...d, alinamayanlar: [SALT, SALT] }, t)).toMatchObject({ ton: 'uyari', kisa: 'açık, 2 salt okunur' });
+    expect(senkronOzeti({ ...d, durum: 'durdu' }, t).ton).toBe('hata');
+    expect(senkronOzeti({ ...d, durum: 'yardimci-eski' }, t).ton).toBe('uyari');
+    expect(senkronOzeti({ ...d, durum: 'kapali' }, t).ton).toBe('kapali');
+  });
+
+  it('4434 gecikme pencerede söylenir', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    sar(<LogoSenkronDugmesi tur="satis-teklifi" />, {
+      durum: 'calisiyor', sonTur: '2026-12-12T11:05:00Z', acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [],
+    });
+    const dugme = screen.getByRole('button', { name: /^Logo senkronu: son tur .+, gecikti$/ });
+    expect(dugme.getAttribute('data-ton')).toBe('uyari');
+    fireEvent.click(dugme);
+    expect(screen.getByText(/15 dakikadan uzun geçti/)).toBeTruthy();
   });
 });
