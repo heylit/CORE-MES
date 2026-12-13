@@ -119,14 +119,22 @@ describe('Onaylar ve Vekaletler uçları (4455 D1, gerçek PostgreSQL)', () => {
     assert.deepEqual(b.kayitlar.map((s) => s.baslik), ['ORN-MK-4 B için']);
   });
 
-  test('ONY-2: bugün onay yetkisi olmayan kişinin açık görevi bekleyende ve sayaçta yok; uç yine 200', async () => {
+  test('ONY-2: bugün onay yetkisi olmayan kişinin açık görevi bekleyende ve sayaçta yok; kayda bağlı form onayı görünür; uç yine 200', async () => {
     await gorevYaz('diger.c', 'malzemeler.kart-onay-bekliyor', 'ORN-MK-5 eski rolden');
     const c = await onaylar('diger.c', 'durum=bekleyen');
     assert.deepEqual([c.kayitlar.length, c.sayaclar.bekleyen], [0, 0]);
+    const form = await gorevYaz('diger.c', 'formlar.kayit-onay-bekliyor', 'ORN-FORM-3 kaydı onay bekliyor');
+    const f = await onaylar('diger.c', 'durum=bekleyen');
+    assert.deepEqual(f.kayitlar.map((x) => x.id), [form], 'alıcı işlemi olmayan form onayı kayda bağlı kişiye görünür');
+    assert.equal(f.sayaclar.bekleyen, 1);
+    assert.deepEqual((await oku('diger.c', '/bildirimler/onaylar/sayac')).govde, { bekleyen: 1 });
   });
 
-  test('geçmiş: kapanan görevler, en yeni kapanış önce; gün sınırı veritabanının şimdisine göre', async () => {
+  test('geçmiş: kişinin kapanan onay görevleri, en yeni kapanış önce; başkasının ve onay dışı görev yok; gün sınırı veritabanının şimdisine göre', async () => {
     await gorevYaz('onayci.a', 'malzemeler.kart-onay-bekliyor', 'ORN-MK-6 eski kapanış', { gelisGun: 50, kapanisGun: 40 });
+    await gorevYaz('onayci.b', 'malzemeler.kart-onay-bekliyor', 'ORN-MK-7 B kapandı', { gelisGun: 3, kapanisGun: 1 });
+    await gorevYaz('onayci.a', 'toplantilar.aksiyon', 'ORN toplantı işi bitti', { gelisGun: 3, kapanisGun: 1 });
+    await gorevYaz('onayci.a', 'degisiklik-yonetimi.ecn-kalite', 'ORN ECN teyidi verildi', { gelisGun: 3, kapanisGun: 1 });
     const otuz = await onaylar('onayci.a', 'durum=gecmis&gun=30');
     assert.deepEqual(otuz.kayitlar.map((s) => s.baslik), ['ORN-MK-3 kapandı']);
     assert.equal(otuz.kayitlar[0]?.sonuc, null, 'karar bilgisi D4 ile gelir; şimdilik boş');
