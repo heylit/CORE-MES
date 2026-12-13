@@ -37,4 +37,24 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     expect(new URL(istenen[0]!).searchParams.get('firmaId')).toBe('11');
     await expect(pencere.getByRole('alert')).toHaveCount(0);
   });
+
+  test('PDF alınamazsa hata kutusu sunucu iletisiyle görünür, kâğıt kutunun üstüne binmez, dosya inmez', async ({ page, ac }) => {
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
+    await page.route('**/api/satin-alma-talepleri/*/belgeler/*/pdf**', (r) =>
+      r.fulfill({ status: 404, json: { kod: 'BULUNAMADI', mesaj: 'Bu tedarikçiden teklif istenmemiş.' } }));
+    let indi = false;
+    page.on('download', () => { indi = true; });
+    await ac('/satin-alma/teklifler');
+    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
+    const kagit = pencere.getByLabel('Teklif Talep Formu ön izlemesi');
+    await expect(kagit).toBeVisible({ timeout: 15_000 });
+    await pencere.getByRole('button', { name: /Yazdır \/ PDF/ }).click();
+    const kutu = pencere.getByRole('alert');
+    await expect(kutu).toContainText('Bu tedarikçiden teklif istenmemiş.');
+    const k = await kutu.boundingBox();
+    const g = await kagit.boundingBox();
+    expect(k && g && k.y + k.height <= g.y).toBe(true);
+    expect(indi).toBe(false);
+  });
 });

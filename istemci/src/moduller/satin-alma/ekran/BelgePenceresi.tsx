@@ -66,9 +66,11 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
         <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>
       </>
     )}>
-      {uyari}
-      {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
-      {html !== null && <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />}
+      <div className="sa-belge-govde">
+        {uyari}
+        {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
+        {html !== null && <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />}
+      </div>
     </Pencere>
   );
 }
