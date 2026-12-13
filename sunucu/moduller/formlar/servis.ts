@@ -22,6 +22,7 @@ import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import {
   KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
+import { onayBekliyorBildir, onaySonucuBildir } from './onay-bildirimi.ts';
 import * as sorgular from './sorgular.ts';
 import { TEMEL_SABLONLAR, temelSablon } from './temel-sablonlar.ts';
 
@@ -361,29 +362,33 @@ export async function kayitOnayaGonder(db: Db, k: Kullanici, id: number, g: Kayi
     bulunamadiIletisi: KAYIT_YOK,
   });
   await sorgular.olayYaz(db, id, 'onaya-gonderdi', k.id);
+  const roller = await sorgular.sablonRolleri(db, v.sablon_id);
+  await onayBekliyorBildir(db, r, v.ad, roller?.onaylayan_roller ?? []);
   return kayitGetir(db, k, id);
 }
 
 // Onaylayan kapısı: onay bekleyen form, kendi hazırladığı değil, şablonun güncel onaylayan rolleri.
-async function onayKapisi(db: Db, k: Kullanici, r: sorgular.KayitSatiri): Promise<void> {
+async function onayKapisi(db: Db, k: Kullanici, r: sorgular.KayitSatiri): Promise<sorgular.YayinSatiri> {
   const v = await sorgular.yayinSurumu(db, r.sablon_surumu_id);
   if (v === null) throw bulunamadi(SABLON_YOK);
   const rol = await rolDurumu(db, k, v.sablon_id);
   const red = onayReddi(r.durum, r.hazirlayan_id, k.id, rol.roller, rol.onaylayan, rol.yonetici);
   if (red !== null) throw r.durum === 'onay-bekliyor' ? yetkiYok(red) : gecersiz(red);
+  return v;
 }
 
 // Onaylanan kayıt kilitlenir (veritabanı tetikleyicisi de reddeder); düzeltme yeni kayıttır.
 export async function kayitOnayla(db: Db, k: Kullanici, id: number, surum: number): Promise<KayitCevabi> {
   const r = await sorgular.kayitKilitle(db, id);
   if (r === null) throw bulunamadi(KAYIT_YOK);
-  await onayKapisi(db, k, r);
+  const v = await onayKapisi(db, k, r);
   await surumluGuncelle({
     guncelle: () => sorgular.onayla(db, id, k.id, surum),
     varMi: () => sorgular.kayitVarMi(db, id),
     bulunamadiIletisi: KAYIT_YOK,
   });
   await sorgular.olayYaz(db, id, 'onayladi', k.id);
+  await onaySonucuBildir(db, r, v.ad, 'onaylandi', k.id);
   return kayitGetir(db, k, id);
 }
 
@@ -391,13 +396,14 @@ export async function kayitOnayla(db: Db, k: Kullanici, id: number, surum: numbe
 export async function kayitGeriGonder(db: Db, k: Kullanici, id: number, g: KayitGeriGonderVerisi): Promise<KayitCevabi> {
   const r = await sorgular.kayitKilitle(db, id);
   if (r === null) throw bulunamadi(KAYIT_YOK);
-  await onayKapisi(db, k, r);
+  const v = await onayKapisi(db, k, r);
   await surumluGuncelle({
     guncelle: () => sorgular.geriGonder(db, id, g.surum),
     varMi: () => sorgular.kayitVarMi(db, id),
     bulunamadiIletisi: KAYIT_YOK,
   });
   await sorgular.olayYaz(db, id, 'geri-gonderdi', k.id, g.neden);
+  await onaySonucuBildir(db, r, v.ad, 'geri-gonderildi', k.id);
   return kayitGetir(db, k, id);
 }
 
