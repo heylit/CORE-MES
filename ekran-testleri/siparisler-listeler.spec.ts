@@ -55,9 +55,12 @@ for (const l of LISTELER) {
       const akar = await kap.evaluate((el) => el.hasAttribute('data-sabit-akar'));
       // Akan kip yalnız telefonda beklenir; 768 ve üstünde kimlik sütunu her zaman yapışık kalır.
       if (page.viewportSize()!.width >= 768) expect(akar, `${l.ilk} sütunu 768 ve üstünde akmaz`).toBe(false);
+      // Kalemi açan ok sütunu (4457) telefonda satırla akar (ortak acilir-satir.css); kimlik onun genişliği kadar kayıp yapışır.
+      const okSutunu = kap.locator('thead th.tc-tablo-ac');
+      const ok = page.viewportSize()!.width < 768 && await okSutunu.count() > 0 ? ((await okSutunu.first().boundingBox())?.width ?? 0) : 0;
       if (kayar > 0) {
         const kayma = once - ((await ilk.boundingBox())?.x ?? -999);
-        expect(Math.abs(kayma - (akar ? kayar : 0)), `${l.ilk} başlığı ${akar ? 'satırla akar' : 'yerinde'}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(kayma - (akar ? kayar : Math.min(kayar, ok))), `${l.ilk} başlığı ${akar ? 'satırla akar' : 'yerinde'}`).toBeLessThanOrEqual(1);
       }
       await kap.evaluate((el) => { el.scrollLeft = 0; });
       await page.getByRole('button', { name: `${l.ilk} sütunu` }).click();
