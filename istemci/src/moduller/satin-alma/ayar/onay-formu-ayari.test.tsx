@@ -38,4 +38,23 @@ describe('4454 D3 Sistem Ayarları > Formlar > Sipariş emri: Onay formu kartı'
     fireEvent.change(dok, { target: { value: 'ORN-OF  ' } });
     expect((screen.getByRole('button', { name: 'Onay formunu kaydet' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('409 (form bu arada değişti): taslak atılır, şablon yeniden okunur ve güncel değer görünür; ileti gösterilir', async () => {
+    let okuma = 0;
+    vi.stubGlobal('fetch', vi.fn(async (_adres: string, ayar?: RequestInit) => {
+      if (ayar?.method === 'POST') return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN sürüm eski.' }), { status: 409 });
+      okuma += 1;
+      const guncel = okuma === 1 ? FORM : { ...FORM, surum: 5, icerik: { ...FORM.icerik, onayFormu: { dokNo: 'ORN-OF-09', revTarihi: '', revNo: '07' } } };
+      return new Response(JSON.stringify(guncel), { status: 200 });
+    }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><OnayFormuAyari /></BildirimSaglayici></QueryClientProvider>);
+    const dok = await screen.findByLabelText('Onay formu doküman no');
+    fireEvent.change(dok, { target: { value: 'ORN-OF-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Onay formunu kaydet' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Form bu arada değişti; güncel metin yüklendi, değişikliğinizi yeniden yapın.');
+    await waitFor(() => expect((screen.getByLabelText('Onay formu doküman no') as HTMLInputElement).value).toBe('ORN-OF-09'));
+    expect(okuma).toBe(2);
+    expect((screen.getByLabelText('Onay formu revizyon no') as HTMLInputElement).value).toBe('07');
+    expect((screen.getByRole('button', { name: 'Onay formunu kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

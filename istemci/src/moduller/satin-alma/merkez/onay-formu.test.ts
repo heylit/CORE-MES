@@ -113,4 +113,67 @@ describe('3590 Satın Alma Onay Formu (4454 D3: referans form düzeninde)', () =
     expect(on).toContain('10:05');
     expect(metin(kutu(el, 'Not'))).toMatch(/Onaylandı, Deneme Müdür \(uygun\)/);
   });
+
+  describe('4454 D3 teklif tablosu ve kalem satırları (Test bakışı)', () => {
+    const QC = '00000000-0000-4000-8000-0000000000c9';
+    const QD = '00000000-0000-4000-8000-0000000000d1';
+    const dortlu = (teklifId: string, gerekce = '') => talep({
+      teklifler: [
+        { ...teklif(QA, 3, 'Deneme A', '10', '9'), nakliye: '50', digerMasraf: '25', nakliyeDahil: false },
+        { ...teklif(QB, 4, 'Deneme B', '8', '4'), fiyatlar: [{ kalemId: K1, birimFiyat: '8' }, { kalemId: K2, birimFiyat: '4' }] },
+        { ...teklif(QC, 5, 'Deneme C', '1', '1'), teknikUygun: false },
+        teklif(QD, 6, 'Deneme D', '50', '50'),
+      ],
+      karar: { ...talep().karar!, mod: 'tek', teklifId, bolunme: [], gerekce },
+    });
+    const satir = (el: HTMLElement, ad: string) => [...el.querySelectorAll('table.ekf-of-kars tbody tr')].find((tr) => tr.querySelector('td')?.textContent?.includes(ad));
+
+    it('seçilen teklifin grubunda "Nakliye ve diğer masraflar" satırı (nakliye + diğer masraf)', () => {
+      S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+      const el = form(talepEkrana(dortlu(QA)));
+      const masraf = [...el.querySelectorAll('table.ekf-of-kalem tbody tr')].find((tr) => tr.textContent?.includes('Nakliye ve diğer masraflar'));
+      // Kalemler 100 + 36 + 18 = 154, masraf 50 + 25 = 75.
+      expect(metin(masraf)).toMatch(/Nakliye ve diğer masraflar\s*75,00/);
+      expect(metin(el.querySelector('table.ekf-of-kalem tfoot tr'))).toMatch(/Toplam \(KDV hariç\)\s*229,00/);
+    });
+
+    it('seçilen "(seçildi)" ve "Bu karar" dolu; seçilmeyen boş; eksik kalemli ve değerlendirme dışı işaretli', () => {
+      S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+      const el = form(talepEkrana(dortlu(QA)));
+      const a = satir(el, 'Deneme A')!, b = satir(el, 'Deneme B')!, c = satir(el, 'Deneme C')!, d = satir(el, 'Deneme D')!;
+      expect(a.className).toBe('ekf-sec');
+      expect(metin(a.querySelector('td'))).toContain('(seçildi)');
+      expect(metin(a.querySelectorAll('td')[5])).toMatch(/229/);
+      for (const x of [b, d]) {
+        expect(metin(x.querySelector('td'))).not.toContain('(seçildi)');
+        expect(metin(x.querySelectorAll('td')[5])).toBe('');
+      }
+      expect(metin(b.querySelector('td'))).toContain('(eksik kalemli)');
+      expect(metin(a.querySelector('td'))).not.toContain('(eksik kalemli)');
+      expect(metin(d.querySelector('td'))).not.toContain('(eksik kalemli)');
+      expect(metin(c.querySelector('td'))).toBe('Deneme C (değerlendirme dışı)');
+      expect([a, b, d].map((x) => metin(x.querySelector('td'))).some((t) => t.includes('değerlendirme dışı'))).toBe(false);
+    });
+
+    it('gerekçesiz tek seçimde: en yüksek puanlı teklifse varsayılan gerekçe, değilse "Gerekçe yazılmamış."; yazılan gerekçe olduğu gibi', () => {
+      S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+      const gerekce = (r: Talep) => metin(kutu(form(talepEkrana(r)), 'Gerekçe')?.querySelector('.ekf-not'));
+      expect(gerekce(dortlu(QA))).toBe('Değerlendirmede en yüksek puanı alan teklif seçildi.');
+      expect(gerekce(dortlu(QD))).toBe('Gerekçe yazılmamış.');
+      expect(gerekce(dortlu(QD, 'Deneme gerekçe D'))).toBe('Deneme gerekçe D');
+    });
+
+    it('faiz Finans\'ta girilmemiş vadeli teklifte dipnot cümlesi ve "vade etkisi dahil" yazılmaz; faiz varken cümle yok', () => {
+      const vadeli = () => talep({ teklifler: [{ ...teklif(QA, 3, 'Deneme A', '10', '9'), vadeGun: 60 }, teklif(QB, 4, 'Deneme B', '12', '5')] });
+      const CUMLE = "Faiz Finans'ta girilmediği için vade etkisi hesaba katılmadı.";
+      S.settings = { ...DEFAULT_SETTINGS, currencies: { ...DEFAULT_SETTINGS.currencies, TRY: { rate: 1, monthly: null } } }; S.ready = true; bump();
+      const yok = form(talepEkrana(vadeli()));
+      expect(metin(kutu(yok, 'Not'))).toContain(CUMLE);
+      expect(metin(yok.querySelectorAll('table.ekf-of-kalem tfoot tr')[1])).not.toContain('vade etkisi dahil');
+      S.settings = { ...DEFAULT_SETTINGS }; bump();
+      const var_ = form(talepEkrana(vadeli()));
+      expect(metin(kutu(var_, 'Not'))).not.toContain(CUMLE);
+      expect(metin(var_.querySelectorAll('table.ekf-of-kalem tfoot tr')[1])).toContain('vade etkisi dahil');
+    });
+  });
 });

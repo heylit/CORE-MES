@@ -2989,6 +2989,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const mudur = tamam<AcilisCevabi>(await istek(c.mudur, 'GET', '/satin-alma-acilis'));
     assert.deepEqual([mudur.onayFormuBandi, mudur.teklifIstekFormu], [bant, undefined]);
     assert.deepEqual(tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).onayFormuBandi, bant);
+    // Yalnız okuyan (yazma ve onay yok) açılışı görür, bandı da şablonu da almaz.
+    await vt().tx(async (db) => {
+      const rol = (await db.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_sa_oku', 'Geçici satın alma okuyan') RETURNING id"))!;
+      await db.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'satin-alma.oku')", [rol.id]);
+    });
+    const okuyan = tamam<AcilisCevabi>(await istek(await rolluKisi('sa-okuyan', 'gecici_sa_oku'), 'GET', '/satin-alma-acilis'));
+    assert.deepEqual([okuyan.onayFormuBandi, okuyan.teklifIstekFormu], [undefined, undefined]);
     tamam(await istek(c.sa, 'POST', `${yol}/kaydet`, { icerik: ilk.icerik, surum: z.surum }));
   });
 
