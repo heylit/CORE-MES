@@ -128,6 +128,12 @@ export function kalemler(db: Db, siparisId: number): Promise<KalemSatiri[]> {
   return db.sorgu<KalemSatiri>(`${KALEM_SECIMI} WHERE siparis_id = $1 ORDER BY sira`, [siparisId]);
 }
 
+// Liste sayfasındaki siparişlerin kalemleri tek sorguyla; boş listede sorgu atılmaz.
+export async function siparislerinKalemleri(db: Db, siparisIdleri: readonly number[]): Promise<KalemSatiri[]> {
+  if (siparisIdleri.length === 0) return [];
+  return db.sorgu<KalemSatiri>(`${KALEM_SECIMI} WHERE siparis_id = ANY($1::int[]) ORDER BY siparis_id, sira`, [siparisIdleri]);
+}
+
 export function kalemleriGetir(db: Db, idler: number[]): Promise<KalemSatiri[]> {
   return db.sorgu<KalemSatiri>(`${KALEM_SECIMI} WHERE id = ANY($1::int[]) ORDER BY id`, [idler]);
 }

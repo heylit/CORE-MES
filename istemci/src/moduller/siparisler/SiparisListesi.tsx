@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { SiparisFormu } from './SiparisFormu.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
-import type { Siparis, SiparisAyrintisi, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisAyrintisi, SiparisListeKalemi, SiparisListeSatiri, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   LogoBelgeAramasi, Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
@@ -13,7 +13,7 @@ import { LogoSenkronDugmesi } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
-import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, kalanGun, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
+import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
 import { SiparisAlmaPaneli } from './LogodanAl.tsx';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
@@ -23,6 +23,21 @@ import { siparisPdfIndir } from './siparis-pdf.ts';
 import './siparisler.css';
 
 const SIRALAMA_ALANLARI = ['no', 'siparisTarihi', 'termin'] as const;
+// 4457 D4: kalem satırı siparişin alanlarını taşır (satıra basınca sipariş açılır); hücreler `kalemi` varken kalemin değerini yazar.
+type Siparis = SiparisListeSatiri & { kalemi?: SiparisListeKalemi };
+type KalemSevki = NonNullable<SiparisAsamalariCevabi['asamalar'][number]['kalemler']>[number];
+// Akış ucunun bir istekte aldığı en çok sipariş (sözleşmedeki SIPARIS_ASAMA_SINIRI); sayfa 200 satırda iki istek gider.
+const AKIS_PARCASI = 100;
+
+const sayiMetni = (n: number): string => miktarMetni(String(n));
+const kalemAdi = (k: SiparisListeKalemi): string => [k.malzemeKodu, k.malzemeAdi].filter(Boolean).join(' · ') || '—';
+// Sipariş biriminde girilen kalem o birimle yazılır (sipariş içindeki gibi); sevk adedi kartın birimindedir.
+const kalemMiktari = (k: SiparisListeKalemi): string => (k.siparisBirimi === null
+  ? `${miktarMetni(k.miktar)}${k.birim ? ` ${k.birim}` : ''}` : `${miktarMetni(k.siparisBirimi.miktar)} ${k.siparisBirimi.ad}`);
+const kalemFiyati = (k: SiparisListeKalemi, pb: string): string | null => (k.siparisBirimi?.birimFiyat != null
+  ? `${fiyatMetni(k.siparisBirimi.birimFiyat, pb)} / ${k.siparisBirimi.ad}` : k.birimFiyat === null ? null : fiyatMetni(k.birimFiyat, pb));
+const birimli = (n: number, k: SiparisListeKalemi): string => `${sayiMetni(n)}${k.birim ? ` ${k.birim}` : ''}`;
+const sevkTamam = (k: SiparisListeKalemi, v: KalemSevki): boolean => v.sevkEdilen !== null && v.sevkEdilen >= Number(k.miktar);
 const DURUMLAR = ['tumu', 'taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'] as const;
 
 const SUTUNLAR: Sutun<Siparis>[] = [
@@ -124,14 +139,87 @@ export function SiparisListesi() {
     anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (s) => <LogoRozetHucresi bilgi={logo.durum(s.id)} hata={logo.hata} />,
     csv: (s) => { const d = logo.durum(s.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
   };
-  // 3429-1 (B), 3429-2 (D): onaylı satırların aşaması ve termin riski, görünen sayfa için tek istek; okunamazsa rozet çizilmez, durum yine görünür.
-  const onaylilar = (siparisler.data?.satirlar ?? []).filter((s) => s.durum === 'onayli').map((s) => s.id);
+  // 3429-1 (B), 3429-2 (D): onaylı satırların aşaması ve termin riski; 4457 D4: taslak dışındaki satırların kalem sevki. Görünen sayfa
+  // için 100'erli istek; okunamazsa rozet ve sevk sütunları boş kalır, liste yine görünür.
+  const akistakiler = (siparisler.data?.satirlar ?? []).filter((s) => s.durum !== 'taslak').map((s) => s.id);
   const asamalar = useQuery({
-    queryKey: anahtarlar.siparisAsamalari(onaylilar),
-    queryFn: () => api.get<SiparisAsamalariCevabi>(`/akis/siparis-asamalari?idler=${onaylilar.join(',')}`),
-    enabled: onaylilar.length > 0,
+    queryKey: anahtarlar.siparisAsamalari(akistakiler),
+    queryFn: async (): Promise<SiparisAsamalariCevabi> => {
+      const parcalar: number[][] = [];
+      for (let i = 0; i < akistakiler.length; i += AKIS_PARCASI) parcalar.push(akistakiler.slice(i, i + AKIS_PARCASI));
+      const cevaplar = await Promise.all(parcalar.map((p) => api.get<SiparisAsamalariCevabi>(`/akis/siparis-asamalari?idler=${p.join(',')}`)));
+      return { asamalar: cevaplar.flatMap((c) => c.asamalar) };
+    },
+    enabled: akistakiler.length > 0,
   });
   const asama = new Map((asamalar.data?.asamalar ?? []).map((a) => [a.siparisId, a]));
+  const sevk = new Map((asamalar.data?.asamalar ?? []).flatMap((a) => (a.kalemler ?? []).map((k) => [k.satirId, k] as const)));
+  // Sevk bilgisi yoksa (taslak, okunamadı, ölçülmeyen kalem) hücre boş kalır; sıfır uydurulmaz.
+  const kalemSevki = (s: Siparis, k: SiparisListeKalemi): KalemSevki | null => {
+    const v = s.durum === 'taslak' ? undefined : sevk.get(k.id);
+    return v === undefined || v.sevkEdilen === null ? null : v;
+  };
+  const sevkHucresi = (s: Siparis, k: SiparisListeKalemi): ReactNode => {
+    const v = kalemSevki(s, k);
+    if (v === null || v.sevkEdilen === null) return null;
+    return (
+      <span className="tc-sp-ad">
+        <span>{`${sayiMetni(v.sevkEdilen)} / ${birimli(Number(k.miktar), k)}`}</span>
+        {v.yolda > 0 && <span className="tc-sp-soluk">{`${sayiMetni(v.yolda)} yolda`}</span>}
+      </span>
+    );
+  };
+  const kalanHucresi = (s: Siparis, k: SiparisListeKalemi): string | null => {
+    const v = kalemSevki(s, k);
+    return v === null || v.sevkEdilen === null ? null : birimli(Math.max(0, Number(k.miktar) - v.sevkEdilen), k);
+  };
+  // Çok kalemli siparişin üst satırı kalem sayısıyla yazar: sevk edilen tamamlanan kalem, kalan bitmemiş kalemdir (ölçülen kalemler).
+  const olculenler = (s: Siparis) => (s.kalemler ?? []).flatMap((k) => { const v = kalemSevki(s, k); return v === null ? [] : [{ k, v }]; });
+  const tek = (s: Siparis): SiparisListeKalemi | null => (s.kalemler?.length === 1 ? s.kalemler[0] ?? null : null);
+  const kalemSutunlari: Sutun<Siparis>[] = [
+    {
+      anahtar: 'kalem', baslik: 'Kalem', kes: true,
+      hucre: (s) => { const k = tek(s); return k !== null ? kalemAdi(k) : s.kalemler === undefined || s.kalemler.length === 0 ? null : `${String(s.kalemler.length)} kalem`; },
+    },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemMiktari(k); } },
+    { anahtar: 'birimFiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemFiyati(k, s.paraBirimi); } },
+    {
+      anahtar: 'sevk', baslik: 'Sevk edilen', hizala: 'sag', kirilmaz: true,
+      hucre: (s) => {
+        const k = tek(s);
+        if (k !== null) return sevkHucresi(s, k);
+        const o = olculenler(s);
+        return o.length === 0 ? null : `${String(o.filter((x) => sevkTamam(x.k, x.v)).length)} / ${String(o.length)} kalem`;
+      },
+      csv: (s) => { const o = olculenler(s); return o.length === 0 ? '' : `${String(o.filter((x) => sevkTamam(x.k, x.v)).length)}/${String(o.length)}`; },
+    },
+    {
+      anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true,
+      hucre: (s) => {
+        const k = tek(s);
+        if (k !== null) return kalanHucresi(s, k);
+        const o = olculenler(s);
+        return o.length === 0 ? null : `${String(o.filter((x) => !sevkTamam(x.k, x.v)).length)} kalem`;
+      },
+    },
+  ];
+  // Alt satırda yalnız kaleme ait hücreler dolar; öteki hücreler boş kalır (siparişin değeri üstteki satırdadır).
+  const kalemHucresi: Record<string, (k: SiparisListeKalemi, s: Siparis) => ReactNode> = {
+    no: (k) => <span className="tc-sp-soluk">{`${String(k.sira)}. kalem`}</span>,
+    kalem: (k) => kalemAdi(k),
+    miktar: (k) => kalemMiktari(k),
+    birimFiyat: (k, s) => kalemFiyati(k, s.paraBirimi),
+    // Kalem tutarı KDV hariçtir; sütun başlığı siparişin KDV dahil tutarını söyler, karışmasın diye "+ KDV" yazılır.
+    tutar: (k, s) => (k.tutar === null ? null : `${paraMetni(k.tutar, s.paraBirimi)} + KDV`),
+    sevk: (k, s) => sevkHucresi(s, k),
+    kalan: (k, s) => kalanHucresi(s, k),
+    termin: (k, s) => tarihMetni(k.termin ?? s.termin),
+    durum: (k, s) => {
+      const v = kalemSevki(s, k);
+      if (v === null) return null;
+      return sevkTamam(k, v) ? <Rozet ton="tamam">Sevk edildi</Rozet> : (v.sevkEdilen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi sevk</Rozet> : v.yolda > 0 ? <Rozet ton="bilgi" gorunum="cizgi">Yolda</Rozet> : null;
+    },
+  };
   const durumSutunu: Sutun<Siparis> = {
     anahtar: 'durum', baslik: 'Durum', kartTamSatir: true,
     hucre: (s) => (
@@ -146,7 +234,11 @@ export function SiparisListesi() {
   // 3768: Firma kodu bizim firma kodumuzdur (3399 a), müşteri kodu değil. Görünen satırların hiçbirinde yoksa sütun çizilmez: kod
   // listesi tanımlı olmayan kurulumda boş sütun müşterinin kodu eksikmiş gibi okunuyordu.
   const kodlu = (siparisler.data?.satirlar ?? []).some((s) => s.firmaKodu !== null);
-  const temel = SUTUNLAR.filter((k) => (fiyatGorur || k.anahtar !== 'tutar') && (!arsivde || k.anahtar !== 'durum') && (kodlu || k.anahtar !== 'firmaKodu'));
+  const FIYATLI: ReadonlySet<string> = new Set(['tutar', 'birimFiyat']);
+  // Önce kalem, sevk ve termin; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
+  const SIRA = ['no', 'firma', 'firmaKodu', 'kalem', 'miktar', 'sevk', 'kalan', 'termin', 'durum', 'birimFiyat', 'tutar', 'siparisTarihi'];
+  const sirali = SIRA.flatMap((a) => [...SUTUNLAR, ...kalemSutunlari].filter((k) => k.anahtar === a));
+  const temel = sirali.filter((k) => (fiyatGorur || !FIYATLI.has(k.anahtar)) && (!arsivde || k.anahtar !== 'durum') && (kodlu || k.anahtar !== 'firmaKodu'));
   // 4423-D5: satırın PDF'i kayıttan basılır (formdaki "PDF indir" ile aynı kâğıt); fiyatı görmeyene tutarsız.
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -159,9 +251,13 @@ export function SiparisListesi() {
       .finally(() => { pdfMesgulYaz(null); });
   };
   const pdf = pdfSutunu<Siparis>({ etiket: (s) => `${s.no} sipariş PDF`, ipucu: 'Sipariş formu (PDF)', ac: pdfIndir, mesgul: pdfMesgul });
-  const sutunlar = [...temel.map((k) => (k.anahtar === 'durum' ? durumSutunu : k)), logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : []), pdf];
+  const sutunlar: Sutun<Siparis>[] = [...temel.map((k) => (k.anahtar === 'durum' ? durumSutunu : k)), logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : []), pdf]
+    .map((x) => ({ ...x, hucre: (r: Siparis) => (r.kalemi ? (kalemHucresi[x.anahtar]?.(r.kalemi, r) ?? null) : x.hucre(r)) }));
+  // Tek kalemli siparişin satırı zaten kalemin kendisidir; açılacak alt satır yoktur.
+  const kalemSatirlari = (s: Siparis): Siparis[] | null => (s.kalemi || (s.kalemler?.length ?? 0) <= 1 ? null
+    : (s.kalemler ?? []).map((k): Siparis => ({ ...s, kalemi: k })));
   const izgara = useListeIzgarasi({
-    anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar, satirlar: siparisler.data?.satirlar ?? [],
+    anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar, satirlar: (siparisler.data?.satirlar ?? []) as Siparis[],
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
     gorunum: {
       varsayilan: { ara: '', durum: '', firma: null as SecilenFirma | null },
@@ -197,7 +293,7 @@ export function SiparisListesi() {
         )}
       >
         {izgara.gorunumler}
-        {!fiyatGorur && <KilitliSutunNotu ne="Tutar sütunu" yetki={YETKI_ADI.siparisFiyati} />}
+        {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
         {izgara.suzgecNotu}
         {siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />
@@ -212,7 +308,9 @@ export function SiparisListesi() {
               ...izgara.arac,
               sol: <Sekmeler etiket="Sipariş durumu" sekmeler={SIPARIS_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
             }}
-            satirAnahtari={(s) => s.id}
+            satirAnahtari={(s) => (s.kalemi ? `k${String(s.kalemi.id)}` : s.id)}
+            altSatirlar={kalemSatirlari}
+            satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
             satirSec={(s) => { void gezin(`/siparisler/${s.id}`); }}
             mesgul={siparisler.isPending}
             bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}

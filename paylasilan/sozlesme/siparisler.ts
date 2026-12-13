@@ -229,7 +229,22 @@ export const siparisSemasi = z.object({
 
 export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi) });
 
-export const siparisListesiCevabi = listeCevapSemasi(siparisSemasi);
+// Listede siparişin kalemleri (kalem kalem görünüm, 4457). Fiyatı görmeyene birimFiyat, tutar ve sipariş birimi fiyatı null.
+export const siparisListeKalemiSemasi = z.object({
+  id: z.number().int(),
+  sira: z.number().int(),
+  malzemeKodu: z.string().nullable(),
+  malzemeAdi: z.string().nullable(),
+  birim: z.string().nullable(),
+  miktar: ondalikMetinSemasi,
+  birimFiyat: ondalikMetinSemasi.nullable(),
+  tutar: ondalikMetinSemasi.nullable(),
+  termin: tarihSemasi.nullable(),
+  siparisBirimi: z.object({ ad: z.string(), miktar: ondalikMetinSemasi, birimFiyat: ondalikMetinSemasi.nullable() }).nullable(),
+});
+// Alanı taşımayan eski sabit cevaplar (ekran testleri) kalemsiz sayılır; sunucu her zaman yazar.
+export const siparisListeSatiriSemasi = siparisSemasi.extend({ kalemler: z.array(siparisListeKalemiSemasi).optional() });
+export const siparisListesiCevabi = listeCevapSemasi(siparisListeSatiriSemasi);
 // Alan sözleşmedeki adıdır (termin, birimFiyat ...); kalemSira başlık alanında null. Fiyat görmeyene fiyat değişikliğinin eski ve yeni değeri null.
 export const siparisRevizyonDegisikligiSemasi = z.object({
   alan: z.string(), kalemSira: z.number().int().nullable(), eski: z.string().nullable(), yeni: z.string().nullable(), fiyat: z.boolean(),
@@ -261,6 +276,8 @@ export type Siparis = z.output<typeof siparisSemasi>;
 export type SiparisSatiri = z.output<typeof siparisSatiriSemasi>;
 export type SiparisAyrintisi = z.output<typeof siparisAyrintiSemasi>;
 export type SiparisListesiCevabi = z.output<typeof siparisListesiCevabi>;
+export type SiparisListeKalemi = z.output<typeof siparisListeKalemiSemasi>;
+export type SiparisListeSatiri = z.output<typeof siparisListeSatiriSemasi>;
 export type SiparisRevizyonGovdesi = z.input<typeof siparisRevizyonGovdesi>;
 export type SiparisRevizyonVerisi = z.output<typeof siparisRevizyonGovdesi>;
 export type SiparisRevizyonu = z.output<typeof siparisRevizyonuSemasi>;

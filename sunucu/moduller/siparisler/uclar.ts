@@ -16,7 +16,7 @@ import {
   rfqListesiSorgusu, rfqSurumGovdesi, rfqToplantilariCevabi, rfqYenidenDegerlendirGovdesi,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
-import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
+import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisListeSatiriFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
 import * as servis from './servis.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
@@ -83,8 +83,8 @@ export const uclar = [
     sorgu: siparisListesiSorgusu,
     cevap: siparisListesiCevabi,
     isle: async ({ db, kullanici, sorgu }) => {
-      const liste = await servis.siparisListesi(db, sorgu);
-      return fiyatGorur(kullanici) ? liste : { ...liste, satirlar: liste.satirlar.map(siparisFiyatsiz) };
+      const liste = await servis.siparisListesiKalemli(db, sorgu);
+      return fiyatGorur(kullanici) ? liste : { ...liste, satirlar: liste.satirlar.map(siparisListeSatiriFiyatsiz) };
     },
   }),
   // 4324 a (D1): teslim performansı (OTD, In-Full, OTIF) satırları ve dönem özeti; fiyat taşımaz.
