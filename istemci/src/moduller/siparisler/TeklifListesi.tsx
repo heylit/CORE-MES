@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { TeklifVer } from './TeklifVer.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
-import type { Teklif, TeklifListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { Teklif, TeklifAyrintiCevabi, TeklifListesiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useLogoRozetleri, type Sutun,
+  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -13,7 +13,9 @@ import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, TEKLIF_SEKMELERI, tarihMetni, zamanMetni, type TeklifSekmesi } from './gorunum.ts';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
-import { useYazabilir } from './yazma.ts';
+import { useFiyatGorur, useYazabilir } from './yazma.ts';
+import { basilanSurum, pdfSutunu } from './pdf-sutunu.tsx';
+import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import './siparisler.css';
 
 const SIRALAMA_ALANLARI = ['no', 'olusturma'] as const;
@@ -33,12 +35,13 @@ const SUTUNLAR: Sutun<Teklif>[] = [
       </span>
     ),
   },
+  // 4423-D5: durum rozeti 1280'de sağdaki PDF sütununun altında kesilmesin; Teklif'ten hemen sonra (RFQ'daki gibi, 4424).
+  { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
   { anahtar: 'firma', baslik: 'Firma', hucre: (t) => t.firmaAd ?? `Firma ${t.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', kirilmaz: true, hucre: (t) => t.firmaKodu ?? '—' },
   { anahtar: 'istenen', baslik: 'İstenen teslim', kirilmaz: true, hucre: (t) => tarihMetni(t.istenenTarih) },
   { anahtar: 'surum', baslik: 'Son sürüm', kirilmaz: true, hucre: (t) => (t.sonSurumNo === null ? '—' : `Sürüm ${t.sonSurumNo}`) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.olusturma) },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
 ];
 
 // 3275 a: 1280'de tablo sığsın diye neden ve arşivleyen tek sütunda; arşiv sekmesinde firma kodu düşer.
@@ -91,10 +94,27 @@ export function TeklifListesi() {
   // 3768: Firma kodu bizim firma kodumuzdur (3399 a), müşteri kodu değil. Görünen satırların hiçbirinde yoksa sütun çizilmez: kod
   // listesi tanımlı olmayan kurulumda boş sütun müşterinin kodu eksikmiş gibi okunuyordu.
   const kodlu = (teklifler.data?.satirlar ?? []).some((t) => t.firmaKodu !== null);
+  // 4423-D5: satırın PDF'i teklif formudur (ayrıntıdaki "Teklif formu" penceresi; Yazdır / PDF orada). Form fiyatlı belgedir: fiyatı
+  // görmeyende sütun yoktur (ayrıntıda da form düğmesi yok); fiyatlı sürümü olmayan teklifte düğme çizilmez.
+  const fiyatGorur = useFiyatGorur();
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [pdfMesgul, pdfMesgulYaz] = useState<number | null>(null);
+  const [form, formYaz] = useState<{ teklif: TeklifAyrintiCevabi; surum: TeklifSurumuCevabi } | null>(null);
+  const formAc = (t: Teklif) => {
+    pdfMesgulYaz(t.id);
+    istemci.fetchQuery({ queryKey: anahtarlar.teklif(t.id), queryFn: () => api.get<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(t.id)}`) })
+      .then((a) => { const surum = basilanSurum(a); if (surum === null) bildir('bilgi', 'Teklifin basılacak sürümü yok.'); else formYaz({ teklif: a, surum }); })
+      .catch((h: unknown) => { bildir('hata', `Teklif formu açılamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
+      .finally(() => { pdfMesgulYaz(null); });
+  };
+  const pdf = pdfSutunu<Teklif>({
+    etiket: (t) => `${t.no} teklif formu PDF`, ipucu: 'Teklif formu (PDF)', ac: formAc, mesgul: pdfMesgul, var: (t) => t.sonSurumNo !== null,
+  });
   const sutunlar: Sutun<Teklif>[] = [...(arsivde || !kodlu ? SUTUNLAR.filter((x) => x.anahtar !== 'firmaKodu') : SUTUNLAR), {
     anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (t) => <LogoRozetHucresi bilgi={logo.durum(t.id)} hata={logo.hata} />,
     csv: (t) => { const d = logo.durum(t.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
-  }, ...(arsivde ? [ARSIV_SUTUNU] : [])];
+  }, ...(arsivde ? [ARSIV_SUTUNU] : []), ...(fiyatGorur ? [pdf] : [])];
   const izgara = useListeIzgarasi({
     anahtar: 'teklifler', etiket: 'Teklifler', sutunlar, satirlar: teklifler.data?.satirlar ?? [],
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
@@ -154,6 +174,7 @@ export function TeklifListesi() {
               : {})}
           />
         )}
+        {form && <TeklifFormuPenceresi acik kapat={() => { formYaz(null); }} teklif={form.teklif} surum={form.surum} />}
       </Kart>
       )}
     />

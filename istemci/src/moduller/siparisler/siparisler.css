@@ -267,3 +267,6 @@
 /* 4423: teklif kaleminde satış birimi karşılığı miktar hücresinin altında, küçük. */
 .tc-sp-kalem-miktar { display: grid; gap: var(--b-1); min-width: 0; }
 .tc-sp-kalem-miktar .tc-sp-karsilik { color: var(--muted); font-size: var(--yazi-s); font-weight: 500; }
+/* 4423-D5: satır PDF düğmesi simge boyunda kare (dokunma ölçüsü); sağa sabitli dar sütunda yanındaki sütunları örtmez. */
+.tc-dugme.tc-sp-pdf { inline-size: var(--dugme-boy); padding: 0; }
+.tc-tablo :is(th, td)[data-sutun='pdf'] { inline-size: 1%; text-align: center; }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { RfqGirisi } from './RfqGirisi.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
-import type { Rfq, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { Rfq, RfqAyrintisi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -12,6 +12,8 @@ import { RFQ_DURUMU, RFQ_SEKMELERI, type RfqSekmesi } from './rfq-gorunum.ts';
 import { tarihMetni } from './gorunum.ts';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useRfqYazar } from './yazma.ts';
+import { pdfSutunu } from './pdf-sutunu.tsx';
+import { rfqFormPdfIndir } from './rfq-pdf-kaydet.ts';
 import './siparisler.css';
 import './rfq.css';
 
@@ -67,8 +69,21 @@ export function RfqListesi() {
     queryFn: () => api.get<RfqListesiCevabi>(`/siparisler/rfq${sorguMetni(liste.sorgu)}`),
   });
   useEffect(() => { if (rfqler.data) liste.sayfaEsitle(rfqler.data.sayfa, liste.sorgu.sayfa); }, [rfqler.data]);
+  // 4423-D5: satırın PDF'i RFQ formudur (RFQ kaydındaki "RFQ formu" ile aynı belge, son kayıttan). Form doldurulmamışsa basılacak
+  // belge yoktur; liste satırı formun durumunu taşımadığı için bu, basınca söylenir.
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [pdfMesgul, pdfMesgulYaz] = useState<number | null>(null);
+  const pdfIndir = (r: Rfq) => {
+    pdfMesgulYaz(r.id);
+    istemci.fetchQuery({ queryKey: anahtarlar.rfq(r.id), queryFn: () => api.get<RfqAyrintisi>(`/siparisler/rfq/${String(r.id)}`) })
+      .then(async (a) => { if (a.formlar.rfq === null) bildir('bilgi', `${a.no}: RFQ formu doldurulmamış; basılacak PDF yok.`); else await rfqFormPdfIndir(a, 'rfq'); })
+      .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
+      .finally(() => { pdfMesgulYaz(null); });
+  };
+  const sutunlar = [...SUTUNLAR, pdfSutunu<Rfq>({ etiket: (r) => `${r.no} RFQ formu PDF`, ipucu: 'RFQ formu (PDF)', ac: pdfIndir, mesgul: pdfMesgul })];
   const izgara = useListeIzgarasi({
-    anahtar: 'satis-rfq', etiket: 'Satış RFQ', sutunlar: SUTUNLAR, satirlar: rfqler.data?.satirlar ?? [],
+    anahtar: 'satis-rfq', etiket: 'Satış RFQ', sutunlar, satirlar: rfqler.data?.satirlar ?? [],
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
     gorunum: {
       varsayilan: { ara: '', durum: '' },
@@ -102,7 +117,7 @@ export function RfqListesi() {
         ) : (
           <Tablo
             etiket="Satış RFQ"
-            sutunlar={SUTUNLAR}
+            sutunlar={sutunlar}
             satirlar={izgara.satirlar}
             kip="kaydir"
             izgara={sunucuSuzgecli(izgara.izgara, { ara: { sutun: 'no', deger: arama, degistir: aramaYaz } })}

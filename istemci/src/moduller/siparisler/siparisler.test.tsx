@@ -25,6 +25,7 @@ import { komutlar } from './komutlar.ts';
 import { rotalar } from './rotalar.tsx';
 import { ESKI_SURUM_ILETISI } from './yazma.ts';
 import type { KagitVerisi } from './siparis-pdf.ts';
+import { kayittanKagit } from './pdf-sutunu.tsx';
 
 // Sipariş PDF'i ortak belge parçasıyla basılır; ekran testi yalnız formdaki değerlerin indirmeye gittiğini ölçer (belge siparis-pdf.test.ts).
 const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(() => Promise.resolve()) }));
@@ -3320,6 +3321,89 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
     await waitFor(() => expect(sonIstek().get('sayfaBoyu')).toBe('100'));
     expect(sonIstek().get('sayfa') ?? '1').toBe('1');
+  });
+});
+
+describe('4423-D5 satış tablolarında PDF sütunu', () => {
+  it('sipariş satırının PDF düğmesi kayıttan basar (formdaki kâğıtla aynı veri), listede kalır', async () => {
+    pdf.indir.mockClear();
+    const istekler = sunucuKur(FIYAT_OKUYUCU);
+    ac('/siparisler');
+    await screen.findByText('SS-2026-0005');
+    expect(screen.getByRole('columnheader', { name: 'PDF' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'SS-2026-0005 sipariş PDF' }));
+    await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
+    expect(istekler.some((i) => i.yol === '/siparisler/5')).toBe(true);
+    expect(pdf.indir.mock.calls[0]![0]).toMatchObject({
+      no: 'SS-2026-0005', firma: 'Deneme Musteri A', musteriSiparisNo: 'DM-100', siparisTarihi: '2026-10-01', termin: '2026-10-30', odemeKosulu: '30 gün vadeli', fiyatGorur: true,
+      kalemler: [{ kod: 'DNM-001', ad: 'Deneme Braket', birim: 'adet', termin: null }],
+      ozet: { kalemSayisi: 1, fiyatsiz: 0, araToplam: '1250.00', genelToplam: '1500.00' },
+    });
+    expect(screen.getByRole('table', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(screen.getByText('SS-2026-0006')).toBeTruthy();
+  });
+
+  it('fiyatı görmeyen sipariş PDF\'ini tutarsız alır', async () => {
+    pdf.indir.mockClear();
+    sunucuKur(OKUYUCU);
+    ac('/siparisler');
+    fireEvent.click(await screen.findByRole('button', { name: 'SS-2026-0005 sipariş PDF' }));
+    await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
+    expect(pdf.indir.mock.calls[0]![0].fiyatGorur).toBe(false);
+  });
+
+  it('teklif satırının PDF düğmesi teklif formu penceresini açar; fiyatı görmeyende sütun yok', async () => {
+    sunucuKur(FIYAT_OKUYUCU);
+    ac('/siparisler/teklifler');
+    await screen.findByText('Deneme braket ihtiyacı');
+    fireEvent.click(screen.getByRole('button', { name: `${TEKLIF.no} teklif formu PDF` }));
+    expect(await screen.findByRole('dialog', { name: new RegExp(`^Teklif formu · ${TEKLIF.no} · Sürüm 1`) })).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Teklifler' })).toBeTruthy();
+    cleanup();
+
+    const istekler = sunucuKur(OKUYUCU);
+    ac('/siparisler/teklifler');
+    await screen.findByText('Deneme braket ihtiyacı');
+    await oturumCozuldu(istekler);
+    expect(screen.queryByRole('columnheader', { name: 'PDF' })).toBeNull();
+  });
+
+  it('kabul edilmiş teklifte PDF kabul edilen sürümün formunu açar (son sürüm değil)', async () => {
+    const kabullu = { ...TEKLIF_VERILDI, durum: 'kabul', kabulSurumu: 1, sonSurumNo: 2, surumler: [SURUM_1, { ...SURUM_1, surumNo: 2 }] } satisfies TeklifAyrintisi;
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, kabullu) : undefined));
+    ac('/siparisler/teklifler');
+    fireEvent.click(await screen.findByRole('button', { name: `${TEKLIF.no} teklif formu PDF` }));
+    expect(await screen.findByRole('dialog', { name: new RegExp(`^Teklif formu · ${TEKLIF.no} · Sürüm 1`) })).toBeTruthy();
+    cleanup();
+    const kabulsuz = { ...kabullu, durum: 'verildi', kabulSurumu: null } satisfies TeklifAyrintisi;
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, kabulsuz) : undefined));
+    ac('/siparisler/teklifler');
+    fireEvent.click(await screen.findByRole('button', { name: `${TEKLIF.no} teklif formu PDF` }));
+    expect(await screen.findByRole('dialog', { name: new RegExp(`^Teklif formu · ${TEKLIF.no} · Sürüm 2`) })).toBeTruthy();
+  });
+
+  it('kayıttan kâğıt: kalem termini siparişinkiyle aynıysa yazılmaz, ayrıysa ya da takvimliyse yazılır; sipariş birimi korunur', () => {
+    const kagit = kayittanKagit({
+      ...AYRINTI_TASLAK,
+      satirlar: [
+        { ...SATIR, id: 1, termin: AYRINTI_TASLAK.termin },
+        { ...SATIR, id: 2, termin: '2026-11-15' },
+        { ...SATIR, id: 3, termin: null, teslimTakvimi: [{ id: 1, sira: 1, adet: '40', termin: '2026-11-20' }, { id: 2, sira: 2, adet: '60', termin: '2026-12-05' }] },
+        { ...SATIR, id: 4, siparisBirimi: { id: 9, ad: 'kutu', katsayi: '10', miktar: '10', birimFiyat: '125.0000' } },
+      ],
+    }, true);
+    expect(kagit.kalemler.map((k) => k.termin)).toEqual([null, '2026-11-15', '2026-12-05', null]);
+    expect(kagit.kalemler[3]).toMatchObject({ miktar: '10', birim: 'kutu' });
+    expect(kagit.kalemler[3]!.birimFiyat).not.toBe('');
+  });
+
+  it('sürümü olmayan teklifte PDF düğmesi yok', async () => {
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol.startsWith('/siparisler/teklifler?')
+      ? json(200, { ...TEKLIF_LISTESI, satirlar: [{ ...TEKLIF, sonSurumNo: null }] } satisfies TeklifListesiCevabi)
+      : undefined));
+    ac('/siparisler/teklifler');
+    await screen.findByText('Deneme braket ihtiyacı');
+    expect(screen.queryByRole('button', { name: `${TEKLIF.no} teklif formu PDF` })).toBeNull();
   });
 });
 

@@ -152,6 +152,18 @@ beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
 afterEach(() => { cleanup(); });
 
 describe('Tablo ızgarası', () => {
+  it('eylem sütununun başlığında menü, genişlik tutamağı ve sürükleme yoktur; öbür sütunlar değişmez (4423-D5)', () => {
+    const sutunlar: readonly Sutun<Satir>[] = [...SUTUNLAR, { anahtar: 'pdf', baslik: 'PDF', hucre: (r) => <button type="button">{`${r.ad} PDF`}</button>, eylem: true, sabit: 'sag', csv: false }];
+    render(<Tablo etiket="Parçalar" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir" izgara={{ anahtar: 'deneme' }} />);
+    const th = within(screen.getByRole('table', { name: 'Parçalar' })).getByRole('columnheader', { name: 'PDF' });
+    expect(within(th).queryByRole('button')).toBeNull();
+    expect(within(th).queryByRole('separator')).toBeNull();
+    expect(th.getAttribute('draggable')).toBeNull();
+    expect(screen.getAllByRole('separator', { name: /sütun genişliği$/ })).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Ad sütunu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mil PDF' })).toBeTruthy();
+  });
+
   it('başlık adı sütun adıdır; her başlıkta menü ve genişlik tutamağı vardır', () => {
     render(<Izgara />);
     expect(basliklar()).toEqual(['Ad', 'Tür', 'Ağırlık']);

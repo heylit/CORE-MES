@@ -49,6 +49,8 @@ export interface Sutun<S> {
   bossaGizle?: boolean;
   // 3881: bu sütunun başlık menüsünde süzgeç girdisi yoktur (metni sayfaya göre gelen sütun).
   suzgecsiz?: boolean;
+  // Satır eylemi sütunu (ör. PDF düğmesi): ızgarada başlığında menü, genişlik tutamağı ve sürükleme yoktur; sütun içeriği kadar dar kalır.
+  eylem?: boolean;
   // 4284: süzgeçte, değer listesinde ve aramada kullanılan metin; verilmezse CSV değeri (ör. CSV'de ISO tarih, süzgeçte "15.12.2026").
   suzgecMetni?: (satir: S) => string | null;
 }
@@ -893,7 +895,7 @@ export function Tablo<S>({
                 const baslik = siralanir && !kart
                   ? <button type="button" className="tc-tablo-sirala" onClick={() => sirala(s)}>{s.baslik}{ok(s)}</button>
                   : s.baslik;
-                const ac = izgaraEtkin && !kart && s.baslik !== '';
+                const ac = izgaraEtkin && !kart && s.baslik !== '' && !s.eylem;
                 return (
                   <th
                     key={s.anahtar} scope="col" data-sutun={s.anahtar}
