@@ -23,11 +23,11 @@ describe('siparisEmriToplami', () => {
     expect(siparisEmriToplami(temel())).toMatchObject({ ara: 5434, kdv: 1086.8, genel: 6520.8 });
   });
   it('KDV kalem başına kuruşa yuvarlanır, sonra toplanır (toplamdan hesaplanmaz)', () => {
-    // 0,05 x %18 = 0,009 -> 0,01 (kalem başına), üç kalemde 0,03; toplamdan hesaplansa 0,15 x %18 = 0,027 olurdu.
-    const g = temel({ kdvOrani: 18, kalemler: [1, 2, 3].map((i) => ({ ad: `ORN ${String(i)}`, kod: '', ek: [], miktar: 1, birim: 'adet', net: 0.05, teslim: '' })) });
+    // 0,04 x %18 = 0,0072 -> 0,01 (kalem başına), üç kalemde 0,03; toplamdan hesaplansa 0,12 x %18 = 0,0216 -> 0,02 olurdu.
+    const g = temel({ kdvOrani: 18, kalemler: [1, 2, 3].map((i) => ({ ad: `ORN ${String(i)}`, kod: '', ek: [], miktar: 1, birim: 'adet', net: 0.04, teslim: '' })) });
     const t = siparisEmriToplami(g);
     expect(t.satirlar.map((x) => x.kdv)).toEqual([0.01, 0.01, 0.01]);
-    expect(t.kdv).toBe(0.03);
+    expect(t).toMatchObject({ ara: 0.12, kdv: 0.03, genel: 0.15 });
     // Tutar = yuvarla(net x miktar): 0,333 x 3 = 0,999 -> 1,00.
     expect(siparisEmriToplami(temel({ kalemler: [{ ad: 'ORN', kod: '', ek: [], miktar: 3, birim: 'adet', net: 0.333, teslim: '' }] })).satirlar[0]!.tutar).toBe(1);
   });
