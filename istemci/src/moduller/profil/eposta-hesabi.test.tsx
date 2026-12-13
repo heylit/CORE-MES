@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
@@ -63,5 +63,40 @@ describe('Profilim e-posta hesabı kartı (4425)', () => {
     });
     ac();
     expect(await screen.findByText(/Belge e-postası kapalı/)).toBeTruthy();
+  });
+
+  it('parola yazılıp kaydedilir; alan boşalır, kart kayıtlı der ve parola ekranda kalmaz', async () => {
+    const istekler = sunucuKur({
+      'GET /oturum': oturum(['satin-alma.yaz']),
+      'GET /bildirimler/posta-hesabim': () => json(200, HESAP),
+      'POST /bildirimler/posta-hesabim/kaydet': () => json(200, { ...HESAP, kayitli: true, kaydedildi: '2026-12-13T09:00:00+03:00' }),
+    });
+    ac();
+    const alan = await screen.findByLabelText('E-posta parolası');
+    expect(alan.getAttribute('type')).toBe('password');
+    fireEvent.change(alan, { target: { value: 'ORN-parola-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Kayıtlı')).toBeTruthy();
+    expect(istekler.find((i) => i.yol === '/bildirimler/posta-hesabim/kaydet')?.govde).toEqual({ parola: 'ORN-parola-1' });
+    expect(screen.queryByLabelText('E-posta parolası')).toBeNull();
+    expect(document.body.innerHTML.includes('ORN-parola-1')).toBe(false);
+  });
+
+  it('kayıtlı hesapta deneme sonucu bildirilir; silme onay ister, onaydan sonra parola formu döner', async () => {
+    const istekler = sunucuKur({
+      'GET /oturum': oturum(['satin-alma.yaz']),
+      'GET /bildirimler/posta-hesabim': () => json(200, { ...HESAP, kayitli: true }),
+      'POST /bildirimler/posta-hesabim/dene': () => json(200, { sonuc: 'gonderilemedi', neden: 'Sunucu kullanıcı adı ve parolayı reddetti (535)' }),
+      'POST /bildirimler/posta-hesabim/sil': () => json(200, HESAP),
+    });
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme postası gönder' }));
+    expect(await screen.findByText(/Deneme postası gitmedi: Sunucu kullanıcı adı ve parolayı reddetti/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hesabı sil' }));
+    const pencere = await screen.findByRole('dialog', { name: 'E-posta hesabı silinsin mi?' });
+    expect(istekler.some((i) => i.yol === '/bildirimler/posta-hesabim/sil')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sil' }));
+    expect(await screen.findByLabelText('E-posta parolası')).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/bildirimler/posta-hesabim/sil')).toBe(true);
   });
 });

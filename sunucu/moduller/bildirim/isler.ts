@@ -1,4 +1,6 @@
 import { isBekliyor, isTanimi } from '#cekirdek/zamanlayici.ts';
+import { belgeEpostaTuru } from './belge-eposta/gonderim.ts';
+import { hesapAcamayanlariTemizle } from './belge-eposta/servis.ts';
 import { epostaTuru } from './eposta.ts';
 import { kademeleriIlerlet } from './kademe.ts';
 import { olayIzleriniTemizle } from './kural.ts';
@@ -12,6 +14,8 @@ export const isler = [
   isTanimi({ ad: 'bildirim-kademe', aralikMs: 15 * 60_000, calis: async (db) => { await kademeleriIlerlet(db); } }),
   // 3478-3 Risk N2: kural ön izlemesinin olay izi 7 günden uzun tutulmaz.
   isTanimi({ ad: 'bildirim-olay-izi-temizle', aralikMs: 60 * 60_000, calis: async (db) => { await olayIzleriniTemizle(db); } }),
+  // Belge e-postası (4425): İK'da pasife alınan ya da satın alma yazma işlemi kalkan kişinin şifreli posta parolası silinir.
+  isTanimi({ ad: 'bildirim-posta-hesabi-temizle', aralikMs: 60 * 60_000, calis: async (db) => { await hesapAcamayanlariTemizle(db); } }),
   isTanimi({ ad: 'bildirim-yayin-dagit', aralikMs: 60_000, calis: async (db) => { await zamaniGelenleriDagit(db); } }),
   isTanimi({
     ad: 'bildirim-push-gonder', aralikMs: 15_000,
@@ -19,6 +23,14 @@ export const isler = [
       const ayar = ortamPushAyari();
       if (ayar === null) return isBekliyor('Web Push kapalı (TMIV2_PUSH_ACIK)');
       await pushTuru(vt, ayar, gunluk);
+    },
+  }),
+  // Belge e-postası (4425): kuyruktaki belge kişinin hesabıyla transaction dışında gider; özellik kapalıyken iş beklemede görünür.
+  isTanimi({
+    ad: 'bildirim-belge-epostasi-gonder', aralikMs: 60_000,
+    txDisi: async (vt, gunluk) => {
+      const r = await belgeEpostaTuru(vt, gunluk);
+      if ('durum' in r) return r;
     },
   }),
   // E-posta (ADR 0015, 3397): ileti transaction dışında gönderilir; ortam değişkeni ya da ayar kapalıyken iş beklemede görünür.
