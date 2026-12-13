@@ -2079,8 +2079,10 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       karar: { ...onayli.karar!, siparisler: [{ teklifId: a.id, siparisNo: '', siparisTarihi: '2026-10-10', beklenenTeslim: '2026-10-20' }] } }));
     const plan = tamam<SiparisTakibiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${s.id}/siparis-takibi`)).siparisler[0]!.odemePlani;
     assert.deepEqual(plan.map((x) => [x.tur, x.yontem]), [['avans', 'cek'], ['vade', 'cek']]);
-    // Risk N3: sütunun kısıtı finansın sipariş ödeme yöntemleriyle aynı listedir.
-    const kisit = await vt().tx((db) => db.sorgu<{ d: string }>("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'satin_alma_teklif_odeme_yontemi'"));
+    // Risk N3: sütunun kısıtı finansın sipariş ödeme yöntemleriyle aynı listedir. Yalnız bu şemanın tablosu taranır: paralel testin
+    // şeması aynı adlı kısıtı taşır ve bırakılırken pg_get_constraintdef "could not open relation" ile düşer.
+    const kisit = await vt().tx((db) => db.sorgu<{ d: string }>(
+      "SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = 'satin_alma_teklif'::regclass AND conname = 'satin_alma_teklif_odeme_yontemi'"));
     assert.deepEqual([...kisit[0]!.d.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort(), [...SIPARIS_ODEME_YONTEMLERI].sort());
   });
 
