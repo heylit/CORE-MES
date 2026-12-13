@@ -6,7 +6,7 @@ import {
   acilisCevabi, disOperasyonlarCevabi, disOperasyonAyrintisiCevabi, disOperasyonParametresi, fasonSureleriCevabi, fasonSureleriSorgusu, ayarlarKaydetGovdesi, onayKisileriCevabi, hizliAcGovdesi, talebimiDuzenleGovdesi, talebimGuncellemeGovdesi, alternatifIzniGovdesi, talebimSemasi, taleplerimCevabi, taleplerimSorgusu, ayarlarSemasi, firmaParametresi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, katalogKaydetGovdesi, malzemeSecenekleriCevabi, malzemeSecenekleriSorgusu, katalogSemasi, katalogSilGovdesi, talepGovdesi, acikEmirlerCevabi, projeSecenekleriCevabi, onTalepleriCevabi, onTalepYoksayGovdesi, onTalepGeriAlGovdesi,
   iptaliGeriAlCevabi, iptaliGeriAlGovdesi, talepAyirGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSureciSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
   siparisGrubuAyirGovdesi, siparisGrubuBirlestirGovdesi, siparisGrubuParametresi, siparisGrubuSemasi,
-  tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
+  tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, talepOnayiKararGovdesi, onayaGonderGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
   talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi,
@@ -196,6 +196,18 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/siparis-onerisi-karari', yetki: 'satin-alma.onayla', parametre: talepParametresi,
     govde: siparisOnerisiKararGovdesi, cevap: talepSemasi,
     isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.siparisOnerisiKarari(db, kullanici, parametre.id, govde, denetimEki),
+  }),
+  // 4416 a: talep onayı (tek adım). Dört göz, vekalet ve sıra servisde; ayar kapalıyken de bekleyen talep karar alır.
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/talep-onayi', yetki: 'satin-alma.onayla', parametre: talepParametresi,
+    govde: talepOnayiKararGovdesi, cevap: talepSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.talepOnayiKarari(db, kullanici, parametre.id, govde),
+  }),
+  // 4416 a: reddedilen talep sahibince yeniden onaya gönderilir (yalnız açan ya da talep eden; servisde).
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/onaya-gonder', yetki: 'satin-alma.talep-ac', parametre: talepParametresi,
+    govde: onayaGonderGovdesi, cevap: talepSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.talebiOnayaGonder(db, kullanici, parametre.id, govde.surum),
   }),
   // 3574-2a: siparişi değiştir. Onaysız sınıfı satın almayı yazan uygular; onaya düşen öneri olur (onay `siparis-onerisi-karari`).
   // Para kararıdır: gövde fiyatla denetime girer (kart #212).

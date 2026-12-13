@@ -52,7 +52,7 @@ const BOLUMLER: readonly { anahtar: Bolum; baslik: string; uyar: (d: TerminDurum
 ];
 const TUR_ADI: Record<Tur, string> = { malzeme: 'Malzeme', hizmet: 'Hizmet', fason: 'Fason' };
 const TALEP_DURUMU: Record<(typeof TALEP_DURUMLARI)[number], string> = {
-  taslak: 'taslak', teklif_isteniyor: 'teklif isteniyor', degerlendirme: 'değerlendirmede', onayda: 'onayda',
+  taslak: 'taslak', talep_onayda: 'onay bekliyor', teklif_isteniyor: 'teklif isteniyor', degerlendirme: 'değerlendirmede', onayda: 'onayda',
   siparis_verildi: 'sipariş verildi', teslim_alindi: 'teslim alındı', iptal: 'iptal',
 };
 

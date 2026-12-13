@@ -1,4 +1,10 @@
-import type { ApprovalLimit, Settings } from './tipler.ts';
+import type { ApprovalLimit, Approval, Settings } from './tipler.ts';
+
+// 4421: vekaletle verilen karar kimin adına verildiğini her yerde taşır.
+export function kararVeren(x: Pick<Approval, 'name' | 'vekaleten'>, yedek = ''): string {
+  const ad = x.name || yedek;
+  return x.vekaleten ? `${ad} (vekaleten ${x.vekaleten} adına)` : ad;
+}
 
 // 3442-7a: onay ekranında "kim onaylayabilir". Basamak denetimi açıkken onaylayan, tutarın düştüğü basamağın ya da üst
 // basamağın rolünü taşır; kapalıyken onay yetkisi olan herkes onaylar. Rolü boş basamak yetkiyle yetinir.

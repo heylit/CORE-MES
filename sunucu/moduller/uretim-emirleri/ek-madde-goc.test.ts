@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testSemasiAc } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
-import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
+import { yoneticiOlustur } from '../kisiler/disari.ts';
 
 // 3494-3 a: Üretim Hazırlık'ın ek maddeleri dolu tabloda emrin hazırlık listesine taşınır. Ekleyen ve zaman korunur, tamamlanmış madde
 // tamamlayanı ve zamanıyla tamam kalır, geri alınmış açık kalır, kaldırılmış taşınmaz; sıra iş emrinin var olan listesinin sonundan sürer.
@@ -39,8 +39,6 @@ describe('ek madde göçü dolu tabloda (3494-3 a, gerçek PostgreSQL)', () => {
 
     const yonetici = await vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'ueekmadde', parola: 'dogru-parola-1' }));
     const cam = await vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Hazırlık', kullaniciAdi: 'ueekmadde_cam', parola: 'dogru-parola-1' }));
-    const kullanici = await vt.tx((db) => kullaniciYukle(db, yonetici));
-    if (kullanici === null) throw new Error('kullanıcı yüklenemedi');
     const projeId = (await sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.EKM', 'Deneme proje', $1) RETURNING id", [yonetici]))!.id;
     const tipId = (await sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('EKM-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('EKM-DNM-', 0) ON CONFLICT (onek) DO NOTHING");

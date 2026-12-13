@@ -1,0 +1,12 @@
+.sa-onay-bolum { display: flex; flex-direction: column; gap: var(--b-3); }
+.sa-onay-suzgec { display: flex; flex-wrap: wrap; gap: var(--b-3); align-items: flex-end; }
+.sa-onay-suzgec > * { min-inline-size: calc(var(--b-6) * 4); }
+.sa-onay-isaret { display: inline-flex; gap: var(--b-2); align-items: center; padding-block-end: var(--b-2); }
+.sa-onay-kisi { display: inline-flex; flex-direction: column; }
+.sa-onay-vekaleten { color: var(--muted); font-size: var(--yazi-s); white-space: normal; max-inline-size: calc(var(--b-6) * 4); }
+.sa-vekalet-form { display: flex; flex-direction: column; gap: var(--b-3); }
+.sa-vekalet-tarih { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-3); }
+.sa-vekalet-not { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
+.sa-onay-no { font-family: var(--font-mono); font-size: var(--yazi-s); color: var(--muted); }
+.sa-onay-suzgec .tc-alan { min-inline-size: 0; }
+@media (max-width: 599px) { .sa-onay-suzgec { display: grid; grid-template-columns: 1fr 1fr; } .sa-onay-isaret { grid-column: 1 / -1; } }
