@@ -56,6 +56,12 @@ test.describe('4440 onay ici tek kart', () => {
       const pencere = page.locator('#modal-root');
       await expect(pencere.getByRole('button', { name: 'Vazgeç' })).toBeVisible();
       await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      // Sayfanın sonu sabit çubuğun altında kalmaz: en alta inince Ayrıntılar çubuğun üstünde ve tıklanır.
+      await page.locator('.tc-kabuk-icerik').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      const ozet = page.locator('details.sa-oi-ayrinti > summary');
+      const [o, c] = await Promise.all([ozet.boundingBox(), page.locator('.sa-oy-alt').boundingBox()]);
+      expect((o?.y ?? 0) + (o?.height ?? 0)).toBeLessThanOrEqual(c?.y ?? 0);
+      await ozet.click({ trial: true });
     }
     expect(ag.yazmalar).toEqual([]);
   });

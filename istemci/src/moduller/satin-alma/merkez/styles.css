@@ -1099,9 +1099,10 @@
 .sa-kok .sa-oi-iyi{ color:var(--sa-good); }
 .sa-kok .sa-oi-uyari{ color:var(--sa-warn); }
 .sa-kok .sa-oi-ayrinti > .stack{ padding-top:var(--b-3); }
-/* Telefonda Onayla ve Reddet ekranın altında sabit durur: merkez kökü kendi kaydırma kabıdır, sticky orada tutunmaz (4440 Arayüz). */
+/* Telefonda Onayla ve Reddet ekranın altında sabit durur: merkez kökü kendi kaydırma kabıdır, sticky orada tutunmaz (4440 Arayüz).
+   Altta çubuk boyu kadar iç boşluk: son öğenin dış boşluğu kaydırma alanına girmez, yoksa Ayrıntılar çubuğun altında kalır. */
 @media (max-width:560px){
   .sa-kok .sa-oy-alt{ position:fixed; left:0; right:0; bottom:calc(var(--alt-cubuk) + env(safe-area-inset-bottom,0px)); z-index:var(--z-ust); margin:0; padding:var(--b-2) var(--b-4); }
   .sa-kok .sa-oy-alt .btn:last-child{ flex:none; }
-  .sa-kok .sa-oi-ayrinti{ margin-bottom:calc(var(--dokunma) + var(--b-6)); }
+  .sa-kok .sa-oi-ayrinti{ padding-bottom:calc(var(--dokunma) + var(--b-6)); }
 }
