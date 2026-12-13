@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz, UygulamaHatasi } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
@@ -10,6 +11,7 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import type { z } from 'zod';
 import { esikKuru, onayDurumuHatasi, onayEsigi, onayGerekliMi, kanonikKomut, tedarikciAlacagiGecisHatasi, tlKarsiligi } from './kurallar.ts';
+import { onayBekliyorBildir, onayBekliyorKapat, onaySonucuBildir } from './onay-bildirimi.ts';
 import type { OnayTuru } from './kurallar.ts';
 import { createHash } from 'node:crypto';
 import type { TedarikciAlacagi, TedarikciAlacaklariCevabi, TedarikciAlacagiDurumYazimi } from '#paylasilan/sozlesme/finans.ts';
@@ -1642,23 +1644,27 @@ async function onayHedefiCoz(db: Db, hedef: string, govde: unknown): Promise<{ t
   }
   throw dogrulama(`Bilinmeyen onay hedefi: ${hedef}.`, 'hedef');
 }
-export function onayTalepAc(db: Db, k: Kullanici, g: G<typeof onayTalepGovdesi>): Promise<OnayTalebi> {
+export function onayTalepAc(db: Db, k: Kullanici, g: G<typeof onayTalepGovdesi>, gunluk?: Gunluk): Promise<OnayTalebi> {
   return korumali(async () => {
     const c = await onayHedefiCoz(db, g.hedef, g.govde);
     if (c.tur !== g.tur) throw dogrulama(`${g.hedef} komutu ${c.tur} türündedir.`, 'tur');
     if (!k.islemler.includes(c.yetki as never)) throw dogrulama('Bu komutu yapma yetkiniz yok; onay talebi de açılamaz.', 'hedef');
     if (c.esikGerekir && !onayGerekliMi(await onayEsigiOku(db, c.tur), c.kurYok === true ? null : c.tutarTl)) throw dogrulama('Bu tutar için onay gerekmiyor; işlemi doğrudan yapın.', 'govde');
     const id = await sorgular.onayEkle(db, { tur: c.tur, hedef: g.hedef, ozet: ozetle(c.tur, g.hedef, c.govde), govde: kanonikKomut(c.govde), tutarTl: c.tutarTl, gerekce: g.gerekce }, k.id);
-    return onayTalebiOku(db, id);
+    const t = await onayTalebiOku(db, id);
+    await onayBekliyorBildir(db, t, gunluk);
+    return t;
   });
 }
-export function onayKararVer(db: Db, k: Kullanici, id: number, surum: number, karar: 'onaylandi' | 'reddedildi', not: string | null): Promise<OnayTalebi> {
+export function onayKararVer(db: Db, k: Kullanici, id: number, surum: number, karar: 'onaylandi' | 'reddedildi', not: string | null, gunluk?: Gunluk): Promise<OnayTalebi> {
   return korumali(async () => {
     const t = await kilitli(() => sorgular.onayGetir(db, id, true), surum, 'Onay talebi bulunamadı.');
     if (t.durum !== 'bekliyor') throw gecersiz('Talep karara bağlanmış ya da geri çekilmiş.');
     if (t.talepEdenId === k.id) throw dogrulama('Kendi talebinizi onaylayamaz ya da reddedemezsiniz; ikinci bir kişi gerekir.', 'id');
     await kosulluYaz(() => sorgular.onayKararYaz(db, id, surum, karar, k.id, not));
-    return onayTalebiOku(db, id);
+    const sonuc = await onayTalebiOku(db, id);
+    await onaySonucuBildir(db, sonuc, karar, k.id, gunluk);
+    return sonuc;
   });
 }
 // 3971: onaylanan talebin kayıtlı komutu, talebi açan kişi tarafından onay numarasıyla çalıştırılır ("Uygula"). Gövde talep
@@ -1696,12 +1702,13 @@ export function onayUygula(db: Db, k: Kullanici, id: number, surum: number, ek: 
     return onayTalebiOku(db, id);
   });
 }
-export function onayTalepVazgec(db: Db, k: Kullanici, id: number, surum: number): Promise<OnayTalebi> {
+export function onayTalepVazgec(db: Db, k: Kullanici, id: number, surum: number, gunluk?: Gunluk): Promise<OnayTalebi> {
   return korumali(async () => {
     const t = await kilitli(() => sorgular.onayGetir(db, id, true), surum, 'Onay talebi bulunamadı.');
     if (t.talepEdenId !== k.id) throw dogrulama('Talepten yalnız talebi açan kişi vazgeçebilir.', 'id');
     if (t.durum !== 'bekliyor' && t.durum !== 'onaylandi') throw gecersiz('Talep zaten sonuçlanmış.');
     await kosulluYaz(() => sorgular.onayVazgecYaz(db, id, surum));
+    await onayBekliyorKapat(db, id, gunluk);
     return onayTalebiOku(db, id);
   });
 }

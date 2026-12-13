@@ -396,4 +396,72 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const roller = await vt().sorgu<{ kod: string; islem: string }>("SELECT r.kod, ri.islem FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id WHERE ri.islem IN ('finans.onay', 'finans.onay-ayar') AND r.kod NOT LIKE 'gecici_%' ORDER BY 1, 2");
     assert.deepEqual(roller.map((x) => `${x.kod}:${x.islem}`), ['genel_mudur:finans.onay', 'mudur:finans.onay']);
   });
+  // 4445 D5 (KURGU T18, R1): açılan talep finans.onay taşıyanlara görevdir (açan hariç); karar ve vazgeçme kapatır; sonuç açana gider.
+  // Tutar, gerekçe ve karar notu bildirime ve e-postaya girmez. Bildirim yazılamazsa talep yine açılır (Risk 1).
+  describe('onay bildirimi (4445)', () => {
+    const BEKLIYOR = 'finans.onay-bekliyor';
+    const NOT = 'ORN gizli not 4445';
+    type Satir = { kisiId: number; baslik: string; metin: string | null; yapildi: boolean };
+    const sahip = () => { if (!ortam) throw new Error('Test veritabanı açılamadı.'); return ortam.sahip; };
+    const kim = async (ad: string): Promise<number> => (await vt().tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [ad]))!.id;
+    const bildirimler = (tur: string, id: number) => sahip().sorgu<Satir>(
+      `SELECT kisi_id AS "kisiId", baslik, metin, yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi
+        WHERE tur = $1 AND (tekil_anahtar = $1 || ':' || $2 OR tekil_anahtar LIKE $1 || ':' || $2 || ':%') ORDER BY kisi_id, id`, [tur, String(id)]);
+    const kuyruk = (tur: string) => sahip().sorgu<{ kayitNo: string | null; baslik: string }>(
+      'SELECT kayit_no AS "kayitNo", baslik FROM bildirim_eposta_kuyrugu WHERE tur = $1 ORDER BY id', [tur]);
+    const temizMi = (b: Satir): boolean => !/4\.?000|Tedarikçi ödemesi|gizli/.test(`${b.baslik} ${b.metin ?? ''}`);
+
+    before(async () => {
+      Object.assign(process.env, {
+        TMIV2_POSTA_SUNUCUSU: '127.0.0.1:2525', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok',
+      });
+      await sahip().sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', to_jsonb('kurum-ici'::text), $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [yoneticiId]);
+      await sahip().sorgu(`INSERT INTO bildirim_olay_acik (tur, acik) SELECT unnest($1::text[]), true ON CONFLICT (tur) DO UPDATE SET acik = true`,
+        [[BEKLIYOR, 'finans.onaylandi', 'finans.reddedildi']]);
+      tamam(await esikleriYaz('1000', '5000', '400'));
+    });
+
+    test('T18: aç, onayla, reddet, vazgeç', async () => {
+      const [muhasebe, onayci, okuyan] = [await kim('muhasebe'), await kim('onayci'), await kim('okuyan')];
+      const f = await firma(); const h = await hesap();
+      const t = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4000))).talep;
+      const bekleyen = await bildirimler(BEKLIYOR, t.id);
+      const alanlar = new Set(bekleyen.map((b) => b.kisiId));
+      assert.ok(alanlar.has(onayci) && alanlar.has(yoneticiId), 'finans.onay taşıyanlar alır');
+      assert.equal(alanlar.has(muhasebe) || alanlar.has(okuyan), false, 'açan ve onaylayamayan almaz');
+      assert.ok(bekleyen.every((b) => b.metin === 'Ödeme' && temizMi(b)));
+      assert.ok((await kuyruk(BEKLIYOR)).every((x) => x.kayitNo === null), 'talebin belge numarası yok; e-postaya tutar girmez');
+      tamam(await onayla(t));
+      assert.ok((await bildirimler(BEKLIYOR, t.id)).every((b) => b.yapildi), 'karar verilince bekliyor herkeste kapanır');
+      assert.deepEqual((await bildirimler('finans.onaylandi', t.id)).map((b) => b.kisiId), [muhasebe], 'sonuç yalnız açana; onaylayan almaz');
+
+      const r = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4001))).talep;
+      tamam(await yaz(`/finans/onay-talepleri/${r.id}/reddet`, { surum: r.surum, not: NOT }, 'onayci'));
+      const red = await bildirimler('finans.reddedildi', r.id);
+      assert.deepEqual(red.map((b) => b.kisiId), [muhasebe]);
+      assert.ok(red.every(temizMi), 'karar notu girmez');
+      assert.ok((await kuyruk('finans.reddedildi')).every((x) => !x.baslik.includes('gizli')));
+
+      const v = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4002))).talep;
+      tamam(await yaz(`/finans/onay-talepleri/${v.id}/vazgec`, { surum: v.surum }));
+      assert.ok((await bildirimler(BEKLIYOR, v.id)).every((b) => b.yapildi), 'vazgeçince görev kapanır');
+      assert.equal((await bildirimler('finans.onaylandi', v.id)).length + (await bildirimler('finans.reddedildi', v.id)).length, 0);
+    });
+
+    test('R1: bildirim yazılamazsa talep yine açılır ve karar yine verilir', async () => {
+      await sahip().sorgu(`CREATE OR REPLACE FUNCTION test_bildirim_bozuk() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ORN bozuk bildirim'; END $$`);
+      await sahip().sorgu(`CREATE TRIGGER test_bildirim_bozuk BEFORE INSERT ON bildirim_kaydi FOR EACH ROW WHEN (NEW.tur LIKE 'finans.%') EXECUTE FUNCTION test_bildirim_bozuk()`);
+      try {
+        const f = await firma(); const h = await hesap();
+        const t = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4100))).talep;
+        assert.equal(await durumuOku(t.id), 'bekliyor');
+        assert.equal((await bildirimler(BEKLIYOR, t.id)).length, 0);
+        assert.equal(tamam(await onayla(t)).talep.durum, 'onaylandi');
+        assert.equal(await durumuOku(t.id), 'onaylandi');
+      } finally {
+        await sahip().sorgu('DROP TRIGGER test_bildirim_bozuk ON bildirim_kaydi');
+        await sahip().sorgu('DROP FUNCTION test_bildirim_bozuk()');
+      }
+    });
+  });
 });
