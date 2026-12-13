@@ -114,17 +114,17 @@ describe('4291 Satış siparişleri: Logo\'da ara penceresinde al', () => {
     }
   });
 
-  it('4422: liste Logo senkronu şeridini satış siparişi türüyle gösterir', async () => {
+  it('4422/4434: liste başlığında Logo senkronu düğmesini satış siparişi türüyle gösterir', async () => {
     const get = listeSunucusu();
     ciz(<SiparisListesi />, [...YAZAN]);
-    expect(await screen.findByText(/Logo senkronu kapalı/)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Logo senkronu: kapalı' })).toBeTruthy();
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/ayna\?tur=satis-siparisi$/));
   });
 
-  it('4422 D4: teklif listesi Logo senkronu şeridini satış teklifi türüyle gösterir', async () => {
+  it('4422 D4/4434: teklif listesi başlığında Logo senkronu düğmesini satış teklifi türüyle gösterir', async () => {
     const get = listeSunucusu();
     ciz(<TeklifListesi />, [...YAZAN]);
-    expect(await screen.findByText(/Logo senkronu kapalı/)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Logo senkronu: kapalı' })).toBeTruthy();
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/ayna\?tur=satis-teklifi$/));
   });
 

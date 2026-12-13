@@ -9,7 +9,7 @@ import {
   LogoBelgeAramasi, Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { OtomatikAlmaSeridi } from '../logo/disari.ts';
+import { LogoSenkronDugmesi } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
@@ -189,13 +189,13 @@ export function SiparisListesi() {
         baslik="Satış siparişleri"
         sag={(
           <span className="tc-sp-islemler">
+            <LogoSenkronDugmesi tur="satis-siparisi" />
             <LogoBelgeAramasi tur="satis-siparisi" alma={yazabilir && fiyatGorur && logoAramaAcik ? (q) => <SiparisAlmaPaneli aranan={q} /> : undefined} />
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void siparisler.refetch(); }} yukleniyor={siparisler.isFetching} />
           </span>
         )}
       >
-        <OtomatikAlmaSeridi tur="satis-siparisi" />
         {izgara.gorunumler}
         {!fiyatGorur && <KilitliSutunNotu ne="Tutar sütunu" yetki={YETKI_ADI.siparisFiyati} />}
         {izgara.suzgecNotu}

@@ -3,11 +3,13 @@ import { describe, test } from 'node:test';
 import type { PlanCevabi } from '../paylasilan/sozlesme/plan.ts';
 import { tesisGunu } from '../paylasilan/zaman.ts';
 import { planTestOrtami } from './moduller/plan/plan-ortak.test.ts';
+import { anSabit } from './moduller/plan/plan-saat.test.ts';
 
 // Uçtan uca plan akışları (4230): B1 rotadaki adımlar vardiyalı tezgâhlara yerleşir, iş çalışma saati dışına düşmez; B2 aynı tezgâha
 // düşen iki iş çakışmaz, dolu saate taşınan iş çakışma uyarısıyla reddedilir. Gerçek kablolama planTestOrtami'nden (roller, rota, emre kopyalama).
-// Saat sabitlenmez: doğrulananlar yerleşimin tezgâhın çalışma takvimine göre konumu ve işlerin birbirine göre sırasıdır; an ne olursa
-// olsun aynı kalır. Veriler ORN- örnektir.
+// Doğrulananlar yerleşimin tezgâhın çalışma takvimine göre konumu ve işlerin birbirine göre sırasıdır; an ne olursa olsun aynı kalır.
+// B2 saati gerçek anda sabitler: motor işi şimdiki dakikanın başına koyar, taşıma bir dakikadan eski başlangıcı reddeder; yerleştirme ile
+// taşıma arasında dakika dönerse hedef geçmişte kalır. Veriler ORN- örnektir.
 // akis-modulleri: istasyonlar, plan, rota, uretim-emirleri, vardiya
 type Aralik = readonly [number, number];
 const DK = 60_000;
@@ -66,28 +68,30 @@ describe('akış B (4230): vardiyalı yerleşim ve çakışma, gerçek PostgreSQ
   });
 
   test('B2 çakışan iki iş: aynı tezgâha düşen iki emir üst üste yerleşmez; dolu saate taşınan iş çakışma uyarısıyla reddedilir', async () => {
-    const [m] = await vardiyaliTezgahlar('B2', 1);
-    const [i1] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: m! }, ayarSuresiDk: 30, birimSureDk: 6 })]);
-    const [i2] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: m! }, ayarSuresiDk: 30, birimSureDk: 6 })]);
-    const p = await taslaktaOner();
-    const t = await takvim(m!);
-    const ikisi = (x: PlanCevabi): [Aralik, Aralik] => [aralik(x, i1!), aralik(x, i2!)];
-    const kesisir = ([a1, z1]: Aralik, [a2, z2]: Aralik): boolean => a1 < z2 && a2 < z1;
-    {
-      const [r1, r2] = ikisi(p);
-      assert.equal(kesisir(r1, r2), false, 'motor iki işi aynı tezgâhta üst üste koymaz');
-      for (const [a, z] of [r1, r2]) assert.equal(Math.round(ortusme(t, a, z) / DK), 90, 'her iş yalnız çalışma aralığında 90 dk');
-    }
-    // Planlamacı sonraki işi öncekinin başladığı ana taşır: komut çakışma uyarısıyla reddedilir, taslak değişmez.
-    const [hedef] = aralik(p, [i1!, i2!].sort((x, y) => aralik(p, x)[0] - aralik(p, y)[0])[0]!);
-    const tasinan = aralik(p, i1!)[0] === hedef ? i2! : i1!;
-    const r = await istek(c.planlama, 'POST', `/plan/is-emirleri/${String(tasinan)}/tasi`, {
-      taslak: tg(p), kaynak: { tur: 'makine', id: m }, baslangic: new Date(hedef).toISOString(), planSurumu: p.surum,
+    await anSabit(async () => {
+      const [m] = await vardiyaliTezgahlar('B2', 1);
+      const [i1] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: m! }, ayarSuresiDk: 30, birimSureDk: 6 })]);
+      const [i2] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: m! }, ayarSuresiDk: 30, birimSureDk: 6 })]);
+      const p = await taslaktaOner();
+      const t = await takvim(m!);
+      const ikisi = (x: PlanCevabi): [Aralik, Aralik] => [aralik(x, i1!), aralik(x, i2!)];
+      const kesisir = ([a1, z1]: Aralik, [a2, z2]: Aralik): boolean => a1 < z2 && a2 < z1;
+      {
+        const [r1, r2] = ikisi(p);
+        assert.equal(kesisir(r1, r2), false, 'motor iki işi aynı tezgâhta üst üste koymaz');
+        for (const [a, z] of [r1, r2]) assert.equal(Math.round(ortusme(t, a, z) / DK), 90, 'her iş yalnız çalışma aralığında 90 dk');
+      }
+      // Planlamacı sonraki işi öncekinin başladığı ana taşır: komut çakışma uyarısıyla reddedilir, taslak değişmez.
+      const [hedef] = aralik(p, [i1!, i2!].sort((x, y) => aralik(p, x)[0] - aralik(p, y)[0])[0]!);
+      const tasinan = aralik(p, i1!)[0] === hedef ? i2! : i1!;
+      const r = await istek(c.planlama, 'POST', `/plan/is-emirleri/${String(tasinan)}/tasi`, {
+        taslak: tg(p), kaynak: { tur: 'makine', id: m }, baslangic: new Date(hedef).toISOString(), planSurumu: p.surum,
+      });
+      assert.equal(r.statusCode, 409, r.body);
+      assert.deepEqual(r.json(), { kod: 'CAKISMA', mesaj: 'Bu makine ya da kişide aynı zamana yerleşmiş başka iş var.' }, 'planlamacı uyarıyla durdurulur');
+      const sonra = await tamam<PlanCevabi>(c.planlama, 'GET', `/plan?taslak=${String(p.taslak!.id)}`);
+      assert.deepEqual(ikisi(sonra), ikisi(p), 'ret taslağı değiştirmez; iki iş yerinde, üst üste değil');
+      await tamam(c.planlama, 'POST', `/plan/senaryolar/${String(p.taslak!.id)}/vazgec`, { surum: p.taslak!.surum });
     });
-    assert.equal(r.statusCode, 409, r.body);
-    assert.deepEqual(r.json(), { kod: 'CAKISMA', mesaj: 'Bu makine ya da kişide aynı zamana yerleşmiş başka iş var.' }, 'planlamacı uyarıyla durdurulur');
-    const sonra = await tamam<PlanCevabi>(c.planlama, 'GET', `/plan?taslak=${String(p.taslak!.id)}`);
-    assert.deepEqual(ikisi(sonra), ikisi(p), 'ret taslağı değiştirmez; iki iş yerinde, üst üste değil');
-    await tamam(c.planlama, 'POST', `/plan/senaryolar/${String(p.taslak!.id)}/vazgec`, { surum: p.taslak!.surum });
   });
 });

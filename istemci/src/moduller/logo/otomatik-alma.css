@@ -1,5 +1,12 @@
-/* 4422: Logo'dan otomatik alma şeridi (Siparişler, Teklifler; 4419 Satın Alma). */
-.tc-oa { display: grid; gap: var(--b-2); margin-block-end: var(--b-3); }
+/* 4434: Logo senkronu başlığın kenarında küçük düğme; nokta rengi senkronun güncelliğidir, ayrıntı yan pencerede. */
+.tc-oa-dugme { position: relative; }
+.tc-oa-dugme-ad { font-size: var(--yazi-s); }
+.tc-oa-nokta { flex: none; inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--faint); }
+.tc-oa-dugme[data-ton="tamam"] .tc-oa-nokta { background: var(--run); }
+.tc-oa-dugme[data-ton="uyari"] .tc-oa-nokta { background: var(--hold); }
+.tc-oa-dugme[data-ton="hata"] .tc-oa-nokta { background: var(--stop); }
+.tc-oa-sayi { font-size: var(--yazi-xs); font-weight: 700; color: var(--hold); }
+.tc-oa { display: grid; gap: var(--b-2); }
 .tc-oa-firma { display: grid; }
 .tc-oa-soluk { color: var(--muted); font-size: var(--yazi-s); }
 .tc-oa-nedenler { margin: 0; padding-left: var(--b-4); overflow-wrap: anywhere; }
