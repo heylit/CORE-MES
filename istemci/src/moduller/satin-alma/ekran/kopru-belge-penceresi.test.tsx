@@ -1,6 +1,6 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import '../../../ortak/arayuz/index.ts';
@@ -8,6 +8,11 @@ import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from '../merkez/store.ts';
+import * as aktarim from '../../../ortak/veri/dosya-aktarimi.ts';
+import { transport } from '../merkez/tasiyici.ts';
+import * as gorunum from '../merkez/views.ts';
+import * as docs from '../merkez/docs.ts';
+import { todayStr } from '../merkez/util.ts';
 import { setFiyatKilidi } from '../merkez/util.ts';
 import type { BelgePenceresiAcilisi } from '../merkez/belge-epostasi-kopru.ts';
 import { KopruBelgePenceresi } from './KopruBelgePenceresi.tsx';
@@ -73,5 +78,20 @@ describe('köprüyle açılan belge penceresi (4441)', () => {
     setFiyatKilidi(false);
     ciz({ ...SIPARIS, firmaId: 6 });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('4450 Test bakışı 5: köprüden açılan teklif formu PDF\'i inince sorulmamış firma bugün sorulur', async () => {
+    S.requests = { t1: talep({ status: 'rfq', award: null, quotes: [], rfqs: [{ supplierId: '5', sentAt: null, dueDate: '2099-01-01' }] }) };
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    const indir = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
+    vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
+    ciz(TEKLIF);
+    fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
+    await waitFor(() => { expect(indir).toHaveBeenCalledOnce(); });
+    expect(yaz).toHaveBeenCalledOnce();
+    expect(S.requests.t1!.rfqs![0]!.sentAt).toBe(todayStr());
   });
 });

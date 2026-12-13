@@ -50,9 +50,11 @@ describe('teklifMatrisi (4418 D4)', () => {
     expect(m[0]!.hucreler['f3']!.teklif).toBeNull();
   });
 
-  it('aşama: istek yok 0, istek ya da teklif var 2, değerlendirme 3, onayda 4, onaylı 5, sipariş 6', () => {
+  it('aşama: istek yok 0, eklendi ama sorulmadı 1 (4450), sorulan ya da teklif var 2, değerlendirme 3, onayda 4, onaylı 5, sipariş 6', () => {
     expect(toplamaAsamasi(talep({ status: 'draft' }), false)).toBe(0);
-    expect(toplamaAsamasi(talep({ status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: '', dueDate: '' }] }), false)).toBe(2);
+    expect(toplamaAsamasi(talep({ status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '' }] }), false)).toBe(1);
+    expect(toplamaAsamasi(talep({ status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '' }], quotes: [teklif('q1', 'f2', { k1: 100 })] }), false)).toBe(2);
+    expect(toplamaAsamasi(talep({ status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '' }, { supplierId: 'f2', sentAt: '2026-11-02', dueDate: '' }] }), false)).toBe(2);
     expect(toplamaAsamasi(talep({ status: 'eval' }), false)).toBe(3);
     expect(toplamaAsamasi(talep({ status: 'approval' }), false)).toBe(4);
     expect(toplamaAsamasi(talep({ status: 'approval' }), true)).toBe(5);

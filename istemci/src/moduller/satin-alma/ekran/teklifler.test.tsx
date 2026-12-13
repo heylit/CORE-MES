@@ -11,6 +11,9 @@ import { S, V, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
 import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
 import { tekliflerSecimi } from '../merkez/teklif-listesi.ts';
+import { transport } from '../merkez/tasiyici.ts';
+import * as gorunum from '../merkez/views.ts';
+import * as docs from '../merkez/docs.ts';
 import { Teklifler } from './Teklifler.tsx';
 
 // 4418 madde 2-4, 7: Teklifler listesi talep başına tek satır, fiyatsız; Durum seçimi sayılı; satıra basınca talebin teklif adımı.
@@ -148,5 +151,38 @@ describe('Teklifler (4418)', () => {
     fireEvent.change(firma, { target: { value: 'f2' } });
     await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN İki'); });
     expect(pencere.querySelector('.doc-istek')!.textContent).not.toContain('ORN Bir');
+  });
+});
+
+// 4450: tabloya eklenip sorulmamış firma ayrıntıda "–" ve "Sorulmadı"; Teklifler'den form basılınca o firma bugün sorulur.
+describe('Teklifler sorulmamış tedarikçi (4450)', () => {
+  beforeEach(() => {
+    S.requests.a!.rfqs![0]!.sentAt = null;
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+  });
+
+  it('Test bakışı 7: ayrıntıda sorulmamış firmanın Soruldu hücresi "–", rozeti Sorulmadı; "Elle girildi" yazılmaz', () => {
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    const firmalar = screen.getByRole('table', { name: 'ST-ORN-A firma cevapları' });
+    const bir = within(firmalar).getAllByRole('row').find((r) => within(r).queryByText('ORN Bir'))!;
+    expect(within(bir).getByText('Sorulmadı')).toBeTruthy();
+    expect(within(bir).getAllByText('–').length).toBeGreaterThan(0);
+    expect(within(firmalar).queryByText('Elle girildi')).toBeNull();
+  });
+
+  it('Test bakışı 4: Teklifler\'den form yazdırılınca o firma bugün sorulur, öteki değişmez', async () => {
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
+    S.istekFormu = ISTEK_FORMU;
+    const once = S.requests.a!.rfqs![1]!.sentAt;
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'RFQ-ORN-1 teklif talep formu PDF' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(bas).toHaveBeenCalledTimes(1);
+    expect(yaz).toHaveBeenCalledTimes(1);
+    expect(S.requests.a!.rfqs!.map((x) => x.sentAt)).toEqual([todayStr(), once]);
   });
 });

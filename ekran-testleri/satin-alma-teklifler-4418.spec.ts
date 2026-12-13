@@ -133,6 +133,45 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await tasmaYok(page);
   });
 
+  test('4450 T16: eklenen firma "Sorulmadı"; formun PDF\'i inince tek yazma isteği o firmayı sorulmuş yapar; taşma yok', async ({ page, ac }) => {
+    // Çelik Ticaret (11) tabloya eklenmiş ama henüz sorulmamış; ötekiler eskisi gibi sorulmuş.
+    const sorulmamis = (t: Record<string, unknown>) => (t.id === TALEP
+      ? { ...t, teklifIstekleri: (t.teklifIstekleri as { firmaId: number }[]).map((x) => (x.firmaId === 11 ? { ...x, gonderim: null } : x)) } : t);
+    let talepler = TALEPLER.map(sorulmamis);
+    const yazilan: string[] = [];
+    await page.route('**/api/satin-alma-talepleri/*/belgeler/teklif-talebi/pdf**', (r) => r.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.7\nORN\n%%EOF') }));
+    await page.route('**/api/satin-alma-talepleri/*/kaydet', async (r) => {
+      const govde = r.request().postData() ?? '';
+      yazilan.push(govde);
+      const g = JSON.parse(govde) as { surum?: number };
+      const yeni = { ...talepler.find((t) => t.id === TALEP), ...g, surum: (g.surum ?? 1) + 1 };
+      talepler = talepler.map((t) => (t.id === TALEP ? yeni : t));
+      await r.fulfill({ status: 200, json: yeni });
+    });
+    // Form şablonu açılışla gelir (yalnız yazana); sonraki açılışlar kaydedilen talebi taşır.
+    const FORM = {
+      icerik: { baslik: 'TEKLİF TALEP FORMU', giris: 'ORN giriş', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' },
+      surum: 1, kurum: { unvan: 'ORN Atölye', adres: '', telefon: '', eposta: '', vergi: '' },
+    };
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: { ...acilis(TALEPLER), teklifIstekFormu: FORM, talepler } }));
+    await ac(`/satin-alma/teklifler?talep=${TALEP}`);
+    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+    await expect(tablo).toBeVisible({ timeout: 15_000 });
+    await expect(tablo.getByText('form ya da e-posta gönderin')).toBeVisible();
+    await tasmaYok(page);
+    await page.getByRole('button', { name: 'ORN Çelik Ticaret teklif talep formu' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
+    await pencere.getByRole('button', { name: 'Yazdır / PDF' }).click();
+    await expect.poll(() => yazilan.length).toBe(1);
+    const istekler = (JSON.parse(yazilan[0]!) as { teklifIstekleri: { firmaId: number; gonderim: string | null }[] }).teklifIstekleri;
+    expect(istekler.find((x) => x.firmaId === 11)?.gonderim).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(istekler.find((x) => x.firmaId === 12)?.gonderim).toBe('2026-12-05');
+    await pencere.getByRole('button', { name: 'Kapat' }).last().click();
+    await expect(pencere).toHaveCount(0);
+    await expect(tablo.getByText('form ya da e-posta gönderin')).toHaveCount(0);
+    await tasmaYok(page);
+  });
+
   test('4442 D3: talep sayfasının Teklif adımı aynı teklif tablosudur; eski alt sekmeler ve toplu tablo yok; taşma yok', async ({ page, ac }) => {
     await teklifleriAc(page, ac, TALEPLER, `/satin-alma/talepler?talep=${TALEP}&bolum=quotes`);
     const tablo = page.getByRole('table', { name: 'Teklif tablosu' });

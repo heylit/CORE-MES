@@ -365,6 +365,13 @@ export function talepSil(db: Db, id: string, surum: number): Promise<{ id: strin
   return db.tek<{ id: string }>('DELETE FROM satin_alma_talep WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
 }
 
+// 4450: teklif e-postası kuyruğa alınınca firma "soruldu" olur. Talep satırı kilitlenir: talep kaydı aynı satırı sürümle kilitlediği için ikisi
+// sıralı işler. Yalnız boş gönderim yazılır, ilk tarih kalır.
+export async function teklifIstegiGonderildi(db: Db, talepId: string, firmaId: number, gun: string): Promise<void> {
+  await db.sorgu('SELECT 1 FROM satin_alma_talep WHERE id = $1 FOR UPDATE', [talepId]);
+  await db.sorgu('UPDATE satin_alma_teklif_istegi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2 AND gonderim IS NULL', [talepId, firmaId, gun]);
+}
+
 export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () => Promise<string>, yeniRfqNo: () => Promise<string>): Promise<void> {
   const id = t.id;
   const kalemIdleri = t.kalemler.map((k) => k.id);
@@ -385,9 +392,14 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
     [id, kalemler.map((k) => k.id), kalemler.map((k) => k.sira), kalemler.map((k) => k.katalogId), kalemler.map((k) => k.ad),
       kalemler.map((k) => k.ozellik), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim), kalemler.map((k) => k.kategori)],
   );
-  await db.sorgu('DELETE FROM satin_alma_teklif_istegi WHERE talep_id = $1', [id]);
-  await db.sorgu('INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih) SELECT $1, * FROM unnest($2::int[], $3::date[], $4::date[])',
-    [id, t.teklifIstekleri.map((r) => r.firmaId), t.teklifIstekleri.map((r) => r.gonderim), t.teklifIstekleri.map((r) => r.sonTarih)]);
+  // Dolu gönderim ne boşla ne yeni tarihle ezilir: e-posta yolu gönderimi sunucuda yazar, istemcinin eski kopyası onu geri almaz, ilk tarih kalır.
+  // Upsert satırı kilitler ve son işlenmiş değeri okur; DELETE + INSERT eşzamanlı e-posta yazımını kaybederdi (Risk U1).
+  const firmaIdleri = t.teklifIstekleri.map((r) => r.firmaId);
+  await db.sorgu('DELETE FROM satin_alma_teklif_istegi WHERE talep_id = $1 AND NOT (firma_id = ANY($2::int[]))', [id, firmaIdleri]);
+  await db.sorgu(
+    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih) SELECT $1, * FROM unnest($2::int[], $3::date[], $4::date[])
+     ON CONFLICT (talep_id, firma_id) DO UPDATE SET gonderim = coalesce(satin_alma_teklif_istegi.gonderim, EXCLUDED.gonderim), son_tarih = EXCLUDED.son_tarih`,
+    [id, firmaIdleri, t.teklifIstekleri.map((r) => r.gonderim), t.teklifIstekleri.map((r) => r.sonTarih)]);
   // 4414 (B1): teklif isteği yalnız buradan yazılır; RFQ numarası ilk istekte bir kez verilir, istek silinse de durum geri dönse de kalır.
   // Talep satırı bu işlemde sürüm denetimiyle kilitlidir: eşzamanlı ikinci ilk istek sürüm çatışmasıyla düşer, iki numara verilmez.
   if (t.teklifIstekleri.length > 0 && (await db.tek('SELECT 1 FROM satin_alma_talep WHERE id = $1 AND rfq_no IS NULL', [id])) !== null) {
@@ -2242,14 +2254,14 @@ export function hatirlatmaTalepleriOku(db: Db): Promise<HatirlatmaTalebiOkuma[]>
   return db.sorgu<HatirlatmaTalebiOkuma>(
     `SELECT t.id AS "talepId", t.no, t.durum, to_char(t.ihtiyac_tarihi, 'YYYY-MM-DD') AS "ihtiyacTarihi", t.durum_zamani AS "durumZamani",
         t.talep_eden_kisi_id AS "talepEdenId",
-        EXISTS (SELECT 1 FROM satin_alma_teklif_istegi r WHERE r.talep_id = t.id) AS "teklifIstegiVar",
+        EXISTS (SELECT 1 FROM satin_alma_teklif_istegi r WHERE r.talep_id = t.id AND r.gonderim IS NOT NULL) AS "teklifIstegiVar",
         (k.talep_id IS NOT NULL) AS "kararVar", k.kur_kilidi AS "kurKilidi",
         (SELECT json_build_object('id', o.id, 'sonuc', o.sonuc, 'zaman', o.zaman) FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) AS "sonOnay",
         coalesce((SELECT json_agg(json_build_object('firmaId', r.firma_id, 'tedarikci', coalesce(q1.tedarikci_adi, ''), 'gonderim', to_char(r.gonderim, 'YYYY-MM-DD'),
             'teklifVar', q1.id IS NOT NULL) ORDER BY r.firma_id)
           FROM satin_alma_teklif_istegi r
           LEFT JOIN LATERAL (SELECT q.id, q.tedarikci_adi FROM satin_alma_teklif q WHERE q.talep_id = r.talep_id AND q.firma_id = r.firma_id LIMIT 1) q1 ON true
-          WHERE r.talep_id = t.id), '[]') AS istekler,
+          WHERE r.talep_id = t.id AND r.gonderim IS NOT NULL), '[]') AS istekler,
         coalesce((SELECT json_agg(json_build_object('teklifId', q.id, 'tedarikci', q.tedarikci_adi, 'gecerlilik', to_char(q.gecerlilik, 'YYYY-MM-DD')) ORDER BY q.sira, q.id)
           FROM satin_alma_teklif q WHERE q.talep_id = t.id AND q.kaynak = 'teklif'), '[]') AS teklifler,
         coalesce((SELECT json_agg(json_build_object('teklifId', p.teklif_id, 'siparisNo', coalesce(p.no, p.siparis_no), 'beklenenTeslim', to_char(p.beklenen_teslim, 'YYYY-MM-DD'))

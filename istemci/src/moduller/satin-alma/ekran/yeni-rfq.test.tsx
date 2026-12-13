@@ -14,7 +14,7 @@ import { tekliflerSecimi } from '../merkez/teklif-listesi.ts';
 import { Teklifler } from './Teklifler.tsx';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 
-// 4418 D8: Teklifler'de Yeni RFQ penceresi (ayrı sayfa yok); kayıt Teklif al adımının "istendi olarak kaydet" işidir.
+// 4418 D8: Teklifler'de Yeni RFQ penceresi (ayrı sayfa yok); kayıt tedarikçileri ekler, teklif istemez (4450).
 const yetki = vi.hoisted(() => ({ yazar: true }));
 vi.mock('../../../ortak/veri/yetki.ts', () => ({ useYetki: () => ({ var: (islem: string) => islem !== 'satin-alma.yaz' || yetki.yazar }) }));
 
@@ -45,11 +45,11 @@ function ciz() {
   istemci.setQueryData(anahtarlar.oturum, null);
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
 }
-const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Teklif istendi olarak kaydet' })); };
+const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçileri ekle' })); };
 
 describe('Yeni RFQ (4418 D8)', () => {
   it('yalnız teklif istenmemiş, kalemli taslak talep seçilir; boş gönderimde talep ve tedarikçi hatası, kayıt yok', async () => {
-    const kaydet = vi.spyOn(ui, 'teklifIstendiKaydet');
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle');
     ciz();
     fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
     const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
@@ -63,7 +63,7 @@ describe('Yeni RFQ (4418 D8)', () => {
   });
 
   it('talep, tedarikçi ve son gün seçilince istek kaydedilir ve talebin teklif toplama sayfası açılır; geçmiş son gün kabul edilmez', async () => {
-    const kaydet = vi.spyOn(ui, 'teklifIstendiKaydet').mockImplementation(() => undefined);
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
     const git = vi.spyOn(ui, 'go').mockImplementation(() => undefined);
     ciz();
     fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
@@ -84,16 +84,22 @@ describe('Yeni RFQ (4418 D8)', () => {
     await vi.waitFor(() => { expect(git).toHaveBeenCalledWith('request', 'a', 'quotes'); });
   });
 
-  it('kayıt Teklif al adımıyla aynı: taslak talep rfq olur, seçilen firmalar bugünün tarihi ve son günle istenir', () => {
+  it('4450 (T10): kayıt tedarikçileri ekler, teklif istemez: taslak talep rfq olur, gönderim tarihi boş, son gün yazılır', () => {
     const r = S.requests['a']!;
-    ui.teklifIstendiKaydet(r, ['f1', 'f2'], addDays(todayStr(), 4));
+    ui.tedarikcileriEkle(r, ['f1', 'f2'], addDays(todayStr(), 4));
     const n = S.requests['a']!;
     expect(n.status).toBe('rfq');
     expect(n.rfqs).toEqual([
-      { supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 4) },
-      { supplierId: 'f2', sentAt: todayStr(), dueDate: addDays(todayStr(), 4) },
+      { supplierId: 'f1', sentAt: null, dueDate: addDays(todayStr(), 4) },
+      { supplierId: 'f2', sentAt: null, dueDate: addDays(todayStr(), 4) },
     ]);
-    expect(n.log.at(-1)?.t).toContain('2 tedarikçiden teklif istendi: ORN Bir, ORN İki');
+    expect(n.log.at(-1)?.t).toContain('2 tedarikçi eklendi: ORN Bir, ORN İki');
+  });
+
+  it('4450 (T14): sorulmuş firmayı yeniden eklemek gönderim tarihini değiştirmez, yalnız son günü günceller', () => {
+    S.requests['a'] = { ...S.requests['a']!, status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: '2026-11-02', dueDate: '2026-11-05' }] };
+    ui.tedarikcileriEkle(S.requests['a'], ['f1'], addDays(todayStr(), 4));
+    expect(S.requests['a']!.rfqs).toEqual([{ supplierId: 'f1', sentAt: '2026-11-02', dueDate: addDays(todayStr(), 4) }]);
   });
 
   it('yazmayana Yeni RFQ düğmesi yok', () => {
@@ -105,11 +111,11 @@ describe('Yeni RFQ (4418 D8)', () => {
 
 // 4442 T16: teklif tablosunun "Tedarikçi ekle"si aynı pencereyi talebe bağlı açar.
 describe('Tedarikçi ekle (4442)', () => {
-  it('talep seçimi yok; önerilen firma üstte, teklif istenmiş firma listede yok; kayıt teklif istendi, sayfa değişmez', async () => {
+  it('talep seçimi yok; önerilen firma üstte, eklenmiş firma listede yok; kayıt tedarikçi ekler, sayfa değişmez', async () => {
     S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet', category: 'ORN-KAT' }] as PurchaseRequest['items'],
       rfqs: [{ supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 3) }] });
     S.suppliers['f3'] = { id: 'f3', name: 'ORN Üç', categories: ['ORN-KAT'] } as unknown as Supplier;
-    const kaydet = vi.spyOn(ui, 'teklifIstendiKaydet').mockImplementation(() => undefined);
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
     const git = vi.spyOn(ui, 'go').mockImplementation(() => undefined);
     const kapat = vi.fn();
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });

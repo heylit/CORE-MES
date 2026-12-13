@@ -16,6 +16,7 @@ import { transport } from '../merkez/tasiyici.ts';
 import { belgeEpostasiKur } from '../merkez/belge-epostasi-kopru.ts';
 import * as gorunum from '../merkez/views.ts';
 import { awardTotals, evaluate } from '../merkez/calc.ts';
+import * as docs from '../merkez/docs.ts';
 import { TeklifToplama, TeklifToplamaGovdesi } from './TeklifToplama.tsx';
 
 // 4418 D4: teklif toplama sayfası; ana düğme aşamaya göre, eylemler merkezin bugünkü işlemlerini açar.
@@ -509,5 +510,133 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     kur(talep({ items: [] }));
     ciz();
     expect(screen.queryByRole('button', { name: 'Teklifleri gir' })).toBeNull();
+  });
+});
+
+// 4450: tedarikçi eklemek teklif istemek değildir; firma form indirilince ya da e-posta programında açılınca "soruldu" olur.
+describe('TeklifToplama sorulmamış tedarikçi (4450)', () => {
+  const eklenmis = () => talep({ rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '2099-01-01' }, { supplierId: 'f2', sentAt: null, dueDate: '2099-01-01' }] });
+  let yaz: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T09:00:00'));
+    vi.spyOn(backend, 'teklifEkleri').mockResolvedValue([]);
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    S.istekFormu = ISTEK_FORMU;
+  });
+  afterEach(() => { vi.useRealTimers(); });
+  const gonderim = (id: string) => S.requests.t1!.rfqs!.find((x) => x.supplierId === id)?.sentAt;
+  const formuAc = async (ad: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `${ad} teklif talep formu` }));
+    return screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
+  };
+
+  it('T10: eklenen firma "Sorulmadı", form ve e-posta düğmesi her eklenmiş firmada; aşama Gönder; cevap sayılmaz', () => {
+    kur(eklenmis());
+    ciz();
+    const sirada = within(screen.getByRole('list', { name: 'Teklif toplama aşaması' })).getAllByRole('listitem').find((l) => l.querySelector('[aria-current="step"]') !== null || l.getAttribute('aria-current') === 'step');
+    expect(sirada?.textContent).toContain('Gönder');
+    expect(screen.getAllByText('form ya da e-posta gönderin')).toHaveLength(2);
+    expect(satiri('Birim fiyat').map((x) => x.textContent)).toEqual(['Sorulmadı', 'Sorulmadı']);
+    for (const ad of ['ORN Bir', 'ORN İki']) {
+      expect(screen.getByRole('button', { name: `${ad} teklif talep formu` })).toBeTruthy();
+      expect(screen.getByRole('button', { name: `${ad} teklif isteme e-postası` })).toBeTruthy();
+    }
+    expect(screen.queryByText(/soruldu /)).toBeNull();
+  });
+
+  it('T11: form yazdırılınca yalnız o firma bugün sorulur (tek kayıt, geçmişe satır)', async () => {
+    kur(eklenmis());
+    const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
+    ciz();
+    const p = await formuAc('ORN Bir');
+    fireEvent.click(within(p).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(bas).toHaveBeenCalledTimes(1);
+    expect(yaz).toHaveBeenCalledTimes(1);
+    expect([gonderim('f1'), gonderim('f2')]).toEqual(['2026-12-10', null]);
+    expect(S.requests.t1!.log.at(-1)?.t).toBe('Teklif istendi (form): ORN Bir');
+  });
+
+  it('T14: sorulmuş firmada form yeniden basılsa da tarih değişmez, yazım yok', async () => {
+    kur(talep({ rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01' }] }));
+    const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
+    ciz();
+    const p = await formuAc('ORN Bir');
+    fireEvent.click(within(p).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(bas).toHaveBeenCalledTimes(1);
+    expect(yaz).not.toHaveBeenCalled();
+    expect(gonderim('f1')).toBe('2026-12-01');
+  });
+
+  it('T4, T15: yazamayan form düğmesini görür ve basar; gönderim yazılmaz, e-posta düğmesi yok', async () => {
+    yetki.yazar = false;
+    vi.mocked(transport.canWrite).mockReturnValue(false);
+    kur(eklenmis());
+    const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
+    ciz();
+    expect(screen.queryByRole('button', { name: 'ORN Bir teklif isteme e-postası' })).toBeNull();
+    const p = await formuAc('ORN Bir');
+    fireEvent.click(within(p).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(bas).toHaveBeenCalledTimes(1);
+    expect(yaz).not.toHaveBeenCalled();
+    expect(gonderim('f1')).toBeNull();
+  });
+
+  it('T12: belge e-postası kapalıyken taslak; "Metni kopyala" yazmaz, "E-posta programında aç" o firmayı sorulmuş yapar', async () => {
+    belgeEpostasiKur(null);
+    kur(eklenmis());
+    S.suppliers.f1 = { id: 'f1', name: 'ORN Bir', email: 'orn@ornek.invalid' } as unknown as Supplier;
+    vi.spyOn(ui, 'copyText').mockResolvedValue(undefined as never);
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklif isteme e-postası' }));
+    const p = await screen.findByRole('dialog', { name: /Teklif isteme e-postası: ORN Bir/ });
+    fireEvent.click(within(p).getByRole('button', { name: 'Metni kopyala' }));
+    expect(yaz).not.toHaveBeenCalled();
+    const baglanti = p.querySelector<HTMLAnchorElement>('a[href^="mailto:"]')!;
+    baglanti.addEventListener('click', (e) => { e.preventDefault(); });
+    fireEvent.click(baglanti);
+    expect(yaz).toHaveBeenCalledTimes(1);
+    expect([gonderim('f1'), gonderim('f2')]).toEqual(['2026-12-10', null]);
+    expect(S.requests.t1!.log.at(-1)?.t).toBe('Teklif istendi (e-posta): ORN Bir');
+  });
+
+  it('T13: sistem e-postası kuyruğa alınınca ekran yalnız yerelde güncellenir (gönderimi sunucu yazdı), yazım yok', () => {
+    kur(eklenmis());
+    ui.teklifIstendiIsaretle('t1', 'f2', 'e-posta', false);
+    expect(yaz).not.toHaveBeenCalled();
+    expect([gonderim('f1'), gonderim('f2')]).toEqual([null, '2026-12-10']);
+  });
+
+  it('Test bakışı 2: kapalı ya da iptal talepte form basılsa da gönderim yazılmaz', () => {
+    for (const status of ['ordered', 'cancelled'] as const) {
+      kur({ ...eklenmis(), status });
+      ui.teklifIstendiIsaretle('t1', 'f1', 'form');
+      expect(gonderim('f1')).toBeNull();
+    }
+    expect(yaz).not.toHaveBeenCalled();
+  });
+
+  it('Test bakışı 8: e-posta taslağında hatırlatma kutusu yalnız sorulmuş firmada', async () => {
+    belgeEpostasiKur(null);
+    kur({ ...eklenmis(), rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '2099-01-01' }, { supplierId: 'f2', sentAt: '2026-12-01', dueDate: '2099-01-01' }] });
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklif isteme e-postası' }));
+    const p1 = await screen.findByRole('dialog', { name: /Teklif isteme e-postası: ORN Bir/ });
+    expect(within(p1).queryByRole('checkbox', { name: /Hatırlatma metni/ })).toBeNull();
+    cleanup();
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN İki teklif isteme e-postası' }));
+    const p2 = await screen.findByRole('dialog', { name: /Teklif isteme e-postası: ORN İki/ });
+    expect(within(p2).getByRole('checkbox', { name: /Hatırlatma metni/ })).toBeTruthy();
+  });
+
+  it('Test bakışı 10: yalnız eklenmiş (sorulmamış) firmalarda da Teklifleri gir giriş kipini açar', () => {
+    kur(eklenmis());
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'Teklifleri gir' }));
+    expect(screen.getByRole('region', { name: 'Teklif girişi' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'ORN-K1: ORN Bir birim fiyat' })).toBeTruthy();
   });
 });

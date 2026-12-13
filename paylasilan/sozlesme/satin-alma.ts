@@ -51,7 +51,8 @@ export const kalemSemasi = z.object({
   kategori: metin(60),
 });
 
-export const teklifIstegiSemasi = z.object({ firmaId: firmaKimligi, gonderim: tarih, sonTarih: tarih.nullable() });
+// Gönderim boşsa firma tabloya eklenmiş ama henüz sorulmamıştır (form indirilmedi, e-posta gitmedi).
+export const teklifIstegiSemasi = z.object({ firmaId: firmaKimligi, gonderim: tarih.nullable(), sonTarih: tarih.nullable() });
 
 // 3437 a (dilim 3a): teklif satırında istenenin yerine teklif edilen nitelikler; boş alan istenenle aynıdır. Ölçü anahtarı kartın
 // ölçüsüdür (d, a, b, l ...). Sonucu sunucu kalemin kabul sınırıyla hesaplar ve yazar; gelen sonuç yok sayılır.

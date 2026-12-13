@@ -6,7 +6,7 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { S } from '../merkez/store.ts';
 import { formFirmalari, teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { tekliflerSecimi, teklifListesi, type FirmaSatiri, type TeklifSatiri } from '../merkez/teklif-listesi.ts';
-import { go } from '../merkez/ui.ts';
+import { go, teklifIstendiIsaretle } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, norm, todayStr } from '../merkez/util.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { useSaIzgara } from './izgara.tsx';
@@ -33,11 +33,11 @@ const DEGER: Record<string, (s: TeklifSatiri) => string | number> = {
 const varsayilanSira = (a: TeklifSatiri, b: TeklifSatiri) =>
   (b.gecenGun ?? -1) - (a.gecenGun ?? -1) || (a.sonGun ?? '9999').localeCompare(b.sonGun ?? '9999') || b.talepNo.localeCompare(a.talepNo);
 
-const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'] };
+const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'], sorulmadi: ['Sorulmadı', 'uyari'] };
 function FirmaCevaplari({ s, kilit }: { s: TeklifSatiri; kilit: boolean }) {
   const sutunlar: Sutun<FirmaSatiri>[] = [
     { anahtar: 'firma', baslik: 'Firma', kes: true, hucre: (f) => <b>{f.ad}</b> },
-    { anahtar: 'soruldu', baslik: 'Soruldu', hucre: (f) => (f.soruldu ? fmtDate(f.soruldu) : 'Elle girildi') },
+    { anahtar: 'soruldu', baslik: 'Soruldu', hucre: (f) => (f.soruldu ? fmtDate(f.soruldu) : f.cevap === 'sorulmadi' ? '–' : 'Elle girildi') },
     { anahtar: 'son', baslik: 'Son gün', hucre: (f) => (f.sonGun ? fmtDate(f.sonGun) : '–') },
     { anahtar: 'cevap', baslik: 'Cevap', kartRozet: true, hucre: (f) => <span className="sa-ekran-govde"><Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>{f.teklifTarihi && <small>{fmtDate(f.teklifTarihi)}</small>}</span> },
     ...(kilit ? [] : [{ anahtar: 'kalem', baslik: 'Fiyat verdiği kalem', hizala: 'sag' as const, hucre: (f: FirmaSatiri) => oran(f.fiyatKalem, s.kalem) || '–' }]),
@@ -148,6 +148,7 @@ export function Teklifler() {
         const firmalar = r ? formFirmalari(r) : [];
         return (
           <BelgePenceresi baslik="Teklif Talep Formu" html={r && belge ? teklifTalepBelgesi(r, belge.firmaId, logo.data?.logo ?? null) : null} kapat={() => { belgeYaz(null); }}
+            {...(belge ? { yazdirildi: () => { teklifIstendiIsaretle(belge.talepId, belge.firmaId, 'form'); } } : {})}
             {...(belge && firmalar.length > 1 ? {
               ust: <Secim etiket="Tedarikçi" value={belge.firmaId} onChange={(e) => { belgeYaz({ talepId: belge.talepId, firmaId: e.target.value }); }}
                 secenekler={firmalar.map((id) => ({ deger: id, baslik: S.suppliers[id]?.name ?? id }))} />,
