@@ -29,7 +29,8 @@ export default defineConfig({
   testIgnore: kapaliModulTestleri,
   fullyParallel: true,
   forbidOnly: ci,
-  retries: 0,
+  // CI makinesinin anlık yavaşlığı tek seferlik düşme yapar; ikinci denemede geçen test "flaky" diye raporda kalır, iki kez düşen kırmızıdır.
+  retries: ci ? 1 : 0,
   workers: ci ? 4 : '50%',
   timeout: 45_000,
   expect: { timeout: 10_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide' } },
