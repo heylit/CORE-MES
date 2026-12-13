@@ -146,6 +146,28 @@ describe('4421, 4436: Onaylar tablosu', () => {
     await waitFor(() => expect(satirKarari).toHaveBeenCalledWith(expect.objectContaining({ anahtar: 'k:c' }), 'ret', 'vade kısa'));
   });
 
+  it('4440: ok kalemleri aynı tabloda alt satır olarak açar (ad, kalem tutarı, miktar ve seçilen tedarikçi); kalem satırında karar düğmesi yok', () => {
+    fireEvent.click(tablo().getByRole('button', { name: 'Aç: T-c Deneme c' }));
+    const kalem = screen.getAllByRole('row').find((r) => r.getAttribute('data-alt-satir') === 'k:c/k1');
+    expect(kalem).toBeTruthy();
+    const h = within(kalem!);
+    expect(h.getByText('Deneme kalem')).toBeTruthy();
+    expect(h.getByText('100 TL')).toBeTruthy();
+    expect(h.getByText('10 adet, Deneme Tedarikçi')).toBeTruthy();
+    expect(h.queryByRole('button')).toBeNull();
+    fireEvent.click(kalem!);
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?talep=c');
+  });
+
+  it('4440: tedarikçi kartı olmayan teklifte Özet teklifteki adı yazar, "Tedarikçi" yazmaz', () => {
+    cleanup();
+    S.requests.c = { ...S.requests.c!, quotes: [{ ...teklif, supplierId: '', supplierName: 'ORN Serbest Tedarik' }] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(tablo().getByText('ORN Serbest Tedarik, 1 teklif')).toBeTruthy();
+    expect(tablo().queryByText(/^Tedarikçi,/)).toBeNull();
+  });
+
   it('4436: onay işlemi olmayana düğme çizilmez', () => {
     cleanup();
     setOnaylayabilir(false);
