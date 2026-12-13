@@ -1,4 +1,5 @@
 import { isBekliyor, isTanimi } from '#cekirdek/zamanlayici.ts';
+import { belgeEpostaTuru } from './belge-eposta/gonderim.ts';
 import { hesapAcamayanlariTemizle } from './belge-eposta/servis.ts';
 import { epostaTuru } from './eposta.ts';
 import { kademeleriIlerlet } from './kademe.ts';
@@ -22,6 +23,14 @@ export const isler = [
       const ayar = ortamPushAyari();
       if (ayar === null) return isBekliyor('Web Push kapalı (TMIV2_PUSH_ACIK)');
       await pushTuru(vt, ayar, gunluk);
+    },
+  }),
+  // Belge e-postası (4425): kuyruktaki belge kişinin hesabıyla transaction dışında gider; özellik kapalıyken iş beklemede görünür.
+  isTanimi({
+    ad: 'bildirim-belge-epostasi-gonder', aralikMs: 60_000,
+    txDisi: async (vt, gunluk) => {
+      const r = await belgeEpostaTuru(vt, gunluk);
+      if ('durum' in r) return r;
     },
   }),
   // E-posta (ADR 0015, 3397): ileti transaction dışında gönderilir; ortam değişkeni ya da ayar kapalıyken iş beklemede görünür.
