@@ -375,7 +375,7 @@ describe('Alt satırlar (4440)', () => {
   interface U { no: string; durum: string; kalemler?: U[] }
   const SUT: readonly Sutun<U>[] = [{ anahtar: 'no', baslik: 'No', hucre: (t) => t.no, sabit: 'sol' }, { anahtar: 'durum', baslik: 'Durum', hucre: (t) => t.durum }];
   const L: U[] = [
-    { no: 'ORN-1', durum: 'Onayda', kalemler: [{ no: 'ORN-MIL-20', durum: '5 adet' }, { no: 'ORN-PUL-8', durum: '10 adet' }] },
+    { no: 'ORN-1', durum: 'Onayda', kalemler: [{ no: 'ORN-MIL-20', durum: '5 adet' }, { no: 'ORN-PUL-8', durum: '' }] },
     { no: 'ORN-2', durum: 'Satın almada', kalemler: [] },
   ];
   const alt = (t: U) => t.kalemler ?? null;
@@ -390,7 +390,8 @@ describe('Alt satırlar (4440)', () => {
     const altTr = container.querySelector('tr[data-alt-satir="ORN-1/ORN-PUL-8"]');
     expect(altTr?.getAttribute('data-ust-satir')).toBe('ORN-1');
     expect([...(altTr?.children ?? [])].map((td) => td.className)).toEqual(['tc-tablo-ac', 'tc-tablo-sabit-sol', '']);
-    expect(altTr?.textContent).toBe('ORN-PUL-810 adet');
+    expect(altTr?.textContent).toBe('ORN-PUL-8');
+    expect(altTr?.querySelector('.tc-tablo-yok')).toBeNull();
     const ok = screen.getByRole('button', { name: 'Kapat: ORN-1' });
     expect(ok.getAttribute('aria-controls')?.split(' ').every((id) => container.ownerDocument.getElementById(id))).toBe(true);
     fireEvent.click(ok);

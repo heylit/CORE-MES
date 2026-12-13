@@ -776,12 +776,13 @@ export function Tablo<S>({
       </tr>
     );
   };
-  const hucreler = (satir: S) => sutunlar.map((s) => {
+  // Alt satırın boş hücresi boş kalır: kalem satırında üst satırın durum, işlem gibi sütunları çizgiyle dolup kalabalık etmesin.
+  const hucreler = (satir: S, alt = false) => sutunlar.map((s) => {
     const icerik = s.hucre(satir);
     const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kayitKarti && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
     return (
       <td key={s.anahtar} data-sutun={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
-        {bosDeger(icerik) ? <BosHucre />
+        {bosDeger(icerik) ? (alt ? null : <BosHucre />)
           : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span>
             : kaydir && !s.kirilmaz && duzMetin(icerik) ? <span className="tc-tablo-sinir">{icerik}</span> : icerik}
       </td>
@@ -805,7 +806,7 @@ export function Tablo<S>({
       >
         {topluAcik && <td className="tc-tablo-sec" data-baslik="" />}
         {acilir && <td className="tc-tablo-ac" data-baslik="" />}
-        {hucreler(alt)}
+        {hucreler(alt, true)}
         {kart && satirEylemi && <td className="tc-tablo-eylem" />}
       </tr>
     );
