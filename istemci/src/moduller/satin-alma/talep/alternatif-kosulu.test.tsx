@@ -98,13 +98,14 @@ describe('4280 D5: talepte alternatif koşulu', () => {
     render(sar(istemci(), <TalepAc />));
     fireEvent.focus(screen.getByRole('combobox', { name: 'Malzeme' }));
     fireEvent.click(await screen.findByRole('option', { name: /ORN-HM-00021/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(await screen.findByText(/2\/2 alternatif kartı işaretli/)).toBeTruthy();
     const emirSecimi = await screen.findByLabelText('Kalemin üretim emri');
     await screen.findByRole('option', { name: 'ORN-UE-7' });
     fireEvent.change(emirSecimi, { target: { value: '7' } });
     expect(await screen.findByText(/1\/3 alternatif kartı işaretli/)).toBeTruthy();
     expect(yollar).toContain('/satin-alma-kabul-zarfi/21?uretimEmriId=7');
-    fireEvent.click(screen.getByRole('button', { name: /alternatif sınırını değiştir/ }));
+    // Ayrıntı açık: kartlar aynı yerde.
     const grup = await screen.findByRole('group', { name: 'Kalem 1: kabul edilen alternatif kartları' });
     expect(within(grup).getByText('ORN Belirsiz')).toBeTruthy();
     expect(within(grup).queryByText('ORN Tum')).toBeNull();

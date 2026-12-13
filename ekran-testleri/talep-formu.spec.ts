@@ -1,7 +1,7 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 4088: Yeni talep formu ortak form düzeninde. Eksik gönderimde yalnız düğme çubuğu yapışır (telefonda %130 yazıda da alanı örtmez);
-// dar ekranda kalem kartı "Kalem N" başlıklıdır, 600-1023 px arasında alanlar iki sütundur. Yazma gitmez.
+// 4439: form tek çerçevede; kalemler ortak kalem tablosunda, dar kapta iki sütunlu kart. Yazma gitmez.
 test.use({ hesap: 'ornek.satinalma' });
 
 test.describe('4088 Yeni talep formu', () => {
@@ -21,16 +21,32 @@ test.describe('4088 Yeni talep formu', () => {
     expect((await cubuk.boundingBox())?.height ?? 999).toBeLessThanOrEqual(120);
     expect(await ozet.evaluate((e) => e.closest('.tc-feylem') === null)).toBe(true);
 
-    const satir = page.locator('.sa-talep-tablo tbody > tr[data-kalem="1"]');
-    const ust = async (etiket: string) => (await satir.locator(`td[data-etiket="${etiket}"]`).boundingBox())?.y ?? -1;
-    if (genislik < 1024) {
-      await expect(satir.locator('th')).toHaveText('1');
-      expect(await satir.locator('th').evaluate((e) => getComputedStyle(e, '::before').content)).toBe('"Kalem "');
-      // Numara kendi satırında: malzeme hücresi numaranın altında başlar.
-      expect(await ust('Malzeme')).toBeGreaterThan((await satir.locator('th').boundingBox())?.y ?? 0);
+    // 4439: tek çerçeve; kalemler ortak kalem tablosunda. Geniş kapta tek satır, dar kapta iki sütunlu kart; kalem seçimi satırın hücresinde.
+    await expect(page.locator('.sa-talep-belge')).toHaveCount(1);
+    await expect(page.locator('.sa-talep .tc-fbolum')).toHaveCount(0);
+    const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
+    const hucre = (ad: string) => kalem.locator(`.tc-kt-hucre[data-baslik^="${ad}"]`);
+    await expect(hucre('Malzeme').getByRole('combobox', { name: 'Malzeme' })).toBeVisible();
+    const ust = async (ad: string) => (await hucre(ad).boundingBox())?.y ?? -1;
+    const tablo = (await page.locator('.sa-talep-kalemler .tc-kt').boundingBox())?.width ?? 0;
+    if (tablo >= 720) {
+      await expect(page.locator('.sa-talep-kalemler .tc-kt-baslik')).toBeVisible();
+      expect(await ust('Miktar')).toBe(await ust('Malzeme'));
+      expect(await ust('Üretim emri')).toBe(await ust('Malzeme'));
+    } else {
+      await expect(page.locator('.sa-talep-kalemler .tc-kt-baslik')).toBeHidden();
+      expect(await ust('Miktar')).toBeGreaterThan(await ust('Malzeme'));
+      expect(await ust('Birim')).toBe(await ust('Miktar'));
     }
-    if (genislik >= 600 && genislik < 1024) expect(await ust('Birim')).toBe(await ust('Miktar'));
-    if (genislik < 600) expect(await ust('Birim')).toBeGreaterThan(await ust('Miktar'));
+    // Eylem düğmeleri dokunmaya yeter (44 px dar ekranda).
+    const ayrinti = kalem.getByRole('button', { name: /^Kalem 1 ayrıntı/ });
+    if (genislik < 1024) expect((await ayrinti.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+    // "Adıyla yazın" arama listesinin altında; ayrıntı tablonun içinde satırın altında açılır.
+    await hucre('Malzeme').getByRole('combobox', { name: 'Malzeme' }).click();
+    await expect(page.getByRole('button', { name: 'Adıyla yazın' })).toBeVisible();
+    await page.locator('.sa-talep-giris').click();
+    await ayrinti.click();
+    await expect(kalem.locator('.tc-kt-ayrinti').getByLabel('Kalem açıklaması')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
   });

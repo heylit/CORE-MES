@@ -116,10 +116,12 @@ describe('3442-2 talebin çizimi', () => {
     fireEvent.keyDown(kutu, { key: 'ArrowDown' });
     fireEvent.keyDown(kutu, { key: 'Enter' });
     // 3695: föyün her alanı kalemin altındaki "Seçilen malzeme" şeridinde ayrı etiketli hücredir; tabloda sütun yoktur.
+    // 4439: föy kalemin ayrıntısındadır.
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     const serit = await screen.findByRole('region', { name: 'Seçilen malzeme' });
     expect(within(serit).getByText('Kalite').nextElementSibling?.textContent).toBe('ORN-K1');
     expect(within(serit).getByText('Ölçü').nextElementSibling?.textContent).toBe('Ø50×3000 mm');
-    expect(screen.getAllByRole('columnheader').map((x) => x.textContent)).not.toContain('Kalite');
+    expect([...document.querySelectorAll('.tc-kt-baslik > .tc-kt-hucre')].map((x) => x.textContent)).not.toContain('Kalite');
   });
 });
 
