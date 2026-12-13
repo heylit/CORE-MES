@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Vekalet, VekaletDurumu, VekaletEkleGovdesi, VekaletIptalGovdesi, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import type { Vekalet, VekaletDurumu, VekaletEkleCevabi, VekaletEkleGovdesi, VekaletIptalGovdesi, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, useIzgaraListesi, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
@@ -25,8 +25,8 @@ function YeniVekalet({ acik, kapat, herkesAdina, benId }: { acik: boolean; kapat
   const { bildir } = useBildirim();
   const qc = useQueryClient();
   const kaydet = useMutation({
-    mutationFn: () => api.post<Vekalet>('/kisiler/vekaletler/ekle', {
-      verenKisiId: Number(veren), vekilKisiId: Number(vekil), baslangic: bas, bitis: son, aciklama,
+    mutationFn: () => api.post<VekaletEkleCevabi>('/kisiler/vekaletler/ekle', {
+      verenKisiId: Number(veren), vekilKisiId: Number(vekil), baslangic: bas, bitis: son, aciklama, islemler: ['satin-alma.onayla'],
     } satisfies VekaletEkleGovdesi),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ANAHTAR }); bildir('tamam', 'Vekalet tanımlandı.'); kapat(); },
     onError: (hata) => { bildir('hata', hataIletisi(hata, 'Vekalet kaydedilemedi.')); },

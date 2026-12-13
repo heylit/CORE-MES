@@ -3,7 +3,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { ETKIN_VEKALET_KOSULU } from '../sorgular.ts';
 
 export interface VekaletSatiri {
-  id: number; verenId: number; verenAdi: string; vekilId: number; vekilAdi: string; baslangic: string; bitis: string; aciklama: string;
+  id: number; verenId: number; verenAdi: string; vekilId: number; vekilAdi: string; islem: string; baslangic: string; bitis: string; aciklama: string;
   tanimlayanAdi: string; olusturma: string; iptalZamani: string | null; iptalEdenAdi: string | null; iptalNotu: string; surum: number;
 }
 
@@ -18,7 +18,7 @@ export function vekaletOku(db: Db, id: number): Promise<VekaletSatiri | null> {
 
 function vekaletleriListeleSql(db: Db, kosul: string, p: unknown[]): Promise<VekaletSatiri[]> {
   return db.sorgu<VekaletSatiri>(
-    `SELECT v.id, v.veren_kisi_id AS "verenId", ve.ad AS "verenAdi", v.vekil_kisi_id AS "vekilId", vk.ad AS "vekilAdi",
+    `SELECT v.id, v.veren_kisi_id AS "verenId", ve.ad AS "verenAdi", v.vekil_kisi_id AS "vekilId", vk.ad AS "vekilAdi", v.islem,
             to_char(v.baslangic, 'YYYY-MM-DD') AS baslangic, to_char(v.bitis, 'YYYY-MM-DD') AS bitis, v.aciklama,
             t.ad AS "tanimlayanAdi", ${zamanMetni('v.olusturma')} AS olusturma, ${zamanMetni('v.iptal_zamani')} AS "iptalZamani",
             ie.ad AS "iptalEdenAdi", v.iptal_notu AS "iptalNotu", v.surum
@@ -32,21 +32,24 @@ function vekaletleriListeleSql(db: Db, kosul: string, p: unknown[]): Promise<Vek
   );
 }
 
-// KIS-V5: aynı veren-vekil arasında iptal edilmemiş ve tarihleri kesişen vekalet. Çağıran veren kilidini tutar (eşzamanlı ekleme).
-export async function cakisanVarMi(db: Db, verenId: number, vekilId: number, baslangic: string, bitis: string): Promise<boolean> {
+// KIS-V5: aynı veren-vekil arasında aynı onay için iptal edilmemiş ve tarihleri kesişen vekalet (4456: çakışma onay başına).
+// Çağıran veren kilidini tutar (eşzamanlı ekleme).
+export async function cakisanVarMi(db: Db, verenId: number, vekilId: number, islem: string, baslangic: string, bitis: string): Promise<boolean> {
   const r = await db.tek<{ var: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM kisi_vekaleti WHERE veren_kisi_id = $1 AND vekil_kisi_id = $2 AND iptal_zamani IS NULL
+    `SELECT EXISTS (SELECT 1 FROM kisi_vekaleti WHERE veren_kisi_id = $1 AND vekil_kisi_id = $2 AND islem = $5 AND iptal_zamani IS NULL
                       AND baslangic <= $4::date AND bitis >= $3::date) AS var`,
-    [verenId, vekilId, baslangic, bitis],
+    [verenId, vekilId, baslangic, bitis, islem],
   );
   return r?.var ?? false;
 }
 
-export async function vekaletEkle(db: Db, v: { verenId: number; vekilId: number; baslangic: string; bitis: string; aciklama: string; tanimlayanId: number }): Promise<number> {
+export async function vekaletEkle(
+  db: Db, v: { verenId: number; vekilId: number; islem: string; baslangic: string; bitis: string; aciklama: string; tanimlayanId: number },
+): Promise<number> {
   const r = await db.tek<{ id: number }>(
     `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, aciklama, tanimlayan_kisi_id)
-     VALUES ($1, $2, 'satin-alma.onayla', $3, $4, $5, $6) RETURNING id`,
-    [v.verenId, v.vekilId, v.baslangic, v.bitis, v.aciklama, v.tanimlayanId],
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [v.verenId, v.vekilId, v.islem, v.baslangic, v.bitis, v.aciklama, v.tanimlayanId],
   );
   return r!.id;
 }
