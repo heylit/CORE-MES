@@ -31,4 +31,5 @@
 @media (max-width: 599px) {
   .sa-teklif-toplama .tc-tablo-kap[data-kaydir] th:nth-child(2), .sa-teklif-toplama .tc-tablo-kap[data-kaydir] td:nth-child(2) { display: none; }
   .sa-tt-olcut-dar { display: block; color: var(--muted); font-size: var(--yazi-s); }
+  .sa-ekran-govde > .sa-tt-olcut-dar { margin-block-start: var(--b-1); padding-block-start: var(--b-1); border-top: var(--cizgi-ince) solid var(--edge); }
 }
