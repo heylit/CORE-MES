@@ -52,29 +52,28 @@ test.describe('4436 Onaylar tek tablo', () => {
     expect(ag.yazmalar).toEqual([]);
   });
 
-  // 4440: kalemler aynı tablonun satırlarıdır; sütunları üst satırla hizalı, yana kayınca birlikte kayar.
-  test('ok kalemleri aynı sütunlarda açar; taşma yok', async ({ page, ac }) => {
+  // 4454: her kalem bir satır; onayın alanları her satırda, Onayla ve Reddet yalnız ilk satırda; açılır alt satır yok.
+  // Telefonda her kalem bir kart: başlıkta talep no ve kalem adı.
+  test('her kalem ayrı satır; düğmeler yalnız ilk satırda; telefonda kart başlığında kalem adı; taşma yok', async ({ page, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac('/satin-alma/onaylar');
-    const ok = page.getByRole('button', { name: /^Aç: ORN-ST-2026-4436/ });
-    await expect(ok).toBeVisible({ timeout: 20_000 });
-    await ok.click();
-    const kalem = page.locator('tr[data-alt-satir]').filter({ hasText: 'ORN-Rulman 6206' });
-    await expect(kalem).toBeVisible();
-    await expect(kalem.getByText('20 adet')).toBeVisible();
-    const ust = page.locator('tr[data-satir]').filter({ has: page.getByRole('button', { name: /^Kapat: ORN-ST-2026-4436/ }) });
-    const genislikli = await page.locator('.tc-tablo-kap[data-kaydir]').count();
-    if (genislikli) {
-      const x = async (tr: typeof ust, sutun: string) => (await tr.locator(`td[data-sutun="${sutun}"]`).boundingBox())?.x;
-      await page.locator('.tc-tablo-kap').evaluate((k) => { k.scrollLeft = 300; });
-      for (const sutun of ['no', 'ozet']) expect(await x(kalem, sutun)).toBe(await x(ust, sutun));
-    } else {
-      // 360 kart: kalem kartı üst kartın altında; yalnız dolu alanlar (ad, miktar) görünür, boş onay alanlarının etiketi yok.
-      for (const sutun of ['durum', 'islem', 'tur', 'tutar', 'karar-veren']) await expect(kalem.locator(`td[data-sutun="${sutun}"]`)).toBeHidden();
-      for (const sutun of ['no', 'ozet']) await expect(kalem.locator(`td[data-sutun="${sutun}"]`)).toBeVisible();
-      const [u, k] = [await ust.boundingBox(), await kalem.boundingBox()];
-      expect((k?.y ?? 0) + 1).toBeGreaterThanOrEqual((u?.y ?? 0) + (u?.height ?? 0));
-      expect(k?.x ?? 0).toBeGreaterThan(u?.x ?? 0);
+    await expect(page.getByRole('button', { name: 'Onayla: ORN-ST-2026-4436', exact: true })).toBeVisible({ timeout: 20_000 });
+    const satirlar = page.locator('tr[data-satir]').filter({ hasText: 'ORN-ST-2026-4436' });
+    await expect(satirlar).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /^Onayla: / })).toHaveCount(1);
+    await expect(satirlar.nth(1).getByRole('button')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Aç: / })).toHaveCount(0);
+    const kart = (await page.locator('.tc-tablo-kap[data-kip="kart"]').count()) > 0;
+    for (const [i, ad] of ['ORN-Rulman 6205', 'ORN-Rulman 6206'].entries()) {
+      const s = satirlar.nth(i);
+      if (kart) {
+        await expect(s.locator('td[data-sutun="no"] .sa-onay-kart-kalem')).toHaveText(ad);
+        await expect(s.locator('td[data-sutun="kalem"]')).toBeHidden();
+      } else {
+        await expect(s.locator('td[data-sutun="kalem"]')).toContainText(ad);
+        await expect(s.locator('td[data-sutun="no"] .sa-onay-kart-kalem')).toBeHidden();
+      }
+      await expect(s.locator('td[data-sutun="talep-eden"]')).toHaveText('ORN-Deneme Talep Eden');
     }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
