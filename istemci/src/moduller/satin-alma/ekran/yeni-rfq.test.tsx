@@ -92,7 +92,7 @@ describe('Yeni RFQ (4418 D8)', () => {
       { supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 4) },
       { supplierId: 'f2', sentAt: todayStr(), dueDate: addDays(todayStr(), 4) },
     ]);
-    expect(n.log.at(-1)?.text ?? JSON.stringify(n.log.at(-1))).toContain('2 tedarikçiden teklif istendi: ORN Bir, ORN İki');
+    expect(n.log.at(-1)?.t).toContain('2 tedarikçiden teklif istendi: ORN Bir, ORN İki');
   });
 
   it('yazmayana Yeni RFQ düğmesi yok', () => {
