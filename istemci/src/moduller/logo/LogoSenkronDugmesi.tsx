@@ -71,14 +71,18 @@ function LogoYenileDugmesi({ tur, yenilendi }: { tur: LogoOtomatikAlmaTuru; yeni
   // Beklenen: istekten önceki son tur; şerit başka bir son tur gösterince tur dönmüştür. Beklerken şerit sık okunur.
   const [bekleyen, bekleyenYaz] = useState<{ sonTur: string | null } | null>(null);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
-  const sonTur = useLogoAyna(tur, bekleyen !== null).data?.sonTur;
+  const d = useLogoAyna(tur, bekleyen !== null).data;
+  const sonTur = d?.sonTur;
+  // Tur okuyamadıysa (durdu) yenilendi denmez; neden söylenir.
+  const durduNedeni = d?.durum === 'durdu' ? d.durduNedeni ?? 'Neden bilinmiyor.' : null;
   const { bildir } = useBildirim();
   useEffect(() => {
     if (bekleyen === null || sonTur === undefined || sonTur === bekleyen.sonTur) return;
     bekleyenYaz(null);
     yenilendi();
-    bildir('tamam', 'Logo\'dan yenilendi.');
-  }, [bekleyen, sonTur, yenilendi, bildir]);
+    if (durduNedeni === null) bildir('tamam', 'Logo\'dan yenilendi.');
+    else bildir('hata', `Logo'dan alınamadı. ${durduNedeni}`);
+  }, [bekleyen, sonTur, durduNedeni, yenilendi, bildir]);
   useEffect(() => {
     if (bekleyen === null) return;
     const zaman = setTimeout(() => {
