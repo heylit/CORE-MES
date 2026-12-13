@@ -11,7 +11,7 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
-  BirimSecenekleriCevabi, KalemRevizyonu, MalzemeSecenekleriCevabi, Siparis, SiparisAyrintisi, SiparisOzetiCevabi, SiparisDurumu, TerminDagilimiCevabi, SiparisEkleVerisi, SiparisGuncelleVerisi, SiparisListesiSuzgeci, SiparisRevizyonlariCevabi, SiparisRevizyonVerisi, SiparisSatiri,
+  BirimSecenekleriCevabi, KalemRevizyonu, MalzemeSecenekleriCevabi, Siparis, SiparisAyrintisi, SiparisOzetiCevabi, SiparisDurumu, TerminDagilimiCevabi, SiparisEkleVerisi, SiparisGuncelleVerisi, SiparisListesiSuzgeci, SiparisListeSatiri, SiparisRevizyonlariCevabi, SiparisRevizyonVerisi, SiparisSatiri,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { denemeIsaretliKimlikler, firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
@@ -103,6 +103,26 @@ export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci): Prom
     say: () => sorgular.siparisSay(db, suzgec),
     satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, dilim)),
   });
+}
+
+// Satış siparişleri ekranı kalem kalem gösterir (4457); disari'daki liste (finans, kalite, ortak dosyalar) kalem okumaz.
+export async function siparisListesiKalemli(db: Db, sorgu: SiparisListesiSuzgeci): Promise<SayfaliListe<SiparisListeSatiri>> {
+  const liste = await siparisListesi(db, sorgu);
+  const kalemler = await sorgular.siparislerinKalemleri(db, liste.satirlar.map((s) => s.id));
+  const kartlar = await malzemeOzetleri(db, kalemler.map((k) => k.malzeme_no));
+  const siparise = new Map<number, SiparisListeSatiri['kalemler'] & object>();
+  for (const k of kalemler) {
+    const kart = kartlar.get(k.malzeme_no);
+    const b = kalemSiparisBirimi(k);
+    const dizi = siparise.get(k.siparis_id) ?? [];
+    dizi.push({
+      id: k.id, sira: k.sira, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null, birim: kart?.birim ?? null,
+      miktar: k.miktar, birimFiyat: k.birim_fiyat, tutar: k.tutar, termin: k.termin,
+      siparisBirimi: b === null ? null : { ad: b.ad, miktar: b.miktar, birimFiyat: b.birimFiyat },
+    });
+    siparise.set(k.siparis_id, dizi);
+  }
+  return { ...liste, satirlar: liste.satirlar.map((s) => ({ ...s, kalemler: siparise.get(s.id) ?? [] })) };
 }
 
 // 3478-3: bildirim kuralının koşul alanları. Tutar yalnız koşulda kullanılır, bildirim metnine yazılmaz (bildirim modülü denetler).

@@ -5,7 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { SiparisAyrintisi, SiparisBirimleriCevabi, SiparisDonusumCevabi, TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisAyrintisi, SiparisBirimleriCevabi, SiparisDonusumCevabi, SiparisListesiCevabi, TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -211,6 +211,15 @@ describe('4341: teklif kaleminde satış birimi (gerçek PostgreSQL)', () => {
     ]);
     const ham = await o().sahip.tek<{ k: string }>('SELECT birim_katsayisi::text AS k FROM siparisler_siparis_satiri WHERE siparis_id = $1 AND sira = 1', [siparis.id]);
     assert.equal(ham?.k, '10.000000');
+    // 4457 (Risk): listedeki kalemde satış birimi fiyatı da fiyatı görmeyene null.
+    const listeKalemleri = async (cerez: string) => (await oku(cerez, `/siparisler?ara=${encodeURIComponent(siparis.no)}`)).json<SiparisListesiCevabi>()
+      .satirlar.map((m) => m.kalemler?.map((k) => [k.miktar, k.birimFiyat, k.tutar, k.siparisBirimi]));
+    assert.deepEqual(await listeKalemleri(planlama), [[
+      ['50.000', null, null, { ad: 'ORN Paket (10)', miktar: '5.000', birimFiyat: null }], ['7.000', null, null, null],
+    ]]);
+    assert.deepEqual(await listeKalemleri(yonetici), [[
+      ['50.000', '125.0000', '6250.00', { ad: 'ORN Paket (10)', miktar: '5.000', birimFiyat: '1250.0000' }], ['7.000', '3.0000', '21.00', null],
+    ]]);
   });
 
   test('D5: iskontolu sürümde satış birimindeki fiyat iskontoludur; Siparişe uygula (Rev) birimi korur, fiyatı satış biriminde yazar', async () => {

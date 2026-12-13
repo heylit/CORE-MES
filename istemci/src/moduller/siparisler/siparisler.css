@@ -270,3 +270,10 @@
 /* 4423-D5: satır PDF düğmesi simge boyunda kare (dokunma ölçüsü); sağa sabitli dar sütunda yanındaki sütunları örtmez. */
 .tc-dugme.tc-sp-pdf { inline-size: var(--dugme-boy); padding: 0; }
 .tc-tablo :is(th, td)[data-sutun='pdf'] { inline-size: 1%; text-align: center; }
+/* 4457 (Arayüz): telefonda sipariş no tek satır kalır (bölünen kimlik okunmuyordu); yapışık ilk sütun no'nun genişliğini alır.
+   Firma adı dar sütunda alt satıra iner ki ilk ekranda tamamı okunsun. */
+@media (max-width: 767px) {
+  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol:has(.tc-sp-kod) { max-inline-size: none; }
+  .tc-tablo .tc-sp-kod { white-space: nowrap; }
+  .tc-tablo-kap[data-kaydir] .tc-tablo td[data-sutun='firma'] .tc-tablo-sinir { max-inline-size: calc(var(--menu-sabit) * .55); }
+}
