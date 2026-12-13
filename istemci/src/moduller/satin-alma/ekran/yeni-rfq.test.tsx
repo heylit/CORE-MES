@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
+import '../../../ortak/arayuz/index.ts';
+import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
+import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
+// Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import { S, V, bump } from '../merkez/store.ts';
+import * as ui from '../merkez/ui.ts';
+import { addDays, todayStr } from '../merkez/util.ts';
+import { tekliflerSecimi } from '../merkez/teklif-listesi.ts';
+import { Teklifler } from './Teklifler.tsx';
+
+// 4418 D8: Teklifler'de Yeni RFQ penceresi (ayrı sayfa yok); kayıt Teklif al adımının "istendi olarak kaydet" işidir.
+const yetki = vi.hoisted(() => ({ yazar: true }));
+vi.mock('../../../ortak/veri/yetki.ts', () => ({ useYetki: () => ({ var: (islem: string) => islem !== 'satin-alma.yaz' || yetki.yazar }) }));
+
+const talep = (ek: Partial<PurchaseRequest>): PurchaseRequest => ({
+  id: 't', no: 'ST-ORN', title: 'ORN talep', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'draft',
+  items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet' }],
+  rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
+} as PurchaseRequest);
+
+beforeEach(() => {
+  yetki.yazar = true;
+  S.requests = {
+    a: talep({ id: 'a', no: 'ST-ORN-A', title: 'ORN mil' }),
+    b: talep({ id: 'b', no: 'ST-ORN-B', rfqs: [{ supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 3) }], status: 'rfq' }),
+    c: talep({ id: 'c', no: 'ST-ORN-C', items: [] }),
+    d: talep({ id: 'd', no: 'ST-ORN-D', status: 'cancelled' }),
+  };
+  S.suppliers = { f1: { id: 'f1', name: 'ORN Bir', categories: [] } as unknown as Supplier, f2: { id: 'f2', name: 'ORN İki', categories: [] } as unknown as Supplier };
+  S.materials = {};
+  S.settings = { ...DEFAULT_SETTINGS };
+  V.page = 'rfqs'; V.id = null; V.tab = null;
+  tekliflerSecimi.durum = 'acik'; tekliflerSecimi.ara = '';
+  bump();
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+function ciz() {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData(anahtarlar.oturum, null);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
+}
+const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Teklif istendi olarak kaydet' })); };
+
+describe('Yeni RFQ (4418 D8)', () => {
+  it('yalnız teklif istenmemiş, kalemli taslak talep seçilir; boş gönderimde talep ve tedarikçi hatası, kayıt yok', async () => {
+    const kaydet = vi.spyOn(ui, 'teklifIstendiKaydet');
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
+    const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
+    const secim = within(p).getByRole('combobox', { name: /Talep/ }) as HTMLSelectElement;
+    expect([...secim.options].map((o) => o.value)).toEqual(['', 'a']);
+    expect(within(p).getByText('Önce talebi seçin.')).toBeTruthy();
+    gonder(p);
+    await vi.waitFor(() => { expect(within(p).getByText('Talep seçin.')).toBeTruthy(); });
+    expect(within(p).getByText('En az bir tedarikçi seçin.')).toBeTruthy();
+    expect(kaydet).not.toHaveBeenCalled();
+  });
+
+  it('talep, tedarikçi ve son gün seçilince istek kaydedilir ve talebin teklif toplama sayfası açılır; geçmiş son gün kabul edilmez', async () => {
+    const kaydet = vi.spyOn(ui, 'teklifIstendiKaydet').mockImplementation(() => undefined);
+    const git = vi.spyOn(ui, 'go').mockImplementation(() => undefined);
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
+    const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
+    fireEvent.change(within(p).getByRole('combobox', { name: /Talep/ }), { target: { value: 'a' } });
+    const kutular = within(p).getAllByRole('checkbox');
+    expect(kutular.map((k) => k.parentElement?.textContent)).toEqual(['ORN Bir', 'ORN İki']);
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN İki' }));
+    const son = within(p).getByLabelText(/Son cevap tarihi/);
+    fireEvent.change(son, { target: { value: addDays(todayStr(), -1) } });
+    gonder(p);
+    await vi.waitFor(() => { expect(within(p).getByText('Son cevap tarihi bugünden önce olamaz.')).toBeTruthy(); });
+    expect(kaydet).not.toHaveBeenCalled();
+    fireEvent.change(son, { target: { value: addDays(todayStr(), 5) } });
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledTimes(1); });
+    expect(kaydet).toHaveBeenCalledWith(S.requests['a'], ['f2'], addDays(todayStr(), 5));
+    await vi.waitFor(() => { expect(git).toHaveBeenCalledWith('request', 'a', 'quotes'); });
+  });
+
+  it('kayıt Teklif al adımıyla aynı: taslak talep rfq olur, seçilen firmalar bugünün tarihi ve son günle istenir', () => {
+    const r = S.requests['a']!;
+    ui.teklifIstendiKaydet(r, ['f1', 'f2'], addDays(todayStr(), 4));
+    const n = S.requests['a']!;
+    expect(n.status).toBe('rfq');
+    expect(n.rfqs).toEqual([
+      { supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 4) },
+      { supplierId: 'f2', sentAt: todayStr(), dueDate: addDays(todayStr(), 4) },
+    ]);
+    expect(n.log.at(-1)?.t).toContain('2 tedarikçiden teklif istendi: ORN Bir, ORN İki');
+  });
+
+  it('yazmayana Yeni RFQ düğmesi yok', () => {
+    yetki.yazar = false;
+    ciz();
+    expect(screen.queryByRole('button', { name: 'Yeni RFQ' })).toBeNull();
+  });
+});

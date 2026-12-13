@@ -1,0 +1,35 @@
+/* 4418 D4: teklif toplama sayfası; yalnız tasarım değişkenleri. */
+.sa-teklif-toplama { display: grid; gap: var(--b-3); }
+.sa-tt-ust { display: grid; gap: var(--b-2); }
+.sa-tt-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
+.sa-tt-firma-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+.sa-tt-hucre { display: grid; gap: var(--b-1); justify-items: start; }
+.sa-tt-hucre[data-secili] b { color: var(--ink); }
+.sa-tt-bos, .sa-tt-not { color: var(--muted); font-size: var(--yazi-s); }
+.sa-tt-not { display: flex; gap: var(--b-1); align-items: center; margin: 0; }
+.sa-tt-sayi { font-variant-numeric: tabular-nums; }
+.sa-tt-liste { margin: 0; padding-left: var(--b-4); display: grid; gap: var(--b-1); font-size: var(--yazi-s); }
+.sa-tt-eposta { display: grid; gap: var(--b-3); }
+/* 4418 D9: teklif ayrıntıları yan yana; en iyi hücre işaretli, uyarı (süresi doldu, uygun değil, son alıştan pahalı) uyarı renginde. */
+.sa-tt-sartlar { display: grid; gap: var(--b-2); }
+.sa-tt-sartlar h3 { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-2); align-items: baseline; margin: 0; font-size: var(--yazi-m); }
+.sa-tt-sartlar h3 small { color: var(--muted); font-weight: normal; font-size: var(--yazi-s); }
+.sa-tt-hucre [data-uyari], .sa-tt-hucre small[data-uyari] { color: var(--sa-warn); }
+.sa-tt-sartlar tr[data-tur~="vurgu"] th, .sa-tt-sartlar tr[data-tur~="vurgu"] td { font-weight: 600; }
+/* 4418 D9 ikinci tur: tek ortak tablo; kalem bloğu ölçüt satırlarından oluşur, blok içi çizgi silik, bloklar arası belirgin.
+   Tablo sayfa içinde ikinci dikey kaydırma yapmaz, yalnız yana kayar. */
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] { max-height: none; }
+.sa-teklif-toplama tr[data-tur~="kalem"]:not([data-tur~="kalem-ilk"]) > * { border-top-color: transparent; }
+.sa-teklif-toplama tr[data-tur~="kalem-son"] > *, .sa-teklif-toplama tr[data-tur~="firma"] > * { border-bottom: var(--cizgi-kalin) solid var(--edge); }
+.sa-teklif-toplama tr[data-tur~="firma"] > *, .sa-teklif-toplama tr[data-tur~="genel-ilk"] > * { background: var(--panel2); }
+.sa-teklif-toplama tr[data-tur~="kalem"] > td:nth-child(2), .sa-teklif-toplama tr[data-tur~="genel"] > td:nth-child(2) { color: var(--muted); font-size: var(--yazi-s); }
+.sa-tt-karar { display: grid; gap: var(--b-2); grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+.sa-tt-karar > :nth-child(n+3) { grid-column: 1 / -1; }
+.sa-tt-firmahucre { display: grid; gap: var(--b-1); justify-items: start; }
+.sa-tt-firmahucre small { color: var(--muted); }
+.sa-tt-olcut-dar { display: none; }
+@media (max-width: 599px) {
+  .sa-teklif-toplama .tc-tablo-kap[data-kaydir] th:nth-child(2), .sa-teklif-toplama .tc-tablo-kap[data-kaydir] td:nth-child(2) { display: none; }
+  .sa-tt-olcut-dar { display: block; color: var(--muted); font-size: var(--yazi-s); }
+  .sa-ekran-govde > .sa-tt-olcut-dar { margin-block-start: var(--b-1); padding-block-start: var(--b-1); border-top: var(--cizgi-ince) solid var(--edge); }
+}

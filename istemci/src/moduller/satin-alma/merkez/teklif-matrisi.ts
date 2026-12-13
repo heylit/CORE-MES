@@ -1,0 +1,39 @@
+import { evaluate, itemCost, vsLast } from './calc.ts';
+import type { PurchaseRequest, Quote } from './tipler.ts';
+
+// 4418: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması. Saf hesap; fiyat görmeyende fiyat alanları boştur (sıfır yazılmaz).
+// tl: döviz teklifte birim fiyatın TL karşılığı (TL teklifte null); sonAlis: net birim fiyatın son alışa göre yüzdesi (D9).
+export interface MatrisHucresi { teklif: Quote | null; fiyat: number | null; paraBirimi: string | null; terminGun: number | null; enIyi: boolean; secili: boolean; tl: number | null; sonAlis: number | null }
+export interface MatrisSatiri { kalemId: string; ad: string; miktar: string; birim: string; hucreler: Record<string, MatrisHucresi> }
+
+export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[], fiyatGorur: boolean): MatrisSatiri[] {
+  const teklifler = (r.quotes ?? []).filter((q) => q.source !== 'siparis');
+  const a = r.award;
+  const ev = fiyatGorur ? evaluate(r) : null;
+  return (r.items ?? []).map((k) => {
+    const hucreler: Record<string, MatrisHucresi> = {};
+    for (const f of firmaIdleri) {
+      const q = teklifler.find((x) => x.supplierId === f) ?? null;
+      const p = q?.prices[k.id];
+      const secili = !!q && !!a && (a.mode === 'split' ? a.splits?.[k.id] === q.id : a.quoteId === q.id);
+      const fiyat = fiyatGorur && p !== undefined && p > 0 ? p : null;
+      const x = q && ev ? ev.all.find((y) => y.q.id === q.id) : undefined;
+      const net = x && fiyat !== null ? itemCost(x, k) : null;
+      const tl = x && fiyat !== null && q?.currency !== 'TRY' ? fiyat * x.c.rate : null;
+      hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null };
+    }
+    const tl = (h: MatrisHucresi) => (h.fiyat === null ? null : h.fiyat * (h.teklif?.fxRate ?? 1));
+    const enDusuk = Math.min(...Object.values(hucreler).flatMap((h) => tl(h) ?? []));
+    for (const h of Object.values(hucreler)) h.enIyi = tl(h) !== null && tl(h) === enDusuk && Object.values(hucreler).filter((x) => tl(x) !== null).length > 1;
+    return { kalemId: k.id, ad: k.name, miktar: String(k.qty), birim: k.unit, hucreler };
+  });
+}
+
+export const TOPLAMA_ASAMALARI = ['Tedarikçi seç', 'Gönder', 'Fiyat topla', 'Seç', 'Onay', 'Sipariş'] as const;
+export function toplamaAsamasi(r: PurchaseRequest, onaylandi: boolean): number {
+  const istek = (r.rfqs ?? []).length + (r.quotes ?? []).filter((q) => q.source !== 'siparis').length;
+  if (r.status === 'ordered' || r.status === 'received') return TOPLAMA_ASAMALARI.length;
+  if (r.status === 'approval') return onaylandi ? 5 : 4;
+  if (r.status === 'eval') return 3;
+  return istek === 0 ? 0 : 2;
+}

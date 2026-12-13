@@ -1,0 +1,70 @@
+import { awardOrders } from './calc.ts';
+import { OPEN, stLabel } from './constants.ts';
+import type { PurchaseRequest, RequestStatus } from './tipler.ts';
+import { dayDiff } from './util.ts';
+
+// 4418: Teklifler (RFQ) listesi; talep başına tek satır. Siparişten doğan teklif (source "siparis") teklif toplama değildir, sayılmaz.
+// Fiyat görmeyen okuyucuya teklifler fiyatsız gelir (sunucu fiyatsizGorunum): fiyattan çıkan sayılar boş kalır, sıfır yazılmaz.
+export type TeklifDurumGrubu = 'acik' | 'siparis' | 'iptal';
+export type FirmaCevabi = 'fiyat' | 'bekleniyor' | 'gecti';
+export interface FirmaSatiri {
+  firmaId: string; ad: string; soruldu: string | null; sonGun: string | null; cevap: FirmaCevabi; teklifTarihi: string | null;
+  fiyatKalem: number | null;
+}
+export interface TeklifSatiri {
+  talepId: string; talepNo: string; talepAdi: string; rfqNo: string | null; durum: RequestStatus; durumAdi: string; grup: TeklifDurumGrubu;
+  tarih: string | null; kalem: number; fiyatAlinan: number | null; secilen: number | null; sipariste: number;
+  sorulan: number; cevaplayan: number; sonGun: string | null; gecenGun: number | null; firmalar: FirmaSatiri[]; kalemAdlari: string;
+}
+
+const durumGrubu = (d: RequestStatus): TeklifDurumGrubu => (d === 'cancelled' ? 'iptal' : OPEN.includes(d) ? 'acik' : 'siparis');
+const enKucuk = (l: readonly string[]): string | null => (l.length ? [...l].sort()[0]! : null);
+
+export type FirmaAdi = (firmaId: string) => string | undefined;
+export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: boolean, firmaAdi: FirmaAdi = () => undefined): TeklifSatiri | null {
+  const teklifler = (r.quotes ?? []).filter((q) => q.source !== 'siparis');
+  const istekler = r.rfqs ?? [];
+  if (!teklifler.length && !istekler.length) return null;
+  const kalemler = r.items ?? [];
+  const firmaIdleri = [...new Set([...istekler.map((x) => x.supplierId), ...teklifler.map((q) => q.supplierId)])];
+  const acik = OPEN.includes(r.status);
+  const firmalar = firmaIdleri.map((id): FirmaSatiri => {
+    const istek = istekler.find((x) => x.supplierId === id);
+    const t = teklifler.filter((q) => q.supplierId === id);
+    const sonGun = istek?.dueDate || null;
+    const cevap: FirmaCevabi = t.length ? 'fiyat' : acik && sonGun !== null && sonGun < bugun ? 'gecti' : 'bekleniyor';
+    const fiyatli = new Set(t.flatMap((q) => Object.entries(q.prices).filter(([, p]) => p > 0).map(([k]) => k)));
+    return {
+      firmaId: id, ad: firmaAdi(id) ?? (t[0]?.supplierName || 'Bilinmeyen tedarikçi'), soruldu: istek?.sentAt || null, sonGun, cevap, teklifTarihi: enKucuk(t.map((q) => q.date).filter(Boolean)),
+      fiyatKalem: fiyatGorur && t.length ? kalemler.filter((k) => fiyatli.has(k.id)).length : null,
+    };
+  });
+  const fiyatli = new Set(teklifler.flatMap((q) => Object.entries(q.prices).filter(([, p]) => p > 0).map(([k]) => k)));
+  const a = r.award;
+  const karardaki = a?.mode === 'split' ? Object.keys(a.splits ?? {}).length
+    : a?.quoteId && fiyatGorur ? kalemler.filter((k) => (teklifler.find((q) => q.id === a.quoteId)?.prices[k.id] ?? 0) > 0).length : null;
+  // Fiyat görmeyende tek teklifli kararın kalemleri fiyattan çıkmaz; siparişin kalemleri sipariş satırlarından sayılır (siparisListesi ile aynı).
+  const siparisKalemi = (o: ReturnType<typeof awardOrders>[number]): number => {
+    const hatlar = (a?.lines ?? []).filter((l) => l.quoteId === o.qid);
+    return o.items.length || !hatlar.length ? o.items.length : kalemler.filter((k) => hatlar.some((l) => l.itemId === k.id)).length;
+  };
+  const siparisli = ['ordered', 'received'].includes(r.status) ? awardOrders(r).reduce((t, o) => t + siparisKalemi(o), 0) : 0;
+  const bekleyenGunler = firmalar.filter((f) => f.cevap !== 'fiyat' && f.sonGun !== null).map((f) => f.sonGun!);
+  const sonGun = acik ? enKucuk(bekleyenGunler) : null;
+  return {
+    talepId: r.id, talepNo: r.no, talepAdi: r.title, rfqNo: r.rfqNo ?? null, durum: r.status, durumAdi: stLabel(r.status), grup: durumGrubu(r.status),
+    tarih: enKucuk([...istekler.map((x) => x.sentAt), ...teklifler.map((q) => q.date)].filter(Boolean)),
+    kalem: kalemler.length, fiyatAlinan: fiyatGorur ? kalemler.filter((k) => fiyatli.has(k.id)).length : null,
+    secilen: a ? karardaki : 0, sipariste: siparisli,
+    sorulan: firmaIdleri.length, cevaplayan: firmalar.filter((f) => f.cevap === 'fiyat').length,
+    sonGun, gecenGun: sonGun !== null && sonGun < bugun ? dayDiff(sonGun, bugun) : null, firmalar,
+    kalemAdlari: kalemler.map((k) => k.name).join(', '),
+  };
+}
+
+export function teklifListesi(talepler: readonly PurchaseRequest[], bugun: string, fiyatGorur: boolean, firmaAdi?: FirmaAdi): TeklifSatiri[] {
+  return talepler.flatMap((r) => teklifSatiri(r, bugun, fiyatGorur, firmaAdi) ?? []);
+}
+
+// Satırdan talebe gidip dönünce Teklifler yeniden kurulur; seçili Durum ve arama oturum boyunca burada kalır.
+export const tekliflerSecimi: { durum: string; ara: string } = { durum: 'acik', ara: '' };

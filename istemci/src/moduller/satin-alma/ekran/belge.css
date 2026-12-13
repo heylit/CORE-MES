@@ -1,0 +1,67 @@
+/* 4418: Eski form düzenindeki formlar (Teklif Talep Formu, Satınalma Sipariş Emri). Kağıt belgedir: renkler baskı içindir, ekran teması
+   uygulanmaz. Kağıt A4 genişliğinde kalır; pencerede kagidiOlcekle küçültür, baskıda ölçek 1'dir. */
+.sa-belge-uyari{ margin:0 0 var(--b-3); padding:var(--b-3) var(--b-5); }
+.sa-belge-kutu{ background:var(--panel2); padding:var(--b-3); overflow:auto; border-radius:var(--yari-2); }
+.sa-kok .doc.doc-ekf{ background:white; color:black; width:794px; max-width:none; margin:0 auto; padding:var(--b-6); font-size:var(--yazi-s); line-height:1.4; zoom:var(--sa-kagit-olcek, 1); }
+.sa-kok .doc-ekf table{ border-collapse:collapse; width:100%; }
+.sa-kok .doc.doc-ekf th, .sa-kok .doc.doc-ekf td{ background:transparent; color:black; border:0; padding:var(--b-1) var(--b-2); font-size:inherit; white-space:normal; vertical-align:top; text-align:left; }
+/* Üst bant */
+.sa-kok .doc-ekf .ekf-bant{ table-layout:fixed; border:3px solid black; }
+.sa-kok .doc-ekf .ekf-bant td{ border:2px solid black; vertical-align:middle; padding:var(--b-2); }
+.sa-kok .doc-ekf .ekf-c1{ width:13.4%; } .sa-kok .doc-ekf .ekf-c2{ width:16.9%; } .sa-kok .doc-ekf .ekf-c3{ width:41.3%; }
+.sa-kok .doc-ekf .ekf-c4{ width:12.2%; } .sa-kok .doc-ekf .ekf-c5{ width:16.2%; }
+.sa-kok .doc-ekf .ekf-bant td.ekf-giz1{ border-right:1px solid black; font-size:var(--yazi-xs); }
+.sa-kok .doc-ekf .ekf-bant td.ekf-giz2{ border-left:0; color:red; font-weight:700; font-size:var(--yazi-xs); }
+.sa-kok .doc-ekf .ekf-bant td.ekf-baslik{ text-align:center; font-size:var(--yazi-l); font-weight:700; }
+.sa-kok .doc-ekf .ekf-bant td.ekf-logo{ text-align:center; height:5rem; }
+.sa-kok .doc-ekf .ekf-logo img{ max-height:4rem; max-width:100%; object-fit:contain; }
+.sa-kok .doc-ekf .ekf-bant td.ekf-et, .sa-kok .doc-ekf .ekf-bant td.ekf-dg{ font-size:var(--yazi-xs); border-top:1px dotted black; border-bottom:1px dotted black; }
+.sa-kok .doc-ekf .ekf-bant td.ekf-dg{ border-left:1px dotted black; }
+/* Künye */
+.sa-kok .doc-ekf .ekf-kunye{ margin:var(--b-5) 0 var(--b-3); border-top:1.5px solid navy; border-bottom:1.5px solid navy; }
+.sa-kok .doc-ekf .ekf-kunye th{ color:dimgray; font-weight:400; font-size:var(--yazi-xs); vertical-align:baseline; padding:var(--b-2); }
+.sa-kok .doc-ekf .ekf-kunye td{ font-weight:700; vertical-align:baseline; padding:var(--b-2); }
+/* Kutular */
+.sa-kok .doc-ekf .ekf-iki{ display:grid; grid-template-columns:1fr 1fr; gap:var(--b-5); margin-top:var(--b-3); }
+.sa-kok .doc-ekf .ekf-uc{ display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--b-5); margin-top:var(--b-4); break-inside:avoid; }
+.sa-kok .doc-ekf .ekf-kutu h3{ color:navy; font-size:var(--yazi-xs); letter-spacing:.06em; text-transform:uppercase; margin:0 0 var(--b-2); padding-bottom:var(--b-1); border-bottom:1px solid slategray; }
+.sa-kok .doc-ekf .ekf-b{ font-weight:700; }
+.sa-kok .doc-ekf .ekf-bilgi th{ color:dimgray; font-weight:400; padding-left:0; width:1%; white-space:nowrap; }
+.sa-kok .doc-ekf .ekf-bilgi td{ font-weight:700; }
+.sa-kok .doc-ekf .ekf-giris{ margin:var(--b-4) 0 var(--b-2); }
+/* Kalem tablosu */
+.sa-kok .doc-ekf .ekf-kalem{ table-layout:fixed; border-top:1.5px solid navy; border-bottom:1.5px solid navy; }
+.sa-kok .doc-ekf .ekf-kalem thead th{ color:navy; font-weight:700; vertical-align:bottom; border-bottom:1.5px solid navy; padding:var(--b-2); }
+.sa-kok .doc-ekf .ekf-kalem tbody td{ border-bottom:1px solid silver; padding:var(--b-2); overflow-wrap:anywhere; }
+.sa-kok .doc-ekf .ekf-kalem tbody tr{ break-inside:avoid; }
+.sa-kok .doc-ekf .ekf-kalem .r{ text-align:right; font-variant-numeric:tabular-nums; }
+.sa-kok .doc-ekf .ekf-kalem .c{ text-align:center; }
+/* Tarih ve birim bölünmez (Arayüz 4418-5: "30.12.20/26"); dar kağıtta tanım sütunu sarar. */
+.sa-kok .doc-ekf .ekf-kalem td.c{ overflow-wrap:normal; white-space:nowrap; }
+.sa-kok .doc-ekf .ekf-kalem .ekf-tes{ font-weight:700; }
+.sa-kok .doc-ekf .ekf-kod{ font-family:var(--font-mono); color:dimgray; font-size:var(--yazi-xs); }
+.sa-kok .doc-ekf .ekf-ek{ font-size:var(--yazi-xs); }
+.sa-kok .doc-ekf .ekf-kalem tfoot td{ border-top:1px solid silver; font-weight:700; color:dimgray; padding:var(--b-2); }
+.sa-kok .doc-ekf .ekf-kalem tfoot tr.ekf-gt td{ color:navy; }
+.sa-kok .doc-ekf .ekf-kalem tfoot td.ekf-deger{ text-align:right; font-variant-numeric:tabular-nums; }
+/* Şartlar ve imzalar */
+.sa-kok .doc-ekf .ekf-sart{ margin:var(--b-2) 0 0; padding-left:var(--b-5); font-size:var(--yazi-xs); }
+.sa-kok .doc-ekf .ekf-not{ white-space:pre-wrap; }
+.sa-kok .doc-ekf .ekf-kim{ min-height:3.5rem; }
+.sa-kok .doc-ekf .ekf-silik{ color:dimgray; }
+.sa-kok .doc-ekf .ekf-zaman span{ color:dimgray; display:inline-block; min-width:3.5rem; }
+.sa-kok .doc-ekf .ekf-imza{ border:1px solid silver; min-height:3.5rem; margin-top:var(--b-3); display:flex; align-items:flex-end; justify-content:flex-end; padding:var(--b-1) var(--b-2); color:dimgray; font-size:var(--yazi-xs); }
+.sa-kok .doc-ekf .ekf-alt{ margin-top:var(--b-6); break-inside:avoid; }
+.sa-kok .doc-ekf .ekf-ho{ color:red; font-weight:700; font-size:var(--yazi-xs); border-bottom:1.5px solid black; padding-bottom:var(--b-1); }
+.sa-kok .doc-ekf .ekf-uy{ font-size:var(--yazi-xs); padding-top:var(--b-1); }
+@media print{ .sa-baski-koku .doc.doc-ekf{ padding:0; width:auto; zoom:1; } }
+/* Sipariş Emri kalem sütunları (eski form düzeninin oranları); tanım sütunu kalan yeri alır. */
+.sa-kok .doc-ekf .ekf-sip th:nth-child(1){ width:5%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(3){ width:8%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(4){ width:7%; }
+.sa-kok .doc-ekf .ekf-sip th:nth-child(5){ width:12%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(6){ width:6%; } .sa-kok .doc-ekf .ekf-sip th:nth-child(7){ width:13%; }
+.sa-kok .doc-ekf .ekf-sip th:nth-child(8){ width:12%; }
+/* 4418 D5: Teklif Talep Formu kalem sütunları; tedarikçinin dolduracağı hücreler açık zeminli. */
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-no{ width:5%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-tanim{ width:31%; }
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-mik{ width:8%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-bir{ width:7%; }
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-tes{ width:11%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-dol{ width:10%; }
+.sa-kok .doc-ekf .ekf-kalem col.ekf-k-kdv{ width:7%; }
+.sa-kok .doc-ekf .ekf-kalem .ekf-doldur{ background:whitesmoke; }

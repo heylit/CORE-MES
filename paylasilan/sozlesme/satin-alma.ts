@@ -815,6 +815,28 @@ export const teklifIstekFormuIcerigi = z.object({
   imza1: istekFormMetni(60, 'İmza başlığı'),
   imza2: istekFormMetni(60, 'İmza başlığı'),
   alt: istekFormMetni(200, 'Alt bilgi'),
+  // 4418 D5: Teklif Talep Formu'nun bandı, alt bilgi uyarısı ve genel şartları (aynı şablon satırı, göç yok). Boş alan belgede boş hücredir.
+  teklifTalebi: z.object({
+    dokNo: istekFormMetni(40, 'Doküman no'),
+    revTarihi: istekFormMetni(20, 'Revizyon tarihi'),
+    revNo: istekFormMetni(10, 'Revizyon no'),
+    gizlilik: istekFormMetni(40, 'Gizlilik derecesi'),
+    uyari: istekFormMetni(300, 'Alt bilgi uyarısı'),
+    genelSartlar: z.array(z.string().trim().min(1, 'Şart boş olamaz.').max(300, 'Şart en çok 300 karakter olabilir.')).max(10, 'En çok 10 şart yazılır.'),
+  }).optional(),
+  // 4418 D6: Satınalma Sipariş Emri formunun bandı ve şartları (aynı şablon satırı, göç yok). Boş alan belgede boş hücredir.
+  siparisEmri: z.object({
+    dokNo: istekFormMetni(40, 'Doküman no'),
+    revTarihi: istekFormMetni(20, 'Revizyon tarihi'),
+    revNo: istekFormMetni(10, 'Revizyon no'),
+    gizlilik: istekFormMetni(40, 'Gizlilik derecesi'),
+    uyari: istekFormMetni(300, 'Alt bilgi uyarısı'),
+    teslimYeri: istekFormMetni(120, 'Teslim yeri'),
+    // Siparişte KDV oranı girilmemişse kullanılan oran (yüzde, "20" ya da "1.5"); boşsa KDV hücreleri boş kalır.
+    kdvOrani: z.string().trim().regex(/^(\d{1,2}(\.\d{1,2})?)?$/, 'KDV oranı 0 ile 99 arasında sayı olur.'),
+    sartname: istekFormMetni(300, 'Şartname atfı'),
+    genelSartlar: z.array(z.string().trim().min(1, 'Şart boş olamaz.').max(300, 'Şart en çok 300 karakter olabilir.')).max(10, 'En çok 10 şart yazılır.'),
+  }).optional(),
 });
 // Antet siparişlerden okunur (yalnız okuma; siparisler.ts bu dosyayı ithal ettiği için şekil burada yeniden yazılır).
 export const teklifIstekFormuKurumu = z.object({ unvan: z.string(), adres: z.string(), telefon: z.string(), eposta: z.string(), vergi: z.string() });

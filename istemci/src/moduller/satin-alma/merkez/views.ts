@@ -2,7 +2,7 @@ import type { SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Award, ExcessLine, MalzemeOzelligi, Priority, PurchaseRequest, Quality, Quote, RequestItem, RequestStatus, Weights } from "./tipler.ts";
 import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
-import { S, V, memo, nameOf, settings, type Page } from "./store.ts";
+import { S, V, memo, nameOf, settings, teklifToplamaMi, type Page } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { sonTalepOnayi, talepOnayiHali } from "./talep-onayi.ts";
 import { kararAyrintisiHTML, kilitMetni, kurFarkiHTML, onaylayanOzeti } from "./karar-ayrintisi.ts";
@@ -53,7 +53,7 @@ export function kademeRozeti(q: Pick<Quote, "prices" | "tiers" | "currency">, it
 export function merkezAbone(f: () => void): () => void { DINLEYICILER.add(f); return () => { DINLEYICILER.delete(f); }; }
 export const merkezSurumu = (): number => cizimSurumu;
 /** Bu sayfanın başlığını, listesini ve adım şeridini ortak parçalar çizer; merkez yalnız gövdeyi (ya da hiçbir şeyi) yazar. */
-export const ortakEkranMi = (): boolean => (getRole() === "buyer" && (["dash", "requests", "orders", "request", "materials", "suppliers"] as Page[]).includes(V.page))
+export const ortakEkranMi = (): boolean => (getRole() === "buyer" && (["dash", "requests", "rfqs", "orders", "request", "materials", "suppliers"] as Page[]).includes(V.page))
   || (getRole() === "approver" && V.page === "approvals");
 export function render(): void {
   renderNav();
@@ -61,7 +61,7 @@ export function render(): void {
   const ae = document.activeElement as FormEl | null;
   const keep = ae && m.contains(ae) && ae.id ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
   if (!S.ready) { m.innerHTML = '<p class="loading">Veriler yükleniyor…</p>'; return; }
-  const P: Record<Page, () => string> = { dash: viewDash, requests: viewRequests, orders: () => "", request: viewRequest, materials: () => "", material: viewMaterial, suppliers: () => "", supplier: viewSupplier, reports: viewReports, settings: viewSettings, approvals: () => "" };
+  const P: Record<Page, () => string> = { dash: viewDash, requests: viewRequests, rfqs: () => "", orders: () => "", request: () => (teklifToplamaMi() ? "" : viewRequest()), materials: () => "", material: viewMaterial, suppliers: () => "", supplier: viewSupplier, reports: viewReports, settings: viewSettings, approvals: () => "" };
   const role = getRole();
   if (V.page === "dash") P.dash = role === "approver" ? viewApprovals : role === "requester" ? viewRequesterHome : () => "";
   if (role === "buyer" && V.page === "requests") P.requests = () => (V.view === "board" ? boardHTML() : "");

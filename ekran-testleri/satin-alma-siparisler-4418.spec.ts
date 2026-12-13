@@ -26,4 +26,24 @@ test.describe('4418 Siparişler sade liste', () => {
     await expect(page.getByText('SP-ORN-0107', { exact: true }).first()).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
+
+  test('D8 Yeni sipariş: başlıktaki düğme pencere açar (onaylı karar yoksa söyler); taşma yok', async ({ page, ac }) => {
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
+    await ac('/satin-alma/siparisler');
+    await page.getByRole('button', { name: 'Yeni sipariş' }).click();
+    const p = page.getByRole('dialog', { name: 'Yeni sipariş' });
+    await expect(p.getByRole('combobox', { name: /Onaylanmış karar/ })).toBeVisible();
+    await expect(p.getByText(/Siparişi bekleyen onaylı karar yok/)).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('4418 D8 Siparişler: yazma yetkisi olmayan', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('Yeni sipariş düğmesi yok', async ({ page, ac }) => {
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
+    await ac('/satin-alma/siparisler');
+    await expect(page.getByRole('combobox', { name: 'Durum' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Yeni sipariş' })).toHaveCount(0);
+  });
 });

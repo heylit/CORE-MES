@@ -94,6 +94,8 @@
 .sa-kok .grid{ display:grid; gap:var(--b-3); }
 .sa-kok .g2{ grid-template-columns:repeat(2,minmax(0,1fr)); } .sa-kok .g3{ grid-template-columns:repeat(3,minmax(0,1fr)); } .sa-kok .g4{ grid-template-columns:repeat(4,minmax(0,1fr)); }
 .sa-kok .span2{ grid-column:span 2; } .sa-kok .spanall{ grid-column:1 / -1; }
+/* 4418 D8: ortak form ızgarasındaki eski alan etiketi tek satır; uzun etiket kutuyu aşağı itip satırdaki hizayı bozmasın (FormDuzeni ile aynı). */
+.sa-kok .tc-fhucre > .f > span:first-child{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 @media (max-width:680px){ .sa-kok .g3, .sa-kok .g4{ grid-template-columns:1fr 1fr; } .sa-kok .g2{ grid-template-columns:1fr; } .sa-kok .span2{ grid-column:1 / -1; } }
 .sa-kok .row{ display:flex; gap:var(--b-2); align-items:center; flex-wrap:wrap; }
 .sa-kok .spacer{ flex:1; }
