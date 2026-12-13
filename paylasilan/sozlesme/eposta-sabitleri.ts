@@ -10,7 +10,7 @@ export const EPOSTA_KONU_ADLARI: Record<EpostaKonusu, string> = {
 };
 const KONU_MODULLERI: Record<string, EpostaKonusu> = {
   'satin-alma': 'satin-alma', malzemeler: 'satin-alma', projeler: 'proje', 'uretim-emirleri': 'proje', siparisler: 'satis',
-  arkon: 'planlama', plan: 'planlama', stok: 'uretim', istasyonlar: 'uretim', 'cnc-kurulum': 'uretim', toplantilar: 'toplanti',
+  arkon: 'planlama', plan: 'planlama', rota: 'planlama', stok: 'uretim', istasyonlar: 'uretim', 'cnc-kurulum': 'uretim', toplantilar: 'toplanti',
 };
 export const turKonusu = (tur: BildirimTuru | string): EpostaKonusu => KONU_MODULLERI[tur.slice(0, tur.indexOf('.'))] ?? 'genel';
 

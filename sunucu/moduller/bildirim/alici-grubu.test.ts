@@ -169,9 +169,11 @@ describe('3639 alıcı grubu (kayda bağlı olay, gerçek PostgreSQL)', () => {
       await o().sahip.sorgu('DELETE FROM bildirim_kurali');
       await grupEkle({ kisiIdleri: [yoneticiId], eposta: true, epostaSablonId: sablonId });
       await gonder();
-      assert.deepEqual(await o().sahip.sorgu('SELECT kisi_id, baslik, sablon_id FROM bildirim_eposta_kuyrugu'), [{ kisi_id: yoneticiId, baslik: 'Sipariş onaylandı', sablon_id: sablonId }]);
+      // 4445: tür e-postası varsayılanda açık; siparişi açan da kendi e-postasını alır, burada yalnız grubun satırına bakılır.
+      const grubun = (sutunlar: string) => o().sahip.sorgu(`SELECT ${sutunlar} FROM bildirim_eposta_kuyrugu WHERE kisi_id = $1`, [yoneticiId]);
+      assert.deepEqual(await grubun('kisi_id, baslik, sablon_id'), [{ kisi_id: yoneticiId, baslik: 'Sipariş onaylandı', sablon_id: sablonId }]);
       await o().sahip.sorgu('DELETE FROM bildirim_eposta_ozel_sablon WHERE id = $1', [sablonId]);
-      assert.deepEqual(await o().sahip.sorgu('SELECT sablon_id FROM bildirim_eposta_kuyrugu'), [{ sablon_id: null }]);
+      assert.deepEqual(await grubun('sablon_id'), [{ sablon_id: null }]);
       assert.equal((await o().sahip.tek<{ sablon_id: number | null }>('SELECT sablon_id FROM bildirim_kurali'))?.sablon_id, null);
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in eski)) delete process.env[k];

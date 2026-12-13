@@ -11,6 +11,7 @@ import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHata
 import type { FarkAdimi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import { bekleyenEmirlereUygula } from './bekleyen-emir.ts';
+import { onayBekliyorBildir, onaySonucuBildir } from './onay-bildirimi.ts';
 import type { AdimKaynagi, RevizyonSatiri } from '../sorgular.ts';
 import {
   ROTA_VAR, TASLAK_ACIK, type TaslakKaynagi, adimlariKur, adimlariYaz, baskaUruneAdimlar, cevap, donguDenetle, gorunumBaglami, icerigiYenile, icerikYazimlari, revizyonKimlikleri,
@@ -355,12 +356,16 @@ export async function adimEkipmaniKaydet(db: Db, kullanici: Kullanici, id: numbe
 export async function onayaGonder(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<KomutCevabi> {
   const { r } = await komutIcinAl(db, kullanici, id, 'onaya-gonder', surum);
   await onayDenetimi(db, r);
-  return cevap(id, 'onay_bekliyor', await s.gonderYaz(db, id, kullanici.id));
+  const yeniSurum = await s.gonderYaz(db, id, kullanici.id);
+  await onayBekliyorBildir(db, r, kullanici.id);
+  return cevap(id, 'onay_bekliyor', yeniSurum);
 }
 
 export async function geriGonder(db: Db, kullanici: Kullanici, id: number, surum: number, neden: string): Promise<KomutCevabi> {
-  await komutIcinAl(db, kullanici, id, 'geri-gonder', surum);
-  return cevap(id, 'taslak', await s.geriGonderYaz(db, id, neden));
+  const { r } = await komutIcinAl(db, kullanici, id, 'geri-gonder', surum);
+  const yeniSurum = await s.geriGonderYaz(db, id, neden);
+  await onaySonucuBildir(db, r, 'geri-gonderildi', kullanici.id);
+  return cevap(id, 'taslak', yeniSurum);
 }
 
 export async function onayla(db: Db, kullanici: Kullanici, id: number, surum: number, yururlugeAl: boolean): Promise<KomutCevabi> {
@@ -370,6 +375,7 @@ export async function onayla(db: Db, kullanici: Kullanici, id: number, surum: nu
   // Dört gözsüz yalnız, ayar açık olsaydı engellenecek onaydır; başkasının onayı ayar kapalıyken de dört gözlüdür.
   const dortGozsuz = !dortGozAcik && dortGozEngeli({ kisiId: kullanici.id, gonderenKisiId: r.gonderenKisiId, duzenleyenKisiIdleri: r.duzenleyenKisiIdleri, dortGozAcik: true });
   const yeniSurum = await s.onaylaYaz(db, id, kullanici.id, dortGozsuz);
+  await onaySonucuBildir(db, r, 'onaylandi', kullanici.id);
   if (!yururlugeAl) return cevap(id, 'onayli', yeniSurum);
   return yururlugeGir(db, kullanici, r);
 }

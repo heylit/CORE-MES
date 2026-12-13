@@ -43,6 +43,9 @@ export const sayimFarkiBul = (db: Db, id: number, kilit = false): Promise<SayimF
 export const sayimFarkiVarMi = async (db: Db, id: number): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_sayim_farki WHERE id = $1', [id])) !== null;
 export const bekleyenSayimFarkiSayisi = async (db: Db): Promise<number> =>
   Number((await db.tek<{ n: string }>("SELECT count(*)::text AS n FROM stok_sayim_farki WHERE durum = 'bekliyor'"))?.n ?? 0);
+// 4445: sayanın onay bekleyen farkı; bildirim görevi sayan başına tektir, sıfıra inince kapanır.
+export const kisininBekleyenSayimFarkiSayisi = async (db: Db, sayanKisiId: number): Promise<number> =>
+  Number((await db.tek<{ n: string }>("SELECT count(*)::text AS n FROM stok_sayim_farki WHERE durum = 'bekliyor' AND sayan_kisi_id = $1", [sayanKisiId]))?.n ?? 0);
 export const sayimFarkiKarar = (db: Db, id: number, surum: number, k: { durum: 'onaylandi' | 'reddedildi'; kisiId: number; not: string | null; hareketId: number | null }): Promise<{ id: number } | null> =>
   db.tek(`UPDATE stok_sayim_farki SET durum = $3, karar_kisi_id = $4, karar_zamani = now(), karar_notu = $5, hareket_id = $6, surum = surum + 1
           WHERE id = $1 AND surum = $2 AND durum = 'bekliyor' RETURNING id`, [id, surum, k.durum, k.kisiId, k.not, k.hareketId]);

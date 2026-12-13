@@ -48,6 +48,7 @@ import type { Aralik, BedelSatiri, DortSaatNedeni, Kaynak, MotorIsi, MotorOnculu
 import { planBayatligi } from './bayat/servis.ts';
 import { eksikStokDenetle } from './eksik-stok.ts';
 import { planIhtiyaclariniBildir } from './plan-ihtiyaci.ts';
+import { onayBekliyorBildir, onayBekliyorKapat, onaySonucuBildir } from './onay-bildirimi.ts';
 import { hedefMotorAyari, taslagiGuncelSurumeBagla, taslakKuraliYaz } from './motor-ayari.ts';
 import * as s from './sorgular.ts';
 import { onayDefterSatiri } from './degisiklik-defteri-kurallar.ts';
@@ -3532,6 +3533,7 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
   await olcumYaz(db, b, id, k.id, canli, gecen, vardiyasiz.size);
   await s.onayKaydiEkle(db, id, 'canliya_al', k.id, asmaKaydi, dortGozsuz, (await s.onayaGonderilenKapali(db, id)) ?? [...b.kapali]);
   await s.defterYaz(db, k.id, [onayDefterSatiri('canliya-alindi', x, { ayrinti: [`Sürüm ${String(yeniSurum)}`, asmaKaydi].filter(Boolean).join('. ') })]);
+  if (x.durum === 'onayda') await onaySonucuBildir(db, id, x.ad, 'onaylandi', k.id);
   await s.senaryoKapat(db, id, 'canliya_alindi', k.id);
   await kardesleriKapat(db, k, id, x.tabanPlanSurumu);
   await planIhtiyaclariniBildir(db);
@@ -3621,6 +3623,7 @@ async function kardesleriKapat(db: Db, k: Kullanici, id: number, taban: number):
     if (t.durum === 'onayda') {
       await s.senaryoDurumYaz(db, t.id, 'onayda', 'acik');
       await s.onayKaydiEkle(db, t.id, 'onaydan_cek', k.id, null);
+      await onayBekliyorKapat(db, t.id);
     }
     await s.senaryoKapat(db, t.id, 'vazgecildi', k.id);
   }
@@ -3691,6 +3694,7 @@ export async function onayaGonder(db: Db, k: Kullanici, id: number, g: OnayaGond
   await s.senaryoDurumYaz(db, id, 'acik', 'onayda');
   await s.onayKaydiEkle(db, id, 'onaya_gonder', k.id, g.not || null, false, [...kapaliKisitlar(((await s.planlamaKaydi(db, `${DURUM_ANAHTARI}:planlama`))?.deger))]);
   await s.defterYaz(db, k.id, [onayDefterSatiri('onaya-gonderildi', x, { ayrinti: g.not })]);
+  await onayBekliyorBildir(db, id, x.ad, k.id);
   return senaryolar(db, k);
 }
 
@@ -3700,6 +3704,7 @@ export async function onaydanCek(db: Db, k: Kullanici, id: number, surum: number
   await s.senaryoDurumYaz(db, id, 'onayda', 'acik');
   await s.onayKaydiEkle(db, id, 'onaydan_cek', k.id, null);
   await s.defterYaz(db, k.id, [onayDefterSatiri('onaydan-cekildi', x)]);
+  await onayBekliyorKapat(db, id);
   return senaryolar(db, k);
 }
 
@@ -3709,6 +3714,8 @@ export async function geriGonder(db: Db, k: Kullanici, id: number, g: GeriGonder
   await s.senaryoDurumYaz(db, id, 'onayda', 'acik');
   await s.onayKaydiEkle(db, id, 'geri_gonder', k.id, g.neden);
   await s.defterYaz(db, k.id, [onayDefterSatiri('geri-gonderildi', x, { neden: g.neden })]);
+  // Neden yalnız taslakta görünür; bildirim ve e-postaya girmez.
+  await onaySonucuBildir(db, id, x.ad, 'geri-gonderildi', k.id);
   return senaryolar(db, k);
 }
 

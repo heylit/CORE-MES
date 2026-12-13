@@ -24,6 +24,9 @@ const MODUL: Record<string, { ad: string; simge: SimgeAdi }> = {
   'uretim-emirleri': { ad: 'Üretim emirleri', simge: 'clipboard-check' },
   'degisiklik-yonetimi': { ad: 'Değişiklik yönetimi', simge: 'edit' },
   finans: { ad: 'Finans', simge: 'lira' },
+  plan: { ad: 'Planlama', simge: 'gantt' },
+  rota: { ad: 'Rota', simge: 'route' },
+  formlar: { ad: 'Formlar', simge: 'file' },
 };
 export const modulAdi = (modul: string): string => MODUL[modul]?.ad ?? modul;
 export const modulSimgesi = (modul: string): SimgeAdi => MODUL[modul]?.simge ?? 'bell';

@@ -18,6 +18,8 @@
 }
 .sa-talep-sonuc[hidden] { display: none; }
 .sa-talep-sonuc > .sa-talep-not { padding: var(--b-2) var(--b-3); }
+/* Liste kaydırılırken satırlar ezilmesin: sütun flex'te min-height verilen öğe içeriğin altına küçülür, uzun ad alttakiyle çakışır. */
+.sa-talep-sonuc > * { flex-shrink: 0; }
 .sa-talep-secenek {
   display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--b-2); align-items: baseline;
   min-height: var(--dokunma); padding: var(--b-1) var(--b-3); border-radius: var(--yari-1); color: var(--ink); cursor: pointer; overflow-wrap: anywhere;
