@@ -23,6 +23,7 @@ import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./mem
 import { partileriUnut } from "./partiler.ts";
 import { kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
 import { oneriPenceresiHTML } from "./onay-onerisi.ts";
+import { kararOnayiKaydi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
 import { approvalFormHTML, printDoc, siparisMetniGovdesi } from "./docs.ts";
@@ -1328,8 +1329,8 @@ const ACTIONS: Record<string, Action> = {
   "clear-decision": (el, r) => { if (!canWrite() || !r) return; const n = clone(r); delete n.award; if (["approval", "ordered", "received"].includes(n.status)) n.status = "eval"; saveRequestUndoable(n, "Karar kaldırıldı", "Karar ve onaylar kaldırıldı"); },
   "approve": (el, r) => {
     if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
-    const n = clone(r); const note = $("#ap-note").value.trim();
-    const aw = n.award!; aw.approvals = aw.approvals || []; aw.approvals.push({ id: uid(), at: Date.now(), by: S.me?.id ?? "", name: S.me?.name ?? "", decision: "approved", note });
+    const note = $("#ap-note").value.trim();
+    const n = kararOnayiKaydi(r, "onay", note, { id: S.me?.id ?? "", name: S.me?.name ?? "" });
     saveRequest(n, `Onaylandı${note ? ": " + note : ""}`); toast("Onaylandı");
   },
   "reject": (el, r) => {
@@ -1337,10 +1338,9 @@ const ACTIONS: Record<string, Action> = {
     // Telefondaki ret penceresi (3466-1) kendi not alanını data-not ile söyler; sayfadaki not alanı varsayılandır.
     const alan = $(el.dataset.not ? `#${el.dataset.not}` : "#ap-note");
     const note = alan.value.trim(); if (!note) { toast("Ret gerekçesini not alanına yazın."); alan.focus(); return; }
-    const n = clone(r);
-    const aw = n.award!; aw.approvals = aw.approvals || []; aw.approvals.push({ id: uid(), at: Date.now(), by: S.me?.id ?? "", name: S.me?.name ?? "", decision: "rejected", note });
+    const n = kararOnayiKaydi(r, "ret", note, { id: S.me?.id ?? "", name: S.me?.name ?? "" });
     if (el.dataset.not) closeModal();
-    n.status = "eval"; saveRequest(n, `Reddedildi: ${note}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Reddedildi, değerlendirmeye döndü"); });
+    saveRequest(n, `Reddedildi: ${note}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Reddedildi, değerlendirmeye döndü"); });
   },
   "oneri-penceresi": (_el, r) => {
     if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
@@ -1763,6 +1763,18 @@ const spOneriKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: PurchaseR
     toast(degisiklik ? (sonuc === "onay" ? "Değişiklik onaylandı, siparişe uygulandı" : "Değişiklik reddedildi") : sonuc === "onay" ? "Onaylandı, sipariş verildi" : "Sipariş önerisi reddedildi");
   });
 };
+// 4416 a: talebin kendi onayı; ret notu zorunlu (talep sahibine gider).
+const talepOnayiKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: PurchaseRequest | null) => {
+  if (!r || r.status !== "reqApproval" || !onaylayabilir()) return;
+  const alan = document.querySelector<HTMLInputElement>("#tap-note");
+  const not = alan?.value.trim() ?? "";
+  if (sonuc === "ret" && !not) { toast("Ret nedenini Not alanına yazın; talep sahibi görür."); alan?.focus(); return; }
+  void backend.talepOnayiKarari(r.id, sonuc, not).then(ok => {
+    if (ok) toast(sonuc === "onay" ? "Talep onaylandı, satın almaya düştü" : "Talep reddedildi, sahibine döndü");
+  });
+};
+ACTIONS["talep-onayla"] = talepOnayiKarari("onay");
+ACTIONS["talep-reddet"] = talepOnayiKarari("ret");
 ACTIONS["sp-oneri-onayla"] = spOneriKarari("onay");
 ACTIONS["sp-oneri-reddet"] = spOneriKarari("ret");
 document.addEventListener("change", (e) => {

@@ -31,7 +31,7 @@ export interface State {
 export const FIRMA_KARTLARI: { id: string; ad: string }[] = [];
 export const S: State = { requests: {}, suppliers: {}, materials: {}, settings: null, users: {}, me: null, ready: false, online: true, ver: 0 };
 
-// 4421: "approvals" Onaylar sayfasının Tüm onaylar sekmesidir (onaylayan; ortak parçalarla çizilir).
+// 4421, 4436: "approvals" Onaylar sayfasının tablosudur (onaylayan; ortak parçalarla çizilir).
 export type Page = "dash" | "requests" | "orders" | "request" | "materials" | "material" | "suppliers" | "supplier" | "reports" | "settings" | "approvals";
 export interface ViewState {
   page: Page; id: string | null; tab: string | null;
@@ -193,6 +193,8 @@ export interface Backend {
   talepAyir(talepId: string): Promise<boolean>;
   /** 3574-1: onaya düşen siparişin onayı ya da reddi (onay yetkilisi; dört göz sunucuda). */
   siparisOnerisiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
+  /** 4416 a: talebin kendi onayı (tek adım); ret notu zorunlu. */
+  talepOnayiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
   /** 3574-2a: verilmiş siparişin değişikliği (bütün satırlar son hâliyle). 'onayda': değişiklik onaya düştü, sipariş eski hâliyle sürer.
    *  Başarısızsa ileti gösterilir, null döner. */
   siparisDegistir(talepId: string, govde: Omit<SiparisDegistirGovdesi, 'surum'>): Promise<'uygulandi' | 'onayda' | null>;

@@ -2,8 +2,9 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 
 // 4421 SAT-V6: "Tüm onaylar" satırları Onaylar sayfasının zaten yüklediği taleplerden türetilir (yeni uç yok). Üç onay türü:
 // karar onayı (karar kaydının onayları), sipariş onayı (öneri; onayı "Sipariş onayı" notlu onay kaydı, reti hareket metni) ve
-// sipariş değişikliği (değişiklik geçmişi). Bekleyenler: onaydaki karar ve onaya düşen öneri.
-export type OnayTuru = 'karar' | 'siparis' | 'degisiklik';
+// sipariş değişikliği (değişiklik geçmişi). 4420: talep onayı (talebin kendi onay defteri; her onay ve ret satır, son kaydı gönder olan
+// talep bekleyen; ret sonrası yeniden gönderim yeni bekleyendir). Bekleyenler: onaydaki karar ve onaya düşen öneri.
+export type OnayTuru = 'talep' | 'karar' | 'siparis' | 'degisiklik';
 export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi';
 export interface OnayGecmisiSatiri {
   anahtar: string; tur: OnayTuru; talepId: string; talepNo: string; baslik: string;
@@ -43,6 +44,22 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
   const satirlar: OnayGecmisiSatiri[] = [];
   for (const r of talepler) {
     const ortak = { talepId: r.id, talepNo: r.no, baslik: r.title };
+    // Talep onayı: her karar satırının göndereni ondan önceki son gönderimdir.
+    let gonderen: { ad: string | null; an: number } | null = null;
+    for (const x of r.talepOnaylari ?? []) {
+      if (x.tur === 'gonder') { gonderen = { ad: x.kisiAdi, an: Date.parse(x.zaman) }; continue; }
+      satirlar.push({
+        ...ortak, anahtar: `t:${String(x.id)}`, tur: 'talep', tutar: null, gonderenAdi: gonderen?.ad ?? null, gonderim: gonderen?.an ?? null,
+        durum: x.tur === 'onay' ? 'onaylandi' : 'reddedildi', kararVerenAdi: x.kisiAdi, vekaletenAdi: x.vekaletenAdi, karar: Date.parse(x.zaman), not: x.notlar,
+      });
+    }
+    const son = r.talepOnaylari?.at(-1);
+    if (r.status === 'reqApproval' && son?.tur === 'gonder') {
+      satirlar.push({
+        ...ortak, anahtar: `tb:${r.id}`, tur: 'talep', tutar: null, gonderenAdi: son.kisiAdi, gonderim: Date.parse(son.zaman),
+        durum: 'bekliyor', kararVerenAdi: null, vekaletenAdi: null, karar: null, not: '',
+      });
+    }
     const a = r.award;
     const kararTutari = a ? o.kararTutari(r) : null;
     for (const x of a?.approvals ?? []) {

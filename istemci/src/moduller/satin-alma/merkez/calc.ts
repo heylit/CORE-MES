@@ -1,5 +1,6 @@
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
+import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
 import type { Approval, ApprovalLimit, Currency, ExcessLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings } from "./store.ts";
@@ -266,7 +267,7 @@ export function panoSayilari(bugun: string = todayStr()): PanoSayilari {
   const ay = bugun.slice(0, 7);
   return {
     onayBekleyen: talepler.filter((r) => r.status === "approval" && approvalState(r).state !== "approved").length,
-    acikTalep: talepler.filter((r) => OPEN.includes(r.status)).length,
+    acikTalep: talepler.filter((r) => OPEN.includes(r.status) || r.status === "reqApproval").length,
     acikSiparisTutari, acikSiparis, acikSiparisTalep, gecikenTeslim, gecikenTalep,
     buAyHarcama: sum(satirlar.filter((l) => l.month === ay).map((l) => l.amount)),
   };
@@ -693,8 +694,11 @@ export function birimReddi(birim: string, liste: readonly string[]): string | nu
 }
 
 /** Talebin görünen durumu: onaylanıp sipariş bekleyen talep kayıtta hâlâ "onay"dadır; başlık bunu ayırır. */
+// 4416 a: etiket sunucunun hesapladığı statüdür (kalemlerin sipariş ve teslim hâli dahil); gelmezse merkezin durumu.
 export function durumEtiketi(r: PurchaseRequest): string {
-  return r.status === "approval" && approvalState(r).state === "approved" ? "Onaylandı, sipariş bekliyor" : stLabel(r.status);
+  if (r.status === "approval" && approvalState(r).state === "approved") return "Onaylandı, sipariş bekliyor";
+  if (r.status === "reqApproval" && r.talepOnaylari?.at(-1)?.tur === "ret") return "Reddedildi, sahibinde";
+  return r.statu ? TALEP_STATU_ADLARI[r.statu] : stLabel(r.status);
 }
 
 /* ---------------- Siparişler sayfası (2430) ---------------- */

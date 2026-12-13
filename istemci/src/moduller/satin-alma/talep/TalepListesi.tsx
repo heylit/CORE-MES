@@ -11,6 +11,7 @@ import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from '.
 import { DURUM } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
+import { statuMetni } from './TalepOnayiBandi.tsx';
 
 export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
 const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
@@ -131,8 +132,8 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   const sutunlar: Sutun<TalepSatiri>[] = [
     // Ön talebin numarası yoktur; CSV ve seçim kutusunun adı ön talebin başlığını taşır ("Seç: UE-000031 Op 30 ...").
     { anahtar: 'no', baslik: 'Talep no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte<ReactNode>((t) => t.no, () => <span className="sa-talep-not">—</span>), csv: talepte((t) => t.no, onBaslik) },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => DURUM[t.durum].metin, () => 'Ön talep'),
-      hucre: talepte((t) => <Rozet ton={DURUM[t.durum].ton}>{DURUM[t.durum].metin}</Rozet>, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => statuMetni(t), () => 'Ön talep'),
+      hucre: talepte((t) => <Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
     // 4433: her bilgi kendi sütununda; hücre tek satırdır. Sığmayan sütunlar kayar (Talep no solda, İşlem sağda sabit), dar ekranda gizlenmez.
     { anahtar: 'talep', baslik: 'Talep', sirala: true, kes: true, kartta: true, csv: talepte((t) => t.baslik, onBaslik), hucre: talepte<ReactNode>((t) => (
       <span className="sa-tl-tek">
