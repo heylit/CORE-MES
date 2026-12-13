@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 import type { SartSatiri } from './teklif-sartlari.ts';
-import { satirBicimi, teklifTablosuSatirlari } from './teklif-tablosu.ts';
+import { girisSatirlari, satirBicimi, teklifTablosuSatirlari } from './teklif-tablosu.ts';
 import { teklifSatiri } from './teklif-listesi.ts';
 
 // 4418 D9 ikinci tur: tek ortak teklif tablosunun satır sırası (Test plan bakışı tur 2).
@@ -16,7 +16,7 @@ const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
   rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
 } as PurchaseRequest);
 const sart = (anahtar: string): SartSatiri => ({ anahtar, ad: anahtar, hucreler: {} } as SartSatiri);
-const ozet = (l: ReturnType<typeof teklifTablosuSatirlari>) => l.map((x) => (x.tur === 'firma' ? 'firma' : x.tur === 'kalem' ? `${x.kalemId}:${x.olcut}` : `g:${x.sart.anahtar}`));
+const ozet = (l: ReturnType<typeof teklifTablosuSatirlari>) => l.map((x) => (x.tur === 'firma' ? 'firma' : x.tur === 'kalem' ? `${x.kalemId}:${x.olcut}` : x.tur === 'genel' ? `g:${x.sart.anahtar}` : x.anahtar));
 
 describe('teklif tablosu satırları (4418 D9)', () => {
   it('tedarikçi satırı, kalem başına fiyat-tutar-termin-vade-seçim bloğu, sonra teklif geneli', () => {
@@ -45,5 +45,15 @@ describe('teklif tablosu satırları (4418 D9)', () => {
     });
     const f = teklifSatiri(r, '2026-12-13', true)!.firmalar;
     expect(f.map((x) => [x.firmaId, x.cevap])).toEqual([['f1', 'fiyat'], ['f2', 'gecti']]);
+  });
+});
+
+describe('teklif tablosunun giriş kipi (4442)', () => {
+  it('tedarikçi satırı, kalem başına tek fiyat satırı, ticari şartlar, sonuç; termin, vade ve seçim satırı yok', () => {
+    const l = girisSatirlari(talep());
+    expect(l.map((x) => x.anahtar)).toEqual(['firma', 'gk-k1', 'gk-k2',
+      'gs-currency', 'gs-fxRate', 'gs-discountPct', 'gs-payDays', 'gs-advancePct', 'gs-leadDays', 'gs-deliveryTerm', 'gs-deliveryIncluded', 'gs-shipping',
+      'gs-otherCost', 'gs-warrantyMonths', 'gs-date', 'gs-validUntil', 'gs-compliant', 'gs-note', 'gr-toplam', 'gr-tl', 'gr-net']);
+    expect(l.map(satirBicimi).filter((x) => x.includes('-ilk'))).toEqual(['kalem kalem-ilk kalem-son giris', 'kalem kalem-ilk kalem-son giris', 'genel genel-ilk giris', 'genel genel-ilk sonuc']);
   });
 });

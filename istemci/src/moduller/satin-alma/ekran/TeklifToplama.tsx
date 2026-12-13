@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useState } from 'react';
+import type { PurchaseRequest } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
@@ -10,12 +11,15 @@ import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, se
 import { backend, S, V } from '../merkez/store.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi } from '../merkez/teklif-matrisi.ts';
-import { OLCUT_ADI, teklifTablosuSatirlari, satirBicimi, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
+import { OLCUT_ADI, girisSatirlari, teklifTablosuSatirlari, satirBicimi, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
 import { teklifSartlari } from '../merkez/teklif-sartlari.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
+import { belgeEpostasiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { eylemCalistir } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
+import { useTeklifGirisi } from './TeklifGirisi.tsx';
+import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 import './teklif-toplama.css';
 
 // Teklif toplama (4418): talebin teklif adımları tek sayfada: aşama şeridi ve tek ortak teklif tablosu (D9, kullanıcı 06:17 "b"):
@@ -48,8 +52,22 @@ function ProformaHucresi({ talepId, teklifId }: { talepId: string; teklifId: str
   );
 }
 
+// Talep sayfasının "Şimdi yapılacak: Tedarikçi ekle" düğmesi açık tablonun tedarikçi ekleme penceresini açar.
+let tedarikciEkleAcici: (() => void) | null = null;
+export function tedarikciEkle(): boolean { if (!tedarikciEkleAcici) return false; tedarikciEkleAcici(); return true; }
+// "Elimde teklifler var": tedarikçisi olan talepte giriş kipi, olmayanda önce tedarikçi ekleme.
+let girisAcici: (() => boolean) | null = null;
+export function teklifleriGir(): boolean { return girisAcici?.() ?? false; }
+
 export function TeklifToplama() {
   const r = V.id ? S.requests[V.id] : undefined;
+  if (!r) return <div className="sa-ekran"><SayfaBasligi baslik="Talep bulunamadı" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }} /></div>;
+  return <TeklifToplamaGovdesi r={r} baslikli />;
+}
+
+/** 4442: Teklifler sayfası ve talep sayfasının Teklif adımı aynı gövdeyi çizer: tedarikçi ekleme, teklif isteme (form, e-posta),
+ *  bütün tedarikçilerin teklifini tablonun içinde tek seferde girme, karşılaştırma ve seçim tek tabloda. */
+export function TeklifToplamaGovdesi({ r, baslikli = false }: { r: PurchaseRequest; baslikli?: boolean }) {
   const kilit = fiyatKilitli();
   // Eylemler (teklif, tedarikçi, karar, sipariş) yalnız satın almada yazana; okuyucu sayfayı izler.
   const yazar = useYetki().var('satin-alma.yaz');
@@ -58,7 +76,9 @@ export function TeklifToplama() {
   const logo = useKurumLogosu(formFirma !== null);
   // Gerekçe modüldeki karar taslağına yazılır; Onaya gönder düğmesinin durumu için sayfa yeniden çizilir.
   const [, gerekceDegisti] = useReducer((n: number) => n + 1, 0);
-  if (!r) return <div className="sa-ekran"><SayfaBasligi baslik="Talep bulunamadı" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }} /></div>;
+  const [ekleAcik, ekleYaz] = useState(false);
+  useEffect(() => { tedarikciEkleAcici = () => { ekleYaz(true); }; return () => { tedarikciEkleAcici = null; }; }, []);
+  useEffect(() => { girisAcici = () => { if (girisAcilir) giris.ac(); else ekleYaz(true); return true; }; return () => { girisAcici = null; }; });
   const bugun = todayStr();
   const satir = teklifSatiri(r, bugun, !kilit, (id) => S.suppliers[id]?.name);
   const firmalar = satir?.firmalar ?? [];
@@ -73,16 +93,19 @@ export function TeklifToplama() {
   const bilgi = [`${String(firmalar.length)} firma`, firmalar.length ? `${String(firmalar.length)} gönderildi` : '', satir ? `${String(satir.cevaplayan)}/${String(satir.sorulan)} cevap` : '',
     satir?.secilen ? `${String(satir.secilen)}/${String(satir.kalem)} kalem` : '', onaylandi ? 'Onaylandı' : r.status === 'approval' ? 'Bekliyor' : '', siparisler[0]?.orderNo ?? ''].map((x) => x || null);
   const teklifVar = (satir?.cevaplayan ?? 0) > 0;
+  // Giriş kipi fiyat taşır: fiyat görmeyen ya da yazamayan açamaz; onaydan sonra teklif değişmez (sıra 4 ve sonrası).
+  const girisAcilir = yazar && !iptal && !kilit && asama >= 2 && asama <= 3 && firmalar.length > 0 && (r.items ?? []).length > 0;
+  const giris = useTeklifGirisi(r, firmalar.map((f) => f.firmaId));
   const ana: AnaDugme | null = iptal || !yazar ? null
-    : asama <= 1 ? { ad: 'Tedarikçi ekle', simge: 'user-plus', yap: () => { eylemCalistir('rfq'); } }
-      : asama === 2 && !teklifVar ? { ad: 'Yeni teklif', simge: 'plus', yap: () => { eylemCalistir('new-quote'); } }
+    : asama <= 1 ? { ad: 'Tedarikçi ekle', simge: 'user-plus', yap: () => { ekleYaz(true); } }
+      : asama === 2 && !teklifVar && girisAcilir ? { ad: 'Teklifleri gir', simge: 'edit', yap: () => { giris.ac(); } }
         : asama === 5 ? { ad: 'Siparişi ver', simge: 'cart', yap: () => { talepAdiminaGit(r.id, 'order'); } } : null;
 
   // Tek ortak tablo (D9): satır sırası teklif-tablosu.ts'te; hücreyi burası çizer.
-  const satirlar = teklifTablosuSatirlari(r, [...sartlarHam, { anahtar: 'proforma', ad: 'Proforma', hucreler: {} }], !kilit);
+  const satirlar = giris.acik ? girisSatirlari(r) : teklifTablosuSatirlari(r, [...sartlarHam, { anahtar: 'proforma', ad: 'Proforma', hucreler: {} }], !kilit);
   const kalemi = (id: string) => (r.items ?? []).find((k) => k.id === id);
   const matrisi = (id: string) => matris.find((m) => m.kalemId === id);
-  const secimAcik = yazar && !iptal && asama <= 3 && teklifVar;
+  const secimAcik = yazar && !iptal && asama <= 3 && teklifVar && !giris.acik;
   const parcali = secimAcik && parcaliSecilir(r);
   const firmaHucresi = (f: (typeof firmalar)[number]) => {
     const q = teklifi(f.firmaId);
@@ -91,13 +114,15 @@ export function TeklifToplama() {
         <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>
         <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : 'elle girildi'}</small>
         {f.soruldu && f.sonGun && <small>{`son gün ${fmtDate(f.sonGun)}`}</small>}
-        {(yazar || (S.istekFormu && f.soruldu)) && !iptal && (
+        {giris.hucre({ tur: 'firma', anahtar: 'firma' }, f.firmaId)}
+        {(yazar || (S.istekFormu && f.soruldu)) && !iptal && !giris.acik && (
           <span className="sa-tt-firma-dugmeler">
             {S.istekFormu && f.soruldu && <Dugme simge="file" title="Teklif talep formu (PDF)" aria-label={`${f.ad} teklif talep formu`} onClick={() => { formFirmaYaz(f.firmaId); }} />}
-            {yazar && <Dugme simge="mail" title="Teklif isteme e-postası" aria-label={`${f.ad} teklif isteme e-postası`} onClick={() => { eylemCalistir('rfq'); }} />}
-            {yazar && (q
+            {yazar && belgeEpostasiVar() && <Dugme simge="mail" title="Teklif isteme e-postası" aria-label={`${f.ad} teklif isteme e-postası`} onClick={() => { eylemCalistir('belge-eposta', { sid: f.firmaId }); }} />}
+            {/* Fiyat görmeyen teklif fiyatını giremez ve tek teklif formunu da açmaz (fiyat taşır, 3401-1 a); onaydan sonra yeni teklif girilmez. */}
+            {yazar && !kilit && (q
               ? <Dugme simge="edit" title="Teklifi düzenle, proforma ekle" aria-label={`${f.ad} teklifini düzenle`} onClick={() => { eylemCalistir('edit-quote', { qid: q.id }); }} />
-              : <Dugme simge="plus" title="Teklif gir" aria-label={`${f.ad} teklif gir`} onClick={() => { eylemCalistir('new-quote', { sid: f.firmaId }); }} />)}
+              : asama <= 3 && <Dugme simge="plus" title="Teklif gir" aria-label={`${f.ad} teklif gir`} onClick={() => { if (girisAcilir) giris.ac(f.firmaId); else eylemCalistir('new-quote', { sid: f.firmaId }); }} />)}
           </span>
         )}
       </span>
@@ -138,6 +163,14 @@ export function TeklifToplama() {
       anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', kartta: true,
       hucre: (x) => {
         if (x.tur === 'firma') return <b>Tedarikçi</b>;
+        if (x.tur === 'giris-sart' || x.tur === 'giris-sonuc') {
+          const dar = <span className="sa-tt-olcut-dar">{x.ad}</span>;
+          return x.ilk ? <span className="sa-ekran-govde"><b>{x.tur === 'giris-sart' ? 'Ticari şartlar' : 'Sonuç'}</b>{dar}</span> : dar;
+        }
+        if (x.tur === 'giris-kalem') {
+          const k = kalemi(x.kalemId)!;
+          return <span className="sa-ekran-govde"><b>{k.name}</b><small>{`${String(k.qty)} ${k.unit}`}</small><span className="sa-tt-olcut-dar">Birim fiyat</span></span>;
+        }
         // Dar ekranda ölçüt sütunu gizlenir; ölçüt adı bu sabit sütunda görünür, tedarikçi sütunlarına yer kalır.
         const dar = <span className="sa-tt-olcut-dar">{x.tur === 'genel' ? x.sart.ad : OLCUT_ADI[x.olcut]}</span>;
         if (x.tur === 'genel') return x.ilk ? <span className="sa-ekran-govde"><b>Teklif geneli</b>{dar}</span> : dar;
@@ -154,12 +187,14 @@ export function TeklifToplama() {
     },
     {
       anahtar: 'olcut', baslik: 'Ölçüt',
-      hucre: (x) => (x.tur === 'firma' ? BOS : x.tur === 'kalem' ? OLCUT_ADI[x.olcut] : <span className="sa-ekran-govde"><span>{x.sart.ad}</span>{x.sart.aciklama && <small>{x.sart.aciklama}</small>}</span>),
+      hucre: (x) => (x.tur === 'firma' ? BOS : x.tur === 'kalem' ? OLCUT_ADI[x.olcut] : x.tur === 'giris-kalem' ? 'Birim fiyat (KDV hariç)'
+        : x.tur === 'giris-sart' || x.tur === 'giris-sonuc' ? x.ad : <span className="sa-ekran-govde"><span>{x.sart.ad}</span>{x.sart.aciklama && <small>{x.sart.aciklama}</small>}</span>),
     },
     ...firmalar.map((f): Sutun<TabloSatiri> => ({
       anahtar: `f-${f.firmaId}`, baslik: f.ad,
       hucre: (x) => {
         if (x.tur === 'firma') return firmaHucresi(f);
+        if (x.tur === 'giris-kalem' || x.tur === 'giris-sart' || x.tur === 'giris-sonuc') return giris.hucre(x, f.firmaId);
         if (x.tur === 'kalem') return kalemHucresi(x, f.firmaId);
         const q = teklifi(f.firmaId);
         if (!q) return x.ilk ? <span className="sa-tt-bos">{f.cevap === 'gecti' ? 'Süresi geçti' : 'Bekleniyor'}</span> : BOS;
@@ -178,17 +213,18 @@ export function TeklifToplama() {
   ];
   const secim = secimAcik ? secimDurumu(r) : null;
   return (
-    <div className="sa-ekran sa-teklif-toplama">
-      <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
+    <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
+      {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
         alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`}
-        ek={<Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{satir?.durumAdi ?? ''}{onaylandi && r.status === 'approval' ? ', onaylandı' : ''}</Rozet>} />
+        ek={<Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{satir?.durumAdi ?? ''}{onaylandi && r.status === 'approval' ? ', onaylandı' : ''}</Rozet>} />}
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : (
         <div className="sa-tt-ust">
           <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />
           <div className="sa-tt-eylem">
             {ana && <Dugme tur="birincil" simge={ana.simge} onClick={ana.yap}>{ana.ad}</Dugme>}
-            {yazar && asama >= 2 && asama <= 3 && <Dugme simge="plus" onClick={() => { eylemCalistir('new-quote'); }}>{teklifVar ? 'Yeni teklif' : 'Teklif gir'}</Dugme>}
-            {yazar && asama <= 3 && firmalar.length > 0 && <Dugme simge="user-plus" onClick={() => { eylemCalistir('rfq'); }}>Tedarikçi ekle</Dugme>}
+            {girisAcilir && !giris.acik && ana?.ad !== 'Teklifleri gir' && <Dugme simge="edit" onClick={() => { giris.ac(); }}>Teklifleri gir</Dugme>}
+            {yazar && !giris.acik && asama <= 3 && firmalar.length > 0 && <Dugme simge="user-plus" onClick={() => { ekleYaz(true); }}>Tedarikçi ekle</Dugme>}
+            {giris.acik && <span className="sa-tt-not">Bütün tedarikçilerin fiyatlarını ve şartlarını girin, en altta bir kez kaydedin.</span>}
             {asama === 4 && <span className="sa-tt-not">Onayda: fiyat ve seçim kilitli.</span>}
           </div>
         </div>
@@ -196,8 +232,11 @@ export function TeklifToplama() {
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       {firmalar.length === 0 && <p className="sa-tt-not">Henüz tedarikçi eklenmedi. "Tedarikçi ekle" ile teklif istenecek firmaları seçin.</p>}
       {firmalar.length > 0 && (
-        <Tablo kip="kaydir" etiket="Teklif tablosu" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.anahtar} satirTuru={satirBicimi} bosMesaj="Kalem yok." />
+        <div className={giris.acik ? 'sa-tt-giris' : undefined}>
+          <Tablo kip="kaydir" etiket="Teklif tablosu" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.anahtar} satirTuru={satirBicimi} bosMesaj="Kalem yok." />
+        </div>
       )}
+      {giris.cubuk}
       {secim && (
         <section className="sa-tt-karar" aria-label="Seçim ve onay">
           <div className="sa-ekran-govde"><b>{secim.ozet}</b>{secim.alt && <small>{secim.alt}</small>}{secim.onaylayan && <small>{`${secim.onaylayan} onayı gerekir`}</small>}</div>
@@ -219,6 +258,7 @@ export function TeklifToplama() {
       <AcilirBolum baslik="Geçmiş" sayi={(r.log ?? []).length} simge="clock">
         <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
       </AcilirBolum>
+      {yazar && !iptal && <YeniRfqPenceresi acik={ekleAcik} kapat={() => { ekleYaz(false); }} talep={r} />}
       <BelgePenceresi baslik="Teklif Talep Formu" html={formFirma === null ? null : teklifTalepBelgesi(r, formFirma, logo.data?.logo ?? null)} kapat={() => { formFirmaYaz(null); }} />
     </div>
   );

@@ -17,9 +17,11 @@ export const rfqAdaylari = (): PurchaseRequest[] =>
 
 const firmaEtiketi = (s: Supplier) => `${s.name}${pasifEki(s)}${s.status === 'suspended' ? ' (askıda)' : ''}`;
 
-export function YeniRfqPenceresi({ acik, kapat }: { acik: boolean; kapat: () => void }) {
+// 4442: `talep` verilince pencere o talebe tedarikçi ekler (teklif tablosunun "Tedarikçi ekle"si): talep seçimi yok, teklif istenmiş
+// firmalar listede yok, kayıttan sonra sayfa değişmez.
+export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat: () => void; talep?: PurchaseRequest }) {
   const form = useForm<Degerler, string>({
-    ilk: { talep: '', sonTarih: addDays(todayStr(), 3), tedarikciler: [] },
+    ilk: { talep: talep?.id ?? '', sonTarih: addDays(todayStr(), 3), tedarikciler: [] },
     dogrula: (d): Record<string, string> => ({
       ...(d.talep ? {} : { talep: 'Talep seçin.' }),
       ...(d.sonTarih === '' ? { sonTarih: 'Son cevap tarihini girin.' } : d.sonTarih < todayStr() ? { sonTarih: 'Son cevap tarihi bugünden önce olamaz.' } : {}),
@@ -32,13 +34,14 @@ export function YeniRfqPenceresi({ acik, kapat }: { acik: boolean; kapat: () => 
       return Promise.resolve(d.talep);
     },
     // Kaydedilen talebin teklif toplama sayfası açılır (Teklifler'den talebe girişle aynı).
-    basarili: (talep) => { kapat(); go('request', talep, 'quotes'); },
+    basarili: (id) => { kapat(); if (!talep) go('request', id, 'quotes'); },
     hataIletisi: 'Teklif istekleri kaydedilemedi.',
   });
   const adaylar = rfqAdaylari();
   const r = form.degerler.talep ? S.requests[form.degerler.talep] : undefined;
-  const oneri = r ? rfqSuggestions(r).map((o) => o.id) : [];
-  const digerleri = Object.values(S.suppliers).filter((s) => !oneri.includes(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const istendi = new Set([...(r?.rfqs ?? []).map((x) => x.supplierId), ...(r?.quotes ?? []).map((q) => q.supplierId)]);
+  const oneri = r ? rfqSuggestions(r).map((o) => o.id).filter((id) => !istendi.has(id)) : [];
+  const digerleri = Object.values(S.suppliers).filter((s) => !oneri.includes(s.id) && !istendi.has(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const secili = new Set(form.degerler.tedarikciler);
   const isaretle = (id: string, acikMi: boolean) => {
     form.degistir({ tedarikciler: acikMi ? [...form.degerler.tedarikciler, id] : form.degerler.tedarikciler.filter((x) => x !== id) });
@@ -48,14 +51,14 @@ export function YeniRfqPenceresi({ acik, kapat }: { acik: boolean; kapat: () => 
   );
   const hata = form.hata('tedarikciler');
   return (
-    <FormPenceresi acik={acik} kapat={kapat} baslik="Yeni RFQ" form={form} kaydetMetni="Teklif istendi olarak kaydet">
+    <FormPenceresi acik={acik} kapat={kapat} baslik={talep ? `Tedarikçi ekle · ${talep.rfqNo ?? talep.no}` : 'Yeni RFQ'} form={form} kaydetMetni="Teklif istendi olarak kaydet">
       <FormIzgara>
-        <FormHucre genislik="yarim">
+        {!talep && <FormHucre genislik="yarim">
           <Secim etiket="Talep" required bosSecenek="Talep seçin" {...form.alan('talep')}
             ipucu={adaylar.length ? 'Teklif istenmemiş taslak talepler.' : 'Teklif istenecek taslak talep yok; talebi Talepler sayfasında açın.'}
             onChange={(e) => { form.degistir({ talep: e.target.value, tedarikciler: [] }); }}
             secenekler={adaylar.map((a) => ({ deger: a.id, baslik: `${a.no} · ${a.title} (${String((a.items ?? []).length)} kalem)` }))} />
-        </FormHucre>
+        </FormHucre>}
         <FormHucre genislik="kisa">
           <Girdi etiket="Son cevap tarihi" type="date" required min={todayStr()} {...form.alan('sonTarih')} />
         </FormHucre>
@@ -65,6 +68,7 @@ export function YeniRfqPenceresi({ acik, kapat }: { acik: boolean; kapat: () => 
           <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
             {oneri.length > 0 && <><h4 className="sa-yrfq-ara">Önerilen</h4><div className="sa-yrfq-liste">{oneri.map((id) => S.suppliers[id]).filter((s): s is Supplier => s !== undefined).map(kutu)}</div></>}
             {digerleri.length > 0 && <>{oneri.length > 0 && <h4 className="sa-yrfq-ara">Diğer tedarikçiler</h4>}<div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
+            {oneri.length + digerleri.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçilerden teklif istendi.</p>}
             {Object.keys(S.suppliers).length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
           </div>
         )}

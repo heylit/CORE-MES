@@ -9,9 +9,10 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, backend, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
-import { setFiyatKilidi } from '../merkez/util.ts';
+import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
 import * as karar from '../merkez/karar-matrisi.ts';
 import { transport } from '../merkez/tasiyici.ts';
+import { belgeEpostasiKur } from '../merkez/belge-epostasi-kopru.ts';
 import * as gorunum from '../merkez/views.ts';
 import { awardTotals, evaluate } from '../merkez/calc.ts';
 import { TeklifToplama } from './TeklifToplama.tsx';
@@ -52,8 +53,9 @@ let eylem: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   yetki.yazar = true;
   eylem = vi.spyOn(ui, 'eylemCalistir').mockImplementation(() => undefined);
+  belgeEpostasiKur(() => undefined);
 });
-afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; karar.taslagiBirak(); });
+afterEach(() => { belgeEpostasiKur(null); cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; karar.taslagiBirak(); });
 
 // Tek ortak tablo (D9 ikinci tur): satır, Ölçüt sütunundaki adla bulunur; dönen hücreler tedarikçi sütunlarıdır.
 const tablo = () => screen.getByRole('table', { name: 'Teklif tablosu' });
@@ -69,35 +71,39 @@ const yenile = () => { cleanup(); ciz(); };
 const onayaGonder = () => within(secimBolumu()).getByRole('button', { name: /onaya gönder/i });
 
 describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
-  it('hiç tedarikçi yok: sırada "Tedarikçi seç", ana düğme Tedarikçi ekle (teklif isteme), tablo yerine boş metin', () => {
+  it('hiç tedarikçi yok: sırada "Tedarikçi seç", ana düğme Tedarikçi ekle penceresini açar, Teklifleri gir yok, tablo yerine boş metin (T11)', async () => {
     kur(talep({ status: 'draft', rfqs: [], quotes: [] }));
     ciz();
     const sirada = within(screen.getByRole('list', { name: 'Teklif toplama aşaması' })).getAllByRole('listitem').find((l) => l.querySelector('[aria-current="step"]') !== null || l.getAttribute('aria-current') === 'step');
     expect(sirada?.textContent).toContain('Tedarikçi seç');
     const tedarikciEkle = screen.getAllByRole('button', { name: 'Tedarikçi ekle' });
     expect(tedarikciEkle).toHaveLength(1);
+    expect(tedarikciEkle[0]!.className).toContain('birincil');
     fireEvent.click(tedarikciEkle[0]!);
-    expect(eylem).toHaveBeenLastCalledWith('rfq');
+    expect(await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-1' })).toBeTruthy();
+    expect(eylem).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Teklifleri gir' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yeni teklif' })).toBeNull();
     expect(screen.getByText(/Henüz tedarikçi eklenmedi/)).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Teklif tablosu' })).toBeNull();
   });
 
-  it('teklif bekleniyor: ana düğme Yeni teklif; tedarikçi satırında e-posta ve Teklif gir; teklifsiz sütunda "Bekleniyor", Seç yok (Test 5)', () => {
+  it('teklif bekleniyor: ana düğme Teklifleri gir; e-posta o firmanın teklif isteme e-postası (T17); firma Teklif gir giriş kipini açar; "Bekleniyor", Seç yok (Test 5)', () => {
     kur(talep());
     ciz();
     expect(screen.getByRole('heading', { name: /RFQ-ORN-1 · ORN talep/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni teklif' }));
-    expect(eylem).toHaveBeenLastCalledWith('new-quote');
-    fireEvent.click(screen.getByRole('button', { name: 'Tedarikçi ekle' }));
-    expect(eylem).toHaveBeenLastCalledWith('rfq');
-    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklif gir' }));
-    expect(eylem).toHaveBeenLastCalledWith('new-quote', { sid: 'f1' });
+    expect(screen.queryByRole('button', { name: 'Yeni teklif' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Teklifleri gir' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Teklifleri gir' }).className).toContain('birincil');
     fireEvent.click(screen.getByRole('button', { name: 'ORN İki teklif isteme e-postası' }));
-    expect(eylem).toHaveBeenLastCalledWith('rfq');
+    expect(eylem).toHaveBeenLastCalledWith('belge-eposta', { sid: 'f2' });
     expect(satiri('Birim fiyat').map((x) => x.textContent)).toEqual(['Bekleniyor', 'Bekleniyor']);
     expect(screen.queryByRole('button', { name: /teklifini seç/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Seçim ve onay' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklif gir' }));
+    expect(eylem).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Teklif girişi' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'ORN-K1: ORN Bir birim fiyat' })).toBeTruthy();
   });
 
   it('süresi geçen tedarikçi "Süresi geçti" yazar; Karşılaştır ve seç düğmesi yok, teklifi olan firmada Düzenle', () => {
@@ -107,10 +113,11 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklifini düzenle' }));
     expect(eylem).toHaveBeenLastCalledWith('edit-quote', { qid: 'q1' });
     expect(satiri('Birim fiyat')[1]!.textContent).toBe('Süresi geçti');
-    fireEvent.click(screen.getByRole('button', { name: 'ORN İki teklif gir' }));
-    expect(eylem).toHaveBeenLastCalledWith('new-quote', { sid: 'f2' });
     expect(within(tablo()).queryByText('En iyi')).toBeNull();
     expect(screen.getByRole('button', { name: 'ORN-K1: ORN Bir teklifini seç' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'ORN İki teklif gir' }));
+    expect(eylem).not.toHaveBeenCalledWith('new-quote', { sid: 'f2' });
+    expect(screen.getByRole('region', { name: 'Teklif girişi' })).toBeTruthy();
   });
 
   it('onayda kilit notu; seçim düğmesi ve Seçim ve onay yok, seçilen hücre "Seçili" rozeti', () => {
@@ -126,7 +133,7 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     kur(talep({ status: 'cancelled' }));
     ciz();
     expect(screen.getByText('Talep iptal edildi; teklifler salt okunur.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Yeni teklif|Tedarikçi ekle|teklif gir|düzenle|e-postası|formu|seç/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Yeni teklif|Tedarikçi ekle|Teklifleri gir|teklif gir|düzenle|e-postası|formu|seç/ })).toBeNull();
     cleanup();
     V.id = 'yok';
     ciz();
@@ -141,7 +148,7 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     expect(tablo().textContent).not.toMatch(/₺|Toplam|Birim fiyat|\b0,00\b/);
     expect(screen.getByText('Teklif verdi')).toBeTruthy();
     expect(screen.getByText(/yetkinizde değil/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Yeni teklif|Tedarikçi ekle|teklif gir|düzenle|e-postası|formu|seç/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Yeni teklif|Tedarikçi ekle|Teklifleri gir|teklif gir|düzenle|e-postası|formu|seç/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Seçim ve onay' })).toBeNull();
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
   });
@@ -310,5 +317,177 @@ describe('TeklifToplama seçim ve onay (4418 D9)', () => {
     const d = screen.getByRole('button', { name: 'ORN-K1: ORN İki teklifini seç' });
     expect((d as HTMLButtonElement).disabled).toBe(true);
     expect(satiri('Seçim')[1]!.textContent).toContain('Teknik şartlara uygun değil');
+  });
+});
+
+// 4442 D2: teklif tablosunun giriş kipi; bütün tedarikçilerin fiyatı ve şartı tablonun içinde, tek "Teklifleri kaydet" (Test plan T5-T15).
+describe('TeklifToplama teklif girişi (4442)', () => {
+  const iki = (ek: Partial<PurchaseRequest> = {}) => talep({
+    items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 3, unit: 'kg' }],
+    ...ek,
+  });
+  let yaz: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.spyOn(backend, 'teklifEkleri').mockResolvedValue([]);
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+  });
+  const cubuk = () => screen.getByRole('region', { name: 'Teklif girişi' });
+  const ac = () => { fireEvent.click(screen.getByRole('button', { name: 'Teklifleri gir' })); };
+  const kutu = (ad: string) => screen.getByRole('textbox', { name: ad }) as HTMLInputElement;
+  const yazKutu = (ad: string, deger: string) => { fireEvent.change(kutu(ad), { target: { value: deger } }); };
+  const kaydet = () => { fireEvent.click(within(cubuk()).getByRole('button', { name: 'Teklifleri kaydet' })); };
+
+  it('T5: iki firmaya fiyat ve şart, tek kayıt; iki teklif, talep Değerlendirme, tablo görüntü kipine döner', () => {
+    kur(iki());
+    S.settings = { ...DEFAULT_SETTINGS, minQuotes: 2 };
+    ciz();
+    ac();
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
+    yazKutu('ORN-K2: ORN Bir birim fiyat', '20');
+    yazKutu('ORN-K1: ORN İki birim fiyat', '12,5');
+    yazKutu('ORN Bir: Vade (gün)', '60');
+    yazKutu('ORN İki: İskonto %', '5');
+    kaydet();
+    expect(yaz).toHaveBeenCalledTimes(1);
+    const r = S.requests.t1!;
+    expect(r.quotes).toHaveLength(2);
+    const q1 = r.quotes!.find((q) => q.supplierId === 'f1')!, q2 = r.quotes!.find((q) => q.supplierId === 'f2')!;
+    expect(q1.prices).toEqual({ k1: 10, k2: 20 });
+    expect(q1.payDays).toBe(60);
+    expect(q2.prices).toEqual({ k1: 12.5 });
+    expect(q2.discountPct).toBe(5);
+    expect(r.status).toBe('eval');
+    expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
+    yenile();
+    expect(satiri('Birim fiyat')[0]!.textContent).toContain('10,00');
+  });
+
+  it('T5: dokunulmadan kaydet "Değişiklik yok", yazım yok ve kip kapanır', () => {
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 })] }));
+    ciz();
+    ac();
+    kaydet();
+    expect(yaz).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
+  });
+
+  it('T6: eksi değer kutuyu işaretler, ileti çubukta firma adıyla, yazım yok, girilenler durur', () => {
+    kur(iki());
+    ciz();
+    ac();
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
+    yazKutu('ORN-K1: ORN İki birim fiyat', '-4');
+    kaydet();
+    expect(yaz).not.toHaveBeenCalled();
+    expect(kutu('ORN-K1: ORN İki birim fiyat').getAttribute('aria-invalid')).toBe('true');
+    expect(kutu('ORN-K1: ORN Bir birim fiyat').getAttribute('aria-invalid')).toBeNull();
+    expect(within(cubuk()).getByText('ORN İki: Değer eksi olamaz.')).toBeTruthy();
+    expect(kutu('ORN-K1: ORN Bir birim fiyat').value).toBe('10');
+    expect(S.requests.t1!.quotes).toHaveLength(0);
+  });
+
+  it('T7: dövizli teklifte kur yoksa kayıt yok, kur kutusu işaretli', () => {
+    kur(iki());
+    S.settings = { ...DEFAULT_SETTINGS, ratesDate: todayStr() };
+    ciz();
+    ac();
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '3');
+    fireEvent.change(screen.getByRole('combobox', { name: 'ORN Bir: Para birimi' }), { target: { value: 'EUR' } });
+    kaydet();
+    expect(yaz).not.toHaveBeenCalled();
+    expect(kutu('ORN Bir: Teklif günü kuru').getAttribute('aria-invalid')).toBe('true');
+    expect(within(cubuk()).getByText(/^ORN Bir: .*kur/i)).toBeTruthy();
+  });
+
+  it('T8: kademeli kalem "N kademe, ayrıntıda" yazar; başka alan değişince kayıtta kademe korunur', () => {
+    const q = { ...teklif('q1', 'f1', { k1: 10 }), tiers: { k1: [{ min: 1, price: 10 }, { min: 10, price: 8 }] } };
+    kur(iki({ status: 'eval', quotes: [q] }));
+    ciz();
+    ac();
+    expect(screen.getByText('2 kademe, ayrıntıda')).toBeTruthy();
+    yazKutu('ORN Bir: Vade (gün)', '30');
+    kaydet();
+    expect(yaz).toHaveBeenCalledTimes(1);
+    const k = S.requests.t1!.quotes!.find((x) => x.id === 'q1')!;
+    expect(k.payDays).toBe(30);
+    expect(k.tiers?.k1).toHaveLength(2);
+  });
+
+  it('T9: Enter aşağıdaki kutuya geçer; en uygun fiyat işaretli; toplam yazılan fiyatla değişir', () => {
+    kur(iki());
+    ciz();
+    ac();
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
+    yazKutu('ORN-K1: ORN İki birim fiyat', '12');
+    const k1 = kutu('ORN-K1: ORN Bir birim fiyat');
+    k1.focus();
+    fireEvent.keyDown(k1, { key: 'Enter' });
+    expect(document.activeElement).toBe(kutu('ORN-K2: ORN Bir birim fiyat'));
+    expect(k1.closest('[data-en-iyi]')).not.toBeNull();
+    expect(kutu('ORN-K1: ORN İki birim fiyat').closest('[data-en-iyi]')).toBeNull();
+    const toplam = () => satiri('Toplam (teklif para biriminde)')[0]!.textContent;
+    expect(toplam()).toContain('20,00');
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '11');
+    expect(toplam()).toContain('22,00');
+  });
+
+  it('T10: değişiklik varken Vazgeç önce uyarır, ikinci basış kaydetmeden kapatır; değişiklik yokken hemen kapatır', () => {
+    kur(iki());
+    ciz();
+    ac();
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
+    ac();
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));
+    expect(within(cubuk()).getByText('Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.')).toBeTruthy();
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Kaydetmeden kapat' }));
+    expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
+    expect(yaz).not.toHaveBeenCalled();
+    expect(S.requests.t1!.quotes).toHaveLength(0);
+  });
+
+  it('T12: onayda ve iptalde giriş ve tedarikçi ekleme yok', () => {
+    kur(iki({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [] } }));
+    ciz();
+    expect(screen.queryByRole('button', { name: /Teklifleri gir|Tedarikçi ekle|teklif gir/ })).toBeNull();
+    cleanup();
+    kur(iki({ status: 'cancelled' }));
+    ciz();
+    expect(screen.queryByRole('button', { name: /Teklifleri gir|Tedarikçi ekle|teklif gir/ })).toBeNull();
+  });
+
+  it('T13: fiyat görmeyen yazar: Teklifleri gir ve firma Teklif gir yok; eski teklif penceresi açılmaz', () => {
+    setFiyatKilidi(true);
+    kur(iki());
+    ciz();
+    expect(screen.queryByRole('button', { name: /Teklifleri gir|teklif gir|teklifini düzenle/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tedarikçi ekle' })).toBeTruthy();
+    expect(eylem).not.toHaveBeenCalled();
+  });
+
+  it('T14: yazamayan (müdür): giriş, ekleme ve e-posta yok; Form var', () => {
+    yetki.yazar = false;
+    S.istekFormu = ISTEK_FORMU;
+    kur(iki());
+    ciz();
+    expect(screen.queryByRole('button', { name: /Teklifleri gir|Tedarikçi ekle|teklif gir|e-postası/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'ORN Bir teklif talep formu' })).toBeTruthy();
+  });
+
+  it('T17: belge e-postası kapalıyken (köprü kurulmamış) E-posta düğmesi yok', () => {
+    belgeEpostasiKur(null);
+    kur(iki());
+    ciz();
+    expect(screen.queryByRole('button', { name: /e-postası/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'ORN Bir teklif gir' })).toBeTruthy();
+  });
+
+  it('T15: kalemsiz talepte giriş kipi açılmaz', () => {
+    kur(talep({ items: [] }));
+    ciz();
+    expect(screen.queryByRole('button', { name: 'Teklifleri gir' })).toBeNull();
   });
 });
