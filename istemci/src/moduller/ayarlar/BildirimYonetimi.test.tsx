@@ -467,6 +467,31 @@ describe('bildirim ve uyarı yönetimi: olaylar (3435-3, 3456)', () => {
     expect(yazilanlar[1]).toEqual({ yol: '/bildirimler/olaylar/stok.birakildi/degistir', govde: { acik: true, surum: null } });
   });
 
+  it('4445: Onaylar süzgeci modülden bağımsız yalnız onay olaylarını gösterir; tek anahtar hepsini sorarak tek yazımda açar', async () => {
+    const { yazilanlar } = matrisSunucusu(undefined, { acik: false });
+    ac();
+    await screen.findByRole('table', { name: 'Bildirim olayları' });
+    expect(screen.queryByRole('group', { name: 'Bütün onay olayları' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Onaylar' }));
+    const tablo = await screen.findByRole('table', { name: 'Bildirim olayları' });
+    await waitFor(() => { expect(within(tablo).queryByText('Makine durdu')).toBeNull(); });
+    expect(within(tablo).getByText('Satın alma talebi onay bekliyor')).toBeTruthy();
+    expect(within(tablo).getByText('Açtığın sipariş onaylandı')).toBeTruthy();
+    expect(within(tablo).queryByText('Malzeme bırakıldı')).toBeNull();
+    const grup = screen.getByRole('group', { name: 'Bütün onay olayları' });
+    fireEvent.click(within(grup).getByRole('checkbox', { name: 'Bütün onay olayları: Açık, 0/2 açık' }));
+    const sor = await screen.findByRole('dialog', { name: 'Onay olayları: açılsın mı?' });
+    expect(yazilanlar).toHaveLength(0);
+    fireEvent.click(within(sor).getByRole('button', { name: '2 satırı aç' }));
+    await waitFor(() => { expect(yazilanlar).toHaveLength(1); });
+    expect(yazilanlar[0]).toEqual({ yol: '/bildirimler/olaylar/toplu', govde: { turler: ['satin-alma.talep-onay-bekliyor', 'siparisler.siparis-onaylandi'], acik: true } });
+  });
+
+  it('4445: yeni modüller adıyla görünür (Planlama, Rota, Formlar)', async () => {
+    const { modulAdi } = await import('../bildirim/disari.ts');
+    expect([modulAdi('plan'), modulAdi('rota'), modulAdi('formlar')]).toEqual(['Planlama', 'Rota', 'Formlar']);
+  });
+
   it('3478: kademe kaynağını açmak, bekleyen işlerin ilk turda çalacağını söyleyip sorar', async () => {
     const { yazilanlar } = matrisSunucusu(undefined, { acik: false, kademe: true });
     ac();

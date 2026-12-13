@@ -82,7 +82,9 @@ describe('e-posta kuralları (3397)', () => {
     assert.deepEqual(varsayilanTetikleyici('satin-alma.talep-onay-bekliyor'), {
       eposta: true, zaman: 'hemen', tekrarGun: null, tekrarEnCok: null, yukseltGun: null, yukseltRolIdleri: [], yukseltKisiIdleri: [], sablonId: null,
     });
-    assert.equal(varsayilanTetikleyici('satin-alma.talep-onaylandi').eposta, false);
+    // 4445: onay sonucu da e-postayla gider; hatırlatma varsayılanda göndermez.
+    assert.equal(varsayilanTetikleyici('satin-alma.talep-onaylandi').eposta, true);
+    assert.equal(varsayilanTetikleyici('satin-alma.hatirlatma-taslak-bekliyor').eposta, false);
   });
 
   test('BIL-46: operatör e-posta almaz; tür kapalıysa kimse almaz; kişi tercihi yoktur (3435-1)', () => {
