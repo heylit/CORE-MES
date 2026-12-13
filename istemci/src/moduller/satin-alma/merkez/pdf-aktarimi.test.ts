@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { PdfEkraniBaglami } from '../pdf-teklif/ekran.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, etiketli, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, digerAyrintilariAc, dugmesi, ekranliBagla, etiketli, girisDugmesi, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 
 // 3404: PDF ekranı burada açılmaz; teklif tablosunun aktarımı ve kayıtta PDF'in teklife eklenmesi ölçülür.
 const acilan: PdfEkraniBaglami[] = [];
@@ -48,8 +48,9 @@ describe('3404: PDF tekliften teklif tablosunun girişine (4442)', () => {
     talebiAc(talep.id);
     await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
     sekme(kok, 'quotes')!.click();
-    await vi.waitFor(() => expect(dugmesi(kok, 'Teklifleri gir')).not.toBeNull());
-    bas(dugmesi(kok, 'Teklifleri gir')!);
+    // 4451: giriş tedarikçinin kendi düğmesiyle açılır; PDF'ten okuma o tedarikçinin sütununa yazar.
+    await vi.waitFor(() => expect(girisDugmesi(kok, 'ORN Kartlı Firma')).not.toBeNull());
+    bas(girisDugmesi(kok, 'ORN Kartlı Firma')!);
     await vi.waitFor(() => expect(dugmesi(kok, "PDF'ten oku")).not.toBeNull());
     bas(dugmesi(kok, "PDF'ten oku")!);
     expect(acilan).toHaveLength(1);
@@ -61,11 +62,13 @@ describe('3404: PDF tekliften teklif tablosunun girişine (4442)', () => {
     const once = istekler.length;
     expect(acilan[0]!.firmalar.map((f) => f.id)).toEqual(['41']);
     await vi.waitFor(() => expect(etiketli(kok, 'ORN kalem 1: ORN Kartlı Firma birim fiyat')!.value).toMatch(/^4,85/));
+    digerAyrintilariAc(kok);
+    await vi.waitFor(() => expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye fiyata dahil')).not.toBeNull());
     expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye fiyata dahil')!.checked).toBe(false);
     expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye bedeli')!.value).toMatch(/^45/);
     expect(etiketli(kok, 'ORN Kartlı Firma: Para birimi')!.value).toBe('EUR');
     expect(istekler.slice(once).filter((y) => !y.startsWith('GET'))).toEqual([]);
-    bas(dugmesi(kok, 'Teklifleri kaydet')!);
+    bas(dugmesi(kok, 'Teklifi kaydet')!);
     await vi.waitFor(() => expect(istekler.some((y) => /^POST .*\/teklifler\/[^/]+\/ek-bagla$/.test(y))).toBe(true));
     const kayitBitti = istekler.findIndex((y) => y.startsWith('BITTI') && y.includes('/satin-alma-talepleri/'));
     const ek = istekler.findIndex((y) => y.includes('ek-bagla'));

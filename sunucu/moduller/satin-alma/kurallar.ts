@@ -1,5 +1,5 @@
 // Satın alma kuralları: saf fonksiyonlar ve sabitler; veritabanı ve saat yok.
-import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -2696,6 +2696,11 @@ const BOS_ISTEK_FORMU: TeklifIstekFormuIcerigi = { baslik: 'TEKLİF TALEP FORMU'
 export function istekFormuIcerigi(ham: unknown): TeklifIstekFormuIcerigi {
   const c = teklifIstekFormuIcerigi.safeParse(ham);
   return c.success ? c.data : BOS_ISTEK_FORMU;
+}
+// 4454 D3: onay formunun bandı; doküman no ve revizyon onay formunun, gizlilik ve alt bilgi uyarısı Sipariş Emri'nin. Boş alan boş kalır.
+export function onayFormuBandi(i: TeklifIstekFormuIcerigi): OnayFormuBandi {
+  const se = i.siparisEmri, of = i.onayFormu;
+  return { dokNo: of?.dokNo ?? '', revTarihi: of?.revTarihi ?? '', revNo: of?.revNo ?? '', gizlilik: se?.gizlilik ?? '', uyari: se?.uyari ?? '' };
 }
 
 // 4217-2 D2: sipariş grubu. Gruplanacak siparişler aynı tedarikçinin, aynı para birimi ve projesindedir (hepsi projesiz de olabilir); hiçbiri

@@ -160,11 +160,15 @@ describe('3181: tek teklif formunda kademeli fiyat (4442)', () => {
     expect(yazilanlar).toHaveLength(0);
   });
 
-  it('formda düğme yazılıdır: Kademe ekle; tablodaki düzenle düğmesi formu açar', async () => {
+  it('formda düğme yazılıdır: Kademe ekle; tablodaki düzenle girişinde "Kademe ve alternatif" formu açar', async () => {
     const { kok } = await ac([kademeliTeklif]);
     const duzenle = () => kok.querySelector<HTMLElement>('[aria-label="Örnek Kartlı Firma teklifini düzenle"]');
     await vi.waitFor(() => expect(duzenle()).not.toBeNull());
     duzenle()!.click();
+    // 4451: Düzenle tablonun girişini açar; kademe tek teklif formundadır, girişin çubuğundan açılır.
+    const kademe = () => [...kok.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === 'Kademe ve alternatif');
+    await vi.waitFor(() => expect(kademe()).toBeDefined());
+    kademe()!.click();
     await vi.waitFor(() => expect(document.querySelector('[data-act="add-tier"]')).not.toBeNull());
     expect(document.querySelector('[data-act="add-tier"]')!.textContent).toBe('Kademe ekle');
   });

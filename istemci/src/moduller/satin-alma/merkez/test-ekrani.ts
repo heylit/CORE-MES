@@ -88,6 +88,13 @@ export function reactYaz(el: HTMLInputElement | HTMLSelectElement, deger: string
 export const etiketli = <T extends HTMLElement = HTMLInputElement>(kok: ParentNode, etiket: string) => kok.querySelector<T>(`[aria-label="${etiket}"]`);
 /** Ad ile düğme (tam metin ya da aria-label). */
 export const dugmesi = (kok: ParentNode, ad: string) => [...kok.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === ad) ?? null;
+/** 4451: teklif tablosunda tedarikçinin giriş düğmesi (teklifi yoksa "teklif gir", varsa "teklifini düzenle"). */
+export const girisDugmesi = (kok: ParentNode, firma: string) => dugmesi(kok, `${firma} teklif gir`) ?? dugmesi(kok, `${firma} teklifini düzenle`);
+/** 4451: kapalı "Diğer ayrıntılar" satırını açar (açıksa dokunmaz; açık/kapalı oturum boyunca kalır). */
+export function digerAyrintilariAc(kok: ParentNode): void {
+  const b = kok.querySelector<HTMLButtonElement>('button.sa-tt-diger');
+  if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+}
 export function bas(el: HTMLElement): void { act(() => { el.click(); }); }
 /** 4438: tek sayfada karar teklif tablosunun seçim kartındadır (gerekçe, Onay formu, Onaya gönder); katlı karar tablosunda çubuk yok. */
 export const secimKarti = (kok: ParentNode) => kok.querySelector<HTMLElement>('[data-tek-teklif-kok] .sa-tt-karar');

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 import { S, V, bump, type Page } from './store.ts';
 import { setOnaylayabilir, setRole, type Role } from './roles.ts';
 import { render } from './views.ts';
-import { approvalFormHTML } from './docs.ts';
+import { onayFormuHTML } from './onay-formu.ts';
 import { simLive } from './sim.ts';
 import { ekranCiz, ekranKaldir } from './test-ekrani.ts';
 
@@ -145,7 +145,7 @@ describe('satın alma ekranları kötü niyetli metni etiket olarak ayrıştırm
   it('onay formu (yazdırma alanına gider)', () => {
     for (const n of [12, 13, 14]) {
       const kok = document.createElement('div');
-      kok.innerHTML = approvalFormHTML(S.requests[ID(n)]!);
+      kok.innerHTML = onayFormuHTML(S.requests[ID(n)]!, { bant: { dokNo: X, revTarihi: X, revNo: X, gizlilik: X, uyari: X }, logo: null });
       expect(enjeksiyon(kok)).toEqual([]);
       expect(kok.textContent).toContain(X);
     }

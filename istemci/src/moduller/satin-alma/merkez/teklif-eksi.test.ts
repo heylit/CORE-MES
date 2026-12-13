@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, etiketli, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, digerAyrintilariAc, dugmesi, girisDugmesi, ekranliBagla, etiketli, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 
 const talep: Talep = {
   id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
@@ -43,8 +43,9 @@ async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () 
   await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
   sekme(kok, 'quotes')!.click();
   // 4442: Teklif adımı ortak teklif tablosudur; teklifler tablonun giriş kipinde tek seferde girilir.
-  await vi.waitFor(() => expect(dugmesi(kok, 'Teklifleri gir')).not.toBeNull());
-  bas(dugmesi(kok, 'Teklifleri gir')!);
+  // 4451: giriş tedarikçinin kendi düğmesiyle açılır.
+  await vi.waitFor(() => expect(girisDugmesi(kok, 'Örnek Kartlı Firma')).not.toBeNull());
+  bas(girisDugmesi(kok, 'Örnek Kartlı Firma')!);
   return { kok, kapat };
 }
 const FIYAT = 'Deneme kalem: Örnek Kartlı Firma birim fiyat';
@@ -55,7 +56,7 @@ describe('teklif tablosu eksi değer (TMI A5)', () => {
     const { kok, kapat } = await ac('degerlendirme');
     await vi.waitFor(() => expect(etiketli(kok, FIYAT)).not.toBeNull());
     reactYaz(etiketli(kok, FIYAT)!, '-5');
-    bas(dugmesi(kok, 'Teklifleri kaydet')!);
+    bas(dugmesi(kok, 'Teklifi kaydet')!);
     await new Promise((bitti) => { setTimeout(bitti, 0); });
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
     const ayni = etiketli(kok, FIYAT)!;
@@ -66,8 +67,10 @@ describe('teklif tablosu eksi değer (TMI A5)', () => {
     const { kok, kapat } = await ac('degerlendirme');
     await vi.waitFor(() => expect(etiketli(kok, FIYAT)).not.toBeNull());
     reactYaz(etiketli(kok, FIYAT)!, '12');
+    digerAyrintilariAc(kok);
+    await vi.waitFor(() => expect(etiketli(kok, 'Örnek Kartlı Firma: İskonto %')).not.toBeNull());
     reactYaz(etiketli(kok, 'Örnek Kartlı Firma: İskonto %')!, '150');
-    bas(dugmesi(kok, 'Teklifleri kaydet')!);
+    bas(dugmesi(kok, 'Teklifi kaydet')!);
     await new Promise((bitti) => { setTimeout(bitti, 0); });
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
     // İleti kaydet çubuğunda firma adıyla yazar (giriş kipinde bildirim balonu kaydet düğmesini örtmesin diye yok).

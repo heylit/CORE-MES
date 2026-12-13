@@ -36,7 +36,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await page.getByText('ST-ORN-0201', { exact: true }).first().click();
     await expect(page.getByRole('list', { name: 'Teklif toplama aşaması' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Teklif tablosu' }).getByRole('columnheader', { name: 'ORN Takım Sanayi' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Teklifleri gir' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ORN Çelik Ticaret teklif gir' })).toBeVisible();
     await tasmaYok(page);
 
     await page.getByRole('button', { name: 'Tekliflere dön' }).click();
@@ -58,9 +58,11 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await tasmaYok(page);
   });
 
-  test('D8 tek teklif formu (Düzenle): formun üstü ortak ızgarada, tarih ve para birimi aynı satırda; taşma yok', async ({ page, ac }) => {
+  test('D8 tek teklif formu (Düzenle, 4451 "Kademe ve alternatif"): formun üstü ortak ızgarada, tarih ve para birimi aynı satırda; taşma yok', async ({ page, ac }) => {
     await teklifleriAc(page, ac, TALEPLER, `/satin-alma/teklifler?talep=${TALEP}`);
+    // 4451: Düzenle tablonun girişini açar; kademe ve alternatif için ayrıntılı form girişin düğmesindedir.
     await page.getByRole('button', { name: 'ORN Takım Sanayi teklifini düzenle' }).click();
+    await page.getByRole('region', { name: 'Teklif girişi' }).getByRole('button', { name: 'Kademe ve alternatif' }).click();
     await expect(page.locator('#qform .tc-fizgara')).toBeVisible();
     const ust = async (id: string) => (await page.locator(`#${id}`).boundingBox())?.y ?? -1;
     const genis = (page.viewportSize()?.width ?? 0) >= 1280;
@@ -98,7 +100,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     expect(yazilan[0]!.govde).toContain('ORN gerekçe');
   });
 
-  test('4442 T22: tablonun giriş kipinde iki firmaya fiyat, tek kaydet tek yazma isteği; tabloda Birim fiyat; giriş kipinde taşma yok', async ({ page, ac }) => {
+  test('4442 T22, 4451: giriş firma başına; her firmanın fiyatı kendi kaydıyla tek yazma isteği; tabloda Birim fiyat; giriş kipinde taşma yok', async ({ page, ac }) => {
     const yazilan: string[] = [];
     let talepler = TALEPLER;
     await page.route('**/api/satin-alma**', async (r) => {
@@ -108,28 +110,62 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
       // Sunucu kaydedilen talebi döner ve sonraki açılış onu taşır: merkez yeniden bağlanınca (oturum sorguları geç
       // gelince) açılışı yeniden ister; sabit açılış kaydı geri alır ve tablo yük altında eski hâline döner.
       const g = JSON.parse(govde) as { surum?: number };
-      const yeni = { ...TALEPLER.find((t) => t.id === TALEP), ...g, surum: (g.surum ?? 1) + 1 };
-      talepler = TALEPLER.map((t) => (t.id === TALEP ? yeni : t));
+      const yeni = { ...talepler.find((t) => t.id === TALEP), ...g, surum: (g.surum ?? 1) + 1 };
+      talepler = talepler.map((t) => (t.id === TALEP ? yeni : t));
       await r.fulfill({ status: 200, json: yeni });
     });
     await teklifleriAc(page, ac, TALEPLER, `/satin-alma/teklifler?talep=${TALEP}`);
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: { ...acilis(TALEPLER), talepler } }));
-    await page.getByRole('button', { name: 'Teklifleri gir' }).click();
     const cubuk = page.getByRole('region', { name: 'Teklif girişi' });
+    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+
+    await page.getByRole('button', { name: 'ORN Çelik Ticaret teklif gir' }).click();
     await expect(cubuk).toBeVisible({ timeout: 15_000 });
+    // Girişte yalnız girilen firmanın sütunu çizilir.
+    await expect(tablo.getByRole('columnheader', { name: 'ORN Rulman Ltd.' })).toHaveCount(0);
     await tasmaYok(page);
     await page.getByRole('textbox', { name: 'ORN-MIL-Ø40: ORN Çelik Ticaret birim fiyat' }).fill('412,5');
     await page.getByRole('textbox', { name: 'ORN-LAMA-20x5: ORN Çelik Ticaret birim fiyat' }).fill('96');
+    await cubuk.getByRole('button', { name: 'Teklifi kaydet' }).click();
+    await expect(cubuk).toHaveCount(0);
+    await expect.poll(() => yazilan.length).toBe(1);
+    expect(yazilan[0]).toContain('412.5');
+
+    await page.getByRole('button', { name: 'ORN Rulman Ltd. teklif gir' }).click();
+    await expect(cubuk).toBeVisible();
     await page.getByRole('textbox', { name: 'ORN-MIL-Ø40: ORN Rulman Ltd. birim fiyat' }).fill('398');
     await page.getByRole('textbox', { name: 'ORN Rulman Ltd.: Vade (gün)' }).fill('45');
     await tasmaYok(page);
-    await cubuk.getByRole('button', { name: 'Teklifleri kaydet' }).click();
+    await cubuk.getByRole('button', { name: 'Teklifi kaydet' }).click();
     await expect(cubuk).toHaveCount(0);
-    await expect.poll(() => yazilan.length).toBeGreaterThan(0);
-    expect(yazilan).toHaveLength(1);
-    expect(yazilan[0]).toContain('412.5');
-    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+    await expect.poll(() => yazilan.length).toBe(2);
+    expect(yazilan[1]).toContain('398');
     await expect(tablo.getByText('412,50').first()).toBeVisible();
+    await tasmaYok(page);
+  });
+
+  test('4451: tedarikçi simgeleri hücrenin içinde; Diğer ayrıntılar açılır; Kalem kalem görünüm; taşma yok', async ({ page, ac }) => {
+    await teklifleriAc(page, ac, TALEPLER, '/satin-alma/teklifler?talep=00000000-0000-4000-8000-000000441802');
+    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+    await expect(tablo).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Tedarikçi ekle' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Teklifleri gir' })).toHaveCount(0);
+    for (const ad of ['teklif isteme e-postası', 'teklifini düzenle', 'proforma ekle', 'kaldır']) {
+      const d = page.getByRole('button', { name: `ORN Çelik Ticaret ${ad}` });
+      await expect(d).toBeVisible();
+      const b = (await d.boundingBox())!;
+      const h = (await d.locator('xpath=ancestor::*[self::td or self::th][1]').boundingBox())!;
+      expect(b.x >= h.x && b.x + b.width <= h.x + h.width + 1).toBe(true);
+    }
+    await tasmaYok(page);
+    const diger = page.getByRole('button', { name: /^Diğer ayrıntılar \(\d+\)$/ });
+    await expect(diger).toHaveAttribute('aria-expanded', 'false');
+    await diger.click();
+    await expect(diger).toHaveAttribute('aria-expanded', 'true');
+    await tasmaYok(page);
+    await page.getByRole('tab', { name: 'Kalem kalem' }).click();
+    await expect(page.getByLabel('Kalem kalem karşılaştırma')).toBeVisible();
+    await expect(page.getByLabel('Kalem kalem karşılaştırma').getByText('ORN-MIL-Ø40').first()).toBeVisible();
     await tasmaYok(page);
   });
 
@@ -177,7 +213,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
     await expect(tablo).toBeVisible({ timeout: 15_000 });
     await expect(tablo.getByRole('columnheader', { name: 'ORN Takım Sanayi' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Teklifleri gir' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ORN Çelik Ticaret teklif gir' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Teklif al' })).toHaveCount(0);
     await expect(page.locator('#bulk')).toHaveCount(0);
     await tasmaYok(page);
@@ -200,7 +236,7 @@ test.describe('4418 Teklifler: fiyat görmeyen ve onaycı', () => {
       await expect(tablo.getByText('Teklif verdi').first()).toBeVisible();
       await expect(tablo.getByText(/₺/)).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Yeni teklif' })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Teklifleri gir' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Teklifleri gir|teklif gir$|teklifini düzenle$/ })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Tedarikçi ekle' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /teklifini seç/ })).toHaveCount(0);
       await tasmaYok(page);
