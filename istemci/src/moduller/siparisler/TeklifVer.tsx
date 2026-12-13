@@ -7,15 +7,15 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
-import { TalepKademeleri, type TalepSonrasi } from './TalepKademeleri.tsx';
+import { TalepKademeleri, type TalepSonucu } from './TalepKademeleri.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TerminFiyat } from './TerminFiyat.tsx';
 import { useOdemeListeleri } from './OdemeSecici.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
-// Kaydedilen talep yeni adrese geçerken gidilecek bölüm ve açık plan denemesi yolun durumunda taşınır (sayfa yenilenmez).
-interface YolDurumu { bolum?: 'fiyat'; planAc?: boolean }
+// Teklifin adresine geçerken gidilecek bölüm yolun durumunda taşınır (sayfa yenilenmez).
+interface YolDurumu { bolum?: 'fiyat' }
 
 const BOLUMLER = [
   { id: 'teklif-musteri', baslik: 'Müşteri ve konu' },
@@ -76,7 +76,6 @@ function Sayfa({ teklif, yol, kapat }: { teklif: TeklifAyrintiCevabi | null; yol
   const [verilen, verilenYaz] = useState<TeklifAyrintiCevabi | null>(null);
   const [formAcik, formAcikYaz] = useState(true);
   const [talepKirli, talepKirliYaz] = useState(false);
-  const [planAc, planAcYaz] = useState(yol.planAc === true);
 
   const talepAcik = yazabilir && (teklif === null || teklif.durum === 'yeni');
   const fiyatVerir = yazabilir && fiyatGorur && (teklif === null || surumVerilir(teklif));
@@ -113,24 +112,29 @@ function Sayfa({ teklif, yol, kapat }: { teklif: TeklifAyrintiCevabi | null; yol
     );
   }
 
-  const kaydedildi = (cevap: TeklifAyrintiCevabi, sonra: TalepSonrasi) => {
-    if (!fiyatVerir) { void gezin(`/siparisler/teklifler/${String(cevap.id)}`); return; }
-    if (teklif === null) {
-      void gezin(`/siparisler/teklifler/${String(cevap.id)}/teklif-ver`, { replace: true, state: { bolum: 'fiyat', planAc: sonra === 'plan' } satisfies YolDurumu });
-      return;
-    }
+  // 4457: yeni teklif tek formda açılır (bütün kalemler fiyatlıysa sürümüyle); kayıttan sonra teklifin sayfasına gidilir.
+  const kaydedildi = ({ teklif: cevap }: TalepSonucu) => {
+    if (teklif === null || !fiyatVerir) { void gezin(`/siparisler/teklifler/${String(cevap.id)}`, { replace: teklif === null }); return; }
     talepKirliYaz(false);
-    planAcYaz(false);
   };
   const durum = teklif === null ? null : TEKLIF_DURUMU[teklif.durum];
-  const fiyatNedeni = !fiyatVerir ? 'Fiyatı fiyat yetkisi olan girip sürümü verir.' : teklif === null ? 'Önce talebi kaydedin: termin ve fiyat kayıtlı talep üstünde denenir.' : null;
+  const fiyatNedeni = !fiyatVerir ? 'Fiyatı fiyat yetkisi olan girip sürümü verir.' : null;
 
-  // 4423: yeni teklif listenin sayfasında açılır; kayıttan sonra teklifin kendi sayfasında fiyata geçilir.
-  if (teklif === null && kapat !== undefined) {
+  // 4423: yeni teklif listenin sayfasında açılır. 4457: tek form; fiyat yetkisi olan kalem fiyatlarını ve koşulları da girer.
+  if (teklif === null) {
+    const yeni = fiyatVerir && odeme.listeler === undefined
+      ? (odeme.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} /> : <DurumKutusu durum="yukleniyor" />)
+      : (
+        <TalepKademeleri key="yeni" teklif={null} fiyatVerir={fiyatVerir} odemeListeleri={odeme.listeler} altindaFiyat={false} kirliYaz={talepKirliYaz} kaydedildi={kaydedildi}
+          {...(kapat === undefined ? {} : { vazgec: kapat })} />
+      );
+    const alt = fiyatVerir ? 'Müşteri, kalemler, fiyat ve koşullar tek formda; bütün kalemler fiyatlıysa teklif ilk sürümüyle açılır.' : 'Müşteri ve kalemler; fiyatı fiyat yetkisi olan girer.';
+    if (kapat !== undefined) return <SayfaIciForm baslik="Yeni teklif" alt={alt} kapat={kapat}>{yeni}</SayfaIciForm>;
     return (
-      <SayfaIciForm baslik="Yeni teklif" alt="Müşteri ve kalemler; kaydedince teklifin sayfasında fiyat ve termin girilir." kapat={kapat}>
-        <TalepKademeleri key="yeni" teklif={null} fiyatVerir={fiyatVerir} altindaFiyat={false} kirliYaz={talepKirliYaz} kaydedildi={kaydedildi} vazgec={kapat} />
-      </SayfaIciForm>
+      <section className="tc-sp">
+        <SayfaBasligi baslik="Yeni teklif" alt={alt} geriYol={teklifYolu} geriMetni="Tekliflere dön" />
+        {yeni}
+      </section>
     );
   }
 
@@ -177,7 +181,7 @@ function Sayfa({ teklif, yol, kapat }: { teklif: TeklifAyrintiCevabi | null; yol
       {fiyatAcik ? (
         odeme.listeler === undefined
           ? (odeme.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} /> : <DurumKutusu durum="yukleniyor" />)
-          : <TerminFiyat key={teklif.surum} teklif={teklif} planAcikIlk={planAc} talepKirli={talepKirli} verildi={verilenYaz} odemeListeleri={odeme.listeler} />
+          : <TerminFiyat key={teklif.surum} teklif={teklif} talepKirli={talepKirli} verildi={verilenYaz} odemeListeleri={odeme.listeler} />
       ) : fiyatNedeni !== null && (
         <section id="teklif-fiyat" className="tc-sp-bolum" aria-label="Fiyat ve termin">
           <Kart baslik="Fiyat ve termin">
