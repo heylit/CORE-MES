@@ -2981,7 +2981,15 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await ortam!.sahip.sorgu(`UPDATE siparisler_teklif_formu_kurum SET icerik = jsonb_set(icerik, '{unvan}', '"ORN- Atölye"') WHERE tek`);
     assert.equal(tamam<Form>(await istek(c.sa, 'GET', yol)).kurum.unvan, 'ORN- Atölye');
     await assert.rejects(ortam!.sahip.tx((db) => db.sorgu("INSERT INTO satin_alma_teklif_istek_formu (tek, icerik) VALUES (false, '{}')")), kisitla('satin_alma_teklif_istek_formu_tek'));
-    tamam(await istek(c.sa, 'POST', `${yol}/kaydet`, { icerik: ilk.icerik, surum: y.surum }));
+    // 4454 D3: onay formunun bandı onaylayana da gelir (şablon gelmez); doküman no onay formunun, gizlilik ve uyarı Sipariş Emri'nin.
+    assert.deepEqual(tamam<AcilisCevabi>(await istek(c.mudur, 'GET', '/satin-alma-acilis')).onayFormuBandi, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '' });
+    const siparisEmri = { dokNo: 'ORN-SE', revTarihi: '01.12.2026', revNo: '02', gizlilik: 'ORN Hizmete özel', uyari: 'ORN uyarı', teslimYeri: '', kdvOrani: '', sartname: '', genelSartlar: [] };
+    const z = tamam<Form>(await istek(c.sa, 'POST', `${yol}/kaydet`, { icerik: { ...y.icerik, siparisEmri, onayFormu: { dokNo: 'ORN-OF', revTarihi: '05.12.2026', revNo: '01' } }, surum: y.surum }));
+    const bant = { dokNo: 'ORN-OF', revTarihi: '05.12.2026', revNo: '01', gizlilik: 'ORN Hizmete özel', uyari: 'ORN uyarı' };
+    const mudur = tamam<AcilisCevabi>(await istek(c.mudur, 'GET', '/satin-alma-acilis'));
+    assert.deepEqual([mudur.onayFormuBandi, mudur.teklifIstekFormu], [bant, undefined]);
+    assert.deepEqual(tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).onayFormuBandi, bant);
+    tamam(await istek(c.sa, 'POST', `${yol}/kaydet`, { icerik: ilk.icerik, surum: z.surum }));
   });
 
   test('SAT-77: kg fiyatını satın alma girer; liste kalite + form başına güncel fiyatı verir, ileri tarihli fiyat güncel sayılmaz; geçmiş silinmez', async () => {

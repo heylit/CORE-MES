@@ -57,7 +57,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_RET_ONEKI, kendiYetkisi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
+import { SIPARIS_RET_ONEKI, kendiYetkisi, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
@@ -345,6 +345,7 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
   const tam = tamGorurMu(k.islemler);
   const { talepler, birlesenler } = await birlesmeyleKur(db, await s.talepSatirlariOku(db, tam ? null : k.id));
   const tedarikciler = tam ? await tedarikcileriKur(db) : [];
+  const form = k.islemler.includes(ISLEM.yaz) || k.islemler.includes(ISLEM.onayla) ? await teklifIstekFormu(db) : null;
   return {
     kullanici: { id: k.id, ad: k.ad, eposta: (await kisiIsEpostalari(db, [k.id])).get(k.id) ?? null },
     talepler: tam ? talepler.map((t) => gorunen(k, t)) : talepler.map((t) => kaynakGorunumu(t, k.id, birlesenler)),
@@ -352,8 +353,9 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
     firmaKartlari: tam ? await firmaKartlari(db, new Set(tedarikciler.map((x) => x.firmaId))) : [],
     katalog: await katalogKur(db),
     ayarlar: ayarGorunumu(k, await ayarlariKur(db)),
-    // teklifi satın almayı yazan ister; formu o basar.
-    ...(k.islemler.includes(ISLEM.yaz) ? { teklifIstekFormu: await teklifIstekFormu(db) } : {}),
+    // teklifi satın almayı yazan ister; formu o basar. Onay formunu onaylayan da basar: ona şablon değil yalnız bant gider (4454 D3).
+    ...(form ? { onayFormuBandi: onayFormuBandi(form.icerik) } : {}),
+    ...(form && k.islemler.includes(ISLEM.yaz) ? { teklifIstekFormu: form } : {}),
   };
 }
 // 3401-1 a: yıllık bütçe ve onay limiti tutarları fiyat görene; görmeyende bütçe boş, limit listesi boş gelir (limitsiz basamak ayırt edilmez).

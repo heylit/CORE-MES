@@ -8,6 +8,7 @@ import { siparisEmriAyari, siparisEmriHTML, type SiparisEmriAyari, type SiparisE
 import { SURE, cagri } from '../talep/ortak.ts';
 import { BelgeKagidi } from '../ekran/BelgePenceresi.tsx';
 import { SartnameEki } from './SartnameEki.tsx';
+import { OnayFormuAyari } from './OnayFormuAyari.tsx';
 import '../merkez/styles.css';
 import './istek-formu-ayari.css';
 
@@ -86,6 +87,7 @@ export function SiparisEmriAyari() {
         </div>
       </Kart>
       <SartnameEki />
+      <OnayFormuAyari />
       </div>
       <div className="sa-ifa-sag">
         {logo.isSuccess && !logo.data.logo && <p className="sa-ifa-not" role="note">Kurum logosu yüklü değil; Sistem Ayarları &gt; Genel'den yükleyin. Yüklenince belgenin sol üstüne basılır.</p>}

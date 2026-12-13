@@ -4,7 +4,7 @@ import type { Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 import { S, bump } from './store.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { talepEkrana } from './tasiyici.ts';
-import { approvalFormHTML } from './docs.ts';
+import { ONAY_FORMU_BASLIGI, onayFormuBantEksik, onayFormuHTML } from './onay-formu.ts';
 import { evaluate } from './calc.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
@@ -32,26 +32,26 @@ const talep = (ek: Partial<Talep> = {}): Talep => ({
   ...ek,
 });
 const div = (h: string) => { const el = document.createElement('div'); el.innerHTML = h; return el; };
+const metin = (e: Element | null | undefined) => e?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+const BANT = { dokNo: 'ORN-OF-01', revTarihi: '05.12.2026', revNo: '02', gizlilik: 'ORN Hizmete özel', uyari: 'ORN kontrolsüz kopya' };
+const form = (r: Parameters<typeof onayFormuHTML>[0], kalan = 0, bant: typeof BANT | null = BANT) => div(onayFormuHTML(r, { bant, logo: null, kalanKalemSayisi: kalan }));
+const kutu = (el: HTMLElement, baslik: string) => [...el.querySelectorAll('.ekf-kutu')].find((k) => k.querySelector('h3')?.textContent === baslik);
 
 afterEach(() => { document.body.innerHTML = ''; });
 
-describe('3590 Satın Alma Onay Formu', () => {
-  it('kalemler tedarikçiye göre gruplanır, ara toplamlı; teklif ve ödeme tek tabloda, seçilen işaretli; gerekçe ağırlık adıyla; tek dipnot', () => {
+describe('3590 Satın Alma Onay Formu (4454 D3: referans form düzeninde)', () => {
+  it('kalemler tedarikçiye göre gruplanır, ara toplamlı; teklif ve ödeme tek tabloda, seçilen işaretli; gerekçe ağırlık adıyla; tek dipnot; üç imza', () => {
     S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
-    const el = div(approvalFormHTML(talepEkrana(talep())));
-    const gruplar = [...el.querySelectorAll('tr.doc-grup')].map((x) => x.textContent?.trim());
-    expect(gruplar).toEqual(['Deneme A', 'Deneme B']);
-    expect([...el.querySelectorAll('tr.doc-ara')].map((x) => x.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      expect.stringContaining('Ara toplam: Deneme A'), expect.stringContaining('Ara toplam: Deneme B'),
-    ]);
-    const basliklar = [...el.querySelectorAll('h3')].map((x) => x.textContent);
-    expect(basliklar).toContain('Değerlendirilen teklifler ve ödeme');
-    expect(basliklar.filter((x) => /ödeme/i.test(x ?? ''))).toHaveLength(1);
-    expect(el.querySelectorAll('tr.doc-sec')).toHaveLength(2);
-    expect(el.querySelector('.doc-box')?.textContent).not.toContain('Kalan');
-    expect(el.textContent).toContain('Değerlendirme ağırlığı:');
-    expect(el.querySelectorAll('.doc-note')).toHaveLength(2); // dipnot ve onay seviyesi
-    expect(el.querySelector('.sigs')?.querySelectorAll('.sig')).toHaveLength(3);
+    const el = form(talepEkrana(talep()));
+    expect([...el.querySelectorAll('tr.ekf-grup')].map(metin)).toEqual(['Deneme A', 'Deneme B']);
+    expect([...el.querySelectorAll('tr.ekf-ara')].map(metin)).toEqual([expect.stringContaining('Ara toplam: Deneme A'), expect.stringContaining('Ara toplam: Deneme B')]);
+    const basliklar = [...el.querySelectorAll('.ekf-kutu > h3')].map((x) => x.textContent);
+    expect(basliklar).toEqual(['Talep', 'Karar', 'Sipariş edilecek kalemler', 'Değerlendirilen teklifler ve ödeme', 'Gerekçe', 'Not', 'Talep eden', 'Hazırlayan', 'Onaylayan']);
+    expect(el.querySelectorAll('table.ekf-of-kars tr.ekf-sec')).toHaveLength(2);
+    expect(el.querySelector('[data-doc-kalan]')).toBeNull();
+    expect(metin(kutu(el, 'Gerekçe'))).toContain('Değerlendirme ağırlığı:');
+    expect(metin(kutu(el, 'Karar'))).toContain('Kalem bazlı, 2 tedarikçi');
+    expect(el.querySelectorAll('.ekf-uc .ekf-imza')).toHaveLength(3);
   });
 
   it('parçalı önizlemede toplam ve net maliyet yalnız karara giren kalemlerden (tam talep önce değerlendirilmiş olsa da)', () => {
@@ -59,22 +59,57 @@ describe('3590 Satın Alma Onay Formu', () => {
     const r = talepEkrana(talep());
     evaluate(r);
     const tekA = { ...r.award!, mode: 'single' as const, quoteId: r.quotes.find((q) => q.supplierName === 'Deneme A' || q.id === QA)!.id, splits: undefined };
-    const el = div(approvalFormHTML({ ...r, items: r.items.filter((it) => it.id === K1), award: tekA }, 2));
-    const ayak = [...el.querySelectorAll('table.doc-t tfoot tr')].map((tr) => tr.textContent?.replace(/\s+/g, ' ').trim() ?? '');
-    // K1: 10 adet x 10 TL = 100 TL; dört kalemin toplamı değil.
+    const el = form({ ...r, items: r.items.filter((it) => it.id === K1), award: tekA }, 2);
+    const ayak = [...el.querySelectorAll('table.ekf-of-kalem tfoot tr')].map(metin);
+    // K1: 10 adet x 10 TL = 100 TL; üç kalemin toplamı değil.
     expect(ayak[0]).toMatch(/Toplam \(KDV hariç\)\s*100,00/);
     expect(ayak[1]).toMatch(/Net bugünkü maliyet.*100,00/);
     expect(el.querySelector('[data-doc-kalan]')?.textContent).toContain('Kalan 2 kalem');
+    expect(el.querySelectorAll('tr.ekf-ara')).toHaveLength(0);
   });
 
   it('parçalı kararda kalan kalem notu: sayı ve talep no, tutar yok', () => {
     S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
     const r = talepEkrana(talep());
-    const once = div(approvalFormHTML(r, 2)).querySelector('[data-doc-kalan]')?.textContent ?? '';
+    const once = form(r, 2).querySelector('[data-doc-kalan]')?.textContent ?? '';
     expect(once).toContain('Kalan 2 kalem');
     expect(once).not.toMatch(/₺|TL|\d+,\d{2}/);
     r.ayrilma = { ayrildigi: null, ayrilanlar: [{ id: '00000000-0000-4000-8000-000000000201', no: 'ST-2026-002', kalemSayisi: 2 }] };
-    const sonra = div(approvalFormHTML(r)).querySelector('[data-doc-kalan]')?.textContent ?? '';
-    expect(sonra).toBe('Kalan 2 kalem ST-2026-002 talebinde, ayrı onaya gelir.');
+    expect(form(r).querySelector('[data-doc-kalan]')?.textContent).toBe('Kalan 2 kalem ST-2026-002 talebinde, ayrı onaya gelir.');
+  });
+
+  it('T14 bant (başlık, doküman no, revizyon, gizlilik), künye (talep no, teklif talep no, karar tarihi), alt bilgi uyarısı ayardan', () => {
+    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+    const el = form(talepEkrana(talep({ rfqNo: 'RFQ-2026-007' } as Partial<Talep>)));
+    const bant = metin(el.querySelector('.ekf-bant'));
+    expect(bant).toContain(ONAY_FORMU_BASLIGI);
+    for (const d of ['ORN-OF-01', '05.12.2026', '02', 'ORN Hizmete özel']) expect(bant).toContain(d);
+    const kunye = metin(el.querySelector('.ekf-kunye'));
+    expect(kunye).toContain('ST-2026-001');
+    expect(kunye).toContain('RFQ-2026-007');
+    expect(kunye).toContain('12.10.2026');
+    expect(metin(el.querySelector('.ekf-alt'))).toContain('ORN kontrolsüz kopya');
+    expect(metin(kutu(el, 'Hazırlayan'))).toContain('Satın Alma');
+    expect(metin(kutu(el, 'Onaylayan'))).toContain('Bekleniyor');
+  });
+
+  it('T14 ayar boşken bant hücreleri boş kalır, değer uydurulmaz; boşluk ekranda not ister', () => {
+    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+    const el = form(talepEkrana(talep()), 0, null);
+    expect([...el.querySelectorAll('.ekf-bant td.ekf-dg')].map((td) => td.textContent?.trim())).toEqual(['', '', '', '']);
+    expect(el.querySelector('.ekf-bant td.ekf-giz2')?.textContent?.trim()).toBe('');
+    expect(metin(el.querySelector('.ekf-kunye'))).not.toContain('undefined');
+    expect([onayFormuBantEksik(null), onayFormuBantEksik({ ...BANT, dokNo: '' }), onayFormuBantEksik({ ...BANT, revNo: '' }), onayFormuBantEksik(BANT)]).toEqual([true, true, true, false]);
+  });
+
+  it('T14 onaylanmış kararda Onaylayan kutusunda ad, tarih ve saat; onay geçmişi Not kutusunda', () => {
+    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+    const r = talepEkrana(talep({ onaylar: [{ id: '00000000-0000-4000-8000-000000000301', zaman: '2026-10-13T07:05:00.000Z', kisiId: 9, kisiAdi: 'Deneme Müdür', sonuc: 'onay', dortGozsuz: false, notlar: 'uygun' }] }));
+    const el = form(r);
+    const on = metin(kutu(el, 'Onaylayan'));
+    expect(on).toContain('Deneme Müdür');
+    expect(on).toContain('13.10.2026');
+    expect(on).toContain('10:05');
+    expect(metin(kutu(el, 'Not'))).toMatch(/Onaylandı, Deneme Müdür \(uygun\)/);
   });
 });

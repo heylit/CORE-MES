@@ -26,7 +26,8 @@ import { oneriPenceresiHTML } from "./onay-onerisi.ts";
 import { kararOnayiKaydi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
-import { approvalFormHTML, printDoc, siparisMetniGovdesi } from "./docs.ts";
+import { printDoc, siparisMetniGovdesi } from "./docs.ts";
+import { onayFormuBantEksik, onayFormuHTML } from "./onay-formu.ts";
 import { VARSAYILAN_ALTERNATIF_YAZIMI, antetBosMu, istekFormuHTML, kagidiOlcekle, type AlternatifYazimi } from "./istek-formu.ts";
 import { onaylayabilir, setRole, type Role } from "./roles.ts";
 import { firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslagiOku, taslak } from "./siparis-satirlari.ts";
@@ -1466,9 +1467,13 @@ const ACTIONS: Record<string, Action> = {
     // 3590: karar çubuğundaki taslağın önizlemesi yalnız seçilen kalemlerle gelir (karar-matrisi.ts).
     const r = ONIZLEME.talep ?? gercek;
     if (!r || !r.award) { toast("Onay formu için önce karar verin."); return; }
+    // 4454 D3: logo bir kez okunur (Teklif formundaki gibi); okunamazsa logosuz basılır.
+    if (KURUM_LOGOSU === undefined) { void kurumLogosu().then(() => { ACTIONS["approval-form"]?.(_el, gercek); }); return; }
+    const bantNotu = onayFormuBantEksik(S.onayFormuBandi) ? '<p class="sa-istek-uyari" role="note">Onay formunun doküman no ve revizyonu Sistem Ayarları &gt; Formlar &gt; Sipariş emri formu\'nda girilir; boşken bant hücreleri boş basılır.</p>' : "";
     openModal(`<div class="mh"><h2>Onay formu</h2><span class="spacer"></span><span class="muted small">${esc(r.no)}</span></div>
-      <div class="mb"><div class="doc-wrap">${approvalFormHTML(r, ONIZLEME.talep?.kalanKalemSayisi ?? 0)}</div></div>
+      <div class="mb">${bantNotu}<div class="doc-wrap" id="of-kagit" aria-label="Onay formunun ön izlemesi">${onayFormuHTML(r, { bant: S.onayFormuBandi ?? null, logo: KURUM_LOGOSU ?? null, kalanKalemSayisi: ONIZLEME.talep?.kalanKalemSayisi ?? 0 })}</div></div>
       <div class="mf"><button class="btn primary" data-act="doc-print">Yazdır / PDF olarak kaydet</button><button class="btn" data-act="copy-summary">Metin olarak kopyala</button><span class="spacer"></span><button class="btn ghost" data-act="close">Kapat</button></div>`, "wide");
+    kagidiOlcekle($("#of-kagit"));
   },
   "doc-print": () => { const d = $("#modal-root .doc"); if (d) printDoc(d.outerHTML); },
   "po-text": (el, r) => {

@@ -5,7 +5,7 @@ import { S, bump } from './store.ts';
 import { evaluate, requiredApprover } from './calc.ts';
 import { kararAyrintisiHTML, kurFarkiMetni, odemeAyrintisi, onaylayanOzeti } from './karar-ayrintisi.ts';
 import { money } from './util.ts';
-import { approvalFormHTML } from './docs.ts';
+import { onayFormuHTML } from './onay-formu.ts';
 import { guncelKurFarki } from './calc.ts';
 
 const q = (id: string, o: Partial<Quote> = {}): Quote => ({
@@ -95,7 +95,7 @@ describe('karar ve onayda ödeme, kur ve faiz', () => {
   it('onay formu kilitli kurda "onaya gönderimde sabitlenen kurla" yazar, güncel kur demez', () => {
     ayar();
     const r = talep({ title: 'ORN- talep', quotes: [q('e', { currency: 'EUR' })], award: { mode: 'single', quoteId: 'e', reason: 'ORN-', by: '', decidedAt: '2026-11-10', fx: { EUR: 39 }, kurKilidi: '2026-11-10T08:00:00Z' } });
-    const h = approvalFormHTML(r);
+    const h = onayFormuHTML(r, { bant: null, logo: null });
     expect(h).toContain('onaya gönderimde sabitlenen kurla');
     expect(h).not.toContain('güncel kurla');
     expect(h).toContain('(onaya gönderimde sabit)');

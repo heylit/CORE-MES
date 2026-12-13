@@ -5,7 +5,7 @@
  *   - transport.artifact.ts: claude.ai önizlemesinin kendi veritabanı (önizleme derlemesinde bu dosya seçilir)
  */
 import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, RequestStatus, Settings, Supplier } from "./tipler.ts";
-import type { KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
 import type { OdemePlaniSatiri, SiparisGrubu, SiparisTakibiCevabi, SiparisDegistirGovdesi, SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { DEFAULT_SETTINGS } from "./constants.ts";
@@ -20,6 +20,8 @@ export interface State {
   settings: Settings | null;
   // teklif isteme formunun şablonu ve anteti; yalnız satın almayı yazana gelir.
   istekFormu?: TeklifIstekFormuCevabi | null;
+  // 4454 D3: onay formunun bandı; satın almayı yazana ve onaylayana gelir.
+  onayFormuBandi?: OnayFormuBandi | null;
   users: Record<string, AppUser>;
   me: AppUser | null;
   ready: boolean;
