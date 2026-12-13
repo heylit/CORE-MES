@@ -60,21 +60,21 @@ describe('stok (gerçek PostgreSQL): sayım farkı onay bildirimi (4445)', () =>
       [`orn-sb-${kartSira}`, kartSira, JSON.stringify({ id: `orn-sb-${kartSira}`, com: { ad: `Deneme sarf ${kartSira}` } }), kim('yonetici')]))!.no;
   }
   // Mal kabul edilir ve eşiği aşan farkla sayılır: fark onaya gider. Dönen fark kimliği ve sürümüdür.
-  async function onayaGiden(): Promise<{ id: number; surum: number }> {
+  async function onayaGiden(sayan = 'sayici'): Promise<{ id: number; surum: number }> {
     const k = await kart();
     await tamam(istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: k, miktar: '12' }] }));
     const p = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_parti WHERE malzeme_id = $1', [k]))!.id;
     const konumId = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
-    const s = await tamam(istek<{ onayaGiden: number }>('sayici', 'POST', '/stok/sayim', { konumId, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '5' }] }));
+    const s = await tamam(istek<{ onayaGiden: number }>(sayan, 'POST', '/stok/sayim', { konumId, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '5' }] }));
     assert.equal(s.onayaGiden, 1);
     const f = (await tamam(istek<SayimFarklariCevabi>('mudur', 'GET', '/stok/sayim-farklari'))).farklar.find((x) => x.malzemeId === k && x.durum === 'bekliyor')!;
     return { id: f.id, surum: f.surum };
   }
 
   type Satir = { kisiId: number; baslik: string; metin: string | null; yapildi: boolean };
-  const bildirimler = (tur: string) => o().sahip.sorgu<Satir>(
+  const bildirimler = (tur: string, sayan = 'sayici') => o().sahip.sorgu<Satir>(
     `SELECT kisi_id AS "kisiId", baslik, metin, yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi
-      WHERE tur = $1 AND tekil_anahtar LIKE $1 || ':sayan-' || $2 || '%' ORDER BY kisi_id, id`, [tur, String(kim('sayici'))]);
+      WHERE tur = $1 AND tekil_anahtar LIKE $1 || ':sayan-' || $2 || '%' ORDER BY kisi_id, id`, [tur, String(kim(sayan))]);
   const kuyruk = (tur: string) => o().sahip.sorgu<{ kisiId: number; baslik: string }>(
     'SELECT kisi_id AS "kisiId", baslik FROM bildirim_eposta_kuyrugu WHERE tur = $1 ORDER BY id', [tur]);
   const sifirla = async () => {
@@ -121,6 +121,14 @@ describe('stok (gerçek PostgreSQL): sayım farkı onay bildirimi (4445)', () =>
     assert.deepEqual(sonuc.map((x) => [x.kisiId, x.metin]), [[kim('sayici'), '1 fark'], [kim('sayici'), '2 fark']], 'toplu onay sayana tek bildirim');
     assert.equal((await kuyruk(ONAYLANDI)).filter((x) => x.kisiId === kim('sayici')).length, 2, 'tek onay ve toplu onay: iki e-posta, toplu için tek');
     assert.equal((await kuyruk(ONAYLANDI)).some((x) => x.kisiId === kim('mudur')), false, 'onaylayan almaz');
+  });
+
+  test('T6: onaylayabilen sayan (müdür) kendi farkı için görev almaz; öteki onaylayan alır', async () => {
+    await sifirla();
+    await onayaGiden('mudur');
+    const alanlar = (await bildirimler(BEKLIYOR, 'mudur')).map((g) => g.kisiId);
+    assert.ok(alanlar.includes(kim('yonetici')), 'öteki onaylayan alır');
+    assert.equal(alanlar.includes(kim('mudur')), false, 'sayan, onaylayabilse de almaz');
   });
 
   test('T8: red sonucu sayana gider, neden girmez; onaylayamayan karar veremez', async () => {
