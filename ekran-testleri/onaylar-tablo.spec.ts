@@ -68,6 +68,13 @@ test.describe('4436 Onaylar tek tablo', () => {
       const x = async (tr: typeof ust, sutun: string) => (await tr.locator(`td[data-sutun="${sutun}"]`).boundingBox())?.x;
       await page.locator('.tc-tablo-kap').evaluate((k) => { k.scrollLeft = 300; });
       for (const sutun of ['no', 'ozet']) expect(await x(kalem, sutun)).toBe(await x(ust, sutun));
+    } else {
+      // 360 kart: kalem kartı üst kartın altında; yalnız dolu alanlar (ad, miktar) görünür, boş onay alanlarının etiketi yok.
+      for (const sutun of ['durum', 'islem', 'tur', 'tutar', 'karar-veren']) await expect(kalem.locator(`td[data-sutun="${sutun}"]`)).toBeHidden();
+      for (const sutun of ['no', 'ozet']) await expect(kalem.locator(`td[data-sutun="${sutun}"]`)).toBeVisible();
+      const [u, k] = [await ust.boundingBox(), await kalem.boundingBox()];
+      expect((k?.y ?? 0) + 1).toBeGreaterThanOrEqual((u?.y ?? 0) + (u?.height ?? 0));
+      expect(k?.x ?? 0).toBeGreaterThan(u?.x ?? 0);
     }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
