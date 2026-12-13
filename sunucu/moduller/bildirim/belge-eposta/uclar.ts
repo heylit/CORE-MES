@@ -1,8 +1,11 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  belgeSablonlariCevabi, postaDenemeCevabi, postaHesabiParametresi, postaHesabimCevabi, postaHesaplariCevabi, postaParolasiGovdesi,
+  belgeSablonlariCevabi, belgeSablonuDegistirGovdesi, belgeSablonuEkGovdesi, belgeSablonuEkParametresi, belgeSablonuParametresi, postaDenemeCevabi,
+  postaHesabiParametresi, postaHesabimCevabi, postaHesaplariCevabi, postaParolasiGovdesi,
 } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
-import { belgeSablonlari, hesapDenemesi, hesapKaydet, hesapSilKomutu, postaHesabim, postaHesaplari } from './servis.ts';
+import {
+  belgeSablonlari, belgeSablonuEkiEkle, belgeSablonuEkiSil, belgeSablonuYaz, hesapDenemesi, hesapKaydet, hesapSilKomutu, postaHesabim, postaHesaplari,
+} from './servis.ts';
 
 // Belge e-postası (4425): kişinin kendi hesabı satın almada yazan kişiye (belgeyi gönderen odur, md 8; yeni 'oturum' ucu açılmaz),
 // kayıt her zaman oturum kişisinindir; hesap listesi ve belge şablonları e-posta kanalını yöneten işlemle. Parola gövdesi denetim
@@ -30,4 +33,18 @@ export const belgeEpostaUclari = [
     isle: async ({ db, parametre }) => { await hesapSilKomutu(db, parametre.kisiId); return postaHesaplari(db); },
   }),
   uc({ yontem: 'GET', yol: '/bildirimler/eposta/belge-sablonlari', yetki: 'bildirim.eposta-yonet', cevap: belgeSablonlariCevabi, isle: ({ db }) => belgeSablonlari(db) }),
+  uc({
+    yontem: 'POST', yol: '/bildirimler/eposta/belge-sablonlari/:tur/degistir', yetki: 'bildirim.eposta-yonet', parametre: belgeSablonuParametresi,
+    govde: belgeSablonuDegistirGovdesi, cevap: belgeSablonlariCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeSablonuYaz(db, kullanici, parametre.tur, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/bildirimler/eposta/belge-sablonlari/:tur/ekler/ekle', yetki: 'bildirim.eposta-yonet', parametre: belgeSablonuParametresi,
+    govde: belgeSablonuEkGovdesi, cevap: belgeSablonlariCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeSablonuEkiEkle(db, kullanici, parametre.tur, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/bildirimler/eposta/belge-sablonlari/:tur/ekler/:ozet/sil', yetki: 'bildirim.eposta-yonet', parametre: belgeSablonuEkParametresi,
+    cevap: belgeSablonlariCevabi, isle: ({ db, parametre }) => belgeSablonuEkiSil(db, parametre.tur, parametre.ozet),
+  }),
 ];

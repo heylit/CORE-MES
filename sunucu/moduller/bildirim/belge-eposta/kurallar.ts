@@ -79,3 +79,16 @@ export const belgeDenemeAraligiDk = (deneme: number): number => (deneme <= 1 ? 2
 
 // BEP-05: eklerin toplamı 20 MB'a eşit olabilir, aşamaz.
 export const ekToplamiAsarMi = (boyutlar: readonly number[], sinir: number): boolean => boyutlar.reduce((t, b) => t + b, 0) > sinir;
+
+// --- Şablon kuralları (E4) -------------------------------------------------------------------------------------------------
+
+// BEP-09: şablonun varsayılan CC'si yalnız şirket alan adlarındadır (firma adresi gönderimde eklenir); sabit ekler en çok 5 dosya,
+// toplam 10 MB (belge PDF'i ve talep dosyaları için 20 MB'ın yarısı kalır); tür yalnız PDF, resim ve Office.
+export const SABLON_EK_EN_COK = 5;
+export const SABLON_EK_TOPLAM_EN_COK = 10 * 1024 * 1024;
+export const SABLON_EK_TURLERI = ['pdf', 'png', 'jpeg', 'docx', 'xlsx', 'pptx'] as const;
+export function sablonCcKurali(cc: readonly string[], alanAdlari: readonly string[]): string | null {
+  if (cc.length === 0) return null;
+  if (alanAdlari.length === 0) return 'Şirket alan adları ortam ayarında tanımlı değil; varsayılan CC yazılamaz.';
+  return cc.every((a) => alanAdlari.includes(a.slice(a.lastIndexOf('@') + 1))) ? null : 'Varsayılan CC yalnız şirket adresleri olabilir.';
+}

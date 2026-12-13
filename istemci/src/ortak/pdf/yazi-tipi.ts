@@ -1,6 +1,6 @@
-import kalinAdresi from './yazi-tipleri/LiberationSans-Bold.ttf?url';
-import normalAdresi from './yazi-tipleri/LiberationSans-Regular.ttf?url';
-import type { YaziTipleri } from './belge-pdf.ts';
+import kalinAdresi from '#paylasilan/pdf/yazi-tipleri/LiberationSans-Bold.ttf?url';
+import normalAdresi from '#paylasilan/pdf/yazi-tipleri/LiberationSans-Regular.ttf?url';
+import type { YaziTipleri } from '#paylasilan/pdf/belge-pdf.ts';
 
 // Yazı tipleri uygulamayla gelen dosyalardır (dış adres yok); ilk PDF'te bir kez indirilir.
 let bekleyen: Promise<YaziTipleri> | null = null;

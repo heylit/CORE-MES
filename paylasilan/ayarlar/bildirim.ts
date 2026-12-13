@@ -16,8 +16,8 @@ export const BILDIRIM_AYARLARI = {
     modul: 'bildirim',
     tur: 'boolean',
     varsayilan: false,
-    baslik: 'Belge e-postası',
-    aciklama: 'Açıkken satın alma belgeleri (Teklif Talep Formu, Sipariş Emri) gönderen kişinin kendi posta hesabıyla, yalnız firma kartında kayıtlı adrese sistemden gider. Hesap şifreleme anahtarı (TMIV2_POSTA_HESAP_ANAHTARI) ortamda yoksa açık olsa da gönderilmez. Bildirim e-postaları bundan etkilenmez.',
+    baslik: 'Satın alma belgeleri sistemden e-postayla gönderilsin',
+    aciklama: 'Teklif Talep Formu ve Sipariş Emri, gönderen kişinin kendi posta hesabıyla, yalnız firma kartında kayıtlı adrese gider. Hesap şifreleme anahtarı sunucu ortamında yoksa açık olsa da gönderilmez. Bildirim e-postaları bundan etkilenmez.',
   },
   'bildirim.eposta-kipi': {
     modul: 'bildirim',

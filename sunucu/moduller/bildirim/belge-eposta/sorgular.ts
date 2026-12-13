@@ -141,3 +141,19 @@ export function belgeGonderimleri(db: Db, belgeTuru: string, belgeKaydi: string)
        FROM bildirim_belge_gonderimi WHERE belge_turu = $1 AND belge_kaydi = $2 ORDER BY id DESC`, [belgeTuru, belgeKaydi],
   );
 }
+
+// --- Şablon yazımı (E4) ----------------------------------------------------------------------------------------------------
+
+// Sürüm koşullu yazım: satır yokken yalnız sürümsüz ilk yazım, satır varken yalnız güncel sürümle. Yazılamadıysa false.
+export async function sablonYaz(
+  db: Db, tur: string, g: { konu: string; metin: string; cc: readonly string[] }, surum: number | null, kisiId: number,
+): Promise<boolean> {
+  const r = surum === null
+    ? await db.sorgu(
+      `INSERT INTO bildirim_belge_sablonu (belge_turu, konu, metin, cc, degistiren_kisi_id) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (belge_turu) DO NOTHING RETURNING belge_turu`, [tur, g.konu, g.metin, [...g.cc], kisiId])
+    : await db.sorgu(
+      `UPDATE bildirim_belge_sablonu SET konu = $2, metin = $3, cc = $4, degistiren_kisi_id = $5, degistirildi = now(), surum = surum + 1
+        WHERE belge_turu = $1 AND surum = $6 RETURNING belge_turu`, [tur, g.konu, g.metin, [...g.cc], kisiId, surum]);
+  return r.length > 0;
+}
