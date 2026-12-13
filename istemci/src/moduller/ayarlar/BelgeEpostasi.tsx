@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BELGE_TURU_ADLARI, BELGE_YER_TUTUCULARI } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
+import { type ReactNode, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BELGE_PAROLA_EN_UZUN, BELGE_TURU_ADLARI, BELGE_YER_TUTUCULARI } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeSablonlariCevabi, PostaHesapSatiri, PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import './eposta.css';
@@ -31,8 +31,18 @@ export function BelgeEpostasi({ ayarlar }: { ayarlar: (ek: AyarListesiEki) => Re
   );
 }
 
+// Yönetici kişi adına parola girer ya da hesabı siler; parola hiçbir zaman gösterilmez ve yönetici o hesapla gönderemez.
 function Hesaplar() {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
   const liste = useQuery({ queryKey: BELGE_ANAHTARI.hesaplar, queryFn: () => api.get<PostaHesaplariCevabi>('/bildirimler/eposta/hesaplar') });
+  const [parolaKisi, parolaKisiYaz] = useState<PostaHesapSatiri | null>(null);
+  const [silinecek, silinecekYaz] = useState<PostaHesapSatiri | null>(null);
+  const sil = useMutation({
+    mutationFn: (h: PostaHesapSatiri) => api.post<PostaHesaplariCevabi>(`/bildirimler/eposta/hesaplar/${String(h.kisiId)}/sil`, {}),
+    onSuccess: (c, h) => { istemci.setQueryData(BELGE_ANAHTARI.hesaplar, c); silinecekYaz(null); bildir('tamam', `${h.ad} hesabı silindi.`); },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Hesap silinemedi.')); },
+  });
   const sutunlar: Sutun<PostaHesapSatiri>[] = [
     { anahtar: 'kisi', baslik: 'Kişi', hucre: (h) => <b>{h.ad}</b> },
     { anahtar: 'adres', baslik: 'Adres', kartta: true, hucre: (h) => (h.adres === null ? 'İK\'da iş e-postası yok' : <Adres a={h.adres} />), csv: (h) => h.adres ?? '' },
@@ -46,6 +56,15 @@ function Hesaplar() {
       ),
     },
     { anahtar: 'son', baslik: 'Son gönderim', kartta: true, hucre: (h) => (h.sonGonderim === null ? '–' : zaman(h.sonGonderim)), csv: (h) => h.sonGonderim ?? '' },
+    {
+      anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false,
+      hucre: (h) => h.adres !== null && (
+        <span className="tc-eposta-eylemler">
+          <Dugme simge="lock" onClick={() => { parolaKisiYaz(h); }}>{h.kayitli ? 'Parolayı değiştir' : 'Parola gir'}</Dugme>
+          {h.kayitli && <Dugme simge="trash" aria-label={`${h.ad} hesabını sil`} onClick={() => { silinecekYaz(h); }} />}
+        </span>
+      ),
+    },
   ];
   return (
     <Kart baslik="Hesaplar">
@@ -54,10 +73,43 @@ function Hesaplar() {
       {liste.data && (
         <>
           {!liste.data.ozellik.acik && <p className="tc-ayar-aciklama">{liste.data.ozellik.neden}</p>}
-          <Tablo etiket="E-posta hesapları" sutunlar={sutunlar} satirlar={liste.data.hesaplar} satirAnahtari={(h) => String(h.kisiId)} bosMesaj="Girişli kişi yok." />
+          <Tablo etiket="E-posta hesapları" sutunlar={sutunlar} satirlar={liste.data.hesaplar} satirAnahtari={(h) => String(h.kisiId)} bosMesaj="Satın almada yazan kişi yok." />
         </>
       )}
+      {parolaKisi && <ParolaPenceresi kisi={parolaKisi} kapat={() => { parolaKisiYaz(null); }} />}
+      {silinecek && (
+        <OnayPenceresi acik baslik="E-posta hesabı silinsin mi?" tehlikeli onayMetni="Sil" yukleniyor={sil.isPending}
+          onayla={() => { sil.mutate(silinecek); }} vazgec={() => { silinecekYaz(null); }}>
+          <p>{`${silinecek.ad} kişisinin kayıtlı parolası silinir; kişi belge e-postası göndermek için parolayı yeniden girer.`}</p>
+        </OnayPenceresi>
+      )}
     </Kart>
+  );
+}
+
+function ParolaPenceresi({ kisi, kapat }: { kisi: PostaHesapSatiri; kapat: () => void }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [parola, parolaYaz] = useState('');
+  const kaydet = useMutation({
+    mutationFn: () => api.post<PostaHesaplariCevabi>(`/bildirimler/eposta/hesaplar/${String(kisi.kisiId)}/parola`, { parola }),
+    onSuccess: (c) => { istemci.setQueryData(BELGE_ANAHTARI.hesaplar, c); bildir('tamam', `${kisi.ad} için parola şifreli kaydedildi.`); kapat(); },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Parola kaydedilemedi.')); },
+  });
+  const formKimligi = `belge-parola-${String(kisi.kisiId)}`;
+  return (
+    <Pencere acik kapat={kapat} baslik={`${kisi.ad}: e-posta parolası`} alt={(
+      <>
+        <Dugme onClick={kapat} disabled={kaydet.isPending}>Vazgeç</Dugme>
+        <Dugme tur="birincil" simge="lock" type="submit" form={formKimligi} disabled={parola === ''} yukleniyor={kaydet.isPending}>Kaydet</Dugme>
+      </>
+    )}>
+      <form id={formKimligi} onSubmit={(e) => { e.preventDefault(); if (parola !== '') kaydet.mutate(); }}>
+        <Girdi etiket="E-posta parolası" type="password" autoComplete="new-password" value={parola} maxLength={BELGE_PAROLA_EN_UZUN}
+          onChange={(e) => { parolaYaz(e.target.value); }}
+          ipucu={kisi.adres === null ? undefined : `Kullanıcı adı ${kisi.adres}. Şifreli saklanır, bir daha gösterilmez; siz de göremezsiniz.`} />
+      </form>
+    </Pencere>
   );
 }
 

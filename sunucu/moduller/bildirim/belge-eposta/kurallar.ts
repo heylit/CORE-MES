@@ -29,3 +29,53 @@ export function ozellikDurumu(g: { ayarAcik: boolean; anahtar: 'tamam' | 'yok' |
   if (!g.ayarAcik) return { acik: false, neden: 'Belge e-postası kapalı (Bildirim ayarları > E-posta > Belge e-postası).' };
   return { acik: true, neden: null };
 }
+
+// BEP-03: e-posta hesabı yalnız satın almada yazan kişiye açılır (belgeyi gönderen odur, 4425 md 8); başkasının parolası tutulmaz.
+export const HESAP_ISLEMI = 'satin-alma.yaz';
+export const hesapAcabilirMi = (islemler: readonly string[]): boolean => islemler.includes(HESAP_ISLEMI);
+
+// --- Gönderim kuralları (E3) ---------------------------------------------------------------------------------------------
+
+// BEP-05: ekin türü içerikten (sihirli bayt) belirlenir; uzantı içerikle aynı aileden olmalıdır. Yalnız PDF, resim (PNG, JPEG),
+// Office ve zip. Bilinmeyen ya da uyuşmayan ek null döner (reddedilir).
+const ZIP_TURLERI: Readonly<Record<string, string>> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  zip: 'application/zip',
+};
+const OLE_TURLERI: Readonly<Record<string, string>> = { doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint' };
+const basliyorMu = (b: Uint8Array, imza: readonly number[]): boolean => b.length >= imza.length && imza.every((x, i) => b[i] === x);
+
+export function ekTuruBul(ad: string, icerik: Uint8Array): string | null {
+  const uzanti = /\.([a-z0-9]{1,5})$/i.exec(ad.trim())?.[1]?.toLowerCase() ?? '';
+  if (basliyorMu(icerik, [0x25, 0x50, 0x44, 0x46, 0x2d])) return uzanti === 'pdf' ? 'application/pdf' : null;
+  if (basliyorMu(icerik, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return uzanti === 'png' ? 'image/png' : null;
+  if (basliyorMu(icerik, [0xff, 0xd8, 0xff])) return uzanti === 'jpg' || uzanti === 'jpeg' ? 'image/jpeg' : null;
+  if (basliyorMu(icerik, [0x50, 0x4b, 0x03, 0x04]) || basliyorMu(icerik, [0x50, 0x4b, 0x05, 0x06])) return ZIP_TURLERI[uzanti] ?? null;
+  if (basliyorMu(icerik, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return OLE_TURLERI[uzanti] ?? null;
+  return null;
+}
+
+// BEP-06: başlığa giren metinde (konu, ek adı, adres) satır sonu ve denetim karakteri olmaz; varsa istek reddedilir, temizlenip gönderilmez.
+export const basligaGirerMi = (s: string): boolean => !/[\r\n\x00-\x1f\x7f]/.test(s);
+
+export const BELGE_GONDERIM_CC_EN_COK = 20;
+
+// BEP-07: CC yalnız şirket alan adlarında ya da o firmanın kartındaki adres olabilir; Kime firma kartındaki adrestir (çağıran sunucuda
+// çözer). Dönen metin reddin nedenidir; adresi yazmaz.
+export function ccKurali(cc: readonly string[], kime: string, alanAdlari: readonly string[]): string | null {
+  if (cc.length > BELGE_GONDERIM_CC_EN_COK) return `CC en çok ${String(BELGE_GONDERIM_CC_EN_COK)} adres olabilir.`;
+  for (const a of cc) {
+    const alan = a.slice(a.lastIndexOf('@') + 1);
+    if (a !== kime && !alanAdlari.includes(alan)) return 'CC yalnız şirket adresleri ve firmanın kartındaki adres olabilir.';
+  }
+  return null;
+}
+
+// Geçici hatada yeniden deneme aralığı (dakika): 1., 2. deneme sonrası; 3. denemeden sonra son hata.
+export const BELGE_DENEME_EN_COK = 3;
+export const belgeDenemeAraligiDk = (deneme: number): number => (deneme <= 1 ? 2 : 10);
+
+// BEP-05: eklerin toplamı 20 MB'a eşit olabilir, aşamaz.
+export const ekToplamiAsarMi = (boyutlar: readonly number[], sinir: number): boolean => boyutlar.reduce((t, b) => t + b, 0) > sinir;

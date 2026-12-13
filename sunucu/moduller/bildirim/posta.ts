@@ -115,6 +115,15 @@ export function ortamPostaAyari(dis: boolean, env: Ortamlar = process.env): Post
 }
 ortamPostaAyari(false);
 
+// 4425 (Risk k3): belge e-postası kişinin kendi hesabıyla gider. Sunucu adresi ve kip ortamdakinin aynısıdır; gönderen ve kullanıcı adı
+// kişinin iş e-postasıdır (şirket alan adında olmalı). Kişi parolası şifresiz bağlantıda gönderilmez.
+export function kisiHesabiAyari(ayar: PostaAyari, adres: string, parola: string): PostaAyari | { hata: string } {
+  if (ayar.guvenlik === 'yok') return { hata: 'Posta sunucusu bağlantısı şifresiz; kişi parolası gönderilmez' };
+  const a = adres.trim().toLowerCase();
+  if (!izinliAdresMi(a, ayar.alanAdlari)) return { hata: 'İş e-postası izinli alan adında değil' };
+  return { ...ayar, gonderen: a, kimlik: { kullanici: a, parola } };
+}
+
 // --- İleti -------------------------------------------------------------------------------------------------------------
 
 export interface Ileti {
@@ -128,7 +137,13 @@ export interface Ileti {
   simgePng: Buffer | null;
   // HTML'de cid:logo ile anılan kurum logosu (PNG, kart 3435-2 logo a); şablonda kapalıysa ya da yüklü değilse null.
   logoPng?: Buffer | null | undefined;
+  // Belge e-postası (4425, ADR 0015 ek): CC ve dosya ekleri. Bildirim e-postası ikisini de taşımaz; o iletiler otomatik işaretlidir.
+  cc?: readonly string[] | undefined;
+  ekler?: readonly IletiEki[] | undefined;
+  otomatik?: boolean | undefined;
 }
+// Ekin türünü çağıran içerikten (sihirli bayt) belirler; burada yalnız MIME başlığına yazılır.
+export interface IletiEki { ad: string; mime: string; icerik: Buffer }
 
 const b64Satirlar = (b: Buffer): string => (b.toString('base64').match(/.{1,76}/g) ?? []).join('\r\n');
 // RFC 2047: ASCII dışı ad ve konu UTF-8 base64 kodlanır; satır sonu ve denetim karakteri atılır.
@@ -154,18 +169,30 @@ function gorunenAd(ad: string): string {
 }
 const adresBasligi = (ad: string | null, adres: string): string =>
   (ad === null || temiz(ad.replace(/["<>]/g, '')) === '' ? `<${adres}>` : `${gorunenAd(ad)} <${adres}>`);
+// Ek adı RFC 2231 ile UTF-8 yazılır; yalnız ASCII yedek ad tırnaklıdır. Satır sonu, tırnak ve ters bölü atılır.
+function ekAdiBasligi(ad: string): string {
+  const t = temiz(ad.replace(/["\\]/g, ''));
+  const ascii = t.replace(/[^\x20-\x7e]/g, '_');
+  const kodlu = encodeURIComponent(t).replace(/['()*]/g, (k) => `%${k.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `filename="${ascii}"; filename*=UTF-8''${kodlu}`;
+}
 
 export function iletiKur(gonderen: string, i: Ileti, simdi: Date, sinir: string): string {
   const alanAdi = gonderen.slice(gonderen.indexOf('@') + 1);
   const kimlik = `<${simdi.getTime().toString(36)}.${sinir}@${alanAdi}>`;
-  const satirlar = [
+  const cc = (i.cc ?? []).map((a) => temiz(a).replace(/[<>,;"]/g, '')).filter((a) => a !== '');
+  const ekler = i.ekler ?? [];
+  const ust = [
     `From: ${adresBasligi(i.gonderenAdi, gonderen)}`,
     `To: ${adresBasligi(i.aliciAdi, i.alici)}`,
+    ...(cc.length === 0 ? [] : [`Cc: ${cc.map((a) => `<${a}>`).join(', ')}`]),
     `Subject: ${baslikKodla(i.konu)}`,
     `Date: ${simdi.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: ${kimlik}`,
     'MIME-Version: 1.0',
-    'Auto-Submitted: auto-generated',
+    ...(i.otomatik === false ? [] : ['Auto-Submitted: auto-generated']),
+  ];
+  const satirlar = [
     `Content-Type: multipart/alternative; boundary="a${sinir}"`,
     '',
     `--a${sinir}`,
@@ -190,8 +217,18 @@ export function iletiKur(gonderen: string, i: Ileti, simdi: Date, sinir: string)
     }
     satirlar.push(`--r${sinir}--`);
   }
-  satirlar.push(`--a${sinir}--`, '');
-  return satirlar.join('\r\n');
+  satirlar.push(`--a${sinir}--`);
+  if (ekler.length === 0) return [...ust, ...satirlar, ''].join('\r\n');
+  const karisik = [`Content-Type: multipart/mixed; boundary="m${sinir}"`, '', `--m${sinir}`, ...satirlar];
+  for (const e of ekler) {
+    const ad = ekAdiBasligi(e.ad);
+    karisik.push(
+      `--m${sinir}`, `Content-Type: ${e.mime}`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; ${ad}`, '',
+      b64Satirlar(e.icerik),
+    );
+  }
+  karisik.push(`--m${sinir}--`, '');
+  return [...ust, ...karisik].join('\r\n');
 }
 
 // --- SMTP --------------------------------------------------------------------------------------------------------------
@@ -301,8 +338,16 @@ async function bekle(hat: Hat, asama: string, beklenen: number): Promise<string[
 
 // Kalıcı hata (5xx) yeniden denenmez; geçici hata ve bağlantı hatası yeniden denenir. Neden metni yalnız aşama ve kodu söyler.
 // `yalnizSina`: bağlantı, şifreleme ve kimlik denenir, ileti gönderilmez (Sistem Ayarları "Bağlantıyı sına").
-export async function postaGonder(ayar: PostaAyari, ileti: string, alici: string, ac: HatAc = soketAc, yalnizSina = false): Promise<GonderimSonucu> {
-  if (!yalnizSina && !izinliAdresMi(alici, ayar.alanAdlari)) return { tamam: false, neden: 'Alıcı izinli alan adında değil', kalici: true };
+// Birden çok alıcı (belge e-postasında Kime ve CC) her biri ayrı RCPT TO ile gider. `izinli` verilmezse alıcı yalnız şirket alan
+// adlarındadır; belge e-postası firma kartındaki tek dış adresi ekler (4425, ADR 0015 ek). Biçimsiz adres her durumda reddedilir.
+export async function postaGonder(
+  ayar: PostaAyari, ileti: string, alici: string | readonly string[], ac: HatAc = soketAc, yalnizSina = false,
+  izinli: (adres: string) => boolean = (a) => izinliAdresMi(a, ayar.alanAdlari),
+): Promise<GonderimSonucu> {
+  const alicilar = (typeof alici === 'string' ? [alici] : alici).map((a) => a.trim().toLowerCase());
+  if (!yalnizSina && (alicilar.length === 0 || !alicilar.every((a) => ADRES.test(a) && izinli(a)))) {
+    return { tamam: false, neden: 'Alıcı izinli alan adında değil', kalici: true };
+  }
   let hat: Hat | null = null;
   try {
     hat = await ac(ayar);
@@ -328,8 +373,10 @@ export async function postaGonder(ayar: PostaAyari, ileti: string, alici: string
     }
     hat.yaz(`MAIL FROM:<${ayar.gonderen}>`);
     await bekle(hat, 'Gönderen', 2);
-    hat.yaz(`RCPT TO:<${alici.trim().toLowerCase()}>`);
-    await bekle(hat, 'Alıcı', 2);
+    for (const a of alicilar) {
+      hat.yaz(`RCPT TO:<${a}>`);
+      await bekle(hat, 'Alıcı', 2);
+    }
     hat.yaz('DATA');
     await bekle(hat, 'DATA', 3);
     // Nokta ile başlayan satır ikilenir (RFC 5321 4.5.2); ileti base64 gövdeli olduğu için yalnız başlıkta olabilir.

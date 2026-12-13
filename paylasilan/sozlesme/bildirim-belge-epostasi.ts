@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gizli } from '../gizli.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { BELGE_GONDERIM_DURUMLARI, POSTA_HESAP_SONUCLARI, BELGE_CC_EN_COK, BELGE_KONU_EN_UZUN, BELGE_METIN_EN_UZUN, BELGE_PAROLA_EN_UZUN, BELGE_TURLERI } from './belge-eposta-sabitleri.ts';
@@ -27,7 +28,8 @@ export const postaHesabimCevabi = z.object({
   ozellik: belgeEpostasiDurumuSemasi,
 });
 export const postaParolasiGovdesi = z.object({
-  parola: z.string().min(1, 'Parolayı yazın.').max(BELGE_PAROLA_EN_UZUN),
+  // Denetim kaydına değeriyle girmez (gizli); cevaplarda hiç yoktur.
+  parola: gizli(z.string().min(1, 'Parolayı yazın.').max(BELGE_PAROLA_EN_UZUN)),
 }).strict();
 export const postaDenemeCevabi = z.object({ sonuc: z.enum(POSTA_HESAP_SONUCLARI), neden: z.string().nullable() });
 
