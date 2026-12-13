@@ -177,7 +177,7 @@ describe('Merkez bağlama', () => {
     await vi.waitFor(() => expect(Object.keys(S.requests).sort()).toEqual([ILK, IKINCI]));
     go('request', ILK);
     expect(gidilen.at(-1)).toEqual([`/satin-alma/talepler?talep=${ILK}`, false]);
-    await vi.waitFor(() => expect(kok.querySelector('[data-sa-geri]')?.textContent).toContain('Taleplere dön'));
+    await vi.waitFor(() => expect(kok.querySelector('.tc-sbaslik-geri')?.textContent).toContain('Taleplere dön'));
     // Bölüm değişince geçmişe kayıt eklenmez.
     const kayit = gidilen.length;
     go('request', ILK, 'quotes');

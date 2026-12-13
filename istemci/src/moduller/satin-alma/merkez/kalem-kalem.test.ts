@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
+import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, reactYaz, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const K2 = '00000000-0000-4000-8000-0000000000c2';
@@ -56,7 +56,7 @@ async function ac(t: Talep): Promise<{ kok: HTMLElement; kapat: () => void }> {
 }
 const yaz = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
   it('karar tablosunda kalem başına tedarikçi fiyatları görünür; bağlı kalemde Böl yoktur ve nedeni yazılır', async () => {
@@ -75,7 +75,8 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     kapat();
   });
 
-  it('Böl: toplam eşit olmadan bölünmez; eşitlenince kalem iki satıra ayrılır, karar göndermez; çubuktan bölünmüş karar onaya gider', async () => {
+  it('Böl: toplam eşit olmadan bölünmez; eşitlenince kalem iki satıra ayrılır, karar göndermez; seçim kartından bölünmüş karar onaya gider', async () => {
+    testOturumuYaz(YAZAN_OTURUM);
     const t = talep();
     const istekler = sunucu(t);
     const { kok, kapat } = await ac(t);
@@ -106,14 +107,15 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     expect(g.karar).toBeNull();
     expect(g.durum).toBe('degerlendirme');
     expect(g.hareketler.at(-1)?.metin).toContain('Deneme kalem 10 → 5 Deneme A + 5 Deneme B');
-    // Bölünen satırlar tabloda kendi tedarikçisinde seçili; gönderim çubuktan.
+    // Bölünen satırlar tabloda kendi tedarikçisinde seçili; gönderim teklif tablosunun seçim kartından (4438).
     await vi.waitFor(() => expect(kok.querySelector(`.sa-kr-genis [data-kr-kalem="${bolunen[1]!.id}"]`)).not.toBeNull());
     expect(kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${bolunen[0]!.id}"][aria-pressed="true"]`)?.dataset.qid).toBe(QA);
     expect(kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${bolunen[1]!.id}"][aria-pressed="true"]`)?.dataset.qid).toBe(QB);
-    const gerekce = kok.querySelector<HTMLTextAreaElement>('[data-kr-gerekce]')!;
-    yaz(gerekce as unknown as HTMLInputElement, 'Termin riski');
+    await vi.waitFor(() => expect(kartGerekcesi(kok)).not.toBeNull());
+    reactYaz(kartGerekcesi(kok) as unknown as HTMLInputElement, 'Termin riski');
     const once = istekler.length;
-    kok.querySelector<HTMLElement>('[data-kr-cubuk] [data-act="kr-gonder"]')!.click();
+    await vi.waitFor(() => expect(kartGonder(kok)?.getAttribute('aria-disabled')).toBeNull());
+    kartGonder(kok)!.click();
     await vi.waitFor(() => expect(istekler.slice(once).some((i) => i.yol.endsWith('/kaydet'))).toBe(true));
     const g2 = istekler.slice(once).find((i) => i.yol.endsWith('/kaydet'))!.govde as Talep;
     expect(g2.karar?.mod).toBe('bolunmus');

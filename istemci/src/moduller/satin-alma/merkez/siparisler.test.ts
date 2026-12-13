@@ -90,8 +90,11 @@ describe('Siparişler (2430)', () => {
     // Karar 2464: para birimi her yerde ₺.
     expect(k.textContent).toContain('4.000 ₺');
     expect(k.textContent).not.toMatch(/\d TL/);
-    // Logo hatası nedeniyle metin olarak yazılır (yalnız title'da kalmaz).
-    expect(k.querySelector('.sa-sp-logo-hata')?.textContent).toContain('Deneme hata');
+    // 4438: Logo hücresinde yalnız durum rozeti (satır uzamaz); hata nedeni rozete basınca açılan pencerede metin olarak yazılır.
+    const logo = k.querySelector<HTMLButtonElement>('.sa-sp-logo-dugme[data-uyari]')!;
+    expect(logo.textContent).not.toContain('Deneme hata');
+    fireEvent.click(logo);
+    expect(screen.getByRole('dialog').textContent).toContain('Deneme hata');
     expect(k.textContent).not.toMatch(/undefined|NaN/);
   });
 
@@ -151,13 +154,17 @@ describe('Siparişler (2430)', () => {
     testOturumuYaz({ id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'logo.irsaliye-oku'] } as never);
     render();
     const k = ekranCiz();
-    await vi.waitFor(() => { expect(k.querySelector('.sa-sp-logo-ozet')).not.toBeNull(); });
+    // 4438: özet hücrede değil; farklı irsaliyede rozetin yanında uyarı, özet rozete basınca açılan pencerede.
+    await vi.waitFor(() => { expect(talepSatiri(k, 't1:q1')?.querySelector('.sa-sp-logo-dugme')?.getAttribute('aria-label')).toContain('irsaliyede fark var'); });
+    fireEvent.click(talepSatiri(k, 't1:q1')!.querySelector('.sa-sp-logo-dugme')!);
+    const ozet = () => screen.getByRole('dialog').querySelector('.sa-sp-logo-ozet');
     // Sayfa başlığındaki "Logo'da ara" (3360) ve Logo senkronu şeridi (4419 S1) kendi durumunu ayrıca sorar; özet tek toplu istektir.
     expect(istekler.filter(ozetDisi)).toEqual([`/api/logo/satin-alma-siparisleri/ozet?nolar=${encodeURIComponent('SP-DEN-001')}`]);
-    expect(k.querySelector('.sa-sp-logo-ozet')?.textContent).toContain('İrsaliye 1/1 kalem · 1 kalemde fark');
-    expect(k.querySelector('.sa-sp-logo-ozet')?.textContent).toContain('Fatura yok');
+    expect(ozet()?.textContent).toContain('İrsaliye 1/1 kalem · 1 kalemde fark');
+    expect(ozet()?.textContent).toContain('Fatura yok');
     // 3472 b: iptal fatura ayrı rozetle.
-    expect(k.querySelector('.sa-sp-logo-ozet .tc-rozet')?.textContent).toContain('Fatura ORN-F-9 iptal');
+    expect(ozet()?.querySelector('.tc-rozet')?.textContent).toContain('Fatura ORN-F-9 iptal');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' }));
     expect(secenekler(k)).toContain("Logo'da fark (1)");
     expect(k.textContent).not.toMatch(/undefined|NaN/);
     // "Logo'da fark" seçilince yalnız farklı sipariş kalır.

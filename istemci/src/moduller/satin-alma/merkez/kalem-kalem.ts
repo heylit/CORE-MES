@@ -190,7 +190,7 @@ export function bolunmusTalep(r: PurchaseRequest, kalemId: string, pay: Record<s
 }
 
 /* ---------------- sipariş adımı: kalem tablosu ---------------- */
-export function siparisKalemleriHTML(r: PurchaseRequest): string {
+export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = true, baslik = true }: { tedarikciSutunu?: boolean; baslik?: boolean } = {}): string {
   const a = r.award;
   if (!a) return "";
   const ordered = COMMITTED.includes(r.status);
@@ -206,7 +206,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest): string {
     // 3799: döviz tutarın altında TL karşılığı, talebin kuruyla (siparişte sabit kur).
     const tl = (n: number) => `${money(n, o.q.currency)}${o.q.currency === "TRY" ? "" : `<span class="sub">${money(n * rateFor(r, o.q, settings()))}</span>`}`;
     return `<tr><td class="lead"><b>${esc(it.name)}</b>${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ""}</td>
-      <td data-l="Tedarikçi">${esc(supName(o.q))}${o.orderNo ? `<span class="sub">${esc(o.orderNo)}</span>` : ""}</td>
+      ${tedarikciSutunu ? `<td data-l="Tedarikçi">${esc(supName(o.q))}${o.orderNo ? `<span class="sub">${esc(o.orderNo)}</span>` : ""}</td>` : ""}
       <td class="r num" data-l="Sipariş miktarı">${isNum(miktar) ? `${numIn(miktar)} ${esc(birim)}` : "–"}</td>
       <td class="r num" data-l="Birim fiyat">${h ? tl(h.unit) : "–"}</td>
       <td class="r num" data-l="Tutar">${h ? tl(h.line) : "–"}</td>
@@ -215,7 +215,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest): string {
       <td class="acts">${degistir && !o.logo?.logodanAlindi ? `<button class="btn sm" data-act="order-item-change" data-item="${it.id}">Değiştir</button>` : ""}</td></tr>`;
   }));
   if (!satirlar.length) return "";
-  return `<div data-sa-siparis-kalemleri><h3 class="small">Kalem kalem sipariş</h3><div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th><th>Tedarikçi</th><th class="r">Sipariş miktarı</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th class="r">Teslim alınan</th><th class="r">Kalan</th><th><span class="sr-only">Değiştir</span></th></tr></thead>
+  return `<div data-sa-siparis-kalemleri>${baslik ? '<h3 class="small">Kalem kalem sipariş</h3>' : ""}<div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th>${tedarikciSutunu ? "<th>Tedarikçi</th>" : ""}<th class="r">Sipariş miktarı</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th class="r">Teslim alınan</th><th class="r">Kalan</th><th><span class="sr-only">Değiştir</span></th></tr></thead>
     <tbody>${satirlar.join("")}</tbody></table></div>
     <p class="xs muted">Tutarlar KDV hariç, teklif para biriminde; nakliye ve masraf hariç.${degistir ? " Miktar ve birim \"Değiştir\" ile güncellenir; gerekçesiyle geçmişe yazılır, Logo'ya gitmiş siparişe düzenleme gider." : ""}</p></div>`;
 }

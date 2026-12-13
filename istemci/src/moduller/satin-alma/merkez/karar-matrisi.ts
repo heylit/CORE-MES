@@ -283,7 +283,8 @@ export function onayDagilimiHTML(r: PurchaseRequest): string {
     <div class="panel-h"><h2>Kararın kalem kalem dağılımı</h2><span class="small muted sa-kr-ipucu-metin">Seçili hücre: kalemin verildiği tedarikçi</span></div>
     <div class="panel-b stack"><div class="sa-kr-genis">${matris(r, ev, t, true)}</div><div class="sa-kr-dar">${liste(r, ev, t, true)}</div></div></section>`;
 }
-export function kararSayfasiHTML(r: PurchaseRequest): string {
+/** cubuksuz: tek sayfada karar çubuğu teklif tablosundadır (4442 seçim kartı aynı taslağı kullanır); katlı ayrıntıda ikinci çubuk çizilmez. */
+export function kararSayfasiHTML(r: PurchaseRequest, cubuksuz = false): string {
   const ev = evaluate(r, UI.wDraft && UI.wDraft.id === r.id ? UI.wDraft.w : null);
   if (!ev.elig.length) return "";
   const t = taslak(r, ev);
@@ -298,7 +299,7 @@ export function kararSayfasiHTML(r: PurchaseRequest): string {
       ${disarida.length ? `<p class="small muted">Değerlendirme dışı: ${disarida.map((x) => `${esc(supName(x.q))} (${x.q.compliant === false ? "teknik uygun değil" : "fiyat girilmemiş"})`).join(", ")}.</p>` : ""}
       ${faizUyarisi(ev.all.filter((x) => x.c.faizYok).map((x) => x.q.currency))}
       <p class="small muted">Tutarlar KDV hariç. Net maliyet vade etkisi dahil, ${OPEN.includes(r.status) ? "güncel" : "sipariş günü"} kurla TL. Her tedarikçinin adım adım hesabı için yanındaki ${ik("lira", 12)} "Hesabı göster" düğmesi.</p></div>
-  </section>${kilit ? "" : cubuk(r, ev, t)}`;
+  </section>${kilit || cubuksuz ? "" : cubuk(r, ev, t)}`;
 }
 
 /* ---------------- eylemler ---------------- */
@@ -324,7 +325,7 @@ function gonderPenceresi(r: PurchaseRequest, k: ReturnType<typeof taslakKarari>)
 function gonder(r: PurchaseRequest, kesin: boolean): void {
   const ev = evaluate(r), t = taslak(r, ev), k = taslakKarari(r, ev);
   if (!k.award) { toast("Karara dahil her kaleme bir tedarikçi seçin."); return; }
-  if (gerekceGerekir(r, ev, k) && !t.gerekce.trim()) { toast("Önerilen seçim değiştirildi; kısa bir gerekçe yazın."); $<HTMLTextAreaElement>("[data-kr-gerekce]")?.focus(); return; }
+  if (gerekceGerekir(r, ev, k) && !t.gerekce.trim()) { toast("Önerilen seçim değiştirildi; kısa bir gerekçe yazın."); $<HTMLTextAreaElement>("[data-kr-gerekce], [data-tek-teklif-kok] .sa-tt-karar textarea")?.focus(); return; }
   const n: PurchaseRequest = JSON.parse(JSON.stringify(r)) as PurchaseRequest;
   const eski: Partial<Award> = r.award ?? {};
   const ayni = eski.mode === k.award.mode && eski.quoteId === k.award.quoteId && JSON.stringify(eski.splits ?? {}) === JSON.stringify(k.award.splits ?? {});

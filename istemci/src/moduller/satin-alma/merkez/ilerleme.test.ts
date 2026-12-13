@@ -41,7 +41,7 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     expect(el.querySelector('.sa-noktalar')?.getAttribute('aria-label')).toBe('Bütün adımlar tamam');
   });
 
-  it('talep ekranında altı adımlı şerit (4317 D4), açılan adımın bölümü açık, "Şimdi yapılacak" kutusu tek birincil düğmeyle; Teklif adımında tedarikçi ekleme, kayıt ve e-posta taslağı (4442)', async () => {
+  it('talep ekranı tek sayfa (4438 b): bölüm hâlleri, açılan bölümler, başlıkta tekrar eden düğme yok; teklif bölümünde tedarikçi ekleme, kayıt ve e-posta taslağı (4442)', async () => {
     const t: Talep = {
       id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
       oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
@@ -70,28 +70,18 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
     await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
     talebiAc(t.id);
-    const serit = () => kok.querySelector('ol[aria-label="Talebin adımları"]');
-    await vi.waitFor(() => expect(serit()).not.toBeNull());
-
-    // 4317 D4: altı adım tek şeritte (Teklif al ve Teklifler tek Teklif adımı, Geçmiş Diğer menüsünde); listeden açılan talepte
-    // Kalemler seçili, şimdiki adım (Teklif) işaretli, gelinmemiş adımlar basılmaz.
-    const sekmeler = [...serit()!.querySelectorAll<HTMLButtonElement>('button')];
-    expect(sekmeler.map((s) => s.textContent)).toEqual(['Kalemler', 'Teklif', 'Karar', 'Onay', 'Sipariş', 'Teslim']);
-    expect(serit()!.querySelector('[aria-pressed="true"]')?.textContent).toBe('Kalemler');
-    expect(serit()!.querySelector('[aria-current="step"]')?.textContent).toBe('Teklif');
-    expect(sekmeler.map((s) => s.disabled)).toEqual([false, false, true, true, true, true]);
+    // 4438 b: adım şeridi ve "Şimdi yapılacak" bandı yok; bölümler tek sayfada. Listeden açılan talepte Kalemler ve şimdiki bölüm
+    // (Tedarikçiler ve teklifler) açık, gelinmemiş bölümler basılmaz; sıradaki işin tek ana düğmesi başlıktadır.
+    const bolum = (k: string) => kok.querySelector<HTMLElement>(`[data-tek-bolum="${k}"]`);
+    await vi.waitFor(() => expect(bolum('kalemler')).not.toBeNull());
+    expect(kok.querySelector('ol[aria-label="Talebin adımları"], .sa-ekran-simdi')).toBeNull();
+    expect([...kok.querySelectorAll<HTMLElement>('[data-tek-bolum]')].map((b) => b.dataset.hal)).toEqual(['bitti', 'simdi', 'bekliyor', 'bekliyor', 'bekliyor', 'gecmis']);
     expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('items');
-    const kutu = kok.querySelector('.sa-ekran-simdi')!;
-    expect(kutu.textContent).toContain('Şimdi yapılacak');
-    expect(kutu.textContent).toContain('Bekleyen: Satın alma.');
-    expect(kok.querySelectorAll('#sa-ekran .tc-dugme-birincil')).toHaveLength(1);
-    // 3466-b b: ana düğme ve diğer işlemler bantta, başlıkta değil.
-    expect(kutu.querySelector('.tc-dugme-birincil')).not.toBeNull();
-    expect(kutu.querySelector('[aria-label$="diğer işlemler"]')).not.toBeNull();
-    expect(kok.querySelector('.tc-sbaslik-eylem')).toBeNull();
+    expect(bolum('kalemler')!.hasAttribute('data-acik')).toBe(true);
+    expect(bolum('teklifler')!.hasAttribute('data-acik')).toBe(true);
+    expect(kok.querySelectorAll('.tc-sbaslik .tc-dugme-birincil')).toHaveLength(0);
+    // Teklif bölümü açıkken tedarikçi ekleme ve toplu giriş tablonun içindedir; başlıkta tekrar çizilmez.
 
-    sekmeler[1]!.click();
-    await vi.waitFor(() => expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('rfq'));
     // 4442: Teklif adımı tek teklif tablosudur; Teklif al ve Teklifler alt sekmeleri yok.
     expect(kok.querySelectorAll('[role="tablist"][aria-label="Teklif bölümleri"]')).toHaveLength(0);
     // 3467 (4442 ile): tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde; e-posta taslağı firmanın E-posta düğmesinde.
@@ -106,7 +96,7 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     bas(dugmesi(pencere()!, 'Teklif istendi olarak kaydet')!);
     await vi.waitFor(() => expect(yazilan.length).toBeGreaterThan(0));
     expect(JSON.stringify(yazilan.map((y) => y.govde))).toContain('"firmaId":41');
-    await vi.waitFor(() => expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('rfq'));
+    await vi.waitFor(() => expect(kok.querySelector('[data-tek-bolum="teklifler"]')?.hasAttribute('data-acik')).toBe(true));
     // 3589: firmanın taslağı kendiliğinden o firmanındır: alıcı, konu ve gövde (konu satırı gövdede yok), e-posta programı bağlantısı.
     const eposta = () => dugmesi(kok, `${TED.ad} teklif isteme e-postası`);
     await vi.waitFor(() => expect(eposta()).not.toBeNull());
@@ -123,11 +113,8 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçilerden teklif istendi.'));
     expect(kutucuk()).toBeNull();
 
-    // Gelinmemiş Onay adımına basmak bölüm değiştirmez; Geçmiş Diğer menüsünden açılır.
-    expect(sekmeler[3]!.disabled).toBe(true);
-    sekmeler[3]!.click();
-    expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('rfq');
-    expect(kok.querySelector('[role="tablist"][aria-label="Talebin adımları"]')).toBeNull();
+    // Gelinmemiş Onay bölümünün başlığı düğme değildir.
+    expect(bolum('onay')!.querySelector('.sa-tek-bas')!.tagName).toBe('SPAN');
     kapat();
   });
 });

@@ -112,7 +112,7 @@ describe('3437-3a: teklif formunda alternatif', () => {
     expect(q('[data-alt-sonuc="sartli"]')!.textContent).toBe('Şartlı, talep edenin onayı bekleniyor');
     // Alan değişince kayıtlı sonuç gösterilmez: kaydedilene kadar bilinmez.
     yaz(q(`[data-alt="${K1}"][data-alt-f="kalite"]`)!, '7075');
-    expect(q('[data-alt-sonuc="sartli"]')).toBeNull();
+    expect(q('#modal-root [data-alt-sonuc="sartli"]')).toBeNull();
     expect(q(`[data-alt-sonuc-kutu="${K1}"]`)!.textContent).toBe('Değişti; sonuç kaydedince yeniden hesaplanır.');
     q(`[data-alt-ac="${K1}"]`)!.click();
     await vi.waitFor(() => expect(q(`[data-alt="${K1}"]`)).toBeNull());

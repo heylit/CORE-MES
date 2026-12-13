@@ -256,14 +256,21 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
     const kapali = { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] };
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(adres.startsWith('/api/logo/ayna') ? kapali : cevap), { status: 200, headers: { 'content-type': 'application/json' } })));
     ciz(['satin-alma.oku', 'logo.irsaliye-oku']);
-    await vi.waitFor(() => { expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo-ozet')).not.toBeNull(); });
+    // 4438: hücrede yalnız durum rozeti; grup, kayıt no ve irsaliye/fatura özeti rozete basınca açılan pencerede.
+    const pencere = (no: string) => { fireEvent.click(hucre(no).querySelector('.sa-sp-logo-dugme')!); return screen.getByRole('dialog'); };
+    const kapat = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' })); };
+    await vi.waitFor(() => { expect(pencere('ORN-SP-21').querySelector('.sa-sp-logo-ozet')).not.toBeNull(); });
     expect(hucre('ORN-SP-21').querySelector('.tc-rozet')?.textContent).toBe("Logo'da");
-    expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo')?.getAttribute('title')).toBe('ORN-GR-1 grubuyla, Logo kayıt ORN-L9');
-    expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemGrup faturası ORN-F-G');
+    expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo-ozet')).toBeNull();
+    expect(screen.getByRole('dialog').textContent).toContain('ORN-GR-1 grubuyla');
+    expect(screen.getByRole('dialog').textContent).toContain('ORN-L9');
+    expect(screen.getByRole('dialog').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemGrup faturası ORN-F-G');
+    kapat();
     expect(hucre('ORN-SP-31').querySelector('.tc-rozet')?.textContent).toBe('Durdu');
     expect(hucre('ORN-SP-31').textContent).not.toContain('ORN cari yok');
     expect(hucre('ORN-SP-41').textContent).toBe('–');
-    expect(hucre('ORN-SP-5').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemFatura ORN-F-5');
+    expect(pencere('ORN-SP-5').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemFatura ORN-F-5');
+    kapat();
     vi.unstubAllGlobals();
   });
 });
@@ -278,7 +285,9 @@ describe("4419: Logo'dan alınan siparişin liste rozeti", () => {
     const satir = (no: string) => (screen.getAllByText(no)[0]!.closest('[role="row"]') ?? screen.getAllByText(no)[0]!.closest('tr')) as HTMLElement;
     expect(within(satir('ORN-SP-6')).getByText("Logo'dan alındı")).toBeTruthy();
     expect(within(satir('ORN-SP-6')).getAllByText("Logo'dan alındı")).toHaveLength(1);
-    expect(within(satir('ORN-SP-6')).getByTitle('ORN-L6')).toBeTruthy();
+    // 4438: Logo kaydı rozete basınca açılan pencerede.
+    fireEvent.click(satir('ORN-SP-6').querySelector('.sa-sp-logo-dugme')!);
+    expect(screen.getByRole('dialog').textContent).toContain('ORN-L6');
     expect(within(satir('ORN-SP-5')).queryByText("Logo'dan alındı")).toBeNull();
   });
 });

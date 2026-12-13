@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -49,10 +49,13 @@ describe('3798 Siparişler açılır satır ve gruplama', () => {
   it('ok sipariş kalemlerini açar: miktar, satır termini (boşsa siparişin) ve gelen', () => {
     sarmala(<Siparisler />);
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const kalemler = screen.getByRole('table', { name: 'ORN-SP-1 kalemleri' });
-    const satirlar = within(kalemler).getAllByRole('row').slice(1).map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
-    expect(satirlar[0]).toEqual(expect.arrayContaining(['ORN-MIL-20', '12 adet', '01.12.2026', '4 adet']));
-    expect(satirlar[1]).toEqual(expect.arrayContaining(['ORN-PUL-8', '400 adet', '30.11.2026', '0 adet']));
+    // 4438: kalemler ayrı tablo değil, ana tablonun alt satırları; aynı sütunlarda (Konu, Beklenen teslim, Gelen / sipariş, Kalan).
+    expect(screen.queryByRole('table', { name: 'ORN-SP-1 kalemleri' })).toBeNull();
+    const hucreler = (tr: Element) => Object.fromEntries([...tr.querySelectorAll('td[data-baslik]')].map((td) => [td.getAttribute('data-baslik'), td.textContent]));
+    const satirlar = [...document.querySelectorAll('tr[data-alt-satir]')].map(hucreler);
+    expect(satirlar).toHaveLength(2);
+    expect(satirlar[0]).toMatchObject({ Konu: 'ORN-MIL-20', 'Beklenen teslim': '01.12.2026', 'Gelen / sipariş': '4 / 12 adet', Kalan: '8 adet' });
+    expect(satirlar[1]).toMatchObject({ Konu: 'ORN-PUL-8', 'Beklenen teslim': '30.11.2026', 'Gelen / sipariş': '0 / 400 adet', Kalan: '400 adet' });
   });
 
   it('Grupla: Tedarikçi seçilince tedarikçi başlığı çizilir', () => {
