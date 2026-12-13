@@ -22,6 +22,7 @@ import { inlineBulkHTML, rfqPanelHTML } from "./ui.ts";
 import { kalemAdiParcayla, kalemBagMetinleri, parcaAltSatiri, uygulananSatiri } from "./kalem-bagi.ts";
 import { grupMetni, ikinciAlimUyarisi } from "./guncelleme-grubu.ts";
 import { rehberRozetleri } from "./onayli-ekran.ts";
+import { belgeEpostasiVar } from "./belge-epostasi-kopru.ts";
 import { getRole, onaylayabilir, viewApproval, viewApprovals, viewRequesterHome, viewRequestRequester } from "./roles.ts";
 import { secilemezAlternatif, sonucRozeti } from "./alternatif.ts";
 import { alternatifOzetleriniDoldur } from "./alternatif-ozeti.ts";
@@ -612,7 +613,7 @@ function rfqTablosu(r: PurchaseRequest): string {
   const pending = rfqs.filter(x => !quotes.some(q => q.supplierId === x.supplierId));
   return rfqs.length ? `<section class="panel"><div class="panel-h"><h2>Teklif istekleri</h2><span class="sub">${rfqs.length - pending.length}/${rfqs.length} cevap geldi</span><span class="spacer"></span>${pending.length ? '<button class="btn sm" data-act="bulk">Teklifleri gir</button>' : ""}</div>
     <div class="tw"><table class="rt"><thead><tr><th>Tedarikçi</th><th>İstendi</th><th>Son cevap</th><th>Durum</th><th></th></tr></thead><tbody>
-    ${rfqs.map(x => { const q = quotes.find(q => q.supplierId === x.supplierId); const late = !q && x.dueDate && x.dueDate < todayStr(); const s = S.suppliers[x.supplierId]; return `<tr><td class="lead">${supLink(x.supplierId, s ? s.name : "Silinmiş tedarikçi")}</td><td class="num">${fmtDate(x.sentAt)}</td><td class="num">${fmtDate(x.dueDate)}</td><td>${q ? `<span class="flag good">cevap geldi ${fmtDate(q.date)}</span>` : late ? '<span class="flag bad">süre geçti</span>' : '<span class="flag mute">bekleniyor</span>'}</td><td class="r acts">${q ? "" : `<button class="btn sm" data-act="remind" data-sid="${x.supplierId}">Hatırlatma metni</button> <button class="btn sm" data-act="new-quote" data-sid="${x.supplierId}">Teklifini gir</button>`}</td></tr>`; }).join("")}
+    ${rfqs.map(x => { const q = quotes.find(q => q.supplierId === x.supplierId); const late = !q && x.dueDate && x.dueDate < todayStr(); const s = S.suppliers[x.supplierId]; return `<tr><td class="lead">${supLink(x.supplierId, s ? s.name : "Silinmiş tedarikçi")}</td><td class="num">${fmtDate(x.sentAt)}</td><td class="num">${fmtDate(x.dueDate)}</td><td>${q ? `<span class="flag good">cevap geldi ${fmtDate(q.date)}</span>` : late ? '<span class="flag bad">süre geçti</span>' : '<span class="flag mute">bekleniyor</span>'}</td><td class="r acts">${q ? "" : `${belgeEpostasiVar() ? `<button class="btn sm" data-act="belge-eposta" data-sid="${x.supplierId}">E-posta gönder</button> ` : ""}<button class="btn sm" data-act="remind" data-sid="${x.supplierId}">Hatırlatma metni</button> <button class="btn sm" data-act="new-quote" data-sid="${x.supplierId}">Teklifini gir</button>`}</td></tr>`; }).join("")}
     </tbody></table></div></section>` : "";
 }
 function tabQuotesGovde(r: PurchaseRequest, rfqPanel: string, quotes: Quote[], set: ReturnType<typeof settings>, rfqs: NonNullable<PurchaseRequest["rfqs"]>): string {

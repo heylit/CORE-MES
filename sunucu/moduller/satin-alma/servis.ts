@@ -293,7 +293,8 @@ export async function talepProjeSecenekleri(db: Db): Promise<ProjeSecenekleriCev
   return { projeler: (await projeSecenekleri(db, { yalnizAktif: true })).map((p) => ({ id: p.id, kod: p.kod, ad: p.ad })) };
 }
 
-async function talepOku(db: Db, id: string): Promise<Talep | null> {
+// 4425 E5: belge PDF'i (belge-pdf.ts) talebi kayıttaki hâliyle okur; görünüm süzgeci orada uygulanır.
+export async function talepOku(db: Db, id: string): Promise<Talep | null> {
   return (await talepleriKur(db, await s.talepSatirlariOku(db, null, id)))[0] ?? null;
 }
 

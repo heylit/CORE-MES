@@ -18,6 +18,7 @@ import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { S, backend, settings } from '../merkez/store.ts';
 import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
+import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import './siparis-grubu.css';
@@ -141,6 +142,9 @@ export function Siparisler() {
   const [grupluyor, grupluyorYaz] = useState(false);
   const [yeniSiparis, yeniSiparisYaz] = useState(false);
   const [belge, belgeYaz] = useState<SiparisSatiri | null>(null);
+  // 4425 E6: verilmiş siparişin emri sistemden e-postayla gider; onaylanmış ama verilmemiş kararın sipariş no'su yoktur.
+  const epostaAcik = useBelgeEpostasiAcik();
+  const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
   // Seçim ortak tablonun içindedir; başarılı gruplamadan sonra tablo yeniden kurulup seçim sıfırlanır.
   const [tabloSurumu, tabloSurumuYaz] = useState(0);
   const nolar = [...new Set(hepsi.filter((s) => s.logo !== null && s.orderNo !== '').map((s) => s.orderNo))].sort();
@@ -289,7 +293,9 @@ export function Siparisler() {
           ),
         }} />
       <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null) : null} kapat={() => { belgeYaz(null); }}
-        {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})} />
+        {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})}
+        {...(epostaAcik && belge && !belge.onaylandi ? { eposta: () => { epostaYaz({ tur: 'siparis-emri', talepId: belge.talepId, firmaId: Number(belge.supplierId), firma: belge.tedarikci }); belgeYaz(null); } } : {})} />
+      <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
       <p className="sa-ekran-not">{`${kilit ? '' : 'Tutarlar ₺, KDV hariç; '}bugün ${fmtDate(bugun)}. Geciken: teslimi bitmemiş ve beklenen teslimi geçmiş sipariş.`}{farkSekmesi
         ? ` Logo'da fark: aynı sipariş satırında CORE mal kabul miktarı ile Logo irsaliye miktarı tutmuyor.${okuma?.sonOkuma ? ` Logo son okuma ${new Date(okuma.sonOkuma).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' })}.` : ''}`
         : ''}</p>

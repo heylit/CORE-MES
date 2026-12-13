@@ -17,6 +17,12 @@ import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
+import { satinAlmaBelgesiDosyasi } from './belge-pdf.ts';
+import {
+  belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, satinAlmaBelgesiParametresi,
+  satinAlmaBelgesiSorgusu,
+} from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import { belgeEpostasiGecmisi, belgeEpostasiGonder, belgeEpostasiHazirlik } from './belge-epostasi.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 
@@ -184,6 +190,28 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/sil', yetki: 'satin-alma.talep-ac', parametre: talepParametresi, govde: talepSilGovdesi,
     cevap: tamamCevabi, isle: ({ db, kullanici, parametre, govde }) => servis.talepSil(db, kullanici, parametre.id, govde.surum),
+  }),
+  // 4425 E5: Teklif Talep Formu ve Sipariş Emri sunucuda üretilen PDF'i (e-postaya eklenenle aynı); Sipariş Emri yalnız fiyat görene.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/pdf', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
+    sorgu: satinAlmaBelgesiSorgusu, cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId, surum: sorgu.surum ?? null }),
+  }),
+  // 4425 E6: belgeyi sistemden e-postayla gönderme penceresi: hazırlık (kime firma kartından, şablon dolu), gönder (kuyruğa) ve geçmiş.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
+    sorgu: belgeEpostasiSorgusu, cevap: belgeEpostasiHazirligiCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => belgeEpostasiHazirlik(db, kullanici, parametre.tur, parametre.id, sorgu.firmaId),
+  }),
+  uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/gecmis', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
+    sorgu: belgeEpostasiSorgusu, cevap: belgeEpostasiGecmisiCevabi,
+    isle: ({ db, parametre, sorgu }) => belgeEpostasiGecmisi(db, parametre.tur, parametre.id, sorgu.firmaId),
+  }),
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/gonder', yetki: 'satin-alma.yaz', tekrarKorumali: true,
+    parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiGecmisiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde),
   }),
   // 3574-1, S2 a: siparişi satın almayı yazan verir; onaya düşen sipariş öneri olarak bekler. Para kararıdır: gövde fiyatla denetime girer (kart #212).
   uc({
