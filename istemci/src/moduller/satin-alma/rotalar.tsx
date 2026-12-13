@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import {
-  DisOperasyonlarSayfasi, KokSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
+  DisOperasyonlarSayfasi, KokSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi, TekliflerSayfasi,
 } from './SatinAlma.tsx';
 import { TalepLogodanAl } from './ekran/TalepLogodanAl.tsx';
 
@@ -21,7 +21,7 @@ function TaleplerimAdresi() {
   return <Navigate replace to={{ pathname: '/satin-alma/talepler', search, hash }} state={state} />;
 }
 export const ESKI_ADRESLER: Record<string, string> = {
-  '/satin-alma/tedarik-terminleri': '/satin-alma/siparisler?bolum=termin',
+  '/satin-alma/tedarik-terminleri': '/satin-alma/siparisler',
   '/satin-alma/kg-fiyatlari': '/satin-alma/malzemeler?bolum=kg',
   '/satin-alma/analiz': '/satin-alma/raporlar?bolum=analiz',
 };
@@ -31,6 +31,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/satin-alma', ekran: KokSayfasi },
   { yol: '/satin-alma/talepler', ekran: TaleplerSayfasi },
   { yol: '/satin-alma/talepler/logodan-al', ekran: TalepLogodanAl },
+  { yol: '/satin-alma/teklifler', ekran: TekliflerSayfasi },
   { yol: '/satin-alma/onaylar', ekran: OnaylarSayfasi },
   { yol: '/satin-alma/dis-operasyonlar', ekran: DisOperasyonlarSayfasi },
   { yol: '/satin-alma/malzemeler', ekran: MalzemelerSayfasi },

@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { getRole } from '../merkez/roles.ts';
-import { S, V } from '../merkez/store.ts';
+import { S, V, teklifToplamaMi } from '../merkez/store.ts';
+import { TeklifToplama } from './TeklifToplama.tsx';
 import { merkezAbone, merkezSurumu, ortakEkranMi } from '../merkez/views.ts';
 import { KimlikSeridi } from './KimlikSeridi.tsx';
 import { Malzemeler } from './Malzemeler.tsx';
 import { Siparisler } from './Siparisler.tsx';
 import { TalepAyrinti } from './TalepAyrinti.tsx';
 import { TumOnaylar } from '../onay/TumOnaylar.tsx';
+import { Teklifler } from './Teklifler.tsx';
 import { Tedarikciler } from './Tedarikciler.tsx';
 import './ekran.css';
 
@@ -21,7 +23,9 @@ export function MerkezEkrani() {
   if (onayTalebi) return <KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik" />;
   if (!ortakEkranMi()) return null;
   if (V.page === 'approvals') return <TumOnaylar />;
+  if (V.page === 'request' && teklifToplamaMi()) return <TeklifToplama />;
   if (V.page === 'request') return <TalepAyrinti />;
+  if (V.page === 'rfqs') return <Teklifler />;
   if (V.page === 'orders') return <Siparisler />;
   if (V.page === 'materials') return <Malzemeler />;
   if (V.page === 'suppliers') return <Tedarikciler />;

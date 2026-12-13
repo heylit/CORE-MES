@@ -2,13 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
-import { LogoBelgeAramasi, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Secim, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Secim, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { LogoSenkronDugmesi } from '../../logo/disari.ts';
 import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
-import { backend } from '../merkez/store.ts';
-import { siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
 import { go, toast } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
@@ -16,14 +14,22 @@ import { SiparisKalemleri } from './SatirAyrintisi.tsx';
 import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
 import { fiyatKilitli, fmtDate, money, norm, todayStr } from '../merkez/util.ts';
 import { useSaIzgara } from './izgara.tsx';
+import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
+import { S, backend, settings } from '../merkez/store.ts';
+import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
+import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
+import { BelgePenceresi } from './BelgePenceresi.tsx';
+import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import './siparis-grubu.css';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca talebin Sipariş adımı açılır, geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
-type Bolum = 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'tamam' | 'hepsi';
+type Bolum = 'onaylandi' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'tamam' | 'hepsi';
 // Sade liste: durum sekme değil, araç satırında seçim; sayısı seçenekte yazar (Geciken sayısı da orada).
 const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
-  ['acik', 'Açık', (s) => !s.teslim],
+  // 4418 D6: onaylanmış, siparişi verilmemiş karar; Açık, Geciken, Bu hafta ve Tamamlanan'a girmez.
+  ['onaylandi', 'Onaylandı', (s) => s.onaylandi],
+  ['acik', 'Açık', (s) => !s.teslim && !s.onaylandi],
   ['geciken', 'Geciken', (s) => s.gecikme !== null],
   ['hafta', 'Bu hafta gelecek', (s) => s.buHafta],
   // 3384 a: süzgeci Logo özetiyle aşağıda kurulur; seçenek yalnız irsaliye okuması açık ve özeti görebilene çıkar.
@@ -84,8 +90,9 @@ const logoOzetiMetni = (o: SiparisLogoOzeti | undefined, okuma: LogoOzetiOkumasi
   (o && okuma ? [irsaliyeOzeti(o, okuma)?.metin, faturaOzeti(o), iptalFaturaOzeti(o)].filter(Boolean).join(' · ') : '');
 const kismi = (s: SiparisSatiri) => !s.teslim && s.teslimVar;
 // Telefon kartının şeridi Durum rozetinin tonuyla aynı (kart 3676).
-const siparisSeridi = (s: SiparisSatiri): RozetTonu | null => (s.teslim ? 'tamam' : s.gecikme !== null ? 'hata' : kismi(s) ? 'bilgi' : s.buHafta ? 'uyari' : 'pasif');
-const gecikmeMetni = (s: SiparisSatiri) => [s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : '', s.gecikme !== null ? `${s.gecikme} gün gecikti` : s.buHafta && !s.teslim ? 'Bu hafta' : ''].filter(Boolean).join(', ') || 'Bekleniyor';
+const siparisSeridi = (s: SiparisSatiri): RozetTonu | null => (s.onaylandi ? 'bilgi' : s.teslim ? 'tamam' : s.gecikme !== null ? 'hata' : kismi(s) ? 'bilgi' : s.buHafta ? 'uyari' : 'pasif');
+// Termin hücresi yalnız gecikmeyi söyler; durum kendi sütunundadır. Onaylandı satırının termini yoktur (calc: termin boş, bu hafta değil).
+const gecikmeMetni = (s: SiparisSatiri) => (s.gecikme !== null ? `${s.gecikme} gün gecikti` : !s.teslim && s.buHafta ? 'Bu hafta' : '');
 // Kalemi bilinmeyen satır (fiyat görmeyende sipariş satırı henüz yok) "0 kalem" değil boş yazar.
 const miktarMetni = (s: SiparisSatiri) => (s.tek ? `${nfm.format(s.tek.miktar)} ${s.tek.birim}` : s.kalem ? `${s.kalem} kalem` : '–');
 
@@ -96,6 +103,21 @@ const DEGER: Record<string, (s: SiparisSatiri) => string | number> = {
   no: (s) => s.orderNo, ted: (s) => norm(s.tedarikci), tutar: (s) => s.tutar ?? -1, beklenen: (s) => s.termin || '9999',
   gecikme: (s) => s.gecikme ?? (s.buHafta ? -0.5 : -1),
 };
+
+// 4418 D6: satırın Sipariş Emri belgesi; veri merkezin açılış verisinden (yeni uç yok). Kurum ve şablon yalnız yazana gelir; okuyanda boş hücre.
+export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null): string | null {
+  const r = S.requests[s.talepId];
+  const o = r ? awardOrders(r).find((x) => `${r.id}:${x.qid}` === s.anahtar) : undefined;
+  if (!r || !o) return null;
+  const f = S.istekFormu;
+  const ted = S.suppliers[o.supplierId];
+  const g = siparisEmriGirdisi(r, o, s.onaylandi ? '' : orderDue(o), payText(o.q), {
+    tedarikci: { ad: s.tedarikci, eposta: ted?.email ?? '' },
+    kurum: { unvan: f?.kurum.unvan || settings().company || '', eposta: f?.kurum.eposta ?? '' },
+    ayar: siparisEmriAyari(f?.icerik),
+  });
+  return siparisEmriHTML(g, siparisEmriAyari(f?.icerik), logo);
+}
 
 export function Siparisler() {
   const [bolum, bolumYaz] = useState<Bolum>('acik');
@@ -117,6 +139,8 @@ export function Siparisler() {
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
   const [grupluyor, grupluyorYaz] = useState(false);
+  const [yeniSiparis, yeniSiparisYaz] = useState(false);
+  const [belge, belgeYaz] = useState<SiparisSatiri | null>(null);
   // Seçim ortak tablonun içindedir; başarılı gruplamadan sonra tablo yeniden kurulup seçim sıfırlanır.
   const [tabloSurumu, tabloSurumuYaz] = useState(0);
   const nolar = [...new Set(hepsi.filter((s) => s.logo !== null && s.orderNo !== '').map((s) => s.orderNo))].sort();
@@ -149,46 +173,37 @@ export function Siparisler() {
   const tedarikciler = [...new Map(hepsi.map((s) => [s.supplierId, s.tedarikci])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'tr'));
 
   const kilit = fiyatKilitli();
-  // 1280 ilk ekranda Sipariş, Durum, Tedarikçi, Talep, Gelen ve Beklenen teslim görünür; ad hücreleri sarar.
+  const logo = useKurumLogosu(!kilit && belge !== null);
+  // Her bilgi kendi sütununda, tek satır (4435): hücre sıralanır, süzülür ve CSV'ye tek değer gider. Önce no, durum, tedarikçi, talep,
+  // beklenen teslim, termin, gelen, tutar, Logo ve PDF; ikincil sütunlar (sipariş tarihi, kalan, RFQ) sağda. Gecikme ayrı "Termin" sütunu; durumda tek rozet.
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
     {
-      anahtar: 'no', baslik: 'Sipariş', mono: true, sirala: true, sabit: 'sol', csv: (s) => siparisEtiketi(s),
-      hucre: (s) => {
-        const no = s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>;
-        // 4419: kaynak satırın başında görünür (Logo sütunu dar ekranda dışarıda kalır); Logo sütunu kaydı "Logo'da" gösterir.
-        // Rozet değil yazı: yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css), yazı kelime arasından kırılır.
-        return s.logo?.logodanAlindi ? <span className="sa-ekran-govde">{no}<small className="sa-sp-kaynak">Logo'dan alındı</small></span> : no;
-      },
+      anahtar: 'no', baslik: 'Sipariş no', mono: true, sirala: true, sabit: 'sol', kirilmaz: true, csv: (s) => siparisEtiketi(s),
+      // Onaylanmış, verilmemiş kararda numara yok: yerinde siparişi veren düğme (talebin Sipariş adımı, kurallar aynen).
+      // 4419: Logo'dan alınan siparişin kaynağı numaranın altında kalır (Logo sütunu dar ekranda dışarıda kalır); rozet değil yazı,
+      // yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css).
+      hucre: (s) => (s.onaylandi
+        ? (yazar ? <Dugme simge="cart" onClick={(e) => { e.stopPropagation(); go('request', s.talepId, 'order'); }}>Siparişi ver</Dugme> : '–')
+        : s.logo?.logodanAlindi ? <span className="sa-ekran-govde"><span>{s.orderNo || '–'}</span><small className="sa-sp-kaynak">Logo'dan alındı</small></span>
+          : (s.orderNo || '–')),
     },
     {
-      anahtar: 'gecikme', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: gecikmeMetni,
-      hucre: (s) => (
-        <span className="sa-ekran-govde">
-          {s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null}
-          {s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : null}
-          {!s.teslim && !kismi(s) && s.gecikme === null && !s.buHafta && <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>}
-        </span>
-      ),
+      anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (s) => (s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor'),
+      hucre: (s) => (s.onaylandi ? <Rozet ton="bilgi">Onaylandı</Rozet> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>),
     },
-    { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
+    { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
+    { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
+    { anahtar: 'konu', baslik: 'Konu', kes: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
+    { anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.termin, hucre: (s) => (s.termin ? fmtDate(s.termin) : '–') },
     {
-      anahtar: 'talep', baslik: 'Talep', hucre: (s) => <span className="sa-ekran-govde"><span>{s.talepAdi}</span><small className="sa-sp-nowrap">{s.talepNo}
-        <CizimSayisi sayi={s.cizimSayisi} /></small>{s.talepTarihi && <small>{`talep ${fmtDate(s.talepTarihi)}`}</small>}</span>,
-      csv: (s) => `${s.talepNo} ${s.talepAdi}`,
+      anahtar: 'gecikme', baslik: 'Termin', kirilmaz: true, sirala: true, kartta: true, csv: gecikmeMetni,
+      hucre: (s) => (s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : '–'),
     },
-    // Gelen ve sipariş edilen tek hücrede, kalan altta (1280'de Beklenen teslim kesilmesin).
     {
       anahtar: 'gelen', baslik: 'Gelen / sipariş', hizala: 'sag', kirilmaz: true, kartta: true, csv: (s) => `${gelenMetni(s)} / ${miktarMetni(s)}`,
-      hucre: (s) => (!s.tek && !s.kalem ? '–' : <span className="sa-ekran-govde sa-sp-kod"><span>{s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`}</span><small>{`${nfm.format(kalanSayi(s))} kalan`}</small></span>),
+      hucre: (s) => (!s.tek && !s.kalem ? '–' : s.onaylandi ? miktarMetni(s) : s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`),
     },
-    // Sipariş tarihi ayrı sütun değil, beklenen teslimin altında (2449 "plan" kalıbı): 1280'de tablo kipinde kalmanın payı.
-    {
-      anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kartta: true, csv: (s) => s.termin,
-      hucre: (s) => <span className="sa-ekran-govde sa-sp-kod"><span>{fmtDate(s.termin)}</span><small>{`sipariş ${fmtDate(s.siparisTarihi)}`}</small></span>,
-    },
-    // RFQ no ayrı sütun; numarasız (eski) talepte boş.
-    { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? '–' },
-    { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, sirala: true, hucre: (s) => money(s.tutar, 'TRY', 0), csv: (s) => s.tutar ?? '' },
+    { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => money(s.tutar, 'TRY', 0), csv: (s) => s.tutar ?? '' },
     {
       anahtar: 'logo', baslik: 'Logo', kartta: true,
       csv: (s) => { const l = logoDurumu(s); return [l ? [l[1], l[0] === 'hata' ? l[2] : ''].filter(Boolean).join(': ') : '', logoOzetiMetni(ozet(s), okuma)].filter(Boolean).join(' · '); },
@@ -202,11 +217,19 @@ export function Siparisler() {
           : <span className="sa-ekran-govde sa-sp-logo" title={l[2] || undefined}><Rozet ton={l[0]}>{l[1]}</Rozet>{alt}</span>;
       },
     },
+    // Kullanıcı 20:56 (4418): PDF sütunu; Sipariş Emri fiyatlı belgedir, fiyat görmeyende sütun yoktur (aşağıda süzülür).
+    {
+      anahtar: 'pdf', baslik: 'PDF', kirilmaz: true, kartta: true, csv: false,
+      hucre: (s) => <Dugme simge="file" aria-label={`${siparisEtiketi(s) || s.talepNo} sipariş emri PDF`} title="Sipariş emri (PDF)" onClick={(e) => { e.stopPropagation(); belgeYaz(s); }} />,
+    },
+    { anahtar: 'tarih', baslik: 'Sipariş tarihi', kirilmaz: true, csv: (s) => s.siparisTarihi ?? '', hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : '–') },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? '–' : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
+    { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? '–' },
     { anahtar: 'grup', baslik: 'Grup', kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : '–'), csv: (s) => s.grup?.no ?? '' },
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu ve açık sipariş tutarı çizilmez; üstte tek kilit notu durur.
   // Grup sütunu yalnız grup varken (4217-2); yoksa sade listede boş sütun durmaz.
-  const sutunlar = tumSutunlar.filter((x) => !(kilit && x.anahtar === 'tutar') && (x.anahtar !== 'grup' || hepsi.some((s) => s.grup)));
+  const sutunlar = tumSutunlar.filter((x) => !(kilit && (x.anahtar === 'tutar' || x.anahtar === 'pdf')) && (x.anahtar !== 'grup' || hepsi.some((s) => s.grup)));
   // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); Sipariş sütunu solda yapışık kalır.
   const izgara = useSaIzgara('satin-alma-siparisler', sutunlar, {
     simdiki: () => ({ bolum, tedarikci, ara, siralama }),
@@ -237,7 +260,9 @@ export function Siparisler() {
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
-      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca talebin Sipariş adımı açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>} />
+      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca talebin Sipariş adımı açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>}
+        {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
+      {yazar && <YeniSiparisPenceresi acik={yeniSiparis} kapat={() => { yeniSiparisYaz(false); }} onaylananlar={hepsi.filter((s) => s.onaylandi)} />}
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
         satirSec={(s) => { go('request', s.talepId, 'order'); }}
@@ -263,6 +288,8 @@ export function Siparisler() {
             </>
           ),
         }} />
+      <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null) : null} kapat={() => { belgeYaz(null); }}
+        {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})} />
       <p className="sa-ekran-not">{`${kilit ? '' : 'Tutarlar ₺, KDV hariç; '}bugün ${fmtDate(bugun)}. Geciken: teslimi bitmemiş ve beklenen teslimi geçmiş sipariş.`}{farkSekmesi
         ? ` Logo'da fark: aynı sipariş satırında CORE mal kabul miktarı ile Logo irsaliye miktarı tutmuyor.${okuma?.sonOkuma ? ` Logo son okuma ${new Date(okuma.sonOkuma).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' })}.` : ''}`
         : ''}</p>

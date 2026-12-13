@@ -12,6 +12,8 @@ const ad = (s: Pick<SiparisSatiri, 'orderNo' | 'poNo'>): string => s.orderNo || 
 
 /** Bu sipariş tek başına gruplanabilir mi: null evet, metin nedeni. */
 export function siparisGrupNedeni(s: SiparisSatiri): string | null {
+  // 4418 D6: onaylanmış ama verilmemiş sipariş henüz yoktur; önce Siparişi ver.
+  if (s.onaylandi) return `${s.talepNo} talebinin siparişi henüz verilmedi; önce siparişi verin.`;
   if (s.siparisId === null) return `${ad(s)} siparişi henüz sunucudan okunmadı; sayfayı yenileyin.`;
   if (s.grup !== null) return `${ad(s)} siparişi zaten ${s.grup.no} grubunda.`;
   if (s.logo?.kayitNo != null || s.logo?.durum === 'gonderildi') return `${ad(s)} siparişi Logo'ya gönderilmiş; gruplanamaz.`;
