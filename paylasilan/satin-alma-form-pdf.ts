@@ -149,7 +149,7 @@ function ustBant(k: Kalem, f: FormKagidi, no: number, toplam: number, logo: PDFI
   const xs = [x0, x0 + c1, x0 + c1 + c2, x0 + c1 + c2 + c3, x0 + c1 + c2 + c3 + c4, x0 + GOVDE_G];
   const [, x1, x2, x3, x4] = xs as [number, number, number, number, number, number];
   const orta = (satir: number, boyut: number) => y0 + satir * BANT_SATIR + (BANT_SATIR - pt2mm(boyut)) / 2;
-  k.metin('Gizlilik Derecesi', x0 + 1.4, orta(0, 8), 8);
+  k.metin('Gizlilik Derecesi', x0 + 1.4, orta(0, 8), Math.min(8, (8 * (c1 - 2.8)) / gen(k.y.normal, 'Gizlilik Derecesi', 8)));
   if (f.bant.gizlilik) k.metin(`: ${f.bant.gizlilik}`, x1 + 1.4, orta(0, 9), 9, { yazi: k.y.kalin, renk: KIRMIZI });
   k.cizgi(x1, y0, x1, y0 + BANT_SATIR, 0.1);
   k.cizgi(x0, y0 + BANT_SATIR, x2, y0 + BANT_SATIR, 0.1);
@@ -159,8 +159,10 @@ function ustBant(k: Kalem, f: FormKagidi, no: number, toplam: number, logo: PDFI
   bas.forEach((s, i) => { k.metin(s, x2 + (c3 - gen(k.y.kalin, s, 14)) / 2, y0 + (h - bh) / 2 + i * pt2mm(14) * 1.15, 14, { yazi: k.y.kalin }); });
   const sag: [string, string][] = [['Dok. No', f.bant.dokNo], ['Revizyon Tarihi', f.bant.revTarihi], ['Revizyon No', f.bant.revNo], ['Sayfa', `${String(no)} / ${String(toplam)}`]];
   sag.forEach(([et, dg], i) => {
-    k.metin(et, x3 + 1.4, orta(i, 8), 8);
-    k.metin(dg, x4 + 1.4, orta(i, 8), 8);
+    // Etiket hücreye sığmazsa küçülür (yazı tipi değişince ayırıcıya değmesin).
+    const sigan = (m: string, g: number) => Math.min(8, (8 * (g - 2.8)) / Math.max(gen(k.y.normal, m, 8), 0.01));
+    k.metin(et, x3 + 1.4, orta(i, 8), sigan(et, c4));
+    k.metin(dg, x4 + 1.4, orta(i, 8), sigan(dg, c5));
     if (i < 3) k.cizgi(x3, y0 + (i + 1) * BANT_SATIR, x0 + GOVDE_G, y0 + (i + 1) * BANT_SATIR, 0.1, SIYAH, true);
   });
   k.cizgi(x4, y0, x4, y0 + h, 0.1, SIYAH, true);
@@ -287,7 +289,16 @@ function blokCiz(k: Kalem, b: FormBlogu, ust: number): number {
     case 'kutular': {
       const ara = b.aralik ?? 6;
       const g = (GOVDE_G - ara * (b.kutular.length - 1)) / b.kutular.length;
-      return Math.max(...b.kutular.map((kt, i) => kutuCiz(k, kt, SAYFA.yan + i * (g + ara), ust + 3, g)));
+      // İmza kutuları (son öğe çerçeve) aynı çizgide durur: önce çerçevesiz içerik ölçülür, çerçeveler en uzun içeriğin altına çizilir.
+      const hizali = b.kutular.length > 1 && b.kutular.every((kt) => kt.ogeler.at(-1)?.tur === 'cerceve');
+      if (!hizali) return Math.max(...b.kutular.map((kt, i) => kutuCiz(k, kt, SAYFA.yan + i * (g + ara), ust + 3, g)));
+      const govde = b.kutular.map((kt) => ({ ...kt, ogeler: kt.ogeler.slice(0, -1) }));
+      const alt = Math.max(...govde.map((kt, i) => kutuCiz(new Kalem(null, k.y), kt, SAYFA.yan + i * (g + ara), ust + 3, g)));
+      return Math.max(...b.kutular.map((kt, i) => {
+        const x = SAYFA.yan + i * (g + ara);
+        kutuCiz(k, govde[i]!, x, ust + 3, g);
+        return kutuOgesi(k, kt.ogeler.at(-1)!, x, alt, g);
+      }));
     }
     case 'paragraf': return kutuOgesi(k, { tur: 'paragraf', parcalar: b.parcalar, boyut: 9.6 }, SAYFA.yan, ust + 3, GOVDE_G) + 2;
     case 'not': return kutuOgesi(k, { tur: 'paragraf', parcalar: [{ metin: b.metin }], boyut: 7.4 }, SAYFA.yan, ust + 1.3, GOVDE_G);
