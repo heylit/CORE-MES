@@ -258,9 +258,13 @@ export function viewApproval(r: PurchaseRequest): string {
   const back = geriDugmesiHTML(r.no, "Onay bekleyenlere dön");
   // 3442-3: onaylayan kaydırınca da talebin kimliği (no, ad, geliş, ihtiyaç, kalemler) üstte kalır; yazılar soluk değil.
   const gelis = gelisGunu(r);
+  const ract = `<div class="ract">${COMMITTED.includes(r.status) && r.award ? '<button class="btn" data-act="order-change">Siparişi değiştir</button>' : ""}<button class="btn" data-act="approval-form">Onay formu</button></div>`;
   const head = `<div class="rhead sa-onay-kimlik"><div class="ttl"><div class="row" data-sa-y="19"><span class="sa-kimlik-no">${esc(r.no)}</span><h1>${esc(r.title)}</h1>${reqChip(r)}</div>
     <p class="rmeta">${gelis ? `<span>Talep tarihi ${fmtDate(gelis)}</span>` : ""}<span>İstenen termin ${fmtDate(r.needDate)}</span><span>${esc(kalemOzeti(r))}</span>${r.department ? `<span>${esc(r.department)}</span>` : ""}${r.requester ? `<span>Talep eden ${esc(r.requester)}</span>` : ""}${headerFacts(r).map(f => `<span class="fact">${f}</span>`).join("")}</p></div>
-    <div class="ract">${COMMITTED.includes(r.status) && r.award ? '<button class="btn" data-act="order-change">Siparişi değiştir</button>' : ""}<button class="btn" data-act="approval-form">Onay formu</button></div></div>`;
+    ${ract}</div>`;
+  // 4454: kararın onay içinde talep bilgileri (no, RFQ, talep eden, tarihler) ön tablodadır; başlık yalnız ad ve durum.
+  const baslikKisa = `<div class="rhead sa-onay-kimlik"><div class="ttl"><div class="row" data-sa-y="19"><span class="sa-kimlik-no">${esc(r.no)}</span><h1>${esc(r.title)}</h1>${reqChip(r)}</div></div>
+    ${ract}</div>`;
   // 4416 a: talebin kendi onayı karar onayından ayrı ekrandır (karar yok, teklif istenmemiş).
   if (r.status === "reqApproval") return back + head + talepOnayiGovdesi(r, S.me?.id);
   if (!r.award || !tt) return back + head + `<div class="panel">${empty("Bu talepte henüz karar yok", "Satın alma karar verip onaya gönderdiğinde burada görünür.")}</div>`;
@@ -284,7 +288,7 @@ export function viewApproval(r: PurchaseRequest): string {
   // 3574-1: onaya düşen sipariş (onaylı kararı aşan ya da yeni firmalı) aynı sayfada onaylanır.
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
-  return back + head + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
+  return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
     + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, secilen, bekliyor, gerekenOnay: req?.role || "Limit tanımlı değil",
-      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop });
+      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop, gelis });
 }

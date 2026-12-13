@@ -3,7 +3,7 @@
 import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import type { EvalRow, Evaluation } from "./calc.ts";
 import { payText, supName } from "./calc.ts";
-import { esc, fmtTs, money, numIn, parseNum } from "./util.ts";
+import { esc, fmtDate, fmtTs, money, numIn, parseNum } from "./util.ts";
 import { faizUyarisi, tabItems, tabLog } from "./views.ts";
 import { simge, teklifKartlariHTML } from "./onay-karsilastirma.ts";
 import { onayDagilimiHTML } from "./karar-matrisi.ts";
@@ -20,6 +20,8 @@ export interface OnayIciGirdisi {
   gerekenOnay: string;
   onaylayanlar: string | null;
   onerilenSecildi: boolean;
+  /** Talebin onaya geliş günü (YYYY-MM-DD); bilinmiyorsa null. */
+  gelis: string | null;
 }
 
 const tl = (n: number | null, k = 0) => (n === null ? "–" : money(n, "TRY", k));
@@ -31,18 +33,6 @@ export function kalemTeklifi(r: PurchaseRequest, ev: Evaluation, it: RequestItem
   const qid = r.award?.mode === "split" ? r.award.splits?.[it.id] : r.award?.quoteId;
   return ev.all.find((x) => x.q.id === qid) ?? null;
 }
-
-// Kalemde seçilenden ucuz değerlendirmeye giren teklif varsa adı ve farkı; yoksa "en ucuz"; başka teklif yoksa "tek teklif".
-export function digerTeklifler(ev: Evaluation, it: RequestItem, x: EvalRow | null): { tur: "ucuz" | "en-ucuz" | "tek"; ad?: string; fark?: number } | null {
-  if (!x) return null;
-  const s = kalemTutariTL(x, it);
-  const digerleri = ev.elig.filter((y) => y.q.id !== x.q.id).map((y) => ({ y, t: kalemTutariTL(y, it) })).filter((d): d is { y: EvalRow; t: number } => d.t !== null);
-  if (s === null || digerleri.length === 0) return { tur: "tek" };
-  const en = digerleri.reduce((a, b) => (b.t < a.t ? b : a));
-  return en.t < s ? { tur: "ucuz", ad: supName(en.y.q), fark: s - en.t } : { tur: "en-ucuz" };
-}
-const digerMetni = (d: ReturnType<typeof digerTeklifler>) => (!d ? "" : d.tur === "tek" ? '<span class="muted">tek teklif</span>'
-  : d.tur === "en-ucuz" ? '<span class="sa-oi-iyi">en ucuz</span>' : `<span class="sa-oi-uyari">${esc(d.ad ?? "")} ${tl(d.fark ?? null)} ucuz</span>`);
 
 function gecmisHTML(r: PurchaseRequest): string {
   const o = r.award?.approvals ?? [];
@@ -57,36 +47,59 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
   // Bölünmüş kalem aynı adla birden çok satırdadır (3442-5): o adda miktar da yazılır, tedarikçiler arası pay görünsün.
   const adSayisi = new Map<string, number>(); for (const it of r.items || []) adSayisi.set(it.name, (adSayisi.get(it.name) ?? 0) + 1);
   const kalemAdi = (it: RequestItem) => ((adSayisi.get(it.name) ?? 0) > 1 ? `${it.name} ${numIn(it.qty ?? 0)} ${it.unit ?? ""}`.trim() : it.name);
-  const satirlar = (r.items ?? []).map((it) => {
-    const x = kalemTeklifi(r, ev, it);
-    return `<tr data-kalem="${esc(it.id)}"><td class="lead"><b>${esc(kalemAdi(it))}</b></td><td class="num" data-l="Miktar">${numIn(it.qty ?? 0)} ${esc(it.unit ?? "")}</td>
-      <td data-l="Tedarikçi">${x ? esc(supName(x.q)) : "–"}</td><td class="r num" data-l="Birim fiyat">${tl(x ? birimTL(x, it) : null, 2)}</td>
-      <td class="r num" data-l="Tutar"><b>${tl(x ? kalemTutariTL(x, it) : null)}</b></td><td data-l="Diğer teklifler">${digerMetni(digerTeklifler(ev, it, x))}</td></tr>`;
+  // 4454: karşılaştırma tablosu; satır kalem, sütun tedarikçi (değerlendirmeye girenler puan sırasıyla, sonra dışarıdakiler).
+  const sutunlar = [...ev.ranking, ...ev.all.filter((x) => !ev.elig.includes(x))];
+  const kararSutunu = (x: EvalRow) => (r.items ?? []).some((it) => kalemTeklifi(r, ev, it)?.q.id === x.q.id);
+  const kars = (r.items ?? []).map((it) => {
+    const secilen = kalemTeklifi(r, ev, it);
+    const tutarlar = sutunlar.map((x) => (ev.elig.includes(x) ? kalemTutariTL(x, it) : null));
+    const enAz = Math.min(...tutarlar.filter((t): t is number => t !== null));
+    const hucreler = sutunlar.map((x, i) => {
+      const t = kalemTutariTL(x, it), b = birimTL(x, it);
+      if (t === null) return '<td class="r muted">–</td>';
+      const enUcuz = tutarlar[i] === enAz && tutarlar.filter((u) => u !== null).length > 1;
+      const sinif = [x.q.id === secilen?.q.id ? "sa-oi-secilen" : "", enUcuz ? "sa-oi-enaz" : "", ev.elig.includes(x) ? "" : "muted"].filter(Boolean).join(" ");
+      return `<td class="r num ${sinif}"${x.q.id === secilen?.q.id ? ' aria-label="seçilen"' : ""}><b>${tl(b, 2)}</b><div class="xs">${tl(t)}${enUcuz ? '<span class="sa-oi-enaz-yazi"> en ucuz</span>' : ""}</div></td>`;
+    }).join("");
+    return `<tr data-kalem="${esc(it.id)}"><th scope="row" class="sa-oi-kalem">${esc(kalemAdi(it))}<div class="xs muted sa-oi-tel">${numIn(it.qty ?? 0)} ${esc(it.unit ?? "")}</div></th><td class="num r sa-oi-miktar">${numIn(it.qty ?? 0)} ${esc(it.unit ?? "")}</td>${hucreler}</tr>`;
   }).join("");
-  const gerekce = r.award?.reason ? `<div class="sa-oi-gerekce"><div class="xs muted">Gerekçe</div><div>${esc(r.award.reason)}</div></div>`
-    : !g.onerilenSecildi && r.award?.mode === "single" ? '<div class="sa-oi-gerekce"><div class="xs muted">Gerekçe</div><div class="sa-oi-uyari">Önerilen teklif seçilmedi; gerekçe yazılmamış.</div></div>' : "";
+  const kararTutari = (x: EvalRow) => (r.items ?? []).reduce((t, it) => t + (kalemTeklifi(r, ev, it)?.q.id === x.q.id ? kalemTutariTL(x, it) ?? 0 : 0), 0);
+  const alt = (ad: string, f: (x: EvalRow) => string, sinif = "") => `<tr class="${sinif}"><th scope="row" class="sa-oi-kalem">${ad}</th><td class="sa-oi-miktar"></td>${sutunlar.map((x) => `<td class="r">${f(x)}</td>`).join("")}</tr>`;
+  const karsTablo = `${sutunlar.length > 1 ? `<p class="xs muted sa-oi-tel">${sutunlar.length} firma yan yana; tablo yana kayar.</p>` : ""}<div class="tw sa-oi-kars-kap"><table class="sa-oi-kars"><thead><tr><th scope="col" class="sa-oi-kalem">Kalem</th><th scope="col" class="r sa-oi-miktar">Miktar</th>${sutunlar.map((x) => `<th scope="col" class="r sa-oi-firma">${esc(supName(x.q))}${kararSutunu(x) ? `<div class="xs sa-oi-iyi">${simge("check")} kararda ${(r.items ?? []).filter((it) => kalemTeklifi(r, ev, it)?.q.id === x.q.id).length} kalem</div>` : ev.elig.includes(x) ? "" : '<div class="xs muted">değerlendirme dışı</div>'}</th>`).join("")}</tr></thead>
+    <tbody>${kars}</tbody>
+    <tfoot>${alt("Teklif toplamı", (x) => (ev.elig.includes(x) ? tl(x.c.totalTRY) : "–"))}${alt("Termin", (x) => `${parseNum(x.q.leadDays) ?? "–"} gün`)}${alt("Ödeme", (x) => esc(payText(x.q)))}${alt("Puan", (x) => (ev.elig.includes(x) ? numIn(Math.round(x.score)) : "–"))}${alt("Bu karar", (x) => (kararSutunu(x) ? `<b>${tl(kararTutari(x))}</b>` : ""), "sa-oi-bu-karar")}</tfoot></table></div>
+    <p class="xs muted">Hücrede birim fiyat ve altında kalem tutarı; KDV hariç TL. Teklif toplamı tedarikçinin bütün kalemleri aldığındaki tutardır (nakliye, masraf dahil); bu kararın tutarı "Bu karar" satırındadır.</p>`;
   const karar = g.bekliyor ? `<div class="sa-oi-karar">
       <label class="f sa-oi-not"><span>Not <small>ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa" data-onay-eylemi="reddet"></label>
       <div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>
     </div>` : `<div class="sa-oi-karar sa-oi-gecmis">${gecmisHTML(r)}</div>`;
   const disarida = ev.all.filter((x) => !ev.elig.includes(x));
-  const alt = g.bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")}</button></div>` : "";
-  return `<section class="panel sa-oi"><div class="panel-b stack">
-    <div class="sa-oi-serit">
-      <div><div class="xs muted">Tutar (KDV hariç)</div><b class="sa-oy-tutar num">${tl(g.toplamTL)}</b>${Math.round(g.netTL) !== Math.round(g.toplamTL) ? `<div class="xs muted">net bugünkü maliyet ${tl(g.netTL)}</div>` : ""}</div>
-      <div><div class="xs muted">Tedarikçi</div><b>${tekTeklif ? esc(supName(tekTeklif.q)) : `${tedarikciler} tedarikçi`}</b>${tekTeklif ? `<div class="xs muted">${esc(payText(tekTeklif.q))}, termin ${parseNum(tekTeklif.q.leadDays) ?? "?"} gün</div>` : ""}</div>
-      <div><div class="xs muted">Gereken onay</div><b data-sa-y="22">${esc(g.gerekenOnay)}</b>${g.onaylayanlar ? `<div class="xs muted sa-onaylayan">${esc(g.onaylayanlar)}</div>` : ""}</div>
-      ${gerekce}
-    </div>
-    ${karar}
-    <div class="tw"><table class="rt sa-oi-kalemler"><thead><tr><th>Kalem</th><th>Miktar</th><th>Tedarikçi</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th>Diğer teklifler</th></tr></thead><tbody>${satirlar}</tbody></table></div>
-    <p class="xs muted">Tutarlar KDV hariç TL; nakliye ve masraf kalemlere dağıtılmaz, toplam tutardadır.</p>
-  </div></section>
+  const altCubuk = g.bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")}</button></div>` : "";
+  const firmalar = r.award?.mode === "split" ? [...new Set((r.items ?? []).map((it) => kalemTeklifi(r, ev, it)).filter((x): x is EvalRow => !!x).map((x) => supName(x.q)))] : [];
+  const bilgi = (k: string, v: string) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`;
+  const sol = [
+    bilgi("Talep no", `<span class="num">${esc(r.no)}</span>`), bilgi("RFQ no", r.rfqNo ? `<span class="num">${esc(r.rfqNo)}</span>` : "–"),
+    bilgi("Talep eden", esc(r.requester || "–")), bilgi("Birim", esc(r.department || "–")),
+    bilgi("Talep tarihi", g.gelis ? fmtDate(g.gelis) : "–"), bilgi("İstenen termin", r.needDate ? fmtDate(r.needDate) : "–"),
+  ].join("");
+  const sag = [
+    bilgi("Seçilen firma", tekTeklif ? `<b>${esc(supName(tekTeklif.q))}</b>` : `<b>${tedarikciler} tedarikçi</b><div class="xs muted">${esc(firmalar.join(", "))}</div>`),
+    bilgi("Sipariş tutarı", `<b class="num">${tl(g.toplamTL)}</b> <span class="xs muted">KDV hariç</span>${Math.round(g.netTL) !== Math.round(g.toplamTL) ? `<div class="xs muted">net bugünkü maliyet ${tl(g.netTL)}</div>` : ""}`),
+    bilgi("Ödeme", tekTeklif ? esc(payText(tekTeklif.q)) : "tedarikçiye göre, tabloda"),
+    bilgi("Teslim", tekTeklif ? `${parseNum(tekTeklif.q.leadDays) ?? "?"} gün${tekTeklif.q.deliveryTerm ? `, ${esc(tekTeklif.q.deliveryTerm)}` : ""}` : "tedarikçiye göre, tabloda"),
+    bilgi("Gereken onay", `<b>${esc(g.gerekenOnay)}</b>${g.onaylayanlar ? `<div class="xs muted sa-onaylayan">${esc(g.onaylayanlar)}</div>` : ""}`),
+    bilgi("Gerekçe", r.award?.reason ? esc(r.award.reason) : !g.onerilenSecildi && r.award?.mode === "single" ? '<span class="sa-oi-uyari">Önerilen teklif seçilmedi; gerekçe yazılmamış.</span>' : '<span class="muted">–</span>'),
+  ].join("");
+  const onPanel = `<section class="panel sa-oi sa-oi-on-panel"><div class="panel-b stack">
+    <div class="sa-oi-on"><table class="sa-oi-bilgi"><caption class="sr-only">Talep</caption><tbody>${sol}</tbody></table><table class="sa-oi-bilgi"><caption class="sr-only">Sipariş</caption><tbody>${sag}</tbody></table>${karar}</div>
+  </div></section>`;
+  const karsPanel = `<section class="panel sa-oi"><div class="panel-h"><h2>Karşılaştırma</h2><span class="cnt">${sutunlar.length} teklif</span></div><div class="panel-b stack">${karsTablo}</div></section>`;
+  return `<div class="sa-oi-yan">${onPanel}${karsPanel}</div>
   <details class="adv sa-oi-ayrinti"><summary>Ayrıntılar: teklifler, ödeme, teslimat, geçmiş</summary><div class="stack">
     ${r.award?.mode === "split" ? onayDagilimiHTML(r) : ""}
     ${teklifKartlariHTML(r, ev, g.secilen, g.netTL)}
     ${disarida.length ? `<p class="small muted">Değerlendirme dışı: ${disarida.map((x) => esc(supName(x.q)) + (x.q.compliant === false ? " (teknik uygun değil)" : " (fiyat girilmemiş)")).join(", ")}</p>` : ""}
     ${faizUyarisi(ev.elig.filter((x) => x.c.faizYok).map((x) => x.q.currency))}
     ${g.bekliyor ? `<h3>Onay geçmişi</h3>${gecmisHTML(r)}` : ""}${tabItems(r, true)}${tabLog(r)}
-  </div></details>${alt}`;
+  </div></details>${altCubuk}`;
 }
