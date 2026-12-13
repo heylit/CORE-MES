@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   BELGE_KONU_EN_UZUN, BELGE_METIN_EN_UZUN, BELGE_PAROLA_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, BELGE_YER_TUTUCULARI, type BelgeTuru,
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
@@ -9,6 +10,7 @@ import type {
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../../ortak/veri/dosya-aktarimi.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import './eposta.css';
 
@@ -30,17 +32,19 @@ export function BelgeEpostasi({ ayarlar }: { ayarlar: (ek: AyarListesiEki) => Re
   return (
     <div className="tc-belge-eposta">
       {ayarlar({ kaydedilince: () => { void istemci.invalidateQueries({ queryKey: BELGE_ANAHTARI.hesaplar }); } })}
-      <Hesaplar />
+      <PostaHesaplari />
       <Sablonlar />
     </div>
   );
 }
 
-// Yönetici kişi adına parola girer ya da hesabı siler; parola hiçbir zaman gösterilmez ve yönetici o hesapla gönderemez.
-function Hesaplar() {
+// Yönetici kişi adına parola girer ya da hesabı siler; parola hiçbir zaman gösterilmez ve yönetici o hesapla gönderemez. Sistem
+// Ayarları > E-posta da aynı listeyi gösterir (4444). Adres İK'daki iş e-postasıdır; burada yazılmaz, İK'ya bağlantı verilir.
+export function PostaHesaplari() {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const liste = useQuery({ queryKey: BELGE_ANAHTARI.hesaplar, queryFn: () => api.get<PostaHesaplariCevabi>('/bildirimler/eposta/hesaplar') });
+  const ikGorur = (useOturum().data?.islemler ?? []).includes('ik.oku');
   const [parolaKisi, parolaKisiYaz] = useState<PostaHesapSatiri | null>(null);
   const [silinecek, silinecekYaz] = useState<PostaHesapSatiri | null>(null);
   const sil = useMutation({
@@ -50,7 +54,7 @@ function Hesaplar() {
   });
   const sutunlar: Sutun<PostaHesapSatiri>[] = [
     { anahtar: 'kisi', baslik: 'Kişi', hucre: (h) => <b>{h.ad}</b> },
-    { anahtar: 'adres', baslik: 'Adres', kartta: true, hucre: (h) => (h.adres === null ? 'İK\'da iş e-postası yok' : <Adres a={h.adres} />), csv: (h) => h.adres ?? '' },
+    { anahtar: 'adres', baslik: 'Adres', kartta: true, hucre: (h) => (h.adres === null ? <IsEpostasiYok ikGorur={ikGorur} /> : <Adres a={h.adres} />), csv: (h) => h.adres ?? '' },
     {
       anahtar: 'durum', baslik: 'Hesap', kartta: true, csv: (h) => (h.kayitli ? 'Kayıtlı' : 'Yok'),
       hucre: (h) => (
@@ -89,6 +93,15 @@ function Hesaplar() {
         </OnayPenceresi>
       )}
     </Kart>
+  );
+}
+
+function IsEpostasiYok({ ikGorur }: { ikGorur: boolean }) {
+  return (
+    <span className="tc-eposta-adres-yok">
+      İK&apos;da iş e-postası yok
+      {ikGorur && <Link to="/ik/personel">İK kartında adres gir</Link>}
+    </span>
   );
 }
 

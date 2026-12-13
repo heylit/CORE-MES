@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { Islem } from '#paylasilan/islemler.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { BelgeSablonlariCevabi, BelgeSablonu, PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -35,9 +39,10 @@ const TEKLIF_SABLONU = {
 const SIPARIS_SABLONU = { tur: 'siparis-emri', konu: 'Satınalma Sipariş Emri - {sipariş no}', metin: 'Sayın {tedarikçi},', cc: [], ekler: [], surum: null } satisfies BelgeSablonu;
 const SABLONLAR = { sablonlar: [TEKLIF_SABLONU, SIPARIS_SABLONU], alanAdlari: ['ornek.local'] } satisfies BelgeSablonlariCevabi;
 
-function belgeAc(ayarlar = () => <p>Belge ayarı listesi</p>) {
+function belgeAc(ayarlar = () => <p>Belge ayarı listesi</p>, islemler: Islem[] = ['bildirim.eposta-yonet']) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><BelgeEpostasi ayarlar={ayarlar} /></BildirimSaglayici></QueryClientProvider>);
+  istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler });
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><BelgeEpostasi ayarlar={ayarlar} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -85,6 +90,21 @@ describe('Belge e-postası sekmesi (4425)', () => {
     expect(await screen.findByText('Örnek Satınalma 2 için parola şifreli kaydedildi.')).toBeTruthy();
     expect(istekler.find((i) => i.yontem === 'POST')).toEqual({ yontem: 'POST', yol: '/bildirimler/eposta/hesaplar/4/parola', govde: { parola: 'ORN-yonetici-2' } });
     expect(document.body.innerHTML.includes('ORN-yonetici-2')).toBe(false);
+  });
+
+  it("4444: iş e-postası olmayan satırda İK kartına bağlantı yalnız İK'yı görene çıkar; parola düğmesi yine yok", async () => {
+    sunucuKur({ 'GET /bildirimler/eposta/hesaplar': () => json(200, HESAPLAR), 'GET /bildirimler/eposta/belge-sablonlari': () => json(200, SABLONLAR) });
+    belgeAc(undefined, ['bildirim.eposta-yonet', 'ik.oku']);
+    const mudur = within(await screen.findByRole('table', { name: 'E-posta hesapları' })).getByText('Örnek Müdür').closest('tr');
+    if (!mudur) throw new Error('satır yok');
+    expect(within(mudur).getByText(/İK'da iş e-postası yok/)).toBeTruthy();
+    expect(within(mudur).getByRole('link', { name: 'İK kartında adres gir' }).getAttribute('href')).toBe('/ik/personel');
+    expect(within(mudur).queryByRole('button')).toBeNull();
+    cleanup();
+    belgeAc(undefined, ['bildirim.eposta-yonet']);
+    const mudur2 = within(await screen.findByRole('table', { name: 'E-posta hesapları' })).getByText('Örnek Müdür').closest('tr');
+    expect(mudur2 && within(mudur2).getByText(/İK'da iş e-postası yok/)).toBeTruthy();
+    expect(mudur2 && within(mudur2).queryByRole('link')).toBeNull();
   });
 
   it('hesap silme onay ister; onaylanınca yönetici silme ucu çağrılır', async () => {
