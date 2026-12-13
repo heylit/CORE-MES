@@ -22,3 +22,5 @@
 .sa-tt-sartlar h3 small { color: var(--muted); font-weight: normal; font-size: var(--yazi-s); }
 .sa-tt-hucre [data-uyari], .sa-tt-hucre small[data-uyari] { color: var(--sa-warn); }
 .sa-tt-sartlar tr[data-tur~="vurgu"] th, .sa-tt-sartlar tr[data-tur~="vurgu"] td { font-weight: 600; }
+/* Ayrıntı tablosu kısa ve sabit satırlı: sayfa içinde ikinci dikey kaydırma olmasın, yalnız yana kayar. */
+.sa-tt-sartlar .tc-tablo-kap[data-kaydir] { max-height: none; }

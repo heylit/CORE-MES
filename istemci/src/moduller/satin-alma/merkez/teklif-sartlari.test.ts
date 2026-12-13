@@ -63,12 +63,26 @@ describe('teklifSartlari (4418 D9)', () => {
   });
 });
 
+describe('teklifSartlari kenar yolları (4418 D9, Test bakışı)', () => {
+  it('siparişten doğan teklif (3574-1) sütuna ve en iyi hesabına girmez', () => {
+    const r = talep({ id: 't5', quotes: [teklif('q1', 'f1', { k1: 100, k2: 10 }), teklif('q2', 'f2', { k1: 120, k2: 12 }), teklif('qs', 'f3', { k1: 1, k2: 1 }, { source: 'siparis', leadDays: 1 })] });
+    const l = teklifSartlari(r, ['f1', 'f2', 'f3'], true, '2026-12-13');
+    expect(satir(l, 'toplam-tl').hucreler['f3']).toBeNull();
+    expect(enIyiler(l, 'toplam-tl')).toEqual(['f1']);
+    expect(enIyiler(l, 'termin')).toEqual([]);
+  });
+  it('ödemede en iyi vade x (1 - avans) en yüksek: 60 gün %50 avans (30) 40 gün avanssızı (40) geçemez', () => {
+    const r = talep({ id: 't6', quotes: [teklif('q1', 'f1', { k1: 1, k2: 1 }, { payDays: 60, advancePct: 50 }), teklif('q2', 'f2', { k1: 1, k2: 1 }, { payDays: 40 })] });
+    expect(enIyiler(teklifSartlari(r, ['f1', 'f2'], true, '2026-12-13'), 'odeme')).toEqual(['f2']);
+  });
+});
+
 describe('teklifMatrisi D9 alanları', () => {
   it('dövizli teklifte birim fiyatın TL karşılığı, TL teklifte ve fiyat görmeyende yok; son alış kaydı yoksa null', () => {
     const m = teklifMatrisi(ucTeklifIcin(), ['f1', 'f2'], true);
     expect(m[0]!.hucreler['f1']).toMatchObject({ tl: null, sonAlis: null });
     expect(m[0]!.hucreler['f2']!.tl).toBe(80);
-    expect(teklifMatrisi(ucTeklifIcin(), ['f1', 'f2'], false)[0]!.hucreler['f2']!.tl).toBeNull();
+    expect(teklifMatrisi(ucTeklifIcin(), ['f1', 'f2'], false)[0]!.hucreler['f2']).toMatchObject({ tl: null, sonAlis: null });
   });
 });
 function ucTeklifIcin(): PurchaseRequest {

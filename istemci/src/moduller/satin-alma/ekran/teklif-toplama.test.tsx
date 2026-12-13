@@ -7,7 +7,7 @@ import '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import { S, V, bump } from '../merkez/store.ts';
+import { S, V, backend, bump } from '../merkez/store.ts';
 import * as bagla from '../merkez/bagla.ts';
 import * as ui from '../merkez/ui.ts';
 import { setFiyatKilidi } from '../merkez/util.ts';
@@ -135,5 +135,54 @@ describe('TeklifToplama (4418 D4)', () => {
     expect(belge).toContain('RFQ-ORN-1');
     expect(belge).toContain('ORN-K1');
     expect(eylem).not.toHaveBeenCalled();
+  });
+});
+
+// 4418 D9: teklif ayrıntıları yan yana (Test plan bakışı D9 1-5).
+describe('TeklifToplama teklif ayrıntıları (4418 D9)', () => {
+  const satiri = (ad: string): HTMLElement[] => {
+    const tablo = screen.getByRole('table', { name: 'Teklif ayrıntıları' });
+    const tr = within(tablo).getAllByRole('row').find((x) => x.querySelector('th, td')?.textContent?.startsWith(ad));
+    if (!tr) throw new Error(`satır yok: ${ad}`);
+    return [...tr.querySelectorAll<HTMLElement>('th, td')].slice(1);
+  };
+  const q1 = (): Quote => ({ ...teklif('q1', 'f1', { k1: 100 }), discountPct: 10, shipping: 30, deliveryIncluded: false });
+  let ekler: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { ekler = vi.spyOn(backend, 'teklifEkleri').mockResolvedValue([]); });
+
+  it('teklif vermeyen firma Bekleniyor yazar ve en iyi sayılmaz; kart toplamı ayrıntı toplamıyla aynı (iskonto ve nakliye dahil)', async () => {
+    kur(talep({ status: 'eval', quotes: [q1()] }));
+    ciz();
+    // 2 adet x 100 = 200; %10 iskonto 180; nakliye 30: 210. Eski kart hesabı (birim x miktar) 200 yazardı.
+    expect(satiri('Toplam')[0]!.textContent).toContain('210,00');
+    const kart = screen.getByRole('article', { name: 'ORN Bir' });
+    expect(within(kart).getByText(/210,00/)).toBeTruthy();
+    expect(satiri('Toplam')[1]!.textContent).toBe('Bekleniyor');
+    expect(satiri('Termin')[1]!.textContent).toBe('Bekleniyor');
+    expect(within(screen.getByRole('table', { name: 'Teklif ayrıntıları' })).queryByText('En iyi')).toBeNull();
+    expect(await screen.findByText('yok')).toBeTruthy();
+    expect(ekler).toHaveBeenCalledWith('t1', 'q1');
+  });
+
+  it('son alış kaydı yoksa "–" ve işaret yok; proforma ekliyse indirme bağlantısı', async () => {
+    ekler.mockResolvedValue([{ ozet: 'a'.repeat(64), ad: 'ORN-proforma.pdf', boyut: 10, zaman: '2026-12-08T09:00:00Z' }]);
+    kur(talep({ status: 'eval', quotes: [q1(), { ...teklif('q2', 'f2', { k1: 90 }) }] }));
+    ciz();
+    expect(satiri('Son alışa göre').map((x) => x.textContent)).toEqual(['–', '–']);
+    expect((await screen.findAllByRole('link', { name: 'ORN-proforma.pdf' }))[0]!.getAttribute('href')).toContain('/teklifler/q1/ekler/');
+    expect(satiri('Net bugünkü maliyet')[1]!.textContent).toContain('En iyi');
+  });
+
+  it('fiyat görmeyende tutar satırları ve kalem hücresinde TL karşılığı ile son alış yok', () => {
+    setFiyatKilidi(true);
+    kur(talep({ status: 'eval', quotes: [q1(), { ...teklif('q2', 'f2', { k1: 3 }), currency: 'EUR', fxRate: 40 }] }));
+    ciz();
+    const ayrinti = screen.getByRole('table', { name: 'Teklif ayrıntıları' });
+    expect(within(ayrinti).queryByText('Toplam')).toBeNull();
+    expect(within(ayrinti).queryByText('İskonto')).toBeNull();
+    expect(within(ayrinti).getByText('Termin')).toBeTruthy();
+    const kalem = screen.getByRole('table', { name: 'Kalem ve tedarikçi teklifleri' });
+    expect(within(kalem).queryByText(/≈/)).toBeNull();
+    expect(within(kalem).queryByText(/son alışa göre/)).toBeNull();
   });
 });
