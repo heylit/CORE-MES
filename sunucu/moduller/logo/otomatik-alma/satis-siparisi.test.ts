@@ -121,7 +121,7 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
       });
       assert.equal(c.statusCode, 200, c.body);
     }
-    // Elle alınmış sipariş (4174 akışı): CORE'a bağlıdır, otomatik alma aynaya bile yazmaz.
+    // Elle alınmış sipariş (4174 akışı): CORE'a bağlıdır, otomatik alma onu almaz (aynada "bagli", 4428).
     const yonetici: Kullanici = { id: yoneticiId, ad: 'ORN Yonetici', islemler: [...ISLEMLER] };
     await ortam.vt.tx((db) => logodanSiparisAl(db, yonetici, 'ORN-OS-5', false, SIMDI, () => undefined, logodanAlmaOkuyucusu(istemci())));
   });
@@ -157,10 +157,12 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
     assert.deepEqual(a4.satirlar.map((k) => k.eksik === null), [true, false], 'kartı olmayan kalemin eksiği ayna kaleminde');
   });
 
-  test('OS-2 elle alınmış (CORE\'a bağlı) ve anahtar açılmadan önceki tarihli sipariş aynaya yazılmaz', async () => {
-    assert.equal(await ayna(305), null);
+  test('OS-2 elle alınmış (CORE\'a bağlı) sipariş aynada "bagli" (içeriği okunmaz), anahtar açılmadan önceki tarihli sipariş aynaya yazılmaz', async () => {
+    const a = await ayna(305);
+    assert.equal(a?.durum, 'bagli', JSON.stringify(a));
+    assert.ok(a.core_id !== null && a.core_no !== null && a.satirlar.length === 0);
     assert.equal(await ayna(299), null);
-    assert.equal(await aynaSayisi(), 4);
+    assert.equal(await aynaSayisi(), 5);
   });
 
   test('OS-3 öneri sipariş Logo\'da sevk edilebilir yapılınca 30 dk sonraki turda içeriği yeniden okunur ve alınır', async () => {

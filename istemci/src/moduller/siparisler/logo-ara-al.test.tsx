@@ -8,6 +8,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { BildirimSaglayici, LogoBelgeAramasi } from '../../ortak/arayuz/index.ts';
 import { LogodanAl, SiparisAlmaPaneli } from './LogodanAl.tsx';
 import { SiparisListesi } from './SiparisListesi.tsx';
+import { TeklifListesi } from './TeklifListesi.tsx';
 
 // 4291 (karar a): Satış siparişlerinde tek "Logo'da ara" penceresi; alabilen pencerede durum, satırın yanında Al ve toplu alma görür.
 // Sunucu cevapları sahte (ORN-).
@@ -118,6 +119,13 @@ describe('4291 Satış siparişleri: Logo\'da ara penceresinde al', () => {
     ciz(<SiparisListesi />, [...YAZAN]);
     expect(await screen.findByText(/Logo senkronu kapalı/)).toBeTruthy();
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/ayna\?tur=satis-siparisi$/));
+  });
+
+  it('4422 D4: teklif listesi Logo senkronu şeridini satış teklifi türüyle gösterir', async () => {
+    const get = listeSunucusu();
+    ciz(<TeklifListesi />, [...YAZAN]);
+    expect(await screen.findByText(/Logo senkronu kapalı/)).toBeTruthy();
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/ayna\?tur=satis-teklifi$/));
   });
 
   it('alma kipinde aynı metinle yeniden Ara sonucu yeniden okur ve "Alındı"yı sıfırlar', async () => {

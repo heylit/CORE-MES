@@ -10,7 +10,7 @@ export interface LogoBasligi {
 }
 export interface AynaIcerigiYazimi { satirlar: readonly LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
 export interface AynaKaydi extends LogoBasligi {
-  id: number; durum: LogoAlinamayanDurumu | 'alindi'; nedenler: string[]; satirlar: LogoAynaKalemi[]; ek: Record<string, unknown>;
+  id: number; durum: LogoAlinamayanDurumu | 'alindi' | 'bagli'; nedenler: string[]; satirlar: LogoAynaKalemi[]; ek: Record<string, unknown>;
   ilkGorulme: Date; sonDeneme: Date;
 }
 
@@ -25,7 +25,7 @@ export function alinamayanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Alinam
   return db.sorgu<AlinamayanSatiri>(
     `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
             durum, nedenler, ${zamanMetni('son_deneme')} AS "sonDeneme", net::text AS net, para_birimi AS "paraBirimi", satirlar
-       FROM logo_ayna WHERE tur = $1 AND durum <> 'alindi' ORDER BY son_deneme DESC, id DESC LIMIT 200`,
+       FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') ORDER BY son_deneme DESC, id DESC LIMIT 200`,
     [tur],
   );
 }
@@ -42,6 +42,28 @@ export async function alinanSayisi(db: Db, tur: LogoOtomatikAlmaTuru, baslangic:
   const r = await db.tek<{ sayi: number }>(
     `SELECT count(*)::int AS sayi FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' AND alinma >= $2`, [tur, baslangic]);
   return r?.sayi ?? 0;
+}
+
+// 4428: imlecin firma ve dönemi bu yerse, otomatik almanın o dönemi ilk gördüğü an (dönem dönemsiz türde verilmez); değilse ya da hiç
+// görülmediyse null.
+export async function donemBaslangici(db: Db, tur: LogoOtomatikAlmaTuru, yer: { firma: number; donem: number | null }): Promise<Date | null> {
+  const r = await db.tek<{ baslangic: Date | null }>(
+    `SELECT donem_baslangic AS baslangic FROM logo_ayna_imlec WHERE tur = $1 AND firma = $2 AND ($3::int IS NULL OR donem = $3)`,
+    [tur, yer.firma, yer.donem]);
+  return r?.baslangic ?? null;
+}
+
+// 4428: liste zarfındaki firma ya da dönem imleçtekinden farklıysa (ya da imleç boşsa) yer ve başlangıç hemen yazılır; aynı tur içindeki
+// eşleşme yeni sınırı görür. İlk görülen dönemin başlangıcı boş kalır (öncesi bilinmez). Döner: dönem değişti mi.
+export async function donemYaz(db: Db, tur: LogoOtomatikAlmaTuru, yer: { firma: number; donem: number }, simdi: Date): Promise<boolean> {
+  const r = await db.tek<{ degisti: boolean }>(
+    `INSERT INTO logo_ayna_imlec AS i (tur, firma, donem, son_ref) VALUES ($1, $2, $3, 0)
+     ON CONFLICT (tur) DO UPDATE SET firma = EXCLUDED.firma, donem = EXCLUDED.donem, son_ref = 0, degisme = NULL, degisme_ref = 0,
+       donem_baslangic = CASE WHEN i.firma IS NULL THEN NULL ELSE $4::timestamptz END
+       WHERE i.firma IS DISTINCT FROM EXCLUDED.firma OR i.donem IS DISTINCT FROM EXCLUDED.donem
+     RETURNING (xmax <> 0) AS degisti`,
+    [tur, yer.firma, yer.donem, simdi]);
+  return r?.degisti ?? false;
 }
 
 export function imlecOku(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Imlec | null> {
@@ -87,13 +109,36 @@ export async function aynaEkle(
   return r?.id ?? null;
 }
 
+// 4428: CORE'a bağlı fiş (CORE'un gönderdiği ya da elle bağlanan) aynaya "bagli" yazılır: atlandığı görünür, bir daha okunmaz.
+export async function aynaBagliEkle(
+  db: Db, tur: LogoOtomatikAlmaTuru, b: LogoBasligi, core: { coreId: number; coreNo: string }, simdi: Date,
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, cari_kodu, cari_adi, net, para_birimi, logo_durumu, ek, logo_degisme,
+                            durum, core_id, core_no, ilk_gorulme, son_deneme)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, 'bagli', $14, $15, $16, $16)
+     ON CONFLICT ON CONSTRAINT logo_ayna_tekil DO NOTHING`,
+    [tur, b.firma, b.donem, b.logoKayitNo, b.logoNo, b.tarih, b.cariKodu, b.cariAdi, b.net, b.paraBirimi, b.logoDurumu, JSON.stringify(b.ek ?? {}),
+      b.degisme, core.coreId, core.coreNo.slice(0, 64), simdi],
+  );
+}
+
+// 4428: elle bağı kaldırılan CORE kaydına "bagli" yazılmış fiş yeniden değerlendirilir. İçeriği hiç okunmadığı için "hata" olur (sürücü
+// hatalı satırın içeriğini yeniden okur); ilk görülme yenilenir, 30 günlük deneme süresi baştan başlar.
+export const BAG_KALKTI = 'CORE\'daki elle bağ kaldırıldı; Logo\'dan yeniden okunacak.';
+export async function aynaBaginiCoz(db: Db, tur: LogoOtomatikAlmaTuru, coreId: number, simdi: Date): Promise<void> {
+  await db.sorgu(
+    `UPDATE logo_ayna SET durum = 'hata', core_id = NULL, core_no = NULL, nedenler = ARRAY[$4], ilk_gorulme = $3, son_deneme = $3
+      WHERE tur = $1 AND durum = 'bagli' AND core_id = $2`, [tur, coreId, simdi, BAG_KALKTI]);
+}
+
 // Yeniden denenecek adaylar: alınmamış satırlar, en eski deneme önce; süre ve aralık kuralı kurallar.ts'te.
 export function alinmamislar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<AynaKaydi[]> {
   return db.sorgu<AynaKaydi>(
     `SELECT id, firma, donem, logo_kayit_no::float8 AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
             net::text AS net, para_birimi AS "paraBirimi", logo_durumu AS "logoDurumu", logo_degisme AS degisme, durum, nedenler, satirlar, ek,
             ilk_gorulme AS "ilkGorulme", son_deneme AS "sonDeneme"
-       FROM logo_ayna WHERE tur = $1 AND durum <> 'alindi' ORDER BY son_deneme, id LIMIT 500`,
+       FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') ORDER BY son_deneme, id LIMIT 500`,
     [tur],
   );
 }
@@ -116,7 +161,7 @@ export async function icerikYaz(db: Db, id: number, icerik: AynaIcerigiYazimi): 
 }
 
 export async function durumYaz(db: Db, id: number, durum: LogoAlinamayanDurumu, nedenler: readonly string[], simdi: Date): Promise<void> {
-  await db.sorgu('UPDATE logo_ayna SET durum = $2, nedenler = $3, son_deneme = $4 WHERE id = $1 AND durum <> \'alindi\'', [id, durum, nedenler, simdi]);
+  await db.sorgu('UPDATE logo_ayna SET durum = $2, nedenler = $3, son_deneme = $4 WHERE id = $1 AND durum NOT IN (\'alindi\', \'bagli\')', [id, durum, nedenler, simdi]);
 }
 
 export async function alindiYaz(db: Db, id: number, core: { coreId: number; coreNo: string }, simdi: Date): Promise<void> {
@@ -126,7 +171,7 @@ export async function alindiYaz(db: Db, id: number, core: { coreId: number; core
 }
 
 // Sonucu bilinmeyen CORE gönderimleri (Logo'ya gitti mi bilinmiyor): bu belgelerin firmasından Logo'da yeni görünen fiş CORE'un kendisi olabilir.
-export async function sonucuBilinmeyenGidenler(db: Db, belgeTuru: 'siparisler-siparisi'): Promise<number[]> {
+export async function sonucuBilinmeyenGidenler(db: Db, belgeTuru: 'siparisler-siparisi' | 'siparisler-teklifi'): Promise<number[]> {
   return (await db.sorgu<{ no: number }>(
     `SELECT belge_no AS no FROM logo_giden WHERE belge_turu = $1 AND islem = 'gonder' AND logo_kayit_no IS NULL AND son_sonuc = 'belirsiz'`,
     [belgeTuru])).map((r) => r.no);

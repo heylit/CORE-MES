@@ -62,9 +62,9 @@ export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklif
 // 3360-2 a: Logo'ya elle bağlama ve bağı kaldırma (Logo modülü çağırır; yetki onun ucunda).
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
 // 4174: Logo'da açılmış satış siparişini onaylı ve Logo kaydına bağlı alma (Logo modülü çağırır; yetki onun ucunda).
-export { LOGODAN_ALINMIS, logodanSiparisAc, musteriNoluSiparisler } from './logodan-alma.ts';
+export { LOGODAN_ALINMIS, logodanSiparisAc, logodanTeklifAc, musteriNoluSiparisler } from './logodan-alma.ts';
 // 4422 D2 (Logo senkronu, çift sayım koruması): CORE'da bu numaralı sipariş var mı; Logo sırası kimliklerinin siparişlerinin firmaları.
-export { logoSiraFirmalari, siparisNoVarMi } from './sorgular.ts';
+export { logoSiraFirmalari, logoTeklifSiraFirmalari, siparisNoVarMi, teklifNoVarMi } from './sorgular.ts';
 export type { SiparislerLogoBaglamaSirasi } from './logo-gonderim.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 4359: silinemeyen kartın kullanıldığı siparişler ve teklifler (malzemeler kablolamadan okur; yetkiyi malzemeler süzer).

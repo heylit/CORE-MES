@@ -9,6 +9,8 @@ export interface SahteDegisenler {
   basliklar: Record<DegisenTuru, Record<string, unknown>[]>;
   sayfa: number;
   istekler: { yol: string; sorgu: Record<string, string> }[];
+  // 4428: zarfın firması (teklif firma tablosundadır).
+  firma: number;
 }
 
 const KOKLER: Readonly<Record<string, DegisenTuru>> = {
@@ -23,8 +25,9 @@ export function sahteDegisenlerKur(s: SahteKopru): SahteDegisenler {
     basliklar: Object.fromEntries(DEGISEN_TURLERI.map((x) => [x, []])) as unknown as Record<DegisenTuru, Record<string, unknown>[]>,
     sayfa: 200,
     istekler: [],
+    firma: 1,
   };
-  const zarf = (data: Record<string, unknown>[]) => ({ firm: 1, period: 1, data, next: data.length >= t.sayfa ? data[data.length - 1]?.['logicalRef'] : null });
+  const zarf = (data: Record<string, unknown>[]) => ({ firm: t.firma, period: 1, data, next: data.length >= t.sayfa ? data[data.length - 1]?.['logicalRef'] : null });
   s.ekUclar.push((i, yanit) => {
     if (i.yontem !== 'GET') return false;
     const tur = KOKLER[i.yol];
