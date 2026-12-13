@@ -99,7 +99,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
 }
 
 export interface SiparisEmriKaynagi {
-  tedarikci: { ad: string; eposta: string };
+  tedarikci: { ad: string; eposta: string; kod?: string };
   kurum: { unvan: string; eposta: string };
   ayar: SiparisEmriAyari;
 }
@@ -129,7 +129,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const son = (a?.approvals ?? []).slice(-1)[0];
   return {
     siparisNo: o.orderNo || null, siparisTarihi: o.orderDate, rfqNo: r.rfqNo ?? null, talepNo: r.no,
-    tedarikci: { ad: k.tedarikci.ad, kod: "", eposta: k.tedarikci.eposta },
+    tedarikci: { ad: k.tedarikci.ad, kod: k.tedarikci.kod ?? "", eposta: k.tedarikci.eposta },
     veren: { kurum: k.kurum.unvan, birim: "Satın Alma", hazirlayan: a?.by ?? "", eposta: k.kurum.eposta },
     odeme, paraBirimi: o.q.currency, teslimYeri: baslik?.teslimYeri || k.ayar.teslimYeri, not: baslik?.tedarikciNotu ?? "",
     kalemler, nakliye: masraf > 0 ? masraf : null, kdvOrani: kdv,

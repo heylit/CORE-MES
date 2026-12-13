@@ -16,7 +16,9 @@ export function teklifTalepBelgesi(r: PurchaseRequest, firmaId: string, logo: st
   const f = S.istekFormu;
   if (!f) return null;
   const istek = (r.rfqs ?? []).find((x) => x.supplierId === firmaId);
-  const html = istekFormuHTML(r, S.suppliers[firmaId], istek?.dueDate ?? "", f.icerik, f.kurum, settings().company, todayStr(), logo);
+  // 4441 a madde 4: "Teklifi isteyen" formu hazırlayan kişidir (sunucu PDF'i de belgeyi alan kişiyi basar).
+  const isteyen = S.me ? { ad: S.me.name, eposta: S.me.email } : null;
+  const html = istekFormuHTML(r, S.suppliers[firmaId], istek?.dueDate ?? "", f.icerik, f.kurum, settings().company, todayStr(), logo, undefined, isteyen);
   const id = Number(firmaId);
   return { html, pdf: istek && Number.isInteger(id) && id > 0 ? { tur: "teklif-talebi", talepId: r.id, firmaId: id, no: r.rfqNo || r.no } : null, formTalepId: r.id, bosAyarlar: bosBantAyarlari(teklifTalebiAyari(f.icerik), logo) };
 }

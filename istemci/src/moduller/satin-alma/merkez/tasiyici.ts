@@ -185,7 +185,7 @@ export function tedarikciEkrana(t: Tedarikci): Supplier {
   sunucudaki.suppliers.add(id);
   return {
     id, name: t.ad, categories: t.kategoriler, contact: t.yetkili ?? '', phone: t.telefon ?? '', email: t.eposta ?? '', city: t.sehir ?? '',
-    taxNo: t.vergiNo ?? '', status: t.kaliteDurumu === null ? 'unregistered' : KALITE_EKRAN_DURUMU[t.kaliteDurumu], kaliteDurumu: t.kaliteDurumu, active: t.firmaAktif, rating: t.puan, notes: t.notlar,
+    taxNo: t.vergiNo ?? '', ...(t.cariKodu ? { cariKodu: t.cariKodu } : {}), status: t.kaliteDurumu === null ? 'unregistered' : KALITE_EKRAN_DURUMU[t.kaliteDurumu], kaliteDurumu: t.kaliteDurumu, active: t.firmaAktif, rating: t.puan, notes: t.notlar,
     evals: t.degerlendirmeler.map((d) => ({ id: d.id, date: d.tarih, rating: d.puan, text: d.metin, name: d.degerlendiren, by: kullaniciEkle(d.kisiId, d.kisiAdi) })),
     createdAt: ms(t.olusturma), version: t.surum,
   };
@@ -451,7 +451,7 @@ async function yukle(): Promise<void> {
   const a: AcilisCevabi = await uc.get('/satin-alma-acilis', sure);
   talepSunucu.clear(); sunucudaki.suppliers.clear(); sunucudaki.materials.clear();
   S.users = {};
-  const ben: AppUser = { id: String(a.kullanici.id), email: '', name: a.kullanici.ad };
+  const ben: AppUser = { id: String(a.kullanici.id), email: a.kullanici.eposta ?? '', name: a.kullanici.ad };
   S.users[ben.id] = ben;
   S.me = ben;
   await kartSatirlariniHazirla(a.talepler.flatMap((t) => (t.kalemOzellikleri ?? []).map((o) => o.kart)));

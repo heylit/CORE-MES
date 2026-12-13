@@ -363,6 +363,8 @@ describe('TMI taşıyıcısı', () => {
     const pasif = tedarikciEkrana({ ...ted, firmaId: 4, firmaAktif: false });
     expect([aktif.active, pasif.active]).toEqual([true, false]);
     expect([pasifEki(aktif), pasifEki(pasif), pasifEki({})]).toEqual(['', ' (pasif)', '']);
+    // 4441 a madde 4: formlardaki cari kodu sunucudan gelir; yoksa alan yok.
+    expect([aktif.cariKodu, tedarikciEkrana({ ...ted, cariKodu: 'ORN-CARI-3' }).cariKodu]).toEqual([undefined, 'ORN-CARI-3']);
   });
 
   it('236 a: ekranın tedarikçi durumu Kalite Merkezi onayından türer; Aday ve Askıda askıda işaretlenir, kaydı olmayan Kalite kaydı yok görünür (3279 a)', () => {

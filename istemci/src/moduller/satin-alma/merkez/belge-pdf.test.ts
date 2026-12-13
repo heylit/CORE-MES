@@ -27,7 +27,7 @@ const karar = (orderNo: string): PurchaseRequest['award'] => ({
   lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty: 2, unit: 'adet' }],
 } as unknown as PurchaseRequest['award']);
 
-afterEach(() => { S.requests = {}; S.suppliers = {}; S.istekFormu = null; });
+afterEach(() => { S.requests = {}; S.suppliers = {}; S.istekFormu = null; S.me = null; });
 
 describe('Yazdır / PDF sunucu belgesi (4441)', () => {
   it('yol ve dosya adı sunucunun ucu ve adlandırmasıyla aynı', () => {
@@ -62,5 +62,23 @@ describe('Yazdır / PDF sunucu belgesi (4441)', () => {
     expect(siparisEmriBelgesi(verilmis, null)?.html).toContain('SATINALMA SİPARİŞ EMRİ');
     // Onaylandı satırı: aynı sipariş, numarası verilmemiş (siparisListesi onaylı kararı böyle işaretler).
     expect(siparisEmriBelgesi({ ...verilmis, onaylandi: true, orderNo: '' }, null, true)?.pdf).toBeNull();
+  });
+
+  it('4441 a madde 4: ekrandaki kâğıt PDF gibi: Tedarikçi kutusunda firma kartının cari kodu (iki belgede), Teklifi isteyen oturumdaki kişi', () => {
+    S.settings = { ...DEFAULT_SETTINGS };
+    S.istekFormu = ISTEK_FORMU;
+    S.me = { id: '7', name: 'ORN Satınalmacı', email: 'sa@orn.example' };
+    S.suppliers = { 5: { id: '5', name: 'ORN Bir', email: '', cariKodu: 'ORN-CARI-5' } as Supplier };
+    const kutu = (html: string, baslik: string) => {
+      const d = document.createElement('div'); d.innerHTML = html;
+      return [...d.querySelectorAll('.ekf-kutu')].find((k) => k.querySelector('h3')?.textContent === baslik)?.textContent ?? '';
+    };
+    const r = talep({ rfqNo: 'RFQ-ORN-9', rfqs: [{ supplierId: '5', sentAt: '2026-12-01', dueDate: '2026-12-09' }] });
+    const form = teklifTalepBelgesi(r, '5', null)!.html;
+    expect(kutu(form, 'Tedarikçi')).toContain('Cari kodu: ORN-CARI-5');
+    expect(kutu(form, 'Teklifi isteyen')).toBe('Teklifi isteyenORN SatınalmacıSatın AlmaE-posta: sa@orn.example');
+    S.requests = { t1: talep({ status: 'ordered', quotes: [teklif('q1', '5')], award: karar('SP-ORN-1') }) };
+    const emir = siparisEmriBelgesi(siparisListesi().find((s) => s.talepId === 't1')!, null, true)!.html;
+    expect(kutu(emir, 'Tedarikçi')).toContain('Cari kodu: ORN-CARI-5');
   });
 });

@@ -701,6 +701,8 @@ export const tedarikciSemasi = z.object({
   telefon: z.string().nullable(),
   eposta: z.string().nullable(),
   sehir: z.string().nullable(),
+  // 4441 a madde 4: formlardaki "Cari kodu" (Logo cari kodu, yoksa firma kodu); eski kayıtta gelmeyebilir.
+  cariKodu: z.string().nullable().optional(),
   firmaAktif: z.boolean(),
   // Finans özetinde firma sürümü yok; finans verene kadar boş (satın alma firmayı yazmaz).
   firmaSurum: surumSemasi.nullable(),
@@ -854,7 +856,8 @@ export type TeklifIstekFormuIcerigi = z.output<typeof teklifIstekFormuIcerigi>;
 export type TeklifIstekFormuCevabi = z.output<typeof teklifIstekFormuCevabi>;
 
 export const acilisCevabi = z.object({
-  kullanici: z.object({ id: z.number().int(), ad: z.string() }),
+  // 4441 a madde 4: eposta, teklif formunun "Teklifi isteyen" kutusundaki iş adresi; yoksa null.
+  kullanici: z.object({ id: z.number().int(), ad: z.string(), eposta: z.string().nullable().optional() }),
   talepler: z.array(talepSemasi),
   tedarikciler: z.array(tedarikciSemasi),
   // Teklif seçicisi için: aktif, tedarikçi olabilen ama henüz satın alma tedarikçisi olmayan firma kartları.
