@@ -70,6 +70,11 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.ok(giris.includes('{"metin":"10.11.2026","kalin":true}') && !giris.includes('İhtiyaç'));
     assert.deepEqual(k.sutunlar.filter((s) => s.dolacak).map((s) => s.baslik), ['Birim fiyat', 'KDV %', 'Teklif edilen termin', 'Tutar']);
     assert.deepEqual(k.satirlar[0]?.hucreler.slice(5), ['', '', '', '']);
+    // Referans 1: tablo en az 5 satır; kalemden sonrası tamamen boş. Fazla kalemde doldurma satırı eklenmez.
+    assert.equal(k.satirlar.length, 5);
+    assert.ok(k.satirlar.slice(1).every((s) => s.hucreler.length === 9 && s.hucreler.every((h) => h === '')));
+    const yedi = teklifTalebiKagidi({ ...TEKLIF, kalemler: Array.from({ length: 7 }, () => TEKLIF.kalemler[0]!) }, { ...BANT, genelSartlar: [] }, null);
+    assert.ok(yedi.satirlar.length === 7 && yedi.satirlar.every((s) => s.hucreler[0] !== ''));
     assert.ok(k.toplamlar.every((t) => t.degerler.every((d) => d === '')));
     const alt = JSON.stringify(k.alt);
     assert.ok(alt.includes('Menşe ORN Tedarik A') && alt.includes('{BILINMEYEN}') && alt.includes('"Satın alma"') && alt.includes('ORN Kurum'));

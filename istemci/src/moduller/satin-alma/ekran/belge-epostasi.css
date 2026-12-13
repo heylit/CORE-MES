@@ -31,3 +31,7 @@
   .sa-belge-eposta-kime { grid-template-columns: minmax(0, 1fr); }
   .sa-belge-eposta-eylemler > * { flex: 1 1 100%; }
 }
+
+/* 4441 referans 2b: Sipariş Emri'nde "Şartnameyi ekle" (basılmaz); bağlantı ve not dar ekranda alta iner. */
+.sa-belge-sartname{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--b-2) var(--b-4); margin:0 0 var(--b-3); min-width:0; overflow-wrap:anywhere; }
+.sa-belge-sartname a{ color:inherit; font-weight:600; text-decoration:underline; }
