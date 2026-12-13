@@ -13,7 +13,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 // 4429: firma ve dönem sütunları yalnız eklenir. Eski satırlar boş damgayla kalır, sayıları ve Logo bağları değişmez; tekil dizin eski
 // satırlar arasında eskisi gibi tekildir. Veriler uydurmadır (ORN-).
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '20261213031500_satin_alma_logo_donem.sql';
+const GOC = '20261213061856_satin_alma_logo_donem.sql';
 
 describe('4429 göç: satın alma Logo bağına firma ve dönem (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
