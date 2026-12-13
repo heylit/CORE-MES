@@ -1,7 +1,7 @@
 import { aylikFaizdenYillik, vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import type {
-  Award, AwardMode, Currency, MalzemeSecenegi, Material, PriceTier, SiparisFaturasi, Priority, PurchaseRequest, Quality, Quote, RequestItem,
+  Award, AwardMode, Currency, MalzemeSecenegi, Material, SiparisFaturasi, Priority, PurchaseRequest, Quality, Quote, RequestItem,
   Settings, Supplier, Weights,
 } from "./tipler.ts";
 import { CURRENCIES as CURS } from "./tipler.ts";
@@ -13,7 +13,7 @@ import {
 } from "./store.ts";
 import {
   awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, kataloglaEslesenleriBagla, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
-  supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, fixedRates, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kaydedilecekKur, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
+  supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, fixedRates, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -48,6 +48,7 @@ import "../../../ortak/arayuz/simge.css";
 // 4418 D5: teklif isteme formu kağıdı eski form düzenindeki belge stilini kullanır.
 import "../ekran/belge.css";
 import { belgeEpostasiAc } from "./belge-epostasi-kopru.ts";
+import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
 // kayan gövde, alt satır. İçerik prototipin dizgisi olarak kalır; .mh, .mb, .mf ortak bölmelere eşlenir.
@@ -281,23 +282,6 @@ function fiyatSatirlari(r: PurchaseRequest, q: Quote): string {
     return ana + alt + (kz ? alternatifSatiri(it, q, kz) : "");
   }).join("");
 }
-
-/** Basamak listesinin kayıt öncesi denetimi (tek teklif formu ve toplu tablo aynı kuralı kullanır);
- *  liste değişmez (kayda giden temiz liste `basamakTemiz`). */
-function basamakHatasi(q: Pick<Quote, "prices" | "tiers" | "minQty">): { mesaj: string; kalemId: string; fiyat?: true } | null {
-  for (const [k, list] of Object.entries(q.tiers ?? {})) {
-    const dolu = list.filter(t => isNum(t.min) || isNum(t.price));
-    if (dolu.some(t => !isNum(t.min) || !isNum(t.price) || t.min <= 0)) return { mesaj: "Her basamağa sıfırdan büyük eşik ve birim fiyat girin.", kalemId: k };
-    const enAz = q.minQty?.[k];
-    if (isNum(enAz) && dolu.some(t => t.min <= enAz)) return { mesaj: "Üst basamağın eşiği 1. basamaktan (en az miktar) büyük olur.", kalemId: k };
-    if (new Set(dolu.map(t => t.min)).size !== dolu.length) return { mesaj: "Aynı eşik iki basamakta olamaz.", kalemId: k };
-    if (dolu.length && !isNum(q.prices[k])) return { mesaj: "Basamak girilen kalemin birim fiyatını da girin.", kalemId: k, fiyat: true };
-  }
-  return null;
-}
-/* Kayda giden liste: boş satırsız, eşiğe göre sıralı. Ekrandaki liste değişmez; kutular sıra numarasıyla okunur. */
-const basamakTemiz = (tiers: NonNullable<Quote["tiers"]>): NonNullable<Quote["tiers"]> =>
-  Object.fromEntries(Object.entries(tiers).map(([k, list]) => [k, list.filter(t => isNum(t.min) && isNum(t.price)).map(t => ({ ...t })).sort((a, b) => a.min - b.min)]));
 
 function readQuoteForm(): void {
   const g = (id: string) => $("#" + id); if (!g("q-sup")) return;
@@ -704,14 +688,7 @@ function gsearch(qs: string): void {
 
 /* ================= toplu teklif girişi =================
    Kalemler satırda, tedarikçiler sütunda. Her sütun bir teklif. */
-interface BulkCol {
-  qid: string | null; supplierId: string; newName: string; currency: Currency; fxRate: number | null; date: string; validUntil: string;
-  discountPct: number; payDays: number; advancePct: number; leadDays: number | null; warrantyMonths: number | null; deliveryTerm: string;
-  deliveryIncluded: boolean; shipping: number; otherCost: number; compliant: boolean; note: string; prices: Record<string, number>;
-  tiers?: Record<string, PriceTier[]>; minQty?: Record<string, number | null>;
-  /** 3404: PDF tekliften okunduysa PDF; kayıtta teklifin eki olur. */
-  pdf?: { ozet: string; ad: string };
-}
+type BulkCol = TopluSutun;
 type BulkKind = "cur" | "num" | "int" | "text" | "bool" | "date";
 /** inline: talep sayfasındaki teklif tablosu (açılır pencere değil) */
 let BULK: { rid: string; cols: BulkCol[]; dirty: boolean; confirmClose?: boolean; inline?: boolean } | null = null;
@@ -722,12 +699,9 @@ const BULK_FIELDS: [keyof BulkCol, string, BulkKind][] = [
   ["shipping", "Nakliye bedeli", "num"], ["otherCost", "Diğer masraflar", "num"], ["date", "Teklif tarihi", "date"],
   ["validUntil", "Geçerlilik", "date"], ["compliant", "Teknik şartlara uygun", "bool"], ["note", "Not", "text"]
 ];
-function bulkBlank(supplierId?: string): BulkCol {
-  const set = settings();
-  return { qid: null, supplierId: supplierId || "", newName: "", currency: "TRY", fxRate: null, date: todayStr(), validUntil: addDays(todayStr(), set.validityDays), discountPct: 0, payDays: 0, advancePct: 0, leadDays: null, warrantyMonths: null, deliveryTerm: DELIVERY[0] ?? "", deliveryIncluded: true, shipping: 0, otherCost: 0, compliant: true, note: "", prices: {} };
-}
+const bulkBlank = (supplierId?: string): BulkCol => topluBos(settings(), supplierId);
 function bulkCols(r: PurchaseRequest): BulkCol[] {
-  const cols: BulkCol[] = (r.quotes || []).map(q => Object.assign(bulkBlank(q.supplierId), clone(q), { qid: q.id, newName: "", prices: Object.assign({}, q.prices) }));
+  const cols: BulkCol[] = (r.quotes || []).map(q => tekliftenSutun(q, settings()));
   (r.rfqs || []).forEach(x => { if (!cols.some(c => c.supplierId === x.supplierId)) cols.push(bulkBlank(x.supplierId)); });
   while (cols.length < 2) cols.push(bulkBlank(""));
   return cols;
@@ -820,7 +794,7 @@ function bulkRead(): void {
   $$("#bulk [data-bi]").forEach(i => { const c = BULK!.cols[+i.dataset.col!]; if (!c) return; const k = i.dataset.bi!; const v = parseNum(i.value); if (v === null) delete c.prices[k]; else c.prices[k] = v; });
   $$("#bulk [data-bt]").forEach(i => { const t = BULK!.cols[+i.dataset.col!]?.tiers?.[i.dataset.bk!]?.[+i.dataset.ti!]; if (t) t[i.dataset.bt as "min" | "price"] = parseNum(i.value) ?? NaN; });
 }
-const bulkQuote = (c: BulkCol): Quote => ({ ...c, id: c.qid || "bulk", supplierName: "", supplierId: c.supplierId === "__new" ? "" : c.supplierId });
+const bulkQuote = sutunTeklifi;
 function bulkLive(): void {
   const r = S.requests[BULK?.rid ?? ""]; if (!r || !BULK) return;
   const set = settings();
@@ -862,19 +836,7 @@ function bulkPaste(e: ClipboardEvent): void {
   if (!/[\t\n]/.test(text.trim())) return; // tek değer: normal yapıştırma
   e.preventDefault();
   const r = S.requests[BULK!.rid]!; bulkRead();
-  const items = r.items || [];
-  const startRow = items.findIndex(it => it.id === t.dataset.bi), startCol = +t.dataset.col!;
-  const lines = text.replace(/\r/g, "").split("\n").filter((l, i, a) => l.length || i < a.length - 1);
-  let n = 0;
-  lines.forEach((line, i) => {
-    const it = items[startRow + i]; if (!it) return;
-    line.split("\t").forEach((cellText, k) => {
-      const j = startCol + k;
-      while (BULK!.cols.length <= j) BULK!.cols.push(bulkBlank(""));
-      const v = parseNum(cellText); if (v === null) return;
-      BULK!.cols[j]!.prices[it.id] = v; n++;
-    });
-  });
+  const n = fiyatYapistir(BULK!.cols, (r.items || []).map(it => it.id), t.dataset.bi!, +t.dataset.col!, text, parseNum, () => bulkBlank(""));
   BULK!.dirty = true;
   $("#bulk").innerHTML = bulkGrid(r); bulkLive();
   toast(`${n} fiyat yapıştırıldı`);
@@ -906,53 +868,18 @@ function bulkSave(): void {
   if (terminOnceVar($$<HTMLInputElement>("#bulk [data-btermin]"))) return;
   if (eksiAlanVar([...$$<HTMLInputElement>("#bulk [data-bi]"), ...$$<HTMLInputElement>("#bulk [data-bf]"), ...$$<HTMLInputElement>("#bulk [data-bt]")])) return;
   const set = settings();
-  const used = BULK!.cols.map((c, j) => ({ c, j })).filter(x => Object.keys(x.c.prices).length || x.c.qid);
-  if (!used.length) { toast("Kaydedilecek fiyat yok."); return; }
-  for (const { c, j } of used) {
-    if (!c.supplierId) { toast(`${j + 1}. sütunda tedarikçi seçin.`); $(`#bulk [data-bf="supplierId"][data-col="${j}"]`).focus(); return; }
-    if (c.supplierId === "__new" && !c.newName.trim()) { toast(`${j + 1}. sütunda yeni tedarikçinin adını yazın.`); $(`#bulk [data-bf="newName"][data-col="${j}"]`).focus(); return; }
-    if (!Object.keys(c.prices).length) { toast(`${j + 1}. sütunda en az bir birim fiyat girin.`); return; }
-    if (kurIstenir(c.currency, c.fxRate, set, c.date || todayStr())) { toast(KUR_ILETISI); $(`#bulk [data-bf="fxRate"][data-col="${j}"]`).focus(); return; }
-    const bh = basamakHatasi(c);
-    if (bh) { toast(`${j + 1}. sütun: ${bh.mesaj}`); $(bh.fiyat ? `#bulk [data-bi="${bh.kalemId}"][data-col="${j}"]` : `#bulk [data-bt="min"][data-bk="${bh.kalemId}"][data-col="${j}"]`)?.focus(); return; }
+  const h = kayitHatasi(BULK!.cols, set);
+  if (h) {
+    toast(h.mesaj);
+    const j = h.sutun;
+    const odak = h.alan === "supplierId" || h.alan === "newName" || h.alan === "fxRate" ? `#bulk [data-bf="${h.alan}"][data-col="${j}"]`
+      : h.alan === "basamak" ? `#bulk [data-bt="min"][data-bk="${h.kalemId}"][data-col="${j}"]` : h.kalemId ? `#bulk [data-bi="${h.kalemId}"][data-col="${j}"]` : "";
+    if (odak) $<HTMLElement>(odak)?.focus();
+    return;
   }
-  const ids = used.map(x => x.c.supplierId === "__new" ? "new:" + norm(x.c.newName) : x.c.supplierId);
-  const dup = ids.find((v, i) => ids.indexOf(v) !== i);
-  if (dup) { toast("Aynı tedarikçi iki sütunda seçilmiş; birini değiştirin."); return; }
-  const n = clone(r); let added = 0, updated = 0;
-  const pdfEkleri: { qid: string; pdf: { ozet: string; ad: string } }[] = [];
-  for (const { c } of used) {
-    let supId = c.supplierId;
-    if (supId === "__new") {
-      const nm = c.newName.trim();
-      const ex = Object.values(S.suppliers).find(s => norm(s.name) === norm(nm));
-      // TMI: tedarikçi burada açılmaz (firma finansta açılır, S1); kayıtsız tedarikçinin teklifi adıyla kaydedilir.
-      supId = ex ? ex.id : "";
-    }
-    const q: Quote = {
-      id: c.qid || uid(), supplierId: supId, supplierName: tedarikciAdi(supId) || (c.supplierId === "__new" ? c.newName.trim() : ""), date: c.date || todayStr(), validUntil: c.validUntil || "",
-      currency: c.currency, fxRate: kaydedilecekKur(c.currency, c.fxRate, set, c.date || todayStr()),
-      prices: Object.assign({}, c.prices), discountPct: c.discountPct || 0, shipping: c.shipping || 0, otherCost: c.otherCost || 0,
-      deliveryTerm: c.deliveryTerm || "", deliveryIncluded: !!c.deliveryIncluded, leadDays: c.leadDays, payDays: c.payDays || 0, advancePct: c.advancePct || 0,
-      warrantyMonths: c.warrantyMonths, compliant: c.compliant !== false, note: c.note || "",
-      ...(c.tiers ? { tiers: basamakTemiz(c.tiers) } : {})
-    };
-    if (c.pdf) pdfEkleri.push({ qid: q.id, pdf: c.pdf });
-    const total = quoteCalc(n, q, set).total;
-    const i = n.quotes.findIndex(x => x.id === q.id);
-    if (i < 0) { q.firstTotal = total; q.createdAt = Date.now(); n.quotes.push(q); added++; }
-    else {
-      const old = n.quotes[i]!, oldTotal = quoteCalc(n, old, set).total;
-      q.firstTotal = isNum(old.firstTotal) ? old.firstTotal : oldTotal; q.createdAt = old.createdAt; q.revisions = old.revisions || 0;
-      if (Math.abs(oldTotal - total) > 0.005) { q.revisions = (q.revisions ?? 0) + 1; updated++; }
-      else if (JSON.stringify(Object.assign({}, old, { prices: null })) !== JSON.stringify(Object.assign({}, old, q, { prices: null }))) updated++;
-      n.quotes[i] = Object.assign({}, old, q);
-    }
-  }
+  const { talep: n, eklenen: added, guncellenen: updated, pdfEkleri, gunluk } = topluKayit(r, BULK!.cols, set, S.suppliers, tedarikciAdi);
   if (!added && !updated) { if (BULK?.inline) BULK = null; else closeModal(); render(); toast("Değişiklik yok."); return; }
-  if (n.status === "draft") n.status = "rfq";
-  if (n.status === "rfq" && n.quotes.length >= set.minQuotes) n.status = "eval";
-  saveRequest(n, `Toplu teklif girişi: ${added} yeni${updated ? `, ${updated} güncellendi` : ""}`);
+  saveRequest(n, gunluk);
   // Teklif sunucuya yazıldıktan sonra PDF ona bağlanır (tasıyıcı yazımı bekler).
   for (const x of pdfEkleri) void backend.teklifEkiBagla(n.id, x.qid, uid(), { ozet: x.pdf.ozet, dosyaAdi: x.pdf.ad }).then(l => { if (l) toast("PDF teklife eklendi"); });
   if (BULK?.inline) BULK = null; else closeModal();
