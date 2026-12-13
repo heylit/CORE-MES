@@ -1046,6 +1046,8 @@ export const talebimSemasi = z.object({
   teklifOzeti: z.object({ soruldu: z.number().int(), fiyatVeren: z.number().int() }).nullable().optional(),
   // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); teklif istenmemiş ya da eski talepte null.
   rfqNo: z.string().nullable().optional(),
+  // 4417: durum "onayda" iken karar onaylı mı (sipariş kuralıyla aynı ölçü); "Teklifi onayla" ile "Siparişe çevir" tuşunu ayırır. Kişi, fiyat taşımaz.
+  kararOnayli: z.boolean().optional(),
   siparisler: z.array(z.object({ no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI) })).optional(),
   kalemler: z.array(z.object({
     id: uuid.optional(), aciklama: z.string().optional(),

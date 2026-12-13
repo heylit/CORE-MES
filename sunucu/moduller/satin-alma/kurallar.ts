@@ -1491,7 +1491,7 @@ export function kalanMiktar(miktar: string, gelen: string | null): string {
 
 // 4414 (6, 6a): başkasının talebi listede ve süreçte izin listesinden kurulur; tam talepten ya da talep eden görünümünden yayılmaz.
 // Gelen alanlar: numara, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
-// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu. Açıklama, sürüm, şartlı alternatif ve izin notu,
+// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm, şartlı alternatif ve izin notu,
 // kart ayrıntısı, kabul, uygulanan parça ve fason adımı gelmez.
 export function herkesGorunumu(b: Talebim): Talebim {
   return {
@@ -1500,7 +1500,7 @@ export function herkesGorunumu(b: Talebim): Talebim {
     birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
-    rfqNo: b.rfqNo ?? null, siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
+    rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
     kalemler: b.kalemler.map((k) => ({
       ...(k.id === undefined ? {} : { id: k.id }), ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.kartBekliyor, uygulanan: null, fasonAdim: null,
       ihtiyacTarihi: k.ihtiyacTarihi ?? null, uretimEmriNo: k.uretimEmriNo ?? null, siparisTermini: k.siparisTermini ?? null, gelenMiktar: k.gelenMiktar ?? null,

@@ -585,6 +585,7 @@ async function kalemGelenleri(db: Db, talepler: readonly Talep[]): Promise<Map<s
   return new Map(talepler.flatMap((t) => t.kalemler).map((x) => [x.id, kalemGeleni(x.birim, satirlar.filter((r) => r.kalemId === x.id))]));
 }
 // 4414: Talepler satırının talep eden, öncelik, sebep, teklif sayıları, RFQ ve sipariş numarası; birleştirilmiş kaynakta birleşik talepten.
+// 4417: kararOnayli talebin kendi durumu ve onaylarından; sipariş kuralı (siparisReddi) da aynı kararOnayliMi ile ölçer.
 function talepEkAlanlari(t: Talep, gorunen: Pick<Talep, 'uretimEmriId' | 'kalemler'>, k: Kullanici, birlesenler: ReadonlyMap<string, Talep>, baglar: ReadonlyMap<string, KalemBagi>): Partial<Talebim> {
   const birlesen = t.birlesme == null ? undefined : birlesenler.get(t.birlesme.talepId);
   const kaynak = birlesen ?? t;
@@ -593,6 +594,7 @@ function talepEkAlanlari(t: Talep, gorunen: Pick<Talep, 'uretimEmriId' | 'kaleml
   return {
     talepEdenAdi: t.talepEdenAdi, benim: t.acanKisiId === k.id || t.talepEdenKisiId === k.id, oncelik: t.oncelik,
     sebep: talepSebebi(gorunen, (id) => baglar.get(id)), teklifOzeti: teklifOzeti(kaynak), rfqNo: t.rfqNo ?? birlesen?.rfqNo ?? null,
+    kararOnayli: t.durum === 'onayda' && kararOnayliMi(t.onaylar),
     siparisler: siparisler.map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
   };
 }
