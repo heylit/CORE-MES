@@ -132,6 +132,25 @@ describe('formlar (gerçek PostgreSQL): kayıt onay bildirimi (4445)', () => {
     assert.deepEqual((await bildirimler(ONAYLANDI, r.id)).map((b) => b.kisiId), [k.hazirlayan], 'tek onaylandı, yalnız hazırlayana');
   });
 
+  test('T8: aynı kayıt iki kez geri gönderilirse okunmamış ilk sonuç ikinciyi yutmaz; hazırlayana iki ayrı satır', async () => {
+    const r = await gonder(await yayinda([rol.onayci]));
+    const g1 = await tamam<{ surum: number }>(c.onayci, 'POST', `/formlar/kayitlar/${r.id}/geri-gonder`, { surum: r.surum, neden: NEDEN });
+    const s2 = await tamam<{ surum: number }>(c.hazirlayan, 'POST', `/formlar/kayitlar/${r.id}/onaya-gonder`, { cevaplar: {}, surum: g1.surum });
+    await tamam(c.onayci, 'POST', `/formlar/kayitlar/${r.id}/geri-gonder`, { surum: s2.surum, neden: NEDEN });
+    assert.deepEqual((await bildirimler(GERI, r.id)).map((b) => b.kisiId), [k.hazirlayan, k.hazirlayan]);
+  });
+
+  test('T6: onaylayan rolünde ve formlar.onayla taşıyan hazırlayan kendi formu için görev almaz', async () => {
+    const ikisi = await kisi('ornikisi', ['sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla']);
+    const cerez = await giris('ornikisi');
+    const sablon = await yayinda([rol.onayci, ikisi.rolId]);
+    const a = await tamam<{ id: number; surum: number }>(cerez, 'POST', `/formlar/sablonlar/${sablon}/kayit-ac`, {});
+    await tamam(cerez, 'POST', `/formlar/kayitlar/${a.id}/onaya-gonder`, { cevaplar: {}, surum: a.surum });
+    const alanlar = (await bildirimler(BEKLIYOR, a.id)).map((b) => b.kisiId);
+    assert.ok(alanlar.includes(k.onayci), 'öteki onaylayan alır');
+    assert.equal(alanlar.includes(ikisi.id), false, 'hazırlayan, onaylayabilse de almaz');
+  });
+
   test('T17: onaylayan rol listesi boşsa formlar.onayla taşıyan herkes alır', async () => {
     const r = await gonder(await yayinda([]));
     const alanlar = new Set((await bildirimler(BEKLIYOR, r.id)).map((b) => b.kisiId));
