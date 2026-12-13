@@ -185,7 +185,7 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
 
   it("3384 a: Logo'ya gitmiş siparişte Logo irsaliye ve fatura satırları ile kalem karşılaştırması; okuma kapalıysa tek satır", async () => {
     const LOGO = { durum: 'gonderildi', kayitNo: '501', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null,
-      kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null };
+      kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false };
     const karar = TALEP.karar!;
     // Öteki testler aynı talebi sürüm 3 ile açar; ayrı sürüm takibin yeniden okunmasını sağlar.
     const talep: Talep = { ...TALEP, surum: 4, karar: { ...karar, siparisler: karar.siparisler.map((x) => ({ ...x, logo: LOGO as never })) } };

@@ -20,7 +20,7 @@ const teklif = (id: string, supplierId: string, kalem: string, currency: Quote['
   deliveryTerm: '', deliveryIncluded: true, leadDays: 10, payDays: 30, advancePct: 0, warrantyMonths: null, compliant: true, note: '',
 });
 const gonderilmis = { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null,
-  bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null } satisfies SiparisLogo;
+  bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false } satisfies SiparisLogo;
 function siparisli(id: string, no: string, siparisId: number, firma: string, ek: { para?: Quote['currency']; proje?: number | null; grup?: { id: string; no: string; logo?: SiparisGrubuLogosu | null }; logo?: SiparisLogo } = {}): PurchaseRequest {
   return {
     id, no: `ST-${id}`, title: `ORN talep ${id}`, department: '', requester: '', priority: 'normal', needDate: '2026-12-15', notes: '', status: 'ordered', projeId: ek.proje ?? null,
@@ -266,3 +266,17 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
   });
 });
 
+
+describe("4419: Logo'dan alınan siparişin liste rozeti", () => {
+  it("Logo'dan alınan sipariş numarasının altında \"Logo'dan alındı\", Logo sütununda kaydı; CORE'un gönderdiği bugünkü gibi", () => {
+    const alinan = siparisli('f', 'ORN-SP-6', 16, 'fa', { logo: { ...gonderilmis, kayitNo: 'ORN-L6', logodanAlindi: true } });
+    S.requests = { ...S.requests, [alinan.id]: alinan };
+    bump();
+    ciz(['satin-alma.oku']);
+    const satir = (no: string) => (screen.getAllByText(no)[0]!.closest('[role="row"]') ?? screen.getAllByText(no)[0]!.closest('tr')) as HTMLElement;
+    expect(within(satir('ORN-SP-6')).getByText("Logo'dan alındı")).toBeTruthy();
+    expect(within(satir('ORN-SP-6')).getAllByText("Logo'dan alındı")).toHaveLength(1);
+    expect(within(satir('ORN-SP-6')).getByTitle('ORN-L6')).toBeTruthy();
+    expect(within(satir('ORN-SP-5')).queryByText("Logo'dan alındı")).toBeNull();
+  });
+});

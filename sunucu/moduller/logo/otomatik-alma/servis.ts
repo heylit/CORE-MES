@@ -7,11 +7,13 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
-import { OTOMATIK_ALMA_AYARI, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi } from './kurallar.ts';
+import { LogoOkumaHatasi, OTOMATIK_ALMA_AYARI, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi } from './kurallar.ts';
+import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import * as s from './sorgular.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 
 export type { AynaKaydi, LogoBasligi } from './sorgular.ts';
+export { LogoOkumaHatasi } from './kurallar.ts';
 
 // Türün değerlendirmesi: alınır ya da (eşleşme bekliyor) "salt" / (çift sayım şüphesi) "bekliyor" ve nedenleri.
 export interface AynaIcerigi { satirlar: LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
@@ -35,13 +37,9 @@ export interface OtomatikAlmaTurKaydi {
   // Logo yardımcısında okuma ucu yoksa tur koşmaz, şerit "yardımcı güncel değil" der.
   yardimcidaYok?: () => boolean;
 }
-export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [];
+// Bağlı türler (D2 satış siparişi; 4419 satın alma ve D4 teklif ekler). Testler kendi kaydını koyabilsin diye dizi değişebilir.
+export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU];
 
-// Tür kaydının kullanıcıya gösterilebilir okuma hatası (köprü cevabından); başka hatanın iletisi gösterilmez, yalnız özeti yazılır.
-export class LogoOkumaHatasi extends Error {
-  readonly ileti: string;
-  constructor(ileti: string) { super(ileti); this.name = 'LogoOkumaHatasi'; this.ileti = ileti; }
-}
 const neden = (e: unknown): string => (e instanceof LogoOkumaHatasi ? e.ileti : hataOzeti(e));
 const kaydi = (tur: LogoOtomatikAlmaTuru): OtomatikAlmaTurKaydi | undefined => TUR_KAYITLARI.find((k) => k.tur === tur);
 

@@ -142,7 +142,12 @@ export function Siparisler() {
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
     {
       anahtar: 'no', baslik: 'Sipariş', mono: true, sirala: true, sabit: 'sol', csv: (s) => siparisEtiketi(s),
-      hucre: (s) => (s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>),
+      hucre: (s) => {
+        const no = s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>;
+        // 4419: kaynak satırın başında görünür (Logo sütunu dar ekranda dışarıda kalır); Logo sütunu kaydı "Logo'da" gösterir.
+        // Rozet değil yazı: yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css), yazı kelime arasından kırılır.
+        return s.logo?.logodanAlindi ? <span className="sa-ekran-govde">{no}<small className="sa-sp-kaynak">Logo'dan alındı</small></span> : no;
+      },
     },
     {
       anahtar: 'gecikme', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: gecikmeMetni,

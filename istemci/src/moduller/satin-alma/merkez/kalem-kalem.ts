@@ -194,7 +194,8 @@ export function siparisKalemleriHTML(r: PurchaseRequest): string {
   const a = r.award;
   if (!a) return "";
   const ordered = COMMITTED.includes(r.status);
-  const degistir = ordered && onaylayabilir();
+  // 4419 Madde 1 a: Logo'dan alınan siparişin satırı Logo'da değişir; o siparişin satırında Değiştir yoktur.
+  const degistir = ordered && onaylayabilir() && awardOrders(r).some((o) => !o.logo?.logodanAlindi);
   const satirlar = awardOrders(r).flatMap((o) => o.items.map((it) => {
     const l = a.lines?.find((x) => x.itemId === it.id && x.quoteId === o.qid);
     const miktar = l?.qty ?? it.qty ?? null;
@@ -211,7 +212,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest): string {
       <td class="r num" data-l="Tutar">${h ? tl(h.line) : "–"}</td>
       <td class="r num" data-l="Teslim alınan">${ordered ? `${numIn(alinan ?? 0)} ${esc(birim)}` : "–"}</td>
       <td class="r num" data-l="Kalan">${ordered && isNum(miktar) ? `${numIn(Math.max(0, miktar - (alinan ?? 0)))} ${esc(birim)}` : "–"}</td>
-      <td class="acts">${degistir ? `<button class="btn sm" data-act="order-item-change" data-item="${it.id}">Değiştir</button>` : ""}</td></tr>`;
+      <td class="acts">${degistir && !o.logo?.logodanAlindi ? `<button class="btn sm" data-act="order-item-change" data-item="${it.id}">Değiştir</button>` : ""}</td></tr>`;
   }));
   if (!satirlar.length) return "";
   return `<div data-sa-siparis-kalemleri><h3 class="small">Kalem kalem sipariş</h3><div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th><th>Tedarikçi</th><th class="r">Sipariş miktarı</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th class="r">Teslim alınan</th><th class="r">Kalan</th><th><span class="sr-only">Değiştir</span></th></tr></thead>

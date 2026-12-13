@@ -60,7 +60,7 @@ export async function corelar(db: Db, kayitNolari: readonly number[]): Promise<M
   return sonuc;
 }
 
-async function baglamlar(db: Db, icerikler: readonly SatisSiparisiIcerigi[]): Promise<AlmaBaglami[]> {
+export async function baglamlar(db: Db, icerikler: readonly SatisSiparisiIcerigi[]): Promise<AlmaBaglami[]> {
   const firmalar = await logoCarisiOlanFirmalar(db, icerikler.flatMap((x) => (x.cariKodu === null ? [] : [x.cariKodu])));
   const kartHaritasi = await kartlar(db, icerikler.flatMap((x) => x.satirlar.flatMap((r) => (r.kod === null ? [] : [r.kod]))));
   const core = await corelar(db, icerikler.map((x) => x.logoKayitNo));
@@ -101,6 +101,24 @@ export async function logodanSiparisOnizle(
   }
   const b = await vt.tx((db) => baglamlar(db, icerikler));
   return { durum: 'tamam', ileti: null, onayliAcilir, kayitlar: icerikler.map((x, i) => logodanAlmaDegerlendir(x, b[i]!, onayliAcilir).kayit) };
+}
+
+// 4422 D2 (Logo senkronu): okunmuş içerikten CORE siparişi açar; elle almayla aynı kural ve aynı bağ (giden kutusunda Logo kaydı),
+// hep taslak (4422 Madde 1 b). Alınamazsa nedenle düşer; çağıran (senkron işi) transaction'ı geri alır.
+export async function logodanSiparisAcOkunmus(
+  db: Db, kullanici: Kullanici, icerik: SatisSiparisiIcerigi, simdi: Date,
+): Promise<{ siparisId: number; siparisNo: string }> {
+  const [b] = await baglamlar(db, [icerik]);
+  const d: AlmaSonucu = logodanAlmaDegerlendir(icerik, b!, false);
+  if (d.kayit.durum === 'core') throw cakisma(`${LOGODAN_ALINMIS} CORE'daki sipariş: ${d.kayit.core?.no ?? '-'}.`);
+  if (d.govde === null) throw cakisma(d.kayit.eksikler.join(' ') || 'Kayıt alınamaz.');
+  const kayitNo = String(icerik.logoKayitNo);
+  const acilan = await logodanSiparisAc(db, kullanici, {
+    siparis: siparisEkleGovdesi.parse(d.govde), logoKayitNo: kayitNo, satirKayitNolari: d.satirKayitNolari, onayla: false,
+    ...(d.projeKodu === null ? {} : { projeKodu: d.projeKodu }),
+  });
+  await s.elleBagYaz(db, GIDEN_TURU, acilan.siraId, kayitNo, kullanici.id, simdi);
+  return { siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no };
 }
 
 // Alma (tek kayıt, komutun transaction'ında): Logo'dan yeniden okunur, aynı kural yeniden uygulanır; istemcinin gördüğüne güvenilmez.

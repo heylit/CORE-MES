@@ -124,3 +124,17 @@ export async function alindiYaz(db: Db, id: number, core: { coreId: number; core
     `UPDATE logo_ayna SET durum = 'alindi', nedenler = '{}', core_id = $2, core_no = $3, alinma = $4, son_deneme = $4 WHERE id = $1`,
     [id, core.coreId, core.coreNo, simdi]);
 }
+
+// Sonucu bilinmeyen CORE gönderimleri (Logo'ya gitti mi bilinmiyor): bu belgelerin firmasından Logo'da yeni görünen fiş CORE'un kendisi olabilir.
+export async function sonucuBilinmeyenGidenler(db: Db, belgeTuru: 'siparisler-siparisi'): Promise<number[]> {
+  return (await db.sorgu<{ no: number }>(
+    `SELECT belge_no AS no FROM logo_giden WHERE belge_turu = $1 AND islem = 'gonder' AND logo_kayit_no IS NULL AND son_sonuc = 'belirsiz'`,
+    [belgeTuru])).map((r) => r.no);
+}
+
+// Rozet: CORE kimliklerinden otomatik alınmış olanlar.
+export async function otomatikAlinanlar(db: Db, tur: LogoOtomatikAlmaTuru, coreIdler: readonly number[]): Promise<Set<number>> {
+  if (coreIdler.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(
+    "SELECT core_id AS id FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' AND core_id = ANY($2::int[])", [tur, coreIdler])).map((r) => r.id));
+}

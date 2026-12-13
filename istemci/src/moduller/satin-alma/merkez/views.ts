@@ -771,9 +771,11 @@ function matrixHTML(r: PurchaseRequest, ev: Evaluation): string {
 /* ================= karar, onay, sipariş, teslim ================= */
 export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "approval" | "order" | "delivery" | "all" = "all"): string {
   const ev = (r.quotes || []).length ? evaluate(r) : null;
+  // 4419: Logo'dan alınan siparişte tek firma kaydı kaynak "siparis"tir ve değerlendirmeye girmez; sipariş ve teslim adımı yine açılır.
+  const logodan = !!r.award?.logo?.logodanAlindi && !!ev?.all.length && (part === "order" || part === "delivery");
   if ((!ev || !ev.elig.length) && part === "split") return "";
-  if (!ev || !ev.elig.length) return `<div class="panel">${empty("Karar için teklif gerekiyor", "Fiyatı girilmiş ve teknik olarak uygun en az bir teklif olmalı.", '<button class="btn primary" data-act="bulk">Teklifleri gir</button>')}</div>`;
-  const a: Partial<Award> = r.award || {}, top = ev.ranking[0]!;
+  if ((!ev || !ev.elig.length) && !logodan) return `<div class="panel">${empty("Karar için teklif gerekiyor", "Fiyatı girilmiş ve teknik olarak uygun en az bir teklif olmalı.", '<button class="btn primary" data-act="bulk">Teklifleri gir</button>')}</div>`;
+  const a: Partial<Award> = r.award || {}, top = (ev!.ranking[0] ?? ev!.all[0])!;
   const sel = a.quoteId || top.q.id;
   const canSplit = !!ev.split;
   const tt = r.award ? awardTotals(r) : null;
@@ -860,7 +862,7 @@ export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "appr
     ${siparisBasligiHTML(r, orders)}
     ${siparisKalemleriHTML(r)}
     ${ordered ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi?.onerenId === S.me?.id) : ""}
-    <div class="row"><button class="btn primary" data-act="place-order">${ordered ? "Sipariş bilgisini güncelle" : isSplit ? "Siparişleri verildi olarak işaretle" : "Siparişi verildi olarak işaretle"}</button>${ordered ? siparisDegistirDugmesi(r) + '<button class="btn" data-act="order-close">Kalanı kapat</button>' + logoBekletDugmeleri(orders) + '<button class="btn" data-act="order-invoices">Faturalar</button><button class="btn" data-act="order-certs">Sertifikalar</button>' : ""}</div>
+    <div class="row"><button class="btn primary" data-act="place-order">${ordered ? "Sipariş bilgisini güncelle" : isSplit ? "Siparişleri verildi olarak işaretle" : "Siparişi verildi olarak işaretle"}</button>${ordered ? siparisDegistirDugmesi(r) + (r.award?.logo?.logodanAlindi ? "" : '<button class="btn" data-act="order-close">Kalanı kapat</button>' + logoBekletDugmeleri(orders)) + '<button class="btn" data-act="order-invoices">Faturalar</button><button class="btn" data-act="order-certs">Sertifikalar</button>' : ""}</div>
     ${ordered ? degisecekSiparisler(r).map((o) => degisiklikGecmisiHTML(r, o.quoteId)).join("") : ""}
     ${teslimYontemiHTML(r)}` : '<p class="small muted">Sipariş, karar onaylandıktan sonra verilir.</p>'}`, decided)}`;
   // Kart #1124: sipariş verilince üzerinde mal kabul ve finans takibi ile ödeme planı görünür.
@@ -879,6 +881,8 @@ export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "appr
 export function logoRozeti(l: SiparisLogo | null | undefined): string {
   if (!l) return "";
   const r = (ton: string, metin: string, baslik = "") => ` <span class="flag ${ton}"${baslik ? ` title="${esc(baslik)}"` : ""}>${esc(metin)}</span>`;
+  // 4419: Logo'dan alınan siparişin Logo kuyruğu yoktur (CORE yazmaz); kaynağı ve Logo kaydı görünür.
+  if (l.logodanAlindi) return r("info", `Logo'dan alındı${l.kayitNo ? ` (${l.kayitNo})` : ""}`, "Satır, miktar, fiyat, iptal ve kapatma Logo'da yapılır.");
   if (l.iptalDurumu === "gonderildi") return r("mute", `Logo: iptal edildi${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.iptalDurumu === "bekliyor") return r("warn", "Logo: iptal bekliyor");
   if (l.iptalDurumu === "hata") return r("bad", "Logo: iptal hatası", l.iptalHata ?? "");

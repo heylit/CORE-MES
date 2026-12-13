@@ -13,7 +13,7 @@ export type LogoAynaSatiri = LogoOtomatikAlmaCevabi['alinamayanlar'][number];
 export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu; metin: string }>> = {
   salt: { ton: 'uyari', metin: 'Salt okunur' },
   bekliyor: { ton: 'uyari', metin: 'Bekliyor' },
-  hata: { ton: 'hata', metin: 'Okunamadı' },
+  hata: { ton: 'hata', metin: 'Alınamadı' },
 };
 
 export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, { cogul: string; firma: string; yol: string; belge: string }>> = {
