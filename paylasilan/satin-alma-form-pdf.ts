@@ -97,7 +97,7 @@ function parcaliSar(parcalar: readonly MetinParcasi[], y: Yazilar, boyut: number
   let x = 0;
   for (const p of parcalar) {
     const yazi = p.kalin ? y.kalin : y.normal;
-    for (const [i, s] of temizle(p.metin, yazi).split(/(\s+)/).entries()) {
+    for (const s of temizle(p.metin, yazi).split(/(\s+)/)) {
       if (s === '') continue;
       const w = gen(yazi, s, boyut);
       if (/^\s+$/.test(s)) { if (x > 0) { satirlar.at(-1)!.push({ metin: ' ', kalin: p.kalin }); x += gen(yazi, ' ', boyut); } continue; }
@@ -107,20 +107,31 @@ function parcaliSar(parcalar: readonly MetinParcasi[], y: Yazilar, boyut: number
         satirlar.push([]); x = 0;
       }
       satirlar.at(-1)!.push({ metin: s, kalin: p.kalin }); x += w;
-      void i;
     }
   }
-  return satirlar;
+  // Aynı biçimli komşu parçalar tek parça çizilir (PDF'te sözcükler ayrı metin olmasın).
+  return satirlar.map((satir) => satir.reduce<MetinParcasi[]>((l, p) => {
+    const son = l.at(-1);
+    if (son && !!son.kalin === !!p.kalin) son.metin += p.metin; else l.push({ ...p });
+    return l;
+  }, []));
 }
 
 // Çizim yüzeyi: koordinatlar mm ve sayfanın sol üstünden. `ciz` false iken yalnız ölçülür (sayfa sayısı için ilk geçiş).
+// Test için çizim kaydı: her metin ve çerçeve sayfa numarası ve mm konumuyla (renk yalnız kırmızı mı).
+export type CizimKaydi =
+  | { tur: 'metin'; sayfa: number; metin: string; x: number; ust: number; boyut: number; kalin: boolean; kirmizi: boolean }
+  | { tur: 'cerceve'; sayfa: number; x: number; ust: number; g: number; h: number };
 class Kalem {
   readonly sayfa: PDFPage | null;
   readonly y: Yazilar;
-  constructor(sayfa: PDFPage | null, y: Yazilar) { this.sayfa = sayfa; this.y = y; }
+  readonly no: number;
+  readonly kayit: CizimKaydi[] | null;
+  constructor(sayfa: PDFPage | null, y: Yazilar, no = 0, kayit: CizimKaydi[] | null = null) { this.sayfa = sayfa; this.y = y; this.no = no; this.kayit = kayit; }
   metin(m: string, x: number, ust: number, boyut: number, o: { yazi?: PDFFont; renk?: RGB } = {}): void {
     if (!this.sayfa || m === '') return;
     const yazi = o.yazi ?? this.y.normal;
+    this.kayit?.push({ tur: 'metin', sayfa: this.no, metin: m, x, ust, boyut, kalin: yazi === this.y.kalin, kirmizi: o.renk === KIRMIZI });
     // Taban çizgisi: satır kutusunun üstünden yazı boyunun ~%80'i aşağısı.
     this.sayfa.drawText(temizle(m, yazi), { x: x * MM, y: (SAYFA.h - ust) * MM - boyut * 0.92, size: boyut, font: yazi, color: o.renk ?? SIYAH });
   }
@@ -130,6 +141,7 @@ class Kalem {
   }
   kutu(x: number, ust: number, g: number, h: number, o: { zemin?: RGB; cerceve?: RGB; kalinlik?: number }): void {
     if (!this.sayfa) return;
+    if (o.cerceve) this.kayit?.push({ tur: 'cerceve', sayfa: this.no, x, ust, g, h });
     this.sayfa.drawRectangle({
       x: x * MM, y: (SAYFA.h - ust - h) * MM, width: g * MM, height: h * MM,
       ...(o.zemin ? { color: o.zemin } : {}), ...(o.cerceve ? { borderColor: o.cerceve, borderWidth: (o.kalinlik ?? 0.15) * MM } : {}),
@@ -308,7 +320,7 @@ function blokCiz(k: Kalem, b: FormBlogu, ust: number): number {
 // Kalem tablosu parçaları.
 function sutunX(f: FormKagidi): number[] {
   const toplam = f.sutunlar.reduce((t, s) => t + s.genislik, 0);
-  const xs = [SAYFA.yan];
+  const xs: number[] = [SAYFA.yan];
   for (const s of f.sutunlar) xs.push(xs.at(-1)! + (s.genislik / toplam) * GOVDE_G);
   return xs;
 }
@@ -379,14 +391,14 @@ function toplamSatiri(k: Kalem, f: FormKagidi, t: ToplamSatiri, ust: number, son
 }
 
 // Yerleşim: sayfa sayısı ilk geçişte ölçülür, ikinci geçişte "Sayfa n / N" ile çizilir.
-function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => PDFPage | null, logo: PDFImage | null, toplam: number): number {
+function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => PDFPage | null, logo: PDFImage | null, toplam: number, kayit: CizimKaydi[] | null = null): number {
   let no = 0;
   let k!: Kalem;
   let u = 0;
   const sinir = ALT_BILGI_UST - 4;
   const yeni = (): void => {
     no++;
-    k = new Kalem(sayfaAc(), y);
+    k = new Kalem(sayfaAc(), y, no, kayit);
     ustBant(k, f, no, toplam, logo);
     altBilgi(k, f.bant);
     u = kunye(k, f, SAYFA.ust + BANT_SATIR * 4 + 4.5);
@@ -410,7 +422,8 @@ function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => PDFPage | null, log
   return no;
 }
 
-// Bitişik harf (fi, tı gibi) kapalı: ölçülen genişlik çizilenle aynı kalsın, metin seçilince harfler kaybolmasın.
+// Bitişik harf (fi, tı gibi) kapalı: ölçülen genişlik çizilenle aynı kalsın. Yazı tipi alt kümesiz gömülür: Carlito alt kümeyle
+// gömülünce harflerin çoğu çizilmiyor (denendi, 13.12); belge ~650 KB olur.
 const BAGSIZ = { liga: false, clig: false, dlig: false, calt: false };
 async function yaziTipleri(belge: PDFDocument, t: YaziTipleri | 'yerlesik'): Promise<Yazilar> {
   const es = await belge.embedFont(StandardFonts.Courier);
@@ -423,7 +436,7 @@ async function logoGom(belge: PDFDocument, l: BelgeLogosu | null): Promise<PDFIm
   try { return l.tur === 'png' ? await belge.embedPng(l.veri) : await belge.embedJpg(l.veri); } catch { return null; }
 }
 
-export async function satinAlmaFormPdf(f: FormKagidi, t: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
+export async function satinAlmaFormPdf(f: FormKagidi, t: YaziTipleri | 'yerlesik', kayit: CizimKaydi[] | null = null): Promise<Uint8Array> {
   const olcum = await PDFDocument.create();
   const toplam = yerlestir(f, await yaziTipleri(olcum, t), () => null, null, 0);
   const belge = await PDFDocument.create();
@@ -432,6 +445,6 @@ export async function satinAlmaFormPdf(f: FormKagidi, t: YaziTipleri | 'yerlesik
   belge.setCreator('CORE MES');
   const y = await yaziTipleri(belge, t);
   const logo = await logoGom(belge, f.logo);
-  yerlestir(f, y, () => belge.addPage([SAYFA.g * MM, SAYFA.h * MM]), logo, toplam);
+  yerlestir(f, y, () => belge.addPage([SAYFA.g * MM, SAYFA.h * MM]), logo, toplam, kayit);
   return belge.save({ useObjectStreams: false });
 }

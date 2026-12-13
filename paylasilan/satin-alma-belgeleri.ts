@@ -1,8 +1,8 @@
-import type { BelgeBolumu, BelgeLogosu, BelgeModeli } from './pdf/belge-pdf.ts';
-import type { FormKagidi, KalemSatiri } from './satin-alma-form-pdf.ts';
+import type { BelgeLogosu } from './pdf/belge-pdf.ts';
+import type { FormBlogu, FormKagidi, KalemSatiri, Kutu } from './satin-alma-form-pdf.ts';
 
-// 4425 E5: satın alma belgelerinin (Satınalma Sipariş Emri, Teklif Talep Formu) PDF modeli. Sunucu e-postaya eklenen belgeyi buradan
-// üretir; alanlar ve hesap 4418'in basılan formuyla aynıdır (istemcide `satin-alma/merkez/siparis-emri.ts`, `istek-formu.ts`; eşliği
+// 4425 E5, 4441: satın alma belgelerinin (Satınalma Sipariş Emri, Teklif Talep Formu) kâğıdı; referans form düzeninde, çizimi
+// `satin-alma-form-pdf.ts`. Sunucu e-postaya eklenen belgeyi buradan üretir; alanlar ve hesap 4418'in basılan formuyla aynıdır (istemcide `satin-alma/merkez/siparis-emri.ts`, `istek-formu.ts`; eşliği
 // istemci testi sınar). Değeri olmayan alan boş kalır; sıfır, tarih ya da ad uydurulmaz. Saf: veritabanı, saat ve DOM yok.
 
 export interface BelgeBandi { dokNo: string; revTarihi: string; revNo: string; gizlilik: string; uyari: string }
@@ -16,20 +16,6 @@ export const yuvarla2 = (n: number): number => Math.round((n + (n >= 0 ? Number.
 export const paraAdi = (c: string): string => (c === 'TRY' ? 'TL' : c);
 // YYYY-MM-DD -> GG.AA.YYYY; boş ya da biçimsiz değer boş.
 export const belgeTarihi = (g: string | null | undefined): string => (g && /^\d{4}-\d{2}-\d{2}/.test(g) ? `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}` : '');
-
-function kagitBasligi(ad: string, a: BelgeBandi, logo: BelgeLogosu | null): NonNullable<BelgeModeli['kagitBasligi']> {
-  return {
-    logo, ad,
-    kimlik: [
-      { etiket: 'Gizlilik', deger: a.gizlilik }, { etiket: 'Dok. No', deger: a.dokNo },
-      { etiket: 'Revizyon Tarihi', deger: a.revTarihi }, { etiket: 'Revizyon No', deger: a.revNo },
-    ],
-  };
-}
-const altBilgi = (a: BelgeBandi): string | null => ([a.gizlilik, a.uyari].filter((x) => x.trim() !== '').join(' · ') || null);
-const sartlar = (l: readonly string[]): BelgeBolumu[] => (l.length === 0 ? [] : [
-  { tur: 'baslik', metin: 'Genel şartlar' }, { tur: 'paragraf', metin: l.map((x, i) => `${String(i + 1)}. ${x}`).join('\n') },
-]);
 
 // --- Satınalma Sipariş Emri ----------------------------------------------------------------------------------------------------
 
@@ -74,60 +60,6 @@ export function siparisEmriToplami(g: Pick<SiparisEmriGirdisi, 'kalemler' | 'nak
 export const SIPARIS_EMRI_BASLIGI = 'SATINALMA SİPARİŞ EMRİ';
 const SIPARIS_GIRISI = 'Aşağıda belirtilen malzeme ve hizmetlerin, yazılı fiyat, miktar ve teslim tarihlerine uygun olarak teslim edilmesini rica ederiz.';
 
-export function siparisEmriModeli(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo: BelgeLogosu | null): BelgeModeli {
-  const t = siparisEmriToplami(g);
-  const para = paraAdi(g.paraBirimi);
-  const sayi = (n: number | null) => (n === null ? '' : `${tutarMetni(n)} ${para}`);
-  const oran = g.kdvOrani === null ? '' : miktarBicimi.format(g.kdvOrani);
-  const satirlar = g.kalemler.map((k, i) => [
-    String(i + 1),
-    [k.ad, k.kod, ...k.ek].filter((x) => x.trim() !== '').join('\n'),
-    k.miktar === null ? '' : miktarBicimi.format(k.miktar),
-    k.birim.toLocaleUpperCase('tr-TR'),
-    k.net === null ? '' : birimFiyatBicimi.format(k.net),
-    oran,
-    t.satirlar[i]?.tutar == null ? '' : tutarMetni(t.satirlar[i]!.tutar!),
-    belgeTarihi(k.teslim),
-  ]);
-  const on = g.onaylayan;
-  return {
-    baslik: `Satınalma Sipariş Emri ${g.siparisNo ?? ''}`.trim(),
-    kagitBasligi: kagitBasligi(SIPARIS_EMRI_BASLIGI, a, logo),
-    bilgiler: [
-      { etiket: 'Sipariş no', deger: g.siparisNo ?? 'verilince yazılır' }, { etiket: 'Sipariş tarihi', deger: belgeTarihi(g.siparisTarihi) },
-      { etiket: 'Teklif talep no', deger: g.rfqNo ?? g.talepNo }, { etiket: 'Para birimi', deger: para },
-      { etiket: 'Tedarikçi', deger: [g.tedarikci.ad, g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : '', g.tedarikci.eposta].filter(Boolean).join('\n') },
-      { etiket: 'Siparişi veren', deger: [g.veren.kurum, [g.veren.birim, g.veren.hazirlayan].filter(Boolean).join(' · '), g.veren.eposta].filter(Boolean).join('\n') },
-      { etiket: 'Ödeme planı', deger: g.odeme }, { etiket: 'Teslim yeri', deger: g.teslimYeri },
-    ],
-    bolumler: [
-      { tur: 'paragraf', metin: SIPARIS_GIRISI },
-      {
-        tur: 'tablo',
-        sutunlar: [
-          { baslik: 'No', oran: 0.4 }, { baslik: 'Malzeme / hizmet tanımı ve kodu', oran: 3.2 }, { baslik: 'Miktar', oran: 0.9, hiza: 'sag' },
-          { baslik: 'Birim', oran: 0.7 }, { baslik: 'Birim fiyat', oran: 1.1, hiza: 'sag' }, { baslik: 'KDV %', oran: 0.6, hiza: 'sag' },
-          { baslik: 'Tutar', oran: 1.2, hiza: 'sag' }, { baslik: 'Teslim tarihi', oran: 1 },
-        ],
-        satirlar,
-        toplamlar: [
-          ...(g.nakliye === null ? [] : [{ etiket: 'Nakliye', deger: sayi(yuvarla2(g.nakliye)) }]),
-          { etiket: 'Ara toplam', deger: sayi(t.ara) }, { etiket: 'KDV', deger: sayi(t.kdv) }, { etiket: 'Genel toplam', deger: sayi(t.genel) },
-        ],
-      },
-      ...(g.not.trim() === '' ? [] : [{ tur: 'baslik', metin: 'Sipariş notu' } as const, { tur: 'paragraf', metin: g.not } as const]),
-      ...(a.sartname.trim() === '' ? [] : [{ tur: 'paragraf', metin: a.sartname } as const]),
-      ...sartlar(a.genelSartlar),
-    ],
-    imzalar: [
-      ['Hazırlayan', g.veren.hazirlayan, g.veren.birim].filter(Boolean).join('\n'),
-      on ? `Onaylayan\n${on.ad}\n${on.tarih} ${on.saat}` : 'Onaylayan\n—',
-      'Tedarikçi teyidi\nKaşe / İmza · 7 gün içinde',
-    ],
-    altBilgi: altBilgi(a),
-  };
-}
-
 // --- Teklif Talep Formu --------------------------------------------------------------------------------------------------------
 
 export type TeklifTalebiAyari = BelgeBandi & { genelSartlar: string[] };
@@ -161,54 +93,6 @@ export interface TeklifTalebiGirdisi {
   giris: string; kapanis: string; alt: string; istenenler: string[]; imzalar: string[];
   kalemler: TeklifTalebiKalemi[];
 }
-const TEKLIF_KOSULLARI = ['Para birimi (TL / USD / EUR / Diğer)', 'Ödeme planı / vade', 'Teslim şekli ve yeri', 'Teklif geçerlilik tarihi', 'Garanti / menşe'] as const;
-
-export function teklifTalebiModeli(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari, logo: BelgeLogosu | null): BelgeModeli {
-  const d: IstekDegerleri = {
-    TEDARIKCI: g.tedarikci.ad, YETKILI: g.tedarikci.yetkili || (g.tedarikci.ad ? `${g.tedarikci.ad} yetkilisi` : ''), TALEP_NO: g.talepNo,
-    KONU: g.konu, IHTIYAC: belgeTarihi(g.ihtiyac), SON_TARIH: belgeTarihi(g.sonTarih), FIRMA: g.kurum.unvan,
-  };
-  const giris = istekMetniDoldur(g.giris, d);
-  const kapanis = istekMetniDoldur(g.kapanis, d);
-  const alt = istekMetniDoldur(g.alt, d);
-  const paragraf = (metin: string): BelgeBolumu[] => (metin.trim() === '' ? [] : [{ tur: 'paragraf', metin }]);
-  return {
-    baslik: `${g.baslik} ${g.rfqNo ?? g.talepNo}`,
-    kagitBasligi: kagitBasligi(g.baslik.toLocaleUpperCase('tr-TR'), a, logo),
-    bilgiler: [
-      { etiket: 'Teklif talep no', deger: g.rfqNo ?? g.talepNo }, { etiket: 'Tarih', deger: belgeTarihi(g.tarih) },
-      { etiket: 'Son teklif tarihi', deger: belgeTarihi(g.sonTarih) }, { etiket: 'İstenen teslim', deger: belgeTarihi(g.ihtiyac) },
-      { etiket: 'Tedarikçi', deger: [g.tedarikci.ad, g.tedarikci.yetkili ? `Yetkili: ${g.tedarikci.yetkili}` : '', g.tedarikci.eposta].filter(Boolean).join('\n') },
-      { etiket: 'Teklifi isteyen', deger: [g.kurum.unvan, ...g.kurum.antet].filter(Boolean).join('\n') },
-    ],
-    bolumler: [
-      ...paragraf(giris),
-      {
-        tur: 'tablo',
-        sutunlar: [
-          { baslik: 'No', oran: 0.4 }, { baslik: 'Malzeme / hizmet tanımı ve kodu', oran: 3 }, { baslik: 'Miktar', oran: 0.9, hiza: 'sag' },
-          { baslik: 'Birim', oran: 0.7 }, { baslik: 'Birim fiyat', oran: 1 }, { baslik: 'KDV %', oran: 0.6 }, { baslik: 'Teklif edilen termin', oran: 1 },
-          { baslik: 'Tutar', oran: 1 },
-        ],
-        satirlar: g.kalemler.map((k, i) => [
-          String(i + 1), [k.ad, k.kod, ...k.ek].filter((x) => x.trim() !== '').join('\n'),
-          k.miktar === null ? '' : miktarBicimi.format(k.miktar), k.birim.toLocaleUpperCase('tr-TR'), '', '', '', '',
-        ]),
-        toplamlar: [{ etiket: 'Ara toplam', deger: '' }, { etiket: 'KDV', deger: '' }, { etiket: 'Genel toplam', deger: '' }],
-      },
-      { tur: 'paragraf', metin: 'Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur.' },
-      { tur: 'baslik', metin: 'Teklif koşulları (tedarikçi doldurur)' },
-      { tur: 'liste', satirlar: [...TEKLIF_KOSULLARI, ...g.istenenler.map((x) => istekMetniDoldur(x, d))].filter((x) => x.trim() !== '').map((etiket) => ({ etiket, deger: '' })) },
-      ...sartlar(a.genelSartlar),
-      ...paragraf(kapanis),
-      ...paragraf(alt),
-    ],
-    imzalar: ['Tedarikçi onayı\nAd Soyad / Unvan, Tarih\nKaşe / İmza', ...g.imzalar.filter((x) => x.trim() !== '').map((x) => `${x}\nİmza / tarih`)],
-    altBilgi: altBilgi(a),
-  };
-}
-
-
 // --- 4441: eski form düzeninde kâğıt (satin-alma-form-pdf.ts çizer) -----------------------------------------------------------
 
 const kalemHucresi = (k: { ad: string; kod: string; ek: string[] }) => ({ ad: k.ad, ...(k.kod ? { kod: k.kod } : {}), ek: k.ek.filter((x) => x.trim() !== '') });
@@ -270,6 +154,11 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
 }
 
 const PARA_SECENEKLERI = ['TL', 'USD', 'EUR', 'Diğer ....'] as const;
+// Şablondaki imza satırları (boş olan basılmaz); referans formda yoktur, şablon boşsa blok da yoktur.
+function imzaBloklari(imzalar: readonly string[]): FormBlogu[] {
+  const kutular: Kutu[] = imzalar.filter((x) => x.trim() !== '').map((baslik) => ({ baslik, ogeler: [{ tur: 'cerceve', yukseklik: 9, etiket: 'İmza / tarih' }] }));
+  return kutular.length ? [{ tur: 'kutular', kutular }] : [];
+}
 export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari, logo: BelgeLogosu | null): FormKagidi {
   const d: IstekDegerleri = {
     TEDARIKCI: g.tedarikci.ad, YETKILI: g.tedarikci.yetkili || (g.tedarikci.ad ? `${g.tedarikci.ad} yetkilisi` : ''), TALEP_NO: g.talepNo,
@@ -279,6 +168,7 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
   const kalinTarih = (m: string) => { const t = belgeTarihi(g.sonTarih); return t && m.includes(t) ? m.split(t).flatMap((p, i) => (i === 0 ? [{ metin: p }] : [{ metin: t, kalin: true }, { metin: p }])) : [{ metin: m }]; };
   const giris = istekMetniDoldur(g.giris, d);
   const kapanis = istekMetniDoldur(g.kapanis, d);
+  const alt = istekMetniDoldur(g.alt, d);
   const bos = ['', '', '', ''];
   return {
     belgeAdi: `${g.baslik} ${g.rfqNo ?? g.talepNo}`, baslik: g.baslik.toLocaleUpperCase('tr-TR'), bant: a, logo,
@@ -319,7 +209,8 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
         { baslik: 'Tedarikçi notu', ogeler: [{ tur: 'cerceve', yukseklik: 17 }] },
         { baslik: 'Tedarikçi onayı', ogeler: [{ tur: 'form', satirlar: [{ etiket: 'Ad Soyad / Unvan' }, { etiket: 'Tarih' }] }, { tur: 'bosluk', yukseklik: 1 }, { tur: 'cerceve', yukseklik: 9, etiket: 'Kaşe / İmza' }] },
       ] },
-      ...(g.imzalar.some((x) => x.trim() !== '') ? [{ tur: 'kutular', kutular: g.imzalar.filter((x) => x.trim() !== '').map((x) => ({ baslik: x, ogeler: [{ tur: 'cerceve', yukseklik: 9, etiket: 'İmza / tarih' }] })) } as const] : []),
+      ...imzaBloklari(g.imzalar),
+      ...(alt.trim() === '' ? [] : [{ tur: 'not', metin: alt } as const]),
     ],
     devamAlt: 'Teklif koşulları ve onay sonraki sayfada',
   };
