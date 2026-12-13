@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  istekMetniDoldur, siparisEmriModeli, siparisEmriToplami, teklifTalebiModeli, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
+  istekMetniDoldur, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
 } from './satin-alma-belgeleri.ts';
 
-// 4425 E5: e-postaya eklenen belgenin modeli; basılan formla aynı hesap (kalem başına yuvarlanan tutar ve KDV) ve fiyatsız teklif formu.
+// 4425 E5, 4441: e-postaya eklenen belgenin kâğıdı; basılan formla aynı hesap (kalem başına yuvarlanan tutar ve KDV) ve fiyatsız teklif formu.
 const BANT = { dokNo: 'ORN-F-01', revTarihi: '01.01.2026', revNo: '02', gizlilik: 'Hizmete özel', uyari: 'ORN uyarı' };
 const AYAR: SiparisEmriAyari = { ...BANT, teslimYeri: 'ORN Depo', kdvOrani: '20', sartname: '', genelSartlar: ['ORN şart 1'] };
 const SIPARIS: SiparisEmriGirdisi = {
@@ -35,18 +35,21 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.deepEqual([kdvsiz.ara, kdvsiz.kdv, kdvsiz.genel], [1.35, null, null]);
   });
 
-  test('Sipariş Emri modeli: başlıkta bant, tabloda tutar, toplamda para birimi, imzada onaylayan; sipariş no yoksa "verilince yazılır"', () => {
-    const m = siparisEmriModeli(SIPARIS, AYAR, null);
-    assert.equal(m.baslik, 'Satınalma Sipariş Emri SA-ORN-7');
-    assert.deepEqual(m.kagitBasligi?.kimlik.map((k) => k.deger), ['Hizmete özel', 'ORN-F-01', '01.01.2026', '02']);
-    const tablo = m.bolumler.find((b) => b.tur === 'tablo');
-    assert.ok(tablo?.tur === 'tablo');
-    assert.deepEqual(tablo.satirlar[0], ['1', 'ORN-MIL-20\nØ20', '3', 'ADET', '0,335', '20', '1,01', '05.12.2026']);
-    assert.deepEqual(tablo.satirlar[1]?.[1], 'ORN-PUL-8\nParça: ORN-P1 rev. B');
-    assert.deepEqual(tablo.toplamlar, [{ etiket: 'Ara toplam', deger: '1,35 TL' }, { etiket: 'KDV', deger: '0,27 TL' }, { etiket: 'Genel toplam', deger: '1,62 TL' }]);
-    assert.equal(m.imzalar?.[1], 'Onaylayan\nÖrnek Müdür\n20.11.2026 10:15');
-    assert.equal(m.altBilgi, 'Hizmete özel · ORN uyarı');
-    assert.equal(siparisEmriModeli({ ...SIPARIS, siparisNo: null }, AYAR, null).bilgiler?.[0]?.deger, 'verilince yazılır');
+  test('Sipariş Emri kâğıdı (4441): bant, künye, cari kodu, tablo, toplamda para birimi, onaylayan; sipariş no yoksa "verilince yazılır"', () => {
+    const k = siparisEmriKagidi({ ...SIPARIS, tedarikci: { ...SIPARIS.tedarikci, kod: 'ORN-CARI-7' } }, AYAR, null);
+    assert.equal(k.belgeAdi, 'Satınalma Sipariş Emri SA-ORN-7');
+    assert.equal(k.baslik, 'SATINALMA SİPARİŞ EMRİ');
+    assert.deepEqual([k.bant.gizlilik, k.bant.dokNo, k.bant.revTarihi, k.bant.revNo], ['Hizmete özel', 'ORN-F-01', '01.01.2026', '02']);
+    assert.deepEqual(k.kunye, [['Sipariş no', 'SA-ORN-7'], ['Sipariş tarihi', '22.11.2026'], ['Teklif talep no', 'RFQ-ORN-3']]);
+    const metinler = JSON.stringify(k.giris);
+    assert.ok(metinler.includes('Cari kodu: ORN-CARI-7'));
+    assert.deepEqual(k.satirlar[0]?.hucreler, ['1', { ad: 'ORN-MIL-20', kod: 'Ø20', ek: [] }, '3', 'ADET', '0,335', '20', '1,01', '05.12.2026']);
+    assert.deepEqual(k.satirlar[1]?.hucreler[1], { ad: 'ORN-PUL-8', ek: ['Parça: ORN-P1 rev. B'] });
+    assert.deepEqual(k.toplamlar.map((t) => [t.etiket, ...t.degerler]), [['Ara toplam', '1,35', 'TL'], ['KDV', '0,27', 'TL'], ['Genel toplam', '1,62', 'TL']]);
+    assert.ok(JSON.stringify(k.alt).includes('"Örnek Müdür"') && JSON.stringify(k.alt).includes('"10:15"'));
+    assert.equal(siparisEmriKagidi({ ...SIPARIS, siparisNo: null }, AYAR, null).kunye[0]?.[1], 'verilince yazılır');
+    // Kodu olmayan firmada "Cari kodu" satırı basılmaz (uydurulmaz).
+    assert.ok(!JSON.stringify(siparisEmriKagidi(SIPARIS, AYAR, null).giris).includes('Cari kodu'));
   });
 
   const TEKLIF: TeklifTalebiGirdisi = {
@@ -56,20 +59,22 @@ describe('satın alma belge modeli (4425 E5)', () => {
     istenenler: ['Menşe {TEDARIKCI}'], imzalar: ['Satın alma', ''],
     kalemler: [{ ad: 'ORN-MIL-20', kod: 'Ø20', ek: [], miktar: 10, birim: 'adet' }],
   };
-  test('Teklif Talep Formu modeli: fiyat sütunları boş, değeri olmayan yer tutucunun satırı düşer, bilinmeyen yer tutucu kalır', () => {
-    const m = teklifTalebiModeli(TEKLIF, { ...BANT, genelSartlar: [] }, null);
-    assert.equal(m.baslik, 'Teklif Talep Formu T-ORN-1');
-    const metinler = m.bolumler.filter((b) => b.tur === 'paragraf').map((b) => b.metin);
-    assert.equal(metinler[0], 'Sayın ORN Tedarik A yetkilisi,\nT-ORN-1 için teklifinizi 10.11.2026 tarihine kadar bekleriz.');
-    assert.ok(metinler.includes('ORN Kurum'));
-    assert.ok(metinler.includes('{BILINMEYEN}'));
-    const tablo = m.bolumler.find((b) => b.tur === 'tablo');
-    assert.ok(tablo?.tur === 'tablo');
-    assert.deepEqual(tablo.satirlar, [['1', 'ORN-MIL-20\nØ20', '10', 'ADET', '', '', '', '']]);
-    assert.ok(tablo.toplamlar?.every((t) => t.deger === ''));
-    const liste = m.bolumler.find((b) => b.tur === 'liste');
-    assert.ok(liste?.tur === 'liste' && liste.satirlar.some((s) => s.etiket === 'Menşe ORN Tedarik A'));
-    assert.deepEqual(m.imzalar?.map((x) => x.split('\n')[0]), ['Tedarikçi onayı', 'Satın alma']);
+  test('Teklif Talep Formu kâğıdı (4441): dolacak 4 sütun ve toplamlar boş, yer tutucu kuralı, isteyen kişi, Yetkili satırı yok', () => {
+    const k = teklifTalebiKagidi({ ...TEKLIF, tedarikci: { ...TEKLIF.tedarikci, kod: 'ORN-CARI-1' }, isteyen: { ad: 'Örnek Satınalma', eposta: 'satinalma@ornek.local' } }, { ...BANT, genelSartlar: ['ORN şart'] }, null);
+    assert.equal(k.belgeAdi, 'Teklif Talep Formu T-ORN-1');
+    assert.equal(k.baslik, 'TEKLİF TALEP FORMU');
+    assert.deepEqual(k.kunye, [['Teklif talep no', 'T-ORN-1'], ['Tarih', '01.11.2026'], ['Son teklif tarihi', '10.11.2026']]);
+    const giris = JSON.stringify(k.giris);
+    assert.ok(giris.includes('Cari kodu: ORN-CARI-1') && giris.includes('"Örnek Satınalma"') && giris.includes('"Satın Alma"') && !giris.includes('Yetkili'));
+    // Girişte son teklif tarihi kalın parça; değeri olmayan yer tutucunun satırı düşer.
+    assert.ok(giris.includes('{"metin":"10.11.2026","kalin":true}') && !giris.includes('İhtiyaç'));
+    assert.deepEqual(k.sutunlar.filter((s) => s.dolacak).map((s) => s.baslik), ['Birim fiyat', 'KDV %', 'Teklif edilen termin', 'Tutar']);
+    assert.deepEqual(k.satirlar[0]?.hucreler.slice(5), ['', '', '', '']);
+    assert.ok(k.toplamlar.every((t) => t.degerler.every((d) => d === '')));
+    const alt = JSON.stringify(k.alt);
+    assert.ok(alt.includes('Menşe ORN Tedarik A') && alt.includes('{BILINMEYEN}') && alt.includes('"Satın alma"') && alt.includes('ORN Kurum'));
+    // İsteyen kişi verilmezse kutu kurum unvanını basar (eski kayıtlar).
+    assert.ok(JSON.stringify(teklifTalebiKagidi(TEKLIF, { ...BANT, genelSartlar: [] }, null).giris).includes('"ORN Kurum"'));
   });
 
   test('istekMetniDoldur basılan formdakiyle aynı kural: boş değerli satır düşer', () => {

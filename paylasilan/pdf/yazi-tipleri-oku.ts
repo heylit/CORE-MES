@@ -12,3 +12,15 @@ export function sunucuYaziTipleri(): Promise<YaziTipleri> {
     .catch((h: unknown) => { bekleyen = null; throw h; });
   return bekleyen;
 }
+
+// 4441: satın alma formlarının (eski form düzeni) yazı tipi Carlito'dur (referans formun yazı tipiyle aynı ölçülü). Dosya okunamazsa
+// form Liberation Sans ile basılır: belge yine çıkar, yalnız satır kırılmaları biraz değişir.
+let formBekleyen: Promise<YaziTipleri> | null = null;
+export function formYaziTipleri(okuyucu: (ad: string) => Promise<Uint8Array> = oku): Promise<YaziTipleri> {
+  const yukle = () => Promise.all([okuyucu('Carlito-Regular.ttf'), okuyucu('Carlito-Bold.ttf')])
+    .then(([normal, kalin]): YaziTipleri => ({ normal, kalin }))
+    .catch(() => sunucuYaziTipleri());
+  if (okuyucu !== oku) return yukle();
+  formBekleyen ??= yukle();
+  return formBekleyen;
+}
