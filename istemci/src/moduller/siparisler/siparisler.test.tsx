@@ -2310,6 +2310,27 @@ describe('Teklifler', () => {
     expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/siparisler/teklifler/ekle', '/siparisler/teklifler/21/surum-ver']);
   });
 
+  it('4457: fiyat yetkisi olmayan yeni teklifte fiyat sütunu ve koşullar yok; yalnız talep açılır, sürüm isteği gitmez', async () => {
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/teklifler/ekle') return json(200, TEKLIF_YENI);
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, TEKLIF_YENI);
+      return undefined;
+    });
+    ac('/siparisler/teklifler/yeni');
+    await musteriSec();
+    fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ihtiyacı' } });
+    fireEvent.change(await screen.findByLabelText(/^Kalem 1 tanım/), { target: { value: 'Deneme Mil 20mm' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
+    expect(screen.queryByLabelText(/^Kalem 1 birim fiyat/)).toBeNull();
+    expect(screen.queryByText(/^Birim fiyat/)).toBeNull();
+    expect(screen.queryByLabelText('İskonto (%)')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Teklifi kaydet' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.yol).toBe('/siparisler/teklifler/ekle');
+    expect(yazmalar(istekler).some((i) => i.yol.endsWith('/surum-ver'))).toBe(false);
+  });
+
   it('4457: geçersiz fiyat istek göndermeden kalemin altında yazar', async () => {
     const istekler = yeniTeklifKur();
     await yeniTeklifDoldur('1.234');
