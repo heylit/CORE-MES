@@ -13,6 +13,16 @@ export type SatinAlmaBelgeTuru = (typeof SATIN_ALMA_BELGE_TURLERI)[number];
 export interface HazirBelge {
   html: string;
   pdf: BelgePdfKaynagi | null;
+  /** 4441 madde 6-7: Teklif Talep Formu'nda "Düzenle" panelinin talebi (kalem bilgisi kaydedilir); yoksa pencerede Düzenle yok. */
+  formTalepId?: string;
+  /** 4441 madde 5: üst bantta boş kalan ayarlar (ad olarak; "Logo" dahil). Pencere basılmayan bir notla söyler, değer uydurulmaz. */
+  bosAyarlar?: string[];
+}
+
+const BANT_ALANLARI = [["dokNo", "Dok. No"], ["revTarihi", "Revizyon Tarihi"], ["revNo", "Revizyon No"], ["gizlilik", "Gizlilik Derecesi"]] as const;
+/** 4441 madde 5: formun ayarında boş bant hücreleri ve yüklenmemiş logo. */
+export function bosBantAyarlari(a: Record<(typeof BANT_ALANLARI)[number][0], string>, logo: string | null): string[] {
+  return [...BANT_ALANLARI.filter(([k]) => a[k].trim() === "").map(([, ad]) => ad), ...(logo ? [] : ["Logo"])];
 }
 export interface BelgePdfKaynagi {
   tur: SatinAlmaBelgeTuru;
