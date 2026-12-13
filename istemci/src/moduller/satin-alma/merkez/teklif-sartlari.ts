@@ -1,4 +1,4 @@
-import { evaluate, itemCost, payText, supplierStats, terminMetni, validity, vsLast, type EvalRow } from './calc.ts';
+import { evaluate, itemCost, payText, supplierStats, terminTarihi, validity, vsLast, type EvalRow } from './calc.ts';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 import { fmtDate, isNum, money, parseNum } from './util.ts';
 
@@ -43,11 +43,14 @@ const TANIMLAR: readonly Tanim[] = [
       if (x.q.deliveryIncluded && !x.c.other) return { metin: 'fiyata dahil', deger: 0, enIyi: false };
       return { metin: money(ek, x.q.currency), deger: ek * x.c.rate, enIyi: false };
     } },
-  { anahtar: 'odeme', ad: 'Ödeme', aciklama: 'vade ve avans', fiyat: false, yon: 'cok',
+  { anahtar: 'odeme', ad: 'Vade', aciklama: 'vade ve avans', fiyat: false, yon: 'cok',
     // Uzun vade ve az avans alıcı lehinedir: avanssız vade günü kadar puan, avans oranı kadar eksi.
     hucre: (x) => ({ metin: payText(x.q), deger: (parseNum(x.q.payDays) ?? 0) * (1 - Math.min(100, parseNum(x.q.advancePct) ?? 0) / 100), enIyi: false }) },
-  { anahtar: 'termin', ad: 'Termin', aciklama: 'bugün sipariş verilirse', fiyat: false, yon: 'az',
-    hucre: (x, _r, bugun) => { const g = parseNum(x.q.leadDays); return { metin: terminMetni(x.q, bugun) ?? '–', deger: isNum(g) ? g : null, enIyi: false }; } },
+  // 4451: teslim süresi ve tarihi ayrı satırdır; tarih bugün sipariş verilirse süreden çıkar, en iyi işareti süre satırındadır.
+  { anahtar: 'termin', ad: 'Teslim süresi', fiyat: false, yon: 'az',
+    hucre: (x) => { const g = parseNum(x.q.leadDays); return { metin: isNum(g) ? `${String(g)} gün` : '–', deger: isNum(g) ? g : null, enIyi: false }; } },
+  { anahtar: 'teslim-tarihi', ad: 'Teslim tarihi', aciklama: 'bugün sipariş verilirse', fiyat: false,
+    hucre: (x, _r, bugun) => { const g = parseNum(x.q.leadDays); const t = isNum(g) ? terminTarihi(bugun, g) : ''; return { metin: t ? fmtDate(t) : '–', enIyi: false }; } },
   { anahtar: 'teslim-sekli', ad: 'Teslim şekli', fiyat: false, hucre: (x) => ({ metin: x.q.deliveryTerm?.trim() || '–', enIyi: false }) },
   { anahtar: 'garanti', ad: 'Garanti', fiyat: false, yon: 'cok',
     hucre: (x) => { const g = parseNum(x.q.warrantyMonths); return { metin: isNum(g) && g > 0 ? `${String(g)} ay` : '–', deger: isNum(g) && g > 0 ? g : null, enIyi: false }; } },

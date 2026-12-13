@@ -3,23 +3,26 @@ import { Dugme } from '../../../ortak/arayuz/index.ts';
 import { kaydedilecekKur, otomatikKur, quoteCalc, terminGunu, terminTabani, terminTarihi } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
 import { FIRMA_KARTLARI, S, backend, canWrite, saveRequest, settings } from '../merkez/store.ts';
-import type { GirisSonucu, TabloSatiri } from '../merkez/teklif-tablosu.ts';
+import { girisAlaniGorunur, type GirisSonucu, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
 import { CURRENCIES, type PurchaseRequest } from '../merkez/tipler.ts';
 import {
-  alanaYaz, degerHatasi, fiyatYapistir, kayitHatasi, kaydedilecekSutunlar, sutunTeklifi, topluKayit, topluSutunlari, type GirisAlani, type TopluHata, type TopluSutun,
+  alanaYaz, degerHatasi, fiyatYapistir, kayitHatasi, sutunTeklifi, topluKayit, topluSutunlari, type GirisAlani, type TopluHata, type TopluSutun,
 } from '../merkez/toplu-teklif.ts';
-import { closeModal, openModal, toast } from '../merkez/ui.ts';
+import { closeModal, eylemCalistir, openModal, toast } from '../merkez/ui.ts';
 import { isNum, money, nfx, numIn, parseNum, todayStr, uid } from '../merkez/util.ts';
 import { pdfOkuAc, type PdfAktarimi } from '../pdf-teklif/ekran.ts';
 import { dosyaYukle } from '../../belge-merkezi/disari.ts';
 
-// 4442: teklif tablosunun giriş kipi. Bütün tedarikçilerin kalem fiyatları ve ticari şartları tablonun içinde girilir, tek
-// "Teklifleri kaydet" ile kaydedilir. Denetim ve kayıt eski toplu tablonunkidir (toplu-teklif.ts); kutular denetimsizdir,
-// yazılan metin kaydete basılınca sütundan okunur. Kademe, alternatif ve proforma tek teklifin ayrıntısında kalır. PDF'ten okunan
-// teklif (3404) firmasının sütununa taslak yazılır; PDF, teklif kaydedildikten sonra ona eklenir.
+// Teklif tablosunun giriş kipi (4442; 4451 kullanıcı 13.12 madde 1: toplu değil, her tedarikçi kendi düğmesiyle). Seçilen
+// tedarikçinin kalem fiyatları ve ticari şartları tablonun içinde, kendi sütununda girilir ve "Teklifi kaydet" ile yalnız o teklif
+// yazılır. Denetim ve kayıt toplu tablonunkidir (toplu-teklif.ts); kutular denetimsizdir, yazılan metin kaydete basılınca sütundan
+// okunur. Kademe ve alternatif tek teklifin ayrıntısında kalır. PDF'ten okunan teklif (3404) sütuna taslak yazılır; PDF, teklif
+// kaydedildikten sonra ona eklenir.
 export interface TeklifGirisi {
   acik: boolean;
-  ac: (odakFirma?: string) => void;
+  /** Girişi açık tedarikçi; kapalıysa null. */
+  firmaId: string | null;
+  ac: (firmaId: string) => void;
   kapat: () => void;
   kaydet: () => void;
   /** Firma sütununun giriş hücresi; giriş satırı değilse null. */
@@ -31,7 +34,8 @@ export interface TeklifGirisi {
 const firmaAdi = (id: string): string => S.suppliers[id]?.name ?? FIRMA_KARTLARI.find((f) => f.id === id)?.ad ?? '';
 const kutuSecici = (j: number, alan: string, kalemId?: string) => `[data-tg-sutun="${String(j)}"][data-tg-alan="${alan}"]${kalemId ? `[data-tg-kalem="${kalemId}"]` : ''}`;
 
-export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: readonly string[]): TeklifGirisi {
+/** `digerAc`: hata gizli ("Diğer ayrıntılar" altındaki) bir alandaysa o satırlar açılır ki kutu görünsün. */
+export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => void = () => {}): TeklifGirisi {
   const [sutunlar, sutunlarYaz] = useState<TopluSutun[] | null>(null);
   // Kutular denetimsizdir; sütun dışarıdan değişince (yapıştırma) yeniden kurulur, yazarken kurulmaz.
   const [kurulum, yenidenKur] = useReducer((n: number) => n + 1, 0);
@@ -42,12 +46,11 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: rea
   const set = settings();
   const kapat = () => { sutunlarYaz(null); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false); };
   const odakla = (secici: string) => { requestAnimationFrame(() => { document.querySelector<HTMLElement>(`.sa-tt-giris ${secici}`)?.focus(); }); };
-  const ac = (odakFirma?: string) => {
+  const ac = (firmaId: string) => {
     if (!r) return;
-    sutunlarYaz(topluSutunlari(r, firmaIdleri, set)); yenidenKur(); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false);
-    const j = odakFirma ? Math.max(0, firmaIdleri.indexOf(odakFirma)) : 0;
+    sutunlarYaz(topluSutunlari(r, [firmaId], set)); yenidenKur(); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false);
     const k = r.items?.[0]?.id;
-    if (k) odakla(kutuSecici(j, 'fiyat', k));
+    if (k) odakla(kutuSecici(0, 'fiyat', k));
   };
   const dokunuldu = () => { degistiYaz(true); iptalUyarisiYaz(false); ciz(); };
   const vazgec = () => {
@@ -60,18 +63,20 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: rea
     const h = degerHatasi(sutunlar) ?? kayitHatasi(sutunlar, set);
     if (h) {
       hataYaz(h);
+      if (!girisAlaniGorunur(h.alan)) digerAc();
       if (h.sutun >= 0) odakla(kutuSecici(h.sutun, h.alan === 'basamak' || h.alan === 'tarih' ? (h.alan === 'tarih' ? 'leadDate' : 'fiyat') : h.alan, h.alan === 'fiyat' || h.alan === 'basamak' ? h.kalemId : undefined));
       return;
     }
     const k = topluKayit(r, sutunlar, set, S.suppliers, firmaAdi);
     kapat();
     if (!k.eklenen && !k.guncellenen) { toast('Değişiklik yok.'); return; }
+    const ad = firmaAdi(sutunlar[0]?.supplierId ?? '');
     saveRequest(k.talep, k.gunluk);
     // Teklif sunucuya yazıldıktan sonra PDF ona bağlanır (taşıyıcı yazımı sıraya koyar).
     for (const x of k.pdfEkleri) void backend.teklifEkiBagla(k.talep.id, x.qid, uid(), { ozet: x.pdf.ozet, dosyaAdi: x.pdf.ad }).then((l) => { if (l) toast('PDF teklife eklendi'); });
-    toast(`${String(k.eklenen)} yeni teklif eklendi${k.guncellenen ? `, ${String(k.guncellenen)} teklif güncellendi` : ''}.`);
+    toast(k.eklenen ? `${ad} teklifi eklendi.` : `${ad} teklifi güncellendi.`);
   };
-  if (!r || !sutunlar) return { acik: false, ac, kapat, kaydet, hucre: () => null, cubuk: null };
+  if (!r || !sutunlar) return { acik: false, firmaId: null, ac, kapat, kaydet, hucre: () => null, cubuk: null };
 
   const kalemIdleri = (r.items ?? []).map((k) => k.id);
   const hesaplar = sutunlar.map((c) => quoteCalc(r, sutunTeklifi(c), set));
@@ -85,15 +90,19 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: rea
     hata && hata.sutun === j && (hata.alan === alan || (alan === 'fiyat' && hata.alan === 'basamak') || ((alan === 'leadDays' || alan === 'leadDate') && hata.alan === 'tarih')) && (!kalemId || hata.kalemId === kalemId) ? true : undefined;
   const sira = (x: TabloSatiri): number => {
     if (x.tur === 'giris-kalem') return kalemIdleri.indexOf(x.kalemId);
-    if (x.tur === 'giris-sart') return kalemIdleri.length + ['currency', 'fxRate', 'discountPct', 'payDays', 'advancePct', 'leadDays', 'leadDate', 'deliveryTerm', 'deliveryIncluded', 'shipping', 'otherCost', 'warrantyMonths', 'date', 'validUntil', 'compliant', 'note'].indexOf(x.alan);
+    if (x.tur === 'giris-sart') return kalemIdleri.length + ['currency', 'leadDays', 'leadDate', 'deliveryTerm', 'payDays', 'fxRate', 'discountPct', 'advancePct', 'deliveryIncluded', 'shipping', 'otherCost', 'warrantyMonths', 'date', 'validUntil', 'compliant', 'note'].indexOf(x.alan);
     return -1;
   };
-  // Enter aşağı, Shift+Enter yukarı (eski toplu tablo gibi); seçim kutusunda oklar seçeneği değiştirir.
+  // Enter aşağı, Shift+Enter yukarı (eski toplu tablo gibi); seçim kutusunda oklar seçeneği değiştirir. Kapalı "Diğer ayrıntılar"
+  // satırlarının kutusu yoktur: sıradaki var olan kutuya geçilir.
   const gecis = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Enter') return;
     const t = e.currentTarget;
-    const j = t.dataset.tgSutun, n = Number(t.dataset.tgSira) + (e.shiftKey ? -1 : 1);
-    const sonraki = document.querySelector<HTMLInputElement>(`.sa-tt-giris [data-tg-sutun="${String(j)}"][data-tg-sira="${String(n)}"]`);
+    const n = Number(t.dataset.tgSira), geri = e.shiftKey;
+    const kutular = [...document.querySelectorAll<HTMLElement>(`.sa-tt-giris [data-tg-sutun="${String(t.dataset.tgSutun)}"][data-tg-sira]`)]
+      .filter((x) => (geri ? Number(x.dataset.tgSira) < n : Number(x.dataset.tgSira) > n))
+      .sort((a, b) => (Number(a.dataset.tgSira) - Number(b.dataset.tgSira)) * (geri ? -1 : 1));
+    const sonraki = kutular[0];
     if (!sonraki) return;
     e.preventDefault(); sonraki.focus();
     if (sonraki instanceof HTMLInputElement) sonraki.select();
@@ -107,14 +116,14 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: rea
   };
   const pdfAktar = (a: PdfAktarimi) => {
     const c = sutunlar.find((x) => x.supplierId === a.supplierId);
-    if (!c) { toast(`${firmaAdi(a.supplierId) || 'Bu firma'} tabloda yok; önce Tedarikçi ekle ile ekleyin.`); return; }
+    if (!c) { toast(`PDF ${firmaAdi(a.supplierId) || 'başka bir firmaya'} ait; o tedarikçinin "Teklif gir" düğmesini kullanın.`); return; }
     Object.assign(c, {
       currency: a.currency, discountPct: a.discountPct, payDays: a.payDays, shipping: a.shipping, deliveryIncluded: a.deliveryIncluded,
       leadDays: a.leadDays, prices: { ...a.prices }, note: a.note, pdf: a.pdf,
       ...(a.date ? { date: a.date } : {}), ...(a.validUntil ? { validUntil: a.validUntil } : {}),
     });
     hataYaz(null); degistiYaz(true); iptalUyarisiYaz(false); yenidenKur();
-    toast(`${String(Object.keys(a.prices).length)} fiyat tabloya yazıldı; kontrol edip "Teklifleri kaydet"e basın.`);
+    toast(`${String(Object.keys(a.prices).length)} fiyat tabloya yazıldı; kontrol edip "Teklifi kaydet"e basın.`);
   };
   const pdfOku = () => {
     pdfOkuAc({
@@ -189,7 +198,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: rea
     return <span className="sa-tt-sayi">{money(s === 'tl' ? h.totalTRY : h.pvTRY, 'TRY', 0)}</span>;
   };
   const hucre = (x: TabloSatiri, firmaId: string): ReactNode | null => {
-    const j = firmaIdleri.indexOf(firmaId);
+    const j = sutunlar.findIndex((c) => c.supplierId === firmaId);
     if (j < 0 || !sutunlar[j]) return null;
     if (x.tur === 'giris-kalem') return fiyatHucresi(j, x.kalemId);
     if (x.tur === 'giris-sart') return sartHucresi(x, j);
@@ -197,19 +206,20 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, firmaIdleri: rea
     if (x.tur === 'firma') return <small className="sa-tt-bos">{sutunlar[j]!.qid ? 'kayıtlı teklif' : 'yeni teklif'}</small>;
     return null;
   };
-  const dolu = kaydedilecekSutunlar(sutunlar).filter((x) => Object.keys(x.c.prices).length).length;
   const cubuk = (
     <section className="sa-tt-giris-cubuk" aria-label="Teklif girişi">
       <span className={hata && !iptalUyarisi ? 'sa-tt-not sa-tt-giris-hata' : 'sa-tt-not'} aria-live="polite">
-        {iptalUyarisi ? 'Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.' : hata ? (hata.sutun >= 0 ? `${firmaAd(hata.sutun)}: ${hata.mesaj}` : hata.mesaj)
-          : <>{`${String(dolu)}/${String(sutunlar.length)} tedarikçide fiyat var.`}<span className="sa-tt-giris-ipucu"> Excel'den kopyalanan fiyat bloğu bir fiyat kutusuna yapıştırılır.</span></>}
+        {iptalUyarisi ? 'Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.' : hata ? (hata.sutun >= 0 ? `${firmaAd(hata.sutun)}: ${hata.mesaj.replace(/^\d+\. sütun(da|:) /, '')}` : hata.mesaj)
+          : <>{`${firmaAd(0)}: fiyatları ve şartları girin.`}<span className="sa-tt-giris-ipucu"> Excel'den kopyalanan fiyat bloğu bir fiyat kutusuna yapıştırılır.</span></>}
       </span>
       <span className="sa-tt-eylem">
         <Dugme simge="file" onClick={pdfOku}>PDF'ten oku</Dugme>
+        {/* Kademe ve alternatif tek teklifin ayrıntı penceresinde girilir; kayıtlı teklifte giriş kapanıp o pencere açılır. */}
+        {sutunlar[0]?.qid && !degisti && <Dugme simge="more" onClick={() => { const qid = sutunlar[0]!.qid!; kapat(); eylemCalistir('edit-quote', { qid }); }}>Kademe ve alternatif</Dugme>}
         <Dugme tur={iptalUyarisi ? 'tehlike' : 'ikincil'} onClick={vazgec}>{iptalUyarisi ? 'Kaydetmeden kapat' : 'Vazgeç'}</Dugme>
-        <Dugme tur="birincil" simge="check" onClick={kaydet}>Teklifleri kaydet</Dugme>
+        <Dugme tur="birincil" simge="check" onClick={kaydet}>Teklifi kaydet</Dugme>
       </span>
     </section>
   );
-  return { acik: true, ac, kapat, kaydet, hucre, cubuk };
+  return { acik: true, firmaId: sutunlar[0]?.supplierId ?? null, ac, kapat, kaydet, hucre, cubuk };
 }

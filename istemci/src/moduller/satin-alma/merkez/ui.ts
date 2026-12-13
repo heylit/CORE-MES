@@ -353,6 +353,20 @@ export function teklifIstendiIsaretle(talepId: string, firmaId: string, nasil: s
   if (kaydet) saveRequest(n, `Teklif istendi (${nasil}): ${tedarikciAdi(firmaId)}`);
   else applyLocal("requests", n.id, n);
 }
+/** 4451 (kullanıcı 13.12 madde 1): tedarikçi tablodan çıkar; teklif isteği ve (sipariş adımında doğmamış) teklifi birlikte gider.
+ *  Seçilmiş teklifin firması çıkarılamaz (önce seçim değişir); işlem "Geri al" ile döner. */
+export function tedarikciyiKaldir(talepId: string, firmaId: string): boolean {
+  const r = S.requests[talepId];
+  if (!r || !OPEN.includes(r.status) || !yazabilir()) return false;
+  const q = (r.quotes || []).find(x => x.supplierId === firmaId && x.source !== "siparis");
+  if (q && r.award && (r.award.quoteId === q.id || Object.values(r.award.splits || {}).includes(q.id))) return false;
+  const n = clone(r);
+  n.rfqs = (n.rfqs || []).filter(x => x.supplierId !== firmaId);
+  if (q) n.quotes = n.quotes.filter(x => x.id !== q.id);
+  const ad = tedarikciAdi(firmaId);
+  saveRequestUndoable(n, `${ad} tablodan kaldırıldı${q ? " (teklifiyle)" : ""}`, `${ad} kaldırıldı`);
+  return true;
+}
 export interface Suggestion { id: string; why: string[]; score: number; p: number }
 export function rfqSuggestions(r: PurchaseRequest): Suggestion[] {
   const out: Record<string, Suggestion> = {};
