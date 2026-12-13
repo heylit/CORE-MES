@@ -33,6 +33,7 @@
 .sa-kok .doc-ekf .ekf-kalem{ table-layout:fixed; border-top:1.5px solid navy; border-bottom:1.5px solid navy; }
 .sa-kok .doc-ekf .ekf-kalem thead th{ color:navy; font-weight:700; vertical-align:bottom; border-bottom:1.5px solid navy; padding:var(--b-2); }
 .sa-kok .doc-ekf .ekf-kalem tbody td{ border-bottom:1px solid silver; padding:var(--b-2); overflow-wrap:anywhere; }
+.sa-kok .doc-ekf .ekf-kalem tbody tr{ break-inside:avoid; }
 .sa-kok .doc-ekf .ekf-kalem .r{ text-align:right; font-variant-numeric:tabular-nums; }
 .sa-kok .doc-ekf .ekf-kalem .c{ text-align:center; }
 /* Tarih ve birim bölünmez (Arayüz 4418-5: "30.12.20/26"); dar kağıtta tanım sütunu sarar. */
