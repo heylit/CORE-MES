@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
@@ -56,6 +56,8 @@ export function TeklifToplama() {
   // Teklif Talep Formu penceresi: hangi tedarikçinin formu açık (4418 D5b).
   const [formFirma, formFirmaYaz] = useState<string | null>(null);
   const logo = useKurumLogosu(formFirma !== null);
+  // Gerekçe modüldeki karar taslağına yazılır; Onaya gönder düğmesinin durumu için sayfa yeniden çizilir.
+  const [, gerekceDegisti] = useReducer((n: number) => n + 1, 0);
   if (!r) return <div className="sa-ekran"><SayfaBasligi baslik="Talep bulunamadı" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }} /></div>;
   const bugun = todayStr();
   const satir = teklifSatiri(r, bugun, !kilit, (id) => S.suppliers[id]?.name);
@@ -201,7 +203,7 @@ export function TeklifToplama() {
           <div className="sa-ekran-govde"><b>{secim.ozet}</b>{secim.alt && <small>{secim.alt}</small>}{secim.onaylayan && <small>{`${secim.onaylayan} onayı gerekir`}</small>}</div>
           <b className="sa-tt-sayi">{secim.tutar === null ? '–' : money(secim.tutar, 'TRY', 0)}</b>
           <CokSatir etiket={secim.ister ? 'Gerekçe (zorunlu: önerilen seçim değişti)' : 'Gerekçe (isteğe bağlı)'} rows={2} maxLength={2000} defaultValue={secim.gerekce}
-            onChange={(e) => { gerekceyiYaz(r, e.target.value); }} />
+            onChange={(e) => { gerekceyiYaz(r, e.target.value); gerekceDegisti(); }} />
           <span className="sa-tt-eylem">
             <Dugme simge="file" onClick={() => { secimFormu(r); }}>Onay formu</Dugme>
             <Dugme tur="birincil" simge="check" aria-disabled={secim.neden ? true : undefined} title={secim.neden || undefined} onClick={() => { secimiOnayaGonder(r); }}>{secim.etiket}</Dugme>

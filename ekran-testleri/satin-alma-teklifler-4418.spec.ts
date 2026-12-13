@@ -35,8 +35,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await page.getByRole('searchbox', { name: 'Tekliflerde ara' }).fill('ORN');
     await page.getByText('ST-ORN-0201', { exact: true }).first().click();
     await expect(page.getByRole('list', { name: 'Teklif toplama aşaması' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Tedarikçiler' }).getByRole('article', { name: 'ORN Takım Sanayi' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Kalem ve tedarikçi teklifleri' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Teklif tablosu' }).getByRole('columnheader', { name: 'ORN Takım Sanayi' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Yeni teklif' }).first()).toBeVisible();
     await tasmaYok(page);
 
@@ -69,6 +68,36 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await tasmaYok(page);
   });
 
+  test('D9 tek teklif tablosu: kalemden seç, gerekçe yaz, onaya gönder tek yazma isteği; 360\'ta ölçüt sabit sütunda; taşma yok', async ({ page, ac }) => {
+    const yazilan: { yol: string; govde: string }[] = [];
+    await page.route('**/api/satin-alma**', async (r) => {
+      if (r.request().method() === 'GET') { await r.fallback(); return; }
+      yazilan.push({ yol: r.request().url(), govde: r.request().postData() ?? '' });
+      await r.fulfill({ status: 200, json: {} });
+    });
+    await teklifleriAc(page, ac, TALEPLER, '/satin-alma/teklifler?talep=00000000-0000-4000-8000-000000441802');
+    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+    await expect(tablo).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Karşılaştır ve seç' })).toHaveCount(0);
+    await tasmaYok(page);
+    // Dar ekranda ölçüt adı sabit Kalem sütununda görünür (Ölçüt sütunu gizli).
+    if ((page.viewportSize()?.width ?? 0) < 600) await expect(tablo.locator('.sa-tt-olcut-dar', { hasText: 'Birim fiyat' }).first()).toBeVisible();
+    else await expect(tablo.getByRole('columnheader', { name: 'Ölçüt' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'ORN-MIL-Ø40: ORN Hırdavat teklifini seç' }).click();
+    await expect(page.getByRole('button', { name: 'ORN-MIL-Ø40: ORN Hırdavat teklifini seç' })).toHaveAttribute('aria-pressed', 'true');
+    const bolum = page.getByRole('region', { name: 'Seçim ve onay' });
+    const gonder = bolum.getByRole('button', { name: /onaya gönder/i });
+    await expect(gonder).toHaveAttribute('aria-disabled', 'true');
+    await tasmaYok(page);
+    await bolum.getByRole('textbox').fill('ORN gerekçe');
+    await expect(gonder).not.toHaveAttribute('aria-disabled', 'true');
+    await gonder.click();
+    await expect.poll(() => yazilan.length).toBeGreaterThan(0);
+    expect(yazilan).toHaveLength(1);
+    expect(yazilan[0]!.govde).toContain('ORN gerekçe');
+  });
+
   test('adresle bilinmeyen talep: "Talep bulunamadı" ve geri düğmesi', async ({ page, ac }) => {
     await teklifleriAc(page, ac, TALEPLER, '/satin-alma/teklifler?talep=00000000-0000-4000-8000-000000449999');
     await expect(page.getByRole('heading', { name: 'Talep bulunamadı' })).toBeVisible({ timeout: 15_000 });
@@ -81,12 +110,13 @@ test.describe('4418 Teklifler: fiyat görmeyen ve onaycı', () => {
     test.use({ hesap: 'ornek.planlama' });
     test('teklif toplamada fiyat ve yazma düğmesi yok; firma cevabı görünür', async ({ page, ac }) => {
       await teklifleriAc(page, ac, TALEPLER_FIYATSIZ, `/satin-alma/teklifler?talep=${TALEP}`);
-      const tablo = page.getByRole('table', { name: 'Kalem ve tedarikçi teklifleri' });
+      const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
       await expect(tablo).toBeVisible({ timeout: 15_000 });
       await expect(tablo.getByText('Teklif verdi').first()).toBeVisible();
       await expect(tablo.getByText(/₺/)).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Yeni teklif' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Tedarikçi ekle' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /teklifini seç/ })).toHaveCount(0);
       await tasmaYok(page);
       // D8: yazma yetkisi olmayana Teklifler başlığında Yeni RFQ yok.
       await page.getByRole('button', { name: 'Tekliflere dön' }).click();
