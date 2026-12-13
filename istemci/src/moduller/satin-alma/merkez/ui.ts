@@ -42,6 +42,7 @@ import { alternatifDegisti, alternatifHatalariniGoster, alternatifSatiri, altern
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { ONIZLEME } from "./karar-matrisi.ts";
 import "../../../ortak/arayuz/pencere.css";
+import "../../../ortak/arayuz/form-duzeni.css";
 import "../../../ortak/arayuz/simge.css";
 // 4418 D5: teklif isteme formu kağıdı EkoTiger yerleşimli belge stilini kullanır.
 import "../ekran/belge.css";
@@ -175,15 +176,15 @@ export function quoteModal(r: PurchaseRequest, q?: Quote | null, presetSup?: str
   const used = new Set((r.quotes || []).filter(x => x.id !== draftQ.id).map(x => x.supplierId));
   openModal(`<div class="mh"><h2>${q ? "Teklifi düzenle" : "Tek teklif formu"}</h2><span class="spacer"></span><span class="muted small">${esc(r.no)}, ${esc(r.title)}</span></div>
   <div class="mb" id="qform">
-    <div class="grid g4">
-      <label class="f span2"><span>Tedarikçi</span><select id="q-sup"><option value="">Seçin</option>${sups.map(s => `<option value="${s.id}" ${draftQ.supplierId === s.id ? "selected" : ""}>${esc(s.name)}${pasifEki(s)}${used.has(s.id) ? " (bu talepte teklifi var)" : ""}${s.status === "suspended" ? " (askıda)" : ""}</option>`).join("")}${firmaKartiSecenekleri(draftQ.supplierId)}<option value="__new">+ Kayıtsız tedarikçi (adla)</option></select></label>
-      <label class="f span2" id="q-newsup-wrap" hidden><span>Yeni tedarikçi adı</span><input type="text" id="q-newsup"></label>
-      <label class="f"><span>Teklif tarihi</span><input type="date" id="q-date" value="${esc(draftQ.date)}"></label>
-      <label class="f"><span>Geçerlilik</span><input type="date" id="q-valid" value="${esc(draftQ.validUntil || "")}"></label>
-      <label class="f"><span>Para birimi</span><select id="q-cur">${CURS.map(c => `<option ${draftQ.currency === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label class="f" id="q-fx-wrap"><span>Teklif günü kuru <small>— kayıt için</small></span><input type="text" inputmode="decimal" id="q-fx" placeholder="boşsa teklif gününün kuru finanstan" value="${numIn(isNum(draftQ.fxRate) ? draftQ.fxRate : otomatikKur(draftQ.currency, draftQ.date, set))}"></label>
-      <label class="f"><span>İskonto (%)</span><input type="text" inputmode="decimal" id="q-disc" value="${numIn(parseNum(draftQ.discountPct))}"></label>
-    </div>
+    <div class="tc-fizgara-kap sa-qform-ust"><div class="tc-fizgara">
+      <div class="tc-fhucre tc-fhucre-yarim"><label class="f"><span>Tedarikçi</span><select id="q-sup"><option value="">Seçin</option>${sups.map(s => `<option value="${s.id}" ${draftQ.supplierId === s.id ? "selected" : ""}>${esc(s.name)}${pasifEki(s)}${used.has(s.id) ? " (bu talepte teklifi var)" : ""}${s.status === "suspended" ? " (askıda)" : ""}</option>`).join("")}${firmaKartiSecenekleri(draftQ.supplierId)}<option value="__new">+ Kayıtsız tedarikçi (adla)</option></select></label></div>
+      <div class="tc-fhucre tc-fhucre-yarim" id="q-newsup-wrap" hidden><label class="f"><span>Yeni tedarikçi adı</span><input type="text" id="q-newsup"></label></div>
+      <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>Teklif tarihi</span><input type="date" id="q-date" value="${esc(draftQ.date)}"></label></div>
+      <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>Geçerlilik</span><input type="date" id="q-valid" value="${esc(draftQ.validUntil || "")}"></label></div>
+      <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>Para birimi</span><select id="q-cur">${CURS.map(c => `<option ${draftQ.currency === c ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>
+      <div class="tc-fhucre tc-fhucre-yarim" id="q-fx-wrap"><label class="f"><span>Teklif günü kuru <small>— kayıt için</small></span><input type="text" inputmode="decimal" id="q-fx" placeholder="boşsa teklif gününün kuru finanstan" value="${numIn(isNum(draftQ.fxRate) ? draftQ.fxRate : otomatikKur(draftQ.currency, draftQ.date, set))}"></label></div>
+      <div class="tc-fhucre tc-fhucre-kisa"><label class="f"><span>İskonto (%)</span><input type="text" inputmode="decimal" id="q-disc" value="${numIn(parseNum(draftQ.discountPct))}"></label></div>
+    </div></div>
     <fieldset class="fs"><legend>Birim fiyatlar <span class="muted small" data-sa-y="28">KDV hariç; teklif verilmeyen kalemi boş bırakın</span></legend>
       <div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th>Son alışa göre</th></tr></thead><tbody id="q-items">${fiyatSatirlari(r, draftQ)}</tbody></table></div>
       <div class="row"><button class="btn sm ghost" data-act="toggle" data-t="paste-prices">Fiyatları yapıştır</button></div>
@@ -346,8 +347,15 @@ function updateQuoteLive(): void {
 }
 
 /* ================= teklif isteği ================= */
-interface Suggestion { id: string; why: string[]; score: number; p: number }
-function rfqSuggestions(r: PurchaseRequest): Suggestion[] {
+// Seçilen tedarikçilerden teklif istendi kaydı: Teklif al adımı ve Teklifler'in Yeni RFQ penceresi (4418 D8) aynı işi yapar.
+export function teklifIstendiKaydet(r: PurchaseRequest, secilen: readonly string[], sonTarih: string): void {
+  const n = clone(r); n.rfqs = n.rfqs || [];
+  secilen.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) { ex.sentAt = todayStr(); ex.dueDate = sonTarih; } else n.rfqs.push({ supplierId: id, sentAt: todayStr(), dueDate: sonTarih }); });
+  if (n.status === "draft") n.status = "rfq";
+  saveRequest(n, `${secilen.length} tedarikçiden teklif istendi: ${secilen.map(id => S.suppliers[id]?.name ?? "").join(", ")}`);
+}
+export interface Suggestion { id: string; why: string[]; score: number; p: number }
+export function rfqSuggestions(r: PurchaseRequest): Suggestion[] {
   const out: Record<string, Suggestion> = {};
   const cats = new Set((r.items || []).map(it => { const mid = matOf(it); const m = mid ? S.materials[mid] : undefined; return m?.category || it.category || ""; }).filter(Boolean));
   (r.items || []).forEach(it => {
@@ -1213,10 +1221,7 @@ const ACTIONS: Record<string, Action> = {
   "mark-rfq": (el, r) => {
     const sel = $$("[data-rfq]").filter(i => i.checked && !i.disabled).map(i => i.dataset.rfq!);
     if (!sel.length) { toast("İstendi olarak kaydetmek için en az bir tedarikçi seçin."); return; }
-    if (!r) return; const n = clone(r); n.rfqs = n.rfqs || []; const due = $("#rfq-due").value;
-    sel.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) { ex.sentAt = todayStr(); ex.dueDate = due; } else n.rfqs.push({ supplierId: id, sentAt: todayStr(), dueDate: due }); });
-    if (n.status === "draft") n.status = "rfq";
-    saveRequest(n, `${sel.length} tedarikçiden teklif istendi: ${sel.map(id => S.suppliers[id]?.name ?? "").join(", ")}`);
+    if (!r) return; teklifIstendiKaydet(r, sel, $("#rfq-due").value);
     RFQ_TASLAK = null; V.tab = "rfq"; render(); toast("Teklif istekleri kaydedildi");
   },
   "remind": (el, r) => {

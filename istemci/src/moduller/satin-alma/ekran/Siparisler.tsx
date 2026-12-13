@@ -19,6 +19,7 @@ import { S, backend, settings } from '../merkez/store.ts';
 import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
+import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import './siparis-grubu.css';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca talebin Sipariş adımı açılır, geri tuşu buraya döner.
@@ -137,6 +138,7 @@ export function Siparisler() {
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
   const [grupluyor, grupluyorYaz] = useState(false);
+  const [yeniSiparis, yeniSiparisYaz] = useState(false);
   const [belge, belgeYaz] = useState<SiparisSatiri | null>(null);
   // Seçim ortak tablonun içindedir; başarılı gruplamadan sonra tablo yeniden kurulup seçim sıfırlanır.
   const [tabloSurumu, tabloSurumuYaz] = useState(0);
@@ -272,7 +274,9 @@ export function Siparisler() {
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
-      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca talebin Sipariş adımı açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>} />
+      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca talebin Sipariş adımı açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>}
+        {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
+      {yazar && <YeniSiparisPenceresi acik={yeniSiparis} kapat={() => { yeniSiparisYaz(false); }} onaylananlar={hepsi.filter((s) => s.onaylandi)} />}
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
         satirSec={(s) => { go('request', s.talepId, 'order'); }}
