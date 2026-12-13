@@ -23,6 +23,9 @@ import { siparisEmriGirdisi, teklifTalebiGirdisi } from './belge-pdf.ts';
 import { talepOku } from './servis.ts';
 
 // 4425 E5 (Risk k1): e-postaya eklenen belge sunucuda üretilir; sürüm, "yalnız o tedarikçinin siparişi" ve yetki sunucuda.
+// 1x1 PNG (tarayıcının yeniden çizdiği biçim) ve 1x1 WebP; logo ayarı ikisini de kabul eder.
+const PNG_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
+const WEBP_LOGO = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
 describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
@@ -319,6 +322,9 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const { t } = await onayli();
     const kagitAdresi = (tur: string, firma: number) => pdfAdresi(t, tur, firma).replace('/pdf?', '/kagit?');
     assert.equal((await istek(c.talep, 'GET', kagitAdresi('teklif-talebi', firmaA))).statusCode, 403);
+    // Yalnız satin-alma.oku taşıyan (finans) da almaz: kâğıt PDF'le aynı yetkidedir (satin-alma.yaz).
+    assert.equal((await istek(c.finans, 'GET', '/satin-alma-acilis')).statusCode, 200);
+    assert.equal((await istek(c.finans, 'GET', kagitAdresi('teklif-talebi', firmaA))).statusCode, 403);
     assert.equal((await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaC))).statusCode, 404);
     assert.equal((await istek(c.sa, 'GET', kagitAdresi('siparis-emri', firmaA))).statusCode, 409);
     const k = tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaA)));
@@ -328,6 +334,19 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.equal(k.logo, null);
     const g = await satinAlmaFormGorunumu({ ...k.kagit, logo: null }, await formYaziTipleri());
     assert.equal(g.sayfalar.length, pdf.getPageCount());
+    // Logo PDF'e gömülebilen biçimdeyse (PNG, JPEG) kâğıda gelir; gömülemeyen (WebP) PDF'te de yoktur, kâğıtta da null. Bugün yükleme
+    // yalnız PNG alır; WebP eski kayıttan kalabilir (ayar okuması onu da verir), bu yüzden satıra doğrudan yazılır.
+    const logoYaz = (logo: string) => vt().tx((db) => db.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('kabuk.logo', $1::jsonb, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(logo)]));
+    try {
+      await logoYaz(PNG_LOGO);
+      assert.equal(tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaA))).logo, PNG_LOGO);
+      await logoYaz(WEBP_LOGO);
+      assert.deepEqual(tamam<{ logo: string | null }>(await istek(c.sa, 'GET', '/kurum-logosu')).logo, WEBP_LOGO);
+      assert.equal(tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaA))).logo, null);
+    } finally {
+      await vt().tx((db) => db.sorgu("DELETE FROM ayar WHERE anahtar = 'kabuk.logo'"));
+    }
   });
 
   test('4441 D8: teklif formunda kalem altında malzeme özellikleri (ayrıntısıyla), şartlı olmayan alternatifler ve not; fason kalemde yalnız işlem; alternatif yazıldıysa dipnot', async () => {

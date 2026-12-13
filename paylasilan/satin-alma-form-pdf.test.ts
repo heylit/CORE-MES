@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { PDFDocument } from 'pdf-lib';
+import { inflateSync } from 'node:zlib';
+import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
 import { formYaziTipleri, sunucuYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
 import { siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
 import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
@@ -24,6 +25,31 @@ async function ciz(n: number, ayar: SiparisEmriAyari = AYAR): Promise<{ sayfa: n
   const pdf = await satinAlmaFormPdf(siparisEmriKagidi(siparis(n), ayar, null), await formYaziTipleri(), kayit);
   return { sayfa: (await PDFDocument.load(pdf)).getPageCount(), kayit, pdf };
 }
+// PDF'in içerik akışındaki çizgi (m, l) ve dikdörtgen (cm, re yolu) işlemleri, mm ve sayfanın üstünden; ekranın çizimiyle karşılaştırılır.
+const PT = 72 / 25.4;
+const mm = (v: string) => (Number(v) / PT).toFixed(2);
+const ustten = (v: string, h: number) => ((h - Number(v)) / PT).toFixed(2);
+async function pdfCizimleri(pdf: Uint8Array): Promise<{ cizgi: string[]; kutu: string[] }[]> {
+  const d = await PDFDocument.load(pdf);
+  return d.getPages().map((p) => {
+    const h = p.getHeight();
+    const c = p.node.Contents();
+    const akislar = c instanceof PDFArray ? c.asArray().map((r) => d.context.lookup(r)) : [c];
+    const metin = akislar.map((a) => {
+      const s = a as PDFRawStream;
+      return Buffer.from(s.dict.get(PDFName.of('Filter')) ? inflateSync(s.getContents()) : s.getContents()).toString('latin1');
+    }).join('\n');
+    const cizgi = [...metin.matchAll(/([\d.-]+) w\n(?:\[[^\]]*\] [\d.-]+ d\n)?([\d.-]+) ([\d.-]+) m\n\2 \3 m\n([\d.-]+) ([\d.-]+) l\n/g)]
+      .map(([, w, x1, y1, x2, y2]) => [mm(x1!), ustten(y1!, h), mm(x2!), ustten(y2!, h), mm(w!)].join(' '));
+    const kutu = [...metin.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) cm\n1 0 0 1 0 0 cm\n1 0 0 1 0 0 cm\n0 0 m\n0 ([\d.-]+) l\n([\d.-]+) \3 l\n\4 0 l\n/g)]
+      .map(([, x, y, hh, g]) => [mm(x!), ((h - Number(y) - Number(hh)) / PT).toFixed(2), mm(g!), mm(hh!)].join(' '));
+    return { cizgi: cizgi.sort(), kutu: kutu.sort() };
+  });
+}
+const ekranCizimleri = (g: { sayfalar: GorunumOgesi[][] }) => g.sayfalar.map((s) => ({
+  cizgi: s.flatMap((o) => (o.tur === 'cizgi' ? [[o.x1, o.y1, o.x2, o.y2, o.kalinlik].map((v) => v.toFixed(2)).join(' ')] : [])).sort(),
+  kutu: s.flatMap((o) => (o.tur === 'kutu' ? [[o.x, o.ust, o.g, o.h].map((v) => v.toFixed(2)).join(' ')] : [])).sort(),
+}));
 const metinler = (k: CizimKaydi[], sayfa?: number) => k.flatMap((x) => (x.tur === 'metin' && (sayfa === undefined || x.sayfa === sayfa) ? [x] : []));
 
 describe('satın alma formu PDF çizimi (4441)', () => {
@@ -137,6 +163,15 @@ describe('satın alma formu PDF çizimi (4441)', () => {
       const pdfMetin = metinler(kayit).map((x) => [x.sayfa, x.metin, x.x.toFixed(3), (x.ust + (x.boyut * 0.92 * 25.4) / 72).toFixed(3), x.boyut, x.kalin]);
       const ekran = g.sayfalar.flatMap((s, i) => s.flatMap((o) => (o.tur === 'metin' ? [[i + 1, o.metin, o.x.toFixed(3), o.taban.toFixed(3), o.boyut, o.yazi === 'kalin']] : [])));
       assert.deepEqual(ekran, pdfMetin);
+      // Test bakışı (4441 D8): çizgiler ve kutular da PDF'teki yerinde ve kalınlığında; sayıları da aynı (kayan ya da eksik çizgi düşer).
+      const pdfC = await pdfCizimleri(pdf);
+      assert.ok(pdfC[0]!.cizgi.length > 10 && pdfC[0]!.kutu.length > 0, JSON.stringify(pdfC[0]));
+      assert.deepEqual(ekranCizimleri(g), pdfC);
+      if (n === 3) {
+        const tm = teklifTalebiKagidi(teklif(), TEKLIF_AYARI, null);
+        const tg = await satinAlmaFormGorunumu(tm, await formYaziTipleri());
+        assert.deepEqual(ekranCizimleri(tg), await pdfCizimleri(await satinAlmaFormPdf(tm, await formYaziTipleri())));
+      }
       const ilk = g.sayfalar[0]!.find((o): o is Extract<GorunumOgesi, { tur: 'metin' }> => o.tur === 'metin' && o.metin === ': ORN GİZLİLİK');
       assert.ok(ilk && ilk.renk === '#ff0000' && ilk.genislik > 10, JSON.stringify(ilk));
     }
