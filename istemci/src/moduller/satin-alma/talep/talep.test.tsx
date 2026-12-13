@@ -8,7 +8,7 @@ import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { BELIRSIZ_MIKTAR } from '../../../ortak/veri/miktar.ts';
 import { TalepAc } from './TalepAc.tsx';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
-import { anahtarlar, karsilikYaz, kartKarsiligi } from './ortak.ts';
+import { KART_SAYFASI, anahtarlar, karsilikYaz, kartKarsiligi } from './ortak.ts';
 import { rotalar } from '../rotalar.tsx';
 import { SAYFALAR } from '#paylasilan/sayfalar.ts';
 
@@ -113,6 +113,11 @@ async function talebiAc(no: string) {
   await screen.findByRole('button', { name: /Taleplere dön/ });
 }
 
+// 4439: "Adıyla yazın" kart arama listesinin altındadır; liste kalemin arama kutusuna odaklanınca açılır.
+const adiylaYaz = () => {
+  fireEvent.focus(screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!);
+  fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+};
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); onListe = ON_TALEPLER; kartListesi = KARTLAR; });
 
 describe('Ana sayfadan talep (#375)', () => {
@@ -124,7 +129,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.click(await screen.findByRole('option', { name: /HM-00007 Deneme rulman/ }));
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(screen.getAllByLabelText(/^Miktar/)[1]!, { target: { value: '2' } });
@@ -148,7 +153,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.click(await screen.findByRole('option', { name: /HM-00007 Deneme rulman/ }));
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '3,5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     expect(screen.getByText('kart bekliyor')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
@@ -256,7 +261,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Taleplere dön/ }));
     fireEvent.click(await screen.findByText('ST-2026-001'));
     fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
-    expect(await screen.findByText(`Talebi düzenle: ${duzenlenen.no}`)).toBeTruthy();
+    expect(await screen.findByText(`${duzenlenen.no} düzenle`)).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Talep türü' })).toBeNull();
     const miktar = screen.getByLabelText(/^Miktar \(adet\)/) as HTMLInputElement;
     expect(miktar.value).toBe('3');
@@ -289,7 +294,7 @@ describe('Ana sayfadan talep (#375)', () => {
     expect((await screen.findByText(/Güncellemeleri:/)).textContent).toContain('ST-2026-009 satın almada');
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Güncelleme talebi aç' }));
-    expect(await screen.findByText(`Güncelleme talebi: ${kok.no}`)).toBeTruthy();
+    expect(await screen.findByText(`${kok.no} güncelleme talebi`)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Miktar \(adet\)/), { target: { value: '6' } });
     fireEvent.click(screen.getByRole('button', { name: 'Güncelleme talebini gönder' }));
     await waitFor(() => expect(cagrilar.some((c) => c.yol === `/satin-alma-talepleri/${kok.id}/guncelleme-ac`)).toBe(true));
@@ -313,7 +318,7 @@ describe('Ana sayfadan talep (#375)', () => {
     await talebiAc('ST-2026-001');
     expect(dugmeler()).toEqual(['Düzenle']);
     fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
-    expect(await screen.findByText('Talebi düzenle: ST-2026-001')).toBeTruthy();
+    expect(await screen.findByText('ST-2026-001 düzenle')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     don();
@@ -382,7 +387,7 @@ describe('Ana sayfadan talep (#375)', () => {
     await kartSec('Deneme levha');
     expect(screen.queryByLabelText('Adet')).toBeNull();
     expect(screen.getByText('Kartta parça ağırlığı yok; adet karşılığı hesaplanamaz.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(screen.getByRole('button', { name: /kartı değiştir/ }));
     await kartSec('Deneme rulman');
     expect(screen.queryByLabelText('Adet')).toBeNull();
     expect(screen.queryByText(/parça ağırlığı yok/)).toBeNull();
@@ -395,13 +400,15 @@ describe('Ana sayfadan talep (#375)', () => {
   it('#1192: Hizmet seçilince liste yalnız hizmet kartlarını ister, kalemler sıfırlanır ve talep hizmet türüyle gider', async () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    // Adıyla yazın listeyi açarken malzeme kartlarını ister; tür değiştikten sonraki istekler yalnız hizmettir.
+    const turdenOnce = cagrilar.length;
     expect(screen.getByRole('button', { name: 'Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     const kutu = screen.getByRole('combobox', { name: 'Hizmet' });
     fireEvent.change(kutu, { target: { value: 'kaplama' } });
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/satin-alma-malzeme-secenekleri?ara=kaplama&tur=hizmet')).toBe(true));
-    expect(cagrilar.filter((c) => c.yol.startsWith('/satin-alma-malzeme-secenekleri?')).every((c) => c.yol.endsWith('tur=hizmet'))).toBe(true);
+    expect(cagrilar.slice(turdenOnce).filter((c) => c.yol.startsWith('/satin-alma-malzeme-secenekleri?')).every((c) => c.yol.endsWith('tur=hizmet'))).toBe(true);
     fireEvent.click(await screen.findByRole('option', { name: /HZ-00011/ }));
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
@@ -415,7 +422,7 @@ describe('Ana sayfadan talep (#375)', () => {
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const yenile = vi.spyOn(istemci, 'invalidateQueries');
     render(<QueryClientProvider client={istemci}><BildirimSaglayici><TalepAc /></BildirimSaglayici></QueryClientProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '2' } });
@@ -430,12 +437,14 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/malzemeyi seçin/);
     expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
-    const bag = screen.getByRole('link', { name: /Kataloğu/ });
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Malzeme' }));
+    const bag = screen.getByRole('link', { name: 'Kart iste' });
+    expect(bag.getAttribute('href')).toBe(KART_SAYFASI.yol);
     expect([bag.getAttribute('target'), bag.getAttribute('rel')]).toEqual(['_blank', 'noopener']);
   });
 
   const serbestKalem = (miktar: string) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: miktar } });
@@ -448,14 +457,14 @@ describe('Ana sayfadan talep (#375)', () => {
     sar(<TalepAc />);
     const gonderilenler: string[] = [];
     for (const [i, girilen] of ['12.5', '12,5', '1.250,5'].entries()) {
-      if (i > 0) await screen.findByRole('button', { name: 'Adıyla yazın' });
+      if (i > 0) await screen.findByRole('combobox', { name: 'Malzeme' });
       serbestKalem(girilen);
       fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
       await waitFor(() => expect(cagrilar.filter((c) => c.yol === '/satin-alma-talepleri/hizli-ac').length).toBe(i + 1));
       gonderilenler.push(gonderilenMiktar(cagrilar));
     }
     expect(gonderilenler).toEqual(['12.5', '12.5', '1250.5']);
-    await screen.findByRole('button', { name: 'Adıyla yazın' });
+    await screen.findByRole('combobox', { name: 'Malzeme' });
     const once = cagrilar.length;
     serbestKalem('1.250');
     for (const [yanlis, ileti] of [['1.250', BELIRSIZ_MIKTAR], ['iki', 'Miktarı sayı olarak yazın'], ['-3', 'Miktar sıfırdan büyük olmalı.']] as const) {
@@ -520,6 +529,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     const form = formPenceresi();
     expect(form.getByRole('button', { name: 'Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     expect((form.getByRole('button', { name: 'Malzeme' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(form.getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(form.getByText('Deneme flanş')).toBeTruthy();
     expect((form.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('Deneme ısıl işlem');
     expect(form.getByText(/Siparişe gitmesi için hizmet kartını şimdi seçin/), '3984: kartsız fason kalemi uyarısı').toBeTruthy();
@@ -694,8 +704,9 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     expect(form.getByRole('button', { name: 'Malzeme' }).getAttribute('aria-pressed')).toBe('true');
     expect((form.getByRole('button', { name: 'Hizmet' }) as HTMLButtonElement).disabled).toBe(true);
     expect(form.getByText('Satış siparişi', { selector: '.sa-talep-kaynak *' })).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(form.getByText(/Kart siparişteki karttır/)).toBeTruthy();
-    expect(form.queryByRole('button', { name: 'Değiştir' })).toBeNull();
+    expect(form.queryByRole('button', { name: /kartı değiştir/ })).toBeNull();
     expect((form.getByLabelText('İstenen tarih') as HTMLInputElement).value).toBe('2026-11-20');
     fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
     await screen.findByText('ST-2026-042 açıldı; satın almaya düştü.');

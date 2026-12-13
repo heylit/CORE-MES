@@ -59,9 +59,9 @@ async function kartSec(ad: RegExp) {
   fireEvent.focus(screen.getByRole('combobox', { name: 'Malzeme' }));
   fireEvent.click(await screen.findByRole('option', { name: ad }));
 }
-// Sınırlar tablo satırının altındaki ayrıntıda açılır: Alternatif sütunundaki düğmeyle.
+// Sınırlar kalem satırının altındaki ayrıntıda açılır (4439: Alternatif sütunu yok, ayrıntı düğmesiyle).
 async function sinirlariAc() {
-  fireEvent.click(await screen.findByRole('button', { name: /alternatif sınırını değiştir/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
   return screen.findByRole('region', { name: 'Kabul sınırları' });
 }
 const gonder = async (cagrilar: { yol: string; govde: unknown }[]) => {
@@ -148,12 +148,14 @@ describe('3437-2: talep formunda kabul sınırları', () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
     await kartSec(/ORN-HM-00021/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(await screen.findByText(/alternatif kapalı: Deneme müşteri şartı/)).toBeTruthy();
     expect(screen.queryByLabelText(/Yalnız aynı malzeme/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(screen.getByRole('button', { name: /kartı değiştir/ }));
     await kartSec(/ORN-SR-00007/);
     expect(screen.queryByRole('region', { name: 'Kabul sınırları' })).toBeNull();
-    expect(cagrilar.filter((c) => c.yol.startsWith('/satin-alma-kabul-zarfi/')).map((c) => c.yol)).toEqual(['/satin-alma-kabul-zarfi/21']);
+    // 4439: ayrıntı açılınca hammadde kartının zarfı yeniden okunabilir; hammadde dışı kartın zarfı hiç okunmaz.
+    expect([...new Set(cagrilar.filter((c) => c.yol.startsWith('/satin-alma-kabul-zarfi/')).map((c) => c.yol))]).toEqual(['/satin-alma-kabul-zarfi/21']);
   });
 
   it('talebin sayfası daraltılmış sınırı tek satırda gösterir; sınırsız kalemde boş', async () => {
