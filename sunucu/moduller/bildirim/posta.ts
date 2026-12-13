@@ -115,6 +115,15 @@ export function ortamPostaAyari(dis: boolean, env: Ortamlar = process.env): Post
 }
 ortamPostaAyari(false);
 
+// 4425 (Risk k3): belge e-postası kişinin kendi hesabıyla gider. Sunucu adresi ve kip ortamdakinin aynısıdır; gönderen ve kullanıcı adı
+// kişinin iş e-postasıdır (şirket alan adında olmalı). Kişi parolası şifresiz bağlantıda gönderilmez.
+export function kisiHesabiAyari(ayar: PostaAyari, adres: string, parola: string): PostaAyari | { hata: string } {
+  if (ayar.guvenlik === 'yok') return { hata: 'Posta sunucusu bağlantısı şifresiz; kişi parolası gönderilmez' };
+  const a = adres.trim().toLowerCase();
+  if (!izinliAdresMi(a, ayar.alanAdlari)) return { hata: 'İş e-postası izinli alan adında değil' };
+  return { ...ayar, gonderen: a, kimlik: { kullanici: a, parola } };
+}
+
 // --- İleti -------------------------------------------------------------------------------------------------------------
 
 export interface Ileti {

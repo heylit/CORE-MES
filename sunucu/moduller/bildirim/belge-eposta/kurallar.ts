@@ -29,3 +29,7 @@ export function ozellikDurumu(g: { ayarAcik: boolean; anahtar: 'tamam' | 'yok' |
   if (!g.ayarAcik) return { acik: false, neden: 'Belge e-postası kapalı (Bildirim ayarları > E-posta > Belge e-postası).' };
   return { acik: true, neden: null };
 }
+
+// BEP-03: e-posta hesabı yalnız satın almada yazan kişiye açılır (belgeyi gönderen odur, 4425 md 8); başkasının parolası tutulmaz.
+export const HESAP_ISLEMI = 'satin-alma.yaz';
+export const hesapAcabilirMi = (islemler: readonly string[]): boolean => islemler.includes(HESAP_ISLEMI);

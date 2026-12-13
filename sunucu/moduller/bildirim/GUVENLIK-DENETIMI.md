@@ -15,6 +15,7 @@ Bütün uçlar `oturum` ile herkese açıktır (222 a, yetki genişletme onaylı
 - Bildirim yazma uç değildir: yalnız `disari.ts` `bildirimGonder`, çağıranın transaction'ında. Alıcı gönderim anında yeniden sınanır (etkin, girişli, işlemi taşıyan).
 - Yol yalnız uygulama içi adres (`kayitYoluMu` ve kısıt `bildirim_kaydi_yol_gecerli`); `//dis-site` reddedilir (test).
 - Kullanıcı metni React ile kaçırılarak basılır. Denetim kaydı: yazma uçları çekirdeğin varsayılanıyla tam gövde.
+- İş `bildirim-posta-hesabi-temizle` (saatte bir): hesap açamayan kişinin satırı silinir (`BEP-03`).
 - Yalnız ekranda kalan kural: yok.
 
 ## Ekip çağrısı yönlendirmesi (298 a, yetki genişletme onaylı)
@@ -81,7 +82,12 @@ anahtarla ve posta adresiyle açılır.
 | Uç | İşlem | Sunucudaki kurallar | İzinli test | Reddeden test |
 |---|---|---|---|---|
 | `GET /bildirimler/posta-hesabim` | `satin-alma.yaz` | yalnız oturum kişisinin hesabı; adres İK'dan; parola alanı yok | `BEP-02: hesabım adresi İK'dan ...` | oturumsuz 401; satın almada yazmayan 403; kişi seçen parametre yok |
-| `GET /bildirimler/eposta/hesaplar` | `bildirim.eposta-yonet` | etkin girişli kişiler; parola alanı yok | yönetici 200 | satın almacı 403 (`hesap listesi ve belge şablonları ...`) |
+| `POST /bildirimler/posta-hesabim/kaydet` | `satin-alma.yaz` | yalnız oturum kişisi; gövde katı, parola gizli (denetimde `[gizli]`); anahtar yoksa 409; İK adresi yoksa 409; şifreli, AAD kişi kimliği; cevapta parola yok | `kişi kendi parolasını girer ...` | bakımcı 403; anahtar yok 409 ve satır yok; adressiz 409 (`BEP-03`) |
+| `POST /bildirimler/posta-hesabim/sil` | `satin-alma.yaz` | yalnız oturum kişisinin satırı | `kişi kendi hesabını siler ...` | hesap yoksa 404 |
+| `POST /bildirimler/posta-hesabim/dene` | `satin-alma.yaz` | yalnız oturum kişisinin hesabı, yalnız kendi adresine; 'yok' kipinde ve izinsiz alan adında bağlanmaz; neden metni parola ve anahtar taşımaz; sonuç hesaba | `BEP-04: deneme ...` | hesabı olmayan (başkasının hesabı kayıtlı olsa da) 409 (`T5: ...`); kopyalanan şifreli parola çözülmez |
+| `GET /bildirimler/eposta/hesaplar` | `bildirim.eposta-yonet` | etkin, girişli, satın almada yazan kişiler; parola alanı yok | yönetici 200 | satın almacı 403 (`hesap listesi ve belge şablonları ...`) |
+| `POST /bildirimler/eposta/hesaplar/:kisiId/parola` | `bildirim.eposta-yonet` | kişi adına parola; kişi etkin, satın almada yazan, İK adresli olmalı; kaydeden yönetici yazılır; cevapta parola yok | `T5: yönetici kişi adına parola girer ...` | satın almacı 403; bakımcı 409; olmayan kişi 404 |
+| `POST /bildirimler/eposta/hesaplar/:kisiId/sil` | `bildirim.eposta-yonet` | kişinin hesabı silinir | `kişi kendi hesabını siler; yönetici ...` | hesap yoksa 404 |
 | `GET /bildirimler/eposta/belge-sablonlari` | `bildirim.eposta-yonet` | satır yoksa kod varsayılanı | yönetici 200 | satın almacı 403 |
 
 - Yalnız ekranda kalan kural: Profilim kartı yalnız satın almada yazan kişide görünür (uç da aynı işlemi ister; kişiyi oturumdan alır).
