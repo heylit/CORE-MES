@@ -213,10 +213,13 @@ export function ayrilmaBagi(r: PurchaseRequest): string {
 }
 
 /* ---------------- karar çubuğu ---------------- */
-function cubuk(r: PurchaseRequest, ev: Evaluation, t: Taslak): string {
+/** Karar çubuğunun durumu (karar adımı ve 4418 D9 teklif toplama tablosu aynı taslağı ve kuralı kullanır). */
+export interface SecimDurumu { ozet: string; alt: string; ister: boolean; tutar: number | null; onaylayan: string | null; neden: string; etiket: string; gerekce: string; kilitli: boolean }
+export function secimDurumu(r: PurchaseRequest): SecimDurumu {
+  const ev = evaluate(r), t = taslak(r, ev);
   const k = taslakKarari(r, ev);
   const n = (r.items ?? []).length;
-  const ozet = !k.award ? "Kalemlere tedarikçi seçin" : k.award.mode === "single" ? `${k.secilen.length}/${n} kalem · ${esc(supName(r.quotes.find((q) => q.id === k.award!.quoteId)!))}` : `${k.secilen.length}/${n} kalem · ${k.kullanilan.length} tedarikçiye bölünmüş`;
+  const ozet = !k.award ? "Kalemlere tedarikçi seçin" : k.award.mode === "single" ? `${k.secilen.length}/${n} kalem · ${supName(r.quotes.find((q) => q.id === k.award!.quoteId)!)}` : `${k.secilen.length}/${n} kalem · ${k.kullanilan.length} tedarikçiye bölünmüş`;
   const alt = [k.kalan.length ? `İşaretsiz ${k.kalan.length} kalem teklifleriyle yeni talebe ayrılır` : "", k.kullanilan.length > 1 ? "onaydan sonra her tedarikçinin siparişi ayrı verilir" : ""].filter(Boolean).join(" · ");
   const ister = gerekceGerekir(r, ev, k);
   const tutar = k.award ? k.plan.total : null;
@@ -226,6 +229,30 @@ function cubuk(r: PurchaseRequest, ev: Evaluation, t: Taslak): string {
   const neden = !k.award ? "Karara dahil her kaleme bir tedarikçi seçin." : ister && !t.gerekce.trim() ? "Önerilen seçim değiştirildi; gerekçe yazın." : "";
   const decided = !!r.award && OPEN.includes(r.status) && r.status !== "eval";
   const etiket = k.kalan.length ? `Seçilenleri onaya gönder (${k.secilen.length}/${n})` : approvalState(r).state === "rejected" ? "Yeniden onaya gönder" : decided ? "Kararı güncelle ve onaya gönder" : "Onaya gönder";
+  return { ozet, alt, ister, tutar, onaylayan: ap ? ap.role : null, neden, etiket, gerekce: t.gerekce, kilitli: kilitli(r) };
+}
+/** Teklif toplama tablosu (4418 D9): hücrede seçilen teklif ve karara dahil kalemler; karar adımındaki "kr-ata" ve "karara dahil" ile aynı. */
+export function seciliTeklif(r: PurchaseRequest, kalemId: string): string | null { return taslak(r, evaluate(r)).atama[kalemId] ?? null; }
+export function kararaDahil(r: PurchaseRequest, kalemId: string): boolean { return taslak(r, evaluate(r)).dahil[kalemId] !== false; }
+export const parcaliSecilir = (r: PurchaseRequest): boolean => parcaliOlur(r);
+export function secilemezMi(r: PurchaseRequest, kalemId: string, teklifId: string): boolean {
+  const ev = evaluate(r), it = (r.items ?? []).find((x) => x.id === kalemId), x = ev.elig.find((y) => y.q.id === teklifId);
+  return kilitli(r) || !it || !x || itemCost(x, it) === null || secilemezAlternatif(x.q.altResults?.[kalemId]);
+}
+export function kalemiAta(r: PurchaseRequest, kalemId: string, teklifId: string): void {
+  if (secilemezMi(r, kalemId, teklifId)) return;
+  const t = taslak(r, evaluate(r)); t.atama[kalemId] = teklifId; t.onceki = null; guncelle();
+}
+export function kalemiDahilEt(r: PurchaseRequest, kalemId: string, dahil: boolean): void {
+  if (kilitli(r) || !parcaliOlur(r)) return;
+  taslak(r, evaluate(r)).dahil[kalemId] = dahil; guncelle();
+}
+export function gerekceyiYaz(r: PurchaseRequest, metin: string): void { taslak(r, evaluate(r)).gerekce = metin; }
+export function secimiOnayaGonder(r: PurchaseRequest): void { if (!kilitli(r)) gonder(r, false); }
+export function secimFormu(r: PurchaseRequest): void { formuGoster(r); }
+function cubuk(r: PurchaseRequest, _ev: Evaluation, t: Taslak): string {
+  const { ozet: ozetDuz, alt: altDuz, ister, tutar, onaylayan, neden, etiket } = secimDurumu(r);
+  const ozet = esc(ozetDuz), alt = esc(altDuz), ap = onaylayan ? { role: onaylayan } : null;
   return `<div class="sa-kr-cubuk" data-kr-cubuk>
     <div class="sa-kr-cozet"><b>${ozet}</b>${alt ? `<span class="small muted">${alt}</span>` : ""}${ap ? `<span class="small muted">${esc(ap.role)} onayı gerekir</span>` : ""}</div>
     <span class="num sa-kr-tutar">${tutar === null ? "–" : money(tutar, "TRY", 0)}</span>
