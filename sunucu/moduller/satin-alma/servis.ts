@@ -3262,8 +3262,9 @@ export async function talepLogoSonucu(db: Db, id: number, sonuc: { kayitNo: stri
     if (!(await s.talepKalemiLogoRefYaz(db, t.talepId, r.satirId, r.logoSatirRef))) throw gecersiz(`Talep satırı ${r.satirId} bu talepte yok.`);
   }
 }
-export interface LogoyaGidecekKarsilama {
+export interface LogoyaGidecekKarsilama extends s.LogoBagDamgasi {
   siparisSatirId: number; siparisKayitNo: string; talepSatirRef: string; siparisSatirRef: string; miktar: string; stokKodu: string; birim: string; firmaId: number;
+  talepLogoFirma: number | null; talepLogoDonem: number | null; talepLogoZamani: Date | null;
 }
 // Stok kodu olmayan kartın satırı gelmez (Logo malzemesiz karşılama yapmaz).
 export async function logoyaGidecekKarsilamalar(db: Db, sinir: number): Promise<LogoyaGidecekKarsilama[]> {
@@ -3281,14 +3282,14 @@ export async function karsilamaLogoSonucu(db: Db, siparisSatirId: number, sonuc:
     throw gecersiz(`Sipariş satırı ${siparisSatirId} bulunamadı ya da başka bir Logo karşılamasıyla gönderilmiş.`);
   }
 }
-export interface LogoyaKapatmaGidecekSiparis { id: number; no: string; logoKayitNo: string; satirRefleri: string[] }
+export interface LogoyaKapatmaGidecekSiparis extends s.LogoBagDamgasi { id: number; no: string; logoKayitNo: string; satirRefleri: string[] }
 export function logoyaKapatmaGidecekSiparisler(db: Db, sinir: number): Promise<LogoyaKapatmaGidecekSiparis[]> {
   return s.logoyaKapatmaGidecekSiparislerOku(db, sinir);
 }
 export async function siparisLogoKapatmaSonucu(db: Db, id: number, sonuc: { tamam: true } | { hata: string }): Promise<void> {
   await s.siparisLogoKapatmaSonucuYaz(db, id, 'hata' in sonuc ? logoHatasi(sonuc.hata) : null);
 }
-export function logoyaIptalGidecekSiparisler(db: Db, sinir: number): Promise<{ id: number; no: string; logoKayitNo: string }[]> {
+export function logoyaIptalGidecekSiparisler(db: Db, sinir: number): Promise<({ id: number; no: string; logoKayitNo: string } & s.LogoBagDamgasi)[]> {
   return s.logoyaIptalGidecekSiparislerOku(db, sinir);
 }
 export async function siparisLogoIptalSonucu(db: Db, id: number, sonuc: { tamam: true } | { hata: string }): Promise<void> {
@@ -4302,6 +4303,6 @@ async function grubuAyirmayiTamamla(db: Db, grupId: string, kisiId: number, not:
     await s.hareketEkle(db, u.talepId, randomUUID(), teslimli ? SIPARIS_GRUBU_ILETILERI.ayrilanTeslimli(no, grup.no) : `Sipariş ${no} ${grup.no} grubundan ayrıldı; Logo'ya tek başına gider.`, kisiId);
   }
 }
-export function logoyaIptalGidecekSiparisGruplari(db: Db, sinir: number): Promise<{ id: number; no: string; logoKayitNo: string; durum: 'bekliyor' }[]> {
+export function logoyaIptalGidecekSiparisGruplari(db: Db, sinir: number): Promise<({ id: number; no: string; logoKayitNo: string; durum: 'bekliyor' } & s.LogoBagDamgasi)[]> {
   return s.logoyaIptalGidecekGruplarOku(db, sinir);
 }

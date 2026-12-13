@@ -63,6 +63,11 @@ export async function donemBaslangici(db: Db, tur: LogoOtomatikAlmaTuru, yer: { 
   return r?.baslangic ?? null;
 }
 
+// 4431 D1: Logo dönemlerinin CORE'da ilk görüldüğü anlar (bütün türlerin imleçleri; seçim logodan-alma-kurallari ilkDonemBaslangici).
+export function donemBaslangiclari(db: Db): Promise<{ firma: number; donem: number | null; baslangic: Date }[]> {
+  return db.sorgu('SELECT firma, donem, donem_baslangic AS baslangic FROM logo_ayna_imlec WHERE firma IS NOT NULL AND donem_baslangic IS NOT NULL');
+}
+
 // 4428: liste zarfındaki firma ya da dönem imleçtekinden farklıysa (ya da imleç boşsa) yer ve başlangıç hemen yazılır; aynı tur içindeki
 // eşleşme yeni sınırı görür. İlk görülen dönemin başlangıcı boş kalır (öncesi bilinmez). Döner: dönem değişti mi.
 export async function donemYaz(db: Db, tur: LogoOtomatikAlmaTuru, yer: { firma: number; donem: number }, simdi: Date): Promise<boolean> {

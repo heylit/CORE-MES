@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 import { logodanAlmaOkuyucusu } from '../isler.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
 import { corelar, logodanSiparisAl } from '../logodan-alma.ts';
-import { ayniKalemler, ayniLogoKaydi, DEVIR_PENCERESI_MS, devirAdayi } from '../logodan-alma-kurallari.ts';
+import { ayniKalemler, ayniLogoKaydi, DEVIR_PENCERESI_MS, devirAdayi, donemYazimi, ilkDonemBaslangici } from '../logodan-alma-kurallari.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
@@ -107,6 +107,37 @@ const siparis = (ref: number, number: string, lines: object[], ek: object = {}) 
 });
 
 interface Ayna { donem: number; durum: string; nedenler: string[]; core_id: number | null; core_no: string | null }
+
+describe('4431 D1 kural: kayıt numarasıyla yazma yalnız bu dönemin bağında (saf)', () => {
+  const bas = new Date('2027-01-05T08:00:00Z');
+  const once = new Date(bas.getTime() - 1000);
+  const sonra = new Date(bas.getTime() + 1000);
+  const yer = { firma: 1, donem: 2 };
+  test('DK-K bağlar: hepsi bu dönemde ise yazılır; biri başka dönem ya da firmada ise yazılmaz; dönem okunamazsa beklenir', () => {
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: once }], yer, bas, sonra), 'yazilir');
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: null }, { firma: 1, donem: 1, zaman: null }], yer, bas, sonra), 'baska-donem');
+    assert.equal(donemYazimi([{ firma: 2, donem: 2, zaman: null }], yer, bas, sonra), 'baska-donem');
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: null }], null, bas, sonra), 'okunamadi');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: once }], yer, bas, sonra), 'baska-donem', 'damgasız, başlangıçtan önce');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: sonra }], yer, bas, sonra), 'yazilir');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: null }], yer, bas, sonra), 'yazilir', 'zamanı bilinmeyen bağ bu döneme sayılır');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: once }], yer, null, sonra), 'yazilir', 'başlangıç bilinmiyor');
+  });
+  test('DK-K/DK-7 pencere: başlangıçtan tam 60 gün sonra hâlâ bekler, sonrası devredilmedi; başlangıç bilinmezse hep bekler', () => {
+    const bag = [{ firma: 1, donem: 1, zaman: null }];
+    assert.equal(donemYazimi(bag, yer, bas, new Date(bas.getTime() + DEVIR_PENCERESI_MS)), 'baska-donem');
+    assert.equal(donemYazimi(bag, yer, bas, new Date(bas.getTime() + DEVIR_PENCERESI_MS + 1)), 'devredilmedi');
+    assert.equal(donemYazimi(bag, yer, null, new Date(bas.getTime() + 10 * DEVIR_PENCERESI_MS)), 'baska-donem');
+  });
+  test('DK-K dönem başlangıcı: aynı firma ve dönemin imleçlerinden en erkeni; dönem okunmadıysa firmanın en erkeni', () => {
+    const satirlar = [
+      { firma: 1, donem: 2, baslangic: sonra }, { firma: 1, donem: 2, baslangic: bas }, { firma: 1, donem: 3, baslangic: once }, { firma: 2, donem: 2, baslangic: once },
+    ];
+    assert.deepEqual(ilkDonemBaslangici(satirlar, yer), bas);
+    assert.deepEqual(ilkDonemBaslangici(satirlar, { firma: 1, donem: null }), once);
+    assert.equal(ilkDonemBaslangici(satirlar, { firma: 3, donem: 2 }), null);
+  });
+});
 
 describe('4428: dönem değişiminde Logo satış siparişi kaybolmaz, sahte köprüyle (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;

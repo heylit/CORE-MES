@@ -3554,7 +3554,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const kapali = tamam<Talep>(await kapat(t, a));
     assert.deepEqual([siparisi(kapali, a).logo?.kapatmaDurumu, siparisi(kapali, a).teslimDurumu, kapali.durum], ['bekliyor', 'tamam', 'teslim_alindi']);
     assert.ok(kapali.hareketler.some((h) => h.metin.includes('kalanı kapatıldı: Kalan gelmeyecek')));
-    assert.deepEqual(await kapatmaKuyrugu([ia, ib]), [{ id: ia, no: siparisi(s, a).no, logoKayitNo: '9300', satirRefleri: ['9301'] }]);
+    const [kq] = await kapatmaKuyrugu([ia, ib]);
+    assert.ok(kq?.logoZamani instanceof Date, '4431 D1: bağ zamanı gelir');
+    assert.deepEqual({ ...kq, logoZamani: null }, { id: ia, no: siparisi(s, a).no, logoKayitNo: '9300', satirRefleri: ['9301'], logoFirma: null, logoDonem: null, logoZamani: null });
     await assert.rejects(teslimEt(satirA, '1', 920603), (h: { kod?: string; mesaj?: string }) => /kalanı kapatıldı/.test(h.mesaj ?? ''));
     assert.equal((await vt().tx((db) => siparisSatirlari(db))).some((x) => x.id === satirA), false);
     assert.equal((await kapat(kapali, a)).statusCode, 422);
@@ -3800,8 +3802,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // İptalden önce alınmış düzenlemenin sonucu yok sayılır.
     await guncellemeSonucu(ia, { satirlar: [] });
     assert.equal(siparisi(await acilistaki(s.id), a).logo?.guncellemeDurumu, null);
-    const iptaller = async () => (await vt().tx((db) => logoyaIptalGidecekSiparisler(db, 10000))).filter((x) => [ia, ib].includes(x.id));
-    assert.deepEqual(await iptaller(), [{ id: ia, no: siparisi(ip, a).no, logoKayitNo: '6001' }]);
+    const iptaller = async () => (await vt().tx((db) => logoyaIptalGidecekSiparisler(db, 10000))).filter((x) => [ia, ib].includes(x.id))
+      .map((x) => { assert.ok(x.logoZamani instanceof Date, '4431 D1: bağ zamanı gelir'); return { ...x, logoZamani: null }; });
+    assert.deepEqual(await iptaller(), [{ id: ia, no: siparisi(ip, a).no, logoKayitNo: '6001', logoFirma: null, logoDonem: null, logoZamani: null }]);
     assert.deepEqual(await logoKuyrugu([ia, ib]), []);
     const geri = await iptalGeriAl(c.sa, ip);
     assert.equal(geri.statusCode, 422);
@@ -3902,11 +3905,14 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const { s, k1, k2, a, b } = await bolunmusSiparis();
     const id = await talepNo(s.id);
     const [satirA, satirB] = [siparisi(s, a).satirlar[0]!.id, siparisi(s, b).satirlar[0]!.id];
-    await logoSonucu(await siparisNo(s.id, a), { kayitNo: '7001', satirlar: [{ satirId: satirA, logoSatirRef: '71' }] });
+    await logoSonucu(await siparisNo(s.id, a), { kayitNo: '7001', satirlar: [{ satirId: satirA, logoSatirRef: '71' }], yer: { firma: 1, donem: 2 } });
     assert.deepEqual(await karsilamalar([satirA, satirB]), []);
-    await talepSonucu(id, { kayitNo: 'T-7', satirlar: [{ satirId: await kalemNo(s.id, k1), logoSatirRef: '81' }, { satirId: await kalemNo(s.id, k2), logoSatirRef: '82' }] });
-    assert.deepEqual(await karsilamalar([satirA, satirB]), [
-      { siparisSatirId: satirA, siparisKayitNo: '7001', talepSatirRef: '82', siparisSatirRef: '71', miktar: '4', stokKodu: 'HM-SAT-00004', birim: 'adet', firmaId: firmaA },
+    await talepSonucu(id, { kayitNo: 'T-7', satirlar: [{ satirId: await kalemNo(s.id, k1), logoSatirRef: '81' }, { satirId: await kalemNo(s.id, k2), logoSatirRef: '82' }], yer: { firma: 1, donem: 1 } });
+    const kq = await karsilamalar([satirA, satirB]);
+    assert.ok(kq.every((x) => x.logoZamani instanceof Date && x.talepLogoZamani instanceof Date), '4431 D1: iki bağın zamanı gelir');
+    assert.deepEqual(kq.map((x) => ({ ...x, logoZamani: null, talepLogoZamani: null })), [
+      { siparisSatirId: satirA, siparisKayitNo: '7001', talepSatirRef: '82', siparisSatirRef: '71', miktar: '4', stokKodu: 'HM-SAT-00004', birim: 'adet', firmaId: firmaA,
+        logoFirma: 1, logoDonem: 2, logoZamani: null, talepLogoFirma: 1, talepLogoDonem: 1, talepLogoZamani: null },
     ]);
     await karsilamaSonucu(satirA, { hata: 'Kilitli' });
     assert.equal((await karsilamalar([satirA])).length, 1);

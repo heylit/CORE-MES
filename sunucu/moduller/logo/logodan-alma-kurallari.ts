@@ -35,6 +35,25 @@ export function ayniLogoKaydi(bag: DonemliBag, fis: LogoDonemi | null, donemBasl
   return donemBaslangici === null || bag.zaman.getTime() >= donemBaslangici.getTime();
 }
 
+// 4431 D1: kayıt numarasıyla yazılan istek (kapatma, iptal, grup iptal, karşılama) yalnız bağı yardımcının o anki dönemindeyse gider; yeni
+// dönemde aynı numara başka fiştir. Dönem okunamazsa beklenir (yanlış fişe yazmaktansa). Dönem başlangıcından devir penceresi sonra hâlâ
+// başka dönemdeyse kayıt devredilmemiştir: istek bırakılır. Zamanı bilinmeyen dönemsiz bağ bu döneme sayılır (donemdekiBaglar ile aynı).
+export const BILINMEYEN_ZAMAN = new Date(8.64e15);
+export type DonemYazimi = 'yazilir' | 'okunamadi' | 'baska-donem' | 'devredilmedi';
+export function donemYazimi(
+  baglar: readonly { firma: number | null; donem: number | null; zaman: Date | null }[], yer: LogoDonemi | null, donemBaslangici: Date | null, simdi: Date,
+): DonemYazimi {
+  if (yer === null) return 'okunamadi';
+  if (baglar.every((b) => ayniLogoKaydi({ firma: b.firma, donem: b.donem, zaman: b.zaman ?? BILINMEYEN_ZAMAN }, yer, donemBaslangici))) return 'yazilir';
+  return donemBaslangici !== null && simdi.getTime() - donemBaslangici.getTime() > DEVIR_PENCERESI_MS ? 'devredilmedi' : 'baska-donem';
+}
+
+// Dönemin ilk görüldüğü an: her türün imlecinden en erkeni (Logo dönemi şirket çapındadır, VARSAYIM).
+export function ilkDonemBaslangici(satirlar: readonly { firma: number; donem: number | null; baslangic: Date }[], yer: LogoDonemi): Date | null {
+  const t = satirlar.filter((x) => x.firma === yer.firma && (yer.donem === null || x.donem === yer.donem)).map((x) => x.baslangic.getTime());
+  return t.length === 0 ? null : new Date(Math.min(...t));
+}
+
 // 4430: Logo dönem devrinde teslimi bitmemiş fiş yeni döneme yeni kayıt numarasıyla, eski ya da yeni fiş numarasıyla geçer (Logo Sene Sonu
 // Devir; kesin ölçüm değil). Yeni dönemde bağsız görünen fiş, başka dönemde bağlı ve hâlâ açık CORE kaydıyla aynı Logo numarasını (C1) ya da
 // aynı açık kalem kümesini (C2; siparişte aynı tedarikçi sorguda) taşıyorsa devir olabilir: alınmaz, "bekliyor". Yanlış pozitif birikmesin

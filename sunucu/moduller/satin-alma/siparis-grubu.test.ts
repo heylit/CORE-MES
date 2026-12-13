@@ -599,6 +599,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     const kuyruk = await vt().tx((db) => logoyaGidecekKarsilamalar(db, 10000));
     assert.equal(kuyrukOnce.some((q) => satirlar.includes(q.siparisSatirId)), false);
     assert.equal(kuyruk.find((q) => q.siparisSatirId === satirlar[0])?.siparisKayitNo, kayitNo, 'grup satırının karşılaması grubun fişiyle');
+    assert.ok(kuyruk.find((q) => q.siparisSatirId === satirlar[0])?.logoZamani instanceof Date, '4431 D1: grup satırında bağ damgası grubun');
     // Test bakışı: x'in faturası grupken y'nin satırına da eşlenir; ayırma tamamlanınca y'deki eşleme kaldırılmış yazılır, istek sırasında kalır.
     const ySatiri = ((await bagSurek([y.id]))[0] as { id: number }).id;
     const belge = await belgeAc(x, '200');
@@ -618,7 +619,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.match(ikinci.body, /ayrılması sürüyor/);
     // Risk R1: ayrılırken teslim yazılmaz.
     await assert.rejects(vt().tx((db) => servis.teslimIsle(db, depocu(), { siparisSatirId: satirlar[0]!, miktar: '1', malKabulSatirId: 4217201 })), /ayrılıyor \(Logo fişi iptal ediliyor\)/);
-    assert.ok((await vt().tx((db) => logoyaIptalGidecekSiparisGruplari(db, 10000))).some((q) => q.id === sayi && q.no === g.no && q.logoKayitNo === kayitNo));
+    assert.ok((await vt().tx((db) => logoyaIptalGidecekSiparisGruplari(db, 10000))).some((q) => q.id === sayi && q.no === g.no && q.logoKayitNo === kayitNo && q.logoZamani instanceof Date));
     // Bağlantı hatası kesin değildir: istek kuyrukta kalır.
     await vt().tx((db) => siparisGrubuLogoIptalSonucu(db, sayi, { hata: 'ORN ulaşılamadı' }, false));
     assert.equal((await grupDurumu(g.id))!.iptal, 'bekliyor');

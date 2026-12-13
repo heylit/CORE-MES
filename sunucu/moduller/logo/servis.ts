@@ -17,7 +17,8 @@ import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
 import { TALEP_FARKLI_ILETISI, talepOkumaAcik, talepVarMiOku, type TalepVarMi } from './talep-fisi.ts';
 import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
 import { logoYeriOku } from './logo-yeri.ts';
-import type { LogoDonemi } from './logodan-alma-kurallari.ts';
+import { donemYazimi, ilkDonemBaslangici, type LogoDonemi } from './logodan-alma-kurallari.ts';
+import { donemBaslangiclari } from './otomatik-alma/sorgular.ts';
 import {
   BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
@@ -483,11 +484,15 @@ export interface LogoyaGuncellemeGidecekSiparis extends LogoyaGidecekSiparis {
 export type SatirBaglari = { satirId: number; logoSatirRef: string }[];
 // 4429: yer, Logo kaydının firma ve dönemidir (satın alma bağ damgası); okunamadıysa yok.
 export type SiparisLogoSonucu = { kayitNo: string; satirlar: SatirBaglari; yer?: LogoDonemi } | { hata: string };
-export interface LogoyaIptalGidecekSiparis { id: number; no: string; logoKayitNo: string }
+// 4431 D1: bağın damgası (dönemi bilinmiyorsa bağ anı); kayıt numarasıyla giden istek yalnız bu dönemin bağında gider.
+export interface LogoBagDamgasi { logoFirma: number | null; logoDonem: number | null; logoZamani: Date | null }
+export interface LogoyaIptalGidecekSiparis extends LogoBagDamgasi { id: number; no: string; logoKayitNo: string }
 export interface LogoyaKapatmaGidecekSiparis extends LogoyaIptalGidecekSiparis { satirRefleri: readonly string[] }
 export interface LogoyaBekletmeGidecekSiparis extends LogoyaGuncellemeGidecekSiparis { istek: 'beklet' | 'serbest' }
 export type Tamam = { tamam: true } | { hata: string };
-export interface LogoyaGidecekKarsilama extends GonderilecekKarsilama { firmaId: number }
+export interface LogoyaGidecekKarsilama extends GonderilecekKarsilama, LogoBagDamgasi {
+  firmaId: number; talepLogoFirma: number | null; talepLogoDonem: number | null; talepLogoZamani: Date | null;
+}
 
 export interface SatinAlmaKaynagi {
   gidecekler(db: Db, sinir: number): Promise<LogoyaGidecekSiparis[]>;
@@ -921,15 +926,37 @@ async function bekletmeTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi
   return turla(adim, (sonuc) => ({ tur: 'bekletme', no: sip.id, sonuc }));
 }
 
+// 4431 D1: kayıt numarasıyla yazan istekten (kapatma, iptal, grup iptal, karşılama) hemen önce yardımcının dönemi okunur; bağ başka
+// dönemdeyse istek atılmaz (logodan-alma-kurallari donemYazimi). Bekleyen sonuç kendiliğinden yinelenir; devredilmemiş kayıt "Durdu" olur
+// ("Yeniden gönder" ile döner). Dönem başlangıçları veritabanı adımında okunur.
+export const DONEM_ILETILERI = {
+  okunamadi: 'Logo dönemi okunamadı; kayıt numarasıyla yazma sonraki tura bırakıldı.',
+  'baska-donem': 'Logo dönemi değişti: kaydın Logo bağı önceki dönemde; devir bağlanana kadar gönderilmez.',
+  devredilmedi: 'Logo\'da kayıt bu dönemde yok (devredilmedi); yazma gönderilmeyecek.',
+} as const;
+type DonemKapisi = () => Promise<{ sonuc: 'ulasilamadi' | 'reddedildi'; hata: string } | null>;
+async function donemKapisi(db: Db, o: TurOrtami, kopru: KopruIstemcisi, baglar: readonly { firma: number | null; donem: number | null; zaman: Date | null }[]): Promise<DonemKapisi> {
+  const baslangiclar = await donemBaslangiclari(db);
+  return async () => {
+    const yer = await logoYeriOku(kopru, 'siparis');
+    const d = donemYazimi(baglar, yer, yer === null ? null : ilkDonemBaslangici(baslangiclar, yer), o.saat());
+    return d === 'yazilir' ? null : { sonuc: d === 'devredilmedi' ? 'reddedildi' : 'ulasilamadi', hata: DONEM_ILETILERI[d] };
+  };
+}
+const damga = (x: LogoBagDamgasi) => ({ firma: x.logoFirma, donem: x.logoDonem, zaman: x.logoZamani });
+
 async function kapatmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): Promise<KopruAdimi | null> {
   const sira = await sirasiGelen(db, o, 'siparis-kapatma', await o.kaynak.kapatmaGidecekler(db, KUYRUK_SINIRI));
   if (sira === null) return null;
   const { is: sip, g } = sira;
+  const donem = await donemKapisi(db, o, kopru, [damga(sip)]);
   const adim = tekAdim<Tamam>(o, g, {
     belge: 'siparis-kapatma', id: sip.id,
     calis: async () => {
       const r = kapatmaGovdesi(sip.satirRefleri);
       if ('hata' in r) return { sonuc: 'reddedildi', hata: r.hata };
+      const engel = await donem();
+      if (engel !== null) return engel;
       const c = await kopru.siparisKapat(sip.no.trim(), r.govde);
       return c.tur === 'basarili' ? { tamam: true, kayitNo: sip.logoKayitNo, deger: { tamam: true } } : { sonuc: c.tur, hata: `Kapatma: ${c.ileti}` };
     },
@@ -949,11 +976,14 @@ async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi, b
   const sira = await sirasiGelen(db, o, belge, await gidecekler(db, KUYRUK_SINIRI));
   if (sira === null) return null;
   const { is: sip, g } = sira;
+  const donem = await donemKapisi(db, o, kopru, [damga(sip)]);
   const adim = tekAdim<Tamam>(o, g, {
     belge, id: sip.id,
     calis: async () => {
       const ref = Number(sip.logoKayitNo);
       if (!Number.isSafeInteger(ref) || ref <= 0) return { sonuc: 'reddedildi', hata: 'Siparişin Logo kayıt numarası geçersiz.' };
+      const engel = await donem();
+      if (engel !== null) return engel;
       const k = await kopru.karsilamaKaldir(ref);
       if (k.tur !== 'basarili') return { sonuc: k.tur, hata: `Karşılama geri alma: ${k.ileti}` };
       const c = await kopru.siparisIptal(sip.no.trim());
@@ -973,6 +1003,7 @@ async function karsilamaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcis
   const { is: k, g } = sira;
   const cariKodu = (await firmaOzeti(db, k.firmaId))?.logoCariKodu ?? null;
   const logodaki = await logoKoduyla(db, k);
+  const donem = await donemKapisi(db, o, kopru, [damga(k), { firma: k.talepLogoFirma, donem: k.talepLogoDonem, zaman: k.talepLogoZamani }]);
   const adim = tekAdim<{ karsilamaRef: string }>(o, g, {
     belge: 'karsilama', id: k.id,
     calis: async () => {
@@ -980,6 +1011,8 @@ async function karsilamaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcis
       if ('hata' in r) return { sonuc: 'reddedildi', hata: r.hata };
       const siparisRef = Number(k.siparisKayitNo);
       if (!Number.isSafeInteger(siparisRef) || siparisRef <= 0) return { sonuc: 'reddedildi', hata: 'Siparişin Logo kayıt numarası geçersiz.' };
+      const engel = await donem();
+      if (engel !== null) return engel;
       const liste = await kopru.karsilamaOku(siparisRef);
       if (liste.tur !== 'basarili') return { sonuc: liste.tur, hata: `Karşılama okuması: ${liste.ileti}` };
       const var_ = karsilamaKaydiBul(liste.govde, Number(k.siparisSatirRef));

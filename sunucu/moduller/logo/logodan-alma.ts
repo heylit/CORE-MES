@@ -9,7 +9,7 @@ import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul, projeyeSiparisEkle, siparisinProjeleri } from '../projeler/disari.ts';
 import { LOGODAN_ALINMIS, logoBaglamaSirasi, logodanSiparisAc, logoSiraBelgeleri, musteriNoluSiparisler } from '../siparisler/disari.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
-import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, devirAdayi, type DevirKalemi, type LogoDonemi, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
+import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, BILINMEYEN_ZAMAN, devirAdayi, type DevirKalemi, type LogoDonemi, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
 import { donemBaslangici } from './otomatik-alma/sorgular.ts';
 import type { SatisSiparisiIcerigi } from './satis-siparisi-sozlesmesi.ts';
 import type { TxAcan } from './servis.ts';
@@ -57,7 +57,6 @@ async function fiseBaglilar(db: Db, gidenTuru: string, imlecTuru: LogoOtomatikAl
 
 // 4429: satın alma bağları (sipariş, grup, talep) kendi tablosunda damgalıdır; aynı süzme. Zamanı bilinmeyen dönemsiz bağ bu döneme sayılır
 // (bağlı görünür, ikinci kayıt açılmaz).
-const BILINMEYEN_ZAMAN = new Date(8.64e15);
 export async function donemdekiBaglar<T extends { firma: number | null; donem: number | null; zaman: Date | null }>(
   db: Db, imlecTuru: LogoOtomatikAlmaTuru, baglar: readonly T[], yer: LogoDonemi | null,
 ): Promise<T[]> {
