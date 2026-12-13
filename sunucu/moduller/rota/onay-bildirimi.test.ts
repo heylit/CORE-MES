@@ -160,8 +160,19 @@ describe('rota (gerçek PostgreSQL): revizyon onay bildirimi (4445)', () => {
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi));
   });
 
-  test('T10: dört göz kapalıyken kendi revizyonunu gönderip onaylayan kendine sonuç almaz', async () => {
+  test('T8: aynı revizyon iki kez geri gönderilirse okunmamış ilk sonuç ikinciyi yutmaz; gönderene iki ayrı satır', async () => {
+    const r = await gonder(c.yazan);
+    const g1 = await komut(c.onayci1, r.id, 'geri-gonder', r.surum, { neden: NEDEN });
+    const s2 = await komut(c.yazan, r.id, 'onaya-gonder', g1);
+    await komut(c.onayci1, r.id, 'geri-gonder', s2, { neden: NEDEN });
+    assert.deepEqual((await bildirimler(GERI, r.id)).map((b) => b.kisiId), [k.yazan, k.yazan]);
+  });
+
+  test('T6, T10: onaylayabilen gönderen görev almaz; dört göz kapalıyken kendi revizyonunu onaylayan kendine sonuç almaz', async () => {
     const r = await gonder(c.yonetici);
+    const gorev = await bildirimler(BEKLIYOR, r.id);
+    assert.ok(gorev.some((b) => b.kisiId === k.onayci1), 'öteki onaylayanlar alır');
+    assert.equal(gorev.some((b) => b.kisiId === yoneticiId), false, 'rota.onayla taşıyan gönderen kendi revizyonu için görev almaz');
     await komut(c.yonetici, r.id, 'onayla', r.surum, { yururlugeAl: false });
     assert.equal((await bildirimler(ONAYLANDI, r.id)).length, 0);
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi));
