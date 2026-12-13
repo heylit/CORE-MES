@@ -19,7 +19,7 @@ const ACILIS: AcilisCevabi = {
   },
 };
 const vekalet = (ek: Partial<Vekalet>): Vekalet => ({
-  id: 1, veren: { id: 7, ad: 'Deneme Onaycı' }, vekil: { id: 8, ad: 'Deneme Vekil' }, baslangic: '2026-12-14', bitis: '2026-12-20', aciklama: 'Yıllık izin',
+  id: 1, veren: { id: 7, ad: 'Deneme Onaycı' }, vekil: { id: 8, ad: 'Deneme Vekil' }, islem: 'satin-alma.onayla', baslangic: '2026-12-14', bitis: '2026-12-20', aciklama: 'Yıllık izin',
   durum: 'planli', tanimlayanAdi: 'Deneme Onaycı', olusturma: '2026-12-12T10:00:00.000Z', iptal: null, surum: 1, iptalEdebilir: true, ...ek,
 });
 
@@ -53,7 +53,7 @@ function ac(adres: string, vekaletler: VekaletlerCevabi, gonderilen: { yol: stri
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 const SECENEKLER: VekaletSecenekleriCevabi = {
-  verenler: [{ id: 7, ad: 'Deneme Onaycı' }, { id: 9, ad: 'Deneme Müdür' }],
+  verenler: [{ id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] }, { id: 9, ad: 'Deneme Müdür', islemler: ['satin-alma.onayla'] }],
   vekiller: [{ id: 7, ad: 'Deneme Onaycı' }, { id: 8, ad: 'Deneme Vekil' }, { id: 9, ad: 'Deneme Müdür' }],
 };
 const BOS: VekaletlerCevabi = { vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 7 };
@@ -96,7 +96,7 @@ describe('4421: Vekaletler sekmesi', () => {
     expect((gonder as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(gonder);
     await waitFor(() => expect(gonderilen.map((g) => g.yol)).toEqual(['/kisiler/vekaletler/ekle']));
-    expect(gonderilen[0]!.govde).toMatchObject({ verenKisiId: 7, vekilKisiId: 8, aciklama: '' });
+    expect(gonderilen[0]!.govde).toMatchObject({ verenKisiId: 7, vekilKisiId: 8, aciklama: '', islemler: ['satin-alma.onayla'] });
   });
 
   it('Yeni vekalet: satın alma yöneticisi (herkes adına) vereni seçer', async () => {
