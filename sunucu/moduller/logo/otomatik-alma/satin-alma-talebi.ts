@@ -4,13 +4,15 @@ import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.t
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari, kullaniciYukle } from '../../kisiler/disari.ts';
-import { logodanTalepAc, logoKaydinaBagliTalepler, talepNumarasiCoredaMi } from '../../satin-alma/disari.ts';
+import { logodanTalepAc, logoKaydinaBagliTalepler, talepLogoDevriniBagla, talepNumarasiCoredaMi } from '../../satin-alma/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
-import { baglamlar } from '../logodan-talep-alma.ts';
+import { donemdekiBaglar } from '../logodan-alma.ts';
+import { baglamlar, talepDevirAdaylari, talepDevirSatirlari } from '../logodan-talep-alma.ts';
 import { logodanTalepDegerlendir, SATIN_ALMA_TALEBI_ILETILERI, talepBekler } from '../logodan-talep-alma-kurallari.ts';
 import { talepBasliklariniAyikla } from '../talep-fisi.ts';
+import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
@@ -59,21 +61,29 @@ const icerigi = (a: AynaKaydi): LogoBelgeIcerigi => {
   return i as LogoBelgeIcerigi;
 };
 
-async function degerlendirme(db: Db, icerik: LogoBelgeIcerigi) {
-  const [b] = await baglamlar(db, [icerik]);
-  return logodanTalepDegerlendir(icerik, b!);
+const yeri = (a: AynaKaydi) => ({ firma: a.firma, donem: a.donem });
+async function degerlendirme(db: Db, a: AynaKaydi, icerik: LogoBelgeIcerigi) {
+  const [b] = await baglamlar(db, [icerik], yeri(a), a.ilkGorulme);
+  return { ...logodanTalepDegerlendir(icerik, b!), devir: b!.devir ?? null, kartlar: b!.kartlar };
 }
 
 // Değerlendirme: 4268 kuralının eksikleri; Logo'da iptal edilmiş fiş alınmaz. Kalem eksikleri ayna kalemlerine yazılır.
 async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const icerik = icerigi(a);
-  const d = await degerlendirme(db, icerik);
+  const d = await degerlendirme(db, a, icerik);
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi(d.kayit.satirlar[i]?.durum) })) });
   if (d.kayit.durum === 'iptal') return { alinir: false, durum: 'salt', nedenler: d.kayit.eksikler };
+  // 4431 D2: devir bağı (talepte tedarikçi yok); bağlanırsa talep açılmaz, ayna "bagli".
+  const bag = await devirBagla(db, 'satin-alma-talebi', {
+    logoKayitNo: a.logoKayitNo, no: icerik.no, ilkGorulme: a.ilkGorulme, satirlar: talepDevirSatirlari(icerik, d.kartlar),
+  }, yeri(a), await talepDevirAdaylari(db), (g, esle) => talepLogoDevriniBagla(db, g, esle));
+  if (bag?.tur === 'bagli') return { alinir: false, durum: 'bagli', bag: { coreId: bag.coreId, coreNo: bag.coreNo } };
+  if (bag?.tur === 'cakisti') return { alinir: false, durum: 'bekliyor', nedenler: [DEVIR_BAGI_ILETILERI.cakisti(bag.coreNo)] };
   const beklet = talepBekler({
     numaraCoreda: await talepNumarasiCoredaMi(db, [icerik.no ?? '']),
     bilinmeyenGonderimVar: (await s.sonucuBilinmeyenGidenler(db, 'talep')).length > 0,
   });
+  if (d.devir !== null) beklet.push(SATIN_ALMA_TALEBI_ILETILERI.devir(d.devir));
   if (beklet.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: beklet };
   return d.kalemler !== null ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: d.kayit.eksikler };
 }
@@ -83,12 +93,12 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
   const kullanici = await kullaniciYukle(db, kisiId);
   if (kullanici === null || !islemVarMi(kullanici, 'satin-alma.yaz')) throw new LogoOkumaHatasi(SATIN_ALMA_TALEBI_ILETILERI.yetkisiz);
   const icerik = icerigi(a);
-  const d = await degerlendirme(db, icerik);
+  const d = await degerlendirme(db, a, icerik);
   if (d.kalemler === null) throw new LogoOkumaHatasi(SATIN_ALMA_TALEBI_ILETILERI.icerikYok);
   const ad = (await kisiAdlari(db, [kisiId])).get(kisiId) ?? `#${String(kisiId)}`;
   const r = await logodanTalepAc(db, kullanici, {
     logoKayitNo: icerik.logoKayitNo, logoNo: d.kayit.no, logoTarihi: icerik.tarih, projeId: d.projeId, kalemler: d.kalemler,
-    kaynak: `${OTOMATIK_ALMA_KAYNAGI} (${ad})`,
+    kaynak: `${OTOMATIK_ALMA_KAYNAGI} (${ad})`, yer: yeri(a),
   }, () => undefined);
   await denetimYaz(db, {
     kisiId, yontem: 'POST', yol: OTOMATIK_ALMA_DENETIM_YOLU, modul: 'logo', yetki: 'satin-alma.yaz',
@@ -102,9 +112,10 @@ export const SATIN_ALMA_TALEBI_TURU: OtomatikAlmaTurKaydi = {
   tur: 'satin-alma-talebi',
   yeniOku: listeOku,
   icerikOku,
-  // Dönem eşleşmesi 4429'da (bağ firma/dönem damgası); şimdilik kayıt no.
+  // 4429: bağ yalnız aynı firma ve dönemde sayılır (yeni dönemde aynı kayıt numarası başka fiştir).
   coreBagi: async (db, b) => {
-    const t = (await logoKaydinaBagliTalepler(db, [b.logoKayitNo])).get(b.logoKayitNo);
+    const [t] = await donemdekiBaglar(db, 'satin-alma-talebi', (await logoKaydinaBagliTalepler(db, [b.logoKayitNo])).get(b.logoKayitNo) ?? [],
+      { firma: b.firma, donem: b.donem });
     return t === undefined ? null : { coreId: t.sayiId, coreNo: t.no };
   },
   degerlendir,

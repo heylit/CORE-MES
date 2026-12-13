@@ -237,9 +237,11 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     await ortam!.sahip.sorgu('UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = NULL, logo_hata = NULL, logo_gonderim_zamani = NULL WHERE id = $1', [g.id]);
     assert.equal((await uyeGrubu()).grup?.logo, null);
     await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
-    await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
-    const grup = (await ortam!.sahip.tek<{ k: string; d: string }>('SELECT logo_kayit_no AS k, logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
-    assert.deepEqual([grup.k, grup.d], ['ORN-L1', 'gonderildi']);
+    // 4429 DS-3: tekrar gelen sonuç boş firma/dönem damgasını doldurur.
+    await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar, yer: { firma: 1, donem: 4 } }));
+    const grup = (await ortam!.sahip.tek<{ k: string; d: string; f: number; p: number }>(
+      'SELECT logo_kayit_no AS k, logo_gonderim_durumu AS d, logo_firma AS f, logo_donem AS p FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
+    assert.deepEqual([grup.k, grup.d, grup.f, grup.p], ['ORN-L1', 'gonderildi', 1, 4]);
     assert.deepEqual((await uyeGrubu()).grup?.logo, { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null });
     const refler = await ortam!.sahip.sorgu<{ r: string }>('SELECT logo_satir_ref AS r FROM satin_alma_siparis_satiri WHERE id = ANY($1::int[]) ORDER BY id', [satirlar.map((s) => s.satirId)]);
     assert.deepEqual(refler.map((r) => r.r), satirlar.map((s) => s.logoSatirRef));
@@ -597,6 +599,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     const kuyruk = await vt().tx((db) => logoyaGidecekKarsilamalar(db, 10000));
     assert.equal(kuyrukOnce.some((q) => satirlar.includes(q.siparisSatirId)), false);
     assert.equal(kuyruk.find((q) => q.siparisSatirId === satirlar[0])?.siparisKayitNo, kayitNo, 'grup satırının karşılaması grubun fişiyle');
+    assert.ok(kuyruk.find((q) => q.siparisSatirId === satirlar[0])?.logoZamani instanceof Date, '4431 D1: grup satırında bağ damgası grubun');
     // Test bakışı: x'in faturası grupken y'nin satırına da eşlenir; ayırma tamamlanınca y'deki eşleme kaldırılmış yazılır, istek sırasında kalır.
     const ySatiri = ((await bagSurek([y.id]))[0] as { id: number }).id;
     const belge = await belgeAc(x, '200');
@@ -616,7 +619,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.match(ikinci.body, /ayrılması sürüyor/);
     // Risk R1: ayrılırken teslim yazılmaz.
     await assert.rejects(vt().tx((db) => servis.teslimIsle(db, depocu(), { siparisSatirId: satirlar[0]!, miktar: '1', malKabulSatirId: 4217201 })), /ayrılıyor \(Logo fişi iptal ediliyor\)/);
-    assert.ok((await vt().tx((db) => logoyaIptalGidecekSiparisGruplari(db, 10000))).some((q) => q.id === sayi && q.no === g.no && q.logoKayitNo === kayitNo));
+    assert.ok((await vt().tx((db) => logoyaIptalGidecekSiparisGruplari(db, 10000))).some((q) => q.id === sayi && q.no === g.no && q.logoKayitNo === kayitNo && q.logoZamani instanceof Date));
     // Bağlantı hatası kesin değildir: istek kuyrukta kalır.
     await vt().tx((db) => siparisGrubuLogoIptalSonucu(db, sayi, { hata: 'ORN ulaşılamadı' }, false));
     assert.equal((await grupDurumu(g.id))!.iptal, 'bekliyor');

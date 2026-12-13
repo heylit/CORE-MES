@@ -27,7 +27,8 @@ import { tedarikciOnayDurumlari } from '../kalite-merkezi/disari.ts';
 import { ILETILER, karneTeslimOlayi, onayliTalepGelisi, talepEdenGorunumu } from './kurallar.ts';
 import { kablola } from '../../kablolama.ts';
 import { UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
-import { coreSiparisiMi, emirTedarikDurumlari, onayliTalepGelisleri, takvimKayitlari, terminDinle } from './disari.ts';
+import type { LogoBagliAcikKayit, LogoDevirBagi, LogoDevirEslemesi } from './disari.ts';
+import { coreSiparisiMi, emirTedarikDurumlari, logoBagliAcikSiparisler, logoBagliAcikTalepler, LOGO_DEVIR_BOSALAN, siparisLogoDevriniBagla, talepLogoDevriniBagla, onayliTalepGelisleri, takvimKayitlari, terminDinle } from './disari.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { acikTalepMiktarlari, siparisOdemeKosullari, terminKalemleriOku } from './sorgular.ts';
 import * as sorgu from './sorgular.ts';
@@ -3433,6 +3434,31 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await assert.rejects(logoSonucu(ib, { kayitNo: '4711', satirlar: [] }), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
   });
 
+  const damga = async (id: number) => vt().tx((db) => db.tek<{ f: number | null; d: number | null; k: string | null }>(
+    'SELECT logo_firma AS f, logo_donem AS d, logo_kayit_no AS k FROM satin_alma_siparis WHERE id = $1', [id]));
+
+  test('4429 DS-1/DS-2: Logo kayıt numarası firma ve dönemle tekildir; damgasız eski bağlar kendi aralarında eskisi gibi tekildir; dolu damga değişmez', async () => {
+    const x = await bolunmusSiparis();
+    const y = await bolunmusSiparis();
+    const [ia, ib, ic, id] = [await siparisNo(x.s.id, x.a), await siparisNo(x.s.id, x.b), await siparisNo(y.s.id, y.a), await siparisNo(y.s.id, y.b)];
+    // DS-1: dönem 1'in 4729'u yeni dönemde (2) başka fiştir; ikisi de yazılır.
+    await logoSonucu(ia, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 1 } });
+    await logoSonucu(ib, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 2 } });
+    assert.deepEqual([await damga(ia), await damga(ib)], [{ f: 1, d: 1, k: '4729' }, { f: 1, d: 2, k: '4729' }]);
+    // Aynı dönemde aynı numara reddedilir (adıyla).
+    await assert.rejects(logoSonucu(ic, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 2 } }), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
+    // DS-2: damgasız (dönemi okunamamış) bağ damgalılarla çakışmaz; ikinci damgasız aynı numara reddedilir.
+    await logoSonucu(ic, { kayitNo: '4729', satirlar: [] });
+    assert.deepEqual(await damga(ic), { f: null, d: null, k: '4729' });
+    await assert.rejects(logoSonucu(id, { kayitNo: '4729', satirlar: [] }), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
+    // Tekrarlanan sonuç: boş damga sonradan gelen dönemle dolar, dolu damga değişmez.
+    await logoSonucu(ia, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 5 } });
+    assert.deepEqual(await damga(ia), { f: 1, d: 1, k: '4729' });
+    await logoSonucu(id, { kayitNo: '4730', satirlar: [] });
+    await logoSonucu(id, { kayitNo: '4730', satirlar: [], yer: { firma: 1, donem: 3 } });
+    assert.deepEqual(await damga(id), { f: 1, d: 3, k: '4730' });
+  });
+
   const guncellemeKuyrugu = async (idler: number[]) => (await vt().tx((db) => logoyaGuncellemeGidecekSiparisler(db, 10000))).filter((x) => idler.includes(x.id));
   const guncellemeSonucu = (id: number, sonuc: Parameters<typeof siparisLogoGuncellemeSonucu>[2]) => vt().tx((db) => siparisLogoGuncellemeSonucu(db, id, sonuc));
 
@@ -3529,7 +3555,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const kapali = tamam<Talep>(await kapat(t, a));
     assert.deepEqual([siparisi(kapali, a).logo?.kapatmaDurumu, siparisi(kapali, a).teslimDurumu, kapali.durum], ['bekliyor', 'tamam', 'teslim_alindi']);
     assert.ok(kapali.hareketler.some((h) => h.metin.includes('kalanı kapatıldı: Kalan gelmeyecek')));
-    assert.deepEqual(await kapatmaKuyrugu([ia, ib]), [{ id: ia, no: siparisi(s, a).no, logoKayitNo: '9300', satirRefleri: ['9301'] }]);
+    const [kq] = await kapatmaKuyrugu([ia, ib]);
+    assert.ok(kq?.logoZamani instanceof Date, '4431 D1: bağ zamanı gelir');
+    assert.deepEqual({ ...kq, logoZamani: null }, { id: ia, no: siparisi(s, a).no, logoKayitNo: '9300', satirRefleri: ['9301'], logoFirma: null, logoDonem: null, logoZamani: null });
     await assert.rejects(teslimEt(satirA, '1', 920603), (h: { kod?: string; mesaj?: string }) => /kalanı kapatıldı/.test(h.mesaj ?? ''));
     assert.equal((await vt().tx((db) => siparisSatirlari(db))).some((x) => x.id === satirA), false);
     assert.equal((await kapat(kapali, a)).statusCode, 422);
@@ -3775,8 +3803,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // İptalden önce alınmış düzenlemenin sonucu yok sayılır.
     await guncellemeSonucu(ia, { satirlar: [] });
     assert.equal(siparisi(await acilistaki(s.id), a).logo?.guncellemeDurumu, null);
-    const iptaller = async () => (await vt().tx((db) => logoyaIptalGidecekSiparisler(db, 10000))).filter((x) => [ia, ib].includes(x.id));
-    assert.deepEqual(await iptaller(), [{ id: ia, no: siparisi(ip, a).no, logoKayitNo: '6001' }]);
+    const iptaller = async () => (await vt().tx((db) => logoyaIptalGidecekSiparisler(db, 10000))).filter((x) => [ia, ib].includes(x.id))
+      .map((x) => { assert.ok(x.logoZamani instanceof Date, '4431 D1: bağ zamanı gelir'); return { ...x, logoZamani: null }; });
+    assert.deepEqual(await iptaller(), [{ id: ia, no: siparisi(ip, a).no, logoKayitNo: '6001', logoFirma: null, logoDonem: null, logoZamani: null }]);
     assert.deepEqual(await logoKuyrugu([ia, ib]), []);
     const geri = await iptalGeriAl(c.sa, ip);
     assert.equal(geri.statusCode, 422);
@@ -3825,15 +3854,118 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await talepKuyrugu([await talepNo(diger.s.id)]).then((x) => x.map((y) => y.durum)), ['bekliyor']);
   });
 
+  test('4430 DV-2/DV-5 açık sınırı: Logo bağlı açık sipariş ve talep listelenir; tam teslim, kalanı kapatılan, iptali istenen, tamamı siparişe geçen ve iptal edilen talep açık sayılmaz', async () => {
+    const { s, a, b } = await bolunmusSiparis();
+    const [ia, ib] = [await siparisNo(s.id, a), await siparisNo(s.id, b)];
+    const [noA, noB] = [siparisi(s, a).no, siparisi(s, b).no];
+    await logoSonucu(ia, { kayitNo: 'L-4430-A', satirlar: [], yer: { firma: 1, donem: 1 } });
+    await logoSonucu(ib, { kayitNo: 'L-4430-B', satirlar: [] });
+    const acik = async () => (await vt().tx((db) => logoBagliAcikSiparisler(db, null))).filter((x) => x.no === noA || x.no === noB);
+    const once = await acik();
+    assert.deepEqual(once.map((x) => [x.no, x.logoNo, x.firma, x.donem, x.satirlar.length]), [[noA, null, 1, 1, 1], [noB, null, null, null, 1]]);
+    assert.ok(once.every((x) => x.zaman !== null && x.satirlar.every((r) => r.malzemeNo !== null && Number(r.kalan) === Number(r.miktar))), JSON.stringify(once));
+    // İptali istenmiş (Logo iptali bekliyor) sipariş açık değildir.
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_iptal_durumu = 'bekliyor' WHERE id = $1", [ib]));
+    assert.deepEqual((await acik()).map((x) => x.no), [noA]);
+    await vt().tx((db) => db.sorgu('UPDATE satin_alma_siparis SET logo_iptal_durumu = NULL WHERE id = $1', [ib]));
+    // Tam teslim alınan sipariş açık değildir.
+    const satirA = siparisi(s, a).satirlar[0]!;
+    await teslimEt(satirA.id, String(Number(once[0]!.satirlar[0]!.miktar)), 443001);
+    // Kalanı kapatılan (Logo kapatma istendi) sipariş açık değildir.
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_kapatma_durumu = 'bekliyor' WHERE id = $1", [ib]));
+    assert.deepEqual(await acik(), []);
+    // Talep: tamamı siparişe geçmişse açık değil; bir kalemin sipariş satırı yoksa (kısmen) yalnız o kalemle açıktır.
+    await talepSonucu(await talepNo(s.id), { kayitNo: 'T-4430', satirlar: [] });
+    const talepAcik = async () => (await vt().tx((db) => logoBagliAcikTalepler(db))).filter((x) => x.no === s.no);
+    assert.deepEqual(await talepAcik(), []);
+    const silinen = (await ortam!.sahip.tek<{ m: string }>(
+      `DELETE FROM satin_alma_siparis_satiri x USING satin_alma_talep_kalemi k WHERE x.talep_id = $1 AND x.id <> $2 AND k.talep_id = x.talep_id AND k.id = x.kalem_id
+       RETURNING k.miktar::text AS m`, [s.id, satirA.id]))!;
+    const kismen = await talepAcik();
+    assert.equal(kismen.length, 1);
+    assert.deepEqual(kismen[0]!.satirlar.map((r) => Number(r.miktar)), [Number(silinen.m)]);
+    // İptal edilmiş talep açık değildir.
+    await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'DV-5' WHERE id = $1", [s.id]);
+    assert.deepEqual(await talepAcik(), []);
+  });
+
+  test('4431 DB-S devir bağı: kilit eski numarada ve yeniden okuma; eşleme dışı Logo numaralı satır bağlamaz; numara, damga, satır no ve hareket yazılır; tekil ihlal fırlar', async () => {
+    const { s, a, b } = await bolunmusSiparis();
+    const [ia, ib] = [await siparisNo(s.id, a), await siparisNo(s.id, b)];
+    const [satirA, satirB] = [siparisi(s, a).satirlar[0]!.id, siparisi(s, b).satirlar[0]!.id];
+    await logoSonucu(ia, { kayitNo: 'L-4431-A', satirlar: [{ satirId: satirA, logoSatirRef: '91' }], yer: { firma: 1, donem: 1 } });
+    await logoSonucu(ib, { kayitNo: 'L-4431-B', satirlar: [{ satirId: satirB, logoSatirRef: '92' }], yer: { firma: 1, donem: 2 } });
+    const firma = (await vt().tx((db) => db.tek<{ f: number }>('SELECT q.firma_id AS f FROM satin_alma_teklif q WHERE q.talep_id = $1 AND q.id = $2', [s.id, a])))!.f;
+    const g = { coreId: ia, eskiKayitNo: 'L-4431-A', yeniKayitNo: 'L-4431-A2', yer: { firma: 1, donem: 2 }, metin: 'Logo devri: kayıt L-4431-A dönem 1 -> kayıt L-4431-A2 dönem 2', kisiId: null };
+    const durum = () => vt().tx((db) => db.tek<{ k: string; f: number; d: number; r: string }>(
+      `SELECT p.logo_kayit_no AS k, p.logo_firma AS f, p.logo_donem AS d, s.logo_satir_ref AS r FROM satin_alma_siparis p
+         JOIN satin_alma_siparis_satiri s ON s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id WHERE p.id = $1`, [ia]));
+    const once = await durum();
+    let gorulen: LogoBagliAcikKayit | null = null;
+    const bagla = (x: LogoDevirBagi, esle: LogoDevirEslemesi) => vt().tx((db) => siparisLogoDevriniBagla(db, firma, x, esle));
+    assert.equal(await bagla({ ...g, eskiKayitNo: 'L-4431-X' }, () => [{ satirId: satirA, ref: '191' }]), null, 'bağ eski numarada değil: kilitlenmez');
+    assert.equal(await bagla(g, (taze) => { gorulen = taze; return null; }), null, 'yeniden okumada eşleme kurulmaz');
+    assert.deepEqual([gorulen!.coreId, gorulen!.kayitNo, gorulen!.satirlar.map((x) => [x.anahtar, x.ref])], [ia, 'L-4431-A', [[String(satirA), '91']]]);
+    assert.equal(await bagla(g, () => []), null, 'Logo numaralı satır eşlemede yok');
+    assert.equal(await vt().tx((db) => siparisLogoDevriniBagla(db, firma + 100000, g, () => [{ satirId: satirA, ref: '191' }])), null, 'başka tedarikçi: açık kayıt değil');
+    assert.deepEqual(await durum(), once, 'bağlanamayınca hiçbir alan değişmez');
+    await assert.rejects(bagla({ ...g, yeniKayitNo: 'L-4431-B' }, () => [{ satirId: satirA, ref: '191' }]), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
+    assert.deepEqual(await durum(), once);
+    assert.deepEqual(await bagla(g, () => [{ satirId: satirA, ref: '191' }]), { esleme: [{ satirId: satirA, ref: '191' }], bosalan: [] });
+    assert.deepEqual(await durum(), { k: 'L-4431-A2', f: 1, d: 2, r: '191' });
+    assert.ok((await acilistaki(s.id)).hareketler.some((h) => h.metin === g.metin), 'hareket');
+    assert.equal(await bagla(g, () => [{ satirId: satirA, ref: '191' }]), null, 'ikinci bağ: eski numara artık yok');
+    // DB-6: bekleyen kapatma yeni dönemin numarası, satır numarası ve damgasıyla gider (dilim 1 koruması geçer).
+    tamam<Talep>(await kapat(await acilistaki(s.id), a));
+    const [kq] = await kapatmaKuyrugu([ia]);
+    assert.deepEqual([kq?.logoKayitNo, kq?.satirRefleri, kq?.logoFirma, kq?.logoDonem], ['L-4431-A2', ['191'], 1, 2]);
+  });
+
+  test('4431 DB-T talep devir bağı: açık kalem yeni numarayı alır; siparişe geçmiş kalemin eski numarası boşalır, dönüşte ve harekette söylenir (Risk U3)', async () => {
+    const { s, a, k1, k2 } = await bolunmusSiparis();
+    const satirA = siparisi(s, a).satirlar[0]!.id;
+    const id = await talepNo(s.id);
+    const [n1, n2] = [await kalemNo(s.id, k1), await kalemNo(s.id, k2)];
+    await talepSonucu(id, { kayitNo: 'T-4431', satirlar: [{ satirId: n1, logoSatirRef: '81' }, { satirId: n2, logoSatirRef: '82' }], yer: { firma: 1, donem: 1 } });
+    // Bir kalemin sipariş satırı kalkar: o kalem açık (siparişe geçmemiş), öteki siparişte.
+    await ortam!.sahip.sorgu(`DELETE FROM satin_alma_siparis_satiri x WHERE x.talep_id = $1 AND x.id <> $2`, [s.id, satirA]);
+    const acik = (await vt().tx((db) => logoBagliAcikTalepler(db))).find((x) => x.coreId === id)!;
+    assert.equal(acik.satirlar.length, 1);
+    const acikKalem = Number(acik.satirlar[0]!.anahtar);
+    const kapali = acikKalem === n1 ? n2 : n1;
+    const g = { coreId: id, eskiKayitNo: 'T-4431', yeniKayitNo: 'T-4431-2', yer: { firma: 1, donem: 2 }, metin: 'Logo devri: deneme talep.', kisiId: null };
+    const r = await vt().tx((db) => talepLogoDevriniBagla(db, g, () => [{ satirId: acikKalem, ref: '181' }]));
+    assert.deepEqual(r, { esleme: [{ satirId: acikKalem, ref: '181' }], bosalan: [{ satirId: kapali, eskiRef: kapali === n1 ? '81' : '82' }] });
+    const kalemler = await vt().tx((db) => db.sorgu<{ n: number; r: string | null }>('SELECT sayi_id AS n, logo_satir_ref AS r FROM satin_alma_talep_kalemi WHERE talep_id = $1 ORDER BY sayi_id', [s.id]));
+    assert.deepEqual(kalemler.map((x) => [x.n, x.r]).sort(), [[acikKalem, '181'], [kapali, null]].sort());
+    assert.ok((await acilistaki(s.id)).hareketler.some((h) => h.metin === `${g.metin}${LOGO_DEVIR_BOSALAN(1)}`), 'hareket boşalan kalemi söyler');
+  });
+
+  test('4429 DS-3 talep fişi: Logo kayıt numarası firma ve dönemle tekildir; damga yazılır', async () => {
+    const x = await bolunmusSiparis();
+    const y = await bolunmusSiparis();
+    const z = await bolunmusSiparis();
+    const [tx, ty, tz] = [await talepNo(x.s.id), await talepNo(y.s.id), await talepNo(z.s.id)];
+    await talepSonucu(tx, { kayitNo: 'T-4429', satirlar: [], yer: { firma: 1, donem: 1 } });
+    await talepSonucu(ty, { kayitNo: 'T-4429', satirlar: [], yer: { firma: 1, donem: 2 } });
+    await assert.rejects(talepSonucu(tz, { kayitNo: 'T-4429', satirlar: [], yer: { firma: 1, donem: 2 } }), kisitla('satin_alma_talep_logo_kayit_no_tek'));
+    const damgalar = await vt().tx((db) => db.sorgu<{ f: number | null; d: number | null }>(
+      'SELECT logo_firma AS f, logo_donem AS d FROM satin_alma_talep WHERE sayi_id = ANY($1::int[]) ORDER BY sayi_id', [[tx, ty, tz]]));
+    assert.deepEqual(damgalar, [{ f: 1, d: 1 }, { f: 1, d: 2 }, { f: null, d: null }]);
+  });
+
   test('#205 S3 b karşılama: talep fişi ve sipariş Logo\'da satır numarası alınca sipariş satırı karşılama kuyruğuna girer; hata kalır, başarı çıkarır; iptal edilen sipariş ve gitmemiş fiş karşılanmaz', async () => {
     const { s, k1, k2, a, b } = await bolunmusSiparis();
     const id = await talepNo(s.id);
     const [satirA, satirB] = [siparisi(s, a).satirlar[0]!.id, siparisi(s, b).satirlar[0]!.id];
-    await logoSonucu(await siparisNo(s.id, a), { kayitNo: '7001', satirlar: [{ satirId: satirA, logoSatirRef: '71' }] });
+    await logoSonucu(await siparisNo(s.id, a), { kayitNo: '7001', satirlar: [{ satirId: satirA, logoSatirRef: '71' }], yer: { firma: 1, donem: 2 } });
     assert.deepEqual(await karsilamalar([satirA, satirB]), []);
-    await talepSonucu(id, { kayitNo: 'T-7', satirlar: [{ satirId: await kalemNo(s.id, k1), logoSatirRef: '81' }, { satirId: await kalemNo(s.id, k2), logoSatirRef: '82' }] });
-    assert.deepEqual(await karsilamalar([satirA, satirB]), [
-      { siparisSatirId: satirA, siparisKayitNo: '7001', talepSatirRef: '82', siparisSatirRef: '71', miktar: '4', stokKodu: 'HM-SAT-00004', birim: 'adet', firmaId: firmaA },
+    await talepSonucu(id, { kayitNo: 'T-7', satirlar: [{ satirId: await kalemNo(s.id, k1), logoSatirRef: '81' }, { satirId: await kalemNo(s.id, k2), logoSatirRef: '82' }], yer: { firma: 1, donem: 1 } });
+    const kq = await karsilamalar([satirA, satirB]);
+    assert.ok(kq.every((x) => x.logoZamani instanceof Date && x.talepLogoZamani instanceof Date), '4431 D1: iki bağın zamanı gelir');
+    assert.deepEqual(kq.map((x) => ({ ...x, logoZamani: null, talepLogoZamani: null })), [
+      { siparisSatirId: satirA, siparisKayitNo: '7001', talepSatirRef: '82', siparisSatirRef: '71', miktar: '4', stokKodu: 'HM-SAT-00004', birim: 'adet', firmaId: firmaA,
+        logoFirma: 1, logoDonem: 2, logoZamani: null, talepLogoFirma: 1, talepLogoDonem: 1, talepLogoZamani: null },
     ]);
     await karsilamaSonucu(satirA, { hata: 'Kilitli' });
     assert.equal((await karsilamalar([satirA])).length, 1);

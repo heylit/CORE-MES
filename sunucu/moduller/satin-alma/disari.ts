@@ -118,12 +118,21 @@ export { belgeGenelGiderOranlari } from './servis.ts';
 export { idariTalepSatinAlmalari, idariTaleptenTalepAc } from './servis.ts';
 // 4268: Logo'dan talep alma (logo modülü çağırır).
 export { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from './servis.ts';
+export type { LogoTalepBagi } from './servis.ts';
 export type { LogodanTalep } from './servis.ts';
 // 4419 S1: Logo'dan otomatik alma (logo modülü tür kaydı) satın alma siparişini bu işlevle açar; bağlı ve CORE numaralı fişi bu okumalarla ayırır.
 export { LOGODAN_SIPARIS_ILETILERI, logodanSiparisAc } from './servis.ts';
 export type { LogodanSiparis } from './servis.ts';
-export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<Map<string, { coreId: number; coreNo: string }>> =>
+export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<sorgu.LogoBagi[]> =>
   sorgu.logoKaydinaBagliSiparisler(db, logoKayitNolari.map(String));
+// 4430: Logo dönem devrinde çift sayım kalkanı için Logo'ya bağlı açık sipariş ve talepler.
+export type { LogoBagliAcikKayit } from './sorgular.ts';
+export const logoBagliAcikSiparisler = (db: Db, firmaId: number | null): Promise<sorgu.LogoBagliAcikKayit[]> => sorgu.logoBagliAcikSiparisler(db, firmaId);
+export const logoBagliAcikTalepler = (db: Db): Promise<sorgu.LogoBagliAcikKayit[]> => sorgu.logoBagliAcikTalepler(db);
+// 4431 D2: devir fişi eski CORE kaydına bağlanır (numara, damga, satır numaraları, hareket).
+export { siparisLogoDevriniBagla, talepLogoDevriniBagla } from './servis.ts';
+export type { LogoDevirBagi, LogoDevirEslemesi, LogoDevirSonucu } from './servis.ts';
+export { LOGO_DEVIR_BOSALAN } from './servis.ts';
 export const siparisNumarasiCoredaMi = (db: Db, nolar: readonly string[]): Promise<boolean> =>
   sorgu.siparisNumarasiCoredaMi(db, [...new Set(nolar.map((n) => n.trim().toUpperCase()).filter((n) => n !== ''))]);
 export const siparisVeGrupFirmalari = (db: Db, siparisIdleri: readonly number[], grupSayiIdleri: readonly number[]): Promise<number[]> =>

@@ -168,6 +168,8 @@ export const SATIN_ALMA_SIPARISI_ILETILERI = {
   terminYok: (kod: string) => `${kod}: Logo'da teslim tarihi yok; Logo'da satırın teslim tarihini girin.`,
   terminOnce: (kod: string, termin: string) => `${kod}: Logo teslim tarihi ${termin.split('-').reverse().join('.')} sipariş tarihinden önce.`,
   kalemEksigi: (d: SatinAlmaSatirDurumu | undefined): string | null => (d === undefined ? null : KALEM_EKSIGI[d]),
+  // 4430 (Risk 4430-1): ne yapılacağını söyler; satın alma siparişinin elle Logo'dan alınması yoktur.
+  devir: (no: string) => `Önceki Logo döneminden devredilmiş olabilir: CORE'da açık sipariş ${no} aynı. Devirse CORE siparişi yeterli; değilse ${no} siparişinin kalanını kapatın ya da iptal edin, fiş ilk görülmesinden sonraki 30 gün içinde sonraki denemede alınır.`,
 } as const;
 
 // Alınacak her satırın termini Logo satır teslim tarihidir (ORFLINE.DUEDATE); CORE'da teslim tarihsiz sipariş açılmaz (2433-4 a) ve
