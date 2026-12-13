@@ -6,7 +6,7 @@ import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNo
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { ayrintidanDon, talepAdiminaGit } from '../merkez/bagla.ts';
 import { approvalState, awardOrders, payText, terminMetni } from '../merkez/calc.ts';
-import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezMi, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
+import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, S, V } from '../merkez/store.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi } from '../merkez/teklif-matrisi.ts';
@@ -87,7 +87,8 @@ export function TeklifToplama() {
     return (
       <span className="sa-tt-hucre sa-tt-firmahucre">
         <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>
-        <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}${f.sonGun ? ` · son gün ${fmtDate(f.sonGun)}` : ''}` : 'elle girildi'}</small>
+        <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : 'elle girildi'}</small>
+        {f.soruldu && f.sonGun && <small>{`son gün ${fmtDate(f.sonGun)}`}</small>}
         {(yazar || (S.istekFormu && f.soruldu)) && !iptal && (
           <span className="sa-tt-firma-dugmeler">
             {S.istekFormu && f.soruldu && <Dugme simge="file" title="Teklif talep formu (PDF)" aria-label={`${f.ad} teklif talep formu`} onClick={() => { formFirmaYaz(f.firmaId); }} />}
@@ -123,29 +124,34 @@ export function TeklifToplama() {
     if (x.olcut === 'vade') return <span>{payText(q)}</span>;
     const secili = seciliTeklif(r, x.kalemId) === q.id;
     if (!secimAcik) return secili ? <Rozet ton="bilgi">Seçili</Rozet> : <span className="sa-tt-bos">–</span>;
-    return (
-      <Dugme tur={secili ? 'birincil' : 'ikincil'} simge={secili ? 'check' : undefined} aria-pressed={secili} disabled={secilemezMi(r, x.kalemId, q.id)}
+    const neden = secili ? null : secilemezNedeni(r, x.kalemId, q.id);
+    const dugme = (
+      <Dugme tur={secili ? 'birincil' : 'ikincil'} simge={secili ? 'check' : undefined} aria-pressed={secili} disabled={neden !== null}
         aria-label={`${k.name}: ${f.ad} teklifini seç`} onClick={() => { kalemiAta(r, x.kalemId, q.id); }}>{secili ? 'Seçili' : 'Seç'}</Dugme>
     );
+    return neden === null ? dugme : <span className="sa-tt-hucre">{dugme}<small className="sa-tt-bos">{neden}</small></span>;
   };
   const sutunlar: Sutun<TabloSatiri>[] = [
     {
       anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', kartta: true,
       hucre: (x) => {
         if (x.tur === 'firma') return <b>Tedarikçi</b>;
-        if (x.tur === 'genel') return x.ilk ? <b>Teklif geneli</b> : BOS;
-        if (!x.ilk) return BOS;
+        // Dar ekranda ölçüt sütunu gizlenir; ölçüt adı bu sabit sütunda görünür, tedarikçi sütunlarına yer kalır.
+        const dar = <span className="sa-tt-olcut-dar">{x.tur === 'genel' ? x.sart.ad : OLCUT_ADI[x.olcut]}</span>;
+        if (x.tur === 'genel') return x.ilk ? <span className="sa-ekran-govde"><b>Teklif geneli</b>{dar}</span> : dar;
+        if (!x.ilk) return dar;
         const k = kalemi(x.kalemId)!;
         return (
           <span className="sa-ekran-govde">
             <b>{k.name}</b><small>{`${String(k.qty)} ${k.unit}`}</small>
             {parcali && <IsaretKutusu etiket="Onaya dahil" checked={kararaDahil(r, k.id)} onChange={(e) => { kalemiDahilEt(r, k.id, e.target.checked); }} />}
+            {dar}
           </span>
         );
       },
     },
     {
-      anahtar: 'olcut', baslik: 'Ölçüt', kirilmaz: true,
+      anahtar: 'olcut', baslik: 'Ölçüt',
       hucre: (x) => (x.tur === 'firma' ? BOS : x.tur === 'kalem' ? OLCUT_ADI[x.olcut] : <span className="sa-ekran-govde"><span>{x.sart.ad}</span>{x.sart.aciklama && <small>{x.sart.aciklama}</small>}</span>),
     },
     ...firmalar.map((f): Sutun<TabloSatiri> => ({

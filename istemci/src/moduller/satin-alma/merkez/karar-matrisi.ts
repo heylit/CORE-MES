@@ -235,9 +235,20 @@ export function secimDurumu(r: PurchaseRequest): SecimDurumu {
 export function seciliTeklif(r: PurchaseRequest, kalemId: string): string | null { return taslak(r, evaluate(r)).atama[kalemId] ?? null; }
 export function kararaDahil(r: PurchaseRequest, kalemId: string): boolean { return taslak(r, evaluate(r)).dahil[kalemId] !== false; }
 export const parcaliSecilir = (r: PurchaseRequest): boolean => parcaliOlur(r);
+/** Seçilemeyen hücrede kullanıcıya gösterilecek kısa neden; seçilebiliyorsa null. */
+export function secilemezNedeni(r: PurchaseRequest, kalemId: string, teklifId: string): string | null {
+  if (kilitli(r)) return 'Seçim kilitli';
+  const ev = evaluate(r), it = (r.items ?? []).find((x) => x.id === kalemId), y = ev.all.find((z) => z.q.id === teklifId);
+  if (!it || !y) return 'Teklif yok';
+  if (y.q.compliant === false) return 'Teknik şartlara uygun değil';
+  if (y.q.source === 'siparis') return 'Sipariş kaydı';
+  const x = ev.elig.find((z) => z.q.id === teklifId);
+  if (!x || itemCost(x, it) === null) return 'Bu kalem için fiyat yok';
+  if (secilemezAlternatif(x.q.altResults?.[kalemId])) return 'Alternatif onaylanmadı';
+  return null;
+}
 export function secilemezMi(r: PurchaseRequest, kalemId: string, teklifId: string): boolean {
-  const ev = evaluate(r), it = (r.items ?? []).find((x) => x.id === kalemId), x = ev.elig.find((y) => y.q.id === teklifId);
-  return kilitli(r) || !it || !x || itemCost(x, it) === null || secilemezAlternatif(x.q.altResults?.[kalemId]);
+  return secilemezNedeni(r, kalemId, teklifId) !== null;
 }
 export function kalemiAta(r: PurchaseRequest, kalemId: string, teklifId: string): void {
   if (secilemezMi(r, kalemId, teklifId)) return;
