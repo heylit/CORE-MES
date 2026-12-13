@@ -1,6 +1,7 @@
 # ADR 0015 — Bildirimlerin kurum içi posta sunucusundan e-postayla gönderilmesi
 
-Durum: kabul (kullanıcı kararları 223 a, 19.10.2026; 274 a, 20.10.2026); dış posta servisi eki 3397-4 a (17.11.2026). Kodu
+Durum: kabul (kullanıcı kararları 223 a, 19.10.2026; 274 a, 20.10.2026); dış posta servisi eki 3397-4 a (17.11.2026); satın alma belgesi
+eki 4425 a (13.12.2026). Kodu
 `bildirim/posta.ts` (3397). Kurgu belgesi depo dışındadır.
 
 ## Bağlam
@@ -46,6 +47,24 @@ Madde 1 ve 3 bu kipte şöyle genişler; diğer maddeler aynen geçer.
 Bedeli: posta içeriği (konu, olay adı, kayıt no) firma dışındaki servise çıkar. Bu, firmanın zaten kullandığı posta servisidir; yeni bir
 üçüncü taraf eklenmez.
 
+## Ek 2: satın alma belgesi e-postası (4425 a; 13.12.2026)
+
+Satın almacı Teklif Talep Formu'nu ve Sipariş Emri'ni PDF ekiyle tedarikçiye sistemden, kendi e-posta hesabıyla gönderir. Bildirim
+e-postası aynen kalır; aşağıdaki maddeler yalnız bu iki belge içindir.
+
+1. **Madde 4 genişler: tek dış alıcı.** Kime yalnız o belgenin firma kartındaki adrestir; sunucu firmayı belgenin kaydından çözer, istemci
+   adres göndermez. CC yalnız şirket alan adları ve o adres. Başka dış adrese gönderilmez.
+2. **Gönderen kişinin kendisidir.** SMTP kullanıcısı İK'daki iş e-postası, parola kişinin. Parola veritabanında aes-256-gcm ile şifreli
+   durur (ek doğrulama verisi kişi kimliği); anahtar yalnız `TMIV2_POSTA_HESAP_ANAHTARI`'ndadır, yoksa özellik kapalıdır. Parola hiçbir
+   cevapta, kayıtta ve hata metninde yer almaz; yönetici kişi adına girebilir, göremez. Kişi parolası yalnız şifreli bağlantıda gider
+   ('yok' güvenlik kipinde gönderilmez). Pasife alınan ya da satın alma yazma işlemi kalkan kişinin hesabı silinir.
+3. **Madde 6 genişler: ek var.** PDF, resim (PNG, JPEG), Office ve zip; tür içerikten denetlenir, toplam 20 MB. Belge PDF'i sunucuda
+   üretilir. Defter kim, kime, CC, belge no ve sürümü, PDF özeti, ek adları ve boyutları ile sonucu tutar; konu, metin ve ek içeriği
+   gönderim sonuçlanınca silinir.
+4. **Varsayılan kapalı** (`bildirim.belge-epostasi`); bağlantı yalnız seçili kipin posta adresine (madde 3, ek 1), madde 2 ve 7 aynen.
+
+Bedeli: belge ve ekleri firma dışına, yalnız o belgenin tedarikçisine çıkar; kişi parolası şifreli de olsa sunucuda durur.
+
 ## Kırmızı çizgi metni
 
 Posta istisnası CLAUDE.md kırmızı çizgiler bölümündedir (3397); dış servis eki aynı satıra yazılıdır.
@@ -54,7 +73,8 @@ Posta istisnası CLAUDE.md kırmızı çizgiler bölümündedir (3397); dış se
 
 - Masa başında olmayan onaycıya bildirim ulaşır. Bedeli sunucudan iç ağa yeni bir çıkış yoludur; sınırı modülün testleri tutar
   (aralık dışı adres, değişken yok, ad verilmiş, ayar kapalı, alan dışı alıcı, ulaşılamayan sunucu).
-- Posta sunucusu ve hesabı bilgi işlemde kurulur; parola yalnız `.env`'dedir.
+- Posta sunucusu ve hesabı bilgi işlemde kurulur; sistem hesabının parolası yalnız `.env`'dedir. Belge e-postasında kişi parolası
+  veritabanında şifreli, anahtarı `.env`'dedir (ek 2).
 
 ## Vazgeçilenler
 
