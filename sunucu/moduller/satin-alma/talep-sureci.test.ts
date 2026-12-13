@@ -17,7 +17,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
-import { ILETILER } from './kurallar.ts';
+import { ILETILER, siparisReddi } from './kurallar.ts';
 import { uclar } from './uclar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -253,5 +253,45 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
     assert.equal(ozge.siparisler[0]!.tedarikci, null);
     assert.doesNotMatch(JSON.stringify(ozge), /Deneme Tedarik/);
     assert.ok(ozge.gecmis.some((x) => x.olay === 'siparis_verildi' && x.ayrinti === 'SP-ORN-900'));
+  });
+
+  test('4417 kararOnayli (T1): onayda ve son onay "onay" ise true; onaysız, ret, geri dönen ve başka durum false; vekil onayı sayılır; sipariş kuralıyla aynı', async () => {
+    const o = ortam!.sahip;
+    const kisi = async (ad: string) => (await o.tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [ad]))!.id;
+    const [cam, sa, vekil] = [await kisi('cam'), await kisi('satinalma'), await kisi('bakim')];
+    let sira = 91100;
+    const talep = async (durum: string, onaylar: ('onay' | 'ret')[], onaylayan = sa) => {
+      const id = randomUUID();
+      await o.sorgu(`INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, iptal_nedeni)
+                     VALUES ($1, 2099, $2, 'Deneme onay talebi', $3, $3, $4, '')`, [id, sira++, cam, durum]);
+      await o.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', 1, 'adet')", [id, randomUUID()]);
+      for (const [i, sonuc] of onaylar.entries()) {
+        await o.sorgu(`INSERT INTO satin_alma_onay (id, talep_id, zaman, kisi_id, sonuc, notlar) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [randomUUID(), id, `2099-01-0${i + 1}T10:00:00Z`, i === onaylar.length - 1 ? onaylayan : sa, sonuc, sonuc === 'ret' ? 'Deneme ret notu' : '']);
+      }
+      return { id, onaylar };
+    };
+    const durumlar = {
+      onaysiz: await talep('onayda', []),
+      onayli: await talep('onayda', ['onay']),
+      geriAlinan: await talep('onayda', ['onay', 'ret']),
+      vekilOnayi: await talep('onayda', ['ret', 'onay'], vekil),
+      degerlendirmeye: await talep('degerlendirme', ['onay']),
+      sipariste: await talep('siparis_verildi', ['onay']),
+    };
+    const beklenen = { onaysiz: false, onayli: true, geriAlinan: false, vekilOnayi: true, degerlendirmeye: false, sipariste: false };
+    const oku = async (cerez: string) => {
+      const liste = tamam<TaleplerimCevabi>(await app.inject({ method: 'GET', url: '/api/satin-alma-taleplerim?sinir=500&kapsam=hepsi', headers: { cookie: cerez } })).talepler;
+      return Object.fromEntries(Object.entries(durumlar).map(([ad, t]) => [ad, liste.find((x) => x.id === t.id)!]));
+    };
+    const sahibi = await oku(c.talep);
+    const baskasi = await oku(c.talep2);
+    assert.deepEqual(Object.fromEntries(Object.entries(sahibi).map(([ad, x]) => [ad, x.kararOnayli])), beklenen, 'talep eden kendi talebinde');
+    assert.deepEqual(Object.fromEntries(Object.entries(baskasi).map(([ad, x]) => [ad, [x.benim, x.kararOnayli]])),
+      Object.fromEntries(Object.entries(beklenen).map(([ad, v]) => [ad, [false, v]])), 'izin listesinden (herkesGorunumu) gelen');
+    assert.doesNotMatch(JSON.stringify(baskasi), /Deneme ret notu/);
+    for (const ad of ['onaysiz', 'onayli', 'geriAlinan', 'vekilOnayi'] as const) {
+      assert.equal(siparisReddi('onayda', 'siparis_verildi', true, durumlar[ad].onaylar.map((sonuc) => ({ sonuc }))) === null, beklenen[ad], `${ad}: sipariş kuralıyla aynı`);
+    }
   });
 });
