@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Tablo, YETKI_ADI, type Sutun } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { ayrintidanDon, talepAdiminaGit } from '../merkez/bagla.ts';
 import { approvalState, awardOrders } from '../merkez/calc.ts';
-import { S, V } from '../merkez/store.ts';
+import { backend, S, V } from '../merkez/store.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi, type MatrisSatiri } from '../merkez/teklif-matrisi.ts';
+import { teklifSartlari, type SartSatiri } from '../merkez/teklif-sartlari.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { eylemCalistir } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
@@ -40,6 +42,27 @@ function FirmaKarti({ f, toplam, yazar, teklifId, form }: { f: FirmaSatiri; topl
   );
 }
 
+const yuzdeMetni = (n: number): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}%${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(Math.abs(n))}`;
+
+/** Teklife eklenen proforma ve teklif dosyaları (indirme bağlantısı); yoksa "yok". */
+function ProformaHucresi({ talepId, teklifId }: { talepId: string; teklifId: string }) {
+  const [ekler, eklerYaz] = useState<TeklifEki[] | null | undefined>(undefined);
+  useEffect(() => {
+    let canli = true;
+    void backend.teklifEkleri(talepId, teklifId).then((l) => { if (canli) eklerYaz(l); });
+    return () => { canli = false; };
+  }, [talepId, teklifId]);
+  if (ekler === undefined) return <span className="sa-tt-bos">…</span>;
+  if (!ekler?.length) return <span className="sa-tt-bos">yok</span>;
+  return (
+    <span className="sa-tt-hucre">
+      {ekler.map((e) => (
+        <a key={e.ozet} download={e.ad} href={`/api/satin-alma-talepleri/${encodeURIComponent(talepId)}/teklifler/${encodeURIComponent(teklifId)}/ekler/${encodeURIComponent(e.ozet)}/dosya`}>{e.ad}</a>
+      ))}
+    </span>
+  );
+}
+
 export function TeklifToplama() {
   const r = V.id ? S.requests[V.id] : undefined;
   const kilit = fiyatKilitli();
@@ -58,11 +81,9 @@ export function TeklifToplama() {
   const matris = teklifMatrisi(r, firmalar.map((f) => f.firmaId), !kilit);
   const iptal = r.status === 'cancelled';
   const teklifi = (firmaId: string) => (r.quotes ?? []).find((x) => x.supplierId === firmaId && x.source !== 'siparis') ?? null;
-  const toplam = (firmaId: string): string | null => {
-    const q = teklifi(firmaId);
-    if (kilit || !q) return null;
-    return money((r.items ?? []).reduce((t, k) => t + (q.prices[k.id] ?? 0) * Number(k.qty), 0), q.currency, 0);
-  };
+  // Kart toplamı ayrıntı tablosundaki "Toplam" satırıyla aynıdır (iskonto, nakliye ve masraf dahil, teklif para biriminde).
+  const sartlarHam = teklifSartlari(r, firmalar.map((f) => f.firmaId), !kilit, bugun);
+  const toplam = (firmaId: string): string | null => (kilit ? null : sartlarHam.find((x) => x.anahtar === 'toplam')?.hucreler[firmaId]?.metin ?? null);
   const siparisler = awardOrders(r).filter((o) => o.orderNo);
   const bilgi = [`${String(firmalar.length)} firma`, firmalar.length ? `${String(firmalar.length)} gönderildi` : '', satir ? `${String(satir.cevaplayan)}/${String(satir.sorulan)} cevap` : '',
     satir?.secilen ? `${String(satir.secilen)}/${String(satir.kalem)} kalem` : '', onaylandi ? 'Onaylandı' : r.status === 'approval' ? 'Bekliyor' : '', siparisler[0]?.orderNo ?? ''].map((x) => x || null);
@@ -83,9 +104,32 @@ export function TeklifToplama() {
         return (
           <span className="sa-tt-hucre" data-secili={h.secili ? '' : undefined}>
             {kilit ? <span>Teklif verdi</span> : h.fiyat === null ? <span className="sa-tt-bos">Fiyat yok</span> : <b className="sa-tt-sayi">{money(h.fiyat, h.paraBirimi ?? 'TRY')}</b>}
+            {h.tl !== null && <small className="sa-tt-sayi">{`≈ ${money(h.tl, 'TRY')}`}</small>}
             {h.terminGun !== null && <small>{`${String(h.terminGun)} gün termin`}</small>}
+            {h.sonAlis !== null && <small data-uyari={h.sonAlis > 0 ? '' : undefined}>{`son alışa göre ${yuzdeMetni(h.sonAlis)}`}</small>}
             {h.enIyi && <Rozet ton="tamam" gorunum="cizgi">En iyi</Rozet>}
             {h.secili && <Rozet ton="bilgi">Seçildi</Rozet>}
+          </span>
+        );
+      },
+    })),
+  ];
+  const sartlar: SartSatiri[] = [...sartlarHam, { anahtar: 'proforma', ad: 'Proforma', hucreler: {} }];
+  const sartSutunlari: Sutun<SartSatiri>[] = [
+    { anahtar: 'olcut', baslik: 'Ölçüt', sabit: 'sol', kartta: true, hucre: (x) => <span className="sa-ekran-govde"><b>{x.ad}</b>{x.aciklama && <small>{x.aciklama}</small>}</span> },
+    ...firmalar.map((f): Sutun<SartSatiri> => ({
+      anahtar: `f-${f.firmaId}`, baslik: f.ad, kirilmaz: true,
+      hucre: (x) => {
+        const q = teklifi(f.firmaId);
+        if (!q) return <span className="sa-tt-bos">{f.cevap === 'gecti' ? 'Süresi geçti' : 'Bekleniyor'}</span>;
+        if (x.anahtar === 'proforma') return <ProformaHucresi talepId={r.id} teklifId={q.id} />;
+        const h = x.hucreler[f.firmaId];
+        if (!h) return <span className="sa-tt-bos">–</span>;
+        return (
+          <span className="sa-tt-hucre" data-en-iyi={h.enIyi ? '' : undefined}>
+            <span className={x.anahtar === 'not' ? undefined : 'sa-tt-sayi'} data-uyari={h.uyari ? '' : undefined}>{h.enIyi ? <b>{h.metin}</b> : h.metin}</span>
+            {h.alt && <small>{h.alt}</small>}
+            {h.enIyi && <Rozet ton="tamam" gorunum="cizgi">En iyi</Rozet>}
           </span>
         );
       },
@@ -115,6 +159,12 @@ export function TeklifToplama() {
       </section>
       {firmalar.length > 0 && (
         <Tablo kip="kaydir" etiket="Kalem ve tedarikçi teklifleri" sutunlar={sutunlar} satirlar={matris} satirAnahtari={(k) => k.kalemId} bosMesaj="Kalem yok." />
+      )}
+      {firmalar.length > 0 && (
+        <section className="sa-tt-sartlar" aria-label="Teklif ayrıntıları yan yana">
+          <h3>Teklif ayrıntıları <small>her satırda en iyi değer işaretli</small></h3>
+          <Tablo kip="kaydir" etiket="Teklif ayrıntıları" sutunlar={sartSutunlari} satirlar={sartlar} satirAnahtari={(x) => x.anahtar} satirTuru={(x) => (x.anahtar === 'net' ? 'vurgu' : undefined)} bosMesaj="Teklif yok." />
+        </section>
       )}
       {siparisler.length > 0 && (
         <AcilirBolum baslik="Siparişler" sayi={siparisler.length} simge="cart" ilkAcik>
