@@ -58,6 +58,17 @@ export function siparisEmriToplami(g: Pick<SiparisEmriGirdisi, 'kalemler' | 'nak
 }
 
 export const SIPARIS_EMRI_BASLIGI = 'SATINALMA SİPARİŞ EMRİ';
+
+// 4441 madde 9: e-posta ekinin ve "Yazdır / PDF" dosyasının adı (sunucu ve istemci aynı kuralla). Teklif formunda referans form
+// paketindeki gibi "Teklif-Talep-Formu-<RFQ no>.pdf"; numaradaki harf, rakam, nokta, alt çizgi ve tire dışındaki her şey tireye döner.
+// Sipariş Emri genel PDF adı kuralıyla (`paylasilan/pdf/belge-pdf.ts` pdfDosyaAdi; o dosya pdf-lib ithal ettiği için kural burada da yazılı).
+export function satinAlmaBelgeDosyaAdi(tur: 'teklif-talebi' | 'siparis-emri', no: string): string {
+  if (tur === 'teklif-talebi') {
+    const guvenli = no.normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-{2,}/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 100);
+    return `Teklif-Talep-Formu${guvenli ? `-${guvenli}` : ''}.pdf`;
+  }
+  return `${`Satınalma Sipariş Emri ${no}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150)}.pdf`;
+}
 const SIPARIS_GIRISI = 'Aşağıda belirtilen malzeme ve hizmetlerin, yazılı fiyat, miktar ve teslim tarihlerine uygun olarak teslim edilmesini rica ederiz.';
 
 // --- Teklif Talep Formu --------------------------------------------------------------------------------------------------------

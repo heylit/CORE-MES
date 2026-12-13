@@ -353,7 +353,7 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
       + (h.ek ?? []).reduce((t, e) => t + sar(e, y.normal, 8, g).length * pt2mm(8) * SATIR + 0.7, 0);
   });
   const h = Math.max(7.6, Math.max(...yuks) + 2.2);
-  f.sutunlar.forEach((c, i) => { if (c.dolacak) { k.kutu(xs[i]!, ust + 0.1, xs[i + 1]! - xs[i]!, h - 0.1, { zemin: DOLACAK_HUCRE }); k.cizgi(xs[i]!, ust, xs[i]!, ust + h, 0.15, TABLO_CIZGI); } });
+  f.sutunlar.forEach((c, i) => { if (c.dolacak) { k.kutu(xs[i]!, ust + 0.25, xs[i + 1]! - xs[i]!, h - 0.25, { zemin: DOLACAK_HUCRE }); k.cizgi(xs[i]!, ust, xs[i]!, ust + h, 0.15, TABLO_CIZGI); } });
   s.hucreler.forEach((hc, i) => {
     const x1 = xs[i]!, x2 = xs[i + 1]!, g = x2 - x1 - 3.2;
     let u = ust + 1.1;
@@ -383,7 +383,7 @@ function toplamSatiri(k: Kalem, f: FormKagidi, t: ToplamSatiri, ust: number, son
   hizali(k, t.etiket, xs[0]!, xs[n]!, ust + 1.2, 9.6, 'sag', k.y.kalin, renk);
   t.degerler.forEach((d, j) => {
     const i = n + j;
-    if (f.sutunlar[i]?.dolacak) { k.kutu(xs[i]!, ust + 0.1, xs[i + 1]! - xs[i]!, h - 0.1, { zemin: DOLACAK_HUCRE }); k.cizgi(xs[i]!, ust, xs[i]!, ust + h, 0.15, TABLO_CIZGI); }
+    if (f.sutunlar[i]?.dolacak) { k.kutu(xs[i]!, ust + 0.25, xs[i + 1]! - xs[i]!, h - 0.25, { zemin: DOLACAK_HUCRE }); k.cizgi(xs[i]!, ust, xs[i]!, ust + h, 0.15, TABLO_CIZGI); }
     hizali(k, d, xs[i]!, xs[i + 1]!, ust + 1.2, 9.6, j === 0 ? 'sag' : 'orta', k.y.kalin, renk);
   });
   k.cizgi(SAYFA.yan, ust + h, SAYFA.yan + GOVDE_G, ust + h, son ? 0.4 : 0.15, son ? MAVI : TABLO_CIZGI);

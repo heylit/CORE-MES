@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  istekMetniDoldur, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
+  istekMetniDoldur, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
 } from './satin-alma-belgeleri.ts';
 
 // 4425 E5, 4441: e-postaya eklenen belgenin kâğıdı; basılan formla aynı hesap (kalem başına yuvarlanan tutar ve KDV) ve fiyatsız teklif formu.
@@ -79,5 +79,14 @@ describe('satın alma belge modeli (4425 E5)', () => {
 
   test('istekMetniDoldur basılan formdakiyle aynı kural: boş değerli satır düşer', () => {
     assert.equal(istekMetniDoldur('A {TALEP_NO}\nB {IHTIYAC}\nC', { TALEP_NO: 'T-1', IHTIYAC: ' ' }), 'A T-1\nC');
+  });
+
+  test('ek ve PDF dosya adı (4441 madde 9): Teklif-Talep-Formu-<RFQ no>.pdf, RFQ yoksa talep no; güvensiz karakter tireye döner', () => {
+    assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', 'RFQ-2026-0005'), 'Teklif-Talep-Formu-RFQ-2026-0005.pdf');
+    assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', 'ST-ORN-0190'), 'Teklif-Talep-Formu-ST-ORN-0190.pdf');
+    assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', 'RFQ/2026 05:"x"'), 'Teklif-Talep-Formu-RFQ-2026-05-x.pdf');
+    assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', '../ÇĞ\r\nx'), 'Teklif-Talep-Formu-ÇĞ-x.pdf');
+    assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', '///'), 'Teklif-Talep-Formu.pdf');
+    assert.equal(satinAlmaBelgeDosyaAdi('siparis-emri', 'SP/ORN:1'), 'Satınalma Sipariş Emri SP-ORN-1.pdf');
   });
 });

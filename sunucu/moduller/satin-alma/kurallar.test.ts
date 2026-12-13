@@ -14,6 +14,7 @@ import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts'
 import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
 import { basamakEsigiReddi, fiyatsizGorunum } from './kurallar.ts';
+import { hazirCc } from './kurallar.ts';
 import { KUR_KILIDI, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, kurKilidiIsi, kurKilidiReddi } from './kurallar.ts';
 
 const T: TalepYazimi = {
@@ -1104,4 +1105,13 @@ test('4321 D3: kayma bildirimi metni yön ve tarihleri gösterir', () => {
     metin: 'Plan bu malzemeyi 01.03.2099 yerine 11.03.2099 tarihinde istiyor. Sipariş erken gelebilir; firmaya erteleme sorulabilir.',
   });
   assert.equal(ihtiyacKaymaMetni('ORN-MLZ-1', { gun: -6, onceki: '2099-03-11', son: '2099-03-05' }).baslik, 'İhtiyaç tarihi 6 gün öne kaydı: ORN-MLZ-1');
+});
+
+test('hazirCc (4441 madde 9): kendi iş adresi başta, şablon CC tekrarsız; izinli alan adında değilse ya da adres yoksa eklenmez', () => {
+  assert.deepEqual(hazirCc('SatinAlma@Ornek.Local ', ['mudur@ornek.local'], ['ornek.local']), ['satinalma@ornek.local', 'mudur@ornek.local']);
+  assert.deepEqual(hazirCc('satinalma@ornek.local', ['satinalma@ornek.local'], ['ornek.local']), ['satinalma@ornek.local']);
+  assert.deepEqual(hazirCc('kisi@baska.example', ['mudur@ornek.local'], ['ornek.local']), ['mudur@ornek.local']);
+  assert.deepEqual(hazirCc('kisi@ornek.local.example', [], ['ornek.local']), []);
+  assert.deepEqual(hazirCc(null, [], ['ornek.local']), []);
+  assert.deepEqual(hazirCc('a b@ornek.local', [], ['ornek.local']), []);
 });

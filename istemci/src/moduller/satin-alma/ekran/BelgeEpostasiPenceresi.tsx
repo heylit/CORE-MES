@@ -1,13 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
   BELGE_EK_TOPLAM_EN_COK, BELGE_GONDERIM_METIN_EN_UZUN, BELGE_KONU_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, type BelgeTuru,
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeGonderimSatiri, PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
-import { DosyaHatasi, dosyaYukle } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { belgePdfAl, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../../ortak/veri/istek-kimligi.ts';
 import './belge-epostasi.css';
@@ -27,15 +29,42 @@ export const boyutMetni = (b: number) => (b < 1024 * 1024 ? `${String(Math.max(1
 const zaman = (z: string) => new Date(z).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 const ccListesi = (m: string) => m.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
-/** E-posta düğmesi yalnız satın almayı yazana ve belge e-postası açıkken görünür (kapalıyken eski yol: yazdır ve kendi programından gönder). */
+/** 4441 madde 8 (4425 "kapalıyken görünmez" kararı değişti): E-posta düğmesi satın almayı yazana her zaman görünür; eksik şart pencerede yazar. */
 export function useBelgeEpostasiAcik(): boolean {
   const { data: kullanici } = useOturum();
-  const yazar = kullanici?.islemler.includes('satin-alma.yaz') ?? false;
+  return kullanici?.islemler.includes('satin-alma.yaz') ?? false;
+}
+
+/** Belge e-postası özelliği açık mı (yazana). Merkezin köprüsü buna bakar: kapalıyken merkez kendi taslak yolunu gösterir (4442). */
+export function useBelgeEpostasiOzelligi(): boolean {
+  const yazar = useBelgeEpostasiAcik();
   const durum = useQuery({
     queryKey: ['satin-alma', 'belge-epostasi', 'durum'] as const, enabled: yazar, staleTime: 60_000,
     queryFn: () => api.get<PostaHesabimCevabi>('/bildirimler/posta-hesabim'),
   });
   return yazar && durum.data?.ozellik.acik === true;
+}
+
+// Eksik şartın düzeltildiği yer (E2): özellik Bildirim ayarları > E-posta'da, parola Profil > E-posta hesabı'nda.
+const AYAR_YOLU = '/bildirim-merkezi/yonetim?sekme=eposta';
+const HESAP_YOLU = '/profil#eposta-hesabi';
+function EngelSatiri({ h, engel }: { h: BelgeEpostasiHazirligiCevabi; engel: string }) {
+  const yer = !h.acik ? { yol: AYAR_YOLU, metin: 'Bildirim ayarları > E-posta' } : !h.hesapVar ? { yol: HESAP_YOLU, metin: 'Profil > E-posta hesabı' } : null;
+  return (
+    <p className="sa-belge-eposta-engel" role="note">
+      {engel}{yer && <> <Link to={yer.yol}>{yer.metin}</Link></>}
+    </p>
+  );
+}
+
+/** Son başarılı ya da sıradaki gönderim (E9 uyarısı); gönderilemeyen sayılmaz. */
+export const oncekiGonderim = (g: readonly BelgeGonderimSatiri[]): BelgeGonderimSatiri | null =>
+  g.filter((x) => x.durum !== 'gonderilemedi').sort((a, b) => b.zaman.localeCompare(a.zaman))[0] ?? null;
+
+/** E-posta programında açma bağlantısı (E10): gönderilemezken aynı alıcı, CC, konu ve metinle; PDF ayrıca indirilir. */
+export function postaProgramiAdresi(kime: string, cc: readonly string[], konu: string, metin: string): string {
+  const p = [cc.length ? `cc=${encodeURIComponent(cc.join(','))}` : '', `subject=${encodeURIComponent(konu)}`, `body=${encodeURIComponent(metin)}`].filter(Boolean);
+  return `mailto:${encodeURIComponent(kime)}?${p.join('&')}`;
 }
 
 export function BelgeEpostasiPenceresi({ istek, kapat }: { istek: BelgeEpostasiIstegi | null; kapat: () => void }) {
@@ -52,18 +81,24 @@ function Icerik({ istek, kapat }: { istek: BelgeEpostasiIstegi; kapat: () => voi
     queryKey: anahtar(istek, 'hazirlik'),
     queryFn: () => api.get<BelgeEpostasiHazirligiCevabi>(`${yolu(istek)}?firmaId=${String(istek.firmaId)}`),
   });
+  const gecmis = useQuery({
+    queryKey: anahtar(istek, 'gecmis'),
+    queryFn: () => api.get<BelgeEpostasiGecmisiCevabi>(`${yolu(istek)}/gecmis?firmaId=${String(istek.firmaId)}`),
+    // Sıradaki gönderim iş sırasıyla sonuçlanır; pencere açıkken sonucu görünsün.
+    refetchInterval: (q) => (q.state.data?.gonderimler.some((g) => g.durum === 'bekliyor') ? 5000 : false),
+  });
   if (!hazirlik.data) return <DurumKutusu durum={hazirlik.isError ? 'hata' : 'yukleniyor'} hata={hazirlik.error} yenile={() => { void hazirlik.refetch(); }} />;
   return (
     <div className="sa-belge-eposta">
-      <Form istek={istek} h={hazirlik.data} kapat={kapat} />
-      <Gecmis istek={istek} />
+      <Form istek={istek} h={hazirlik.data} onceki={gecmis.data ? oncekiGonderim(gecmis.data.gonderimler) : null} kapat={kapat} />
+      <Gecmis gecmis={gecmis} />
     </div>
   );
 }
 
 interface Yuklenen { ozet: string; ad: string; boyut: number }
 
-function Form({ istek, h, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostasiHazirligiCevabi; kapat: () => void }) {
+function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostasiHazirligiCevabi; onceki: BelgeGonderimSatiri | null; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [cc, ccYaz] = useState(h.cc.join(', '));
@@ -73,6 +108,8 @@ function Form({ istek, h, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostas
   const [talepDosyalari, talepDosyalariYaz] = useState<Set<string>>(() => new Set());
   const [yuklenenler, yuklenenlerYaz] = useState<Yuklenen[]>([]);
   const [oran, oranYaz] = useState<number | null>(null);
+  const [onay, onayYaz] = useState(false);
+  const [pdfBekliyor, pdfBekliyorYaz] = useState(false);
   // Sonucu bilinmeyen gönderim (ağ, zaman aşımı, 5xx) aynı kimlikle yinelenir; sunucu reddederse ya da gönderim girerse yeni kimlik.
   const kimlik = useRef<string | null>(null);
   const turAdi = BELGE_TURU_ADLARI[istek.tur];
@@ -98,11 +135,13 @@ function Form({ istek, h, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostas
     },
     onSuccess: (c) => {
       kimlik.current = null;
+      onayYaz(false);
       istemci.setQueryData(anahtar(istek, 'gecmis'), c);
       yuklenenlerYaz([]);
       bildir('tamam', `${turAdi} ${istek.firma} için gönderim sırasına alındı.`);
     },
     onError: (e) => {
+      onayYaz(false);
       if (!yenidenDenenebilirMi(e)) kimlik.current = null;
       bildir('hata', hataIletisi(e, 'E-posta gönderilemedi.'));
       // Belge değiştiyse (sürüm) ya da ayar kapandıysa pencere sunucunun son hâlini göstersin.
@@ -124,11 +163,34 @@ function Form({ istek, h, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostas
   const degistir = (yaz: typeof sablonEkleriYaz, ozet: string, acik: boolean) => {
     yaz((s) => { const y = new Set(s); if (acik) y.add(ozet); else y.delete(ozet); return y; });
   };
+  const pdf: BelgePdfKaynagi | null = h.belge ? { tur: istek.tur, talepId: istek.talepId, firmaId: istek.firmaId, no: h.belge.no } : null;
+  // E7 "Önizle": ekteki PDF yeni sekmede açılır. Sekme tıklamayla açılır (sonradan açılan pencereyi tarayıcı engeller); açılamazsa indirilir.
+  const onizle = async (indir: boolean): Promise<void> => {
+    if (!pdf) return;
+    const sekme = indir ? null : window.open('', '_blank');
+    pdfBekliyorYaz(true);
+    try {
+      const d = await belgePdfAl(pdf);
+      if (sekme) sekme.location.href = URL.createObjectURL(new Blob([new Uint8Array(d.veri)], { type: 'application/pdf' }));
+      else kaydet(d.veri, h.belge?.ad ?? d.dosyaAdi, 'application/pdf');
+    } catch (e) {
+      sekme?.close();
+      bildir('hata', hataIletisi(e, 'PDF alınamadı.'));
+    } finally {
+      pdfBekliyorYaz(false);
+    }
+  };
   const formKimligi = `belge-eposta-${istek.tur}`;
-  const sunmak = (e: FormEvent) => { e.preventDefault(); if (engel === null) gonder.mutate(); };
+  // E8: gönderim onaydan sonra; Vazgeç yazma yapmaz.
+  const sunmak = (e: FormEvent) => { e.preventDefault(); if (engel === null) onayYaz(true); };
   return (
     <>
-      {engel !== null && <p className="sa-belge-eposta-engel" role="note">{engel}</p>}
+      {engel !== null && <EngelSatiri h={h} engel={engel} />}
+      {onceki && (
+        <p className="sa-belge-eposta-once" role="note">
+          {`Bu belge bu firmaya ${zaman(onceki.zaman)} tarihinde ${onceki.durum === 'bekliyor' ? 'gönderim sırasına alındı' : 'gönderildi'}; yeniden gönderirseniz ikinci e-posta gider.`}
+        </p>
+      )}
       <form id={formKimligi} className="sa-belge-eposta-form" onSubmit={sunmak}>
         <dl className="sa-belge-eposta-kime">
           <dt>Gönderen</dt><dd>{h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok'}</dd>
@@ -140,7 +202,10 @@ function Form({ istek, h, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostas
         <CokSatir etiket="Metin" rows={8} value={metin} maxLength={BELGE_GONDERIM_METIN_EN_UZUN} onChange={(e) => { metinYaz(e.target.value); }} />
         <fieldset className="sa-belge-eposta-ekler" disabled={oran !== null || gonder.isPending}>
           <legend>Ekler</legend>
-          <IsaretKutusu etiket={h.belge ? `${h.belge.ad} (${boyutMetni(h.belge.boyut)})` : `${BELGE_PDF_ADLARI[istek.tur]} PDF'i`} checked disabled readOnly />
+          <div className="sa-belge-eposta-ek">
+            <IsaretKutusu etiket={h.belge ? `${h.belge.ad} (${boyutMetni(h.belge.boyut)})` : `${BELGE_PDF_ADLARI[istek.tur]} PDF'i`} checked disabled readOnly />
+            {h.belge && <Dugme simge="eye" disabled={pdfBekliyor} onClick={() => { void onizle(false); }} aria-label={`${turAdi} PDF'ini önizle`}>Önizle</Dugme>}
+          </div>
           {h.sablonEkleri.map((e) => (
             <IsaretKutusu key={e.ozet} etiket={`${e.ad} (${boyutMetni(e.boyut)}, şablondan)`} checked={sablonEkleri.has(e.ozet)}
               onChange={(x) => { degistir(sablonEkleriYaz, e.ozet, x.target.checked); }} />
@@ -163,19 +228,22 @@ function Form({ istek, h, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostas
       </form>
       <div className="sa-belge-eposta-eylemler">
         <Dugme onClick={kapat}>Kapat</Dugme>
-        <Dugme tur="birincil" simge="mail" type="submit" form={formKimligi} disabled={engel !== null || oran !== null} yukleniyor={gonder.isPending}>Gönder</Dugme>
+        {h.belge && <Dugme simge="download" disabled={pdfBekliyor} onClick={() => { void onizle(true); }}>PDF indir</Dugme>}
+        {engel !== null && h.kime !== null && (
+          <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(h.kime, ccListesi(cc), konu, metin)}>E-posta programında aç</a>
+        )}
+        <Dugme tur="birincil" simge="mail" type="submit" form={formKimligi} disabled={engel !== null || oran !== null} yukleniyor={gonder.isPending}
+          title={engel ?? undefined}>Gönder</Dugme>
       </div>
+      <OnayPenceresi acik={onay} baslik="E-posta gönderilsin mi?" onayMetni="Gönder" yukleniyor={gonder.isPending}
+        onayla={() => { gonder.mutate(); }} vazgec={() => { onayYaz(false); }}>
+        <p>{`${turAdi} ${h.kime ?? ''} adresine gönderilsin mi?`}</p>
+      </OnayPenceresi>
     </>
   );
 }
 
-function Gecmis({ istek }: { istek: BelgeEpostasiIstegi }) {
-  const gecmis = useQuery({
-    queryKey: anahtar(istek, 'gecmis'),
-    queryFn: () => api.get<BelgeEpostasiGecmisiCevabi>(`${yolu(istek)}/gecmis?firmaId=${String(istek.firmaId)}`),
-    // Sıradaki gönderim iş sırasıyla sonuçlanır; pencere açıkken sonucu görünsün.
-    refetchInterval: (q) => (q.state.data?.gonderimler.some((g) => g.durum === 'bekliyor') ? 5000 : false),
-  });
+function Gecmis({ gecmis }: { gecmis: UseQueryResult<BelgeEpostasiGecmisiCevabi> }) {
   return (
     <section className="sa-belge-eposta-gecmis" aria-label="Gönderim geçmişi">
       <h3>Gönderim geçmişi</h3>

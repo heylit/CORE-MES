@@ -1,6 +1,9 @@
 /* 4425 E6: belge e-postası penceresi. Tek sütun: form, eylemler, gönderim geçmişi; her genişlikte aynı sıra. */
 .sa-belge-eposta { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .sa-belge-eposta-engel { margin: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel2); }
+.sa-belge-eposta-engel a { margin-left: var(--b-1); }
+/* 4441 E9: daha önce gönderildiyse bilgi satırı (engel değil; Gönder açık kalır). */
+.sa-belge-eposta-once { margin: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--muted); border-radius: var(--yari-2); background: var(--panel2); }
 .sa-belge-eposta-form { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .sa-belge-eposta-kime { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--b-2) var(--b-4); margin: 0; }
 .sa-belge-eposta-kime dt { color: var(--muted); }

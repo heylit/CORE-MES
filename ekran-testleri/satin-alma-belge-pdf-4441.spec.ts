@@ -31,7 +31,7 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     const indirme = page.waitForEvent('download');
     await pencere.getByRole('button', { name: /Yazdır \/ PDF/ }).click();
     const d = await indirme;
-    expect(d.suggestedFilename()).toBe('Teklif Talep Formu RFQ-2026-0201.pdf');
+    expect(d.suggestedFilename()).toBe('Teklif-Talep-Formu-RFQ-2026-0201.pdf');
     expect(istenen).toHaveLength(1);
     expect(new URL(istenen[0]!).pathname).toBe('/api/satin-alma-talepleri/00000000-0000-4000-8000-000000441801/belgeler/teklif-talebi/pdf');
     expect(new URL(istenen[0]!).searchParams.get('firmaId')).toBe('11');

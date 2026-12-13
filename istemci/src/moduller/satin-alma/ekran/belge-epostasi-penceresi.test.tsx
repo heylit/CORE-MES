@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { BelgeGonderimSatiri } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { BelgeEpostasiPenceresi, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
+import * as aktarim from '../../../ortak/veri/dosya-aktarimi.ts';
+import { BelgeEpostasiPenceresi, oncekiGonderim, postaProgramiAdresi, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 type Isleyici = (govde: unknown) => Response;
@@ -41,9 +43,15 @@ const satir = (id: number, durum: BelgeGonderimSatiri['durum'], neden: string | 
 
 function pencereAc() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><BelgeEpostasiPenceresi istek={ISTEK} kapat={() => undefined} /></BildirimSaglayici></QueryClientProvider>);
+  render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><BelgeEpostasiPenceresi istek={ISTEK} kapat={() => undefined} /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
 }
-const gonderDugmesi = () => screen.getByRole('button', { name: 'Gönder' }) as HTMLButtonElement;
+// Pencerenin Gönder'i ilk sıradadır; onay penceresi açılınca ikinci Gönder onundur (4441 E8).
+const gonderDugmesi = () => screen.getAllByRole('button', { name: 'Gönder' })[0] as HTMLButtonElement;
+const onayPenceresi = () => screen.findByRole('dialog', { name: 'E-posta gönderilsin mi?' });
+async function gonderVeOnayla() {
+  fireEvent.click(gonderDugmesi());
+  fireEvent.click(within(await onayPenceresi()).getByRole('button', { name: 'Gönder' }));
+}
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -68,7 +76,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect((within(dialog).getByLabelText(/ORN-cizim\.pdf/) as HTMLInputElement).checked).toBe(false);
     expect(await within(dialog).findByText('Bu belge bu firmaya henüz gönderilmedi.')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('CC'), { target: { value: 'satinalma@ornek.local, mudur@ornek.local' } });
-    fireEvent.click(gonderDugmesi());
+    await gonderVeOnayla();
     await waitFor(() => { expect(within(dialog).getByText('Gönderildi')).toBeTruthy(); });
     const gonderim = istekler.find((i) => i.yontem === 'POST');
     expect(gonderim?.govde).toEqual({
@@ -77,7 +85,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     });
     expect(gonderim?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     // T10: ikinci gönderim ikinci satır; her gönderim kendi istek kimliğiyle.
-    fireEvent.click(gonderDugmesi());
+    await gonderVeOnayla();
     await waitFor(() => { expect(within(dialog).getAllByText('Gönderildi')).toHaveLength(2); });
     const kimlikler = istekler.filter((i) => i.yontem === 'POST').map((i) => i.kimlik);
     expect(new Set(kimlikler).size).toBe(2);
@@ -92,7 +100,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     pencereAc();
     fireEvent.click(await screen.findByLabelText(/ORN-cizim\.pdf/));
     fireEvent.click(screen.getByLabelText(/ORN Genel Şartlar\.pdf/));
-    fireEvent.click(gonderDugmesi());
+    await gonderVeOnayla();
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     const govde = istekler.find((i) => i.yontem === 'POST')?.govde as { talepDosyalari: string[]; sablonEkleri: string[] };
     expect([govde.talepDosyalari, govde.sablonEkleri]).toEqual([['b'.repeat(64)], []]);
@@ -118,7 +126,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
   ] as const)('%s: sunucunun nedeni yazılır, Gönder pasif', async (_ad, ek) => {
     sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, ...ek }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
-    expect((await screen.findByRole('note')).textContent).toBe(ek.engel);
+    expect((await screen.findByRole('note')).textContent).toContain(ek.engel);
     expect(gonderDugmesi().disabled).toBe(true);
   });
 
@@ -132,5 +140,76 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(await within(gecmis).findByText('Gönderilemedi')).toBeTruthy();
     expect(within(gecmis).getByText('Sunucu kullanıcı adı ve parolayı reddetti (535)')).toBeTruthy();
     expect(within(gecmis).getByText(/ORN-RFQ-26-001 teklif@orn-a\.example adresine, 2 ek/)).toBeTruthy();
+  });
+
+  // 4441 madde 8-9 (KURGU Testler 10, 11, 15-18).
+  it('Test 10: özellik kapalı: neden ve Bildirim ayarları bağlantısı, Gönder pasif; PDF indir ve E-posta programında aç çalışır, yazma yok', async () => {
+    const istekler = sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc();
+    const not = await screen.findByRole('note');
+    expect(within(not).getByRole('link', { name: 'Bildirim ayarları > E-posta' }).getAttribute('href')).toBe('/bildirim-merkezi/yonetim?sekme=eposta');
+    expect(gonderDugmesi().disabled).toBe(true);
+    const program = screen.getByRole('link', { name: 'E-posta programında aç' }).getAttribute('href') ?? '';
+    expect(program).toBe(postaProgramiAdresi('teklif@orn-a.example', ['satinalma@ornek.local'], HAZIRLIK.konu, HAZIRLIK.metin));
+    expect(program.startsWith('mailto:teklif%40orn-a.example?cc=satinalma%40ornek.local&subject=')).toBe(true);
+    const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
+    vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
+    await waitFor(() => { expect(kaydet).toHaveBeenCalledWith(new Uint8Array([37, 80, 68, 70]), HAZIRLIK.belge.ad, 'application/pdf'); });
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+
+  it('hesap yok: neden Profil > E-posta hesabı bağlantısıyla; gönderilebilirken E-posta programında aç yok', async () => {
+    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, hesapVar: false, engel: 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc();
+    expect(within(await screen.findByRole('note')).getByRole('link', { name: 'Profil > E-posta hesabı' }).getAttribute('href')).toBe('/profil#eposta-hesabi');
+    cleanup();
+    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc();
+    await screen.findByLabelText('CC');
+    expect(screen.queryByRole('link', { name: 'E-posta programında aç' })).toBeNull();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('Test 16: onay penceresi adresi söyler; Vazgeç yazma yapmaz, pencere açık kalır', async () => {
+    const istekler = sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc();
+    await screen.findByLabelText('CC');
+    fireEvent.click(gonderDugmesi());
+    const onay = await onayPenceresi();
+    expect(onay.textContent).toContain('Teklif talebi teklif@orn-a.example adresine gönderilsin mi?');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'E-posta gönderilsin mi?' })).toBeNull(); });
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Teklif talebi e-postası: ORN Tedarik A' })).toBeTruthy();
+  });
+
+  it('Test 11, 17: önce gönderildiyse zamanıyla uyarı (Gönder açık); gönderilemeyen sayılmaz', async () => {
+    sunucuKur({
+      [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK),
+      [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [satir(2, 'gonderilemedi', 'ORN'), satir(1, 'gonderildi')] }),
+    });
+    pencereAc();
+    const not = await screen.findByText(/yeniden gönderirseniz ikinci e-posta gider/);
+    expect(not.textContent).toContain(new Date('2026-12-13T09:12:00.000+03:00').toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }));
+    expect(not.textContent).toContain('gönderildi');
+    expect(gonderDugmesi().disabled).toBe(false);
+    expect((screen.getByLabelText('CC') as HTMLInputElement).value).toBe('satinalma@ornek.local');
+    expect(oncekiGonderim([satir(1, 'gonderilemedi')])).toBeNull();
+    expect(oncekiGonderim([{ ...satir(1, 'gonderildi'), zaman: '2026-12-01T10:00:00.000+03:00' }, satir(2, 'bekliyor')])?.id).toBe(2);
+  });
+
+  it('Test 18: ek satırında belge adı ve Önizle; Önizle PDF\'i yeni sekmede açar', async () => {
+    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    const sekme = { location: { href: '' }, close: vi.fn() };
+    const ac = vi.spyOn(window, 'open').mockReturnValue(sekme as unknown as Window);
+    vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, { createObjectURL: () => 'blob:orn-1', revokeObjectURL: () => undefined }));
+    const oku = vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    pencereAc();
+    expect(await screen.findByLabelText(/Teklif Talep Formu ORN-RFQ-26-001\.pdf/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Teklif talebi PDF'ini önizle" }));
+    await waitFor(() => { expect(sekme.location.href).toBe('blob:orn-1'); });
+    expect(ac).toHaveBeenCalledWith('', '_blank');
+    expect(oku).toHaveBeenCalledWith(`/satin-alma-talepleri/${TALEP}/belgeler/teklif-talebi/pdf?firmaId=7`);
   });
 });

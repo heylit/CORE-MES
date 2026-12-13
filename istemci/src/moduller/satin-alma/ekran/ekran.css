@@ -92,6 +92,8 @@
 /* 4419: Logo'dan alınan siparişin kaynağı sipariş no altında; bilgi rengi, kalın. */
 .sa-ekran-govde > .sa-sp-kaynak { color: var(--done); font-weight: 700; }
 .sa-sp-logo-hata { align-items: flex-start; }
+/* 4441: PDF sütununda Sipariş Emri ve e-posta düğmeleri yan yana. */
+.sa-sp-belge { display: inline-flex; gap: var(--b-1); }
 /* Siparişler ve Teklifler kendi tablosunda arar; merkezin genel araması burada ikinci kutu olurdu. */
 .mainwrap:has(.sa-ekran-siparisler, .sa-ekran-teklifler, .sa-teklif-toplama) .gsearch { display: none; }
 @media (max-width: 767px) {

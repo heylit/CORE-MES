@@ -51,7 +51,7 @@ describe('BelgePenceresi', () => {
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     await waitFor(() => { expect(kaydet).toHaveBeenCalledOnce(); });
     expect(oku).toHaveBeenCalledWith('/satin-alma-talepleri/ORN-talep-1/belgeler/teklif-talebi/pdf?firmaId=7');
-    expect(kaydet).toHaveBeenCalledWith(veri, 'Teklif Talep Formu RFQ-ORN-1.pdf', 'application/pdf');
+    expect(kaydet).toHaveBeenCalledWith(veri, 'Teklif-Talep-Formu-RFQ-ORN-1.pdf', 'application/pdf');
     expect(bas).not.toHaveBeenCalled();
   });
 

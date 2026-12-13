@@ -229,9 +229,18 @@ export function Siparisler() {
       },
     },
     // Kullanıcı 20:56 (4418): PDF sütunu; Sipariş Emri fiyatlı belgedir, fiyat görmeyende sütun yoktur (aşağıda süzülür).
+    // 4441 madde 9: verilmiş siparişte yazana yanında zarf (e-posta penceresi; eksik şartı pencere söyler).
     {
       anahtar: 'pdf', baslik: 'PDF', kirilmaz: true, kartta: true, csv: false,
-      hucre: (s) => <Dugme simge="file" aria-label={`${siparisEtiketi(s) || s.talepNo} sipariş emri PDF`} title="Sipariş emri (PDF)" onClick={(e) => { e.stopPropagation(); belgeYaz(s); }} />,
+      hucre: (s) => (
+        <span className="sa-sp-belge">
+          <Dugme simge="file" aria-label={`${siparisEtiketi(s) || s.talepNo} sipariş emri PDF`} title="Sipariş emri (PDF)" onClick={(e) => { e.stopPropagation(); belgeYaz(s); }} />
+          {epostaAcik && !s.onaylandi && (
+            <Dugme simge="mail" aria-label={`${siparisEtiketi(s) || s.talepNo} sipariş emrini e-postayla gönder`} title="Sipariş emrini e-postayla gönder"
+              onClick={(e) => { e.stopPropagation(); epostaYaz({ tur: 'siparis-emri', talepId: s.talepId, firmaId: Number(s.supplierId), firma: s.tedarikci }); }} />
+          )}
+        </span>
+      ),
     },
     { anahtar: 'tarih', baslik: 'Sipariş tarihi', kirilmaz: true, csv: (s) => s.siparisTarihi ?? '', hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : '–') },
     { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? '–' : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
