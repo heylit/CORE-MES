@@ -902,12 +902,14 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const tarihDegisti = await kaydet(c.sa, { ...govde(ilk), ihtiyacTarihi: '2027-01-15' });
     assert.equal(tarihDegisti.statusCode, 200, tarihDegisti.body);
     assert.deepEqual((await vt().tx((db) => sorgu.kalemTerminEmirleriOku(db, [karisik.id]))).map((x) => [x.ihtiyacTarihi, x.uretimEmriId]), [['2026-12-10', e1], ['2026-12-05', e2]]);
-    // Stoktan karşılanıp iptal edilen kalem termini ve emriyle geri gelir (stok geri yüklemesi sütun listesiyle yazar).
+    // Stoktan karşılanıp iptal edilen kalem termini, emri ve teklif formu bilgisiyle (4441 a madde 7) geri gelir (stok geri yüklemesi sütun listesiyle yazar).
     const bId = karisik.kalemler[1]!.id!;
     await vt().tx(async (db) => {
+      assert.equal(await sorgu.kalemFormBilgileriYaz(db, karisik.id, [{ kalemId: bId, istenenTeslim: '2026-12-06', aciklama: 'ORN form notu' }]), 1);
       const silinen = await sorgu.stoktanKalemAzalt(db, karisik.id, bId, '1000000');
       assert.notEqual(silinen, null);
       assert.equal(await sorgu.stoktanKalemGeriAl(db, karisik.id, bId, '1', silinen), true);
+      assert.deepEqual((await sorgu.kalemFormBilgileriOku(db, [karisik.id])).map((x) => [x.kalemId, x.istenenTeslim, x.aciklama]), [[bId, '2026-12-06', 'ORN form notu']]);
     });
     assert.deepEqual((await vt().tx((db) => sorgu.kalemTerminEmirleriOku(db, [karisik.id]))).map((x) => [x.ihtiyacTarihi, x.uretimEmriId]), [['2026-12-10', e1], ['2026-12-05', e2]]);
     // Kalemi emirli talep projeye bağlanmaz (Risk K3).
