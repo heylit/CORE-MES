@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { PdfEkraniBaglami } from '../pdf-teklif/ekran.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, etiketli, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 
 // 3404: PDF ekranı burada açılmaz; teklif tablosunun aktarımı ve kayıtta PDF'in teklife eklenmesi ölçülür.
 const acilan: PdfEkraniBaglami[] = [];
@@ -16,7 +16,7 @@ const talep: Talep = {
     { id: '00000000-0000-4000-8000-0000000000c1', katalogId: null, ad: 'ORN kalem 1', ozellik: '', miktar: '10', birim: 'kg', kategori: '' },
     { id: '00000000-0000-4000-8000-0000000000c2', katalogId: null, ad: 'ORN kalem 2', ozellik: '', miktar: '5', birim: 'kg', kategori: '' },
   ],
-  teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z', guncelleme: '2026-10-12T08:00:00.000Z',
+  teklifIstekleri: [{ firmaId: 41, gonderim: '2026-10-12' }] as Talep['teklifIstekleri'], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z', guncelleme: '2026-10-12T08:00:00.000Z',
 };
 const acilis: AcilisCevabi = {
   kullanici: { id: 7, ad: 'ORN Alıcı' }, talepler: [talep], tedarikciler: [], katalog: [],
@@ -27,9 +27,9 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; acilan.length = 0; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; acilan.length = 0; });
 
-describe('3404: PDF tekliften toplu teklif tablosuna', () => {
+describe('3404: PDF tekliften teklif tablosunun girişine (4442)', () => {
   it('aktarım tabloya taslak yazar, sunucuya gitmez; kayıttan sonra PDF teklife eklenir', async () => {
     const istekler: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
@@ -40,6 +40,7 @@ describe('3404: PDF tekliften toplu teklif tablosuna', () => {
     }));
     Element.prototype.scrollIntoView = () => {};
     window.scrollTo = () => {};
+    testOturumuYaz(YAZAN_OTURUM);
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, bildirim: { bildir: () => 0, kaldir: () => {} } });
@@ -47,8 +48,10 @@ describe('3404: PDF tekliften toplu teklif tablosuna', () => {
     talebiAc(talep.id);
     await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
     sekme(kok, 'quotes')!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-act="pdf-oku"]')).not.toBeNull());
-    kok.querySelector<HTMLElement>('[data-act="pdf-oku"]')!.click();
+    await vi.waitFor(() => expect(dugmesi(kok, 'Teklifleri gir')).not.toBeNull());
+    bas(dugmesi(kok, 'Teklifleri gir')!);
+    await vi.waitFor(() => expect(dugmesi(kok, "PDF'ten oku")).not.toBeNull());
+    bas(dugmesi(kok, "PDF'ten oku")!);
     expect(acilan).toHaveLength(1);
     const k1 = talep.kalemler[0]!.id;
     acilan[0]!.aktar({
@@ -56,13 +59,13 @@ describe('3404: PDF tekliften toplu teklif tablosuna', () => {
       prices: { [k1]: 4.85 }, note: 'PDF teklif ORN-TK-1', pdf: { ozet: 'a'.repeat(64), ad: 'ORN-teklif.pdf' },
     });
     const once = istekler.length;
-    expect(kok.querySelector<HTMLSelectElement>('#bulk select[data-bf="supplierId"][data-col="0"]')!.value).toBe('41');
-    expect(kok.querySelector<HTMLInputElement>(`#bulk [data-bi="${k1}"][data-col="0"]`)!.value).toMatch(/^4,85/);
-    expect(kok.querySelector<HTMLElement>('#bulk-bar')!.hidden).toBe(false);
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-bf="deliveryIncluded"][data-col="0"]')!.checked).toBe(false);
-    expect(kok.querySelector<HTMLInputElement>('#bulk [data-bf="shipping"][data-col="0"]')!.value).toMatch(/^45/);
+    expect(acilan[0]!.firmalar.map((f) => f.id)).toEqual(['41']);
+    await vi.waitFor(() => expect(etiketli(kok, 'ORN kalem 1: ORN Kartlı Firma birim fiyat')!.value).toMatch(/^4,85/));
+    expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye fiyata dahil')!.checked).toBe(false);
+    expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye bedeli')!.value).toMatch(/^45/);
+    expect(etiketli(kok, 'ORN Kartlı Firma: Para birimi')!.value).toBe('EUR');
     expect(istekler.slice(once).filter((y) => !y.startsWith('GET'))).toEqual([]);
-    kok.querySelector<HTMLElement>('[data-act="bulk-save"]')!.click();
+    bas(dugmesi(kok, 'Teklifleri kaydet')!);
     await vi.waitFor(() => expect(istekler.some((y) => /^POST .*\/teklifler\/[^/]+\/ek-bagla$/.test(y))).toBe(true));
     const kayitBitti = istekler.findIndex((y) => y.startsWith('BITTI') && y.includes('/satin-alma-talepleri/'));
     const ek = istekler.findIndex((y) => y.includes('ek-bagla'));

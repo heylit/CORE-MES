@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, etiketli, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 
 const talep: Talep = {
   id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
   oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'degerlendirme', iptalNedeni: '', agirliklar: null,
   kalemler: [{ id: '00000000-0000-4000-8000-0000000000c1', katalogId: null, ad: 'Deneme kalem', ozellik: '', miktar: '10', birim: 'adet', kategori: '' }],
-  teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z', guncelleme: '2026-10-12T08:00:00.000Z',
+  teklifIstekleri: [{ firmaId: 41, gonderim: '2026-10-12', sonTarih: '2026-10-15' }], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z', guncelleme: '2026-10-12T08:00:00.000Z',
 };
 const acilis: AcilisCevabi = {
   kullanici: { id: 7, ad: 'Deneme Alıcı' }, talepler: [talep], tedarikciler: [], katalog: [],
@@ -19,7 +19,7 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 const istekler: string[] = [];
 const bildirimler: string[] = [];
@@ -34,6 +34,7 @@ async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () 
   }));
   Element.prototype.scrollIntoView = () => {};
   window.scrollTo = () => {};
+  testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, bildirim });
@@ -41,44 +42,37 @@ async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () 
   talebiAc(talep.id);
   await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
   sekme(kok, 'quotes')!.click();
+  // 4442: Teklif adımı ortak teklif tablosudur; teklifler tablonun giriş kipinde tek seferde girilir.
+  await vi.waitFor(() => expect(dugmesi(kok, 'Teklifleri gir')).not.toBeNull());
+  bas(dugmesi(kok, 'Teklifleri gir')!);
   return { kok, kapat };
 }
+const FIYAT = 'Deneme kalem: Örnek Kartlı Firma birim fiyat';
+const cubuk = (kok: HTMLElement) => kok.querySelector('[aria-label="Teklif girişi"]');
 
 describe('teklif tablosu eksi değer (TMI A5)', () => {
   it('eksi fiyat sunucuya gitmez; tablo açık kalır, girilen değerler durur, hatalı hücre işaretlenir', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(kok.querySelector('select[data-bf="supplierId"]')).not.toBeNull());
-    const sec = kok.querySelector<HTMLSelectElement>('select[data-bf="supplierId"][data-col="0"]')!;
-    sec.value = '41';
-    sec.dispatchEvent(new Event('input', { bubbles: true }));
-    const fiyat = kok.querySelector<HTMLInputElement>('[data-bi][data-col="0"]')!;
-    fiyat.value = '-5';
-    fiyat.dispatchEvent(new Event('input', { bubbles: true }));
-    kok.querySelector<HTMLElement>('[data-act="bulk-save"]')!.click();
+    await vi.waitFor(() => expect(etiketli(kok, FIYAT)).not.toBeNull());
+    reactYaz(etiketli(kok, FIYAT)!, '-5');
+    bas(dugmesi(kok, 'Teklifleri kaydet')!);
     await new Promise((bitti) => { setTimeout(bitti, 0); });
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
-    const ayni = kok.querySelector<HTMLInputElement>('[data-bi][data-col="0"]')!;
-    expect([ayni.value, ayni.getAttribute('aria-invalid'), kok.querySelector<HTMLSelectElement>('select[data-bf="supplierId"][data-col="0"]')!.value]).toEqual(['-5', 'true', '41']);
+    const ayni = etiketli(kok, FIYAT)!;
+    expect([ayni.value, ayni.getAttribute('aria-invalid'), cubuk(kok) !== null]).toEqual(['-5', 'true', true]);
     kapat();
   });
   it('100\'ü aşan iskonto sunucuya gitmez; girilenler durur, ileti çıkar', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(kok.querySelector('select[data-bf="supplierId"]')).not.toBeNull());
-    const sec = kok.querySelector<HTMLSelectElement>('#bulk select[data-bf="supplierId"][data-col="0"]')!;
-    sec.value = '41';
-    sec.dispatchEvent(new Event('input', { bubbles: true }));
-    const fiyat = kok.querySelector<HTMLInputElement>('#bulk [data-bi][data-col="0"]')!;
-    fiyat.value = '12';
-    fiyat.dispatchEvent(new Event('input', { bubbles: true }));
-    const iskonto = kok.querySelector<HTMLInputElement>('#bulk [data-bf="discountPct"][data-col="0"]')!;
-    iskonto.value = '150';
-    iskonto.dispatchEvent(new Event('input', { bubbles: true }));
-    kok.querySelector<HTMLElement>('[data-act="bulk-save"]')!.click();
+    await vi.waitFor(() => expect(etiketli(kok, FIYAT)).not.toBeNull());
+    reactYaz(etiketli(kok, FIYAT)!, '12');
+    reactYaz(etiketli(kok, 'Örnek Kartlı Firma: İskonto %')!, '150');
+    bas(dugmesi(kok, 'Teklifleri kaydet')!);
     await new Promise((bitti) => { setTimeout(bitti, 0); });
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
-    // İkinci bağlamada açılış yenilemesi tabloyu durumundan yeniden çizebilir; değerler durumda kalır, ileti görünür.
-    expect(bildirimler.at(-1)).toBe('Yüzde 0 ile 100 arasında olur.');
-    expect([kok.querySelector<HTMLInputElement>('#bulk [data-bf="discountPct"][data-col="0"]')!.value, kok.querySelector<HTMLInputElement>('#bulk [data-bi][data-col="0"]')!.value]).toEqual(['150', '12']);
+    // İleti kaydet çubuğunda firma adıyla yazar (giriş kipinde bildirim balonu kaydet düğmesini örtmesin diye yok).
+    expect(cubuk(kok)?.textContent).toContain('Örnek Kartlı Firma: Yüzde 0 ile 100 arasında olur.');
+    expect([etiketli(kok, 'Örnek Kartlı Firma: İskonto %')!.value, etiketli(kok, FIYAT)!.value]).toEqual(['150', '12']);
     kapat();
   });
 });

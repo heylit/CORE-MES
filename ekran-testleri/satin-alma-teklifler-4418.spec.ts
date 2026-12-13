@@ -100,12 +100,20 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
 
   test('4442 T22: tablonun giriş kipinde iki firmaya fiyat, tek kaydet tek yazma isteği; tabloda Birim fiyat; giriş kipinde taşma yok', async ({ page, ac }) => {
     const yazilan: string[] = [];
+    let talepler = TALEPLER;
     await page.route('**/api/satin-alma**', async (r) => {
       if (r.request().method() === 'GET') { await r.fallback(); return; }
-      yazilan.push(r.request().postData() ?? '');
-      await r.fulfill({ status: 200, json: {} });
+      const govde = r.request().postData() ?? '';
+      yazilan.push(govde);
+      // Sunucu kaydedilen talebi döner ve sonraki açılış onu taşır: merkez yeniden bağlanınca (oturum sorguları geç
+      // gelince) açılışı yeniden ister; sabit açılış kaydı geri alır ve tablo yük altında eski hâline döner.
+      const g = JSON.parse(govde) as { surum?: number };
+      const yeni = { ...TALEPLER.find((t) => t.id === TALEP), ...g, surum: (g.surum ?? 1) + 1 };
+      talepler = TALEPLER.map((t) => (t.id === TALEP ? yeni : t));
+      await r.fulfill({ status: 200, json: yeni });
     });
     await teklifleriAc(page, ac, TALEPLER, `/satin-alma/teklifler?talep=${TALEP}`);
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: { ...acilis(TALEPLER), talepler } }));
     await page.getByRole('button', { name: 'Teklifleri gir' }).click();
     const cubuk = page.getByRole('region', { name: 'Teklif girişi' });
     await expect(cubuk).toBeVisible({ timeout: 15_000 });
@@ -122,6 +130,17 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     expect(yazilan[0]).toContain('412.5');
     const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
     await expect(tablo.getByText('412,50').first()).toBeVisible();
+    await tasmaYok(page);
+  });
+
+  test('4442 D3: talep sayfasının Teklif adımı aynı teklif tablosudur; eski alt sekmeler ve toplu tablo yok; taşma yok', async ({ page, ac }) => {
+    await teklifleriAc(page, ac, TALEPLER, `/satin-alma/talepler?talep=${TALEP}&bolum=quotes`);
+    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+    await expect(tablo).toBeVisible({ timeout: 15_000 });
+    await expect(tablo.getByRole('columnheader', { name: 'ORN Takım Sanayi' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Teklifleri gir' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Teklif al' })).toHaveCount(0);
+    await expect(page.locator('#bulk')).toHaveCount(0);
     await tasmaYok(page);
   });
 

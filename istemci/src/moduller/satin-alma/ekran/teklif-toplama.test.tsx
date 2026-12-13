@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -15,7 +16,7 @@ import { transport } from '../merkez/tasiyici.ts';
 import { belgeEpostasiKur } from '../merkez/belge-epostasi-kopru.ts';
 import * as gorunum from '../merkez/views.ts';
 import { awardTotals, evaluate } from '../merkez/calc.ts';
-import { TeklifToplama } from './TeklifToplama.tsx';
+import { TeklifToplama, TeklifToplamaGovdesi } from './TeklifToplama.tsx';
 
 // 4418 D4: teklif toplama sayfası; ana düğme aşamaya göre, eylemler merkezin bugünkü işlemlerini açar.
 const yetki = vi.hoisted(() => ({ yazar: true }));
@@ -39,11 +40,11 @@ function kur(r: PurchaseRequest) {
   V.page = 'request'; V.id = 't1';
   bump();
 }
-function ciz() {
+function ciz(govde?: ReactNode) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, null);
   istemci.setQueryData(anahtarlar.kurumLogosu, { logo: null });
-  return render(<QueryClientProvider client={istemci}><MemoryRouter><TeklifToplama /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter>{govde ?? <TeklifToplama />}</MemoryRouter></QueryClientProvider>);
 }
 const ISTEK_FORMU = {
   icerik: { baslik: 'TEKLİF TALEP FORMU', giris: 'Sayın {YETKILI},', istenenler: [], kapanis: 'Saygılarımızla,', imza1: 'Satın alma', imza2: '', alt: '' },
@@ -477,11 +478,30 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     expect(screen.getByRole('button', { name: 'ORN Bir teklif talep formu' })).toBeTruthy();
   });
 
-  it('T17: belge e-postası kapalıyken (köprü kurulmamış) E-posta düğmesi yok', () => {
+  it('T17: belge e-postası kapalıyken (köprü kurulmamış) E-posta düğmesi teklif isteme e-postası taslağını açar', () => {
     belgeEpostasiKur(null);
     kur(iki());
     ciz();
-    expect(screen.queryByRole('button', { name: /e-postası/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklif isteme e-postası' }));
+    expect(eylem).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Teklif isteme e-postası: ORN Bir' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ORN Bir teklif gir' })).toBeTruthy();
+  });
+
+  it('termin iki tabandan sayılır, ikisi de açıklamalı: tablo bugün sipariş verilirse, giriş teklif tarihinden (dar ekran etiketi dahil)', () => {
+    kur(talep({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 })] }));
+    ciz();
+    expect(screen.getAllByText('bugün sipariş verilirse').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Termin (bugün sipariş verilirse)').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Teklifleri gir' }));
+    expect(screen.getByText('teklif tarihinden')).toBeTruthy();
+    expect(screen.getByText('Termin tarihi (teklif tarihinden)')).toBeTruthy();
+  });
+
+  it('seritsiz gövde aşama şeridini çizmez (4438 tek sayfa)', () => {
+    kur(iki());
+    ciz(<TeklifToplamaGovdesi r={S.requests['t1']!} seritsiz />);
+    expect(screen.queryByRole('list', { name: 'Teklif toplama aşaması' })).toBeNull();
     expect(screen.getByRole('button', { name: 'ORN Bir teklif gir' })).toBeTruthy();
   });
 

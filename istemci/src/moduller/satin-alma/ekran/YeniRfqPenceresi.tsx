@@ -1,10 +1,10 @@
-import { FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/index.ts';
+import { Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { pasifEki } from '../merkez/calc.ts';
-import { S } from '../merkez/store.ts';
+import { FIRMA_KARTLARI, S } from '../merkez/store.ts';
 import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
 import { go, rfqSuggestions, teklifIstendiKaydet } from '../merkez/ui.ts';
-import { addDays, todayStr } from '../merkez/util.ts';
+import { addDays, fmtDate, todayStr } from '../merkez/util.ts';
 import './yeni-rfq.css';
 
 // 4418 D8 (kullanıcı 19:54Z): Teklifler'de "Yeni RFQ" ayrı sayfa değil, pencere. Teklif istenmemiş taslak talep seçilir, tedarikçiler
@@ -49,6 +49,9 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
   const kutu = (s: Supplier) => (
     <IsaretKutusu key={s.id} etiket={firmaEtiketi(s)} checked={secili.has(s.id)} onChange={(e) => { isaretle(s.id, e.target.checked); }} />
   );
+  // Satın almada tedarikçi kaydı olmayan firma kartı da istenebilir (eski toplu tablonun "Firma kartlarından" grubu).
+  const kartlar = talep ? FIRMA_KARTLARI.filter((f) => !S.suppliers[f.id] && !istendi.has(f.id)) : [];
+  const gun = form.degerler.sonTarih ? Math.round((Date.parse(form.degerler.sonTarih) - Date.parse(todayStr())) / 86_400_000) : null;
   const hata = form.hata('tedarikciler');
   return (
     <FormPenceresi acik={acik} kapat={kapat} baslik={talep ? `Tedarikçi ekle · ${talep.rfqNo ?? talep.no}` : 'Yeni RFQ'} form={form} kaydetMetni="Teklif istendi olarak kaydet">
@@ -62,14 +65,23 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
         <FormHucre genislik="kisa">
           <Girdi etiket="Son cevap tarihi" type="date" required min={todayStr()} {...form.alan('sonTarih')} />
         </FormHucre>
+        <FormHucre genislik="kisa">
+          <div className="sa-yrfq-gun" role="group" aria-label="Bugünden gün sayısı">
+            {[2, 3].map((g) => <Dugme key={g} aria-pressed={gun === g} onClick={() => { form.degistir({ sonTarih: addDays(todayStr(), g) }); }}>{`+${String(g)} gün`}</Dugme>)}
+            {gun !== null && gun >= 0 && <small>{`${String(gun)} gün · ${fmtDate(form.degerler.sonTarih)}`}</small>}
+          </div>
+        </FormHucre>
       </FormIzgara>
       <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır.' : 'Önce talebi seçin.'}>
         {r && (
           <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
             {oneri.length > 0 && <><h4 className="sa-yrfq-ara">Önerilen</h4><div className="sa-yrfq-liste">{oneri.map((id) => S.suppliers[id]).filter((s): s is Supplier => s !== undefined).map(kutu)}</div></>}
             {digerleri.length > 0 && <>{oneri.length > 0 && <h4 className="sa-yrfq-ara">Diğer tedarikçiler</h4>}<div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
-            {oneri.length + digerleri.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçilerden teklif istendi.</p>}
-            {Object.keys(S.suppliers).length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
+            {kartlar.length > 0 && <><h4 className="sa-yrfq-ara">Firma kartlarından</h4><div className="sa-yrfq-liste">{kartlar.map((f) => (
+              <IsaretKutusu key={f.id} etiket={f.ad} checked={secili.has(f.id)} onChange={(e) => { isaretle(f.id, e.target.checked); }} />
+            ))}</div></>}
+            {oneri.length + digerleri.length + kartlar.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçilerden teklif istendi.</p>}
+            {Object.keys(S.suppliers).length === 0 && kartlar.length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
           </div>
         )}
         {hata && <p id="sa-yrfq-hata" className="sa-yrfq-hata" role="alert">{hata}</p>}

@@ -338,7 +338,7 @@ export function teklifIstendiKaydet(r: PurchaseRequest, secilen: readonly string
   const n = clone(r); n.rfqs = n.rfqs || [];
   secilen.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) { ex.sentAt = todayStr(); ex.dueDate = sonTarih; } else n.rfqs.push({ supplierId: id, sentAt: todayStr(), dueDate: sonTarih }); });
   if (n.status === "draft") n.status = "rfq";
-  saveRequest(n, `${secilen.length} tedarikçiden teklif istendi: ${secilen.map(id => S.suppliers[id]?.name ?? "").join(", ")}`);
+  saveRequest(n, `${secilen.length} tedarikçiden teklif istendi: ${secilen.map(tedarikciAdi).join(", ")}`);
 }
 export interface Suggestion { id: string; why: string[]; score: number; p: number }
 export function rfqSuggestions(r: PurchaseRequest): Suggestion[] {

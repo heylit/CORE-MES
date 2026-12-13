@@ -49,3 +49,5 @@
 @media (max-width: 599px) { .sa-tt-giris-ipucu { display: none; } }
 .sa-tt-giris-hata { color: var(--stop); font-weight: 700; }
 .sa-tt-giris .tc-alan-kutu[aria-invalid="true"] { border-color: var(--stop); box-shadow: inset 0 0 0 var(--cizgi-ince) var(--stop); outline-color: var(--stop); }
+.sa-tt-taslak { display: grid; gap: var(--b-2); }
+.sa-tt-taslak-metin { margin: 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); white-space: pre-wrap; font: inherit; font-size: var(--yazi-s); }

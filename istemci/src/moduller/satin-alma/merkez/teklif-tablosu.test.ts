@@ -52,7 +52,7 @@ describe('teklif tablosunun giriş kipi (4442)', () => {
   it('tedarikçi satırı, kalem başına tek fiyat satırı, ticari şartlar, sonuç; termin, vade ve seçim satırı yok', () => {
     const l = girisSatirlari(talep());
     expect(l.map((x) => x.anahtar)).toEqual(['firma', 'gk-k1', 'gk-k2',
-      'gs-currency', 'gs-fxRate', 'gs-discountPct', 'gs-payDays', 'gs-advancePct', 'gs-leadDays', 'gs-deliveryTerm', 'gs-deliveryIncluded', 'gs-shipping',
+      'gs-currency', 'gs-fxRate', 'gs-discountPct', 'gs-payDays', 'gs-advancePct', 'gs-leadDays', 'gs-leadDate', 'gs-deliveryTerm', 'gs-deliveryIncluded', 'gs-shipping',
       'gs-otherCost', 'gs-warrantyMonths', 'gs-date', 'gs-validUntil', 'gs-compliant', 'gs-note', 'gr-toplam', 'gr-tl', 'gr-net']);
     expect(l.map(satirBicimi).filter((x) => x.includes('-ilk'))).toEqual(['kalem kalem-ilk kalem-son giris', 'kalem kalem-ilk kalem-son giris', 'genel genel-ilk giris', 'genel genel-ilk sonuc']);
   });
