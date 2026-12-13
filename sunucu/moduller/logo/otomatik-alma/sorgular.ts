@@ -1,0 +1,126 @@
+import type { Db } from '#cekirdek/db.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { LogoAlinamayanDurumu, LogoAynaKalemi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+
+// Türün kaydının okuduğu Logo fiş başlığı; ek türe özgü alanlardır (CORE'da açarken kullanılır).
+export interface LogoBasligi {
+  firma: number; donem: number; logoKayitNo: number; logoNo: string; tarih: string;
+  cariKodu: string | null; cariAdi: string | null; net: string | null; paraBirimi: string | null; logoDurumu: number | null; degisme: string | null;
+  ek?: Record<string, unknown>;
+}
+export interface AynaIcerigiYazimi { satirlar: readonly LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
+export interface AynaKaydi extends LogoBasligi {
+  id: number; durum: LogoAlinamayanDurumu | 'alindi'; nedenler: string[]; satirlar: LogoAynaKalemi[]; ek: Record<string, unknown>;
+  ilkGorulme: Date; sonDeneme: Date;
+}
+
+export interface AlinamayanSatiri {
+  logoKayitNo: number; logoNo: string; tarih: string; cariKodu: string | null; cariAdi: string | null; durum: LogoAlinamayanDurumu;
+  nedenler: string[]; sonDeneme: string; net: string | null; paraBirimi: string | null; satirlar: LogoAynaKalemi[];
+}
+export interface AlinanSatiri { logoNo: string; coreId: number; coreNo: string; zaman: string }
+export interface Imlec { sonRef: number; firma: number | null; donem: number | null; sonTamOkuma: Date | null; sonTur: string | null; sonHata: string | null }
+
+export function alinamayanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<AlinamayanSatiri[]> {
+  return db.sorgu<AlinamayanSatiri>(
+    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
+            durum, nedenler, ${zamanMetni('son_deneme')} AS "sonDeneme", net::text AS net, para_birimi AS "paraBirimi", satirlar
+       FROM logo_ayna WHERE tur = $1 AND durum <> 'alindi' ORDER BY son_deneme DESC, id DESC LIMIT 200`,
+    [tur],
+  );
+}
+
+export function sonAlinanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<AlinanSatiri[]> {
+  return db.sorgu<AlinanSatiri>(
+    `SELECT logo_no AS "logoNo", core_id AS "coreId", core_no AS "coreNo", ${zamanMetni('alinma')} AS zaman
+       FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' ORDER BY alinma DESC, id DESC LIMIT 5`,
+    [tur],
+  );
+}
+
+export async function alinanSayisi(db: Db, tur: LogoOtomatikAlmaTuru, baslangic: Date): Promise<number> {
+  const r = await db.tek<{ sayi: number }>(
+    `SELECT count(*)::int AS sayi FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' AND alinma >= $2`, [tur, baslangic]);
+  return r?.sayi ?? 0;
+}
+
+export function imlecOku(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Imlec | null> {
+  return db.tek<Imlec>(
+    `SELECT son_ref::float8 AS "sonRef", firma, donem, son_tam_okuma AS "sonTamOkuma", ${zamanMetni('son_tur')} AS "sonTur", son_hata AS "sonHata"
+       FROM logo_ayna_imlec WHERE tur = $1`, [tur]);
+}
+
+// Tur sonu: başarılıysa imleç ilerler ve hata silinir; başarısızsa yalnız tur zamanı ve hata yazılır (imleç yerinde kalır).
+export async function imlecYaz(
+  db: Db, tur: LogoOtomatikAlmaTuru, i: { simdi: Date } & ({ hata: string } | { sonRef: number; firma: number | null; donem: number | null; tam: boolean }),
+): Promise<void> {
+  if ('hata' in i) {
+    await db.sorgu(
+      `INSERT INTO logo_ayna_imlec (tur, son_tur, son_hata) VALUES ($1, $2, $3)
+       ON CONFLICT (tur) DO UPDATE SET son_tur = EXCLUDED.son_tur, son_hata = EXCLUDED.son_hata`, [tur, i.simdi, i.hata.slice(0, 500)]);
+    return;
+  }
+  await db.sorgu(
+    `INSERT INTO logo_ayna_imlec (tur, son_ref, firma, donem, son_tam_okuma, son_tur, son_hata) VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN $6::timestamptz END, $6, NULL)
+     ON CONFLICT (tur) DO UPDATE SET son_ref = EXCLUDED.son_ref, firma = EXCLUDED.firma, donem = EXCLUDED.donem,
+       son_tam_okuma = CASE WHEN $5 THEN $6::timestamptz ELSE logo_ayna_imlec.son_tam_okuma END, son_tur = $6, son_hata = NULL`,
+    [tur, i.sonRef, i.firma, i.donem, i.tam, i.simdi]);
+}
+
+export async function aynadaVarMi(db: Db, tur: LogoOtomatikAlmaTuru, b: Pick<LogoBasligi, 'firma' | 'donem' | 'logoKayitNo'>): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND logo_kayit_no = $4', [tur, b.firma, b.donem, b.logoKayitNo])) !== null;
+}
+
+// Yeni Logo fişi aynaya girer; aynı anahtar varsa (eşzamanlı tur) dokunulmaz, null döner.
+export async function aynaEkle(
+  db: Db, tur: LogoOtomatikAlmaTuru, b: LogoBasligi, icerik: AynaIcerigiYazimi, durum: LogoAlinamayanDurumu, nedenler: readonly string[], simdi: Date,
+): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, cari_kodu, cari_adi, net, para_birimi, logo_durumu, satirlar, ek, logo_degisme,
+                            durum, nedenler, ilk_gorulme, son_deneme)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, $15, $16, $17, $17)
+     ON CONFLICT ON CONSTRAINT logo_ayna_tekil DO NOTHING RETURNING id`,
+    [tur, b.firma, b.donem, b.logoKayitNo, b.logoNo, b.tarih, b.cariKodu, b.cariAdi, b.net, b.paraBirimi,
+      icerik.logoDurumu === undefined ? b.logoDurumu : icerik.logoDurumu,
+      JSON.stringify(icerik.satirlar), JSON.stringify({ ...b.ek, ...icerik.ek }), b.degisme, durum, nedenler, simdi],
+  );
+  return r?.id ?? null;
+}
+
+// Yeniden denenecek adaylar: alınmamış satırlar, en eski deneme önce; süre ve aralık kuralı kurallar.ts'te.
+export function alinmamislar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<AynaKaydi[]> {
+  return db.sorgu<AynaKaydi>(
+    `SELECT id, firma, donem, logo_kayit_no::float8 AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
+            net::text AS net, para_birimi AS "paraBirimi", logo_durumu AS "logoDurumu", logo_degisme AS degisme, durum, nedenler, satirlar, ek,
+            ilk_gorulme AS "ilkGorulme", son_deneme AS "sonDeneme"
+       FROM logo_ayna WHERE tur = $1 AND durum <> 'alindi' ORDER BY son_deneme, id LIMIT 500`,
+    [tur],
+  );
+}
+
+export async function aynaKaydi(db: Db, id: number): Promise<AynaKaydi | null> {
+  return db.tek<AynaKaydi>(
+    `SELECT id, firma, donem, logo_kayit_no::float8 AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
+            net::text AS net, para_birimi AS "paraBirimi", logo_durumu AS "logoDurumu", logo_degisme AS degisme, durum, nedenler, satirlar, ek,
+            ilk_gorulme AS "ilkGorulme", son_deneme AS "sonDeneme"
+       FROM logo_ayna WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+}
+
+// Yeniden okunan içerik: kalemler yenilenir, ek birleşir, içerikte Logo durumu geldiyse o da yazılır.
+export async function icerikYaz(db: Db, id: number, icerik: AynaIcerigiYazimi): Promise<void> {
+  await db.sorgu(
+    `UPDATE logo_ayna SET satirlar = $2::jsonb, ek = ek || $3::jsonb, logo_durumu = CASE WHEN $4 THEN $5::smallint ELSE logo_durumu END WHERE id = $1`,
+    [id, JSON.stringify(icerik.satirlar), JSON.stringify(icerik.ek ?? {}), icerik.logoDurumu !== undefined, icerik.logoDurumu ?? null]);
+}
+
+export async function durumYaz(db: Db, id: number, durum: LogoAlinamayanDurumu, nedenler: readonly string[], simdi: Date): Promise<void> {
+  await db.sorgu('UPDATE logo_ayna SET durum = $2, nedenler = $3, son_deneme = $4 WHERE id = $1 AND durum <> \'alindi\'', [id, durum, nedenler, simdi]);
+}
+
+export async function alindiYaz(db: Db, id: number, core: { coreId: number; coreNo: string }, simdi: Date): Promise<void> {
+  await db.sorgu(
+    `UPDATE logo_ayna SET durum = 'alindi', nedenler = '{}', core_id = $2, core_no = $3, alinma = $4, son_deneme = $4 WHERE id = $1`,
+    [id, core.coreId, core.coreNo, simdi]);
+}

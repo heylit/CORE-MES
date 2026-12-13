@@ -83,15 +83,6 @@
   .tc-sp-rfq-sablon-soru { grid-template-columns: minmax(0, 1fr); }
   .tc-sp-rfq-sablon-soru .tc-sp-islemler { justify-content: flex-start; }
 }
-/* RFQ kaleminde yıllık adet ve parti de var: beş alan 1280'de tek satır, ortada tanım üstte, 900 altında iki sütun. */
-.tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara { grid-template-columns: minmax(0, 3fr) repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1199px) {
-  .tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara > :first-child { grid-column: 1 / -1; }
-}
-@media (max-width: 900px) {
-  .tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .tc-sp-rfq-uyari { display: grid; gap: var(--b-1); }
 .tc-sp-rfq-uyari ul { margin: 0; padding-inline-start: var(--b-5); }
 /* 4001-1 a: kart yerinde forma döner; Kaydet ve Vazgeç kartın altında. */

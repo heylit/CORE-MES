@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, Girdi, Kart, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, Girdi, KalemTablosu, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -145,11 +145,13 @@ interface Ozellikler {
   kirliYaz: (kirli: boolean) => void;
   // Talep kaydedildi (açıldı ya da güncellendi): sayfa teklifin adresine geçer.
   kaydedildi: (cevap: TeklifAyrintiCevabi, sonra: TalepSonrasi) => void;
+  // 4423: yeni teklif listenin sayfasında açıldıysa çubukta Vazgeç listeye döner.
+  vazgec?: () => void;
 }
 
 // 3829 (A): talep bilgileri ve kalemler tek sayfada alt alta; talep yalnız ilk sürüm verilmeden düzenlenir (TKL-03).
 // Yeni talepte "Kaydet ve planda dene" talebi kaydedip plan denemesini açar: deneme kayıtlı talep ister.
-export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, kaydedildi }: Ozellikler) {
+export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, kaydedildi, vazgec }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ekle = useKorumaliGonderim();
@@ -206,107 +208,113 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
   return (
     <form ref={kok} className="tc-sp-form" onSubmit={(o) => { o.preventDefault(); gonder(teklif === null && fiyatVerir ? 'fiyat' : null); }} noValidate aria-label="Talep">
       <section id="teklif-musteri" className="tc-sp-bolum" aria-label="Müşteri ve konu">
-        <Kart baslik="Müşteri ve konu">
-          <div className="tc-sp-izgara">
-            <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
-            <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} />
-            <Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} />
-            <Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />
-            <FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} />
-          </div>
-          <CokSatir etiket="Açıklama" placeholder="Teknik resim revizyonu, malzeme, kaplama, teslim yeri" {...form.alan('aciklama')} />
-        </Kart>
+        <FormBolumu baslik="Müşteri ve konu">
+          <FormIzgara>
+            <FormHucre genislik="yarim"><MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} /></FormHucre>
+            <FormHucre genislik="yarim"><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} /></FormHucre>
+            <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
+            <FormHucre genislik="kisa"><Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
+            <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} /></FormHucre>
+            <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={2} placeholder="Teknik resim revizyonu, malzeme, kaplama, teslim yeri" {...form.alan('aciklama')} /></FormHucre>
+          </FormIzgara>
+        </FormBolumu>
       </section>
 
       <section id="teklif-kalemler" className="tc-sp-bolum" aria-label="Kalemler">
-        <Kart baslik="Kalemler" sag={<Dugme simge="plus" onClick={() => form.degistir({ satirlar: [...d.satirlar, bosSatir()] })}>Kalem ekle</Dugme>}>
-          <ol className="tc-sp-kalemler">
-            {d.satirlar.map((s, i) => (
-              <li key={s.anahtar} className="tc-sp-kalem" aria-label={`Kalem ${i + 1}`}>
-                <div className="tc-sp-kalem-ust">
-                  <strong>{`Kalem ${i + 1}`}</strong>
-                  {d.satirlar.length > 1 && (
-                    <Dugme simge="trash" aria-label={`Kalem ${i + 1} sil`} onClick={() => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })} />
-                  )}
-                </div>
-                <div className={uyanSatisBirimleri(satisBirimiListesi, s).length > 0 ? 'tc-sp-kalem-izgara tc-sp-kalem-satis' : 'tc-sp-kalem-izgara'}>
-                  <KalemTanimi
-                    etiket={s.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
-                    tanim={s.tanim}
-                    tanimYaz={(t) => satirDegistir(i, { tanim: t })}
-                    kartAdi={s.kart?.ad ?? null}
-                    sec={(kart) => kartSec(i, kart)}
-                    {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
-                  />
-                  <Girdi
-                    etiket={`Kalem ${i + 1} miktar${miktarEki(satisBirimiListesi.find((b) => b.id === s.siparisBirimiId))}`}
-                    required
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={s.miktar}
-                    onChange={(o) => satirDegistir(i, { miktar: o.target.value })}
-                    {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
-                  />
-                  {s.kart !== null
-                    ? <Girdi etiket={`Kalem ${i + 1} ${s.siparisBirimiId === null ? 'birim' : 'temel birim'}`} readOnly value={s.kart.birim ?? '—'} ipucu="Kartın birimi" />
-                    : (
-                      <Secim
-                        etiket={`Kalem ${i + 1} ${s.siparisBirimiId === null ? 'birim' : 'temel birim'}`}
-                        disabled={s.siparisBirimiId !== null}
-                        bosSecenek="Birim yok"
-                        secenekler={birimSecenekleri(birimler.data?.birimler, s.birim)}
-                        value={s.birim}
-                        onChange={(o) => satirDegistir(i, { birim: o.target.value })}
-                        {...(birimIpucu(birimler.data?.birimler, s.birim) === undefined ? {} : { ipucu: birimIpucu(birimler.data?.birimler, s.birim) })}
-                        {...(form.hata(`satirlar.${i}.birim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birim`) })}
-                      />
-                    )}
-                  {uyanSatisBirimleri(satisBirimiListesi, s).length > 0 && (
-                    <Secim
-                      etiket={`Kalem ${i + 1} satış birimi`}
-                      bosSecenek={`Yok (${kalemBirimi(s)})`}
-                      secenekler={uyanSatisBirimleri(satisBirimiListesi, s).map((b) => ({ deger: String(b.id), baslik: b.ad }))}
-                      value={s.siparisBirimiId === null ? '' : String(s.siparisBirimiId)}
-                      onChange={(o) => satirDegistir(i, { siparisBirimiId: o.target.value === '' ? null : Number(o.target.value) })}
-                      ipucu={s.siparisBirimiId === null ? 'Seçilirse miktar ve fiyat bu birimde' : 'Temel birim kilitli; değiştirmek için satış birimini kaldırın'}
-                      {...(form.hata(`satirlar.${i}.siparisBirimiId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.siparisBirimiId`) })}
+        <FormBolumu baslik={`Kalemler · ${String(d.satirlar.length)} kalem`}>
+          <KalemTablosu
+            etiket="Kalem"
+            sutunlar={[
+              { anahtar: 'tanim', baslik: 'Tanım ya da malzeme kartı', genislik: 'genis', zorunlu: true },
+              { anahtar: 'miktar', baslik: 'Miktar', genislik: 'kisa', zorunlu: true },
+              { anahtar: 'birim', baslik: 'Birim', genislik: 'kisa' },
+              ...(d.satirlar.some((s) => uyanSatisBirimleri(satisBirimiListesi, s).length > 0) ? [{ anahtar: 'satisBirimi', baslik: 'Satış birimi', genislik: 'kisa' as const }] : []),
+              { anahtar: 'yerlilik', baslik: 'Yerlilik (%)', genislik: 'dar' },
+            ]}
+            satirlar={d.satirlar}
+            satirAnahtari={(s) => s.anahtar}
+            ekle={{ metin: 'Kalem ekle', yap: () => form.degistir({ satirlar: [...d.satirlar, bosSatir()] }) }}
+            sil={(i) => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })}
+            silinir={() => d.satirlar.length > 1}
+            hucre={(s, i, sutun) => {
+              switch (sutun) {
+                case 'tanim': return (
+                  <div className="tc-sp-kalem-tanim">
+                    <KalemTanimi
+                      etiket={s.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
+                      tanim={s.tanim}
+                      tanimYaz={(t) => satirDegistir(i, { tanim: t })}
+                      kartAdi={s.kart?.ad ?? null}
+                      sec={(kart) => kartSec(i, kart)}
+                      {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
                     />
-                  )}
-                  {karttanOran(s)
-                    ? <Girdi etiket={`Kalem ${i + 1} yerlilik (%)`} readOnly value={miktarMetni(s.kart?.yerlilikOrani ?? null)} ipucu="Karttan" />
-                    : (
+                    <div className="tc-sp-kart-sec">
+                      {s.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => satirDegistir(i, { kart: null, siparisBirimiId: null })} />}
+                      <span className={form.hata(`satirlar.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`satirlar.${i}.kart`) === undefined ? undefined : 'alert'}>
+                        {form.hata(`satirlar.${i}.kart`) ?? (s.kart === null ? 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.' : secilenKartMetni(s.kart))}
+                      </span>
+                    </div>
+                  </div>
+                );
+                case 'miktar': {
+                  const karsilik = s.siparisBirimiId === null ? undefined : karsilikMetni(s, satisBirimiListesi.find((b) => b.id === s.siparisBirimiId));
+                  return (
+                    <div className="tc-sp-kalem-miktar">
                       <Girdi
-                        etiket={`Kalem ${i + 1} yerlilik (%)`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder="0-100"
-                        value={s.yerlilik}
-                        onChange={(o) => satirDegistir(i, { yerlilik: o.target.value })}
-                        {...(form.hata(`satirlar.${i}.yerlilikOrani`) === undefined
-                          ? { ipucu: s.kart === null ? 'İsteğe bağlı' : 'Kartta yok; burada girin' }
-                          : { hata: form.hata(`satirlar.${i}.yerlilikOrani`) })}
+                        etiket={`Kalem ${i + 1} miktar${miktarEki(satisBirimiListesi.find((b) => b.id === s.siparisBirimiId))}`}
+                        required inputMode="decimal" autoComplete="off" value={s.miktar}
+                        onChange={(o) => satirDegistir(i, { miktar: o.target.value })}
+                        {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
                       />
-                    )}
-                </div>
-                {karsilikMetni(s, satisBirimiListesi.find((b) => b.id === s.siparisBirimiId)) !== undefined && s.siparisBirimiId !== null && (
-                  <p className="tc-sp-karsilik" role="status">{karsilikMetni(s, satisBirimiListesi.find((b) => b.id === s.siparisBirimiId))}</p>
-                )}
-                <div className="tc-sp-kart-sec">
-                  {s.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => satirDegistir(i, { kart: null, siparisBirimiId: null })} />}
-                  <span className={form.hata(`satirlar.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`satirlar.${i}.kart`) === undefined ? undefined : 'alert'}>
-                    {form.hata(`satirlar.${i}.kart`) ?? (s.kart === null ? 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.' : secilenKartMetni(s.kart))}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Kart>
+                      {karsilik !== undefined && <span className="tc-sp-karsilik" role="status">{karsilik}</span>}
+                    </div>
+                  );
+                }
+                case 'birim': return s.kart !== null
+                  ? <Girdi etiket={`Kalem ${i + 1} ${s.siparisBirimiId === null ? 'birim' : 'temel birim'}`} readOnly value={s.kart.birim ?? '—'} />
+                  : (
+                    <Secim
+                      etiket={`Kalem ${i + 1} ${s.siparisBirimiId === null ? 'birim' : 'temel birim'}`}
+                      disabled={s.siparisBirimiId !== null}
+                      bosSecenek="Birim yok"
+                      secenekler={birimSecenekleri(birimler.data?.birimler, s.birim)}
+                      value={s.birim}
+                      onChange={(o) => satirDegistir(i, { birim: o.target.value })}
+                      {...(birimIpucu(birimler.data?.birimler, s.birim) === undefined ? {} : { ipucu: birimIpucu(birimler.data?.birimler, s.birim) })}
+                      {...(form.hata(`satirlar.${i}.birim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birim`) })}
+                    />
+                  );
+                case 'satisBirimi': return uyanSatisBirimleri(satisBirimiListesi, s).length === 0 ? null : (
+                  <Secim
+                    etiket={`Kalem ${i + 1} satış birimi`}
+                    bosSecenek={`Yok (${kalemBirimi(s)})`}
+                    secenekler={uyanSatisBirimleri(satisBirimiListesi, s).map((b) => ({ deger: String(b.id), baslik: b.ad }))}
+                    value={s.siparisBirimiId === null ? '' : String(s.siparisBirimiId)}
+                    onChange={(o) => satirDegistir(i, { siparisBirimiId: o.target.value === '' ? null : Number(o.target.value) })}
+                    {...(form.hata(`satirlar.${i}.siparisBirimiId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.siparisBirimiId`) })}
+                  />
+                );
+                case 'yerlilik': return karttanOran(s)
+                  ? <Girdi etiket={`Kalem ${i + 1} yerlilik (%)`} readOnly value={miktarMetni(s.kart?.yerlilikOrani ?? null)} ipucu="Karttan" />
+                  : (
+                    <Girdi
+                      etiket={`Kalem ${i + 1} yerlilik (%)`} inputMode="decimal" autoComplete="off" placeholder="0-100" value={s.yerlilik}
+                      onChange={(o) => satirDegistir(i, { yerlilik: o.target.value })}
+                      {...(form.hata(`satirlar.${i}.yerlilikOrani`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.yerlilikOrani`) })}
+                    />
+                  );
+                default: return null;
+              }
+            }}
+          />
+        </FormBolumu>
       </section>
 
       <div className={altindaFiyat ? 'tc-sp-kademe-cubuk tc-sp-cubuk-yerinde' : 'tc-sp-kademe-cubuk'}>
         <GonderimHatasi form={form} etiket={kalemAdi} />
         {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
         <div className="tc-sp-alt-cubuk">
+          {vazgec !== undefined && <Dugme onClick={vazgec} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
           {planOlur && <Dugme simge="gantt" disabled={form.gonderiliyor} onClick={() => gonder('plan')}>Kaydet ve planda dene</Dugme>}
           <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge={teklif === null && fiyatVerir ? 'next' : 'check'} yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
         </div>

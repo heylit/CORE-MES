@@ -9,12 +9,17 @@
 .tc-fbolum-aciklama { color: var(--muted); font-size: var(--yazi-s); }
 .tc-fbolum-araclar { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 
-.tc-fizgara { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--b-4); align-items: start; }
+.tc-fizgara-kap { container: tc-fizgara / inline-size; min-width: 0; }
+.tc-fizgara { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--b-3) var(--b-4); align-items: start; }
 .tc-fhucre { min-width: 0; }
+/* Etiket tek satır: uzun etiket kutuyu aşağı itip satırdaki öteki kutularla hizayı bozmasın. */
+.tc-fhucre > .tc-alan > .tc-alan-etiket, .tc-fizgara > .tc-alan > .tc-alan-etiket { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-fhucre-kisa { grid-column: span 3; }
 .tc-fhucre-orta { grid-column: span 4; }
 .tc-fhucre-yarim { grid-column: span 6; }
 .tc-fhucre-tam { grid-column: 1 / -1; }
+.tc-fizgara-esit { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.tc-fizgara-esit > * { grid-column: auto; }
 
 .tc-fzorunlu-not { color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 
@@ -33,11 +38,17 @@
 .tc-fozet ul { margin: 0; padding-left: var(--b-4); }
 .tc-fozet a { color: var(--stop); font-weight: 700; }
 
-@media (max-width: 1023px) {
+@container tc-fizgara (max-width: 879px) {
   .tc-fhucre-kisa, .tc-fhucre-orta, .tc-fhucre-yarim { grid-column: span 6; }
+  .tc-fizgara-esit { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-fizgara-esit > * { grid-column: auto; }
+}
+@container tc-fizgara (max-width: 559px) {
+  .tc-fhucre-kisa, .tc-fhucre-orta, .tc-fhucre-yarim { grid-column: 1 / -1; }
+  .tc-fizgara-esit { grid-template-columns: minmax(0, 1fr); }
+  .tc-fhucre > .tc-alan > .tc-alan-etiket, .tc-fizgara > .tc-alan > .tc-alan-etiket { white-space: normal; }
 }
 @media (max-width: 767px) {
-  .tc-fhucre-kisa, .tc-fhucre-orta, .tc-fhucre-yarim { grid-column: 1 / -1; }
   .tc-fbolum-araclar { width: 100%; }
   .tc-fbolum-araclar > .tc-dugme { flex: 1 1 auto; }
   .tc-feylem > .tc-dugme { flex: 1 1 0; white-space: nowrap; }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { SiparisFormu } from './SiparisFormu.tsx';
+import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { Siparis, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
@@ -76,6 +78,7 @@ const ARSIV_SUTUNU: Sutun<Siparis> = {
 export function SiparisListesi() {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
+  const yeni = useYeniForm(yazabilir);
   const fiyatGorur = useFiyatGorur();
   // 4174: "Logo'dan al" Logo araması açıkken ve yalnız sipariş açıp fiyat görebilene (sunucu da 403 verir); durum LogoBelgeAramasi ile aynı önbellekte.
   const logoAramaAcik = useQuery({
@@ -158,13 +161,16 @@ export function SiparisListesi() {
   });
 
   return (
-    <section className="tc-sp">
+    <YeniFormDuzeni
+      acik={yeni.acik}
+      form={() => <SiparisFormu kapat={yeni.kapat} />}
+      liste={(
       <Kart
         baslik="Satış siparişleri"
         sag={(
           <span className="tc-sp-islemler">
             <LogoBelgeAramasi tur="satis-siparisi" alma={yazabilir && fiyatGorur && logoAramaAcik ? (q) => <SiparisAlmaPaneli aranan={q} /> : undefined} />
-            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { void gezin('/siparisler/yeni'); }}>Yeni sipariş</Dugme>}
+            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void siparisler.refetch(); }} yukleniyor={siparisler.isFetching} />
           </span>
         )}
@@ -205,7 +211,7 @@ export function SiparisListesi() {
             bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
             bosEylem={siparisler.isPending ? undefined : suzulu || izgara.suzgecli
               ? <Dugme simge="x" onClick={() => { liste.suzgecleriTemizle(); aramaYaz(''); firmaYaz(null); izgara.suzgecTemizle(); }}>Süzgeci temizle</Dugme>
-              : yazabilir && <Dugme simge="plus" onClick={() => { void gezin('/siparisler/yeni'); }}>Yeni sipariş</Dugme>}
+              : yazabilir && <Dugme simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(siparisler.data
@@ -214,6 +220,7 @@ export function SiparisListesi() {
           />
         )}
       </Kart>
-    </section>
+      )}
+    />
   );
 }

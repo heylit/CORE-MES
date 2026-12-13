@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, DurumKutusu, GitBaglantisi, Kart, Rozet } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, GitBaglantisi, Kart, Rozet, SayfaIciForm } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
@@ -68,7 +68,7 @@ function useGorunenBolum(kimlikler: string, satir: RefObject<HTMLElement | null>
 // 3829 (A): teklif tek sayfada verilir; müşteri ve konu, kalemler, fiyat ve termin, koşullar alt alta, üstte bölüm atlama
 // düğmeleri, altta tutar çubuğu. Termin denemesi kayıtlı talep ister: yeni talepte fiyat bölümü talep kaydedilince açılır.
 // Talep ilk sürümden sonra değişmez (TKL-03); fiyatı yalnız fiyat yetkisi olan görür.
-function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDurumu }) {
+function Sayfa({ teklif, yol, kapat }: { teklif: TeklifAyrintiCevabi | null; yol: YolDurumu; kapat?: () => void }) {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
   const fiyatGorur = useFiyatGorur();
@@ -124,6 +124,15 @@ function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDu
   };
   const durum = teklif === null ? null : TEKLIF_DURUMU[teklif.durum];
   const fiyatNedeni = !fiyatVerir ? 'Fiyatı fiyat yetkisi olan girip sürümü verir.' : teklif === null ? 'Önce talebi kaydedin: termin ve fiyat kayıtlı talep üstünde denenir.' : null;
+
+  // 4423: yeni teklif listenin sayfasında açılır; kayıttan sonra teklifin kendi sayfasında fiyata geçilir.
+  if (teklif === null && kapat !== undefined) {
+    return (
+      <SayfaIciForm baslik="Yeni teklif" alt="Müşteri ve kalemler; kaydedince teklifin sayfasında fiyat ve termin girilir." kapat={kapat}>
+        <TalepKademeleri key="yeni" teklif={null} fiyatVerir={fiyatVerir} altindaFiyat={false} kirliYaz={talepKirliYaz} kaydedildi={kaydedildi} vazgec={kapat} />
+      </SayfaIciForm>
+    );
+  }
 
   return (
     <section className="tc-sp">
@@ -181,7 +190,7 @@ function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDu
 }
 
 // /siparisler/teklifler/yeni ve /:id/duzenle: sayfa başından; /:id/teklif-ver: fiyat bölümünden (yeni sürüm).
-export function TeklifVer({ duzenle = false }: { duzenle?: boolean }) {
+export function TeklifVer({ duzenle = false, kapat }: { duzenle?: boolean; kapat?: () => void }) {
   const ham = useParams()['id'];
   const id = ham === undefined ? null : Number(ham);
   const yolDurumu = (useLocation().state ?? {}) as YolDurumu;
@@ -191,7 +200,7 @@ export function TeklifVer({ duzenle = false }: { duzenle?: boolean }) {
     enabled: id !== null && Number.isInteger(id) && id > 0,
     refetchOnWindowFocus: false,
   });
-  if (id === null) return <Sayfa teklif={null} yol={{}} />;
+  if (id === null) return <Sayfa teklif={null} yol={{}} {...(kapat === undefined ? {} : { kapat })} />;
   if (teklif.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (teklif.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(teklif.error, 'Teklif alınamadı')} yenile={() => { void teklif.refetch(); }} />;
   const t = teklif.data;

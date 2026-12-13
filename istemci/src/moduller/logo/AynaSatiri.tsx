@@ -1,0 +1,98 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import type { LogoAlinamayanDurumu, LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import { Bant, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
+import { api } from '../../ortak/veri/api.ts';
+import './otomatik-alma.css';
+
+// SENKRON S0: Logo'da olup CORE'a alınamayan fiş (ayna satırı). Modül tablosuna girmez; liste onu kendi satırlarının arasına salt okunur
+// koyar, sayı kartlarına, toplama, plana ve stoka katmaz. Eksik giderilince senkron işi kaydı CORE'a açar ve bu satır kalkar.
+export type LogoAynaSatiri = LogoOtomatikAlmaCevabi['alinamayanlar'][number];
+
+export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu; metin: string }>> = {
+  salt: { ton: 'uyari', metin: 'Salt okunur' },
+  bekliyor: { ton: 'uyari', metin: 'Bekliyor' },
+  hata: { ton: 'hata', metin: 'Okunamadı' },
+};
+
+export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, { cogul: string; firma: string; yol: string; belge: string }>> = {
+  'satis-siparisi': { cogul: 'sipariş', firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi' },
+  'satis-teklifi': { cogul: 'teklif', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif' },
+  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler/', belge: 'satın alma siparişi' },
+  'satin-alma-talebi': { cogul: 'talep', firma: 'Tedarikçi', yol: '/satin-alma/talepler/', belge: 'talep' },
+};
+
+// Ayna satırları ve şerit aynı sorgudan (tek istek); liste satırlarını buradan alır.
+export function useLogoAyna(tur: LogoOtomatikAlmaTuru) {
+  return useQuery({
+    queryKey: ['logo', 'ayna', tur],
+    queryFn: () => api.get<LogoOtomatikAlmaCevabi>(`/logo/ayna?tur=${tur}`),
+    refetchInterval: 60_000,
+  });
+}
+
+export function aynaParaMetni(t: string | null, paraBirimi: string | null): string {
+  if (t === null) return '—';
+  const eksi = t.startsWith('-');
+  const [tam = '0', ondalik = ''] = (eksi ? t.slice(1) : t).split('.');
+  return `${eksi ? '−' : ''}${tam.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${ondalik.padEnd(2, '0').slice(0, 2)}${paraBirimi === null ? '' : ` ${paraBirimi}`}`;
+}
+
+// Liste hücreleri: modül kendi sütununa yerleştirir.
+export function AynaNo({ a }: { a: LogoAynaSatiri }) {
+  return <span className="tc-ayna-govde"><span>{a.logoNo}</span><span className="tc-ayna-rozet"><Rozet ton={AYNA_DURUMU[a.durum].ton}>{AYNA_DURUMU[a.durum].metin}</Rozet></span></span>;
+}
+export function AynaFirma({ a }: { a: LogoAynaSatiri }) {
+  return <span className="tc-ayna-govde"><b>{a.firmaAdi ?? 'CORE\'da yok'}</b><small>{a.cariKodu ?? '—'}</small></span>;
+}
+export function AynaEksik({ a }: { a: LogoAynaSatiri }) {
+  return <span className="tc-ayna-eksik"><Simge ad="alert" boyut="k" />{a.nedenler[0] ?? ''}{a.nedenler.length > 1 ? ` (+${String(a.nedenler.length - 1)})` : ''}</span>;
+}
+export function AynaTutar({ a }: { a: LogoAynaSatiri }) {
+  return <span className="tc-ayna-govde"><span>{aynaParaMetni(a.net, a.paraBirimi)}</span><small>toplama girmez</small></span>;
+}
+
+const BASLIK: Readonly<Record<LogoAlinamayanDurumu, string>> = {
+  salt: 'Logo\'dan geldi, CORE\'da eşleşmesi eksik',
+  bekliyor: 'Bekliyor: çift sayılmasın diye alınmadı',
+  hata: 'Logo\'dan okunamadı',
+};
+
+// Satıra basınca açılan yan pencerenin içi: neden, Logo'daki kalemler ve eksiği açan sayfalar.
+export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri }) {
+  const t = AYNA_TURU[tur];
+  const sonra = a.durum === 'bekliyor'
+    ? 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.'
+    : a.durum === 'hata' ? 'Sonraki turda yeniden okunur.' : `Eksik giderilince sonraki turda kendiliğinden CORE ${t.belge} olur.`;
+  return (
+    <div className="tc-ayna-ayrinti">
+      <Bant ton={a.durum === 'hata' ? 'hata' : 'uyari'} baslik={BASLIK[a.durum]}>
+        <ul className="tc-ayna-nedenler">{a.nedenler.map((n) => <li key={n}>{n}</li>)}</ul>
+        <p>
+          {`${sonra} Bu satır düzenlenemez; sayılara, plana ve stoka girmez. `}
+          <Link to="/musteri-tedarikci">Müşteri-Tedarikçi</Link> · <Link to="/malzemeler">Malzemeler</Link>
+        </p>
+      </Bant>
+      <dl className="tc-ayna-kunye">
+        <div><dt>Logo no</dt><dd>{a.logoNo}</dd></div>
+        <div><dt>Tarih</dt><dd>{tarihMetni(a.tarih)}</dd></div>
+        <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>
+        <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>
+      </dl>
+      {a.satirlar.length > 0 && (
+        <table className="tc-ayna-satirlar">
+          <thead><tr><th>Logo kodu</th><th>Ad</th><th className="tc-ayna-sag">Miktar</th><th className="tc-ayna-sag">Birim fiyat</th><th>CORE kartı</th></tr></thead>
+          <tbody>{a.satirlar.map((s, i) => (
+            <tr key={`${s.kod ?? ''}-${String(i)}`}>
+              <td>{s.kod ?? '—'}</td><td>{s.ad ?? '—'}</td>
+              <td className="tc-ayna-sag">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
+              <td className="tc-ayna-sag">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>
+              <td>{s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : <Rozet ton="hata">{s.eksik}</Rozet>}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}

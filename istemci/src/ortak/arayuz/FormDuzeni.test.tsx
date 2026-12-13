@@ -18,6 +18,20 @@ describe('4088 ortak form düzeni', () => {
     expect([...container.querySelectorAll('.tc-fhucre')].map((h) => h.className)).toEqual(['tc-fhucre tc-fhucre-kisa', 'tc-fhucre tc-fhucre-tam']);
   });
 
+  it('4423: ızgara ölçüsünü kabından alır; eşit dizilişte sınıf eklenir, hücre genişliği yok sayılır', () => {
+    const { container } = render(
+      <>
+        <FormIzgara><FormHucre genislik="yarim">a</FormHucre></FormIzgara>
+        <FormIzgara esit><FormHucre genislik="kisa">b</FormHucre><span>c</span></FormIzgara>
+      </>,
+    );
+    const izgaralar = [...container.querySelectorAll('.tc-fizgara')];
+    expect(izgaralar.map((i) => [i.parentElement?.className, i.className])).toEqual([
+      ['tc-fizgara-kap', 'tc-fizgara'],
+      ['tc-fizgara-kap', 'tc-fizgara tc-fizgara-esit'],
+    ]);
+  });
+
   it('hata yoksa özet çizilmez; birincil düğme en sondadır', () => {
     render(<FormEylemleri><Dugme>Vazgeç</Dugme><Dugme tur="birincil">Kaydet</Dugme></FormEylemleri>);
     expect(screen.queryByRole('alert')).toBeNull();

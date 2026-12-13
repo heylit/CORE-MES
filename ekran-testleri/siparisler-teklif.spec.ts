@@ -178,27 +178,17 @@ test('Teklif termin ve fiyat (3347): kalem yerleşmezse sebebi kalem kalem yazı
   expect(ag.yazmalar).toEqual([]);
 });
 
-test('Yeni teklif (3301, 3829): tek sayfa, bölüm atlama ve alt çubuk taşmadan çizilir; kayıtsız talepte fiyat ve termin nedenini yazar', async ({ page, ag, ac }) => {
-  await ac('/siparisler/teklifler/yeni');
-  const atlama = page.getByRole('navigation', { name: 'Teklif bölümleri' });
-  await expect(atlama).toBeVisible();
-  await expect(atlama.getByRole('button')).toHaveText(['Müşteri ve konu', 'Kalemler', 'Fiyat ve termin']);
+test('Yeni teklif (3301, 3829, 4423): Teklifler sayfasında açılır, alt çubuk taşmadan çizilir; fiyat ve termin kayıttan sonradır', async ({ page, ag, ac }) => {
+  await ac('/siparisler/teklifler');
+  await page.getByRole('button', { name: 'Yeni teklif' }).click();
+  await expect(page).toHaveURL(/\/siparisler\/teklifler\?yeni=1$/);
+  await expect(page.getByRole('region', { name: 'Yeni teklif' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Teklif bölümleri' })).toHaveCount(0);
   await expect(page.getByRole('tab')).toHaveCount(0);
   const talep = page.getByRole('form', { name: 'Talep' });
   await expect(talep.getByLabel(/^Konu/)).toBeVisible();
   await expect(talep.getByRole('button', { name: 'Kaydet, fiyata geç' })).toBeVisible();
-  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  await atlama.getByRole('button', { name: 'Kalemler' }).click();
-  await expect(page.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
-  // 768 ve üstünde atlama satırı yapışkan, bulunulan bölüm işaretli (tıklanan bölüm, kaydırma sonrası da).
-  const genis = (page.viewportSize()?.width ?? 0) >= 768;
-  if (genis) {
-    await expect(atlama).toHaveCSS('position', 'sticky');
-    await expect(atlama.getByRole('button', { name: 'Kalemler' })).toHaveAttribute('aria-current', 'location');
-    await page.waitForTimeout(150);
-    await expect(atlama.getByRole('button', { name: 'Kalemler' })).toHaveAttribute('aria-current', 'location');
-    await expect(atlama.locator('[aria-current]')).toHaveCount(1);
-  }
+  await expect(talep.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   // 3301-5, 3400-1: malzemesiz kalemde ileti görünür; tanıma yazınca kartlar kutunun altında ekrandan taşmadan açılır;
   // listeden seçilince tanım isteğe bağlıdır ve kartın adı yazılır.
@@ -229,10 +219,9 @@ test('Yeni teklif (3301, 3829): tek sayfa, bölüm atlama ve alt çubuk taşmada
   await expect(page.getByLabel(/^Kalem 1 tanım \(isteğe bağlı\)/)).not.toHaveValue('');
   await expect(page.getByRole('button', { name: 'Kalem 1 kartını kaldır' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'malzemeli kalemde yatay taşma').toBeLessThanOrEqual(0);
-  // Kartlı kalemde talep kaydedilip plan denemesi açılabilir; kayıtsız talepte fiyat bölümü yalnız nedeni yazar.
+  // Kartlı kalemde talep kaydedilip plan denemesi açılabilir; fiyat ve termin kayıttan sonra teklifin sayfasındadır (4423).
   await expect(talep.getByRole('button', { name: 'Kaydet ve planda dene' })).toBeVisible();
-  await atlama.getByRole('button', { name: 'Fiyat ve termin' }).click();
-  await expect(page.getByText(/Önce talebi kaydedin/)).toBeVisible();
+  await expect(page.getByLabel('İskonto (%)')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar).toEqual([]);
