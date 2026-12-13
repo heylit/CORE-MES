@@ -78,6 +78,28 @@ describe('4440 a: onay içi tek kart', () => {
     expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('uygun');
   });
 
+  // Talep onaydayken son karar onaylı ise (sipariş bekliyor) beklemede değildir: talep durumu tek başına yetmez.
+  it('talep hâlâ onaydayken onaylanmış kararda düğme, Not ve alt çubuk yok; "Onaylandı" satırı var', () => {
+    const k = kur(talep({ status: 'approval' }, [{ id: 'o1', at: Date.parse('2026-09-03T10:00:00'), by: '9', name: 'Deneme Müdür', decision: 'approved', note: '' }]));
+    expect(k.querySelector('[data-act="approve"], [data-act="reject"], [data-act="ret-penceresi"], #ap-note, .sa-oy-alt')).toBeNull();
+    expect(k.querySelector('.nextline.done')?.textContent).toContain('Onaylandı');
+    expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('Deneme Müdür');
+  });
+
+  it('sipariş önerisi olan talepte öneri kutusu tek kartın üstünde, ikisi birlikte', () => {
+    const r = talep({ siparisOnerisi: {
+      tur: 'siparis-ver', paylar: [], basliklar: [], onayliTutar: 5600, yeniTutar: 6100, yeniFirmalar: [], gerekce: 'Deneme fiyat artışı',
+      onerenId: '9', onerenAdi: 'Deneme Öneren', zaman: Date.parse('2026-09-04T08:00:00'),
+    } } as unknown as Partial<PurchaseRequest>);
+    const k = kur(r);
+    const oneri = k.querySelector('[data-sa-siparis-onerisi]');
+    expect(oneri?.textContent).toContain('Deneme fiyat artışı');
+    const kart = k.querySelector('.sa-oi');
+    expect(kart).not.toBeNull();
+    expect(oneri!.compareDocumentPosition(kart!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(k.querySelector('.sa-oi-kalemler')).not.toBeNull();
+  });
+
   it('bölünmüş kararda her kalem kendi tedarikçisi ve tutarıyla; şeritte tedarikçi sayısı; dağılım matrisi Ayrıntılar içinde', () => {
     const k = kur(talep({ award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
     expect(k.querySelector('.sa-oi-serit')?.textContent).toContain('2 tedarikçi');
