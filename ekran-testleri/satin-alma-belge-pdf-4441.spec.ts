@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, test } from './ortak.ts';
@@ -15,6 +16,11 @@ const acilis = () => acilisCevabi.parse({
   teklifIstekFormu: FORM,
 });
 const SAHTE_PDF = Buffer.from('%PDF-1.4\n%ORN\n');
+// 4451: form düğmesi Teklifler listesinde talebin ayrıntısında, firmanın satırındadır.
+async function formuAc(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Aç: RFQ-2026-0201/ }).first().click();
+  await page.getByRole('button', { name: 'ORN Çelik Ticaret teklif talep formu PDF' }).click();
+}
 
 test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
   test.use({ hesap: 'ornek.satinalma' });
@@ -27,7 +33,7 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
       await r.fulfill({ status: 200, body: SAHTE_PDF, headers: { 'content-type': 'application/pdf' } });
     });
     await ac('/satin-alma/teklifler');
-    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
     await expect(pencere.getByLabel('Teklif Talep Formu ön izlemesi')).toBeVisible({ timeout: 15_000 });
     const indirme = page.waitForEvent('download');
@@ -47,7 +53,7 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     let indi = false;
     page.on('download', () => { indi = true; });
     await ac('/satin-alma/teklifler');
-    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
     const kagit = pencere.getByLabel('Teklif Talep Formu ön izlemesi');
     await expect(kagit).toBeVisible({ timeout: 15_000 });
@@ -63,7 +69,7 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
   test('alt çubukta tedarikçi seçimi düğmelerle çakışmaz, seçili firma adı okunur (dar ekranda kendi satırında)', async ({ page, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
     await ac('/satin-alma/teklifler');
-    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
     const secim = pencere.getByLabel('Tedarikçi');
     await expect(secim).toBeVisible({ timeout: 15_000 });
@@ -139,7 +145,7 @@ test.describe('4441 kâğıt PDF çizimiyle', () => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
     await page.route('**/api/satin-alma-talepleri/*/belgeler/teklif-talebi/kagit**', (r) => r.fulfill({ json: { kagit: KAGIT, logo: null } }));
     await ac('/satin-alma/teklifler');
-    await page.getByRole('button', { name: 'RFQ-2026-0201 teklif talep formu PDF' }).click();
+    await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
     const sayfalar = pencere.locator('svg.sa-kagit-sayfa');
     await expect(sayfalar.first()).toBeVisible({ timeout: 20_000 });

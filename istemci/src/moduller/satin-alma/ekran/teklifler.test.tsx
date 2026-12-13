@@ -108,6 +108,12 @@ describe('Teklifler (4418)', () => {
     expect(screen.getByText(/yetkinizde değil/)).toBeTruthy();
     expect(container.querySelector('tbody')?.textContent).not.toMatch(/\b0\/2 kalem/);
     expect(screen.getByText('1/2 firma')).toBeTruthy();
+    // 4451 Test bakışı 4: Fiyat alınan sütunu fiyat görmeyende hiç yok.
+    expect(within(screen.getByRole('table', { name: 'Teklifler' })).queryAllByRole('columnheader').map((h) => h.textContent)).not.toContain('Fiyat alınan');
+    cleanup();
+    setFiyatKilidi(false);
+    ciz();
+    expect(within(screen.getByRole('table', { name: 'Teklifler' })).queryAllByRole('columnheader').map((h) => h.textContent)).toContain('Fiyat alınan');
   });
 
   it('boş liste metinleri', () => {
@@ -131,26 +137,49 @@ describe('Teklifler (4418)', () => {
     expect(satirlar()).toHaveLength(1);
   });
 
-  it('D5b PDF sütunu: şablon gelince her satırda Teklif Talep Formu; birden çok firmada tedarikçi seçilir; şablon yoksa sütun yok', async () => {
+  it('4451 T11: PDF talep satırında değil, ayrıntıdaki firma satırında; form o firmayla açılır, satırı açmaz; şablon yoksa düğme yok', async () => {
     ciz();
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
     expect(screen.queryByRole('button', { name: /teklif talep formu PDF/ })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'PDF' })).toBeNull();
     cleanup();
     S.istekFormu = ISTEK_FORMU;
     ciz();
-    expect(screen.getByRole('columnheader', { name: 'PDF' })).toBeTruthy();
+    // Talep satırında PDF sütunu yok.
+    expect(within(screen.getByRole('table', { name: 'Teklifler' })).queryAllByRole('columnheader').map((h) => h.textContent)).not.toContain('PDF');
+    expect(screen.queryByRole('button', { name: 'RFQ-ORN-1 teklif talep formu PDF' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    const firmalar = screen.getByRole('table', { name: 'ST-ORN-A firma cevapları' });
+    expect(within(firmalar).getByRole('columnheader', { name: 'PDF' })).toBeTruthy();
     const ac = vi.spyOn(ui, 'go');
-    fireEvent.click(screen.getByRole('button', { name: 'RFQ-ORN-1 teklif talep formu PDF' }));
-    // Düğme satırı açmaz (satıra basınca talebin teklif adımı açılırdı).
+    fireEvent.click(within(firmalar).getByRole('button', { name: 'ORN İki teklif talep formu PDF' }));
     expect(ac).not.toHaveBeenCalled();
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
     await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')).not.toBeNull(); });
-    expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN Bir');
-    const firma = within(pencere).getByRole('combobox', { name: 'Tedarikçi' }) as HTMLSelectElement;
-    expect([...firma.options].map((o) => o.text)).toEqual(['ORN Bir', 'ORN İki']);
-    fireEvent.change(firma, { target: { value: 'f2' } });
-    await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN İki'); });
+    expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN İki');
     expect(pencere.querySelector('.doc-istek')!.textContent).not.toContain('ORN Bir');
+    expect(within(firmalar).getByRole('button', { name: 'ORN Bir teklif talep formu PDF' })).toBeTruthy();
+    // 4451 Test bakışı 5: istek satırı olmayan (elle girilmiş teklifli) firmada form düğmesi yok.
+    cleanup();
+    S.requests.a!.quotes!.push(teklif('q9', 'f3', { k1: 1 }));
+    S.suppliers.f3 = { id: 'f3', name: 'ORN Üç' } as Supplier;
+    bump();
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    const ucuncu = screen.getByRole('table', { name: 'ST-ORN-A firma cevapları' });
+    expect(within(ucuncu).getByText('ORN Üç')).toBeTruthy();
+    expect(within(ucuncu).queryByRole('button', { name: 'ORN Üç teklif talep formu PDF' })).toBeNull();
+    expect(within(ucuncu).getByRole('button', { name: 'ORN Bir teklif talep formu PDF' })).toBeTruthy();
+  });
+
+  it('4451 T11: yeni sütunlar Kalem, Fiyat alınan, Cevap, Tedarikçiler; Seçilen ve Siparişte kalır', () => {
+    ciz();
+    const basliklar = within(screen.getByRole('table', { name: 'Teklifler' })).getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    for (const b of ['Kalem', 'Fiyat alınan', 'Cevap', 'Seçilen', 'Siparişte', 'Tedarikçiler']) expect(basliklar.some((x) => x.includes(b))).toBe(true);
+    const a = satirlar().find((r) => within(r).queryByText('ST-ORN-A'))!;
+    expect(within(a).getByText('ORN Bir, ORN İki')).toBeTruthy();
+    expect(within(a).getByText('1/2 kalem')).toBeTruthy();
+    expect(within(a).getByText('1/2 firma')).toBeTruthy();
+    expect(within(a).getByText('2')).toBeTruthy();
   });
 });
 
@@ -178,7 +207,9 @@ describe('Teklifler sorulmamış tedarikçi (4450)', () => {
     S.istekFormu = ISTEK_FORMU;
     const once = S.requests.a!.rfqs![1]!.sentAt;
     ciz();
-    fireEvent.click(screen.getByRole('button', { name: 'RFQ-ORN-1 teklif talep formu PDF' }));
+    // 4451: form düğmesi ayrıntıda firmanın satırındadır.
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    fireEvent.click(within(screen.getByRole('table', { name: 'ST-ORN-A firma cevapları' })).getByRole('button', { name: 'ORN Bir teklif talep formu PDF' }));
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(bas).toHaveBeenCalledTimes(1);

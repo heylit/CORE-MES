@@ -29,7 +29,7 @@ describe('teklifSartlari (4418 D9)', () => {
 
   it('her satırda en iyi değer: TL ve net en düşük, iskonto en yüksek, nakliye dahil olan, termin en kısa, garanti en uzun', () => {
     const l = teklifSartlari(ucTeklif, ['f1', 'f2', 'f3', 'f4'], true, '2026-12-13');
-    expect(l.map((x) => x.anahtar)).toEqual(['toplam', 'toplam-tl', 'net', 'son-alis', 'iskonto', 'nakliye', 'odeme', 'termin', 'teslim-sekli', 'garanti', 'gecerlilik', 'uygun', 'gecmis', 'not']);
+    expect(l.map((x) => x.anahtar)).toEqual(['toplam', 'toplam-tl', 'net', 'son-alis', 'iskonto', 'nakliye', 'odeme', 'termin', 'teslim-tarihi', 'teslim-sekli', 'garanti', 'gecerlilik', 'uygun', 'gecmis', 'not']);
     expect(enIyiler(l, 'toplam-tl')).toEqual(['f2']);
     expect(enIyiler(l, 'net')).toEqual(['f2']);
     expect(enIyiler(l, 'iskonto')).toEqual(['f1']);
@@ -47,6 +47,12 @@ describe('teklifSartlari (4418 D9)', () => {
     expect(satir(l, 'teslim-sekli').hucreler['f2']!.metin).toBe('DAP');
     expect(satir(l, 'not').hucreler['f1']!.metin).toBe('ORN not');
     expect(satir(l, 'son-alis').hucreler['f1']!.metin).toBe('–');
+    // 4451 (T13): teslim süresi gün, teslim tarihi verilen günden (bugün sipariş verilirse); en iyi işareti yalnız süre satırında.
+    expect(satir(l, 'termin').hucreler['f3']!.metin).toBe('7 gün');
+    expect(satir(l, 'teslim-tarihi').hucreler['f3']!.metin).toBe('20.12.2026');
+    expect(satir(l, 'teslim-tarihi').hucreler['f1']!.metin).toBe('23.12.2026');
+    expect(enIyiler(l, 'teslim-tarihi')).toEqual([]);
+    expect(satir(l, 'odeme').ad).toBe('Vade');
   });
 
   it('tek teklifte ya da değerler eşitken en iyi işareti yok', () => {
@@ -59,7 +65,7 @@ describe('teklifSartlari (4418 D9)', () => {
 
   it('fiyat görmeyende tutar satırları (toplam, TL, net, son alış, iskonto, nakliye) yok; ticari şartlar kalır', () => {
     const l = teklifSartlari(ucTeklif, ['f1', 'f2', 'f3'], false, '2026-12-13');
-    expect(l.map((x) => x.anahtar)).toEqual(['odeme', 'termin', 'teslim-sekli', 'garanti', 'gecerlilik', 'uygun', 'gecmis', 'not']);
+    expect(l.map((x) => x.anahtar)).toEqual(['odeme', 'termin', 'teslim-tarihi', 'teslim-sekli', 'garanti', 'gecerlilik', 'uygun', 'gecmis', 'not']);
   });
 });
 
