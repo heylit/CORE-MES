@@ -91,7 +91,8 @@ const logoOzetiMetni = (o: SiparisLogoOzeti | undefined, okuma: LogoOzetiOkumasi
 const kismi = (s: SiparisSatiri) => !s.teslim && s.teslimVar;
 // Telefon kartının şeridi Durum rozetinin tonuyla aynı (kart 3676).
 const siparisSeridi = (s: SiparisSatiri): RozetTonu | null => (s.onaylandi ? 'bilgi' : s.teslim ? 'tamam' : s.gecikme !== null ? 'hata' : kismi(s) ? 'bilgi' : s.buHafta ? 'uyari' : 'pasif');
-const gecikmeMetni = (s: SiparisSatiri) => (s.onaylandi ? 'Onaylandı, sipariş bekliyor' : '') || [s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : '', s.gecikme !== null ? `${s.gecikme} gün gecikti` : s.buHafta && !s.teslim ? 'Bu hafta' : ''].filter(Boolean).join(', ') || 'Bekleniyor';
+// Termin hücresi yalnız gecikmeyi söyler; durum kendi sütunundadır. Onaylandı satırının termini yoktur (calc: termin boş, bu hafta değil).
+const gecikmeMetni = (s: SiparisSatiri) => (s.gecikme !== null ? `${s.gecikme} gün gecikti` : !s.teslim && s.buHafta ? 'Bu hafta' : '');
 // Kalemi bilinmeyen satır (fiyat görmeyende sipariş satırı henüz yok) "0 kalem" değil boş yazar.
 const miktarMetni = (s: SiparisSatiri) => (s.tek ? `${nfm.format(s.tek.miktar)} ${s.tek.birim}` : s.kalem ? `${s.kalem} kalem` : '–');
 
@@ -173,59 +174,36 @@ export function Siparisler() {
 
   const kilit = fiyatKilitli();
   const logo = useKurumLogosu(!kilit && belge !== null);
-  // 1280 ilk ekranda Sipariş, Durum, Tedarikçi, Talep, Gelen ve Beklenen teslim görünür; ad hücreleri sarar.
+  // Her bilgi kendi sütununda, tek satır (4435): hücre sıralanır, süzülür ve CSV'ye tek değer gider. Önce no, durum, tedarikçi, talep,
+  // beklenen teslim, termin, gelen, tutar, Logo ve PDF; ikincil sütunlar (sipariş tarihi, kalan, RFQ) sağda. Gecikme ayrı "Termin" sütunu; durumda tek rozet.
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
     {
-      anahtar: 'no', baslik: 'Sipariş', mono: true, sirala: true, sabit: 'sol', csv: (s) => siparisEtiketi(s),
-      hucre: (s) => {
-        if (s.onaylandi) return <span className="sa-ekran-govde"><span>–</span><small>Sipariş bekliyor</small></span>;
-        const no = s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>;
-        // 4419: kaynak satırın başında görünür (Logo sütunu dar ekranda dışarıda kalır); Logo sütunu kaydı "Logo'da" gösterir.
-        // Rozet değil yazı: yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css), yazı kelime arasından kırılır.
-        return s.logo?.logodanAlindi ? <span className="sa-ekran-govde">{no}<small className="sa-sp-kaynak">Logo'dan alındı</small></span> : no;
-      },
+      anahtar: 'no', baslik: 'Sipariş no', mono: true, sirala: true, sabit: 'sol', kirilmaz: true, csv: (s) => siparisEtiketi(s),
+      // Onaylanmış, verilmemiş kararda numara yok: yerinde siparişi veren düğme (talebin Sipariş adımı, kurallar aynen).
+      // 4419: Logo'dan alınan siparişin kaynağı numaranın altında kalır (Logo sütunu dar ekranda dışarıda kalır); rozet değil yazı,
+      // yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css).
+      hucre: (s) => (s.onaylandi
+        ? (yazar ? <Dugme simge="cart" onClick={(e) => { e.stopPropagation(); go('request', s.talepId, 'order'); }}>Siparişi ver</Dugme> : '–')
+        : s.logo?.logodanAlindi ? <span className="sa-ekran-govde"><span>{s.orderNo || '–'}</span><small className="sa-sp-kaynak">Logo'dan alındı</small></span>
+          : (s.orderNo || '–')),
     },
     {
-      anahtar: 'gecikme', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: gecikmeMetni,
-      hucre: (s) => (s.onaylandi ? (
-        <span className="sa-ekran-govde">
-          <Rozet ton="bilgi">Onaylandı</Rozet>
-          {/* Siparişi ver: talebin Sipariş adımındaki bugünkü işlem (PO no, tarih, beklenen teslim orada girilir; dört göz ve onay kuralı aynen). */}
-          {yazar && <Dugme simge="cart" onClick={(e) => { e.stopPropagation(); go('request', s.talepId, 'order'); }}>Siparişi ver</Dugme>}
-        </span>
-      ) : (
-        <span className="sa-ekran-govde">
-          {s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null}
-          {s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : null}
-          {!s.teslim && !kismi(s) && s.gecikme === null && !s.buHafta && <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>}
-        </span>
-      )),
+      anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (s) => (s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor'),
+      hucre: (s) => (s.onaylandi ? <Rozet ton="bilgi">Onaylandı</Rozet> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>),
     },
-    // Kullanıcı 20:56 (4418): PDF sütunu; Sipariş Emri fiyatlı belgedir, fiyat görmeyende sütun yoktur (aşağıda süzülür).
+    { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
+    { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
+    { anahtar: 'konu', baslik: 'Konu', kes: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
+    { anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.termin, hucre: (s) => (s.termin ? fmtDate(s.termin) : '–') },
     {
-      anahtar: 'pdf', baslik: 'PDF', kirilmaz: true, kartta: true, csv: false,
-      hucre: (s) => <Dugme simge="file" aria-label={`${siparisEtiketi(s) || s.talepNo} sipariş emri PDF`} title="Sipariş emri (PDF)" onClick={(e) => { e.stopPropagation(); belgeYaz(s); }} />,
+      anahtar: 'gecikme', baslik: 'Termin', kirilmaz: true, sirala: true, kartta: true, csv: gecikmeMetni,
+      hucre: (s) => (s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : '–'),
     },
-    { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
-    {
-      anahtar: 'talep', baslik: 'Talep', hucre: (s) => <span className="sa-ekran-govde"><span>{s.talepAdi}</span><small className="sa-sp-nowrap">{s.talepNo}
-        <CizimSayisi sayi={s.cizimSayisi} /></small>{s.talepTarihi && <small>{`talep ${fmtDate(s.talepTarihi)}`}</small>}</span>,
-      csv: (s) => `${s.talepNo} ${s.talepAdi}`,
-    },
-    // Gelen ve sipariş edilen tek hücrede, kalan altta (1280'de Beklenen teslim kesilmesin).
     {
       anahtar: 'gelen', baslik: 'Gelen / sipariş', hizala: 'sag', kirilmaz: true, kartta: true, csv: (s) => `${gelenMetni(s)} / ${miktarMetni(s)}`,
-      // Onaylandı satırında henüz gelen yok: yalnız sipariş edilecek miktar.
-      hucre: (s) => (!s.tek && !s.kalem ? '–' : s.onaylandi ? <span className="sa-sp-nowrap">{miktarMetni(s)}</span> : <span className="sa-ekran-govde sa-sp-kod"><span>{s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`}</span><small>{`${nfm.format(kalanSayi(s))} kalan`}</small></span>),
+      hucre: (s) => (!s.tek && !s.kalem ? '–' : s.onaylandi ? miktarMetni(s) : s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`),
     },
-    // Sipariş tarihi ayrı sütun değil, beklenen teslimin altında (2449 "plan" kalıbı): 1280'de tablo kipinde kalmanın payı.
-    {
-      anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kartta: true, csv: (s) => s.termin,
-      hucre: (s) => <span className="sa-ekran-govde sa-sp-kod"><span>{fmtDate(s.termin)}</span><small>{`sipariş ${fmtDate(s.siparisTarihi)}`}</small></span>,
-    },
-    // RFQ no ayrı sütun; numarasız (eski) talepte boş.
-    { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? '–' },
-    { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, sirala: true, hucre: (s) => money(s.tutar, 'TRY', 0), csv: (s) => s.tutar ?? '' },
+    { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => money(s.tutar, 'TRY', 0), csv: (s) => s.tutar ?? '' },
     {
       anahtar: 'logo', baslik: 'Logo', kartta: true,
       csv: (s) => { const l = logoDurumu(s); return [l ? [l[1], l[0] === 'hata' ? l[2] : ''].filter(Boolean).join(': ') : '', logoOzetiMetni(ozet(s), okuma)].filter(Boolean).join(' · '); },
@@ -239,6 +217,14 @@ export function Siparisler() {
           : <span className="sa-ekran-govde sa-sp-logo" title={l[2] || undefined}><Rozet ton={l[0]}>{l[1]}</Rozet>{alt}</span>;
       },
     },
+    // Kullanıcı 20:56 (4418): PDF sütunu; Sipariş Emri fiyatlı belgedir, fiyat görmeyende sütun yoktur (aşağıda süzülür).
+    {
+      anahtar: 'pdf', baslik: 'PDF', kirilmaz: true, kartta: true, csv: false,
+      hucre: (s) => <Dugme simge="file" aria-label={`${siparisEtiketi(s) || s.talepNo} sipariş emri PDF`} title="Sipariş emri (PDF)" onClick={(e) => { e.stopPropagation(); belgeYaz(s); }} />,
+    },
+    { anahtar: 'tarih', baslik: 'Sipariş tarihi', kirilmaz: true, csv: (s) => s.siparisTarihi ?? '', hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : '–') },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? '–' : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
+    { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? '–' },
     { anahtar: 'grup', baslik: 'Grup', kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : '–'), csv: (s) => s.grup?.no ?? '' },
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu ve açık sipariş tutarı çizilmez; üstte tek kilit notu durur.

@@ -860,12 +860,12 @@ export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "appr
     ${r.siparisOnerisi && r.siparisOnerisi.tur !== "siparis-degistir" ? siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id) : approved && !ordered ? `${siparisSatirlariHTML(r, taslak(r))}
     <div class="row"><button class="btn primary" data-act="sp-siparis-ver">${siparisOzeti(r, taslak(r)).onayGerekir ? "Onaya gönder" : "Siparişi ver"}</button></div>
     ${teslimYontemiHTML(r)}` : approved || ordered ? `${isSplit ? ordersFormHTML(r, orders) : singleOrderHTML(r, a)}
+    ${teslimYontemiHTML(r)}
     ${siparisBasligiHTML(r, orders)}
     ${siparisKalemleriHTML(r)}
     ${ordered ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi?.onerenId === S.me?.id) : ""}
-    <div class="row"><button class="btn primary" data-act="place-order">${ordered ? "Sipariş bilgisini güncelle" : isSplit ? "Siparişleri verildi olarak işaretle" : "Siparişi verildi olarak işaretle"}</button>${ordered ? siparisDegistirDugmesi(r) + (r.award?.logo?.logodanAlindi ? "" : '<button class="btn" data-act="order-close">Kalanı kapat</button>' + logoBekletDugmeleri(orders)) + '<button class="btn" data-act="order-invoices">Faturalar</button><button class="btn" data-act="order-certs">Sertifikalar</button>' : ""}</div>
-    ${ordered ? degisecekSiparisler(r).map((o) => degisiklikGecmisiHTML(r, o.quoteId)).join("") : ""}
-    ${teslimYontemiHTML(r)}` : '<p class="small muted">Sipariş, karar onaylandıktan sonra verilir.</p>'}`, decided)}`;
+    <div class="row sa-sp-eylem"><button class="btn primary" data-act="place-order">${ordered ? "Sipariş bilgisini güncelle" : isSplit ? "Siparişleri verildi olarak işaretle" : "Siparişi verildi olarak işaretle"}</button>${ordered ? digerIslemlerHTML(r, orders) : ""}</div>
+    ${ordered ? gecmisKatiHTML(degisecekSiparisler(r).map((o) => degisiklikGecmisiHTML(r, o.quoteId)).join("")) : ""}` : '<p class="small muted">Sipariş, karar onaylandıktan sonra verilir.</p>'}`, decided)}`;
   // Kart #1124: sipariş verilince üzerinde mal kabul ve finans takibi ile ödeme planı görünür.
   const pt = ordered ? `<section class="panel" data-sa-takip-paneli><div class="panel-h"><h2>Sipariş takibi</h2><span class="sub">mal kabul, fatura ve ödeme planı</span></div><div class="panel-b">${siparisTakibiHTML(r, orders)}</div></section>` : "";
   const p4 = `${panel(4, "Teslim ve değerlendirme", r.status === "received" ? '<span class="flag good">teslim alındı</span>' : isSplit && delivered ? `<span class="flag warn">${delivered}/${orders.length} teslim alındı</span>` : '<span class="flag mute">siparişten sonra</span>', `
@@ -918,6 +918,14 @@ export function logoBekletDugmeleri(orders: readonly Pick<OrderInfo, "logo">[]):
   const uygun = orders.filter(o => logoBekletilebilir(o.logo));
   const bekleyen = bekletmePenceresiSiparisleri(orders, "serbest");
   return `${uygun.length > bekleyen.length ? `<button class="btn" data-act="order-logo-hold" title="${esc(BEKLETME_IPUCU)}">Logo'da beklet</button>` : ""}${bekleyen.length ? '<button class="btn" data-act="order-logo-release">Logo\'da serbest bırak</button>' : ""}`;
+}
+/* Verilmiş siparişte tek ana düğme (bilgiyi güncelle), öteki işlemler "Diğer işlemler" altında, sırası aynı (4435): sık iş öne çıkar. */
+function digerIslemlerHTML(r: PurchaseRequest, orders: OrderInfo[]): string {
+  return `<details class="sa-sp-diger"><summary class="btn">Diğer işlemler</summary><div class="sa-sp-diger-menu" role="group" aria-label="Diğer sipariş işlemleri">${siparisDegistirDugmesi(r)}${r.award?.logo?.logodanAlindi ? "" : `<button class="btn" data-act="order-close">Kalanı kapat</button>${logoBekletDugmeleri(orders)}`}<button class="btn" data-act="order-invoices">Faturalar</button><button class="btn" data-act="order-certs">Sertifikalar</button></div></details>`;
+}
+/* Değişiklik geçmişi katlı (4435): sipariş alanlarını aşağı itmez; geçmiş yoksa hiç çizilmez. */
+function gecmisKatiHTML(ic: string): string {
+  return ic ? `<details class="adv" data-sa-sd-gecmis-kati><summary>Değişiklik geçmişi</summary>${ic}</details>` : "";
 }
 /* Kart #1310: malzemeyi tedarikçi mi getirir, biz mi alırız; "biz alacağız" siparişi sevkiyat bekleme listesine alım olarak düşer */
 function teslimYontemiHTML(r: PurchaseRequest): string {

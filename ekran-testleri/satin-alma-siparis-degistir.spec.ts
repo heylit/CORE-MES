@@ -38,6 +38,8 @@ test.describe('3574-2a Siparişi değiştir', () => {
   test('pencerede bütün satırlar görünür ve düzenlenir; artış onaya gider diye yazılır; kayıt öneri olarak döner', async ({ page, ac, ag }) => {
     await talepleAc(page, ac, R1);
     const genislik = page.viewportSize()!.width;
+    // 4435: Siparişi değiştir "Diğer işlemler" listesindedir.
+    await page.getByText('Diğer işlemler', { exact: true }).click();
     await page.getByRole('button', { name: 'Siparişi değiştir' }).click();
     const pencere = page.getByRole('dialog', { name: /Siparişi değiştir/ });
     await expect(pencere).toBeVisible();
@@ -75,12 +77,16 @@ test.describe('3574-2a Siparişi değiştir', () => {
   test('geçmiş R1 ve bekleyen R2? gösterir; onaylayan önce/sonra görür; ret notsuz gitmez, notla gider', async ({ page, ac }) => {
     await talepleAc(page, ac, ONERI);
     const gecmis = page.locator('[data-sa-sd-gecmis]');
+    // 4435: geçmiş katlıdır; açılınca okunur.
+    await expect(gecmis).toBeHidden();
+    await page.locator('details[data-sa-sd-gecmis-kati] > summary').click();
     await expect(gecmis.getByRole('heading', { name: /Değişiklik geçmişi/ })).toBeVisible();
     await expect(gecmis.locator('li')).toHaveCount(3);
     await expect(gecmis.locator('[data-sd-gecmis="bekliyor"]')).toContainText('R2?');
     await expect(gecmis.locator('[data-sd-gecmis="onaysiz"]')).toContainText('R1');
     await expect(gecmis.locator('[data-sd-gecmis="r0"]')).toContainText('Sipariş verildi');
-    // Bekleyen varken yeni değişiklik açılmaz; neden okunur.
+    // Bekleyen varken yeni değişiklik açılmaz; neden "Diğer işlemler" listesinde okunur.
+    await page.getByText('Diğer işlemler', { exact: true }).click();
     await expect(page.getByRole('button', { name: 'Siparişi değiştir' })).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByText('Önce bekleyen değişiklik sonuçlansın.')).toBeVisible();
 
