@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -50,6 +50,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); });
 
 describe('TeklifToplama (4418 D4)', () => {
+  it('hiç tedarikçi yok: sırada "Tedarikçi seç", ana düğme Tedarikçi ekle (teklif isteme), tablo yerine boş metin', () => {
+    kur(talep({ status: 'draft', rfqs: [], quotes: [] }));
+    ciz();
+    const sirada = within(screen.getByRole('list', { name: 'Teklif toplama aşaması' })).getAllByRole('listitem').find((l) => l.querySelector('[aria-current="step"]') !== null || l.getAttribute('aria-current') === 'step');
+    expect(sirada?.textContent).toContain('Tedarikçi seç');
+    const tedarikciEkle = screen.getAllByRole('button', { name: 'Tedarikçi ekle' });
+    expect(tedarikciEkle).toHaveLength(1);
+    fireEvent.click(tedarikciEkle[0]!);
+    expect(eylem).toHaveBeenLastCalledWith('rfq');
+    expect(screen.queryByRole('button', { name: 'Yeni teklif' })).toBeNull();
+    expect(screen.getByText(/Henüz tedarikçi eklenmedi/)).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Kalem ve tedarikçi teklifleri' })).toBeNull();
+  });
   it('teklif bekleniyor: ana düğme Yeni teklif (teklif girme penceresi); Tedarikçi ekle ve kartta Form, Proforma', () => {
     kur(talep());
     ciz();
