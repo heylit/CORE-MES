@@ -1,4 +1,5 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import type {
   SifirlamaAdaylariCevabi, SifirlamaCevabi, SifirlamaKomutu, SonDuzeltmelerCevabi, TopluSayimOnayCevabi,
@@ -9,6 +10,7 @@ import { binde, bindenMetin, partiEtiketi, sifirlamaKartEngeli, sifirlamaSatirEn
 import * as sorgular from '../sorgular.ts';
 import { adlar, emirNoDe, emirNoHaritasi, korumali, siraliKilitle } from './ortak.ts';
 import { sayimFarkiOnayYaz, sayimFarklari } from './hareket.ts';
+import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 
 // ---- Sayım ve düzeltme (3417 a) -------------------------------------------------------------------------------------------------
 const anahtar = (konumId: number, partiId: number | null) => `${konumId}:${partiId ?? ''}`;
@@ -42,7 +44,7 @@ export async function sifirlamaAdaylari(db: Db, malzemeId: number): Promise<Sifi
 
 // Seçilen serbest satırlar sıfıra inmek üzere sayım farkı olarak onaya gider; deponun eşiğinden bağımsız her zaman (3417 a madde 4).
 // Stok bu komutla değişmez; ikinci yetkili onaylayınca sayım eksiği (ya da eksi bakiyede fazlası) yazılır.
-export async function sifirla(db: Db, kisiId: number, g: SifirlamaKomutu): Promise<SifirlamaCevabi> {
+export async function sifirla(db: Db, kisiId: number, g: SifirlamaKomutu, gunluk?: Gunluk): Promise<SifirlamaCevabi> {
   const malzemeId = Number(g.malzemeId);
   const kart = await malzemeOzeti(db, malzemeId);
   if (!kart) throw dogrulama('Malzeme kartı bulunamadı.', 'malzemeId');
@@ -72,17 +74,21 @@ export async function sifirla(db: Db, kisiId: number, g: SifirlamaKomutu): Promi
       onayaGiden += 1;
     }
   });
+  if (onayaGiden > 0) await sayimOnayBekliyorBildir(db, kisiId, gunluk);
   return { onayaGiden };
 }
 
 // Seçilenleri onayla: her fark kendi ara kaydında yazılır; reddedilen (kendi sayımı, eski sürüm, karar verilmiş) ötekileri durdurmaz.
-export async function sayimFarklariniOnayla(db: Db, kisiId: number, g: { farklar: { id: number; surum: number }[] }): Promise<TopluSayimOnayCevabi> {
+export async function sayimFarklariniOnayla(db: Db, kisiId: number, g: { farklar: { id: number; surum: number }[] }, gunluk?: Gunluk): Promise<TopluSayimOnayCevabi> {
   const sonuclar: TopluSayimOnayCevabi['sonuclar'] = [];
+  const onaylanan: { id: number; sayan: number }[] = [];
   for (const f of g.farklar) {
     const id = Number(f.id);
     const r = await kayitNoktasi(db, () => sayimFarkiOnayYaz(db, kisiId, id, { surum: f.surum }));
     sonuclar.push({ id, tamam: r.tamam, ileti: r.tamam ? null : r.hata.message });
+    if (r.tamam) onaylanan.push({ id, sayan: r.deger });
   }
+  if (onaylanan.length > 0) await sayimSonucuBildir(db, onaylanan, 'onaylandi', kisiId, gunluk);
   return { ...(await sayimFarklari(db)), sonuclar };
 }
 
