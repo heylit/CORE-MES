@@ -246,16 +246,16 @@ export const paraUclari = [
   uc({ yontem: 'GET', yol: '/finans/onay-talepleri', yetki: 'finans.oku', sorgu: onayTalepleriSorgusu, cevap: onayTalepleriCevabi,
     isle: async ({ db, sorgu }) => ({ talepler: await servis.onayTalepleri(db, sorgu.durum ?? null) }) }),
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/ac', yetki: 'finans.yaz', tekrarKorumali: true, govde: onayTalepGovdesi, cevap: onayTalebiCevabi,
-    isle: async ({ db, kullanici, govde }) => ({ talep: await servis.onayTalepAc(db, kullanici, govde) }) }),
+    isle: async ({ db, kullanici, govde, gunluk }) => ({ talep: await servis.onayTalepAc(db, kullanici, govde, gunluk) }) }),
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/onayla', yetki: 'finans.onay', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayKararGovdesi, cevap: onayTalebiCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => ({ talep: await servis.onayKararVer(db, kullanici, parametre.id, govde.surum, 'onaylandi', govde.not) }) }),
+    isle: async ({ db, kullanici, parametre, govde, gunluk }) => ({ talep: await servis.onayKararVer(db, kullanici, parametre.id, govde.surum, 'onaylandi', govde.not, gunluk) }) }),
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/reddet', yetki: 'finans.onay', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayRedGovdesi, cevap: onayTalebiCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => ({ talep: await servis.onayKararVer(db, kullanici, parametre.id, govde.surum, 'reddedildi', govde.not) }) }),
+    isle: async ({ db, kullanici, parametre, govde, gunluk }) => ({ talep: await servis.onayKararVer(db, kullanici, parametre.id, govde.surum, 'reddedildi', govde.not, gunluk) }) }),
   // 3971: onaylanan komutu talep eden kişi kayıtlı gövdeyle uygular; komutun kendi yetkisi serviste denetlenir.
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/uygula', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayVazgecGovdesi, cevap: onayTalebiCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ talep: await servis.onayUygula(db, kullanici, parametre.id, govde.surum, denetimEki) }) }),
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/vazgec', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayVazgecGovdesi, cevap: onayTalebiCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => ({ talep: await servis.onayTalepVazgec(db, kullanici, parametre.id, govde.surum) }) }),
+    isle: async ({ db, kullanici, parametre, govde, gunluk }) => ({ talep: await servis.onayTalepVazgec(db, kullanici, parametre.id, govde.surum, gunluk) }) }),
 
   // 3672: dönem kilidi. Kilit finans.yaz; açma yalnız yönetici (finans.donem-ac, hiçbir role verilmez) ve gerekçeli.
   uc({ yontem: 'GET', yol: '/finans/donem-kilitleri', yetki: 'finans.oku', cevap: donemKilitleriCevabi, isle: ({ db }) => servis.donemKilitleri(db) }),
