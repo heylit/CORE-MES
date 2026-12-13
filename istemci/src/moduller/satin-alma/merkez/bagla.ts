@@ -11,7 +11,7 @@ import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, toast, 
 import { onAfterRender, render } from "./views.ts";
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
 import { setFiyatKilidi } from "./util.ts";
-import { belgeEpostasiKur, type BelgeEpostasiAcilisi } from "./belge-epostasi-kopru.ts";
+import { belgeEpostasiKur, belgePenceresiKur, type BelgeEpostasiAcilisi, type BelgePenceresiAcilisi } from "./belge-epostasi-kopru.ts";
 import { api } from "../../../ortak/veri/api.ts";
 import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI, type OnayEylemi } from "#paylasilan/sozlesme/eposta-sabitleri.ts";
 
@@ -40,7 +40,7 @@ const ISKELET = `<div class="app">
 
 export type MerkezSayfasi = Page;
 // git: adresi değiştirir; yerine true ise tarayıcı geçmişine yeni kayıt eklemez.
-export interface BaglamaSecenegi { rol: Role; sayfa: MerkezSayfasi; yol: string; git: (yol: string, yerine?: boolean) => void; onaylayabilir?: boolean; basamakYazar?: boolean; fiyatGorur?: boolean; bildirim?: BildirimYolu; belgeEpostasi?: (a: BelgeEpostasiAcilisi) => void }
+export interface BaglamaSecenegi { rol: Role; sayfa: MerkezSayfasi; yol: string; git: (yol: string, yerine?: boolean) => void; onaylayabilir?: boolean; basamakYazar?: boolean; fiyatGorur?: boolean; bildirim?: BildirimYolu; belgeEpostasi?: (a: BelgeEpostasiAcilisi) => void; belgePenceresi?: (a: BelgePenceresiAcilisi) => void }
 
 // Prototip sayfası → ikinci menü yolu. Ayrıntı sayfası ait olduğu listenin yolundadır; talep ayrıntısı geldiği yolda kalır.
 const YOLLAR: Partial<Record<Page, string>> = {
@@ -161,6 +161,7 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
   AYRINTI.geri = ayrintidanDon;
   bildirimYoluKur(secenek.bildirim ?? null);
   belgeEpostasiKur(secenek.belgeEpostasi ?? null);
+  belgePenceresiKur(secenek.belgePenceresi ?? null);
   kancalariKur();
   if (!ilkYukleme) ilkYukleme = init(); else { render(); void yenile(); }
   const tazele = () => { if (yenilenebilirMi(kok)) void yenile(); };
@@ -171,7 +172,7 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
     clearInterval(zamanlayici);
     if (odakZamanlayici !== null) { clearTimeout(odakZamanlayici); odakZamanlayici = null; }
     document.removeEventListener("visibilitychange", gorunce);
-    if (etkin === secenek) { etkin = null; icerdenAcilan = null; bildirimYoluKur(null); belgeEpostasiKur(null); } kok.innerHTML = ""; delete kok.dataset.saMerkez; pencereKoku.remove();
+    if (etkin === secenek) { etkin = null; icerdenAcilan = null; bildirimYoluKur(null); belgeEpostasiKur(null); belgePenceresiKur(null); } kok.innerHTML = ""; delete kok.dataset.saMerkez; pencereKoku.remove();
   };
 }
 

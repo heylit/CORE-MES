@@ -6,13 +6,17 @@ import type { PurchaseRequest } from "./tipler.ts";
 import { S, settings } from "./store.ts";
 import { istekFormuHTML } from "./istek-formu.ts";
 import { todayStr } from "./util.ts";
+import type { HazirBelge } from "./belge-pdf.ts";
 
 /** Formu basılabilen tedarikçiler: teklif istenen firmalar, istek sırasıyla, tekrarsız. */
 export const formFirmalari = (r: PurchaseRequest): string[] => [...new Set((r.rfqs ?? []).map((x) => x.supplierId))];
 
-export function teklifTalepBelgesi(r: PurchaseRequest, firmaId: string, logo: string | null): string | null {
+/** 4441: kâğıt ve "Yazdır / PDF" için sunucu PDF'i (e-postaya eklenenle aynı). Şablon yalnız yazana geldiği için PDF de yalnız ona. */
+export function teklifTalepBelgesi(r: PurchaseRequest, firmaId: string, logo: string | null): HazirBelge | null {
   const f = S.istekFormu;
   if (!f) return null;
   const istek = (r.rfqs ?? []).find((x) => x.supplierId === firmaId);
-  return istekFormuHTML(r, S.suppliers[firmaId], istek?.dueDate ?? "", f.icerik, f.kurum, settings().company, todayStr(), logo);
+  const html = istekFormuHTML(r, S.suppliers[firmaId], istek?.dueDate ?? "", f.icerik, f.kurum, settings().company, todayStr(), logo);
+  const id = Number(firmaId);
+  return { html, pdf: istek && Number.isInteger(id) && id > 0 ? { tur: "teklif-talebi", talepId: r.id, firmaId: id, no: r.rfqNo || r.no } : null };
 }

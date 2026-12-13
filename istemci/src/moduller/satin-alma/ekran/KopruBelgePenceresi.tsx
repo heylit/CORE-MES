@@ -1,0 +1,43 @@
+import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
+import { useYetki } from '../../../ortak/veri/yetki.ts';
+import type { HazirBelge } from '../merkez/belge-pdf.ts';
+import type { BelgePenceresiAcilisi } from '../merkez/belge-epostasi-kopru.ts';
+import { siparisListesi } from '../merkez/calc.ts';
+import { S } from '../merkez/store.ts';
+import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
+import { fiyatKilitli } from '../merkez/util.ts';
+import type { BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
+import { BelgePenceresi } from './BelgePenceresi.tsx';
+import { siparisEmriBelgesi } from './Siparisler.tsx';
+
+// 4441: merkezin köprüsüyle (belgePenceresiAc) açılan belge penceresi; Teklifler ve Siparişler'deki pencereyle aynı belge ve PDF.
+// eposta verilirse (belge e-postası açık) pencerede E-posta düğmesi: teklif formunda her zaman, Sipariş Emri'nde sipariş verilmişse.
+interface Ozellikler {
+  istek: BelgePenceresiAcilisi | null;
+  kapat: () => void;
+  eposta?: ((i: BelgeEpostasiIstegi) => void) | undefined;
+}
+
+function belgeBul(a: BelgePenceresiAcilisi, logo: string | null, yazar: boolean): { belge: HazirBelge; epostaOlur: boolean } | null {
+  if (a.tur === 'teklif-talebi') {
+    const r = S.requests[a.talepId];
+    const belge = r ? teklifTalepBelgesi(r, String(a.firmaId), logo) : null;
+    return belge ? { belge, epostaOlur: true } : null;
+  }
+  // Sipariş Emri fiyat taşır (3401-1 a): fiyat görmeyende belge yok.
+  if (fiyatKilitli()) return null;
+  const s = siparisListesi().find((x) => x.talepId === a.talepId && Number(x.supplierId) === a.firmaId);
+  const belge = s ? siparisEmriBelgesi(s, logo, yazar) : null;
+  return belge && s ? { belge, epostaOlur: !s.onaylandi } : null;
+}
+
+export function KopruBelgePenceresi({ istek, kapat, eposta }: Ozellikler) {
+  const yazar = useYetki().var('satin-alma.yaz');
+  const logo = useKurumLogosu(istek !== null);
+  const bulunan = istek === null ? null : belgeBul(istek, logo.data?.logo ?? null, yazar);
+  const baslik = istek?.tur === 'siparis-emri' ? 'Satınalma Sipariş Emri' : 'Teklif Talep Formu';
+  return (
+    <BelgePenceresi baslik={baslik} html={bulunan?.belge ?? null} kapat={kapat}
+      {...(eposta && istek && bulunan?.epostaOlur ? { eposta: () => { eposta(istek); kapat(); } } : {})} />
+  );
+}
