@@ -26,6 +26,7 @@ export type BelgeEkKaynagi = (typeof BELGE_EK_KAYNAKLARI)[number];
 export const BELGE_GONDERIM_DURUMLARI = ['bekliyor', 'gonderildi', 'gonderilemedi'] as const;
 export const POSTA_HESAP_SONUCLARI = ['gonderildi', 'gonderilemedi'] as const;
 
-// 4441 (referans 2b): Sipariş Emri'nin arkasına eklenen şartname PDF'inin sınırları.
-export const SARTNAME_EKI_AZAMI_BAYT = 20 * 1024 * 1024;
+// 4441 (referans 2b): Sipariş Emri'nin arkasına eklenen şartname PDF'inin sınırları. Şartname Sipariş Emri PDF'iyle tek ek olarak
+// e-postaya gider: ek toplamının yarısıyla sınırlı ki sipariş sayfası ve diğer ekler sığsın (yoksa her Sipariş Emri e-postası düşer).
+export const SARTNAME_EKI_AZAMI_BAYT = BELGE_EK_TOPLAM_EN_COK / 2;
 export const SARTNAME_EKI_AZAMI_SAYFA = 40;

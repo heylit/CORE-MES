@@ -62,6 +62,22 @@ export const oncekiGonderim = (g: readonly BelgeGonderimSatiri[]): BelgeGonderim
   g.filter((x) => x.durum !== 'gonderilemedi').sort((a, b) => b.zaman.localeCompare(a.zaman))[0] ?? null;
 
 /** E-posta programında açma bağlantısı (E10): gönderilemezken aynı alıcı, CC, konu ve metinle; PDF ayrıca indirilir. */
+export interface SartnameOzeti { ad: string; sayfa: number; boyut: number }
+
+// 4441 referans 2b: Sipariş Emri PDF'inin arkasına Formlar'daki şartname sipariş başına eklenir. Yüklüyse kutu açık gelir; yüklü değilse
+// pasiftir ve yükleneceği yer bağlantıyla gösterilir. Seçim yalnız bu belgeye (Yazdır / PDF, e-posta eki) uygulanır, saklanmaz.
+export function SartnameSecimi({ sartname, secili, sec }: { sartname: SartnameOzeti | null; secili: boolean; sec: (x: boolean) => void }) {
+  return (
+    <div className="sa-belge-sartname">
+      <IsaretKutusu etiket={sartname ? `Şartnameyi ekle: ${sartname.ad} (${String(sartname.sayfa)} sayfa, ${boyutMetni(sartname.boyut)})` : 'Şartnameyi ekle'}
+        checked={sartname !== null && secili} disabled={sartname === null} onChange={(e) => { sec(e.target.checked); }} />
+      {sartname === null
+        ? <span className="sa-ekran-not">Şartname yüklü değil. <Link to="/ayarlar?sekme=formlar">Sistem Ayarları &gt; Formlar &gt; Sipariş emri formu</Link></span>
+        : <span className="sa-ekran-not">Sipariş Emri PDF&apos;inin arkasına eklenir.</span>}
+    </div>
+  );
+}
+
 export function postaProgramiAdresi(kime: string, cc: readonly string[], konu: string, metin: string): string {
   const p = [cc.length ? `cc=${encodeURIComponent(cc.join(','))}` : '', `subject=${encodeURIComponent(konu)}`, `body=${encodeURIComponent(metin)}`].filter(Boolean);
   return `mailto:${encodeURIComponent(kime)}?${p.join('&')}`;
@@ -110,11 +126,14 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
   const [oran, oranYaz] = useState<number | null>(null);
   const [onay, onayYaz] = useState(false);
   const [pdfBekliyor, pdfBekliyorYaz] = useState(false);
+  const sartname = istek.tur === 'siparis-emri' ? h.sartname ?? null : null;
+  const [sartnameli, sartnameliYaz] = useState(true);
+  const sartnameEkli = sartname !== null && sartnameli;
   // Sonucu bilinmeyen gönderim (ağ, zaman aşımı, 5xx) aynı kimlikle yinelenir; sunucu reddederse ya da gönderim girerse yeni kimlik.
   const kimlik = useRef<string | null>(null);
   const turAdi = BELGE_TURU_ADLARI[istek.tur];
 
-  const toplam = (h.belge?.boyut ?? 0)
+  const toplam = (h.belge?.boyut ?? 0) + (sartnameEkli ? sartname.boyut : 0)
     + h.sablonEkleri.filter((e) => sablonEkleri.has(e.ozet)).reduce((t, e) => t + e.boyut, 0)
     + h.talepDosyalari.filter((e) => talepDosyalari.has(e.ozet)).reduce((t, e) => t + e.boyut, 0)
     + yuklenenler.reduce((t, e) => t + e.boyut, 0);
@@ -126,7 +145,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
       kimlik.current ??= yeniIstekKimligi();
       const govde = {
         firmaId: istek.firmaId, surum: h.surum, cc: ccListesi(cc), konu, metin, sablonEkleri: [...sablonEkleri], talepDosyalari: [...talepDosyalari],
-        yuklenenler: yuklenenler.map(({ ozet, ad }) => ({ ozet, ad })),
+        yuklenenler: yuklenenler.map(({ ozet, ad }) => ({ ozet, ad })), ...(sartname === null ? {} : { sartname: sartnameli }),
       } satisfies BelgeEpostasiGonderGovdesi;
       return tekrarKorumaliGonder(
         (d) => api.post<BelgeEpostasiGecmisiCevabi>(`${yolu(istek)}/gonder`, govde, { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) }),
@@ -163,7 +182,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
   const degistir = (yaz: typeof sablonEkleriYaz, ozet: string, acik: boolean) => {
     yaz((s) => { const y = new Set(s); if (acik) y.add(ozet); else y.delete(ozet); return y; });
   };
-  const pdf: BelgePdfKaynagi | null = h.belge ? { tur: istek.tur, talepId: istek.talepId, firmaId: istek.firmaId, no: h.belge.no } : null;
+  const pdf: BelgePdfKaynagi | null = h.belge ? { tur: istek.tur, talepId: istek.talepId, firmaId: istek.firmaId, no: h.belge.no, ...(sartname === null ? {} : { sartname: sartnameli }) } : null;
   // E7 "Önizle": ekteki PDF yeni sekmede açılır. Sekme tıklamayla açılır (sonradan açılan pencereyi tarayıcı engeller); açılamazsa indirilir.
   const onizle = async (indir: boolean): Promise<void> => {
     if (!pdf) return;
@@ -206,6 +225,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
             <IsaretKutusu etiket={h.belge ? `${h.belge.ad} (${boyutMetni(h.belge.boyut)})` : `${BELGE_PDF_ADLARI[istek.tur]} PDF'i`} checked disabled readOnly />
             {h.belge && <Dugme simge="eye" disabled={pdfBekliyor} onClick={() => { void onizle(false); }} aria-label={`${turAdi} PDF'ini önizle`}>Önizle</Dugme>}
           </div>
+          {istek.tur === 'siparis-emri' && h.belge && <SartnameSecimi sartname={sartname} secili={sartnameli} sec={sartnameliYaz} />}
           {h.sablonEkleri.map((e) => (
             <IsaretKutusu key={e.ozet} etiket={`${e.ad} (${boyutMetni(e.boyut)}, şablondan)`} checked={sablonEkleri.has(e.ozet)}
               onChange={(x) => { degistir(sablonEkleriYaz, e.ozet, x.target.checked); }} />

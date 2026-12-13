@@ -8,6 +8,8 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
+import type { BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -24,7 +26,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
-  const c = { yonetici: '', sa: '', mudur: '', talep: '', finans: '' };
+  const c = { yonetici: '', sa: '', mudur: '', talep: '', finans: '', yazar: '' };
   const kisi: Record<string, number> = {};
   let firmaA = 0;
   let firmaB = 0;
@@ -122,6 +124,12 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     c.mudur = await rolluKisi('mudur', 'mudur');
     c.talep = await rolluKisi('talep', 'kalite');
     c.finans = await rolluKisi('finans', 'muhasebe_finans');
+    // Satın alma yazarı ama ayar yetkisi yok (yerleşik rollerde bu ayrım yok): şartnameyi görür, değiştiremez.
+    await vt().tx(async (db) => {
+      const r = await db.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_sa_yazar', 'Geçici satın alma yazarı') RETURNING id");
+      await db.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.satin-alma'), ($1, 'satin-alma.oku'), ($1, 'satin-alma.yaz'), ($1, 'satin-alma.fiyat-oku')", [r?.id]);
+    });
+    c.yazar = await rolluKisi('sayazar', 'gecici_sa_yazar');
     const firmaAc = async (ad: string, ePosta: string): Promise<number> => {
       const f = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci', ePosta })).firma;
       tamam<Tedarikci>(await istek(c.sa, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: f.id, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
@@ -168,18 +176,21 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaA, verilen.surum - 1))).statusCode, 409);
   });
 
-  test('4441 referans 2b: şartname PDF\'i Sipariş Emri\'nin arkasına eklenir (teklif formuna değil); yenisi eskisinin yerine geçer; okunamayan 422; kaldırılınca tek; ayar yetkisi', async () => {
+  test('4441 referans 2b: şartname PDF\'i Sipariş Emri\'nin arkasına eklenir (teklif formuna değil, sipariş başına kapatılır); yenisi eskisinin yerine geçer; okunamayan ve sayfa sınırını aşan 422; kaldırılınca tek; değiştirme ayar yetkisi', async () => {
+    // Risk U1: şartnameli Sipariş Emri PDF'i e-posta ek toplamına pay bırakır.
+    assert.ok(SARTNAME_EKI_AZAMI_BAYT <= BELGE_EK_TOPLAM_EN_COK / 2);
     const sartname = async (sayfa: number) => { const d = await PDFDocument.create(); for (let i = 0; i < sayfa; i++) d.addPage(); return Buffer.from(await d.save()); };
-    const yukle = async (icerik: Buffer) => {
+    const yukleAs = async (cerez: string, icerik: Buffer) => {
       const ozet = createHash('sha256').update(icerik).digest('hex');
-      tamam(await istek(c.sa, 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') }));
+      tamam(await istek(cerez, 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') }));
       return ozet;
     };
+    const yukle = (icerik: Buffer) => yukleAs(c.sa, icerik);
     const YOL = '/satin-alma-siparis-emri-sartnamesi';
     const bagla = (cerez: string, ozet: string) => istek(cerez, 'POST', `${YOL}/bagla`, { ozet, dosyaAdi: 'ORN Genel Şartname.pdf' });
     const { t, k1, k2, a } = await onayli();
     const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
-    const sayfa = async (tur: string) => (await pdfAc(await istek(c.sa, 'GET', pdfAdresi(verilen, tur, firmaA)))).getPageCount();
+    const sayfa = async (tur: string, ek = '') => (await pdfAc(await istek(c.sa, 'GET', `${pdfAdresi(verilen, tur, firmaA)}${ek}`))).getPageCount();
     const [emir, form] = [await sayfa('siparis-emri'), await sayfa('teklif-talebi')];
     assert.deepEqual(tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL)), { dosya: null });
     const o1 = await yukle(await sartname(3));
@@ -188,8 +199,27 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const b1 = tamam<SartnameEkiCevabi>(await bagla(c.sa, o1));
     assert.deepEqual([b1.dosya?.ozet, b1.dosya?.ad, b1.dosya?.sayfa], [o1, 'ORN Genel Şartname.pdf', 3]);
     assert.deepEqual([await sayfa('siparis-emri'), await sayfa('teklif-talebi')], [emir + 3, form]);
+    // Sipariş başına seçim: "Şartnameyi ekle" kapalıysa Sipariş Emri tek başına.
+    assert.equal(await sayfa('siparis-emri', '&sartname=hayir'), emir);
     const d = await istek(c.sa, 'GET', `${YOL}/${o1}/dosya`);
     assert.equal(d.statusCode, 200);
+    // E-posta penceresi: belge boyutu şartnamesiz, şartname ayrı satırda (ad, sayfa); teklif formunda şartname yok.
+    const hazirlik = (tur: string) => istek(c.sa, 'GET', `/satin-alma-talepleri/${verilen.id}/belge-epostasi/${tur}?firmaId=${String(firmaA)}`);
+    const he = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik('siparis-emri'));
+    assert.deepEqual([he.sartname?.ad, he.sartname?.sayfa], ['ORN Genel Şartname.pdf', 3]);
+    assert.equal(he.belge?.boyut, (await istek(c.sa, 'GET', `${pdfAdresi(verilen, 'siparis-emri', firmaA)}&sartname=hayir`)).rawPayload.length);
+    assert.equal(tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik('teklif-talebi')).sartname, null);
+    // Yazar (ayarsız) yüklü şartnameyi görür; bağlayamaz, kaldıramaz, dosyayı ayrıca açamaz; bağ değişmez.
+    assert.equal(tamam<SartnameEkiCevabi>(await istek(c.yazar, 'GET', YOL)).dosya?.ozet, o1);
+    assert.equal((await istek(c.yazar, 'GET', `${YOL}/${o1}/dosya`)).statusCode, 403);
+    assert.equal((await bagla(c.yazar, await yukleAs(c.yazar, await sartname(1)))).statusCode, 403);
+    assert.equal((await istek(c.yazar, 'POST', `${YOL}/${o1}/kaldir`, {})).statusCode, 403);
+    assert.equal(tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL)).dosya?.ozet, o1);
+    // Sayfa sınırını bir aşan PDF bağlanmaz (422), önceki bağ yerinde kalır.
+    const fazla = await bagla(c.sa, await yukle(await sartname(SARTNAME_EKI_AZAMI_SAYFA + 1)));
+    assert.equal(fazla.statusCode, 422, fazla.body);
+    assert.equal(tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL)).dosya?.ozet, o1);
+    assert.equal(await sayfa('siparis-emri'), emir + 3);
     const o2 = await yukle(await sartname(2));
     assert.deepEqual(tamam<SartnameEkiCevabi>(await bagla(c.sa, o2)).dosya?.sayfa, 2);
     assert.equal(await sayfa('siparis-emri'), emir + 2);

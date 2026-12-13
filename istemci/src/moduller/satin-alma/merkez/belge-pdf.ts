@@ -30,10 +30,12 @@ export interface BelgePdfKaynagi {
   firmaId: number;
   /** Belgenin numarası (teklif formunda RFQ no, yoksa talep no; Sipariş Emri'nde sipariş no). */
   no: string;
+  /** Sipariş Emri'nde arkasına Formlar'daki şartname eklensin mi (sipariş başına seçim); verilmezse sunucu ekler (yüklüyse). */
+  sartname?: boolean;
 }
 
 export const belgePdfYolu = (k: BelgePdfKaynagi): string =>
-  `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/pdf?firmaId=${String(k.firmaId)}`;
+  `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/pdf?firmaId=${String(k.firmaId)}${k.sartname === false ? "&sartname=hayir" : ""}`;
 /** Sunucunun verdiği adla aynı kural (4441 madde 9). */
 export const belgePdfDosyaAdi = (k: BelgePdfKaynagi): string => satinAlmaBelgeDosyaAdi(k.tur, k.no);
 
