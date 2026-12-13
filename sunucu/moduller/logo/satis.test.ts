@@ -19,7 +19,9 @@ import { satisIsi } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { BELIRSIZ_BEKLEME_MS, ESKI_YARDIMCI_ILETISI, TEKLIF_GONDERILMEYECEK_NEDENI, TEKLIFSIZ_SIPARIS_KAPALI } from './kurallar.ts';
 import type { GonderilecekSatisSiparisi } from './kurallar.ts';
+import { sahteDegisenlerKur } from './sahte-degisenler.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
+import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
 import { gidenSatirlariniBirak } from './sorgular.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { belgeRozetleri, satisTuru, yeniSurecBellegi } from './servis.ts';
@@ -160,7 +162,11 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
     const logo = kopru.satisTeklifleri.get(t.no)!;
     assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), [
       'GET /api/SalesOffer/customer/M-DENEME-01', 'POST /api/SalesOffer/AddRich', `GET /api/SalesOffer/${logo.ref}`,
+      // 4428: açılan teklifin Logo firması liste zarfından okunur (bu sahte köprüde liste ucu yok: firma bilinmez, gönderim yine tamam).
+      'GET /api/SalesOffer/list',
     ]);
+    assert.deepEqual(await ortam!.sahip.tek('SELECT logo_firma, logo_donem FROM logo_giden WHERE belge_turu = $1 AND belge_no = $2', ['siparisler-teklifi', t.id]),
+      { logo_firma: null, logo_donem: null }, 'firma okunamazsa damga boş, gönderim yine "gonderildi"');
     const x = kaynak.teklifler.get(t.id)!;
     assert.equal(x.kayitNo, String(logo.ref));
     assert.deepEqual(x.satirRefleri?.map((r) => r.logoSatirRef), logo.satirlar.map(String));
@@ -177,6 +183,43 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
     assert.deepEqual(sip.govde, { number: 'SS-2026-001', date: '13.10.2026', orderStatus: 4, lines: [{ offerLineRef: logo.satirlar[0], quantity: 6 }] });
     assert.equal(kaynak.siparisler.get(sid)?.kayitNo, String(sip.ref));
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' });
+  });
+
+  test('LGT-17 (4428) gönderilen teklif, tekliften sipariş ve teklifsiz sipariş giden satırına yardımcının firma ve dönemiyle yazılır', async () => {
+    const satis = sahteSatisSiparisiKur(kopru);
+    satis.firma = 3;
+    satis.donem = 5;
+    sahteDegisenlerKur(kopru).firma = 3;
+    const yer = (belge: string, no: number) => ortam!.sahip.tek('SELECT logo_firma, logo_donem FROM logo_giden WHERE belge_turu = $1 AND belge_no = $2', [belge, no]);
+    const t = teklifEkle();
+    const bellek = yeniSurecBellegi();
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'siparisler-teklifi-niyet', no: t.id });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'siparisler-teklifi', no: t.id, sonuc: 'gonderildi' });
+    assert.deepEqual(await yer('siparisler-teklifi', t.id), { logo_firma: 3, logo_donem: null }, 'teklif firma tablosunda: dönemsiz');
+    const x = kaynak.teklifler.get(t.id)!;
+    const sid = ++sayac;
+    kaynak.siparisler.set(sid, {
+      id: sid, no: `SS-2026-${String(sid).padStart(3, '0')}`, tarih: '2026-10-13', teklifKayitNo: x.kayitNo, kayitNo: null, satirRefleri: null, hata: null,
+      satirlar: [{ satirId: 9001, teklifSatirRef: x.satirRefleri![0]!.logoSatirRef, miktar: '6', termin: null }],
+    });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'siparisler-siparisi-niyet', no: sid });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'siparisler-siparisi', no: sid, sonuc: 'gonderildi' });
+    assert.deepEqual(await yer('siparisler-siparisi', sid), { logo_firma: 3, logo_donem: 5 }, 'tekliften sipariş');
+    await ayar('logo.teklifsiz-satis-siparisi-gonderimi', true);
+    try {
+      const tid = ++sayac;
+      kaynak.siparisler.set(tid, {
+        id: tid, no: `SS-2026-${String(tid).padStart(3, '0')}`, tarih: '2026-10-13', teklifKayitNo: null, kayitNo: null, satirRefleri: null, hata: null,
+        teklifsiz: { firmaId, paraBirimi: 'TRY', kur: null, kdvOrani: '20' },
+        satirlar: [{ satirId: 9101, teklifSatirRef: null, miktar: '2', termin: null, stokKodu: 'MM-DEN-00001', hizmet: false, birim: 'adet', birimFiyat: '50' }],
+      });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'siparisler-siparisi-niyet', no: tid });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'siparisler-siparisi', no: tid, sonuc: 'gonderildi' });
+      assert.deepEqual(yazmalar().slice(-1), ['/api/SalesOrder/AddRich']);
+      assert.deepEqual(await yer('siparisler-siparisi', tid), { logo_firma: 3, logo_donem: 5 }, 'teklifsiz sipariş');
+    } finally {
+      await ayar('logo.teklifsiz-satis-siparisi-gonderimi', false);
+    }
   });
 
   test('LGT-8 (ret): cari Logo\'da satış müşterisi değilse teklif açılmaz; firma cari kodu yoksa hiç istek yok', async () => {

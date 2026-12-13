@@ -32,8 +32,8 @@ export function otomatikAlmaDurumu(d: {
 }
 
 // Alınamayan fiş yeniden denenir mi: salt, bekleyen ve okunamayan; ilk görülmeden 30 gün geçmişse denenmez.
-export function yenidenDenenirMi(s: { durum: LogoAlinamayanDurumu | 'alindi'; ilkGorulme: Date; sonDeneme: Date }, simdi: Date): boolean {
-  if (s.durum === 'alindi') return false;
+export function yenidenDenenirMi(s: { durum: LogoAlinamayanDurumu | 'alindi' | 'bagli'; ilkGorulme: Date; sonDeneme: Date }, simdi: Date): boolean {
+  if (s.durum === 'alindi' || s.durum === 'bagli') return false;
   if (simdi.getTime() - s.ilkGorulme.getTime() > DENEME_SURESI_GUN * 24 * 3_600_000) return false;
   return simdi.getTime() - s.sonDeneme.getTime() >= YENIDEN_DENEME_MS;
 }

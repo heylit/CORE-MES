@@ -11,7 +11,7 @@ import {
   satisSiparisiIceriginiAyikla, satisSiparisiIcerikYolu, satisSiparisiListesiYolu, satisSiparisiSayfasiniAyikla, type SatisSiparisiIcerigi,
 } from '../satis-siparisi-sozlesmesi.ts';
 import { LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, logoDegismesi, SATIS_SIPARISI_ILETILERI, kalemEksigi, satisSiparisiBekler } from './kurallar.ts';
-import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi } from './servis.ts';
+import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
 
@@ -19,12 +19,14 @@ import * as s from './sorgular.ts';
 // eşleşme 4174 kuralı (logodanAlmaDegerlendir) aynen; yalnız Logo'da "sevk edilebilir" sipariş alınır. Logo'ya yazılmaz.
 const SAYFA_SINIRI = 50;
 
-async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string }): Promise<LogoBasligi[]> {
+async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string }): Promise<YeniOkunan> {
   const sonuc: LogoBasligi[] = [];
+  let yer: YeniOkunan['yer'] = null;
   let since = a.since;
   for (let i = 0; i < SAYFA_SINIRI; i += 1) {
     const r = await kopru.ekOku(satisSiparisiListesiYolu(since, a.from, null), satisSiparisiSayfasiniAyikla);
     if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
+    yer ??= { firma: r.veri.firma, donem: r.veri.donem };
     for (const b of r.veri.kayitlar) {
       sonuc.push({
         firma: r.veri.firma, donem: r.veri.donem, logoKayitNo: b.logoKayitNo, logoNo: b.siparisNo, tarih: b.tarih, cariKodu: b.cariKodu, cariAdi: null,
@@ -34,7 +36,7 @@ async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string 
     if (r.veri.sonraki === null) break;
     since = r.veri.sonraki;
   }
-  return sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo);
+  return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo) };
 }
 
 async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIcerigi> {
@@ -57,7 +59,7 @@ const icerigi = (a: AynaKaydi): SatisSiparisiIcerigi => {
 // sonucu bilinmeyen gönderim) "bekliyor". Kalem eksikleri ayna kalemlerine yazılır (ayrıntıda "CORE kartı" sütunu).
 async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const icerik = icerigi(a);
-  const [b] = await baglamlar(db, [icerik]);
+  const [b] = await baglamlar(db, [icerik], { firma: a.firma, donem: a.donem });
   const d = logodanAlmaDegerlendir(icerik, b!, false);
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: kalemEksigi(d.kayit.satirlar[i]?.durum) })) });
   const numaraCoreda = (await siparisNoVarMi(db, coreNumarasi(icerik.siparisNo)))
@@ -76,7 +78,7 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
   if (kullanici === null || !islemVarMi(kullanici, 'siparisler.yaz') || !islemVarMi(kullanici, 'siparisler.fiyat-oku')) {
     throw new LogoOkumaHatasi(SATIS_SIPARISI_ILETILERI.yetkisiz);
   }
-  const r = await logodanSiparisAcOkunmus(db, kullanici, icerigi(a), new Date());
+  const r = await logodanSiparisAcOkunmus(db, kullanici, icerigi(a), new Date(), { firma: a.firma, donem: a.donem });
   // Ortada uç yok: denetim kaydı kaynağı ve kimin adına açıldığını taşır (aynı transaction; açma geri alınırsa kayıt da geri alınır).
   await denetimYaz(db, {
     kisiId, yontem: 'POST', yol: OTOMATIK_ALMA_DENETIM_YOLU, modul: 'logo', yetki: 'siparisler.yaz',
@@ -92,7 +94,10 @@ export const SATIS_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   icerikOku,
   // Logo'da öneri durumundaki sipariş sevk edilebilir yapılınca alınsın diye içerik yeniden okunur.
   yenidenOkunur: (a) => a.logoDurumu !== LOGO_SATIS_SEVK_EDILEBILIR,
-  coreBagliMi: async (db, b) => (await corelar(db, [b.logoKayitNo])).has(b.logoKayitNo),
+  coreBagi: async (db, b) => {
+    const c = (await corelar(db, [b.logoKayitNo], { firma: b.firma, donem: b.donem })).get(b.logoKayitNo);
+    return c === undefined ? null : { coreId: c.siparisId, coreNo: c.no };
+  },
   degerlendir,
   ac,
 };

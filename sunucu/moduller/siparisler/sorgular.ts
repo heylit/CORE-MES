@@ -1110,25 +1110,30 @@ export function logoBaglamaSirasi(db: Db, tur: 'teklif' | 'siparis', belgeId: nu
 }
 
 // 4174: Logo'dan alınan siparişin sırası; teklifsizdir ve Logo'ya hiç gitmez. Aynı Logo kaydı ikinci kez alınamaz (kısmi tekil dizin).
-export function logodanAlinanSiraYaz(db: Db, siparisId: number, kayitNo: string, refler: Record<string, string>): Promise<{ id: number } | null> {
+// 4428: tekillik Logo firma ve dönemiyle (bilinmiyorsa boş).
+export function logodanAlinanSiraYaz(
+  db: Db, siparisId: number, kayitNo: string, refler: Record<string, string>, yer: { firma: number; donem: number | null } | null,
+): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `INSERT INTO siparisler_logo_gonderim (tur, siparis_id, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi)
-     VALUES ('siparis', $1, 'gonderildi', $2, $3::jsonb, now(), true) RETURNING id`,
-    [siparisId, kayitNo, JSON.stringify(refler)],
+    `INSERT INTO siparisler_logo_gonderim (tur, siparis_id, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi, logo_firma, logo_donem)
+     VALUES ('siparis', $1, 'gonderildi', $2, $3::jsonb, now(), true, $4, $5) RETURNING id`,
+    [siparisId, kayitNo, JSON.stringify(refler), yer?.firma ?? null, yer?.donem ?? null],
   );
 }
 
 // 4422: Logo'dan alınan teklifin verilmiş sürümünün sırası "gönderildi, Logo'dan alındı" olur (sürüm verilirken açılan bekleyen sıranın yerine).
-export function logodanAlinanTeklifSirasiYaz(db: Db, teklifId: number, surumNo: number, kayitNo: string, refler: Record<string, string>): Promise<{ id: number } | null> {
+export function logodanAlinanTeklifSirasiYaz(
+  db: Db, teklifId: number, surumNo: number, kayitNo: string, refler: Record<string, string>, yer: { firma: number; donem: number | null } | null,
+): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi)
-     VALUES ('teklif', $1, $2, 'gonderildi', $3, $4::jsonb, now(), true)
+    `INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi, logo_firma, logo_donem)
+     VALUES ('teklif', $1, $2, 'gonderildi', $3, $4::jsonb, now(), true, $5, $6)
      ON CONFLICT ON CONSTRAINT siparisler_logo_gonderim_tek DO UPDATE
        SET durum = 'gonderildi', logo_kayit_no = EXCLUDED.logo_kayit_no, satir_refleri = EXCLUDED.satir_refleri, gonderildi = EXCLUDED.gonderildi,
-           hata = NULL, logodan_alindi = true
+           hata = NULL, logodan_alindi = true, logo_firma = EXCLUDED.logo_firma, logo_donem = EXCLUDED.logo_donem
        WHERE siparisler_logo_gonderim.durum <> 'gonderildi'
      RETURNING id`,
-    [teklifId, surumNo, kayitNo, JSON.stringify(refler)],
+    [teklifId, surumNo, kayitNo, JSON.stringify(refler), yer?.firma ?? null, yer?.donem ?? null],
   );
 }
 

@@ -115,19 +115,25 @@ export interface DenemeSonucu {
   niyetZamani: Date | null | undefined;
   sonrakiDeneme: Date | null;
   basarili: boolean;
+  // 4428: başarılı gönderimde Logo kaydının firma ve dönemi (yalnız logo_giden). undefined: dokunulmaz; null: bilinmiyor. Kayıt no boşalınca
+  // dönem de boşalır.
+  logoYeri?: { firma: number; donem: number | null } | null;
 }
 
 export async function denemeYaz(db: Db, belgeTuru: BelgeTuru, no: number, d: DenemeSonucu, islem: GidenIslemi = 'gonder'): Promise<void> {
   const i = islemli(belgeTuru);
+  const yer = i ? [d.logoYeri !== undefined, d.logoYeri?.firma ?? null, d.logoYeri?.donem ?? null] : [];
   await db.sorgu(
-    `INSERT INTO ${tablo(belgeTuru)} AS g (belge_turu, belge_no, niyet_zamani, deneme_sayisi, ardisik_hata, son_deneme, son_sonuc, son_hata, sonraki_deneme, logo_kayit_no${i ? ', islem' : ''})
-     VALUES ($1, $2, CASE WHEN $8 THEN $9::timestamptz END, 1, CASE WHEN $10 THEN 0 ELSE 1 END, $3, $4, $5, $6, $7${i ? ', $11' : ''})
+    `INSERT INTO ${tablo(belgeTuru)} AS g (belge_turu, belge_no, niyet_zamani, deneme_sayisi, ardisik_hata, son_deneme, son_sonuc, son_hata, sonraki_deneme, logo_kayit_no${i ? ', islem, logo_firma, logo_donem' : ''})
+     VALUES ($1, $2, CASE WHEN $8 THEN $9::timestamptz END, 1, CASE WHEN $10 THEN 0 ELSE 1 END, $3, $4, $5, $6, $7${i ? ', $11, CASE WHEN $7::text IS NOT NULL THEN $13::int END, CASE WHEN $7::text IS NOT NULL THEN $14::int END' : ''})
      ON CONFLICT ${cakisma(belgeTuru)} DO UPDATE SET
        niyet_zamani = CASE WHEN $8 THEN $9::timestamptz ELSE g.niyet_zamani END,
        deneme_sayisi = g.deneme_sayisi + 1,
        ardisik_hata = CASE WHEN $10 THEN 0 ELSE g.ardisik_hata + 1 END,
-       son_deneme = $3, son_sonuc = $4, son_hata = $5, sonraki_deneme = $6, logo_kayit_no = $7`,
-    [belgeTuru, no, d.zaman, d.sonuc, d.hata, sonrakiDenemeYazilir(d.sonuc, d.sonrakiDeneme), d.logoKayitNo, d.niyetZamani !== undefined, d.niyetZamani ?? null, d.basarili, ...islemDegeri(belgeTuru, islem)],
+       son_deneme = $3, son_sonuc = $4, son_hata = $5, sonraki_deneme = $6, logo_kayit_no = $7${i ? `,
+       logo_firma = CASE WHEN $7::text IS NULL THEN NULL WHEN $12 THEN $13::int ELSE g.logo_firma END,
+       logo_donem = CASE WHEN $7::text IS NULL THEN NULL WHEN $12 THEN $14::int ELSE g.logo_donem END` : ''}`,
+    [belgeTuru, no, d.zaman, d.sonuc, d.hata, sonrakiDenemeYazilir(d.sonuc, d.sonrakiDeneme), d.logoKayitNo, d.niyetZamani !== undefined, d.niyetZamani ?? null, d.basarili, ...islemDegeri(belgeTuru, islem), ...yer],
   );
 }
 
@@ -1142,10 +1148,13 @@ export async function logoSiparisNetleri(db: Db, firma: number, donem: number, s
 }
 
 // 3360 a: Logo kayıt numarasından o kayda gitmiş CORE belgesi (giden kutusu; gönderildi ya da Logo'da vardı).
-export async function logoKaydinaGidenler(db: Db, belgeTuru: string, kayitNolari: readonly string[]): Promise<{ belgeNo: number; logoKayitNo: string }[]> {
+// 4428: bağın Logo firma ve dönemi (bilinmiyorsa null) ve bağ anı (elle bağ ya da son deneme) da döner; aynı kayıt no başka dönemde başka fiştir.
+export interface LogoKaydinaGiden { belgeNo: number; logoKayitNo: string; logoFirma: number | null; logoDonem: number | null; zaman: Date }
+export async function logoKaydinaGidenler(db: Db, belgeTuru: string, kayitNolari: readonly string[]): Promise<LogoKaydinaGiden[]> {
   if (kayitNolari.length === 0) return [];
   return db.sorgu(
-    `SELECT belge_no AS "belgeNo", logo_kayit_no AS "logoKayitNo" FROM logo_giden
+    `SELECT belge_no AS "belgeNo", logo_kayit_no AS "logoKayitNo", logo_firma AS "logoFirma", logo_donem AS "logoDonem",
+            COALESCE(elle_baglandi, son_deneme) AS zaman FROM logo_giden
       WHERE belge_turu = $1 AND islem = 'gonder' AND son_sonuc IN ('gonderildi', 'zaten-vardi') AND logo_kayit_no = ANY($2::text[])
       ORDER BY belge_no`,
     [belgeTuru, kayitNolari],
@@ -1153,14 +1162,17 @@ export async function logoKaydinaGidenler(db: Db, belgeTuru: string, kayitNolari
 }
 
 // 3360-2 a: elle bağlama. Satır "zaten-vardi" sonucuyla ve Logo kayıt numarasıyla yazılır; deneme izi kalır, niyet ve bekleme boşalır.
-export async function elleBagYaz(db: Db, belgeTuru: string, no: number, kayitNo: string, kisiId: number, zaman: Date): Promise<void> {
+// 4428: Logo kaydının firma ve dönemi biliniyorsa yazılır; bilinmiyorsa boş kalır (eşleşme bağ anına bakar).
+export async function elleBagYaz(
+  db: Db, belgeTuru: string, no: number, kayitNo: string, kisiId: number, zaman: Date, yer: { firma: number; donem: number | null } | null = null,
+): Promise<void> {
   await db.sorgu(
-    `INSERT INTO logo_giden AS g (belge_turu, belge_no, islem, son_deneme, son_sonuc, logo_kayit_no, elle_baglandi, elle_baglayan)
-     VALUES ($1, $2, 'gonder', $4, 'zaten-vardi', $3, $4, $5)
+    `INSERT INTO logo_giden AS g (belge_turu, belge_no, islem, son_deneme, son_sonuc, logo_kayit_no, elle_baglandi, elle_baglayan, logo_firma, logo_donem)
+     VALUES ($1, $2, 'gonder', $4, 'zaten-vardi', $3, $4, $5, $6, $7)
      ON CONFLICT (belge_turu, belge_no, islem) DO UPDATE SET
        niyet_zamani = NULL, ardisik_hata = 0, son_deneme = $4, son_sonuc = 'zaten-vardi', son_hata = NULL, sonraki_deneme = NULL,
-       logo_kayit_no = $3, elle_baglandi = $4, elle_baglayan = $5`,
-    [belgeTuru, no, kayitNo, zaman, kisiId],
+       logo_kayit_no = $3, elle_baglandi = $4, elle_baglayan = $5, logo_firma = $6, logo_donem = $7`,
+    [belgeTuru, no, kayitNo, zaman, kisiId, yer?.firma ?? null, yer?.donem ?? null],
   );
 }
 

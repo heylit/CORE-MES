@@ -23,9 +23,9 @@ const dk = (n: number): Date => new Date(SIMDI.getTime() - n * 60_000);
 // Logo'ya gitmeyen tür kaydı: testler yalnız gereken işlevi verir; açılmaması gereken kayıt açılırsa test düşer.
 const sahteTur = (tur: LogoOtomatikAlmaTuru, ek: Partial<OtomatikAlmaTurKaydi> = {}): OtomatikAlmaTurKaydi => ({
   tur,
-  yeniOku: () => Promise.resolve([]),
+  yeniOku: () => Promise.resolve({ yer: null, basliklar: [] }),
   icerikOku: () => Promise.resolve({ satirlar: [] }),
-  coreBagliMi: () => Promise.resolve(false),
+  coreBagi: () => Promise.resolve(null),
   degerlendir: () => Promise.resolve({ alinir: false, durum: 'salt', nedenler: ['ORN eksik'] }),
   ac: () => Promise.reject(new Error('açılmamalı')),
   ...ek,
@@ -193,7 +193,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
     await ayarYaz('logo.satis-siparisi-otomatik-alma', true, acan, acilma);
     await ayarYaz('logo.baglanti', true, baska, SIMDI);
     const turlar: number[] = [];
-    TUR_KAYITLARI.push(sahteTur('satis-siparisi', { yeniOku: (_k, a) => { turlar.push(a.since); return Promise.resolve([]); } }));
+    TUR_KAYITLARI.push(sahteTur('satis-siparisi', { yeniOku: (_k, a) => { turlar.push(a.since); return Promise.resolve({ yer: null, basliklar: [] }); } }));
     assert.equal(await otomatikAlmaIsi(vt(), kopru, () => SIMDI), undefined);
     assert.deepEqual(turlar, [0], 'ilk tur baştan (tam okuma)');
     // Testte köprü değişkenleri yok: uç "kapali" der; köprülü ortamın cevabı servisten okunur.
@@ -229,13 +229,13 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
       yeniOku: (_k, a) => {
         okunan.push(a.since);
         assert.equal(a.from, '2026-12-12', 'anahtarın açıldığı tesis günü');
-        return Promise.resolve([baslik(5001, { tarih: '2026-12-11' }), baslik(5002), baslik(5003), baslik(5004), baslik(5005)]);
+        return Promise.resolve({ yer: null, basliklar: [baslik(5001, { tarih: '2026-12-11' }), baslik(5002), baslik(5003), baslik(5004), baslik(5005)] });
       },
       icerikOku: (_k, b) => {
         icerik.push(b.logoKayitNo);
         return Promise.resolve({ satirlar: [kalem(b.logoKayitNo === 5003 ? 'CORE\'da yok' : null)], ek: { okuma: icerik.length }, logoDurumu: 4 });
       },
-      coreBagliMi: (_db, b) => Promise.resolve(b.logoKayitNo === 5002),
+      coreBagi: (_db, b) => Promise.resolve(b.logoKayitNo === 5002 ? { coreId: 77, coreNo: 'TK-ORN-77' } : null),
       degerlendir: (_db, a) => Promise.resolve(a.logoKayitNo === 5003 && !saltAlinir
         ? { alinir: false, durum: 'salt', nedenler: ['Kalem ORN-K-1 CORE\'da yok'] } : { alinir: true }),
       ac: async (db, a) => {
@@ -251,6 +251,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
 
     await turuCalistir(vt(), kopru, k, kisiId, acilma, SIMDI);
     assert.deepEqual(await ayna(), [
+      { ref: 5002, durum: 'bagli', coreNo: 'TK-ORN-77', neden: null },
       { ref: 5003, durum: 'salt', coreNo: null, neden: 'Kalem ORN-K-1 CORE\'da yok' },
       { ref: 5004, durum: 'alindi', coreNo: 'TK-5004', neden: null },
       { ref: 5005, durum: 'hata', coreNo: null, neden: 'CORE\'da açılamadı: Veritabanı hatası 23505 (kısıt: oa_deneme_pkey)' },
@@ -273,7 +274,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
 
     // 31 dk sonra: salt satır eksik giderildiği için alınır; okunamayan ("hata") satırın içeriği yeniden okunur, açma yine düşer.
     await turuCalistir(vt(), kopru, k, kisiId, acilma, new Date(SIMDI.getTime() + 31 * 60_000));
-    assert.deepEqual((await ayna()).map((r) => [r.ref, r.durum]), [[5003, 'alindi'], [5004, 'alindi'], [5005, 'hata']]);
+    assert.deepEqual((await ayna()).map((r) => [r.ref, r.durum]), [[5002, 'bagli'], [5003, 'alindi'], [5004, 'alindi'], [5005, 'hata']]);
     assert.deepEqual(icerik, [5005]);
     assert.deepEqual(await modul(), ['ORN-TK-5003', 'ORN-TK-5003-baslik', 'ORN-TK-5004', 'ORN-TK-5004-baslik', 'ORN-TK-5005']);
     assert.deepEqual(istekler, []);
@@ -292,13 +293,13 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
     const kisiId = kisiler.get('oa-fiyat')!;
     const imlec = () => sahip.tek<{ ref: number; donem: number | null; hata: string | null }>(
       `SELECT son_ref::int AS ref, donem, son_hata AS hata FROM logo_ayna_imlec WHERE tur = 'satin-alma-talebi'`);
-    await turuCalistir(vt(), kopru, sahteTur('satin-alma-talebi', { yeniOku: () => Promise.resolve([baslik(900, { tarih: '2026-01-01' })]) }), kisiId, SIMDI, SIMDI);
+    await turuCalistir(vt(), kopru, sahteTur('satin-alma-talebi', { yeniOku: () => Promise.resolve({ yer: null, basliklar: [baslik(900, { tarih: '2026-01-01' })] }) }), kisiId, SIMDI, SIMDI);
     assert.deepEqual(await imlec(), { ref: 900, donem: 1, hata: null });
     await turuCalistir(vt(), kopru, sahteTur('satin-alma-talebi', { yeniOku: () => Promise.reject(new LogoOkumaHatasi('ORN bağlantı yok')) }), kisiId, SIMDI, SIMDI);
     assert.deepEqual(await imlec(), { ref: 900, donem: 1, hata: 'Logo okunamadı: ORN bağlantı yok' });
     await turuCalistir(vt(), kopru, sahteTur('satin-alma-talebi', { yeniOku: () => Promise.reject(new Error('ORN iç ayrıntı')) }), kisiId, SIMDI, SIMDI);
     assert.equal((await imlec())?.hata, 'Logo okunamadı: Beklenmeyen hata (Error)', 'iç hata iletisi şeride sızmaz');
-    await turuCalistir(vt(), kopru, sahteTur('satin-alma-talebi', { yeniOku: () => Promise.resolve([baslik(3, { donem: 2, tarih: '2026-01-01' })]) }), kisiId, SIMDI, SIMDI);
+    await turuCalistir(vt(), kopru, sahteTur('satin-alma-talebi', { yeniOku: () => Promise.resolve({ yer: null, basliklar: [baslik(3, { donem: 2, tarih: '2026-01-01' })] }) }), kisiId, SIMDI, SIMDI);
     assert.deepEqual(await imlec(), { ref: 3, donem: 2, hata: null });
     assert.equal((await sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM logo_ayna WHERE tur = 'satin-alma-talebi'`))?.n, 0, 'başlangıç öncesi fiş aynaya girmez');
   });
@@ -309,7 +310,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
     let logoDurumu = 1;
     const okunan: number[] = [];
     const k = sahteTur('satin-alma-siparisi', {
-      yeniOku: () => Promise.resolve([baslik(7001, { logoNo: 'ORN-SA-7001', logoDurumu: 1 })]),
+      yeniOku: () => Promise.resolve({ yer: null, basliklar: [baslik(7001, { logoNo: 'ORN-SA-7001', logoDurumu: 1 })] }),
       icerikOku: (_k, b) => { okunan.push(b.logoKayitNo); return Promise.resolve({ satirlar: [kalem(null)], logoDurumu }); },
       yenidenOkunur: (a) => a.logoDurumu !== 4,
       degerlendir: (_db, a) => Promise.resolve(a.logoDurumu === 4 ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: ['Logo\'da öneri'] }),

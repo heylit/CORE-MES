@@ -6,10 +6,13 @@ export interface SahteSatisVerisi {
   siparisler: Record<string, unknown>[];
   // malzeme kodu -> açık satırlar
   acikSatirlar: Map<string, Record<string, unknown>[]>;
+  // 4428: liste zarfının firma ve dönemi (yardımcı ayarı); dönem değişince test listeyi yeni dönemin siparişleriyle değiştirir.
+  firma: number;
+  donem: number;
 }
 
 export function sahteSatisSiparisiKur(s: SahteKopru): SahteSatisVerisi {
-  const veri: SahteSatisVerisi = { siparisler: [], acikSatirlar: new Map() };
+  const veri: SahteSatisVerisi = { siparisler: [], acikSatirlar: new Map(), firma: 1, donem: 1 };
   s.ekUclar.push((i, yanit) => {
     if (i.yontem !== 'GET') return false;
     if (i.yol === '/api/SalesOrder/list') {
@@ -21,7 +24,7 @@ export function sahteSatisSiparisiKur(s: SahteKopru): SahteSatisVerisi {
         .filter((o) => (o['logicalRef'] as number) > since && String(o['date']) >= from && (arp === null || o['arpCode'] === arp))
         .sort((a, b) => (a['logicalRef'] as number) - (b['logicalRef'] as number))
         .map(({ lines: _l, ...b }) => b);
-      yanit(200, { data, next: null, firm: 1, period: 1 });
+      yanit(200, { data, next: null, firm: veri.firma, period: veri.donem });
       return true;
     }
     const icerik = /^\/api\/SalesOrder\/([^/]+)\/content$/.exec(i.yol);

@@ -16,6 +16,8 @@ import { yardimciSurumu, yardimciSurumunuSor } from './yardimci-surumu.ts';
 import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
 import { TALEP_FARKLI_ILETISI, talepOkumaAcik, talepVarMiOku, type TalepVarMi } from './talep-fisi.ts';
 import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
+import { logoYeriOku } from './logo-yeri.ts';
+import type { LogoDonemi } from './logodan-alma-kurallari.ts';
 import {
   BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
@@ -627,6 +629,7 @@ export async function basarisizAcma(
 async function acmaSonucuYaz(
   db: Db, o: TurOrtami, belge: BelgeTuru, id: number, g: GidenSatiri | null, satirlar: readonly { satirId: number }[],
   bildir: Bildir<SiparisLogoSonucu>, sonuc: 'gonderildi' | 'zaten-vardi', logicalRef: number, refler: number[] | null,
+  logoYeri?: LogoDonemi | null,
 ): Promise<GidenSonucu> {
   const simdi = o.saat();
   const kayitNo = String(logicalRef);
@@ -646,7 +649,10 @@ async function acmaSonucuYaz(
     });
     return 'yazilamadi';
   }
-  await s.denemeYaz(db, belge, id, { zaman: simdi, sonuc, hata: null, logoKayitNo: kayitNo, niyetZamani: null, sonrakiDeneme: null, basarili: true });
+  await s.denemeYaz(db, belge, id, {
+    zaman: simdi, sonuc, hata: null, logoKayitNo: kayitNo, niyetZamani: null, sonrakiDeneme: null, basarili: true,
+    ...(logoYeri === undefined ? {} : { logoYeri }),
+  });
   return sonuc;
 }
 
@@ -752,6 +758,8 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     // 4172-3: sonucu bilinmeyen istekten sonra Logo'da numarayla "var mı" (yalnız anahtar açıkken verilir): gövdeyle aynıysa eşlenir, yoksa yeniden
     // gönderilir; aynı numarada başka içerik varsa ikisi de yapılmaz.
     varMi?: (t: T, govde: Record<string, unknown>) => Promise<TalepVarMi>;
+    // 4428: Logo'da açılan kaydın firma ve dönemi (kayıt numarası orada tekil); verilmezse giden satırına yazılmaz.
+    logoYeri?: () => Promise<LogoDonemi | null>;
   },
 ): Promise<TurSonucu | KopruAdimi | null> {
   if (a.kuyruk.length === 0) return null;
@@ -791,7 +799,10 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     return async (): Promise<Yazici<TurSonucu>> => {
       if (varMi !== undefined) {
         const v = await varMi(t, r.govde);
-        if (v.tur === 'var') return async (yazDb) => sonucla(await acmaSonucuYaz(yazDb, o, a.belge, t.id, g, t.satirlar, bildir, 'zaten-vardi', v.logicalRef, v.satirRefleri));
+        if (v.tur === 'var') {
+          const yer = a.logoYeri ? await a.logoYeri() : undefined;
+          return async (yazDb) => sonucla(await acmaSonucuYaz(yazDb, o, a.belge, t.id, g, t.satirlar, bildir, 'zaten-vardi', v.logicalRef, v.satirRefleri, yer));
+        }
         if (v.tur === 'okunamadi') return basarisiz('reddedildi', kirp(`${SONUCU_BILINMIYOR} Logo'da aranamadı: ${v.ileti}`), undefined);
         if (v.tur === 'farkli') return basarisiz('reddedildi', kirp(`${TALEP_FARKLI_ILETISI} ${v.neden}`), undefined);
       }
@@ -802,7 +813,8 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
       if (ekle.tur === 'basarili') {
         if (ekle.logicalRef !== null) {
           const ref = ekle.logicalRef;
-          return async (yazDb) => sonucla(await acmaSonucuYaz(yazDb, o, a.belge, t.id, g, t.satirlar, bildir, 'gonderildi', ref, ekle.satirRefleri));
+          const yer = a.logoYeri ? await a.logoYeri() : undefined;
+          return async (yazDb) => sonucla(await acmaSonucuYaz(yazDb, o, a.belge, t.id, g, t.satirlar, bildir, 'gonderildi', ref, ekle.satirRefleri, yer));
         }
         return basarisiz('belirsiz', 'Köprü başarı dedi ama kayıt numarası vermedi.', o.saat(), BELIRSIZ_BEKLEME_MS);
       }
@@ -1029,6 +1041,7 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
   }
   const teklif = await niyetliAcmaTuru(db, o, {
     belge: 'siparisler-teklifi', kuyruk: teklifAcik ? await o.kaynak.teklifGidecekler(db, KUYRUK_SINIRI) : [],
+    logoYeri: () => logoYeriOku(kopru, 'teklif'),
     govde: async (t) => {
       const k = await firmaKodlari(t.firmaId);
       return satisTeklifiGovdesi(await logoKoduyla(db, t), { cariKodu: k.cari, crmKodu: k.crm, kdv, hizmetKdv });
@@ -1063,6 +1076,7 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
   }
   const siparis = await niyetliAcmaTuru(db, o, {
     belge: 'siparisler-siparisi', kuyruk: siparisKuyrugu,
+    logoYeri: () => logoYeriOku(kopru, 'siparis'),
     govde: async (t) => (t.teklifsiz != null
       ? teklifsizSatisSiparisiGovdesi(await logoKoduyla(db, t), { cariKodu: (await firmaKodlari(t.teklifsiz.firmaId)).cari })
       : satisSiparisiGovdesi(t)),

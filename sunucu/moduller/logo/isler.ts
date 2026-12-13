@@ -21,6 +21,8 @@ import type { LogoBelgeIcerigiCevabi, LogoBelgeIcerikTuru } from '#paylasilan/so
 import { satisSiparisiIcerigiOku } from './satis-siparisi.ts';
 import { disDuzeltmeTuru, disSiparisOku } from './dis-siparis.ts';
 import type { DisDuzeltmeOrtami } from './dis-siparis.ts';
+import { logoYeriOku } from './logo-yeri.ts';
+import type { LogoDonemi } from './logodan-alma-kurallari.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { IS_ARALIGI_MS, YARDIMCIDA_YOK_ILETISI, OKUMA_ISI_ARALIGI_MS, gunlukGidenKaynagi, gunlukSatiri, kapiSonucu, yonetimAkisi } from './kurallar.ts';
 import type { YonetimAkisi } from './kurallar.ts';
@@ -300,6 +302,8 @@ export const logodanBelgeIcerigi = (vt: TxAcan, tur: LogoBelgeIcerikTuru, ref: n
 export const logodanAlmaOkuyucusu = (kopru: KopruIstemcisi | null = ortamKoprusu) => ({
   ara: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'satis-siparisi', q, true)),
   icerik: (vt: TxAcan, no: string) => sirali(() => satisSiparisiIcerigiOku(vt, kopru, no, true)),
+  // 4428: içeriği okunan siparişin firma ve dönemi (yardımcının açık dönemi); okunamazsa null.
+  yer: (): Promise<LogoDonemi | null> => (kopru === null ? Promise.resolve(null) : sirali(() => logoYeriOku(kopru, 'siparis'))),
   // 4268: Satın alma > Talepler > Logo'dan al; talep fişi araması ve içeriği (tutarsız: talepte fiyat yok).
   araTalep: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'talep', q, false)),
   talepIcerigi: (vt: TxAcan, ref: number): Promise<LogoBelgeIcerigiCevabi> => sirali(() => belgeIcerigiOku(vt, kopru, 'talep', ref, false)),

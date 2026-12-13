@@ -187,10 +187,26 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     const once = icerikIstekleri();
     await ortam.sahip.sorgu("DELETE FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = 401");
     await tur(acanId, sonra(10));
-    assert.equal(await ayna(401), null, 'Logo bağı olan teklif aynaya yeniden yazılmaz');
+    assert.equal((await ayna(401))?.durum, 'bagli', 'Logo bağı olan teklif alınmaz, aynada "bagli" (4428)');
     assert.equal(icerikIstekleri(), once);
     assert.deepEqual(kopru.istekler.filter((i) => i.yontem !== 'GET'), []);
     const imlec = await ortam.sahip.tek<{ son_ref: string; son_hata: string | null }>("SELECT son_ref::text, son_hata FROM logo_ayna_imlec WHERE tur = 'satis-teklifi'");
     assert.deepEqual(imlec, { son_ref: '404', son_hata: null });
+  });
+
+  test('DE-7 (4428) Logo firması değişince aynı kayıt numaralı başka teklif alınır; teklif bağı ve alınan sıra firmayla yazılır', async () => {
+    assert.deepEqual(await ortam.sahip.tek("SELECT logo_firma, logo_donem FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND logo_kayit_no = '401'"),
+      { logo_firma: 1, logo_donem: null });
+    liste.firma = 2;
+    liste.basliklar['satis-teklifi'].length = 0;
+    belgeler.belgeler.length = 0;
+    ekle(401, 'ORN-TK-F2-1', [kalem(24011, kartKodu)]);
+    await tur(acanId, sonra(60));
+    const a = await ortam.sahip.tek<{ durum: string; core_no: string | null }>(
+      "SELECT durum, core_no FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = 401 AND firma = 2");
+    assert.equal(a?.durum, 'alindi', JSON.stringify(a));
+    const sira = await ortam.sahip.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND logodan_alindi AND logo_kayit_no = '401' AND logo_firma = 2 AND logo_donem IS NULL");
+    assert.equal(sira?.n, 1);
   });
 });

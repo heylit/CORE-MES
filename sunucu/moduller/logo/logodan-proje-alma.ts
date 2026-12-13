@@ -29,7 +29,8 @@ async function alinmisSiparisler(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, kod:
   if (r.durum !== 'tamam') throw gecersiz(r.ileti ?? 'Logo\'da satış siparişi aranamadı.');
   const nolar = r.belgeler.filter((b) => b.projeKodu !== null && projeKoduCoreBicimi(b.projeKodu) === kod).map((b) => b.logoKayitNo);
   return vt.tx(async (db) => {
-    const core = await corelar(db, nolar);
+    // Belge aramasının sonucu dönem taşımaz: bağ yalnız kayıt numarasıyla (4428 öncesi gibi).
+    const core = await corelar(db, nolar, null);
     const sonuc: LogodanProjeKaydi['siparisler'] = [];
     for (const { siparisId } of core.values()) {
       const a = await siparisAyrintisi(db, siparisId);

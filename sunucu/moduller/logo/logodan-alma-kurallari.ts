@@ -18,6 +18,23 @@ export interface AlmaBaglami {
   musteriNoKullanan: string | null;
 }
 
+// 4428: Logo kaydının yeri. Satış siparişinin kayıt numarası dönem tablosunda, teklifinki firma tablosunda tekildir (teklifte dönem null).
+export interface LogoDonemi { firma: number; donem: number | null }
+// CORE'a bağ (giden kutusu satırı): bilindiği yerde firma ve dönem; bilinmiyorsa (4428 öncesi satır) bağ anı.
+export interface DonemliBag { firma: number | null; donem: number | null; zaman: Date }
+
+// Bağ bu Logo fişine mi ait. Dönemi bilinen bağ firma ve dönemle karşılaştırılır. Bilinmeyende otomatik almanın bu dönemi ilk gördüğü an
+// sınırdır: bağ ondan önceyse eski dönemindir (aynı numara yeni dönemde başka fiştir). Fişin dönemi ya da sınır bilinmiyorsa önceki gibi
+// kayıt numarası yeter (kayıp yerine bağlı sayılır; aynada "bagli" satırı görünür).
+export function ayniLogoKaydi(bag: DonemliBag, fis: LogoDonemi | null, donemBaslangici: Date | null): boolean {
+  if (fis === null) return true;
+  if (bag.firma !== null) {
+    if (bag.firma !== fis.firma) return false;
+    return bag.donem === null || fis.donem === null || bag.donem === fis.donem;
+  }
+  return donemBaslangici === null || bag.zaman.getTime() >= donemBaslangici.getTime();
+}
+
 export interface AlmaGovdesi {
   firmaId: number; musteriSiparisNo: string | null; siparisTarihi: string; termin: string; paraBirimi: string; kdvOrani: string; aciklama: string;
   satirlar: { malzemeNo: number; miktar: string; birimFiyat: string; termin: string | null; aciklama: string | null }[];

@@ -11,15 +11,19 @@ import * as sorgular from './sorgular.ts';
 // yetkisindeyse sipariş onaylı açılır (madde 3 a), değilse taslak açılır ve onay bekler (onay yetkisi kartı b). Logo sırasına "gönderildi, Logo'dan alındı" yazılır: teklifsizdir, Logo işi onu hiç seçmez, CORE Logo'ya bir şey göndermez.
 // Satır sırası gövdedeki sırayla aynıdır; satirKayitNolari[i] Logo'daki satırın kaydıdır (sıranın satır refleri).
 export const LOGODAN_ALINMIS = 'Bu Logo kaydı CORE\'a daha önce alınmış.';
+// 4428: Logo kaydının firma ve dönemi (teklifte dönem yok); tekillik bunlarla. Bilinmiyorsa null (eski satırlar gibi).
+export type LogoYeri = { firma: number; donem: number | null } | null;
 
 export async function logodanSiparisAc(
   db: Db, kullanici: Kullanici,
-  g: { siparis: SiparisEkleVerisi; logoKayitNo: string; satirKayitNolari: readonly number[]; onayla: boolean; projeKodu?: string; projeId?: number },
+  g: {
+    siparis: SiparisEkleVerisi; logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[]; onayla: boolean; projeKodu?: string; projeId?: number;
+  },
 ): Promise<{ siparis: SiparisAyrintisi; siraId: number }> {
   // Taslak açılan sipariş bugünkü gibi "onay bekleyen sipariş" bildirimini gönderir; onaylı açılanda bildirim yok.
   const acilan = await siparisEkle(db, kullanici, g.siparis, true, null, g.onayla);
   const refler = Object.fromEntries(acilan.satirlar.map((s, i) => [String(s.id), String(g.satirKayitNolari[i])]));
-  const sira = await kisitKorumali({ siparisler_logo_gonderim_alinan_kayit: LOGODAN_ALINMIS }, () => sorgular.logodanAlinanSiraYaz(db, acilan.id, g.logoKayitNo, refler));
+  const sira = await kisitKorumali({ siparisler_logo_gonderim_alinan_kayit: LOGODAN_ALINMIS }, () => sorgular.logodanAlinanSiraYaz(db, acilan.id, g.logoKayitNo, refler, g.logoYeri ?? null));
   if (sira === null) throw cakisma(LOGODAN_ALINMIS);
   if (!g.onayla) return { siparis: acilan, siraId: sira.id };
   const onay = { surum: acilan.surum, ...(g.projeKodu === undefined ? {} : { projeKodu: g.projeKodu }), ...(g.projeId === undefined ? {} : { projeId: g.projeId }) };
@@ -40,7 +44,7 @@ export async function logodanTeklifAc(
   db: Db, kullanici: Kullanici,
   g: {
     teklif: TeklifEkleVerisi; birimFiyatlar: readonly string[]; kdvOrani: string | null; gecerlilik: string | null; aciklama: string | null;
-    logoKayitNo: string; satirKayitNolari: readonly number[];
+    logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[];
   },
 ): Promise<{ teklif: TeklifAyrintisi; siraId: number }> {
   const acilan = await teklifEkle(db, kullanici, g.teklif);
@@ -52,7 +56,7 @@ export async function logodanTeklifAc(
   const surumNo = teklif.sonSurumNo ?? 1;
   const refler = Object.fromEntries(acilan.satirlar.map((s, i) => [String(s.id), String(g.satirKayitNolari[i])]));
   const sira = await kisitKorumali({ siparisler_logo_gonderim_alinan_kayit: LOGODAN_ALINMIS },
-    () => sorgular.logodanAlinanTeklifSirasiYaz(db, acilan.id, surumNo, g.logoKayitNo, refler));
+    () => sorgular.logodanAlinanTeklifSirasiYaz(db, acilan.id, surumNo, g.logoKayitNo, refler, g.logoYeri ?? null));
   if (sira === null) throw cakisma(LOGODAN_ALINMIS);
   return { teklif, siraId: sira.id };
 }

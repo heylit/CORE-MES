@@ -17,7 +17,7 @@ import * as ls from '../sorgular.ts';
 import {
   LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, SATIS_TEKLIFI_ILETILERI, coreNumarasi, logoDegismesi, logoTeklifiDegerlendir,
 } from './kurallar.ts';
-import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi } from './servis.ts';
+import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
 
@@ -29,12 +29,14 @@ const AYNA_DONEMI = 1;
 const GIDEN_TURU = 'siparisler-teklifi';
 const PARA = Object.fromEntries(Object.entries(LOGO_DOVIZ_TURLERI).map(([k, v]) => [v, k])) as Record<number, string>;
 
-async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string }): Promise<LogoBasligi[]> {
+async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string }): Promise<YeniOkunan> {
   const sonuc: LogoBasligi[] = [];
+  let yer: YeniOkunan['yer'] = null;
   let since = a.since;
   for (let i = 0; i < SAYFA_SINIRI; i += 1) {
     const r = await satisTeklifListesiOku(kopru, since, a.from);
     if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
+    yer ??= { firma: r.veri.firma, donem: AYNA_DONEMI };
     for (const b of r.veri.kayitlar) {
       sonuc.push({
         firma: r.veri.firma, donem: AYNA_DONEMI, logoKayitNo: b.logoKayitNo, logoNo: b.no, tarih: b.tarih, cariKodu: b.cariKodu, cariAdi: b.cariAdi,
@@ -45,7 +47,7 @@ async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string 
     if (r.veri.sonraki === null) break;
     since = r.veri.sonraki;
   }
-  return sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo);
+  return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo) };
 }
 
 async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIcerigi> {
@@ -110,10 +112,10 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
       satirlar: d.taslak.satirlar.map((x) => ({ ...x, yerlilikOrani: null, siparisBirimiId: null })),
     },
     birimFiyatlar: d.taslak.birimFiyatlar, kdvOrani: d.taslak.kdvOrani, gecerlilik: null, aciklama: `Logo'dan alındı: ${a.logoNo}.`,
-    logoKayitNo: String(a.logoKayitNo), satirKayitNolari: t.satirlar.map((x) => x.logoKayitNo),
+    logoKayitNo: String(a.logoKayitNo), logoYeri: { firma: a.firma, donem: null }, satirKayitNolari: t.satirlar.map((x) => x.logoKayitNo),
   });
   const simdi = new Date();
-  await ls.elleBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kisiId, simdi);
+  await ls.elleBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kisiId, simdi, { firma: a.firma, donem: null });
   await denetimYaz(db, {
     kisiId, yontem: 'POST', yol: OTOMATIK_ALMA_DENETIM_YOLU, modul: 'logo', yetki: 'siparisler.yaz',
     parametre: { tur: 'satis-teklifi', logoKayitNo: a.logoKayitNo, logoNo: a.logoNo },
@@ -126,7 +128,10 @@ export const SATIS_TEKLIFI_TURU: OtomatikAlmaTurKaydi = {
   tur: 'satis-teklifi',
   yeniOku: listeOku,
   icerikOku,
-  coreBagliMi: async (db, b) => (await teklifCorelari(db, [b.logoKayitNo])).has(b.logoKayitNo),
+  coreBagi: async (db, b) => {
+    const c = (await teklifCorelari(db, [b.logoKayitNo], b.firma)).get(b.logoKayitNo);
+    return c === undefined ? null : { coreId: c.teklifId, coreNo: c.no };
+  },
   degerlendir,
   ac,
 };

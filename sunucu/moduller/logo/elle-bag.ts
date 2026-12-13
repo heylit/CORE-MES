@@ -6,6 +6,7 @@ import { projeGetir } from '../projeler/disari.ts';
 import { type SiparislerLogoBaglamaSirasi, logoBaglamaSirasi, logoSiraBelgeleri, logoSiralari, logoSirasiniGeriAl, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu } from '../siparisler/disari.ts';
 import { BELGE_ARAMA_GIDEN_TURU, ELLE_BAGLI_TEKLIF_SIPARISI, ELLE_BAGLI_TEKLIF_SURUMU, baglamaUyumu, baglanacakEngeli } from './kurallar.ts';
 import type { LogoBelgeBulgusuHam } from './kurallar.ts';
+import { aynaBaginiCoz } from './otomatik-alma/sorgular.ts';
 import * as s from './sorgular.ts';
 
 export const LOGODAN_ALINAN_BAG_KALKMAZ = 'Sipariş Logo\'dan alındı; Logo bağı kaldırılamaz.';
@@ -87,6 +88,9 @@ export async function belgeBaginiKaldir(db: Db, g: { tur: LogoBaglanabilirTur; b
   const no = st === null ? g.belgeId : sira?.siraId ?? null;
   if (no === null || !(await s.elleBagKaldir(db, gidenTuru, no))) throw cakisma('Belgede elle bağ yok.');
   if (st !== null && !(await logoSirasiniGeriAl(db, st, no))) throw cakisma('Belgenin Logo sırası geri alınamadı.');
+  // 4428: otomatik almanın "bagli" diye atladığı fiş artık bağsızdır: aynada yeniden değerlendirilir (Risk 4428-3).
+  const aynaTuru = g.tur === 'satis-siparisi' ? 'satis-siparisi' : g.tur === 'teklif' ? 'satis-teklifi' : null;
+  if (aynaTuru !== null) await aynaBaginiCoz(db, aynaTuru, g.belgeId, new Date());
 }
 
 // Gönderim işinin kalkanı: elle bağlanmış teklifin yeni sürümü ve tekliften sipariş gönderilmez (neden döner).
