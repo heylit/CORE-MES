@@ -27,26 +27,27 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
   const ozellik = (html: typeof BELGE | null, eposta?: () => void) => (
     <MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" html={html} kapat={() => undefined} {...(eposta ? { eposta } : {})} /></BildirimSaglayici></MemoryRouter>
   );
-  it('önce ön form (kâğıt, E-posta ve Yazdır yok); Formu göster kâğıda geçer, Teklif detayları geri döner; yeniden açılınca ön form; formTalepId yoksa ön form yok', () => {
+  it('önce ön form (kâğıt, E-posta ve Yazdır yok); Formu göster kâğıda geçer, Teklif detayları geri döner; yeniden açılınca ön form; formTalepId yoksa ön form yok', async () => {
     S.requests[TALEP] = talep('rfq');
     const { rerender, unmount } = render(ozellik(BELGE, () => undefined));
-    const panel = screen.getByRole('region', { name: 'Teklif detayları' });
+    const panel = screen.getByRole('form', { name: 'Teklif detayları' });
     expect(within(panel).getByText('RFQ-ORN-1 · ORN mil')).toBeTruthy();
     expect(within(panel).getAllByLabelText('İstenen teslim').map((x) => (x as HTMLInputElement).value)).toEqual(['2026-12-20', '']);
     expect(screen.queryByText('ORN kâğıt')).toBeNull();
     expect(screen.queryByRole('button', { name: 'E-posta' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Formu göster' }));
-    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Teklif detayları' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
+    await waitFor(() => { expect(screen.getByText('ORN kâğıt')).toBeTruthy(); });
+    expect(screen.queryByRole('form', { name: 'Teklif detayları' })).toBeNull();
     expect(screen.getByRole('button', { name: 'E-posta' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Yazdır / PDF' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Teklif detayları' }));
-    expect(screen.getByRole('region', { name: 'Teklif detayları' })).toBeTruthy();
+    expect(screen.getByRole('form', { name: 'Teklif detayları' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
+    await waitFor(() => { expect(screen.queryByRole('form', { name: 'Teklif detayları' })).toBeNull(); });
     rerender(ozellik(null));
     rerender(ozellik(BELGE));
-    expect(screen.getByRole('region', { name: 'Teklif detayları' })).toBeTruthy();
+    expect(screen.getByRole('form', { name: 'Teklif detayları' })).toBeTruthy();
     unmount();
     render(ozellik({ ...BELGE, formTalepId: undefined } as unknown as typeof BELGE));
     expect(screen.getByText('ORN kâğıt')).toBeTruthy();
@@ -58,18 +59,18 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
     S.suppliers['7'] = { id: '7', name: 'ORN Tedarik A' } as unknown as (typeof S.suppliers)[string];
     try {
       render(ozellik({ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 7, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE));
-      const ozet = screen.getByRole('region', { name: 'Teklif detayları' }).querySelector('dl')!;
+      const ozet = screen.getByRole('form', { name: 'Teklif detayları' }).querySelector('dl')!;
       expect([...ozet.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['RFQ-ORN-1 · ORN mil', 'ORN Tedarik A', '19.12.2026']);
     } finally {
       delete S.suppliers['7'];
     }
   });
 
-  it('Test 22: değişmeyen formda Kaydet pasif; değişen kalemler gönderilir (boş tarih null, açıklama kırpılır); "Kaydet ve formu göster" kaydedip kâğıda geçer, kayıt olmazsa ön formda kalır', async () => {
+  it('Test 22: değişmeyen formda Kaydet pasif; değişen kalemler gönderilir (boş tarih null, açıklama kırpılır); "Formu göster" önce kaydedip kâğıda geçer, kayıt olmazsa ön formda kalır', async () => {
     S.requests[TALEP] = talep('eval');
     const yaz = vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValueOnce(false).mockResolvedValue(true);
     ac();
-    const panel = screen.getByRole('region', { name: 'Teklif detayları' });
+    const panel = screen.getByRole('form', { name: 'Teklif detayları' });
     const kaydet = within(panel).getByRole('button', { name: 'Kaydet' });
     expect((kaydet as HTMLButtonElement).disabled).toBe(true);
     const [t1, t2] = within(panel).getAllByLabelText('İstenen teslim');
@@ -78,7 +79,7 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
     fireEvent.change(a2!, { target: { value: '  ORN 2RS  ' } });
     fireEvent.change(t2!, { target: { value: '2026-12-24' } });
     expect((a1 as HTMLInputElement).maxLength).toBe(500);
-    const devam = within(panel).getByRole('button', { name: 'Kaydet ve formu göster' });
+    const devam = screen.getByRole('button', { name: 'Formu göster' });
     fireEvent.click(devam);
     await waitFor(() => { expect(yaz).toHaveBeenCalledOnce(); });
     expect(yaz).toHaveBeenCalledWith(TALEP, [
@@ -86,7 +87,7 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
       { kalemId: 'k2', istenenTeslim: '2026-12-24', aciklama: 'ORN 2RS' },
     ]);
     await waitFor(() => { expect((devam as HTMLButtonElement).disabled).toBe(false); });
-    expect(screen.getByRole('region', { name: 'Teklif detayları' })).toBeTruthy();
+    expect(screen.getByRole('form', { name: 'Teklif detayları' })).toBeTruthy();
     fireEvent.click(devam);
     await waitFor(() => { expect(screen.getByText('ORN kâğıt')).toBeTruthy(); });
     expect(yaz).toHaveBeenCalledTimes(2);
@@ -95,7 +96,7 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
   it('kilitli talepte (onayda) ön form yok: kâğıt açılır, Teklif detayları düğmesi yok', () => {
     S.requests[TALEP] = talep('approval');
     ac();
-    expect(screen.queryByRole('region', { name: 'Teklif detayları' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Teklif detayları' })).toBeNull();
     expect(screen.getByText('ORN kâğıt')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Teklif detayları' })).toBeNull();
   });

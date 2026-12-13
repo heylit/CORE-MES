@@ -14,6 +14,9 @@ const KILITLI = new Set(['approval', 'ordered', 'received', 'cancelled']);
 type Satir = { teslim: string; aciklama: string };
 const satirOf = (it: RequestItem): Satir => ({ teslim: it.formTeslim ?? '', aciklama: it.formAciklama ?? '' });
 
+// Pencerenin alt çubuğundaki "Formu göster" bu formu gönderir: değişen kalem bilgisi önce kaydedilir, kayıt olursa kâğıda geçilir.
+export const TEKLIF_DETAY_FORMU = 'sa-teklif-detay';
+
 /** Ön form açılır mı: talep merkezde var ve kalem bilgisi yazılabilir durumda. */
 export function teklifDetayiDuzenlenir(talepId: string): boolean {
   const r = S.requests[talepId];
@@ -46,7 +49,7 @@ export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster }: { talepId:
   const sid = firmaId === null ? null : String(firmaId);
   const istek = sid === null ? undefined : (r.rfqs ?? []).find((x) => x.supplierId === sid);
   return (
-    <section id="sa-belge-duzenle" className="sa-belge-duzenle" aria-label="Teklif detayları">
+    <form id={TEKLIF_DETAY_FORMU} className="sa-belge-duzenle" aria-label="Teklif detayları" onSubmit={(e) => { e.preventDefault(); if (!bekliyor) void devam(); }}>
       <h3 className="sa-belge-duzenle-baslik">Teklif detayları</h3>
       <dl className="sa-belge-detay-ozet">
         <dt>Talep</dt><dd>{`${r.rfqNo || r.no} · ${r.title}`}</dd>
@@ -68,8 +71,7 @@ export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster }: { talepId:
       </p>
       <div className="sa-belge-duzenle-eylem">
         {!kilitli && <Dugme simge="check" yukleniyor={bekliyor} disabled={bekliyor || farkli.length === 0} onClick={() => { void kaydet(); }}>Kaydet</Dugme>}
-        <Dugme tur="birincil" simge="file" disabled={bekliyor} onClick={() => { void devam(); }}>{farkli.length > 0 ? 'Kaydet ve formu göster' : 'Formu göster'}</Dugme>
       </div>
-    </section>
+    </form>
   );
 }

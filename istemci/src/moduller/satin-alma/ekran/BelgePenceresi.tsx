@@ -11,7 +11,7 @@ import { kagidiOlcekle } from '../merkez/istek-formu.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { SartnameSecimi } from './BelgeEpostasiPenceresi.tsx';
 import { Kagit } from './Kagit.tsx';
-import { teklifDetayiDuzenlenir, TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
+import { TEKLIF_DETAY_FORMU, teklifDetayiDuzenlenir, TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
 import './belge.css';
 
 // 4418 D5/D6: belge (Teklif Talep Formu, Sipariş Emri) ön izleme penceresi. html çağıranın kaçışlı belgesidir; null pencereyi kapalı
@@ -90,6 +90,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
           <Dugme simge="edit" onClick={() => { gosterilenYaz(null); }}>Teklif detayları</Dugme>
         )}
         {!detay && eposta && <Dugme simge="mail" onClick={eposta}>E-posta</Dugme>}
+        {detay && <Dugme tur="birincil" simge="file" type="submit" form={TEKLIF_DETAY_FORMU}>Formu göster</Dugme>}
         {!detay && <Dugme tur="birincil" simge="printer" yukleniyor={bekliyor} disabled={bekliyor} onClick={() => { void yazdir(); }}>Yazdır / PDF</Dugme>}
       </>
     )}>
