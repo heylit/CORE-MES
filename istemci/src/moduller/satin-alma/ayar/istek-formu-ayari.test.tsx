@@ -25,13 +25,13 @@ describe('3442-4 Sistem Ayarları > Formlar > Teklif isteme formu', () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><IstekFormuAyari /></BildirimSaglayici></QueryClientProvider>);
     const baslik = await screen.findByLabelText('Başlık');
     const kagit = screen.getByLabelText('Formun ön izlemesi');
-    expect(kagit.querySelector('.doc-co')?.textContent).toBe('ORN- Atölye');
+    expect(kagit.querySelectorAll('.ekf-kutu')[1]?.querySelector('.ekf-b')?.textContent).toBe('ORN- Atölye');
     expect(kagit.textContent).toContain('Sayın ORN- Yetkili,');
     expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(baslik, { target: { value: 'ORN- FİYAT İSTEĞİ' } });
     fireEvent.change(screen.getByLabelText(/Teklifte istenen bilgiler/), { target: { value: 'Birim fiyat\n\n  Garanti  ' } });
-    await waitFor(() => expect(kagit.querySelector('h2')?.textContent).toBe('ORN- FİYAT İSTEĞİ'));
-    expect([...kagit.querySelectorAll('.doc-liste li')].map((x) => x.textContent)).toEqual(['Birim fiyat', 'Garanti']);
+    await waitFor(() => expect(kagit.querySelector('.ekf-baslik')?.textContent).toBe('ORN- FİYAT İSTEĞİ'));
+    expect([...kagit.querySelectorAll('.ekf-bilgi th')].map((x) => x.textContent).slice(5, 7)).toEqual(['Birim fiyat', 'Garanti']);
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ surum: 3, icerik: { baslik: 'ORN- FİYAT İSTEĞİ', istenenler: ['Birim fiyat', 'Garanti'] } });
@@ -59,7 +59,7 @@ describe('3442-4 Sistem Ayarları > Formlar > Teklif isteme formu', () => {
     ciz();
     await screen.findByLabelText('Başlık');
     const kagit = () => screen.getByLabelText('Formun ön izlemesi');
-    await waitFor(() => expect(kagit().querySelector('.doc-h img.doc-logo')?.getAttribute('src')).toBe(LOGO));
+    await waitFor(() => expect(kagit().querySelector('.ekf-logo img')?.getAttribute('src')).toBe(LOGO));
     expect(screen.queryByText(/Kurum logosu yüklü değil/)).toBeNull();
     cleanup();
     logo = null;
@@ -68,5 +68,23 @@ describe('3442-4 Sistem Ayarları > Formlar > Teklif isteme formu', () => {
     expect(kagit().querySelector('img')).toBeNull();
     expect(kagit().textContent).not.toContain('Kurum logosu');
   });
+  it('4418 D5: bant alanları ve genel şartlar ön izlemeye basılır, teklifTalebi olarak kaydedilir; sipariş emri bölümü olduğu gibi gider', async () => {
+    const gonderilen: unknown[] = [];
+    const siparisEmri = { dokNo: 'ORN-SE', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '', sartname: '', genelSartlar: [] };
+    const form = { ...FORM, icerik: { ...FORM.icerik, siparisEmri } };
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (ayar?.method === 'POST') { gonderilen.push(JSON.parse(String(ayar.body))); return new Response(JSON.stringify({ ...form, surum: 4 }), { status: 200 }); }
+      if (adres === '/api/kurum-logosu') return logoCevabi(null);
+      return new Response(JSON.stringify(form), { status: 200 });
+    }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><IstekFormuAyari /></BildirimSaglayici></QueryClientProvider>);
+    fireEvent.change(await screen.findByLabelText('Doküman no'), { target: { value: 'ORN-FR-01' } });
+    fireEvent.change(screen.getByLabelText(/Genel şartlar/), { target: { value: 'ORN- şart 1\n\nORN- şart 2' } });
+    const kagit = screen.getByLabelText('Formun ön izlemesi');
+    await waitFor(() => expect(kagit.querySelector('.ekf-bant td.ekf-dg')?.textContent).toBe('ORN-FR-01'));
+    expect([...kagit.querySelectorAll('.ekf-sart li')].map((x) => x.textContent)).toEqual(['ORN- şart 1', 'ORN- şart 2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ icerik: { teklifTalebi: { dokNo: 'ORN-FR-01', genelSartlar: ['ORN- şart 1', 'ORN- şart 2'] }, siparisEmri } });
+  });
 });
-
