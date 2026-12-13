@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -79,7 +79,7 @@ describe('4419 S3 Talepler: Logo senkronu düğmesi', () => {
 
 // 4458 (kullanıcı 13.12): "Logodan al" düğmesi kalktı; yazan, Logo durum düğmesinin yanındaki "Logo'dan yenile" ile turu hemen ister.
 describe('4458 Talepler: Logo\'dan yenile', () => {
-  function cizYenile(islemler: readonly string[], a: { serit?: LogoOtomatikAlmaCevabi; ret?: string; sonra?: Partial<LogoOtomatikAlmaCevabi> } = {}) {
+  function cizYenile(islemler: readonly string[], a: { serit?: LogoOtomatikAlmaCevabi; ret?: string; sonra?: Partial<LogoOtomatikAlmaCevabi>; donmez?: boolean } = {}) {
     const istekler: { yol: string; yontem: string; kimlik: string | null }[] = [];
     let serit = a.serit ?? SERIT;
     vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
@@ -87,7 +87,7 @@ describe('4458 Talepler: Logo\'dan yenile', () => {
       if (yol === '/api/logo/ayna/satin-alma-talebi/simdi-al') {
         if (a.ret !== undefined) return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: a.ret }), { status: 409 });
         // Tur döndü: şeridin son turu ilerler (sayfa sık okur, değişince listeyi tazeler).
-        serit = { ...serit, sonTur: '2026-12-12T09:01:00.000+03:00', bugunAlinan: 2, ...a.sonra };
+        if (a.donmez !== true) serit = { ...serit, sonTur: '2026-12-12T09:01:00.000+03:00', bugunAlinan: 2, ...a.sonra };
         return json({ sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' });
       }
       if (yol.startsWith('/api/satin-alma-taleplerim?')) return json({ talepler: [talep(1)], toplam: 1 } satisfies TaleplerimCevabi);
@@ -142,6 +142,32 @@ describe('4458 Talepler: Logo\'dan yenile', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Logo\'dan yenile' }));
     expect(await screen.findByText('Logo\'dan alınamadı. Logo okunamadı: ORN bağlantı yok', {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.queryByText('Logo\'dan yenilendi.')).toBeNull();
+  });
+
+  it('tur bir dakikada dönmezse uyarı çıkar, düğme dönmeyi bırakır; liste yeniden okunmaz (sahte saat)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+    try {
+      const istekler = cizYenile(SATIN_ALMA, { donmez: true });
+      const dugme = await screen.findByRole('button', { name: 'Logo\'dan yenile' });
+      await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
+      const once = listeOkumasi(istekler);
+      fireEvent.click(dugme);
+      // Bekleme istek dönünce başlar: şeridin sık okunması (2 sn) başladıysa istek dönmüştür.
+      const ayna = () => istekler.filter((i) => i.yol === '/api/logo/ayna?tur=satin-alma-talebi').length;
+      const aynaOnce = ayna();
+      await vi.waitFor(async () => { await act(async () => { await vi.advanceTimersByTimeAsync(500); }); expect(ayna()).toBeGreaterThan(aynaOnce); });
+      expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).getAttribute('aria-busy')).toBe('true');
+      await act(async () => { await vi.advanceTimersByTimeAsync(55_000); });
+      expect(screen.queryByText(/Logo turu bir dakikada dönmedi/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).getAttribute('aria-busy')).toBe('true');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(screen.getByText('Logo turu bir dakikada dönmedi; liste sonraki turda yenilenir.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Logo\'dan yenile' }).hasAttribute('aria-busy')).toBe(false);
+      expect(screen.queryByText('Logo\'dan yenilendi.')).toBeNull();
+      expect(listeOkumasi(istekler)).toBe(once);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sunucu reddederse (ör. son tur az önce) nedeni bildirimde; liste yeniden okunmaz', async () => {
