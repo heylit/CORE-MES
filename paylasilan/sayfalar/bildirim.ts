@@ -5,7 +5,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 export const BILDIRIM_SAYFALARI = [
   { yol: '/bildirim-merkezi', islem: 'sayfa.bildirim-merkezi', baslik: 'Bildirim Merkezi', simge: 'bell', grup: 'Yönetim', sira: 2 },
   // 4455: ayrı sayfa. Sayfa işlemi göçle onay işlemi, satın alma ayarı ya da rol yönetimi taşıyan rollere verildi; veri vermez.
-  { yol: '/onaylar', islem: 'sayfa.onaylar', baslik: 'Onaylar ve Vekaletler', simge: 'check', grup: 'Yönetim', sira: 3 },
+  { yol: '/onaylar', islem: 'sayfa.onaylar', baslik: 'Onaylar ve Vekaletler', simge: 'edit', grup: 'Yönetim', sira: 3 },
 ] as const satisfies readonly SayfaTanimi[];
 
 export const BILDIRIM_IKINCI_MENU = {
