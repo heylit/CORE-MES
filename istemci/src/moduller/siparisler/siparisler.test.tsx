@@ -30,7 +30,12 @@ import { kayittanKagit } from './pdf-sutunu.tsx';
 // Sipariş PDF'i ortak belge parçasıyla basılır; ekran testi yalnız formdaki değerlerin indirmeye gittiğini ölçer (belge siparis-pdf.test.ts).
 const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(() => Promise.resolve()) }));
 vi.mock('./siparis-pdf.ts', async (asil) => ({ ...await asil<object>(), siparisPdfIndir: pdf.indir }));
-vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
+// 4457: sipariş onayı Carlito ile basılır (yerleşik yazı tipinde Türkçe harf yok); dosya depodan okunur.
+vi.mock('../../ortak/pdf/yazi-tipi.ts', async () => {
+  const { readFileSync } = await import('node:fs');
+  const oku = (ad: string) => new Uint8Array(readFileSync(`${process.cwd().replace(/\/istemci$/, '')}/paylasilan/pdf/yazi-tipleri/${ad}`));
+  return { yaziTipleriniYukle: () => Promise.resolve('yerlesik'), formYaziTipleriniYukle: () => Promise.resolve({ normal: oku('Carlito-Regular.ttf'), kalin: oku('Carlito-Bold.ttf') }) };
+});
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: KOK };
