@@ -64,7 +64,7 @@ export function YeniRfqPenceresi({ acik, kapat }: { acik: boolean; kapat: () => 
         {r && (
           <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
             {oneri.length > 0 && <><h4 className="sa-yrfq-ara">Önerilen</h4><div className="sa-yrfq-liste">{oneri.map((id) => S.suppliers[id]).filter((s): s is Supplier => s !== undefined).map(kutu)}</div></>}
-            {digerleri.length > 0 && <><h4 className="sa-yrfq-ara">{oneri.length ? 'Diğer tedarikçiler' : 'Tedarikçiler'}</h4><div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
+            {digerleri.length > 0 && <>{oneri.length > 0 && <h4 className="sa-yrfq-ara">Diğer tedarikçiler</h4>}<div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
             {Object.keys(S.suppliers).length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
           </div>
         )}
