@@ -65,24 +65,24 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
       hucre: (s) => <span className="sa-onay-kisi"><span className="sa-onay-no">{s.talepNo}</span>{s.baslik}</span> },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, suzgecMetni: (s) => DURUM[s.durum].ad, csv: (s) => DURUM[s.durum].ad,
       hucre: (s) => <Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet> },
-    { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, csv: (s) => TUR_ADI[s.tur], hucre: (s) => TUR_ADI[s.tur] },
-    { anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: (s) => (s.tutar === null ? null : String(Math.round(s.tutar))), hucre: (s) => tl(s.tutar) },
-    { anahtar: 'ozet', baslik: 'Özet', kes: true, csv: (s) => ozet(s), hucre: (s) => ozet(s) },
-    { anahtar: 'karar-veren', baslik: 'Karar veren', suzgecMetni: (s) => kararKisisi(s), csv: (s) => kararKisisi(s),
-      hucre: (s) => (s.kararVerenAdi === null ? null : (
-        <span className="sa-onay-kisi">{s.kararVerenAdi}{s.vekaletenAdi !== null && <span className="sa-onay-vekaleten">vekaleten {s.vekaletenAdi} adına</span>}</span>
-      )) },
-    { anahtar: 'gereken', baslik: 'Gereken onay', kes: true, bossaGizle: true, kartta: false, hucre: (s) => gerekenOnay(s) },
-    { anahtar: 'gonderen', baslik: 'Gönderen', kes: true, kartta: false, hucre: (s) => s.gonderenAdi },
-    { anahtar: 'karar', baslik: 'Karar', mono: true, kirilmaz: true, sirala: true, csv: (s) => (s.karar === null ? null : new Date(s.karar).toISOString()), hucre: (s) => kararMetni(s, simdi) },
-    { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (s) => s.not || null },
-    { anahtar: 'islem', baslik: '', hizala: 'sag', sabit: 'sag', csv: false, suzgecsiz: true,
+    { anahtar: 'islem', baslik: 'İşlem', csv: false, suzgecsiz: true, kartta: true, kartTamSatir: true,
       hucre: (s) => (satirKarariVerilir(s) ? (
         <span className="sa-onay-islem" onClick={(o) => { o.stopPropagation(); }}>
           <Dugme tur="birincil" simge="check" onClick={() => { kararAc(s, 'onay'); }} aria-label={`Onayla: ${s.talepNo}`}>Onayla</Dugme>
           <Dugme tur="tehlike" onClick={() => { kararAc(s, 'ret'); }} aria-label={`Reddet: ${s.talepNo}`}>Reddet</Dugme>
         </span>
       ) : null) },
+    { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, csv: (s) => TUR_ADI[s.tur], hucre: (s) => TUR_ADI[s.tur] },
+    { anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.tutar === null ? null : String(Math.round(s.tutar))), hucre: (s) => tl(s.tutar) },
+    { anahtar: 'ozet', baslik: 'Özet', kes: true, kartta: true, csv: (s) => ozet(s), hucre: (s) => ozet(s) },
+    { anahtar: 'karar-veren', baslik: 'Karar veren', kartta: true, suzgecMetni: (s) => kararKisisi(s), csv: (s) => kararKisisi(s),
+      hucre: (s) => (s.kararVerenAdi === null ? null : (
+        <span className="sa-onay-kisi">{s.kararVerenAdi}{s.vekaletenAdi !== null && <span className="sa-onay-vekaleten">vekaleten {s.vekaletenAdi} adına</span>}</span>
+      )) },
+    { anahtar: 'gereken', baslik: 'Gereken onay', kes: true, bossaGizle: true, kartta: false, hucre: (s) => gerekenOnay(s) },
+    { anahtar: 'gonderen', baslik: 'Gönderen', kes: true, kartta: false, hucre: (s) => s.gonderenAdi },
+    { anahtar: 'karar', baslik: 'Tarih', mono: true, kirilmaz: true, sirala: true, csv: (s) => (s.karar === null ? null : new Date(s.karar).toISOString()), hucre: (s) => kararMetni(s, simdi) },
+    { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (s) => s.not || null },
   ];
 }
 const SIRA: Readonly<Record<string, (s: OnayGecmisiSatiri) => SiraDegeri>> = {
