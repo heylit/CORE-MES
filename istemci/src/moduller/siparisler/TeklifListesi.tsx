@@ -8,6 +8,7 @@ import {
   LogoBelgeAramasi, Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { OtomatikAlmaSeridi } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
@@ -145,6 +146,7 @@ export function TeklifListesi() {
           </span>
         )}
       >
+        <OtomatikAlmaSeridi tur="satis-teklifi" />
         {izgara.gorunumler}
         {izgara.suzgecNotu}
         {teklifler.isError ? (

@@ -9,6 +9,7 @@ import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_AYARI, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
+import { SATIS_TEKLIFI_TURU } from './satis-teklifi.ts';
 import * as s from './sorgular.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 
@@ -16,6 +17,7 @@ export type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 export { LogoOkumaHatasi } from './kurallar.ts';
 
 // Türün değerlendirmesi: alınır ya da (eşleşme bekliyor) "salt" / (çift sayım şüphesi) "bekliyor" ve nedenleri.
+export interface YeniOkunan { yer: { firma: number; donem: number } | null; basliklar: LogoBasligi[] }
 export interface AynaIcerigi { satirlar: LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
 export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'salt' | 'bekliyor'; nedenler: string[] };
 
@@ -23,14 +25,16 @@ export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'sa
 // yeniden değerlendirme ve "aç + ayna alındı" tek transaction'ı ortak sürücüdedir. Değişen okuma ve güncelleme S5'te eklenir.
 export interface OtomatikAlmaTurKaydi {
   tur: LogoOtomatikAlmaTuru;
-  // since'tan büyük Logo kayıt no'lu, from günü ve sonrası tarihli başlıklar (bütün sayfalar), kayıt no sıralı.
-  yeniOku: (kopru: KopruIstemcisi, a: { since: number; from: string }) => Promise<LogoBasligi[]>;
+  // since'tan büyük Logo kayıt no'lu, from günü ve sonrası tarihli başlıklar (bütün sayfalar), kayıt no sıralı; yer liste zarfının firma ve
+  // dönemidir (boş sayfada da gelir; 4428), aynadaki gibi (dönemsiz türde sabit dönem).
+  yeniOku: (kopru: KopruIstemcisi, a: { since: number; from: string }) => Promise<YeniOkunan>;
   // Kalemler; ek türe özgü içerik alanlarıdır (aynanın ek'ine eklenir), logoDurumu içerikte okunan Logo durumu (öneri gibi).
   icerikOku: (kopru: KopruIstemcisi, b: LogoBasligi) => Promise<AynaIcerigi>;
   // Yeniden değerlendirmeden önce içerik Logo'dan yeniden okunsun mu (ör. Logo'da öneri durumundaki sipariş); okunamayan satır her zaman okunur.
   yenidenOkunur?: (a: AynaKaydi) => boolean;
-  // CORE'un Logo'ya gönderdiği fiş geri gelmez: kayıt no CORE'da bağlıysa atlanır (SENKRON kesin cevaplar 2).
-  coreBagliMi: (db: Db, b: LogoBasligi) => Promise<boolean>;
+  // CORE'un Logo'ya gönderdiği ya da elle bağlanan fiş geri gelmez (SENKRON kesin cevaplar 2): aynı firma ve dönemde bağlıysa CORE kaydı
+  // döner, fiş aynada "bagli" satırı olur (4428).
+  coreBagi: (db: Db, b: LogoBasligi) => Promise<{ coreId: number; coreNo: string } | null>;
   degerlendir: (db: Db, k: AynaKaydi) => Promise<AynaDegerlendirmesi>;
   // Modül kaydını hep taslak açar (4422 Madde 1 b); ayna satırıyla aynı transaction'da çağrılır.
   ac: (db: Db, k: AynaKaydi, kisiId: number) => Promise<{ coreId: number; coreNo: string }>;
@@ -38,7 +42,7 @@ export interface OtomatikAlmaTurKaydi {
   yardimcidaYok?: () => boolean;
 }
 // Bağlı türler (D2 satış siparişi; 4419 satın alma ve D4 teklif ekler). Testler kendi kaydını koyabilsin diye dizi değişebilir.
-export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU];
+export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU, SATIS_TEKLIFI_TURU];
 
 const neden = (e: unknown): string => (e instanceof LogoOkumaHatasi ? e.ileti : hataOzeti(e));
 const kaydi = (tur: LogoOtomatikAlmaTuru): OtomatikAlmaTurKaydi | undefined => TUR_KAYITLARI.find((k) => k.tur === tur);
@@ -62,7 +66,7 @@ async function degerlendirVeAc(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, 
   try {
     await vt.tx(async (db) => {
       const kayit = await s.aynaKaydi(db, id);
-      if (kayit === null || kayit.durum === 'alindi') return;
+      if (kayit === null || kayit.durum === 'alindi' || kayit.durum === 'bagli') return;
       const d = await k.degerlendir(db, kayit);
       if (!d.alinir) { await s.durumYaz(db, id, d.durum, d.nedenler, simdi); return; }
       await s.alindiYaz(db, id, await k.ac(db, kayit, kisiId), simdi);
@@ -80,8 +84,16 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
   // VARSAYIM: Logo tarihi tesis günüdür; anahtarın açıldığı günden önceki tarihli fiş otomatik gelmez (Logo'dan da istenmez).
   const ilkGun = tesisGunu(baslangic);
   let basliklar: LogoBasligi[];
+  let yeniYer: { firma: number; donem: number } | null = null;
   try {
-    basliklar = await k.yeniOku(kopru, { since, from: ilkGun });
+    let okunan = await k.yeniOku(kopru, { since, from: ilkGun });
+    // Dönem değişince kayıt numaraları baştan başlar: imleç ve dönem başlangıcı hemen yazılır, yeni dönem baştan okunur (Risk 4428-2).
+    const yer = okunan.yer;
+    if (yer !== null && (await vt.tx((db) => s.donemYaz(db, k.tur, yer, simdi)))) {
+      yeniYer = yer;
+      if (since > 0) okunan = await k.yeniOku(kopru, { since: 0, from: ilkGun });
+    }
+    basliklar = okunan.basliklar;
   } catch (e) {
     await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo okunamadı: ${neden(e)}` }));
     return;
@@ -89,13 +101,21 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
   let sonRef = imlec?.sonRef ?? 0;
   let firma = imlec?.firma ?? null;
   let donem = imlec?.donem ?? null;
+  if (yeniYer !== null) [sonRef, firma, donem] = [0, yeniYer.firma, yeniYer.donem];
   for (const b of basliklar) {
     // Dönem değişince kayıt no sırası baştan başlar: imleç yeni dönemin en büyüğüne iner.
     if (donem !== null && (b.donem !== donem || b.firma !== firma)) sonRef = 0;
     [firma, donem] = [b.firma, b.donem];
     sonRef = Math.max(sonRef, b.logoKayitNo);
     if (b.tarih < ilkGun) continue;
-    if (await vt.tx(async (db) => (await s.aynadaVarMi(db, k.tur, b)) || k.coreBagliMi(db, b))) continue;
+    const atla = await vt.tx(async (db) => {
+      if (await s.aynadaVarMi(db, k.tur, b)) return true;
+      const bag = await k.coreBagi(db, b);
+      if (bag === null) return false;
+      await s.aynaBagliEkle(db, k.tur, b, bag, simdi);
+      return true;
+    });
+    if (atla) continue;
     let icerik: AynaIcerigi;
     try {
       icerik = await k.icerikOku(kopru, b);
