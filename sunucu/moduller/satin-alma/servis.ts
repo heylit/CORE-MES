@@ -15,7 +15,7 @@ import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
   type TalepCizimiSecimi, type TalepCizimleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { SiparisDegistirYazimi, SiparisOnerisi, SiparisOnerisiGeriAlYazimi, SiparisOnerisiKararYazimi, SiparisVerYazimi, TalepOnayiKararYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SiparisDegistirYazimi, SiparisOnerisi, SiparisOnerisiGeriAlYazimi, SiparisOnerisiKararYazimi, SiparisVerYazimi, TalepOnayiKararYazimi, KalemFormBilgileriYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { siparisDegisikligiOgesi, siparisDegistirGovdesi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -49,7 +49,7 @@ import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
-  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, basamakEsigiReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozReddi, talepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararOnayliMi, talepFisiGiderMi,
+  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozReddi, talepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, satinAlinabilirKartReddi, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, herkesGorunumu, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
@@ -203,6 +203,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
   const ozellikler = await kalemOzellikleri(db, [{ kalemler: a.kalemler }]);
   const isaretler = await kalemAlternatifKartlari(db, satirlar.map((t) => t.id));
   const kalemTerminleri = satirlar.length === 0 ? [] : await s.kalemTerminEmirleriOku(db, satirlar.map((t) => t.id));
+  const formBilgileri = satirlar.length === 0 ? [] : await s.kalemFormBilgileriOku(db, satirlar.map((t) => t.id));
   const kopyalar = satirlar.length === 0 ? [] : await s.kartKopyalariToplu(db, satirlar.map((t) => t.id));
   const cizimSayilari = await teklifTutamagi.bagSayilari(db, satirlar.map((t) => talepCizimiKaydi(t.id)));
   return satirlar.map((t) => {
@@ -224,6 +225,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       kalemOzellikleri: grup(a.kalemler, t.id).flatMap((k) => { const o = ozellikler.get(k.id); return o === undefined ? [] : [{ kalemId: k.id, ...o }]; }),
       kalemAlternatifleri: grup(a.kalemler, t.id).flatMap((k) => { const l = isaretler.get(k.id); return l === undefined ? [] : [{ kalemId: k.id, kartlar: l }]; }),
       kalemTerminleri: kalemTerminleri.flatMap((x) => (x.talepId === t.id && x.ihtiyacTarihi !== null ? [{ kalemId: x.kalemId, ihtiyacTarihi: x.ihtiyacTarihi }] : [])),
+      kalemFormBilgileri: formBilgileri.filter((x) => x.talepId === t.id).map(at),
       siparisOzellikleri: kopyalar.filter((c) => c.talepId === t.id).map((c) => ({ kalemId: c.kalemId, teklifId: c.teklifId, ...kopyaOzelligi(c.ayrinti) })),
       teklifIstekleri: grup(a.istekler, t.id).map(at),
       teklifler: grup(a.teklifler, t.id).map((q) => ({
@@ -2146,6 +2148,18 @@ export async function siparisVer(db: Db, k: Kullanici, id: string, g: SiparisVer
     yol: `/satin-alma/onaylar?talep=${encodeURIComponent(id)}`, kaynakKimlik: `${id}:siparis`, haric: k.id, kisiler: await etkinVekiller(db, ISLEM.onayla),
     alanlar: olayAlanlari('satin-alma.talep-onay-bekliyor', { oncelik: eski.oncelik, ihtiyaca_kalan_gun: kalanGun(eski.ihtiyacTarihi, Date.now()) }),
   });
+  return gorunen(k, (await talepOku(db, id))!);
+}
+
+// 4441 a madde 7: Teklif Talep Formu "Düzenle" panelinin kalem bilgisi (istenen teslim, forma özel açıklama). Sürümlü yazma; kilitli ya da iptal
+// edilmiş talepte yazılmaz. Gelen her kalem talepte olmalı (kısmi yazma yok); gelmeyen kalem değişmez.
+export async function kalemFormBilgileriniYaz(db: Db, k: Kullanici, id: string, g: KalemFormBilgileriYazimi): Promise<TalepCikisi> {
+  await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, g.surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
+  const eski = (await talepOku(db, id))!;
+  if (formKalemiKilitliMi(eski.durum)) throw gecersiz(ILETILER.formKalemiKilitli);
+  const satirlar = [...new Map(g.kalemler.map((x) => [x.kalemId, x] as const)).values()];
+  if (satirlar.some((x) => !eski.kalemler.some((it) => it.id === x.kalemId))) throw dogrulama(ILETILER.formKalemiYok, 'kalemler');
+  await s.kalemFormBilgileriYaz(db, id, satirlar);
   return gorunen(k, (await talepOku(db, id))!);
 }
 

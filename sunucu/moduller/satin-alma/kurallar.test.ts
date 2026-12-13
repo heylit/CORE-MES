@@ -14,7 +14,7 @@ import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts'
 import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
 import { basamakEsigiReddi, fiyatsizGorunum } from './kurallar.ts';
-import { hazirCc } from './kurallar.ts';
+import { formKalemiKilitliMi, hazirCc } from './kurallar.ts';
 import { KUR_KILIDI, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, kurKilidiIsi, kurKilidiReddi } from './kurallar.ts';
 
 const T: TalepYazimi = {
@@ -1114,4 +1114,9 @@ test('hazirCc (4441 madde 9): kendi iş adresi başta, şablon CC tekrarsız; iz
   assert.deepEqual(hazirCc('kisi@ornek.local.example', [], ['ornek.local']), []);
   assert.deepEqual(hazirCc(null, [], ['ornek.local']), []);
   assert.deepEqual(hazirCc('a b@ornek.local', [], ['ornek.local']), []);
+});
+
+test('formKalemiKilitliMi (4441 madde 7): teklif aşamasında açık; onayda, siparişte, teslimde ve iptalde kilitli', () => {
+  assert.deepEqual((['taslak', 'teklif_isteniyor', 'degerlendirme'] as const).map(formKalemiKilitliMi), [false, false, false]);
+  assert.deepEqual((['onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const).map(formKalemiKilitliMi), [true, true, true, true]);
 });

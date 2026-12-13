@@ -101,9 +101,12 @@ export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBel
 type Kurum = TeklifIstekFormuCevabi['kurum'];
 
 // Teklif formu talebin bütün kalemlerini taşır (istek firmaya kalem kalem gitmez); fiyat yoktur. Son gün o firmaya giden isteğin son günüdür.
-function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, ted: { ad: string; eposta: string; kod: string }, isteyen: { ad: string; eposta: string }): TeklifTalebiGirdisi {
+export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, ted: { ad: string; eposta: string; kod: string }, isteyen: { ad: string; eposta: string }): TeklifTalebiGirdisi {
   const istek = t.teklifIstekleri.find((x) => x.firmaId === firmaId);
   if (!istek) throw bulunamadi(BELGE_ILETILERI.istekYok);
+  // 4441 a madde 7: kalemin istenen teslimi formda girilen gün, yoksa kalemin kendi termini, yoksa talebin ihtiyaç tarihi; açıklama kalem altına.
+  const form = new Map((t.kalemFormBilgileri ?? []).map((x) => [x.kalemId, x]));
+  const termin = new Map((t.kalemTerminleri ?? []).map((x) => [x.kalemId, x.ihtiyacTarihi]));
   return {
     baslik: icerik.baslik, rfqNo: t.rfqNo ?? null, talepNo: t.no, konu: t.baslik, tarih: tesisGunu(Date.now()), sonTarih: istek.sonTarih ?? '',
     ihtiyac: t.ihtiyacTarihi ?? '',
@@ -111,7 +114,12 @@ function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIstekFormu
     isteyen,
     kurum: { unvan: kurum.unvan, antet: [kurum.adres, [kurum.telefon, kurum.eposta].filter(Boolean).join(' · '), kurum.vergi].filter(Boolean) },
     giris: icerik.giris, kapanis: icerik.kapanis, alt: icerik.alt, istenenler: icerik.istenenler, imzalar: [icerik.imza1, icerik.imza2],
-    kalemler: t.kalemler.map((it) => ({ ad: it.ad, kod: it.ozellik, ek: kalemEkleri(t, it.id, null), miktar: sayi(it.miktar), birim: it.birim })),
+    kalemler: t.kalemler.map((it) => {
+      const f = form.get(it.id);
+      const teslim = f?.istenenTeslim ?? termin.get(it.id)?.slice(0, 10) ?? null;
+      return { ad: it.ad, kod: it.ozellik, ek: [...kalemEkleri(t, it.id, null), ...(f?.aciklama ? [f.aciklama] : [])], miktar: sayi(it.miktar), birim: it.birim,
+        ...(teslim === null ? {} : { istenenTeslim: teslim }) };
+    }),
   };
 }
 
