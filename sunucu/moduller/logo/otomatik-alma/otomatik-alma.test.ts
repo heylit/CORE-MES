@@ -110,6 +110,8 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
   const kopru = new Proxy({}, { get: (_h, ad) => { istekler.push(String(ad)); throw new Error(`köprüye istek: ${String(ad)}`); } }) as KopruIstemcisi;
 
   before(async () => {
+    // Sürücü sahte türlerle denenir; gerçek tür kayıtları (satış siparişi) kendi dosyasında.
+    TUR_KAYITLARI.length = 0;
     ortam = await testVeritabaniKur('logootomatikalma');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await vt().tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'oa-yonetici', parola: PAROLA }));
@@ -179,7 +181,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
     await ayarYaz('logo.baglanti', true, yon, SIMDI);
     assert.equal((await otomatikAlmaIsi(vt(), kopru, () => SIMDI))?.neden, OTOMATIK_ALMA_KAPALI, 'anahtar kapalı');
     await ayarYaz('logo.satis-siparisi-otomatik-alma', true, yon, SIMDI);
-    assert.equal((await otomatikAlmaIsi(vt(), kopru, () => SIMDI))?.neden, OTOMATIK_ALMA_KAPALI, 'anahtar açık ama tür bağlı değil (D1)');
+    assert.equal((await otomatikAlmaIsi(vt(), kopru, () => SIMDI))?.neden, OTOMATIK_ALMA_KAPALI, 'anahtar açık ama tür kaydı yok');
     assert.equal((await oku('oa-satis', 'satis-siparisi')).govde.durum, 'kapali', 'bağlı olmayan tür şeritte kapalı');
     assert.deepEqual(istekler, []);
   });
