@@ -58,9 +58,16 @@ test('Siparişe dönmüş teklife sürüm: geçmiş rozetleri, eski sürüm uyar
   // Sipariş taslaktır; pencere onaylı siparişi çizsin diye okuma cevabı onaylı sabit kayıttır.
   await page.route(new RegExp(`/api/siparisler/${String(t.siparisId)}$`), (r) => r.fulfill({ json: onayliSiparis(t.siparisId!, kurulum) }));
   await ac(`/siparisler/teklifler/${String(t.id)}`);
-  await expect(page.getByRole('button', { name: 'Yeni sürüm ver' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reddet' })).toHaveCount(0);
+  // Yeni sürüm ve Reddet başlığın "Diğer işlemler" menüsündedir (4457 D3); kabul edilmiş teklifte Reddet yoktur.
+  await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Yeni sürüm ver' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Reddet' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
   await expect(page.getByText('Sipariş eski sürümde')).toBeVisible();
+  // Sürüm geçmişi rozetleri Sürümler sekmesindedir (4457 D3).
+  await page.getByRole('tab', { name: /^Sürümler/ }).click();
   await expect(page.getByText('Siparişte', { exact: true })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Siparişe uygula' }).click();
