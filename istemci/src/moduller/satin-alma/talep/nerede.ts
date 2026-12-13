@@ -5,15 +5,6 @@ import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 export type Kalem = Talebim['kalemler'][number];
 export const NEREDE_ADIMLARI = ['Talep', 'Teklif', 'Onay', 'Sipariş', 'Geldi'] as const;
 export type NeredeGrubu = 'sizde' | 'satin' | 'yolda' | 'geldi' | 'iptal';
-export const GRUP_ADI: Record<NeredeGrubu, string> = {
-  sizde: 'Sizi bekliyor', satin: 'Satın almada', yolda: 'Sipariş verildi (yolda)', geldi: 'Geldi', iptal: 'İptal',
-};
-export const GRUP_SIRASI: readonly NeredeGrubu[] = ['sizde', 'satin', 'yolda', 'geldi', 'iptal'];
-// Süzgeç: "acik" varsayılandır (iptal ve gelmiş kalem dışında), "hepsi" kapalıları da getirir.
-export type KalemSuzgeci = NeredeGrubu | 'acik' | 'hepsi';
-export const kalemSuzgeceUyar = (n: Pick<Nerede, 'grup'>, s: KalemSuzgeci): boolean =>
-  (s === 'hepsi' ? true : s === 'acik' ? n.grup === 'sizde' || n.grup === 'satin' || n.grup === 'yolda' : n.grup === s);
-
 export interface Nerede {
   // Yanık nokta sayısı; iptalde nokta yok (null).
   sira: number | null;
@@ -46,7 +37,3 @@ export function kalemNerede(t: Talebim, k: Kalem): Nerede {
   const metin = sira === 0 ? 'Satın almada' : sira === 2 ? 'Onayda' : 'Teklif toplanıyor';
   return { ...temel, sira, metin, grup: izinBekliyor ? 'sizde' : 'satin' };
 }
-
-export interface KalemSatiri { anahtar: string; t: Talebim; k: Kalem; n: Nerede }
-export const kalemSatirlari = (talepler: readonly Talebim[]): KalemSatiri[] =>
-  talepler.flatMap((t) => t.kalemler.map((k, i) => ({ anahtar: `${t.id}:${k.id ?? i}`, t, k, n: kalemNerede(t, k) })));

@@ -3,7 +3,6 @@ import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import {
   DisOperasyonlarSayfasi, IsKutusuSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
 } from './SatinAlma.tsx';
-import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { TalepLogodanAl } from './ekran/TalepLogodanAl.tsx';
 
 // 3906 b: menüden kalkan sayfaların eski adresleri (bildirim, başka modülün bağlantısı, yer imi) yeni sekmeye gider; adresteki
@@ -15,6 +14,11 @@ function yonlendir(yol: string, bolum: string) {
     y.set('bolum', bolum);
     return <Navigate replace to={{ pathname: yol, search: `?${y.toString()}`, hash }} />;
   };
+}
+// 4414: Taleplerim ayrı sayfa değil; eski adres (Ctrl K, termin takibi, üretim emri, yer imi) Talepler'e gider, adres ve taslak korunur.
+function TaleplerimAdresi() {
+  const { search, hash, state } = useLocation();
+  return <Navigate replace to={{ pathname: '/satin-alma/talepler', search, hash }} state={state} />;
 }
 export const ESKI_ADRESLER: Record<string, string> = {
   '/satin-alma/tedarik-terminleri': '/satin-alma/siparisler?bolum=termin',
@@ -37,5 +41,5 @@ export const rotalar: ModulRotasi[] = [
     const [yol, sorgu] = yeni.split('?') as [string, string];
     return { yol: eski, ekran: yonlendir(yol, new URLSearchParams(sorgu).get('bolum')!) };
   }),
-  { yol: '/taleplerim', ekran: TaleplerimSayfasi },
+  { yol: '/taleplerim', ekran: TaleplerimAdresi },
 ];

@@ -58,7 +58,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     kartlar: ['rota-acik-revizyon', 'rota-onay-bekleyen', 'kalite-merkezi-ilk-parca'],
   },
   depo: {
-    sayfalar: ['/stok', '/malzemeler', '/etiket-merkezi', '/sevkiyat', '/taleplerim', KISISEL],
+    sayfalar: ['/stok', '/malzemeler', '/etiket-merkezi', '/sevkiyat', '/satin-alma', KISISEL],
     kartlar: [
       'stok-acik-istekler', 'stok-dusuk', 'stok-eksik-emir', 'stok-sayim', 'satin-alma-mal-kabul-bekleyen', 'sevkiyat-bekleyen',
       'sevkiyat-gecikmis',
@@ -93,7 +93,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
   },
   bakim: {
-    sayfalar: ['/arkon', '/istasyonlar', '/cnc-kurulum', '/stok', '/taleplerim', KISISEL],
+    sayfalar: ['/arkon', '/istasyonlar', '/cnc-kurulum', '/stok', '/satin-alma', KISISEL],
     kartlar: [
       'arkon-bakim', 'istasyonlar-duran-makine', 'istasyonlar-calisan-makine', 'kalibrasyon-vadesi-gecen', 'idari-isler-acik-talep',
     ],

@@ -188,7 +188,8 @@ describe('Kabuk', () => {
 
   it('bekletilen sayfanin ana menude, alt gezinmede ve Tumu listesinde baglantisi yoktur; adresinde basligi gorunur', () => {
     const bekletilen = SAYFALAR.filter((s) => !menudeGorunur(s));
-    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/rota']);
+    // 4414: /taleplerim yalnız eski adresin yönlendirmesidir (talep açanın Satın Alma izni onun işlemiyle); menüde yoktur.
+    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/taleplerim', '/rota']);
     // Yalnız bekletilen ve bir görünür sayfa verilir: alt gezinmenin ilk dört yeri bekletileni dışarıda bırakamaz.
     ciz(SAYFALAR.filter((s) => s.yol === '/terminal' || s.yol === '/uretim-terminali'), undefined, '/terminal');
     const adresler = (kutu: HTMLElement) => within(kutu).getAllByRole('link').map((b) => b.getAttribute('href'));

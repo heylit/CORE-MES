@@ -1,62 +1,73 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import type { OnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { Sekmeler, type Sekme } from '../../../ortak/arayuz/index.ts';
-import { OnTalepler } from './OnTalepler.tsx';
-import { TalepAc } from './TalepAc.tsx';
-import { HEPSI, Taleplerim, acikTalepMi, type Duzenleme } from './Taleplerim.tsx';
-import type { KalemSuzgeci } from './nerede.ts';
-import { SURE, anahtarlar, cagri } from './ortak.ts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { LogoBelgeAramasi, SayfaBasligi, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { api } from '../../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
+import { TalepAlmaPaneli } from '../ekran/TalepLogodanAl.tsx';
+import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { useOnTalepYoksay } from './OnTalepler.tsx';
+import { TalepListesi } from './TalepListesi.tsx';
+import { TalepSayfasi } from './TalepSayfasi.tsx';
+import { useTalepFormu } from './TalepFormu.tsx';
+import { HEPSI, SURE, anahtarlar, cagri } from './ortak.ts';
 import './talep.css';
 
-type Bolum = 'on' | 'liste' | 'yeni';
-
-// 898 a: Taleplerim üç bölümdür: sistemin önerdiği ön talepler, açılan talepler ve yeni talep. Ön talep "Talebe çevir" ile formu doldurur.
-// Sayılar talep listesinden (en çok 500 talep) ve ön talep ucundan gelir.
+// 4414 (kullanıcı yazısı 12.12): Taleplerim ayrı sayfa değildir; Satın Alma'nın Talepler maddesi herkesin tek sayfasıdır. Ön talepler ve
+// bütün talepler tek tabloda (TalepListesi); yeni talep ve düzenleme form penceresinde açılır.
+// Talebe basınca talebin sayfası listenin yerine gelir ("Taleplere dön" ile geri).
 export function TaleplerimSayfasi() {
-  const [bolum, bolumYaz] = useState<Bolum>('on');
-  const [taslak, taslakYaz] = useState<readonly OnTalep[] | null>(null);
-  // Üretim emrinden (3329) gelen talep o emre bağlı açılır: formdaki emir seçili gelir.
-  const [taslakEmri, taslakEmriYaz] = useState<number | null>(null);
-  const [duzenlenen, duzenlenenYaz] = useState<Talebim | null>(null);
-  const [kip, kipYaz] = useState<Duzenleme>('duzenle');
-  const [suzgec, suzgecYaz] = useState<KalemSuzgeci>('acik');
-  // Ctrl K komutu ve arama sonucu (1237) bölümü adresle seçer; adres temizlenir ki geri gelince bölüm yeniden zorlanmasın.
+  const [secili, seciliYaz] = useState<string | null>(null);
+  const form = useTalepFormu();
   const [adres, adresYaz] = useSearchParams();
-  // Termin takibinden (2433) "Talep aç": eksik miktarla dolu taslak adresin durumunda gelir; ön talep gibi forma düşer.
-  const konum = useLocation();
   useEffect(() => {
-    const istenen = adres.get('bolum');
-    if (istenen !== 'yeni' && istenen !== 'liste') return;
-    const durum = konum.state as { taslak?: readonly OnTalep[] | null; uretimEmriId?: number | null } | null;
-    const gelen = durum?.taslak;
-    if (istenen === 'yeni' && gelen && gelen.length > 0) taslakYaz(gelen);
-    if (istenen === 'yeni' && typeof durum?.uretimEmriId === 'number') taslakEmriYaz(durum.uretimEmriId);
-    bolumYaz(istenen);
-    adresYaz({}, { replace: true });
-  }, [adres, adresYaz, konum.state]);
-  const on = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE) });
-  const talepler = useQuery({ queryKey: anahtarlar.taleplerim(HEPSI), queryFn: () => cagri.get('/satin-alma-taleplerim', { sorgu: { sinir: HEPSI }, ...SURE }) });
-  const onSayisi = on.data?.onTalepler.length;
-  // Özet kutuları yerine (3797) açık talep sayısı sekmede, durum sayıları listenin süzgeç çiplerinde yazar.
-  const acikSayisi = talepler.data?.talepler.filter(acikTalepMi).length;
-  const sekmeler: Sekme<Bolum>[] = [
-    { anahtar: 'on', baslik: 'Ön talepler', simge: 'rotate', ...(onSayisi === undefined ? {} : { sayi: onSayisi }) },
-    { anahtar: 'liste', baslik: 'Taleplerim', simge: 'list', ...(acikSayisi === undefined ? {} : { sayi: acikSayisi }) },
-    { anahtar: 'yeni', baslik: 'Yeni talep', simge: 'plus' },
-  ];
+    const talep = adres.get('talep');
+    if (talep === null) return;
+    seciliYaz(talep);
+    adresYaz((eski) => { const y = new URLSearchParams(eski); y.delete('talep'); y.delete('bolum'); return y; }, { replace: true });
+  }, [adres, adresYaz]);
+  const talepler = useQuery({
+    queryKey: [...anahtarlar.taleplerim(HEPSI), 'hepsi'],
+    queryFn: () => cagri.get('/satin-alma-taleplerim', { sorgu: { sinir: HEPSI, kapsam: 'hepsi' }, ...SURE }),
+  });
+  const islemler = useOturum().data?.islemler ?? [];
+  const talepAcar = islemler.includes('satin-alma.talep-ac');
+  const onTalepler = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE), enabled: talepAcar });
+  const yoksay = useOnTalepYoksay();
+  const git = useNavigate();
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const yazar = islemler.includes('satin-alma.yaz');
+  // 4268: "Logo'dan al" yalnız yazana ve Logo belge araması açıkken; "Logo'da ara" satın alma okuyucuda (bugünkü Talepler başlığı aynen).
+  const okur = islemler.some((i) => i === 'satin-alma.oku' || i === 'satin-alma.yaz' || i === 'satin-alma.onayla');
+  const logoAramaAcik = useQuery({
+    queryKey: ['logo', 'belge-arama-durumu'], queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'), staleTime: 60_000, retry: false, enabled: yazar,
+  }).data?.acik === true;
+  const birlestir = (l: readonly { id: string }[]) => {
+    void cagri.post('/satin-alma-talepleri/birlestir', { govde: { id: yeniIstekKimligi(), talepIdleri: l.map((t) => t.id) }, ...SURE })
+      .then((c) => { bildir('tamam', `${c.no} birleşik talebi açıldı.`); void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); })
+      .catch((h: unknown) => bildir('hata', h instanceof Error && h.message ? h.message : 'Birleştirilemedi.'));
+  };
+  const liste = talepler.data?.talepler ?? [];
+  const acik = secili === null ? null : liste.find((t) => t.id === secili) ?? null;
+  if (acik) {
+    return (
+      <div className="sa-talep">
+        <TalepSayfasi t={acik} geri={() => seciliYaz(null)} duzenle={form.duzenle} />
+        {form.pencere}
+      </div>
+    );
+  }
   return (
     <div className="sa-talep">
-      <Sekmeler etiket="Taleplerim bölümleri" sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
-      {bolum === 'on' && <OnTalepler talepler={talepler.data?.talepler ?? []} talepteGit={() => { suzgecYaz('hepsi'); bolumYaz('liste'); }}
-        cevir={(l) => { taslakYaz(l); taslakEmriYaz(null); bolumYaz('yeni'); }} />}
-      {bolum === 'liste' && <Taleplerim tam suzgec={suzgec} suzgecYaz={suzgecYaz} yeniTalep={() => bolumYaz('yeni')} duzenle={(t, k) => { kipYaz(k); duzenlenenYaz(t); bolumYaz('yeni'); }} />}
-      {/* Form bölüm değişse de bağlı kalır ki yarım kalan talep kaybolmasın. */}
-      <div hidden={bolum !== 'yeni'}>
-        <TalepAc taslak={taslak} taslakEmri={taslakEmri} taslakBitti={(gonderildi) => { taslakYaz(null); taslakEmriYaz(null); bolumYaz(gonderildi ? 'liste' : 'on'); suzgecYaz('acik'); }}
-          duzenlenen={duzenlenen} guncelleme={kip === 'guncelle'} duzenlemeBitti={() => { duzenlenenYaz(null); bolumYaz('liste'); }} />
-      </div>
+      <SayfaBasligi baslik="Talepler" simge="list"
+        {...(talepAcar ? { birincil: { etiket: 'Yeni talep', simge: 'plus' as const, yap: () => form.yeni() } } : {})}
+        {...(okur ? { ek: <LogoBelgeAramasi tur="talep" alma={yazar && logoAramaAcik ? (q) => <TalepAlmaPaneli aranan={q} /> : undefined} /> } : {})}
+        eylemler={yazar ? [{ anahtar: 'logo', baslik: 'Logodan al', simge: 'download', sec: () => void git('/satin-alma/talepler/logodan-al') }] : []} />
+      <TalepListesi talepler={liste} onTalepler={onTalepler.data?.onTalepler ?? []} yukleniyor={talepler.isPending}
+        sec={(t) => seciliYaz(t.id)} cevir={talepAcar ? (l) => form.yeni(l) : null} yoksay={talepAcar ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
+      {form.pencere}
+      {yoksay.pencere}
     </div>
   );
 }

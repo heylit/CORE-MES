@@ -436,7 +436,7 @@ export function TalepCizimleri({ talepId, yazabilir, bosGizle = false, gorunum =
       <OnayPenceresi acik={silinecek !== null} baslik={`${silinecek?.ad ?? ''} talepten kaldırılsın mı?`} onayMetni="Kaldır" tehlikeli
         yukleniyor={kaldir.isPending} onayla={() => { if (silinecek) kaldir.mutate(silinecek.ozet); }} vazgec={() => silinecekYaz(null)}>
         {satinAlmaKaldiriyor
-          ? <p>Bu çizimi talep eden ekledi. Kaldırırsanız talep eden de göremez; Taleplerim'de "Satın alma kaldırdı" notu kalır. Çizim Merkezi ve Ortak Dosyalar'daki dosya değişmez.</p>
+          ? <p>Bu çizimi talep eden ekledi. Kaldırırsanız talep eden de göremez; Talepler'de "Satın alma kaldırdı" notu kalır. Çizim Merkezi ve Ortak Dosyalar'daki dosya değişmez.</p>
           : <p>Çizim bu talepten çıkar; geri almak için yeniden eklemek gerekir. Çizim Merkezi ve Ortak Dosyalar'daki dosya değişmez.</p>}
       </OnayPenceresi>
     </div>

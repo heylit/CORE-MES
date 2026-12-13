@@ -1,0 +1,187 @@
+// 4414: Talepler tek tablodur (kullanıcı yazısı 12.12 19:36): ön talepler (fason adım, plan ihtiyacı, satış siparişi) ve bütün talepler aynı
+// tabloda, hangi kısımdan geldiği "Talep sebebi" sütununda. Talebe basınca talebin sayfası açılır (TalepSayfasi); ön talep satırında
+// "Talebe çevir" ve "Yoksay" durur. RFQ ve sipariş numarası herkese görünür; bağlantı yalnız satın alma okuyabilene (satin-alma.oku).
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
+import { FiltreCipleri, Rozet, Simge, Tablo, useBildirim, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
+import { kalemNerede } from './nerede.ts';
+import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
+import { DURUM } from './ortak.ts';
+
+export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
+const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
+  acil: { metin: 'Acil', ton: 'hata' }, normal: { metin: 'Normal', ton: 'bilgi' }, dusuk: { metin: 'Düşük', ton: 'pasif' },
+};
+type Kapsam = 'herkes' | 'benim';
+type Durum = 'on' | 'sizde' | 'acik' | 'satin' | 'yolda' | 'geldi' | 'iptal' | 'hepsi';
+// Sizi bekliyor: kendi talebinde onayınızı bekleyen şartlı alternatif (bugünkü kalem grubu talep satırına taşındı).
+export const bekleyenIzin = (t: Talebim): number => (t.benim ? t.kalemler.reduce((n, k) => n + (k.sartliAlternatifler ?? []).filter((a) => a.izin === null).length, 0) : 0);
+const durumGrubu = (t: Talebim): Exclude<Durum, 'on' | 'acik' | 'hepsi'> => (bekleyenIzin(t) > 0 ? 'sizde' : t.durum === 'iptal' ? 'iptal' : t.durum === 'teslim_alindi' ? 'geldi' : t.durum === 'siparis_verildi' ? 'yolda' : 'satin');
+const DURUM_ADI: Record<Exclude<Durum, 'hepsi'>, string> = { on: 'Ön talep', sizde: 'Sizi bekliyor', acik: 'Açık', satin: 'Satın almada', yolda: 'Siparişte', geldi: 'Geldi', iptal: 'İptal' };
+
+// "3 kalem · 1 açık · 2 siparişte": kalem kalem nerede olduğu (talep edenin dili; fiyatlı kalem sayısı yok).
+export function kalemOzeti(t: Talebim): string {
+  const n = t.kalemler.map((k) => kalemNerede(t, k).grup);
+  const siparis = n.filter((g) => g === 'yolda').length;
+  const geldi = n.filter((g) => g === 'geldi').length;
+  const acik = n.filter((g) => g === 'sizde' || g === 'satin').length;
+  return [`${String(t.kalemler.length)} kalem`, acik > 0 ? `${String(acik)} açık` : null, siparis > 0 ? `${String(siparis)} siparişte` : null,
+    geldi > 0 ? `${String(geldi)} geldi` : null].filter(Boolean).join(' · ');
+}
+
+const teklifAdresi = (t: Talebim) => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=quotes`;
+const siparisAdresi = (t: Talebim) => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=order`;
+
+export const teklifMetni = (t: Talebim) => (t.teklifOzeti ? `${String(t.teklifOzeti.soruldu)} firma · ${String(t.teklifOzeti.fiyatVeren)} fiyat` : null);
+// RFQ no ilk teklif isteğinde verilir; teklif sütunu kaç firmaya sorulduğunu ve kaçının fiyat verdiğini yazar.
+function RfqHucresi({ t, baglanti }: { t: Talebim; baglanti: boolean }) {
+  const teklif = teklifMetni(t);
+  if (!t.rfqNo && !teklif) return null;
+  return (
+    <span className="sa-talep-baslik">
+      {t.rfqNo && (baglanti ? <Link to={teklifAdresi(t)} className="sa-tl-bag mono">{t.rfqNo}</Link> : <span className="mono">{t.rfqNo}</span>)}
+      {teklif && <small>{teklif}</small>}
+    </span>
+  );
+}
+function SiparisHucresi({ t, baglanti }: { t: Talebim; baglanti: boolean }) {
+  const l = (t.siparisler ?? []).filter((s) => s.no !== null);
+  if (l.length === 0) return null;
+  const ilk = l[0]!.no!;
+  const ek = l.length > 1 ? ` +${String(l.length - 1)}` : '';
+  return (
+    <span className="sa-tl-siparis" title={l.map((s) => s.no).join(', ')}>
+      {baglanti ? <Link to={siparisAdresi(t)} className="sa-tl-bag mono">{ilk}</Link> : <span className="mono">{ilk}</span>}
+      {ek && <span className="sa-talep-not">{ek}</span>}
+    </span>
+  );
+}
+
+type Sebep = (typeof TALEP_SEBEPLERI)[number];
+export const SEBEP_ADI: Record<Sebep, string> = { elle: 'Serbest talep', fason: 'Fason adım', plan: 'Plan ihtiyacı', siparis: 'Satış siparişi', emir: 'Üretim emri' };
+const SEBEP_SIMGESI = { elle: 'edit', fason: 'wrench', plan: 'box', siparis: 'file', emir: 'layers' } as const;
+const talepSebebi = (t: Talebim): Sebep => t.sebep ?? (t.kaynak === 'fason' ? 'fason' : t.uretimEmriNo ? 'emir' : 'elle');
+export type TalepSatiri = { tur: 'talep'; t: Talebim } | { tur: 'on'; o: OnTalep };
+const miktarYaz = (m: number | string) => (typeof m === 'string' ? m.replace('.', ',') : m.toLocaleString('tr-TR', { maximumFractionDigits: 4 }));
+const gunYaz = (g: string) => new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${g}T00:00:00Z`));
+const onBaslik = (o: OnTalep) => (o.kaynak === 'fason' ? `${o.emirNo} Op ${String(o.opNo)}${o.adim ? ` ${o.adim}` : ''}` : `${o.malzeme.kod} · ${o.malzeme.ad}`);
+const onAlt = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`, o.gerekenTarih ? `gereken ${gunYaz(o.gerekenTarih)}` : null,
+  o.kaynak === 'fason' ? (o.parca ? o.parca.kod : null) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler.slice(0, 2).join(', ') + (o.emirler.length > 2 ? ` +${String(o.emirler.length - 2)}` : '') : null) : o.siparisNo,
+].filter(Boolean).join(' · ');
+const satirAnahtari = (x: TalepSatiri) => (x.tur === 'talep' ? x.t.id : `on-${onTalepAnahtari(x.o)}`);
+const sebebi = (x: TalepSatiri): Sebep => (x.tur === 'talep' ? talepSebebi(x.t) : x.o.kaynak);
+
+export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yoksay, birlestir }: {
+  talepler: readonly Talebim[]; onTalepler: readonly OnTalep[]; yukleniyor: boolean; sec: (t: Talebim) => void;
+  cevir: ((l: readonly OnTalep[]) => void) | null; yoksay: ((o: FasonOnTalep | PlanOnTalep) => void) | null;
+  // 2414 a: talepleri birleştirme satin-alma.yaz'dadır; yalnız "Satın almada" süzgecinde seçilir (birleşebilen durumlar).
+  birlestir: ((l: readonly Talebim[]) => void) | null;
+}) {
+  const satinAlma = useYetkiVarMi(SATIN_ALMA_OKUR) === true;
+  const { bildir } = useBildirim();
+  const [kapsam, kapsamYaz] = useState<Kapsam>('herkes');
+  const [durum, durumYaz] = useState<Durum>('acik');
+  const [ara, araYaz] = useState('');
+  const hepsi = useMemo<TalepSatiri[]>(() => [...onTalepler.map((o) => ({ tur: 'on' as const, o })), ...talepler.map((t) => ({ tur: 'talep' as const, t }))], [talepler, onTalepler]);
+  // Ön talebin sahibi yoktur (sistem önerir); "Benim"de yalnız kişinin kendi talepleri.
+  const kapsamda = useMemo(() => hepsi.filter((x) => kapsam === 'herkes' || (x.tur === 'talep' && x.t.benim === true)), [hepsi, kapsam]);
+  const uyar = (x: TalepSatiri, d: Durum) => {
+    if (x.tur === 'on') return d === 'on' || d === 'acik' || d === 'hepsi';
+    const t = x.t;
+    return d === 'hepsi' ? true : d === 'on' ? false : d === 'acik' ? ['sizde', 'satin', 'yolda'].includes(durumGrubu(t)) : durumGrubu(t) === d;
+  };
+  const metin = ara.trim().toLocaleLowerCase('tr');
+  const aranan = (x: TalepSatiri) => (x.tur === 'on'
+    ? [onBaslik(x.o), onAlt(x.o), SEBEP_ADI[x.o.kaynak]]
+    : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
+  ).join(' ').toLocaleLowerCase('tr');
+  const satirlar = kapsamda.filter((x) => uyar(x, durum) && (metin === '' || aranan(x).includes(metin)));
+  const say = (d: Durum) => kapsamda.filter((x) => uyar(x, d)).length;
+  const durumlar: FiltreCipi<Durum>[] = (['on', 'sizde', 'acik', 'satin', 'yolda', 'geldi', 'iptal', 'hepsi'] as const)
+    // Talep açan "Ön talep" süzgecini ön talep kalmasa da görür: Yoksayılanlar o süzgecin altındadır.
+    .filter((d) => (d !== 'sizde' || say('sizde') > 0) && (d !== 'on' || onTalepler.length > 0 || cevir !== null))
+    .map((d) => ({ deger: d, baslik: `${d === 'hepsi' ? 'Hepsi' : DURUM_ADI[d]} ${String(say(d))}` }));
+  const kapsamlar: FiltreCipi<Kapsam>[] = [
+    { deger: 'herkes', baslik: `Herkes ${String(hepsi.length)}` },
+    { deger: 'benim', baslik: `Benim ${String(talepler.filter((t) => t.benim === true).length)}` },
+  ];
+  const talepte = <T,>(f: (t: Talebim) => T, on: (o: OnTalep) => T) => (x: TalepSatiri) => (x.tur === 'talep' ? f(x.t) : on(x.o));
+  const sutunlar: Sutun<TalepSatiri>[] = [
+    // Ön talebin numarası yoktur; CSV ve seçim kutusunun adı ön talebin başlığını taşır ("Seç: UE-000031 Op 30 ...").
+    { anahtar: 'no', baslik: 'Talep no', mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte<ReactNode>((t) => t.no, () => <span className="sa-talep-not">—</span>), csv: talepte((t) => t.no, onBaslik) },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: talepte((t) => DURUM[t.durum].metin, () => 'Ön talep'),
+      hucre: talepte((t) => <Rozet ton={DURUM[t.durum].ton}>{DURUM[t.durum].metin}</Rozet>, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
+    { anahtar: 'talep', baslik: 'Talep', kes: true, kartta: true, csv: talepte((t) => t.baslik, onBaslik), hucre: talepte((t) => (
+      <span className="sa-talep-baslik">
+        <b>{t.baslik}</b><small>{kalemOzeti(t)}</small>
+        <small className="sa-tl-dar-sebep">{SEBEP_ADI[talepSebebi(t)]}</small>
+        {/* 768-1599: Talep eden ve Öncelik sütunları gizlenir, burada yazar (talep.css); Talep sebebiyle sütunlar 1280de sığsın. */}
+        <small className="sa-tl-dar">{[t.talepEdenAdi ? `${t.talepEdenAdi}${t.benim ? ' (siz)' : ''}` : null, t.oncelik && t.oncelik !== 'normal' ? ONCELIK[t.oncelik].metin : null].filter(Boolean).join(' · ')}</small>
+        {bekleyenIzin(t) > 0 && <small className="sa-talep-uyari"><Simge ad="alert" boyut="k" /> Alternatif onayınızda</small>}
+      </span>
+    ), (o) => (
+      <span className="sa-talep-baslik">
+        <b>{onBaslik(o)}</b><small>{onAlt(o)}</small>
+        <OnTalepAyrintisi o={o} talepler={talepler} talepteGit={sec} />
+        <small className="sa-tl-dar-sebep">{SEBEP_ADI[o.kaynak]}</small>
+        {/* Eylem ayrı sütun değil: sütunlar 1280'de ilk ekranda kalsın (Talep no ... Sipariş no). */}
+        {cevir && (
+          <span className="sa-tl-on-eylem">
+            <button type="button" className="sa-tl-on-dugme" onClick={(e) => { e.stopPropagation(); cevir([o]); }}><Simge ad="edit" boyut="k" /> Talebe çevir</button>
+            {yoksay && o.kaynak !== 'siparis' && <button type="button" className="sa-tl-on-dugme" onClick={(e) => { e.stopPropagation(); yoksay(o); }}><Simge ad="x" boyut="k" /> Yoksay</button>}
+          </span>
+        )}
+      </span>
+    )) },
+    { anahtar: 'sebep', baslik: 'Talep sebebi', kirilmaz: true, kartta: true, csv: (x) => SEBEP_ADI[sebebi(x)],
+      hucre: (x) => <span className="sa-tl-sebep"><Simge ad={SEBEP_SIMGESI[sebebi(x)]} boyut="k" />{SEBEP_ADI[sebebi(x)]}</span> },
+    { anahtar: 'eden', baslik: 'Talep eden', kes: true, kartta: true, csv: talepte((t) => t.talepEdenAdi ?? null, () => null), hucre: talepte((t) => (
+      <span className="sa-tl-eden">{t.talepEdenAdi}{t.benim && <Rozet ton="bilgi" gorunum="cizgi">Siz</Rozet>}</span>
+    ), () => null) },
+    { anahtar: 'oncelik', baslik: 'Öncelik', kirilmaz: true, kartta: true, csv: talepte((t) => (t.oncelik ? ONCELIK[t.oncelik].metin : null), () => null),
+      hucre: talepte((t) => (t.oncelik && t.oncelik !== 'normal' ? <Rozet ton={ONCELIK[t.oncelik].ton} gorunum="cizgi">{ONCELIK[t.oncelik].metin}</Rozet> : t.oncelik ? ONCELIK[t.oncelik].metin : null), () => null) },
+    { anahtar: 'rfq', baslik: 'RFQ no', kirilmaz: true, kartta: true, csv: talepte((t) => t.rfqNo ?? null, () => null), hucre: talepte((t) => <RfqHucresi t={t} baglanti={satinAlma} />, () => null) },
+    { anahtar: 'siparis', baslik: 'Sipariş no', kirilmaz: true, kartta: true, csv: talepte((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
+      hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
+  ];
+  // Seçim sütunu yalnız birleşebilen satırların süzgecinde: "Ön talep"te ön talepler (bugünkü kural: yalnız aynı tür), "Satın almada"
+  // satın almanın talep birleştirmesi (2414 a). Öteki görünümde seçim sütunu yoktur, sütunlar 1280'de ilk ekranda kalır.
+  const onBirlestir = (s: readonly TalepSatiri[]) => {
+    const on = s.flatMap((x) => (x.tur === 'on' ? [x.o] : []));
+    if (!cevir) return;
+    if (on.length < 2) { bildir('uyari', 'En az iki ön talep seçin.'); return; }
+    if (new Set(on.map(onTalepTuru)).size > 1) { bildir('uyari', 'Fason adım ile malzeme ihtiyacı ayrı talep olur.'); return; }
+    cevir(on);
+  };
+  const talepBirlestir = (s: readonly TalepSatiri[]) => {
+    const l = s.flatMap((x) => (x.tur === 'talep' ? [x.t] : []));
+    if (!birlestir) return;
+    if (l.length < 2) { bildir('uyari', 'En az iki talep seçin.'); return; }
+    birlestir(l);
+  };
+  const toplu = durum === 'on' && cevir
+    ? { eylemler: [{ anahtar: 'on-birlestir', baslik: 'Tek talepte birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: onBirlestir }] }
+    : durum === 'satin' && birlestir
+      ? { eylemler: [{ anahtar: 'birlestir', baslik: 'Birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: talepBirlestir }], buyukSecim: true }
+      : undefined;
+  return (
+    <div className="sa-taleplerim">
+      <Tablo
+        etiket="Talepler" kip={toplu ? 'kaydir' : 'kayit'} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} {...(toplu ? { toplu } : {})}
+        bosMesaj="Bu süzgeçle talep yok."
+        serit={(x) => (x.tur === 'on' ? null : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}
+        satirSec={(x) => { if (x.tur === 'talep') sec(x.t); else if (cevir) cevir([x.o]); }}
+        arac={{
+          arama: { deger: ara, degistir: araYaz, yerTutucu: 'Talep, kalem, kişi, emir, sipariş no' },
+          suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: durumlar },
+          sol: <FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} />,
+          csv: { ad: 'talepler' },
+        }}
+      />
+      {durum === 'on' && cevir && <Yoksayilanlar />}
+      {!satinAlma && <p className="sa-talep-not sa-ts-kilit"><Simge ad="lock" boyut="k" /> RFQ ve sipariş numaraları görünür; açmak satın alma yetkisiyle.</p>}
+    </div>
+  );
+}

@@ -80,7 +80,9 @@ describe('3485 a talep formu teslimleri', () => {
     const cagrilar = sunucuKur();
     ac([plan('2026-11-10', 8)]);
     fireEvent.click(await screen.findByRole('button', { name: 'Kalem 1: teslimi böl' }));
-    const pencere = await screen.findByRole('dialog');
+    // 4414: talep formu da yan penceredir; bölme penceresi onun üstünde açılan ikinci penceredir.
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(2));
+    const pencere = screen.getAllByRole('dialog').at(-1)!;
     const bol = () => within(pencere).getByRole('button', { name: 'Böl (2 satır)' }) as HTMLButtonElement;
     fireEvent.change(within(pencere).getByLabelText('Teslim 1 miktarı (adet)'), { target: { value: '5' } });
     fireEvent.change(within(pencere).getByLabelText('Teslim 2 miktarı (adet)'), { target: { value: '2' } });
@@ -89,7 +91,7 @@ describe('3485 a talep formu teslimleri', () => {
     fireEvent.change(within(pencere).getByLabelText('Teslim 2 miktarı (adet)'), { target: { value: '3' } });
     expect(bol().disabled).toBe(false);
     fireEvent.click(bol());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
     const k = await gonderilen(cagrilar);
     expect(k.map((x) => [x.malzemeNo, Number(x.miktar)])).toEqual([[7, 5], [7, 3]]);
     expect(new Set(k.map((x) => x.ihtiyacTarihi)).size).toBe(2);
