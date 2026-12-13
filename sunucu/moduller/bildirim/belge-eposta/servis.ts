@@ -1,16 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  BELGE_TURLERI, type BelgeEpostasiDurumu, type BelgeSablonlariCevabi, type PostaDenemeCevabi, type PostaHesabimCevabi, type PostaHesaplariCevabi,
+  BELGE_TURLERI, type BelgeEpostasiDurumu, type BelgeSablonlariCevabi, type BelgeSablonuDegistirGovdesi, type BelgeTuru, type PostaDenemeCevabi,
+  type PostaHesabimCevabi, type PostaHesaplariCevabi,
 } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import { dosyaTutamagi } from '../../dosya/disari.ts';
 import { kisiAdlari, kisilerinIslemleri } from '../../kisiler/disari.ts';
 import { kisiIsEpostalari, postaAyari, sistemAyariOku } from '../eposta.ts';
 import { type HatAc, iletiKur, kisiHesabiAyari, postaGonder } from '../posta.ts';
 import { hesapAnahtariOku } from './anahtar.ts';
-import { HESAP_ISLEMI, VARSAYILAN_BELGE_SABLONLARI, hesapAcabilirMi, ozellikDurumu, sablonEkKaydi } from './kurallar.ts';
+import {
+  HESAP_ISLEMI, SABLON_EK_EN_COK, SABLON_EK_TOPLAM_EN_COK, SABLON_EK_TURLERI, VARSAYILAN_BELGE_SABLONLARI, basligaGirerMi, hesapAcabilirMi, ozellikDurumu,
+  sablonCcKurali, sablonEkKaydi,
+} from './kurallar.ts';
 import { parolaCoz, parolaSifrele } from './sifre.ts';
 import * as s from './sorgular.ts';
 
@@ -143,4 +147,51 @@ export async function hesapDenemesi(db: Db, kullanici: Kullanici, ac?: HatAc): P
 // Saatlik iş: İK'da pasife alınan, çıkan, girişi kapatılan ya da satın alma yazma işlemi kalkan kişinin hesabı silinir.
 export async function hesapAcamayanlariTemizle(db: Db): Promise<number[]> {
   return s.hesaplariSilSahipDisi(db, [...(await hesapSahipleri(db))]);
+}
+
+// --- Şablon komutları (E4) ---------------------------------------------------------------------------------------------------
+
+// Konu bir satırdır; varsayılan CC yalnız şirket alan adları (BEP-09). Bilinmeyen yer tutucu yazıldığı gibi kalır (BEP-01). Sürüm
+// koşullu: satır yokken ilk yazım sürümsüz, sonra güncel sürümle; aksi 409.
+export async function belgeSablonuYaz(db: Db, kullanici: Kullanici, tur: BelgeTuru, g: BelgeSablonuDegistirGovdesi): Promise<BelgeSablonlariCevabi> {
+  if (!basligaGirerMi(g.konu)) throw dogrulama('Konu bir satır olmalı.', 'konu');
+  const cc = [...new Set(g.cc)];
+  const red = sablonCcKurali(cc, (await postaAyari(db))?.alanAdlari ?? []);
+  if (red !== null) throw dogrulama(red, 'cc');
+  if (!(await s.sablonYaz(db, tur, { konu: g.konu, metin: g.metin, cc }, g.surum ?? null, kullanici.id))) throw eskiSurum();
+  return belgeSablonlari(db);
+}
+
+// Sabit ek: içerik dosya modülünün parçalı yüklemesiyle gelmiş olmalıdır (bağlayan içeriği kendisi göndermiş olmalı, dosya modülü
+// denetler); tür içerikten bulunur.
+export async function belgeSablonuEkiEkle(db: Db, kullanici: Kullanici, tur: BelgeTuru, g: { ozet: string; ad: string }): Promise<BelgeSablonlariCevabi> {
+  if (!basligaGirerMi(g.ad)) throw dogrulama('Dosya adı bir satır olmalı.', 'ad');
+  const kayit = sablonEkKaydi(tur);
+  const var_ = await sablonEkleri.bagliDosyalar(db, kayit);
+  if (!var_.some((d) => d.ozet === g.ozet)) {
+    if (var_.length >= SABLON_EK_EN_COK) throw dogrulama(`Şablona en çok ${String(SABLON_EK_EN_COK)} sabit ek konur.`, 'ozet');
+    const yeni = await sablonEkleri.dosyaBagla(db, kullanici, { ozet: g.ozet, kayit, ad: g.ad, belgeTuru: null }, { turler: SABLON_EK_TURLERI, azamiBayt: SABLON_EK_TOPLAM_EN_COK });
+    if (var_.reduce((t, d) => t + d.boyut, yeni.boyut) > SABLON_EK_TOPLAM_EN_COK) throw dogrulama('Sabit eklerin toplamı 10 MB\'ı geçemez.', 'ozet');
+  }
+  return belgeSablonlari(db);
+}
+
+export async function belgeSablonuEkiSil(db: Db, tur: BelgeTuru, ozet: string): Promise<BelgeSablonlariCevabi> {
+  if ((await sablonEkleri.bagKaldir(db, sablonEkKaydi(tur), ozet)).length === 0) throw bulunamadi('Şablonda bu ek yok.');
+  return belgeSablonlari(db);
+}
+
+// Gönderim penceresi (E6) ve kuyruğa alma: şablonun güncel hâli ve sabit eklerin içeriği.
+export async function belgeSablonuIcerigi(db: Db, tur: BelgeTuru): Promise<{ konu: string; metin: string; cc: string[]; ekler: { ozet: string; ad: string; icerik: Buffer }[] }> {
+  const sablon = (await belgeSablonlari(db)).sablonlar.find((x) => x.tur === tur);
+  if (sablon === undefined) throw new Error(`belge şablonu yok: ${tur}`);
+  const ekler: { ozet: string; ad: string; icerik: Buffer }[] = [];
+  for (const e of sablon.ekler) {
+    const akis = await sablonEkleri.dosyaAkisi(db, sablonEkKaydi(tur), e.ozet);
+    if (akis === null) continue;
+    const parcalar: Buffer[] = [];
+    for await (const p of akis.akis(db)) parcalar.push(p);
+    ekler.push({ ozet: e.ozet, ad: e.ad, icerik: Buffer.concat(parcalar) });
+  }
+  return { konu: sablon.konu, metin: sablon.metin, cc: sablon.cc, ekler };
 }

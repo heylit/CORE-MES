@@ -1,9 +1,14 @@
 import { type ReactNode, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BELGE_PAROLA_EN_UZUN, BELGE_TURU_ADLARI, BELGE_YER_TUTUCULARI } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
-import type { BelgeSablonlariCevabi, PostaHesapSatiri, PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import {
+  BELGE_KONU_EN_UZUN, BELGE_METIN_EN_UZUN, BELGE_PAROLA_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, BELGE_YER_TUTUCULARI, type BelgeTuru,
+} from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
+import type {
+  BelgeSablonlariCevabi, BelgeSablonu, BelgeSablonuDegistirGovdesi, BelgeSablonuEki, BelgeSablonuEkGovdesi, PostaHesapSatiri, PostaHesaplariCevabi,
+} from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { DosyaHatasi, dosyaYukle } from '../../ortak/veri/dosya-aktarimi.ts';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import './eposta.css';
 
@@ -113,20 +118,109 @@ function ParolaPenceresi({ kisi, kapat }: { kisi: PostaHesapSatiri; kapat: () =>
   );
 }
 
+// Belge türü solda seçilir, formu sağda (ön izlemedeki düzen); sabit ekler yüklenir yüklenmez kaydolur, konu, metin ve CC Kaydet'le.
 function Sablonlar() {
   const liste = useQuery({ queryKey: BELGE_ANAHTARI.sablonlar, queryFn: () => api.get<BelgeSablonlariCevabi>('/bildirimler/eposta/belge-sablonlari') });
+  const [tur, turYaz] = useState<BelgeTuru>('teklif-talebi');
+  const secili = liste.data?.sablonlar.find((s) => s.tur === tur);
   return (
     <Kart baslik="Belge şablonları">
       {liste.isPending && <DurumKutusu durum="yukleniyor" />}
       {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Şablonlar okunamadı.')} yenile={() => { void liste.refetch(); }} />}
-      {liste.data?.sablonlar.map((s) => (
-        <section key={s.tur} className="tc-belge-sablon" aria-label={BELGE_TURU_ADLARI[s.tur]}>
-          <h3 className="tc-alici-alt-baslik">{BELGE_TURU_ADLARI[s.tur]}</h3>
-          <p><b>{s.konu}</b></p>
-          <p className="tc-belge-metin">{s.metin}</p>
-        </section>
-      ))}
-      <p className="tc-ayar-aciklama">{`Kullanılabilen alanlar: ${BELGE_YER_TUTUCULARI.join(', ')}`}</p>
+      {liste.data && (
+        <div className="tc-eposta-sablonlar">
+          <ul className="tc-eposta-sablon-listesi" aria-label="Belge türleri">
+            {liste.data.sablonlar.map((s) => (
+              <li key={s.tur}>
+                <Dugme tur={s.tur === tur ? 'birincil' : 'ikincil'} aria-pressed={s.tur === tur} onClick={() => { turYaz(s.tur); }}>{BELGE_TURU_ADLARI[s.tur]}</Dugme>
+              </li>
+            ))}
+          </ul>
+          {secili && <SablonFormu key={`${secili.tur}:${String(secili.surum ?? 0)}`} sablon={secili} alanAdlari={liste.data.alanAdlari} />}
+        </div>
+      )}
     </Kart>
   );
 }
+
+const ccMetni = (cc: readonly string[]) => cc.join(', ');
+const ccListesi = (metin: string) => metin.split(/[,;\s]+/).map((a) => a.trim()).filter((a) => a !== '');
+
+function SablonFormu({ sablon, alanAdlari }: { sablon: BelgeSablonu; alanAdlari: readonly string[] }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [konu, konuYaz] = useState(sablon.konu);
+  const [metin, metinYaz] = useState(sablon.metin);
+  const [cc, ccYaz] = useState(ccMetni(sablon.cc));
+  const [oran, oranYaz] = useState<number | null>(null);
+  const [silinecek, silinecekYaz] = useState<BelgeSablonuEki | null>(null);
+  const yol = `/bildirimler/eposta/belge-sablonlari/${sablon.tur}`;
+  const ad = BELGE_TURU_ADLARI[sablon.tur];
+  const yaz = (c: BelgeSablonlariCevabi) => { istemci.setQueryData(BELGE_ANAHTARI.sablonlar, c); };
+  const kaydet = useMutation({
+    mutationFn: () => api.post<BelgeSablonlariCevabi>(`${yol}/degistir`, { konu, metin, cc: ccListesi(cc), surum: sablon.surum } satisfies BelgeSablonuDegistirGovdesi),
+    onSuccess: (c) => { yaz(c); bildir('tamam', `${ad} şablonu kaydedildi.`); },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Şablon kaydedilemedi.')); },
+  });
+  const ekle = useMutation({
+    mutationFn: (g: BelgeSablonuEkGovdesi) => api.post<BelgeSablonlariCevabi>(`${yol}/ekler/ekle`, g),
+    onSuccess: (c, g) => { yaz(c); bildir('tamam', `${g.ad} sabit eklere eklendi.`); },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Dosya eklenemedi.')); },
+  });
+  const sil = useMutation({
+    mutationFn: (e: BelgeSablonuEki) => api.post<BelgeSablonlariCevabi>(`${yol}/ekler/${e.ozet}/sil`, {}),
+    onSuccess: (c, e) => { yaz(c); silinecekYaz(null); bildir('tamam', `${e.ad} sabit eklerden çıkarıldı.`); },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Dosya çıkarılamadı.')); },
+  });
+  const yukle = async (d: File | null): Promise<void> => {
+    if (d === null) return;
+    oranYaz(0);
+    try {
+      const ozet = await dosyaYukle(new Uint8Array(await d.arrayBuffer()), oranYaz);
+      ekle.mutate({ ozet, ad: d.name });
+    } catch (e) {
+      bildir('hata', e instanceof DosyaHatasi ? e.message : hataIletisi(e, 'Yükleme kesildi; yeniden seçin.'));
+    } finally {
+      oranYaz(null);
+    }
+  };
+  const mesgul = oran !== null || ekle.isPending || sil.isPending;
+  const formKimligi = `belge-sablonu-${sablon.tur}`;
+  return (
+    <div className="tc-belge-sablon" aria-label={`${ad} şablonu`} role="group">
+      <form id={formKimligi} className="tc-belge-sablon-form" onSubmit={(e) => { e.preventDefault(); kaydet.mutate(); }}>
+        <Girdi etiket="Konu" value={konu} maxLength={BELGE_KONU_EN_UZUN} onChange={(e) => { konuYaz(e.target.value); }} />
+        <CokSatir etiket="Metin" rows={8} value={metin} maxLength={BELGE_METIN_EN_UZUN} onChange={(e) => { metinYaz(e.target.value); }}
+          ipucu={`Kullanılabilen alanlar: ${BELGE_YER_TUTUCULARI.join(', ')}`} />
+        <Girdi etiket="Varsayılan CC" value={cc} onChange={(e) => { ccYaz(e.target.value); }}
+          ipucu={alanAdlari.length === 0 ? 'Şirket alan adı tanımlı değil; varsayılan CC boş kalır.' : `Yalnız şirket adresleri (${alanAdlari.join(', ')}); virgülle ayırın.`} />
+      </form>
+      <fieldset className="tc-belge-ekler" disabled={mesgul}>
+        <legend>Sabit ekler</legend>
+        <IsaretKutusu etiket={`${BELGE_PDF_ADLARI[sablon.tur]} PDF'i (her gönderimde, kaydın son hâlinden)`} checked disabled readOnly />
+        {sablon.ekler.map((e) => (
+          <div key={e.ozet} className="tc-belge-ek">
+            <span>{`${e.ad} (${boyutMetni(e.boyut)})`}</span>
+            <Dugme simge="trash" aria-label={`${e.ad} çıkar`} onClick={() => { silinecekYaz(e); }} />
+          </div>
+        ))}
+        <Girdi etiket="Dosya ekle" type="file" accept={SABLON_EK_KABUL}
+          onChange={(e) => { const d = e.target.files?.[0] ?? null; e.target.value = ''; void yukle(d); }}
+          ipucu="PDF, resim ya da Office dosyası; en çok 5 dosya, toplam 10 MB." />
+        {oran !== null && <span className="tc-belge-yukleme"><progress max={1} value={oran} aria-label="Yükleniyor" />{`Yükleniyor %${String(Math.round(oran * 100))}`}</span>}
+      </fieldset>
+      <div className="tc-eposta-eylemler">
+        <Dugme tur="birincil" simge="check" type="submit" form={formKimligi} yukleniyor={kaydet.isPending}>Kaydet</Dugme>
+      </div>
+      {silinecek && (
+        <OnayPenceresi acik baslik="Sabit ek çıkarılsın mı?" tehlikeli onayMetni="Çıkar" yukleniyor={sil.isPending}
+          onayla={() => { sil.mutate(silinecek); }} vazgec={() => { silinecekYaz(null); }}>
+          <p>{`${silinecek.ad} bundan sonraki ${ad.toLocaleLowerCase('tr-TR')} e-postalarına eklenmez.`}</p>
+        </OnayPenceresi>
+      )}
+    </div>
+  );
+}
+
+const SABLON_EK_KABUL = '.pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,application/pdf,image/png,image/jpeg';
+const boyutMetni = (b: number) => (b < 1024 * 1024 ? `${String(Math.max(1, Math.round(b / 1024)))} KB` : `${(b / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`);
