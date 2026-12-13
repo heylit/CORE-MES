@@ -24,7 +24,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
-  const c = { yonetici: '', sa: '', mudur: '', talep: '' };
+  const c = { yonetici: '', sa: '', mudur: '', talep: '', finans: '' };
   const kisi: Record<string, number> = {};
   let firmaA = 0;
   let firmaB = 0;
@@ -121,6 +121,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');
     c.talep = await rolluKisi('talep', 'kalite');
+    c.finans = await rolluKisi('finans', 'muhasebe_finans');
     const firmaAc = async (ad: string, ePosta: string): Promise<number> => {
       const f = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci', ePosta })).firma;
       tamam<Tedarikci>(await istek(c.sa, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: f.id, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
@@ -209,10 +210,14 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.deepEqual(temiz.kalemFormBilgileri, []);
   });
 
-  test('4441 a madde 7: yazma yetkisi (kalite 403), eski sürüm 409, talepte olmayan kalem 400, kilitli talepte 422 ve yazılmaz', async () => {
+  test('4441 a madde 7: yazma yetkisi (kalite ve yalnız okuyan finans 403), eski sürüm 409, talepte olmayan kalem 400, kilitli talepte 422 ve yazılmaz', async () => {
     const { t, k1 } = await istenmis();
     const satir = [{ kalemId: k1, istenenTeslim: '2026-12-20', aciklama: 'ORN' }];
     assert.equal((await formYaz(c.talep, t, satir)).statusCode, 403);
+    // Finans satın almayı okur (açılış 200) ama yazamaz: okuma yetkisi form bilgisini yazdırmaz.
+    assert.equal((await istek(c.finans, 'GET', '/satin-alma-acilis')).statusCode, 200);
+    assert.equal((await formYaz(c.finans, t, satir)).statusCode, 403);
+    assert.deepEqual((await vt().tx((db) => talepOku(db, t.id)))!.kalemFormBilgileri, []);
     assert.equal((await formYaz(c.sa, t, satir, t.surum - 1)).statusCode, 409);
     const yok = await formYaz(c.sa, t, [...satir, { kalemId: randomUUID(), istenenTeslim: null, aciklama: 'x' }]);
     assert.equal(yok.statusCode, 400, yok.body);
