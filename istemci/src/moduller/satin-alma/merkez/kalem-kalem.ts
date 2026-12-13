@@ -190,13 +190,13 @@ export function bolunmusTalep(r: PurchaseRequest, kalemId: string, pay: Record<s
 }
 
 /* ---------------- sipariş adımı: kalem tablosu ---------------- */
-export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = true, baslik = true }: { tedarikciSutunu?: boolean; baslik?: boolean } = {}): string {
+export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = true, baslik = true, teklifId = null }: { tedarikciSutunu?: boolean; baslik?: boolean; /** 4453: yalnız bu siparişin kalemleri. */ teklifId?: string | null } = {}): string {
   const a = r.award;
   if (!a) return "";
   const ordered = COMMITTED.includes(r.status);
   // 4419 Madde 1 a: Logo'dan alınan siparişin satırı Logo'da değişir; o siparişin satırında Değiştir yoktur.
   const degistir = ordered && onaylayabilir() && awardOrders(r).some((o) => !o.logo?.logodanAlindi);
-  const satirlar = awardOrders(r).flatMap((o) => o.items.map((it) => {
+  const satirlar = awardOrders(r).filter((o) => teklifId === null || o.qid === teklifId).flatMap((o) => o.items.map((it) => {
     const l = a.lines?.find((x) => x.itemId === it.id && x.quoteId === o.qid);
     const miktar = l?.qty ?? it.qty ?? null;
     const h = isNum(miktar) ? basamakFiyati(o.q, it.id, miktar) : null;

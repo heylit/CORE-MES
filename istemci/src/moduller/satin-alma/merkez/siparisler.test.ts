@@ -127,13 +127,19 @@ describe('Siparişler (2430)', () => {
     expect(siparisListesi(BUGUN)[0]).toMatchObject({ kalem: 1, kalemAdlari: 'Deneme rulman 6204', tek: { gelen: 30, miktar: 40 } });
   });
 
-  it('satıra basınca talebin Sipariş adımı açılır, dönüş Siparişler', () => {
-    kur();
+  it('4453: verilmiş siparişin satırı o siparişin sayfasını açar (bölünmüş talepte kendi teklifi); onaylı, verilmemiş satır talebin Sipariş bölümünü', () => {
+    onayliKur();
     V.page = 'orders'; V.id = null; V.tab = null;
     render();
-    const k = ekranCiz();
+    let k = ekranCiz();
     talepSatiri(k, 't2:qa')!.click();
-    expect([V.page, V.id, V.tab]).toEqual(['request', 't2', 'order']);
+    expect([V.page, V.id, V.tab, V.siparis]).toEqual(['request', 't2', 'order', 'qa']);
+    V.page = 'orders'; V.id = null; V.tab = null; V.siparis = null;
+    render();
+    k = ekranCiz();
+    fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
+    talepSatiri(k, 't5:q5')!.click();
+    expect([V.page, V.id, V.tab, V.siparis]).toEqual(['request', 't5', 'order', null]);
   });
 
   it("3384 a: Logo irsaliyelerini görene rozet altında irsaliye ve fatura özeti, Logo'da fark sayısı ve sekmesi; görmeyene hiçbiri", async () => {

@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import { DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
-import { durumEtiketi } from '../merkez/calc.ts';
+import { durumEtiketi, siparisListesi, type SiparisSatiri } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
 import { S, V, backend } from '../merkez/store.ts';
 import { ayirmaNedeni } from '../merkez/birlestirme.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { AYRINTI, eylemCalistir, go, toast } from '../merkez/ui.ts';
-import { dayDiff, fmtDate, money, todayStr } from '../merkez/util.ts';
+import { dayDiff, fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
 import {
-  TUTAR_ETIKETI, basliktakiTutar, gecikmisMi, nextStep, render, talepBolumu, talepIslemleri, tekBolumAcik, tekBolumu, type NextBtn,
+  TUTAR_ETIKETI, basliktakiTutar, gecikmisMi, logoDurumu, nextStep, render, siparisSayfasiVerisi, talepBolumu, talepIslemleri, tekBolumAcik, tekBolumu,
+  type LogoDurumu, type NextBtn,
 } from '../merkez/views.ts';
+import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
+import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { gelisGunu } from '../merkez/kimlik.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
@@ -111,6 +114,9 @@ export function TalepAyrinti() {
   const donus = DONUS[AYRINTI.donus] ?? 'Taleplere dön';
   if (!r) return <div className="sa-ekran"><Dugme tur="ikincil" simge="chev-left" onClick={() => { go(AYRINTI.donus); }} data-sa-geri="">{donus}</Dugme><DurumKutusu durum="bos" mesaj="Talep bulunamadı; silinmiş olabilir." /></div>;
 
+  const sp = V.siparis ? siparisListesi(todayStr()).find((x) => x.anahtar === `${r.id}:${V.siparis ?? ''}`) : undefined;
+  if (sp) return <SiparisSayfasi r={r} s={sp} donus={donus} cizimAcik={cizimAcik} cizimYaz={cizimYaz} yazar={yazar} />;
+
   const sec = talepBolumu(r);
   const n = nextStep(r);
   // 4438 b: tek sayfa; adım şeridi, bilgi kutuları, kalem şeridi ve "Şimdi yapılacak" bandı yok. Başlıkta tek satır kısa bilgi,
@@ -141,6 +147,61 @@ export function TalepAyrinti() {
       />
       <BirlesikSerit r={r} yazar={yazar} />
       <TekSayfaTeklif r={r} />
+      <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">
+        <TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} gorunum="satin-alma" />
+      </Pencere>
+    </div>
+  );
+}
+
+/** 4453: Siparişler listesinden açılan tek siparişin sayfası, talep sayfası (talep/TalepSayfasi.tsx) düzeninde: başlıkta sipariş no ve
+ *  tedarikçi, durum rozeti; iki sütun bilgi, aşama şeridi (Sipariş, Teslim, Kalite, Fatura) ve sekmeler. Seçili sekmenin gövdesi
+ *  merkezdedir (siparis-sayfasi.ts); işlemler merkezin işlemlerini adıyla çağırır. */
+const SIPARIS_ASAMALARI = ['Sipariş', 'Teslim', 'Kalite', 'Fatura'] as const;
+const SEKME_SIMGESI: Record<SiparisSekmesi, SimgeAdi> = { kalemler: 'list', malkabul: 'box', kalite: 'clipboard-check', fatura: 'lira', hareketler: 'clock' };
+const LOGO_TONU: Record<LogoDurumu['ton'], RozetTonu> = { good: 'tamam', info: 'bilgi', warn: 'uyari', bad: 'hata', mute: 'pasif' };
+function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: PurchaseRequest; s: SiparisSatiri; donus: string; cizimAcik: boolean; cizimYaz: (v: boolean) => void; yazar: boolean }) {
+  const qid = s.anahtar.slice(r.id.length + 1);
+  const d = siparisSayfasiVerisi(r, qid);
+  const durum = s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : s.teslimVar ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif">Bekleniyor</Rozet>;
+  const logo = logoDurumu(s.logo);
+  const fiyatGorur = !fiyatKilitli();
+  const belge = fiyatGorur && Number(s.supplierId) > 0;
+  const eylemler: MenuOgesi[] = [
+    ...(belge && belgePenceresiVar() ? [{ anahtar: 'pdf', baslik: 'Sipariş emri (PDF)', simge: 'file' as const, sec: () => { eylemCalistir('si-belge', { anahtar: s.anahtar }); } }] : []),
+    ...(belge && belgeEpostasiVar() ? [{ anahtar: 'eposta', baslik: 'E-posta ile gönder', simge: 'mail' as const, sec: () => { eylemCalistir('si-eposta', { anahtar: s.anahtar }); } }] : []),
+    { anahtar: 'talep', baslik: `Talebi aç (${r.no})`, simge: 'list', sec: () => { go('request', r.id, 'order'); } },
+    { anahtar: 'cizim', baslik: 'Çizimler', simge: 'file', sec: () => { cizimYaz(true); } },
+  ];
+  const sekme = siparisSekmesi(V.siparisSekme);
+  const sekmeler: Sekme<SiparisSekmesi>[] = (d?.bolumler ?? []).map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: SEKME_SIMGESI[b.anahtar], ...(b.sayi ? { sayi: b.sayi } : {}) }));
+  // Okuyucuda (satin-alma.yaz yok) düzenleme düğmesi çizilmez; sunucu da yazmayı reddeder.
+  const duzenle = d && yazar && !V.siparisDuzenle ? { etiket: 'Siparişi düzenle', simge: 'edit' as const, yap: () => { V.siparisDuzenle = true; render(); } } : null;
+  return (
+    <div className="sa-ekran sa-ekran-ayrinti sa-ekran-talep-ayrinti sa-ekran-siparis">
+      <SayfaBasligi
+        baslik={`${s.orderNo || 'Sipariş'} · ${s.tedarikci}`}
+        geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
+        alt={<span className="sa-tek-bilgi">{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}</span>}
+        eylemler={eylemler}
+        {...(duzenle ? { birincil: duzenle } : {})}
+      />
+      <div className="sa-ts-bilgi">
+        <BilgiListesi satirlar={[
+          ['Tedarikçi', s.tedarikci],
+          ['Sipariş tarihi', s.siparisTarihi ? fmtDate(s.siparisTarihi) : null],
+          ['Beklenen teslim', s.termin ? <span key="t">{fmtDate(s.termin)}{s.buHafta && !s.teslim ? <> <Rozet ton="uyari" gorunum="cizgi">Bu hafta</Rozet></> : null}</span> : null],
+          ['Dış sipariş no', s.poNo ? <span key="p" className="mono">{s.poNo}</span> : null],
+        ]} />
+        <BilgiListesi satirlar={[
+          ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'order'); }}>{r.no}</button>],
+          ['Kalemler', `${String(s.kalem)} kalem · ${String(s.gelenKalem)} tam geldi`],
+          ...(fiyatGorur ? [['Tutar', s.tutar === null ? null : `${money(s.tutar, 'TRY', 0)} (KDV hariç)`] as const] : []),
+          ['Logo', logo ? <Rozet key="l" ton={LOGO_TONU[logo.ton]} {...(logo.baslik ? { title: logo.baslik } : {})}>{logo.metin}</Rozet> : null],
+        ]} />
+      </div>
+      {d && <AsamaSeridi etiket={`${s.orderNo || 'Sipariş'} aşamaları`} asamalar={SIPARIS_ASAMALARI} sira={d.sira} bilgi={d.bilgi} />}
+      {sekmeler.length > 0 && <Sekmeler etiket={`${s.orderNo || 'Sipariş'} bölümleri`} sekmeler={sekmeler} secili={sekme} sec={(k) => { V.siparisSekme = k; render(); }} />}
       <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">
         <TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} gorunum="satin-alma" />
       </Pencere>
