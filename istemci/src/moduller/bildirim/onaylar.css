@@ -1,0 +1,29 @@
+/* 4455: Onaylar ve Vekaletler (B Pano). */
+.tc-onay-sayfa { display: flex; flex-direction: column; gap: var(--b-4); }
+.tc-onay-not { color: var(--muted); font-size: var(--yazi-s); }
+.tc-onay-kayit { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-onay-modul { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-onay-ozet { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--dokunma) * 4), 1fr)); gap: var(--b-2); margin-block-end: var(--b-3); }
+.tc-onay-ozet-kutu {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: var(--b-2); row-gap: var(--b-1);
+  padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel); color: var(--ink);
+  font: inherit; text-align: start; cursor: pointer; min-block-size: var(--dokunma);
+}
+.tc-onay-ozet-kutu .tc-onay-not { grid-column: 2 / -1; }
+.tc-onay-ozet-kutu[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; }
+.tc-onay-ozet-kutu:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }
+.tc-onay-ozet-ad { min-width: 0; }
+/* Telefonda kutular tek satır kayan şerittir; onay tablosu ilk ekranda başlar (Arayüz ön bakışı 4455 ikinci tur). */
+@media (max-width: 767px) {
+  .tc-onay-ozet { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-block-end: var(--b-1); }
+  .tc-onay-ozet-kutu { flex: 0 0 auto; scroll-snap-align: start; grid-template-columns: auto auto auto; }
+  .tc-onay-ozet-eski { display: none; }
+}
+.tc-onay-alt { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dokunma) * 8)), 1fr)); gap: var(--b-4); }
+.tc-onay-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tc-onay-liste li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-1) var(--b-2); align-items: center;
+  padding-block: var(--b-2); border-block-end: 1px solid var(--edge);
+}
+.tc-onay-liste li > span { grid-column: 1; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-onay-liste li > :last-child { grid-column: 2; grid-row: 1 / span 2; }

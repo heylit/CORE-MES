@@ -359,6 +359,7 @@ const SAYFA_GRUBU: Readonly<Record<string, string>> = {
   'sayfa.profil': 'profil',
   'sayfa.proje-gorevlerim': 'projeler',
   'sayfa.bildirim-merkezi': 'bildirim',
+  'sayfa.onaylar': 'bildirim',
 };
 
 const SAYFA_ADLARI = new Map<string, string>(TUM_SAYFALAR.map((s) => [s.islem, s.baslik]));
