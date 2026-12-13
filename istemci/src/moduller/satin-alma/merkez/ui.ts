@@ -1763,6 +1763,18 @@ const spOneriKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: PurchaseR
     toast(degisiklik ? (sonuc === "onay" ? "Değişiklik onaylandı, siparişe uygulandı" : "Değişiklik reddedildi") : sonuc === "onay" ? "Onaylandı, sipariş verildi" : "Sipariş önerisi reddedildi");
   });
 };
+// 4416 a: talebin kendi onayı; ret notu zorunlu (talep sahibine gider).
+const talepOnayiKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: PurchaseRequest | null) => {
+  if (!r || r.status !== "reqApproval" || !onaylayabilir()) return;
+  const alan = document.querySelector<HTMLInputElement>("#tap-note");
+  const not = alan?.value.trim() ?? "";
+  if (sonuc === "ret" && !not) { toast("Ret nedenini Not alanına yazın; talep sahibi görür."); alan?.focus(); return; }
+  void backend.talepOnayiKarari(r.id, sonuc, not).then(ok => {
+    if (ok) toast(sonuc === "onay" ? "Talep onaylandı, satın almaya düştü" : "Talep reddedildi, sahibine döndü");
+  });
+};
+ACTIONS["talep-onayla"] = talepOnayiKarari("onay");
+ACTIONS["talep-reddet"] = talepOnayiKarari("ret");
 ACTIONS["sp-oneri-onayla"] = spOneriKarari("onay");
 ACTIONS["sp-oneri-reddet"] = spOneriKarari("ret");
 document.addEventListener("change", (e) => {

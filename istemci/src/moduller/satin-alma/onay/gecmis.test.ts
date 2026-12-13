@@ -101,3 +101,21 @@ describe('4421: vekaleten karar her yerde verenin adını taşır', () => {
     expect(kararVeren({ name: '', vekaleten: null }, 'ORN Yedek')).toBe('ORN Yedek');
   });
 });
+
+describe('4420: Tüm onaylarda talep onayı', () => {
+  const k = (id: number, tur: 'gonder' | 'onay' | 'ret', saat: number, kisiAdi: string, notlar = '', vekaletenAdi: string | null = null) =>
+    ({ id, tur, zaman: new Date(T0 + saat * SAAT).toISOString(), kisiId: id, kisiAdi, notlar, vekaletenAdi });
+  it('her onay ve ret satırdır, göndereni ondan önceki gönderimdir; son kaydı gönder olan talep bekleyendir; tutar yok', () => {
+    const r = talep({ status: 'reqApproval', talepOnaylari: [
+      k(1, 'gonder', 0, 'ORN Açan'), k(2, 'ret', 1, 'ORN Vekil', 'birim yok', 'ORN Müdür'), k(3, 'gonder', 2, 'ORN Talep Eden'),
+    ] });
+    const s = onayGecmisi([r], ortam());
+    expect(s.map((x) => [x.anahtar, x.tur, x.durum, x.kararVerenAdi, x.vekaletenAdi, x.gonderenAdi, x.tutar, x.not])).toEqual([
+      ['tb:t1', 'talep', 'bekliyor', null, null, 'ORN Talep Eden', null, ''],
+      ['t:2', 'talep', 'reddedildi', 'ORN Vekil', 'ORN Müdür', 'ORN Açan', null, 'birim yok'],
+    ]);
+    const onayli = onayGecmisi([talep({ status: 'draft', talepOnaylari: [k(1, 'gonder', 0, 'ORN Açan'), k(2, 'onay', 1, 'ORN Müdür')] })], ortam());
+    expect(onayli.map((x) => [x.tur, x.durum, x.gonderim])).toEqual([['talep', 'onaylandi', T0]]);
+    expect(gecmisSuz(s, { durum: 'hepsi', tur: 'talep', bas: '', son: '', yalnizVekaleten: true }).map((x) => x.anahtar)).toEqual(['t:2']);
+  });
+});

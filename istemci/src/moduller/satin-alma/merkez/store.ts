@@ -193,6 +193,8 @@ export interface Backend {
   talepAyir(talepId: string): Promise<boolean>;
   /** 3574-1: onaya düşen siparişin onayı ya da reddi (onay yetkilisi; dört göz sunucuda). */
   siparisOnerisiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
+  /** 4416 a: talebin kendi onayı (tek adım); ret notu zorunlu. */
+  talepOnayiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
   /** 3574-2a: verilmiş siparişin değişikliği (bütün satırlar son hâliyle). 'onayda': değişiklik onaya düştü, sipariş eski hâliyle sürer.
    *  Başarısızsa ileti gösterilir, null döner. */
   siparisDegistir(talepId: string, govde: Omit<SiparisDegistirGovdesi, 'surum'>): Promise<'uygulandi' | 'onayda' | null>;

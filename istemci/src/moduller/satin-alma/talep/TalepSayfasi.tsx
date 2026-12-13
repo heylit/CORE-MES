@@ -15,6 +15,7 @@ import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
 import { SATIN_ALMA_OKUR, kalemOzeti } from './TalepListesi.tsx';
+import { TalepOnayiBandi, statuMetni } from './TalepOnayiBandi.tsx';
 
 type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'gecmis';
 type Kalem = Talebim['kalemler'][number];
@@ -163,7 +164,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
   return (
     <div className="sa-ts">
       <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: 'Taleplere dön', yap: geri }}
-        alt={<Rozet ton={DURUM[t.durum].ton}>{DURUM[t.durum].metin}</Rozet>}
+        alt={<Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>}
         {...(eylemler[0] ? { birincil: eylemler[0] } : {})} />
       <div className="sa-ts-bilgi">
       <BilgiListesi satirlar={[
@@ -179,6 +180,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         ['Sipariş no', siparisNolari.length ? <span key="s" className="mono">{siparisNolari.join(', ')}</span> : null],
       ]} />
       </div>
+      {t.durum === 'talep_onayda' && <TalepOnayiBandi t={t} />}
       {t.guncellemeGrubu && (
         <p className="sa-talep-not sa-ts-kilit">
           <Simge ad="layers" boyut="k" /> {t.guncellemeGrubu.find((x) => x.kok)?.id === t.id ? 'Güncellemeleri' : 'Güncelleme grubu'}:{' '}
