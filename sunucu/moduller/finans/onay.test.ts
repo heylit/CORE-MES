@@ -442,6 +442,11 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
       assert.ok(red.every(temizMi), 'karar notu girmez');
       assert.ok((await kuyruk('finans.reddedildi')).every((x) => !x.baslik.includes('gizli')));
 
+      // finans.onay taşıyan yönetici talep açınca kendine görev yazılmaz; öteki onaylayan alır.
+      const y = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4003), 'yonetici')).talep;
+      const yAlan = (await bildirimler(BEKLIYOR, y.id)).map((b) => b.kisiId);
+      assert.ok(yAlan.includes(onayci) && !yAlan.includes(yoneticiId), 'onaylayabilen açan kendi talebi için görev almaz');
+
       const v = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4002))).talep;
       tamam(await yaz(`/finans/onay-talepleri/${v.id}/vazgec`, { surum: v.surum }));
       assert.ok((await bildirimler(BEKLIYOR, v.id)).every((b) => b.yapildi), 'vazgeçince görev kapanır');
