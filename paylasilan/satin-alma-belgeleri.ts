@@ -92,6 +92,32 @@ export function istekMetniDoldur(metin: string, d: IstekDegerleri): string {
   }).join('\n');
 }
 
+// 3593 (KURGU 3.5, Risk S9): kalem altında malzeme özellikleri ve talep edenin kabul ettiği alternatif kartları; fiyat, firma ve kişi
+// yok. Ekrandaki kâğıt ve PDF aynı metni basar. Şartlı kart talep edenin onayını gerektirdiği için formda yazılmaz.
+export const ALTERNATIF_TURU_ADI = { tam: 'tam', ust: 'üst', sartli: 'şartlı' } as const;
+export const ALTERNATIF_NOTU = 'Alternatif teklif ederseniz teklifte gerçek değeri yazın.';
+export const ALTERNATIF_DIPNOTU = 'Ø: çap, boy: uzunluk, ölçüler mm. "Birebir": ana malzemeyle aynı değer. Aralıklar uçlar dahildir. Alternatif teklifler yukarıdaki sınırlar içinde değerlendirilir; sınır dışı teklif kabul edilmez.';
+export interface MalzemeOzelligi { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null; ayrinti: readonly { ad: string; deger: string }[] }
+export interface KalemAlternatifi { ad: string; tur: keyof typeof ALTERNATIF_TURU_ADI; ozet: string }
+export function malzemeOzelligiMetni(m: MalzemeOzelligi | null | undefined): string {
+  if (!m) return '';
+  const ana = [m.kalite, m.durum, m.islem ? `işlem ${m.islem}` : null, m.olcu].filter((x): x is string => !!x);
+  const adlar = new Set(['kalite', 'durum', 'işlem', 'islem', 'ölçü', 'olcu']);
+  return [...ana, ...m.ayrinti.filter((x) => !adlar.has(x.ad.toLocaleLowerCase('tr-TR'))).map((x) => `${x.ad}: ${x.deger}`)].join(' · ');
+}
+export const alternatifMetni = (a: KalemAlternatifi): string => `${a.ad} · ${ALTERNATIF_TURU_ADI[a.tur]} · ${a.ozet}`;
+// Teklif formunda kalemin malzeme satırları (PDF); kartı ve işaretli alternatifi olmayan kalemde boş.
+export function kalemMalzemeSatirlari(m: MalzemeOzelligi | null | undefined, alternatifler: readonly KalemAlternatifi[]): string[] {
+  if (!m && alternatifler.length === 0) return [];
+  const oz = malzemeOzelligiMetni(m);
+  const yazilan = alternatifler.filter((x) => x.tur !== 'sartli');
+  return [
+    ...(oz ? [`Malzeme özellikleri: ${oz}`] : []),
+    `Kabul edilen alternatifler: ${yazilan.length ? yazilan.map(alternatifMetni).join('; ') : 'Yok; yalnız bu malzeme.'}`,
+    ...(yazilan.length ? [ALTERNATIF_NOTU] : []),
+  ];
+}
+
 export interface TeklifTalebiKalemi { ad: string; kod: string; ek: string[]; miktar: number | null; birim: string; istenenTeslim?: string }
 export interface TeklifTalebiGirdisi {
   baslik: string; rfqNo: string | null; talepNo: string; konu: string;
@@ -103,6 +129,8 @@ export interface TeklifTalebiGirdisi {
   isteyen?: { ad: string; eposta: string };
   giris: string; kapanis: string; alt: string; istenenler: string[]; imzalar: string[];
   kalemler: TeklifTalebiKalemi[];
+  // Bir kalemde alternatif yazıldıysa tablonun altında alternatif dipnotu basılır.
+  alternatifDipnotu?: boolean;
 }
 // --- 4441: eski form düzeninde kâğıt (satin-alma-form-pdf.ts çizer) -----------------------------------------------------------
 
@@ -209,6 +237,7 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
     toplamlar: [{ etiket: 'Ara toplam', degerler: [''] }, { etiket: 'KDV', degerler: [''] }, { etiket: 'Genel toplam', degerler: [''], vurgu: true }],
     tabloAlti: 'Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur. Miktara göre kademeli fiyatınız varsa ayrıca belirtiniz.',
     alt: [
+      ...(g.alternatifDipnotu ? [{ tur: 'not', metin: ALTERNATIF_DIPNOTU } as const] : []),
       { tur: 'kutular', kutular: [
         { baslik: 'Teklif koşulları', baslikEk: '(tedarikçi doldurur)', ogeler: [{ tur: 'form', satirlar: [
           { etiket: 'Para birimi', para: PARA_SECENEKLERI },

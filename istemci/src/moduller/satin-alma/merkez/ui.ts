@@ -1050,7 +1050,9 @@ export function eylemCalistir(act: string, veri: Record<string, string> = {}): v
   const r = V.page === "request" && V.id ? S.requests[V.id] ?? null : null;
   ACTIONS[act]?.(el, r);
 }
-export function go(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
+export function go(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; V.siparisDuzenle = false; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
+/** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
+export function siparisAc(talepId: string, teklifId: string): void { go("request", talepId, "order"); V.siparis = teklifId; render(); }
 document.addEventListener("click", (e) => {
   if (!kokIcinde(e)) return;
   const target = e.target as HTMLElement;
@@ -1181,7 +1183,7 @@ const ACTIONS: Record<string, Action> = {
   // 4438 b: verilmiş siparişin kendi satırından Sipariş Emri (PDF) ve e-postası (4441 köprüsü); "Vazgeç" düzenleme alanını kapatır.
   "si-belge": (el, r) => { const a = siparisAcilisi(el, r); if (a) belgePenceresiAc(a); },
   "si-eposta": (el, r) => { const a = siparisAcilisi(el, r); if (a) belgeEpostasiAc(a); },
-  "si-vazgec": () => { V.tab = "order"; render(); },
+  "si-vazgec": () => { V.tab = "order"; V.siparisDuzenle = false; render(); },
   "remind": (el, r) => {
     if (!r) return; const sid = el.dataset.sid!;
     const x = (r.rfqs || []).find(x => x.supplierId === sid);
@@ -1344,6 +1346,7 @@ const ACTIONS: Record<string, Action> = {
     const approved = (a.approvals || []).slice(-1)[0];
     const was = COMMITTED.includes(n.status);
     if (!was) n.status = "ordered";
+    V.siparisDuzenle = false;
     saveRequest(n, was ? "Sipariş bilgileri güncellendi" : `Sipariş verildi${a.poNo ? " (" + a.poNo + ")" : ""}, beklenen teslim ${fmtDate(a.expectedDate)}${approved && approved.decision === "approved" ? "" : ", onaysız sipariş"}${a.fx && Object.keys(a.fx).length ? "; kurlar sabitlendi: " + Object.entries(a.fx).map(([c, v]) => `${c} ${nfx.format(v)}`).join(", ") : ""}`);
     toast(was ? "Güncellendi" : "Sipariş kaydedildi");
   },
@@ -1871,9 +1874,10 @@ async function faturalariYukle(): Promise<void> {
   const liste = await backend.siparisFaturalari(fs.talepId, fs.teklifId);
   if (faturaSiparisi === fs && $("#fi-list")) $("#fi-list").innerHTML = faturaListesiHTML(liste);
 }
-ACTIONS["order-invoices"] = (_el, r) => {
+ACTIONS["order-invoices"] = (el, r) => {
   if (!r || !canWrite()) return;
-  const os = awardOrders(r);
+  // 4453: siparişin sayfasından yalnız o sipariş.
+  const os = awardOrders(r).filter(o => !el.dataset.qid || o.qid === el.dataset.qid);
   if (!os.length) { toast("Siparişte tedarikçi yok."); return; }
   faturaSiparisi = { talepId: r.id, teklifId: os[0]!.qid };
   openModal(`<div class="mh"><h2>Siparişin faturaları</h2></div><div class="mb"><p class="small muted">Fatura Finans sayfasında girilir; burada siparişin tedarikçisinin alış faturası siparişe bağlanır. Başka siparişe bağlı fatura önce oradan kaldırılır.</p>

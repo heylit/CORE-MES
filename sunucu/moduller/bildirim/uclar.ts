@@ -27,6 +27,9 @@ import {
   gecikmeAksiyonEkleGovdesi, gecikmeAksiyonuParametresi, gecikmeAksiyonYapildiGovdesi, gecikmeKaydiCevabi, gecikmeNedenYazGovdesi, gecikmeSorgusu,
 } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
 import { belgeEpostaUclari } from './belge-eposta/uclar.ts';
+import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
+import { onaylarCevabi, onaylarSorgusu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
+import { onaylar, onayMenuSayaclari } from './onaylar/servis.ts';
 import { gecikmeAksiyonuEkle, gecikmeAksiyonuIsaretle, gecikmeKaydi, gecikmeNedeniYaz } from './gecikme.ts';
 import { acikTakipler, gecikenlerim, kademeAyarlari, kademeAyariYaz, seridim } from './kademe.ts';
 import {
@@ -57,6 +60,15 @@ export const uclar = [
     isle: ({ db, kullanici, sorgu }) => bildirimListesi(db, kullanici, sorgu),
   }),
   uc({ yontem: 'GET', yol: '/bildirimler/sayac', yetki: 'oturum', sahiplik: 'kendi', cevap: bildirimSayacCevabi, isle: ({ db, kullanici }) => bildirimSayaci(db, kullanici) }),
+  // 4455: Onaylar ve Vekaletler. Kişinin kendi onay görevleri; sayfa işlemi veri vermez, satırlar yalnız oturumdaki kişinin.
+  uc({
+    yontem: 'GET', yol: '/bildirimler/onaylar', yetki: 'oturum', sahiplik: 'kendi', sorgu: onaylarSorgusu, cevap: onaylarCevabi,
+    isle: ({ db, kullanici, sorgu }) => onaylar(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: '/bildirimler/onaylar/sayac', yetki: 'oturum', sahiplik: 'kendi', cevap: ikinciMenuSayacSemasi,
+    isle: ({ db, kullanici }) => onayMenuSayaclari(db, kullanici),
+  }),
   uc({
     yontem: 'POST', yol: '/bildirimler/:id/okundu', yetki: 'oturum', sahiplik: 'kendi', parametre: bildirimParametresi, cevap: bildirimCevabi,
     isle: ({ db, kullanici, parametre }) => okundu(db, kullanici, parametre.id),

@@ -1161,3 +1161,12 @@
 /* 4438 b: talep sayfasında teklif tablosu bölümün içindedir; sipariş ve geçmiş özetleri sayfanın kendi bölümlerinde durduğu için
    tabloda tekrar çizilmez. */
 .sa-kok .sa-tek-teklif .sa-teklif-toplama > .tc-acilir-bolum{ display:none; }
+/* 4453: tek siparişin sayfası. Üst özet kutusu bölümlerden önce; hareketler tarih sütunlu tek liste. */
+/* 4453: dar panelde (telefon, %130 yazı) form ızgarası tek sütun; tarih alanı kesilmez. */
+@container panel (max-width:440px){ .sa-kok .sa-sp-duzenle .grid.g3, .sa-kok .sa-sp-duzenle .grid.g2, .sa-kok .sa-sp-duzenle .grid.g4{ grid-template-columns:minmax(0,1fr); } }
+.sa-kok .sa-sp-hareketler{ list-style:none; margin:0; padding:0; display:grid; gap:var(--b-2); }
+.sa-kok .sa-sp-hareketler > li{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--b-1) var(--b-4); align-items:baseline; padding-bottom:var(--b-2); border-bottom:1px solid var(--sa-line-2); }
+.sa-kok .sa-sp-h-tarih{ white-space:nowrap; }
+.sa-kok .sa-sp-h-metin{ min-width:0; overflow-wrap:anywhere; }
+@container panel (max-width:480px){ .sa-kok .sa-sp-hareketler > li{ grid-template-columns:minmax(0,1fr); } }
+.sa-kok .sa-sp-hareketler > li:last-child{ border-bottom:0; }

@@ -14,6 +14,47 @@ export const satinAlmaBelgesiSorgusu = z.object({
   sartname: z.enum(['evet', 'hayir']).optional(),
 });
 
+// 4441 D8: belgenin kâğıdı (PDF'i çizen modelin kendisi). Pencere kâğıdı tarayıcıda aynı çiziciyle ve aynı yazı tipiyle SVG olarak
+// çizer; ekrandaki kâğıt indirilen ve e-postayla giden PDF'in aynısıdır. Logo ayrı gelir (data URL); yoksa null.
+// Kâğıt modeli çizicinin salt okunur tipleriyle aynı biçimde.
+const dizi = <T extends z.ZodType>(t: T) => z.array(t).readonly();
+const metinParcasi = z.object({ metin: z.string(), kalin: z.boolean().optional() });
+const ikili = z.tuple([z.string(), z.string()]).readonly();
+const kutuOgesi = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('ad'), metin: z.string() }),
+  z.object({ tur: z.literal('satir'), metin: z.string(), soluk: z.boolean().optional() }),
+  z.object({ tur: z.literal('bilgi'), satirlar: dizi(ikili) }),
+  z.object({ tur: z.literal('form'), satirlar: dizi(z.object({ etiket: z.string(), para: dizi(z.string()).optional() })) }),
+  z.object({ tur: z.literal('liste'), maddeler: dizi(z.string()), numarali: z.boolean() }),
+  z.object({ tur: z.literal('paragraf'), parcalar: dizi(metinParcasi), boyut: z.number().optional() }),
+  z.object({ tur: z.literal('zaman'), satirlar: dizi(ikili) }),
+  z.object({ tur: z.literal('cerceve'), yukseklik: z.number(), etiket: z.string().optional() }),
+  z.object({ tur: z.literal('bosluk'), yukseklik: z.number() }),
+]);
+const kagitKutusu = z.object({ baslik: z.string(), baslikEk: z.string().optional(), ogeler: dizi(kutuOgesi), enAz: z.number().optional() });
+const formBlogu = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('kutular'), kutular: dizi(kagitKutusu), aralik: z.number().optional() }),
+  z.object({ tur: z.literal('paragraf'), parcalar: dizi(metinParcasi) }),
+  z.object({ tur: z.literal('not'), metin: z.string() }),
+]);
+export const satinAlmaBelgesiKagidiCevabi = z.object({
+  kagit: z.object({
+    belgeAdi: z.string(), baslik: z.string(),
+    bant: z.object({ dokNo: z.string(), revTarihi: z.string(), revNo: z.string(), gizlilik: z.string(), uyari: z.string() }),
+    kunye: dizi(ikili), giris: dizi(formBlogu),
+    sutunlar: dizi(z.object({ baslik: z.string(), genislik: z.number(), hiza: z.enum(['sol', 'orta', 'sag']).optional(), dolacak: z.boolean().optional() })),
+    satirlar: dizi(z.object({
+      hucreler: dizi(z.union([z.string(), z.object({ ad: z.string(), kod: z.string().optional(), ek: dizi(z.string()).optional() })])),
+      kalin: dizi(z.number().int()).optional(),
+    })),
+    toplamEtiketSutunu: z.number().int(),
+    toplamlar: dizi(z.object({ etiket: z.string(), degerler: dizi(z.string()), vurgu: z.boolean().optional() })),
+    tabloAlti: z.string().optional(), alt: dizi(formBlogu), devamAlt: z.string(),
+  }),
+  logo: z.string().nullable(),
+});
+export type SatinAlmaBelgesiKagidiCevabi = z.output<typeof satinAlmaBelgesiKagidiCevabi>;
+
 // --- E6: belge e-postası (gönderim penceresi) -----------------------------------------------------------------------------------
 // Kime gövdede yoktur: sunucu firma kartından çözer. Ekler kaynağıyla gelir; içerik istemciden gelmez (yüklenen dosya önce `dosya`
 // modülüne yüklenir, burada yalnız özeti).

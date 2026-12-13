@@ -93,27 +93,27 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.bildirim-merkezi` | - |
-| `genel_mudur` | Genel Müdür | `sayfa.bildirim-merkezi` | - |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.bildirim-merkezi` | - |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.bildirim-merkezi` | - |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.bildirim-merkezi` | - |
+| `mudur` | Müdür | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `genel_mudur` | Genel Müdür | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.bildirim-merkezi` | - |
-| `uretim_muduru` | Üretim Müdürü | `sayfa.bildirim-merkezi` | - |
-| `planlama_proje` | Planlama ve Proje | `sayfa.bildirim-merkezi` | - |
-| `kalite` | Kalite | `sayfa.bildirim-merkezi` | - |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `planlama_proje` | Planlama ve Proje | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `kalite` | Kalite | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `cam` | CAM | `sayfa.bildirim-merkezi` | - |
-| `proses_muhendisi` | Proses Mühendisi | `sayfa.bildirim-merkezi` | - |
-| `operator` | Operatör | `sayfa.bildirim-merkezi` | - |
+| `proses_muhendisi` | Proses Mühendisi | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `operator` | Operatör | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.bildirim-merkezi` | - |
 | `bakim` | Bakım | `sayfa.bildirim-merkezi` | - |
-| `satin_alma` | Satın Alma | `sayfa.bildirim-merkezi` | - |
+| `satin_alma` | Satın Alma | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `depo` | Depo | `sayfa.bildirim-merkezi` | - |
 | `sevkiyat` | Sevkiyat | `sayfa.bildirim-merkezi` | - |
-| `vardiya_sorumlusu` | Vardiya Sorumlusu | `sayfa.bildirim-merkezi` | - |
+| `vardiya_sorumlusu` | Vardiya Sorumlusu | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `guvenlik_gorevlisi` | Güvenlik Görevlisi | `sayfa.bildirim-merkezi` | - |
-| `satis` | Satış | `sayfa.bildirim-merkezi` | - |
-| `insan_kaynaklari` | İnsan Kaynakları | `sayfa.bildirim-merkezi` | - |
+| `satis` | Satış | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
+| `insan_kaynaklari` | İnsan Kaynakları | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `idari_isler` | İdari İşler | `sayfa.bildirim-merkezi` | - |
 | `muhasebe_finans` | Muhasebe ve Finans | `sayfa.bildirim-merkezi` | - |
 

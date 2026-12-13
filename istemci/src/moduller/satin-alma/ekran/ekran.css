@@ -178,3 +178,5 @@
 /* 4438 b: talep tek sayfasında başlık ile ilk bölüm arasında yalnız bölümler arası boşluk kalır (Arayüz ön bakışı: boş bant). */
 .sa-kok #sa-ekran:has(> .sa-ekran-tek-sayfa) { padding-bottom: var(--b-3); }
 .sa-kok .sa-ekran-tek-sayfa, .sa-kok .sa-ekran-tek-sayfa > .tc-sbaslik { padding-bottom: 0; margin-bottom: 0; }
+/* 4453: sipariş sayfasının başlığındaki talep numarası talebe götürür. */
+.sa-sp-talep { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }

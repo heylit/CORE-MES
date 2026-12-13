@@ -113,7 +113,8 @@ test.describe('3574-2a Siparişi değiştir', () => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis([ONERI]) }));
     await ac('/satin-alma/onaylar');
     // 4436: Onaylar tek tablodur; talebin geçmiş onayları da satırdır, bekleyen değişiklik satırdan onaylanır.
-    const satir = page.getByRole('row', { name: /ORN değişecek sipariş/ }).filter({ has: page.getByRole('button', { name: /^Onayla: / }) });
+    // 4454: satır kalemdir, talep adı yazılmaz; talep no ile bulunur, Onayla onayın ilk kalem satırındadır.
+    const satir = page.getByRole('row', { name: /ST-2026-901/ }).filter({ has: page.getByRole('button', { name: /^Onayla: / }) });
     await expect(satir).toBeVisible({ timeout: 15_000 });
     await expect(satir.getByText('Sipariş değişikliği')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

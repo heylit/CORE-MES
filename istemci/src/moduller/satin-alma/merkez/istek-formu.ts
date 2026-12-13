@@ -7,7 +7,7 @@ import type { PurchaseRequest, RequestItem, Supplier } from "./tipler.ts";
 import { islenenMalzemeBlogu, teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { altBilgi, bilgi, kunye, kutu, satirlar, ustBant } from "./belge-parcalari.ts";
 import { esc, fmtDate, numIn, parseNum } from "./util.ts";
-import { TEKLIF_FORMU_ENAZ_SATIR } from "#paylasilan/satin-alma-belgeleri.ts";
+import { ALTERNATIF_DIPNOTU, ALTERNATIF_NOTU, TEKLIF_FORMU_ENAZ_SATIR, alternatifMetni, malzemeOzelligiMetni as ortakOzellikMetni } from "#paylasilan/satin-alma-belgeleri.ts";
 
 export type IstekAlani = "TEDARIKCI" | "YETKILI" | "TALEP_NO" | "KONU" | "IHTIYAC" | "SON_TARIH" | "FIRMA";
 export type IstekDegerleri = Partial<Record<IstekAlani, string>>;
@@ -41,14 +41,8 @@ const metin = (m: string) => m.split("\n").map((x) => esc(x)).join("<br>");
 // Şartlı kart talep edenin onayı gerektirdiği için varsayılan yazılmaz.
 export interface AlternatifYazimi { yaz: boolean; sartli: boolean }
 export const VARSAYILAN_ALTERNATIF_YAZIMI: AlternatifYazimi = { yaz: true, sartli: false };
-const TUR_ADI = { tam: "tam", ust: "üst", sartli: "şartlı" } as const;
-export function malzemeOzelligiMetni(it: Pick<RequestItem, "malzeme">): string {
-  const m = it.malzeme;
-  if (!m) return "";
-  const ana = [m.kalite, m.durum, m.islem ? `işlem ${m.islem}` : null, m.olcu].filter((x): x is string => !!x);
-  const adlar = new Set(["kalite", "durum", "işlem", "islem", "ölçü", "olcu"]);
-  return [...ana, ...m.ayrinti.filter((x) => !adlar.has(x.ad.toLocaleLowerCase("tr-TR"))).map((x) => `${x.ad}: ${x.deger}`)].join(" · ");
-}
+// Metin sunucu PDF'iyle ortak (`paylasilan/satin-alma-belgeleri.ts`).
+export const malzemeOzelligiMetni = (it: Pick<RequestItem, "malzeme">): string => ortakOzellikMetni(it.malzeme);
 export function yazilanAlternatifler(it: Pick<RequestItem, "alternatifler">, a: AlternatifYazimi): NonNullable<RequestItem["alternatifler"]> {
   return a.yaz ? (it.alternatifler ?? []).filter((x) => a.sartli || x.tur !== "sartli") : [];
 }
@@ -57,9 +51,8 @@ function kalemMalzemesi(it: RequestItem, a: AlternatifYazimi): string {
   const oz = malzemeOzelligiMetni(it);
   const ak = yazilanAlternatifler(it, a);
   const akMetni = !a.yaz ? "Yazılmıyor." : ak.length === 0 ? "Yok; yalnız bu malzeme." : "";
-  return `<dl class="doc-kalem-oz">${oz ? `<dt>Malzeme özellikleri</dt><dd>${esc(oz)}</dd>` : ""}<dt>Kabul edilen alternatifler</dt><dd>${akMetni ? esc(akMetni) : ak.map((x) => `<span class="doc-ak">${esc(`${x.ad} · ${TUR_ADI[x.tur]} · ${x.ozet}`)}</span>`).join("")}${ak.length ? '<small class="doc-ak-not">Alternatif teklif ederseniz teklifte gerçek değeri yazın.</small>' : ""}</dd></dl>`;
+  return `<dl class="doc-kalem-oz">${oz ? `<dt>Malzeme özellikleri</dt><dd>${esc(oz)}</dd>` : ""}<dt>Kabul edilen alternatifler</dt><dd>${akMetni ? esc(akMetni) : ak.map((x) => `<span class="doc-ak">${esc(alternatifMetni(x))}</span>`).join("")}${ak.length ? `<small class="doc-ak-not">${esc(ALTERNATIF_NOTU)}</small>` : ""}</dd></dl>`;
 }
-const ALTERNATIF_DIPNOTU = "Ø: çap, boy: uzunluk, ölçüler mm. \"Birebir\": ana malzemeyle aynı değer. Aralıklar uçlar dahildir. Alternatif teklifler yukarıdaki sınırlar içinde değerlendirilir; sınır dışı teklif kabul edilmez.";
 
 /** 4418 D5: Teklif Talep Formu'nun bant, alt bilgi ve genel şartlar ayarı; kayıtta yoksa hepsi boş (belgede boş hücre). */
 export type TeklifTalebiAyari = NonNullable<TeklifIstekFormuIcerigi["teklifTalebi"]>;

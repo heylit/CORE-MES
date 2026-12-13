@@ -11,10 +11,12 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { setOnaylayabilir } from '../merkez/roles.ts';
 import { S, bump } from '../merkez/store.ts';
 import { rotalar } from '../rotalar.tsx';
-import { TumOnaylar } from './TumOnaylar.tsx';
+import { TumOnaylar, karsMetni } from './TumOnaylar.tsx';
 
 const satirKarari = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('./satir-karari.ts', async (asil) => ({ ...(await asil<object>()), satirKarari }));
+const csvIndir = vi.hoisted(() => vi.fn());
+vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...(await asil<object>()), csvIndir }));
 
 // Kişiler uydurmadır. Zamanlar bugüne göredir (varsayılan aralık son 30 gün); gerçek saate sabit tarih yazılmaz.
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
@@ -125,7 +127,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
     const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: onayla' }));
     expect(pencere.getByText('T-c')).toBeTruthy();
-    expect(pencere.getByText(/Deneme Tedarikçi, 1 teklif/)).toBeTruthy();
+    expect(pencere.getByText(/Deneme c, 100 TL/)).toBeTruthy();
     fireEvent.click(pencere.getByRole('button', { name: 'Vazgeç' }));
     expect(satirKarari).not.toHaveBeenCalled();
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
@@ -146,34 +148,56 @@ describe('4421, 4436: Onaylar tablosu', () => {
     await waitFor(() => expect(satirKarari).toHaveBeenCalledWith(expect.objectContaining({ anahtar: 'k:c' }), 'ret', 'vade kısa'));
   });
 
-  it('4440: ok kalemleri aynı tabloda alt satır olarak açar (ad, kalem tutarı, miktar ve seçilen tedarikçi); kalem satırında karar düğmesi yok', () => {
-    fireEvent.click(tablo().getByRole('button', { name: 'Aç: T-c Deneme c' }));
-    const kalem = screen.getAllByRole('row').find((r) => r.getAttribute('data-alt-satir') === 'k:c/k1');
-    expect(kalem).toBeTruthy();
-    const h = within(kalem!);
-    expect(h.getByText('Deneme kalem')).toBeTruthy();
-    expect(h.getByText('100 TL')).toBeTruthy();
-    expect(h.getByText('10 adet, Deneme Tedarikçi')).toBeTruthy();
-    expect(h.queryByRole('button')).toBeNull();
-    fireEvent.click(kalem!);
-    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?talep=c');
-  });
-
-  const altSatirlar = (ust: string) => screen.getAllByRole('row').filter((r) => r.getAttribute('data-ust-satir') === ust);
-  const hucre = (tr: HTMLElement, sutun: string) => tr.querySelector(`td[data-sutun="${sutun}"]`)?.textContent ?? null;
-  const ac = (anahtar: string) => {
-    const tr = screen.getAllByRole('row').find((r) => r.getAttribute('data-satir') === anahtar);
-    fireEvent.click(within(tr!).getByRole('button', { name: /^Aç: / }));
+  const satir = (anahtar: string) => screen.getAllByRole('row').find((r) => r.getAttribute('data-satir') === anahtar);
+  const hucre = (tr: HTMLElement | undefined, sutun: string) => tr?.querySelector(`td[data-sutun="${sutun}"]`)?.textContent ?? null;
+  // İki kalemli onay: k1 yalnız q1'de en ucuz, k2'de q2 daha ucuz; karar tek tedarikçiye (q1) ya da bölünmüş.
+  const ikiKalemli = (bolunmus: boolean) => {
+    cleanup();
+    const ilk: Quote = { ...teklif, prices: { k1: 10, k2: 5 } };
+    const ikinci: Quote = { ...teklif, id: 'q2', supplierId: 'f2', supplierName: 'f2', prices: { k1: 12, k2: 3 } };
+    const e = talep('e', 'approval', []);
+    S.requests.e = { ...e, requester: 'Deneme İsteyen', rfqNo: 'RFQ-ORN-1', quotes: [ilk, ikinci],
+      items: [...e.items, { id: 'k2', materialId: null, name: 'Deneme ikinci kalem', spec: '', qty: 4, unit: 'kg' }],
+      award: bolunmus ? { ...e.award!, mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' } } : e.award! };
+    S.suppliers = { ...S.suppliers, f2: { id: 'f2', name: 'Deneme İkinci Tedarikçi' } as Supplier };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
   };
 
-  it('4440: kalem satırında onay sütunları (Durum, İşlem, Tür, Karar veren, Tarih, Not) boş', () => {
-    ac('o:o2');
-    const [kalem] = altSatirlar('o:o2');
-    for (const s of ['durum', 'islem', 'tur', 'karar-veren', 'karar', 'not']) expect(hucre(kalem!, s), s).toBe('');
-    expect(hucre(kalem!, 'no')).toBe('Deneme kalem');
+  it('4454 T1: her kalem bir satır; talep no, RFQ no ve talep eden her satırda; Onayla ve Reddet yalnız onayın ilk satırında', () => {
+    ikiKalemli(false);
+    const [k1, k2] = [satir('k:e:k1'), satir('k:e:k2')];
+    for (const tr of [k1, k2]) {
+      expect(hucre(tr, 'no')).toContain('T-e');
+      expect(hucre(tr, 'no')).toContain('RFQ-ORN-1');
+      expect(hucre(tr, 'no')).toContain('Deneme İsteyen');
+      expect(hucre(tr, 'talep-eden')).toBe('Deneme İsteyen');
+      expect(hucre(tr, 'firma')).toBe('Deneme Tedarikçi');
+    }
+    expect([hucre(k1, 'kalem'), hucre(k2, 'kalem')]).toEqual(['Deneme kalem10 adet', 'Deneme ikinci kalem4 kg']);
+    expect([hucre(k1, 'tutar'), hucre(k2, 'tutar')]).toEqual(['100 TL10,00 TL / adet', '20 TL5,00 TL / kg']);
+    expect(within(k1!).getByRole('button', { name: 'Onayla: T-e' })).toBeTruthy();
+    expect(within(k2!).queryByRole('button')).toBeNull();
+    expect(tablo().getAllByRole('button', { name: 'Onayla: T-e' })).toHaveLength(1);
+    expect([k1!.getAttribute('data-tur'), k2!.getAttribute('data-tur')]).toEqual(['sa-onay-ilk', null]);
   });
 
-  it('4440: talep onayı satırının kalemlerinde tutar ve tedarikçi yok, yalnız miktar (talebin kararı olsa da)', () => {
+  it('4454 T1: karşılaştırma sütunu en ucuzu, daha ucuz teklifi ve tek teklifi yazar', () => {
+    ikiKalemli(false);
+    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki teklif +%20');
+    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Daha ucuzu varDeneme İkinci Tedarikçi %67 ucuz');
+    expect(hucre(satir('k:c:k1'), 'kars')).toBe('Tek teklif');
+  });
+
+  it('4454 T2: bölünmüş kararda her kalem kendi tedarikçisini ve tutarını yazar', () => {
+    ikiKalemli(true);
+    const [k1, k2] = [satir('k:e:k1'), satir('k:e:k2')];
+    expect([hucre(k1, 'firma'), hucre(k1, 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL10,00 TL / adet']);
+    expect([hucre(k2, 'firma'), hucre(k2, 'tutar')]).toEqual(['Deneme İkinci Tedarikçi', '12 TL3,00 TL / kg']);
+    expect(hucre(k2, 'kars')).toBe('En ucuzsonraki teklif +%67');
+  });
+
+  it('4454 T3: talep onayı satırında firma, tutar ve karşılaştırma yok, yalnız miktar (talebin kararı olsa da)', () => {
     cleanup();
     const gun = new Date(Date.now() - GUN).toISOString(); // saat-serbest: dönem süzgeci bugüne göredir; kayıt her zaman dünkü, sonuç günden bağımsız
     S.requests.a = { ...S.requests.a!, talepOnaylari: [
@@ -182,38 +206,87 @@ describe('4421, 4436: Onaylar tablosu', () => {
     ] };
     bump();
     render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
-    ac('t:2');
-    const [kalem] = altSatirlar('t:2');
-    expect(hucre(kalem!, 'tutar')).toBe('');
-    expect(hucre(kalem!, 'ozet')).toBe('10 adet');
-    ac('o:o1');
-    expect(hucre(altSatirlar('o:o1')[0]!, 'ozet')).toBe('10 adet, Deneme Tedarikçi');
+    const tr = satir('t:2:k1');
+    expect([hucre(tr, 'firma'), hucre(tr, 'tutar'), hucre(tr, 'kars')]).toEqual(['—Girilmemiş', '—Girilmemiş', '—Girilmemiş']);
+    expect(hucre(tr, 'miktar')).toBe('10 adet');
+    expect([hucre(satir('o:o1:k1'), 'firma'), hucre(satir('o:o1:k1'), 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL10,00 TL / adet']);
   });
 
-  it('4440: bölünmüş kararda her kalem kendi tedarikçisini ve tutarını yazar; üst satır "A +1"', () => {
-    cleanup();
-    const ikinci: Quote = { ...teklif, id: 'q2', supplierId: 'f2', supplierName: 'f2', prices: { k1: 12, k2: 3 } };
-    const ilk: Quote = { ...teklif, prices: { k1: 10, k2: 5 } };
-    const e = talep('e', 'approval', []);
-    S.requests.e = { ...e, items: [...e.items, { id: 'k2', materialId: null, name: 'Deneme ikinci kalem', spec: '', qty: 4, unit: 'kg' }],
-      quotes: [ilk, ikinci], award: { ...e.award!, mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' } } };
-    S.suppliers = { ...S.suppliers, f2: { id: 'f2', name: 'Deneme İkinci Tedarikçi' } as Supplier };
-    bump();
-    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
-    expect(tablo().getByText('Deneme Tedarikçi +1, 2 teklif')).toBeTruthy();
-    ac('k:e');
-    const [k1, k2] = altSatirlar('k:e');
-    expect([hucre(k1!, 'tutar'), hucre(k1!, 'ozet')]).toEqual(['100 TL', '10 adet, Deneme Tedarikçi']);
-    expect([hucre(k2!, 'tutar'), hucre(k2!, 'ozet')]).toEqual(['12 TL', '4 kg, Deneme İkinci Tedarikçi']);
+  it('4454 T4: süzme onayın ilk kalemini gizlerse Onayla ve kalın çizgi görünen ilk satıra geçer', () => {
+    ikiKalemli(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Kalem süzgeci' }), { target: { value: 'ikinci' } });
+    expect(satir('k:e:k1')).toBeUndefined();
+    const k2 = satir('k:e:k2');
+    expect(within(k2!).getByRole('button', { name: 'Onayla: T-e' })).toBeTruthy();
+    expect(k2!.getAttribute('data-tur')).toBe('sa-onay-ilk');
   });
 
-  it('4440: tedarikçi kartı olmayan teklifte Özet teklifteki adı yazar, "Tedarikçi" yazmaz', () => {
+  it('4454 T5: CSV her kalemi bir satır yazar; RFQ no, talep eden, kalem ve miktar dolu', () => {
+    csvIndir.mockClear();
+    ikiKalemli(false);
+    fireEvent.click(screen.getByLabelText('Tablo seçenekleri', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    expect(csvIndir).toHaveBeenCalledTimes(1);
+    const [, basliklar, veri] = csvIndir.mock.calls[0] as [string, string[], unknown[][]];
+    const sutun = (ad: string) => basliklar.indexOf(ad);
+    const e = veri.filter((v) => v[sutun('Talep')] === 'T-e');
+    expect(e.map((v) => [v[sutun('RFQ no')], v[sutun('Talep eden')], v[sutun('Kalem')], v[sutun('Miktar')], v[sutun('Seçilen firma')]])).toEqual([
+      ['RFQ-ORN-1', 'Deneme İsteyen', 'Deneme kalem', '10 adet', 'Deneme Tedarikçi'],
+      ['RFQ-ORN-1', 'Deneme İsteyen', 'Deneme ikinci kalem', '4 kg', 'Deneme Tedarikçi'],
+    ]);
+    expect(e.map((v) => v[sutun('Karşılaştırma')])).toEqual(['En ucuz; sonraki teklif +%20', 'Daha ucuzu var: Deneme İkinci Tedarikçi %67 ucuz']);
+  });
+
+  it('4454 T1: üç teklifli kalemde karşılaştırma öteki en ucuzu yazar (seçilen en ucuzsa en yakın sonrakini)', () => {
+    ikiKalemli(false);
     cleanup();
-    S.requests.c = { ...S.requests.c!, quotes: [{ ...teklif, supplierId: '', supplierName: 'ORN Serbest Tedarik' }] };
+    const ucuncu: Quote = { ...teklif, id: 'q3', supplierId: 'f3', supplierName: 'f3', prices: { k1: 15, k2: 4 } };
+    S.requests.e = { ...S.requests.e!, quotes: [...S.requests.e!.quotes, ucuncu] };
+    S.suppliers = { ...S.suppliers, f3: { id: 'f3', name: 'Deneme Üçüncü Tedarikçi' } as Supplier };
     bump();
     render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
-    expect(tablo().getByText('ORN Serbest Tedarik, 1 teklif')).toBeTruthy();
-    expect(tablo().queryByText(/^Tedarikçi,/)).toBeNull();
+    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki teklif +%20');
+    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Daha ucuzu varDeneme İkinci Tedarikçi %67 ucuz');
+  });
+
+  it('4454: kalemsiz onay tablodan düşmez, tek satırdır ve Onayla taşır', () => {
+    cleanup();
+    S.requests.g = { ...talep('g', 'approval', []), items: [] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    const tr = satir('k:g');
+    expect(tr).toBeDefined();
+    expect(screen.getAllByRole('row').filter((r) => r.getAttribute('data-satir')?.startsWith('k:g'))).toHaveLength(1);
+    expect(within(tr!).getByRole('button', { name: 'Onayla: T-g' })).toBeTruthy();
+  });
+
+  it('4454: Tutar sıralaması onayın toplamına göredir; aynı onayın kalemleri bitişik kalır', () => {
+    ikiKalemli(false);
+    cleanup();
+    const f = talep('f', 'approval', []);
+    S.requests.f = { ...f, quotes: [{ ...teklif, prices: { k1: 5, k2: 15 } }],
+      items: [...f.items, { id: 'k2', materialId: null, name: 'Deneme ikinci kalem', spec: '', qty: 4, unit: 'kg' }] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Tutar (KDV hariç) sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    // e: 100 + 20 = 120 TL, f: 50 + 60 = 110 TL; kalem tutarıyla sıralansa satırlar karışırdı (20, 50, 60, 100).
+    const sira = screen.getAllByRole('row').map((r) => r.getAttribute('data-satir')).filter((a) => /^k:[ef]:/.test(a ?? ''));
+    expect(sira).toEqual(['k:f:k1', 'k:f:k2', 'k:e:k1', 'k:e:k2']);
+  });
+
+  it('4454: Karşılaştırma sütunu süzülür; "Daha ucuzu var" yalnız o kalemi bırakır', () => {
+    ikiKalemli(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Karşılaştırma sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Karşılaştırma süzgeci' }), { target: { value: 'Daha ucuzu' } });
+    expect(screen.getAllByRole('row').map((r) => r.getAttribute('data-satir')).filter(Boolean)).toEqual(['k:e:k2']);
+  });
+
+  it('4454: eşit tutarda seçilen en ucuz sayılır', () => {
+    const k = { kalem: null, tedarikci: 'A', birimTL: 10, tutar: 100, diger: { ad: 'B', tutar: 100 } };
+    expect(karsMetni(k)).toBe('En ucuz; sonraki teklif +%0');
+    expect(karsMetni({ ...k, diger: { ad: 'B', tutar: 99 } })).toBe('Daha ucuzu var: B %1 ucuz');
   });
 
   it('4436: onay işlemi olmayana düğme çizilmez', () => {

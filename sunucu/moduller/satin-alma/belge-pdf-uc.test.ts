@@ -9,7 +9,10 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
-import type { BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import type { BelgeEpostasiHazirligiCevabi, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
+import { ALTERNATIF_DIPNOTU, teklifTalebiKagidi } from '#paylasilan/satin-alma-belgeleri.ts';
+import { satinAlmaFormGorunumu } from '#paylasilan/satin-alma-form-pdf.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -20,6 +23,9 @@ import { siparisEmriGirdisi, teklifTalebiGirdisi } from './belge-pdf.ts';
 import { talepOku } from './servis.ts';
 
 // 4425 E5 (Risk k1): e-postaya eklenen belge sunucuda üretilir; sürüm, "yalnız o tedarikçinin siparişi" ve yetki sunucuda.
+// 1x1 PNG (tarayıcının yeniden çizdiği biçim) ve 1x1 WebP; logo ayarı ikisini de kabul eder.
+const PNG_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
+const WEBP_LOGO = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
 describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
@@ -310,5 +316,61 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.deepEqual(g.kalemler.map((x) => [x.ad, x.miktar, x.net]), [['ORN-MIL-20', 10, 9], ['ORN-PUL-8', 4, 4.5]]);
     assert.equal(g.nakliye, 40);
     assert.equal((await girdi({ nakliyeDahil: true })).nakliye, null);
+  });
+
+  test('4441 D8: kâğıt ucu PDF\'in modelini verir (ekran = PDF): yetki ve kurallar PDF ucuyla aynı, belge adı ve sayfa sayısı PDF\'le aynı, logo yoksa null', async () => {
+    const { t } = await onayli();
+    const kagitAdresi = (tur: string, firma: number) => pdfAdresi(t, tur, firma).replace('/pdf?', '/kagit?');
+    assert.equal((await istek(c.talep, 'GET', kagitAdresi('teklif-talebi', firmaA))).statusCode, 403);
+    // Yalnız satin-alma.oku taşıyan (finans) da almaz: kâğıt PDF'le aynı yetkidedir (satin-alma.yaz).
+    assert.equal((await istek(c.finans, 'GET', '/satin-alma-acilis')).statusCode, 200);
+    assert.equal((await istek(c.finans, 'GET', kagitAdresi('teklif-talebi', firmaA))).statusCode, 403);
+    assert.equal((await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaC))).statusCode, 404);
+    assert.equal((await istek(c.sa, 'GET', kagitAdresi('siparis-emri', firmaA))).statusCode, 409);
+    const k = tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaA)));
+    const pdf = await pdfAc(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA)));
+    assert.equal(k.kagit.belgeAdi, pdf.getTitle());
+    assert.equal(k.kagit.kunye[0]?.[1], t.rfqNo ?? t.no);
+    assert.equal(k.logo, null);
+    const g = await satinAlmaFormGorunumu({ ...k.kagit, logo: null }, await formYaziTipleri());
+    assert.equal(g.sayfalar.length, pdf.getPageCount());
+    // Logo PDF'e gömülebilen biçimdeyse (PNG, JPEG) kâğıda gelir; gömülemeyen (WebP) PDF'te de yoktur, kâğıtta da null. Bugün yükleme
+    // yalnız PNG alır; WebP eski kayıttan kalabilir (ayar okuması onu da verir), bu yüzden satıra doğrudan yazılır.
+    const logoYaz = (logo: string) => vt().tx((db) => db.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('kabuk.logo', $1::jsonb, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(logo)]));
+    try {
+      await logoYaz(PNG_LOGO);
+      assert.equal(tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaA))).logo, PNG_LOGO);
+      await logoYaz(WEBP_LOGO);
+      assert.deepEqual(tamam<{ logo: string | null }>(await istek(c.sa, 'GET', '/kurum-logosu')).logo, WEBP_LOGO);
+      assert.equal(tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', kagitAdresi('teklif-talebi', firmaA))).logo, null);
+    } finally {
+      await vt().tx((db) => db.sorgu("DELETE FROM ayar WHERE anahtar = 'kabuk.logo'"));
+    }
+  });
+
+  test('4441 D8: teklif formunda kalem altında malzeme özellikleri (ayrıntısıyla), şartlı olmayan alternatifler ve not; fason kalemde yalnız işlem; alternatif yazıldıysa dipnot', async () => {
+    const { t, k1, k2 } = await istenmis();
+    const ham = (await vt().tx((db) => talepOku(db, t.id)))!;
+    const kurum = { unvan: 'ORN Kurum', adres: '', telefon: '', eposta: '', vergi: '' };
+    const icerik = { baslik: 'TEKLİF TALEP FORMU', giris: '', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
+    const ozellik = { kalemId: k1, kalite: 'ORN-K1', durum: null, islem: 'ORN-I', olcu: 'Ø20', aciklama: null, ayrinti: [{ ad: 'Sertlik', deger: 'ORN 30 HRC' }, { ad: 'Kalite', deger: 'ORN tekrar' }] };
+    const fason = { isEmriId: 1, uretimEmriId: null, emirNo: 'ORN-E-1', opNo: 20, adim: 'ORN taşlama', firmaId: null, firmaAdi: 'ORN fason firma' };
+    const girdi = (kartlar: { setId: number | null; ad: string; tur: 'tam' | 'ust' | 'sartli'; ozet: string }[]) => teklifTalebiGirdisi(
+      { ...ham, kalemOzellikleri: [ozellik], kalemAlternatifleri: [{ kalemId: k1, kartlar }], kalemBaglari: [{ kalemId: k2, uygulanan: null, fason }] },
+      firmaA, icerik, kurum, { ad: 'ORN Tedarik A', eposta: '', kod: '' }, { ad: '', eposta: '' },
+    );
+    const g = girdi([{ setId: 1, ad: 'ORN Alt A', tur: 'ust', ozet: 'ORN özet' }, { setId: 2, ad: 'ORN Alt B', tur: 'sartli', ozet: 'ORN şartlı' }]);
+    assert.deepEqual(g.kalemler[0]!.ek, [
+      'Malzeme özellikleri: ORN-K1 · işlem ORN-I · Ø20 · Sertlik: ORN 30 HRC', 'Kabul edilen alternatifler: ORN Alt A · üst · ORN özet',
+      'Alternatif teklif ederseniz teklifte gerçek değeri yazın.',
+    ]);
+    assert.deepEqual(g.kalemler[1]!.ek, ['İşlem: Op 20 ORN taşlama']);
+    assert.equal(g.alternatifDipnotu, true);
+    const yalnizSartli = girdi([{ setId: 2, ad: 'ORN Alt B', tur: 'sartli', ozet: 'ORN şartlı' }]);
+    assert.equal(yalnizSartli.kalemler[0]!.ek[1], 'Kabul edilen alternatifler: Yok; yalnız bu malzeme.');
+    assert.equal(yalnizSartli.alternatifDipnotu, false);
+    const kagit = teklifTalebiKagidi(g, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', genelSartlar: [] }, null);
+    assert.deepEqual(kagit.alt[0], { tur: 'not', metin: ALTERNATIF_DIPNOTU });
   });
 });

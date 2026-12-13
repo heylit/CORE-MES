@@ -3,11 +3,14 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
 import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
-import { belgePdfAl, type HazirBelge } from '../merkez/belge-pdf.ts';
+import type { SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import { api } from '../../../ortak/veri/api.ts';
+import { belgeKagidiYolu, belgePdfAl, type BelgePdfKaynagi, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
 import { kagidiOlcekle } from '../merkez/istek-formu.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { SartnameSecimi } from './BelgeEpostasiPenceresi.tsx';
+import { Kagit } from './Kagit.tsx';
 import { TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
 import './belge.css';
 
@@ -100,11 +103,38 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
         {siparisEmri && html !== null && <SiparisSartnamesi key={anahtar} bildir={sartnameliYaz} />}
         {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
         {html !== null && (duzenle && formTalepId !== null
-          ? <div className="sa-belge-icerik"><TeklifFormuDuzenle talepId={formTalepId} /><BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} /></div>
-          : <BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} />)}
+          ? <div className="sa-belge-icerik"><TeklifFormuDuzenle talepId={formTalepId} /><BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} /></div>
+          : <BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} />)}
       </div>
     </Pencere>
   );
+}
+
+// 4441 D8: sunucu belgesi olan pencerede kâğıt PDF'in modelinden aynı çiziciyle çizilir (ekran = PDF). Talep değişince (Düzenle'de
+// kayıt, ekrandaki kâğıt değişir) yeniden alınır. Sunucu belgesi yoksa ekrandaki HTML kâğıt.
+function BelgeKagit({ pdf, html, etiket }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string }) {
+  const yedek = <BelgeKagidi html={html} etiket={etiket} />;
+  if (pdf === null) return yedek;
+  return <SunucuKagidi kaynak={pdf} html={html} etiket={etiket} yedek={yedek} />;
+}
+function SunucuKagidi({ kaynak, html, etiket, yedek }: { kaynak: BelgePdfKaynagi; html: string; etiket: string; yedek: ReactNode }) {
+  const [cevap, cevapYaz] = useState<SatinAlmaBelgesiKagidiCevabi | null>(null);
+  const [hata, hataYaz] = useState<unknown>(null);
+  const yol = belgeKagidiYolu(kaynak);
+  useEffect(() => {
+    let canli = true;
+    cevapYaz(null);
+    hataYaz(null);
+    api.get<SatinAlmaBelgesiKagidiCevabi>(yol, SURE)
+      .then((c) => {
+        // Beklenmeyen cevapta (eski sunucu) kâğıt beklemede kalmasın: yedek kâğıda düşer.
+        if (typeof c !== 'object' || c === null || !('kagit' in c)) throw new Error('Kâğıt cevabı tanınmadı.');
+        if (canli) cevapYaz(c);
+      })
+      .catch((h: unknown) => { if (canli) hataYaz(h); });
+    return () => { canli = false; };
+  }, [yol, html]);
+  return <Kagit kagit={cevap?.kagit ?? null} logo={cevap?.logo ?? null} etiket={etiket} yedek={yedek} hata={hata} />;
 }
 
 // Yüklü şartnameyi okur (yazar ve ayarcı okuyabilir); yüklüyse kutu açık gelir. Okunamazsa seçim gösterilmez, sunucu varsayılanı geçer.

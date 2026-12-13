@@ -15,6 +15,8 @@ const oturumUclari = async (): Promise<Uc[]> => (await modulBasinaUclar()).flatM
 const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'GET /bildirimler': { sahiplik: 'kendi', test: ['bildirim/bildirim.test.ts', 'başkasının bildirimi görünmez'] },
   'GET /bildirimler/cagri-yonlendirme/benim': { sahiplik: 'kendi' },
+  'GET /bildirimler/onaylar': { sahiplik: 'kendi', test: ['bildirim/onaylar/onaylar-uc.test.ts', 'başkasının satırı dönmez'] },
+  'GET /bildirimler/onaylar/sayac': { sahiplik: 'kendi' },
   'GET /bildirimler/ortada': { sahiplik: 'kendi' },
   'GET /bildirimler/push': { sahiplik: 'kendi' },
   'GET /bildirimler/sayac': { sahiplik: 'kendi' },

@@ -7,7 +7,7 @@ import "./styles.css";
 import "./yerlesim.css";
 import { setOnaylayabilir, setRole, type Role } from "./roles.ts";
 import { MERKEZ_YOLU, UNDO, V, init, yenile, setRenderer, setToaster, setUndoUI, undoLast, type Page } from "./store.ts";
-import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, toast, type BildirimYolu } from "./ui.ts";
+import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, siparisAc, toast, type BildirimYolu } from "./ui.ts";
 import { onAfterRender, render } from "./views.ts";
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
 import { setFiyatKilidi } from "./util.ts";
@@ -53,10 +53,11 @@ const ANA_YOL: Record<Role, string> = { buyer: "/satin-alma/talepler", requester
 export const sayfaYolu = (sayfa: Page, rol: Role): string | null => (sayfa === "dash" ? ANA_YOL[rol] : YOLLAR[sayfa] ?? null);
 
 // Talep ayrıntısı geldiği madde yolunda ?talep= ile durur (2412): tarayıcının geri tuşu ayrıntıdan listeye döner, ileri tuşu yeniden açar.
-export function hedefAdres(sayfa: Page, id: string | null, rol: Role, yol: string): string | null {
+export function hedefAdres(sayfa: Page, id: string | null, rol: Role, yol: string, siparis: string | null = null): string | null {
   // 4421, 4436: Onaylar tablosu adresi (bolum) sekmenindir, merkez değiştirmez.
   if (sayfa === "approvals") return null;
-  if (sayfa === "request" && id) return `${yol}?talep=${encodeURIComponent(id)}`;
+  // 4453: tek siparişin sayfası adreste kalır (yenileme ve geri tuşu aynı siparişi açar).
+  if (sayfa === "request" && id) return `${yol}?talep=${encodeURIComponent(id)}${siparis ? `&siparis=${encodeURIComponent(siparis)}` : ""}`;
   return sayfaYolu(sayfa, rol) ?? yol;
 }
 const simdikiAdres = (): string => window.location.pathname + window.location.search;
@@ -102,7 +103,7 @@ function kancalariKur(): void {
   // (Ctrl K'nın bölümlü adresi) geçmişe yeni kayıt eklemeden düzeltilir.
   onAfterRender(() => {
     if (!etkin) return;
-    const y = hedefAdres(V.page, V.id, etkin.rol, etkin.yol);
+    const y = hedefAdres(V.page, V.id, etkin.rol, etkin.yol, V.siparis);
     const simdi = simdikiAdres();
     if (y === null || y === simdi) return;
     const oncekiTalep = new URLSearchParams(window.location.search).get("talep");
@@ -177,19 +178,21 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
 }
 
 // Ctrl K sonucu (1237) ekranı adresle açar: talep ayrıntısı (bölümüyle). Yeni talep merkezde açılmaz, Taleplerim'dedir (2405 a).
-export interface MerkezAcilisi { talep: string; bolum: string | null }
+export interface MerkezAcilisi { talep: string; bolum: string | null; /** 4453: tek siparişin sayfası (teklif kimliği). */ siparis?: string | null }
 export const ACILIS_BOLUMLERI = ["items", "rfq", "quotes", "compare", "approval", "order", "delivery"] as const;
 
 export function acilisOku(adres: URLSearchParams): MerkezAcilisi | null {
   const talep = adres.get("talep");
   const bolum = adres.get("bolum");
   if (!talep) return null;
-  return { talep, bolum: bolum && (ACILIS_BOLUMLERI as readonly string[]).includes(bolum) ? bolum : null };
+  const siparis = adres.get("siparis");
+  return { talep, bolum: bolum && (ACILIS_BOLUMLERI as readonly string[]).includes(bolum) ? bolum : null, ...(siparis ? { siparis } : {}) };
 }
 
 export function merkezAc(acilis: MerkezAcilisi): void {
   if (!etkin) return;
-  if (V.page === "request" && V.id === acilis.talep && !acilis.bolum) return;
+  if (acilis.siparis) { if (V.page !== "request" || V.id !== acilis.talep || V.siparis !== acilis.siparis) siparisAc(acilis.talep, acilis.siparis); return; }
+  if (V.page === "request" && V.id === acilis.talep && !acilis.bolum && !V.siparis) return;
   go("request", acilis.talep, acilis.bolum);
 }
 

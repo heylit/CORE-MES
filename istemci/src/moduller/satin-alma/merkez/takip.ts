@@ -118,7 +118,7 @@ function siparisHTML(o: OrderInfo, t: SiparisTakibi, irsaliyeler: SiparisIrsaliy
     : satir(false, "Finans: fatura bekleniyor", "Fatura finansta girilip siparişe bağlanınca görünür");
   const plan = t.odemePlani.length
     ? `<div class="tw"><table class="rt"><thead><tr><th>Ödeme</th><th>Vade</th><th>Ödeme şekli</th><th class="r">Tutar</th></tr></thead><tbody>${t.odemePlani.map(p => `<tr>
-        <td>${odemeTuru(o, p)}</td><td class="num">${fmtDate(p.vade)}</td><td>${esc(odemeSekli(o, p))}</td><td class="num r">${money(Number(p.tutar), t.paraBirimi)}</td></tr>`).join("")}</tbody></table></div>`
+        <td data-l="Ödeme">${odemeTuru(o, p)}</td><td class="num" data-l="Vade">${fmtDate(p.vade)}</td><td data-l="Ödeme şekli">${esc(odemeSekli(o, p))}</td><td class="num r" data-l="Tutar">${money(Number(p.tutar), t.paraBirimi)}</td></tr>`).join("")}</tbody></table></div>`
     : '<p class="small muted">Ödeme planı yok.</p>';
   const not = t.faturalar.length ? "Fatura geldi; borcun vadesi faturadadır." : "Finansa beklenen ödeme olarak düşer; tutarlar KDV dahil tahminidir.";
   return `<div class="stack" data-sa-siparis-takibi="${esc(o.qid)}">
@@ -141,4 +141,47 @@ export function siparisTakibiHTML(r: { id: string; version?: number }, orders: O
     const t = d.siparisler.find(x => x.teklifId === o.qid);
     return t ? siparisHTML(o, t, d.irsaliyeler, orders.length === 1, d.logo) : "";
   }).join("");
+}
+
+/** 4453: tek siparişin sayfası için takibin parçaları (mal kabul ve irsaliye, fatura ve ödeme). Okuma siparisTakibiHTML ile aynı
+ *  önbellektir: talebin bütün siparişleri birlikte okunur. */
+export interface TakipParcalari {
+  durum: "yukleniyor" | "okunamadi" | "hazir";
+  malKabuller: SiparisIrsaliyesi[] | null;
+  faturalar: SiparisTakibi["faturalar"];
+  malKabulHTML: string;
+  faturaHTML: string;
+  odemeHTML: string;
+}
+export function takipParcalari(r: { id: string; version?: number }, orders: OrderInfo[], teklifId: string): TakipParcalari {
+  const bos = (d: TakipParcalari["durum"], m: string): TakipParcalari => ({ durum: d, malKabuller: null, faturalar: [], malKabulHTML: m, faturaHTML: m, odemeHTML: "" });
+  const k = durum.get(r.id);
+  if (k === undefined || k.surum !== r.version) {
+    durum.set(r.id, { surum: r.version, deger: "yukleniyor" });
+    void yukle(r.id, r.version, orders.filter(o => o.logo !== null && o.orderNo !== "").map(o => o.orderNo));
+    return bos("yukleniyor", '<p class="small muted">Yükleniyor…</p>');
+  }
+  const d = k.deger;
+  if (d === "yukleniyor") return bos("yukleniyor", '<p class="small muted">Yükleniyor…</p>');
+  if (d === null) return bos("okunamadi", '<p class="small muted">Okunamadı. Sayfayı yeniden açın.</p>');
+  const o = orders.find(x => x.qid === teklifId);
+  const t = d.siparisler.find(x => x.teklifId === teklifId);
+  if (!o || !t) return bos("hazir", '<p class="small muted">Bu siparişin kaydı yok.</p>');
+  const benim = d.irsaliyeler?.filter(x => t.satirIdleri.includes(x.siparisSatirId)) ?? null;
+  const malKabuller = benim === null ? null : [...new Map(benim.map(x => [x.malKabulId, x])).values()].sort((a, b) => a.zaman.localeCompare(b.zaman));
+  const mkTablo = malKabuller === null ? '<p class="small muted">Mal kabul kayıtları okunamadı.</p>'
+    : malKabuller.length ? `<div class="tw"><table class="rt" data-sa-sp-malkabul><thead><tr><th>Tarih</th><th>Mal kabul</th><th>İrsaliye no</th><th>Belge</th></tr></thead><tbody>${malKabuller.map(b => `<tr>
+        <td class="num" data-l="Tarih">${zamanGunu(b.zaman)}</td><td class="num" data-l="Mal kabul">${esc(b.malKabulNo)}</td><td data-l="İrsaliye no">${b.irsaliyeNo ? esc(b.irsaliyeNo) : '<span class="muted">girilmedi</span>'}</td><td data-l="Belge">${irsaliyeBaglantilari(b) || "–"}</td></tr>`).join("")}</tbody></table></div>`
+    : '<p class="small muted">Henüz mal kabul yok. Malzeme gelince Stok\'ta mal kabulle alınır; irsaliye orada girilir ve burada görünür.</p>';
+  const logoMk = d.logo ? `<ul class="todo" data-sa-takip-listesi>${logoSatirlari(o, d.logo)}</ul>${logoKalemTablosu(o, d.logo)}` : "";
+  const faturaHTML = `${t.faturalar.length ? `<div class="tw"><table class="rt" data-sa-sp-fatura><thead><tr><th>Fatura no</th><th>Tarih</th><th>Vade</th></tr></thead><tbody>${t.faturalar.map(f => `<tr>
+        <td data-l="Fatura no">${f.belgeNo ? esc(f.belgeNo) : '<span class="muted">no yok</span>'}</td><td class="num" data-l="Tarih">${fmtDate(f.belgeTarihi)}</td><td class="num" data-l="Vade">${fmtDate(f.vade)}</td></tr>`).join("")}</tbody></table></div>`
+    : '<p class="small muted">Bağlı fatura yok. Fatura Finans\'ta girilir, sonra "Fatura bağla" ile siparişe bağlanır.</p>'}`;
+  const plan = t.odemePlani.length
+    ? `<div class="tw"><table class="rt"><thead><tr><th>Ödeme</th><th>Vade</th><th>Ödeme şekli</th><th class="r">Tutar</th></tr></thead><tbody>${t.odemePlani.map(p => `<tr>
+        <td data-l="Ödeme">${odemeTuru(o, p)}</td><td class="num" data-l="Vade">${fmtDate(p.vade)}</td><td data-l="Ödeme şekli">${esc(odemeSekli(o, p))}</td><td class="num r" data-l="Tutar">${money(Number(p.tutar), t.paraBirimi)}</td></tr>`).join("")}</tbody></table></div>`
+    : '<p class="small muted">Ödeme planı yok.</p>';
+  const not = t.faturalar.length ? "Fatura geldi; borcun vadesi faturadadır." : "Finansa beklenen ödeme olarak düşer; tutarlar KDV dahil tahminidir.";
+  const odemeHTML = `<div class="row"><b>Ödeme planı</b><span class="small muted">${not}</span><span class="spacer"></span>${!t.faturalar.length ? `<button class="btn sm" data-act="odeme-plani" data-qid="${esc(o.qid)}">Ödeme planını düzenle</button>` : ""}</div>${plan}`;
+  return { durum: "hazir", malKabuller, faturalar: t.faturalar, malKabulHTML: mkTablo + logoMk, faturaHTML, odemeHTML };
 }

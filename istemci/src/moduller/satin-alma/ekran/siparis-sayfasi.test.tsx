@@ -1,0 +1,216 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AcilisCevabi, SiparisTakibiCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SiparisIrsaliyeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+// Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import '../merkez/store.ts';
+import { V } from '../merkez/store.ts';
+import { siparisAc } from '../merkez/ui.ts';
+import { acilisOku, hedefAdres, merkezAc } from '../merkez/bagla.ts';
+import { YAZAN_OTURUM, ekranliBagla, talepYuklendi, testOturumuYaz } from '../merkez/test-ekrani.ts';
+
+// 4453 (kullanıcı 13.12 18:09, A seçeneği): Siparişler listesinden açılan siparişin sayfası talep sayfası düzeninde: başlıkta sipariş no ve
+// tedarikçi, durum rozeti, iki sütun bilgi, aşama şeridi ve sekmeler; seçili sekmenin içeriği altta. Veriler uydurmadır (ORN-).
+const K1 = '00000000-0000-4000-8000-000000044531';
+const K2 = '00000000-0000-4000-8000-000000044532';
+const QA = '00000000-0000-4000-8000-0000000445a1';
+const TALEP: Talep = {
+  id: '00000000-0000-4000-8000-000000044530', no: 'ST-ORN-4453', baslik: 'ORN çubuk alımı', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'ORN Kişi', teslimYontemi: null,
+  uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'siparis_verildi', iptalNedeni: '', agirliklar: null,
+  kalemler: [
+    { id: K1, katalogId: null, ad: 'ORN-MIL-40', ozellik: '', miktar: '10', birim: 'adet', kategori: '' },
+    { id: K2, katalogId: null, ad: 'ORN-LAMA-20', ozellik: '', miktar: '4', birim: 'kg', kategori: '' },
+  ],
+  teklifIstekleri: [],
+  teklifler: [{ id: QA, firmaId: 3, tedarikciAdi: 'ORN Tedarik', teklifTarihi: '2026-10-05', gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0',
+    nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null,
+    teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: K1, birimFiyat: '100' }, { kalemId: K2, birimFiyat: '50' }] }],
+  karar: {
+    mod: 'tek', teklifId: QA, bolunme: [], gerekce: '', kararVerenKisiId: 7, kararVerenAdi: 'ORN Alıcı', kararTarihi: '2026-10-06', ogrenilenler: '', sabitKurlar: [],
+    siparisler: [{ teklifId: QA, no: 'SP-ORN-4453', siparisNo: 'ORN-DIS-9', siparisTarihi: '2026-10-07', beklenenTeslim: '2026-10-20', vadeBaslangici: 'teslim', teslimDurumu: 'kismi', kalite: null, logo: null,
+      satirlar: [
+        { id: 51, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: '4', sonTeslimTarihi: '2026-10-10', fazlaTeslim: null },
+        { id: 52, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
+      ] }],
+  },
+  onaylar: [{ id: '00000000-0000-4000-8000-0000000445d1', zaman: '2026-10-06T10:00:00.000Z', kisiId: 9, kisiAdi: 'ORN Müdür', sonuc: 'onay', dortGozsuz: false, notlar: '' }],
+  hareketler: [], senaryolar: [], surum: 3, olusturma: '2026-10-01T08:00:00.000Z', guncelleme: '2026-10-07T08:00:00.000Z',
+};
+const ACILIS: AcilisCevabi = {
+  kullanici: { id: 7, ad: 'ORN Alıcı' }, talepler: [TALEP], tedarikciler: [], firmaKartlari: [], katalog: [],
+  ayarlar: {
+    sirket: '', agirliklar: { maliyet: 60, termin: 20, tedarikci: 10, garanti: 10 }, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10', kurTarihi: null,
+    kurlar: [{ paraBirimi: 'TRY', kur: null, aylikFaizYuzdesi: '3' }], kategoriler: [], birimler: [], onayLimitleri: [], dortGoz: true, surum: 1,
+  },
+};
+const TAKIP: SiparisTakibiCevabi = { siparisler: [{ teklifId: QA, satirIdleri: [51, 52], paraBirimi: 'TRY', kdvOrani: '20', kdvElle: false, kdvSecenekleri: ['0', '10', '20'],
+  faturalar: [{ belgeNo: 'ORN-FT-1', belgeTarihi: '2026-10-12', vade: '2026-11-11' }], odemePlani: [{ tur: 'vade', vade: '2026-11-11', yontem: 'banka', tutar: '1440' }] }] };
+const IRSALIYE: SiparisIrsaliyeleriCevabi = { irsaliyeler: [{ siparisSatirId: 51, malKabulId: 8, malKabulNo: 'MK-ORN-8', irsaliyeNo: 'ORN-IRS-8', zaman: '2026-10-10T07:00:00.000Z', belgeler: [] }] };
+// Bölünmüş talep: K1 A tedarikçisinden, K2 B tedarikçisinden; her siparişin kendi irsaliyesi ve faturası.
+const QB = '00000000-0000-4000-8000-0000000445b1';
+const BOLUNMUS: Talep = {
+  ...TALEP, id: '00000000-0000-4000-8000-000000044540', no: 'ST-ORN-4454',
+  teklifler: [TALEP.teklifler[0]!, { ...TALEP.teklifler[0]!, id: QB, firmaId: 4, tedarikciAdi: 'ORN Tedarik B' }],
+  karar: {
+    ...TALEP.karar!, mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: K1, teklifId: QA }, { kalemId: K2, teklifId: QB }],
+    siparisler: [
+      { ...TALEP.karar!.siparisler[0]!, no: 'SP-ORN-A', satirlar: [TALEP.karar!.siparisler[0]!.satirlar[0]!] },
+      { ...TALEP.karar!.siparisler[0]!, teklifId: QB, no: 'SP-ORN-B', siparisNo: '', teslimDurumu: 'bekleniyor', satirlar: [TALEP.karar!.siparisler[0]!.satirlar[1]!] },
+    ],
+  },
+};
+const BOLUNMUS_TAKIP: SiparisTakibiCevabi = { siparisler: [
+  { ...TAKIP.siparisler[0]!, satirIdleri: [51], faturalar: [{ belgeNo: 'ORN-FT-A', belgeTarihi: '2026-10-12', vade: '2026-11-11' }] },
+  { ...TAKIP.siparisler[0]!, teklifId: QB, satirIdleri: [52], faturalar: [{ belgeNo: 'ORN-FT-B', belgeTarihi: '2026-10-14', vade: '2026-11-13' }] },
+] };
+const BOLUNMUS_IRSALIYE: SiparisIrsaliyeleriCevabi = { irsaliyeler: [
+  { siparisSatirId: 51, malKabulId: 8, malKabulNo: 'MK-ORN-8', irsaliyeNo: 'ORN-IRS-A', zaman: '2026-10-10T07:00:00.000Z', belgeler: [] },
+  { siparisSatirId: 52, malKabulId: 9, malKabulNo: 'MK-ORN-9', irsaliyeNo: 'ORN-IRS-B', zaman: '2026-10-11T07:00:00.000Z', belgeler: [] },
+] };
+const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
+
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; V.siparis = null; V.siparisSekme = 'kalemler'; V.siparisDuzenle = false; });
+
+interface Acilis { takipDurumu?: number; fiyatGorur?: boolean; talep?: Talep; takip?: SiparisTakibiCevabi; irsaliye?: SiparisIrsaliyeleriCevabi; teklif?: string; ac?: boolean }
+async function siparisiAc({ takipDurumu = 200, fiyatGorur = true, talep = TALEP, takip = TAKIP, irsaliye = IRSALIYE, teklif = QA, ac = true }: Acilis = {}): Promise<{ kok: HTMLElement; kapat: () => void }> {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+    const yol = String(adres).replace('/api', '');
+    if (yol === `/satin-alma-talepleri/${talep.id}/siparis-takibi`) return takipDurumu === 200 ? json(takip) : new Response('{}', { status: takipDurumu });
+    if (yol.startsWith('/stok/siparis-irsaliyeleri')) return json(irsaliye);
+    if (yol.includes('/cizimler')) return json({ cizimler: [], kaldirilanlar: [] });
+    return json({ ...ACILIS, talepler: [talep] });
+  }));
+  const kok = document.createElement('div');
+  document.body.append(kok);
+  const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, fiyatGorur });
+  await vi.waitFor(() => expect(talepYuklendi(talep.id)).toBe(true));
+  if (ac) {
+    siparisAc(talep.id, teklif);
+    await vi.waitFor(() => expect(kok.querySelector('[data-sp-bolum]')).not.toBeNull());
+  }
+  return { kok, kapat };
+}
+const sekmeler = (kok: HTMLElement) => [...kok.querySelectorAll<HTMLElement>('[role="tab"]')];
+const sekme = (kok: HTMLElement, ad: string) => sekmeler(kok).find((s) => s.textContent?.includes(ad))!;
+const bolum = (kok: HTMLElement) => kok.querySelector<HTMLElement>('[data-sp-bolum]')!;
+
+describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
+  it('başlıkta no ve tedarikçi, durum; iki sütun bilgi, aşama şeridi ve beş sekme; açılışta Kalemler', async () => {
+    const { kok, kapat } = await siparisiAc();
+    expect(kok.querySelector('.tc-sbaslik-ad')?.textContent).toBe('SP-ORN-4453 · ORN Tedarik');
+    expect(kok.querySelector('.sa-ekran-siparis .sa-tek-bilgi')?.textContent).toContain('Kısmi geldi');
+    const bilgi = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.textContent, s.querySelector('dd')!.textContent]);
+    expect(bilgi).toEqual(expect.arrayContaining([['Tedarikçi', 'ORN Tedarik'], ['Dış sipariş no', 'ORN-DIS-9'], ['Talep', 'ST-ORN-4453'], ['Kalemler', '2 kalem · 0 tam geldi']]));
+    expect([...kok.querySelectorAll('.sa-ekran-siparis .tc-asamalar > li')].map((l) => l.textContent)).toEqual([
+      expect.stringContaining('Sipariş'), expect.stringContaining('Teslim'), expect.stringContaining('Kalite'), expect.stringContaining('Fatura'),
+    ]);
+    // Kısmi teslimde sıradaki aşama Teslim; alt satırı gelen kalem sayısı.
+    await vi.waitFor(() => expect(kok.querySelector('.sa-ekran-siparis .tc-asamalar > li[aria-current="step"]')?.textContent).toBe('Teslim0/2 kalem geldi'));
+    await vi.waitFor(() => expect(sekmeler(kok).map((s) => s.textContent?.replace(/[\d()]/g, '').trim())).toEqual(['Kalemler', 'Mal kabul ve irsaliye', 'Kalite', 'Fatura ve ödeme', 'Hareketler ve geçmiş']));
+    expect(sekme(kok, 'Kalemler').getAttribute('aria-selected')).toBe('true');
+    // Gövde yalnız seçili sekme: yalnız bu siparişin kalemleri, teslim alınan ve kalan.
+    expect(kok.querySelectorAll('[data-sp-bolum]')).toHaveLength(1);
+    expect(bolum(kok).dataset.spBolum).toBe('kalemler');
+    expect(bolum(kok).textContent).toContain('ORN-MIL-40');
+    expect(bolum(kok).querySelector('td[data-l="Kalan"]')?.textContent).toContain('6');
+    kapat();
+  });
+
+  it('sekmeye basınca gövde o bölüme geçer: mal kabul ve irsaliye, fatura, hareketler (en yeni üstte)', async () => {
+    const { kok, kapat } = await siparisiAc();
+    await vi.waitFor(() => expect(sekme(kok, 'Fatura')).toBeTruthy());
+    sekme(kok, 'Mal kabul').click();
+    await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('malkabul'));
+    await vi.waitFor(() => expect(bolum(kok).querySelector('td[data-l="İrsaliye no"]')?.textContent).toBe('ORN-IRS-8'));
+    sekme(kok, 'Fatura').click();
+    await vi.waitFor(() => expect(bolum(kok).querySelector('td[data-l="Fatura no"]')?.textContent).toBe('ORN-FT-1'));
+    sekme(kok, 'Hareketler').click();
+    await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('hareketler'));
+    const h = [...bolum(kok).querySelectorAll('[data-sp-hareketler] > li')];
+    expect(h.map((l) => l.querySelector('b')?.textContent)).toEqual(['Fatura bağlandı', 'Mal kabul', 'Sipariş verildi']);
+    // Tarih kendi öğesinde (dar ölçüde metnin üstüne iner, bitişik okunmaz).
+    expect(h[0]!.querySelector('.sa-sp-h-tarih')?.textContent).toBe('12.10.2026');
+    kapat();
+  });
+
+  it('Siparişi düzenle başlıktaki ana düğmedir: düzenleme paneli Kaydet ve Vazgeç ile açılır, Vazgeç kapatır', async () => {
+    testOturumuYaz(YAZAN_OTURUM);
+    const { kok, kapat } = await siparisiAc();
+    const ana = () => [...kok.querySelectorAll<HTMLButtonElement>('.sa-ekran-siparis button')].find((b) => b.textContent?.includes('Siparişi düzenle'));
+    await vi.waitFor(() => expect(ana()).toBeTruthy());
+    expect(kok.querySelector('[data-sp-duzenle]')).toBeNull();
+    ana()!.click();
+    await vi.waitFor(() => expect(kok.querySelector('[data-sp-duzenle]')).not.toBeNull());
+    const p = kok.querySelector<HTMLElement>('[data-sp-duzenle]')!;
+    expect(p.querySelector('[data-act="place-order"]')?.textContent).toBe('Kaydet');
+    expect(p.querySelector('details.sa-sp-diger > summary')?.textContent).toBe('Diğer işlemler');
+    // Panel açıkken ana düğme tekrar çizilmez.
+    await vi.waitFor(() => expect(ana()).toBeUndefined());
+    p.querySelector<HTMLButtonElement>('[data-act="si-vazgec"]')!.click();
+    await vi.waitFor(() => expect(kok.querySelector('[data-sp-duzenle]')).toBeNull());
+    expect(V.siparis).toBe(QA);
+    kapat();
+  });
+
+  it('okuyucuda Siparişi düzenle yok; fiyat görmeyende bilgide Tutar yok', async () => {
+    const { kok, kapat } = await siparisiAc({ fiyatGorur: false });
+    await vi.waitFor(() => expect(kok.querySelector('.sa-ekran-siparis .tc-bilgi')).not.toBeNull());
+    const adlar = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir dt')].map((d) => d.textContent);
+    expect(adlar).toContain('Logo');
+    expect(adlar).not.toContain('Tutar');
+    expect([...kok.querySelectorAll('.sa-ekran-siparis button')].some((b) => b.textContent?.includes('Siparişi düzenle'))).toBe(false);
+    kapat();
+  });
+
+  it('takip okunamazsa sayfa çalışır; mal kabul ve fatura sekmesi "Okunamadı" der, sayaç çizilmez', async () => {
+    const { kok, kapat } = await siparisiAc({ takipDurumu: 500 });
+    await vi.waitFor(() => expect(sekme(kok, 'Mal kabul')).toBeTruthy());
+    sekme(kok, 'Mal kabul').click();
+    await vi.waitFor(() => expect(bolum(kok).textContent).toContain('Okunamadı'));
+    expect(sekme(kok, 'Mal kabul').textContent).toBe('Mal kabul ve irsaliye');
+    expect(bolum(kok).textContent).not.toContain('ORN-IRS-8');
+    kapat();
+  });
+
+  it('bölünmüş talepte B siparişinin sayfası yalnız B: kalemi ve sayacı, mal kabulü, faturası; Fatura bağla yalnız B', async () => {
+    const { kok, kapat } = await siparisiAc({ talep: BOLUNMUS, takip: BOLUNMUS_TAKIP, irsaliye: BOLUNMUS_IRSALIYE, teklif: QB });
+    expect(kok.querySelector('.tc-sbaslik-ad')?.textContent).toBe('SP-ORN-B · ORN Tedarik B');
+    expect(bolum(kok).textContent).toContain('ORN-LAMA-20');
+    expect(bolum(kok).textContent).not.toContain('ORN-MIL-40');
+    expect(sekme(kok, 'Kalemler').textContent).toContain('1');
+    const kalemBilgisi = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].find((x) => x.querySelector('dt')?.textContent === 'Kalemler');
+    expect(kalemBilgisi?.querySelector('dd')?.textContent).toBe('1 kalem · 0 tam geldi');
+    await vi.waitFor(() => expect(sekme(kok, 'Mal kabul')).toBeTruthy());
+    sekme(kok, 'Mal kabul').click();
+    await vi.waitFor(() => expect(bolum(kok).querySelector('td[data-l="İrsaliye no"]')?.textContent).toBe('ORN-IRS-B'));
+    expect(bolum(kok).textContent).not.toContain('ORN-IRS-A');
+    sekme(kok, 'Fatura').click();
+    await vi.waitFor(() => expect(bolum(kok).querySelector('td[data-l="Fatura no"]')?.textContent).toBe('ORN-FT-B'));
+    expect(bolum(kok).textContent).not.toContain('ORN-FT-A');
+    bolum(kok).querySelector<HTMLButtonElement>('[data-act="order-invoices"]')!.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Siparişin faturaları'));
+    expect(document.querySelector('#fi-order')).toBeNull();
+    expect(document.querySelector('.mb')?.textContent).toContain('ORN Tedarik B');
+    kapat();
+  });
+
+  it('?talep=&siparis= adresiyle sipariş sayfası açılır; menüden Talebi aç talebin sayfasına döner, sipariş sayfası kalmaz', async () => {
+    const { kok, kapat } = await siparisiAc({ ac: false });
+    merkezAc(acilisOku(new URLSearchParams(`talep=${TALEP.id}&siparis=${QA}`))!);
+    await vi.waitFor(() => expect(kok.querySelector('[data-sp-bolum]')).not.toBeNull());
+    expect(V.siparis).toBe(QA);
+    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453 · ORN Tedarik: diğer işlemler"]')!.click();
+    const oge = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent?.includes('Talebi aç'));
+    await vi.waitFor(() => expect(oge()).toBeTruthy());
+    oge()!.click();
+    await vi.waitFor(() => expect(kok.querySelector('[data-tek-bolum]')).not.toBeNull());
+    expect(kok.querySelector('[data-sp-bolum]')).toBeNull();
+    expect(V.siparis).toBeNull();
+    kapat();
+  });
+
+  it('adres siparişi taşır; adresten açılış aynı siparişi açar', () => {
+    expect(hedefAdres('request', TALEP.id, 'buyer', '/satin-alma/siparisler', QA)).toBe(`/satin-alma/siparisler?talep=${TALEP.id}&siparis=${QA}`);
+    expect(acilisOku(new URLSearchParams(`talep=${TALEP.id}&siparis=${QA}`))).toEqual({ talep: TALEP.id, bolum: null, siparis: QA });
+  });
+});
