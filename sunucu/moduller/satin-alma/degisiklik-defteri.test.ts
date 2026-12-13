@@ -53,10 +53,12 @@ describe('satın alma teslim ve termin değişiklik defteri (gerçek PostgreSQL)
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('sipariş açılışı ve beklenen teslim değişikliği yazan kişiyle düşer; yalnız Logo durumu değişirse satır yazılmaz', async () => {
+  test('sipariş açılışı ve beklenen teslim değişikliği yazan kişiyle düşer; yalnız Logo durumu ya da Logo firma/dönem damgası değişirse satır yazılmaz', async () => {
     await kisiyle((db) => db.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, beklenen_teslim) VALUES ($1, $2, 'SP-D-1', 'L-1', '2026-11-06')", [talep, teklif]));
     await kisiyle((db) => db.sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2026-11-10' WHERE talep_id = $1", [talep]));
     await kisiyle((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'hata', logo_hata = 'Deneme', logo_gonderim_zamani = now() WHERE talep_id = $1", [talep]));
+    // 4429 DS-13 (Risk R3): Logo firma ve dönem damgası da eşitleme sütunudur.
+    await kisiyle((db) => db.sorgu('UPDATE satin_alma_siparis SET logo_firma = 1, logo_donem = 2 WHERE talep_id = $1', [talep]));
     const d = await defter('satin_alma_siparis');
     assert.deepEqual(d.map((x) => [x.islem, x.kisi_id]), [['ekle', yonetici], ['guncelle', yonetici]]);
     assert.deepEqual(d[0]?.anahtar, { talep_id: talep, teklif_id: teklif });

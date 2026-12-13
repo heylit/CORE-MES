@@ -6,18 +6,20 @@ import { kisiAdlari, kullaniciYukle } from '../../kisiler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul } from '../../projeler/disari.ts';
 import {
-  logodanSiparisAc, logoKaydinaBagliSiparisler, siparisNumarasiCoredaMi, siparissizAcikTalepKalemleri, siparisVeGrupFirmalari,
+  logoBagliAcikSiparisler, logodanSiparisAc, logoKaydinaBagliSiparisler, siparisLogoDevriniBagla, siparisNumarasiCoredaMi, siparissizAcikTalepKalemleri,
+  siparisVeGrupFirmalari,
 } from '../../satin-alma/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { siparisIcerigiAyikla, type LogoSiparisIcerigi } from '../kurallar.ts';
-import { kartlar } from '../logodan-alma.ts';
+import { devirOlabilir, donemdekiBaglar, kartlar } from '../logodan-alma.ts';
 import {
   LOGO_SIPARIS_SEVK_EDILEBILIR, logodanSatinAlmaDegerlendir, satinAlmaEkleriniAyikla, satinAlmaTerminleri, SATIN_ALMA_SIPARISI_ILETILERI,
   type SatinAlmaIcerigi,
 } from '../logodan-satin-alma-kurallari.ts';
 import { satinAlmaBasliklariniAyikla } from '../satin-alma-siparisi.ts';
+import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, satisSiparisiBekler } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
@@ -114,7 +116,22 @@ async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const termin = satinAlmaTerminleri(d, terminler, icerik.tarih);
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_SIPARISI_ILETILERI.kalemEksigi(d.satirlar[i]?.durum) })) });
   if (d.durum === 'iptal') return { alinir: false, durum: 'salt', nedenler: d.eksikler };
+  const acik = await logoBagliAcikSiparisler(db, b.firma?.id ?? null);
+  // 4431 D2: devir bağı yalnız aynı tedarikçide (aday sorgusu firmayla süzülü); bağlanırsa sipariş alınmaz, ayna "bagli".
+  const firma = b.firma;
+  if (firma !== null) {
+    const bag = await devirBagla(db, 'satin-alma-siparisi', {
+      logoKayitNo: a.logoKayitNo, no: icerik.no, ilkGorulme: a.ilkGorulme,
+      satirlar: d.satirlar.map((x) => ({ anahtar: String(x.logoKayitNo), malzemeNo: x.malzemeNo, miktar: x.miktar, kalan: x.kalan })),
+    }, { firma: a.firma, donem: a.donem }, acik, (g, esle) => siparisLogoDevriniBagla(db, firma.id, g, esle));
+    if (bag?.tur === 'bagli') return { alinir: false, durum: 'bagli', bag: { coreId: bag.coreId, coreNo: bag.coreNo } };
+    if (bag?.tur === 'cakisti') return { alinir: false, durum: 'bekliyor', nedenler: [DEVIR_BAGI_ILETILERI.cakisti(bag.coreNo)] };
+  }
   const beklet = await bekler(db, icerik, b.firma?.id ?? null);
+  // 4430: tedarikçi bilinmiyorsa kalem kümesiyle (C2) bakılmaz; yalnız Logo numarası (C1).
+  const devir = await devirOlabilir(db, 'satin-alma-siparisi', { no: icerik.no, satirlar: b.firma === null ? [] : d.satirlar, ilkGorulme: a.ilkGorulme },
+    { firma: a.firma, donem: a.donem }, acik);
+  if (devir !== null) beklet.push(SATIN_ALMA_SIPARISI_ILETILERI.devir(devir));
   if (beklet.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: beklet };
   const nedenler = [...d.eksikler, ...termin.eksikler];
   return nedenler.length === 0 && d.govde !== null ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: [...new Set(nedenler)] };
@@ -136,6 +153,7 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
     firmaId: g.firmaId, logoKayitNo: g.logoKayitNo, logoNo: g.logoNo, tarih: g.tarih!, paraBirimi: g.paraBirimi as 'TRY' | 'USD' | 'EUR', kur: g.kur,
     projeId: proje !== null && proje.durum === 'aktif' ? proje.id : null,
     satirlar: g.satirlar.map((x) => ({ ...x, termin: termin.satirlar.get(x.logoSatirRef)! })),
+    yer: { firma: a.firma, donem: a.donem },
     kaynak: `${OTOMATIK_ALMA_KAYNAGI} (${ad})`,
   }, () => undefined);
   // Ortada uç yok: denetim kaydı kaynağı ve kimin adına açıldığını taşır (aynı transaction; açma geri alınırsa kayıt da geri alınır).
@@ -154,8 +172,11 @@ export const SATIN_ALMA_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   // Logo'da öneri durumundaki sipariş sevk edilebilir yapılınca, terminsiz ya da sipariş tarihinden önce terminli satır Logo'da düzeltilince
   // alınsın diye içerik yeniden okunur.
   yenidenOkunur: (a) => a.logoDurumu !== LOGO_SIPARIS_SEVK_EDILEBILIR || terminYenidenOkunur(a),
-  // Dönem eşleşmesi 4429'da (bağ firma/dönem damgası); şimdilik kayıt no.
-  coreBagi: async (db, b) => (await logoKaydinaBagliSiparisler(db, [b.logoKayitNo])).get(String(b.logoKayitNo)) ?? null,
+  // 4429: bağ yalnız aynı firma ve dönemde sayılır (yeni dönemde aynı kayıt numarası başka fiştir).
+  coreBagi: async (db, b) => {
+    const [p] = await donemdekiBaglar(db, 'satin-alma-siparisi', await logoKaydinaBagliSiparisler(db, [b.logoKayitNo]), { firma: b.firma, donem: b.donem });
+    return p === undefined ? null : { coreId: p.coreId, coreNo: p.coreNo };
+  },
   degerlendir,
   ac,
 };

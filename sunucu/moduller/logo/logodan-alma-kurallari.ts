@@ -35,6 +35,105 @@ export function ayniLogoKaydi(bag: DonemliBag, fis: LogoDonemi | null, donemBasl
   return donemBaslangici === null || bag.zaman.getTime() >= donemBaslangici.getTime();
 }
 
+// 4431 D1: kayıt numarasıyla yazılan istek (kapatma, iptal, grup iptal, karşılama) yalnız bağı yardımcının o anki dönemindeyse gider; yeni
+// dönemde aynı numara başka fiştir. Dönem okunamazsa beklenir (yanlış fişe yazmaktansa). Dönem başlangıcından devir penceresi sonra hâlâ
+// başka dönemdeyse kayıt devredilmemiştir: istek bırakılır. Zamanı bilinmeyen dönemsiz bağ bu döneme sayılır (donemdekiBaglar ile aynı).
+export const BILINMEYEN_ZAMAN = new Date(8.64e15);
+export type DonemYazimi = 'yazilir' | 'okunamadi' | 'baska-donem' | 'devredilmedi';
+// Risk 4431 U2: dönem değişimini otomatik alma henüz görmediyse (imleçlerde firmanın başka dönemi var, bu dönem yok) başlangıç bilinmez ama
+// dönem yenidir: dönemsiz bağ başka dönem sayılır (yanlış fişe yazmaktansa bekler; otomatik alma dönemi görünce başlangıç yazılır).
+export function donemYazimi(
+  baglar: readonly { firma: number | null; donem: number | null; zaman: Date | null }[], yer: LogoDonemi | null, donemBaslangici: Date | null, simdi: Date,
+  gorulmemisDonem = false,
+): DonemYazimi {
+  if (yer === null) return 'okunamadi';
+  const bilinmeyenYeni = gorulmemisDonem && donemBaslangici === null;
+  if (baglar.every((b) => (b.firma === null ? !bilinmeyenYeni : true)
+    && ayniLogoKaydi({ firma: b.firma, donem: b.donem, zaman: b.zaman ?? BILINMEYEN_ZAMAN }, yer, donemBaslangici))) return 'yazilir';
+  return donemBaslangici !== null && simdi.getTime() - donemBaslangici.getTime() > DEVIR_PENCERESI_MS ? 'devredilmedi' : 'baska-donem';
+}
+
+// Dönemin ilk görüldüğü an: her türün imlecinden en erkeni (Logo dönemi şirket çapındadır, VARSAYIM).
+export function ilkDonemBaslangici(satirlar: readonly { firma: number; donem: number | null; baslangic: Date | null }[], yer: LogoDonemi): Date | null {
+  const t = satirlar.filter((x) => x.firma === yer.firma && (yer.donem === null || x.donem === yer.donem)).flatMap((x) => (x.baslangic === null ? [] : [x.baslangic.getTime()]));
+  return t.length === 0 ? null : new Date(Math.min(...t));
+}
+export function gorulmemisDonemMi(satirlar: readonly { firma: number; donem: number | null }[], yer: LogoDonemi): boolean {
+  const firmada = satirlar.filter((x) => x.firma === yer.firma);
+  return yer.donem !== null && firmada.length > 0 && !firmada.some((x) => x.donem === yer.donem);
+}
+
+// 4430: Logo dönem devrinde teslimi bitmemiş fiş yeni döneme yeni kayıt numarasıyla, eski ya da yeni fiş numarasıyla geçer (Logo Sene Sonu
+// Devir; kesin ölçüm değil). Yeni dönemde bağsız görünen fiş, başka dönemde bağlı ve hâlâ açık CORE kaydıyla aynı Logo numarasını (C1) ya da
+// aynı açık kalem kümesini (C2; siparişte aynı tedarikçi sorguda) taşıyorsa devir olabilir: alınmaz, "bekliyor". Yanlış pozitif birikmesin
+// diye yalnız fiş dönem başlangıcından sonraki pencerede ilk görüldüyse bakılır (Risk 4430-2); sınır bilinmiyorsa kalkan yoktur.
+export const DEVIR_PENCERESI_MS = 60 * 24 * 3600_000;
+export interface DevirKalemi { malzemeNo: number | null; miktar: string; kalan: string }
+export interface DevirAdayi { no: string; logoNo: string | null; bag: DonemliBag; satirlar: readonly DevirKalemi[] }
+const numaraBicimi = (n: string | null): string => (n ?? '').trim().toLocaleUpperCase('tr');
+const ayniMiktar = (a: string, b: string): boolean => Math.abs(Number(a) - Number(b)) < 1e-9;
+// Kalem kümesi sıra bağımsız aynı: her açık satıra aynı malzemeli, miktarı (Logo miktarı ya da kalanı, CORE miktarı ya da kalanı) tutan
+// kullanılmamış bir satır düşer. Kodsuz ya da kartsız açık satır eşleşmez.
+export function ayniKalemler(fis: readonly DevirKalemi[], core: readonly DevirKalemi[]): boolean {
+  const acik = (x: readonly DevirKalemi[]) => x.filter((k) => Number(k.kalan) > 0);
+  const f = acik(fis);
+  const c = [...acik(core)];
+  if (f.length === 0 || f.length !== c.length) return false;
+  for (const k of f) {
+    if (k.malzemeNo === null) return false;
+    const i = c.findIndex((x) => x.malzemeNo === k.malzemeNo
+      && [k.miktar, k.kalan].some((m) => ayniMiktar(m, x.miktar) || ayniMiktar(m, x.kalan)));
+    if (i < 0) return false;
+    c.splice(i, 1);
+  }
+  return true;
+}
+const penceredeMi = (ilkGorulme: Date, donemBaslangici: Date): boolean => {
+  const fark = ilkGorulme.getTime() - donemBaslangici.getTime();
+  return fark >= 0 && fark <= DEVIR_PENCERESI_MS;
+};
+export function devirAdayi(
+  fis: { no: string | null; satirlar: readonly DevirKalemi[]; ilkGorulme: Date }, yer: LogoDonemi, donemBaslangici: Date | null, adaylar: readonly DevirAdayi[],
+): DevirAdayi | null {
+  if (donemBaslangici === null || !penceredeMi(fis.ilkGorulme, donemBaslangici)) return null;
+  const no = numaraBicimi(fis.no);
+  return adaylar.find((a) => !ayniLogoKaydi(a.bag, yer, donemBaslangici)
+    && ((no !== '' && a.logoNo !== null && numaraBicimi(a.logoNo) === no) || ayniKalemler(fis.satirlar, a.satirlar))) ?? null;
+}
+
+// 4431 D2 (kart a): devir fişi eski CORE kaydına kendiliğinden bağlanır, yalnız tek ve kesin eşleşmede. Fiş pencerede ilk görüldü; Logo numarası
+// başka dönemde bağlı TEK açık CORE kaydının numarası (CORE no ya da bilinen Logo no; siparişte tedarikçi süzmesi sorguda); açık satırlar tek
+// bire bir eşlemeyle eşleşir: her açık Logo satırına uyan tam bir CORE satırı ve tersi (Risk ek 3). Birden çok geçerli eşleme varsa bağlanmaz.
+export interface DevirSatiri extends DevirKalemi { anahtar: string }
+export interface SatirEslesmesi { core: string; logo: string }
+export function tekSatirEslemesi(fis: readonly DevirSatiri[], core: readonly DevirSatiri[]): SatirEslesmesi[] | null {
+  const acik = (x: readonly DevirSatiri[]) => x.filter((k) => Number(k.kalan) > 0);
+  const f = acik(fis);
+  const c = acik(core);
+  if (f.length === 0 || f.length !== c.length) return null;
+  const uyar = (l: DevirSatiri, x: DevirSatiri): boolean => l.malzemeNo !== null && l.malzemeNo === x.malzemeNo
+    && [l.miktar, l.kalan].some((m) => ayniMiktar(m, x.miktar) || ayniMiktar(m, x.kalan));
+  const esleme: SatirEslesmesi[] = [];
+  for (const l of f) {
+    const u = c.filter((x) => uyar(l, x));
+    if (u.length !== 1) return null;
+    esleme.push({ core: u[0]!.anahtar, logo: l.anahtar });
+  }
+  return c.every((x) => f.filter((l) => uyar(l, x)).length === 1) ? esleme : null;
+}
+export interface DevirBagAdayi { no: string; logoNo: string | null; bag: DonemliBag; satirlar: readonly DevirSatiri[] }
+export function devirBagAdayi<T extends DevirBagAdayi>(
+  fis: { no: string | null; satirlar: readonly DevirSatiri[]; ilkGorulme: Date }, yer: LogoDonemi, donemBaslangici: Date | null, adaylar: readonly T[],
+): { aday: T; esleme: SatirEslesmesi[] } | null {
+  if (donemBaslangici === null || !penceredeMi(fis.ilkGorulme, donemBaslangici)) return null;
+  const no = numaraBicimi(fis.no);
+  if (no === '') return null;
+  const uyan = adaylar.filter((a) => !ayniLogoKaydi(a.bag, yer, donemBaslangici) && [a.no, a.logoNo].some((n) => n !== null && numaraBicimi(n) === no));
+  if (uyan.length !== 1) return null;
+  const esleme = tekSatirEslemesi(fis.satirlar, uyan[0]!.satirlar);
+  return esleme === null ? null : { aday: uyan[0]!, esleme };
+}
+
 export interface AlmaGovdesi {
   firmaId: number; musteriSiparisNo: string | null; siparisTarihi: string; termin: string; paraBirimi: string; kdvOrani: string; aciklama: string;
   satirlar: { malzemeNo: number; miktar: string; birimFiyat: string; termin: string | null; aciklama: string | null }[];

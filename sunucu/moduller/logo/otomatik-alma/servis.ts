@@ -21,7 +21,9 @@ export { LogoOkumaHatasi } from './kurallar.ts';
 // Türün değerlendirmesi: alınır ya da (eşleşme bekliyor) "salt" / (çift sayım şüphesi) "bekliyor" ve nedenleri.
 export interface YeniOkunan { yer: { firma: number; donem: number } | null; basliklar: LogoBasligi[] }
 export interface AynaIcerigi { satirlar: LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
-export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'salt' | 'bekliyor'; nedenler: string[] };
+// 4431 D2: "bagli" değerlendirme bağı yazmıştır (devir); ayna satırı CORE kaydına bağlı olur.
+export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'salt' | 'bekliyor'; nedenler: string[] }
+  | { alinir: false; durum: 'bagli'; bag: { coreId: number; coreNo: string } };
 
 // SENKRON tür kaydı (S0). Okuma (Logo'ya GET) ve modül işi (değerlendir, aç, bağlı mı) türündür; imleç, geri pencere, günlük tam okuma,
 // yeniden değerlendirme ve "aç + ayna alındı" tek transaction'ı ortak sürücüdedir. Değişen okuma ve güncelleme S5'te eklenir.
@@ -70,7 +72,11 @@ async function degerlendirVeAc(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, 
       const kayit = await s.aynaKaydi(db, id);
       if (kayit === null || kayit.durum === 'alindi' || kayit.durum === 'bagli') return;
       const d = await k.degerlendir(db, kayit);
-      if (!d.alinir) { await s.durumYaz(db, id, d.durum, d.nedenler, simdi); return; }
+      if (!d.alinir) {
+        if (d.durum === 'bagli') await s.bagliYaz(db, id, d.bag, simdi);
+        else await s.durumYaz(db, id, d.durum, d.nedenler, simdi);
+        return;
+      }
       await s.alindiYaz(db, id, await k.ac(db, kayit, kisiId), simdi);
     });
   } catch (e) {

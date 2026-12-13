@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 import { logodanAlmaOkuyucusu } from '../isler.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
 import { corelar, logodanSiparisAl } from '../logodan-alma.ts';
-import { ayniLogoKaydi } from '../logodan-alma-kurallari.ts';
+import { ayniKalemler, ayniLogoKaydi, DEVIR_PENCERESI_MS, devirAdayi, devirBagAdayi, donemYazimi, gorulmemisDonemMi, ilkDonemBaslangici, tekSatirEslemesi } from '../logodan-alma-kurallari.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
@@ -57,6 +57,45 @@ describe('4428 kural: bağ bu Logo fişine mi ait (saf)', () => {
   });
 });
 
+describe('4430 kural: Logo dönem devrinde çift sayım kalkanı (saf)', () => {
+  const t0 = new Date('2027-01-01T06:00:00.000Z');
+  const k = (malzemeNo: number | null, miktar: string, kalan: string = miktar) => ({ malzemeNo, miktar, kalan });
+  const aday = (no: string, logoNo: string | null, firma: number | null, donem: number | null, zaman: Date, satirlar = [k(7, '10')]) =>
+    ({ no, logoNo, bag: { firma, donem, zaman }, satirlar });
+  const yer = { firma: 1, donem: 2 };
+  const fis = (no: string | null, satirlar = [k(7, '10')], ilkGorulme = t0) => ({ no, satirlar, ilkGorulme });
+
+  test('DV-K kalem kümesi: sıra bağımsız; miktar Logo miktarı ya da kalanı ile CORE miktarı ya da kalanı; ikisi de tutmazsa eşleşmez', () => {
+    assert.equal(ayniKalemler([k(7, '10'), k(8, '2')], [k(8, '2.0000'), k(7, '10.0000')]), true);
+    assert.equal(ayniKalemler([k(7, '10', '6')], [k(7, '6', '6')]), true, 'Logo kalanı = CORE miktarı (kalan taşındı)');
+    assert.equal(ayniKalemler([k(7, '10', '10')], [k(7, '10', '4')]), true, 'Logo miktarı = CORE tam miktarı');
+    assert.equal(ayniKalemler([k(7, '10', '10')], [k(7, '12', '4')]), false, 'ikisine de eşit değil');
+    assert.equal(ayniKalemler([k(7, '10')], [k(9, '10')]), false, 'başka malzeme');
+    assert.equal(ayniKalemler([k(7, '10'), k(7, '10')], [k(7, '10')]), false, 'satır sayısı');
+    assert.equal(ayniKalemler([k(null, '10')], [k(7, '10')]), false, 'kartsız satır');
+    assert.equal(ayniKalemler([k(7, '10', '0'), k(8, '3')], [k(8, '3')]), true, 'karşılanmış Logo satırı sayılmaz');
+    assert.equal(ayniKalemler([k(7, '10')], [k(7, '10'), k(8, '2')]), false, 'CORE kaydında fazladan açık satır');
+    assert.equal(ayniKalemler([k(7, '10')], [k(7, '10'), k(8, '2', '0')]), true, 'CORE kaydında kapanmış satır sayılmaz');
+  });
+
+  test('DV-K/DV-8 devir adayı: yalnız başka dönemdeki bağ; numara (C1) ya da kalem kümesi (C2); sınır yoksa ya da pencere dışındaysa yok', () => {
+    const eski = aday('SA-1', 'ORN-L-1', 1, 1, t0, [k(5, '3')]);
+    assert.equal(devirAdayi(fis(' orn-l-1 '), yer, t0, [eski])?.no, 'SA-1', 'C1: eski Logo numarası');
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, t0, [aday('SA-2', null, 1, 1, t0)])?.no, 'SA-2', 'C2: aynı açık kalemler');
+    assert.equal(devirAdayi(fis('ORN-L-1'), yer, t0, [aday('SA-3', 'ORN-L-1', 1, 2, t0)]), null, 'aynı dönemdeki bağ aday değil');
+    const once = new Date(t0.getTime() - 1);
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, t0, [aday('SA-4', null, null, null, once)])?.no, 'SA-4', 'damgasız bağ sınırdan önce: başka dönem');
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, t0, [aday('SA-5', null, null, null, t0)]), null, 'damgasız bağ sınırda ya da sonra: aynı dönem');
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, null, [aday('SA-6', null, null, null, once)]), null, 'DV-8: dönem başlangıcı bilinmiyor');
+    const sonra = new Date(t0.getTime() + DEVIR_PENCERESI_MS + 1);
+    assert.equal(devirAdayi(fis('ORN-L-1', [k(7, '10')], sonra), yer, t0, [eski]), null, 'Risk 4430-2: pencere dışında ilk görülen fiş');
+    assert.equal(devirAdayi(fis(null, [k(7, '11')]), yer, t0, [aday('SA-7', null, 1, 1, t0)]), null, 'numara yok, kalem tutmuyor');
+    assert.equal(devirAdayi(fis('ORN-L-1', [k(7, '10')], once), yer, t0, [eski]), null, 'dönem başlangıcından önce görülen fiş');
+    const sinirda = new Date(t0.getTime() + DEVIR_PENCERESI_MS);
+    assert.equal(devirAdayi(fis('ORN-L-1', [k(7, '10')], sinirda), yer, t0, [eski])?.no, 'SA-1', 'pencerenin son anı (60. gün) içeride');
+  });
+});
+
 const satir = (ref: number, code: string) => ({
   logicalRef: ref, lineNo: 1, type: 0, code, unitCode: 'ADET', quantity: 10, shippedQuantity: 0, closed: false, cancelled: false,
   price: 100, total: 1000, vatRate: 20, dueDate: '2027-01-20', dispatches: [],
@@ -68,6 +107,82 @@ const siparis = (ref: number, number: string, lines: object[], ek: object = {}) 
 });
 
 interface Ayna { donem: number; durum: string; nedenler: string[]; core_id: number | null; core_no: string | null }
+
+describe('4431 D1 kural: kayıt numarasıyla yazma yalnız bu dönemin bağında (saf)', () => {
+  const bas = new Date('2027-01-05T08:00:00Z');
+  const once = new Date(bas.getTime() - 1000);
+  const sonra = new Date(bas.getTime() + 1000);
+  const yer = { firma: 1, donem: 2 };
+  test('DK-K bağlar: hepsi bu dönemde ise yazılır; biri başka dönem ya da firmada ise yazılmaz; dönem okunamazsa beklenir', () => {
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: once }], yer, bas, sonra), 'yazilir');
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: null }, { firma: 1, donem: 1, zaman: null }], yer, bas, sonra), 'baska-donem');
+    assert.equal(donemYazimi([{ firma: 2, donem: 2, zaman: null }], yer, bas, sonra), 'baska-donem');
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: null }], null, bas, sonra), 'okunamadi');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: once }], yer, bas, sonra), 'baska-donem', 'damgasız, başlangıçtan önce');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: sonra }], yer, bas, sonra), 'yazilir');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: null }], yer, bas, sonra), 'yazilir', 'zamanı bilinmeyen bağ bu döneme sayılır');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: once }], yer, null, sonra), 'yazilir', 'başlangıç bilinmiyor');
+  });
+  test('DK-K/DK-7 pencere: başlangıçtan tam 60 gün sonra hâlâ bekler, sonrası devredilmedi; başlangıç bilinmezse hep bekler', () => {
+    const bag = [{ firma: 1, donem: 1, zaman: null }];
+    assert.equal(donemYazimi(bag, yer, bas, new Date(bas.getTime() + DEVIR_PENCERESI_MS)), 'baska-donem');
+    assert.equal(donemYazimi(bag, yer, bas, new Date(bas.getTime() + DEVIR_PENCERESI_MS + 1)), 'devredilmedi');
+    assert.equal(donemYazimi(bag, yer, null, new Date(bas.getTime() + 10 * DEVIR_PENCERESI_MS)), 'baska-donem');
+  });
+  test('DK-K dönem başlangıcı: aynı firma ve dönemin imleçlerinden en erkeni; dönem okunmadıysa firmanın en erkeni', () => {
+    const satirlar = [
+      { firma: 1, donem: 2, baslangic: sonra }, { firma: 1, donem: 2, baslangic: bas }, { firma: 1, donem: 3, baslangic: once }, { firma: 2, donem: 2, baslangic: once },
+    ];
+    assert.deepEqual(ilkDonemBaslangici(satirlar, yer), bas);
+    assert.deepEqual(ilkDonemBaslangici(satirlar, { firma: 1, donem: null }), once);
+    assert.equal(ilkDonemBaslangici(satirlar, { firma: 3, donem: 2 }), null);
+    assert.equal(ilkDonemBaslangici([{ firma: 1, donem: 2, baslangic: null }], yer), null, 'ilk görülen dönemin başlangıcı boş');
+  });
+  test('DK-4b (Risk U2) dönem değişimini otomatik alma görmediyse dönemsiz bağ başka dönem sayılır; damgalı bağ ve hiç imleç yoksa eskisi gibi', () => {
+    const imlec = [{ firma: 1, donem: 1 }, { firma: 2, donem: 2 }];
+    assert.equal(gorulmemisDonemMi(imlec, yer), true);
+    assert.equal(gorulmemisDonemMi([...imlec, { firma: 1, donem: 2 }], yer), false);
+    assert.equal(gorulmemisDonemMi([], yer), false, 'hiç imleç yok: bilinmez');
+    assert.equal(gorulmemisDonemMi(imlec, { firma: 1, donem: null }), false);
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: sonra }], yer, null, sonra, true), 'baska-donem');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: null }], yer, null, sonra, true), 'baska-donem');
+    assert.equal(donemYazimi([{ firma: 1, donem: 2, zaman: null }], yer, null, sonra, true), 'yazilir');
+    assert.equal(donemYazimi([{ firma: null, donem: null, zaman: sonra }], yer, bas, sonra, true), 'yazilir', 'başlangıç biliniyorsa ona bakılır');
+  });
+});
+
+describe('4431 D2 kural: devir fişi eski CORE kaydına yalnız tek ve kesin eşleşmede bağlanır (saf)', () => {
+  const sat = (anahtar: string, malzemeNo: number | null, miktar: string, kalan = miktar) => ({ anahtar, malzemeNo, miktar, kalan });
+  test('DB-K tek bire bir eşleme: sıra bağımsız; aynı malzemeden iki satır karışırsa, CORE\'da fazla açık satır varsa ya da kodsuz satırda eşleme yok; kapalı satır girmez', () => {
+    assert.deepEqual(tekSatirEslemesi([sat('L1', 1, '5'), sat('L2', 2, '3')], [sat('C2', 2, '3'), sat('C1', 1, '8', '5')]),
+      [{ core: 'C1', logo: 'L1' }, { core: 'C2', logo: 'L2' }]);
+    assert.equal(tekSatirEslemesi([sat('L1', 1, '5'), sat('L2', 1, '5')], [sat('C1', 1, '5'), sat('C2', 1, '5')]), null, 'iki geçerli eşleme');
+    assert.equal(tekSatirEslemesi([sat('L1', 1, '5'), sat('L2', 1, '3')], [sat('C1', 1, '5', '3'), sat('C2', 1, '3')]), null, 'miktar ve kalan karışık');
+    assert.equal(tekSatirEslemesi([sat('L1', 1, '5')], [sat('C1', 1, '5'), sat('C2', 2, '1')]), null, 'CORE\'da fazla açık satır');
+    assert.equal(tekSatirEslemesi([sat('L1', 1, '5'), sat('L2', 1, '5')], [sat('C1', 1, '5'), sat('C2', 1, '3')]), null, 'iki Logo satırı aynı CORE satırına (ters yön)');
+    assert.equal(tekSatirEslemesi([sat('L1', null, '5')], [sat('C1', null, '5')]), null, 'kartsız satır');
+    assert.deepEqual(tekSatirEslemesi([sat('L1', 1, '5'), sat('L9', 2, '4', '0')], [sat('C1', 1, '5')]), [{ core: 'C1', logo: 'L1' }], 'Logo\'da kapalı satır girmez');
+    assert.equal(tekSatirEslemesi([sat('L1', 1, '5')], [sat('C1', 1, '6')]), null);
+  });
+  test('DB-K/DB-2/DB-8/DB-10 aday: başka dönemde bağlı tek kayıt, numara CORE no ya da Logo no; iki aday, aynı dönem, pencere dışı, satır farkı bağlamaz', () => {
+    const bas = new Date('2027-01-05T08:00:00Z');
+    const yer = { firma: 1, donem: 2 };
+    const aday = (no: string, logoNo: string | null, donem: number, satirlar = [sat('C1', 1, '5')]) =>
+      ({ no, logoNo, bag: { firma: 1, donem, zaman: bas }, satirlar });
+    const fis = (no: string, ilk = 1000) => ({ no, satirlar: [sat('L1', 1, '5')], ilkGorulme: new Date(bas.getTime() + ilk) });
+    const a = aday('SA-1', 'ORN-1', 1);
+    assert.deepEqual(devirBagAdayi(fis('orn-1 '), yer, bas, [a]), { aday: a, esleme: [{ core: 'C1', logo: 'L1' }] }, 'Logo no (büyük-küçük harf, boşluk)');
+    assert.equal(devirBagAdayi(fis('SA-1'), yer, bas, [a])?.aday, a, 'CORE no');
+    assert.equal(devirBagAdayi(fis('ORN-1'), yer, bas, [a, aday('SA-2', 'ORN-1', 1)]), null, 'DB-2 iki aday');
+    assert.equal(devirBagAdayi(fis('ORN-1'), yer, bas, [aday('SA-1', 'ORN-1', 2)]), null, 'DB-10 aynı dönemde bağlı: aday değil');
+    assert.equal(devirBagAdayi(fis('ORN-1'), yer, bas, [aday('SA-1', 'ORN-1', 1, [sat('C1', 1, '6')])]), null, 'DB-3 satır farkı');
+    assert.equal(devirBagAdayi(fis('ORN-1', DEVIR_PENCERESI_MS), yer, bas, [a])?.aday, a, 'DB-8 tam 60. gün');
+    assert.equal(devirBagAdayi(fis('ORN-1', DEVIR_PENCERESI_MS + 1), yer, bas, [a]), null, 'DB-8 pencere dışı');
+    assert.equal(devirBagAdayi(fis('ORN-1', -1), yer, bas, [a]), null, 'başlangıçtan önce');
+    assert.equal(devirBagAdayi(fis('ORN-1'), yer, null, [a]), null, 'başlangıç bilinmiyor');
+    assert.equal(devirBagAdayi(fis(''), yer, bas, [aday('', null, 1)]), null, 'numarasız fiş');
+  });
+});
 
 describe('4428: dönem değişiminde Logo satış siparişi kaybolmaz, sahte köprüyle (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;

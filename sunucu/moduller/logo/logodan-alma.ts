@@ -9,7 +9,7 @@ import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul, projeyeSiparisEkle, siparisinProjeleri } from '../projeler/disari.ts';
 import { LOGODAN_ALINMIS, logoBaglamaSirasi, logodanSiparisAc, logoSiraBelgeleri, musteriNoluSiparisler } from '../siparisler/disari.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
-import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, type LogoDonemi, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
+import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, BILINMEYEN_ZAMAN, devirAdayi, type DevirKalemi, type LogoDonemi, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
 import { donemBaslangici } from './otomatik-alma/sorgular.ts';
 import type { SatisSiparisiIcerigi } from './satis-siparisi-sozlesmesi.ts';
 import type { TxAcan } from './servis.ts';
@@ -53,6 +53,26 @@ async function fiseBaglilar(db: Db, gidenTuru: string, imlecTuru: LogoOtomatikAl
   const giden = await s.logoKaydinaGidenler(db, gidenTuru, kayitNolari.map(String));
   const sinir = yer === null || giden.length === 0 ? null : await donemBaslangici(db, imlecTuru, yer);
   return giden.filter((g) => ayniLogoKaydi({ firma: g.logoFirma, donem: g.logoDonem, zaman: g.zaman }, yer, sinir));
+}
+
+// 4429: satın alma bağları (sipariş, grup, talep) kendi tablosunda damgalıdır; aynı süzme. Zamanı bilinmeyen dönemsiz bağ bu döneme sayılır
+// (bağlı görünür, ikinci kayıt açılmaz).
+export async function donemdekiBaglar<T extends { firma: number | null; donem: number | null; zaman: Date | null }>(
+  db: Db, imlecTuru: LogoOtomatikAlmaTuru, baglar: readonly T[], yer: LogoDonemi | null,
+): Promise<T[]> {
+  const sinir = yer === null || baglar.length === 0 ? null : await donemBaslangici(db, imlecTuru, yer);
+  return baglar.filter((b) => ayniLogoKaydi({ firma: b.firma, donem: b.donem, zaman: b.zaman ?? BILINMEYEN_ZAMAN }, yer, sinir));
+}
+
+// 4430: fiş önceki dönemden devredilmiş olabilir mi (logodan-alma-kurallari devirAdayi); döner: eşleşen açık CORE kaydının numarası.
+export async function devirOlabilir(
+  db: Db, imlecTuru: LogoOtomatikAlmaTuru, fis: { no: string | null; satirlar: readonly DevirKalemi[]; ilkGorulme: Date }, yer: LogoDonemi | null,
+  adaylar: readonly { no: string; logoNo: string | null; firma: number | null; donem: number | null; zaman: Date | null; satirlar: readonly DevirKalemi[] }[],
+): Promise<string | null> {
+  if (yer === null || adaylar.length === 0) return null;
+  const a = devirAdayi(fis, yer, await donemBaslangici(db, imlecTuru, yer),
+    adaylar.map((x) => ({ no: x.no, logoNo: x.logoNo, bag: { firma: x.firma, donem: x.donem, zaman: x.zaman ?? BILINMEYEN_ZAMAN }, satirlar: x.satirlar })));
+  return a?.no ?? null;
 }
 
 // Logo kaydına bağlı CORE siparişi (alınmış, elle bağlanmış ya da CORE'dan gönderilmiş): giden kutusu sıra kimliğini tutar.

@@ -16,8 +16,10 @@ import { logoyaGidecekTalepler } from '../satin-alma/disari.ts';
 import { logodanAlmaOkuyucusu } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { logodanTalepAl, logodanTalepOnizle } from './logodan-talep-alma.ts';
+import { SATIN_ALMA_TALEBI_ILETILERI } from './logodan-talep-alma-kurallari.ts';
 import { sahteBelgeIcerigiKur, type SahteBelgeIcerigi } from './sahte-belge-icerigi.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
+import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 
 // 4268 (karar a): Logo talep fişini CORE satın alma talebine alma. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
@@ -209,5 +211,29 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
     assert.equal(r.durum, 'tamam', JSON.stringify(r));
     assert.deepEqual(r.kayitlar.map((x) => [x.no, x.durum]), [['ORN-LX-2', 'alinabilir']]);
     await assert.rejects(al(208), /bu kayıtla talep fişi yok/);
+  });
+
+  test('4429 DS-10 alınan talep yardımcının firma ve dönemiyle damgalanır; yeni dönemde aynı kayıt no "CORE\'da" sayılmaz, alınır; aynı dönemde sayılır', async () => {
+    const yer = sahteSatisSiparisiKur(kopru);
+    fisEkle(fis(210, 'ORN-LD-1', [satir(2101, kartA, 3)]));
+    const ilk = await al(210);
+    const damga = () => ortam.sahip.sorgu<{ no: string; f: number | null; d: number | null }>(
+      "SELECT no, logo_firma AS f, logo_donem AS d FROM satin_alma_talep WHERE logo_kayit_no = '210' ORDER BY sayi_id");
+    assert.deepEqual(await damga(), [{ no: ilk.talepNo, f: 1, d: 1 }]);
+    yer.donem = 2;
+    assert.deepEqual((await onizle('ORN-LD-1')).kayitlar.map((x) => [x.durum, x.core?.no ?? null]), [['alinabilir', null]], 'eski dönemin bağı yeni dönemde sayılmaz');
+    const ikinci = await al(210);
+    assert.deepEqual(await damga(), [{ no: ilk.talepNo, f: 1, d: 1 }, { no: ikinci.talepNo, f: 1, d: 2 }]);
+    assert.deepEqual((await onizle('ORN-LD-1')).kayitlar.map((x) => [x.durum, x.core?.no]), [['core', ikinci.talepNo]], 'aynı dönemde CORE\'da');
+    await assert.rejects(al(210), /daha önce alınmış/);
+    assert.deepEqual(yazmalar(), []);
+
+    // 4430 DV-7: dönem 2 bir gün önce başladı (otomatik almanın imleci). Önceki dönemde bağlı açık talebin açık kalemlerini taşıyan fiş
+    // önizlemede bilgi satırı alır; elle alma serbesttir (kullanıcı karar verir). Aynı dönemdeki bağ (ikinci) aday değildir.
+    await ortam.sahip.sorgu("INSERT INTO logo_ayna_imlec (tur, firma, donem, donem_baslangic) VALUES ('satin-alma-talebi', 1, 2, now() - interval '1 day')");
+    fisEkle(fis(211, 'ORN-LD-2', [satir(2111, kartA, 3)]));
+    const r = (await onizle('ORN-LD-2')).kayitlar;
+    assert.deepEqual(r.map((x) => [x.durum, x.bilgiler]), [['alinabilir', [SATIN_ALMA_TALEBI_ILETILERI.devir(ilk.talepNo)]]]);
+    await al(211);
   });
 });
