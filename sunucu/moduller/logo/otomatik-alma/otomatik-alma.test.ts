@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -12,9 +13,13 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
-  DENEME_SURESI_GUN, GERI_PENCERE, OTOMATIK_ALMA_ARALIGI_MS, TAM_OKUMA_ARALIGI_MS, YENIDEN_DENEME_MS, okumaBaslangici, otomatikAlmaDurumu, yenidenDenenirMi,
+  DENEME_SURESI_GUN, ELLE_TUR_EN_AZ_ARA_MS, GERI_PENCERE, OTOMATIK_ALMA_ARALIGI_MS, OTOMATIK_ALMA_UYANMA_MS, TAM_OKUMA_ARALIGI_MS, YENIDEN_DENEME_MS, elleTurReddi,
+  okumaBaslangici, otomatikAlmaDurumu, turSirasiGeldi, yenidenDenenirMi,
 } from './kurallar.ts';
-import { OTOMATIK_ALMA_KAPALI, TUR_KAYITLARI, otomatikAlmaCevabi, otomatikAlmaIsi, turuCalistir, LogoOkumaHatasi, type LogoBasligi, type OtomatikAlmaTurKaydi } from './servis.ts';
+import {
+  OTOMATIK_ALMA_KAPALI, TUR_KAYITLARI, elleTurIste, otomatikAlmaCevabi, otomatikAlmaIsi, senkronSirasi, turuCalistir, zamanliOtomatikAlma, LogoOkumaHatasi,
+  type LogoBasligi, type OtomatikAlmaTurKaydi,
+} from './servis.ts';
 
 // 4422 D1: Logo'dan otomatik alma iskeleti. Saat sabittir; veri uydurmadır (ORN-).
 const SIMDI = new Date('2026-12-12T09:00:00Z');
@@ -65,6 +70,27 @@ describe('otomatik alma kuralları (4422)', () => {
     for (const k of ['turBagli', 'anahtarAcik', 'baglantiAcik', 'kopruVar'] as const) assert.equal(otomatikAlmaDurumu({ ...d, [k]: false }), 'kapali', k);
     assert.equal(otomatikAlmaDurumu({ ...d, yardimcidaYok: true, durduNedeni: 'x' }), 'yardimci-eski');
     assert.equal(otomatikAlmaDurumu({ ...d, durduNedeni: 'Logo okunamadı.' }), 'durdu');
+  });
+  test('OA-K5 4458 uyanış: iş 5 sn\'de bir uyanır; tür hiç dönmediyse, 5 dk dolunca ya da istenince döner', () => {
+    assert.equal(OTOMATIK_ALMA_UYANMA_MS, 5_000);
+    const t = SIMDI.getTime();
+    assert.equal(turSirasiGeldi(null, false, t), true);
+    assert.equal(turSirasiGeldi(t - OTOMATIK_ALMA_ARALIGI_MS + 1, false, t), false);
+    assert.equal(turSirasiGeldi(t - OTOMATIK_ALMA_ARALIGI_MS, false, t), true);
+    assert.equal(turSirasiGeldi(t - 1, true, t), true);
+  });
+  test('OA-K6 4458 "Logo\'dan yenile" reddi: kapalı, yardımcı eski, sürüyor/sırada, son turdan 60 sn geçmeden; durdu ve ilk tur serbest', () => {
+    assert.equal(ELLE_TUR_EN_AZ_ARA_MS, 60_000);
+    const d = { durum: 'calisiyor' as const, siradaMi: false, sonTur: dk(2), simdi: SIMDI };
+    assert.equal(elleTurReddi(d), null);
+    assert.equal(elleTurReddi({ ...d, durum: 'durdu' }), null);
+    assert.equal(elleTurReddi({ ...d, sonTur: null }), null);
+    assert.equal(elleTurReddi({ ...d, sonTur: new Date(SIMDI.getTime() - 60_000) }), null);
+    assert.equal(elleTurReddi({ ...d, sonTur: new Date(SIMDI.getTime() - 59_001) }), 'Son tur az önce yapıldı; 1 sn sonra yeniden deneyin.');
+    assert.equal(elleTurReddi({ ...d, sonTur: new Date(SIMDI.getTime() - 20_000) }), 'Son tur az önce yapıldı; 40 sn sonra yeniden deneyin.');
+    assert.match(elleTurReddi({ ...d, siradaMi: true }) ?? '', /zaten sürüyor/);
+    assert.match(elleTurReddi({ ...d, durum: 'kapali', siradaMi: true }) ?? '', /^Logo senkronu kapalı/);
+    assert.match(elleTurReddi({ ...d, durum: 'yardimci-eski' }) ?? '', /yardımcısı güncel değil/);
   });
 });
 
@@ -119,6 +145,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
     await girisliKisi('oa-fiyat', ['siparisler.oku', 'siparisler.fiyat-oku']);
     await girisliKisi('oa-satinalma', ['satin-alma.oku']);
     await girisliKisi('oa-bos', ['sayfa.malzemeler']);
+    await girisliKisi('oa-satinalma-yaz', ['satin-alma.oku', 'satin-alma.yaz']);
   });
   after(async () => { TUR_KAYITLARI.length = 0; await app?.close(); await ortam?.kaldir(); });
 
@@ -325,5 +352,76 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
     await turuCalistir(vt(), kopru, k, kisiId, SIMDI, new Date(SIMDI.getTime() + 31 * 60_000));
     assert.deepEqual(okunan, [7001, 7001]);
     assert.equal(await durum(), 'alindi');
+  });
+  // 4458: "Logo'dan yenile" türün turunu sıradaki uyanışa ister; tur zamanlanmış turun aynısıdır, Logo'ya ayrıca istek atılmaz.
+  test('OA-11 4458 uyanış ve elle istek: tür 5 dk\'da bir ya da istenince döner; sürerken, sıradayken ve 60 sn dolmadan istek reddedilir', async () => {
+    const yon = kisiler.get('oa-fiyat')!;
+    const acilma = new Date('2026-12-12T07:30:00Z');
+    TUR_KAYITLARI.length = 0;
+    const donen: string[] = [];
+    let icerden: (() => Promise<void>) | null = null;
+    const kaydeden = (tur: LogoOtomatikAlmaTuru) => sahteTur(tur, {
+      yeniOku: async () => { donen.push(tur); if (icerden) await icerden(); return { yer: null, basliklar: [] }; },
+    });
+    TUR_KAYITLARI.push(kaydeden('satis-siparisi'), kaydeden('satin-alma-talebi'));
+    await ayarYaz('logo.baglanti', true, yon, acilma);
+    await ayarYaz('logo.satis-siparisi-otomatik-alma', true, yon, acilma);
+    await ayarYaz('logo.satin-alma-talebi-otomatik-alma', true, yon, acilma);
+    const sira = senkronSirasi();
+    const an = (sn: number) => new Date(SIMDI.getTime() + sn * 1000);
+    const uyan = (sn: number) => zamanliOtomatikAlma(vt(), kopru, () => an(sn), sira);
+    const iste = (sn: number, tur: LogoOtomatikAlmaTuru = 'satin-alma-talebi', kopruVar = true) =>
+      vt().tx((db) => elleTurIste(db, tur, { kopruVar, simdi: an(sn) }, sira));
+
+    assert.equal(await uyan(0), undefined);
+    assert.deepEqual(donen.sort(), ['satin-alma-talebi', 'satis-siparisi'], 'ilk uyanışta açık türler döner');
+    donen.length = 0;
+    assert.equal(await uyan(60), undefined);
+    assert.deepEqual(donen, [], '5 dk dolmadan tur yok');
+
+    await assert.rejects(iste(30), /Son tur az önce yapıldı; 30 sn sonra/);
+    assert.deepEqual(await iste(61), { sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' });
+    await assert.rejects(iste(62), /zaten sürüyor/, 'sıradayken ikinci istek');
+    await uyan(65);
+    assert.deepEqual(donen, ['satin-alma-talebi'], 'yalnız istenen tür döner');
+    donen.length = 0;
+
+    // Tur içindeki ret yakalanır: yeniOku'nun hatası turda "Logo okunamadı" olur, test düşmezdi.
+    let icerdeki: unknown = null;
+    icerden = async () => { icerdeki = await iste(1000, 'satis-siparisi').catch((e: unknown) => e); };
+    await uyan(300);
+    icerden = null;
+    assert.deepEqual(donen, ['satis-siparisi'], 'talep 65. sn\'de döndü, 5 dk dolmadı');
+    assert.match(String(icerdeki), /zaten sürüyor/, 'tur sürerken istek');
+    donen.length = 0;
+    await uyan(365);
+    assert.deepEqual(donen, ['satin-alma-talebi'], 'talebin 5 dk\'sı doldu');
+    assert.deepEqual([...sira.istenen, ...sira.suren], []);
+
+    await assert.rejects(iste(1000, 'satin-alma-talebi', false), /Logo senkronu kapalı/);
+    await ayarYaz('logo.satin-alma-talebi-otomatik-alma', false, yon, an(400));
+    await assert.rejects(iste(1000), /Logo senkronu kapalı/);
+    assert.deepEqual(istekler, []);
+  });
+
+  test('OA-12 4458 köprü yokken uyanış bekleme nedenini korur; ikinci uyanış iş yapmaz', async () => {
+    const sira = senkronSirasi();
+    assert.equal((await zamanliOtomatikAlma(vt(), null, () => SIMDI, sira))?.neden, BEKLEME_NEDENLERI['ortam-degiskeni-yok']);
+    assert.equal((await zamanliOtomatikAlma(vt(), null, () => new Date(SIMDI.getTime() + 5_000), sira))?.neden, BEKLEME_NEDENLERI['ortam-degiskeni-yok']);
+    assert.equal(sira.son.get('satis-siparisi'), SIMDI.getTime(), 'ikinci uyanışta tür yeniden sıraya girmez');
+  });
+
+  test('OA-13 4458 uç: yazma yetkisi türün kaydını açan işlemdir (okuyan 403, satın almacı satış türünde 403); köprüsüz ortamda 409', async () => {
+    const gonder = (kim: string, tur: string) => app.inject({
+      method: 'POST', url: `/api/logo/ayna/${tur}/simdi-al`, headers: { cookie: cerez.get(kim) ?? '', 'istek-kimligi': randomUUID() },
+    });
+    assert.equal((await gonder('oa-satinalma', 'satin-alma-talebi')).statusCode, 403);
+    assert.equal((await gonder('oa-satis', 'satis-siparisi')).statusCode, 403);
+    assert.equal((await gonder('oa-satinalma-yaz', 'satis-siparisi')).statusCode, 403);
+    const c = await gonder('oa-satinalma-yaz', 'satin-alma-talebi');
+    assert.equal(c.statusCode, 409);
+    assert.match(c.body, /Logo senkronu kapalı/);
+    assert.equal((await gonder('oa-satinalma-yaz', 'proje')).statusCode, 400);
+    assert.deepEqual(istekler, []);
   });
 });

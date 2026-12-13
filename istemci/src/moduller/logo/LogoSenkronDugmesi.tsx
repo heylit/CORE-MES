@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { Bant, Dugme, Pencere, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
+import type { EntegrasyonKomutCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { saatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { AYNA_DURUMU, AYNA_TURU, aynaParaMetni, useLogoAyna, type LogoAynaSatiri } from './AynaSatiri.tsx';
@@ -37,13 +40,48 @@ export function senkronOzeti(d: LogoOtomatikAlmaCevabi, simdi: number): SenkronO
     : { ton: 'tamam', kisa: `açık, son tur ${saatMetni(d.sonTur)}`, gecikti };
 }
 
-export function LogoSenkronDugmesi({ tur }: { tur: LogoOtomatikAlmaTuru }) {
-  const d = useLogoAyna(tur).data;
+// 4458: Logo turunun en uzun beklenişi; tur bu sürede dönmezse kişiye söylenir, şerit yine dakikada bir okunur.
+const YENILEME_BEKLEMESI_MS = 60_000;
+
+// yenilendi verilirse (yalnız türün kaydını açabilene) durum düğmesinin yanında "Logo'dan yenile" durur: tur beş dakikayı beklemeden
+// birkaç saniye içinde döner; dönünce yenilendi çağrılır (sayfa listesini tazeler). Senkron kapalıyken ya da yardımcı eskiyken düğme yoktur.
+export function LogoSenkronDugmesi({ tur, yenilendi }: { tur: LogoOtomatikAlmaTuru; yenilendi?: () => void }) {
+  // Beklenen: istekten önceki son tur; şerit başka bir son tur gösterince tur dönmüştür.
+  const [bekleyen, bekleyenYaz] = useState<{ sonTur: string | null } | null>(null);
+  const d = useLogoAyna(tur, bekleyen !== null).data;
   const [acik, acikYaz] = useState(false);
+  const [gonderiliyor, gonderiliyorYaz] = useState(false);
+  const { bildir } = useBildirim();
+  const sonTur = d?.sonTur;
+  useEffect(() => {
+    if (bekleyen === null || sonTur === undefined || sonTur === bekleyen.sonTur) return;
+    bekleyenYaz(null);
+    yenilendi?.();
+    bildir('tamam', 'Logo\'dan yenilendi.');
+  }, [bekleyen, sonTur, yenilendi, bildir]);
+  useEffect(() => {
+    if (bekleyen === null) return;
+    const zaman = setTimeout(() => {
+      bekleyenYaz(null);
+      bildir('uyari', 'Logo turu bir dakikada dönmedi; liste sonraki turda yenilenir.');
+    }, YENILEME_BEKLEMESI_MS);
+    return () => clearTimeout(zaman);
+  }, [bekleyen, bildir]);
   if (d === undefined) return null;
   const o = senkronOzeti(d, Date.now());
   const n = d.durum === 'calisiyor' ? d.alinamayanlar.length : 0;
   const ad = `Logo senkronu: ${o.kisa}`;
+  const yenile = async () => {
+    gonderiliyorYaz(true);
+    try {
+      await tekrarKorumaliGonder((deneme) => api.post<EntegrasyonKomutCevabi>(`/logo/ayna/${tur}/simdi-al`, {}, deneme));
+      bekleyenYaz({ sonTur: d.sonTur });
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Logo\'dan yenilenemedi.'));
+    } finally {
+      gonderiliyorYaz(false);
+    }
+  };
   return (
     <>
       <Dugme className="tc-oa-dugme" data-ton={o.ton} aria-label={ad} title={ad} aria-haspopup="dialog" onClick={() => acikYaz(true)}>
@@ -51,6 +89,10 @@ export function LogoSenkronDugmesi({ tur }: { tur: LogoOtomatikAlmaTuru }) {
         <span className="tc-oa-nokta" aria-hidden="true" />
         {n > 0 && <span className="tc-oa-sayi" aria-hidden="true">{n}</span>}
       </Dugme>
+      {yenilendi !== undefined && (d.durum === 'calisiyor' || d.durum === 'durdu') && (
+        <Dugme className="tc-oa-yenile" simge="rotate" aria-label="Logo'dan yenile" title="Logo'dan yenile" yukleniyor={gonderiliyor || bekleyen !== null}
+          onClick={() => { void yenile(); }} />
+      )}
       <Pencere acik={acik} kapat={() => acikYaz(false)} baslik="Logo senkronu" tur="yan" genis={n > 0}>
         <SenkronAyrintisi tur={tur} d={d} gecikti={o.gecikti} />
       </Pencere>

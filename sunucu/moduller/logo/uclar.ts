@@ -21,7 +21,7 @@ import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, lo
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -98,6 +98,13 @@ const OTOMATIK_ALMA_FIYAT: Readonly<Record<LogoOtomatikAlmaTuru, readonly Islem[
   'satis-teklifi': [ALMA_FIYAT_YETKISI],
   'satin-alma-siparisi': SATIN_ALMA_FIYAT_GOREN_ISLEMLER,
   'satin-alma-talebi': SATIN_ALMA_FIYAT_GOREN_ISLEMLER,
+};
+
+const OTOMATIK_ALMA_YAZMA: Readonly<Record<LogoOtomatikAlmaTuru, Islem>> = {
+  'satis-siparisi': 'siparisler.yaz',
+  'satis-teklifi': 'siparisler.yaz',
+  'satin-alma-siparisi': 'satin-alma.yaz',
+  'satin-alma-talebi': 'satin-alma.yaz',
 };
 
 export const uclar = [
@@ -335,6 +342,19 @@ export const uclar = [
       if (kullanici === null || !OTOMATIK_ALMA_YETKISI[sorgu.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       const fiyatGorur = OTOMATIK_ALMA_FIYAT[sorgu.tur].some((i) => islemVarMi(kullanici, i));
       return otomatikAlmaCevabi(db, sorgu.tur, { fiyatGorur, kopruVar: ortamKoprusu !== null, simdi: new Date() });
+    },
+  }),
+  // 4458: "Logo'dan yenile"; türün turunu sıradaki uyanışa ister. Yazma yetkisi türün kaydını açan işlemdir; Logo'ya bu istek atmaz.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/simdi-al',
+    yetki: { biri: ['siparisler.yaz', 'satin-alma.yaz'] },
+    tekrarKorumali: true,
+    parametre: logoOtomatikAlmaSorgusu,
+    cevap: entegrasyonKomutCevabi,
+    isle: ({ db, kullanici, parametre }) => {
+      if (!islemVarMi(kullanici, OTOMATIK_ALMA_YAZMA[parametre.tur])) throw yetkiYok();
+      return elleTurIste(db, parametre.tur, { kopruVar: ortamKoprusu !== null, simdi: new Date() });
     },
   }),
   // 4174 (madde 2 a): Logo'dan satış siparişi alma sipariş açma ve fiyat görme ister; onaylama yetkisi olan alırsa sipariş onaylı, olmayan

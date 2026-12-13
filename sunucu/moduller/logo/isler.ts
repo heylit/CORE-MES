@@ -47,8 +47,8 @@ import { projeSecenekleri } from '../projeler/disari.ts';
 import { projeTuru } from './proje.ts';
 import { secimListesiTuru } from './secim-listeleri/servis.ts';
 import type { ProjeKaynagi, ProjeTurOrtami } from './proje.ts';
-import { OTOMATIK_ALMA_ARALIGI_MS } from './otomatik-alma/kurallar.ts';
-import { otomatikAlmaIsi } from './otomatik-alma/servis.ts';
+import { OTOMATIK_ALMA_UYANMA_MS } from './otomatik-alma/kurallar.ts';
+import { zamanliOtomatikAlma } from './otomatik-alma/servis.ts';
 
 const YARDIMCI_SURUM_ARALIGI_MS = 60 * 60 * 1000;
 
@@ -274,7 +274,8 @@ export const isler = [
   // 4112: süren gönderim kesintisi (Logo'ya istek atmaz; yalnız giden kutularını okur).
   isTanimi({ ad: 'logo-gonderim-nobeti', aralikMs: GONDERIM_NOBETI_ARALIGI_MS, txDisi: (vt) => gonderimNobetiIsi(vt, ortamKoprusu !== null) }),
   // 4422: Logo'dan otomatik alma (satış siparişi, satış teklifi; 4419 satın alma); yalnız GET, köprüye öteki işlerle aynı sıradan gider.
-  isTanimi({ ad: 'logo-senkron', aralikMs: OTOMATIK_ALMA_ARALIGI_MS, txDisi: (vt) => sirali(() => otomatikAlmaIsi(vt, ortamKoprusu)) }),
+  // 4458: iş kısa aralıkla uyanır, türü beş dakikada bir ya da "Logo'dan yenile" isteyince döndürür.
+  isTanimi({ ad: 'logo-senkron', aralikMs: OTOMATIK_ALMA_UYANMA_MS, txDisi: (vt) => sirali(() => zamanliOtomatikAlma(vt, ortamKoprusu)) }),
   // D7: Logo'da açılmış siparişin düzeltmesi; istek ancak TMIV2_LOGO_SIPARIS_DUZELTME=acik ve "Logo bağlantısı" açıkken çıkar.
   kopruIsi('logo-dis-siparis-duzeltme', IS_ARALIGI_MS, (vt) => disDuzeltmeTuru(vt, disDuzeltmeIsOrtami())),
 ];
