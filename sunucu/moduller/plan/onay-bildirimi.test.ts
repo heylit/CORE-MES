@@ -89,6 +89,17 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
     assert.equal((await bildirimler('plan.taslak-onaylandi', a.id)).length, 0);
   });
 
+  test('T8: aynı taslak iki kez geri gönderilirse okunmamış ilk sonuç ikinciyi yutmaz; gönderene iki ayrı satır', async () => {
+    const t = await ac(c.planlama, 'ORN Taslak T');
+    await gecis(c.planlama, t.id, 'onaya-gonder');
+    await gecis(c.mudur, t.id, 'geri-gonder', { neden: NEDEN });
+    await gecis(c.planlama, t.id, 'onaya-gonder');
+    await gecis(c.mudur, t.id, 'geri-gonder', { neden: NEDEN });
+    const geri = await bildirimler('plan.taslak-geri-gonderildi', t.id);
+    assert.deepEqual(geri.map((b) => b.kisiId), [k.planlama, k.planlama]);
+    assert.equal(new Set(geri.map((b) => b.tekil)).size, 2, 'her gönderim turu kendi anahtarıyla');
+  });
+
   test('T10: dört göz kapalıyken kendi taslağını gönderip canlıya alan kendine sonuç almaz', async () => {
     const t = await ac(c.mudur, 'ORN Taslak M');
     await gecis(c.mudur, t.id, 'onaya-gonder');
