@@ -13,6 +13,8 @@ export interface TalepAlmaBaglami {
   kartReddi: ReadonlyMap<number, string | null>;
   core: { talepId: string; no: string } | null;
   proje: { id: number; kod: string } | null;
+  // 4430: önceki dönemden devredilmiş olabileceği açık CORE talebinin numarası (bilgi; otomatik almada "bekliyor").
+  devir?: string | null;
 }
 export interface TalepAlmaSonucu {
   kayit: LogodanTalepKaydi;
@@ -69,6 +71,7 @@ export function logodanTalepDegerlendir(f: LogoBelgeIcerigi, b: TalepAlmaBaglami
   if (f.no === null) eksikler.push(I.noYok);
   if (eksikler.length === 0 && kalemler.length === 0) eksikler.push(I.acikSatirYok);
   if (f.projeKodu !== null && b.proje === null) bilgiler.push(I.projeYok(f.projeKodu));
+  if (b.devir != null && b.core === null) bilgiler.push(SATIN_ALMA_TALEBI_ILETILERI.devir(b.devir));
   const durum = f.iptal ? 'iptal' : b.core !== null ? 'core' : eksikler.length > 0 ? 'eksikli' : 'alinabilir';
   if (f.iptal) eksikler.unshift(I.iptal);
   const kayit: LogodanTalepKaydi = {
@@ -90,6 +93,8 @@ export const SATIN_ALMA_TALEBI_ILETILERI = {
   numaraCoreda: 'Bu numara CORE\'da bir talebin numarası: CORE\'un gönderdiği ama bağlanmamış fiş olabilir. Logo gönderimi sayfasında elle bağlayın.',
   bilinmeyenGonderim: 'Sonucu bilinmeyen bir CORE talep gönderimi var; çift sayılmasın diye gönderimin sonucu bekleniyor.',
   kalemEksigi: (d: (typeof LOGODAN_TALEP_SATIR_DURUMLARI)[number] | undefined): string | null => (d === undefined ? null : TALEP_KALEM_EKSIGI[d]),
+  // 4430 (Risk 4430-1): ne yapılacağını söyler; elle alma ("Logo'dan al") açık kalır.
+  devir: (no: string) => `Önceki Logo döneminden devredilmiş olabilir: CORE'da açık talep ${no} aynı. Devirse CORE talebi yeterli; değilse ${no} talebini kapatın ya da Talepler'de "Logo'dan al" ile elle alın.`,
 } as const;
 export function talepBekler(d: { numaraCoreda: boolean; bilinmeyenGonderimVar: boolean }): string[] {
   const I = SATIN_ALMA_TALEBI_ILETILERI;

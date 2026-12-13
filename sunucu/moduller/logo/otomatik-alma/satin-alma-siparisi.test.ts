@@ -258,7 +258,8 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     degisen.donem = 2;
     liste.basliklar.length = 0;
     belge.belgeler.length = 0;
-    for (const ref of [401, 402, 405]) fisEkle({ ref, no: `ORN-SA-2-${String(ref)}`, kod: kartKodu });
+    // Miktar eski siparişlerden farklı: 4430 devir kalkanı (aynı açık kalemler) bu testin konusu değil.
+    for (const ref of [401, 402, 405]) fisEkle({ ref, no: `ORN-SA-2-${String(ref)}`, kod: kartKodu, satirEk: { amount: 7 } });
     await tur(acanId, sonra(60 * 30));
     const y401 = await aynaD(401, 2);
     assert.equal(y401?.durum, 'alindi', JSON.stringify(y401));
@@ -269,6 +270,30 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.equal(await siparisSayisi(402), 2);
     assert.deepEqual(await aynaD(405, 2), { durum: 'bagli', core_id: e405!.id }, 'DS-9/DS-11: damgasız bağ başlangıçtan sonra: aynı dönem, ikinci sipariş yok');
     assert.equal(await siparisSayisi(405), 1);
+    assert.deepEqual(yazmalar(), []);
+  });
+
+  // 4430: dönem 2'de (başlangıç sonra(60 * 30)) önceki dönemden devredilmiş olabilecek fiş alınmaz, "bekliyor"; eski kayıt kapanınca alınır.
+  test('4430 DV-1, DV-3, DV-4, DV-9, DV-2: eski Logo numarası ya da aynı açık kalemler "bekliyor"; farklı kalem alınır; eski sipariş kapanınca alınır', async () => {
+    const aynaD = (ref: number) => ortam.sahip.tek<{ durum: string; nedenler: string[] }>(
+      "SELECT durum, nedenler FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1 AND donem = 2", [ref]);
+    const eski = (await ortam.sahip.tek<{ id: number; no: string }>("SELECT id, no FROM satin_alma_siparis WHERE logo_kayit_no = '401' AND logo_donem = 1"))!;
+    fisEkle({ ref: 420, no: 'ORN-SA-1', kod: kartKodu, satirEk: { amount: 3 } });
+    fisEkle({ ref: 421, no: 'ORN-SA-2-421', kod: kartKodu });
+    fisEkle({ ref: 422, no: 'ORN-SA-2-422', kod: kartKodu, satirEk: { amount: 4 } });
+    await tur(acanId, sonra(60 * 30 + 1));
+    assert.deepEqual(await aynaD(420), { durum: 'bekliyor', nedenler: [SATIN_ALMA_SIPARISI_ILETILERI.devir(eski.no)] }, 'DV-1 C1: eski Logo numarası');
+    const a421 = (await aynaD(421))!;
+    assert.equal(a421.durum, 'bekliyor', JSON.stringify(a421));
+    assert.ok(a421.nedenler.length === 1 && a421.nedenler[0]!.startsWith('Önceki Logo döneminden devredilmiş olabilir'), 'DV-3 C2: aynı tedarikçi, aynı açık kalem');
+    assert.equal((await aynaD(422))?.durum, 'alindi', 'DV-4: kalan miktarı tutmayan fiş alınır');
+    assert.deepEqual([await siparisSayisi(420), await siparisSayisi(421)], [0, 0]);
+    // DV-9: koşul sürerse yeniden denemede yine "bekliyor"; eski açık siparişlerin kalanı kapatılınca sonraki denemede alınır (DV-2).
+    await tur(acanId, sonra(60 * 30 + 32));
+    assert.deepEqual([(await aynaD(420))?.durum, (await aynaD(421))?.durum], ['bekliyor', 'bekliyor']);
+    await ortam.sahip.sorgu("UPDATE satin_alma_siparis SET logo_kapatma_durumu = 'bekliyor' WHERE logo_kayit_no IS NOT NULL AND (logo_donem IS DISTINCT FROM 2)");
+    await tur(acanId, sonra(60 * 30 + 64));
+    assert.deepEqual([(await aynaD(420))?.durum, (await aynaD(421))?.durum], ['alindi', 'alindi']);
     assert.deepEqual(yazmalar(), []);
   });
 });

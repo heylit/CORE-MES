@@ -62,8 +62,8 @@ const icerigi = (a: AynaKaydi): LogoBelgeIcerigi => {
 
 const yeri = (a: AynaKaydi) => ({ firma: a.firma, donem: a.donem });
 async function degerlendirme(db: Db, a: AynaKaydi, icerik: LogoBelgeIcerigi) {
-  const [b] = await baglamlar(db, [icerik], yeri(a));
-  return logodanTalepDegerlendir(icerik, b!);
+  const [b] = await baglamlar(db, [icerik], yeri(a), a.ilkGorulme);
+  return { ...logodanTalepDegerlendir(icerik, b!), devir: b!.devir ?? null };
 }
 
 // Değerlendirme: 4268 kuralının eksikleri; Logo'da iptal edilmiş fiş alınmaz. Kalem eksikleri ayna kalemlerine yazılır.
@@ -76,6 +76,7 @@ async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
     numaraCoreda: await talepNumarasiCoredaMi(db, [icerik.no ?? '']),
     bilinmeyenGonderimVar: (await s.sonucuBilinmeyenGidenler(db, 'talep')).length > 0,
   });
+  if (d.devir !== null) beklet.push(SATIN_ALMA_TALEBI_ILETILERI.devir(d.devir));
   if (beklet.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: beklet };
   return d.kalemler !== null ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: d.kayit.eksikler };
 }

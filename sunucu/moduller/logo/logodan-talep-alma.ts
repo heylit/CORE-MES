@@ -5,11 +5,12 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import type { LogodanTalepAlCevabi, LogodanTalepAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { projeKoduIleBul } from '../projeler/disari.ts';
-import { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from '../satin-alma/disari.ts';
+import { LOGODAN_TALEP_ILETILERI, logoBagliAcikTalepler, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from '../satin-alma/disari.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
-import { donemdekiBaglar, kartlar } from './logodan-alma.ts';
+import { devirOlabilir, donemdekiBaglar, kartlar } from './logodan-alma.ts';
 import type { LogoDonemi } from './logodan-alma-kurallari.ts';
-import { logodanTalepDegerlendir, type TalepAlmaBaglami, type TalepAlmaSonucu } from './logodan-talep-alma-kurallari.ts';
+import { kalanMiktar, logodanTalepDegerlendir, type TalepAlmaBaglami, type TalepAlmaSonucu } from './logodan-talep-alma-kurallari.ts';
+import { aynaLogoNolari } from './otomatik-alma/sorgular.ts';
 import type { TxAcan } from './servis.ts';
 
 // 4268 (karar a): Logo'da açılmış satın alma talep fişini CORE'a alma. Logo'ya hiçbir şey yazılmaz: Logo'dan yalnız okunur (belge araması ve
@@ -26,7 +27,8 @@ async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, ref: number): Prom
 
 // 4419 S3: otomatik alma (tür kaydı) aynı bağlamı kullanır.
 // 4429: yer fişlerin Logo firma ve dönemidir; bağ yalnız aynı dönemdeyse "CORE'da" sayılır (null: dönem bilinmiyor, kayıt numarası yeter).
-export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer: LogoDonemi | null): Promise<TalepAlmaBaglami[]> {
+// 4430: an fişin ilk görüldüğü andır (otomatik alma) ya da şimdi (elle alma); devir kalkanının penceresi ona göre.
+export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer: LogoDonemi | null, an: Date): Promise<TalepAlmaBaglami[]> {
   const kartHaritasi = await kartlar(db, fisler.flatMap((x) => x.satirlar.flatMap((r) => (r.kod === null ? [] : [r.kod]))));
   const kartReddi = await logoTalepKartReddleri(db, [...kartHaritasi.values()].map((k) => k.no));
   const core = await logoKaydinaBagliTalepler(db, fisler.map((x) => x.logoKayitNo));
@@ -40,8 +42,17 @@ export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer
     const [ilk] = await donemdekiBaglar(db, 'satin-alma-talebi', baglar, yer);
     if (ilk !== undefined) donemde.set(kayitNo, { talepId: ilk.talepId, no: ilk.no });
   }
+  const acik = yer === null ? [] : await logoBagliAcikTalepler(db);
+  const aynadaki = await aynaLogoNolari(db, 'satin-alma-talebi', acik.map((x) => x.coreId));
+  const adaylar = acik.map((x) => ({ ...x, logoNo: x.logoNo ?? aynadaki.get(x.coreId) ?? null }));
+  const devirler = new Map<number, string | null>();
+  for (const x of fisler) {
+    const satirlar = x.satirlar.map((r) => ({ malzemeNo: r.kod === null ? null : kartHaritasi.get(r.kod)?.no ?? null, miktar: r.miktar, kalan: kalanMiktar(r.miktar, r.karsilanan) }));
+    devirler.set(x.logoKayitNo, await devirOlabilir(db, 'satin-alma-talebi', { no: x.no, satirlar, ilkGorulme: an }, yer, adaylar));
+  }
   return fisler.map((x) => ({
     kartlar: kartHaritasi, kartReddi, core: donemde.get(x.logoKayitNo) ?? null, proje: x.projeKodu === null ? null : projeler.get(x.projeKodu) ?? null,
+    devir: devirler.get(x.logoKayitNo) ?? null,
   }));
 }
 
@@ -57,7 +68,7 @@ export async function logodanTalepOnizle(vt: TxAcan, q: string, okuyucu: Logodan
     fisler.push(r.icerik);
   }
   const yer = fisler.length === 0 ? null : await okuyucu.yer();
-  const b = await vt.tx((db) => baglamlar(db, fisler, yer));
+  const b = await vt.tx((db) => baglamlar(db, fisler, yer, new Date()));
   return { durum: 'tamam', ileti: null, kayitlar: fisler.map((x, i) => logodanTalepDegerlendir(x, b[i]!).kayit) };
 }
 
@@ -70,7 +81,7 @@ export async function logodanTalepAl(
   if (r.tur === 'yok') throw gecersiz('Logo\'da bu kayıtla talep fişi yok.');
   if (r.tur !== 'tamam') throw gecersiz(r.ileti);
   const yer = await okuyucu.yer();
-  const [b] = await baglamlar(db, [r.icerik], yer);
+  const [b] = await baglamlar(db, [r.icerik], yer, new Date());
   const d: TalepAlmaSonucu = logodanTalepDegerlendir(r.icerik, b!);
   if (d.kayit.durum === 'core') throw cakisma(`${LOGODAN_TALEP_ILETILERI.alinmis} CORE'daki talep: ${d.kayit.core?.no ?? '-'}.`);
   if (d.kalemler === null) throw cakisma(d.kayit.eksikler.join(' ') || 'Fiş alınamaz.');

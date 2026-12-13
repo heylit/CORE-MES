@@ -35,6 +35,42 @@ export function ayniLogoKaydi(bag: DonemliBag, fis: LogoDonemi | null, donemBasl
   return donemBaslangici === null || bag.zaman.getTime() >= donemBaslangici.getTime();
 }
 
+// 4430: Logo dönem devrinde teslimi bitmemiş fiş yeni döneme yeni kayıt numarasıyla, eski ya da yeni fiş numarasıyla geçer (Logo Sene Sonu
+// Devir; kesin ölçüm değil). Yeni dönemde bağsız görünen fiş, başka dönemde bağlı ve hâlâ açık CORE kaydıyla aynı Logo numarasını (C1) ya da
+// aynı açık kalem kümesini (C2; siparişte aynı tedarikçi sorguda) taşıyorsa devir olabilir: alınmaz, "bekliyor". Yanlış pozitif birikmesin
+// diye yalnız fiş dönem başlangıcından sonraki pencerede ilk görüldüyse bakılır (Risk 4430-2); sınır bilinmiyorsa kalkan yoktur.
+export const DEVIR_PENCERESI_MS = 60 * 24 * 3600_000;
+export interface DevirKalemi { malzemeNo: number | null; miktar: string; kalan: string }
+export interface DevirAdayi { no: string; logoNo: string | null; bag: DonemliBag; satirlar: readonly DevirKalemi[] }
+const numaraBicimi = (n: string | null): string => (n ?? '').trim().toLocaleUpperCase('tr');
+const ayniMiktar = (a: string, b: string): boolean => Math.abs(Number(a) - Number(b)) < 1e-9;
+// Kalem kümesi sıra bağımsız aynı: her açık satıra aynı malzemeli, miktarı (Logo miktarı ya da kalanı, CORE miktarı ya da kalanı) tutan
+// kullanılmamış bir satır düşer. Kodsuz ya da kartsız açık satır eşleşmez.
+export function ayniKalemler(fis: readonly DevirKalemi[], core: readonly DevirKalemi[]): boolean {
+  const acik = (x: readonly DevirKalemi[]) => x.filter((k) => Number(k.kalan) > 0);
+  const f = acik(fis);
+  const c = [...acik(core)];
+  if (f.length === 0 || f.length !== c.length) return false;
+  for (const k of f) {
+    if (k.malzemeNo === null) return false;
+    const i = c.findIndex((x) => x.malzemeNo === k.malzemeNo
+      && [k.miktar, k.kalan].some((m) => ayniMiktar(m, x.miktar) || ayniMiktar(m, x.kalan)));
+    if (i < 0) return false;
+    c.splice(i, 1);
+  }
+  return true;
+}
+export function devirAdayi(
+  fis: { no: string | null; satirlar: readonly DevirKalemi[]; ilkGorulme: Date }, yer: LogoDonemi, donemBaslangici: Date | null, adaylar: readonly DevirAdayi[],
+): DevirAdayi | null {
+  if (donemBaslangici === null) return null;
+  const fark = fis.ilkGorulme.getTime() - donemBaslangici.getTime();
+  if (fark < 0 || fark > DEVIR_PENCERESI_MS) return null;
+  const no = numaraBicimi(fis.no);
+  return adaylar.find((a) => !ayniLogoKaydi(a.bag, yer, donemBaslangici)
+    && ((no !== '' && a.logoNo !== null && numaraBicimi(a.logoNo) === no) || ayniKalemler(fis.satirlar, a.satirlar))) ?? null;
+}
+
 export interface AlmaGovdesi {
   firmaId: number; musteriSiparisNo: string | null; siparisTarihi: string; termin: string; paraBirimi: string; kdvOrani: string; aciklama: string;
   satirlar: { malzemeNo: number; miktar: string; birimFiyat: string; termin: string | null; aciklama: string | null }[];

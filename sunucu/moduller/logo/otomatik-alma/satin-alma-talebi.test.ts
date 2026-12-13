@@ -214,7 +214,8 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     degisen.donem = 2;
     liste.length = 0;
     belge.belgeler.length = 0;
-    for (const ref of [501, 502, 510]) fisEkle({ ref, no: `ORN-LT-2-${String(ref)}`, satirlar: [{ ref: ref * 10 + 1, kod: kartKodu }] });
+    // Miktar eski taleplerden farklı: 4430 devir kalkanı (aynı açık kalemler) bu testin konusu değil.
+    for (const ref of [501, 502, 510]) fisEkle({ ref, no: `ORN-LT-2-${String(ref)}`, satirlar: [{ ref: ref * 10 + 1, kod: kartKodu, miktar: 7 }] });
     await tur(acanId, sonra(60 * 30));
     const y501 = await aynaD(501, 2);
     assert.equal(y501?.durum, 'alindi', JSON.stringify(y501));
@@ -225,6 +226,23 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.equal(await talepSayisi(502), 2);
     assert.deepEqual(await aynaD(510, 2), { durum: 'bagli', core_id: e510!.sayi }, 'DS-9/DS-11: damgasız bağ başlangıçtan sonra: aynı dönem, ikinci talep yok');
     assert.equal(await talepSayisi(510), 1);
+    assert.deepEqual(yazmalar(), []);
+  });
+
+  // 4430: dönem 2'de (başlangıç sonra(60 * 30)) önceki dönemde bağlı açık talebin açık kalemlerini taşıyan fiş alınmaz, "bekliyor".
+  test('4430 DV-5: önceki dönemin açık talebiyle aynı fiş numarası ya da aynı açık kalemler "bekliyor" (ne yapılacağı nedende); farklı miktar alınır', async () => {
+    const aynaD = (ref: number) => ortam.sahip.tek<{ durum: string; nedenler: string[] }>(
+      "SELECT durum, nedenler FROM logo_ayna WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = $1 AND donem = 2", [ref]);
+    const eski = (await ortam.sahip.tek<{ no: string }>("SELECT no FROM satin_alma_talep WHERE logo_kayit_no = '501' AND logo_donem = 1"))!;
+    fisEkle({ ref: 530, no: 'ORN-LT-2-530', satirlar: [{ ref: 5301, kod: kartKodu, miktar: 12 }] });
+    fisEkle({ ref: 531, no: 'ORN-LT-2-531', satirlar: [{ ref: 5311, kod: kartKodu, miktar: 13 }] });
+    // Kullanıcı cevabı (13.12): devirde açık fiş aynı fiş numarasıyla, yeni dönem tarihiyle gelir (C1; numara aynadan).
+    fisEkle({ ref: 532, no: 'ORN-LT-1', satirlar: [{ ref: 5321, kod: kartKodu, miktar: 5 }], tarih: '2027-01-02' });
+    await tur(acanId, sonra(60 * 30 + 1));
+    assert.deepEqual(await aynaD(530), { durum: 'bekliyor', nedenler: [SATIN_ALMA_TALEBI_ILETILERI.devir(eski.no)] });
+    assert.deepEqual(await aynaD(532), { durum: 'bekliyor', nedenler: [SATIN_ALMA_TALEBI_ILETILERI.devir(eski.no)] }, 'C1: önceki dönemin Logo numarası');
+    assert.equal(await talepSayisi(530), 0);
+    assert.equal((await aynaD(531))?.durum, 'alindi');
     assert.deepEqual(yazmalar(), []);
   });
 });

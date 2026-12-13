@@ -46,6 +46,16 @@ export async function alinanSayisi(db: Db, tur: LogoOtomatikAlmaTuru, baslangic:
 
 // 4428: imlecin firma ve dönemi bu yerse, otomatik almanın o dönemi ilk gördüğü an (dönem dönemsiz türde verilmez); değilse ya da hiç
 // görülmediyse null.
+// 4430: aynanın CORE kaydına (alınan ya da bağlı) yazdığı Logo numarası. Devirde açık fiş yeni döneme aynı fiş numarasıyla gelir (kullanıcı
+// cevabı 13.12); talepte Logo numarası CORE'da ayrı tutulmadığından eşleşme buradan.
+export async function aynaLogoNolari(db: Db, tur: LogoOtomatikAlmaTuru, coreIdler: readonly number[]): Promise<Map<number, string>> {
+  if (coreIdler.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; no: string }>(
+    `SELECT DISTINCT ON (core_id) core_id AS id, logo_no AS no FROM logo_ayna WHERE tur = $1 AND core_id = ANY($2::int[]) ORDER BY core_id, id`,
+    [tur, [...coreIdler]]);
+  return new Map(r.map((x) => [x.id, x.no]));
+}
+
 export async function donemBaslangici(db: Db, tur: LogoOtomatikAlmaTuru, yer: { firma: number; donem: number | null }): Promise<Date | null> {
   const r = await db.tek<{ baslangic: Date | null }>(
     `SELECT donem_baslangic AS baslangic FROM logo_ayna_imlec WHERE tur = $1 AND firma = $2 AND ($3::int IS NULL OR donem = $3)`,

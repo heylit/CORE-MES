@@ -27,7 +27,7 @@ import { tedarikciOnayDurumlari } from '../kalite-merkezi/disari.ts';
 import { ILETILER, karneTeslimOlayi, onayliTalepGelisi, talepEdenGorunumu } from './kurallar.ts';
 import { kablola } from '../../kablolama.ts';
 import { UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
-import { coreSiparisiMi, emirTedarikDurumlari, onayliTalepGelisleri, takvimKayitlari, terminDinle } from './disari.ts';
+import { coreSiparisiMi, emirTedarikDurumlari, logoBagliAcikSiparisler, logoBagliAcikTalepler, onayliTalepGelisleri, takvimKayitlari, terminDinle } from './disari.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { acikTalepMiktarlari, siparisOdemeKosullari, terminKalemleriOku } from './sorgular.ts';
 import * as sorgu from './sorgular.ts';
@@ -3848,6 +3848,41 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await assert.rejects(talepSonucu(id, { kayitNo: 'T-2', satirlar: [] }));
     // Başka talebin fişi kendi kuyruğunda kalır.
     assert.deepEqual(await talepKuyrugu([await talepNo(diger.s.id)]).then((x) => x.map((y) => y.durum)), ['bekliyor']);
+  });
+
+  test('4430 DV-2/DV-5 açık sınırı: Logo bağlı açık sipariş ve talep listelenir; tam teslim, kalanı kapatılan, iptali istenen, tamamı siparişe geçen ve iptal edilen talep açık sayılmaz', async () => {
+    const { s, a, b } = await bolunmusSiparis();
+    const [ia, ib] = [await siparisNo(s.id, a), await siparisNo(s.id, b)];
+    const [noA, noB] = [siparisi(s, a).no, siparisi(s, b).no];
+    await logoSonucu(ia, { kayitNo: 'L-4430-A', satirlar: [], yer: { firma: 1, donem: 1 } });
+    await logoSonucu(ib, { kayitNo: 'L-4430-B', satirlar: [] });
+    const acik = async () => (await vt().tx((db) => logoBagliAcikSiparisler(db, null))).filter((x) => x.no === noA || x.no === noB);
+    const once = await acik();
+    assert.deepEqual(once.map((x) => [x.no, x.logoNo, x.firma, x.donem, x.satirlar.length]), [[noA, null, 1, 1, 1], [noB, null, null, null, 1]]);
+    assert.ok(once.every((x) => x.zaman !== null && x.satirlar.every((r) => r.malzemeNo !== null && Number(r.kalan) === Number(r.miktar))), JSON.stringify(once));
+    // İptali istenmiş (Logo iptali bekliyor) sipariş açık değildir.
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_iptal_durumu = 'bekliyor' WHERE id = $1", [ib]));
+    assert.deepEqual((await acik()).map((x) => x.no), [noA]);
+    await vt().tx((db) => db.sorgu('UPDATE satin_alma_siparis SET logo_iptal_durumu = NULL WHERE id = $1', [ib]));
+    // Tam teslim alınan sipariş açık değildir.
+    const satirA = siparisi(s, a).satirlar[0]!;
+    await teslimEt(satirA.id, String(Number(once[0]!.satirlar[0]!.miktar)), 443001);
+    // Kalanı kapatılan (Logo kapatma istendi) sipariş açık değildir.
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_kapatma_durumu = 'bekliyor' WHERE id = $1", [ib]));
+    assert.deepEqual(await acik(), []);
+    // Talep: tamamı siparişe geçmişse açık değil; bir kalemin sipariş satırı yoksa (kısmen) yalnız o kalemle açıktır.
+    await talepSonucu(await talepNo(s.id), { kayitNo: 'T-4430', satirlar: [] });
+    const talepAcik = async () => (await vt().tx((db) => logoBagliAcikTalepler(db))).filter((x) => x.no === s.no);
+    assert.deepEqual(await talepAcik(), []);
+    const silinen = (await ortam!.sahip.tek<{ m: string }>(
+      `DELETE FROM satin_alma_siparis_satiri x USING satin_alma_talep_kalemi k WHERE x.talep_id = $1 AND x.id <> $2 AND k.talep_id = x.talep_id AND k.id = x.kalem_id
+       RETURNING k.miktar::text AS m`, [s.id, satirA.id]))!;
+    const kismen = await talepAcik();
+    assert.equal(kismen.length, 1);
+    assert.deepEqual(kismen[0]!.satirlar.map((r) => Number(r.miktar)), [Number(silinen.m)]);
+    // İptal edilmiş talep açık değildir.
+    await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'DV-5' WHERE id = $1", [s.id]);
+    assert.deepEqual(await talepAcik(), []);
   });
 
   test('4429 DS-3 talep fişi: Logo kayıt numarası firma ve dönemle tekildir; damga yazılır', async () => {

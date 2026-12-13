@@ -6,13 +6,13 @@ import { kisiAdlari, kullaniciYukle } from '../../kisiler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul } from '../../projeler/disari.ts';
 import {
-  logodanSiparisAc, logoKaydinaBagliSiparisler, siparisNumarasiCoredaMi, siparissizAcikTalepKalemleri, siparisVeGrupFirmalari,
+  logoBagliAcikSiparisler, logodanSiparisAc, logoKaydinaBagliSiparisler, siparisNumarasiCoredaMi, siparissizAcikTalepKalemleri, siparisVeGrupFirmalari,
 } from '../../satin-alma/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { siparisIcerigiAyikla, type LogoSiparisIcerigi } from '../kurallar.ts';
-import { donemdekiBaglar, kartlar } from '../logodan-alma.ts';
+import { devirOlabilir, donemdekiBaglar, kartlar } from '../logodan-alma.ts';
 import {
   LOGO_SIPARIS_SEVK_EDILEBILIR, logodanSatinAlmaDegerlendir, satinAlmaEkleriniAyikla, satinAlmaTerminleri, SATIN_ALMA_SIPARISI_ILETILERI,
   type SatinAlmaIcerigi,
@@ -115,6 +115,10 @@ async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_SIPARISI_ILETILERI.kalemEksigi(d.satirlar[i]?.durum) })) });
   if (d.durum === 'iptal') return { alinir: false, durum: 'salt', nedenler: d.eksikler };
   const beklet = await bekler(db, icerik, b.firma?.id ?? null);
+  // 4430: tedarikçi bilinmiyorsa kalem kümesiyle (C2) bakılmaz; yalnız Logo numarası (C1).
+  const devir = await devirOlabilir(db, 'satin-alma-siparisi', { no: icerik.no, satirlar: b.firma === null ? [] : d.satirlar, ilkGorulme: a.ilkGorulme },
+    { firma: a.firma, donem: a.donem }, await logoBagliAcikSiparisler(db, b.firma?.id ?? null));
+  if (devir !== null) beklet.push(SATIN_ALMA_SIPARISI_ILETILERI.devir(devir));
   if (beklet.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: beklet };
   const nedenler = [...d.eksikler, ...termin.eksikler];
   return nedenler.length === 0 && d.govde !== null ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: [...new Set(nedenler)] };

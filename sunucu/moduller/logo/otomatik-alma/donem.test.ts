@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 import { logodanAlmaOkuyucusu } from '../isler.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
 import { corelar, logodanSiparisAl } from '../logodan-alma.ts';
-import { ayniLogoKaydi } from '../logodan-alma-kurallari.ts';
+import { ayniKalemler, ayniLogoKaydi, DEVIR_PENCERESI_MS, devirAdayi } from '../logodan-alma-kurallari.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
@@ -54,6 +54,45 @@ describe('4428 kural: bağ bu Logo fişine mi ait (saf)', () => {
   test('DE-K4 sınır ya da fişin yeri bilinmiyorsa kayıt numarası yeter (önceki davranış, kayıp yerine "bagli")', () => {
     assert.equal(ayniLogoKaydi(bag(null, null), { firma: 1, donem: 2 }, null), true);
     assert.equal(ayniLogoKaydi(bag(1, 1), null, null), true);
+  });
+});
+
+describe('4430 kural: Logo dönem devrinde çift sayım kalkanı (saf)', () => {
+  const t0 = new Date('2027-01-01T06:00:00.000Z');
+  const k = (malzemeNo: number | null, miktar: string, kalan: string = miktar) => ({ malzemeNo, miktar, kalan });
+  const aday = (no: string, logoNo: string | null, firma: number | null, donem: number | null, zaman: Date, satirlar = [k(7, '10')]) =>
+    ({ no, logoNo, bag: { firma, donem, zaman }, satirlar });
+  const yer = { firma: 1, donem: 2 };
+  const fis = (no: string | null, satirlar = [k(7, '10')], ilkGorulme = t0) => ({ no, satirlar, ilkGorulme });
+
+  test('DV-K kalem kümesi: sıra bağımsız; miktar Logo miktarı ya da kalanı ile CORE miktarı ya da kalanı; ikisi de tutmazsa eşleşmez', () => {
+    assert.equal(ayniKalemler([k(7, '10'), k(8, '2')], [k(8, '2.0000'), k(7, '10.0000')]), true);
+    assert.equal(ayniKalemler([k(7, '10', '6')], [k(7, '6', '6')]), true, 'Logo kalanı = CORE miktarı (kalan taşındı)');
+    assert.equal(ayniKalemler([k(7, '10', '10')], [k(7, '10', '4')]), true, 'Logo miktarı = CORE tam miktarı');
+    assert.equal(ayniKalemler([k(7, '10', '10')], [k(7, '12', '4')]), false, 'ikisine de eşit değil');
+    assert.equal(ayniKalemler([k(7, '10')], [k(9, '10')]), false, 'başka malzeme');
+    assert.equal(ayniKalemler([k(7, '10'), k(7, '10')], [k(7, '10')]), false, 'satır sayısı');
+    assert.equal(ayniKalemler([k(null, '10')], [k(7, '10')]), false, 'kartsız satır');
+    assert.equal(ayniKalemler([k(7, '10', '0'), k(8, '3')], [k(8, '3')]), true, 'karşılanmış Logo satırı sayılmaz');
+    assert.equal(ayniKalemler([k(7, '10')], [k(7, '10'), k(8, '2')]), false, 'CORE kaydında fazladan açık satır');
+    assert.equal(ayniKalemler([k(7, '10')], [k(7, '10'), k(8, '2', '0')]), true, 'CORE kaydında kapanmış satır sayılmaz');
+  });
+
+  test('DV-K/DV-8 devir adayı: yalnız başka dönemdeki bağ; numara (C1) ya da kalem kümesi (C2); sınır yoksa ya da pencere dışındaysa yok', () => {
+    const eski = aday('SA-1', 'ORN-L-1', 1, 1, t0, [k(5, '3')]);
+    assert.equal(devirAdayi(fis(' orn-l-1 '), yer, t0, [eski])?.no, 'SA-1', 'C1: eski Logo numarası');
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, t0, [aday('SA-2', null, 1, 1, t0)])?.no, 'SA-2', 'C2: aynı açık kalemler');
+    assert.equal(devirAdayi(fis('ORN-L-1'), yer, t0, [aday('SA-3', 'ORN-L-1', 1, 2, t0)]), null, 'aynı dönemdeki bağ aday değil');
+    const once = new Date(t0.getTime() - 1);
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, t0, [aday('SA-4', null, null, null, once)])?.no, 'SA-4', 'damgasız bağ sınırdan önce: başka dönem');
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, t0, [aday('SA-5', null, null, null, t0)]), null, 'damgasız bağ sınırda ya da sonra: aynı dönem');
+    assert.equal(devirAdayi(fis('ORN-L-9'), yer, null, [aday('SA-6', null, null, null, once)]), null, 'DV-8: dönem başlangıcı bilinmiyor');
+    const sonra = new Date(t0.getTime() + DEVIR_PENCERESI_MS + 1);
+    assert.equal(devirAdayi(fis('ORN-L-1', [k(7, '10')], sonra), yer, t0, [eski]), null, 'Risk 4430-2: pencere dışında ilk görülen fiş');
+    assert.equal(devirAdayi(fis(null, [k(7, '11')]), yer, t0, [aday('SA-7', null, 1, 1, t0)]), null, 'numara yok, kalem tutmuyor');
+    assert.equal(devirAdayi(fis('ORN-L-1', [k(7, '10')], once), yer, t0, [eski]), null, 'dönem başlangıcından önce görülen fiş');
+    const sinirda = new Date(t0.getTime() + DEVIR_PENCERESI_MS);
+    assert.equal(devirAdayi(fis('ORN-L-1', [k(7, '10')], sinirda), yer, t0, [eski])?.no, 'SA-1', 'pencerenin son anı (60. gün) içeride');
   });
 });
 

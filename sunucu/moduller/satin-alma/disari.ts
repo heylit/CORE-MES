@@ -125,6 +125,10 @@ export { LOGODAN_SIPARIS_ILETILERI, logodanSiparisAc } from './servis.ts';
 export type { LogodanSiparis } from './servis.ts';
 export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<sorgu.LogoBagi[]> =>
   sorgu.logoKaydinaBagliSiparisler(db, logoKayitNolari.map(String));
+// 4430: Logo dönem devrinde çift sayım kalkanı için Logo'ya bağlı açık sipariş ve talepler.
+export type { LogoBagliAcikKayit } from './sorgular.ts';
+export const logoBagliAcikSiparisler = (db: Db, firmaId: number | null): Promise<sorgu.LogoBagliAcikKayit[]> => sorgu.logoBagliAcikSiparisler(db, firmaId);
+export const logoBagliAcikTalepler = (db: Db): Promise<sorgu.LogoBagliAcikKayit[]> => sorgu.logoBagliAcikTalepler(db);
 export const siparisNumarasiCoredaMi = (db: Db, nolar: readonly string[]): Promise<boolean> =>
   sorgu.siparisNumarasiCoredaMi(db, [...new Set(nolar.map((n) => n.trim().toUpperCase()).filter((n) => n !== ''))]);
 export const siparisVeGrupFirmalari = (db: Db, siparisIdleri: readonly number[], grupSayiIdleri: readonly number[]): Promise<number[]> =>

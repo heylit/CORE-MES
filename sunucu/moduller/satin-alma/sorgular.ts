@@ -3071,6 +3071,47 @@ export function logoKaydinaBagliSiparisler(db: Db, logoKayitNolari: readonly str
     [[...logoKayitNolari]]);
 }
 
+// 4430: Logo'ya bağlı ve hâlâ açık sipariş (talep iptal değil, kalanı kapatılmamış ve iptali istenmemiş; açık satır = net teslimi miktarın
+// altında). Logo numarası yalnız Logo'dan alınmış siparişte bilinir (sipariş no). Firma verilirse yalnız o tedarikçinin siparişleri.
+export interface LogoBagliAcikKayit {
+  coreId: number; no: string; logoNo: string | null; firma: number | null; donem: number | null; zaman: Date | null;
+  satirlar: { malzemeNo: number | null; miktar: string; kalan: string }[];
+}
+export function logoBagliAcikSiparisler(db: Db, firmaId: number | null): Promise<LogoBagliAcikKayit[]> {
+  return db.sorgu<LogoBagliAcikKayit>(
+    `SELECT p.id AS "coreId", coalesce(nullif(btrim(p.no), ''), 'SA #' || p.id) AS no, CASE WHEN p.logodan_alindi THEN p.siparis_no END AS "logoNo",
+            p.logo_firma AS firma, p.logo_donem AS donem, p.logo_gonderim_zamani AS zaman,
+            json_agg(json_build_object('malzemeNo', ${ALTERNATIF_KARTI('s')}, 'miktar', s.miktar::text, 'kalan', (s.miktar - coalesce(m.toplam, 0))::text)
+                     ORDER BY s.id) AS satirlar
+       FROM satin_alma_siparis p
+       JOIN satin_alma_talep t ON t.id = p.talep_id
+       JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+       JOIN satin_alma_siparis_satiri s ON s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
+      WHERE p.logo_kayit_no IS NOT NULL AND t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND p.logo_iptal_durumu IS NULL
+        AND ($1::int IS NULL OR q.firma_id = $1) AND coalesce(m.toplam, 0) < s.miktar
+      GROUP BY p.talep_id, p.teklif_id ORDER BY p.id`,
+    [firmaId],
+  );
+}
+// 4430: Logo'ya bağlı ve hâlâ açık talep (iptal değil, siparişe geçmemiş kalemi var); kalemler yalnız siparişe geçmemiş olanlardır. Talepte Logo
+// numarası ayrı tutulmaz (logoNo boş); otomatik almanın aynası verir.
+// Talepte gönderim anı tutulmaz: dönemsiz bağın zamanı oluşturmadır (4429 ile aynı).
+export function logoBagliAcikTalepler(db: Db): Promise<LogoBagliAcikKayit[]> {
+  return db.sorgu<LogoBagliAcikKayit>(
+    `SELECT t.sayi_id AS "coreId", t.no, NULL::text AS "logoNo", t.logo_firma AS firma, t.logo_donem AS donem, t.olusturma AS zaman,
+            json_agg(json_build_object('malzemeNo', c.malzeme_no, 'miktar', k.miktar::text, 'kalan', k.miktar::text) ORDER BY k.sira) AS satirlar
+       FROM satin_alma_talep t
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = t.id
+       JOIN satin_alma_katalog c ON c.id = k.katalog_id
+      WHERE t.logo_kayit_no IS NOT NULL AND t.durum <> 'iptal' AND k.miktar IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM satin_alma_siparis_satiri x WHERE x.talep_id = t.id AND x.kalem_id = k.id)
+      GROUP BY t.id ORDER BY t.sayi_id`,
+  );
+}
+
 // 4419 S1: CORE'un Logo'ya kendi numarasıyla gönderdiği fiş geri gelmesin: numara bir sipariş ya da grup numarasıysa CORE'undur.
 export async function siparisNumarasiCoredaMi(db: Db, nolar: readonly string[]): Promise<boolean> {
   if (nolar.length === 0) return false;

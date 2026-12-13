@@ -16,6 +16,7 @@ import { logoyaGidecekTalepler } from '../satin-alma/disari.ts';
 import { logodanAlmaOkuyucusu } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { logodanTalepAl, logodanTalepOnizle } from './logodan-talep-alma.ts';
+import { SATIN_ALMA_TALEBI_ILETILERI } from './logodan-talep-alma-kurallari.ts';
 import { sahteBelgeIcerigiKur, type SahteBelgeIcerigi } from './sahte-belge-icerigi.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
@@ -226,5 +227,13 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
     assert.deepEqual((await onizle('ORN-LD-1')).kayitlar.map((x) => [x.durum, x.core?.no]), [['core', ikinci.talepNo]], 'aynı dönemde CORE\'da');
     await assert.rejects(al(210), /daha önce alınmış/);
     assert.deepEqual(yazmalar(), []);
+
+    // 4430 DV-7: dönem 2 bir gün önce başladı (otomatik almanın imleci). Önceki dönemde bağlı açık talebin açık kalemlerini taşıyan fiş
+    // önizlemede bilgi satırı alır; elle alma serbesttir (kullanıcı karar verir). Aynı dönemdeki bağ (ikinci) aday değildir.
+    await ortam.sahip.sorgu("INSERT INTO logo_ayna_imlec (tur, firma, donem, donem_baslangic) VALUES ('satin-alma-talebi', 1, 2, now() - interval '1 day')");
+    fisEkle(fis(211, 'ORN-LD-2', [satir(2111, kartA, 3)]));
+    const r = (await onizle('ORN-LD-2')).kayitlar;
+    assert.deepEqual(r.map((x) => [x.durum, x.bilgiler]), [['alinabilir', [SATIN_ALMA_TALEBI_ILETILERI.devir(ilk.talepNo)]]]);
+    await al(211);
   });
 });
