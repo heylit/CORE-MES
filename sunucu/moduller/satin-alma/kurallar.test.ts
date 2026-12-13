@@ -875,6 +875,16 @@ test('2432: bekleme maddeleri iş günü sayar; teklif istenmiş taslak taslak h
   assert.deepEqual(turler({ durum: 'onayda', durumGunu: '2026-11-05', kararVar: true, kararOnayli: true, sonOnay: { id: 'o1', gun: H_BUGUN } }), []);
 });
 
+test('4450 (Risk U2): tedarikçi eklenip hiçbirine sorulmayan talep "teklif istenmedi" hatırlatması alır; sorulan ya da teklifi girilen almaz', () => {
+  const eklendi = { durum: 'teklif_isteniyor' as const, durumGunu: '2026-11-05', teklifIstegiVar: false };
+  assert.deepEqual(turler({ ...eklendi, durumGunu: '2026-11-06' }), []);
+  const o = hatirlatmalar([hTalep(eklendi)], H_AYAR, H_BUGUN, H_ISGUNLERI);
+  assert.deepEqual(o.map((x) => [x.tur, x.baslik]), [['satin-alma.hatirlatma-taslak-bekliyor', 'ST-1: tedarikçi eklendi, teklif istenmedi']]);
+  assert.deepEqual(turler({ ...eklendi, teklifIstegiVar: true }), []);
+  assert.deepEqual(turler({ ...eklendi, teklifler: [{ teklifId: 'q1', tedarikci: 'A', gecerlilik: null }] }), []);
+  assert.deepEqual(turler({ ...eklendi }, { ...H_AYAR, 'taslak-bekliyor': null }), []);
+});
+
 test('2432: cevapsız teklif isteği firma başına; teklif gelen firma düşer. Geçerlilik yalnız karar yokken', () => {
   const istekler = [
     { firmaId: 1, tedarikci: 'A', gonderim: '2026-11-03', teklifVar: false },

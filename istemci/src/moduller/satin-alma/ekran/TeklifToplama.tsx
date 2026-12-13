@@ -15,7 +15,7 @@ import { OLCUT_ADI, girisSatirlari, teklifTablosuSatirlari, satirBicimi, type Ta
 import { teklifSartlari } from '../merkez/teklif-sartlari.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { belgeEpostasiVar } from '../merkez/belge-epostasi-kopru.ts';
-import { eylemCalistir } from '../merkez/ui.ts';
+import { eylemCalistir, teklifIstendiIsaretle } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, money, numIn, todayStr } from '../merkez/util.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { EpostaTaslagiPenceresi } from './EpostaTaslagiPenceresi.tsx';
@@ -27,7 +27,7 @@ import './teklif-toplama.css';
 // solda kalem, yanında ölçüt, sütunlarda tedarikçi; tedarikçi satırında form, e-posta, teklif gir/düzenle; kalem başına seçim ve
 // seçilenleri onaya gönderme. Seçim karar adımının taslağıdır (karar-matrisi.ts), kural ve onay yolu aynen; sipariş talebin
 // Sipariş adımında verilir.
-const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'] };
+const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'], sorulmadi: ['Sorulmadı', 'uyari'] };
 type AnaDugme = { ad: string; simge: SimgeAdi; yap: () => void };
 
 // Kalem bloğunun devam satırında kalem hücresi boş kalır (Tablo boş değere çizgi koyar; blok içinde çizgi istenmez).
@@ -106,15 +106,15 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const teklifi = (firmaId: string) => (r.quotes ?? []).find((x) => x.supplierId === firmaId && x.source !== 'siparis') ?? null;
   const sartlarHam = teklifSartlari(r, firmalar.map((f) => f.firmaId), !kilit, bugun);
   const siparisler = awardOrders(r).filter((o) => o.orderNo);
-  const bilgi = [`${String(firmalar.length)} firma`, firmalar.length ? `${String(firmalar.length)} gönderildi` : '', satir ? `${String(satir.cevaplayan)}/${String(satir.sorulan)} cevap` : '',
+  const bilgi = [`${String(firmalar.length)} firma`, firmalar.length ? `${String(satir?.sorulan ?? 0)} gönderildi` : '', satir ? `${String(satir.cevaplayan)}/${String(satir.sorulan)} cevap` : '',
     satir?.secilen ? `${String(satir.secilen)}/${String(satir.kalem)} kalem` : '', onaylandi ? 'Onaylandı' : r.status === 'approval' ? 'Bekliyor' : '', siparisler[0]?.orderNo ?? ''].map((x) => x || null);
   const teklifVar = (satir?.cevaplayan ?? 0) > 0;
   // Giriş kipi fiyat taşır: fiyat görmeyen ya da yazamayan açamaz; onaydan sonra teklif değişmez (sıra 4 ve sonrası).
-  const girisAcilir = yazar && !iptal && !kilit && asama >= 2 && asama <= 3 && firmalar.length > 0 && (r.items ?? []).length > 0;
+  const girisAcilir = yazar && !iptal && !kilit && asama >= 1 && asama <= 3 && firmalar.length > 0 && (r.items ?? []).length > 0;
   const giris = useTeklifGirisi(r, firmalar.map((f) => f.firmaId));
   const ana: AnaDugme | null = iptal || !yazar ? null
-    : asama <= 1 ? { ad: 'Tedarikçi ekle', simge: 'user-plus', yap: () => { ekleYaz(true); } }
-      : asama === 2 && !teklifVar && girisAcilir ? { ad: 'Teklifleri gir', simge: 'edit', yap: () => { giris.ac(); } }
+    : asama === 0 ? { ad: 'Tedarikçi ekle', simge: 'user-plus', yap: () => { ekleYaz(true); } }
+      : asama <= 2 && !teklifVar && girisAcilir ? { ad: 'Teklifleri gir', simge: 'edit', yap: () => { giris.ac(); } }
         : asama === 5 ? { ad: 'Siparişi ver', simge: 'cart', yap: () => { talepAdiminaGit(r.id, 'order'); } } : null;
 
   // Tek ortak tablo (D9): satır sırası teklif-tablosu.ts'te; hücreyi burası çizer.
@@ -125,17 +125,19 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const parcali = secimAcik && parcaliSecilir(r);
   const firmaHucresi = (f: (typeof firmalar)[number]) => {
     const q = teklifi(f.firmaId);
+    // 4450: tabloya eklenmiş (istek satırı olan) her firmaya form ve e-posta gider; sorulmamışta rozet "Sorulmadı".
+    const istekli = f.soruldu !== null || f.cevap === 'sorulmadi';
     return (
       <span className="sa-tt-hucre sa-tt-firmahucre">
         <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>
-        <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : 'elle girildi'}</small>
+        <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : istekli ? 'form ya da e-posta gönderin' : 'elle girildi'}</small>
         {f.soruldu && f.sonGun && <small>{`son gün ${fmtDate(f.sonGun)}`}</small>}
         {giris.hucre({ tur: 'firma', anahtar: 'firma' }, f.firmaId)}
-        {(yazar || (S.istekFormu && f.soruldu)) && !iptal && !giris.acik && (
+        {(yazar || (S.istekFormu && istekli)) && !iptal && !giris.acik && (
           <span className="sa-tt-firma-dugmeler">
-            {S.istekFormu && f.soruldu && <Dugme simge="file" title="Teklif talep formu (PDF)" aria-label={`${f.ad} teklif talep formu`} onClick={() => { formFirmaYaz(f.firmaId); }} />}
+            {S.istekFormu && istekli && <Dugme simge="file" title="Teklif talep formu (PDF)" aria-label={`${f.ad} teklif talep formu`} onClick={() => { formFirmaYaz(f.firmaId); }} />}
             {/* Belge e-postası kapalıyken taslak: metin kopyalanır ya da kişinin e-posta programında açılır. */}
-            {yazar && f.soruldu && <Dugme simge="mail" title="Teklif isteme e-postası" aria-label={`${f.ad} teklif isteme e-postası`}
+            {yazar && istekli && <Dugme simge="mail" title="Teklif isteme e-postası" aria-label={`${f.ad} teklif isteme e-postası`}
               onClick={() => { if (belgeEpostasiVar()) eylemCalistir('belge-eposta', { sid: f.firmaId }); else taslakFirmaYaz(f.firmaId); }} />}
             {/* Fiyat görmeyen teklif fiyatını giremez ve tek teklif formunu da açmaz (fiyat taşır, 3401-1 a); onaydan sonra yeni teklif girilmez. */}
             {yazar && !kilit && (q
@@ -149,7 +151,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const kalemHucresi = (x: Extract<TabloSatiri, { tur: 'kalem' }>, firmaId: string) => {
     const f = firmalar.find((y) => y.firmaId === firmaId)!;
     const q = teklifi(firmaId);
-    if (!q) return x.ilk ? <span className="sa-tt-bos">{f.cevap === 'gecti' ? 'Süresi geçti' : 'Bekleniyor'}</span> : BOS;
+    if (!q) return x.ilk ? <span className="sa-tt-bos">{CEVAP[f.cevap][0]}</span> : BOS;
     const h = matrisi(x.kalemId)?.hucreler[firmaId];
     const k = kalemi(x.kalemId);
     if (!h || !k) return BOS;
@@ -219,7 +221,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         if (x.tur === 'giris-kalem' || x.tur === 'giris-sart' || x.tur === 'giris-sonuc') return giris.hucre(x, f.firmaId);
         if (x.tur === 'kalem') return kalemHucresi(x, f.firmaId);
         const q = teklifi(f.firmaId);
-        if (!q) return x.ilk ? <span className="sa-tt-bos">{f.cevap === 'gecti' ? 'Süresi geçti' : 'Bekleniyor'}</span> : BOS;
+        if (!q) return x.ilk ? <span className="sa-tt-bos">{CEVAP[f.cevap][0]}</span> : BOS;
         if (x.sart.anahtar === 'proforma') return <ProformaHucresi talepId={r.id} teklifId={q.id} />;
         const h = x.sart.hucreler[f.firmaId];
         if (!h) return <span className="sa-tt-bos">–</span>;
@@ -282,7 +284,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       </AcilirBolum>
       {yazar && !iptal && <EpostaTaslagiPenceresi r={r} firmaId={taslakFirma} kapat={() => { taslakFirmaYaz(null); }} />}
       {yazar && !iptal && <YeniRfqPenceresi acik={ekleAcik} kapat={() => { ekleYaz(false); }} talep={r} />}
-      <BelgePenceresi baslik="Teklif Talep Formu" html={formFirma === null ? null : teklifTalepBelgesi(r, formFirma, logo.data?.logo ?? null)} kapat={() => { formFirmaYaz(null); }} />
+      <BelgePenceresi baslik="Teklif Talep Formu" html={formFirma === null ? null : teklifTalepBelgesi(r, formFirma, logo.data?.logo ?? null)} kapat={() => { formFirmaYaz(null); }}
+        yazdirildi={() => { if (formFirma !== null) teklifIstendiIsaretle(r.id, formFirma, 'form'); }} />
     </div>
   );
 }

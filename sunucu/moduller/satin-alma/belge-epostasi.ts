@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { tesisGunu } from '#paylasilan/zaman.ts';
 import { BELGE_EK_TOPLAM_EN_COK, belgeSablonuDoldur, type BelgeDegerleri } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, kisiIsEpostalari } from '../bildirim/disari.ts';
@@ -10,6 +11,7 @@ import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { BELGE_ILETILERI, satinAlmaBelgesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
 import { sartnameEki } from './sartname-eki.ts';
 import { hazirCc } from './kurallar.ts';
+import { teklifIstegiGonderildi } from './sorgular.ts';
 import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
@@ -133,6 +135,7 @@ export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBe
     kisiId: k.id, belgeTuru: tur, belgeKaydi: belgeKaydi(talepId, g.firmaId), belgeNo: belge.no, belgeSurumu: belge.surum, pdfOzeti: belge.sha256,
     firmaId: g.firmaId, firmaAdi: firma?.ad ?? '', kime, cc: g.cc, konu: g.konu, metin: g.metin, ekler,
   });
+  if (tur === 'teklif-talebi') await teklifIstegiGonderildi(db, talepId, g.firmaId, tesisGunu(Date.now()));
   return belgeEpostasiGecmisi(db, tur, talepId, g.firmaId);
 }
 

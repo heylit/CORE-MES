@@ -149,7 +149,8 @@ export interface MalzemeOzelligi {
   ic?: { ad: string; deger: string }[];
 }
 
-export interface Rfq { supplierId: string; sentAt: DateStr; dueDate: DateStr }
+// sentAt boşsa tedarikçi tabloya eklenmiş ama henüz sorulmamıştır (form indirilince ya da e-posta gidince dolar, 4450).
+export interface Rfq { supplierId: string; sentAt: DateStr | null; dueDate: DateStr }
 
 export interface PriceTier { min: number; price: number }
 

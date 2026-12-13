@@ -107,7 +107,7 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     expect(pencere()!.textContent).toMatch(/2 gün · \d\d\.\d\d\.\d{4}/);
     bas(kutu('ORN- Postasız Tedarikçi')!);
     bas(kutu('ORN- Postalı Tedarikçi')!);
-    bas(dugmesi(pencere()!, 'Teklif istendi olarak kaydet')!);
+    bas(dugmesi(pencere()!, 'Tedarikçileri ekle')!);
     await vi.waitFor(() => expect(pencere()).toBeNull());
 
     // E-postası olmayan tedarikçi: alıcı yazılmaz, programda açma bağlantısı yok; postalıda alıcı ve bağlantı var.

@@ -93,7 +93,7 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     expect(kutucuk()!.checked).toBe(false);
     bas(kutucuk()!);
     expect(kutucuk()!.checked).toBe(true);
-    bas(dugmesi(pencere()!, 'Teklif istendi olarak kaydet')!);
+    bas(dugmesi(pencere()!, 'Tedarikçileri ekle')!);
     await vi.waitFor(() => expect(yazilan.length).toBeGreaterThan(0));
     expect(JSON.stringify(yazilan.map((y) => y.govde))).toContain('"firmaId":41');
     await vi.waitFor(() => expect(kok.querySelector('[data-tek-bolum="teklifler"]')?.hasAttribute('data-acik')).toBe(true));
@@ -107,10 +107,10 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     expect(pencere()!.querySelector('pre')?.textContent).not.toContain('Konu:');
     expect(pencere()!.querySelector('a[href^="mailto:"]')?.getAttribute('href')).toMatch(/^mailto:orn%40ornek\.invalid\?subject=Fiyat%20teklifi%20talebi/);
     bas(dugmesi(pencere()!, 'Kapat') ?? pencere()!.querySelector<HTMLButtonElement>('button')!);
-    // Cevabı beklenen tedarikçi yeniden seçilemez (Arayüz 3467-1): eklemede listede yok.
+    // Eklenmiş tedarikçi yeniden seçilemez (Arayüz 3467-1): eklemede listede yok.
     await vi.waitFor(() => expect(pencere()).toBeNull());
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
-    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçilerden teklif istendi.'));
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçiler eklendi.'));
     expect(kutucuk()).toBeNull();
 
     // Gelinmemiş Onay bölümünün başlığı düğme değildir.

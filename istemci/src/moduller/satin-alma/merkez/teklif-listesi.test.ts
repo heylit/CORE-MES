@@ -35,6 +35,14 @@ describe('teklifSatiri (4418)', () => {
     expect(s.firmalar.find((f) => f.firmaId === 'f1')?.fiyatKalem).toBe(1);
   });
 
+  it('4450 (T9, T10): eklenip sorulmamış firma "sorulmadi"; sorulan sayılmaz, son günü ve süresi geçti yok; liste tarihi yalnız sorulandan', () => {
+    const s = teklifSatiri(talep({
+      rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '2026-12-05' }, { ...istek('f2', '2026-12-12'), sentAt: '2026-12-03' }],
+    }), BUGUN, true)!;
+    expect(s.firmalar.map((f) => [f.firmaId, f.cevap, f.soruldu])).toEqual([['f1', 'sorulmadi', null], ['f2', 'bekleniyor', '2026-12-03']]);
+    expect([s.sorulan, s.cevaplayan, s.sonGun, s.gecenGun, s.tarih]).toEqual([1, 0, '2026-12-12', null, '2026-12-03']);
+  });
+
   it('seçilen: tek teklifte fiyatlı kalem, kalem bazlı kararda bölünen kalem; siparişte yalnız siparişe dönen talepte', () => {
     const tek = teklifSatiri(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 })], award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '2026-12-06' } }), BUGUN, true)!;
     expect([tek.secilen, tek.sipariste]).toEqual([2, 0]);

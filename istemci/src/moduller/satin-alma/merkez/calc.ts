@@ -365,7 +365,8 @@ export function supplierStats(): Record<string, SupplierStat> {
       const nItems = (r.items ?? []).length;
       const full = (r.quotes ?? []).filter((q) => q.compliant !== false && q.source !== "siparis").map((q) => ({ q, c: quoteCalc(r, q, set) })).filter((x) => nItems && x.c.covered === nItems);
       const bestPV = full.length ? Math.min(...full.map((x) => x.c.pvTRY)) : null;
-      for (const x of r.rfqs ?? []) {
+      // 4450: eklenip sorulmamış firma karnede sorulmuş sayılmaz.
+      for (const x of (r.rfqs ?? []).filter((y) => y.sentAt)) {
         const s = g(x.supplierId); s.asked++;
         const q = (r.quotes ?? []).find((q) => q.supplierId === x.supplierId && q.source !== "siparis");
         if (q) { s.answered++; if (x.sentAt && q.date) s.respDays.push(Math.max(0, dayDiff(x.sentAt, q.date))); }

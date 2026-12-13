@@ -1554,12 +1554,13 @@ export function talepSebebi(t: { uretimEmriId: number | null; kalemler: readonly
 }
 
 // 4414 (C1): teklif sayıları; firma adı taşımaz. Sorulan: teklif isteği gönderilen ve elle teklifi girilen firmalar (aynı firma bir kez);
-// siparişte açılan firmanın kaydı (kaynak 'siparis', 3574-1 R2) sayılmaz. Teklif istenmemiş ve teklifsiz talepte null.
+// siparişte açılan firmanın kaydı (kaynak 'siparis', 3574-1 R2) sayılmaz. Tabloya eklenip henüz sorulmamış firma (boş gönderim, 4450) sayılmaz.
+// Teklif istenmemiş ve teklifsiz talepte null.
 type OzetTeklifi = { firmaId: number | null; tedarikciAdi: string; kaynak?: string | undefined; fiyatlar: readonly unknown[] };
 const firmaAnahtari = (q: Pick<OzetTeklifi, 'firmaId' | 'tedarikciAdi'>): string =>
   (q.firmaId === null ? `ad:${q.tedarikciAdi.trim().toLocaleLowerCase('tr')}` : `firma:${q.firmaId}`);
-export function teklifOzeti(t: { teklifIstekleri: readonly { firmaId: number }[]; teklifler: readonly OzetTeklifi[] }): { soruldu: number; fiyatVeren: number } | null {
-  const sorulan = new Set(t.teklifIstekleri.map((r) => `firma:${r.firmaId}`));
+export function teklifOzeti(t: { teklifIstekleri: readonly { firmaId: number; gonderim: string | null }[]; teklifler: readonly OzetTeklifi[] }): { soruldu: number; fiyatVeren: number } | null {
+  const sorulan = new Set(t.teklifIstekleri.flatMap((r) => (r.gonderim === null ? [] : [`firma:${r.firmaId}`])));
   const veren = new Set<string>();
   for (const q of t.teklifler) {
     if (q.kaynak === 'siparis') continue;
@@ -1616,7 +1617,7 @@ export function surecIzni(islemler: readonly string[], benim: boolean): SurecIzn
 // Onay notu, iptal nedeni ve serbest hareket metni yalnız izinde not açıksa ya da metni kişinin kendisi yazdıysa gelir; değilse olay metinsiz.
 export interface OlayKaynagi {
   olusturma: string; talepEdenAdi: string | null; durum: string; iptalNedeni: string; acanKisiId: number; talepEdenKisiId: number | null;
-  teklifIstekleri: readonly { firmaId: number; gonderim: string }[];
+  teklifIstekleri: readonly { firmaId: number; gonderim: string | null }[];
   teklifler: readonly (OzetTeklifi & { teklifTarihi: string })[];
   karar: { kararTarihi?: string | null; kararVerenAdi: string | null; siparisler: readonly { no: string | null; siparisTarihi?: string | null; satirlar: readonly { sonTeslimTarihi: string | null }[] }[] } | null;
   onaylar: readonly { zaman: string; kisiAdi: string | null; sonuc: 'onay' | 'ret'; notlar: string; kisiId: number | null }[];
@@ -1626,7 +1627,7 @@ const IPTAL_GERI_ONEKI = 'İptal geri alındı';
 export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisiId: number): TalepSureci['gecmis'] {
   const olaylar: TalepSureci['gecmis'] = [{ zaman: t.olusturma, olay: 'acildi', kisiAdi: t.talepEdenAdi, ayrinti: null }];
   const gunlere = (l: readonly string[]) => [...l.reduce((m, g) => m.set(g, (m.get(g) ?? 0) + 1), new Map<string, number>())];
-  for (const [gun, n] of gunlere(t.teklifIstekleri.map((r) => r.gonderim))) olaylar.push({ zaman: gun, olay: 'teklif_istendi', kisiAdi: null, ayrinti: `${n} firmaya` });
+  for (const [gun, n] of gunlere(t.teklifIstekleri.flatMap((r) => (r.gonderim === null ? [] : [r.gonderim])))) olaylar.push({ zaman: gun, olay: 'teklif_istendi', kisiAdi: null, ayrinti: `${n} firmaya` });
   const fiyatli = t.teklifler.filter((q) => q.kaynak !== 'siparis' && q.fiyatlar.length > 0);
   for (const [gun, n] of gunlere(fiyatli.map((q) => q.teklifTarihi))) olaylar.push({ zaman: gun, olay: 'fiyat_geldi', kisiAdi: null, ayrinti: `${n} firmadan` });
   if (t.karar?.kararTarihi) olaylar.push({ zaman: t.karar.kararTarihi, olay: 'onaya_gitti', kisiAdi: t.karar.kararVerenAdi, ayrinti: null });
@@ -2299,6 +2300,7 @@ export interface HatirlatmaTalebi {
   // Durumun başladığı an (ISO) ve tesis günü.
   durumAni: string;
   durumGunu: string;
+  // Gönderimi dolu (sorulmuş) en az bir teklif isteği; istekler de yalnız sorulmuş olanlardır (4450).
   teklifIstegiVar: boolean;
   kararVar: boolean;
   kararOnayli: boolean;
@@ -2346,6 +2348,10 @@ export function hatirlatmalar(
       if (kalan <= n) ekle('ihtiyac-yaklasiyor', t, t.ihtiyacTarihi, kalan < 0 ? `ihtiyaç tarihi ${-kalan} gün geçti, sipariş yok` : `ihtiyaç tarihine ${kalan} gün kaldı, sipariş yok`);
     }
     if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
+    // 4450 (Risk U2): tedarikçi eklenince talep teklif aşamasına geçer; hiçbirine form ya da e-posta gitmediyse sessiz kalmasın.
+    if (t.durum === 'teklif_isteniyor' && !t.teklifIstegiVar && t.teklifler.length === 0 && bekledi(t, ayar['taslak-bekliyor'])) {
+      ekle('taslak-bekliyor', t, t.durumAni, 'tedarikçi eklendi, teklif istenmedi');
+    }
     if (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme') {
       const ni = ayar['teklif-cevapsiz'];
       if (ni !== null) {

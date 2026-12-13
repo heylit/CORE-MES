@@ -8,7 +8,7 @@ import { CURRENCIES as CURS } from "./tipler.ts";
 import { teslimSekliSecenekleri } from "./teslim-sekli.ts";
 import { CRIT, DELIVERY, KART_SAYFASI, OPEN, COMMITTED, PRIO, QUALITY, UNITS, stLabel } from "./constants.ts";
 import {
-  FIRMA_KARTLARI, S, V, backend, canWrite, persist, persistUndoable, yazimSonucu, saveMaterial, saveRequest, saveRequestUndoable, saveSupplier, settings, undoLast, UNDO,
+  FIRMA_KARTLARI, S, V, applyLocal, backend, canWrite, persist, yazabilir, persistUndoable, yazimSonucu, saveMaterial, saveRequest, saveRequestUndoable, saveSupplier, settings, undoLast, UNDO,
   type Page, type ViewState,
 } from "./store.ts";
 import {
@@ -333,12 +333,25 @@ function updateQuoteLive(): void {
 }
 
 /* ================= teklif isteği ================= */
-// Seçilen tedarikçilerden teklif istendi kaydı: Teklif al adımı ve Teklifler'in Yeni RFQ penceresi (4418 D8) aynı işi yapar.
-export function teklifIstendiKaydet(r: PurchaseRequest, secilen: readonly string[], sonTarih: string): void {
+// Seçilen tedarikçiler teklif tablosuna eklenir: Teklif al adımı ve Teklifler'in Yeni RFQ penceresi (4418 D8) aynı işi yapar.
+// 4450: eklemek teklif istemek değildir; gönderim tarihi boş kalır, form indirilince ya da e-posta gidince dolar.
+export function tedarikcileriEkle(r: PurchaseRequest, secilen: readonly string[], sonTarih: string): void {
   const n = clone(r); n.rfqs = n.rfqs || [];
-  secilen.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) { ex.sentAt = todayStr(); ex.dueDate = sonTarih; } else n.rfqs.push({ supplierId: id, sentAt: todayStr(), dueDate: sonTarih }); });
+  secilen.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) ex.dueDate = sonTarih; else n.rfqs.push({ supplierId: id, sentAt: null, dueDate: sonTarih }); });
   if (n.status === "draft") n.status = "rfq";
-  saveRequest(n, `${secilen.length} tedarikçiden teklif istendi: ${secilen.map(tedarikciAdi).join(", ")}`);
+  saveRequest(n, `${secilen.length} tedarikçi eklendi: ${secilen.map(tedarikciAdi).join(", ")}`);
+}
+// 4450: teklif talep formu indirilince ya da e-posta programında açılınca o firma "soruldu" olur. Yalnız eklenmiş ve henüz sorulmamış
+// firmada, açık talepte ve yazabilene; ilk tarih kalır (sunucu da dolu gönderimi ezmez). Sistem e-postasında gönderimi sunucu yazar,
+// burada yalnız ekran güncellenir (kaydet: false).
+export function teklifIstendiIsaretle(talepId: string, firmaId: string, nasil: string, kaydet = true): void {
+  const r = S.requests[talepId];
+  const istek = r?.rfqs?.find(x => x.supplierId === firmaId);
+  if (!r || !istek || istek.sentAt || !OPEN.includes(r.status) || !yazabilir()) return;
+  const n = clone(r);
+  n.rfqs.find(x => x.supplierId === firmaId)!.sentAt = todayStr();
+  if (kaydet) saveRequest(n, `Teklif istendi (${nasil}): ${tedarikciAdi(firmaId)}`);
+  else applyLocal("requests", n.id, n);
 }
 export interface Suggestion { id: string; why: string[]; score: number; p: number }
 export function rfqSuggestions(r: PurchaseRequest): Suggestion[] {
@@ -398,7 +411,7 @@ export function rfqPanelHTML(r: PurchaseRequest): string {
   const bekleyen = new Set((r.rfqs || []).filter(x => !(r.quotes || []).some(q => q.supplierId === x.supplierId)).map(x => x.supplierId));
   const line = (s: Supplier, why: string, checked: boolean) => { const st = sst[s.id] || EMPTY_STATS; const b = bekleyen.has(s.id); return `<label${b ? ' class="sa-rfq-bekleyen"' : ""}><input type="checkbox" data-rfq="${s.id}" ${checked && !b ? "checked" : ""}${b ? " disabled" : ""}><span><b>${esc(s.name)}${pasifEki(s)}</b>${s.status === "suspended" ? ' <span class="flag bad">askıda</span>' : ""}${b ? ' <span class="flag mute">istendi, cevap bekleniyor</span>' : asked.has(s.id) ? ' <span class="flag mute">daha önce istendi</span>' : ""}${rehberRozetleri(r, s.id).map(x => " " + x).join("")}<span class="why">${esc(why)}</span></span><span class="xs muted num">${st.asked && !b ? "cevap " + pct(st.responseRate) : ""}${st.deliveries ? ", zamanında " + pct(st.onTimeRate) : ""}</span></label>`; };
   const acikDiger = !sugg.length || others.some(s => secili(s.id, false));
-  return `<section class="panel sa-rfq" id="sa-rfq"><div class="panel-h"><h2>${(r.rfqs || []).length ? "Başka tedarikçiden teklif iste" : "Teklif iste"}</h2><span class="sub">Tedarikçileri seçin, e-posta taslağını ya da formu gönderin, sonra istendi olarak kaydedin.</span></div>
+  return `<section class="panel sa-rfq" id="sa-rfq"><div class="panel-h"><h2>${(r.rfqs || []).length ? "Başka tedarikçiden teklif iste" : "Teklif iste"}</h2><span class="sub">Tedarikçileri seçip ekleyin; formu indirince ya da e-postayı gönderince istendi sayılır.</span></div>
   <div class="panel-b stack">
     ${kategoriNotu(r)}<p class="small muted">Her tedarikçiye aynı soruları sormak cevapları karşılaştırılabilir kılar. Seçtiklerinizi "istendi" olarak kaydederseniz cevap süreleri ve oranları tedarikçi karnesine işlenir.</p>
     ${sugg.length ? `<div><h4 data-sa-y="30">Hafızanın önerdikleri</h4><div class="sugg">${sugg.map(o => line(S.suppliers[o.id]!, o.why.slice(0, 2).join("; "), secili(o.id, !asked.has(o.id)))).join("")}</div></div>` : ""}
@@ -423,7 +436,7 @@ export function rfqPanelHTML(r: PurchaseRequest): string {
         <div class="row"><button class="btn sm" data-act="rfq-form">Form hazırla (PDF)</button></div></div>` : ""}
     </div>
   </div>
-  <div class="panel-f row"><span class="spacer"></span><button class="btn primary" data-act="mark-rfq">Seçilenlerden istendi olarak kaydet</button></div></section>`;
+  <div class="panel-f row"><span class="spacer"></span><button class="btn primary" data-act="mark-rfq">Seçilenleri ekle</button></div></section>`;
 }
 const kutuSimgesi = (ad: "mail" | "file") => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SIMGELER[ad]}"/></svg>`;
 const SIMGE_EPOSTA = kutuSimgesi("mail");
@@ -1156,9 +1169,9 @@ const ACTIONS: Record<string, Action> = {
   "rfq-gun": (el) => { sonCevapSenkron("dugme", Number(el.dataset.gun)); syncRfqPreview(); },
   "mark-rfq": (el, r) => {
     const sel = $$("[data-rfq]").filter(i => i.checked && !i.disabled).map(i => i.dataset.rfq!);
-    if (!sel.length) { toast("İstendi olarak kaydetmek için en az bir tedarikçi seçin."); return; }
-    if (!r) return; teklifIstendiKaydet(r, sel, $("#rfq-due").value);
-    RFQ_TASLAK = null; V.tab = "rfq"; render(); toast("Teklif istekleri kaydedildi");
+    if (!sel.length) { toast("Eklemek için en az bir tedarikçi seçin."); return; }
+    if (!r) return; tedarikcileriEkle(r, sel, $("#rfq-due").value);
+    RFQ_TASLAK = null; V.tab = "rfq"; render(); toast("Tedarikçiler eklendi");
   },
   // 4425 E6: istenmiş tedarikçiye Teklif Talep Formu sistemden, kişinin kendi hesabıyla gider (pencere React'tedir).
   "belge-eposta": (el, r) => {
@@ -1172,7 +1185,7 @@ const ACTIONS: Record<string, Action> = {
   "remind": (el, r) => {
     if (!r) return; const sid = el.dataset.sid!;
     const x = (r.rfqs || []).find(x => x.supplierId === sid);
-    openModal(`<div class="mh"><h2>Hatırlatma metni</h2></div><div class="mb"><pre class="out">${esc(rfqText(r, sid, x ? x.sentAt : todayStr(), true))}</pre></div><div class="mf"><button class="btn primary" data-act="copy-pre">Kopyala</button><button class="btn ghost" data-act="close">Kapat</button></div>`);
+    openModal(`<div class="mh"><h2>Hatırlatma metni</h2></div><div class="mb"><pre class="out">${esc(rfqText(r, sid, x?.sentAt ?? todayStr(), true))}</pre></div><div class="mf"><button class="btn primary" data-act="copy-pre">Kopyala</button><button class="btn ghost" data-act="close">Kapat</button></div>`);
   },
   "copy-pre": () => { void copyText($("#modal-root pre.out").textContent ?? ""); },
 

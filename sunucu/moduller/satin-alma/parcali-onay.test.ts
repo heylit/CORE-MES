@@ -111,6 +111,16 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
     assert.ok(r.kaynak.hareketler.some((h) => h.metin.includes(r.ayrilan.no)) && r.ayrilan.hareketler.some((h) => h.metin.includes(t.no)));
   });
 
+  test('4450 (T7): ayrılan talebe teklif istekleri gönderimiyle aynen geçer; sorulmamış (boş) boş, sorulmuş aynı tarihle', async () => {
+    const { t, k, a } = await degerlendirmede();
+    const istekler = [{ firmaId: firmaA, gonderim: '2026-11-20', sonTarih: null }, { firmaId: firmaB, gonderim: null, sonTarih: '2026-11-30' }];
+    const istekli = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: istekler }));
+    const r = tamam<{ kaynak: Talep; ayrilan: Talep }>(await parcali(c.sa, istekli, [k[2]], kararTek(a)));
+    const gonderimler = (x: Talep) => x.teklifIstekleri.map((q) => [q.firmaId, q.gonderim, q.sonTarih]).sort((p, q) => Number(p[0]) - Number(q[0]));
+    assert.deepEqual(gonderimler(r.ayrilan), gonderimler(istekli));
+    assert.deepEqual(gonderimler(r.kaynak), [[firmaA, '2026-11-20', null], [firmaB, null, '2026-11-30']]);
+  });
+
   test('SAT-3590-2: ön koşullar sunucuda: hepsi seçilemez, kalan kaleme karar atanamaz, eski sürüm 409, bilinmeyen kalem 422', async () => {
     const { t, k, a, b } = await degerlendirmede();
     const mesaj = (r: Cevap) => [r.statusCode, (JSON.parse(r.body) as { mesaj?: string }).mesaj];
