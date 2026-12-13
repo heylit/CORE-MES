@@ -2791,5 +2791,12 @@ export const SATIN_ALMA_OKUMA_ISLEMLERI = ['satin-alma.oku', 'satin-alma.yaz'] a
 export function hazirCc(kendi: string | null | undefined, sablonCc: readonly string[], alanAdlari: readonly string[]): string[] {
   const a = (kendi ?? '').trim().toLowerCase();
   const izinli = /^[^\s@]+@[^\s@]+$/.test(a) && alanAdlari.includes(a.slice(a.indexOf('@') + 1));
-  return [...new Set([...(izinli ? [a] : []), ...sablonCc])];
+  const gorulen = new Set<string>();
+  // Şablon CC elle yazılır: aynı adres farklı büyüklükte ikinci kez gelmesin.
+  return [...(izinli ? [a] : []), ...sablonCc].filter((x) => {
+    const anahtar = x.trim().toLowerCase();
+    if (gorulen.has(anahtar)) return false;
+    gorulen.add(anahtar);
+    return true;
+  });
 }

@@ -1110,6 +1110,7 @@ test('4321 D3: kayma bildirimi metni yön ve tarihleri gösterir', () => {
 test('hazirCc (4441 madde 9): kendi iş adresi başta, şablon CC tekrarsız; izinli alan adında değilse ya da adres yoksa eklenmez', () => {
   assert.deepEqual(hazirCc('SatinAlma@Ornek.Local ', ['mudur@ornek.local'], ['ornek.local']), ['satinalma@ornek.local', 'mudur@ornek.local']);
   assert.deepEqual(hazirCc('satinalma@ornek.local', ['satinalma@ornek.local'], ['ornek.local']), ['satinalma@ornek.local']);
+  assert.deepEqual(hazirCc('satinalma@ornek.local', ['SatinAlma@Ornek.Local', 'Mudur@ornek.local', 'mudur@ornek.local'], ['ornek.local']), ['satinalma@ornek.local', 'Mudur@ornek.local']);
   assert.deepEqual(hazirCc('kisi@baska.example', ['mudur@ornek.local'], ['ornek.local']), ['mudur@ornek.local']);
   assert.deepEqual(hazirCc('kisi@ornek.local.example', [], ['ornek.local']), []);
   assert.deepEqual(hazirCc(null, [], ['ornek.local']), []);
