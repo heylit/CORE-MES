@@ -41,9 +41,9 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     assert.ok(!m.some((x) => x.metin === 'Devamı sonraki sayfada'));
   });
 
-  test('30 kalem çok sayfa: her sayfada bant ve künye, "Sayfa n / N", son sayfa dışında "Devamı sonraki sayfada"; sıra numarası kesintisiz', async () => {
-    const { sayfa, kayit } = await ciz(30);
-    assert.ok(sayfa >= 2, `sayfa ${String(sayfa)}`);
+  for (const n of [12, 30]) test(`${String(n)} kalem: her sayfada bant ve künye, "Sayfa n / N", son sayfa dışında "Devamı sonraki sayfada"; sıra numarası kesintisiz`, async () => {
+    const { sayfa, kayit } = await ciz(n);
+    if (n === 30) assert.ok(sayfa >= 2, `sayfa ${String(sayfa)}`);
     for (let p = 1; p <= sayfa; p++) {
       const m = metinler(kayit, p);
       assert.ok(m.some((x) => x.metin === `${String(p)} / ${String(sayfa)}`), `sayfa ${String(p)} numarası`);
@@ -51,7 +51,7 @@ describe('satın alma formu PDF çizimi (4441)', () => {
       assert.equal(m.some((x) => x.metin === 'Devamı sonraki sayfada' || x.metin === 'Sipariş notu, şartlar ve onay sonraki sayfada'), p < sayfa, `sayfa ${String(p)} devam`);
     }
     const adlar = metinler(kayit).filter((x) => /^ORN Malzeme \d+$/.test(x.metin)).map((x) => Number(x.metin.slice(12)));
-    assert.deepEqual(adlar, Array.from({ length: 30 }, (_, i) => i + 1));
+    assert.deepEqual(adlar, Array.from({ length: n }, (_, i) => i + 1));
     // Alt bilgi bölgesinde (sayfa dibinden 15 + 8,5 mm) yalnız gizlilik ve uyarı metni durur; gövde oraya taşmaz.
     const tasan = metinler(kayit).filter((x) => x.ust >= 297 - 15 - 8.5 && x.metin !== 'ORN GİZLİLİK' && !AYAR.uyari.includes(x.metin.trim()));
     assert.deepEqual(tasan.map((x) => x.metin), []);
