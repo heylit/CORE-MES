@@ -155,7 +155,7 @@ export function TeklifToplama() {
       hucre: (x) => (x.tur === 'firma' ? BOS : x.tur === 'kalem' ? OLCUT_ADI[x.olcut] : <span className="sa-ekran-govde"><span>{x.sart.ad}</span>{x.sart.aciklama && <small>{x.sart.aciklama}</small>}</span>),
     },
     ...firmalar.map((f): Sutun<TabloSatiri> => ({
-      anahtar: `f-${f.firmaId}`, baslik: f.ad, kirilmaz: true,
+      anahtar: `f-${f.firmaId}`, baslik: f.ad,
       hucre: (x) => {
         if (x.tur === 'firma') return firmaHucresi(f);
         if (x.tur === 'kalem') return kalemHucresi(x, f.firmaId);
