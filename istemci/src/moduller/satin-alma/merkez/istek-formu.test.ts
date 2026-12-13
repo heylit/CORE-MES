@@ -55,9 +55,11 @@ describe('teklif isteme formu (3442-4)', () => {
   it('her değer kaçışlı basılır: etiket ve olay özniteliği metin olarak görünür, öğe olarak çizilmez', () => {
     const kotu = '<b>x</b><img src=x onerror=1>';
     const html = istekFormuHTML(
-      { ...R, title: kotu, items: [{ id: 'k1', name: kotu, spec: kotu, qty: 1, unit: kotu }] } as unknown as PurchaseRequest,
+      { ...R, title: kotu, rfqNo: kotu, items: [{ id: 'k1', name: kotu, spec: kotu, qty: 1, unit: kotu }] } as unknown as PurchaseRequest,
       { ...T, name: kotu, contact: kotu } as unknown as Supplier, '2026-11-22',
-      { ...ICERIK, baslik: kotu, giris: kotu, istenenler: [kotu], kapanis: kotu, imza1: kotu, alt: kotu },
+      // 4418 D5: Teklif Talep Formu bandı, genel şartlar ve alt bilgi uyarısı da şablondan gelir (Test bakışı D5).
+      { ...ICERIK, baslik: kotu, giris: kotu, istenenler: [kotu], kapanis: kotu, imza1: kotu, alt: kotu,
+        teklifTalebi: { dokNo: kotu, revTarihi: kotu, revNo: kotu, gizlilik: kotu, uyari: kotu, genelSartlar: [kotu] } } as typeof ICERIK,
       { unvan: kotu, adres: kotu, telefon: kotu, eposta: kotu, vergi: kotu }, kotu, '2026-11-19');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<b>');
@@ -66,6 +68,10 @@ describe('teklif isteme formu (3442-4)', () => {
     expect(d.querySelectorAll('img, b')).toHaveLength(0);
     expect([...kutu(d, 'Teklif koşulları (tedarikçi doldurur)').querySelectorAll('th')].at(-1)?.textContent).toBe(kotu);
     expect(d.querySelector('.ekf-kalem tbody tr')?.textContent).toContain(kotu);
+    expect(d.querySelector('.ekf-kunye td')?.textContent).toBe(kotu);
+    expect([...d.querySelectorAll('.ekf-bant td.ekf-dg')].filter((x) => x.textContent === kotu)).toHaveLength(3);
+    expect([...d.querySelectorAll('ol.ekf-sart li')].map((x) => x.textContent)).toEqual([kotu]);
+    expect(d.textContent.split(kotu).length - 1).toBeGreaterThanOrEqual(20);
   });
   it('3467: kurum logosu antetin solunda basılır; yoksa resim yok, değer öznitelikten taşamaz', () => {
     const d = document.createElement('div');
