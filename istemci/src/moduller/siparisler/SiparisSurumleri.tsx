@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SiparisAyrintisi, SiparisRevizyonDegisikligi, SiparisRevizyonlariCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { fiyatMetni, miktarMetni, tarihMetni, zamanMetni } from './gorunum.ts';
@@ -28,19 +28,24 @@ function degisiklikMetni(d: SiparisRevizyonDegisikligi, s: SiparisAyrintisi): st
 }
 
 // SIP-40 (3427-4 a): onaylı siparişin sürümleri yeniden eskiye; Rev 0 onaydaki hâldir, ilk değişiklikte görünür.
-export function SiparisSurumleri({ siparis }: { siparis: SiparisAyrintisi }) {
-  const surumler = useQuery({
+export function useSiparisSurumleri(siparis: Pick<SiparisAyrintisi, 'id' | 'durum'>) {
+  return useQuery({
     queryKey: anahtarlar.siparisSurumleri(siparis.id),
     queryFn: () => api.get<SiparisRevizyonlariCevabi>(`/siparisler/${siparis.id}/surumler`),
     enabled: siparis.durum !== 'taslak',
   });
+}
+
+// Sipariş içindeki Sürümler sekmesi (4457); değişiklik yoksa yalnız onaydaki Rev 0 görünür.
+export function SiparisSurumleri({ siparis }: { siparis: SiparisAyrintisi }) {
+  const surumler = useSiparisSurumleri(siparis);
   if (siparis.durum === 'taslak') return null;
-  if (surumler.isPending) return null;
-  if (surumler.isError) return <Kart baslik="Sürüm geçmişi"><DurumKutusu durum="hata" mesaj={hataIletisi(surumler.error, 'Sürüm geçmişi alınamadı')} yenile={() => { void surumler.refetch(); }} /></Kart>;
+  if (surumler.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (surumler.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(surumler.error, 'Sürüm geçmişi alınamadı')} yenile={() => { void surumler.refetch(); }} />;
   const liste = surumler.data.revizyonlar;
-  if (liste.length === 0) return null;
   return (
-    <Kart baslik="Sürüm geçmişi" sag={<Rozet ton="bilgi">{`Rev ${liste[0]?.revNo ?? 0}`}</Rozet>}>
+    <div className="tc-sp-yigin">
+      {liste.length > 0 && <p className="tc-sp-ipucu"><Rozet ton="bilgi">{`Rev ${liste[0]?.revNo ?? 0}`}</Rozet> Onaydan sonra fiyat, termin ve koşul değişiklikleri yeni sürümle yazılır.</p>}
       <ol className="tc-sp-revler">
         {liste.map((r) => (
           <li key={r.revNo} className="tc-sp-rev" aria-label={`Rev ${r.revNo}`}>
@@ -62,6 +67,6 @@ export function SiparisSurumleri({ siparis }: { siparis: SiparisAyrintisi }) {
           </div>
         </li>
       </ol>
-    </Kart>
+    </div>
   );
 }

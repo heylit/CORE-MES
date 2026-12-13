@@ -186,27 +186,17 @@
 .tc-sp-rev-neden { margin: 0; overflow-wrap: anywhere; }
 .tc-sp-rev-degisiklik { display: grid; gap: var(--b-1); margin: 0; padding-left: var(--b-5); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 
-/* 3429-1: sipariş akışı şeridi; telefonda iki sütuna iner. */
-.tc-sp-akis-serit { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
-.tc-sp-akis-adim { display: grid; gap: var(--b-1); min-width: 0; padding-top: var(--b-2); border-top: var(--ikinci-vurgu) solid var(--edge); }
-.tc-sp-akis-tam { border-top-color: var(--run); }
-.tc-sp-akis-kismi { border-top-color: var(--hold); }
-.tc-sp-akis-ad { color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.tc-sp-akis-deger { font-weight: 700; overflow-wrap: anywhere; }
+/* 3429-1: sipariş akışının kalem tablosu (adımlar sipariş içindeki aşama şeridindedir). */
 .tc-sp-akis-emirler { display: flex; flex-wrap: wrap; gap: var(--b-2); min-width: 0; }
 .tc-sp-akis-emir { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .tc-sp-akis-teslim { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; column-gap: var(--b-2); }
 .tc-sp-akis-teslim > span { white-space: nowrap; }
 /* 3429-2: Durum'a ikinci rozet girince termin tarihi ve gecikme metni rakam ortasından kırılmaz; her biri kendi satırında. */
 .tc-sp-termin-hucre > span { white-space: nowrap; }
-.tc-sp-akis-rozetler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-1); min-width: 0; }
 .tc-sp-akis-plan { display: inline-grid; justify-items: inherit; }
 .tc-sp-akis-risk { color: var(--stop); font-weight: 700; }
 .tc-sp-akis-no { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .tc-sp-kapanis-eksik { margin: 0; padding-left: var(--b-4); }
-@media (max-width: 767px) {
-  .tc-sp-akis-serit { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--b-3); }
-}
 
 /* 3455-3: toplu sipariş yükleme. */
 .tc-sp-hata-satir { color: var(--stop); font-size: var(--yazi-s); }
@@ -275,5 +265,24 @@
 @media (max-width: 767px) {
   .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol:has(.tc-sp-kod) { max-inline-size: none; }
   .tc-tablo .tc-sp-kod { white-space: nowrap; }
+  /* Müşteri no sütunu genişletmez: sütun no kadar kalır, müşteri no o genişlikte "…" ile kesilir (tamamı ipucunda). */
+  .tc-tablo td.tc-tablo-sabit-sol .tc-sp-tek { contain: inline-size; }
   .tc-tablo-kap[data-kaydir] .tc-tablo td[data-sutun='firma'] .tc-tablo-sinir { max-inline-size: calc(var(--menu-sabit) * .55); }
+}
+/* 4457 D5: sipariş içi talep sayfası dilinde: başlık, iki sütun bilgi, aşama şeridi, sayaçlı sekmeler. */
+.tc-sp-ic { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-sp-ic-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-sp-ic-bilgi { display: grid; gap: var(--b-2) var(--b-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--acilir-encok)), 1fr)); }
+.tc-sp-ic-arac { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+/* Orta ekranda "SS-… · firma" başlığı düğmelerin yanında kesiliyordu: başlık iki satıra sarar, sığmayan düğmeler alt satıra iner. */
+@media (max-width: 1023px) {
+  .tc-sp-ic > .tc-sbaslik { flex-wrap: wrap; }
+  .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-bas { flex-basis: var(--acilir-encok); }
+  .tc-sp-ic .tc-sbaslik-metin { white-space: normal; overflow-wrap: anywhere; }
+  .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+}
+/* Telefonda ana iş düğmesi yazılı, eylem satırının altında tam genişlikte. */
+@media (max-width: 767px) {
+  .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-basis: 100%; }
+  .tc-sp-ic .tc-sp-ana { flex: 1 1 100%; order: 9; }
 }

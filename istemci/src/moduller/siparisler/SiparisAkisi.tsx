@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { SiparisAkisEmri, SiparisAkisKalemi, SiparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KARSILAMA_YOLU_ADLARI, SIPARIS_ASAMASI, tarihMetni, zamanMetni } from './gorunum.ts';
 
@@ -72,8 +72,8 @@ const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
   },
 ];
 
-interface Adim { ad: string; deger: string; hal: 'tam' | 'kismi' | 'bos' }
-function adimlar(a: SiparisAkisiCevabi): Adim[] {
+export interface Adim { ad: string; deger: string; hal: 'tam' | 'kismi' | 'bos' }
+export function adimlar(a: SiparisAkisiCevabi): Adim[] {
   const uretilen = a.kalemler.filter((k) => k.uretilir);
   const emirli = uretilen.filter((k) => k.emirler.some((e) => e.durum !== 'iptal')).length;
   const planli = uretilen.filter((k) => k.planBitis !== null || k.emirler.some((e) => e.durum !== 'taslak' && e.durum !== 'iptal')).length;
@@ -104,29 +104,14 @@ export function AsamaRozeti({ asama, terminRiski = null }: { asama: SiparisAkisi
   );
 }
 
-export function SiparisAkisi({ siparis }: { siparis: SiparisAyrintisi }) {
-  const akis = useSiparisAkisi(siparis);
-  if (siparis.durum === 'taslak') return null;
+// Sipariş içindeki Üretim sekmesi: adımlar sayfanın üstündeki aşama şeridindedir, burada yalnız kalemlerin akışı.
+export function AkisTablosu({ akis }: { akis: SiparisAkisiCevabi }) {
   return (
-    <Kart baslik="Sipariş akışı" simge="route" sag={akis.data && <span className="tc-sp-akis-rozetler"><AsamaRozeti asama={akis.data.asama} terminRiski={akis.data.terminRiski} /></span>}>
-      {akis.isPending && <DurumKutusu durum="yukleniyor" />}
-      {akis.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(akis.error, 'Sipariş akışı alınamadı')} yenile={() => { void akis.refetch(); }} />}
-      {akis.data && (
-        <div className="tc-sp-yigin">
-          <ol className="tc-sp-akis-serit" aria-label="Sipariş aşamaları">
-            {adimlar(akis.data).map((a) => (
-              <li key={a.ad} className={`tc-sp-akis-adim tc-sp-akis-${a.hal}`}>
-                <span className="tc-sp-akis-ad">{a.ad}</span>
-                <span className="tc-sp-akis-deger">{a.deger}</span>
-              </li>
-            ))}
-          </ol>
-          <Tablo etiket="Kalemlerin akışı" sutunlar={SUTUNLAR} satirlar={akis.data.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
-          {akis.data.kalemler.some((k) => !k.uretilir) && (
-            <p className="tc-sp-ipucu">Üretilmeyen, stoktan ya da satın alınarak karşılanan kalemin sevki henüz siparişe bağlı değildir; teslim edilen sütunu boş kalır.</p>
-          )}
-        </div>
+    <div className="tc-sp-yigin">
+      <Tablo etiket="Kalemlerin akışı" sutunlar={SUTUNLAR} satirlar={akis.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+      {akis.kalemler.some((k) => !k.uretilir) && (
+        <p className="tc-sp-ipucu">Üretilmeyen, stoktan ya da satın alınarak karşılanan kalemin sevki henüz siparişe bağlı değildir; teslim edilen sütunu boş kalır.</p>
       )}
-    </Kart>
+    </div>
   );
 }
