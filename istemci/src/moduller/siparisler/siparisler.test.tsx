@@ -2294,7 +2294,7 @@ describe('Teklifler', () => {
   it('4457: fiyatsız kalem varsa yalnız talep açılır, neden önceden yazar; sürüm isteği gitmez', async () => {
     const istekler = yeniTeklifKur();
     await yeniTeklifDoldur('');
-    expect(screen.getByText('1 kalemin birim fiyatı yok: yalnız talep açılır, fiyat teklifin sayfasında girilir.')).toBeTruthy();
+    expect(screen.getByText('1 kalem fiyatsız: yalnız talep açılır.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.yol).toBe('/siparisler/teklifler/ekle');

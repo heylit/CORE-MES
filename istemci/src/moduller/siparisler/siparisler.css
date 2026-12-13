@@ -266,3 +266,12 @@
 @media (max-width: 767px) {
   .tc-sp-kosul-not { grid-column: 1 / -1; }
 }
+/* 4457 (Arayüz): yeni teklifin tek formunda 480 altında çubuk iki satır: üstte tutar ve iskontolu, altta Vazgeç ve kaydet yan yana;
+   dar ve büyük yazıda düğme metni kesilmez, düğme içinde alt satıra geçer. */
+@media (max-width: 479px) {
+  .tc-sp-cubuk-iki .tc-sp-alt-cubuk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-2); }
+  .tc-sp-cubuk-iki .tc-sp-cubuk-tutar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+  .tc-sp-cubuk-iki .tc-sp-cubuk-tutar .tc-sp-cubuk-ek { display: grid; }
+  .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button { min-width: 0; white-space: normal; }
+  .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button:only-of-type { grid-column: 1 / -1; }
+}

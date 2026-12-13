@@ -378,10 +378,10 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
         </section>
       )}
 
-      <div className={altindaFiyat ? 'tc-sp-kademe-cubuk tc-sp-cubuk-yerinde' : 'tc-sp-kademe-cubuk'}>
+      <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}${fiyatli ? ' tc-sp-cubuk-iki' : ''}`}>
         <GonderimHatasi form={form} etiket={kalemAdi} />
         {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
-        {fiyatsiz > 0 && <p className="tc-sp-ipucu" role="status">{`${String(fiyatsiz)} kalemin birim fiyatı yok: yalnız talep açılır, fiyat teklifin sayfasında girilir.`}</p>}
+        {fiyatsiz > 0 && <p className="tc-sp-ipucu" role="status">{`${String(fiyatsiz)} kalem fiyatsız: yalnız talep açılır.`}</p>}
         <div className="tc-sp-alt-cubuk">
           {fiyatli && (
             <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">
