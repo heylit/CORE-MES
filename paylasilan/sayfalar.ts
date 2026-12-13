@@ -7,7 +7,7 @@ import { ARKON_IKINCI_MENU, ARKON_SAYFALARI, URETIM_TERMINALI_IKINCI_MENU } from
 import { ATOLYE_IKINCI_MENU, ATOLYE_SAYFALARI } from './sayfalar/atolye.ts';
 import { AYARLAR_IKINCI_MENU, AYARLAR_SAYFALARI } from './sayfalar/ayarlar.ts';
 import { CIZELGE_SAYFALARI } from './sayfalar/cizelge.ts';
-import { BILDIRIM_IKINCI_MENU, BILDIRIM_SAYFALARI } from './sayfalar/bildirim.ts';
+import { BILDIRIM_IKINCI_MENU, BILDIRIM_SAYFALARI, ONAYLAR_IKINCI_MENU } from './sayfalar/bildirim.ts';
 import { BELGE_MERKEZI_IKINCI_MENU, BELGE_MERKEZI_SAYFALARI } from './sayfalar/belge-merkezi.ts';
 import { GEOMETRI_IKINCI_MENU, GEOMETRI_SAYFALARI } from './sayfalar/geometri.ts';
 import { CNC_KURULUM_IKINCI_MENU, CNC_KURULUM_SAYFALARI } from './sayfalar/cnc-kurulum.ts';
@@ -177,6 +177,7 @@ export const TUM_IKINCI_MENULER = [
   URETIM_EMIRLERI_IKINCI_MENU,
   ATOLYE_IKINCI_MENU,
   BILDIRIM_IKINCI_MENU,
+  ONAYLAR_IKINCI_MENU,
 ] as const satisfies readonly IkinciMenuTanimi[];
 
 export const IKINCI_MENULER = TUM_IKINCI_MENULER.filter((m) => !kapaliModulYoluMu(m.kok));

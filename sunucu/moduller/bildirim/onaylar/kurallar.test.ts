@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BILDIRIM_TURLERI, KADEME_TURLERI, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
+import { bugunGorurMu, ONAY_DISI_GOREV_TURLERI, ONAY_TURLERI, turunModulu } from './kurallar.ts';
+
+// T1 (4455): onay türleri listesi kilitlidir. Yeni bir görev türü ya bu listeye girer ya da ONAY_DISI_GOREV_TURLERI'ne adıyla yazılır.
+const BEKLENEN = [
+  'satin-alma.talep-onay-bekliyor', 'malzemeler.kart-onay-bekliyor', 'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor',
+  'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor',
+  'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',
+  'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor', 'formlar.kayit-onay-bekliyor', 'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
+];
+
+test('ONY-1 onay türleri: beklenen liste, GKK içeride', () => {
+  assert.deepEqual([...ONAY_TURLERI].sort(), [...BEKLENEN].sort());
+});
+
+test('ONY-1 onay türleri: her görev türü ya onaydır ya adıyla dışarıda ya kademe hatırlatmasıdır', () => {
+  const tanimlar = BILDIRIM_TURLERI as Readonly<Record<string, BildirimTuruTanimi>>;
+  for (const [tur, t] of Object.entries(tanimlar)) {
+    if (t.sinif !== 'gorev') continue;
+    const yerler = [ONAY_TURLERI.includes(tur), ONAY_DISI_GOREV_TURLERI.includes(tur), (KADEME_TURLERI as readonly string[]).includes(tur)];
+    assert.equal(yerler.filter(Boolean).length, 1, `${tur} tek listede olmalı`);
+  }
+  for (const tur of ONAY_DISI_GOREV_TURLERI) assert.equal(tanimlar[tur]?.sinif, 'gorev', `${tur} görev türü değil, dışarıda listesinden çıkar`);
+});
+
+test('ONY-1 onay türleri: hatırlatma ve bilgi girmez', () => {
+  assert.equal(ONAY_TURLERI.includes('satin-alma.hatirlatma-onay-bekliyor'), false);
+  assert.equal(ONAY_TURLERI.includes('uretim-emirleri.kartsiz-izin-istendi'), false);
+  assert.equal(ONAY_TURLERI.some((t) => t.startsWith('degisiklik-yonetimi.ecn-')), false);
+});
+
+test('ONY-2 bugün görür mü: onay işlemi yoksa görev görünmez', () => {
+  assert.equal(bugunGorurMu('malzemeler.kart-onay-bekliyor', ['malzemeler.onayla']), true);
+  assert.equal(bugunGorurMu('malzemeler.kart-onay-bekliyor', ['malzemeler.oku']), false);
+  assert.equal(bugunGorurMu('stok.gkk-bekliyor', ['kalite-merkezi.onayla']), true);
+  assert.equal(bugunGorurMu('bilinmeyen.tur', ['malzemeler.onayla']), false);
+});
+
+test('modül adı türün önekidir', () => {
+  assert.equal(turunModulu('satin-alma.talep-onay-bekliyor'), 'satin-alma');
+});

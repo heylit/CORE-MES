@@ -4,6 +4,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // kendi bildirimi ve gecikenleri oturumla okunur (telefon bildirimi anahtarı Profilim'dedir), öteki maddeler kendi veri işlemiyle görünür. Yetki modeli değişmez.
 export const BILDIRIM_SAYFALARI = [
   { yol: '/bildirim-merkezi', islem: 'sayfa.bildirim-merkezi', baslik: 'Bildirim Merkezi', simge: 'bell', grup: 'Yönetim', sira: 2 },
+  // 4455: ayrı sayfa. Sayfa işlemi göçle onay işlemi, satın alma ayarı ya da rol yönetimi taşıyan rollere verildi; veri vermez.
+  { yol: '/onaylar', islem: 'sayfa.onaylar', baslik: 'Onaylar ve Vekaletler', simge: 'check', grup: 'Yönetim', sira: 3 },
 ] as const satisfies readonly SayfaTanimi[];
 
 export const BILDIRIM_IKINCI_MENU = {
@@ -35,6 +37,24 @@ export const BILDIRIM_IKINCI_MENU = {
             '/bildirimler/eposta/durum',
           ],
         },
+      ],
+    },
+  ],
+} as const satisfies IkinciMenuTanimi;
+
+// 4455: Onaylar ve Vekaletler. Bekleyen ve Geçmiş kişinin kendi onay görevleridir (oturum); vekalet uçları kendi işlemleriyle (isteğe bağlı okuma).
+export const ONAYLAR_IKINCI_MENU = {
+  kok: '/onaylar',
+  baslik: 'Onaylar ve Vekaletler',
+  simge: 'check',
+  sayacUcu: '/bildirimler/onaylar/sayac',
+  anaMenuSayaci: 'bekleyen',
+  gruplar: [
+    {
+      maddeler: [
+        { anahtar: 'bekleyen', baslik: 'Bekleyen onaylar', yol: '/onaylar', simge: 'check', islem: 'sayfa.onaylar', okur: ['/bildirimler/onaylar'] },
+        { anahtar: 'gecmis', baslik: 'Onay geçmişi', yol: '/onaylar/gecmis', simge: 'clock', islem: 'sayfa.onaylar', okur: ['/bildirimler/onaylar'] },
+        { anahtar: 'vekaletler', baslik: 'Vekaletler', yol: '/onaylar/vekaletler', simge: 'users', islem: 'sayfa.onaylar' },
       ],
     },
   ],

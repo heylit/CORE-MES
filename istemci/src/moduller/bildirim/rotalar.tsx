@@ -2,6 +2,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { Gelenler, YayinlarSayfasi } from './Bildirimler.tsx';
 import { AcikTakipler, Gecikenlerim } from './Kademe.tsx';
+import { BekleyenOnaylar, OnayGecmisi, OnayVekaletleri } from './Onaylar.tsx';
 
 // Bildirim Merkezi (3405-4 a): bildirim, duyuru ve kademeli takip tek sayfada. Bildirim yönetimi ve E-posta ayarları da bu menüdedir;
 // ekranları Sistem Ayarları modülündedir ve oradan bu adrese kaydedilir.
@@ -13,6 +14,10 @@ function EskiAdres({ yeni }: { yeni: string }) {
 export const rotalar: ModulRotasi[] = [
   { yol: '/bildirim-merkezi', ekran: Gelenler },
   { yol: '/bildirim-merkezi/gecikenlerim', ekran: Gecikenlerim },
+  // 4455: Onaylar ve Vekaletler ayrı sayfadır; ekranları bildirim modülündedir (kaynak kişinin onay görevleri).
+  { yol: '/onaylar', ekran: BekleyenOnaylar },
+  { yol: '/onaylar/gecmis', ekran: OnayGecmisi },
+  { yol: '/onaylar/vekaletler', ekran: OnayVekaletleri },
   // 3456-2 a: Arşiv Gelenler'de cip oldu; eski adres oraya gider.
   { yol: '/bildirim-merkezi/arsiv', ekran: () => <Navigate to="/bildirim-merkezi?durum=arsiv" replace /> },
   // Kişide yalnız telefon bildirimi anahtarı kalır, o da Profilim'dedir; eski Tercihlerim adresleri oraya gider.
