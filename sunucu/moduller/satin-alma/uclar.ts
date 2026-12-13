@@ -196,7 +196,7 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/pdf', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
     sorgu: satinAlmaBelgesiSorgusu, cevap: ikiliCevap,
-    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId, surum: sorgu.surum ?? null }),
+    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId, surum: sorgu.surum ?? null, sartname: sorgu.sartname !== 'hayir' }),
   }),
   // 4425 E6: belgeyi sistemden e-postayla gönderme penceresi: hazırlık (kime firma kartından, şablon dolu), gönder (kuyruğa) ve geçmiş.
   uc({
@@ -355,9 +355,10 @@ export const uclar = [
     parametre: teklifEkiDosyaParametresi, cevap: teklifEkleriCevabi,
     isle: ({ db, parametre }) => servis.teklifEkiKaldir(db, parametre.id, parametre.teklifId, parametre.ozet),
   }),
-  // 4441 (referans 2b): Sipariş Emri'nin arkasına eklenen şartname PDF'i. Formun ayarıdır: okuma ve değiştirme satın alma ayarınındır.
+  // 4441 (referans 2b): Sipariş Emri'nin arkasına eklenen şartname PDF'i. Formun ayarıdır: değiştirme ve dosyayı açma satın alma ayarınındır;
+  // yüklü olup olmadığını (ad, sayfa) belgeyi basan yazar da okur: Yazdır / PDF penceresinde sipariş başına "Şartnameyi ekle" seçilir.
   uc({
-    yontem: 'GET', yol: '/satin-alma-siparis-emri-sartnamesi', yetki: 'satin-alma.ayar', cevap: sartnameEkiCevabi,
+    yontem: 'GET', yol: '/satin-alma-siparis-emri-sartnamesi', yetki: { biri: ['satin-alma.yaz', 'satin-alma.ayar'] }, cevap: sartnameEkiCevabi,
     isle: ({ db }) => sartnameEki(db),
   }),
   uc({

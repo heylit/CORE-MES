@@ -8,6 +8,7 @@ import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, b
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { BELGE_ILETILERI, satinAlmaBelgesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
+import { sartnameEki } from './sartname-eki.ts';
 import { hazirCc } from './kurallar.ts';
 import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
@@ -37,6 +38,11 @@ async function iptalEngeli(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, fir
   return siparis?.logo?.iptalDurumu ? IPTAL_ILETILERI.siparis : null;
 }
 
+async function sartnameOzeti(db: Db): Promise<{ ad: string; sayfa: number; boyut: number } | null> {
+  const d = (await sartnameEki(db)).dosya;
+  return d ? { ad: d.ad, sayfa: d.sayfa, boyut: d.boyut } : null;
+}
+
 async function oku(akis: AsyncIterable<Buffer>): Promise<Buffer> {
   const parcalar: Buffer[] = [];
   for await (const p of akis) parcalar.push(p);
@@ -58,7 +64,8 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
   let belge: SatinAlmaBelgesi | null = null;
   let belgeEngeli: string | null = null;
   try {
-    belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId, surum: null });
+    // Belge boyutu şartnamesizdir; şartname ayrı satırda seçilir (Sipariş Emri).
+    belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId, surum: null, sartname: false });
   } catch (h2) {
     // Sipariş verilmemiş firma, istenmemiş teklif: pencere nedeni gösterir. Başka hata (yetki, talep yok) olduğu gibi gider.
     if (!(h2 instanceof UygulamaHatasi) || (h2.kod !== 'CAKISMA' && h2.kod !== 'BULUNAMADI') || (h2.kod === 'BULUNAMADI' && h2.message === BELGE_ILETILERI.talepYok)) throw h2;
@@ -80,6 +87,7 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
     konu: belgeSablonuDoldur(sablon.konu, d).replace(/[\r\n]+/g, ' ').trim(), metin: belgeSablonuDoldur(sablon.metin, d),
     cc: hazirCc((await kisiIsEpostalari(db, [k.id])).get(k.id), sablon.cc, h.alanAdlari),
     belge: belge ? { ad: belge.dosyaAdi, no: belge.no, boyut: belge.pdf.length } : null,
+    sartname: tur === 'siparis-emri' ? await sartnameOzeti(db) : null,
     surum: belge?.surum ?? 0,
     sablonEkleri: sablon.ekler.map((e) => ({ ozet: e.ozet, ad: e.ad, boyut: e.icerik.length })),
     talepDosyalari: cizimler.map((c) => ({ ozet: c.ozet, ad: c.ad, boyut: c.boyut })),
@@ -87,7 +95,7 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
 }
 
 export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi): Promise<BelgeEpostasiGecmisiCevabi> {
-  const belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId: g.firmaId, surum: g.surum });
+  const belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId: g.firmaId, surum: g.surum, sartname: g.sartname !== false });
   const iptal = await iptalEngeli(db, tur, talepId, g.firmaId);
   if (iptal !== null) throw cakisma(iptal);
   const firma = (await firmaOzetleri(db, [g.firmaId])).get(g.firmaId) ?? null;

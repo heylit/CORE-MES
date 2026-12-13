@@ -10,6 +10,8 @@ export const satinAlmaBelgesiSorgusu = z.object({
   firmaId: z.coerce.number<number>().int().positive().max(2147483647),
   // Verilirse talebin sürümü bu olmalı (pencere açıldıktan sonra değişen kayıt eski belgeyle gitmesin); yoksa güncel hâl.
   surum: z.coerce.number<number>().int().nonnegative().max(2147483647).optional(),
+  // 4441 referans 2b: Sipariş Emri'nin arkasına Formlar'daki şartname eklensin mi (sipariş başına seçilir); verilmezse eklenir.
+  sartname: z.enum(['evet', 'hayir']).optional(),
 });
 
 // --- E6: belge e-postası (gönderim penceresi) -----------------------------------------------------------------------------------
@@ -30,6 +32,8 @@ export const belgeEpostasiHazirligiCevabi = z.object({
   metin: z.string(),
   cc: z.array(z.string()),
   belge: z.object({ ad: z.string(), no: z.string(), boyut: z.number().int().nonnegative() }).nullable(),
+  // Sipariş Emri'nde Formlar'a yüklenmiş şartname (belge boyutu onsuzdur; seçilirse PDF'in arkasına eklenir); yoksa ya da teklif formunda null.
+  sartname: z.object({ ad: z.string(), sayfa: z.number().int().positive(), boyut: z.number().int().nonnegative() }).nullable().optional(),
   surum: z.number().int(),
   sablonEkleri: z.array(ekBilgisi),
   talepDosyalari: z.array(ekBilgisi),
@@ -43,6 +47,8 @@ export const belgeEpostasiGonderGovdesi = z.object({
   sablonEkleri: z.array(ozet).max(5),
   talepDosyalari: z.array(ozet).max(20),
   yuklenenler: z.array(z.object({ ozet, ad: z.string().trim().min(1).max(200) }).strict()).max(10),
+  // Sipariş Emri PDF'ine şartname eklensin mi; verilmezse eklenir (yüklüyse). Teklif formunda etkisiz.
+  sartname: z.boolean().optional(),
 }).strict();
 export type BelgeEpostasiHazirligiCevabi = z.output<typeof belgeEpostasiHazirligiCevabi>;
 export type BelgeEpostasiGonderGovdesi = z.input<typeof belgeEpostasiGonderGovdesi>;

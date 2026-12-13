@@ -41,9 +41,9 @@ const satir = (id: number, durum: BelgeGonderimSatiri['durum'], neden: string | 
   zaman: '2026-12-13T09:12:00.000+03:00', sonuclandi: durum === 'bekliyor' ? null : '2026-12-13T09:12:30.000+03:00',
 });
 
-function pencereAc() {
+function pencereAc(istek: BelgeEpostasiIstegi = ISTEK) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><BelgeEpostasiPenceresi istek={ISTEK} kapat={() => undefined} /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+  render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><BelgeEpostasiPenceresi istek={istek} kapat={() => undefined} /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
 }
 // Pencerenin Gönder'i ilk sıradadır; onay penceresi açılınca ikinci Gönder onundur (4441 E8).
 const gonderDugmesi = () => screen.getAllByRole('button', { name: 'Gönder' })[0] as HTMLButtonElement;
@@ -211,5 +211,39 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     await waitFor(() => { expect(sekme.location.href).toBe('blob:orn-1'); });
     expect(ac).toHaveBeenCalledWith('', '_blank');
     expect(oku).toHaveBeenCalledWith(`/satin-alma-talepleri/${TALEP}/belgeler/teklif-talebi/pdf?firmaId=7`);
+  });
+
+  // 4441 referans 2b: Sipariş Emri e-postasında şartname sipariş başına seçilir; yüklüyse açık gelir, toplam boyuta girer, kapatılınca
+  // önizleme ve gönderim şartnamesiz; yüklü değilse kutu pasif ve Formlar bağlantısı.
+  it('Sipariş Emri: "Şartnameyi ekle" açık gelir; kapatılınca Önizle ve gönderim şartnamesiz; yüklü değilse pasif ve ayar bağlantısı', async () => {
+    const SE: BelgeEpostasiIstegi = { ...ISTEK, tur: 'siparis-emri' };
+    const SYOL = `/satin-alma-talepleri/${TALEP}/belge-epostasi/siparis-emri`;
+    const hazir = { ...HAZIRLIK, konu: 'Satınalma Sipariş Emri - SP-ORN-1', belge: { ad: 'Satinalma-Siparis-Emri-SP-ORN-1.pdf', no: 'SP-ORN-1', boyut: MB }, talepDosyalari: [],
+      sartname: { ad: 'ORN Genel Şartname.pdf', sayfa: 5, boyut: 3 * MB } } satisfies BelgeEpostasiHazirligiCevabi;
+    const istekler = sunucuKur({
+      [`GET ${SYOL}?firmaId=7`]: () => json(200, hazir), [`GET ${SYOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+      [`POST ${SYOL}/gonder`]: () => json(200, { gonderimler: [satir(1, 'bekliyor')] }),
+    });
+    const sekme = { location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(sekme as unknown as Window);
+    vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, { createObjectURL: () => 'blob:orn-2', revokeObjectURL: () => undefined }));
+    const oku = vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    pencereAc(SE);
+    const kutu = await screen.findByRole('checkbox', { name: /Şartnameyi ekle: ORN Genel Şartname\.pdf \(5 sayfa, 3 MB\)/ }) as HTMLInputElement;
+    expect([kutu.checked, kutu.disabled]).toEqual([true, false]);
+    expect(screen.getByText(/Toplam 3,1 MB|Toplam 4 MB/)).toBeTruthy();
+    fireEvent.click(kutu);
+    expect(screen.getByText(/Toplam 1 MB/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Sipariş emri PDF'ini önizle" }));
+    await waitFor(() => { expect(oku).toHaveBeenCalledWith(`/satin-alma-talepleri/${TALEP}/belgeler/siparis-emri/pdf?firmaId=7&sartname=hayir`); });
+    await gonderVeOnayla();
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect((istekler.find((i) => i.yontem === 'POST')?.govde as { sartname?: boolean }).sartname).toBe(false);
+    cleanup();
+    sunucuKur({ [`GET ${SYOL}?firmaId=7`]: () => json(200, { ...hazir, sartname: null }), [`GET ${SYOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc(SE);
+    const pasif = await screen.findByRole('checkbox', { name: 'Şartnameyi ekle' }) as HTMLInputElement;
+    expect([pasif.checked, pasif.disabled]).toEqual([false, true]);
+    expect(screen.getByRole('link', { name: /Sistem Ayarları > Formlar/ }).getAttribute('href')).toBe('/ayarlar?sekme=formlar');
   });
 });

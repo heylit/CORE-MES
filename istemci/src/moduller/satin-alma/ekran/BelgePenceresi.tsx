@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
 import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { belgePdfAl, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
 import { kagidiOlcekle } from '../merkez/istek-formu.ts';
+import { SURE, cagri } from '../talep/ortak.ts';
+import { SartnameSecimi } from './BelgeEpostasiPenceresi.tsx';
 import { TeklifFormuDuzenle } from './TeklifFormuDuzenle.tsx';
 import './belge.css';
 
@@ -49,6 +52,9 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
   const formTalepId = typeof belge === 'string' || belge === null ? null : belge.formTalepId ?? null;
   const bosAyarlar = typeof belge === 'string' || belge === null ? [] : belge.bosAyarlar ?? [];
   const bosBant = bosAyarlar.filter((x) => x !== 'Logo');
+  // 4441 referans 2b: Sipariş Emri'nde şartname sipariş başına seçilir; seçim alt parçadan gelir (undefined: sunucu varsayılanı).
+  const siparisEmri = pdf?.tur === 'siparis-emri';
+  const [sartnameli, sartnameliYaz] = useState<boolean | undefined>(undefined);
   const [duzenle, duzenleYaz] = useState(false);
   const duzenleAnahtari = html === null ? '' : formTalepId ?? '';
   useEffect(() => { duzenleYaz(false); }, [duzenleAnahtari]);
@@ -58,7 +64,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
     bekliyorYaz(true);
     hataYaz(null);
     try {
-      const d = await belgePdfAl(pdf);
+      const d = await belgePdfAl(siparisEmri && sartnameli !== undefined ? { ...pdf, sartname: sartnameli } : pdf);
       kaydet(d.veri, d.dosyaAdi, 'application/pdf');
     } catch (h) {
       hataYaz(h);
@@ -88,6 +94,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
           </p>
         )}
         {uyari}
+        {siparisEmri && html !== null && <SiparisSartnamesi key={anahtar} bildir={sartnameliYaz} />}
         {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
         {html !== null && (duzenle && formTalepId !== null
           ? <div className="sa-belge-icerik"><TeklifFormuDuzenle talepId={formTalepId} /><BelgeKagidi html={html} etiket={`${baslik} ön izlemesi`} /></div>
@@ -95,4 +102,14 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, ust, uyari 
       </div>
     </Pencere>
   );
+}
+
+// Yüklü şartnameyi okur (yazar ve ayarcı okuyabilir); yüklüyse kutu açık gelir. Okunamazsa seçim gösterilmez, sunucu varsayılanı geçer.
+function SiparisSartnamesi({ bildir }: { bildir: (x: boolean | undefined) => void }) {
+  const durum = useQuery({ queryKey: ['satin-alma', 'siparis-emri-sartnamesi'] as const, queryFn: () => cagri.get('/satin-alma-siparis-emri-sartnamesi', SURE) });
+  const [secili, seciliYaz] = useState(true);
+  const sartname = durum.data?.dosya ?? null;
+  useEffect(() => { bildir(sartname === null ? undefined : secili); }, [sartname, secili, bildir]);
+  useEffect(() => () => { bildir(undefined); }, [bildir]);
+  return durum.data ? <SartnameSecimi sartname={sartname} secili={secili} sec={seciliYaz} /> : null;
 }
