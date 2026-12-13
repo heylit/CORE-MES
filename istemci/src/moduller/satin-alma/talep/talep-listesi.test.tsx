@@ -16,15 +16,23 @@ vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>()
 
 // 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır. 4417: gerçek merkez açılınca talep adresini
 // bölümsüz yazar (bagla.ts hedefAdres); merkezYazar verilince sahte merkez de aynısını yapar.
-const merkez = vi.hoisted(() => ({ yazar: null as string | null }));
+// 4443: sahte merkez, sayfanın adresten okuyup verdiği açılışı bağlandığı sayfayla yazar; açılışın gerçek merkezde talebin adımını
+// açtığını bagla.test (merkezAc, bolum) ölçer.
+const merkez = vi.hoisted(() => ({ yazar: null as string | null, bagli: null as { kok: HTMLElement; sayfa: string } | null }));
 vi.mock('../merkez/bagla.ts', async (asil) => ({
   ...(await asil<typeof Bagla>()),
   merkeziBagla: (kok: HTMLElement, secenek: Bagla.BaglamaSecenegi) => {
     kok.innerHTML = '<p>Satın alma merkezi</p>';
+    merkez.bagli = { kok, sayfa: secenek.sayfa };
     if (merkez.yazar !== null) secenek.git(`/satin-alma/talepler?talep=${merkez.yazar}`, true);
-    return () => undefined;
+    return () => { merkez.bagli = null; };
   },
-  merkezAdresi: () => undefined,
+  merkezAdresi: (acilis: Bagla.MerkezAcilisi | null) => {
+    if (!merkez.bagli || !acilis) return;
+    const p = document.createElement('p');
+    p.textContent = `Merkezde açılan (${merkez.bagli.sayfa}): ${acilis.talep} · ${acilis.bolum ?? 'bölümsüz'}`;
+    merkez.bagli.kok.append(p);
+  },
 }));
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -77,7 +85,7 @@ const talebiAc = async (no: string) => {
 };
 const bolum = (ad: RegExp) => fireEvent.click(screen.getByRole('tab', { name: ad }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; merkez.yazar = null; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; merkez.yazar = null; merkez.bagli = null; });
 
 describe('4414 Talepler tek sayfa: liste', () => {
   it('T3b: liste isteği herkesin talebini ister (kapsam=hepsi); "Benim" çipi yalnız kişinin talebini gösterir', async () => {
@@ -381,7 +389,7 @@ describe('4417 iş tuşları', () => {
     fireEvent.click(within(tablo.getByText('ST-2026-003').closest('tr')!).getByRole('button', { name: /Siparişe çevir/ }));
     await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/siparisler?talep=${liste[2]!.id}&bolum=order`));
     expect(screen.getByRole('heading', { name: 'Siparişler sayfası' })).toBeTruthy();
-    expect(await screen.findByText('Satın alma merkezi')).toBeTruthy();
+    expect(await screen.findByText(`Merkezde açılan (orders): ${liste[2]!.id} · order`)).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'ST-2026-003 adımları' })).toBeNull();
     cleanup();
     sarKonumlu(YAZAN);
@@ -390,7 +398,7 @@ describe('4417 iş tuşları', () => {
     fireEvent.click(within(tablo2.getByText('ST-2026-001').closest('tr')!).getByRole('button', { name: /Teklif al/ }));
     await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/teklifler?talep=${liste[0]!.id}&bolum=quotes`));
     expect(screen.getByRole('heading', { name: 'Teklifler sayfası' })).toBeTruthy();
-    expect(await screen.findByText('Satın alma merkezi')).toBeTruthy();
+    expect(await screen.findByText(`Merkezde açılan (rfqs): ${liste[0]!.id} · quotes`)).toBeTruthy();
   });
 
   it('T6: bölümlü adresle açılan merkez adresini bölümsüz yazsa da açık kalır, talebin sayfasına düşmez', async () => {
