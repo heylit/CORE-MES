@@ -181,7 +181,7 @@ export function Siparisler() {
     { anahtar: 'konu', baslik: 'Konu', kes: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
     { anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.termin, hucre: (s) => (s.termin ? fmtDate(s.termin) : '–') },
     {
-      anahtar: 'gecikme', baslik: 'Termin', kirilmaz: true, sirala: true, csv: gecikmeMetni,
+      anahtar: 'gecikme', baslik: 'Termin', kirilmaz: true, sirala: true, kartta: true, csv: gecikmeMetni,
       hucre: (s) => (s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && !s.onaylandi && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : '–'),
     },
     {
