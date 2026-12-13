@@ -28,7 +28,7 @@ function ac(adres: string, islemler: string[]) {
     const yol = String(a).replace('/api', '');
     if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Alıcı', islemler } });
     if (yol.startsWith('/satin-alma-acilis')) return json(ACILIS);
-    // Testler yalnız sekmeyi ve adresi denetler; öteki uçlar (analiz, termin, kg fiyatı) yanlış biçimde veri alıp çökmesin, hata durumunu çizsin.
+    // Testler yalnız sekmeyi ve adresi denetler; öteki uçlar (analiz, kg fiyatı) yanlış biçimde veri alıp çökmesin, hata durumunu çizsin.
     return json({ hata: 'yok' }, 404);
   }));
   // Uygulamada sayfa, kabuk oturumu yükledikten sonra açılır. Oturum ağdan gelirken önce fiyatsız sekme (merkez) çizilirse merkez
@@ -51,10 +51,18 @@ const secili = () => screen.getAllByRole('tab').find((t) => t.getAttribute('aria
 const FIYAT = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.fiyat-oku'];
 
 describe('3906 b: menüden kalkan sayfalar sekme olur, eski adres yeni sekmeye gider', () => {
-  it('Termin takibi eski adresi Siparişler sayfasının Termin takibi sekmesini açar', async () => {
-    ac('/satin-alma/tedarik-terminleri', FIYAT);
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/siparisler?bolum=termin'));
-    await waitFor(() => expect(secili()).toContain('Termin takibi'));
+  // 4435: Siparişler tek liste; Termin takibi ve Teslim performansı sekmeleri yok. Eski adresler listeyi açar.
+  it.each([
+    ['/satin-alma/tedarik-terminleri'],
+    ['/satin-alma/siparisler?bolum=termin'],
+    ['/satin-alma/siparisler?bolum=performans'],
+  ])('%s sekmesiz Siparişler listesini açar', async (adres) => {
+    ac(adres, FIYAT);
+    await waitFor(() => expect(document.querySelector('.sa-kok')).not.toBeNull());
+    expect(screen.getByTestId('adres').textContent).toMatch(/^\/satin-alma\/siparisler/);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.queryByText('Termin takibi')).toBeNull();
+    expect(screen.queryByText('Teslim performansı')).toBeNull();
   });
 
   it('Analiz eski adresi alt sekmesini korur', async () => {

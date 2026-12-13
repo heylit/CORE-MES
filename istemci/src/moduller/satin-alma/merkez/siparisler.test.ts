@@ -9,8 +9,11 @@ import { siparisListesi } from './calc.ts';
 import { render } from './views.ts';
 import { setRole } from './roles.ts';
 import { ekranCiz, ekranKaldir, talepSatiri, testOturumuYaz } from './test-ekrani.ts';
-import { addDays, setFiyatKilidi, todayStr } from './util.ts';
+import { addDays, fmtDate, setFiyatKilidi, todayStr } from './util.ts';
 import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
+import { csvIndir } from '../../../ortak/veri/csv.ts';
+
+vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 const BUGUN = todayStr();
 // 4418: durum sekme değil, araç satırında sayılı seçim.
@@ -83,7 +86,7 @@ describe('Siparişler (2430)', () => {
     expect(k.querySelector('.sa-ekran-sayilar, [role="tablist"][aria-label="Sipariş durumu"]')).toBeNull();
     expect(k.textContent).toContain('3 gün gecikti');
     expect(k.textContent).toContain('30 / 40 adet');
-    expect(k.textContent).toContain('10 kalan');
+    expect(talepSatiri(k, 't1:q1')!.querySelector('td[data-baslik="Kalan"]')?.textContent).toBe('10 adet');
     // Karar 2464: para birimi her yerde ₺.
     expect(k.textContent).toContain('4.000 ₺');
     expect(k.textContent).not.toMatch(/\d TL/);
@@ -110,7 +113,7 @@ describe('Siparişler (2430)', () => {
     bump();
     const g = ekranCiz();
     expect(talepSatiri(g, 't1:q1')!.textContent).toContain('45 / 40 adet');
-    expect(talepSatiri(g, 't1:q1')!.textContent).toContain('0 kalan');
+    expect(talepSatiri(g, 't1:q1')!.querySelector('td[data-baslik="Kalan"]')?.textContent).toBe('0 adet');
   });
 
   it('fiyat görmeyende (teklif fiyatı gelmez) tek teklifli siparişin kalemi sipariş satırından sayılır; "0 kalem" yazılmaz', () => {
@@ -210,7 +213,73 @@ function onayliKur(): void {
   S.requests['t7'] = t('t7', 'ST-DEN-007', 'eval', 'rejected', [kalem('k7', 'Deneme pul', 10)], q6);
   bump();
 }
+const hucre = (tr: HTMLElement, baslik: string) => tr.querySelector(`td[data-baslik="${baslik}"]`)?.textContent;
 const satirlar = (k: HTMLElement) => [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
+
+describe('4435: her bilgi kendi sütununda', () => {
+  it('sütun sırası sabit; her hücrede tek bilgi (durum, gecikme, tarih, talep, gelen ve kalan ayrı)', () => {
+    kur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    const t1 = talepSatiri(k, 't1:q1')!;
+    expect([...t1.querySelectorAll('td[data-sutun]')].map((td) => td.getAttribute('data-baslik'))).toEqual([
+      'Sipariş no', 'Durum', 'Tedarikçi', 'Talep', 'Konu', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no',
+    ]);
+    expect([hucre(t1, 'Sipariş no'), hucre(t1, 'Durum'), hucre(t1, 'Talep'), hucre(t1, 'Konu')]).toEqual(['SP-DEN-001', 'Kısmi geldi', 'ST-DEN-001', 'Deneme rulman']);
+    expect([hucre(t1, 'Beklenen teslim'), hucre(t1, 'Sipariş tarihi')]).toEqual([fmtDate(gun(-3)), fmtDate(gun(-13))]);
+    expect([hucre(t1, 'Termin'), hucre(t1, 'Gelen / sipariş'), hucre(t1, 'Kalan')]).toEqual(['3 gün gecikti', '30 / 40 adet', '10 adet']);
+    // Bu hafta gelecek sipariş Termin sütununda; durum rozeti yalnız teslim durumunu söyler.
+    const t2 = talepSatiri(k, 't2:qa')!;
+    expect([hucre(t2, 'Durum'), hucre(t2, 'Termin')]).toEqual(['Bekleniyor', 'Bu hafta']);
+    for (const td of k.querySelectorAll('td[data-baslik="Durum"]')) expect(td.querySelectorAll('.tc-rozet')).toHaveLength(1);
+  });
+
+  it('Onaylandı satırında yazana numara yerine "Siparişi ver"', () => {
+    onayliKur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    testOturumuYaz({ id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'satin-alma.yaz'] } as never);
+    render();
+    const k = ekranCiz();
+    fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
+    const no = talepSatiri(k, 't5:q5')!.querySelector<HTMLElement>('td[data-baslik="Sipariş no"]')!;
+    expect(within(no).getByRole('button', { name: /Siparişi ver/ })).toBeTruthy();
+  });
+});
+
+describe('4435: CSV ve Onaylandı satırının termini', () => {
+  it('CSV: Durum sütunu dört durumun adını, Termin yalnız gecikmeyi taşır', () => {
+    onayliKur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    fireEvent.change(durumSecimi(k), { target: { value: 'hepsi' } });
+    vi.mocked(csvIndir).mockClear();
+    fireEvent.click(within(k).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, veri] = vi.mocked(csvIndir).mock.lastCall!;
+    const i = (b: string) => basliklar.indexOf(b);
+    const satir = (talep: string, no: string) => veri.find((x) => x[i('Talep')] === talep && x[i('Sipariş no')] === no)!;
+    const ozet = (x: readonly unknown[]) => [x[i('Durum')], x[i('Termin')]];
+    expect(ozet(satir('ST-DEN-005', ''))).toEqual(['Onaylandı', '']);
+    expect(ozet(satir('ST-DEN-001', 'SP-DEN-001'))).toEqual(['Kısmi geldi', '3 gün gecikti']);
+    expect(ozet(satir('ST-DEN-002', 'SP-DEN-002'))).toEqual(['Bekleniyor', 'Bu hafta']);
+    expect(ozet(satir('ST-DEN-002', 'SP-DEN-003'))).toEqual(['Geldi', '']);
+  });
+
+  it('Onaylandı kararın beklenen teslimi bu hafta olsa da satırda termin yok: Termin "–", Bu hafta sayısına girmez', () => {
+    onayliKur();
+    const t5 = S.requests['t5']!;
+    S.requests['t5'] = { ...t5, award: { ...t5.award!, expectedDate: gun(2) } };
+    bump();
+    expect(siparisListesi(BUGUN).find((s) => s.talepId === 't5')).toMatchObject({ onaylandi: true, termin: '', buHafta: false });
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
+    expect(hucre(talepSatiri(k, 't5:q5')!, 'Termin')).toBe('–');
+    expect(secenekler(k)).toContain('Bu hafta gelecek (1)');
+  });
+});
 
 describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
   it('yalnız son onayı onay olan ve onayda duran karar satır olur; sipariş no boş, gecikme ve bu hafta yok, tutar kararın bu tedarikçiye düşen payı', () => {
@@ -231,8 +300,10 @@ describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
     fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
     expect(satirlar(k)).toEqual(['t5:q5']);
     const t5 = talepSatiri(k, 't5:q5')!;
-    expect(t5.textContent).toContain('Onaylandı');
-    expect(t5.textContent).toContain('Sipariş bekliyor');
+    expect(hucre(t5, 'Durum')).toBe('Onaylandı');
+    // Numara yok; yazamayan "Siparişi ver" düğmesini görmez, hücrede tire kalır.
+    expect(hucre(t5, 'Sipariş no')).toBe('–');
+    expect(hucre(t5, 'Termin')).toBe('–');
     expect(t5.textContent).not.toMatch(/gecikti|Bekleniyor|undefined|NaN/);
   });
 

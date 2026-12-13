@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4324: teslim performansı (OTD, In-Full, OTIF) ekranları üç genişlikte. Örnek veride teslim takvimi ve sevk yoktur; yalnız iki okuma ucu
+// 4324: teslim performansı (OTD, In-Full, OTIF) ekranları üç genişlikte. Örnek veride teslim takvimi ve sevk yoktur; yalnız okuma ucu
 // (GET) sabit cevapla beslenir. Dönem adreste sabit aralıktır (saat okunmaz). Veriler ORN-.
 const cevap = (govde: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(govde) });
 const oran = (evet: number, payda: number) => ({ evet, payda, oran: payda === 0 ? null : evet / payda });
@@ -22,10 +22,6 @@ const ARALIK = 'donem=aralik&baslangic=2026-11-01&bitis=2026-11-30';
 async function besle(page: Page): Promise<string[]> {
   const istekler: string[] = [];
   await page.route('**/api/siparisler/teslim-performansi**', async (r) => { istekler.push(new URL(r.request().url()).search); await r.fulfill(cevap(govde((i) => 900 + i))); });
-  await page.route('**/api/satin-alma/teslim-performansi**', async (r) => {
-    istekler.push(new URL(r.request().url()).search);
-    await r.fulfill(cevap(govde((i) => `00000000-0000-4000-8000-00000000000${String(i)}`)));
-  });
   return istekler;
 }
 
@@ -47,14 +43,6 @@ test.describe('4324 teslim performansı', () => {
     await denetle(page);
     expect(istekler).toContain('?baslangic=2026-11-01&bitis=2026-11-30');
     await expect(page.getByRole('heading', { name: 'Teslim performansı' })).toBeVisible();
-  });
-
-  test('Satın Alma > Siparişler > Teslim performansı sekmesi: aynı parça, Tedarikçi sütunu, taşma yok', async ({ page, ac }) => {
-    const istekler = await besle(page);
-    await ac(`/satin-alma/siparisler?bolum=performans&${ARALIK}`);
-    await denetle(page);
-    expect(istekler).toContain('?baslangic=2026-11-01&bitis=2026-11-30');
-    await expect(page.getByRole('tab', { name: /Teslim performansı/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('D4 kök neden: yazabilen Seçilmedi düğmesiyle pencereyi açar; Pareto kartı seçilmeyeni sayar', async ({ page, ac }) => {
