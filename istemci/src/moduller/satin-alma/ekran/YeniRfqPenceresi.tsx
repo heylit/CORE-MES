@@ -1,0 +1,75 @@
+import { FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/index.ts';
+import { useForm } from '../../../ortak/veri/form.ts';
+import { pasifEki } from '../merkez/calc.ts';
+import { S } from '../merkez/store.ts';
+import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
+import { go, rfqSuggestions, teklifIstendiKaydet } from '../merkez/ui.ts';
+import { addDays, todayStr } from '../merkez/util.ts';
+import './yeni-rfq.css';
+
+// 4418 D8 (kullanıcı 19:54Z): Teklifler'de "Yeni RFQ" ayrı sayfa değil, pencere. Teklif istenmemiş taslak talep seçilir, tedarikçiler
+// ve son cevap tarihi girilir; kayıt Teklif al adımının "istendi olarak kaydet" işiyle aynıdır. E-posta taslağı ve form talebin sayfasında kalır.
+interface Degerler { talep: string; sonTarih: string; tedarikciler: string[] }
+
+export const rfqAdaylari = (): PurchaseRequest[] =>
+  Object.values(S.requests).filter((r) => r.status === 'draft' && (r.items ?? []).length > 0 && (r.rfqs ?? []).length === 0)
+    .sort((a, b) => b.no.localeCompare(a.no, 'tr'));
+
+const firmaEtiketi = (s: Supplier) => `${s.name}${pasifEki(s)}${s.status === 'suspended' ? ' (askıda)' : ''}`;
+
+export function YeniRfqPenceresi({ acik, kapat }: { acik: boolean; kapat: () => void }) {
+  const form = useForm<Degerler, string>({
+    ilk: { talep: '', sonTarih: addDays(todayStr(), 3), tedarikciler: [] },
+    dogrula: (d): Record<string, string> => ({
+      ...(d.talep ? {} : { talep: 'Talep seçin.' }),
+      ...(d.sonTarih === '' ? { sonTarih: 'Son cevap tarihini girin.' } : d.sonTarih < todayStr() ? { sonTarih: 'Son cevap tarihi bugünden önce olamaz.' } : {}),
+      ...(d.tedarikciler.length ? {} : { tedarikciler: 'En az bir tedarikçi seçin.' }),
+    }),
+    kaydet: (d) => {
+      const r = S.requests[d.talep];
+      if (!r) return Promise.reject(new Error('Talep bulunamadı.'));
+      teklifIstendiKaydet(r, d.tedarikciler, d.sonTarih);
+      return Promise.resolve(d.talep);
+    },
+    // Kaydedilen talebin teklif toplama sayfası açılır (Teklifler'den talebe girişle aynı).
+    basarili: (talep) => { kapat(); go('request', talep, 'quotes'); },
+    hataIletisi: 'Teklif istekleri kaydedilemedi.',
+  });
+  const adaylar = rfqAdaylari();
+  const r = form.degerler.talep ? S.requests[form.degerler.talep] : undefined;
+  const oneri = r ? rfqSuggestions(r).map((o) => o.id) : [];
+  const digerleri = Object.values(S.suppliers).filter((s) => !oneri.includes(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const secili = new Set(form.degerler.tedarikciler);
+  const isaretle = (id: string, acikMi: boolean) => {
+    form.degistir({ tedarikciler: acikMi ? [...form.degerler.tedarikciler, id] : form.degerler.tedarikciler.filter((x) => x !== id) });
+  };
+  const kutu = (s: Supplier) => (
+    <IsaretKutusu key={s.id} etiket={firmaEtiketi(s)} checked={secili.has(s.id)} onChange={(e) => { isaretle(s.id, e.target.checked); }} />
+  );
+  const hata = form.hata('tedarikciler');
+  return (
+    <FormPenceresi acik={acik} kapat={kapat} baslik="Yeni RFQ" form={form} kaydetMetni="Teklif istendi olarak kaydet">
+      <FormIzgara>
+        <FormHucre genislik="yarim">
+          <Secim etiket="Talep" required bosSecenek="Talep seçin" {...form.alan('talep')}
+            ipucu={adaylar.length ? 'Teklif istenmemiş taslak talepler.' : 'Teklif istenecek taslak talep yok; talebi Talepler sayfasında açın.'}
+            onChange={(e) => { form.degistir({ talep: e.target.value, tedarikciler: [] }); }}
+            secenekler={adaylar.map((a) => ({ deger: a.id, baslik: `${a.no} · ${a.title} (${String((a.items ?? []).length)} kalem)` }))} />
+        </FormHucre>
+        <FormHucre genislik="kisa">
+          <Girdi etiket="Son cevap tarihi" type="date" required min={todayStr()} {...form.alan('sonTarih')} />
+        </FormHucre>
+      </FormIzgara>
+      <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır.' : 'Önce talebi seçin.'}>
+        {r && (
+          <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
+            {oneri.length > 0 && <><h4 className="sa-yrfq-ara">Önerilen</h4><div className="sa-yrfq-liste">{oneri.map((id) => S.suppliers[id]).filter((s): s is Supplier => s !== undefined).map(kutu)}</div></>}
+            {digerleri.length > 0 && <><h4 className="sa-yrfq-ara">{oneri.length ? 'Diğer tedarikçiler' : 'Tedarikçiler'}</h4><div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
+            {Object.keys(S.suppliers).length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
+          </div>
+        )}
+        {hata && <p id="sa-yrfq-hata" className="sa-yrfq-hata" role="alert">{hata}</p>}
+      </FormBolumu>
+    </FormPenceresi>
+  );
+}

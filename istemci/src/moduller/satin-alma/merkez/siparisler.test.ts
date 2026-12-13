@@ -1,4 +1,4 @@
-import { fireEvent, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SiparisLogoOzetiCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { PurchaseRequest, Quote, Supplier } from './tipler.ts';
@@ -278,5 +278,34 @@ describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
     const g = ekranCiz();
     expect(g.querySelector('th[data-anahtar="pdf"], td[data-baslik="PDF"]')).toBeNull();
     expect(within(g).queryByRole('button', { name: /sipariş emri PDF/ })).toBeNull();
+  });
+});
+
+describe('4418 D8: Yeni sipariş penceresi', () => {
+  it('yazana başlıkta Yeni sipariş; pencere yalnız onaylı ve siparişi verilmemiş kararları listeler, seçilen kararın Sipariş adımını açar; okuyana düğme yok', async () => {
+    onayliKur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    testOturumuYaz({ id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'satin-alma.yaz'] } as never);
+    render();
+    const k = ekranCiz();
+    fireEvent.click(within(k).getByRole('button', { name: 'Yeni sipariş' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni sipariş' });
+    const karar = within(pencere).getByRole('combobox', { name: /Onaylanmış karar/ }) as HTMLSelectElement;
+    expect([...karar.options].map((o) => o.value)).toEqual(['', 't5:q5']);
+    expect(karar.options[1]!.text).toContain('Deneme f2');
+    // Seçmeden gönderilmez; alan hatası çıkar, sayfa değişmez.
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sipariş adımına geç' }));
+    await vi.waitFor(() => { expect(within(pencere).getByText('Onaylanmış kararı seçin.')).toBeTruthy(); });
+    expect(V.page).toBe('orders');
+    const kayit = S.requests['t5'];
+    fireEvent.change(karar, { target: { value: 't5:q5' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sipariş adımına geç' }));
+    await vi.waitFor(() => { expect([V.page, V.id, V.tab]).toEqual(['request', 't5', 'order']); });
+    expect(S.requests['t5']).toBe(kayit);
+    ekranKaldir();
+    V.page = 'orders'; V.id = null;
+    testOturumuYaz({ id: 8, ad: 'Deneme Okuyan', islemler: ['satin-alma.oku'] } as never);
+    const g = ekranCiz();
+    expect(within(g).queryByRole('button', { name: 'Yeni sipariş' })).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
+import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { S } from '../merkez/store.ts';
 import { formFirmalari, teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { tekliflerSecimi, teklifListesi, type FirmaSatiri, type TeklifSatiri } from '../merkez/teklif-listesi.ts';
@@ -9,6 +10,7 @@ import { go } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, norm, todayStr } from '../merkez/util.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { useSaIzgara } from './izgara.tsx';
+import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 
 // Teklifler (4418): teklif toplama (RFQ) listesi, talep başına tek satır. Listede fiyat yoktur;
 // satıra basınca talebin teklif adımı (karar aşamasında karşılaştırma) açılır, geri tuşu buraya döner. Veri merkezin açılış verisidir.
@@ -50,6 +52,8 @@ export function Teklifler() {
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [belge, belgeYaz] = useState<{ talepId: string; firmaId: string } | null>(null);
   const logo = useKurumLogosu(belge !== null);
+  const yazar = useYetki().var('satin-alma.yaz');
+  const [yeniRfq, yeniRfqYaz] = useState(false);
   const bugun = todayStr();
   const kilit = fiyatKilitli();
   const hepsi = teklifListesi(Object.values(S.requests), bugun, !kilit, (id) => S.suppliers[id]?.name);
@@ -118,7 +122,9 @@ export function Teklifler() {
   const gorunen = izgara.suz(liste);
   return (
     <div className="sa-ekran sa-ekran-teklifler">
-      <SayfaBasligi baslik="Teklifler" simge="tag" alt="Talep başına teklif toplama (RFQ)." />
+      <SayfaBasligi baslik="Teklifler" simge="tag" alt="Talep başına teklif toplama (RFQ)."
+        {...(yazar ? { birincil: { etiket: 'Yeni RFQ', simge: 'plus', yap: () => { yeniRfqYaz(true); } } } : {})} />
+      {yazar && <YeniRfqPenceresi acik={yeniRfq} kapat={() => { yeniRfqYaz(false); }} />}
       {kilit && <KilitliSutunNotu ne="Fiyatı alınan kalem sayıları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo kip="kayit" serit={(s) => DURUM_TONU[s.durum] ?? 'bilgi'} izgara={izgara.izgara} etiket="Teklifler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.talepId}
         satirSec={(s) => { go('request', s.talepId, s.durum === 'eval' || s.durum === 'approval' ? 'compare' : 'quotes'); }}
