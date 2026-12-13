@@ -9,6 +9,7 @@ import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
+import { talepOnayiGovdesi, talepOnayiHali } from "./talep-onayi.ts";
 import { approvalState, awardOrders, awardTotals, budgetUse, evaluate, kurKilitli, lateBy, orderDue, panoSayilari, payText, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
 import { addDays, dayDiff, esc, fmtDate, fmtTs, money, nf0, numIn, parseNum, pct, todayStr } from "./util.ts";
 import { empty, faizUyarisi, headerFacts, prioDot, reqChip, tabItems, tabLog, verdictReasons } from "./views.ts";
@@ -179,7 +180,9 @@ export function viewRequestRequester(r: PurchaseRequest): string {
 function pendingApprovals(): PurchaseRequest[] {
   // Önce acil, sonra ihtiyaç tarihi (tarihsiz sonda).
   const acil = (r: PurchaseRequest) => (r.priority === "urgent" ? 0 : 1);
-  return Object.values(S.requests).filter(r => (r.status === "approval" && (approvalState(r).state === "pending" || !!r.siparisOnerisi)) || r.siparisOnerisi?.tur === "siparis-degistir")
+  // 4416 a: onay bekleyen talep (son kayıt gönder) de listededir; reddedilmiş talep sahibindedir.
+  return Object.values(S.requests).filter(r => (r.status === "approval" && (approvalState(r).state === "pending" || !!r.siparisOnerisi)) || r.siparisOnerisi?.tur === "siparis-degistir"
+    || talepOnayiHali(r) === "bekliyor")
     .sort((a, b) => acil(a) - acil(b) || (a.needDate || "9999").localeCompare(b.needDate || "9999"));
 }
 export const pendingApprovalCount = (): number => pendingApprovals().length;
@@ -226,6 +229,7 @@ export function viewApprovals(): string {
   const buAy = benimkiler.filter(x => x.a.at >= ayBasi);
   const ozet = (simgeAd: Parameters<typeof simge>[0], k: string, v: string, d: string) => `<section class="panel"><div class="panel-b sa-oy-ozet"><span class="xs muted">${simge(simgeAd)} ${k}</span><b class="num">${v}</b><span class="xs muted">${d}</span></div></section>`;
   const karar = (r: PurchaseRequest, tt: ReturnType<typeof awardTotals>) => {
+    if (r.status === "reqApproval") return `Talep onayı<span class="sub">${(r.items || []).length} kalem, teklif istenmedi</span>`;
     if (!tt) return "–";
     if (r.award?.mode === "split") { const o = awardOrders(r); return `${o.length} tedarikçiye bölündü<span class="sub">${esc(o.map(x => supName(x.q)).join(", "))}</span>`; }
     const i = tt.ev.ranking.findIndex(x => x.q.id === r.award?.quoteId);
@@ -257,6 +261,8 @@ export function viewApproval(r: PurchaseRequest): string {
   const head = `<div class="rhead sa-onay-kimlik"><div class="ttl"><div class="row" data-sa-y="19"><span class="sa-kimlik-no">${esc(r.no)}</span><h1>${esc(r.title)}</h1>${reqChip(r)}</div>
     <p class="rmeta">${gelis ? `<span>Talep tarihi ${fmtDate(gelis)}</span>` : ""}<span>İstenen termin ${fmtDate(r.needDate)}</span><span>${esc(kalemOzeti(r))}</span>${r.department ? `<span>${esc(r.department)}</span>` : ""}${r.requester ? `<span>Talep eden ${esc(r.requester)}</span>` : ""}${headerFacts(r).map(f => `<span class="fact">${f}</span>`).join("")}</p></div>
     <div class="ract">${COMMITTED.includes(r.status) && r.award ? '<button class="btn" data-act="order-change">Siparişi değiştir</button>' : ""}<button class="btn" data-act="approval-form">Onay formu</button></div></div>`;
+  // 4416 a: talebin kendi onayı karar onayından ayrı ekrandır (karar yok, teklif istenmemiş).
+  if (r.status === "reqApproval") return back + head + talepOnayiGovdesi(r, S.me?.id);
   if (!r.award || !tt) return back + head + `<div class="panel">${empty("Bu talepte henüz karar yok", "Satın alma karar verip onaya gönderdiğinde burada görünür.")}</div>`;
   const ev = tt.ev, top = ev.ranking[0];
   const req = requiredApprover(tt.totalTRY);

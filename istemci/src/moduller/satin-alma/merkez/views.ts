@@ -4,6 +4,7 @@ import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { S, V, memo, nameOf, settings, type Page } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
+import { sonTalepOnayi, talepOnayiHali } from "./talep-onayi.ts";
 import { kararAyrintisiHTML, kilitMetni, kurFarkiHTML, onaylayanOzeti } from "./karar-ayrintisi.ts";
 import {
   awardTotals, budgetUse, evaluate, lateBy, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
@@ -349,6 +350,7 @@ export const KARAR_SONRASI = ["approval", "order", "delivery"];
 export function adimSirasi(r: PurchaseRequest): number {
   switch (r.status) {
     case "cancelled": return -1;
+    case "reqApproval": return 0;
     case "draft": return (r.items || []).length ? 1 : 0;
     case "rfq": return 2;
     case "eval": return 3;
@@ -366,6 +368,8 @@ export function ilerlemeNoktalari(r: PurchaseRequest): string {
 }
 /** İşin kimde beklediği; biten ya da iptal talepte null. */
 function kimde(r: PurchaseRequest): string | null {
+  const hal = talepOnayiHali(r);
+  if (hal) return hal === "reddedildi" ? "Talep sahibi" : "Onaylayan (talep onayı)";
   const i = adimSirasi(r);
   if (i < 0 || i > SON_ADIM) return null;
   if (i === 4) { const tt = awardTotals(r); const req = tt ? requiredApprover(tt.totalTRY) : null; return req?.role || "Onaylayan"; }
@@ -477,6 +481,10 @@ export function nextStep(r: PurchaseRequest): { cls: string; t: string; s: strin
       ? { cls: "warn", t: "İptali geri almadan önce gruptaki alımı denetleyin", s: [r.cancelReason, `Uyarı: ${risk}`].filter(Boolean).join(" "), b: [["req-uncancel", "İptali geri al", 0]] }
       : { cls: "done", t: "Talep iptal edildi", s: r.cancelReason || "Kayıt ve teklifler hafızada kalır.", b: [["req-uncancel", "İptali geri al", 1]] };
   }
+  // 4416 a: talep onayı bitmeden satın alma teklif istemez; düğme yok.
+  const hal = talepOnayiHali(r);
+  if (hal === "reddedildi") return { cls: "bad", t: "Talep onayında reddedildi", s: `Ret notu: ${sonTalepOnayi(r)?.notlar ?? ""}. Talep sahibi düzeltip yeniden gönderir.`, b: [] };
+  if (hal === "bekliyor") return { cls: "warn", t: "Talep onayı bekleniyor", s: "Onaylanınca teklif istenebilir; o zamana kadar teklif istenmez.", b: [] };
   if (!items) return { cls: "warn", t: "Kalemleri ekleyin", s: "Ne alınacağını miktar ve birimiyle girin.", b: [["edit-request", "Kalem ekle", 1]] };
   if (r.status === "received") return a && !a.lessons ? { cls: "done", t: "Alım tamamlandı", s: "Bir sonraki alıma not bırakın: neler iyi gitti, neye dikkat edilmeli?", b: [["tab", "Not ekle", 0, "decision"]] } : { cls: "done", t: "Alım tamamlandı", s: a && a.deliveredDate ? `Teslim ${fmtDate(a.deliveredDate)}${a.quality ? ", kalite: " + QUALITY[a.quality as Quality] : ""}` : "", b: [] };
   if (r.status === "ordered") {
