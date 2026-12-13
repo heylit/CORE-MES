@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talepSatiri, sekme } from './test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const QA = '00000000-0000-4000-8000-0000000000a1';
@@ -33,8 +33,8 @@ async function ac(onaylayabilir: boolean): Promise<{ kok: HTMLElement; kapat: ()
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, onaylayabilir });
-  await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-  talepSatiri(kok, t.id)!.click();
+  await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+  talebiAc(t.id);
   await vi.waitFor(() => expect(sekme(kok, 'approval')).not.toBeNull());
   sekme(kok, 'approval')!.click();
   await vi.waitFor(() => expect(kok.querySelector('[data-act="approval-form"]')).not.toBeNull());
@@ -134,30 +134,5 @@ describe('3431 a: onay yetkili satın almacının karar sekmesinde (views.ts) e-
   });
 });
 
-describe('TMI Ç3: Talepler süzgecinde onaylanıp siparişi beklenen talep "Onayda" sayılmaz', () => {
-  // Sekme sayısı sıfırken çizilmez.
-  const sayi = (kok: HTMLElement, v: string) => { const s = sekme(kok, v); return s ? (s.querySelector('.tc-gizli-etiket')?.textContent?.match(/\d+/)?.[0] ?? '0') : undefined; };
-  async function liste(onaylar: Talep['onaylar']): Promise<{ kok: HTMLElement; kapat: () => void }> {
-    const veri: AcilisCevabi = { ...acilis, talepler: [{ ...t, onaylar }] };
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(veri), { status: 200, headers: { 'content-type': 'application/json' } })));
-    const kok = document.createElement('div');
-    document.body.append(kok);
-    const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
-    return { kok, kapat };
-  }
-  it('onay bekleyen Onayda sayılır', async () => {
-    const { kok, kapat } = await liste([]);
-    expect(sayi(kok, 'approval')).toBe('1');
-    kapat();
-  });
-  it('onaylanmış talep Onayda sayılmaz, Açık\'ta kalır; Onayda süzgeci boş listeler', async () => {
-    const { kok, kapat } = await liste([{ id: '00000000-0000-4000-8000-0000000000d1', zaman: '2026-10-06T10:00:00.000Z', kisiId: 9, kisiAdi: 'Deneme Müdür', sonuc: 'onay', dortGozsuz: false, notlar: '' }]);
-    // Açılış verisi bir kez yüklenir; ikinci bağlamada yenileme gelene kadar beklenir.
-    await vi.waitFor(() => expect(sayi(kok, 'approval')).toBe('0'));
-    expect(sayi(kok, 'open')).toBe('1');
-    sekme(kok, 'approval')!.click();
-    await vi.waitFor(() => expect(talepSatiri(kok, t.id)).toBeNull());
-    kapat();
-  });
-});
+// 4417: merkezin Talepler süzgeci (TMI Ç3 "Onayda" sayısı) kalktı; onaylı kararlı talep Talepler tek tablosunda "Siparişe çevir" tuşuyla
+// ayrılır (talep/eylem-adresi.test T2, sunucuda talep-sureci.test "4417 kararOnayli").

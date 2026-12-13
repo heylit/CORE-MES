@@ -2,10 +2,12 @@
 // Siparişler ve Geçmiş (hepsi ortak Tablo). Firma, fiyat, tutar ve onay notu sunucudan yalnız satın almaya gelir (öteki okuyucuda alan null).
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
+import { talepEylemi } from './eylem-adresi.ts';
 import { kalemNerede, miktarMetni } from './nerede.ts';
 import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, cagri, gunYaz } from './ortak.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
@@ -149,10 +151,15 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
     { anahtar: 'siparisler', baslik: 'Siparişler', simge: 'cart', ...(siparisNolari.length ? { sayi: siparisNolari.length } : {}) },
     { anahtar: 'gecmis', baslik: 'Geçmiş', simge: 'clock', ...(s ? { sayi: s.gecmis.length } : {}) },
   ];
-  const eylemler = t.benim ? [
-    ...(t.duzenlenebilir ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
-    ...(t.guncellenebilir ? [{ etiket: 'Güncelleme talebi aç', simge: 'layers' as const, yap: () => duzenle(t, 'guncelle') }] : []),
-  ] : [];
+  const islemler = useOturum().data?.islemler ?? [];
+  const git = useNavigate();
+  const is = talepEylemi(t, islemler);
+  // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada.
+  const eylemler = [
+    ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => void git(is.adres) }] : []),
+    ...(t.benim && t.duzenlenebilir ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
+    ...(t.benim && t.guncellenebilir ? [{ etiket: 'Güncelleme talebi aç', simge: 'layers' as const, yap: () => duzenle(t, 'guncelle') }] : []),
+  ];
   return (
     <div className="sa-ts">
       <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: 'Taleplere dön', yap: geri }}

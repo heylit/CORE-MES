@@ -4,7 +4,7 @@ import type { SiparisIrsaliyeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SiparisLogoOzetiCevabi } from '#paylasilan/sozlesme/logo.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talepSatiri, sekme } from './test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 import { takibiUnut } from './takip.ts';
 
 const K1 = '00000000-0000-4000-8000-000000000011';
@@ -60,10 +60,8 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(sekme(kok, 'ordered')).not.toBeNull());
-    sekme(kok, 'ordered')!.click();
-    await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
-    talepSatiri(kok, TALEP.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+    talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
     await vi.waitFor(() => expect(kok.querySelectorAll('[data-sa-takip]')).toHaveLength(2));
@@ -130,10 +128,8 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(sekme(kok, 'ordered')).not.toBeNull());
-    sekme(kok, 'ordered')!.click();
-    await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
-    talepSatiri(kok, TALEP.id)!.click();
+    await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+    talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
     await vi.waitFor(() => expect(kok.querySelectorAll('[data-sa-takip]')).toHaveLength(2));
@@ -161,10 +157,8 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
       const kok = document.createElement('div');
       document.body.append(kok);
       const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-      await vi.waitFor(() => expect(sekme(kok, 'ordered')).not.toBeNull());
-      sekme(kok, 'ordered')!.click();
-      await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
-      talepSatiri(kok, TALEP.id)!.click();
+      await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+      talebiAc(TALEP.id);
       await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
       sekme(kok, 'order')!.click();
       await vi.waitFor(() => expect(kok.querySelector('[data-sa-takip-paneli] tbody')).not.toBeNull());
@@ -213,10 +207,8 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
       const kok = document.createElement('div');
       document.body.append(kok);
       const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-      await vi.waitFor(() => expect(sekme(kok, 'ordered')).not.toBeNull());
-      sekme(kok, 'ordered')!.click();
-      await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
-      talepSatiri(kok, TALEP.id)!.click();
+      await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+      talebiAc(TALEP.id);
       await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
       sekme(kok, 'order')!.click();
       await vi.waitFor(() => expect(kok.querySelectorAll('[data-sa-logo-takip]').length).toBeGreaterThan(0));

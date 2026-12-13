@@ -2,13 +2,15 @@
 // tabloda, hangi kısımdan geldiği "Talep sebebi" sütununda. Talebe basınca talebin sayfası açılır (TalepSayfasi); ön talep satırında
 // "Talebe çevir" ve "Yoksay" durur. RFQ ve sipariş numarası herkese görünür; bağlantı yalnız satın alma okuyabilene (satin-alma.oku).
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import { FiltreCipleri, Rozet, Simge, Tablo, useBildirim, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
 import { DURUM } from './ortak.ts';
+import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { talepEylemi } from './eylem-adresi.ts';
 
 export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
 const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
@@ -73,6 +75,18 @@ const onAlt = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`, o.gerekenTar
 const satirAnahtari = (x: TalepSatiri) => (x.tur === 'talep' ? x.t.id : `on-${onTalepAnahtari(x.o)}`);
 const sebebi = (x: TalepSatiri): Sebep => (x.tur === 'talep' ? talepSebebi(x.t) : x.o.kaynak);
 
+// 4417: talebin o anki adımının tuşu Talep hücresinin altında; basmak talebin sayfasını açmaz, yalnız hedefe gider.
+function IsTusu({ t, islemler }: { t: Talebim; islemler: readonly string[] }) {
+  const git = useNavigate();
+  const e = talepEylemi(t, islemler);
+  if (!e) return null;
+  return (
+    <span className="sa-tl-on-eylem">
+      <button type="button" className="sa-tl-on-dugme" onClick={(ev) => { ev.stopPropagation(); void git(e.adres); }}><Simge ad={e.simge} boyut="k" /> {e.etiket}</button>
+    </span>
+  );
+}
+
 export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yoksay, birlestir }: {
   talepler: readonly Talebim[]; onTalepler: readonly OnTalep[]; yukleniyor: boolean; sec: (t: Talebim) => void;
   cevir: ((l: readonly OnTalep[]) => void) | null; yoksay: ((o: FasonOnTalep | PlanOnTalep) => void) | null;
@@ -80,6 +94,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   birlestir: ((l: readonly Talebim[]) => void) | null;
 }) {
   const satinAlma = useYetkiVarMi(SATIN_ALMA_OKUR) === true;
+  const islemler = useOturum().data?.islemler ?? [];
   const { bildir } = useBildirim();
   const [kapsam, kapsamYaz] = useState<Kapsam>('herkes');
   const [durum, durumYaz] = useState<Durum>('acik');
@@ -120,6 +135,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
         {/* 768-1599: Talep eden ve Öncelik sütunları gizlenir, burada yazar (talep.css); Talep sebebiyle sütunlar 1280de sığsın. */}
         <small className="sa-tl-dar">{[t.talepEdenAdi ? `${t.talepEdenAdi}${t.benim ? ' (siz)' : ''}` : null, t.oncelik && t.oncelik !== 'normal' ? ONCELIK[t.oncelik].metin : null].filter(Boolean).join(' · ')}</small>
         {bekleyenIzin(t) > 0 && <small className="sa-talep-uyari"><Simge ad="alert" boyut="k" /> Alternatif onayınızda</small>}
+        <IsTusu t={t} islemler={islemler} />
       </span>
     ), (o) => (
       <span className="sa-talep-baslik">

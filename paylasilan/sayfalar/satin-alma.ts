@@ -5,6 +5,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // Grup "Satın Alma" çekirdek isteğidir. Maddeyi kimin göreceğini işlem belirler; veri yetkisi sunucuda.
 // 3906 b: menü sade; Termin takibi Siparişler'in, Kg fiyatları Malzemeler'in, Analiz Raporlar'ın sekmesidir (SatinAlma.tsx).
 // Talep eden Satın Alma'yı yalnız Talepler maddesiyle görür (4414); eski "/taleplerim" adresi Talepler'e yönlenir, menüde yoktur.
+// 4417: "Bugün" maddesi yok; kök adres Talepler'e (yalnız onaylayan Onaylar'a) gider, talebin işi Talepler'deki tuştadır.
 export const SATIN_ALMA_SAYFALARI = [
   // 4414: Taleplerim ayrı sayfa olmaktan çıkar; talep açan kişi Satın Alma'yı yalnız Talepler maddesiyle görür (veya, 4082).
   { yol: '/satin-alma', islem: 'sayfa.satin-alma', veya: ['sayfa.taleplerim'], baslik: 'Satın Alma', simge: 'truck', grup: 'Satın Alma', sira: 10 },
@@ -19,7 +20,6 @@ export const SATIN_ALMA_IKINCI_MENU = {
   gruplar: [
     {
       maddeler: [
-        { anahtar: 'is-kutusu', baslik: 'Bugün', yol: '/satin-alma', simge: 'bell', islem: 'satin-alma.yaz' },
         { anahtar: 'talepler', baslik: 'Talepler', yol: '/satin-alma/talepler', simge: 'list', islem: 'satin-alma.oku', veya: ['sayfa.taleplerim'] },
         // 2430: tedarikçiye verilen her sipariş bir satır; veri merkezin açılış verisinden.
         { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/satin-alma/siparisler', simge: 'cart', islem: 'satin-alma.oku' },

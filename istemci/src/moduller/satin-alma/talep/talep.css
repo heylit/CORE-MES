@@ -400,3 +400,5 @@
   .sa-taleplerim [data-kaydir] td[data-sutun="talep"] { white-space: normal; }
   .sa-taleplerim [data-kaydir] td[data-sutun="talep"] :is(.tc-tablo-kes, .sa-talep-baslik > *) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 }
+/* 4417: telefonda kayıt kartının değerleri sağ hizalıdır; satırın iş tuşu da sağda durur. */
+@media (max-width: 767px) { .sa-tl-on-eylem { justify-content: flex-end; } }

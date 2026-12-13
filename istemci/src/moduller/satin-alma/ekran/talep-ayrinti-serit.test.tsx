@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import '../merkez/store.ts';
 import { V } from '../merkez/store.ts';
-import { ekranliBagla, talepSatiri } from '../merkez/test-ekrani.ts';
+import { ekranliBagla, talebiAc, talepYuklendi } from '../merkez/test-ekrani.ts';
 import { adimBolumu, seritAdimlari } from './TalepAyrinti.tsx';
 
 // 4317 D4 (K5): talep ayrıntısında sekiz sekme yerine altı adımlı şerit; gelinmemiş adım pasif ve basılmaz, biten adım okunur.
@@ -76,9 +76,9 @@ describe('adım şeridi (ekran)', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(talepSatiri(kok, TALEP.id)).not.toBeNull());
+    await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
     V.tab = 'compare';
-    talepSatiri(kok, TALEP.id)!.click();
+    talebiAc(TALEP.id);
     const serit = () => kok.querySelector('ol[aria-label="Talebin adımları"]');
     await vi.waitFor(() => expect(serit()).not.toBeNull());
     const dugme = (ad: string) => [...serit()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === ad)!;

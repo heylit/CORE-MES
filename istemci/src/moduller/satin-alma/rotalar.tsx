@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import {
-  DisOperasyonlarSayfasi, IsKutusuSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
+  DisOperasyonlarSayfasi, KokSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
 } from './SatinAlma.tsx';
 import { TalepLogodanAl } from './ekran/TalepLogodanAl.tsx';
 
@@ -28,7 +28,7 @@ export const ESKI_ADRESLER: Record<string, string> = {
 
 // İkinci menüdeki her maddenin rotası (şartname: testle denetlenir).
 export const rotalar: ModulRotasi[] = [
-  { yol: '/satin-alma', ekran: IsKutusuSayfasi },
+  { yol: '/satin-alma', ekran: KokSayfasi },
   { yol: '/satin-alma/talepler', ekran: TaleplerSayfasi },
   { yol: '/satin-alma/talepler/logodan-al', ekran: TalepLogodanAl },
   { yol: '/satin-alma/onaylar', ekran: OnaylarSayfasi },

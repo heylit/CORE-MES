@@ -3259,8 +3259,8 @@ export async function fasonSuresiTahminleri(
 export async function menuSayaclari(db: Db, k: Kullanici): Promise<Record<string, number | null>> {
   const var_ = (i: (typeof k.islemler)[number]) => k.islemler.includes(i);
   const n = await s.menuSayilari(db);
+  // 4417: "Bugün" (is-kutusu) maddesi kalktı; anahtarı yok. Stok'un aynı adlı sayacı stok modülünündür.
   return {
-    'is-kutusu': null,
     'dis-operasyonlar': null,
     talepler: var_(ISLEM.oku) ? n.acik : null,
     onaylar: var_(ISLEM.onayla) ? n.onayda : null,

@@ -22,7 +22,8 @@ async function talepleAc(page: Page, ac: (yol: string) => Promise<void>, talep: 
   await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis([talep]) }));
   // Sentetik talep veritabanında yok: takip okuması boş cevaplanır (404 bildirimi telefonda pencere alanlarının üstüne düşer).
   await page.route(`**/api/satin-alma-talepleri/${ID}/siparis-takibi`, (r) => r.fulfill({ json: { siparisler: [] } }));
-  await ac(`/satin-alma/talepler?talep=${ID}`);
+  // 4417: bölümsüz adres talebin sayfasını açar; merkezin sipariş adımı bölümle.
+  await ac(`/satin-alma/talepler?talep=${ID}&bolum=order`);
   await page.getByRole('list', { name: 'Talebin adımları' }).getByRole('button', { name: 'Sipariş' }).click();
 }
 

@@ -2917,11 +2917,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(sutun, { tur: 'integer', bos: 'NO' });
   });
 
-  test('SAT-71: ikinci menü sayaçları yetkiye göre süzülür; yetkisiz ve hesaplanmayan madde boş döner', async () => {
+  test('SAT-71, 4417 T7b: ikinci menü sayaçları yetkiye göre süzülür; yetkisiz ve hesaplanmayan madde boş döner; Bugün anahtarı yok', async () => {
     await kararli();
     const sa = tamam<Record<string, number | null>>(await istek(c.sa, 'GET', '/satin-alma-menu-sayaclari'));
     assert.ok((sa.talepler ?? 0) > 0 && (sa.tedarikciler ?? 0) >= 2);
-    assert.deepEqual([sa.onaylar, sa['is-kutusu'], sa.raporlar], [null, null, null]);
+    assert.deepEqual([sa.onaylar, sa.raporlar], [null, null]);
+    // 4417 T7b: "Bugün" maddesi kalktı; sayaç anahtarı da yok (stok'un aynı adlı sayacı stok.test'te).
+    assert.equal('is-kutusu' in sa, false);
     const talep = tamam<Record<string, number | null>>(await istek(c.talep, 'GET', '/satin-alma-menu-sayaclari'));
     assert.deepEqual([talep.talepler, talep.malzemeler, talep.onaylar], [null, null, null]);
     assert.equal('taleplerim' in talep, false);
