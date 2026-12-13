@@ -6,7 +6,7 @@ import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -136,6 +136,15 @@ export const ILETILER = {
   guncellemeBirlesik: 'Birleştirilmiş talep için güncelleme talebi açılmaz; değişikliği satın almaya iletin.',
   guncellemeBagli: 'Fason adıma ya da parçaya bağlı kalemi olan talep için güncelleme talebi açılmaz; değişikliği satın almaya iletin.',
   guncellemesiOlanSilinmez: 'Bu talebe bağlı güncelleme talebi var; silinemez, gerekirse iptal edin.',
+  retNotu: 'Ret için not yazın: talep sahibi neyi düzelteceğini bilsin.',
+  talepOnayiOlanSilinmez: 'Onaya gönderilmiş talep silinmez; gerekirse iptal edin.',
+  talepOnayinda: 'Talep onay bekliyor; onaylanmadan teklif istenemez, karar verilemez.',
+  talepOnayiSirasi: 'Bu talepte bekleyen bir talep onayı yok.',
+  talepOnayiDuzenleme: 'Onaya gönderilen talep onay ya da ret gelene kadar değiştirilemez.',
+  talepOnayiDortGoz: 'Talebi açan ya da talep eden onu onaylayamaz.',
+  onayaGonderSahip: 'Talebi yalnız açan ya da talep eden yeniden onaya gönderir.',
+  onayaGonderRetsiz: 'Yalnız reddedilen talep yeniden onaya gönderilir.',
+  birlestirmeTalepOnayinda: (no: string): string => `${no} onay bekliyor; birleştirilemez, önce onaylanmalı.`,
   grupSipariste: (uyeler: readonly { no: string; durum: string }[]): string =>
     `Uyarı: güncelleme grubunda ${uyeler.map((x) => `${x.no} (${x.durum === 'teslim_alindi' ? 'teslim alındı' : 'sipariş verildi'})`).join(', ')}; aynı ihtiyaç için ikinci alım olabilir.`,
   guncellemeIptali: (no: string): string => `Güncellemeyle karşılandı: ${no} siparişe geçti.`,
@@ -164,6 +173,9 @@ export const ILETILER = {
   onayKisisiYetkisiz: (ad: string) => `${ad} satın alma onaylama yetkisi taşımıyor; basamağa yazılamaz.`,
   onayLimitiYonetici: 'Onay basamaklarını, eşiklerini ve rollerini yalnız yönetici değiştirir.',
   dortGozTalepEden: 'Talebi açan ya da talep eden kişi o talebi onaylayamaz.',
+  vekilKendiBelgesi: 'Vekaleten onayda kendi açtığınız, talep ettiğiniz, karar verdiğiniz ya da önerdiğiniz kaydı onaylayamazsınız.',
+  vekaletYok: 'Bu onay için etkin vekaletiniz yok.',
+  vekaletleYazilmaz: 'Vekaletle yalnız onay ve ret verilir; bu işlem için kendi satın alma yazma yetkiniz olmalı.',
   kisiYok: 'Talep eden kişi bulunamadı.',
   teslimMiktari: 'Teslim miktarı sıfırdan büyük olmalı.',
   teslimSiparisYok: 'Sipariş satırı bulunamadı.',
@@ -297,6 +309,25 @@ export const ILETILER = {
   planIhtiyaciTekrar: 'Aynı malzeme plan ihtiyacı listesinde iki kez var.',
 } as const;
 
+// 4416 a: talep onayının hâli son kayıttan okunur: gönderim bekliyor, ret sahibinde (düzeltilir), onay geçmiş. Kayıt yoksa talep onayından
+// geçmemiş (ayar kapalıyken açılmış) talep.
+export type TalepOnayiHali = 'bekliyor' | 'ret' | 'onay';
+// Son kayıt ret ise notu (sahibinde düzeltilecek), değilse boş.
+export const talepOnayiReddi = (kayitlar: readonly { tur: 'gonder' | 'onay' | 'ret'; notlar: string }[]): string | null =>
+  (kayitlar.at(-1)?.tur === 'ret' ? kayitlar.at(-1)!.notlar : null);
+export function talepOnayiHali(kayitlar: readonly { tur: 'gonder' | 'onay' | 'ret' }[]): TalepOnayiHali | null {
+  const son = kayitlar.at(-1)?.tur;
+  return son === undefined ? null : son === 'gonder' ? 'bekliyor' : son;
+}
+// Risk k1: gönderilen içerik karar gelene kadar sabittir; yalnız ret sonrası düzeltilir. Onaysız talepte teklif, teklif isteği ve karar yoktur.
+export function talepOnayindaKayitReddi(hal: TalepOnayiHali | null, yeni: Pick<TalepYazimi, 'teklifler' | 'teklifIstekleri' | 'karar'>): string | null {
+  if (yeni.teklifler.length > 0 || yeni.teklifIstekleri.length > 0 || yeni.karar !== null) return ILETILER.talepOnayinda;
+  return hal === 'ret' ? null : ILETILER.talepOnayiDuzenleme;
+}
+// 2398 a: talep onayında açan, talep eden ve talep eden geçmişi dört göz ayarından bağımsız onaylayamaz; ret serbesttir.
+export const talepOnayiDortGozReddi = (kisiId: number, talepEdenler: readonly number[], sonuc: 'onay' | 'ret'): string | null =>
+  (sonuc === 'onay' && talepEdenler.includes(kisiId) ? ILETILER.talepOnayiDortGoz : null);
+
 // SAT-07: durum geçişleri. Aynı durumda kalmak her zaman serbest. Yalnız akışın ürettiği geçişler vardır (2413 a; SAT-68 daraltıldı):
 // teklif isteği ve teklif girişi, karar ve onaya gönderme, ret ve kararı kaldırma, sipariş, iptal. İptalden dönüş yalnız gerekçeli
 // "İptali geri al" komutuyladır (iptaliGeriAl); genel kayıt iptalden çıkamaz.
@@ -304,6 +335,8 @@ export const ILETILER = {
 // Teklif isteniyor -> onayda: ekran karar kaydedilince talebi bulunduğu açık durumdan onaya gönderir; geçiş olmasa karar kaybolurdu.
 export const GECISLER: Readonly<Record<TalepDurumu, readonly TalepDurumu[]>> = {
   taslak: ['teklif_isteniyor', 'degerlendirme', 'iptal'],
+  // 4416 a: talep onayı yalnız kendi ucuyla taslağa geçirir; ret durumu değiştirmez (sahibinde düzeltilir).
+  talep_onayda: ['iptal'],
   teklif_isteniyor: ['degerlendirme', 'onayda', 'iptal'],
   degerlendirme: ['onayda', 'iptal'],
   onayda: ['degerlendirme', 'siparis_verildi', 'iptal'],
@@ -388,9 +421,10 @@ export function oneriReddi(
   return null;
 }
 export const kararOnayliMi = (onaylar: readonly Pick<Onay, 'sonuc'>[]): boolean => onaylar.at(-1)?.sonuc === 'onay';
-// #205 S3 b: karar bu kayıtta onaylanınca talep fişi Logo'ya gider; iptal edilen talebin fişi gitmez.
+// #205 S3 b: karar bu kayıtta onaylanınca talep fişi Logo'ya gider; iptal edilen talebin fişi gitmez. 4416 a: talep onayındaki talep
+// satın alma adımına geçmemiştir, fişi gitmez.
 export const talepFisiGiderMi = (eskiOnaylar: readonly Pick<Onay, 'sonuc'>[], yeniOnaylar: readonly Pick<Onay, 'sonuc'>[], durum: TalepDurumu): boolean =>
-  durum !== 'iptal' && !kararOnayliMi(eskiOnaylar) && kararOnayliMi([...eskiOnaylar, ...yeniOnaylar]);
+  durum !== 'iptal' && durum !== 'talep_onayda' && !kararOnayliMi(eskiOnaylar) && kararOnayliMi([...eskiOnaylar, ...yeniOnaylar]);
 
 // B-002: sipariş durumuna girmek (taslaktan, onaydan ya da iptalden) onaylı karar ister; zaten siparişte olan talep serbesttir.
 export function siparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kararVar: boolean, onaylar: readonly Pick<Onay, 'sonuc'>[]): string | null {
@@ -511,7 +545,8 @@ export function degisiklikReddi(d: Degisiklik, islemler: readonly string[], kend
 export const talepEdenDurumu = (d: TalepDurumu): boolean => d === 'taslak' || d === 'teklif_isteniyor';
 // SAT-82 (2883; 2871-1 a): talep eden talebin kendisini yalnız teklif istenmeden önce (taslak) değiştirir, teklif istemeye de taslaktan gönderir.
 // Teklif toplanırken asıl talep bozulmaz; değişiklik güncelleme talebiyle gelir (2876).
-export const talepEdenGovdeDurumu = (eski: TalepDurumu, yeni: TalepDurumu): boolean => eski === 'taslak' && talepEdenDurumu(yeni);
+export const talepEdenGovdeDurumu = (eski: TalepDurumu, yeni: TalepDurumu): boolean =>
+  (eski === 'taslak' && talepEdenDurumu(yeni)) || (eski === 'talep_onayda' && yeni === 'talep_onayda');
 
 // SAT-30: ayar açıkken kararı veren onaylayamaz; kapalıyken onay dört gözsüz işaretlenir.
 // 2398 a: ayar açıkken talebi açan ya da talep eden de onaylayamaz (görevler ayrılığı). Ret serbesttir: talebi durdurur, harcama açmaz.
@@ -521,6 +556,60 @@ export function dortGozSonucu(
   if (!acik) return 'dortGozsuz';
   if (kararVeren !== null && kisiId === kararVeren) return 'red';
   return sonuc === 'onay' && talepEdenler.includes(kisiId) ? 'talepEdenRed' : 'normal';
+}
+
+// Onaya düşen sipariş önerisinin reti onay kaydı yazmaz, yalnız bu önekle harekete düşer; onay geçmişi (SAT-V6) reti buradan okur.
+export const SIPARIS_RET_ONEKI = 'Onaya düşen sipariş reddedildi';
+
+// 4415 a, SAT-V1: işlem kişinin kendisinde mi (rol, kişiye verilen ek işlem), yoksa yalnız vekaletle mi geliyor. Kendi yetkisi olan kendi
+// adına karar verir; vekalet yazılmaz.
+export function kendiYetkisi(k: { islemler: readonly string[]; vekaletIslemleri?: readonly string[] | undefined }, islem: string): boolean {
+  return k.islemler.includes(islem) && !(k.vekaletIslemleri ?? []).includes(islem);
+}
+
+// SAT-V2, SAT-V3: vekalet yolunda dört göz verene ayar açıkken uygulanır; vekile onayda ayardan bağımsız uygulanır (kendi açtığı ya da talep
+// ettiği talebi, kendi verdiği kararı ve önerdiği kaydı onaylayamaz). Ret serbesttir; ayar açıkken ret de olağan dört gözden geçer.
+export function vekaletDortGozu(
+  vekilId: number, verenId: number, kararVeren: number | null, acik: boolean, talepEdenler: readonly number[], sonuc: 'onay' | 'ret',
+): { ret: string } | { dortGozsuz: boolean } {
+  const vekil = dortGozSonucu(vekilId, kararVeren, acik || sonuc === 'onay', talepEdenler, sonuc);
+  if (vekil === 'red' || vekil === 'talepEdenRed') return { ret: acik ? ILETILER[vekil === 'red' ? 'dortGoz' : 'dortGozTalepEden'] : ILETILER.vekilKendiBelgesi };
+  const veren = dortGozSonucu(verenId, kararVeren, acik, talepEdenler, sonuc);
+  if (veren === 'red') return { ret: ILETILER.dortGoz };
+  if (veren === 'talepEdenRed') return { ret: ILETILER.dortGozTalepEden };
+  return { dortGozsuz: veren === 'dortGozsuz' };
+}
+
+// SAT-V5: birden çok verenden vekalet varsa sıradaki (başlangıcı en eski önce) ilk geçen kullanılır; hiçbiri geçmezse ilk ret nedeni döner.
+export function vekaletSec<T>(adaylar: readonly { aday: T; ret: string | null }[]): { aday: T } | { ret: string } {
+  const gecen = adaylar.find((a) => a.ret === null);
+  if (gecen !== undefined) return { aday: gecen.aday };
+  return { ret: adaylar[0]?.ret ?? ILETILER.vekaletYok };
+}
+
+// Risk k1: satın almada `satin-alma.onayla` geçen her uç burada sınıflıdır. Kabul: vekil girer (okuma ve onay/ret). Ret: işlem yalnız
+// vekaletle gelmişse (kişinin kendi yazma ya da onay yetkisi yoksa) 403 (`vekaletleYazamazReddi`). Liste dışında kalan yeni uç testi kırar.
+export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] } = {
+  kabul: [
+    'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
+    'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
+    'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
+    'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
+    'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',
+    // Logo alış belgeleri ve içerikleri (okuma; Risk k1 bilgi satırı: vekil aralıkta fiyatlı görür).
+    'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
+    // Logo aynası (4423): Logo'daki siparişlerin salt okunur listesi; aynı okuma.
+    'GET /logo/ayna',
+    // Vekalet uçları: tanım yetkisi kişiler modülünde kendi işlemiyle denetlenir (KIS-V2, zincir yok).
+    'GET /kisiler/vekaletler', 'GET /kisiler/vekaletler/secenekler', 'POST /kisiler/vekaletler/ekle', 'POST /kisiler/vekaletler/:id/iptal',
+  ],
+  ret: [
+    'POST /satin-alma-talepleri/:id/siparis-degistir', 'POST /satin-alma-talepleri/:id/siparis-onerisi-geri-al',
+    'POST /satin-alma-talepleri/:id/siparis-kalemi-degistir',
+  ],
+};
+export function vekaletleYazamazReddi(k: { islemler: readonly string[]; vekaletIslemleri?: readonly string[] | undefined }): string | null {
+  return kendiYetkisi(k, ISLEM.yaz) || kendiYetkisi(k, ISLEM.onayla) || !k.islemler.includes(ISLEM.onayla) ? null : ILETILER.vekaletleYazilmaz;
 }
 
 // SAT-53: talep eden yalnız kendi talebini görür. Kararda seçilen teklif açıktır; rakip teklifler sayılsın diye kalır ama adsız ve
@@ -1438,8 +1527,8 @@ export function talebim(
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   return {
-    id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma,
-    uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null,
+    id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, statu: talepStatusu(t), talepOnayiReddi: talepOnayiReddi(t.talepOnaylari ?? []),
+    ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null,
     surum: t.surum, aciklama: t.notlar, duzenlenebilir: talebimDuzenlenirMi(t),
     guncellenebilir: guncellemeReddi(t, t.kalemler.some((k) => bag(k.id).uygulanan !== null || bag(k.id).fasonAdim !== null)) === null,
     ...(t.guncellemeGrubu === undefined ? {} : { guncellemeGrubu: t.guncellemeGrubu }),
@@ -1562,7 +1651,38 @@ export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisi
 
 // SAT-79 (2871-1 a): talep eden kendi talebini yalnız teklif istenmeden önce (taslak) düzenler; birleştirilmiş kaynak talep düzenlenmez
 // (kalemleri birleşik taleptedir). Sahiplik servis denetler. Teklif toplanırken güncelleme ayrı talep olarak açılır (kart 2876).
-export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme'>): boolean => t.durum === 'taslak' && t.birlesme == null;
+// 4416 a: talep onayında reddedilen talep de sahibince düzeltilir (sonra yeniden gönderilir).
+export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme' | 'talepOnaylari'>): boolean =>
+  t.birlesme == null && (t.durum === 'taslak' || (t.durum === 'talep_onayda' && talepOnayiHali(t.talepOnaylari ?? []) === 'ret'));
+
+// 4416 a: görünen statü. Sipariş öncesi durumdan; siparişte kalemlerin sipariş ve teslim hâlinden: bütün kalemler tam geldiyse Karşılandı,
+// bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
+// sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
+type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { karar: { siparisler: readonly {
+  teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
+export function talepStatusu(t: StatuTalebi): TalepStatusu {
+  switch (t.durum) {
+    case 'iptal': return 'iptal';
+    case 'talep_onayda': return 'onay_bekliyor';
+    case 'taslak': return 'satin_almada';
+    case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
+    case 'onayda': return 'secim_onayinda';
+    case 'siparis_verildi': case 'teslim_alindi': break;
+  }
+  const satirlar = (t.karar?.siparisler ?? []).flatMap((s) => s.satirlar.map((r) => ({ ...r, tamam: s.teslimDurumu === 'tamam' })));
+  const hal = t.kalemler.map((k) => {
+    const rs = satirlar.filter((r) => r.kalemId === k.id);
+    const ayniBirim = rs.every((r) => r.birim === k.birim) && k.miktar !== null;
+    const siparisli = rs.length > 0 && (!ayniBirim || rs.reduce((n, r) => n + Number(r.miktar), 0) >= Number(k.miktar));
+    const gelen = rs.reduce((n, r) => n + Number(r.teslimAlinan ?? 0), 0);
+    const geldi = siparisli && rs.every((r) => r.tamam || (r.teslimAlinan !== null && Number(r.teslimAlinan) >= Number(r.miktar)));
+    return { siparisli, geldi, teslimVar: gelen > 0 || rs.some((r) => r.tamam) };
+  });
+  if (hal.length === 0) return t.durum === 'teslim_alindi' ? 'karsilandi' : 'sipariste';
+  if (hal.every((h) => h.geldi)) return 'karsilandi';
+  if (hal.some((h) => h.teslimVar)) return 'kismi_geldi';
+  return hal.every((h) => h.siparisli) ? 'sipariste' : 'kismi_sipariste';
+}
 
 // 3442-2: talebin çizimi. Satın almayı okuyan, yazan ya da onaylayan görür; talep eden (açan ya da adına açılan) kendi talebini görür.
 // Ekleyip kaldırmak satın almayı yazanın her adımda, talep edenin yalnız talep düzenlenirken (taslak) işidir.
@@ -2205,7 +2325,7 @@ export function isGunuFarki(baslangic: string, bugun: string, isGunleri: Readonl
   return n;
 }
 
-const ACIK_SIPARIS_ONCESI: readonly TalepDurumu[] = ['taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda'];
+const ACIK_SIPARIS_ONCESI: readonly TalepDurumu[] = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda'];
 
 export function hatirlatmalar(
   talepler: readonly HatirlatmaTalebi[], ayar: HatirlatmaAyarlari, bugun: string, isGunleri: ReadonlySet<string>,
@@ -2296,6 +2416,7 @@ export function haftaIciGunleri(baslangic: string, bitis: string, tatiller: Read
 export function birlestirmeReddi(t: Pick<Talep, 'no' | 'durum' | 'teklifler' | 'teklifIstekleri' | 'karar' | 'kalemler' | 'birlesme' | 'kaynaklar'>): string | null {
   if (t.birlesme != null) return ILETILER.birlesmis(t.birlesme.no);
   if ((t.kaynaklar ?? []).length > 0) return `${t.no} birleşik talep; birleşik talep yeniden birleştirilmez.`;
+  if (t.durum === 'talep_onayda') return ILETILER.birlestirmeTalepOnayinda(t.no);
   if (t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') return `${t.no} taslak ya da teklif isteniyor durumunda değil; birleştirilemez.`;
   if (t.teklifler.length > 0 || t.teklifIstekleri.length > 0 || t.karar !== null) return `${t.no} talebinin teklifi ya da kararı var; birleştirilemez.`;
   if (t.kalemler.length === 0) return `${t.no} talebinin kalemi yok; birleştirilemez.`;

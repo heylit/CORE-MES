@@ -3,7 +3,7 @@ import type { Award, ExcessLine, MalzemeOzelligi, Priority, PurchaseRequest, Qua
 import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { S, V, memo, nameOf, settings, type Page } from "./store.ts";
-import { onaylayabilecekler } from "./onaylayan.ts";
+import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { kararAyrintisiHTML, kilitMetni, kurFarkiHTML, onaylayanOzeti } from "./karar-ayrintisi.ts";
 import {
   awardTotals, budgetUse, evaluate, lateBy, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
@@ -52,14 +52,15 @@ export function kademeRozeti(q: Pick<Quote, "prices" | "tiers" | "currency">, it
 export function merkezAbone(f: () => void): () => void { DINLEYICILER.add(f); return () => { DINLEYICILER.delete(f); }; }
 export const merkezSurumu = (): number => cizimSurumu;
 /** Bu sayfanın başlığını, listesini ve adım şeridini ortak parçalar çizer; merkez yalnız gövdeyi (ya da hiçbir şeyi) yazar. */
-export const ortakEkranMi = (): boolean => getRole() === "buyer" && (["dash", "requests", "orders", "request", "materials", "suppliers"] as Page[]).includes(V.page);
+export const ortakEkranMi = (): boolean => (getRole() === "buyer" && (["dash", "requests", "orders", "request", "materials", "suppliers"] as Page[]).includes(V.page))
+  || (getRole() === "approver" && V.page === "approvals");
 export function render(): void {
   renderNav();
   const m = $("#main");
   const ae = document.activeElement as FormEl | null;
   const keep = ae && m.contains(ae) && ae.id ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
   if (!S.ready) { m.innerHTML = '<p class="loading">Veriler yükleniyor…</p>'; return; }
-  const P: Record<Page, () => string> = { dash: viewDash, requests: viewRequests, orders: () => "", request: viewRequest, materials: () => "", material: viewMaterial, suppliers: () => "", supplier: viewSupplier, reports: viewReports, settings: viewSettings };
+  const P: Record<Page, () => string> = { dash: viewDash, requests: viewRequests, orders: () => "", request: viewRequest, materials: () => "", material: viewMaterial, suppliers: () => "", supplier: viewSupplier, reports: viewReports, settings: viewSettings, approvals: () => "" };
   const role = getRole();
   if (V.page === "dash") P.dash = role === "approver" ? viewApprovals : role === "requester" ? viewRequesterHome : () => "";
   if (role === "buyer" && V.page === "requests") P.requests = () => (V.view === "board" ? boardHTML() : "");
@@ -846,7 +847,7 @@ export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "appr
       ${oz ? `<div data-sa-onaylayan-ozeti><div class="k">Onaylayan</div><div class="v">${esc(oz.baslik)}</div><div class="d">${esc(oz.ayrinti)}</div></div>` : ""}
       ${bu && tt ? `<div><div class="k">${esc(r.department)} bütçesi</div><div class="v">${bu.budget ? pct((bu.used + (ordered ? 0 : tt!.totalTRY)) / bu.budget * 100) : "–"}</div><div class="d">${bu.budget ? `bu alımla ${short(bu.used + (ordered ? 0 : tt!.totalTRY))} / ${short(bu.budget)}` : "bütçe tanımlı değil"}</div></div>` : ""}
     </div>
-    ${approvals.length ? `<ul class="log">${approvals.map(x => `<li><time>${fmtTs(x.at)}</time><span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(x.name || nameOf(x.by))}${x.note ? `: ${esc(x.note)}` : ""}</span></li>`).join("")}</ul>` : ""}
+    ${approvals.length ? `<ul class="log">${approvals.map(x => `<li><time>${fmtTs(x.at)}</time><span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(kararVeren(x, nameOf(x.by)))}${x.note ? `: ${esc(x.note)}` : ""}</span></li>`).join("")}</ul>` : ""}
     ${canApprove ? `<label class="f"><span>Not</span><input type="text" id="ap-note" placeholder="İsteğe bağlı" data-onay-eylemi="reddet"></label>
     <div class="row"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">Onayla</button><button class="btn" data-act="approval-form">Onay formu</button><button class="btn bad" data-act="reject">Reddet ve değerlendirmeye geri gönder</button><span class="small muted">Onay özetini e-postayla göndermek için aşağıdaki karar özetini kopyalayın.</span></div>` : ordered ? "" : `<div class="row"><button class="btn" data-act="approval-form">Onay formu</button><span class="small muted">${aps.state === "rejected" ? "Karar reddedildi. Seçimi güncelleyip yeniden onaya gönderin." : approved ? "Karar onaylandı; sipariş verilebilir." : baskasiOnaylar ? "Onay, onay yetkisi olan kişide; Onaylar sayfasından verilir." : "Onay, karar onaya gönderildiğinde açılır."}</span></div>`}`, decided)}`;
   const secilenler = new Set(isSplit ? Object.values(a.splits ?? {}) : [sel]);

@@ -8,7 +8,7 @@
 import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
-import { onaylayabilecekler } from "./onaylayan.ts";
+import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { approvalState, awardOrders, awardTotals, budgetUse, evaluate, kurKilitli, lateBy, orderDue, panoSayilari, payText, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
 import { addDays, dayDiff, esc, fmtDate, fmtTs, money, nf0, numIn, parseNum, pct, todayStr } from "./util.ts";
 import { empty, faizUyarisi, headerFacts, prioDot, reqChip, tabItems, tabLog, verdictReasons } from "./views.ts";
@@ -245,7 +245,7 @@ export function viewApprovals(): string {
       <td data-l="Karar">${karar(r, tt)}</td><td class="r num" data-l="Tutar"><b>${tt ? money(tt.totalTRY, "TRY", 0) : "–"}</b></td><td data-l="Gereken onay">${esc(req?.role || "–")}</td><td class="num" data-l="İstenen termin">${r.needDate ? fmtDate(r.needDate) : "–"}</td><td class="num sa-oy-nowrap" data-l="Bekliyor">${beklemeMetni(an)}</td>
       <td data-l="Dikkat">${dikkat.length ? `<div class="flags">${dikkat.join("")}</div>` : ""}</td><td class="acts"><span class="btn sm primary">İncele</span></td></tr>`; }).join("")}
     </tbody></table></div>` : `<div class="panel-b muted">Şu an bekleyen bir karar yok.</div>`}</section>
-    ${recent.length ? `<section class="panel jobs"><div class="panel-h"><h2>Son kararlarınız</h2></div><ul class="joblist">${recent.map(({ r, a }) => `<li><button class="job" data-act="open" data-id="${r.id}"><span class="no num sa-oy-nowrap">${esc(r.no)}</span><span class="tt"><b>${esc(r.title)}</b><span class="sub">${fmtTs(a.at)}, ${esc(a.name || nameOf(a.by))}${a.note ? ": " + esc(a.note) : ""}</span></span><span class="fl">${a.decision === "approved" ? '<span class="flag good">onaylandı</span>' : '<span class="flag bad">reddedildi</span>'}</span></button></li>`).join("")}</ul></section>` : ""}
+    ${recent.length ? `<section class="panel jobs"><div class="panel-h"><h2>Son kararlarınız</h2></div><ul class="joblist">${recent.map(({ r, a }) => `<li><button class="job" data-act="open" data-id="${r.id}"><span class="no num sa-oy-nowrap">${esc(r.no)}</span><span class="tt"><b>${esc(r.title)}</b><span class="sub">${fmtTs(a.at)}, ${esc(kararVeren(a, nameOf(a.by)))}${a.note ? ": " + esc(a.note) : ""}</span></span><span class="fl">${a.decision === "approved" ? '<span class="flag good">onaylandı</span>' : '<span class="flag bad">reddedildi</span>'}</span></button></li>`).join("")}</ul></section>` : ""}
   </div>`;
 }
 export function viewApproval(r: PurchaseRequest): string {
@@ -263,7 +263,7 @@ export function viewApproval(r: PurchaseRequest): string {
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
   const orders = awardOrders(r);
   const chosenIsTop = r.award.mode === "single" && top && r.award.quoteId === top.q.id;
-  const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last?.name || "") + ", " + fmtTs(aps.last?.at ?? 0) + "</span></span></div>"
+  const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last ? kararVeren(aps.last) : "") + ", " + fmtTs(aps.last?.at ?? 0) + "</span></span></div>"
     : aps.state === "rejected" ? '<div class="nextline bad"><span class="nd"></span><span class="nt"><b>Reddedildi</b> <span>' + esc(aps.last?.note || "") + "</span></span></div>"
     : r.status !== "approval" ? `<div class="nextline"><span class="nd"></span><span class="nt"><b>${esc(stLabel(r.status))}</b></span></div>` : "";
   // Yeniden gönderilen kararda önceki ret notu ve retten sonra talepte yapılanlar (hareket geçmişinden) en üstte durur.
@@ -285,7 +285,7 @@ export function viewApproval(r: PurchaseRequest): string {
     <div><div class="xs muted">Tutar (KDV hariç)</div><div class="sa-oy-tutar num">${money(tt.totalTRY, "TRY", 0)}</div><div class="xs muted">net bugünkü maliyet ${money(tt.pvTRY, "TRY", 0)}</div></div>
     <div><div class="xs muted">Gereken onay</div><div class="v" data-sa-y="22"><b>${esc(req?.role || "Limit tanımlı değil")}</b></div>${req ? `<div class="xs muted sa-onaylayan">${esc(onaylayabilecekler(settings(), req))}</div>` : `<div class="xs muted">Ayarlar'da onay limiti girilince onaylayan görünür</div>`}</div>
     <div><div class="xs muted">${esc(r.department || "Birim")} bütçesi</div><div>${butceYuzde !== null ? pct(butceYuzde) : "–"}</div><div class="xs muted">${butceYuzde !== null ? "bu alımla birlikte" : "bütçe tanımlı değil"}</div></div>
-    ${onaylar.length ? `<ul class="sa-oy-gecmis">${onaylar.map(x => `<li>${simge(x.decision === "approved" ? "check" : "x")} <span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(x.name || nameOf(x.by))}, ${fmtTs(x.at)}${x.note ? `: ${esc(x.note)}` : ""}</span></li>`).join("")}</ul>` : ""}
+    ${onaylar.length ? `<ul class="sa-oy-gecmis">${onaylar.map(x => `<li>${simge(x.decision === "approved" ? "check" : "x")} <span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(kararVeren(x, nameOf(x.by)))}, ${fmtTs(x.at)}${x.note ? `: ${esc(x.note)}` : ""}</span></li>`).join("")}</ul>` : ""}
     ${bekliyor ? `<label class="f"><span>Not <small>— ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa, tekrar pazarlık edin" data-onay-eylemi="reddet"></label>
     <div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>` : ""}
   </div></section></aside>`;

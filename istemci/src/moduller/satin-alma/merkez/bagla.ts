@@ -52,6 +52,8 @@ export const sayfaYolu = (sayfa: Page, rol: Role): string | null => (sayfa === "
 
 // Talep ayrıntısı geldiği madde yolunda ?talep= ile durur (2412): tarayıcının geri tuşu ayrıntıdan listeye döner, ileri tuşu yeniden açar.
 export function hedefAdres(sayfa: Page, id: string | null, rol: Role, yol: string): string | null {
+  // 4421: Tüm onaylar Onaylar sayfasının bir sekmesidir; adres (bolum) sekmenindir, merkez değiştirmez.
+  if (sayfa === "approvals") return null;
   if (sayfa === "request" && id) return `${yol}?talep=${encodeURIComponent(id)}`;
   return sayfaYolu(sayfa, rol) ?? yol;
 }
@@ -141,7 +143,8 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
   if (odakZamanlayici !== null) clearTimeout(odakZamanlayici);
   odakZamanlayici = eylem === null ? null : eylemeOdaklan(eylem, ODAK_DENEME);
   if (adrestekiTalep) { if (V.page !== "request" || V.id !== adrestekiTalep) { V.page = "request"; V.id = adrestekiTalep; V.tab = eylem === null ? null : "approval"; } }
-  else if (sayfaYolu(V.page, secenek.rol) !== secenek.yol) { V.page = secenek.sayfa; V.id = null; V.tab = null; }
+  // 4421: Bekleyenler ve Tüm onaylar aynı yoldadır; sekme değişince sayfa sekmeninkine geçer.
+  else if (sayfaYolu(V.page, secenek.rol) !== secenek.yol || (V.page === "approvals") !== (secenek.sayfa === "approvals")) { V.page = secenek.sayfa; V.id = null; V.tab = null; }
   setRole(secenek.rol);
   setOnaylayabilir(secenek.onaylayabilir ?? false);
   setBasamakYazar(secenek.basamakYazar ?? false);

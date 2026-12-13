@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import type { AcilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
+import type { Approval, PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
+import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
+import { S, bump } from '../merkez/store.ts';
+import { rotalar } from '../rotalar.tsx';
+import { TumOnaylar } from './TumOnaylar.tsx';
+
+// Kişiler uydurmadır. Zamanlar bugüne göredir (varsayılan aralık son 30 gün); gerçek saate sabit tarih yazılmaz.
+const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
+const ACILIS: AcilisCevabi = {
+  kullanici: { id: 7, ad: 'Deneme Onaycı' }, talepler: [], tedarikciler: [], firmaKartlari: [], katalog: [],
+  ayarlar: {
+    sirket: '', agirliklar: { maliyet: 60, termin: 20, tedarikci: 10, garanti: 10 }, gecerlilikGun: 15, enAzTeklif: 3, fiyatUyariYuzdesi: '10', kurTarihi: null,
+    kurlar: [{ paraBirimi: 'TRY', kur: null, aylikFaizYuzdesi: '3' }], kategoriler: [], birimler: [], onayLimitleri: [], dortGoz: true, surum: 1,
+  },
+};
+const GUN = 86_400_000;
+const teklif: Quote = {
+  id: 'q1', supplierId: 'f1', supplierName: 'f1', date: '2026-09-01', validUntil: '', currency: 'TRY', fxRate: null,
+  prices: { k1: 10 }, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: '', deliveryIncluded: true,
+  leadDays: null, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: '',
+};
+const onay = (id: string, gunOnce: number, ek: Partial<Approval>): Approval => ({ id, at: Date.now() - gunOnce * GUN, by: '9', name: 'Deneme Müdür', decision: 'approved', note: '', ...ek });
+const talep = (id: string, status: PurchaseRequest['status'], onaylar: Approval[]): PurchaseRequest => ({
+  id, no: `T-${id}`, title: `Deneme ${id}`, department: 'Bakım', requester: '', priority: 'normal', needDate: '', notes: '', status,
+  items: [{ id: 'k1', materialId: null, name: 'Deneme kalem', spec: '', qty: 10, unit: 'adet' }],
+  rfqs: [], quotes: [teklif], log: [], createdAt: 1,
+  award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '2026-09-02', approvals: onaylar },
+});
+
+function Adres() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="adres">{pathname + search}</output>;
+}
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+
+describe('4421 a: Onaylar sayfası sekmeleri', () => {
+  it('Bekleyenler, Tüm onaylar ve Vekaletler; Tüm onaylar sekmesinde adres korunur ve boş durum yazısı çıkar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (a: string) => {
+      const yol = String(a).replace('/api', '');
+      if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] } });
+      if (yol.startsWith('/satin-alma-acilis')) return json(ACILIS);
+      if (yol === '/kisiler/vekaletler') return json({ vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 7 });
+      return json({ hata: 'yok' }, 404);
+    }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData<Kullanici>(anahtarlar.oturum, { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] } as Kullanici);
+    render(
+      <QueryClientProvider client={istemci}><BildirimSaglayici>
+        <MemoryRouter initialEntries={['/satin-alma/onaylar?bolum=tum']}>
+          <Adres />
+          <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
+        </MemoryRouter>
+      </BildirimSaglayici></QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Bekleyenler', 'Tüm onaylar', 'Vekaletler']));
+    await waitFor(() => expect(screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('Tüm onaylar'));
+    await waitFor(() => expect(screen.getByText('Bu süzgeçle onay yok.')).toBeTruthy());
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?bolum=tum');
+  });
+});
+
+describe('4421: Tüm onaylar tablosu', () => {
+  beforeEach(() => {
+    S.requests = Object.fromEntries([
+      talep('a', 'ordered', [onay('o1', 2, { name: 'Deneme Vekil', by: '8', vekaleten: 'Deneme Müdür' })]),
+      talep('b', 'eval', [onay('o2', 1, { decision: 'rejected', note: 'vade kısa' })]),
+      talep('c', 'approval', []),
+      talep('d', 'ordered', [onay('o4', 60, {})]),
+    ].map((t) => [t.id, t]));
+    S.materials = {};
+    S.suppliers = { f1: { id: 'f1', name: 'Deneme Tedarikçi' } as Supplier };
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }] };
+    S.me = { id: '7', email: '', name: 'Deneme Onaycı' };
+    bump();
+    render(
+      <MemoryRouter initialEntries={['/satin-alma/onaylar?bolum=tum']}>
+        <Adres />
+        <Routes><Route path="/satin-alma/onaylar" element={<TumOnaylar />} /></Routes>
+      </MemoryRouter>,
+    );
+  });
+  const tablo = () => within(screen.getByRole('table', { name: 'Tüm onaylar' }));
+  const nolar = () => tablo().queryAllByText(/^T-/).map((e) => e.textContent);
+
+  it('bekleyen önce, kararlar yeniden eskiye; aralık dışı (60 gün önce) karar varsayılan aralıkta yok; vekaletli karar eki', () => {
+    expect(nolar()).toEqual(['T-c', 'T-b', 'T-a']);
+    expect(tablo().getByText('vekaleten Deneme Müdür adına')).toBeTruthy();
+  });
+
+  it('süzgeçler: Yalnız vekaleten yalnız vekaletli kararı bırakır; durum seçimi yalnız o durumu', () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Yalnız vekaleten' }));
+    expect(nolar()).toEqual(['T-a']);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Yalnız vekaleten' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Reddedildi 1/ }));
+    expect(nolar()).toEqual(['T-b']);
+  });
+
+  it('satır talebi Onaylar sayfasında açar', () => {
+    fireEvent.click(tablo().getByText('T-a'));
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?talep=a');
+  });
+});

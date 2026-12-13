@@ -1,0 +1,105 @@
+import type { PurchaseRequest } from '../merkez/tipler.ts';
+
+// 4421 SAT-V6: "Tüm onaylar" satırları Onaylar sayfasının zaten yüklediği taleplerden türetilir (yeni uç yok). Üç onay türü:
+// karar onayı (karar kaydının onayları), sipariş onayı (öneri; onayı "Sipariş onayı" notlu onay kaydı, reti hareket metni) ve
+// sipariş değişikliği (değişiklik geçmişi). Bekleyenler: onaydaki karar ve onaya düşen öneri.
+export type OnayTuru = 'karar' | 'siparis' | 'degisiklik';
+export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi';
+export interface OnayGecmisiSatiri {
+  anahtar: string; tur: OnayTuru; talepId: string; talepNo: string; baslik: string;
+  /** TL, KDV hariç; hesaplanamazsa null. */
+  tutar: number | null;
+  gonderenAdi: string | null;
+  /** Onaya düşüş anı (ms); bilinmiyorsa null. */
+  gonderim: number | null;
+  durum: OnayDurumu; kararVerenAdi: string | null; vekaletenAdi: string | null;
+  /** Karar anı (ms); bekleyende null. */
+  karar: number | null;
+  not: string;
+}
+export interface GecmisOrtami {
+  /** Kararın bugünkü TL toplamı (merkezin hesabı); yoksa null. */
+  kararTutari: (r: PurchaseRequest) => number | null;
+  /** Karar onayda ve son kaydı onay değil. */
+  kararBekliyor: (r: PurchaseRequest) => boolean;
+  ad: (kisi: string) => string;
+}
+
+// Sunucu metinleri (satin-alma kurallar.ts SIPARIS_RET_ONEKI, servis.ts sipariş onayı notu ve vekaleten eki) ile aynı.
+export const SIPARIS_RET_ONEKI = 'Onaya düşen sipariş reddedildi';
+export const SIPARIS_ONAY_NOTU = 'Sipariş onayı';
+
+const notSonrasi = (metin: string, onek: string): string => (metin.startsWith(`${onek}: `) ? metin.slice(onek.length + 2) : '');
+const gun = (t: string): number | null => (t ? Date.parse(`${t}T00:00:00`) : null);
+
+// Sipariş reti hareketi: "<önek> (öneren X)[ (vekaleten Y adına)][: not]".
+export function siparisRetiCoz(metin: string): { oneren: string | null; vekaleten: string | null; not: string } | null {
+  if (!metin.startsWith(SIPARIS_RET_ONEKI)) return null;
+  const m = /^ \(öneren (.*?)\)(?: \(vekaleten (.*?) adına\))?(?:: ([\s\S]*))?$/.exec(metin.slice(SIPARIS_RET_ONEKI.length));
+  return m ? { oneren: m[1] ?? null, vekaleten: m[2] ?? null, not: m[3] ?? '' } : { oneren: null, vekaleten: null, not: '' };
+}
+
+export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtami): OnayGecmisiSatiri[] {
+  const satirlar: OnayGecmisiSatiri[] = [];
+  for (const r of talepler) {
+    const ortak = { talepId: r.id, talepNo: r.no, baslik: r.title };
+    const a = r.award;
+    const kararTutari = a ? o.kararTutari(r) : null;
+    for (const x of a?.approvals ?? []) {
+      const siparis = x.note === SIPARIS_ONAY_NOTU || x.note.startsWith(`${SIPARIS_ONAY_NOTU}: `);
+      satirlar.push({
+        ...ortak, anahtar: `o:${x.id}`, tur: siparis ? 'siparis' : 'karar', tutar: siparis ? null : kararTutari,
+        gonderenAdi: siparis ? null : a?.by || null, gonderim: null, durum: x.decision === 'approved' ? 'onaylandi' : 'reddedildi',
+        kararVerenAdi: x.name || o.ad(x.by) || null, vekaletenAdi: x.vekaleten ?? null, karar: x.at,
+        not: siparis ? notSonrasi(x.note, SIPARIS_ONAY_NOTU) : x.note,
+      });
+    }
+    for (const h of r.log) {
+      const ret = siparisRetiCoz(h.t);
+      if (ret === null) continue;
+      satirlar.push({
+        ...ortak, anahtar: `h:${h.id}`, tur: 'siparis', tutar: null, gonderenAdi: ret.oneren, gonderim: null, durum: 'reddedildi',
+        kararVerenAdi: o.ad(h.by) || null, vekaletenAdi: ret.vekaleten, karar: h.at, not: ret.not,
+      });
+    }
+    for (const g of Object.values(r.siparisGecmisi ?? {})) {
+      for (const d of g.degisiklikler ?? []) {
+        if (d.sonuc !== 'onaylandi' && d.sonuc !== 'reddedildi') continue;
+        satirlar.push({
+          ...ortak, anahtar: `d:${d.id}`, tur: 'degisiklik', tutar: d.sonraTutar === null ? null : Number(d.sonraTutar), gonderenAdi: d.yapanAdi,
+          gonderim: null, durum: d.sonuc, kararVerenAdi: d.onaylayanAdi, vekaletenAdi: d.vekaletenAdi ?? null, karar: Date.parse(d.zaman), not: d.kararNotu,
+        });
+      }
+    }
+    if (a && o.kararBekliyor(r)) {
+      satirlar.push({
+        ...ortak, anahtar: `k:${r.id}`, tur: 'karar', tutar: kararTutari, gonderenAdi: a.by || null, gonderim: gun(a.decidedAt),
+        durum: 'bekliyor', kararVerenAdi: null, vekaletenAdi: null, karar: null, not: '',
+      });
+    }
+    const on = r.siparisOnerisi;
+    if (on) {
+      satirlar.push({
+        ...ortak, anahtar: `s:${r.id}`, tur: on.tur === 'siparis-degistir' ? 'degisiklik' : 'siparis', tutar: on.yeniTutar,
+        gonderenAdi: on.onerenAdi || null, gonderim: on.zaman, durum: 'bekliyor', kararVerenAdi: null, vekaletenAdi: null, karar: null, not: on.gerekce,
+      });
+    }
+  }
+  // Bekleyenler önce (en eski bekleyen en üstte), sonra kararlar yeniden eskiye.
+  return satirlar.sort((x, y) => (x.durum === 'bekliyor') !== (y.durum === 'bekliyor') ? (x.durum === 'bekliyor' ? -1 : 1)
+    : x.durum === 'bekliyor' ? (x.gonderim ?? 0) - (y.gonderim ?? 0) : (y.karar ?? 0) - (x.karar ?? 0));
+}
+
+export interface GecmisSuzgeci { durum: 'hepsi' | OnayDurumu; tur: 'hepsi' | OnayTuru; bas: string; son: string; yalnizVekaleten: boolean }
+// Tarih aralığı karar gününe uygulanır; bekleyen her zaman kalır. Boş uç sınırsızdır. Gün yerel takvimdir.
+export function gecmisSuz(satirlar: readonly OnayGecmisiSatiri[], s: GecmisSuzgeci): OnayGecmisiSatiri[] {
+  const yerelGun = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  return satirlar.filter((x) => {
+    if (s.durum !== 'hepsi' && x.durum !== s.durum) return false;
+    if (s.tur !== 'hepsi' && x.tur !== s.tur) return false;
+    if (s.yalnizVekaleten && x.vekaletenAdi === null) return false;
+    if (x.durum === 'bekliyor' || x.karar === null) return true;
+    const g = yerelGun(x.karar);
+    return (s.bas === '' || g >= s.bas) && (s.son === '' || g <= s.son);
+  });
+}
