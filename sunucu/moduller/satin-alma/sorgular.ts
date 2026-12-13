@@ -622,16 +622,23 @@ export function logoSiparisKalemleriOku(db: Db, siparisIdler: readonly number[])
     [siparisIdler],
   );
 }
+// 4429: Logo kaydının firma ve dönemi (yardımcının o anki dönemi ya da aynanın); bilinmiyorsa null, sütun boş kalır.
+export type LogoYeri = { firma: number; donem: number | null } | null;
+const yerParametreleri = (yer: LogoYeri | undefined): [number | null, number | null] => [yer?.firma ?? null, yer?.donem ?? null];
+// İlk yazımda boş kalan firma ve dönem tekrar gelen aynı sonuçla doldurulur; dolu damga değişmez.
+const DAMGA = (onek: string, f: string, d: string) =>
+  `logo_firma = coalesce(${onek}logo_firma, ${f}::int), logo_donem = CASE WHEN ${onek}logo_firma IS NULL THEN ${d}::int ELSE ${onek}logo_donem END`;
+
 // Başarı tekrarlanabilir: aynı kayıt numarası yeniden yazılırsa değişmez. Sipariş bu arada iptal edildiyse Logo'daki kaydın iptali
 // kuyruğa girer. Dönen satır yoksa sipariş yok ya da başka kayıt numarasıyla gönderilmiş.
-export function siparisLogoBasarisiYaz(db: Db, id: number, kayitNo: string): Promise<{ talepId: string; teklifId: string } | null> {
+export function siparisLogoBasarisiYaz(db: Db, id: number, kayitNo: string, yer?: LogoYeri): Promise<{ talepId: string; teklifId: string } | null> {
   return db.tek(
-    `UPDATE satin_alma_siparis p SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL,
+    `UPDATE satin_alma_siparis p SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL, ${DAMGA('p.', '$3', '$4')},
        logo_gonderim_zamani = CASE WHEN p.logo_kayit_no IS NULL THEN now() ELSE p.logo_gonderim_zamani END,
        logo_iptal_durumu = CASE WHEN t.durum = 'iptal' THEN coalesce(p.logo_iptal_durumu, 'bekliyor') ELSE p.logo_iptal_durumu END
        FROM satin_alma_talep t WHERE t.id = p.talep_id AND p.id = $1 AND (p.logo_kayit_no IS NULL OR p.logo_kayit_no = $2)
      RETURNING p.talep_id AS "talepId", p.teklif_id AS "teklifId"`,
-    [id, kayitNo],
+    [id, kayitNo, ...yerParametreleri(yer)],
   );
 }
 export async function siparisSatiriLogoRefYaz(db: Db, sip: { talepId: string; teklifId: string }, satirId: number, ref: string): Promise<boolean> {
@@ -720,11 +727,11 @@ export function logoTalepKalemleriOku(db: Db, talepIdler: readonly number[]): Pr
   );
 }
 // Başarı tekrarlanabilir: aynı kayıt numarası yeniden yazılırsa değişmez. Dönen satır yoksa talep yok ya da başka numarayla gönderilmiş.
-export function talepLogoBasarisiYaz(db: Db, id: number, kayitNo: string): Promise<{ talepId: string } | null> {
+export function talepLogoBasarisiYaz(db: Db, id: number, kayitNo: string, yer?: LogoYeri): Promise<{ talepId: string } | null> {
   return db.tek(
-    `UPDATE satin_alma_talep SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL
+    `UPDATE satin_alma_talep SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL, ${DAMGA('', '$3', '$4')}
       WHERE sayi_id = $1 AND (logo_kayit_no IS NULL OR logo_kayit_no = $2) RETURNING id AS "talepId"`,
-    [id, kayitNo],
+    [id, kayitNo, ...yerParametreleri(yer)],
   );
 }
 export async function talepKalemiLogoRefYaz(db: Db, talepId: string, satirId: number, ref: string): Promise<boolean> {
@@ -733,11 +740,11 @@ export async function talepKalemiLogoRefYaz(db: Db, talepId: string, satirId: nu
 }
 // 4268: Logo'dan alınan talep açılışta Logo kaydına bağlanır; "gönderildi" durumu onu Logo kuyruğuna hiç sokmaz (onayda yalnız boş durum
 // "bekliyor" olur). Aynı Logo kaydına ikinci bağ tekil dizine (satin_alma_talep_logo_kayit_no_tek) takılır.
-export async function talepLogodanBagYaz(db: Db, talepId: string, kayitNo: string): Promise<boolean> {
+export async function talepLogodanBagYaz(db: Db, talepId: string, kayitNo: string, yer?: LogoYeri): Promise<boolean> {
   return (await db.tek(
-    `UPDATE satin_alma_talep SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL
+    `UPDATE satin_alma_talep SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL, logo_firma = $3, logo_donem = $4
       WHERE id = $1 AND logo_kayit_no IS NULL AND logo_gonderim_durumu IS NULL RETURNING id`,
-    [talepId, kayitNo],
+    [talepId, kayitNo, ...yerParametreleri(yer)],
   )) !== null;
 }
 export async function talepKalemiLogodanRefYaz(db: Db, talepId: string, kalemId: string, ref: string): Promise<boolean> {
@@ -745,9 +752,11 @@ export async function talepKalemiLogodanRefYaz(db: Db, talepId: string, kalemId:
     [talepId, kalemId, ref])) !== null;
 }
 // 4268: Logo kaydına bağlı CORE talebi (Logo'dan alınmış ya da CORE'dan gönderilmiş).
-export function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly string[]): Promise<{ kayitNo: string; talepId: string; sayiId: number; no: string }[]> {
+// 4429: talepte gönderim anı tutulmaz; dönemsiz eski bağın zamanı talebin oluşturulmasıdır (VARSAYIM: gönderim aynı dönemdedir).
+export function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly string[]): Promise<{ kayitNo: string; talepId: string; sayiId: number; no: string; firma: number | null; donem: number | null; zaman: Date | null }[]> {
   return db.sorgu(
-    'SELECT logo_kayit_no AS "kayitNo", id AS "talepId", sayi_id AS "sayiId", no FROM satin_alma_talep WHERE logo_kayit_no = ANY($1::text[])',
+    `SELECT logo_kayit_no AS "kayitNo", id AS "talepId", sayi_id AS "sayiId", no, logo_firma AS firma, logo_donem AS donem, olusturma AS zaman
+       FROM satin_alma_talep WHERE logo_kayit_no = ANY($1::text[])`,
     [[...kayitNolari]],
   );
 }
@@ -2910,10 +2919,11 @@ export async function siparisGrubuLogoHatasiYaz(db: Db, sayiId: number, hata: st
     WHERE sayi_id = $1 AND logo_gonderim_durumu IN ('bekliyor', 'hata')`, [sayiId, hata]);
 }
 // Başarı: kayıt numarası bir kez yazılır; aynı numara ikinci kez gelirse değişmez, başka numara gelirse satır dönmez (çağıran hata atar).
-export function siparisGrubuLogoBasarisiYaz(db: Db, sayiId: number, kayitNo: string): Promise<{ id: string } | null> {
+export function siparisGrubuLogoBasarisiYaz(db: Db, sayiId: number, kayitNo: string, yer?: LogoYeri): Promise<{ id: string } | null> {
   return db.tek<{ id: string }>(
-    `UPDATE satin_alma_siparis_grubu SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL, logo_gonderim_zamani = coalesce(logo_gonderim_zamani, now())
-      WHERE sayi_id = $1 AND durum = 'acik' AND (logo_kayit_no IS NULL OR logo_kayit_no = $2) RETURNING id`, [sayiId, kayitNo]);
+    `UPDATE satin_alma_siparis_grubu SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL, logo_gonderim_zamani = coalesce(logo_gonderim_zamani, now()),
+       ${DAMGA('', '$3', '$4')}
+      WHERE sayi_id = $1 AND durum = 'acik' AND (logo_kayit_no IS NULL OR logo_kayit_no = $2) RETURNING id`, [sayiId, kayitNo, ...yerParametreleri(yer)]);
 }
 // Grup Logo'ya gidince üyelerin tek başına gönderim durumu düşer (gruptaki sipariş tek başına gitmez; CHECK satin_alma_siparis_grupta_logo).
 export async function grupUyeleriniLogoKuyrugundanCikar(db: Db, grupId: string): Promise<void> {
@@ -3050,13 +3060,15 @@ export async function kokNedenSil(db: Db, k: { talepId: string; teklifId: string
 }
 
 // 4419 S1: Logo kayıt numarası CORE'da bir siparişe (gönderilmiş ya da Logo'dan alınmış) ya da sipariş grubuna bağlı olanlar.
-export async function logoKaydinaBagliSiparisler(db: Db, logoKayitNolari: readonly string[]): Promise<Map<string, { coreId: number; coreNo: string }>> {
-  if (logoKayitNolari.length === 0) return new Map();
-  // Grup fişi de CORE'undur; ayna bağı grubun sayı kimliği ve numarasıyla gösterilir.
-  return new Map((await db.sorgu<{ kayitNo: string; coreId: number; coreNo: string }>(
-    `SELECT logo_kayit_no AS "kayitNo", id AS "coreId", no AS "coreNo" FROM satin_alma_siparis WHERE logo_kayit_no = ANY($1::text[])
-     UNION ALL SELECT logo_kayit_no, sayi_id, no FROM satin_alma_siparis_grubu WHERE logo_kayit_no = ANY($1::text[])`, [[...logoKayitNolari]]))
-    .map((r) => [r.kayitNo, { coreId: r.coreId, coreNo: r.coreNo }]));
+export interface LogoBagi { kayitNo: string; coreId: number; coreNo: string; firma: number | null; donem: number | null; zaman: Date | null }
+// Bağın zamanı gönderim ya da alma anıdır (dönemsiz eski bağı dönem başlangıcıyla karşılaştırmak için). Numarası boş eski sipariş "SA #id" görünür.
+export function logoKaydinaBagliSiparisler(db: Db, logoKayitNolari: readonly string[]): Promise<LogoBagi[]> {
+  if (logoKayitNolari.length === 0) return Promise.resolve([]);
+  return db.sorgu<LogoBagi>(
+    `SELECT logo_kayit_no AS "kayitNo", id AS "coreId", coalesce(nullif(btrim(no), ''), 'SA #' || id) AS "coreNo", logo_firma AS firma, logo_donem AS donem,
+       logo_gonderim_zamani AS zaman FROM satin_alma_siparis WHERE logo_kayit_no = ANY($1::text[])
+     UNION ALL SELECT logo_kayit_no, sayi_id, no, logo_firma, logo_donem, logo_gonderim_zamani FROM satin_alma_siparis_grubu WHERE logo_kayit_no = ANY($1::text[])`,
+    [[...logoKayitNolari]]);
 }
 
 // 4419 S1: CORE'un Logo'ya kendi numarasıyla gönderdiği fiş geri gelmesin: numara bir sipariş ya da grup numarasıysa CORE'undur.
@@ -3088,11 +3100,12 @@ export function siparissizAcikTalepKalemleri(db: Db, malzemeNolari: readonly num
 // 4419 S1 (Madde 3 a): Logo'dan alınan sipariş Logo'da verilmiştir; CORE'da gönderilmiş ve Logo kaynaklı işaretlenir (Logo kuyruklarına hiç girmez).
 // Yalnız henüz Logo durumu olmayan sipariş işaretlenir; satırlar Logo satır kayıt numarasını alır.
 export async function siparisiLogodanIsaretle(
-  db: Db, talepId: string, teklifId: string, logoKayitNo: string, satirlar: readonly { kalemId: string; logoSatirRef: string }[],
+  db: Db, talepId: string, teklifId: string, logoKayitNo: string, satirlar: readonly { kalemId: string; logoSatirRef: string }[], yer?: LogoYeri,
 ): Promise<{ id: number; no: string } | null> {
   const p = await db.tek<{ id: number; no: string }>(
-    `UPDATE satin_alma_siparis SET logodan_alindi = true, logo_kayit_no = $3, logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now()
-      WHERE talep_id = $1 AND teklif_id = $2 AND logo_gonderim_durumu IS NULL RETURNING id, no`, [talepId, teklifId, logoKayitNo]);
+    `UPDATE satin_alma_siparis SET logodan_alindi = true, logo_kayit_no = $3, logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(),
+       logo_firma = $4, logo_donem = $5
+      WHERE talep_id = $1 AND teklif_id = $2 AND logo_gonderim_durumu IS NULL RETURNING id, no`, [talepId, teklifId, logoKayitNo, ...yerParametreleri(yer)]);
   if (p === null) return null;
   await db.sorgu(
     `UPDATE satin_alma_siparis_satiri s SET logo_satir_ref = b.ref FROM unnest($3::uuid[], $4::text[]) AS b(kalem, ref)

@@ -18,6 +18,7 @@ import { kopruIstemcisiKur } from './kopru.ts';
 import { logodanTalepAl, logodanTalepOnizle } from './logodan-talep-alma.ts';
 import { sahteBelgeIcerigiKur, type SahteBelgeIcerigi } from './sahte-belge-icerigi.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
+import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 
 // 4268 (karar a): Logo talep fişini CORE satın alma talebine alma. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
@@ -209,5 +210,21 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
     assert.equal(r.durum, 'tamam', JSON.stringify(r));
     assert.deepEqual(r.kayitlar.map((x) => [x.no, x.durum]), [['ORN-LX-2', 'alinabilir']]);
     await assert.rejects(al(208), /bu kayıtla talep fişi yok/);
+  });
+
+  test('4429 DS-10 alınan talep yardımcının firma ve dönemiyle damgalanır; yeni dönemde aynı kayıt no "CORE\'da" sayılmaz, alınır; aynı dönemde sayılır', async () => {
+    const yer = sahteSatisSiparisiKur(kopru);
+    fisEkle(fis(210, 'ORN-LD-1', [satir(2101, kartA, 3)]));
+    const ilk = await al(210);
+    const damga = () => ortam.sahip.sorgu<{ no: string; f: number | null; d: number | null }>(
+      "SELECT no, logo_firma AS f, logo_donem AS d FROM satin_alma_talep WHERE logo_kayit_no = '210' ORDER BY sayi_id");
+    assert.deepEqual(await damga(), [{ no: ilk.talepNo, f: 1, d: 1 }]);
+    yer.donem = 2;
+    assert.deepEqual((await onizle('ORN-LD-1')).kayitlar.map((x) => [x.durum, x.core?.no ?? null]), [['alinabilir', null]], 'eski dönemin bağı yeni dönemde sayılmaz');
+    const ikinci = await al(210);
+    assert.deepEqual(await damga(), [{ no: ilk.talepNo, f: 1, d: 1 }, { no: ikinci.talepNo, f: 1, d: 2 }]);
+    assert.deepEqual((await onizle('ORN-LD-1')).kayitlar.map((x) => [x.durum, x.core?.no]), [['core', ikinci.talepNo]], 'aynı dönemde CORE\'da');
+    await assert.rejects(al(210), /daha önce alınmış/);
+    assert.deepEqual(yazmalar(), []);
   });
 });

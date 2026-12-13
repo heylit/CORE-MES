@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import pg from 'pg';
 import type { Db } from '#cekirdek/db.ts';
 import { gecersiz } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -16,11 +17,12 @@ import { satinAlmaIsi } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { BELIRSIZ_BEKLEME_MS } from './kurallar.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
+import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
 import { sahteTalepFisiKur } from './sahte-talep-fisi.ts';
 import { baglantiHatasiniTemizle, sonBaglantiHatasi } from './yardimci-baglanti.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { coreSiparisiLogodaMi, grupSiparisNoYaz } from './sorgular.ts';
-import { gidenIzleme, gidenYenidenGonder, malzemeEslemesiYaz, malzemeTuru, satinAlmaTuru, yeniSurecBellegi } from './servis.ts';
+import { gidenIzleme, gidenYenidenGonder, LOGO_KAYDI_BASKA_BAGDA, malzemeEslemesiYaz, malzemeTuru, satinAlmaTuru, yeniSurecBellegi } from './servis.ts';
 import type {
   LogoyaBekletmeGidecekSiparis, LogoyaGidecekKarsilama, LogoyaGidecekSiparis, LogoyaGuncellemeGidecekSiparis, LogoyaGuncellemeGidecekMalzeme, SatinAlmaKaynagi, SatirBaglari,
   SatinAlmaTurOrtami, SiparisLogoSonucu, Tamam, TurOrtami, TurSonucu, TxAcan,
@@ -35,14 +37,14 @@ const ZAMAN_ASIMI_SURESI_MS = 300;
 // kuyruktan çıkar; "hata" alan kuyrukta kalır; reddet doluyken sonuç yazımı satın alma kuralı gibi reddedilir.
 type Durum = { durum: 'bekliyor' | 'gonderildi' | 'hata'; hata: string | null };
 interface SahteKaynak extends SatinAlmaKaynagi {
-  siparisler: Map<number, LogoyaGidecekSiparis & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
+  siparisler: Map<number, LogoyaGidecekSiparis & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null; yer?: unknown }>;
   guncellemeler: Map<number, LogoyaGuncellemeGidecekSiparis & Durum & { baglar: SatirBaglari | null }>;
   kapatmalar: Map<number, { no: string; logoKayitNo: string; satirRefleri: string[] } & Durum>;
   bekletmeler: Map<number, LogoyaBekletmeGidecekSiparis & Durum>;
   iptaller: Map<number, { no: string; logoKayitNo: string } & Durum>;
-  talepler: Map<number, GonderilecekTalep & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
+  talepler: Map<number, GonderilecekTalep & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null; yer?: unknown }>;
   karsilamalar: Map<number, LogoyaGidecekKarsilama & Durum & { ref: string | null }>;
-  gruplar: Map<number, LogoyaGidecekSiparis & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
+  gruplar: Map<number, LogoyaGidecekSiparis & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null; yer?: unknown }>;
   grupIptaller: Map<number, { no: string; logoKayitNo: string; kesin: boolean | null } & Durum>;
   reddet: boolean;
 }
@@ -75,6 +77,7 @@ function sahteKaynak(): SahteKaynak {
       if ('hata' in sonuc) { s.durum = 'hata'; s.hata = sonuc.hata; return; }
       s.kayitNo = sonuc.kayitNo;
       s.satirRefleri = sonuc.satirlar;
+      s.yer = sonuc.yer;
       s.hata = null;
     },
     async guncellemeGidecekler(_db: Db, sinir: number) {
@@ -113,6 +116,7 @@ function sahteKaynak(): SahteKaynak {
       if ('hata' in sonuc) { t.hata = sonuc.hata; return; }
       t.kayitNo = sonuc.kayitNo;
       t.satirRefleri = sonuc.satirlar;
+      t.yer = sonuc.yer;
       t.hata = null;
     },
     async karsilamaGidecekler(_db: Db, sinir: number) {
@@ -132,6 +136,7 @@ function sahteKaynak(): SahteKaynak {
       if ('hata' in sonuc) { g.hata = sonuc.hata; return; }
       g.kayitNo = sonuc.kayitNo;
       g.satirRefleri = sonuc.satirlar;
+      g.yer = sonuc.yer;
       g.hata = null;
     },
     // Satın alma kuralı: kuyrukta yalnız 'bekliyor'; kesin ret 'hata' olur (yinelenmez), öteki başarısızlık kuyrukta kalır.
@@ -252,8 +257,8 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.equal(kopru.istekler.length, 0, 'niyet turunda istek yok');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'gonderildi' });
     assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), [
-      `GET /api/PurchaseOrder/find/${s.no}`, 'GET /api/Arp/find/C-DENEME-01', 'POST /api/PurchaseOrder/AddRich',
-    ]);
+      `GET /api/PurchaseOrder/find/${s.no}`, 'GET /api/Arp/find/C-DENEME-01', 'POST /api/PurchaseOrder/AddRich', 'GET /api/SalesOrder/list',
+    ], '4429: açılınca yardımcının dönemi okunur');
     assert.deepEqual(kopru.istekler[2]?.govde, {
       number: s.no, date: '12.10.2026', arpCode: 'C-DENEME-01', orderStatus: 4,
       lines: [
@@ -265,6 +270,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     const t = kaynak.siparisler.get(s.id)!;
     assert.equal(t.kayitNo, String(logo.ref));
     assert.deepEqual(t.satirRefleri, s.satirlar.map((x, i) => ({ satirId: x.satirId, logoSatirRef: String(logo.satirlar[i]) })));
+    assert.equal(t.yer, undefined, '4429: dönem okunamadı (yardımcıda liste yok): damga yok, sonuç yine yazılır');
     const g = await giden('siparis', s.id);
     assert.equal(g?.son_sonuc, 'gonderildi');
     assert.equal(g?.logo_kayit_no, String(logo.ref));
@@ -293,7 +299,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.equal(await giden('siparis', grup.id), null, 'tek sipariş belgesine iz düşmez');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: grup.id, sonuc: 'gonderildi' });
     assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), [
-      'GET /api/PurchaseOrder/find/SP-2026-G01', 'GET /api/Arp/find/C-DENEME-01', 'POST /api/PurchaseOrder/AddRich',
+      'GET /api/PurchaseOrder/find/SP-2026-G01', 'GET /api/Arp/find/C-DENEME-01', 'POST /api/PurchaseOrder/AddRich', 'GET /api/SalesOrder/list',
     ]);
     assert.deepEqual(kopru.istekler[2]?.govde, {
       number: 'SP-2026-G01', date: '12.10.2026', arpCode: 'C-DENEME-01', orderStatus: 4,
@@ -542,7 +548,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: t.id });
     assert.equal(kopru.istekler.length, 0, 'niyet turunda istek yok');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: t.id, sonuc: 'gonderildi' });
-    assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), ['POST /api/DemandFiche/AddRich']);
+    assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), ['POST /api/DemandFiche/AddRich', 'GET /api/SalesOrder/list']);
     assert.deepEqual(kopru.istekler[0]?.govde, {
       number: t.no, date: '12.10.2026', logoStatus: 1,
       lines: [
@@ -556,6 +562,56 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(x.satirRefleri, t.satirlar.map((k, i) => ({ satirId: k.satirId, logoSatirRef: String(logo.satirlar[i]) })));
     assert.equal((await giden('talep', t.id))?.son_sonuc, 'gonderildi');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'talep kuyruğu boşalınca sipariş başlar');
+  });
+
+  test('4429 DS-4 açılan sipariş, grup ve talep fişine yardımcının firma ve dönemi damgalanır (sonuç ve giden kutusu); "zaten-vardi" de damgalı', async () => {
+    const yer = sahteSatisSiparisiKur(kopru);
+    yer.donem = 2;
+    const s = siparisEkle();
+    const t = talepEkle();
+    const bellek = yeniSurecBellegi();
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: t.id });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: t.id, sonuc: 'gonderildi' });
+    assert.deepEqual(kaynak.talepler.get(t.id)?.yer, { firma: 1, donem: 2 });
+    // İlk sonuç yazılamaz ("yazilamadi"); yeniden denemede numarayla bulunur ("zaten-vardi") ve dönem yeniden okunur (Risk 4429 R2).
+    kaynak.reddet = true;
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'yazilamadi' });
+    assert.equal(kaynak.siparisler.get(s.id)?.yer, undefined);
+    kaynak.reddet = false;
+    yer.donem = 3;
+    simdi += 3600_000;
+    await tur(ortami(bellek));
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'zaten-vardi' });
+    assert.deepEqual(kaynak.siparisler.get(s.id)?.yer, { firma: 1, donem: 3 });
+    assert.deepEqual(await vt().tek('SELECT logo_firma, logo_donem FROM logo_giden WHERE belge_turu = \'siparis\' AND belge_no = $1', [s.id]), { logo_firma: 1, logo_donem: 3 });
+  });
+
+  test('4429 DS-12 (Risk R2): dönem okunamayıp damgasız bağ eski bağa takılırsa gönderim "yazilamadi" ve anlaşılır ileti; sonraki denemede dönem okunur, sonuç yazılır', async () => {
+    const s = siparisEkle();
+    // Gerçek tekil dizinin davranışı: damgasız (0, 0) bağ, aynı numaralı damgasız eski bağa takılır.
+    const sonuc = kaynak.sonuc.bind(kaynak);
+    kaynak.sonuc = async (db, id, x) => {
+      if (!('hata' in x) && x.yer === undefined) {
+        const e = new pg.DatabaseError('tekil ihlal', 0, 'error');
+        Object.assign(e, { code: '23505', constraint: 'satin_alma_siparis_logo_kayit_no_tek', table: 'satin_alma_siparis' });
+        throw e;
+      }
+      return sonuc(db, id, x);
+    };
+    const bellek = yeniSurecBellegi();
+    await tur(ortami(bellek));
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'yazilamadi' });
+    const g = await giden('siparis', s.id);
+    assert.ok(g?.son_hata?.endsWith(`CORE kaydına yazılamadı: ${LOGO_KAYDI_BASKA_BAGDA}`), g?.son_hata ?? '');
+    assert.equal(kaynak.siparisler.get(s.id)?.kayitNo, null);
+    const yer = sahteSatisSiparisiKur(kopru);
+    yer.donem = 2;
+    simdi += 3600_000;
+    await tur(ortami(bellek));
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'zaten-vardi' });
+    assert.deepEqual(kaynak.siparisler.get(s.id)?.yer, { firma: 1, donem: 2 });
+    assert.equal(kopru.siparisAcilan.get(s.no), 1, 'numarayla bulunur, ikinci açma yok');
   });
 
   test('LGS-31 (4153) talep anahtarı kapalıyken bekleyen talep gönderilmeyecek olur, istek yok; sipariş talepten bağımsız gider; anahtar açılınca da gitmez', async () => {

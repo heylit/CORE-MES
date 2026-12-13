@@ -55,6 +55,16 @@ async function fiseBaglilar(db: Db, gidenTuru: string, imlecTuru: LogoOtomatikAl
   return giden.filter((g) => ayniLogoKaydi({ firma: g.logoFirma, donem: g.logoDonem, zaman: g.zaman }, yer, sinir));
 }
 
+// 4429: satın alma bağları (sipariş, grup, talep) kendi tablosunda damgalıdır; aynı süzme. Zamanı bilinmeyen dönemsiz bağ bu döneme sayılır
+// (bağlı görünür, ikinci kayıt açılmaz).
+const BILINMEYEN_ZAMAN = new Date(8.64e15);
+export async function donemdekiBaglar<T extends { firma: number | null; donem: number | null; zaman: Date | null }>(
+  db: Db, imlecTuru: LogoOtomatikAlmaTuru, baglar: readonly T[], yer: LogoDonemi | null,
+): Promise<T[]> {
+  const sinir = yer === null || baglar.length === 0 ? null : await donemBaslangici(db, imlecTuru, yer);
+  return baglar.filter((b) => ayniLogoKaydi({ firma: b.firma, donem: b.donem, zaman: b.zaman ?? BILINMEYEN_ZAMAN }, yer, sinir));
+}
+
 // Logo kaydına bağlı CORE siparişi (alınmış, elle bağlanmış ya da CORE'dan gönderilmiş): giden kutusu sıra kimliğini tutar.
 // 4422 D4: Logo satış teklifi kayıt numarasından CORE'daki teklife bağ (CORE'un gönderdiği ya da Logo'dan alınan). Teklif firma tablosundadır.
 export async function teklifCorelari(db: Db, kayitNolari: readonly number[], firma: number | null): Promise<Map<number, { teklifId: number; no: string }>> {

@@ -12,7 +12,7 @@ import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { siparisIcerigiAyikla, type LogoSiparisIcerigi } from '../kurallar.ts';
-import { kartlar } from '../logodan-alma.ts';
+import { donemdekiBaglar, kartlar } from '../logodan-alma.ts';
 import {
   LOGO_SIPARIS_SEVK_EDILEBILIR, logodanSatinAlmaDegerlendir, satinAlmaEkleriniAyikla, satinAlmaTerminleri, SATIN_ALMA_SIPARISI_ILETILERI,
   type SatinAlmaIcerigi,
@@ -136,6 +136,7 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
     firmaId: g.firmaId, logoKayitNo: g.logoKayitNo, logoNo: g.logoNo, tarih: g.tarih!, paraBirimi: g.paraBirimi as 'TRY' | 'USD' | 'EUR', kur: g.kur,
     projeId: proje !== null && proje.durum === 'aktif' ? proje.id : null,
     satirlar: g.satirlar.map((x) => ({ ...x, termin: termin.satirlar.get(x.logoSatirRef)! })),
+    yer: { firma: a.firma, donem: a.donem },
     kaynak: `${OTOMATIK_ALMA_KAYNAGI} (${ad})`,
   }, () => undefined);
   // Ortada uç yok: denetim kaydı kaynağı ve kimin adına açıldığını taşır (aynı transaction; açma geri alınırsa kayıt da geri alınır).
@@ -154,8 +155,11 @@ export const SATIN_ALMA_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   // Logo'da öneri durumundaki sipariş sevk edilebilir yapılınca, terminsiz ya da sipariş tarihinden önce terminli satır Logo'da düzeltilince
   // alınsın diye içerik yeniden okunur.
   yenidenOkunur: (a) => a.logoDurumu !== LOGO_SIPARIS_SEVK_EDILEBILIR || terminYenidenOkunur(a),
-  // Dönem eşleşmesi 4429'da (bağ firma/dönem damgası); şimdilik kayıt no.
-  coreBagi: async (db, b) => (await logoKaydinaBagliSiparisler(db, [b.logoKayitNo])).get(String(b.logoKayitNo)) ?? null,
+  // 4429: bağ yalnız aynı firma ve dönemde sayılır (yeni dönemde aynı kayıt numarası başka fiştir).
+  coreBagi: async (db, b) => {
+    const [p] = await donemdekiBaglar(db, 'satin-alma-siparisi', await logoKaydinaBagliSiparisler(db, [b.logoKayitNo]), { firma: b.firma, donem: b.donem });
+    return p === undefined ? null : { coreId: p.coreId, coreNo: p.coreNo };
+  },
   degerlendir,
   ac,
 };

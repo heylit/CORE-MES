@@ -118,11 +118,12 @@ export { belgeGenelGiderOranlari } from './servis.ts';
 export { idariTalepSatinAlmalari, idariTaleptenTalepAc } from './servis.ts';
 // 4268: Logo'dan talep alma (logo modülü çağırır).
 export { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from './servis.ts';
+export type { LogoTalepBagi } from './servis.ts';
 export type { LogodanTalep } from './servis.ts';
 // 4419 S1: Logo'dan otomatik alma (logo modülü tür kaydı) satın alma siparişini bu işlevle açar; bağlı ve CORE numaralı fişi bu okumalarla ayırır.
 export { LOGODAN_SIPARIS_ILETILERI, logodanSiparisAc } from './servis.ts';
 export type { LogodanSiparis } from './servis.ts';
-export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<Map<string, { coreId: number; coreNo: string }>> =>
+export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<sorgu.LogoBagi[]> =>
   sorgu.logoKaydinaBagliSiparisler(db, logoKayitNolari.map(String));
 export const siparisNumarasiCoredaMi = (db: Db, nolar: readonly string[]): Promise<boolean> =>
   sorgu.siparisNumarasiCoredaMi(db, [...new Set(nolar.map((n) => n.trim().toUpperCase()).filter((n) => n !== ''))]);

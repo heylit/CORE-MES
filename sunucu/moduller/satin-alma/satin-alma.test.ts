@@ -3433,6 +3433,31 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await assert.rejects(logoSonucu(ib, { kayitNo: '4711', satirlar: [] }), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
   });
 
+  const damga = async (id: number) => vt().tx((db) => db.tek<{ f: number | null; d: number | null; k: string | null }>(
+    'SELECT logo_firma AS f, logo_donem AS d, logo_kayit_no AS k FROM satin_alma_siparis WHERE id = $1', [id]));
+
+  test('4429 DS-1/DS-2: Logo kayıt numarası firma ve dönemle tekildir; damgasız eski bağlar kendi aralarında eskisi gibi tekildir; dolu damga değişmez', async () => {
+    const x = await bolunmusSiparis();
+    const y = await bolunmusSiparis();
+    const [ia, ib, ic, id] = [await siparisNo(x.s.id, x.a), await siparisNo(x.s.id, x.b), await siparisNo(y.s.id, y.a), await siparisNo(y.s.id, y.b)];
+    // DS-1: dönem 1'in 4729'u yeni dönemde (2) başka fiştir; ikisi de yazılır.
+    await logoSonucu(ia, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 1 } });
+    await logoSonucu(ib, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 2 } });
+    assert.deepEqual([await damga(ia), await damga(ib)], [{ f: 1, d: 1, k: '4729' }, { f: 1, d: 2, k: '4729' }]);
+    // Aynı dönemde aynı numara reddedilir (adıyla).
+    await assert.rejects(logoSonucu(ic, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 2 } }), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
+    // DS-2: damgasız (dönemi okunamamış) bağ damgalılarla çakışmaz; ikinci damgasız aynı numara reddedilir.
+    await logoSonucu(ic, { kayitNo: '4729', satirlar: [] });
+    assert.deepEqual(await damga(ic), { f: null, d: null, k: '4729' });
+    await assert.rejects(logoSonucu(id, { kayitNo: '4729', satirlar: [] }), kisitla('satin_alma_siparis_logo_kayit_no_tek'));
+    // Tekrarlanan sonuç: boş damga sonradan gelen dönemle dolar, dolu damga değişmez.
+    await logoSonucu(ia, { kayitNo: '4729', satirlar: [], yer: { firma: 1, donem: 5 } });
+    assert.deepEqual(await damga(ia), { f: 1, d: 1, k: '4729' });
+    await logoSonucu(id, { kayitNo: '4730', satirlar: [] });
+    await logoSonucu(id, { kayitNo: '4730', satirlar: [], yer: { firma: 1, donem: 3 } });
+    assert.deepEqual(await damga(id), { f: 1, d: 3, k: '4730' });
+  });
+
   const guncellemeKuyrugu = async (idler: number[]) => (await vt().tx((db) => logoyaGuncellemeGidecekSiparisler(db, 10000))).filter((x) => idler.includes(x.id));
   const guncellemeSonucu = (id: number, sonuc: Parameters<typeof siparisLogoGuncellemeSonucu>[2]) => vt().tx((db) => siparisLogoGuncellemeSonucu(db, id, sonuc));
 
@@ -3823,6 +3848,19 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await assert.rejects(talepSonucu(id, { kayitNo: 'T-2', satirlar: [] }));
     // Başka talebin fişi kendi kuyruğunda kalır.
     assert.deepEqual(await talepKuyrugu([await talepNo(diger.s.id)]).then((x) => x.map((y) => y.durum)), ['bekliyor']);
+  });
+
+  test('4429 DS-3 talep fişi: Logo kayıt numarası firma ve dönemle tekildir; damga yazılır', async () => {
+    const x = await bolunmusSiparis();
+    const y = await bolunmusSiparis();
+    const z = await bolunmusSiparis();
+    const [tx, ty, tz] = [await talepNo(x.s.id), await talepNo(y.s.id), await talepNo(z.s.id)];
+    await talepSonucu(tx, { kayitNo: 'T-4429', satirlar: [], yer: { firma: 1, donem: 1 } });
+    await talepSonucu(ty, { kayitNo: 'T-4429', satirlar: [], yer: { firma: 1, donem: 2 } });
+    await assert.rejects(talepSonucu(tz, { kayitNo: 'T-4429', satirlar: [], yer: { firma: 1, donem: 2 } }), kisitla('satin_alma_talep_logo_kayit_no_tek'));
+    const damgalar = await vt().tx((db) => db.sorgu<{ f: number | null; d: number | null }>(
+      'SELECT logo_firma AS f, logo_donem AS d FROM satin_alma_talep WHERE sayi_id = ANY($1::int[]) ORDER BY sayi_id', [[tx, ty, tz]]));
+    assert.deepEqual(damgalar, [{ f: 1, d: 1 }, { f: 1, d: 2 }, { f: null, d: null }]);
   });
 
   test('#205 S3 b karşılama: talep fişi ve sipariş Logo\'da satır numarası alınca sipariş satırı karşılama kuyruğuna girer; hata kalır, başarı çıkarır; iptal edilen sipariş ve gitmemiş fiş karşılanmaz', async () => {

@@ -15,6 +15,7 @@ import { LOGODAN_SATIN_ALMA_ILETILERI, SATIN_ALMA_SIPARISI_ILETILERI } from '../
 import { sahteBelgeIcerigiKur } from '../sahte-belge-icerigi.ts';
 import type { SahteBelgeIcerigi } from '../sahte-belge-icerigi.ts';
 import { sahteDegisenlerKur } from '../sahte-degisenler.ts';
+import type { SahteDegisenler } from '../sahte-degisenler.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatinAlmaSiparisiKur } from '../sahte-satin-alma-siparisi.ts';
@@ -39,6 +40,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
   let kopru: SahteKopru;
   let liste: SahteSatinAlma;
   let belge: SahteBelgeIcerigi;
+  let degisen: SahteDegisenler;
   let yoneticiId = 0;
   let acanId = 0;
   let okurId = 0;
@@ -123,7 +125,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     kopru = await sahteKopruAc();
     liste = sahteSatinAlmaSiparisiKur(kopru);
     belge = sahteBelgeIcerigiKur(kopru);
-    sahteDegisenlerKur(kopru);
+    degisen = sahteDegisenlerKur(kopru);
     fisEkle({ ref: 401, no: 'ORN-SA-1', kod: kartKodu });
     fisEkle({ ref: 402, no: 'ORN-SA-2', kod: kartKodu, ek: { status: 1 } });
     fisEkle({ ref: 403, no: 'ORN-SA-3', kod: kartKodu, ek: { arpCode: 'ORN-T-YOK' } });
@@ -238,5 +240,35 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     const imlec = await ortam.sahip.tek<{ son_ref: string; son_hata: string | null; firma: number; donem: number }>(
       "SELECT son_ref::text, son_hata, firma, donem FROM logo_ayna_imlec WHERE tur = 'satin-alma-siparisi'");
     assert.deepEqual(imlec, { son_ref: '410', son_hata: null, firma: 1, donem: 1 });
+  });
+
+  // 4429: aynı kayıt numarası yeni dönemde başka fiştir. Bağ yalnız aynı firma ve dönemde sayılır; damgasız eski bağ dönem başlangıcıyla ayrılır.
+  test('4429 DS-8, DS-5, DS-9, DS-11: alınan siparişe aynanın dönemi yazılır; yeni dönemde aynı kayıt no alınır; damgasız bağ başlangıçtan önceyse başka, sonraysa aynı dönem', async () => {
+    const damga = (ref: string) => ortam.sahip.sorgu<{ id: number; f: number | null; d: number | null }>(
+      'SELECT id, logo_firma AS f, logo_donem AS d FROM satin_alma_siparis WHERE logo_kayit_no = $1 ORDER BY id', [ref]);
+    const aynaD = (ref: number, donem: number) => ortam.sahip.tek<{ durum: string; core_id: number | null }>(
+      "SELECT durum, core_id FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1 AND donem = $2", [ref, donem]);
+    const [e401] = await damga('401');
+    assert.deepEqual({ f: e401?.f, d: e401?.d }, { f: 1, d: 1 }, 'DS-8');
+    const [e402] = await damga('402');
+    const [e405] = await damga('405');
+    // Dönem 2 değişim anı sonra(60 * 30). 402'nin bağı damgasız ve değişimden önce; 405'inki damgasız ve değişimden sonra (aynı dönemde elle bağ, Risk R1).
+    await ortam.sahip.sorgu('UPDATE satin_alma_siparis SET logo_firma = NULL, logo_donem = NULL, logo_gonderim_zamani = $2 WHERE id = $1', [e402!.id, sonra(60 * 29)]);
+    await ortam.sahip.sorgu('UPDATE satin_alma_siparis SET logo_firma = NULL, logo_donem = NULL, logo_gonderim_zamani = $2 WHERE id = $1', [e405!.id, sonra(60 * 31)]);
+    degisen.donem = 2;
+    liste.basliklar.length = 0;
+    belge.belgeler.length = 0;
+    for (const ref of [401, 402, 405]) fisEkle({ ref, no: `ORN-SA-2-${String(ref)}`, kod: kartKodu });
+    await tur(acanId, sonra(60 * 30));
+    const y401 = await aynaD(401, 2);
+    assert.equal(y401?.durum, 'alindi', JSON.stringify(y401));
+    const s401 = await damga('401');
+    assert.deepEqual(s401.map((x) => [x.f, x.d]), [[1, 1], [1, 2]], 'DS-5: yeni dönemde ikinci sipariş, kendi dönemiyle');
+    assert.equal(y401.core_id, s401[1]!.id);
+    assert.equal((await aynaD(402, 2))?.durum, 'alindi', 'DS-9: damgasız bağ dönem başlangıcından önce: başka dönem');
+    assert.equal(await siparisSayisi(402), 2);
+    assert.deepEqual(await aynaD(405, 2), { durum: 'bagli', core_id: e405!.id }, 'DS-9/DS-11: damgasız bağ başlangıçtan sonra: aynı dönem, ikinci sipariş yok');
+    assert.equal(await siparisSayisi(405), 1);
+    assert.deepEqual(yazmalar(), []);
   });
 });

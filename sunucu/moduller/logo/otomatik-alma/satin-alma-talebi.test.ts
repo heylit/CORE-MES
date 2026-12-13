@@ -8,6 +8,7 @@ import { LOGODAN_TALEP_ILETILERI_KURAL, SATIN_ALMA_TALEBI_ILETILERI } from '../l
 import { sahteBelgeIcerigiKur } from '../sahte-belge-icerigi.ts';
 import type { SahteBelgeIcerigi } from '../sahte-belge-icerigi.ts';
 import { sahteDegisenlerKur } from '../sahte-degisenler.ts';
+import type { SahteDegisenler } from '../sahte-degisenler.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
@@ -27,6 +28,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
   let ortam: TestVeritabani;
   let kopru: SahteKopru;
   let belge: SahteBelgeIcerigi;
+  let degisen: SahteDegisenler;
   const liste: Record<string, unknown>[] = [];
   let yoneticiId = 0;
   let acanId = 0;
@@ -86,7 +88,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
 
     kopru = await sahteKopruAc();
     belge = sahteBelgeIcerigiKur(kopru);
-    sahteDegisenlerKur(kopru);
+    degisen = sahteDegisenlerKur(kopru);
     kopru.ekUclar.push((i, yanit) => {
       if (i.yontem !== 'GET' || i.yol !== '/api/DemandFiche/list') return false;
       if (!i.sorgu.get('from')) { yanit(400, { success: false, logicalRef: 0, error: 'from zorunlu', validate: null }); return true; }
@@ -193,5 +195,36 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     const imlec = await ortam.sahip.tek<{ son_ref: string; son_hata: string | null; firma: number; donem: number }>(
       "SELECT son_ref::text, son_hata, firma, donem FROM logo_ayna_imlec WHERE tur = 'satin-alma-talebi'");
     assert.deepEqual(imlec, { son_ref: '509', son_hata: null, firma: 1, donem: 1 });
+  });
+
+  // 4429: talepte gönderim anı tutulmaz; damgasız eski bağın zamanı talebin oluşturulmasıdır (saat testte elle verilir).
+  test('4429 DS-8, DS-6, DS-9: alınan talebe aynanın dönemi yazılır; yeni dönemde aynı kayıt no alınır; damgasız bağ başlangıçtan önceyse başka, sonraysa aynı dönem', async () => {
+    const damga = (ref: string) => ortam.sahip.sorgu<{ sayi: number; f: number | null; d: number | null }>(
+      'SELECT sayi_id AS sayi, logo_firma AS f, logo_donem AS d FROM satin_alma_talep WHERE logo_kayit_no = $1 ORDER BY sayi_id', [ref]);
+    const aynaD = (ref: number, donem: number) => ortam.sahip.tek<{ durum: string; core_id: number | null }>(
+      "SELECT durum, core_id FROM logo_ayna WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = $1 AND donem = $2", [ref, donem]);
+    fisEkle({ ref: 510, no: 'ORN-LT-10', satirlar: [{ ref: 5101, kod: kartKodu }] });
+    await tur(acanId, sonra(60 * 26));
+    assert.equal((await ayna(510))?.durum, 'alindi');
+    assert.deepEqual((await damga('501')).map((x) => [x.f, x.d]), [[1, 1]], 'DS-8');
+    const [e502] = await damga('502');
+    const [e510] = await damga('510');
+    await ortam.sahip.sorgu('UPDATE satin_alma_talep SET logo_firma = NULL, logo_donem = NULL, olusturma = $2 WHERE sayi_id = $1', [e502!.sayi, sonra(60 * 29)]);
+    await ortam.sahip.sorgu('UPDATE satin_alma_talep SET logo_firma = NULL, logo_donem = NULL, olusturma = $2 WHERE sayi_id = $1', [e510!.sayi, sonra(60 * 31)]);
+    degisen.donem = 2;
+    liste.length = 0;
+    belge.belgeler.length = 0;
+    for (const ref of [501, 502, 510]) fisEkle({ ref, no: `ORN-LT-2-${String(ref)}`, satirlar: [{ ref: ref * 10 + 1, kod: kartKodu }] });
+    await tur(acanId, sonra(60 * 30));
+    const y501 = await aynaD(501, 2);
+    assert.equal(y501?.durum, 'alindi', JSON.stringify(y501));
+    const s501 = await damga('501');
+    assert.deepEqual(s501.map((x) => [x.f, x.d]), [[1, 1], [1, 2]], 'DS-6: yeni dönemde ikinci talep, kendi dönemiyle');
+    assert.equal(y501.core_id, s501[1]!.sayi);
+    assert.equal((await aynaD(502, 2))?.durum, 'alindi', 'DS-9: damgasız bağ dönem başlangıcından önce: başka dönem');
+    assert.equal(await talepSayisi(502), 2);
+    assert.deepEqual(await aynaD(510, 2), { durum: 'bagli', core_id: e510!.sayi }, 'DS-9/DS-11: damgasız bağ başlangıçtan sonra: aynı dönem, ikinci talep yok');
+    assert.equal(await talepSayisi(510), 1);
+    assert.deepEqual(yazmalar(), []);
   });
 });

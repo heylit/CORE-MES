@@ -332,6 +332,12 @@ async function guncellemeTuru(db: Db, o: TurOrtami, kopru: KopruIstemcisi): Prom
 // Tek istekli adım (güncelleme, kapatma, iptal, karşılama): sonucu sahibine yazılır, iz giden kutusuna. Başarıda sahibin kuralı reddederse
 // "yazilamadi" olur ve bekleme sonrası yinelenir; adımın kendisi yinelenmesi zararsız olacak biçimde kurulur.
 type AdimSonucu<T> = { tamam: true; kayitNo: string; deger: T } | { sonuc: Exclude<GidenSonucu, 'gonderildi' | 'zaten-vardi'>; hata: string };
+// 4429 R2: dönem okunamayınca damgasız bağ eski dönemin aynı kayıt numaralı bağına takılabilir; sonraki denemede dönem yeniden okunur.
+export const LOGO_KAYDI_BASKA_BAGDA = 'Logo kayıt numarası aynı dönemde CORE\'da başka bir kayda bağlı ya da Logo dönemi okunamadı; yeniden denenir.';
+const yazilamadiMetni = (r: { tamam: boolean; hata?: unknown; kisit?: { kisit: string | null } | null }): string =>
+  kirp(`CORE kaydına yazılamadı: ${r.kisit?.kisit?.endsWith('_logo_kayit_no_tek') ? LOGO_KAYDI_BASKA_BAGDA
+    : r.hata instanceof UygulamaHatasi ? r.hata.mesaj : 'kural reddetti'}`);
+
 function tekAdim<T>(
   o: TurOrtami, g: GidenSatiri | null,
   a: {
@@ -345,7 +351,7 @@ function tekAdim<T>(
       const zaman = o.saat();
       const bekleme = new Date(zaman.getTime() + geriCekilmeMs((g?.ardisikHata ?? 0) + 1));
       const yazilamadi = (b: Awaited<ReturnType<typeof kayitNoktasi>>): string | null =>
-        b.tamam ? null : kirp(`CORE kaydına yazılamadı: ${b.hata instanceof UygulamaHatasi ? b.hata.mesaj : 'kural reddetti'}`);
+        b.tamam ? null : yazilamadiMetni(b);
       if ('tamam' in r) {
         const hata = yazilamadi(await kayitNoktasi(db, () => a.bildir(db, r.deger, 'gonderildi')));
         await s.denemeYaz(db, a.belge, a.id, hata === null
@@ -475,7 +481,8 @@ export interface LogoyaGuncellemeGidecekSiparis extends LogoyaGidecekSiparis {
   kaldirilanSatirRefleri: readonly string[];
 }
 export type SatirBaglari = { satirId: number; logoSatirRef: string }[];
-export type SiparisLogoSonucu = { kayitNo: string; satirlar: SatirBaglari } | { hata: string };
+// 4429: yer, Logo kaydının firma ve dönemidir (satın alma bağ damgası); okunamadıysa yok.
+export type SiparisLogoSonucu = { kayitNo: string; satirlar: SatirBaglari; yer?: LogoDonemi } | { hata: string };
 export interface LogoyaIptalGidecekSiparis { id: number; no: string; logoKayitNo: string }
 export interface LogoyaKapatmaGidecekSiparis extends LogoyaIptalGidecekSiparis { satirRefleri: readonly string[] }
 export interface LogoyaBekletmeGidecekSiparis extends LogoyaGuncellemeGidecekSiparis { istek: 'beklet' | 'serbest' }
@@ -510,9 +517,6 @@ export interface SatinAlmaKaynagi {
 export interface SatinAlmaTurOrtami extends TurOrtami {
   kaynak: SatinAlmaKaynagi;
 }
-
-const yazilamadiMetni = (r: { tamam: boolean; hata?: unknown }): string =>
-  kirp(`CORE kaydına yazılamadı: ${r.hata instanceof UygulamaHatasi ? r.hata.mesaj : 'kural reddetti'}`);
 
 // Bir tur, sırayla ilk işi olan adım: talep fişi açma, sipariş açma, düzenleme, kapatma, iptal, karşılama. Turda en çok bir yazma isteği.
 // İstek ancak "Logo bağlantısı" ve "Logo: satın alma gönderimi" açık VE köprü değişkenleri varken çıkar.
@@ -639,7 +643,7 @@ async function acmaSonucuYaz(
     yazilamadi = kirp(`Logo satırları CORE satırlarıyla eşlenemedi (Logo ${refler?.length ?? 0}, CORE ${satirlar.length}).`);
     await kayitNoktasi(db, () => bildir(db, { hata: `Logo kaydı ${kayitNo}. ${yazilamadi}` }));
   } else {
-    const b = await kayitNoktasi(db, () => bildir(db, { kayitNo, satirlar: esleme }));
+    const b = await kayitNoktasi(db, () => bildir(db, { kayitNo, satirlar: esleme, ...(logoYeri ? { yer: logoYeri } : {}) }));
     yazilamadi = b.tamam ? null : yazilamadiMetni(b);
   }
   if (yazilamadi) {
@@ -715,8 +719,11 @@ async function siparisGonder(
     (db) => basarisizAcma(db, o, belge, sip.id, g, bildir, sonuc, hata, niyet, bekleme);
   const okumaHatasi = (adim: string, r: Exclude<KopruSonucu, { tur: 'basarili' }>): Yazici<GidenSonucu> =>
     basarisiz(r.tur === 'reddedildi' ? 'reddedildi' : r.tur, `${adim}: ${r.ileti}`, undefined, kopruBeklemesi(r));
-  const sonucYaz = (sonuc: 'gonderildi' | 'zaten-vardi', ref: number, refler: number[] | null): Yazici<GidenSonucu> =>
-    (db) => acmaSonucuYaz(db, o, belge, sip.id, g, sip.satirlar, bildir, sonuc, ref, refler);
+  // 4429: Logo kaydının dönemi bağa yazılır (yeni dönemde aynı kayıt numarası başka fiştir); okunamazsa boş kalır, sonuç değişmez.
+  const sonucYaz = async (sonuc: 'gonderildi' | 'zaten-vardi', ref: number, refler: number[] | null): Promise<Yazici<GidenSonucu>> => {
+    const yer = await logoYeriOku(kopru, 'siparis');
+    return (db) => acmaSonucuYaz(db, o, belge, sip.id, g, sip.satirlar, bildir, sonuc, ref, refler, yer);
+  };
 
   const bul = await kopru.siparisBul(no);
   if (bul.tur !== 'basarili') return okumaHatasi('Numarayla bulma', bul);
@@ -831,6 +838,7 @@ async function talepTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): 
   return niyetliAcmaTuru(db, o, {
     ...(varMiAcik ? { varMi: (t: GonderilecekTalep, govde: Record<string, unknown>) => talepVarMiOku(kopru, t.no.trim(), govde) } : {}),
     belge: 'talep', kuyruk: await o.kaynak.talepGidecekler(db, KUYRUK_SINIRI),
+    logoYeri: () => logoYeriOku(kopru, 'siparis'),
     govde: async (t) => talepGovdesi(await logoKoduyla(db, t)),
     projeId: (t) => Promise.resolve(t.projeId ?? null),
     ekle: (_t, govde) => kopru.talepEkle(govde),
