@@ -15,6 +15,7 @@ import { kurumLogosuOku } from '../ayarlar/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { kisiIsEpostalari } from '../bildirim/disari.ts';
 import { fiyatGorurMu } from './kurallar.ts';
+import { sartnameyleBirlestir } from './sartname-eki.ts';
 import { talepOku } from './servis.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
@@ -91,7 +92,9 @@ export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBel
     no = g.siparisNo ?? t.no;
     degerler = { rfqNo: g.rfqNo, siparisNo: g.siparisNo, tedarikci, sonGun: null };
   }
-  const pdf = Buffer.from(await satinAlmaFormPdf(model, await formYaziTipleri()));
+  const kagit = await satinAlmaFormPdf(model, await formYaziTipleri());
+  // Referans 2b: Sipariş Emri'nin arkasında kurumun şartnamesi (Formlar'dan yüklenmişse); e-posta eki ve "Yazdır / PDF" aynı dosyadır.
+  const pdf = Buffer.from(istek.tur === 'siparis-emri' ? await sartnameyleBirlestir(db, kagit) : kagit);
   return {
     tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no), pdf,
     sha256: createHash('sha256').update(pdf).digest('hex'), degerler,

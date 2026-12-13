@@ -170,6 +170,8 @@ function imzaBloklari(imzalar: readonly string[]): FormBlogu[] {
   const kutular: Kutu[] = imzalar.filter((x) => x.trim() !== '').map((baslik) => ({ baslik, ogeler: [{ tur: 'cerceve', yukseklik: 9, etiket: 'İmza / tarih' }] }));
   return kutular.length ? [{ tur: 'kutular', kutular }] : [];
 }
+// Referans formdaki gibi kalem tablosu en az bu kadar satır: eksik kalan satırlar boş basılır (tedarikçi elle ekleyebilsin).
+export const TEKLIF_FORMU_ENAZ_SATIR = 5;
 export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari, logo: BelgeLogosu | null): FormKagidi {
   const d: IstekDegerleri = {
     TEDARIKCI: g.tedarikci.ad, YETKILI: g.tedarikci.yetkili || (g.tedarikci.ad ? `${g.tedarikci.ad} yetkilisi` : ''), TALEP_NO: g.talepNo,
@@ -199,10 +201,10 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
       { baslik: 'Birim fiyat', genislik: 10.5, dolacak: true }, { baslik: 'KDV %', genislik: 5.5, dolacak: true },
       { baslik: 'Teklif edilen termin', genislik: 11, dolacak: true }, { baslik: 'Tutar', genislik: 11, dolacak: true },
     ],
-    satirlar: g.kalemler.map((k, i) => ({
+    satirlar: g.kalemler.map((k, i): KalemSatiri => ({
       hucreler: [String(i + 1), kalemHucresi(k), k.miktar === null ? '' : miktarBicimi.format(k.miktar), k.birim.toLocaleUpperCase('tr-TR'), belgeTarihi(k.istenenTeslim ?? g.ihtiyac), ...bos],
       kalin: [4],
-    })),
+    })).concat(Array.from({ length: Math.max(0, TEKLIF_FORMU_ENAZ_SATIR - g.kalemler.length) }, (): KalemSatiri => ({ hucreler: ['', '', '', '', '', ...bos] }))),
     toplamEtiketSutunu: 8,
     toplamlar: [{ etiket: 'Ara toplam', degerler: [''] }, { etiket: 'KDV', degerler: [''] }, { etiket: 'Genel toplam', degerler: [''], vurgu: true }],
     tabloAlti: 'Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur. Miktara göre kademeli fiyatınız varsa ayrıca belirtiniz.',
@@ -217,7 +219,8 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
       ] },
       ...(kapanis.trim() === '' ? [] : [{ tur: 'paragraf', parcalar: [{ metin: kapanis }] } as const]),
       { tur: 'kutular', kutular: [
-        { baslik: 'Tedarikçi notu', ogeler: [{ tur: 'cerceve', yukseklik: 17 }] },
+        // Not kutusu başlığın hemen altında durur (onay kutusunun kaşe çerçevesiyle aynı çizgiye inmez): sondaki boşluk hizalamayı kapatır.
+        { baslik: 'Tedarikçi notu', ogeler: [{ tur: 'cerceve', yukseklik: 17 }, { tur: 'bosluk', yukseklik: 0 }] },
         { baslik: 'Tedarikçi onayı', ogeler: [{ tur: 'form', satirlar: [{ etiket: 'Ad Soyad / Unvan' }, { etiket: 'Tarih' }] }, { tur: 'bosluk', yukseklik: 1 }, { tur: 'cerceve', yukseklik: 9, etiket: 'Kaşe / İmza' }] },
       ] },
       ...imzaBloklari(g.imzalar),

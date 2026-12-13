@@ -918,6 +918,12 @@ export const teklifEkiDosyaParametresi = z.object({ id: uuid, teklifId: uuid, oz
 export const teklifEkiGovdesi = z.object({ ozet: dosyaOzeti, dosyaAdi: z.string().trim().min(1, 'Dosya adı zorunlu.').max(120) }).strict();
 export const teklifEkiSemasi = z.object({ ozet: dosyaOzeti, ad: z.string(), boyut: z.number().int().positive(), zaman: z.string() });
 export const teklifEkleriCevabi = z.object({ ekler: z.array(teklifEkiSemasi) });
+// 4441 (kullanıcı 16:09Z, referans 2b): Sipariş Emri PDF'inin arkasına eklenen şartname. Tek PDF; Sistem Ayarları > Formlar'dan yüklenir,
+// bağ satın almanın "siparis-emri:sartname" kaydındadır (göç yok). Yoksa Sipariş Emri tek başına basılır.
+export { SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA } from './belge-eposta-sabitleri.ts';
+export const sartnameEkiParametresi = z.object({ ozet: dosyaOzeti });
+export const sartnameEkiCevabi = z.object({ dosya: teklifEkiSemasi.extend({ sayfa: z.number().int().positive() }).nullable() });
+export type SartnameEkiCevabi = z.output<typeof sartnameEkiCevabi>;
 export type TeklifEki = z.output<typeof teklifEkiSemasi>;
 export type TeklifEkiYazimi = z.output<typeof teklifEkiGovdesi>;
 // 3442-2: talebin çizimi (PDF). Talep eden açarken ya da taslakta ekler; satın alma her adımda görür ve ekler.
@@ -1354,6 +1360,9 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-siparis-satirlari/:id/belgeler/:belgeId/kaldir': { cevap: SiparisBelgeleriCevabi };
   'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler': { cevap: TeklifEkleriCevabi };
   'POST /satin-alma-talepleri/:id/teklifler/:teklifId/ek-bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: TeklifEkleriCevabi };
+  'GET /satin-alma-siparis-emri-sartnamesi': { cevap: SartnameEkiCevabi };
+  'POST /satin-alma-siparis-emri-sartnamesi/bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: SartnameEkiCevabi };
+  'POST /satin-alma-siparis-emri-sartnamesi/:ozet/kaldir': { cevap: SartnameEkiCevabi };
   'POST /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/kaldir': { cevap: TeklifEkleriCevabi };
   'GET /satin-alma-talepleri/:id/cizimler': { cevap: TalepCizimleriCevabi };
   'POST /satin-alma-talepleri/:id/cizim-bagla': { govde: z.input<typeof talepCizimiGovdesi>; cevap: TalepCizimleriCevabi };

@@ -7,6 +7,7 @@ import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { siparisEmriAyari, siparisEmriHTML, type SiparisEmriAyari, type SiparisEmriGirdisi } from '../merkez/siparis-emri.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { BelgeKagidi } from '../ekran/BelgePenceresi.tsx';
+import { SartnameEki } from './SartnameEki.tsx';
 import '../merkez/styles.css';
 import './istek-formu-ayari.css';
 
@@ -57,6 +58,7 @@ export function SiparisEmriAyari() {
   const ornek = { ...ORNEK, veren: { ...ORNEK.veren, kurum: c.kurum.unvan || ORNEK.veren.kurum }, teslimYeri: t.teslimYeri };
   return (
     <div className="sa-ifa">
+      <div className="sa-ifa-sol">
       <Kart baslik="Sipariş emri" simge="edit">
         <div className="sa-ifa-alanlar">
           <p className="sa-ifa-not">Siparişler sayfasındaki PDF düğmesi Satınalma Sipariş Emri'ni bu bilgilerle basar. Kalemler, fiyatlar ve onaylayan siparişten gelir;
@@ -83,6 +85,8 @@ export function SiparisEmriAyari() {
           </div>
         </div>
       </Kart>
+      <SartnameEki />
+      </div>
       <div className="sa-ifa-sag">
         {logo.isSuccess && !logo.data.logo && <p className="sa-ifa-not" role="note">Kurum logosu yüklü değil; Sistem Ayarları &gt; Genel'den yükleyin. Yüklenince belgenin sol üstüne basılır.</p>}
         <BelgeKagidi html={siparisEmriHTML(ornek, ayarOf(t), logo.data?.logo ?? null)} etiket="Sipariş emrinin ön izlemesi" />
