@@ -37,13 +37,15 @@ test.describe('4435 Siparişler tek liste', () => {
     await page.locator('tbody tr', { hasText: 'SP-ORN-0105' }).first().click();
     const eylem = page.locator('.sa-sp-eylem');
     await expect(eylem).toBeVisible({ timeout: 15_000 });
-    await expect(eylem.locator(':scope > button')).toHaveText(['Sipariş bilgisini güncelle']);
+    // 4438: tek ana düğme "Siparişi düzenle"; alanlar onun altında açılır.
+    await expect(eylem.locator('.primary:visible')).toHaveText(['Siparişi düzenle']);
     const liste = page.getByRole('group', { name: 'Diğer sipariş işlemleri' });
     await expect(liste).toBeHidden();
     await page.getByText('Diğer işlemler', { exact: true }).click();
     await expect(liste.getByRole('button')).toHaveText(['Siparişi değiştir', 'Kalanı kapat', "Logo'da beklet", 'Faturalar', 'Sertifikalar']);
     // Dar ekranda liste düğmenin altında akışa girer: her düğme kaydırılınca tam görünür.
-    for (const d of await liste.getByRole('button').all()) { await d.scrollIntoViewIfNeeded(); await expect(d).toBeInViewport({ ratio: 1 }); }
+    // scrollIntoViewIfNeeded yarım pikseli kesik düğmeyi görünür sayıp kaydırmıyor (768'de 0,44 px); düğme ortaya kaydırılır.
+    for (const d of await liste.getByRole('button').all()) { await d.evaluate((e) => { e.scrollIntoView({ block: 'center' }); }); await expect(d).toBeInViewport({ ratio: 1 }); }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
+import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 import { taslagiBirak } from './karar-matrisi.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
@@ -30,13 +30,14 @@ const acilis: AcilisCevabi = {
 };
 
 // Karar taslağı (seçim, dahil kutuları) talep kimliğiyle modülde kalır; testler aynı talebi açtığı için her testten sonra bırakılır.
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; taslagiBirak(); });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; taslagiBirak(); });
 
 async function ac(istekler: { yol: string; govde: unknown }[]): Promise<{ kok: HTMLElement; kapat: () => void }> {
   vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
     istekler.push({ yol: String(yol), govde: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
     return new Response(JSON.stringify(acilis), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
+  testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
@@ -45,19 +46,21 @@ async function ac(istekler: { yol: string; govde: unknown }[]): Promise<{ kok: H
   await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
   sekme(kok, 'compare')!.click();
   await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
+  await vi.waitFor(() => expect(kartGonder(kok)).not.toBeNull());
   return { kok, kapat };
 }
 const hucre = (kok: HTMLElement, kalem: string, qid: string) => kok.querySelector<HTMLButtonElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${kalem}"][data-qid="${qid}"]`)!;
-const gonderDugmesi = (kok: HTMLElement) => kok.querySelector<HTMLButtonElement>('[data-kr-cubuk] [data-act="kr-gonder"]')!;
+// 4438: gönderim teklif tablosunun seçim kartından; katlı karar tablosu aynı taslağı seçer.
+const gonderDugmesi = (kok: HTMLElement) => kartGonder(kok)!;
 
 describe('karşılaştır ve karar tek tabloda (3590 D)', () => {
   it('önerilen tedarikçi her kalemde seçili gelir; başka hücre seçilince gerekçe istenir, gerekçesiz onaya gitmez', async () => {
     const istekler: { yol: string; govde: unknown }[] = [];
     const { kok, kapat } = await ac(istekler);
     expect(kok.querySelector('.sa-adim-govde')?.getAttribute('data-sec')).toBe('compare');
-    // Ayrı bölme, ağırlık sürgüsü ve şartlar tablosu yok: tek tablo, tek çubuk.
+    // Ayrı bölme, ağırlık sürgüsü ve şartlar tablosu yok: tek tablo; karar çubuğu yalnız seçim kartında (4438).
     expect(kok.querySelector('details.sa-detay')).toBeNull();
-    expect(kok.querySelectorAll('[data-kr-cubuk]')).toHaveLength(1);
+    expect(kok.querySelectorAll('[data-kr-cubuk]')).toHaveLength(0);
     expect(kok.querySelector('[data-kr-agirlik]')).not.toBeNull();
     expect(kok.querySelector('.sa-kr-t tfoot')?.textContent).toContain('Ödeme');
     expect(hucre(kok, K1, QA).getAttribute('aria-pressed')).toBe('true');
@@ -68,16 +71,16 @@ describe('karşılaştır ve karar tek tabloda (3590 D)', () => {
     hucre(kok, K1, QB).click();
     expect(hucre(kok, K1, QB).getAttribute('aria-pressed')).toBe('true');
     expect(hucre(kok, K1, QA).getAttribute('aria-pressed')).toBe('false');
-    expect(gonderDugmesi(kok).getAttribute('aria-disabled')).toBe('true');
+    await vi.waitFor(() => expect(gonderDugmesi(kok).getAttribute('aria-disabled')).toBe('true'));
     const once = istekler.length;
     gonderDugmesi(kok).click();
     await new Promise((r) => setTimeout(r, 50));
     expect(istekler.slice(once).filter((y) => !y.yol.includes('/acilis'))).toEqual([]);
-    expect(document.activeElement?.hasAttribute('data-kr-gerekce')).toBe(true);
+    expect(document.activeElement).toBe(kartGerekcesi(kok));
 
     // Sütunun "Tümünü ver"i önerilene döndürür; gerekçe gerekmez.
     kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kr-tek"][data-qid="${QA}"]`)!.click();
-    expect(gonderDugmesi(kok).getAttribute('aria-disabled')).toBeNull();
+    await vi.waitFor(() => expect(gonderDugmesi(kok).getAttribute('aria-disabled')).toBeNull());
     kapat();
   });
 
@@ -87,7 +90,7 @@ describe('karşılaştır ve karar tek tabloda (3590 D)', () => {
     const kutu = kok.querySelector<HTMLInputElement>(`.sa-kr-genis [data-kr-dahil="${K2}"]`)!;
     kutu.checked = false;
     kutu.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(gonderDugmesi(kok).textContent).toContain('Seçilenleri onaya gönder (1/2)');
+    await vi.waitFor(() => expect(gonderDugmesi(kok).textContent).toContain('Seçilenleri onaya gönder (1/2)'));
     expect(kok.querySelector('.sa-kr-serit')?.textContent).toContain('Deneme kalem 2');
 
     const once = istekler.length;

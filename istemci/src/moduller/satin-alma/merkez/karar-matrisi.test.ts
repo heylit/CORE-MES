@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
-import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
+import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, reactYaz, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, secilemezNedeni, seciliTeklif, secimDurumu, secimiOnayaGonder, taslagiBirak } from './karar-matrisi.ts';
 
 // 4418 D9 ikinci tur: teklif tablosundaki seçim ve onaya gönderme karar adımının taslağı ve gönderme işlemidir (Test plan bakışı tur 2, 1).
@@ -32,13 +32,14 @@ const acilis = (t: Talep): AcilisCevabi => ({
 });
 type Istek = { yol: string; yontem: string; govde: unknown };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; taslagiBirak(); });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; taslagiBirak(); });
 
 async function ac(t: Talep, istekler: Istek[]): Promise<{ kok: HTMLElement; kapat: () => void }> {
   vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
     istekler.push({ yol: String(yol), yontem: init?.method ?? 'GET', govde: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
     return new Response(JSON.stringify(acilis(t)), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
+  testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
@@ -54,15 +55,17 @@ const yazmalar = (l: Istek[], once: number) => l.slice(once).filter((y) => y.yon
 const sade = (g: unknown) => JSON.parse(JSON.stringify(g, (k, v: unknown) => (['zaman', 'id', 'istekKimligi', 'guncelleme'].includes(k) && typeof v === 'string' ? '' : v))) as unknown;
 
 describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
-  it('Test 1: tablodaki seç + gerekçe + Onaya gönder, karar adımındaki tıklamalarla aynı yazmayı aynı gövdeyle yapar', async () => {
+  // 4438: tek sayfada katlı karar tablosunun çubuğu yok; karar tablosundaki hücre seçimi + seçim kartındaki gerekçe ve gönderim
+  // (tıklamayla) ile tablonun işlevleri aynı yazmayı yapar.
+  it('Test 1: tablodaki seç + gerekçe + Onaya gönder, karar tablosundaki tıklamalarla aynı yazmayı aynı gövdeyle yapar', async () => {
     const a: Istek[] = [];
     const ka = await ac(talep(), a);
     const onceA = a.length;
     ka.kok.querySelector<HTMLButtonElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${K1}"][data-qid="${QB}"]`)!.click();
-    const alan = ka.kok.querySelector<HTMLTextAreaElement>('[data-kr-gerekce]')!;
-    alan.value = 'ORN gerekçe';
-    alan.dispatchEvent(new Event('input', { bubbles: true }));
-    ka.kok.querySelector<HTMLButtonElement>('[data-kr-cubuk] [data-act="kr-gonder"]')!.click();
+    await vi.waitFor(() => expect(kartGonder(ka.kok)?.getAttribute('aria-disabled')).toBe('true'));
+    reactYaz(kartGerekcesi(ka.kok) as unknown as HTMLInputElement, 'ORN gerekçe');
+    await vi.waitFor(() => expect(kartGonder(ka.kok)?.getAttribute('aria-disabled')).toBeNull());
+    kartGonder(ka.kok)!.click();
     await vi.waitFor(() => expect(yazmalar(a, onceA).length).toBeGreaterThan(0));
     ka.kapat(); document.body.innerHTML = ''; taslagiBirak();
 

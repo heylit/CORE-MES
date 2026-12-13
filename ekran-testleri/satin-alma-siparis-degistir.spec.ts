@@ -24,7 +24,8 @@ async function talepleAc(page: Page, ac: (yol: string) => Promise<void>, talep: 
   await page.route(`**/api/satin-alma-talepleri/${ID}/siparis-takibi`, (r) => r.fulfill({ json: { siparisler: [] } }));
   // 4417: bölümsüz adres talebin sayfasını açar; merkezin sipariş adımı bölümle.
   await ac(`/satin-alma/talepler?talep=${ID}&bolum=order`);
-  await page.getByRole('list', { name: 'Talebin adımları' }).getByRole('button', { name: 'Sipariş' }).click();
+  // 4438: tek sayfada Sipariş bölümü açık gelir.
+  await expect(page.locator('#main [data-tek-bolum="siparis"][data-acik]')).toBeVisible({ timeout: 20_000 });
 }
 
 // Alanın ortasında başka öğe yoksa kullanıcı onu görür ve tıklar (Test bakışı: satırlar alanların arkasında kalıyordu).

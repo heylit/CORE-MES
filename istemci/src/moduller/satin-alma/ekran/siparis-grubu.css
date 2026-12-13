@@ -12,3 +12,9 @@
 .sa-sg-hata { display: flex; align-items: flex-start; gap: var(--b-1); }
 .sa-sg-belge-dugmeleri { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); }
 .sa-sg-belge { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; margin: 0; }
+
+/* 4438: açılan siparişin kalemleri ortak tablonun alt satırlarıdır (4440); Logo hücresi yalnız rozet, basınca ayrıntı penceresi */
+.sa-sp-kalem-no { padding-left: var(--b-2); font-size: var(--yazi-xs); color: var(--muted); }
+.sa-sp-logo-dugme { display: inline-flex; align-items: center; gap: var(--b-1); padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--yari-1); }
+.sa-sp-logo-dugme:focus-visible { outline: var(--cizgi-kalin) solid var(--hazard); }
+.sa-ekran-siparisler [data-kip="kart"] tr[data-alt-satir] > td:empty { display: none; }
