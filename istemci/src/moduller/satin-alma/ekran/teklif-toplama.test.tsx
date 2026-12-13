@@ -243,8 +243,28 @@ describe('TeklifToplama seçim ve onay (4418 D9)', () => {
     expect(within(secimBolumu()).getByText(/2 tedarikçiye bölünmüş/)).toBeTruthy();
     expect(onayaGonder().getAttribute('aria-disabled')).toBe('true');
     expect(within(secimBolumu()).getByText('Önerilen seçim değiştirildi; gerekçe yazın.')).toBeTruthy();
+    // Pasif düğmeye basmak onaya göndermez (gerekçe koruması karar adımının gönderme işlemindedir).
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    fireEvent.click(onayaGonder());
+    expect(yaz).not.toHaveBeenCalled();
+    expect(S.requests.t1!.status).toBe('eval');
     fireEvent.change(within(secimBolumu()).getByRole('textbox'), { target: { value: 'ORN gerekçe' } });
     expect(onayaGonder().getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(onayaGonder());
+    expect(yaz).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(yaz.mock.calls[0])).toContain('ORN gerekçe');
+  });
+
+  it('parçalı olmayan talep (kaynağa bağlı kalem): Onaya dahil kutusu yok, dahil etme etkisiz, düğme "Onaya gönder"', () => {
+    kur(iki({ items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 3, unit: 'kg', sabit: 'kaynak' }] as PurchaseRequest['items'] }));
+    ciz();
+    expect(screen.queryByRole('checkbox', { name: 'Onaya dahil' })).toBeNull();
+    const r = S.requests.t1!;
+    karar.kalemiDahilEt(r, 'k2', false);
+    expect(karar.kararaDahil(r, 'k2')).toBe(true);
+    yenile();
+    expect(onayaGonder().textContent).toBe('Onaya gönder');
+    expect(within(secimBolumu()).getByText(/^2\/2 kalem/)).toBeTruthy();
   });
 
   it('Test 2: özetteki TL tutar karar adımının toplamına (awardTotals) eşit; parçalı ve dövizli seçimde 76 TL', () => {
