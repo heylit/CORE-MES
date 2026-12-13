@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, test } from './ortak.ts';
 import { AYARLAR, TALEPLER, TEDARIKCILER } from './satin-alma-teklifler-4418.veri.ts';
@@ -96,5 +97,29 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     const ek = (await pencere.getByText('Satınalma Sipariş Emri SP-ORN-0105.pdf', { exact: false }).boundingBox())!;
     const ustuste = ek.x < d.x + d.width && d.x < ek.x + ek.width && ek.y < d.y + d.height && d.y < ek.y + ek.height;
     expect(ustuste).toBe(false);
+  });
+});
+
+// 4441 referans 2b: Sistem Ayarları > Formlar > Sipariş emri formu altında şartname PDF'i gerçek sunucuya yüklenir, bağlanır ve kaldırılır
+// (sahte cevap yok: bağlama ucunun tekrar koruması ve PDF okuması uçtan uca geçer). Test kendi yüklediğini kaldırır.
+test.describe('4441 Sipariş Emri şartname eki', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+
+  test('şartname PDF\'i yüklenir, sayfa sayısıyla görünür ve kaldırılır', async ({ page, ac }) => {
+    const belge = await PDFDocument.create();
+    for (let i = 0; i < 3; i++) belge.addPage();
+    await ac('/ayarlar?sekme=formlar');
+    const sekme = page.getByRole('tab', { name: 'Sipariş emri formu' });
+    await sekme.evaluate((d) => { d.scrollIntoView({ inline: 'center', block: 'nearest' }); });
+    await sekme.click();
+    const kaldir = page.getByRole('button', { name: 'Kaldır' });
+    if (await kaldir.count()) { await kaldir.click(); }
+    await expect(page.getByText('Şartname yüklü değil; Sipariş Emri tek başına basılır.')).toBeVisible();
+    await page.getByLabel("Şartname PDF'i seç").setInputFiles({ name: 'ORN Genel Şartname.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await belge.save()) });
+    await expect(page.getByRole('link', { name: 'ORN Genel Şartname.pdf' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/^3 sayfa, /)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await kaldir.click();
+    await expect(page.getByText('Şartname yüklü değil; Sipariş Emri tek başına basılır.')).toBeVisible();
   });
 });

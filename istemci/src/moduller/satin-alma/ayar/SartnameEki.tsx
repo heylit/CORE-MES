@@ -6,6 +6,7 @@ import { DurumKutusu, Dugme, Girdi, Kart, useBildirim } from '../../../ortak/ara
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { boyutMetni } from '../ekran/BelgeEpostasiPenceresi.tsx';
 
 // 4441 (referans 2b, "ekli sipariş emri"): kurumun Genel Satınalma Şartnamesi PDF'i. Yüklenince Sipariş Emri PDF'inin (Yazdır / PDF ve
@@ -27,7 +28,7 @@ export function SartnameEki() {
       oranYaz(0);
       try {
         const ozet = await dosyaYukle(new Uint8Array(await d.arrayBuffer()), oranYaz);
-        return await cagri.post(`${YOL}/bagla`, { govde: { ozet, dosyaAdi: d.name }, ...SURE });
+        return await tekrarKorumaliGonder((deneme) => cagri.post(`${YOL}/bagla`, { govde: { ozet, dosyaAdi: d.name }, ...deneme, ...SURE }), { ...SURE, istekKimligi: yeniIstekKimligi() });
       } finally { oranYaz(null); }
     },
     onSuccess: (c) => { yaz(c); bildir('tamam', 'Şartname Sipariş Emri\'ne eklendi.'); },
