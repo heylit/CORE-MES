@@ -292,7 +292,7 @@ describe('stok kontrol: ölçüyle arama ve artık parça (3398, gerçek Postgre
     assert.match((await hareketler(d.talepId)).at(-1)!, /geri eklenemedi/);
     // Geri yükleme sütun listesiyle yazar: kaleme yeni sütun eklenirse buradan haber verir (sayi_id kimliktir, yeniden üretilir).
     const sutunlar = (await o().sahip.sorgu<{ c: string }>("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'satin_alma_talep_kalemi' ORDER BY column_name COLLATE \"C\"")).map((r) => r.c);
-    assert.deepEqual(sutunlar, ['ad', 'birim', 'die_id', 'id', 'ihtiyac_tarihi', 'is_emri_id', 'kabul_durumlari', 'kabul_kaliteleri', 'kabul_pay_mm', 'katalog_id', 'kategori', 'kaynak_birim',
+    assert.deepEqual(sutunlar, ['ad', 'birim', 'die_id', 'form_aciklama', 'form_istenen_teslim', 'id', 'ihtiyac_tarihi', 'is_emri_id', 'kabul_durumlari', 'kabul_kaliteleri', 'kabul_pay_mm', 'katalog_id', 'kategori', 'kaynak_birim',
       'kaynak_ihtiyac_tarihi', 'kaynak_sira', 'kaynak_talep_id', 'logo_satir_ref', 'miktar', 'ozellik', 'sartli_kabul', 'satis_siparis_satiri_id', 'sayi_id', 'sira', 'talep_id',
       'uretim_emri_id', 'uygulanan_malzeme_no', 'yalniz_ayni']);
     // Logo'ya gitmiş kalem: neden kuyrukta görünür, karşılama 422.
