@@ -23,9 +23,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Sipariş Emri şartname eki (4441)', () => {
   it('yüklü değilse not; PDF seçilince yüklenir ve adıyla bağlanır; bağlıyken ad, sayfa, açma bağlantısı ve Kaldır', async () => {
     const gonderilen: [string, unknown][] = [];
+    const kimlikler: (string | undefined)[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
       if (ayar?.method === 'POST') {
         gonderilen.push([adres, JSON.parse(String(ayar.body ?? '{}'))]);
+        kimlikler.push((ayar.headers as Record<string, string> | undefined)?.['istek-kimligi']);
         return json({ dosya: adres.endsWith('/kaldir') ? null : DOSYA });
       }
       return json({ dosya: null });
@@ -37,6 +39,8 @@ describe('Sipariş Emri şartname eki (4441)', () => {
     expect(bag.getAttribute('href')).toBe(`/api/satin-alma-siparis-emri-sartnamesi/${OZET}/dosya`);
     expect(screen.getByText(/^5 sayfa, /)).toBeTruthy();
     expect(gonderilen[0]).toEqual(['/api/satin-alma-siparis-emri-sartnamesi/bagla', { ozet: OZET, dosyaAdi: 'ORN Genel Şartname.pdf' }]);
+    // Bağlama ucu tekrar korumalı: istek kimliği olmadan sunucu reddeder (gerçek ön izlemede yakalandı).
+    expect(kimlikler[0]).toMatch(/^[0-9a-f-]{36}$/);
     fireEvent.click(screen.getByRole('button', { name: 'Kaldır' }));
     await screen.findByText('Şartname yüklü değil; Sipariş Emri tek başına basılır.');
     expect(gonderilen[1]?.[0]).toBe(`/api/satin-alma-siparis-emri-sartnamesi/${OZET}/kaldir`);
