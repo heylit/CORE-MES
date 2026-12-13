@@ -27,16 +27,14 @@ CNC talaşlı imalat atölyesi için üretim planlama ve izlenebilirlik sistemi;
 - Eski sistem (`Desktop\Planlama`, veritabanı `tmi`, port 4000) ve `Desktop\TMI_YEDEK` bu deponun dışındadır; okunmaz, yazılmaz, bağlanılmaz.
 - `git reset --hard` yok; `main`'e zorla gönderme yok. Gönderilmiş iş dalı rebase sonrası aynı adla, yalnız `git push --force-with-lease` ile güncellenir. Birleşmemiş dal silinmez. Yeni bağımlılık kullanıcı onayıyla.
 
-## Dış modüller ve kabul (kart #158; yazan için COREMES-DEVIR `kurulum/dis-modul-sartnamesi.md`)
-1. Tek sahip, tek yer: modül aynı anda ya depoda ya dışarıda yazılır; dışarıdakinin kartı `durum: disarida` taşır, o sürede depodaki dosyalarına dokunulmaz. Dış yazım depodaki güncel modülden başlar; onaylı kararlar korunur, değişenler `FARK.md` ile gelir.
-2. Başvuru ekranı olan modülde ekran başvurudaki düzen ve akışla kurulur; görevde kart numarası yoksa görev verilmez; başvuru yolu verilir.
-3. İki aşama: önce bütün dış modüller toplanır (Aşama 1), sonra birbirine bağlanır (Aşama 2; kullanıcı "bağla" deyince). Kabul Aşama 2'dedir (madde 5).
-4. Aşama 1, topla: teslim olduğu gibi oturur: derleme, sınır, lint ve kendi testleri yeşil; menüde ve ikinci menüde görünür; işlemleri yalnız yöneticide. Oturtmayı yalnız kırmızı çizgi durdurur (gerçek veri, dış çağrı, onaysız paket, eski sistem). Yetki, sürüm, kural ve görünüm bulguları düzeltilmez, COREMES-DEVIR `durum/uyum-borcu/` altındaki modül borcuna "bağlamada kapanacak" diye yazılır (4226). `denetci` tek tur, yalnız kırmızı çizgi ve modül sınırına bakar. Kabul kapısı ve bağımlılık sırası bu aşamada geçersizdir; başka modüle bağlantı gereken yer boş bırakılır (boş olabilen sütun, geçici karşılık), borca yazılır; yabancı anahtar Aşama 2'de ayrı göçle. Aynı anda en çok iki teslim oturtulur; her teslim önce geçici ağaçta denenir.
-5. Teslim gelince: `FARK.md`, `CEKIRDEK-ISTEKLERI.md`, `BASKA-MODUL-ISTEKLERI.md` okunur; çekirdek ve ortak istekler önce ayrı kartlarla girer; modül kartıyla bir dala konur, depodakinin yerine geçer. Olduğu gibi alınır: yeniden tasarlanmaz, yazılmaz, ekranına dokunulmaz; yalnız oturtma (veri kaynağı, sayfa ve yetki kaydı, ikinci menü, derleme ve test kırıkları). Gelen kural onaylı kararla çelişirse gelen geçerlidir; çelişkiler tek listede bildirilir, onay beklenmez (yalnız dış modül tesliminde; proje içi işte çelişme sorulur). Her dış modül ikinci menülü gelir (menü veri olarak bildirilir, kabuk çizer). Her modül için `ORTAKLIK-<ad>.md` (başka modülde de olabilecek her kavram, tablo ve sütun adıyla); teslimde yoksa yazılır; teslim belgeleri COREMES-DEVIR'de durur, depoya girmez (4226). Aşama 2, bağla: `ORTAKLIK` dosyalarından kavram başına tek tablo; sahiplik kullanıcıya tek listede sorulur. Belli olanlar: malzeme malzemeler, firma musteri-tedarikci, kişi kisiler, istasyon istasyonlar, üretim kaydı uretim-emirleri. Bağlama akış akış; her akışta yetki, sürüm ve sunucu kuralları kapanır, roller ortak yetki matrisinden. Kabul Test kaydıyladır; kullanıcı denemesi yoktur (29.11, 2377 a yerine). Birleşmek kullanıma açmak değildir; düzeltmeler sunucuda yapılır.
-6. Kartı kapalı dal kullanıcı onayıyla silinir; açık dal sınırı yok, çakışmayı birleşme sırası yönetir.
-7. Ana oturumun (şef) dağıtma ve birleştirme kuralları COREMES-DEVIR `kurulum/sef-duzeni.md`'dedir.
-8. Öneriyle ilerlenen kurallar görünür: her teslimde en çok on satırlık "bu modül şunları varsaydı" özeti gösterilir.
-9. Çekirdek ya da ortakta her değişiklikten sonra kullanıcıya haber verilir; dış yazar yok, zip gönderilmez (29.11).
+## Bağlama, kabul ve dallar
+1. Bağlama (Aşama 2) akış akış: kavram başına tek tablo (`ORTAKLIK` dosyaları COREMES-DEVIR'de); sahiplik kullanıcıya tek listede sorulur. Belli olanlar: malzeme malzemeler, firma musteri-tedarikci, kişi kisiler, istasyon istasyonlar, üretim kaydı uretim-emirleri. Her akışta yetki, sürüm ve sunucu kuralları kapanır, roller ortak yetki matrisinden; UYUM-BORCU COREMES-DEVIR `durum/uyum-borcu/`.
+2. Kabul Test kaydıyladır; kullanıcı denemesi yoktur (29.11). Birleşmek kullanıma açmak değildir; düzeltmeler sunucuda yapılır.
+3. Kartı kapalı dal kullanıcı onayıyla silinir; açık dal sınırı yok, çakışmayı birleşme sırası yönetir.
+4. Dağıtma, bakış ve birleştirme kuralları COREMES-DEVIR `durum/SUREC.md`'dedir.
+5. Öneriyle ilerlenen kurallar görünür: her teslimde en çok on satırlık "bu modül şunları varsaydı" özeti gösterilir.
+6. Çekirdek ya da ortakta her değişiklikten sonra kullanıcıya haber verilir.
+7. Dış teslim yok (29.11); gelirse COREMES-DEVIR `kurulum/dis-modul-sartnamesi.md` ve `arsiv/2026-12-13/claude-md-dis-moduller.md` izlenir.
 
 ## Yapı ve kurallar (araçla denetlenenler: `npm run sinir`, `lint`, `tip`; gerisi denetçide)
 ADR: önce `belgeler/adr/README.md`, yalnız işin dokunduğu ADR açılır. Dosya kalıpları `yapi-kaliplari` skill'inde; modül haritası `npm run harita` (`-- --modul <ad>`).
