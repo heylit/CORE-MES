@@ -51,10 +51,12 @@ async function gonder(cagrilar: { yol: string; govde: unknown }[]) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('3593: talep kaleminde alternatif kartları', () => {
-  it('ayrıntı açılmasa da tam kart işaretli gider, şartlı gitmez; satırda sayısı yazar', async () => {
+  it('ayrıntı açılmasa da tam kart işaretli gider, şartlı gitmez; sayısı ayrıntı düğmesinde ve ayrıntıda yazar', async () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
     await kartSec();
+    expect(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı: .*1 alternatif kartı işaretli/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(await screen.findByText(/1\/\d+ alternatif kartı işaretli/)).toBeTruthy();
     expect((await gonder(cagrilar)).alternatifKartlari).toEqual([5]);
   });
@@ -63,7 +65,7 @@ describe('3593: talep kaleminde alternatif kartları', () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
     await kartSec();
-    fireEvent.click(await screen.findByRole('button', { name: /alternatif sınırını değiştir/ }));
+fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     const grup = await screen.findByRole('group', { name: 'Kalem 1: kabul edilen alternatif kartları' });
     expect(within(grup).getByText('6082 ya da 6061 · T6 · Ø 50–55 (−0/+5)')).toBeTruthy();
     expect(within(grup).getByRole('link', { name: 'İkame ve alternatifler' }).getAttribute('href')).toBe('/malzemeler/alternatifler');

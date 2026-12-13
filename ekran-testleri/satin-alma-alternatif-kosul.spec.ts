@@ -24,7 +24,7 @@ test.describe('4280 talepte alternatif koşulu', () => {
     const malzeme = page.getByRole('combobox', { name: 'Malzeme' });
     await malzeme.fill(kart!.kayit!.com!.kod!);
     await page.getByRole('option', { name: new RegExp(kart!.kayit!.com!.kod!) }).first().click();
-    await page.getByRole('button', { name: 'Kalem 1: alternatif sınırını değiştir' }).click();
+    await page.getByRole('button', { name: /^Kalem 1 ayrıntı/ }).click();
     const grup = page.getByRole('group', { name: 'Kalem 1: kabul edilen alternatif kartları' });
     const satir = grup.locator('label', { hasText: ad });
     await expect(satir.getByText('Müşteri onayıyla')).toBeVisible();

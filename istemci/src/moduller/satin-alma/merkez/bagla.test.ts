@@ -143,6 +143,27 @@ describe('Merkez bağlama', () => {
     kapat();
   });
 
+  it('4443: Siparişler sayfasında adresteki talep sipariş adımıyla, Teklifler sayfasında teklif toplamayla açılır', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, acilis([talep(ILK, 'ST-2026-001')]))));
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    let kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'orders', yol: '/satin-alma/siparisler', git: () => {} });
+    merkezAdresi(acilisOku(new URLSearchParams(`talep=${ILK}&bolum=order`)));
+    await vi.waitFor(() => expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001'));
+    expect([V.page, V.id, V.tab]).toEqual(['request', ILK, 'order']);
+    expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('order');
+    kapat();
+    kok.innerHTML = '';
+    kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'rfqs', yol: '/satin-alma/teklifler', git: () => {} });
+    merkezAdresi(acilisOku(new URLSearchParams(`talep=${ILK}&bolum=quotes`)));
+    await vi.waitFor(() => expect(kok.querySelector('[aria-label="Teklif toplama aşaması"]')).not.toBeNull());
+    expect([V.page, V.id]).toEqual(['request', ILK]);
+    expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001');
+    expect(kok.querySelector('#main .sa-adim-govde')).toBeNull();
+    kapat();
+  });
+
   // 2412: talep ayrıntısı adreste durur; tarayıcının geri tuşu listeye döner, ileri tuşu ve yenileme ayrıntıyı yeniden açar.
   it('talep ayrıntısı adrese ?talep= ile yazılır; geri tuşu ve geri düğmesi listeye döner; adresle açılış ayrıntıyı açar', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});

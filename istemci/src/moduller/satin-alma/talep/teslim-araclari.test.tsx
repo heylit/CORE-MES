@@ -52,7 +52,7 @@ describe('3485 a talep formu teslimleri', () => {
     ac([plan('2026-11-10', 6.5), plan('2026-11-12', 3), plan('2026-11-17', 2)]);
     const grup = await screen.findByRole('group', { name: 'Teslimleri topla' });
     fireEvent.click(within(grup).getByRole('button', { name: 'Uygula (3 → 2 kalem)' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Kalem 3: teslimi böl' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Kalem 3' })).toBeNull());
     const k = await gonderilen(cagrilar);
     expect(k.map((x) => [x.malzemeNo, Number(x.miktar)])).toEqual([[7, 9.5], [7, 2]]);
   });
@@ -62,9 +62,9 @@ describe('3485 a talep formu teslimleri', () => {
     ac([plan('2026-11-10', 6.5), plan('2026-11-12', 3)]);
     fireEvent.click(within(await screen.findByRole('group', { name: 'Teslimleri topla' })).getByRole('button', { name: 'Uygula (2 → 1 kalem)' }));
     expect(screen.getByText('Teslimler toplandı: 2 kalem 1 kaleme indi.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Kalem 2: teslimi böl' })).toBeNull();
+    expect(screen.queryByRole('listitem', { name: 'Kalem 2' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
-    expect(screen.getByRole('button', { name: 'Kalem 2: teslimi böl' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Kalem 2' })).toBeTruthy();
   });
 
   it('tek teslim seçilince hepsi bir kalem olur; birleşecek kalem yoksa düğme kapalı', async () => {
@@ -79,6 +79,8 @@ describe('3485 a talep formu teslimleri', () => {
   it('Teslimi böl: toplam tutmazsa bölünmez; tutunca kalem iki tarihe ayrılır', async () => {
     const cagrilar = sunucuKur();
     ac([plan('2026-11-10', 8)]);
+    // 4439: Teslimi böl kalemin ayrıntısındadır.
+    fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Kalem 1: teslimi böl' }));
     // 4414: talep formu da yan penceredir; bölme penceresi onun üstünde açılan ikinci penceredir.
     await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(2));

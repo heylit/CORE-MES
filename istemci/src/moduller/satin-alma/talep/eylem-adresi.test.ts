@@ -46,20 +46,13 @@ describe('4417 T2: tuş matrisi (durum x karar onayı x işlem)', () => {
   });
 });
 
-describe('4417 T3: tuşun adresi', () => {
-  it('4418 sayfaları yokken teklif ve sipariş merkezin talep adımına, onay Onaylar\'a gider', () => {
+describe('4417 T3, 4443: tuşun adresi', () => {
+  it('Teklif al Teklifler sayfasında talebin teklif toplamasına, Siparişe çevir Siparişler sayfasında talebin sipariş adımına, onay Onaylar\'a', () => {
     expect([eylemAdresi(t('taslak'), 'teklif'), eylemAdresi(t('onayda'), 'siparis'), eylemAdresi(t('onayda'), 'onay')]).toEqual([
-      `/satin-alma/talepler?talep=${ID}&bolum=rfq`, `/satin-alma/talepler?talep=${ID}&bolum=order`, `/satin-alma/onaylar?talep=${ID}`,
+      `/satin-alma/teklifler?talep=${ID}&bolum=quotes`, `/satin-alma/siparisler?talep=${ID}&bolum=order`, `/satin-alma/onaylar?talep=${ID}`,
     ]);
-    expect(talepEylemi(t('onayda', true), YAZ)?.adres).toBe(`/satin-alma/talepler?talep=${ID}&bolum=order`);
-  });
-
-  it('4418 sayfaları açılınca teklif toplama sayfası ve Siparişler\'in talep satırı; onay değişmez', () => {
-    const yeni = { teklifToplama: true, siparisSatiri: true };
-    expect([eylemAdresi(t('taslak'), 'teklif', yeni), eylemAdresi(t('onayda'), 'siparis', yeni), eylemAdresi(t('onayda'), 'onay', yeni)]).toEqual([
-      `/satin-alma/teklifler?talep=${ID}&bolum=tedarikci-ekle`, `/satin-alma/siparisler?talep=${ID}`, `/satin-alma/onaylar?talep=${ID}`,
-    ]);
-    expect(talepEylemi(t('degerlendirme'), YAZ, { teklifToplama: true, siparisSatiri: false })?.adres).toBe(`/satin-alma/teklifler?talep=${ID}&bolum=tedarikci-ekle`);
+    expect(talepEylemi(t('degerlendirme'), YAZ)?.adres).toBe(`/satin-alma/teklifler?talep=${ID}&bolum=quotes`);
+    expect(talepEylemi(t('onayda', true), YAZ)?.adres).toBe(`/satin-alma/siparisler?talep=${ID}&bolum=order`);
   });
 
   it('kimlik adreste kodlanır', () => {

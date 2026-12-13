@@ -59,10 +59,10 @@ test.describe('satın almacı (yaz, onay yok)', () => {
     expect(ag.yazmalar).toEqual([]);
   });
 
-  test('tuşa basmak talebin sayfasını açmaz, merkezin sipariş adımına gider; talebin sayfasında aynı tuş birincil', async ({ page, ac, ag }) => {
+  test('tuşa basmak talebin sayfasını açmaz, Siparişler sayfasında talebin sipariş adımına gider (4443); talebin sayfasında aynı tuş birincil', async ({ page, ac, ag }) => {
     await talepler(page, ac);
     await Promise.all([
-      page.waitForURL(new RegExp(`talep=${TALEPLER[2]!.id}&bolum=order`)),
+      page.waitForURL(new RegExp(`/satin-alma/siparisler\\?talep=${TALEPLER[2]!.id}`)),
       satir(page, 'ORN-ST-2026-003').getByRole('button', { name: 'Siparişe çevir' }).click(),
     ]);
     await expect(page.getByRole('list', { name: 'ORN-ST-2026-003 adımları' })).toHaveCount(0);

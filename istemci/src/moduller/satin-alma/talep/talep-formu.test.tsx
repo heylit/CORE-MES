@@ -6,7 +6,7 @@ import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#payl
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
 
-// 4088: Yeni talep formu ortak form düzeninde: üç bölüm, zorunlu işareti, alanın altında hata ve eylem çubuğunda özet.
+// 4088, 4439: Yeni talep formu tek çerçevede üç kısım (talep bilgisi, kalemler, çizim), zorunlu işareti, alanın altında hata ve eylem çubuğunda özet.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const KARTLAR = { malzemeler: [{ no: 7, kod: 'ORN-MLZ-0007', ad: 'ORN rulman', birim: 'adet', kategori: null, katalogId: null }] } satisfies MalzemeSecenekleriCevabi;
 const EMIRLER = { emirler: [{ id: 31, emirNo: 'ORN-UE-0031', parcaNo: 'ORN-P-31', parcaAd: 'ORN parça' }] } satisfies AcikEmirlerCevabi;
@@ -38,6 +38,11 @@ function kur({ basarili = false, duzenlenen = null as Talebim | null } = {}) {
 const bolum = (ad: string) => screen.getAllByRole('region', { name: ad }).find((b) => b.tagName === 'SECTION')!;
 const miktar = () => screen.getByLabelText(/^Miktar/) as HTMLInputElement;
 
+// 4439: "Adıyla yazın" kart arama listesinin altındadır; liste kalemin arama kutusuna odaklanınca açılır.
+const adiylaYaz = () => {
+  fireEvent.focus(screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!);
+  fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+};
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4088 Yeni talep formu düzeni', () => {
@@ -54,17 +59,17 @@ describe('4088 Yeni talep formu düzeni', () => {
   it('zorunlu alanlar işaretlidir: talep türü, malzeme ve miktar sütunu; formun başında tek not', () => {
     kur();
     expect(screen.getAllByText('zorunlu alan')).toHaveLength(1);
-    const basliklar = within(bolum('Kalemler')).getAllByRole('columnheader').filter((h) => h.querySelector('.tc-alan-zorunlu') !== null).map((h) => h.textContent?.replace('*', '').trim());
+    const basliklar = [...bolum('Kalemler').querySelectorAll('.tc-kt-baslik > .tc-kt-hucre')].filter((h) => h.querySelector('.tc-alan-zorunlu') !== null).map((h) => h.textContent?.replace('*', '').trim());
     expect(basliklar).toEqual(['Malzeme', 'Miktar']);
     expect(within(bolum('Talep bilgisi')).getByText(/Talep türü/).querySelector('.tc-alan-zorunlu')).not.toBeNull();
   });
 
   it('kalemin üretim emri ana satırdadır; açıklaması Ayrıntı açılınca etiketiyle görünür', () => {
     kur();
-    const satir = miktar().closest('tr')!;
+    const satir = miktar().closest('li')!;
     expect(within(satir).getByLabelText('Kalemin üretim emri')).toBeTruthy();
     expect(screen.queryByLabelText('Kalem açıklaması')).toBeNull();
-    fireEvent.click(within(satir).getByRole('button', { name: 'Ayrıntı' }));
+    fireEvent.click(within(satir).getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(screen.getByLabelText('Kalem açıklaması')).toBeTruthy();
   });
 
@@ -75,7 +80,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     const ozet = await screen.findByRole('alert');
     expect(ozet.textContent).toContain('Gönderilmedi: 2 alanı düzeltin.');
     expect(miktar().getAttribute('aria-invalid')).toBe('true');
-    expect(within(miktar().closest('td')!).getByText('Miktarı girin.')).toBeTruthy();
+    expect(within(miktar().closest('.tc-kt-hucre')!).getByText('Miktarı girin.')).toBeTruthy();
     fireEvent.click(within(ozet).getByRole('link', { name: 'Kalem 1: miktarı girin.' }));
     expect(document.activeElement).toBe(miktar());
     expect(gonderilen).toHaveLength(0);
@@ -92,7 +97,7 @@ describe('4088 Yeni talep formu düzeni', () => {
 
   it('sunucu hatası eylem çubuğunda yazar', async () => {
     const gonderilen = kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(miktar(), { target: { value: '2' } });
@@ -105,7 +110,7 @@ describe('4088 Yeni talep formu düzeni', () => {
   });
 
   const serbestDoldur = (miktarDegeri: string) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(miktar(), { target: { value: miktarDegeri } });
@@ -123,14 +128,16 @@ describe('4088 Yeni talep formu düzeni', () => {
     expect(miktar().getAttribute('aria-invalid')).toBeNull();
   });
 
-  it('açıklaması dolu kalemde Ayrıntı açık gelir, açıklama görünür', () => {
+  it('4439: ayrıntı kapalı gelir; açıklaması dolu kalemde düğme bunu söyler, açılınca açıklama görünür', () => {
     kur({ duzenlenen: TALEP });
+    expect(screen.queryByLabelText('Kalem açıklaması')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Kalem 1 ayrıntı: Açıklama yazılı/ }));
     expect((screen.getByLabelText('Kalem açıklaması') as HTMLInputElement).value).toBe('ORN 6 m boy');
   });
 
   it('kalem iletileri: serbest kalemde ad ve birim, hizmette hizmet, malzemede malzeme', async () => {
     kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    adiylaYaz();
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: adını ve birimini yazın.');
     cleanup();
