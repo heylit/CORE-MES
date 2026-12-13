@@ -39,10 +39,15 @@ beforeEach(() => {
   tekliflerSecimi.durum = 'acik'; tekliflerSecimi.ara = '';
   bump();
 });
-afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); });
+const ISTEK_FORMU = {
+  icerik: { baslik: 'TEKLİF TALEP FORMU', giris: 'Sayın {YETKILI},', istenenler: [], kapanis: 'Saygılarımızla,', imza1: 'Satın alma', imza2: '', alt: '' },
+  surum: 1, kurum: { unvan: 'ORN- Atölye', adres: '', telefon: '', eposta: '', vergi: '' },
+} as NonNullable<typeof S.istekFormu>;
+afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; });
 function ciz() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, null);
+  istemci.setQueryData(anahtarlar.kurumLogosu, { logo: null });
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
 }
 const durumSecimi = () => screen.getByRole('combobox', { name: 'Durum' }) as HTMLSelectElement;
@@ -121,5 +126,27 @@ describe('Teklifler (4418)', () => {
     expect(durumSecimi().value).toBe('hepsi');
     expect((screen.getByRole('searchbox', { name: 'Tekliflerde ara' }) as HTMLInputElement).value).toBe('ST-ORN-C');
     expect(satirlar()).toHaveLength(1);
+  });
+
+  it('D5b PDF sütunu: şablon gelince her satırda Teklif Talep Formu; birden çok firmada tedarikçi seçilir; şablon yoksa sütun yok', async () => {
+    ciz();
+    expect(screen.queryByRole('button', { name: /teklif talep formu PDF/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'PDF' })).toBeNull();
+    cleanup();
+    S.istekFormu = ISTEK_FORMU;
+    ciz();
+    expect(screen.getByRole('columnheader', { name: 'PDF' })).toBeTruthy();
+    const ac = vi.spyOn(ui, 'go');
+    fireEvent.click(screen.getByRole('button', { name: 'RFQ-ORN-1 teklif talep formu PDF' }));
+    // Düğme satırı açmaz (satıra basınca talebin teklif adımı açılırdı).
+    expect(ac).not.toHaveBeenCalled();
+    const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
+    await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')).not.toBeNull(); });
+    expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN Bir');
+    const firma = within(pencere).getByRole('combobox', { name: 'Tedarikçi' }) as HTMLSelectElement;
+    expect([...firma.options].map((o) => o.text)).toEqual(['ORN Bir', 'ORN İki']);
+    fireEvent.change(firma, { target: { value: 'f2' } });
+    await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN İki'); });
+    expect(pencere.querySelector('.doc-istek')!.textContent).not.toContain('ORN Bir');
   });
 });

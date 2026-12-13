@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
+import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { S } from '../merkez/store.ts';
+import { formFirmalari, teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { tekliflerSecimi, teklifListesi, type FirmaSatiri, type TeklifSatiri } from '../merkez/teklif-listesi.ts';
 import { go } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, norm, todayStr } from '../merkez/util.ts';
+import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { useSaIzgara } from './izgara.tsx';
 
 // Teklifler (4418): teklif toplama (RFQ) listesi, talep başına tek satır. Listede fiyat yoktur;
@@ -45,6 +48,8 @@ export function Teklifler() {
   const [ara, araYaz] = useState(tekliflerSecimi.ara);
   useEffect(() => { tekliflerSecimi.durum = durum; tekliflerSecimi.ara = ara; }, [durum, ara]);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
+  const [belge, belgeYaz] = useState<{ talepId: string; firmaId: string } | null>(null);
+  const logo = useKurumLogosu(belge !== null);
   const bugun = todayStr();
   const kilit = fiyatKilitli();
   const hepsi = teklifListesi(Object.values(S.requests), bugun, !kilit, (id) => S.suppliers[id]?.name);
@@ -60,13 +65,25 @@ export function Teklifler() {
       return (siralama.yon === 'azalan' ? -f : f) || varsayilanSira(a, b);
     });
 
-  const sutunlar: Sutun<TeklifSatiri>[] = [
+  const tumSutunlar: Sutun<TeklifSatiri>[] = [
     // 1280 ilk ekranda Durum, cevap ve Son gün görünür; Seçilen ve Siparişte sonda (kayarak).
     {
       anahtar: 'rfq', baslik: 'RFQ no', mono: true, sirala: true, sabit: 'sol', csv: (s) => s.rfqNo ?? '',
       hucre: (s) => <span className="sa-ekran-govde sa-sp-kod"><span>{s.rfqNo ?? '–'}</span>{s.tarih && <small>{fmtDate(s.tarih)}</small>}</span>,
     },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (s) => s.durumAdi, hucre: (s) => <Rozet ton={DURUM_TONU[s.durum] ?? 'bilgi'}>{s.durumAdi}</Rozet> },
+    // Kullanıcı 20:56 (4418): PDF sütunu. Teklif Talep Formu şablonu yalnız satın almada yazana gelir; şablon yoksa sütun yoktur (aşağıda süzülür).
+    {
+      anahtar: 'pdf', baslik: 'PDF', kirilmaz: true, kartta: true, csv: false,
+      hucre: (s) => {
+        const r = S.requests[s.talepId];
+        const ilk = r ? formFirmalari(r)[0] : undefined;
+        return ilk === undefined ? '' : (
+          <Dugme simge="file" aria-label={`${s.rfqNo ?? s.talepNo} teklif talep formu PDF`} title="Teklif talep formu (PDF)"
+            onClick={(e) => { e.stopPropagation(); belgeYaz({ talepId: s.talepId, firmaId: ilk }); }} />
+        );
+      },
+    },
     {
       anahtar: 'talep', baslik: 'Talep', sirala: true, kartta: true, csv: (s) => `${s.talepNo} ${s.talepAdi}`,
       hucre: (s) => <span className="sa-ekran-govde"><span className="sa-sp-nowrap">{s.talepNo}</span><small>{`${s.talepAdi} · ${String(s.kalem)} kalem`}</small></span>,
@@ -88,6 +105,7 @@ export function Teklifler() {
     { anahtar: 'secilen', baslik: 'Seçilen', kirilmaz: true, csv: (s) => oran(s.secilen, s.kalem), hucre: (s) => (s.secilen === null ? '' : s.secilen ? oran(s.secilen, s.kalem) : '–') },
     { anahtar: 'sipariste', baslik: 'Siparişte', kirilmaz: true, csv: (s) => oran(s.sipariste, s.kalem), hucre: (s) => (s.sipariste ? oran(s.sipariste, s.kalem) : '–') },
   ];
+  const sutunlar = tumSutunlar.filter((x) => x.anahtar !== 'pdf' || S.istekFormu);
   const izgara = useSaIzgara('satin-alma-teklifler', sutunlar, {
     simdiki: () => ({ durum, ara, siralama }),
     uygula: (d) => {
@@ -119,6 +137,17 @@ export function Teklifler() {
             </>
           ),
         }} />
+      {(() => {
+        const r = belge ? S.requests[belge.talepId] : undefined;
+        const firmalar = r ? formFirmalari(r) : [];
+        return (
+          <BelgePenceresi baslik="Teklif Talep Formu" html={r && belge ? teklifTalepBelgesi(r, belge.firmaId, logo.data?.logo ?? null) : null} kapat={() => { belgeYaz(null); }}
+            {...(belge && firmalar.length > 1 ? {
+              ust: <Secim etiket="Tedarikçi" value={belge.firmaId} onChange={(e) => { belgeYaz({ talepId: belge.talepId, firmaId: e.target.value }); }}
+                secenekler={firmalar.map((id) => ({ deger: id, baslik: S.suppliers[id]?.name ?? id }))} />,
+            } : {})} />
+        );
+      })()}
       <p className="sa-ekran-not">{`Bugün ${fmtDate(bugun)}. Süresi geçen: cevap vermeyen firmanın son günü geçmiş açık talep. Listede fiyat yoktur; teklifler talebin sayfasındadır.`}</p>
     </div>
   );
