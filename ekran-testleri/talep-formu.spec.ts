@@ -6,7 +6,7 @@ test.use({ hesap: 'ornek.satinalma' });
 
 test.describe('4088 Yeni talep formu', () => {
   test('eksik gönderim: hata alanın altında, özet akışta, yapışan çubuk kısa; kalem kartı düzeni', async ({ page, ag, ac }) => {
-    await ac('/taleplerim?bolum=yeni');
+    await ac('/satin-alma/talepler?bolum=yeni');
     const genislik = page.viewportSize()?.width ?? 1280;
     // Telefonda %130 yazı: en kötü durumda çubuk yüksekliği ölçülür.
     if (genislik < 768) await page.evaluate(() => { document.documentElement.style.zoom = '1.3'; });

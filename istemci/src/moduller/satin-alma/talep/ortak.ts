@@ -49,6 +49,9 @@ export const ADIMLAR = ['Satın almada', 'Teklif', 'Onay', 'Sipariş', 'Teslim']
 export const ADIM_SIRASI: Record<Talebim['durum'], number | null> = {
   taslak: 0, teklif_isteniyor: 1, degerlendirme: 1, onayda: 2, siparis_verildi: 3, teslim_alindi: 5, iptal: null,
 };
+// Talepler sayfasının liste sınırı (sunucunun üst sınırı).
+export const HEPSI = 500;
+
 export const gunYaz = (t: string | null) => (t === null ? null : new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString('tr-TR'));
 
 // SAT-78 (2871): kg ile stok birimi karşılığı ekranda yaklaşık gösterilir; hesap sunucunun (Taleplerim) ya da kartın birim ağırlığıyladır.

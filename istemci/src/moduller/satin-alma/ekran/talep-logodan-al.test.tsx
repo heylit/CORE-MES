@@ -5,13 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogodanTalepAlmaCevabi, LogodanTalepKaydi } from '#paylasilan/sozlesme/logo.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
-import '../../../ortak/arayuz/index.ts';
+import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
 import { TalepAlmaPaneli } from './TalepLogodanAl.tsx';
-import { Talepler } from './Talepler.tsx';
+import { TaleplerimSayfasi } from '../talep/TaleplerimSayfasi.tsx';
 
-// 4268 (karar a) + 4291 (karar a): Talepler'de tek "Logo'da ara" penceresi; alabilen pencerede durum, satırın yanında Al ve toplu alma görür.
+// 4268 (karar a) + 4291 (karar a), 4414 tek sayfa: Talepler'de tek "Logo'da ara" penceresi; alabilen pencerede durum, satırın yanında Al ve toplu alma görür.
 // Sunucu cevapları sahte (ORN-); alma her fiş için ayrı komut, ardından arama yeniden okunur.
 const satir = (ref: number, durum: LogodanTalepKaydi['satirlar'][number]['durum'], ek: Partial<LogodanTalepKaydi['satirlar'][number]> = {}) => ({
   logoKayitNo: ref, logoKodu: `ORN-M-${String(ref)}`, logoAdi: null, malzemeNo: durum === 'kart-yok' ? null : ref, malzemeKodu: `ORN-M-${String(ref)}`, malzemeAdi: 'ORN kart',
@@ -33,7 +33,7 @@ const ARAMA: LogodanTalepAlmaCevabi = {
 function ciz(ic: React.ReactNode, islemler: string[]) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
-  return render(<QueryClientProvider client={istemci}><MemoryRouter>{ic}</MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter><BildirimSaglayici>{ic}</BildirimSaglayici></MemoryRouter></QueryClientProvider>);
 }
 const panel = (islemler: string[]) => ciz(<TalepAlmaPaneli aranan="ORN-TF" />, islemler);
 
@@ -57,7 +57,7 @@ describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
       fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
       return p;
     };
-    ciz(<Talepler />, ['satin-alma.oku', 'satin-alma.yaz']);
+    ciz(<TaleplerimSayfasi />, ['satin-alma.oku', 'satin-alma.yaz']);
     expect(screen.queryByRole('button', { name: "Logo'dan al" })).toBeNull();
     const p = await pencereAra();
     expect(await within(p).findByRole('tab', { name: /Alınabilir/ })).toBeTruthy();
@@ -65,7 +65,7 @@ describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
     expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?/));
     cleanup();
     get.mockClear();
-    ciz(<Talepler />, ['satin-alma.oku']);
+    ciz(<TaleplerimSayfasi />, ['satin-alma.oku']);
     const p2 = await pencereAra();
     await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?tur=talep&q=ORN-TF/)));
     expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/talep-alma/));

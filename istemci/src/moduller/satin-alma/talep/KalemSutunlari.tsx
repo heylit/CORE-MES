@@ -1,0 +1,57 @@
+// 4414: talebin sayfasındaki kalem tablosunun sütunları ve satır açılınca görünen kart ayrıntısı (eski Taleplerim kalem tablosundan).
+import { Fragment } from 'react';
+import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import { Rozet, Simge, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { ayrintiyiBirlestir, useKartSatirlari } from '../merkez/kart-satirlari.ts';
+import { revYaz } from '../rev-yaz.ts';
+import { karsilikYaz } from './ortak.ts';
+
+type Kalem = Talebim['kalemler'][number];
+type Ozellik = NonNullable<Kalem['malzeme']>;
+export type Duzenleme = 'duzenle' | 'guncelle';
+
+// 3437-2: kalemin daraltılmış kabul sınırı tek satırda; sınırsız kalemde (kartın sınırı) satır yok.
+const kabulOzeti = (k: NonNullable<Kalem['kabul']>): string => (k.yalnizAyni ? 'yalnız aynı malzeme' : [
+  k.kaliteler === null ? null : k.kaliteler.length === 0 ? 'kalite yalnız istenen' : `kalite muadili ${k.kaliteler.join(', ')}`,
+  k.durumlar === null ? null : k.durumlar.length === 0 ? 'durum yalnız istenen' : `durum muadili ${k.durumlar.join(', ')}`,
+  k.payMm === null ? null : `ölçü en çok +${k.payMm.toLocaleString('tr-TR')} mm`,
+  k.sartliKabul ? 'şartlı muadil kabul' : null,
+].filter(Boolean).join(' · '));
+
+// 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür.
+export function KartAyrintisi({ m }: { m: Ozellik }) {
+  useKartSatirlari(m.kart); // hazır olunca yeniden çizilir
+  const satirlar = ayrintiyiBirlestir(m.ayrinti, m.kart);
+  if (!satirlar.length) return <p className="sa-talep-not">Kart ayrıntısı yok.</p>;
+  return (
+    <div className="sa-talep-ayrinti">
+      <span className="sa-talep-not"><Simge ad="list" boyut="k" /> Kart ayrıntısı</span>
+      <dl>
+        {satirlar.map((x) => <Fragment key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></Fragment>)}
+      </dl>
+    </div>
+  );
+}
+
+// 4086: kalemin her değeri kendi sütunundadır (işlenen malzeme, fason adım, karşılık, kabul sınırı, not); bütün kalemlerde boşsa gizli.
+const islenenMetni = (x: Kalem) => (x.uygulanan ? [x.uygulananKod, x.uygulananAd].filter(Boolean).join(' ') || x.uygulanan : null);
+export const KALEM_BAG_SUTUNLARI: readonly Sutun<Kalem>[] = [
+  { anahtar: 'islenen', baslik: 'İşlenen malzeme', kes: true, bossaGizle: true, csv: islenenMetni, hucre: (x) => (x.uygulanan ? (
+    <span className="sa-talep-kalem-hucre">
+      <span>{x.uygulananAd || x.uygulananKod || x.uygulanan}</span>
+      {(x.uygulananKod && x.uygulananAd) || x.uygulananRevizyon
+        ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
+    </span>
+  ) : null) },
+  { anahtar: 'fason', baslik: 'Fason adım', bossaGizle: true, hucre: (x) => x.fasonAdim },
+];
+export const KARSILIK_SUTUNU: Sutun<Kalem> = { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
+  csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) };
+export const KALEM_EK_SUTUNLARI: readonly Sutun<Kalem>[] = [
+  { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, bossaGizle: true, hucre: (x) => x.uretimEmriNo ?? null },
+  { anahtar: 'kabul', baslik: 'Kabul sınırı', kes: true, bossaGizle: true, csv: (x) => (x.kabul ? kabulOzeti(x.kabul) : null), hucre: (x) => (x.kabul ? kabulOzeti(x.kabul) : null) },
+  { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (x) => x.aciklama || null },
+  { anahtar: 'alternatif', baslik: 'Alternatif', bossaGizle: true, csv: (x) => (bekleyen(x) > 0 ? 'Onayınızda' : null),
+    hucre: (x) => (bekleyen(x) > 0 ? <Rozet ton="uyari">Onayınızda</Rozet> : null) },
+];
+const bekleyen = (x: Kalem) => (x.sartliAlternatifler ?? []).filter((s) => s.izin === null).length;

@@ -289,7 +289,7 @@ test.describe('bekletme (3050 a)', () => {
   });
 });
 
-// 3329: eksik uyarısındaki "Satın alma talebi aç" talebi açanın Taleplerim sayfasına gider (satın alma merkezine değil) ve yeni talep
+// 3329: eksik uyarısındaki "Satın alma talebi aç" talebi açanın Talepler sayfasına gider (satın alma merkezine değil) ve yeni talep
 // formu eksik kalemle dolu gelir. İhtiyaç cevabı yolda bir eksik kalemle işaretlenir (ortak veritabanı değişmez).
 // Sabit cevap: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); istenen emir için tek eksik kalemli ihtiyaç döner, sözleşmeye karşı doğrulanır.
 const eksikliIhtiyac = (page: Page) => page.route(/\/api\/recete-rota\/malzeme-ihtiyaci\?/, (r) => {
@@ -298,19 +298,20 @@ const eksikliIhtiyac = (page: Page) => page.route(/\/api\/recete-rota\/malzeme-i
   return r.fulfill({ json: malzemeIhtiyaciCevabi.parse({ stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId, hammadde: [satir], yanUrun: [], eksikler: [satir], uyarilar: [] }] }) });
 });
 
-test('Malzeme sekmesi: "Satın alma talebi aç" Taleplerim yeni talebe eksikle dolu gider (talep açan)', async ({ page, ag, ac }) => {
+test('Malzeme sekmesi: "Satın alma talebi aç" Talepler yeni talep penceresine eksikle dolu gider (talep açan)', async ({ page, ag, ac }) => {
   await eksikliIhtiyac(page);
   await ac('/uretim-emirleri/2?sekme=malzeme');
   const panel = page.getByRole('tabpanel', { name: 'Malzeme' });
   await expect(panel.getByText(/1 kalem eksik/)).toBeVisible();
   await panel.getByRole('button', { name: 'Satın alma talebi aç' }).click();
-  await expect(page).toHaveURL(/\/taleplerim(\?|$)/);
-  await expect(page.getByRole('tab', { name: 'Yeni talep' })).toHaveAttribute('aria-selected', 'true');
+  // 4414: Taleplerim adresi Satın Alma > Talepler'e yönlenir; yeni talep formu orada yan penceredir.
+  await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
+  const form = page.getByRole('dialog', { name: 'Yeni talep' });
+  await expect(form).toBeVisible();
   // Kalemin miktarı eksik miktardır (yoldaki işaret 7).
-  await expect(page.locator('.sa-talep input[value="7"]:visible').first()).toBeVisible();
+  await expect(form.locator('input[value="7"]:visible').first()).toBeVisible();
   // Talep emirden açılır: emir seçili gelir, yeniden seçtirilmez (3329).
-  // Ana menüdeki iş akışı adımı da "Üretim emri" adını taşır (3831); alan sayfa içeriğinde aranır.
-  await expect(page.getByRole('main').getByLabel(/Üretim emri/)).toHaveValue('2');
+  await expect(form.getByLabel(/Üretim emri/)).toHaveValue('2');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yalnız taslak doldurur, talep göndermez').toEqual([]);
