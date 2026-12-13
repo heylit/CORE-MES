@@ -37,7 +37,7 @@ export function talepOnayiGovdesi(r: PurchaseRequest, benId: string | null | und
     ? '<p class="small muted">Reddedildi; talep sahibinde düzeltiliyor. Yeniden gönderilince burada yeniden bekler.</p>'
     : yetkili
       ? `<label class="f"><span>Not <small>— ret için zorunlu</small></span><input type="text" id="tap-note" placeholder="Örn. miktarı birimle yazın"></label>
-    <div class="row sa-oy-dugmeler"><button class="btn good" data-act="talep-onayla">Onayla</button><button class="btn bad" data-act="talep-reddet">Reddet</button></div>`
+    <div class="row sa-tap-dugmeler"><button class="btn good" data-act="talep-onayla">Onayla</button><button class="btn bad" data-act="talep-reddet">Reddet</button></div>`
       : '<p class="small muted">Talebi siz açtınız; onayı başka bir onaycı verir.</p>';
   return `<div class="sa-oy sa-talep-onayi"><div class="stack sa-oy-ana"><section class="panel"><div class="panel-h"><h2>Talep kalemleri</h2><span class="cnt">${(r.items ?? []).length}</span></div>
     <div class="tw"><table class="rt"><thead><tr><th>Kalem</th><th class="r">Miktar</th></tr></thead><tbody>${kalemler}</tbody></table></div>
