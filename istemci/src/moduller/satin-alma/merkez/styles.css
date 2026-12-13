@@ -1073,3 +1073,11 @@
 .sa-kok #m-kart-sonuc .btn{ white-space:normal; max-inline-size:100%; text-align:start; }
 .sa-kok table.rt td.sa-bagla{ grid-column:1 / -1; }
 .sa-kok table.rt td.sa-bagla select{ inline-size:100%; }
+/* 4435: sipariş içi sade düzen; "Diğer işlemler" ana düğmenin yanında açılır liste. */
+.sa-kok .sa-sp-eylem{ align-items:flex-start; }
+.sa-kok details.sa-sp-diger{ position:relative; }
+.sa-kok details.sa-sp-diger > summary{ list-style:none; }
+.sa-kok details.sa-sp-diger > summary::-webkit-details-marker{ display:none; }
+.sa-kok details.sa-sp-diger > summary::after{ content:"▾"; margin-left:var(--b-1); color:var(--sa-muted); }
+.sa-kok .sa-sp-diger-menu{ position:absolute; z-index:5; top:calc(100% + var(--b-1)); left:0; display:grid; gap:var(--b-1); min-width:max-content; padding:var(--b-2); border:1px solid var(--sa-line); border-radius:var(--yari-2); background:var(--sa-surface); box-shadow:var(--sa-shadow); }
+.sa-kok .sa-sp-diger-menu > .btn{ justify-content:flex-start; }

@@ -21,7 +21,7 @@ function TaleplerimAdresi() {
   return <Navigate replace to={{ pathname: '/satin-alma/talepler', search, hash }} state={state} />;
 }
 export const ESKI_ADRESLER: Record<string, string> = {
-  '/satin-alma/tedarik-terminleri': '/satin-alma/siparisler?bolum=termin',
+  '/satin-alma/tedarik-terminleri': '/satin-alma/siparisler',
   '/satin-alma/kg-fiyatlari': '/satin-alma/malzemeler?bolum=kg',
   '/satin-alma/analiz': '/satin-alma/raporlar?bolum=analiz',
 };

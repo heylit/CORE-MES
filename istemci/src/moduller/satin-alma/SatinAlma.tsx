@@ -12,8 +12,6 @@ import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
-import { TedarikTerminleri } from './tedarik-termin/TedarikTerminleri.tsx';
-import { TeslimPerformansiEkrani } from '../../ortak/arayuz/TeslimPerformansi.tsx';
 import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
 import { acilisOku, merkezAdresi, merkeziBagla, type MerkezSayfasi } from './merkez/bagla.ts';
 import type { Role } from './merkez/roles.ts';
@@ -98,19 +96,10 @@ function BolumluSayfa({ etiket, bolumler }: { etiket: string; bolumler: BolumSek
 }
 const fiyatOkur = (islemler: readonly string[] | undefined) => islemler?.includes('satin-alma.fiyat-oku') ?? false;
 
+// 4435 (kullanıcı 05:51): Siparişler tek liste; Termin takibi ve Teslim performansı sekmeleri kalktı. Plandaki malzeme terminleri
+// Planlama'da (Malzeme ve fason terminleri), tedarikçinin teslim performansı tedarikçi kartında görünür.
 export function SiparislerSayfasi() {
-  return (
-    <BolumluSayfa etiket="Siparişler" bolumler={[
-      { anahtar: 'siparisler', baslik: 'Siparişler', simge: 'cart', ekran: () => <Merkez rol="buyer" sayfa="orders" yol="/satin-alma/siparisler" /> },
-      // 2433: plandaki ihtiyaç, açık talep ve sipariş kalemi başına termin durumu (534 2 a, 533 a).
-      { anahtar: 'termin', baslik: 'Termin takibi', simge: 'calendar', ekran: () => <TedarikTerminleri /> },
-      // 4324 D2: tedarikçi OTD / In-Full / OTIF; satış siparişleriyle aynı parça. Satır siparişin talebini sipariş bölümünde açar.
-      { anahtar: 'performans', baslik: 'Teslim performansı', simge: 'chart', ekran: () => (
-        <TeslimPerformansiEkrani uc="/satin-alma/teslim-performansi" anahtar={(q) => ['satin-alma', 'teslim-performansi', q]} firmaBasligi="Tedarikçi"
-          belgeAdresi={(x) => `/satin-alma/talepler?talep=${String(x.belgeId)}&bolum=order`} yazmaIslemi="satin-alma.yaz" />
-      ) },
-    ]} />
-  );
+  return <Merkez rol="buyer" sayfa="orders" yol="/satin-alma/siparisler" />;
 }
 // Kabuk yalnız sayfa düzeyinde rota keser; adresle açılan Onaylar, onay işlemi olmayana Onayla/Reddet çizmesin diye kökle döner.
 export function OnaylarSayfasi() {
