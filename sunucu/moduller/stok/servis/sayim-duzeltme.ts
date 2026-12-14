@@ -93,8 +93,8 @@ export async function sayimFarklariniOnayla(db: Db, kisiId: number, g: { farklar
 }
 
 const SON_DUZELTME_SINIRI = 500;
-export async function sonDuzeltmeler(db: Db, gun: number): Promise<SonDuzeltmelerCevabi> {
-  const ham = await sorgular.sonDuzeltmeler(db, gun, SON_DUZELTME_SINIRI);
+export async function sonDuzeltmeler(db: Db, gun: number, malzemeId: number | null = null): Promise<SonDuzeltmelerCevabi> {
+  const ham = await sorgular.sonDuzeltmeler(db, gun, SON_DUZELTME_SINIRI, malzemeId);
   const l = ham.slice(0, SON_DUZELTME_SINIRI);
   const ad = await adlar(db, l.map((h) => h.malzemeId));
   const kisiler = await kisiAdlari(db, [...new Set(l.flatMap((h) => (h.onaylayanKisiId === null ? [h.sayanKisiId] : [h.sayanKisiId, h.onaylayanKisiId])))]);

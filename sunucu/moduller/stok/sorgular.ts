@@ -67,7 +67,7 @@ export {
 } from './sorgular/refakat/sorgular.ts';
 export {
   emirFisleriniAc, emirFisiDegisti, type MalzemeFisiHam, MALZEME_FISI_SIRALAMASI, type MalzemeFisiSuzgeci, malzemeFisiSay, malzemeFisleri,
-  malzemeFisiKimlikleri, malzemeFisleriBul, type BelgeKaynagi, type ListeFisiAnahtari, LISTE_FISI_SIRALAMASI, listeFisiSay, listeFisleri, type BelgeHam,
+  malzemeFisiKimlikleri, malzemeFisleriBul, type BelgeKaynagi, type ListeFisiAnahtari, LISTE_FISI_SIRALAMASI, listeFisiSay, listeFisleri, malzemeninBelgeleri, type BelgeHam,
   teslimFisleriBul, toplamalarBul, hareketFisleriBul, belgeNoBul, malKabullerBul, emirlerinMalzemeFisleri, degisenMalzemeFisleri, type MalzemeFisiSatirHam,
   malzemeFisiSatirlari, malzemeFisininHareketleri, gonderimIstegiYaz, malzemeFisiVarMi, type KaliteEtiketiHam, kaliteEtiketleri,
 } from './sorgular/malzeme-fisi/sorgular.ts';

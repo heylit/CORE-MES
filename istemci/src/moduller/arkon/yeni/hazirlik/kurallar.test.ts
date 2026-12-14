@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_DURUMLARI_SIRASI, TAKIP_SUZGECLERI, isHali, suzgeceUyar,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -248,5 +249,78 @@ describe('4214 ortak çizim kaydı', () => {
     expect(ortakKaydiKullanilir({ V: {}, iv: iv + 1 }, false)).toBe(false);
     expect(ortakKaydiKullanilir(isleyiciDamgala({ V: {} }), false)).toBe(true);
     expect(isleyiciDamgala(null)).toBe(null);
+  });
+});
+
+// 4487 T7, T8: işin durumu (çip) ve Açıklama. Satırlar ORN- uydurmadır.
+describe('4487 iş durumu ve açıklama', () => {
+  const ad = (m: string) => ({ nc: 'NC programı', talimat: 'Hazırlık talimatı', olcu: 'Ölçü aleti', takim: 'Takım', yayin: 'Terminale gönderildi' }[m] ?? m);
+  const pk = (ek: Partial<{ status: string; dirty: boolean; apReq: { at: number; by: string }; approval: { ok: boolean; at: number; by: string } }> = {}) =>
+    ({ status: 'draft', dirty: false, apReq: undefined, approval: undefined, ...ek }) as unknown as Parameters<typeof isHali>[0]['paket'];
+  const satir = (p: Parameters<typeof isHali>[0]['paket'], durum: Parameters<typeof isHali>[0]['durum'] = 'draft', bitti = false, sonuc: Parameters<typeof isHali>[0]['sonuc'] = null) =>
+    ({ paket: p, durum, bitti, sonuc });
+  const m = (madde: string, hal: string, uyarir = false) => ({ madde, hal, uyarir });
+  const YAYIN = m('yayin', 'eksik');
+
+  it('her satır tek duruma düşer; sıra: biten, paketsiz, terminalde, kalite, eksik, uyarılı, hazır', () => {
+    const durum = (s: ReturnType<typeof satir>, h: Parameters<typeof isHali>[1]) => isHali(s, h, ad).durum;
+    const tamam = [m('nc', 'tamam'), YAYIN];
+    expect(durum(satir(pk(), 'done', true), tamam)).toBe('biten');
+    expect(durum(satir(null), null)).toBe('hazirlanacak');
+    expect(durum(satir(pk(), 'draft'), null)).toBe('hazirlanacak');
+    expect(durum(satir(pk({ status: 'published' }), 'published'), [m('talimat', 'eksik', true), YAYIN])).toBe('terminalde');
+    expect(durum(satir(pk({ status: 'published' }), 'production'), [m('nc', 'eksik')])).toBe('terminalde');
+    expect(durum(satir(pk({ status: 'published' }), 'production'), null)).toBe('terminalde');
+    // Terminalde bekleyen iş durduran maddesi eksikse başlatılamaz: Eksik'tir.
+    expect(durum(satir(pk({ status: 'published' }), 'published'), [m('nc', 'eksik')])).toBe('eksik');
+    expect(durum(satir(pk({ apReq: { at: 5, by: 'ORN' } }), 'review'), [m('nc', 'eksik')])).toBe('kalite');
+    expect(durum(satir(pk({ apReq: { at: 5, by: 'ORN' }, approval: { ok: true, at: 6, by: 'ORN' } })), tamam)).toBe('hazir');
+    expect(durum(satir(pk()), [m('nc', 'eksik'), m('talimat', 'eksik', true), YAYIN])).toBe('eksik');
+    expect(durum(satir(pk()), [m('nc', 'tamam'), m('talimat', 'eksik', true), YAYIN])).toBe('uyarili');
+    // "Terminale gönderildi" gönderimin kendisidir: taslağı Eksik yapmaz.
+    expect(durum(satir(pk()), tamam)).toBe('hazir');
+  });
+
+  it('çip sayıları: her durum çipindeki satırlar toplamı satır sayısıdır; Tümü bitmemiş satırlardır', () => {
+    const satirlar: [ReturnType<typeof satir>, Parameters<typeof isHali>[1]][] = [
+      [satir(null), null], [satir(pk()), [m('nc', 'eksik')]], [satir(pk()), [m('talimat', 'eksik', true)]], [satir(pk()), [m('nc', 'tamam')]],
+      [satir(pk({ status: 'published' }), 'published'), null], [satir(pk(), 'done', true), null], [satir(pk({ apReq: { at: 1, by: 'ORN' } }), 'review'), null],
+    ];
+    const durumlar = satirlar.map(([s, h]) => isHali(s, h, ad).durum);
+    const say = (k: (typeof TAKIP_SUZGECLERI)[number][0]) => durumlar.filter((d) => suzgeceUyar(k, d)).length;
+    expect(IS_DURUMLARI_SIRASI.reduce((a, d) => a + say(d), 0)).toBe(satirlar.length);
+    expect(say('tumu')).toBe(satirlar.length - 1);
+    expect(IS_DURUMLARI_SIRASI.map(say)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(TAKIP_SUZGECLERI.map(([k]) => k)).toEqual(['tumu', 'hazirlanacak', 'eksik', 'uyarili', 'kalite', 'hazir', 'terminalde', 'biten', 'kmBagsiz', 'uyariyla']);
+  });
+
+  it('Test H10: Plan bağsız ve Uyarıyla gönderildi ek süzgeçleri biten işi göstermez; bitmemiş her durumu gösterir', () => {
+    for (const k of ['kmBagsiz', 'uyariyla'] as const) {
+      expect(suzgeceUyar(k, 'biten')).toBe(false);
+      for (const d of IS_DURUMLARI_SIRASI.filter((x) => x !== 'biten')) expect(suzgeceUyar(k, d)).toBe(true);
+    }
+  });
+
+  it('açıklama durum başına tek cümle; eksik maddeler adıyla, durduran önce, en çok iki ad; bilinmeyen neden yazılmaz', () => {
+    const ac = (s: ReturnType<typeof satir>, h: Parameters<typeof isHali>[1]) => isHali(s, h, ad).aciklama;
+    expect(ac(satir(pk()), [m('talimat', 'eksik', true), m('nc', 'eksik'), m('olcu', 'eksik'), m('takim', 'eksik'), YAYIN]))
+      .toBe('Eksik: NC programı, Ölçü aleti ve 2 madde daha.');
+    expect(ac(satir(pk()), [m('talimat', 'eksik', true), YAYIN])).toBe('Uyarı: Hazırlık talimatı; iş başlar.');
+    expect(ac(satir(pk()), [m('nc', 'tamam'), YAYIN])).toBe('Hazırlık tamam; terminale gönderilebilir.');
+    expect(ac(satir(pk({ apReq: { at: 1, by: 'ORN' } }), 'review'), null)).toBe('Kalite onayı bekliyor; onaylanınca gönderilir.');
+    expect(ac(satir(null), null)).toBe('İş paketi açılmadı.');
+    expect(ac(satir(pk({ status: 'published', dirty: true }), 'published'), null)).toBe('Değişiklik var; terminale gönderilmedi.');
+    expect(ac(satir(pk({ status: 'published' }), 'published'), null)).toBe('Terminalde; operatör başlatmadı.');
+    expect(ac(satir(pk({ status: 'published' }), 'published'), [m('nc', 'eksik')])).toBe('Eksik: NC programı; operatör başlatamaz.');
+    expect(ac(satir(pk({ status: 'published' }), 'production', false, { state: 'running' } as Parameters<typeof isHali>[0]['sonuc']), null)).toBe('Operatör çalışıyor.');
+    // Hazırlığı okunmayan taslağın ve biten işin nedeni bilinmez: uydurulmaz.
+    expect(ac(satir(pk()), null)).toBeNull();
+    expect(ac(satir(pk(), 'done', true), null)).toBeNull();
+  });
+
+  it('hazırlık sayısı gereken maddelerdir: gerekmez, muaf, okunamayan ve Terminale gönderildi paydada yok', () => {
+    const h = isHali(satir(pk()), [m('nc', 'tamam'), m('olcu', 'eksik'), m('takim', 'gerekmez'), m('talimat', 'muaf', true), m('x', 'bilinmiyor'), YAYIN], ad);
+    expect([h.hazir, h.toplam]).toEqual([1, 2]);
+    expect([isHali(satir(null), null, ad).toplam, isHali(satir(pk()), null, ad).toplam]).toEqual([null, null]);
   });
 });

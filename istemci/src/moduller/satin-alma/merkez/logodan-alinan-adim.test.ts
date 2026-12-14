@@ -4,9 +4,7 @@ import './store.ts';
 import './ui.ts';
 import { siparisKalemleriHTML } from './kalem-kalem.ts';
 import { setOnaylayabilir } from './roles.ts';
-import { siparisDegistirDugmesi } from './siparis-degistir.ts';
 import type { PurchaseRequest } from './tipler.ts';
-import { tabDecision } from './views.ts';
 
 // 4419 Madde 1 a: Logo'dan alınan siparişin tek firma kaydı kaynak "siparis"tir (değerlendirmeye girmez); Sipariş adımı yine açılır,
 // satır ve fiyat değiştirme, kalanı kapatma ve Logo'da bekletme düğmesi yoktur ya da kapalıdır.
@@ -28,25 +26,13 @@ const talep = (logodanAlindi: boolean, kaynak: 'siparis' | undefined): PurchaseR
 const kok = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 afterEach(() => { setOnaylayabilir(false); document.body.innerHTML = ''; });
 
-describe("4419 Logo'dan alınan siparişin Sipariş adımı", () => {
-  it('kaynağı sipariş olan tek firma kaydıyla adım açılır; kapatma ve bekletme yok, değiştir kapalı ve nedeni okunur', () => {
+describe("4419 Logo'dan alınan siparişin kalemleri", () => {
+  // 4467 D4c: eski Sipariş adımı (tabDecision) kalktı; sipariş siparişin sayfasındadır (Logo'dan alınanda Kalanı kapat ve Logo'da
+  // beklet yok: ekran-testleri/satin-alma-siparisler-4435.spec.ts). Kalem tablosunda satır değiştirme yalnız CORE siparişinde.
+  it("Logo'dan alınan siparişte kalem Değiştir yok; CORE siparişinde var", () => {
     setOnaylayabilir(true);
-    const d = kok(tabDecision(talep(true, 'siparis'), 'order'));
-    expect(d.textContent).not.toContain('Karar için teklif gerekiyor');
-    expect(d.querySelector('[data-act="order-close"]')).toBeNull();
-    expect(d.querySelector('[data-act="order-item-change"]')).toBeNull();
-    expect(d.querySelector('[data-act^="order-logo-"]')).toBeNull();
-    const degistir = d.querySelector<HTMLButtonElement>('[data-act="order-change"]')!;
-    expect(degistir.getAttribute('aria-disabled')).toBe('true');
-    expect(d.querySelector(`#${degistir.getAttribute('aria-describedby')}`)!.textContent).toContain("Logo'dan alındı");
-  });
-
-  it("CORE siparişinde değiştir açık; Logo'dan alınmamış, kaynağı sipariş olan kayıt bugünkü gibi boş adımı gösterir", () => {
-    setOnaylayabilir(true);
+    expect(kok(siparisKalemleriHTML(talep(true, 'siparis'))).querySelector('[data-act="order-item-change"]')).toBeNull();
     expect(kok(siparisKalemleriHTML(talep(false, 'siparis'))).querySelector('[data-act="order-item-change"]')).not.toBeNull();
-    const d = kok(siparisDegistirDugmesi(talep(false, undefined)));
-    expect(d.querySelector('[data-act="order-change"]')!.getAttribute('aria-disabled')).toBeNull();
-    expect(kok(tabDecision(talep(false, 'siparis'), 'order')).textContent).toContain('Karar için teklif gerekiyor');
   });
 });
 

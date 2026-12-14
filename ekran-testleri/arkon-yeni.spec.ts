@@ -61,7 +61,7 @@ test.describe('A2 Hazırlık', () => {
     await ac('/arkon/hazirlik');
     const liste = page.getByRole('complementary', { name: 'İş paketleri' });
     await expect(liste.getByRole('textbox', { name: 'İş paketlerinde ara' })).toBeVisible();
-    await expect(liste.getByRole('button', { name: 'Yeni paket' })).toBeVisible();
+    await expect(liste.getByLabel('Yeni paket')).toBeVisible();
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     await liste.getByRole('button', { name: 'Süzgeç ve gruplama' }).click();
     await expect(liste.getByRole('group', { name: 'Süzgeç' })).toBeVisible();
