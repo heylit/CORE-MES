@@ -2081,11 +2081,17 @@ async function eksiOnceCikislariGeriAl(
     const b = await sorgular.bakiyeKilitle(db, malzemeId, h.konumId, null, h.statuId, 'serbest');
     acik.set(yer, b === null || binde(b.miktar) >= 0n ? 0n : -binde(b.miktar));
   }
-  for (const a of eksiOnceGeriAlimi(cikislar, acik, miktar)) await cikislariGeriAl(db, y, malzemeId, a.cikislar, a.miktar, cikisNedeni);
+  // Risk U4: eksi adımında bölünen çıkışın yeniden yazılan kalanı son adımda (bugünkü sıranın arkasında) geri alınabilir kalır.
+  const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar);
+  const yeniler: sorgular.GeriAlinacakCikis[] = [];
+  for (const [i, a] of adimlar.entries()) {
+    yeniler.push(...await cikislariGeriAl(db, y, malzemeId, i === adimlar.length - 1 ? [...a.cikislar, ...yeniler] : a.cikislar, a.miktar, cikisNedeni));
+  }
 }
 async function cikislariGeriAl(
   db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
-): Promise<void> {
+): Promise<sorgular.GeriAlinacakCikis[]> {
+  const yeniler: sorgular.GeriAlinacakCikis[] = [];
   let kalan = miktar;
   for (const h of cikislar) {
     if (kalan <= 0n) break;
@@ -2112,8 +2118,10 @@ async function cikislariGeriAl(
     }
     // Lotsuz düşümün istisna kartı bağı kalan çıkışa geçer; tamamı geri alındıysa bağ düşer.
     if (istisna) await sorgular.istisnaDusumuTasi(db, h.id, kalanCikis);
+    if (kalanCikis !== null) yeniler.push({ ...h, id: kalanCikis, miktar: bindenMetin(m - kalan), onayliEksi: istisna || h.onayliEksi });
     kalan -= m;
   }
+  return yeniler;
 }
 
 // K5 (kart #1413, kullanıcı kararı "İptal, yolda uyarı"): emir bitince ya da iptal olunca açık malzeme istekleri iptal olur. Hazırlık
