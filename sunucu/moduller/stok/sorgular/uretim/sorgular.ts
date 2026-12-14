@@ -329,12 +329,24 @@ export async function emrinStatuCevirmeleri(
       WHERE ${kosul} AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`, p);
   return { ileri, geriCevrilen: geri!.m };
 }
+// Sayım düşünce geri alınabilecek çıkış; onayliEksi: istasyonda yetmeyen girdinin onaylı eksi çıkışı (4492: açık eksi önce kapanır).
+export interface GeriAlinacakCikis { id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }
+// 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, aynı yerde partisiz geri çevrilen düşülmüş
+// (en az 0). Partisiz gerçek stokun geri çevirmesi de düşülür: pay eksik çıkabilir, fazla çıkmaz.
+export const emrinEksiCevirmesi = async (
+  db: Db, a: { uretimEmriId: number; malzemeId: number; konumId: number; kaynakStatuId: number | null; hedefStatuId: number | null },
+): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT GREATEST(COALESCE(sum(h.miktar) FILTER (WHERE h.onayli_eksi AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int), 0)
+                 - COALESCE(sum(h.miktar) FILTER (WHERE h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int), 0), 0)::text AS m
+     FROM stok_hareketi h
+    WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND h.hedef_konum_id = $3 AND h.parti_id IS NULL`,
+  [a.uretimEmriId, a.malzemeId, a.konumId, a.kaynakStatuId, a.hedefStatuId]))!.m;
 // Emre yazılmış, geri alınmamış üretime sarflar (en yenisi önce): sayım düşünce sarf bunlardan geri alınır.
 // Elle sarf (iş emirsiz) sayımla geri alınmaz (denetim #1): sayım onu düşmemiştir.
-export const geriAlinmamisSarflar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
+export const geriAlinmamisSarflar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<GeriAlinacakCikis[]> =>
   db.sorgu(
     `SELECT h.id, h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId",
-            COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu" FROM stok_hareketi h
+            COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi" FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.is_emri_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [uretimEmriId, malzemeId]);
@@ -360,10 +372,10 @@ export const emrinHavuzAkisi = (db: Db, uretimEmriId: number, malzemeId: number)
 // Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı adımsızdır, karışmaz.
 // Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231). Çıkış hangi yerden düştüyse oraya döner (4369:
 // taşınanın hurdası öncül istasyondan da düşebilir; yer listesi sonradan değişse de bulunur). Hurda yalnız adımla yazılır.
-export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmriId: number, malzemeId: number, aciklamaOnEki: string): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
+export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmriId: number, malzemeId: number, aciklamaOnEki: string): Promise<GeriAlinacakCikis[]> =>
   db.sorgu(
     `SELECT h.id, h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId",
-            COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu" FROM stok_hareketi h
+            COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi" FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND starts_with(h.aciklama, $3)
         AND h.is_emri_id = $4
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)

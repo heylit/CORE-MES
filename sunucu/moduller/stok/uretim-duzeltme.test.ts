@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleEngelleriyle, operatorTerminaliyle, sayimKanaliyla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
-import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, uretimSayimiYansit } from './servis.ts';
+import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, sayimFarkiOnayla, sayimYap, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // Uçtan uca deneme düzeltmeleri (1214 D3): kapanışta istasyonda kalan eksi (O-5), sayım düzeltmesinde kalitenin geri dönmesi (O-1),
@@ -488,5 +488,143 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([await bakiye(hm, ka, e.s10, 'serbest'), await bakiye(hm, kb, e.s10, 'serbest')], [0, 0], 'eksi kapandı, A boş');
     assert.deepEqual(hareketNeti(d), konumNeti(d), 'bakiye hareket netine eşit (çift düşüm yok)');
     await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [TERMINAL_SATIRI]);
+  });
+
+
+  // 4492 (kullanıcı kartı 14.12; Risk U1-U3, Test T3-T12): fazla sayım Uyarır ile eksiye düştükten sonra düzeltme önce aynı emrin eksiden
+  // çevrilmiş (hurda, sarf: eksiden düşülmüş) partisiz payını geri alır; eksi kapanır, partili parça yerinde kalır. Yetmezse bugünkü sıra.
+  const satirlar = async (m: number, konumId: number) => (await stokDurumu(m, 0)).bakiye.filter(([k]) => k === konumId)
+    .map(([, st, p, q, x]) => [st, p === null ? 'partisiz' : 'parti', x, ...(q === 'serbest' ? [] : [q])]);
+  const netEsit = async (m: number, e: number) => { const d = await stokDurumu(m, e); assert.deepEqual(hareketNeti(d), konumNeti(d), 'bakiye hareket netine eşit'); };
+  // İki adımlı emir, A'da 5 parçalık (3 kg) partili hammadde. Terminal satırı yazılı değil: kurulum Uyarır.
+  async function eksiKur(kg = '3') {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await malKabul(hm, kg);
+    await teslimEt({ malzemeId: hm, miktar: kg, kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    return { ym, hm, a, b, e, ka: await konumu(a.id) };
+  }
+
+  test('4492 T3, T12: 5 parti, 6 sayım, -1: eksi kapanır, partili 5 adım statüsünde, partisiz satır yok, ayrılan 5; eksisiz -1 partiden döner', async () => {
+    const { hm, a, e, ka } = await eksiKur();
+    await terminalSayim(e.e, e.op10, a.id, '5');
+    assert.match((await terminalSayim(e.e, e.op10, a.id, '1')).uyari ?? '', /eksiye düştü/);
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[e.s10, 'parti', 3]], 'yalnız partili 5 parça OP 10 statüsünde; partisiz satır yok');
+    assert.deepEqual((await stokDurumu(hm, e.e)).ayrilan, [[e.s10, 3]], 'ayrılan 5 parça; serbestte ayrılan doğmaz');
+    await netEsit(hm, e.e);
+    // T12 boş veri: eksi yokken -1 bugünkü gibi partiden serbeste döner.
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'parti', 0.6], [e.s10, 'parti', 2.4]]);
+    await netEsit(hm, e.e);
+  });
+
+  test('4492 T4, T5: 7 sayım (tek eksi hareketi), -1 bir eksiyi kapatır, ikinci -1 ötekini; 6 sayım, -2 eksiyi kapatır, kalan partiden', async () => {
+    const { hm, a, e, ka } = await eksiKur();
+    await terminalSayim(e.e, e.op10, a.id, '5');
+    await terminalSayim(e.e, e.op10, a.id, '2');
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'partisiz', -0.6], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 3]], 'bir eksi kapandı, biri kaldı');
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[e.s10, 'parti', 3]], 'ikinci düzeltme kalan eksiyi kapatır');
+    await netEsit(hm, e.e);
+    const k = await eksiKur();
+    await terminalSayim(k.e.e, k.e.op10, k.a.id, '6');
+    await terminalSayim(k.e.e, k.e.op10, k.a.id, '-2');
+    assert.deepEqual(await satirlar(k.hm, k.ka), [[null, 'parti', 0.6], [k.e.s10, 'parti', 2.4]], 'eksi kapandı, kalan 1 partiden');
+    await netEsit(k.hm, k.e.e);
+  });
+
+  test('4492 T6, T7: eksiden sonra parti gelip sayılsa da -1 eksiyi kapatır; eksi elle sayımla kapandıysa -1 bugünkü sırayla partiden', async () => {
+    const { hm, a, e, ka } = await eksiKur();
+    await terminalSayim(e.e, e.op10, a.id, '6');
+    // Serbest toplamı eksiyi de sayar: gelen parti eksiden artakalan kadar kullanılır (1,2 kg gelir, 0,6 kg'ı sayıma yeter).
+    await malKabul(hm, '1.2');
+    await teslimEt({ malzemeId: hm, miktar: '1.2', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '1');
+    assert.deepEqual((await satirlar(hm, ka)).filter(([st]) => st === null), [[null, 'partisiz', -0.6], [null, 'parti', 0.6]], 'yeni sayım partiden');
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'parti', 0.6], [e.s10, 'parti', 3], [e.s10, 'parti', 0.6]], 'eksi kapandı, iki parti OP 10 statüsünde');
+    await netEsit(hm, e.e);
+    // T7: eksi stok sayımıyla elle kapatılır (partisiz satır 0); düzeltme artık partiden döner, partisiz adım payı yerinde kalır.
+    const k = await eksiKur();
+    await terminalSayim(k.e.e, k.e.op10, k.a.id, '6');
+    await o().vt.tx((db) => sayimYap(db, kisiler.get('depo')!, { konumId: k.ka, satirlar: [{ malzemeId: k.hm, partiId: null, sayilanMiktar: '0' }] }));
+    const fark = await o().vt.tek<{ id: number; surum: number }>("SELECT id, surum FROM stok_sayim_farki WHERE konum_id = $1 AND malzeme_id = $2 AND durum = 'bekliyor'", [k.ka, k.hm]);
+    if (fark) await o().vt.tx((db) => sayimFarkiOnayla(db, kisiler.get('yonetici')!, fark.id, { surum: fark.surum }));
+    assert.deepEqual(await satirlar(k.hm, k.ka), [[k.e.s10, 'partisiz', 0.6], [k.e.s10, 'parti', 3]], 'eksi elle kapandı');
+    await terminalSayim(k.e.e, k.e.op10, k.a.id, '-1');
+    assert.deepEqual(await satirlar(k.hm, k.ka), [[null, 'parti', 0.6], [k.e.s10, 'partisiz', 0.6], [k.e.s10, 'parti', 2.4]], 'açık eksi yok: bugünkü sıra');
+    await netEsit(k.hm, k.e.e);
+  });
+
+  test('4492 T8: önceki adımın parçası eksiden çevrilmişse (ara adım, kaynak OP 10 statüsü) -1 o statüdeki eksiyi kapatır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine, false, c.makine);
+    const s20 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('HM', 'OP 20', $1, '#2F6FDE', 'HM') RETURNING id", [`uretim-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym ? (g.opNo === 10 ? e.s10 : g.opNo === 20 ? s20 : null) : null));
+    await malKabul(hm, '3');
+    await teslimEt({ malzemeId: hm, miktar: '3', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '5');
+    await teslimEt({ malzemeId: hm, miktar: '3', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await terminalSayim(e.e, e.op20, b.id, '6');
+    const kb = await konumu(b.id);
+    assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'partisiz', -0.6], [s20, 'partisiz', 0.6], [s20, 'parti', 3]]);
+    await terminalSayim(e.e, e.op20, b.id, '-1');
+    assert.deepEqual(await satirlar(hm, kb), [[s20, 'parti', 3]], 'OP 10 statüsündeki eksi kapandı, partili 5 OP 20 statüsünde');
+    await netEsit(hm, e.e);
+  });
+
+  test('4492 T9: aynı istasyonda iki emir; B emrinin -1\'i A emrinin açık eksisini kapatmaz, kendi partisinden döner', async () => {
+    const { ym, hm, a, b, e, ka } = await eksiKur();
+    const f = await emir(ym, hm, a.makine, b.makine);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? (g.uretimEmriId === f.e ? f.s10 : e.s10) : null));
+    await terminalSayim(e.e, e.op10, a.id, '6');
+    await malKabul(hm, '1.2');
+    await teslimEt({ malzemeId: hm, miktar: '1.2', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(f.e, f.op10, a.id, '1');
+    assert.deepEqual((await satirlar(hm, ka)).filter(([st]) => st === f.s10), [[f.s10, 'parti', 0.6]], 'B emri partiden saydı');
+    await terminalSayim(f.e, f.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'partisiz', -0.6], [null, 'parti', 1.2], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 3]],
+      'A emrinin eksisi açık kalır; B emrinin parçası partisiyle serbeste döner');
+    await netEsit(hm, e.e);
+  });
+
+  test('4492 T10, T11: hurda ve sarf geri almada eksiden sonra partiyle yazılan da olsa -1 eksi çıkışını geri alır; kısmi geri almada kalan onaylı eksi kalır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine);
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [e.op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await malKabul(hm, '3');
+    await teslimEt({ malzemeId: hm, miktar: '3', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '5');
+    const kb = await konumu(b.id);
+    // T10 hurda: eksiyle hurda, parça gelir, partiyle hurda, -1: eksi fire çıkışı geri alınır, partili hurda yerinde.
+    assert.match((await terminalHurda(e.e, e.op20, b.id, '1')).uyari ?? '', /eksiye düştü/);
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await terminalHurda(e.e, e.op20, b.id, '1');
+    await terminalHurda(e.e, e.op20, b.id, '-1');
+    assert.deepEqual(await satirlar(hm, kb), [], 'hurda: eksi kapandı, partili parça hurdada');
+    await netEsit(hm, e.e);
+    // T11 sarf: iki parçalık tek eksi sarfı, parça gelir, partiyle sarf; -1 eksi sarfını kısmen geri alır (kalan onaylı eksi kalır),
+    // ikinci -1 kalanını kapatır.
+    assert.match((await terminalSayim(e.e, e.op20, b.id, '2')).uyari ?? '', /eksiye düştü/);
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await terminalSayim(e.e, e.op20, b.id, '1');
+    await terminalSayim(e.e, e.op20, b.id, '-1');
+    assert.deepEqual((await satirlar(hm, kb)).filter(([st]) => st === e.s10), [[e.s10, 'partisiz', -0.6]], 'yarısı kapandı');
+    const kalan = await o().vt.sorgu<{ eksi: boolean }>(
+      `SELECT onayli_eksi AS eksi FROM stok_hareketi h WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND tur = 'cikis' AND parti_id IS NULL AND cikis_nedeni = 'uretime_sarf'
+         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [hm, e.e]);
+    assert.deepEqual(kalan.map((x) => x.eksi), [true], 'kalan eksi çıkışı onaylı eksi işaretini korur');
+    await terminalSayim(e.e, e.op20, b.id, '-1');
+    assert.deepEqual((await satirlar(hm, kb)).filter(([st]) => st === e.s10), [], 'sarf: eksi kapandı, partili parça sarf edilmiş kalır');
+    await netEsit(hm, e.e);
   });
 });
