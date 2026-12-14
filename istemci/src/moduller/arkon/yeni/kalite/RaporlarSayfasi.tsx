@@ -11,6 +11,7 @@ import {
   GUNLER, IsMerkeziSuzgeci, SayfaCercevesi, Secmeli, VardiyaTanimsiz, csvIndir, useSoyle, useYerelSecim, type CsvHucresi, type Renk,
 } from '../pano/index.tsx';
 import { ARALIKLAR, aralik, paretoYuzde80, raporHesapla, type AralikAnahtari, type Rapor, type RaporVerisi } from './kurallar.ts';
+import './kalite.css';
 
 // Raporlar (bakim-raporlar.ts ReportsApp, ReportBody, HBars): OEE eğilimi, duruş ve hurda Pareto'su, istasyonlar, çağrılar ve bakım.
 // Sayfa yalnız okur; süzgeç ve aralık cihazda saklanır.

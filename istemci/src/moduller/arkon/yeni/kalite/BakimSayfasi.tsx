@@ -10,6 +10,7 @@ import {
 import {
   ARIZA_SEBEPLERI, arizaMi, guvenilirlik, makineAdi, planKalanGun, planMi, planVadesi, yaklasanBakimSayisi, type Ariza, type BakimPlani, type YapilanBakim,
 } from './kurallar.ts';
+import './kalite.css';
 
 // Bakım (bakim-raporlar.ts MaintApp, FaultView, PmView, RelView): arıza kayıtları, periyodik bakım ve makine güvenilirliği (MTBF, MTTR).
 // Arıza açma ve kapatma 'maint.work', plan 'maint.plan', bakım için planlı duruş 'down.edit' ister; sunucu da denetler.
