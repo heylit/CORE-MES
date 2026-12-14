@@ -29,6 +29,20 @@ describe('satirImzacisi', () => {
     expect(imza(d)).toBeNull();
     expect(imza({ a: 2 })).not.toBeNull();
   });
+  // 4488: 1,2 MB'lık dosya baytını taşıyan satır. Gezilseydi imza milyonlarca karakter olurdu; boy sınırı gezilmediğini gösterir
+  // (süre ölçülmez: makineye bağlı test kırılgan olur).
+  it('dosya baytı ve Blob gezilmez: imza kısa kalır, boy değişince değişir', () => {
+    const imza = satirImzacisi();
+    const satir = (n: number) => ({ no: 'ORN-1', paket: { files: [{ kind: 'pdf', name: 'ORN-1.pdf', bytes: new Uint8Array(n) }] } });
+    const buyuk = imza(satir(1_200_000));
+    expect(buyuk).not.toBeNull();
+    expect(buyuk!.length).toBeLessThan(1000);
+    expect(imza(satir(1_200_001))).not.toBe(buyuk);
+    expect(imza(satir(1_200_000))).toBe(buyuk);
+    expect(imza({ b: new ArrayBuffer(1_200_000) })!.length).toBeLessThan(1000);
+    expect(imza({ b: new Float32Array(4) })).not.toBe(imza({ b: new Uint8Array(16) }));
+    expect(imza({ b: new Blob(['ab'], { type: 'application/pdf' }) })).not.toBe(imza({ b: new Blob(['abc'], { type: 'application/pdf' }) }));
+  });
   it('bir geçişte satırların paylaştığı alt kayıt bir kez okunur', () => {
     const { sayac, ust } = sayacliUst();
     const imza = satirImzacisi();

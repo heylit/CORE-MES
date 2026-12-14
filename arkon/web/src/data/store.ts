@@ -372,6 +372,15 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     son.then(() => { if (yazmaSirasi.get(anahtar) === son) yazmaSirasi.delete(anahtar); });
     return p;
   }
+  // 4488: tembel kipte yazılan paketin bellekte kalan kopyası sunucudan liste okunmuş gibidir: dosya `{ $blob, t, n }` işaretiyle, hazır
+  // çizim verisi (`derived`) olmadan. Liste (DB.all) bu kopyayı döndürür; baytlı kopya kalınca her yazılan paketin dosyası listede ve
+  // bellekte kalıyor, ortak tablo onu gezince sekme çöküyordu. Dosyalar yazmadan önce yüklendiği için işaret açılınca çözülür.
+  async function yazilanTaban(s: string, v: Doc, w: any): Promise<Doc> {
+    if (!tembel || !TEMBEL_DEPOLAR.has(s)) return v;
+    const d = await fromWire(w, true);
+    if (d && typeof d === 'object') delete d.derived;
+    return d;
+  }
   /* Eşzamanlı yazma: sunucudaki sürüm (u) bizim bildiğimizden yeniyse 409 döner; üç yollu birleştirip (cakisma.ts) yeniden yazarız. */
   async function remotePut(s: string, id: string, v: Doc): Promise<Doc> {
     for (let i = 0; i < 4; i++) {
@@ -379,7 +388,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       const t = await taban(s, id), base = t ? t.u : 0;
       try {
         const r = await api('PUT', '/doc/' + s + '/' + encodeURIComponent(id) + '?base=' + base, w);
-        tabanYaz(s, id, r && r.u, v, w); return v;
+        tabanYaz(s, id, r && r.u, await yazilanTaban(s, v, w), w); return v;
       } catch (e: any) {
         if (e.status !== 409 || !e.body || !e.body.cur) throw e;
         const cur = e.body.cur, rd = await belgeCoz(s, cur.d), remote = s === 'kv' ? rd.v : rd;

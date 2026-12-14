@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
+import { listeKopyasi, paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
 
 describe('4244 E1 paketiYerineKoy', () => {
   const p = (id: string, updatedAt: number, no = id) => ({ id, updatedAt, no });
@@ -19,5 +19,18 @@ describe('4244 E1 sonOkumaSayaci (Arayüz notu)', () => {
     expect(s.gecerli(b)).toBe(true);
     expect(s.gecerli(s.baslat())).toBe(true);
     expect(s.gecerli(b)).toBe(false);
+  });
+});
+
+describe('4488 listeKopyasi', () => {
+  it('hazır çizim verisini bırakır, öteki alanlar ve dosyalar aynı kalır; asıl paket değişmez', () => {
+    const files = [{ name: 'ORN-1.pdf' }];
+    const n = { id: 'a', updatedAt: 1, files, derived: { k: new Float32Array(3) } };
+    const k = listeKopyasi(n);
+    expect('derived' in k).toBe(false);
+    expect(k.files).toBe(files);
+    expect('derived' in n).toBe(true);
+    const yok: { id: string; derived?: unknown } = { id: 'b' };
+    expect(listeKopyasi(yok)).toBe(yok);
   });
 });
