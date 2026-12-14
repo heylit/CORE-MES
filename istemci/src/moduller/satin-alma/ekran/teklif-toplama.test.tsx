@@ -7,6 +7,7 @@ import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
+import { setOnaylayabilir } from '../merkez/roles.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, backend, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
@@ -143,6 +144,53 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     expect(screen.queryByRole('button', { name: /teklifini seç/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Seçim ve onay' })).toBeNull();
     expect(satiri('Seçim')[0]!.textContent).toBe('Seçili');
+  });
+
+  it('4467 D4a: ayrıntılı karşılaştırma ve kalem bölme katlı ve kapalı gelir; fiyat görmeyene yok', () => {
+    kur(talep({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 12 })] }));
+    const { container, unmount } = ciz();
+    const d = container.querySelector<HTMLDetailsElement>('details.sa-tek-karar');
+    expect(d).not.toBeNull();
+    expect(d!.open).toBe(false);
+    expect(d!.querySelector('summary')!.textContent).toBe('Ayrıntılı karşılaştırma ve kalem bölme');
+    expect(d!.innerHTML.length).toBeGreaterThan(200);
+    unmount();
+    setFiyatKilidi(true);
+    const ikinci = ciz();
+    expect(ikinci.container.querySelector('details.sa-tek-karar')).toBeNull();
+  });
+
+  it('4467 D4a: onay bekleyen kararda onay yetkilisine Onayla ana, Reddet gerekçeli; yetkisize ve onaylanmışa bölüm yok', () => {
+    const onaylanan = { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [] } as unknown as PurchaseRequest['award'];
+    const ver = vi.spyOn(ui, 'kararaOnayVer').mockReturnValue(true);
+    kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: onaylanan }));
+    setOnaylayabilir(false);
+    const { unmount } = ciz();
+    expect(screen.queryByRole('region', { name: 'Onay' })).toBeNull();
+    unmount();
+    setOnaylayabilir(true);
+    try {
+      ciz();
+      const b = screen.getByRole('region', { name: 'Onay' });
+      const onayla = within(b).getByRole('button', { name: 'Onayla' });
+      expect(onayla.className).toContain('birincil');
+      expect(within(b).getByRole('button', { name: 'Reddet' }).className).not.toContain('birincil');
+      fireEvent.click(within(b).getByRole('button', { name: 'Reddet' }));
+      expect(ver).not.toHaveBeenCalled();
+      expect(within(b).getByText('Ret gerekçesini yazın.')).toBeTruthy();
+      fireEvent.change(within(b).getByRole('textbox', { name: /Not/ }), { target: { value: 'ORN fiyat yüksek' } });
+      fireEvent.click(within(b).getByRole('button', { name: 'Reddet' }));
+      expect(ver).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1' }), 'ret', 'ORN fiyat yüksek');
+      fireEvent.click(onayla);
+      expect(ver).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1' }), 'onay', '');
+      cleanup();
+      yetki.yazar = false; ciz();
+      expect(screen.queryByRole('region', { name: 'Onay' })).toBeNull();
+      cleanup(); yetki.yazar = true;
+      kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: { ...onaylanan!, approvals: [{ id: 'a1', decision: 'approved', by: 'u', name: 'ORN Onaylayan', at: 1, note: '' }] } as PurchaseRequest['award'] }));
+      ciz();
+      expect(screen.queryByRole('region', { name: 'Onay' })).toBeNull();
+    } finally { setOnaylayabilir(false); }
   });
 
   it('Test 6: iptal salt okunur; bilinmeyen talep "Talep bulunamadı"', () => {
