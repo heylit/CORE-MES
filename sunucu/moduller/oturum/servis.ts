@@ -37,7 +37,7 @@ import {
 } from './sorgular.ts';
 import {
   BAG_CEREZ_SN, BAG_CEREZI, bagBelirteciUret, bagTalimati, cihazBagiAcikMi, kanitCoz, kayitBasligi, kayitKanitiniDogrula, meydanBasligi,
-  meydanGecerliMi, meydanUret, oturumKimligiCoz, oturumKimligiUret, yenilemeKanitiniDogrula,
+  RetGunluguSiniri, meydanEskiMi, meydanGecerliMi, meydanUret, oturumKimligiCoz, oturumKimligiUret, yenilemeKanitiniDogrula,
 } from './cihaz-bagi.ts';
 import type { BagTalimati } from './cihaz-bagi.ts';
 import type { CihazNabziSatiri, CihazProfiliSatiri, NabizGirdisi, OrtakCihazSatiri, SaatBelirteciSatiri, Simdi } from './sorgular.ts';
@@ -603,8 +603,10 @@ export type BagYenilemeReddi = 'oturum-cerezi-yok' | 'baslik-yok' | 'bicim' | 'b
 
 // Ret nedeni günlüğe yazılır: 401 tarayıcıda bağlı oturumu sessizce bitirir, neden başka yerde görünmez. Çerez, kanıt ve
 // kimlik değeri yazılmaz.
+const retGunluguSiniri = new RetGunluguSiniri();
+
 function bagReddi(neden: BagYenilemeReddi, gunluk: Gunluk | undefined): never {
-  gunluk?.uyar(`Cihaz bağı yenilemesi reddedildi: ${neden}.`);
+  for (const satir of retGunluguSiniri.kaydet(neden, Date.now())) gunluk?.uyar(satir);
   throw oturumYok();
 }
 
@@ -628,7 +630,9 @@ export async function cihazBaginiYenile(
   const meydan = (): BagYenilemeSonucu => ({ tur: 'meydan', baslik: meydanBasligi(meydanUret('yenile', bag.oturum_kimligi), bag.oturum_kimligi) });
   if (girdi.kanit === null) return meydan();
   const jti = yenilemeKanitiniDogrula(kanitCoz(girdi.kanit), bag.alg, bag.acik_anahtar);
-  if (jti === null || jti === bag.son_meydan || !meydanGecerliMi(jti, 'yenile', bag.oturum_kimligi)) return meydan();
+  if (jti === null || jti === bag.son_meydan || meydanEskiMi(jti, bag.son_meydan) || !meydanGecerliMi(jti, 'yenile', bag.oturum_kimligi)) {
+    return meydan();
+  }
   const belirtec = bagBelirteciUret();
   if (!(await cihazBagiYenile(db, bag.oturum_id, anahtarOzeti(belirtec), BAG_CEREZ_SN, jti))) return meydan();
   return { tur: 'tamam', belirtec, talimat: bagTalimati(bag.oturum_kimligi) };
