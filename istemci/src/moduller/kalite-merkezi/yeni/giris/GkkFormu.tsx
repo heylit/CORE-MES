@@ -20,10 +20,12 @@ import {
 type Karar = KmGirisKararGovdesi['karar'];
 type Ciddiyet = KmGirisKararGovdesi['ciddiyet'];
 
-const KARARLAR: { deger: Karar; baslik: string }[] = [
-  { deger: 'red', baslik: 'Red (tedarikçiye iade)' }, { deger: 'kabul', baslik: 'Kabul (olduğu gibi)' }, { deger: 'sartli_kabul', baslik: 'Şartlı kabul' },
+// 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red getirene iadedir (sunucu girisRedAdi ile aynı).
+export const kararSecenekleri = (siparisNo: string | null): { deger: Karar; baslik: string }[] => [
+  { deger: 'red', baslik: siparisNo === null ? 'Red (getirene iade)' : 'Red (tedarikçiye iade)' }, { deger: 'kabul', baslik: 'Kabul (olduğu gibi)' }, { deger: 'sartli_kabul', baslik: 'Şartlı kabul' },
 ];
-const KARAR_SONUCU: Record<Karar, string> = { kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', red: 'tedarikçiye iade edildi' };
+const kararSonucu = (karar: Karar, siparisNo: string | null): string =>
+  ({ kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', red: siparisNo === null ? 'getirene iade edildi' : 'tedarikçiye iade edildi' })[karar];
 const CIDDIYETLER: readonly Ciddiyet[] = ['Kritik', 'Majör', 'Minör'];
 const SONUC_SECENEKLERI = [
   { deger: 'kabul', baslik: 'Kabul', alt: 'Lotun tamamı serbest', simge: 'check' },
@@ -108,7 +110,7 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
   const kararVer = useMutation({
     mutationFn: (g: KmGirisKararGovdesi) => gonder(`/kalite-merkezi/giris/${String(id)}/karar`, g),
     onSuccess: (c, g) => {
-      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${miktarMetni(c.kayit.hataliMiktar)} hatalı ${KARAR_SONUCU[g.karar]}, ${g.ncrNo} açıldı`);
+      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${miktarMetni(c.kayit.hataliMiktar)} hatalı ${kararSonucu(g.karar, c.kayit.siparisNo)}, ${g.ncrNo} açıldı`);
       cevapla(c);
     },
     onError: (h) => { hata(h, 'Karar verilemedi.'); },
@@ -334,14 +336,14 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
               <p className="tc-km-gkk-soluk">{miktarMetni(k.hataliMiktar)} {birim} hatalı. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
               <Secim
                 etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={kararEksik && karar === '' ? 'Karar seçin.' : undefined}
-                onChange={(e) => { kararYaz(e.target.value as Karar | ''); }} secenekler={KARARLAR}
+                onChange={(e) => { kararYaz(e.target.value as Karar | ''); }} secenekler={kararSecenekleri(k.siparisNo)}
               />
               <Secim etiket="Ciddiyet" value={ciddiyet} onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet); }} secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))} />
               <CokSatir
                 etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={karar === 'sartli_kabul'}
                 onChange={(e) => { gerekceYaz(e.target.value); }}
               />
-              {karar === 'red' && <p className="tc-km-gkk-soluk">Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.</p>}
+              {karar === 'red' && <p className="tc-km-gkk-soluk">{k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
               <div className="tc-km-gkk-eylem">
                 <Dugme tur={karar === 'red' ? 'tehlike' : 'birincil'} disabled={bekliyor} yukleniyor={kararVer.isPending} onClick={kararYazdir}>Kararı yaz</Dugme>
               </div>

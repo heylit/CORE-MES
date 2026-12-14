@@ -18,7 +18,7 @@ import { fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinPro
 import {
   binde, bindenMetin, duzeltmeEngeli, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
-  uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor,
+  uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, gkkIsteyenGirisTuru,
 } from '../kurallar.ts';
 import { FASON_ISI_SIPARISTEN_FARKLI, malKabulDonusumu, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -113,8 +113,8 @@ async function malKabulSatirlariniYaz(
     const partiId = s.partiId === undefined ? undefined : Number(s.partiId);
     const hata = partiDenetimi(o.tur as MalzemeTuru, 'mal_kabul', { parti: s.parti ?? null, partiId });
     if (hata) throw dogrulama(hata, `${alan}.parti`);
-    // 1246 (1247 d, 1251): kartı GKK isteyen satın alma lotu karantinaya karar bekliyor girer; kararı giriş kontrolü verir.
-    const gkk = tur === 'satin_alma' && satirTuru.tur === 'stok' && (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId);
+    // 1246 (1247 d, 1251), 4477: kartı GKK isteyen satın alma ve "diğer" lotu karantinaya karar bekliyor girer; kararı giriş kontrolü verir.
+    const gkk = gkkIsteyenGirisTuru(tur) && satirTuru.tur === 'stok' && (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId);
     const konumId = s.konumId !== undefined ? Number(s.konumId) : gkk ? await sorgular.ilkKarantinaKonumu(db) : kabul;
     if (konumId === null) throw dogrulama(karantinaYokIletisi(await karantinaEksigiNedeni(db), 'gkk'), `${alan}.konumId`);
     const konum = await aktifKonum(db, konumId, `${alan}.konumId`);

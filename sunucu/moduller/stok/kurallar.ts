@@ -441,6 +441,10 @@ export function duzeltmeEngeli(b: { duzeltildi: boolean }): string | null {
   return b.duzeltildi ? 'Bu belge zaten düzeltildi; son düzeltme belgesini düzeltin.' : null;
 }
 
+// 4477 (kullanıcı 14.12 a): kartın GKK ayarı satın almada ve siparişsiz "diğer" girişte geçerlidir; iade, açılış ve fason dönüşü kendi yolundadır.
+export const GKK_ISTEYEN_GIRIS_TURLERI: readonly string[] = ['satin_alma', 'diger'];
+export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_TURLERI.includes(tur);
+
 // Sipariş bağı (SH1 a): yalnız satın alma kabulünün satırı siparişe bağlanır; teslim bilgisini satın alma bu bağla tutar.
 // Kalanı aşan miktar reddedilmez: depo saydığını yazar, fazlası siparişte "fazla teslim" görünür (kullanıcı kararı).
 // Soru 104 a: satın alma kabulü her satırda sipariş satırıyla yazılır, yoksa mal stoğa girer ama siparişte teslim görünmez.

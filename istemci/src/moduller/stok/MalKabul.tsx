@@ -5,7 +5,7 @@ import type {
   AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Tablo, useTelefon, ZorunluNotu, type Sutun,
+  Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
@@ -363,7 +363,11 @@ export function EslesmeDurumu({ s, degistir, donen }: { s: Satir; degistir: (d: 
   );
 }
 
-function SatirGirdisi({ s, no, konumlar, degistir, sil }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void }) {
+// 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; depocu kaydetmeden önce görür.
+export const gkkGiderMi = (belgeTuru: string | undefined, kartGkk: boolean | undefined, s: Pick<Satir, 'hizmetKarti' | 'fasonIsEmriId'>): boolean =>
+  kartGkk === true && (belgeTuru === 'satin_alma' || belgeTuru === 'diger') && s.hizmetKarti === '' && s.fasonIsEmriId === '';
+
+function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string }) {
   const o = useMalzemeOzeti(s.kart);
   const id = o.data?.ozet.id ?? 0;
   const tur = o.data?.ozet.tur ?? null;
@@ -422,6 +426,9 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil }: { s: Satir; no: number
         </p>
       )}
       <SigmaBilgisi s={s} />
+      {gkkGiderMi(belgeTuru, o.data?.ozet.gkk, s) && (
+        <p className="tc-stok-tam tc-stok-bilgi" data-gkk-gider=""><Simge ad="clipboard-check" /> <strong>GKK'ya gider:</strong> karantinaya karar bekliyor girer; kararı Kalite Merkezi verir.</p>
+      )}
       {partiAlinirMi(tur) && (
         <>
           <Girdi etiket="Tedarikçi parti no" value={s.tedarikciPartiNo} onChange={(e) => degistir({ tedarikciPartiNo: e.target.value })} {...(lotluMu(tur) ? { ipucu: LOT_IPUCU } : {})} />
@@ -491,12 +498,12 @@ function AyniIrsaliye({ irsaliye }: { irsaliye: string }) {
   );
 }
 
-export function SatirListesi({ satirlar, setSatirlar }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void }) {
+export function SatirListesi({ satirlar, setSatirlar, belgeTuru }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void; belgeTuru?: string }) {
   const konumlar = useKonumSecenekleri(MAL_KABUL_DISI_KONUMLAR);
   return (
     <>
       {satirlar.map((s, i) => (
-        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar}
+        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar} {...(belgeTuru === undefined ? {} : { belgeTuru })}
           degistir={(d) => setSatirlar((l) => l.map((x) => (x.anahtar === s.anahtar ? { ...x, ...d } : x)))}
           {...(satirlar.length > 1 ? { sil: () => setSatirlar((l) => l.filter((x) => x.anahtar !== s.anahtar)) } : {})} />
       ))}
@@ -739,7 +746,7 @@ export function MalKabul() {
                 doldur={(s) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
             )}
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l])} />}
-            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} />
+            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId) && (
               <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Satın alma kabulünde her satır bir sipariş satırına bağlanır. Siparişi olmayan malı "Diğer" türüyle ve açıklamayla alın.</p>
