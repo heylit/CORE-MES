@@ -17,7 +17,7 @@ Bütün uçlar `oturum` ile herkese açıktır (222 a, yetki genişletme onaylı
 - Bildirim yazma uç değildir: yalnız `disari.ts` `bildirimGonder`, çağıranın transaction'ında. Alıcı gönderim anında yeniden sınanır (etkin, girişli, işlemi taşıyan).
 - Yol yalnız uygulama içi adres (`kayitYoluMu` ve kısıt `bildirim_kaydi_yol_gecerli`); `//dis-site` reddedilir (test).
 - Kullanıcı metni React ile kaçırılarak basılır. Denetim kaydı: yazma uçları çekirdeğin varsayılanıyla tam gövde.
-- Gönderim ucu yok: satın alma belgeyi, firmayı ve Kime'yi (firma kartı) sunucuda çözer ve `disari.ts` `belgeEpostasiKuyrugaAl` komutunu kendi transaction'ında çağırır; gönderen oturum kişisi, gövdede kişi yok. Komut özellik kapalıyken ve hesap yokken 409, CC kuralı, başlıkta satır sonu, tür ve 20 MB aşımında 400 verir (`BEP-05`..`BEP-07`). İş `bildirim-belge-epostasi-gonder` kişinin hesabıyla, yalnız ortamdaki sunucuya gönderir; son sonuçta içerik silinir (`BEP-08`).
+- Gönderim ucu yok: satın alma belgeyi ve firmayı sunucuda çözer, Kime'yi pencereden (tek adres) ya da firma kartından alır (4452) ve `disari.ts` `belgeEpostasiKuyrugaAl` komutunu kendi transaction'ında çağırır; gönderen oturum kişisi, gövdede kişi yok. Komut özellik kapalıyken ve hesap yokken 409, CC kuralı, başlıkta satır sonu, tür ve 20 MB aşımında 400 verir (`BEP-05`..`BEP-07`). İş `bildirim-belge-epostasi-gonder` kişinin hesabıyla, yalnız ortamdaki sunucuya gönderir; son sonuçta içerik silinir (`BEP-08`).
 - İş `bildirim-posta-hesabi-temizle` (saatte bir): hesap açamayan kişinin satırı silinir (`BEP-03`).
 - Yalnız ekranda kalan kural: yok.
 

@@ -61,9 +61,9 @@ async function gonderVeOnayla() {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); S.requests = {}; });
 
-// 4425 E6 (KURGU Testler: EpostaGonder, T10): pencere sunucunun hazırladığını gösterir; kime yazılmaz, gönderim kuyruğa girer.
+// 4425 E6 (KURGU Testler: EpostaGonder, T10): pencere sunucunun hazırladığını gösterir, gönderim kuyruğa girer. 4452: Kime düzenlenir.
 describe('Belge e-postası penceresi (4425 E6)', () => {
-  it('kime firma kartından, konu ve metin şablondan; PDF sabit, şablon eki seçili, talep dosyası seçimle; gönderimde kime gitmez', async () => {
+  it('kime firma kartından, konu ve metin şablondan; PDF sabit, şablon eki seçili, talep dosyası seçimle; Kime alanı firma kartıyla dolu ve gönderimde gider (4452)', async () => {
     let gonderimler: BelgeGonderimSatiri[] = [];
     const istekler = sunucuKur({
       [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK),
@@ -72,8 +72,8 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     });
     pencereAc();
     const dialog = await screen.findByRole('dialog', { name: 'Teklif talebi e-postası: ORN Tedarik A' });
-    expect(await within(await within(dialog).findByRole('form', { name: 'E-postayı düzenle' })).findByText('teklif@orn-a.example')).toBeTruthy();
-    expect(within(dialog).queryByRole('textbox', { name: 'Kime' })).toBeNull();
+    expect((await within(dialog).findByRole('textbox', { name: /^Kime/ }) as HTMLInputElement).value).toBe('teklif@orn-a.example');
+    expect(within(dialog).queryByText(/Firma kartındaki adresten farklı/)).toBeNull();
     expect((within(dialog).getByLabelText(/^Konu/) as HTMLInputElement).value).toBe('Teklif Talebi - ORN-RFQ-26-001');
     expect((within(dialog).getByLabelText('CC') as HTMLInputElement).value).toBe('satinalma@ornek.local');
     const pdf = within(dialog).getByRole('checkbox', { name: /Teklif Talep Formu ORN-RFQ-26-001\.pdf/ }) as HTMLInputElement;
@@ -86,7 +86,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     await waitFor(() => { expect(within(dialog).getByText('Gönderildi')).toBeTruthy(); });
     const gonderim = istekler.find((i) => i.yontem === 'POST');
     expect(gonderim?.govde).toEqual({
-      firmaId: 7, surum: 4, cc: ['satinalma@ornek.local', 'mudur@ornek.local'], konu: 'Teklif Talebi - ORN-RFQ-26-001', metin: HAZIRLIK.metin,
+      firmaId: 7, surum: 4, kime: 'teklif@orn-a.example', cc: ['satinalma@ornek.local', 'mudur@ornek.local'], konu: 'Teklif Talebi - ORN-RFQ-26-001', metin: HAZIRLIK.metin,
       sablonEkleri: ['a'.repeat(64)], talepDosyalari: [], yuklenenler: [],
     });
     expect(gonderim?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
@@ -128,7 +128,6 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
   it.each([
     ['özellik kapalı', { acik: false, engel: 'Belge e-postası kapalı.' }],
     ['hesap yok', { hesapVar: false, engel: 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.' }],
-    ['firma e-postası yok', { kime: null, engel: 'Firma kartında e-posta adresi yok; adresi firma kartına yazın.' }],
   ] as const)('%s: sunucunun nedeni yazılır, Gönder pasif', async (_ad, ek) => {
     sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, ...ek }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
@@ -188,6 +187,43 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'E-posta gönderilsin mi?' })).toBeNull(); });
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
     expect(screen.getByRole('dialog', { name: 'Teklif talebi e-postası: ORN Tedarik A' })).toBeTruthy();
+  });
+
+  it('4452: Kime değiştirilince kart uyarısı ve Karttakine dön; onay farkı söyler, gövdede yeni adres', async () => {
+    const istekler = sunucuKur({
+      [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK),
+      [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+      [`POST ${YOL}/gonder`]: () => json(200, { gonderimler: [satir(1, 'bekliyor')] }),
+    });
+    pencereAc();
+    const kime = await screen.findByRole('textbox', { name: /^Kime/ });
+    fireEvent.change(kime, { target: { value: 'satis@orn-a.example' } });
+    expect(screen.getByText(/Firma kartındaki adresten farklı\. Kartta: teklif@orn-a\.example/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Karttakine dön' }));
+    expect((kime as HTMLInputElement).value).toBe('teklif@orn-a.example');
+    expect(screen.queryByText(/Firma kartındaki adresten farklı/)).toBeNull();
+    fireEvent.change(kime, { target: { value: 'satis@orn-a.example' } });
+    fireEvent.click(gonderDugmesi());
+    const onay = await onayPenceresi();
+    expect(onay.textContent).toContain('Teklif talebi satis@orn-a.example adresine gönderilsin mi?');
+    expect(onay.textContent).toContain('Bu adres firma kartındakinden (teklif@orn-a.example) farklı.');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Gönder' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect((istekler.find((i) => i.yontem === 'POST')?.govde as { kime: string }).kime).toBe('satis@orn-a.example');
+  });
+
+  it('4452: firma kartında adres yoksa Kime boş gelir, Gönder pasif; geçersiz adreste alan hatası; yazınca açılır', async () => {
+    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, kime: null }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc();
+    const kime = await screen.findByRole('textbox', { name: /^Kime/ });
+    expect((kime as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Firma kartında e-posta yok; adresi yazın.')).toBeTruthy();
+    expect(gonderDugmesi().disabled).toBe(true);
+    fireEvent.change(kime, { target: { value: 'satis@orn-a' } });
+    expect(screen.getByText('Geçerli bir e-posta adresi yazın.')).toBeTruthy();
+    expect(gonderDugmesi().disabled).toBe(true);
+    fireEvent.change(kime, { target: { value: 'satis@orn-a.example' } });
+    expect(gonderDugmesi().disabled).toBe(false);
   });
 
   it('Test 11, 17: önce gönderildiyse zamanıyla uyarı (Gönder açık); gönderilemeyen sayılmaz', async () => {
