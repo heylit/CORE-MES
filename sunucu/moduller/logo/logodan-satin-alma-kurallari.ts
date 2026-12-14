@@ -1,6 +1,6 @@
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { sayiMetni } from './belge-icerigi.ts';
-import { LOGO_DOVIZ_TURLERI } from './kurallar.ts';
+import { DOVIZ_FIYATI_ILETILERI, LOGO_DOVIZ_TURLERI, logoBirimFiyati } from './kurallar.ts';
 import type { AlmaKarti } from './logodan-alma-kurallari.ts';
 import { kalanMiktar } from './logodan-talep-alma-kurallari.ts';
 
@@ -9,6 +9,7 @@ import { kalanMiktar } from './logodan-talep-alma-kurallari.ts';
 // nedenleriyle salt okunur kalır. Satıra Logo miktarı eksi Logo'da sevk edilen alınır; tamamen sevk edilmiş satır alınmaz.
 // Yalnız "sevk edilebilir" fiş ve yalnız malzeme satırı alınır; indirim, masraf, promosyon ve hizmet satırı ya da başlık indirimi olan,
 // satır toplamı Logo net tutarıyla tutmayan fiş alınmaz (tutar CORE'da Logo'dan farklı görünmesin).
+// Dövizli fişte birim fiyat belge dövizindeki Logo fiyatıdır (kurallar.ts logoBirimFiyati); toplam denetimi Logo'nun TL tutarlarıyla kalır.
 
 // Logo ORFICHE.STATUS: 1 öneri, 4 sevk edilebilir (VARSAYIM, ölçülmedi; 4422 ile aynı). ORFLINE.LINETYPE: 0 malzeme, 1 promosyon,
 // 2 indirim, 3 masraf, 4 hizmet.
@@ -102,15 +103,17 @@ export function logodanSatinAlmaDegerlendir(f: SatinAlmaIcerigi, b: SatinAlmaBag
   const bilgiler: string[] = [];
   const alinan: SatinAlmaGovdesi['satirlar'] = [];
   let satirToplami = 0;
+  const paraBirimi = f.dovizTuru === null || f.dovizTuru === 0 ? 'TRY' : PARA[f.dovizTuru] ?? null;
   const satirlar = f.satirlar.map((s, i): SatinAlmaSatiri => {
     const sira = i + 1;
     const tur = f.satirTurleri[i] ?? null;
     const kart = s.kod === null ? undefined : b.kartlar.get(s.kod);
     const sevk = s.karsilanan !== null && Number(s.karsilanan) > 0 ? s.karsilanan : '0';
     const kalan = kalanMiktar(s.miktar, sevk);
+    const bf = paraBirimi === null ? { fiyat: s.fiyat, eksik: null } : logoBirimFiyati(paraBirimi, f.dovizTuru, s, f.kur);
     const ortak = {
       logoKayitNo: s.logoKayitNo, logoKodu: s.kod, logoAdi: s.ad, malzemeNo: kart?.no ?? null, malzemeKodu: kart?.kod ?? null,
-      miktar: s.miktar, sevk, kalan, birim: s.birim, birimFiyat: s.fiyat,
+      miktar: s.miktar, sevk, kalan, birim: s.birim, birimFiyat: bf.fiyat,
     };
     if (tur === null) { eksikler.push(I.satirTuruOkunamadi(sira)); return { ...ortak, durum: 'okunamadi' }; }
     if (tur !== LOGO_SATIR_MALZEME) { eksikler.push(I.malzemeDisi(sira, SATIR_TURU_ADI[tur] ?? `tür ${String(tur)}`)); return { ...ortak, durum: 'malzeme-disi' }; }
@@ -121,10 +124,11 @@ export function logodanSatinAlmaDegerlendir(f: SatinAlmaIcerigi, b: SatinAlmaBag
     if (kart === undefined) { eksikler.push(I.kartYok(s.kod)); return { ...ortak, durum: 'kart-yok' }; }
     if (!kart.aktif) { eksikler.push(I.kartPasif(s.kod)); return { ...ortak, durum: 'kart-pasif' }; }
     if (!birimEsit(s.birim, kart.birim)) { eksikler.push(I.birim(s.kod, s.birim, kart.birim)); return { ...ortak, durum: 'birim-farkli' }; }
-    if (s.fiyat === null || !(Number(s.fiyat) > 0)) { eksikler.push(I.fiyat(s.kod)); return { ...ortak, durum: 'fiyatsiz' }; }
+    if (bf.eksik !== null) { eksikler.push(DOVIZ_FIYATI_ILETILERI[bf.eksik](s.kod, paraBirimi ?? '')); return { ...ortak, durum: 'fiyatsiz' }; }
+    if (bf.fiyat === null || !(Number(bf.fiyat) > 0)) { eksikler.push(I.fiyat(s.kod)); return { ...ortak, durum: 'fiyatsiz' }; }
     if (sevk !== '0') bilgiler.push(I.kismen(s.kod, s.miktar, sevk, kalan, s.birim));
     for (const t of b.acikTalepler) if (t.malzemeKodu === kart.kod) bilgiler.push(I.acikTalep(kart.kod, t.no));
-    alinan.push({ malzemeNo: kart.no, miktar: kalan, birimFiyat: s.fiyat, logoSatirRef: s.logoKayitNo });
+    alinan.push({ malzemeNo: kart.no, miktar: kalan, birimFiyat: bf.fiyat, logoSatirRef: s.logoKayitNo });
     return { ...ortak, durum: 'eslesti' };
   });
 
@@ -132,7 +136,6 @@ export function logodanSatinAlmaDegerlendir(f: SatinAlmaIcerigi, b: SatinAlmaBag
   else if (b.firma === null) eksikler.unshift(I.firmaYok(f.cariKodu));
   else if (!b.firma.aktif) eksikler.unshift(I.firmaPasif(b.firma.ad));
   if (f.no === null) eksikler.push(I.noYok);
-  const paraBirimi = f.dovizTuru === null || f.dovizTuru === 0 ? 'TRY' : PARA[f.dovizTuru] ?? null;
   if (paraBirimi === null) eksikler.push(I.para(f.dovizTuru ?? 0));
   else if (paraBirimi !== 'TRY' && !(f.kur !== null && Number(f.kur) > 0)) eksikler.push(I.kurYok(paraBirimi));
   if (f.durum === null) eksikler.push(I.durumOkunamadi);

@@ -65,6 +65,22 @@ describe('4422 D4 kurallar: Logo teklifinden CORE teklif taslağı', () => {
     const miktarsiz = logoTeklifiDegerlendir({ no: null, iptal: false, dovizTuru: null, satirlar: [k('ORN-K-1', { miktar: '0' })] }, b);
     assert.deepEqual([miktarsiz.taslak, miktarsiz.kalemEksikleri], [null, [SATIS_TEKLIFI_ILETILERI.miktar(1)]]);
   });
+  test('TK-K3 (4464) dövizli teklifte birim fiyat Logo döviz fiyatı; TL teklifte döviz fiyatı kullanılmaz; döviz fiyatı yoksa ya da satır dövizi farklıysa kalem eksik', () => {
+    const usd = { ...b, paraBirimi: 'USD' };
+    const t = (ek: object, para = usd) => logoTeklifiDegerlendir({ no: 'ORN-TK-U', iptal: false, dovizTuru: 1, satirlar: [k('ORN-K-1', { fiyat: '455.25', tutar: '1821', ...ek })] }, para);
+    const d = t({ dovizFiyati: '12.5', dovizTuru: 1 });
+    assert.deepEqual([d.eksikler, d.taslak?.birimFiyatlar, d.taslak?.paraBirimi], [[], ['12.5'], 'USD']);
+    assert.deepEqual(t({ dovizFiyati: '12.5', dovizTuru: 1 }, b).taslak?.birimFiyatlar, ['455.25'], 'TL teklifte tutar / miktar');
+    assert.deepEqual(t({ dovizFiyati: '12.123456789', dovizTuru: 0 }).taslak?.birimFiyatlar, ['12.1235'], 'satır PRCURR 0 belge dövizi; dört ondalık');
+    assert.deepEqual(t({ satirKuru: '36.42' }).taslak?.birimFiyatlar, ['12.5'], 'PRPRICE yok: PRICE / satır kuru (EkoTigerAPI teklif okuması)');
+    const kurlu = logoTeklifiDegerlendir({ no: 'ORN-TK-U', iptal: false, dovizTuru: 1, kur: '36.42', satirlar: [k('ORN-K-1', { fiyat: '455.25' })] }, usd);
+    assert.deepEqual(kurlu.taslak?.birimFiyatlar, ['12.5'], 'satır kuru yoksa belge kuru');
+    for (const [ek, ileti] of [[{}, /USD birim fiyatı okunamadı/], [{ dovizFiyati: '12.5', dovizTuru: 20 }, /fiyat dövizi belgenin dövizinden \(USD\) farklı/]] as const) {
+      const e = t(ek);
+      assert.equal(e.taslak, null);
+      assert.match(e.kalemEksikleri[0] ?? '', ileti);
+    }
+  });
 });
 
 interface Ayna { durum: string; nedenler: string[]; core_id: number | null; core_no: string | null; donem: number; satirlar: { eksik: string | null }[] }
@@ -208,5 +224,41 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     const sira = await ortam.sahip.tek<{ n: number }>(
       "SELECT count(*)::int AS n FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND logodan_alindi AND logo_kayit_no = '401' AND logo_firma = 2 AND logo_donem IS NULL");
     assert.equal(sira?.n, 1);
+  });
+
+  test('TK-6 (4464) dövizli teklif Logo döviz fiyatıyla açılır (PRPRICE, yoksa PRICE / satır kuru); okunamayan salt kalır, sonraki turda yeni iz ve ayna satırı yazılmaz', async () => {
+    const usd = { baslik: { currencyType: 1 }, icerik: { currencyType: 1, rate: 36.42 } };
+    ekle(501, 'ORN-TK-USD-1', [kalem(5011, kartKodu, { price: 455.25, total: 1821, currencyPrice: 12.5, currencyType: 1 })], usd);
+    ekle(502, 'ORN-TK-USD-2', [kalem(5021, kartKodu, { price: 455.25, total: 1821 })], { baslik: { currencyType: 1 }, icerik: { currencyType: 1, rate: 0 } });
+    ekle(503, 'ORN-TK-USD-3', [kalem(5031, kartKodu, { price: 455.25, total: 1821, currencyPrice: 0, lineRate: 40 })], usd);
+    ekle(504, 'ORN-TK-USD-4', [kalem(5041, kartKodu, { price: 455.25, total: 1821 })], usd);
+    const izSayisi = async () => (await ortam.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_kaydi WHERE yol = '/is/logo-senkron'"))!.n;
+    await tur(acanId, sonra(120));
+    const a = await ayna(501);
+    assert.equal(a?.durum, 'alindi', JSON.stringify(a));
+    const t = await ortam.sahip.tek<{ para: string; fiyat: string }>(
+      `SELECT t.para_birimi AS para, f.birim_fiyat::text AS fiyat FROM siparisler_teklif t JOIN siparisler_teklif_satiri s ON s.teklif_id = t.id
+         JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id WHERE t.id = $1`, [a.core_id]);
+    assert.deepEqual([t?.para, Number(t?.fiyat)], ['USD', 12.5], 'TL fiyat (455.25) değil');
+    const a3 = await ayna(503);
+    assert.equal(a3?.durum, 'alindi', JSON.stringify(a3));
+    const f3 = await ortam.sahip.tek<{ fiyat: string }>(
+      `SELECT f.birim_fiyat::text AS fiyat FROM siparisler_teklif_satiri s JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id WHERE s.teklif_id = $1`, [a3.core_id]);
+    assert.equal(Number(f3?.fiyat), 11.3813, 'PRPRICE 0: 455.25 / satır kuru 40');
+    const a4 = await ayna(504);
+    assert.equal(a4?.durum, 'alindi', JSON.stringify(a4));
+    const f4 = await ortam.sahip.tek<{ fiyat: string }>(
+      `SELECT f.birim_fiyat::text AS fiyat FROM siparisler_teklif_satiri s JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id WHERE s.teklif_id = $1`, [a4.core_id]);
+    assert.equal(Number(f4?.fiyat), 12.5, 'PRPRICE ve satır kuru yok: 455.25 / belge kuru 36.42');
+    const e = await ayna(502);
+    assert.equal(e?.durum, 'salt');
+    assert.match(e.nedenler.join(' | '), /USD birim fiyatı okunamadı/);
+    const once = await izSayisi();
+    await tur(acanId, sonra(240));
+    const e2 = await ayna(502);
+    assert.deepEqual([e2?.durum, e2?.nedenler], ['salt', e.nedenler]);
+    assert.equal(await izSayisi(), once, 'yeniden değerlendirme iz yazmaz');
+    const n = await ortam.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = 502");
+    assert.equal(n?.n, 1);
   });
 });

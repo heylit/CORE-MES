@@ -1,5 +1,7 @@
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
+import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati } from '../kurallar.ts';
+import type { LogoFiyatliSatir } from '../kurallar.ts';
 
 type LogodanAlmaSatirDurumu = (typeof LOGODAN_ALMA_SATIR_DURUMLARI)[number];
 
@@ -120,8 +122,8 @@ export const SATIS_TEKLIFI_ILETILERI = {
   logodaYok: 'Logo\'da bu kayıt numarasıyla satış teklifi yok.',
 } as const;
 
-export interface LogoTeklifKalemi { kod: string | null; ad: string | null; miktar: string; birim: string | null; fiyat: string | null; tutar: string | null; kdvOrani: string | null }
-export interface LogoTeklifi { no: string | null; iptal: boolean; dovizTuru: number | null; satirlar: readonly LogoTeklifKalemi[] }
+export interface LogoTeklifKalemi extends LogoFiyatliSatir { kod: string | null; ad: string | null; miktar: string; birim: string | null; tutar: string | null; kdvOrani: string | null }
+export interface LogoTeklifi { no: string | null; iptal: boolean; dovizTuru: number | null; kur?: string | null; satirlar: readonly LogoTeklifKalemi[] }
 export interface TeklifTaslagi {
   satirlar: { malzemeNo: number | null; tanim: string; miktar: string; birim: string | null }[];
   birimFiyatlar: string[];
@@ -146,9 +148,13 @@ export function logoTeklifiDegerlendir(
   t.satirlar.forEach((k, i) => {
     const miktar = Number(k.miktar);
     const tutar = k.tutar === null ? null : Number(k.tutar);
-    const fiyat = tutar !== null && Number.isFinite(tutar) && miktar > 0 ? tutar / miktar : k.fiyat === null ? null : Number(k.fiyat);
+    const tlFiyat = tutar !== null && Number.isFinite(tutar) && miktar > 0 ? tutar / miktar : k.fiyat === null ? null : Number(k.fiyat);
+    // 4464: dövizli teklifte TL tutar ve fiyat yerine belge dövizindeki Logo fiyatı (PRPRICE).
+    const doviz = b.paraBirimi === null || b.paraBirimi === 'TRY' ? null : logoBirimFiyati(b.paraBirimi, t.dovizTuru, k, t.kur ?? null);
+    const fiyat = doviz === null ? tlFiyat : doviz.fiyat === null ? null : Number(doviz.fiyat);
     let eksik: string | null = null;
     if (!(miktar > 0)) eksik = SATIS_TEKLIFI_ILETILERI.miktar(i + 1);
+    else if (doviz !== null && doviz.eksik !== null) eksik = DOVIZ_FIYATI_ILETILERI[doviz.eksik](`${String(i + 1)}. kalem`, b.paraBirimi ?? '');
     else if (fiyat === null || !Number.isFinite(fiyat) || fiyat < 0) eksik = SATIS_TEKLIFI_ILETILERI.fiyat(i + 1);
     kalemEksikleri.push(eksik);
     if (eksik !== null) { eksikler.push(eksik); return; }
@@ -159,7 +165,7 @@ export function logoTeklifiDegerlendir(
     const ad = [k.kod, k.ad].filter((x) => x !== null && x !== '').join(' · ') || `${String(i + 1)}. kalem`;
     const tanim = malzemeNo === null && k.birim !== null ? `${ad} (${k.birim})` : ad;
     satirlar.push({ malzemeNo, tanim: tanim.slice(0, 200), miktar: k.miktar, birim: null });
-    birimFiyatlar.push(dortOndalik(fiyat!));
+    birimFiyatlar.push(doviz?.fiyat ?? dortOndalik(fiyat!));
   });
   const oranlar = new Set(t.satirlar.map((k) => k.kdvOrani));
   const kdv = oranlar.size === 1 ? [...oranlar][0] ?? null : null;

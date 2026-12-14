@@ -20,6 +20,10 @@ export const logoBelgeIcerikSatiri = z.object({
   miktar: tutar,
   birim: z.string().nullable(),
   fiyat: tutar.nullable(),
+  // 4464: sipariş ve teklif satırında belge dövizindeki birim fiyat (PRPRICE), türü (PRCURR) ve satır kuru (TRRATE); fiyat (PRICE) yerel paradadır.
+  dovizFiyati: tutar.nullable().optional(),
+  dovizTuru: z.number().int().nullable().optional(),
+  satirKuru: tutar.nullable().optional(),
   tutar: tutar.nullable(),
   kdvOrani: tutar.nullable(),
   karsilanan: tutar.nullable(),
