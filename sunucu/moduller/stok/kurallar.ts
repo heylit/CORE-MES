@@ -2214,6 +2214,7 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
   }
   adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: kalan });
   return adimlar;
+}
 
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır). İstasyonsuz adımda yer denetlenmez.

@@ -1257,6 +1257,8 @@ describe('4404 malzeme etiketi adım numaraları', () => {
     assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: 2 }, 1), 'Teslim yeri seçilen adımın (OP 20) istasyonu değil.');
     assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: 2 }, 2), null);
     assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: null }, null), null);
+    // İstasyonsuz adımda (fason, elle) teslim yeri denetlenmez: hangi yere gönderilirse gönderilsin engel yok (Test P5).
+    assert.equal(hedefAdimEngeli({ opNo: 30, istasyonId: null }, 1), null);
   });
   test('4404 D6 teslim zinciri: başka kartın lotu çıkar, lotu ayrılamayan teslim ortak', () => {
     const tek = teslimZinciriSecimi({ id: 1, partiId: 20 }, [{ id: 1, partiId: 20 }]);
