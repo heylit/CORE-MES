@@ -627,6 +627,8 @@ function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null
   const sepet = <Sepet kutu={o.kutu} depoSepeti={o.depoSepeti} buradaki={buradaki} />;
   const gonderilenListe = <ul className="tc-stok-kartlar" aria-label="Gönderdiklerim">{gonderilen.map((t) => <GonderilenTeslim key={t.id} t={t} />)}</ul>;
   const form = <MalzemeTeslimEt kutu={o.kutu} baslangic={o.baslangic} buradaki={buradaki} />;
+  // Depocunun ana işi buradan emre/adıma teslimdir (4475): bölüm ona açık gelir.
+  const depocu = useIslem('stok.transfer');
   return (
     <>
       {sevk}
@@ -637,7 +639,7 @@ function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null
           {gonderilenListe}
         </section>
       )}
-      <AcilirBolum baslik="Başka yere teslim et" simge="pin" ilkAcik={o.baslangic !== null} className="tc-stok-elimde-bolum">{form}</AcilirBolum>
+      <AcilirBolum baslik="Başka yere teslim et" simge="pin" ilkAcik={o.baslangic !== null || depocu} className="tc-stok-elimde-bolum">{form}</AcilirBolum>
     </>
   );
 }

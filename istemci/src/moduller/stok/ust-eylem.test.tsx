@@ -410,6 +410,15 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(katliMi(screen.getByLabelText(/Nereden/))).toBe(true);
   });
 
+  it('4489 T1: depocuda Başka yere teslim et açık gelir (4475 emre/adıma teslim ana işidir)', async () => {
+    const DEPO: Kullanici = { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] };
+    ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET) }, KUTU_ISTASYONLU, DEPO);
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
+    await screen.findByRole('list', { name: 'Freze 2 sepeti' });
+    expect(katliMi(screen.getByLabelText(/Nereden/))).toBe(false);
+  });
+
   it('4489 T1: Gönderdiklerim başlığı gönderim sayısıyla görünür', async () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET) }, { ...KUTU_ISTASYONLU, gonderdiklerim: [YOLDA] });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
