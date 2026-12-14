@@ -14,6 +14,7 @@ import { oneriAdaylari, oneriDegerleri, teslimBagsizMi, type OneriAdayi } from '
 import { altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, type BolmeDurumu, type PartiRotaKaynagi } from './Bolme.tsx';
 import { bosCokKatman, CokKatmanPaneli, type CokKatmanSecimi } from './CokKatman.tsx';
 import { EmirAyrintisi, PlanHucresi } from './EmirAyrintisi.tsx';
+import { AramaliAlan, projeSecenekleri, satirAltMetni, SecimOzeti } from './ProjeSecimi.tsx';
 import { revizyonSecenegi, revMetni, useParcaRevizyonlari } from './ParcaRevizyonu.tsx';
 import { planMetni, tamponRozeti, turAdi } from './gorunum.ts';
 import { acilanEmir, guncelSurum, useEmirKomutu } from './komut.ts';
@@ -248,7 +249,6 @@ export const eskiRevizyonUyarisi = (kod: string | null, r: EmirRevizyonu): strin
 
 interface ProjeSecimi { projeId: number | null; satirId: number | null; partiId: number | null }
 const BOS_PROJE_SECIMI: ProjeSecimi = { projeId: null, satirId: null, partiId: null };
-const satirMetni = (s: { siparisNo: string; satirNo: number }): string => `${s.siparisNo} / satır ${String(s.satirNo)}`;
 // Seçenek telefonda kesilmesin diye kısa: sipariş no yalnız projede birden çok sipariş varsa yazılır; ayrıntı Miktar ipucundadır.
 const satirSecenegi = (x: AcilisSecenekleri['projeler'][number]['satirlar'][number], adaylar: readonly OneriAdayi[], tekSiparis: boolean): string => {
   const a = adaylar.find((y) => y.satirId === x.id);
@@ -449,8 +449,8 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
         <h3 id="yeni-emir-urun"><Simge ad="box" boyut="k" />Ürün ve rota</h3>
         <div className="tc-rr3-form">
           <div data-genis="">
-            <Secim
-              etiket="Ürün" value={f.urun} onChange={(o) => { yaz({ urun: o.target.value, rota: '', parcaRev: '' }); setElle({ miktar: false, teslim: false }); setBolme(bosBolme(true)); setCok(bosCokKatman()); }}
+            <AramaliAlan
+              etiket="Ürün" deger={f.urun} sec={(v) => { yaz({ urun: v, rota: '', parcaRev: '' }); setElle({ miktar: false, teslim: false }); setBolme(bosBolme(true)); setCok(bosCokKatman()); }}
               secenekler={urunler.map((u) => ({ deger: u.id, baslik: `${u.code} ${u.name}${uretilirMi(d, u.id) ? '' : ' (rotasız)'}` }))}
             />
           </div>
@@ -495,22 +495,18 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
             </p>
           ) : (
             <div className="tc-rr3-form">
-              <Secim
-                etiket="Proje" required value={proje === undefined ? '' : String(proje.id)} bosSecenek={proje === undefined ? 'Proje seçin' : undefined}
-                secenekler={projeler.map((p) => ({ deger: String(p.id), baslik: `${p.kod} · ${p.ad}` }))}
-                onChange={(o) => { setPs({ ...BOS_PROJE_SECIMI, projeId: Number(o.target.value) }); setElle({ miktar: false, teslim: false }); setHata(null); }}
+              <AramaliAlan
+                etiket="Proje" zorunlu deger={proje === undefined ? '' : String(proje.id)} yerTutucu="Proje seçin" secenekler={projeSecenekleri(projeler)}
+                sec={(v) => { setPs({ ...BOS_PROJE_SECIMI, projeId: Number(v) }); setElle({ miktar: false, teslim: false }); setHata(null); }}
               />
               {proje !== undefined && satirSorulur && (
                 <div data-genis="">
-                  <Secim
-                    etiket="Sipariş satırı" required value={satir === undefined ? '' : String(satir.id)} bosSecenek={satir === undefined ? 'Satır seçin' : undefined}
-                    secenekler={proje.satirlar.map((x) => ({ deger: String(x.id), baslik: satirSecenegi(x, adaylar, tekSiparis) }))}
-                    onChange={(o) => { setPs({ ...ps, projeId: proje.id, satirId: Number(o.target.value), partiId: null }); setElle({ miktar: false, teslim: false }); setHata(null); }}
+                  <AramaliAlan
+                    etiket="Sipariş satırı" zorunlu deger={satir === undefined ? '' : String(satir.id)} yerTutucu="Satır seçin"
+                    secenekler={proje.satirlar.map((x) => ({ deger: String(x.id), baslik: satirSecenegi(x, adaylar, tekSiparis), alt: satirAltMetni(x, tekSiparis) }))}
+                    sec={(v) => { setPs({ ...ps, projeId: proje.id, satirId: Number(v), partiId: null }); setElle({ miktar: false, teslim: false }); setHata(null); }}
                   />
                 </div>
-              )}
-              {proje !== undefined && !satirSorulur && satir !== undefined && (
-                <Girdi etiket="Sipariş satırı" readOnly value={`${satirMetni(satir)} · termin ${satir.termin === null ? '—' : tarih(satir.termin)}`} />
               )}
               {partiler.length > 0 && (
                 <Secim
@@ -519,6 +515,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
                   onChange={(o) => { setPs({ ...ps, projeId: proje?.id ?? null, satirId: satir?.id ?? null, partiId: o.target.value === '' ? null : Number(o.target.value) }); yaz({ rota: '' }); }}
                 />
               )}
+              {proje !== undefined && <SecimOzeti proje={proje} satir={satir} oneri={oneri} />}
             </div>
           )}
           {oneri !== null && (

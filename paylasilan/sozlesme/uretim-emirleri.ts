@@ -680,8 +680,12 @@ export const acilisSecenekleriCevabi = z.object({
   rotasizAcik: z.boolean(),
   projeler: z.array(z.object({
     id: KIMLIK, kod: z.string(), ad: z.string(),
+    // 4483: seçim özetinde ve aramada görünür; projenin ilk siparişinin firması, siparişi yoksa null. İsteğe bağlı: sunucu her zaman yazar.
+    firmaAd: z.string().nullable().optional(),
     satirlar: z.array(z.object({
       id: KIMLIK, siparisNo: z.string(), satirNo: z.number().int(), adet: z.string(), termin: z.string().nullable(),
+      // 4483: müşterinin kendi sipariş numarası; girilmediyse null. İsteğe bağlı: sunucu her zaman yazar.
+      musteriSiparisNo: z.string().nullable().optional(),
       // Satır için açık (iptal olmayan) emirlerin adet toplamı; öneri kalan adedi bundan hesaplar. İsteğe bağlı: sunucu her zaman yazar.
       acikEmirAdedi: z.string().optional(),
       // 3244 b: satırın üretim çeşidi partileri; boşsa satır tek seri partidir. İsteğe bağlı: sunucu her zaman yazar.

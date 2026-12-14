@@ -469,9 +469,9 @@ export async function acilisSecenekleri(db: Db, kullanici: Kullanici, malzemeNo:
     rotasizAcik: await sistemAyariOku(db, 'uretim-emirleri.rotasiz-emir'),
     revizyon: await emirRevizyonu(db, malzemeNo),
     projeler: projeler.map((p) => ({
-      id: p.id, kod: p.kod, ad: p.ad,
+      id: p.id, kod: p.kod, ad: p.ad, firmaAd: projeninSiparisleri(p)[0]?.firmaAd ?? null,
       satirlar: projeninSiparisleri(p).flatMap((siparis) => adaySatirlar(siparis, malzemeNo).map((x) => ({
-        id: x.id, siparisNo: siparis.no, satirNo: x.sira, adet: x.miktar, termin: x.termin ?? siparis.termin, acikEmirAdedi: acikAdet.get(x.id) ?? '0', partiler: x.partiler,
+        id: x.id, siparisNo: siparis.no, musteriSiparisNo: siparis.musteriSiparisNo, satirNo: x.sira, adet: x.miktar, termin: x.termin ?? siparis.termin, acikEmirAdedi: acikAdet.get(x.id) ?? '0', partiler: x.partiler,
       }))),
     })),
   };
