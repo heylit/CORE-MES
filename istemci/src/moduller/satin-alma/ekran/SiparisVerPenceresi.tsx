@@ -40,8 +40,6 @@ function Kabuk({ r, alt, children }: { r: PurchaseRequest; alt?: ReactNode; chil
 }
 
 interface FirmaBilgisi { q: Quote | undefined; h: Baslik; ad: string; pb: Currency; vade: number; avans: number; iskonto: number; nakliye: number; eposta: string; cari: string; teslimSekli: string; vadeBaslangici: 'teslim' | 'siparis' }
-// D6 (Risk TAMAM, kolon + sunucu kuralı) gelene kadar teklif koşulları salt okunur: sunucu siparişte koşulu henüz yazmaz.
-const KOSUL_GIRILIR = false;
 type KosulAlani = 'avans' | 'vadeGun' | 'vadeBaslangici' | 'iskonto' | 'nakliye' | 'teslimSekli';
 const KOSUL_ADI: Record<KosulAlani, string> = { avans: 'avans', vadeGun: 'vade', vadeBaslangici: 'vade başlangıcı', iskonto: 'iskonto', nakliye: 'nakliye', teslimSekli: 'teslim şekli' };
 // Teklifteki koşul; siparişte girilen (h.kosul) onun yerine geçer.
@@ -114,8 +112,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const genelKdv = kdvSorgu.data?.genel ?? null;
   const kdvOf = (h: Baslik): number | null => { const o = h.kdv || genelKdv; return o ? parseNum(o) : null; };
   const ozTaban = siparisOzeti(r, t);
-  // D6: vade, avans ve vade başlangıcı değişimi onaya gider; iskonto ve nakliye TL toplamıyla onaylı tutar kuralına girer (Risk U3, D6'da sunucuyla), teslim şekli onaysız.
-  const kosulFarki = t.heads.flatMap((h) => degisenKosullar(r, h)).filter((k) => k === 'vadeGun' || k === 'avans' || k === 'vadeBaslangici');
+  // D6 (Risk U4): vade ve avans değişimi onaya gider; iskonto ve nakliye TL toplamıyla onaylı tutar kuralına girer (U3); teslim şekli ve vade başlangıcı onaysız, izde.
+  const kosulFarki = t.heads.flatMap((h) => degisenKosullar(r, h)).filter((k) => k === 'vadeGun' || k === 'avans');
   const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 };
   const firmalar = t.heads.map((h) => firmaBilgisi(r, h));
   const cokFirma = firmalar.length > 1;
@@ -208,8 +206,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
     const degisen = degisenKosullar(r, h);
     const kosulYaz = <K extends KosulAlani>(k: K, v: NonNullable<Kosul[K]>) => degis(() => { h.kosul = { ...h.kosul, [k]: v }; });
     const sayiYaz = (k: 'avans' | 'vadeGun' | 'iskonto' | 'nakliye', v: string, ust: number) => kosulYaz(k, Math.min(ust, Math.max(0, parseNum(v) ?? 0)));
-    const dk = (k: KosulAlani) => (!KOSUL_GIRILIR && !h.yeni ? 'sa-sv-salt' : degisen.includes(k) ? 'sa-sv-degisti' : undefined);
-    const ro = !KOSUL_GIRILIR && !h.yeni;
+    const dk = (k: KosulAlani) => (degisen.includes(k) ? 'sa-sv-degisti' : undefined);
     const kunye = (
       <Bolum baslik="Sipariş">
         <Sabit etiket="Sipariş no" deger="Kayıtta verilir" />
@@ -226,20 +223,20 @@ function Govde({ r }: { r: PurchaseRequest }) {
       </Bolum>
     );
     const odeme = (
-      <Bolum baslik="Ödeme ve fiyat" not={h.yeni ? 'Başka firma: koşulları girin' : !KOSUL_GIRILIR ? 'Tekliften' : degisen.length ? `Tekliften farklı: ${degisen.map((k) => KOSUL_ADI[k]).join(', ')}` : 'Tekliften geldi; değiştirilebilir'}>
+      <Bolum baslik="Ödeme ve fiyat" not={h.yeni ? 'Başka firma: koşulları girin' : degisen.length ? `Tekliften farklı: ${degisen.map((k) => KOSUL_ADI[k]).join(', ')}` : 'Tekliften geldi; değiştirilebilir'}>
         {h.yeni
           ? <Secim etiket="Para birimi" value={h.yeni.currency} secenekler={CURRENCIES.map((c) => ({ deger: c, baslik: PB_ADI[c] ?? c }))}
               onChange={(e) => degis(() => { h.yeni!.currency = e.target.value as Currency; })} />
           : <Sabit etiket="Para birimi (tekliften)" deger={PB_ADI[f.pb] ?? f.pb} />}
-        <Girdi etiket="Avans (%)" readOnly={ro} type="number" min={0} max={100} className={dk('avans')} value={String(f.avans)} disabled={!!h.yeni} onChange={(e) => sayiYaz('avans', e.target.value, 100)} />
+        <Girdi etiket="Avans (%)" type="number" min={0} max={100} className={dk('avans')} value={String(f.avans)} disabled={!!h.yeni} onChange={(e) => sayiYaz('avans', e.target.value, 100)} />
         {h.yeni
           ? <Girdi etiket="Vade (gün)" type="number" min={0} max={3650} placeholder="0 (peşin)" value={h.yeni.payDays ? String(h.yeni.payDays) : ''} onChange={(e) => degis(() => { h.yeni!.payDays = Math.max(0, Math.round(parseNum(e.target.value) ?? 0)); })} />
-          : <Girdi etiket="Vade (gün)" readOnly={ro} type="number" min={0} max={3650} className={dk('vadeGun')} value={String(f.vade)} onChange={(e) => sayiYaz('vadeGun', e.target.value, 3650)} />}
+          : <Girdi etiket="Vade (gün)" type="number" min={0} max={3650} className={dk('vadeGun')} value={String(f.vade)} onChange={(e) => sayiYaz('vadeGun', e.target.value, 3650)} />}
         <Secim etiket="Vade başlangıcı" className={dk('vadeBaslangici')} value={f.vadeBaslangici}
           secenekler={[{ deger: 'teslim', baslik: 'Teslimden' }, { deger: 'siparis', baslik: 'Sipariş tarihinden' }]}
           onChange={(e) => kosulYaz('vadeBaslangici', e.target.value as 'teslim' | 'siparis')} />
-        <Girdi etiket="İskonto (%)" readOnly={ro} type="number" min={0} max={100} step="0.01" className={dk('iskonto')} value={String(f.iskonto)} disabled={!!h.yeni} onChange={(e) => sayiYaz('iskonto', e.target.value, 100)} />
-        <Girdi etiket={`Nakliye (${f.pb})`} readOnly={ro} type="number" min={0} step="0.01" className={dk('nakliye')} value={String(f.nakliye)} disabled={!!h.yeni} onChange={(e) => sayiYaz('nakliye', e.target.value, 1e9)} />
+        <Girdi etiket="İskonto (%)" type="number" min={0} max={100} step="0.01" className={dk('iskonto')} value={String(f.iskonto)} disabled={!!h.yeni} onChange={(e) => sayiYaz('iskonto', e.target.value, 100)} />
+        <Girdi etiket={`Nakliye (${f.pb})`} type="number" min={0} step="0.01" className={dk('nakliye')} value={String(f.nakliye)} disabled={!!h.yeni} onChange={(e) => sayiYaz('nakliye', e.target.value, 1e9)} />
         <Secim etiket="KDV" value={h.kdv ?? ''} disabled={!kdvSorgu.data}
           secenekler={[{ deger: '', baslik: genelKdv === null ? 'Genel oran' : `Genel oran (%${genelKdv})` }, ...(kdvSorgu.data?.oranlar ?? []).map((o) => ({ deger: o, baslik: `%${o}` }))]}
           onChange={(e) => degis(() => { h.kdv = e.target.value; })} />
@@ -252,7 +249,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
         <Secim etiket="Teslim yöntemi" value={r.teslimYontemi ?? 'firma_getirir'}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
           onChange={(e) => { void backend.teslimYontemi(r.id, e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
-        <Girdi etiket="Teslim şekli" readOnly={ro} maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni} onChange={(e) => kosulYaz('teslimSekli', e.target.value)} />
+        <Girdi etiket="Teslim şekli" maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni} onChange={(e) => kosulYaz('teslimSekli', e.target.value)} />
         <Sabit etiket="Beklenen teslim" deger={beklenenTeslim(t, h.quoteId) ? fmtDate(beklenenTeslim(t, h.quoteId)) : ''} />
       </Bolum>
     );
