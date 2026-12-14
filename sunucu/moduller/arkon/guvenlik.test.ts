@@ -1847,7 +1847,7 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
       lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
       maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
-      operator: ['page.op', 'prod.run', 'logi.req'],
+      operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'],
     };
     const TUM_ANAHTARLAR = [...new Set(Object.values(PERMS0).flat()), 'adm.users', 'adm.plant', 'adm.backup', 'adm.demo', 'adm.reasons', 'adm.audit', 'page.draw'];
     let n = 0;
