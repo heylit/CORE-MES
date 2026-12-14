@@ -626,7 +626,48 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(within(gelenler).getByRole('button', { name: 'Teslim al, 3' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.yol).toBe('/stok/teslimler/51/teslim-al'));
     fireEvent.click(within(buIs).getByRole('button', { name: 'Parçayı gönder' }));
-    expect(await screen.findByRole('dialog', { name: 'Elimdekiler' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: /^Elimdekiler/ })).toBeTruthy();
+  });
+
+  describe('Elimdekiler paneldeki istasyonun sepeti (4481 D3)', () => {
+    const IKI_ISTASYON: TeslimKutusuCevabi = { ...KUTU, gelenler: [], istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'T3', ad: 'Torna 3' }], buradakiIstasyonId: null };
+    const TORNA_SEPETI: IstasyonSepetiCevabi = { ...SEPET, istasyon: { id: 3, kod: 'T3', ad: 'Torna 3' } };
+    const yollar = {
+      'GET /stok/teslim-kutusu/sepet?istasyonId=2': () => json(200, { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [] }),
+      'GET /stok/teslim-kutusu/sepet?istasyonId=3': () => json(200, TORNA_SEPETI),
+    };
+    afterEach(() => { localStorage.clear(); });
+
+    it('secim yoksa ilk istasyon sessizce secilmez; dolu oteki istasyon sayisiyla gosterilir, secilince baslik onun adini yazar', async () => {
+      ciz(yollar, IKI_ISTASYON);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByText('Bana gelen ve Elimdekiler için istasyon seçin.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Elimdekiler · İstasyon seçin' })).toBeTruthy();
+      // Freze 2 boş, yalnız Torna 3 sayısıyla çıkar.
+      fireEvent.click(await screen.findByRole('button', { name: 'Torna 3 (2)' }));
+      expect(screen.queryByRole('button', { name: /^Freze 2 \(/ })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Elimdekiler · Torna 3, 2' }));
+      expect(await screen.findByRole('dialog', { name: 'Elimdekiler · Torna 3' })).toBeTruthy();
+      expect(JSON.parse(localStorage.getItem('coremes.okut.konum') ?? '{}')).toEqual({ 9: 3 });
+    });
+
+    it('secim yoksa son calisilan istasyon acilir; oteki bos istasyon gosterilmez', async () => {
+      localStorage.setItem('coremes.okut.konum', JSON.stringify({ 9: 3 }));
+      ciz(yollar, IKI_ISTASYON);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByRole('button', { name: 'Elimdekiler · Torna 3, 2' })).toBeTruthy();
+      expect(screen.queryByText('Bana gelen ve Elimdekiler için istasyon seçin.')).toBeNull();
+      await waitFor(() => expect(screen.queryByText('Başka istasyonunuzda da malzeme var:')).toBeNull());
+    });
+
+    it('istasyon secilmeden acilan Elimdekiler bos sepet metnini verir, hicbir istasyonun sepetini gostermez', async () => {
+      ciz(yollar, IKI_ISTASYON);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Elimdekiler · İstasyon seçin' }));
+      expect(await screen.findByRole('dialog', { name: 'Elimdekiler' })).toBeTruthy();
+      expect(screen.getByText('İstasyon seçin: Elimdekiler seçili istasyonun sepetidir.')).toBeTruthy();
+      expect(screen.queryByText(/Deneme mil/)).toBeNull();
+    });
   });
 
   it('teslim al (537 a): istasyonda olmayan kisiye QR yerine etiket okutma yolu gosterilir, kod istenmez', async () => {

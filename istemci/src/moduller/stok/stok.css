@@ -493,6 +493,7 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
   border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
 .tc-stok-kutucuk strong { font-size: var(--yazi-2xl); line-height: 1; min-block-size: 1em; }
 .tc-stok-kutucuk span { font-weight: 700; }
+.tc-stok-kutucuk small { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-stok-kutucuk[data-vurgu] { border-color: var(--hazard); }
 .tc-stok-kutucuk:focus-visible { outline: var(--cizgi-kalin) solid var(--done); outline-offset: var(--cizgi); }
 .tc-stok-teslim-ana > .tc-dugme { min-block-size: var(--dokunma-ana); }

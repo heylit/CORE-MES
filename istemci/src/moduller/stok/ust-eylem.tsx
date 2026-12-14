@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, IstekAcGovdesi, IstekMalzemeleriCevabi, KisiKoduCevabi, MalzemeYerleriCevabi, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, TeslimYeri, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
@@ -179,7 +179,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   const sonuc = okunan ? (ust: ReactNode, sepette: boolean) => <OkutmaSonucu key={okunan.sira} okunan={okunan} sec={sonucSecildi} kapat={() => setOkunan(null)} ust={ust} sepette={sepette} /> : null;
   const icerik = kutu.isPending ? <DurumKutusu durum="yukleniyor" />
     : kutu.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(kutu.error)} yenile={() => { void kutu.refetch(); }} />
-    : gorunum === 'ana' ? <Kutucuklar kutu={kutu.data} git={git} istasyonId={istasyonId} />
+    : gorunum === 'ana' ? <Kutucuklar kutu={kutu.data} git={git} istasyonId={istasyonId} sec={istasyonSec} />
     : gorunum === 'al' ? <TeslimAl kutu={kutu.data} odak={odak} okunan={okunan} istasyonId={istasyonId ?? 0} sepeteGec={() => git('et')} />
     : gorunum === 'et' ? <TeslimEt key={`${kisiHedefi?.sira ?? 0}-${istasyonId ?? 0}`} kutu={kutu.data} baslangic={kisiHedefi?.hedef ?? null} okunan={okunan} buradaki={istasyonId} depoSepeti={istek?.depoSepeti ?? false} />
     : gorunum === 'istenen' ? <IstasyonIstekleri istenenler={kutu.data.bendenIstenenler ?? []} alinanlar={(kutu.data.okutarakAlinanlar ?? []).filter((t) => !hedefTarafi(kutu.data, t))} />
@@ -190,7 +190,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   // Son yaptıklarım; dar ekranda sepet panelin altında sabit çubuk (Aç ile çekmece), okuyucu dinlemeyi sürdürür.
   const gelenler = kutu.data?.gelenler ?? [];
   return (
-    <Pencere acik kapat={kapat} baslik={gorunum === 'ana' ? 'Okut' : GORUNUM_BASLIGI[gorunum]} tur="yan" genis>
+    <Pencere acik kapat={kapat} baslik={gorunum === 'ana' ? 'Okut' : gorunum === 'et' ? elimdekilerBasligi(kutu.data, istasyonId) : GORUNUM_BASLIGI[gorunum]} tur="yan" genis>
       <div className="tc-stok-form tc-stok-teslim-panel">
         {gorunum === 'ana' ? (
           <>
@@ -237,12 +237,34 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   );
 }
 
+// 4481 D3: Elimdekiler paneldeki istasyonun sepetidir (seçim, yoksa açık iş ya da son seçilen konum; teslimAlIstasyonu). Hiçbiri yoksa
+// listenin ilk istasyonu sessizce seçilmez: "İstasyon seçin" denir. Başlık hangi istasyonun gösterildiğini yazar.
+const istasyonAdi = (kutu: TeslimKutusuCevabi | undefined, id: number | null): string | null =>
+  id === null ? null : kutu?.istasyonlar.find((i) => i.id === id)?.ad ?? null;
+const elimdekilerBasligi = (kutu: TeslimKutusuCevabi | undefined, id: number | null): string => {
+  const ad = istasyonAdi(kutu, id);
+  return ad === null ? GORUNUM_BASLIGI.et : `${GORUNUM_BASLIGI.et} · ${ad}`;
+};
+// Kişinin öteki istasyonlarındaki sepet; kalabalık kapsamda (depo, yönetici) her istasyon ayrı okunmasın diye en çok bu kadar istasyon sorulur.
+const DIGER_SEPET_SINIRI = 6;
+
 // Açılış ekranının kutucukları: sayı okunamadıysa yazılmaz (sıfır uydurulmaz). Bana gelen, onay bekleyen teslimler ile önceki
-// istasyonun sepetinde bu istasyonu bekleyen parçadır; Elimdekiler bu istasyonun sepetidir.
-function Kutucuklar({ kutu, git, istasyonId }: { kutu: TeslimKutusuCevabi; git: (g: Gorunum) => void; istasyonId: number | null }) {
+// istasyonun sepetinde bu istasyonu bekleyen parçadır; Elimdekiler paneldeki istasyonun sepetidir.
+function Kutucuklar({ kutu, git, istasyonId, sec }: { kutu: TeslimKutusuCevabi; git: (g: Gorunum) => void; istasyonId: number | null; sec: (id: number) => void }) {
   const depocu = useIslem('stok.transfer');
   const alIstasyonu = teslimAlIstasyonu(kutu, null, null);
-  const sepetIstasyonu = kutu.buradakiIstasyonId ?? kutu.istasyonlar[0]?.id ?? null;
+  const sepetIstasyonu = istasyonId;
+  const digerleri = kutu.istasyonlar.length > DIGER_SEPET_SINIRI ? [] : kutu.istasyonlar.filter((i) => i.id !== sepetIstasyonu);
+  const digerSepetler = useQueries({
+    queries: digerleri.map((i) => ({
+      queryKey: sepetAnahtari(i.id),
+      queryFn: () => api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${i.id}`),
+    })),
+  });
+  const dolular = digerleri.flatMap((i, n) => {
+    const sayi = digerSepetler[n]?.data?.satirlar.length ?? 0;
+    return sayi > 0 ? [{ ...i, sayi }] : [];
+  });
   const gelecek = useQuery({
     queryKey: [...KUTU, 'gelecek', alIstasyonu ?? 0],
     queryFn: () => api.get<GelecekSepetCevabi>(`/stok/teslim-kutusu/sepet/gelecek?istasyonId=${alIstasyonu}`),
@@ -260,12 +282,20 @@ function Kutucuklar({ kutu, git, istasyonId }: { kutu: TeslimKutusuCevabi; git: 
   const alinanVar = (kutu.okutarakAlinanlar ?? []).some((t) => !hedefTarafi(kutu, t));
   return (
     <section className="tc-stok-teslim-ana" aria-label="Seni bekleyen">
-      {istasyonId === null && !depocu && kutu.istasyonlar.length > 1 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Bana gelen ve Elimdekiler için önce konumu seçin.</p>}
+      {istasyonId === null && !depocu && kutu.istasyonlar.length > 1 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Bana gelen ve Elimdekiler için istasyon seçin.</p>}
       <div className="tc-stok-kutucuklar">
         <Kutucuk simge="download" baslik="Bana gelen" sayi={gelen} vurgu={gelen !== null && gelen > 0} ac={() => git('al')} />
-        <Kutucuk simge="upload" baslik="Elimdekiler" sayi={elimde} ac={() => git('et')} />
+        <Kutucuk simge="upload" baslik="Elimdekiler" alt={istasyonAdi(kutu, sepetIstasyonu) ?? (kutu.istasyonlar.length > 0 ? 'İstasyon seçin' : null)} sayi={elimde} ac={() => git('et')} />
         {(istenen > 0 || alinanVar || depocu) && <Kutucuk simge="list" baslik="Benden istenenler" sayi={istenen} vurgu={istenen > 0} ac={() => git('istenen')} />}
       </div>
+      {dolular.length > 0 && (
+        <div className="tc-stok-bilgi" role="status">
+          <span>Başka istasyonunuzda da malzeme var:</span>
+          <div className="tc-stok-dugmeler tc-stok-eylem-sar">
+            {dolular.map((i) => <Dugme key={i.id} tur="ikincil" simge="upload" onClick={() => sec(i.id)}>{`${i.ad} (${i.sayi})`}</Dugme>)}
+          </div>
+        </div>
+      )}
       <Dugme simge="plus" onClick={() => git('iste')}>Malzeme iste</Dugme>
     </section>
   );
@@ -290,12 +320,14 @@ function GelenlerKarti({ gelenler, ac }: { gelenler: Teslim[]; ac: () => void })
   );
 }
 
-function Kutucuk({ simge, baslik, sayi, vurgu = false, ac }: { simge: 'download' | 'upload' | 'list'; baslik: string; sayi: number | null; vurgu?: boolean; ac: () => void }) {
+function Kutucuk({ simge, baslik, alt = null, sayi, vurgu = false, ac }: { simge: 'download' | 'upload' | 'list'; baslik: string; alt?: string | null; sayi: number | null; vurgu?: boolean; ac: () => void }) {
+  const ad = alt === null ? baslik : `${baslik} · ${alt}`;
   return (
-    <button type="button" className="tc-stok-kutucuk" data-vurgu={vurgu ? '' : undefined} onClick={ac} aria-label={sayi === null ? baslik : `${baslik}, ${sayi}`}>
+    <button type="button" className="tc-stok-kutucuk" data-vurgu={vurgu ? '' : undefined} onClick={ac} aria-label={sayi === null ? ad : `${ad}, ${sayi}`}>
       <Simge ad={simge} boyut="b" />
       <strong aria-hidden="true">{sayi ?? ''}</strong>
       <span aria-hidden="true">{baslik}</span>
+      {alt !== null && <small aria-hidden="true">{alt}</small>}
     </button>
   );
 }
@@ -745,7 +777,8 @@ const SUZGECLER: readonly { anahtar: SepetSuzgeci; baslik: string }[] = [
 function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoSepeti: boolean; buradaki: number | null }) {
   const [suzgec, setSuzgec] = useState<SepetSuzgeci>(depoSepeti ? 'depo' : 'hepsi');
   const [topluSuruyor, setTopluSuruyor] = useState(false);
-  const istasyonId = buradaki ?? kutu.istasyonlar[0]?.id ?? 0;
+  // 4481 D3: paneldeki istasyon; yoksa ilk istasyon sessizce seçilmez.
+  const istasyonId = buradaki ?? 0;
   const sepet = useQuery({
     queryKey: sepetAnahtari(istasyonId),
     queryFn: () => api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${istasyonId}`),
@@ -760,6 +793,7 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
   );
   if (suzgec === 'depo') return <>{suzgecler}<DepoSepeti /></>;
   if (kutu.istasyonlar.length === 0) return <>{suzgecler}<DurumKutusu durum="bos" mesaj="Kapsamınızda istasyon yok; istasyon sepeti istasyona bağlıdır." /></>;
+  if (istasyonId === 0) return <>{suzgecler}<DurumKutusu durum="bos" mesaj="İstasyon seçin: Elimdekiler seçili istasyonun sepetidir." /></>;
   const satirlar = (sepet.data?.satirlar ?? []).filter((x) => suzgec === 'hepsi' || x.koken === suzgec);
   return (
     <>
