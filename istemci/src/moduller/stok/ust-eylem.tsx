@@ -38,6 +38,8 @@ import { TasimaYolu, tasimaYolu } from './TasimaYolu.tsx';
 import { sutunAdi } from './yerlesim.ts';
 import './stok.css';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { AdimSecici, EtiketOzeti, useEmrinAdimlari, varsayilanAdim, type Adim } from './adima-teslim.tsx';
+import { EmirOkutSecici } from './EmirSecici.tsx';
 
 // Okut (kart #1208; ad 1912): her sayfanın üst çubuğunda; teslim et, teslim al, malzeme iste. 372 a: ayrı QR tuşu yok; okuyucu bu
 // pencerenin üstündedir. Okuma yalnız stok.istek ister; tam stok okuması (sayfa.stok) açılmaz.
@@ -644,6 +646,11 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const [haritaAcik, setHaritaAcik] = useState(false);
   const [okutAcik, setOkutAcik] = useState(false);
+  // 4475: depodan emre teslimde emir ve adım seçilir; hedef adımın istasyonudur, etiket "SONRAKİ OP n" yazar.
+  const [emreMi, setEmreMi] = useState(depocu);
+  const [emir, setEmir] = useState('');
+  const [adim, setAdim] = useState<Adim | null>(null);
+  const emirAdimlari = useEmrinAdimlari(emreMi && emir !== '' ? Number(emir) : null);
   // Okutulan kişi kodu (299 b): hedef elle değişince düşer; gönderimde sunucu kodu yeniden doğrular.
   const [alici, setAlici] = useState<OkutulanHedef['alici']>(() => baslangic?.alici ?? null);
   const hedefSec = (deger: string) => { setHedef(deger); setAlici(null); };
@@ -690,14 +697,17 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
   // Okutulan kişinin istasyonu buradan gönderilebilecek yerlerde değilse hedef boş sayılır; gerisini sunucu yine denetler.
   const hedefGecerli = hedefler.some((h) => h.deger === hedef);
   const gonderilebilir = kaynakYeri !== null && hedefYeri !== null && hedefGecerli && secili !== undefined && miktar.trim() !== '';
+  // Emre teslimde adım seçilmeden gönderilmez; rotası olmayan emirde adım yoktur, yer elle seçilir.
+  const adimEksik = emreMi && adim === null && (emir === '' || (emirAdimlari.data?.adimlar.length ?? 1) > 0);
   const gonderiliyor = (o: FormEvent) => {
     o.preventDefault();
-    if (!gonderilebilir) return;
+    if (!gonderilebilir || adimEksik) return;
     gonder.komut.mutate({
       malzemeId: secili.malzemeId, miktar: miktarGirdisi(miktar), partiId: secili.partiId, statuId: secili.statuId,
       // 4494 D1: satır emirliyse (partinin emri ya da 4481 D2 rezerv payı) gönderim o emirle; sepet ekranıyla aynı kural.
       ...(secili.uretimEmriId != null ? { uretimEmriId: secili.uretimEmriId } : {}),
       kaynak: kaynakYeri, hedef: hedefYeri, not: not.trim() === '' ? null : not, kaynakKimligi: kimlik, aliciKodu: alici?.kod ?? null,
+      ...(emreMi && emir !== '' ? { uretimEmriId: Number(emir), isEmriId: adim?.isEmriId ?? null } : {}),
     });
   };
   if (kaynaklar.length === 0) {
@@ -721,6 +731,9 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
               value={satir}
               onChange={(o) => {
                 setSatir(o.target.value); setMiktar('');
+                // Emirli satırda (4494) emre teslim aynı emirle açılır; depocu başka emir seçebilir.
+                const e = satirlar[Number(o.target.value)]?.uretimEmriId;
+                if (emreMi && e != null && emir === '') { setEmir(String(e)); setAdim(null); }
                 // En kolay yol: rotadaki sonraki istasyon hedefe kendiliğinden yazılır; kişi isterse değiştirir.
                 const s = satirlar[Number(o.target.value)]?.sonraki;
                 if (s) hedefSec(yerDegeri({ istasyonId: s.istasyonId }));
@@ -736,6 +749,26 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
             <Dugme onClick={() => hedefSec(yerDegeri({ istasyonId: secili.sonraki!.istasyonId }))}>Hedef yap</Dugme>
           )}
         </p>
+      )}
+      {depocu && (
+        <div className="tc-stok-eylem" role="group" aria-label="Teslim türü">
+          <Dugme tur={emreMi ? 'birincil' : 'ikincil'} aria-pressed={emreMi} simge="route" onClick={() => setEmreMi(true)}>Emre / adıma</Dugme>
+          <Dugme tur={emreMi ? 'ikincil' : 'birincil'} aria-pressed={!emreMi} simge="pin" onClick={() => { setEmreMi(false); setEmir(''); setAdim(null); }}>Bir yere</Dugme>
+        </div>
+      )}
+      {emreMi && (
+        <>
+          <EmirOkutSecici deger={emir} degistir={(v) => { setEmir(v); setAdim(null); }} />
+          {emir !== '' && <AdimSecici emirId={Number(emir)} deger={adim?.isEmriId ?? null} degistir={(a) => { setAdim(a); if (a.istasyonId !== null) hedefSec(yerDegeri({ istasyonId: a.istasyonId })); }} />}
+          {adim?.durum === 'tamam' && (
+            <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">OP {adim.opNo} bitmiş; teslim yine yapılır, adımın doğru olduğuna bakın.</p>
+          )}
+          {emir !== '' && adim === null && emirAdimlari.data && varsayilanAdim(emirAdimlari.data.adimlar) && (
+            <Dugme simge="check" onClick={() => { const a = varsayilanAdim(emirAdimlari.data.adimlar)!; setAdim(a); if (a.istasyonId !== null) hedefSec(yerDegeri({ istasyonId: a.istasyonId })); }}>
+              Önerilen adımı seç (OP {varsayilanAdim(emirAdimlari.data.adimlar)!.opNo})
+            </Dugme>
+          )}
+        </>
       )}
       <div className="tc-stok-iki">
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required
@@ -760,8 +793,14 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
         <HaritaSecici kutu={kutu} haritasi={kutu.harita} kapat={() => setHaritaAcik(false)} sec={(konumId) => { hedefSec(yerDegeri({ konumId })); setHaritaAcik(false); }} />
       )}
       <Girdi etiket="Not" maxLength={200} value={not} onChange={(o) => setNot(o.target.value)} />
+      {emreMi && (
+        <EtiketOzeti emirNo={emirAdimlari.data?.emirNo ?? null} adim={adim} adet={miktarGirdisi(miktar)} malzeme={secili ? (secili.ad ?? secili.kod ?? null) : null}
+          kaynak={kaynakYeri ? `DEPO · ${yerAdi(kutu, kaynakYeri)}` : '—'} />
+      )}
       <div className="tc-stok-sag">
-        <Dugme tur="birincil" simge="upload" type="submit" disabled={!gonderilebilir} yukleniyor={gonder.komut.isPending}>Teslim et</Dugme>
+        <Dugme tur="birincil" simge={emreMi ? 'tag' : 'upload'} type="submit" disabled={!gonderilebilir || adimEksik} yukleniyor={gonder.komut.isPending}>
+          {emreMi ? 'Etiket bas ve teslim et' : 'Teslim et'}
+        </Dugme>
       </div>
       {gonder.onayPenceresi}
     </form>

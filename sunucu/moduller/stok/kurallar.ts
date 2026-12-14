@@ -2217,9 +2217,11 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
 }
 
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
-// yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır). İstasyonsuz adımda yer denetlenmez.
-export function hedefAdimEngeli(adim: { opNo: number; istasyonId: number | null } | undefined, hedefIstasyonId: number | null): string | null {
+// yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.
+// İstasyonsuz adımda yer denetlenmez.
+export function hedefAdimEngeli(adim: { opNo: number; istasyonId: number | null; iptal?: boolean } | undefined, hedefIstasyonId: number | null): string | null {
   if (adim === undefined) return 'Seçilen adım bu emrin adımı değil.';
+  if (adim.iptal === true) return `Seçilen adım (OP ${String(adim.opNo)}) iptal edilmiş.`;
   if (adim.istasyonId !== null && adim.istasyonId !== hedefIstasyonId) return `Teslim yeri seçilen adımın (OP ${String(adim.opNo)}) istasyonu değil.`;
   return null;
 }

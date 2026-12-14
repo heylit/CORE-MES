@@ -205,5 +205,8 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     await red({ hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: baska.ie[10] }, /bu emrin adımı değil/);
     await red({ hedef: { istasyonId: k.b.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[20] }, /OP 20\) istasyonu değil/);
     await red({ hedef: { istasyonId: k.a.id }, isEmriId: ie[20] }, /üretim emri de seçilmelidir/);
+    // 4475 D2: iptal edilmiş adım (arşive alınan emrin süren adımı) seçilemez.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [ie[10]]);
+    await red({ hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[10] }, /OP 10\) iptal edilmiş/);
   });
 });
