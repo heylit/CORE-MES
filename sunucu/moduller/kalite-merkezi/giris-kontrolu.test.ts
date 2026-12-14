@@ -228,7 +228,12 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.deepEqual([k.durum, k.miktar, k.siparisNo, k.tedarikciAdi], ['gkk_bekliyor', '6', null, null]);
     assert.deepEqual(await bakiye(k.partiId), { 'karantina:karar_bekliyor': '6.000' });
 
-    for (const [tur, m] of [['diger', await kart('hammadde', false)], ['iade', await kart('hammadde')]] as const) {
+    // Mal kabul formu "GKK'ya gider" notunu malzeme özetinin gkk alanından çizer: GKK kartında true, GKK'sız kartta false.
+    const gkksiz = await kart('hammadde', false);
+    const ozetGkk = async (id: number) => ((await istek('yonetici', 'GET', `/stok/malzemeler/${String(id)}/ozet`)).json() as { ozet: { gkk?: boolean } }).ozet.gkk;
+    assert.deepEqual([await ozetGkk(ham), await ozetGkk(gkksiz)], [true, false]);
+
+    for (const [tur, m] of [['diger', gkksiz], ['iade', await kart('hammadde')]] as const) {
       const x = await elle(tur, m, '2');
       assert.equal(x.statusCode, 200, `${tur}: ${x.body}`);
       const xs = await satiri(malKabulCevabi.parse(x.json()).belge.no);

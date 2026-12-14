@@ -49,7 +49,7 @@ function ac(k: TestKullanicisi, gorunum: string, kayitlar: Kayit[], ek: TestKayi
     }
     if (yol === '/kalite-merkezi/giris/12/karar') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
-      const yeni: Kayit = { ...KARAR, durum: 'kapandi', karar: 'red', ncrNo: 'NCR-X' };
+      const yeni: Kayit = { ...tek.get(12)!, durum: 'kapandi', karar: 'red', ncrNo: 'NCR-X' };
       tek.set(12, yeni);
       return json(200, { kayit: yeni, ayrinti });
     }
@@ -305,6 +305,10 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(within(karar).queryByRole('option', { name: /tedarikçiye/ })).toBeNull();
     fireEvent.change(karar, { target: { value: 'red' } });
     expect(screen.getByText(/malı getirene iade çıkışıyla/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: 'Çatlak' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' }));
+    expect(await screen.findByText(/hatalı getirene iade edildi/)).toBeTruthy();
+    expect(screen.queryByText(/tedarikçiye iade edildi/)).toBeNull();
     cleanup();
     ac(MUHENDIS, 'giris-kontrolu', [KARAR]);
     fireEvent.click(await screen.findByRole('tab', { name: /Karar bekleyen/ }));
