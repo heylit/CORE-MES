@@ -10,7 +10,7 @@ import {
 } from '../../../../../../arkon/web/src/data/paket-suzgec.ts';
 import { KM_BAGSIZ_ILK_PARCA_UYARISI } from '../../../../../../arkon/web/src/data/numune.ts';
 import { ilkParcaKalemleri } from '../operator/kurallar.ts';
-import { listeKopyasi, paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
+import { paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import { sonKisiSorgusu, sonKisiler as sonKisileriTopla, type SonKisi } from './HazirlikOzeti.ts';
 import type { LogEvent } from '../../../../../../arkon/shared/model.ts';
@@ -312,7 +312,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   }, [depo, okuma]);
   // 4214 (KOK-NEDEN Dilim 2): gönderimden sonra liste yerinde güncellenir ve sonuç hemen söylenir; bütün paket, sonuç ve istek okuması
   // arka planda gelir (büyük listede gönderen ekran saniyelerce beklemesin). Okuma düşerse sonraki ileti ya da açılış yeniden okur.
-  const yerindeGuncelle = (n: Pkg) => { paketlerYaz((l) => paketiYerineKoy(l, listeKopyasi(n))); void yenile().catch(() => [] as Pkg[]); };
+  const yerindeGuncelle = (n: Pkg) => { paketlerYaz((l) => paketiYerineKoy(l, n)); void yenile().catch(() => [] as Pkg[]); };
 
   useEffect(() => {
     let canli = true;
