@@ -48,6 +48,18 @@ export function sfMetniCoz(baslik: string | null): string | null {
   return m?.[1] === undefined ? null : m[1].replace(/\\(["\\])/g, '$1');
 }
 
+// Yenilemedeki Sec-Secure-Session-Id: W3C taslağı sf-string der, Chromium (Edge 159 dahil) kimliği tırnaksız yazar
+// (developer.chrome.com DBSC örneği: `Sec-Secure-Session-Id: session_id`). İkisi de kabul edilir; değer yalnız bizim ürettiğimiz
+// biçimdeyse (oturumKimligiUret: 18 bayt base64url) geçer, başka her şey biçim reddidir.
+const OTURUM_KIMLIGI_DESENI = /^[A-Za-z0-9_-]{24}$/;
+
+export function oturumKimligiCoz(baslik: string | null): { tur: 'yok' } | { tur: 'bicim' } | { tur: 'tamam'; kimlik: string } {
+  if (baslik === null || baslik.trim() === '') return { tur: 'yok' };
+  const tirnakli = sfMetniCoz(baslik);
+  const ham = tirnakli ?? /^\s*([^\s;"]+)\s*(?:;.*)?$/.exec(baslik)?.[1] ?? null;
+  return ham !== null && OTURUM_KIMLIGI_DESENI.test(ham) ? { tur: 'tamam', kimlik: ham } : { tur: 'bicim' };
+}
+
 function sfMetni(deger: string): string {
   return `"${deger.replace(/[\\"]/g, (k) => `\\${k}`)}"`;
 }

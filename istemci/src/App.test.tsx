@@ -417,4 +417,16 @@ describe('App modul rotalari', () => {
     await screen.findByRole('button', { name: 'Giriş yap' });
     expect(istemci?.getQueryData(['deneme-kayitlari'])).toBeUndefined();
   });
+
+  it('oturum dusunce ayni anda gelen 401ler tek oturum denetiminde birlesir (4480 D3)', async () => {
+    sunucuKur(OPERATOR);
+    render(<App />);
+    await screen.findByRole('navigation', { name: 'Ana menü' });
+
+    const cagrilar = sunucuKur(null);
+    act(() => { for (let i = 0; i < 35; i += 1) window.dispatchEvent(new CustomEvent(OTURUM_BITTI)); });
+    await screen.findByRole('button', { name: 'Giriş yap' });
+    act(() => { for (let i = 0; i < 5; i += 1) window.dispatchEvent(new CustomEvent(OTURUM_BITTI)); });
+    expect(cagrilar.filter((c) => c.yol === '/oturum' && c.yontem === 'GET')).toHaveLength(1);
+  });
 });

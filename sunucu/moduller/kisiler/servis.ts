@@ -12,7 +12,7 @@ import { aramaSade, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import { KISI_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/kisiler.ts';
 import type { EksikBilgiOzetiCevabi, KisiEkIslemleriCevabi, KisiTopluKaydetCevabi, KisiTopluKaydetGirdisi, KisiOzeti, KisiSecimCevabi, RolIslemleriCevabi, RolOzeti } from '#paylasilan/sozlesme/kisiler.ts';
 import {
-  DEVREDILMEZ_ISLEMLER, ILETILER, korumaliMi, almaReddi, atamaReddi, ekIslemReddi, kisitReddi, bayrakliKisiReddi, hesapAcmaReddi, islemDegistirmeReddi, islemleriBirlestir, kisiAlanlariniDuzelt, kullaniciAdiHatasi, kullaniciAdiniDuzelt,
+  DEVREDILMEZ_ISLEMLER, ILETILER, korumaliMi, almaReddi, atamaReddi, ekIslemReddi, kisitReddi, bayrakliKisiReddi, hesapAcmaReddi, islemDegistirmeReddi, islemleriBirlestir, kisiAlanlariniDuzelt, girisAdiniDuzelt, kullaniciAdiHatasi, kullaniciAdiniDuzelt,
   girisYontemi, hesapGirisYolu, oturumKapatmaReddi, parolaBaskasiReddi, parolaHatasi, pasifeAlmaReddi, pinHatasi, pinVermeReddi,
   cikisliAktiflikReddi, cikisPasifiReddi, icHesapReddi, sinirliHesapReddi, sinirliRolReddi, ozlukDuzenlemeReddi, ozlukItmeReddi, bosKullaniciAdi, ikRolVerebilirMi, kullaniciAdiKoku, rastgelePin,
 } from './kurallar.ts';
@@ -51,7 +51,7 @@ export interface GirisSonucu {
 export async function girisDogrula(db: Db, kullaniciAdi: string, sir: GirisSirri): Promise<GirisSonucu | null> {
   const verilen = 'pin' in sir ? 'pin' : 'parola';
   const deger = 'pin' in sir ? sir.pin : sir.parola;
-  const kayit = await girisKaydiBul(db, kullaniciAdiniDuzelt(kullaniciAdi));
+  const kayit = await girisKaydiBul(db, girisAdiniDuzelt(kullaniciAdi));
   const yontem = kayit === null ? null : girisYontemi({ bayrakli: kayit.bayrakli, pinVar: kayit.pin_ozeti !== null });
   if (kayit === null || yontem !== verilen) {
     sahteOzet ??= parolaOzetle('kullanici-yok');
@@ -67,7 +67,7 @@ export async function girisDogrula(db: Db, kullaniciAdi: string, sir: GirisSirri
 // Kartla giriş (1897 b): istasyonda kart PIN'siz geçer. Yalnız PIN'le giren (bayraksız, PIN'i olan) etkin hesap uygundur; parolayla
 // giren yönetici kartla giremez. Kişi henüz geçici PIN'deyse önce kendi PIN'ini belirler. Sır doğrulanmaz: kartın sahibi çağıranın işidir.
 export async function kartGirisDurumu(db: Db, kullaniciAdi: string): Promise<'uygun' | 'pin-belirlenecek' | null> {
-  const kayit = await girisKaydiBul(db, kullaniciAdiniDuzelt(kullaniciAdi));
+  const kayit = await girisKaydiBul(db, girisAdiniDuzelt(kullaniciAdi));
   if (kayit === null || girisYontemi({ bayrakli: kayit.bayrakli, pinVar: kayit.pin_ozeti !== null }) !== 'pin') return null;
   return kayit.pin_belirlenecek ? 'pin-belirlenecek' : 'uygun';
 }
