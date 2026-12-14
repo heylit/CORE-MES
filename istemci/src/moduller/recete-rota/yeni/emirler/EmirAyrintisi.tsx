@@ -565,7 +565,7 @@ function SureOzetiSatiri({ o }: { o: AdimSureOzeti }) {
 }
 
 interface OpSatiri {
-  adim: EmirAdimi; durum: 'bekliyor' | 'calisiyor' | 'tamam'; baslangic: string | null; makine: string | null; saglam: number | null; oneri: boolean;
+  adim: EmirAdimi; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; baslangic: string | null; makine: string | null; saglam: number | null; oneri: boolean;
   // 2530 a: rotada olmayan, emre konmuş adımın türü.
   ek?: 'rework' | 'tamir' | 'ek';
 }

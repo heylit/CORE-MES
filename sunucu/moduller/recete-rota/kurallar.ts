@@ -315,7 +315,7 @@ export interface EmirKaydi {
   ustKayit?: boolean | undefined;
   // Adım alanları rotasız emrin adımlarını göstermek içindir (uretim-emirleri B13).
   isEmirleri: readonly {
-    sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; saglamAdet: number | null; canliAdet: number | null;
+    sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
     ad: string; operasyonTipiId: number; istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
     // Emirdeki üretim yeri (UE-URY): kaynak fason ise adım dışarıda yapılır; termin yalnız fasonda dolu.
     kaynak?: { tur: string; id: number } | null; terminGun?: number | null;
@@ -421,7 +421,7 @@ export function kolCevir(
 // Rotasız emrin iş emri -> prototipin adım satırı. Süre numeric metnidir; okunamayan süre bilinmiyordur (null), sıfır uydurulmaz.
 export interface RotasizIsEmri {
   sira: number; opNo: number; ad: string; operasyonTipiId: number | null; istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
 }
 export function rotasizAdimlariCevir(isEmirleri: readonly RotasizIsEmri[]): NonNullable<DurumEmirleri['orders'][number]['adimlar']> {
   return [...isEmirleri].sort((a, b) => a.sira - b.sira).map((i) => ({
@@ -492,7 +492,8 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       const yer = rotaYeri(e, i.sira, kolKaymasi);
       if (yer === null) continue;
       const anahtar = `${String(e.id)}|root|${String(yer)}`;
-      if (i.durum !== 'bekliyor') opStatus[anahtar] = i.durum;
+      // İptal adım (arşivlenen emir) rota görünümünde süren ya da biten sayılmaz.
+      if (i.durum === 'calisiyor' || i.durum === 'tamam') opStatus[anahtar] = i.durum;
       // Biten adımın ilerlemesi prototipte durumdan okunur; ilerleme yalnız süren adımın kendi sayacıdır (sayım yoksa yazılmaz).
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;

@@ -23,7 +23,7 @@ export const GECMIS_GERI_SONRAKI = 'Geçmiş girişten sonraki adımda üretim b
 
 export interface GecmisEmir { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; acikKolVar: boolean }
 export interface GecmisAdimDurumu {
-  opNo: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; fason: boolean; istasyonId: number | null; dalli: boolean;
+  opNo: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; fason: boolean; istasyonId: number | null; dalli: boolean;
 }
 
 export function gecmisEmirIhlali(e: GecmisEmir, adimlar: readonly GecmisAdimDurumu[]): string | null {
@@ -96,7 +96,7 @@ export function gecmisZamanlari(
 
 // Geri alma son girilen adımdandır; ondan sonraki adımların hiçbiri başlamamış ve sayım almamış olmalıdır.
 export function gecmisGeriAlIhlali(
-  e: GecmisEmir, girisVar: boolean, sonrakiler: readonly { durum: 'bekliyor' | 'calisiyor' | 'tamam'; sayimVar: boolean }[],
+  e: GecmisEmir, girisVar: boolean, sonrakiler: readonly { durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; sayimVar: boolean }[],
 ): string | null {
   if (e.arsiv) return GECMIS_ARSIV;
   if (e.durum !== 'taslak' && e.durum !== 'planli') return GECMIS_EMIR_DURUMU;

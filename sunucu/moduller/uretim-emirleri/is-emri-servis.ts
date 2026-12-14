@@ -746,7 +746,7 @@ export interface EmirDilimiSatiri {
   // Sayaç emrin değil adımındır: iki adım birlikte çalışabilir (paralel adım, çok katmanlı emirde alt düğüm ile kök).
   // ad'dan bilesenler'e kadar alanlar rotasız emrin adımlarını Reçete ve Rota'da göstermek içindir (B13); süreler numeric metindir.
   isEmirleri: {
-    id: number; sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; saglamAdet: number | null; canliAdet: number | null;
+    id: number; sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
     ad: string; operasyonTipiId: number; kaynak: { tur: IsEmriKaynakTuru; id: number } | null; istasyonId: number | null;
     ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: number | null; bilesenler: { malzemeId: number; miktar: string; fireYuzde: string }[];
     // 697: ek adım (rework, tamir, ek) rotada yer tutmaz; Reçete ve Rota durum anahtarını rotadaki yerle kurar.
@@ -2437,7 +2437,7 @@ export interface PlanIsEmri {
   dal?: string | null;
   durum: 'taslak' | 'planli' | 'basladi' | 'bitti' | 'iptal';
   // İş emrinin (adımın) kendi durumu: emir başlamışken bekleyen adımı plan taşır ve sıralar. Planın kendi denediği emirde yoktur.
-  adimDurumu?: 'bekliyor' | 'calisiyor' | 'tamam';
+  adimDurumu?: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   // Ek adımda (rework, tamir, ek) operatöre gösterilen açıklama; rota adımında null.
   ekAciklama?: string | null;
   // Hemen önündeki bitmemiş fason adımların kalan süre toplamı (gün; termin, yoksa varsayılan; gönderilmişte ilk gidişten geçen gün düşülür):
@@ -2618,7 +2618,7 @@ export interface IsEmriOzeti {
   emirNo: string;
   opNo: number;
   ad: string;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   // Fason iş emrinde ve kaynak atanmamışken null.
   istasyonId: number | null;
   kaynak: { tur: IsEmriKaynakTuru; id: number } | null;
@@ -2985,7 +2985,7 @@ export async function emirRefakatKarti(db: Db, id: number): Promise<RefakatKarti
 export interface ProjeIsEmri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; istasyonAd: string | null;
   kaynakTur: 'makine' | 'kisi' | 'fason' | null; adet: number; saglam: number | null; birimSureDk: string | null; ayarSureDk: string | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam'; emirDurumu: s.ProjeIsEmriSatiri['emirDurumu']; bitis: string | null; siparisSatiriId: number | null;
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; emirDurumu: s.ProjeIsEmriSatiri['emirDurumu']; bitis: string | null; siparisSatiriId: number | null;
   // 4322 D3: proje maliyeti telafi emrini ayrı gösterir ve gelire saymaz.
   emirTuru: EmirTuru;
 }

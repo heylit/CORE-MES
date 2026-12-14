@@ -11,7 +11,7 @@ export interface AkisEmirSatiri {
 }
 export interface AkisIsEmriSatiri {
   id: number; opNo: number; sira: number; istasyonId: number | null; fasonFirmaId: number | null; terminGun: number | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam'; baslama: string | null; bitis: string | null; birimSureDk: string | null; ayarSuresiDk: string | null;
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; baslama: string | null; bitis: string | null; birimSureDk: string | null; ayarSuresiDk: string | null;
   // Akış, adım önündeki beklemeyi bağımlılığa göre ölçer: akışlıda girdi devir adedi kadar sağlam çıkınca hazırdır.
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; devirAdedi: number | null;
 }
@@ -196,7 +196,7 @@ export function fasonGecmisiGetir(db: Db, secim: { firmaId: number | null; malze
 export interface ProjeIsEmriSatiri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null;
   makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; adet: number; saglam: number | null;
-  birimSureDk: string | null; ayarSureDk: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam'; emirDurumu: EmirDurumu; bitis: string | null;
+  birimSureDk: string | null; ayarSureDk: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; emirDurumu: EmirDurumu; bitis: string | null;
   siparisSatiriId: number | null; emirTuru: EmirTuru;
 }
 export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeIsEmriSatiri[]> {
@@ -313,7 +313,7 @@ export interface AdimDurumSatiri {
   istasyonId: number | null;
   makineId: number | null;
   fasonFirmaId: number | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz';
   devirAdedi: number | null;
   saglamAdet: number | null;

@@ -56,7 +56,7 @@ export async function arsivOnizleme(db: Db, id: number): Promise<ArsivOnizlemeCe
   };
 }
 
-// Tek transaction (uç): açık kullanım ve katılım "duraklat" ile kapanır (duruş sayılmaz, terminalden düşer), sayım ve tüketim kalır;
+// Tek transaction (uç): açık kullanım ve katılım "duraklat" ile kapanır (duruş sayılmaz, terminalden düşer), süren iş emri "iptal" olur, sayım ve tüketim kalır;
 // emir iptal olur ve iptal olayı yayılır (stok rezerveyi kaldırır, açık depo isteklerini iptal eder); kapanış açılır.
 export async function arsiveAl(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<void> {
   // 4282: partinin arşivi üst kaydı kapatabilir; kilit sırası öteki kapanış yollarıyla aynı (önce üst kayıt).
@@ -71,6 +71,7 @@ export async function arsiveAl(db: Db, kullanici: Kullanici, id: number, surum: 
   }
   await s.emrinKullanimlariniKapat(db, id, kullanici.id, an);
   await s.emrinKatilimlariniKapat(db, id, an);
+  await s.emrinSurenIsEmirleriniIptalEt(db, id, an);
   if ((await s.ustIptalYaz(db, id, e.surum)) === null) throw eskiSurum();
   await emirIptalBildir(db, { uretimEmriId: id, kisiId: kullanici.id });
   // Hatalı kolu yalnız kalite kararını bekler (adımı başlamamış): kökten sonra kilitlenir (küçük kimlik önce), kendi kapanışı açılmaz.

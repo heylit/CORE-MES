@@ -11,6 +11,7 @@ const DURUM: Record<Is['durum'], { metin: string; ton: RozetTonu }> = {
   bekliyor: { metin: 'Bekliyor', ton: 'pasif' },
   calisiyor: { metin: 'Çalışıyor', ton: 'uyari' },
   tamam: { metin: 'Bitti', ton: 'tamam' },
+  iptal: { metin: 'İptal', ton: 'pasif' },
 };
 
 // Net çalışma dakikası; artı geç.

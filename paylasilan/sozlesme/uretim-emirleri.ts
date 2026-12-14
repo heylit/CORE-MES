@@ -496,7 +496,7 @@ export type AdimCevabi = z.output<typeof adimCevabi>;
 /* ---------------- iş emirli üretim emri (K1, K3; kart #262) ---------------- */
 
 export const ONCELIKLER = [1, 2, 3, 4] as const;
-export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam'] as const;
+export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam', 'iptal'] as const;
 // Kaynak bir makine, bir kişi ya da fason firmadır (firma kimliği finansındır); plan ve ekran yalnız makine ya da kişi atar.
 export const IS_EMRI_KAYNAK_TURLERI = ['makine', 'kisi', 'fason'] as const;
 export const ATANABILIR_KAYNAK_TURLERI = ['makine', 'kisi'] as const;
@@ -1553,7 +1553,7 @@ export type ArsiveAlCevabi = z.output<typeof arsiveAlCevabi>;
 // (2893-2 b: elle onay durduran maddede de başlatmayı açar; gerekçe zorunludur). Yazma `uretim-emirleri.adim-durumu-yaz` (2893-1 a).
 // Sıra öncelik sırasıdır: bir adımda birden çok neden varsa görünen statü listede önce gelenidir (bitti en sonda değil, ilk denetlenir).
 export const ADIM_STATULERI = [
-  'bitti', 'uretimde', 'duraklatildi', 'durdu', 'fasonda', 'beklemede', 'program', 'cizim', 'yayin', 'makine', 'talep', 'siparis', 'malzeme',
+  'bitti', 'iptal', 'uretimde', 'duraklatildi', 'durdu', 'fasonda', 'beklemede', 'program', 'cizim', 'yayin', 'makine', 'talep', 'siparis', 'malzeme',
   'firma', 'bekleme', 'baslayabilir', 'onceki', 'diger',
 ] as const;
 export const adimStatusu = z.enum(ADIM_STATULERI);

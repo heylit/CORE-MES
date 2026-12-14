@@ -134,10 +134,10 @@ async function sistemHesabi(db: Db, emirId: number, durum: string): Promise<Sist
     return b === null || b.an <= simdi ? null : b.an;
   };
   const sistem = new Map(isEmirleri.map((i) => [i.id, adimSistemStatusu({
-    durum: i.durum, calisma: calisma.get(i.id) ?? null, fasonda: i.fasonFirmaId !== null && i.durum !== 'tamam' && (fason.get(i.id) ?? 0) > 0,
+    durum: i.durum, calisma: calisma.get(i.id) ?? null, fasonda: i.fasonFirmaId !== null && i.durum !== 'tamam' && i.durum !== 'iptal' && (fason.get(i.id) ?? 0) > 0,
     hal: new Map<HazirlikMaddesi, HazirlikHali>([...(haller.get(i.id) ?? [])].map(([m, h]) => [m, h.hal])),
     oncekiBekleniyor: oncekiBekleniyor({ sira: i.sira, bagimlilik: i.bagimlilik, oncul: i.onculler?.map((o) => o.id) ?? null }, isEmirleri),
-    tedarik: i.durum === 'tamam' ? [] : tedarik.get(i.id) ?? [],
+    tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
     bekletme, beklemeBitisi: suren(i),
   })]));
   return { isEmirleri, calisma, haller, tedarik, bekletme, sistem };

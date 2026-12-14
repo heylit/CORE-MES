@@ -246,6 +246,17 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
     expect(within(s).queryByText(/hazır$/)).toBeNull();
   });
 
+  it('4479 D3: iptal edilen adım "İptal" der ve İptal öbeğinde sayılır; eksik çipi yok, Bekliyor sayılmaz', async () => {
+    const iptalli = { ...SADE, adimlar: SADE.adimlar.map((x) => (x.opNo === 20 ? { ...x, durum: 'iptal' as const, sistemStatusu: 'iptal' as const } : x)) };
+    sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, iptalli) });
+    ac(ekran, '/adim-durumu?emir=5');
+    const s = await satir(20);
+    expect(within(s).getByText('İptal')).toBeTruthy();
+    expect(within(s).getByText('Adım iptal edildi')).toBeTruthy();
+    expect(within(s).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
+    expect(s.getAttribute('data-obek')).toBe('iptal');
+  });
+
   it('hepsi hazır adımda yalnız sayı; gereken maddesi olmayan adımda "Bu adımda madde yok"', async () => {
     sunucuKur({ ...OKU }, sadeYollar);
     ac(ekran, '/adim-durumu?emir=5');

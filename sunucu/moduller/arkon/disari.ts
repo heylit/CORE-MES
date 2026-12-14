@@ -14,6 +14,8 @@ export { adimIlkParcaIstegi } from './servis.ts';
 // 4248 G4: Üretim akışının terminal satırları (CORE'a yazılamayan kayıtlar); kapsam ve gizli türler TMI yansımaları listesiyle aynı.
 // Yetkiyi (arkon.yansima-oku) çağıranın ucu denetler.
 export { uretimAkisiYansimalari, type UretimAkisiYansimasi } from './servis.ts';
+// 4479 D3: arşive alınan emrin terminal sonuç belgeleri kapanır (emir iptal olayı).
+export { emirIptalSonuclariniKapat } from './servis.ts';
 
 // Arkon terminal olayı: `istasyonKodu` Arkon'un `machine` alanıdır ve TMI istasyon kodudur (makine kodu değil); kod çözülemediyse
 // `istasyonId` boştur. Yetki ve veri kapsamı çağıran ucun işidir: bu okuma kişiye göre süzmez.

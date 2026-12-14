@@ -1601,6 +1601,20 @@ export function gunlukSatirlari(depo: ArkonDeposu, kimlik: string, onceki: unkno
   }
 }
 
+// 4479 D3: arşive alınan emrin terminal sonuç belgesi kapanır. Süren hâller (hazırlık, çalışıyor, duraklı, durdu) "stopped" olur ve
+// iptal işareti alır; işaretli belge ikinci kez kapanmaz (tek kapanış kaydı). Bekleyen ve biten belge değişmez.
+export const IPTAL_KAPANIS_NEDENI = 'Emir iptal edildi';
+const SUREN_SONUC = new Set(['setup', 'running', 'paused', 'stopped']);
+export function iptalKapanisi(govde: unknown): Record<string, unknown> | null {
+  if (!kayitMi(govde) || govde['iptal'] === true) return null;
+  const durum = govde['state'];
+  return typeof durum === 'string' && SUREN_SONUC.has(durum) ? { ...govde, state: 'stopped', iptal: true } : null;
+}
+// Kapanmış sonuç belgesine sonradan gelen yazım (çevrimdışı tabletin eski "running" hâli) kapanışı açamaz; öteki alanlar yazılır.
+export function iptalKapanisiniKoru(yeni: unknown, onceki: unknown): unknown {
+  return alanOku(onceki, 'iptal') === true && kayitMi(yeni) ? { ...yeni, state: 'stopped', iptal: true } : yeni;
+}
+
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
 // ve sorgusuz uygular; Arkon arayüzü bu türleri göndermez.
 export const sunucuIletisiMi = (ileti: Readonly<Record<string, unknown>>): boolean => {
