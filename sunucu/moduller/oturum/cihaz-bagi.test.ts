@@ -88,6 +88,8 @@ describe('cihaz bağı protokol yardımcıları (2226-6 a)', () => {
       'Cihaz bağı yenilemesi reddedildi: baslik-yok.',
     ]);
     assert.deepEqual(sinir.kaydet('bicim', t + RET_GUNLUGU_PENCERE_MS + 1), ['Cihaz bağı yenilemesi reddedildi: bicim.']);
+    // Özetten sonraki pencere sınırın altında kaldı: üçüncü pencerede eski bastırılanlar yeniden özetlenmez.
+    assert.deepEqual(sinir.kaydet('bicim', t + 2 * RET_GUNLUGU_PENCERE_MS + 1), ['Cihaz bağı yenilemesi reddedildi: bicim.']);
   });
 
   it('yenilemedeki oturum kimliği tırnaklı da tırnaksız da kabul edilir; yalnız ürettiğimiz biçim geçer (4480 D1)', () => {
