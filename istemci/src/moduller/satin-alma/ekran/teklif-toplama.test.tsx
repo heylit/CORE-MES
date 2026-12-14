@@ -146,6 +146,24 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     expect(satiri('Seçim')[0]!.textContent).toBe('Seçili');
   });
 
+  it('4467 D4a: notla Onayla kayda onay notuyla ve "Onaylandı: <not>" hareketiyle yazılır', () => {
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [] } as unknown as PurchaseRequest['award'] }));
+    S.me = { id: 'u7', email: 'orn@orn.example', name: 'ORN Onaylayan' };
+    setOnaylayabilir(true);
+    try {
+      ciz();
+      const b = screen.getByRole('region', { name: 'Onay' });
+      fireEvent.change(within(b).getByRole('textbox', { name: /Not/ }), { target: { value: 'ORN termin uygun' } });
+      fireEvent.click(within(b).getByRole('button', { name: 'Onayla' }));
+      const yazilan = yaz.mock.calls.at(-1)![2] as PurchaseRequest;
+      expect(yazilan.award!.approvals!.at(-1)).toMatchObject({ decision: 'approved', note: 'ORN termin uygun', name: 'ORN Onaylayan' });
+      expect(yazilan.log.at(-1)!.t).toBe('Onaylandı: ORN termin uygun');
+    } finally { setOnaylayabilir(false); S.me = null; }
+  });
+
   it('4467 D4a: ayrıntılı karşılaştırma ve kalem bölme katlı ve kapalı gelir; fiyat görmeyene yok', () => {
     kur(talep({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 12 })] }));
     const { container, unmount } = ciz();
