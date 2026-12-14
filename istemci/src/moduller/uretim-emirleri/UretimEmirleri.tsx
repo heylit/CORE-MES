@@ -60,7 +60,6 @@ const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => str
 const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
   acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
   planBaslangic: (e) => e.planBaslangic ?? null, planBitis: (e) => e.planBitis ?? null, termin: (e) => e.termin ?? null, kapanis: (e) => e.kapanis ?? null,
-  rota: (e) => (e.rota === null ? 'Rotasız' : rotaMetni(e.rota)), parcaRev: (e) => e.parcaRevizyonu ?? null,
   saglam: saglamSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket,
 };
 const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean): Sutun<IzlemeEmri>[] => [

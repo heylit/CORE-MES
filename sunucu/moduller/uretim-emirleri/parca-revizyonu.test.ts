@@ -169,14 +169,19 @@ describe('3755: üretim emrinde parça revizyonu (gerçek PostgreSQL)', () => {
     assert.equal(await rotasi(), null, 'rotasız emir');
     const rotaId = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO rota_tanimi (malzeme_id, ad, standart, acan_kisi_id) VALUES ($1, 'Deneme FAI', false, $2) RETURNING id", [urunNo, kisiId]))!.id;
-    const revizyon = async (harf: string, durum: 'onayli' | 'yururlukte', zaman: string) => (await o().sahip.tek<{ id: number }>(
+    const revizyon = async (harf: string, durum: 'onayli' | 'yururlukte', zaman: string, rota = rotaId) => (await o().sahip.tek<{ id: number }>(
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, rota_id, onaylayan_kisi_id, onaylama, dort_gozsuz_onay, yururluge_alan_kisi_id, yururluge_alma)
-       VALUES ($1, 'mamul', $2, $3, $4, $5, $4, $6::timestamptz, true, $4, $6::timestamptz) RETURNING id`, [urunNo, harf, durum, kisiId, rotaId, zaman]))!.id;
+       VALUES ($1, 'mamul', $2, $3, $4, $5, $4, $6::timestamptz, true, $4, $6::timestamptz) RETURNING id`, [urunNo, harf, durum, kisiId, rota, zaman]))!.id;
     const a = await revizyon('A', 'onayli', '2026-11-20T09:30:00Z');
     await o().sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2 WHERE id = $1', [id, a]);
     const once = await rotasi();
     assert.deepEqual({ ...once, yururlugeAlma: once?.yururlugeAlma == null ? null : Date.parse(once.yururlugeAlma) },
       { ad: 'Deneme FAI', standart: false, harf: 'A', yururlugeAlma: Date.parse('2026-11-20T09:30:00Z'), yururlukteHarf: null }, 'rotanın yürürlükte revizyonu yok');
+    // Aynı malzemenin başka rotası (Standart) yürürlükte olsa da emrin "yürürlükteki"si kendi rotasınındır.
+    const standart = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_tanimi (malzeme_id, ad, standart, acan_kisi_id) VALUES ($1, 'Deneme Standart', true, $2) RETURNING id", [urunNo, kisiId]))!.id;
+    await revizyon('C', 'yururlukte', '2026-11-25T07:00:00Z', standart);
+    assert.equal((await rotasi())?.yururlukteHarf, null, 'başka rotanın yürürlükteki revizyonu sayılmaz');
     await revizyon('B', 'yururlukte', '2026-12-01T07:00:00Z');
     assert.equal((await rotasi())?.yururlukteHarf, 'B', 'aynı rotada daha yeni revizyon yürürlükte; emir A da kalır');
     assert.equal((await rotasi())?.harf, 'A');
