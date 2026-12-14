@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
@@ -33,27 +33,9 @@ const DEGER: Record<string, (s: TeklifSatiri) => string | number> = {
 const varsayilanSira = (a: TeklifSatiri, b: TeklifSatiri) =>
   (b.gecenGun ?? -1) - (a.gecenGun ?? -1) || (a.sonGun ?? '9999').localeCompare(b.sonGun ?? '9999') || b.talepNo.localeCompare(a.talepNo);
 
+// 4465: açılan talebin firma satırları ana tablonun sütunlarında (Siparişler'in kalem satırları gibi); `firma` varken hücre firmanın değerini yazar.
+type Satir = TeklifSatiri & { firma?: FirmaSatiri };
 const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'], sorulmadi: ['Sorulmadı', 'uyari'] };
-// 4451 (kullanıcı 13.12 madde 8): Teklif Talep Formu (PDF) talep satırında değil, firmanın satırında; form o firmayla açılır.
-function FirmaCevaplari({ s, kilit, pdfAc }: { s: TeklifSatiri; kilit: boolean; pdfAc: ((firmaId: string) => void) | null }) {
-  const r = S.requests[s.talepId];
-  const formlu = new Set(r && pdfAc ? formFirmalari(r) : []);
-  const sutunlar: Sutun<FirmaSatiri>[] = [
-    { anahtar: 'firma', baslik: 'Firma', kes: true, hucre: (f) => <b>{f.ad}</b> },
-    { anahtar: 'soruldu', baslik: 'Soruldu', hucre: (f) => (f.soruldu ? fmtDate(f.soruldu) : f.cevap === 'sorulmadi' ? '–' : 'Elle girildi') },
-    { anahtar: 'son', baslik: 'Son gün', hucre: (f) => (f.sonGun ? fmtDate(f.sonGun) : '–') },
-    { anahtar: 'cevap', baslik: 'Cevap', kartRozet: true, hucre: (f) => <span className="sa-ekran-govde"><Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>{f.teklifTarihi && <small>{fmtDate(f.teklifTarihi)}</small>}</span> },
-    ...(kilit ? [] : [{ anahtar: 'kalem', baslik: 'Fiyat verdiği kalem', hizala: 'sag' as const, hucre: (f: FirmaSatiri) => oran(f.fiyatKalem, s.kalem) || '–' }]),
-    ...(pdfAc && formlu.size ? [{
-      anahtar: 'pdf', baslik: 'PDF', kirilmaz: true, kartta: true,
-      hucre: (f: FirmaSatiri) => (formlu.has(f.firmaId) ? (
-        <Dugme simge="file" aria-label={`${f.ad} teklif talep formu PDF`} title="Teklif talep formu (PDF)" onClick={(e) => { e.stopPropagation(); pdfAc(f.firmaId); }} />
-      ) : ''),
-    }] : []),
-  ];
-  return <Tablo kip="kayit" etiket={`${s.talepNo} firma cevapları`} sutunlar={sutunlar} satirlar={s.firmalar} satirAnahtari={(f) => f.firmaId} bosMesaj="Firma yok." />;
-}
-
 export function Teklifler() {
   const [durum, durumYaz] = useState<Durum>(DURUMLAR.some(([k]) => k === tekliflerSecimi.durum) ? tekliflerSecimi.durum as Durum : 'acik');
   const [ara, araYaz] = useState(tekliflerSecimi.ara);
@@ -79,7 +61,7 @@ export function Teklifler() {
     });
 
   const tumSutunlar: Sutun<TeklifSatiri>[] = [
-    // 1280 ilk ekranda Durum, kalem, fiyat, cevap ve Son gün görünür; Seçilen, Siparişte ve tedarikçiler sonda (kayarak).
+    // 1280 ilk ekranda Durum, kalem, fiyat, cevap ve Son gün görünür; Seçilen / siparişte sonda. Tedarikçiler sütunu yok (4465 b): firmalar açılan satırlarda.
     {
       anahtar: 'rfq', baslik: 'RFQ no', mono: true, sirala: true, sabit: 'sol', csv: (s) => s.rfqNo ?? '',
       hucre: (s) => <span className="sa-ekran-govde sa-sp-kod"><span>{s.rfqNo ?? '–'}</span>{s.tarih && <small>{fmtDate(s.tarih)}</small>}</span>,
@@ -89,7 +71,7 @@ export function Teklifler() {
       anahtar: 'talep', baslik: 'Talep', sirala: true, kartta: true, csv: (s) => `${s.talepNo} ${s.talepAdi}`,
       hucre: (s) => <span className="sa-ekran-govde"><span className="sa-sp-nowrap">{s.talepNo}</span><small>{s.talepAdi}</small></span>,
     },
-    // 4451 madde 8: kalem sayısı, fiyat alınan (fiyat girilen) kalem, seçilen, siparişte olan ve tedarikçi adları ayrı sütunlar.
+    // 4451 madde 8: kalem sayısı ve fiyat alınan (fiyat girilen) kalem ayrı sütunlar.
     { anahtar: 'kalem', baslik: 'Kalem', hizala: 'sag', kirilmaz: true, csv: (s) => s.kalem, hucre: (s) => String(s.kalem) },
     ...(kilit ? [] : [{
       anahtar: 'fiyat', baslik: 'Fiyat alınan', kirilmaz: true, kartta: true, csv: (s: TeklifSatiri) => oran(s.fiyatAlinan, s.kalem),
@@ -100,11 +82,31 @@ export function Teklifler() {
       anahtar: 'son', baslik: 'Son gün', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.sonGun ?? '',
       hucre: (s) => (s.sonGun === null ? '–' : <span className="sa-ekran-govde"><span>{fmtDate(s.sonGun)}</span>{s.gecenGun !== null && <Rozet ton="uyari">{`${String(s.gecenGun)} gün geçti`}</Rozet>}</span>),
     },
-    { anahtar: 'secilen', baslik: 'Seçilen', kirilmaz: true, csv: (s) => oran(s.secilen, s.kalem), hucre: (s) => (s.secilen === null ? '' : s.secilen ? oran(s.secilen, s.kalem) : '–') },
-    { anahtar: 'sipariste', baslik: 'Siparişte', kirilmaz: true, csv: (s) => oran(s.sipariste, s.kalem), hucre: (s) => (s.sipariste ? oran(s.sipariste, s.kalem) : '–') },
-    { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', kes: true, csv: (s) => s.firmalar.map((f) => f.ad).join(', '), hucre: (s) => s.firmalar.map((f) => f.ad).join(', ') || '–' },
+    {
+      anahtar: 'secilen', baslik: 'Seçilen / siparişte', kirilmaz: true, csv: (s) => `seçilen ${oran(s.secilen, s.kalem) || '–'}, siparişte ${oran(s.sipariste, s.kalem) || '–'}`,
+      hucre: (s) => <span className="sa-ekran-govde"><span>{s.secilen ? oran(s.secilen, s.kalem) : '–'}</span><small>{`siparişte ${s.sipariste ? oran(s.sipariste, s.kalem) : '–'}`}</small></span>,
+    },
   ];
-  const sutunlar = tumSutunlar;
+  const pdfAc = S.istekFormu ? (talepId: string, firmaId: string) => { belgeYaz({ talepId, firmaId }); } : null;
+  const firmaHucresi: Record<string, (f: FirmaSatiri, s: TeklifSatiri) => ReactNode> = {
+    rfq: (f, s) => {
+      const r = S.requests[s.talepId];
+      const formlu = pdfAc && r && formFirmalari(r).includes(f.firmaId);
+      return (
+        <span className="sa-tl-firma">
+          <b className="sa-tl-firma-ad" title={f.ad}>{f.ad}</b>
+          {formlu && <Dugme simge="file" aria-label={`${f.ad} teklif talep formu PDF`} title="Teklif talep formu (PDF)" onClick={(e) => { e.stopPropagation(); pdfAc(s.talepId, f.firmaId); }} />}
+        </span>
+      );
+    },
+    durum: (f) => <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>,
+    talep: (f) => <small className="sa-tl-soluk">{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : f.cevap === 'sorulmadi' ? 'sorulmadı' : 'elle girildi'}</small>,
+    fiyat: (f, s) => (f.fiyatKalem === null ? null : `${oran(f.fiyatKalem, s.kalem)} kalem`),
+    cevap: (f) => (f.teklifTarihi ? <small className="sa-tl-soluk">{`teklif ${fmtDate(f.teklifTarihi)}`}</small> : null),
+    son: (f) => (f.sonGun ? fmtDate(f.sonGun) : null),
+  };
+  const sutunlar: Sutun<Satir>[] = tumSutunlar.map((x) => ({ ...x, hucre: (r: Satir) => (r.firma ? (firmaHucresi[x.anahtar]?.(r.firma, r) ?? null) : x.hucre(r)) }));
+  const altSatirlar = (s: Satir): Satir[] | null => (s.firma ? null : s.firmalar.map((f): Satir => ({ ...s, firma: f })));
   const izgara = useSaIzgara('satin-alma-teklifler', sutunlar, {
     simdiki: () => ({ durum, ara, siralama }),
     uygula: (d) => {
@@ -121,9 +123,10 @@ export function Teklifler() {
         {...(yazar ? { birincil: { etiket: 'Yeni RFQ', simge: 'plus', yap: () => { yeniRfqYaz(true); } } } : {})} />
       {yazar && <YeniRfqPenceresi acik={yeniRfq} kapat={() => { yeniRfqYaz(false); }} />}
       {kilit && <KilitliSutunNotu ne="Fiyatı alınan kalem sayıları" yetki={YETKI_ADI.satinAlmaFiyati} />}
-      <Tablo kip="kayit" serit={(s) => DURUM_TONU[s.durum] ?? 'bilgi'} izgara={izgara.izgara} etiket="Teklifler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.talepId}
+      <Tablo kip="kayit" serit={(s) => DURUM_TONU[s.durum] ?? 'bilgi'} izgara={izgara.izgara} etiket="Teklifler" sutunlar={sutunlar} satirlar={gorunen as Satir[]}
+        satirAnahtari={(s: Satir) => (s.firma ? `f${s.firma.firmaId}` : s.talepId)} satirTuru={(s: Satir) => (s.firma ? 'firma' : undefined)}
+        altSatirlar={altSatirlar}
         satirSec={(s) => { go('request', s.talepId, s.durum === 'eval' || s.durum === 'approval' ? 'compare' : 'quotes'); }}
-        ayrinti={(s) => <FirmaCevaplari s={s} kilit={kilit} pdfAc={S.istekFormu ? (firmaId) => { belgeYaz({ talepId: s.talepId, firmaId }); } : null} />}
         siralama={siralama} siralamaDegistir={siralamaYaz}
         bosMesaj={hepsi.length === 0 ? 'Henüz teklif istenmiş talep yok.' : 'Bu süzgece uyan talep yok.'}
         arac={{

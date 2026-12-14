@@ -81,13 +81,19 @@ describe('Logo irsaliye durumu ve şoför kimlik alanı (3694)', () => {
     ac();
     const hataDuragi = await teslimDuragi();
     expect(await within(hataDuragi).findByText('Gönderilemedi')).toBeTruthy();
-    expect(within(hataDuragi).getByRole('alert').textContent).toContain('ORN cari kodu bulunamadı.');
+    // 4468: hata nedeni durağı uzatmaz, rozete basınca açılır.
+    expect(hataDuragi.textContent).not.toContain('ORN cari kodu bulunamadı.');
+    fireEvent.click(within(hataDuragi).getByRole('button', { name: /Gönderilemedi\. .*ayrıntı/ }));
+    expect((await screen.findByRole('dialog', { name: 'Logo irsaliyesi' })).textContent).toContain('ORN cari kodu bulunamadı.');
     cleanup(); vi.unstubAllGlobals();
     kur({ logo: { acik: true, satirlar: [satir('belirsiz')] } });
     ac();
     const belirsiz = await teslimDuragi();
     expect(await within(belirsiz).findByText('Sonucu belirsiz')).toBeTruthy();
     expect(belirsiz.textContent).toContain("Önce Logo'da kontrol edin, yeniden göndermeyin.");
+    // 4468: uyarı satırda; rozet ayrıntı düğmesi değildir (uyarı iki yerde yazılmaz).
+    expect(within(belirsiz).queryByRole('button', { name: /Sonucu belirsiz/ })).toBeNull();
+    expect(within(belirsiz).getByText('Sonucu belirsiz').closest('[aria-expanded]')).toBeNull();
     expect(within(belirsiz).queryByRole('button', { name: /gönder/i })).toBeNull();
   });
 

@@ -53,7 +53,7 @@ describe("4419 Logo'dan alınan siparişin Sipariş adımı", () => {
 describe("4419 Logo rozeti", () => {
   it("Logo'dan alınan sipariş gönderildi yerine kaynağını ve Logo kaydını gösterir", async () => {
     const { logoRozeti } = await import('./views.ts');
-    expect(kok(logoRozeti(talep(true, 'siparis').award!.logo)).textContent!.trim()).toBe("Logo'dan alındı (6001)");
+    expect(kok(logoRozeti(talep(true, 'siparis').award!.logo)).querySelector('.flag')!.textContent).toBe("Logo'dan alındı (6001)");
     expect(kok(logoRozeti(talep(false, undefined).award!.logo)).textContent!.trim()).toBe('Logo: gönderildi (6001)');
   });
 });

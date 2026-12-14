@@ -74,6 +74,8 @@ export {
 export { AramaliSecim, type AramaliSecenek } from './AramaliSecim.tsx';
 export { acilirYonu, useAcilirKonum, type AcilirYonu } from './acilir-konum.ts';
 export { LOGO_DURUM_ADI, LOGO_DURUM_TONU, LogoRozeti, LogoRozetHucresi, useLogoRozetleri, type LogoRozetBilgisi } from './LogoRozeti.tsx';
+export { AyrintiliRozet, type AyrintiliRozetOzellikleri } from './AyrintiliRozet.tsx';
+export { kisaNeden, tekCumleMi } from './kisa-neden.ts';
 export { KilitliDeger, KilitliSutunNotu, YETKI_ADI } from './KilitliDeger.tsx';
 export { LogoBelgeAramasi } from './LogoBelgeAramasi.tsx';
 export { LogoBagi } from './LogoBagi.tsx';
