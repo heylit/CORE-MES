@@ -1249,21 +1249,19 @@ test('Üretim akışı: aşılan engel "Engel aşıldı" sonucuyla, kural ve ger
   await sayfaTasmaz(page);
 });
 
-// 4275 (kart madde 6): Arkon Ayarlar › Üretim › Elle üretim girişi: engel başına Durdur / Uyarıyla geç (malzeme yok dahil, D2c), her
-// zaman durduranlar notta. Yazma yapılmaz.
-test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına iki seçenek, malzeme yok dahil; sayfa taşmaz', async ({ page, ac }) => {
+// 4275, 4471: elle üretim girişi engelleri Üretim kuralları tablosunun "Elle girişte" sütunundadır: engel başına Durdur / Uyarıyla geç
+// (malzeme yok dahil, D2c), her zaman durduranlar notta. Yazma yapılmaz.
+test('Üretim akışı 4275: Üretim kuralları tablosunda elle giriş hücreleri iki seçenek, malzeme yok dahil; sayfa taşmaz', async ({ page, ac }) => {
   await ac('/arkon/ayarlar');
   await page.evaluate(() => { window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim')); });
   await page.reload();
-  const k = page.locator('.tc-ay6-kart', { has: page.getByRole('heading', { name: 'Elle üretim girişi' }) });
-  await expect(k.getByRole('group')).toHaveCount(11, { timeout: 20_000 });
-  const ilk = k.getByRole('group', { name: 'İlk parça kararı bekleniyor' });
-  await expect(ilk.getByRole('button')).toHaveText(['Durdur', 'Uyarıyla geç']);
+  const k = page.locator('.tc-ay6-kart', { has: page.getByRole('heading', { name: 'Üretim kuralları' }) });
+  await expect(k.getByRole('combobox', { name: /: Elle girişte$/ })).toHaveCount(11, { timeout: 20_000 });
+  const ilk = k.getByRole('combobox', { name: 'İlk parça kararı beklerken bitirme: Elle girişte' });
+  await expect(ilk.locator('option')).toHaveText(['Uyarıyla geç', 'Durdur']);
   // Kurulumda bütün ayarlı engeller Uyarıyla geç'tir (kullanıcı 08.12: "varsayılan durdur olmasın serbest olsun").
-  await expect(ilk.getByRole('button', { name: 'Uyarıyla geç' })).toHaveAttribute('aria-pressed', 'true');
-  const malzeme = k.getByRole('group', { name: 'Malzeme istasyonda yok' });
-  await expect(malzeme.getByRole('button', { name: 'Uyarıyla geç' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(k.getByText('11 engel uyarıyla geçer')).toBeVisible();
+  await expect(ilk).toHaveValue('uyar');
+  await expect(k.getByRole('combobox', { name: 'Malzeme istasyonda yok: Elle girişte' })).toHaveValue('uyar');
   await expect(k.getByText(/makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });
