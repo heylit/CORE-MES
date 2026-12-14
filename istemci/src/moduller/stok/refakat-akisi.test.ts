@@ -170,6 +170,16 @@ describe('4494 D4 ölçülmeyen hazırlık', () => {
   it('kısa ayar tek ondalıkla: 0,2 dk', () => {
     const kisa = structuredClone(ORNEK_AKIS);
     kisa.adimlar[0]!.hazirlikDk = 0.2;
-    expect(asamalar(kisa, B2).find((s) => s.kod === 'OP10')!.alt).toBe('ayar 0,2 dk · üretim 5 sa 03 dk · duruş 15 dk');
+    for (const o of kisa.sureOzetleri) o.kart.hazirlikDk = o.isEmriId === 7 ? 0.2 : o.kart.hazirlikDk;
+    const l = asamalar(kisa, B2);
+    expect(l.find((s) => s.kod === 'OP10')!.alt).toBe('ayar 0,2 dk · üretim 5 sa 03 dk · duruş 15 dk');
+    expect(adimSatirlari(l, kisa).find((r) => r.adim === 'OP10 Torna 2')!.ayar).toBe('30 / 0,2 dk');
+  });
+  it('başlamamış adım tire kalır; "ölçülmedi" yalnız başlamış adımda', () => {
+    const l = asamalar(olcusuz, B2);
+    const op20 = olcusuz.adimlar[1]!;
+    expect(l.find((s) => s.kod === 'OP20')!.alt).toBe('plan: ayar 25 dk, cycle 3,6 dk');
+    const sat = sureOzetiSatirlari(olcusuz, op20).find((x) => x.ad === 'Hazırlık (ayar)')!;
+    expect([sat.kart, sat.emir]).toEqual(['—', '—']);
   });
 });

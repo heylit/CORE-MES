@@ -64,6 +64,11 @@ describe('4494 D4 ölçülmeyen hazırlık', () => {
     const a = tek([{ isEmriId: 1, zaman: an(49), olay: 'ayar' }, { isEmriId: 1, zaman: z(1), olay: 'baslat' }, { isEmriId: 1, zaman: z(10), olay: 'bitir' }]);
     assert.equal(a?.hazirlikDk, 0.2);
   });
+  test('fason adımda ayar olayı olsa da hazırlık null', () => {
+    const a = emirAkisi(girdi({ adimlar: [adim({ id: 1, opNo: 10, fason: true, istasyon: null, baslama: z(1), bitis: z(10) })],
+      olaylar: [{ isEmriId: 1, zaman: z(0), olay: 'ayar' }, { isEmriId: 1, zaman: z(1), olay: 'baslat' }, { isEmriId: 1, zaman: z(10), olay: 'bitir' }] })).adimlar[0];
+    assert.equal(a?.hazirlikDk, null);
+  });
   test('liste özetinde ölçülmeyen hazırlık 0 sayılmaz', () => {
     const s = emirAkisi(girdi({ adimlar: [adim({ id: 1, opNo: 10, baslama: z(1), bitis: z(10) })], olaylar: [{ isEmriId: 1, zaman: z(1), olay: 'baslat' }, { isEmriId: 1, zaman: z(10), olay: 'bitir' }] }));
     assert.equal(listeOzeti(s).dagilim.hazirlik, null);

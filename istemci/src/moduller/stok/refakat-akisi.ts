@@ -360,7 +360,7 @@ export function asamalar(d: KartAkisiCevabi, b: KartBaglami): Asama[] {
     const durus = (a.durusDk ?? 0) + (a.duraklamaDk ?? 0);
     const alt = a.fason
       ? `fasonda ${sureMetni(a.fasonDk)}`
-      : [`ayar ${bas === null ? sureMetni(a.hazirlikDk) : ayarMetni(a.hazirlikDk)}`, `üretim ${sureMetni(a.islemeDk)}`, `duruş ${sureMetni(a.durusDk === null && a.duraklamaDk === null ? null : durus)}`].join(' · ');
+      : [`ayar ${ayarMetni(a.hazirlikDk)}`, `üretim ${sureMetni(a.islemeDk)}`, `duruş ${sureMetni(a.durusDk === null && a.duraklamaDk === null ? null : durus)}`].join(' · ');
     sonuc.push({
       anahtar: `op-${String(a.isEmriId)}`, tur: 'op', durum, kod: opKodu(a.opNo), baslik: a.fason ? `${opKodu(a.opNo)} · Fason` : `${opKodu(a.opNo)} · ${a.istasyon ?? '—'}`,
       alt, bas, bit: acik ? simdi : bit, acik, sureDk: bas === null ? null : dakika((acik ? simdi : bit ?? simdi) - bas), planli: false,
