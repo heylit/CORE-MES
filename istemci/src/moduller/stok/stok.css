@@ -1007,3 +1007,9 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-etiket-ozet-iki { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-2); }
 .tc-stok-etiket-ozet-sonraki { padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); background: var(--ink); color: var(--panel-solid); font-weight: 700; }
 .tc-stok-etiket-ozet-sonraki small { color: inherit; }
+
+/* Depo işleri (4470): satırın işi eylem düğmesidir; orta ekranda da sağda yapışık kalır (ortak kural 1024 altında bırakır). */
+@media (min-width: 768px) {
+  .tc-stok-depo-isleri .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; }
+  .tc-stok-depo-isleri .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
+}

@@ -10,6 +10,8 @@ import { DEPOCU, MUDUR, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 import { ApiHatasi, ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { korumaliPost } from './ortak.tsx';
 import { gkkGiderMi } from './MalKabul.tsx';
+import { isler as isKutusuIsleri } from './IsKutusu.tsx';
+import { ISLER_BOS, islerCevabi, isSatiri } from './isler-ornek.ts';
 
 // Arama seçicide yazıp listeden seçer (konum seçici: liste etiketi "<etiket> için bulunanlar").
 async function konumSec(kap: HTMLElement, etiket: string, yaz: string, secenek: string) {
@@ -39,12 +41,13 @@ const AYRINTI = {
 } satisfies MalzemeAyrintiCevabi;
 
 describe('İş kutusu', () => {
-  it('bekleyen iş yoksa Her şey yolunda der; sayım süresi tanımsızsa sayı uydurmaz, söyler', async () => {
-    sunucuKur(OKUYUCU, { 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/panel': () => json(200, PANEL) });
+  it('4470: bekleyen iş yoksa tablo yerine boş durum; sayım süresi tanımsızsa sayı uydurmaz, söyler; okuyucuya mal kabul yok', async () => {
+    sunucuKur(OKUYUCU, { 'GET /stok/isler': () => json(200, ISLER_BOS), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/panel': () => json(200, PANEL) });
     ac('/stok');
-    expect(await screen.findByText('Her şey yolunda')).toBeTruthy();
-    expect(screen.getByText(/Sayım süresi tanımlı değil/)).toBeTruthy();
+    expect(await screen.findByText('Bekleyen depo işi yok.')).toBeTruthy();
+    expect(await screen.findByText(/Sayım süresi tanımlı değil/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Mal kabul/ })).toBeNull();
+    expect(screen.queryByText('Diğer bekleyenler')).toBeNull();
   });
   it('önizlemedeki gösterge kartlarını, kritik stoğu ve raf doluluğunu gösterir; stok değerini uydurmaz', async () => {
     sunucuKur(OKUYUCU, { 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/panel': () => json(200, PANEL), 'GET /stok/deger': () => json(200, DEGER) });
@@ -102,20 +105,20 @@ describe('İş kutusu', () => {
     expect(Array.from(serit.querySelectorAll('.tc-stok-kpi span'), (e) => e.textContent)).not.toContain('Sayım bekleyen konum');
     expect(screen.queryByText('Ürün ya da raf kodunu okut')).toBeNull();
   });
-  it('veri olan işleri satır olarak gösterir; mal kabul düğmesi yalnız giriş işlemiyle', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, eksiBakiye: 2, logoFarki: 1 } satisfies IsKutusuCevabi) });
+  it('4470: veri olan işler tablo satırıdır; mal kabul düğmesi yalnız giriş işlemiyle', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([isSatiri({ anahtar: 'pano:eksi', tur: 'uyari', ozet: '2 bakiye satırı eksiye düştü', ton: 'hata' })])),
+      'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, eksiBakiye: 2 } satisfies IsKutusuCevabi) });
     ac('/stok');
     expect(await screen.findByText('2 bakiye satırı eksiye düştü')).toBeTruthy();
-    expect(screen.getByText(/Logo irsaliyesiyle fark var/)).toBeTruthy();
+    // Tablodaki iş gömülü iş kutusunda yinelenmez.
+    expect(screen.getAllByText('2 bakiye satırı eksiye düştü')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Mal kabul' })).toBeTruthy();
     // Okutma üst çubuktadır; sayfada bir kez daha yer almaz (3089: alt kısayol çubuğu kalktı).
     expect(screen.queryAllByRole('button', { name: 'Okut' })).toHaveLength(0);
   });
-  it('Akış A provası D1: teslim bekleyen malzeme isteği iş satırıdır ve Hazırlık\'a götürür', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, teslimBekleyenIstek: 2 } satisfies IsKutusuCevabi) });
-    ac('/stok');
-    const satir = (await screen.findByText('2 malzeme isteği teslim bekliyor')).closest('li, div')!;
-    expect(satir).toBeTruthy();
+  it('Akış A provası D1: teslim bekleyen malzeme isteği iş satırıdır ve Hazırlık\'a götürür', () => {
+    const l = isKutusuIsleri({ ...BOS_KUTU, teslimBekleyenIstek: 2 });
+    expect(l.map((i) => [i.baslik, i.yol])).toEqual([['2 malzeme isteği teslim bekliyor', '/stok/hazirlik']]);
   });
   it('fason eksik gönderim satırı sayı varken görünür', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, fasonEksikGonderimi: 2 } satisfies IsKutusuCevabi) });
@@ -124,17 +127,16 @@ describe('İş kutusu', () => {
     expect(screen.getByText('İstasyonda yeterli parça yoktu; olan kadar gönderildi.')).toBeTruthy();
   });
   it('fason eksik gönderim sıfırken satır yok', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, ISLER_BOS), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
-    expect(await screen.findByText(/Her şey yolunda/)).toBeTruthy();
+    expect(await screen.findByText('Bekleyen depo işi yok.')).toBeTruthy();
+    await screen.findByRole('button', { name: 'Mal kabul' });
     expect(screen.queryByText(/fason gönderiminde parça eksik gitti/)).toBeNull();
+    expect(screen.queryByText('Diğer bekleyenler')).toBeNull();
   });
-  it('kritik satırı serbest stoğa göre konuşur', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, kritik: 4 } satisfies IsKutusuCevabi) });
-    ac('/stok');
-    expect(await screen.findByText('4 malzeme kritik seviyede')).toBeTruthy();
-    expect(screen.getByText('Serbest stok tanımlı kritik seviyeye indi.')).toBeTruthy();
-    expect(screen.queryByText(/Toplam stok/)).toBeNull();
+  it('kritik satırı serbest stoğa göre konuşur', () => {
+    const [k] = isKutusuIsleri({ ...BOS_KUTU, kritik: 4 });
+    expect([k?.baslik, k?.alt]).toEqual(['4 malzeme kritik seviyede', 'Serbest stok tanımlı kritik seviyeye indi.']);
   });
 });
 
