@@ -824,10 +824,15 @@ export const olcusuDegisirMi = (tur: string): boolean => tur !== 'deneme';
 // Değeri olmayan alan basılmaz (EM-4): rotasız teslimde adım no, iki lotlu emirde lot boş kalır.
 export interface TeslimEtiketiGirdisi {
   id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
-  kaynak: { ad: string; opNo: number | null }; hedef: { ad: string; opNo: number | null };
+  // depo: uç bir depo konumudur (istasyon değil); etikette "DEPO" diye yazılır (4475).
+  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
 }
-const adimYazisi = (u: { ad: string; opNo: number | null }): string | null => birlestir([u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
+const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean }): string | null =>
+  birlestir([u.depo === true ? 'DEPO' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
+// 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
+// adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
+export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');
 export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDegerleri {
   const adet = miktarYazisi(t.miktar);
   return {
@@ -835,6 +840,7 @@ export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDeger
       UE: t.uretimEmriId === null ? null : String(t.uretimEmriId), ADT: adet, OP: t.hedef.opNo === null ? null : String(t.hedef.opNo), LOT: t.lotNo,
     }, null, basim),
     tsNo: t.no,
+    turEtiketi: teslimTuru(t.kaynak),
     parca: birlestir([t.malzemeKod, t.malzemeAd]),
     adet: [adet, t.birim].filter(Boolean).join(' '),
     statu: t.statuAd ?? 'Serbest',

@@ -56,8 +56,8 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
   ],
   // Teslimde basılan malzeme etiketi (4404): değerler teslim kaydından; yapıldığı kaynak, sonraki seçilen hedef yer.
   teslim: [
-    { anahtar: 'qr', ad: 'Kod (TS)' }, { anahtar: 'tsNo', ad: 'Teslim no' }, { anahtar: 'parca', ad: 'Parça no ve adı' }, { anahtar: 'adet', ad: 'Adet' },
-    { anahtar: 'statu', ad: 'Statü (adım sonrası)' }, { anahtar: 'yapildigi', ad: 'Yapıldığı istasyon' }, { anahtar: 'sonraki', ad: 'Sonraki istasyon' },
+    { anahtar: 'qr', ad: 'Kod (TS)' }, { anahtar: 'turEtiketi', ad: 'Tür (DEPO, OP ÇIKIŞI)' }, { anahtar: 'tsNo', ad: 'Teslim no' }, { anahtar: 'parca', ad: 'Parça no ve adı' }, { anahtar: 'adet', ad: 'Adet' },
+    { anahtar: 'statu', ad: 'Statü (adım sonrası)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer ve adım' }, { anahtar: 'sonraki', ad: 'Sonraki adım' },
     { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'lot', ad: 'Lot' }, { anahtar: 'gonderen', ad: 'Gönderen ve zaman' },
   ],
   deneme: [{ anahtar: 'qr', ad: 'Kod (DataMatrix)' }, { anahtar: 'kimlik', ad: 'Kod (QR, yalnız kimlik)' }, { anahtar: 'yazici', ad: 'Dil ve çözünürlük' }],
@@ -201,16 +201,17 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
   dene('istasyon-100x50', 'Yer 100x50 · Teslim yeri', 'istasyon', 100, 50, {
     turAdi: 'TESLİM YERİ', simge: 'siyah:tezgah', bloklar: [govdeBasligi('TESLİM YERİ'), ana('kod', 7), satir('AD', 'ad', 4)],
   }),
-  // Teslim etiketi: alan istasyon uzaktan "SONRAKİ"yi ve adedi okur.
+  // 4475 ortak malzeme etiketi (kart a, düzen A): depo teslimi, adım çıkışı ve (D6) mal kabul ile GKK aynı yerleşimdir. Üst köşede tür,
+  // alan istasyon uzaktan "SONRAKİ"yi ve adedi okur. Kod teslimin kendisidir (TS); okutma değişmez.
   dene('teslim-100x50', 'Malzeme etiketi · teslim 100x50', 'teslim', 100, 50, {
-    turAdi: 'TESLİM', simge: 'siyah:refakat', bloklar: [
-      govdeBasligi('MALZEME ETİKETİ', false, false, [{ alan: 'tsNo', genislik: 'kalan', yazi: 2.4, kalin: true }]),
+    turAdi: 'MALZEME', simge: 'siyah:refakat', bloklar: [
+      govdeBasligi('MALZEME ETİKETİ', false, false, [{ alan: 'turEtiketi', genislik: 16, yazi: 1.9, kalin: true }, { alan: 'tsNo', genislik: 'kalan', yazi: 2.4, kalin: true }]),
       ana('parca', 4.4),
       ozel('rota', 9.6, (y, yer) => {
         const yarim = (yer.bw - 2) / 2;
         return [
           kutu(yer.bx, y, yer.bw, 9, 0.4), kutu(yer.bx + yarim, y, 0.4, 9, 0.4),
-          baslik(yer.bx + 1.2, y + 0.6, yarim - 2, 'YAPILDIĞI'), metin(yer.bx + 1.2, y + 3.2, yarim - 2, 5.4, 3, 'yapildigi', true),
+          baslik(yer.bx + 1.2, y + 0.6, yarim - 2, 'ÇIKTIĞI'), metin(yer.bx + 1.2, y + 3.2, yarim - 2, 5.4, 3, 'yapildigi', true),
           bandKutusu(yer.bx + yarim + 0.4, y, yer.bw - yarim - 0.4, 9),
           metin(yer.bx + yarim + 1.6, y + 0.6, yarim - 2, 2.2, 1.9, '=SONRAKİ →', false, { ters: true }),
           metin(yer.bx + yarim + 1.6, y + 3.2, yarim - 2, 5.4, 3, 'sonraki', true, { ters: true }),
@@ -313,7 +314,7 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
   teslim: {
     qr: ozetOrnegi('TS:124', { UE: '4512', ADT: '40', OP: '20', LOT: 'LT-000123' }), tsNo: 'TS-000124', parca: 'ORN-FL-01 · Örnek flanş',
     adet: '40 adet', statu: 'OP 20 sonrası', yapildigi: 'OP 20 Örnek Freze 1', sonraki: 'OP 30 Örnek Kontrol', emirNo: 'UE-004512',
-    lot: 'LT-000123', gonderen: 'Örnek Operatör · 11.12.2026 14:05',
+    lot: 'LT-000123', gonderen: 'Örnek Operatör · 11.12.2026 14:05', turEtiketi: 'OP ÇIKIŞI',
   },
   // Deneme kodu genişletilmiş setin en uzunu kadardır (ORN- veri): yazıcı ve okuyucu en kötü durumda sınanır; ikinci kod eski QR'dır.
   deneme: {
