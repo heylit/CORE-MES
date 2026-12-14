@@ -454,8 +454,11 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
 
   test('varsayılan talimat şablonları göçle gelir; şablonun adımları ve şartnamesi okunur', async () => {
     const l = await tamam<TalimatSablonlariCevabi>(c.mudur, 'GET', '/rota/talimat-sablonlari');
-    assert.deepEqual(l.sablonlar.map((x) => x.kod), ['TS-AST', 'TS-BYA', 'TS-CMM', 'TS-CNC', 'TS-FSN', 'TS-MON', 'TS-MRK', 'TS-TES', 'TS-TKR']);
-    assert.equal(l.sablonlar.reduce((t, x) => t + x.adimSayisi, 0), 38);
+    // 4472: muayene ve paketleme tiplerinin beş şablonu ikişer örnek maddeyle gelir; var olan dördü tipine bağlanır ve emre gelir.
+    assert.deepEqual(l.sablonlar.map((x) => x.kod), ['TS-AST', 'TS-BYA', 'TS-CMM', 'TS-CNC', 'TS-FSN', 'TS-GKK', 'TS-GM', 'TS-MM', 'TS-MON', 'TS-MRK', 'TS-SKK', 'TS-SVK', 'TS-TES', 'TS-TKR']);
+    assert.equal(l.sablonlar.reduce((t, x) => t + x.adimSayisi, 0), 48);
+    assert.deepEqual(l.sablonlar.filter((x) => x.emreGelir).map((x) => `${x.kod}>${x.operasyonTipi?.kod ?? ''}`),
+      ['TS-CMM>KMM', 'TS-CNC>FRZ', 'TS-GKK>GKK', 'TS-GM>GM', 'TS-MRK>LMK', 'TS-SKK>SKK', 'TS-SVK>PKT', 'TS-TES>CPK']);
     const ast = l.sablonlar.find((x) => x.kod === 'TS-AST')!;
     assert.equal(ast.sartname?.kod, 'AST-EPX');
     // Tohumda medya yok; kontrol noktalı adımlar sayılır (1180 a).
