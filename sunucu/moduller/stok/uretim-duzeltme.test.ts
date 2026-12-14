@@ -653,4 +653,62 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.equal(Number(sarf!.m), 0, 'OP 20 sarfı tamamen geri alındı');
     await netEsit(hm, e.e);
   });
+
+  // Elle stok sayımıyla (onaylı) bir konumda partisiz serbest bakiyeyi verilen miktara getirir.
+  const elleSay = async (konumId: number, malzemeId: number, sayilan: string) => {
+    await o().vt.tx((db) => sayimYap(db, kisiler.get('depo')!, { konumId, satirlar: [{ malzemeId, partiId: null, sayilanMiktar: sayilan }] }));
+    const f = await o().vt.tek<{ id: number; surum: number }>("SELECT id, surum FROM stok_sayim_farki WHERE konum_id = $1 AND malzeme_id = $2 AND durum = 'bekliyor'", [konumId, malzemeId]);
+    if (f) await o().vt.tx((db) => sayimFarkiOnayla(db, kisiler.get('yonetici')!, f.id, { surum: f.surum }));
+  };
+
+  test('4492 Test kod 1: eksi kısmen elle kapanmışsa -2 yalnız açık eksi kadar eksiden, kalanı partiden; partisiz bakiye artıya geçmez', async () => {
+    const { hm, a, e, ka } = await eksiKur();
+    await terminalSayim(e.e, e.op10, a.id, '5');
+    await terminalSayim(e.e, e.op10, a.id, '2');
+    // Bir parçalık partisiz hammadde başka istasyonda sayımla bulunur, A'ya getirilir: A'daki eksi yarıya iner.
+    const c = await istasyon();
+    const kc = await o().vt.tx((db) => istasyonKonumuBul(db, c.id, 'istasyonId'));
+    await elleSay(kc, hm, '0.6');
+    await teslimEt({ malzemeId: hm, miktar: '0.6', partiId: null, kaynak: { istasyonId: c.id }, hedef: { istasyonId: a.id } });
+    assert.deepEqual((await satirlar(hm, ka)).filter(([st]) => st === null), [[null, 'partisiz', -0.6]], 'açık eksi bir parça');
+    await terminalSayim(e.e, e.op10, a.id, '-2');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'parti', 0.6], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 2.4]], 'eksi kapandı (artı değil), kalan partiden');
+    await netEsit(hm, e.e);
+  });
+
+  test('4492 Test kod 2: hurdanın eksisi elle kapanmışsa -1 bugünkü sırayla en yeni partili fire çıkışını geri alır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine);
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [e.op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await malKabul(hm, '3');
+    await teslimEt({ malzemeId: hm, miktar: '3', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '6');
+    const kb = await konumu(b.id);
+    assert.match((await terminalHurda(e.e, e.op20, b.id, '1')).uyari ?? '', /eksiye düştü/);
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await terminalHurda(e.e, e.op20, b.id, '1');
+    // A'daki partisiz OP 10 parçası B'ye gelir: B'nin eksisi elle kapanır.
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, partiId: null, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    assert.deepEqual(await satirlar(hm, kb), [], 'eksi kapandı, partili parça hurdada');
+    await terminalHurda(e.e, e.op20, b.id, '-1');
+    assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'parti', 0.6]], 'açık eksi yok: en yeni (partili) fire geri alındı');
+    await netEsit(hm, e.e);
+  });
+
+  test('4492 Test kod 3: iki emir aynı istasyonda eksiye düşmüş; A kendi eksisini kapattıktan sonra ikinci -1 B\'nin eksisini kapatmaz', async () => {
+    const { ym, hm, a, b, e, ka } = await eksiKur();
+    const f = await emir(ym, hm, a.makine, b.makine);
+    await terminalSayim(e.e, e.op10, a.id, '6');
+    await terminalSayim(f.e, f.op10, a.id, '1');
+    assert.deepEqual((await satirlar(hm, ka)).filter(([st]) => st === null), [[null, 'partisiz', -1.2]], 'iki emrin eksisi');
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual((await satirlar(hm, ka)).filter(([st]) => st === null), [[null, 'partisiz', -0.6]], 'A kendi eksisini kapattı');
+    await terminalSayim(e.e, e.op10, a.id, '-1');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'partisiz', -0.6], [null, 'parti', 0.6], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 2.4]],
+      'B\'nin eksisi açık; A\'nın ikinci düzeltmesi partiden');
+    await netEsit(hm, e.e);
+  });
 });
