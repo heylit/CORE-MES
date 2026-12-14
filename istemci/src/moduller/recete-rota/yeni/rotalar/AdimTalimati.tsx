@@ -80,7 +80,7 @@ export function AdimTalimati({ urunId, opNo, revizyonId, tipId = null, fason = f
       {sablondan && <SablondanTalimat sablon={sablon} adimlar={ayrinti.data?.sablon.adimlar ?? null} hata={ayrinti.isError} />}
       {talimat.isSuccess && !son && !sablon && !fason && sablonlar.isSuccess && (
         <p className="tc-rr1-warnbox" data-parca="talimat-yok">
-          <Simge ad="alert" boyut="k" /> Talimat yok: bu parçanın talimatı da operasyon tipinin emre gelen şablonu da yok. Operatör terminalde boş Talimatlar listesi görür.
+          <Simge ad="alert" boyut="k" /><span>Talimat yok: bu parçanın talimatı da operasyon tipinin emre gelen şablonu da yok. Operatör terminalde boş Talimatlar listesi görür.</span>
         </p>
       )}
       {talimat.isSuccess && !son && fason && <p className="tc-rr1-ipucu">Fason adım terminale gitmez; talimat gerekmez.</p>}
@@ -119,7 +119,7 @@ type Sablon = TalimatSablonlariCevabi['sablonlar'][number];
 function SablondanTalimat({ sablon, adimlar, hata }: { sablon: Sablon; adimlar: Talimat['adimlar'] | null; hata: boolean }) {
   return (
     <div className="tc-rr1-sablondan" data-parca="sablondan">
-      <p className="tc-rr1-ipucu"><Simge ad="list" boyut="k" /><b>{`Şablondan: ${sablon.kod}, ${String(sablon.adimSayisi)} madde`}</b>{` · ${sablon.ad}`}</p>
+      <p className="tc-rr1-ipucu"><Simge ad="list" boyut="k" /><b>{`Şablondan: ${sablon.kod}, ${String(sablon.adimSayisi)} madde`}</b><span>{sablon.ad}</span></p>
       {adimlar ? <AdimOzeti adimlar={adimlar} /> : hata ? <p className="tc-rr1-hata" role="alert">Şablonun maddeleri okunamadı.</p> : <p className="tc-rr1-ipucu">Maddeler okunuyor…</p>}
       <p className="tc-rr1-ipucu">Salt okunur. Emir açılırken bu maddeler emre kopyalanır; şablon değişirse yeni emirler güncel hâlini alır.</p>
     </div>
