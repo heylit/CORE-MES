@@ -632,12 +632,12 @@ function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null
       {sevk}
       {sepet}
       {gonderilen.length > 0 && (
-        <section className="tc-stok-bolum" aria-label="Gönderdiklerim">
-          <h3 className="tc-stok-bolum-baslik"><Simge ad="upload" /> Gönderdiklerim <span className="tc-stok-bolum-sayi">{gonderilen.length}</span></h3>
+        <section className="tc-stok-elimde-bolum" aria-label="Gönderdiklerim">
+          <h3 className="tc-stok-elimde-baslik"><Simge ad="upload" /> Gönderdiklerim <span className="tc-stok-elimde-sayi">{gonderilen.length}</span></h3>
           {gonderilenListe}
         </section>
       )}
-      <AcilirBolum baslik="Başka yere teslim et" simge="pin" ilkAcik={o.baslangic !== null} className="tc-stok-bolum">{form}</AcilirBolum>
+      <AcilirBolum baslik="Başka yere teslim et" simge="pin" ilkAcik={o.baslangic !== null} className="tc-stok-elimde-bolum">{form}</AcilirBolum>
     </>
   );
 }
@@ -836,7 +836,7 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
   const sayi = sepet.data?.satirlar.length;
   const suzgecler = (
     <>
-      <h3 className="tc-stok-bolum-baslik"><Simge ad="box" /> Elimde {sayi !== undefined && suzgec !== 'depo' && <span className="tc-stok-bolum-sayi">{sayi}</span>}</h3>
+      <h3 className="tc-stok-elimde-baslik"><Simge ad="box" /> Elimde {sayi !== undefined && suzgec !== 'depo' && <span className="tc-stok-elimde-sayi">{sayi}</span>}</h3>
       <div className="tc-stok-cipler" role="group" aria-label="Sepet süzgeci">
         {SUZGECLER.map((x) => (
           <button key={x.anahtar} type="button" className="tc-stok-cip" aria-pressed={suzgec === x.anahtar} onClick={() => setSuzgec(x.anahtar)}>{x.baslik}</button>

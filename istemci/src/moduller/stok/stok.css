@@ -1015,9 +1015,9 @@ button.tc-stok-bekleyen { cursor: pointer; }
 }
 
 /* 4489: Elimdekiler kartları. Kartta ne, kaç, durum ve tek eylem; ayrıntı katlı. Bölümler başlıklı. */
-.tc-stok-bolum { display: grid; gap: var(--b-2); }
-.tc-stok-bolum-baslik { display: flex; align-items: center; gap: var(--b-2); margin: var(--b-3) 0 0; font-size: var(--yazi-m); font-weight: 700; color: var(--ink); }
-.tc-stok-bolum-sayi { min-inline-size: var(--b-5); padding: 0 var(--b-2); border-radius: var(--yari-5); background: var(--panel-solid); border: thin solid var(--edge); font-size: var(--yazi-s); text-align: center; }
+.tc-stok-elimde-bolum { display: grid; gap: var(--b-2); }
+.tc-stok-elimde-baslik { display: flex; align-items: center; gap: var(--b-2); margin: var(--b-3) 0 0; font-size: var(--yazi-m); font-weight: 700; color: var(--ink); }
+.tc-stok-elimde-sayi { min-inline-size: var(--b-5); padding: 0 var(--b-2); border-radius: var(--yari-5); background: var(--panel-solid); border: thin solid var(--edge); font-size: var(--yazi-s); text-align: center; }
 .tc-stok-cipler { display: flex; gap: var(--b-2); overflow-x: auto; scrollbar-width: none; }
 .tc-stok-cip { flex: none; min-block-size: var(--dokunma-yogun); padding: 0 var(--b-3); border: thin solid var(--edge); border-radius: var(--yari-5); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer; }
 .tc-stok-cip[aria-pressed='true'] { background: var(--ink); color: var(--panel-solid); border-color: var(--ink); }
