@@ -958,7 +958,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               {yaziliArac('zin', false, () => { const c = ctr(); zoomAt(1.3, c[0], c[1]); }, 'Yakınlaştır', 'Yakınlaştır', resimYok)}
               {yaziliArac('zout', false, () => { const c = ctr(); zoomAt(1 / 1.3, c[0], c[1]); }, 'Uzaklaştır', 'Uzaklaştır', resimYok)}
               {yaziliArac('fit', false, () => setZ({ k: 1, x: 0, y: 0 }), 'Sığdır', 'Sığdır', resimYok)}
-              {yaziliArac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran', 'Odak')}
+              {yaziliArac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran', fs ? 'Çık' : 'Odak')}
             </>
           ) : <>
           {!yatay && arac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran')}

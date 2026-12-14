@@ -21,7 +21,9 @@ describe('terminal teknik resim çubuğu (4478)', () => {
     // Örnek pakette resim yok: yakınlaştırma araçları pasif, Odak modu açık kalır.
     expect((within(cubuk()).getByRole('button', { name: 'Uzaklaştır' }) as HTMLButtonElement).disabled).toBe(true);
     const odak = within(cubuk()).getByRole('button', { name: 'Odak modu · tam ekran' });
+    expect(odak.textContent).toBe('Odak');
     fireEvent.click(odak);
+    expect(within(cubuk()).getByRole('button', { name: 'Odak modundan çık' }).textContent).toBe('Çık');
     expect(screen.getByRole('region', { name: 'Teknik resim' }).className).toContain('tc-ay5-tam');
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Odak modundan çık' }));
     expect(screen.getByRole('region', { name: 'Teknik resim' }).className).not.toContain('tc-ay5-tam');
