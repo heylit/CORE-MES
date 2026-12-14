@@ -1,8 +1,8 @@
 import { type Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirNolari } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, rezervePaylari } from '../kurallar.ts';
+import { emirMalzemeIhtiyaci, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
 export const DAGITIM_REZERVE_DEGISTI = 'Emrin ayrılan malzemesi bu sırada değişti; dağıtımı yeniden deneyin.';
@@ -42,3 +42,32 @@ export async function emirDagitildiYansit(
     }
   }
 }
+
+// 4474: başlamamış emrin adedi azaldı. Malzeme başına ayrılan + net sarf yeni ihtiyacı aşıyorsa fark bırakılır: önce serbest (statüsüz)
+// ayırmadan, sonra statülü ayırmalardan (statü sırasıyla); satır miktarı azalır, ayrılan tam ihtiyaç kadar kalır (Risk U2). Adet artınca
+// hiçbir şey ayrılmaz (eksik görünür; bekleme isteği varsa mal kabul bugünkü kuralla ayırır). Değişimle aynı işlemdedir; stok bakiyesi değişmez.
+export async function emirAdediDegistiYansit(db: Db, olay: { uretimEmriId: number; eskiAdet: number; yeniAdet: number; kisiId: number }): Promise<void> {
+  if (olay.yeniAdet >= olay.eskiAdet) return;
+  const malzemeler = [...new Set((await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId)).map((r) => r.malzemeId))].sort((a, b) => a - b);
+  if (malzemeler.length === 0) return;
+  for (const m of malzemeler) await sorgular.rezerveKilidi(db, m);
+  const ihtiyac = ihtiyacToplami(((await emirMalzemeIhtiyaci(db, olay.uretimEmriId)) ?? []).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut })));
+  const satirlar = await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId);
+  const no = (await emirNolari(db, [olay.uretimEmriId])).get(olay.uretimEmriId) ?? String(olay.uretimEmriId);
+  const neden = `Emir adedi azaldı: ${no} ${String(olay.eskiAdet)} -> ${String(olay.yeniAdet)}`;
+  for (const m of malzemeler) {
+    const kendi = satirlar.filter((r) => r.malzemeId === m).sort((a, b) => (a.statuId ?? 0) - (b.statuId ?? 0));
+    const ayrilan = kendi.reduce((t, r) => t + binde(r.miktar), 0n);
+    let fazla = ayrilan + binde(await sorgular.emrinNetSarfi(db, olay.uretimEmriId, m)) - (ihtiyac.get(m) ?? 0n);
+    if (fazla > ayrilan) fazla = ayrilan;
+    for (const r of kendi) {
+      if (fazla <= 0n) break;
+      const miktar = binde(r.miktar) < fazla ? binde(r.miktar) : fazla;
+      const anahtar = { malzemeId: m, statuId: r.statuId, uretimEmriId: olay.uretimEmriId };
+      await sorgular.rezerveAzalt(db, { ...anahtar, miktar: bindenMetin(miktar) });
+      await sorgular.rezerveKaydiYaz(db, { ...anahtar, tur: 'kaldir', miktar: bindenMetin(miktar), neden, kisiId: olay.kisiId });
+      fazla -= miktar;
+    }
+  }
+}
+

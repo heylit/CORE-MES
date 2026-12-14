@@ -581,6 +581,31 @@ export type AdimliIptalGovdesi = z.input<typeof adimliIptalGovdesi>;
 export const teslimBaglaGovdesi = z.object({ surum: surumSemasi }).strict();
 export const emirTuruGovdesi = z.object({ emirTuru: z.enum(ELLE_SECILEN_TURLER), surum: surumSemasi }).strict();
 export const oncelikGovdesi = z.object({ oncelik: z.number().int().min(1, 'Öncelik 1-4 olmalı.').max(4, 'Öncelik 1-4 olmalı.'), surum: surumSemasi }).strict();
+// 4474: başlamamış emrin adedi doğrudan değişir; neden zorunludur. Ön izleme aynı kuralla engeli ve sonucu söyler (kayıt yazmaz).
+export const EMIR_ADEDI_EN_COK = 1_000_000;
+const emirAdediSemasi = z.number({ error: 'Adet tam sayı olmalı.' }).int('Adet tam sayı olmalı.').min(1, 'Adet en az 1 olmalı.').max(EMIR_ADEDI_EN_COK, `Adet en çok ${String(EMIR_ADEDI_EN_COK)} olur.`);
+export const adetGovdesi = z.object({
+  adet: emirAdediSemasi,
+  neden: z.string().trim().min(1, 'Neden yazın.').max(500, 'Neden en çok 500 karakter olur.'),
+  surum: surumSemasi,
+}).strict();
+export const adetOnizlemeSorgusu = z.object({ adet: z.coerce.number().pipe(emirAdediSemasi) }).strict();
+export const adetOnizlemeCevabi = z.object({
+  surum: surumSemasi,
+  adet: z.number().int().positive(),
+  // Dolu ise adet değişmez; metin komutun reddiyle aynı kuraldan.
+  engel: z.string().nullable(),
+  // Hammadde ihtiyacı bugünkü ve yeni adetle (brüt, dört haneli ondalık metin). Malzeme kartı olmayan emirde boş.
+  ihtiyac: z.array(z.object({ malzemeNo: KIMLIK, kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), eski: ondalikMetinSemasi, yeni: ondalikMetinSemasi })),
+  // Kaydı durdurmayan uyarılar (sipariş kalemi aşımı, bağlı talep ve sipariş, refakat kartı, plan payları).
+  uyarilar: z.array(z.string()),
+  // Emir canlı plandaysa kayıtta plan "güncel değil" işareti alır.
+  planBayat: z.boolean(),
+  // Adet azalınca yeni ihtiyacı aşan ayırma çözülür: malzeme başına serbest kalacak miktar.
+  serbestKalan: z.array(z.object({ malzemeNo: KIMLIK, kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
+});
+export type AdetGovdesi = z.input<typeof adetGovdesi>;
+export type AdetOnizlemeCevabi = z.output<typeof adetOnizlemeCevabi>;
 // Bekleyen iş emrine kaynak atanır ya da kaldırılır (null: atanmamış, ilk sistemdeki "Tezgahsız").
 export const adimKaynagiGovdesi = z.object({ opNo: KIMLIK, kaynak: atanabilirKaynak.nullable(), surum: surumSemasi }).strict();
 // Açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez. Fasonda firma zorunlu; termin günü isteğe bağlıdır (boşsa plan
