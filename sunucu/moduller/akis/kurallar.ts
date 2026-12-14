@@ -376,7 +376,8 @@ export function emirAkisi(g: AkisGirdisi): Omit<EmirAkisiCevabi, 'emir'> {
       beklemeDk: b || yenidenAcilma > 0
         ? dk([...(b ? [b] : []), ...ar.filter((x) => x.tur === 'bekleme')].reduce((t, x) => t + calisilanSure(adimTakvimi(a.id), x.bas, x.bit), 0))
         : null,
-      hazirlikDk: basladi && !a.fason ? dk(toplam(ar, 'hazirlik')) : null,
+      // 4494 D4: ayar olayı yoksa hazırlık ölçülmemiştir; 0 değil null (plan yanında 0 dk yanlış okunur).
+      hazirlikDk: basladi && !a.fason && ar.some((x) => x.tur === 'hazirlik') ? dk(toplam(ar, 'hazirlik')) : null,
       islemeDk: basladi && !a.fason ? dk(isleme) : null,
       duraklamaDk: basladi && !a.fason ? dk(toplam(ar, 'duraklama')) : null,
       durusDk: basladi && !a.fason ? dk(toplam(ar, 'durus')) : null,

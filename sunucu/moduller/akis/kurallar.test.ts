@@ -52,6 +52,24 @@ describe('AKS-1 adım aralıkları', () => {
   });
 });
 
+describe('4494 D4 ölçülmeyen hazırlık', () => {
+  const tek = (olaylar: AkisGirdisi['olaylar']) => emirAkisi(girdi({ adimlar: [adim({ id: 1, opNo: 10, baslama: z(1), bitis: z(10) })], olaylar })).adimlar[0];
+  test('ayar olayı olmayan başlamış adımda hazırlık null; işleme ölçülür', () => {
+    const a = tek([{ isEmriId: 1, zaman: z(1), olay: 'baslat' }, { isEmriId: 1, zaman: z(10), olay: 'bitir' }]);
+    assert.equal(a?.hazirlikDk, null);
+    assert.equal(a?.islemeDk, 9);
+  });
+  test('11 saniyelik ayar 0,2 dk', () => {
+    const an = (sn: number): string => new Date(Date.parse(z(0)) + sn * 1000).toISOString();
+    const a = tek([{ isEmriId: 1, zaman: an(49), olay: 'ayar' }, { isEmriId: 1, zaman: z(1), olay: 'baslat' }, { isEmriId: 1, zaman: z(10), olay: 'bitir' }]);
+    assert.equal(a?.hazirlikDk, 0.2);
+  });
+  test('liste özetinde ölçülmeyen hazırlık 0 sayılmaz', () => {
+    const s = emirAkisi(girdi({ adimlar: [adim({ id: 1, opNo: 10, baslama: z(1), bitis: z(10) })], olaylar: [{ isEmriId: 1, zaman: z(1), olay: 'baslat' }, { isEmriId: 1, zaman: z(10), olay: 'bitir' }] }));
+    assert.equal(listeOzeti(s).dagilim.hazirlik, null);
+  });
+});
+
 describe('AKS-2 fason aralığı', () => {
   test('ilk gidişten son dönüşe; eksik dönüşte şimdiye kadar açık', () => {
     const tam = fasonAraligi([{ yon: 'gidis', zaman: z(0), adet: 10 }, { yon: 'donus', zaman: z(60), adet: 4 }, { yon: 'donus', zaman: z(90), adet: 6 }], Date.parse(z(500)));
