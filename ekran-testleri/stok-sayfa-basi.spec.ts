@@ -30,13 +30,12 @@ test('Sayfa başı açıklaması: telefonda "Devamı" ile açılır, geniş ekra
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Konumlar: "Konum aç" düğme satırında ilk; telefonda satır tek sıra ve sayfa taşmaz', async ({ page, ag, ac }) => {
+// 4470: Konumlar, Depo ve konumlar sayfasının sekmesidir; "Konum aç" sekmenin üstünde sağda durur.
+test('Depo ve konumlar: Konumlar sekmesinde "Konum aç" görünür; telefonda sayfa taşmaz', async ({ page, ag, ac }) => {
   await ac('/stok/konumlar');
-  const satir = page.locator('.tc-stok-bas > .tc-stok-eylem');
-  await expect(satir.getByRole('button', { name: 'Konum aç' })).toBeVisible();
-  expect(await satir.evaluate((e) => (e.firstElementChild?.textContent ?? '').trim())).toBe('Konum aç');
+  await expect(page.getByRole('heading', { name: 'Depo ve konumlar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Konum aç' })).toBeVisible();
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    expect(await satir.evaluate((e) => getComputedStyle(e).flexWrap)).toBe('nowrap');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }
   expect(ag.hatalar).toEqual([]);

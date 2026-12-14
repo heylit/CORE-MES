@@ -93,7 +93,7 @@ describe('Malzeme tablosu (2905)', () => {
     });
     ac('/stok/malzemeler?metin=yağ');
     await screen.findByRole('table', { name: 'Malzeme stokları' });
-    fireEvent.click(within(screen.getByRole('tablist', { name: 'Malzeme türü' })).getByRole('tab', { name: 'Kimyasallar' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Malzeme türü' })).getByRole('button', { name: 'Kimyasal' }));
     const tablo = await screen.findByRole('table', { name: 'Kimyasallar' });
     expect((screen.getByRole('searchbox', { name: 'Ara' }) as HTMLInputElement).value).toBe('yağ');
     expect(within(tablo).getByText('Deneme yağ')).toBeTruthy();
@@ -140,15 +140,13 @@ describe('Stok listelerinde miktar önce (3026)', () => {
     expect(basliklar.at(-1)).toBe('İşlemler');
   });
 
-  it('alt kısayol çubuğu yoktur (3089); Transfer ve Malzeme istekleri ikinci menüde kalır', async () => {
+  it('alt kısayol çubuğu yoktur (3089); ikinci menü üç sayfadır, Transfer ve Malzeme istekleri İşler sayfasından açılır (4470)', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/malzemeler': () => json(200, cevap([SATIR])), 'GET /stok/panel': () => json(200, PANEL) });
     ac('/stok/malzemeler');
     await screen.findByRole('table', { name: 'Malzeme stokları' });
     expect(screen.queryByRole('navigation', { name: 'Depocu kısayolları' })).toBeNull();
-    // Çubuğun götürdüğü iki sayfa aynı işlemle ikinci menüde durur; Okut üst çubuktadır.
     const gruplar: readonly IkinciMenuGrubu[] = IKINCI_MENULER.find((m) => m.kok === '/stok')!.gruplar;
     const maddeler = gruplar.flatMap((g) => g.maddeler).map((m) => [m.baslik, m.yol, m.islem]);
-    expect(maddeler).toContainEqual(['Transfer', '/stok/sepet', 'stok.transfer']);
-    expect(maddeler).toContainEqual(['Malzeme istekleri', '/stok/hazirlik', 'stok.transfer']);
+    expect(maddeler).toEqual([['İşler', '/stok', 'sayfa.stok'], ['Malzemeler', '/stok/malzemeler', 'sayfa.stok'], ['Depo ve konumlar', '/stok/depo', 'sayfa.stok']]);
   });
 });

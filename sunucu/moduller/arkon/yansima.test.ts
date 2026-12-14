@@ -2025,6 +2025,35 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
   const ieOlay = (isEmriId: number, state: string, ek: Record<string, unknown> = {}) => ({ cid: cid(), pkgId: ieKimligi(isEmriId), state, ...ek });
   const ieSayim = (isEmriId: number, kind: string, delta: number, ek: Record<string, unknown> = {}) => ({ cid: cid(), pkgId: ieKimligi(isEmriId), kind, delta, ...ek });
 
+  // 4474 D3 (Risk U1): yayına geçen paket üst emri paylaşımlı kilitler; emri tutan adet komutu bitmeden yayın yazılmaz.
+  test('4474: yayın, üst emri tutan işlem bitene dek bekler; taslak paket yazımı beklemez', async () => {
+    const r = await rotaliEmirKur();
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const taslak = (await paketler()).get(ieKimligi(ie1!))!.govde;
+    let birak = (): void => undefined;
+    const kapi = new Promise<void>((tamam) => { birak = tamam; });
+    let tutuldu = (): void => undefined;
+    const tutuyor = new Promise<void>((tamam) => { tutuldu = tamam; });
+    const tutan = ortam!.vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [r.emirId]);
+      tutuldu();
+      await kapi;
+    });
+    await tutuyor;
+    try {
+      const notYaz = await paketYaz(ieKimligi(ie1!), null, { ...taslak, note: 'taslak notu' });
+      assert.equal(notYaz.durum, 200, JSON.stringify(notYaz.govde));
+      let bitti = false;
+      const yayin = paketYaz(ieKimligi(ie1!), null, { ...taslak, status: 'published', steps: [{ id: 's1' }] }).then((c) => { bitti = true; return c; });
+      await new Promise((r2) => { setTimeout(r2, 400); });
+      assert.equal(bitti, false, 'yayın üst emir kilidini beklemeli');
+      birak();
+      await tutan;
+      const c = await yayin;
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    } finally { birak(); await tutan; }
+  });
+
   test('denetim #12, 744 a, 756 a: iş emri paketinin tmi.ilkParca alanı adımın Kalite Merkezi\'ndeki son ilk parça kararıdır; adımsız (eski) karar hiçbir adımın değildir', async () => {
     const r = await rotaliEmirKur();
     const [ie1, ie2] = await isEmriIdleri(r.emirId);

@@ -17,6 +17,8 @@ export interface YeniFirma { supplierId: string; name: string; currency: Currenc
 export interface Kosul { avans?: number; vadeGun?: number; vadeBaslangici?: 'teslim' | 'siparis'; iskonto?: number; nakliye?: number; teslimSekli?: string }
 export interface Baslik {
   quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; kosul?: Kosul;
+  /** 4467 D3: seçilen KDV oranı; boş ya da yoksa sipariş günündeki genel oran. */
+  kdv?: string;
 }
 export interface Taslak {
   version: number | undefined; pays: Pay[]; heads: Baslik[]; gerekce: string;
@@ -267,7 +269,7 @@ export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGo
       teklifId: h.quoteId,
       yeniFirma: h.yeni ? { firmaId: Number(h.yeni.supplierId), paraBirimi: h.yeni.currency, vadeGun: h.yeni.payDays, terminGun: null } : null,
       siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: h.kosul?.vadeBaslangici ?? r.award?.vadeBaslangici ?? "teslim",
-      teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(),
+      teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(), kdvOrani: h.kdv || null,
     })),
     paylar: t.pays.map((p) => ({ kalemId: p.itemId, teklifId: p.quoteId, miktar: ond(p.qty ?? 0), birimFiyat: ond(p.price ?? 0), beklenenTeslim: p.exp || null, notlar: p.note.trim() })),
     gerekce: t.gerekce.trim(),

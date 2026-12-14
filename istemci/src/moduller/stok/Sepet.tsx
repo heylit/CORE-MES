@@ -151,7 +151,8 @@ const TRANSFER_AKISI: readonly AkisAdimi[] = [
   { simge: 'truck', baslik: 'Hepsini taşı', alt: 'Her yer için ayrı fiş yazılır' },
 ];
 
-export function Sepet() {
+// 4470: Isler'den pencerede acilinca kendi basligi cizilmez.
+export function Sepet({ gomulu = false }: { gomulu?: boolean } = {}) {
   const yonlendir = useNavigate();
   const cikabilir = useIslem('stok.cikis');
   const [dus, setDus] = useState(false);
@@ -191,8 +192,8 @@ export function Sepet() {
   ];
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Transfer" aciklama="Taşıyacağınız malzemeleri sepete ekleyin, her birine yer seçin, hepsini tek seferde taşıyın. Üretimden gelen istek için Malzeme istekleri."
-        sag={<Dugme tur="birincil" simge="scan" onClick={() => paneliAc({ sekme: 'sepet', depoSepeti: true })}>Okutarak ekle</Dugme>} />
+      {!gomulu && <SayfaBasi baslik="Transfer" aciklama="Taşıyacağınız malzemeleri sepete ekleyin, her birine yer seçin, hepsini tek seferde taşıyın. Üretimden gelen istek için Malzeme istekleri."
+        sag={<Dugme tur="birincil" simge="scan" onClick={() => paneliAc({ sekme: 'sepet', depoSepeti: true })}>Okutarak ekle</Dugme>} />}
       <AkisSeridi etiket="Nasıl çalışır" adimlar={TRANSFER_AKISI} />
       {s.isError && <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => void s.refetch()} />}
       <Kart baslik={`Taşınacaklar${satirlar.length ? ` (${satirlar.length})` : ''}`}>

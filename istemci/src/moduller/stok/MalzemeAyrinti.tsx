@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, CikisGovdesi, CikisOnerisiCevabi, HareketCevabi, MalzemeAyarGovdesi, MalzemeAyrintiCevabi, RezerveEtGovdesi, RezerveKaldirGovdesi, RezervelerCevabi, SonPartilerCevabi, StatuDegistirGovdesi, TasimaGovdesi, UretimGirisiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -14,10 +14,10 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { AmbalajIkonu } from './AmbalajIkonu.tsx';
 import { EmirSecici } from './EmirSecici.tsx';
-import { MalzemeMalKabulleri } from './MalzemeMalKabulleri.tsx';
 import { PartiBelgeleri } from './PartiBelgeleri.tsx';
 import { PartiIziPenceresi } from './PartiIzi.tsx';
 import { useStatuAdi, useStatuParcalari } from './statu.ts';
+import { MALZEME_BOLUMLERI, MalzemeBolumIcerigi, MalzemeBolumSecici, MalzemeOzetSeridi, malzemeSekmeleri, type MalzemeBolumu } from './MalzemeBolumleri.tsx';
 import './stok.css';
 
 type Rezerve = MalzemeAyrintiCevabi['rezerveler'][number];
@@ -35,7 +35,7 @@ const PARTI_SUTUNLARI: Sutun<SonParti>[] = [
 ];
 
 // Kartın son partileri ve bağlı sertifikaları (#1013); hammadde izlenebilirliği.
-function SonPartiler({ malzemeId }: { malzemeId: number }) {
+export function SonPartiler({ malzemeId }: { malzemeId: number }) {
   const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'son-partiler', malzemeId], queryFn: () => api.get<SonPartilerCevabi>(`/stok/malzemeler/${malzemeId}/son-partiler`) });
   // Kaybolan ya da yıpranan etiket buradan yeniden basılır (#1060).
   const [iz, setIz] = useState<SonParti | null>(null);
@@ -214,6 +214,9 @@ export function MalzemeAyrinti() {
   const ayirabilir = useIslem('stok.statu-degistir');
   const sayabilir = useIslem('stok.sayim');
   const [islem, setIslem] = useState<Islem | null>(null);
+  const [adres, setAdres] = useSearchParams();
+  const bolum: MalzemeBolumu = (MALZEME_BOLUMLERI as readonly string[]).includes(adres.get('bolum') ?? '') ? (adres.get('bolum') as MalzemeBolumu) : 'ozet';
+  const bolumSec = (b: MalzemeBolumu) => { const y = new URLSearchParams(adres); if (b === 'ozet') y.delete('bolum'); else y.set('bolum', b); setAdres(y, { replace: true }); };
   const [oneriMiktari, setOneriMiktari] = useState('');
   const statuAdi = useStatuAdi();
   const statuParcalari = useStatuParcalari();
@@ -291,6 +294,11 @@ export function MalzemeAyrinti() {
           {sayabilir && <Link to={`/stok/sayim-duzeltme?sekme=sifirla&malzeme=${s.malzemeId}`}><Dugme simge="x">Stoğu sıfırla</Dugme></Link>}
           <GecmisDugmesi kayitlar={[{ tablo: 'stok_malzeme_ayari', anahtar: { malzeme_id: s.malzemeId } }]} />
         </>} />
+      <MalzemeOzetSeridi m={m.data} />
+      <div className="tc-stok-bolum-sar">
+        <MalzemeBolumSecici ad={s.ad ?? `Kart ${s.malzemeId}`} sekmeler={malzemeSekmeleri(m.data)} secili={bolum} sec={bolumSec} />
+        <div className="tc-stok-bolum">
+      {bolum !== 'ozet' ? <MalzemeBolumIcerigi bolum={bolum} id={id} m={m.data} /> : <>
       <Kart baslik="Bakiye satırları"><Tablo etiket="Bakiye satırları" kip="kaydir" sutunlar={sutunlar} satirlar={m.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." /></Kart>
       {statuluVar && <Kart baslik="Statü kırılımı"><Tablo etiket="Statü kırılımı" kip="kaydir" sutunlar={kirilimSutunlari} satirlar={kirilim} satirAnahtari={(k) => k.statuId ?? 0} /></Kart>}
       {rezerveVar && (
@@ -310,9 +318,10 @@ export function MalzemeAyrinti() {
           </ul>
         )}
       </Kart>
-      <SonPartiler malzemeId={id} />
-      <MalzemeMalKabulleri malzemeId={id} />
-      <Kart baslik="Son hareketler" sag={<Link to={`/stok/hareketler?malzemeId=${id}`}>Tümü</Link>}><HareketTablosu satirlar={m.data.sonHareketler} /></Kart>
+      <Kart baslik="Son hareketler" sag={<Dugme onClick={() => bolumSec('hareketler')}>Tümü</Dugme>}><HareketTablosu satirlar={m.data.sonHareketler} /></Kart>
+      </>}
+        </div>
+      </div>
       {islem?.tur === 'rezerve-et' && <RezerveEtFormu malzemeId={id} statuler={m.data.statuKirilimi.flatMap((k) => (k.statuId === null ? [] : [k.statuId]))} kapat={() => setIslem(null)} />}
       {islem?.tur === 'rezerve-kaldir' && <RezerveKaldirFormu malzemeId={id} r={islem.r} kapat={() => setIslem(null)} />}
       {islem?.tur === 'cikis' && <CikisFormu b={islem.b} kapat={() => setIslem(null)} />}

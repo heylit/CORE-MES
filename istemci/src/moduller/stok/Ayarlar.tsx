@@ -12,15 +12,16 @@ import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { RafKodlamaKarti } from './RafKodlamaKarti.tsx';
 import './stok.css';
 
-export function Ayarlar() {
+// 4470: Depo ve konumlar sayfasinin Ayarlar sekmesi; Sistem Ayarlari > Stok da ayni ekrani gosterir.
+export function Ayarlar({ gomulu = false }: { gomulu?: boolean } = {}) {
   const [ac, setAc] = useState<'konum' | null>(null);
   const d = useQuery({ queryKey: anahtarlar.depolar, queryFn: () => api.get<DepolarCevabi>('/stok/depolar') });
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Ayarlar" aciklama="Raf ve konum tanımı, depolar ve Logo ambar karşılıkları." sag={<>
+      {!gomulu && <SayfaBasi baslik="Ayarlar" aciklama="Raf ve konum tanımı, depolar ve Logo ambar karşılıkları." sag={<>
         <HaritaLinki metin="Raf ve gözler: Fabrika Haritası" />
         <Dugme simge="plus" onClick={() => setAc('konum')}>Konum aç</Dugme>
-      </>} />
+      </>} />}
       <HaritaOzeti />
       <RafKodlamaKarti />
       <Kart baslik="Etiketler">

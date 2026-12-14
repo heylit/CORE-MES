@@ -14,6 +14,7 @@ import { EkAdimPaneli, type EkYeri } from './EkAdim.tsx';
 import { EmirTuruPaneli } from './EmirTuru.tsx';
 import { ReworkSatirlari } from './ReworkAdimi.tsx';
 import { ArsivPenceresi, useArsivKapanisi } from './ArsiveAl.tsx';
+import { AdetPenceresi, adetMenuNedeni } from './AdetPenceresi.tsx';
 import { IptalPenceresi } from './IptalPenceresi.tsx';
 import { DalRozeti } from '../rotalar/PatlamisRota.tsx';
 import { ParcaRevizyonuUyarisi, ParcaRevRozeti } from './ParcaRevizyonu.tsx';
@@ -849,6 +850,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
   const isl = useEmirIslemi();
   const [iptal, setIptal] = useState(false);
   const [arsiv, setArsiv] = useState(false);
+  const [adetAcik, setAdetAcik] = useState(false);
   const arsivKapanisi = useArsivKapanisi(o).data ?? null;
   const adimlar = emirAdimlari(d, o);
   const ana = o.parentId === null ? null : d.emirler?.orders.find((x) => x.id === o.parentId) ?? null;
@@ -859,6 +861,9 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
     ...(uretir && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Adım ekle (ek, rework, tamir)', simge: 'plus' as const, sec: () => { isl.ac('ek'); } }] : []),
     ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { isl.ac('bol'); } }] : []),
     ...ekOgeler,
+    ...(acik && yetki.emirDuzenle ? [((neden: string | null): MenuOgesi => ({
+      anahtar: 'adet', baslik: 'Adedi değiştir', simge: 'edit', sec: () => { setAdetAcik(true); }, ...(neden === null ? {} : { pasif: true, pasifNedeni: neden }),
+    }))(adetMenuNedeni(o, (d.emirler?.orders ?? []).some((x) => x.parentId === o.id && acikMi(x))))] : []),
     ...(ana && acik && yetki.emirDuzenle ? [{ anahtar: 'tur', baslik: 'Emir türünü değiştir', simge: 'tag' as const, sec: () => { isl.ac('tur'); } }] : []),
     ...(o.kol && acik && yetki.emirBol ? [{ anahtar: 'katil', baslik: 'Katılma ya da ayrı ilerleme', simge: 'route' as const, sec: () => { isl.ac('katil'); } }] : []),
     { anahtar: 'akis', baslik: 'Rotayı akışta aç', simge: 'route' as const, sec: () => { git('schema', o.itemId); } },
@@ -887,6 +892,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
       <Menu etiket={`${o.no} işlemleri`} metin="İşlemler" ogeler={ogeler} />
       <IptalPenceresi emir={o} acik={iptal} kapat={() => { setIptal(false); }} komut={komut} />
       <ArsivPenceresi emir={o} acik={arsiv} kapat={() => { setArsiv(false); }} komut={komut} />
+      <AdetPenceresi emir={o} acik={adetAcik} kapat={() => { setAdetAcik(false); }} komut={komut} />
     </>
   );
 }

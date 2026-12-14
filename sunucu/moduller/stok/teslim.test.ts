@@ -2455,7 +2455,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     return { a, b, h, ia: await ac(a.id), ib: await ac(b.id), isiz: await ac(null), istasyondan: await ac(a.id, b.id) };
   }
   const idler = (g: unknown): number[] => (g as { satirlar: { id: number }[] }).satirlar.map((x) => x.id);
-  const sayac = async (kim: string) => ((await istek<{ hazirlik: number | null }>(kim, 'GET', '/stok/menu-sayaclari')).govde.hazirlik) ?? 0;
+  // 4470: Malzeme istekleri menü maddesi kalktı; istek İşler rozetinde (iş kutusu satırı) sayılır.
+  const sayac = async (kim: string) => ((await istek<{ 'is-kutusu': number | null }>(kim, 'GET', '/stok/menu-sayaclari')).govde['is-kutusu']) ?? 0;
 
   test('STK-K1 istek listesi: iş merkezi seçili depocu kapsam dışı istasyonun isteğini de görür ve sayar; yalnız toplama izniyle gören süzülür', async () => {
     const { ia, ib, isiz, istasyondan } = await kapsamKur();

@@ -35,7 +35,7 @@ describe('Konumdaki malzemeler (2224)', () => {
     const k = { id: 7, kod: 'A-01-02', tur: 'raf_gozu', ad: 'Deneme raf gözü uzun adlı', depoId: 1, depoKod: 'ANA', haritaGozId: null, haritaAlanId: null, satirSayisi: 2, sonSayim: null } as unknown as Konum;
     sunucuKur(OKUYUCU, { 'GET /stok/konumlar': () => json(200, { satirlar: [k], toplam: 1, sayfa: 1, sayfaBoyu: 50 } as KonumlarCevabi) });
     ac('/stok/konumlar');
-    fireEvent.click(await screen.findByRole('tab', { name: /Bütün konumlar/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /^Konumlar/ }));
     const tablo = await screen.findByRole('table', { name: 'Konumlar' });
     await within(tablo).findByText('A-01-02');
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);

@@ -57,11 +57,14 @@ export function KonumAcPenceresi({ kapat, ilkTur = 'depo_zemini' }: { kapat: () 
   );
 }
 
-export function Konumlar() {
+export type KonumGorunumu = 'zemin' | 'malzemeler' | 'fason' | 'liste';
+// 4470: Depo ve konumlar sayfasi gorunumu disaridan verir; o zaman kendi basligi ve sekmesi cizilmez.
+export function Konumlar({ disGorunum }: { disGorunum?: KonumGorunumu } = {}) {
   const yonlendir = useNavigate();
   const tanimlar = useIslem('stok.konum-yaz');
   const [ac, setAc] = useState<false | (typeof ELLE_KONUM_TURLERI)[number]>(false);
-  const [gorunum, setGorunum] = useState<'zemin' | 'malzemeler' | 'fason' | 'liste'>('zemin');
+  const [icGorunum, setGorunum] = useState<KonumGorunumu>('zemin');
+  const gorunum = disGorunum ?? icGorunum;
   const liste = useListeDurumu({ suzgecler: { tur: '' as '' | (typeof KONUM_TURLERI)[number] }, suzgecDegerleri: { tur: KONUM_TURLERI }, siralamaAlanlari: ['kod', 'tur'], adres: true });
   const l = useQuery({ queryKey: anahtarlar.liste('konumlar', liste.sorgu), queryFn: () => api.get<KonumlarCevabi>(`/stok/konumlar${sorguMetni(liste.sorgu)}`) });
   const sutunlar: Sutun<Konum>[] = [...SUTUNLAR, {
@@ -70,8 +73,9 @@ export function Konumlar() {
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Konumlar" aciklama="Fabrika zemini (harita kareleri), raf gözleri, mal kabul alanı, üretim çıkışı ve fason kutuları." sag={<>{tanimlar && <Dugme tur="birincil" simge="plus" onClick={() => setAc('depo_zemini')}>Konum aç</Dugme>}<HaritaEsleDugmesi /></>} />
-      <Sekmeler etiket="Konum görünümü" secili={gorunum} sec={setGorunum} sekmeler={[{ anahtar: 'zemin', baslik: 'Fabrika zemini' }, { anahtar: 'malzemeler', baslik: 'Konumdaki malzemeler' }, { anahtar: 'fason', baslik: 'Fason kutuları' }, { anahtar: 'liste', baslik: 'Bütün konumlar' }]} />
+      {disGorunum && tanimlar && <div className="tc-stok-sag"><Dugme tur="birincil" simge="plus" onClick={() => setAc('depo_zemini')}>Konum aç</Dugme></div>}
+      {!disGorunum && <><SayfaBasi baslik="Konumlar" aciklama="Fabrika zemini (harita kareleri), raf gözleri, mal kabul alanı, üretim çıkışı ve fason kutuları." sag={<>{tanimlar && <Dugme tur="birincil" simge="plus" onClick={() => setAc('depo_zemini')}>Konum aç</Dugme>}<HaritaEsleDugmesi /></>} />
+      <Sekmeler etiket="Konum görünümü" secili={gorunum} sec={setGorunum} sekmeler={[{ anahtar: 'zemin', baslik: 'Fabrika zemini' }, { anahtar: 'malzemeler', baslik: 'Konumdaki malzemeler' }, { anahtar: 'fason', baslik: 'Fason kutuları' }, { anahtar: 'liste', baslik: 'Bütün konumlar' }]} /></>}
       {gorunum === 'zemin' && <ZeminIzgarasi />}
       {gorunum === 'malzemeler' && <KonumMalzemeleri />}
       {gorunum === 'fason' && <FasonKutulari ac={tanimlar ? () => setAc('fason') : null} />}

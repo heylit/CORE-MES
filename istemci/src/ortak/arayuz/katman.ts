@@ -19,6 +19,8 @@ export function useKatman<T extends HTMLElement>(acik: boolean, kapat: () => voi
 
     const tus = (o: KeyboardEvent) => {
       if (o.key === 'Escape') {
+        // Açık öneri listesi olan alanda Escape önce listeyi kapatır (alanın kendi işi); katman açık kalır.
+        if (o.target instanceof HTMLElement && o.target.getAttribute('role') === 'combobox' && o.target.getAttribute('aria-expanded') === 'true') return;
         o.stopPropagation();
         kapatRef.current();
         return;

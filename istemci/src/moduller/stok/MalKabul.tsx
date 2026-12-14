@@ -630,7 +630,19 @@ function EmirEksikleri({ emirId, doldur }: { emirId: number; doldur: (l: Satir[]
   );
 }
 
-export function MalKabul() {
+// 4470: Isler'den pencerede acilinca kendi basligi cizilmez.
+// 4470: Isler satirindan gelen siparis satiri kaleme hazir dolar.
+function SiparisSatiriDoldur({ id, doldur }: { id: number; doldur: (x: AcikSiparisSatiri) => void }) {
+  const a = useQuery({ queryKey: anahtarlar.liste('acik-siparis-satirlari', {}), queryFn: () => api.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari') });
+  const [dolduruldu, setDolduruldu] = useState(false);
+  const x = a.data?.satirlar.find((r) => r.id === id);
+  useEffect(() => { if (x && !dolduruldu) { setDolduruldu(true); doldur(x); } }, [x]);
+  if (a.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(a.error)} yenile={() => void a.refetch()} />;
+  if (!a.data || x || dolduruldu) return null;
+  return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Sipariş satırı açık siparişlerde yok: kabul edilmiş ya da kapanmış olabilir.</p>;
+}
+
+export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean; siparisSatirId?: number } = {}) {
   const yazabilir = useIslem('stok.giris');
   const [tur, setTur] = useState<(typeof ELLE_MAL_KABUL_TURLERI)[number]>('satin_alma');
   const [irsaliye, setIrsaliye] = useState('');
@@ -638,6 +650,8 @@ export function MalKabul() {
   // Uyarı yazarken değil, alandan çıkınca aranır.
   const [arananIrsaliye, setArananIrsaliye] = useState('');
   const [satirlar, setSatirlar] = useState<Satir[]>(() => [bosSatir()]);
+  // İşler satırından gelen kabulde sipariş zaten seçilidir; uzun açık sipariş tablosu istenince açılır.
+  const [siparisKapali, setSiparisKapali] = useState(siparisSatirId !== undefined);
   const kabulNedeni = satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : satirlar.some(fasonKutusuz) ? FASON_KUTUSUZ : onayBekleyenMetni(satirlar);
   const [adres, setAdres] = useSearchParams();
   // 2890: iki sekme; seçim adreste durur. Teslim alamayan kişi formu görmez, doğrudan yapılanları görür.
@@ -698,7 +712,7 @@ export function MalKabul() {
   const akisSonucu = komut.isPending ? 'gonderiyor' : komut.isSuccess ? 'basarili' : komut.isError ? 'hata' : 'bekliyor';
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Mal kabul" aciklama="Depo malı sayarak teslim alır; hammaddede parti o anda girilir. Fasondan dönen malzeme hizmet siparişiyle alınır. Logo irsaliyesiyle eşleme ayrıca yapılır." />
+      {!gomulu && <SayfaBasi baslik="Mal kabul" aciklama="Depo malı sayarak teslim alır; hammaddede parti o anda girilir. Fasondan dönen malzeme hizmet siparişiyle alınır. Logo irsaliyesiyle eşleme ayrıca yapılır." />}
       {yazabilir && <Sekmeler etiket="Mal kabul görünümü" secili={sekme} sec={sekmeSec}
         sekmeler={[{ anahtar: 'kabul', baslik: 'Mal kabul', simge: 'truck' }, { anahtar: 'yapilanlar', baslik: 'Mal kabulü yapılanlar', simge: 'list' }]} />}
       {sekme === 'kabul' && (
@@ -732,10 +746,17 @@ export function MalKabul() {
             </FormBolumu>
             {tur === 'satin_alma' && (
               <FormBolumu no={2} baslik="Sipariş" aciklama="Seçilen sipariş satırı malzemeyi, kalan miktarı ve sipariş bağını kaleme doldurur.">
+                {siparisKapali ? (
+                  <p className="tc-stok-bilgi" role="status">
+                    <span>{satirlar.find((s) => s.siparisSatirId === String(siparisSatirId))?.siparisEtiketi ?? 'Sipariş satırı'} seçildi; kalem aşağıda dolu.</span>
+                    <Dugme tur="ikincil" simge="plus" onClick={() => setSiparisKapali(false)}>Başka sipariş satırı ekle</Dugme>
+                  </p>
+                ) : (
                 <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} sec={(x) => setSatirlar((l) => {
                   const bos = l.findIndex((s) => s.kart === '' && !s.siparisSatirId);
                   return bos >= 0 ? l.map((s, i) => (i === bos ? siparistenSatir(s, x) : s)) : [...l, siparistenSatir(bosSatir(), x)];
                 })} />
+                )}
               </FormBolumu>
             )}
             <FormBolumu no={tur === 'satin_alma' ? 3 : 2} baslik="Kalemler"
@@ -746,6 +767,7 @@ export function MalKabul() {
                 doldur={(s) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
             )}
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l])} />}
+            {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} doldur={(x) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((y) => !bosMu(y)), siparistenSatir(bosSatir(), x)]); }} />}
             <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId) && (

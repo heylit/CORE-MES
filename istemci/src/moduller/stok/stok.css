@@ -982,3 +982,14 @@ button.tc-stok-bekleyen { cursor: pointer; }
 }
 /* Kamera kapalıyken (izin yok, fareli cihaz) büyütülecek görüntü yoktur. */
 .tc-stok-okuyucu-kutusu:not(:has(.tc-kod-okuyucu-kamera[data-acik])) .tc-stok-kamera-buyut { display: none; }
+/* 4470: Depo işleri, malzeme içi bölümler. */
+.tc-stok-is-tur { display: inline-flex; align-items: center; gap: var(--b-2); white-space: nowrap; }
+.tc-stok-is-ozet { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-stok-is-aciklama { color: var(--ink-2); }
+.tc-stok-ozet-serit { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-5); margin: 0 0 var(--b-3); }
+.tc-stok-ozet-serit div { display: grid; gap: var(--b-1); }
+.tc-stok-ozet-serit dt { color: var(--ink-2); font-size: var(--yazi-k); }
+.tc-stok-ozet-serit dd { margin: 0; font-weight: 600; }
+.tc-stok-bolum-sar, .tc-stok-bolum { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-stok-isler .tc-stok-is-aciklama { display: block; min-inline-size: 12rem; max-inline-size: 16rem; padding-inline-end: var(--b-3); white-space: normal; }
+.tc-stok-isler .tc-stok-is-ozet { max-inline-size: 15rem; white-space: normal; }

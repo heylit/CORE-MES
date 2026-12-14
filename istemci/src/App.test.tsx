@@ -350,15 +350,17 @@ describe('App modul rotalari', () => {
 
   // 195 a: menüde göremediği alt maddeyi adresle açan kişi ekranı değil yetki iletisini görür; maddeyi gören açar.
   it('alt maddenin islemi olmayan kisi o maddeyi adresle acamaz; islemi olan acar', async () => {
-    const StokAyarlari = () => <p>Stok ayarları</p>;
-    const ayarli = [...rotalar, { yol: '/stok/ayarlar', ekran: StokAyarlari }];
-    await ac(STOK_GOREN, '/stok/ayarlar', ayarli);
+    // 4470: Stok'un alt maddeleri artik hep sayfa.stok ister; ayri islemli alt madde Satin Alma'nin Teklifler maddesidir.
+    const Teklifler = () => <p>Teklifler ekranı</p>;
+    const ayarli = [...rotalar, { yol: '/satin-alma/teklifler', ekran: Teklifler }];
+    const SATIN_ALMA_GOREN: Kullanici = { ...OPERATOR, islemler: ['sayfa.satin-alma'] };
+    await ac(SATIN_ALMA_GOREN, '/satin-alma/teklifler', ayarli);
     expect(screen.getByRole('status').textContent).toContain('Bu bölümü görme yetkiniz yok');
-    expect(screen.queryByText('Stok ayarları')).toBeNull();
+    expect(screen.queryByText('Teklifler ekranı')).toBeNull();
     cleanup();
 
-    await ac({ ...STOK_GOREN, islemler: ['sayfa.stok', 'stok.harita-yaz'] }, '/stok/ayarlar', ayarli);
-    expect(screen.getByText('Stok ayarları')).toBeTruthy();
+    await ac({ ...SATIN_ALMA_GOREN, islemler: ['sayfa.satin-alma', 'satin-alma.oku'] }, '/satin-alma/teklifler', ayarli);
+    expect(screen.getByText('Teklifler ekranı')).toBeTruthy();
   });
 
   it('rotasi olmayan kayitli sayfanin adresi gormeyene yetki iletisi verir, bulunamadi demez', async () => {

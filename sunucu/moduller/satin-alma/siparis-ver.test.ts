@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { DegerlendirmeCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { DegerlendirmeCevabi, KdvSecenekleriCevabi, MalzemeSecenekleriCevabi, SiparisTakibiCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -14,6 +14,7 @@ import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { malzemeGelisTarihleri } from './disari.ts';
 import { SIPARIS_ILETILERI } from './siparis-kurallar.ts';
+import { ILETILER } from './kurallar.ts';
 
 // 3574-1: sipariş satırları (siparis-ver komutu, onaya düşen sipariş, R1 plan gelişi, R2 sipariş kaynaklı teklif, S2 kalem azaltma).
 const PAROLA = 'dogru-parola-1';
@@ -216,5 +217,48 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     assert.deepEqual([oneri.siparisOnerisi?.tur, oneri.kalemler.find((x) => x.id === k2)!.miktar], ['siparis-degistir', '3']);
     const cok = tamam<Talep>(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${t.id}/siparis-onerisi-karari`, { sonuc: 'onay', notlar: '', surum: oneri.surum }));
     assert.equal(cok.kalemler.find((x) => x.id === k2)!.miktar, '5');
+  });
+  test('4467 D3: KDV oranı sipariş verilirken seçilir (o günün geçerli oranlarından); geçersiz oran siparişi vermez; onaya düşen siparişte onayla yazılır', async () => {
+    const sec = tamam<KdvSecenekleriCevabi>(await istek(c.sa, 'GET', '/satin-alma-kdv-secenekleri?tarih=2026-11-22'));
+    assert.equal(sec.genel, '20');
+    assert.ok(sec.oranlar.includes('10'));
+    assert.equal((await istek(c.talep, 'GET', '/satin-alma-kdv-secenekleri?tarih=2026-11-22')).statusCode, 403, 'siparişi vermeyen okumaz');
+    // Yalnız satın almayı okuyan (yazma yok) da okumaz: seçenek siparişi verenindir.
+    await vt().tx(async (db) => {
+      const rol = (await db.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_sa_oku_4467', 'Geçici satın alma okuyan') RETURNING id"))!;
+      await db.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'satin-alma.oku')", [rol.id]);
+    });
+    const okuyan = await rolluKisi('sa-okuyan-4467', 'gecici_sa_oku_4467');
+    assert.equal((await istek(okuyan, 'GET', '/satin-alma-acilis')).statusCode, 200, 'okuyan satın almayı görür');
+    assert.equal((await istek(okuyan, 'GET', '/satin-alma-kdv-secenekleri?tarih=2026-11-22')).statusCode, 403, 'okuyan KDV seçeneklerini almaz');
+    const kdvi = async (t: Talep, teklifId: string) => tamam<SiparisTakibiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${t.id}/siparis-takibi`))
+      .siparisler.find((x) => x.teklifId === teklifId)!;
+    // Geçersiz oran: sipariş verilmez, talep onaylı kalır.
+    const { t, k1, k2, a } = await onayli();
+    const red = await siparisVer(c.sa, t, [baslik(a, { kdvOrani: '18' })], [pay(k1, a, '10', '10'), pay(k2, a, '4', '5')]);
+    assert.deepEqual([red.statusCode, (red.json() as { mesaj?: string }).mesaj], [422, ILETILER.planKdvGecersiz]);
+    // Seçilen oran siparişe elle seçim olarak yazılır; seçilmezse genel oran (elle değil).
+    const r = tamam<Talep>(await siparisVer(c.sa, t, [baslik(a, { kdvOrani: '10' })], [pay(k1, a, '10', '10'), pay(k2, a, '4', '5')]));
+    assert.equal(r.durum, 'siparis_verildi');
+    const s1 = await kdvi(r, a);
+    assert.deepEqual([s1.kdvOrani, s1.kdvElle], ['10', true]);
+    const ikinci = await onayli();
+    const r2 = tamam<Talep>(await siparisVer(c.sa, ikinci.t, [baslik(ikinci.a)], [pay(ikinci.k1, ikinci.a, '10', '10'), pay(ikinci.k2, ikinci.a, '4', '5')]));
+    const s2 = await kdvi(r2, ikinci.a);
+    assert.deepEqual([s2.kdvOrani, s2.kdvElle], ['20', false]);
+    // Onaya düşen sipariş (kararda olmayan firma B): oran öneriyle saklanır, onayda yazılır.
+    const u = await onayli();
+    const oneri = tamam<Talep>(await siparisVer(c.sa, u.t, [baslik(u.b, { kdvOrani: '10' })], [pay(u.k1, u.b, '10', '12'), pay(u.k2, u.b, '4', '5')], 'ORN B daha erken'));
+    assert.ok(oneri.siparisOnerisi);
+    const onaylandi = tamam<Talep>(await oneriKarari(c.mudur, oneri, 'onay'));
+    assert.equal(onaylandi.durum, 'siparis_verildi');
+    const s3 = await kdvi(onaylandi, u.b);
+    assert.deepEqual([s3.kdvOrani, s3.kdvElle], ['10', true]);
+    // Onayda oran yeniden denetlenir: öneride saklanan oran o günün oranlarında yoksa onay sipariş vermez.
+    const e = await onayli();
+    const oneri2 = tamam<Talep>(await siparisVer(c.sa, e.t, [baslik(e.b, { kdvOrani: '10' })], [pay(e.k1, e.b, '10', '12'), pay(e.k2, e.b, '4', '5')], 'ORN B daha erken'));
+    await vt().tx((db) => db.sorgu(`UPDATE satin_alma_siparis_onerisi SET govde = jsonb_set(govde, '{siparisler,0,kdvOrani}', '"18"') WHERE talep_id = $1`, [e.t.id]));
+    const red2 = await oneriKarari(c.mudur, oneri2, 'onay');
+    assert.deepEqual([red2.statusCode, (red2.json() as { mesaj?: string }).mesaj], [422, ILETILER.planKdvGecersiz]);
   });
 });

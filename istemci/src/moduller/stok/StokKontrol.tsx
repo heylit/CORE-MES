@@ -369,7 +369,7 @@ function AyirmaIstekleri() {
   );
 }
 
-export function StokKontrol() {
+export function StokKontrol({ gomulu = false }: { gomulu?: boolean } = {}) {
   // Depo (satın alma yazmayan, stok çıkışı yapan) ayırma isteklerinden başlar.
   const stokCikis = useIslem('stok.cikis');
   const satinAlma = useIslem('satin-alma.yaz');
@@ -379,7 +379,7 @@ export function StokKontrol() {
   const sekme: Sekme = secilen ?? (depo ? 'ayirma' : 'ihtiyac');
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Stok kontrol" aciklama="Teklif istenmemiş talepleri stokla karşılaştırır, karşılananı depodan ayırır; ölçüyle aramada aynı form ve kalitede, fazla pay içindeki çubuk, levha ve artık parçaları en az fireden sıralar." />
+      {!gomulu && <SayfaBasi baslik="Stok kontrol" aciklama="Teklif istenmemiş talepleri stokla karşılaştırır, karşılananı depodan ayırır; ölçüyle aramada aynı form ve kalitede, fazla pay içindeki çubuk, levha ve artık parçaları en az fireden sıralar." />}
       <Sekmeler etiket="Stok kontrol" secili={sekme} sec={sekmeYaz}
         sekmeler={[{ anahtar: 'ihtiyac', baslik: 'Talepler', simge: 'list' }, { anahtar: 'ayirma', baslik: 'Ayırma istekleri', simge: 'pallet' }, { anahtar: 'ara', baslik: 'Ölçüyle ara', simge: 'search' }, { anahtar: 'artik', baslik: 'Artık parçalar', simge: 'box' }]} />
       {sekme === 'ihtiyac' ? <Ihtiyaclar /> : sekme === 'ayirma' ? <AyirmaIstekleri /> : sekme === 'ara' ? <OlcuyleAra /> : <ArtikParcalar />}

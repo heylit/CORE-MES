@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { MalzemeSiralamaAlani, MalzemelerCevabi, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, Secim, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Menu, Secim, Sekmeler, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
+import { StokKontrol } from './StokKontrol.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -22,7 +23,22 @@ const SAYFA_BOYLARI = [50, 100, 200] as const;
 const SIRALAMA_ALANLARI = ['malzeme', 'toplam', 'serbest', 'kritik', 'son'] as const satisfies readonly MalzemeSiralamaAlani[];
 const CSV_ADI = 'stok-malzemeler';
 
+// 4470: stok okuyamayan satin alma ve plan kullanicisi yalniz olcuyle aramayi gorur.
 export function Malzemeler() {
+  const [adres, setAdres] = useSearchParams();
+  const stokOkur = useIslem('sayfa.stok');
+  const bolum = !stokOkur || adres.get('bolum') === 'olcu' ? 'olcu' : 'liste';
+  if (bolum === 'olcu') return (
+    <section className="tc-stok">
+      <SayfaBasi baslik="Malzemeler" alt="Ölçüyle arama: aynı form ve kalitede, payı içindeki çubuk, levha ve artık parçalar en az fireden." />
+      {stokOkur && <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="olcu" sec={(b) => setAdres(b === 'liste' ? {} : { bolum: b }, { replace: true })} />}
+      <StokKontrol gomulu />
+    </section>
+  );
+  return <MalzemeListesi bolumSec={() => setAdres({ bolum: 'olcu' }, { replace: true })} />;
+}
+
+function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
   const yonlendir = useNavigate();
   const { bildir } = useBildirim();
   const malKabul = useIslem('stok.giris');
@@ -83,7 +99,9 @@ export function Malzemeler() {
           <EtiketMerkeziDugmesi tur="malzeme" simge="scan" idler={(l.data?.satirlar ?? []).map((m) => m.malzemeId)}>Etiketler</EtiketMerkeziDugmesi>
           <Dugme simge="download" disabled={!l.data?.satirlar.length} yukleniyor={indiriliyor} onClick={() => void indir()}>CSV</Dugme>
           <Link to="/malzemeler/yeni"><Dugme simge="layers">Malzeme kartı aç</Dugme></Link>
+          {malKabul && <Menu etiket="Malzemeler: diğer işlemler" ipucu="Diğer işlemler" ogeler={[{ anahtar: 'baslangic', baslik: 'Başlangıç stoğu yükle (Excel)', simge: 'upload', sec: () => { void yonlendir('/stok/baslangic-stogu'); } }]} />}
         </>} />
+      <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') bolumSec(); }} />
       <MalzemeSekmeleri secili="malzemeler" metin={arama} />
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (

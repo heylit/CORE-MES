@@ -52,7 +52,7 @@ import {
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, fasonDonusuAdimlari, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
-  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, gondermeEtkileri, gondermeSablonlari,
+  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
@@ -410,6 +410,7 @@ async function isEmriTaslaklari(
   const hazirliklar = await isEmriHazirlikDurumlari(db, girdiler.flatMap((g) => (g.istasyon?.tip === 'talasli' ? [g.isEmri.id] : [])));
   // 744 a: ilk parça kararı ve seçimi adım başınadır. 3689-2: rotada ve planda bulunmayan adım (rotasız emir, ek adım) ilk parça istemez.
   const ilkParcalar = await adimIlkParcaKararlari(db, girdiler.map((g) => g.isEmri.id));
+  const talimatSayilari = await isEmriTalimatSayilari(db, girdiler.map((g) => g.isEmri.id));
   const ilkParcaSecimleri = await adimIlkParcaSecimleri(db, [...new Set(girdiler.flatMap((g) => { const r = anahtar(g.isEmri).revizyonId; return r === null ? [] : [r]; }))]);
   // 3689-2: Kalite Merkezi planı rotadaki seçimin önündedir; plan yoksa ya da kapılı ilk parça taşımıyorsa rotadaki seçim, o da yoksa ilk parça yok.
   const kmIlkParcalar = await ilkParcaPlanlari(db, girdiler.map((g) => g.isEmri.malzemeNo));
@@ -457,7 +458,7 @@ async function isEmriTaslaklari(
   for (const g of girdiler) {
     const hazirlik = g.istasyon === null ? null : hazirlikEksigi(g.istasyon.tip, hazirliklar.get(g.isEmri.id)?.durum);
     const aql = paketTuru(g.opGrubu, g.istasyon) === 'kalite' ? aqlPlanlari.get(aqlAnahtari(g)) ?? null : null;
-    const taslak = isEmrindenTaslakPaket({ ...g, hazirlik, aql, ilkParca: ilkParcalar.get(g.isEmri.id) ?? null,
+    const taslak = isEmrindenTaslakPaket({ ...g, hazirlik, aql, ilkParca: ilkParcalar.get(g.isEmri.id) ?? null, talimatSayisi: talimatSayilari.get(g.isEmri.id) ?? 0,
       ilkParcaSecimi: ilkParcaSecimiBul(g.isEmri),
       ilkParcaGerekli: ilkParcaGereksinimi(ilkParcaSecimiBul(g.isEmri), g.istasyon?.tip ?? null) === 'gerekli',
       girenler: girenler.get(`${g.isEmri.uretimEmriId}:${g.isEmri.opNo}`), depoBaglami: depoBaglamlari.get(g.isEmri.id) });
@@ -917,6 +918,10 @@ export async function belgeYaz(
   const bicim = belgeBicimiHatasi(depo, g.govde, kimlik);
   if (bicim !== null) throw dogrulama(bicim.ileti, bicim.alan);
   if (depo === 'downs') return durusBelgesiYaz(db, kullanici, kimlik, { ...g, govde: g.govde });
+  // 4474 D3: yayına geçen iş emri paketi, belge kilidinden ÖNCE üst emri paylaşımlı kilitler (emir -> belge sırası, emri tutup paket yazan
+  // yollarla aynı); adedi değişen emirle yayın sıraya girer. Geçiş kilitsiz okumayla bulunur, yarışan yazım sürüm denetiminde çakışır.
+  const yayinaGecen = depo === 'pkgs' ? paketYayinGecisi(kimlik, (await sorgular.belge(db, depo, kimlik))?.govde, g.govde) : null;
+  if (yayinaGecen?.yayinda === true) await yayinIcinUstEmriKilitle(db, yayinaGecen.isEmriId);
   const mevcut = await sorgular.surumKilitle(db, depo, kimlik);
   if (yerelPaketReddi(depo, kimlik, mevcut)) throw yetkiYok(ILETILER.yerelPaket);
   const guncel = mevcut === null ? null : await sorgular.belge(db, depo, kimlik);

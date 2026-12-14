@@ -3169,6 +3169,12 @@ describe('4424 liste araç satırı ve sütun araması', () => {
   });
 
   it('firma temizlenince firmaId istekten kalkar', async () => {
+    // 4470: açık öneri listesinde Escape önce listeyi kapatır; süzgeç penceresi ikinci Escape ile kapanır.
+    const kapatFirma = () => {
+      fireEvent.keyDown(screen.getByRole('combobox', { name: /^Firma/ }), { key: 'Escape' });
+      const kalan = screen.queryByRole('combobox', { name: /^Firma/ });
+      if (kalan) fireEvent.keyDown(kalan, { key: 'Escape' });
+    };
     const istekler = sunucuKur(OKUYUCU);
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
@@ -3180,7 +3186,7 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler?')).at(-1)!.yol).toContain('firmaId=7'));
     fireEvent.change(screen.getByRole('combobox', { name: /^Firma/ }), { target: { value: '' } });
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler?')).at(-1)!.yol).not.toContain('firmaId='));
-    fireEvent.keyDown(screen.getByRole('combobox', { name: /^Firma/ }), { key: 'Escape' });
+    kapatFirma();
 
     // Süzgeç çipinden kaldırma ve "Tümünü temizle" de firmayı sunucu isteğinden çıkarır.
     const firmaSec = async () => {
@@ -3190,7 +3196,7 @@ describe('4424 liste araç satırı ve sütun araması', () => {
       fireEvent.change(k, { target: { value: 'Deneme' } });
       fireEvent.click(await screen.findByRole('option', { name: /Deneme Musteri A/ }));
       await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler?')).at(-1)!.yol).toContain('firmaId=7'));
-      fireEvent.keyDown(screen.getByRole('combobox', { name: /^Firma/ }), { key: 'Escape' });
+      kapatFirma();
     };
     await firmaSec();
     fireEvent.click(await screen.findByRole('button', { name: /^Firma süzgecini kaldır/ }));

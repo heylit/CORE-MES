@@ -1,19 +1,15 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
-import { Ayarlar } from './Ayarlar.tsx';
 import { BaslangicStogu } from './BaslangicStogu.tsx';
-import { Depo } from './Depo.tsx';
-import { DepoSevk } from './DepoSevk.tsx';
+import { DepoKonumlar } from './DepoKonumlar.tsx';
+import { Isler } from './Isler.tsx';
 import { Fis } from './Fis.tsx';
 import { Hareketler } from './Hareketler.tsx';
 import { MalzemeFisi } from './MalzemeFisi.tsx';
 import { MalzemeFisleri } from './MalzemeFisleri.tsx';
 import { EskiToplamaYolu, Hazirlik } from './Hazirlik.tsx';
-import { IsKutusu } from './IsKutusu.tsx';
 import { KomutKarti } from './KomutKarti.tsx';
 import { KonumAyrinti } from './KonumAyrinti.tsx';
-import { Konumlar } from './Konumlar.tsx';
-import { MalKabul } from './MalKabul.tsx';
 import { MalKabulAyrinti } from './MalKabulAyrinti.tsx';
 import { kuyrukDinleyicisiKur } from './irsaliye-kuyrugu.ts';
 import { MalzemeAyrinti } from './MalzemeAyrinti.tsx';
@@ -27,8 +23,6 @@ import { SayimOnaylari } from './SayimOnaylari.tsx';
 import { SayimDuzeltme } from './SayimDuzeltme.tsx';
 import { DefterFarklari } from './DefterFarklari.tsx';
 import { SahipsizStatulu } from './SahipsizStatulu.tsx';
-import { Sepet } from './Sepet.tsx';
-import { StokKontrol } from './StokKontrol.tsx';
 import { SeriListeler } from './SeriListeler.tsx';
 import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 
@@ -42,21 +36,33 @@ const eskiTurAdresi = (yol: string) => function EskiTurAdresi() {
   return <Navigate replace to={{ pathname: yol, search, hash }} />;
 };
 
+// 4470: menüden kalkan sayfanın adresi yeni yerine gider; adresteki sorgu korunur, hedefin kendi sorgusu önce gelir.
+// İş listesi satırları bağlanana dek (D2, D3) istek, sayım, defter farkı ve belge listeleri kendi adresinde kalır; Depo işleri
+// sayfasının "Diğer işlemler" menüsünden açılır.
+const yonlen = (hedef: string) => function Yonlen() {
+  const { search, hash } = useLocation();
+  const [yol, ek = ''] = hedef.split('?');
+  const q = new URLSearchParams(ek);
+  new URLSearchParams(search).forEach((v, k) => { if (!q.has(k)) q.set(k, v); });
+  const metin = q.toString();
+  return <Navigate replace to={{ pathname: yol, search: metin ? `?${metin}` : '', hash }} />;
+};
+
 // Alt yollar `/stok` sayfasına aittir; ikinci menüyü kabuk `STOK_IKINCI_MENU` verisinden çizer.
 export const rotalar: ModulRotasi[] = [
-  { yol: '/stok', ekran: IsKutusu },
+  { yol: '/stok', ekran: Isler },
   { yol: '/stok/okut', ekran: OkutYonlendir },
-  { yol: '/stok/sepet', ekran: Sepet },
+  { yol: '/stok/sepet', ekran: yonlen('/stok?pencere=transfer') },
   { yol: '/stok/fisler/:id', ekran: Fis },
   { yol: '/stok/hazirlik', ekran: Hazirlik },
   { yol: '/stok/hazirlik/:id', ekran: Hazirlik },
   { yol: '/stok/toplama', ekran: EskiToplamaYolu },
-  { yol: '/stok/depo', ekran: Depo },
+  { yol: '/stok/depo', ekran: DepoKonumlar },
   { yol: '/stok/yerlesim', ekran: YerlesimDuzenleyici },
   { yol: '/stok/toplama/:id', ekran: EskiToplamaYolu },
-  { yol: '/stok/mal-kabul', ekran: MalKabul },
+  { yol: '/stok/mal-kabul', ekran: yonlen('/stok?pencere=mal-kabul') },
   { yol: '/stok/baslangic-stogu', ekran: BaslangicStogu },
-  { yol: '/stok/depo-sevk', ekran: DepoSevk },
+  { yol: '/stok/depo-sevk', ekran: yonlen('/stok?tur=sevk&pencere=sevk') },
   { yol: '/stok/istekler', ekran: EskiToplamaYolu },
   { yol: '/stok/mal-kabul/:id', ekran: MalKabulAyrinti },
   { yol: '/stok/malzemeler', ekran: Malzemeler },
@@ -68,7 +74,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/kimyasallar', ekran: eskiTurAdresi(MALZEME_SEKME_YOLLARI.kimyasallar) },
   { yol: '/stok/kesici-takimlar', ekran: eskiTurAdresi(MALZEME_SEKME_YOLLARI['kesici-takimlar']) },
   { yol: '/stok/aparatlar', ekran: eskiTurAdresi(MALZEME_SEKME_YOLLARI.aparatlar) },
-  { yol: '/stok/kontrol', ekran: StokKontrol },
+  { yol: '/stok/kontrol', ekran: yonlen('/stok/malzemeler?bolum=olcu') },
   { yol: '/stok/hareketler', ekran: Hareketler },
   { yol: '/stok/refakat-kartlari', ekran: RefakatKartlari },
   { yol: '/stok/malzeme-fisleri', ekran: MalzemeFisleri },
@@ -80,9 +86,9 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/sayim-duzeltme', ekran: SayimDuzeltme },
   { yol: '/stok/defter-farklari', ekran: DefterFarklari },
   { yol: '/stok/sahipsiz-statulu', ekran: SahipsizStatulu },
-  { yol: '/stok/konumlar', ekran: Konumlar },
+  { yol: '/stok/konumlar', ekran: eskiTurAdresi('/stok/depo') },
   { yol: '/stok/konumlar/:id', ekran: KonumAyrinti },
-  { yol: '/stok/raflar', ekran: Raflar },
+  { yol: '/stok/raflar', ekran: yonlen('/stok/depo?bolum=raflar') },
   { yol: '/stok/raflar/:id', ekran: Raflar },
-  { yol: '/stok/ayarlar', ekran: Ayarlar },
+  { yol: '/stok/ayarlar', ekran: yonlen('/stok/depo?bolum=ayarlar') },
 ];

@@ -1,8 +1,8 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
-import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
-import { rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { FASON_DONUS_YETKI_DISI, bosIsler, yalnizFasonDonusuMu } from './kurallar.ts';
+import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
@@ -72,6 +72,8 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/statuler', yetki: { biri: [...OKUMA.biri, 'stok.istek'] }, cevap: statulerCevabi, isle: ({ db }) => s.statuler(db) }),
   uc({ yontem: 'GET', yol: '/stok/depolar', yetki: OKUMA, cevap: depolarCevabi, isle: ({ db }) => s.depoListesi(db) }),
 
+  // 4470: depo işleri tablosu; stok okuma kümesi. Satırlar kaynak başına kendi okuma yetkisiyle süzülür (D2).
+  uc({ yontem: 'GET', yol: '/stok/isler', yetki: OKUMA, cevap: islerCevabi, isle: () => bosIsler() }),
   uc({ yontem: 'GET', yol: '/stok/konumlar', yetki: OKUMA, sorgu: konumlarSorgusu, cevap: konumlarCevabi, isle: ({ db, sorgu }) => s.konumListesi(db, sorgu) }),
   // 3582: alternatif kartların stok miktarı; yeni işlem yok, stok okuma kümesi.
   uc({ yontem: 'GET', yol: '/stok/malzeme-miktarlari', yetki: OKUMA, sorgu: malzemeMiktarlariSorgusu, cevap: malzemeMiktarlariCevabi, isle: ({ db, sorgu }) => s.malzemeMiktarlari(db, sorgu.idler) }),

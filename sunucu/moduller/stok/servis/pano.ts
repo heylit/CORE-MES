@@ -117,28 +117,12 @@ async function eksikEmirSayisi(db: Db): Promise<number> {
 // Sayaç ucu: madde anahtarı -> sayı. Yetkisi olmayan maddenin sayısı null (kabuk göstermez); sayılamayan madde null.
 export async function menuSayaclari(db: Db, islemler: readonly string[], kisiId: number): Promise<IkinciMenuSayaclari> {
   const k = await isKutusu(db, islemler, kisiId);
-  const kapsamliIstasyonlar = await istekIstasyonlari(db, { id: kisiId, islemler });
   // İş kutusu ekranındaki satır sayısı: sıfır olmayan her iş türü bir satırdır (ekranla aynı sayı). Ekran eşlemeyi koşabilene eşlenmemiş
   // harita yerini de iş olarak gösterir; sayaç da sayar.
   const eslenmemis = STOK_ESLEME_ISLEMLERI.some((i) => islemler.includes(i)) ? (await haritaOzeti(db)).eslenmemis : 0;
   const isler = [k.kabuldeBekleyen, k.eksiBakiye, k.kritik, k.logoFarki, k.logoHatasi, k.sayimBekleyen ?? 0, k.fasondaEksik, k.fasonEksikGonderimi, k.teslimBekleyenIstek ?? 0, k.depoyaGelenTeslim ?? 0, eslenmemis, k.defterFarki ?? 0].filter((n) => n > 0).length;
-  return {
-    'is-kutusu': islemler.includes('sayfa.stok') ? isler : null,
-    'mal-kabul': islemler.includes('stok.giris') ? k.logoFarki : null,
-    // Başlangıç stoğu (3129): iş listesi yok, sayaç yok.
-    'baslangic-stogu': null,
-    // Hazırlık: bekleyen istekler ve açık listeler birlikte.
-    hazirlik: islemler.includes('stok.transfer') || islemler.includes('stok.toplama')
-      ? (islemler.includes('stok.transfer') ? await sorgular.acikIstekSayisi(db, kapsamliIstasyonlar) : 0) + await sorgular.toplamaSay(db, 'topluyor', kapsamliIstasyonlar) : null,
-    depo: null, 'komut-karti': null, kontrol: null, 'seri-listeler': null,
-    // Depo sevk (960): sayaç yok; liste sevkiyatın tetiklediği kalemlerdir, kabuk rozet göstermez.
-    'depo-sevk': null,
-    sepet: islemler.includes('stok.transfer') ? (await sorgular.sepetSatirlari(db, kisiId)).length : null,
-    malzemeler: null, hareketler: null, 'refakat-kartlari': null, 'malzeme-fisleri': null, konumlar: null, ayarlar: null,
-    'sayim-duzeltme': islemler.includes('stok.sayim-onayla') ? await sorgular.bekleyenSayimFarkiSayisi(db) : null,
-    'sahipsiz-statulu': null,
-    'defter-farklari': k.defterFarki ?? null,
-  };
+  // 4470: ikinci menü üç sayfadır; İşler rozeti iş satırı sayısıdır, Malzemeler ve Depo ve konumlar sayaç taşımaz.
+  return { 'is-kutusu': islemler.includes('sayfa.stok') ? isler : null, malzemeler: null, depo: null };
 }
 
 // ---- Stok değeri (1382 d): üç yöntemin tek hesabı ---------------------------------------------------------------------------

@@ -48,7 +48,8 @@ describe('Stok tür listeleri (2099-6 a)', () => {
 // 2896: tür listeleri Malzemeler'in sekmeleridir; ikinci menüde ayrı madde değildir.
 const PANEL = { malzemeCesidi: 0, kritik: 0, eksi: 0, kabulde: 0 };
 const BOS_MALZEMELER = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
-const turSekmeleri = () => screen.getByRole('tablist', { name: 'Malzeme türü' });
+// 4470: tür tablonun üstünde tek seçimli çiptir (basılı düğme).
+const turSekmeleri = () => screen.getByRole('group', { name: 'Malzeme türü' });
 
 describe('Malzeme türü sekmeleri (2896)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -60,13 +61,13 @@ describe('Malzeme türü sekmeleri (2896)', () => {
     });
     ac('/stok/malzemeler');
     await screen.findByText(/Bu süzgece uyan malzeme yok/);
-    const sekmeler = within(turSekmeleri()).getAllByRole('tab').map((t) => t.textContent);
-    expect(sekmeler).toEqual(['Malzemeler', 'Kimyasallar', 'Kesici takımlar', 'Aparatlar']);
-    expect(within(turSekmeleri()).getByRole('tab', { name: 'Malzemeler' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(within(turSekmeleri()).getByRole('tab', { name: 'Aparatlar' }));
+    const sekmeler = within(turSekmeleri()).getAllByRole('button').map((t) => t.textContent);
+    expect(sekmeler).toEqual(['Bütün türler', 'Kimyasal', 'Kesici takım', 'Aparat']);
+    expect(within(turSekmeleri()).getByRole('button', { name: 'Bütün türler' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(turSekmeleri()).getByRole('button', { name: 'Aparat' }));
     expect(await screen.findByText(/"Kalıp ve aparat" kategorisiyle/)).toBeTruthy();
-    expect(within(turSekmeleri()).getByRole('tab', { name: 'Aparatlar' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(within(turSekmeleri()).getByRole('tab', { name: 'Malzemeler' }));
+    expect(within(turSekmeleri()).getByRole('button', { name: 'Aparat' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(turSekmeleri()).getByRole('button', { name: 'Bütün türler' }));
     expect(await screen.findByText(/Bu süzgece uyan malzeme yok/)).toBeTruthy();
   });
 
@@ -78,7 +79,7 @@ describe('Malzeme türü sekmeleri (2896)', () => {
     sunucuKur(DEPOCU, { [`GET /stok/tur-listeleri/${liste}`]: () => json(200, { bugun: '2026-11-04', satirlar: [] }) });
     ac(adres);
     expect(await screen.findByText(bos)).toBeTruthy();
-    expect(within(turSekmeleri()).getByRole('tab', { selected: true })).toBeTruthy();
+    expect(within(turSekmeleri()).getByRole('button', { pressed: true })).toBeTruthy();
   });
 
   it('ikinci menüde tür maddeleri yok; sekme adreslerinde Malzemeler etkin ve görünürlük sayfa.stok ile aynı', () => {

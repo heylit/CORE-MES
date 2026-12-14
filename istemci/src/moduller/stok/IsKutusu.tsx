@@ -105,7 +105,8 @@ function SayimBekleyenler() {
   );
 }
 
-export function IsKutusu() {
+// 4470 D1: Depo işleri sayfasında gömülü durur; iş satırları tabloya geçince (D3) kalkar.
+export function IsKutusu({ gomulu = false }: { gomulu?: boolean } = {}) {
   const tanimlar = useEsleyebilir();
   const malKabulYetkisi = useIslem('stok.giris');
   const cikisYetkisi = useIslem('stok.cikis');
@@ -117,7 +118,7 @@ export function IsKutusu() {
   const d = p.data;
   return (
     <section className="tc-stok">
-      <SayfaBasi
+      {!gomulu && <SayfaBasi
         baslik="Bugün"
         alt={s.data ? `${bugunMetni()}. ${l.length ? `Sizi bekleyen ${l.length} iş var.` : 'Bekleyen iş yok.'}` : bugunMetni()}
         sag={<>
@@ -125,7 +126,7 @@ export function IsKutusu() {
           {cikisYetkisi && <Dugme simge="truck" onClick={() => paneliAc({ sekme: 'okut' })}>Sevk çıkışı</Dugme>}
           <Link to="/malzemeler"><Dugme simge="layers">Malzeme kartları</Dugme></Link>
         </>}
-      />
+      />}
       {(s.isPending || p.isPending) && <DurumKutusu durum="yukleniyor" />}
       {s.isError && <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => void s.refetch()} />}
       {s.data && (

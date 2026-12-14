@@ -168,16 +168,15 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     await esikYaz('0');
   });
 
-  test('1279 a onay sayımdaki farkı yazar: sayım ile onay arasındaki çıkış korunur; beklenen verilen eski sayım 409 kuralını sürdürür; menü sayacı', async () => {
+  test('1279 a onay sayımdaki farkı yazar: sayım ile onay arasındaki çıkış korunur; beklenen verilen eski sayım 409 kuralını sürdürür', async () => {
     await esikYaz('0');
     const k = await kart();
     const p = await malKabul(k, '10');
     const z = await kabul();
     assert.equal((await istek('depo', 'POST', '/stok/sayim', { konumId: z, satirlar: [{ malzemeId: k, partiId: p, beklenenMiktar: '9', sayilanMiktar: '7' }] })).durum, 409);
     assert.equal((await sayim('depo', z, k, p, '7')).durum, 200);
-    const sayac = await istek<Record<string, number | null>>('mudur', 'GET', '/stok/menu-sayaclari');
-    assert.ok((sayac.govde['sayim-duzeltme'] ?? 0) >= 1, JSON.stringify(sayac.govde));
-    assert.equal((await istek<Record<string, number | null>>('operator', 'GET', '/stok/menu-sayaclari')).govde['sayim-duzeltme'], null);
+    // 4470: Sayım ve düzeltme menü maddesi kalktı; onay bekleyen fark İşler tablosunun satırı olur (D2), menü sayacı taşımaz.
+    assert.equal((await istek<Record<string, number | null>>('mudur', 'GET', '/stok/menu-sayaclari')).govde['sayim-duzeltme'], undefined);
     // Sayımdan sonra aynı partiden çıkış: onay yalnız sayım farkını (-3) yazar, çıkışı ezmez (10 - 2 - 3).
     assert.equal((await istek('depo', 'POST', '/stok/cikis', { malzemeId: k, konumId: z, miktar: '2', cikisNedeni: 'numune' })).durum, 200);
     const f = (await bekleyen(k))!;

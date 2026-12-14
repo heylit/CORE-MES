@@ -48,8 +48,8 @@ export const IS_AKISLARI: readonly IsAkisi[] = [
     { yol: '/satin-alma/talepler', ad: 'Talep', simge: 'list', sayac: 'talepler' },
     { yol: '/satin-alma/onaylar', ad: 'Onay', simge: 'check', sayac: 'onaylar' },
     { yol: '/satin-alma/siparisler', ad: 'Sipariş', simge: 'cart' },
-    { yol: '/stok/mal-kabul', ad: 'Mal kabul', simge: 'truck' },
-    { yol: '/stok', ad: 'Stok', simge: 'pallet' },
+    { yol: '/stok', ad: 'Mal kabul', simge: 'truck' },
+    { yol: '/stok/malzemeler', ad: 'Stok', simge: 'pallet' },
   ] },
   { anahtar: 'finans', ad: 'Finans', simge: 'lira', adimlar: [
     { yol: '/musteri-tedarikci', ad: 'Firma', simge: 'users' },
@@ -142,7 +142,7 @@ export interface GorunenAdim extends AkisAdimi {
   sira: number;
   // Adım sayısının okunacağı uç; yalnız sayacı olan adımda.
   sayacUcu?: `/${string}`;
-  // Akışta bu yolun altında başka adım varsa bağlantı yalnız kendi yolunda seçili görünür ('/stok' ile '/stok/mal-kabul').
+  // Akışta bu yolun altında başka adım varsa bağlantı yalnız kendi yolunda seçili görünür ('/stok' ile '/stok/malzemeler').
   tam: boolean;
 }
 

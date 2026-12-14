@@ -8,6 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { islemMi } from '#paylasilan/islemler.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
+import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import { STOK_IKINCI_MENU } from '#paylasilan/sayfalar/stok.ts';
 import {
   cikisOnerisiCevabi, emirTamamlamaCevabi, hareketlerCevabi, isKutusuCevabi, konumAyrintiCevabi, malKabulAyrintiCevabi, malKabulCevabi, malzemeAyrintiCevabi, malzemelerCevabi,
@@ -161,13 +162,23 @@ describe('stok (gerçek PostgreSQL)', () => {
   test('menü: her madde kayıtlı bir işlem ister, oturum yazılmaz; sayaç ucu anahtarlarla eşler (K6)', async () => {
     const maddeler: readonly { anahtar: string; islem: string }[] = STOK_IKINCI_MENU.gruplar.flatMap((g): readonly { anahtar: string; islem: string }[] => g.maddeler);
     for (const m of maddeler) assert.ok(islemMi(m.islem), `${m.anahtar}: ${m.islem}`);
+    // 4470 T1: üç madde, her biri plandaki işlemle; satın alma ve plan Malzemeler'e (ölçüyle ara) girer.
+    const tablo = STOK_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler).map((m) => ({ anahtar: m.anahtar, yol: m.yol, islem: m.islem, veya: 'veya' in m ? m.veya : [] }));
+    assert.deepEqual(tablo, [
+      { anahtar: 'is-kutusu', yol: '/stok', islem: 'sayfa.stok', veya: [] },
+      { anahtar: 'malzemeler', yol: '/stok/malzemeler', islem: 'sayfa.stok', veya: ['satin-alma.yaz', 'plan.yaz'] },
+      { anahtar: 'depo', yol: '/stok/depo', islem: 'sayfa.stok', veya: [] },
+    ]);
+    // Stok sayfası olmadan yalnız satın alma ya da plan yazma işlemi taşıyan kişi menüde yalnız Malzemeler'i görür.
+    for (const islem of ['satin-alma.yaz', 'plan.yaz']) {
+      assert.deepEqual(maddeler.filter((m) => maddeGorunurMu(m, [islem])).map((m) => m.anahtar), ['malzemeler'], islem);
+    }
     const c = await istek<Record<string, number | null>>('satin_alma', 'GET', '/stok/menu-sayaclari');
     assert.equal(c.durum, 200);
     ikinciMenuSayacSemasi.parse(c.govde);
     assert.deepEqual(Object.keys(c.govde).sort(), maddeler.map((m) => m.anahtar).sort());
-    // Yetkiye göre süzülür: giriş işlemi olmayan kişide mal kabul sayısı null; olan kişide sayı.
-    assert.equal(c.govde['mal-kabul'], null);
-    assert.equal(typeof (await depo<Record<string, number | null>>('GET', '/stok/menu-sayaclari')).govde['mal-kabul'], 'number');
+    // 4470: Malzemeler ve Depo ve konumlar sayaç taşımaz.
+    assert.deepEqual([c.govde['malzemeler'], c.govde['depo']], [null, null]);
     // İş kutusu sayısı ekrandaki satır sayısıdır: sıfır olmayan iş türü sayısı, adetlerin toplamı değil.
     const kutu = (await depo<Record<string, number>>('GET', '/stok/is-kutusu')).govde;
     const satir = ['kabuldeBekleyen', 'eksiBakiye', 'kritik', 'logoFarki', 'logoHatasi'].filter((a) => (kutu[a] ?? 0) > 0).length;
