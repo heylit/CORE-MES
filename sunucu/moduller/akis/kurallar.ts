@@ -38,6 +38,19 @@ export interface AkisHareketi {
 export interface AkisOlayi { isEmriId: number | null; zaman: string; olay: UretimOlayi; kisiId?: number; durusNedeniId?: number | null }
 export interface AkisSayimi { isEmriId: number | null; zaman: string; tur: 'saglam' | 'hurda'; adet: number; kisiId?: number; hurdaNedeniId?: number | null }
 
+// 4494 D3: kartsız başlatılan işin sayımı hiçbir kartta değildir; kartın adım satırı 0 yerine "kartsız N" der. Sayım karta yazılmaz,
+// yalnız adım başına toplanır (düzeltmeler dahil net). Kartsız sayımı olmayan adım listede yoktur.
+export function kartsizSayimlar(sayimlar: readonly (AkisSayimi & { refakatPartisiId: number | null })[]): { isEmriId: number; saglam: number; hurda: number }[] {
+  const adim = new Map<number, { isEmriId: number; saglam: number; hurda: number }>();
+  for (const s of sayimlar) {
+    if (s.refakatPartisiId !== null || s.isEmriId === null) continue;
+    const x = adim.get(s.isEmriId) ?? { isEmriId: s.isEmriId, saglam: 0, hurda: 0 };
+    x[s.tur] += s.adet;
+    adim.set(s.isEmriId, x);
+  }
+  return [...adim.values()].map((x) => ({ ...x, saglam: Math.max(0, x.saglam), hurda: Math.max(0, x.hurda) })).filter((x) => x.saglam + x.hurda > 0);
+}
+
 export interface AkisGirdisi {
   simdi: string;
   // baslama Üretim Emirleri'nin emir başlamasıdır (ilk başlatma); "Üretim başladı" damgası odur (AKS-4 a).
