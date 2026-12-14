@@ -2684,8 +2684,8 @@ export async function emirMalzemeIhtiyaci(db: Db, emirId: number): Promise<Malze
   return (await emirlerinMalzemeIhtiyaci(db, [emirId])).get(emirId) ?? null;
 }
 // Toplu okuma: emir sayısından bağımsız dört sorgu (stok özeti her açık emri sayar; yük testi 2026-10-18). Ürün kartı olmayan ya da
-// bulunmayan emirde null.
-export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[]): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
+// bulunmayan emirde null. 4474: adetler verilirse emrin adedi yerine o adetle hesaplanır (adet değişiminin ön izlemesi; kayıt yazılmaz).
+export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[], adetler?: ReadonlyMap<number, number>): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
   const sonuc = new Map<number, MalzemeIhtiyaci[] | null>(emirIdleri.map((id) => [id, null]));
   const emirler = (await s.ustEmirlerBul(db, [...sonuc.keys()])).filter((e) => e.malzemeNo !== null);
   if (emirler.length === 0) return sonuc;
@@ -2699,7 +2699,7 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
     const kendi = isEmirleri.filter((i) => i.uretimEmriId === e.id);
     const kendiIdleri = new Set(kendi.map((i) => i.id));
     sonuc.set(e.id, malzemeIhtiyaci(
-      e.adet,
+      adetler?.get(e.id) ?? e.adet,
       kendi.map((i) => ({ id: i.id, sira: i.sira, opNo: i.opNo, firePayiYuzde: Number(i.firePayiYuzde), onculler: i.onculler, birimCarpani: carpanlar.get(i.id) ?? null })),
       bilesenler.filter((b) => kendiIdleri.has(b.isEmriId)).map((b) => ({ isEmriId: b.isEmriId, malzemeNo: b.malzemeNo, miktar: Number(b.miktar), fireYuzde: Number(b.fireYuzde) })),
       birlesmeSiralari(dogrudanAltPartiler(agac, e.id), kendi),

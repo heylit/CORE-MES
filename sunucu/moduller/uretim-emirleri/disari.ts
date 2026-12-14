@@ -1015,3 +1015,6 @@ export { elleEngelleriyle, elleKanalindaMi } from './kural-gecisi.ts';
 export { malzemeYokGec, terminalMalzemeYokGecer, type MalzemeYokIzi } from './malzeme-yok.ts';
 // 4390 (Risk k2): Üretim Terminali (Arkon) komutunun operatör kaynağı; sayım kanalı terminal sayımını stok testinde de kurar.
 export { operatorTerminaliyle, sayimKanaliyla } from './servis.ts';
+// 4474: adet değişimi; stok olayı dinler, üst modüller koşul ve uyarıları tek çözücüyle verir (kablolama).
+export { emirAdediDegistiDinle } from './emir-olaylari.ts';
+export { adetCozuculeriKaydet, type AdetCozuculeri } from './adet-degisimi.ts';

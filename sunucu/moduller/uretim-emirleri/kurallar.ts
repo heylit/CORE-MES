@@ -2771,3 +2771,33 @@ export function fazlaAcilisUyarisi(miktar: number, acik: number, yeni: number, e
   const fazla = Math.round((acik + yeni - miktar) * 1000) / 1000;
   return fazla > 0 ? `Kalem ${adetYazisi(miktar)}, açık emirler ${adetYazisi(acik)}; ${adetYazisi(fazla)} adet fazla açılıyor.` : null;
 }
+
+// 4474: başlamamış emrin adedi doğrudan değişir (812 a yalnız bu alan için). Koşulların sırası kartın tablosudur: önce kapalı, sonra
+// adedi başka kayda bağlı emir (parti, kol, dağıtılmış, takvim), sonra üretimin başladığını gösterenler. İleti yapılacak işi söyler.
+export const ADET_KAPALI = 'Kapalı emrin adedi değişmez.';
+export const ADET_PARTI = 'Ana emre geri katıp yeniden bölün.';
+export const ADET_TAKVIM = 'Adet teslim takviminden gelir.';
+export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Eksik için telafi, fazla için bölme kullanın.';
+export const adetTerminalde = (opNo: number): string => `Op ${String(opNo)} terminalde; önce Üretim Hazırlık'tan geri çekin.`;
+export const ADET_MALZEME = 'Emre malzeme çıkmış; önce geri alın.';
+export interface AdetDegisimDurumu {
+  durum: EmirDurumu; arsiv: boolean;
+  // Başka emrin partisi ya da kolu (üst emri var), partilere dağıtılmış ana (üst kayıt) ya da açık partisi/kolu olan.
+  ustEmirId: number | null; ustKayit: boolean; acikAltVar: boolean;
+  takvimli: boolean;
+  // Bir adım bekliyor dışında ya da adıma sayım yazılmış.
+  baslamis: boolean;
+  // Paketi terminalde (yayında) duran ilk adımın OP numarası; yoksa null.
+  terminaldekiOp: number | null;
+  // Emre malzeme teslim edilmiş, sarf ya da zincirde malzeme var, ya da fasona gidiş yazılmış.
+  malzemeCikti: boolean;
+}
+export function adetDegisimIhlali(d: AdetDegisimDurumu): string | null {
+  if (d.arsiv || (d.durum !== 'taslak' && d.durum !== 'planli' && d.durum !== 'basladi')) return ADET_KAPALI;
+  if (d.ustEmirId !== null || d.ustKayit || d.acikAltVar) return ADET_PARTI;
+  if (d.takvimli) return ADET_TAKVIM;
+  if (d.baslamis || d.durum === 'basladi') return ADET_BASLAMIS;
+  if (d.terminaldekiOp !== null) return adetTerminalde(d.terminaldekiOp);
+  if (d.malzemeCikti) return ADET_MALZEME;
+  return null;
+}
