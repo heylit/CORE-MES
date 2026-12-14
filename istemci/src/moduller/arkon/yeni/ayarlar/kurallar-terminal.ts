@@ -16,6 +16,5 @@ export const KILITLI_TERMINAL_KURALLARI: readonly KilitliKural[] = [
   ['SmartES makinesi olan istasyonda makine seçmeden başlatma', 'Makine kaydı boş kalır.'],
   ['Mal kabul adımında kabul yazmadan bitirme', 'Stok girişi yazılmaz.'],
   ['Okutulan refakat kartı yok ya da iptal', 'Lot izi yanlış karta yazılır.'],
-  ['Emir beklemede', 'Bilinçli durdurma; emri düzenleyen kaldırır.'],
   ['Başlamamış işte sayım', 'Süre ve verim kaydı bozulur.'],
 ];

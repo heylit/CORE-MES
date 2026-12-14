@@ -2619,6 +2619,10 @@ export function bekletmeBaslatmaIhlali(bekletmeZamani: string | null, kayitAni: 
   if (kayitAni !== null && Date.parse(kayitAni) < Date.parse(bekletmeZamani)) return null;
   return EMIR_BEKLEMEDE;
 }
+// 4471 D2: gevşetilen "Emir beklemede" geçişinin izi bekletmenin nedenini ve notunu taşır; ustabaşı neyin üstünden geçildiğini görür.
+export function emirBeklemedeMetni(neden: BeklemeNedeni, not: string | null): string {
+  return `Emir beklemede: ${BEKLEME_NEDENI_ADLARI[neden]}${not ? ` (${not})` : ''}`;
+}
 
 // 3396 a: özel hazırlık maddesinin kodu harflidir (1 -> a, 26 -> z, 27 -> aa); proje şablon kalemi kodu rakam kabul etmez.
 export function ozelMaddeKodu(n: number): string {

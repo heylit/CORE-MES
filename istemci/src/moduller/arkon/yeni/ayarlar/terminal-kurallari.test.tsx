@@ -187,6 +187,27 @@ describe('4471 Üretim kuralları tablosu', () => {
     }, { timeout: 10000 });
   }, 40000);
 
+  it('4471 D2 (T27): "Emir beklemede" Başlatırken hücresinde üç etkili seçim, kurulumdan gevşek işaretli; öteki kilitli satırlar seçimsiz', async () => {
+    const yazilan = sahteSunucu(true, [...etkiAyarlari(), etkiSatiri('uretim-emirleri.terminal-emir-beklemede', 'emir beklemede', 'sor')]);
+    const k = await kart();
+    const h = hucre(k, 'Emir beklemede: Başlatırken');
+    expect([...h.options].map((o) => o.textContent)).toEqual(['Uyarır', 'Gerekçeyle geç', 'Durdurur']);
+    expect(h.value).toBe('sor');
+    expect(h.hasAttribute('data-gevsek')).toBe(true);
+    const satir = satirOf(k, 'Emir beklemede');
+    expect(within(satir).getAllByText('Kurulum: Durdurur')).toHaveLength(1);
+    expect(within(satir).getAllByText('—')).toHaveLength(3);
+    expect(satir.closest('tbody')!.textContent).toMatch(/İş, istasyon ve makine/);
+    for (const ad of ['Kalite kararı ya da otomatik kontrol adımı', 'Fason adım', 'İstasyonsuz adım', 'SmartES makinesi olan istasyonda makine seçmeden başlatma', 'Okutulan refakat kartı yok ya da iptal']) {
+      expect(within(satirOf(k, ad)).queryAllByRole('combobox'), ad).toHaveLength(0);
+    }
+    expect(within(k).getAllByRole('rowheader', { name: /^Emir beklemede/ })).toHaveLength(1);
+    fireEvent.change(h, { target: { value: 'durdur' } });
+    await waitFor(() => {
+      expect(yazilan).toEqual([{ yol: '/uretim-emirleri/terminal-kurallari/uretim-emirleri.terminal-emir-beklemede/degistir', govde: { deger: 'durdur', beklenen: 'sor' } }]);
+    }, { timeout: 10000 });
+  }, 40000);
+
   it('ön ayar: pencere değişecek satırları gösterir (gönderme dahil); Uygula yazar, Vazgeç yazmaz', async () => {
     const yazilan = sahteSunucu(true);
     const k = await kart();
