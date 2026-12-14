@@ -297,6 +297,8 @@ export interface IsEmriPaketGirdisi {
   // 3991: iş emrinin yayın maddesi elle onaylı (2893-2 b): sunucu taslak paketi başlatır, terminal de taslağı operatöre gösterir.
   yayinElle?: boolean | undefined;
   gonderme?: GondermeSablonu | undefined;
+  // 4472: iş emrinin operatöre giden talimat maddesi sayısı (emir adımı); sıfırsa paket alanı yazılmaz.
+  talimatSayisi?: number | undefined;
   // Adımın operasyon tipi kodu (GKK, GM, KMM...); terminal kalite görünümünde alt görünümü seçer (2011 a). Yalnız iş türü kalite olan
   // pakete yazılır.
   opTipi?: string | null | undefined;
@@ -424,7 +426,7 @@ export function isEmrindenTaslakPaket(g: IsEmriPaketGirdisi): Record<string, unk
     ...(g.ilkParcaSecimi === undefined ? {} : { rules: ilkParcaKurali(kopya['rules'], g.ilkParcaSecimi !== 'yok') }),
     ...(depo.otoKaynak === null ? {} : { otoKaynak: { depo: depo.otoKaynak } }),
     status: 'draft', version: 0, dirty: true, createdAt: acilma, updatedAt: acilma, by: emir.acan.ad, from: 'tmi',
-    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.yayinElle ? { yayinElle: true } : {}), ...(g.gonderme !== undefined && Object.keys(g.gonderme).length > 0 ? { gonderme: g.gonderme } : {}), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
+    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.yayinElle ? { yayinElle: true } : {}), ...(g.gonderme !== undefined && Object.keys(g.gonderme).length > 0 ? { gonderme: g.gonderme } : {}), ...(g.talimatSayisi !== undefined && g.talimatSayisi > 0 ? { talimat: g.talimatSayisi } : {}), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
       ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
       ...(depo.oneri === null ? {} : { depoOnerisi: depo.oneri }) },
   };

@@ -72,7 +72,7 @@ export {
 } from './sorgular/kapanis/sorgular.ts';
 export {
   type ElleStatuSatiri, type HazirlikOnaySatiri, elleStatuDefteri, elleStatuEkle, hazirlikOnayDefteri, hazirlikOnayiEkle, isEmriKilitle,
-  type ListeSatiri, listeSatirlari, elleMaddeSayilari, listeOlayiEkle, listeMaddesiEkle, listeFotoKaydi,
+  type ListeSatiri, listeSatirlari, elleMaddeSayilari, isEmriTalimatSayilari, listeOlayiEkle, listeMaddesiEkle, listeFotoKaydi,
   type SonDurumSatiri, sonDurumlar, sonDurumGecmisi, sonDurumEkle, emirlerinSonHareketi,
 } from './sorgular/adim-durumu/sorgular.ts';
 export {

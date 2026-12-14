@@ -33,6 +33,11 @@ export function gondermeIsTuru(govde: unknown): GondermeIsTuru {
 
 // Maddenin pakette tam olup olmadığı; null: madde bu iş türünde ölçülmez. İstasyon ayarının boş alanı ekrandaki tür varsayılanını alır
 // (istemci hazirlik/kurallar.ts VARSAYILAN_AYARLAR; ortak fikstür testi iki tarafın aynı sonucu verdiğini ölçer).
+// 4472: CORE iş emri paketinde emrin talimat maddeleri de "Operasyon adımı"dır. Sayıyı yalnız iş emri paketinde sunucu yazar (tmi alanları
+// istemciden alınmaz); yerel ya da emir düzeyi pakette alan sayılmaz, orada yalnız paket adımı (steps) geçer.
+const IS_EMRI_PAKETI = /^tmi-ie-[1-9]\d*(-p[1-9]\d*)?$/;
+const talimatSayisi = (p: Readonly<Record<string, unknown>>): number =>
+  typeof p['id'] === 'string' && IS_EMRI_PAKETI.test(p['id']) ? sayi(nesne(p['tmi'])?.['talimat']) : 0;
 export type GondermeDurumu = Readonly<Record<GondermeMaddesi, boolean | null>>;
 export function gondermeDurumu(govde: unknown): GondermeDurumu {
   const p = nesne(govde) ?? {};
@@ -58,7 +63,7 @@ export function gondermeDurumu(govde: unknown): GondermeDurumu {
     numune = tmi ? Math.min(n, hedef) > 0 : n > 0 && lot >= n;
   }
   return {
-    'gonderme-adim': dizi(p['steps']).length > 0,
+    'gonderme-adim': dizi(p['steps']).length > 0 || talimatSayisi(p) > 0,
     'gonderme-bilgi': dolu(p['no']) && dolu(p['part']) && dolu(p['rev']) && dolu(p['op']) && hedef > 0,
     'gonderme-resim': dolu(p['primary']),
     'gonderme-plan': plan.length > 0 && numune,
