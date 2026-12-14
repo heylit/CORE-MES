@@ -1,3 +1,4 @@
+import { GONDERME_MADDELERI, gondermeAyari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
@@ -476,6 +477,26 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.tx((db) => maddeEtkisiniDegistir(db, mudur, 'takim-omru', 'sor', surum)), yalnizYonetici);
     await assert.rejects(o().vt.tx((db) => terminalKuraliniDegistir(db, mudur, AYRIM, 'gec', 'durdur')), yalnizYonetici);
     assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, AYRIM)), 'durdur');
+  });
+
+  // 4471 (T3): gönderirken eksik bilgi satırları kurulumda Uyarır, üç etkili; tek kartın ucundan okunur ve yalnız yönetici yazar.
+  test('4471 T3: altı gönderme satırı kurulumda Uyarır, uçta görünür; üretim müdürü yazamaz, yönetici yazar', async () => {
+    const y = await yonetici();
+    const cevap = await o().vt.okumaTx((db) => terminalKurallari(db, y));
+    for (const m of GONDERME_MADDELERI) {
+      const satir = cevap.ayarlar.find((x) => x.ayar.anahtar === gondermeAyari(m));
+      assert.equal(satir?.ayar.deger, 'gec', m);
+      assert.deepEqual(satir?.ayar.tur === 'secim' ? satir.ayar.secenekler.map((x) => x.deger) : [], ['durdur', 'sor', 'gec'], m);
+    }
+    const mudur = await kisiEkle('mudur4471t3', 'uretim_muduru');
+    const anahtar = gondermeAyari('gonderme-resim');
+    await assert.rejects(o().vt.tx((db) => terminalKuraliniDegistir(db, mudur, anahtar, 'durdur', 'gec')),
+      (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK' && h.message === YALNIZ_YONETICI);
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, anahtar)), 'gec');
+    await o().vt.tx((db) => terminalKuraliniDegistir(db, y, anahtar, 'durdur', 'gec'));
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, anahtar)), 'durdur');
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, gondermeAyari('gonderme-adim'))), 'gec');
+    await o().vt.tx((db) => terminalKuraliniDegistir(db, y, anahtar, 'gec', 'durdur'));
   });
 
   test('4273 T7: gevşek sayısı açık maddeyi sayar (talimat okundu Uyarır +1), kapalı maddeyi saymaz', async () => {
