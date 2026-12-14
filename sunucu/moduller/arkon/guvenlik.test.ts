@@ -16,7 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { GERCEK_BORU_SVG, GERCEK_CIZIM_SVG, GERCEK_FLANS_SVG } from './cizim-fiksturu.ts';
 import { belgeYaz, belgeler, dosyaParcasi, iletiler } from './servis.ts';
 import * as sorgular from './sorgular.ts';
-import { ALET_ONEKI, ESLENMEYEN_IZINLER, ILETILER } from './kurallar.ts';
+import { ALET_ONEKI, ESLENMEYEN_IZINLER, GONDERME_EKSIGI_OLAYI, ILETILER } from './kurallar.ts';
 import { GONDERME_MADDE_ADI, type GondermeMaddesi, gondermeAyari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { isler } from './isler.ts';
 
@@ -504,6 +504,11 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         assert.equal((await yaz('prep', 'pkgs', 'go-0', 0, { ...adimsiz, history: [] })).govde.sonuc, 'yazildi');
         assert.equal((await yeniden('prep', 'pkgs', 'go-0', { ...adimsiz, status: 'published', version: 1 })).govde.sonuc, 'yazildi');
         assert.deepEqual(uyariIzi((await guncel('pkgs', 'go-0')).govde), ['Operasyon adımı', 'Teknik resim']);
+        // 4471 S4 (Risk U1): uyarıyla giden yayın denetim kaydına da maddelerle yazılır (geçmiş kırpılsa da iz kalır)
+        const izSayisi = await vt().tek<{ n: number }>(
+          "SELECT count(*)::int AS n FROM denetim_kaydi WHERE govde->'_ek' @> $1::jsonb",
+          [JSON.stringify([{ olay: GONDERME_EKSIGI_OLAYI, paket: 'go-0', kip: 'gec', maddeler: 'gonderme-adim,gonderme-resim' }])]);
+        assert.equal(izSayisi?.n, 1);
         // T14: yayın rolü olmayan gönderemez
         assert.equal((await yaz('prep', 'pkgs', 'go-q', 0, { ...TAM, id: 'go-q' })).govde.sonuc, 'yazildi');
         assert.equal((await yeniden('quality', 'pkgs', 'go-q', { status: 'published', version: 1 })).durum, 403);

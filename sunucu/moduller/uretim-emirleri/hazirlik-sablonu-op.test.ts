@@ -19,7 +19,7 @@ import type { IsEmriGirdisi } from './disari.ts';
 import { bekleyeniSil } from './is-emri-servis.ts';
 import { hazirlik, hazirlikCozucusuKaydet } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
-import { hazirlikSablonuOzel, hazirlikSablonuOzelYaz, hazirlikSablonuYaz, sablonGerekmezMaddeleri } from './hazirlik-sablonu.ts';
+import { gondermeSablonlari, hazirlikSablonuOzel, hazirlikSablonuOzelYaz, hazirlikSablonuYaz, sablonGerekmezMaddeleri } from './hazirlik-sablonu.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -277,5 +277,19 @@ describe('uretim-emirleri OP düzeyinde hazırlık farkı (3741, gerçek Postgre
     assert.equal(h.get(ie[0])?.has('olcu-aleti'), true);
     const m = (await matris()).emirler.find((e) => e.emirId === id);
     assert.deepEqual(m?.adimlar.map((a) => [a.isEmriId, a.sablondanFark]), [[ie[0], 1]]);
+  });
+
+  test('4471 S6: gönderme satırı iş türünün sürümünden okunur; türün sürümü yoksa varsayılan şablondan gelir', async () => {
+    const tip2 = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('OPF-T2', 'Deneme tipi 2', 'TAL') RETURNING id"))!.id;
+    await o().vt.tx((db) => hazirlikSablonuYaz(db, kim('mudur'), 'varsayilan', {
+      satirlar: [{ madde: 'gonderme-resim', gerekli: false, rolId: null, gun: 0 }], beklenenSurum: null, gerekce: null,
+    }));
+    const r = await o().vt.tx((db) => uretimEmriAc(db, kim('planlama_proje'), {
+      malzemeNo: urunNo, adet: 4, teslim: null, kaynakRotaRevizyonId: rev, projeId, isEmirleri: [adim(1), { ...adim(2), operasyonTipiId: tip2 }],
+    }));
+    const [turlu, tursuz] = [r.isEmriIdleri[0] ?? 0, r.isEmriIdleri[1] ?? 0];
+    const g = await o().vt.okumaTx((db) => gondermeSablonlari(db, [turlu, tursuz]));
+    assert.deepEqual(g.get(turlu), {}, 'türün sürümü var, gönderme satırı yok: varsayılana düşmez');
+    assert.deepEqual(g.get(tursuz), { 'gonderme-resim': false }, 'türün sürümü yok: varsayılan şablon');
   });
 });
