@@ -20,6 +20,12 @@
 }
 .sa-belge-eposta-yukleme { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); }
 .sa-belge-eposta-eylemler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+/* 4441 D9: düzenleme ve ön izleme yan yana uzayınca Gönder görünür kalsın; pencere gövdesi kayarken alt kenarda durur. */
+/* Alt boşluk pencere gövdesinin iç boşluğu kadar: kayan içerik düğmelerin altından görünmez. */
+.sa-belge-eposta-eylemler { position: sticky; bottom: calc(-1 * var(--b-5)); z-index: 1; padding: var(--b-3) 0 var(--b-5); border-top: 1px solid var(--edge); background: var(--panel-solid); }
+@media (max-width: 767px) {
+  .sa-belge-eposta-eylemler { bottom: calc(-1 * var(--b-4)); padding-bottom: var(--b-4); }
+}
 .sa-belge-eposta-gecmis { display: flex; flex-direction: column; gap: var(--b-2); padding-top: var(--b-3); border-top: 1px solid var(--edge); }
 .sa-belge-eposta-gecmis h3 { margin: 0; font-size: var(--yazi-m); }
 .sa-belge-eposta-gecmis ul { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
@@ -29,7 +35,8 @@
 
 @media (max-width: 479px) {
   .sa-belge-eposta-kime { grid-template-columns: minmax(0, 1fr); }
-  .sa-belge-eposta-eylemler > * { flex: 1 1 100%; }
+  /* Telefonda düğmeler sığdıkça tek satırda: sabit alt çubuk ekranın az yerini alsın. */
+  .sa-belge-eposta-eylemler > * { flex: 1 1 auto; }
 }
 
 /* 4441 referans 2b: Sipariş Emri'nde "Şartnameyi ekle" (basılmaz); bağlantı ve not dar ekranda alta iner. */
