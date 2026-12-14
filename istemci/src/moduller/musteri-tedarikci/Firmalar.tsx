@@ -14,6 +14,7 @@ import type { LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { TUR_ETIKETI, menuSuzgeci } from './gorunum.ts';
 import { CrmRozeti, crmSorulur, useLogoCrm } from './logo-crm.tsx';
 import { useYazabilir } from './yazma.ts';
+import { TUR_KISA, TUR_SIRASI, anahtar, kategoriAdi, useSiniflandirmaSecenekleri } from './siniflandirma.ts';
 import './musteri-tedarikci.css';
 
 const DURUM_SECENEKLERI = [
@@ -51,6 +52,13 @@ function logoSutunu(bagla: ((f: FirmaSatiri) => void) | null, crm: ReturnType<ty
   };
 }
 
+function kategoriMetni(f: FirmaSatiri): string | null {
+  const o = f.kategoriOzeti;
+  if (o === undefined || o.toplam === 0) return null;
+  const ad = o.ilkler.map(kategoriAdi).join(', ');
+  return o.toplam > o.ilkler.length ? `${ad} +${String(o.toplam - o.ilkler.length)}` : ad;
+}
+
 const SUTUNLAR: Sutun<FirmaSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, sirala: true, hucre: (f) => f.kod },
   {
@@ -66,6 +74,22 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
   },
   { anahtar: 'tur', baslik: 'Tür', hucre: (f) => TUR_ETIKETI[f.tur] },
   { anahtar: 'fason', baslik: 'Fason', hucre: (f) => (f.fason ? <Rozet ton="uyari">Fason</Rozet> : <span className="tc-mt-yok">Hayır</span>) },
+  {
+    // 4466: ilk iki kategori ve kalan sayısı; tamamı firma kartında.
+    anahtar: 'kategori',
+    baslik: 'Ne yapar, ne satar',
+    csv: (f) => kategoriMetni(f),
+    hucre: (f) => {
+      const o = f.kategoriOzeti;
+      if (o === undefined || o.toplam === 0) return <span className="tc-mt-yok">yok</span>;
+      return (
+        <span className="tc-mt-rozetler">
+          {o.ilkler.map((k) => <Rozet key={anahtar(k.tur, k.kod)} ton={k.ad === null ? 'pasif' : k.tur === 'hizmet' ? 'uyari' : 'bilgi'}>{kategoriAdi(k)}</Rozet>)}
+          {o.toplam > o.ilkler.length && <span className="tc-mt-yok">{`+${String(o.toplam - o.ilkler.length)}`}</span>}
+        </span>
+      );
+    },
+  },
   { anahtar: 'il', baslik: 'İl', hucre: (f) => f.il },
   { anahtar: 'adres', baslik: 'Adres sayısı', hizala: 'sag', hucre: (f) => String(f.adresSayisi) },
   {
@@ -83,7 +107,7 @@ export function Firmalar() {
   const menu = menuSuzgeci(yol);
   const yazabilir = useYazabilir();
   const liste = useListeDurumu({
-    suzgecler: { ara: '', aktif: true as boolean | '' },
+    suzgecler: { ara: '', aktif: true as boolean | '', kategori: '', sektor: '' },
     suzgecTurleri: { aktif: 'mantik' },
     siralamaAlanlari: SIRALAMA_ALANLARI,
     adres: true,
@@ -130,6 +154,12 @@ export function Firmalar() {
   const crm = useLogoCrm(crmIdleri);
   const logo = logoSutunu(yazabilir ? (f) => baglananYaz(f.id) : null, crm);
   const sutunlar = [...SUTUNLAR.slice(0, 4), logo, ...SUTUNLAR.slice(4)];
+  // Pasif kategori ve sektör süzgeçte sunulmaz; adresten gelen seçili değer listede kalır (seçim kaybolmasın).
+  const secenek = useSiniflandirmaSecenekleri();
+  const kategoriSecenekleri = TUR_SIRASI.flatMap((t) => (secenek.data?.kategoriler ?? [])
+    .filter((d) => d.tur === t && (d.aktif || anahtar(d.tur, d.kod) === liste.suzgecler.kategori))
+    .map((d) => ({ deger: anahtar(d.tur, d.kod), baslik: `${TUR_KISA[d.tur]} › ${d.ad}` })));
+  const sektorSecenekleri = (secenek.data?.sektorler ?? []).filter((x) => x.aktif || x.kod === liste.suzgecler.sektor).map((x) => ({ deger: x.kod, baslik: x.ad }));
 
   return (
     <section className="tc-mt">
@@ -142,7 +172,7 @@ export function Firmalar() {
           </span>
         )}
       >
-        <div className="tc-mt-arac">
+        <div className="tc-mt-arac tc-mt-arac-snf">
           <Girdi
             etiket="Ara"
             type="search"
@@ -163,6 +193,10 @@ export function Firmalar() {
             value={liste.suzgecler.aktif === '' ? '' : String(liste.suzgecler.aktif)}
             onChange={(o) => liste.suzgecDegistir({ aktif: o.target.value === '' ? '' : o.target.value === 'true' })}
           />
+          <Secim etiket="Kategori" bosSecenek="Tümü" secenekler={kategoriSecenekleri} value={liste.suzgecler.kategori}
+            onChange={(o) => liste.suzgecDegistir({ kategori: o.target.value })} />
+          <Secim etiket="Sektör" bosSecenek="Tümü" secenekler={sektorSecenekleri} value={liste.suzgecler.sektor}
+            onChange={(o) => liste.suzgecDegistir({ sektor: o.target.value })} />
         </div>
         {firmalar.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(firmalar.error, 'Firmalar alınamadı')} yenile={() => { void firmalar.refetch(); }} />
