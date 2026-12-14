@@ -129,9 +129,9 @@ export async function emirRotaHazirliklari(db: Db, emirIdleri: readonly number[]
 // Arkon "Süre ölçülmedi" (2567): emrin bitmiş iş emirlerinden terminal ölçümüne girmeyenler ve nedenleri; ölçüt iş emri bitince yazılan
 // ölçümle ortaktır (2578 a; terminalOlcumAdaylari, terminalOlcumKarari), emrin bitmesi beklenmez. Neden kayıtlı ölçümden değil, ölçümün
 // kaynağından (süre özeti) okunur: biri yazılıp öteki atlandıysa da görünür. İş emirsiz emir yalnız bittiyse işaretlenir. Malzemesiz emir
-// haritada yoktur. Yetki denetlemez, bağı çağıran kurar.
+// haritada yoktur. Yalnız istasyona verilen işin kaynağı boştur (4493). Yetki denetlemez, bağı çağıran kurar.
 export type { OlcumAtlamaNedeni } from './kurallar.ts';
-export interface OlcumAtlamasi { isEmriId: number; opNo: number; kaynak: IsEmriKaynagi; bitis: string | null; nedenler: OlcumAtlamaNedeni[] }
+export interface OlcumAtlamasi { isEmriId: number; opNo: number; kaynak: IsEmriKaynagi | null; bitis: string | null; nedenler: OlcumAtlamaNedeni[] }
 export async function olcumAtlamalari(
   db: Db, emirIdleri: readonly number[],
 ): Promise<Map<number, { emirNo: string; isEmirsiz: boolean; atlananlar: OlcumAtlamasi[] }>> {
@@ -145,7 +145,7 @@ export async function olcumAtlamalari(
     const sayimli = await aralikAdetleri(db, 'is_emri', rotada.map((i) => i.id), '-infinity', 'infinity');
     const atlananlar: OlcumAtlamasi[] = [];
     const ekle = (i: (typeof isEmirleri)[number], nedenler: OlcumAtlamaNedeni[]): void => {
-      if (i.kaynak !== null && nedenler.length > 0) atlananlar.push({ isEmriId: i.id, opNo: i.opNo, kaynak: i.kaynak, bitis: i.bitis, nedenler });
+      if (nedenler.length > 0) atlananlar.push({ isEmriId: i.id, opNo: i.opNo, kaynak: i.kaynak, bitis: i.bitis, nedenler });
     };
     for (const i of rotadaYok) ekle(i, ['rotada-yok']);
     for (const i of rotada) ekle(i, terminalOlcumKarari(terminalOlcumleri(await isEmriSureOzeti(db, i.id)), sayimli.has(i.id)).atlananlar);
