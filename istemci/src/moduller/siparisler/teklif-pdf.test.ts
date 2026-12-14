@@ -1,11 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { PDFArray, PDFDocument, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+import { describe, expect, it } from 'vitest';
 import type { TeklifFormuIcerigi } from '#paylasilan/sozlesme/siparisler.ts';
-import { belgePdf } from '../../ortak/pdf/index.ts';
-import type { FormVerisi } from './TeklifFormuKagidi.tsx';
-import { teklifBelgesi, teklifDosyaAdi } from './teklif-pdf.ts';
+import { satinAlmaFormPdf, type CizimKaydi, type FormKagidi, type Kutu } from '#paylasilan/satin-alma-form-pdf.ts';
+import type { FormVerisi } from './teklif-formu.ts';
+import { logoVerisi, teklifDosyaAdi, teklifKagidi, type TeklifPdfGirdisi } from './teklif-pdf.ts';
+import { testFormYaziTipleri } from './test-yazi-tipi.ts';
 
-vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
 
 const ICERIK: TeklifFormuIcerigi = {
   baslik: 'SATIŞ TEKLİFİ', giris: 'Sayın {YETKILI}, {TEKLIF_NO} teklifimiz {GECERLILIK} tarihine kadar geçerlidir.',
@@ -24,109 +23,116 @@ const VERI: FormVerisi = {
   toplam: { araToplam: '15000.00', iskontoTutari: '750.00', kdvHaric: '14250.00', kdvOrani: '20', kdvTutari: '2850.00', genelToplam: '17100.00' },
 };
 
-describe('Teklif formu PDF belgesi (4026)', () => {
-  it('ekrandaki kâğıtla aynı içerik: başlık, kurum, doküman kontrolü, müşteri, kalemler, toplamlar, şartlar, imzalar', () => {
-    const b = teklifBelgesi({ dil: 'tr', icerik: ICERIK, kurum: KURUM, veri: VERI });
-    expect(b.baslik).toBe('SATIŞ TEKLİFİ');
-    expect(b.altBaslik).toBe('ORN Kurum A.Ş. · ORN Sanayi Sitesi · Tel 0000 · orn@ornek.test');
-    expect(b.bilgiler).toEqual([{ etiket: 'Gizlilik derecesi', deger: 'TASNİF DIŞI' }, { etiket: 'Doküman no', deger: 'ORN-FR-01' }, { etiket: 'Rev. no', deger: '2' }]);
-    // 4422: EkoTiger sırası: künye, müşteri, teklifi veren, ödeme, teslimat, giriş, kalemler, açıklama, şartlar.
-    expect(b.bolumler.filter((x) => x.tur === 'baslik').map((x) => x.metin)).toEqual(
-      ['Teklif', 'Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans', 'Açıklama', 'Teklif şartları']);
-    expect(b.bolumler).toContainEqual({ tur: 'paragraf', metin: 'Sayın ORN Musteri B yetkilisi, TK-2026-0012 teklifimiz 15.12.2026 tarihine kadar geçerlidir.' });
-    const tablo = b.bolumler.find((x) => x.tur === 'tablo');
-    if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
-    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Açıklama', 'Miktar', 'Birim', 'Birim fiyat', 'İskontolu', 'KDV %', 'Tutar (EUR)', 'Teslim']);
-    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'Deneme mil', '1.200', 'adet', '12,50', '11,875', '%20', '14.250,00', '21 gün']);
-    expect(tablo.satirlar[1]?.slice(5)).toEqual(['—', '—', '%20', '—', '21 gün']);
-    expect(tablo.toplamlar).toContainEqual({ etiket: 'İskonto (%5)', deger: '−750,00' });
-    expect(tablo.toplamlar).toContainEqual({ etiket: 'KDV (%20)', deger: '2.850,00' });
-    expect(tablo.toplamlar?.at(-1)).toEqual({ etiket: 'Genel toplam', deger: '17.100,00 EUR' });
-    expect(b.bolumler).toContainEqual({ tur: 'paragraf', metin: '2. Nakliye alıcıya aittir.' });
-    // Eski şablonlardaki "Müşteri onayı" imza adı başlığı tekrarlamaz.
-    expect(b.imzalar).toEqual(['Hazırlayan · Satış', 'Onaylayan', 'Müşteri onayı · ORN Musteri B']);
-    expect(b.bolumler).toContainEqual({ tur: 'paragraf', metin: 'ORN Kurum · TK-2026-0012' });
-    expect(b.altBilgi).toBe('TASNİF DIŞI · Bu doküman ORN Kurum A.Ş. tarafından oluşturulmuştur. · TK-2026-0012 · Sürüm 3 · KONTROLSÜZ KOPYA');
-    // Onaylayan, sürümün iskonto onayını veren kişidir.
-    expect(teklifBelgesi({ dil: 'tr', icerik: ICERIK, kurum: KURUM, veri: { ...VERI, onaylayan: 'ORN Kisi A' } }).imzalar?.[1]).toBe('Onaylayan · ORN Kisi A');
+const kagit = (g: Partial<TeklifPdfGirdisi> = {}): FormKagidi => teklifKagidi({ dil: 'tr', icerik: ICERIK, kurum: KURUM, veri: VERI, logo: null, ...g });
+const kutuBasliklari = (f: FormKagidi, yer: 'giris' | 'alt'): string[] =>
+  f[yer].flatMap((x) => (x.tur === 'kutular' ? x.kutular.map((k: Kutu) => k.baslik) : []));
+const hucreMetni = (h: FormKagidi['satirlar'][number]['hucreler'][number]) => (typeof h === 'string' ? h : [h.ad, h.kod ?? ''].join('|'));
+
+// 4457: teklif formu referans form düzeninde (EkoTiger Satış Teklifi; satın alma formlarıyla aynı çizici).
+describe('Teklif formu kâğıdı ve PDF (4457)', () => {
+  it('referans sırası: bant, künye, müşteri / teklifi veren, ödeme / teslimat, giriş, kalemler, toplamlar, açıklama / şartlar, üç imza', () => {
+    const f = kagit();
+    expect(f.baslik).toBe('SATIŞ TEKLİFİ');
+    expect(f.bant).toEqual({ dokNo: 'ORN-FR-01', revTarihi: '', revNo: '2', gizlilik: 'TASNİF DIŞI', uyari: 'Bu doküman ORN Kurum A.Ş. tarafından oluşturulmuştur. TK-2026-0012 · Sürüm 3 · KONTROLSÜZ KOPYA' });
+    expect(f.kunye).toEqual([['Teklif no', 'TK-2026-0012 · Sürüm 3'], ['Tarih', '30.11.2026'], ['Geçerlilik', '15.12.2026']]);
+    expect(kutuBasliklari(f, 'giris')).toEqual(['Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans']);
+    expect(f.giris.at(-1)).toEqual({ tur: 'paragraf', parcalar: [{ metin: 'Sayın ORN Musteri B yetkilisi, TK-2026-0012 teklifimiz 15.12.2026 tarihine kadar geçerlidir.' }] });
+    expect(f.sutunlar.map((s) => s.baslik)).toEqual(['No', 'Açıklama / Kod', 'Miktar', 'Birim', 'Birim fiyat', 'İskontolu', 'KDV %', 'Tutar', 'Teslim']);
+    expect(f.sutunlar.reduce((t, s) => t + s.genislik, 0)).toBe(100);
+    expect(f.satirlar[0]?.hucreler.map(hucreMetni)).toEqual(['1', 'Deneme mil|ORN-001', '1.200', 'ADET', '12,50', '11,875', '20', '14.250,00', '21 gün']);
+    expect(f.satirlar[1]?.hucreler.map(hucreMetni).slice(4)).toEqual(['—', '—', '20', '—', '21 gün']);
+    // Toplamlar tutar sütununda, para birimi teslim sütununda; iskontoda önce satır toplamı ve iskonto.
+    expect(f.toplamEtiketSutunu).toBe(7);
+    expect(f.toplamlar).toEqual([
+      { etiket: 'Ara toplam', degerler: ['15.000,00', 'EUR'] }, { etiket: 'İskonto (%5)', degerler: ['−750,00', 'EUR'] },
+      { etiket: 'Toplam (KDV hariç)', degerler: ['14.250,00', 'EUR'] }, { etiket: 'KDV (%20)', degerler: ['2.850,00', 'EUR'] },
+      { etiket: 'Genel toplam', degerler: ['17.100,00', 'EUR'], vurgu: true },
+    ]);
+    expect(kutuBasliklari(f, 'alt')).toEqual(['Açıklama', 'Teklif şartları', 'Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
+    const imzalar = f.alt.at(-1);
+    if (imzalar?.tur !== 'kutular') throw new Error('imza yok');
+    // Eski şablonlardaki "Müşteri onayı" imza adı başlığı tekrarlamaz, yerine müşteri firması basılır (3356); onay yoksa "—".
+    expect(imzalar.kutular.map((k) => (k.ogeler[0]?.tur === 'ad' ? k.ogeler[0].metin : ''))).toEqual(['Satış', '—', 'ORN Musteri B']);
+    const onayli = kagit({ veri: { ...VERI, onaylayan: 'ORN Kisi A' } }).alt.at(-1);
+    expect(onayli?.tur === 'kutular' && onayli.kutular[1]?.ogeler[0]).toEqual({ tur: 'ad', metin: 'ORN Kisi A' });
+    expect(f.devamAlt).toBe('Açıklama, şartlar ve onay sonraki sayfada');
     expect(teklifDosyaAdi(VERI)).toBe('Teklif TK-2026-0012 S3');
   });
 
-  it('gizlenen alan ve sütun PDF\'e girmez', () => {
-    const icerik: TeklifFormuIcerigi = { ...ICERIK, alanlar: { sutunKod: { durum: 'gizli' }, musteriVergiNo: { durum: 'gizli' } } };
-    const b = teklifBelgesi({ dil: 'tr', icerik, kurum: KURUM, veri: VERI });
-    const tablo = b.bolumler.find((x) => x.tur === 'tablo');
-    if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
-    expect(tablo.sutunlar.map((s) => s.baslik)).not.toContain('Kod');
-    expect(JSON.stringify(b.bolumler)).not.toContain('1111111111');
+  it('gizlenen alan ve sütun basılmaz; genişlik tanım sütununa geçer', () => {
+    const icerik: TeklifFormuIcerigi = { ...ICERIK, alanlar: { sutunKod: { durum: 'gizli' }, musteriVergiNo: { durum: 'gizli' }, sutunIskontolu: { durum: 'gizli' } } };
+    const f = kagit({ icerik });
+    expect(f.sutunlar.map((s) => s.baslik)).toEqual(['No', 'Açıklama', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar', 'Teslim']);
+    expect(f.sutunlar[1]?.genislik).toBe(43);
+    expect(f.sutunlar.reduce((t, x) => t + x.genislik, 0)).toBe(100);
+    expect(JSON.stringify(f)).not.toContain('1111111111');
+    expect(f.satirlar[0]?.hucreler[1]).toEqual({ ad: 'Deneme mil' });
   });
 
-  it('gizli açıklama ve miktar sütunu basılmaz; iskontosuz teklifte iskontolu sütun ve iskonto satırı yok (Test2 N2)', () => {
+  it('gizli açıklama ve miktar sütunu basılmaz; iskontosuz teklifte iskontolu sütun ve iskonto satırı yok', () => {
     const icerik: TeklifFormuIcerigi = { ...ICERIK, alanlar: { sutunAciklama: { durum: 'gizli' }, sutunMiktar: { durum: 'gizli' } } };
-    const b = teklifBelgesi({ dil: 'tr', icerik, kurum: KURUM, veri: { ...VERI, iskontoOrani: null } });
-    const tablo = b.bolumler.find((x) => x.tur === 'tablo');
-    if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
-    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar (EUR)', 'Teslim']);
-    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'adet', '12,50', '%20', '14.250,00', '21 gün']);
-    expect(tablo.toplamlar?.map((t) => t.etiket)).not.toContain('İskonto (%5)');
+    const f = kagit({ icerik, veri: { ...VERI, iskontoOrani: null } });
+    expect(f.sutunlar.map((s) => s.baslik)).toEqual(['No', 'Kod', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar', 'Teslim']);
+    expect(f.satirlar[0]?.hucreler.map(hucreMetni)).toEqual(['1', 'ORN-001|', 'ADET', '12,50', '20', '14.250,00', '21 gün']);
+    expect(f.toplamlar.map((t) => t.etiket)).toEqual(['Toplam (KDV hariç)', 'KDV (%20)', 'Genel toplam']);
   });
 
-  it('İngilizce şablon sayı ve tarihi kendi biçimiyle basar; PDF üretilir', async () => {
-    const b = teklifBelgesi({ dil: 'en', icerik: { ...ICERIK, giris: '' }, kurum: KURUM, veri: VERI });
-    const tablo = b.bolumler.find((x) => x.tur === 'tablo');
-    if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
-    expect(tablo.satirlar[0]?.[3]).toBe('1,200');
-    const pdf = await belgePdf({ ...b, baslik: 'SATIS TEKLIFI' }, 'yerlesik');
-    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
-  });
-  it('gizlilik derecesi ve alt uyarı şablondan; boşsa dilin varsayılanı (Test bakışı madde 9)', () => {
-    const b = teklifBelgesi({ dil: 'tr', icerik: { ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' }, kurum: KURUM, veri: VERI });
-    expect(b.bilgiler?.[0]).toEqual({ etiket: 'Gizlilik derecesi', deger: 'ORN HİZMETE ÖZEL' });
-    expect(b.altBilgi).toBe('ORN HİZMETE ÖZEL · Bu doküman ORN Kurum A.Ş. tarafından oluşturulmuştur. · TK-2026-0012 · Sürüm 3 · ORN BASILI KOPYA');
-    const bos = teklifBelgesi({ dil: 'en', icerik: { ...ICERIK, gizlilik: ' ', uyari: '' }, kurum: KURUM, veri: VERI });
-    expect(bos.bilgiler?.[0]?.deger).toBe('UNCLASSIFIED');
-    expect(bos.altBilgi?.startsWith('UNCLASSIFIED · ')).toBe(true);
+  it('teslim sütunu yokken toplam tutar sütununda para birimiyle tek hücre; varken para birimi yandaki sütunda', () => {
+    const f = kagit({ veri: { ...VERI, teslimGun: null, terminTarihi: null } });
+    expect(f.sutunlar.at(-1)?.baslik).toBe('Tutar');
+    expect(f.toplamlar.at(-1)).toEqual({ etiket: 'Genel toplam', degerler: ['17.100,00 EUR'], vurgu: true });
+    expect(f.toplamlar.every((t) => t.degerler.length === 1)).toBe(true);
+    expect(kagit().toplamlar.at(-1)?.degerler).toEqual(['17.100,00', 'EUR']);
   });
 
-  // Test bakışı yol 26: çok kalemli teklif birden çok sayfaya geçer; tablo başlığı her sayfada, şartlar ve imzalar son sayfada.
-  it('40 kalemli teklif sayfalara bölünür: tablo başlığı her sayfada, şartlar ve imzalar son sayfada, alt bilgi her sayfada', async () => {
-    const satirlar = Array.from({ length: 40 }, (_, i) => ({
-      id: i + 1, kod: `ORN-${String(i + 1).padStart(3, '0')}`, ad: `Deneme kalem ${String(i + 1)} uzun aciklama metni alt satira kayar`, miktar: '10', birim: 'adet',
+  it('forma ayrıca yazılmış tür künyede teklif no altında; boş ya da yazılmamışsa satır yok', () => {
+    expect(kagit({ icerik: { ...ICERIK, alanlar: { teklifTur: { deger: 'ORN Tur' } } } }).kunye)
+      .toEqual([['Teklif no', 'TK-2026-0012 · Sürüm 3'], ['Tür', 'ORN Tur'], ['Tarih', '30.11.2026'], ['Geçerlilik', '15.12.2026']]);
+    expect(kagit({ icerik: { ...ICERIK, alanlar: { teklifTur: { deger: '  ' } } } }).kunye.map(([k]) => k)).toEqual(['Teklif no', 'Tarih', 'Geçerlilik']);
+  });
+
+  it('İngilizce şablon kendi sözcükleri, sayı ve tarih biçimiyle; gizlilik ve alt uyarı şablondan, boşsa dilin varsayılanı', () => {
+    const f = kagit({ dil: 'en', icerik: { ...ICERIK, giris: '', gizlilik: ' ', uyari: '' } });
+    expect(f.satirlar[0]?.hucreler[2]).toBe('1,200');
+    expect(f.kunye[1]).toEqual(['Date', '30/11/2026']);
+    expect(f.bant.gizlilik).toBe('UNCLASSIFIED');
+    expect(f.bant.uyari.endsWith(' · UNCONTROLLED COPY')).toBe(true);
+    expect(kutuBasliklari(f, 'giris')).toEqual(['Customer', 'Offered by', 'Payment and price', 'Delivery and reference']);
+    expect(f.giris.some((x) => x.tur === 'paragraf')).toBe(false);
+    const ozel = kagit({ icerik: { ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' } });
+    expect(ozel.bant.gizlilik).toBe('ORN HİZMETE ÖZEL');
+    expect(ozel.bant.uyari.endsWith(' · ORN BASILI KOPYA')).toBe(true);
+  });
+
+  it('kurum logosu PNG ve JPEG veri adresinden gömülür; WebP ve bozuk değer boş kalır', () => {
+    expect(logoVerisi('data:image/png;base64,iVBORw0KGgo=')).toEqual({ tur: 'png', veri: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) });
+    expect(logoVerisi('data:image/jpeg;base64,/9g=')?.tur).toBe('jpg');
+    expect(logoVerisi('data:image/webp;base64,UklGRg==')).toBeNull();
+    expect(logoVerisi('data:image/png;base64,%%%')).toBeNull();
+    expect(logoVerisi(null)).toBeNull();
+  });
+
+  // 30 kalem üç sayfaya geçer: her sayfada üst bant, künye ve "Sayfa n / N"; tablo başlığı tablolu her sayfada; imzalar yalnız son sayfada.
+  it('30 kalemli teklif sayfalara bölünür; bant ve sayfa numarası her sayfada, imzalar son sayfada', async () => {
+    const satirlar = Array.from({ length: 30 }, (_, i) => ({
+      id: i + 1, kod: `ORN-${String(i + 1).padStart(3, '0')}`, ad: `Deneme kalem ${String(i + 1)}`, miktar: '10', birim: 'adet',
       yerlilik: null, birimFiyat: '12.5000', iskontoluFiyat: '11.8750', tutar: '118.75',
     }));
-    const icerik: TeklifFormuIcerigi = { ...ICERIK, sartlar: ['ORN sart bir', 'ORN sart iki'], imza1: 'Satis', imza2: 'Musteri', alt: '', gizlilik: 'ORN GIZLI', uyari: 'ORN UYARI' };
-    const b = teklifBelgesi({ dil: 'tr', icerik, kurum: KURUM, veri: { ...VERI, satirlar, musteri: { ...VERI.musteri, ad: 'ORN Musteri B' }, onaylayan: 'ORN Kisi A' } });
-    const pdf = await PDFDocument.load(await belgePdf(b, 'yerlesik'));
-    const toplam = pdf.getPageCount();
-    expect(toplam).toBeGreaterThan(1);
-    const metin = (n: number): string => {
-      const akis = pdf.getPage(n).node.Contents();
-      const akislar = akis instanceof PDFArray ? akis.asArray().map((r) => pdf.context.lookup(r)) : [akis];
-      return akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('');
-    };
-    // Yerleşik Helvetica metni onaltılık yazar; aranan metin aynı yazı tipiyle kodlanır.
-    const y = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
-    const var_ = (n: number, s: string): boolean => metin(n).includes(y.encodeText(s).toString());
-    const tabloSayfalari = Array.from({ length: toplam }, (_, i) => i).filter((i) => Array.from({ length: 40 }, (_, k) => `ORN-${String(k + 1).padStart(3, '0')}`).some((kod) => var_(i, kod)));
-    expect(tabloSayfalari.length).toBeGreaterThan(1);
-    for (const i of tabloSayfalari) {
-      expect(var_(i, 'Kod'), `${String(i + 1)}. sayfa tablo basligi`).toBe(true);
-      expect(var_(i, 'Miktar'), `${String(i + 1)}. sayfa tablo basligi`).toBe(true);
+    const kayit: CizimKaydi[] = [];
+    const pdf = await satinAlmaFormPdf(kagit({ veri: { ...VERI, satirlar, onaylayan: 'ORN Kisi A' } }), testFormYaziTipleri(), kayit);
+    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
+    const metinler = kayit.flatMap((k) => (k.tur === 'metin' ? [k] : []));
+    const sayfalar = [...new Set(metinler.map((m) => m.sayfa))];
+    expect(sayfalar.length).toBe(3);
+    for (const n of sayfalar) {
+      const m = metinler.filter((x) => x.sayfa === n).map((x) => x.metin);
+      expect(m, `${String(n)}. sayfa`).toContain('SATIŞ TEKLİFİ');
+      expect(m, `${String(n)}. sayfa`).toContain(`${String(n)} / 3`);
+      expect(m, `${String(n)}. sayfa`).toContain('TK-2026-0012 · Sürüm 3');
     }
-    const son = toplam - 1;
-    expect(var_(son, '2. ORN sart iki')).toBe(true);
-    const onay = 'Onaylayan · ORN Kisi A';
-    expect(b.imzalar?.[1]).toBe(onay);
-    expect(var_(son, onay)).toBe(true);
-    for (let i = 0; i < son; i += 1) expect(var_(i, onay), `${String(i + 1)}. sayfada imza yok`).toBe(false);
-    // Alt bilgi tek satırdır; şablonun gizlilik ve uyarı metni her sayfanın alt bilgisinde.
-    const hex = (m: string): string => y.encodeText(m).toString();
-    const [bas, sonu] = [hex('ORN GIZLI · Bu').slice(0, -1), hex(' · ORN UYARI').slice(1)];
-    expect(b.altBilgi?.startsWith('ORN GIZLI · ')).toBe(true);
-    expect(b.altBilgi?.endsWith(' · ORN UYARI')).toBe(true);
-    for (let i = 0; i < toplam; i += 1) {
-      const m = metin(i);
-      expect(m.includes(bas) && m.includes(sonu), `${String(i + 1)}. sayfa alt bilgi`).toBe(true);
-    }
+    const kalemSayfalari = sayfalar.filter((n) => metinler.some((x) => x.sayfa === n && /^ORN-0\d\d$/.test(x.metin)));
+    for (const n of kalemSayfalari) expect(metinler.some((x) => x.sayfa === n && x.metin === 'Miktar'), `${String(n)}. sayfa tablo başlığı`).toBe(true);
+    const onay = metinler.filter((x) => x.metin === 'ORN Kisi A').map((x) => x.sayfa);
+    expect(onay).toEqual([3]);
   });
 });

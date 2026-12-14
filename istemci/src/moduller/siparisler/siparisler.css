@@ -65,55 +65,12 @@
 .tc-sp-alt-cubuk { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-3); }
 
 /* Termin ve fiyat (44): termin sonucu, kâr seçimi; renk ve ölçü yalnız tasarım değişkenleriyle. */
-.tc-sp-tf { display: grid; gap: var(--b-4); min-width: 0; padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); }
-.tc-sp-secim { display: grid; gap: var(--b-2); min-width: 0; margin: 0; padding: 0; border: 0; }
-.tc-sp-secim legend { padding: 0; margin-bottom: var(--b-2); color: var(--muted); font-size: var(--yazi-s); font-weight: 700; }
-.tc-sp-secim label { display: inline-flex; align-items: center; gap: var(--b-2); min-height: var(--dokunma); }
 .tc-sp-termin { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-3) var(--b-4); margin: 0; }
 .tc-sp-termin div { display: grid; gap: var(--b-1); min-width: 0; }
 .tc-sp-termin dt { color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .tc-sp-termin dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.tc-sp-termin-ana dd:first-of-type { font-size: var(--yazi-xl); font-weight: 700; }
-.tc-sp-rozetler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-sp-etiket { color: var(--muted); font-size: var(--yazi-s); font-weight: 700; }
 .tc-sp-kar { display: grid; gap: var(--b-3); min-width: 0; }
-.tc-sp-kar-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
-
-/* Plan denemesi şeridi, adet tablosu (örnek sayfa): konum SVG koordinatıdır; renk ve ölçü yalnız tasarım değişkenleriyle. */
-.tc-sp-serit { display: grid; gap: var(--b-2); min-width: 0; }
-.tc-sp-serit-lejant { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); color: var(--muted); font-size: var(--yazi-xs); }
-.tc-sp-serit-lejant span { display: inline-flex; align-items: center; gap: var(--b-1); }
-.tc-sp-serit-lejant svg { width: var(--b-3); height: var(--b-2); }
-/* Satırlar tek ızgaranın sütunlarını paylaşır: gün başlıkları uzunsa izler de aynı genişlikte kayar. */
-.tc-sp-serit-izler { display: grid; grid-template-columns: minmax(calc(var(--b-6) * 2), 1fr) minmax(min-content, 5fr); gap: var(--b-1) var(--b-2); align-items: center; overflow-x: auto; min-width: 0; }
-.tc-sp-serit-satir { display: contents; }
-.tc-sp-serit-gunler { display: flex; min-width: 0; }
-.tc-sp-serit-gun {
-  flex: 1 1 0; min-width: var(--b-5); min-height: var(--dokunma); display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 0; border: 1px solid var(--edge); border-inline-start-width: 0; background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-xs); cursor: pointer;
-}
-.tc-sp-serit-gun:first-child { border-inline-start-width: 1px; }
-.tc-sp-serit-gun small { color: var(--muted); }
-.tc-sp-serit-gun[data-kapali] { background: var(--bg); }
-.tc-sp-serit-gun:hover { background: var(--panel); }
-.tc-sp-serit-gun[aria-pressed="true"] { background: var(--ink); color: var(--panel-solid); }
-.tc-sp-serit-gun[aria-pressed="true"] small { color: inherit; }
-.tc-sp-serit-ad { display: flex; flex-direction: column; min-width: 0; position: sticky; inset-inline-start: 0; z-index: 1; align-self: stretch; justify-content: center; background: var(--panel-solid); }
-.tc-sp-serit-ad b, .tc-sp-serit-ad small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-sp-serit-ad small { color: var(--muted); font-size: var(--yazi-xs); }
-.tc-sp-serit-iz { width: 100%; min-width: calc(var(--b-6) * 7); height: var(--b-5); border: 1px solid var(--edge); border-radius: var(--b-1); }
-.tc-sp-serit-eksen { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--yazi-xs); font-family: var(--font-mono); }
-.tc-sp-kapali { fill: var(--edge); opacity: .35; }
-.tc-sp-blok-siparis { fill: var(--idle); }
-.tc-sp-blok-satis-taslagi { fill: var(--hold); }
-.tc-sp-blok-teklif { fill: var(--run); }
-.tc-sp-blok-gec { fill: var(--stop); }
-.tc-sp-blok-yazi { fill: var(--on-sig); font-size: var(--yazi-xs); font-weight: 600; dominant-baseline: central; pointer-events: none; }
-.tc-sp-cizgi-termin, .tc-sp-cizgi-gecerlilik { stroke-width: 2; vector-effect: non-scaling-stroke; }
-.tc-sp-cizgi-termin { stroke: var(--run); }
-.tc-sp-cizgi-gecerlilik { stroke: var(--hazard); stroke-dasharray: 3 2; }
-.tc-sp-alt-baslik { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); }
-.tc-sp-guclu { font-weight: 700; }
 
 @media (max-width: 1099px) {
   .tc-sp-iki { grid-template-columns: minmax(0, 1fr); }
@@ -151,7 +108,6 @@
 .tc-sp-cubuk-tutar div { display: grid; min-width: 0; }
 .tc-sp-cubuk-tutar dt { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-sp-cubuk-tutar dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tc-sp-satir-sag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .tc-sp-kilitli { display: grid; gap: var(--b-2); }
 @media (max-width: 479px) {
   .tc-sp-cubuk-tutar { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -176,7 +132,6 @@
 .tc-sp-arama-ad { flex: 1 1 calc(var(--b-6) * 4); min-width: 0; overflow-wrap: anywhere; }
 .tc-sp-arama-ek { color: var(--muted); font-size: var(--yazi-s); }
 .tc-sp-arama-not { padding: var(--b-2) var(--b-3); color: var(--muted); font-size: var(--yazi-s); }
-.tc-sp-logo-alis { display: inline-flex; gap: var(--b-1); align-items: flex-start; text-align: start; }
 
 /* SIP-40 (3427-4 a): onaylı siparişin sürüm geçmişi, yeniden eskiye. */
 .tc-sp-revler { display: grid; gap: var(--b-4); margin: 0; padding: 0; list-style: none; }
@@ -285,4 +240,38 @@
 @media (max-width: 767px) {
   .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-basis: 100%; }
   .tc-sp-ic .tc-sp-ana { flex: 1 1 100%; order: 9; }
+}
+
+/* 4457: yeni teklifin tek formu ve sürüm formu yoğun: yazı bir kademe küçük, aralıklar dar; girilecekler 1280'de tek ekranda.
+   Telefonda (767 altı) alanlar iOS büyütmesine karşı 16 px kalır (alan.css). */
+@media (min-width: 768px) {
+  .tc-sp-form-yogun { gap: var(--b-3); }
+  .tc-sp-form-yogun .tc-fbolum { gap: var(--b-2); padding-top: var(--b-3); }
+  .tc-sp-form-yogun .tc-fbolum-baslik { font-size: var(--yazi-m); }
+  .tc-sp-form-yogun .tc-alan-etiket { font-size: var(--yazi-xs); }
+  .tc-sp-form-yogun .tc-alan-kutu { min-height: var(--dokunma-yogun); font-size: var(--yazi-s); }
+  .tc-sp-form-yogun .tc-alan-alt { font-size: var(--yazi-xs); }
+  .tc-sp-form-yogun .tc-fizgara { gap: var(--b-2) var(--b-3); }
+  .tc-sp-form-yogun .tc-sp-secili, .tc-sp-form-yogun .tc-sp-karsilik { font-size: var(--yazi-xs); }
+}
+/* Geniş ekranda müşteri, konu, istenen tarih ve para birimi tek satırda: kısa hücre 12 sütunun ikisini alır. */
+@media (min-width: 1100px) {
+  .tc-sp-form-yogun .tc-fhucre-kisa { grid-column: span 2; }
+}
+.tc-sp-kosullar { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-2) var(--b-3); }
+.tc-sp-kosul-not { grid-column: span 2; min-width: 0; }
+.tc-sp-kalem-tutar { display: block; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Dar kapta kalem kart olur; tutar hücresi yarım sütun, sağa yaslanınca iki sütunun arasına düşer. */
+@container tc-kt (max-width: 719px) { .tc-sp-kalem-tutar { text-align: start; } }
+@media (max-width: 767px) {
+  .tc-sp-kosul-not { grid-column: 1 / -1; }
+}
+/* 4457 (Arayüz): yeni teklifin tek formunda 480 altında çubuk iki satır: üstte tutar ve iskontolu, altta Vazgeç ve kaydet yan yana;
+   dar ve büyük yazıda düğme metni kesilmez, düğme içinde alt satıra geçer. */
+@media (max-width: 479px) {
+  .tc-sp-cubuk-iki .tc-sp-alt-cubuk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-2); }
+  .tc-sp-cubuk-iki .tc-sp-cubuk-tutar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+  .tc-sp-cubuk-iki .tc-sp-cubuk-tutar .tc-sp-cubuk-ek { display: grid; }
+  .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button { min-width: 0; white-space: normal; }
+  .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button:only-of-type { grid-column: 1 / -1; }
 }

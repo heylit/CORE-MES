@@ -1,26 +1,29 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PlanTaslaklariCevabi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, YETKI_ADI, useBildirim, type Sutun, LogoRozeti, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
+import {
+  BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
+  Sekmeler, Tablo, YETKI_ADI, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
+} from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
-import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
-import { KalemMetni, MalzemeSecici } from './MalzemeSecici.tsx';
+import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
+import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 
 // 4153: Logo'daki ya da Logo'ya hiç gönderilmeyecek teklifte carinin Logo hazırlığı sorulmaz (uyarı gürültü olur).
 const logoyaGitmez = (d: string | undefined): boolean => d === 'logoda' || d === 'gonderilmeyecek';
-import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TeklifSiparisUygula } from './TeklifSiparisUygula.tsx';
 import { TeklifSurumFarki } from './TeklifSurumFarki.tsx';
-import { TeklifSurumu } from './TeklifSurumu.tsx';
+import { SurumKosullari, SurumToplamlari, surumFiyatSutunlari } from './TeklifSurumu.tsx';
 import { surumCakismasiMi, useFiyatGorur, useIskontoOnaylar, useOnaylayabilir, useKorumaliGonderim, useMaliyetToplamiGorur, useTerminOnaylar, useYazabilir, yazmaIletisi } from './yazma.ts';
 import { useOnayOdagi } from './onay-odagi.ts';
 import './siparisler.css';
+import './teklif-ic.css';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
 type Dialog = 'kabul' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula';
@@ -30,6 +33,9 @@ const ARSIVLENIR: readonly TeklifDurumu[] = ['onay-bekliyor', 'verildi', 'revizy
 const ARSIV_SECENEKLERI = (Object.entries(TEKLIF_ARSIV_NEDENI) as [TeklifArsivNedeni, string][]).map(([deger, baslik]) => ({ deger, baslik }));
 
 const NOT_BASLIGI = { revizyon: 'Revizyon iste', red: 'Teklifi reddet' } as const;
+
+// 4457: teklif içi bölümleri sipariş içi gibi sekmeli.
+type Bolum = 'kalemler' | 'surumler' | 'planlar';
 
 export function TeklifAyrinti() {
   const id = Number(useParams()['id']);
@@ -50,6 +56,7 @@ export function TeklifAyrinti() {
   const [hata, hataYaz] = useState<string | null>(null);
   const [kartSatiri, kartSatiriYaz] = useState<Satir | null>(null);
   const [formAcik, formAcikYaz] = useState(false);
+  const [bolum, bolumYaz] = useState<Bolum>('kalemler');
   const [donusum, donusumYaz] = useState({ musteriSiparisNo: '', siparisTarihi: bugun(), termin: '', kdvOrani: '20' });
 
   const teklif = useQuery({
@@ -139,17 +146,19 @@ export function TeklifAyrinti() {
   const arsivlenir = yazabilir && !arsivde && ARSIVLENIR.includes(t.durum);
   const logoda = logo.durum(id)?.durum === 'logoda';
 
+  // 4457: talep kalemleri ve gösterilen sürümün fiyatları tek tabloda; kart seçimi tek satır (kod, ad, ara simgesi).
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => s.tanim },
     {
       anahtar: 'kart',
       baslik: 'Malzeme kartı',
       hucre: (s) => (
-        <span className="tc-sp-kart-sec">
+        <span className="tc-tk-kart">
           {s.malzemeNo === null ? <Rozet ton="uyari">Kart yok</Rozet> : (
-            <span className="tc-sp-kalem">
+            <span className="tc-tk-kart-ad" title={[s.malzemeAdi, ...s.aciklamalar].filter(Boolean).join(' · ')}>
               <span className="mono">{s.malzemeKodu ?? `Kart ${s.malzemeNo}`}</span>
-              <KalemMetni ad={s.malzemeAdi} aciklamalar={s.aciklamalar} />
+              {s.malzemeAdi !== null && <span className="tc-sp-soluk">{s.malzemeAdi}</span>}
+              {s.aciklamalar.length > 0 && <span className="tc-sp-soluk">{s.aciklamalar.join(' · ')}</span>}
             </span>
           )}
           {yazabilir && kartDegisir && (
@@ -168,6 +177,7 @@ export function TeklifAyrinti() {
         </span>
       )),
     },
+    ...(gosterilen === null ? [] : surumFiyatSutunlari(t, gosterilen, fiyatGorur)),
   ];
 
   // 63 b: onay bekleyen teklifte iskonto ve termin onayı ayrı bekler; hangisinin beklendiği sürümden ve plan taslağından okunur.
@@ -177,28 +187,33 @@ export function TeklifAyrinti() {
   const iskontoOnaylanir = iskontoOnaylar && !arsivde && onayAsamasi && son !== null && (son.iskontoOrani === null || iskontoBekler);
   const terminOnaylanir = terminOnaylar && !arsivde && t.durum === 'onay-bekliyor' && bekleyenTaslak !== null;
   const formBasilir = fiyatGorur && gosterilen !== null;
-  const islemler = (yazabilir || iskontoOnaylanir || terminOnaylanir || formBasilir || uygulanir) && (
-    <>
-      {formBasilir && <Dugme simge="printer" onClick={() => formAcikYaz(true)}>Teklif formu</Dugme>}
-      {iskontoOnaylanir && <Dugme tur="birincil" simge="check" data-onay-eylemi="onayla" onClick={() => dialogYaz('iskonto')}>İskontoyu onayla</Dugme>}
-      {terminOnaylanir && <Dugme tur="birincil" simge="gantt" data-onay-eylemi="onayla" onClick={() => dialogYaz('termin')}>Termini onayla</Dugme>}
-      {yazabilir && fiyatGorur && surumVerilir && (
-        <Dugme tur={t.durum === 'yeni' || t.durum === 'revizyon' ? 'birincil' : 'ikincil'} simge="next" onClick={() => { void gezin(`/siparisler/teklifler/${t.id}/teklif-ver`); }}>
-          {t.surumler.length === 0 ? 'Teklif ver' : 'Yeni sürüm ver'}
-        </Dugme>
-      )}
-      {yazabilir && !arsivde && t.durum === 'yeni' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/teklifler/${t.id}/duzenle`); }}>Düzenle</Dugme>}
-      {yazabilir && !arsivde && t.durum === 'verildi' && son && <Dugme tur="birincil" simge="check" onClick={() => dialogYaz('kabul')}>Müşteri kabulünü kaydet</Dugme>}
-      {yazabilir && !arsivde && kabulBekleyen !== null && !iskontoBekler && <Dugme simge="check" onClick={() => dialogYaz('kabul')}>{`Sürüm ${kabulBekleyen.surumNo} kabulünü kaydet`}</Dugme>}
-      {uygulanir && <Dugme tur="birincil" simge="next" onClick={() => dialogYaz('uygula')}>Siparişe uygula</Dugme>}
-      {yazabilir && !arsivde && t.durum === 'verildi' && <Dugme simge="rotate" onClick={() => dialogYaz('revizyon')}>Revizyon iste</Dugme>}
-      {yazabilir && !arsivde && t.durum === 'kabul' && <Dugme tur="birincil" simge="next" onClick={() => { donusumYaz((d) => ({ ...d, ...(d.termin === '' && (kabulTermin ?? t.istenenTarih) !== null ? { termin: kabulTermin ?? t.istenenTarih ?? '' } : {}), kdvOrani: kdvBaslangic })); dialogYaz('siparis'); }}>Satış siparişine dönüştür</Dugme>}
-      {arsivlenir && <Dugme simge="box" onClick={() => dialogYaz('arsiv')}>Arşivle</Dugme>}
-      {yazabilir && arsivde && <Dugme tur="birincil" simge="rotate" onClick={() => komut.mutate({ yol: 'arsivden-cikar', govde: { surum: t.surum }, basari: 'Teklif arşivden çıkarıldı.' })} yukleniyor={komut.isPending}>Arşivden çıkar</Dugme>}
-      {silinir && <Dugme simge="trash" onClick={() => dialogYaz('sil')}>Teklifi sil</Dugme>}
-      {yazabilir && surumVerilir && !kabulSonrasi && <Dugme tur="tehlike" simge="x" onClick={() => dialogYaz('red')}>Reddet</Dugme>}
-    </>
-  );
+  // 4457: durumun tek ana işi başlıkta sağda (sıradaki ilk iş); öteki işler "Diğer işlemler" menüsünde (sipariş içi ve talep sayfası gibi).
+  const siparisAc = () => { donusumYaz((d) => ({ ...d, ...(d.termin === '' && (kabulTermin ?? t.istenenTarih) !== null ? { termin: kabulTermin ?? t.istenenTarih ?? '' } : {}), kdvOrani: kdvBaslangic })); dialogYaz('siparis'); };
+  type Is = MenuOgesi & { ana?: boolean; onay?: 'onayla' };
+  const isler: Is[] = [
+    ...(iskontoOnaylanir ? [{ anahtar: 'iskonto', baslik: 'İskontoyu onayla', simge: 'check' as const, ana: true, onay: 'onayla' as const, sec: () => dialogYaz('iskonto') }] : []),
+    ...(terminOnaylanir ? [{ anahtar: 'termin', baslik: 'Termini onayla', simge: 'gantt' as const, ana: true, onay: 'onayla' as const, sec: () => dialogYaz('termin') }] : []),
+    ...(yazabilir && arsivde ? [{ anahtar: 'arsivden', baslik: 'Arşivden çıkar', simge: 'rotate' as const, ana: true, sec: () => komut.mutate({ yol: 'arsivden-cikar', govde: { surum: t.surum }, basari: 'Teklif arşivden çıkarıldı.' }) }] : []),
+    ...(yazabilir && !arsivde && t.durum === 'kabul' ? [{ anahtar: 'siparis', baslik: 'Satış siparişine dönüştür', simge: 'next' as const, ana: true, sec: siparisAc }] : []),
+    ...(uygulanir ? [{ anahtar: 'uygula', baslik: 'Siparişe uygula', simge: 'next' as const, ana: true, sec: () => dialogYaz('uygula') }] : []),
+    ...(yazabilir && !arsivde && t.durum === 'verildi' && son ? [{ anahtar: 'kabul', baslik: 'Müşteri kabulünü kaydet', simge: 'check' as const, ana: true, sec: () => dialogYaz('kabul') }] : []),
+    ...(yazabilir && !arsivde && kabulBekleyen !== null && !iskontoBekler ? [{ anahtar: 'kabul-yeni', baslik: `Sürüm ${kabulBekleyen.surumNo} kabulünü kaydet`, simge: 'check' as const, ana: true, sec: () => dialogYaz('kabul') }] : []),
+    ...(yazabilir && fiyatGorur && surumVerilir ? [{
+      anahtar: 'surum', baslik: t.surumler.length === 0 ? 'Teklif ver' : 'Yeni sürüm ver', simge: 'next' as const, ana: t.durum === 'yeni' || t.durum === 'revizyon',
+      sec: () => { void gezin(`/siparisler/teklifler/${t.id}/teklif-ver`); },
+    }] : []),
+    ...(yazabilir && !arsivde && t.durum === 'yeni' ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { void gezin(`/siparisler/teklifler/${t.id}/duzenle`); } }] : []),
+    ...(yazabilir && !arsivde && t.durum === 'verildi' ? [{ anahtar: 'revizyon', baslik: 'Revizyon iste', simge: 'rotate' as const, sec: () => dialogYaz('revizyon') }] : []),
+    ...(arsivlenir ? [{ anahtar: 'arsiv', baslik: 'Arşivle', simge: 'box' as const, sec: () => dialogYaz('arsiv') }] : []),
+    ...(silinir ? [{ anahtar: 'sil', baslik: 'Teklifi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => dialogYaz('sil') }] : []),
+    ...(yazabilir && surumVerilir && !kabulSonrasi ? [{ anahtar: 'red', baslik: 'Reddet', simge: 'x' as const, ton: 'tehlike' as const, sec: () => dialogYaz('red') }] : []),
+  ];
+  const ana = isler.find((x) => x.ana === true) ?? null;
+  const menu: MenuOgesi[] = isler.filter((x) => x !== ana).map(({ ana: _a, onay: _o, ...m }) => m);
+  const firma = t.firmaAd ?? `Firma ${t.firmaId}`;
+  const gecerlilik = gosterilen?.gecerlilik ?? null;
+  const kalan = gecerlilik === null ? null : kalanGun(gecerlilik);
+  const kilitli = <KilitliDeger yetki={YETKI_ADI.siparisFiyati} />;
 
   const notOnayla = () => {
     if (dialog !== 'revizyon' && dialog !== 'red') return;
@@ -219,86 +234,136 @@ export function TeklifAyrinti() {
   };
 
   return (
-    <section className="tc-sp">
-      <SayfaBasligi
-        baslik={t.baslik}
-        alt={`${t.firmaAd ?? `Firma ${t.firmaId}`}, ${zamanMetni(t.olusturma)} tarihinde açıldı. İstenen teslim: ${tarihMetni(t.istenenTarih)}.`}
-        ek={(<><span className="tc-sp-belge mono">{t.no}</span><Rozet ton={durum.ton}>{durum.etiket}</Rozet><LogoRozeti bilgi={logo.durum(id)} hata={logo.hata} baslik /><LogoCariHazirligi firmaId={t.firmaId} logoda={logo.hazir || logo.hata ? logoyaGitmez(logo.durum(id)?.durum) : null} crm={true} /><LogoBagi tur="teklif" id={id} bilgi={logo.durum(id)} /></>)}
-        geriYol="/siparisler/teklifler"
-        geriMetni="Tekliflere dön"
-        islemler={islemler || undefined}
+    <section className="tc-sp tc-tk-ic">
+      <TamBaslik
+        baslik={`${t.no} · ${firma}`}
+        geri={{ etiket: 'Tekliflere dön', yap: () => { void gezin('/siparisler/teklifler'); } }}
+        alt={(
+          <span className="tc-tk-rozetler">
+            <Rozet ton={durum.ton}>{durum.etiket}</Rozet>
+            {arsivde && <Rozet ton="pasif" gorunum="cizgi">Arşivde</Rozet>}
+            {kartsiz > 0 && t.durum !== 'siparis' && <Rozet ton="uyari" gorunum="cizgi">{`${kartsiz} kalemde kart yok`}</Rozet>}
+            <LogoRozeti bilgi={logo.durum(id)} hata={logo.hata} baslik />
+            <LogoCariHazirligi firmaId={t.firmaId} logoda={logo.hazir || logo.hata ? logoyaGitmez(logo.durum(id)?.durum) : null} crm={true} />
+            <LogoBagi tur="teklif" id={id} bilgi={logo.durum(id)} />
+          </span>
+        )}
+        eylemler={menu}
+        ek={(
+          <>
+            {formBasilir && <Dugme simge="file" className="tc-sbaslik-birincil" title="Teklif formu (PDF)" onClick={() => formAcikYaz(true)}><span className="tc-sbaslik-birincil-metin">Teklif formu</span></Dugme>}
+            {ana !== null && (
+              <Dugme tur="birincil" simge={ana.simge} className="tc-tk-ana" data-onay-eylemi={ana.onay} onClick={ana.sec}
+                yukleniyor={ana.anahtar === 'arsivden' && komut.isPending}>
+                {ana.baslik}
+              </Dugme>
+            )}
+          </>
+        )}
       />
-
-      {t.rfqId !== null && (
-        <>
-          <p className="tc-sp-ipucu tc-sp-rfq-bagi">Dayandığı RFQ: <GitBaglantisi to={`/siparisler/rfq/${String(t.rfqId)}`}>{t.rfqNo ?? `RFQ ${String(t.rfqId)}`}</GitBaglantisi></p>
-          <TeklifBelgeleri teklifId={t.id} />
-        </>
-      )}
+      <div className="tc-tk-bilgi">
+        <BilgiListesi satirlar={[
+          ['Konu', t.baslik],
+          ['Müşteri', firma],
+          ['Açılış', zamanMetni(t.olusturma)],
+          ['İstenen teslim', t.istenenTarih === null ? null : tarihMetni(t.istenenTarih)],
+          ...(t.rfqId === null ? [] : [['Dayandığı RFQ', <GitBaglantisi key="rfq" to={`/siparisler/rfq/${String(t.rfqId)}`}>{t.rfqNo ?? `RFQ ${String(t.rfqId)}`}</GitBaglantisi>] as const]),
+        ]} />
+        <BilgiListesi satirlar={[
+          ['Sürüm', gosterilen === null ? 'Henüz verilmedi' : (
+            <span key="s">
+              {`${String(gosterilen.surumNo)}${t.kabulSurumu === gosterilen.surumNo ? ' · kabul edilen' : ''} · ${zamanMetni(gosterilen.olusturma)}`}
+              {gosterilen.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`İskonto onayı: ${gosterilen.iskontoOnaylayan}`}</Rozet></>}
+            </span>
+          )],
+          ['Tutar (KDV dahil)', gosterilen === null ? null : !fiyatGorur ? kilitli : paraMetni(gosterilen.genelToplam ?? gosterilen.toplam, t.paraBirimi)],
+          ['Teslim', gosterilen === null ? null : [gosterilen.teslimGun === null ? null : `${String(gosterilen.teslimGun)} gün`, gosterilen.terminTarihi === null ? null : `termin ${tarihMetni(gosterilen.terminTarihi)}`].filter(Boolean).join(' · ') || null],
+          ['Geçerlilik', gecerlilik === null ? null : <span key="g">{tarihMetni(gecerlilik)}{kalan && <span className={kalan.gecikti ? 'tc-sp-gecikme' : 'tc-sp-soluk'}>{kalan.gecikti ? ' · süresi doldu' : ` · ${kalan.metin}`}</span>}</span>],
+        ]} />
+      </div>
       {t.arsiv !== null && (
-        <p className="tc-sp-bildirim" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>Teklif arşivde</strong>
           {` ${TEKLIF_ARSIV_NEDENI[t.arsiv.neden]} · ${t.arsiv.kisi ?? '—'} · ${zamanMetni(t.arsiv.an)}.${t.arsiv.not === null ? '' : ` ${t.arsiv.not.replace(/[.!?]$/, '')}.`} Arşivdeki teklife sürüm verilmez, kabul kaydedilmez.`}
         </p>
       )}
       {!arsivde && t.durum === 'yeni' && (
-        <p className="tc-sp-bildirim" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>Fiyat bekleniyor</strong> {fiyatGorur ? '"Teklif ver" ile termin ve fiyatı girip ilk sürümü verin.' : 'Fiyatı fiyat yetkisi olan girip ilk sürümü verir.'}
         </p>
       )}
       {!arsivde && t.durum === 'onay-bekliyor' && son && (iskontoBekler || bekleyenTaslak === null) && (
-        <p className="tc-sp-bildirim" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>İskonto onayı bekliyor</strong>
           {` Sürüm ${son.surumNo} %${ISKONTO_ONAY_ESIGI} sınırını aşıyor; müdür onaylayınca müşteriye gider. Onaylanmazsa yeni sürüm verin ya da reddedin.`}
         </p>
       )}
       {!arsivde && t.durum === 'onay-bekliyor' && bekleyenTaslak !== null && (
-        <p className="tc-sp-bildirim" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>Termin onayı bekliyor</strong>
           {` İstenen termin ${tarihMetni(bekleyenTaslak.termin)} ${bekleyenTaslak.gecikenSayisi} siparişi geciktiriyor; plancı onaylayınca teklif müşteriye gider. Satış taslağı o zamana kadar planda yer tutar.`}
         </p>
       )}
       {!arsivde && t.durum === 'verildi' && son && (
-        <p className="tc-sp-bildirim" role="status"><strong>Teklif müşteride</strong> Müşteri kabulünü telefon ya da e-postayla bildirdiyse buradan kaydedin.</p>
+        <p className="tc-sp-ipucu tc-tk-not" role="status"><strong>Teklif müşteride</strong> Müşteri kabulünü telefon ya da e-postayla bildirdiyse buradan kaydedin.</p>
       )}
-      {t.durum === 'revizyon' && <p className="tc-sp-bildirim" role="status"><strong>Müşteri revizyon istedi</strong> {t.not ?? 'Not bırakılmadı.'}</p>}
+      {t.durum === 'revizyon' && <p className="tc-sp-ipucu tc-tk-not" role="status"><strong>Müşteri revizyon istedi</strong> {t.not ?? 'Not bırakılmadı.'}</p>}
       {t.durum === 'kabul' && (
-        <p className="tc-sp-bildirim tc-sp-bildirim-tamam" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>{`Müşteri sürüm ${t.kabulSurumu ?? ''} teklifini kabul etti`}</strong>
           {' '}Siparişe dönüştürün; fiyatlar kabul edilen sürümden alınır.
           {kartsiz > 0 && ` ${kartsiz} satırda malzeme seçilmedi; dönüştürmeden önce malzemeden seçin.`}
         </p>
       )}
       {!arsivde && kabulSonrasi && son !== null && t.kabulSurumu !== null && son.surumNo > t.kabulSurumu && (
-        <p className="tc-sp-bildirim" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           {iskontoBekler
             ? <><strong>{`Sürüm ${son.surumNo} iskonto onayı bekliyor`}</strong>{` %${ISKONTO_ONAY_ESIGI} sınırını aşıyor; müdür onaylayınca müşteriye gider. Kabul edilen sürüm ${t.kabulSurumu} yerinde kalır.`}</>
             : <><strong>{`Sürüm ${son.surumNo} müşteri kabulü bekliyor`}</strong>{` Kabul edilen sürüm ${t.kabulSurumu}${t.durum === 'siparis' ? ' ve sipariş' : ''} yerinde kalır; müşteri yeni sürümü kabul edince kaydedin. Kabul gelmezse yeni sürüm bekler, kabul edilen sürümü etkilemez.`}</>}
         </p>
       )}
       {!arsivde && t.durum === 'siparis' && t.kabulSurumu !== null && t.siparisteSurumNo !== t.kabulSurumu && (
-        <p className="tc-sp-bildirim" role="status"><strong>{t.siparisteSurumNo === null ? 'Sipariş elle değiştirilmiş' : 'Sipariş eski sürümde'}</strong>{t.siparisteSurumNo === null ? ` Hangi teklif sürümünden geldiği bilinmiyor; kabul edilen sürüm ${t.kabulSurumu} siparişe yazılmadı olabilir.` : ` Sipariş sürüm ${t.siparisteSurumNo} fiyatlarında; müşterinin kabul ettiği sürüm ${t.kabulSurumu}.`}{uygulanir ? ' "Siparişe uygula" ile fiyatlar siparişe geçer.' : ''}</p>
+        <p className="tc-sp-ipucu tc-tk-not" role="status"><strong>{t.siparisteSurumNo === null ? 'Sipariş elle değiştirilmiş' : 'Sipariş eski sürümde'}</strong>{t.siparisteSurumNo === null ? ` Hangi teklif sürümünden geldiği bilinmiyor; kabul edilen sürüm ${t.kabulSurumu} siparişe yazılmadı olabilir.` : ` Sipariş sürüm ${t.siparisteSurumNo} fiyatlarında; müşterinin kabul ettiği sürüm ${t.kabulSurumu}.`}{uygulanir ? ' "Siparişe uygula" ile fiyatlar siparişe geçer.' : ''}</p>
       )}
-      {t.durum === 'red' && <p className="tc-sp-bildirim tc-sp-bildirim-hata" role="status"><strong>Teklif reddedildi</strong> {t.not ?? 'Gerekçe belirtilmedi.'}</p>}
+      {t.durum === 'red' && <p className="tc-sp-ipucu tc-tk-not" role="status"><strong>Teklif reddedildi</strong> {t.not ?? 'Gerekçe belirtilmedi.'}</p>}
       {t.durum === 'siparis' && (
-        <p className="tc-sp-bildirim tc-sp-bildirim-tamam" role="status">
+        <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>Satış siparişi açıldı</strong>
           {' '}
           {t.siparisId !== null && <Link to={`/siparisler/${t.siparisId}`}>Siparişe git</Link>}
         </p>
       )}
 
-      <div className="tc-sp-iki">
-        <div className="tc-sp-sutun">
-          <Kart baslik="Müşterinin talebi">
-            <Tablo etiket="Talep kalemleri" sutunlar={sutunlar} satirlar={t.satirlar} satirAnahtari={(s) => s.id} bosMesaj="Satır yok." />
-            {t.aciklama && <p className="tc-sp-not">{t.aciklama}</p>}
-          </Kart>
-          {gosterilen && <TeklifSurumu teklif={t} surum={gosterilen} kabul={t.kabulSurumu === gosterilen.surumNo} />}
-        </div>
-        <div className="tc-sp-sutun">
-          {(taslaklar.data?.taslaklar.length ?? 0) > 0 && (
-            <Kart baslik="Plan taslakları">
+      {(() => {
+        const kalemler = (
+          <div className="tc-sp-yigin">
+            {!fiyatGorur && gosterilen !== null && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
+            <Tablo etiket="Teklif kalemleri" sutunlar={sutunlar} satirlar={t.satirlar} satirAnahtari={(s) => s.id} bosMesaj="Satır yok." />
+            {gosterilen !== null && fiyatGorur && <SurumToplamlari teklif={t} surum={gosterilen} />}
+            {t.aciklama && <p className="tc-sp-not"><strong>Müşterinin notu</strong> {t.aciklama}</p>}
+            {gosterilen !== null && <SurumKosullari surum={gosterilen} fiyatGorur={fiyatGorur} gecerlilikYok />}
+            {t.rfqId !== null && <TeklifBelgeleri teklifId={t.id} />}
+          </div>
+        );
+        const surumler = (
+          <div className="tc-sp-yigin">
+            {t.surumler.length === 0 ? (
+              <p className="tc-sp-soluk">Henüz sürüm verilmedi.</p>
+            ) : (
+              <ul className="tc-sp-surumler">
+                {t.surumler.map((s, i) => ({ s, onceki: t.surumler[i - 1] ?? null })).reverse().map(({ s, onceki }) => (
+                  <li key={s.surumNo}>
+                    <span><strong>{`Sürüm ${s.surumNo}`}</strong> <span className="tc-sp-soluk">{zamanMetni(s.olusturma)}</span></span>
+                    <span>{fiyatGorur && paraMetni(s.toplam, t.paraBirimi)}{s.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`İskonto onayı: ${s.iskontoOnaylayan}`}</Rozet></>}{t.kabulSurumu === s.surumNo && <> <Rozet ton="tamam">Kabul edilen</Rozet></>}{t.siparisteSurumNo === s.surumNo && <> <Rozet ton="bilgi">Siparişte</Rozet></>}{kabulSonrasi && t.kabulSurumu !== null && s.surumNo > t.kabulSurumu && <> <Rozet ton="uyari">Kabul bekliyor</Rozet></>}</span>
+                    <TeklifSurumFarki teklif={t} surum={s} onceki={onceki} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+        const planlar = (
+          <div className="tc-sp-yigin">
               {!maliyetGorur && <KilitliSutunNotu ne="Kâr oranı" yetki={YETKI_ADI.maliyet} />}
               <ul className="tc-sp-surumler" aria-label="Plan taslakları">
                 {taslaklar.data?.taslaklar.map((x) => (
@@ -316,25 +381,23 @@ export function TeklifAyrinti() {
                   </li>
                 ))}
               </ul>
-            </Kart>
-          )}
-          <Kart baslik="Sürüm geçmişi">
-            {t.surumler.length === 0 ? (
-              <p className="tc-sp-soluk">Henüz sürüm verilmedi.</p>
-            ) : (
-              <ul className="tc-sp-surumler">
-                {t.surumler.map((s, i) => ({ s, onceki: t.surumler[i - 1] ?? null })).reverse().map(({ s, onceki }) => (
-                  <li key={s.surumNo}>
-                    <span><strong>{`Sürüm ${s.surumNo}`}</strong> <span className="tc-sp-soluk">{zamanMetni(s.olusturma)}</span></span>
-                    <span>{fiyatGorur && paraMetni(s.toplam, t.paraBirimi)}{s.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`İskonto onayı: ${s.iskontoOnaylayan}`}</Rozet></>}{t.kabulSurumu === s.surumNo && <> <Rozet ton="tamam">Kabul edilen</Rozet></>}{t.siparisteSurumNo === s.surumNo && <> <Rozet ton="bilgi">Siparişte</Rozet></>}{kabulSonrasi && t.kabulSurumu !== null && s.surumNo > t.kabulSurumu && <> <Rozet ton="uyari">Kabul bekliyor</Rozet></>}</span>
-                    <TeklifSurumFarki teklif={t} surum={s} onceki={onceki} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Kart>
-        </div>
-      </div>
+          </div>
+        );
+        const planVar = (taslaklar.data?.taslaklar.length ?? 0) > 0;
+        const sekmeler: Sekme<Bolum>[] = [
+          { anahtar: 'kalemler', baslik: 'Kalemler', simge: 'list', sayi: t.satirlar.length },
+          { anahtar: 'surumler', baslik: 'Sürümler', simge: 'layers', sayi: t.surumler.length },
+          ...(planVar ? [{ anahtar: 'planlar' as const, baslik: 'Plan taslakları', simge: 'gantt' as const, sayi: taslaklar.data?.taslaklar.length ?? 0 }] : []),
+        ];
+        const secili = sekmeler.some((x) => x.anahtar === bolum) ? bolum : 'kalemler';
+        const govde: Record<Bolum, ReactNode> = { kalemler, surumler, planlar };
+        return (
+          <>
+            <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={secili} sec={bolumYaz} kimlik="tc-tk-ic" />
+            <div role="tabpanel" id={panelKimligi('tc-tk-ic', secili)} aria-labelledby={sekmeKimligi('tc-tk-ic', secili)}>{govde[secili]}</div>
+          </>
+        );
+      })()}
 
       <OnayPenceresi
         acik={dialog === 'kabul' && kabulEdilecek !== null}

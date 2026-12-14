@@ -1,11 +1,12 @@
 import type { LogodanAlmaKaydi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
 import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
 import { LOGO_DOVIZ_TURLERI } from './kurallar.ts';
+import { kalanMiktar } from './logodan-talep-alma-kurallari.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
 
 // 4174 (saf): Logo satış siparişinin CORE'a alınabilirliği. Eşleşme kartın kuralıdır: firma = firmanın Logo cari kodu, kalem = CORE kartının
 // Logo kodu (eşlemesi yoksa aynı stok kodu), proje = aynı proje kodu. Firma ve malzeme bu akışta açılmaz. Kapalı ve iptal satır alınmaz;
-// Logo'da sevk edilen miktar CORE'da sevk sayılmaz, satır notunda görünür.
+// 4464 a: Logo'da sevk edilen miktar düşülür, CORE satırı kalan miktardır (satın almadaki gibi); tamamı sevkli satır alınmaz.
 
 export interface AlmaKarti { no: number; kod: string; ad: string | null; birim: string | null; aktif: boolean }
 export interface AlmaBaglami {
@@ -163,7 +164,10 @@ export const LOGODAN_ALMA_ILETILERI = {
   birim: (kod: string, logo: string | null, core: string | null) => `Malzeme ${kod}: Logo birimi ${logo ?? '-'}, CORE kartının birimi ${core ?? '-'}; birimler aynı olmalı.`,
   fiyat: (kod: string) => `Malzeme ${kod}: Logo'da birim fiyat yok.`,
   terminOnce: (kod: string) => `Malzeme ${kod}: termin sipariş tarihinden önce.`,
-  acikSatirYok: 'Siparişte açık satır yok (hepsi kapalı ya da iptal).',
+  acikSatirYok: 'Siparişte açık satır yok (hepsi kapalı, iptal ya da sevk edilmiş).',
+  sevkEdildi: (kod: string) => `${kod} satırının tamamı Logo'da sevk edilmiş; alınmaz.`,
+  kismenSevk: (kod: string, toplam: string, sevk: string, kalan: string, birim: string | null) =>
+    `${kod}: Logo'da toplam ${toplam}, sevk ${sevk}${birim === null ? '' : ` ${birim}`}; CORE'a kalan ${kalan} alınır.`,
   terminYok: 'Logo siparişinde termin yok.',
   para: (tur: number) => `Logo döviz türü ${tur} CORE'da karşılıksız (yalnız TL, USD, EUR).`,
   kdvFarkli: 'Satırların KDV oranı farklı; CORE siparişi tek KDV oranı tutar.',
@@ -177,13 +181,15 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   const bilgiler: string[] = [];
   const paraBirimi = s.dovizTuru === null ? 'TRY' : PARA[s.dovizTuru] ?? null;
   const satirlar: LogodanAlmaKaydi['satirlar'] = [];
-  const alinan: { r: SatisSiparisiSatiri; kart: AlmaKarti }[] = [];
+  const alinan: { r: SatisSiparisiSatiri; kart: AlmaKarti; kalan: string }[] = [];
   for (const [i, r] of s.satirlar.entries()) {
     const kart = r.kod === null ? undefined : b.kartlar.get(r.kod);
     const kod = r.kod ?? `${i + 1}. satır`;
+    const kalan = kalanMiktar(r.miktar, r.sevkEdilen);
     let durum: LogodanAlmaKaydi['satirlar'][number]['durum'] = 'eslesti';
     if (r.iptal) durum = 'iptal';
     else if (r.kapali) { durum = 'kapali'; bilgiler.push(`${kod} satırı Logo'da kapalı; alınmaz.`); }
+    else if (kalan === '0') { durum = 'sevk-edildi'; bilgiler.push(LOGODAN_ALMA_ILETILERI.sevkEdildi(kod)); }
     else if (r.hizmet) { durum = 'hizmet'; eksikler.push(LOGODAN_ALMA_ILETILERI.hizmet(kod)); }
     else if (r.kod === null) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kodYok(i + 1)); }
     else if (kart === undefined) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kartYok(r.kod)); }
@@ -192,8 +198,8 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
     else if (!sifirdanBuyuk(r.fiyat)) { durum = 'fiyat-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.fiyat(r.kod)); }
     else {
       if (r.termin !== null && r.termin < s.tarih) eksikler.push(LOGODAN_ALMA_ILETILERI.terminOnce(r.kod));
-      if (Number(r.sevkEdilen) > 0) bilgiler.push(`${r.kod}: Logo'da ${r.sevkEdilen}${r.birim === null ? '' : ` ${r.birim}`} sevk edilmiş. CORE'da sevk sayılmaz, notta görünür.`);
-      alinan.push({ r, kart });
+      if (Number(r.sevkEdilen) > 0) bilgiler.push(LOGODAN_ALMA_ILETILERI.kismenSevk(r.kod, r.miktar, r.sevkEdilen, kalan, r.birim));
+      alinan.push({ r, kart, kalan });
     }
     satirlar.push({
       logoKayitNo: r.logoKayitNo, logoKodu: r.kod, malzemeNo: kart?.no ?? null, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null,
@@ -204,7 +210,7 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   else if (b.firma === null) eksikler.unshift(LOGODAN_ALMA_ILETILERI.firmaYok(s.cariKodu));
   else if (!b.firma.aktif) eksikler.unshift(LOGODAN_ALMA_ILETILERI.firmaPasif(b.firma.ad));
   if (paraBirimi === null && s.dovizTuru !== null) eksikler.push(LOGODAN_ALMA_ILETILERI.para(s.dovizTuru));
-  const acik = s.satirlar.filter((r) => !r.iptal && !r.kapali);
+  const acik = s.satirlar.filter((r) => !r.iptal && !r.kapali && kalanMiktar(r.miktar, r.sevkEdilen) !== '0');
   if (acik.length === 0) eksikler.push(LOGODAN_ALMA_ILETILERI.acikSatirYok);
   const terminler = alinan.map((x) => x.r.termin).filter((t): t is string => t !== null).sort();
   const termin = terminler[0] ?? null;
@@ -244,9 +250,9 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   const govde: AlmaGovdesi = {
     firmaId: b.firma.id, musteriSiparisNo: s.musteriSiparisNo, siparisTarihi: s.tarih, termin, paraBirimi, kdvOrani: kdvler[0] ?? '0',
     aciklama: `Logo'dan alındı: ${s.siparisNo}.`,
-    satirlar: alinan.map(({ r, kart }) => ({
-      malzemeNo: kart.no, miktar: r.miktar, birimFiyat: r.fiyat ?? '0', termin: r.termin,
-      aciklama: Number(r.sevkEdilen) > 0 ? `Logo'da sevk edilen: ${r.sevkEdilen}` : null,
+    satirlar: alinan.map(({ r, kart, kalan }) => ({
+      malzemeNo: kart.no, miktar: kalan, birimFiyat: r.fiyat ?? '0', termin: r.termin,
+      aciklama: Number(r.sevkEdilen) > 0 ? `Logo'da toplam ${r.miktar}, sevk ${r.sevkEdilen}` : null,
     })),
   };
   return { kayit, govde, satirKayitNolari: alinan.map((x) => x.r.logoKayitNo), projeId, projeKodu };

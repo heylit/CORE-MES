@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TeklifFormuCevabi, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuSablonu } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, Pencere, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
+import { FormOnizleme } from './FormOnizleme.tsx';
 import { AlanPaneli } from './AlanPaneli.tsx';
 import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
-import { FORM_SOZLERI, useKagitOlcegi } from './teklif-formu.ts';
+import { FORM_SOZLERI, type FormVerisi } from './teklif-formu.ts';
+import { teklifKagidi } from './teklif-pdf.ts';
 import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
 
@@ -32,6 +33,12 @@ const ORNEK: FormVerisi = {
 
 const BOS_BELGE = { no: '', yayin: '', revTarihi: '', revNo: '' };
 
+// 4457: şablonun ön izlemesi örnek teklifin PDF'idir (pencerede indirilenle aynı çizici).
+function SablonOnizlemesi({ dil, icerik, kurum, logo }: { dil: TeklifFormuDili; icerik: TeklifFormuIcerigi; kurum: TeklifFormuKurumu; logo: string | null }) {
+  const kagit = useMemo(() => teklifKagidi({ dil, icerik, kurum, veri: ORNEK, logo }), [dil, icerik, kurum, logo]);
+  return <FormOnizleme kagit={kagit} etiket="Örnek teklif formunun ön izlemesi" />;
+}
+
 const taslakOf = (s: TeklifFormuSablonu): Taslak => ({ ad: s.ad, dil: s.dil, icerik: { ...s.icerik, sartlar: [...s.icerik.sartlar] } });
 const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -47,10 +54,6 @@ export function TeklifFormuAyari() {
   const [kurumTaslak, kurumTaslakYaz] = useState<TeklifFormuKurumu | null>(null);
   const [kopyaAdi, kopyaAdiYaz] = useState<string | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
-
-  const kutu = useRef<HTMLDivElement>(null);
-  const kagit = useRef<HTMLElement>(null);
-  useKagitOlcegi(kutu, kagit, ayar.data !== undefined);
 
   const yerineKoy = (cevap: TeklifFormuCevabi) => { istemci.setQueryData(anahtarlar.teklifFormuAyari, cevap); };
   const hataDurumu = (h: Error, varsayilan: string) => {
@@ -209,8 +212,8 @@ export function TeklifFormuAyari() {
 
       <div className="tc-tf-onizleme">
         <Kart baslik="Önizleme" simge="eye" sag={<span className="tc-tf-ipucu">Örnek teklif (ORN-)</span>}>
-          <div ref={kutu} className="tc-tf-kutu-olcek">
-            <TeklifFormuKagidi ref={kagit} dil={taslak.dil} icerik={taslak.icerik} kurum={kurum} logo={logo.data?.logo ?? null} veri={ORNEK} />
+          <div className="tc-tf-kutu-olcek">
+            <SablonOnizlemesi dil={taslak.dil} icerik={taslak.icerik} kurum={kurum} logo={logo.data?.logo ?? null} />
           </div>
         </Kart>
       </div>

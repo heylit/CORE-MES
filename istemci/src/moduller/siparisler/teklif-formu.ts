@@ -1,4 +1,3 @@
-import { useEffect, type RefObject } from 'react';
 import type {
   TeklifFormuAlanAnahtari, TeklifFormuAlanAyari, TeklifFormuAlanlari, TeklifFormuAlani, TeklifFormuDegerliAlan, TeklifFormuDili, TeklifFormuIcerigi,
 } from '#paylasilan/sozlesme/siparisler.ts';
@@ -16,6 +15,7 @@ export const FORM_SOZLERI = {
     teslimatVeReferans: 'Teslimat ve referans', kdvOrani: 'KDV %', teslimTarihi: 'Teslim', isk: 'isk.', teklifSartlari: 'Teklif şartları',
     hazirlayan: 'Hazırlayan', onaylayan: 'Onaylayan', musteriOnayiKisa: 'Müşteri onayı', imza: 'İmza', adSoyadTarih: 'Ad Soyad / Tarih', kaseImza: 'Kaşe / İmza',
     olusturan: 'Bu doküman {KURUM} tarafından oluşturulmuştur.', kontrolsuzKopya: 'KONTROLSÜZ KOPYA',
+    devam: 'Açıklama, şartlar ve onay sonraki sayfada',
   },
   en: {
     musteri: 'Customer', teklif: 'Quotation', no: 'Quotation no', surum: 'Revision', tarih: 'Date', gecerlilik: 'Valid until', kalem: 'Item', miktar: 'Qty',
@@ -28,8 +28,30 @@ export const FORM_SOZLERI = {
     teslimatVeReferans: 'Delivery and reference', kdvOrani: 'VAT %', teslimTarihi: 'Delivery', isk: 'disc.', teklifSartlari: 'Terms of offer',
     hazirlayan: 'Prepared by', onaylayan: 'Approved by', musteriOnayiKisa: 'Customer approval', imza: 'Signature', adSoyadTarih: 'Name / Date', kaseImza: 'Stamp / Signature',
     olusturan: 'This document was issued by {KURUM}.', kontrolsuzKopya: 'UNCONTROLLED COPY',
+    devam: 'Notes, terms and approval on the next page',
   },
 } as const satisfies Record<TeklifFormuDili, Record<string, string>>;
+
+// Formun basılan verisi (teklif, sürüm ve sunucunun form cevabından); tutarlar sunucudan metin gelir.
+export interface FormSatiri { id: number; kod: string | null; ad: string; miktar: string; birim: string | null; yerlilik: string | null; birimFiyat: string | null; iskontoluFiyat: string | null; tutar: string | null }
+export interface FormVerisi {
+  no: string;
+  surumNo: number;
+  tarih: string;
+  gecerlilik: string | null;
+  baslik: string;
+  paraBirimi: string;
+  teslimGun: number | null;
+  terminTarihi: string | null;
+  odemeKosulu: string | null;
+  iskontoOrani: string | null;
+  satirlar: readonly FormSatiri[];
+  musteri: { ad: string | null; adres: string | null; vergiDairesi: string | null; vergiNo: string | null };
+  ilgili: string;
+  toplam: { araToplam: string; iskontoTutari: string; kdvHaric: string; kdvOrani: string; kdvTutari: string; genelToplam: string } | null;
+  // 4422: "Onaylayan" imzası; sürümün iskonto onayını veren kişi, onay yoksa boş.
+  onaylayan?: string | null;
+}
 
 // Sözleşmedeki sınırların istemci kopyası (istemci paylasilan'dan değer almaz); asıl denetim sunucudadır.
 export const FORM_ALANLARI = ['{MUSTERI}', '{YETKILI}', '{TEKLIF_NO}', '{GECERLILIK}', '{TESLIM_GUN}'] as const satisfies readonly TeklifFormuAlani[];
@@ -131,24 +153,4 @@ export function hitap(ilgili: string, firmaAd: string | null, dil: TeklifFormuDi
   if (temiz !== '') return temiz;
   if (firmaAd === null) return dil === 'en' ? 'Sir or Madam' : 'Yetkili';
   return dil === 'en' ? firmaAd : `${firmaAd} yetkilisi`;
-}
-
-// Kâğıt A4 genişliğinde çizilir (cizildi: kutu ve kâğıt DOM'da; yüklenince gözlem yeniden kurulur); kutu daha darsa kâğıt orantılı küçülür (Arayüz 3245 K1: 768'de taşma yok).
-export function useKagitOlcegi(kutu: RefObject<HTMLElement | null>, kagit: RefObject<HTMLElement | null>, cizildi: boolean): void {
-  useEffect(() => {
-    const k = kutu.current;
-    if (k === null) return undefined;
-    const uygula = () => {
-      const p = kagit.current;
-      if (p === null) return;
-      const olcek = Math.min(1, k.clientWidth / Math.max(1, p.offsetWidth));
-      k.style.setProperty('--tf-olcek', String(olcek));
-      k.style.setProperty('--tf-yukseklik', `${String(p.offsetHeight * olcek)}px`);
-    };
-    uygula();
-    const g = new ResizeObserver(uygula);
-    g.observe(k);
-    if (kagit.current) g.observe(kagit.current);
-    return () => { g.disconnect(); };
-  }, [kutu, kagit, cizildi]);
 }

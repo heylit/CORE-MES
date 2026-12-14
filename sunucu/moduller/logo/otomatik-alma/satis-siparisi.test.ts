@@ -107,7 +107,7 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
     kopru = await sahteKopruAc();
     veri = sahteSatisSiparisiKur(kopru);
     veri.siparisler.push(
-      siparis(301, 'ORN-OS-1', [satir(3011, kartKodu)]),
+      siparis(301, 'ORN-OS-1', [satir(3011, kartKodu, { shippedQuantity: 4 })]),
       siparis(302, 'ORN-OS-2', [satir(3021, kartKodu)], { status: 1 }),
       siparis(303, 'ORN-OS-3', [satir(3031, kartKodu)], { arpCode: 'ORN-C-YOK' }),
       siparis(304, 'ORN-OS-4', [satir(3041, kartKodu), satir(3042, 'ORN-YOK-9')]),
@@ -135,6 +135,8 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
     const c = await coreSiparisi(a1.core_id);
     assert.equal(c?.durum, 'taslak', 'hep taslak (Madde 1 b)');
     assert.equal(c?.olusturan, acanId, 'anahtarı açan kişi adına');
+    const miktarlar = await ortam.sahip.sorgu<{ miktar: string }>('SELECT miktar FROM siparisler_siparis_satiri WHERE siparis_id = $1', [a1.core_id]);
+    assert.deepEqual(miktarlar.map((x) => Number(x.miktar)), [6], 'otomatik almada da Logo\'da sevk edilen düşülür (4464 a)');
     const bag = await ortam.sahip.tek<{ logo_kayit_no: string; logodan_alindi: boolean }>(
       'SELECT logo_kayit_no, logodan_alindi FROM siparisler_logo_gonderim WHERE siparis_id = $1', [a1.core_id]);
     assert.deepEqual(bag, { logo_kayit_no: '301', logodan_alindi: true }, 'Logo kaydına bağlı; CORE geri göndermez');

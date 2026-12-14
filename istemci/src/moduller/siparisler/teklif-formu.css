@@ -1,74 +1,11 @@
-/* Teklif formu (3245 d). Kâğıt A4 genişliğindedir ve her temada açıktır (data-theme="light"); ekranda kutuya sığacak kadar küçülür. */
-.tc-tf-kutu-olcek { inline-size: 100%; overflow: hidden; block-size: var(--tf-yukseklik, auto); }
-.tc-tf-kutu-olcek > .tc-tf-kagit { transform: scale(var(--tf-olcek, 1)); transform-origin: top left; }
-
-.tc-tf-kagit {
-  inline-size: 210mm; min-block-size: 297mm; box-sizing: border-box; padding: 14mm 14mm 12mm;
-  display: flex; flex-direction: column; gap: var(--b-4);
-  background: var(--parlak); color: var(--ink); font-family: var(--font-ana); font-size: var(--yazi-xs); line-height: 1.45;
-  box-shadow: var(--shadow);
-}
-.tc-tf-kagit h1, .tc-tf-kagit h2, .tc-tf-kagit p, .tc-tf-kagit dl, .tc-tf-kagit dd, .tc-tf-kagit ol { margin: 0; }
-.tc-tf-ust { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--b-5); }
-/* 3328: antet bandı; logo solda, başlık ortada, doküman kutusu ya da firma sağda. */
-.tc-tf-bant {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
-  padding-block-end: var(--b-3); border-block-end: var(--cizgi) solid var(--ink);
-}
-.tc-tf-bant > :first-child { justify-self: start; }
-.tc-tf-bant > :last-child { justify-self: end; }
-.tc-tf-bant .tc-tf-baslik { text-align: center; }
-.tc-tf-belge { display: grid; grid-template-columns: auto auto; border: var(--cizgi-ince) solid var(--ink); }
-.tc-tf-belge > div { display: contents; }
-.tc-tf-belge dt, .tc-tf-belge dd { padding: var(--b-1) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge2); }
-.tc-tf-belge dt { color: var(--muted); border-inline-end: var(--cizgi-ince) solid var(--edge2); }
-.tc-tf-belge dd { font-weight: 600; text-align: end; font-variant-numeric: tabular-nums; }
-.tc-tf-belge > div:last-child > * { border-block-end: 0; }
-.tc-tf-kurum-satir { color: var(--muted); }
-.tc-tf-bilgi { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-5); }
-.tc-tf-bilgi h2 { font-size: var(--yazi-xs); text-transform: uppercase; letter-spacing: var(--harf-aralik-10); color: var(--bp); font-weight: 600; margin-block-end: var(--b-1); }
-.tc-tf-bilgi .tc-tf-meta { grid-template-columns: auto minmax(0, 1fr); }
-.tc-tf-logo { max-block-size: 16mm; max-inline-size: 60mm; object-fit: contain; }
-.tc-tf-logo-yok { font-size: var(--yazi-l); font-weight: 700; }
-.tc-tf-kurum { display: flex; flex-direction: column; align-items: flex-end; text-align: end; color: var(--muted); white-space: pre-line; }
-.tc-tf-kurum strong { color: var(--ink); font-size: var(--yazi-s); }
-.tc-tf-baslik { font-size: var(--yazi-xl); font-weight: 700; letter-spacing: var(--harf-aralik-02); color: var(--bp); }
-.tc-tf-meta { display: grid; grid-template-columns: auto auto; column-gap: var(--b-3); row-gap: var(--b-1); justify-content: start; }
-.tc-tf-meta > div { display: contents; }
-.tc-tf-meta dt { color: var(--muted); }
-.tc-tf-meta dd { font-weight: 600; font-variant-numeric: tabular-nums; }
-.tc-tf-bolum h2 { font-size: var(--yazi-xs); text-transform: uppercase; letter-spacing: var(--harf-aralik-10); color: var(--muted); font-weight: 600; }
-.tc-tf-bolum h2 { color: var(--bp); margin-block-end: var(--b-1); }
-.tc-tf-satirli, .tc-tf-giris { white-space: pre-line; }
-.tc-tf-tablo { inline-size: 100%; border-collapse: collapse; }
-.tc-tf-tablo th { text-align: start; font-weight: 600; background: var(--panel2); padding: var(--b-1) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge2); }
-.tc-tf-tablo td { padding: var(--b-1) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge); vertical-align: top; }
-.tc-tf-tablo tr { break-inside: avoid; }
-.tc-tf-sag { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tc-tf-tablo th.tc-tf-sag { text-align: end; }
-/* 3400: sağa yaslı miktarın yanındaki birim başlığa yapışmasın. */
-.tc-tf-tablo .tc-tf-birim { padding-inline-start: var(--b-3); }
-.tc-tf-kod { font-family: var(--font-mono); color: var(--muted); white-space: nowrap; }
-.tc-tf-toplam { margin-inline-start: auto; min-inline-size: 75mm; display: grid; grid-template-columns: 1fr auto; column-gap: var(--b-4); row-gap: var(--b-1); }
-.tc-tf-toplam > div { display: contents; }
-.tc-tf-toplam dd { text-align: end; font-variant-numeric: tabular-nums; }
-.tc-tf-toplam .tc-tf-genel dt, .tc-tf-toplam .tc-tf-genel dd {
-  font-weight: 700; font-size: var(--yazi-s); color: var(--bp); padding-block-start: var(--b-1); border-block-start: var(--cizgi) solid var(--bp);
-}
-.tc-tf-sartlar { padding-inline-start: var(--b-4); }
-.tc-tf-imzalar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-6); margin-block-start: auto; padding-block-start: var(--b-5); break-inside: avoid; }
-.tc-tf-imza { display: flex; flex-direction: column; }
-/* Örnek formdaki gibi onay başlığı üstte; altındaki boşluk ıslak imza yeri, çizginin altında ad ve ünvan. */
-.tc-tf-onay {
-  /* büyük harf metindedir: Türkçe kâğıtta text-transform İngilizce i'yi İ yapardı */
-  font-size: var(--yazi-xs); letter-spacing: var(--harf-aralik-10); color: var(--bp); font-weight: 600;
-  padding-block-end: var(--b-6); border-block-end: var(--cizgi-ince) solid var(--ink); margin-block-end: var(--b-1);
-}
-.tc-tf-imza small { color: var(--muted); }
-.tc-tf-alt { display: flex; justify-content: space-between; gap: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); padding-block-start: var(--b-2); color: var(--muted); }
-.tc-tf-imzalar + .tc-tf-alt { margin-block-start: 0; }
-.tc-tf-kagit > .tc-tf-alt:only-of-type { margin-block-start: auto; }
-
+/* Teklif formu (3245 d; 4457): ön izleme indirilecek PDF'in sayfalarıdır (resim); kabına sığar, "Büyüt" gerçek boyutta açar ve yana kayar. */
+.tc-tf-kutu-olcek { inline-size: 100%; }
+.tc-tf-kutu-olcek[data-buyuk] { overflow-x: auto; }
+.tc-tf-sayfalar { display: grid; gap: var(--b-3); justify-items: center; }
+.tc-tf-sayfa { display: block; inline-size: 100%; max-inline-size: 210mm; block-size: auto; background: var(--parlak); box-shadow: var(--shadow); }
+.tc-tf-kutu-olcek[data-buyuk] .tc-tf-sayfa { inline-size: auto; max-inline-size: none; }
+/* 4457: düzenleme alanları kapalı gelir; "Formu düzenle" ve "Büyüt" ön izlemenin üstünde sağda. */
+.tc-tf-buyut { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); margin-block-end: var(--b-2); }
 /* Pencere ve Formlar ayarı */
 .tc-tf-arac { display: flex; flex-wrap: wrap; gap: var(--b-3); align-items: flex-end; }
 .tc-tf-arac > * { min-inline-size: 0; }
@@ -105,15 +42,6 @@
 .tc-tf-ekle { display: flex; gap: var(--b-2); align-items: flex-end; }
 .tc-tf-ekle > :first-child { flex: 1; min-inline-size: 0; }
 
-/* Basım: yalnız basım kopyası kâğıda çıkar; kabuk, pencere ve önizleme basılmaz. */
-.tc-tf-baski { display: none; }
-@page tc-tf-a4 { size: A4; margin: 0; }
-@media print {
-  body:has(> .tc-tf-baski) > :not(.tc-tf-baski) { display: none; }
-  .tc-tf-baski { display: block; page: tc-tf-a4; }
-  .tc-tf-baski, .tc-tf-baski * { visibility: visible; }
-  .tc-tf-baski .tc-tf-kagit { box-shadow: none; min-block-size: 297mm; }
-}
 /* Teklif formu penceresinde metin düzenleme (3328). */
 /* 3328: teklif formu penceresinde metin düzenleme; dar ekranda düzenleme ve ön izleme sekmeyle değişir. */
 .tc-tf-pencere-govde { padding: var(--b-5); }
@@ -146,53 +74,3 @@
 .tc-tf-alan-satiri[data-gizli] .tc-tf-alan-govde input { color: var(--muted); text-decoration: line-through; }
 .tc-tf-kilit { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-tf-sessiz-not { color: var(--muted); font-size: var(--yazi-xs); margin: 0; }
-/* 3794: dar ekranda kâğıt "Büyüt" ile gerçek boyutta açılır, kutu içinde yana kayar; geniş ekranda düğme yoktur. */
-.tc-tf-buyut { display: none; }
-@media (max-width: 1099px) { .tc-tf-buyut { display: flex; justify-content: flex-end; margin-block-end: var(--b-2); } }
-.tc-tf-kutu-olcek[data-buyuk] { overflow-x: auto; block-size: auto; }
-.tc-tf-kutu-olcek[data-buyuk] > .tc-tf-kagit { transform: none; }
-
-/* 4422: EkoTiger Satış Teklifi düzeni. */
-.tc-tf2 { gap: var(--b-3); padding: 12mm 19mm 10mm; }
-.tc-tf2-bant { inline-size: 100%; border-collapse: collapse; border: var(--cizgi-kalin) solid var(--ink); }
-.tc-tf2-bant td { border: var(--cizgi-ince) solid var(--ink); padding: var(--b-1) var(--b-2); vertical-align: middle; }
-.tc-tf2-ad { text-align: center; inline-size: 42%; }
-.tc-tf2-logo { text-align: center; block-size: 18mm; }
-.tc-tf2-gizlilik { color: var(--stop); font-weight: 700; }
-.tc-tf2-belge-et { inline-size: 12%; border-block-style: dotted; }
-.tc-tf2-belge { inline-size: 16%; border-block-style: dotted; font-variant-numeric: tabular-nums; }
-.tc-tf2-kunye { display: grid; grid-template-columns: repeat(3, auto minmax(0, 1fr)); align-items: baseline; column-gap: var(--b-3);
-  padding-block: var(--b-2); border-block: var(--cizgi) solid var(--bp); }
-.tc-tf2-kunye > div { display: contents; }
-.tc-tf2-kunye dt { color: var(--muted); }
-.tc-tf2-kunye dd { margin: 0; font-weight: 700; font-size: var(--yazi-s); }
-.tc-tf2-ikili { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-3) var(--b-6); }
-.tc-tf2-kutu h2 { font-size: var(--yazi-xs); text-transform: uppercase; letter-spacing: var(--harf-aralik-10); color: var(--bp); font-weight: 700;
-  padding-block-end: var(--b-1); margin-block-end: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--bp-dim); }
-.tc-tf2-adres { display: grid; gap: var(--b-1); }
-.tc-tf2-adres strong { font-size: var(--yazi-s); }
-.tc-tf2-et { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-1) var(--b-3); margin: 0; }
-.tc-tf2-et > div { display: contents; }
-.tc-tf2-et dt { color: var(--muted); }
-.tc-tf2-et dd { margin: 0; font-weight: 700; }
-.tc-tf2-giris { font-size: var(--yazi-s); }
-.tc-tf2-tablo { inline-size: 100%; border-collapse: collapse; }
-.tc-tf2-tablo thead th { color: var(--bp); font-weight: 700; text-align: start; padding: var(--b-2) var(--b-1);
-  border-block: var(--cizgi) solid var(--bp); }
-.tc-tf2-tablo tbody td { padding: var(--b-2) var(--b-1); vertical-align: top; border-block-end: var(--cizgi-ince) solid var(--edge2); font-variant-numeric: tabular-nums; }
-.tc-tf2-tablo thead th.tc-tf-sag { text-align: end; }
-.tc-tf2-tablo tfoot th { text-align: end; font-weight: 600; padding: var(--b-1); }
-.tc-tf2-tablo tfoot td { text-align: end; padding: var(--b-1); font-variant-numeric: tabular-nums; border-block-end: var(--cizgi-ince) solid var(--edge2); }
-.tc-tf2-genel th, .tc-tf2-genel td { color: var(--bp); font-weight: 700; border-block-end: var(--cizgi) solid var(--bp); }
-.tc-tf2-no { text-align: center; inline-size: 4%; }
-.tc-tf2-kalem { display: block; }
-.tc-tf2-kod { display: block; font-family: var(--font-mono); color: var(--muted); font-size: var(--yazi-xs); }
-.tc-tf2-isk { display: block; color: var(--muted); }
-.tc-tf2-sartlar { margin: 0; padding-inline-start: var(--b-4); display: grid; gap: var(--b-1); }
-.tc-tf2-imzalar { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--b-5); }
-.tc-tf2-imzalar .tc-tf2-kutu { display: flex; flex-direction: column; gap: var(--b-1); min-block-size: 30mm; }
-.tc-tf2-soluk { color: var(--muted); }
-.tc-tf2-imza { margin-block-start: auto; block-size: 9mm; border: var(--cizgi-ince) solid var(--bp-dim); display: flex; align-items: flex-end;
-  justify-content: flex-end; padding: var(--b-1) var(--b-2); color: var(--muted); }
-.tc-tf2-alt { margin-block-start: auto; display: grid; gap: var(--b-1); padding-block-start: var(--b-1); border-block-start: var(--cizgi) solid var(--ink); font-size: var(--yazi-xs); }
-.tc-tf2-kurum { display: grid; gap: var(--b-1); font-size: var(--yazi-xs); text-align: end; }

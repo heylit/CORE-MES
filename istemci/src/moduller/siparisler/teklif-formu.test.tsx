@@ -7,13 +7,29 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { TeklifAyrintiCevabi, TeklifFormuCevabi, TeklifFormuVerisiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import type * as PdfModulu from '../../ortak/pdf/index.ts';
 import { TeklifFormuAyari } from './TeklifFormuAyari.tsx';
-import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
-import { FORM_SOZLERI, alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku } from './teklif-formu.ts';
+import { FORM_SOZLERI, alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku, type FormVerisi } from './teklif-formu.ts';
+import { kagitMetinleri, teklifKagidi } from './teklif-pdf.ts';
 
-vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
+const { pdfIndir } = vi.hoisted(() => ({ pdfIndir: vi.fn() }));
+vi.mock('../../ortak/pdf/index.ts', async (asil) => ({
+  ...await asil<typeof PdfModulu>(),
+  formPdf: () => Promise.resolve(new Uint8Array([37, 80, 68, 70])),
+  pdfIndir,
+}));
+// Ön izleme PDF'in resmidir; jsdom'da pdf.js çalışmaz, aynı kâğıdın metinleri basılır.
+vi.mock('./FormOnizleme.tsx', async () => {
+  const { kagitMetinleri: metinler } = await import('./teklif-pdf.ts');
+  return {
+    FormOnizleme: ({ kagit, etiket }: { kagit: Parameters<typeof metinler>[0]; etiket: string }) => (
+      <div role="document" aria-label={etiket}>{metinler(kagit).map((m, i) => <span key={i}>{m}</span>)}</div>
+    ),
+  };
+});
+const ONIZLEME = 'Teklif TK-2026-0021 formunun ön izlemesi';
 
 const KURUM = { unvan: 'Deneme Kurum A.Ş.', adres: 'Deneme adres', telefon: '0000', eposta: 'deneme@ornek.invalid', vergi: 'Deneme VD 1' };
 const ICERIK = {
@@ -72,7 +88,7 @@ function sar(dugum: ReactNode) {
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yonetici', islemler: ['ayarlar.yaz', 'siparisler.fiyat-oku'] };
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.querySelectorAll('.tc-tf-baski').forEach((d) => d.remove()); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); pdfIndir.mockClear(); });
 
 describe('Teklif formu biçimleri', () => {
   it('sayı dile göre ayrılır; yuvarlama yapılmaz, fiyatta sondaki sıfırlar atılır', () => {
@@ -112,71 +128,75 @@ describe('Teklif formu kâğıdı', () => {
     musteri: { ad: 'Deneme Musteri', adres: null, vergiDairesi: null, vergiNo: null }, ilgili: '',
     toplam: { araToplam: '10.00', iskontoTutari: '0.00', kdvHaric: '10.00', kdvOrani: '20', kdvTutari: '2.00', genelToplam: '12.00' },
   };
+  const kagit = (icerik: typeof ICERIK & Record<string, unknown>, v: FormVerisi = veri, dil: 'tr' | 'en' = 'tr') =>
+    teklifKagidi({ dil, icerik, kurum: KURUM, logo: null, veri: v });
+  const basliklar = (bloklar: ReturnType<typeof kagit>['alt']) => bloklar.flatMap((b) => (b.tur === 'kutular' ? b.kutular.map((k) => k.baslik) : []));
+  const imzaAdi = (k: ReturnType<typeof kagit>, baslik: string) => {
+    const kutu = k.alt.flatMap((b) => (b.tur === 'kutular' ? b.kutular : [])).find((x) => x.baslik === baslik);
+    const ad = kutu?.ogeler[0];
+    return ad?.tur === 'ad' ? ad.metin : undefined;
+  };
+
   it('boş giriş ve şart basılmaz, onay alanları imza adı boşken de basılır; iskontosuz teklifte ara toplam ve iskonto satırı yoktur', () => {
-    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, giris: '', sartlar: [], imza1: '', imza2: '' }} kurum={KURUM} logo={null} veri={veri} />);
-    const kagit = screen.getByRole('article', { name: 'Teklif TK-1' });
-    expect(kagit.getAttribute('data-theme')).toBe('light');
-    expect(within(kagit).queryByText('Şartlar')).toBeNull();
-    expect(within(kagit).queryByText('Ara toplam')).toBeNull();
-    expect(within(kagit).queryByText('İskontolu')).toBeNull();
-    expect(within(kagit).getByText('12,00 TRY')).toBeTruthy();
-    // 4422: EkoTiger düzeninde üç imza kutusu imza adı boşken de basılır (onaylayan iskonto onayı yoksa boş); boş vergi dairesi basılmaz.
-    expect([...kagit.querySelectorAll('.tc-tf2-imzalar h2')].map((h) => h.textContent)).toEqual(['Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
-    expect(within(kagit).queryByText('Vergi dairesi')).toBeNull();
-    expect(within(kagit).getByText('Satış teklifi')).toBeTruthy();
-    // Ödeme koşulu yoksa satır basılmaz.
-    expect(within(kagit).queryByText('Ödeme')).toBeNull();
+    const k = kagit({ ...ICERIK, giris: '', sartlar: [], imza1: '', imza2: '' });
+    const metin = kagitMetinleri(k);
+    expect(k.giris.some((b) => b.tur === 'paragraf')).toBe(false);
+    expect(metin).not.toContain('Teklif şartları');
+    expect(k.toplamlar.map((t) => t.etiket)).not.toContain('Ara toplam');
+    expect(k.sutunlar.map((s) => s.baslik)).not.toContain('İskontolu');
+    expect(k.toplamlar.at(-1)).toMatchObject({ vurgu: true, degerler: ['12,00', 'TRY'] });
+    // 4422: EkoTiger düzeninde üç imza kutusu imza adı boşken de basılır (onaylayan iskonto onayı yoksa tire); boş vergi dairesi basılmaz.
+    expect(basliklar(k.alt)).toEqual(['Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
+    expect(imzaAdi(k, 'Onaylayan')).toBe('—');
+    expect(metin.some((m) => m.includes('Vergi dairesi'))).toBe(false);
+    // Ödeme koşulu yoksa satır basılmaz; para birimi kalır.
+    expect(metin).not.toContain('Ödeme');
   });
-  it('doküman kutusu yalnız doluyken antete basılır, kurum satırı alta iner; kod sütunu yalnız kodlu kalemde, birim ayrı sütundadır', () => {
-    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={veri} />);
-    const bos = screen.getByRole('article', { name: 'Teklif TK-1' });
-    expect(bos.querySelector('.tc-tf2-belge')).toBeNull();
-    // Doküman kutusu yoksa antetin sağında firma bilgisi durur.
-    expect(bos.querySelector('.tc-tf2-kurum')?.textContent).toContain('Deneme adres');
-    expect(within(bos).getByRole('columnheader', { name: 'Açıklama' })).toBeTruthy();
-    expect(within(bos).getByRole('columnheader', { name: 'Birim' })).toBeTruthy();
-    cleanup();
+
+  it('doküman kutusu bantta yalnız doluyken; firma bilgisi "Teklifi veren" kutusunda; kod yalnız kodlu kalemde, birim ayrı sütunda büyük harfle', () => {
+    const bos = kagit(ICERIK);
+    expect(bos.bant).toMatchObject({ dokNo: '', revTarihi: '', revNo: '' });
+    expect(kagitMetinleri(bos)).toContain('Deneme adres');
+    expect(bos.sutunlar.map((s) => s.baslik)).toContain('Açıklama');
+    expect(bos.sutunlar.map((s) => s.baslik)).toContain('Birim');
     const belge = { no: 'ORN-F-01', yayin: '01.01.2026', revTarihi: '', revNo: '0' };
     const kodlu = { ...veri, satirlar: [{ ...veri.satirlar[0]!, kod: 'ORN-001', birim: 'adet' }] };
-    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, belge }} kurum={KURUM} logo={null} veri={kodlu} />);
-    const kagit = screen.getByRole('article', { name: 'Teklif TK-1' });
-    const kutu = kagit.querySelector('.tc-tf2-bant');
-    expect(kutu?.textContent).toContain('ORN-F-01');
-    expect(kutu?.textContent).not.toContain('Rev. tarihi');
-    expect(kagit.querySelector('.tc-tf2-kurum')).toBeNull();
-    // Firma bilgisi "Teklifi veren" kutusuna iner.
-    expect(within(kagit).getByText('Deneme adres')).toBeTruthy();
-    expect(within(kagit).getByRole('columnheader', { name: 'Açıklama / Kod' })).toBeTruthy();
-    expect(kagit.querySelector('.tc-tf2-kod')?.textContent).toBe('ORN-001');
-    expect(within(kagit).getByRole('cell', { name: 'adet' })).toBeTruthy();
+    const k = kagit({ ...ICERIK, belge }, kodlu);
+    expect(k.bant).toMatchObject({ dokNo: 'ORN-F-01', revTarihi: '', revNo: '0' });
+    expect(k.sutunlar.map((s) => s.baslik)).toContain('Açıklama / Kod');
+    expect(k.satirlar[0]?.hucreler).toContainEqual({ ad: 'Deneme kalem', kod: 'ORN-001' });
+    expect(k.satirlar[0]?.hucreler).toContain('ADET');
   });
+
+  it('4457: firma bilgisi boşsa "Teklifi veren" kutusu ve alt satırdaki "oluşturan" cümlesi basılmaz; başlık gibi yazılmış hazırlayan adı firmaya düşer', () => {
+    const bos = teklifKagidi({ dil: 'tr', icerik: ICERIK, kurum: { unvan: '', adres: '', telefon: '', eposta: '', vergi: '' }, logo: null, veri });
+    expect(kagitMetinleri(bos)).not.toContain('Teklifi veren');
+    expect(bos.bant.uyari).toBe('TK-1 · Sürüm 2 · KONTROLSÜZ KOPYA');
+    const k = kagit(ICERIK);
+    expect(k.bant.uyari.startsWith('Bu doküman Deneme Kurum A.Ş. tarafından oluşturulmuştur. TK-1')).toBe(true);
+    expect(imzaAdi(k, 'Hazırlayan')).toBe('Deneme Kurum A.Ş.');
+  });
+
   it('3400-3: yerlilik sütunu yalnız oranı olan kalem varken basılır; oransız kalemde hücre boştur', () => {
-    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={veri} />);
-    expect(within(screen.getByRole('article', { name: 'Teklif TK-1' })).queryByRole('columnheader', { name: 'Yerlilik' })).toBeNull();
-    cleanup();
+    expect(kagit(ICERIK).sutunlar.map((s) => s.baslik)).not.toContain('Yerlilik');
     const yerli = { ...veri, satirlar: [{ ...veri.satirlar[0]!, yerlilik: '62.50' }, { ...veri.satirlar[0]!, id: 2, ad: 'Deneme kalem 2' }] };
-    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={yerli} />);
-    const kagit = screen.getByRole('article', { name: 'Teklif TK-1' });
-    expect(within(kagit).getByRole('columnheader', { name: 'Yerlilik' })).toBeTruthy();
-    expect(within(kagit).getByRole('cell', { name: '%62,5' })).toBeTruthy();
+    const k = kagit(ICERIK, yerli);
+    const yer = k.sutunlar.findIndex((s) => s.baslik === 'Yerlilik');
+    expect(yer).toBeGreaterThan(0);
+    expect(k.satirlar.map((r) => r.hucreler[yer])).toEqual(['%62,5', '']);
   });
 
   it('İngilizce şablon etiketleri ve sayı biçimi İngilizcedir; giriş alanları teklifle dolar', () => {
-    render(<TeklifFormuKagidi dil="en" icerik={{ ...ICERIK, giris: 'Dear {YETKILI}, {TEKLIF_NO}' }} kurum={KURUM} logo={null}
-      veri={{ ...veri, ilgili: 'Deneme Kisi', musteri: { ...veri.musteri, vergiDairesi: 'Deneme VD' } }} />);
-    expect(screen.getByText('Grand total')).toBeTruthy();
-    expect(screen.getByText('12.00 TRY')).toBeTruthy();
-    expect(screen.getByText('Dear Deneme Kisi, TK-1')).toBeTruthy();
-    // 3356: imza başlıkları şablon diliyle; eski şablonun başlık gibi yazılmış imza adı ('Müşteri onayı') tekrar basılmaz, gerçek ad basılır.
-    expect(screen.getByText('Customer approval')).toBeTruthy();
-    expect(screen.getByText('Prepared by')).toBeTruthy();
-    expect(screen.getByText('UNCLASSIFIED', { selector: 'td' })).toBeTruthy();
-    expect(screen.getByText('Sales quotation').previousElementSibling?.textContent).toBe('Type');
-    expect(screen.getByText('Deneme VD').previousElementSibling?.textContent).toBe('Tax office');
-    // müşteri onayında imza adı yoksa müşteri firması
-    expect(screen.getByText('Customer approval').parentElement?.querySelector('strong')?.textContent).toBe('Deneme Musteri');
-    expect(screen.queryByText('Müşteri onayı')).toBeNull();
-    expect(screen.getByText('Hazırlayan')).toBeTruthy();
+    const k = kagit({ ...ICERIK, giris: 'Dear {YETKILI}, {TEKLIF_NO}' }, { ...veri, ilgili: 'Deneme Kisi', musteri: { ...veri.musteri, vergiDairesi: 'Deneme VD' } }, 'en');
+    const metin = kagitMetinleri(k);
+    expect(k.toplamlar.at(-1)).toMatchObject({ etiket: 'Grand total', degerler: ['12.00', 'TRY'] });
+    expect(metin).toContain('Dear Deneme Kisi, TK-1');
+    // 3356: imza başlıkları şablon diliyle; eski şablonun başlık gibi yazılmış imza adı ('Müşteri onayı') tekrar basılmaz, müşteri firması basılır.
+    expect(basliklar(k.alt).slice(-3)).toEqual(['Prepared by', 'Approved by', 'Customer approval']);
+    expect(imzaAdi(k, 'Customer approval')).toBe('Deneme Musteri');
+    expect(metin).not.toContain('Müşteri onayı');
+    expect(k.bant.gizlilik).toBe('UNCLASSIFIED');
+    expect(metin).toContain('Tax office: Deneme VD');
   });
 });
 
@@ -188,42 +208,36 @@ describe('4422 EkoTiger düzeni', () => {
     musteri: { ad: 'ORN Musteri', adres: null, vergiDairesi: null, vergiNo: null }, ilgili: '',
     toplam: { araToplam: '30.00', iskontoTutari: '0.00', kdvHaric: '30.00', kdvOrani: '20', kdvTutari: '6.00', genelToplam: '36.00' },
   };
+  const kagit = (icerik: typeof ICERIK & Record<string, unknown>, v: FormVerisi = veri, dil: 'tr' | 'en' = 'tr') =>
+    teklifKagidi({ dil, icerik, kurum: KURUM, logo: null, veri: v });
+
   it('bölüm sırası; KDV ve teslim satırda; onaylayan iskonto onayını veren; gizlilik ve kontrolsüz kopya basılır', () => {
-    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={{ ...veri, onaylayan: 'ORN Kisi A' }} />);
-    const k = screen.getByRole('article', { name: 'Teklif TK-9' });
-    expect([...k.querySelectorAll('.tc-tf2-ikili h2')].map((h) => h.textContent).slice(0, 4)).toEqual(['Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans']);
-    expect([...k.querySelectorAll('thead th')].map((h) => h.textContent)).toEqual(
-      ['#', 'Açıklama / Kod', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar (EUR)', 'Teslim']);
-    const satir = k.querySelector<HTMLElement>('.tc-tf2-tablo tbody tr')!;
-    expect(within(satir).getByRole('cell', { name: '%20' })).toBeTruthy();
-    expect(within(satir).getByRole('cell', { name: '30 gün' })).toBeTruthy();
-    expect(within(k).getByText('36,00 EUR')).toBeTruthy();
-    expect(within(k).getByText('Onaylayan').parentElement?.querySelector('strong')?.textContent).toBe('ORN Kisi A');
-    expect(within(k).getAllByText('TASNİF DIŞI').length).toBe(2);
-    expect(within(k).getByText('KONTROLSÜZ KOPYA')).toBeTruthy();
+    const k = kagit(ICERIK, { ...veri, onaylayan: 'ORN Kisi A' });
+    expect(k.giris.flatMap((b) => (b.tur === 'kutular' ? b.kutular.map((x) => x.baslik) : []))).toEqual(['Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans']);
+    expect(k.sutunlar.map((s) => s.baslik)).toEqual(['No', 'Açıklama / Kod', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar', 'Teslim']);
+    expect(k.satirlar[0]?.hucreler).toEqual(['1', { ad: 'ORN kalem', kod: 'ORN-K-1' }, '3', 'ADET', '10,00', '20', '30,00', '30 gün']);
+    expect(k.toplamlar.at(-1)?.degerler).toEqual(['36,00', 'EUR']);
+    expect(kagitMetinleri(k)).toContain('ORN Kisi A');
+    expect(k.bant.gizlilik).toBe('TASNİF DIŞI');
+    expect(k.bant.uyari).toMatch(/TK-9 · Sürüm 1 · KONTROLSÜZ KOPYA$/);
   });
+
   it('termin varsa satırda termin; gizlenen teslim alanları sütunu kaldırır; KDV oranı yoksa (toplam yok) sütun yok', () => {
-    render(<TeklifFormuKagidi dil="tr" icerik={ICERIK} kurum={KURUM} logo={null} veri={{ ...veri, terminTarihi: '2027-01-15' }} />);
-    expect(within(screen.getByRole('article')).getByRole('cell', { name: '15.01.2027' })).toBeTruthy();
-    cleanup();
-    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, alanlar: { kosulTeslim: { durum: 'gizli' }, kosulTermin: { durum: 'gizli' } } }} kurum={KURUM} logo={null}
-      veri={{ ...veri, toplam: null }} />);
-    const k = screen.getByRole('article');
-    expect(within(k).queryByRole('columnheader', { name: 'Teslim' })).toBeNull();
-    expect(within(k).queryByRole('columnheader', { name: 'KDV %' })).toBeNull();
+    expect(kagit(ICERIK, { ...veri, terminTarihi: '2027-01-15' }).satirlar[0]?.hucreler.at(-1)).toBe('15.01.2027');
+    const k = kagit({ ...ICERIK, alanlar: { kosulTeslim: { durum: 'gizli' }, kosulTermin: { durum: 'gizli' } } }, { ...veri, toplam: null });
+    expect(k.sutunlar.map((s) => s.baslik)).not.toContain('Teslim');
+    expect(k.sutunlar.map((s) => s.baslik)).not.toContain('KDV %');
+    expect(k.toplamlar).toEqual([]);
   });
+
   it('gizlilik derecesi ve alt uyarı şablondan gelir; boş ya da boşluksa dilin varsayılanı (Test bakışı madde 9)', () => {
-    render(<TeklifFormuKagidi dil="tr" icerik={{ ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' }} kurum={KURUM} logo={null} veri={veri} />);
-    let k = screen.getByRole('article');
-    expect(within(k).getAllByText('ORN HİZMETE ÖZEL').length).toBe(2);
-    expect(within(k).getByText('ORN BASILI KOPYA')).toBeTruthy();
-    expect(within(k).queryByText('TASNİF DIŞI')).toBeNull();
-    expect(within(k).queryByText('KONTROLSÜZ KOPYA')).toBeNull();
-    cleanup();
-    render(<TeklifFormuKagidi dil="en" icerik={{ ...ICERIK, gizlilik: '  ', uyari: '' }} kurum={KURUM} logo={null} veri={veri} />);
-    k = screen.getByRole('article');
-    expect(within(k).getAllByText('UNCLASSIFIED').length).toBe(2);
-    expect(within(k).getByText(FORM_SOZLERI.en.kontrolsuzKopya)).toBeTruthy();
+    let k = kagit({ ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' });
+    expect(k.bant.gizlilik).toBe('ORN HİZMETE ÖZEL');
+    expect(k.bant.uyari).toMatch(/ORN BASILI KOPYA$/);
+    expect(k.bant.uyari).not.toContain('KONTROLSÜZ KOPYA');
+    k = kagit({ ...ICERIK, gizlilik: '  ', uyari: '' }, veri, 'en');
+    expect(k.bant.gizlilik).toBe('UNCLASSIFIED');
+    expect(k.bant.uyari.endsWith(FORM_SOZLERI.en.kontrolsuzKopya)).toBe(true);
   });
 });
 
@@ -232,21 +246,18 @@ describe('Teklif formu penceresi', () => {
     const istekler = sunucuKur(YONETICI);
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu · TK-2026-0021/ });
-    await waitFor(() => expect(within(pencere).getByText('432,00 TRY')).toBeTruthy());
+    const onizleme = await within(pencere).findByRole('document', { name: ONIZLEME });
+    await waitFor(() => expect(within(onizleme).getByText('432,00')).toBeTruthy());
     expect((within(pencere).getByLabelText('Şablon') as HTMLSelectElement).value).toBe('1');
     // 3356: firmanın vergi dairesi sunucudan gelir, müşteri kutusunda vergi numarasından önce basılır.
-    const musteri = within(pencere).getByRole('article').querySelector('.tc-tf2-ikili section')!;
-    expect([...musteri.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Ünvan', 'Adres', 'Vergi dairesi', 'Vergi no']);
-    expect(within(musteri as HTMLElement).getByText('Deneme VD')).toBeTruthy();
+    expect(within(onizleme).getByText('Vergi dairesi: Deneme VD · Vergi no: 2')).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/siparisler/teklifler/21/form?surumNo=1&kdvOrani=20')).toBe(true);
-    // Basım kopyası gövdeye konur; ekranda gizlidir, basımda yalnız o çıkar.
-    expect(document.body.querySelector(':scope > .tc-tf-baski .tc-tf-kagit')).not.toBeNull();
 
     fireEvent.change(within(pencere).getByLabelText('KDV oranı (%)'), { target: { value: '10' } });
     await waitFor(() => expect(istekler.some((i) => i.yol === '/siparisler/teklifler/21/form?surumNo=1&kdvOrani=10')).toBe(true));
     fireEvent.change(within(pencere).getByLabelText('KDV oranı (%)'), { target: { value: '150' } });
     expect(within(pencere).getByText(/KDV oranı 0 ile 100 arasında/)).toBeTruthy();
-    expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('3461: sürümün KDV oranıyla açılır; pencerede değiştirilen oran yalnız sorguya gider ve sürümden ayrıldığı uyarılır', async () => {
@@ -283,29 +294,25 @@ describe('Teklif formu penceresi', () => {
     await waitFor(() => expect((within(screen.getByRole('dialog', { name: /Teklif formu · TK-2026-0021/ })).getByLabelText('KDV oranı (%)') as HTMLInputElement).value).toBe('20'));
   });
 
-  it('ilgili kişi hitaba girer, kaydedilmez; şablon değişince dil değişir; Yazdır basım penceresini açar', async () => {
+  it('ilgili kişi hitaba girer, kaydedilmez; şablon değişince dil değişir; PDF indir ön izlenen kâğıdı indirir', async () => {
     const istekler = sunucuKur(YONETICI);
-    const yazdir = vi.fn();
-    vi.stubGlobal('print', yazdir);
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
     await waitFor(() => expect(within(pencere).getByText(/Sayın Deneme Musteri A yetkilisi,/)).toBeTruthy());
     fireEvent.change(within(pencere).getByLabelText(/İlgili kişi/), { target: { value: 'Deneme Kisi' } });
     expect(within(pencere).getByText(/Sayın Deneme Kisi,/)).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
-    expect(yazdir).toHaveBeenCalledOnce();
-    expect(document.title).toBe('TK-2026-0021-S1');
-    fireEvent(window, new Event('afterprint'));
-    expect(document.title).not.toBe('TK-2026-0021-S1');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
+    await waitFor(() => expect(pdfIndir).toHaveBeenCalledOnce());
+    expect(pdfIndir).toHaveBeenCalledWith(new Uint8Array([37, 80, 68, 70]), 'TK-2026-0021-S1.pdf');
     fireEvent.change(within(pencere).getByLabelText('Şablon'), { target: { value: '2' } });
     expect(within(pencere).getByText('Grand total')).toBeTruthy();
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
-    // Teklifi yazamayan metni düzenleyemez.
+    // Teklifi yazamayan metni düzenleyemez; düzenleme düğmesi de yoktur.
     expect(within(pencere).queryByLabelText(/^Form başlığı/)).toBeNull();
+    expect(within(pencere).queryByRole('button', { name: 'Formu düzenle' })).toBeNull();
   });
 
   it('4026 basınca PDF teklifin RFQ klasörüne, RFQ\'suz teklifte müşteri klasörüne kişinin hakkıyla eklenir', async () => {
-    vi.stubGlobal('print', vi.fn());
     const DOSYACI: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.ortak-dosyalar'] };
     const kur = () => sunucuKur(DOSYACI, (_yontem, yol) => {
       if (yol === '/ortak-dosyalar/kayit/firma/7') return json(200, { klasorId: 7 });
@@ -319,8 +326,8 @@ describe('Teklif formu penceresi', () => {
     const bas = async (teklif: TeklifAyrintiCevabi) => {
       sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={teklif} surum={SURUM} />);
       const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
-      await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
-      fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+      await waitFor(() => expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
     };
     const istekler = kur();
     await bas(TEKLIF);
@@ -338,7 +345,6 @@ describe('Teklif formu penceresi', () => {
   });
 
   it('4026 klasöre yükleme 403 dönerse PDF eklenmedi denir, hata verilmez; ipucu yalnız hakkı olana (Test2 N1, N3)', async () => {
-    vi.stubGlobal('print', vi.fn());
     const DOSYACI: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.ortak-dosyalar'] };
     sunucuKur(DOSYACI, (_yontem, yol) => {
       if (yol === '/ortak-dosyalar/kayit/firma/7') return json(200, { klasorId: 7 });
@@ -350,14 +356,13 @@ describe('Teklif formu penceresi', () => {
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
     expect(await within(pencere).findByText(/Fiyatlı formlar’a da eklenir/)).toBeTruthy();
-    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
     expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.", {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText(/eklenemedi/)).toBeNull();
   });
 
   it('4026 a alt klasöre ekleyemeyende yükleme başlamaz (bayt gitmez); fiyat görmeyende Ortak Dosyalar hiç sorulmaz', async () => {
-    vi.stubGlobal('print', vi.fn());
     const istekler = sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.ortak-dosyalar'] }, (_yontem, yol) => {
       if (yol === '/ortak-dosyalar/kayit/firma/7') return json(200, { klasorId: 7 });
       if (yol === '/ortak-dosyalar/kayit/firma/7/fiyatli-formlar-ac') return json(200, { klasorId: null });
@@ -365,30 +370,28 @@ describe('Teklif formu penceresi', () => {
     });
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     let pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
-    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
     expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/dosyalar') || i.yol.endsWith('/yukle'))).toBe(false);
     cleanup();
     const istekler2 = sunucuKur({ ...YONETICI, islemler: ['ayarlar.yaz', 'sayfa.ortak-dosyalar'] });
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
-    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(false));
     expect(within(pencere).queryByText(/Fiyatlı formlar’a da eklenir/)).toBeNull();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
     expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
     expect(istekler2.some((i) => i.yol.startsWith('/ortak-dosyalar') || i.yol.startsWith('/dosyalar'))).toBe(false);
   });
 
-  it('4026 Ortak Dosyalar hakkı olmayanda basım olur, yükleme denenmez', async () => {
-    const yazdir = vi.fn();
-    vi.stubGlobal('print', yazdir);
+  it('4026 Ortak Dosyalar hakkı olmayanda PDF iner, yükleme denenmez', async () => {
     const istekler = sunucuKur(YONETICI);
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
-    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
-    expect(yazdir).toHaveBeenCalledOnce();
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
+    await waitFor(() => expect(pdfIndir).toHaveBeenCalledOnce());
     expect(within(pencere).queryByText(/Fiyatlı formlar’a da eklenir/)).toBeNull();
     expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/ortak-dosyalar') || i.yol.startsWith('/dosyalar'))).toBe(false);
@@ -401,14 +404,15 @@ describe('Teklif formu penceresi', () => {
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
     const kaydet = await within(pencere).findByRole('button', { name: 'Bu teklif için kaydet' });
     expect((kaydet as HTMLButtonElement).disabled).toBe(true);
+    // 4457: alanlar kapalı gelir.
+    expect(within(pencere).queryByLabelText(/^Form başlığı/)).toBeNull();
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Formu düzenle' }));
     fireEvent.change(await within(pencere).findByLabelText(/^Form başlığı/), { target: { value: 'ÖZEL TEKLİF' } });
     fireEvent.click(within(pencere).getByRole('button', { name: '1. şartı sil' }));
     expect(within(pencere).getByText('Kaydedilmedi')).toBeTruthy();
-    const kagit = within(pencere).getByRole('article', { name: 'Teklif TK-2026-0021' });
+    const kagit = within(pencere).getByRole('document', { name: ONIZLEME });
     expect(within(kagit).getByText('ÖZEL TEKLİF')).toBeTruthy();
     expect(within(kagit).queryByText('Deneme şart 1')).toBeNull();
-    // Basım kopyası da düzenlenen metindir.
-    expect(document.body.querySelector(':scope > .tc-tf-baski .tc-tf-baslik')?.textContent).toBe('ÖZEL TEKLİF');
     fireEvent.click(kaydet);
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({
@@ -435,6 +439,7 @@ describe('Teklif formu penceresi', () => {
     });
     sar(<SorguluPencere />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Formu düzenle' }));
     const baslik = await within(pencere).findByLabelText(/^Form başlığı/);
     fireEvent.change(baslik, { target: { value: 'BİRİNCİ' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bu teklif için kaydet' }));
@@ -449,6 +454,7 @@ describe('Teklif formu penceresi', () => {
     const istekler = sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'siparisler.yaz'] });
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Formu düzenle' }));
     fireEvent.change(await within(pencere).findByLabelText(/^Form başlığı/), { target: { value: 'GEÇİCİ' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Şablona sıfırla' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Şablona sıfırlansın mı?' })).getByRole('button', { name: 'Şablona sıfırla' }));
@@ -460,7 +466,8 @@ describe('Teklif formu penceresi', () => {
     sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'siparisler.yaz'] });
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={{ ...TEKLIF, durum: 'kabul', kabulSurumu: 1 }} surum={SURUM} />);
     const kabul = await screen.findByRole('dialog', { name: /Teklif formu/ });
-    await within(kabul).findByRole('article', { name: 'Teklif TK-2026-0021' });
+    await within(kabul).findByRole('document', { name: ONIZLEME });
+    expect(within(kabul).queryByRole('button', { name: 'Formu düzenle' })).toBeNull();
     expect(within(kabul).queryByLabelText(/^Form başlığı/)).toBeNull();
     expect(within(kabul).queryByRole('button', { name: 'Bu teklif için kaydet' })).toBeNull();
   });
@@ -473,8 +480,9 @@ describe('Teklif formu penceresi', () => {
     });
     sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
     const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
+    expect(within(await within(pencere).findByRole('document', { name: ONIZLEME })).getByText('KAYITLI BAŞLIK')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu düzenle' }));
     expect(await within(pencere).findByText('Bu teklife özel metin kayıtlı')).toBeTruthy();
-    expect(within(within(pencere).getByRole('article', { name: 'Teklif TK-2026-0021' })).getByText('KAYITLI BAŞLIK')).toBeTruthy();
     fireEvent.change(within(pencere).getByLabelText(/^Form başlığı/), { target: { value: ' ' } });
     expect((within(pencere).getByRole('button', { name: 'Bu teklif için kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Şablona sıfırla' }));
@@ -498,7 +506,8 @@ describe('Sistem Ayarları › Formlar › Teklif formu', () => {
     const kaydet = screen.getByRole('button', { name: 'Şablonu kaydet' }) as HTMLButtonElement;
     expect(kaydet.disabled).toBe(true);
     fireEvent.change(baslik, { target: { value: 'FİYAT TEKLİFİ' } });
-    expect(screen.getByRole('heading', { level: 1, name: 'FİYAT TEKLİFİ' })).toBeTruthy();
+    const ornek = screen.getByRole('document', { name: 'Örnek teklif formunun ön izlemesi' });
+    expect(within(ornek).getByText('FİYAT TEKLİFİ')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Giriş metni'), { target: { value: 'Merhaba ' } });
     fireEvent.click(screen.getByRole('button', { name: '{MUSTERI} alanını ekle' }));
     expect((screen.getByLabelText('Giriş metni') as HTMLTextAreaElement).value).toBe('Merhaba {MUSTERI}');
@@ -506,11 +515,11 @@ describe('Sistem Ayarları › Formlar › Teklif formu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
     fireEvent.click(screen.getByRole('button', { name: '1. şartı sil' }));
     fireEvent.change(screen.getByLabelText('Doküman no'), { target: { value: 'ORN-F-01' } });
-    expect(document.querySelector('.tc-tf2-bant')?.textContent).toContain('ORN-F-01');
+    expect(within(ornek).getByText('ORN-F-01')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Gizlilik derecesi/), { target: { value: 'ORN GİZLİ' } });
-    expect(document.querySelector('.tc-tf2-bant')?.textContent).toContain('ORN GİZLİ');
+    expect(within(ornek).getByText('ORN GİZLİ')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Alt uyarı/), { target: { value: 'ORN BASILI KOPYA' } });
-    expect(document.querySelector('.tc-tf2-alt')?.textContent).toContain('ORN BASILI KOPYA');
+    expect(within(ornek).getByText(/ORN BASILI KOPYA$/)).toBeTruthy();
     expect(screen.getByText('Kaydedilmedi')).toBeTruthy();
     fireEvent.click(kaydet);
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
