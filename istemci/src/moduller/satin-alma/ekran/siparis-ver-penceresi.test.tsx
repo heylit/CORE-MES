@@ -278,6 +278,27 @@ describe('4467 sipariş penceresi', () => {
     kapat();
   });
 
+  it('D6 U3: nakliye dahil teklifte girilen nakliye "dahil değil" gider, tahmini tutara girer ve onaylı tutarı aşınca Onaya gönder olur', async () => {
+    const dahil: Talep = { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, nakliye: '0', nakliyeDahil: true }] };
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen, undefined, dahil);
+    siparisVerAc(dahil.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    expect(dugmesi(pencere()!, 'Onaya gönder')).toBeFalsy();
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement;
+    reactYaz(alan('Nakliye (USD)'), '500');
+    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Onaya gönder')).toBeTruthy());
+    // 10 x 10 + 4 x 5 = 120 USD; nakliye 500 eklenince tahmini tutar 620 USD olur ve onaylı (120) aşılır.
+    expect(pencere()!.querySelector('.sa-sv-onay')?.textContent).toContain('Onaya gider');
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sv-gerekce"]') as unknown as HTMLInputElement, 'ORN nakliye ayrı');
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { siparisler: { kosul: { nakliye: string; nakliyeDahil: boolean } }[] };
+    expect([g.siparisler[0]!.kosul.nakliye, g.siparisler[0]!.kosul.nakliyeDahil]).toEqual(['500', false]);
+    taslagiBirak(dahil.id);
+    kapat();
+  });
+
   it('D6: girilen teklif koşulu gövdede tam koşul olarak gider (girilmeyen alan tekliften); vade değişimi gerekçe ister', async () => {
     const gonderilen: unknown[] = [];
     const { kapat } = await bagla(gonderilen);
