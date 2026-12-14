@@ -189,6 +189,24 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(screen.getByRole('dialog', { name: 'Teklif talebi e-postası: ORN Tedarik A' })).toBeTruthy();
   });
 
+  it('4452 Test bakışı: mailto ve yandaki ön izleme düzenlenen Kime\'yi taşır; boşta "Kime yazılmadı"; büyük harfli aynı adres farklı sayılmaz', async () => {
+    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc();
+    const kime = await screen.findByRole('textbox', { name: /^Kime/ });
+    const onizlemeKime = () => {
+      const dl = within(screen.getByRole('article', { name: 'E-postanın ön izlemesi' })).getByText('Kime');
+      return dl.nextElementSibling?.textContent ?? '';
+    };
+    expect(onizlemeKime()).toBe('teklif@orn-a.example');
+    fireEvent.change(kime, { target: { value: 'satis@orn-a.example' } });
+    expect(onizlemeKime()).toBe('satis@orn-a.example');
+    expect(screen.getByRole('link', { name: 'E-posta programında aç' }).getAttribute('href')?.startsWith('mailto:satis%40orn-a.example?')).toBe(true);
+    fireEvent.change(kime, { target: { value: '' } });
+    expect(onizlemeKime()).toBe('Kime yazılmadı');
+    fireEvent.change(kime, { target: { value: 'TEKLIF@ORN-A.example' } });
+    expect(screen.queryByText(/Firma kartındaki adresten farklı/)).toBeNull();
+  });
+
   it('4452: Kime değiştirilince kart uyarısı ve Karttakine dön; onay farkı söyler, gövdede yeni adres', async () => {
     const istekler = sunucuKur({
       [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK),
