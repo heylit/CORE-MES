@@ -375,6 +375,8 @@ export const malzemeOzetiCevabi = z.object({
     onayDurumu: z.string(),
     kullanilabilir: z.boolean(),
     birim: z.string().nullable(),
+    // 4477: kart giriş kalite kontrolü istiyor (satın alma ve "diğer" girişte karantinaya karar bekliyor girer).
+    gkk: z.boolean().optional(),
   }),
 });
 export type MalzemeOzetiCevabi = z.output<typeof malzemeOzetiCevabi>;

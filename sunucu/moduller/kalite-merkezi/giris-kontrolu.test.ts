@@ -209,6 +209,60 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.equal(elle.statusCode, 400, elle.body);
     assert.equal(elle.json().alan, 'cikisNedeni');
   });
+  // 4477 (kullanıcı 14.12 a): siparişsiz "diğer" girişte de kartın GKK ayarı geçerlidir; iade türü değişmez. Red getirene iadedir, karne yazılmaz.
+  test('4477 diğer: GKK kartı karantinaya karar bekliyor girer, GKK\'sız kart ve iade serbest; konum Kabul 400; red getirene iade, karne yok; karar öncesi düzeltme geri alır', async () => {
+    const elle = (tur: 'diger' | 'iade', malzemeId: number, miktar: string, ek: Record<string, unknown> = {}) =>
+      istek('yonetici', 'POST', '/stok/mal-kabul', { tur, aciklama: 'Deneme müşteri malı', satirlar: [{ malzemeId, miktar, ...ek }] });
+    const satiri = async (no: string) => (await o().sahip.tek<{ id: number; parti: number | null; konum: string | null }>(
+      `SELECT ms.id, ms.parti_id AS parti, k.tur AS konum FROM stok_mal_kabul_satiri ms JOIN stok_mal_kabul mk ON mk.id = ms.mal_kabul_id
+         LEFT JOIN stok_konum k ON k.id = ms.konum_id WHERE mk.no = $1`, [no]))!;
+    const olaySayisi = async () => Number((await o().sahip.tek<{ n: string }>(
+      "SELECT count(*)::text AS n FROM musteri_tedarikci_karne_olayi WHERE kaynak = 'kalite-merkezi'"))!.n);
+
+    const ham = await kart('hammadde');
+    const r = await elle('diger', ham, '6');
+    assert.equal(r.statusCode, 200, r.body);
+    const no = malKabulCevabi.parse(r.json()).belge.no;
+    const k = (await bekleyenler()).find((x) => x.malKabulNo === no);
+    assert.ok(k, 'diğer GKK satırı bekleyenlerde');
+    assert.deepEqual([k.durum, k.miktar, k.siparisNo, k.tedarikciAdi], ['gkk_bekliyor', '6', null, null]);
+    assert.deepEqual(await bakiye(k.partiId), { 'karantina:karar_bekliyor': '6.000' });
+
+    for (const [tur, m] of [['diger', await kart('hammadde', false)], ['iade', await kart('hammadde')]] as const) {
+      const x = await elle(tur, m, '2');
+      assert.equal(x.statusCode, 200, `${tur}: ${x.body}`);
+      const xs = await satiri(malKabulCevabi.parse(x.json()).belge.no);
+      assert.equal(xs.konum, 'kabul', `${tur} serbest Kabul'e girer`);
+      assert.ok(!(await bekleyenler()).some((y) => y.malKabulSatirId === xs.id));
+    }
+
+    const kabulKonumu = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'kabul' AND aktif ORDER BY id LIMIT 1"))!.id;
+    const yanlis = await elle('diger', ham, '1', { konumId: kabulKonumu });
+    assert.equal(yanlis.statusCode, 400, yanlis.body);
+
+    const once = await olaySayisi();
+    assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul: '4', hatali: '2' })).statusCode, 200);
+    const red = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/karar`,
+      { karar: 'red', ncrKimlik: `ncr-diger-${k.malKabulSatirId}`, ncrNo: `NCR-DGR-${k.malKabulSatirId}`, ciddiyet: 'Minör', not: 'çatlak' });
+    assert.equal(red.statusCode, 200, red.body);
+    assert.deepEqual(await bakiye(k.partiId), { 'kabul:serbest': '4.000' });
+    const iade = await o().sahip.tek<{ m: string }>("SELECT miktar::text AS m FROM stok_hareketi WHERE parti_id = $1 AND tur = 'cikis'", [k.partiId]);
+    assert.equal(iade?.m, '2.000', 'red iade çıkışı yazar');
+    const ncr = await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', `ncr-diger-${k.malKabulSatirId}`));
+    assert.equal(ncr?.mrb, 'Getirene iade');
+    assert.doesNotMatch(String(ncr?.tanim), /tedarikçi/);
+    assert.equal(await olaySayisi(), once, 'siparişsiz satır karne yazmaz');
+
+    const ikinci = await elle('diger', await kart('hammadde'), '3');
+    const ikinciNo = malKabulCevabi.parse(ikinci.json()).belge.no;
+    const mk = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_mal_kabul WHERE no = $1', [ikinciNo]))!.id;
+    const ikinciSatir = await satiri(ikinciNo);
+    const d = await istek('yonetici', 'POST', `/stok/mal-kabuller/${mk}/duzelt`, { satirlar: [] });
+    assert.equal(d.statusCode, 200, d.body);
+    assert.deepEqual(await bakiye(ikinciSatir.parti!), {}, 'karar verilmeden düzeltme karantinadaki lotu geri alır');
+    assert.ok(!(await bekleyenler()).some((y) => y.malKabulSatirId === ikinciSatir.id));
+  });
+
   test('rezerve: karantinadaki GKK lotu bekleyen emre ayrılmaz; GKK kabulünde serbest kalan miktar emre ayrılır', async () => {
     const hm = await kart('hammadde');
     sira += 1;

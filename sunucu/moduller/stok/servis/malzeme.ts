@@ -10,7 +10,7 @@ import type {
   PartilerListesi, GozOnerisiCevabi, PanelCevabi, LotEtiketi, SktDuzeltCevabi, SktDuzeltGovdesi, StokTurListesi, TurListesiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { STOK_TUR_LISTELERI } from '#paylasilan/sozlesme/stok.ts';
-import { kartAlanDegerleri, kategoriKartlari, malzemeAra, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
+import { gkkGerekenKartlar, kartAlanDegerleri, kategoriKartlari, malzemeAra, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { emirlerinSevkleri } from '../../sevkiyat/disari.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, cikisOnerisi, partiEtiketi, statuAramasi, statuKirilimi, statuKodlari, stoksuzStatuler, stoklanirMi, malKabulGozOnerisi, stokDurumu } from '../kurallar.ts';
@@ -97,7 +97,8 @@ async function kartlarKoddan(db: Db, kodlar: readonly string[]): Promise<number[
 export async function malzemeOzetiOku(db: Db, id: number): Promise<MalzemeOzetiCevabi> {
   const o = await malzemeOzeti(db, id);
   if (!o) throw bulunamadi('Malzeme kartı bulunamadı.');
-  return { ozet: { id: o.id, tur: o.tur, kod: o.kod, ad: o.ad, onayDurumu: o.onayDurumu, kullanilabilir: await malzemeKullanilabilirMi(db, id), birim: o.birim } };
+  return { ozet: { id: o.id, tur: o.tur, kod: o.kod, ad: o.ad, onayDurumu: o.onayDurumu, kullanilabilir: await malzemeKullanilabilirMi(db, id), birim: o.birim,
+    gkk: (await gkkGerekenKartlar(db, [id])).has(id) } };
 }
 export async function malzemeAyrintisi(db: Db, id: number): Promise<MalzemeAyrintiCevabi> {
   const h = await sorgular.malzemeStoku(db, id);

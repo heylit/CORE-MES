@@ -460,6 +460,31 @@ describe('Mal kabul', () => {
     expect(g.satirlar[0]).toMatchObject({ malzemeId: 901, miktar: '12.5', konumId: 3, parti: { dokumNo: 'D-7' }, ambalaj: { tur: 'kasa', olcu: 'hop', adet: 5 } });
   });
 
+  // 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; satır bunu kaydetmeden önce söyler. İadede ve GKK'sız kartta yok.
+  it('GKK kartlı satırda "GKK\'ya gider" satın almada ve diğerde görünür; iadede ve GKK\'sız kartta görünmez', async () => {
+    const ozet = (gkk: boolean) => ({ ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk } } satisfies MalzemeOzetiCevabi);
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    for (const gkk of [true, false]) {
+      sunucuKur(DEPOCU, {
+        'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+        'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+        'GET /stok/malzemeler/901/ozet': () => json(200, ozet(gkk)),
+        'GET /stok/malzemeler/901': () => json(200, ayrinti),
+        'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+      });
+      ac('/stok/mal-kabul');
+      fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+      expect(await screen.findByText(/Deneme sac · Hammadde · HM-001 · kg/)).toBeTruthy();
+      const gorunur = () => screen.queryByText("GKK'ya gider:") !== null;
+      await waitFor(() => expect(gorunur()).toBe(gkk));
+      fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
+      expect(gorunur()).toBe(gkk);
+      fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+      expect(gorunur()).toBe(false);
+      cleanup();
+    }
+  });
+
   it('STK-7: Teslim al çift tıklamada tek istek ve tek bildirim', async () => {
     const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
     const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };

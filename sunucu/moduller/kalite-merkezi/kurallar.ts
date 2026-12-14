@@ -1450,8 +1450,11 @@ export function girisKarneKarari(
 // yansıtmaz (serbest bırakan MRB değildir). Kabul ve şartlı kabul NCR'yi kapatır; red tedarikçi takibi için açık kalır (VARSAYIM).
 export const GIRIS_NCR_KAYNAGI = 'Giriş muayene';
 const GIRIS_MRB: Readonly<Record<'kabul' | 'sartli_kabul' | 'red', string>> = { kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul', red: 'Tedarikçiye iade' };
+// 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir (müşteri malzemesi); red çıkışı getirene iadedir.
+export const GETIRENE_IADE = 'Getirene iade';
+export const girisRedAdi = (siparisNo: string | null): string => (siparisNo === null ? GETIRENE_IADE : GIRIS_MRB.red);
 export function girisNcrGovdesi(
-  s: { malKabulNo: string; malzemeKod: string | null; malzemeAd: string | null; partiEtiketi: string | null; tedarikciAdi: string | null; hataliMiktar: string; gkkNot: string | null },
+  s: { malKabulNo: string; malzemeKod: string | null; malzemeAd: string | null; partiEtiketi: string | null; tedarikciAdi: string | null; siparisNo: string | null; hataliMiktar: string; gkkNot: string | null },
   g: { karar: 'kabul' | 'sartli_kabul' | 'red'; ncrNo: string; ciddiyet: string; not: string | null }, sorumlu: string, gun: string,
 ): Record<string, unknown> {
   const tedarikci = s.tedarikciAdi === null ? '' : `, tedarikçi ${s.tedarikciAdi}`;
@@ -1461,7 +1464,7 @@ export function girisNcrGovdesi(
     rev: '', lot: '', proje: '', emir: '', miktar: Number(s.hataliMiktar), hataTipi: '', sorumlu,
     durum: g.karar === 'red' ? 'Açık' : UYGUNSUZLUK_KAPALI,
     tanim: `Hatalı giriş: ${s.malKabulNo}, lot ${s.partiEtiketi ?? '-'}, ${s.hataliMiktar} hatalı${tedarikci}.${not}`,
-    mrb: GIRIS_MRB[g.karar], mrbGerekce: g.not ?? '',
+    mrb: g.karar === 'red' ? girisRedAdi(s.siparisNo) : GIRIS_MRB[g.karar], mrbGerekce: g.not ?? '',
   };
 }
 
