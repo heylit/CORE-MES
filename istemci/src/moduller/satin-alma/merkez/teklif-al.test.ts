@@ -83,12 +83,11 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
 
     talebiAc(T1.id);
     const bolum = () => kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec');
-    // 3696: talep hangi girişten açılırsa açılsın Kalemler adımıyla başlar.
+    // 3696: talep hangi girişten açılırsa açılsın Kalemler adımıyla başlar. 4467 D4b: sade talep sayfası; başlığın ana düğmesi
+    // "Tedarikçi ekle" teklif toplama sayfasını ve pencereyi açar.
     await vi.waitFor(() => expect(bolum()).toBe('items'));
-    // 4438: tek sayfada Teklifler bölümü açık gelir; başlıktaki "Tedarikçi ekle" yinelenmez, tablonun ana düğmesi pencereyi açar.
-    expect(kok.querySelector('#sa-ekran .tc-dugme-birincil')).toBeNull();
-    await vi.waitFor(() => expect(kok.querySelector('#main [data-tek-teklif-kok] .tc-dugme-birincil')).not.toBeNull());
-    const ana = kok.querySelector<HTMLButtonElement>('#main [data-tek-teklif-kok] .tc-dugme-birincil')!;
+    await vi.waitFor(() => expect(kok.querySelector('#sa-ekran .tc-sbaslik .tc-dugme-birincil')).not.toBeNull());
+    const ana = kok.querySelector<HTMLButtonElement>('#sa-ekran .tc-sbaslik .tc-dugme-birincil')!;
     expect(ana.textContent).toContain('Tedarikçi ekle');
     bas(ana);
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -138,9 +137,9 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     await vi.waitFor(() => expect(pencere()).toBeNull());
 
     // Başka talep: cevabı beklenen tedarikçi tabloda "Bekleniyor"; eklemede listede yok.
+    // 4467 D4b: teklif bölümü teklif toplama sayfasında açılır.
     merkezAc({ talep: T2.id, bolum: 'rfq' });
-    await vi.waitFor(() => expect(kok.querySelector('.sa-tek-no')?.textContent).toBe(T2.no));
-    await vi.waitFor(() => expect(bolum()).toBe('rfq'));
+    await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')?.textContent).toContain(T2.no));
     await vi.waitFor(() => expect(kok.querySelector('table[aria-label="Teklif tablosu"]')?.textContent).toContain('Bekleniyor'));
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('ORN- Postasız Tedarikçi'));
@@ -148,9 +147,9 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     expect(tarih().value).toBe(bugunden(3));
 
     // Kapalı (iptal) talepte tedarikçi ekleme yok, tablo salt okunur.
+    // Teklif toplama sayfasında başka talep açılınca (adres değişince kabuk merkezAc'ı çağırır) sayfa o talebe geçer.
     merkezAc({ talep: T3.id, bolum: 'rfq' });
-    await vi.waitFor(() => expect(kok.querySelector('.sa-tek-no')?.textContent).toBe(T3.no));
-    await vi.waitFor(() => expect(bolum()).toBe('rfq'));
+    await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')?.textContent).toContain(T3.no));
     await vi.waitFor(() => expect(kok.textContent).toContain('Talep iptal edildi; teklifler salt okunur.'));
     expect(dugmesi(kok, 'Tedarikçi ekle')).toBeNull();
     kapat();

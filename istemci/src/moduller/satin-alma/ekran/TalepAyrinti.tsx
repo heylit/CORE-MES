@@ -10,7 +10,7 @@ import { AYRINTI, eylemCalistir, go, toast } from '../merkez/ui.ts';
 import { dayDiff, fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
 import {
-  TUTAR_ETIKETI, basliktakiTutar, bekletmePenceresiSiparisleri, gecikmisMi, logoBekletilebilir, logoDurumu, nextStep, render, siparisSayfasiVerisi, talepBolumu, talepIslemleri, tekBolumAcik, tekBolumu,
+  TUTAR_ETIKETI, basliktakiTutar, bekletmePenceresiSiparisleri, gecikmisMi, logoBekletilebilir, logoDurumu, nextStep, render, siparisSayfasiVerisi, talepIslemleri,
   type LogoDurumu, type NextBtn,
 } from '../merkez/views.ts';
 import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
@@ -21,14 +21,9 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { KimlikSeridi, durumTonu } from './KimlikSeridi.tsx';
 import { tedarikciEkle, teklifleriGir } from './TeklifToplama.tsx';
-import { TekSayfaTeklif } from './TekSayfaTeklif.tsx';
 
-// Talep ayrıntısı (4438 b): adımsız tek sayfa. Başlıkta talep adı, tek satır kısa bilgi, sıradaki işin tek ana düğmesi ve işlemler menüsü
-// (Geçmiş ve Çizimler de orada); bölümler merkezin gövdesindedir (#main, views.ts tekSayfaHTML). Düğmeler merkezin işlemlerini adıyla çağırır.
-const BOLUM_ADI: Record<string, string> = {
-  items: 'Kalemler', rfq: 'Teklif al', quotes: 'Teklifler', compare: 'Karar', approval: 'Onay', order: 'Sipariş', delivery: 'Teslim', log: 'Geçmiş',
-};
-const bolumAc = (k: string) => { V.tab = k; render(); };
+// Talep ayrıntısı (4467 D4b): sade sayfa. Başlıkta talep adı, tek satır kısa bilgi, sıradaki işin tek ana düğmesi ve işlemler menüsü;
+// kalemler ve geçmiş merkezin gövdesindedir (#main, views.ts talepGovdesi). Düğmeler merkezin işlemlerini adıyla çağırır.
 
 const ISLEM_SIMGESI: Record<string, SimgeAdi> = {
   'req-edit': 'edit', rfq: 'tag', 'approval-form': 'file', 'req-uncancel': 'rotate', 'req-cancel': 'x', 'req-delete': 'trash',
@@ -38,10 +33,14 @@ const DONUS: Record<string, string> = { dash: "Bugün'e dön", requests: 'Talepl
 const dugmeVerisi = (b: NextBtn): Record<string, string> => (b[3] ? { tab: b[3] } : {});
 // 4438 b: teklif isteme ve toplu giriş teklif tablosunun (4442) pencereleridir; bölüm kapalıysa önce açılır, tablo çizilince pencere açılır.
 const TABLO_ACICI: Record<string, () => boolean> = { rfq: tedarikciEkle, bulk: teklifleriGir };
+// 4467 D4b: adım düğmesi adımın sayfasına gider (go yönlendirir). Teklif tablosunun penceresi (tedarikçi ekle, toplu giriş) teklif
+// toplama sayfasındadır: istek bırakılır, sayfa açılınca pencere açılır.
 function calistir(b: NextBtn) {
-  if (b[0] === 'tab') { V.tab = b[3] ?? null; render(); return; }
+  const id = V.id;
+  if (!id) return;
+  if (b[0] === 'tab') { go('request', id, b[3] ?? null); return; }
   const ac = TABLO_ACICI[b[0]];
-  if (ac) { V.tab = 'rfq'; render(); setTimeout(() => { if (!ac()) eylemCalistir(b[0], dugmeVerisi(b)); }, 0); return; }
+  if (ac) { if (!ac()) go('request', id, 'rfq'); return; }
   eylemCalistir(b[0], dugmeVerisi(b));
 }
 
@@ -118,27 +117,32 @@ export function TalepAyrinti() {
   const sp = V.siparis ? siparisListesi(todayStr()).find((x) => x.anahtar === `${r.id}:${V.siparis ?? ''}`) : undefined;
   if (sp) return <SiparisSayfasi r={r} s={sp} donus={donus} cizimAcik={cizimAcik} cizimYaz={cizimYaz} yazar={yazar} />;
 
-  const sec = talepBolumu(r);
   const n = nextStep(r);
-  // 4438 b: tek sayfa; adım şeridi, bilgi kutuları, kalem şeridi ve "Şimdi yapılacak" bandı yok. Başlıkta tek satır kısa bilgi,
-  // sağda sıradaki işin tek ana düğmesi ve talebin işlemleri menüsü (Geçmiş ve Çizimler de orada).
-  // Açık bölüme götüren düğme tekrar çizilmez (bölüm zaten sayfada açık).
-  const acikta = (b: NextBtn) => (b[0] === 'tab' && tekBolumu(b[3] ?? '', r) === tekBolumu(sec, r))
-    || (b[0] in TABLO_ACICI && tekBolumAcik(r, 'teklifler'));
-  const dugmeler = n.b.filter((b) => !acikta(b));
+  // 4467 D4b: sade talep sayfası; başlıkta tek satır kısa bilgi, sıradaki işin ana düğmesi ve işlemler menüsü, gövdede kalemler ve
+  // geçmiş. Adım düğmeleri adımın sayfasına gider (teklif toplama, sipariş penceresi, sipariş sayfası). Kalemlere götüren düğme
+  // çizilmez (kalemler sayfada).
+  // Yazma yetkisi olmayan (yalnız satin-alma.oku) yalnız gezinir: adımın sayfasına götüren düğmeler ve Onay formunu göster kalır.
+  const dugmeler = n.b.filter((b) => !(b[0] === 'tab' && b[3] === 'items') && (yazar || b[0] === 'tab'));
   const ana = dugmeler.find((b) => b[2]) ?? null;
   const diger = dugmeler.filter((b) => b !== ana);
+  const teklifte = (r.rfqs ?? []).length > 0 || (r.quotes ?? []).length > 0;
+  const islem = ([act, baslik, tehlike]: [string, string, true?]): MenuOgesi => ({
+    anahtar: act, baslik, simge: ISLEM_SIMGESI[act] ?? 'more', sec: () => { if (act in TABLO_ACICI) calistir([act, baslik, 0]); else eylemCalistir(act); },
+    ...(tehlike ? { ton: 'tehlike' as const } : {}),
+  });
+  const islemler = talepIslemleri(r).filter((x) => yazar || x[0] === 'approval-form');
+  // Sıra (Arayüz D4 a): Talebi düzenle, Teklif iste, Onay formu, Çizimler; sonra adım düğmeleri; en sonda İptal et ve Sil.
   const eylemler: MenuOgesi[] = [
-    ...diger.map((b): MenuOgesi => ({ anahtar: `n-${b[0]}-${b[3] ?? ''}`, baslik: b[1], simge: 'next', sec: () => { calistir(b); } })),
-    ...talepIslemleri(r).map(([act, baslik, tehlike]): MenuOgesi => ({
-      anahtar: act, baslik, simge: ISLEM_SIMGESI[act] ?? 'more', sec: () => { eylemCalistir(act); }, ...(tehlike ? { ton: 'tehlike' as const } : {}),
-    })),
+    ...islemler.filter((x) => !x[2]).map(islem),
     { anahtar: 'cizim', baslik: 'Çizimler', simge: 'file', sec: () => { cizimYaz(true); } },
-    { anahtar: 'log', baslik: 'Geçmiş', simge: 'clock', sec: () => { bolumAc('log'); } },
+    // Teklif, karar ve onay teklif toplama sayfasındadır; yönlendirmeden bağımsız elle gidiş (Arayüz D4b koşul 1).
+    ...(teklifte && r.status !== 'cancelled' ? [{ anahtar: 'teklifler', baslik: 'Teklifleri aç', simge: 'tag' as const, sec: () => { go('request', r.id, 'quotes'); } }] : []),
+    ...diger.map((b): MenuOgesi => ({ anahtar: `n-${b[0]}-${b[3] ?? ''}`, baslik: b[1], simge: 'next', sec: () => { calistir(b); } })),
+    ...islemler.filter((x) => x[2]).map(islem),
   ];
   return (
     <div className="sa-ekran sa-ekran-ayrinti sa-ekran-talep-ayrinti sa-ekran-tek-sayfa">
-      <KimlikSeridi r={r} adim={BOLUM_ADI[sec] ?? ''} baslik=".sa-ekran-ayrinti .tc-sbaslik" />
+      <KimlikSeridi r={r} adim="Kalemler" baslik=".sa-ekran-ayrinti .tc-sbaslik" />
       <SayfaBasligi
         baslik={r.title}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
@@ -147,7 +151,6 @@ export function TalepAyrinti() {
         {...(ana ? { birincil: { etiket: ana[1], yap: () => { calistir(ana); } } } : {})}
       />
       <BirlesikSerit r={r} yazar={yazar} />
-      <TekSayfaTeklif r={r} />
       <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">
         <TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} gorunum="satin-alma" />
       </Pencere>
@@ -183,7 +186,7 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
   const fiyatGorur = !fiyatKilitli();
   const belge = fiyatGorur && Number(s.supplierId) > 0;
   const eylemler: MenuOgesi[] = [
-    { anahtar: 'talep', baslik: `Talebi aç (${r.no})`, simge: 'list', sec: () => { go('request', r.id, 'order'); } },
+    { anahtar: 'talep', baslik: `Talebi aç (${r.no})`, simge: 'list', sec: () => { go('request', r.id, 'items'); } },
     { anahtar: 'cizim', baslik: 'Çizimler', simge: 'file', sec: () => { cizimYaz(true); } },
     // 4467: düzenleme paneli kalktı; paneldeki öteki sipariş işlemleri (4435 sırası) bu menüde. Siparişi değiştir düzenle penceresine katıldı.
     ...(d && yazar ? siparisIslemleri(r, d.o) : []),
@@ -192,13 +195,15 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
   const sekmeler: Sekme<SiparisSekmesi>[] = (d?.bolumler ?? []).map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: SEKME_SIMGESI[b.anahtar], ...(b.sayi ? { sayi: b.sayi } : {}) }));
   // Okuyucuda (satin-alma.yaz yok) düzenleme düğmesi çizilmez; sunucu da yazmayı reddeder.
   // 4467: düzenleme sayfanın altında panel değil, sipariş formu düzeninde üstte penceredir.
-  const duzenle = d && yazar ? { etiket: 'Siparişi düzenle', simge: 'edit' as const, yap: () => { siparisDuzenleAc(r.id, qid); } } : null;
+  // 3574-2a R4 (eski sayfadan, 4467 D4b): onayda bekleyen değişiklik varken yeni değişiklik açılmaz; neden başlıkta okunur.
+  const bekleyenDegisiklik = r.siparisOnerisi?.tur === 'siparis-degistir';
+  const duzenle = d && yazar ? { etiket: 'Siparişi düzenle', simge: 'edit' as const, yap: () => { if (!bekleyenDegisiklik) siparisDuzenleAc(r.id, qid); }, ...(bekleyenDegisiklik ? { pasif: true } : {}) } : null;
   return (
     <div className="sa-ekran sa-ekran-ayrinti sa-ekran-talep-ayrinti sa-ekran-siparis">
       <SayfaBasligi
         baslik={`${s.orderNo || 'Sipariş'} · ${s.tedarikci}`}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
-        alt={<span className="sa-tek-bilgi">{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}</span>}
+        alt={<span className="sa-tek-bilgi">{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
         eylemler={eylemler}
         ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
           // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.
@@ -217,7 +222,7 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
           ['Dış sipariş no', s.poNo ? <span key="p" className="mono">{s.poNo}</span> : null],
         ]} />
         <BilgiListesi satirlar={[
-          ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'order'); }}>{r.no}</button>],
+          ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'items'); }}>{r.no}</button>],
           ['Kalemler', `${String(s.kalem)} kalem · ${String(s.gelenKalem)} tam geldi`],
           ...(fiyatGorur ? [['Tutar', s.tutar === null ? null : `${money(s.tutar, 'TRY', 0)} (KDV hariç)`] as const] : []),
           ['Logo', logo ? <AyrintiliRozet key="l" ton={LOGO_TONU[logo.ton]} metin={logo.metin} baslik="Logo durumu" {...(logo.ton === 'bad' ? { simge: 'alert' as const } : {})} {...(logo.baslik ? { ayrinti: logo.baslik } : {})} /> : null],

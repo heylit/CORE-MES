@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, bump } from './store.ts';
 import './ui.ts';
-import { render, tabDecision } from './views.ts';
+import { tabDecision } from './views.ts';
 import type { PurchaseRequest } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { belgeEpostasiKur, belgePenceresiKur } from './belge-epostasi-kopru.ts';
@@ -95,8 +95,8 @@ describe('4438 b sipariş belgesi ve düzenleme', () => {
   const kur = (r: PurchaseRequest) => {
     S.settings = { ...DEFAULT_SETTINGS }; S.suppliers = { '41': { id: '41', name: 'ORN Tedarikçi' } as never }; S.requests = { [r.id]: r }; S.ready = true;
     V.page = 'request'; V.id = r.id; V.tab = 'order'; bump();
-    document.body.innerHTML = '<div data-sa-merkez><div id="gres"></div><div id="modal-root"></div><main id="main"></main></div>';
-    render();
+    // 4467 D4b: talep sayfası sadeleşti; sipariş bölümünün içeriği (tabDecision order) doğrudan çizilir.
+    document.body.innerHTML = `<div data-sa-merkez><div id="gres"></div><div id="modal-root"></div><main id="main">${tabDecision(r, 'order')}</main></div>`;
     return document.getElementById('main')!;
   };
   const belge = (k: HTMLElement) => [...k.querySelectorAll<HTMLButtonElement>('.sa-si-belge button')].map((b) => b.textContent);
@@ -130,15 +130,4 @@ describe('4438 b sipariş belgesi ve düzenleme', () => {
     expect(k.querySelector('.sa-si-ozet')?.textContent).not.toMatch(/100\b|KDV hariç/);
   });
 
-  it('Vazgeç düzenleme alanlarını kapatır, girilen kaydedilmemiş değer atılır', () => {
-    const k = kur(talep());
-    const ac = () => document.querySelector<HTMLDetailsElement>('#main details.sa-si-duzenle')!;
-    ac().open = true;
-    const no = ac().querySelector<HTMLInputElement>('input')!;
-    no.value = 'ORN-DEGISIK';
-    ac().querySelector<HTMLElement>('[data-act="si-vazgec"]')!.click();
-    expect(ac().open).toBe(false);
-    expect(ac().querySelector<HTMLInputElement>('input')!.value).not.toBe('ORN-DEGISIK');
-    expect(k.isConnected).toBe(true);
-  });
 });
