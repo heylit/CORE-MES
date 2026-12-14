@@ -21,7 +21,7 @@ import { emrinAkisHareketleri, partiGirisZamanlari, refakatKartiKapsami, type Ak
 import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, siparisAsamasi, sevkiOlculur,
+  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, kartsizSayimlar, sevkAni, siparisAsamasi, sevkiOlculur,
   type AkisGirdisi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -217,6 +217,7 @@ async function kartAkisi(db: Db, id: number): Promise<KartAkisiCevabi | null> {
     ...(({ sonAn: _s, ...x }) => x)(kartKonumu({ durum: r.birlestigi === null ? r.durum : 'birlesti', acilis: r.kayitZamani }, anlar, planli, girdi.simdi)),
     teslimler,
     sureOzetleri,
+    kartsizSayimlar: kartsizSayimlar(kayit.sayimlar),
     olaylarEmrin: true,
     anlar,
   };

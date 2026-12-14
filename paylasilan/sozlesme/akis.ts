@@ -225,6 +225,8 @@ export const kartAkisiCevabi = emirAkisiCevabi.extend({
   teslimler: z.array(kartTeslimiSemasi),
   // Adım başına kartın ve emrin tamamının süre özeti (fason adımda yok).
   sureOzetleri: z.array(z.object({ isEmriId: KIMLIK, kart: sureOzetiSemasi, emir: sureOzetiSemasi })),
+  // 4494 D3: adımın kartsız (kart okutulmadan başlatılan işin) sayımı; karta yazılmaz, adım satırında "kartsız N" diye gösterilir.
+  kartsizSayimlar: z.array(z.object({ isEmriId: KIMLIK, saglam: z.number().int().nonnegative(), hurda: z.number().int().nonnegative() })).optional(),
   // Adım olayları emrindir (olayda kart yok): emrin başka kartı varsa anlar o kartın işini de gösterebilir.
   olaylarEmrin: z.literal(true),
   anlar: z.array(kartAniSemasi),

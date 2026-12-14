@@ -102,6 +102,8 @@ const AN_SONRASI: Record<KartAniTuru, { metin: string; ton: Ton }> = {
 };
 
 const sayimAni = (a: KartAni): boolean => a.tur === 'saglam' || a.tur === 'hurda';
+// 4494 D3: kartsız başlatılan işin sayımı karta yazılmaz; adım satırı 0 yerine "kartsız N", ikisi de varsa "3, kartsız 2" der.
+export const kartSayimMetni = (kart: number, kartsiz: number): string => (kartsiz <= 0 ? String(kart) : kart === 0 ? `kartsız ${String(kartsiz)}` : `${String(kart)}, kartsız ${String(kartsiz)}`);
 const opKodu = (opNo: number): string => `OP${String(opNo)}`;
 const adimAdi = (a: Pick<AdimOlcusu, 'opNo' | 'fason' | 'istasyon'>): string => `${opKodu(a.opNo)} ${a.fason ? 'Fason' : a.istasyon ?? ''}`.trim();
 // Teslim anının yeri "kaynak → hedef"tir.
@@ -351,7 +353,8 @@ export function asamalar(d: KartAkisiCevabi, b: KartBaglami): Asama[] {
       return;
     }
     const hurdaNedenleri = [...new Set(d.anlar.filter((x) => x.isEmriId === a.isEmriId && x.tur === 'hurda' && x.neden !== null).map((x) => x.neden!))];
-    const cikan: Kalem[] = [{ miktar: String(a.saglamAdet), ad: `${urun} · ${opKodu(a.opNo)}` }];
+    const kartsiz = d.kartsizSayimlar?.find((x) => x.isEmriId === a.isEmriId) ?? { saglam: 0, hurda: 0 };
+    const cikan: Kalem[] = [{ miktar: kartSayimMetni(a.saglamAdet, kartsiz.saglam), ad: `${urun} · ${opKodu(a.opNo)}` }];
     if (a.hurdaAdet > 0) cikan.push({ miktar: String(a.hurdaAdet), ad: `hurda${hurdaNedenleri.length > 0 ? ` · ${hurdaNedenleri.join(', ')}` : ''}`, ton: 'stop' });
     if (oncekiSaglam === null && d.kart.sarf !== null) {
       const kalan = Number(d.kart.verilen) - Number(d.kart.sarf);
@@ -372,7 +375,7 @@ export function asamalar(d: KartAkisiCevabi, b: KartBaglami): Asama[] {
         }
         if (x.tur === 'bitir' && so !== null) {
           return [
-            { ad: 'Sağlam', deger: String(a.saglamAdet) }, { ad: 'Hurda', deger: String(a.hurdaAdet) },
+            { ad: 'Sağlam', deger: kartSayimMetni(a.saglamAdet, kartsiz.saglam) }, { ad: 'Hurda', deger: kartSayimMetni(a.hurdaAdet, kartsiz.hurda) },
             { ad: 'Brüt birim', deger: birimDk(so.kart.brutBirimDk) }, { ad: 'Net birim', deger: birimDk(so.kart.netBirimDk) },
             { ad: 'Tekli ort.', deger: birimDk(so.kart.tekliOrtalamaDk) },
           ];
@@ -473,6 +476,9 @@ export const DAGILIM: Record<DagilimTuru, { ad: string; ton: Ton }> = {
 export interface DagilimParcasi { tur: DagilimTuru; ad: string; bas: number; bit: number; dk: number; pay: number }
 export interface LeadDagilimi { bas: number; bit: number; parcalar: DagilimParcasi[]; toplamlar: Record<DagilimTuru, number> }
 
+// 4494 D4 (toplam): başlamış bir adımın ayarı ölçülmediyse dağılımdaki 0 dk ayar ölçü değildir; lejant "ölçülmedi" der.
+export const ayarOlculmedi = (d: KartAkisiCevabi, toplamAyarDk: number): boolean =>
+  toplamAyarDk === 0 && d.adimlar.some((a) => !a.fason && a.islemeDk !== null && a.hazirlikDk === null);
 export function leadDagilimi(d: KartAkisiCevabi): LeadDagilimi | null {
   if (d.lead.dk === null) return null;
   const bas = an(d.kart.acilis);
@@ -678,7 +684,8 @@ export function anSatirlari(d: KartAkisiCevabi, b: KartBaglami): AnSatiri[] {
     if (a.tur === 'teslim_gonderildi') cikan = miktar(a.miktar);
     if (a.tur === 'bitir' && op) {
       if (op.isEmriId === ilkOp && d.kart.sarf !== null) giren = `${miktar(d.kart.sarf)} ${malzeme} sarf`;
-      cikan = `${String(op.saglamAdet)} ${urun}${op.hurdaAdet > 0 ? `, ${String(op.hurdaAdet)} hurda` : ''}`;
+      const kartsiz = d.kartsizSayimlar?.find((x) => x.isEmriId === op.isEmriId)?.saglam ?? 0;
+      cikan = `${kartSayimMetni(op.saglamAdet, kartsiz)} ${urun}${op.hurdaAdet > 0 ? `, ${String(op.hurdaAdet)} hurda` : ''}`;
     }
     if ((a.tur === 'durdur' || a.tur === 'duraklat') && op) {
       cikan = `${String(d.anlar.filter((x) => x.isEmriId === op.isEmriId && x.tur === 'saglam' && x.zaman <= a.zaman).reduce((t, x) => t + Number(x.miktar ?? 0), 0))} sağlam`;

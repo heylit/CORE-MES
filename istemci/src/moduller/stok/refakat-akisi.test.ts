@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  adimSatirlari, anSatirlari, asamalar, cycleSatirlari, islemPlaniDk, kartAdedi, leadDagilimi, miniRota, odakAdimi, ozetKutulari, planLeadDk, saat, sonAnMetni,
+  adimSatirlari, anSatirlari, asamalar, ayarOlculmedi, cycleSatirlari, islemPlaniDk, kartAdedi, kartSayimMetni, leadDagilimi, miniRota, odakAdimi, ozetKutulari, planLeadDk, saat, sonAnMetni,
   siradakiMetni, sureMetni, sureOzetiSatirlari, tarihSaat, tekliCubuklar,
 } from './refakat-akisi.ts';
 import { ORNEK_AKIS, ORNEK_OZET, t } from './test-refakat.ts';
@@ -181,5 +181,44 @@ describe('4494 D4 ölçülmeyen hazırlık', () => {
     expect(l.find((s) => s.kod === 'OP20')!.alt).toBe('plan: ayar 25 dk, cycle 3,6 dk');
     const sat = sureOzetiSatirlari(olcusuz, op20).find((x) => x.ad === 'Hazırlık (ayar)')!;
     expect([sat.kart, sat.emir]).toEqual(['—', '—']);
+  });
+});
+
+// 4494 D3: kartsız başlatılan işin sayımı karta yazılmaz; kartın adım satırı 0 yerine "kartsız N" der.
+describe('4494 D4 lead dağılımı ayar toplamı', () => {
+  it('başlamış adımın ayarı ölçülmediyse 0 dk ayar "ölçülmedi"; ölçülmüşse ya da hiç başlamadıysa değil', () => {
+    const d = structuredClone(ORNEK_AKIS);
+    d.adimlar[0]!.hazirlikDk = null;
+    expect(ayarOlculmedi(d, 0)).toBe(true);
+    expect(ayarOlculmedi(d, 5)).toBe(false);
+    expect(ayarOlculmedi(ORNEK_AKIS, 0)).toBe(false);
+    d.adimlar[0]!.islemeDk = null;
+    expect(ayarOlculmedi(d, 0)).toBe(false);
+  });
+});
+
+describe('4494 D3 kartsız sayım', () => {
+  const B3 = { urun: 'Mil 40 (örnek)' };
+  it('metin: kartsız yoksa kartınki; kartla 0 ise "kartsız N"; ikisi de varsa "3, kartsız 2"', () => {
+    expect([kartSayimMetni(3, 0), kartSayimMetni(0, 5), kartSayimMetni(3, 2), kartSayimMetni(0, 0)]).toEqual(['3', 'kartsız 5', '3, kartsız 2', '0']);
+  });
+  it('kartla sayım yok, emirde kartsız 5: adım satırı ve bitti anı "kartsız 5"; kartın sayımı 0 kalır', () => {
+    const d = structuredClone(ORNEK_AKIS);
+    d.adimlar[0]!.saglamAdet = 0;
+    d.kartsizSayimlar = [{ isEmriId: 7, saglam: 5, hurda: 0 }];
+    const op = asamalar(d, B3).find((s) => s.kod === 'OP10')!;
+    expect(op.cikan[0]).toEqual({ miktar: 'kartsız 5', ad: 'Mil 40 (örnek) · OP10' });
+    expect(op.anlar.find((a) => a.ad === 'Bitti')!.alanlar[0]).toEqual({ ad: 'Sağlam', deger: 'kartsız 5' });
+    expect(anSatirlari(d, B3).find((r) => r.ad === 'OP10 bitti')!.cikan).toMatch(/^kartsız 5 Mil 40/);
+    expect(d.adimlar[0]!.saglamAdet).toBe(0);
+  });
+  it('kartla 3 + kartsız 2: "3, kartsız 2"; kartsız yoksa bugünkü gibi', () => {
+    const d = structuredClone(ORNEK_AKIS);
+    d.adimlar[0]!.saglamAdet = 3;
+    d.kartsizSayimlar = [{ isEmriId: 7, saglam: 2, hurda: 1 }];
+    const op = asamalar(d, B3).find((s) => s.kod === 'OP10')!;
+    expect(op.cikan[0]!.miktar).toBe('3, kartsız 2');
+    expect(op.anlar.find((a) => a.ad === 'Bitti')!.alanlar.slice(0, 2).map((f) => f.deger)).toEqual(['3, kartsız 2', '2, kartsız 1']);
+    expect(asamalar(ORNEK_AKIS, B3).find((s) => s.kod === 'OP10')!.cikan[0]!.miktar).toBe('50');
   });
 });

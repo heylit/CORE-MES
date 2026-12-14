@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
   adimAraliklari, aralikBirlesimi, listeOzeti, aramaMetni, calisilanSure, emirAkisi, fasonAraligi, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, statuKalislari, type AkisAdimi, type AkisGirdisi, type AkisHareketi,
   enGecBitis, FATURA_EKSIGI, faturaDurumu, kalemSevki, kalemTerminRiski, kapanisEksikleri, siparisAsamasi, siparisTerminRiski, type AkisKalemi,
+  kartsizSayimlar,
 } from './kurallar.ts';
 import type { SiparisAkisEmri } from '#paylasilan/sozlesme/akis.ts';
 
@@ -544,5 +545,15 @@ describe('4079 liste özeti', () => {
     assert.deepEqual(listeOzeti({ olculer, adimlar: [adimOlcusu(10, 20, 50), adimOlcusu(20, 70, null, true), adimOlcusu(30, 40, 10)] }).enUzunBekleme,
       { opNo: 20, istasyon: 'Fason', dk: 70 });
     assert.equal(listeOzeti({ olculer, adimlar: [adimOlcusu(10, null, 50), adimOlcusu(20, 0, 5)] }).enUzunBekleme, null);
+  });
+});
+
+describe('4494 D3 kartsız sayım', () => {
+  const say = (isEmriId: number | null, tur: 'saglam' | 'hurda', adet: number, refakatPartisiId: number | null) => ({ isEmriId, zaman: '2026-12-14T08:00:00Z', tur, adet, refakatPartisiId });
+  test('kartsız sayım adım başına net toplanır; kartla sayım ve adımsız sayım girmez; kartsızı olmayan adım listede yok', () => {
+    assert.deepEqual(kartsizSayimlar([say(7, 'saglam', 3, 41), say(7, 'saglam', 2, null), say(7, 'saglam', 3, null), say(7, 'hurda', 1, null), say(8, 'saglam', 4, 41), say(null, 'saglam', 9, null)]),
+      [{ isEmriId: 7, saglam: 5, hurda: 1 }]);
+    assert.deepEqual(kartsizSayimlar([say(7, 'saglam', 2, null), say(7, 'saglam', -2, null)]), [], 'düzeltmeyle sıfırlanan kartsız sayım yazılmaz');
+    assert.deepEqual(kartsizSayimlar([]), []);
   });
 });

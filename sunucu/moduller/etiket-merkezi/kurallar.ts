@@ -699,6 +699,9 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
   const gkk = e.gkk === null
     ? e.gkkyeGirdi === null ? null : e.gkkyeGirdi ? 'Bekliyor' : 'Gerekmez'
     : birlestir([e.gkk.gkkNo, e.gkk.gkkZaman && gunAyYil(tesisGunu(new Date(e.gkk.gkkZaman))), gkkSonucu(e.gkk, e.birim), e.gkk.ncrNo]);
+  // Ortak etikette GKK no ÇIKTIĞI'nda yazar; GKK satırı tarih, sonuç ve NCR'dir (redde uzun satır kesilmesin).
+  const gkkOzet = e.gkk === null ? gkk
+    : birlestir([e.gkk.gkkZaman && gunAyYil(tesisGunu(new Date(e.gkk.gkkZaman))), gkkSonucu(e.gkk, e.birim), e.gkk.ncrNo]);
   const [gun, saat] = tesisSaati(basim).split(' ');
   return {
     ...lotDegerleri({ ...e, miktar: e.girisMiktar }, basim, e.kaliteDurumu === null ? null : KALITE_DURUM_KODLARI[e.kaliteDurumu].kod),
@@ -710,7 +713,25 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
     sertifika: birlestir([e.sertifikaNo, e.dokumNo && `Döküm ${e.dokumNo}`, e.tedarikciPartiNo && `Parti ${e.tedarikciPartiNo}`]),
     girisSatiri: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), miktar(e.girisMiktar), e.belgeNo]),
     gkk,
+    gkkOzet,
+    ...lotRotasi(e),
+    adet: miktar(e.miktar),
+    // Ortak etikette büyük bant yoktur: kalite durumu STATÜ'de, açıklaması ("kullanılamaz" dahil) altındaki DURUM satırında.
+    statu: bant?.ad ?? null,
+    olcuKalite: birlestir([e.ozellik?.olcu ?? null, e.ozellik?.kalite ?? null, e.ozellik?.durum ?? null]),
   };
+}
+
+// 4475 D6 (kart a, 3A): mal kabul ve GKK etiketi ortak malzeme etiketidir; üst köşede tür, ÇIKTIĞI ve SONRAKİ yer.
+// SONRAKİ önce kaliteye bakar (Risk U1): reddedilen iade, karar bekleyen kalite kararı bekler; yalnız mal kabulde GKK'ya giren ve henüz
+// GKK kaydı olmayan lot GKK'ya gider. Kullanılabilir lot depodaki konumuna gider.
+export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 'kaliteDurumu' | 'malKabulSatirId' | 'belgeNo' | 'konumKod'>): { turEtiketi: string; yapildigi: string | null; sonraki: string | null } {
+  const nereden = e.gkk !== null ? { turEtiketi: 'GKK', yapildigi: birlestir(['GKK', e.gkk.gkkNo]) }
+    : e.malKabulSatirId !== null ? { turEtiketi: 'MAL KABUL', yapildigi: birlestir(['MAL KABUL', e.belgeNo]) }
+    : { turEtiketi: 'DEPO', yapildigi: birlestir(['GİRİŞ', e.belgeNo]) };
+  const gkkBekler = e.gkk === null && e.gkkyeGirdi === true && e.kaliteDurumu === 'karar_bekliyor';
+  const sonraki = e.kaliteDurumu === 'red' ? 'İADE' : gkkBekler ? 'GKK' : e.kaliteDurumu === 'karar_bekliyor' ? 'KALİTE KARARI' : birlestir(['DEPO', e.konumKod]);
+  return { ...nereden, sonraki };
 }
 
 // EM-23 (1287 a): sevk koli etiketi Sevkiyat'ın giden kalemini basar; her koli ayrı etikettir (n/N). Koli içi adet elle girilir;

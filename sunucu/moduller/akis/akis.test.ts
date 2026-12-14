@@ -308,6 +308,7 @@ describe('akis emir yolculuğu (gerçek PostgreSQL)', () => {
     assert.deepEqual([k.kart.id, k.kart.etiket, k.kart.lotNo], [kart.id, kart.etiket, lot.lot_no]);
     assert.equal(e.adimlar[0]?.saglamAdet, 5, 'emir bütün sayımları sayar');
     assert.equal(k.adimlar[0]?.saglamAdet, 3, 'kart yalnız kartla sayılanı sayar');
+    assert.deepEqual(k.kartsizSayimlar, [{ isEmriId: k.adimlar[0]!.isEmriId, saglam: 2, hurda: 0 }], '4494 D3: kartsız 2 ayrı döner, karta yazılmaz');
     assert.deepEqual(k.hammadde.map((h) => h.partiId), [lot.id]);
     const turler = k.anlar.map((a) => a.tur);
     assert.deepEqual(turler.filter((t) => ['mal_kabul', 'kart_acildi', 'teslim_gonderildi', 'teslim_alindi'].includes(t)),
