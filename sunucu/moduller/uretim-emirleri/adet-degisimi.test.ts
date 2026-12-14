@@ -11,7 +11,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { adetCozuculeriKaydet, emirAdediDegistiDinle, uretimEmriAc } from './disari.ts';
+import { adetCozuculeriKaydet, emirAdediDegistiDinle, isEmirleriDegistiDinle, uretimEmriAc } from './disari.ts';
+import { adetDegistir } from './adet-degisimi.ts';
 import type { AdetCozuculeri, IsEmriGirdisi } from './disari.ts';
 import { ADET_BASLAMIS, ADET_KAPALI, ADET_MALZEME, ADET_PARTI, ADET_TAKVIM, adetDegisimIhlali, adetTerminalde } from './kurallar.ts';
 import type { AdetDegisimDurumu } from './kurallar.ts';
@@ -348,5 +349,104 @@ describe('4474 adet değişimi (gerçek PostgreSQL)', () => {
   test('defter yalnız eklenir', async () => {
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_adet_degisimi SET yeni_adet = 9'));
     await assert.rejects(o().sahip.sorgu('DELETE FROM uretim_emirleri_adet_degisimi'));
+  });
+
+  // Test teslim bakışı (D1) eksikleri.
+  test('sayımı yazılmış ama adımı "bekliyor" emir başlamış sayılır', async () => {
+    const id = await ac(3);
+    const adim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [id]))!.id;
+    const ist = (await o().sahip.tek<{ id: number }>("SELECT id FROM istasyon WHERE kod = 'ADTI'"))!.id;
+    await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id) VALUES ($1, $2, $3, 'saglam', 1, $4)", [id, yoneticiId, ist, adim]);
+    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emirleri_is_emri WHERE id = $1', [adim]))!.durum, 'bekliyor');
+    assert.equal((await onizle(id, 5)).govde.engel, ADET_BASLAMIS);
+    const c = await degistir(id, { adet: 5, neden: 'Deneme', surum: (await adetOku(id)).surum });
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.equal(c.govde.mesaj, ADET_BASLAMIS);
+  });
+
+  test('komut plan "güncel değil" olayını emrin kimliğiyle yayar', async () => {
+    const id = await ac(3);
+    const gelen: number[] = [];
+    const birak = isEmirleriDegistiDinle(async (_db, olay) => { gelen.push(olay.uretimEmriId); });
+    try {
+      assert.equal((await degistir(id, { adet: 4, neden: 'Deneme', surum: (await adetOku(id)).surum })).durum, 200);
+    } finally { birak(); }
+    assert.deepEqual(gelen, [id]);
+  });
+
+  test('servis yetkiyi kendisi denetler: düzenleme yetkisi olmayan YETKI_YOK (403), adet aynı', async () => {
+    const id = await ac(3);
+    const e = await adetOku(id);
+    await assert.rejects(o().vt.tx((db) => adetDegistir(db, kullanicilar.get('operator')!, id, { adet: 5, neden: 'Deneme', surum: e.surum })),
+      (h: { kod?: string }) => h.kod === 'YETKI_YOK');
+    assert.equal((await adetOku(id)).adet, 3);
+  });
+
+  test('plan bayat işareti ve plan payı uyarısı yalnız planlı emirde; taslakta yok', async () => {
+    const planli = await ac(3);
+    const p = await onizle(planli, 5);
+    assert.equal(p.govde.planBayat, true);
+    assert.ok(p.govde.uyarilar.includes('Plan yeniden yapılana kadar makine payları eski adette kalır.'));
+    const taslak = await ac(3);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = $1", [taslak]);
+    const t = await onizle(taslak, 5);
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.equal(t.govde.planBayat, false);
+    assert.deepEqual(t.govde.uyarilar, []);
+  });
+
+  test('uyarılar: refakat kartı yeni adetten büyükse, bağlı talep ve sipariş, açık sevk kalemi', async () => {
+    const id = await ac(3);
+    sar({
+      refakatKartlari: async () => [{ no: 'ORN-RK-1', adet: 4 }, { no: 'ORN-RK-2', adet: 5 }, { no: 'ORN-RK-3', adet: null }],
+      tedarikler: async () => [{ asama: 'talep', talepNo: 'ORN-TLP-1', siparisNo: null }, { asama: 'siparis', talepNo: 'ORN-TLP-2', siparisNo: 'ORN-SAS-2' }],
+      acikSevkVar: async (_db, emirId) => emirId === id,
+    });
+    try {
+      const c = await onizle(id, 4);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(c.govde.uyarilar, [
+        'Talep ORN-TLP-1 değişmez; miktarı satın alma düzeltir.',
+        'Sipariş ORN-SAS-2 (talep ORN-TLP-2) değişmez; miktarı satın alma düzeltir.',
+        'Kart ORN-RK-2 5 adet; iptal edip yeniden basın.',
+        'Plan yeniden yapılana kadar makine payları eski adette kalır.',
+        'Emrin açık sevk kalemi var; sevk adedini denetleyin.',
+      ]);
+    } finally { adetCozuculeriKaydet(gercek); }
+  });
+
+  test('uyarı: sipariş kalemini aşan adet; aşmayan adette yok', async () => {
+    const id = await ac(3);
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const siparis = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('SP-ORN-4474', 'onayli', $1, current_date, current_date + 30, 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]))!.id;
+    const satir = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 4, 5) RETURNING id', [siparis, urunNo]))!.id;
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [id, satir]);
+    assert.ok((await onizle(id, 5)).govde.uyarilar.includes('Kalem 4, açık emirler 0; 1 adet fazla açılıyor.'));
+    assert.ok(!(await onizle(id, 4)).govde.uyarilar.some((u) => u.startsWith('Kalem ')));
+  });
+
+  test('engelli emirde uyarı listesi boş', async () => {
+    const id = await ac(3);
+    const adim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [id]))!.id;
+    sar({ terminaldekiAdimlar: async () => new Set([adim]), acikSevkVar: async () => true, refakatKartlari: async () => [{ no: 'ORN-RK-9', adet: 9 }] });
+    try {
+      const c = await onizle(id, 2);
+      assert.equal(c.govde.engel, adetTerminalde(10));
+      assert.deepEqual(c.govde.uyarilar, []);
+    } finally { adetCozuculeriKaydet(gercek); }
+  });
+
+  test('serbest kalan yalnız fazla varsa satır olur; ayrılan yeni ihtiyaca eşitken boş', async () => {
+    const id = await ac(5);
+    // 2 adette ihtiyaç: çubuk 4, vida 1.
+    sar({ ayrilanlar: async () => new Map([[hmA, '4.0000'], [hmB, '1.0000']]) });
+    try { assert.deepEqual((await onizle(id, 2)).govde.serbestKalan, []); } finally { adetCozuculeriKaydet(gercek); }
+    sar({ ayrilanlar: async () => new Map([[hmA, '5.0000'], [hmB, '1.0000']]) });
+    try {
+      assert.deepEqual((await onizle(id, 2)).govde.serbestKalan.map((x) => [x.malzemeNo, Number(x.miktar)]), [[hmA, 1]]);
+    } finally { adetCozuculeriKaydet(gercek); }
   });
 });
