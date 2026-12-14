@@ -63,6 +63,8 @@ describe('uretim-emirleri kontrol modeli açılışı ve dönüş yolu (4298 D4a
   }
   const ret = async (is: Promise<unknown>, ileti: string) => assert.rejects(is, (h: unknown) => h instanceof Error && h.message === ileti);
 
+  // 4477: dosya 4298 'rota' açılışını sınar; yeni emir varsayılanı 'karantina' (fason-firmasiz.test.ts, stok/fason-karantina.test.ts).
+  before(() => { testAcilisKontrolModeli('rota'); });
   before(async () => {
     ortam = await testVeritabaniKur('uretim_kontrol_modeli_acilis');
     const yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'kontrol-modeli', parola: 'dogru-parola-1' }));
@@ -112,7 +114,7 @@ describe('uretim-emirleri kontrol modeli açılışı ve dönüş yolu (4298 D4a
   test("4477: kontrol modeli 'karantina' kabul edilir; dönüş kontrolü, bekleme ve kabul adedi yalnız fasonda; açılışta iş satırına kopya", async () => {
     const e = await ac([ic(10), { ...fason(20), donusKontrolu: 'gkk', kontrolBeklemeGun: 2 }, { ...fason(30, 'kontrolsuz', firma2), donusKontrolu: 'adet_hasar', kontrolBeklemeGun: 5 },
       { ...ic(40), donusKontrolu: 'gkk', kontrolBeklemeGun: 3 }, fason(50)]);
-    assert.equal(await modeli(e.id), 'rota', 'açılış modeli bu dilimde değişmez');
+    assert.equal(await modeli(e.id), 'rota', 'bu dosyada açılış rota modelinde');
     const satirlar = await o().sahip.sorgu<{ d: string | null; g: number | null; k: number | null }>(
       'SELECT donus_kontrolu AS d, kontrol_bekleme_gun AS g, gkk_kabul_adet AS k FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id]);
     assert.deepEqual(satirlar.map((x) => [x.d, x.g, x.k]), [[null, null, null], ['gkk', 2, null], ['adet_hasar', null, null], [null, null, null], [null, null, null]]);
