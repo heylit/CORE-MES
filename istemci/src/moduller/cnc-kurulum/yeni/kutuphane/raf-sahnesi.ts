@@ -21,7 +21,7 @@ export function renk(ad: string): string {
 const yazi = (): string => renk('--font-ana') || 'sans-serif';
 const mono = (): string => renk('--font-mono') || 'monospace';
 
-const ETIKET_TONU: Record<string, [string, string]> = { none: ['--idle', '--ink'], ok: ['--run', '--ink'], low: ['--hazard', '--on-hazard'], short: ['--stop', '--ink'] };
+const ETIKET_TONU: Record<string, [string, string]> = { none: ['--idle', '--ink'], ok: ['--run', '--ink'], low: ['--uyari', '--on-uyari'], short: ['--stop', '--ink'] };
 
 function doku(c: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);

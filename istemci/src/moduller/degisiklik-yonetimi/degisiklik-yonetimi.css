@@ -49,7 +49,7 @@
 
 .tc-dy-not { margin: 0; padding: var(--b-3); border-radius: var(--yari-1); border: var(--cizgi-ince) solid var(--edge); }
 .tc-dy-not-tamam { border-color: var(--done); }
-.tc-dy-not-uyari { border-color: var(--hazard); }
+.tc-dy-not-uyari { border-color: var(--uyari); }
 
 .tc-dy-dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--b-2) var(--b-5); margin: 0; }
 .tc-dy-dl dt { color: var(--muted); }

@@ -14,7 +14,7 @@
 .tc-kfs-yon[data-yon="artti"] { color: var(--run); }
 .tc-kfs-yon[data-yon="azaldi"] { color: var(--stop); }
 .tc-kfs-gizli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tc-kfs-eski { color: var(--hazard-ink); font-size: var(--yazi-xs); }
+.tc-kfs-eski { color: var(--uyari-ink); font-size: var(--yazi-xs); }
 .tc-kfs-ayrac { flex: none; align-self: stretch; width: 1px; margin-block: var(--b-2); background: var(--edge2); }
 .tc-kfs-son { margin-inline-start: auto; color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
 /* 2996 a: hiç kur girilmemişken tek satır; giriş bağlantısı bağlantı gibi görünür, tıklama şeridin kendisidir. */

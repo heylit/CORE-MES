@@ -1,7 +1,7 @@
 /* Sevkiyat modülü. Yalnız tasarım değişkenleri; ölçü ve renk değişkenlerden türetilir. */
 .tc-sevkiyat {
   /* Kategorik palet yok (çekirdek isteği); trafik renkleriyle karışmasın diye trafik kapalı başlar. */
-  --arac-rengi-1: var(--done); --arac-rengi-2: var(--hazard); --arac-rengi-3: var(--stop);
+  --arac-rengi-1: var(--done); --arac-rengi-2: var(--uyari); --arac-rengi-3: var(--stop);
   --arac-rengi-4: var(--run); --arac-rengi-5: var(--hold); --arac-rengi-6: var(--bp);
   display: grid; gap: var(--b-4); min-width: 0; color: var(--ink); font-family: var(--font-ana); font-size: var(--yazi-m);
 }
@@ -168,7 +168,7 @@
 .tc-sevkiyat-lejant { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--muted); }
 .tc-sevkiyat-lejant i { display: inline-block; width: var(--b-4); height: var(--b-1); border-radius: var(--yari-tam); }
 .tc-sevkiyat-lejant i[data-trafik="0"] { background: var(--run); }
-.tc-sevkiyat-lejant i[data-trafik="1"] { background: var(--hazard); }
+.tc-sevkiyat-lejant i[data-trafik="1"] { background: var(--uyari); }
 .tc-sevkiyat-lejant i[data-trafik="2"] { background: var(--hold); }
 .tc-sevkiyat-lejant i[data-trafik="3"] { background: var(--stop); }
 .tc-sevkiyat-lejant i[data-isaret] { width: var(--b-3); height: var(--b-3); }
@@ -378,7 +378,7 @@
   color: var(--muted); font-size: var(--yazi-xs); min-width: 0; overflow-wrap: anywhere;
 }
 .tc-sevkiyat-logo-aciklama[data-ton="hata"] { border-left-color: var(--stop); color: var(--stop); }
-.tc-sevkiyat-logo-aciklama[data-ton="uyari"] { border-left-color: var(--hazard); }
+.tc-sevkiyat-logo-aciklama[data-ton="uyari"] { border-left-color: var(--uyari); }
 .tc-sevkiyat-logo-aciklama[data-ton="bilgi"] { border-left-color: var(--bp); }
 .tc-sevkiyat-kimlik { display: grid; gap: var(--b-2); }
 .tc-sevkiyat-kimlik-satir { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); min-width: 0; }

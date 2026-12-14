@@ -11,7 +11,7 @@ button.tc-dt-deger:focus-visible { outline: var(--cizgi-kalin) solid var(--hazar
 .tc-dt-deger[data-kapali] { background: var(--panel2); color: var(--muted); }
 /* Kayıtlıdan farklı hücre: sağ üstte nokta. */
 .tc-dt-deger[data-degisti]::after {
-  content: ""; position: absolute; top: var(--b-1); right: var(--b-1); width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); background: var(--hazard-ink);
+  content: ""; position: absolute; top: var(--b-1); right: var(--b-1); width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); background: var(--uyari-ink);
 }
 .tc-dt-bos { color: var(--muted); }
 /* Açılır seçim hücresi (4270): yazı alanından ayrılsın diye kutulu ve sağda ok; basınca liste açılır. */

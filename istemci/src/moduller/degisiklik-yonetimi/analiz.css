@@ -48,7 +48,7 @@
 .tc-dy-hucre[data-tur="yok"] { border: var(--cizgi-ince) dashed var(--edge); background: transparent; }
 .tc-dy-hucre[data-uyum="uyumsuz"] { outline: var(--cizgi) solid var(--stop); outline-offset: var(--cizgi-ince); }
 .tc-dy-hucre[data-karantina] { outline: var(--cizgi) solid var(--stop); outline-offset: var(--cizgi-ince); }
-.tc-dy-hucre[data-uyum="sapmali"] { outline: var(--cizgi) dashed var(--hazard-ink); outline-offset: var(--cizgi-ince); }
+.tc-dy-hucre[data-uyum="sapmali"] { outline: var(--cizgi) dashed var(--uyari-ink); outline-offset: var(--cizgi-ince); }
 .tc-dy-hucre[aria-pressed="true"] { outline: var(--cizgi) solid var(--ink); outline-offset: var(--cizgi); }
 .tc-dy-hucre-no {
   position: absolute; inset-block-start: 100%; inset-inline-start: 50%; transform: translateX(-50%);

@@ -7,7 +7,7 @@
 [data-renk="hold"] { --c: var(--hold); }
 [data-renk="done"] { --c: var(--done); }
 [data-renk="idle"] { --c: var(--idle); }
-[data-renk="hazard"] { --c: var(--hazard-ink); }
+[data-renk="hazard"] { --c: var(--uyari-ink); }
 [data-renk="cmm"] { --c: var(--grafik-2); }
 
 .tc-ay3-cip {

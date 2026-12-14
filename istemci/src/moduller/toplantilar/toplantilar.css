@@ -145,7 +145,7 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 }
 .tc-top-isaret-renk[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink); }
 .tc-top-isaret-renk[data-renk="stop"], .tc-top-isaret-nokta[data-renk="stop"] { background: var(--stop); }
-.tc-top-isaret-renk[data-renk="hazard"], .tc-top-isaret-nokta[data-renk="hazard"] { background: var(--hazard); }
+.tc-top-isaret-renk[data-renk="hazard"], .tc-top-isaret-nokta[data-renk="hazard"] { background: var(--uyari); }
 .tc-top-isaret-renk[data-renk="run"], .tc-top-isaret-nokta[data-renk="run"] { background: var(--run); }
 .tc-top-isaret-renk[data-renk="done"], .tc-top-isaret-nokta[data-renk="done"] { background: var(--done); }
 .tc-top-isaret-renk[data-renk="ink"], .tc-top-isaret-nokta[data-renk="ink"] { background: var(--ink); }

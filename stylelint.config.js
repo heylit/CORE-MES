@@ -1,6 +1,8 @@
 // Renk yalnız tokens.css içinde tanımlanır; ekran ve bileşen değişkeni kullanır.
+// Uyarı anlamlı kural marka rengini (--hazard) değil uyarı sarısını (--uyari) kullanır.
 export default {
-  rules: { 'color-no-hex': true },
+  plugins: ['./stylelint-marka-uyari.js'],
+  rules: { 'color-no-hex': true, 'tmi/marka-uyari-ayri': true },
   ignoreFiles: ['istemci/dist/**'],
   // Kural yalnız yapılandırmadan kapanır; dosya içi yorum ihlali gizleyemez.
   ignoreDisables: true,
