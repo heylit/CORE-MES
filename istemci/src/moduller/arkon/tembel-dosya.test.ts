@@ -58,6 +58,8 @@ const paket = (id: string, h: string) => ({ id, no: 'UE-' + id, files: [{ name: 
 
 let sunucuAcik = true;
 let istenenler: string[] = [];
+// Sunucu gibi: yazılan paketin sürümü listede de görünür (liste aynı sürümde cihazın bellekteki kopyasını döndürür).
+let p1Surum = 1;
 let yazilanlar: Record<string, unknown>[] = [];
 function fetchKur(): void {
   vi.stubGlobal('fetch', vi.fn(async (girdi: string, ayar?: { method?: string; body?: string }) => {
@@ -67,8 +69,9 @@ function fetchKur(): void {
     const don = (durum: number, govde: unknown): Response => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
     if (url.pathname === '/api/health') return don(200, { app: 'arkon-mes' });
     if (url.pathname === '/api/me') return don(200, { id: '1', name: 'Ali', role: 'operator', wcs: [], active: true });
-    if (url.pathname === '/api/doc/pkgs' && yontem === 'GET') return don(200, [{ id: 'p1', u: 1, d: paket('p1', 'h1') }, { id: 'p2', u: 1, d: paket('p2', 'h2') }]);
-    if (url.pathname === '/api/doc/pkgs/p1' && yontem === 'PUT') { yazilanlar.push(JSON.parse(ayar!.body!)); return don(200, { u: 2 }); }
+    if (url.pathname === '/api/doc/pkgs' && yontem === 'GET') return don(200, [{ id: 'p1', u: p1Surum, d: paket('p1', 'h1') }, { id: 'p2', u: 1, d: paket('p2', 'h2') }]);
+    if (url.pathname === '/api/doc/pkgs/p1' && yontem === 'PUT') { yazilanlar.push(JSON.parse(ayar!.body!)); p1Surum = 2; return don(200, { u: 2 }); }
+    if (url.pathname === '/api/blob/missing' && yontem === 'POST') return don(200, []);
     const b = /^\/api\/blob\/(\w+)(\/arka)?$/.exec(url.pathname);
     if (b && yontem === 'GET') { const u = SUNUCU_DOSYALARI[b[1]!]; return u ? new Response(u.slice(), { status: 200 }) : don(404, { error: 'yok' }); }
     return don(404, null);
@@ -91,7 +94,7 @@ beforeEach(() => {
   const s = sahteIndexedDb();
   vi.stubGlobal('indexedDB', s.indexedDB);
   vi.stubGlobal('IDBRequest', s.IDBRequest);
-  sunucuAcik = true; istenenler = []; yazilanlar = [];
+  sunucuAcik = true; istenenler = []; yazilanlar = []; p1Surum = 1;
   fetchKur();
 });
 // Önceki açılışın gecikmeli kuyruk gönderimi sahte depo kalkmadan bitsin.
@@ -118,6 +121,27 @@ describe('Arkon tembel kip: paket listesi dosyasız gelir', () => {
     await d.DB.put('pkgs', { ...p1, no: 'UE-p1-yeni' });
     expect(yazilanlar).toEqual([{ ...paket('p1', 'h1'), no: 'UE-p1-yeni' }]);
     expect(istenenler.filter((x) => x.startsWith('PUT /api/blob') || x.startsWith('POST /api/blob'))).toEqual([]);
+  });
+
+  // 4488: yazılan paketin bellekte kalan kopyası listeye döner. Tembel kipte liste okunmuş gibi işaretli ve hazır verisizdir; baytlı kopya
+  // listede kalınca ortak tablo onu gezip sekmeyi çökertiyordu. Eski çerçeve (tembel kapalı) baytlı kopyayı tutmaya devam eder.
+  const buyukYazim = (p1: PaketKaydi) => ({ ...p1, files: [{ name: 'p1.pdf', kind: 'pdf', bytes: dosya(13) }], derived: { k: new Float32Array(6000) } });
+  it('4488 tembel kip: yazılan paket listeye işaretli dosyayla ve hazır verisiz döner', async () => {
+    const d = await ac(true);
+    const [p1] = await d.DB.all('pkgs');
+    await d.DB.put('pkgs', buyukYazim(p1));
+    const yeni = (await d.DB.all('pkgs')).find((p) => p['id'] === 'p1')!;
+    expect(yeni.files[0].bytes).toEqual({ $blob: expect.any(String), t: 'u8', n: BOY });
+    expect('derived' in yeni).toBe(false);
+    expect(await d.coz(yeni.files[0].bytes)).toEqual(dosya(13));
+  });
+  it('4488 tembel kapalı (eski çerçeve): yazılan paket listede baytlı ve hazır verili kalır', async () => {
+    const d = await ac(false);
+    const [p1] = await d.DB.all('pkgs');
+    await d.DB.put('pkgs', buyukYazim(p1));
+    const yeni = (await d.DB.all('pkgs')).find((p) => p['id'] === 'p1')!;
+    expect(yeni.files[0].bytes).toEqual(dosya(13));
+    expect('derived' in yeni).toBe(true);
   });
 
   it('arka plan indirmesi ayrı uçtan cihaza yazar; sonra açılış ağa çıkmaz', async () => {
