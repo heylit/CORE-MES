@@ -50,11 +50,11 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     const pano = await bolum('Üretim');
     expect(await sekmesi(pano)).toBe('pano');
     expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
-    // Testte cihaz ortak diye kayıtlı değildir: kişisel cihaz bilerek bellekte çalışır (karar 738 a); üst bantta saatin yanındaki
+    // Testte cihaz ortak diye kayıtlı değildir: kişisel cihaz bilerek bellekte çalışır (karar 738 a); ortak şeritte saatin yanındaki
     // durum (soru 488 a) bunu kayıt riski saymaz.
     const durum = await within(pano).findByRole('status', { name: /Sunucuya bağlı/ }, { timeout: 10000 });
     expect(durum.textContent).toContain('Bağlı');
-    expect(durum.closest('.tc-ay-bant')).not.toBeNull();
+    expect(durum.closest('.tc-uh-merkez-saat')).not.toBeNull();
   }, 20000);
 
   it('adres değişince sayfa değişir; CORE ekranı olan madde kendi adresine gider', async () => {

@@ -16,7 +16,7 @@ test('Arkon ölçeklenmez: kök zoom 1, tablo yazısı tasarım boyutunda', asyn
 });
 
 for (const oran of [1, 1.3]) {
-  test(`Pano telefonda: özet tek şerit, rozet kesilmez (yazı ${String(oran * 100)}%)`, async ({ page, ac }) => {
+  test(`Pano telefonda: özet tek şerit, saat şeridi kesilmez (yazı ${String(oran * 100)}%)`, async ({ page, ac }) => {
     const en = page.viewportSize()?.width ?? 0;
     test.skip(en >= 768, 'yalnız telefon genişliği');
     await ac('/arkon/uretim?bolum=pano');
@@ -33,16 +33,17 @@ for (const oran of [1, 1.3]) {
     expect(new Set(ustler).size, 'özet kutuları tek satır').toBe(1);
     const kayar = await serit.evaluate((e) => getComputedStyle(e).overflowX);
     expect(kayar).toBe('auto');
-    const rozet = await page.locator('.tc-ay-bant .tc-ay-rozet').evaluate((e) => e.scrollWidth - e.clientWidth);
-    expect(rozet, 'rozet kesilmez').toBeLessThanOrEqual(0);
-    await expect(page.locator('.tc-ay-bant').getByRole('heading', { name: 'Fabrika panosu' })).toBeVisible();
+    // Pano Üretim'in sekmesidir: rozet yerine sekme adı görünür, şeridin saati kesilmez (4487 D4).
+    const saatTasmasi = await page.locator('.tc-uh-merkez-saat').evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(saatTasmasi, 'saat şeridi kesilmez').toBeLessThanOrEqual(0);
+    await expect(page.getByRole('tab', { name: 'Pano' })).toBeVisible();
     // Belge yatay taşmaz.
     const tasma = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(tasma).toBeLessThanOrEqual(0);
   });
 }
 
-// 3959 (Arayüz 3944-1 bakışı): özet başlığı kesilmez, tablette 3+3; bantta tema düğmesi saatle aynı satırda.
+// 3959 (Arayüz 3944-1 bakışı): özet başlığı kesilmez, tablette 3+3; tema düğmesi saatle aynı satırda (4487 D4: Üretim'in ortak şeridinde).
 test('Pano özet başlığı kesilmez; 768-1279 arası kutular 3+3; tema düğmesi saatle aynı satır', async ({ page, ac }) => {
   const en = page.viewportSize()?.width ?? 0;
   await ac('/arkon/uretim?bolum=pano');
@@ -57,7 +58,7 @@ test('Pano özet başlığı kesilmez; 768-1279 arası kutular 3+3; tema düğme
     expect([...satir.values()], 'satır başına kutu').toEqual([3, 3]);
   }
   if (en >= 768) {
-    const bant = page.locator('.tc-ay-bant');
+    const bant = page.locator('.tc-uh-merkez-saat');
     // Örnek veri vardiya dışıdır ("—"); uzun vardiya adı Arayüz ölçümündeki gibi elle yazılır.
     await bant.locator('.tc-ay-saat small').evaluate((e) => { e.textContent = 'Vardiya Örnek Gündüz · 07:00-15:00'; });
     const tema = await bant.getByRole('button', { name: 'Tema değiştir' }).boundingBox();

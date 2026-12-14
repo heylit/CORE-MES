@@ -34,12 +34,10 @@ test.describe('A0 iskelet', () => {
     await expect(page).toHaveURL(/\/arkon\/uretim$/);
     await expect(serit.getByRole('link', { name: 'Operatör' })).toHaveCount(0);
     await expect(serit.getByRole('link', { name: 'Kuyruk', exact: true })).toHaveCount(0);
-    await expect(page.locator('.tc-ay-bant').getByRole('heading', { name: 'Fabrika panosu' })).toBeVisible();
-    // Dar ekranda tema bandın "Diğer" menüsündedir.
-    const diger = page.locator('.tc-ay-bant').getByRole('button', { name: 'Diğer' });
-    if (await diger.isVisible()) await diger.click();
+    // Üretim'de bağlantı, saat ve tema sekmelerin yanında bir kez (4487 D4); sekmelerin kendi bandı yok.
+    await expect(page.getByRole('region', { name: 'Üretim' }).getByRole('heading', { name: 'Fabrika panosu' })).toHaveCount(1);
+    await expect(page.locator('.tc-ay-bant')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Tema değiştir' })).toBeVisible();
-    if (await diger.isVisible()) await diger.click();
     await expect(page.getByRole('region', { name: 'Üretim' }).getByRole('tab', { name: 'Pano' })).toHaveAttribute('aria-selected', 'true');
     await serit.getByRole('link', { name: /^Hazırlık/ }).click();
     const hazirlik = page.getByRole('region', { name: 'Hazırlık' });
@@ -489,7 +487,7 @@ for (const [parca, sayfalar] of [
           await ac(`/arkon/${anahtar}`);
           const bolum = page.getByRole('region', { name: ad });
           await expect(bolum.locator(`[data-bolum="${sekme}"]`)).toBeVisible();
-          await expect(bolum.getByRole('heading').first()).toBeVisible();
+          await expect(bolum.getByRole('heading').first()).toBeAttached();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
           expect(belgeYazmalari(ag.yazmalar)).toEqual([]);
           expect(ag.hatalar).toEqual([]);
@@ -498,6 +496,32 @@ for (const [parca, sayfalar] of [
     }
   });
 }
+
+// 4487 D4 (T20): Üretim'de bağlantı, saat, vardiya ve tema sayfada bir kez; sekme değişince aynı şerit kalır, tesis çipleri Pano
+// ve Kuyruk'ta tek yerde. Şerit dar ekranda sekmelerin altına sarar, sayfayı yana kaydırmaz.
+test.describe('4487 D4 Üretim ortak şeridi', () => {
+  for (const genislik of GENISLIKLER) {
+    test(`${String(genislik)} genişlikte saat ve bağlantı bir kez; sekme değişince kalır; taşmaz`, async ({ page, ag, ac }) => {
+      await page.setViewportSize({ width: genislik, height: 900 });
+      await ac('/arkon/uretim?bolum=pano');
+      const bolum = page.getByRole('region', { name: 'Üretim' });
+      await expect(bolum.locator('[data-bolum="pano"]')).toBeVisible();
+      for (const sekme of ['Pano', 'Kuyruk', 'Sapmalar', 'Bakım']) {
+        await bolum.getByRole('tab', { name: sekme }).click();
+        await expect(bolum.getByRole('tab', { name: sekme })).toHaveAttribute('aria-selected', 'true');
+        await expect(bolum.locator('.tc-ay-saat')).toHaveCount(1);
+        await expect(bolum.locator('.tc-ay-saat')).toBeVisible();
+        await expect(bolum.getByRole('button', { name: 'Tema değiştir' })).toHaveCount(1);
+        await expect(bolum.locator('.tc-ay-bant')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), sekme).toBeLessThanOrEqual(0);
+        expect(await page.locator('main.tc-kabuk-icerik').evaluate((e) => e.scrollWidth - e.clientWidth), sekme).toBeLessThanOrEqual(0);
+      }
+      await expect(bolum.getByRole('group', { name: 'Bakım bölümü' }).getByRole('button')).toHaveText(['Arızalar', 'Periyodik bakım', 'Makine güvenilirliği']);
+      expect(belgeYazmalari(ag.yazmalar)).toEqual([]);
+      expect(ag.hatalar).toEqual([]);
+    });
+  }
+});
 
 test.describe('A3 Pano ve kuyruk · yetki', () => {
   test('yönetici Plan Kuyruğu\'nda planlı duruş ekleyebilir; eski Kuyruk adresi düzenlenebilir Plan Kuyruğu\'nu açar', async ({ page, ac }) => {
