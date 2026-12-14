@@ -49,7 +49,7 @@ export function UretimKurallari() {
       </div>
       {basit.map((s) => <KuralSatiri key={s.ayar.anahtar} satir={s} kilitli={kilitli} yetkisiz={!yazabilir} degistir={(d) => { yaz.mutate({ satir: s, deger: d }); }} />)}
       <OnAyarlar c={c} />
-      <Matris gruplar={kuralMatrisi(c)} kilitli={kilitli} yetkisiz={!yazabilir} degistir={degistir} />
+      <div className="tc-uk-kap"><Matris gruplar={kuralMatrisi(c)} kilitli={kilitli} yetkisiz={!yazabilir} degistir={degistir} /></div>
       {kapali > 0 ? <p className="tc-tk-bos">Kapalı hazırlık maddesi {String(kapali)}: terminalde sorulmaz; Hazırlık maddeleri ekranında açılır.</p> : null}
       <p className="tc-tk-bos">Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık&apos;ta elle &quot;eksik&quot; işareti her zaman durdurur. İstasyon ve rota girdisi eksik iş gönderilmez.</p>
       <GecilenKurallar />
