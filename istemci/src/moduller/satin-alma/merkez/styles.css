@@ -1083,20 +1083,6 @@
 .sa-kok #m-kart-sonuc .btn{ white-space:normal; max-inline-size:100%; text-align:start; }
 .sa-kok table.rt td.sa-bagla{ grid-column:1 / -1; }
 .sa-kok table.rt td.sa-bagla select{ inline-size:100%; }
-/* Sipariş içi (4435): "Diğer işlemler" ana düğmenin yanında açılır liste; altındaki paneli itmez. */
-.sa-kok .sa-sp-eylem{ align-items:flex-start; }
-.sa-kok details.sa-sp-diger{ position:relative; }
-.sa-kok details.sa-sp-diger > summary{ list-style:none; }
-.sa-kok details.sa-sp-diger > summary::-webkit-details-marker{ display:none; }
-.sa-kok details.sa-sp-diger > summary::after{ content:"▾"; margin-left:var(--b-1); color:var(--sa-muted); }
-.sa-kok .sa-sp-diger-menu{ position:absolute; z-index:5; top:calc(100% + var(--b-1)); left:0; display:grid; gap:var(--b-1); min-width:max-content; padding:var(--b-2); border:1px solid var(--sa-line); border-radius:var(--yari-2); background:var(--sa-surface); box-shadow:var(--sa-shadow); }
-.sa-kok .sa-sp-diger-menu > .btn{ justify-content:flex-start; }
-.sa-kok .sa-sp-diger-menu > *{ white-space:normal; overflow-wrap:anywhere; }
-/* Dar ekranda açılır liste düğmenin yanından taşmasın: satırın altında akışa girer, genişliği satır kadardır. */
-@media (max-width:1100px){
-  .sa-kok details.sa-sp-diger[open]{ flex-basis:100%; }
-  .sa-kok .sa-sp-diger-menu{ position:static; min-width:0; margin-top:var(--b-1); box-shadow:none; }
-}
 /* 4440 a: onay içi tek kart (düzen A). Karar şeridi, karar alanı ve kalem tablosu; gerisi "Ayrıntılar"da kapalı. */
 .sa-kok .sa-oi-karar{ display:flex; flex-wrap:wrap; gap:var(--b-2) var(--b-3); align-items:flex-end; }
 .sa-kok .sa-oi-not{ flex:1 1 calc(var(--b-6) * 8); margin:0; }
@@ -1120,54 +1106,7 @@
 .sa-kok .sa-si-ozet .v{ font-weight:600; }
 .sa-kok .sa-si-ozet .v .flag{ margin:0; white-space:normal; overflow-wrap:anywhere; }
 .sa-kok .sa-si-ozet .d{ font-size:var(--yazi-xs); color:var(--sa-faint); margin-top:var(--b-1); }
-.sa-kok .sa-si-belge{ gap:var(--b-2); }
-/* Düzenleme alanları "Siparişi düzenle" ile açılır; açılınca satırın tamamını alır. */
-.sa-kok details.sa-si-duzenle > summary{ list-style:none; }
-.sa-kok details.sa-si-duzenle > summary::-webkit-details-marker{ display:none; }
-.sa-kok details.sa-si-duzenle[open]{ flex-basis:100%; min-width:0; }
-.sa-kok details.sa-si-duzenle[open] > summary{ margin-bottom:var(--b-3); }
-.sa-kok .sa-si-duzenle-ic{ min-width:0; padding:var(--b-3); border:1px solid var(--sa-line); border-radius:var(--sa-radius); }
-.sa-kok .sa-si-duzenle-ic .grid.g3{ grid-template-columns:repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
-.sa-kok .sa-si-duzenle-ic input{ min-width:0; inline-size:100%; max-width:100%; box-sizing:border-box; }
-.sa-kok .sa-si-duzenle-ic .f{ min-width:0; }
-/* 4438 b: talep tek sayfa. Bölümler alt alta; başlık satırı bölümü açar/kapar; biten bölüm onaylı, şimdiki vurgulu, gelinmemiş soluk. */
-.sa-kok .sa-tek-sayfa{ display:grid; gap:var(--b-3); }
-.sa-kok .sa-tek-bolum{ background:var(--sa-surface); border:1px solid var(--sa-line); border-radius:var(--sa-radius); min-width:0; }
-.sa-kok .sa-tek-bolum[data-hal="simdi"]{ border-color:var(--sa-ink); }
-.sa-kok .sa-tek-bolum[data-hal="bekliyor"]{ background:none; border-style:dashed; }
-.sa-kok .sa-tek-bas{ display:flex; align-items:center; gap:var(--b-3); inline-size:100%; padding:var(--b-3) var(--b-4); border:0; background:none; text-align:left; font:inherit; color:inherit; }
-.sa-kok button.sa-tek-bas{ cursor:pointer; border-radius:var(--sa-radius); }
-.sa-kok button.sa-tek-bas:hover{ background:var(--sa-surface-2); }
-.sa-kok .sa-tek-h{ margin:0; font:inherit; }
-.sa-kok .sa-tek-ad{ font-size:var(--yazi-m); font-weight:600; flex:none; }
-.sa-kok .sa-tek-bas .sub{ color:var(--sa-muted); font-size:var(--yazi-s); min-width:0; overflow-wrap:anywhere; flex:1 1 auto; }
-.sa-kok .sa-tek-bolum[data-hal="bekliyor"] .sa-tek-bas{ color:var(--sa-faint); }
-/* Dar ekranda özet başlığın altında, başlıkla aynı hizada tek satır (sığmazsa alta kayar). */
-@media (max-width:560px){
-  .sa-kok .sa-tek-bas{ display:grid; grid-template-columns:auto minmax(0, 1fr) auto; column-gap:var(--b-3); row-gap:0; }
-  .sa-kok .sa-tek-bas .sa-tek-ad{ grid-column:2; grid-row:1; }
-  .sa-kok .sa-tek-bas .sub{ grid-column:2 / 4; grid-row:2; }
-  .sa-kok .sa-tek-bas .sa-tek-ok{ grid-column:3; grid-row:1; }
-}
-.sa-kok .sa-tek-isaret{ flex:none; display:inline-grid; place-items:center; inline-size:22px; block-size:22px; border-radius:50%; border:2px solid var(--sa-line); }
-.sa-kok .sa-tek-isaret[data-hal="bitti"]{ border-color:transparent; background:var(--sa-good); }
-
-.sa-kok .sa-tek-isaret[data-hal="simdi"]{ border-color:var(--sa-ink); background:radial-gradient(circle, var(--sa-ink) 35%, transparent 40%); }
-.sa-kok .sa-tek-ok{ flex:none; inline-size:8px; block-size:8px; border-right:2px solid var(--sa-muted); border-bottom:2px solid var(--sa-muted); transform:rotate(45deg); margin-left:auto; }
-.sa-kok .sa-tek-bas[aria-expanded="true"] .sa-tek-ok{ transform:rotate(-135deg); }
-.sa-kok .sa-tek-ic{ padding:0 var(--b-4) var(--b-4); }
-.sa-kok .sa-tek-ic > .stack > .panel, .sa-kok .sa-tek-ic > .panel{ border-color:var(--sa-line-2); }
-.sa-kok .sa-tek-ic .panel{ border:0; background:none; }
-.sa-kok .sa-tek-ic .panel > .panel-h, .sa-kok .sa-tek-ic .panel > .panel-b{ padding-inline:0; }
-.sa-kok .sa-tek-bolum[data-tek-bolum="kalemler"] .sa-tek-ic > .stack > .panel:first-child > .panel-h > h2{ display:none; }
-.sa-kok .sa-tek-isaret svg{ stroke:var(--sa-surface); }
-.sa-kok .sa-tek-bolum[data-tek-bolum="siparis"] .sa-si > .panel-h{ display:none; }
-/* 4438 b: talep sayfasında teklif tablosu bölümün içindedir; sipariş ve geçmiş özetleri sayfanın kendi bölümlerinde durduğu için
-   tabloda tekrar çizilmez. */
-.sa-kok .sa-tek-teklif .sa-teklif-toplama > .tc-acilir-bolum{ display:none; }
 /* 4453: tek siparişin sayfası. Üst özet kutusu bölümlerden önce; hareketler tarih sütunlu tek liste. */
-/* 4453: dar panelde (telefon, %130 yazı) form ızgarası tek sütun; tarih alanı kesilmez. */
-@container panel (max-width:440px){ .sa-kok .sa-sp-duzenle .grid.g3, .sa-kok .sa-sp-duzenle .grid.g2, .sa-kok .sa-sp-duzenle .grid.g4{ grid-template-columns:minmax(0,1fr); } }
 .sa-kok .sa-sp-hareketler{ list-style:none; margin:0; padding:0; display:grid; gap:var(--b-2); }
 .sa-kok .sa-sp-hareketler > li{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--b-1) var(--b-4); align-items:baseline; padding-bottom:var(--b-2); border-bottom:1px solid var(--sa-line-2); }
 .sa-kok .sa-sp-h-tarih{ white-space:nowrap; }

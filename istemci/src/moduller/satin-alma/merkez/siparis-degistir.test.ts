@@ -4,11 +4,12 @@ import { S, V, backend } from './store.ts';
 import './ui.ts';
 import { setOnaylayabilir } from './roles.ts';
 import {
-  degisiklikGecmisiHTML, degisiklikGovdesi, degisiklikHatalari, degisiklikOnerisiHTML, degisiklikTahmini, degisiklikTaslagiKur, siparisDegistirDugmesi, siparisDegistirHTML,
+  degisiklikGecmisiHTML, degisiklikGovdesi, degisiklikHatalari, degisiklikOnerisiHTML, degisiklikTahmini, degisiklikTaslagiKur,
 } from './siparis-degistir.ts';
 import type { PurchaseRequest } from './tipler.ts';
 import { poText } from './docs.ts';
 import { awardOrders } from './calc.ts';
+import { SIPARIS_PENCERESI } from './siparis-penceresi.ts';
 
 // 3574-2a: siparişi değiştir penceresi (tahmin, denetim, gövde), geçmiş ve onaylayan görünümü.
 const talep = (): PurchaseRequest => ({
@@ -34,7 +35,7 @@ const oneriEkle = (r: PurchaseRequest, onerenId = 'u9'): PurchaseRequest => ({
   },
 } as unknown as PurchaseRequest);
 
-afterEach(() => { vi.restoreAllMocks(); setOnaylayabilir(false); document.body.innerHTML = ''; });
+afterEach(() => { vi.restoreAllMocks(); SIPARIS_PENCERESI.duzenle = null; setOnaylayabilir(false); document.body.innerHTML = ''; });
 
 describe('3574-2a tahmin ve gövde', () => {
   it('fiyat düşürme, termin ve not onaysızdır; miktar artışı ve vade onaya gider; tutar sipariş para biriminde hesaplanır', () => {
@@ -74,7 +75,7 @@ describe('3802 siparişi değiştirde satır termini zorunlu', () => {
     expect(degisiklikGovdesi(t).satirlar.map((s) => s.beklenenTeslim)).toEqual([null, '2026-12-10']);
   });
 
-  it('boş termin ve sipariş tarihinden önceki termin hata; alana işaret düşer', () => {
+  it('boş termin ve sipariş tarihinden önceki termin hata (alan işareti Siparişi düzenle penceresinde)', () => {
     const t = degisiklikTaslagiKur(talep(), 'qa')!;
     t.gerekce = 'ORN';
     t.satirlar[0]!.exp = '';
@@ -83,58 +84,34 @@ describe('3802 siparişi değiştirde satır termini zorunlu', () => {
       { alan: 'sd-t-0', ileti: 'ORN kalem A: termin girin.' },
       { alan: 'sd-t-1', ileti: 'ORN kalem B: termin sipariş tarihinden (20.11.2026) önce olamaz.' },
     ]);
-    t.hata = 'x';
-    const kutu = document.createElement('div');
-    kutu.innerHTML = siparisDegistirHTML(t, [], { onayli: false, dortGoz: true });
-    expect(kutu.querySelector('#sd-t-0')!.getAttribute('aria-invalid')).toBe('true');
-    expect(kutu.querySelector('#sd-t-0')!.hasAttribute('required')).toBe(true);
     t.satirlar[0]!.iptal = true;
     expect(degisiklikHatalari(t).map((h) => h.alan)).toEqual(['sd-t-1']);
   });
 });
 
 describe('3574-2a pencere ve görünümler', () => {
-  it('Y1: önceki değer ekran okuyucuya "önce" ile okunur; şerit aria-live; dört göz kapalıysa onay yetkilisine doğrudan uygulanır yazılır', () => {
-    const t = degisiklikTaslagiKur(talep(), 'qa')!;
-    t.satirlar[1]!.qty = 6;
-    const kutu = document.createElement('div');
-    kutu.innerHTML = siparisDegistirHTML(t, [], { onayli: false, dortGoz: true });
-    expect(kutu.querySelector('[data-sd-sinif]')!.getAttribute('data-sd-sinif')).toBe('onay');
-    expect(kutu.querySelector('[data-sa-sd-serit]')!.getAttribute('aria-live')).toBe('polite');
-    expect(kutu.querySelector('[data-sd-satir="1"]')!.textContent).toContain('önceki değer 4');
-    kutu.innerHTML = siparisDegistirHTML(t, [], { onayli: true, dortGoz: false });
-    expect(kutu.querySelector('[data-sd-sinif]')!.getAttribute('data-sd-sinif')).toBe('dogrudan');
-    // Teslimli satırda alt sınır görünür.
-    expect(kutu.querySelector('[data-sd-satir="0"]')!.textContent).toContain('en az 3');
-  });
-
-  it('pencere kaydette hatalı alana odaklanır, rol=alert hata yazar; geçerli değişiklik gönderilir, onaya gidince pencere kapanır', async () => {
+  // 4467 D4c (kullanıcı 14.12 17:39): eski "Siparişi değiştir" penceresi kalktı; onaylayanın ayrıntısındaki "Siparişi değiştir" ve kalem
+  // tablosundaki "Değiştir" satın almacınınkiyle aynı "Siparişi düzenle" penceresini açar (pencerenin kuralları siparis-ver-penceresi.test.tsx).
+  it('Siparişi değiştir ve kalem Değiştir yeni Siparişi düzenle penceresini o siparişle açar; bekleyen değişiklikte açılmaz', () => {
     const r = talep();
     S.requests[r.id] = r; S.ready = true; V.page = 'request'; V.id = r.id;
-    const gonder = vi.spyOn(backend, 'siparisDegistir').mockResolvedValue('onayda');
-    document.body.innerHTML = '<div data-sa-merkez><div id="gres"><button data-act="order-change">Siparişi değiştir</button></div><div id="modal-root"></div></div>';
+    document.body.innerHTML = `<div data-sa-merkez><div id="main"></div><div id="gres"><button data-act="order-change">Siparişi değiştir</button><button data-act="order-item-change" data-item="${r.items[1]!.id}">Değiştir</button></div><div id="modal-root"></div></div>`;
     document.querySelector<HTMLElement>('[data-act="order-change"]')!.click();
-    const m = document.querySelector<HTMLInputElement>('#sd-m-1')!;
-    m.value = '6';
-    document.querySelector<HTMLElement>('[data-act="sd-kaydet"]')!.click();
-    expect(gonder).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain('Gerekçe zorunlu');
-    expect(document.activeElement?.id).toBe('sd-gerekce');
-    document.querySelector<HTMLTextAreaElement>('#sd-gerekce')!.value = 'ORN gerekçe';
-    document.querySelector<HTMLElement>('[data-act="sd-kaydet"]')!.click();
-    expect(gonder).toHaveBeenCalledTimes(1);
-    expect(gonder.mock.calls[0]![1].satirlar[1]!.miktar).toBe('6');
-    await Promise.resolve(); await Promise.resolve();
-    expect(document.querySelector('#modal-root')!.innerHTML).toBe('');
+    expect(SIPARIS_PENCERESI.duzenle).toEqual({ talepId: r.id, teklifId: 'qa' });
+    expect(document.querySelector('[data-sa-siparis-degistir]')).toBeNull();
+    SIPARIS_PENCERESI.duzenle = null;
+    document.querySelector<HTMLElement>('[data-act="order-item-change"]')!.click();
+    expect(SIPARIS_PENCERESI.duzenle).toEqual({ talepId: r.id, teklifId: 'qa' });
+    SIPARIS_PENCERESI.duzenle = null;
+    S.requests[r.id] = oneriEkle(talep());
+    document.querySelector<HTMLElement>('[data-act="order-change"]')!.click();
+    expect(SIPARIS_PENCERESI.duzenle).toBeNull();
   });
 
   it('R4: bekleyen değişiklik varken giriş kapalı ve nedeni okunur; onaylayan önce/sonra görür, öneren yalnız geri alır', () => {
     const r = oneriEkle(talep());
+    // Girişin kapalı hâli siparişin sayfasında (ekran-testleri/satin-alma-siparis-degistir.spec.ts) ve pencere açıcıda (üstteki test).
     const kutu = document.createElement('div');
-    kutu.innerHTML = siparisDegistirDugmesi(r);
-    const d = kutu.querySelector('button')!;
-    expect(d.getAttribute('aria-disabled')).toBe('true');
-    expect(kutu.querySelector(`#${d.getAttribute('aria-describedby')}`)!.textContent).toContain('Önce bekleyen değişiklik sonuçlansın');
     kutu.innerHTML = degisiklikOnerisiHTML(r, true, false);
     expect(kutu.querySelector('[data-act="sp-oneri-onayla"]')!.textContent).toContain('+10');
     expect(kutu.querySelector('tbody')!.textContent).toContain('önce 4');
@@ -148,7 +125,7 @@ describe('3574-2a pencere ve görünümler', () => {
     S.requests[r.id] = r; S.ready = true; V.page = 'request'; V.id = r.id;
     setOnaylayabilir(true);
     const karar = vi.spyOn(backend, 'siparisOnerisiKarari').mockResolvedValue(true);
-    document.body.innerHTML = `<div data-sa-merkez><div id="gres">${degisiklikOnerisiHTML(r, true, false)}</div><div id="modal-root"></div></div>`;
+    document.body.innerHTML = `<div data-sa-merkez><div id="main"></div><div id="gres">${degisiklikOnerisiHTML(r, true, false)}</div><div id="modal-root"></div></div>`;
     document.querySelector<HTMLElement>('[data-act="sp-oneri-reddet"]')!.click();
     expect(karar).not.toHaveBeenCalled();
     expect(document.querySelector('#sd-oneri-not')!.getAttribute('aria-invalid')).toBe('true');

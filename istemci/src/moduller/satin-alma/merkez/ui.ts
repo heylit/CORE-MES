@@ -6,14 +6,14 @@ import type {
 } from "./tipler.ts";
 import { CURRENCIES as CURS } from "./tipler.ts";
 import { teslimSekliSecenekleri } from "./teslim-sekli.ts";
-import { CRIT, DELIVERY, KART_SAYFASI, OPEN, COMMITTED, PRIO, QUALITY, UNITS, stLabel } from "./constants.ts";
+import { CRIT, DELIVERY, KART_SAYFASI, OPEN, PRIO, QUALITY, UNITS, stLabel } from "./constants.ts";
 import {
   FIRMA_KARTLARI, S, V, applyLocal, backend, canWrite, persist, yazabilir, persistUndoable, yazimSonucu, saveMaterial, saveRequest, saveRequestUndoable, saveSupplier, settings, undoLast, UNDO,
   type Page, type ViewState,
 } from "./store.ts";
 import {
-  awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, kataloglaEslesenleriBagla, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
-  supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, fixedRates, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
+  awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
+  supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -32,7 +32,7 @@ import { VARSAYILAN_ALTERNATIF_YAZIMI, antetBosMu, istekFormuHTML, kagidiOlcekle
 import { onaylayabilir, setRole, type Role } from "./roles.ts";
 import { firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslagiOku, taslak } from "./siparis-satirlari.ts";
 import {
-  degisecekSiparisler, degisiklikGovdesi, degisiklikHatalari, degisiklikSeridiHTML, degisiklikTahmini, degisiklikTaslagiKur, degisiklikTaslaginiOku, siparisDegistirHTML, type DTaslak,
+  degisecekSiparisler,
 } from "./siparis-degistir.ts";
 import type { OdemePlaniSatiri, SiparisBelgesi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { DosyaHatasi, dosyaYukle } from "../../belge-merkezi/disari.ts";
@@ -50,6 +50,7 @@ import "../../../ortak/arayuz/simge.css";
 import "../ekran/belge.css";
 import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
+import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
 // kayan gövde, alt satır. İçerik prototipin dizgisi olarak kalır; .mh, .mb, .mf ortak bölmelere eşlenir.
@@ -929,27 +930,6 @@ function teklifSec(qid: string): void {
   const wrap = document.getElementById("d-reason-wrap"); if (wrap) wrap.hidden = qid === tablo.dataset.top;
 }
 function orderRow(tr: Element, f: string): string { const i = tr.querySelector<FormEl>(`[data-of="${f}"]`); return i ? i.value.trim() : ""; }
-function placeSplitOrders(r: PurchaseRequest): void {
-  const n = clone(r); const a = n.award!; a.orders = a.orders || {};
-  kataloglaEslesenleriBagla(n.items);
-  const names: string[] = [];
-  $$("#orders-form [data-order]").forEach(tr => {
-    const qid = tr.dataset.order!; const q = (r.quotes || []).find(x => x.id === qid); if (!q) return;
-    const od = orderRow(tr, "orderDate") || todayStr(); const ld = parseNum(q.leadDays);
-    const o = Object.assign({}, a.orders![qid] || {}, { poNo: orderRow(tr, "poNo"), orderDate: od, expectedDate: orderRow(tr, "expectedDate") || (ld !== null ? addDays(od, ld) : "") });
-    a.orders![qid] = o; names.push(`${supName(q)}${o.poNo ? " (" + o.poNo + ")" : ""}`);
-  });
-  const vals = Object.values(a.orders);
-  a.orderDate = vals.map(o => o.orderDate).filter(Boolean).sort()[0] || todayStr();
-  a.expectedDate = vals.map(o => o.expectedDate).filter(Boolean).sort().slice(-1)[0] || "";
-  const usedCur = [...new Set((r.quotes || []).map(x => x.currency).filter(c => c !== "TRY"))];
-  if (!COMMITTED.includes(n.status) && usedCur.length) a.fx = fixedRates(n, settings());
-  const approved = (a.approvals || []).slice(-1)[0];
-  const was = COMMITTED.includes(n.status);
-  if (!was) n.status = "ordered";
-  saveRequest(n, was ? "Sipariş bilgileri güncellendi" : `Siparişler verildi: ${names.join(", ")}${approved && approved.decision === "approved" ? "" : "; onaysız sipariş"}${a.fx && Object.keys(a.fx).length ? "; kurlar sabitlendi: " + Object.entries(a.fx).map(([c, v]) => `${c} ${nfx.format(v)}`).join(", ") : ""}`);
-  toast(was ? "Güncellendi" : `${names.length} sipariş kaydedildi`);
-}
 const QRANK: Record<string, number> = { rejected: 3, partial: 2, ok: 1 };
 function receiveSplitOrders(r: PurchaseRequest): void {
   const n = clone(r); const a = n.award!; a.orders = a.orders || {};
@@ -1083,7 +1063,7 @@ export function go(page: Page, id?: string | null, tab?: string | null): void {
   if (page === "request" && id && talepYonlendirici?.(id, tab ?? null)) return;
   sayfayaGit(page, id, tab);
 }
-function sayfayaGit(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; V.siparisDuzenle = false; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
+function sayfayaGit(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
 /** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
 export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order"); V.siparis = teklifId; render(); }
 document.addEventListener("click", (e) => {
@@ -1219,7 +1199,6 @@ const ACTIONS: Record<string, Action> = {
   // 4438 b: verilmiş siparişin kendi satırından Sipariş Emri (PDF) ve e-postası (4441 köprüsü); "Vazgeç" düzenleme alanını kapatır.
   "si-belge": (el, r) => { const a = siparisAcilisi(el, r); if (a) belgePenceresiAc(a); },
   "si-eposta": (el, r) => { const a = siparisAcilisi(el, r); if (a) belgeEpostasiAc(a); },
-  "si-vazgec": () => { V.tab = "order"; V.siparisDuzenle = false; render(); },
   "remind": (el, r) => {
     if (!r) return; const sid = el.dataset.sid!;
     const x = (r.rfqs || []).find(x => x.supplierId === sid);
@@ -1362,23 +1341,6 @@ const ACTIONS: Record<string, Action> = {
       <label class="f"><span>Ret nedeni <small>— zorunlu</small></span><textarea id="ap-ret-notu" rows="3" placeholder="Örn. vade kısa, tekrar pazarlık edin">${esc(onceki)}</textarea></label></div>
       <div class="mf"><button class="btn" data-act="close">Vazgeç</button><button class="btn bad" data-act="reject" data-not="ap-ret-notu">Reddet</button></div>`, true, true);
     $("#ap-ret-notu").focus();
-  },
-  "place-order": (el, r) => {
-    if (!canWrite() || !r || !r.award) return;
-    if (r.award.mode === "split") { placeSplitOrders(r); return; }
-    const n = clone(r); const a = n.award!;
-    kataloglaEslesenleriBagla(n.items);
-    a.poNo = $("#o-po").value.trim(); a.orderDate = $("#o-date").value || todayStr();
-    const q = (r.quotes || []).find(x => x.id === a.quoteId);
-    a.expectedDate = $("#o-exp").value || (q && isNum(parseNum(q.leadDays)) ? addDays(a.orderDate, parseNum(q.leadDays)!) : "");
-    const usedCur = [...new Set((r.quotes || []).map(x => x.currency).filter(c => c !== "TRY"))];
-    if (!COMMITTED.includes(n.status) && usedCur.length) a.fx = fixedRates(n, settings());
-    const approved = (a.approvals || []).slice(-1)[0];
-    const was = COMMITTED.includes(n.status);
-    if (!was) n.status = "ordered";
-    V.siparisDuzenle = false;
-    saveRequest(n, was ? "Sipariş bilgileri güncellendi" : `Sipariş verildi${a.poNo ? " (" + a.poNo + ")" : ""}, beklenen teslim ${fmtDate(a.expectedDate)}${approved && approved.decision === "approved" ? "" : ", onaysız sipariş"}${a.fx && Object.keys(a.fx).length ? "; kurlar sabitlendi: " + Object.entries(a.fx).map(([c, v]) => `${c} ${nfx.format(v)}`).join(", ") : ""}`);
-    toast(was ? "Güncellendi" : "Sipariş kaydedildi");
   },
   "receive": (el, r) => {
     if (!canWrite() || !r || !r.award) return;
@@ -1790,98 +1752,24 @@ document.addEventListener("change", (e) => {
   // 3798: alttaki sipariş önizlemesi termin ve sipariş tarihini de gösterir.
   if (alan === "qty" || alan === "price" || alan === "currency" || alan === "exp" || alan === "orderDate") setTimeout(render, 0);
 });
-// 3574-2a: "Siparişi değiştir" penceresi siparişin bütün satırlarını ve başlığını birlikte değiştirir; kalem tablosundaki "Değiştir"
-// pencereyi o kalemin siparişiyle ve satırına odaklı açar (3442-5). Taslak pencere açıkken burada tutulur.
-let SD: { taslak: DTaslak; secenekler: ReturnType<typeof degisecekSiparisler> } | null = null;
-const sdOrtam = () => ({ onayli: onaylayabilir(), dortGoz: settings().dortGoz !== false });
-const sdKok = (): HTMLElement | null => document.querySelector<HTMLElement>("#modal-root [data-sa-siparis-degistir]");
-function sdCiz(odak?: string): void {
-  if (!SD) return;
-  const pencere = document.querySelector<HTMLElement>("#modal-root .tc-pencere");
-  if (!pencere) { openModal(siparisDegistirHTML(SD.taslak, SD.secenekler, sdOrtam()), "wide", true); }
-  else {
-    const gecici = document.createElement("div");
-    gecici.innerHTML = siparisDegistirHTML(SD.taslak, SD.secenekler, sdOrtam());
-    pencere.querySelector(":scope > .mb")!.replaceWith(gecici.querySelector(".mb")!);
-    pencere.querySelector(":scope > .mf")!.replaceWith(gecici.querySelector(".mf")!);
-    pencere.querySelector(":scope > .mb")!.classList.add("tc-pencere-govde");
-    pencere.querySelector(":scope > .mf")!.classList.add("tc-pencere-alt");
-    labelTables(pencere);
-  }
-  if (odak) document.getElementById(odak)?.focus();
-}
-function sdAc(r: PurchaseRequest, quoteId: string, odak?: string): void {
-  const t = degisiklikTaslagiKur(r, quoteId);
-  if (!t) { toast("Siparişte kalem yok."); return; }
-  SD = { taslak: t, secenekler: degisecekSiparisler(r) };
-  document.querySelector("#modal-root")!.innerHTML = "";
-  sdCiz(odak);
-}
-ACTIONS["order-change"] = (_el, r) => {
-  if (!r || !canWrite()) return;
+// 4467 D4c (kullanıcı 14.12 17:39 "Olur yap"): "Siparişi değiştir" ve kalem tablosundaki "Değiştir" (onaylayanın ayrıntısı ve kalem
+// tablosu) satın almacınınkiyle aynı "Siparişi düzenle" penceresini açar (ekran/SiparisDuzenlePenceresi.tsx; aynı uç, aynı kurallar).
+function degisiklikPenceresiAc(r: PurchaseRequest, quoteId: string | undefined): void {
   if (r.siparisOnerisi) { toast("Önce bekleyen değişiklik sonuçlansın."); return; }
-  const ilk = degisecekSiparisler(r)[0];
-  if (!ilk) { toast("Siparişte kalem yok."); return; }
-  sdAc(r, _el.dataset.quote ?? ilk.quoteId);
-};
+  const hedef = quoteId ?? degisecekSiparisler(r)[0]?.quoteId;
+  if (!hedef) { toast("Siparişte kalem yok."); return; }
+  siparisDuzenleAc(r.id, hedef);
+}
+ACTIONS["order-change"] = (el, r) => { if (r && canWrite()) degisiklikPenceresiAc(r, el.dataset.quote); };
 ACTIONS["order-item-change"] = (el, r) => {
   if (!r || !canWrite()) return;
-  if (r.siparisOnerisi) { toast("Önce bekleyen değişiklik sonuçlansın."); return; }
   const satir = (r.award?.lines ?? []).find((l) => l.itemId === el.dataset.item) ?? (r.award?.lines ?? [])[0];
-  if (!satir) { toast("Siparişte kalem yok."); return; }
-  sdAc(r, satir.quoteId);
-  const i = SD?.taslak.satirlar.findIndex((x) => x.itemId === satir.itemId) ?? -1;
-  if (i >= 0) document.getElementById(`sd-m-${i}`)?.focus();
-};
-ACTIONS["sd-iptal"] = (el) => {
-  const kok = sdKok(); if (!SD || !kok) return;
-  degisiklikTaslaginiOku(SD.taslak, kok);
-  const i = Number(el.dataset.i);
-  const s = SD.taslak.satirlar[i]; if (!s) return;
-  s.iptal = !s.iptal;
-  if (!s.iptal) Object.assign(s, { qty: s.ilk.qty, price: s.ilk.price, exp: s.ilk.exp, note: s.ilk.note });
-  sdCiz(`sd-n-${i}`);
-  // İptal edilen satırda alanlar kapalıdır; odak satırın düğmesine döner.
-  document.querySelector<HTMLElement>(`#modal-root [data-act="sd-iptal"][data-i="${i}"]`)?.focus();
-};
-ACTIONS["sd-kaydet"] = (_el, r) => {
-  const kok = sdKok(); if (!SD || !kok || !r || !canWrite()) return;
-  const t = SD.taslak;
-  degisiklikTaslaginiOku(t, kok);
-  const hatalar = degisiklikHatalari(t);
-  if (degisiklikTahmini(t).ogeler.length === 0) { t.hata = "Değişiklik yok."; sdCiz(); return; }
-  if (hatalar.length) { t.hata = "Eksik ya da hatalı alanları düzeltin."; sdCiz(hatalar[0]!.alan); return; }
-  t.hata = ""; t.gonderiliyor = true; sdCiz();
-  void backend.siparisDegistir(r.id, degisiklikGovdesi(t)).then((sonuc) => {
-    if (!SD || SD.taslak !== t) return;
-    t.gonderiliyor = false;
-    if (!sonuc) { t.hata = "Bildirimdeki nedeni düzeltip yeniden deneyin."; sdCiz(); return; }
-    SD = null; closeModal();
-    toast(sonuc === "onayda" ? "Değişiklik onaya gönderildi; onaylanana kadar sipariş eski hâliyle geçerli" : `Değişiklik kaydedildi, sipariş R${t.no + 1} oldu`);
-  });
+  degisiklikPenceresiAc(r, satir?.quoteId);
 };
 ACTIONS["sd-geri-al"] = (_el, r) => {
   if (!r || !r.siparisOnerisi || r.siparisOnerisi.onerenId !== S.me?.id) return;
   void backend.siparisOnerisiGeriAl(r.id).then((ok) => { if (ok) toast("Değişiklik önerisi geri alındı"); });
 };
-document.addEventListener("change", (e) => {
-  if (!kokIcinde(e) || !SD) return;
-  const el = e.target as HTMLElement;
-  if (el.id !== "sd-siparis") return;
-  const r = V.page === "request" && V.id ? S.requests[V.id] ?? null : null;
-  if (r) sdAc(r, (el as HTMLSelectElement).value, "sd-siparis");
-});
-document.addEventListener("input", (e) => {
-  if (!kokIcinde(e) || !SD) return;
-  const kok = sdKok();
-  if (!kok || !(e.target as HTMLElement).closest("[data-sa-siparis-degistir]")) return;
-  degisiklikTaslaginiOku(SD.taslak, kok);
-  // Yalnız şerit yeniden yazılır: alanlar yerinde kalır, odak ve imleç kaybolmaz.
-  const x = degisiklikTahmini(SD.taslak);
-  const yeni = document.createElement("div");
-  yeni.innerHTML = x.ogeler.length ? degisiklikSeridiHTML(SD.taslak, x, sdOrtam()) : '<p class="small muted" data-sa-sd-serit aria-live="polite">Henüz değişiklik yok.</p>';
-  kok.querySelector("[data-sa-sd-serit]")?.replaceWith(yeni.firstElementChild!);
-});
 // D6 b: fatura finansta girilir; burada siparişin tedarikçisinin alış faturası siparişe bağlanır. Tutar finansta kalır (FNS-48).
 let faturaSiparisi: { talepId: string; teklifId: string } | null = null;
 function faturaListesiHTML(liste: SiparisFaturasi[] | null): string {
