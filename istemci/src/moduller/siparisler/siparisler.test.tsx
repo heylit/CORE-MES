@@ -1852,6 +1852,64 @@ describe('Teklifler', () => {
     expect(yazmalar(istekler)).toHaveLength(0);
   });
 
+  // Test bakışı (4457 D3): başlık bilgisi, duruma göre ana iş ve sürüm fiyat sütunları.
+  const bilgiDegeri = (ad: string) => screen.getByText(ad, { selector: 'dt' }).nextElementSibling as HTMLElement;
+  const teklifKur = (kullanici: Kullanici, teklif: TeklifAyrintisi) => sunucuKur(kullanici, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, teklif) : undefined));
+
+  it('4457 D3: fiyat yetkisi olmayanda başlıktaki tutar kilitli, fiyat sütunları yerine kilit notu', async () => {
+    const istekler = teklifKur(YAZAR, TEKLIF_VERILDI);
+    ac('/siparisler/teklifler/21');
+    await screen.findByRole('heading', { name: 'TK-2026-0021 · Deneme Musteri A' });
+    await oturumCozuldu(istekler);
+    expect(within(bilgiDegeri('Tutar (KDV dahil)')).getByLabelText(/^Yetkiniz yok:/)).toBeTruthy();
+    expect(screen.queryByText('360,00 TRY')).toBeNull();
+    expect(screen.getByText(/^Birim fiyat ve tutar sütunları yetkinizde değil/)).toBeTruthy();
+  });
+
+  it('4457 D3: revizyon istenen teklifte ana iş "Yeni sürüm ver"; menüde tekrar yok', async () => {
+    const istekler = teklifKur(FIYATCI, { ...TEKLIF_VERILDI, durum: 'revizyon', not: 'Deneme revizyon notu' });
+    ac('/siparisler/teklifler/21');
+    await screen.findByText('Deneme revizyon notu');
+    await oturumCozuldu(istekler);
+    expect((await screen.findByRole('button', { name: 'Yeni sürüm ver' })).className).toContain('tc-tk-ana');
+    expect(await teklifMenuOgeleri()).not.toContain('Yeni sürüm ver');
+  });
+
+  it('4457 D3: kabulden sonra verilen sürüm iskonto onayı beklerken kabul kaydı yok; onaylayanın ana işi "İskontoyu onayla"', async () => {
+    const surum2 = { ...SURUM_1, surumNo: 2, iskontoOrani: '15.00', olusturma: '2026-10-05T09:00:00+03:00' };
+    const teklif = { ...TEKLIF_VERILDI, durum: 'kabul', kabulSurumu: 1, sonSurumNo: 2, surumler: [SURUM_1, surum2] } satisfies TeklifAyrintisi;
+    const istekler = teklifKur({ ...FIYATCI, islemler: [...FIYATCI.islemler, 'siparisler.iskonto-onayla'] }, teklif);
+    ac('/siparisler/teklifler/21');
+    expect((await screen.findByRole('button', { name: 'İskontoyu onayla' })).className).toContain('tc-tk-ana');
+    await oturumCozuldu(istekler);
+    expect(screen.queryByRole('button', { name: 'Sürüm 2 kabulünü kaydet' })).toBeNull();
+    expect(await teklifMenuOgeleri(true)).not.toContain('Sürüm 2 kabulünü kaydet');
+  });
+
+  it('4457 D3: siparişe dönmüş teklifte "kart yok" rozeti yok; kabul edilen sürüm başlıkta "· kabul edilen"', async () => {
+    const istekler = teklifKur(FIYATCI, { ...TEKLIF_VERILDI, durum: 'siparis', kabulSurumu: 1, siparisId: 5, siparisteSurumNo: 1 });
+    ac('/siparisler/teklifler/21');
+    await screen.findByRole('heading', { name: 'TK-2026-0021 · Deneme Musteri A' });
+    await oturumCozuldu(istekler);
+    expect(bilgiDegeri('Sürüm').textContent).toMatch(/^1 · kabul edilen · /);
+    expect(screen.queryByText('1 kalemde kart yok')).toBeNull();
+    cleanup();
+    teklifKur(FIYATCI, TEKLIF_VERILDI);
+    ac('/siparisler/teklifler/21');
+    expect(await screen.findByText('1 kalemde kart yok')).toBeTruthy();
+    expect(bilgiDegeri('Sürüm').textContent).not.toContain('kabul edilen');
+  });
+
+  it('4457 D3: iskontosuz sürümde "İskontolu fiyat" sütunu yok; Tutar hücresinde kalemin tutarı', async () => {
+    const surum = { ...SURUM_1, iskontoOrani: '0.00', fiyatlar: [{ ...SURUM_1.fiyatlar[0]!, iskontoluFiyat: '10.0000', tutar: '400.00' }], toplam: '400.00' };
+    const istekler = teklifKur(FIYATCI, { ...TEKLIF_VERILDI, surumler: [surum] });
+    ac('/siparisler/teklifler/21');
+    const tablo = await screen.findByRole('table', { name: 'Teklif kalemleri' });
+    await oturumCozuldu(istekler);
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Kalem', 'Malzeme kartı', 'Miktar', 'Birim fiyat', 'Tutar']);
+    expect(within(tablo).getAllByRole('row')[1]?.lastElementChild?.textContent).toBe('400,00 TRY');
+  });
+
   it('fiyatı gören okuyucu teklif formunu açar (3245 d)', async () => {
     sunucuKur(FIYAT_OKUYUCU);
     ac('/siparisler/teklifler/21');
