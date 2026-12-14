@@ -8,6 +8,8 @@ import {
   sartnameParametresi, sartnameSorgusu, sartnamelerCevabi, sartnameTaslakGovdesi, standartCevabi, standartEkleGovdesi,
   hamOnerisiCevabi, talimatRevizyonSorgusu, urunParametresi, urunRevizyonlariCevabi, adimParametresi, gerceklesenKabulCevabi, gerceklesenKabulGovdesi, gerceklesenSureGovdesi, surelerCevabi, surelerSorgusu, sablonCevabi, sablonKaydetGovdesi, sablonlarCevabi, sablonParametresi, sablonYazGovdesi,
 } from '#paylasilan/sozlesme/rota.ts';
+import { talimatEksikTipleriCevabi, talimatOzetiCevabi, talimatOzetiSorgusu } from '#paylasilan/sozlesme/rota.ts';
+import { talimatEksikTipleri, talimatOzeti } from './servis.ts';
 import { sablonDurumGovdesi, rotaAdiGovdesi, rotaEkleGovdesi, rotaParametresi, rotaTurleriGovdesi, talimatSahneleriCevabi, talimatSahnesiKaydetGovdesi } from '#paylasilan/sozlesme/rota.ts';
 import { sablonDurumuYaz, rotaAdiYaz, rotaEkle, rotaTurleriYaz, talimatSahneleri, talimatSahnesiKaydet } from './servis.ts';
 import {
@@ -254,6 +256,23 @@ export const uclar = [
     yetki: ROTA_OKUR,
     cevap: talimatSablonlariCevabi,
     isle: ({ db }) => talimatSablonlari(db),
+  }),
+  // 4472: Talimat şablonları ekranının "şablonu olmayan tip" satırı ve adım listesinin talimat işareti; okuma rota okuyan rollere.
+  uc({
+    yontem: 'GET',
+    yol: '/rota/talimat-eksik-tipleri',
+    yetki: ROTA_OKUR,
+    cevap: talimatEksikTipleriCevabi,
+    isle: ({ db }) => talimatEksikTipleri(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/rota/urunler/:urunId/talimat-ozeti',
+    yetki: ROTA_OKUR,
+    parametre: urunParametresi,
+    sorgu: talimatOzetiSorgusu,
+    cevap: talimatOzetiCevabi,
+    isle: ({ db, parametre, sorgu }) => talimatOzeti(db, parametre.urunId, sorgu.revizyonId),
   }),
   uc({
     yontem: 'GET',

@@ -71,6 +71,7 @@ function kur(kullanici: Kullanici, ek: { talimat?: TalimatlarCevabi; sablon?: Ta
     yazmalar: {
       'GET /rota/sartnameler': () => json(200, { kategoriler: [], standartlar: [], sartnameler: [] }),
       'GET /rota/revizyonlar/71/sartnameler': () => json(200, { adimlar: [] }),
+      'GET /rota/talimat-sablonlari': () => json(200, { sablonlar: [] }),
       'GET /rota/urunler/11/talimatlar/10': () => json(200, ek.talimat ?? TALIMAT),
       'GET /rota/urunler/11/talimatlar/10/sahneler': () => json(200, SAHNE),
       'GET /rota/urunler/11': () => json(200, { urun: { id: 11, stokKodu: 'ORN-MNT-01', ad: 'Deneme montaj', tur: 'mamul', stokBirimi: null }, revizyonlar: [], taslakAcilabilir: false }),
@@ -451,7 +452,7 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     fireEvent.click(within(panel).getByRole('tab', { name: /^Belgeler/ }));
-    await within(panel).findByText(/Yayında talimat yok/);
+    await within(panel).findByText(/Talimat yok: bu parçanın talimatı da/);
     expect(within(panel).queryByRole('button', { name: /3B/ })).toBeNull();
   });
 

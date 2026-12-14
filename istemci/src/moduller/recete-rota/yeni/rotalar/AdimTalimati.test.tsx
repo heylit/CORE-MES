@@ -112,3 +112,82 @@ describe('Rota adımının talimatı: taslak ve yayın (1193 a, 1194 b)', () => 
     expect(within(yerinde).queryByRole('link', { name: "3D Atölyesi'nde aç" })).toBeNull();
   });
 });
+
+// 4472: kendi talimatı olmayan adımda operasyon tipinin emre gelen şablonu panelde ve hat kartında görünür.
+describe('Rota adımında şablondan gelen talimat (4472)', () => {
+  const tipli = (emreGelir: boolean, aktif = true): TalimatSablonlariCevabi => ({
+    sablonlar: [{ ...SABLONLAR.sablonlar[0]!, aktif, emreGelir, operasyonTipi: { id: 21, kod: 'TRN', ad: 'Tornalama' } }],
+  });
+  function sablonluKur(kullanici: Kullanici, o: { sablonlar: TalimatSablonlariCevabi; kendi?: boolean }) {
+    let liste: TalimatlarCevabi = o.kendi ? YAYINDA : { surumler: [], taslak: null };
+    const yazilan: unknown[] = [];
+    const istekler = sunucuKur(kullanici, {
+      durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3)])),
+      yazmalar: {
+        'GET /rota/sartnameler': () => json(200, { kategoriler: [], standartlar: [], sartnameler: [] }),
+        'GET /rota/revizyonlar/71/sartnameler': () => json(200, { adimlar: [] }),
+        'GET /rota/urunler/11/talimatlar/10': () => json(200, liste),
+        'GET /rota/urunler/11/talimat-ozeti': () => json(200, { adimlar: o.kendi ? [{ opNo: 10, surum: 2 }] : [] }),
+        'GET /rota/talimat-sablonlari': () => json(200, o.sablonlar),
+        'GET /rota/talimat-sablonlari/3': () => json(200, { sablon: { ...SABLON.sablon, ...o.sablonlar.sablonlar[0]! , adimlar: SABLON.sablon.adimlar } }),
+        'POST /rota/urunler/11/talimat-taslak-kaydet': (g) => {
+          yazilan.push(g);
+          const x = g as { adimlar: { baslik: string }[] };
+          liste = { surumler: [], taslak: { surum: 1, tabanSurum: null, yazan: kisi, yazma: '2026-10-29T08:00:00.000Z', adimlar: x.adimlar.map((a, i) => ({ ...yayin(a.baslik), sira: i + 1 })), koken: null } };
+          return json(200, liste);
+        },
+      },
+    });
+    return { yazilan, istekler };
+  }
+  const belgeler = async () => {
+    const panel = await adimAc();
+    fireEvent.click(within(panel).getByRole('tab', { name: /^Belgeler/ }));
+    return panel;
+  };
+
+  it('şablon maddeleri salt okunur görünür, hat kartı "Şablondan" der; özelleştir maddeleri kökeniyle parçanın taslağına kopyalar', async () => {
+    const { yazilan, istekler } = sablonluKur(YAZAN, { sablonlar: tipli(true) });
+    const panel = await belgeler();
+    await within(panel).findByText('Talimat · şablondan');
+    expect(within(panel).getByText('Şablondan: TS-DNM, 1 madde')).toBeTruthy();
+    await within(panel).findByText('Çapak al');
+    expect(within(panel).queryByRole('button', { name: 'Talimat yaz' })).toBeNull();
+    const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
+    await within(bolge).findByText('Şablondan', { selector: '.tc-rr1-hk-tl' });
+    // Özet tek okumadır: adım başına istek yok.
+    expect(istekler.filter((x) => x.yol === '/rota/urunler/11/talimat-ozeti').length).toBeLessThanOrEqual(2);
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Bu parçaya özelleştir' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(yazilan[0]).toMatchObject({ opNo: 10, revizyonId: 71, okunanSurum: null, taslakSurum: null, kaynakSablon: { id: 3, surum: 1 } });
+    expect((yazilan[0] as { adimlar: { baslik: string }[] }).adimlar.map((a) => a.baslik)).toEqual(['Çapak al']);
+    await screen.findByRole('dialog');
+  });
+
+  it('emre gelmeyen ya da pasif şablon gelmez: panel ve hat kartı "Talimat yok" uyarısı verir', async () => {
+    for (const sablonlar of [tipli(false), tipli(true, false)]) {
+      sablonluKur(YAZAN, { sablonlar });
+      const panel = await belgeler();
+      await within(panel).findByText(/Talimat yok: bu parçanın talimatı da operasyon tipinin emre gelen şablonu da yok/);
+      expect(within(panel).queryByText(/^Şablondan:/)).toBeNull();
+      await within(screen.getByRole('region', { name: 'Ürün ve rotalar' })).findByText('Talimat yok', { selector: '.tc-rr1-hk-tl' });
+      cleanup();
+    }
+  });
+
+  it('kendi talimatı olan adımda şablon gösterilmez ve hat kartı "Kendi talimatı" der', async () => {
+    sablonluKur(YAZAN, { sablonlar: tipli(true), kendi: true });
+    const panel = await belgeler();
+    await within(panel).findByText('Talimat · yayında sürüm 2');
+    expect(within(panel).queryByText(/^Şablondan:/)).toBeNull();
+    await within(screen.getByRole('region', { name: 'Ürün ve rotalar' })).findByText('Kendi talimatı', { selector: '.tc-rr1-hk-tl' });
+  });
+
+  it('talimat yazma yetkisi olmayan şablonu görür, özelleştiremez', async () => {
+    sablonluKur(OKUYAN, { sablonlar: tipli(true) });
+    const panel = await belgeler();
+    await within(panel).findByText('Çapak al');
+    expect(within(panel).queryByRole('button', { name: 'Bu parçaya özelleştir' })).toBeNull();
+  });
+});
