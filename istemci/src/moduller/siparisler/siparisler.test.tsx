@@ -1755,7 +1755,7 @@ describe('Teklifler', () => {
     expect(screen.getAllByText('10,00 TRY').length).toBeGreaterThan(0);
     expect(screen.getAllByText('9,00 TRY').length).toBeGreaterThan(0);
     expect(screen.getAllByText('360,00 TRY').length).toBeGreaterThan(0);
-    expect(screen.getByText('14 gün')).toBeTruthy();
+    expect(screen.getAllByText('14 gün')).toHaveLength(2); // başlık bilgisinde ve koşullarda (4457 D3)
     expect(screen.getByText('Kaplama dahil')).toBeTruthy();
     expect(screen.getByText('Teklif müşteride')).toBeTruthy();
     // 4457 D3: sürümler kendi sekmesinde.
@@ -1828,7 +1828,7 @@ describe('Teklifler', () => {
     ac('/siparisler/teklifler/21');
     await screen.findAllByText('Deneme Mil 20mm');
     await oturumCozuldu(istekler);
-    expect(screen.getByText('14 gün')).toBeTruthy();
+    expect(screen.getAllByText('14 gün')).toHaveLength(2);
     expect(screen.queryByRole('columnheader', { name: 'Birim fiyat' })).toBeNull();
     expect(screen.queryByText('Toplam (KDV hariç)')).toBeNull();
     expect(screen.queryByLabelText(/^Deneme Mil 20mm birim fiyat/)).toBeNull();

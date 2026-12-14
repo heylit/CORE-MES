@@ -277,6 +277,7 @@ export function TeklifAyrinti() {
             </span>
           )],
           ['Tutar (KDV dahil)', gosterilen === null ? null : !fiyatGorur ? kilitli : paraMetni(gosterilen.genelToplam ?? gosterilen.toplam, t.paraBirimi)],
+          ['Teslim', gosterilen === null ? null : [gosterilen.teslimGun === null ? null : `${String(gosterilen.teslimGun)} gün`, gosterilen.terminTarihi === null ? null : `termin ${tarihMetni(gosterilen.terminTarihi)}`].filter(Boolean).join(' · ') || null],
           ['Geçerlilik', gecerlilik === null ? null : <span key="g">{tarihMetni(gecerlilik)}{kalan && <span className={kalan.gecikti ? 'tc-sp-gecikme' : 'tc-sp-soluk'}>{kalan.gecikti ? ' · süresi doldu' : ` · ${kalan.metin}`}</span>}</span>],
         ]} />
       </div>
