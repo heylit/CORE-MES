@@ -1960,6 +1960,81 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     adimStatusuCozucusuKaydet(async () => null);
   });
 
+  test('4494 D1: emri verilmeyen teslim emri rezervden bulur; birden çok emirde ya da payı aşınca seçim döner; emirsiz gönder açık işaretle', async () => {
+    const [urun, hm] = [await kart('mamul'), await kart('hammadde')];
+    const b = await istasyon();
+    const tip = await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TR4494-${sira}`]);
+    const ilk = await istasyon();
+    const emirAc = async (): Promise<number> => {
+      const e = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id, durum) VALUES ($1, $2, 5, $3, $4, $5, $6, 'planli') RETURNING id",
+        [`P-E${sira}-${randomBytes(2).toString('hex')}`, 'Deneme', ilk.id, kisiler.get('yonetici'), urun, await revizyon(urun)]))!.id;
+      for (const [opNo, ist] of [[10, ilk.id], [20, b.id]] as const) {
+        await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id) VALUES ($1, $2, $3, $4, $5, $6)',
+          [e, opNo / 10, opNo, tip!.id, `OP ${opNo}`, ist]);
+      }
+      return e;
+    };
+    const s10 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('M-E', 'OP 10', $1, '#2F6FDE', 'HM') RETURNING id", [`adim-${randomBytes(4).toString('hex')}`]))!.id;
+    const parti = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id", [hm, `ORN-LOT-E${sira}`, kisiler.get('yonetici')]))!.id;
+    // Her durum yeni istasyonda ve temiz rezervle başlar: yoldaki teslim yalnız kendi konumunun serbestini düşer.
+    const durum = async (miktar: string, rezerv: [number, string][]): Promise<number> => {
+      await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [hm]);
+      await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [hm]);
+      const a = await istasyon();
+      await o().sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT id, 'IST-' || $1::int::text, 'istasyon', 'Deneme istasyon', $1::int FROM stok_depo WHERE kod = 'ANA'
+        ON CONFLICT ON CONSTRAINT stok_konum_istasyon_tek DO NOTHING`, [a.id]);
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, now())', [hm, (await istasyonKonumu(a.id))!, parti, s10, miktar]);
+      for (const [e, m] of rezerv) await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, $4)', [hm, s10, e, m]);
+      return a.id;
+    };
+    const gonder = (kaynak: number, miktar: string, ek: Record<string, unknown> = {}) => istek<TeslimCevabi & Hata & { ayrinti?: { emirSecimi?: { secenekler: { uretimEmriId: number; pay: string }[]; emirsizKalan: string } } }>('operator', 'POST', '/stok/teslimler/gonder', {
+      statuId: s10, not: null, kaynakKimligi: randomUUID(), malzemeId: hm, miktar, partiId: parti, kaynak: { istasyonId: kaynak }, hedef: { istasyonId: b.id }, kartOnayi: true, ...ek,
+    });
+    const emri = async (kaynak: number, miktar: string, ek: Record<string, unknown> = {}): Promise<number | null> => {
+      const r = await gonder(kaynak, miktar, ek);
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      return r.govde.teslim.uretimEmriId;
+    };
+    const [e1, e2, e3] = [await emirAc(), await emirAc(), await emirAc()];
+
+    // Kartın belirtisi: tek emre 5 ayrılmış emirsiz lot, 1 + 3 + 1 teslim; üçü de emirle, zincirde 3 satır 5 adet.
+    let a = await durum('5', [[e1, '5']]);
+    assert.deepEqual([await emri(a, '1'), await emri(a, '3'), await emri(a, '1')], [e1, e1, e1]);
+    assert.deepEqual(await o().vt.tek('SELECT count(*)::int AS n, sum(miktar)::text AS m FROM stok_teslim WHERE uretim_emri_id = $1', [e1]), { n: 3, m: '5.000' });
+
+    // Rezervden artan (8 satır, 5'i e1'e): 3'e kadar emirsiz (sepetin emirsiz kalanı), payı aşan 8 seçim döner, emirle 8 de payı aşamaz.
+    a = await durum('8', [[e1, '5']]);
+    const fazla = await gonder(a, '8');
+    assert.equal(fazla.durum, 400);
+    assert.deepEqual(fazla.govde.ayrinti?.emirSecimi, { secenekler: [{ uretimEmriId: e1, emirNo: (await o().vt.tek<{ n: string }>('SELECT emir_no AS n FROM uretim_emri WHERE id = $1', [e1]))!.n, pay: '5.000' }], emirsizKalan: '3.000' });
+    assert.equal((await gonder(a, '8', { uretimEmriId: e1 })).durum, 400, 'gövdedeki emir payını aşamaz (Risk U1)');
+    assert.equal(await emri(a, '3'), null, 'emirsiz kalan emirsiz gider');
+    a = await durum('8', [[e1, '5']]);
+    assert.equal(await emri(a, '4'), e1, 'kalanı aşan ve tek emrin payına sığan miktar o emre');
+    a = await durum('8', [[e1, '5']]);
+    assert.equal(await emri(a, '3', { emirsiz: true }), null, 'Emirsiz gönder: rezerv aranmaz');
+    assert.equal((await gonder(a, '1', { emirsiz: true, uretimEmriId: e1 })).durum, 400, 'emirsiz ile emir birlikte verilmez');
+
+    // İki emir 3 + 2: emir uydurulmaz, seçenekler yalnız o emirler; seçilen emirle payı kadar gider.
+    a = await durum('5', [[e2, '3'], [e3, '2']]);
+    const iki = await gonder(a, '2');
+    assert.equal(iki.durum, 400);
+    assert.deepEqual(iki.govde.ayrinti?.emirSecimi?.secenekler.map((x) => [x.uretimEmriId, x.pay]), [[e2, '3.000'], [e3, '2.000']]);
+    assert.equal(await emri(a, '2', { uretimEmriId: e3 }), e3);
+
+    // Rezervsiz emirsiz stoktan seçilen emre teslim bugünkü gibi; emrin payı yok ama başka emrin payı varsa satırın emirsiz kalanını aşamaz.
+    a = await durum('5', []);
+    assert.equal(await emri(a, '5', { uretimEmriId: e1 }), e1);
+    assert.equal(await emri(await durum('5', []), '2'), null, 'rezervsiz ve emirsiz gövde: emirsiz');
+    a = await durum('8', [[e2, '5']]);
+    const baska = await gonder(a, '4', { uretimEmriId: e1 });
+    assert.equal(baska.durum, 400);
+    assert.match(baska.govde.mesaj, /rezerve/, 'başka emrin payı bugünkü rezerv engeliyle söylenir');
+    assert.equal(await emri(a, '3', { uretimEmriId: e1 }), e1);
+  });
+
   test('serbest ara alan: bırakılan teslim hemen alınmış sayılır ve transfer yazılır; oradan almak depo işlemi istemez', async () => {
     const h = await kart('hammadde');
     await malKabul(h, '6');
@@ -2569,7 +2644,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([await teslimSayisi(), await bakiye(hm, kutu, s10)], [1, '2.500']);
     // Yolda olan kısım alınamaz: istasyonda 2,5 var ama 1,5'i yolda; numunelik serbest parça yok.
     await saglam(op10!, '1');
-    const yolda = await gonder('depo', { malzemeId: hm, miktar: '1.5', statuId: s10, kaynak: { istasyonId: a.id }, hedef: { konumId: await kabulKonumu() } });
+    // 4494 D1: emre ayrılmış parçanın emirsiz gönderimi açık işaretle (yoksa emri rezervden alır ve emrin teslim sayısına girer).
+    const yolda = await gonder('depo', { malzemeId: hm, miktar: '1.5', statuId: s10, kaynak: { istasyonId: a.id }, hedef: { konumId: await kabulKonumu() }, emirsiz: true });
     assert.equal(yolda.durum, 200, JSON.stringify(yolda.govde));
     assert.ok('atlandi' in await numune(op10!, randomUUID()));
     assert.deepEqual([await teslimSayisi(), await bakiye(hm, ka, s10)], [1, '2.500'], 'numune teslimi açılmadı');

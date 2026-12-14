@@ -38,6 +38,7 @@ import { elleKanalindaMi, malzemeYokGec, terminalMalzemeYokGecer } from '../../u
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
+import { TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelen, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -652,6 +653,13 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     const engel = hedefAdimEngeli(adim === undefined ? undefined : { opNo: adim.opNo, istasyonId: adim.istasyon?.id ?? null }, await sorgular.konumIstasyonu(db, hedef));
     if (engel) throw dogrulama(engel, 'isEmriId');
     isEmriId = Number(g.isEmriId);
+  }
+  // 4494 D1: emirsiz partinin statülü satırı emre yalnız rezervle bağlıdır; emir verilmezse rezervden bulunur, payı aşan emir yazılmaz.
+  if (g.emirsiz === true && g.uretimEmriId != null) throw dogrulama('Emirsiz gönderimde emir verilmez.', 'uretimEmriId');
+  if (refakat === null && istekId === null && g.emirsiz !== true) {
+    const c = await teslimEmriCoz(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
+    if (c?.tur === 'emir') uretimEmriId = c.uretimEmriId;
+    else if (c?.tur === 'secim') throw dogrulama(TESLIM_EMIR_SECIMI, 'uretimEmriId', { emirSecimi: { secenekler: c.secenekler, emirsizKalan: c.emirsizKalan } });
   }
   const akis = g.akis === undefined ? null : await akisTeslimiDenetle(db, { isEmriId: Number(g.akis.isEmriId), gerekce: g.akis.gerekce ?? null }, { uretimEmriId, malzemeId, statuId, hedef, istenenHedef });
   // 3337: emre giden lotlu hammadde kartsız gitmez; kart sepette "Refakat kartına dönüştür" ile açılır ve okutulur. Emirsiz istasyon

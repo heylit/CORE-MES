@@ -695,6 +695,8 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
     if (!gonderilebilir) return;
     gonder.komut.mutate({
       malzemeId: secili.malzemeId, miktar: miktarGirdisi(miktar), partiId: secili.partiId, statuId: secili.statuId,
+      // 4494 D1: satır emirliyse (partinin emri ya da 4481 D2 rezerv payı) gönderim o emirle; sepet ekranıyla aynı kural.
+      ...(secili.uretimEmriId != null ? { uretimEmriId: secili.uretimEmriId } : {}),
       kaynak: kaynakYeri, hedef: hedefYeri, not: not.trim() === '' ? null : not, kaynakKimligi: kimlik, aliciKodu: alici?.kod ?? null,
     });
   };
@@ -714,7 +716,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki }: { kutu: TeslimKutusuCeva
               bosSecenek="Malzeme seçin"
               secenekler={satirlar.map((s, i) => ({
                 deger: String(i),
-                baslik: `${s.ad ?? s.kod ?? `#${s.malzemeId}`} · ${miktarMetni(s.miktar)} · ${statuAdi(s.statuId)}${s.partiEtiketi ? ` · ${s.partiEtiketi}` : ''}`,
+                baslik: `${s.ad ?? s.kod ?? `#${s.malzemeId}`} · ${miktarMetni(s.miktar)} · ${statuAdi(s.statuId)}${s.partiEtiketi ? ` · ${s.partiEtiketi}` : ''}${s.emirNo ? ` · ${s.emirNo}` : ''}`,
               }))}
               value={satir}
               onChange={(o) => {

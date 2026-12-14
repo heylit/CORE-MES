@@ -1173,6 +1173,11 @@ export const refakatPartisiAcGovdesi = z.object({
 // 3337: kartsız emre gönderimin hata ayrıntısı (DOGRULAMA, alan refakatPartisiId).
 export const kartsizTeslimAyrintisi = z.object({ kartsiz: z.object({ uretimEmriId: z.number().int(), partiId: z.number().int(), malzemeId: z.number().int() }) });
 export type KartsizTeslimAyrintisi = z.output<typeof kartsizTeslimAyrintisi>;
+// 4494 D1: emri verilmeyen (ya da payı aşan) teslimde seçilecek emirler; seçenekler yalnız satırda payı olan emirlerdir.
+export const teslimEmirSecimiAyrintisi = z.object({ emirSecimi: z.object({
+  secenekler: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string().nullable(), pay: ondalikMetinSemasi })), emirsizKalan: ondalikMetinSemasi,
+}) });
+export type TeslimEmirSecimiAyrintisi = z.output<typeof teslimEmirSecimiAyrintisi>;
 export type RefakatPartisiAcGovdesi = z.input<typeof refakatPartisiAcGovdesi>;
 export const refakatPartisiCevabi = z.object({ refakat: refakatPartisi });
 export type RefakatPartisiCevabi = z.output<typeof refakatPartisiCevabi>;
@@ -1451,6 +1456,8 @@ export const teslimGonderGovdesi = z.object({
   aliciKodu: z.string().trim().min(1).max(80).nullable().optional(),
   // Refakat kartıyla teslim (kart #123): lot ve emir karttan okunur; verilen parti ya da emir kartınkiyle aynı olmalıdır.
   refakatPartisiId: kimlik.nullable().optional(),
+  // 4494 D1: "Emirsiz gönder" (emir seçimi penceresinden); sunucu rezervden emir aramaz. uretimEmriId ile birlikte verilmez.
+  emirsiz: z.literal(true).optional(),
   // Emre giden malzeme kartla gider (632 a): kartsız ilk gönderim ONAY_GEREKLI döner; depocu onaylayınca aynı gövde bununla yinelenir.
   kartOnayi: z.boolean().optional(),
   // Bırakınca teslim (Soru 133): taşıyan varışta bırakır; teslim anında kapanır, yolda olmaz. Hedef taraf süre içinde itiraz eder.
@@ -1600,6 +1607,8 @@ export const yerdekiStokCevabi = z.object({
   satirlar: z.array(z.object({
     malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
     statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi,
+    // 4494 D1: satırın emri (partiden ya da 4481 D2 rezerv payından); gönderim bununla yapılır.
+    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(),
   })),
 });
 export type YerdekiStokCevabi = z.output<typeof yerdekiStokCevabi>;
@@ -1662,6 +1671,8 @@ export const istasyonSepetiCevabi = z.object({
     malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
     // miktar serbest olandır; yolda, gönderilip henüz alınmamış ve burada ayrılmış miktardır (kart #1410).
     statuId: z.number().int().nullable(), miktar: ondalikMetinSemasi, yolda: ondalikMetinSemasi, uretimEmriId: z.number().int().nullable(),
+    // 4494 D1: satırın emrinin numarası (Okut > Teslim et seçeneğinde yazılır); emirsiz satırda null.
+    emirNo: z.string().nullable().optional(),
     getiren: z.string().nullable(), gelis: zamanSemasi.nullable(),
     // Sepet süzgeci (soru 89): satıra son giren hareket üretim (giriş, aynı yerde statü dönüşümü) mi, başka yerden teslim mi; giriş yoksa null.
     koken: z.enum(['uretim', 'teslim']).nullable().optional(),
