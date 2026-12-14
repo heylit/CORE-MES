@@ -213,6 +213,8 @@ describe('Teklifler sorulmamış tedarikçi (4450)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
     fireEvent.click(within(screen.getByRole('table', { name: 'ST-ORN-A firma cevapları' })).getByRole('button', { name: 'ORN Bir teklif talep formu PDF' }));
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
+    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu göster' }));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(bas).toHaveBeenCalledTimes(1);
     expect(yaz).toHaveBeenCalledTimes(1);
