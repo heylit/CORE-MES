@@ -113,8 +113,8 @@
   .tc-st-kunye, .tc-st-olcum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tc-st-medyalar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* Tablette liste ve ayrıntı yan yana kalır; telefonda alt alta. */
-@media (max-width: 640px) {
+/* Liste sütunu 900 pikselin altında başlığı harf harf kırar; orada liste ve ayrıntı alt alta. */
+@media (max-width: 900px) {
   .tc-st-izgara { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
