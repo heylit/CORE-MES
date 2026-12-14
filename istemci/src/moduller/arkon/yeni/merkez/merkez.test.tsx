@@ -99,6 +99,22 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Bakım']);
   }, 20000);
 
+  // Arkon yetki matrisi Ayarlar'dan değişir: TMI işlemi dursa da sayfa yetkisi kapatılan sekme açılmaz (Test bakışı 4487 D1).
+  it('matriste sayfa yetkisi kapatılan sekme çizilmez, adresle de açılmaz; ilk açık sekmeye düşer', async () => {
+    expect(sekmeAcikMi('bakim', ['sayfa.arkon', 'arkon.amir'], () => true)).toBe(true);
+    expect(sekmeAcikMi('bakim', ['sayfa.arkon', 'arkon.amir'], (x) => x !== 'bakim')).toBe(false);
+    const AMIR: Deneme = { rol: 'lead', kullanici: { id: 13, ad: 'Deneme Amir', islemler: ['sayfa.arkon', 'arkon.amir', YENI_EKRAN_ISLEMI] } };
+    const lead = (VARSAYILAN_YETKILER['lead'] ?? []).filter((k) => k !== 'page.maint');
+    // _known: kayıtlı matris bu yetkiyi bilir; bilmediği yetki varsayılandan eklenirdi (yetkiMatrisi).
+    const _known = [...new Set(Object.values(VARSAYILAN_YETKILER).flat())];
+    sunucuKur(AMIR, { belgeler: { kv: [{ kimlik: 'perms', surum: 1, govde: { v: { lead, _known } } }] } });
+    arkonAc('/arkon/uretim?bolum=bakim');
+    const b = await bolum('Üretim');
+    expect(await sekmesi(b)).toBe('pano');
+    const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
+    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Kuyruk', 'Sapmalar']);
+  }, 20000);
+
   it('kalite rolü Hazırlık\'ı yalnız Kalite onayı görünümüyle açar; İşler sekmesi yok', async () => {
     const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 12, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
     sunucuKur(KALITECI);
