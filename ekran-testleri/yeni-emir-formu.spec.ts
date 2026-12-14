@@ -24,7 +24,7 @@ async function formAc(page: Page, ac: (yol: string) => Promise<void>) {
   } }));
   await ac('/uretim-emirleri?yeni=1');
   const form = page.getByRole('dialog', { name: 'Yeni üretim emri' });
-  await expect(form.getByRole('combobox', { name: /^Proje/ })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Proje', exact: true })).toBeVisible();
   return form;
 }
 
