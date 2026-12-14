@@ -2588,16 +2588,20 @@ describe('rotalar (gerçek PostgreSQL)', () => {
         const urun = await mamulAc();
         const rev = await yururlugeAlinmisRota(urun, [ayrikAdim()]);
         const op = (await sureler(rev)).adimlar[0]!.opNo;
-        // Kontrol adımı terminalden bitmez (Kalite Merkezi kapatır): çalışılmış istasyon işi kontrol adımına çevrilip doğrudan kapatılır,
-        // emir bitti olayı işlenir.
-        const { emirId, isEmriId } = await olculmusEmir(urun, rev, op, makineA, undefined, { kaynak: null, ayarsiz: true, bitirmesiz: true });
-        await vt().tx(async (db) => {
-          await db.sorgu('UPDATE uretim_emirleri_makine_kullanimi SET bitis = now(), kapatan_id = kisi_id WHERE is_emri_id = $1 AND bitis IS NULL', [isEmriId]);
-          await db.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'ek', ek_aciklama = 'Otomatik GKK', durum = 'tamam', bitis = now(), saglam_adet = 10 WHERE id = $1", [isEmriId]);
-          await emirBittiYansit(db, { uretimEmriId: emirId, saglamAdet: 10, kisiId: operatorId });
-        });
-        assert.deepEqual(await olcumler(isEmriId), []);
-        assert.deepEqual((await vt().tx((db) => olcumAtlamalari(db, [emirId]))).get(emirId)?.atlananlar, []);
+        // Kontrol adımı terminalden bitmez (Kalite Merkezi kapatır): çalışılmış iş kontrol adımına çevrilip doğrudan kapatılır, emir bitti
+        // olayı işlenir. Hazırlıksızdır: kontrol süzgeci olmasa ölçüm yazılır ve eksik işte "ayar-yok" görünürdü. Makineli olanı iki çağıranın
+        // da süzgecini ayrı tutar (kaynaksız iş D1'de eksik işe zaten girmez).
+        for (const kaynak of [null, undefined]) {
+          const { emirId, isEmriId } = await olculmusEmir(urun, rev, op, makineA, undefined, { kaynak, ayarsiz: true, bitirmesiz: true });
+          await vt().tx(async (db) => {
+            await db.sorgu('UPDATE uretim_emirleri_makine_kullanimi SET bitis = now(), kapatan_id = kisi_id WHERE is_emri_id = $1 AND bitis IS NULL', [isEmriId]);
+            await db.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'ek', ek_aciklama = 'Otomatik GKK', durum = 'tamam', bitis = now(), saglam_adet = 10 WHERE id = $1", [isEmriId]);
+            await emirBittiYansit(db, { uretimEmriId: emirId, saglamAdet: 10, kisiId: operatorId });
+          });
+          const ad = kaynak === null ? 'istasyonlu' : 'makineli';
+          assert.deepEqual(await olcumler(isEmriId), [], `${ad} kontrol adımı ölçülmez`);
+          assert.deepEqual((await vt().tx((db) => olcumAtlamalari(db, [emirId]))).get(emirId)?.atlananlar, [], `${ad} kontrol adımı eksik işte yok`);
+        }
       });
 
       // 3250-2 Test T1: iş emrinin operasyonu numara defterindeki aynı numaradan ayrışınca (rota yeniden dizildi) ölçüm iş emrinin
