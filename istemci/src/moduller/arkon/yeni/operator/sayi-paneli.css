@@ -36,7 +36,7 @@ button.tc-sp-govde { cursor: pointer; }
   animation: tc-sp-cevrim-dol var(--tc-ay1-cevrim-sure) steps(var(--tc-ay1-cevrim-adim), end) var(--tc-ay1-cevrim-baslangic) 1 forwards paused;
 }
 .tc-sp[data-calisiyor] .tc-sp-cevrim > i { animation-play-state: running; }
-.tc-sp-cevrim > i[data-gec] { animation: none; transform: none; background: var(--hazard); }
+.tc-sp-cevrim > i[data-gec] { animation: none; transform: none; background: var(--uyari); }
 @keyframes tc-sp-cevrim-dol { to { transform: scaleX(1); } }
 .tc-sp-alt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--b-1) var(--b-3); font-size: var(--yazi-s); }
 .tc-sp-yuzde { font-weight: 700; color: var(--sig-yazi); }
