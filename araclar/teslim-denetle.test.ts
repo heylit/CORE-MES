@@ -336,3 +336,43 @@ test('4252 klasorOku plan testleri: yamada ya da ana dalda olan eksik sayılmaz;
     rmSync(kok, { recursive: true, force: true });
   }
 });
+
+test('ilk tur klasorOku: resim dilimde ya da kart klasöründe; bozma eksiği ve VT-SONUC yakalanmamış hata okunur', () => {
+  const kok = realpathSync.native(mkdtempSync(join(tmpdir(), 'core-teslim-ilk-tur-')));
+  try {
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: kok, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(kok, 'a.txt'), 'a\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    const kart = join(kok, 'is', '4500');
+    const d1 = join(kart, 'D1');
+    const d2 = join(kart, 'D2');
+    for (const k of [d1, d2]) {
+      mkdirSync(k, { recursive: true });
+      writeFileSync(join(k, '0001.patch'), yama('istemci/src/moduller/stok/Isler.tsx'));
+    }
+    writeFileSync(join(kart, 'KURGU.md'), '## Testler\n| No | Dilim | Ne | Bozunca dusmeli |\n|---|---|---|---|\n| T1 | D1 | a | x |\n| T2 | D1 | b | y |\n| T3 | D2 | c | - |\n');
+    writeFileSync(join(d1, 'DEVIR.md'), '- Bozma T1: kosul kalkinca 0/1\n');
+    mkdirSync(join(d1, 'resim', '360'), { recursive: true });
+    for (const ad of ['1280x1000-a.png', '1280x800-a.png', '768-a.png']) writeFileSync(join(d1, 'resim', ad), '');
+    writeFileSync(join(d1, 'resim', '360', 'a.png'), '');
+    writeFileSync(join(d1, 'VT-SONUC.md'), 'KIRMIZI test:modul stok (istemci)\n     Test Files  2 passed (2)\n     Errors  1 error\n');
+    const g1 = klasorOku(kok, d1, 'main');
+    assert.deepEqual(g1.ek?.resimEksik, ['360-130']);
+    assert.deepEqual(g1.ek?.bozmaEksik, ['T2']);
+    assert.deepEqual(g1.vtYakalanmamis, ['Errors 1 error']);
+    mkdirSync(join(kart, 'resim', 'D2'), { recursive: true });
+    for (const o of ['1280x1000', '1280x800', '768', '360', '360-130']) writeFileSync(join(kart, 'resim', 'D2', `${o}-a.png`), '');
+    const g2 = klasorOku(kok, d2, 'main');
+    assert.deepEqual(g2.ek?.resimEksik, []);
+    assert.deepEqual(g2.ek?.bozmaEksik, []);
+    assert.deepEqual(g2.vtYakalanmamis, []);
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
+});
+
+test('ilk tur: VT-SONUC\'de yakalanmamış hata özeti kırmızı', () => {
+  assert.ok(etiketler(girdi({ vtYakalanmamis: ['Errors 1 error'] })).includes('kirmizi:vt-yakalanmamis'));
+});

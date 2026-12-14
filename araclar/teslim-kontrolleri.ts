@@ -215,6 +215,77 @@ export function planTestleriOku(kurgu: string): string[] {
   return [...new Set(bolum.join('\n').match(/[\w.-]+(?:\/[\w.-]+)+\.(?:test|spec)\.(?:tsx?|mjs)\b/g) ?? [])];
 }
 
+// İlk tur kapısı (14.12 kullanıcı yazısı): ilk turda resimsiz ya da bozmasız dönen dilimler bakışa gitmeden durur.
+// Bu andan önce yazılmış yamalar uyarı alır; yürüyen teslim geri düşmez.
+export const ILK_TUR_ANI = Date.parse('2026-12-14T18:00:00Z');
+
+// Arayüz rol kartındaki beş ölçü (ekran-testleri/onizleme/adim.ts OLCULER, resim.spec.ts); dosya adı "<ölçü>-<adım>.png".
+export const BES_OLCU = ['1280x1000', '1280x800', '768', '360', '360-130'] as const;
+
+// Yazarlar ölçüyü adın başına, sonuna ya da klasör adına yazıyor ("360x740-130-x.png", "rol-768-a.png", "1280x800/x.png");
+// yükseklikli dar ölçü (768x1000, 360x740) aynı genişlik sayılır. Rakam ya da x'e yapışık sayı ölçü değildir (kart no, 4360).
+export function resimOlcusu(yol: string): (typeof BES_OLCU)[number] | null {
+  const s = yol.toLowerCase();
+  if (/(?<![\dx])360(?:x\d+)?-130(?!\d)/.test(s)) return '360-130';
+  if (/(?<![\dx])1280x1000(?!\d)/.test(s)) return '1280x1000';
+  if (/(?<![\dx])1280x800(?!\d)/.test(s)) return '1280x800';
+  if (/(?<![\dx])768(?:x\d+)?(?![\dx])/.test(s)) return '768';
+  if (/(?<![\dx])360(?:x\d+)?(?![\dx]|-130)/.test(s)) return '360';
+  return null;
+}
+
+export const eksikOlculer = (resimler: readonly string[]): string[] => {
+  const bulunan = new Set(resimler.map(resimOlcusu));
+  return BES_OLCU.filter((o) => !bulunan.has(o));
+};
+
+// Dilim klasörünün adı: "D2", "d1", "4471-D1b".
+export const dilimAdi = (klasorAdi: string): string | null => /(?:^|-)(d\d+[a-z]?)$/i.exec(klasorAdi)?.[1]?.toLowerCase() ?? null;
+
+// KURGU "Testler" tablolarındaki T satırları: dilim sütunundan (yoksa üstteki başlıktaki D<n>) bu dilime düşenler.
+// "D2" klasörü D2a..D2d satırlarını da taşır. "Bozunca düşmeli" sütunu "-" olan satır bozma beklemez.
+export function kurguTestSatirlari(kurgu: string, dilim: string): string[] {
+  const hedef = dilim.toLowerCase();
+  const tutar = (d: string) => d === hedef || (d.startsWith(hedef) && /^[a-z]$/.test(d.slice(hedef.length)));
+  const hucreler = (s: string) => s.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((h) => h.trim());
+  const sonuc: string[] = [];
+  let baslikDilimi: string | null = null;
+  let dilimSutunu = -1;
+  let bozmaSutunu = -1;
+  for (const s of kurgu.split('\n')) {
+    if (/^#/.test(s)) { baslikDilimi = /\b(D\d+[a-z]?)\b/i.exec(s)?.[1]?.toLowerCase() ?? null; continue; }
+    if (!/^\s*\|/.test(s)) continue;
+    const h = hucreler(s);
+    if (/^no$/i.test(h[0] ?? '')) {
+      dilimSutunu = h.findIndex((x) => /^dilim$/i.test(x));
+      bozmaSutunu = h.findIndex((x) => /boz|d[uü][sş]me/i.test(x));
+      continue;
+    }
+    const no = /^(T\d+[a-z]?)$/i.exec(h[0] ?? '')?.[1];
+    if (no === undefined) continue;
+    const dilimler = dilimSutunu >= 0 ? (h[dilimSutunu] ?? '').toLowerCase().match(/d\d+[a-z]?/g) ?? [] : baslikDilimi ? [baslikDilimi] : [];
+    if (!dilimler.some(tutar)) continue;
+    if (bozmaSutunu >= 0 && /^[-—–]?$/.test(h[bozmaSutunu] ?? '')) continue;
+    sonuc.push(no.toUpperCase());
+  }
+  return [...new Set(sonuc)];
+}
+
+// DEVIR.md'de bozma kaydı: T numarasını ve "bozma" (bozuldu, bozunca) ya da "kapsam dışı: <neden>" sözünü taşıyan satır.
+// "T4-T8" aralığı açılır. Örnek: "- Bozma T4: <ne bozuldu> -> <düşen test>", "- T15 kapsam dışı: D7'de".
+export function bozmaKayitlari(devir: string): Set<string> {
+  const kayit = new Set<string>();
+  for (const s of devir.split('\n')) {
+    const d = sade(s);
+    if (!/boz(?:ma|ul|un)|kapsam disi\s*:\s*\S/.test(d)) continue;
+    for (const m of s.matchAll(/\bT(\d+)\s*[-–]\s*T?(\d+)\b/gi)) {
+      for (let i = Number(m[1]); i <= Number(m[2]) && i - Number(m[1]) < 100; i++) kayit.add(`T${String(i)}`);
+    }
+    for (const m of s.matchAll(/\bT(\d+[a-z]?)\b/gi)) kayit.add(`T${(m[1] ?? '').toUpperCase()}`);
+  }
+  return kayit;
+}
+
 export interface KontrolGirdisi {
   dosyalar: string[];
   yamaTarihi: number | null;
@@ -230,6 +301,10 @@ export interface KontrolGirdisi {
   onizlemeKaynagi?: OnizlemeKaynagi | null;
   // KURGU "Testler"de olup ne yamada ne ana dalda bulunan test dosyaları; verilmezse koşmaz.
   planTestiEksik?: string[];
+  // Ekran değişen dilimde teslim resminde bulunmayan ölçüler; verilmezse koşmaz.
+  resimEksik?: string[];
+  // KURGU "Testler"de bu dilime düşüp DEVIR.md'de bozma kaydı olmayan T satırları; verilmezse koşmaz.
+  bozmaEksik?: string[];
 }
 
 export interface KontrolBulgusu { duzey: 'kirmizi' | 'uyari'; etiket: string; mesaj: string }
@@ -273,6 +348,15 @@ export function kontrolEt(g: KontrolGirdisi): KontrolBulgusu[] {
       if (s === null) kaynakBulgusu('ekran değişiyor ama DEVIR.md\'de "Ön izleme kaynağı: gercek <main sha> prototip.diff <sha256>" satırı yok (ön izlemesi olmayan işte "Ön izleme kaynağı: yok (<neden>)")');
       else if (s.tur === 'gecersiz') kaynakBulgusu(`"Ön izleme kaynağı:" "gercek <main sha>" ya da "yok (<neden>)" olmalı: ${s.metin}`);
     }
+  }
+  const ilkTur = (etiket: string, mesaj: string) => b.push(g.yamaTarihi !== null && g.yamaTarihi < ILK_TUR_ANI
+    ? { duzey: 'uyari', etiket, mesaj: `${mesaj} (geçiş: yama ilk tur kapısından önce yazılmış, uyarı)` }
+    : { duzey: 'kirmizi', etiket, mesaj });
+  if (g.resimEksik?.length && g.dosyalar.some(arayuzDosyasiMi)) {
+    ilkTur('resim', `ekran değişiyor, teslim resminde ölçü eksik: ${g.resimEksik.join(', ')} (klasörde resim/ altında "<ölçü>-<adım>.png"; ölçüler ${BES_OLCU.join(', ')})`);
+  }
+  if (g.bozmaEksik?.length) {
+    ilkTur('bozma', `KURGU "Testler"deki satırın DEVIR.md'de bozma kaydı yok: ${g.bozmaEksik.join(', ')} (satır başına "- Bozma T<n>: <ne bozuldu> -> <düşen test>" ya da "- T<n> kapsam dışı: <neden>")`);
   }
   // Test'in planda beklediği test henüz yoksa bakışa bilgi: dilim dağılımı bilinmediği için kırmızı değil (4252).
   if (g.planTestiEksik?.length) b.push({ duzey: 'uyari', etiket: 'plan-testi', mesaj: `KURGU "Testler"deki test ne bu yamada ne ana dalda: ${g.planTestiEksik.join(', ')}` });
