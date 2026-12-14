@@ -207,14 +207,6 @@
 @media (min-width: 768px) and (max-width: 1279px) {
   .tc-kabuk-hesapta { display: none; }
 }
-/* Çubuğun tek birincil işi Kayıt gir'dir: dolgulu durur, geniş ekranda adı yazılır (516 a). Öteki düğmeler yalnız simgedir;
-   adları ipucu ve erişilebilir ad olarak kalır. */
-.tc-kabuk-ust .tc-is-paneli-dugme { border-color: var(--hazard); background: var(--hazard); color: var(--on-hazard); }
-.tc-kabuk-dugme-ad { display: none; }
-@media (min-width: 1440px) {
-  .tc-is-paneli-dugme:has(> .tc-kabuk-dugme-ad) { display: inline-flex; gap: var(--b-2); width: auto; padding-inline: var(--b-2) var(--b-3); font-weight: 600; }
-  .tc-is-paneli-dugme > .tc-kabuk-dugme-ad { display: inline; white-space: nowrap; }
-}
 /* Tablette ileri de kalkar (Geri kalır). */
 @media (min-width: 768px) and (max-width: 1023px) {
   .tc-kabuk-ileri { display: none; }
@@ -351,17 +343,8 @@
   }
   .tc-kabuk-ust > .tc-arama { margin-inline-start: 0; }
   .tc-kabuk-gezi > .tc-kabuk-tema:disabled { display: none; }
-  .tc-kabuk-ust .tc-is-paneli-dugme { display: none; }
   .tc-kabuk-alt { padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .tc-kabuk-alt-kayit .tc-kabuk-bag-metin { -webkit-line-clamp: 1; }
   .tc-kabuk-alt .tc-kabuk-bag-acik { background: transparent; color: var(--hazard-ink); box-shadow: inset 0 var(--pay-ince) 0 var(--hazard); }
-  /* Ortadaki Kayıt gir dolgulu dairedir; çubuktan yarım boy yukarı taşar ki sayfa bağlantılarından ayrılsın. */
-  .tc-kabuk-alt-kayit { color: var(--ink); }
-  .tc-kabuk-alt-kayit-daire {
-    display: grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma);
-    margin-block-start: calc(-1 * var(--b-5)); border-radius: var(--yari-tam);
-    background: var(--hazard); color: var(--on-hazard); box-shadow: var(--shadow), 0 0 0 var(--b-1) var(--panel-solid);
-  }
   /* Tümü: en üstte sayfa araması, sayfalar iki sütunlu simge kutularıdır; başparmakla seçilir. */
   .tc-kabuk-tum {
     padding: calc(var(--b-4) + env(safe-area-inset-top, 0px)) var(--b-4) calc(var(--b-4) + env(safe-area-inset-bottom, 0px));
@@ -392,11 +375,8 @@
   .tc-kabuk-akis-kapali > .tc-kabuk-akis-nokta + .tc-kabuk-ac-ok { margin-inline-start: 0; }
 }
 
-/* Sayfada etkin sabit ana eylem varsa (SabitEylem, kart 3676): Kayıt gir dairesi düz simge olur, ekranda tek birincil eylem kalır;
-   içerik, sabit düğmenin son satırı örtmemesi için alttan boşluk bırakır. Öznitelik SabitEylem'den gelir (`:has` gerekmez). */
+/* Sayfada etkin sabit ana eylem varsa (SabitEylem, kart 3676): içerik, sabit düğmenin son satırı örtmemesi için alttan boşluk
+   bırakır. Öznitelik SabitEylem'den gelir (`:has` gerekmez). */
 @media (max-width: 767px) {
-  .tc-kabuk[data-sabit-eylem] .tc-kabuk-alt-kayit-daire {
-    margin-block-start: 0; inline-size: auto; block-size: auto; background: transparent; color: inherit; box-shadow: none;
-  }
   .tc-kabuk[data-sabit-eylem] .tc-kabuk-icerik { padding-block-end: calc(var(--dokunma-ana) + var(--b-6)); }
 }

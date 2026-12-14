@@ -129,7 +129,7 @@ describe('Kabuk', () => {
     expect(screen.getByRole('dialog', { name: 'Yardım ve rehber' })).toBeTruthy();
   });
 
-  it('"Ne oldu?" paneli kisiye acik olaylari gosterir, secilen olayin ekranina goturur; olaysiz kiside dugme yoktur', () => {
+  it('Kayit gir ust cubukta ve alt cubukta dugme degildir; olaylar Ctrl K paletinde gorunur, secilen olayin ekranina goturur (4495)', () => {
     const olay = {
       anahtar: 'mal-kabul', sira: 1, baslik: 'Malzeme geldi', aciklama: 'Mal kabul', simge: 'truck' as const, yol: '/stok', islem: 'stok.giris' as const,
     };
@@ -139,16 +139,15 @@ describe('Kabuk', () => {
       </MemoryRouter>,
     );
     const yetkisiz = kur(['sayfa.stok']);
-    expect(screen.queryByRole('button', { name: 'Ne oldu? Kayıt gir' })).toBeNull();
+    const kutu = () => within(screen.getByRole('banner')).getByRole('combobox');
+    fireEvent.change(kutu(), { target: { value: 'malzeme' } });
+    expect(screen.queryByRole('option', { name: /Malzeme geldi/ })).toBeNull();
     yetkisiz.unmount();
     kur(['sayfa.stok', 'stok.giris']);
-    // Telefonda aynı düğme alt çubuğun ortasındadır; iki yerde de bir tane vardır.
-    expect(within(screen.getByRole('navigation', { name: 'Alt gezinme' })).getAllByRole('button', { name: 'Ne oldu? Kayıt gir' })).toHaveLength(1);
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ne oldu? Kayıt gir' }));
-    const panel = within(screen.getByRole('dialog', { name: 'Ne oldu?' }));
-    expect(panel.getByRole('heading', { name: 'Stok' })).toBeTruthy();
-    fireEvent.click(panel.getByRole('button', { name: /Malzeme geldi/ }));
-    expect(screen.queryByRole('dialog', { name: 'Ne oldu?' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Kayıt gir/ })).toBeNull();
+    expect(kutu().getAttribute('aria-label')).toBe('Ara ya da kayıt gir');
+    fireEvent.change(kutu(), { target: { value: 'malzeme' } });
+    fireEvent.click(screen.getByRole('option', { name: /Malzeme geldi Mal kabul Kayıt gir/ }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stok Merkezi');
   });
 

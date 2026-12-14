@@ -1884,9 +1884,6 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-dar[data-uygulama] .tc-ay1-kimlik-alt { flex-wrap: wrap; justify-content: flex-start; row-gap: var(--b-1); inline-size: 100%; max-inline-size: 100%; overflow: visible; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme button { flex: 1 1 0; }
 @media (min-width: 768px) { .tc-ay1-dar[data-uygulama] .tc-ay1-alt { inset-inline-start: var(--menu-serit); } }
-/* Kabuğun Kayıt gir dairesi terminal alt bölgesinin arkasından taşmasın (kayıt terminalin kendi düğmeleriyle). */
-/* Kalıcı ekran gizliyken (başka sayfadayken) daire görünür. */
-body:has(.tc-ay1-dar[data-uygulama]):not(:has([hidden] .tc-ay1-dar[data-uygulama])) .tc-kabuk-alt-kayit { visibility: hidden; }
 .tc-ay1-daha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
 .tc-ay1-daha button {
   display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma-ana); padding-inline: var(--b-3);

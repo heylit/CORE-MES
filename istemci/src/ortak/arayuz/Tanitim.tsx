@@ -54,8 +54,8 @@ export function tanitimAdimlari({ maddeler, kisayolVar, kurumAdi = null }: { mad
     kisayolVar ? {
       anahtar: 'ne-oldu',
       simge: 'plus',
-      baslik: '"Ne oldu?" ile işe başlayın',
-      icerik: <p>Üst çubuktaki + düğmesinde günlük olaylar var ("Malzeme geldi", "İzin istiyorum"). Olayı seçin; sistem sizi doğru ekrana götürür.</p>,
+      baslik: 'Kayıt girmek de Ctrl K ile',
+      icerik: <p>Aramaya ne olduğunu yazın ("Malzeme geldi", "İzin istiyorum"). Olayı seçin; sistem sizi doğru ekrana götürür.</p>,
     } : null,
     maddeler.length > 0 ? {
       anahtar: 'sayfalar',

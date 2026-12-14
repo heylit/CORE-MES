@@ -68,22 +68,19 @@ async function ilkEkranda(page: Page, oge: ReturnType<Page['locator']>): Promise
 test.describe('telefon ve dik tablet', () => {
   test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name === 'g1280', 'geniş ekran düzeni değişmez'); });
 
-  test('terminal şeridi kabuğun üst çubuğunda; tek çubuk, çakışma yok; Kayıt gir dairesi gizli', async ({ page, ac: git }) => {
+  test('terminal şeridi kabuğun üst çubuğunda; tek çubuk, çakışma yok', async ({ page, ac: git }) => {
     await ac(page, git);
     await expect(page.locator('.tc-kabuk-yuva .tc-ay1-mobil-ust')).toBeVisible();
     await expect(page.locator('.tc-ay1-gorunum .tc-ay1-mobil-ust, .tc-ay1-dar:not(.tc-ay1-kabukta) > .tc-ay1-mobil-ust')).toHaveCount(0);
     expect(await ustCubukCakisanlar(page)).toEqual([]);
     // Tek satır: şerit üst çubuğu büyütmez (düğme yüksekliği + kenar payı).
     expect((await page.locator('.tc-kabuk-ust').boundingBox())!.height).toBeLessThanOrEqual(72);
-    await expect(page.locator('.tc-kabuk-alt-kayit')).toBeHidden();
   });
 
-  test('başka sayfaya geçince terminal şeridi üst çubuktan kalkar, Kayıt gir dairesi (telefonda) görünür', async ({ page, ac: git }, bilgi) => {
+  test('başka sayfaya geçince terminal şeridi üst çubuktan kalkar', async ({ page, ac: git }) => {
     await ac(page, git);
-    await expect(page.locator('.tc-kabuk-alt-kayit')).toBeHidden();
     await page.evaluate(() => { history.pushState(null, '', '/'); dispatchEvent(new PopStateEvent('popstate')); });
     await expect(page.locator('.tc-kabuk-yuva .tc-ay1-mobil-ust')).toHaveCount(0, { timeout: 10_000 });
-    if (bilgi.project.name === 'g360') await expect(page.locator('.tc-kabuk-alt-kayit')).toBeVisible();
   });
 
   test('küçült -> İşler, şimdiki iş çubuğu; Daha > Analiz; çubuğa dokununca aynı iş tam ekranda', async ({ page, ac: git }) => {

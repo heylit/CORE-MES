@@ -41,7 +41,6 @@ import { DurumKutusu } from './DurumKutusu.tsx';
 import { GenelArama } from './GenelArama.tsx';
 import { GeziDugmeleri } from './GeziDugmeleri.tsx';
 import { IkinciMenu } from './IkinciMenu.tsx';
-import { IsPaneli } from './IsPaneli.tsx';
 import { Menu } from './Menu.tsx';
 import { ParolaPenceresi } from './ParolaPenceresi.tsx';
 import { MenuDuzenle } from './MenuDuzenle.tsx';
@@ -476,7 +475,7 @@ export function Kabuk({
   // Yalnız kişinin gördüğü sayfaların sayısı okunur: görmediği sayfanın ucunu yoklamaz.
   const anaMenuSayaclari = ikinciMenuler.filter((m) => m.anaMenuSayaci !== undefined && m.sayacUcu !== undefined && sayfalar.some((p) => p.yol === m.kok));
   const altSayfalar = (sikKullanilanlar.length > 0 ? sikKullanilanlar : rolMenusu ?? menudekiler)
-    .slice(0, ALT_CUBUK_SAYISI - (olayGruplari.length > 0 ? 2 : 1));
+    .slice(0, ALT_CUBUK_SAYISI - 1);
   // Telefonda "Tümü" elli sayfaya yakın listedir: ad yazılınca gruplar yerine yalnız eşleşen sayfalar kalır.
   const tumSorgu = tumAramasi.trim().toLocaleLowerCase('tr');
   // Grup adı da eşleşir: "stok" yazan kişi Stok grubunun bütün sayfalarını bulur.
@@ -600,8 +599,8 @@ export function Kabuk({
             sayfaKomutlari={kapaliAdres ? SAYFA_KOMUTSUZ : sayfaKomutlari}
             sorguDegisti={paletSorgusu.yaz}
             sonYerler={sonYerListesi}
+            olaylar={olayGruplari}
           />
-          <IsPaneli gruplar={olayGruplari} />
           {/* Sarmalayıcı yalnız sayfa şeridi üst çubuktayken anlam taşır (kabuk.css); başka sayfada görünüm değişmez. */}
           {gorunenler.filter((e) => e.yer !== 'sol').map((e) => (e.hesapMaddesi === undefined
             ? (e.seritte === true ? <span key={e.anahtar} className="tc-kabuk-seritte"><e.dugme /></span> : <e.dugme key={e.anahtar} />)
@@ -681,10 +680,7 @@ export function Kabuk({
 
         <nav className="tc-kabuk-alt" aria-label="Alt gezinme">
           <Baglanti sayfa={anaBaglanti} tam />
-          {/* Kayıt gir olan kişide orta yuva onundur; sık kullanılanların ikisi onun iki yanında durur. */}
-          {altSayfalar.slice(0, 1).map((s) => <Baglanti key={s.yol} sayfa={s} />)}
-          {olayGruplari.length > 0 && <IsPaneli gruplar={olayGruplari} altta />}
-          {altSayfalar.slice(1).map((s) => <Baglanti key={s.yol} sayfa={s} />)}
+          {altSayfalar.map((s) => <Baglanti key={s.yol} sayfa={s} />)}
           <button type="button" className="tc-kabuk-bag" onClick={() => tumuYaz(true)} aria-haspopup="dialog">
             <Simge ad="dash" />
             <span className="tc-kabuk-bag-metin">Tümü</span>
