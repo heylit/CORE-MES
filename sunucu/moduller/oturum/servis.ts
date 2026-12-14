@@ -12,7 +12,7 @@ import type { CihazProfili } from '#paylasilan/kullanici.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { AcikOturumlarCevabi, CihazDurumu, CihazProfilleriCevabi, HesapKilidi, OrtakCihaz } from '#paylasilan/sozlesme/oturum.ts';
 import {
-  gizlilikTaahhuduVer, girisDogrula, ilkPiniYaz, kartGirisDurumu, kisiNoKullaniciAdindan, kendiParolasiniDegistir as parolayiDegistir, kendiPininiDegistir as piniDegistir, kisiKullaniciAdi, kullaniciAdiniDuzelt, kullaniciYukle,
+  gizlilikTaahhuduVer, girisDogrula, ilkPiniYaz, kartGirisDurumu, kisiNoKullaniciAdindan, kendiParolasiniDegistir as parolayiDegistir, kendiPininiDegistir as piniDegistir, kisiKullaniciAdi, girisAdiniDuzelt, kullaniciAdiniDuzelt, kullaniciYukle,
   yeniPinHatasi,
 } from '../kisiler/disari.ts';
 import type { GirisSirri } from '../kisiler/disari.ts';
@@ -37,7 +37,7 @@ import {
 } from './sorgular.ts';
 import {
   BAG_CEREZ_SN, BAG_CEREZI, bagBelirteciUret, bagTalimati, cihazBagiAcikMi, kanitCoz, kayitBasligi, kayitKanitiniDogrula, meydanBasligi,
-  meydanGecerliMi, meydanUret, oturumKimligiUret, yenilemeKanitiniDogrula,
+  meydanGecerliMi, meydanUret, oturumKimligiCoz, oturumKimligiUret, yenilemeKanitiniDogrula,
 } from './cihaz-bagi.ts';
 import type { BagTalimati } from './cihaz-bagi.ts';
 import type { CihazNabziSatiri, CihazProfiliSatiri, NabizGirdisi, OrtakCihazSatiri, SaatBelirteciSatiri, Simdi } from './sorgular.ts';
@@ -56,7 +56,7 @@ export async function girisYap(
   },
   simdi: Simdi = null,
 ): Promise<GirisSonucu> {
-  const ad = kullaniciAdiniDuzelt(girdi.kullaniciAdi);
+  const ad = girisAdiniDuzelt(girdi.kullaniciAdi);
 
   await girisDenemesiniDenetle(db, ad, girdi.ip, simdi);
 
@@ -114,7 +114,7 @@ export async function ilkPiniBelirle(
   girdi: { kullaniciAdi: string; geciciPin: string; yeniPin: string; ip: string; tarayici?: string | null | undefined; gunluk?: Gunluk | undefined },
   simdi: Simdi = null,
 ): Promise<{ anahtar: string; kullanici: Kullanici }> {
-  const ad = kullaniciAdiniDuzelt(girdi.kullaniciAdi);
+  const ad = girisAdiniDuzelt(girdi.kullaniciAdi);
   await girisDenemesiniDenetle(db, ad, girdi.ip, simdi);
   const kural = yeniPinHatasi(girdi.geciciPin, girdi.yeniPin);
   if (kural !== null) throw new UygulamaHatasi('DOGRULAMA', kural, { alan: 'yeniPin' });
@@ -599,14 +599,31 @@ export type BagYenilemeSonucu =
   | { tur: 'meydan'; baslik: string }
   | { tur: 'tamam'; belirtec: string; talimat: BagTalimati };
 
+export type BagYenilemeReddi = 'oturum-cerezi-yok' | 'baslik-yok' | 'bicim' | 'bag-yok' | 'oturum-yok';
+
+// Ret nedeni günlüğe yazılır: 401 tarayıcıda bağlı oturumu sessizce bitirir, neden başka yerde görünmez. Çerez, kanıt ve
+// kimlik değeri yazılmaz.
+function bagReddi(neden: BagYenilemeReddi, gunluk: Gunluk | undefined): never {
+  gunluk?.uyar(`Cihaz bağı yenilemesi reddedildi: ${neden}.`);
+  throw oturumYok();
+}
+
 export async function cihazBaginiYenile(
-  db: Db, girdi: { anahtar: string | null; cihazBelirteci: string | null; oturumKimligi: string | null; kanit: string | null },
+  db: Db,
+  girdi: {
+    anahtar: string | null; cihazBelirteci: string | null; oturumKimligiBasligi: string | null; kanit: string | null;
+    gunluk?: Gunluk | undefined;
+  },
 ): Promise<BagYenilemeSonucu> {
-  if (!girdi.anahtar || girdi.oturumKimligi === null) throw oturumYok();
-  const bag = await cihazBagiBul(db, girdi.oturumKimligi, anahtarOzeti(girdi.anahtar));
+  if (!girdi.anahtar) bagReddi('oturum-cerezi-yok', girdi.gunluk);
+  const kimlik = oturumKimligiCoz(girdi.oturumKimligiBasligi);
+  if (kimlik.tur === 'yok') bagReddi('baslik-yok', girdi.gunluk);
+  if (kimlik.tur === 'bicim') bagReddi('bicim', girdi.gunluk);
+  const bag = await cihazBagiBul(db, kimlik.kimlik, anahtarOzeti(girdi.anahtar));
   // Oturum düşmüşse (boşta, vardiya sonu, pasif kişi) bağ da biter: 401 tarayıcıda bağlı oturumu kapatır.
-  if (bag === null || (await anahtardanKullanici(db, girdi.anahtar, girdi.cihazBelirteci, null, { bagYenileme: true })) === null) {
-    throw oturumYok();
+  if (bag === null) bagReddi('bag-yok', girdi.gunluk);
+  if ((await anahtardanKullanici(db, girdi.anahtar, girdi.cihazBelirteci, null, { bagYenileme: true })) === null) {
+    bagReddi('oturum-yok', girdi.gunluk);
   }
   const meydan = (): BagYenilemeSonucu => ({ tur: 'meydan', baslik: meydanBasligi(meydanUret('yenile', bag.oturum_kimligi), bag.oturum_kimligi) });
   if (girdi.kanit === null) return meydan();

@@ -12,9 +12,9 @@ import { hataYonetiminiKur } from '#cekirdek/uygulama.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import {
   BAG_KAYIT_YOLU, BAG_YENILE_YOLU, MEYDAN_SN, cihazBagiAcikMi, kanitCoz, kayitBasligi, kayitKanitiniDogrula, meydanBasligi, meydanGecerliMi,
-  meydanUret, sfMetniCoz, yenilemeKanitiniDogrula,
+  meydanUret, oturumKimligiCoz, oturumKimligiUret, sfMetniCoz, yenilemeKanitiniDogrula,
 } from './cihaz-bagi.ts';
-import { cihazBagiDaveti, kimlikCozucu } from './servis.ts';
+import { cihazBagiDaveti, cihazBaginiYenile, kimlikCozucu } from './servis.ts';
 import { CEREZ_ADI } from './kurallar.ts';
 import { oturumUclari } from './uclar.ts';
 
@@ -60,6 +60,19 @@ describe('cihaz bağı protokol yardımcıları (2226-6 a)', () => {
     assert.equal(sfMetniCoz('k1'), null);
     assert.equal(sfMetniCoz(null), null);
     assert.equal(BAG_YENILE_YOLU.startsWith('/api/'), true);
+  });
+
+  it('yenilemedeki oturum kimliği tırnaklı da tırnaksız da kabul edilir; yalnız ürettiğimiz biçim geçer (4480 D1)', () => {
+    const k = oturumKimligiUret();
+    assert.deepEqual(oturumKimligiCoz(`"${k}"`), { tur: 'tamam', kimlik: k });
+    assert.deepEqual(oturumKimligiCoz(k), { tur: 'tamam', kimlik: k }, 'Chromium tırnaksız yazar');
+    assert.deepEqual(oturumKimligiCoz(` ${k} `), { tur: 'tamam', kimlik: k });
+    assert.deepEqual(oturumKimligiCoz(`${k};x=1`), { tur: 'tamam', kimlik: k });
+    assert.deepEqual(oturumKimligiCoz(null), { tur: 'yok' });
+    assert.deepEqual(oturumKimligiCoz('  '), { tur: 'yok' });
+    for (const bozuk of ['k1', `${k}x`, `"${k}`, `${k.slice(1)}+`, `"a\\"b"`, `${k} ${k}`]) {
+      assert.deepEqual(oturumKimligiCoz(bozuk), { tur: 'bicim' }, bozuk);
+    }
   });
 
   for (const alg of ['ES256', 'RS256'] as const) {
@@ -191,14 +204,48 @@ describe('cihaza bağlı oturum akışı (gerçek PostgreSQL)', () => {
     // Aynı kanıt ikinci kez kullanılamaz.
     assert.equal((await yenile(oturum, kimlik, kanit)).statusCode, 403);
 
+    // Chromium kimliği tırnaksız yazar (4480 D1): aynı yenileme tırnaksız başlıkla da geçer.
+    const tirnaksiz = (kanitMetni?: string) => app.inject({
+      method: 'POST', url: BAG_YENILE_YOLU,
+      headers: { cookie: `${CEREZ_ADI}=${oturum}`, 'sec-secure-session-id': kimlik, ...(kanitMetni === undefined ? {} : { 'secure-session-response': kanitMetni }) },
+    });
+    const ikinciMeydan = sfMetniCoz(String((await tirnaksiz()).headers['secure-session-challenge'])) ?? '';
+    const tamam2 = await tirnaksiz(kanitImzala(anahtar, 'ES256', { jti: ikinciMeydan }, false));
+    assert.equal(tamam2.statusCode, 200);
+    const bag3 = cerezler(tamam2.headers).get('oturum_bagi') ?? '';
+    assert.notEqual(bag3, '');
+    assert.equal((await ben(`${CEREZ_ADI}=${oturum}; oturum_bagi=${bag3}`)).statusCode, 200);
+
     // Oturum kimliği başka oturumun çereziyle kullanılamaz.
     const diger = await giris('bag-ikinci');
     assert.equal((await yenile(diger.oturum, kimlik)).statusCode, 401);
 
     // Çıkıştan sonra yenileme 401 verir (tarayıcı bağlı oturumu kapatır).
-    const cikis = await app.inject({ method: 'POST', url: '/api/oturum/cikis', headers: { cookie: `${CEREZ_ADI}=${oturum}; oturum_bagi=${bag2}` } });
+    const cikis = await app.inject({ method: 'POST', url: '/api/oturum/cikis', headers: { cookie: `${CEREZ_ADI}=${oturum}; oturum_bagi=${bag3}` } });
     assert.equal(cikis.statusCode, 204);
     assert.equal((await yenile(oturum, kimlik)).statusCode, 401);
+  });
+
+  test('yenileme reddinin nedeni günlüğe yazılır; çerez, kanıt ve kimlik değeri yazılmaz (4480 D1)', async () => {
+    const { oturum } = await giris('bag-ikinci');
+    const kimlik = oturumKimligiUret();
+    const yazilan: string[] = [];
+    const gunluk = { uyar: (m: string) => { yazilan.push(m); }, hata: (m: string) => { yazilan.push(m); } };
+    const dene = async (anahtar: string | null, baslik: string | null): Promise<void> => {
+      if (!ortam) throw new Error('Test veritabanı açılamadı.');
+      await assert.rejects(ortam.vt.tx((db) => cihazBaginiYenile(db, {
+        anahtar, cihazBelirteci: null, oturumKimligiBasligi: baslik, kanit: 'gizli-kanit', gunluk,
+      })), (h: { kod?: string }) => h.kod === 'OTURUM_YOK');
+    };
+    await dene(null, kimlik);
+    await dene(oturum, null);
+    await dene(oturum, 'k1');
+    await dene(oturum, kimlik);
+    await dene('olmayan-oturum', kimlik);
+    assert.deepEqual(yazilan.map((m) => /: ([a-z-]+)\.$/.exec(m)?.[1]), ['oturum-cerezi-yok', 'baslik-yok', 'bicim', 'bag-yok', 'bag-yok']);
+    for (const m of yazilan) {
+      for (const gizli of [oturum, kimlik, 'gizli-kanit', 'k1']) assert.equal(m.includes(gizli), false, m);
+    }
   });
 
   test('kayıt kanıtı geçersizse bağ kurulmaz, oturum bağsız sürer', async () => {
