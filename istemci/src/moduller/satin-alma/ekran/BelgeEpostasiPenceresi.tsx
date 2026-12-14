@@ -6,7 +6,7 @@ import {
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeGonderimSatiri, PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { belgePdfAl, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
@@ -31,42 +31,22 @@ const zaman = (z: string) => new Date(z).toLocaleString('tr-TR', { dateStyle: 's
 const ccListesi = (m: string) => m.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 // Sunucudaki kuralın kaba eşi (tek adres, boşluk ve açılı ayraç yok); kesin denetim sunucuda.
 export const kimeGecerliMi = (a: string) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(a.trim());
-// 4452 ön izleme: Kime alanının üç düzeni (a düz alan, b seçim, c Değiştir düğmesi); teslimde biri kalır.
-const SECENEK = 'a' as 'a' | 'b' | 'c';
-
-/** 4452: Kime alanı. Firma kartındaki adresten farklıysa uyarır ve karttakine döndürür; gönderimi engellemez. */
+/** 4452: Kime alanı. Firma kartındaki adresle dolu gelir; farklıysa uyarır ve karttakine döndürür, gönderimi engellemez. */
 function KimeAlani({ kart, kime, yaz }: { kart: string | null; kime: string; yaz: (x: string) => void }) {
-  const [acik, acikYaz] = useState(kart === null);
   const farkli = kart !== null && kime.trim().toLowerCase() !== kart.toLowerCase();
   const hata = kime.trim() !== '' && !kimeGecerliMi(kime) ? 'Geçerli bir e-posta adresi yazın.' : undefined;
   const ipucu = kart === null ? 'Firma kartında e-posta yok; adresi yazın.' : farkli ? undefined : 'Firma kartındaki adres; değiştirebilirsiniz.';
-  const uyari = farkli && (
-    <p className="sa-belge-eposta-kime-uyari" role="note">
-      <span>{`Firma kartındaki adresten farklı. Kartta: ${kart}`}</span>
-      <Dugme simge="back" onClick={() => { yaz(kart); if (SECENEK === 'c') acikYaz(false); }}>Karttakine dön</Dugme>
-    </p>
+  return (
+    <div className="sa-belge-eposta-kime-alan">
+      <Girdi etiket="Kime" type="email" value={kime} required hata={hata} ipucu={ipucu} autoComplete="off" onChange={(e) => { yaz(e.target.value); }} />
+      {farkli && (
+        <p className="sa-belge-eposta-kime-uyari" role="note">
+          <span>{`Firma kartındaki adresten farklı. Kartta: ${kart}`}</span>
+          <Dugme simge="back" onClick={() => { yaz(kart); }}>Karttakine dön</Dugme>
+        </p>
+      )}
+    </div>
   );
-  const alan = <Girdi etiket="Kime" type="email" value={kime} required hata={hata} ipucu={ipucu} autoComplete="off" onChange={(e) => { yaz(e.target.value); }} />;
-  if (SECENEK === 'b' && kart !== null) {
-    const baska = acik || farkli;
-    return (
-      <div className="sa-belge-eposta-kime-alan">
-        <Secim etiket="Kime" value={baska ? 'baska' : 'kart'} secenekler={[{ deger: 'kart', baslik: `Firma kartındaki adres (${kart})` }, { deger: 'baska', baslik: 'Başka adres' }]}
-          onChange={(e) => { const b = e.target.value === 'baska'; acikYaz(b); if (!b) yaz(kart); }} />
-        {baska && <Girdi etiket="Başka adres" type="email" value={farkli ? kime : ''} required hata={hata} autoComplete="off" onChange={(e) => { yaz(e.target.value === '' ? kart : e.target.value); }}
-          ipucu="Bu gönderim bu adrese gider; firma kartı değişmez." />}
-      </div>
-    );
-  }
-  if (SECENEK === 'c' && kart !== null && !acik && !farkli) {
-    return (
-      <div className="sa-belge-eposta-kime-alan">
-        <dl className="sa-belge-eposta-kime"><dt>Kime</dt><dd>{kart}<small>Firma kartındaki adres.</small></dd></dl>
-        <Dugme simge="edit" onClick={() => { acikYaz(true); }}>Değiştir</Dugme>
-      </div>
-    );
-  }
-  return <div className="sa-belge-eposta-kime-alan">{alan}{uyari}</div>;
 }
 
 /** 4441 madde 8 (4425 "kapalıyken görünmez" kararı değişti): E-posta düğmesi satın almayı yazana her zaman görünür; eksik şart pencerede yazar. */
