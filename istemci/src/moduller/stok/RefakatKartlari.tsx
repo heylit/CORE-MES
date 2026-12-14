@@ -8,7 +8,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import {
-  DAGILIM, KONUM, YER_KUMELERI, adimSatirlari, anSatirlari, aralikMetni, asamalar, cycleSatirlari, gunBasligi, kartAdedi, kisaZaman, leadDagilimi, ondalik,
+  DAGILIM, KONUM, OLCULMEDI, YER_KUMELERI, adimSatirlari, ayarOlculmedi, anSatirlari, aralikMetni, asamalar, cycleSatirlari, gunBasligi, kartAdedi, kisaZaman, leadDagilimi, ondalik,
   odakAdimi, ozetKutulari, rotaAdimlari, rotaAltMetni, rotaZamani, saat, siradakiMetni, sonAnMetni, sureMetni, sureOzetiSatirlari, tarihSaat, tekliCubuklar,
   type Asama, type DagilimTuru, type Ton,
 } from './refakat-akisi.ts';
@@ -133,7 +133,7 @@ function OzetBolumu({ d }: { d: KartAkisiCevabi }) {
           </svg>
           <div className="tc-refakat-lejant">
             {DAGILIM_SIRASI.filter((t) => t !== 'fason' || dagilim.toplamlar.fason > 0).map((t) => (
-              <span key={t} className={tonSinifi(DAGILIM[t].ton)}><i className="tc-refakat-lejant-kare" />{DAGILIM[t].ad} <b className="mono">{sureMetni(dagilim.toplamlar[t])}</b></span>
+              <span key={t} className={tonSinifi(DAGILIM[t].ton)}><i className="tc-refakat-lejant-kare" />{DAGILIM[t].ad} <b className="mono">{t === 'ayar' && ayarOlculmedi(d, dagilim.toplamlar.ayar) ? OLCULMEDI : sureMetni(dagilim.toplamlar[t])}</b></span>
             ))}
           </div>
         </div>

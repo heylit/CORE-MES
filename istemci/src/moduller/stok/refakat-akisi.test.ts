@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  adimSatirlari, anSatirlari, asamalar, cycleSatirlari, islemPlaniDk, kartAdedi, kartSayimMetni, leadDagilimi, miniRota, odakAdimi, ozetKutulari, planLeadDk, saat, sonAnMetni,
+  adimSatirlari, anSatirlari, asamalar, ayarOlculmedi, cycleSatirlari, islemPlaniDk, kartAdedi, kartSayimMetni, leadDagilimi, miniRota, odakAdimi, ozetKutulari, planLeadDk, saat, sonAnMetni,
   siradakiMetni, sureMetni, sureOzetiSatirlari, tarihSaat, tekliCubuklar,
 } from './refakat-akisi.ts';
 import { ORNEK_AKIS, ORNEK_OZET, t } from './test-refakat.ts';
@@ -185,6 +185,18 @@ describe('4494 D4 ölçülmeyen hazırlık', () => {
 });
 
 // 4494 D3: kartsız başlatılan işin sayımı karta yazılmaz; kartın adım satırı 0 yerine "kartsız N" der.
+describe('4494 D4 lead dağılımı ayar toplamı', () => {
+  it('başlamış adımın ayarı ölçülmediyse 0 dk ayar "ölçülmedi"; ölçülmüşse ya da hiç başlamadıysa değil', () => {
+    const d = structuredClone(ORNEK_AKIS);
+    d.adimlar[0]!.hazirlikDk = null;
+    expect(ayarOlculmedi(d, 0)).toBe(true);
+    expect(ayarOlculmedi(d, 5)).toBe(false);
+    expect(ayarOlculmedi(ORNEK_AKIS, 0)).toBe(false);
+    d.adimlar[0]!.islemeDk = null;
+    expect(ayarOlculmedi(d, 0)).toBe(false);
+  });
+});
+
 describe('4494 D3 kartsız sayım', () => {
   const B3 = { urun: 'Mil 40 (örnek)' };
   it('metin: kartsız yoksa kartınki; kartla 0 ise "kartsız N"; ikisi de varsa "3, kartsız 2"', () => {
