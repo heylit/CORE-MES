@@ -34,12 +34,13 @@ const doldur = (p: HTMLElement, adet: string, neden: string) => {
 
 describe('4474 adedi değiştir', () => {
   it('menü nedeni: kapalı, parti ve başlamış emirde kapalı; taslakta açık', () => {
-    const o = { status: 'taslak' as const, parentId: null, ustKayit: false };
+    const o = { status: 'taslak' as const, parentId: null };
     expect(adetMenuNedeni(o, false)).toBeNull();
     expect(adetMenuNedeni({ ...o, status: 'tamam' }, false)).toBe('Kapalı emrin adedi değişmez.');
     expect(adetMenuNedeni({ ...o, status: 'iptal' }, false)).toBe('Kapalı emrin adedi değişmez.');
     expect(adetMenuNedeni({ ...o, parentId: '60' }, false)).toBe('Ana emre geri katıp yeniden bölün.');
     expect(adetMenuNedeni(o, true)).toBe('Ana emre geri katıp yeniden bölün.');
+    expect(adetMenuNedeni({ ...o, ustKayit: true }, false)).toBe('Ana emre geri katıp yeniden bölün.');
     expect(adetMenuNedeni({ ...o, status: 'uretimde' }, false)).toMatch(/^Üretim başladı/);
   });
 
@@ -90,12 +91,13 @@ describe('4474 adedi değiştir', () => {
     expect(screen.getByRole('dialog', { name: 'UE-0001 adedini değiştir' })).toBeTruthy();
   });
 
-  it('başarıda pencere kapanır', async () => {
+  it('başarıda pencere kapanır ve eski ile yeni adet bildirilir', async () => {
     const { pencere } = await ac(ONIZLEME);
     doldur(pencere, '4', 'Müşteri azalttı');
     await waitFor(() => { expect(kaydetDugmesi(pencere).disabled).toBe(false); });
     fireEvent.click(kaydetDugmesi(pencere));
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'UE-0001 adedini değiştir' })).toBeNull(); });
+    expect(await screen.findByText('Emir adedi değişti: 10 → 4.')).toBeTruthy();
   });
 
   it('üretimdeki emirde menü pasif ve nedeni görünür', async () => {
