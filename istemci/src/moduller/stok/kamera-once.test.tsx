@@ -51,7 +51,7 @@ describe('Malzeme · Teslim kamera önce (809)', () => {
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
     expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(await within(panel).findByRole('button', { name: 'Bana gelen, 1' })).toBeTruthy();
-    expect(await within(panel).findByRole('button', { name: 'Elimdekiler, 1' })).toBeTruthy();
+    expect(await within(panel).findByRole('button', { name: 'Elimdekiler · Freze 2, 1' })).toBeTruthy();
     // 3085 (B7): konum kutucukların üstünde tek satır.
     expect(panel.querySelector('.tc-stok-konum-satiri')?.textContent).toContain('Konum: Freze 2');
     expect(within(panel).getByRole('button', { name: 'Malzeme iste' })).toBeTruthy();
@@ -61,7 +61,7 @@ describe('Malzeme · Teslim kamera önce (809)', () => {
   it('sayı okunamazsa kutucuk sayısız kalır (sıfır yazılmaz)', async () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(500, { kod: 'HATA', mesaj: 'Olmadı.' }) });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
-    expect(await screen.findByRole('button', { name: 'Elimdekiler, 1' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Elimdekiler · Freze 2, 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Bana gelen' })).toBeTruthy();
   });
 

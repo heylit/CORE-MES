@@ -237,7 +237,7 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     const pencere = await pencereAc();
     await okut(pencere, 'KSI-7');
     expect(await within(pencere).findByText('Alıcı: Deneme Alıcı. Teslim edince hemen kapanır; alıcı vardiya sonuna kadar itiraz edebilir.')).toBeTruthy();
-    expect(screen.getByRole('dialog', { name: 'Elimdekiler' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Elimdekiler/ })).toBeTruthy();
     expect((within(pencere).getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kameraya dön' }));
     await okut(pencere, 'KSI-8');
