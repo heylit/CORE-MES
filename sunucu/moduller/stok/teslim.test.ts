@@ -2001,6 +2001,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await sarf(e1, lot);
     await gonder(e1, null, '1');
     assert.deepEqual(await kartlar(e1), [lot], 'kart emrin tek lotuyla açıldı');
+    const ilkTeslim = await o().vt.tek<{ parti: number | null }>('SELECT parti_id AS parti FROM stok_teslim WHERE uretim_emri_id = $1 ORDER BY id LIMIT 1', [e1]);
+    assert.equal(ilkTeslim?.parti, null, 'lotsuz teslim kartın lotunu almaz (V5)');
     await gonder(e1, lot, '4');
     assert.deepEqual(await kartlar(e1), [lot], 'emrin tek kartı');
     const iz = await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_kaydi WHERE yol = '/stok/refakat-partileri/tek-lot' AND govde->>'uretimEmriId' = $1::text", [e1]);
@@ -2013,6 +2015,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await sarf(e2, lot);
     await gonder(e2, lot, '2');
     assert.deepEqual(await kartlar(e2), [lot], 'lot bekleyen kart lota bağlandı');
+    const hareketler = await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE uretim_emri_id = $1', [e2]);
+    assert.equal(hareketler?.n, 1, 'düşümsüz bağlama stok hareketi yazmaz (yalnız testin sarfı)');
 
     // Eski lot bekleyen kart açıkken yeni lotsuz teslim: ikinci kart açılmaz (Test plan 2); lot tekse bağlanır.
     const e3 = await emirAc();

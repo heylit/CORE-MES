@@ -105,4 +105,18 @@ describe('4404 D6 teslim zinciri', () => {
     ciz(cevap());
     expect(await screen.findByText('İlk 5 teslim gösteriliyor.')).toBeTruthy();
   });
+
+  // 4494 D2: kart emrin tek lotuyla açıldı; lotu ayrılmadan giden teslim kartın lotunu almaz, satırı "lotsuz" yazar. Lotsuz kartta yazılmaz.
+  it('4494 D2: lotlu kartta lotsuz teslim satırı lotsuz yazar; lot bekleyen kartta yazmaz', async () => {
+    const zincir: TeslimZinciriCevabi = { teslimler: [teslim({}), teslim({ id: 506, no: 'TS-000506', miktar: '1', alinan: '1', partiId: null })], ortakIdler: [], sinirda: false };
+    sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu': () => json(200, kutu(4)), 'GET /stok/refakat-partileri/12/akis': () => json(200, zincir) });
+    ciz(cevap());
+    const l = await satirlar();
+    expect(l[0]).not.toMatch(/lotsuz/);
+    expect(l[1]).toMatch(/ · lotsuz/);
+    cleanup();
+    sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu': () => json(200, kutu(4)), 'GET /stok/refakat-partileri/12/akis': () => json(200, zincir) });
+    ciz(cevap({ refakat: { ...KART, partiId: null, lotNo: null }, parti: null }));
+    expect((await satirlar()).some((x) => /lotsuz/.test(x))).toBe(false);
+  });
 });

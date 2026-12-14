@@ -376,7 +376,7 @@ export function KartAkisi({ k, sec }: { k: RefakatKartlariSatiri; sec: (id: numb
       )}
       <section className="tc-refakat-bolum" aria-label="Malzeme akışı">
         <strong className="tc-refakat-bolum-baslik">Malzeme akışı</strong>
-        <TeslimZinciri id={id} />
+        <TeslimZinciri id={id} lotlu={k.refakat.partiId !== null} />
       </section>
       <div className="tc-refakat-bolum tc-refakat-ac-kapa">
         {k.emir === 'tamam' && <Dugme simge="gantt" aria-expanded={analiz} onClick={() => setAnaliz(!analiz)}>Süre analizi</Dugme>}
