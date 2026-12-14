@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
+import { aramaliSec, json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
 import { onizlemeOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import { rotaDurumu } from '../rotalar/test-veri.ts';
 
@@ -26,8 +26,13 @@ const PROJE = {
     partiler: [{ id: 8, emirTuru: 'fai', adet: '10.000' }, { id: 9, emirTuru: 'seri', adet: '90.000' }],
   }] }],
 };
-const sunucu = (secenek: unknown = { projeZorunlu: false, rotasizAcik: false, projeler: [] }) => sunucuKur(kisi, {
-  durum: rotaDurumu(),
+// 4483: ürün değişince rota seçimi bırakılır; ikinci ürün rotasız mamuldür (rotasız açma yetkisiyle listede).
+const ikiUrunlu = () => {
+  const d = rotaDurumu();
+  return { ...d, items: [...(d.items ?? []), { ...d.items![0]!, id: '13', kayitNo: 13, code: 'MM-0013', name: 'Örnek ikinci mil' }] };
+};
+const sunucu = (secenek: unknown = { projeZorunlu: false, rotasizAcik: false, projeler: [] }, k: Kullanici = kisi, durum = rotaDurumu()) => sunucuKur(k, {
+  durum,
   yazmalar: {
     'GET /rota/urunler/11': () => json(200, ROTALAR),
     'GET /rota/revizyonlar/71/patlatma-onizleme': () => json(200, onizlemeOrnegi({ dugumler: onizlemeOrnegi().dugumler.slice(0, 1) })),
@@ -56,6 +61,18 @@ describe('3296-1 emir açılışında rota ve tür', () => {
     expect(kopya(istekler)?.yol).toBe(FAI);
     expect(kopya(istekler)?.govde).toMatchObject({ emirTuru: 'fai' });
     expect(kopya(istekler)?.govde).not.toHaveProperty('rotaElle');
+  });
+
+  it('4483: ürün değişince elle seçilen rota bırakılır; ürüne dönülünce türün rotası gelir', async () => {
+    sunucu(undefined, { ...kisi, islemler: [...kisi.islemler, 'uretim-emirleri.rotasiz-ac'] as Kullanici['islemler'] }, ikiUrunlu());
+    yeniEmirAc();
+    const form = await formAc();
+    fireEvent.change(within(form).getByRole('combobox', { name: 'Rota' }), { target: { value: '2' } });
+    expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('2');
+    await aramaliSec(form, 'Ürün', 'MM-0013');
+    await waitFor(() => expect(within(form).queryByRole('combobox', { name: 'Rota' })).toBeNull());
+    await aramaliSec(form, 'Ürün', 'MM-0001');
+    await waitFor(() => expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('1'));
   });
 
   it('elle seçilen rota türden bağımsız gider', async () => {
