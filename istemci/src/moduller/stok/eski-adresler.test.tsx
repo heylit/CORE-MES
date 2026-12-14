@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 import { MUDUR, sunucuKur } from './test-ortak.tsx';
+import { IKINCI_MENU_TANIMLARI, etkinMadde, menuMaddeleri } from '../../ortak/rota/ikinci-menu.ts';
 
 // 4470 D1: menüden kalkan sayfanın adresi yeni yerine gider, sorgu korunur (hedefin kendi sorgusu önce gelir). İş satırları
 // tabloya geçene dek (D2, D3) liste sayfaları kendi adresinde kalır. Bir yönlendirme silinir ya da sorgu düşerse kırılır.
@@ -45,6 +46,8 @@ describe('Stok eski adresleri (4470)', () => {
     ['/stok/malzemeler/kimyasallar?metin=yag', '/stok/malzemeler?tur=kimyasal&metin=yag'],
     ['/stok/kesici-takimlar', '/stok/malzemeler?tur=takim'],
     ['/stok/malzemeler/aparatlar', '/stok/malzemeler?tur=aparat'],
+    ['/stok/konumlar/41?bolum=sayim', '/stok/depo/konumlar/41?bolum=sayim'],
+    ['/stok/raflar/7', '/stok/depo/raflar/7'],
   ])('%s -> %s', async (eski, yeni) => {
     sunucuKur(MUDUR, {});
     ac(eski);
@@ -59,4 +62,9 @@ describe('Stok eski adresleri (4470)', () => {
       await new Promise((r) => setTimeout(r, 20));
       expect(screen.getByTestId('konum').textContent).toBe(adres);
     });
+
+  it('konum ve raf içi ikinci menüde Depo ve konumlar maddesini etkin gösterir (4470 D7)', () => {
+    const stok = IKINCI_MENU_TANIMLARI.find((t) => t.kok === '/stok')!;
+    for (const adres of ['/stok/depo/konumlar/41', '/stok/depo/raflar/7']) expect(etkinMadde(menuMaddeleri(stok), adres)?.anahtar).toBe('depo');
+  });
 });
