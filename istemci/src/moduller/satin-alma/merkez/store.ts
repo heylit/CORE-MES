@@ -30,7 +30,7 @@ export interface State {
   ver: number;
 }
 // Henüz satın alma tedarikçisi olmayan aktif tedarikçi firma kartları; teklif seçicilerinde ayrı grupta çıkar.
-export const FIRMA_KARTLARI: { id: string; ad: string }[] = [];
+export const FIRMA_KARTLARI: { id: string; ad: string; kartKategorileri?: string[] }[] = [];
 export const S: State = { requests: {}, suppliers: {}, materials: {}, settings: null, users: {}, me: null, ready: false, online: true, ver: 0 };
 
 // Merkezin bağlı olduğu madde yolu; Teklifler yolunda talep ayrıntısı yerine teklif toplama sayfası çizilir.

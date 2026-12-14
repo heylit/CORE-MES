@@ -27,7 +27,7 @@ import { etkinVekaletler, etkinVekiller, kisiAdlari, kisilerinIslemleri, kisiVar
 import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
-import { firmaAra, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
+import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
@@ -311,12 +311,14 @@ async function tedarikcileriKur(db: Db, firmaId: number | null = null): Promise<
   const degerlendirmeler = await s.degerlendirmeleriOku(db, firmaId);
   const kisiler = await kisiAdlari(db, degerlendirmeler.map((d) => d.kisiId).filter((x): x is number => x !== null));
   const kalite = await kaliteDurumlari(db, satirlar.map((t) => t.firmaId));
+  const kart = await firmaKategoriAnahtarlari(db, satirlar.map((t) => t.firmaId));
   return satirlar.map((t) => {
     const f = firmalar.get(t.firmaId);
     return {
       firmaId: t.firmaId, ad: f?.ad ?? '', vergiNo: f?.vergiNo ?? null, yetkili: null, telefon: f?.telefon ?? null,
       eposta: f?.ePosta ?? null, sehir: f?.il ?? null, cariKodu: f?.logoCariKodu || f?.kod || null, firmaAktif: f?.aktif ?? false, firmaSurum: f?.surum ?? null, durum: t.durum, kaliteDurumu: kalite.get(t.firmaId) ?? null, puan: t.puan, notlar: t.notlar,
       kategoriler: kategoriler.filter((k) => k.firmaId === t.firmaId).map((k) => k.kategori),
+      kartKategorileri: kart.get(t.firmaId) ?? [],
       degerlendirmeler: degerlendirmeler.filter((d) => d.firmaId === t.firmaId).map(({ firmaId: _f, ...d }) => ({ ...d, kisiAdi: ad(kisiler, d.kisiId) })),
       surum: t.surum, olusturma: t.olusturma,
     };
@@ -366,12 +368,16 @@ function ayarGorunumu(k: Kullanici, a: Ayarlar): AyarlarCikisi {
 // Teklif seçicisi kayıtlı tedarikçilerin yanında firma kartlarını da sunar; sunucu da kayıtsız aktif tedarikçi firmayı kabul eder.
 // Sınır, açılış cevabını tüm firma listesi kadar şişirmemek içindir; ada göre ilk 200 gelir.
 const FIRMA_KARTI_SINIRI = 200;
+// 4466: sınırı aşan listede kartında kategori beyan eden firma önce alınır (Teklif iste önerisi onları öne koyar); gösterim yine ada göre.
 async function firmaKartlari(db: Db, kayitli: ReadonlySet<number>): Promise<AcilisCevabi['firmaKartlari']> {
-  return (await tumFirmalar(db))
-    .filter((f) => f.aktif && tedarikciOlabilirMi(f.tur) && !kayitli.has(f.id))
-    .map((f) => ({ id: f.id, ad: f.ad }))
-    .sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || a.id - b.id)
-    .slice(0, FIRMA_KARTI_SINIRI);
+  const firmalar = (await tumFirmalar(db)).filter((f) => f.aktif && tedarikciOlabilirMi(f.tur) && !kayitli.has(f.id));
+  const kart = await firmaKategoriAnahtarlari(db, firmalar.map((f) => f.id));
+  const adSirasi = (a: { ad: string; id: number }, b: { ad: string; id: number }) => a.ad.localeCompare(b.ad, 'tr') || a.id - b.id;
+  return firmalar
+    .map((f) => ({ id: f.id, ad: f.ad, kartKategorileri: kart.get(f.id) ?? [] }))
+    .sort((a, b) => Number(b.kartKategorileri.length > 0) - Number(a.kartKategorileri.length > 0) || adSirasi(a, b))
+    .slice(0, FIRMA_KARTI_SINIRI)
+    .sort(adSirasi);
 }
 
 // SA3 a, 937 b: güncel kur ve faiz finanstan, bugünün ya da öncesinin son kaydı; finansta yoksa boş (sıfır uydurulmaz).

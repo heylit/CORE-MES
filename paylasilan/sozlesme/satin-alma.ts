@@ -715,6 +715,9 @@ export const tedarikciSemasi = z.object({
   puan: z.number().int().min(1).max(5).nullable(),
   notlar: z.string(),
   kategoriler: z.array(z.string()),
+  // 4466: firma kartında beyan edilen kategoriler, "tür|kod" (Malzemeler kategori ağacının anahtarı); not taşınmaz. Teklif iste önerisinin
+  // nedenidir, engel değildir. Eski sunucu göndermez.
+  kartKategorileri: z.array(z.string()).optional(),
   degerlendirmeler: z.array(z.object({
     id: uuid, tarih, puan: z.number().int().min(1).max(5), metin: z.string(), degerlendiren: z.string(),
     kisiId: z.number().int().nullable(), kisiAdi: z.string().nullable(),
@@ -871,7 +874,7 @@ export const acilisCevabi = z.object({
   talepler: z.array(talepSemasi),
   tedarikciler: z.array(tedarikciSemasi),
   // Teklif seçicisi için: aktif, tedarikçi olabilen ama henüz satın alma tedarikçisi olmayan firma kartları.
-  firmaKartlari: z.array(z.object({ id: firmaKimligi, ad: z.string() })),
+  firmaKartlari: z.array(z.object({ id: firmaKimligi, ad: z.string(), kartKategorileri: z.array(z.string()).optional() })),
   katalog: z.array(katalogSemasi),
   ayarlar: ayarlarSemasi,
   // teklif iste penceresi basar; eski ekran fikstürleri için isteğe bağlı.
