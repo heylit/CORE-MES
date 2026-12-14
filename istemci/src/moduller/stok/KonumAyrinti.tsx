@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
-import type { BakiyeSatiri, ElleKonumTuru, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { beklemeMetni, ELLE_KONUM, ELLE_KONUM_TURLERI, KONUM_ETIKETI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
+import { HareketTablosu } from './Hareketler.tsx';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import './stok.css';
@@ -40,6 +41,37 @@ function PasifePencere({ konum, kapat }: { konum: Konum; kapat: () => void }) {
   );
 }
 
+// 4470 D6: konum içi bölümler. Malzemeler bugünkü göz stoğudur (kör sayım burada); Hareketler ve Sayım uçtan konuma süzülmüş gelir.
+const KONUM_BOLUMLERI = ['malzemeler', 'hareketler', 'sayim'] as const;
+type KonumBolumu = (typeof KONUM_BOLUMLERI)[number];
+
+function KonumHareketleri({ id }: { id: number }) {
+  const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-hareket', id], queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler?konumId=${id}&sayfaBoyu=50`) });
+  return (
+    <Kart baslik="Bu konumun hareketleri" sag={<Link to={`/stok/hareketler?konumId=${id}`}>CSV ve süzgeç</Link>}>
+      {h.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} /> : h.isPending ? <DurumKutusu durum="yukleniyor" /> : <HareketTablosu satirlar={h.data.satirlar} saatle />}
+    </Kart>
+  );
+}
+
+// Sayım fazlası ve eksiği iki ayrı hareket türüdür; konumun son 50'şeri birlikte, yeniden eskiye.
+function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: string | null; saymayaBasla: (() => void) | null }) {
+  const al = (tur: string) => api.get<HareketlerCevabi>(`/stok/hareketler?konumId=${id}&tur=${tur}&sayfaBoyu=50`);
+  const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-sayim', id], queryFn: async () => {
+    const [f, e] = await Promise.all([al('sayim_fazla'), al('sayim_eksik')]);
+    return [...f.satirlar, ...e.satirlar].sort((a, b) => b.zaman.localeCompare(a.zaman) || b.id - a.id);
+  } });
+  return (
+    <Kart baslik={`Sayımlar · son sayım ${zamanMetni(sonSayim)}`} sag={saymayaBasla && <Dugme tur="birincil" simge="list" onClick={saymayaBasla}>Kör sayım</Dugme>}>
+      <p className="tc-stok-not">Kör sayımda sistem miktarı gizlenir; deponun eşiğini aşan fark Sayım onaylarında ikinci yetkiliyi bekler.</p>
+      {h.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} />
+        : h.isPending ? <DurumKutusu durum="yukleniyor" />
+        : h.data.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu konumda sayım farkı kaydı yok." />
+        : <HareketTablosu satirlar={h.data} saatle />}
+    </Kart>
+  );
+}
+
 // Kör sayım (1279 a): sayım kipinde sistem miktarı gizlenir ve sunucuya gitmez; sunucu kendisi okur. Deponun eşiğini aşan fark stoğa
 // yazılmaz, Sayım onaylarında ikinci yetkiliyi bekler.
 export function KonumAyrinti() {
@@ -53,6 +85,10 @@ export function KonumAyrinti() {
   const tanimlar = useIslem('stok.konum-yaz');
   const [turAc, setTurAc] = useState(false);
   const [pasifAc, setPasifAc] = useState(false);
+  const [adres, setAdres] = useSearchParams();
+  const istenen = (KONUM_BOLUMLERI as readonly string[]).includes(adres.get('bolum') ?? '') ? adres.get('bolum') as KonumBolumu : 'malzemeler';
+  const bolum: KonumBolumu = istenen === 'sayim' && !sayabilir ? 'malzemeler' : istenen;
+  const bolumSec = (b: KonumBolumu) => { const y = new URLSearchParams(adres); if (b === 'malzemeler') y.delete('bolum'); else y.set('bolum', b); setAdres(y, { replace: true }); };
   const k = useQuery({ queryKey: anahtarlar.ayrinti('konum', id), queryFn: () => api.get<KonumAyrintiCevabi>(`/stok/konumlar/${id}`) });
   const { komut } = useStokKomutu(async (g: SayimGovdesi) => {
     const c = await korumaliPost<SayimCevabi>('/stok/sayim', g);
@@ -82,12 +118,20 @@ export function KonumAyrinti() {
     <section className="tc-stok">
       <SayfaBasi baslik={konum.kod} alt={`${KONUM_ETIKETI[konum.tur]}${konum.ad ? ` · ${konum.ad}` : ''} · ${konum.depoKod} · son sayım ${zamanMetni(konum.sonSayim)} · ${haritaYeri ? `haritada ${haritaYeri}` : 'haritada yok'}${zemin ? ` · zemin ${zemin}` : ''}`}
         sag={<>{!konum.aktif && <Rozet ton="pasif">Pasif</Rozet>}{tanimlar && elleTurMu(konum) && <Dugme simge="tool" onClick={() => setTurAc(true)}>Türü değiştir</Dugme>}{tanimlar && konum.aktif && elleTurMu(konum) && <Dugme simge="x" onClick={() => setPasifAc(true)}>Pasife al</Dugme>}<EtiketMerkeziDugmesi tur="konum" simge="scan" idler={[konum.id]}>Etiket</EtiketMerkeziDugmesi><GecmisDugmesi kayitlar={[{ tablo: 'stok_konum', anahtar: { id: konum.id } }]} />{konum.rafId !== null && <Link to={`/stok/raflar/${konum.rafId}`}><Dugme simge="grid">Raf matrisi</Dugme></Link>}{haritaYeri !== null && <Link to="/atolye"><Dugme simge="layers">Haritada gör</Dugme></Link>}</>} />
-      <Kart baslik="Gözdeki stok" sag={sayabilir && bakiyeler.length > 0 && (sayiyor
+      <div className="tc-stok-bolum-sar">
+      <Sekmeler etiket={`${konum.kod} bölümleri`} secili={bolum} sec={bolumSec} sekmeler={[
+        { anahtar: 'malzemeler' as const, baslik: 'Malzemeler', sayi: new Set(bakiyeler.map((b) => b.malzemeId)).size },
+        { anahtar: 'hareketler' as const, baslik: 'Hareketler' },
+        ...(sayabilir ? [{ anahtar: 'sayim' as const, baslik: 'Sayım' }] : []),
+      ] satisfies Sekme<KonumBolumu>[]} />
+      {bolum === 'hareketler' && <KonumHareketleri id={id} />}
+      {bolum === 'sayim' && <KonumSayimlari id={id} sonSayim={konum.sonSayim} saymayaBasla={bakiyeler.length > 0 ? () => { bolumSec('malzemeler'); setSayiyor(true); } : null} />}
+      {bolum === 'malzemeler' && <Kart baslik="Gözdeki stok" sag={sayabilir && bakiyeler.length > 0 && (sayiyor
         ? <><Dugme simge="x" onClick={() => { setSayilan({}); setSayiyor(false); }}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} onClick={gonder}>Sayımı kaydet</Dugme></>
         : <Dugme simge="list" onClick={() => setSayiyor(true)}>Kör sayım</Dugme>)}>
         <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu konum boş." />
-      </Kart>
-      <Link to={`/stok/hareketler?konumId=${id}`}>Bu konumun hareketleri</Link>
+      </Kart>}
+      </div>
       {turAc && elleTurMu(konum) && <TurPenceresi konum={konum} kapat={() => setTurAc(false)} />}
       {pasifAc && <PasifePencere konum={konum} kapat={() => setPasifAc(false)} />}
       {yerlestir && <RafaYerlestirPenceresi b={yerlestir} kapat={() => setYerlestir(null)} />}

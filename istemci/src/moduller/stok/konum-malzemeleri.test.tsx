@@ -47,7 +47,7 @@ describe('Konumdaki malzemeler (2224)', () => {
     const cevap: KonumMalzemeleriCevabi = { satirlar: [SATIR, { ...SATIR, id: 2, malzemeId: 902, malzemeAd: 'Deneme mil', konumaGelis: null }], toplam: 2, sayfa: 1, sayfaBoyu: 50 };
     const istekler = sunucuKur(OKUYUCU, { 'GET /stok/konum-malzemeleri': () => json(200, cevap) });
     ac('/stok/konumlar');
-    fireEvent.click(await screen.findByRole('tab', { name: /Konumdaki malzemeler/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Konumdaki malzemeler/ }));
     const tablo = await screen.findByRole('table', { name: 'Konumdaki malzemeler' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
     expect(within(tablo).getByRole('columnheader', { name: /^Konum/ }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
