@@ -632,7 +632,10 @@ describe('3344 Katalog: Logo rozeti', () => {
     const tablo = within(await screen.findByRole('table', { name: 'Malzeme kataloğu' }));
     expect(await tablo.findByText('Logo\'da')).toBeTruthy();
     expect(tablo.getByText('Durdu')).toBeTruthy();
-    expect(tablo.getByText('Birim Logo\'da yok')).toBeTruthy();
+    // 4468: neden hücrede yazılmaz, rozete basınca açılır.
+    expect(tablo.queryByText('Birim Logo\'da yok')).toBeNull();
+    fireEvent.click(tablo.getByRole('button', { name: /Durdu\. .*ayrıntı/ }));
+    expect((await screen.findByRole('dialog', { name: 'Logo durumu' })).textContent).toContain('Birim Logo\'da yok');
     const sorular = istekler.filter((i) => i.yol.startsWith('/logo/belge-durumlari'));
     expect(sorular.map((i) => i.yol)).toEqual(['/logo/belge-durumlari?tur=malzeme&id=1,2']);
   });

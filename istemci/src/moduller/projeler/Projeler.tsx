@@ -80,7 +80,6 @@ export function Projeler() {
         <span className="tc-logo-rozet-hucre">
           <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet>
           <LogoRozeti bilgi={d} hata={logo.hata} baslik />
-          {!logo.hata && d?.neden && <small className="tc-logo-rozet-neden" title={d.neden}>{d.neden}</small>}
         </span>
       );
     },

@@ -12,7 +12,14 @@ describe('Sipariş Logo rozeti (#205)', () => {
     expect(logoRozeti(null)).toBe('');
     expect(oku(logoRozeti(logo({})))).toEqual(['flag warn', 'Logo: gönderim bekliyor', null]);
     expect(oku(logoRozeti(logo({ durum: 'gonderildi', kayitNo: '4711' })))).toEqual(['flag good', 'Logo: gönderildi (4711)', null]);
-    expect(oku(logoRozeti(logo({ durum: 'hata', hata: '<b>Köprü</b> kapalı' })))).toEqual(['flag bad', 'Logo hatası: <b>Köprü</b> kapalı', null]);
+    expect(oku(logoRozeti(logo({ durum: 'hata', hata: '<b>Köprü</b> kapalı' })))).toEqual(['flag bad', 'Logo: <b>Köprü</b> kapalı', null]);
+    // 4468: uzun hata rozette yazılmaz; ilk cümle kısaysa rozette, değilse "gönderilemedi"; tam metin basınca açılan kutuda.
+    // Tek cümlelik kısa hatada ayrıntı rozetin tekrarı olurdu: düz rozet (Arayüz 4468 bakışı).
+    const uzun = "Logo lisansı dolu. Logo'da boş kullanıcı lisansı yok; okuma sürüyor, yazmalar bekliyor.";
+    expect(oku(logoRozeti(logo({ durum: 'hata', hata: uzun })))).toEqual(['flag bad', 'Logo: lisansı dolu', uzun]);
+    expect(oku(logoRozeti(logo({ durum: 'hata', hata: 'Yardımcı cevap vermedi ve bağlantı zaman aşımına uğradı' })))?.[1]).toBe('Logo: gönderilemedi');
+    const d = document.createElement('div'); d.innerHTML = logoRozeti(logo({ durum: 'hata', hata: uzun }));
+    expect(d.querySelector('details.flag-ayrinti > .flag-ayrinti-metin')?.textContent).toBe(uzun);
     expect(oku(logoRozeti(logo({ durum: 'gonderildi', kayitNo: '4711', guncellemeDurumu: 'bekliyor' })))).toEqual(['flag warn', 'Logo: düzenleme bekliyor (4711)', null]);
     expect(oku(logoRozeti(logo({ durum: 'gonderildi', kayitNo: '4711', guncellemeDurumu: 'hata', guncellemeHata: 'Satır kilitli' })))).toEqual(['flag bad', 'Logo: düzenleme hatası', 'Satır kilitli']);
     expect(oku(logoRozeti(logo({ durum: 'gonderildi', kayitNo: '4711', guncellemeDurumu: 'gonderildi' })))).toEqual(['flag good', 'Logo: gönderildi (4711)', null]);

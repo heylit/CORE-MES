@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import type { LogoRozetCevabi, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { api } from '../veri/api.ts';
-import { Rozet, type RozetTonu } from './Rozet.tsx';
-import { Simge } from './Simge.tsx';
+import type { RozetTonu } from './Rozet.tsx';
+import { AyrintiliRozet } from './AyrintiliRozet.tsx';
 import './logo-rozeti.css';
 
 // 3344: belgenin Logo'ya gidiş rozeti; liste, ayrıntı ve Bağlantı izleme aynı ad ve ton tablosunu kullanır.
@@ -36,23 +36,21 @@ export function LogoRozeti({ bilgi, hata = false, baslik = false }: { bilgi: Log
   if (bilgi === null) return baslik ? null : <span className="tc-logo-rozet-yok" title={GONDERILMEZ} aria-label={GONDERILMEZ}>—</span>;
   const ad = LOGO_DURUM_ADI[bilgi.durum];
   const ipucu = bilgi.durum === 'logoda' ? (bilgi.kayitNo !== null ? `Logo kayıt ${bilgi.kayitNo}` : undefined) : (bilgi.neden ?? undefined);
+  const simge = bilgi.durum === 'logoda' ? 'check' : bilgi.durum === 'durdu' ? 'alert' : undefined;
+  // 4468: neden ekranda yazılmaz (satırı uzatır); rozete basınca açılır, dokunmatikte de okunur.
   return (
-    <span className="tc-logo-rozet" {...(ipucu ? { title: ipucu } : {})}>
-      <Rozet ton={LOGO_DURUM_TONU[bilgi.durum]}>
-        {bilgi.durum === 'logoda' && <Simge ad="check" boyut="k" />}
-        {bilgi.durum === 'durdu' && <Simge ad="alert" boyut="k" />}
-        {baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
-      </Rozet>
+    <span className="tc-logo-rozet">
+      <AyrintiliRozet ton={LOGO_DURUM_TONU[bilgi.durum]} metin={baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
+        baslik="Logo durumu" {...(simge ? { simge } : {})} {...(ipucu ? { ayrinti: ipucu } : {})} />
     </span>
   );
 }
 
-// Listede rozetin altında kısa neden (dokunmatikte ipucu okunmaz); "Logo'da" ve "Sırada"da yazılmaz.
+// Liste hücresi: yalnız rozet; neden rozete basınca açılır (4468, eskiden altında iki satır yazılırdı).
 export function LogoRozetHucresi({ bilgi, hata }: { bilgi: LogoRozetBilgisi | null; hata: boolean }) {
   return (
     <span className="tc-logo-rozet-hucre">
       <LogoRozeti bilgi={bilgi} hata={hata} />
-      {!hata && bilgi?.neden && <small className="tc-logo-rozet-neden" title={bilgi.neden}>{bilgi.neden}</small>}
     </span>
   );
 }

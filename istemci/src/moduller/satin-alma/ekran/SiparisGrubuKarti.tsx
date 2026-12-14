@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Dugme, LOGO_DURUM_ADI, LOGO_DURUM_TONU, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
+import { AyrintiliRozet, Dugme, LOGO_DURUM_ADI, LOGO_DURUM_TONU, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
 import { GRUP_LOGO_DURDU_NOTU, GRUP_LOGO_NOTU, grupAyirmaNedeni, logodaMi } from '../merkez/siparis-grubu.ts';
 import { grupSiparisBelgesi, grupSiparisMetni, printDoc } from '../merkez/docs.ts';
 import { backend } from '../merkez/store.ts';
@@ -48,7 +48,10 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
         <Simge ad="layers" />
         <b>{g.no}</b>
         <Rozet ton={g.durum === 'acik' ? 'bilgi' : 'pasif'}>{g.durum === 'acik' ? 'Grup' : 'Ayrıldı'}</Rozet>
-        {logo && <Rozet ton={LOGO_DURUM_TONU[logo]} {...(g.logoKayitNo ? { title: `Logo kayıt ${g.logoKayitNo}` } : {})}>{LOGO_DURUM_ADI[logo]}</Rozet>}
+        {/* 4468: Logo hatası kartı uzatmaz; neden ve ne yapılacağı rozete basınca. */}
+        {logo && <AyrintiliRozet ton={LOGO_DURUM_TONU[logo]} metin={LOGO_DURUM_ADI[logo]} baslik="Grubun Logo durumu" {...(logo === 'durdu' ? { simge: 'alert' as const } : {})}
+          {...(g.logoDurumu === 'hata' && g.logoHata ? { ayrinti: <><p>{g.logoHata}</p><p>{GRUP_LOGO_DURDU_NOTU}</p></> } : g.logoKayitNo ? { ayrinti: `Logo kayıt ${g.logoKayitNo}` } : {})} />}
+        {iptalHatasi && <AyrintiliRozet ton="hata" simge="alert" metin="Fiş iptali hatası" baslik="Logo fiş iptali" {...(g.logoIptalHata ? { ayrinti: g.logoIptalHata } : {})} />}
         {ayriliyor && <Rozet ton="uyari">Ayrılıyor</Rozet>}
         {iptalHatasi && <Rozet ton="hata">İptal reddedildi</Rozet>}
         {g.logoKayitNo && <small className="sa-sg-no">Logo kayıt {g.logoKayitNo}</small>}
@@ -58,8 +61,6 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
         {g.uyeler.map((u) => <li key={u.siparisId}><span className="sa-sg-no">{u.no ?? u.siparisNo}</span><small>{u.talepNo}</small></li>)}
       </ul>
       {g.durum === 'acik' && <small className="sa-sg-not sa-sg-logo">{GRUP_LOGO_NOTU}</small>}
-      {g.logoDurumu === 'hata' && g.logoHata && <small className="sa-sg-not sa-sg-logo sa-sg-hata" role="status"><Simge ad="alert" /><span>Logo: {g.logoHata}<br />{GRUP_LOGO_DURDU_NOTU}</span></small>}
-      {iptalHatasi && g.logoIptalHata && <small className="sa-sg-not sa-sg-logo sa-sg-hata" role="status"><Simge ad="alert" /> Logo fiş iptali: {g.logoIptalHata}</small>}
       <ul className="sa-sg-gecmis" aria-label="Grup geçmişi">
         {g.hareketler.map((h) => <li key={h.id}><small>{h.metin}{h.kisiAdi ? ` (${h.kisiAdi})` : ''}</small></li>)}
       </ul>

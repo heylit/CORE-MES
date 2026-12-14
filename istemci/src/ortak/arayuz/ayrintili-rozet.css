@@ -1,0 +1,27 @@
+/* 4468: kısa durum rozeti; ayrıntı rozete basınca açılır. Rozet satırı uzatmaz, uzun metin yalnız açılan yerde sarılır. */
+.tc-ar { display: inline-flex; align-items: center; min-width: 0; max-inline-size: 100%; }
+.tc-ar-dugme {
+  display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; max-inline-size: 100%;
+  padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--yari-tam);
+}
+.tc-ar-dugme:hover .tc-rozet { filter: brightness(1.08); }
+.tc-ar-dugme[aria-expanded="true"] > svg { transform: rotate(180deg); }
+/* Rozet tek durum taşıyıcısıdır: kesilmez, gerekirse sarar; metin 4,5:1 üstü kontrast için mürekkebe doğru koyulaşır (açık ve koyu temada). */
+.tc-ar .tc-rozet { max-inline-size: 100%; white-space: normal; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
+.tc-ar-metin { font-size: var(--yazi-s); line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
+.tc-ar-metin p { margin: 0 0 var(--b-2); }
+.tc-ar-metin p:last-child { margin-bottom: 0; }
+/* Balon: rozetin altında, gövdeye taşınır (kenarda kesilmez). */
+.tc-ar-balon {
+  inline-size: min(26rem, calc(100vw - 2 * var(--b-3)));
+  padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2);
+  background: var(--panel-solid); box-shadow: var(--shadow); overflow: auto; text-align: start;
+}
+.tc-ar-balon-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); margin-bottom: var(--b-2); }
+.tc-ar-kapat {
+  display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); margin: calc(-1 * var(--b-2));
+  padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: var(--yari-tam);
+}
+@media (max-width: 1279px) {
+  .tc-ar-dugme { min-block-size: var(--dokunma); }
+}
