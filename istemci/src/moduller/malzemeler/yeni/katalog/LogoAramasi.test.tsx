@@ -13,7 +13,7 @@ import { LOGO_GECIS_ANAHTARI } from '../../LogoMalzemeGecisi.tsx';
 import { LOGO_GELEN_ANAHTARI } from '../../LogodanGelenler.tsx';
 import { MALZEMELER_YENI } from '../veri.ts';
 
-// 3319 a: katalogda "Logo'da da ara". Logo'ya istek yalnız düğmeyle; sonuç listenin üstünde şeritte, satır Logo geçişindeki satırdır.
+// 3319 a, 4463 B: katalogda Logo araması; yazma bitince kendiliğinden, düğme yeniden aramak için. Sonuç listenin üstünde şeritte, satır Logo geçişindeki satırdır.
 type Satir = LogoGecisCevabi['kartlar'][number];
 const ortak: Omit<Satir, 'logoKayitNo' | 'kod' | 'ad' | 'durum' | 'tmi' | 'aktif'> = {
   birimSeti: 'ADET', kartTuru: '13', stok: null, sonHareket: null, kullanimNedenleri: null, farklar: [], kararNedeni: null,
@@ -99,20 +99,64 @@ describe('Katalogda Logo araması (3319 a)', () => {
     expect(istekler).toEqual([]);
   });
 
-  it('yazarken Logo\'ya gidilmez; 3 karakterden azsa ve ayar kapalıysa düğme pasif, nedeni yanında', async () => {
-    const istekler = sunucuKur({ durum: { acik: false, neden: 'Logo bağlantısı kapalı (Sistem Ayarları).' } });
-    ac(<Deneme ilk="mi" />);
+  it('4463 B: yazma bitince 0,8 sn sonra Logo\'da kendiliğinden arar; 3 karakterden azsa ve ayar kapalıysa gitmez, düğme pasif ve nedeni yanında', async () => {
+    const kapali = sunucuKur({ durum: { acik: false, neden: 'Logo bağlantısı kapalı (Sistem Ayarları).' } });
+    ac(<Deneme ilk="mil" />);
     await screen.findByText('Logo bağlantısı kapalı (Sistem Ayarları).');
     expect((dugme() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { await new Promise((c) => setTimeout(c, 1000)); });
+    expect(kapali.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?'))).toEqual([]);
     cleanup(); vi.unstubAllGlobals();
-    sunucuKur();
-    ac(<Deneme ilk="mi" />);
+    const istekler = sunucuKur();
+    const aramalar = () => istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?')).map((i) => i.yol);
+    // Olumlu denetim: aynı kurulumda 3 harf gider (Logo durumu yüklendi), sonra 2 harf gitmez.
+    ac(<Deneme ilk="mil" />);
+    await waitFor(() => expect(aramalar()).toEqual(['/logo-gecisi/malzeme-ara?q=mil']), { timeout: 2000 });
+    fireEvent.change(screen.getByLabelText('Katalogda ara'), { target: { value: 'mi' } });
     await screen.findByText('En az 3 karakter yazın.');
     expect((dugme() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { await new Promise((c) => setTimeout(c, 1000)); });
+    expect(aramalar(), '2 harf gitmez').toEqual(['/logo-gecisi/malzeme-ara?q=mil']);
+    istekler.length = 0;
     fireEvent.change(screen.getByLabelText('Katalogda ara'), { target: { value: 'mil' } });
-    await waitFor(() => expect((dugme() as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.getByText('En çok 20 sonuç gösterilir.')).toBeTruthy();
-    expect(istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?'))).toEqual([]);
+    await act(async () => { await new Promise((c) => setTimeout(c, 300)); });
+    fireEvent.change(screen.getByLabelText('Katalogda ara'), { target: { value: 'mili' } });
+    await act(async () => { await new Promise((c) => setTimeout(c, 300)); });
+    expect(istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?')), 'yazarken gitmez').toEqual([]);
+    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?')).map((i) => i.yol)).toEqual(['/logo-gecisi/malzeme-ara?q=mili']), { timeout: 2000 });
+    expect(await screen.findByRole('region', { name: "Logo'da bulunanlar" })).toBeTruthy();
+  });
+
+  it('4463 B (T9): arama sürerken yazılan yeni metin, cevap gelince aranır; şeritte yeni metnin sonucu kalır', async () => {
+    let ilkCoz: (() => void) | null = null;
+    const cevap = (no: number) => json(200, { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: no, kod: `ORN-LG-${String(no)}`, ad: `Deneme ${String(no)}` }] });
+    let sira = 0;
+    const istekler = sunucuKur({
+      arama: () => {
+        sira += 1;
+        if (sira === 1) return new Promise<Response>((c) => { ilkCoz = () => c(cevap(40)); });
+        return Promise.resolve(cevap(41));
+      },
+    });
+    const aramalar = () => istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?')).map((i) => i.yol);
+    ac(<Deneme ilk="mil" />);
+    await waitFor(() => expect(aramalar()).toEqual(['/logo-gecisi/malzeme-ara?q=mil']), { timeout: 2000 });
+    fireEvent.change(screen.getByLabelText('Katalogda ara'), { target: { value: 'mili' } });
+    await act(async () => { await new Promise((c) => setTimeout(c, 1000)); });
+    expect(aramalar(), 'sürerken ikinci istek gitmez').toHaveLength(1);
+    await act(async () => { ilkCoz!(); await Promise.resolve(); });
+    await waitFor(() => expect(aramalar()).toEqual(['/logo-gecisi/malzeme-ara?q=mil', '/logo-gecisi/malzeme-ara?q=mili']), { timeout: 2000 });
+    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/malzeme-logo-gecisi?')).at(-1)?.yol).toContain('41'));
+    expect(istekler.filter((i) => i.yol.startsWith('/malzeme-logo-gecisi?')).at(-1)?.yol).not.toContain('40');
+  });
+
+  it('4463 B: "Gizle"den sonra aynı metin yeniden sorulmaz; meşgulde neden ve Tekrar dene', async () => {
+    const istekler = sunucuKur({ arama: { durum: 'mesgul', ileti: 'Logo meşgul; birazdan tekrar deneyin. CORE araması etkilenmez.', kartlar: [] } });
+    ac();
+    expect(await screen.findByRole('alert', {}, { timeout: 2500 })).toHaveProperty('textContent', 'Logo meşgul; birazdan tekrar deneyin. CORE araması etkilenmez.');
+    fireEvent.click(screen.getByRole('button', { name: 'Gizle' }));
+    await act(async () => { await new Promise((c) => setTimeout(c, 1200)); });
+    expect(istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?'))).toHaveLength(1);
   });
 
   it('düğmeyle arar, bulunanları kopyaya ekler ve şeritte tür, CORE karşılığı ve satır eylemleriyle gösterir', async () => {
