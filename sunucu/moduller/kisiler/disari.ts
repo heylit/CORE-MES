@@ -9,7 +9,7 @@ import {
 import { etkinVekaletSatirlari, etkinVekilNolari, vekaletVerenSatirlari } from './vekalet/sorgular.ts';
 import type { EtkinVekaletSatiri } from './vekalet/sorgular.ts';
 
-export { kullaniciAdiniDuzelt } from './kurallar.ts';
+export { girisAdiniDuzelt, kullaniciAdiniDuzelt } from './kurallar.ts';
 export {
   girisDogrula, ilkPiniYaz, kartGirisDurumu, kendiParolasiniDegistir, kendiPininiDegistir, kisiBayrakliMi, kisileriListele, kisiKullaniciAdi, kisiVarMi, kullaniciYukle, yoneticiOlustur, yeniPinHatasi,
 } from './servis.ts';

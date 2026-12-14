@@ -138,6 +138,23 @@ describe('hesap kilidi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(await denemeSayisi(kisi.ad), once, 'kilitliyken deneme kaydedilmez');
   });
 
+  test('Türkçe harfle yazılan ad girer; sayaç ve kilit ASCII adla tektir; hata iletisi değişmez (4480 D2)', async () => {
+    const kisi = await pinliOperator();
+    // operatorEkle adı "kilitli-N"; girişte "KİLİTLİ-N" ve "kılıtlı-N" aynı hesaptır.
+    const buyuk = kisi.ad.replace('kilitli', 'KİLİTLİ');
+    const turkce = kisi.ad.replace('kilitli', 'kılıtlı');
+    assert.equal((await giris(buyuk, { pin: KENDI })).statusCode, 200);
+    assert.equal((await giris(turkce, { pin: KENDI })).statusCode, 200);
+    const once = await denemeSayisi(kisi.ad);
+    await hataliSeri(turkce, 5);
+    await hataliSeri(buyuk, 5);
+    assert.equal(await denemeSayisi(kisi.ad) - once, 10, 'denemeler ASCII adla kaydedilir');
+    assert.equal(await denemeSayisi(turkce), 0);
+    const kilitli = await giris(kisi.ad, { pin: KENDI });
+    assert.deepEqual(kilitli.json(), { kod: 'OTURUM_YOK', mesaj: kilitIletisi(15) });
+    assert.equal((await giris(turkce, { pin: KENDI })).json().mesaj, kilitIletisi(15));
+  });
+
   test('kilit olmayan adın cevabıyla aynıdır: hesabın varlığını ele vermez', async () => {
     const kisi = await pinliOperator();
     const olmayan = `hic-olmayan-${sayac}`;
