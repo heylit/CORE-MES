@@ -28,15 +28,39 @@ const eksikli = (s: SatisSiparisiIcerigi, b: AlmaBaglami, ileti: string | RegExp
 };
 
 describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
-  test('eksiksiz kayıt alınabilir; gövde Logo satırlarından, sevk edilen not olur', () => {
+  test('eksiksiz kayıt alınabilir; gövde Logo satırlarından, sevk edilen düşülür ve not olur (4464 a)', () => {
     const r = logodanAlmaDegerlendir(siparis({ satirlar: [satir({ sevkEdilen: '4' })] }), baglam(), true);
     assert.equal(r.kayit.durum, 'alinabilir');
     assert.deepEqual(r.kayit.eksikler, []);
     assert.deepEqual(r.satirKayitNolari, [11]);
     assert.deepEqual(r.govde, {
       firmaId: 3, musteriSiparisNo: 'ORN-PO-1', siparisTarihi: '2026-12-01', termin: '2026-12-20', paraBirimi: 'TRY', kdvOrani: '20', aciklama: 'Logo\'dan alındı: ORN-SS-1.',
-      satirlar: [{ malzemeNo: 7, miktar: '10', birimFiyat: '100', termin: '2026-12-20', aciklama: 'Logo\'da sevk edilen: 4' }],
+      satirlar: [{ malzemeNo: 7, miktar: '6', birimFiyat: '100', termin: '2026-12-20', aciklama: 'Logo\'da toplam 10, sevk 4' }],
     });
+    assert.deepEqual(r.kayit.satirlar.map((x) => [x.miktar, x.sevkEdilen, x.durum]), [['10', '4', 'eslesti']]);
+  });
+  test('4464 a: sevk 0 ve null tam miktar; ondalıklı kısmi sevk kalan; tamamı ya da fazla sevkli satır alınmaz; hepsi sevkliyse açık satır yok', () => {
+    const govdeMiktari = (sevkEdilen: string, miktar = '10') =>
+      logodanAlmaDegerlendir(siparis({ satirlar: [satir({ miktar, sevkEdilen })] }), baglam(), true).govde?.satirlar.map((x) => x.miktar);
+    assert.deepEqual(govdeMiktari('0'), ['10']);
+    assert.deepEqual(govdeMiktari('2.5'), ['7.5']);
+    const kismi = logodanAlmaDegerlendir(siparis({ satirlar: [satir({ sevkEdilen: '2.5' })] }), baglam(), true);
+    assert.ok(kismi.kayit.bilgiler.includes(I.kismenSevk('ORN-MLZ-1', '10', '2.5', '7.5', 'ADET')), kismi.kayit.bilgiler.join(' | '));
+    const karisik = logodanAlmaDegerlendir(siparis({ satirlar: [satir(), satir({ logoKayitNo: 12, sevkEdilen: '10' }), satir({ logoKayitNo: 13, sevkEdilen: '12' })] }), baglam(), true);
+    assert.equal(karisik.kayit.durum, 'alinabilir');
+    assert.deepEqual(karisik.satirKayitNolari, [11]);
+    assert.deepEqual(karisik.kayit.satirlar.map((x) => x.durum), ['eslesti', 'sevk-edildi', 'sevk-edildi']);
+    assert.ok(karisik.kayit.bilgiler.includes(I.sevkEdildi('ORN-MLZ-1')));
+    eksikli(siparis({ satirlar: [satir({ sevkEdilen: '10' }), satir({ logoKayitNo: 12, sevkEdilen: '11' })] }), baglam(), I.acikSatirYok);
+  });
+  test('4464 a: tamamı sevkli satır hizmet ya da CORE\'da kartsız olsa da "sevk-edildi" sayılır, alımı durdurmaz', () => {
+    const r = logodanAlmaDegerlendir(siparis({ satirlar: [
+      satir(), satir({ logoKayitNo: 12, kod: 'ORN-HZM-1', hizmet: true, miktar: '5', sevkEdilen: '5' }), satir({ logoKayitNo: 13, kod: 'ORN-YOK-1', miktar: '5', sevkEdilen: '5' }),
+    ] }), baglam(), true);
+    assert.deepEqual(r.kayit.eksikler, []);
+    assert.equal(r.kayit.durum, 'alinabilir');
+    assert.deepEqual(r.kayit.satirlar.map((x) => x.durum), ['eslesti', 'sevk-edildi', 'sevk-edildi']);
+    assert.deepEqual(r.satirKayitNolari, [11]);
   });
   test('kapalı satır alınmaz ama kalan satırla alınabilir; yalnız kapalı/iptal satır kalırsa eksikli', () => {
     const r = logodanAlmaDegerlendir(siparis({ satirlar: [satir(), satir({ logoKayitNo: 12, kapali: true }), satir({ logoKayitNo: 13, iptal: true })] }), baglam(), true);

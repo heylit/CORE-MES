@@ -35,7 +35,8 @@ const satir = (ref: number, kod: string, ad: string | null, miktar: string, fiya
 const kayit = (o: Record<string, unknown>) => ({
   logoKayitNo: 1, no: 'ORN-SS-1', tarih: '2026-11-28', cariKodu: 'ORN-ALICI-1', firma: { id: 1, ad: 'ORN Makine ve Kalıp Sanayi Ticaret A.Ş.' }, musteriSiparisNo: 'ORN-PO-1',
   paraBirimi: 'TRY', net: '1184500.00', projeKodu: null, durum: 'alinabilir', core: null, eksikler: [], bilgiler: ['Sipariş CORE\'da onaylı açılır, rozeti "Logo\'da (elle)".'],
-  satirlar: [satir(11, 'ORN-MLZ-1-UZUN-KOD', 'ORN Mil kademeli taşlanmış uzun gövde', '1200', '18850.00', 'eslesti', '40')], ...o,
+  satirlar: [satir(11, 'ORN-MLZ-1-UZUN-KOD', 'ORN Mil kademeli taşlanmış uzun gövde', '1200', '18850.00', 'eslesti', '40'),
+    satir(12, 'ORN-MLZ-1B', 'ORN Pim', '50', '12.00', 'sevk-edildi', '50')], ...o,
 });
 const CEVAP = {
   durum: 'tamam', ileti: null, onayliAcilir: true,
@@ -67,6 +68,8 @@ test('Logo\'dan al: eksiksizler seçili gelir, eksiklide seçim yok, her kayıt 
   await expect(page.getByRole('checkbox', { name: 'ORN-SS-1 seç' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'ORN-SS-2 seç' })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Seçilenleri al (2)' })).toBeEnabled();
+  // 4464 a: tamamı Logo'da sevk edilmiş satır alınmaz, rozeti görünür.
+  await expect(page.getByText('Sevk edilmiş, alınmaz').first()).toBeVisible();
   await sayfaTasmaz(page);
   await listeKaymaz(page);
   const satirlar = page.locator('.tc-la-satirlar .tc-tablo-kap');

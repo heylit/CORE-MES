@@ -81,6 +81,7 @@ export function satisSiparisiBekler(d: { numaraCoreda: boolean; bilinmeyenGonder
 
 const KALEM_EKSIGI: Readonly<Record<LogodanAlmaSatirDurumu, string | null>> = {
   eslesti: null, 'kart-yok': 'CORE\'da yok', 'birim-farkli': 'Birim farklı', 'fiyat-yok': 'Fiyat yok', hizmet: 'Hizmet satırı', kapali: 'Logo\'da kapalı', iptal: 'İptal',
+  'sevk-edildi': 'Sevk edilmiş',
 };
 export const kalemEksigi = (durum: LogodanAlmaSatirDurumu | undefined): string | null => (durum === undefined ? null : KALEM_EKSIGI[durum]);
 

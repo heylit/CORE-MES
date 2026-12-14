@@ -143,7 +143,7 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
     assert.match(eksikli.eksikler.join(' '), /Malzeme ORN-YOK-9 CORE'da yok/);
     const ilk = r.kayitlar[0]!;
     assert.deepEqual(ilk.satirlar.map((x) => x.durum), ['eslesti', 'kapali'], 'kapalı satır alınmaz');
-    assert.ok(ilk.bilgiler.some((b) => /sevk edilmiş/.test(b)), 'Logo\'daki sevk bilgi olarak görünür');
+    assert.ok(ilk.bilgiler.some((b) => /toplam 10, sevk 4/.test(b)), 'Logo\'daki sevk bilgi olarak görünür');
     assert.deepEqual(yazmalar(), [], 'Logo\'ya yazma yok');
   });
 
@@ -155,7 +155,7 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
     assert.equal(s?.durum, 'onayli');
     assert.match(s?.aciklama ?? '', /Logo'dan alındı: ORN-LA-1/);
     const satirlar = await ortam.sahip.sorgu<{ miktar: string; birim_fiyat: string }>('SELECT miktar, birim_fiyat FROM siparisler_siparis_satiri WHERE siparis_id = $1', [c.siparisId]);
-    assert.deepEqual(satirlar.map((x) => [Number(x.miktar), Number(x.birim_fiyat)]), [[10, 100]], 'yalnız açık satır alınır');
+    assert.deepEqual(satirlar.map((x) => [Number(x.miktar), Number(x.birim_fiyat)]), [[6, 100]], 'yalnız açık satır, sevk edilen düşülerek alınır (4464 a)');
     const g = await sira(c.siparisId);
     assert.deepEqual([g?.durum, g?.logo_kayit_no, g?.logodan_alindi, g?.teklif_id], ['gonderildi', '101', true, null]);
     const giden = await ortam.sahip.tek<{ son_sonuc: string; logo_kayit_no: string; elle: boolean }>(

@@ -37,6 +37,7 @@ const SATIR_ROZETI: Record<LogodanAlmaKaydi['satirlar'][number]['durum'], { ton:
   hizmet: { ton: 'hata', metin: 'Hizmet satırı' },
   kapali: { ton: 'uyari', metin: 'Kapalı, alınmaz' },
   iptal: { ton: 'pasif', metin: 'İptal' },
+  'sevk-edildi': { ton: 'pasif', metin: 'Sevk edilmiş, alınmaz' },
 };
 
 type Sonuc = { no: string; tur: 'alindi'; cevap: LogodanSiparisAlCevabi } | { no: string; tur: 'alinamadi'; neden: string };
