@@ -367,6 +367,9 @@ export const izlemeEmirSemasi = emirSemasi.extend({
 export const emirlerCevabi = z.object({ emirler: z.array(emirSemasi) });
 export const izlemeListeCevabi = z.object({ emirler: z.array(izlemeEmirSemasi) });
 export const bitenEmirlerCevabi = listeCevapSemasi(izlemeEmirSemasi);
+// 4474: emrin adet değişimleri (eski, yeni, neden, kişi, an), eskiden yeniye.
+export const adetDegisimiOlaySemasi = z.object({ id: KIMLIK, eski: z.number().int().positive(), yeni: z.number().int().positive(), neden: z.string(), kisi: adliKayit, zaman });
+export type AdetDegisimiOlayi = z.output<typeof adetDegisimiOlaySemasi>;
 export const emirAyrintiCevabi = z.object({
   emir: izlemeEmirSemasi,
   kayitlar: z.array(kayitSemasi),
@@ -384,6 +387,8 @@ export const emirAyrintiCevabi = z.object({
   ilerleme: z.lazy(() => emirIlerlemesiSemasi).nullable().optional(),
   // 3050 a: bekletme olayları, eskiden yeniye. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   bekletmeler: z.array(bekletmeOlaySemasi).optional(),
+  // 4474: adet değişimleri, eskiden yeniye. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
+  adetDegisimleri: z.array(adetDegisimiOlaySemasi).optional(),
 });
 export const ILERLEME_ESASLARI = ['sure', 'adet', 'adim'] as const;
 const yuzdeSemasi = z.number().int().min(0).max(100);
