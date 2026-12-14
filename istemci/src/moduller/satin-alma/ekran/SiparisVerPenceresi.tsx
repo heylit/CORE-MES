@@ -11,7 +11,7 @@ import { siparisEmriAyari } from '../merkez/siparis-emri.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { siparisAc } from '../merkez/ui.ts';
-import { fmtDate, isNum, money, numIn, parseNum } from '../merkez/util.ts';
+import { fmtDate, isNum, money, numIn, parseNum, todayStr } from '../merkez/util.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import './siparis-ver.css';
 
@@ -22,7 +22,6 @@ import './siparis-ver.css';
 type Duzen = 'a' | 'b' | 'c';
 export const SECENEK: Duzen = 'a';
 
-const AYAR_ANAHTARI = ['satin-alma', 'teklif-istek-formu'] as const;
 export const PB_ADI: Record<string, string> = { TRY: 'TL (Türk lirası)', USD: 'USD (ABD doları)', EUR: 'EUR (Euro)', GBP: 'GBP (İngiliz sterlini)' };
 
 export function SiparisVerPenceresi() {
@@ -106,10 +105,14 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [denendi, denendiYaz] = useState(false);
   const [sonuc, sonucYaz] = useState<'verildi' | 'onayda' | null>(null);
-  const ayarSorgu = useQuery({ queryKey: AYAR_ANAHTARI, queryFn: () => cagri.get('/satin-alma-teklif-istek-formu', SURE) });
-  const ayar = ayarSorgu.data ? siparisEmriAyari(ayarSorgu.data.icerik) : null;
-  const kdv = ayar?.kdvOrani ? parseNum(ayar.kdvOrani.replace(',', '.')) : null;
+  // Sipariş Emri ayarı (teslim yeri) açılış verisiyle siparişi verene gelir; ayar yetkisi gerekmez.
+  const ayar = S.istekFormu ? siparisEmriAyari(S.istekFormu.icerik) : null;
   const t = taslak(r);
+  // 4467 D3: KDV sipariş gününün geçerli oranlarından seçilir; seçilmezse o günün genel oranı (sunucu da aynısını kullanır).
+  const kdvTarihi = t.heads[0]?.orderDate || todayStr();
+  const kdvSorgu = useQuery({ queryKey: ['satin-alma', 'kdv-secenekleri', kdvTarihi], queryFn: () => cagri.get('/satin-alma-kdv-secenekleri', { sorgu: { tarih: kdvTarihi }, ...SURE }) });
+  const genelKdv = kdvSorgu.data?.genel ?? null;
+  const kdvOf = (h: Baslik): number | null => { const o = h.kdv || genelKdv; return o ? parseNum(o) : null; };
   const ozTaban = siparisOzeti(r, t);
   // D6: vade, avans ve vade başlangıcı değişimi onaya gider; iskonto ve nakliye TL toplamıyla onaylı tutar kuralına girer (Risk U3, D6'da sunucuyla), teslim şekli onaysız.
   const kosulFarki = t.heads.flatMap((h) => degisenKosullar(r, h)).filter((k) => k === 'vadeGun' || k === 'avans' || k === 'vadeBaslangici');
@@ -199,6 +202,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
 
   const firmaBloklari = firmalar.map((f) => {
     const h = f.h;
+    const kdv = kdvOf(h);
     const tp = toplam(f, t, kdv);
     const tl = oz.firmaTutari[h.quoteId];
     const degisen = degisenKosullar(r, h);
@@ -236,7 +240,9 @@ function Govde({ r }: { r: PurchaseRequest }) {
           onChange={(e) => kosulYaz('vadeBaslangici', e.target.value as 'teslim' | 'siparis')} />
         <Girdi etiket="İskonto (%)" readOnly={ro} type="number" min={0} max={100} step="0.01" className={dk('iskonto')} value={String(f.iskonto)} disabled={!!h.yeni} onChange={(e) => sayiYaz('iskonto', e.target.value, 100)} />
         <Girdi etiket={`Nakliye (${f.pb})`} readOnly={ro} type="number" min={0} step="0.01" className={dk('nakliye')} value={String(f.nakliye)} disabled={!!h.yeni} onChange={(e) => sayiYaz('nakliye', e.target.value, 1e9)} />
-        <Sabit etiket="KDV" deger={kdv === null ? 'Ayarda yok' : `%${numIn(kdv)}`} />
+        <Secim etiket="KDV" value={h.kdv ?? ''} disabled={!kdvSorgu.data}
+          secenekler={[{ deger: '', baslik: genelKdv === null ? 'Genel oran' : `Genel oran (%${genelKdv})` }, ...(kdvSorgu.data?.oranlar ?? []).map((o) => ({ deger: o, baslik: `%${o}` }))]}
+          onChange={(e) => degis(() => { h.kdv = e.target.value; })} />
       </Bolum>
     );
     const teslimat = (

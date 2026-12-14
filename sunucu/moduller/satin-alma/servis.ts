@@ -15,7 +15,7 @@ import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
   type TalepCizimiSecimi, type TalepCizimleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { SiparisDegistirYazimi, SiparisOnerisi, SiparisOnerisiGeriAlYazimi, SiparisOnerisiKararYazimi, SiparisVerYazimi, TalepOnayiKararYazimi, KalemFormBilgileriYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { KdvSecenekleriCevabi, SiparisDegistirYazimi, SiparisOnerisi, SiparisOnerisiGeriAlYazimi, SiparisOnerisiKararYazimi, SiparisVerYazimi, TalepOnayiKararYazimi, KalemFormBilgileriYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { siparisDegisikligiOgesi, siparisDegistirGovdesi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -2117,15 +2117,31 @@ async function siparisDuzeniHazirla(db: Db, eski: Talep, govde: NonNullable<Sipa
 }
 const tutarMetni = (x: number | null): string | null => (x === null ? null : x.toFixed(2));
 
-async function siparisiUygula(db: Db, k: Kullanici, eski: Talep, duzen: SiparisDuzeni, surum: number, izYaz: FiyatIziYazici, metin: string): Promise<TalepCikisi> {
+async function siparisiUygula(db: Db, k: Kullanici, eski: Talep, duzen: SiparisDuzeni, surum: number, izYaz: FiyatIziYazici, metin: string,
+  kdvler: readonly SiparisKdvSecimi[]): Promise<TalepCikisi> {
   const hareket = { id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin };
   return talepKaydet(db, k, eski.id, { ...eski, ...duzen.yazim, hareketler: [...eski.hareketler, hareket], surum }, izYaz, undefined, {
     altKayitlardanSonra: async () => {
       await s.teklifKaynaginiYaz(db, eski.id, duzen.yeniTeklifler);
       await s.kalemAyrintisiniKopyala(db, eski.id, duzen.kalemKopyalari);
       await s.siparisSatirBilgileriYaz(db, eski.id, duzen.satirBilgileri);
+      // 4467 D3: oran sipariş satırı açıldıktan sonra ve varsayılan ödeme planı kurulmadan önce yazılır (plan bu oranla kurulur).
+      for (const x of kdvler) if (x.kdvOrani !== null) await s.siparisKdvOraniYaz(db, eski.id, x.teklifId, x.kdvOrani);
     },
   });
+}
+// 4467 D3: siparişte seçilen KDV oranı sipariş günündeki geçerli oranlardan biri olmalıdır (ödeme planı yolundaki denetimle aynı, 2132-7).
+interface SiparisKdvSecimi { teklifId: string; siparisTarihi: string; kdvOrani: string | null }
+async function siparisKdvleriniDenetle(db: Db, secimler: readonly SiparisKdvSecimi[]): Promise<void> {
+  for (const x of secimler) {
+    if (x.kdvOrani === null) continue;
+    const g = await kdvSecenekleri(db, x.siparisTarihi);
+    if (!g.oranlar.some((o) => Number(o) === Number(x.kdvOrani))) throw gecersiz(ILETILER.planKdvGecersiz);
+  }
+}
+export async function siparisKdvSecenekleri(db: Db, tarih: string): Promise<KdvSecenekleriCevabi> {
+  const g = await kdvSecenekleri(db, tarih);
+  return { genel: g.genel === null ? null : sade(g.genel), oranlar: g.oranlar.map((x) => sade(x)) };
 }
 
 // S2 a: siparişi satin-alma.yaz verir; onaysız sınıftaki sipariş doğrudan uygulanır, onaya düşen öneri olarak bekler.
@@ -2135,9 +2151,11 @@ export async function siparisVer(db: Db, k: Kullanici, id: string, g: SiparisVer
   birlesmisiReddet(eski);
   if ((await s.siparisOnerileriOku(db, [id])).length > 0) throw gecersiz(SIPARIS_ILETILERI.bekleyenVar);
   const { surum, gerekce, ...govde } = g;
+  const kdvler = govde.siparisler.map((x) => ({ teklifId: x.teklifId, siparisTarihi: x.siparisTarihi, kdvOrani: x.kdvOrani }));
+  await siparisKdvleriniDenetle(db, kdvler);
   const { duzen, onayliTutar, yeniTutar } = await siparisDuzeniHazirla(db, eski, { ...govde, gerekce });
   if (!siparisOnayiGerekirMi({ onayliTutar, yeniTutar, yeniFirmalar: duzen.yeniFirmalar })) {
-    return siparisiUygula(db, k, eski, duzen, surum, izYaz, siparisHareketi({ bolunenler: duzen.bolunenler }));
+    return siparisiUygula(db, k, eski, duzen, surum, izYaz, siparisHareketi({ bolunenler: duzen.bolunenler }), kdvler);
   }
   if (gerekce === '') throw dogrulama(SIPARIS_ILETILERI.gerekceZorunlu, 'gerekce');
   // R4: öneri ayrı kayıttır; talep onaya kadar eski hâlinde kalır. Sürüm artar (aynı anda gelen kayıt eski sürümle reddedilir).
@@ -2230,7 +2248,10 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
   const sonuc = vekaletli ? 'normal' : dortGozSonucu(k.id, o.onerenKisiId, await sistemAyariOku(db, 'satin-alma.dort-goz'), talepEdenler, 'onay');
   if (sonuc === 'red') throw yetkiYok(ILETILER.dortGoz);
   if (sonuc === 'talepEdenRed') throw yetkiYok(ILETILER.dortGozTalepEden);
-  const { duzen, onayliTutar, yeniTutar } = await siparisDuzeniHazirla(db, eski, siparisOnerisiGovdesi(o.govde));
+  const oneriGovdesi = siparisOnerisiGovdesi(o.govde);
+  const kdvler = oneriGovdesi.siparisler.map((x) => ({ teklifId: x.teklifId, siparisTarihi: x.siparisTarihi, kdvOrani: x.kdvOrani }));
+  await siparisKdvleriniDenetle(db, kdvler);
+  const { duzen, onayliTutar, yeniTutar } = await siparisDuzeniHazirla(db, eski, oneriGovdesi);
   if (o.yeniTutar !== null && (yeniTutar === null || yeniTutar > Number(o.yeniTutar) + 0.005)) throw gecersiz(SIPARIS_ILETILERI.oneriTutarDegisti);
   const v = vekaletli
     ? await vekaletleKarar(db, k, { kararVeren: o.onerenKisiId, talepEdenler, sonuc: 'onay', tutar: async () => yeniTutar, denetim: true }) : null;
@@ -2240,7 +2261,7 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
   }
   await s.siparisOnerisiSil(db, id);
   const metin = siparisHareketi({ bolunenler: duzen.bolunenler, onay: { oneren, onayliTutar: tutarMetni(onayliTutar), yeniTutar: tutarMetni(yeniTutar) } });
-  await siparisiUygula(db, k, eski, duzen, g.surum, izYaz, metin);
+  await siparisiUygula(db, k, eski, duzen, g.surum, izYaz, metin, kdvler);
   await s.onayEkle(db, id, { id: randomUUID(), sonuc: 'onay', notlar: `Sipariş onayı${g.notlar === '' ? '' : `: ${g.notlar}`}`.slice(0, 2000) }, k.id,
     v === null ? sonuc === 'dortGozsuz' : v.dortGozsuz, v?.vekaletId ?? null);
   await kapat();

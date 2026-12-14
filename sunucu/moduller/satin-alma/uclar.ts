@@ -10,6 +10,7 @@ import {
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
   talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi, sartnameEkiCevabi, sartnameEkiParametresi,
+  kdvSecenekleriCevabi, kdvSecenekleriSorgusu,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import { satinAlmaAnaliziCevabi } from '#paylasilan/sozlesme/satin-alma-analiz.ts';
 import { z } from 'zod';
@@ -487,6 +488,11 @@ export const uclar = [
     isle: ({ db }) => servis.onayKisiSecenekleri(db),
   }),
   // teklif isteme formu Sistem Ayarları > Formlar'da; satın alma ayarını yazan düzenler (öteki satın alma ayarları gibi).
+  // 4467 D3: sipariş penceresinin KDV seçimi (sipariş günündeki geçerli oranlar); siparişi veren okur.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-kdv-secenekleri', yetki: 'satin-alma.yaz', sorgu: kdvSecenekleriSorgusu, cevap: kdvSecenekleriCevabi,
+    isle: ({ db, sorgu }) => servis.siparisKdvSecenekleri(db, sorgu.tarih),
+  }),
   uc({
     yontem: 'GET', yol: '/satin-alma-teklif-istek-formu', yetki: 'satin-alma.ayar', cevap: teklifIstekFormuCevabi,
     isle: ({ db }) => istekFormu.teklifIstekFormu(db),
