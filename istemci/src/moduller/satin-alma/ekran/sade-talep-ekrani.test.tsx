@@ -46,6 +46,7 @@ async function ac(oturum: Kullanici, yazar: boolean) {
   return { kok, kapat, gidilen };
 }
 const diger = (kok: HTMLElement) => kok.querySelector<HTMLButtonElement>(`button[aria-label="${TALEP.baslik}: diğer işlemler"]`);
+const birincil = (kok: HTMLElement) => kok.querySelector('.tc-sbaslik .tc-dugme-birincil')?.textContent?.trim() ?? null;
 const menu = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 const oge = (ad: string) => menu().find((x) => x.textContent?.includes(ad));
 
@@ -64,6 +65,9 @@ describe('sade talep sayfası (ekran)', () => {
     // Sıra: yazma işlemleri, Çizimler, Teklifleri aç, adım düğmeleri; tehlikeli işlemler en sonda. Geçmiş menüde değil, sayfada.
     expect(adlar.slice(0, 4)).toEqual(['Talebi düzenle', 'Teklif iste', 'Çizimler', 'Teklifleri aç']);
     expect(adlar.at(-1)).toBe('Talebi iptal et');
+    // Teklif bekleyen talepte sıradaki iş (Teklifleri gir) başlığın ana düğmesi; gezinme düğmesi (Hatırlat) menüde.
+    expect(birincil(kok)).toBe('Teklifleri gir');
+    expect(adlar).toContain('Hatırlat');
     expect(adlar).not.toContain('Geçmiş');
     oge('Teklifleri aç')!.click();
     await vi.waitFor(() => expect(gidilen.some((a) => a.startsWith(`/satin-alma/teklifler?talep=${TALEP.id}&bolum=quotes`))).toBe(true));
@@ -77,7 +81,10 @@ describe('sade talep sayfası (ekran)', () => {
     await vi.waitFor(() => expect(oge('Çizimler')).toBeTruthy());
     const adlar = menu().map((x) => x.textContent?.trim() ?? '');
     expect(adlar).toContain('Teklifleri aç');
-    for (const ad of ['Talebi düzenle', 'Teklif iste', 'Talebi iptal et', 'Talebi sil']) expect(adlar).not.toContain(ad);
+    for (const ad of ['Talebi düzenle', 'Teklif iste', 'Talebi iptal et', 'Talebi sil', 'Teklifleri gir']) expect(adlar).not.toContain(ad);
+    // Adım düğmelerinden yalnız gezinme kalır: yazma işi (Teklifleri gir) ana düğme de değildir, gezinme (Hatırlat) menüdedir.
+    expect(birincil(kok)).toBeNull();
+    expect(adlar).toContain('Hatırlat');
     oge('Çizimler')!.click();
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-labelledby]')?.textContent).toContain(`${TALEP.no} çizimleri`));
     kapat();
