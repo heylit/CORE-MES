@@ -193,7 +193,10 @@ export function varsayimTalebi(r: PurchaseRequest, t: Taslak): PurchaseRequest {
   const quotes: Quote[] = r.quotes.map((q) => {
     const prices = { ...q.prices };
     for (const [yeni, kaynak] of kopya) if (isNum(prices[kaynak])) prices[yeni] = prices[kaynak]!;
-    return { ...q, prices };
+    // 4467 D6: siparişte girilen koşul tahmini tutara da girer (sunucu aynı koşulla yeniden hesaplar).
+    const k = kosulGovdesi(q, t.heads.find((h) => h.quoteId === q.id));
+    return k === null ? { ...q, prices } : { ...q, prices, discountPct: Number(k.iskontoYuzdesi), shipping: Number(k.nakliye), deliveryIncluded: k.nakliyeDahil,
+      payDays: k.vadeGun, advancePct: Number(k.avansYuzdesi), deliveryTerm: k.teslimSekli };
   });
   for (const h of t.heads) {
     if (!h.yeni) continue;
@@ -261,6 +264,19 @@ export function siparisOzeti(r: PurchaseRequest, t: Taslak): SiparisOzeti {
   return { kalemler, firmaTutari, onayliTutar, yeniTutar, yeniFirmalar, onayGerekir, hatalar, hataAlanlari };
 }
 
+/** 4467 D6: teklifli firmada siparişte girilen koşul (teklife yazılır); girilmeyen alan tekliften. Hiç girilmediyse null (teklifteki gibi). */
+export interface KosulGovdesi { avansYuzdesi: string; vadeGun: number; iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; teslimSekli: string }
+export function kosulGovdesi(q: Quote | undefined, h: Baslik | undefined): KosulGovdesi | null {
+  const k = h?.kosul;
+  if (!q || !h || h.yeni || !k || [k.avans, k.vadeGun, k.iskonto, k.nakliye, k.teslimSekli].every((x) => x === undefined)) return null;
+  // Nakliye girilirse teklifin "nakliye dahil" hâli kalkar; dahil teklifte 0 girmek değişiklik değildir.
+  const nakliyeAyni = k.nakliye === undefined || (k.nakliye === 0 && q.deliveryIncluded);
+  return {
+    avansYuzdesi: String(k.avans ?? q.advancePct ?? 0), vadeGun: Math.round(k.vadeGun ?? q.payDays ?? 0), iskontoYuzdesi: String(k.iskonto ?? q.discountPct ?? 0),
+    nakliye: String(nakliyeAyni ? q.shipping ?? 0 : k.nakliye), nakliyeDahil: nakliyeAyni ? q.deliveryIncluded : false, teslimSekli: (k.teslimSekli ?? q.deliveryTerm ?? "").trim(),
+  };
+}
+
 /** Komut gövdesi (sürüm taşıyıcıda eklenir). Kartı olmayan kalemin kataloğa eşleşmesi gönderilir (sipariş verilince kataloğa bağla). */
 export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGovdesi, "surum"> {
   const ond = (n: number) => String(Math.round(n * 1e6) / 1e6);
@@ -270,6 +286,7 @@ export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGo
       yeniFirma: h.yeni ? { firmaId: Number(h.yeni.supplierId), paraBirimi: h.yeni.currency, vadeGun: h.yeni.payDays, terminGun: null } : null,
       siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: h.kosul?.vadeBaslangici ?? r.award?.vadeBaslangici ?? "teslim",
       teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(), kdvOrani: h.kdv || null,
+      kosul: kosulGovdesi(r.quotes.find((q) => q.id === h.quoteId), h),
     })),
     paylar: t.pays.map((p) => ({ kalemId: p.itemId, teklifId: p.quoteId, miktar: ond(p.qty ?? 0), birimFiyat: ond(p.price ?? 0), beklenenTeslim: p.exp || null, notlar: p.note.trim() })),
     gerekce: t.gerekce.trim(),

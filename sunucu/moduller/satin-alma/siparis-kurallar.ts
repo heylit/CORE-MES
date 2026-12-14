@@ -30,7 +30,40 @@ export const SIPARIS_ILETILERI = {
   oneriYok: 'Onay bekleyen sipariş yok.',
   kalemArtisiOnayIster: 'Siparişteki miktarı artırmak ya da birimi değiştirmek onay yetkisi ister; miktarı düşürmek satın almanındır.',
   oneriTutarDegisti: 'Talep öneriden sonra değişti; tutar öneridekini aşıyor. Öneriyi reddedip yeniden gönderin.',
+  // 4467 D6 (Risk U4): öneri teklifin o anki koşuluna göre kurulur; teklif sonra değiştiyse onay eski içeriğe verilmiş olur.
+  oneriKosulDegisti: 'Teklifin koşulu öneriden sonra değişti; öneriyi reddedip yeniden gönderin.',
+  kosulYeniFirma: 'Başka firmanın koşulu firma satırında yazılır; teklif koşulu yalnız teklifli firmada değişir.',
 } as const;
+
+// 4467 D6: teklifin siparişte değişebilen ticari koşulu (sipariş değişikliğindeki fiyat ve vade yazımıyla aynı yol: teklife yazılır).
+export interface SiparisKosulu { avansYuzdesi: string; vadeGun: number; iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; teslimSekli: string }
+export interface KosulDegisikligi { teklifId: string; firma: string; alan: keyof SiparisKosulu | 'vadeBaslangici'; once: string; sonra: string }
+type KosulKaynagi = { avansYuzdesi?: string | null; vadeGun?: number | null; iskontoYuzdesi?: string | null; nakliye?: string | null; nakliyeDahil?: boolean | null; teslimSekli?: string | null };
+export function teklifKosulu(q: KosulKaynagi): SiparisKosulu {
+  return {
+    avansYuzdesi: q.avansYuzdesi ?? '0', vadeGun: q.vadeGun ?? 0, iskontoYuzdesi: q.iskontoYuzdesi ?? '0', nakliye: q.nakliye ?? '0',
+    nakliyeDahil: q.nakliyeDahil ?? true, teslimSekli: q.teslimSekli ?? '',
+  };
+}
+const KOSUL_ALANLARI = ['avansYuzdesi', 'vadeGun', 'iskontoYuzdesi', 'nakliye', 'nakliyeDahil', 'teslimSekli'] as const;
+const kosulMetni = (v: string | number | boolean): string => (typeof v === 'boolean' ? (v ? 'evet' : 'hayır') : String(v));
+const kosulEsit = (a: string | number | boolean, b: string | number | boolean): boolean =>
+  typeof a === 'boolean' || typeof b === 'boolean' || (typeof a === 'string' && Number.isNaN(Number(a))) ? a === b : Math.abs(Number(a) - Number(b)) < 0.00005;
+// Teslim şekli metindir; sayısal alanlar sayı olarak karşılaştırılır ("3" ile "3.00" aynı).
+export function kosulFarklari(teklifId: string, firma: string, once: SiparisKosulu, sonra: SiparisKosulu): KosulDegisikligi[] {
+  return KOSUL_ALANLARI.filter((a) => (a === 'teslimSekli' ? once[a] !== sonra[a] : !kosulEsit(once[a], sonra[a])))
+    .map((alan) => ({ teklifId, firma, alan, once: kosulMetni(once[alan]), sonra: kosulMetni(sonra[alan]) }));
+}
+// Risk U4: vade ve avans ödeme koşuludur, değişmesi onaya düşürür; iskonto ve nakliye tutara girer (onaylı tutarla karşılaştırılır);
+// teslim şekli ve vade başlangıcı onaysız, izde yazılır (vade başlangıcı bugün de siparişte serbesttir).
+export const kosulOnayIster = (d: readonly KosulDegisikligi[]): boolean => d.some((x) => x.alan === 'vadeGun' || x.alan === 'avansYuzdesi');
+const KOSUL_ADI: Record<KosulDegisikligi['alan'], string> = {
+  avansYuzdesi: 'avans %', vadeGun: 'vade gün', iskontoYuzdesi: 'iskonto %', nakliye: 'nakliye', nakliyeDahil: 'nakliye dahil', teslimSekli: 'teslim şekli',
+  vadeBaslangici: 'vade başlangıcı',
+};
+export function kosulMetinleri(d: readonly KosulDegisikligi[]): string {
+  return d.map((x) => `${x.firma} ${KOSUL_ADI[x.alan]} ${x.once || '-'} → ${x.sonra || '-'}`).join('; ');
+}
 
 export interface SiparisDuzeni {
   yazim: Pick<TalepYazimi, 'kalemler' | 'teklifler' | 'karar' | 'durum'>;
@@ -43,6 +76,9 @@ export interface SiparisDuzeni {
   bolunenler: string[];
   // Onaylı kararda olmayan siparişlerin firma adları (S1 a).
   yeniFirmalar: string[];
+  // 4467 D6: teklif koşulunun önce/sonra değerleri (iz) ve teklifin sipariş anındaki koşulu (onaya düşen öneride bayatlık denetimi).
+  kosulDegisiklikleri: KosulDegisikligi[];
+  kosulOncesi: Record<string, SiparisKosulu>;
 }
 
 export interface SiparisOrtami {
@@ -92,6 +128,7 @@ export function siparisDuzeniKur(eski: Talep, g: Govde, o: SiparisOrtami): Sipar
       continue;
     }
     if (s.yeniFirma === null) return SIPARIS_ILETILERI.yeniFirmaGerekir;
+    if (s.kosul != null) return SIPARIS_ILETILERI.kosulYeniFirma;
     const mevcut = eski.teklifler.find((x) => x.firmaId === s.yeniFirma!.firmaId);
     if (mevcut !== undefined) return SIPARIS_ILETILERI.teklifliFirma(mevcut.tedarikciAdi);
     if (firmalar.has(s.yeniFirma.firmaId)) return SIPARIS_ILETILERI.ciftFirma;
@@ -159,6 +196,22 @@ export function siparisDuzeniKur(eski: Talep, g: Govde, o: SiparisOrtami): Sipar
   const tekliflerYeni: TalepYazimi['teklifler'] = eski.teklifler.map((q) => ({
     ...q, iskontoYuzdesi: q.iskontoYuzdesi ?? '0', nakliye: q.nakliye ?? '0', digerMasraf: q.digerMasraf ?? '0', fiyatlar: fiyatKopyala(q.fiyatlar),
   }));
+  // 4467 D6: siparişte girilen koşul teklife yazılır; değişen alanlar önce/sonra ize girer.
+  const kosulDegisiklikleri: KosulDegisikligi[] = [];
+  const kosulOncesi: Record<string, SiparisKosulu> = {};
+  for (const s of g.siparisler) {
+    const q = teklifler.get(s.teklifId);
+    if (q === undefined) continue;
+    const once = teklifKosulu(q);
+    kosulOncesi[s.teklifId] = once;
+    if (s.vadeBaslangici !== 'teslim') kosulDegisiklikleri.push({ teklifId: s.teklifId, firma: q.tedarikciAdi, alan: 'vadeBaslangici', once: 'teslim', sonra: s.vadeBaslangici });
+    if (s.kosul == null) continue;
+    const fark = kosulFarklari(s.teklifId, q.tedarikciAdi, once, s.kosul);
+    if (fark.length === 0) continue;
+    kosulDegisiklikleri.push(...fark);
+    const i = tekliflerYeni.findIndex((x) => x.id === s.teklifId);
+    tekliflerYeni[i] = { ...tekliflerYeni[i]!, ...s.kosul };
+  }
   for (const s of g.siparisler) {
     if (s.yeniFirma === null) continue;
     yeniTeklifler.push(s.teklifId);
@@ -195,14 +248,15 @@ export function siparisDuzeniKur(eski: Talep, g: Govde, o: SiparisOrtami): Sipar
   return {
     yazim: { kalemler, teklifler: tekliflerYeni, karar, durum: 'siparis_verildi' },
     satirBilgileri: atama.map((a) => ({ teklifId: a.teklifId, kalemId: a.kalemId, beklenenTeslim: a.pay.beklenenTeslim, notlar: a.pay.notlar })),
-    yeniTeklifler, kalemKopyalari, bolunenler, yeniFirmalar,
+    yeniTeklifler, kalemKopyalari, bolunenler, yeniFirmalar, kosulDegisiklikleri, kosulOncesi,
   };
 }
 
 // S1 a (22.11): onaylı tutarı aşan ya da onaylı kararda olmayan firmaya giden sipariş onaya düşer; karşılaştırma siparişin toplam
 // tutarıyladır (TL, KDV hariç). Tutar hesaplanamıyorsa onaya düşer (sessizce onaysız geçmez).
-export function siparisOnayiGerekirMi(x: { onayliTutar: number | null; yeniTutar: number | null; yeniFirmalar: readonly string[] }): boolean {
+export function siparisOnayiGerekirMi(x: { onayliTutar: number | null; yeniTutar: number | null; yeniFirmalar: readonly string[]; kosulDegisiklikleri?: readonly KosulDegisikligi[] }): boolean {
   if (x.yeniFirmalar.length > 0) return true;
+  if (kosulOnayIster(x.kosulDegisiklikleri ?? [])) return true;
   if (x.onayliTutar === null || x.yeniTutar === null) return true;
   return x.yeniTutar > x.onayliTutar + 0.005;
 }
@@ -213,14 +267,20 @@ export function kalemDegisikligiOnaysizMi(kalem: { miktar: string | null; birim:
 }
 
 // Hareket metni: sipariş verildi; bölünen kalemler ve onaya düşen siparişin onayı (kim önerdi) yazılır.
-export function siparisHareketi(x: { bolunenler: readonly string[]; onay?: { oneren: string; onayliTutar: string | null; yeniTutar: string | null } }): string {
+export function siparisHareketi(x: { bolunenler: readonly string[]; kosul?: readonly KosulDegisikligi[]; onay?: { oneren: string; onayliTutar: string | null; yeniTutar: string | null } }): string {
   const bol = x.bolunenler.length > 0 ? `; bölünen: ${x.bolunenler.join('; ')}` : '';
+  const kosul = (x.kosul ?? []).length > 0 ? `; teklif koşulu: ${kosulMetinleri(x.kosul!)}` : '';
   const onay = x.onay === undefined ? '' : `; onaya düşen sipariş onaylandı (öneren ${x.onay.oneren}, tutar ${x.onay.onayliTutar ?? '-'} → ${x.onay.yeniTutar ?? '-'} TL)`;
-  return `Sipariş verildi${bol}${onay}`.slice(0, 1000);
+  return `Sipariş verildi${bol}${kosul}${onay}`.slice(0, 1000);
 }
-export function oneriHareketi(x: { gerekce: string; onayliTutar: string | null; yeniTutar: string | null; yeniFirmalar: readonly string[] }): string {
+export function oneriHareketi(x: { gerekce: string; onayliTutar: string | null; yeniTutar: string | null; yeniFirmalar: readonly string[]; kosul?: readonly KosulDegisikligi[] }): string {
   const firma = x.yeniFirmalar.length > 0 ? `; yeni firma: ${x.yeniFirmalar.join(', ')}` : '';
-  return `Sipariş onaya gönderildi: ${x.gerekce}; tutar ${x.onayliTutar ?? '-'} → ${x.yeniTutar ?? '-'} TL${firma}`.slice(0, 1000);
+  const kosul = (x.kosul ?? []).length > 0 ? `; teklif koşulu: ${kosulMetinleri(x.kosul!)}` : '';
+  return `Sipariş onaya gönderildi: ${x.gerekce}; tutar ${x.onayliTutar ?? '-'} → ${x.yeniTutar ?? '-'} TL${firma}${kosul}`.slice(0, 1000);
+}
+// Onaya düşen öneri teklifin o anki koşuluyla kurulur; onayda teklifin koşulu farklıysa öneri eskidir (Risk U4).
+export function oneriKosuluEskiMi(oneri: Readonly<Record<string, SiparisKosulu>>, simdi: Readonly<Record<string, SiparisKosulu>>): boolean {
+  return Object.entries(oneri).some(([id, k]) => simdi[id] === undefined || kosulFarklari(id, '', k, simdi[id]!).length > 0);
 }
 
 // ---- 3574-2a: verilmiş siparişin değişikliği. Gövde siparişin bütün satırlarını son hâliyle taşır; kural eskiyle kıyaslar, kilitleri

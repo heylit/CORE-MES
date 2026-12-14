@@ -61,7 +61,7 @@ import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onayFormuBandi, vekalet
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
-import { SIPARIS_ILETILERI, oneriHareketi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni } from './siparis-kurallar.ts';
+import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
 import { butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
 import * as s from './sorgular.ts';
@@ -2080,6 +2080,14 @@ export async function siparisOnerisiGeriAl(db: Db, k: Kullanici, id: string, g: 
 function siparisOnerisiGovdesi(govde: unknown): NonNullable<SiparisOnerisi['govde']> {
   return siparisVerGovdesi.omit({ surum: true }).parse(govde);
 }
+// 4467 D6: öneri anındaki teklif koşulu (sunucunun sakladığı; D6'dan önceki önerilerde yok).
+const kosulOncesiSemasi = z.record(z.string(), z.object({
+  avansYuzdesi: z.string(), vadeGun: z.number(), iskontoYuzdesi: z.string(), nakliye: z.string(), nakliyeDahil: z.boolean(), teslimSekli: z.string(),
+}));
+function oneriKosulOncesi(govde: unknown): Record<string, SiparisKosulu> | null {
+  const k = typeof govde === 'object' && govde !== null && 'kosulOncesi' in govde ? govde.kosulOncesi : undefined;
+  return k === undefined ? null : kosulOncesiSemasi.parse(k);
+}
 // Bağlı kalemler bölünmez (R1): fason, emir, satış siparişi bağı; birleşen talepten gelen kalem; kabul sınırı olan kalem.
 async function bagliKalemler(db: Db, t: Talep): Promise<Set<string>> {
   const kabul = (await s.kalemKabulleriOku(db, [t.id])).filter((x) => x.yalnizAyni || x.sartliKabul || x.kaliteler !== null || x.durumlar !== null || x.payMm !== null);
@@ -2154,13 +2162,14 @@ export async function siparisVer(db: Db, k: Kullanici, id: string, g: SiparisVer
   const kdvler = govde.siparisler.map((x) => ({ teklifId: x.teklifId, siparisTarihi: x.siparisTarihi, kdvOrani: x.kdvOrani }));
   await siparisKdvleriniDenetle(db, kdvler);
   const { duzen, onayliTutar, yeniTutar } = await siparisDuzeniHazirla(db, eski, { ...govde, gerekce });
-  if (!siparisOnayiGerekirMi({ onayliTutar, yeniTutar, yeniFirmalar: duzen.yeniFirmalar })) {
-    return siparisiUygula(db, k, eski, duzen, surum, izYaz, siparisHareketi({ bolunenler: duzen.bolunenler }), kdvler);
+  if (!siparisOnayiGerekirMi({ onayliTutar, yeniTutar, yeniFirmalar: duzen.yeniFirmalar, kosulDegisiklikleri: duzen.kosulDegisiklikleri })) {
+    return siparisiUygula(db, k, eski, duzen, surum, izYaz, siparisHareketi({ bolunenler: duzen.bolunenler, kosul: duzen.kosulDegisiklikleri }), kdvler);
   }
   if (gerekce === '') throw dogrulama(SIPARIS_ILETILERI.gerekceZorunlu, 'gerekce');
   // R4: öneri ayrı kayıttır; talep onaya kadar eski hâlinde kalır. Sürüm artar (aynı anda gelen kayıt eski sürümle reddedilir).
   await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
-  const oneri = { talepId: id, tur: 'siparis-ver' as const, govde: { ...govde, gerekce }, onayliTutar: tutarMetni(onayliTutar), yeniTutar: tutarMetni(yeniTutar), yeniFirmalar: duzen.yeniFirmalar, gerekce, onerenKisiId: k.id };
+  // 4467 D6: teklif yalnız onayda yazılır; teklifin öneri anındaki koşulu saklanır, onayda farklıysa öneri eskidir (Risk U4).
+  const oneri = { talepId: id, tur: 'siparis-ver' as const, govde: { ...govde, gerekce, kosulOncesi: duzen.kosulOncesi }, kosul: duzen.kosulDegisiklikleri, onayliTutar: tutarMetni(onayliTutar), yeniTutar: tutarMetni(yeniTutar), yeniFirmalar: duzen.yeniFirmalar, gerekce, onerenKisiId: k.id };
   if (!(await s.siparisOnerisiEkle(db, oneri))) throw cakisma(SIPARIS_ILETILERI.bekleyenVar);
   await s.hareketEkle(db, id, randomUUID(), oneriHareketi(oneri), k.id);
   await bildirimGonder(db, {
@@ -2252,6 +2261,8 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
   const kdvler = oneriGovdesi.siparisler.map((x) => ({ teklifId: x.teklifId, siparisTarihi: x.siparisTarihi, kdvOrani: x.kdvOrani }));
   await siparisKdvleriniDenetle(db, kdvler);
   const { duzen, onayliTutar, yeniTutar } = await siparisDuzeniHazirla(db, eski, oneriGovdesi);
+  const oneriKosulu = oneriKosulOncesi(o.govde);
+  if (oneriKosulu !== null && oneriKosuluEskiMi(oneriKosulu, duzen.kosulOncesi)) throw gecersiz(SIPARIS_ILETILERI.oneriKosulDegisti);
   if (o.yeniTutar !== null && (yeniTutar === null || yeniTutar > Number(o.yeniTutar) + 0.005)) throw gecersiz(SIPARIS_ILETILERI.oneriTutarDegisti);
   const v = vekaletli
     ? await vekaletleKarar(db, k, { kararVeren: o.onerenKisiId, talepEdenler, sonuc: 'onay', tutar: async () => yeniTutar, denetim: true }) : null;
@@ -2260,7 +2271,7 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
     if (kademe !== null) throw yetkiYok(kademe);
   }
   await s.siparisOnerisiSil(db, id);
-  const metin = siparisHareketi({ bolunenler: duzen.bolunenler, onay: { oneren, onayliTutar: tutarMetni(onayliTutar), yeniTutar: tutarMetni(yeniTutar) } });
+  const metin = siparisHareketi({ bolunenler: duzen.bolunenler, kosul: duzen.kosulDegisiklikleri, onay: { oneren, onayliTutar: tutarMetni(onayliTutar), yeniTutar: tutarMetni(yeniTutar) } });
   await siparisiUygula(db, k, eski, duzen, g.surum, izYaz, metin, kdvler);
   await s.onayEkle(db, id, { id: randomUUID(), sonuc: 'onay', notlar: `Sipariş onayı${g.notlar === '' ? '' : `: ${g.notlar}`}`.slice(0, 2000) }, k.id,
     v === null ? sonuc === 'dortGozsuz' : v.dortGozsuz, v?.vekaletId ?? null);
