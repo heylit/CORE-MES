@@ -83,6 +83,14 @@ describe('Depo ve konumlar (4470 D6, T14)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith(uc))).toBe(true));
   });
 
+  it.each([['raflar'], ['ayarlar'], ['harita']])('?bolum=%s: konum görünümü cipleri yalnız Konumlar sekmesinde, harita cipleri yalnız Depo haritasında', async (bolum) => {
+    sunucuKur({ ...RAFCI }, DEPO_YOLLARI);
+    ac(`/stok/depo?bolum=${bolum}`);
+    await waitFor(() => expect(seciliSekme('Depo ve konumlar bölümleri')).toBe(bolum === 'harita' ? 'Depo haritası' : bolum === 'raflar' ? 'Raflar' : 'Ayarlar'));
+    expect(screen.queryByRole('group', { name: 'Konum görünümü' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Harita görünümü' }) !== null).toBe(bolum === 'harita');
+  });
+
   it('sekme ilk görünümünü, cip kendi görünümünü adrese yazar; okuyucuya ?bolum=ayarlar adresi sekmeyi gösterir', async () => {
     sunucuKur(OKUYUCU, DEPO_YOLLARI);
     ac('/stok/depo?bolum=fason');
@@ -136,6 +144,22 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
     expect(within(sayim).getByLabelText('Sayılan Deneme flanş')).toBeTruthy();
     expect(within(sayim).queryByText('Sistemde')).toBeNull();
     expect(konum()).toBe('/stok/konumlar/41');
+  });
+
+  it('boş gözde Sayım sekmesinde Kör sayım düğmesi yok', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, { ...KONUM, bakiyeler: [] }), 'GET /stok/hareketler': () => json(200, BOS) });
+    ac('/stok/konumlar/41?bolum=sayim');
+    expect(await screen.findByText('Bu konumda sayım farkı kaydı yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Kör sayım/ })).toBeNull();
+  });
+
+  it('Malzemeler sekme sayısı malzeme çeşididir: iki partili tek malzeme 1', async () => {
+    const ikinci: BakiyeSatiri = { ...bakiye, id: 502, partiId: 78, partiEtiketi: 'LOT-DENEME-78', miktar: '3.000' };
+    sunucuKur(OKUYUCU, { 'GET /stok/konumlar/41': () => json(200, { ...KONUM, bakiyeler: [bakiye, ikinci] }) });
+    ac('/stok/konumlar/41');
+    const tablo = await screen.findByRole('table', { name: 'Gözdeki stok' });
+    expect(within(tablo).getAllByText('Deneme flanş')).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: /^Malzemeler/ }).textContent).toMatch(/^Malzemeler1(\D|$)/);
   });
 
   it('sayım kaydı yoksa boş metin, sıfır satır uydurulmaz', async () => {
