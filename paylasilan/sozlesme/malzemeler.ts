@@ -328,6 +328,19 @@ export type DemirbasMakineSecenekleriCevabi = z.output<typeof demirbasMakineSece
 export const LOGO_GELEN_DURUMLARI = ['yeni', 'bagsiz', 'bagli', 'kod-cakismasi'] as const;
 export const LOGO_FARK_ALANLARI = ['aciklama_1', 'aciklama_2', 'aciklama_3'] as const;
 export const LOGO_GELEN_SAYFA_BOYU = 100;
+// 4463 (kart a, 05:17Z): malzeme seçicilerinde Logo araması. Seçiciyi kullanan herkes arar; cevap yalnız kod, ad, birim seti ve CORE durumu
+// taşır (fiyat, cari, stok yok). CORE durumu her istekte okunur; Logo cevabı logo modülünde önbelleklidir.
+export const logoSeciciAramaSorgusu = z.object({ q: z.string().trim().min(3, 'En az 3 karakter yazın.').max(100) });
+export const logoSeciciAramaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata', 'mesgul']),
+  ileti: z.string().nullable(),
+  kartlar: z.array(z.object({
+    logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable(), birimSeti: z.string().nullable(),
+    kartTuru: z.string().nullable(), aktif: z.boolean(), durum: z.enum(LOGO_GELEN_DURUMLARI), koduUyar: z.boolean(),
+    tmi: z.object({ kimlik: z.string(), stokKodu: z.string(), onayDurumu: z.enum(KATALOG_KART_DURUMLARI), surum: surumSemasi }).nullable(),
+  })).max(20),
+});
+export type LogoSeciciAramaCevabi = z.output<typeof logoSeciciAramaCevabi>;
 export const logoGelenSorgusu = z.object({
   // Logo kayıt numarası imleci: bu numaradan sonrakiler.
   sonra: z.coerce.number<number>().int().min(0).prefault(0),

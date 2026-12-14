@@ -305,8 +305,9 @@ export const LOGO_MALZEME_ARAMA_SONUCU = 20;
 export const logoMalzemeAramaSorgusu = z.object({
   q: z.string().trim().min(LOGO_MALZEME_ARAMA_EN_AZ, `En az ${LOGO_MALZEME_ARAMA_EN_AZ} karakter yazın.`).max(LOGO_MALZEME_ARAMA_EN_COK),
 });
+// 4463: 'mesgul' Logo'ya o an gidilmediğini söyler (kuyruk dolu ya da kişinin dakikalık sınırı); CORE araması etkilenmez.
 export const logoMalzemeAramaCevabi = z.object({
-  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata']),
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata', 'mesgul']),
   ileti: z.string().nullable(),
   kartlar: z.array(z.object({ logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable() })).max(LOGO_MALZEME_ARAMA_SONUCU),
 });

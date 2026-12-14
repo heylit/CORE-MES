@@ -2912,3 +2912,32 @@ const YENILEME_DURUMU = {
 export function yenilemeBakimi(k: { zaman: string; sonuc: keyof typeof YENILEME_DURUMU; ileti: string } | null) {
   return k === null ? null : { baslik: 'Yardımcı yenileme', zaman: k.zaman, ...YENILEME_DURUMU[k.sonuc], ileti: k.ileti };
 }
+
+// 4463: malzeme araması her aramada Logo'ya gidebildiği için yardımcı (tek lisans, cevap 60 sn'ye kadar) korunur. Önbellek yalnız Logo'nun
+// kart listesini tutar; CORE durumu her istekte okunur. Anahtar Türkçe küçük harfe çevrilir ki "MİL", "mil" tek istek olsun.
+export const MALZEME_ARAMA_ONBELLEK_MS = 10 * 60_000;
+export const MALZEME_ARAMA_ONBELLEK_EN_COK = 200;
+// Kişi başı dakikada Logo'ya giden arama; önbellekten dönen ve aynı metnin süren aramasına katılan sayılmaz.
+export const MALZEME_ARAMA_KISI_DAKIKA = 6;
+export const MALZEME_ARAMA_PENCERE_MS = 60_000;
+// Logo'ya giden (çalışan + bekleyen) arama sınırı; aşımda beklemeden 'mesgul' döner.
+export const MALZEME_ARAMA_KUYRUK = 2;
+export const LOGO_MESGUL_ILETISI = 'Logo meşgul; birazdan tekrar deneyin. CORE araması etkilenmez.';
+
+export function aramaAnahtari(metin: string): string {
+  return metin.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
+}
+export function onbellekTaze(zaman: number, simdi: number): boolean {
+  return simdi - zaman >= 0 && simdi - zaman < MALZEME_ARAMA_ONBELLEK_MS;
+}
+// Son pencere içindeki gidişler; sınır doluysa yeni gidiş yok.
+export function kisiGidisleri(zamanlar: readonly number[], simdi: number): number[] {
+  return zamanlar.filter((z) => simdi - z >= 0 && simdi - z < MALZEME_ARAMA_PENCERE_MS);
+}
+export function kisiSiniriDolu(zamanlar: readonly number[], simdi: number): boolean {
+  return kisiGidisleri(zamanlar, simdi).length >= MALZEME_ARAMA_KISI_DAKIKA;
+}
+// Önbellek sınırı aşılınca en eski yazılan anahtarlar atılır (Map ekleme sırası).
+export function atilacakAnahtarlar(anahtarlar: readonly string[]): string[] {
+  return anahtarlar.slice(0, Math.max(0, anahtarlar.length - MALZEME_ARAMA_ONBELLEK_EN_COK));
+}

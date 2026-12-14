@@ -33,7 +33,7 @@ import { sonAlisTuru } from './son-alis.ts';
 import { BEKLEME_NEDENLERI, faturaTuru, listeOkumaTuru, malKabulTuru, malzemeFisiTuru, malzemeKartiOkumaTuru, malzemeKoduTuru, malzemeTuru, stokOkumaTuru, kullanimOkumaTuru, satinAlmaTuru, satisTuru, stokMalzemeFisiKaynagi, yeniSurecBellegi } from './servis.ts';
 import { cariCrmKodlariOku, logoBelgeAra, logoCariAra, logoCariOku, logoMalzemeAra } from './servis.ts';
 import type { CariOkumasi, MalzemeFisiKaynagi, SatinAlmaKaynagi, SatisKaynagi, TurSonucu, TxAcan } from './servis.ts';
-import type { LogoCari, LogoMalzemeKarti } from './kurallar.ts';
+import type { LogoCari } from './kurallar.ts';
 import type { DisSiparisCevabi, LogoBelgeAramaCevabi, LogoBelirsizKontrolCevabi, LogoKontrolluGonderCevabi, LogoTekKayitCevabi, LogoBelgeAramaTuru, LogoKartAlislariCevabi, LogoKartHareketleriCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { kartAlislari, kartHareketleri } from './kart-bolumu.ts';
 import { logoKontrol, logoKontrolluGonder } from './kontrollu-gonder.ts';
@@ -288,8 +288,9 @@ export const siraliOturumDene = (kopru: KopruIstemcisi) => sirali(() => oturumuD
 // 2118: cari arama kullanıcı isteğiyle gelir; köprüye zamanlanmış işlerle aynı sıradan gider (tek oturum). Uç transaction dışında çağırır.
 export const logodaCariAra = (vt: TxAcan, metin: string): Promise<CariOkumasi<LogoCari[]>> => sirali(() => logoCariAra(vt, ortamKoprusu, metin));
 // 3080 a: Logo geçişinde tek kart araması; cari aramasıyla aynı sıradan gider. Uç transaction dışında çağırır.
-export const logodaMalzemeAra = (vt: TxAcan, kisiId: number, metin: string): Promise<CariOkumasi<LogoMalzemeKarti[]>> =>
-  sirali(() => logoMalzemeAra(vt, ortamKoprusu, kisiId, metin));
+// 4463: önbellek ve kişi sınırı sıradan önce bakılır; yalnız Logo'ya giden istek köprünün sırasına girer.
+export const logodaMalzemeAra = (vt: TxAcan, kisiId: number, metin: string) =>
+  logoMalzemeAra(vt, ortamKoprusu, kisiId, metin, Date.now, sirali);
 // 3360 a: beş listedeki "Logo'da ara"; cari aramasıyla aynı sıradan gider. Uç transaction dışında çağırır.
 export const logodaBelgeAra = (
   vt: TxAcan, tur: LogoBelgeAramaTuru, metin: string, fiyatGorunur: boolean, a: { kisiId?: number; belge?: number } = {},
