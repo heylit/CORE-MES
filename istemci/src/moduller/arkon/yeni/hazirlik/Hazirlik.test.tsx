@@ -307,7 +307,13 @@ describe('A2 Hazırlık ekranı', () => {
     arkonAc('/arkon/hazirlik');
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
-    fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
+    const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
+    // 4471 Test G2: Uyarır satırı eksikken gönder düğmesinin altında gidecek eksik adıyla söylenir; düğme açıktır
+    const not = await within(d).findByText(/^Uyarıyla gider, eksik: Teknik resim/, undefined, { timeout: 10000 });
+    expect(not.closest('[data-ton]')?.getAttribute('data-ton')).toBe('uyari');
+    expect(within(d).queryByText(/^Gönderilemez, eksik/)).toBeNull();
+    expect(gonder.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(gonder);
     await waitFor(() => { expect(paketYazimi(istekler, resimsiz.id).some((p) => p.status === 'published')).toBe(true); }, { timeout: 10000 });
     expect(paketYazimi(istekler, resimsiz.id).find((p) => p.status === 'published')?.history?.at(-1)).not.toHaveProperty('eksikle');
   }, 40000);
