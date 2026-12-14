@@ -5,7 +5,9 @@ import type { OkutModu } from './okutma-modlari.ts';
 
 export type PanelSekmesi = 'okut' | 'al' | 'sepet' | 'et' | 'iste';
 // `mod` paneli o okutma modunda açar (2022 b: okutarak yapılan iş yalnız paneldedir; eski sayfa adresi panele döner).
-export interface PanelIstegi { sekme: PanelSekmesi; depoSepeti?: boolean; mod?: OkutModu }
+// `teslim` (4475 D3b): malzeme sayfasındaki bakiye satırından gelir; Elimdekiler'in teslim formu o yer ve satırla açılır.
+export interface PanelTeslimi { konumId: number; malzemeId: number; partiId: number | null; statuId: number | null }
+export interface PanelIstegi { sekme: PanelSekmesi; depoSepeti?: boolean; mod?: OkutModu; teslim?: PanelTeslimi }
 export const MALZEME_PANELI_AC = 'tmi:malzeme-paneli-ac';
 
 let bekleyen: PanelIstegi | null = null;
