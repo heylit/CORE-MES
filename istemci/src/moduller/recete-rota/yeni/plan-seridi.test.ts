@@ -110,6 +110,23 @@ describe('plan şeridi: durum', () => {
     expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar)
       .toEqual(['1 adım makinesi olmayan istasyonda, canlıya alınmaz (K OP 10): istasyona makine tanımlayın ya da rotada adımın makinesini seçin.']);
   });
+  it('4476: emirde planlanacak olmayan adımın yerleşmeme nedeni uyarı olmaz', () => {
+    const motor = yerlesmeyenli([
+      { emirNo: 'Z', opNo: 90, neden: 'ORN-FREZE istasyonunda aktif makine yok.', nedenKodu: 'makine-yok' },
+      { emirNo: 'Z', opNo: 91, neden: 'ORN-TESVIYE istasyonunda yetkin kişi yok.', nedenKodu: 'yetkin-kisi-yok' },
+    ]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar).toEqual([]);
+  });
+  it('4476: vardiyası seçilmemiş kişi nedeni de motorun cümlesiyle uyarı olur', () => {
+    const motor = yerlesmeyenli([{ emirNo: 'K', opNo: 10, neden: 'ORN-GKK istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.', nedenKodu: 'kisi-vardiyasiz' }]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar)
+      .toEqual(['1 adım yerleşmedi (K OP 10): ORN-GKK istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.']);
+  });
+  it('4476: kişi adımı başka kişideyse fark metni kişiyi de söyler', () => {
+    const k = canli([], { sonCanliyaAlma: { zaman: '2026-10-24T09:30:00.000Z', kisi: 'Deneme 1' }, kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10')] }] });
+    expect(seritDurumu(k, { 'K|10': kisiYer(8, '08:00') }, null, yerlesmeyenli([])))
+      .toMatchObject({ tur: 'canli', motorFarki: 1, parca: '1 iş canlıda başka sırada, makinede ya da kişide' });
+  });
   it('4476: kişiye yerleşmiş ve canlıda olan adım hiçbir uyarıya ve fark sayısına girmez', () => {
     const k = canli([{ makineId: 1, isler: [is('A|10')] }], { kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10')] }] });
     expect(seritDurumu(k, { 'A|10': yer(1, '08:00'), 'K|10': kisiYer(7, '08:00') }, null, yerlesmeyenli([])))
