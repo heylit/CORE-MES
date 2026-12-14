@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import type { KucukResimlerCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import type { BitenEmirlerCevabi, Emir, EmirAyrintiCevabi, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { BitenEmirlerCevabi, Emir, EmirAyrintiCevabi, EmirlerCevabi, ParcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
@@ -106,6 +106,20 @@ describe('UretimEmirleri liste', () => {
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
     expect(screen.queryByRole('button', { name: /Parça revizyonu seçilmemiş/ })).toBeNull();
+  });
+
+  it('4484: "Rota" sütunu rota adı ve revizyonudur, aynı rotada yenisi yürürlükteyse alt satırda; rotasız emirde "Rotasız"; Parça rev. ayrı sütun', async () => {
+    const ROTALI = { ...PLANLI, malzemeNo: 9, parcaRevizyonu: '01', rota: { ad: 'Standart', standart: true, harf: 'A', yururlugeAlma: null, yururlukteHarf: 'B' } } as Emir;
+    const GUNCEL = { ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: '02', rota: { ad: 'FAI', standart: false, harf: 'C', yururlugeAlma: null, yururlukteHarf: 'C' } } as Emir;
+    const ROTASIZ = { ...BITMIS, durum: 'planli', bitis: null, saglamAdet: null, malzemeNo: 9, parcaRevizyonu: null, rota: null } as Emir;
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([ROTALI, GUNCEL, ROTASIZ])) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    const hucre = (no: string, baslik: string) => screen.getByText(no).closest('tr')!.querySelector(`td[data-baslik="${baslik}"]`)?.textContent;
+    expect([hucre('EM-1', 'Rota'), hucre('EM-2', 'Rota'), hucre('EM-3', 'Rota')]).toEqual(['Standart · Rev AYürürlükte Rev B', 'FAI · Rev C', 'Rotasız']);
+    expect([hucre('EM-1', 'Parça rev.'), hucre('EM-2', 'Parça rev.'), hucre('EM-3', 'Parça rev.')]).toEqual(['Rev 01', 'Rev 02', 'Rev —']);
+    // Revizyon malzeme adının altında tekrar yazılmaz.
+    expect(hucre('EM-1', 'Malzeme adı')).toBe('Deneme mil');
   });
 
   it('bos liste ve sunucu hatasi gosterilir', async () => {
@@ -220,6 +234,38 @@ describe('EmirAyrintisi', () => {
     expect(screen.queryByText(/Emir adedinden/)).toBeNull();
     expect(screen.getByText('Henüz kayıt yok')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Adımlar ve hazırlık' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {
+    const ROTA = { ad: 'Standart', standart: true, harf: 'A', yururlugeAlma: '2026-11-20T09:30:00+00:00', yururlukteHarf: 'B' };
+    const EMIR = { ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: '01', parcaRevizyonuSecimGerekli: false, rota: ROTA } as Emir;
+    const kart = (kod: string) => () => json(200, { cizim: { belgeId: 4, ad: 'Deneme çizim' }, revizyonlar: [
+      { revizyonId: 12, kod, durum: 'yayinda', yayinlandi: '2026-12-01T08:00:00+00:00', rotaUyarisi: null },
+    ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi);
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti(EMIR), 'GET /adimli-emirler/parca-revizyonlari': kart('02') });
+    ac(ekran, '/uretim-emirleri/2');
+    const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
+    const deger = (ad: string) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
+    expect(deger('Rota')).toBe('Standart');
+    expect(deger('Rota revizyonu')).toBe(`Rev A · yürürlük ${new Date('2026-11-20T09:30:00+00:00').toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}`);
+    expect(deger('Parça revizyonu')).toBe('Rev 01');
+    const tablo = within(bolum.getByRole('table', { name: 'Emrin revizyonları' }));
+    const satir = (kalem: string) => [...tablo.getByText(kalem).closest('tr')!.querySelectorAll('td')].map((t) => t.textContent);
+    expect(satir('Rota (Standart)')).toEqual(['Rota (Standart)', 'Rev A', 'Rev B', 'Yeni revizyon var']);
+    expect(await tablo.findByText('Rev 02')).toBeTruthy();
+    expect(satir('Parça (çizim)')).toEqual(['Parça (çizim)', 'Rev 01', 'Rev 02', 'Yeni revizyon var']);
+    cleanup();
+    // Güncel emir: iki satır da "Güncel"; rotasız emirde rota satırı yok, formda "Rotasız".
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti({ ...EMIR, parcaRevizyonu: '02', rota: { ...ROTA, yururlukteHarf: 'A' } } as Emir), 'GET /adimli-emirler/parca-revizyonlari': kart('02') });
+    ac(ekran, '/uretim-emirleri/2');
+    const guncel = within(await screen.findByRole('table', { name: 'Emrin revizyonları' }));
+    await waitFor(() => { expect(guncel.getAllByText('Güncel')).toHaveLength(2); });
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti({ ...EMIR, rota: null } as Emir), 'GET /adimli-emirler/parca-revizyonlari': kart('01') });
+    ac(ekran, '/uretim-emirleri/2');
+    const rotasiz = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
+    expect(rotasiz.getByText('Rota', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Rotasız');
+    expect(rotasiz.queryByText(/^Rota \(/)).toBeNull();
   });
 
   // 4287 a: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını Ürün ve rotalar'da açar.

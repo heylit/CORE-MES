@@ -61,7 +61,8 @@ describe('3755 emir sayfasında parça revizyonu', () => {
       'GET /adimli-emirler/parca-revizyonlari': () => json(200, LISTE),
     });
     ac(ekran, '/uretim-emirleri/2');
-    await screen.findByText('ORN-001');
+    // Malzeme no kimlik satırında ve Emir bilgileri'nde (4484) yazılır.
+    await screen.findAllByText('ORN-001');
     await waitFor(() => { expect(screen.queryByText(/Kartta yeni revizyon/)).toBeNull(); });
     expect(screen.queryByRole('status', SERIT)).toBeNull();
   });

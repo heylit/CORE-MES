@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { ParcaRevizyonlariCevabi, ParcaRevizyonuDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { EmirRotasi, ParcaRevizyonlariCevabi, ParcaRevizyonuDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import {
   kartinYeniParcaRevizyonu, PARCA_REVIZYONU_YOK, parcaRevizyonuAcikMi, parcaRevizyonuMetni, parcaRevizyonuSecimIhlali, rotaCizimFarkiUyarisi, rotaninCizimRevizyonu,
@@ -19,6 +19,17 @@ let rotaYururlukleri: RotaYururlukCozucusu | null = null;
 export function rotaYururlukCozucusuKaydet(c: RotaYururlukCozucusu | null): RotaYururlukCozucusu | null {
   const onceki = rotaYururlukleri;
   rotaYururlukleri = c;
+  return onceki;
+}
+
+// 4484: listenin ve Emir bilgileri'nin "Rota"sı rota modülünden kablolamayla gelir; bağ yoksa (testte) rota alanı yazılmaz.
+export type RotaKunyeCozucusu = (db: Db, idler: readonly number[]) => Promise<Map<number, {
+  rotaAd: string; standart: boolean; harf: string; yururlugeAlma: string | null; yururlukteHarf: string | null;
+}>>;
+let rotaKunyeleri: RotaKunyeCozucusu | null = null;
+export function rotaKunyeCozucusuKaydet(c: RotaKunyeCozucusu | null): RotaKunyeCozucusu | null {
+  const onceki = rotaKunyeleri;
+  rotaKunyeleri = c;
   return onceki;
 }
 
@@ -100,7 +111,7 @@ export async function emirlerinParcaRevizyonlari(db: Db, emirIdleri: readonly nu
 }
 
 // Liste satırı: emrin "Rev"i ve seçim isteniyor mu (açık, revizyonu boş, kartın çizimi var). Belge Merkezi tek istekte okunur.
-export interface ListeParcaRevizyonu { parcaRevizyonu: string | null; parcaRevizyonuSecimGerekli: boolean }
+export interface ListeParcaRevizyonu { parcaRevizyonu: string | null; parcaRevizyonuSecimGerekli: boolean; rota?: EmirRotasi | null }
 export async function listeParcaRevizyonlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, ListeParcaRevizyonu>> {
   if (emirIdleri.length === 0) return new Map();
   const emirler = await s.ustEmirlerBul(db, emirIdleri);
@@ -108,10 +119,18 @@ export async function listeParcaRevizyonlari(db: Db, emirIdleri: readonly number
   const cizimli = bos.length === 0 ? new Set<number>()
     : new Set([...(await malzemelerinParcaCizimleri(db, [...new Set(bos.flatMap((e) => (e.malzemeNo === null ? [] : [e.malzemeNo])))])).entries()]
       .filter(([, c]) => c.revizyonlar.length > 0).map(([no]) => no));
-  return new Map(emirler.map((e) => [e.id, {
-    parcaRevizyonu: e.parcaCizimRevizyonId === null ? null : parcaRevizyonuMetni(e.parcaRevizyonKodu),
-    parcaRevizyonuSecimGerekli: e.parcaCizimRevizyonId === null && e.malzemeNo !== null && parcaRevizyonuAcikMi(e.durum, e.arsiv) && cizimli.has(e.malzemeNo),
-  }]));
+  const rotaIdleri = [...new Set(emirler.flatMap((e) => (e.kaynakRotaRevizyonId === null ? [] : [e.kaynakRotaRevizyonId])))];
+  const rotalar = rotaKunyeleri === null ? null : rotaIdleri.length === 0 ? new Map() : await rotaKunyeleri(db, rotaIdleri);
+  return new Map(emirler.map((e) => {
+    const r = e.kaynakRotaRevizyonId === null ? undefined : rotalar?.get(e.kaynakRotaRevizyonId);
+    return [e.id, {
+      parcaRevizyonu: e.parcaCizimRevizyonId === null ? null : parcaRevizyonuMetni(e.parcaRevizyonKodu),
+      parcaRevizyonuSecimGerekli: e.parcaCizimRevizyonId === null && e.malzemeNo !== null && parcaRevizyonuAcikMi(e.durum, e.arsiv) && cizimli.has(e.malzemeNo),
+      ...(rotalar === null ? {} : {
+        rota: r === undefined ? null : { ad: r.rotaAd, standart: r.standart, harf: r.harf, yururlugeAlma: r.yururlugeAlma, yururlukteHarf: r.yururlukteHarf },
+      }),
+    }];
+  }));
 }
 
 // Basılan ve terminale giden "Rev": emre sabitlenen revizyon; seçilmemiş emirde kartın yayındaki çizimi (üretim durmaz, bugünkü gibi basılır).

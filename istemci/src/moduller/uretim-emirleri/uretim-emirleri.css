@@ -285,3 +285,7 @@
 .tc-emir-alt-ikame small.tc-emir-alt-not { color: var(--hold); }
 .tc-emir-alt-altbilgi { justify-content: flex-end; }
 .tc-emir-alt-altbilgi > .tc-emir-not { flex: 1 1 100%; text-align: end; }
+/* 4484: Emir bilgileri. Form genişlikte iki sütuna akar (dl'in satırları ızgaranın hücreleri), telefonda tek sütun; revizyon tablosu altında. */
+.tc-emir-bilgi { display: grid; gap: var(--b-3); margin: 0 0 var(--b-4); min-width: 0; }
+.tc-emir-bilgi-baslik { margin: 0; font-size: var(--yazi-m); }
+.tc-emir-bilgi-form .tc-bilgi { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cekmece-genis)), 1fr)); column-gap: var(--b-5); }

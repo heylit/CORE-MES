@@ -8,7 +8,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, parcaRevMetni, saglamSayisi, seritTonu, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, parcaRevMetni, rotaMetni, saglamSayisi, seritTonu, zamanMetni } from './gorunum.ts';
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
@@ -60,6 +60,7 @@ const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => str
 const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
   acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
   planBaslangic: (e) => e.planBaslangic ?? null, planBitis: (e) => e.planBitis ?? null, termin: (e) => e.termin ?? null, kapanis: (e) => e.kapanis ?? null,
+  rota: (e) => (e.rota === null ? 'Rotasız' : rotaMetni(e.rota)), parcaRev: (e) => e.parcaRevizyonu ?? null,
   saglam: saglamSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket,
 };
 const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean): Sutun<IzlemeEmri>[] => [
@@ -69,12 +70,19 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   { anahtar: 'parca', kartta: true, kartTamSatir: true, baslik: 'Malzeme adı', sirala: true, csv: (e) => e.parcaAd, hucre: (e) => (
     <span className="tc-emir-parca">
       {e.malzemeNo != null && <KucukResimKutusu resim={resimler.get(e.malzemeNo)} ad={e.parcaAd} />}
-      <span>
-        {e.parcaAd}
-        {e.parcaRevizyonu !== undefined && <small className="tc-emir-alt-satir tc-emir-rev" data-bos={e.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(e.parcaRevizyonu)}</small>}
-      </span>
+      <span>{e.parcaAd}</span>
     </span>
   ) },
+  // 4484: emrin açıldığı rota ve parça (çizim) revizyonu ayrı sütunlardır; aynı rotada daha yeni revizyon yürürlükteyse alt satırda yazılır.
+  { anahtar: 'rota', kartta: true, baslik: 'Rota', sirala: true, csv: (e) => (e.rota === null ? 'Rotasız' : rotaMetni(e.rota)), hucre: (e) => (e.rota === undefined ? null : e.rota === null ? <span className="tc-emir-alt-satir">Rotasız</span> : (
+    <span>
+      {rotaMetni(e.rota)}
+      {e.rota.yururlukteHarf !== null && e.rota.yururlukteHarf !== e.rota.harf && <small className="tc-emir-alt-satir">{`Yürürlükte Rev ${e.rota.yururlukteHarf}`}</small>}
+    </span>
+  )) },
+  { anahtar: 'parcaRev', kartta: true, baslik: 'Parça rev.', kirilmaz: true, sirala: true, csv: (e) => (e.parcaRevizyonu == null ? null : parcaRevMetni(e.parcaRevizyonu)),
+    hucre: (e) => (e.parcaRevizyonu === undefined ? null
+      : <span className="tc-emir-rev" data-bos={e.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(e.parcaRevizyonu)}</span>) },
   { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (e) => durumGosterimi(e).etiket, hucre: (e) => {
       const d = durumGosterimi(e);
       return <><Rozet ton={d.ton}>{d.etiket}</Rozet>{e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}</>;

@@ -94,3 +94,8 @@ export function receteIlerlemesi(c: Pick<EmirTamamlamaCevabi, 'bilesenler'>): Re
 }
 
 export { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
+
+// 4484: emrin açıldığı rota, listede tek hücre: "Standart · Rev B". Rotasız emirde null (tabloda tire).
+export function rotaMetni(r: { ad: string; harf: string } | null | undefined): string | null {
+  return r == null ? null : `${r.ad} · Rev ${r.harf}`;
+}
