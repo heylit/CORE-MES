@@ -44,7 +44,7 @@ describe('3131 bekletilen emrin paketi', () => {
   it('Hazırlık: bekleyen emir başlığında işaretle gelir', () => {
     const paketler = [P('a', 1, 1, 'Malzeme bekleniyor'), P('b', 1, 2, 'Malzeme bekleniyor', { status: 'draft' }), P('c', 2, 3, null)];
     const gruplar = paketleriGrupla(paketler, 'emir');
-    const hepsi = takipEmirleri(gruplar, {}, new Map(), 'acik');
+    const hepsi = takipEmirleri(gruplar, {}, new Map(), 'tumu');
     expect(hepsi.map((e) => [e.no, e.bekletme])).toEqual([['ORN-UE-1', 'Malzeme bekleniyor'], ['ORN-UE-2', null]]);
     expect(hepsi[0]!.satirlar.map((s) => s.anahtar)).toEqual(['a', 'b']);
   });

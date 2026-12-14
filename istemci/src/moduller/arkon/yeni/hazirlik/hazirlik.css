@@ -477,7 +477,8 @@
   min-block-size: var(--dokunma); padding: 0 var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam);
   background: var(--panel2); color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer;
 }
-.tc-ay2-takip-cip[aria-pressed="true"] { background: var(--sig); color: var(--on-sig); border-color: transparent; font-weight: 700; }
+/* 4487 Arayüz: seçili çip koyu zemin, açık yazı (iki temada da yüksek kontrast). */
+.tc-ay2-takip-cip[aria-pressed="true"] { background: var(--ink); color: var(--panel-solid); border-color: transparent; font-weight: 700; }
 .tc-ay2-takip-toplu {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2); position: sticky; inset-block-start: 0; z-index: 1;
@@ -551,7 +552,8 @@
 .tc-ay2-benzer-serit > div { flex: 1; min-inline-size: min(100%, calc(var(--dokunma) * 5)); }
 .tc-ay2-benzer-serit small { display: block; color: var(--muted); }
 
-.tc-ay2-takip-cip[data-sifir] { opacity: 0.6; }
+/* Sıfır çip soluk yazıyla ayrılır (saydamlık kontrastı düşürüyordu); seçiliyse seçili renkte kalır. */
+.tc-ay2-takip-cip[data-sifir]:not([aria-pressed="true"]) { color: var(--muted); }
 
 /* 3614 Talimatlar sekmesi: terminaldeki üç grup, salt okunur. */
 .tc-ay2-talimat { gap: var(--b-3); }
@@ -615,7 +617,7 @@
 /* 3606-2: tek liste. Adım hücresinde istasyon, hazırlıkta eksik madde çipleri, üretimde adet ve ölçüm; telefonda seçim çubuğu altta. */
 .tc-ay2-takip-cip { display: inline-flex; align-items: center; gap: var(--b-1); }
 
-.tc-ay2-takip-cip-sayi { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.tc-ay2-takip-cip-sayi { font-variant-numeric: tabular-nums; }
 .tc-ay2-takip-cip[data-ton="stop"]:not([aria-pressed="true"]) .tc-ay2-takip-cip-sayi { color: var(--stop); opacity: 1; font-weight: 800; }
 .tc-ay2-takip-ac { display: grid; gap: 0; }
 .tc-ay2-takip-ac small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
@@ -734,12 +736,14 @@
 .tc-ay2-takip-izgara tr[data-tur~="guncel"] > td:first-child { box-shadow: inset var(--b-1) 0 0 var(--sig); }
 .tc-ay2-takip-op { display: inline-flex; flex-direction: column; padding-inline-start: var(--b-5); }
 .tc-ay2-takip-emir-alt { padding-inline-start: var(--b-1); }
+/* Seç sütunu yalnız kutu kadar: toplu seçimde Açıklama 1280'de sabit İşlem sütununun altına girmesin. */
+.tc-ay2-takip-izgara :is(th, td)[data-sutun="sec"] { padding-inline: var(--b-2); }
 .tc-ay2-takip-kutu-alan input { inline-size: var(--b-5); block-size: var(--b-5); }
 .tc-ay2-takip-izgara .tc-ay2-arac[data-ton="stop"] { color: var(--stop); }
 .tc-ay2-takip-izgara .tc-ay2-takip-uretim small { white-space: nowrap; }
 /* Emir hücresi iki satır: no, ürün ve işaretler üstte; termin ve operasyon sayısı altta. Sütun ürün adıyla genişlemez. */
-.tc-ay2-takip-izgara .tc-ay2-takip-emir-ic { flex-wrap: wrap; white-space: normal; max-inline-size: calc(var(--b-6) * 11); }
-.tc-ay2-takip-izgara .tc-ay2-takip-emir-ic > .tc-ay2-soluk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: calc(var(--b-6) * 6); }
+.tc-ay2-takip-izgara .tc-ay2-takip-emir-ic { flex-wrap: wrap; white-space: normal; max-inline-size: calc(var(--b-6) * 6 + var(--b-4)); }
+.tc-ay2-takip-izgara .tc-ay2-takip-emir-ic > .tc-ay2-soluk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: calc(var(--b-6) * 5); }
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-alt { flex-basis: 100%; }
 .tc-ay2-takip-izgara .tc-ay2-takip-acici > b { white-space: nowrap; }
 /* 4007: dar alanda (360 genişlik, büyük yazı ya da %130 yakınlaştırma) sütun dizisinde çocuklar içerik genişliğine itilmesin; araç satırı sığmazsa alta sarar, sağa yaslı düğme sola taşıp kesilmez. */
@@ -756,3 +760,7 @@
   .tc-ay2-takip-izgara .tc-ay2-takip-acici { min-inline-size: 0; max-inline-size: 100%; }
   .tc-ay2-takip-izgara td[data-sutun="ad"] { overflow: hidden; }
 }
+/* 4487: işler tablosu. Hazırlık n/m ve ince çubuk; açıklama satırı kırılır (tek cümle), işlem düğmeleri yan yana. */
+.tc-uh-hazirlik { display: grid; gap: var(--b-1); min-inline-size: calc(var(--b-6) * 2); }
+/* Açıklama kelime ortasında bölünmez; sütun en az bir cümle parçasını taşır, uzun metin satıra sarar (tam metin ipucunda da). */
+.tc-uh-aciklama { display: block; white-space: normal; overflow-wrap: normal; color: var(--muted); min-inline-size: calc(var(--b-6) * 5); max-inline-size: calc(var(--b-6) * 6); }

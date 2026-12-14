@@ -738,7 +738,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const liste = useMemo(() => paketleriSuz(paketler, suz, ara), [paketler, suz, ara]);
   // 4387: tablo kendi verisi değişmedikçe çizilmez (paket panelinde yazmak büyük listede her tuşta saniyelerce kilitliyordu);
   // olay işlevleri kimliğini korur, her çağrıda son hâli okur.
-  const sonTakipOlayi = { ac: sec, geriCekSor: geriSorYaz, benzerSor: (l: readonly Pkg[]) => benzerPlanYaz(topluDoldurmaPlani(l, paketler)), suzYaz: takipSuzSec };
+  const sonTakipOlayi = { ac: sec, geriCekSor: geriSorYaz, benzerSor: (l: readonly Pkg[]) => benzerPlanYaz(topluDoldurmaPlani(l, paketler)), suzYaz: takipSuzSec, yeni };
   const takipOlayi = useRef(sonTakipOlayi);
   takipOlayi.current = sonTakipOlayi;
   const takipOlaylari = useMemo(() => ({
@@ -746,6 +746,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     geriCekSor: (l: readonly Pkg[], toplu: boolean) => takipOlayi.current.geriCekSor({ l, toplu }),
     benzerSor: (l: readonly Pkg[]) => takipOlayi.current.benzerSor(l),
     suzYaz: (d: TakipSuzgeci) => takipOlayi.current.suzYaz(d),
+    yeni: () => takipOlayi.current.yeni(),
   }), []);
   const nSuzAlan = suzgecSayisi(suz) + (eksikMadde ? 1 : 0);
   const nSuz = nSuzAlan + (ara.trim() ? 1 : 0);
@@ -867,7 +868,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
             paketler={liste} sonuclar={sonuclar} hazirlik={hz.harita} hazirlikOkundu={hz.zaman !== null} suz={takipSuz} suzYaz={takipOlaylari.suzYaz} eksikMadde={eksikMadde}
             grup={grup} grupAdi={grupAdi} yayinlar={yayinlar} tesis={tesis} sonKisiler={sonKisiler} seciliId={duzenAcik && p ? p.id : null}
             ac={takipOlaylari.ac} geriCekSor={takipOlaylari.geriCekSor}
-            duzenler={duzenler} gonderSor={gonderSorYaz} benzerSor={takipOlaylari.benzerSor} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
+            duzenler={duzenler} onaylar={yetkiVar('pkg.approve')} yeni={takipOlaylari.yeni} gonderSor={gonderSorYaz} benzerSor={takipOlaylari.benzerSor} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
           />
           {paketler.length && !liste.length ? (
             <div className="tc-ay2-soluk tc-ay2-bos-satir">Süzgece uyan paket yok.<button type="button" className="tc-ay2-bag" onClick={temizle}><Simge ad="x" boyut="k" />Süzgeci temizle</button></div>

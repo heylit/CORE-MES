@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { Dugme, GorunumSekmeleri, Menu, OnayPenceresi, Simge, sutunSuzgeciUygula, Tablo, type MenuOgesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Link, useNavigate } from 'react-router-dom';
+import { Dugme, GorunumSekmeleri, Ilerleme, Menu, OnayPenceresi, Simge, sutunSuzgeciUygula, Tablo, type MenuOgesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import type { HazirlikCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ilkParcaKarari } from '../../../../../../arkon/web/src/data/ilk-parca.ts';
@@ -10,13 +10,14 @@ import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
-import { baslamaDurumu, BASLAMA_DURUMLARI, type BaslamaDurumu, type HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
+import type { HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
 import { BeklemeCipi, Cip } from './denetimler.tsx';
 import { MADDE_SIRASI, hazirlikBeklenir, paketHazirligi } from './HazirlikTakibi.tsx';
 import {
-  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, eksikleGonderildi, uyariylaGonderildi, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
-  type AdimDilimi, type TakipSatiri, type TakipSuzgeci,
+  IS_DURUMU_ADI, PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, eksikleGonderildi, uyariylaGonderildi, geriCekilebilir, isHali, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
+  type AdimDilimi, type IsDurumu, type IsHali, type TakipSatiri, type TakipSuzgeci,
 } from './kurallar.ts';
+import { sayfaAdresi } from '../sayfalar.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import {
   HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirAdedi, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, kisiBilgisi, makineEtiketi, makineMetni, ozelSutunMu,
@@ -48,6 +49,10 @@ interface Ozellikler {
   ac: (p: Pkg, sekme?: 'steps' | 'pub', tiklanan?: HTMLElement) => void;
   geriCekSor: (l: readonly Pkg[], toplu: boolean) => void;
   duzenler: boolean;
+  // 4487: Kalite onayı bekleyen satırda Onayla (pkg.approve); onay Hazırlık'ın Kalite onayı sekmesinde verilir.
+  onaylar: boolean;
+  // Hiç paket yokken boş durumdaki "Yeni paket" (yetki duzenler).
+  yeni: () => void;
   gonderSor: (l: readonly Pkg[]) => void;
   benzerSor: (l: readonly Pkg[]) => void;
   kmDoldurSor: (l: readonly Pkg[]) => void;
@@ -58,10 +63,12 @@ interface Ozellikler {
 }
 
 const saat = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const IS_DURUMU_TONU: Readonly<Record<IsDurumu, Ton>> = {
+  hazirlanacak: 'idle', eksik: 'stop', uyarili: 'hold', kalite: 'hold', hazir: 'run', terminalde: 'run', biten: 'done',
+};
 const DILIM_ADI: Readonly<Record<AdimDilimi, string>> = {
   bitti: 'Tamamlandı', calisiyor: 'Çalışıyor', durdu: 'Duraklatıldı ya da durdu', sirada: 'Sırada', taslak: 'Taslak', yok: 'Paket yok',
 };
-const BASLAMA_TONU: Readonly<Record<BaslamaDurumu, Ton>> = { durur: 'stop', uyari: 'hold', hazir: 'run' };
 // Eksik maddeler: durduranlar önce, sonra uyarılılar, sabit madde sırasıyla.
 export function eksikMaddeler(l: readonly HazirlikSatiri[]): { madde: HazirlikMaddesi; durdurur: boolean }[] {
   return l.filter((x) => x.hal === 'eksik')
@@ -69,17 +76,16 @@ export function eksikMaddeler(l: readonly HazirlikSatiri[]): { madde: HazirlikMa
     .sort((a, b) => Number(b.durdurur) - Number(a.durdurur) || MADDE_SIRASI[a.madde] - MADDE_SIRASI[b.madde]);
 }
 
-// Satırın hazırlık durumu (null: okunamadı ya da bitmiş iş). Durur, Uyarılı ve eksik madde süzgeçleri bunu ister.
-const satirDurumu = (hz: ReadonlyMap<number, HazirlikCevabi>, x: TakipSatiri): BaslamaDurumu | null => {
-  const h = x.paket ? paketHazirligi(hz, x.paket) : null;
-  return h ? baslamaDurumu(h) : null;
-};
+// 4487: satırın iş durumu (çip) ve açıklaması hazırlık cevabından; hazırlığı beklenmeyen ya da okunmamış paket durumu bilinmez.
+const maddeAdi = (m: string) => HAZIRLIK_MADDE_BILGISI[m as HazirlikMaddesi].ad;
+export const satirHali = (hz: ReadonlyMap<number, HazirlikCevabi>, x: TakipSatiri): IsHali =>
+  isHali(x, x.paket && hazirlikBeklenir(x.paket) ? paketHazirligi(hz, x.paket) : null, maddeAdi);
 // 3795: "Plan bağsız" süzgeci kontrol planı dolu ama Kalite Merkezi'ne bağlı olmayan paketleri gösterir (satırdaki işaret de bu süzgeci açar).
+// Süzgeç menüsündeki eksik madde seçimi yalnız o maddesi eksik paketleri bırakır.
 export function ekSuzgec(hz: ReadonlyMap<number, HazirlikCevabi>, d: TakipSuzgeci, eksikMadde: HazirlikMaddesi | ''): ((x: TakipSatiri) => boolean) | null {
-  const durumSart = d === 'durur' || d === 'uyari' ? (x: TakipSatiri) => satirDurumu(hz, x) === d
-    : d === 'kmBagsiz' ? (x: TakipSatiri) => !!x.paket && kmPlanBagsiz(x.paket)
-      // 4471 (Risk U2): Uyarır satırıyla eksik gönderilen işler; tam sürüm gönderilince düşer.
-      : d === 'uyariyla' ? (x: TakipSatiri) => !!x.paket && uyariylaGonderildi(x.paket) : null;
+  const durumSart = d === 'kmBagsiz' ? (x: TakipSatiri) => !!x.paket && kmPlanBagsiz(x.paket)
+    // 4471 (Risk U2): Uyarır satırıyla eksik gönderilen işler; tam sürüm gönderilince düşer.
+    : d === 'uyariyla' ? (x: TakipSatiri) => !!x.paket && uyariylaGonderildi(x.paket) : null;
   if (eksikMadde === '') return durumSart;
   return (x) => {
     const h = x.paket ? paketHazirligi(hz, x.paket) : null;
@@ -110,7 +116,8 @@ function OzetHucresi({ durum, madde, etiket, ek, yazi, bekliyor, ac }: {
 }
 
 const MADDE_INDEKSI: ReadonlyMap<string, number> = new Map(MADDE_SUTUNLARI.map((k, i) => [k.anahtar, i]));
-const GIZLI_ANAHTARI = 'tmi.hazirlik.gizli-sutunlar';
+// 4487: varsayılan sütunlar azaldı; eski anahtardaki seçim yeni düzene taşınmaz (herkes sade tabloyla başlar).
+const GIZLI_ANAHTARI = 'tmi.hazirlik.gizli-sutunlar.2';
 const gizliYukle = (): ReadonlySet<SutunAnahtari> => { try { return gizliOku(window.localStorage.getItem(GIZLI_ANAHTARI)); } catch { return gizliOku(null); } };
 
 // 3820: termin riski tek dil: turuncu saat ve yazı (Arayüz tur 2, 5).
@@ -178,47 +185,57 @@ const IZGARA = 'arkon-hazirlik-takip';
 type SutunSuzgeci = Readonly<Record<string, string>>;
 const BOS_SUZGEC: SutunSuzgeci = {};
 const SAYFA_BOYU = 50;
-const HAZIR_GORUNUMLER = [{ ad: 'Tümü', deger: { suz: 'acik', sutunSuzgeci: {} } }];
+const HAZIR_GORUNUMLER = [{ ad: 'Tümü', deger: { suz: 'tumu', sutunSuzgeci: {} } }];
 const metinKaydi = (d: unknown): d is Record<string, string> => typeof d === 'object' && d !== null && !Array.isArray(d) && Object.values(d).every((v) => typeof v === 'string');
 
 type OpBilgisi = {
-  s: TakipSatiri; h: ReturnType<typeof paketHazirligi>; hucreler: ReturnType<typeof hucreOzeti>[]; plan: ReturnType<typeof planBilgisi>; ilkParca: IlkParcaDurumu;
+  s: TakipSatiri; h: ReturnType<typeof paketHazirligi>; hal: IsHali; hucreler: ReturnType<typeof hucreOzeti>[]; plan: ReturnType<typeof planBilgisi>; ilkParca: IlkParcaDurumu;
   makine: MakineEtiketi | null; kisi: KisiBilgisi;
 };
 interface EmirVerisi {
   e: ReturnType<typeof takipEmirleri>[number];
   emirde: string[]; secilen: number; hepsi: boolean; acikAdim: TakipSatiri[]; hazir: number; durur: number; uyarili: number;
+  maddeHazir: number; maddeToplam: number;
   oplar: OpBilgisi[]; acikOplar: OpBilgisi[]; bagsiz: number; calisan: TakipSatiri[]; kisiler: string[]; basla: number | null;
   riskli: number; ilk: IlkParcaDurumu; fason: boolean; makineler: string[]; adet: EmirAdedi;
 }
-type Satir = { tur: 'emir'; anahtar: string; v: EmirVerisi; acik: boolean } | { tur: 'op'; anahtar: string; v: EmirVerisi; x: OpBilgisi };
+// 4488: satır nesnesi paketi taşımaz (tablo satırın imzasını çıkarır; paket dosya baytı taşıyabilir). Satırda yalnız anahtarlar ve
+// içeriğin özeti (imza) durur; hücre emrin ve operasyonun verisini anahtarla haritadan okur.
+type Satir = { tur: 'emir'; anahtar: string; emir: string; acik: boolean; imza: string } | { tur: 'op'; anahtar: string; emir: string; paketId: string | null; imza: string };
+type OpSatiri = Extract<Satir, { tur: 'op' }>;
 
 // 4387: büyük listede Hazırlık'ın her çizimi (paket panelinde yazmak, sekme değiştirmek) tabloyu baştan çizip saniyelerce
 // kilitliyordu; tablo yalnız kendi özellikleri değişince çizilir, satır nesneleri değişmeyen emirde aynı kalır.
 export const TakipTablosu = memo(function TakipTablosu({
-  paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, gonderSor, benzerSor, kmDoldurSor, kmYenileSor,
-  tesis, sonKisiler,
+  paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, onaylar, yeni, gonderSor, benzerSor,
+  kmDoldurSor, kmYenileSor, tesis, sonKisiler,
 }: Ozellikler) {
+  const git = useNavigate();
   const gruplar = useMemo(() => paketleriGrupla(paketler, grup, grupAdi), [paketler, grup, grupAdi]);
-  const durumu = (x: TakipSatiri) => satirDurumu(hazirlik, x);
+  // İş durumu satır başına bir kez hesaplanır (çip süzgeci, sayılar ve hücreler aynı sonucu okur).
+  const haller = useMemo(() => new WeakMap<TakipSatiri, IsHali>(), [hazirlik]);
+  const halOf = (x: TakipSatiri): IsHali => { let h = haller.get(x); if (!h) { h = satirHali(hazirlik, x); haller.set(x, h); } return h; };
+  const durumu = (x: TakipSatiri) => halOf(x).durum;
   const emirGrubu = grup === 'emir';
   const emirler = useMemo(
-    () => takipEmirleri(gruplar, sonuclar, hazirlik, suz, ekSuzgec(hazirlik, suz, eksikMadde), emirGrubu),
+    () => takipEmirleri(gruplar, sonuclar, hazirlik, suz, ekSuzgec(hazirlik, suz, eksikMadde), emirGrubu, durumu),
     [gruplar, sonuclar, hazirlik, suz, eksikMadde, emirGrubu],
   );
-  // Çipteki sayı o süzgeçte görünecek iş sayısıdır ("Paket yok"ta paketsiz adım sayısı).
+  // Çipteki sayı o çipte görünecek satır sayısıdır (paketsiz adım dahil).
   const sayilar = useMemo(() => new Map(TAKIP_SUZGECLERI.map(([k]) => {
-    const l = takipEmirleri(gruplar, sonuclar, hazirlik, k, ekSuzgec(hazirlik, k, eksikMadde), emirGrubu).flatMap((e) => e.satirlar);
-    return [k, l.filter((x) => (k === 'paketsiz' ? !x.paket : !!x.paket)).length] as const;
+    const l = takipEmirleri(gruplar, sonuclar, hazirlik, k, ekSuzgec(hazirlik, k, eksikMadde), emirGrubu, durumu).flatMap((e) => e.satirlar);
+    return [k, l.length] as const;
   })), [gruplar, sonuclar, hazirlik, eksikMadde, emirGrubu]);
+  // Seç sütunu yalnız toplu seçimde görünür (4487: varsayılan tablo sade).
+  const [topluSecim, topluSecimYaz] = useState(false);
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [sayfaHam, sayfaYaz] = useState<{ anahtar: string; sayfa: number }>(() => ({ anahtar: '', sayfa: 1 }));
   // 3816: emir satırı tek satırdır; operasyonlar açılır. Kullanıcının açıp kapadığı hatırlanır; seçili paketin emri ve tek emirli liste açık gelir.
   const [acilan, acilanYaz] = useState<ReadonlyMap<string, boolean>>(() => new Map());
-  const acikMi = (anahtar: string, satirlar: readonly TakipSatiri[]) =>
-    acilan.get(anahtar) ?? (emirler.length === 1 || (seciliId !== null && satirlar.some((x) => x.paket?.id === seciliId)));
+  // 4487: satır operasyondur; emir başlığının altındaki operasyonlar açık gelir, kullanıcı kapatabilir.
+  const acikMi = (anahtar: string) => acilan.get(anahtar) ?? true;
   const acKapa = (anahtar: string, on: boolean) => acilanYaz((o) => new Map(o).set(anahtar, on));
-  const hepsiAcik = emirler.length > 0 && emirler.every((e) => acikMi(e.anahtar, e.satirlar));
+  const hepsiAcik = emirler.length > 0 && emirler.every((e) => acikMi(e.anahtar));
   const hepsiniAc = (on: boolean) => acilanYaz(new Map(emirler.map((e) => [e.anahtar, on])));
   // 3820: görünen sütunlar ve operasyon satırının hücre verisi (hazırlık özeti, plan, ilk parça).
   const [gizli, gizliYaz] = useState<ReadonlySet<SutunAnahtari>>(gizliYukle);
@@ -232,7 +249,7 @@ export const TakipTablosu = memo(function TakipTablosu({
     const okundu = !!p && hazirlikOkundu && hazirlikBeklenir(p);
     const plan = planBilgisi(p ?? {});
     return {
-      s, h, hucreler: MADDE_SUTUNLARI.map((k) => hucreOzeti(p && !s.bitti ? h : [], k, okundu)),
+      s, h, hal: halOf(s), hucreler: MADDE_SUTUNLARI.map((k) => hucreOzeti(p && !s.bitti ? h : [], k, okundu)),
       plan, ilkParca: p && !s.bitti ? ilkParcaDurumu(p, ilkParcaKarari(p)) : null,
       makine: p ? makineEtiketi(p, tesis) : null, kisi: p ? kisiBilgisi(p, plan, sonKisiler.get(p.id)) : null,
     };
@@ -243,6 +260,8 @@ export const TakipTablosu = memo(function TakipTablosu({
   // Hücre özetleri (hazırlık, plan, ilk parça) yalnız veri değişince hesaplanır; seçim ve aç-kapa bunları yeniden hesaplatmaz.
   // opBilgileri yalnız hazirlik, hazirlikOkundu, tesis ve sonKisiler'i okur; hepsi bağımlılıktadır.
   const emirOplari = useMemo(() => new Map(emirler.map((e) => [e, opBilgileri(e.satirlar)] as const)), [emirler, hazirlik, hazirlikOkundu, tesis, sonKisiler]);
+  const maddeSayisi = (oplar: readonly OpBilgisi[]) => oplar.reduce((a, x) => (x.hal.toplam === null || x.hal.hazir === null ? a
+    : { hazir: a.hazir + x.hal.hazir, toplam: a.toplam + x.hal.toplam }), { hazir: 0, toplam: 0 });
   // Değişmeyen emrin verisi ve satırları aynı nesne kalır: tablonun canlı vurgusu yalnız değişen satırı karşılaştırır.
   const oncekiVeri = useRef(new Map<string, EmirVerisi>());
   const veriler: EmirVerisi[] = emirler.map((e) => {
@@ -254,10 +273,12 @@ export const TakipTablosu = memo(function TakipTablosu({
     // "Hazır" sayısı açık adımların hazırlığıdır: paketsiz ve bitmiş adım paydadadır ama hazır sayılmaz (renk tek başına anlam taşımaz).
     const acikAdim = e.satirlar.filter((s) => !s.bitti);
     const acikOplar = oplar.filter((x) => !x.s.bitti && x.s.paket);
+    const madde = maddeSayisi(acikOplar);
     return {
+      maddeHazir: madde.hazir, maddeToplam: madde.toplam,
       e, emirde, secilen, hepsi: emirde.length > 0 && secilen === emirde.length, acikAdim,
-      hazir: acikAdim.filter((s) => durumu(s) === 'hazir').length, durur: acikAdim.filter((s) => durumu(s) === 'durur').length,
-      uyarili: acikAdim.filter((s) => durumu(s) === 'uyari').length, oplar, acikOplar,
+      hazir: acikAdim.filter((s) => durumu(s) === 'hazir').length, durur: acikAdim.filter((s) => durumu(s) === 'eksik').length,
+      uyarili: acikAdim.filter((s) => durumu(s) === 'uyarili').length, oplar, acikOplar,
       bagsiz: e.satirlar.filter((s) => s.paket && kmPlanBagsiz(s.paket)).length,
       calisan: e.satirlar.filter((s) => s.sonuc && IS_DURUMLARI[s.sonuc.state] && s.durum === 'production'),
       kisiler: [...new Set(acikOplar.flatMap((x) => (x.kisi ? [x.kisi.ad] : [])))],
@@ -270,10 +291,14 @@ export const TakipTablosu = memo(function TakipTablosu({
     };
   });
   oncekiVeri.current = new Map(veriler.map((v) => [v.e.anahtar, v]));
-  const sorunluGizli = SUTUNLAR.filter((k) => gizli.has(k.anahtar) && veriler.some((v) => v.oplar.some((x) => {
+  const veriHaritasi = oncekiVeri.current;
+  const opAnahtari = (x: OpBilgisi) => (x.s.paket ? `p:${x.s.paket.id}` : `s:${x.s.anahtar}`);
+  const opHaritasi = new Map(veriler.flatMap((v) => v.oplar.map((x) => [opAnahtari(x), x] as const)));
+  const V = (r: Satir): EmirVerisi => veriHaritasi.get(r.emir)!;
+  const X = (r: OpSatiri): OpBilgisi => opHaritasi.get(r.anahtar)!;
+  // 4487: eksik hazırlık maddesi Açıklama'da adıyla yazılır; gizli madde sütunu ayrıca uyarı vermez (varsayılan tabloda hepsi gizli).
+  const sorunluGizli = SUTUNLAR.filter((k) => gizli.has(k.anahtar) && !MADDE_INDEKSI.has(k.anahtar) && veriler.some((v) => v.oplar.some((x) => {
     if (x.s.bitti || !x.s.paket) return false;
-    const i = MADDE_INDEKSI.get(k.anahtar);
-    if (i !== undefined) return sorunluMu(x.hucreler[i]!.durum);
     return (k.anahtar === 'planBas' && x.plan.terminRiski) || (k.anahtar === 'ilkParca' && x.ilkParca === 'ret');
   }))).map((k) => k.baslik);
   const gecerli = [...secili].filter((id) => secilebilir.has(id));
@@ -308,7 +333,7 @@ export const TakipTablosu = memo(function TakipTablosu({
   // Hücre içeriği ve süzgeç metni satır türüne göre; ikisi aynı yerden gelir ki süzgeç gördüğünü bulsun.
   const maddeHucresi = (k: SutunSecenegi, i: number, r: Satir): ReactNode => {
     if (r.tur === 'emir') {
-      const { v } = r;
+      const v = V(r);
       const o = emirMaddesi(v, i);
       const ilkOp = o.ilk === null ? null : v.acikOplar[o.ilk] ?? null;
       const hucre = (
@@ -321,12 +346,12 @@ export const TakipTablosu = memo(function TakipTablosu({
       if (k.anahtar !== 'makine' || !v.makineler.length) return hucre;
       return <span className="tc-ay2-takip-uretim" title={v.makineler.join(', ')}>{hucre}<small>{v.makineler.length === 1 ? v.makineler[0] : `${String(v.makineler.length)} makine`}</small></span>;
     }
-    const { s } = r.x;
+    const { s } = X(r);
     const p = s.paket;
     if (!p) return k.anahtar === 'paket' ? <Cip ton="stop">{s.bitti ? 'Paket yok · adım tamamlandı' : 'Paket yok'}</Cip> : <span className="tc-ay2-soluk">{YOK}</span>;
-    const o = r.x.hucreler[i]!;
+    const o = X(r).hucreler[i]!;
     if (o.emirDuzeyi && !sorunluMu(o.durum) && o.durum !== 'yok' && o.durum !== 'okunmadi') return <span className="tc-ay2-soluk" title="Bu madde emrin geneli için denetlenir">↑ emirle aynı</span>;
-    const m = k.anahtar === 'makine' ? r.x.makine : null;
+    const m = k.anahtar === 'makine' ? X(r).makine : null;
     const hucre = (
       <OzetHucresi
         durum={o.durum} etiket={`${opAdi(p, s)} ${k.baslik}`} madde={o.madde} bekliyor={!hazirlikOkundu && hazirlikBeklenir(p) && !s.bitti}
@@ -337,17 +362,18 @@ export const TakipTablosu = memo(function TakipTablosu({
     return m?.ad && m.kod ? <span className="tc-ay2-takip-uretim">{hucre}<small className="tc-ay2-mono">{m.kod}</small></span> : hucre;
   };
   const maddeMetni = (k: SutunSecenegi, i: number, r: Satir): string => {
-    if (r.tur === 'emir') return `${HUCRE_GORUNUMU[emirMaddesi(r.v, i).durum].metin}${k.anahtar === 'makine' && r.v.makineler.length ? ` ${r.v.makineler.join(', ')}` : ''}`;
-    const p = r.x.s.paket;
+    if (r.tur === 'emir') return `${HUCRE_GORUNUMU[emirMaddesi(V(r), i).durum].metin}${k.anahtar === 'makine' && V(r).makineler.length ? ` ${V(r).makineler.join(', ')}` : ''}`;
+    const p = X(r).s.paket;
     if (!p) return k.anahtar === 'paket' ? 'Paket yok' : '';
-    const o = r.x.hucreler[i]!;
-    return k.anahtar === 'makine' && r.x.makine ? makineMetni(r.x.makine) : HUCRE_GORUNUMU[o.durum].metin;
+    const o = X(r).hucreler[i]!;
+    const m = X(r).makine;
+    return k.anahtar === 'makine' && m ? makineMetni(m) : HUCRE_GORUNUMU[o.durum].metin;
   };
   const yok = <span className="tc-ay2-soluk">{YOK}</span>;
   const digerHucre = (k: SutunSecenegi, r: Satir): ReactNode => {
     if (ozelSutunMu(k.anahtar)) return null;
     if (r.tur === 'emir') {
-      const { v } = r;
+      const v = V(r);
       switch (k.anahtar) {
         case 'kisi': return v.kisiler.length ? <span className="tc-ay2-takip-kisi" title={v.kisiler.join(', ')}><Simge ad="user" boyut="k" />{v.kisiler.length > 1 ? `${v.kisiler[0]!} +${String(v.kisiler.length - 1)}` : v.kisiler[0]}</span> : yok;
         case 'planBas': return (
@@ -392,13 +418,13 @@ export const TakipTablosu = memo(function TakipTablosu({
         case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return null;
       }
     }
-    const { s, plan, ilkParca } = r.x;
+    const { s, plan, ilkParca } = X(r);
     const p = s.paket;
     if (!p) return k.anahtar === 'paket' ? <Cip ton="stop">{s.bitti ? 'Paket yok · adım tamamlandı' : 'Paket yok'}</Cip> : yok;
     const rs = s.sonuc;
     switch (k.anahtar) {
       case 'kisi': {
-        const { kisi } = r.x;
+        const { kisi } = X(r);
         if (kisi && kisi.kaynak !== 'terminal') {
           return <span className="tc-ay2-takip-kisi" title={kisi.kaynak === 'plan' ? 'Plandaki kişi' : 'İşin atandığı kişi'}><Simge ad="user" boyut="k" />{kisi.ad}</span>;
         }
@@ -462,7 +488,7 @@ export const TakipTablosu = memo(function TakipTablosu({
   const digerMetni = (k: SutunSecenegi, r: Satir): string => {
     if (ozelSutunMu(k.anahtar)) return '';
     if (r.tur === 'emir') {
-      const { v } = r;
+      const v = V(r);
       switch (k.anahtar) {
         case 'kisi': return v.kisiler.join(', ');
         case 'planBas': return `${v.basla !== null ? saat(v.basla) : ''}${v.riskli ? ' Termin sonrası bitiyor' : ''}`;
@@ -474,11 +500,11 @@ export const TakipTablosu = memo(function TakipTablosu({
         case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return '';
       }
     }
-    const { s, plan, ilkParca } = r.x;
+    const { s, plan, ilkParca } = X(r);
     const p = s.paket;
     if (!p) return k.anahtar === 'paket' ? 'Paket yok' : '';
     switch (k.anahtar) {
-      case 'kisi': return r.x.kisi?.ad ?? '';
+      case 'kisi': return X(r).kisi?.ad ?? '';
       case 'planBas': return `${plan.baslangic !== null ? saat(plan.baslangic) : ''}${plan.terminRiski ? ' Termin sonrası bitiyor' : ''}`;
       case 'fason': return '';
       case 'ilkParca': return ilkParca ? ILK_PARCA_GORUNUMU[ilkParca].metin : '';
@@ -488,18 +514,65 @@ export const TakipTablosu = memo(function TakipTablosu({
       case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return '';
     }
   };
+  // 4487: emir satırının durumu açık operasyonlarının özetidir; operasyon satırınınki iş durumudur (çip ile aynı).
   const durumMetni = (r: Satir): string => {
     if (r.tur === 'emir') {
-      const { v } = r;
+      const v = V(r);
       if (!v.acikAdim.length) return 'Tamamlandı';
       return v.durur ? 'Eksik' : v.uyarili ? 'Uyarılı' : 'Hazır';
     }
-    const bd = r.x.h ? baslamaDurumu(r.x.h) : null;
-    return bd ? BASLAMA_DURUMLARI[bd] : '';
+    return IS_DURUMU_ADI[X(r).hal.durum];
   };
-  const adMetni = (r: Satir): string => (r.tur === 'emir'
-    ? [r.v.e.no, r.v.e.urun ?? '', r.v.e.rev ? `Rev ${r.v.e.rev}` : '', r.v.adet.hedef !== null ? `${String(r.v.adet.hedef)} adet` : ''].join(' ')
-    : r.x.s.paket ? `${r.x.s.paket.op || (r.x.s.opNo !== null ? `Op ${String(r.x.s.opNo)}` : '')} ${r.x.makine ? makineMetni(r.x.makine) : ''}` : `${r.x.s.opNo !== null ? `Op ${String(r.x.s.opNo)}` : ''} ${r.x.s.ad}`);
+  const hazirlikMetni = (r: Satir): string => {
+    const [n, m] = r.tur === 'emir' ? [V(r).maddeHazir, V(r).maddeToplam] : [X(r).hal.hazir, X(r).hal.toplam];
+    return n === null || m === null || m === 0 ? '' : `${String(n)}/${String(m)}`;
+  };
+  const aciklamaMetni = (r: Satir): string => (r.tur === 'emir' ? '' : X(r).hal.aciklama ?? '');
+  const kaliteAc = () => { void git(sayfaAdresi('kalite')); };
+  const islemHucresi = (r: OpSatiri): ReactNode => {
+    const { s, hal } = X(r);
+    const p = s.paket;
+    if (!p) return null;
+    const acDugmesi = (metin: string, simge?: 'edit') => (
+      <Dugme tur="ikincil" simge={simge} onClick={(o) => { o.stopPropagation(); ac(p, undefined, o.currentTarget); }}>{metin}</Dugme>
+    );
+    const gonder = () => (
+      <Dugme
+        tur="birincil" simge="next" title={`${opAdi(p, s)} terminale gönder`}
+        aria-label={`${opAdi(p, s)} terminale gönder`} onClick={(o) => { o.stopPropagation(); gonderSor([p]); }}
+      >Gönder</Dugme>
+    );
+    const cek = (
+      <Dugme
+        tur="ikincil" simge="rotate" title="Operatörden geri çek" aria-label={`${opAdi(p, s)} operatörden geri çek`}
+        data-ton={calisiyorMu(s.sonuc) ? 'stop' : undefined} onClick={(o) => { o.stopPropagation(); geriCekSor([p], false); }}
+      >Geri çek</Dugme>
+    );
+    // Satırda tek düğme: işin sıradaki adımı (İşlem sütunu 1280'de sağa sabit kalacak kadar dar). Öteki işlemler paketin içinde.
+    switch (hal.durum) {
+      case 'biten': return acDugmesi('Aç');
+      case 'kalite': return onaylar
+        ? <Dugme tur="ikincil" simge="check" aria-label={`${opAdi(p, s)} kalite onayına git`} onClick={(o) => { o.stopPropagation(); kaliteAc(); }}>Onayla</Dugme>
+        : acDugmesi('Aç');
+      case 'terminalde':
+        if (yayinlar && p.dirty && topluGonderilebilir(p, s.sonuc)) return gonder();
+        return yayinlar && geriCekilebilir(p) ? cek : acDugmesi('Aç');
+      case 'hazir': case 'uyarili':
+        if (yayinlar && topluGonderilebilir(p, s.sonuc)) return gonder();
+        return duzenler ? acDugmesi('Hazırla', 'edit') : acDugmesi('Aç');
+      case 'hazirlanacak': case 'eksik':
+        return duzenler ? acDugmesi('Hazırla', 'edit') : acDugmesi('Aç');
+    }
+  };
+  const adMetni = (r: Satir): string => {
+    if (r.tur === 'emir') {
+      const v = V(r);
+      return [v.e.no, v.e.urun ?? '', v.e.rev ? `Rev ${v.e.rev}` : '', v.adet.hedef !== null ? `${String(v.adet.hedef)} adet` : ''].join(' ');
+    }
+    const { s, makine } = X(r);
+    const op = s.opNo !== null ? `Op ${String(s.opNo)}` : '';
+    return s.paket ? `${s.paket.op || op} ${makine ? makineMetni(makine) : ''}` : `${op} ${s.ad}`;
+  };
 
   const sutunlar: Sutun<Satir>[] = [
     // Emir ilk sütundur: dar ekranda yalnız ilk sütun sabit kalır, yana kayınca satırın hangi emir olduğu görünür.
@@ -507,7 +580,7 @@ export const TakipTablosu = memo(function TakipTablosu({
       anahtar: 'ad', baslik: 'Emir · adım', sabit: 'sol', csv: adMetni,
       hucre: (r) => {
         if (r.tur === 'emir') {
-          const { v, acik } = r;
+          const v = V(r); const { acik } = r;
           return (
             <span className="tc-ay2-takip-emir-ic">
               <button
@@ -526,22 +599,22 @@ export const TakipTablosu = memo(function TakipTablosu({
             </span>
           );
         }
-        const { s } = r.x;
+        const { s, makine } = X(r);
         const p = s.paket;
         if (!p) return <span className="tc-ay2-takip-op tc-ay2-soluk">{s.opNo !== null ? `Op ${String(s.opNo)} · ` : ''}{s.ad}</span>;
         return (
           <button type="button" className="tc-ay2-takip-ac tc-ay2-takip-op" aria-current={seciliId === p.id ? 'true' : undefined} onClick={(o) => { o.stopPropagation(); ac(p, undefined, o.currentTarget); }}>
             <b>{p.op || (s.opNo !== null ? `Op ${String(s.opNo)}` : 'Operasyon girilmedi')}</b>
-            {r.x.makine?.ad ? <small>{r.x.makine.ad}</small> : <small className="tc-ay2-mono">{r.x.makine?.kod || YOK}</small>}
+            {makine?.ad ? <small>{makine.ad}</small> : <small className="tc-ay2-mono">{makine?.kod || YOK}</small>}
           </button>
         );
       },
     },
-    ...(yayinlar ? [{
-      anahtar: 'sec', baslik: 'Seç', suzgecsiz: true, csv: false as const,
+    ...(yayinlar && topluSecim ? [{
+      anahtar: 'sec', baslik: 'Seç', suzgecsiz: true, eylem: true, csv: false as const,
       hucre: (r: Satir) => {
         if (r.tur === 'emir') {
-          const { v } = r;
+          const v = V(r);
           return v.emirde.length ? (
             <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
               <input
@@ -551,13 +624,13 @@ export const TakipTablosu = memo(function TakipTablosu({
             </label>
           ) : <span />;
         }
-        const p = r.x.s.paket;
+        const p = X(r).s.paket;
         if (!p) return <span />;
         const toplu = secilebilir.has(p.id);
         return (
           <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
             <input
-              type="checkbox" aria-label={`${opAdi(p, r.x.s)} seç`} checked={toplu && secili.has(p.id)} disabled={!toplu}
+              type="checkbox" aria-label={`${opAdi(p, X(r).s)} seç`} checked={toplu && secili.has(p.id)} disabled={!toplu}
               title={toplu ? undefined : geriCekilebilir(p) ? 'Başlamış iş tek tek geri çekilir' : 'İş bitti'}
               onChange={(o) => isaretle([p.id], o.target.checked)}
             />
@@ -572,55 +645,74 @@ export const TakipTablosu = memo(function TakipTablosu({
         : { anahtar: k.anahtar, baslik: k.baslik, kirilmaz: k.anahtar !== 'uretim', csv: (r) => digerMetni(k, r), hucre: (r) => digerHucre(k, r) };
     }),
     {
-      anahtar: 'durum', baslik: 'Durum', sabit: 'sag', kirilmaz: true, csv: durumMetni,
+      anahtar: 'hazirlik', baslik: 'Hazırlık', kirilmaz: true, csv: hazirlikMetni,
+      hucre: (r) => {
+        const [n, m] = r.tur === 'emir' ? [V(r).maddeHazir, V(r).maddeToplam] : [X(r).hal.hazir, X(r).hal.toplam];
+        if (r.tur === 'op' && X(r).s.paket && !hazirlikOkundu && hazirlikBeklenir(X(r).s.paket!) && !X(r).s.bitti) return <span className="tc-ay2-takip-yer" aria-hidden="true" />;
+        if (n === null || m === null || m === 0) return yok;
+        const ilerleme = (
+          <span className="tc-uh-hazirlik">
+            <span className="tc-ay2-mono">{n} / {m}</span>
+            <Ilerleme deger={n} en={m} etiket="Hazır madde" ton={n === m ? 'tamam' : 'uyari'} ince />
+          </span>
+        );
+        const p = r.tur === 'op' ? X(r).s.paket : null;
+        const emir = p ? tmiEmirId(p) : null;
+        // Maddelerin hepsi Adım Durumu'ndadır (eski Durum sütunundaki bağ).
+        return p ? <Link className="tc-ay2-takip-hazirlik" to={`/adim-durumu${emir === null ? '' : `?emir=${String(emir)}`}`} onClick={(o) => o.stopPropagation()} title="Adım Durumu'nda aç">{ilerleme}</Link> : ilerleme;
+      },
+    },
+    {
+      anahtar: 'durum', baslik: 'Durum', kirilmaz: true, csv: durumMetni,
       hucre: (r) => {
         if (r.tur === 'emir') {
-          const { v } = r;
+          const v = V(r);
           return !v.acikAdim.length ? <Cip ton="done">Tamamlandı</Cip>
             : !hazirlikOkundu ? <span className="tc-ay2-takip-yer" aria-hidden="true" />
             : v.durur ? <Cip ton="stop">Eksik · {v.durur}/{v.acikAdim.length}</Cip>
             : v.uyarili ? <Cip ton="hold">Uyarılı · {v.uyarili}/{v.acikAdim.length}</Cip>
             : <Cip ton="run">{v.hazir}/{v.acikAdim.length} hazır</Cip>;
         }
-        const p = r.x.s.paket;
-        if (!p) return <span />;
-        const bd = r.x.h ? baslamaDurumu(r.x.h) : null;
-        const emir = tmiEmirId(p);
-        return (
-          <span className="tc-ay2-takip-cip-satir">
-            {bd ? (
-              <Link className="tc-ay2-takip-hazirlik" to={`/adim-durumu${emir === null ? '' : `?emir=${String(emir)}`}`} onClick={(o) => o.stopPropagation()} title="Adım Durumu'nda aç">
-                <Cip ton={BASLAMA_TONU[bd]}>{BASLAMA_DURUMLARI[bd]}</Cip>
-              </Link>
-            ) : !hazirlikOkundu && hazirlikBeklenir(p) ? <span className="tc-ay2-takip-yer" aria-hidden="true" /> : null}
-            {yayinlar && geriCekilebilir(p) ? (
-              <button
-                type="button" className="tc-ay2-arac" data-ton={calisiyorMu(r.x.s.sonuc) ? 'stop' : undefined} title="Operatörden geri çek" aria-label={`${opAdi(p, r.x.s)} operatörden geri çek`}
-                onClick={(o) => { o.stopPropagation(); geriCekSor([p], false); }}
-              ><Simge ad="rotate" /></button>
-            ) : null}
-          </span>
-        );
+        const { s, hal } = X(r);
+        if (s.paket && !hazirlikOkundu && hazirlikBeklenir(s.paket) && !s.bitti) return <span className="tc-ay2-takip-yer" aria-hidden="true" />;
+        return <Cip ton={IS_DURUMU_TONU[hal.durum]}>{IS_DURUMU_ADI[hal.durum]}</Cip>;
       },
+    },
+    {
+      anahtar: 'aciklama', baslik: 'Açıklama', csv: aciklamaMetni,
+      // Emir satırında açıklama ve işlem yoktur (boş hücre, "—" değil: eksik veri değil).
+      hucre: (r) => { const t = aciklamaMetni(r); return t ? <span className="tc-uh-aciklama" title={t}>{t}</span> : r.tur === 'emir' ? <span /> : null; },
+    },
+    {
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', kirilmaz: true, suzgecsiz: true, csv: false,
+      hucre: (r) => (r.tur === 'emir' ? <span /> : islemHucresi(r)),
     },
   ];
   // Emir satırı ve açık paketin satırı biçimini satır türünden alır (hazirlik.css `tr[data-tur~=...]`; 4392).
-  const satirTuru = (r: Satir) => (r.tur === 'emir' ? 'emir' : r.x.s.paket && r.x.s.paket.id === seciliId ? 'op guncel' : 'op');
+  const satirTuru = (r: Satir) => (r.tur === 'emir' ? 'emir' : r.paketId !== null && r.paketId === seciliId ? 'op guncel' : 'op');
   const metin = (k: Sutun<Satir>, r: Satir) => { const c = k.csv; return typeof c === 'function' ? String(c(r) ?? '') : ''; };
   const suzgecVar = Object.values(sutunSuzgeci).some((x) => x.trim());
   const oncekiSatir = useRef(new Map<string, Satir>());
   const yeniSatir = new Map<string, Satir>();
+  // Değişmeyen satır aynı nesne kalır; imza tablonun canlı vurgusunun karşılaştırdığı içeriktir (sayılar ve durumlar, paket değil).
   const satiri = <R extends Satir>(r: R): R => {
     const eski = oncekiSatir.current.get(r.anahtar);
-    const ayni = eski !== undefined && eski.tur === r.tur && eski.v === r.v && (r.tur === 'emir' ? eski.tur === 'emir' && eski.acik === r.acik : eski.tur === 'op' && eski.x === r.x);
+    const ayni = eski !== undefined && eski.tur === r.tur && eski.imza === r.imza && (r.tur === 'emir' ? eski.tur === 'emir' && eski.acik === r.acik : true);
     const sonuc = ayni ? eski as R : r;
     yeniSatir.set(r.anahtar, sonuc);
     return sonuc;
   };
+  const emirImzasi = (v: EmirVerisi) => JSON.stringify([v.e.no, v.e.urun, v.e.termin, v.e.acil, v.e.bekletme, v.e.dilimler, v.hazir, v.durur, v.uyarili, v.maddeHazir, v.maddeToplam,
+    v.adet, v.kisiler, v.makineler, v.riskli, v.ilk, v.bagsiz, v.calisan.length]);
+  const opImzasi = (x: OpBilgisi) => {
+    const p = x.s.paket, r = x.s.sonuc;
+    return JSON.stringify([x.s.durum, x.s.bitti, x.hal, p ? [p.status, p.version ?? null, p.dirty ?? null, p.updatedAt ?? null, p.op, p.machine] : null,
+      r ? [r.state, r.good, r.scrap, r.at] : null, x.hucreler.map((h) => h.durum), x.plan, x.ilkParca, x.makine, x.kisi]);
+  };
   const bloklar: Satir[][] = veriler.map((v) => {
-    const acik = acikMi(v.e.anahtar, v.e.satirlar);
-    const emirSatiri = satiri({ tur: 'emir' as const, anahtar: `e:${v.e.anahtar}`, v, acik });
-    const opSatirlari: Satir[] = v.oplar.map((x) => satiri({ tur: 'op', anahtar: x.s.paket ? `p:${x.s.paket.id}` : `s:${x.s.anahtar}`, v, x }));
+    const acik = acikMi(v.e.anahtar);
+    const emirSatiri = satiri({ tur: 'emir' as const, anahtar: `e:${v.e.anahtar}`, emir: v.e.anahtar, acik, imza: emirImzasi(v) });
+    const opSatirlari: Satir[] = v.oplar.map((x) => satiri({ tur: 'op', anahtar: opAnahtari(x), emir: v.e.anahtar, paketId: x.s.paket?.id ?? null, imza: opImzasi(x) }));
     if (!suzgecVar) return acik ? [emirSatiri, ...opSatirlari] : [emirSatiri];
     const emirTutar = sutunSuzgeciUygula(sutunlar, [emirSatiri], sutunSuzgeci, metin).length > 0;
     const tutanOplar = sutunSuzgeciUygula(sutunlar, opSatirlari, sutunSuzgeci, metin);
@@ -638,7 +730,7 @@ export const TakipTablosu = memo(function TakipTablosu({
   if (sayfaHam.anahtar !== sayfaAnahtari) sayfaYaz({ anahtar: sayfaAnahtari, sayfa: 1 });
   const sayfa = sayfaHam.anahtar === sayfaAnahtari ? Math.min(sayfaHam.sayfa, sayfaSayisi) : 1;
   const sayfaGit = (n: number) => { sayfaYaz({ anahtar: sayfaAnahtari, sayfa: n }); };
-  const seciliBlok = seciliId === null ? -1 : bloklar.findIndex((b) => b.some((r) => r.tur === 'op' && r.x.s.paket?.id === seciliId));
+  const seciliBlok = seciliId === null ? -1 : bloklar.findIndex((b) => b.some((r) => r.tur === 'op' && r.paketId === seciliId));
   const seciliSayfa = seciliBlok < 0 ? null : Math.floor(seciliBlok / SAYFA_BOYU) + 1;
   // Paket açılınca ya da açık paketin emri başka sayfaya kayınca o sayfaya gidilir; kullanıcı sayfayı değiştirirse açık paket onu geri çekmez.
   useEffect(() => {
@@ -647,8 +739,8 @@ export const TakipTablosu = memo(function TakipTablosu({
   const satirlar: Satir[] = bloklar.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).flat();
   oncekiSatir.current = yeniSatir;
   const satirSec = (r: Satir) => {
-    if (r.tur === 'emir') { acKapa(r.v.e.anahtar, !r.acik); return; }
-    const p = r.x.s.paket;
+    if (r.tur === 'emir') { acKapa(V(r).e.anahtar, !r.acik); return; }
+    const p = X(r).s.paket;
     // Çekmece kapanınca odak satıra döner; Tablo satır öğesini vermez, anahtarından bulunur.
     if (p) ac(p, undefined, [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((el) => el.dataset.satir === r.anahtar));
   };
@@ -671,14 +763,14 @@ export const TakipTablosu = memo(function TakipTablosu({
           const n = sayilar.get(k) ?? 0;
           if ((k === 'kmBagsiz' || k === 'uyariyla') && n === 0 && suz !== k) return null;
           return (
-            <button key={k} type="button" className="tc-ay2-takip-cip" aria-pressed={suz === k} data-sifir={n === 0 ? '' : undefined} data-ton={k === 'durur' && n ? 'stop' : undefined} onClick={() => suzYaz(k)}>
+            <button key={k} type="button" className="tc-ay2-takip-cip" aria-pressed={suz === k} data-sifir={n === 0 ? '' : undefined} data-ton={k === 'eksik' && n ? 'stop' : undefined} onClick={() => suzYaz(k)}>
               {l} <span className="tc-ay2-takip-cip-sayi">{n}</span>
             </button>
           );
         })}
       </div>
       <GorunumSekmeleri etiket="Kayıtlı görünümler" tablo={IZGARA} hazir={HAZIR_GORUNUMLER} simdiki={simdikiGorunum} uygula={gorunumUygula} />
-      {yayinlar && gecerli.length ? (
+      {yayinlar && topluSecim && gecerli.length ? (
         <div className="tc-ay2-takip-toplu" role="toolbar" aria-label="Seçilenler">
           <span role="status">{gecerli.length} iş seçili</span>
           {gonderilecek.length ? <Dugme tur="birincil" simge="next" title={`${String(gonderilecek.length)} işi terminale gönder`} onClick={() => gonderSor(gonderilecek)}>{gonderilecek.length} işi gönder</Dugme> : null}
@@ -686,9 +778,24 @@ export const TakipTablosu = memo(function TakipTablosu({
           <Menu etiket="Seçilenler için diğer işlemler" ipucu="Diğer işlemler" ogeler={digerIslemler} />
         </div>
       ) : null}
-      {emirler.length === 0 ? <p className="tc-ay2-soluk tc-ay2-bos-satir">{paketler.length ? 'Bu durumda iş yok.' : 'Paket yok.'}</p> : null}
+      {emirler.length === 0 ? (
+        <div className="tc-ay2-soluk tc-ay2-bos-satir" role="status">
+          {paketler.length ? (
+            <>Bu durumda iş yok.{suz !== 'tumu' ? <Dugme tur="ikincil" onClick={() => suzYaz('tumu')}>Tümünü göster</Dugme> : null}</>
+          ) : (
+            <>Hazırlanacak iş yok. Üretim emri açılınca operasyonları burada görünür.{duzenler ? <Dugme tur="birincil" simge="plus" onClick={yeni}>Yeni paket</Dugme> : null}</>
+          )}
+        </div>
+      ) : null}
       <div className="tc-ay2-takip-ust">
         <SutunSecici gizli={gizli} gizliYaz={gizliKaydet} sorunluGizli={sorunluGizli} />
+        {yayinlar && emirler.length ? (
+          <button
+            type="button" className="tc-ay2-takip-hepsi" aria-pressed={topluSecim}
+            title={topluSecim ? 'Toplu seçimi kapat' : 'Birden çok işi seçip birlikte gönder ya da geri çek'}
+            onClick={() => { if (topluSecim) seciliYaz(new Set()); topluSecimYaz(!topluSecim); }}
+          ><Simge ad="check" boyut="k" />{topluSecim ? 'Seçimi bitir' : 'Toplu seç'}</button>
+        ) : null}
         {emirler.length > 1 ? (
           <button
             type="button" className="tc-ay2-takip-hepsi" aria-pressed={hepsiAcik} aria-label={hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}
@@ -699,7 +806,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         ) : null}
       </div>
       {emirler.length ? (
-        <div className="tc-ay2-takip-izgara" data-kutulu={yayinlar ? '' : undefined}>
+        <div className="tc-ay2-takip-izgara" data-kutulu={yayinlar && topluSecim ? '' : undefined}>
           <Tablo
             etiket="Hazırlık listesi"
             kip="kaydir"
