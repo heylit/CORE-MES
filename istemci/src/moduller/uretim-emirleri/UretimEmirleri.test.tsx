@@ -268,6 +268,41 @@ describe('EmirAyrintisi', () => {
     expect(rotasiz.queryByText(/^Rota \(/)).toBeNull();
   });
 
+  it('4484: boş yollar: yürürlükte revizyon yok, kartın çizimi yok, parça seçilmemiş; Durum yalnız ikisi bilinince; geçerli olan kartın varsayılanı', async () => {
+    const durumRozeti = (satir: HTMLElement) => satir.querySelector('td[data-baslik="Durum"] .tc-rozet');
+    const satirOf = (tablo: HTMLElement, kalem: string) => within(tablo).getByText(kalem).closest('tr')!;
+    const hucre = (satir: HTMLElement, b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
+    const ROTA = { ad: 'Standart', standart: true, harf: 'A', yururlugeAlma: null, yururlukteHarf: null };
+    const cizimsiz = () => json(200, { cizim: null, revizyonlar: [], varsayilanRevizyonId: null, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi);
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/2': () => ayrinti({ ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: '01', rota: ROTA } as Emir),
+      'GET /adimli-emirler/parca-revizyonlari': cizimsiz,
+    });
+    ac(ekran, '/uretim-emirleri/2');
+    let tablo = await screen.findByRole('table', { name: 'Emrin revizyonları' });
+    const rota = satirOf(tablo, 'Rota (Standart)');
+    expect(hucre(rota, 'Şu an geçerli')).toBe('Yürürlükte yok');
+    expect(durumRozeti(rota)).toBeNull();
+    await waitFor(() => { expect(hucre(satirOf(tablo, 'Parça (çizim)'), 'Şu an geçerli')).toBe('Çizim yok'); });
+    expect(durumRozeti(satirOf(tablo, 'Parça (çizim)'))).toBeNull();
+    cleanup();
+    // Seçilmemiş emir: formda ve tabloda "Seçilmemiş", Durum yok. Kartta iki revizyon: geçerli olan varsayılandır (listede ikinci sırada).
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/2': () => ayrinti({ ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: null, parcaRevizyonuSecimGerekli: true, rota: null } as Emir),
+      'GET /adimli-emirler/parca-revizyonlari': () => json(200, { cizim: { belgeId: 4, ad: 'Deneme çizim' }, revizyonlar: [
+        { revizyonId: 11, kod: '01', durum: 'eski', yayinlandi: '2026-10-01T08:00:00+00:00', rotaUyarisi: null },
+        { revizyonId: 12, kod: '02', durum: 'yayinda', yayinlandi: '2026-12-01T08:00:00+00:00', rotaUyarisi: null },
+      ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi),
+    });
+    ac(ekran, '/uretim-emirleri/2');
+    const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
+    expect(bolum.getByText('Parça revizyonu', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Seçilmemiş');
+    tablo = bolum.getByRole('table', { name: 'Emrin revizyonları' });
+    await waitFor(() => { expect(hucre(satirOf(tablo, 'Parça (çizim)'), 'Şu an geçerli')).toBe('Rev 02'); });
+    expect(hucre(satirOf(tablo, 'Parça (çizim)'), 'Emirde')).toBe('Seçilmemiş');
+    expect(durumRozeti(satirOf(tablo, 'Parça (çizim)'))).toBeNull();
+  });
+
   // 4287 a: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını Ürün ve rotalar'da açar.
   it('3039: ayrıntıda iptal düğmesi yok; "Rotasını gör" bağlantısı "Bağlantılar" menüsünde, sayfa yetkisine bağlı', async () => {
     const Ev = () => { const yer = useLocation(); return <p>Ev: {yer.pathname}{yer.search}</p>; };
