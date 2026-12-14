@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { AdimliEmirCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -33,13 +34,17 @@ export function AdimSecici({ emirId, deger, degistir }: { emirId: number; deger:
   if (q.isError) return <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." />;
   const adimlar = q.data.adimlar;
   if (adimlar.length === 0) return <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Emrin rotası yok; teslim yerini aşağıdan seçin.</p>;
+  return <AdimListesi ad={`adim-${String(emirId)}`} adimlar={adimlar} deger={deger} degistir={degistir} />;
+}
+
+function AdimListesi({ ad, adimlar, deger, degistir }: { ad: string; adimlar: readonly Adim[]; deger: number | null; degistir: (a: Adim) => void }) {
   const oneri = varsayilanAdim(adimlar);
   return (
     <fieldset className="tc-stok-adim-liste">
       <legend>Hangi adıma</legend>
       {adimlar.map((a) => (
         <label key={a.isEmriId} className={`tc-stok-adim-kart${a.isEmriId === deger ? ' tc-stok-adim-secili' : ''}`}>
-          <input type="radio" name={`adim-${String(emirId)}`} checked={a.isEmriId === deger} onChange={() => degistir(a)} />
+          <input type="radio" name={ad} checked={a.isEmriId === deger} onChange={() => degistir(a)} />
           <b>OP {a.opNo}</b>
           <span>{a.ad}</span>
           <span className="tc-stok-not">{a.istasyonAd ?? 'İstasyon yok'}</span>
@@ -49,6 +54,27 @@ export function AdimSecici({ emirId, deger, degistir }: { emirId: number; deger:
       ))}
     </fieldset>
   );
+}
+
+// 4475 D3: malzeme isteği emre ve istasyona bağlıdır; aday adımlar emrin o istasyondaki (iptal olmayan) adımlarıdır.
+// Tek aday kendiliğinden seçilir, birden çoksa liste açılır ve bitmemiş ilk aday seçili gelir; aday yoksa adımsız gider.
+export const istekAdimAdaylari = (adimlar: readonly Adim[], istasyonId: number | null): Adim[] => adimlar.filter((a) => istasyonId !== null && a.istasyonId === istasyonId);
+
+export function useIstekAdimi(uretimEmriId: number | null, istasyonId: number | null) {
+  const q = useEmrinAdimlari(uretimEmriId !== null && istasyonId !== null ? uretimEmriId : null);
+  const adaylar = q.data ? istekAdimAdaylari(q.data.adimlar, istasyonId) : [];
+  const [secilen, setSecilen] = useState<number | null>(null);
+  const adim = adaylar.find((a) => a.isEmriId === secilen) ?? varsayilanAdim(adaylar) ?? adaylar[0] ?? null;
+  return { adaylar, adim, sec: (a: Adim) => setSecilen(a.isEmriId) };
+}
+export type IstekAdimi = ReturnType<typeof useIstekAdimi>;
+
+export function IstekAdimiSecimi({ t }: { t: IstekAdimi }) {
+  if (t.adaylar.length === 0 || t.adim === null) return null;
+  if (t.adaylar.length === 1) {
+    return <p className="tc-stok-bilgi" role="status"><Simge ad="route" /> Adım: OP {t.adim.opNo} · {t.adim.ad}{t.adim.istasyonAd === null ? '' : ` · ${t.adim.istasyonAd}`}</p>;
+  }
+  return <AdimListesi ad="istek-adimi" adimlar={t.adaylar} deger={t.adim.isEmriId} degistir={t.sec} />;
 }
 
 // Basılacak malzeme etiketinin özeti: kişi göndermeden etikette ne yazacağını görür.

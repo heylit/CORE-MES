@@ -175,6 +175,44 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('4475 D3: emirli istekte istasyondaki tek adim kendiliginden gider (secici yok); iki adimda liste acilir, bitmemis ilk secili', async () => {
+    const adimlar = (isEmirleri: unknown[]) => () => json(200, { emir: { emirNo: 'UE-ORN-70', isEmirleri } });
+    const EMIRLI = { ...ISTEK, uretimEmriId: 70 };
+    const op = (id: number, opNo: number, istasyonId: number, durum: string) => ({ id, opNo, ad: `Adım ${String(opNo)}`, istasyon: { id: istasyonId, ad: istasyonId === 4 ? 'Örnek torna' : 'Örnek freze' }, durum });
+    const gonderilen = async (istekler: { yol: string; govde?: unknown }[]) => {
+      const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+      for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
+      await efektleriBekle();
+      fireEvent.click(teslimDugmesi());
+      await waitFor(() => expect(istekler.some((i) => i.yol.endsWith('/lotlarla-gonder'))).toBe(true));
+      return istekler.find((i) => i.yol.endsWith('/lotlarla-gonder'))!.govde as { isEmriId?: number };
+    };
+    const yanit = { 'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' } }), 'GET /stok/uretim-emirleri/70/refakat-partileri': () => json(200, { partiler: [] }) };
+    let { istekler } = kur({ ...yanit, 'GET /adimli-emirler/70': adimlar([op(701, 10, 4, 'bekliyor'), op(702, 20, 9, 'bekliyor')]) }, DEPOCU, EMIRLI);
+    expect((await screen.findByText(/Adım: OP 10/)).textContent).toContain('OP 10 · Adım 10 · Örnek torna');
+    expect(screen.queryByRole('group', { name: 'Hangi adıma' })).toBeNull();
+    expect((await gonderilen(istekler)).isEmriId).toBe(701);
+    cleanup();
+    ({ istekler } = kur({ ...yanit, 'GET /adimli-emirler/70': adimlar([op(701, 10, 4, 'tamam'), op(703, 30, 4, 'bekliyor')]) }, DEPOCU, EMIRLI));
+    const liste = await screen.findByRole('group', { name: 'Hangi adıma' });
+    const radyo = (n: string) => within(within(liste).getByText(n).closest('label')!).getByRole('radio') as HTMLInputElement;
+    expect([radyo('OP 10').checked, radyo('OP 30').checked]).toEqual([false, true]);
+    fireEvent.click(radyo('OP 10'));
+    expect((await gonderilen(istekler)).isEmriId).toBe(701);
+  });
+
+  it('4475 D3: emirsiz istekte adim sorulmaz, gonderimde adim yok', async () => {
+    const { istekler } = kur({ 'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' } }) });
+    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
+    await efektleriBekle();
+    fireEvent.click(teslimDugmesi());
+    await waitFor(() => expect(istekler.some((i) => i.yol.endsWith('/lotlarla-gonder'))).toBe(true));
+    expect(screen.queryByText(/^Adım: OP/)).toBeNull();
+    expect('isEmriId' in (istekler.find((i) => i.yol.endsWith('/lotlarla-gonder'))!.govde as object)).toBe(false);
+    expect(istekler.some((i) => i.yol.startsWith('/adimli-emirler'))).toBe(false);
+  });
+
   it('serbest stok yoksa bos durum ve elle secim yolu', async () => {
     const { elle } = kur({ 'GET /stok/malzemeler/12/teslim-lotlari': () => json(200, { veriYetersiz: true, yeterli: false, mevcut: '0', lotlar: [] }) });
     expect(await screen.findByText(/verilebilir serbest stoğu yok/)).toBeTruthy();
