@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { LOGODAN_ALMA_ILETILERI as I, LOGODAN_PROJE_ILETILERI as P, logodanAlmaDegerlendir, logodanProjeDegerlendir, type AlmaBaglami } from './logodan-alma-kurallari.ts';
+import { logoBirimFiyati, ondalikYuvarla } from './kurallar.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
 
 // 4174 (saf, veritabanısız): her eksik türü kaydı "eksikli" yapar; eksikli kayıtta gövde, Logo satır listesi ve proje yoktur.
 const satir = (o: Partial<SatisSiparisiSatiri> = {}): SatisSiparisiSatiri => ({
   logoKayitNo: 11, siraNo: 1, hizmet: false, kod: 'ORN-MLZ-1', birim: 'ADET', miktar: '10', sevkEdilen: '0', kapali: false, iptal: false,
-  fiyat: '100', tutar: '1000', kdvOrani: '20', termin: '2026-12-20', sevkler: [], ...o,
+  fiyat: '100', dovizFiyati: null, dovizTuru: null, satirKuru: null, tutar: '1000', kdvOrani: '20', termin: '2026-12-20', sevkler: [], ...o,
 });
 const siparis = (o: Partial<SatisSiparisiIcerigi> = {}): SatisSiparisiIcerigi => ({
   logoKayitNo: 1, siparisNo: 'ORN-SS-1', tarih: '2026-12-01', belgeNo: null, musteriSiparisNo: 'ORN-PO-1', cariKodu: 'ORN-ALICI-1', durum: 4, iptal: false,
@@ -26,6 +27,16 @@ const eksikli = (s: SatisSiparisiIcerigi, b: AlmaBaglami, ileti: string | RegExp
   if (typeof ileti === 'string') assert.ok(r.kayit.eksikler.includes(ileti), `${ileti} / ${r.kayit.eksikler.join(' | ')}`);
   else assert.match(r.kayit.eksikler.join(' | '), ileti);
 };
+
+describe('4464 döviz birim fiyatı yuvarlama (saf)', () => {
+  test('dört ondalık yarım yukarı; sondaki sıfırlar atılır; eksi işaret korunur; sıfıra yuvarlanan döviz fiyatı okunamadı sayılır', () => {
+    assert.deepEqual(
+      ['0.00005', '-1.23455', '12.5000', '12.123456789', '7', '0.00004', '1.99995', 'x'].map((m) => ondalikYuvarla(m, 4)),
+      ['0.0001', '-1.2346', '12.5', '12.1235', '7', '0', '2', null]);
+    assert.deepEqual(logoBirimFiyati('USD', 1, { fiyat: '455.25', dovizFiyati: '0.00004', dovizTuru: 1 }), { fiyat: null, eksik: 'doviz-fiyati-yok' });
+    assert.deepEqual(logoBirimFiyati('USD', 1, { fiyat: '455.25', dovizFiyati: '0.00005', dovizTuru: 1 }), { fiyat: '0.0001', eksik: null });
+  });
+});
 
 describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
   test('eksiksiz kayıt alınabilir; gövde Logo satırlarından, sevk edilen düşülür ve not olur (4464 a)', () => {
@@ -99,8 +110,28 @@ describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
     assert.deepEqual([core.kayit.durum, core.govde], ['core', null]);
   });
   test('döviz: USD ve EUR alınır, net döviz tutarıdır', () => {
-    const r = logodanAlmaDegerlendir(siparis({ dovizTuru: 20, dovizNet: '55.00' }), baglam(), true);
+    const r = logodanAlmaDegerlendir(siparis({ dovizTuru: 20, dovizNet: '55.00', satirlar: [satir({ fiyat: '455.25', dovizFiyati: '12.5', dovizTuru: 20 })] }), baglam(), true);
     assert.deepEqual([r.kayit.durum, r.govde?.paraBirimi, r.kayit.net], ['alinabilir', 'EUR', '55.00']);
+  });
+  test('4464: dövizli siparişte birim fiyat Logo döviz fiyatıdır; TL siparişte TL fiyat; döviz fiyatı yoksa ya da satır dövizi farklıysa eksik', () => {
+    const doviz = (o: Partial<SatisSiparisiSatiri>) => logodanAlmaDegerlendir(siparis({ dovizTuru: 1, satirlar: [satir({ fiyat: '455.25', ...o })] }), baglam(), true);
+    const usd = doviz({ dovizFiyati: '12.5', dovizTuru: 1 });
+    assert.deepEqual([usd.kayit.durum, usd.govde?.paraBirimi, usd.govde?.satirlar[0]?.birimFiyat, usd.kayit.satirlar[0]?.birimFiyat], ['alinabilir', 'USD', '12.5', '12.5']);
+    assert.equal(doviz({ dovizFiyati: '12.5', dovizTuru: 0 }).govde?.satirlar[0]?.birimFiyat, '12.5', 'satır PRCURR 0 belge dövizi sayılır');
+    const tl = logodanAlmaDegerlendir(siparis({ satirlar: [satir({ fiyat: '455.25', dovizFiyati: '12.5', dovizTuru: 1 })] }), baglam(), true);
+    assert.equal(tl.govde?.satirlar[0]?.birimFiyat, '455.25', 'TL siparişte döviz fiyatı kullanılmaz');
+    for (const [o, ileti] of [
+      [{ dovizFiyati: null, dovizTuru: null }, /USD birim fiyatı okunamadı/],
+      [{ dovizFiyati: '0', dovizTuru: 1 }, /USD birim fiyatı okunamadı/],
+      [{ dovizFiyati: '12.5', dovizTuru: 20 }, /fiyat dövizi belgenin dövizinden \(USD\) farklı/],
+    ] as const) {
+      eksikli(siparis({ dovizTuru: 1, satirlar: [satir({ fiyat: '455.25', ...o })] }), baglam(), ileti);
+      assert.equal(doviz(o).kayit.satirlar[0]?.durum, 'fiyat-yok');
+    }
+    assert.equal(doviz({ dovizFiyati: '12.123456789', dovizTuru: 1 }).govde?.satirlar[0]?.birimFiyat, '12.1235', 'dört ondalığa yuvarlanır, kesilmez');
+    assert.equal(doviz({ satirKuru: '36.42' }).govde?.satirlar[0]?.birimFiyat, '12.5', 'PRPRICE yok: PRICE / satır kuru (EkoTigerAPI okuması)');
+    const belgeKuru = logodanAlmaDegerlendir(siparis({ dovizTuru: 1, kur: '36.42', satirlar: [satir({ fiyat: '455.25', satirKuru: '40' }), satir({ logoKayitNo: 12, fiyat: '455.25' })] }), baglam(), true);
+    assert.deepEqual(belgeKuru.govde?.satirlar.map((x) => x.birimFiyat), ['11.3813', '12.5'], 'satır kuru önce, yoksa belge kuru');
   });
   test('proje: aynı firmada aktif CORE projesine yalnız onaylı açılışta bağlanır; başka firma, pasif ya da CORE\'da yoksa projesiz', () => {
     const proje = { id: 9, kod: 'ORN.P1', aktif: true, firmaId: 3 };

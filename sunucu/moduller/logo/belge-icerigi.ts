@@ -36,7 +36,7 @@ export function belgeIceriginiAyikla(g: unknown, tur: LogoBelgeIcerikTuru, fiyat
     if (r === null || miktar === null) return null;
     satirlar.push({
       logoKayitNo: r, kod: metin(s['code']), ad: metin(s['name']), miktar, birim: metin(s['unitCode']),
-      fiyat: f(s['price']), tutar: f(s['total']), kdvOrani: sayiMetni(s['vatRate']), karsilanan: sayiMetni(s['meetAmount']), siparisNo: metin(s['orderNo']),
+      fiyat: f(s['price']), dovizFiyati: f(s['currencyPrice']), dovizTuru: tam(s['currencyType']), satirKuru: f(s['lineRate']), tutar: f(s['total']), kdvOrani: sayiMetni(s['vatRate']), karsilanan: sayiMetni(s['meetAmount']), siparisNo: metin(s['orderNo']),
     });
   }
   return {

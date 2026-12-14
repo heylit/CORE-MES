@@ -105,14 +105,45 @@ describe('4419 Logo satın alma siparişi alınabilirliği (saf)', () => {
   });
 
   test('döviz: USD/EUR Logo kuruyla, kursuz döviz ve bilinmeyen döviz eksikli; TL\'ye çevrilmez', () => {
-    const s = [satir(1, 'ORN-MLZ-001', '10', '12.5')];
+    const s = [satir(1, 'ORN-MLZ-001', '10', '455.25', { dovizFiyati: '12.5', dovizTuru: 20 })];
     const eur = logodanSatinAlmaDegerlendir(fis(s, { dovizTuru: 20, kur: '36.42' }), baglam());
     assert.equal(eur.durum, 'alinabilir');
     assert.equal(eur.govde?.paraBirimi, 'EUR');
     assert.equal(eur.govde?.kur, '36.42');
-    assert.equal(eur.govde?.satirlar[0]?.birimFiyat, '12.5');
-    assert.deepEqual(logodanSatinAlmaDegerlendir(fis(s, { dovizTuru: 1, kur: null }), baglam()).eksikler, [I.kurYok('USD')]);
+    assert.equal(eur.govde?.satirlar[0]?.birimFiyat, '12.5', 'Logo TL fiyatı (455.25) değil, döviz fiyatı');
+    assert.equal(eur.satirlar[0]?.birimFiyat, '12.5', 'önizleme satırı da döviz fiyatı');
+    const usd = [satir(1, 'ORN-MLZ-001', '10', '455.25', { dovizFiyati: '12.5', dovizTuru: 1 })];
+    assert.deepEqual(logodanSatinAlmaDegerlendir(fis(usd, { dovizTuru: 1, kur: null }), baglam()).eksikler, [I.kurYok('USD')]);
     assert.deepEqual(logodanSatinAlmaDegerlendir(fis(s, { dovizTuru: 17 }), baglam()).eksikler, [I.para(17)]);
+  });
+
+  test('4464: TL fişte TL fiyat; dövizli fişte PRPRICE, boşsa PRICE / satır kuru ya da belge kuru; hiçbiri yoksa ya da satır dövizi farklıysa satır eksik; yuvarlama dört ondalık', () => {
+    const tl = logodanSatinAlmaDegerlendir(fis([satir(1, 'ORN-MLZ-001', '10', '455.25', { dovizFiyati: '12.5', dovizTuru: 1 })]), baglam());
+    assert.equal(tl.govde?.satirlar[0]?.birimFiyat, '455.25');
+    const usd = (ek: Partial<Satir>) => logodanSatinAlmaDegerlendir(fis([satir(1, 'ORN-MLZ-001', '10', '455.25', ek)], { dovizTuru: 1, kur: '36.42' }), baglam());
+    assert.equal(usd({}).govde?.satirlar[0]?.birimFiyat, '12.5', 'PRPRICE yok: 455.25 / belge kuru 36.42');
+    assert.equal(usd({ dovizFiyati: '0', satirKuru: '40' }).govde?.satirlar[0]?.birimFiyat, '11.3813', 'satır kuru belge kurundan önce: 455.25 / 40');
+    const kursuzFiyatsiz = (ek: Partial<Satir>) => logodanSatinAlmaDegerlendir(fis([satir(1, 'ORN-MLZ-001', '10', '0', ek)], { dovizTuru: 1, kur: '36.42' }), baglam());
+    for (const [d, ileti] of [
+      [kursuzFiyatsiz({}), /USD birim fiyatı okunamadı/],
+      [kursuzFiyatsiz({ dovizFiyati: null, dovizTuru: 1 }), /USD birim fiyatı okunamadı/],
+      [usd({ dovizFiyati: '12.5', dovizTuru: 20 }), /fiyat dövizi belgenin dövizinden \(USD\) farklı/],
+    ] as const) {
+      assert.equal(d.durum, 'eksikli');
+      assert.equal(d.govde, null);
+      assert.equal(d.satirlar[0]?.durum, 'fiyatsiz');
+      assert.match(d.eksikler.join(' | '), ileti);
+    }
+    assert.equal(usd({ dovizFiyati: '12.5', dovizTuru: 0 }).govde?.satirlar[0]?.birimFiyat, '12.5', 'satır PRCURR 0 belge dövizi sayılır');
+    assert.equal(usd({ dovizFiyati: '12.123456789', dovizTuru: 1 }).govde?.satirlar[0]?.birimFiyat, '12.1235');
+  });
+
+  test('4464: dövizli fişte toplam denetimi Logo TL tutarlarıyla; tutmayan toplam yine yakalanır', () => {
+    const s = [satir(1, 'ORN-MLZ-001', '10', '455.25', { dovizFiyati: '12.5', dovizTuru: 20 })];
+    assert.equal(logodanSatinAlmaDegerlendir(fis(s, { dovizTuru: 20, kur: '36.42' }), baglam()).durum, 'alinabilir', 'döviz fiyatıyla yanlış "toplam tutmuyor" çıkmaz');
+    const bozuk = logodanSatinAlmaDegerlendir(fis(s, { dovizTuru: 20, kur: '36.42', net: '9999', kdv: '0' }), baglam());
+    assert.equal(bozuk.durum, 'eksikli');
+    assert.match(bozuk.eksikler.join(' | '), /tutm|toplam/i);
   });
 
   test('iptal ve CORE\'a bağlı fiş: alınmaz, gövde yok; CORE bağı iptalden önce gelir', () => {

@@ -38,6 +38,16 @@ describe('4172-6 belge içeriği: ayıklama', () => {
     assert.equal(sayiMetni(1e-7), '0', 'üslü yazım ondalığa döner');
     assert.equal(sayiMetni(1e21), null, 'ondalığa sığmayan sayı uydurulmaz');
   });
+  test('4464: sipariş ve teklif satırında döviz fiyatı ve türü okunur; eski yardımcı (alan yok) geçerli, alanlar null; fiyat görünmezse döviz fiyatı da null', () => {
+    const teklif = { ...FATURA, type: 'teklif', currencyType: 1, lines: [{ ...FATURA.lines[0], price: 455.25, currencyPrice: 12.5, currencyType: 1, lineRate: 36.42 }] };
+    const r = belgeIceriginiAyikla(teklif, 'teklif', true);
+    assert.deepEqual([r?.satirlar[0]?.fiyat, r?.satirlar[0]?.dovizFiyati, r?.satirlar[0]?.dovizTuru, r?.satirlar[0]?.satirKuru], ['455.25', '12.5', 1, '36.42']);
+    const gizli = belgeIceriginiAyikla(teklif, 'teklif', false);
+    assert.deepEqual([gizli?.satirlar[0]?.fiyat, gizli?.satirlar[0]?.dovizFiyati], [null, null]);
+    const eski = belgeIceriginiAyikla({ ...teklif, lines: [FATURA.lines[0]] }, 'teklif', true);
+    assert.ok(eski !== null, 'eski yardımcı cevabı okunur');
+    assert.deepEqual([eski.satirlar[0]?.dovizFiyati, eski.satirlar[0]?.dovizTuru, eski.satirlar[0]?.satirKuru], [null, null, null]);
+  });
 });
 
 describe('4172-6 belge içeriği: anahtar, yetki ve sahte köprü (gerçek PostgreSQL)', () => {

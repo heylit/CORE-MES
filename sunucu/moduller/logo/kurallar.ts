@@ -532,6 +532,42 @@ const SATIR_TURU = { malzeme: 0, hizmet: 4 } as const;
 export const LOGO_DOVIZ_TURLERI: Readonly<Record<string, number>> = Object.freeze({ USD: 1, EUR: 20 });
 const TL_KODLARI = new Set(['TRY', 'TL']);
 
+// 4464: Logo satır PRICE'ı yerel paradadır (yazmada PRICE = EDT_PRICE x kur); belge dövizindeki birim fiyat PRPRICE'tır, türü PRCURR.
+// Dövizli belgede CORE birim fiyatı PRPRICE'tır; PRPRICE boşsa PRICE / satır kuru (TRRATE; yoksa belge kuru), EkoTigerAPI'nin aynı
+// Logo kurulumunda kullandığı okuma (SalesController, SalesOfferController; Logo Objects rehberi §9). İkisi de yoksa satır eksik kalır
+// (TL fiyat döviz diye yazılmaz). Satır PRCURR 0 belge dövizidir (EkoTigerAPI: PRCURR 0 ise TRCURR); başka bir dövizse satır alınmaz.
+// CORE birim fiyatı dört ondalıktır: fazlası yarım yukarı yuvarlanır, sessiz kesilmez.
+export const BIRIM_FIYAT_ONDALIGI = 4;
+export function ondalikYuvarla(m: string, basamak: number): string | null {
+  const r = /^(-?)(\d+)(?:\.(\d+))?$/.exec(m);
+  if (r === null) return null;
+  const [, isaret = '', tam = '0', kesir = ''] = r;
+  const sayi = BigInt(tam + kesir.slice(0, basamak).padEnd(basamak, '0')) + (Number(kesir[basamak] ?? '0') >= 5 ? 1n : 0n);
+  const d = sayi.toString().padStart(basamak + 1, '0');
+  const sonuc = `${d.slice(0, -basamak)}.${d.slice(-basamak)}`.replace(/\.?0+$/, '');
+  return sonuc === '0' ? '0' : isaret + sonuc;
+}
+export type DovizFiyatEksigi = 'doviz-fiyati-yok' | 'satir-dovizi-farkli';
+export interface LogoFiyatliSatir { fiyat: string | null; dovizFiyati?: string | null | undefined; dovizTuru?: number | null | undefined; satirKuru?: string | null | undefined }
+const pozitif = (m: string | null | undefined): number | null => (m === null || m === undefined || !(Number(m) > 0) ? null : Number(m));
+export function logoBirimFiyati(
+  paraBirimi: string, belgeDovizTuru: number | null, s: LogoFiyatliSatir, belgeKuru: string | null = null,
+): { fiyat: string | null; eksik: DovizFiyatEksigi | null } {
+  if (paraBirimi === 'TRY') return { fiyat: s.fiyat, eksik: null };
+  const satirDovizi = s.dovizTuru ?? null;
+  if (satirDovizi !== null && satirDovizi !== 0 && satirDovizi !== belgeDovizTuru) return { fiyat: null, eksik: 'satir-dovizi-farkli' };
+  const tl = pozitif(s.fiyat);
+  const kur = pozitif(s.satirKuru) ?? pozitif(belgeKuru);
+  const d = pozitif(s.dovizFiyati) !== null ? s.dovizFiyati! : tl !== null && kur !== null ? (tl / kur).toFixed(10) : null;
+  const fiyat = d === null ? null : ondalikYuvarla(d, BIRIM_FIYAT_ONDALIGI);
+  if (fiyat === null || !(Number(fiyat) > 0)) return { fiyat: null, eksik: 'doviz-fiyati-yok' };
+  return { fiyat, eksik: null };
+}
+export const DOVIZ_FIYATI_ILETILERI: Readonly<Record<DovizFiyatEksigi, (kod: string, para: string) => string>> = {
+  'doviz-fiyati-yok': (kod, para) => `${kod}: Logo'da ${para} birim fiyatı okunamadı (Logo yardımcısı güncel olmayabilir); TL fiyat döviz diye alınmaz.`,
+  'satir-dovizi-farkli': (kod, para) => `${kod}: satırın fiyat dövizi belgenin dövizinden (${para}) farklı; alınmaz.`,
+};
+
 // DOĞRULANMADI: not sipariş için yalnız XML etiketlerini veriyor (NUMBER, DATE, ARP_CODE, ORDER_STATUS; satırda TYPE, MASTER_CODE,
 // QUANTITY, PRICE, EDT_PRICE/EDT_CURR, VAT_RATE, UNIT_CODE, DUE_DATE, TRANS_DESCRIPTION). JSON adları satış teklifi ucundaki adlardan
 // (not 2.6: number, date, arpCode, currencyCode, rate, lines[].type, masterCode, quantity, price, vatRate, unitCode, dueDate, description)
