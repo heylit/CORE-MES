@@ -233,3 +233,13 @@ export const refakatBaslatmaYaz = (db: Db, g: {
      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))`,
     [g.uretimEmriId, g.isEmriId, g.refakatPartisiId, g.gerekce, g.kisiId, g.istasyonId, g.an],
   );
+// 4494 D2: emrin bu malzemede kullandığı mal kabul lotları (üretim çıktısı ve kart partisi değil): emre yazılmış, geri alınmamış hareketlerin
+// ve emrin iptal edilmemiş teslimlerinin partileri. Kart lotu yalnız bu küme tek elemanlıysa çıkarılır.
+export const emrinMalKabulLotlari = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT p.id FROM stok_parti p
+      WHERE p.malzeme_id = $2 AND p.uretim_emri_id IS NULL AND p.refakat_partisi_id IS NULL
+        AND (EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.parti_id = p.id AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.tur <> 'geri_alma'
+                       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+          OR EXISTS (SELECT 1 FROM stok_teslim t WHERE t.parti_id = p.id AND t.uretim_emri_id = $1 AND t.malzeme_id = $2 AND t.durum <> 'iptal'))
+      ORDER BY p.id`, [uretimEmriId, malzemeId])).map((x) => x.id);

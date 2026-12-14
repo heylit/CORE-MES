@@ -26,7 +26,7 @@ import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
   istekliTeslimEngeli, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   kalanAdimAdedi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
-  rezerveSiniri, havuzAkisi, havuzPayi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, KARTSIZ_ALMA, KARTSIZ_TESLIM, baslatmaKartiEngeli, baslatmaEksikUyarisi,
+  rezerveSiniri, havuzAkisi, havuzPayi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -37,7 +37,7 @@ import { adimParcasi } from './dis-akis.ts';
 import { elleKanalindaMi, malzemeYokGec, terminalMalzemeYokGecer } from '../../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
-import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
+import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
 import { TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelen, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
@@ -558,18 +558,35 @@ export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: 
   const lot = t.partiId === null ? null : await sorgular.partiBul(db, t.partiId);
   const { tur } = kartGerekir({ ...t, statuId: null, malzemeTuru: null, kalite: 'serbest', emirDurumu: emir?.durum ?? null, lot });
   if (tur === null) return null;
-  const acik = tur === 'lot' ? await sorgular.acikRefakatPartisi(db, t.uretimEmriId, t.partiId!) : await sorgular.acikIstisnaKarti(db, t.uretimEmriId, t.malzemeId);
-  if (acik) return null;
-  // 4348 A1: reçete dışı malzemede Durdurur'da teslim reddedilir (işlem geri döner); Uyarır'da kart açılır, uyarı gönderene döner ve iz yazılır.
   const malzemeId = tur === 'lot' ? lot!.malzemeId : t.malzemeId;
+  // 4494 D2: emrin bu malzemedeki lotu tekse lot uydurulmadan bilinir: lotsuz teslim kartı o lotla açar, lot bekleyen kart o lota bağlanır.
+  const istisna = await sorgular.acikIstisnaKarti(db, t.uretimEmriId, malzemeId);
+  const tekLot = kartLotuSec((await sorgular.emrinMalKabulLotlari(db, t.uretimEmriId, malzemeId)).map((id) => ({ id, uretimEmriId: null })));
+  let kartLotu: number | null = tur === 'lot' ? t.partiId! : null;
+  if (tur === 'lot') {
+    if (await sorgular.acikRefakatPartisi(db, t.uretimEmriId, t.partiId!)) return null;
+    if (istisna !== null && tekLot === t.partiId && await istisnayiTekLotaBagla(db, kisiId, istisna.id, t.partiId!)) return null;
+  } else {
+    // Açık lot bekleyen kart varsa ikinci kart açılmaz (Test plan 2); tek lot belliyse bağlanır, değilse olduğu gibi bekler.
+    if (istisna !== null) {
+      if (tekLot !== null) await istisnayiTekLotaBagla(db, kisiId, istisna.id, tekLot);
+      return null;
+    }
+    if (tekLot !== null) {
+      if (await sorgular.acikRefakatPartisi(db, t.uretimEmriId, tekLot)) return null;
+      kartLotu = tekLot;
+    }
+  }
+  // 4348 A1: reçete dışı malzemede Durdurur'da teslim reddedilir (işlem geri döner); Uyarır'da kart açılır, uyarı gönderene döner ve iz yazılır.
   const recete = await receteDenetimi(db, t.uretimEmriId, malzemeId);
   if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: kart açılmaz, teslim yapılmadı.`, 'malzemeId');
   const adet = await kartAdedi(db, t.uretimEmriId, t.malzemeId, null);
-  const id = tur === 'lot' ? await sorgular.refakatPartisiAc(db, { uretimEmriId: t.uretimEmriId, malzemeId, partiId: t.partiId!, kisiId, adet })
+  const id = kartLotu !== null ? await sorgular.refakatPartisiAc(db, { uretimEmriId: t.uretimEmriId, malzemeId, partiId: kartLotu, kisiId, adet })
     : await sorgular.istisnaKartiAc(db, { uretimEmriId: t.uretimEmriId, malzemeId: t.malzemeId, kisiId, adet });
   const kart = id === null ? null : await sorgular.refakatPartisiBul(db, id);
   if (kart === null) return null;
-  if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'teslim', uretimEmriId: t.uretimEmriId, malzemeId, partiId: t.partiId, refakatPartisiId: kart.id, metin: recete.metin });
+  if (tur === 'istisna' && kartLotu !== null) await tekLotIzi(db, kisiId, { uretimEmriId: t.uretimEmriId, refakatPartisiId: kart.id, partiId: kartLotu, yol: 'acilis' });
+  if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'teslim', uretimEmriId: t.uretimEmriId, malzemeId, partiId: kartLotu ?? t.partiId, refakatPartisiId: kart.id, metin: recete.metin });
   return { id: kart.id, etiket: refakatEtiketi(emir?.emirNo ?? null, kart.uretimEmriId, kart.sira), ...(recete === null ? {} : { uyari: recete.metin }) };
 }
 // Kartı açmayan alma yolları (okutarak al, istasyon isteğini kabul): kart gerekiyor ve emir + lot için açık kart yoksa ileti döner; kart açılmaz (depo işi).
