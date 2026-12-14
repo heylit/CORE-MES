@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HizliAcGovdesi, KabulSiniri, KalemAlternatifKarti, MalzemeSecenekleriCevabi, OnTalep, Talebim, TalebimGuncellemeYazimi, TalebimiDuzenleYazimi, TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
-  CokSatir, Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, KalemTablosu, Rozet, Secim, ZorunluNotu, useAcilirKonum, useBildirim, type FormHatasi,
+  CokSatir, Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, KalemTablosu, Rozet, Secim, ZorunluNotu, useAcilirKonum, useBildirim, useMalzemeLogoSecimi, type FormHatasi,
 } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
@@ -110,12 +110,13 @@ const kopyaKarti = (k: KalemTaslagi): KartSecenegi | null => k.kart ?? (k.malzem
 // 3462 a: `tabloda` verilirse kalem tablosunun hücresinde etiketsiz girdi olur (etiket ekran okuyucuya); liste tablonun kaydırmasında
 // kesilmesin diye gövdeye taşınır (useAcilirKonum).
 function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
-  tur: TalepTuru; sec: (k: KartSecenegi) => void; serbesteGec?: () => void; etiket?: string; ipucu?: string; tabloda?: string;
+  tur: TalepTuru; sec: (k: KartSecenegi) => void; serbesteGec?: (ad?: string) => void; etiket?: string; ipucu?: string; tabloda?: string;
 }) {
   const [metin, metinYaz] = useState('');
   const [ara, araYaz] = useState('');
   const [acik, acikYaz] = useState(false);
   const [etkin, etkinYaz] = useState(0);
+  const logo = useMalzemeLogoSecimi({ kartIsteYolu: KART_SAYFASI.yol, alindiSonra: (k) => { serbesteGec?.(k.ad ?? k.kod); } });
   const kap = useRef<HTMLDivElement>(null);
   const liste = `${useId()}-liste`;
   const { capa, katman } = useAcilirKonum<HTMLDivElement, HTMLDivElement>(acik && tabloda !== undefined);
@@ -166,6 +167,10 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
                 <span className="sa-talep-not">{[k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
               </div>
             )))}
+      {/* 4463: CORE'da yoksa ya da azsa Logo'da da bakılır (kart B); malzeme yazabilen Logo kartını CORE'a alır, kart taslak açılır. */}
+      {acik && ara.length >= 3 && (
+        logo.bolum(ara)
+      )}
       {acik && tabloda !== undefined && serbesteGec && (
         <p className="sa-talep-liste-alt" onMouseDown={(o) => o.preventDefault()}>
           Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { kapat(); serbesteGec(); }}>Adıyla yazın</button> (kalem kart bekler)
@@ -181,6 +186,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
           <input className="tc-alan-kutu" aria-label={ad} data-satir={tabloda} {...girdiOzellikleri} />
         </div>
         {acik && createPortal(listeKutusu, document.body)}
+        {logo.pencere}
       </div>
     );
   }
@@ -190,9 +196,10 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
         <Girdi etiket={ad} {...girdiOzellikleri} />
         {listeKutusu}
       </div>
+      {logo.pencere}
       {serbesteGec ? (
         <p className="sa-talep-not">
-          Listede yok mu? <button type="button" className="sa-talep-bag" onClick={serbesteGec}>Adıyla yazın</button>; talep ilerler, kalem kart bekler.
+          Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { serbesteGec(); }}>Adıyla yazın</button>; talep ilerler, kalem kart bekler.
           Yeni kart <a href={KART_SAYFASI.yol} target="_blank" rel="noopener">{KART_SAYFASI.baslik}</a> sayfasında istenir; yeni sekmede açılır, bu form açık kalır.
         </p>
       ) : ipucu && <p className="sa-talep-not">{ipucu}</p>}
@@ -309,7 +316,7 @@ function MalzemeHucresi({ tur, sira, k, degistir, hata }: KalemOrtak) {
           <Dugme simge="search" aria-label={`Kalem ${String(sira)}: karttan seç`} title="Karttan seç" onClick={() => degistir({ serbest: false })} />
         </span>
       ) : (
-        <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} sec={(kart) => degistir({ kart })} serbesteGec={() => degistir({ serbest: true })} />
+        <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} sec={(kart) => degistir({ kart })} serbesteGec={(ad) => degistir(ad === undefined ? { serbest: true } : { serbest: true, ad })} />
       )}
       {hata.malzeme !== undefined && <span className="sa-talep-alan-hata">{hata.malzeme}</span>}
       {k.kaynak && <span className="sa-talep-kaynak"><Rozet ton="uyari" gorunum="cizgi">{k.isEmriId !== null ? 'Fason adım' : k.satisSatiriId !== null ? 'Satış siparişi' : 'Plan ihtiyacı'}</Rozet> {k.kaynak}</span>}

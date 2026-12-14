@@ -4,12 +4,16 @@ import './ortak/tasarim/tokens.css';
 import './ortak/tasarim/fonts.css';
 import './ortak/tasarim/temel.css';
 import { kartSatiriKaynagiKur } from './moduller/satin-alma/merkez/kart-satirlari.ts';
-import { kartAyrintiSatirlari } from './moduller/malzemeler/disari.ts';
+import { kartAyrintiSatirlari, MALZEME_LOGO_PARCALARI } from './moduller/malzemeler/disari.ts';
 import { App } from './App.tsx';
 import { HataSiniri } from './ortak/arayuz/HataSiniri.tsx';
+import { malzemeLogoParcalariniKur } from './ortak/arayuz/malzeme-logo-yuvasi.tsx';
 import { servisCalisaniKaydet } from './ortak/pwa/kayit.ts';
 import { cihazNabziniBaslat } from './ortak/veri/cihaz-nabzi.ts';
 import { ekranHatasiDinleyicisiniKur } from './ortak/veri/ekran-hatasi.ts';
+
+// 4463: seçicilerin Logo bölümü malzemelerden gelir; seçiciyi kullanan modüller malzemeleri ithal etmez (kat kuralı). İlk çizimden önce kurulur.
+malzemeLogoParcalariniKur(MALZEME_LOGO_PARCALARI);
 
 const kok = document.getElementById('kok');
 if (!kok) throw new Error('#kok bulunamadı');
