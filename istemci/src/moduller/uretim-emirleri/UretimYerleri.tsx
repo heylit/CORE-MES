@@ -61,7 +61,7 @@ export function UretimYerleri({ emir, duzenlenir = false }: { emir: { id: number
   return <Adimlar emirId={emir.id} yazar={duzenlenir && yetkili} izleme={!duzenlenir} />;
 }
 
-// 4477: GKK'ya dönen fasonun karar özeti (izleme): karar bekleyen "Dönüş GKK'da: N adet", kabul (serbest + şartlı), şartlı, red ve son karar.
+// 4477: GKK'ya dönen fasonun karar özeti (emir sayfası adım tablosu, AdimTablosu): karar bekleyen "Dönüş GKK'da: N adet", kabul (serbest + şartlı), şartlı, red ve son karar.
 // Adet bilinmiyorsa (adet başına miktar okunamadı) sayı uydurulmaz.
 export function FasonGkkOzeti({ isEmriId }: { isEmriId: number }) {
   const d = useQuery({
@@ -115,7 +115,6 @@ function Adimlar({ emirId, yazar, izleme }: { emirId: number; yazar: boolean; iz
           <Rozet ton={fasonMu(a) ? 'uyari' : 'bilgi'}>{yerMetni(a)}</Rozet>
           {fasonMu(a) && a.terminGun !== null && <small> termin {a.terminGun} gün</small>}
           {a.kontrolDisi === true && a.terminGun !== null && <small> bekleme {a.terminGun} gün</small>}
-          {izleme && a.karantinaGkk === true && (a.fason?.gonderilen ?? 0) > 0 && <FasonGkkOzeti isEmriId={a.id} />}
         </>
       ),
     },
