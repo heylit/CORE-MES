@@ -131,6 +131,8 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: 
     etiketle(cevaptakiTeslimler(c));
     return c;
   }, null, () => setKimlik(yeniKimlik()));
+  // 4475 D7: son adımdan çıkan parça da etiketle gider; yer depodur (ya da ara alan), etiket SONRAKİ DEPO yazar.
+  const sonAdim = x.sonraki === null && x.sonrakiYok === 'son-adim';
   const not = x.sonrakiYok ? SONRAKI_YOK[x.sonrakiYok] : null;
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
@@ -141,7 +143,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: 
         <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
         {Number(x.yolda) > 0 && <span>{miktarMetni(x.yolda)} yolda; alan onaylayınca düşer</span>}
         {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
-        {x.sonraki && serbestVar && x.koken === 'uretim' && (
+        {(x.sonraki || sonAdim) && serbestVar && x.koken === 'uretim' && (
           <div className="tc-stok-dugmeler tc-stok-eylem-sar">
             <TeslimYeriSecimi istasyonId={istasyonId} sonraki={x.sonraki} value={yer} onChange={setYer} />
             <Girdi etiket="Teslim edilecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)} />
@@ -174,18 +176,22 @@ function yerCoz(deger: string): TeslimYeri | null {
 // denetler. Kutu okunamazsa yalnız rotadaki sonraki istasyon kalır. Rota dışı yer engellenmez (Uyarıyla geç): satır altında söylenir ve
 // etikette SONRAKİ olarak seçilen yer basılır.
 function TeslimYeriSecimi({ istasyonId, sonraki, value, onChange }: {
-  istasyonId: number; sonraki: NonNullable<IstasyonSepetiSatiri['sonraki']>; value: string; onChange: (deger: string) => void;
+  istasyonId: number; sonraki: IstasyonSepetiSatiri['sonraki']; value: string; onChange: (deger: string) => void;
 }) {
   const yetkili = useIslem('stok.istek');
   const kutu = useQuery({ queryKey: TESLIM_KUTUSU, queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu'), enabled: yetkili, retry: false });
-  const rotada = yerDegeri({ istasyonId: sonraki.istasyonId });
   const ad = (k: { kod: string; ad: string | null }) => (k.ad ? `${k.ad} (${k.kod})` : k.kod);
+  const depolar = (kutu.data?.depoKonumlari ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Depo · ${ad(k)}` }));
+  const aralar = (kutu.data?.araAlanlar ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Ara alan · ${ad(k)}` }));
+  // Son adımda rotada sonraki yer yoktur: depo önce gelir, kişi seçer.
+  if (sonraki === null) return <Secim etiket="Teslim yeri" bosSecenek="Depo seçin" secenekler={[...depolar, ...aralar]} value={value} onChange={(o) => onChange(o.target.value)} />;
+  const rotada = yerDegeri({ istasyonId: sonraki.istasyonId });
   const secenekler: Secenek[] = [
     { deger: rotada, baslik: `OP ${sonraki.opNo} · ${sonraki.ad} (rotada sonraki)` },
     ...(kutu.data?.hedefIstasyonlar ?? []).filter((i) => i.id !== istasyonId && i.id !== sonraki.istasyonId)
       .map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), baslik: `İstasyon · ${ad(i)}` })),
-    ...(kutu.data?.araAlanlar ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Ara alan · ${ad(k)}` })),
-    ...(kutu.data?.depoKonumlari ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Depo · ${ad(k)}` })),
+    ...aralar,
+    ...depolar,
   ];
   return (
     <>

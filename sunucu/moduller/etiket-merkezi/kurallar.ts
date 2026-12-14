@@ -846,11 +846,12 @@ export const olcusuDegisirMi = (tur: string): boolean => tur !== 'deneme';
 export interface TeslimEtiketiGirdisi {
   id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
   // depo: uç bir depo konumudur (istasyon değil); etikette "DEPO" diye yazılır (4475).
-  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean };
+  // sevk: uç sevkiyat alanıdır; son adımdan çıkan parça etikette "SEVK" yazar (4475 D7).
+  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
 }
-const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean }): string | null =>
-  birlestir([u.depo === true ? 'DEPO' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
+const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean }): string | null =>
+  birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
 // 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
 // adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
 export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');

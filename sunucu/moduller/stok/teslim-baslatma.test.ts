@@ -231,6 +231,28 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     const [et] = await o().vt.tx((db) => teslimEtiketleri(db, [g.govde.teslim.id]));
     assert.equal(et!.hedef.opNo, 20, 'etiket istekte seçilen adımı yazar');
   });
+  test('4475 D7: son adımdan depoya giden teslimin etiketi OP ÇIKIŞI: ÇIKTIĞI son adımın OP\'si, SONRAKİ DEPO', async () => {
+    const k = await kur();
+    const { e, ie } = await k.emirAc();
+    const lot = await malKabul(k.hm);
+    const r = await kartAc(e, lot.lot_no);
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const govde = (ek: Record<string, unknown>) => ({ statuId: null, not: null, kaynakKimligi: randomUUID(), malzemeId: k.hm, miktar: '2', refakatPartisiId: r, uretimEmriId: e, ...ek });
+    const gelen = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', govde({ kaynak: { konumId: kabul }, hedef: { istasyonId: k.b.id }, isEmriId: ie[20] }));
+    assert.equal(gelen.durum, 200, JSON.stringify(gelen.govde));
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${String(gelen.govde.teslim.id)}/teslim-al`, { surum: gelen.govde.teslim.surum, alinan: '2' })).durum, 200);
+    const cikan = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', govde({ miktar: '1', kaynak: { istasyonId: k.b.id }, hedef: { konumId: kabul } }));
+    assert.equal(cikan.durum, 200, JSON.stringify(cikan.govde));
+    const [et] = await o().vt.tx((db) => teslimEtiketleri(db, [cikan.govde.teslim.id]));
+    assert.deepEqual([et!.kaynak.opNo, et!.kaynak.depo, et!.hedef.opNo, et!.hedef.depo, et!.hedef.sevk, et!.miktar], [20, false, null, true, false, '1.000']);
+    // Sevkiyat konumuna giden kalan parça: etiket SONRAKİ kutusunda SEVK yazsın diye hedef sevk işaretlidir.
+    const sevk = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, 'TSB-SEVK', 'sevkiyat', 'Deneme sevk' FROM stok_konum WHERE id = $1 RETURNING id", [kabul]))!.id;
+    const sevke = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', govde({ miktar: '1', kaynak: { istasyonId: k.b.id }, hedef: { konumId: sevk } }));
+    assert.equal(sevke.durum, 200, JSON.stringify(sevke.govde));
+    const [es] = await o().vt.tx((db) => teslimEtiketleri(db, [sevke.govde.teslim.id]));
+    assert.deepEqual([es!.kaynak.opNo, es!.hedef.sevk], [20, true]);
+  });
   test('4475 D4: etiket okutunca alan istasyonda yoldaki "teslim-al" adımla; alınınca "isi-ac", adım çalışırken "ise-git"; ilerlemişse ve kapsam dışında eski', async () => {
     const k = await kur();
     const { e, ie } = await k.emirAc();
