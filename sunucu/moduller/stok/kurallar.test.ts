@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { baslatmaEksikUyarisi, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
-  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
+  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
@@ -798,6 +798,24 @@ describe('DEP-55 geri düşme kodları', () => {
   test('4404 malzeme etiketi okutma: yoldakini alan alır, gönderen ve alamayan bilgi görür; kapanmış etiket eskidir', () => {
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: false, alabilir: true }), 'teslim-al');
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: true }), 'gonderdin', 'gönderen kendi teslimini alamaz');
+    // 4475 D4: alınmış etiket alan istasyonda refakat kartı gibi işi açar (başlatmaz); ilerlemiş parçada ve kapsam dışında eski.
+    const alinmis = { durum: 'teslim' as const, gonderenBenim: false, alabilir: false, burada: true, sonrakiVar: false };
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'bekliyor' }), 'isi-ac');
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'calisiyor' }), 'ise-git');
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'tamam' }), 'kapandi');
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: null }), 'kapandi', 'emirsiz ya da adımı bulunmayan etiket');
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'bekliyor', sonrakiVar: true }), 'kapandi');
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'bekliyor', burada: false }), 'kapandi');
+    assert.equal(teslimOkutEylemi({ ...alinmis, durum: 'red', adimDurumu: 'bekliyor' }), 'kapandi');
+    const adimlar = [
+      { isEmriId: 1, opNo: 10, istasyonId: 5, durum: 'tamam' }, { isEmriId: 2, opNo: 20, istasyonId: 5, durum: 'bekliyor' },
+      { isEmriId: 3, opNo: 30, istasyonId: 6, durum: 'iptal' }, { isEmriId: 4, opNo: 40, istasyonId: 5, durum: 'bekliyor' },
+    ];
+    assert.equal(teslimHedefAdimi(adimlar, 4, 5)?.opNo, 40, 'kayıttaki adım kazanır');
+    assert.equal(teslimHedefAdimi(adimlar, null, 5)?.opNo, 20, 'istasyondaki bitmemiş ilk adım');
+    assert.equal(teslimHedefAdimi(adimlar, null, 6), null, 'iptal adım hedef olmaz');
+    assert.equal(teslimHedefAdimi(adimlar, null, null), null);
+    assert.equal(teslimHedefAdimi(adimlar, 99, 5), null);
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: false, alabilir: false }), 'yolda');
     for (const durum of ['teslim', 'red', 'iptal'] as const) {
       assert.equal(teslimOkutEylemi({ durum, gonderenBenim: false, alabilir: true }), 'kapandi', durum);
@@ -1259,6 +1277,8 @@ describe('4404 malzeme etiketi adım numaraları', () => {
     assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: null }, null), null);
     // İstasyonsuz adımda (fason, elle) teslim yeri denetlenmez: hangi yere gönderilirse gönderilsin engel yok (Test P5).
     assert.equal(hedefAdimEngeli({ opNo: 30, istasyonId: null }, 1), null);
+    // 4475 D2: iptal edilmiş adıma teslim edilmez.
+    assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: 2, iptal: true }, 2), 'Seçilen adım (OP 20) iptal edilmiş.');
   });
   test('4404 D6 teslim zinciri: başka kartın lotu çıkar, lotu ayrılamayan teslim ortak', () => {
     const tek = teslimZinciriSecimi({ id: 1, partiId: 20 }, [{ id: 1, partiId: 20 }]);

@@ -668,7 +668,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (uretimEmriId === null) throw dogrulama('Adım seçilince üretim emri de seçilmelidir.', 'isEmriId');
     const e = await adimliEmirAyrintisi(db, uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi) return null; throw h; });
     const adim = e?.isEmirleri.find((i) => i.id === Number(g.isEmriId));
-    const engel = hedefAdimEngeli(adim === undefined ? undefined : { opNo: adim.opNo, istasyonId: adim.istasyon?.id ?? null }, await sorgular.konumIstasyonu(db, hedef));
+    const engel = hedefAdimEngeli(adim === undefined ? undefined : { opNo: adim.opNo, istasyonId: adim.istasyon?.id ?? null, iptal: adim.durum === 'iptal' }, await sorgular.konumIstasyonu(db, hedef));
     if (engel) throw dogrulama(engel, 'isEmriId');
     isEmriId = Number(g.isEmriId);
   }

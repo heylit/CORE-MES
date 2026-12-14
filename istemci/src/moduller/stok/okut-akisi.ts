@@ -51,6 +51,8 @@ export function teslimOkutIletisi(c: TeslimOkutmasi): string {
   const t = c.teslim;
   switch (c.eylem) {
     case 'teslim-al': return `${t.no}: etiketli, sizi bekliyor; teslim alın.`;
+    case 'isi-ac': return `${t.no}: teslim alındı, iş bu istasyonda; işi açın (başlatma terminalde).`;
+    case 'ise-git': return `${t.no}: iş bu istasyonda sürüyor; işe gidin.`;
     case 'gonderdin': return `${t.no}: bu teslimi siz gönderdiniz; ${ucAdi(t.hedef)} alınca kapanır.`;
     case 'yolda': return `${t.no}: yolda, hedef ${ucAdi(t.hedef)}; orada teslim alınır.`;
     case 'kapandi': return c.guncel

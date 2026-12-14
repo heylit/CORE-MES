@@ -4,7 +4,12 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import { IS_TURLERI, islerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { IS_TURLERI, islerCevabi, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { kisiNoKullaniciAdindan } from '../kisiler/disari.ts';
+import { IS_KAYNAKLARI, type IsKaynagi } from './kurallar.ts';
+import * as servis from './servis.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -54,5 +59,134 @@ describe('stok depo işleri ucu (gerçek PostgreSQL)', () => {
     assert.deepEqual(Object.keys(g.sayilar).sort(), [...IS_TURLERI].sort());
     assert.ok(Object.values(g.sayilar).every((n) => n === 0));
     assert.deepEqual(g.okunamayanlar, []);
+  });
+});
+
+// 4470 D2 (T4-T8, T17): örnek veriyle (ORN-) gerçek kaynaklardan satır; satır ve sayı süzgeci, tamamlanan işin düşmesi, okunamayan kaynak.
+describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { timeout: 180_000 }, () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let cerez = '';
+  let depocu: Kullanici;
+  const vt = (): TestVeritabani['vt'] => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam.vt; };
+  const iste = async (): Promise<ReturnType<typeof islerCevabi.parse>> => {
+    const c = await app.inject({ method: 'GET', url: '/api/stok/isler', headers: { cookie: cerez } });
+    assert.equal(c.statusCode, 200);
+    return islerCevabi.parse(c.json());
+  };
+
+  before(async () => {
+    ortam = await testVeritabaniKur('stok_depo_isleri_ornek');
+    const liste = (await modulOrnekVerileriniKesfet()).filter((t) => ['istasyonlar', 'kisiler', 'malzemeler', 'stok'].includes(t.modul));
+    assert.equal((await ornekVeriYukle(ortam.vt, liste, { ortam: 'gelistirme', parolaUret: () => 'ornek-parola-1', bildir: () => undefined })).durum, 'yuklendi');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'ornek.depo', parola: 'ornek-parola-1' } });
+    assert.equal(g.statusCode, 200);
+    cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    const o = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerez } });
+    depocu = (o.json() as { kullanici: Kullanici }).kullanici;
+    assert.ok((await vt().tx((db) => kisiNoKullaniciAdindan(db, 'ornek.depo'))) === depocu.id);
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('T4/T8: depocu örnek verinin bekleyen isteklerini görür; çip sayıları satırlarla ve iş kutusuyla tutarlı; satırda fiyat yok', async () => {
+    const c = await iste();
+    const istekler = c.satirlar.filter((s) => s.tur === 'istek');
+    assert.ok(istekler.length > 0, 'örnek veride açık istek var');
+    for (const t of IS_TURLERI) assert.equal(c.sayilar[t], c.satirlar.filter((s) => s.tur === t).length, t);
+    const kutu = await vt().tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id));
+    assert.equal(c.sayilar.istek, kutu.teslimBekleyenIstek);
+    for (const s of c.satirlar) assert.ok(!Object.keys(s).some((a) => /fiyat|tutar/i.test(a)), s.anahtar);
+    // Depocu (stok.transfer) istek satırında teslim eylemini görür.
+    assert.ok(istekler.every((s) => s.eylemler.some((e) => e.anahtar === 'teslim-et')));
+    assert.deepEqual(c.okunamayanlar, []);
+  });
+
+  test('T5/T6: yalnız sayfa.stok taşıyana eylem gitmez; kendi okuması olan kaynağın satırı ve sayısı gelmez', async () => {
+    const yalniz = { ...depocu, islemler: ['sayfa.stok'] } as Kullanici;
+    // Her kaynak bir satır verir: süzgeç okuyucuya değil işlemlere bakar.
+    const sahte = Object.fromEntries(IS_KAYNAKLARI.map((k, i) => [k, async (): Promise<IsSatiri[]> => [{
+      anahtar: `x:${k}`, tur: IS_TURLERI[i % IS_TURLERI.length]!, no: 'ORN', ozet: k, malzeme: null, miktar: null, birim: null, nereden: null, nereye: null,
+      aciklama: '', durum: '', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'kabul-et', kayitId: 1 }, { anahtar: 'incele', kayitId: 1 }],
+    }]])) as Record<IsKaynagi, () => Promise<IsSatiri[]>>;
+    const c = await vt().tx((db) => servis.isler(db, yalniz, sahte));
+    assert.deepEqual(c.satirlar.map((s) => s.ozet).sort(), ['istek', 'pano', 'sayim', 'toplama']);
+    assert.ok(c.satirlar.every((s) => s.eylemler.every((e) => e.anahtar === 'incele')));
+    assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), 4);
+    const tam = await vt().tx((db) => servis.isler(db, depocu, sahte));
+    assert.ok(tam.satirlar.length > 4);
+  });
+
+  test('T7: iptal edilen istek sonraki okumada listeden düşer', async () => {
+    const once = await iste();
+    // Stokta olmayan istek iptal edilir; depoda karşılığı olan istek teslim denemesine kalır.
+    const s = once.satirlar.find((x) => x.tur === 'istek' && x.durum === 'Stok yok')!;
+    const id = s.eylemler.find((e) => e.anahtar === 'teslim-et')!.kayitId!;
+    const surum = (await vt().tx((db) => servis.malzemeIstegiOku(db, id))).istek.surum;
+    await vt().tx((db) => servis.malzemeIstegiGecir(db, depocu, id, 'iptal', { surum }));
+    const sonra = await iste();
+    assert.ok(!sonra.satirlar.some((x) => x.anahtar === s.anahtar));
+    assert.equal(sonra.sayilar.istek, once.sayilar.istek - 1);
+  });
+
+  // Depo konumunda (istasyon dışı) yeterli serbest bakiyesi olan satır; örnek verinin depo stoğu.
+  const depoBakiyesi = async (malzemeId: number | null, en: string): Promise<{ konumId: number; malzemeId: number; partiId: string | null; miktar: string } | null> =>
+    (await ortam!.sahip.tek<{ konumId: number; malzemeId: number; partiId: string | null; miktar: string }>(
+      `SELECT b.konum_id AS "konumId", b.malzeme_id AS "malzemeId", b.parti_id::text AS "partiId", b.miktar::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+       WHERE k.tur IN ('depo_zemini', 'raf_gozu', 'ara_alan', 'kabul') AND b.miktar >= $2 AND ($1::int IS NULL OR b.malzeme_id = $1) ORDER BY b.id LIMIT 1`, [malzemeId, en])) ?? null;
+
+  test('T7: teslimi yola çıkan istek düşer ve çip iş kutusuyla aynı kalır; yoldaki teslim satırı alınınca düşer', async () => {
+    const once = await iste();
+    // Depoda karşılığı olan, istasyona açılmış istek (örnek veride çubuk isteği).
+    let secilen: { satir: IsSatiri; istek: Awaited<ReturnType<typeof servis.malzemeIstegiOku>>['istek']; yer: NonNullable<Awaited<ReturnType<typeof depoBakiyesi>>> } | undefined;
+    for (const satir of once.satirlar.filter((x) => x.tur === 'istek')) {
+      const istek = (await vt().tx((db) => servis.malzemeIstegiOku(db, satir.eylemler.find((e) => e.anahtar === 'teslim-et')!.kayitId!))).istek;
+      const yer = istek.istasyonId === null ? null : await depoBakiyesi(istek.malzemeId, istek.miktar);
+      if (yer !== null) { secilen = { satir, istek, yer }; break; }
+    }
+    assert.ok(secilen, 'depoda karşılığı olan istek yok');
+    const { satir: istekSatiri, istek, yer } = secilen;
+    const id = istek.id;
+    // Gönderen müdür: depocu kendi gönderdiğini "gelen" diye görmez (teslim kutusu banaGelen).
+    const gm = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'ornek.mudur', parola: 'ornek-parola-1' } });
+    const mudurK = ((await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: String(gm.headers['set-cookie']).split(';')[0] ?? '' } })).json() as { kullanici: Kullanici }).kullanici;
+    const c = await vt().tx((db) => servis.teslimGonder(db, mudurK, {
+      malzemeId: istek.malzemeId, miktar: istek.miktar, statuId: null, kaynak: { konumId: yer.konumId }, hedef: { istasyonId: istek.istasyonId! }, istekId: id,
+      not: 'ORN deneme', kaynakKimligi: 'orn-depo-isleri-t7', kartOnayi: true,
+    }));
+    const yolda = await iste();
+    assert.ok(!yolda.satirlar.some((x) => x.anahtar === istekSatiri.anahtar), 'yolda teslimi olan istek listede');
+    assert.equal(yolda.sayilar.istek, once.sayilar.istek - 1);
+    assert.equal(yolda.sayilar.istek, (await vt().tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id))).teslimBekleyenIstek);
+    const teslimAnahtari = `teslim:${c.teslim.id}`;
+    assert.ok(yolda.satirlar.some((x) => x.anahtar === teslimAnahtari), 'yoldaki teslim satırı yok');
+    await vt().tx((db) => servis.teslimAl(db, depocu, c.teslim.id, { surum: c.teslim.surum, alinan: c.teslim.miktar }));
+    const alindi = await iste();
+    assert.ok(!alindi.satirlar.some((x) => x.anahtar === teslimAnahtari), 'alınmış teslim listede');
+    assert.equal(alindi.sayilar.teslim, yolda.sayilar.teslim - 1);
+  });
+
+  test('T7: onay bekleyen sayım farkı satırı onaylanınca düşer', async () => {
+    const yer = (await depoBakiyesi(null, '2'))!;
+    const sayim = await vt().tx((db) => servis.sayimYap(db, depocu.id, { konumId: yer.konumId, satirlar: [{ malzemeId: yer.malzemeId, partiId: yer.partiId === null ? null : Number(yer.partiId), sayilanMiktar: '1' }] }));
+    assert.ok(sayim.onayaGiden >= 1, 'fark onaya gitmedi (eşik)');
+    const bekleyen = await iste();
+    const fark = bekleyen.satirlar.find((x) => x.anahtar.startsWith('sayim-farki:'))!;
+    assert.ok(fark, 'onay bekleyen sayım farkı satırı yok');
+    const farkId = fark.eylemler[0]!.kayitId!;
+    const mudur = (await vt().tx((db) => kisiNoKullaniciAdindan(db, 'ornek.mudur')))!;
+    const surum = (await vt().tx((db) => servis.sayimFarklari(db))).farklar.find((f) => f.id === farkId)!.surum;
+    await vt().tx((db) => servis.sayimFarkiOnayla(db, mudur, farkId, { surum }));
+    const sonra = await iste();
+    assert.ok(!sonra.satirlar.some((x) => x.anahtar === fark.anahtar), 'onaylanan fark listede');
+    assert.equal(sonra.satirlar.filter((x) => x.anahtar.startsWith('sayim-farki:')).length, bekleyen.satirlar.filter((x) => x.anahtar.startsWith('sayim-farki:')).length - 1);
+  });
+
+  test('T17: okunamayan kaynak ucu düşürmez; türü okunamayanlarda, öteki satırlar gelir', async () => {
+    const okuyucular = { ...servis.IS_OKUYUCULARI, sevk: async (): Promise<IsSatiri[]> => { throw new Error('ORN sorgu hatası'); } };
+    const c = await vt().tx((db) => servis.isler(db, depocu, okuyucular));
+    assert.deepEqual(c.okunamayanlar, ['sevk']);
+    assert.ok(c.satirlar.some((s) => s.tur === 'istek'));
+    assert.equal(c.sayilar.sevk, 0);
   });
 });

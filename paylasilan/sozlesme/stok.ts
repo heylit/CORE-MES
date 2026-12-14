@@ -1645,7 +1645,11 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('raf'), raf: z.object({ id: z.number().int(), kod: z.string() }), gozler: z.array(okutYeri.extend({ satirlar: yerdekiStokCevabi.shape.satirlar.nullable().optional() })), baskaSepetler }),
   // 4404 D4: malzeme etiketi (TS). eylem okutana göredir (teslim-al, gonderdin, yolda, kapandi); kapanmış etikette `guncel` aynı emrin
   // malzemesiyle açılan en son teslimdir (parça şimdi orada ya da oraya yolda), yoksa null. Etiket okutma yetkisi olan herkese gelir.
-  z.object({ tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'gonderdin', 'yolda', 'kapandi']), guncel: teslim.nullable() }),
+  // 4475 D4: isi-ac / ise-git alınmış etiketin alan istasyonda işi açması (refakat kartı gibi, başlatmaz); adim etiketin alan adımı (yoksa null).
+  z.object({
+    tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'gonderdin', 'yolda', 'kapandi']), guncel: teslim.nullable(),
+    adim: z.object({ opNo: z.number().int(), isEmriId: z.number().int() }).nullable().optional(),
+  }),
   // Eski refakat kartı (UE:<emir>, 614 3a): teslimde geçmez; depodan refakat kartı istenir.
   z.object({ tur: z.literal('eski-kart'), kod: z.string(), uretimEmriId: z.number().int() }),
   // Kişi kodu (299 b): imzası ve süresi doğrulanmış; teslim o kişinin bulunduğu istasyona, o kişiye yazılır.
@@ -2150,7 +2154,9 @@ export const islerCevabi = z.object({
   satirlar: z.array(z.object({
     anahtar: z.string(), tur: z.enum(IS_TURLERI), no: z.string(), ozet: z.string(), malzeme: z.string().nullable(),
     miktar: ondalikMetinSemasi.nullable(), birim: z.string().nullable(), nereden: z.string().nullable(), nereye: z.string().nullable(),
-    aciklama: z.string(), durum: z.string(), ton: z.enum(IS_TONLARI), zaman: zamanSemasi,
+    aciklama: z.string(), durum: z.string(), ton: z.enum(IS_TONLARI),
+    // Bekleme başlangıcı; sipariş ve özet satırında null.
+    zaman: zamanSemasi.nullable(),
     eylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), kayitId: z.number().int().nullable() })),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),

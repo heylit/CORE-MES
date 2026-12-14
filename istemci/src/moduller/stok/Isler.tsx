@@ -133,7 +133,7 @@ function Bekleyenler({ c, tur, turSec, pencereAc }: { c: IslerCevabi; tur: IsTur
   const sutunlar: Sutun<IsSatiri>[] = [
     // Açıklama 1280'de tam okunsun diye belge no, durum ve bekleme iş hücresinde; miktar ve nereden -> nereye konu hücresinde.
     { anahtar: 'tur', baslik: 'İş', sabit: 'sol', kirilmaz: true, csv: (s) => `${TUR[s.tur].ad} ${s.no}`,
-      hucre: (s) => <span className="tc-stok-is-ozet"><span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span><span className="tc-stok-alt tc-stok-mono">{s.no}</span><span><Rozet ton={s.ton}>{s.durum}</Rozet></span><span className="tc-stok-alt">{bekleme(s.zaman)} bekliyor</span></span> },
+      hucre: (s) => <span className="tc-stok-is-ozet"><span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span><span className="tc-stok-alt tc-stok-mono">{s.no}</span><span><Rozet ton={s.ton}>{s.durum}</Rozet></span>{s.zaman !== null && <span className="tc-stok-alt">{bekleme(s.zaman)} bekliyor</span>}</span> },
     { anahtar: 'ozet', baslik: 'Malzeme / konu', kartTamSatir: true, hucre: (s) => (
       <span className="tc-stok-is-ozet"><strong>{s.ozet}</strong>{(s.malzeme || s.miktar !== null) && <span className="tc-stok-alt">{[s.malzeme, s.miktar === null ? null : `${s.miktar} ${s.birim ?? ''}`].filter(Boolean).join(' · ')}</span>}
         {(s.nereden || s.nereye) && <span className="tc-stok-alt">{s.nereden ?? '—'} → {s.nereye ?? '—'}</span>}</span>

@@ -19,3 +19,4 @@ export * from './servis/taslak.ts';
 export * from './servis/baslangic.ts';
 export * from './servis/kontrol.ts';
 export * from './servis/sayim-duzeltme.ts';
+export * from './servis/isler.ts';
