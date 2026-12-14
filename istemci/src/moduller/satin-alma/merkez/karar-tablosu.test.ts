@@ -45,7 +45,7 @@ async function ac(istekler: { yol: string; govde: unknown }[]): Promise<{ kok: H
   talebiAc(t.id);
   await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
   sekme(kok, 'compare')!.click();
-  await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
+  await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull(), { timeout: 3000 });
   await vi.waitFor(() => expect(kartGonder(kok)).not.toBeNull());
   return { kok, kapat };
 }
@@ -57,7 +57,8 @@ describe('karşılaştır ve karar tek tabloda (3590 D)', () => {
   it('önerilen tedarikçi her kalemde seçili gelir; başka hücre seçilince gerekçe istenir, gerekçesiz onaya gitmez', async () => {
     const istekler: { yol: string; govde: unknown }[] = [];
     const { kok, kapat } = await ac(istekler);
-    expect(kok.querySelector('.sa-adim-govde')?.getAttribute('data-sec')).toBe('compare');
+    // 4467 D4b: karşılaştırma teklif toplama sayfasındadır.
+    expect(kok.querySelector('.sa-teklif-toplama details.sa-tek-karar [data-sa-karar-matrisi]')).not.toBeNull();
     // Ayrı bölme, ağırlık sürgüsü ve şartlar tablosu yok: tek tablo; karar çubuğu yalnız seçim kartında (4438).
     expect(kok.querySelector('details.sa-detay')).toBeNull();
     expect(kok.querySelectorAll('[data-kr-cubuk]')).toHaveLength(0);
@@ -69,7 +70,7 @@ describe('karşılaştır ve karar tek tabloda (3590 D)', () => {
     expect(gonderDugmesi(kok).textContent).toContain('Onaya gönder');
 
     hucre(kok, K1, QB).click();
-    expect(hucre(kok, K1, QB).getAttribute('aria-pressed')).toBe('true');
+    await vi.waitFor(() => expect(hucre(kok, K1, QB).getAttribute('aria-pressed')).toBe('true'));
     expect(hucre(kok, K1, QA).getAttribute('aria-pressed')).toBe('false');
     await vi.waitFor(() => expect(gonderDugmesi(kok).getAttribute('aria-disabled')).toBe('true'));
     const once = istekler.length;

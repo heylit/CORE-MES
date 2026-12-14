@@ -325,7 +325,7 @@ function gonderPenceresi(r: PurchaseRequest, k: ReturnType<typeof taslakKarari>)
 function gonder(r: PurchaseRequest, kesin: boolean): void {
   const ev = evaluate(r), t = taslak(r, ev), k = taslakKarari(r, ev);
   if (!k.award) { toast("Karara dahil her kaleme bir tedarikçi seçin."); return; }
-  if (gerekceGerekir(r, ev, k) && !t.gerekce.trim()) { toast("Önerilen seçim değiştirildi; kısa bir gerekçe yazın."); $<HTMLTextAreaElement>("[data-kr-gerekce], [data-tek-teklif-kok] .sa-tt-karar textarea")?.focus(); return; }
+  if (gerekceGerekir(r, ev, k) && !t.gerekce.trim()) { toast("Önerilen seçim değiştirildi; kısa bir gerekçe yazın."); $<HTMLTextAreaElement>("[data-kr-gerekce], .sa-teklif-toplama .sa-tt-karar:not(.sa-tt-onay) textarea")?.focus(); return; }
   const n: PurchaseRequest = JSON.parse(JSON.stringify(r)) as PurchaseRequest;
   const eski: Partial<Award> = r.award ?? {};
   const ayni = eski.mode === k.award.mode && eski.quoteId === k.award.quoteId && JSON.stringify(eski.splits ?? {}) === JSON.stringify(k.award.splits ?? {});

@@ -5,6 +5,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import './store.ts';
 import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 
+const kaliteSekmesi = (kok: HTMLElement) => [...kok.querySelectorAll<HTMLElement>('[role="tab"]')].find((x) => x.textContent?.includes('Kalite')) ?? null;
 const K1 = '00000000-0000-4000-8000-000000000011';
 const QA = '00000000-0000-4000-8000-0000000000a1';
 // Firma, kalem ve belge adları uydurmadır.
@@ -59,6 +60,9 @@ describe('sipariş satırına sertifika ve rapor', () => {
     talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
+    // 4467 D4b: siparişe gidiş siparişin sayfasını açar; sertifikalar Kalite sekmesindedir.
+    await vi.waitFor(() => expect(kaliteSekmesi(kok)).not.toBeNull());
+    kaliteSekmesi(kok)!.click();
     await vi.waitFor(() => expect(kok.querySelector('[data-act="order-certs"]')).not.toBeNull());
     kok.querySelector<HTMLElement>('[data-act="order-certs"]')!.click();
     await vi.waitFor(() => expect(document.querySelector('[data-cert-line="41"]')?.textContent).toContain('belge yok'));
@@ -98,6 +102,9 @@ describe('sipariş satırına sertifika ve rapor', () => {
     talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
+    // 4467 D4b: siparişe gidiş siparişin sayfasını açar; sertifikalar Kalite sekmesindedir.
+    await vi.waitFor(() => expect(kaliteSekmesi(kok)).not.toBeNull());
+    kaliteSekmesi(kok)!.click();
     await vi.waitFor(() => expect(kok.querySelector('[data-act="order-certs"]')).not.toBeNull());
     kok.querySelector<HTMLElement>('[data-act="order-certs"]')!.click();
     await vi.waitFor(() => expect(document.querySelector('[data-cert-line="41"] a')).not.toBeNull());

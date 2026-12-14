@@ -140,7 +140,8 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
   it('onayda kilit notu; seçim düğmesi ve Seçim ve onay yok, seçilen hücre "Seçili" rozeti', () => {
     kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [] } }));
     ciz();
-    expect(screen.getByText('Onayda: fiyat ve seçim kilitli.')).toBeTruthy();
+    // 4467 D4b: onay yetkisi olmayana onayın nerede verildiği yazılır.
+    expect(screen.getByText('Onayda: fiyat ve seçim kilitli. Onay, onay yetkisi olan kişide; Onaylar sayfasından verilir.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /teklifini seç/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Seçim ve onay' })).toBeNull();
     expect(satiri('Seçim')[0]!.textContent).toBe('Seçili');

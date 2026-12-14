@@ -31,6 +31,10 @@ export function setRole(r: Role): void { gecerliRol = r; }
 let onayIslemi = false;
 export function onaylayabilir(): boolean { return onayIslemi; }
 export function setOnaylayabilir(v: boolean): void { onayIslemi = v; }
+// Yazma düğmeleri (ör. Kalemleri düzenle) yalnız satin-alma.yaz işlemi olana (4467 D4b); salt okuyan da aynı merkezi açar.
+let yazmaIslemi = true;
+export function yazabilirKisi(): boolean { return yazmaIslemi; }
+export function setYazabilirKisi(v: boolean): void { yazmaIslemi = v; }
 
 /* ================= satın alma: iş kutusu ================= */
 export interface Job { r: PurchaseRequest; info: string; flag?: string; act: string; tab: string; ret?: boolean; due?: string }

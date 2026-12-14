@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
+import { YAZAN_OTURUM, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const QA = '00000000-0000-4000-8000-0000000000a1';
@@ -26,33 +26,36 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; testOturumuYaz(null); });
 
 async function ac(onaylayabilir: boolean): Promise<{ kok: HTMLElement; kapat: () => void }> {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(acilis), { status: 200, headers: { 'content-type': 'application/json' } })));
   const kok = document.createElement('div');
   document.body.append(kok);
+  testOturumuYaz(YAZAN_OTURUM);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, onaylayabilir });
   await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
   talebiAc(t.id);
   await vi.waitFor(() => expect(sekme(kok, 'approval')).not.toBeNull());
   sekme(kok, 'approval')!.click();
-  await vi.waitFor(() => expect(kok.querySelector('[data-act="approval-form"]')).not.toBeNull());
+  // 4467 D4b: onay teklif toplama sayfasındadır (talebe gidiş oraya yönlenir).
+  await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')?.textContent).toContain('Onayda'));
   return { kok, kapat };
 }
 
 describe('TMI Ç5: Satın Alma ekranında onay düğmeleri yalnız onay işlemi olana', () => {
   it('onay işlemi olmayan satın almacı Onayla ve Reddet görmez; onayın kimde olduğu yazılır', async () => {
     const { kok, kapat } = await ac(false);
-    expect(kok.querySelector('[data-act="approve"]')).toBeNull();
-    expect(kok.querySelector('[data-act="reject"]')).toBeNull();
+    expect(kok.querySelector('[data-onay-eylemi="onayla"]')).toBeNull();
+    expect(kok.querySelector('[role="region"][aria-label="Onay"]')).toBeNull();
     expect(kok.textContent).toContain('Onay, onay yetkisi olan kişide');
     kapat();
   });
   it('onay işlemi olan kişi düğmeleri görür', async () => {
     const { kok, kapat } = await ac(true);
-    expect(kok.querySelector('[data-act="approve"]')).not.toBeNull();
-    expect(kok.querySelector('[data-act="reject"]')).not.toBeNull();
+    const b = kok.querySelector('[aria-label="Onay"]')!;
+    expect(b.querySelector('[data-onay-eylemi="onayla"]')?.textContent).toContain('Onayla');
+    expect([...b.querySelectorAll('button')].map((x) => x.textContent)).toContain('Reddet');
     kapat();
   });
 });
@@ -107,7 +110,7 @@ describe('3466-1: telefondaki ret penceresi', () => {
   });
 });
 
-describe('3431 a: onay yetkili satın almacının karar sekmesinde (views.ts) e-postadaki eylem aynı denetimi bulur', () => {
+describe('3431 a: onay yetkili satın almacıda e-postadaki eylem teklif toplamadaki onay bölümünde aynı denetimi bulur (4467 D4b)', () => {
   afterEach(() => { window.history.replaceState(null, '', '/'); Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); });
   it('onayla: Onayla görünür alana alınır, odak almaz; reddet: not alanı odak alır; yazma yok, eylem adresten silinir', async () => {
     for (const eylem of ['onayla', 'reddet'] as const) {
@@ -118,14 +121,15 @@ describe('3431 a: onay yetkili satın almacının karar sekmesinde (views.ts) e-
       window.history.replaceState(null, '', `/satin-alma/talepler?talep=${t.id}&eylem=${eylem}`);
       const kok = document.createElement('div');
       document.body.append(kok);
+      testOturumuYaz(YAZAN_OTURUM);
       const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, onaylayabilir: true });
       // Talep, önceki testin yerelde değiştirdiği hâliyle (ör. reddedilmiş) önce çizilebilir; sunucudan gelen onayda hâli beklenir.
-      await vi.waitFor(() => expect(kok.querySelector('[data-act="approve"]')?.getAttribute('data-onay-eylemi')).toBe('onayla'));
+      await vi.waitFor(() => expect(kok.querySelector('#ap-onayla')?.getAttribute('data-onay-eylemi')).toBe('onayla'), { timeout: 3000 });
       if (eylem === 'onayla') {
         // Ekran yeniden çizilebilir; kaydırılan öğe aynı işaretli Onayla düğmesidir.
         await vi.waitFor(() => expect((kaydir.mock.contexts as Element[]).some((e) => e.id === 'ap-onayla' && e.getAttribute('data-onay-eylemi') === 'onayla')).toBe(true));
         expect(document.activeElement?.getAttribute('data-onay-eylemi')).not.toBe('onayla');
-      } else await vi.waitFor(() => expect(document.activeElement).toBe(kok.querySelector('#ap-note')));
+      } else await vi.waitFor(() => expect(document.activeElement).toBe(kok.querySelector('[data-onay-eylemi="reddet"]')));
       expect(new URLSearchParams(window.location.search).get('eylem')).toBeNull();
       expect(fetch.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(false);
       kapat();
