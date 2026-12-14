@@ -14,7 +14,7 @@ import { baslamaDurumu, BASLAMA_DURUMLARI, type BaslamaDurumu, type HazirlikSati
 import { BeklemeCipi, Cip } from './denetimler.tsx';
 import { MADDE_SIRASI, hazirlikBeklenir, paketHazirligi } from './HazirlikTakibi.tsx';
 import {
-  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, eksikleGonderildi, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
+  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, eksikleGonderildi, uyariylaGonderildi, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
   type AdimDilimi, type TakipSatiri, type TakipSuzgeci,
 } from './kurallar.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
@@ -77,7 +77,9 @@ const satirDurumu = (hz: ReadonlyMap<number, HazirlikCevabi>, x: TakipSatiri): B
 // 3795: "Plan bağsız" süzgeci kontrol planı dolu ama Kalite Merkezi'ne bağlı olmayan paketleri gösterir (satırdaki işaret de bu süzgeci açar).
 export function ekSuzgec(hz: ReadonlyMap<number, HazirlikCevabi>, d: TakipSuzgeci, eksikMadde: HazirlikMaddesi | ''): ((x: TakipSatiri) => boolean) | null {
   const durumSart = d === 'durur' || d === 'uyari' ? (x: TakipSatiri) => satirDurumu(hz, x) === d
-    : d === 'kmBagsiz' ? (x: TakipSatiri) => !!x.paket && kmPlanBagsiz(x.paket) : null;
+    : d === 'kmBagsiz' ? (x: TakipSatiri) => !!x.paket && kmPlanBagsiz(x.paket)
+      // 4471 (Risk U2): Uyarır satırıyla eksik gönderilen işler; tam sürüm gönderilince düşer.
+      : d === 'uyariyla' ? (x: TakipSatiri) => !!x.paket && uyariylaGonderildi(x.paket) : null;
   if (eksikMadde === '') return durumSart;
   return (x) => {
     const h = x.paket ? paketHazirligi(hz, x.paket) : null;
@@ -433,6 +435,7 @@ export const TakipTablosu = memo(function TakipTablosu({
             <Cip ton={d.ton}>{d.l.replace('Paket: ', '')}</Cip>
             {p.dirty && p.status !== 'draft' ? <Cip ton="hold">Değişiklik var</Cip> : null}
             {eksikleGonderildi(p) ? <Cip ton="hold">Eksikle gönderildi</Cip> : null}
+            {uyariylaGonderildi(p) ? <span title={`Eksik: ${p.history?.at(-1)?.uyari?.m.join(', ') ?? ''}`}><Cip ton="hold">Uyarıyla gönderildi</Cip></span> : null}
             <PlanCipi paket={p} />
             {acikNot ? <Cip ton="hazard">{acikNot} not</Cip> : null}
           </span>
@@ -666,7 +669,7 @@ export const TakipTablosu = memo(function TakipTablosu({
       <div className="tc-ay2-takip-cipler" role="group" aria-label="İş durumu">
         {TAKIP_SUZGECLERI.map(([k, l]) => {
           const n = sayilar.get(k) ?? 0;
-          if (k === 'kmBagsiz' && n === 0 && suz !== k) return null;
+          if ((k === 'kmBagsiz' || k === 'uyariyla') && n === 0 && suz !== k) return null;
           return (
             <button key={k} type="button" className="tc-ay2-takip-cip" aria-pressed={suz === k} data-sifir={n === 0 ? '' : undefined} data-ton={k === 'durur' && n ? 'stop' : undefined} onClick={() => suzYaz(k)}>
               {l} <span className="tc-ay2-takip-cip-sayi">{n}</span>

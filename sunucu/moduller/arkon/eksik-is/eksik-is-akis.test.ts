@@ -288,4 +288,33 @@ describe('arkon eksik iş olayları (gerçek PostgreSQL)', () => {
     await yenile(simdi + 4 * SAAT);
     assert.equal(await acik('olcumsuz-is', rotada.adim), undefined, 'kural kapanınca kapanır');
   });
+
+  test('4493 T10, T11: yalnız istasyona verilen biten iş "Süre ölçülmedi"de nedeniyle görünür (kaynak boş, yer istasyon); kontrol adımı görünmez', async () => {
+    const istasyonlu = await emirKur(30);
+    const kontrol = await emirKur(30);
+    const kisili = await emirKur(30);
+    for (const e of [istasyonlu, kontrol, kisili]) {
+      await o().sahip.sorgu(
+        `INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id)
+         SELECT e.malzeme_no, 10, e.kaynak_rota_revizyonu_id FROM uretim_emri e WHERE e.id = $1`, [e.emirId]);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = $2, durum = 'tamam', baslama = $3::timestamptz, bitis = $4::timestamptz, saglam_adet = 0 WHERE id = $1",
+        [e.adim, istasyonId, anMetni(simdi - 28 * SAAT), anMetni(simdi - 26 * SAAT)]);
+    }
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'ek', ek_aciklama = 'Otomatik GKK' WHERE id = $1", [kontrol.adim]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET kisi_id = $2 WHERE id = $1', [kisili.adim, operatorId]);
+    // Önceki test kuralı simdi + 4 saatte kapatıp açık bıraktı; olaylar ondan sonra açılır (kapanış açılıştan önce olamaz).
+    assert.equal((await ayarYaz('arkon.eksik-olcumsuz-is-gun', 0)).durum, 200);
+    await yenile(simdi + 5 * SAAT);
+    assert.deepEqual((await acik('olcumsuz-is', istasyonlu.adim))?.nedenler, ['ayar-yok', 'sayim-yok']);
+    const satir = await o().sahip.tek<{ istasyonId: number | null; kaynakTur: string | null }>(
+      `SELECT istasyon_id AS "istasyonId", kaynak_tur AS "kaynakTur" FROM arkon_eksik_is_olayi WHERE tur = 'olcumsuz-is' AND konu_id = $1 AND kapanis IS NULL`, [istasyonlu.adim]);
+    assert.deepEqual([satir?.istasyonId, satir?.kaynakTur], [istasyonId, null]);
+    const kisiSatiri = await o().sahip.tek<{ kaynakTur: string | null; kaynakId: number | null }>(
+      `SELECT kaynak_tur AS "kaynakTur", kaynak_id AS "kaynakId" FROM arkon_eksik_is_olayi WHERE tur = 'olcumsuz-is' AND konu_id = $1 AND kapanis IS NULL`, [kisili.adim]);
+    assert.deepEqual([kisiSatiri?.kaynakTur, kisiSatiri?.kaynakId], ['kisi', operatorId], 'kişili işin bulgusu bugünkü gibi kişiyle');
+    assert.equal(await acik('olcumsuz-is', kontrol.adim), undefined, 'kalite kontrol adımı ölçülmez, eksik işte de yok');
+    const pano = await istek<EksikIslerCevabi>(hazirlik, 'GET', '/arkon/eksik-isler');
+    assert.equal(pano.durum, 200, 'kaynaksız olay listede çökmez');
+    assert.equal(eksikIslerCevabi.safeParse(pano.govde).success, true, JSON.stringify(pano.govde));
+  });
 });

@@ -279,7 +279,7 @@ async function olcumsuzBulgular(db: Db, esikGun: number, simdi: number, istasyon
     // Pencere iş emrinin bitişidir: emir açıkken bitmiş iş emri de görünür, pencereden önce biten görünmez.
     for (const a of d.atlananlar.filter((x) => isEmriIstasyonu.has(x.isEmriId))) {
       const bitis = a.bitis === null ? null : Date.parse(a.bitis);
-      const kaynak: Kaynak | null = a.kaynak.tur === 'makine' || a.kaynak.tur === 'kisi' ? { tur: a.kaynak.tur, id: a.kaynak.id } : null;
+      const kaynak: Kaynak | null = a.kaynak?.tur === 'makine' || a.kaynak?.tur === 'kisi' ? { tur: a.kaynak.tur, id: a.kaynak.id } : null;
       sonuc.push({
         tur: 'olcumsuz-is', konuTur: 'is_emri', konuId: a.isEmriId, isEmriId: a.isEmriId, uretimEmriId: emirId, emirNo: d.emirNo, opNo: a.opNo,
         istasyonId: isEmriIstasyonu.get(a.isEmriId) ?? null, kaynak,

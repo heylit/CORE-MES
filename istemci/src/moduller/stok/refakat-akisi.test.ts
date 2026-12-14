@@ -154,3 +154,32 @@ describe('listede sıradaki adım (2907)', () => {
     expect(siradakiMetni(durumlu(sevkte, 'sevke_hazir'))).toBe(`${op[1]!} atlandı`);
   });
 });
+
+describe('4494 D4 ölçülmeyen hazırlık', () => {
+  const B2 = { urun: 'Mil 40 (örnek)' };
+  const olcusuz = structuredClone(ORNEK_AKIS);
+  olcusuz.adimlar[0]!.hazirlikDk = null;
+  for (const o of olcusuz.sureOzetleri) { o.kart.hazirlikDk = null; o.emir.hazirlikDk = null; }
+  it('ayar olayı olmayan başlamış adımda 0 değil "ölçülmedi"', () => {
+    const l = asamalar(olcusuz, B2);
+    expect(l.find((s) => s.kod === 'OP10')!.alt).toBe('ayar ölçülmedi · üretim 5 sa 03 dk · duruş 15 dk');
+    expect(adimSatirlari(l, olcusuz).find((r) => r.adim === 'OP10 Torna 2')!.ayar).toBe('30 dk / ölçülmedi');
+    const sat = sureOzetiSatirlari(olcusuz, odakAdimi(olcusuz)!).find((x) => x.ad === 'Hazırlık (ayar)')!;
+    expect([sat.kart, sat.emir]).toEqual(['ölçülmedi', 'ölçülmedi']);
+  });
+  it('kısa ayar tek ondalıkla: 0,2 dk', () => {
+    const kisa = structuredClone(ORNEK_AKIS);
+    kisa.adimlar[0]!.hazirlikDk = 0.2;
+    for (const o of kisa.sureOzetleri) o.kart.hazirlikDk = o.isEmriId === 7 ? 0.2 : o.kart.hazirlikDk;
+    const l = asamalar(kisa, B2);
+    expect(l.find((s) => s.kod === 'OP10')!.alt).toBe('ayar 0,2 dk · üretim 5 sa 03 dk · duruş 15 dk');
+    expect(adimSatirlari(l, kisa).find((r) => r.adim === 'OP10 Torna 2')!.ayar).toBe('30 / 0,2 dk');
+  });
+  it('başlamamış adım tire kalır; "ölçülmedi" yalnız başlamış adımda', () => {
+    const l = asamalar(olcusuz, B2);
+    const op20 = olcusuz.adimlar[1]!;
+    expect(l.find((s) => s.kod === 'OP20')!.alt).toBe('plan: ayar 25 dk, cycle 3,6 dk');
+    const sat = sureOzetiSatirlari(olcusuz, op20).find((x) => x.ad === 'Hazırlık (ayar)')!;
+    expect([sat.kart, sat.emir]).toEqual(['—', '—']);
+  });
+});

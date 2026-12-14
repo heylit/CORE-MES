@@ -543,6 +543,58 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       }
     });
 
+    // 4471 T20: kurulum Uyarır ile giden adımsız, resimsiz ve seri şablonsuz paket terminalde çalışır: sayım ve hurda yazılır, iş biter.
+    test('4471 T20: adımsız, resimsiz, seri şablonsuz yayınlanmış pakete sayım, hurda ve bitiş yazılır', async () => {
+      try {
+        const kimlik = 'go-t20';
+        const eksik = { ...TAM, id: kimlik, opType: 'mark', st: { fmt: 'ORN' }, steps: [], primary: '', files: [] };
+        assert.equal((await yaz('prep', 'pkgs', kimlik, 0, eksik)).govde.sonuc, 'yazildi');
+        assert.equal((await yeniden('prep', 'pkgs', kimlik, { status: 'published', version: 1 })).govde.sonuc, 'yazildi');
+        assert.deepEqual(uyariIzi((await guncel('pkgs', kimlik)).govde), ['Operasyon adımı', 'Seri numarası şablonu'], 'resim markalamada tür kuralıyla gerekmez');
+        const r = await yaz('operator', 'results', kimlik, 0, { id: kimlik, no: TAM.no, state: 'running', good: 0, scrap: 0, meas: {}, pins: [] });
+        assert.equal(r.govde.sonuc, 'yazildi', JSON.stringify(r));
+        assert.equal((await yeniden('operator', 'results', kimlik, { good: 3, scrap: 1 })).govde.sonuc, 'yazildi');
+        assert.equal((await yeniden('operator', 'results', kimlik, { state: 'done' })).govde.sonuc, 'yazildi');
+        const son = (await guncel('results', kimlik)).govde;
+        assert.deepEqual([son['good'], son['scrap'], son['state']], [3, 1, 'done']);
+      } finally {
+        await gondermeKurulumu();
+      }
+    });
+
+    // 4471 D1c: Hazırlık ekranı gönderme satırlarını bu uçtan okur (terminal kuralları ucu Arkon hazırlık rolüne kapalı olabilir).
+    test('4471 D1c: gönderme kuralları ucu Arkon rolüne altı satırın etkisini verir; Arkon sayfası olmayana kapalı', async () => {
+      try {
+        await gondermeEtkisiYaz('gonderme-resim', 'durdur');
+        await gondermeEtkisiYaz('gonderme-adim', 'sor');
+        const c = await istek<{ etkiler: Record<string, string> }>(cerezler.prep, 'GET', '/arkon/gonderme-kurallari');
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+        assert.deepEqual(c.govde.etkiler, {
+          'gonderme-adim': 'sor', 'gonderme-bilgi': 'gec', 'gonderme-resim': 'durdur', 'gonderme-plan': 'gec', 'gonderme-liste': 'gec', 'gonderme-seri': 'gec',
+        });
+        const yoneticiRolu = await vt().tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+        const bos = await vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_arkonsuz4471', 'Geçici Arkon dışı') RETURNING id");
+        await vt().tx(async (db) => {
+          const id = await yoneticiOlustur(db, { ad: 'Deneme Arkon dışı', kullaniciAdi: 'k_rolsuz4471', parola: PAROLA });
+          await rolAta(db, yoneticiId, id, bos!.id);
+          await rolAl(db, yoneticiId, id, yoneticiRolu!.id);
+        });
+        assert.equal((await istek(await girisCerezi('k_rolsuz4471'), 'GET', '/arkon/gonderme-kurallari')).durum, 403);
+        // Test R1: Arkon sayfası açık ama Arkon rolü (arkon.*) olmayan kişi de okuyamaz (uç yetkisi yalnız sayfa işlemini ister).
+        const sayfali = await vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_sayfali4471', 'Geçici yalnız Arkon sayfası') RETURNING id");
+        await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.arkon')", [sayfali!.id]);
+        await vt().tx(async (db) => {
+          const id = await yoneticiOlustur(db, { ad: 'Deneme yalnız sayfa', kullaniciAdi: 'k_sayfali4471', parola: PAROLA });
+          await rolAta(db, yoneticiId, id, sayfali!.id);
+          await rolAl(db, yoneticiId, id, yoneticiRolu!.id);
+        });
+        const sayfaliRet = await istek(await girisCerezi('k_sayfali4471'), 'GET', '/arkon/gonderme-kurallari');
+        assert.equal(sayfaliRet.durum, 403, JSON.stringify(sayfaliRet.govde));
+      } finally {
+        await gondermeKurulumu();
+      }
+    });
+
     test('kalitenin geri gönderdiği paket yayınlanamaz; onay kuralı açıkken onaysız (silinip yeniden açılmış dahil) paket yayınlanamaz', async () => {
       const p = { id: 'yo-1', no: 'YO-1', rev: 'A', machine: 'X', status: 'draft' };
       assert.equal((await yaz('prep', 'pkgs', 'yo-1', 0, p)).govde.sonuc, 'yazildi');
@@ -1847,7 +1899,7 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
       lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
       maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
-      operator: ['page.op', 'prod.run', 'logi.req'],
+      operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'],
     };
     const TUM_ANAHTARLAR = [...new Set(Object.values(PERMS0).flat()), 'adm.users', 'adm.plant', 'adm.backup', 'adm.demo', 'adm.reasons', 'adm.audit', 'page.draw'];
     let n = 0;

@@ -57,7 +57,7 @@ export const PERMS0: PermMatrix = {
   quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
   lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
   maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
-  operator: ['page.op', 'prod.run', 'logi.req']
+  operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req']
 };
 /* v24'te kaydedilmiş matriste olmayan (sonradan eklenen) yetkiler için varsayılan kullanılır */
 export const PERMS_V24 = ['page.op', 'page.prep', 'page.quality', 'page.draw', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'pkg.edit', 'pkg.publish', 'pkg.del', 'q.meas', 'q.decide', 'q.report', 'adm.users', 'adm.plant', 'adm.shifts', 'adm.backup', 'adm.demo'];

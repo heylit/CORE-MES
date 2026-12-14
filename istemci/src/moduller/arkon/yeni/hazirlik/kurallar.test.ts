@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
+import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { takimKullanimi } from './TakimKarti.tsx';
 
 // İstasyon panellerinin eski ekranda satır içi olan hesapları (istasyonlar.ts DepoPanel, MontajPanel, KalitePanel; kurallar.ts ToolsCard).
@@ -94,7 +96,9 @@ describe('1307 b kontrol planı görevi', () => {
   });
 
   it('kalite muayenesinde plan zorunlu denetim maddesi kalır; planı boş paket hangi türde olursa olsun uyarı onayı ister (3701)', () => {
-    expect(plan(paket({ opType: 'kalite' }))).toMatchObject({ ok: false, soft: false, d: 'En az bir kontrol noktası' });
+    // 4471: muayenede plan "Kontrol planı ya da numune planı yok" satırının etkisiyle; kurulum Uyarır, Durdurur seçilince durdurur.
+    expect(plan(paket({ opType: 'kalite' }))).toMatchObject({ ok: false, soft: true, etki: 'gec', d: 'En az bir kontrol noktası' });
+    expect(paketDenetimi(paket({ opType: 'kalite' }), TESIS, { 'gonderme-plan': 'durdur' }).find((x) => x.k === 'plan')).toMatchObject({ ok: false, soft: false });
     expect(plan(paket({ opType: 'boya' }))).toMatchObject({ ok: false, soft: true, d: PLAN_YOK_UYARISI });
     for (const opType of ['cnc', 'kalite', 'depo', 'boya', 'montaj', 'tesviye'] as const) {
       expect(planYokUyarisiGerekir(paket({ opType }))).toBe(true);
@@ -157,25 +161,53 @@ describe('3717 Kalite Merkezi bağı', () => {
   });
 });
 
-describe('4212 eksikle gönderim', () => {
+describe('4471 gönderirken eksik bilgi (Üretim kuralları satırı)', () => {
   const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] } as unknown as Parameters<typeof paketDenetimi>[1];
   const paket = (ek: Partial<Pkg>): Pkg => ({
     id: 'p1', no: 'IE-1', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme', rev: 'A', op: 'Op 10', machine: 'IST-1', target: 5, cycle: 1, due: '',
     priority: 'normal', material: '', note: '', files: [{ kind: 'pdf', name: 'a.pdf' }], primary: 'a.pdf', plan: [], steps: [{ id: 's', t: 'Bağla', d: '', r: true }],
     status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 1, by: 'Deneme', ...ek,
   }) as Pkg;
-  const asilacak = (p: Pkg) => asilacakEksikler(paketDenetimi(p, TESIS));
+  const HEPSI = (e: TerminalEtkisi): GondermeEtkileri => Object.fromEntries(GONDERME_MADDELERI.map((m) => [m, e]));
+  const v = (p: Pkg, e: GondermeEtkileri = {}) => paketDenetimi(p, TESIS, e);
+  const asilacak = (p: Pkg, e: GondermeEtkileri = HEPSI('sor')) => asilacakEksikler(v(p, e));
 
-  it('aşılabilir: resim, iş emri bilgisi, toplama, montaj ve boya listesi; aşılamaz: istasyon, adım, seri no şablonu, muayene planı', () => {
+  it('kurulum Uyarır: eksik madde durdurmaz, uyarı olarak gider; istasyon ve rota her etkide durur', () => {
+    expect(durduranlar(v(paket({ primary: null, steps: [], target: 0 })))).toEqual([]);
+    expect(uyarilacakMaddeler(v(paket({ primary: null, steps: [] })))).toEqual(['Teknik resim', 'Operasyon adımı']);
+    expect(durduranlar(v(paket({ machine: '' }))).map((x) => x.l)).toEqual(['İstasyon seçildi']);
+  });
+
+  it('Gerekçeyle geç: madde adları sunucunun istediği adlarla döner; madde dışı engel varsa null', () => {
     expect(asilacak(paket({}))).toBeNull();
-    expect(asilacak(paket({ primary: null }))).toEqual(['Ana teknik resim seçildi']);
-    expect(asilacak(paket({ primary: null, target: 0 }))).toEqual(['İş emri bilgileri tam', 'Ana teknik resim seçildi']);
-    expect(asilacak(paket({ opType: 'depo', st: { depo: { items: [] } } }))).toEqual(['Toplama listesi']);
-    expect(asilacak(paket({ opType: 'montaj', st: { montaj: { bom: [] } } }))).toEqual(['Montaj parça listesi']);
+    expect(asilacak(paket({ primary: null }))).toEqual(['Teknik resim']);
+    expect(asilacak(paket({ primary: null, target: 0 }))).toEqual(['İş emri bilgisi', 'Teknik resim']);
+    expect(asilacak(paket({ opType: 'depo', st: { items: [] } }))).toEqual(['Toplama, montaj ya da boya listesi']);
+    expect(asilacak(paket({ opType: 'montaj', st: { bom: [] } }))).toEqual(['Toplama, montaj ya da boya listesi']);
+    expect(asilacak(paket({ steps: [] }))).toEqual(['Operasyon adımı']);
+    expect(asilacak(paket({ opType: 'mark', st: { fmt: 'ORN-' } }))).toEqual(['Seri numarası şablonu']);
+    expect(asilacak(paket({ opType: 'kalite' }))).toEqual(['Kontrol planı ya da numune planı']);
     expect(asilacak(paket({ primary: null, machine: '' }))).toBeNull();
-    expect(asilacak(paket({ primary: null, steps: [] }))).toBeNull();
-    expect(asilacak(paket({ opType: 'mark', st: { mark: { fmt: 'ORN-' } } }))).toBeNull();
-    expect(asilacak(paket({ opType: 'kalite' }))).toBeNull();
+    expect(asilacak(paket({ primary: null }), { 'gonderme-resim': 'sor', 'gonderme-adim': 'durdur' })).toEqual(['Teknik resim']);
+    expect(asilacak(paket({ primary: null, steps: [] }), { 'gonderme-resim': 'sor', 'gonderme-adim': 'durdur' })).toBeNull();
+  });
+
+  it('Durdurur: Gönderilemez iletisi eksik madde adlarıyla; şablonda gerekmeyen madde durdurmaz', () => {
+    const d = HEPSI('durdur');
+    expect(durdurulanMaddeler(v(paket({ primary: null, steps: [] }), d))).toEqual(['Teknik resim', 'Operasyon adımı']);
+    expect(gonderilemezMetni(['Operasyon adımı', 'Teknik resim'])).toBe('Gönderilemez, eksik: Operasyon adımı, Teknik resim');
+    expect(durdurulanMaddeler(v(paket({ primary: null, machine: '' }), d))).toBeNull();
+    const sablonlu = paket({ primary: null, tmi: { gonderme: { 'gonderme-resim': false } } } as unknown as Partial<Pkg>);
+    expect(durduranlar(v(sablonlu, d))).toEqual([]);
+    const plansiz = paket({ tmi: { gonderme: { 'gonderme-plan': true } } } as unknown as Partial<Pkg>);
+    expect(durdurulanMaddeler(v(plansiz, d))).toEqual(['Kontrol planı ya da numune planı']);
+  });
+
+  it('Uyarıyla gönderildi: son yayın satırında uyarı varsa; yeni tam sürüm düşürür', () => {
+    const u = { v: 1, rev: 'A', at: 1, by: 'D', uyari: { m: ['Teknik resim'] } };
+    expect(uyariylaGonderildi(paket({ history: [u] }))).toBe(true);
+    expect(uyariylaGonderildi(paket({ history: [u, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
+    expect(uyariylaGonderildi(undefined)).toBe(false);
   });
 
   it('gerekçe boş ya da sınırı aşarsa geçersiz; rozet yalnız son yayın satırı eksikleyse', () => {

@@ -1,6 +1,6 @@
 import { ikiliCevap, ikiliCevapYaDaBos, uc } from '#cekirdek/uc.ts';
 import {
-  anomaliCevabi, anomaliIstatistikCevabi, eksikIslerCevabi, eksikIslerimCevabi, anomaliOlaylariCevabi, anomaliIstatistikSorgusu, operatorOzetiCevabi, operatorOzetiSorgusu, arkonBenCevabi, arkonKisilerCevabi, arkonMalzemelerCevabi, malzemeAramaSorgusu, belgeCevabi, belgeParametresi, belgeSilGovdesi, belgeYazCevabi, belgeYazGovdesi,
+  anomaliCevabi, anomaliIstatistikCevabi, eksikIslerCevabi, eksikIslerimCevabi, anomaliOlaylariCevabi, anomaliIstatistikSorgusu, operatorOzetiCevabi, operatorOzetiSorgusu, arkonBenCevabi, gondermeKurallariCevabi, arkonKisilerCevabi, arkonMalzemelerCevabi, malzemeAramaSorgusu, belgeCevabi, belgeParametresi, belgeSilGovdesi, belgeYazCevabi, belgeYazGovdesi,
   belgelerCevabi, belgelerSorgusu, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
   eksikDosyaCevabi, eksikDosyaGovdesi, hazirVeriBulCevabi, hazirVeriBulGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, kuralGecisiOnayGovdesi, calismaDevralGovdesi,
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
@@ -70,6 +70,13 @@ export const uclar = [
     yetki: ARKON_SAYFASI,
     cevap: arkonBenCevabi,
     isle: async ({ db, kullanici }) => ({ kisi: await servis.ben(db, kullanici) }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/gonderme-kurallari',
+    yetki: ARKON_SAYFASI,
+    cevap: gondermeKurallariCevabi,
+    isle: async ({ db, kullanici }) => ({ etkiler: await servis.gondermeKurallari(db, kullanici) }),
   }),
   uc({
     yontem: 'GET',

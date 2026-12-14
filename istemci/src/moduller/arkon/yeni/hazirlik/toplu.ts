@@ -1,7 +1,7 @@
-import { gonderimUyarisi, istasyonsuzMu, rotaEksigi, ISTASYONSUZ_GONDERIM } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
+import { gonderimUyarisi, istasyonsuzMu, rotaEksigi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import type { Plant, Policy } from '../cekirdek/tipler.ts';
 import { kmDolduruldu } from './km-cizim.ts';
-import { asilacakEksikler, gerekceGecerli, isTuru, kmBagsizUyarisiGerekir, onayBekliyor, onayGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
+import { type GondermeEtkileri, asilacakEksikler, durdurulanMaddeler, gerekceGecerli, gonderilemezMetni, uyarilacakMaddeler, isTuru, kmBagsizUyarisiGerekir, onayBekliyor, onayGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
 import type { Pkg, Result } from './tipler.ts';
 
 // 3362-1: takip tablosundan toplu terminale gönderme. Her paket tek paketteki "Terminale gönder" kapılarından aynı sırayla geçer
@@ -17,20 +17,24 @@ export interface GonderimUyarisiSatiri { tur: GonderimUyariTuru; neden: string }
 export type GonderimHali =
   | { tur: 'engel'; neden: string }
   | { tur: 'bekliyor'; neden: string }
-  | { tur: 'terminal' | 'kalite'; uyarilar: GonderimUyarisiSatiri[]; eksik?: string[] };
+  | { tur: 'terminal' | 'kalite'; uyarilar: GonderimUyarisiSatiri[]; eksik?: string[]; uyarili?: string[] };
 
 export const KM_BAGSIZ_NEDENI = 'Ölçüler Kalite Merkezi balonlarına bağlı değil: operatör numune gönderince numune Kalite Merkezi\'ne açılmaz, kalitenin listesinde görünmez. Resmi planı Kalite Merkezi\'nden alın.';
 export const PLAN_YOK_NEDENI = 'Kontrol planı olmayan iş yalnız onaylanırsa gider; onay kayda geçer.';
 
-// 4212: "eksikle" ayarı açıkken yalnız aşılabilir eksikleri olan paket engel değildir; eksikleri hâlde taşınır, terminale gidecekse gerekçe ister.
-export function gonderimHali(p: Pkg, tesis: Plant, kurallar: Pick<Policy, 'approval' | 'eksikle'>): GonderimHali {
-  const v = paketDenetimi(p, tesis);
-  const asilacak = kurallar.eksikle === true ? asilacakEksikler(v) : null;
+// Yalnız Gerekçeyle geç satırındaki eksikleri olan paket engel değildir; eksikleri hâlde taşınır, terminale gidecekse gerekçe ister (4212, 4471).
+// Kaynağı (istasyonu) atanmamış iş engel değil beklemededir: planlama atayınca gider, gönderim sayısına girmez (4471).
+export const KAYNAK_BEKLIYOR = 'Planlamada kaynak bekliyor';
+export function gonderimHali(p: Pkg, tesis: Plant, kurallar: Pick<Policy, 'approval'>, etkiler: GondermeEtkileri = {}): GonderimHali {
+  const v = paketDenetimi(p, tesis, etkiler);
+  const asilacak = asilacakEksikler(v);
   if (asilacak === null && v.some((x) => !x.ok && !x.soft)) {
-    const rota = rotaEksigi(p);
-    return { tur: 'engel', neden: istasyonsuzMu(p) ? ISTASYONSUZ_GONDERIM : rota ?? 'Paket eksik: Bilgiler, Kontrol planı ya da Adımlar sekmesine bakın.' };
+    if (istasyonsuzMu(p)) return { tur: 'bekliyor', neden: KAYNAK_BEKLIYOR };
+    const rota = rotaEksigi(p), durdurulan = durdurulanMaddeler(v);
+    return { tur: 'engel', neden: rota ?? (durdurulan ? gonderilemezMetni(durdurulan) : 'Paket eksik: Bilgiler, Kontrol planı ya da Adımlar sekmesine bakın.') };
   }
-  const eksik = asilacak === null ? {} : { eksik: asilacak };
+  const uyarili = uyarilacakMaddeler(v);
+  const eksik = { ...(asilacak === null ? {} : { eksik: asilacak }), ...(uyarili.length > 0 ? { uyarili } : {}) };
   const uyarilar: GonderimUyarisiSatiri[] = planYokUyarisiGerekir(p) ? [{ tur: 'planYok', neden: PLAN_YOK_NEDENI }] : [];
   if (kmBagsizUyarisiGerekir(p)) uyarilar.push({ tur: 'kmBagsiz', neden: KM_BAGSIZ_NEDENI });
   if (onayGerekir(p, kurallar)) {

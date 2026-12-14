@@ -4,6 +4,8 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { kmOlcumGovdesi } from './kalite-merkezi-studyo.ts';
 import { OPERATOR_HAZIRLIK_TURLERI } from '../operator-hazirligi.ts';
 import { kuralGecisiEngeli, kuralGecisiSemasi, makineDoluAyrintisi } from './uretim-emirleri.ts';
+import { GONDERME_MADDELERI } from './gonderme-kurallari.ts';
+import { TERMINAL_ETKILERI } from './kural-gecisi-sabitleri.ts';
 
 // Arkon MES, TMI içinde değiştirilmeden çalışır; kendi sunucu sözleşmesini istemcideki bağlantı katmanı bu uçlara çevirir.
 // Belge gövdeleri Arkon'un biçimidir ve TMI'de yorumlanmaz: olduğu gibi saklanır, olduğu gibi döner.
@@ -44,6 +46,9 @@ export const arkonKisiSemasi = z.object({
   aktif: z.boolean(),
 });
 export const arkonBenCevabi = z.object({ kisi: arkonKisiSemasi });
+// 4471: Hazırlık gönderirken eksik bilgi satırlarının etkisini buradan okur (Üretim kuralları; satır yazılmamışsa kurulum Uyarır).
+export const gondermeKurallariCevabi = z.object({ etkiler: z.record(z.enum(GONDERME_MADDELERI), z.enum(TERMINAL_ETKILERI)) });
+export type GondermeKurallariCevabi = z.infer<typeof gondermeKurallariCevabi>;
 export const arkonKisilerCevabi = z.object({ kisiler: z.array(arkonKisiSemasi) });
 
 export const depoParametresi = z.object({ depo: arkonDeposu });

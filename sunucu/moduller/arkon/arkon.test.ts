@@ -271,7 +271,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
 
   test('uç tanımı: okuma ve yazma uçları Arkon, Üretim Terminali ya da Kuyruk sayfasını ister (sayfası olmayan Arkon rollü kişi okuyamaz, yazamaz)', async () => {
     const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri'));
-    assert.equal(okuma.length, 22);
+    assert.equal(okuma.length, 23);
     // Son olayları Fabrika Haritası da okur (#1122).
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
@@ -978,6 +978,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'GET', yol: '/arkon/tmi-yansimalari' },
     { yontem: 'POST', yol: '/arkon/tmi-yansimalari/999999999/yeniden-dene' },
     { yontem: 'GET', yol: '/arkon/ben' },
+    { yontem: 'GET', yol: '/arkon/gonderme-kurallari' },
     { yontem: 'GET', yol: '/arkon/eksik-islerim' },
     { yontem: 'GET', yol: '/arkon/kisiler' },
     { yontem: 'GET', yol: '/arkon/malzemeler' },

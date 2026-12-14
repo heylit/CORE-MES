@@ -23,6 +23,11 @@ export function sureMetni(dk: number | null): string {
 export const ondalik = (n: number | null, basamak = 1): string =>
   (n === null ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: basamak, maximumFractionDigits: basamak }));
 const birimDk = (n: number | null): string => (n === null ? '—' : `${ondalik(n)} dk`);
+// 4494 D4: ayar olayı olmayan adımda hazırlık ölçülmemiştir; 0 yazılmaz. Kısa ayar (11 sn) 0,2 dk görünsün diye tek ondalık.
+export const OLCULMEDI = 'ölçülmedi';
+const ayarMetni = (n: number | null): string => (n === null ? OLCULMEDI : n < 1 ? `${ondalik(n)} dk` : sureMetni(n));
+const ayarSutunu = (plan: number | null, gercek: number | null): string =>
+  (gercek === null ? `${ondalik(plan, 0)} dk / ${OLCULMEDI}` : `${ondalik(plan, 0)} / ${ondalik(gercek, gercek < 1 ? 1 : 0)} dk`);
 // Miktar numeric metindir; tam sayıysa ondalıksız yazılır.
 export const miktar = (m: string | null): string => (m === null ? '—' : Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 3 }));
 export const yuzdeFark = (gercek: number | null, plan: number | null): number | null =>
@@ -355,7 +360,7 @@ export function asamalar(d: KartAkisiCevabi, b: KartBaglami): Asama[] {
     const durus = (a.durusDk ?? 0) + (a.duraklamaDk ?? 0);
     const alt = a.fason
       ? `fasonda ${sureMetni(a.fasonDk)}`
-      : [`ayar ${sureMetni(a.hazirlikDk)}`, `üretim ${sureMetni(a.islemeDk)}`, `duruş ${sureMetni(a.durusDk === null && a.duraklamaDk === null ? null : durus)}`].join(' · ');
+      : [`ayar ${ayarMetni(a.hazirlikDk)}`, `üretim ${sureMetni(a.islemeDk)}`, `duruş ${sureMetni(a.durusDk === null && a.duraklamaDk === null ? null : durus)}`].join(' · ');
     sonuc.push({
       anahtar: `op-${String(a.isEmriId)}`, tur: 'op', durum, kod: opKodu(a.opNo), baslik: a.fason ? `${opKodu(a.opNo)} · Fason` : `${opKodu(a.opNo)} · ${a.istasyon ?? '—'}`,
       alt, bas, bit: acik ? simdi : bit, acik, sureDk: bas === null ? null : dakika((acik ? simdi : bit ?? simdi) - bas), planli: false,
@@ -576,7 +581,7 @@ export function sureOzetiSatirlari(d: KartAkisiCevabi, a: AdimOlcusu): SureSatir
   const plan = a.standartBirimDk;
   const giren = (() => { const i = d.adimlar.findIndex((x) => x.isEmriId === a.isEmriId); const o = d.adimlar[i - 1]; return o === undefined ? kartAdedi(d) : o.saglamAdet; })();
   return [
-    { ad: 'Hazırlık (ayar)', plan: sureMetni(a.standartHazirlikDk), kart: sureMetni(k?.hazirlikDk ?? null), emir: sureMetni(e?.hazirlikDk ?? null), nasil: 'son ayar olayından başlatmaya', ton: 'soluk' },
+    { ad: 'Hazırlık (ayar)', plan: sureMetni(a.standartHazirlikDk), kart: k && a.islemeDk !== null ? ayarMetni(k.hazirlikDk) : sureMetni(k?.hazirlikDk ?? null), emir: e && a.islemeDk !== null ? ayarMetni(e.hazirlikDk) : sureMetni(e?.hazirlikDk ?? null), nasil: 'son ayar olayından başlatmaya', ton: 'soluk' },
     { ad: 'Brüt birim', plan: '—', kart: birimDk(k?.brutBirimDk ?? null), emir: birimDk(e?.brutBirimDk ?? null), nasil: 'başlatmadan bitişe ÷ (sağlam + hurda)', ton: 'soluk' },
     {
       ad: 'Net birim (cycle)', plan: birimDk(plan), kart: birimDk(k?.netBirimDk ?? null), emir: birimDk(e?.netBirimDk ?? null),
@@ -633,7 +638,7 @@ export function adimSatirlari(liste: readonly Asama[], d: KartAkisiCevabi): Adim
       satirlar.push({
         anahtar: s.anahtar, adim: adimAdi(a), yer: a.fason ? 'Fason' : a.istasyon ?? '—', giren: kalemMetni(s.giren),
         cikan: s.planli ? `plan ${s.cikan[0]?.miktar ?? '—'}` : kalemMetni(s.cikan),
-        bekleme: s.planli ? '' : sureMetni(bekleme), ayar: `${ondalik(a.standartHazirlikDk, 0)} / ${s.planli ? '—' : ondalik(so?.kart.hazirlikDk ?? a.hazirlikDk, 0)} dk`,
+        bekleme: s.planli ? '' : sureMetni(bekleme), ayar: s.planli ? `${ondalik(a.standartHazirlikDk, 0)} / — dk` : ayarSutunu(a.standartHazirlikDk, so?.kart.hazirlikDk ?? a.hazirlikDk),
         cycle: `${ondalik(a.standartBirimDk)} / ${s.planli ? '—' : ondalik(gercek)} dk`,
         sure: s.planli ? `plan ${sureMetni(s.sureDk)}` : `${sureMetni(s.sureDk)}${s.acik ? ' (sürüyor)' : ''}`,
         sapma: farkMetni(sapma), sapmaTon: sapma !== null && sapma > 0 ? 'bekle' : 'soluk', durum: s.durum,

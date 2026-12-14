@@ -113,7 +113,7 @@ test('360 genişlikte uzun sayfada belge kaymaz, alt menü ekranın altında kal
   }
 });
 
-// Üst çubukta yalnız sık kullanılanlar durur (516 a): geri/ileri, başlık, arama, Kayıt gir, Malzeme, Bildirim, kişi; tam ekran
+// Üst çubukta yalnız sık kullanılanlar durur (516 a): geri/ileri, başlık, arama, Malzeme, Bildirim, kişi; tam ekran
 // yalnız çerçeveli sayfada. Seyrek kullanılanlar Hesap menüsündedir.
 test.describe('sade üst çubuk', () => {
   test.use({ hesap: 'ornek.yonetici' });
@@ -123,7 +123,9 @@ test.describe('sade üst çubuk', () => {
     for (const [yol, sayi] of [['/stok', 6], ['/ik', 7]] as const) {
       await ac(yol);
       const ust = page.locator('.tc-kabuk-ust');
-      await expect(ust.getByRole('button', { name: 'Ne oldu? Kayıt gir' })).toHaveText('Kayıt gir');
+      // Kayıt gir düğmesi kalktı; olaylar Ctrl K paletindedir (4495).
+      await expect(ust.getByRole('combobox', { name: 'Ara ya da kayıt gir' })).toBeAttached();
+      await expect(ust.getByRole('button', { name: /Kayıt gir/ })).toHaveCount(0);
       const gorunen = await ust.locator('button:visible').evaluateAll((l) => l.map((d) => d.getAttribute('aria-label') ?? d.textContent));
       expect(gorunen.length, `${yol}: ${gorunen.join(', ')}`).toBeLessThanOrEqual(sayi);
       for (const ad of ['Yardım ve rehber', 'Ziyaretçilerim', 'Şikayet, istek ve öneri', 'Son yerler']) {

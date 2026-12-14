@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { teslimEtiketleri } from './disari.ts';
 
 // 4404 D5 (Risk k3, k5): terminalde iş malzeme etiketiyle (TS) başlatılınca sunucu etiketi başlatılan emrin refakat kartına çevirir.
 // Etiket alınmış, bu istasyona gelmiş ve bu ya da yakın emrin olmalı; dönen kart her zaman başlatılan emrin kartıdır. Veriler ORN-/Deneme.
@@ -93,7 +94,7 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     assert.match(JSON.stringify(c.govde), beklenen);
   };
 
-  interface Kurulum { hm: number; a: { id: number; makine: number; im: number }; b: { id: number; makine: number; im: number }; emirAc: (ust?: number) => Promise<{ e: number; ie: Record<number, number> }> }
+  interface Kurulum { hm: number; a: { id: number; makine: number; im: number }; b: { id: number; makine: number; im: number }; emirAc: (ust?: number, makineler?: [number, number]) => Promise<{ e: number; ie: Record<number, number> }> }
   async function kur(): Promise<Kurulum> {
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];
@@ -107,9 +108,9 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
       terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: s === 1 ? [{ malzemeNo: hm, miktar: '1' }] : [],
     });
     // Yakın emir (k5): alt emrin üstü başlatılan emirdir; bağ SQL ile kurulur (bölme ve montaj akışı bu testin konusu değil).
-    const emirAc = async (ust?: number) => {
+    const emirAc = async (ust?: number, makineler: [number, number] = [a.makine, b.makine]) => {
       const { uretimEmriId: e } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
-        projeId, malzemeNo: mm, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, a.makine), adim(2, b.makine)],
+        projeId, malzemeNo: mm, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, makineler[0]), adim(2, makineler[1])],
       }));
       if (ust !== undefined) await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = (SELECT count(*) + 1 FROM uretim_emri WHERE ust_emir_id = $1) WHERE id = $2', [ust, e]);
       const ie = Object.fromEntries((await o().vt.sorgu<{ id: number; op_no: number }>('SELECT id, op_no FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e])).map((x) => [x.op_no, x.id]));
@@ -181,5 +182,28 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     const bosAlt = await k.emirAc(bosUst.e);
     const ts4 = await gonder(k, await kartAc(bosAlt.e, l1.lot_no), k.a.id, true);
     await ileti(`TS:${String(ts4.id)}`, bosUst.e, bosUst.ie[10]!, /açık refakat kartı yok/);
+  });
+  test('4475: seçilen adım kayda yazılır, etiket o adımın OP\'sini yazar; başka emrin adımı, yanlış yer ve emirsiz adım reddedilir', async () => {
+    const k = await kur();
+    // İki adım da A istasyonunda: tahmin ilk adımı bulurdu, seçilen OP 20 kayda geçmeli.
+    const { e, ie } = await k.emirAc(undefined, [k.a.makine, k.a.makine]);
+    const lot = await malKabul(k.hm);
+    const r = await kartAc(e, lot.lot_no);
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const govde = (ek: Record<string, unknown>) => ({ statuId: null, not: null, kaynakKimligi: randomUUID(), malzemeId: k.hm, miktar: '1', kaynak: { konumId: kabul }, ...ek });
+    const g = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', govde({ hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[20] }));
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal((await o().vt.tek<{ is_emri_id: number }>('SELECT is_emri_id FROM stok_teslim WHERE id = $1', [g.govde.teslim.id]))!.is_emri_id, ie[20]);
+    const [et] = await o().vt.tx((db) => teslimEtiketleri(db, [g.govde.teslim.id]));
+    assert.equal(et!.hedef.opNo, 20, 'etiket seçilen adımı yazar');
+    const baska = await k.emirAc();
+    const red = async (ek: Record<string, unknown>, beklenen: RegExp): Promise<void> => {
+      const c = await istek('depo', 'POST', '/stok/teslimler/gonder', govde(ek));
+      assert.equal(c.durum, 400, JSON.stringify(c.govde));
+      assert.match(JSON.stringify(c.govde), beklenen);
+    };
+    await red({ hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: baska.ie[10] }, /bu emrin adımı değil/);
+    await red({ hedef: { istasyonId: k.b.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[20] }, /OP 20\) istasyonu değil/);
+    await red({ hedef: { istasyonId: k.a.id }, isEmriId: ie[20] }, /üretim emri de seçilmelidir/);
   });
 });

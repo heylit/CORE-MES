@@ -99,6 +99,14 @@ button.tc-sp-govde { cursor: pointer; }
   .tc-sp { padding-block: var(--pay-ince); }
   .tc-sp-sayi { font-size: var(--yazi-xl); }
 }
+/* 4491: düzeltme (−1) tuşları panelin yanındayken (1280x720, %130 yazı) panel dardır: yüzde ve Hatalı sayının sütununu sıkıştırıp
+   "/ 15 adet"i ikinci satıra itiyor, kutular sayaçtan taşıyordu. Hedef yazısı gizlenir (kalan yüzde satırında, hedef Üretilen kutusunda
+   yazar); kutular küçülmez. */
+@container sp-sayac (max-height: 300px) {
+  @container sp-alan (max-width: 399px) {
+    .tc-sp-hedef { display: none; }
+  }
+}
 /* 4399/4398: kutular en son sıkışır; tezgâh şeridi (duruş sorusu dahil) sayacı alçalttığında dört kutu önce büyük sayıdan yer alır. */
 @container sp-sayac (max-height: 220px) {
   .tc-sp-kutular { gap: var(--pay-ince); }

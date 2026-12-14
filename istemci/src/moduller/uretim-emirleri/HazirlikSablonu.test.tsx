@@ -77,6 +77,22 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
     expect(g.satirlar).toEqual([expect.objectContaining({ madde: 'cnc', gerekli: true, gun: 1 }), expect.objectContaining({ madde: 'aparat', gerekli: true })]);
   });
 
+  it('4471 Gönderirken: satırsız hücre "İş türünün kuralı"; seçim tür sürümüne gönderme satırıyla yazılır, hazırlık satırları kalır', async () => {
+    const istekler = kur(true);
+    const bolum = (await screen.findByText(/^Gönderirken \(eksik bilgi/)).closest('details') as HTMLDetailsElement;
+    bolum.open = true;
+    const resim = within(bolum).getByRole('combobox', { name: 'ORN freze: Gönderirken Teknik resim' }) as HTMLSelectElement;
+    expect([...resim.options].map((o) => o.textContent)).toEqual(['İş türünün kuralı', 'Gerekli', 'Gerekmez']);
+    expect(resim.value).toBe('tur');
+    fireEvent.change(resim, { target: { value: 'hayir' } });
+    expect(screen.getByText('1 türde 1 değişiklik')).toBeTruthy();
+    expect(resim.closest('td')?.hasAttribute('data-degisti')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '1 türe kaydet' }));
+    await waitFor(() => { expect(putlar(istekler)).toHaveLength(1); });
+    const g = putlar(istekler)[0]!.govde as { satirlar: { madde: string; gerekli: boolean }[] };
+    expect(g.satirlar.map((x) => [x.madde, x.gerekli])).toEqual([['cnc', true], ['aparat', false], ['gonderme-resim', false]]);
+  });
+
   it('grup satırı gruptaki bütün türleri değiştirir; karışık hâl yarım işaretlidir; kayıt her türe ayrı PUT', async () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /adimli-emirler': () => json(200, { emirler: [] }),

@@ -2570,7 +2570,8 @@ describe('rotalar (gerçek PostgreSQL)', () => {
         const sayimsiz = await olculmusEmir(urun, rev, adim.opNo, makineA, undefined, { kaynak: null, sayimsiz: true });
         assert.deepEqual((await olcumler(sayimsiz.isEmriId)).map((x) => x.tur), ['hazirlik'], 'sayım yok: yalnız hazırlık');
         const atlanan = (await vt().tx((db) => olcumAtlamalari(db, [ayarsiz.emirId, sayimsiz.emirId])));
-        assert.deepEqual(atlanan.get(ayarsiz.emirId)?.atlananlar.map((a) => a.nedenler), [], 'D1: istasyon işi eksik işte henüz görünmez (D2)');
+        assert.deepEqual(atlanan.get(ayarsiz.emirId)?.atlananlar.map((a) => [a.kaynak, a.nedenler]), [[null, ['ayar-yok']]], 'kaynaksız iş "hazırlık ölçülmedi" ile görünür');
+        assert.deepEqual(atlanan.get(sayimsiz.emirId)?.atlananlar.map((a) => a.nedenler), [['sayim-yok']]);
       });
 
       test('4493 T4, T5: kaynaksız işte kullanımda tek makine geçtiyse ölçüm o makineye; iki makinede makinesiz; kişili ve makineli iş değişmez', async () => {

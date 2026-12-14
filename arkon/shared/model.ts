@@ -33,7 +33,7 @@ export interface Plant { wcs: WorkCenter[]; sts: Station[]; mcs: Machine[] }
 export interface ShiftBreak { at: string; min: number }
 /** days: vardiyanın açık olduğu hafta günleri (1 pazartesi, 7 pazar); yoksa her gün açık sayılır */
 export interface Shift { name: string; start: string; end: string; breaks: ShiftBreak[]; days?: number[] }
-export interface Policy { shiftLogout: boolean; idleLock: number; callEsc: number; approval: boolean; autoCall: boolean; scrapAsk: boolean; /** değişiklikte ara onay sor (Terminal kural 1/5) */ fpRestart?: boolean; /** 4212: gönderilemez işi gerekçeyle gönderme (varsayılan kapalı) */ eksikle?: boolean }
+export interface Policy { shiftLogout: boolean; idleLock: number; callEsc: number; approval: boolean; autoCall: boolean; scrapAsk: boolean; /** değişiklikte ara onay sor (Terminal kural 1/5) */ fpRestart?: boolean }
 export type CallTeam = 'bakim' | 'kalite' | 'malzeme' | 'amir' | 'ayarci';
 /** duruş nedeni · cat: 'u' plansız (OEE kaybı) · 'p' planlı (planlı süreden düşülür) */
 export interface Reason { code: string; l: string; i?: string; cat: 'u' | 'p'; team?: CallTeam; after?: number; active?: boolean; c?: string }
@@ -55,7 +55,7 @@ export interface SampleRule { when: 'first' | 'every' | 'time' | 'shift' | 'last
 export interface Approval { ok: boolean; by: string; at: Ms; note?: string; version?: number }
 /** 4212: eksikle gönderim: aşılan maddeler ve gerekçe; an (`eksikleAt`) sunucuda damgalanır */
 export interface EksikleGonderim { m: string[]; g: string }
-export interface PublishHistory { v: number; rev: string; at: Ms; by: string; ap?: string | null; st?: Id; planYok?: boolean; planYokAt?: Ms; eksikle?: EksikleGonderim; eksikleAt?: Ms }
+export interface PublishHistory { v: number; rev: string; at: Ms; by: string; ap?: string | null; st?: Id; planYok?: boolean; planYokAt?: Ms; eksikle?: EksikleGonderim; eksikleAt?: Ms; /** 4471: Uyarır satırıyla aşılan eksik madde adları; sunucu yazar */ uyari?: { m: string[] } }
 export interface Pkg {
   id: Id; no: string; opType: OpType; st: Record<string, any>; partNo: string; part: string; /** emrin projesinin adı (CORE yazar; projesizde ve Arkon paketinde boş) */ proje?: string; rev: string; op: string;
   /** istasyon kodu (eski adıyla "machine") */ machine: Id; /** belirli makine */ mc?: Id;

@@ -122,8 +122,8 @@ describe('A2 kurallar eski hesaplarla aynı', () => {
       const p = paket({ opType: t as Pkg['opType'], st: t === 'kalite' ? { lot: 500 } : { fmt: '{PARCA}-{SEQ:3}' } });
       expect(isTuru(p)).toBe(S.opOf(p));
       expect(istasyonAyari(p)).toEqual(S.stOf(p));
-      // 4212: `asilir` yeni alandır, eskisinde yoktur.
-      expect(istasyonDenetimi(p).map(({ asilir: _asilir, ...x }) => x)).toEqual(S.stValidate(p));
+      // 4212, 4471: `asilir` ve `madde` yeni alandır, eskisinde yoktur.
+      expect(istasyonDenetimi(p).map(({ asilir: _asilir, madde: _madde, ...x }) => x)).toEqual(S.stValidate(p));
     }
     const d = new Date(2026, 9, 24, 10, 0);
     for (const f of ['{PARCA}-{YY}{WW}-{SEQ:5}', '{IE}/{REV}/{YYYY}{MM}{DD}-{SEQ}', '', null, '{X}-{seq:2}']) {
@@ -173,8 +173,10 @@ describe('A2 kurallar eski hesaplarla aynı', () => {
     }
     for (const p of [paket(), paket({ machine: '' }), paket({ opType: 'depo', st: { items: [] }, plan: [], steps: [] }), paket({ files: [{ kind: 'model', name: 'm.step' }], primary: null }), paket({ tmi: { emirId: 1, isEmriId: 2, opNo: 10, rotaEksik: 'Girdi yok' } as Pkg['tmi'] })]) {
       // 1307 b (kullanıcı teyidi 30.10): kontrol planı maddesinin yumuşaklığı ve açıklaması bilerek eskisinden ayrılır (kurallar.test.ts sınar).
-      // 4212: `asilir` (eksikle gönderim) yeni alandır, eskisinde yoktur; karşılaştırmaya girmez.
-      const planOzu = (l: { k: string; ok: boolean; l: string; asilir?: boolean }[]) => l.map(({ asilir: _asilir, ...x }) => (x.k === 'plan' ? { k: x.k, ok: x.ok, l: x.l } : x));
+      // 4212, 4471: `asilir`, `madde`, `etki` yeni alandır; gönderme maddesinin yumuşaklığı Üretim kuralları satırından gelir (kurulum
+      // Uyarır, kurallar.test.ts sınar). Karşılaştırmaya madde, etiket ve tam olup olmadığı girer.
+      const planOzu = (l: { k: string; ok: boolean; l: string; soft?: boolean; asilir?: boolean; madde?: string; etki?: string }[]) =>
+        l.map((x) => ({ k: x.k, ok: x.ok, l: x.l }));
       expect(planOzu(paketDenetimi(p, TESIS))).toEqual(planOzu(H.validate(p)));
     }
     const eskiDurum = (x: Pkg, r: Result | null) => (r && r.state === 'done' ? 'done' : r && r.state && r.state !== 'queued' && x.status !== 'draft' ? 'production' : x.status);

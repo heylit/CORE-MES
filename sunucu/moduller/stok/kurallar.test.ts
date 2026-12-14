@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1244,6 +1244,21 @@ describe('4404 malzeme etiketi adım numaraları', () => {
     assert.deepEqual(teslimEtiketAdimlari(rota, 2, null), { kaynak: 20, hedef: null });
     assert.deepEqual(teslimEtiketAdimlari(rota, 9, 8), { kaynak: null, hedef: null });
     assert.deepEqual(teslimEtiketAdimlari([], 1, 2), { kaynak: null, hedef: null });
+  });
+  // 4475: kayıttaki adım tahminin önüne geçer; aynı istasyonda iki bitmemiş adımda (OP 30 ve OP 50) seçilen OP 50 yazılır.
+  test('4475 kayıttaki adım: aynı istasyonda iki adımda seçilen yazılır; kayıtta olmayan adımda tahmine dönülür', () => {
+    const iki = [...rota.map((a, i) => ({ ...a, id: 100 + i })), { id: 105, opNo: 50, sira: 5, istasyonId: 1, tamam: false }];
+    assert.deepEqual(teslimEtiketAdimlari(iki, null, 1), { kaynak: null, hedef: 30 }, 'tahmin ilk bitmemiş');
+    assert.deepEqual(teslimEtiketAdimlari(iki, null, 1, 105), { kaynak: null, hedef: 50 });
+    assert.deepEqual(teslimEtiketAdimlari(iki, null, 1, 999), { kaynak: null, hedef: 30 }, 'rotada olmayan kayıt tahmine düşer');
+  });
+  test('4475 adıma teslim engeli: adım emrin olmalı, yer adımın istasyonu olmalı; istasyonsuz adımda yer denetlenmez', () => {
+    assert.equal(hedefAdimEngeli(undefined, 1), 'Seçilen adım bu emrin adımı değil.');
+    assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: 2 }, 1), 'Teslim yeri seçilen adımın (OP 20) istasyonu değil.');
+    assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: 2 }, 2), null);
+    assert.equal(hedefAdimEngeli({ opNo: 20, istasyonId: null }, null), null);
+    // İstasyonsuz adımda (fason, elle) teslim yeri denetlenmez: hangi yere gönderilirse gönderilsin engel yok (Test P5).
+    assert.equal(hedefAdimEngeli({ opNo: 30, istasyonId: null }, 1), null);
   });
   test('4404 D6 teslim zinciri: başka kartın lotu çıkar, lotu ayrılamayan teslim ortak', () => {
     const tek = teslimZinciriSecimi({ id: 1, partiId: 20 }, [{ id: 1, partiId: 20 }]);

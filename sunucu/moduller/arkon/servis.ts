@@ -195,6 +195,12 @@ async function calisabildigiMakineler(db: Db): Promise<(kisiId: number) => strin
   return (kisiId) => [...acik, ...(kisinin.get(kisiId) ?? [])].sort((a, b) => a.localeCompare(b));
 }
 
+// 4471: Hazırlık ekranı gönderirken aynı kararı önceden gösterir; son söz yayın kapısınındır (belgeYaz).
+export async function gondermeKurallari(db: Db, kullanici: Kullanici): Promise<Awaited<ReturnType<typeof gondermeEtkileri>>> {
+  await rolGerekli(db, kullanici);
+  return gondermeEtkileri(db);
+}
+
 export async function ben(db: Db, kullanici: Kullanici): Promise<ArkonKisi> {
   const rol = await rolGerekli(db, kullanici);
   return {
