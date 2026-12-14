@@ -1,4 +1,6 @@
-/* 4471: Uretim kurallari tek tablo (satir kural, sutun asama); 767 px altinda satir acilir, asamalar alt alta. */
+/* 4471: Uretim kurallari tek tablo (satir kural, sutun asama). Tablo kendi kutusu 720 px'ten darsa (768 ve 360) satir acilir, asamalar
+   alt alta: dort secim kutusu yan yana "Gerekceyle gec"i sigdirmaz. Secim kutusu en uzun secenegi kesmez. */
+.tc-uk-kap { container-type: inline-size; min-inline-size: 0; }
 .tc-uk-bag { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--done); font-size: var(--yazi-s); font-weight: 600; }
 .tc-uk-sonuc { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--hold); }
 .tc-uk-yok { color: var(--muted); font-size: var(--yazi-s); }
@@ -15,12 +17,13 @@
 .tc-uk-tablo th[scope='row'] { font-weight: 400; }
 .tc-uk-grup th { background: var(--panel2); font-size: var(--yazi-s); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .tc-uk-grup span { margin-inline-start: var(--b-2); }
-@media (max-width: 767px) {
+@container (max-width: 719px) {
   .tc-uk-tablo, .tc-uk-tablo tbody, .tc-uk-tablo tr, .tc-uk-tablo th, .tc-uk-tablo td { display: block; width: auto; }
   .tc-uk-tablo thead { display: none; }
   .tc-uk-tablo tr { border-block-end: var(--cizgi-ince) solid var(--edge); padding-block: var(--b-2); }
   .tc-uk-tablo th, .tc-uk-tablo td { border: 0; padding-block: var(--b-1); }
-  .tc-uk-tablo td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: var(--b-2); }
+  .tc-uk-tablo td { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: var(--b-2); }
+  .tc-uk-tablo .tc-uk-hucre { justify-items: end; }
   .tc-uk-tablo td::before { content: attr(data-asama); font-size: var(--yazi-s); color: var(--muted); }
   .tc-uk-tablo td[data-bos] { display: none; }
 }
