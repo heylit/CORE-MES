@@ -1441,6 +1441,8 @@ export const teslimGonderGovdesi = z.object({
   kaynak: teslimYeri,
   hedef: teslimYeri,
   uretimEmriId: kimlik.nullable().optional(),
+  // 4475: emrin hangi adımına (iş emri) teslim edildiği; verilirse tahmin edilmez, etiket bu adımın OP'sini yazar. Emir de verilmelidir.
+  isEmriId: kimlik.nullable().optional(),
   // Depo isteği karşılıyorsa: teslim alınınca istek de alınan miktarla kapanır.
   istekId: kimlik.nullable().optional(),
   not: bosOlabilir(200),
