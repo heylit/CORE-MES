@@ -312,6 +312,15 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(within(await screen.findByLabelText(/^Karar/)).getByRole('option', { name: 'Red (tedarikçiye iade)' })).toBeTruthy();
   });
 
+  it('4477: bekleyen tabloda siparişsiz lot "Siparişsiz giriş" kaynağıyla, siparişli "Satın alma" ile görünür', async () => {
+    ac(MUHENDIS, 'giris-kontrolu', [GKK, { ...GKK, malKabulSatirId: 14, malKabulNo: 'MK-0004', siparisNo: null, tedarikciAdi: null }]);
+    const bekleyen = await screen.findByRole('table', { name: 'Bekleyen GKK' });
+    const satir = (no: string) => within(bekleyen).getByText(no).closest('tr')!;
+    expect(within(satir('MK-0004')).getByText('Siparişsiz giriş')).toBeTruthy();
+    expect(within(satir('MK-0004')).queryByText('Satın alma')).toBeNull();
+    expect(within(satir('MK-0001')).getByText('Satın alma')).toBeTruthy();
+  });
+
   it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {
     ac(MUHENDIS, '', [GKK]);
     const bolum = await screen.findByRole('region', { name: 'Giriş kontrolü' });
