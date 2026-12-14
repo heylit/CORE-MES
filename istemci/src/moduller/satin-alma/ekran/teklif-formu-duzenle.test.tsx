@@ -7,8 +7,9 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { bosBantAyarlari } from '../merkez/belge-pdf.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 
-// 4441 a madde 6-7 ve D9 (kullanıcı 17:31Z madde 2): Teklif Talep Formu önce "Teklif detayları" ön formuyla açılır; kalem bilgisi
-// (istenen teslim, forma özel açıklama) orada kaydedilir, "Formu göster" kâğıda geçer. Kilitli talepte ön form yoktur, kâğıt açılır.
+// 4441 a madde 6-7 ve D9 (kullanıcı 17:31Z madde 2, karar 4462 b): Teklif Talep Formu önce "Teklif detayları" ön formuyla, kâğıdın
+// yanında açılır; kalem bilgisi (istenen teslim, forma özel açıklama) orada kaydedilir ve kâğıt yenilenir, "Formu göster" yalnız kâğıda
+// geçer. Kilitli talepte ön form yoktur, kâğıt açılır.
 const TALEP = 'ORN-talep-441';
 const talep = (status: PurchaseRequest['status']) => ({
   id: TALEP, no: 'ST-ORN-1', rfqNo: 'RFQ-ORN-1', title: 'ORN mil', status, needDate: '2026-12-30',
@@ -27,13 +28,13 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
   const ozellik = (html: typeof BELGE | null, eposta?: () => void) => (
     <MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" html={html} kapat={() => undefined} {...(eposta ? { eposta } : {})} /></BildirimSaglayici></MemoryRouter>
   );
-  it('önce ön form (kâğıt, E-posta ve Yazdır yok); Formu göster kâğıda geçer, Teklif detayları geri döner; yeniden açılınca ön form; formTalepId yoksa ön form yok', async () => {
+  it('önce ön form kâğıdın yanında (E-posta ve Yazdır yok); Formu göster yalnız kâğıda geçer, Teklif detayları geri döner; yeniden açılınca ön form; formTalepId yoksa ön form yok', async () => {
     S.requests[TALEP] = talep('rfq');
     const { rerender, unmount } = render(ozellik(BELGE, () => undefined));
     const panel = screen.getByRole('form', { name: 'Teklif detayları' });
     expect(within(panel).getByText('RFQ-ORN-1 · ORN mil')).toBeTruthy();
     expect(within(panel).getAllByLabelText('İstenen teslim').map((x) => (x as HTMLInputElement).value)).toEqual(['2026-12-20', '']);
-    expect(screen.queryByText('ORN kâğıt')).toBeNull();
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'E-posta' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
@@ -91,6 +92,28 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
     fireEvent.click(devam);
     await waitFor(() => { expect(screen.getByText('ORN kâğıt')).toBeTruthy(); });
     expect(yaz).toHaveBeenCalledTimes(2);
+  });
+
+  it('ön formda kayıt yandaki kâğıdı sunucudan yeniden ister (PDF\'e basılacak hâli)', async () => {
+    S.requests[TALEP] = talep('rfq');
+    vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValue(true);
+    const kagitlar: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      if (adres.includes('/kagit')) kagitlar.push(adres);
+      return new Response(JSON.stringify({ kod: 'YETKISIZ', mesaj: 'ORN' }), { status: 403 });
+    }));
+    try {
+      render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" kapat={() => undefined}
+        html={{ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 7, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE} /></BildirimSaglayici></MemoryRouter>);
+      await waitFor(() => { expect(kagitlar).toHaveLength(1); });
+      const panel = screen.getByRole('form', { name: 'Teklif detayları' });
+      fireEvent.change(within(panel).getAllByLabelText('Forma özel açıklama')[1]!, { target: { value: 'ORN yeni' } });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => { expect(kagitlar).toHaveLength(2); });
+      expect(kagitlar[1]).toBe(kagitlar[0]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('kilitli talepte (onayda) ön form yok: kâğıt açılır, Teklif detayları düğmesi yok', () => {

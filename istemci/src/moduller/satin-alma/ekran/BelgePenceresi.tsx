@@ -53,8 +53,9 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
   const [hata, hataYaz] = useState<unknown>(null);
   const anahtar = pdf ? `${pdf.tur}:${pdf.talepId}:${String(pdf.firmaId)}` : '';
   useEffect(() => { hataYaz(null); }, [anahtar]);
-  // 4441 madde 6 ve D9 madde 2: kâğıt üstünde düzenleme alanı yoktur; teklif formu önce "Teklif detayları" ön formuyla açılır,
-  // "Formu göster" kâğıda geçer, kâğıttaki "Teklif detayları" geri döner. Pencere kapanınca ya da başka talebin formu açılınca ön form yeniden gelir.
+  // 4441 madde 6 ve D9 madde 2 (karar 4462 b): teklif formu önce "Teklif detayları" ön formuyla açılır; ön form kâğıdın yanında
+  // (dar ekranda üstünde) durur, kayıt kâğıdı yeniler. "Formu göster" yalnız kâğıda geçer (Yazdır, E-posta), "Teklif detayları" geri döner.
+  // Pencere kapanınca ya da başka talebin formu açılınca ön form yeniden gelir.
   const formTalepId = typeof belge === 'string' || belge === null ? null : belge.formTalepId ?? null;
   const bosAyarlar = typeof belge === 'string' || belge === null ? [] : belge.bosAyarlar ?? [];
   const bosBant = bosAyarlar.filter((x) => x !== 'Logo');
@@ -63,6 +64,8 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
   const [sartnameli, sartnameliYaz] = useState<boolean | undefined>(undefined);
   const duzenleAnahtari = html === null ? '' : formTalepId ?? '';
   const [gosterilen, gosterilenYaz] = useState<string | null>(null);
+  // Ön formda kayıt olunca yandaki kâğıt sunucudan yeniden alınır (PDF'e basılacak hâli).
+  const [kagitSurumu, kagitSurumuYaz] = useState(0);
   const kapali = html === null;
   useEffect(() => { if (kapali) gosterilenYaz(null); }, [kapali]);
   const detay = formTalepId !== null && html !== null && gosterilen !== duzenleAnahtari && teklifDetayiDuzenlenir(formTalepId);
@@ -107,7 +110,8 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
         {siparisEmri && html !== null && <SiparisSartnamesi key={anahtar} bildir={sartnameliYaz} />}
         {hata !== null && <DurumKutusu durum="hata" mesaj="PDF alınamadı." hata={hata} />}
         {html !== null && (detay && formTalepId !== null
-          ? <div className="sa-belge-icerik sa-belge-detay"><TeklifFormuDuzenle talepId={formTalepId} firmaId={pdf?.firmaId ?? null} formuGoster={() => { gosterilenYaz(duzenleAnahtari); }} /></div>
+          ? <div className="sa-belge-icerik"><TeklifFormuDuzenle talepId={formTalepId} firmaId={pdf?.firmaId ?? null} formuGoster={() => { gosterilenYaz(duzenleAnahtari); }}
+            kaydedildi={() => { kagitSurumuYaz((x) => x + 1); }} /><BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} surum={kagitSurumu} /></div>
           : <BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} />)}
       </div>
     </Pencere>
@@ -116,12 +120,12 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
 
 // 4441 D8: sunucu belgesi olan pencerede kâğıt PDF'in modelinden aynı çiziciyle çizilir (ekran = PDF). Talep değişince (Düzenle'de
 // kayıt, ekrandaki kâğıt değişir) yeniden alınır. Sunucu belgesi yoksa ekrandaki HTML kâğıt.
-function BelgeKagit({ pdf, html, etiket }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string }) {
+function BelgeKagit({ pdf, html, etiket, surum = 0 }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string; surum?: number }) {
   const yedek = <BelgeKagidi html={html} etiket={etiket} />;
   if (pdf === null) return yedek;
-  return <SunucuKagidi kaynak={pdf} html={html} etiket={etiket} yedek={yedek} />;
+  return <SunucuKagidi kaynak={pdf} html={html} etiket={etiket} yedek={yedek} surum={surum} />;
 }
-function SunucuKagidi({ kaynak, html, etiket, yedek }: { kaynak: BelgePdfKaynagi; html: string; etiket: string; yedek: ReactNode }) {
+function SunucuKagidi({ kaynak, html, etiket, yedek, surum }: { kaynak: BelgePdfKaynagi; html: string; etiket: string; yedek: ReactNode; surum: number }) {
   const [cevap, cevapYaz] = useState<SatinAlmaBelgesiKagidiCevabi | null>(null);
   const [hata, hataYaz] = useState<unknown>(null);
   const yol = belgeKagidiYolu(kaynak);
@@ -137,7 +141,7 @@ function SunucuKagidi({ kaynak, html, etiket, yedek }: { kaynak: BelgePdfKaynagi
       })
       .catch((h: unknown) => { if (canli) hataYaz(h); });
     return () => { canli = false; };
-  }, [yol, html]);
+  }, [yol, html, surum]);
   return <Kagit kagit={cevap?.kagit ?? null} logo={cevap?.logo ?? null} etiket={etiket} yedek={yedek} hata={hata} />;
 }
 

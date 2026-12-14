@@ -72,11 +72,11 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     });
     pencereAc();
     const dialog = await screen.findByRole('dialog', { name: 'Teklif talebi e-postası: ORN Tedarik A' });
-    expect(await within(dialog).findByText('teklif@orn-a.example')).toBeTruthy();
+    expect(await within(await within(dialog).findByRole('form', { name: 'E-postayı düzenle' })).findByText('teklif@orn-a.example')).toBeTruthy();
     expect(within(dialog).queryByRole('textbox', { name: 'Kime' })).toBeNull();
     expect((within(dialog).getByLabelText(/^Konu/) as HTMLInputElement).value).toBe('Teklif Talebi - ORN-RFQ-26-001');
     expect((within(dialog).getByLabelText('CC') as HTMLInputElement).value).toBe('satinalma@ornek.local');
-    const pdf = within(dialog).getByLabelText(/Teklif Talep Formu ORN-RFQ-26-001\.pdf/) as HTMLInputElement;
+    const pdf = within(dialog).getByRole('checkbox', { name: /Teklif Talep Formu ORN-RFQ-26-001\.pdf/ }) as HTMLInputElement;
     expect([pdf.checked, pdf.disabled]).toEqual([true, true]);
     expect((within(dialog).getByLabelText(/ORN Genel Şartlar\.pdf/) as HTMLInputElement).checked).toBe(true);
     expect((within(dialog).getByLabelText(/ORN-cizim\.pdf/) as HTMLInputElement).checked).toBe(false);
@@ -212,7 +212,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, { createObjectURL: () => 'blob:orn-1', revokeObjectURL: () => undefined }));
     const oku = vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
     pencereAc();
-    expect(await screen.findByLabelText(/Teklif Talep Formu ORN-RFQ-26-001\.pdf/)).toBeTruthy();
+    expect(await screen.findByRole('checkbox', { name: /Teklif Talep Formu ORN-RFQ-26-001\.pdf/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: "Teklif talebi PDF'ini önizle" }));
     await waitFor(() => { expect(sekme.location.href).toBe('blob:orn-1'); });
     expect(ac).toHaveBeenCalledWith('', '_blank');
@@ -270,8 +270,9 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(yaz).not.toHaveBeenCalled();
   });
 
-  // 4441 D9 (kullanıcı 17:31Z madde 7): CC ve konu düzenlenir; firmanın göreceği e-posta ekleriyle ön izlenir, oradan da gönderilir.
-  it('D9: Ön izleme sekmesi düzenleneni kimden, kime, CC, konu, metin ve ek çipleriyle gösterir; oradan gönderilir', async () => {
+  // 4441 D9 (kullanıcı 17:31Z madde 7, karar 4462 b): CC ve konu düzenlenir; firmanın göreceği e-posta ekleriyle düzenlemenin yanında
+  // ön izlenir ve yazdıkça değişir.
+  it('D9: ön izleme düzenlemenin yanında: düzenleneni kimden, kime, CC, konu, metin ve ek çipleriyle gösterir; gönderim düzenleneni taşır', async () => {
     const istekler = sunucuKur({
       [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
       'GET /bildirimler/posta-hesabim': () => json(200, { adres: 'ornek.satinalma@ornek.local', kayitli: true, kaydedildi: null, sonDeneme: null, sonSonuc: null, sonHata: null, ozellik: { acik: true } }),
@@ -286,8 +287,8 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'ORN teklif isteği' } });
     fireEvent.change(screen.getByLabelText(/^Metin/), { target: { value: 'Sayın yetkili,\nFormu ekte bulabilirsiniz.' } });
     fireEvent.click(screen.getByLabelText(/ORN-cizim\.pdf/));
-    fireEvent.click(screen.getByRole('tab', { name: 'Ön izleme' }));
-    expect(screen.getByLabelText('CC').closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(true);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByLabelText('CC')).toBeTruthy();
     const oniz = within(screen.getByRole('article', { name: 'E-postanın ön izlemesi' }));
     expect(oniz.getByRole('heading', { name: 'ORN teklif isteği' })).toBeTruthy();
     expect(await oniz.findByText('ornek.satinalma@ornek.local')).toBeTruthy();
@@ -301,9 +302,8 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     await waitFor(() => { expect(oku).toHaveBeenCalledWith(`/satin-alma-talepleri/${TALEP}/belgeler/teklif-talebi/pdf?firmaId=7`); });
     // 20 MB'ı aşınca ön izlemede de Gönder pasif; çizim çıkarılınca gider.
     expect(gonderDugmesi().disabled).toBe(true);
-    fireEvent.click(screen.getByRole('tab', { name: 'Düzenle' }));
     fireEvent.click(screen.getByLabelText(/ORN-cizim\.pdf/));
-    fireEvent.click(screen.getByRole('tab', { name: 'Ön izleme' }));
+    expect(oniz.getByText('2 ek · 2 MB')).toBeTruthy();
     await gonderVeOnayla();
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ konu: 'ORN teklif isteği', cc: ['satinalma@ornek.local', 'mudur@ornek.local'], metin: 'Sayın yetkili,\nFormu ekte bulabilirsiniz.' });
@@ -314,7 +314,6 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     pencereAc();
     fireEvent.change(await screen.findByLabelText(/^Konu/), { target: { value: '  ' } });
     expect(gonderDugmesi().disabled).toBe(true);
-    fireEvent.click(screen.getByRole('tab', { name: 'Ön izleme' }));
     expect(screen.getByRole('heading', { name: '(Konu yok)' })).toBeTruthy();
     // Gönderen adresi okunamazsa hesap durumu yazar.
     expect(within(screen.getByRole('article', { name: 'E-postanın ön izlemesi' })).getByText('Kendi e-posta hesabınız')).toBeTruthy();

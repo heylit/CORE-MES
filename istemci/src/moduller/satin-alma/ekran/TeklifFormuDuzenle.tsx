@@ -23,7 +23,7 @@ export function teklifDetayiDuzenlenir(talepId: string): boolean {
   return r !== undefined && !KILITLI.has(r.status) && (r.items ?? []).length > 0;
 }
 
-export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster }: { talepId: string; firmaId: number | null; formuGoster: () => void }) {
+export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster, kaydedildi }: { talepId: string; firmaId: number | null; formuGoster: () => void; kaydedildi?: () => void }) {
   useSyncExternalStore(merkezAbone, merkezSurumu);
   const r = S.requests[talepId];
   const [degisen, degisenYaz] = useState<Record<string, Satir>>({});
@@ -42,7 +42,7 @@ export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster }: { talepId:
     bekliyorYaz(true);
     const ok = await backend.formKalemleriYaz(talepId, farkli.map((it) => ({ kalemId: it.id, istenenTeslim: deger(it).teslim || null, aciklama: deger(it).aciklama.trim() })));
     bekliyorYaz(false);
-    if (ok) { degisenYaz({}); toast('Kalem bilgisi kaydedildi; form ve e-posta PDF\'i bununla basılır.'); }
+    if (ok) { degisenYaz({}); kaydedildi?.(); toast('Kalem bilgisi kaydedildi; form ve e-posta PDF\'i bununla basılır.'); }
     return ok;
   };
   const devam = async () => { if (farkli.length === 0 || await kaydet()) formuGoster(); };

@@ -57,3 +57,10 @@
   .sa-eposta-oniz-kim{ grid-template-columns:minmax(0, 1fr); }
   .sa-eposta-oniz-ek{ flex:1 1 100%; }
 }
+/* 4441 D9 (karar 4462 b): geniş ekranda düzenleme solda, ön izleme sağda ve kaydırırken görünür kalır; dar ekranda ön izleme alta iner. */
+.sa-eposta-yan{ display:flex; flex-direction:column; gap:var(--b-4); min-width:0; }
+.sa-eposta-oniz-yer{ min-width:0; }
+@media (min-width: 1024px) {
+  .sa-eposta-yan{ display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); align-items:start; }
+  .sa-eposta-oniz-yer{ position:sticky; top:0; }
+}

@@ -6,7 +6,7 @@ import {
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeGonderimSatiri, PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, panelKimligi, Pencere, Rozet, Sekmeler, sekmeKimligi, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { belgePdfAl, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
@@ -132,8 +132,8 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
   // Sonucu bilinmeyen gönderim (ağ, zaman aşımı, 5xx) aynı kimlikle yinelenir; sunucu reddederse ya da gönderim girerse yeni kimlik.
   const kimlik = useRef<string | null>(null);
   const turAdi = BELGE_TURU_ADLARI[istek.tur];
-  // D9 (kullanıcı 17:31Z madde 7): yazılanı firmanın göreceği biçimde gösteren ön izleme; düzenleme ve gönderim aynı pencerede.
-  const [gorunum, gorunumYaz] = useState<Gorunum>('duzenle');
+  // D9 (kullanıcı 17:31Z madde 7, karar 4462 b): yazılanı firmanın göreceği biçimde gösteren ön izleme düzenlemenin yanında
+  // (dar ekranda altında) durur ve yazdıkça değişir; gönderim aynı pencereden.
   const gonderen = useGonderenAdresi();
 
   const toplam = (h.belge?.boyut ?? 0) + (sartnameEkli ? sartname.boyut : 0)
@@ -205,7 +205,6 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
     }
   };
   const formKimligi = `belge-eposta-${istek.tur}`;
-  const sekmeAdi = `${formKimligi}-gorunum`;
   // E8: gönderim onaydan sonra; Vazgeç yazma yapmaz.
   const sunmak = (e: FormEvent) => { e.preventDefault(); if (engel === null) onayYaz(true); };
   return (
@@ -219,21 +218,8 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
           )}
         </p>
       )}
-      <Sekmeler etiket="E-posta görünümü" kimlik={sekmeAdi} sekmeler={GORUNUMLER} secili={gorunum} sec={gorunumYaz} />
-      {gorunum === 'onizleme' && (
-        <div role="tabpanel" id={panelKimligi(sekmeAdi, 'onizleme')} aria-labelledby={sekmeKimligi(sekmeAdi, 'onizleme')}>
-          <EpostaOnizlemesi gonderen={gonderen ?? (h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok')} kime={h.kime} cc={ccListesi(cc)} konu={konu} metin={metin}
-            toplam={toplam} onizle={pdf ? () => { void onizle(false); } : null} bekliyor={pdfBekliyor}
-            ekler={[
-              ...(h.belge ? [{ ad: h.belge.ad, boyut: h.belge.boyut + (sartnameEkli ? sartname.boyut : 0), not: sartnameEkli ? 'şartname arkasında' : null, belge: true }] : []),
-              ...h.sablonEkleri.filter((e) => sablonEkleri.has(e.ozet)).map((e) => ({ ad: e.ad, boyut: e.boyut, not: null, belge: false })),
-              ...h.talepDosyalari.filter((e) => talepDosyalari.has(e.ozet)).map((e) => ({ ad: e.ad, boyut: e.boyut, not: null, belge: false })),
-              ...yuklenenler.map((e) => ({ ad: e.ad, boyut: e.boyut, not: null, belge: false })),
-            ]} />
-        </div>
-      )}
-      <div role="tabpanel" id={panelKimligi(sekmeAdi, 'duzenle')} aria-labelledby={sekmeKimligi(sekmeAdi, 'duzenle')} hidden={gorunum !== 'duzenle'}>
-      <form id={formKimligi} className="sa-belge-eposta-form" onSubmit={sunmak}>
+      <div className="sa-eposta-yan">
+      <form id={formKimligi} className="sa-belge-eposta-form" aria-label="E-postayı düzenle" onSubmit={sunmak}>
         <dl className="sa-belge-eposta-kime">
           <dt>Gönderen</dt><dd>{gonderen ?? (h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok')}{!h.hesapVar && <small>Kendi hesabınızla gider; parolası Profil &gt; E-posta hesabı&apos;nda.</small>}</dd>
           <dt>Kime</dt><dd>{h.kime ?? 'Firma kartında e-posta yok'}<small>Firma kartındaki adres; burada değiştirilmez.</small></dd>
@@ -269,6 +255,16 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
           {oran !== null && <span className="sa-belge-eposta-yukleme"><progress max={1} value={oran} aria-label="Yükleniyor" />{`Yükleniyor %${String(Math.round(oran * 100))}`}</span>}
         </fieldset>
       </form>
+      <div className="sa-eposta-oniz-yer">
+        <EpostaOnizlemesi gonderen={gonderen ?? (h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok')} kime={h.kime} cc={ccListesi(cc)} konu={konu} metin={metin}
+          toplam={toplam} onizle={pdf ? () => { void onizle(false); } : null} bekliyor={pdfBekliyor}
+          ekler={[
+            ...(h.belge ? [{ ad: h.belge.ad, boyut: h.belge.boyut + (sartnameEkli ? sartname.boyut : 0), not: sartnameEkli ? 'şartname arkasında' : null, belge: true }] : []),
+            ...h.sablonEkleri.filter((e) => sablonEkleri.has(e.ozet)).map((e) => ({ ad: e.ad, boyut: e.boyut, not: null, belge: false })),
+            ...h.talepDosyalari.filter((e) => talepDosyalari.has(e.ozet)).map((e) => ({ ad: e.ad, boyut: e.boyut, not: null, belge: false })),
+            ...yuklenenler.map((e) => ({ ad: e.ad, boyut: e.boyut, not: null, belge: false })),
+          ]} />
+      </div>
       </div>
       <div className="sa-belge-eposta-eylemler">
         <Dugme onClick={kapat}>Kapat</Dugme>
@@ -286,9 +282,6 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
     </>
   );
 }
-
-type Gorunum = 'duzenle' | 'onizleme';
-const GORUNUMLER = [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' }, { anahtar: 'onizleme', baslik: 'Ön izleme', simge: 'eye' }] as const;
 
 // Teklif tablosundaki eski taslağın "Hatırlatma metni" seçeneği (4442) bu pencerede: cevabı beklenen firmaya ikinci yazı.
 const HATIRLATMA = 'Hatırlatma: ';
