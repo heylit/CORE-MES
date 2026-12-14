@@ -91,3 +91,12 @@
 .sa-kok .doc-ekf .ekf-kalem col.ekf-k-tes{ width:11%; } .sa-kok .doc-ekf .ekf-kalem col.ekf-k-dol{ width:10%; }
 .sa-kok .doc-ekf .ekf-kalem col.ekf-k-kdv{ width:7%; }
 .sa-kok .doc-ekf .ekf-kalem .ekf-doldur{ background:whitesmoke; }
+/* 4441 D9: Teklif Talep Formu'nun ön formunun (Teklif detayları) özeti: talep, tedarikçi, son teklif tarihi. */
+.sa-belge-detay-ozet{ display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:var(--b-1) var(--b-4); margin:0; }
+.sa-belge-detay-ozet dt{ color:var(--muted); }
+.sa-belge-detay-ozet dd{ margin:0; font-weight:600; overflow-wrap:anywhere; }
+.sa-belge-duzenle-eylem{ flex-wrap:wrap; gap:var(--b-2); }
+@media (max-width: 479px) {
+  .sa-belge-detay-ozet{ grid-template-columns:minmax(0, 1fr); }
+  .sa-belge-duzenle-eylem > *{ flex:1 1 100%; }
+}

@@ -9,7 +9,7 @@ import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
 import { Vekaletler } from './onay/Vekaletler.tsx';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
 import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
-import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, useBelgeEpostasiOzelligi, type BelgeEpostasiIstegi } from './ekran/BelgeEpostasiPenceresi.tsx';
+import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './ekran/BelgeEpostasiPenceresi.tsx';
 import { KopruBelgePenceresi } from './ekran/KopruBelgePenceresi.tsx';
 import type { BelgePenceresiAcilisi } from './merkez/belge-epostasi-kopru.ts';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
@@ -33,9 +33,8 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   const { bildir, kaldir } = useBildirim();
   // Ortak parçalarla çizilen ekranlar (2412-2) merkezin iskeletindeki #sa-ekran'a taşınır; iskelet her bağlamada yeniden kurulur.
   const [ekranYeri, ekranYeriYaz] = useState<HTMLElement | null>(null);
-  // 4425 E6: teklif toplamadaki "E-posta gönder" bu pencereyi açar; belge e-postası kapalıyken düğme çizilmez.
-  const epostaAcik = useBelgeEpostasiOzelligi();
-  // 4441 madde 8: React pencerelerinde E-posta düğmesi yazana her zaman; eksik şart e-posta penceresinde yazar.
+  // 4441 madde 8 ve D9 (kullanıcı 17:31Z madde 7): merkezin ve React pencerelerinin E-posta düğmesi yazana her zaman bu pencereyi
+  // açar (doğrudan gönderim, ekli PDF); özellik ya da hesap eksikse pencere nedenini ve düzeltileceği yeri yazar, taslağa düşmez.
   const epostaGorunur = useBelgeEpostasiAcik();
   const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
   // 4441: merkezin ekranları belge penceresini (Teklif Talep Formu, Sipariş Emri) köprüyle açar.
@@ -45,11 +44,11 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
     if (!k) return undefined;
     const coz = merkeziBagla(k, {
       rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir },
-      ...(epostaAcik ? { belgeEpostasi: epostaYaz } : {}), belgePenceresi: belgeYaz,
+      ...(epostaGorunur ? { belgeEpostasi: epostaYaz } : {}), belgePenceresi: belgeYaz,
     });
     ekranYeriYaz(k.querySelector<HTMLElement>('#sa-ekran'));
     return () => { ekranYeriYaz(null); coz(); };
-  }, [rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git, bildir, kaldir, epostaAcik]);
+  }, [rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git, bildir, kaldir, epostaGorunur]);
   // Adresteki talep (Ctrl K 1237, geri ve ileri tuşu; 2412) ayrıntıyı açar; adreste talep kalmayınca ayrıntı kapanır.
   useEffect(() => { merkezAdresi(acilisOku(adres)); }, [adres]);
   return (
