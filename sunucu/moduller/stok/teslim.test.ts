@@ -1923,6 +1923,38 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(cek.govde.teslim.uretimEmriId, e3, 'çekilen pay satırın emriyle');
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = ANY($1::int[])", [[e2, e3]]);
     assert.deepEqual(await miktar(a.id, e2), [], 'açık olmayan emrin rezervi bölünmez');
+
+    // Sınırlar (Test bakışı): statüsüz ve kalitesi serbest olmayan satır bölünmez; pay yolda düşülmüş serbesti aşmaz; rezervden artan emirsiz kalır.
+    const e4 = await emirAc();
+    const temizle = async () => {
+      await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [hm]);
+      await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [hm]);
+    };
+    const sepet = async (ist: number) => {
+      const r = await istek<IstasyonSepetiCevabi>('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${ist}`);
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      return r.govde.satirlar.filter((x) => x.malzemeId === hm).map((x) => [x.miktar, x.uretimEmriId, x.rezervPayi ?? false]);
+    };
+    await temizle();
+    await koy(a.id, '3', null);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 3)', [hm, e4]);
+    assert.deepEqual(await miktar(a.id, e4), [], 'statüsüz satır rezervle de emre bölünmez');
+    await temizle();
+    await o().sahip.sorgu(
+      "INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris, kalite_durumu) VALUES ($1, $2, $3, $4, 2, now(), 'karar_bekliyor')", [hm, await konum(a.id), parti, s10]);
+    await ayir(e4, '2');
+    assert.deepEqual(await miktar(a.id, e4), [], 'kalite kararı bekleyen satır emre bölünmez');
+    await temizle();
+    await koy(a.id, '5', s10);
+    await ayir(e4, '2');
+    assert.deepEqual(await sepet(a.id), [['2.000', e4, true], ['3.000', null, false]], 'rezervden artan emirsiz satır olarak kalır');
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [hm]);
+    const yolla = await istek<TeslimCevabi & Hata>('operator', 'POST', '/stok/teslimler/gonder', {
+      statuId: s10, not: null, kaynakKimligi: randomUUID(), malzemeId: hm, miktar: '2', partiId: parti, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id }, uretimEmriId: null, kartOnayi: true,
+    });
+    assert.equal(yolla.durum, 200, JSON.stringify(yolla.govde));
+    await ayir(e4, '5');
+    assert.deepEqual(await miktar(a.id, e4), ['3.000'], 'pay yoldaki düşülmüş serbesti aşmaz');
     adimStatusuCozucusuKaydet(async () => null);
   });
 
