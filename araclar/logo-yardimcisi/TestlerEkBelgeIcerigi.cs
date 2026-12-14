@@ -53,6 +53,49 @@ namespace LogoYardimcisi
             Esit(404, C(s, "GET", "/api/Document/fatura/7999", null).Durum, "olmayan");
         }
 
+        static void T_4464_siparis_ve_teklif_satiri_doviz_fiyati_doner_fatura_satiri_dondurmez()
+        {
+            var s = Logo();
+            var b = new BelgeIcerigi();
+            b.Tur = "teklif";
+            b.Ref = 7201;
+            b.No = "ORN-TKL-1";
+            var x = new BelgeIcerikSatiri();
+            x.Ref = 7202;
+            x.Kod = Malzeme;
+            x.Miktar = 4;
+            x.Fiyat = 455.25m;
+            x.DovizFiyati = 12.5m;
+            x.DovizTuru = 20;
+            x.SatirKuru = 36.42m;
+            b.Satirlar.Add(x);
+            s.Icerikler.Add(b);
+            var r = (Dictionary<string, object>)Dizi(C(s, "GET", "/api/Document/teklif/7201", null), "lines")[0];
+            Esit(455.25m, Convert.ToDecimal(r["price"]), "PRICE (TL) aynen");
+            Esit(12.5m, Convert.ToDecimal(r["currencyPrice"]), "PRPRICE");
+            Esit(20, Convert.ToInt32(r["currencyType"]), "PRCURR");
+            Esit(36.42m, Convert.ToDecimal(r["lineRate"]), "satır TRRATE");
+            var q = new Sorgular(7, 3);
+            Icerir(q.BelgeSiparisSatirlari, "L.PRPRICE, L.PRCURR, L.TRRATE FROM LG_007_03_ORFLINE L");
+            Icerir(q.BelgeTeklifSatirlari, "L.PRPRICE, L.PRCURR, L.TRRATE FROM LG_007_PURCHOFFERLN L");
+            Icermez(q.BelgeFaturaSatirlari, "PRPRICE");
+            Icermez(q.BelgeTalepSatirlari, "PRPRICE");
+        }
+
+        static int SecimSutunu(string sql)
+        {
+            var bas = sql.IndexOf("SELECT ", StringComparison.Ordinal) + 7;
+            return sql.Substring(bas, sql.IndexOf(" FROM ", StringComparison.Ordinal) - bas).Split(',').Length;
+        }
+
+        static void T_4464_satir_sorgulari_okuyucunun_bekledigi_sutun_sayisinda()
+        {
+            var q = new Sorgular(7, 3);
+            foreach (var sql in new[] { q.BelgeSiparisSatirlari, q.BelgeTeklifSatirlari, q.BelgeIrsaliyeSatirlari, q.BelgeFaturaSatirlari, q.BelgeTalepSatirlari })
+                Esit(15, SecimSutunu(sql), "belge içeriği satırı 15 sütun (s[0]..s[14]): " + sql);
+            Esit(16, SecimSutunu(new Sorgular(1, 1).SatisSiparisiSatirlari()), "satış siparişi satırı 16 sütun (s[0]..s[15])");
+        }
+
         static void T_4172_6_yalniz_get_ve_bilinen_tur()
         {
             var s = Logo();
