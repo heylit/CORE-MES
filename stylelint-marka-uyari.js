@@ -6,7 +6,7 @@ import stylelint from 'stylelint';
 export const KURAL_ADI = 'tmi/marka-uyari-ayri';
 export const UYARI_KELIMELERI = new Set([
   'uyari', 'warn', 'sari', 'ayar', 'setup', 'tampon', 'yakin', 'low', 'eski', 'fark', 'sapmali', 'bekliyor', 'engel',
-  'hatali', 'taslak', 'degisti', 'degisiklik', 'due', 'late', 'slow', 'donmus', 'sorun', 'hazard',
+  'hatali', 'taslak', 'degisti', 'degisiklik', 'due', 'late', 'slow', 'donmus', 'sorun', 'hazard', 'gec', 'unlem',
 ]);
 const MARKA = /var\(--(hazard|on-hazard|hazard-ink)\)/;
 const uyariMi = (metin) => metin.toLowerCase().split(/[^a-z0-9]+/).some((k) => UYARI_KELIMELERI.has(k));

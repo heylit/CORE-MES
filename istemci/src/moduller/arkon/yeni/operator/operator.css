@@ -99,7 +99,7 @@
 .tc-ay1-malzeme-cip[data-ton="tamam"] { border-color: var(--run); }
 .tc-ay1-not {
   display: flex; align-items: flex-start; gap: var(--b-2); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
-  background: color-mix(in srgb, var(--hazard) 12%, var(--panel2)); color: var(--ink); font-size: var(--yazi-s);
+  background: color-mix(in srgb, var(--uyari) 12%, var(--panel2)); color: var(--ink); font-size: var(--yazi-s);
 }
 .tc-ay1-bant {
   display: flex; align-items: center; gap: var(--b-3); padding: var(--b-3); min-width: 0;
@@ -671,8 +671,8 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-kadran[data-calisiyor] .tc-ay1-tarama { opacity: 1; }
 .tc-ay1-kadran[data-calisiyor] .tc-ay1-tarama, .tc-ay1-kadran[data-calisiyor] .tc-ay1-cevrim-yay, .tc-ay1-kadran[data-calisiyor] .tc-ay1-cevrim-nokta { animation-play-state: running; }
 .tc-ay1-kadran[data-calisiyor] .tc-ay1-tarama[data-gec] { opacity: 0; }
-.tc-ay1-cevrim-yay[data-gec] { stroke: var(--hazard); animation: none; stroke-dashoffset: 0; }
-.tc-ay1-cevrim-nokta[data-gec] circle { fill: var(--hazard); filter: drop-shadow(0 0 var(--b-2) var(--hazard)); }
+.tc-ay1-cevrim-yay[data-gec] { stroke: var(--uyari); animation: none; stroke-dashoffset: 0; }
+.tc-ay1-cevrim-nokta[data-gec] circle { fill: var(--uyari); filter: drop-shadow(0 0 var(--b-2) var(--uyari)); }
 @keyframes tc-ay1-don { to { transform: rotate(360deg); } }
 @keyframes tc-ay1-cevrim-dol { to { stroke-dashoffset: 0; } }
 
@@ -1107,7 +1107,7 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 }
 
 /* 3136 a: işin durumu renk, simge ve kelimeyle bir bakışta; terminalin en üstünde rota, rotanın bu adımında durum ve süre. */
-.tc-ay1-ds-unlem { display: inline-grid; place-items: center; inline-size: var(--b-5); block-size: var(--b-5); border-radius: var(--yari-tam); background: var(--hold); color: var(--on-hazard); font-style: normal; }
+.tc-ay1-ds-unlem { display: inline-grid; place-items: center; inline-size: var(--b-5); block-size: var(--b-5); border-radius: var(--yari-tam); background: var(--hold); color: var(--on-uyari); font-style: normal; }
 /* Rota yokken (adım listesi okunamadı, işin önizlemesi) rotanın yerinde tam genişlik durum şeridi. */
 .tc-ay1-ds {
 
@@ -1610,7 +1610,7 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-yuvalar > .tc-ay1-yuva-bos { visibility: hidden; }
 .tc-ay1-yuva-yazi { display: inline-flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.15; }
 .tc-ay1-yuva-yazi > small { font-size: var(--yazi-xs); font-weight: 600; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-ay1-ds-rozet { --sig: var(--hazard); flex: 0 0 auto; white-space: nowrap; }
+.tc-ay1-ds-rozet { --sig: var(--uyari); flex: 0 0 auto; white-space: nowrap; }
 /* 3584 Y2: dar genislikte rozet durum seridinin alt satirina sigmaz; kendi satirina iner. */
 .tc-ay1-dar .tc-ay1-ds-alt:has(> .tc-ay1-ds-rozet) { flex-wrap: wrap; }
 .tc-ay1-dar .tc-ay1-ds-alt > .tc-ay1-ds-rozet { flex-basis: 100%; inline-size: fit-content; margin-inline-start: 0; }
