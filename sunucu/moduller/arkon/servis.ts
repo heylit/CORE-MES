@@ -52,7 +52,7 @@ import {
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, fasonDonusuAdimlari, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
-  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak,
+  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, gondermeEtkileri, gondermeSablonlari,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
@@ -60,10 +60,10 @@ import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
-  ADIMSIZ_YAYIN, ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
+  ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
-  icerikSurumu, planYokDamgala, eksikleReddi, eksikleAcikMi, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
+  icerikSurumu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
   BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, onayEskidiMi, onayIcerigi, onayOzetiDamgala, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, bitenEmirIsareti, bitmisIsReddi, onayZorunluMu, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
   HAZIRLIK_MADDESI_ILETILERI, hazirlikMaddesiOlayReddi, cihazBaglayabilir,
@@ -74,7 +74,8 @@ import {
   donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
   emekVerimi, mesaiSaniyesi,
 } from './kurallar.ts';
-import { paketYayinGecisi, SAYIM_YAZILAMADI } from './kurallar.ts';
+import { GONDERME_EKSIGI_OLAYI, paketYayinGecisi, SAYIM_YAZILAMADI } from './kurallar.ts';
+import { gondermeAdlari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
 import { paketKayitIletisi } from './kurallar.ts';
@@ -349,6 +350,8 @@ async function isEmriTaslaklari(
   const fasonDonusuAdimlariKumesi = await fasonDonusuAdimlari(db, isEmirleri);
   // 3991: yayını elle onaylı iş emri (2893-2 b) taslak paketiyle de operatöre düşer; elle onaylar tek okumadır.
   const elleOnaylar = await elleOnayliMaddeler(db, isEmirleri.map((ie) => ie.id));
+  // 4471: gönderirken eksik bilgi maddesinin iş emri türündeki "gerekli mi" değeri pakete sunucudan yazılır (tmi.gonderme).
+  const gondermeler = await gondermeSablonlari(db, isEmirleri.map((ie) => ie.id));
   const makinesizler = await isEmriOzetleri(db, isEmirleri.flatMap((ie) => (ie.kaynak?.tur === 'makine' && makineler.get(ie.kaynak.id)?.istasyonId != null ? [] : [ie.id])));
   for (const ie of isEmirleri) {
     const emir = emirler.get(ie.uretimEmriId);
@@ -373,6 +376,7 @@ async function isEmriTaslaklari(
       rotaEksik: revizyonId === null || rota.revizyonId === null ? null : rotaEksik.get(rota.revizyonId) ?? null,
       fasonDonusu: fasonDonusuAdimlariKumesi.has(ie.id),
       yayinElle: elleOnaylar.get(ie.id)?.has('yayin') === true,
+      gonderme: gondermeler.get(ie.id) ?? {},
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,
       opGrubu: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.grup ?? null,
     };
@@ -935,14 +939,19 @@ export async function belgeYaz(
   }
   // Çakışmadan sonra: eski sürüme dayanan yazım alan farkından değil çakışmadan döner, ekran güncel belgeyle yeniden dener.
   const yayinReddi = yayinEksigi(depo, g.govde, guncel?.govde);
-  if (yayinReddi !== null) throw dogrulama(yayinReddi, yayinReddi === ISTASYONSUZ_YAYIN ? 'machine' : yayinReddi === ADIMSIZ_YAYIN ? 'steps' : 'tmi');
+  if (yayinReddi !== null) throw dogrulama(yayinReddi, yayinReddi === ISTASYONSUZ_YAYIN ? 'machine' : 'tmi');
+  // 4471: eksik bilgi maddeleri Üretim kuralları satırının etkisiyle; şablon pakette sunucunun yazdığı tmi.gonderme'dir.
+  // Ayar yalnız yeni yayında okunur (öteki paket yazımları sorgu eklemez).
+  const etkiler = yeniYayinMi(depo, g.govde, guncel?.govde) ? await gondermeEtkileri(db) : null;
+  const gonderme = etkiler === null ? null : gondermeDenetimi(depo, g.govde, guncel?.govde, (m) => etkiler[m]);
+  if (gonderme !== null && gonderme.durdur.length > 0) throw dogrulama(gondermeDurdurIletisi(gondermeAdlari(gonderme.durdur)), 'gonderme');
   if (depo === 'pkgs' && (await tmiMakinesiDegisti(db, kimlik, g.govde, guncel?.govde))) throw dogrulama(ILETILER.tmiIstasyonu, 'machine');
   const politika = depo === 'pkgs' ? (await sorgular.belge(db, 'kv', 'policy'))?.govde : undefined;
   const onayZorunlu = depo === 'pkgs' && onayZorunluMu(politika);
   const alanReddi = alanYetkisiReddi(depo, g.govde, guncel?.govde, rol, onayZorunlu, islemVarMi(kullanici, 'terminal.uret'));
   if (alanReddi !== null) throw yetkiYok(ILETILER[alanReddi]);
-  const eksikReddi = eksikleReddi(depo, g.govde, guncel?.govde, rol, eksikleAcikMi(politika));
-  if (eksikReddi === 'eksikleGerekce') throw dogrulama(ILETILER.eksikleGerekce, 'history');
+  const eksikReddi = eksikleReddi(depo, g.govde, guncel?.govde, rol, gonderme === null ? null : gondermeAdlari(gonderme.sor));
+  if (eksikReddi === 'eksikleGerekce' || eksikReddi === 'eksikleKapali') throw dogrulama(ILETILER[eksikReddi], 'history');
   if (eksikReddi !== null) throw yetkiYok(ILETILER[eksikReddi]);
   if (depo === 'pkgs' && kmNumuneDegisimiGerekli(g.govde, guncel?.govde) && !(await kmNumunePlaniGecerli(db, g.govde))) throw yetkiYok(ILETILER.kmNumune);
   // 3689-2: paketin ilk parça kuralı Kalite Merkezi'nden (geçişte rotadan) gelir; iş emri paketinde başka değere çekilemez.
@@ -961,7 +970,7 @@ export async function belgeYaz(
   if (stok !== null && 'ret' in stok) throw stok.ret === 'stokIstegi' ? yetkiYok(ILETILER.stokIstegi) : dogrulama(ILETILER[stok.ret], stok.alan);
   const yeniKarar = depo === 'pkgs' && yenidenKarariDegisti(g.govde, guncel?.govde);
   const surum = yeniSurum(mevcut, Date.now());
-  let govde = await arizayiAcanaBagla(db, depo, guncel?.govde, kisiAlanlariniDoldur(depo, kimlik, guncel?.govde, onayOzetiDamgala(depo, yenidenKarariDamgala(depo, planYokDamgala(depo, stokBaginiAt(depo, g.govde), guncel?.govde, Date.now()), guncel?.govde, Date.now(), yeniKarar ? await sorgular.paketIstekleri(db, kimlik) : [], yeniKarar ? await sorgular.parcaSaglami(db, kimlik, null) : 0), guncel?.govde, icerikOzeti), kullanici.ad));
+  let govde = await arizayiAcanaBagla(db, depo, guncel?.govde, kisiAlanlariniDoldur(depo, kimlik, guncel?.govde, onayOzetiDamgala(depo, yenidenKarariDamgala(depo, planYokDamgala(depo, gondermeIziniKoru(depo, gondermeUyarisiDamgala(depo, stokBaginiAt(depo, g.govde), guncel?.govde, gondermeAdlari(gonderme?.gec ?? []), Date.now(), kullanici.ad), guncel?.govde), guncel?.govde, Date.now()), guncel?.govde, Date.now(), yeniKarar ? await sorgular.paketIstekleri(db, kimlik) : [], yeniKarar ? await sorgular.parcaSaglami(db, kimlik, null) : 0), guncel?.govde, icerikOzeti), kullanici.ad));
   if (stok !== null) govde = { ...(govde as object), stokIstek: await stoktaIstekAc(db, kullanici, kimlik, stok.girdi) };
   if (depo === 'requests') govde = numuneTesliminiKoru(govde, guncel?.govde);
   if (depo === 'requests') {
@@ -988,7 +997,11 @@ export async function belgeYaz(
   await gunlugeYaz(db, kullanici, g.kaynak, gunlukSatirlari(depo, kimlik, guncel?.govde, govde, mevcut !== null, false));
   // 4248 G4c: yayın durumu değiştiyse Üretim akışının Gönderim satırı denetim ekindedir (yalnız yazılan belgede; çakışma ve ret ek bırakmaz).
   const yayin = depo === 'pkgs' ? paketYayinGecisi(kimlik, guncel?.govde, govde) : null;
-  if (yayin !== null) denetimEki?.([yayin]);
+  // 4471 (Risk U1): eksikle ya da uyarıyla giden yayın denetim kaydına da yazılır (geçmiş kırpılsa da kalıcı iz); maddeler kodla, gerekçe geçmişte.
+  const izler = gonderme === null ? [] : (['sor', 'gec'] as const).flatMap((kip) => (gonderme[kip].length === 0 ? [] : [{
+    olay: GONDERME_EKSIGI_OLAYI, paket: kimlik, surum: typeof alanOku(govde, 'version') === 'number' ? alanOku(govde, 'version') as number : null, kip, maddeler: gonderme[kip].join(','),
+  }]));
+  if (yayin !== null || izler.length > 0) denetimEki?.([...(yayin === null ? [] : [yayin]), ...izler]);
   return { sonuc: 'yazildi', surum };
 }
 
