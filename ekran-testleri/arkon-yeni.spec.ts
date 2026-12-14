@@ -83,14 +83,16 @@ test.describe('A2 Hazırlık', () => {
     await ac('/arkon/hazirlik');
     // Liste satırına basınca düzenleyici açılır (dar ekranda listenin yerine).
     await page.getByRole('table', { name: 'Hazırlık listesi' }).getByRole('button', { name: /^Op 10/ }).click();
-    // 1024 ve üstünde iş paketi modal çekmecedir (3820).
-    const duzen = page.getByRole((page.viewportSize()?.width ?? 0) >= 1024 ? 'dialog' : 'region', { name: 'İş paketi' });
+    // 4487 B: geniş ekranda paket tablonun yanındaki paneldedir, dar ekranda listenin yerinde.
+    const duzen = page.getByRole('region', { name: 'İş paketi' });
     await expect(duzen.getByRole('heading', { name: /IE-EKRAN-1/ })).toBeVisible();
     const adimlar = duzen.getByRole('list', { name: 'Hazırlık adımları' });
-    for (const sekme of ['Bilgiler', 'Dokümanlar', 'Kontrol planı', 'Numune', 'Adımlar', 'Kurallar', 'Terminale gönder']) {
-      await adimlar.getByRole('button', { name: sekme }).click();
-      await expect(adimlar.getByRole('button', { name: sekme })).toHaveAttribute('aria-current', 'step');
+    for (const sekme of ['Özet', 'Talimat ve adımlar', 'Çizim ve kontrol planı', 'Numune', 'Kurallar', 'Gönderim']) {
+      await adimlar.getByRole('button', { name: new RegExp(sekme) }).click();
+      await expect(adimlar.getByRole('button', { name: new RegExp(sekme) })).toHaveAttribute('aria-current', 'step');
       expect(await tasma(page), sekme).toBeLessThanOrEqual(0);
+      // 4487: sekme şeridindeki gizli etiket şeritten taşarsa sayfa kabuğu (main) yana kayar; belge genişliği bunu göstermez.
+      expect(await page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth), `${sekme} kabuk`).toBeLessThanOrEqual(0);
     }
     expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
     expect(ag.hatalar).toEqual([]);

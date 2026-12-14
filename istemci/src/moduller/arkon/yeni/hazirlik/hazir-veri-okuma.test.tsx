@@ -27,7 +27,7 @@ describe('Hazırlık: hazır çizim verisi listeden değil tek belgeden (4214)',
     const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
     const adresler = vi.mocked(fetch).mock.calls.map(([a]) => String(a));
     expect(adresler.some((a) => /\/arkon\/belgeler\/pkgs\?hazirsiz=1$/.test(a))).toBe(true);
-    fireEvent.click(within(d).getByRole('button', { name: /Kontrol planı/ }));
+    fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     await waitFor(() => { expect(model.isle).toHaveBeenCalled(); }, { timeout: 10000 });
     expect(istekler.some((i) => i.yontem === 'GET' && i.yol === `/arkon/belgeler/pkgs/${PAKET.id}`)).toBe(true);
     const secenek = (model.isle.mock.calls[0] as unknown[] | undefined)?.[4] as { derived?: unknown } | undefined;
