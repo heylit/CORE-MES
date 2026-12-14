@@ -544,6 +544,15 @@ describe('terminal: makine dolu ve katılım uyarısı', () => {
     expect(eski).toEqual([`İşlem reddedildi: ${DOLU.ileti}`]);
   });
 
+  it('4471 D3 (T39): Uyarır\'da bitiş uyarısı terminale uyarı olarak geçer; Durdurur\'da bitiş reddi ret bildirimidir', () => {
+    const uyari = 'Adım bitti; 3 parça Kalite Merkezi kararını bekliyor (OP 10).';
+    const gecti = { durum: 200, govde: { eklenen: 1, reddedilen: [], uyarilar: [{ cid: 'b1', ileti: uyari }] } };
+    expect([tmiUyarilari(gecti), tmiReddiBildirimleri(gecti)]).toEqual([[uyari], []]);
+    const ret = '3 parça ilk parça kararı bekliyor (OP 10). Kalite Merkezi kararı gelmeden iş bitirilemez.';
+    const durdu = { durum: 200, govde: { eklenen: 0, reddedilen: [{ cid: 'b2', ileti: ret }], uyarilar: [] } };
+    expect([tmiUyarilari(durdu), tmiReddiBildirimleri(durdu)]).toEqual([[], [`İşlem reddedildi: ${ret}`]]);
+  });
+
   it('ayıklayıcılar: ret, makine dolu ret ve uyarı ayrı listelenir; hata cevabında ve eksik alanda boş döner', () => {
     const cevap = { durum: 200, govde: kayitCevabi };
     expect(makineDoluRetleri(cevap)).toEqual([DOLU]);

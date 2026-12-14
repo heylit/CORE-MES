@@ -10,6 +10,7 @@ import { ALISMA_ON_AYARI, TERMINAL_ETKI_KURULUMU, TERMINAL_URETIM_SIRASINDA } fr
 import { AYAR_TANIMLARI } from '#paylasilan/ayarlar.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import { elleEngelleriyle } from './kural-gecisi.ts';
+import { smartesKaynagiyla } from './servis.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 
 // 4471 D3 (karar 14.12 "a Risk cizgisiyle"): "İlk parça kararı beklerken bitirme" Üretim sırasında satırı, Durdurur / Uyarır. Kurulum
@@ -131,7 +132,7 @@ describe('uretim-emirleri ilk parça kararı beklerken bitirme (gerçek PostgreS
     try {
       const onay = await kur();
       const r = await tx((db) => emirBitir(db, operator, onay.id, undefined, undefined, onay.ie1));
-      assert.match(r.uyari ?? '', /^7 parça ilk parça kararı bekliyor \(OP 10\)\. Adım bitti; karar Kalite Merkezi'nde bekliyor\./);
+      assert.match(r.uyari ?? '', /^Adım bitti; 7 parça Kalite Merkezi kararını bekliyor \(OP 10\)\.$/);
       assert.equal(await adimDurumu(onay.ie1), 'tamam');
       assert.deepEqual((await izler(onay.id)).map((x) => [x.kural, x.kip, x.eylem, x.kisi, x.isEmri, x.gerekce]),
         [['ilk-parca-bitirme', 'gec', 'bitir', operator.id, onay.ie1, null]]);
@@ -160,6 +161,16 @@ describe('uretim-emirleri ilk parça kararı beklerken bitirme (gerçek PostgreS
       assert.deepEqual(engeller.map((e) => e.kod), ['ilk-parca']);
       assert.deepEqual((await izler(b.id)).filter((x) => x.kural === 'ilk-parca-bitirme'), [], 'terminal izi yazılmaz');
     } finally { await ayar(AYAR, null); await ayar(ELLE, null); }
+  });
+
+  test('T39b SmartES kaynaklı bitir Uyarır iken de reddedilir (çift sayım); iz yok, adım çalışıyor', async () => {
+    await ayar(AYAR, 'gec');
+    try {
+      const { id, ie1 } = await kur();
+      await assert.rejects(tx((db) => smartesKaynagiyla(db, 1, () => emirBitir(db, operator, id, undefined, undefined, ie1))), ret);
+      assert.equal(await adimDurumu(ie1), 'calisiyor');
+      assert.deepEqual(await izler(id), []);
+    } finally { await ayar(AYAR, null); }
   });
 
   test('T35 karar bekleyen yoksa iki etkide de denetim ve iz yok', async () => {
