@@ -28,3 +28,5 @@ export { projeDegisti as logoProjesiDegisti } from './proje.ts';
 // 4217 D2b (Risk 7): satın alma sipariş grubu kurulurken sipariş için Logo giden izi (niyet, deneme ya da kayıt) var mı; varsa gönderim
 // başlamıştır, sipariş gruplanmaz. Bağı kablolama kurar (satın alma logo'yu ithal etmez).
 export { logoGidenIzleri } from './servis.ts';
+// 4463: malzeme seçicilerinin Logo araması (önbellek, kuyruk ve kişi sınırıyla); malzemeler kablolamayla çağırır, CORE durumunu kendisi kurar.
+export { logodaMalzemeAra } from './isler.ts';

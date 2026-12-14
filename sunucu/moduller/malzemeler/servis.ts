@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
+import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { bagimliKayit, bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
@@ -1169,6 +1170,34 @@ async function logoGelenTmiKartlari(db: Db, kartlar: readonly LogoAynaKarti[]) {
     esleme,
     refle: new Map(tmi.filter((k) => k.logoKayitNo !== null).map((k) => [k.logoKayitNo!, k])),
     kodla: new Map(tmi.map((k) => [k.stokKodu, k])),
+  };
+}
+
+// 4463: seçicideki Logo araması logo modülünden gelir (kablolama); dönen kartın CORE durumu burada, her istekte okunur.
+export interface LogoCanliKart { logoKayitNo: number; kod: string; ad: string | null; aciklama2: string | null; aciklama3: string | null; kartTuru: number | null; birimSeti: string | null; aktif: boolean }
+export type LogoCanliAramaSonucu = { tur: 'tamam'; veri: LogoCanliKart[] } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata' | 'mesgul'; ileti: string };
+export type LogoCanliAramaCozucusu = (vt: { tx: <T>(f: (db: Db) => Promise<T>) => Promise<T> }, kisiId: number, metin: string) => Promise<LogoCanliAramaSonucu>;
+let logoCanliArama: LogoCanliAramaCozucusu | null = null;
+export function logoCanliAramaKaydet(c: LogoCanliAramaCozucusu): void { logoCanliArama = c; }
+
+export async function logoSeciciAramasi(db: Db, kisiId: number, q: string): Promise<LogoSeciciAramaCevabi> {
+  if (!logoCanliArama) return { durum: 'kapali', ileti: LOGO_BAGI_YOK, kartlar: [] };
+  const r = await logoCanliArama({ tx: (f) => f(db) }, kisiId, q);
+  if (r.tur !== 'tamam') return { durum: r.tur, ileti: r.ileti, kartlar: [] };
+  const ayna = r.veri.map((k) => ({ ...k, sonOkuma: '' }));
+  const { esleme, refle, kodla } = await logoGelenTmiKartlari(db, ayna);
+  const firma = katalogFirmaKodu(await firmaliGenel(db));
+  return {
+    durum: 'tamam',
+    ileti: r.veri.length === 0 ? 'Logo\'da bu metinle kullanımda kart yok.' : null,
+    kartlar: ayna.map((k) => {
+      const { durum, tmi } = logoGelenDurumu(k, refle, kodla, esleme);
+      return {
+        logoKayitNo: k.logoKayitNo, kod: k.kod, ad: k.ad, birimSeti: k.birimSeti, kartTuru: k.kartTuru === null ? null : String(k.kartTuru),
+        aktif: k.aktif, durum, koduUyar: logoKodBicimi(k.kod, firma) !== null,
+        tmi: tmi && { kimlik: tmi.kimlik, stokKodu: tmi.stokKodu, onayDurumu: tmi.onayDurumu, surum: tmi.surum },
+      };
+    }),
   };
 }
 
