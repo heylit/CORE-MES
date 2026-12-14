@@ -205,6 +205,14 @@ function IstenenFazlaNotu({ istenen, girilen }: { istenen: string; girilen: stri
 }
 
 // İstasyonsuz istek kişiye verilir: malzeme kişinin bulunduğu istasyona taşınır ve istek kapanır.
+// İsteğin teslimi (İstekler listesi ve İşler satırı aynı pencereyi açar). 3187 a: istasyona giden istek teslim penceresinde (öneri,
+// okutma, çok lot); statülü parça ve elle konum için bugünkü pencere kalır. Kişiye istek kişiye teslim penceresindedir.
+export function IstekTeslimi({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => void }) {
+  const [elle, setElle] = useState(false);
+  if (istek.istasyonId === null) return <KisiyeTeslim istek={istek} kapat={kapat} />;
+  return elle ? <IstasyonaTeslim istek={istek} istasyonId={istek.istasyonId} kapat={kapat} /> : <TeslimPenceresi istek={istek} kapat={kapat} elle={() => setElle(true)} />;
+}
+
 function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => void }) {
   const [konum, setKonum] = useState<KonumSecimi | null>(null);
   const [satir, setSatir] = useState('');
@@ -291,8 +299,6 @@ function Istekler() {
   const [secim, setSecim] = useState<Record<number, MalzemeIstegi>>({});
   const [liste, setListe] = useState(false);
   const [teslim, setTeslim] = useState<MalzemeIstegi | null>(null);
-  // 3187 a: istasyona giden istek teslim penceresinde (öneri, okutma, çok lot); statülü parça ve elle konum için bugünkü pencere kalır.
-  const [elleTeslim, setElleTeslim] = useState(false);
   const sorgu = new URLSearchParams({ sayfa: String(sayfa), ...(durum === '' ? {} : { durum }) });
   const l = useQuery({ queryKey: anahtarlar.liste('malzeme-istekleri', { durum, sayfa }), queryFn: () => api.get<MalzemeIstekleriCevabi>(`/stok/malzeme-istekleri?${sorgu}`) });
   const sayilar = useBekleyenSayilari();
@@ -355,10 +361,7 @@ function Istekler() {
             {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: setSayfa } } : {})} />}
       </div>
       {liste && <ListeAcPenceresi istekler={secililer} kapat={() => { setListe(false); setSecim({}); }} />}
-      {teslim && (teslim.istasyonId === null
-        ? <KisiyeTeslim istek={teslim} kapat={() => setTeslim(null)} />
-        : elleTeslim ? <IstasyonaTeslim istek={teslim} istasyonId={teslim.istasyonId} kapat={() => { setTeslim(null); setElleTeslim(false); }} />
-        : <TeslimPenceresi istek={teslim} kapat={() => setTeslim(null)} elle={() => setElleTeslim(true)} />)}
+      {teslim && <IstekTeslimi istek={teslim} kapat={() => setTeslim(null)} />}
       {iptal.onayPenceresi}
       <OnayPenceresi acik={iptalEdilecek !== null} tehlikeli baslik={`${iptalEdilecek?.no ?? ''} iptal edilsin mi?`} onayMetni="İsteği iptal et" yukleniyor={iptal.komut.isPending}
         onayla={() => { if (iptalEdilecek) iptal.komut.mutate({ id: iptalEdilecek.id, surum: iptalEdilecek.surum }); }} vazgec={() => setIptalEdilecek(null)}>
