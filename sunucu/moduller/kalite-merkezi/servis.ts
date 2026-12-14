@@ -689,7 +689,7 @@ export async function girisKarari(db: Db, kullanici: Kullanici, id: number, g: K
   if (g.karar === 'sartli_kabul' && g.not === null) throw dogrulama('Şartlı kabulde şart yazılır.', 'not');
   const k = await girisKaydi(db, id);
   const ncr = girisNcrGovdesi(
-    { malKabulNo: k.malKabulNo, malzemeKod: k.malzemeKod, malzemeAd: k.malzemeAd, partiEtiketi: k.partiEtiketi, tedarikciAdi: k.tedarikciAdi, hataliMiktar: gkk.hataliMiktar, gkkNot: gkk.aciklama },
+    { malKabulNo: k.malKabulNo, malzemeKod: k.malzemeKod, malzemeAd: k.malzemeAd, partiEtiketi: k.partiEtiketi, tedarikciAdi: k.tedarikciAdi, siparisNo: k.siparisNo, hataliMiktar: gkk.hataliMiktar, gkkNot: gkk.aciklama },
     { karar: g.karar, ncrNo: g.ncrNo, ciddiyet: g.ciddiyet, not: g.not }, kullanici.ad, tesisGunu(Date.now()),
   );
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], null);

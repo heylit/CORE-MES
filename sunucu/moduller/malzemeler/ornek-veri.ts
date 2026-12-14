@@ -15,6 +15,8 @@ interface OrnekKart {
   birim: string;
   durum?: 'taslak' | 'onayda' | 'aktif';
   ek?: Record<string, unknown>;
+  // 4477: stok örneği siparişsiz "diğer" girişle serbest stok açar; GKK kartı karantinaya düşeceği için bu kartlarda GKK kapalıdır.
+  gkk?: boolean;
 }
 
 const hikaye = (anahtar: OrnekMalzemeAnahtari, k: Omit<OrnekKart, 'kimlik'>): OrnekKart => ({ kimlik: ornekKartKimligi(anahtar), ...k });
@@ -61,8 +63,8 @@ const KARTLAR: readonly OrnekKart[] = [
   hikaye('mil', { tur: 'mamul', onek: 'MM-ORN-', ad: 'ORNEK Mil', birim: 'adet', ek: { g: { ad: 'ORNEK Mil' } } }),
   hikaye('flans', { tur: 'mamul', onek: 'MM-ORN-', ad: 'ORNEK Flanş', birim: 'adet', ek: { g: { ad: 'ORNEK Flanş' } } }),
   hikaye('burc', { tur: 'mamul', onek: 'MM-ORN-', ad: 'ORNEK Burç', birim: 'adet', ek: { g: { ad: 'ORNEK Burç' } } }),
-  hikaye('cubuk', { tur: 'hammadde', onek: 'HM-ORN-', ad: 'ORNEK Yuvarlak çubuk Ø50', birim: 'kg', ek: { fam: 'metal', grade: 'C45', form: 'cubuk', dims: { d: 50, l: 3000 } } }),
-  hikaye('levha', { tur: 'hammadde', onek: 'HM-ORN-', ad: 'ORNEK Sac levha 10 mm', birim: 'kg', ek: { fam: 'metal', grade: 'S235', form: 'levha', dims: { t: 10, w: 1500, l: 3000 } } }),
+  hikaye('cubuk', { tur: 'hammadde', onek: 'HM-ORN-', ad: 'ORNEK Yuvarlak çubuk Ø50', birim: 'kg', gkk: false, ek: { fam: 'metal', grade: 'C45', form: 'cubuk', dims: { d: 50, l: 3000 } } }),
+  hikaye('levha', { tur: 'hammadde', onek: 'HM-ORN-', ad: 'ORNEK Sac levha 10 mm', birim: 'kg', gkk: false, ek: { fam: 'metal', grade: 'S235', form: 'levha', dims: { t: 10, w: 1500, l: 3000 } } }),
   hikaye('kesme-yagi', { tur: 'sarf', onek: 'SF-ORN-', ad: 'ORNEK Kesme yağı', birim: 'L', ek: { g: { kat: 'kimyasal', tur: 'Kesme yağı / bor yağı' } } }),
   hikaye('isil-islem', { tur: 'hizmet', onek: 'HZ-ORN-', ad: 'ORNEK Isıl işlem (fason)', birim: 'kg', ek: { g: hizmetG('isil', 'Alınan') } }),
   ...Array.from({ length: DOLGU_KART_SAYISI }, (_, i) => dolguKarti(i)),
@@ -83,7 +85,10 @@ const govde = (k: OrnekKart, durum: 'taslak' | 'onayda' | 'aktif', surum: number
   const { kimlik } = k;
   return {
     kayit: { id: kimlik, tur: k.tur, com: { kod: `${k.onek}00000`, ad: k.ad, birim: k.birim }, onay: { durum }, ...k.ek },
-    ozet: { benzersiz_anahtar: k.tur === 'hammadde' || k.tur === 'sarf' ? `${k.tur}|ornek|${kimlik}` : null, mukerrer_gerekcesi: null },
+    ozet: {
+      benzersiz_anahtar: k.tur === 'hammadde' || k.tur === 'sarf' ? `${k.tur}|ornek|${kimlik}` : null, mukerrer_gerekcesi: null,
+      ...(k.gkk === undefined ? {} : { gkk_gerekli: k.gkk }),
+    },
     surum,
   };
 };

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AsamaSeridi, AyrintiliRozet, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
-import { durumEtiketi, siparisListesi, type SiparisSatiri } from '../merkez/calc.ts';
+import { durumEtiketi, siparisListesi, type OrderInfo, type SiparisSatiri } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
 import { S, V, backend } from '../merkez/store.ts';
 import { ayirmaNedeni } from '../merkez/birlestirme.ts';
@@ -10,10 +10,11 @@ import { AYRINTI, eylemCalistir, go, toast } from '../merkez/ui.ts';
 import { dayDiff, fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
 import {
-  TUTAR_ETIKETI, basliktakiTutar, gecikmisMi, logoDurumu, nextStep, render, siparisSayfasiVerisi, talepBolumu, talepIslemleri, tekBolumAcik, tekBolumu,
+  TUTAR_ETIKETI, basliktakiTutar, bekletmePenceresiSiparisleri, gecikmisMi, logoBekletilebilir, logoDurumu, nextStep, render, siparisSayfasiVerisi, talepBolumu, talepIslemleri, tekBolumAcik, tekBolumu,
   type LogoDurumu, type NextBtn,
 } from '../merkez/views.ts';
 import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
+import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { gelisGunu } from '../merkez/kimlik.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -160,6 +161,20 @@ export function TalepAyrinti() {
 const SIPARIS_ASAMALARI = ['Sipariş', 'Teslim', 'Kalite', 'Fatura'] as const;
 const SEKME_SIMGESI: Record<SiparisSekmesi, SimgeAdi> = { kalemler: 'list', malkabul: 'box', kalite: 'clipboard-check', fatura: 'lira', hareketler: 'clock' };
 const LOGO_TONU: Record<LogoDurumu['ton'], RozetTonu> = { good: 'tamam', info: 'bilgi', warn: 'uyari', bad: 'hata', mute: 'pasif' };
+function siparisIslemleri(r: PurchaseRequest, o: OrderInfo): MenuOgesi[] {
+  const calistir = (act: string) => () => { eylemCalistir(act); };
+  const serbest = bekletmePenceresiSiparisleri([o], 'serbest').length > 0;
+  return [
+    ...(r.award?.logo?.logodanAlindi ? [] : [
+      { anahtar: 'kapat', baslik: 'Kalanı kapat', simge: 'x' as const, sec: calistir('order-close') },
+      ...(logoBekletilebilir(o.logo) && !serbest ? [{ anahtar: 'beklet', baslik: "Logo'da beklet", simge: 'pause' as const, sec: calistir('order-logo-hold') }] : []),
+      ...(serbest ? [{ anahtar: 'serbest', baslik: "Logo'da serbest bırak", simge: 'play' as const, sec: calistir('order-logo-release') }] : []),
+    ]),
+    { anahtar: 'faturalar', baslik: 'Faturalar', simge: 'file', sec: calistir('order-invoices') },
+    { anahtar: 'sertifikalar', baslik: 'Sertifikalar', simge: 'check', sec: calistir('order-certs') },
+  ];
+}
+
 function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: PurchaseRequest; s: SiparisSatiri; donus: string; cizimAcik: boolean; cizimYaz: (v: boolean) => void; yazar: boolean }) {
   const qid = s.anahtar.slice(r.id.length + 1);
   const d = siparisSayfasiVerisi(r, qid);
@@ -168,15 +183,16 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
   const fiyatGorur = !fiyatKilitli();
   const belge = fiyatGorur && Number(s.supplierId) > 0;
   const eylemler: MenuOgesi[] = [
-    ...(belge && belgePenceresiVar() ? [{ anahtar: 'pdf', baslik: 'Sipariş emri (PDF)', simge: 'file' as const, sec: () => { eylemCalistir('si-belge', { anahtar: s.anahtar }); } }] : []),
-    ...(belge && belgeEpostasiVar() ? [{ anahtar: 'eposta', baslik: 'E-posta ile gönder', simge: 'mail' as const, sec: () => { eylemCalistir('si-eposta', { anahtar: s.anahtar }); } }] : []),
     { anahtar: 'talep', baslik: `Talebi aç (${r.no})`, simge: 'list', sec: () => { go('request', r.id, 'order'); } },
     { anahtar: 'cizim', baslik: 'Çizimler', simge: 'file', sec: () => { cizimYaz(true); } },
+    // 4467: düzenleme paneli kalktı; paneldeki öteki sipariş işlemleri (4435 sırası) bu menüde. Siparişi değiştir düzenle penceresine katıldı.
+    ...(d && yazar ? siparisIslemleri(r, d.o) : []),
   ];
   const sekme = siparisSekmesi(V.siparisSekme);
   const sekmeler: Sekme<SiparisSekmesi>[] = (d?.bolumler ?? []).map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: SEKME_SIMGESI[b.anahtar], ...(b.sayi ? { sayi: b.sayi } : {}) }));
   // Okuyucuda (satin-alma.yaz yok) düzenleme düğmesi çizilmez; sunucu da yazmayı reddeder.
-  const duzenle = d && yazar && !V.siparisDuzenle ? { etiket: 'Siparişi düzenle', simge: 'edit' as const, yap: () => { V.siparisDuzenle = true; render(); } } : null;
+  // 4467: düzenleme sayfanın altında panel değil, sipariş formu düzeninde üstte penceredir.
+  const duzenle = d && yazar ? { etiket: 'Siparişi düzenle', simge: 'edit' as const, yap: () => { siparisDuzenleAc(r.id, qid); } } : null;
   return (
     <div className="sa-ekran sa-ekran-ayrinti sa-ekran-talep-ayrinti sa-ekran-siparis">
       <SayfaBasligi
@@ -184,6 +200,13 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
         alt={<span className="sa-tek-bilgi">{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}</span>}
         eylemler={eylemler}
+        ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
+          // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.
+          <span className="sa-sp-belge-dugmeleri">
+            {belgePenceresiVar() && <Dugme simge="file" onClick={() => { eylemCalistir('si-belge', { anahtar: s.anahtar }); }}>Sipariş emri formu</Dugme>}
+            {belgeEpostasiVar() && <Dugme simge="mail" onClick={() => { eylemCalistir('si-eposta', { anahtar: s.anahtar }); }}>Sipariş onay maili</Dugme>}
+          </span>
+        ) : null}
         {...(duzenle ? { birincil: duzenle } : {})}
       />
       <div className="sa-ts-bilgi">

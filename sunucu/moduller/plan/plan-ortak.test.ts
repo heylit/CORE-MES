@@ -120,7 +120,7 @@ export function planTestOrtami() {
     const kod = `${tur === 'hammadde' ? 'HM' : tur === 'mamul' ? 'MM' : 'YM'}-RTA-00001`;
     const govde = (d: string, surum: number | null) => ({
       kayit: { id: kimlik, tur, fam: 'metal', com: { kod, ad: `Deneme ${tur} ${sayac}`, birim: 'adet' }, onay: { durum: d }, ...zorunlu },
-      ozet: { stok_kodu: kod, tur, onay_durumu: d, benzersiz_anahtar: `${tur}|${kimlik}`, mukerrer_gerekcesi: null },
+      ozet: { stok_kodu: kod, tur, onay_durumu: d, benzersiz_anahtar: `${tur}|${kimlik}`, mukerrer_gerekcesi: null, ...(tur === 'mamul' ? {} : { gkk_gerekli: false }) },
       surum,
     });
     const r = await tamam<{ surum: number }>(c.yonetici, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde('taslak', null));
@@ -180,6 +180,8 @@ export function planTestOrtami() {
 
   before(async () => {
     ortam = await testVeritabaniKur('plan');
+    // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4213-2: B3/B4/B5 varsayılanı Direkt geç; plan testleri terminalin Durdur davranışına dayanır.

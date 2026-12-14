@@ -5,6 +5,7 @@ import type { PurchaseRequest, Quote, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, bump } from './store.ts';
+import { SIPARIS_PENCERESI, siparisVerKapat } from './siparis-penceresi.ts';
 import { siparisListesi } from './calc.ts';
 import { render } from './views.ts';
 import { setRole } from './roles.ts';
@@ -139,7 +140,9 @@ describe('Siparişler (2430)', () => {
     k = ekranCiz();
     fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
     talepSatiri(k, 't5:q5')!.click();
-    expect([V.page, V.id, V.tab, V.siparis]).toEqual(['request', 't5', 'order', null]);
+    // 4467: onaylı, verilmemiş satır sayfadan çıkmadan sipariş formunu pencerede açar.
+    expect([V.page, SIPARIS_PENCERESI.talepId]).toEqual(['orders', 't5']);
+    siparisVerKapat();
   });
 
   it("3384 a: Logo irsaliyelerini görene rozet altında irsaliye ve fatura özeti, Logo'da fark sayısı ve sekmesi; görmeyene hiçbiri", async () => {
@@ -330,7 +333,8 @@ describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
     const ver = within(talepSatiri(k, 't5:q5')!).getByRole('button', { name: /Siparişi ver/ });
     const kayit = S.requests['t5'];
     fireEvent.click(ver);
-    expect([V.page, V.id, V.tab]).toEqual(['request', 't5', 'order']);
+    expect([V.page, SIPARIS_PENCERESI.talepId]).toEqual(['orders', 't5']);
+    siparisVerKapat();
     // Düğme kaydı değiştirmez: sipariş verme bugünkü place-order işlemidir (dört göz ve onay kuralı orada).
     expect(S.requests['t5']).toBe(kayit);
     ekranKaldir();
@@ -378,13 +382,14 @@ describe('4418 D8: Yeni sipariş penceresi', () => {
     expect([...karar.options].map((o) => o.value)).toEqual(['', 't5:q5']);
     expect(karar.options[1]!.text).toContain('Deneme f2');
     // Seçmeden gönderilmez; alan hatası çıkar, sayfa değişmez.
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Sipariş adımına geç' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sipariş formunu aç' }));
     await vi.waitFor(() => { expect(within(pencere).getByText('Onaylanmış kararı seçin.')).toBeTruthy(); });
     expect(V.page).toBe('orders');
     const kayit = S.requests['t5'];
     fireEvent.change(karar, { target: { value: 't5:q5' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Sipariş adımına geç' }));
-    await vi.waitFor(() => { expect([V.page, V.id, V.tab]).toEqual(['request', 't5', 'order']); });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sipariş formunu aç' }));
+    await vi.waitFor(() => { expect([V.page, SIPARIS_PENCERESI.talepId]).toEqual(['orders', 't5']); });
+    siparisVerKapat();
     expect(S.requests['t5']).toBe(kayit);
     ekranKaldir();
     V.page = 'orders'; V.id = null;

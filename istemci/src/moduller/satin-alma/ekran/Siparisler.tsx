@@ -8,7 +8,7 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { LogoSenkronDugmesi } from '../../logo/disari.ts';
 import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
-import { go, siparisAc, toast } from '../merkez/ui.ts';
+import { siparisAc, toast } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
 import { siparisKalemBilgileri, type KalemBilgisi } from './SatirAyrintisi.tsx';
 import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
@@ -22,6 +22,7 @@ import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi 
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { bosBantAyarlari, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
+import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import './siparis-grubu.css';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
@@ -213,7 +214,7 @@ export function Siparisler() {
       // 4419: Logo'dan alınan siparişin kaynağı numaranın altında kalır (Logo sütunu dar ekranda dışarıda kalır); rozet değil yazı,
       // yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css).
       hucre: (s) => (s.onaylandi
-        ? (yazar ? <Dugme simge="cart" onClick={(e) => { e.stopPropagation(); go('request', s.talepId, 'order'); }}>Siparişi ver</Dugme> : '–')
+        ? (yazar ? <Dugme simge="cart" onClick={(e) => { e.stopPropagation(); siparisVerAc(s.talepId); }}>Siparişi ver</Dugme> : '–')
         : s.logo?.logodanAlindi ? <span className="sa-ekran-govde"><span>{s.orderNo || '–'}</span><small className="sa-sp-kaynak">Logo'dan alındı</small></span>
           : (s.orderNo || '–')),
     },
@@ -326,7 +327,7 @@ export function Siparisler() {
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
         izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
-        satirSec={(s) => { if (s.onaylandi) go('request', s.talepId, 'order'); else siparisAc(s.talepId, s.anahtar.slice(s.talepId.length + 1)); }}
+        satirSec={(s) => { if (s.onaylandi) siparisVerAc(s.talepId); else siparisAc(s.talepId, s.anahtar.slice(s.talepId.length + 1)); }}
         altSatirlar={kalemSatirlari}
         {...(hepsi.some((s) => s.grup) ? { ayrinti: (s: ListeSatiri) => (s.grup && !s.kalemi ? <SiparisGrubuKarti grupId={s.grup.id} yazar={yazar} /> : null) } : {})}
         siralama={siralama} siralamaDegistir={siralamaYaz}

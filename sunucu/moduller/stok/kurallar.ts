@@ -441,6 +441,10 @@ export function duzeltmeEngeli(b: { duzeltildi: boolean }): string | null {
   return b.duzeltildi ? 'Bu belge zaten düzeltildi; son düzeltme belgesini düzeltin.' : null;
 }
 
+// 4477 (kullanıcı 14.12 a): kartın GKK ayarı satın almada ve siparişsiz "diğer" girişte geçerlidir; iade, açılış ve fason dönüşü kendi yolundadır.
+export const GKK_ISTEYEN_GIRIS_TURLERI: readonly string[] = ['satin_alma', 'diger'];
+export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_TURLERI.includes(tur);
+
 // Sipariş bağı (SH1 a): yalnız satın alma kabulünün satırı siparişe bağlanır; teslim bilgisini satın alma bu bağla tutar.
 // Kalanı aşan miktar reddedilmez: depo saydığını yazar, fazlası siparişte "fazla teslim" görünür (kullanıcı kararı).
 // Soru 104 a: satın alma kabulü her satırda sipariş satırıyla yazılır, yoksa mal stoğa girer ama siparişte teslim görünmez.
@@ -1023,6 +1027,29 @@ export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyon
   const sonraki = sirali.slice(eslesen + 1).find((a) => a.istasyonId !== buradakiIstasyonId);
   if (sonraki === undefined) return { yok: 'son-adim' };
   return sonraki.istasyonId === null ? { yok: 'fason' } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
+// 4481 D2: partisinin emri olmayan statülü stok (satın alma partisi aynı partide statü değiştirerek ilerler) emre yalnız rezervle bağlıdır.
+// Rezerv konumsuzdur (malzeme, statü, emir): her emrin kalan rezervi malzeme ve statünün emirsiz satırlarına bütün konumlarda bir kez dağıtılır
+// (satırlar verilen sırayla, en eski giriş önce; emirler küçük kimlikten). Bir satıra düşen paylar satırın miktarını, bir emrin payları
+// rezervini aşmaz; aynı rezerv iki konumda iki kez görünmez (Risk U1). Döner: satır kimliği -> emir payları (binde).
+export function emirsizStatuPaylari(
+  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly { uretimEmriId: number; miktar: bigint }[],
+): Map<number, { uretimEmriId: number; miktar: bigint }[]> {
+  const sonuc = new Map<number, { uretimEmriId: number; miktar: bigint }[]>();
+  const kalan = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
+  for (const r of [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
+    let pay = r.miktar;
+    for (const [i, x] of satirlar.entries()) {
+      if (pay <= 0n) break;
+      const al = kalan[i]! < pay ? kalan[i]! : pay;
+      if (al <= 0n) continue;
+      kalan[i] = kalan[i]! - al;
+      pay -= al;
+      sonuc.set(x.id, [...(sonuc.get(x.id) ?? []), { uretimEmriId: r.uretimEmriId, miktar: al }]);
+    }
+  }
+  return sonuc;
 }
 
 // ---- Terminal üretim girişi: adımın girdisi ve çıktısı ------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 import { AYARLAR, TALEPLER, TEDARIKCILER } from './satin-alma-siparisler-4418.veri.ts';
 
 // 4435: Siparişler tek liste (Termin takibi ve Teslim performansı sekmeleri yok), her bilgi kendi sütununda; sipariş içinde tek ana düğme,
-// öteki işlemler "Diğer işlemler" altında. Açılış cevabı sentetiktir (ORN-) ve sözleşmeye karşı doğrulanır; yazma uçları çağrılmaz.
+// öteki işlemler başlığın menüsünde (4467). Açılış cevabı sentetiktir (ORN-) ve sözleşmeye karşı doğrulanır; yazma uçları çağrılmaz.
 test.use({ hesap: 'ornek.satinalma' });
 const acilis = () => acilisCevabi.parse({
   kullanici: { id: 2, ad: 'Örnek Kullanıcı' }, talepler: TALEPLER, tedarikciler: TEDARIKCILER, firmaKartlari: [], katalog: [], ayarlar: AYARLAR,
@@ -30,29 +30,33 @@ test.describe('4435 Siparişler tek liste', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 
-  test('sipariş sayfası: başlıkta tek ana düğme; düzenle panelinde Diğer işlemler açılınca beş işlem görünür; taşma yok', async ({ page, ac }) => {
+  test('sipariş sayfası: başlıkta tek ana düğme ve iki belge düğmesi; düzenleme üstte pencere; öteki işlemler başlık menüsünde; taşma yok', async ({ page, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
     await page.route('**/api/satin-alma-talepleri/*/siparis-takibi', (r) => r.fulfill({ json: { siparisler: [] } }));
     await ac('/satin-alma/siparisler');
     await page.locator('tbody tr', { hasText: 'SP-ORN-0105' }).first().click();
-    // 4453: satır siparişin kendi sayfasını açar; tek ana düğme başlıkta "Siparişi düzenle", alanlar ve öteki işlemler onun panelinde.
+    // 4453: satır siparişin kendi sayfasını açar. 4467: "Siparişi düzenle" sipariş formu düzeninde üstte pencere açar (sayfa altında panel yok);
+    // panelin öteki işlemleri başlığın menüsünde, belge düğmeleri başlıkta görünür.
     await expect(page.locator('[data-sp-sayfa]')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('tab')).toHaveText([/^Kalemler/, /^Mal kabul ve irsaliye/, /^Kalite/, /^Fatura ve ödeme/, /^Hareketler ve geçmiş/]);
+    await expect(page.getByRole('button', { name: 'Sipariş emri formu' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sipariş onay maili' })).toBeVisible();
     await page.getByRole('button', { name: 'Siparişi düzenle' }).click();
-    const eylem = page.locator('[data-sp-duzenle] .sa-sp-eylem');
-    await expect(eylem).toBeVisible();
-    await expect(eylem.locator('.primary:visible')).toHaveText(['Kaydet']);
-    const liste = page.getByRole('group', { name: 'Diğer sipariş işlemleri' });
-    await expect(liste).toBeHidden();
-    await page.getByText('Diğer işlemler', { exact: true }).click();
-    await expect(liste.getByRole('button')).toHaveText(['Siparişi değiştir', 'Kalanı kapat', "Logo'da beklet", 'Faturalar', 'Sertifikalar']);
-    // Dar ekranda liste düğmenin altında akışa girer: her düğme kaydırılınca tam görünür.
-    // scrollIntoViewIfNeeded yarım pikseli kesik düğmeyi görünür sayıp kaydırmıyor (768'de 0,44 px); düğme ortaya kaydırılır.
-    for (const d of await liste.getByRole('button').all()) { await d.evaluate((e) => { e.scrollIntoView({ block: 'center' }); }); await expect(d).toBeInViewport({ ratio: 1 }); }
+    const pencere = page.getByRole('dialog', { name: /Siparişi düzenle/ });
+    await expect(pencere).toBeVisible();
+    await expect(page.locator('[data-sp-duzenle]')).toHaveCount(0);
+    await expect(pencere.getByRole('button', { name: 'Kaydet' })).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(pencere).toBeHidden();
+    await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+    const ogeler = page.getByRole('menuitem');
+    await expect(ogeler).toHaveText([/^Talebi aç/, 'Çizimler', 'Kalanı kapat', "Logo'da beklet", 'Faturalar', 'Sertifikalar']);
+    for (const d of await ogeler.all()) { await d.evaluate((e) => { e.scrollIntoView({ block: 'center' }); }); await expect(d).toBeInViewport({ ratio: 1 }); }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 
-  test("Logo'dan alınan sipariş: Diğer işlemler listesi ekrandan taşmaz, Kalanı kapat ve Logo'da beklet yok", async ({ page, ac }) => {
+  test("Logo'dan alınan sipariş: başlık menüsü ekrandan taşmaz, Kalanı kapat ve Logo'da beklet yok", async ({ page, ac }) => {
     // 4419: Logo'dan alınan siparişte kapatma ve bekletme Logo'dadır; neden metni uzun olduğu için liste dar ekranda satır kırar.
     const talepler = structuredClone(TALEPLER) as { karar: { siparisler: { no: string; logo: Record<string, unknown> }[] } }[];
     for (const t of talepler) for (const o of t.karar.siparisler) if (o.no === 'SP-ORN-0106') o.logo['logodanAlindi'] = true;
@@ -61,11 +65,9 @@ test.describe('4435 Siparişler tek liste', () => {
     await ac('/satin-alma/siparisler');
     await expect(page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first()).toContainText("Logo'dan alındı", { timeout: 15_000 });
     await page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first().click();
-    await page.getByRole('button', { name: 'Siparişi düzenle' }).click();
-    await page.getByText('Diğer işlemler', { exact: true }).click();
-    const liste = page.getByRole('group', { name: 'Diğer sipariş işlemleri' });
-    await expect(liste.getByRole('button')).toHaveText(['Siparişi değiştir', 'Faturalar', 'Sertifikalar']);
-    await liste.scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+    const liste = page.getByRole('menu');
+    await expect(liste.getByRole('menuitem')).toHaveText([/^Talebi aç/, 'Çizimler', 'Faturalar', 'Sertifikalar']);
     const k = (await liste.boundingBox())!;
     expect(k.x).toBeGreaterThanOrEqual(0);
     expect(k.x + k.width).toBeLessThanOrEqual(page.viewportSize()!.width);

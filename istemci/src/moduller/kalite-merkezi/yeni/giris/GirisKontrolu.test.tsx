@@ -28,7 +28,7 @@ interface Secenek { cakisma?: boolean; ayrinti?: KmGirisAyrintisi; tek?: Kayit }
 function ac(k: TestKullanicisi, gorunum: string, kayitlar: Kayit[], ek: TestKayitlari = {}, secenek: Secenek = {}) {
   const s = kmAc(gorunum, k, ek);
   const asil = s.fetch.getMockImplementation();
-  const tek = new Map<number, Kayit>([secenek.tek ?? GKK, KARAR, KAPALI].map((x) => [x.malKabulSatirId, x]));
+  const tek = new Map<number, Kayit>([GKK, KARAR, KAPALI, ...(secenek.tek ? [secenek.tek] : [])].map((x) => [x.malKabulSatirId, x]));
   const ayrinti = secenek.ayrinti ?? AYRINTI;
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
@@ -49,7 +49,7 @@ function ac(k: TestKullanicisi, gorunum: string, kayitlar: Kayit[], ek: TestKayi
     }
     if (yol === '/kalite-merkezi/giris/12/karar') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
-      const yeni: Kayit = { ...KARAR, durum: 'kapandi', karar: 'red', ncrNo: 'NCR-X' };
+      const yeni: Kayit = { ...tek.get(12)!, durum: 'kapandi', karar: 'red', ncrNo: 'NCR-X' };
       tek.set(12, yeni);
       return json(200, { kayit: yeni, ayrinti });
     }
@@ -293,6 +293,36 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/giris/12/karar')?.govde)
       .toMatchObject({ karar: 'red', ciddiyet: 'Majör', not: 'Ölçü dışı', ncrNo: `NCR-${String(new Date().getFullYear())}-0005` });
     expect(await screen.findByRole('heading', { name: 'Kalite kararı' })).toBeTruthy();
+  });
+
+  // 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red seçeneği ve açıklaması getirene iadedir.
+  it('siparişsiz satırda red "getirene iade" yazar, siparişlide "tedarikçiye iade"', async () => {
+    ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, siparisNo: null, tedarikciAdi: null } });
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar bekleyen/ }));
+    fireEvent.click(await screen.findByText('MK-0002'));
+    const karar = await screen.findByLabelText(/^Karar/);
+    expect(within(karar).getByRole('option', { name: 'Red (getirene iade)' })).toBeTruthy();
+    expect(within(karar).queryByRole('option', { name: /tedarikçiye/ })).toBeNull();
+    fireEvent.change(karar, { target: { value: 'red' } });
+    expect(screen.getByText(/malı getirene iade çıkışıyla/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: 'Çatlak' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' }));
+    expect(await screen.findByText(/hatalı getirene iade edildi/)).toBeTruthy();
+    expect(screen.queryByText(/tedarikçiye iade edildi/)).toBeNull();
+    cleanup();
+    ac(MUHENDIS, 'giris-kontrolu', [KARAR]);
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar bekleyen/ }));
+    fireEvent.click(await screen.findByText('MK-0002'));
+    expect(within(await screen.findByLabelText(/^Karar/)).getByRole('option', { name: 'Red (tedarikçiye iade)' })).toBeTruthy();
+  });
+
+  it('4477: bekleyen tabloda siparişsiz lot "Siparişsiz giriş" kaynağıyla, siparişli "Satın alma" ile görünür', async () => {
+    ac(MUHENDIS, 'giris-kontrolu', [GKK, { ...GKK, malKabulSatirId: 14, malKabulNo: 'MK-0004', siparisNo: null, tedarikciAdi: null }]);
+    const bekleyen = await screen.findByRole('table', { name: 'Bekleyen GKK' });
+    const satir = (no: string) => within(bekleyen).getByText(no).closest('tr')!;
+    expect(within(satir('MK-0004')).getByText('Siparişsiz giriş')).toBeTruthy();
+    expect(within(satir('MK-0004')).queryByText('Satın alma')).toBeNull();
+    expect(within(satir('MK-0001')).getByText('Satın alma')).toBeTruthy();
   });
 
   it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {

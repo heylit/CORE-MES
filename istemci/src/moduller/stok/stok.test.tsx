@@ -9,6 +9,7 @@ import { KONUM_ETIKETI } from './gorunum.ts';
 import { DEPOCU, MUDUR, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 import { ApiHatasi, ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { korumaliPost } from './ortak.tsx';
+import { gkkGiderMi } from './MalKabul.tsx';
 
 // Arama seçicide yazıp listeden seçer (konum seçici: liste etiketi "<etiket> için bulunanlar").
 async function konumSec(kap: HTMLElement, etiket: string, yaz: string, secenek: string) {
@@ -458,6 +459,58 @@ describe('Mal kabul', () => {
     const g = istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde as { irsaliyeTarihi: string | null; satirlar: { malzemeId: number; miktar: string; parti: { dokumNo: string } | null }[] };
     expect(g.irsaliyeTarihi).toBe('2026-11-10');
     expect(g.satirlar[0]).toMatchObject({ malzemeId: 901, miktar: '12.5', konumId: 3, parti: { dokumNo: 'D-7' }, ambalaj: { tur: 'kasa', olcu: 'hop', adet: 5 } });
+  });
+
+  // 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; satır bunu kaydetmeden önce söyler. İadede ve GKK'sız kartta yok.
+  it('GKK kartlı satırda "GKK\'ya gider" satın almada ve diğerde görünür; iadede ve GKK\'sız kartta görünmez', async () => {
+    const ozet = (gkk: boolean) => ({ ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk } } satisfies MalzemeOzetiCevabi);
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    for (const gkk of [true, false]) {
+      sunucuKur(DEPOCU, {
+        'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+        'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+        'GET /stok/malzemeler/901/ozet': () => json(200, ozet(gkk)),
+        'GET /stok/malzemeler/901': () => json(200, ayrinti),
+        'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+      });
+      ac('/stok/mal-kabul');
+      fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+      expect(await screen.findByText(/Deneme sac · Hammadde · HM-001 · kg/)).toBeTruthy();
+      const gorunur = () => screen.queryByText("GKK'ya gider:") !== null;
+      await waitFor(() => expect(gorunur()).toBe(gkk));
+      fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
+      expect(gorunur()).toBe(gkk);
+      fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+      expect(gorunur()).toBe(false);
+      cleanup();
+    }
+  });
+
+  // 4477: not yalnız stok satırında; hizmet (fason gönderim) ve fason dönüşü satırı GKK'ya gitmez.
+  it('gkkGiderMi: GKK kartlı satın alma ve diğer stok satırında var; hizmet ve fason dönüşü satırında, iadede ve GKK\'sız kartta yok', () => {
+    const stok = { hizmetKarti: '', fasonIsEmriId: '' };
+    expect([gkkGiderMi('satin_alma', true, stok), gkkGiderMi('diger', true, stok)]).toEqual([true, true]);
+    expect(gkkGiderMi('satin_alma', true, { ...stok, hizmetKarti: '903' })).toBe(false);
+    expect(gkkGiderMi('diger', true, { ...stok, fasonIsEmriId: '41' })).toBe(false);
+    expect([gkkGiderMi('iade', true, stok), gkkGiderMi('diger', false, stok), gkkGiderMi('diger', undefined, stok)]).toEqual([false, false, false]);
+  });
+
+  it('4477: diğer belgesinin düzeltmesinde GKK kartlı satır "GKK\'ya gider" notunu gösterir', async () => {
+    const belge = { id: 6, no: 'MK-000006', tur: 'diger', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null } as const;
+    const ayrinti = { belge, satirlar: [
+      { sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '6.000', partiId: 12, partiEtiketi: 'LT-1', partiBelgeleri: [], konumKod: 'KRN', hareketId: 31, siparisSatirId: null,
+        fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: true },
+    ] } satisfies MalKabulAyrintiCevabi;
+    sunucuKur(MUDUR, {
+      'GET /stok/mal-kabuller/6': () => json(200, ayrinti),
+      'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+      'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk: true } } satisfies MalzemeOzetiCevabi),
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } }),
+      'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+    });
+    ac('/stok/mal-kabul/6');
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzelt' }));
+    expect(await screen.findByText("GKK'ya gider:")).toBeTruthy();
   });
 
   it('STK-7: Teslim al çift tıklamada tek istek ve tek bildirim', async () => {

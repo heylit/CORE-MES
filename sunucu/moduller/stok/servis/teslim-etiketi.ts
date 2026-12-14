@@ -4,7 +4,7 @@ import type { TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimliEmirAyrintisi } from '../../uretim-emirleri/disari.ts';
-import { teslimEtiketAdimlari } from '../kurallar.ts';
+import { KULLANILABILIR_KONUM_TURLERI, teslimEtiketAdimlari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { statuler } from './uretim.ts';
@@ -13,9 +13,12 @@ import { statuler } from './uretim.ts';
 // Lot teslimin partisinden; parti boşsa emrin tek açık refakat partisinden (Risk k2), birden çoksa boş kalır (uydurulmaz).
 export interface TeslimEtiketi {
   id: number; no: string; durum: TeslimDurumu; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
-  kaynak: { ad: string; opNo: number | null }; hedef: { ad: string; opNo: number | null };
+  kaynak: { ad: string; opNo: number | null; depo: boolean }; hedef: { ad: string; opNo: number | null; depo: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
 }
+
+// 4475: depo rafı, kabul alanı ya da zemini etikette "DEPO" yazar; istasyon, ara alan ve kalite alanı yazmaz.
+const depoMu = (u: { tur: string } | undefined): boolean => u !== undefined && (KULLANILABILIR_KONUM_TURLERI as readonly string[]).includes(u.tur);
 
 // Sorgular sırayla gider (aynı istemciye eşzamanlı sorgu verilmez). Olmayan kimlik sonuçta yoktur.
 export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promise<TeslimEtiketi[]> {
@@ -37,7 +40,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     sonuc.push({
       id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: t.miktar, birim: m?.birim ?? null,
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
-      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef },
+      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak, depo: depoMu(k) }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef, depo: depoMu(h) },
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
       lotNo: await teslimLotu(db, t), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim,
     });

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { PlanCanliOzeti } from '#paylasilan/sozlesme/plan.ts';
 import { gunFarki, planFarki, seritDurumu, seritOzeti, sonCanliyaAlmaMetni } from './plan-seridi.ts';
 import type { EkranYerlesimi } from './veri.ts';
+import type { PlanMotoru } from '../kopru.ts';
 
 const is = (anahtar: string, ek: Partial<PlanCanliOzeti['kuyruklar'][number]['isler'][number]> = {}) => ({ anahtar, dondurulmus: false, sabit: false, ...ek });
 const PLANLANACAK = ['A|10', 'B|10', 'C|10', 'D|10', 'E|10', 'K|10'];
 const canli = (kuyruklar: PlanCanliOzeti['kuyruklar'], ek: Partial<PlanCanliOzeti> = {}): PlanCanliOzeti =>
   ({ planSurumu: 3, sonCanliyaAlma: null, kuyruklar, planlanacak: PLANLANACAK, ...ek });
 const yer = (makineId: number | null, saat: string) => [{ makineId, baslangic: `2026-10-26T${saat}:00.000Z` }];
+const kisiYer = (kisiId: number, saat: string) => [{ makineId: null, kisiId, baslangic: `2026-10-26T${saat}:00.000Z` }];
 const surum = (planSurumu: number, kisi: string | null = null) =>
   ({ planSurumu, sonCanliyaAlma: kisi === null ? null : { zaman: '2026-10-25T07:15:00.000Z', kisi } });
 
@@ -25,10 +27,39 @@ describe('plan şeridi: motor yerleşimi ile canlı plan farkı (eski sayım, 49
     expect(planFarki(c, { 'A|10': yer(2, '08:00'), 'B|10': yer(1, '09:00'), 'E|10~1': yer(1, '10:00') })).toMatchObject({ yok: 0, farkli: 1 });
   });
 
-  it('emirde karşılığı olmayan ve makine kuyruğuna girmeyen adım sayılmaz, uyarı listesine girer', () => {
+  it('emirde karşılığı olmayan adım sayılmaz, uyarı listesine girer', () => {
+    const c = canli([{ makineId: 1, isler: [is('A|10')] }], { kisiKuyruklari: [] });
+    expect(planFarki(c, { 'A|10': yer(1, '08:00'), 'Z|20': yer(1, '09:00') })).toEqual({ yok: 0, farkli: 0, emirdeYok: ['Z OP 20'] });
+  });
+
+  it('4476: kişiye yerleşmiş ve canlıda aynı kişide olan adım fark değildir; canlıda olmayan kişi adımı "yok" sayılır', () => {
+    const c = canli([{ makineId: 1, isler: [is('A|10')] }], { kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10'), is('D|10')] }] });
+    expect(planFarki(c, { 'A|10': yer(1, '08:00'), 'K|10': kisiYer(7, '08:00'), 'D|10': kisiYer(7, '09:00') })).toEqual({ yok: 0, farkli: 0, emirdeYok: [] });
+    expect(planFarki(c, { 'K|10': kisiYer(7, '08:00'), 'D|10': kisiYer(7, '09:00'), 'E|10': kisiYer(7, '10:00') })).toMatchObject({ yok: 1, farkli: 0 });
+  });
+
+  it('4476: kişi adımı başka kişide ya da kişinin kuyruğunda başka sırada "farklı" sayılır; makine kuyruğuyla karışmaz', () => {
+    const c = canli([{ makineId: 7, isler: [is('A|10')] }], { kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10'), is('D|10')] }] });
+    expect(planFarki(c, { 'K|10': kisiYer(8, '08:00'), 'D|10': kisiYer(7, '09:00') })).toMatchObject({ yok: 0, farkli: 1 });
+    expect(planFarki(c, { 'D|10': kisiYer(7, '08:00'), 'K|10': kisiYer(7, '09:00') })).toMatchObject({ yok: 0, farkli: 2 });
+    expect(planFarki(c, { 'A|10': kisiYer(7, '08:00') })).toMatchObject({ yok: 0, farkli: 1 });
+  });
+
+  it('4476: hiç canlıya alınmamış emrin kişi adımları "canlı planda yok" sayılır', () => {
+    expect(planFarki(canli([], { kisiKuyruklari: [] }), { 'K|10': kisiYer(7, '08:00'), 'D|10': kisiYer(7, '09:00') })).toMatchObject({ yok: 2, farkli: 0 });
+  });
+
+  it('4476: bölünmüş kişi işi parçalarıyla karşılaştırılır', () => {
+    const c = canli([], { kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10', { parca: { no: 1, adet: 3 } })] }, { kisiId: 8, isler: [is('K|10', { parca: { no: 2, adet: 2 } })] }] });
+    const y = { 'K|10~1': kisiYer(7, '08:00'), 'K|10~2': kisiYer(8, '08:00') };
+    expect(planFarki(c, y, { 'K|10~1': 3, 'K|10~2': 2 })).toMatchObject({ yok: 0, farkli: 0 });
+    expect(planFarki(c, { 'K|10~1': kisiYer(8, '08:00'), 'K|10~2': kisiYer(8, '09:00') }, { 'K|10~1': 3, 'K|10~2': 2 })).toMatchObject({ yok: 0, farkli: 1 });
+    expect(planFarki(c, y, { 'K|10~1': 4, 'K|10~2': 1 })).toMatchObject({ yok: 0, farkli: 2 });
+  });
+
+  it('4476: kişiyi göndermeyen eski sunucu cevabında kişi adımı karşılaştırılmaz', () => {
     const c = canli([{ makineId: 1, isler: [is('A|10')] }]);
-    expect(planFarki(c, { 'A|10': yer(1, '08:00'), 'Z|20': yer(1, '09:00'), 'K|10': yer(null, '08:00') }))
-      .toEqual({ yok: 0, farkli: 0, emirdeYok: ['Z OP 20'], makinesiz: ['K OP 10'] });
+    expect(planFarki(c, { 'A|10': yer(1, '08:00'), 'K|10': yer(null, '08:00'), 'D|10': kisiYer(7, '08:00') })).toEqual({ yok: 0, farkli: 0, emirdeYok: [] });
   });
 
   it('bölünmüş iş parça anahtarıyla eşleşir; motorun parça adedi canlıdan farklıysa farklıdır, adedi yoksa (yazılamaz) sayılmaz', () => {
@@ -62,7 +93,7 @@ describe('plan şeridi: durum', () => {
     expect(seritDurumu(bos, {}, null)).toMatchObject({ tur: 'canli', rozet: 'PLAN CANLI', degisiklik: 0 });
   });
   it('motorun rota ve bölme durumları uyarıdır, sayılmaz (493/2 a)', () => {
-    const motor = { parcaAdetleri: {}, emirler: [
+    const motor = { parcaAdetleri: {}, yerlesmeyen: [], emirler: [
       { uretimEmriId: 1, emirNo: 'A', teslim: null, bitis: null, bollukGun: null, rotaEski: true, bolmeYazilamaz: [10] },
       { uretimEmriId: 2, emirNo: 'B', teslim: null, bitis: null, bollukGun: null, rotaEski: false, bolmeYazilamaz: [] },
     ] };
@@ -73,9 +104,45 @@ describe('plan şeridi: durum', () => {
       '1 bölünmüş iş canlıya alınmaz (A OP 10): adımın adedi plandan okunamadı ya da bir parça bir tam adetten az kaldı; iş kartında parçaları birleştirip yeniden bölün.',
     ]);
   });
-  it('uyarılar canlı durumda da yazılır', () => {
-    expect(seritDurumu(c, { 'A|10': yer(1, '08:00'), 'K|10': yer(null, '08:00') }, null).uyarilar)
+  const yerlesmeyenli = (yerlesmeyen: PlanMotoru['yerlesmeyen']): PlanMotoru => ({ parcaAdetleri: {}, emirler: [], yerlesmeyen });
+  it('4476: makine uyarısı yalnız makineli istasyonda makinesi olmadığı için yerleşmeyen adımda çıkar; canlı durumda da yazılır', () => {
+    const motor = yerlesmeyenli([{ emirNo: 'K', opNo: 10, neden: 'ORN-IST istasyonunda aktif makine yok.', nedenKodu: 'makine-yok' }]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar)
       .toEqual(['1 adım makinesi olmayan istasyonda, canlıya alınmaz (K OP 10): istasyona makine tanımlayın ya da rotada adımın makinesini seçin.']);
+  });
+  it('4476: emirde planlanacak olmayan adımın yerleşmeme nedeni uyarı olmaz', () => {
+    const motor = yerlesmeyenli([
+      { emirNo: 'Z', opNo: 90, neden: 'ORN-FREZE istasyonunda aktif makine yok.', nedenKodu: 'makine-yok' },
+      { emirNo: 'Z', opNo: 91, neden: 'ORN-TESVIYE istasyonunda yetkin kişi yok.', nedenKodu: 'yetkin-kisi-yok' },
+    ]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar).toEqual([]);
+  });
+  it('4476: vardiyası seçilmemiş kişi nedeni de motorun cümlesiyle uyarı olur', () => {
+    const motor = yerlesmeyenli([{ emirNo: 'K', opNo: 10, neden: 'ORN-GKK istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.', nedenKodu: 'kisi-vardiyasiz' }]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar)
+      .toEqual(['1 adım yerleşmedi (K OP 10): ORN-GKK istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.']);
+  });
+  it('4476: kişi adımı başka kişideyse fark metni kişiyi de söyler', () => {
+    const k = canli([], { sonCanliyaAlma: { zaman: '2026-10-24T09:30:00.000Z', kisi: 'Deneme 1' }, kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10')] }] });
+    expect(seritDurumu(k, { 'K|10': kisiYer(8, '08:00') }, null, yerlesmeyenli([])))
+      .toMatchObject({ tur: 'canli', motorFarki: 1, parca: '1 iş canlıda başka sırada, makinede ya da kişide' });
+  });
+  it('4476: kişiye yerleşmiş ve canlıda olan adım hiçbir uyarıya ve fark sayısına girmez', () => {
+    const k = canli([{ makineId: 1, isler: [is('A|10')] }], { kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10')] }] });
+    expect(seritDurumu(k, { 'A|10': yer(1, '08:00'), 'K|10': kisiYer(7, '08:00') }, null, yerlesmeyenli([])))
+      .toMatchObject({ tur: 'canli', motorFarki: 0, parca: '', uyarilar: [] });
+  });
+  it('4476: eski sunucu cevabıyla (kisiId ve kisiKuyruklari yok) kişi adımı "makine tanımlayın" uyarısı vermez', () => {
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00'), 'K|10': yer(null, '08:00') }, null)).toMatchObject({ tur: 'canli', motorFarki: 0, uyarilar: [] });
+  });
+  it('4476: insanlı istasyonda yetkin ya da vardiyalı kişi yoksa motorun kendi nedeni yazılır', () => {
+    const motor = yerlesmeyenli([
+      { emirNo: 'K', opNo: 10, neden: 'ORN-TESVIYE istasyonunda yetkin kişi yok.', nedenKodu: 'yetkin-kisi-yok' },
+      { emirNo: 'D', opNo: 10, neden: 'ORN-TESVIYE istasyonunda yetkin kişi yok.', nedenKodu: 'yetkin-kisi-yok' },
+      { emirNo: 'E', opNo: 10, neden: 'Malzemesi planlama ufkunda karşılanmıyor.', nedenKodu: 'malzeme' },
+    ]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar)
+      .toEqual(['2 adım yerleşmedi (K OP 10, D OP 10): ORN-TESVIYE istasyonunda yetkin kişi yok.']);
   });
   it('sürüm değiştiyse plan değişti, kimin ne zaman canlıya aldığıyla; motor yerleşimi okunamazsa fark gösterilmez', () => {
     const d = seritDurumu(c, {}, surum(4, 'Deneme 2'));

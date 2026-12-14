@@ -62,7 +62,7 @@ describe('iki sepet (745)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 }, statuId: 7 }));
     const gelen = screen.getByRole('list', { name: 'Gelen' });
     fireEvent.click(within(gelen).getByRole('button', { name: 'Teslim al, 1' }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslim-kutusu/sepet/cek')?.govde).toMatchObject({ istasyonId: 2, kaynakIstasyonId: 1, malzemeId: 901, statuId: 7 }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslim-kutusu/sepet/cek')?.govde).toMatchObject({ istasyonId: 2, kaynakIstasyonId: 1, malzemeId: 901, statuId: 7, uretimEmriId: 30 }));
   });
 
   it('terminal çipinin sayısı aynı okumadan: gelen yoldaki ve bekleyen, çıkan duran satır; emir yoksa okunmaz', async () => {

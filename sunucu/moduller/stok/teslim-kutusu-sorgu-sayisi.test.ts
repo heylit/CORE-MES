@@ -84,6 +84,8 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
 
   before(async () => {
     ortam = await testVeritabaniKur('stok_kutu_sorgu');
+    // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     const id = await tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
     k = { id, ad: 'Deneme Yönetici', islemler: [...ISLEMLER] };
     const alanId = await tx((db) => yoneticiOlustur(db, { ad: 'Deneme Alan', kullaniciAdi: 'alan', parola: 'dogru-parola-1' }));

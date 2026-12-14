@@ -1,0 +1,369 @@
+import { useReducer, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
+import { S, backend } from '../merkez/store.ts';
+import { CURRENCIES, type Currency, type PurchaseRequest, type Quote } from '../merkez/tipler.ts';
+import { awardOrders, supName } from '../merkez/calc.ts';
+import {
+  beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, type Baslik, type Kosul, type Pay, type Taslak,
+} from '../merkez/siparis-satirlari.ts';
+import { siparisEmriAyari } from '../merkez/siparis-emri.ts';
+import { SIPARIS_PENCERESI, siparisVerKapat } from '../merkez/siparis-penceresi.ts';
+import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
+import { siparisAc } from '../merkez/ui.ts';
+import { fmtDate, isNum, money, numIn, parseNum } from '../merkez/util.ts';
+import { SURE, cagri } from '../talep/ortak.ts';
+import './siparis-ver.css';
+
+// 4467 (kullanıcı 14.12): sipariş formu talebin adım adım sayfasında değil, bulunulan sayfanın üstünde penceredir. Alanlar Satınalma
+// Sipariş Emri düzenindedir (tedarikçi, ödeme ve fiyat, teslimat, kalemler, notlar); para birimi, vade, iskonto, nakliye ve KDV görünür.
+// Kayıt bugünkü tek komuttur (siparisGovdesi -> siparis-ver): kalem/firma payları, dört göz ve onaya düşme kuralı aynen sunucudadır.
+// SECENEK yalnız ön izlemede üç düzeni ayırır (a: belge düzeni, b: tam ekran + yan özet, c: tek sütun bölümler); karar sonrası tek düzen kalır.
+type Duzen = 'a' | 'b' | 'c';
+export const SECENEK: Duzen = 'a';
+
+const AYAR_ANAHTARI = ['satin-alma', 'teklif-istek-formu'] as const;
+export const PB_ADI: Record<string, string> = { TRY: 'TL (Türk lirası)', USD: 'USD (ABD doları)', EUR: 'EUR (Euro)', GBP: 'GBP (İngiliz sterlini)' };
+
+export function SiparisVerPenceresi() {
+  const id = SIPARIS_PENCERESI.talepId;
+  const r = id ? S.requests[id] : undefined;
+  if (!r?.award) return <Pencere acik={false} kapat={siparisVerKapat} baslik="Satın alma siparişi">{null}</Pencere>;
+  return <Govde key={r.id} r={r} />;
+}
+// Kaydet ve toplam pencerenin altında sabittir (uzun kalem listesinde kaydırmadan görünür); b'de sağdaki yapışkan özettedir.
+function Kabuk({ r, alt, children }: { r: PurchaseRequest; alt?: ReactNode; children: ReactNode }) {
+  return (
+    <Pencere acik kapat={siparisVerKapat} baslik={`Satın alma siparişi · ${r.no}`} tur={SECENEK === 'b' ? 'tam' : 'yan'} genis {...(alt ? { alt } : {})}>
+      {children}
+    </Pencere>
+  );
+}
+
+interface FirmaBilgisi { q: Quote | undefined; h: Baslik; ad: string; pb: Currency; vade: number; avans: number; iskonto: number; nakliye: number; eposta: string; cari: string; teslimSekli: string; vadeBaslangici: 'teslim' | 'siparis' }
+// D6 (Risk TAMAM, kolon + sunucu kuralı) gelene kadar teklif koşulları salt okunur: sunucu siparişte koşulu henüz yazmaz.
+const KOSUL_GIRILIR = false;
+type KosulAlani = 'avans' | 'vadeGun' | 'vadeBaslangici' | 'iskonto' | 'nakliye' | 'teslimSekli';
+const KOSUL_ADI: Record<KosulAlani, string> = { avans: 'avans', vadeGun: 'vade', vadeBaslangici: 'vade başlangıcı', iskonto: 'iskonto', nakliye: 'nakliye', teslimSekli: 'teslim şekli' };
+// Teklifteki koşul; siparişte girilen (h.kosul) onun yerine geçer.
+function teklifKosulu(r: PurchaseRequest, h: Baslik) {
+  const q = r.quotes.find((x) => x.id === h.quoteId);
+  return {
+    avans: q?.advancePct ?? 0, vadeGun: q?.payDays ?? h.yeni?.payDays ?? 0, vadeBaslangici: r.award?.vadeBaslangici ?? 'teslim',
+    iskonto: q?.discountPct ?? 0, nakliye: q && !q.deliveryIncluded ? q.shipping ?? 0 : 0, teslimSekli: q?.deliveryTerm ?? '',
+  };
+}
+function degisenKosullar(r: PurchaseRequest, h: Baslik): KosulAlani[] {
+  if (!h.kosul || h.yeni) return [];
+  const t = teklifKosulu(r, h);
+  return (Object.keys(KOSUL_ADI) as KosulAlani[]).filter((k) => h.kosul?.[k] !== undefined && h.kosul[k] !== t[k]);
+}
+function firmaBilgisi(r: PurchaseRequest, h: Baslik): FirmaBilgisi {
+  const q = r.quotes.find((x) => x.id === h.quoteId);
+  const sid = q?.supplierId ?? h.yeni?.supplierId ?? '';
+  const sup = S.suppliers[sid];
+  const tk = teklifKosulu(r, h);
+  const k = h.kosul ?? {};
+  return {
+    q, h, ad: q ? supName(q) : h.yeni?.name || 'Başka firma', pb: q?.currency ?? h.yeni?.currency ?? 'TRY',
+    vade: h.yeni ? h.yeni.payDays : k.vadeGun ?? tk.vadeGun, avans: k.avans ?? tk.avans, iskonto: k.iskonto ?? tk.iskonto,
+    nakliye: k.nakliye ?? tk.nakliye, eposta: sup?.email ?? '', cari: sup?.cariKodu ?? '', teslimSekli: k.teslimSekli ?? tk.teslimSekli,
+    vadeBaslangici: k.vadeBaslangici ?? tk.vadeBaslangici,
+  };
+}
+const net = (f: FirmaBilgisi, p: Pay): number | null => (isNum(p.qty) && isNum(p.price) ? p.qty * p.price * (1 - f.iskonto / 100) : null);
+function toplam(f: FirmaBilgisi, t: Taslak, kdv: number | null) {
+  const satirlar = t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => net(f, p));
+  if (satirlar.some((x) => x === null)) return null;
+  const ara = satirlar.reduce<number>((a, b) => a + (b ?? 0), 0) + f.nakliye;
+  const k = kdv === null ? null : Math.round(ara * kdv) / 100;
+  return { ara, kdv: k, genel: k === null ? null : ara + k };
+}
+
+// Ortak alan bileşeni kimliği kendi verir; kendi kimliği olmayan alan adıyla bulunur.
+export const odakla = (ad: string): void => { (document.getElementById(ad) ?? document.querySelector<HTMLElement>(`[name="${ad}"]`))?.focus(); };
+export function Kutu({ baslik, children }: { baslik: string; children: ReactNode }) {
+  return <section className="sa-sv-kutu" aria-label={baslik}><h3 className="sa-sv-kutu-baslik">{baslik}</h3>{children}</section>;
+}
+// Etiket üstte, alanlar dört sütunlu ızgarada aynı hizada; salt okunur değer de aynı yükseklikte kutuda durur.
+export function Bolum({ baslik, not, children }: { baslik: string; not?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="sa-sv-bolum" aria-label={baslik}>
+      <h3 className="sa-sv-kutu-baslik">{baslik}{not && <span className="sa-sv-bolum-not">{not}</span>}</h3>
+      <div className="sa-sv-alanlar">{children}</div>
+    </section>
+  );
+}
+export function Sabit({ etiket, deger, genis }: { etiket: string; deger: string; genis?: boolean }) {
+  return <div className={genis ? 'sa-sv-iki' : undefined}><Girdi etiket={etiket} value={deger || '–'} readOnly tabIndex={-1} className="sa-sv-salt" /></div>;
+}
+export function Deger({ etiket, children }: { etiket: string; children: ReactNode }) {
+  return <div className="sa-sv-deger"><span className="sa-sv-etiket">{etiket}</span><span>{children ?? '–'}</span></div>;
+}
+
+function Govde({ r }: { r: PurchaseRequest }) {
+  const [, yenile] = useReducer((x: number) => x + 1, 0);
+  const [gonderiliyor, gonderiliyorYaz] = useState(false);
+  const [denendi, denendiYaz] = useState(false);
+  const [sonuc, sonucYaz] = useState<'verildi' | 'onayda' | null>(null);
+  const ayarSorgu = useQuery({ queryKey: AYAR_ANAHTARI, queryFn: () => cagri.get('/satin-alma-teklif-istek-formu', SURE) });
+  const ayar = ayarSorgu.data ? siparisEmriAyari(ayarSorgu.data.icerik) : null;
+  const kdv = ayar?.kdvOrani ? parseNum(ayar.kdvOrani.replace(',', '.')) : null;
+  const t = taslak(r);
+  const ozTaban = siparisOzeti(r, t);
+  // D6: vade, avans ve vade başlangıcı değişimi onaya gider; iskonto ve nakliye TL toplamıyla onaylı tutar kuralına girer (Risk U3, D6'da sunucuyla), teslim şekli onaysız.
+  const kosulFarki = t.heads.flatMap((h) => degisenKosullar(r, h)).filter((k) => k === 'vadeGun' || k === 'avans' || k === 'vadeBaslangici');
+  const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 };
+  const firmalar = t.heads.map((h) => firmaBilgisi(r, h));
+  const cokFirma = firmalar.length > 1;
+  const degis = (f: () => void) => { f(); yenile(); };
+  const baslikYaz = (h: Baslik, alan: 'poNo' | 'orderDate' | 'teslimYeri' | 'tedarikciNotu' | 'icNot', v: string) => degis(() => { h[alan] = v; });
+
+  const kaydet = () => {
+    denendiYaz(true);
+    if (oz.hatalar.length) { const ilk = oz.hataAlanlari[0]; if (ilk) odakla(ilk); return; }
+    if (oz.onayGerekir && !t.gerekce.trim()) { odakla('sv-gerekce'); return; }
+    // Teslim yeri boş kalırsa formun ayarındaki teslim yeri yazılır (Sipariş Emri de onu basar).
+    for (const h of t.heads) if (!h.teslimYeri.trim() && ayar?.teslimYeri) h.teslimYeri = ayar.teslimYeri;
+    gonderiliyorYaz(true);
+    void backend.siparisVer(r.id, siparisGovdesi(r, t)).then((s) => {
+      gonderiliyorYaz(false);
+      if (!s) return;
+      taslagiBirak(r.id);
+      sonucYaz(s);
+    });
+  };
+
+  if (sonuc) return <Kabuk r={r}><Sonuc r={r} sonuc={sonuc} /></Kabuk>;
+
+  const sutunlar: KalemSutunu[] = [
+    { anahtar: 'kalem', baslik: 'Malzeme / hizmet', genislik: 'genis' },
+    ...(cokFirma || t.pays.some((p) => t.pays.filter((x) => x.itemId === p.itemId).length > 1) ? [{ anahtar: 'firma', baslik: 'Firma', genislik: 'orta' as const }] : []),
+    { anahtar: 'miktar', baslik: 'Miktar', genislik: 'kisa', hizala: 'sag', zorunlu: true },
+    { anahtar: 'birim', baslik: 'Birim', genislik: 'dar' },
+    { anahtar: 'fiyat', baslik: 'Birim fiyat', genislik: 'kisa', hizala: 'sag', zorunlu: true },
+    { anahtar: 'tutar', baslik: 'Tutar', genislik: 'kisa', hizala: 'sag' },
+    { anahtar: 'termin', baslik: 'Teslim tarihi', genislik: 'orta', zorunlu: true },
+  ];
+  const hatali = new Set(denendi ? oz.hataAlanlari : []);
+  const tekliftekiler = new Set([...r.quotes.map((q) => q.supplierId), ...t.heads.flatMap((h) => (h.yeni ? [h.yeni.supplierId] : []))]);
+  const baskaFirmalar = Object.values(S.suppliers).filter((x) => !tekliftekiler.has(x.id) && x.active !== false && x.status !== 'suspended')
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const firmaOf = (p: Pay) => firmalar.find((f) => f.h.quoteId === p.quoteId) ?? firmalar[0]!;
+  const kalemler = (
+    <KalemTablosu<Pay>
+      etiket="Sipariş kalemleri" sutunlar={sutunlar} satirlar={t.pays} satirAnahtari={(p) => p.id}
+      silinir={(p) => t.pays.filter((x) => x.itemId === p.itemId).length > 1}
+      sil={(i) => { const p = t.pays[i]; if (p) degis(() => { paySil(r, t, p.id); }); }}
+      ayrinti={(p) => (
+        <Girdi etiket="Satır notu" maxLength={500} value={p.note} onChange={(e) => degis(() => { p.note = e.target.value; })} />
+      )}
+      ayrintiOzeti={(p) => (p.note ? `Not: ${p.note}` : 'Satır notu')}
+      hucre={(p, _i, s) => {
+        const it = r.items.find((x) => x.id === p.itemId);
+        const f = firmaOf(p);
+        const kod = [it?.malzeme?.kart?.com.kod ?? '', it?.spec ?? ''].filter(Boolean).join(' · ');
+        switch (s) {
+          case 'kalem': return (
+            <span className="sa-sv-kalem">
+              <b>{it?.name ?? ''}</b>{kod && <small className="mono">{kod}</small>}
+              {!it?.sabit && <button type="button" className="sa-sv-bol" onClick={() => degis(() => { payEkle(r, t, p.itemId); })}>İkinci firmaya böl</button>}
+            </span>
+          );
+          case 'firma': return (
+            <select id={`sp-${p.id}-firma`} className="sa-sv-secim" aria-label={`${it?.name ?? ''} firması`} value={`q:${p.quoteId}`}
+              aria-invalid={hatali.has(`sp-${p.id}-firma`) || undefined} onChange={(e) => degis(() => { firmaSec(r, t, p.id, e.target.value); })}>
+              {r.quotes.map((q) => <option key={q.id} value={`q:${q.id}`}>{supName(q)}</option>)}
+              {t.heads.filter((h) => h.yeni).map((h) => <option key={h.quoteId} value={`q:${h.quoteId}`}>{h.yeni!.name} (başka firma)</option>)}
+              {baskaFirmalar.length > 0 && <optgroup label="Başka firma">{baskaFirmalar.map((x) => <option key={x.id} value={`f:${x.id}`}>{x.name}</option>)}</optgroup>}
+            </select>
+          );
+          case 'miktar': return <input id={`sp-${p.id}-qty`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} miktarı`} value={numIn(p.qty)}
+            aria-invalid={hatali.has(`sp-${p.id}-qty`) || undefined} onChange={(e) => degis(() => { p.qty = parseNum(e.target.value); })} />;
+          case 'birim': return it?.unit ?? '';
+          case 'fiyat': return (
+            <span className="sa-sv-fiyat">
+              <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)}
+                aria-invalid={hatali.has(`sp-${p.id}-price`) || undefined} onChange={(e) => degis(() => { p.price = parseNum(e.target.value); })} />
+              <small>{f.pb}{f.iskonto ? ` · %${numIn(f.iskonto)} isk.` : ''}</small>
+            </span>
+          );
+          case 'tutar': { const n = net(f, p); return <span className="num">{n === null ? '–' : money(n, f.pb)}</span>; }
+          case 'termin': return <input id={`sp-${p.id}-exp`} type="date" className="sa-sv-tarih" aria-label={`${it?.name ?? ''} teslim tarihi`} value={p.exp}
+            aria-invalid={hatali.has(`sp-${p.id}-exp`) || undefined} onChange={(e) => degis(() => { p.exp = e.target.value; })} />;
+          default: return null;
+        }
+      }}
+    />
+  );
+
+  const firmaBloklari = firmalar.map((f) => {
+    const h = f.h;
+    const tp = toplam(f, t, kdv);
+    const tl = oz.firmaTutari[h.quoteId];
+    const degisen = degisenKosullar(r, h);
+    const kosulYaz = <K extends KosulAlani>(k: K, v: NonNullable<Kosul[K]>) => degis(() => { h.kosul = { ...h.kosul, [k]: v }; });
+    const sayiYaz = (k: 'avans' | 'vadeGun' | 'iskonto' | 'nakliye', v: string, ust: number) => kosulYaz(k, Math.min(ust, Math.max(0, parseNum(v) ?? 0)));
+    const dk = (k: KosulAlani) => (!KOSUL_GIRILIR && !h.yeni ? 'sa-sv-salt' : degisen.includes(k) ? 'sa-sv-degisti' : undefined);
+    const ro = !KOSUL_GIRILIR && !h.yeni;
+    const kunye = (
+      <Bolum baslik="Sipariş">
+        <Sabit etiket="Sipariş no" deger="Kayıtta verilir" />
+        <Girdi etiket="Sipariş tarihi" type="date" value={h.orderDate} onChange={(e) => baslikYaz(h, 'orderDate', e.target.value)} />
+        <Sabit etiket="Teklif talep no" deger={r.rfqNo ?? ''} />
+        <Girdi etiket="Tedarikçi sipariş no" maxLength={40} value={h.poNo} placeholder="Teyit numarası; boş kalabilir" onChange={(e) => baslikYaz(h, 'poNo', e.target.value)} />
+      </Bolum>
+    );
+    const tedarikci = (
+      <Bolum baslik="Tedarikçi" {...(h.yeni ? { not: <Rozet ton="uyari" gorunum="cizgi">onaylı kararda yok</Rozet> } : {})}>
+        <Sabit etiket="Firma" deger={f.ad} genis />
+        <Sabit etiket="Cari kodu" deger={f.cari} />
+        <Sabit etiket="E-posta" deger={f.eposta} />
+      </Bolum>
+    );
+    const odeme = (
+      <Bolum baslik="Ödeme ve fiyat" not={h.yeni ? 'Başka firma: koşulları girin' : !KOSUL_GIRILIR ? 'Tekliften' : degisen.length ? `Tekliften farklı: ${degisen.map((k) => KOSUL_ADI[k]).join(', ')}` : 'Tekliften geldi; değiştirilebilir'}>
+        {h.yeni
+          ? <Secim etiket="Para birimi" value={h.yeni.currency} secenekler={CURRENCIES.map((c) => ({ deger: c, baslik: PB_ADI[c] ?? c }))}
+              onChange={(e) => degis(() => { h.yeni!.currency = e.target.value as Currency; })} />
+          : <Sabit etiket="Para birimi (tekliften)" deger={PB_ADI[f.pb] ?? f.pb} />}
+        <Girdi etiket="Avans (%)" readOnly={ro} type="number" min={0} max={100} className={dk('avans')} value={String(f.avans)} disabled={!!h.yeni} onChange={(e) => sayiYaz('avans', e.target.value, 100)} />
+        {h.yeni
+          ? <Girdi etiket="Vade (gün)" type="number" min={0} max={3650} placeholder="0 (peşin)" value={h.yeni.payDays ? String(h.yeni.payDays) : ''} onChange={(e) => degis(() => { h.yeni!.payDays = Math.max(0, Math.round(parseNum(e.target.value) ?? 0)); })} />
+          : <Girdi etiket="Vade (gün)" readOnly={ro} type="number" min={0} max={3650} className={dk('vadeGun')} value={String(f.vade)} onChange={(e) => sayiYaz('vadeGun', e.target.value, 3650)} />}
+        <Secim etiket="Vade başlangıcı" className={dk('vadeBaslangici')} value={f.vadeBaslangici}
+          secenekler={[{ deger: 'teslim', baslik: 'Teslimden' }, { deger: 'siparis', baslik: 'Sipariş tarihinden' }]}
+          onChange={(e) => kosulYaz('vadeBaslangici', e.target.value as 'teslim' | 'siparis')} />
+        <Girdi etiket="İskonto (%)" readOnly={ro} type="number" min={0} max={100} step="0.01" className={dk('iskonto')} value={String(f.iskonto)} disabled={!!h.yeni} onChange={(e) => sayiYaz('iskonto', e.target.value, 100)} />
+        <Girdi etiket={`Nakliye (${f.pb})`} readOnly={ro} type="number" min={0} step="0.01" className={dk('nakliye')} value={String(f.nakliye)} disabled={!!h.yeni} onChange={(e) => sayiYaz('nakliye', e.target.value, 1e9)} />
+        <Sabit etiket="KDV" deger={kdv === null ? 'Ayarda yok' : `%${numIn(kdv)}`} />
+      </Bolum>
+    );
+    const teslimat = (
+      <Bolum baslik="Teslimat">
+        <Girdi etiket="Teslim yeri" maxLength={200} value={h.teslimYeri} placeholder={ayar?.teslimYeri || 'Örn. ORN fabrika ambarı'}
+          onChange={(e) => baslikYaz(h, 'teslimYeri', e.target.value)} />
+        <Secim etiket="Teslim yöntemi" value={r.teslimYontemi ?? 'firma_getirir'}
+          secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
+          onChange={(e) => { void backend.teslimYontemi(r.id, e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
+        <Girdi etiket="Teslim şekli" readOnly={ro} maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni} onChange={(e) => kosulYaz('teslimSekli', e.target.value)} />
+        <Sabit etiket="Beklenen teslim" deger={beklenenTeslim(t, h.quoteId) ? fmtDate(beklenenTeslim(t, h.quoteId)) : ''} />
+      </Bolum>
+    );
+    const toplamlar = (
+      <dl className="sa-sv-toplam" aria-label={`${f.ad} toplamı`}>
+        {f.nakliye > 0 && <><dt>Nakliye</dt><dd className="num">{money(f.nakliye, f.pb)}</dd></>}
+        <dt>Ara toplam</dt><dd className="num">{tp ? money(tp.ara, f.pb) : '–'}</dd>
+        <dt>KDV {kdv === null ? '' : `%${numIn(kdv)}`}</dt><dd className="num">{tp?.kdv === null || !tp ? '–' : money(tp.kdv, f.pb)}</dd>
+        <dt className="sa-sv-genel">Genel toplam</dt><dd className="num sa-sv-genel">{tp?.genel === null || !tp ? '–' : money(tp.genel, f.pb)}</dd>
+        {f.pb !== 'TRY' && <><dt>TL karşılığı (KDV hariç)</dt><dd className="num">{tl === null || tl === undefined ? '–' : money(tl, 'TRY', 0)}</dd></>}
+      </dl>
+    );
+    const notlar = (
+      <div className="sa-sv-notlar">
+        <CokSatir etiket="Sipariş notu" ipucu="Tedarikçiye gider, Sipariş Emri'nde yazar" maxLength={2000} rows={2} value={h.tedarikciNotu} onChange={(e) => baslikYaz(h, 'tedarikciNotu', e.target.value)} />
+        <CokSatir etiket="İç not" ipucu="Tedarikçi görmez" maxLength={2000} rows={2} value={h.icNot} onChange={(e) => baslikYaz(h, 'icNot', e.target.value)} />
+      </div>
+    );
+    return { f, kunye, tedarikci, odeme, teslimat, toplamlar, notlar };
+  });
+
+  const eylem = (
+    <div className="sa-sv-eylem">
+      {denendi && oz.hatalar.length > 0 && (
+        <ul className="sa-sv-hatalar" role="alert">{oz.hatalar.map((x) => <li key={x}><Simge ad="alert" boyut="k" /> {x}</li>)}</ul>
+      )}
+      {oz.onayGerekir && (
+        <>
+          <p className="sa-sv-onay" role="status"><Rozet ton="uyari">Onaya gider</Rozet> {oz.yeniFirmalar.length ? `${oz.yeniFirmalar.join(', ')} onaylı kararda yok.` : kosulFarki.length ? `Tekliften farklı ${[...new Set(kosulFarki)].map((k) => KOSUL_ADI[k]).join(', ')} onaya gider; iskonto ve nakliye onaylı tutarla karşılaştırılır.` : 'Onaylı tutarı aşıyor.'}</p>
+          <CokSatir name="sv-gerekce" etiket="Gerekçe" required maxLength={500} rows={2} value={t.gerekce} onChange={(e) => degis(() => { t.gerekce = e.target.value; })}
+            {...(denendi && !t.gerekce.trim() ? { hata: 'Onaya giden siparişte gerekçe yazın.' } : {})} />
+        </>
+      )}
+      {t.yenilendi && <p className="sa-sv-onay" role="status"><Rozet ton="uyari">talep değişti</Rozet> Girdikleriniz korundu; satırları gözden geçirin.</p>}
+      <div className="sa-sv-dugmeler">
+        <span className="sa-sv-ozet">Onaylı <b className="num">{oz.onayliTutar === null ? '–' : money(oz.onayliTutar, 'TRY', 0)}</b> · Bu sipariş <b className="num">{oz.yeniTutar === null ? '–' : money(oz.yeniTutar, 'TRY', 0)}</b> <small>TL, KDV hariç</small></span>
+        <Dugme tur="ikincil" onClick={siparisVerKapat}>Vazgeç</Dugme>
+        <Dugme tur="birincil" simge="cart" yukleniyor={gonderiliyor} onClick={kaydet}>{oz.onayGerekir ? 'Onaya gönder' : 'Siparişi ver'}</Dugme>
+      </div>
+    </div>
+  );
+
+  if (SECENEK === 'c') {
+    return (
+      <Kabuk r={r} alt={eylem}>
+      <div className="sa-sv sa-sv-c">
+        {firmaBloklari.map((b, i) => (
+          <div key={b.f.h.quoteId} className="sa-sv-firma-blok">
+            {cokFirma && <h2 className="sa-sv-firma-baslik">{`${String(i + 1)}. ${b.f.ad}`}</h2>}
+            {b.kunye}{b.tedarikci}{b.odeme}{b.teslimat}
+          </div>
+        ))}
+        <Kutu baslik="Kalemler">{kalemler}</Kutu>
+        {firmaBloklari.map((b) => <div key={b.f.h.quoteId} className="sa-sv-alt">{b.notlar}{b.toplamlar}</div>)}
+      </div>
+      </Kabuk>
+    );
+  }
+  if (SECENEK === 'b') {
+    return (
+      <Kabuk r={r}>
+      <div className="sa-sv sa-sv-b">
+        <div className="sa-sv-ana">
+          {firmaBloklari.map((b) => (
+            <div key={b.f.h.quoteId} className="sa-sv-firma-blok">
+              {cokFirma && <h2 className="sa-sv-firma-baslik">{b.f.ad}</h2>}
+              {b.kunye}
+              {b.odeme}{b.teslimat}
+              {b.notlar}
+            </div>
+          ))}
+          <Kutu baslik="Kalemler">{kalemler}</Kutu>
+        </div>
+        <aside className="sa-sv-yan" aria-label="Sipariş özeti">
+          {firmaBloklari.map((b) => <div key={b.f.h.quoteId} className="sa-sv-yan-firma">{b.tedarikci}{b.toplamlar}</div>)}
+          {eylem}
+        </aside>
+      </div>
+      </Kabuk>
+    );
+  }
+  return (
+    <Kabuk r={r} alt={eylem}>
+    <div className="sa-sv sa-sv-a">
+      {firmaBloklari.map((b) => (
+        <div key={b.f.h.quoteId} className="sa-sv-firma-blok">
+          {cokFirma && <h2 className="sa-sv-firma-baslik">{b.f.ad}</h2>}
+          {b.kunye}
+          {b.tedarikci}{b.odeme}{b.teslimat}
+        </div>
+      ))}
+      {kalemler}
+      {firmaBloklari.map((b) => <div key={b.f.h.quoteId} className="sa-sv-alt">{b.notlar}{b.toplamlar}</div>)}
+    </div>
+    </Kabuk>
+  );
+}
+
+// Kayıttan sonra pencere kapanmaz: sipariş verildiyse belge düğmeleri ve siparişe geçiş, onaya düştüyse yalnız bilgi.
+function Sonuc({ r, sonuc }: { r: PurchaseRequest; sonuc: 'verildi' | 'onayda' }) {
+  const siparisler = sonuc === 'verildi' ? awardOrders(r) : [];
+  return (
+    <div className="sa-sv sa-sv-sonuc" role="status">
+      <p><Rozet ton={sonuc === 'verildi' ? 'tamam' : 'uyari'}>{sonuc === 'verildi' ? 'Sipariş verildi' : 'Onaya gönderildi'}</Rozet>{' '}
+        {sonuc === 'verildi' ? 'Sipariş Emri formunu açabilir ya da tedarikçiye onay e-postasıyla gönderebilirsiniz.' : 'Onaylayan onaylayınca sipariş kaydolur; Onaylar sayfasında görünür.'}</p>
+      {siparisler.map((o) => {
+        const a = { tur: 'siparis-emri' as const, talepId: r.id, firmaId: Number(o.supplierId), firma: S.suppliers[o.supplierId]?.name ?? '' };
+        return (
+          <div key={o.qid} className="sa-sv-sonuc-satir">
+            <span><b className="mono">{o.orderNo || 'Sipariş'}</b> · {a.firma}</span>
+            {belgePenceresiVar() && <Dugme simge="file" onClick={() => { belgePenceresiAc(a); }}>Sipariş emri formu</Dugme>}
+            {belgeEpostasiVar() && <Dugme simge="mail" onClick={() => { belgeEpostasiAc(a); }}>Sipariş onay maili</Dugme>}
+            <Dugme simge="next" onClick={() => { siparisVerKapat(); siparisAc(r.id, o.qid); }}>Siparişe git</Dugme>
+          </div>
+        );
+      })}
+      <div className="sa-sv-dugmeler"><Dugme tur="ikincil" onClick={siparisVerKapat}>Kapat</Dugme></div>
+    </div>
+  );
+}

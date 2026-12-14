@@ -243,6 +243,21 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(await screen.findByText(/2 satır rotadaki sonraki istasyona gönderildi/)).toBeTruthy();
   });
 
+  it('4481 D2: rezerv payi satiri panelden de emriyle gider (tek ve rotaya gore); oteki satir emirsiz', async () => {
+    const PAYLI: IstasyonSepetiCevabi = { ...ROTALI, satirlar: [{ ...ROTALI.satirlar[0]!, rezervPayi: true }, ROTALI.satirlar[1]!] };
+    const istekler = ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, PAYLI), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) }, KUTU_ISTASYONLU);
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
+    const liste = await screen.findByRole('list', { name: 'Freze 2 sepeti' });
+    const milSatiri = within(liste).getAllByRole('listitem').find((li) => li.textContent?.includes('Deneme mil'))!;
+    fireEvent.click(within(milSatiri).getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, uretimEmriId: 70 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Rotaya göre gönder (2 satır)' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(3));
+    const toplu = istekler.filter((i) => i.yontem === 'POST').slice(1).map((i) => i.govde as { malzemeId: number; uretimEmriId?: number });
+    expect(toplu.map((g) => [g.malzemeId, g.uretimEmriId])).toEqual([[901, 70], [903, undefined]]);
+  });
+
   it('2920 a: onay isteyen satir sepette kalir ve nedeniyle listelenir; oteki satir gider (reddedilen)', async () => {
     const istekler = ciz({
       'GET /stok/teslim-kutusu/sepet': () => json(200, ROTALI),

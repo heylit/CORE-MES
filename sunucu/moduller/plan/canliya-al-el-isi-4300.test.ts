@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { KuyrukYazCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { KuyrukYazCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { DegerlendirmeDurumuCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { PLANLAMA_ANAHTARI } from './disari.ts';
+import { canliOzeti, PLANLAMA_ANAHTARI } from './disari.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
@@ -124,6 +124,23 @@ describe('plan (gerçek PostgreSQL): el işi istasyonun takvimiyle yazılır (43
     const bas = Date.parse(y.baslangic), gun0 = ileriAn(1, 0).getTime();
     assert.equal(bas, gun0, `gecenin ikinci yarısından başlar: ${y.baslangic}`);
     assert.equal(Date.parse(y.bitis) - bas, 26 * SAAT, `06:00-22:00 arası boş, bitiş ertesi 02:00: ${y.bitis}`);
+  });
+
+  // Canlıya aldığı el işi kişinin canlı kuyruğunda kalır: CE-02'den sonradır (onun ilk gününü doldurmasın); CE-03'ün işi ertesi gündedir.
+  test('CE-05 (4476): canlıya alınan el işi canlı plan özetinde kişinin kuyruğundadır; makine kuyruklarına girmez', async () => {
+    const { cb } = await kur();
+    const b1 = await tekAdim(cb);
+    const p0 = await o.planOku();
+    const k = await yaz(p0, [b1]);
+    assert.equal(k.statusCode, 200, k.body);
+    const taslak = k.json<KuyrukYazCevabi>().taslak;
+    const gonderme = await o.tamam<SenaryolarCevabi>(o.c.planlama, 'POST', `/plan/senaryolar/${String(taslak)}/onaya-gonder`, { surum: (await o.planOku(taslak)).taslak!.surum });
+    const surum = gonderme.senaryolar.find((x) => x.id === taslak)!.surum;
+    await o.tamam(o.c.planlama, 'POST', `/plan/senaryolar/${String(taslak)}/canliya-al`, { surum, cakismalariKabul: true });
+    const ozet = await o.vt().tx((db) => canliOzeti(db));
+    const b1Anahtari = `${is(p0, b1).emirNo}|${String(is(p0, b1).opNo)}`;
+    assert.ok(ozet.kisiKuyruklari?.find((q) => q.kisiId === o.durum().operatorId)?.isler.some((x) => x.anahtar === b1Anahtari), JSON.stringify(ozet.kisiKuyruklari));
+    assert.equal(ozet.kuyruklar.some((q) => q.isler.some((x) => x.anahtar === b1Anahtari)), false, 'makine kuyruğunda yok');
   });
 
   test('CE-03: kişinin onaylı izinli günü işin istasyonunun takviminde de kapalıdır: iş ertesi günün vardiyasında başlar', async () => {

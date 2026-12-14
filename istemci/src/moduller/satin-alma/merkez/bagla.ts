@@ -6,9 +6,10 @@
 import "./styles.css";
 import "./yerlesim.css";
 import { setOnaylayabilir, setRole, type Role } from "./roles.ts";
-import { MERKEZ_YOLU, UNDO, V, init, yenile, setRenderer, setToaster, setUndoUI, undoLast, type Page } from "./store.ts";
+import { MERKEZ_YOLU, S, UNDO, V, init, yenile, setRenderer, setToaster, setUndoUI, undoLast, type Page } from "./store.ts";
 import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, siparisAc, toast, type BildirimYolu } from "./ui.ts";
 import { onAfterRender, render } from "./views.ts";
+import { SIPARIS_PENCERESI, siparisVerAc, siparisVerilecekMi } from "./siparis-penceresi.ts";
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
 import { setFiyatKilidi } from "./util.ts";
 import { belgeEpostasiKur, belgePenceresiKur, type BelgeEpostasiAcilisi, type BelgePenceresiAcilisi } from "./belge-epostasi-kopru.ts";
@@ -103,6 +104,11 @@ function kancalariKur(): void {
   // (Ctrl K'nın bölümlü adresi) geçmişe yeni kayıt eklemeden düzeltilir.
   onAfterRender(() => {
     if (!etkin) return;
+    const b = bekleyenSiparis;
+    if (b !== null && S.ready && (S.requests[b.talep] || S.ver !== b.ver)) {
+      bekleyenSiparis = null;
+      queueMicrotask(() => { if (!siparisPenceresiAc(b.talep)) go("request", b.talep, "order"); });
+    }
     const y = hedefAdres(V.page, V.id, etkin.rol, etkin.yol, V.siparis);
     const simdi = simdikiAdres();
     if (y === null || y === simdi) return;
@@ -189,10 +195,23 @@ export function acilisOku(adres: URLSearchParams): MerkezAcilisi | null {
   return { talep, bolum: bolum && (ACILIS_BOLUMLERI as readonly string[]).includes(bolum) ? bolum : null, ...(siparis ? { siparis } : {}) };
 }
 
+// Açılış verisinin hangi sürümünde beklemeye alındığı: talep bu sürümde yoktu; yeni veri gelince hâlâ yoksa talep sayfası (bulunamadı).
+let bekleyenSiparis: { talep: string; ver: number } | null = null;
+function siparisPenceresiAc(talepId: string): boolean {
+  const r = S.requests[talepId];
+  if (!r || !siparisVerilecekMi(r)) return false;
+  if (SIPARIS_PENCERESI.talepId !== r.id) siparisVerAc(r.id);
+  return true;
+}
 export function merkezAc(acilis: MerkezAcilisi): void {
   if (!etkin) return;
   if (acilis.siparis) { if (V.page !== "request" || V.id !== acilis.talep || V.siparis !== acilis.siparis) siparisAc(acilis.talep, acilis.siparis); return; }
   if (V.page === "request" && V.id === acilis.talep && !acilis.bolum && !V.siparis) return;
+  // 4467: siparişi verilecek onaylı kararda "order" sipariş penceresidir; sayfa olduğu yerde kalır.
+  // Açılış verisi gelmeden (sayfa adresle açıldı) karar bilinmez: açılış bekletilir, veri gelince çizimden sonra karar verilir.
+  // Veri hazır ama talep yoksa talep sayfası kendisi yükler (bulunamadı dahil).
+  if (acilis.bolum === "order" && !S.ready) { bekleyenSiparis = { talep: acilis.talep, ver: S.ver }; return; }
+  if (acilis.bolum === "order" && siparisPenceresiAc(acilis.talep)) return;
   go("request", acilis.talep, acilis.bolum);
 }
 

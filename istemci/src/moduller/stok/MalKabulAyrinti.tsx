@@ -130,7 +130,7 @@ export function MalKabulAyrinti() {
           <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor)} onClick={() => komut.mutate({ satirlar: satirlar.map(satirGovdesi) })}>Düzeltme belgesi aç</Dugme>
         </>}>
         <p className="tc-stok-not">Belge değişmez. Eski belgenin bütün hareketleri ters çevrilir ve doğru satırlarla yeni belge açılır. Gelmeyen kalemin miktarını 0 yazın; tamamen iptalde yeni belge satırsız açılır. Eski satırların Logo durumu olduğu gibi kalır.</p>
-        <div className="tc-stok-form"><SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} /></div>
+        <div className="tc-stok-form"><SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={belge.tur} /></div>
       </Pencere>
       {baslangic && (
         <Pencere acik={duzeltmelerAcik} kapat={() => setDuzeltmelerAcik(false)} baslik={`Düzeltmeler (${baslangic.duzeltmeler.length})`} tur="yan" genis>

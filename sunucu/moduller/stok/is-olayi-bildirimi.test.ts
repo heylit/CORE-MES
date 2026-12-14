@@ -136,6 +136,18 @@ describe('stok: gerçekleşen iş olayları bildirimi (gerçek PostgreSQL)', () 
     assert.equal((await satirlar('stok.mal-kabul-yapildi')).length, sayi);
   });
 
+  // 4477: siparişsiz "diğer" girişte GKK kartının görevi satın almadakiyle aynıdır; mal kabul yaygısı yine yalnız satın almada.
+  test('4477: diğer türündeki GKK satırı kaliteye görev açar, mal kabul yaygısı vermez', async () => {
+    await tabanAl();
+    const k = await kart(true);
+    const sayi = (await satirlar('stok.mal-kabul-yapildi')).length;
+    assert.equal((await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: k, miktar: '2' }] })).durum, 200);
+    const gkk = (await satirlar('stok.gkk-bekliyor')).filter((x) => x.kisiId === kisiler.get('kalite'));
+    assert.equal(gkk.length, 1);
+    assert.equal(gkk[0]!.sinif, 'gorev');
+    assert.equal((await satirlar('stok.mal-kabul-yapildi')).length, sayi);
+  });
+
   test('düzeltilen mal kabulün GKK görevi kapanır; doğru satır yeni görev açar', async () => {
     await tabanAl();
     const k = await kart(true);

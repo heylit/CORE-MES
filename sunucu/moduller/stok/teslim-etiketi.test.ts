@@ -84,8 +84,12 @@ describe('4404 teslim etiketi değerleri (gerçek PostgreSQL)', () => {
     assert.equal(Number(e!.miktar), 40);
     assert.equal(e!.malzemeAd, 'Örnek çubuk');
     assert.equal(e!.gonderenAd, 'Örnek Yönetici');
-    assert.deepEqual([e!.kaynak, e!.hedef], [{ ad: 'Örnek zemin 1', opNo: null }, { ad: 'Örnek zemin 2', opNo: null }]);
+    // 4475: zemin depo konumudur; ortak etikette "DEPO" yazar.
+    assert.deepEqual([e!.kaynak, e!.hedef], [{ ad: 'Örnek zemin 1', opNo: null, depo: true }, { ad: 'Örnek zemin 2', opNo: null, depo: true }]);
     assert.equal(e!.statuAd, null);
+    const istTeslim = await teslim({ hedef: istasyonKonumu });
+    const [ist] = await o().vt.tx((db) => teslimEtiketleri(db, [istTeslim]));
+    assert.equal(ist!.hedef.depo, false, 'istasyon konumu depo sayılmaz');
   });
 
   test("Basılacaklar'a yalnız istasyona yolda giden teslim düşer; iptal ve depoya giden düşmez, pencereden eski düşmez", async () => {

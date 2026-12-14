@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, emirsizStatuPaylari, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1255,5 +1255,24 @@ describe('4404 malzeme etiketi adım numaraları', () => {
     assert.equal(iki.ortakMi(99), true, 'üretim partisi');
     assert.equal(iki.ortakMi(null), true);
     assert.deepEqual(teslimZinciriSecimi({ id: 4, partiId: null }, [{ id: 4, partiId: null }, { id: 2, partiId: 30 }]).haricPartiler, [30]);
+  });
+});
+
+// 4481 D2: emirsiz partinin statülü satırları emirlerin rezervine bölünür; rezerv konumsuzdur, bir kez dağıtılır.
+describe('emirsizStatuPaylari (4481 D2)', () => {
+  const p = (satirlar: [number, number][], rezervler: [number, number][]) => [...emirsizStatuPaylari(
+    satirlar.map(([id, m]) => ({ id, miktar: BigInt(m) * 1000n })), rezervler.map(([e, m]) => ({ uretimEmriId: e, miktar: BigInt(m) * 1000n })),
+  )].map(([id, x]) => [id, x.map((y) => [y.uretimEmriId, Number(y.miktar / 1000n)])]);
+  test('tek satır, tek emir: rezerv kadar', () => assert.deepEqual(p([[1, 5]], [[7, 5]]), [[1, [[7, 5]]]]));
+  test('iki emir 3 + 2: her biri kendi payını alır; satır 4 iken küçük kimlikli emir önce, toplam satırı aşmaz', () => {
+    assert.deepEqual(p([[1, 5]], [[9, 2], [8, 3]]), [[1, [[8, 3], [9, 2]]]]);
+    assert.deepEqual(p([[1, 4]], [[8, 3], [9, 2]]), [[1, [[8, 3], [9, 1]]]]);
+  });
+  test('iki konum: pay bir kez dağıtılır, ilk satırda karşılanan ikinci satırda görünmez', () => {
+    assert.deepEqual(p([[1, 4], [2, 5]], [[8, 3], [9, 2]]), [[1, [[8, 3], [9, 1]]], [2, [[9, 1]]]]);
+  });
+  test('rezerv yoksa ya da satır boşsa pay yok', () => {
+    assert.deepEqual(p([[1, 5]], []), []);
+    assert.deepEqual(p([[1, 0]], [[8, 3]]), []);
   });
 });
