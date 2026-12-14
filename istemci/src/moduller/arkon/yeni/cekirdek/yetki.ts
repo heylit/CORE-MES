@@ -28,11 +28,17 @@ export function yetkiVar(kisi: Pick<User, 'role'> | null, matris: PermMatrix, k:
 // Arkon sayfa anahtarı (yeni ekranın adres parçası) -> sayfa yetkisi. Operatör ekranının eski işareti boştu, burada `operator`.
 export const SAYFA_YETKISI: Readonly<Record<string, Perm>> = {
   operator: 'page.op', pano: 'page.board', planlama: 'page.plan', kuyruk: 'page.plan', hazirlik: 'page.prep', anomali: 'page.board',
-  kalite: 'page.quality', bakim: 'page.maint', raporlar: 'page.report', cizim: 'page.draw', onizle: 'page.prep',
+  kalite: 'page.quality', bakim: 'page.maint', raporlar: 'page.report', cizim: 'page.draw', onizle: 'page.prep', 'hazirlik-isler': 'page.prep',
 };
-const ILK_SAYFA_SIRASI = ['operator', 'pano', 'planlama', 'hazirlik', 'kalite', 'bakim', 'raporlar', 'cizim'] as const;
+// 4487: sekmeli sayfa, sekmelerinden birini gören role görünür.
+export const SEKMELI_SAYFALAR: Readonly<Record<string, readonly string[]>> = {
+  hazirlik: ['hazirlik-isler', 'kalite'], uretim: ['pano', 'planlama', 'anomali', 'bakim'], raporlar: ['raporlar'],
+};
+const ILK_SAYFA_SIRASI = ['operator', 'hazirlik', 'uretim', 'raporlar', 'cizim'] as const;
 
 export function sayfaGorunur(sayfa: string, kisi: Pick<User, 'role'> | null, matris: PermMatrix): boolean {
+  const sekmeler = SEKMELI_SAYFALAR[sayfa];
+  if (sekmeler !== undefined) return sekmeler.some((s) => yetkiVar(kisi, matris, SAYFA_YETKISI[s] ?? 'page.op'));
   return sayfa === 'ayarlar' || yetkiVar(kisi, matris, SAYFA_YETKISI[sayfa] ?? 'page.op');
 }
 

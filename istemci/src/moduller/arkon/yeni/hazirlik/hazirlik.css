@@ -750,3 +750,45 @@
   .tc-ay2-takip-izgara .tc-ay2-takip-acici { min-inline-size: 0; max-inline-size: 100%; }
   .tc-ay2-takip-izgara td[data-sutun="ad"] { overflow: hidden; }
 }
+
+/* 4487 ön izleme: paket içinin üç düzeni. Adım ızgarası yerine tek satır sekme şeridi; başlıkta ilerleme ve birincil gönder. */
+.tc-uh-ilerleme { display: grid; gap: var(--b-1); min-inline-size: calc(var(--b-6) * 3); }
+.tc-ay2[data-uh] .tc-ay2-adimlar { display: flex; flex-wrap: nowrap; gap: var(--b-1); overflow-x: auto; border-block-end: var(--cizgi-ince) solid var(--edge); padding-block-end: 0; }
+.tc-ay2[data-uh] .tc-ay2-adimlar > li { flex: 0 0 auto; }
+.tc-ay2[data-uh] .tc-ay2-adimlar button { inline-size: auto; border: 0; border-radius: 0; background: none; border-block-end: var(--b-1) solid transparent; color: var(--muted); }
+.tc-ay2[data-uh] .tc-ay2-adimlar button[aria-current="step"] { background: none; color: var(--ink); border-block-end-color: var(--sig); }
+.tc-ay2[data-uh] .tc-ay2-adimlar .tc-ay2-adim-no { inline-size: var(--b-5); block-size: var(--b-5); }
+.tc-ay2[data-uh] .tc-ay2-emir h1 { font-size: var(--yazi-xl); }
+.tc-ay2[data-uh] .tc-ay2-geri { display: inline-flex; }
+@media (min-width: 1024px) {
+  /* A: paket içi tam sayfa; tablo yerine geçer. */
+  .tc-ay2[data-uh="a"][data-duzen] .tc-ay2-liste { display: none; }
+  .tc-ay2[data-uh="a"][data-duzen] .tc-ay2-duzen { position: static; inline-size: auto; padding: 0; border: 0; background: none; animation: none; }
+  /* B: bölünmüş görünüm; tablo solda kalır, paket sağda kalıcı panelde, sekmeler panelin solunda dikey. */
+  .tc-ay2[data-uh="b"][data-duzen] .tc-ay2-govde { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .tc-ay2[data-uh="b"][data-duzen] .tc-ay2-duzen {
+    position: sticky; inset-block-start: var(--b-3); inline-size: auto; max-block-size: calc(var(--tc-ay-vh, 100vh) - var(--ust-cubuk) - var(--b-6)); overflow: auto;
+    grid-template-columns: max-content minmax(0, 1fr); align-items: start; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel); animation: none;
+  }
+  .tc-ay2[data-uh="b"][data-duzen] .tc-ay2-duzen > :not(.tc-ay2-adimlar):not(.tc-ay2-sekme) { grid-column: 1 / -1; }
+  .tc-ay2[data-uh="b"] .tc-ay2-adimlar { flex-direction: column; overflow: visible; border-block-end: 0; border-inline-end: var(--cizgi-ince) solid var(--edge); padding-inline-end: var(--b-2); position: sticky; inset-block-start: 0; }
+  .tc-ay2[data-uh="b"] .tc-ay2-adimlar button { inline-size: 100%; justify-content: start; border-block-end: 0; border-inline-start: var(--b-1) solid transparent; }
+  .tc-ay2[data-uh="b"] .tc-ay2-adimlar button[aria-current="step"] { border-inline-start-color: var(--sig); }
+  /* C: büyük pencere; tablo yerinde kalır. */
+  .tc-ay2[data-uh="c"][data-duzen] .tc-ay2-duzen { inset: var(--b-5); inline-size: auto; grid-auto-rows: max-content; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-3); }
+}
+/* 4487: Hazırlık işleri tablosu. */
+.tc-uh-isler { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-uh-emir { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-uh-emir > span { color: var(--muted); }
+.tc-uh-hazirlik { display: grid; gap: var(--b-1); min-inline-size: calc(var(--b-6) * 2); }
+.tc-uh-aciklama { color: var(--muted); }
+.tc-uh-eylemler { display: inline-flex; gap: var(--b-2); }
+.tc-uh-eylem { font-weight: 700; color: var(--ink); }
+/* B: dar panelde operasyon tipi kartları tek sütun. */
+@media (min-width: 1024px) {
+  .tc-ay2[data-uh="b"][data-duzen] .tc-ay2-tur-secici { grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 5), 1fr)); }
+}
+.tc-ay2[data-uh] .tc-ay2-adim-no[data-eksik] { background: var(--hazard); color: var(--hazard-ink); }
+.tc-uh-bulunamadi { display: flex; align-items: center; gap: var(--b-2); }
+.tc-uh-aciklama { display: block; white-space: normal; overflow-wrap: anywhere; min-inline-size: calc(var(--b-6) * 5); max-inline-size: calc(var(--b-6) * 7); }

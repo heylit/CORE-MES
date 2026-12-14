@@ -1,13 +1,28 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
-import { TmiYansimalari } from './TmiYansimalari.tsx';
 import { ArkonAyriSayfa, ArkonYeni } from './yeni/ArkonYeni.tsx';
 import './cikis-temizligi.ts';
 
 // 3688: "Hazırlık durumu" sayfası kalktı; matris Üretim Hazırlık listesinde ve Adım Durumu'ndadır. Eski adres ve yer imleri Adım Durumu'na gider.
 const HazirlikDurumuAdresi = () => <Navigate replace to="/adim-durumu" />;
-// Kuyruk'un ayrı ekranı yok; yer imleri Üretim Hazırlık > Plan Kuyruğu'na gider (Kuyruk yetkisiyle salt okunur).
-const KuyrukAdresi = () => <Navigate replace to="/arkon/planlama" />;
+// 4487: kalkan sayfaların adresi yeni sayfanın sekmesine gider; sorgu ve işaret korunur (sunucu bildirimleri eski adresi verir).
+export const TASINAN_ADRESLER: Readonly<Record<string, string>> = {
+  '/arkon/pano': '/arkon/uretim?bolum=pano', '/arkon/planlama': '/arkon/uretim?bolum=kuyruk', '/kuyruk': '/arkon/uretim?bolum=kuyruk',
+  '/arkon/anomali': '/arkon/uretim?bolum=sapmalar', '/arkon/bakim': '/arkon/uretim?bolum=bakim',
+  '/arkon/kalite': '/arkon/hazirlik?bolum=kalite', '/arkon/tmi-yansimalari': '/arkon/raporlar?bolum=aktarim',
+};
+export function tasinanAdres(yol: string, arama: string, isaret: string): string | null {
+  const hedef = TASINAN_ADRESLER[yol];
+  if (hedef === undefined) return null;
+  const [y, s] = hedef.split('?') as [string, string];
+  const birlesik = new URLSearchParams(arama);
+  for (const [a, d] of new URLSearchParams(s)) birlesik.set(a, d);
+  return `${y}?${birlesik.toString()}${isaret}`;
+}
+function TasinanAdres() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={tasinanAdres(pathname, search, hash) ?? '/arkon'} />;
+}
 const YeniTerminal = () => <ArkonAyriSayfa sayfa="operator" />;
 
 // Eski çerçevenin adresleri (`<kök>/eski/...`) kalktı (1418, karar 1392 a); yer imleri aynı yolun yeni adresine gider, sorgu ve işaret korunur.
@@ -27,10 +42,11 @@ export const rotalar: ModulRotasi[] = [
   // Operatör menüde gezip döndüğünde terminal yeniden kurulmaz, yarım iş yerinde kalır.
   { yol: '/uretim-terminali', ekran: YeniTerminal, kalici: true },
   { yol: '/uretim-terminali/eski', ekran: EskiAdres },
-  { yol: '/kuyruk', ekran: KuyrukAdresi },
+  { yol: '/kuyruk', ekran: TasinanAdres },
   { yol: '/kuyruk/eski', ekran: EskiAdres },
   // Sabit yollar /arkon/:sayfa'dan önce eşlenir.
-  { yol: '/arkon/tmi-yansimalari', ekran: TmiYansimalari },
+  { yol: '/arkon/tmi-yansimalari', ekran: TasinanAdres },
+  ...['pano', 'planlama', 'anomali', 'bakim', 'kalite'].map((s) => ({ yol: `/arkon/${s}`, ekran: TasinanAdres })),
   { yol: '/arkon/hazirlik-matrisi', ekran: HazirlikDurumuAdresi },
   { yol: '/arkon/eski', ekran: EskiAdres },
   { yol: '/arkon/eski/:sayfa', ekran: EskiAdres },

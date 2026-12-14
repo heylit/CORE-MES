@@ -1,0 +1,4 @@
+/* 4487: Üretim ve Raporlar sekmeli sayfa; sekme şeridi sayfanın üstünde bir kez. */
+.tc-uh-merkez { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-uh-merkez-sekmeler { min-width: 0; }
+.tc-uh-merkez-govde { display: grid; gap: var(--b-4); min-width: 0; }

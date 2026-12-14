@@ -28,27 +28,13 @@ export const ARKON_IKINCI_MENU = {
   baslik: 'Üretim Hazırlık',
   simge: 'cube',
   cerceveli: true,
+  // 4487: Üretim Hazırlık dört sayfadır; eski sayfalar bu sayfaların sekmesidir (adresleri yönlenir, istemci arkon/rotalar.tsx).
+  // Madde, sekmelerinden birini gören role görünür; sekme yine kendi Arkon sayfa yetkisiyle açılır.
   gruplar: [
     { maddeler: [
-      { anahtar: 'pano', baslik: 'Pano', yol: '/arkon/pano', simge: 'grid', islem: 'arkon.planlama', veya: PANO_ROLLERI },
-      // Kuyruk yetkisiyle gören, sıra yetkisi yoksa salt okunur görür (4082; ekran istemci arkon/yeni/sayfalar.ts planKuyruguSaltMi).
-      { anahtar: 'planlama', baslik: 'Plan Kuyruğu', yol: '/arkon/planlama', simge: 'list', islem: 'arkon.planlama', veya: ['arkon.hazirlik', 'arkon.amir', 'arkon.yonetici', 'sayfa.kuyruk'] },
-    ] },
-    { baslik: 'Hazırlık', maddeler: [
-      { anahtar: 'hazirlik', baslik: 'Üretim Terminali Hazırlık', yol: '/arkon/hazirlik', simge: 'layers', islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.yonetici'] },
-      // Hazırlık rolleri ve amir görür (kart #1193, 2421-4 a); sunucudaki anomali uçları da bu dört işlemi ister.
-      { anahtar: 'anomali', baslik: 'Üretim Anomalisi', yol: '/arkon/anomali', simge: 'alert', islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.amir', 'arkon.yonetici'] },
-      // Numune, ölçüm ve SPC Kalite Merkezi'nde, ölçü aletleri Kalibrasyon'dadır; burada yalnız paket onayı kalır ve onu yalnız kalite ile
-      // yönetici verir (pkg.approve). Çizim stüdyosu Ayarlar'daki "PDF ve 3B okuma" kartından açılır.
-      { anahtar: 'kalite', baslik: 'Kalite onayları', yol: '/arkon/kalite', simge: 'check', islem: 'arkon.kalite', veya: ['arkon.yonetici'] },
-    ] },
-    { baslik: 'Takip', maddeler: [
-      { anahtar: 'bakim', baslik: 'Bakım', yol: '/arkon/bakim', simge: 'wrench', islem: 'arkon.bakim', veya: ['arkon.amir', 'arkon.yonetici'] },
-      { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/arkon/raporlar', simge: 'chart', islem: 'arkon.planlama', veya: PANO_ROLLERI },
-      // TMI ekranıdır, çerçevede açılmaz.
-      { anahtar: 'tmi-yansimalari', baslik: 'CORE\'a yazılamayanlar', yol: '/arkon/tmi-yansimalari', simge: 'alert', islem: 'arkon.yansima-oku' },
-    ] },
-    { baslik: 'Sistem', maddeler: [
+      { anahtar: 'hazirlik', baslik: 'Hazırlık', yol: '/arkon/hazirlik', simge: 'layers', islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.kalite', 'arkon.yonetici'] },
+      { anahtar: 'uretim', baslik: 'Üretim', yol: '/arkon/uretim', simge: 'grid', islem: 'arkon.planlama', veya: [...PANO_ROLLERI, 'sayfa.kuyruk'] },
+      { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/arkon/raporlar', simge: 'chart', islem: 'arkon.planlama', veya: [...PANO_ROLLERI, 'arkon.yansima-oku'] },
       { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/arkon/ayarlar', simge: 'gear', islem: 'sayfa.arkon' },
     ] },
   ],

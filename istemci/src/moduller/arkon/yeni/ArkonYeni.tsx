@@ -285,7 +285,8 @@ function AcikEkran({
   const planSalt = planKuyruguSaltMi(islemler, baglam.sayfaGorunur('planlama'));
   const gorunur = (m: SekmeMaddesi): boolean =>
     maddeGorunurMu(m, gecerli)
-    && (Object.hasOwn(SAYFA_DISI, m.anahtar) || baglam.sayfaGorunur(m.anahtar) || (m.anahtar === 'planlama' && planSalt));
+    && (Object.hasOwn(SAYFA_DISI, m.anahtar) || baglam.sayfaGorunur(m.anahtar) || (m.anahtar === 'uretim' && planSalt)
+      || (m.anahtar === 'raporlar' && islemler.includes('arkon.yansima-oku')));
   const sekmeler = maddeler.filter(gorunur);
 
   // Ayrı sayfa (Üretim Terminali, Kuyruk) sekmede değil; kuralı sayfaAcilabilir'dedir.
@@ -311,14 +312,14 @@ function AcikEkran({
   const ayri = sayfa !== null && tanim?.ayri === true;
   const acik = sayfa !== null && (ayri
     ? ayriAcik(sayfa)
-    : secili !== null && sekmeler.some((m) => m.anahtar === secili) && (baglam.sayfaGorunur(sayfa) || (sayfa === 'planlama' && planSalt)));
+    : secili !== null && sekmeler.some((m) => m.anahtar === secili) && (sayfa === secili || baglam.sayfaGorunur(sayfa)));
   const etiket = ayri ? tanim?.baslik : maddeler.find((m) => m.anahtar === secili)?.baslik;
   if (!acik && !ayri && sayfa !== null && sabitSayfa === undefined) {
     const hedef = girisHedefi();
     if (hedef !== null && hedef !== sayfaAdresi(sayfa)) return <Navigate replace to={hedef} />;
   }
 
-  const Ekran = sayfa === 'planlama' && planSalt ? SAYFALAR.kuyruk.ekran : tanim?.ekran;
+  const Ekran = tanim?.ekran;
   return (
     <ArkonBaglamiKaynagi.Provider value={baglam}>
       <ArkonCizimOrtami>

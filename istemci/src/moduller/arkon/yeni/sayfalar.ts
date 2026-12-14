@@ -13,7 +13,7 @@ import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 export const KOK = '/arkon';
 
 export type ArkonSayfasi =
-  | 'operator' | 'onizle' | 'pano' | 'planlama' | 'kuyruk' | 'hazirlik' | 'anomali' | 'kalite' | 'cizim' | 'bakim' | 'raporlar' | 'ayarlar';
+  | 'operator' | 'onizle' | 'pano' | 'planlama' | 'kuyruk' | 'hazirlik' | 'anomali' | 'kalite' | 'cizim' | 'bakim' | 'raporlar' | 'ayarlar' | 'uretim';
 
 export interface ArkonEkranOzellikleri {
   sayfa: ArkonSayfasi;
@@ -26,11 +26,11 @@ const parca = <M extends Record<string, unknown>>(yukle: () => Promise<M>, ad: k
   lazy(async () => ({ default: (await yukle())[ad] as ComponentType<ArkonEkranOzellikleri> }));
 
 const operator = () => import('./operator/index.tsx');
-const hazirlik = () => import('./hazirlik/index.tsx');
 const pano = () => import('./pano/index.tsx');
 const kalite = () => import('./kalite/index.tsx');
 const cizim = () => import('./cizim/index.tsx');
 const ayarlar = () => import('./ayarlar/index.tsx');
+const merkez = () => import('./merkez/Merkezler.tsx');
 
 export interface SayfaTanimi {
   ekran: Ekran;
@@ -50,13 +50,15 @@ export const SAYFALAR = {
   pano: { ekran: parca(pano, 'Pano') },
   planlama: { ekran: parca(pano, 'PlanKuyrugu') },
   kuyruk: { ekran: parca(pano, 'Kuyruk'), baslik: 'Kuyruk', simge: 'layers', islem: 'sayfa.kuyruk', ayri: true },
-  hazirlik: { ekran: parca(hazirlik, 'Hazirlik') },
+  hazirlik: { ekran: parca(merkez, 'HazirlikMerkezi') },
   anomali: { ekran: parca(pano, 'Anomali') },
   kalite: { ekran: parca(kalite, 'Kalite') },
   // Menüde yoktur; Ayarlar'daki "PDF ve 3B okuma" kartından açılır, sekmesi Ayarlar'dır.
   cizim: { ekran: parca(cizim, 'Cizim'), ust: 'ayarlar' },
   bakim: { ekran: parca(kalite, 'Bakim') },
-  raporlar: { ekran: parca(kalite, 'Raporlar') },
+  raporlar: { ekran: parca(merkez, 'Raporlar') },
+  // 4487: Pano, Kuyruk, Sapmalar ve Bakım sekmeli tek sayfada.
+  uretim: { ekran: parca(merkez, 'Uretim') },
   ayarlar: { ekran: parca(ayarlar, 'Ayarlar') },
 } as const satisfies Record<ArkonSayfasi, SayfaTanimi>;
 export const sayfaMi = (s: string | undefined): s is ArkonSayfasi => s !== undefined && Object.hasOwn(SAYFALAR, s);
@@ -88,10 +90,12 @@ export function planKuyruguSaltMi(islemler: readonly string[], planSayfasiGorur:
 // operatör operatör ekranından, Pano'yu görebilen öteki roller Pano'dan girer.
 // Üretim Hazırlık'ı yalnız Kuyruk yetkisiyle gören Plan Kuyruğu'ndan girer (4082): operatör terminale yönlenmez.
 export function arkonGirisSayfasi(rol: ArkonRolu, islemler: readonly string[]): ArkonSayfasi {
-  if (!islemler.includes('sayfa.arkon') && islemler.includes(KUYRUK_ISLEMI)) return 'planlama';
+  if (!islemler.includes('sayfa.arkon') && islemler.includes(KUYRUK_ISLEMI)) return 'uretim';
   if (rol === 'operator') return 'operator';
-  const pano = sekmeMaddeleri().find((m) => m.anahtar === 'pano');
-  return pano !== undefined && maddeGorunurMu(pano, islemler) ? 'pano' : 'operator';
+  // 4487: hazırlık ve planlama Hazırlık'tan, öteki roller Üretim'den girer.
+  if (rol === 'prep' || rol === 'plan' || rol === 'admin') return 'hazirlik';
+  const uretim = sekmeMaddeleri().find((m) => m.anahtar === 'uretim');
+  return uretim !== undefined && maddeGorunurMu(uretim, islemler) ? 'uretim' : 'operator';
 }
 
 // Ayrı sayfanın adresi TMI'deki kendi menü satırıdır (Üretim Terminali, Kuyruk).
