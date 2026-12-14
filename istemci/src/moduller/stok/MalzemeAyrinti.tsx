@@ -16,6 +16,7 @@ import { AmbalajIkonu } from './AmbalajIkonu.tsx';
 import { EmirSecici } from './EmirSecici.tsx';
 import { PartiBelgeleri } from './PartiBelgeleri.tsx';
 import { PartiIziPenceresi } from './PartiIzi.tsx';
+import { paneliAc } from './panel-olayi.ts';
 import { useStatuAdi, useStatuParcalari } from './statu.ts';
 import { MALZEME_BOLUMLERI, MalzemeBolumIcerigi, MalzemeBolumSecici, MalzemeOzetSeridi, malzemeSekmeleri, type MalzemeBolumu } from './MalzemeBolumleri.tsx';
 import './stok.css';
@@ -208,6 +209,8 @@ export function MalzemeAyrinti() {
   const id = Number(useParams().id);
   const cikabilir = useIslem('stok.cikis');
   const tasiyabilir = useIslem('stok.transfer');
+  // Okut paneli (teslim formu) yalnız stok.istek ile kurulur; yetkisi olmayana düğme açılmayan panel vaat etmesin.
+  const panelli = useIslem('stok.istek');
   const girebilir = useIslem('stok.giris');
   const tanimlar = useIslem('stok.malzeme-ayari');
   const sepetYetkisi = useIslem('stok.transfer');
@@ -279,6 +282,8 @@ export function MalzemeAyrinti() {
     ) :
       <span className="tc-stok-eylem">
         {tasiyabilir && <Dugme onClick={() => setIslem({ tur: 'tasima', b })}>Taşı</Dugme>}
+        {/* 4475 D3b: depodan emrin adımına teslim; Okut paneli Elimdekiler bu konum ve satırla açılır, etiket adımı yazar. */}
+        {tasiyabilir && panelli && !b.miktar.startsWith('-') && <Dugme simge="upload" onClick={() => paneliAc({ sekme: 'et', teslim: { konumId: b.konumId, malzemeId: b.malzemeId, partiId: b.partiId, statuId: b.statuId } })}>Teslim et</Dugme>}
         {cikabilir && <Dugme onClick={() => setIslem({ tur: 'cikis', b })}>Çıkış</Dugme>}
         {sepetYetkisi && !b.miktar.startsWith('-') && <Dugme onClick={() => setIslem({ tur: 'sepet', konumId: b.konumId })}>Sepete</Dugme>}
         {ayirabilir && statuHedefleri.length > 1 && !b.miktar.startsWith('-') && <Dugme simge="rotate" aria-label="Statüye al" title="Statüye al" onClick={() => setIslem({ tur: 'statu', b })} />}

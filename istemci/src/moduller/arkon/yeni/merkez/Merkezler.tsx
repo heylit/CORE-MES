@@ -1,8 +1,12 @@
-import { Suspense, lazy, type ComponentType } from 'react';
+import { Suspense, lazy, useMemo, type ComponentType } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { DurumKutusu, Sekmeler, panelKimligi, sekmeKimligi } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Sekmeler, panelKimligi, sekmeKimligi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { useTema } from '../../../../ortak/veri/tema.ts';
+import { MerkezSeridiBaglami } from '../ortak/merkezSeridi.ts';
+import { SaatSeridi } from '../ortak/SaatSeridi.tsx';
+import { IsMerkeziSuzgeci, useYerelSecim } from '../pano/ortak.tsx';
 import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
 import { planKuyruguSaltMi, sekmeAcikMi } from '../sayfalar.ts';
 import { useArkon } from '../veri/baglam.ts';
@@ -20,6 +24,8 @@ export interface Bolum {
   // Sekmenin kural anahtarı: TMI işlem kapısı (paylasilan/sayfalar/arkon.ts ARKON_SEKME_KAPILARI) ve Arkon sayfa yetkisi
   // (cekirdek/yetki.ts SAYFA_YETKISI) bu anahtarla sorulur.
   sayfa: string;
+  // Tesis (iş merkezi) çipleri ortak şeritte yalnız tesise göre süzen sekmede görünür.
+  tesis?: boolean;
 }
 
 const yukle = <M extends Record<string, unknown>>(f: () => Promise<M>, ad: keyof M & string) =>
@@ -35,8 +41,8 @@ const PlanKuyruguEkrani = yukle(kuyruk, 'PlanKuyruguSayfasi');
 const KuyrukEkrani = yukle(kuyruk, 'KuyrukSayfasi');
 
 export const URETIM_BOLUMLERI: readonly Bolum[] = [
-  { anahtar: 'pano', baslik: 'Pano', simge: 'grid', ekran: yukle(pano, 'PanoSayfasi'), sayfa: 'pano' },
-  { anahtar: 'kuyruk', baslik: 'Kuyruk', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama' },
+  { anahtar: 'pano', baslik: 'Pano', simge: 'grid', ekran: yukle(pano, 'PanoSayfasi'), sayfa: 'pano', tesis: true },
+  { anahtar: 'kuyruk', baslik: 'Kuyruk', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
   { anahtar: 'sapmalar', baslik: 'Sapmalar', simge: 'alert', ekran: yukle(anomali, 'AnomaliSayfasi'), sayfa: 'anomali' },
   { anahtar: 'bakim', baslik: 'Bakım', simge: 'wrench', ekran: yukle(bakim, 'BakimSayfasi'), sayfa: 'bakim' },
 ];
@@ -56,7 +62,24 @@ export function useGorunenBolumler(bolumler: readonly Bolum[]): Bolum[] {
   });
 }
 
-export function BolumluSayfa({ etiket, bolumler, ozellikler }: { etiket: string; bolumler: readonly Bolum[]; ozellikler: ArkonEkranOzellikleri }) {
+// Ortak şerit: bağlantı, saat ve vardiya, tema; tesis çipleri sekme değişince aynı seçimle kalır. Şerit sekme gövdesinin dışındadır,
+// sekme değişince yeniden kurulmaz.
+function OrtakSerit({ secili, wc, wcYaz }: { secili: Bolum; wc: string; wcYaz: (v: string) => void }) {
+  const { tema, degistir } = useTema();
+  return (
+    <>
+      <div className="tc-uh-merkez-saat" role="group" aria-label="Bağlantı ve vardiya">
+        <SaatSeridi />
+        <Dugme simge={tema === 'dark' ? 'sun' : 'moon'} onClick={degistir} aria-label="Tema değiştir" title="Tema değiştir" />
+      </div>
+      {secili.tesis ? <div className="tc-uh-merkez-tesis"><IsMerkeziSuzgeci deger={wc} degistir={wcYaz} /></div> : null}
+    </>
+  );
+}
+
+export function BolumluSayfa({ etiket, bolumler, ozellikler, serit = false }: { etiket: string; bolumler: readonly Bolum[]; ozellikler: ArkonEkranOzellikleri; serit?: boolean }) {
+  const [wc, wcYaz] = useYerelSecim('uretimWc', '');
+  const baglam = useMemo(() => ({ wc, wcYaz }), [wc, wcYaz]);
   const gorunen = useGorunenBolumler(bolumler);
   const [arama, aramaYaz] = useSearchParams();
   const istenen = arama.get(BOLUM);
@@ -65,16 +88,20 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler }: { etiket: string;
   const sec = (a: string) => aramaYaz((x) => { const y = new URLSearchParams(x); y.set(BOLUM, a); return y; });
   const Ekran = secili.ekran;
   const sekmeAdi = `uh-${etiket}`;
+  const govde = (
+    <div className="tc-uh-merkez-govde" role="tabpanel" id={gorunen.length > 1 ? panelKimligi(sekmeAdi, secili.anahtar) : undefined} aria-labelledby={gorunen.length > 1 ? sekmeKimligi(sekmeAdi, secili.anahtar) : undefined}>
+      <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Ekran {...ozellikler} /></Suspense>
+    </div>
+  );
   return (
-    <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')}>
-      {gorunen.length > 1 ? (
+    <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')} data-serit={serit ? '' : undefined}>
+      {gorunen.length > 1 || serit ? (
         <div className="tc-uh-merkez-sekmeler">
-          <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} />
+          {gorunen.length > 1 ? <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} /> : null}
+          {serit ? <OrtakSerit secili={secili} wc={wc} wcYaz={wcYaz} /> : null}
         </div>
       ) : null}
-      <div className="tc-uh-merkez-govde" role="tabpanel" id={gorunen.length > 1 ? panelKimligi(sekmeAdi, secili.anahtar) : undefined} aria-labelledby={gorunen.length > 1 ? sekmeKimligi(sekmeAdi, secili.anahtar) : undefined}>
-        <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Ekran {...ozellikler} /></Suspense>
-      </div>
+      {serit ? <MerkezSeridiBaglami.Provider value={baglam}>{govde}</MerkezSeridiBaglami.Provider> : govde}
     </div>
   );
 }
@@ -87,5 +114,5 @@ export const HAZIRLIK_BOLUMLERI: readonly Bolum[] = [
 ];
 
 export function HazirlikMerkezi(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Hazırlık" bolumler={HAZIRLIK_BOLUMLERI} ozellikler={o} />; }
-export function Uretim(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} />; }
+export function Uretim(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} serit />; }
 export function Raporlar(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Raporlar" bolumler={RAPOR_BOLUMLERI} ozellikler={o} />; }

@@ -8,14 +8,14 @@ import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { anlikVardiyasi, cagrilariTopla, panoOzeti, type PanoVerisi, type Renk } from './kurallar.ts';
 import { DikkatPaneli } from './DikkatPaneli.tsx';
 import { IstasyonTablosu } from './IstasyonTablosu.tsx';
-import { IsMerkeziSuzgeci, SayfaCercevesi, useYerelSecim } from './ortak.tsx';
+import { IsMerkeziSuzgeci, SayfaCercevesi, useTesisSecimi } from './ortak.tsx';
 
 // Fabrika panosu (pano-planlama.ts BoardApp): bütün istasyonlar canlı, vardiya OEE'si, açık çağrı ve arıza, yaklaşan planlı duruş; TV modu.
 // 3885 B: üstte özet şeridi, solda iş merkezine göre gruplu istasyon tablosu (veri ızgarası), sağda "Dikkat isteyenler" paneli.
 
 export function PanoSayfasi() {
   const { depo, ayarlar } = useArkon();
-  const [wc, wcYaz] = useYerelSecim('boardWc', '');
+  const [wc, wcYaz, ortakTesis] = useTesisSecimi('boardWc');
   const [tv, tvYaz] = useState(false);
   const [d, dYaz] = useState<PanoVerisi | null>(null);
   const simdi = useSimdi(5000);
@@ -73,8 +73,8 @@ export function PanoSayfasi() {
   const ek = <Dugme simge="expand" onClick={tvDegistir}>{tv ? 'TV modundan çık' : 'TV modu'}</Dugme>;
   return (
     <div className="tc-ay-tv-kap" data-tv={tv || undefined}>
-      <SayfaCercevesi simge="grid" baslik="Fabrika panosu" renk="run" ek={ek}>
-        <div className="tc-ay3-arac"><IsMerkeziSuzgeci deger={wc} degistir={wcYaz} /></div>
+      <SayfaCercevesi simge="grid" baslik="Fabrika panosu" renk="run" ek={ek} tam={tv}>
+        {ortakTesis && !tv ? null : <div className="tc-ay3-arac"><IsMerkeziSuzgeci deger={wc} degistir={wcYaz} /></div>}
         <div className="tc-ay3-ozet tc-ay3-pano-ozet" role="group" aria-label="Vardiya özeti" tabIndex={0}>
           {d?.sh.tanimsiz
             ? <VardiyaTanimsiz />

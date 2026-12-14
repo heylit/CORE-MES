@@ -16,7 +16,7 @@ import { useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
 import {
   KART_DURUMLARI, OPTYPE_ADLARI, baskaIstasyonUyarisi, kalanMs, kartDurumu, sahaHedefReddi, seritSirala, takvimle, tasimaPlani, terminCoz, tmiIsi, type SahaHedefi, type Tahmin,
 } from './kurallar.ts';
-import { Cip, IsMerkeziSuzgeci, Secmeli, SayfaCercevesi, gunlugeYaz, useSoyle, useYerelSecim, useYetkiDenetimi } from './ortak.tsx';
+import { Cip, IsMerkeziSuzgeci, Secmeli, SayfaCercevesi, gunlugeYaz, useSoyle, useTesisSecimi, useYerelSecim, useYetkiDenetimi } from './ortak.tsx';
 import { PlanliDuruslar } from './PlanliDuruslar.tsx';
 import { SahaPenceresi, SahaRozeti, type SahaIstegi, type SahaSonucu } from './SahaAtamasi.tsx';
 
@@ -75,7 +75,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
   const soyle = useSoyle();
   const pk = useBelgeler<Pkg>('pkgs', PAKET_ILETILERI);
   const rs = useBelgeler<Result>('results', SONUC_ILETILERI);
-  const [wc, wcYaz] = useYerelSecim('planWc', '');
+  const [wc, wcYaz, ortakTesis] = useTesisSecimi('planWc');
   const [bitenler, bitenlerYaz] = useState(false);
   const [karsilastir, karsilastirYaz] = useYerelSecim('planKarsilastir', false);
   const [surukle, surukleYaz] = useState<string | null>(null);
@@ -453,7 +453,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
   return (
     <div className="tc-ay3-sayfa">
       <div className="tc-ay3-arac tc-ay3-kuyruk-arac">
-        <IsMerkeziSuzgeci deger={wc} degistir={wcYaz} />
+        {ortakTesis ? null : <IsMerkeziSuzgeci deger={wc} degistir={wcYaz} />}
         <Secmeli etiket="Kuyruk türü" deger={gorunum} degistir={gorunumYaz}
           secenekler={[{ k: 'istasyon', etiket: 'İstasyon' }, { k: 'makine', etiket: 'Makine' }, { k: 'kisi', etiket: 'Kişi' }]} />
         {dar && (

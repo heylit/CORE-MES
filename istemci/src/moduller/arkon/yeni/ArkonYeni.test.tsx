@@ -5,7 +5,7 @@ import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { eskiAdresinYenisi, rotalar } from '../rotalar.tsx';
 import { baglantiOzeti } from './ortak/BaglantiDurumu.tsx';
 import { sayfaAcilabilir, yalnizMalKabul, yalnizYukle } from './ArkonYeni.tsx';
-import { SAYFALAR, SAYFA_DISI, arkonGirisSayfasi, sekmeMaddeleri } from './sayfalar.ts';
+import { SAYFALAR, arkonGirisSayfasi, sekmeMaddeleri } from './sayfalar.ts';
 import { arkonAc, KAPISIZ, OPERATOR, sunucuKur, YONETICI, type Deneme } from './test-ortak.tsx';
 import { YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { vardiyaOzetiAcilabilirMi } from './operator/vardiya-ozeti-istegi.ts';
@@ -26,7 +26,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
   it('yollar eski Arkon yollarıyla çakışmaz; her sayfanın bir ekranı vardır', () => {
     expect(() => rotalariTopla({ 'arkon/rotalar.tsx': { rotalar } })).not.toThrow();
     for (const m of sekmeMaddeleri()) {
-      if (!Object.hasOwn(SAYFA_DISI, m.anahtar)) expect(Object.hasOwn(SAYFALAR, m.anahtar)).toBe(true);
+      expect(Object.hasOwn(SAYFALAR, m.anahtar)).toBe(true);
     }
   });
 
@@ -50,11 +50,11 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     const pano = await bolum('Üretim');
     expect(await sekmesi(pano)).toBe('pano');
     expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
-    // Testte cihaz ortak diye kayıtlı değildir: kişisel cihaz bilerek bellekte çalışır (karar 738 a); üst bantta saatin yanındaki
+    // Testte cihaz ortak diye kayıtlı değildir: kişisel cihaz bilerek bellekte çalışır (karar 738 a); ortak şeritte saatin yanındaki
     // durum (soru 488 a) bunu kayıt riski saymaz.
     const durum = await within(pano).findByRole('status', { name: /Sunucuya bağlı/ }, { timeout: 10000 });
     expect(durum.textContent).toContain('Bağlı');
-    expect(durum.closest('.tc-ay-bant')).not.toBeNull();
+    expect(durum.closest('.tc-uh-merkez-saat')).not.toBeNull();
   }, 20000);
 
   it('adres değişince sayfa değişir; CORE ekranı olan madde kendi adresine gider', async () => {

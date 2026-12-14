@@ -28,7 +28,7 @@ import { sayfaGorunur, yetkiVar } from './cekirdek/yetki.ts';
 import { ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
 import { depoyuBaslat, type ArkonDeposu, type ArkonDurumu } from './veri/depo.ts';
 import { tasiyiciYap } from './veri/tasiyici.ts';
-import { KOK, SAYFALAR, SAYFA_DISI, SEKMELI_SAYFALAR, arkonGirisSayfasi, arkonIslemleri, sayfaAdresi, sayfaMi, sekmeAcikMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
+import { KOK, SAYFALAR, SEKMELI_SAYFALAR, arkonGirisSayfasi, arkonIslemleri, sayfaAdresi, sayfaMi, sekmeAcikMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
 import './arkon-yeni.css';
 
 // TS geçişinin Arkon ekranı (Soru 271 c): Üretim Terminali ve Üretim Hazırlık kabuğun içinde, çerçevesiz. Eski adresine geçti (541, 527 1 a):
@@ -280,12 +280,10 @@ function AcikEkran({
 
   if (baglam === null) return <DurumKutusu durum="yukleniyor" />;
 
-  // Madde hem TMI menüsünde (işlemle) hem Arkon'un sayfa yetkisinde görünür olmalı; TMI ekranı olan madde yalnız TMI işlemine bakar.
+  // Madde hem TMI menüsünde (işlemle) hem Arkon'un sayfa yetkisinde görünür olmalı.
   // Plan Kuyruğu'nu Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da görür, salt okunur (4082).
   const gecerli = arkonIslemleri(islemler);
-  const gorunur = (m: SekmeMaddesi): boolean =>
-    maddeGorunurMu(m, gecerli)
-    && (Object.hasOwn(SAYFA_DISI, m.anahtar) || sekmeliGorunur(m.anahtar, islemler, baglam.sayfaGorunur));
+  const gorunur = (m: SekmeMaddesi): boolean => maddeGorunurMu(m, gecerli) && sekmeliGorunur(m.anahtar, islemler, baglam.sayfaGorunur);
   const sekmeler = maddeler.filter(gorunur);
 
   // Ayrı sayfa (Üretim Terminali, Kuyruk) sekmede değil; kuralı sayfaAcilabilir'dedir.
@@ -295,7 +293,7 @@ function AcikEkran({
   const girisHedefi = (): string | null => {
     const giris = arkonGirisSayfasi(arkonRolu, islemler);
     if (sayfaMi(giris) && ayriAcik(giris)) return sayfaAdresi(giris);
-    const hedef = sekmeler.find((m) => m.anahtar === giris) ?? sekmeler.find((m) => !Object.hasOwn(SAYFA_DISI, m.anahtar));
+    const hedef = sekmeler.find((m) => m.anahtar === giris) ?? sekmeler[0];
     return hedef === undefined ? null : sayfaAdresi(hedef.anahtar);
   };
 

@@ -28,13 +28,13 @@ const parca = <M extends Record<string, unknown>>(yukle: () => Promise<M>, ad: k
 
 const operator = () => import('./operator/index.tsx');
 const pano = () => import('./pano/index.tsx');
-const kalite = () => import('./kalite/index.tsx');
 const cizim = () => import('./cizim/index.tsx');
 const ayarlar = () => import('./ayarlar/index.tsx');
 const merkez = () => import('./merkez/Merkezler.tsx');
 
 export interface SayfaTanimi {
-  ekran: Ekran;
+  // Sekmedeki sayfanın (SEKMEDEKI_SAYFA) ekranı yoktur: adresi sekmesine yönlenir, ekranı sekmeli sayfa çizer; kayıt yetki için kalır.
+  ekran?: Ekran;
   // Sekmede görünmeyen sayfa (önizleme): seçili sekme bu olur.
   ust?: ArkonSayfasi;
   // Menüde olmayan sayfanın başlığı, simgesi ve TMI işlemi.
@@ -50,23 +50,20 @@ export const SAYFALAR = {
   onizle: { ekran: parca(operator, 'Onizleme'), ust: 'hazirlik' },
   // 4487: Pano, Plan Kuyruğu, Anomali ve Bakım Üretim'in, Kalite onayları Hazırlık'ın sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
   // sayfa yetkisi ve açılabilirlik bu anahtarlarla sorulur.
-  pano: { ekran: parca(pano, 'Pano'), ust: 'uretim' },
-  planlama: { ekran: parca(pano, 'PlanKuyrugu'), ust: 'uretim' },
+  pano: { ust: 'uretim' },
+  planlama: { ust: 'uretim' },
   kuyruk: { ekran: parca(pano, 'Kuyruk'), baslik: 'Kuyruk', simge: 'layers', islem: 'sayfa.kuyruk', ayri: true },
   hazirlik: { ekran: parca(merkez, 'HazirlikMerkezi') },
-  anomali: { ekran: parca(pano, 'Anomali'), ust: 'uretim' },
-  kalite: { ekran: parca(kalite, 'Kalite'), ust: 'hazirlik' },
+  anomali: { ust: 'uretim' },
+  kalite: { ust: 'hazirlik' },
   // Menüde yoktur; Ayarlar'daki "PDF ve 3B okuma" kartından açılır, sekmesi Ayarlar'dır.
   cizim: { ekran: parca(cizim, 'Cizim'), ust: 'ayarlar' },
-  bakim: { ekran: parca(kalite, 'Bakim'), ust: 'uretim' },
+  bakim: { ust: 'uretim' },
   raporlar: { ekran: parca(merkez, 'Raporlar') },
   uretim: { ekran: parca(merkez, 'Uretim') },
   ayarlar: { ekran: parca(ayarlar, 'Ayarlar') },
 } as const satisfies Record<ArkonSayfasi, SayfaTanimi>;
 export const sayfaMi = (s: string | undefined): s is ArkonSayfasi => s !== undefined && Object.hasOwn(SAYFALAR, s);
-
-// TMI'nin kendi ekranı olan madde: sekmesi o adrese gider (çerçevede de açılmıyordu).
-export const SAYFA_DISI: Readonly<Record<string, string>> = { 'tmi-yansimalari': '/arkon/tmi-yansimalari' };
 
 export interface SekmeMaddesi { anahtar: string; baslik: string; simge: SimgeAdi; islem: string; veya?: readonly string[] }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { TASINAN_ADRESLER, tasinanAdres } from '../../rotalar.tsx';
 import { sekmeliGorunur } from '../ArkonYeni.tsx';
@@ -123,4 +123,93 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     expect(await sekmesi(b)).toBe('kalite');
     expect(within(b).queryByRole('tablist')).toBeNull();
   }, 20000);
+});
+
+// İki iş merkezli tesis: tesis çipleri ancak iki iş merkezinde çizilir.
+const IKI_TESIS = {
+  wcs: [{ id: 'W1', name: 'Talaşlı' }, { id: 'W2', name: 'Montaj' }],
+  sts: [{ id: 'S1', name: 'Torna', wc: 'W1', t: 'cnc', tmi: 7 }, { id: 'S2', name: 'Kontrol', wc: 'W2', t: 'cnc', tmi: 8 }], mcs: [],
+};
+const tesisli = { kv: [{ kimlik: 'plant', surum: 1, govde: { v: IKI_TESIS } }, { kimlik: 'shifts', surum: 1, govde: { v: [{ name: 'A', start: '00:00', end: '23:59', breaks: [] }] } }] };
+const sekmeyeGec = async (b: HTMLElement, ad: RegExp, anahtar: string) => {
+  fireEvent.click(within(b).getByRole('tab', { name: ad }));
+  await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe(anahtar); }, { timeout: 10000 });
+};
+
+describe('Üretim ortak şeridi (T18, T19)', () => {
+  it('T18: bağlantı, saat, vardiya ve tesis çipleri sayfada bir kez; sekme değişince aynı şerit kalır, tesis seçimi Pano ile Kuyruk arasında ortak', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/uretim');
+    const b = await bolum('Üretim');
+    const saat = await waitFor(() => { const x = b.querySelectorAll('.tc-ay-saat'); expect(x).toHaveLength(1); return x[0]!; }, { timeout: 10000 });
+    expect(within(b).getAllByRole('status', { name: /Sunucuya bağlı/ })).toHaveLength(1);
+    expect(within(b).getAllByRole('button', { name: 'Tema değiştir' })).toHaveLength(1);
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    const tesis = await within(b).findByRole('group', { name: 'İş merkezi' }, { timeout: 10000 });
+    expect(within(b).getAllByRole('group', { name: 'İş merkezi' })).toHaveLength(1);
+    fireEvent.click(within(tesis).getByRole('button', { name: 'Montaj' }));
+
+    await sekmeyeGec(b, /Kuyruk/, 'kuyruk');
+    await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 });
+    expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1);
+    expect(b.querySelector('.tc-ay-saat')).toBe(saat);
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    const kuyrukTesis = within(b).getAllByRole('group', { name: 'İş merkezi' });
+    expect(kuyrukTesis).toHaveLength(1);
+    expect(within(kuyrukTesis[0]!).getByRole('button', { name: 'Montaj' }).getAttribute('aria-pressed')).toBe('true');
+
+    // Tesise göre süzmeyen sekmede çip yok; saat yine aynı.
+    await sekmeyeGec(b, /Bakım/, 'bakim');
+    await within(b).findByRole('group', { name: 'Bakım bölümü' }, { timeout: 10000 });
+    expect(within(b).queryByRole('group', { name: 'İş merkezi' })).toBeNull();
+    expect(b.querySelector('.tc-ay-saat')).toBe(saat);
+  }, 30000);
+
+  it('T18 tek sekme: yalnız Pano\'yu gören kalite rolünde sekme şeridi yok, ortak şerit (saat, bağlantı, tesis) yine bir kez', async () => {
+    const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 12, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
+    sunucuKur(KALITECI, { belgeler: tesisli });
+    arkonAc('/arkon/uretim');
+    const b = await bolum('Üretim');
+    expect(await sekmesi(b)).toBe('pano');
+    expect(within(b).queryByRole('tablist')).toBeNull();
+    await waitFor(() => { expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1); }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-saat')?.closest('.tc-uh-merkez-saat')).not.toBeNull();
+    expect(within(b).getAllByRole('status', { name: /Sunucuya bağlı/ })).toHaveLength(1);
+    expect(await within(b).findAllByRole('group', { name: 'İş merkezi' }, { timeout: 10000 })).toHaveLength(1);
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+  }, 30000);
+
+  it('T18 TV modu: Pano bütün ekranı kaplarken kendi bandını (rozet, saat) ve tesis çiplerini içinde çizer; çıkınca ortak şeride döner', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/uretim?bolum=pano');
+    const b = await bolum('Üretim');
+    fireEvent.click(await within(b).findByRole('button', { name: 'TV modu' }, { timeout: 10000 }));
+    const tv = await waitFor(() => { const k = b.querySelector<HTMLElement>('.tc-ay-tv-kap[data-tv]'); expect(k).not.toBeNull(); return k!; });
+    const bant = tv.querySelector('.tc-ay-bant');
+    expect(bant).not.toBeNull();
+    expect(within(bant as HTMLElement).getByRole('heading', { name: 'Fabrika panosu' })).toBeTruthy();
+    expect(bant!.querySelector('.tc-ay-saat')).not.toBeNull();
+    expect(within(tv).getAllByRole('group', { name: 'İş merkezi' })).toHaveLength(1);
+    fireEvent.click(within(tv).getByRole('button', { name: 'TV modundan çık' }));
+    await waitFor(() => { expect(b.querySelector('.tc-ay-tv-kap[data-tv]')).toBeNull(); });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1);
+    expect(within(b).getAllByRole('group', { name: 'İş merkezi' })).toHaveLength(1);
+  }, 30000);
+
+  it('T19: Bakım iç çipleri Arızalar, Periyodik bakım ve Makine güvenilirliği bugünkü içerikle açılır', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/uretim?bolum=bakim');
+    const b = await bolum('Üretim');
+    const cipler = await within(b).findByRole('group', { name: 'Bakım bölümü' }, { timeout: 10000 });
+    expect(within(cipler).getAllByRole('button').map((x) => x.textContent)).toEqual(['Arızalar', 'Periyodik bakım', 'Makine güvenilirliği']);
+    expect(within(cipler).getByRole('button', { name: 'Arızalar' }).getAttribute('aria-pressed')).toBe('true');
+    expect(await within(b).findByRole('button', { name: /Arıza kaydı aç/ }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Periyodik bakım' }));
+    expect(within(cipler).getByRole('button', { name: 'Periyodik bakım' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(b).queryByRole('button', { name: /Arıza kaydı aç/ })).toBeNull();
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Makine güvenilirliği' }));
+    expect(within(cipler).getByRole('button', { name: 'Makine güvenilirliği' }).getAttribute('aria-pressed')).toBe('true');
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+  }, 30000);
 });
