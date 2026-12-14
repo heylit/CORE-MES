@@ -274,4 +274,33 @@ describe('2634: önizlemenin ara hâl kartı stok sayımıyla aynı (gerçek Pos
     await o().vt.tx((db) => uretimSayimiYansitUyarili(db, { uretimEmriId: em.e, isEmriId: ie.get(30)!, istasyonId: em.istasyon, kisiId: operatorId, fark: '1' }));
     assert.deepEqual([await bakiye(op20.statu), typeof yanlis === 'number' ? await bakiye(yanlis) : -1], [0, 1], 'OP 30 sayımı frezeleme statüsünden tüketir, tesviye statüsüne yazar');
   });
+  test('4481: çıktı kartı da aynı çeviriden; emre eklenen adımın çıktısı yoktur; malzemesi emrin ürünü olmayan okumada çeviri yapılmaz', async () => {
+    const [urun, hm, ym] = [await kart('mamul'), await yeniKart('hammadde'), await yeniKart('yarimamul')];
+    const eski = [{ op: 10 }, { op: 20, girdi: hm }, { op: 30, cikti: ym }, { op: 40 }];
+    const revA = await kur(urun, eski, kartlarOf(eski));
+    const em = await emirAc(urun, revA, eski);
+    const kimlik = new Map((await o().sahip.sorgu<{ op_no: number; operasyon_id: number }>('SELECT op_no, operasyon_id FROM rota_adimi WHERE revizyon_id = $1', [revA])).map((x) => [x.op_no, x.operasyon_id]));
+    const yeni = [{ op: 10, girdi: hm, operasyon: kimlik.get(20)! }, { op: 20, cikti: ym, operasyon: kimlik.get(30)! }, { op: 30, operasyon: kimlik.get(40)! }];
+    const revB = await kur(urun, yeni, kartlarOf(yeni));
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    await o().vt.tx((db) => isEmirleriniYenile(db, planlamaci, em.e, { kaynakRotaRevizyonId: revB, isEmirleri: girdiler(yeni, em.tip, em.makine) }));
+    const cikti = (op: number, malzemeNo = urun) => o().vt.tx((db) => adimCiktisi(db, { malzemeNo, opNo: op, uretimEmriId: em.e }));
+    assert.deepEqual([await cikti(20), await cikti(30), await cikti(40)], [null, ym, null], 'emrin OP 30\'u rotanın OP 20\'sinin çıktısını verir');
+
+    // Emre eklenen (rotada olmayan) adım: önceki adımın çıktı kartı verilmez.
+    const [urun2, hm2, ym2] = [await kart('mamul'), await yeniKart('hammadde'), await yeniKart('yarimamul')];
+    const rota2 = [{ op: 10, girdi: hm2, cikti: ym2 }, { op: 20 }];
+    const rev2 = await kur(urun2, rota2, kartlarOf(rota2));
+    const em2 = await emirAc(urun2, rev2, [{ op: 10, girdi: hm2 }, { op: 15 }, { op: 20 }]);
+    const cikti2 = (op: number) => o().vt.tx((db) => adimCiktisi(db, { malzemeNo: urun2, opNo: op, uretimEmriId: em2.e }));
+    assert.deepEqual([await cikti2(10), await cikti2(15)], [ym2, null], 'eklenen adımın çıktısı yok');
+
+    // Malzemesi emrin ürünü olmayan okuma (çok katmanlı emrin alt düğümü gibi): numara çevrilmez, o malzemenin kendi numarası okunur.
+    const [alt, hm3] = [await kart('mamul'), await yeniKart('hammadde')];
+    const rota3 = [{ op: 10, girdi: hm3 }, { op: 20 }, { op: 30 }];
+    await kur(alt, rota3, kartlarOf(rota3));
+    const s = await o().vt.tx((db) => adimStatusu(db, { malzemeNo: alt, opNo: 20, uretimEmriId: em.e }));
+    assert.ok(typeof s === 'number');
+    assert.equal((await o().sahip.tek<{ k: string }>('SELECT kaynak_adim AS k FROM recete_rota_statu WHERE id = $1', [s]))!.k, `${String(alt)}-o20`, 'alt düğüm numarasıyla');
+  });
 });

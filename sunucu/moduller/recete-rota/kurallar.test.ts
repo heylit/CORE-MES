@@ -309,6 +309,10 @@ describe('emirAdiminiRotayaCevir (4481)', () => {
     const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 25, operasyonId: null }, { opNo: 30, operasyonId: 560 }];
     assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 25), { tur: 'onceki', opNo: 10 });
   });
+  test('rotada olmayan adım en yakın önceki eşleşen adımı alır, ilkini değil', () => {
+    const emir = [{ opNo: 10, operasyonId: 558 }, { opNo: 20, operasyonId: 560 }, { opNo: 30, operasyonId: null }];
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 30), { tur: 'onceki', opNo: 20 });
+  });
   test('rotadan kalkmış kimlikli adım: numarası rotada olsa da başka operasyonun numarasına düşmez', () => {
     const emir = [{ opNo: 10, operasyonId: 999 }, { opNo: 20, operasyonId: 558 }];
     assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 10), { tur: 'onceki', opNo: null });
