@@ -64,7 +64,7 @@
 .tc-ay1-bp-bildirimler .tc-ay1-bp-orta { padding-block: 0; }
 .tc-ay1-bp-bildirim[data-durum="durdu"] { --c: var(--stop); }
 .tc-ay1-bp-bildirim[data-durum="durakli"] { --c: var(--hold); }
-.tc-ay1-bp-bildirim[data-durum="ayar"] { --c: var(--hazard); }
+.tc-ay1-bp-bildirim[data-durum="ayar"] { --c: var(--uyari); }
 .tc-ay1-bp-bildirim[data-durum="sirada"] { --c: var(--idle); }
 .tc-ay1-bp-bildirim[data-durum="calisiyor"] { --c: var(--run); }
 /* 4485: işlem iletisi (eski yüzen bildirim) satırda; metin, Geri al ve kapat yan yana, satır boyu değişmez. */
@@ -113,7 +113,7 @@
   background: color-mix(in srgb, var(--c) 18%, var(--panel)); color: var(--ink); font-size: var(--yazi-xs); font-weight: 800; line-height: 1.35;
 }
 .tc-ay1-bp-is-durum[data-durum="calisiyor"] { --c: var(--run); }
-.tc-ay1-bp-is-durum[data-durum="ayar"] { --c: var(--hazard); }
+.tc-ay1-bp-is-durum[data-durum="ayar"] { --c: var(--uyari); }
 .tc-ay1-bp-is-durum[data-durum="durakli"] { --c: var(--hold); }
 .tc-ay1-bp-is-durum[data-durum="durdu"] { --c: var(--stop); }
 .tc-ay1-bp-is-durum[data-ekranda] { background: none; padding: 0; }
@@ -122,7 +122,7 @@
 .tc-ay1-bp-noktalar { flex: none; display: inline-flex; align-items: center; gap: var(--pay-ince); }
 .tc-ay1-bp-noktalar i { inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--edge2); }
 .tc-ay1-bp-noktalar i[data-ton="tamam"] { background: var(--run); }
-.tc-ay1-bp-noktalar i[data-ton="uyari"] { background: var(--hazard); }
+.tc-ay1-bp-noktalar i[data-ton="uyari"] { background: var(--uyari); }
 .tc-ay1-bp-noktalar i[data-ton="hata"] { background: var(--stop); }
 .tc-ay1-bp-noktalar i[data-bu] { box-shadow: 0 0 0 var(--cizgi) var(--ink); }
 .tc-ay1-bp-is[data-ayni-rota] { border-style: dashed; border-color: var(--hazard); }
@@ -133,7 +133,7 @@ button.tc-ay1-bp-bas { min-block-size: var(--dokunma); padding: 0; border: 0; ba
 
 /* rota adımı: Op no, ad, durum tek satırda */
 .tc-ay1-bp-adim[data-ton="tamam"] { --c: var(--run); }
-.tc-ay1-bp-adim[data-ton="uyari"] { --c: var(--hazard); }
+.tc-ay1-bp-adim[data-ton="uyari"] { --c: var(--uyari); }
 .tc-ay1-bp-adim[data-ton="hata"] { --c: var(--stop); }
 .tc-ay1-bp-adim b { flex: none; font-family: var(--font-mono); }
 .tc-ay1-bp-adim button > span { flex: 1 1 auto; }

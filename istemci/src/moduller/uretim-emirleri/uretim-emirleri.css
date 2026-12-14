@@ -278,9 +278,9 @@
 .tc-emir-alt-secenek[data-engelli] { cursor: not-allowed; color: var(--muted); }
 .tc-emir-alt-uyari {
   display: grid; grid-template-columns: auto 1fr; gap: var(--b-2); margin: 0 0 var(--b-3); padding: var(--b-3); min-width: 0;
-  border: thin solid var(--hazard); border-radius: var(--yari-1); overflow-wrap: anywhere;
+  border: thin solid var(--uyari); border-radius: var(--yari-1); overflow-wrap: anywhere;
 }
-.tc-emir-alt-uyari > svg { color: var(--hazard); }
+.tc-emir-alt-uyari > svg { color: var(--uyari); }
 .tc-emir-alt-uyari > label { grid-column: 1 / -1; }
 .tc-emir-alt-ikame small.tc-emir-alt-not { color: var(--hold); }
 .tc-emir-alt-altbilgi { justify-content: flex-end; }

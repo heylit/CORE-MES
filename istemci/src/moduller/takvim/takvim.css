@@ -5,7 +5,7 @@
 [data-kaynak='sevk'] { --k: var(--hold); }
 [data-kaynak='satin-alma'] { --k: var(--grafik-2); }
 [data-kaynak='kalibrasyon'] { --k: var(--cmm); }
-[data-kaynak='denetim'] { --k: var(--hazard-ink); }
+[data-kaynak='denetim'] { --k: var(--uyari-ink); }
 [data-kaynak='izin'] { --k: var(--idle); }
 [data-kaynak='vergi'] { --k: var(--bp); }
 [data-kaynak='planli-durus'] { --k: var(--faint); }

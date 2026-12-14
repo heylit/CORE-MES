@@ -8,7 +8,7 @@
 .tc-cl-tezgahlar-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--kuyruk-genis), 1fr)); gap: var(--b-3); }
 .tc-cl-tezgah-kart { --tc-cl-durum: var(--idle); display: grid; gap: var(--b-2); padding: var(--b-3); border-radius: var(--yari-2); border: var(--cizgi-ince) solid var(--edge); border-left: var(--b-1) solid var(--tc-cl-durum); background: var(--panel2); }
 .tc-cl-tezgah-kart[data-durum="run"] { --tc-cl-durum: var(--run); }
-.tc-cl-tezgah-kart[data-durum="setup"] { --tc-cl-durum: var(--hazard-ink); }
+.tc-cl-tezgah-kart[data-durum="setup"] { --tc-cl-durum: var(--uyari-ink); }
 .tc-cl-tezgah-kart[data-durum="down"] { --tc-cl-durum: var(--stop); }
 .tc-cl-tk-ust { display: flex; gap: var(--b-3); align-items: center; }
 .tc-cl-tk-ust img, .tc-cl-tk-resim { width: var(--dokunma-x14); height: var(--dokunma-x14); object-fit: contain; flex: none; }
@@ -56,13 +56,13 @@
 .tc-cl-gunluk span { color: var(--muted); }
 .tc-cl-gunluk em { font-style: normal; font-family: var(--font-mono); }
 .tc-cl-kirmizi { color: var(--stop); }
-.tc-cl-sari { color: var(--hazard-ink); }
+.tc-cl-sari { color: var(--uyari-ink); }
 .tc-cl-yesil { color: var(--run); }
 
 /* Durum tonları (halka, çubuk, lejant): tek yerden. */
 .tc-cl-ton-kirmizi { --tc-cl-ton: var(--stop); fill: var(--stop); stroke: var(--stop); }
 .tc-cl-ton-turuncu { --tc-cl-ton: var(--hold); fill: var(--hold); stroke: var(--hold); }
-.tc-cl-ton-sari { --tc-cl-ton: var(--hazard); fill: var(--hazard); stroke: var(--hazard); }
+.tc-cl-ton-sari { --tc-cl-ton: var(--uyari); fill: var(--uyari); stroke: var(--uyari); }
 .tc-cl-ton-yesil { --tc-cl-ton: var(--run); fill: var(--run); stroke: var(--run); }
 .tc-cl-ton-gri { --tc-cl-ton: var(--faint); fill: var(--faint); stroke: var(--faint); }
 .tc-cl-halka-zemin.tc-cl-halka-zemin { fill: none; }

@@ -34,7 +34,7 @@
   display: grid; gap: var(--pay-ince); min-width: 0; padding: var(--b-2); border: var(--cizgi-ince) solid var(--edge);
   border-left-width: calc(var(--pay-ince) + var(--cizgi-ince)); border-radius: var(--yari-1); background: var(--panel2);
 }
-.tc-pyz-kpi > div[data-ton="uyari"] { border-left-color: var(--hazard); }
+.tc-pyz-kpi > div[data-ton="uyari"] { border-left-color: var(--uyari); }
 .tc-pyz-kpi > div[data-ton="hata"] { border-left-color: var(--stop); }
 .tc-pyz-kpi > div[data-ton="tamam"] { border-left-color: var(--grafik-2); }
 .tc-pyz-kpi small { display: flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }

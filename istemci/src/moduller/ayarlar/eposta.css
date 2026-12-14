@@ -73,7 +73,7 @@
 .tc-eposta-sablon-secimi:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }
 .tc-eposta-sablon-adi { font-weight: 700; overflow-wrap: anywhere; }
 .tc-eposta-serit-onem { background: var(--hold); }
-.tc-eposta-serit-sari { background: var(--hazard); }
+.tc-eposta-serit-sari { background: var(--uyari); }
 .tc-eposta-serit-turuncu { background: var(--hold); }
 .tc-eposta-serit-kirmizi { background: var(--stop); }
 .tc-eposta-serit-mavi { background: var(--done); }

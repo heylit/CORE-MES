@@ -3,7 +3,7 @@
 [data-ton="hold"] { --c: var(--hold); }
 [data-ton="stop"] { --c: var(--stop); }
 [data-ton="done"] { --c: var(--done); }
-[data-ton="hazard"] { --c: var(--hazard); }
+[data-ton="hazard"] { --c: var(--uyari); }
 [data-ton="idle"] { --c: var(--idle); }
 [data-ton="run"] { --c: var(--run); }
 
@@ -36,7 +36,7 @@
 }
 .tc-ay2-bolmeli button[aria-pressed="true"] { background: var(--sig); color: var(--on-sig); font-weight: 700; }
 .tc-ay2-bolmeli button[data-seviye][aria-pressed="true"][data-seviye="info"] { background: var(--done); }
-.tc-ay2-bolmeli button[data-seviye][aria-pressed="true"][data-seviye="warn"] { background: var(--hazard); color: var(--on-hazard); }
+.tc-ay2-bolmeli button[data-seviye][aria-pressed="true"][data-seviye="warn"] { background: var(--uyari); color: var(--on-uyari); }
 .tc-ay2-bolmeli button[data-seviye][aria-pressed="true"][data-seviye="crit"] { background: var(--stop); }
 .tc-ay2-bolmeli button:disabled { cursor: not-allowed; opacity: var(--saydam-70); }
 .tc-ay2-sayi { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; }
@@ -98,7 +98,7 @@
 /* 3689-2: yayımlı pakette Kalite Merkezi planı yeniyse; düğme cümleyi bölmesin diye ayrı satırda. */
 .tc-ay2-plan-degisti {
   display: grid; gap: var(--b-2); justify-items: start; padding: var(--b-3); border-radius: var(--yari-2);
-  border: var(--cizgi-ince) solid var(--hazard); background: var(--panel2); color: var(--ink); font-size: var(--yazi-s); min-width: 0;
+  border: var(--cizgi-ince) solid var(--uyari); background: var(--panel2); color: var(--ink); font-size: var(--yazi-s); min-width: 0;
 }
 .tc-ay2-plan-degisti-metin { display: flex; align-items: flex-start; gap: var(--b-2); min-width: 0; }
 .tc-ay2-uyarilar { display: grid; gap: var(--b-2); min-width: 0; }
@@ -107,7 +107,7 @@
   border: var(--cizgi-ince) solid var(--edge); border-inline-start: var(--cizgi-kalin) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2); min-width: 0;
 }
 .tc-ay2-uyari[data-seviye="info"] { border-inline-start-color: var(--done); }
-.tc-ay2-uyari[data-seviye="warn"] { border-inline-start-color: var(--hazard); }
+.tc-ay2-uyari[data-seviye="warn"] { border-inline-start-color: var(--uyari); }
 .tc-ay2-uyari[data-seviye="crit"] { border-inline-start-color: var(--stop); }
 .tc-ay2-okundu { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: var(--b-1); color: var(--run); font-size: var(--yazi-xs); }
 .tc-ay2-kaydirac { display: flex; align-items: center; gap: var(--b-3); }
