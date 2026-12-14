@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1319,5 +1319,15 @@ describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {
     assert.deepEqual(ozet(eksiOnceGeriAlimi(iki, new Map([[eksiYeri(1, 5), 600n]]), 1200n)), [[[5], 600n], [[4, 3], 600n]],
       'öne alınan açık eksiyi aşmaz (Risk U2); fazlası bugünkü sırada');
     assert.deepEqual(ozet(eksiOnceGeriAlimi([cikis(2, '0.6', null, true, null)], new Map([[eksiYeri(1, 5), 600n]]), 600n)), [[[2], 600n]], 'başka yerin eksisi öne alınmaz');
+  });
+});
+
+describe('4494 D2: kartın lotu emrin tek mal kabul lotu', () => {
+  test('tek lot ve engel yok -> lot; aynı lot iki kez -> lot; iki lot, üretim çıktısı lot ya da lot yok -> null (lot uydurulmaz)', () => {
+    assert.equal(kartLotuSec([{ id: 7, uretimEmriId: null }]), 7);
+    assert.equal(kartLotuSec([{ id: 7, uretimEmriId: null }, { id: 7, uretimEmriId: null }]), 7);
+    assert.equal(kartLotuSec([{ id: 7, uretimEmriId: null }, { id: 8, uretimEmriId: null }]), null);
+    assert.equal(kartLotuSec([{ id: 7, uretimEmriId: 3 }]), null);
+    assert.equal(kartLotuSec([]), null);
   });
 });

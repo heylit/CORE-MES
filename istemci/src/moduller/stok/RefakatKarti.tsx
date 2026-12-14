@@ -213,7 +213,7 @@ export function RefakatKartPenceresi({ id: ilkId, kapat, kapaliEmir }: { id: num
           {r.durum === 'acik' && r.birlestigi === null && r.partiId !== null && <AltPartiKartiAc r={r} ac={setId} />}
           <section className="tc-stok-form" aria-label="Malzeme akışı">
             <h3 className="tc-stok-alt-baslik">Malzeme akışı</h3>
-            <TeslimZinciri id={r.id} />
+            <TeslimZinciri id={r.id} lotlu={r.partiId !== null} />
           </section>
           <RefakatIzi id={r.id} git={setId} />
         </div>
