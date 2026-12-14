@@ -7,7 +7,6 @@ import { sayi } from '../bicim.ts';
 import { RR_ANAHTARI, RrHatasi } from '../veri.ts';
 import type { useEmirKomutu } from './komut.ts';
 import type { Emir } from './kurallar.ts';
-import { ADET_DUZENI } from './adet-duzeni.ts';
 
 // 4474: başlamamış emrin adedi (812 a yalnız bu alan için). Pencere bugünkü adedi, yeni adedi ve nedeni alır; sonucu sunucunun ön izlemesi
 // söyler (komutla aynı kural): engel varsa Kaydet kapalıdır, uyarılar kaydı durdurmaz. Menü yalnız ekranın bildiği koşulda kapalıdır.
@@ -32,7 +31,6 @@ export function AdetPenceresi({ emir: o, acik, kapat, komut }: {
   emir: Pick<Emir, 'id' | 'no' | 'qty' | 'surum'>; acik: boolean; kapat: () => void; komut: ReturnType<typeof useEmirKomutu>;
 }) {
   const engelKimlik = useId();
-  const [adim, setAdim] = useState<1 | 2>(1);
   const [yeniMetin, setYeniMetin] = useState('');
   const [neden, setNeden] = useState('');
   const [sorulan, setSorulan] = useState<number | null>(null);
@@ -40,7 +38,7 @@ export function AdetPenceresi({ emir: o, acik, kapat, komut }: {
   const uyariKapat = useRef(komut.uyariKapat);
   uyariKapat.current = komut.uyariKapat;
   useEffect(() => {
-    if (acik) { setYeniMetin(''); setNeden(''); setSorulan(null); setAdim(1); uyariKapat.current(); }
+    if (acik) { setYeniMetin(''); setNeden(''); setSorulan(null); uyariKapat.current(); }
   }, [acik]);
   const yeni = gecerliAdet(yeniMetin);
   // Yazarken her tuşta istek gitmesin: yeni adet 300 ms durunca sorulur.
@@ -65,10 +63,9 @@ export function AdetPenceresi({ emir: o, acik, kapat, komut }: {
   const kaydedilir = guncel && engel === null && yeni !== null && !ayni && nedenVar && !komut.mesgul;
   const kaydet = () => {
     if (!kaydedilir || data === undefined || yeni === null) return;
-    void komut.calistir('emir-adet', { id: o.id, adet: yeni, neden: neden.trim(), surum: data.surum }, `Emir adedi ${sayi(o.qty)}'ten ${sayi(yeni)}'e değişti.`)
+    void komut.calistir('emir-adet', { id: o.id, adet: yeni, neden: neden.trim(), surum: data.surum }, `Emir adedi değişti: ${sayi(o.qty)} → ${sayi(yeni)}.`)
       .then((c) => { if (c.tamam) kapat(); });
   };
-  const ikiAdim = ADET_DUZENI === 'b';
   const adetHatasi = yeniMetin.trim() !== '' && yeni === null ? 'Adet 1 ile 1.000.000 arasında tam sayı olmalı.' : ayni ? 'Bugünkü adetle aynı.' : undefined;
 
   const form = (
@@ -105,26 +102,20 @@ export function AdetPenceresi({ emir: o, acik, kapat, komut }: {
 
   return (
     <Pencere
-      acik={acik} kapat={kapat} baslik={`${o.no} adedini değiştir`} genis={ADET_DUZENI === 'c'}
+      acik={acik} kapat={kapat} baslik={`${o.no} adedini değiştir`}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.mesgul}>Vazgeç</Dugme>
-          {ikiAdim && adim === 2 && <Dugme onClick={() => { setAdim(1); }} simge="back">Geri</Dugme>}
-          {ikiAdim && adim === 1
-            ? <Dugme tur="birincil" simge="next" disabled={yeni === null || ayni || !nedenVar} onClick={() => { setAdim(2); }}>Sonucu gör</Dugme>
-            : (
-              <Dugme tur="birincil" simge="check" onClick={kaydet} yukleniyor={komut.mesgul} disabled={!kaydedilir}
-                {...(engel !== null ? { 'aria-describedby': engelKimlik } : {})}>
-                Kaydet
-              </Dugme>
-            )}
+          <Dugme tur="birincil" simge="check" onClick={kaydet} yukleniyor={komut.mesgul} disabled={!kaydedilir}
+            {...(engel !== null ? { 'aria-describedby': engelKimlik } : {})}>
+            Kaydet
+          </Dugme>
         </>
       )}
     >
-      <div className="tc-rr3-arsiv tc-rr3-adet" data-duzen={ADET_DUZENI}>
-        {(!ikiAdim || adim === 1) && form}
-        {ikiAdim && adim === 2 && <p className="tc-rr3-meta">{sayi(o.qty)} → {yeni === null ? '—' : sayi(yeni)} · {neden.trim()}</p>}
-        {(!ikiAdim || adim === 2 || engel !== null) && sonuc}
+      <div className="tc-rr3-arsiv tc-rr3-adet">
+        {form}
+        {sonuc}
         {komut.uyari !== null && <p className="tc-rr3-uyari-kutu" data-ton="engel" role="alert"><Simge ad="x" /><span>Kaydedilmedi: {komut.uyari.metin}</span></p>}
       </div>
     </Pencere>
