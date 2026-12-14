@@ -38,6 +38,11 @@ const BORC: Readonly<Record<string, number>> = {
 const HARIC: Readonly<Record<string, string>> = {
   // Finans yapılacaklar listesi: her satırda bir birincil (Tahsilat gir, Ödeme gir, Tahsil edildi, Ödendi).
   '/finans': '.tc-fa-is-eylem',
+  // Depo işleri (4470): her satırda yapılacak işin bir birincili (Kabul et, Sevk et, Teslim et, Say); eski adresler /stok'a yönlenir.
+  '/stok': '.tc-stok-eylem',
+  '/stok/mal-kabul': '.tc-stok-eylem',
+  '/stok/sepet': '.tc-stok-eylem',
+  '/stok/depo-sevk': '.tc-stok-eylem',
 };
 
 test('her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listesindedir ve artmaz', async ({ page, ac }, bilgi) => {

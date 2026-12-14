@@ -2154,7 +2154,9 @@ export const islerCevabi = z.object({
   satirlar: z.array(z.object({
     anahtar: z.string(), tur: z.enum(IS_TURLERI), no: z.string(), ozet: z.string(), malzeme: z.string().nullable(),
     miktar: ondalikMetinSemasi.nullable(), birim: z.string().nullable(), nereden: z.string().nullable(), nereye: z.string().nullable(),
-    aciklama: z.string(), durum: z.string(), ton: z.enum(IS_TONLARI), zaman: zamanSemasi,
+    aciklama: z.string(), durum: z.string(), ton: z.enum(IS_TONLARI),
+    // Bekleme başlangıcı; sipariş ve özet satırında null.
+    zaman: zamanSemasi.nullable(),
     eylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), kayitId: z.number().int().nullable() })),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),

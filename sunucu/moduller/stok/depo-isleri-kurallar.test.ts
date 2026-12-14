@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import {
+  IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
+  sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi,
+} from './kurallar.ts';
+
+// 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
+const ALANLAR = ['anahtar', 'tur', 'no', 'ozet', 'malzeme', 'miktar', 'birim', 'nereden', 'nereye', 'aciklama', 'durum', 'ton', 'zaman', 'eylemler'];
+const Z = '2026-12-10T08:00:00+03:00';
+const DEPOCU = ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim'];
+const siparis = { id: 7, siparisNo: 'ORN-SA-1', tedarikciAdi: 'ORN Tedarikçi', kalemAdi: 'ORN Çubuk', kalanMiktar: '10', birim: 'kg', beklenenTeslim: '2026-12-01', isEmriId: null, emirNo: null };
+const istek = {
+  id: 3, no: 'ORN-MI-3', kaynakKimligi: 'orn', malzemeId: 1, malzemeAd: 'ORN Çubuk', miktar: '2', karsilanan: null, istasyonId: 4, istasyonAd: 'ORN Torna',
+  uretimEmriId: null, aciklama: null, durum: 'acik' as const, acilis: Z, guncelleme: Z, kisiAd: null, kapatanKisiAd: null, surum: 1, toplamaId: null, toplamaNo: null, yoldaTeslim: null,
+};
+const uc = { konumId: 1, kod: 'ORN-D1', ad: 'Depo', istasyonId: null };
+
+test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tutar alanı yok', () => {
+  const satirlar: IsSatiri[] = [
+    siparisIsi(siparis, '2026-12-14'),
+    siparisIsi({ ...siparis, id: 8, isEmriId: 5, emirNo: 'ORN-UE-5', beklenenTeslim: null }, '2026-12-14'),
+    sevkIsi({ kalemId: 9, is: 'cikis', kaynak: 'urun', uretimEmriId: 1, emirNo: 'ORN-UE-1', isEmriId: null, opNo: null, malzemeId: 1, malzemeAd: 'ORN Parça', adet: '5', kabulAdet: null, firmaId: 2, firmaAd: 'ORN Müşteri', tasima: 'firma', tetiklendi: Z, erken: false, siparisSatirId: null } as never),
+    istekIsi(istek),
+    toplamaIsi({ id: 4, no: 'ORN-TL-4', ad: 'ORN liste', durum: 'topluyor', acilis: Z, kapanis: null, kisiAd: null, kapatanKisiAd: null, adimSayisi: 3, toplanan: 1, eksikVar: true, surum: 1 }),
+    teslimIsi({ id: 5, no: 'ORN-TS-5', malzemeId: 1, malzemeAd: 'ORN Çubuk', miktar: '1', partiId: null, statuId: null, kaynak: { ...uc, kod: 'ORN-T1', ad: 'ORN Torna', istasyonId: 4 }, hedef: uc, uretimEmriId: null, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'ORN Kişi', kapatanAd: null, aliciAd: null, gonderim: Z, kapanis: null, surum: 1 }),
+    sayimIsi({ konumId: 11, kod: 'ORN-A-01', sonSayim: null }, 30),
+    sayimFarkiIsi({ id: 6, konumId: 11, konumKod: 'ORN-A-01', depoId: 1, malzemeId: 1, malzemeAd: 'ORN Çubuk', partiId: null, partiEtiketi: null, sistemMiktar: '10', sayilanMiktar: '8', fark: '-2', guncelMiktar: '10', sayanKisiId: 1, sayanAd: 'ORN Sayan', sayimZamani: Z, durum: 'bekliyor', kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null }),
+    defterIsi({ malzemeId: 1, malzemeAd: 'ORN Çubuk', konumId: 11, konumKod: 'ORN-A-01', partiId: null, lotNo: null, statuId: null, kaliteDurumu: 'serbest', bakiye: '10', defter: '9' }, Z),
+    ...panoIsleri({ kabuldeBekleyen: 2, eksiBakiye: 1, kritik: 0, logoFarki: 1, logoHatasi: 0, fasondaEksik: 1 }),
+  ];
+  for (const s of satirlar) assert.deepEqual(Object.keys(s), ALANLAR, s.anahtar);
+  assert.deepEqual(satirlar.map((s) => s.tur), ['mal_kabul', 'fason', 'sevk', 'istek', 'transfer', 'teslim', 'sayim', 'sayim', 'uyari', 'mal_kabul', 'fason', 'uyari', 'uyari']);
+  assert.equal(new Set(satirlar.map((s) => s.anahtar)).size, satirlar.length, 'anahtar tekil');
+  // Beklenen teslim günü geçen sipariş gecikmiştir; teslim tarihi yoksa gecikme uydurulmaz.
+  assert.deepEqual([satirlar[0]!.durum, satirlar[0]!.ton, satirlar[1]!.durum], ['Gecikti', 'hata', 'Bekliyor']);
+  assert.deepEqual(satirlar[0]!.eylemler, [{ anahtar: 'kabul-et', kayitId: 7 }]);
+  assert.deepEqual(satirlar[2]!.eylemler, [{ anahtar: 'sevk-et', kayitId: 9 }]);
+  assert.deepEqual(satirlar[3]!.eylemler, [{ anahtar: 'teslim-et', kayitId: 3 }]);
+  assert.deepEqual(satirlar[6]!.eylemler, [{ anahtar: 'say', kayitId: 11 }]);
+  // Sayısı 0 olan özet satır doğmaz (kritik ve Logo hatası yok).
+  assert.ok(!satirlar.some((s) => s.anahtar === 'pano:kritik' || s.anahtar === 'pano:logo-hatasi'));
+});
+
+test('istek: yalnız açık ya da stok yok ve yolda teslimi olmayan depo işidir (iş kutusuyla aynı koşul)', () => {
+  assert.equal(istekDepoIsiMi(istek), true);
+  assert.equal(istekDepoIsiMi({ ...istek, durum: 'stok_yok' }), true);
+  for (const durum of ['hazirlaniyor', 'teslim', 'iptal'] as const) assert.equal(istekDepoIsiMi({ ...istek, durum }), false, durum);
+  assert.equal(istekDepoIsiMi({ ...istek, yoldaTeslim: { id: 1, no: 'ORN-TS-1' } }), false);
+});
+
+test('T6: kaynak okuma işlemi KURGU 6b tablosuyla aynı; yalnız sayfa.stok taşıyana kendi okumalı kaynak gelmez', () => {
+  assert.deepEqual(IS_KAYNAK_OKUMASI, {
+    siparis: ['stok.giris', 'plan.planlama-oku'], sevk: ['stok.cikis', 'stok.giris'], istek: null, toplama: null, teslim: ['stok.istek'], sayim: null,
+    'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'], defter: ['stok.eksi-onayla'], pano: null,
+  });
+  const okunan = (islemler: string[]): string[] => Object.keys(IS_KAYNAK_OKUMASI).filter((k) => isKaynagiOkunurMu(k as never, islemler));
+  assert.deepEqual(okunan(['sayfa.stok']), ['istek', 'toplama', 'sayim', 'pano']);
+  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']), ['siparis', 'istek', 'toplama', 'sayim', 'pano']);
+  assert.ok(okunan(['sayfa.stok', 'stok.eksi-onayla']).includes('defter'));
+});
+
+test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayfa.stok yalnız Aç görür, fason dar yetkisi yalnız fason kabulünü', () => {
+  const tablo = Object.fromEntries(IS_TURLERI.flatMap((t) => IS_EYLEMLERI.map((e) => [`${t}/${e}`, isEylemiIslemleri(t, e)])));
+  for (const t of IS_TURLERI) {
+    assert.deepEqual(tablo[`${t}/kabul-et`], t === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris']);
+    assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/incele`]],
+      [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], null]);
+  }
+  const satir = (tur: IsSatiri['tur']): IsSatiri => ({ ...siparisIsi(siparis, '2026-12-14'), tur, eylemler: IS_EYLEMLERI.map((anahtar) => ({ anahtar, kayitId: 1 })) });
+  const kalan = (tur: IsSatiri['tur'], islemler: string[]): string[] => isEylemleriniSuz(satir(tur), islemler).eylemler.map((e) => e.anahtar);
+  assert.deepEqual(kalan('mal_kabul', DEPOCU), [...IS_EYLEMLERI]);
+  assert.deepEqual(kalan('mal_kabul', ['sayfa.stok']), ['incele']);
+  assert.deepEqual(kalan('fason', ['sayfa.stok', 'stok.fason-donus']), ['kabul-et', 'incele']);
+  assert.deepEqual(kalan('mal_kabul', ['sayfa.stok', 'stok.fason-donus']), ['incele']);
+});
+
+test('T8: çip sayısı kaynağın bütün satırlarını sayar, tablo kaynak başına sınırlı; en uzun bekleyen önce, zamansız sonda', () => {
+  const cok = Array.from({ length: IS_KAYNAK_SINIRI + 3 }, (_, i) => istekIsi({ ...istek, id: i + 1, acilis: `2026-12-${String(10 - (i % 5)).padStart(2, '0')}T08:00:00+03:00` }));
+  const pano = panoIsleri({ kabuldeBekleyen: 0, eksiBakiye: 2, kritik: 0, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0 });
+  const c = isleriBirlestir([{ satirlar: pano }, { satirlar: cok }], ['sevk'], DEPOCU);
+  assert.equal(c.sayilar.istek, IS_KAYNAK_SINIRI + 3);
+  assert.equal(c.sayilar.uyari, 1);
+  assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), IS_KAYNAK_SINIRI + 4);
+  assert.equal(c.satirlar.length, IS_KAYNAK_SINIRI + 1);
+  assert.equal(c.satirlar.at(-1)!.anahtar, 'pano:eksi');
+  const zamanlar = c.satirlar.slice(0, -1).map((s) => Date.parse(s.zaman!));
+  assert.deepEqual(zamanlar, [...zamanlar].sort((a, b) => a - b));
+  assert.deepEqual(c.okunamayanlar, ['sevk']);
+});
