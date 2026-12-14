@@ -41,8 +41,9 @@ describe('rota - 4472 ilk talimat şablonları göçü (gerçek PostgreSQL)', ()
     for (const ad of hepsi.filter((a) => a < goc)) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
     await gocleriUygula(ayar, klasor, { sema });
 
-    // Kullanıcının göçten önce yaptığı: TS-CMM'yi elle başka tipe bağladı; Çapak alma tipine kendi emre gelen şablonunu bağladı;
+    // Kullanıcının göçten önce yaptığı: TS-MRK'yi pasife aldı; TS-CMM'yi elle başka tipe bağladı; Çapak alma tipine kendi emre gelen şablonunu bağladı;
     // Son kalite kontrol tipine kendi emre gelen şablonunu bağladı; TS-GM kodunu kendi şablonuna verdi.
+    await sahip.sorgu("UPDATE rota_talimat_sablonu SET aktif = false WHERE kod = 'TS-MRK'");
     await sahip.sorgu("UPDATE rota_talimat_sablonu SET operasyon_tipi_id = (SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'BM') WHERE kod = 'TS-CMM'");
     await sahip.sorgu(`INSERT INTO rota_talimat_sablonu (kod, ad, operasyon_tipi_id, emre_gelir)
                        SELECT 'TS-ORN-CPK', 'ORN çapak', id, true FROM istasyonlar_operasyon_tipi WHERE kod = 'CPK'`);
@@ -57,9 +58,9 @@ describe('rota - 4472 ilk talimat şablonları göçü (gerçek PostgreSQL)', ()
     const bul = (kod: string): Satir => { const s = sonra.find((x) => x.kod === kod); assert.ok(s, kod); return s; };
 
     assert.deepEqual([bul('TS-CNC').tip, bul('TS-CNC').emreGelir, bul('TS-CNC').surum], ['FRZ', true, 2]);
-    assert.deepEqual([bul('TS-MRK').tip, bul('TS-MRK').emreGelir], ['LMK', true]);
     assert.equal(bul('TS-CNC').maddeler.length, 6, 'var olan maddeler değişmez');
-    // Elle bağlanmış tip ve tipin emre gelen şablonu korunur.
+    // Pasif şablon tipe bağlanmaz, emre gelmez; elle bağlanmış tip ve tipin emre gelen şablonu korunur.
+    assert.deepEqual([bul('TS-MRK').tip, bul('TS-MRK').emreGelir, bul('TS-MRK').surum], [null, false, 1]);
     assert.deepEqual([bul('TS-CMM').tip, bul('TS-CMM').emreGelir, bul('TS-CMM').surum], ['BM', false, 1]);
     assert.deepEqual([bul('TS-TES').tip, bul('TS-TES').emreGelir, bul('TS-TES').surum], [null, false, 1]);
     assert.deepEqual([bul('TS-ORN-CPK').tip, bul('TS-ORN-CPK').emreGelir], ['CPK', true]);
