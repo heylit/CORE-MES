@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FASON_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
+import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN_COK_GUN } from '../fason-kontrol.ts';
 import { ILK_PARCA_SECIMLERI } from './rota.ts';
 import { TALEP_DURUMLARI } from './satin-alma.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -201,6 +201,9 @@ export const durumRotaAdimiSemasi = z.object({
   kontrolDisi: z.boolean().optional(),
   // 4360: fason türü (dış üretim ya da dış muayene); yalnız fasonda anlamlı. Taşımayan taslakta sunucu kayıtlı seçimi korur.
   fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
+  // 4477: fasonda dönüşte kontrol (boş = GKK) ve kontrol beklemesi (gün). Yalnız fasonda saklanır; gelmeyen alan kayıtlı değeri korur.
+  donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
+  kontrolBeklemeGun: z.number().int().min(1, 'Kontrol beklemesi en az 1 gün.').max(KONTROL_BEKLEME_EN_COK_GUN, 'Kontrol beklemesi en çok 60 gün.').nullable().optional(),
   // 4366: adım bittikten sonra ardılın beklediği, adetten bağımsız süre (dk; kuruma, yaşlandırma). Tezgâhı tutmaz, takvim saatiyle akar.
   beklemeDk: sayiAlani.optional(),
   // Çok dallı rota (1248 a): dal (boş: ana hat) ve birleştirme adımında birleşen dallar. Yerel taslak adım taşımazsa ana hat sayılır.

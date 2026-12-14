@@ -3,7 +3,7 @@
 // yalnız alanları süzer ve türünü denetler (zod'suz: `paylasilan` sözleşmesi zod taşıdığı için istemciye değer olarak giremez, sunucu testi
 // `rota-dilimi.test.ts` aynı tabloyla sahibin ucunu dener). Taslak kaydet bütün içeriği değiştirir; sürüm okunan
 // revizyonun sürümüdür, başkası arada yazdıysa sahibi 409 döner.
-import { FASON_KONTROLLERI, FASON_TURLERI } from '#paylasilan/fason-kontrol.ts';
+import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI } from '#paylasilan/fason-kontrol.ts';
 type Nesne = Record<string, unknown>;
 export interface RotaHazirKomut { yol: string; govde: Nesne; tekrarKorumali?: boolean }
 // hafif: komut sonrası yalnız bağlı durum yeniden okunur (kaynak sürümleri ve takvim okunmaz); kaydet her düzenlemede koşabilir.
@@ -96,6 +96,9 @@ function adim(a: Nesne): Nesne {
     ...(a['kontrolDisi'] === undefined ? {} : { kontrolDisi: a['kontrolDisi'] === true }),
     // 4360: fason türünü taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.
     ...(a['fasonTuru'] === undefined ? {} : { fasonTuru: a['fasonTuru'] === null ? null : secenek(a['fasonTuru'], FASON_TURLERI, 'fason türü') }),
+    // 4477: dönüş kontrolünü ve beklemesini taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.
+    ...(a['donusKontrolu'] === undefined ? {} : { donusKontrolu: a['donusKontrolu'] === null ? null : secenek(a['donusKontrolu'], DONUS_KONTROLLERI, 'dönüşte kontrol') }),
+    ...(a['kontrolBeklemeGun'] === undefined ? {} : { kontrolBeklemeGun: tamSayiVeyaBos(a['kontrolBeklemeGun'], 'kontrol beklemesi') }),
     ...(a['dal'] === undefined ? {} : { dal: a['dal'] === null ? null : dal(a['dal'], 'dal') }),
     ...(a['birlesen'] === undefined ? {} : { birlesen: dallar(a['birlesen']) }),
     ...(a['adetCarpani'] === undefined ? {} : { adetCarpani: tamSayiVeyaBos(a['adetCarpani'], 'adet çarpanı') }),

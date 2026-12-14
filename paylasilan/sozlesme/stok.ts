@@ -3,6 +3,7 @@ import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../lis
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
+import { KONTROL_MODELLERI } from '../fason-kontrol.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atolye.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -658,7 +659,7 @@ export const fasonIsleriCevabi = z.object({
     // Aktarım yolunda parçanın gideceği firma (sonraki fason adımın firması); başka yolda boş.
     sonrakiFirma: z.string().nullable().optional(),
     // 4298: emrin kontrol modeli; 'rota' emirde dönüş her zaman TMI girişidir (aktarım yok).
-    kontrolModeli: z.enum(['eski', 'rota']).optional(),
+    kontrolModeli: z.enum(KONTROL_MODELLERI).optional(),
     // 4298 (madde 9): ardılı GKK olmayan dönüş sonraki fasonun firmasına doğrudan sevk edilebiliyorsa o firma; değilse boş.
     dogrudanSevkFirmasi: z.string().nullable().optional(),
   })),
