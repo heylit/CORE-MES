@@ -476,6 +476,9 @@ export const DAGILIM: Record<DagilimTuru, { ad: string; ton: Ton }> = {
 export interface DagilimParcasi { tur: DagilimTuru; ad: string; bas: number; bit: number; dk: number; pay: number }
 export interface LeadDagilimi { bas: number; bit: number; parcalar: DagilimParcasi[]; toplamlar: Record<DagilimTuru, number> }
 
+// 4494 D4 (toplam): başlamış bir adımın ayarı ölçülmediyse dağılımdaki 0 dk ayar ölçü değildir; lejant "ölçülmedi" der.
+export const ayarOlculmedi = (d: KartAkisiCevabi, toplamAyarDk: number): boolean =>
+  toplamAyarDk === 0 && d.adimlar.some((a) => !a.fason && a.islemeDk !== null && a.hazirlikDk === null);
 export function leadDagilimi(d: KartAkisiCevabi): LeadDagilimi | null {
   if (d.lead.dk === null) return null;
   const bas = an(d.kart.acilis);
