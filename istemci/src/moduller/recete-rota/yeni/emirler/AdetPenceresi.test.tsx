@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdetOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayfasiAc, json, ornekDurum, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { EMIR_KOMUTLARI } from '../../emir-komutlari.ts';
 import { adetMenuNedeni } from './AdetPenceresi.tsx';
 
 // 4474: başlamamış emrin adedi. Malzeme ve uyarılar uydurmadır (ORN-).
@@ -14,10 +15,14 @@ const ONIZLEME: AdetOnizlemeCevabi = {
   serbestKalan: [{ malzemeNo: 7, kod: 'ORN-HAM-1', miktar: '12' }],
 };
 
-const ac = async (onizleme: AdetOnizlemeCevabi, kayit = () => json(200, {})) => {
+const ac = async (onizleme: AdetOnizlemeCevabi | (() => Response | Promise<Response>), kayit = () => json(200, {})) => {
   const istekler = sunucuKur(YONETICI, {
     durum: () => json(200, ornekDurum()),
-    yazmalar: { 'GET /adimli-emirler/61/adet-onizleme': () => json(200, onizleme), 'POST /adimli-emirler/61/adet': kayit },
+    // Sahte sunucunun tipi eşzamanlı cevap ister; gecikmeli cevap (bayat sonuç testi) fetch içinde beklenir.
+    yazmalar: {
+      'GET /adimli-emirler/61/adet-onizleme': (typeof onizleme === 'function' ? onizleme : () => json(200, onizleme)) as () => Response,
+      'POST /adimli-emirler/61/adet': kayit,
+    },
   });
   emirSayfasiAc(61);
   const b = await screen.findByRole('region', { name: 'Emir sayfası' });
@@ -113,5 +118,86 @@ describe('4474 adedi değiştir', () => {
     const oge = screen.getByRole('menuitem', { name: /Adedi değiştir/ });
     expect(oge.getAttribute('aria-disabled') === 'true' || (oge as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Üretim başladı; adet değişmez/)).toBeTruthy();
+  });
+
+  // Test teslim bakışı (D2): her kapı önce açık hale getirilir, sonra tek koşul bozulur; Kaydet kapanmalı.
+  const acikKaydet = async (p: HTMLElement, adet = '4') => {
+    doldur(p, adet, 'Müşteri azalttı');
+    await waitFor(() => { expect(kaydetDugmesi(p).disabled).toBe(false); });
+  };
+  const bekle = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+
+  it('neden silinince Kaydet kapanır', async () => {
+    const { pencere } = await ac(ONIZLEME);
+    await acikKaydet(pencere);
+    fireEvent.change(within(pencere).getByLabelText(/^Neden/), { target: { value: '   ' } });
+    await bekle(700);
+    expect(kaydetDugmesi(pencere).disabled).toBe(true);
+  });
+
+  it('bugünkü adete dönülünce Kaydet kapanır', async () => {
+    const { pencere } = await ac(ONIZLEME);
+    await acikKaydet(pencere);
+    fireEvent.change(within(pencere).getByLabelText(/^Yeni adet/), { target: { value: '10' } });
+    await bekle(700);
+    expect(kaydetDugmesi(pencere).disabled).toBe(true);
+  });
+
+  it('yeni adette sunucu engel derse Kaydet kapanır', async () => {
+    let engelli = false;
+    const { pencere } = await ac(() => json(200, engelli ? { ...ONIZLEME, engel: 'Emre malzeme çıkmış; önce geri alın.' } : ONIZLEME));
+    await acikKaydet(pencere);
+    engelli = true;
+    fireEvent.change(within(pencere).getByLabelText(/^Yeni adet/), { target: { value: '5' } });
+    await within(pencere).findByText('Emre malzeme çıkmış; önce geri alın.');
+    await bekle(300);
+    expect(kaydetDugmesi(pencere).disabled).toBe(true);
+  });
+
+  it('yeni adedin sonucu gelmeden (eski sonuçla) Kaydet kapalı', async () => {
+    let tut = false;
+    let birak = (): void => undefined;
+    const { pencere } = await ac(async () => {
+      if (tut) await new Promise<void>((r) => { birak = r; });
+      return json(200, ONIZLEME);
+    });
+    await acikKaydet(pencere);
+    tut = true;
+    fireEvent.change(within(pencere).getByLabelText(/^Yeni adet/), { target: { value: '5' } });
+    // Gecikme içinde eldeki sonuç 4 adedindir; 5 için kayıt açılmaz.
+    await bekle(50);
+    expect(kaydetDugmesi(pencere).disabled).toBe(true);
+    await bekle(650);
+    expect(kaydetDugmesi(pencere).disabled).toBe(true);
+    birak();
+    await waitFor(() => { expect(kaydetDugmesi(pencere).disabled).toBe(false); });
+  });
+
+  it('artışta "kendiliğinden ayırma yok" satırı çıkar, azalışta çıkmaz', async () => {
+    const { pencere } = await ac({ ...ONIZLEME, serbestKalan: [] });
+    doldur(pencere, '4', 'Deneme');
+    await within(pencere).findByRole('table', { name: 'Hammadde ihtiyacı' });
+    await bekle(400);
+    expect(within(pencere).queryByText(/Artan adet için kendiliğinden ayırma yapılmaz/)).toBeNull();
+    doldur(pencere, '12', 'Deneme');
+    expect(await within(pencere).findByText('Artan adet için kendiliğinden ayırma yapılmaz; eksik görünür.')).toBeTruthy();
+  });
+
+  it('üst sınır: 1.000.000 geçer, 1.000.001 hata', async () => {
+    const { pencere } = await ac(ONIZLEME);
+    doldur(pencere, '1000001', 'Deneme');
+    expect(await within(pencere).findByText('Adet 1 ile 1.000.000 arasında tam sayı olmalı.')).toBeTruthy();
+    expect(kaydetDugmesi(pencere).disabled).toBe(true);
+    doldur(pencere, '1000000', 'Deneme');
+    await waitFor(() => { expect(within(pencere).queryByText('Adet 1 ile 1.000.000 arasında tam sayı olmalı.')).toBeNull(); });
+    await waitFor(() => { expect(kaydetDugmesi(pencere).disabled).toBe(false); });
+  });
+
+  it('komut gövdesi: 0 adet ve boş neden reddedilir; geçerli girdi adet, kırpılmış neden ve sürümle', async () => {
+    const hazirla = (g: Record<string, unknown>) => EMIR_KOMUTLARI['emir-adet']!.hazirla(g);
+    await expect(hazirla({ id: '61', adet: 0, neden: 'Deneme', surum: 1 })).rejects.toThrow('Yeni adedi girin.');
+    await expect(hazirla({ id: '61', adet: 2.5, neden: 'Deneme', surum: 1 })).rejects.toThrow('Yeni adedi girin.');
+    await expect(hazirla({ id: '61', adet: 4, neden: '   ', surum: 1 })).rejects.toThrow('Neden yazın.');
+    expect(await hazirla({ id: '61', adet: 4, neden: ' Deneme ', surum: 1 })).toMatchObject({ yol: '/adimli-emirler/61/adet', govde: { adet: 4, neden: 'Deneme', surum: 1 } });
   });
 });
