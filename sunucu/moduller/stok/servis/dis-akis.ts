@@ -1,6 +1,7 @@
 import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu, MalKabulKomutu, FasonIsleriCevabi, FasonAktarimGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { type DepoCikisCevabi, type DepoSevkCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeAdlari, malzemeOzeti } from '../../malzemeler/disari.ts';
@@ -408,7 +409,7 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     const yari = b.yari;
     // 4298 (D4 e, f): 'rota' emirde önceki adım fason ya da dış kontrol olduğunda parça önceki dönüşün TMI girişindedir; doğrudan sevk aynı
     // işlemdeki girişin konumundan alır.
-    if (olay.dogrudanSevk !== undefined || (kaynak === null && (await uretimEmriOzeti(db, h.uretimEmriId))?.kontrolModeli === 'rota')) {
+    if (olay.dogrudanSevk !== undefined || (kaynak === null && rotaKontrollu((await uretimEmriOzeti(db, h.uretimEmriId))?.kontrolModeli))) {
       const statuId = yari === null || olay.statuOpNo === undefined ? yari?.statuId : await kontrolOncesiStatu(db, malzemeId, olay.statuOpNo, h.uretimEmriId);
       const t = await korumali(() => kabuldenTasi(db, olay.kisiId, {
         malzemeId: yari?.malzemeId ?? malzemeId, statuId, uretimEmriId: h.uretimEmriId, hedef, aciklama,
@@ -505,7 +506,7 @@ export async function fasonIsindenDonus(
 export async function dogrudanSevkHedefiniDenetle(db: Db, isEmriId: number, alan: string): Promise<{ uretimEmriId: number; isEmriId: number }> {
   const is = await isEmriOzeti(db, isEmriId);
   if (!is || is.kaynak?.tur !== 'fason') throw dogrulama('Fason işi bulunamadı.', `${alan}.fasonIsi`);
-  if ((await uretimEmriOzeti(db, is.uretimEmriId))?.kontrolModeli !== 'rota') throw cakisma(DOGRUDAN_SEVK_HEDEF_YOK);
+  if (!rotaKontrollu((await uretimEmriOzeti(db, is.uretimEmriId))?.kontrolModeli)) throw cakisma(DOGRUDAN_SEVK_HEDEF_YOK);
   if ((await fasonYoluOku(db, is.uretimEmriId, isEmriId)).malKabul === 'gkk') throw cakisma(DOGRUDAN_SEVK_GKK);
   const hedef = await dogrudanSevkHedefi(db, is.uretimEmriId, isEmriId);
   if (hedef === null) throw cakisma(DOGRUDAN_SEVK_HEDEF_YOK);
@@ -613,7 +614,7 @@ export async function fasonIsleri(db: Db, g: { konumId?: number | undefined; isE
     const yol = await fasonYoluOku(db, x.uretimEmriId, x.isEmriId);
     const sonrakiFirma = yol.kapanis === 'aktarim' && yol.sonrakiFirmaId !== null ? ((await firmaAdlari(db, [yol.sonrakiFirmaId])).get(yol.sonrakiFirmaId) ?? `Firma ${String(yol.sonrakiFirmaId)}`) : null;
     const kontrolModeli = (await uretimEmriOzeti(db, x.uretimEmriId))?.kontrolModeli;
-    const dogrudan = kontrolModeli === 'rota' && yol.malKabul !== 'gkk' ? await dogrudanSevkHedefi(db, x.uretimEmriId, x.isEmriId) : null;
+    const dogrudan = rotaKontrollu(kontrolModeli) && yol.malKabul !== 'gkk' ? await dogrudanSevkHedefi(db, x.uretimEmriId, x.isEmriId) : null;
     const dogrudanSevkFirmasi = dogrudan === null ? null : ((await firmaAdlari(db, [dogrudan.firmaId])).get(dogrudan.firmaId) ?? `Firma ${String(dogrudan.firmaId)}`);
     sonuc.push({
       isEmriId: x.isEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim, gonderilen: x.gonderilen ?? 0, donen: x.donen ?? 0, hurda: x.hurda ?? 0,

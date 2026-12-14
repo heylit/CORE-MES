@@ -109,3 +109,9 @@ export function fasonYoluRota(ardil: 'gkk' | 'kaynakta' | null): FasonYolu {
 export function eskiKontrolAyariIletisi(kontrol: Exclude<FasonKontrol, 'kontrolsuz'>, opNo: number): string {
   return `OP ${String(opNo)}: fason sonrası kontrol adımı yok; eski ayar: ${kontrol === 'gkk' ? 'GKK' : 'kaynağında muayene'}. Gerekirse rotaya dış kontrol adımı eklenir.`;
 }
+
+// 4477: GKK'ya dönen fasonda karar bekleyen adet (emir sayfası ve tamamlama reddi aynı metni kullanır).
+export const donusGkkdaMetni = (adet: number): string => `Dönüş GKK'da: ${String(adet)} adet`;
+
+// 4477: GKK'ya dönen fasonun hemen ardında GKK operasyonu varsa kontrol iki kez yapılır (rota uyarısı; kayıt engellenmez).
+export const KONTROL_IKI_KEZ = 'Kontrol iki kez yapılır; GKK operasyonunu çıkarın.';

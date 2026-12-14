@@ -1,4 +1,4 @@
-import { FASON_TURU_ADLARI, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { FASON_TURU_ADLARI, KONTROL_IKI_KEZ, KONTROL_TIPI_KODU, donusKontroluOku, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { dalDenetle, dalliMi, oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { DurumMalzemesi, DurumRotaAdimi, DurumRotaRevizyonu } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
@@ -83,6 +83,13 @@ export const fasonMu = (a: Pick<Adim, 'fasonId' | 'fason' | 'stationId' | 'machi
 // 4298: dış kontrol adımı (GKK ya da kaynağında muayene tipinde): kaynağı ve süresi yoktur, terminGun beklemesidir.
 export const disKontrolMu = (a: Pick<Adim, 'kontrolDisi'>): boolean => a.kontrolDisi === true;
 export const kontrolOperasyonuMu = (op: Pick<Operasyon, 'group' | 'code'> | undefined): boolean => !!op && kontrolTipiMi({ grup: op.group ?? null, kod: op.code });
+// 4477: fasonun dönüşü GKK ise (boş = GKK) ve sıradaki adım GKK operasyonuysa kontrol iki kez yapılır; uyarı metni, yoksa null.
+export function ikiKezKontrolUyarisi(adimlar: readonly Adim[], a: Adim, op: (id: string) => Pick<Operasyon, 'group' | 'code'> | undefined): string | null {
+  if (!fasonMu(a) || donusKontroluOku(a.donusKontrolu) !== 'gkk') return null;
+  const sonraki = sirali(adimlar).find((x) => x.seq > a.seq);
+  const o = sonraki === undefined ? undefined : op(sonraki.opId);
+  return o !== undefined && o.group === 'KAL' && o.code === KONTROL_TIPI_KODU.gkk ? KONTROL_IKI_KEZ : null;
+}
 export const girdiOlur = (m: Malzeme | undefined): boolean => !!m && m.girdiOlabilir !== false && m.type !== 'hizmet';
 
 // 3247 a: ürünün bir rotasının revizyonları; rota verilmezse Standart rota (alanı olmayan revizyon Standart sayılır). Plan, emir ve öteki

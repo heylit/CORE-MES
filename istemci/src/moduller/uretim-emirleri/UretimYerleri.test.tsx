@@ -212,4 +212,16 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
     expect(within(tablo).queryByText('Sağlam')).toBeNull();
     expect(within(tablo).queryByText('K1')).toBeNull();
   });
+
+  it('4477: GKK\'ya dönen fasonda karar bekleyen ve karar özeti görünür; karantinasız fasonda özet istenmez', async () => {
+    const gkkli = { ...FASONDA, durum: 'calisiyor' as const, karantinaGkk: true, fason: { gonderilen: 10, donenSaglam: 10, donenHurda: 0, hareketler: [] } };
+    const istekler = sunucuKur(OKUYUCU, yollar([adim(10), gkkli, adim(30, { kaynak: { tur: 'fason', id: 41, kod: 'F-01', ad: 'Deneme kaplama' }, karantinaGkk: false, fason: { gonderilen: 4, donenSaglam: 0, donenHurda: 0, hareketler: [] } })], {
+      'GET /kalite-merkezi/giris/fason/20/ozet': () => json(200, { bekleyenAdet: 2, serbest: 6, sartli: 1, red: 1, son: { kisiAd: 'Deneme Kalite', zaman: '2026-10-07T10:00:00+00:00' } }),
+    }));
+    ac(ekran, '/uretim-emirleri/3');
+    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    expect(await within(tablo).findByText("Dönüş GKK'da: 2 adet")).toBeTruthy();
+    expect(within(tablo).getByText(/GKK: kabul 7 \(şartlı 1\), red 1 · Deneme Kalite/)).toBeTruthy();
+    expect(istekler.some((i) => i.yol.includes('/fason/30/ozet'))).toBe(false);
+  });
 });

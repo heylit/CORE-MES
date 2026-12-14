@@ -1,5 +1,5 @@
-import { KONTROL_TIPI_KODU, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksikIletisi } from '#paylasilan/fason-kontrol.ts';
-import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
+import { KONTROL_TIPI_KODU, donusKontroluOku, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksikIletisi } from '#paylasilan/fason-kontrol.ts';
+import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#paylasilan/fason-kontrol.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
@@ -356,6 +356,10 @@ export const FASON_GIDIS_ASIMI = 'Gönderilen toplam, fasona gönderilebilecek a
 export const FASON_DONUS_ASIMI = 'Dönen toplam, gönderilen adedi aşar.';
 export const FASON_DONUSSUZ = 'Fasondan dönüş yazılmadan iş emri tamamlanmaz.';
 export const FASON_DISARIDA = 'Fasonda parça var; hepsi dönmeden iş emri tamamlanmaz.';
+// 4477: 'karantina' emirde GKK'ya dönen fason kararla biter; karar verilmiş kabulü bitmiş adımda düşüren yazım reddedilir.
+export const FASON_KARARLA_BITTI = 'Fason adımı kararla bitti; karar geri alınamaz.';
+export const fasonGkkKabulAsimi = (kabul: number, donen: number): string =>
+  `GKK kabulü (${String(kabul)}) fasondan dönen sağlamı (${String(donen)}) aşıyor.`;
 export const TERMINAL_FASON = 'Fason iş emri operatörle başlamaz; gidiş ve dönüş kaydıyla ilerler.';
 export const FIRMA_HATALISI_GKK_DISI = 'Firmada hurda ve Firmadan gelmedi yalnız fason adımının arkasındaki GKK adımında girilir.';
 export const FIRMA_HATALISI_ASIMI = 'Firmada hurda ve firmadan gelmeyen toplamı, fasona gönderilen ile dönen arasındaki farkı aşamaz.';
@@ -1585,7 +1589,7 @@ export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira:
 type BeklemeAdimi = {
   id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean; terminGun: number | null; durum: string; baslama?: string | null; tur?: string;
   ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null; kontrolDisi?: boolean; bitis?: string | null;
-  beklemeDk?: string | null;
+  beklemeDk?: string | null; kontrolBeklemeGun?: number | null;
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
@@ -1617,11 +1621,13 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     }
     if (!fasonMu(x)) return 0;
     if (x.durum === 'tamam' || o.yalnizMuayene) return bekleme(x);
+    // 4477: GKK'ya dönen fasonda kontrol için bekleme (gün) dönüşün ardından beklenir; adım kararla bitince düşer.
+    const kontrol = x.kontrolBeklemeGun ?? 0;
     const gelis = simdi === undefined ? null : siparisGelisi(x);
-    if (gelis !== null) return Math.max(0, (gelis - simdi!) / GUN_MS) + bekleme(x);
+    if (gelis !== null) return Math.max(0, (gelis - simdi!) / GUN_MS) + kontrol + bekleme(x);
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
-    return Math.max(0, sure - gecen) + bekleme(x);
+    return Math.max(0, sure + kontrol - gecen) + bekleme(x);
   };
   return bekleme(emrinIsEmirleri.find((x) => x.sira === sira) ?? { sira });
 }
@@ -1930,6 +1936,13 @@ export function disKontrolunFasonu<T extends { id: number; sira: number; kontrol
   if (o.length !== 1 || o[0]!.kontrolDisi !== true) return undefined;
   const f = adetOnculleri(adimlar, o[0]!);
   return f.length === 1 && fasonMu(f[0]!) ? f[0] : undefined;
+}
+
+// 4477: 'karantina' emirde fasonun dönüşü, arkasında dış kontrol adımı yoksa ve dönüşte kontrol "Yalnız adet ve hasar" değilse (boş = GKK)
+// karantinaya girer; sonraki adıma yalnız GKK'nın serbest ve şartlı kararı girer, adım son kararla biter.
+export function karantinaGkkFasonu<T extends { id: number; sira: number; kontrolDisi?: boolean; fasonFirmaId: number | null; fasonFirmasiz?: boolean;
+  onculler?: readonly { id: number }[] | null; donusKontrolu?: DonusKontrolu | null }>(model: KontrolModeli | null | undefined, adimlar: readonly T[], adim: T): boolean {
+  return model === 'karantina' && fasonMu(adim) && disKontrolArdili(adimlar, adim) === undefined && donusKontroluOku(adim.donusKontrolu ?? null) === 'gkk';
 }
 
 // 4298 (D4 d): 'rota' emirde fason adımına parça bir önceki fasonun TMI girişinden gelir. Adımın tek öncülü fason ya da GKK olmayan dış

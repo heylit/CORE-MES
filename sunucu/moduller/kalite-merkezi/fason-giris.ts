@@ -1,14 +1,15 @@
 import type { Db } from '#cekirdek/db.ts';
-import { dogrulama } from '#cekirdek/hata.ts';
+import { cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { donusGkkdaMetni } from '#paylasilan/fason-kontrol.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  KmFasonGkkKarari, KmFasonGkkKararCevabi, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri,
+  KmFasonGkkKarari, KmFasonGkkKararCevabi, KmFasonGkkOzetiCevabi, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkSatirlari } from '../stok/disari.ts';
+import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari } from '../stok/disari.ts';
 import {
-  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
+  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
 } from '../uretim-emirleri/disari.ts';
 
 // 3809: fason dönüşünün GKK'sı ve kaynağında muayene Kalite Merkezi'ndedir. Stok parçanın karantinadaki adedini ve kararın hareketini,
@@ -56,8 +57,17 @@ export async function fasonGkkKarariVer(
 // Bekleyen varsa adımı son karar kapatır. Otomatik GKK adımı yoksa (eski emir ya da kaynakta/kontrolsüz yol) hiçbir şey yazılmaz.
 export async function fasonTamamlandiYansit(db: Db, olay: { isEmriId: number; kisiId: number }): Promise<void> {
   const d = await fasonGkkDurumu(db, olay.isEmriId);
+  // 4477: 'karantina' emirde GKK'ya dönen fason karar bekleyen varken tamamlanmaz (adım son kararla kendiliğinden biter).
+  if (d.bekleyenAdet !== 0 && (await karantinaGkkAdimiMi(db, olay.isEmriId))) throw cakisma(`${donusGkkdaMetni(d.bekleyenAdet ?? 0)}; fason adımı son GKK kararıyla kendiliğinden biter.`);
   if (d.bekleyenAdet !== 0) return;
   await fasonGkkKarariniIsle(db, olay.kisiId, olay.isEmriId, { saglamToplam: d.kabulAdet, bekleyen: 0 });
+}
+
+// 4477: emir sayfasının fason GKK özeti (kişi adıyla).
+export async function fasonGkkOzetiOku(db: Db, isEmriId: number): Promise<KmFasonGkkOzetiCevabi> {
+  const { son, ...o } = await fasonGkkOzeti(db, isEmriId);
+  const ad = son === null ? null : ((await kisiAdlari(db, [son.kisiId])).get(son.kisiId) ?? null);
+  return { ...o, son: son === null ? null : { kisiAd: ad, zaman: son.zaman } };
 }
 
 export async function kaynaktaMuayeneOnayVer(db: Db, kullanici: Kullanici, isEmriId: number, g: { saglam: number; red: number }): Promise<{ uretimEmriId: number }> {
