@@ -23,7 +23,8 @@ const DEFTER: DefterFarklariCevabi = {
 };
 const YOLLAR = {
   'GET /stok/malzemeler': () => json(200, MALZEMELER), 'GET /stok/panel': () => json(200, PANEL),
-  'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL), 'GET /stok/sahipsiz-statulu': () => json(200, SAHIPSIZ),
+  'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL),
+  'GET /stok/tur-listeleri/takim': () => json(200, { bugun: '2026-11-04', satirlar: [] }), 'GET /stok/tur-listeleri/aparat': () => json(200, { bugun: '2026-11-04', satirlar: [] }), 'GET /stok/sahipsiz-statulu': () => json(200, SAHIPSIZ),
   'GET /stok/defter-farklari': () => json(200, DEFTER), 'GET /stok/statuler': () => json(200, { statuler: [] }),
 };
 
@@ -66,6 +67,30 @@ describe('Malzemeler tablosu: tür cipi ve görünümler (4470 D5, T13)', () => 
     await waitFor(() => expect(konum()).toBe('/stok/malzemeler?metin=bor'));
   });
 
+  it('tür listesinde Ölçüyle ara sekmesi ölçüyle aramaya geçer', async () => {
+    sunucuKur(OKUYUCU, YOLLAR);
+    ac('/stok/malzemeler?tur=kimyasal');
+    await screen.findByRole('table', { name: 'Kimyasallar' });
+    fireEvent.click(screen.getByRole('tab', { name: /Ölçüyle ara/ }));
+    await waitFor(() => expect(konum()).toBe('/stok/malzemeler?bolum=olcu'));
+  });
+
+  it.each([
+    ['/stok/kimyasallar', 'kimyasal', 'Kimyasal', /Kimyasallar: 1 kart/],
+    ['/stok/malzemeler/kimyasallar', 'kimyasal', 'Kimyasal', /Kimyasallar: 1 kart/],
+    ['/stok/kesici-takimlar', 'takim', 'Kesici takım', /"Kesici takım" kategorisiyle/],
+    ['/stok/malzemeler/kesici-takimlar', 'takim', 'Kesici takım', /"Kesici takım" kategorisiyle/],
+    ['/stok/aparatlar', 'aparat', 'Aparat', /"Kalıp ve aparat" kategorisiyle/],
+    ['/stok/malzemeler/aparatlar', 'aparat', 'Aparat', /"Kalıp ve aparat" kategorisiyle/],
+  ])('eski adres %s kendi tür cipini ve listesini açar', async (eski, tur, cip, metin) => {
+    const istekler = sunucuKur(OKUYUCU, YOLLAR);
+    ac(eski);
+    await screen.findByText(metin);
+    expect(konum()).toBe(`/stok/malzemeler?tur=${tur}`);
+    expect(within(screen.getByRole('group', { name: 'Malzeme türü' })).getByRole('button', { pressed: true }).textContent).toBe(cip);
+    expect(istekler.some((i) => i.yol === `/stok/tur-listeleri/${tur}`)).toBe(true);
+  });
+
   it.each([
     [/^Kritik 2$/, 'durum=kritik'],
     [/^Eksi bakiye 3$/, 'durum=eksi'],
@@ -88,6 +113,8 @@ describe('Malzemeler tablosu: tür cipi ve görünümler (4470 D5, T13)', () => 
     expect(within(tablo).getByText('Deneme statülü çubuk')).toBeTruthy();
     expect(konum()).toBe('/stok/malzemeler?gorunum=sahipsiz');
     expect(screen.getByText(/açık hiçbir emre ayrılmamış malzeme/)).toBeTruthy();
+    expect((await gorunum(/^Sahipsiz statülü/)).getAttribute('aria-pressed')).toBe('true');
+    expect((await gorunum(/^Tümü/)).getAttribute('aria-pressed')).toBe('false');
     const once = istekler.filter((i) => i.yol.startsWith('/stok/malzemeler')).length;
     fireEvent.click(await gorunum(/^Tümü/));
     expect(await screen.findByText('Deneme sac')).toBeTruthy();
@@ -102,6 +129,10 @@ describe('Malzemeler tablosu: tür cipi ve görünümler (4470 D5, T13)', () => 
     const tablo = await screen.findByRole('table', { name: 'Bakiye ve defter farkları' });
     expect(within(tablo).getByText('Deneme flanş')).toBeTruthy();
     expect(konum()).toBe('/stok/malzemeler?gorunum=defter');
+    expect((await gorunum(/^Defter farkı/)).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await gorunum(/^Tümü/));
+    expect(await screen.findByText('Deneme sac')).toBeTruthy();
+    expect(konum()).toBe('/stok/malzemeler');
     cleanup(); vi.unstubAllGlobals();
 
     const istekler = sunucuKur(OKUYUCU, YOLLAR);
