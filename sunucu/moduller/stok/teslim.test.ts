@@ -1984,6 +1984,18 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
        s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
        SELECT id FROM h`,
       [hm, ka, yonetici, e, parti]))!.id;
+    // Geri alma: hareketin tersi, aynı işlemde fişiyle.
+    const geriAl = async (e: number, h: number, parti: number): Promise<void> => {
+      await o().sahip.sorgu(
+        `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, geri_alinan_id)
+           VALUES ('geri_alma', $1, $2, '1', $3, $4, $5, 'kisi', $6) RETURNING id),
+         f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('geri_alma', pg_current_xact_id(), $3) RETURNING id),
+         s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
+         SELECT id FROM h`, [hm, ka, yonetici, e, parti, h]);
+    };
+    const iptalTeslim = (e: number, parti: number) => o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, uretim_emri_id, gonderen_kisi_id, durum, kapatan_kisi_id, kapanis)
+       VALUES ($1, $2, $3, '1', $4, $5, (SELECT id FROM stok_konum WHERE kod = 'KABUL'), $6, $7, 'iptal', $7, now())`, [`TS-K${sira}-${randomBytes(3).toString('hex')}`, randomUUID(), hm, parti, ka, e, yonetici]);
     const gonder = async (e: number, parti: number | null, miktar: string) => {
       const r = await istek<TeslimCevabi & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
         statuId: s10, not: null, kaynakKimligi: randomUUID(), malzemeId: hm, miktar, partiId: parti, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id }, uretimEmriId: e, kartOnayi: true,
@@ -2015,6 +2027,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await sarf(e2, lot);
     await gonder(e2, lot, '2');
     assert.deepEqual(await kartlar(e2), [lot], 'lot bekleyen kart lota bağlandı');
+    const baglamaIzi = await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_kaydi WHERE yol = '/stok/refakat-partileri/tek-lot' AND govde->>'uretimEmriId' = $1::text AND govde->>'yol' = 'baglama'", [e2]);
+    assert.equal(baglamaIzi?.n, 1, 'bağlamada tek lottan kendiliğinden izi');
     const hareketler = await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE uretim_emri_id = $1', [e2]);
     assert.equal(hareketler?.n, 1, 'düşümsüz bağlama stok hareketi yazmaz (yalnız testin sarfı)');
 
@@ -2032,6 +2046,17 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await sarf(e4, lot2);
     await gonder(e4, null, '1');
     assert.deepEqual(await kartlar(e4), [null]);
+
+    // V3: geri alınmış hareketin ve iptal edilen teslimin lotu emrin lotu sayılmaz; kalan tek lotla kart açılır.
+    const [e7, e8] = [await emirAc(), await emirAc()];
+    await sarf(e7, lot);
+    await geriAl(e7, await sarf(e7, lot2), lot2);
+    await gonder(e7, null, '1');
+    assert.deepEqual(await kartlar(e7), [lot], 'geri alınan sarfın lotu sayılmaz');
+    await sarf(e8, lot);
+    await iptalTeslim(e8, lot2);
+    await gonder(e8, null, '1');
+    assert.deepEqual(await kartlar(e8), [lot], 'iptal teslimin lotu sayılmaz');
 
     // Düşümü olan lot bekleyen kart kendiliğinden bağlanmaz (V4): stok yeniden düşülmez; lotlu teslim bugünkü gibi lot kartı açar.
     const e5 = await emirAc();

@@ -236,6 +236,54 @@ describe('stok: refakat kartında reçete dışı lot (gerçek PostgreSQL)', () 
     assert.deepEqual((await izler(e2)).map((x) => [x.yol, x.refakatPartisiId]), [['lota-bagla', istisna]]);
   });
 
+  // 4494 D2 (Test T11): emrin tek lotuyla lot bekleyen kartı kendiliğinden bağlama da reçete denetiminden geçer. Durdurur'da bağlanmaz,
+  // lotlu teslim bugünkü gibi reddedilir; Uyarır'da bağlanır, reçete dışı izi ve tek lot izi birer kez yazılır.
+  test('4494 D2: reçete dışı tek lot: Durdurur lot bekleyen kartı bağlamaz ve teslimi reddeder; Uyarır bağlar ve iz yazar', async () => {
+    const [ym, hm, disari] = [await kart('yarimamul'), await kart('hammadde'), await kart('hammadde')];
+    const ist = await istasyon();
+    const lot = await malKabul(disari, '50');
+    const kabul = await kabulKonumu();
+    const depo = kisiler.get('depo')!;
+    // Emrin lotu: emre yazılmış sarf (fişiyle, tek işlemde).
+    const sarf = (e: number) => o().sahip.sorgu(
+      `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, miktar, kisi_id, cikis_nedeni, uretim_emri_id, parti_id, parti_secimi)
+         VALUES ('cikis', $1, $2, '1', $3, 'uretime_sarf', $4, $5, 'kisi') RETURNING id),
+       f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('cikis', pg_current_xact_id(), $3) RETURNING id),
+       s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
+       SELECT id FROM h`, [disari, kabul, depo, e, lot.id]);
+    const durum = async (e: number) => {
+      const istisna = (await o().vt.tx((db) => sorgular.istisnaKartiAc(db, { uretimEmriId: e, malzemeId: disari, kisiId: depo })))!;
+      await sarf(e);
+      const iste = await istek<MalzemeIstegiCevabi & Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac',
+        { malzemeId: disari, miktar: '3', istasyonId: null, uretimEmriId: e, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(iste.durum, 200, JSON.stringify(iste.govde));
+      const teslim = await istek<MalzemeIstegiCevabi & Hata>('depo', 'POST', `/stok/malzeme-istekleri/${iste.govde.istek.id}/teslim-et`,
+        { surum: iste.govde.istek.surum, karsilanan: '3', kaynakKonumId: kabul, partiId: lot.id, istasyonId: ist.id });
+      const parti = (await o().vt.tek<{ parti_id: number | null }>('SELECT parti_id FROM stok_refakat_partisi WHERE id = $1', [istisna]))!.parti_id;
+      return { istisna, teslim, parti };
+    };
+    const tekLotIzi = async (e: number) => (await o().vt.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM denetim_kaydi WHERE yol = '/stok/refakat-partileri/tek-lot' AND (govde->>'uretimEmriId')::int = $1", [e]))!.n;
+
+    const e1 = await emir(ym, ist, [[hm]]);
+    await kip('durdur', 'gec');
+    try {
+      const d = await durum(e1);
+      assert.equal(d.teslim.durum, 400, JSON.stringify(d.teslim.govde));
+      assert.match(d.teslim.govde.mesaj, /Ayar Durdurur: kart açılmaz, teslim yapılmadı\.$/);
+      assert.deepEqual([d.parti, await kartSayisi(e1, disari), await izler(e1), await tekLotIzi(e1)], [null, 1, [], 0], 'kart lotsuz kalır, ikinci kart ve iz yok');
+    } finally {
+      await kip('gec', 'durdur');
+    }
+
+    const e2 = await emir(ym, ist, [[hm]]);
+    const u = await durum(e2);
+    assert.equal(u.teslim.durum, 200, JSON.stringify(u.teslim.govde));
+    assert.deepEqual([u.parti, await kartSayisi(e2, disari)], [lot.id, 1], 'lot bekleyen kart lota bağlandı, ikinci kart yok');
+    assert.deepEqual((await izler(e2)).map((x) => [x.yol, x.refakatPartisiId]), [['lota-bagla', u.istisna]]);
+    assert.equal(await tekLotIzi(e2), 1);
+  });
+
   test('Sayım: Durdurur ayarında da sayım durmaz; kartın lotu bitince açılan kart açılır (reçete içi girdi: iz yok)', async () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const ist = await istasyon();
