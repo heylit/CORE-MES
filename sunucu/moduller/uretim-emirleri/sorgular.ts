@@ -3,7 +3,7 @@
 export {
   type EmirSatiri, type KayitSatiri, birlesmeHedefleri, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
   emirBul, emirKilitle, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
-  ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir,
+  ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir, kararBekleyenBitmisEmirleriGetir,
   adimKararSayaclariGetir, olayDuzeltmesiEkle, olayEkle, type SayacSatiri, type OlaySatiri, sayaclariGetir, islenenAdetleriGetir, kurulumOlaylariGetir, hurdaToplamlariGetir, kartliEmirHurdalari,
   sonHurdaNedeni, sonOlaylariGetir, ayarVarMi, type SureOlaySatiri, isEmriOlaylari, type SureSayimSatiri, isEmriSayimlari, kayitlariGetir,
   malzemeKartiIzleri, kartEmirKullanimi,

@@ -124,8 +124,8 @@
 }
 .tc-rr1-dc-ad { font-size: var(--yazi-m); }
 .tc-rr1-dc-fark {
-  font-size: var(--yazi-xs); font-weight: 600; padding: 0 var(--b-1); border-radius: var(--yari-1); color: var(--hazard-ink);
-  background: color-mix(in srgb, var(--hazard) 16%, var(--panel-solid)); border: 1px solid var(--hazard);
+  font-size: var(--yazi-xs); font-weight: 600; padding: 0 var(--b-1); border-radius: var(--yari-1); color: var(--uyari-ink);
+  background: color-mix(in srgb, var(--uyari) 16%, var(--panel-solid)); border: 1px solid var(--uyari);
 }
 .tc-rr1-rv-status { gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-rr1-rv-status .tc-rr1-ipucu { margin: 0; }

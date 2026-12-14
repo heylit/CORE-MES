@@ -11,6 +11,7 @@ import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { KartaDonusturPenceresi, kartsizBilgisi, type KartsizBilgi } from './KartsizTeslim.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adim, binde, bindenMetin, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
@@ -63,6 +64,7 @@ function useTeslim(istek: MalzemeIstegi) {
   const [kamera, setKamera] = useState(false);
   const [sonuc, setSonuc] = useState<Sonuc | null>(null);
   const [kimlik] = useState(yeniIstekKimligi);
+  const adimSecimi = useIstekAdimi(istek.uretimEmriId, istek.istasyonId);
   // 3916: emre giden lotlu hammadde kartsız gitmez (3337). Sunucu lotu adıyla reddeder; pencere kartı dönüştürür ve gönderimi
   // o lotun kartıyla yineler. Birkaç lot kartsızsa her biri sırayla sorulur; reddedilen gönderim hiçbir parçayı yazmamıştır.
   const [kartsiz, setKartsiz] = useState<KartsizBilgi | null>(null);
@@ -136,7 +138,7 @@ function useTeslim(istek: MalzemeIstegi) {
       const dolu = satirlar.flatMap((s) => { const x = lot(s.bakiyeId); return x ? [{ lot: x, miktar: s.miktar, onay: s.onay }] : []; });
       if (dolu.length === 0) throw new Error('Verilecek lot seçilmedi.');
       const govde: IstegeLotlarlaGonderGovdesi = {
-        kaynakKimligi: kimlik,
+        kaynakKimligi: kimlik, ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
         parcalar: dolu.map((s) => ({
           konumId: s.lot.konumId, partiId: s.lot.partiId, miktar: bindenMetin(s.miktar), okutuldu: s.onay === 'okut',
           ...(s.lot.partiId !== null && lotKartlari.current.has(s.lot.partiId) ? { refakatPartisiId: lotKartlari.current.get(s.lot.partiId)! } : {}),
@@ -192,7 +194,7 @@ function useTeslim(istek: MalzemeIstegi) {
   });
   return {
     istek, l, birim: ozet.data?.ozet.birim ?? null, kod: ozet.data?.ozet.kod ?? null, lotlar, sktVar, sira, setSira, satirlar, lot, istenen, toplam, kalan, bekleyen, neden,
-    onayDegistir, miktarYaz, dokun, okundu, cozuluyor: coz.isPending, ileti, setIleti, kamera, setKamera, gonder, sepet, sonuc, kartsiz, setKartsiz, kartlaGonder, kartsizLotAdi,
+    adimSecimi, onayDegistir, miktarYaz, dokun, okundu, cozuluyor: coz.isPending, ileti, setIleti, kamera, setKamera, gonder, sepet, sonuc, kartsiz, setKartsiz, kartlaGonder, kartsizLotAdi,
   };
 }
 type T = ReturnType<typeof useTeslim>;
@@ -385,6 +387,7 @@ export function TeslimPenceresi({ istek, kapat, elle }: { istek: MalzemeIstegi; 
     )}>
       <div className="tc-stok-form tc-stok-tp">
         <Ozet t={t} />
+        <IstekAdimiSecimi t={t.adimSecimi} />
         <div className="tc-stok-tp-duzen" role="group" aria-label="Pencere düzeni">
           <Dugme simge="target" aria-pressed={!liste} onClick={() => setListe(false)}>Öneri kartları</Dugme>
           <Dugme simge="list" aria-pressed={liste} onClick={() => setListe(true)}>Hızlı liste</Dugme>

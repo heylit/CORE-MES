@@ -4,7 +4,7 @@ import type { OmurDurumu, StokDurumu } from './tipler.ts';
 // Tuval dokusu, grafik ve sahne renkleri tasarım değişkenlerinden okunur (T1): kodda renk değeri yazılmaz. Prototipin durum
 // renkleri (yeşil iyi, sarı yarılandı, turuncu yakında, kırmızı doldu, gri takip yok) ortak durum renklerine eşlenir.
 const DEGISKENLER = {
-  ok: '--run', warn: '--hazard', crit: '--hold', over: '--stop', na: '--idle',
+  ok: '--run', warn: '--uyari', crit: '--hold', over: '--stop', na: '--idle',
   yazi: '--ink', soluk: '--muted', silik: '--faint', zemin: '--panel-solid', cizgi: '--edge2', vurgu: '--sahne3b-turuncu',
   mavi: '--done', grafik: '--grafik', grafik2: '--grafik-2', arka: '--sahne-arka', celik: '--sahne3b-celik',
   yazi1: '--font-ana', yazi2: '--font-mono',

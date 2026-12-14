@@ -7,7 +7,8 @@
   --edge: rgba(255,255,255,.08); --edge2: rgba(255,255,255,.16); --hi: rgba(255,255,255,.06);
   --grid: rgba(255,255,255,.035);
   --ink: #f2f4f7; --muted: #929cab; --faint: #5d6675;
-  --hazard: #ffd23f; --on-hazard: #161100; --hazard-ink: #ffd23f;
+  --hazard: #a8c0ea; --on-hazard: #0a1630; --hazard-ink: #a8c0ea;
+  --uyari: #ffd23f; --on-uyari: #161100; --uyari-ink: #ffd23f;
   --run: #3cf0a8; --hold: #ffa94d; --stop: #ff5c7a; --done: #7fb2ff; --idle: #9aa4b2; --man: #7fb2ff; --cmm: #d08bff;
   --on-sig: #05080a;
   --pdf-ink: #f2f6fc; --bp: #cfe3ff; --bp-dim: rgba(207,227,255,.38); --bp-dim2: rgba(207,227,255,.14); --bp-bg: #070c14;
@@ -21,7 +22,8 @@
   --edge: rgba(20,23,28,.09); --edge2: rgba(20,23,28,.2); --hi: rgba(255,255,255,.9);
   --grid: rgba(20,23,28,.05);
   --ink: #14171c; --muted: #545c68; --faint: #8a919c;
-  --hazard: #f7c600; --on-hazard: #161100; --hazard-ink: #7a5a00;
+  --hazard: #1c4f8f; --on-hazard: #ffffff; --hazard-ink: #1c4f8f;
+  --uyari: #f7c600; --on-uyari: #161100; --uyari-ink: #7a5a00;
   --run: #0b8a55; --hold: #b55600; --stop: #c81e40; --done: #1f5fd0; --idle: #5a6372; --man: #1f5fd0; --cmm: #8a2bd6;
   --on-sig: #ffffff;
   --pdf-ink: #0a1220; --bp: #12305e; --bp-dim: rgba(18,48,94,.42); --bp-dim2: rgba(18,48,94,.12); --bp-bg: #f4f1ea;
@@ -30,7 +32,7 @@
   color-scheme: light;
 }
 [data-state="queued"]  { --sig: var(--idle); }
-[data-state="setup"]   { --sig: var(--hazard); }
+[data-state="setup"]   { --sig: var(--uyari); }
 [data-state="running"] { --sig: var(--run); }
 [data-state="paused"]  { --sig: var(--hold); }
 [data-state="stopped"] { --sig: var(--stop); }
@@ -333,7 +335,7 @@ button { font: inherit; color: inherit; }
 .oee li { display: flex; align-items: center; gap: 8px; }
 .oee li i { width: 10px; height: 10px; border-radius: 50%; }
 .oee li b { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
-.vuyari { padding: 16px; display: flex; align-items: center; gap: 14px; border-left: 4px solid var(--hazard); color: var(--hazard-ink); }
+.vuyari { padding: 16px; display: flex; align-items: center; gap: 14px; border-left: 4px solid var(--uyari); color: var(--uyari-ink); }
 .vuyari > svg { flex: none; }
 .bsum .vuyari { grid-column: 1 / -1; }
 .vuyari b { display: block; color: var(--ink); }
@@ -614,10 +616,10 @@ button.op:hover { border-color: var(--edge2); }
 .tk-go { height: 48px; background: var(--c); color: var(--on-sig); border-color: transparent; }
 .task.quiet .tk-go { background: var(--panel2); color: var(--ink); border-color: var(--edge2); }
 .tab .n.hot { background: var(--stop); color: var(--on-sig); }
-.ball.due .o { stroke: var(--hazard); stroke-width: 3; }
-.ball.due text { fill: var(--hazard-ink); }
-.ball.due .p { stroke: var(--hazard); opacity: .9; animation-duration: 1.2s; }
-.ball.due.sel .o { fill: var(--hazard); } .ball.due.sel text { fill: var(--on-hazard); }
+.ball.due .o { stroke: var(--uyari); stroke-width: 3; }
+.ball.due text { fill: var(--uyari-ink); }
+.ball.due .p { stroke: var(--uyari); opacity: .9; animation-duration: 1.2s; }
+.ball.due.sel .o { fill: var(--uyari); } .ball.due.sel text { fill: var(--on-uyari); }
 .pin { cursor: pointer; animation: pop .4s cubic-bezier(.2,1.6,.4,1); }
 .pin path { fill: var(--hazard); stroke: var(--on-hazard); stroke-width: 1.5; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
 .pin text { fill: var(--on-hazard); font: 900 15px 'Archivo', system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
@@ -999,13 +1001,13 @@ html.mob, html.mob body { overflow: hidden; }
 .rules input:focus, .rules select:focus { outline: 2px solid var(--hazard); outline-offset: 1px; }
 .wlist { display: grid; gap: 8px; }
 .wrow { display: grid; grid-template-columns: auto 1fr 210px 120px auto 42px; gap: 8px; align-items: center; padding: 8px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--edge); border-left: 4px solid var(--c, var(--hazard)); }
-.wrow.l-info { --c: var(--done); } .wrow.l-warn { --c: var(--hazard); } .wrow.l-crit { --c: var(--stop); }
+.wrow.l-info { --c: var(--done); } .wrow.l-warn { --c: var(--uyari); } .wrow.l-crit { --c: var(--stop); }
 .wrow .wt { font-weight: 600; }
 .wrow .tool { width: 42px; height: 42px; }
 .wack { grid-column: 2 / -1; display: flex; align-items: center; gap: 5px; color: var(--run); font-size: 11.5px; margin-top: -2px; }
 .wlvl { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--edge); }
 .wlvl .lv { height: 34px; padding: 0 9px; border-radius: 9px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
-.wlvl .lv.on.info { background: var(--done); color: #fff; } .wlvl .lv.on.warn { background: var(--hazard); color: var(--on-hazard); } .wlvl .lv.on.crit { background: var(--stop); color: #fff; }
+.wlvl .lv.on.info { background: var(--done); color: #fff; } .wlvl .lv.on.warn { background: var(--uyari); color: var(--on-uyari); } .wlvl .lv.on.crit { background: var(--stop); color: #fff; }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .presets .over { margin-right: 4px; }
 .pchip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px dashed var(--edge2); background: none; color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -1041,8 +1043,8 @@ html.mob, html.mob body { overflow: hidden; }
 .mob .tsave { grid-template-columns: 1fr; } .mob .tpl { grid-template-columns: 1fr 42px 42px; } .mob .tpl .btn { grid-column: 1 / -1; grid-row: 2; }
 
 /* ── v10: operatör uyarıları, takım ömrü, sınırda ölçü ── */
-.warnov { width: min(640px, 100%); display: grid; gap: 18px; border-top: 6px solid var(--c, var(--hazard)); }
-.warnov.l-info { --c: var(--done); } .warnov.l-warn { --c: var(--hazard); } .warnov.l-crit { --c: var(--stop); }
+.warnov { width: min(640px, 100%); display: grid; gap: 18px; border-top: 6px solid var(--c, var(--uyari)); }
+.warnov.l-info { --c: var(--done); } .warnov.l-warn { --c: var(--uyari); } .warnov.l-crit { --c: var(--stop); }
 .warnov .wh { display: flex; align-items: center; gap: 16px; } .warnov h2 { margin: 2px 0 0; font-size: 28px; font-stretch: 112%; }
 .wbig { width: 62px; height: 62px; border-radius: 20px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 .wis { display: grid; gap: 10px; }
@@ -1335,12 +1337,12 @@ html[data-op="depo"] .pills { display: none; }
 /* bekleyen CMM ölçüsü: mor kalır, sarı halka nabız atar */
 .ball.cmm.due:not(.ok):not(.nok) .o { stroke: var(--cmm); stroke-width: 3; }
 .ball.cmm.due:not(.ok):not(.nok) text { fill: var(--cmm); }
-.ball.cmm.due:not(.ok):not(.nok) .p { stroke: var(--hazard); }
+.ball.cmm.due:not(.ok):not(.nok) .p { stroke: var(--uyari); }
 .ball.cmm.due.sel:not(.ok):not(.nok) .o { fill: var(--cmm); } .ball.cmm.due.sel:not(.ok):not(.nok) text { fill: var(--on-sig); }
 /* kural: renk = yöntem (mavi elle, mor CMM) · sarı nabız halkası = sırası gelen · yeşil/kırmızı = sonuç */
 .ball.due:not(.cmm):not(.ok):not(.nok) .o { stroke: var(--man); stroke-width: 3; }
 .ball.due:not(.cmm):not(.ok):not(.nok) text { fill: var(--man); }
-.ball.due:not(.ok):not(.nok) .p { stroke: var(--hazard); stroke-width: 3; opacity: .95; }
+.ball.due:not(.ok):not(.nok) .p { stroke: var(--uyari); stroke-width: 3; opacity: .95; }
 .ball.due.sel:not(.cmm):not(.ok):not(.nok) .o { fill: var(--man); } .ball.due.sel:not(.cmm):not(.ok):not(.nok) text { fill: var(--on-sig); }
 /* v13.1 · Çizim stüdyosu çalışması (PDF + 3B) ve Hazırlık'ta kullanım */
 .wcard { display: grid; gap: 8px; padding: 12px; border-radius: 18px; background: var(--panel2); border: 1px solid var(--edge); }
@@ -1425,21 +1427,21 @@ html[data-op="depo"] .pills { display: none; }
 .dial .cycd circle { fill: var(--sig); filter: drop-shadow(0 0 6px var(--sig)); }
 .dial .sweep { animation-name: rot; animation-timing-function: linear; animation-fill-mode: forwards; animation-iteration-count: 1; animation-play-state: paused; }
 [data-state="running"] .dial .cyca, [data-state="running"] .dial .cycd, [data-state="running"] .dial .sweep { animation-play-state: running; }
-.dial .cyca.late { stroke: var(--hazard); animation: none; stroke-dashoffset: 0; }
-.dial .cycd.late circle { fill: var(--hazard); filter: drop-shadow(0 0 8px var(--hazard)); }
+.dial .cyca.late { stroke: var(--uyari); animation: none; stroke-dashoffset: 0; }
+.dial .cycd.late circle { fill: var(--uyari); filter: drop-shadow(0 0 8px var(--uyari)); }
 .dial .sweep.late { opacity: 0 !important; }
 @keyframes cycfill { to { stroke-dashoffset: 0; } }
 .cyclbl { position: absolute; left: 50%; bottom: 15.8%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 6px; padding: 2px 10px; border-radius: 999px; font: 600 12px 'JetBrains Mono', monospace; color: var(--muted); white-space: nowrap; pointer-events: none; background: var(--panel-solid); }
 .cyclbl b { color: var(--sig); font-size: 13px; } .cyclbl small { font-size: 10.5px; opacity: .75; }
-.cyclbl.late { color: var(--hazard-ink); } .cyclbl.late b { color: var(--hazard-ink); }
+.cyclbl.late { color: var(--uyari-ink); } .cyclbl.late b { color: var(--uyari-ink); }
 .cyclbl.idle b { color: var(--muted); }
 /* v22 · çevrim etiketleri dairenin dışında (Hurda / Kalan süre'nin üstünde) */
 .cyclbl { display: none; }
 .dlabel.l2 { right: calc(100% + 4px); bottom: calc(4% + 58px); text-align: right; }
 .dlabel.r2 { left: calc(100% + 4px); bottom: calc(4% + 58px); }
 .dlabel.r2 b { color: var(--sig); } .dlabel.r2.idle b { color: var(--muted); }
-.dlabel.r2.late, .dlabel.r2.late b { color: var(--hazard-ink); }
-.dlabel.l2.slow b { color: var(--hazard-ink); }
+.dlabel.r2.late, .dlabel.r2.late b { color: var(--uyari-ink); }
+.dlabel.l2.slow b { color: var(--uyari-ink); }
 .mob .dlabel.l2 { right: auto; left: -2px; bottom: auto; top: -2px; text-align: left; }
 .mob .dlabel.r2 { left: auto; right: -2px; bottom: auto; top: -2px; text-align: right; }
 .dlabel.l2, .dlabel.r2 { white-space: nowrap; }
@@ -1623,7 +1625,7 @@ table.perm { border-collapse: collapse; width: 100%; min-width: 760px; font-size
 .bst { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--c); text-align: right; }
 .bst i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
 .bnm { color: var(--muted); font-size: 12px; margin-top: -4px; }
-.brsn { font-size: 13px; font-weight: 700; color: var(--stop); } .brsn.warn { color: var(--hazard-ink); }
+.brsn { font-size: 13px; font-weight: 700; color: var(--stop); } .brsn.warn { color: var(--uyari-ink); }
 .btile[style*="--done"] .brsn { color: var(--done); }
 .bord { display: grid; gap: 3px; font-size: 13px; } .bord span { color: var(--muted); font-size: 11px; font-family: 'JetBrains Mono', monospace; } .bord small { color: var(--muted); font-size: 11.5px; }
 .bbar { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; } .bbar i { display: block; height: 100%; background: var(--run); border-radius: 3px; }

@@ -19,7 +19,7 @@
 
 /* İş merkezi renkleri: kimliğe göre altı ton, her sekmede aynı. */
 .tc-ist-renk-0 { --ist-renk: var(--done); } .tc-ist-renk-1 { --ist-renk: var(--run); } .tc-ist-renk-2 { --ist-renk: var(--hold); }
-.tc-ist-renk-3 { --ist-renk: var(--grafik); } .tc-ist-renk-4 { --ist-renk: var(--bp); } .tc-ist-renk-5 { --ist-renk: var(--hazard-ink); }
+.tc-ist-renk-3 { --ist-renk: var(--grafik); } .tc-ist-renk-4 { --ist-renk: var(--bp); } .tc-ist-renk-5 { --ist-renk: var(--uyari-ink); }
 .tc-ist-renk-yok { --ist-renk: var(--edge2); }
 
 .tc-ist-bolum, .tc-ist-genel { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }

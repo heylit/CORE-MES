@@ -106,7 +106,7 @@
   display: inline-flex; align-items: center; gap: var(--b-1); padding: 0 var(--b-2); border-radius: var(--yari-tam);
   border: var(--cizgi-ince) solid var(--edge2); font-size: var(--yazi-xs); font-family: var(--font-mono); color: var(--muted);
 }
-.tc-ay5-eski { color: var(--hazard-ink); border-color: var(--hazard); }
+.tc-ay5-eski { color: var(--uyari-ink); border-color: var(--uyari); }
 .tc-ay5-araclar {
   display: flex; flex-direction: column; gap: var(--b-1); padding: var(--b-1); max-block-size: calc(100% - var(--b-4)); overflow-y: auto; scrollbar-width: none;
   border-radius: var(--yari-3); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); backdrop-filter: var(--bulanik-cam);
@@ -227,7 +227,7 @@
 .tc-ay5-no.tc-ay5-cmm { border-color: var(--cmm); color: var(--cmm); border-radius: var(--yari-1); }
 .tc-ay5-no.tc-ay5-uygun { border-color: var(--run); color: var(--run); }
 .tc-ay5-no.tc-ay5-red { border-color: var(--stop); color: var(--stop); }
-.tc-ay5-no.tc-ay5-uyari { background: var(--hazard); border-color: var(--hazard); color: var(--on-hazard); }
+.tc-ay5-no.tc-ay5-uyari { background: var(--uyari); border-color: var(--uyari); color: var(--on-uyari); }
 .tc-ay5-no.tc-ay5-uygun-zemin { background: var(--run); border-color: var(--run); color: var(--on-sig); }
 .tc-ay5-ozellik h3 .tc-ay5-no { background: var(--done); color: var(--on-sig); }
 .tc-ay5-uygun { color: var(--run); } .tc-ay5-red { color: var(--stop); }

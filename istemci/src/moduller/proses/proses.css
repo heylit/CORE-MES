@@ -169,7 +169,7 @@
   .tc-proses-pf-yazdir-kaydir { overflow: visible; }
 }
 /* PFMEA tek matris (3966 a): matris ve form paneli yan yana (1280 ve üstü), altında 1280 altında; telefonda form yan penceredir. */
-.tc-proses-pf-uyari-simge { display: inline-flex; color: var(--hazard); }
+.tc-proses-pf-uyari-simge { display: inline-flex; color: var(--uyari); }
 .tc-proses-pf-puan { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; border: 0; min-width: 0; }
 .tc-proses-pf-puan-dugmeler { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--b-1); }
 .tc-proses-pf-puan-dugmeler button { min-height: var(--dokunma); padding: 0; border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }

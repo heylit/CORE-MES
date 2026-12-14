@@ -33,7 +33,7 @@
 }
 .tc-tus-uyari {
   display: flex; align-items: center; gap: var(--b-3); padding: var(--b-3) var(--b-4); border-radius: var(--yari-2);
-  background: color-mix(in srgb, var(--hazard) 12%, transparent); color: var(--hazard-ink);
+  background: color-mix(in srgb, var(--uyari) 12%, transparent); color: var(--uyari-ink);
 }
 .tc-tus-uyari b, .tc-tus-uyari span { display: block; }
 .tc-tus-uyari span { font-size: var(--yazi-s); }

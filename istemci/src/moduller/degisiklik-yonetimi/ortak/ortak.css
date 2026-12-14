@@ -17,7 +17,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); margin: var(--b-3) 0; padding: var(--b-3) var(--b-4);
   border: var(--cizgi-ince) solid var(--edge); border-left: var(--b-1) solid var(--done); border-radius: var(--yari-1); background: var(--panel-solid);
 }
-.dy-siradaki-bekliyor { border-left-color: var(--hazard); }
+.dy-siradaki-bekliyor { border-left-color: var(--uyari); }
 .dy-siradaki-bitti { border-left-color: var(--run); }
 .dy-siradaki-durdu { border-left-color: var(--stop); }
 .dy-siradaki-metin { flex: 1 1 calc(var(--b-6) * 8); min-width: 0; }

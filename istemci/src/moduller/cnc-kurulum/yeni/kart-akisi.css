@@ -58,7 +58,7 @@
 }
 /* Takım Ömrü kartı: durum rengi, ömür halkası ve hap etiketleri */
 .tc-cy-ka-kart[data-st="ok"] { --tc-cy-ka-st: var(--run); }
-.tc-cy-ka-kart[data-st="warn"] { --tc-cy-ka-st: var(--hazard-ink); }
+.tc-cy-ka-kart[data-st="warn"] { --tc-cy-ka-st: var(--uyari-ink); }
 .tc-cy-ka-kart[data-st="crit"] { --tc-cy-ka-st: var(--hold); }
 .tc-cy-ka-kart[data-st="over"] { --tc-cy-ka-st: var(--stop); }
 .tc-cy-ka-kart[data-st] { border-left: var(--b-1) solid var(--tc-cy-ka-st, var(--edge2)); }

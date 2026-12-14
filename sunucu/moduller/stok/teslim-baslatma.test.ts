@@ -209,6 +209,28 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [ie[10]]);
     await red({ hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[10] }, /OP 10\) iptal edilmiş/);
   });
+  test('4475 D3: istek teslim penceresi seçilen adımı her parçaya yazar; isteğin emrinde olmayan adım reddedilir', async () => {
+    const k = await kur();
+    const { e, ie } = await k.emirAc(undefined, [k.a.makine, k.a.makine]);
+    const lot = await malKabul(k.hm);
+    const r = await kartAc(e, lot.lot_no);
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const ac = await istek<{ istek: { id: number } }>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: k.hm, miktar: '1', istasyonId: k.a.id, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(ac.durum, 200, JSON.stringify(ac.govde));
+    await o().sahip.sorgu('UPDATE stok_malzeme_istegi SET uretim_emri_id = $1 WHERE id = $2', [e, ac.govde.istek.id]);
+    const gonder = (isEmriId: number) => istek<TeslimCevabi>('depo', 'POST', `/stok/malzeme-istekleri/${String(ac.govde.istek.id)}/lotlarla-gonder`, {
+      kaynakKimligi: randomUUID(), isEmriId, parcalar: [{ konumId: kabul, partiId: lot.id, miktar: '1', okutuldu: true, refakatPartisiId: r }],
+    });
+    const baska = await k.emirAc();
+    const red = await gonder(baska.ie[10]!);
+    assert.equal(red.durum, 400, JSON.stringify(red.govde));
+    assert.match(JSON.stringify(red.govde), /bu emrin adımı değil/);
+    const g = await gonder(ie[20]!);
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal((await o().vt.tek<{ is_emri_id: number }>('SELECT is_emri_id FROM stok_teslim WHERE id = $1', [g.govde.teslim.id]))!.is_emri_id, ie[20]);
+    const [et] = await o().vt.tx((db) => teslimEtiketleri(db, [g.govde.teslim.id]));
+    assert.equal(et!.hedef.opNo, 20, 'etiket istekte seçilen adımı yazar');
+  });
   test('4475 D4: etiket okutunca alan istasyonda yoldaki "teslim-al" adımla; alınınca "isi-ac", adım çalışırken "ise-git"; ilerlemişse ve kapsam dışında eski', async () => {
     const k = await kur();
     const { e, ie } = await k.emirAc();

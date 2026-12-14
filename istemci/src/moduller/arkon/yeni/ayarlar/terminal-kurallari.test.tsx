@@ -37,6 +37,8 @@ const etkiAyarlari = () => [
   etkiSatiri('uretim-emirleri.terminal-muayene-belgesi', 'muayene adımında zorunlu belge eksik', 'durdur', IKI),
   etkiSatiri('uretim-emirleri.terminal-kisi-karti', 'ortak cihazda kişi kartı', 'gec', IKI),
   etkiSatiri('uretim-emirleri.terminal-malzeme-yok', 'malzeme istasyonda yok', 'gec', IKI),
+  // 4471 D3: ilk parça satırı Üretim sırasında, iki etki; elle girişte hücresi aynı satırda.
+  etkiSatiri('uretim-emirleri.terminal-ilk-parca-bitirme', 'ilk parça kararı beklerken bitirme', 'durdur', IKI),
   // 4471: gönderme satırları kurulumda Uyarır; teknik resim Durdurur'a sıkılaştırılmış (gevşek değil).
   etkiSatiri('uretim-emirleri.gonderme-adim', 'operasyon adımı yok', 'gec'),
   etkiSatiri('uretim-emirleri.gonderme-resim', 'teknik resim yok', 'durdur'),
@@ -208,6 +210,29 @@ describe('4471 Üretim kuralları tablosu', () => {
     fireEvent.change(h, { target: { value: 'durdur' } });
     await waitFor(() => {
       expect(yazilan).toEqual([{ yol: '/uretim-emirleri/terminal-kurallari/uretim-emirleri.terminal-emir-beklemede/degistir', govde: { deger: 'durdur', beklenen: 'sor' } }]);
+    }, { timeout: 10000 });
+  }, 40000);
+
+  it('4471 D3 (T38): ilk parça satırı Üretim sırasında iki etkili seçim, elle girişte aynı satırda; öteki Üretim sırasında kilitleri seçimsiz', async () => {
+    const yazilan = sahteSunucu(true, [...etkiAyarlari().filter((x) => x.ayar.anahtar !== 'uretim-emirleri.terminal-ilk-parca-bitirme'),
+      etkiSatiri('uretim-emirleri.terminal-ilk-parca-bitirme', 'ilk parça kararı beklerken bitirme', 'gec', IKI), ...elleSatirlari(['ilk-parca'])]);
+    const k = await kart();
+    const h = hucre(k, 'İlk parça kararı beklerken bitirme: Üretim sırasında');
+    expect([...h.options].map((o) => o.textContent)).toEqual(['Uyarır', 'Durdurur']);
+    expect(h.value).toBe('gec');
+    expect(h.hasAttribute('data-gevsek')).toBe(true);
+    expect(hucre(k, 'İlk parça kararı beklerken bitirme: Elle girişte').value).toBe('uyar');
+    const satir = satirOf(k, 'İlk parça kararı beklerken bitirme');
+    expect(within(satir).getAllByText('—')).toHaveLength(2);
+    expect(satir.closest('tbody')!.textContent).toMatch(/Sayım ve bitirme/);
+    expect(within(k).queryByRole('rowheader', { name: /^İlk parça kararı bekleniyor/ }), 'elle hücresi ayrı satırda değil').toBeNull();
+    for (const ad of ['Önceki adım bitmeden bitirme', 'Yeniden ilk parça açıkken ikinci sağlam sayım', 'Birleşme partisi gelmeden bitirme',
+      'SmartES makinesinde elle sayım', 'Mal kabul adımında kabul yazmadan bitirme', 'Başlamamış işte sayım']) {
+      expect(within(satirOf(k, ad)).queryAllByRole('combobox', { name: `${ad}: Üretim sırasında` }), ad).toHaveLength(0);
+    }
+    fireEvent.change(h, { target: { value: 'durdur' } });
+    await waitFor(() => {
+      expect(yazilan).toEqual([{ yol: '/uretim-emirleri/terminal-kurallari/uretim-emirleri.terminal-ilk-parca-bitirme/degistir', govde: { deger: 'durdur', beklenen: 'gec' } }]);
     }, { timeout: 10000 });
   }, 40000);
 

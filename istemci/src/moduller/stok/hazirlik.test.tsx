@@ -268,6 +268,10 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
     'POST /stok/malzeme-istekleri/32/teslim-et': () => json(200, {}),
     'GET /stok/uretim-emirleri/77/refakat-partileri': kartlar,
+    'GET /adimli-emirler/77': () => json(200, { emir: { emirNo: 'UE-000077', isEmirleri: [
+      { id: 7701, opNo: 10, ad: 'Kesim', istasyon: { id: 9, ad: 'Testere' }, durum: 'tamam' },
+      { id: 7702, opNo: 20, ad: 'Torna', istasyon: { id: 4, ad: 'Torna 1' }, durum: 'bekliyor' },
+    ] } }),
   });
   const teslimEt = async () => {
     fireEvent.click(within((await screen.findByText('MI-000031')).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
@@ -287,6 +291,13 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     // 4404: teslimin malzeme etiketi de kendi bildirimini verir; refakat kartının düğmesi kendi bildiriminde.
     fireEvent.click(within(screen.getByText(ILETI).parentElement!).getByRole('button', { name: 'Etiketlere git' }));
     await waitFor(() => expect(screen.queryByText('MI-000031')).toBeNull());
+  });
+
+  it('4475 D3: elle teslimde istegin istasyonundaki adim kendiliginden gider ve pencerede yazar', async () => {
+    const istekler = kur(MERKEZLI, EMRIN);
+    ac('/stok/hazirlik');
+    await teslimEt();
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ istekId: 31, hedef: { istasyonId: 4 }, isEmriId: 7702 }));
   });
 
   it('Etiket Merkezi\'ni açamayan depocuya düğme gösterilmez, kâğıdı yetkilinin bastığı söylenir (yasak)', async () => {

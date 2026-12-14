@@ -3,7 +3,6 @@
 // Üretim sırasında bölümündedir; çizim ve yayın kilitli hazırlık maddesi olarak Başlatırken'de durur.
 export type KilitliKural = readonly [ad: string, neden: string];
 export const KILITLI_URETIM_SIRASINDA: readonly KilitliKural[] = [
-  ['İlk parça kararı beklerken bitirme', 'Kalite kararı olmadan adet sonraki adıma ve stoğa geçer.'],
   ['Önceki adım bitmeden bitirme', 'Sağlam devri ve son adımın stok girişi bozulur.'],
 ];
 export const KILITLI_TERMINAL_KURALLARI: readonly KilitliKural[] = [

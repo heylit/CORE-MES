@@ -94,7 +94,7 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
 .tc-stok-kat-2 { background: var(--sig); }
 .tc-stok-kat-3 { background: var(--run); }
 .tc-stok-kat-4 { background: var(--hold); }
-.tc-stok-kat-5 { background: var(--hazard); }
+.tc-stok-kat-5 { background: var(--uyari); }
 .tc-stok-kat-6 { background: var(--muted); }
 
 /* Raflar: solda liste, sağda matris. */
@@ -239,8 +239,8 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
 .tc-pk-beyaz { fill: var(--panel-solid); }
 .tc-pk-karton { fill: color-mix(in oklab, var(--hold), var(--panel-solid) 45%); }
 .tc-pk-karton-koyu { fill: color-mix(in oklab, var(--hold), var(--panel-solid) 30%); }
-.tc-pk-ahsap { fill: color-mix(in oklab, var(--hazard), var(--hold) 45%); }
-.tc-pk-ahsap-acik { fill: color-mix(in oklab, var(--hazard), var(--panel-solid) 35%); }
+.tc-pk-ahsap { fill: color-mix(in oklab, var(--uyari), var(--hold) 45%); }
+.tc-pk-ahsap-acik { fill: color-mix(in oklab, var(--uyari), var(--panel-solid) 35%); }
 .tc-pk-ahsap-koyu { fill: color-mix(in oklab, var(--hold), var(--ink) 30%); }
 .tc-pk-ahsap-cizgi { stroke: color-mix(in oklab, var(--hold), var(--ink) 40%); }
 .tc-pk-bant { stroke: color-mix(in oklab, var(--hold), var(--panel-solid) 75%); }
@@ -354,7 +354,7 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
 .tc-refakat-ton-yol { --ton: var(--done); }
 .tc-refakat-ton-bekle { --ton: var(--hold); }
 .tc-refakat-ton-run { --ton: var(--run); }
-.tc-refakat-ton-ayar { --ton: var(--hazard); }
+.tc-refakat-ton-ayar { --ton: var(--uyari); }
 .tc-refakat-ton-stop { --ton: var(--stop); }
 .tc-refakat-ton-fason { --ton: var(--grafik-2); }
 .tc-refakat-ton-soluk { --ton: var(--muted); }

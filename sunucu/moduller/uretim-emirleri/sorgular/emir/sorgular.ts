@@ -306,6 +306,15 @@ export async function bitmisSaglamaEkle(db: Db, emirId: number, isEmriId: number
   );
 }
 
+// 4471 D3: Uyarır'la son adımı biten emrin karar bekleyeni Kalite Merkezi'nde kalır; bitmiş emirlerden yalnız bekleyeni olanlar.
+export function kararBekleyenBitmisEmirleriGetir(db: Db): Promise<EmirSatiri[]> {
+  return db.sorgu<EmirSatiri>(
+    `SELECT ${EMIR} FROM uretim_emri e WHERE e.durum = 'bitti' AND e.istasyon_id IS NOT NULL
+        AND (SELECT COALESCE(sum(s.adet), 0) FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'karar_bekliyor') > 0
+      ORDER BY e.id DESC`,
+  );
+}
+
 // Emir düzeyinde (bütün iş emirleri): ilk parça kararı emrin bütün parçasına uygulanır.
 export function kararSayaclariGetir(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kararBekliyor: number; red: number }[]> {
   return db.sorgu<{ emirId: number; kararBekliyor: number; red: number }>(

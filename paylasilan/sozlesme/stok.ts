@@ -1532,6 +1532,8 @@ export const istegeLotlarlaGonderGovdesi = z.object({
   // refakatPartisiId (3916): emre giden lotlu hammadde kartla gider; pencere kartı dönüştürünce parça o kartla yinelenir.
   parcalar: z.array(z.object({ konumId: kimlik, partiId: buyukKimlik.nullable(), miktar: miktarSemasi, okutuldu: z.boolean(), refakatPartisiId: kimlik.nullable().optional() })).min(1).max(10),
   kaynakKimligi: z.string().trim().min(3).max(100),
+  // 4475 D3: isteğin emrinde teslim edilen adım; her parça bu adımla kaydolur, etiket OP'yi buradan basar.
+  isEmriId: kimlik.nullable().optional(),
 });
 export type IstegeLotlarlaGonderGovdesi = z.input<typeof istegeLotlarlaGonderGovdesi>;
 // Panelin tek okuması: bana gelenler (kapsamımdaki istasyonlara; depo işlemi olana depo konumlarına), gönderdiklerim ve isteklerim.
