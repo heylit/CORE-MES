@@ -12,7 +12,7 @@ import {
   acikOturumlarCevabi, digerOturumlariKapatCevabi,
 } from '#paylasilan/sozlesme/oturum.ts';
 import type { IstekBilgisi } from '#cekirdek/uc.ts';
-import { BAG_CEREZ_SN, BAG_CEREZI, sfMetniCoz } from './cihaz-bagi.ts';
+import { BAG_CEREZ_SN, BAG_CEREZI } from './cihaz-bagi.ts';
 import { CEREZ_ADI, CIHAZ_CEREZ_SN, CIHAZ_CEREZI, oturumCerezSn } from './kurallar.ts';
 import {
   cikisYap, girisYap, kartlaGirisYap, ilkPiniBelirle, istektekiOturumOzeti, kendiParolasiniDegistir, kendiPininiDegistir,
@@ -371,12 +371,13 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
       yol: '/oturum/cihaz-bagi/yenile',
       yetki: 'acik',
       cevap: cihazBagiCevabi,
-      isle: async ({ db, istek }) => {
+      isle: async ({ db, istek, gunluk }) => {
         const sonuc = await cihazBaginiYenile(db, {
           anahtar: istek.cerez(CEREZ_ADI),
           cihazBelirteci: istek.cerez(CIHAZ_CEREZI),
-          oturumKimligi: sfMetniCoz(istek.baslik('Sec-Secure-Session-Id')),
+          oturumKimligiBasligi: istek.baslik('Sec-Secure-Session-Id'),
           kanit: istek.baslik('Secure-Session-Response'),
+          gunluk,
         });
         if (sonuc.tur === 'meydan') {
           // 403 tarayıcıya "bu meydanı imzala ve yeniden dene" der (W3C DBSC 8.8); başlık hata cevabında da kalır.
