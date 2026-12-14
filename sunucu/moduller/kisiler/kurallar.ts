@@ -13,6 +13,17 @@ export function kullaniciAdiniDuzelt(ham: string): string {
   return ham.trim().toLowerCase();
 }
 
+// Girişte yazılan ad (4480 D2): veritabanındaki ad yalnız a-z0-9._- olabildiğinden Türkçe harf hiçbir hesapla eşleşmez, kişi de
+// PIN'ini yanlış sanır. Giriş, hatalı deneme sayacı ve hesap kilidi aynı biçimi kullanır: "kazım" ile "kazim" tek ad, tek sayaçtır.
+// Hesap açarken Türkçe harf yine reddedilir (kullaniciAdiHatasi); dönüşüm yalnız girişte.
+const TURKCE_ASCII: Readonly<Record<string, string>> = {
+  ı: 'i', İ: 'i', I: 'i', ğ: 'g', Ğ: 'g', ü: 'u', Ü: 'u', ş: 's', Ş: 's', ö: 'o', Ö: 'o', ç: 'c', Ç: 'c',
+};
+
+export function girisAdiniDuzelt(ham: string): string {
+  return kullaniciAdiniDuzelt(ham.replace(/[ıİIğĞüÜşŞöÖçÇ]/g, (h) => TURKCE_ASCII[h] ?? h));
+}
+
 // Kişinin yetkisi rollerinin ve kişiye verilen ek işlemlerin birleşimidir. Bayraklı rol kayıtlı bütün işlemleri verir: yeni işlem
 // eklendiğinde yönetici dışarıda kalmaz. Kayıtlı olmayan (kaldırılmış, yanlış yazılmış) işlem yetki vermez.
 export function islemleriBirlestir(butunIslemler: boolean, rolIslemleri: readonly unknown[]): Islem[] {

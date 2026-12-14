@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
 import {
-  GOREV_EN_FAZLA, PAROLA_EN_AZ, SICIL_EN_FAZLA, islemleriBirlestir, kisiAlanlariniDuzelt, kullaniciAdiHatasi, oturumKapatmaReddi, parolaBaskasiReddi,
+  GOREV_EN_FAZLA, PAROLA_EN_AZ, SICIL_EN_FAZLA, girisAdiniDuzelt, islemleriBirlestir, kisiAlanlariniDuzelt, kullaniciAdiHatasi, oturumKapatmaReddi, parolaBaskasiReddi,
   ILETILER, PIN_UZUNLUK, SINIRLI_EN_UZUN_GUN, bayrakliKisiReddi, gunEkle, icHesapReddi, sinirliHesapReddi, sinirliRolReddi, girisYontemi, korumaliMi, hesapAcmaReddi, parolaHatasi, pasifeAlmaReddi, pinHatasi, pinVermeReddi,
 } from './kurallar.ts';
 
@@ -119,6 +119,16 @@ describe('giriş bilgisi', () => {
     assert.equal(kullaniciAdiHatasi('ab'), 'Kullanıcı adı 3-40 karakter olmalı; şu an 2 karakter.');
     assert.equal(kullaniciAdiHatasi('a'.repeat(41)), 'Kullanıcı adı 3-40 karakter olmalı; şu an 41 karakter.');
     assert.equal(kullaniciAdiHatasi('a'.repeat(40)), null);
+  });
+
+  test('girişte Türkçe harf ASCII karşılığına çevrilir; İ ve I de i olur (4480 D2)', () => {
+    assert.equal(girisAdiniDuzelt(' Kazım.Öztürk '), 'kazim.ozturk');
+    assert.equal(girisAdiniDuzelt('ŞEYMA.ÇAĞLAR'), 'seyma.caglar');
+    assert.equal(girisAdiniDuzelt('İsmail'), 'ismail');
+    assert.equal(girisAdiniDuzelt('IŞIK'), 'isik');
+    assert.equal(girisAdiniDuzelt('ğüşıöç'), 'gusioc');
+    assert.equal(girisAdiniDuzelt('operator-1_a'), 'operator-1_a');
+    for (const ad of ['Kazım.Öztürk', 'İSMAİL', 'çağrı']) assert.equal(kullaniciAdiHatasi(girisAdiniDuzelt(ad)), null, ad);
   });
 });
 
