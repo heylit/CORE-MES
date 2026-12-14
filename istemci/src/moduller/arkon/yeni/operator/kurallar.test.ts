@@ -10,6 +10,7 @@ import {
   mobilGorunumler, telefonSekmeleri,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
+import { bildirimSatiriVarMi } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -376,5 +377,29 @@ describe('telefon sekmeleri', () => {
     const { sekmeler } = telefonSekmeleri(tum(false, false), n);
     expect(sekmeler.find((x) => x.id === 'bild')?.n).toBe(rozet);
     expect(sekmeler.find((x) => x.id === 'queue')?.n).toBe(2);
+  });
+});
+
+// 4485: ileti satırı olan görünümde satırda, olmayanda köşede.
+describe('bildirimSatiriVarMi (4485)', () => {
+  const g = { onizleme: false, dar: false, depo: false, uzak: false, gorunum: 'prod', alcak: false };
+  it('genişte her sekmede satır vardır; önizleme, depo işi ve uzak modda yoktur', () => {
+    expect(bildirimSatiriVarMi(g)).toBe(true);
+    expect(bildirimSatiriVarMi({ ...g, gorunum: 'draw' })).toBe(true);
+    expect(bildirimSatiriVarMi({ ...g, alcak: true })).toBe(true);
+    expect(bildirimSatiriVarMi({ ...g, onizleme: true })).toBe(false);
+    expect(bildirimSatiriVarMi({ ...g, depo: true })).toBe(false);
+    expect(bildirimSatiriVarMi({ ...g, uzak: true })).toBe(false);
+  });
+  it('darda yalnız üretim görünümünde (alçak değilse) ve Bildirimler sekmesinde vardır', () => {
+    const d = { ...g, dar: true };
+    expect(bildirimSatiriVarMi(d)).toBe(true);
+    expect(bildirimSatiriVarMi({ ...d, alcak: true })).toBe(false);
+    expect(bildirimSatiriVarMi({ ...d, gorunum: 'bild' })).toBe(true);
+    expect(bildirimSatiriVarMi({ ...d, gorunum: 'bild', alcak: true })).toBe(true);
+    expect(bildirimSatiriVarMi({ ...d, gorunum: 'draw' })).toBe(false);
+    expect(bildirimSatiriVarMi({ ...d, gorunum: 'queue' })).toBe(false);
+    expect(bildirimSatiriVarMi({ ...d, depo: true })).toBe(false);
+    expect(bildirimSatiriVarMi({ ...d, uzak: true })).toBe(false);
   });
 });

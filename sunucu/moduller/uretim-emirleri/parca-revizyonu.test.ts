@@ -6,8 +6,8 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { AdimliEmirAyrintisi, IzlemeListeCevabi, ParcaRevizyonlariCevabi, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimliEmirCevabi, parcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirAyrintisi, EmirAyrintiCevabi, IzlemeListeCevabi, ParcaRevizyonlariCevabi, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimliEmirCevabi, emirAyrintiCevabi, izlemeListeCevabi, parcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -153,6 +153,38 @@ describe('3755: üretim emrinde parça revizyonu (gerçek PostgreSQL)', () => {
     assert.equal(k.parcaRevizyonuDurumu?.secimGerekli, false, 'kapalı emirde seçim istenmez');
     const red = await istek<{ mesaj: string }>('POST', `/adimli-emirler/${kapali}/parca-revizyonu`, { revizyonId: rev00, surum: k.surum });
     assert.deepEqual([red.durum, red.govde.mesaj], [409, PARCA_REVIZYONU_KAPALI]);
+  });
+
+  test('4484: liste ve ayrıntı emrin rotasını (ad, harf, yürürlük) ve aynı rotanın yürürlükteki harfini yazar; rotasız emirde null', async () => {
+    const id = await ac();
+    const rotasi = async () => {
+      const l = await istek<IzlemeListeCevabi>('GET', '/uretim-emirleri?istasyonsuz=1');
+      assert.equal(l.durum, 200, JSON.stringify(l.govde));
+      const a = await istek<EmirAyrintiCevabi>('GET', `/uretim-emirleri/${id}`);
+      assert.equal(a.durum, 200, JSON.stringify(a.govde));
+      const listede = izlemeListeCevabi.parse(l.govde).emirler.find((e) => e.id === id)?.rota;
+      assert.deepEqual(emirAyrintiCevabi.parse(a.govde).emir.rota, listede, 'liste ve ayrıntı aynı');
+      return listede;
+    };
+    assert.equal(await rotasi(), null, 'rotasız emir');
+    const rotaId = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_tanimi (malzeme_id, ad, standart, acan_kisi_id) VALUES ($1, 'Deneme FAI', false, $2) RETURNING id", [urunNo, kisiId]))!.id;
+    const revizyon = async (harf: string, durum: 'onayli' | 'yururlukte', zaman: string, rota = rotaId) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, rota_id, onaylayan_kisi_id, onaylama, dort_gozsuz_onay, yururluge_alan_kisi_id, yururluge_alma)
+       VALUES ($1, 'mamul', $2, $3, $4, $5, $4, $6::timestamptz, true, $4, $6::timestamptz) RETURNING id`, [urunNo, harf, durum, kisiId, rota, zaman]))!.id;
+    const a = await revizyon('A', 'onayli', '2026-11-20T09:30:00Z');
+    await o().sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2 WHERE id = $1', [id, a]);
+    const once = await rotasi();
+    assert.deepEqual({ ...once, yururlugeAlma: once?.yururlugeAlma == null ? null : Date.parse(once.yururlugeAlma) },
+      { ad: 'Deneme FAI', standart: false, harf: 'A', yururlugeAlma: Date.parse('2026-11-20T09:30:00Z'), yururlukteHarf: null }, 'rotanın yürürlükte revizyonu yok');
+    // Aynı malzemenin başka rotası (Standart) yürürlükte olsa da emrin "yürürlükteki"si kendi rotasınındır.
+    const standart = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_tanimi (malzeme_id, ad, standart, acan_kisi_id) VALUES ($1, 'Deneme Standart', true, $2) RETURNING id", [urunNo, kisiId]))!.id;
+    await revizyon('C', 'yururlukte', '2026-11-25T07:00:00Z', standart);
+    assert.equal((await rotasi())?.yururlukteHarf, null, 'başka rotanın yürürlükteki revizyonu sayılmaz');
+    await revizyon('B', 'yururlukte', '2026-12-01T07:00:00Z');
+    assert.equal((await rotasi())?.yururlukteHarf, 'B', 'aynı rotada daha yeni revizyon yürürlükte; emir A da kalır');
+    assert.equal((await rotasi())?.harf, 'A');
   });
 
   test('göç: kod ve kaynak birlikte; kaynaksız kod yazılamaz', async () => {

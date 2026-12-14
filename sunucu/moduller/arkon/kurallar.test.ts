@@ -6,7 +6,7 @@ import {
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
   girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, parcaOlayKarari, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari,
-  planYokDamgala, eksikleReddi, eksikleAcikMi, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
+  planYokDamgala, eksikleReddi, gondermeUyarisiDamgala, gondermeIziniKoru, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
@@ -14,6 +14,7 @@ import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsareti
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
+import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ARKON_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfa-tanimi.ts';
@@ -381,38 +382,64 @@ test('1307 b: kontrol planı yok onayının anı sunucudan damgalanır; istemcin
   assert.deepEqual(planYokDamgala('results', { history: [{ v: 1, planYok: true }] }, {}, 3000), { history: [{ v: 1, planYok: true }] });
 });
 
-test('4212: eksikle satırı yalnız ayar açıkken, yayın rolüyle ve gerekçeyle yazılır; kayıtlı satır yeniden denetlenmez', () => {
-  const ek = { m: ['Ana teknik resim seçildi'], g: 'gerekçe' };
+test('4212, 4471 T7: eksikle satırı yalnız gerekçe istenen madde varken, yayın rolüyle, gerekçeyle ve bütün sorulan maddelerle yazılır', () => {
+  const ek = { m: ['Teknik resim'], g: 'gerekçe' };
+  const S = ['Teknik resim'];
   const satir = (e: unknown) => ({ v: 2, at: 20, by: 'B', eksikle: e });
   const govde = (e: unknown) => ({ history: [{ v: 1, at: 10, by: 'A' }, satir(e)] });
   const onceki = { history: [{ v: 1, at: 10, by: 'A' }] };
-  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'prep', false), 'eksikleKapali');
-  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'prep', true), null);
-  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'plan', true), null);
-  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'admin', true), null);
-  for (const rol of ['operator', 'quality', 'lead'] as const) assert.equal(eksikleReddi('pkgs', govde(ek), onceki, rol, true), 'alanYetkisi', rol);
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, g: ' ' }), onceki, 'prep', true), 'eksikleGerekce');
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, g: 'x'.repeat(501) }), onceki, 'prep', true), 'eksikleGerekce');
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: [] }), onceki, 'prep', true), 'eksikleGerekce');
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: [3] }), onceki, 'prep', true), 'eksikleGerekce');
+  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'prep', []), 'eksikleKapali', 'gerekçe istenen madde yokken eksikle satırı yazılmaz');
+  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'prep', null), 'eksikleKapali');
+  assert.equal(eksikleReddi('pkgs', onceki, onceki, 'prep', S), 'eksikleGerekce', 'sorulan madde varken satırsız yayın');
+  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'prep', S), null);
+  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'plan', S), null);
+  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'admin', S), null);
+  assert.equal(eksikleReddi('pkgs', govde(ek), onceki, 'prep', ['Teknik resim', 'İş emri bilgisi']), 'eksikleGerekce', 'sorulan maddenin biri listede yok');
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: ['Teknik resim', 'İş emri bilgisi'] }), onceki, 'prep', ['Teknik resim', 'İş emri bilgisi']), null);
+  for (const rol of ['operator', 'quality', 'lead'] as const) assert.equal(eksikleReddi('pkgs', govde(ek), onceki, rol, S), 'alanYetkisi', rol);
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, g: ' ' }), onceki, 'prep', S), 'eksikleGerekce');
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, g: 'x'.repeat(501) }), onceki, 'prep', S), 'eksikleGerekce');
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: [] }), onceki, 'prep', S), 'eksikleGerekce');
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: [3] }), onceki, 'prep', S), 'eksikleGerekce');
   // V4 sınırları: en çok 20 madde, madde başına en çok 200 karakter (Test1 notu 1)
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: Array.from({ length: 20 }, (_, i) => `m${String(i)}`) }), onceki, 'prep', true), null);
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: Array.from({ length: 21 }, (_, i) => `m${String(i)}`) }), onceki, 'prep', true), 'eksikleGerekce');
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: ['x'.repeat(200)] }), onceki, 'prep', true), null);
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: ['x'.repeat(201)] }), onceki, 'prep', true), 'eksikleGerekce');
-  assert.equal(eksikleReddi('pkgs', govde('metin'), onceki, 'prep', true), 'eksikleGerekce');
-  // kayıtlı satır aynen taşınırsa ayar kapalı ve rol başka olsa da yazma durmaz; satırın eksikle alanı değişirse yeni sayılır
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: ['Teknik resim', ...Array.from({ length: 19 }, (_, i) => `m${String(i)}`)] }), onceki, 'prep', S), null);
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: ['Teknik resim', ...Array.from({ length: 20 }, (_, i) => `m${String(i)}`)] }), onceki, 'prep', S), 'eksikleGerekce');
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, m: ['Teknik resim', 'x'.repeat(201)] }), onceki, 'prep', S), 'eksikleGerekce');
+  assert.equal(eksikleReddi('pkgs', govde('metin'), onceki, 'prep', S), 'eksikleGerekce');
+  // kayıtlı satır aynen taşınırsa rol başka olsa da yazma durmaz; satırın eksikle alanı değişirse yeni sayılır
   const kayitli = govde(ek);
-  assert.equal(eksikleReddi('pkgs', { ...kayitli, note: 'x' }, kayitli, 'quality', false), null);
-  // Risk 1: kayıtlı izin gerekçesi değişmez, eksikle alanı silinmez (ayar açık ve yayın rolüyle de); satırın bütünüyle düşmesi serbest
-  assert.equal(eksikleReddi('pkgs', govde({ ...ek, g: 'başka' }), kayitli, 'prep', true), 'eksikleIzi');
-  assert.equal(eksikleReddi('pkgs', govde(undefined), kayitli, 'admin', true), 'eksikleIzi');
-  assert.equal(eksikleReddi('pkgs', { history: [{ v: 3, at: 30, by: 'C' }] }, kayitli, 'prep', false), null);
-  assert.equal(eksikleReddi('pkgs', { history: [{ v: 1, at: 10 }] }, {}, 'operator', false), null);
-  assert.equal(eksikleReddi('results', govde(ek), onceki, 'operator', false), null);
-  assert.equal(eksikleAcikMi({ v: { eksikle: true } }), true);
-  assert.equal(eksikleAcikMi({ v: { eksikle: 'true' } }), false);
-  assert.equal(eksikleAcikMi(undefined), false);
+  assert.equal(eksikleReddi('pkgs', { ...kayitli, note: 'x' }, kayitli, 'quality', null), null);
+  // Risk 1: kayıtlı izin gerekçesi değişmez, eksikle alanı silinmez; satırın bütünüyle düşmesi reddedilmez (sunucu geri koyar, gondermeIziniKoru)
+  assert.equal(eksikleReddi('pkgs', govde({ ...ek, g: 'başka' }), kayitli, 'prep', S), 'eksikleIzi');
+  assert.equal(eksikleReddi('pkgs', govde(undefined), kayitli, 'admin', S), 'eksikleIzi');
+  assert.equal(eksikleReddi('pkgs', { history: [{ v: 3, at: 30, by: 'C' }] }, kayitli, 'prep', null), null);
+  assert.equal(eksikleReddi('pkgs', { history: [{ v: 1, at: 10 }] }, {}, 'operator', null), null);
+  assert.equal(eksikleReddi('results', govde(ek), onceki, 'operator', S), null);
+});
+
+test('4471 T8: Uyarır izi sunucudan; istemcinin uyari alanı atılır, kayıtlı iz korunur; yeni satır yoksa sunucu ekler', () => {
+  const gecmis = (g: unknown) => (g as { history: Record<string, unknown>[] }).history;
+  const onceki = { history: [{ v: 1, at: 10, by: 'A', uyari: { m: ['Teknik resim'] } }] };
+  const yeni = { history: [{ v: 1, at: 10, by: 'A', uyari: { m: ['sahte'] } }, { v: 2, at: 20, by: 'B', uyari: { m: ['sahte'] } }], version: 2 };
+  const d = gecmis(gondermeUyarisiDamgala('pkgs', yeni, onceki, ['Operasyon adımı'], 99, 'Kişi'));
+  assert.deepEqual(d[0]?.['uyari'], { m: ['Teknik resim'] });
+  assert.deepEqual(d[1]?.['uyari'], { m: ['Operasyon adımı'] });
+  assert.equal(gecmis(gondermeUyarisiDamgala('pkgs', yeni, onceki, [], 99, 'Kişi'))[1]?.['uyari'], undefined, 'uyarısız yayında istemci izi atılır');
+  const satirsiz = gecmis(gondermeUyarisiDamgala('pkgs', { history: onceki.history, version: 3 }, onceki, ['Teknik resim'], 99, 'Kişi'));
+  assert.deepEqual(satirsiz.at(-1), { v: 3, at: 99, by: 'Kişi', uyari: { m: ['Teknik resim'] } });
+  assert.deepEqual(gondermeUyarisiDamgala('results', yeni, onceki, ['x'], 99, 'K'), yeni);
+});
+
+test('4471 Risk U1: eksikle ya da uyarı izli satır kırpmada düşmez; izsiz satır düşer', () => {
+  const izli = (v: number) => ({ v, at: v * 10, by: 'A', uyari: { m: ['Teknik resim'] } });
+  const duz = (v: number) => ({ v, at: v * 10, by: 'A' });
+  const onceki = { history: [izli(1), duz(2), { ...duz(3), eksikle: { m: ['Teknik resim'], g: 'g' } }, ...Array.from({ length: 60 }, (_, i) => duz(i + 4))] };
+  const kirpik = { history: [...onceki.history.slice(-59), duz(64)] };
+  const sonra = (gondermeIziniKoru('pkgs', kirpik, onceki) as { history: { v: number }[] }).history;
+  assert.deepEqual(sonra.slice(0, 2).map((x) => x.v), [1, 3]);
+  assert.equal(sonra.some((x) => x.v === 2), false);
+  assert.equal(sonra.length, 62);
+  assert.deepEqual(gondermeIziniKoru('pkgs', onceki, onceki), onceki);
 });
 
 test('4212: eksikle gönderimin anı sunucudan damgalanır; kayıtlı an korunur; eksiklesiz satıra istemci an yazamaz', () => {
@@ -1555,4 +1582,16 @@ test('4479 D3: iptal kapanışı süren her hâli (setup, running, paused, stopp
   assert.equal(iptalKapanisi(null), null);
   assert.deepEqual(iptalKapanisiniKoru({ state: 'running', good: 3 }, { state: 'stopped', iptal: true }), { state: 'stopped', iptal: true, good: 3 });
   assert.deepEqual(iptalKapanisiniKoru({ state: 'running' }, { state: 'paused' }), { state: 'running' });
+});
+
+test('4471 T9: şablondaki "gerekli mi" pakete tmi.gonderme olarak sunucudan yazılır; istemcinin yazdığı değer atılır; boş şablon alan yazmaz', () => {
+  const taslak = isEmrindenTaslakPaket(girdi({ gonderme: { 'gonderme-resim': false, 'gonderme-plan': true } }));
+  assert.deepEqual((taslak['tmi'] as Record<string, unknown>)['gonderme'], { 'gonderme-resim': false, 'gonderme-plan': true });
+  assert.equal('gonderme' in (isEmrindenTaslakPaket(girdi({ gonderme: {} }))['tmi'] as Record<string, unknown>), false);
+  assert.equal('gonderme' in (isEmrindenTaslakPaket(girdi())['tmi'] as Record<string, unknown>), false);
+  const istemci = { ...taslak, tmi: { ...(taslak['tmi'] as Record<string, unknown>), gonderme: { 'gonderme-resim': true } } };
+  const yazilan = tmiAlanlariniYaz(istemci, taslak) as Record<string, unknown>;
+  assert.deepEqual((yazilan['tmi'] as Record<string, unknown>)['gonderme'], { 'gonderme-resim': false, 'gonderme-plan': true });
+  // gönderme denetimi sunucunun yazdığı şablonu okur: resim gerekmez, plan talaşlıda da gerekir
+  assert.deepEqual(gondermeEksikleri({ ...yazilan, steps: [{ id: 1 }], primary: '', plan: [] }).filter((m) => m === 'gonderme-resim' || m === 'gonderme-plan'), ['gonderme-plan']);
 });

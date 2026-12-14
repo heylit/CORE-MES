@@ -299,6 +299,11 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await ac(page, git, buyuk, { note: UZUN_NOT });
     await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
     await expect(page.getByRole('button', { name: /Bitir/ }).first()).toBeVisible({ timeout: 10_000 });
+    // 4485: en yeni ileti ("Başladı") şeritte öndedir; kapatılınca sıradaki uyarı (uzun not) şeride gelir.
+    const ileti = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi[data-ileti]');
+    await expect(ileti).toBeVisible();
+    await ileti.getByRole('button', { name: 'Bildirimi kapat' }).click();
+    await expect(ileti).toHaveCount(0);
     const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
     await expect(uyari).toBeVisible();
     expect(await uyari.getAttribute('title')).toContain(UZUN_NOT);

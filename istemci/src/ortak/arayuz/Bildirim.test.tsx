@@ -1,9 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { ETKI_OZNITELIGI } from '../veri/etki.ts';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { BILDIRIM_SURESI_MS, BildirimSaglayici, BildirimSayfaIzleyici, EYLEMLI_BILDIRIM_SURESI_MS, useBildirim } from './Bildirim.tsx';
+import { BILDIRIM_SURESI_MS, BildirimSaglayici, BildirimSayfaIzleyici, EYLEMLI_BILDIRIM_SURESI_MS, useBildirim, useYerindeBildirimler, YERINDE_BILDIRIM_SURESI_MS } from './Bildirim.tsx';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); document.documentElement.removeAttribute(ETKI_OZNITELIGI); });
 
@@ -181,5 +181,107 @@ describe('Bildirimi yana itip kapatma (kart 2090, karar 2081-15)', () => {
     it_(mesaj, 'pointerMove', 300);
     it_(mesaj, 'pointerUp', 300);
     expect(screen.getByRole('alert')).toBeTruthy();
+  });
+});
+
+// 4485: iç sağlayıcı yerindeyken bildirim köşede yüzmez, sayfa kendi satırında gösterir; yerinde değilken dıştakine geçer.
+function Satir() {
+  const { kayitlar, kaldir } = useYerindeBildirimler();
+  return <ul aria-label="satır">{kayitlar.map((k) => <li key={k.no}>{k.mesaj}<button type="button" onClick={() => kaldir(k.no)}>kapat {k.mesaj}</button></li>)}</ul>;
+}
+function Sayan({ sayac }: { sayac: { n: number } }) {
+  useEffect(() => { sayac.n++; }, [sayac]);
+  return null;
+}
+function Kurulum({ sayac }: { sayac: { n: number } }) {
+  const [yerinde, yerindeYaz] = useState(true);
+  return (
+    <BildirimSaglayici yerinde={yerinde}>
+      <button type="button" onClick={() => yerindeYaz((x) => !x)}>kip</button>
+      <Sayan sayac={sayac} /><Tetik geriAl={vi.fn()} /><Satir />
+    </BildirimSaglayici>
+  );
+}
+
+describe('Yerinde bildirimler (4485)', () => {
+  it('yerindeki bildirim satırda en yenisi önde durur, köşedeki yığına çıkmaz; kapat yalnız onu kaldırır', () => {
+    render(<BildirimSaglayici><Kurulum sayac={{ n: 0 }} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'uyari' }));
+    expect(screen.getAllByRole('region', { name: 'Bildirimler' })).toHaveLength(1);
+    expect(document.querySelectorAll('.tc-bildirim')).toHaveLength(0);
+    expect(Array.from(screen.getByRole('list', { name: 'satır' }).querySelectorAll('li')).map((l) => l.firstChild?.textContent)).toEqual(['Lot reçetede yok', 'Kaydedildi']);
+    fireEvent.click(screen.getByRole('button', { name: 'kapat Kaydedildi' }));
+    expect(screen.queryByText('Kaydedildi')).toBeNull();
+    expect(screen.getAllByText('Lot reçetede yok')).toHaveLength(1);
+  });
+
+  it('yerindeki eylemsiz bildirim daha uzun kalır; hata kapatılana kadar durur', () => {
+    vi.useFakeTimers();
+    render(<BildirimSaglayici><Kurulum sayac={{ n: 0 }} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'hata' }));
+    act(() => { vi.advanceTimersByTime(BILDIRIM_SURESI_MS); });
+    expect(screen.getByText('Kaydedildi')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(YERINDE_BILDIRIM_SURESI_MS); });
+    expect(screen.queryByText('Kaydedildi')).toBeNull();
+    expect(screen.getByText('Silinemedi')).toBeTruthy();
+  });
+
+  it('yerinde değilken bildirim dıştaki sağlayıcının köşesinde yüzer; kip değişince sayfa yeniden kurulmaz', () => {
+    const sayac = { n: 0 };
+    render(<BildirimSaglayici><Kurulum sayac={sayac} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'kip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    expect(screen.getAllByRole('region', { name: 'Bildirimler' })).toHaveLength(1);
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'satır' }).children).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'kip' }));
+    expect(sayac.n).toBe(1);
+  });
+});
+
+describe('İç sağlayıcı ile dıştaki (4485)', () => {
+  function KaldirTetik() {
+    const { bildir, kaldir } = useBildirim();
+    const no = useRef(0);
+    return (
+      <>
+        <button type="button" onClick={() => { no.current = bildir('bilgi', 'Sayım +1'); }}>say</button>
+        <button type="button" onClick={() => kaldir(no.current)}>geri cek</button>
+      </>
+    );
+  }
+  function Kipli({ yerinde }: { yerinde: boolean }) {
+    return <BildirimSaglayici yerinde={yerinde}><KaldirTetik /><Satir /></BildirimSaglayici>;
+  }
+
+  it('yerinde değilken iç bağlamdan kaldırılan bildirim köşeden kalkar', () => {
+    render(<BildirimSaglayici><Kipli yerinde={false} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'say' }));
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'geri cek' }));
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+  });
+
+  it('satırdaki bildirim satırsız kipe geçince köşeye taşınır (hata da); eski numarayla kaldırılınca köşeden kalkar', () => {
+    const { rerender } = render(<BildirimSaglayici><Kipli yerinde /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'say' }));
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+    rerender(<BildirimSaglayici><Kipli yerinde={false} /></BildirimSaglayici>);
+    expect(Array.from(document.querySelectorAll('.tc-bildirimler .tc-bildirim-mesaj')).map((e) => e.textContent)).toEqual(['Sayım +1']);
+    expect(screen.getByRole('list', { name: 'satır' }).children).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'geri cek' }));
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+  });
+
+  it('satırdaki hata köşeye taşınınca kapatılana kadar kalır', () => {
+    vi.useFakeTimers();
+    function HataTetik() { const { bildir } = useBildirim(); return <button type="button" onClick={() => bildir('hata', 'İş başlamadı')}>ret</button>; }
+    const { rerender } = render(<BildirimSaglayici><BildirimSaglayici yerinde><HataTetik /></BildirimSaglayici></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'ret' }));
+    rerender(<BildirimSaglayici><BildirimSaglayici yerinde={false}><HataTetik /></BildirimSaglayici></BildirimSaglayici>);
+    act(() => { vi.advanceTimersByTime(YERINDE_BILDIRIM_SURESI_MS * 2); });
+    expect(screen.getByRole('alert').textContent).toContain('İş başlamadı');
   });
 });

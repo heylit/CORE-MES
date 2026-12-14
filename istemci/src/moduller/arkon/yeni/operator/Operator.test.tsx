@@ -1486,7 +1486,12 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
     expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
   };
-  const bildirimler = () => Array.from(within(screen.getByRole('region', { name: 'Bildirimler' })).queryAllByText(/./, { selector: '.tc-bildirim-mesaj' })).map((p) => p.textContent);
+  // 4485: iletiler Bildirimler satırındadır (genişte üst panel, telefonda uyarı şeridi; şeridin başlığı bütün satırları taşır); köşede yüzmez.
+  const bildirimler = () => [
+    ...Array.from(document.querySelectorAll('.tc-ay1-bp-bildirimler [data-ileti]')).map((e) => e.getAttribute('aria-label')),
+    ...Array.from(document.querySelectorAll('.tc-ay1-uyari-seridi[data-ileti] > button')).flatMap((e) => (e.getAttribute('title') ?? '').split('\n')),
+    ...Array.from(document.querySelectorAll('.tc-bildirimler .tc-bildirim-mesaj')).map((p) => p.textContent),
+  ];
 
   it('reddedilen duruşta yalnız ekranın ret iletisi kalır: "kaydedildi" ve köprünün aynı reti gösterilmez', async () => {
     // Telefonda Durdur dokunuşla neden sorar (genişte basılı tutulur).
@@ -1507,6 +1512,11 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
       fireEvent.click(neden!);
       await waitFor(() => { expect(bildirimler()).toContain(`CORE kabul etmedi · ${RET}`); }, { timeout: 10000 });
       expect(bildirimler().filter((m) => m?.includes(RET))).toHaveLength(1);
+      // 4485: darda ret iletisi şeridin önünde kırmızı (alert); bekleyen işlem şeritte değil, üst çubuğun çipinde.
+      const serit = document.querySelector('.tc-ay1-uyari-seridi[data-ileti]');
+      expect(serit?.getAttribute('role')).toBe('alert');
+      expect(serit?.getAttribute('data-durum')).toBe('durdu');
+      expect(serit?.querySelector('button')?.getAttribute('title') ?? '').not.toMatch(/işlem (reddedildi|karar bekliyor|bekliyor)|Kesinleşiyor/);
       expect(bildirimler().some((m) => m?.startsWith('Duruş kaydedildi'))).toBe(false);
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
@@ -1520,6 +1530,78 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     await waitFor(() => { expect(bildirimler()).toContain(`İş başlamadı · ${RET}`); }, { timeout: 10000 });
     expect(bildirimler()).toEqual([`İş başlamadı · ${RET}`]);
+  }, 40000);
+});
+
+// 4485: genişte terminalin iletileri (işlem iletisi, Geri al) köşede yüzmez; üstteki Bildirimler satırının önünde durur.
+describe('A1 Üretim Terminali iletileri Bildirimler satırında (4485)', () => {
+  it('genişte Başlat iletisi satırda Geri al ile durur, köşede bildirim çıkmaz; Geri al işi geri alır', async () => {
+    sunucuKur(ISTASYONLU, sunucu());
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 700));
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    const ileti = await waitFor(() => {
+      const e = document.querySelector<HTMLElement>('.tc-ay1-bp-bildirimler .tc-ay1-bp-ileti[data-yer="bu"]');
+      expect(e).not.toBeNull();
+      return e!;
+    }, { timeout: 10000 });
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+    const metin = ileti.getAttribute('aria-label');
+    fireEvent.click(within(ileti).getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(Array.from(document.querySelectorAll('[data-ileti]')).map((e) => e.getAttribute('aria-label'))).not.toContain(metin); }, { timeout: 10000 });
+    await waitFor(() => { expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ })).toBeTruthy(); }, { timeout: 10000 });
+  }, 40000);
+
+  it('telefonda ileti uyarı şeridinde Geri al ile durur; köşede bildirim çıkmaz', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
+    try {
+      const istekler = sunucuKur(ISTASYONLU, sunucu());
+      arkonAc('/uretim-terminali');
+      const cubuk = () => screen.getByRole('group', { name: 'İş eylemleri' });
+      await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
+      await new Promise((r) => setTimeout(r, 700));
+      fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
+      const serit = await waitFor(() => {
+        const e = document.querySelector<HTMLElement>('.tc-ay1-uyari-seridi[data-ileti]');
+        expect(e).not.toBeNull();
+        return e!;
+      }, { timeout: 10000 });
+      expect(within(serit).getByRole('button', { name: 'Geri al' })).toBeTruthy();
+      expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+      // Bildirimler sekmesinde ileti "İşlem" satırıdır, Geri al eylemiyle; sekmeye geçince köşeye düşmez.
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Bildirimler' }));
+      const tablo = await screen.findByRole('table', { name: 'İşin bildirimleri' }, { timeout: 10000 });
+      expect(within(tablo).getByText('İşlem')).toBeTruthy();
+      expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+      // Sekmedeki Geri al işi geri alır: iş yeniden bekleyene döner, satır kalkar.
+      fireEvent.click(within(tablo).getByRole('button', { name: 'Geri al' }));
+      await waitFor(() => { expect(sonuclar(istekler).at(-1)?.state).toBe('queued'); }, { timeout: 10000 });
+    } finally {
+      Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
+    }
+  }, 40000);
+});
+
+describe('A1 Üretim Terminali alçak telefonda ileti (4485)', () => {
+  it('760 boy altında şerit çizilmez; ileti köşede yüzer', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 640, configurable: true });
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-height: 760px)', media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false }));
+    try {
+      sunucuKur(ISTASYONLU, sunucu());
+      arkonAc('/uretim-terminali');
+      const cubuk = () => screen.getByRole('group', { name: 'İş eylemleri' });
+      await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
+      await new Promise((r) => setTimeout(r, 700));
+      fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
+      await waitFor(() => { expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim').length).toBeGreaterThan(0); }, { timeout: 10000 });
+      expect(document.querySelector('.tc-ay1-uyari-seridi[data-ileti]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
+    }
   }, 40000);
 });
 
@@ -1569,7 +1651,12 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     expect(screen.queryByText(/Toplanan \+1/)).toBeNull();
     fireEvent.click(arti);
     await waitFor(() => { expect((arti as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
-    expect(await screen.findByText(/Hedef 2 adet; fazlası kabul edilmez/)).toBeTruthy();
+    // 4485: genişte sayım iletileri ("Kabul +1 · 2") Bildirimler satırının önündedir; kapatılınca hedef notu görünür.
+    await waitFor(() => {
+      const ileti = document.querySelector<HTMLElement>('.tc-ay1-bp-ileti .tc-ay1-ileti-kapat');
+      if (ileti) fireEvent.click(ileti);
+      expect(screen.getByText(/Hedef 2 adet; fazlası kabul edilmez/)).toBeTruthy();
+    }, { timeout: 10000 });
     const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
     fireEvent.click(bitir);
     fireEvent.click(bitir);

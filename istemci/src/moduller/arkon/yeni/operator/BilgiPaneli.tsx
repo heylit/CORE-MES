@@ -7,7 +7,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
 import { KucukResimKutusu, useKucukResimler } from '../../../belge-merkezi/disari.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
-import { IsAlanlari, type TerminalUyarisi } from './Parcalar.tsx';
+import { IletiDugmeleri, IsAlanlari, type TerminalUyarisi } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import './bilgi-paneli.css';
@@ -58,13 +58,25 @@ function Bildirimler({ uyarilar, ac }: { uyarilar: readonly TerminalUyarisi[]; a
   const [i, iYaz] = useState(0);
   const n = uyarilar.length;
   const k = Math.min(i, Math.max(0, n - 1));
-  const oge = (u: TerminalUyarisi | null, yer: 'yan' | 'bu', anahtar: string) => (u === null
-    ? <span key={anahtar} className="tc-ay1-bp-oge" data-yer={yer} data-bos="" aria-hidden="true" />
-    : (
-      <button key={anahtar} type="button" className="tc-ay1-bp-oge tc-ay1-bp-bildirim" data-yer={yer} data-durum={u.ton} onClick={u.ac ?? ac} title={u.metin} aria-label={u.aria ?? u.metin}>
+  // 4485: yeni işlem iletisi en öndedir; gelince satır ona döner, operatör okumak için gezinmez.
+  const ilk = uyarilar[0]?.kapat ? uyarilar[0].anahtar : null;
+  useEffect(() => { if (ilk !== null) iYaz(0); }, [ilk]);
+  const oge = (u: TerminalUyarisi | null, yer: 'yan' | 'bu', anahtar: string) => {
+    if (u === null) return <span key={anahtar} className="tc-ay1-bp-oge" data-yer={yer} data-bos="" aria-hidden="true" />;
+    if (yer === 'bu' && (u.eylem || u.kapat)) {
+      return (
+        <span key={anahtar} className="tc-ay1-bp-oge tc-ay1-bp-bildirim tc-ay1-bp-ileti" data-ileti="" data-yer={yer} data-durum={u.ton} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
+          <button type="button" className="tc-ay1-bp-ileti-metin" onClick={u.ac ?? ac} title={u.metin}><Simge ad={u.simge} boyut="k" /><span>{u.metin}</span></button>
+          <IletiDugmeleri u={u} />
+        </span>
+      );
+    }
+    return (
+      <button key={anahtar} type="button" className="tc-ay1-bp-oge tc-ay1-bp-bildirim" data-ileti={u.kapat ? '' : undefined} data-yer={yer} data-durum={u.ton} onClick={u.ac ?? ac} title={u.metin} aria-label={u.aria ?? u.metin}>
         <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>
       </button>
-    ));
+    );
+  };
   const [once, bu, sonra] = uclu(uyarilar, k);
   return (
     <Satir ad="Bildirimler" etiket="İşin bildirimleri" simge="bell" sayi={n} sayiEtiketi="bildirim" sinif="tc-ay1-bp-bildirimler" basAc={ac} basEtiketi="Bildirimler · bildirim tablosunu aç" gezinme={<Gezinme i={k} n={n} ad="bildirim" git={(y) => iYaz(Math.min(n - 1, Math.max(0, k + y)))} />}>

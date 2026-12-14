@@ -6,6 +6,7 @@ import {
   TERMINAL_KURALI_AYARLARI, type TerminalEtkiAyari, type TerminalEtkisi, type TerminalGecisGovdesi, type TerminalKuraliAyari, type TerminalKuraliSatiri,
   type TerminalKurallariCevabi, type TerminalMaddeSatiri, type TerminalOnAyari, hazirlikKurulumEtkisi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { GONDERME_MADDELERI, type GondermeMaddesi, gondermeAyari, gondermeEtkisi } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { kuralEtkisi } from './kural-gecisi.ts';
 import {
   alismaGecisleriGetir, emirBul, hazirlikMaddeSatirlari, hazirlikMaddesiEtkiYaz, isEmriBul, kuralGecisiEkle, sonYediGunGecisSayisi,
@@ -100,6 +101,13 @@ export async function onAyarUygula(db: Db, k: Kullanici, on: TerminalOnAyari): P
     }
   }
   return { degisen };
+}
+
+// 4471: gönderirken eksik bilgi satırlarının etkisi. Yazılmamış satır tanımın kurulum değerini (Uyarır), okunamayan değer Durdurur verir.
+export async function gondermeEtkileri(db: Db): Promise<Record<GondermeMaddesi, TerminalEtkisi>> {
+  const e = {} as Record<GondermeMaddesi, TerminalEtkisi>;
+  for (const m of GONDERME_MADDELERI) e[m] = gondermeEtkisi(await sistemAyariOku(db, gondermeAyari(m)));
+  return e;
 }
 
 // B1 (karar 4): "Sorarak geç" kipinde kartsız başlatma yetkisi aranmaz; gerekçe yine zorunludur ve iz bırakır.

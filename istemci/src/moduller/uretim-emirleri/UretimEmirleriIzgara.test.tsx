@@ -34,7 +34,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-1');
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Durum', 'Termin', 'Planlanan başlangıç', 'Planlanan bitiş', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Şu an', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi']);
+    expect(basliklar).toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Rota', 'Parça rev.', 'Durum', 'Termin', 'Planlanan başlangıç', 'Planlanan bitiş', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Şu an', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
     expect([h('Malzeme no'), h('Malzeme adı'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100', 'ORN mil', '10', '4', '1', 'ORN Planlamaci']);
@@ -118,6 +118,33 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(screen.getByRole('status').textContent).toBe('1 / 2 açık emir');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     expect(emirSirasi()).toEqual(['UE-1', 'UE-2']);
+  });
+
+  it('4484: Rota ve Parça rev. sütunları CSV değeriyle süzülür ve sıralanır; rotasız emir "Rotasız" olarak', async () => {
+    const rota = (ad: string, harf: string) => ({ ad, standart: ad === 'Standart', harf, yururlugeAlma: null, yururlukteHarf: harf });
+    const S = { ...EKIM, id: 21, emirNo: 'UE-S', malzemeNo: 5, parcaRevizyonu: '02', rota: rota('Standart', 'A') } satisfies IzlemeEmri;
+    const F = { ...EKIM, id: 22, emirNo: 'UE-F', malzemeNo: 5, parcaRevizyonu: '01', rota: rota('FAI', 'C') } satisfies IzlemeEmri;
+    const R = { ...EKIM, id: 23, emirNo: 'UE-R', malzemeNo: 5, parcaRevizyonu: null, rota: null } satisfies IzlemeEmri;
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [S, F, R] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-S');
+    const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
+    const baslik = within(tablo).getByRole('columnheader', { name: 'Rota' });
+    fireEvent.click(baslik.querySelector('.tc-tablo-sirala')!);
+    expect(emirSirasi()).toEqual(['UE-F', 'UE-R', 'UE-S']);
+    fireEvent.click(baslik.querySelector('.tc-tablo-sirala')!);
+    expect(emirSirasi()).toEqual(['UE-S', 'UE-R', 'UE-F']);
+    // Süzgecin değer listesi CSV değeridir.
+    const degerler = (sutun: string) => within(screen.getByRole('group', { name: `${sutun} değerleri` })).getAllByRole('checkbox').map((k) => k.closest('label')?.textContent ?? '');
+    fireEvent.click(screen.getByRole('button', { name: 'Parça rev. sütunu' }));
+    expect(degerler('Parça rev.').filter((d) => d.startsWith('Rev'))).toEqual([expect.stringMatching(/^Rev 01/), expect.stringMatching(/^Rev 02/)]);
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Parça rev. süzgeci' }), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Rota sütunu' }));
+    expect(degerler('Rota')).toEqual(expect.arrayContaining([expect.stringContaining('FAI · Rev C'), expect.stringContaining('Rotasız'), expect.stringContaining('Standart · Rev A')]));
+    const fai = within(screen.getByRole('group', { name: 'Rota değerleri' })).getAllByRole('checkbox').find((k) => k.closest('label')?.textContent?.includes('FAI · Rev C'));
+    // Değer listesi hepsi seçili açılır: FAI kaldırılınca yalnız onun satırı düşer.
+    fireEvent.click(fai!);
+    expect(emirSirasi()).toEqual(['UE-S', 'UE-R']);
   });
 
   it('Bitenler sunucuda sayfalıdır: sıralama ve süzgeç yoktur, sütunlar aynı düzendedir', async () => {

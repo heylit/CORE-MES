@@ -191,12 +191,16 @@ export interface TopluEylem<S> {
 const VURGU_MS = 1400;
 // İmza yalnız kendisiyle karşılaştırılır. Bir geçişte aynı nesne (satırların paylaştığı alt kayıt) bir kez yazıya çevrilir: büyük
 // listede her satır aynı üst kaydı taşıyınca JSON.stringify satır sayısının karesiyle büyüyordu (4387). Döngülü satırın imzası yoktur.
+// İkili veri (dosya baytı, Blob) gezilmez, yalnız türü ve boyu yazılır: 1 MB'lık PDF'i taşıyan satırın imzası milyon anahtarlı bir yazı
+// olup sekmeyi bellek yetersizliğinden çökertiyordu (4488). Aynı boyda başka içerikle değişen dosya bu yüzden vurgulanmaz.
 export function satirImzacisi(): (satir: unknown) => string | null {
   const onbellek = new Map<object, string>();
   const yol = new Set<object>();
   const yaz = (d: unknown): string => {
     if (typeof d === 'function' || typeof d === 'symbol' || d === undefined) return '';
     if (d === null || typeof d !== 'object') return JSON.stringify(d) ?? '';
+    const ikili = ikiliImza(d);
+    if (ikili !== null) return ikili;
     const hazir = onbellek.get(d);
     if (hazir !== undefined) return hazir;
     const j = (d as { toJSON?: unknown }).toJSON;
@@ -211,6 +215,13 @@ export function satirImzacisi(): (satir: unknown) => string | null {
     return metin;
   };
   return (satir) => { try { return yaz(satir); } catch { yol.clear(); return null; } };
+}
+
+function ikiliImza(d: object): string | null {
+  if (ArrayBuffer.isView(d)) return `{"$ikili":${JSON.stringify(d.constructor.name)},"n":${d.byteLength}}`;
+  if (d instanceof ArrayBuffer) return `{"$ikili":"ArrayBuffer","n":${d.byteLength}}`;
+  if (typeof Blob !== 'undefined' && d instanceof Blob) return `{"$ikili":${JSON.stringify(d.type)},"n":${d.size}}`;
+  return null;
 }
 
 export interface SatirEylemi<S> {

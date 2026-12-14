@@ -907,7 +907,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     // Ek yalnız ilkel alanlar taşır; paket gövdesi akışa çıkmaz.
     const ekler = await o().sahip.sorgu<{ ek: unknown }>(
       "SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = '/arkon/belgeler/:depo/:kimlik/yaz' AND parametre->>'kimlik' = $1 AND zaman > now() - interval '1 hour' ORDER BY id", [kimlik]);
-    assert.deepEqual(ekler.map((e) => e.ek), [null, [{ olay: 'paket-yayini', yayinda: true, isEmriId }], null, null, [{ olay: 'paket-yayini', yayinda: false, isEmriId }], null]);
+    // 4471 D1b: yayın yazımı sunucuda gönderme kurallarından geçer; resmi olmayan paket 'gec' kipinde ikinci ek satırı (gonderme-eksigi) bırakır.
+    assert.deepEqual(ekler.map((e) => e.ek), [null, [{ olay: 'paket-yayini', yayinda: true, isEmriId }, { olay: 'gonderme-eksigi', kip: 'gec', maddeler: 'gonderme-resim', paket: kimlik, surum: 0 }], null, null, [{ olay: 'paket-yayini', yayinda: false, isEmriId }], null]);
     assert.ok(!JSON.stringify(gonderim(c)).includes('steps'), 'paket gövdesi cevapta');
     // Paket belgesini okuyamayan (Arkon, terminal ve kuyruk sayfası yok) satırı da sayısını da görmez.
     await islemliKisi('ug4fizle', ['sayfa.uretim-emirleri']);

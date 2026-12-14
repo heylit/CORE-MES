@@ -415,6 +415,12 @@ export async function revizyonYururlukleri(db: Db, idler: readonly number[]): Pr
   return new Map((await s.revizyonlariOku(db, idler)).map((r) => [r.id, { harf: r.harf, yururlugeAlma: r.yururlugeAlma }]));
 }
 
+// 4484: Üretim Emirleri'nin "Rota" bilgisi (liste sütunu ve Emir bilgileri); anahtar emrin kaynak revizyonu. Yetki denetlemez.
+export async function emirRotaKunyeleri(db: Db, idler: readonly number[]): Promise<Map<number, Omit<s.EmirRotaKunyesi, 'id'>>> {
+  if (idler.length === 0) return new Map();
+  return new Map((await s.emirRotaKunyeleri(db, idler)).map(({ id, ...k }) => [id, k]));
+}
+
 // Malzeme seçici ve Malzemeler bölümü: arama malzemeler modülündedir; rota yalnız ürün özetine çevirir.
 // Bilinmeyen tür süzgeçten düşer; istenen türlerin hiçbiri bilinmiyorsa sonuç boştur (süzgeçsiz arama yapılmaz).
 export async function malzemeAra(db: Db, g: { metin: string | null; tur: string[]; hepsi: boolean; sayfa: number }) {

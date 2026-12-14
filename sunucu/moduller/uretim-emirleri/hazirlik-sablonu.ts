@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { type GondermeSablonu, gondermeMaddesiMi } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -124,6 +125,21 @@ export async function sablonGerekmezMaddeleri(db: Db, isEmriIdleri: readonly num
       durduran,
     );
     sonuc.set(i.id, m);
+  }
+  return sonuc;
+}
+
+// 4471: gönderirken eksik bilgi maddelerinin iş emri türündeki "gerekli mi" değeri. Türün etkin sürümü yoksa varsayılan sürüm; sürümde satırı
+// olmayan madde listede yer almaz (ortak kural o zaman bugünkü tür kuralını uygular). Emir ve OP farkı bu maddeleri taşımaz.
+export async function gondermeSablonlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, GondermeSablonu>> {
+  const sonuc = new Map<number, GondermeSablonu>();
+  if (isEmriIdleri.length === 0) return sonuc;
+  const surumler = await s.etkinSurumler(db);
+  const satirlar = (await s.surumSatirlari(db, surumler.map((x) => x.id))).filter((x) => gondermeMaddesiMi(x.madde));
+  const varsayilanId = surumler.find((x) => x.operasyon_tipi_id === null)?.id;
+  for (const i of await s.isEmirleriBul(db, isEmriIdleri)) {
+    const surumId = surumler.find((x) => x.operasyon_tipi_id === i.operasyonTipiId)?.id ?? varsayilanId;
+    sonuc.set(i.id, Object.fromEntries(satirlar.filter((x) => x.surum_id === surumId).map((x) => [x.madde, x.gerekli])));
   }
   return sonuc;
 }

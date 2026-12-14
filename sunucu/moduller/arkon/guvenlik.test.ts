@@ -16,7 +16,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { GERCEK_BORU_SVG, GERCEK_CIZIM_SVG, GERCEK_FLANS_SVG } from './cizim-fiksturu.ts';
 import { belgeYaz, belgeler, dosyaParcasi, iletiler } from './servis.ts';
 import * as sorgular from './sorgular.ts';
-import { ALET_ONEKI, ESLENMEYEN_IZINLER, ILETILER } from './kurallar.ts';
+import { ALET_ONEKI, ESLENMEYEN_IZINLER, GONDERME_EKSIGI_OLAYI, ILETILER } from './kurallar.ts';
+import { GONDERME_MADDE_ADI, type GondermeMaddesi, gondermeAyari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { isler } from './isler.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -475,23 +476,71 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.equal((await yaz('prep', 'pkgs', 'yy-3', 0, { ...p, id: 'yy-3', status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
     });
 
-    test('adımı olmayan paket yayınlanamaz (T5): taslaktan yayın ve yeni sürüm 400, paket değişmez; adımlı yayınlanır; sürümü değişmeyen düzenleme geçer', async () => {
-      const p = { id: 'ad-1', no: 'AD-1', rev: 'A', machine: 'X', status: 'draft', steps: [] };
-      assert.equal((await yaz('prep', 'pkgs', 'ad-1', 0, p)).govde.sonuc, 'yazildi', 'adımsız taslak kaydedilir');
-      for (const rol of ['prep', 'admin'] as const) {
-        const ret = await yeniden(rol, 'pkgs', 'ad-1', { status: 'published', version: 1 });
-        assert.equal(ret.durum, 400, rol);
-        assert.match(JSON.stringify(ret.govde), /en az bir operasyon adımı/);
+    // 4471: gönderirken eksik bilgi Üretim kuralları satırının etkisiyle (kurulum Uyarır); istasyon ve rota girdisi her etkide durur.
+    const gondermeEtkisiYaz = (m: GondermeMaddesi, etki: 'durdur' | 'sor' | 'gec') => ortam!.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, to_jsonb($2::text), $3)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [gondermeAyari(m), etki, yoneticiId]);
+    const gondermeKurulumu = () => ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar LIKE 'uretim-emirleri.gonderme-%'");
+    // Talaşlı işte altı maddenin hepsi tam paket; her satır tek maddeyi eksik bırakır. Değerler uydurmadır.
+    const TAM = { no: 'GO-1', part: 'ORN-P1', rev: 'A', op: '10', target: 5, machine: 'X', status: 'draft', steps: [{ id: 's1', t: 'Bağla' }], primary: 'f1' };
+    const TEK_EKSIK: readonly { madde: GondermeMaddesi; ek: Record<string, unknown> }[] = [
+      { madde: 'gonderme-adim', ek: { steps: [] } },
+      { madde: 'gonderme-bilgi', ek: { target: 0 } },
+      { madde: 'gonderme-resim', ek: { primary: '' } },
+      { madde: 'gonderme-plan', ek: { opType: 'kalite', plan: [] } },
+      { madde: 'gonderme-liste', ek: { opType: 'depo', st: { items: [] } } },
+      { madde: 'gonderme-seri', ek: { opType: 'mark', st: { fmt: 'ORN' } } },
+    ];
+    const TAMAMLAYAN: Readonly<Record<GondermeMaddesi, Record<string, unknown>>> = {
+      'gonderme-adim': { steps: [{ id: 's1' }] }, 'gonderme-bilgi': { target: 5 }, 'gonderme-resim': { primary: 'f1' },
+      'gonderme-plan': { plan: [{ id: 1 }] }, 'gonderme-liste': { st: { items: [{ code: 'ORN-M1', qty: 2 }] } }, 'gonderme-seri': { st: { fmt: '{PARCA}-{SEQ:4}' } },
+    };
+    const uyariIzi = (govde: Record<string, unknown>): unknown[] => ((govde['history'] ?? []) as { uyari?: { m?: unknown[] } }[]).flatMap((h) => h.uyari?.m ?? []);
+
+    test('4471 T6, T10, T12, T14: Durdurur satırı ekranı atlayan yazımı madde adıyla durdurur; kurulum Uyarır izle gönderir; istasyon her etkide durur', async () => {
+      try {
+        // kurulum Uyarır: adımsız, resimsiz paket gider, eksikler yayın geçmişine yazılır (istemcinin uyarı değeri sayılmaz)
+        const adimsiz = { ...TAM, id: 'go-0', steps: [], primary: '', history: [{ v: 1, at: 100, by: 'x', uyari: { m: ['sahte'] } }] };
+        assert.equal((await yaz('prep', 'pkgs', 'go-0', 0, { ...adimsiz, history: [] })).govde.sonuc, 'yazildi');
+        assert.equal((await yeniden('prep', 'pkgs', 'go-0', { ...adimsiz, status: 'published', version: 1 })).govde.sonuc, 'yazildi');
+        assert.deepEqual(uyariIzi((await guncel('pkgs', 'go-0')).govde), ['Operasyon adımı', 'Teknik resim']);
+        // 4471 S4 (Risk U1): uyarıyla giden yayın denetim kaydına da maddelerle yazılır (geçmiş kırpılsa da iz kalır)
+        const izSayisi = await vt().tek<{ n: number }>(
+          "SELECT count(*)::int AS n FROM denetim_kaydi WHERE govde->'_ek' @> $1::jsonb",
+          [JSON.stringify([{ olay: GONDERME_EKSIGI_OLAYI, paket: 'go-0', kip: 'gec', maddeler: 'gonderme-adim,gonderme-resim' }])]);
+        assert.equal(izSayisi?.n, 1);
+        // T14: yayın rolü olmayan gönderemez
+        assert.equal((await yaz('prep', 'pkgs', 'go-q', 0, { ...TAM, id: 'go-q' })).govde.sonuc, 'yazildi');
+        assert.equal((await yeniden('quality', 'pkgs', 'go-q', { status: 'published', version: 1 })).durum, 403);
+        for (const { madde } of TEK_EKSIK) await gondermeEtkisiYaz(madde, 'durdur');
+        for (const [i, { madde, ek }] of TEK_EKSIK.entries()) {
+          const kimlik = `go-${i + 1}`;
+          assert.equal((await yaz('prep', 'pkgs', kimlik, 0, { ...TAM, id: kimlik, ...ek })).govde.sonuc, 'yazildi', madde);
+          const ret = await yeniden('admin', 'pkgs', kimlik, { status: 'published', version: 1 });
+          assert.equal(ret.durum, 400, madde);
+          assert.match(JSON.stringify(ret.govde), new RegExp(`eksik: ${GONDERME_MADDE_ADI[madde].replace(/[()]/g, '.')}\\.`), madde);
+          assert.equal((await guncel('pkgs', kimlik)).govde['status'], 'draft', madde);
+          const tamam = await yeniden('prep', 'pkgs', kimlik, { ...TAMAMLAYAN[madde], status: 'published', version: 1 });
+          assert.equal(tamam.govde.sonuc, 'yazildi', `${madde} tamamlanınca: ${JSON.stringify(tamam)}`);
+        }
+        // T12: yayındaki paketin yeni sürümü yeniden denetlenir; sürümü değişmeyen düzenleme denetlenmez (gönderilmiş iş terminalde kalır)
+        assert.equal((await yeniden('prep', 'pkgs', 'go-1', { steps: [], version: 2 })).durum, 400);
+        assert.equal((await guncel('pkgs', 'go-1')).govde['version'], 1);
+        await vt().sorgu("UPDATE arkon_belge SET govde = jsonb_set(govde, '{steps}', '[]') WHERE depo = 'pkgs' AND kimlik = 'go-1'");
+        assert.equal((await yeniden('prep', 'pkgs', 'go-1', { note: 'eski adımsız yayın' })).govde.sonuc, 'yazildi');
+        assert.equal((await guncel('pkgs', 'go-1')).govde['status'], 'published');
+        await gondermeEtkisiYaz('gonderme-adim', 'gec');
+        assert.equal((await yeniden('prep', 'pkgs', 'go-1', { version: 2 })).govde.sonuc, 'yazildi', 'Uyarır\'a çekilince gider');
+        // T10: istasyonsuz CORE paketi altı satır Uyarır iken de durur
+        await gondermeKurulumu();
+        const ist = 'tmi-ue-994471';
+        assert.equal((await yaz('prep', 'pkgs', ist, 0, { ...TAM, id: ist, machine: '' })).govde.sonuc, 'yazildi');
+        const istasyonsuz = await yeniden('prep', 'pkgs', ist, { status: 'published', version: 1 });
+        assert.equal(istasyonsuz.durum, 400);
+        assert.match(JSON.stringify(istasyonsuz.govde), /İstasyon/);
+      } finally {
+        await gondermeKurulumu();
       }
-      assert.equal((await yeniden('prep', 'pkgs', 'ad-1', { status: 'published', version: 1, steps: undefined })).durum, 400, 'adım alanı yok');
-      assert.equal((await guncel('pkgs', 'ad-1')).govde['status'], 'draft');
-      assert.equal((await yaz('prep', 'pkgs', 'ad-2', 0, { ...p, id: 'ad-2', status: 'published', version: 1 })).durum, 400, 'yayında açılan yeni paket');
-      assert.equal((await yeniden('prep', 'pkgs', 'ad-1', { status: 'published', version: 1, steps: [{ id: 's1', t: 'Bağla' }] })).govde.sonuc, 'yazildi');
-      // Yayındaki paketin yeni sürümü adımsızsa reddedilir; sürüm değişmeden başka alan düzenlenir.
-      assert.equal((await yeniden('prep', 'pkgs', 'ad-1', { version: 2, steps: [] })).durum, 400);
-      assert.equal((await guncel('pkgs', 'ad-1')).govde['version'], 1);
-      await vt().sorgu("UPDATE arkon_belge SET govde = jsonb_set(govde, '{steps}', '[]') WHERE depo = 'pkgs' AND kimlik = 'ad-1'");
-      assert.equal((await yeniden('prep', 'pkgs', 'ad-1', { note: 'eski adımsız yayın' })).govde.sonuc, 'yazildi');
     });
 
     test('kalitenin geri gönderdiği paket yayınlanamaz; onay kuralı açıkken onaysız (silinip yeniden açılmış dahil) paket yayınlanamaz', async () => {
@@ -565,51 +614,47 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       }
     });
 
-    // 4212 (kullanıcı kararı): gönderilemez işi gerekçeyle gönderme ayarı. Kapalıyken eksikle satırı 403; açıkken yalnız yayın rolleri ve dolu gerekçe;
-    // istasyonsuz paket ayar açıkken de gönderilemez; eksikle anı sunucudan damgalanır.
-    test('4212: eksikle gönderim ayar kapalıyken 403; açıkken yayın rolü ve gerekçe ister; istasyon kilidi aşılmaz; an sunucudan', async () => {
-      const p = { id: 'ek-1', no: 'EK-1', rev: 'A', machine: 'X', status: 'draft', steps: [{ id: 's1' }] };
-      const eksikle = { m: ['Ana teknik resim seçildi'], g: 'Resim tezgahta kağıtta var' };
+    // 4471 (kullanıcı 14.12): "Gerekçeyle geç" satırı bugünkü eksikle yoludur; eski "gerekçeyle gönderme" anahtarı okunmaz.
+    test('4471 T7, T13: Gerekçeyle geç satırı gerekçe ve sorulan bütün maddeleri ister; yayın rolü; iz değişmez; eski eksikle anahtarı okunmaz', async () => {
+      const p = { ...TAM, id: 'ek-1', primary: '' };
+      const eksikle = { m: ['Teknik resim'], g: 'Resim tezgahta kağıtta var' };
       const satir = (ek: unknown) => ({ history: [{ v: 1, rev: 'A', at: 100, by: 'x', st: 'X', eksikle: ek, eksikleAt: 5 }], status: 'published', version: 1 });
       assert.equal((await yaz('prep', 'pkgs', 'ek-1', 0, p)).govde.sonuc, 'yazildi');
-      const kapali = await yeniden('prep', 'pkgs', 'ek-1', satir(eksikle));
-      assert.equal(kapali.durum, 403);
-      assert.match(JSON.stringify(kapali.govde), /Eksikle gönderme/);
-      const politika = await oku('admin', 'kv', 'policy');
-      assert.equal((await istek(cerezler.prep, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: politika.govde.belge?.surum ?? 0, govde: { v: { eksikle: true } }, kaynak: 'g1' })).durum, 403, 'ayarı yalnız yönetici açar');
-      assert.equal((await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: politika.govde.belge?.surum ?? 0, govde: { v: { eksikle: true } }, kaynak: 'g1' })).durum, 200);
+      assert.equal((await yaz('prep', 'pkgs', 'ek-0', 0, { ...TAM, id: 'ek-0' })).govde.sonuc, 'yazildi');
+      const sorusuz = await yeniden('prep', 'pkgs', 'ek-0', satir(eksikle));
+      assert.equal(sorusuz.durum, 400, 'gerekçe istenen eksik yokken eksikle satırı yazılmaz');
+      assert.match(JSON.stringify(sorusuz.govde), /gerekçe istenen eksik yok/);
+      await gondermeEtkisiYaz('gonderme-resim', 'sor');
       try {
+        const satirsiz = await yeniden('prep', 'pkgs', 'ek-1', { status: 'published', version: 1 });
+        assert.equal(satirsiz.durum, 400);
+        assert.match(JSON.stringify(satirsiz.govde), /gerekçe/);
         assert.equal((await yeniden('quality', 'pkgs', 'ek-1', { history: satir(eksikle).history })).durum, 403, 'kalite eksikle satırı yazamaz');
-        const gerekcesiz = await yeniden('prep', 'pkgs', 'ek-1', satir({ m: ['Ana teknik resim seçildi'], g: '  ' }));
-        assert.equal(gerekcesiz.durum, 400);
-        assert.match(JSON.stringify(gerekcesiz.govde), /gerekçe/);
-        assert.equal((await yeniden('prep', 'pkgs', 'ek-1', satir({ m: [], g: 'x' }))).durum, 400, 'maddesiz');
+        assert.equal((await yeniden('prep', 'pkgs', 'ek-1', satir({ m: ['Teknik resim'], g: '  ' }))).durum, 400, 'gerekçesiz');
+        assert.equal((await yeniden('prep', 'pkgs', 'ek-1', satir({ m: ['Operasyon adımı'], g: 'x' }))).durum, 400, 'sorulan madde listede yok');
         assert.equal((await guncel('pkgs', 'ek-1')).govde['status'], 'draft');
         assert.equal((await yeniden('prep', 'pkgs', 'ek-1', satir(eksikle))).govde.sonuc, 'yazildi');
         const h = (await guncel('pkgs', 'ek-1')).govde['history'] as { eksikle?: unknown; eksikleAt?: number }[];
         assert.deepEqual(h[0]?.eksikle, eksikle);
         assert.ok((h[0]?.eksikleAt ?? 0) > 5, 'istemcinin anı sayılmaz');
-        // kayıtlı satır sonraki yazmalarda aynen taşınır; ayar kapansa da eski satır yazmayı durdurmaz
         assert.equal((await yeniden('prep', 'pkgs', 'ek-1', { note: 'sonra' })).govde.sonuc, 'yazildi');
         // kayıtlı iz değiştirilemez ve silinemez (Risk 1)
         const kayitli = (await guncel('pkgs', 'ek-1')).govde['history'] as Record<string, unknown>[];
         assert.equal((await yeniden('admin', 'pkgs', 'ek-1', { history: [{ ...kayitli[0], eksikle: { ...eksikle, g: 'başka' } }] })).durum, 403);
         const { eksikle: _silinen, ...izsiz } = kayitli[0]!;
         assert.equal((await yeniden('prep', 'pkgs', 'ek-1', { history: [izsiz] })).durum, 403);
-        assert.deepEqual(((await guncel('pkgs', 'ek-1')).govde['history'] as { eksikle?: unknown }[])[0]?.eksikle, eksikle);
-        // istasyonsuz paket ayar açıkken de gönderilemez
-        // (istasyon kilidi yalnız CORE emrinden gelen pakette: kimlik tmi-ue-<emir>)
-        const ist = 'tmi-ue-994212';
-        assert.equal((await yaz('prep', 'pkgs', ist, 0, { ...p, id: ist, machine: '' })).govde.sonuc, 'yazildi');
-        const istasyonsuz = await yeniden('prep', 'pkgs', ist, satir(eksikle));
-        assert.equal(istasyonsuz.durum, 400);
-        assert.match(JSON.stringify(istasyonsuz.govde), /İstasyon/);
-        assert.equal((await guncel('pkgs', ist)).govde['status'], 'draft');
+        // T13: politikaya eski anahtar yazılsa da Durdurur satırı durdurur
+        const politika = await oku('admin', 'kv', 'policy');
+        assert.equal((await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: politika.govde.belge?.surum ?? 0, govde: { v: { eksikle: true } }, kaynak: 'g1' })).durum, 200);
+        await gondermeEtkisiYaz('gonderme-resim', 'durdur');
+        assert.equal((await yaz('prep', 'pkgs', 'ek-2', 0, { ...p, id: 'ek-2' })).govde.sonuc, 'yazildi');
+        assert.equal((await yeniden('prep', 'pkgs', 'ek-2', satir(eksikle))).durum, 400);
+        assert.equal((await yeniden('prep', 'pkgs', 'ek-1', { note: 'satır değişti' })).govde.sonuc, 'yazildi', 'kayıtlı eksikle satırı sonraki yazmayı durdurmaz');
       } finally {
+        await gondermeKurulumu();
         const b = (await oku('admin', 'kv', 'policy')).govde.belge;
         await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: b?.surum ?? 0, govde: { v: {} }, kaynak: 'g1' });
       }
-      assert.equal((await yeniden('prep', 'pkgs', 'ek-1', { note: 'ayar kapandı' })).govde.sonuc, 'yazildi');
     });
 
     test('operatör sonucundaki sayım ve durumu yalnız operatör, amir ve yönetici değiştirir; hazırlık ve kalite belgeyi sayıya dokunmadan yazar', async () => {

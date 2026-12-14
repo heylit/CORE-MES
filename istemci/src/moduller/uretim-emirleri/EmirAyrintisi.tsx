@@ -26,6 +26,7 @@ import { Iplik } from './Iplik.tsx';
 import { SonDurumOzeti } from './SonDurum.tsx';
 import { BeklemeSeridi, BekletPenceresi, beklemeNedeni, beklemeSuresi, useBekletOgesi } from './Bekletme.tsx';
 import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
+import { EmirBilgileri } from './EmirBilgileri.tsx';
 import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
@@ -329,6 +330,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
           )}
           <YasamSeridi emir={emir} bekleme={bekleme} />
           <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
+          <EmirBilgileri emir={emir} />
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
           <TelafiPenceresi emir={emir} />
           {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}

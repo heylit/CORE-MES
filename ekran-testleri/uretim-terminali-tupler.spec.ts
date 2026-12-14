@@ -431,7 +431,7 @@ test.describe('tezgâh şeridi (4399)', () => {
       await terminal.getByRole('button', { name: '3 düş' }).click();
       await expect(page.getByText('Terminalde 2 iyi parça var · 3 düşülemez')).toBeVisible();
       await expect(sayi).toHaveText('2');
-      await expect(terminal.getByRole('button', { name: '3 düş' })).toBeVisible();
+      await expect(terminal.getByRole('button', { name: '3 düş', exact: true })).toBeVisible();
       expect(yazilar).toEqual([]);
     });
   });

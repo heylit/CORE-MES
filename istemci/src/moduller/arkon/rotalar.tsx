@@ -2,13 +2,15 @@ import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { TmiYansimalari } from './TmiYansimalari.tsx';
 import { ArkonAyriSayfa, ArkonYeni } from './yeni/ArkonYeni.tsx';
+import { TerminalBildirimleri } from './yeni/operator/terminal-bildirimleri.tsx';
 import './cikis-temizligi.ts';
 
 // 3688: "Hazırlık durumu" sayfası kalktı; matris Üretim Hazırlık listesinde ve Adım Durumu'ndadır. Eski adres ve yer imleri Adım Durumu'na gider.
 const HazirlikDurumuAdresi = () => <Navigate replace to="/adim-durumu" />;
 // Kuyruk'un ayrı ekranı yok; yer imleri Üretim Hazırlık > Plan Kuyruğu'na gider (Kuyruk yetkisiyle salt okunur).
 const KuyrukAdresi = () => <Navigate replace to="/arkon/planlama" />;
-const YeniTerminal = () => <ArkonAyriSayfa sayfa="operator" />;
+// 4485: terminal sayfasının iletileri (köprününkiler dahil) terminalin Bildirimler satırında.
+const YeniTerminal = () => <TerminalBildirimleri><ArkonAyriSayfa sayfa="operator" /></TerminalBildirimleri>;
 
 // Eski çerçevenin adresleri (`<kök>/eski/...`) kalktı (1418, karar 1392 a); yer imleri aynı yolun yeni adresine gider, sorgu ve işaret korunur.
 export const ESKI_KOKLER = ['/arkon', '/kuyruk', '/uretim-terminali'] as const;

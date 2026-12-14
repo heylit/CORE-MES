@@ -9,6 +9,7 @@ import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { YENI_EKRAN_ILETISI, YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { rotalar } from '../rotalar.tsx';
 import { state } from './depo.ts';
+import { closeDefs } from './gorunum.ts';
 
 // Kişi adları uydurmadır. Testler görünüm içeriğine bakmaz (parçalar doldurur); yalnız kabuğu, adresi ve şeridi sınar.
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yonetici', islemler: ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.yaz', YENI_EKRAN_ISLEMI] };
@@ -59,7 +60,8 @@ function ac(adres: string) {
   );
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Tanımlar penceresinin açıklığı modül düzeyindedir: pencereyi açık bırakan test sonrakinin sekme listesine sızmasın.
+afterEach(() => { cleanup(); closeDefs(); vi.unstubAllGlobals(); });
 
 describe('CncYeni', () => {
   it('kök adres Ana Sayfa görünümüne düşer; görünüm şeridi prototipin sırasıyla gelir, kayıt duruma kurulur', async () => {

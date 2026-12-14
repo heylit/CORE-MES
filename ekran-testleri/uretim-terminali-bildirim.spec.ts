@@ -129,3 +129,27 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     if (klasor) await page.screenshot({ path: `${klasor}/secili-rota-${bilgi.project.name}.png` });
   });
 });
+
+// 4485: genişte terminalin iletileri (işlem iletisi, Geri al, ret, uyarı) sayım alanının üstünde yüzmez; üstteki Bildirimler satırının
+// önünde durur, kapatılınca satırdaki uyarılar görünür. Pencere açıkken gelen ileti pencere kapanınca satırda okunur.
+test.describe('iletiler Bildirimler satırında (4485)', () => {
+  test.use({ hesap: 'ornek.operator1' });
+
+  test('Başlat penceresinin iletisi satırda, köşede bildirim yok; kapatınca satır uyarıya döner', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'geniş düzen');
+    await kur(page);
+    await ac('/uretim-terminali');
+    await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toEqual(expect.arrayContaining(['1 zorunlu madde eksik']));
+    await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+    await page.keyboard.press('Escape');
+    const ileti = page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-ileti[data-yer="bu"]');
+    await expect(ileti).toContainText('zorunlu talimat');
+    await expect(page.locator('.tc-bildirimler .tc-bildirim')).toHaveCount(0);
+    // Satır boyu ileti gelince değişmez; ileti sayım alanına binmez.
+    const satir = await page.locator('.tc-ay1-bp-bildirimler').boundingBox();
+    const sahne = await page.locator('.tc-ay1-sahne').boundingBox();
+    expect(satir && sahne && satir.y + satir.height <= sahne.y).toBe(true);
+    await ileti.getByRole('button', { name: 'Bildirimi kapat' }).click();
+    await expect(page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-oge[data-yer="bu"]')).toHaveAttribute('aria-label', '1 zorunlu madde eksik');
+  });
+});

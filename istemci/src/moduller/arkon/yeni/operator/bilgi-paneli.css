@@ -66,6 +66,23 @@
 .tc-ay1-bp-bildirim[data-durum="durakli"] { --c: var(--hold); }
 .tc-ay1-bp-bildirim[data-durum="ayar"] { --c: var(--hazard); }
 .tc-ay1-bp-bildirim[data-durum="sirada"] { --c: var(--idle); }
+.tc-ay1-bp-bildirim[data-durum="calisiyor"] { --c: var(--run); }
+/* 4485: işlem iletisi (eski yüzen bildirim) satırda; metin, Geri al ve kapat yan yana, satır boyu değişmez. */
+.tc-ay1-bp-ileti { gap: var(--b-1); padding-inline-end: 0; cursor: default; }
+.tc-ay1-bp-ileti-metin {
+  display: flex; align-items: center; gap: var(--b-2); flex: 1 1 auto; min-width: 0; min-block-size: var(--dokunma); padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.tc-ay1-bp-ileti-metin > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ay1-ileti-eylem {
+  flex: none; min-block-size: var(--dokunma); padding: 0 var(--b-3);
+  border: 0; border-radius: var(--yari-1); background: transparent; color: var(--hazard-ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.tc-ay1-ileti-eylem:hover { background: var(--panel2); }
+.tc-ay1-ileti-kapat {
+  display: grid; place-items: center; flex: none; inline-size: var(--dokunma); block-size: var(--dokunma); padding: 0;
+  border: 0; border-radius: var(--yari-1); background: transparent; color: var(--muted); cursor: pointer;
+}
 
 /* sıradaki iş: solda malzeme resmi, üstte ad ve Rev, altta emir ve operasyon */
 .tc-ay1-bp-is { padding-inline-start: var(--b-1); }
