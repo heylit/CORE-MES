@@ -137,6 +137,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Bekletilmiş emirde adım başlatma, ayar, devam ya da devralma. Durdurur: bekletme kaldırılmadan başlamaz. Gerekçeyle geç: gerekçe yazılır. Uyarır: başlar, bekletme işareti kalır. Kalite kararı bekleyen emir her etkide durur. Geçiş, kişi ve an iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4471 D3 (karar 14.12 "a Risk cizgisiyle"): iş kutusu Kalite Merkezi ilk parça bekleyenleri; kurulum bugünkü Durdurur.
+  'uretim-emirleri.terminal-ilk-parca-bitirme': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: IKI_ETKI,
+    baslik: 'Üretim Terminali: ilk parça kararı beklerken bitirme',
+    aciklama: 'İlk parça kararı bekleyen parça varken adımı bitirme. Durdurur: karar gelmeden bitmez. Uyarır: adım biter, bekleyen parça Kalite Merkezi\'nde karar bekler; onaylanınca sonraki adıma geçer, reddedilirse red olur. Geçiş, kişi ve an iş geçmişinde kalır. Elle girişin satırı ayrıdır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-durusta-sayim': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: duruştaki işte sayım',

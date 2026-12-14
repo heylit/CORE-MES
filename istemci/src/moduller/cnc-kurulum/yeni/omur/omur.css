@@ -57,7 +57,7 @@
 .tc-co-sc b { display: block; font-size: var(--yazi-l); color: var(--ink); }
 .tc-co-sc-over b { color: var(--stop); }
 .tc-co-sc-crit b { color: var(--hold); }
-.tc-co-sc-warn b { color: var(--hazard-ink); }
+.tc-co-sc-warn b { color: var(--uyari-ink); }
 .tc-co-sc-ok b { color: var(--run); }
 
 .tc-co-bolum { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); padding: 0 var(--b-3); background: var(--panel2); }
@@ -88,7 +88,7 @@
 .tc-co-tn { font-family: var(--font-mono); font-weight: 800; color: var(--hold); }
 .tc-co-hap { font-size: var(--yazi-xs); font-weight: 700; padding: var(--pay-ince) var(--b-2); border-radius: var(--yari-tam); background: var(--panel2); white-space: nowrap; }
 .tc-co-st-ok { border-left-color: var(--run); } .tc-co-st-ok .tc-co-hap { color: var(--run); }
-.tc-co-st-warn { border-left-color: var(--hazard); } .tc-co-st-warn .tc-co-hap { color: var(--hazard-ink); }
+.tc-co-st-warn { border-left-color: var(--uyari); } .tc-co-st-warn .tc-co-hap { color: var(--uyari-ink); }
 .tc-co-st-crit { border-left-color: var(--hold); } .tc-co-st-crit .tc-co-hap { color: var(--hold); }
 .tc-co-st-over { border-left-color: var(--stop); } .tc-co-st-over .tc-co-hap { color: var(--stop); }
 .tc-co-ne-zaman { background: var(--panel2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); padding: var(--b-2) var(--b-3); font-size: var(--yazi-s); }
@@ -112,7 +112,7 @@
 .tc-co-hucre b { display: block; font-size: var(--yazi-m); }
 .tc-co-hucre i { font-style: normal; font-size: var(--yazi-xs); color: var(--muted); }
 .tc-co-stok-short { color: var(--stop); }
-.tc-co-stok-low { color: var(--hazard-ink); }
+.tc-co-stok-low { color: var(--uyari-ink); }
 .tc-co-stok-ok { color: var(--run); }
 
 .tc-co-kv { display: flex; justify-content: space-between; gap: var(--b-3); padding: var(--b-1) 0; border-bottom: var(--cizgi-ince) dashed var(--edge); font-size: var(--yazi-xs); }
@@ -152,7 +152,7 @@
 .tc-co-kenarlar { width: 100%; height: auto; display: block; }
 .tc-co-kenar-bitti { fill: var(--idle); background: var(--idle); opacity: var(--saydam-55); }
 .tc-co-kenar-ok { fill: var(--run); background: var(--run); }
-.tc-co-kenar-warn { fill: var(--hazard); }
+.tc-co-kenar-warn { fill: var(--uyari); }
 .tc-co-kenar-over { fill: var(--stop); }
 .tc-co-kenar-yeni { fill: var(--done); background: var(--done); opacity: var(--saydam-45); }
 .tc-co-kenar-asinma { fill: var(--bg); opacity: var(--saydam-28); }

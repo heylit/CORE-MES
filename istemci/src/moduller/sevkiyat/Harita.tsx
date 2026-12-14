@@ -59,7 +59,7 @@ function paletOku(oge: HTMLElement): Palet {
   return {
     zemin: d('--bg2'), kentsel: d('--hi'), sanayi: d('--edge'), yesil: d('--run'), su: d('--done'), havalimani: d('--grid'),
     araSokak: d('--edge2'), yol: d('--faint'), kenar: d('--bg'), yazi: d('--muted'), hale: d('--bg2'), vurgu: d('--stop'), nokta: d('--hazard-ink'),
-    trafik: [d('--run'), d('--hazard'), d('--hold'), d('--stop')],
+    trafik: [d('--run'), d('--uyari'), d('--hold'), d('--stop')],
     araclar: [1, 2, 3, 4, 5, 6].map((i) => d(`--arac-rengi-${i}`)), rota: d('--bp'), bekleyen: d('--idle'),
     font: d('--font-ana') || 'sans-serif', yaziKucuk: px('--yazi-xs', 12), yaziOrta: px('--yazi-s', 14), birim: px('--b-1', 4),
   };

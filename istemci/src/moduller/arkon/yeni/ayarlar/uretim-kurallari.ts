@@ -28,9 +28,10 @@ export const GONDERME_SATIR_ADI: Readonly<Record<GondermeMaddesi, string>> = {
 const ELLE_KARSILIGI: Readonly<Partial<Record<TerminalEtkiAyari, ElleEngeli>>> = {
   'uretim-emirleri.terminal-makine-ayrimi': 'makine-ayrimi', 'uretim-emirleri.terminal-atama-disi': 'atama-disi',
   'uretim-emirleri.terminal-kapsam-disi': 'kapsam', 'uretim-emirleri.terminal-yetkinlik': 'yetkinlik', 'uretim-emirleri.terminal-malzeme-yok': 'malzeme-yok',
+  'uretim-emirleri.terminal-ilk-parca-bitirme': 'ilk-parca',
 };
 const MADDE_ELLE: Readonly<Partial<Record<string, ElleEngeli>>> = { cizim: 'cizim' };
-const KILIT_ELLE: Readonly<Partial<Record<string, ElleEngeli>>> = { 'İlk parça kararı beklerken bitirme': 'ilk-parca', 'SmartES makinesinde elle sayım': 'smartes-makinesi' };
+const KILIT_ELLE: Readonly<Partial<Record<string, ElleEngeli>>> = { 'SmartES makinesinde elle sayım': 'smartes-makinesi' };
 // Kilitli terminal kurallarının aşaması (KILITLI_TERMINAL_KURALLARI yalnız ad ve neden taşır).
 const BASLATIRKEN_KILITLI = new Set([
   'Kalite kararı ya da otomatik kontrol adımı', 'Fason adım', 'İstasyonsuz adım', 'SmartES makinesi olan istasyonda makine seçmeden başlatma',

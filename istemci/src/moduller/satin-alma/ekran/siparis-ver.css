@@ -47,7 +47,7 @@
 .sa-sv-alanlar > * { min-width: 0; }
 .sa-sv-iki { grid-column: span 2; }
 .sa-sv-salt { background: var(--panel); border-style: dashed; color: var(--ink); cursor: default; }
-.sa-sv-degisti { border-color: var(--hazard); box-shadow: inset 0 0 0 var(--cizgi-ince) var(--hazard); }
+.sa-sv-degisti { border-color: var(--uyari); box-shadow: inset 0 0 0 var(--cizgi-ince) var(--uyari); }
 
 /* b: tam ekran; solda form, sağda yapışkan özet ve kayıt */
 .sa-sv-b { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: var(--b-5); align-items: start;

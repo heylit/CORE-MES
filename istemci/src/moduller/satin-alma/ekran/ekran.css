@@ -175,7 +175,7 @@
 /* 4438 b: talep tek sayfa başlığı: tek satır kısa bilgi (no, durum, uyarı, tarih, termin, talep eden, teklif, tutar). */
 .sa-tek-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); font-size: var(--yazi-s); color: var(--muted); }
 .sa-tek-no { font-family: var(--font-mono); color: var(--ink); }
-.sa-tek-gec { color: var(--hazard-ink); font-weight: 600; }
+.sa-tek-gec { color: var(--uyari-ink); font-weight: 600; }
 /* 4438 b: talep tek sayfasında başlık ile ilk bölüm arasında yalnız bölümler arası boşluk kalır (Arayüz ön bakışı: boş bant). */
 .sa-kok #sa-ekran:has(> .sa-ekran-tek-sayfa) { padding-bottom: var(--b-3); }
 .sa-kok .sa-ekran-tek-sayfa, .sa-kok .sa-ekran-tek-sayfa > .tc-sbaslik { padding-bottom: 0; margin-bottom: 0; }

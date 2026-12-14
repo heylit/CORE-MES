@@ -26,7 +26,7 @@ import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
-  acikEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti,
+  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -715,7 +715,8 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [
 ];
 
 export async function ilkParcaBekleyenListesi(db: Db): Promise<KmIlkParcaBekleyenCevabi> {
-  const emirler = await acikEmirler(db);
+  // 4471 D3 (Risk U1): Uyarır'la son adımı biten emrin bekleyeni de listede kalır; karar bitmiş emirde verilir.
+  const emirler = [...await acikEmirler(db), ...await kararBekleyenBitmisEmirler(db)];
   const satirlar = ilkParcaBekleyenleri(emirler, await adimKararSayaclari(db, emirler.map((e) => e.id)));
   // 3755: emrin "Rev"i ve kalitedeki etkin resimlerin revizyonu; yalnız listede çıkan emirler için okunur.
   const revler = await emirlerinParcaRevizyonlari(db, [...new Set(satirlar.map((x) => x.uretimEmriId))]);

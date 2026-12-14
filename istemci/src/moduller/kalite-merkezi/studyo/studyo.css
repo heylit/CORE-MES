@@ -34,7 +34,7 @@
 .km-st-okuma.tc-ay5-panel { background: var(--panel-solid); }
 .km-st-taslak {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
-  background: color-mix(in srgb, var(--hazard) 10%, var(--panel)); border: var(--cizgi-ince) solid color-mix(in srgb, var(--hazard) 50%, transparent);
+  background: color-mix(in srgb, var(--uyari) 10%, var(--panel)); border: var(--cizgi-ince) solid color-mix(in srgb, var(--uyari) 50%, transparent);
 }
 .km-st-taslak span { margin-right: auto; font-size: var(--yazi-s); }
 .km-st-kart {

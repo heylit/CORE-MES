@@ -5,7 +5,7 @@
 .tc-sy-duzenle { margin-left: auto; }
 .tc-sy-lejant { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-sy-lejant > span { display: inline-flex; align-items: center; gap: var(--b-1); }
-.tc-sy-uyari { display: flex; gap: var(--b-2); align-items: flex-start; margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); color: var(--hazard-ink); background: color-mix(in srgb, var(--hold) 14%, var(--panel-solid)); }
+.tc-sy-uyari { display: flex; gap: var(--b-2); align-items: flex-start; margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); color: var(--uyari-ink); background: color-mix(in srgb, var(--hold) 14%, var(--panel-solid)); }
 .tc-sy-kap { overflow: auto; max-block-size: var(--ekran-boy-70); border: 1px solid var(--edge); border-radius: var(--yari-2); }
 .tc-sy-tablo { border-collapse: collapse; width: 100%; }
 .tc-sy-tablo th, .tc-sy-tablo td { padding: var(--b-2); border-bottom: 1px solid var(--edge); text-align: center; vertical-align: middle; }

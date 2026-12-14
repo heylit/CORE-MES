@@ -8,6 +8,8 @@ export const KURAL_GECISI_KURALLARI = [
   'bekleme-bitmedi',
   // 4471 D2 (karar 14.12 "a Risk cizgisiyle"): bekletilmiş emirde başlatma; kalite nedenli bekletme her etkide durur (Risk U1).
   'emir-beklemede',
+  // 4471 D3: ilk parça kararı beklerken bitirme; iki etki (bitir komutunda gerekçe penceresi yok). Karar bekleyen Kalite Merkezi'nde kalır.
+  'ilk-parca-bitirme',
 ] as const;
 export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
 export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
@@ -70,7 +72,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'eksik-bitirme': 'Hedefe ulaşmadan bitirme', 'talimat-eksigi': 'Zorunlu talimat maddesi eksik',
   'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
   'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok', 'bekleme-bitmedi': 'Bekleme bitmeden başlatma',
-  'emir-beklemede': 'Emir beklemede',
+  'emir-beklemede': 'Emir beklemede', 'ilk-parca-bitirme': 'İlk parça kararı beklerken bitirme',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
@@ -84,6 +86,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-malzeme-yok': 'gec',
   // 4471 D2: bugünkü davranış (bekletilmiş emir başlamaz) kurulumdur; gevşetmek yöneticinin seçimidir.
   'uretim-emirleri.terminal-emir-beklemede': 'durdur',
+  // 4471 D3: bugünkü davranış (karar gelmeden bitmez) kurulumdur.
+  'uretim-emirleri.terminal-ilk-parca-bitirme': 'durdur',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
@@ -95,5 +99,5 @@ export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
 export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
   'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi',
   'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
-  'uretim-emirleri.terminal-malzeme-yok',
+  'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-ilk-parca-bitirme',
 ];

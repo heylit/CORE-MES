@@ -791,6 +791,60 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     adimStatusuCozucusuKaydet(async () => null);
   });
 
+  // 4471 D3 (Test T33/T40): "İlk parça kararı beklerken bitirme" Uyarır iken rotalı emrin son adımı karar bekleyenle biter. Bekleyen stokta
+  // karar bekliyor kalır; bitiş geri alma ya da fire yazmaz; RED red, ONAY serbest yapar (kalite değişimi); bakiye hareketlerin netidir.
+  test('4471 D3 Uyarır: son adım karar bekleyenle biter, stokta karar bekliyor kalır; RED red, ONAY serbest; geri alma ve fire yok', async () => {
+    const AYAR = 'uretim-emirleri.terminal-ilk-parca-bitirme';
+    const ayar = (deger: string | null) => deger === null
+      ? o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [AYAR])
+      : o().sahip.sorgu(
+        `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT $1, to_jsonb($2::text), min(id) FROM kisi
+         ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [AYAR, deger]);
+    const ym = await kart('yarimamul');
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TIB-${sira}`]))!.id;
+    const s10 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('M-IB', 'OP 10', $1, '#2F6FDE', 'YM') RETURNING id", [`ipb-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym ? s10 : null));
+    if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+    const emir = async () => {
+      const a = await istasyon();
+      const m = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TIBM-${a.id}`, 'Tezgah', a.id]))!.id;
+      const isEmirleri: IsEmriGirdisi[] = [{ sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: m }, ayarSuresiDk: '10', birimSureDk: '1',
+        terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [] }];
+      const r = await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, { projeId: denemeProjeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(ym), isEmirleri }));
+      const komut = async (yol: string, govde?: unknown) => {
+        const c = await terminalKomutu('operator', r.uretimEmriId, yol, govde);
+        assert.equal(c.durum, 200, `${yol}: ${JSON.stringify(c.govde)}`);
+        return c.govde as { uyari?: string | null; emir?: { durum: string } };
+      };
+      await komut('/baslat');
+      await komut('/sayim', { tur: 'saglam', adet: 4 });
+      return { e: r.uretimEmriId, ie: r.isEmriIdleri[0]!, konum: (await istasyonKonumu(a.id))!, komut };
+    };
+    const durumlar = async (konum: number) => Object.fromEntries((await o().vt.sorgu<{ k: string; m: string }>(
+      'SELECT kalite_durumu AS k, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND miktar > 0 GROUP BY 1',
+      [ym, konum, s10])).map((r) => [r.k, Number(r.m)]));
+    const hareketler = async (e: number) => (await o().vt.sorgu<{ tur: string }>('SELECT tur FROM stok_hareketi WHERE uretim_emri_id = $1 ORDER BY id', [e])).map((x) => x.tur);
+    try {
+      await ayar('gec');
+      for (const [karar, beklenen] of [['ret', { red: 4 }], ['onay', { serbest: 4 }]] as const) {
+        const { e, ie, konum, komut } = await emir();
+        assert.deepEqual(await durumlar(konum), { karar_bekliyor: 4 }, `${karar}: ilk parça kapısında sayılan sağlam stoğa karar bekliyor girer`);
+        const onceki = await hareketler(e);
+        const b = await komut('/bitir');
+        assert.equal(b.emir?.durum, 'bitti', `${karar}: son adım bitti, emir bitti`);
+        assert.match(b.uyari ?? '', /^Adım bitti; 4 parça Kalite Merkezi kararını bekliyor \(OP 10\)\./);
+        assert.deepEqual(await durumlar(konum), { karar_bekliyor: 4 }, `${karar}: bitiş bekleyeni stokta karar bekliyor bırakır`);
+        assert.deepEqual(await hareketler(e), onceki, `${karar}: bitiş stok hareketi yazmaz (geri alma, fire yok)`);
+        await o().vt.tx((db) => kararliSayimiSonuclandir(db, kisiler.get('yonetici')!, e, karar, ie));
+        assert.deepEqual(await durumlar(konum), beklenen, `${karar}: karar kalite durumunu değiştirir`);
+        assert.ok(!(await hareketler(e)).some((x) => x === 'geri_alma' || x === 'fire'), `${karar}: geri alma ya da fire yok`);
+      }
+      assert.deepEqual((await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db))).filter((f) => f.malzemeId === ym), [], 'bakiye hareketlerin netiyle tutarlı');
+    } finally { await ayar(null); adimStatusuCozucusuKaydet(async () => null); }
+  });
+
   test('terminal üretim girişi: girdi istasyondan ya da en eski girişten düşülür, taşınan HM adım statüsüne çevrilir, son adımda YM girer; düşüş geri alır', async () => {
     const [ym, hm, hm2] = [await kart('yarimamul'), await kart('hammadde', 'kg'), await kart('hammadde')];
     const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];

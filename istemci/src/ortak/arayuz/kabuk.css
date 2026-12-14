@@ -79,6 +79,7 @@
   --hazard: var(--on-kusak); --on-hazard: var(--kusak);
 }
 .tc-kabuk-ust > .tc-arama[data-acik] { color: var(--ink); }
+.tc-kabuk-ust > .tc-arama:not([data-acik]) input::placeholder { color: var(--muted); opacity: 1; }
 .tc-kabuk-baslik { flex: 1 1 auto; font-size: var(--yazi-xl); font-weight: 900; font-stretch: var(--genislik-genis); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-kabuk-hesap { display: contents; }
 .tc-kabuk-yuva { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; }

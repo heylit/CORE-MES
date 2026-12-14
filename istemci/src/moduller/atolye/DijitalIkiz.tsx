@@ -22,9 +22,9 @@ const SIMDI_ARALIK_MS = 30_000;
 const DAKIKA = 60_000;
 
 const DURUM_DEGISKENI: Record<IkizDurumu, string> = {
-  calisiyor: '--run', durakli: '--hold', durdu: '--stop', ayar: '--hazard', sirada: '--idle', bitti: '--done', bilinmiyor: '--faint',
+  calisiyor: '--run', durakli: '--hold', durdu: '--stop', ayar: '--uyari', sirada: '--idle', bitti: '--done', bilinmiyor: '--faint',
 };
-const RENKLER = ['--run', '--hold', '--stop', '--hazard', '--idle', '--done', '--faint', '--ink', '--muted', '--edge', '--edge2', '--panel-solid', '--plan-zemin'] as const;
+const RENKLER = ['--run', '--hold', '--stop', '--hazard', '--uyari', '--idle', '--done', '--faint', '--ink', '--muted', '--edge', '--edge2', '--panel-solid', '--plan-zemin'] as const;
 type RenkAdi = (typeof RENKLER)[number];
 
 interface Palet {
