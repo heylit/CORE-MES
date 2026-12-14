@@ -8,6 +8,7 @@ import { json, sunucuKur } from './test-ortak.tsx';
 import { MALZEME_TESLIM_AC } from './disari.ts';
 import { rotadaGidenler } from './sepet-satirlari.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
+import { paneliAc } from './panel-olayi.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -225,6 +226,55 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(gonder);
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
       malzemeId: 901, miktar: '2', partiId: 8, kaynak: { konumId: 5 }, hedef: { istasyonId: 2 }, uretimEmriId: 70, isEmriId: 702,
+    }));
+  });
+
+  it('4475 D3b: malzeme sayfasindan gelen istek Elimdekiler formunu o konum ve satirla acar; emir ve adim secilip gonderilir', async () => {
+    const DEPO: Kullanici = { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] };
+    const istekler = ciz({
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [
+        { malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '28' },
+        { malzemeId: 902, kod: 'HM-2', ad: 'Deneme mil', partiId: 9, partiEtiketi: 'TP-9', statuId: null, miktar: '6' },
+        { malzemeId: 902, kod: 'HM-2', ad: 'Deneme mil', partiId: 10, partiEtiketi: 'TP-10', statuId: null, miktar: '4' },
+      ] }),
+      'GET /uretim-emirleri': () => json(200, { emirler: [{ id: 70, emirNo: 'UE-000070', parcaNo: 'ORN-FL-01', parcaAd: 'Örnek flanş', adet: 40, durum: 'basladi' }] }),
+      'GET /adimli-emirler/70': () => json(200, { emir: { emirNo: 'UE-000070', isEmirleri: [{ id: 702, opNo: 20, ad: 'Freze', istasyon: { id: 2, ad: 'Freze 2' }, durum: 'bekliyor' }] } }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }),
+    }, KUTU, DEPO);
+    paneliAc({ sekme: 'et', teslim: { konumId: 5, malzemeId: 902, partiId: 10, statuId: null } });
+    expect((await screen.findByLabelText(/Nereden/) as HTMLSelectElement).value).toBe('k:5');
+    await waitFor(() => expect((screen.getByRole('combobox', { name: /^Malzeme/ }) as HTMLSelectElement).value).toBe('2'));
+    expect(istekler.some((i) => i.yol.startsWith('/stok/teslim-kutusu/yerdeki-stok') && i.yol.includes('konumId=5'))).toBe(true);
+    // Panelin kaynakları arasında olmayan konum (ör. istasyon konumu) seçili gelmez, o yer okunmaz.
+    cleanup();
+    const disari = ciz({}, KUTU, DEPO);
+    paneliAc({ sekme: 'et', teslim: { konumId: 99, malzemeId: 902, partiId: 10, statuId: null } });
+    expect((await screen.findByLabelText(/Nereden/) as HTMLSelectElement).value).toBe('');
+    expect(screen.queryByRole('combobox', { name: /^Malzeme/ })).toBeNull();
+    expect(disari.some((i) => i.yol.includes('konumId=99'))).toBe(false);
+    cleanup();
+    const ikinci = ciz({
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [
+        { malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '28' },
+        { malzemeId: 902, kod: 'HM-2', ad: 'Deneme mil', partiId: 9, partiEtiketi: 'TP-9', statuId: null, miktar: '6' },
+        // Aynı malzeme ve partinin statülü satırı önce gelir: istekteki statü (null) eşleşmeli, ilk parti eşleşmesi değil.
+        { malzemeId: 902, kod: 'HM-2', ad: 'Deneme mil', partiId: 10, partiEtiketi: 'TP-10', statuId: 7, miktar: '3' },
+        { malzemeId: 902, kod: 'HM-2', ad: 'Deneme mil', partiId: 10, partiEtiketi: 'TP-10', statuId: null, miktar: '4' },
+      ] }),
+      'GET /uretim-emirleri': () => json(200, { emirler: [{ id: 70, emirNo: 'UE-000070', parcaNo: 'ORN-FL-01', parcaAd: 'Örnek flanş', adet: 40, durum: 'basladi' }] }),
+      'GET /adimli-emirler/70': () => json(200, { emir: { emirNo: 'UE-000070', isEmirleri: [{ id: 702, opNo: 20, ad: 'Freze', istasyon: { id: 2, ad: 'Freze 2' }, durum: 'bekliyor' }] } }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }),
+    }, KUTU, DEPO);
+    paneliAc({ sekme: 'et', teslim: { konumId: 5, malzemeId: 902, partiId: 10, statuId: null } });
+    await waitFor(() => expect((screen.getByRole('combobox', { name: /^Malzeme/ }) as HTMLSelectElement).value).toBe('3'));
+    fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '4' } });
+    await waitFor(() => expect(within(screen.getByRole('combobox', { name: /^Üretim emri/ })).getByText(/UE-000070/)).toBeTruthy());
+    fireEvent.change(screen.getByRole('combobox', { name: /^Üretim emri/ }), { target: { value: '70' } });
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Hangi adıma' })).getByRole('radio'));
+    expect((screen.getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(ikinci.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
+      malzemeId: 902, miktar: '4', partiId: 10, statuId: null, kaynak: { konumId: 5 }, hedef: { istasyonId: 2 }, uretimEmriId: 70, isEmriId: 702,
     }));
   });
 
