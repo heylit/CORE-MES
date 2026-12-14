@@ -528,6 +528,18 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(new Set(kimlikler).size).toBe(1);
   });
 
+  it('4489 T10: başarılı teslimden sonra aynı karttan ikinci teslim yeni kaynak kimliğiyle gider', async () => {
+    const { istekler, liste } = await elimdekiler({ 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) });
+    const gonderimler = () => istekler.filter((i) => i.yol === '/stok/teslimler/gonder').map((i) => (i.govde as { kaynakKimligi: string }).kaynakKimligi);
+    const dugme = within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
+    fireEvent.click(dugme);
+    await waitFor(() => expect(gonderimler()).toHaveLength(1));
+    await waitFor(() => expect(dugme.disabled).toBe(false));
+    fireEvent.click(dugme);
+    await waitFor(() => expect(gonderimler()).toHaveLength(2));
+    expect(new Set(gonderimler()).size).toBe(2);
+  });
+
   it('4489 T6: Gönderdiklerim kartında durum satırı "→ hedef"', async () => {
     await elimdekiler({}, { ...KUTU_ISTASYONLU, gonderdiklerim: [YOLDA] });
     const kart = within(screen.getByRole('list', { name: 'Gönderdiklerim' })).getByRole('listitem');
