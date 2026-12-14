@@ -39,7 +39,11 @@ function bitisliYerlesim(c: MotorYerlesimiCevabi): EkranYerlesimi | null {
 }
 // Motor cevabının ekranların ekran yerleşimi dışında okuduğu kısmı (481 a, 493): emir başına bolluk, rota ve bölme durumu; bölünmüş işte
 // parçanın canlıya yazılacak adedi, anahtar `emirNo|opNo~parçaNo` (yazılamazsa null).
-export interface PlanMotoru { emirler: MotorYerlesimiCevabi['emirler']; parcaAdetleri: Record<string, number | null> }
+// yerlesmeyen (4476): motorun yerleştiremediği adımlar ve kendi nedenleri; şerit "yeri yok" uyarısını yalnız buradan kurar.
+export interface PlanMotoru {
+  emirler: MotorYerlesimiCevabi['emirler']; parcaAdetleri: Record<string, number | null>;
+  yerlesmeyen: Pick<MotorYerlesimiCevabi['yerlesmeyen'][number], 'emirNo' | 'opNo' | 'neden' | 'nedenKodu'>[];
+}
 export function planMotoruOzeti(c: MotorYerlesimiCevabi): PlanMotoru {
   const parcaAdetleri: Record<string, number | null> = {};
   // 481/493 öncesi sunucu emirler ve parça adedi vermez: alanlar boş kalır, şerit adet karşılaştırmaz.
@@ -48,7 +52,11 @@ export function planMotoruOzeti(c: MotorYerlesimiCevabi): PlanMotoru {
   for (const y of Array.isArray(yerlesimler) ? c.yerlesimler : []) {
     for (const p of y.parcalar ?? []) if (p.adet !== undefined) parcaAdetleri[`${y.emirNo}|${String(y.opNo)}~${String(p.no)}`] = p.adet;
   }
-  return { emirler: Array.isArray(emirler) ? c.emirler : [], parcaAdetleri };
+  const yerlesmeyen: unknown = c.yerlesmeyen;
+  return {
+    emirler: Array.isArray(emirler) ? c.emirler : [], parcaAdetleri,
+    yerlesmeyen: Array.isArray(yerlesmeyen) ? c.yerlesmeyen.map(({ emirNo, opNo, neden, nedenKodu }) => ({ emirNo, opNo, neden, nedenKodu })) : [],
+  };
 }
 type Nesne = Record<string, unknown>;
 const tamSayi = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) < 1e10;

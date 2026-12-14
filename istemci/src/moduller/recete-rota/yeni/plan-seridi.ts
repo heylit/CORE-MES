@@ -6,40 +6,47 @@ import type { EkranYerlesimi } from './veri.ts';
 // tarayıcı planını karşılaştırıyordu; yeni ekranda o plan yok, karşılaştırılan motorun yerleşimidir. Sayım eskininkidir (Soru 492/2 a):
 // canlıda olmayan iş; canlıda başka makinede, başka sırada, dondurması ya da parça adedi farklı duran iş (adet motordan, 493/1 a). Canlıda
 // kilitli iş sayılmaz (yazma onu taşımaz); canlıda yerleşemeyen bölünmüş iş "canlıda yok" sayılmaz, ayrı uyarıyla söylenir. Emirde karşılığı
-// olmayan adım, makine kuyruğuna girmeyen adım ve bölmesi yazılamayan iş (motorun adedi yok) yazılamaz: sayılmaz, uyarı olur.
-export interface PlanFarki { yok: number; farkli: number; emirdeYok: string[]; makinesiz: string[] }
+// olmayan adım ve bölmesi yazılamayan iş (motorun adedi yok) yazılamaz: sayılmaz, uyarı olur.
+// 4476: kişiye yerleşen adım (insanlı istasyon, rotada kişi) makine adımı gibi karşılaştırılır; kuyruğu kişinin kendi kuyruğudur. Sunucu
+// kişiyi (ekran yerleşiminde kisiId, canlıda kisiKuyruklari) vermiyorsa kişi adımı karşılaştırılmaz ve uyarı da olmaz. "Yeri yok"
+// uyarısı ekran yerleşiminden değil, motorun yerleşmeyen adımlarından ve kendi nedeninden kurulur.
+export interface PlanFarki { yok: number; farkli: number; emirdeYok: string[] }
 
 const adimAdi = (anahtar: string) => (anahtar.split('~')[0] ?? anahtar).replace('|', ' OP ');
+type KuyrukAnahtari = `m${number}` | `k${number}`;
 
 export function planFarki(canli: PlanCanliOzeti, yerlesim: EkranYerlesimi, adetler: PlanMotoru['parcaAdetleri'] = {}): PlanFarki {
-  const canliIsler = new Map<string, { makine: number; sira: number; sabit: boolean; dondurulmus: boolean; adet: number }>();
-  for (const k of canli.kuyruklar) {
-    k.isler.forEach((x, sira) => {
-      canliIsler.set(x.parca ? `${x.anahtar}~${String(x.parca.no)}` : x.anahtar, { makine: k.makineId, sira, sabit: x.sabit, dondurulmus: x.dondurulmus, adet: x.parca?.adet ?? 0 });
+  const canliIsler = new Map<string, { kuyruk: KuyrukAnahtari; sira: number; sabit: boolean; dondurulmus: boolean; adet: number }>();
+  const ekle = (kuyruk: KuyrukAnahtari, isler: PlanCanliOzeti['kuyruklar'][number]['isler']) => {
+    isler.forEach((x, sira) => {
+      canliIsler.set(x.parca ? `${x.anahtar}~${String(x.parca.no)}` : x.anahtar, { kuyruk, sira, sabit: x.sabit, dondurulmus: x.dondurulmus, adet: x.parca?.adet ?? 0 });
     });
-  }
+  };
+  for (const k of canli.kuyruklar) ekle(`m${k.makineId}`, k.isler);
+  const kisiVar = canli.kisiKuyruklari !== undefined;
+  for (const k of canli.kisiKuyruklari ?? []) ekle(`k${k.kisiId}`, k.isler);
   const yersiz = new Set((canli.yersizBolmeler ?? []).map((y) => y.anahtar));
   const planlanacak = new Set(canli.planlanacak);
   const emirdeYok = new Set<string>();
-  const makinesiz = new Set<string>();
 
-  // Motorun yerleşimi makine kuyruklarına çevrilir (başlangıç sırasıyla).
-  const kuyruklar = new Map<number, { anahtar: string; baslangic: string }[]>();
+  // Motorun yerleşimi makine ve kişi kuyruklarına çevrilir (başlangıç sırasıyla).
+  const kuyruklar = new Map<KuyrukAnahtari, { anahtar: string; baslangic: string }[]>();
   for (const [anahtar, yerler] of Object.entries(yerlesim)) {
     const taban = anahtar.split('~')[0] ?? anahtar;
     if (!planlanacak.has(taban)) { emirdeYok.add(adimAdi(anahtar)); continue; }
     if (adetler[anahtar] === null) continue;
     for (const y of yerler) {
-      if (y.makineId === null) { makinesiz.add(adimAdi(anahtar)); continue; }
-      const k = kuyruklar.get(y.makineId) ?? [];
+      const kuyruk: KuyrukAnahtari | null = y.makineId !== null ? `m${y.makineId}` : y.kisiId !== undefined && kisiVar ? `k${y.kisiId}` : null;
+      if (kuyruk === null) continue;
+      const k = kuyruklar.get(kuyruk) ?? [];
       k.push({ anahtar, baslangic: y.baslangic });
-      kuyruklar.set(y.makineId, k);
+      kuyruklar.set(kuyruk, k);
     }
   }
 
   let yok = 0;
   let farkli = 0;
-  for (const [makine, isler] of kuyruklar) {
+  for (const [kuyruk, isler] of kuyruklar) {
     isler.sort((a, b) => a.baslangic.localeCompare(b.baslangic));
     const ayni: number[] = [];
     for (const x of isler) {
@@ -49,13 +56,33 @@ export function planFarki(canli: PlanCanliOzeti, yerlesim: EkranYerlesimi, adetl
       // Yeni ekran işi dondurmaz: canlıda dondurulmuş duran iş farklıdır (eski ekranda tarayıcıdaki dondurmayla karşılaştırılırdı).
       // Motor parça adedini vermediyse (eski sürüm cevabı) adet karşılaştırılmaz.
       const adet = x.anahtar.includes('~') ? adetler[x.anahtar] : 0;
-      if (c.makine !== makine || c.dondurulmus || (adet !== undefined && adet !== c.adet)) { farkli++; continue; }
+      if (c.kuyruk !== kuyruk || c.dondurulmus || (adet !== undefined && adet !== c.adet)) { farkli++; continue; }
       ayni.push(c.sira);
     }
     const sirali = [...ayni].sort((a, b) => a - b);
     ayni.forEach((v, i) => { if (v !== sirali[i]) farkli++; });
   }
-  return { yok, farkli, emirdeYok: [...emirdeYok], makinesiz: [...makinesiz] };
+  return { yok, farkli, emirdeYok: [...emirdeYok] };
+}
+
+// 4476: motorun yerleştiremediği adımın yeri yoksa (makineli istasyonda makine yok; insanlı istasyonda yetkin ya da vardiyalı kişi yok)
+// uyarı olur. Makine eksikliği bugünkü metinle söylenir; kişi eksikliği motorun kendi neden cümlesiyle (yeni metin yazılmaz).
+const YERI_YOK_KISI = new Set(['yetkin-kisi-yok', 'kisi-vardiyasiz']);
+function yeriYokUyarilari(motor: PlanMotoru | null, planlanacak: ReadonlySet<string>): string[] {
+  const makinesiz: string[] = [];
+  const kisisiz = new Map<string, string[]>();
+  for (const y of motor?.yerlesmeyen ?? []) {
+    const anahtar = `${y.emirNo}|${String(y.opNo)}`;
+    if (!planlanacak.has(anahtar)) continue;
+    if (y.nedenKodu === 'makine-yok') makinesiz.push(adimAdi(anahtar));
+    else if (y.nedenKodu !== undefined && YERI_YOK_KISI.has(y.nedenKodu)) kisisiz.set(y.neden, [...(kisisiz.get(y.neden) ?? []), adimAdi(anahtar)]);
+  }
+  return [
+    makinesiz.length
+      ? `${String(makinesiz.length)} adım makinesi olmayan istasyonda, canlıya alınmaz (${ilkUc(makinesiz)}): istasyona makine tanımlayın ya da rotada adımın makinesini seçin.`
+      : '',
+    ...[...kisisiz].map(([neden, l]) => `${String(l.length)} adım yerleşmedi (${ilkUc(l)}): ${neden}`),
+  ].filter(Boolean);
 }
 
 const ilkUc = (l: readonly string[]) => `${l.slice(0, 3).join(', ')}${l.length > 3 ? '…' : ''}`;
@@ -97,9 +124,7 @@ export function seritDurumu(
   const uyarilar = [
     rotadaKalan ? `${String(rotadaKalan)} emir eski rota revizyonundan açıldı; plan yürürlükteki rotanın süreleriyle kurulur.` : '',
     f.emirdeYok.length ? `${String(f.emirdeYok.length)} adım emirde yok, canlıya alınmaz (${ilkUc(f.emirdeYok)}): emir, adım eklenmeden önceki rotadan açıldı.` : '',
-    f.makinesiz.length
-      ? `${String(f.makinesiz.length)} adım makinesi olmayan istasyonda, canlıya alınmaz (${ilkUc(f.makinesiz)}): istasyona makine tanımlayın ya da rotada adımın makinesini seçin.`
-      : '',
+    ...yeriYokUyarilari(motor, new Set(canli.planlanacak)),
     bolmeYazilamaz.length
       ? `${String(bolmeYazilamaz.length)} bölünmüş iş canlıya alınmaz (${ilkUc(bolmeYazilamaz)}): adımın adedi plandan okunamadı ya da bir parça bir tam adetten az kaldı; iş kartında parçaları birleştirip yeniden bölün.`
       : '',
@@ -107,7 +132,7 @@ export function seritDurumu(
   const n = f.yok + f.farkli;
   const parca = [
     f.yok ? `${String(f.yok)} iş canlı planda yok` : '',
-    f.farkli ? `${String(f.farkli)} iş canlıda başka sırada ya da makinede` : '',
+    f.farkli ? `${String(f.farkli)} iş canlıda başka sırada, makinede ya da kişide` : '',
   ].filter(Boolean).join(', ');
   if (canliVar || n === 0) return { tur: 'canli', rozet: 'PLAN CANLI', degisiklik: 0, motorFarki: n, parca, uyarilar, metin: n === 0 ? ESKI_CANLI_METNI : CANLI_METNI };
   return { tur: 'bekliyor', rozet: 'CANLIYA ALINMADI', degisiklik: n, motorFarki: 0, parca, uyarilar, metin: 'Onaylanıp canlıya alınana kadar terminal ve Üretim Hazırlık eski planı kullanır.' };

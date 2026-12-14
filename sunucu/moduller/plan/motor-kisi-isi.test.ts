@@ -126,6 +126,8 @@ describe('plan (gerçek PostgreSQL): kişi işi motor yerleşiminde (1888 b)', (
     assert.ok(e?.kaynak.tur === 'kisi' && yetkinler.includes(e.kaynak.id), `istasyonun işi yetkin kişiye: ${JSON.stringify(e?.kaynak)}`);
     assert.equal((Date.parse(k!.bitis) - Date.parse(k!.baslangic)) / 60_000, 20, 'ayar ve parça başı süre rotadandır');
     assert.ok(Date.parse(e!.baslangic) >= Date.parse(k!.bitis), 'ardıl adım öncülünü bekler, aynı kişide üst üste binmez');
+    // 4476: ekran yerleşimi kişiye yerleşen adımın kişisini söyler (plan şeridi onu kişinin kuyruğunda karşılaştırır).
+    assert.deepEqual(m.ekranYerlesimi[`${k!.emirNo}|${String(k!.opNo)}`], [{ makineId: null, kisiId: operatorId, baslangic: k!.baslangic }]);
     // 1891 B a: insanlı istasyon yetkin ve vardiyalı kişilerin havuzudur; öncülü beklemeyen ikinci iş boş olan kişiye, öteki işle paralel dizilir.
     const e2 = yeri(elIsi2!);
     assert.ok(e2?.kaynak.tur === 'kisi' && yetkinler.includes(e2.kaynak.id), JSON.stringify(m.yerlesmeyen));
