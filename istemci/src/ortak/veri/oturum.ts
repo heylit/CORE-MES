@@ -34,9 +34,14 @@ export function girisYonteminiHatirla(kullanici: Kullanici | null): void {
 
 export function useOturum() {
   const istemci = useQueryClient();
-  // Herhangi bir istek 401 dönerse oturum sunucuda bitmiştir; giriş ekranına düşmek için yeniden sorulur.
+  // Herhangi bir istek 401 dönerse oturum sunucuda bitmiştir; giriş ekranına düşmek için yeniden sorulur. Oturum düşünce açık
+  // sorguların hepsi aynı anda 401 alır (4480 D3): süren denetim iptal edilip yeniden başlatılmaz, hepsi tek denetimde birleşir;
+  // oturumun zaten kapalı bilindiği an da yeniden sorulmaz.
   useEffect(() => {
-    const bitti = () => { void istemci.invalidateQueries({ queryKey: anahtarlar.oturum }); };
+    const bitti = () => {
+      if (istemci.getQueryData(anahtarlar.oturum) === null) return;
+      void istemci.invalidateQueries({ queryKey: anahtarlar.oturum }, { cancelRefetch: false });
+    };
     window.addEventListener(OTURUM_BITTI, bitti);
     return () => window.removeEventListener(OTURUM_BITTI, bitti);
   }, [istemci]);
