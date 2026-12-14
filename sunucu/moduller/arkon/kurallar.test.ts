@@ -19,6 +19,7 @@ import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ARKON_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfa-tanimi.ts';
 import type { IkinciMenuMaddesi } from '#paylasilan/sayfa-tanimi.ts';
+import { ARKON_SEKME_KAPILARI, ARKON_SEKMELI_SAYFALAR, type ArkonSekmesi } from '#paylasilan/arkon-sekmeleri.ts';
 import { ARKON_IKINCI_MENU } from '#paylasilan/sayfalar/arkon.ts';
 import { ARKON_KAYIT_TURLERI } from '#paylasilan/sozlesme/arkon.ts';
 import type { ArkonDeposu, ArkonRolu } from '#paylasilan/sozlesme/arkon.ts';
@@ -528,31 +529,48 @@ test('KD-004 kural: imleç budanan en büyük kimlikten gerideyse ileti kaçmı�
   assert.equal(iletiBasi(a(18, 11, 15)), 18, 'yeni cihaz budanandan geride başlamaz (yeniden yükleme döngüsü olmaz)');
 });
 
-test('ikinci menü: her Arkon rolü yalnız sabit matriste açabildiği sayfaların maddesini görür; operatör ekranı menüde yok', () => {
-  // Operatör ekranı (page.op) menüde değildir: Üretim Terminali açar (kart #1073). Çizim stüdyosu (page.draw) menüde değildir,
-  // Ayarlar'dan açılır; Kalite maddesi yalnız paket onayıdır, onu onay verebilen görür (3815).
-  const SAYFA: Record<string, string> = {
-    pano: 'page.board', planlama: 'page.plan', hazirlik: 'page.prep', kalite: 'pkg.approve', bakim: 'page.maint', raporlar: 'page.report',
+// 4487: menü dört maddedir; eski sayfalar Hazırlık, Üretim ve Raporlar'ın sekmesidir. Matris eşitliği sekmenin TMI işlem kapısıyla
+// (ARKON_SEKME_KAPILARI) sorulur; madde, sekmelerinin kapılarının birleşimiyle görünür.
+const menuMaddeleri = (): readonly IkinciMenuMaddesi[] => ARKON_IKINCI_MENU.gruplar.flatMap((g): readonly IkinciMenuMaddesi[] => g.maddeler);
+
+test('ikinci menü: dört madde, grup başlığı yok; Hazırlık, Üretim, Raporlar, Ayarlar sırasıyla (4487)', () => {
+  assert.equal(ARKON_IKINCI_MENU.gruplar.length, 1);
+  assert.equal(ARKON_IKINCI_MENU.gruplar.some((g) => 'baslik' in g), false);
+  assert.deepEqual(menuMaddeleri().map((m) => [m.anahtar, m.yol]), [
+    ['hazirlik', '/arkon/hazirlik'], ['uretim', '/arkon/uretim'], ['raporlar', '/arkon/raporlar'], ['ayarlar', '/arkon/ayarlar'],
+  ]);
+  assert.equal(menuMaddeleri().some((m) => m.anahtar === 'operator'), false);
+});
+
+test('ikinci menü: sekmeli maddenin işlemleri sekmelerinin kapılarının birleşimidir; her sekme tek sayfadadır (4487)', () => {
+  const kapilar: Readonly<Record<string, { islem: string; veya?: readonly string[] }>> = ARKON_SEKME_KAPILARI;
+  const sekmeler = Object.values(ARKON_SEKMELI_SAYFALAR).flat();
+  assert.deepEqual([...sekmeler].sort(), Object.keys(kapilar).sort());
+  for (const [sayfa, liste] of Object.entries(ARKON_SEKMELI_SAYFALAR)) {
+    const madde = menuMaddeleri().find((m) => m.anahtar === sayfa);
+    assert.ok(madde !== undefined, sayfa);
+    const birlesim = new Set(liste.flatMap((k) => [kapilar[k]!.islem, ...(kapilar[k]!.veya ?? [])]));
+    assert.deepEqual(new Set([madde.islem, ...(madde.veya ?? [])]), birlesim, sayfa);
+  }
+});
+
+test('sekmeler: her Arkon rolü yalnız sabit matriste açabildiği sayfanın sekmesini görür (3815, 4487)', () => {
+  // Operatör ekranı (page.op) ve çizim stüdyosu (page.draw) sekme değildir. Kalite onayı yalnız paket onayıdır, onu onay verebilen görür.
+  const SAYFA: Partial<Record<ArkonSekmesi, string>> = {
+    pano: 'page.board', planlama: 'page.plan', 'hazirlik-isler': 'page.prep', kalite: 'pkg.approve', bakim: 'page.maint', raporlar: 'page.report',
   };
   const matris = yetkiMatrisi();
-  const maddeler = ARKON_IKINCI_MENU.gruplar.flatMap((g): readonly IkinciMenuMaddesi[] => g.maddeler).filter((m) => m.anahtar in SAYFA);
-  assert.equal(maddeler.length, Object.keys(SAYFA).length);
   for (const islem of ARKON_ISLEMLERI) {
     const rol = arkonRoluBul([islem]);
     if (rol === null) continue;
-    const gorunen = maddeler.filter((m) => maddeGorunurMu(m, ['sayfa.arkon', islem])).map((m) => SAYFA[m.anahtar]).sort();
+    const gorunen = (Object.keys(SAYFA) as ArkonSekmesi[]).filter((k) => maddeGorunurMu(ARKON_SEKME_KAPILARI[k], ['sayfa.arkon', islem])).map((k) => SAYFA[k]!).sort();
     const acabildigi = rol === 'admin' ? Object.values(SAYFA).sort() : (matris[rol] ?? []).filter((k) => Object.values(SAYFA).includes(k)).sort();
     assert.deepEqual(gorunen, acabildigi, `${islem} (${rol})`);
   }
-  assert.equal(ARKON_IKINCI_MENU.gruplar.flatMap((g): readonly IkinciMenuMaddesi[] => g.maddeler).some((m) => m.anahtar === 'operator'), false);
 });
 
-test('ikinci menü: Üretim Anomalisi maddesini Hazırlık rolleri ve amir görür (kart #1193, 2421-4 a)', () => {
-  const madde = (anahtar: string) => ARKON_IKINCI_MENU.gruplar.flatMap((g): readonly IkinciMenuMaddesi[] => g.maddeler).find((m) => m.anahtar === anahtar);
-  const anomali = madde('anomali');
-  const hazirlik = madde('hazirlik');
-  assert.ok(anomali !== undefined && hazirlik !== undefined);
-  assert.equal(anomali.yol, '/arkon/anomali');
+test('sekmeler: Üretim Anomalisi (Sapmalar) sekmesini Hazırlık rolleri ve amir görür (kart #1193, 2421-4 a)', () => {
+  const { anomali, 'hazirlik-isler': hazirlik } = ARKON_SEKME_KAPILARI;
   for (const islem of ARKON_ISLEMLERI) {
     assert.equal(maddeGorunurMu(anomali, ['sayfa.arkon', islem]), islem === 'arkon.amir' || maddeGorunurMu(hazirlik, ['sayfa.arkon', islem]), islem);
   }

@@ -1061,6 +1061,15 @@ export function geriDugmesiHTML(no: string, etiket?: string): string {
   return `<div class="sa-geri-serit"><button class="btn sa-geri" data-act="ayrinti-geri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${esc(l)}</span></button><span class="sa-geri-no num">${esc(no)}</span></div>`;
 }
 // Ortak parçalarla çizilen düğme ve menüler (2412-2) merkezin işlemlerini adıyla çağırır; veri, düğmenin data- alanlarıdır.
+/** Kararı onaylar ya da reddeder (ret gerekçesiz yazılmaz). Teklif toplama sayfası (4467 D4a) ve eski onay paneli aynı yolu kullanır. false: yazılmadı. */
+export function kararaOnayVer(r: PurchaseRequest, tur: "onay" | "ret", not: string): boolean {
+  if (!canWrite() || !onaylayabilir() || !r.award) return false;
+  const note = not.trim(); if (tur === "ret" && !note) return false;
+  const n = kararOnayiKaydi(r, tur, note, { id: S.me?.id ?? "", name: S.me?.name ?? "" });
+  if (tur === "onay") { saveRequest(n, `Onaylandı${note ? ": " + note : ""}`); toast("Onaylandı"); }
+  else { saveRequest(n, `Reddedildi: ${note}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Reddedildi, değerlendirmeye döndü"); }); }
+  return true;
+}
 export function eylemCalistir(act: string, veri: Record<string, string> = {}): void {
   const el = document.createElement("button");
   for (const [k, v] of Object.entries(veri)) el.dataset[k] = v;
@@ -1310,20 +1319,14 @@ const ACTIONS: Record<string, Action> = {
     toast("Karar kaydedildi, onay bekliyor");
   },
   "clear-decision": (el, r) => { if (!canWrite() || !r) return; const n = clone(r); delete n.award; if (["approval", "ordered", "received"].includes(n.status)) n.status = "eval"; saveRequestUndoable(n, "Karar kaldırıldı", "Karar ve onaylar kaldırıldı"); },
-  "approve": (el, r) => {
-    if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
-    const note = $("#ap-note").value.trim();
-    const n = kararOnayiKaydi(r, "onay", note, { id: S.me?.id ?? "", name: S.me?.name ?? "" });
-    saveRequest(n, `Onaylandı${note ? ": " + note : ""}`); toast("Onaylandı");
-  },
+  "approve": (el, r) => { if (r) kararaOnayVer(r, "onay", $("#ap-note").value); },
   "reject": (el, r) => {
     if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
     // Telefondaki ret penceresi (3466-1) kendi not alanını data-not ile söyler; sayfadaki not alanı varsayılandır.
     const alan = $(el.dataset.not ? `#${el.dataset.not}` : "#ap-note");
-    const note = alan.value.trim(); if (!note) { toast("Ret gerekçesini not alanına yazın."); alan.focus(); return; }
-    const n = kararOnayiKaydi(r, "ret", note, { id: S.me?.id ?? "", name: S.me?.name ?? "" });
+    if (!alan.value.trim()) { toast("Ret gerekçesini not alanına yazın."); alan.focus(); return; }
     if (el.dataset.not) closeModal();
-    saveRequest(n, `Reddedildi: ${note}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Reddedildi, değerlendirmeye döndü"); });
+    kararaOnayVer(r, "ret", alan.value);
   },
   "oneri-penceresi": (_el, r) => {
     if (!canWrite() || !onaylayabilir() || !r || !r.award) return;

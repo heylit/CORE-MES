@@ -32,7 +32,7 @@ describe('A3 sayfaları', () => {
   it('Pano açılır, istasyonları çizer ve açılışta kayıt yazmaz', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/pano');
-    const b = await bolum('Pano');
+    const b = await bolum('Üretim');
     expect(await within(b).findByText('Torna', { exact: false }, { timeout: 10000 })).toBeTruthy();
     await bekle();
     expect(yazmalar(istekler)).toEqual([]);
@@ -42,7 +42,7 @@ describe('A3 sayfaları', () => {
   it('Pano istasyonları tabloda, dikkat isteyenleri panelde gösterir ve kayıt yazmaz', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/pano');
-    const b = await bolum('Pano');
+    const b = await bolum('Üretim');
     const tablo = await within(b).findByRole('table', { name: 'İstasyonlar' }, { timeout: 10000 });
     expect(within(tablo).getAllByText('Torna', { exact: false }).length).toBeGreaterThan(0);
     for (const ad of ['İstasyon', 'Durum', 'Üretim', 'OEE', 'Çağrı ve arıza']) expect(within(tablo).getByRole('columnheader', { name: new RegExp(ad) })).toBeTruthy();
@@ -60,7 +60,7 @@ describe('A3 sayfaları', () => {
   it('TV modu yalnız pano katmanını açar; Escape ile kapanır', async () => {
     sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/pano');
-    const b = await bolum('Pano');
+    const b = await bolum('Üretim');
     await within(b).findByText('Torna', { exact: false }, { timeout: 10000 });
     const kap = b.querySelector('.tc-ay-tv-kap');
     expect(kap?.hasAttribute('data-tv')).toBe(false);
@@ -76,7 +76,7 @@ describe('A3 sayfaları', () => {
   it('Plan Kuyruğu:yönetici sıra değiştirir ve planlı duruş ekler; hazırlık rolü yalnız görür', async () => {
     let istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
-    let b = await bolum('Plan Kuyruğu');
+    let b = await bolum('Üretim');
     expect(await within(b).findByText('E-1', { exact: false }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).getAllByRole('button', { name: /aşağı|yukarı|Taşı/i }).length).toBeGreaterThan(0);
     fireEvent.click(within(b).getByRole('button', { name: /Planlı duruşlar/ }));
@@ -89,7 +89,7 @@ describe('A3 sayfaları', () => {
 
     istekler = sunucuKur(HAZIRLIK, { belgeler });
     arkonAc('/arkon/planlama');
-    b = await bolum('Plan Kuyruğu');
+    b = await bolum('Üretim');
     expect(await within(b).findByText('E-1', { exact: false }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryAllByRole('button', { name: /aşağı|yukarı|Taşı/i })).toEqual([]);
     fireEvent.click(within(b).getByRole('button', { name: /Planlı duruşlar/ }));
@@ -107,7 +107,7 @@ describe('A3 sayfaları', () => {
     const SIRALAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala'] } };
     const istekler = sunucuKur(SIRALAYAN, { belgeler: { ...belgeler, pkgs: [tp(1, 1, 2), tp(2, 2, 1)] } });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
     expect(await within(s1).findByText('Planda 2. · öne alındı')).toBeTruthy();
     expect(within(s1).getByText('Planda 1. · geri alındı')).toBeTruthy();
@@ -137,7 +137,7 @@ describe('A3 sayfaları', () => {
       uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false } },
     });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
     const m1 = await within(b).findByRole('region', { name: 'Şerit M1' }, { timeout: 10000 });
     const m2 = within(b).getByRole('region', { name: 'Şerit M2' });
@@ -178,7 +178,7 @@ describe('A3 sayfaları', () => {
     return istekler;
   };
   const makineGorunumu = async () => {
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
     const m1 = await within(b).findByRole('region', { name: 'Şerit M1' }, { timeout: 10000 });
     await within(m1).findByLabelText('E-30 Parça 3');
@@ -213,7 +213,7 @@ describe('A3 sayfaları', () => {
   it('Plan Kuyruğu (kart 3784): başka istasyonun makinesine bırakınca pencere onay satırını gösterir, istek onayla gider', async () => {
     const istekler = sahaKur();
     const { m1 } = await makineGorunumu();
-    const f1 = within(await bolum('Plan Kuyruğu')).getByRole('region', { name: 'Şerit F1' });
+    const f1 = within(await bolum('Üretim')).getByRole('region', { name: 'Şerit F1' });
     surukle(within(m1).getByLabelText('E-10 Parça 1'), f1, 'tmi-ie-1');
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
     expect(within(p).getByText(/Hedef makine başka istasyonda \(S2; plan S1\)/)).toBeTruthy();
@@ -235,7 +235,7 @@ describe('A3 sayfaları', () => {
       uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false } },
     });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
     const m2 = await within(b).findByRole('region', { name: 'Şerit M2' }, { timeout: 10000 });
     fireEvent.click(await within(m2).findByRole('button', { name: 'Başka yere ver' }));
@@ -272,7 +272,7 @@ describe('A3 sayfaları', () => {
   it('Plan Kuyruğu sürükleme: taşınan kart soluk, hedef kartta giriş çizgisi; kartın kendi üstünde çizgi yok, bırakınca ikisi de kalkar', async () => {
     sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
     const k1 = await within(s1).findByLabelText('E-1 Parça A');
     const k2 = within(s1).getByLabelText('E-2 Parça B');
@@ -298,7 +298,7 @@ describe('A3 sayfaları', () => {
     const SIRALAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala'] } };
     const istekler = sunucuKur(SIRALAYAN, { belgeler: { ...belgeler, pkgs: [tp(1, 1, 2), tp(2, 2, 1), tp(3, 3, 3)] } });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
     expect(within(s1).queryByRole('group', { name: 'Canlı plan S1' })).toBeNull();
     // 892 a: kapalıyken kartta yalnız planla farkı olan işin tek çipi; planla aynı iş ve plan saatleri ayrıntıdadır.
@@ -332,7 +332,7 @@ describe('A3 sayfaları', () => {
     const pkgs = belgeler.pkgs.map((x) => ({ ...x, govde: { ...x.govde } }));
     sunucuKur(YONETICI, { belgeler: { ...belgeler, pkgs } });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
     await within(s1).findByLabelText('E-1 Parça A');
     pkgs[0]!.govde.seq = 30;
@@ -349,7 +349,7 @@ describe('A3 sayfaları', () => {
   it('salt okunur Plan Kuyruğu (Kuyruk yetkisi, 4082): taşıma, sıra ve atama düğmesi yok', async () => {
     sunucuKur(KUYRUKCU, { belgeler });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     expect(await within(b).findByText('E-2', { exact: false }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryAllByRole('button', { name: /aşağı|yukarı|Taşı/i })).toEqual([]);
   }, 20000);
@@ -357,7 +357,7 @@ describe('A3 sayfaları', () => {
   it('Kuyruk şeridi: istasyon kodu kendi satırında, boş istasyonda "İş yok" kutusu; dolu şeritte kutu yok', async () => {
     sunucuKur(KUYRUKCU, { belgeler });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     const bos = await within(b).findByRole('region', { name: 'Şerit S2' }, { timeout: 10000 });
     // 4221: şeritler paketlerden önce çizilir; dosyanın ilk testinde (soğuk yükleme) paketler gelmeden S1 de boş görünüyordu.
     await within(b).findByText('E-1', { exact: false }, { timeout: 10000 });
@@ -373,7 +373,7 @@ describe('A3 sayfaları', () => {
     try {
       sunucuKur(KUYRUKCU, { belgeler });
       arkonAc('/arkon/planlama');
-      const b = await bolum('Plan Kuyruğu');
+      const b = await bolum('Üretim');
       const gorunum = await within(b).findByRole('button', { name: 'Görünüm' }, { timeout: 10000 });
       expect(within(b).queryByRole('checkbox', { name: 'Tamamlananları göster' })).toBeNull();
       fireEvent.click(gorunum);
@@ -390,7 +390,7 @@ describe('A3 sayfaları', () => {
   it('Kuyruk genişte: "Görünüm" düğmesi yok, seçenekler ve şerit sırası olduğu gibi', async () => {
     sunucuKur(KUYRUKCU, { belgeler });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     expect(await within(b).findByRole('checkbox', { name: 'Tamamlananları göster' }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryByRole('button', { name: 'Görünüm' })).toBeNull();
     const seritler = await within(b).findAllByRole('region', { name: /^Şerit / });
@@ -400,7 +400,7 @@ describe('A3 sayfaları', () => {
   it('bant "Diğer" düğmesi araç menüsünü açar, Escape ile kapanır', async () => {
     sunucuKur(KUYRUKCU, { belgeler });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     const diger = await within(b).findByRole('button', { name: 'Diğer' }, { timeout: 10000 });
     const bant = diger.closest('.tc-ay-bant')!;
     expect(diger.getAttribute('aria-expanded')).toBe('false');
@@ -416,13 +416,13 @@ describe('A3 sayfaları', () => {
   it('Üretim Anomalisi açılır, kayıt yazmaz; amir de açar (2421-4 a); kalite rolünde sayfa açılmaz, ilk açık sayfasına geçer (eski firstPage)', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/anomali');
-    await bolum('Üretim Anomalisi');
+    await bolum('Üretim');
     await bekle();
     expect(yazmalar(istekler)).toEqual([]);
     cleanup();
     sunucuKur(AMIR, { belgeler });
     arkonAc('/arkon/anomali');
-    await bolum('Üretim Anomalisi');
+    await bolum('Üretim');
     cleanup();
     sunucuKur(KALITECI, { belgeler });
     arkonAc('/arkon/anomali');

@@ -50,7 +50,7 @@ for (const [yol, madde] of [['/recete-rota', 'Ürün ve rotalar'], ['/recete-rot
 // Üretim Hazırlık, Üretim Terminali, Malzemeler ve Kalite Merkezi de öyle (553 1 a, 2; 979 a). Eski `/eski` adreslerinin
 // yeni adrese gitmesi arkon, arkon-yeni ve uretim-terminali testlerinde sınanır (1392 a).
 const SERITLI = [
-  ['/arkon/pano', 'Üretim Hazırlık', 'Pano'], ['/arkon/kalite', 'Üretim Hazırlık', 'Kalite onayları'],
+  ['/arkon/uretim', 'Üretim Hazırlık', 'Üretim'], ['/arkon/hazirlik', 'Üretim Hazırlık', 'Hazırlık'],
   ['/uretim-terminali', 'Üretim Terminali', 'Operatör'],
   ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Malzeme ayarları'],
   ['/kalite-merkezi/dof', 'Kalite Merkezi', 'DÖF'],

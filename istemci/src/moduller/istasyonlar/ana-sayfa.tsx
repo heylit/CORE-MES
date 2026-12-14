@@ -22,7 +22,7 @@ function useYol(...secenekler: [Islem, string][]): string | undefined {
 
 function DuranMakine() {
   const ozet = usePanoOzeti();
-  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/bakim']);
+  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=bakim']);
   const m = ozet.data?.makine;
   return (
     <SayiKarti
