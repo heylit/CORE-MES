@@ -88,6 +88,22 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     expect(await within(d).findByText(/Bu işin talimatı yok/, {}, { timeout: 10000 })).toBeTruthy();
     expect(within(d).getByText('Pakete özel adımlar')).toBeTruthy();
     expect(within(d).getByText('Yerel adım')).toBeTruthy();
+    // 4472: nedeni (ne parça talimatı ne tip şablonu) ve yapılacak iş; paket adımının operatöre gitmediği yazar.
+    expect(within(d).getByText(/ne parçanın talimatı ne operasyon tipinin emre gelen şablonu vardı/)).toBeTruthy();
+    // Talimat yazma yetkisi olmayan bağlantıyı görmez; kimin yapacağını okur.
+    expect(within(d).queryByRole('button', { name: 'Talimat şablonları' })).toBeNull();
+    expect(within(d).getByText(/Talimat yazma yetkisi olan kişi operasyon tipine şablon bağlayınca/)).toBeTruthy();
+    expect(within(d).getByText(/Operatör ekranına gitmez/)).toBeTruthy();
+    expect(within(d).queryByText(/Adımlar sekmesinde/)).toBeNull();
+  }, 40000);
+
+  it('talimatı olmayan işte talimat yazabilen "Talimat şablonları" bağlantısını görür (4472)', async () => {
+    const istekler = sunucuKur({ ...YONETICI, kullanici: { ...YONETICI.kullanici, islemler: [...YONETICI.kullanici.islemler, 'rota.talimat-yaz'] } }, { belgeler });
+    emirKur(istekler, () => json(200, { emir: {}, adimlar: [] }));
+    arkonAc('/arkon/hazirlik');
+    const d = await ac();
+    fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
+    expect(await within(d).findByRole('button', { name: 'Talimat şablonları' }, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
   it('CORE emrine bağlı olmayan pakette "yok" değil "bilinmiyor" der', async () => {

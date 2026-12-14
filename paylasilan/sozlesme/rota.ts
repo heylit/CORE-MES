@@ -514,6 +514,12 @@ export const talimatlarCevabi = z.object({
   }).nullable(),
 });
 
+// 4472: adım listesinin talimat işareti; ekrandaki revizyonda ürünün yayında talimatı olan OP'ler (talimatı olmayan OP listede yoktur).
+export const talimatOzetiSorgusu = z.object({ revizyonId: z.coerce.number<number>().pipe(KIMLIK) });
+export const talimatOzetiCevabi = z.object({ adimlar: z.array(z.object({ opNo: z.number().int(), surum: z.number().int() })) });
+// 4472: yürürlükteki rotalarda kullanılıp emre gelen şablonu olmayan operasyon tipleri (fason adımlar sayılmaz).
+export const talimatEksikTipleriCevabi = z.object({ tipler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })) });
+
 // Taslak kaydı (1194 b): okunanSurum ekranın gördüğü son yayın sürümü, taslakSurum düzenlenen taslağın sürümü (yeni taslakta null).
 // kaynakSablon (2588 a): verilmezse taslağın kökeni korunur (yeni taslakta dayanılan yayın sürümünden devralınır), null kökeni kaldırır.
 export const talimatTaslakKaydetGovdesi = z.object({
@@ -637,6 +643,8 @@ export type FarkCevabi = z.output<typeof farkCevabi>;
 export type AgacCevabi = z.output<typeof agacCevabi>;
 export type SeceneklerCevabi = z.output<typeof seceneklerCevabi>;
 export type TalimatlarCevabi = z.output<typeof talimatlarCevabi>;
+export type TalimatOzetiCevabi = z.output<typeof talimatOzetiCevabi>;
+export type TalimatEksikTipleriCevabi = z.output<typeof talimatEksikTipleriCevabi>;
 export type KomutCevabi = z.output<typeof komutCevabi>;
 export type GerceklesenSureGovdesi = z.input<typeof gerceklesenSureGovdesi>;
 export type GerceklesenKabulGovdesi = z.input<typeof gerceklesenKabulGovdesi>;

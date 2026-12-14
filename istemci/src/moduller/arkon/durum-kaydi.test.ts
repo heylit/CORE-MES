@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { durumBaslangici, durumKaydiGerekir } from '../../../../arkon/web/src/data/durum-kaydi.ts';
+import { BOS_SURE, durumBaslangici, durumKaydiGerekir, sunucuSuresiniAl, sureBaslangiciOku } from '../../../../arkon/web/src/data/durum-kaydi.ts';
 
 // Y3 (ikinci tarayıcı turu): her sayfa açılışı etkin işin eski durumunu yeniden gönderiyor, TMI'ye yazılamayanlar listesine ret bırakıyordu.
 describe('Arkon durum kaydı', () => {
@@ -21,5 +21,26 @@ describe('Arkon durum kaydı', () => {
     expect(durumBaslangici(kayitlar, 'paused')).toBeNull();
     expect(durumBaslangici([], 'running')).toBeNull();
     expect(durumBaslangici([{ state: 'running', at: 'dun' }], 'running')).toBeNull();
+  });
+
+  it('4479 D1: iş verilince yalnız o işin kaydı sayılır; başka paketin daha yeni kaydı süre olmaz', () => {
+    const kayitlar = [{ pkgId: 'P1', orderNo: 'E1', state: 'running', at: 1000 }, { pkgId: 'P2', orderNo: 'E2', state: 'running', at: 5000 }];
+    expect(durumBaslangici(kayitlar, 'running', { pkgId: 'P1', orderNo: 'E1' })).toBe(1000);
+    expect(durumBaslangici(kayitlar, 'running', { pkgId: null, orderNo: 'E2' })).toBe(5000);
+    // Paketsiz iş emir numarasıyla süzülür: başka emrin daha yeni kaydı sayılmaz.
+    expect(durumBaslangici(kayitlar, 'running', { pkgId: null, orderNo: 'E1' })).toBe(1000);
+    expect(durumBaslangici(kayitlar, 'running', { pkgId: 'P3', orderNo: 'E1' })).toBeNull();
+  });
+
+  it('4479 D1: süre yalnız okunduğu işin ve durumun; sunucunun daha eski saati cihazın kendi başlangıcını ezmez', () => {
+    const yerel = { anahtar: 'P1', durum: 'running', at: 5000, yerel: true };
+    expect(sureBaslangiciOku(yerel, 'P1', 'running')).toBe(5000);
+    expect(sureBaslangiciOku(yerel, 'P2', 'running')).toBeNull();
+    expect(sureBaslangiciOku(yerel, 'P1', 'paused')).toBeNull();
+    expect(sureBaslangiciOku(BOS_SURE, '', '')).toBeNull();
+    expect(sunucuSuresiniAl(yerel, { anahtar: 'P1', durum: 'running', at: 1000 })).toBe(yerel);
+    expect(sunucuSuresiniAl(yerel, { anahtar: 'P1', durum: 'running', at: 5002 })).toEqual({ anahtar: 'P1', durum: 'running', at: 5002, yerel: false });
+    expect(sunucuSuresiniAl(yerel, { anahtar: 'P2', durum: 'running', at: 1000 }).at).toBe(1000);
+    expect(sunucuSuresiniAl({ ...yerel, yerel: false }, { anahtar: 'P1', durum: 'running', at: 1000 }).at).toBe(1000);
   });
 });

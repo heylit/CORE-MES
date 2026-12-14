@@ -666,7 +666,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         <AdimSartnameleri rev={dz.gorulen(s.urunId)} opNo={a.opNo} fason={fason} yazabilir={duzen} kayitBekliyor={dz.taslakVar(s.urunId) || dz.mesgul}
           taslakAc={() => { const g = dz.gorulen(s.urunId); if (g) void dz.yeniTaslak(s.urunId, g); }} />
         <AdimEkipmani rev={dz.gorulen(s.urunId)} opNo={a.opNo} yazabilir={duzen} kayitBekliyor={dz.taslakVar(s.urunId) || dz.mesgul} />
-        <AdimTalimati urunId={Number(s.urunId)} opNo={a.opNo} revizyonId={gorulen ? Number(gorulen.id) : null} />
+        <AdimTalimati urunId={Number(s.urunId)} opNo={a.opNo} revizyonId={gorulen ? Number(gorulen.id) : null} tipId={Number(a.opId) || null} fason={fason} />
         </>) },
       ]} />
       {duzen && (

@@ -23,6 +23,11 @@
 .tc-st-duz-liste-yazi { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding-left: var(--b-4); }
 .tc-st-hata { margin: 0; color: var(--stop); font-size: var(--yazi-s); }
 .tc-st-eksik { margin: 0; padding-left: var(--b-4); color: var(--hold); font-size: var(--yazi-s); }
+/* 4472: şablonu olmayan operasyon tipleri satırı (sekmenin üstünde, tek satır; dar ekranda sarar). */
+.tc-st-uyari {
+  display: flex; align-items: flex-start; gap: var(--b-2); margin: 0 0 var(--b-3); padding: var(--b-2) var(--b-3); font-size: var(--yazi-s); color: var(--ink);
+  border: var(--cizgi-ince) solid var(--hold); border-radius: var(--yari-1); background: color-mix(in srgb, var(--hold) 10%, var(--panel-solid));
+}
 
 /* Seçilebilir satır (şablon, şartname, talimat adımı): seçili satır vurgu tonunda. */
 .tc-st-satir-sec, .tc-st-adim-sec {
@@ -108,8 +113,8 @@
   .tc-st-kunye, .tc-st-olcum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tc-st-medyalar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* Tablette liste ve ayrıntı yan yana kalır; telefonda alt alta. */
-@media (max-width: 640px) {
+/* Liste sütunu 900 pikselin altında başlığı harf harf kırar; orada liste ve ayrıntı alt alta. */
+@media (max-width: 900px) {
   .tc-st-izgara { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {

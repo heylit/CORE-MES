@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { KalemRevizyonu, MalzemeSecenegi, MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { DurumKutusu, Girdi, Pencere, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Girdi, Pencere, Tablo, useMalzemeLogoSecimi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -54,6 +54,7 @@ interface Ozellikler {
 // Kart seçimi malzemeler modülünün aramasını çağıran ortak arama ucundan yapılır; yalnız kullanımdaki kartlar gelir.
 export function MalzemeSecici({ acik, kapat, sec }: Ozellikler) {
   const [metin, metinYaz] = useState('');
+  const logo = useMalzemeLogoSecimi();
   const q = metin.trim();
   const liste = useQuery({
     queryKey: anahtarlar.malzemeArama(q),
@@ -80,7 +81,10 @@ export function MalzemeSecici({ acik, kapat, sec }: Ozellikler) {
             bosMesaj={liste.isPending ? 'Yükleniyor' : 'Satılabilir kart bulunamadı.'}
           />
         )}
+        {/* 4463: Logo'da da kendiliğinden bakılır; Logo'dan alınan kart taslak açılır, onaydan sonra bu listede görünür. */}
+        {acik && logo.bolum(q)}
       </div>
+      {logo.pencere}
     </Pencere>
   );
 }

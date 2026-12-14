@@ -3,7 +3,7 @@ export { ROTALI_TURLER, secenekler, acikRevizyonSayisi, rotaListesi, revizyonOze
 export { adimEkipmaniKaydet, fark, taslakAc, karttanTaslaklar, kaydet, onayaGonder, geriGonder, onayla, yururlugeAl, iptal, kopyala, kopyaIste, ecoKapisiKaydet, type RotaEcoKapisi, konumOkuyucusuKaydet, type RotaKonumOkuyucusu } from './servis/revizyon.ts';
 export {
   talimatListesi, talimatMedyasi, talimatYaz, adimliTalimatYaz, talimatTaslakKaydet, talimatYayinla, talimatTaslakSil, talimatSurumuAdimlari,
-  talimatSablonlari, talimatSablonu, talimatSablonKopyalari, talimatSablonEkle, talimatSablonKaydet, talimatSablonDurumuYaz,
+  talimatSablonlari, talimatSablonu, talimatOzeti, talimatEksikTipleri, talimatSablonKopyalari, talimatSablonEkle, talimatSablonKaydet, talimatSablonDurumuYaz,
   emreGelenSablonOzetleri, emreGelenSablonaAdimEkle,
 } from './servis/talimat.ts';
 export { type PatlatmaDugumu, patlatmaDugumleri, patlatmaRevizyonu, patlatmaGetir, patlatmaOnizlemesi, agac, araHalCozucusuKaydet, type AraHalCozucusu, type AraHalCozumu } from './servis/agac.ts';

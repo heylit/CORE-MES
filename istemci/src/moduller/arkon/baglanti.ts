@@ -578,7 +578,10 @@ export function emirSeciminiGonder(pencere: Pick<Window, 'dispatchEvent'> & { __
 
 export const ONIZLEME_SALT_OKUR = 'Önizlemede kayıt yapılmaz; istek CORE\'a gönderilmedi.';
 // Arkon'un TMI'de açtırabileceği sayfalar (A5, kart #541): yalnız bu listedeki hedef açılır, çerçeve TMI'de yol seçemez.
-export const TMI_HEDEFLERI: Readonly<Record<string, string>> = { 'emir-ac': '/uretim-emirleri?yeni=1', 'recete-rota': '/recete-rota', plan: '/recete-rota/plan', istasyonlar: '/istasyonlar' };
+// 4472: talimatı olmayan işte Hazırlık, Şartname ve talimatlar sayfasının Talimat şablonları sekmesini açar.
+export const TMI_HEDEFLERI: Readonly<Record<string, string>> = {
+  'emir-ac': '/uretim-emirleri?yeni=1', 'recete-rota': '/recete-rota', plan: '/recete-rota/plan', istasyonlar: '/istasyonlar', 'talimat-sablonlari': '/proses/sartnameler?sekme=talimat',
+};
 
 export const BASKA_SUNUCU = "CORE yalnız kendi sunucusuna bağlanır; başka sunucuya istek gönderilmedi.";
 

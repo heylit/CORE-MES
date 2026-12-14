@@ -1601,9 +1601,6 @@ export function gunlukSatirlari(depo: ArkonDeposu, kimlik: string, onceki: unkno
   }
 }
 
-// Arkon sunucusunun yalnız bu kayıt türlerinde paket ve madde süzgeci vardır.
-export const paketSuzgeciVar = (tur: ArkonKayitTuru): boolean => tur === 'meas';
-
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
 // ve sorgusuz uygular; Arkon arayüzü bu türleri göndermez.
 export const sunucuIletisiMi = (ileti: Readonly<Record<string, unknown>>): boolean => {

@@ -9,6 +9,8 @@ import { SURUKLE_TURU, surukleAdim, surukleCoz } from './AkisSemasi.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
+import { TalimatIsareti, useTalimatIsareti } from './AdimTalimati.tsx';
+import type { TalimatKaynagi } from '../sartnameler/kurallar.ts';
 import { SureSeridi, sureGirdisi, type YmSatiri } from './SureSeridi.tsx';
 import { ANA_HAT, hatYerlesimi, zamanCizelgesi, type AdimZamani } from './yatayHat.ts';
 
@@ -129,8 +131,8 @@ function HatHaritasi({ hat, hatId, kutular, kolon, satir, imza }: {
   );
 }
 
-function HatKarti({ r, d, a, t, secili, suruk }: {
-  r: RotaEkrani; d: Dugum; a: Adim; t: AdimZamani | undefined; secili: boolean; suruk: { basla: (id: string) => void; bitir: () => void } | null;
+function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
+  r: RotaEkrani; d: Dugum; a: Adim; t: AdimZamani | undefined; secili: boolean; suruk: { basla: (id: string) => void; bitir: () => void } | null; talimat: TalimatKaynagi | null;
 }) {
   const { h } = r.duzen;
   const op = h.op.get(a.opId);
@@ -161,6 +163,7 @@ function HatKarti({ r, d, a, t, secili, suruk }: {
           : dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : islemSuresiBos(a) ? 'Süre yok' : 'Süre yok: istasyon yok'}
         {a.rejectPct > 0 && `, ret %${sayi(a.rejectPct)}`}
       </small>
+      <TalimatIsareti k={talimat} />
     </button>
   );
 }
@@ -193,6 +196,8 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   const ok = useId().replace(/:/g, '');
   const hatId = `${ok}-hat`;
   const { bildir } = useBildirim();
+  const gorulenRev = r.duzen.gorulen(kok.id);
+  const talimatIsareti = useTalimatIsareti(Number(kok.id), gorulenRev ? Number(gorulenRev.id) : null);
   // 3248-2: hattan sürüklenen adım (yalnız kendi şeridine bırakılır) ve üstünde durulan bırakma yeri; açılan yarı mamul akışları (düğüm kimliği).
   const [suruklenen, setSuruklenen] = useState<string | null>(null);
   const [birakYeri, setBirakYeri] = useState<string | null>(null);
@@ -407,7 +412,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                   onDrop={surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal ? (e) => {
                     e.preventDefault(); yerineBirak(surukAdimi, a, e.dataTransfer.getData(SURUKLE_TURU));
                   } : undefined}>
-                  <HatKarti r={r} d={kok} a={a} t={z.zaman.get(a.id)} secili={seciliAdim === a.id} suruk={suruk} />
+                  <HatKarti r={r} d={kok} a={a} t={z.zaman.get(a.id)} secili={seciliAdim === a.id} suruk={suruk} talimat={talimatIsareti(a, fasonMu(a))} />
                 </div>,
                 <div key={`c${a.id}`} className="tc-rr1-hat-alt" data-k={sut(c)} data-s={sat(a, 2)}>
                   {a.id === sonId && (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dugme } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, useMalzemeLogoSecimi } from '../../../../ortak/arayuz/index.ts';
 import { malzemeAra, SECICI_TURLERI, turKisa, type Malzeme } from './kurallar.ts';
 
 const SAYFA = 40;
@@ -12,6 +12,7 @@ export function MalzemeListesi({ liste, girdi, haricId, sec, etiket }: {
   const [q, setQ] = useState('');
   const [tur, setTur] = useState('all');
   const [sayfa, setSayfa] = useState(1);
+  const logo = useMalzemeLogoSecimi();
   const bulunan = malzemeAra(liste, q, tur, girdi, haricId);
   const gor = bulunan.slice(0, sayfa * SAYFA);
   return (
@@ -35,6 +36,9 @@ export function MalzemeListesi({ liste, girdi, haricId, sec, etiket }: {
           <Dugme tur="ikincil" onClick={() => { setSayfa(sayfa + 1); }}>{bulunan.length - gor.length} malzeme daha göster</Dugme>
         )}
       </div>
+      {/* 4463: Logo'da da kendiliğinden bakılır; alınan kart taslak açılır, onaydan sonra bu listede çıkar. */}
+      {logo.bolum(q)}
+      {logo.pencere}
     </div>
   );
 }

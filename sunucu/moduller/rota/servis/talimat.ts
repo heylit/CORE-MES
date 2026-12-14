@@ -3,7 +3,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, cokBuyuk, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { SablonSahneHareketi, TalimatlarCevabi, TalimatAdimi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
+import type { SablonSahneHareketi, TalimatEksikTipleriCevabi, TalimatOzetiCevabi, TalimatlarCevabi, TalimatAdimi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
 import { MEDYA_SINIRI, sablonSahneHareketiSemasi, taslakSahnesiSemasi } from '#paylasilan/sozlesme/rota.ts';
 import { malzemeModelRevizyonlari } from '../../geometri/disari.ts';
 import { denetimSatiri, medyaTutamagi } from '../../dosya/disari.ts';
@@ -312,6 +312,22 @@ const sablonOzeti = (x: s.TalimatSablonSatiri, tipler: TipAdlari) => ({
 export async function talimatSablonlari(db: Db): Promise<TalimatSablonlariCevabi> {
   const tipler = await tipAdlari(db);
   return { sablonlar: (await s.talimatSablonlari(db)).map((x) => sablonOzeti(x, tipler)) };
+}
+
+// 4472: Reçete ve Rota adım listesinin "Kendi talimatı" işareti; ekrandaki revizyonda ürünün yayında talimatı olan OP'leri tek okumada.
+export async function talimatOzeti(db: Db, urunId: number, revizyonId: number): Promise<TalimatOzetiCevabi> {
+  const gecerli = new Map((await s.gecerliTalimatlar(db, urunId)).map((t) => [t.operasyonId, t.surum]));
+  const adimlar = (await s.revizyonUrunOperasyonlari(db, revizyonId, urunId)).flatMap((a) => {
+    const surum = gecerli.get(a.operasyonId);
+    return surum === undefined ? [] : [{ opNo: a.opNo, surum }];
+  });
+  return { adimlar };
+}
+
+// 4472: Talimat şablonları ekranının üst satırı; pasif tip de adıyla gelir (yürürlükteki rotada adı geçiyorsa).
+export async function talimatEksikTipleri(db: Db): Promise<TalimatEksikTipleriCevabi> {
+  const tipler = await tipAdlari(db);
+  return { tipler: (await s.sablonsuzYururlukTipleri(db)).flatMap((x) => { const t = tipler.get(x.operasyonTipiId); return t === undefined ? [] : [t]; }) };
 }
 
 export async function talimatSablonu(db: Db, id: number): Promise<TalimatSablonuCevabi> {

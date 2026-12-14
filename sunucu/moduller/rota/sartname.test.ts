@@ -11,7 +11,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type {
   AdimGirdisi, IsEmriSartnameleriCevabi, KomutCevabi, ParametreGirdisi, RevizyonSartnameleriCevabi, SartnameCevabi, SartnamelerCevabi, SeceneklerCevabi,
-  TalimatAdimiGirdisi, TalimatlarCevabi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi,
+  TalimatAdimiGirdisi, TalimatEksikTipleriCevabi, TalimatlarCevabi, TalimatOzetiCevabi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi,
 } from '#paylasilan/sozlesme/rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -454,8 +454,11 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
 
   test('varsayılan talimat şablonları göçle gelir; şablonun adımları ve şartnamesi okunur', async () => {
     const l = await tamam<TalimatSablonlariCevabi>(c.mudur, 'GET', '/rota/talimat-sablonlari');
-    assert.deepEqual(l.sablonlar.map((x) => x.kod), ['TS-AST', 'TS-BYA', 'TS-CMM', 'TS-CNC', 'TS-FSN', 'TS-MON', 'TS-MRK', 'TS-TES', 'TS-TKR']);
-    assert.equal(l.sablonlar.reduce((t, x) => t + x.adimSayisi, 0), 38);
+    // 4472: muayene ve paketleme tiplerinin beş şablonu ikişer örnek maddeyle gelir; var olan dördü tipine bağlanır ve emre gelir.
+    assert.deepEqual(l.sablonlar.map((x) => x.kod), ['TS-AST', 'TS-BYA', 'TS-CMM', 'TS-CNC', 'TS-FSN', 'TS-GKK', 'TS-GM', 'TS-MM', 'TS-MON', 'TS-MRK', 'TS-SKK', 'TS-SVK', 'TS-TES', 'TS-TKR']);
+    assert.equal(l.sablonlar.reduce((t, x) => t + x.adimSayisi, 0), 48);
+    assert.deepEqual(l.sablonlar.filter((x) => x.emreGelir).map((x) => `${x.kod}>${x.operasyonTipi?.kod ?? ''}`),
+      ['TS-CMM>KMM', 'TS-CNC>FRZ', 'TS-GKK>GKK', 'TS-GM>GM', 'TS-MRK>LMK', 'TS-SKK>SKK', 'TS-SVK>PKT', 'TS-TES>CPK']);
     const ast = l.sablonlar.find((x) => x.kod === 'TS-AST')!;
     assert.equal(ast.sartname?.kod, 'AST-EPX');
     // Tohumda medya yok; kontrol noktalı adımlar sayılır (1180 a).
@@ -658,6 +661,52 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
       surum: k.sablon.surum, ad: 'Torna hazırlığı', sartnameId: null, adimlar, emreGelir: false,
     });
     assert.equal(kapat.sablon.emreGelir, false);
+  });
+
+  test('4472: talimat özeti yayında talimatı olan OP\'leri verir; şablonsuz tip listesi yürürlüğe, fasona ve emre gelen şablona bakar', async () => {
+    // Fason adımın tipi yalnız bu testte kullanılır: yalnız fasonda geçen tip listeye girmez.
+    const fasonTipi = tipler.find((x) => x.kod !== 'TRN')!;
+    const t = await taslak([icAdim(), icAdim({ ad: 'Tornalama 2' }), fasonAdim({ operasyonTipiId: fasonTipi.id })]);
+    await tamam(c.planlama, 'POST', `/rota/urunler/${t.urun}/talimat-yaz`, { opNo: 20, metin: 'Kendi talimatı', okunanSurum: null });
+    const ozet = await tamam<TalimatOzetiCevabi>(c.mudur, 'GET', `/rota/urunler/${t.urun}/talimat-ozeti?revizyonId=${t.id}`);
+    assert.deepEqual(ozet.adimlar, [{ opNo: 20, surum: 1 }]);
+    const revizyonsuz = await istek(c.mudur, 'GET', `/rota/urunler/${t.urun}/talimat-ozeti`);
+    assert.equal(revizyonsuz.statusCode, 400);
+    const operator = await istek(c.operator, 'GET', '/rota/talimat-eksik-tipleri');
+    assert.equal(operator.statusCode, 403);
+
+    const eksik = async () => (await tamam<TalimatEksikTipleriCevabi>(c.mudur, 'GET', '/rota/talimat-eksik-tipleri')).tipler.map((x) => x.kod);
+    const once = await eksik();
+    await yururlugeAl(t.id, t.surum);
+    const sonra = await eksik();
+    assert.ok(sonra.includes('TRN'), `yürürlükte TRN adımı var, şablonu yok: ${sonra.join(',')}`);
+    assert.ok(!sonra.includes(fasonTipi.kod) || once.includes(fasonTipi.kod), 'yalnız fasonda geçen tip listeye girmez');
+    const e = await tamam<TalimatSablonuCevabi>(c.planlama, 'POST', '/rota/talimat-sablonlari/ekle', {
+      kod: 'TS-4472', ad: 'Eksik tip denemesi', sartnameId: null, adimlar: [adim()], operasyonTipiId: tip('TRN'), emreGelir: true,
+    });
+    assert.ok(!(await eksik()).includes('TRN'), 'emre gelen şablon bağlanınca düşer');
+    const p = await tamam<TalimatSablonuCevabi>(c.planlama, 'POST', `/rota/talimat-sablonlari/${e.sablon.id}/durum`, { surum: e.sablon.surum, aktif: false });
+    assert.ok((await eksik()).includes('TRN'), 'pasif şablon sayılmaz (emir açılışıyla aynı)');
+    await tamam(c.planlama, 'POST', `/rota/talimat-sablonlari/${e.sablon.id}/kaydet`, { surum: p.sablon.surum, ad: 'Eksik tip denemesi', sartnameId: null, adimlar: [adim()], emreGelir: false });
+  });
+
+  test('4472: şablonsuz tip listesine yalnız yürürlükteki iç adım girer; taslakta, firmalı ve firmasız fasonda geçen tip girmez', async () => {
+    // Bu testin tipleri dosyanın başka testinde ve 4472 göçünün bağladığı tiplerde kullanılmaz.
+    const ayri = tipler.filter((x) => !['TRN', 'FRZ', 'CPK', 'KMM', 'LMK', 'GKK', 'GM', 'SKK', 'PKT'].includes(x.kod)).slice(-4);
+    assert.equal(ayri.length, 4);
+    const [ic, taslakta, firmali, firmasiz] = ayri as [typeof ayri[0], typeof ayri[0], typeof ayri[0], typeof ayri[0]];
+    const eksik = async () => (await tamam<TalimatEksikTipleriCevabi>(c.mudur, 'GET', '/rota/talimat-eksik-tipleri')).tipler.map((x) => x.kod);
+    const t = await taslak([
+      icAdim({ operasyonTipiId: ic.id }), fasonAdim({ operasyonTipiId: firmali.id }), fasonAdim({ operasyonTipiId: firmasiz.id, kaynak: { tur: 'fason', id: null } }),
+    ]);
+    await yururlugeAl(t.id, t.surum);
+    await taslak([icAdim({ operasyonTipiId: taslakta.id })]);
+    const l = await eksik();
+    assert.ok(l.includes(ic.kod), `yürürlükteki iç adımın tipi listede: ${l.join(',')}`);
+    assert.ok(!l.includes(taslakta.kod), 'yalnız taslakta geçen tip listede yok');
+    assert.ok(!l.includes(firmali.kod), 'yalnız firmalı fasonda geçen tip listede yok');
+    assert.ok(!l.includes(firmasiz.kod), 'yalnız firmasız fasonda geçen tip listede yok');
+
   });
 
   test('2588 a: şablondan kopya kökeni kaydedilir, sürüm denetlenir, yayında taslaktan geçer; kopyalar şablonla listelenir', async () => {
