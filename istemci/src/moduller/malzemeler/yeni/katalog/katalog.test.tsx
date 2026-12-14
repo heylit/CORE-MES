@@ -632,7 +632,10 @@ describe('3344 Katalog: Logo rozeti', () => {
     const tablo = within(await screen.findByRole('table', { name: 'Malzeme kataloğu' }));
     expect(await tablo.findByText('Logo\'da')).toBeTruthy();
     expect(tablo.getByText('Durdu')).toBeTruthy();
-    expect(tablo.getByText('Birim Logo\'da yok')).toBeTruthy();
+    // 4468: neden hücrede yazılmaz, rozete basınca açılır.
+    expect(tablo.queryByText('Birim Logo\'da yok')).toBeNull();
+    fireEvent.click(tablo.getByRole('button', { name: /Durdu\. .*ayrıntı/ }));
+    expect((await screen.findByRole('dialog', { name: 'Logo durumu' })).textContent).toContain('Birim Logo\'da yok');
     const sorular = istekler.filter((i) => i.yol.startsWith('/logo/belge-durumlari'));
     expect(sorular.map((i) => i.yol)).toEqual(['/logo/belge-durumlari?tur=malzeme&id=1,2']);
   });
@@ -682,6 +685,20 @@ describe('3344 Katalog: Logo rozeti', () => {
     yeniEkranAc(KOK);
     const b = within(await kartiAc('SF-GEN-00001'));
     expect(b.queryByText('Logo açıklamaları')).toBeNull();
+  });
+
+  test('4468: Logo açıklamaları bölümünde gönderim hatası kısa rozet; çevrilmiş neden rozete basınca balonda', async () => {
+    kur(YONETICI, { 'GET /malzeme-logo-gecisi/kart/mornek2': () => json(200, {
+      logoyaGonderim: { acik: true, neden: null },
+      satir: { logoKayitNo: 77, kod: 'ORN-LG-77', stokKodu: 'SF-GEN-00001', surum: 1, farklar: [{ alan: 'aciklama_1', logo: 'ORN Logo adi', tmi: 'ORN CORE adi' }],
+        logoyaGonder: { gonderilebilir: true, durum: 'hata', hata: 'Güncelleme: Card not found' } },
+    }) });
+    yeniEkranAc(KOK);
+    const p = within(await kartiAc('SF-GEN-00001'));
+    const dugme = await p.findByRole('button', { name: /Logo'ya gönderilemedi\. Logo'ya gönderim: ayrıntı/ });
+    expect(p.queryByText(/Kart Logo'da bulunamadı/)).toBeNull();
+    fireEvent.click(dugme);
+    expect((await screen.findByRole('dialog', { name: "Logo'ya gönderim" })).textContent).toContain("Kart Logo'da bulunamadı");
   });
 
   test('Kart sekmesinde ayar kapalıyken düğme pasif ve neden yazılı', async () => {

@@ -177,6 +177,13 @@
 .sa-kok [data-sa-logo-iptal-fatura] .st.cancelled{ text-decoration:none; }
 .sa-kok .flag{ display:inline-block; font-size:var(--yazi-xs); font-weight:600; padding:1px var(--b-2); border-radius:4px; white-space:nowrap; }
 .sa-kok .flag.bad{ background:var(--sa-bad-soft); color:var(--sa-bad); } .sa-kok .flag.warn{ background:var(--sa-warn-soft); color:var(--sa-warn); } .sa-kok .flag.good{ background:var(--sa-good-soft); color:var(--sa-good); } .sa-kok .flag.info{ background:var(--sa-info-soft); color:var(--sa-info); } .sa-kok .flag.mute{ background:var(--sa-line-2); color:var(--sa-muted); }
+/* 4468: ayrıntılı rozet (Logo hatası): kısa rozet, basınca altında tam metin; satır yana uzamaz. */
+.sa-kok .flag-ayrinti{ display:inline-block; max-width:100%; vertical-align:top; }
+.sa-kok .flag-ayrinti > summary{ cursor:pointer; list-style:none; }
+.sa-kok .flag-ayrinti > summary::-webkit-details-marker{ display:none; }
+.sa-kok .flag-ayrinti > summary::after{ content:" \25BE"; }
+.sa-kok .flag-ayrinti[open] > summary::after{ content:" \25B4"; }
+.sa-kok .flag-ayrinti-metin{ display:block; max-width:32rem; margin-top:var(--b-1); font-size:var(--yazi-xs); color:var(--sa-muted); white-space:normal; overflow-wrap:anywhere; }
 .sa-kok .prio{ display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:var(--b-2); vertical-align:1px; }
 .sa-kok .prio.urgent{ background:var(--sa-bad); } .sa-kok .prio.normal{ background:var(--sa-c3); } .sa-kok .prio.low{ background:var(--sa-line); }
 .sa-kok .delta{ font-size:var(--yazi-xs); font-weight:600; font-variant-numeric:tabular-nums; }

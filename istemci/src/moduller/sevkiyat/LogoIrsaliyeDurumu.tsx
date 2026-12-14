@@ -1,7 +1,7 @@
 // Sevk durağının Logo irsaliye durumu (kart 3694, önizleme A). Ayar ve ölçüm kapısı kapalıyken sunucu acik=false döner ve hiçbir şey çizilmez.
 // Eylem düğmeleri (Logo'ya gönder, iptal, kontrol et) sunucu komutları bağlanınca gelir; bu dilim yalnız durumu gösterir.
 import type { IrsaliyeGonderimDurumu, IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AyrintiliRozet, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
 export type LogoIrsaliyeSatiri = IrsaliyeGonderimDurumuCevabi['satirlar'][number];
@@ -33,12 +33,13 @@ export function logoIrsaliyeSatiri(cevap: IrsaliyeGonderimDurumuCevabi | undefin
 
 export function LogoIrsaliyeRozeti({ satir }: { satir: LogoIrsaliyeSatiri | undefined }) {
   const g = logoIrsaliyeGorunumu(satir);
-  return <Rozet ton={g.ton}><Simge ad={g.simge} boyut="k" />{g.metin}</Rozet>;
+  // 4468: hata nedeni durağı uzatmaz, rozete basınca açılır. Belirsiz sonuç uyarısı satırda kalır: yeniden gönderim irsaliyeyi iki kez açabilir.
+  return <AyrintiliRozet ton={g.ton} simge={g.simge} metin={g.metin} baslik="Logo irsaliyesi" {...(g.aciklama !== null && g.ton !== 'uyari' ? { ayrinti: g.aciklama } : {})} />;
 }
 
-// Hata ve belirsizlik metni satırın altında her zaman yazılır (üzerine gelmek gerekmez).
+// Belirsiz sonuç metni satırın altında her zaman yazılır (üzerine gelmek gerekmez); hata nedeni rozettedir (4468).
 export function LogoIrsaliyeAciklamasi({ satir }: { satir: LogoIrsaliyeSatiri | undefined }) {
   const g = logoIrsaliyeGorunumu(satir);
-  if (g.aciklama === null) return null;
-  return <p className="tc-sevkiyat-logo-aciklama" data-ton={g.ton} role={g.ton === 'hata' ? 'alert' : undefined}>{g.aciklama}</p>;
+  if (g.aciklama === null || g.ton !== 'uyari') return null;
+  return <p className="tc-sevkiyat-logo-aciklama" data-ton={g.ton}>{g.aciklama}</p>;
 }

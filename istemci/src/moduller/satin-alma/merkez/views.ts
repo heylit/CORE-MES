@@ -2,6 +2,7 @@ import type { SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Award, ExcessLine, MalzemeOzelligi, Priority, PurchaseRequest, Quality, Quote, RequestItem, RequestStatus, Weights } from "./tipler.ts";
 import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
+import { kisaNeden, tekCumleMi } from "../../../ortak/arayuz/kisa-neden.ts";
 import { S, V, memo, nameOf, settings, teklifToplamaMi, type Page } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { sonTalepOnayi, talepOnayiHali } from "./talep-onayi.ts";
@@ -1067,12 +1068,16 @@ export function logoDurumu(l: SiparisLogo | null | undefined): LogoDurumu | null
   if (l.guncellemeDurumu === "bekliyor") return r("warn", `Logo: düzenleme bekliyor${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.guncellemeDurumu === "hata") return r("bad", "Logo: düzenleme hatası", l.guncellemeHata ?? "");
   if (l.durum === "gonderildi") return r("good", `Logo: gönderildi${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
-  if (l.durum === "hata") return r("bad", `Logo hatası: ${l.hata ?? ""}`);
+  // 4468: hata metni rozette yazılmaz (sayfayı yana uzatıyordu); kısa neden rozette, tam metin ayrıntıda.
+  // Kısa neden metnin tamamıysa ayrıntı rozetin tekrarı olur: ayrıntısız düz rozet.
+  if (l.durum === "hata") { const k = kisaNeden(l.hata); return r("bad", k ? `Logo: ${k}` : "Logo: gönderilemedi", k && tekCumleMi(l.hata) ? "" : l.hata ?? ""); }
   return r("warn", "Logo: gönderim bekliyor");
 }
 export function logoRozeti(l: SiparisLogo | null | undefined): string {
   const d = logoDurumu(l);
-  return d ? ` <span class="flag ${d.ton}"${d.baslik ? ` title="${esc(d.baslik)}"` : ""}>${esc(d.metin)}</span>` : "";
+  if (!d) return "";
+  // 4468: ayrıntı rozete basınca açılır (dokunmatikte ipucu okunmaz); HTML ekranında yerleşik açılır kutu.
+  return d.baslik ? ` <details class="flag-ayrinti"><summary class="flag ${d.ton}" title="${esc(d.baslik)}">${esc(d.metin)}</summary><span class="flag-ayrinti-metin">${esc(d.baslik)}</span></details>` : ` <span class="flag ${d.ton}">${esc(d.metin)}</span>`;
 }
 export const BEKLETME_IPUCU = "Logo'da öneri (kesinleşmemiş sipariş) durumunda. CORE MES'te düzenleme ve mal kabul sürer.";
 function logoBekletmeDurumu(l: SiparisLogo, r: (ton: LogoDurumu["ton"], metin: string, baslik?: string) => LogoDurumu): LogoDurumu | null {

@@ -472,7 +472,11 @@ describe('LogoMalzemeGecisi: CORE\'dakini Logo\'ya gönder (3632)', () => {
     ac();
     await screen.findByText('HM-DEN-00010');
     expect(screen.getByText("Logo'ya gönderilmek üzere sırada.")).toBeTruthy();
-    expect(screen.getByText(/Logo'ya gönderilemedi: Kart Logo'da bulunamadı/)).toBeTruthy();
+    // 4468: hata satırda kısa rozet; neden rozete basınca.
+    expect(screen.queryByText(/Kart Logo'da bulunamadı/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Logo'ya gönderilemedi\. .*ayrıntı/ }));
+    expect(await screen.findByText(/Kart Logo'da bulunamadı/)).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: "Logo'ya gönderim" }), { key: 'Escape' });
     fireEvent.click(screen.getByLabelText('Tümünü seç'));
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Logo malzemeleri: toplu işlem' })).getByRole('button', { name: /Logo'ya gönder/ }));
     const pencere = within(await screen.findByRole('dialog'));

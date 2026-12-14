@@ -158,9 +158,12 @@ describe('4217-2: grup kartı ve Ayır', () => {
     ciz(['satin-alma.yaz']);
     satiriAc();
     const kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
-    const durum = within(kart).getByRole('status');
-    expect(durum.textContent).toContain('Logo: ORN cari yokGönderim kendiliğinden yeniden denenir');
-    expect(durum.querySelector('br'), 'sabit not ayrı satırda').not.toBeNull();
+    // 4468: ileti kartı uzatmaz; "Durdu" rozetine basınca ileti ve ne yapılacağı ayrı paragrafta.
+    expect(kart.textContent).not.toContain('ORN cari yok');
+    fireEvent.click(within(kart).getByRole('button', { name: /Durdu\. .*ayrıntı/ }));
+    const balon = await screen.findByRole('dialog', { name: 'Grubun Logo durumu' });
+    expect([...balon.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['ORN cari yok', expect.stringContaining('Gönderim kendiliğinden yeniden denenir')]);
+    fireEvent.keyDown(balon, { key: 'Escape' });
     expect((within(kart).getByRole('button', { name: 'Ayır' }) as HTMLButtonElement).disabled).toBe(false);
     expect(within(kart).queryByText(/^Logo kayıt/)).toBeNull();
   });
@@ -172,6 +175,10 @@ describe('4217-2: grup kartı ve Ayır', () => {
     satiriAc();
     let kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
     expect(within(kart).getByText("Logo'da")).toBeTruthy();
+    // 4468: kayıt no ipucu değil, rozete basınca balonda (dokunmatikte de).
+    fireEvent.click(within(kart).getByRole('button', { name: /^Logo'da\. Grubun Logo durumu: ayrıntı/ }));
+    expect((await screen.findByRole('dialog', { name: 'Grubun Logo durumu' })).textContent).toContain('Logo kayıt 9001');
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Grubun Logo durumu' }), { key: 'Escape' });
     fireEvent.click(within(kart).getByRole('button', { name: 'Ayır' }));
     expect(within(screen.getByRole('dialog')).getByText(/Logo'daki ORN-GR-1 fişi iptal edilir; iptal tamamlanınca/)).toBeTruthy();
     cleanup();
@@ -198,7 +205,9 @@ describe('4217-2: grup kartı ve Ayır', () => {
     satiriAc();
     const kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
     expect(within(kart).getByText('İptal reddedildi')).toBeTruthy();
-    expect(within(kart).getByText(/Logo fiş iptali: ORN fiş kapalı/)).toBeTruthy();
+    fireEvent.click(within(kart).getByRole('button', { name: /Fiş iptali hatası\. .*ayrıntı/ }));
+    expect((await screen.findByRole('dialog', { name: 'Logo fiş iptali' })).textContent).toContain('ORN fiş kapalı');
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Logo fiş iptali' }), { key: 'Escape' });
     expect((within(kart).getByRole('button', { name: 'Yeniden ayır' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(within(kart).getByRole('button', { name: 'Ayırmayı geri al' }));
     expect(geriAl).toHaveBeenCalledWith(grupOzeti.id);

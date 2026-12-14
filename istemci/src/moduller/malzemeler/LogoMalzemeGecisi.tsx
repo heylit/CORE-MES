@@ -8,7 +8,7 @@ import type {
 import { LOGO_GECIS_SAYFA_BOYU, LOGO_TOPLU_AZAMI, LOGOYA_GONDER_AZAMI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
 import type { LogoMalzemeAramaCevabi, LogoMalzemeEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
 import {
-  Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
+  AyrintiliRozet, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -182,7 +182,7 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
           {k.durum === 'kod-cakismasi' && <span className="tc-lg-ek">{KOD_CAKISMASI_ACIKLAMASI}</span>}
           {k.farklar.map((f) => <span key={f.alan} className="tc-lg-ek">Logo'da {FARK_ADLARI[f.alan]}: {f.logo ?? '(boş)'}</span>)}
           {k.logoyaGonder.durum === 'bekliyor' && <span className="tc-lg-ek" role="status">Logo'ya gönderilmek üzere sırada.</span>}
-          {k.logoyaGonder.durum === 'hata' && <span className="tc-lg-ek tc-lg-hata" role="alert">Logo'ya gönderilemedi: {logoHataNedeni(k.logoyaGonder.hata)}</span>}
+          {k.logoyaGonder.durum === 'hata' && <span className="tc-lg-ek"><AyrintiliRozet ton="hata" simge="alert" metin="Logo'ya gönderilemedi" baslik="Logo'ya gönderim" ayrinti={logoHataNedeni(k.logoyaGonder.hata)} /></span>}
         </span>
       ),
       csv: (k) => DURUM[k.durum].ad,

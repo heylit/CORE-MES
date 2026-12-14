@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AsamaSeridi, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, AyrintiliRozet, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { durumEtiketi, siparisListesi, type SiparisSatiri } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
@@ -197,7 +197,7 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
           ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'order'); }}>{r.no}</button>],
           ['Kalemler', `${String(s.kalem)} kalem · ${String(s.gelenKalem)} tam geldi`],
           ...(fiyatGorur ? [['Tutar', s.tutar === null ? null : `${money(s.tutar, 'TRY', 0)} (KDV hariç)`] as const] : []),
-          ['Logo', logo ? <Rozet key="l" ton={LOGO_TONU[logo.ton]} {...(logo.baslik ? { title: logo.baslik } : {})}>{logo.metin}</Rozet> : null],
+          ['Logo', logo ? <AyrintiliRozet key="l" ton={LOGO_TONU[logo.ton]} metin={logo.metin} baslik="Logo durumu" {...(logo.ton === 'bad' ? { simge: 'alert' as const } : {})} {...(logo.baslik ? { ayrinti: logo.baslik } : {})} /> : null],
         ]} />
       </div>
       {d && <AsamaSeridi etiket={`${s.orderNo || 'Sipariş'} aşamaları`} asamalar={SIPARIS_ASAMALARI} sira={d.sira} bilgi={d.bilgi} />}
