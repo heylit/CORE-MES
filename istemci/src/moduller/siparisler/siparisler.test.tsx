@@ -32,9 +32,8 @@ const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(
 vi.mock('./siparis-pdf.ts', async (asil) => ({ ...await asil<object>(), siparisPdfIndir: pdf.indir }));
 // 4457: sipariş onayı Carlito ile basılır (yerleşik yazı tipinde Türkçe harf yok); dosya depodan okunur.
 vi.mock('../../ortak/pdf/yazi-tipi.ts', async () => {
-  const { readFileSync } = await import('node:fs');
-  const oku = (ad: string) => new Uint8Array(readFileSync(`${process.cwd().replace(/\/istemci$/, '')}/paylasilan/pdf/yazi-tipleri/${ad}`));
-  return { yaziTipleriniYukle: () => Promise.resolve('yerlesik'), formYaziTipleriniYukle: () => Promise.resolve({ normal: oku('Carlito-Regular.ttf'), kalin: oku('Carlito-Bold.ttf') }) };
+  const { testFormYaziTipleri } = await import('./test-yazi-tipi.ts');
+  return { yaziTipleriniYukle: () => Promise.resolve('yerlesik'), formYaziTipleriniYukle: () => Promise.resolve(testFormYaziTipleri()) };
 });
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];

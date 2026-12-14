@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { satinAlmaFormPdf } from '#paylasilan/satin-alma-form-pdf.ts';
 import { siparisDosyaAdi, siparisKagidi, type KagitVerisi } from './siparis-pdf.ts';
 import { kagitMetinleri } from './teklif-pdf.ts';
+import { testFormYaziTipleri } from './test-yazi-tipi.ts';
 
 const VERI: KagitVerisi = {
   no: 'SS-2026-0007', firma: 'ORN Musteri A', musteriSiparisNo: 'ORN-PO-1', siparisTarihi: '2026-11-30', termin: '2026-12-20',
@@ -62,8 +62,7 @@ describe('Sipariş onayı kâğıdı (4457)', () => {
   });
 
   it('A4 PDF olarak Carlito ile basılır', async () => {
-    const yaziTipi = (ad: string) => new Uint8Array(readFileSync(`${process.cwd().replace(/\/istemci$/, '')}/paylasilan/pdf/yazi-tipleri/${ad}`));
-    const pdf = await satinAlmaFormPdf(siparisKagidi(VERI, KURUM), { normal: yaziTipi('Carlito-Regular.ttf'), kalin: yaziTipi('Carlito-Bold.ttf') });
+    const pdf = await satinAlmaFormPdf(siparisKagidi(VERI, KURUM), testFormYaziTipleri());
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
   });
 });

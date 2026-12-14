@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { TeklifFormuIcerigi } from '#paylasilan/sozlesme/siparisler.ts';
 import { satinAlmaFormPdf, type CizimKaydi, type FormKagidi, type Kutu } from '#paylasilan/satin-alma-form-pdf.ts';
 import type { FormVerisi } from './teklif-formu.ts';
 import { logoVerisi, teklifDosyaAdi, teklifKagidi, type TeklifPdfGirdisi } from './teklif-pdf.ts';
+import { testFormYaziTipleri } from './test-yazi-tipi.ts';
 
 
 const ICERIK: TeklifFormuIcerigi = {
@@ -23,8 +23,6 @@ const VERI: FormVerisi = {
   toplam: { araToplam: '15000.00', iskontoTutari: '750.00', kdvHaric: '14250.00', kdvOrani: '20', kdvTutari: '2850.00', genelToplam: '17100.00' },
 };
 
-// Türkçe harfler yerleşik yazı tipinde yok; formun kendi yazı tipi (Carlito) depodan okunur.
-const yaziTipi = (ad: string) => new Uint8Array(readFileSync(`${process.cwd().replace(/\/istemci$/, '')}/paylasilan/pdf/yazi-tipleri/${ad}`));
 const kagit = (g: Partial<TeklifPdfGirdisi> = {}): FormKagidi => teklifKagidi({ dil: 'tr', icerik: ICERIK, kurum: KURUM, veri: VERI, logo: null, ...g });
 const kutuBasliklari = (f: FormKagidi, yer: 'giris' | 'alt'): string[] =>
   f[yer].flatMap((x) => (x.tur === 'kutular' ? x.kutular.map((k: Kutu) => k.baslik) : []));
@@ -107,7 +105,7 @@ describe('Teklif formu kâğıdı ve PDF (4457)', () => {
       yerlilik: null, birimFiyat: '12.5000', iskontoluFiyat: '11.8750', tutar: '118.75',
     }));
     const kayit: CizimKaydi[] = [];
-    const pdf = await satinAlmaFormPdf(kagit({ veri: { ...VERI, satirlar, onaylayan: 'ORN Kisi A' } }), { normal: yaziTipi('Carlito-Regular.ttf'), kalin: yaziTipi('Carlito-Bold.ttf') }, kayit);
+    const pdf = await satinAlmaFormPdf(kagit({ veri: { ...VERI, satirlar, onaylayan: 'ORN Kisi A' } }), testFormYaziTipleri(), kayit);
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
     const metinler = kayit.flatMap((k) => (k.tur === 'metin' ? [k] : []));
     const sayfalar = [...new Set(metinler.map((m) => m.sayfa))];
