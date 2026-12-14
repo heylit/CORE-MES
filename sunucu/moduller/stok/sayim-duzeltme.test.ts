@@ -153,6 +153,22 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
     await esikYaz('0');
   });
 
+  test('4470 T11: malzeme süzgeci başka malzemenin düzeltmesini vermez; süzgeçsiz ikisi de gelir', async () => {
+    await esikYaz('50');
+    const [a, b] = [await kart(), await kart()];
+    const z = await kabul();
+    for (const k of [a, b]) {
+      const p = await malKabul(k, '10');
+      const c = await istek<SayimCevabi>('depo', 'POST', '/stok/sayim', { konumId: z, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '9' }] });
+      assert.equal(c.govde.farkSayisi, 1, JSON.stringify(c.govde));
+    }
+    const oku = async (sorgu: string) => sonDuzeltmelerCevabi.parse((await istek('mudur', 'GET', `/stok/sayim-duzeltmeleri${sorgu}`)).govde).satirlar.map((s) => s.malzemeId);
+    const hepsi = await oku('');
+    assert.ok(hepsi.includes(a) && hepsi.includes(b));
+    assert.deepEqual(await oku(`?malzemeId=${a}`), [a]);
+    assert.deepEqual(await oku(`?malzemeId=${b}`), [b]);
+    await esikYaz('0');
+  });
   test('3417 a engeller: ekranı açtıktan sonra değişen stok 409; serbest stoktan emre ayırma varken sıfırlanmaz; statüdeki satır gönderilemez', async () => {
     const k = await kart();
     const p = await malKabul(k, '10');

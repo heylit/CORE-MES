@@ -975,7 +975,8 @@ export const topluSayimOnayCevabi = sayimFarklariCevabi.extend({
 export type TopluSayimOnayCevabi = z.output<typeof topluSayimOnayCevabi>;
 // Son düzeltmeler: sayım fazlası ve eksiği hareketleri. Eşik içinde onaysız yazılan sayımın fark kaydı yoktur (kaynak sayım, onaylayan null).
 export const SON_DUZELTME_GUNLERI = [7, 30, 90] as const;
-export const sonDuzeltmelerSorgusu = z.object({ gun: z.coerce.number<number>().int().refine((g) => (SON_DUZELTME_GUNLERI as readonly number[]).includes(g)).default(30) });
+// malzemeId (4470): malzeme içindeki Sayım sekmesi yalnız o malzemenin düzeltmelerini ister.
+export const sonDuzeltmelerSorgusu = z.object({ gun: z.coerce.number<number>().int().refine((g) => (SON_DUZELTME_GUNLERI as readonly number[]).includes(g)).default(30), malzemeId: kimlik.optional() });
 export const sonDuzeltmelerCevabi = z.object({
   satirlar: z.array(z.object({
     hareketId: z.number().int(), fisNo: z.string().nullable(), zaman: zamanSemasi, konumId: z.number().int(), konumKod: z.string(), malzemeId: z.number().int(),
@@ -1188,7 +1189,7 @@ export type LotBekleyenKartlarCevabi = z.output<typeof lotBekleyenKartlarCevabi>
 // Refakat kartları sayfası (kart #708): en yeni kart önce, emrin ürünü, adedi, termini ve adım sayısıyla. İptal kart yalnız "tümü"nde.
 // Arama gelen listede yapılır; liste sınıra dayanırsa `sinirda` söyler.
 export const REFAKAT_KARTLARI_SINIRI = 200;
-export const refakatKartlariSorgusu = z.object({ durum: z.enum(['acik', 'tumu']).prefault('acik') });
+export const refakatKartlariSorgusu = z.object({ durum: z.enum(['acik', 'tumu']).prefault('acik'), malzemeId: kimlik.optional() });
 export type RefakatKartlariSorgusu = z.input<typeof refakatKartlariSorgusu>;
 export const refakatKartlariCevabi = z.object({
   // 3716: liste basım kuralını uygulamaz. `emir`: 'tamam' okundu, 'iptal' emir iptal (kart yazdırılamaz, iptal edilebilir), 'okunamadi' emir okunamadı
@@ -1950,6 +1951,8 @@ export const malzemeFisleriSorgusu = z.object({
   tur: z.enum(LISTE_FISI_TURLERI).optional(),
   logoDurumu: z.enum(LOGO_FIS_SUZGECLERI).optional(),
   uretimEmriId: kimlik.optional(),
+  // 4470: malzeme içindeki Belgeler sekmesi; yalnız o malzemenin satırı olan belgeler.
+  malzemeId: kimlik.optional(),
 });
 export type MalzemeFisleriSorgusu = z.input<typeof malzemeFisleriSorgusu>;
 export type MalzemeFisleriListesi = z.output<typeof malzemeFisleriSorgusu>;

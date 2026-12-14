@@ -116,7 +116,7 @@ export interface SonDuzeltmeHam {
 }
 // Son günlerin sayım fazlası ve eksiği hareketleri. Fark kaydı olanın sayanı fark kaydından, onaylayanı hareketin kişisidir; eşik içinde
 // onaysız yazılan sayımın sayanı hareketin kişisidir, onaylayanı yoktur. sinir + 1 satır okunur: fazlası "kesildi" demektir.
-export const sonDuzeltmeler = (db: Db, gun: number, sinir: number): Promise<SonDuzeltmeHam[]> => db.sorgu(
+export const sonDuzeltmeler = (db: Db, gun: number, sinir: number, malzemeId: number | null = null): Promise<SonDuzeltmeHam[]> => db.sorgu(
   `SELECT h.id AS "hareketId", COALESCE((SELECT f.no FROM stok_fis_satiri fs JOIN stok_fis f ON f.id = fs.fis_id WHERE fs.hareket_id = h.id LIMIT 1),
        (SELECT f.no FROM stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi f ON f.id = hs.fis_id WHERE hs.hareket_id = h.id LIMIT 1)) AS "fisNo",
      ${zamanMetni('h.zaman')} AS zaman, h.tur, COALESCE(h.hedef_konum_id, h.kaynak_konum_id) AS "konumId", k.kod AS "konumKod", h.malzeme_id AS "malzemeId",
@@ -126,5 +126,5 @@ export const sonDuzeltmeler = (db: Db, gun: number, sinir: number): Promise<SonD
      EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi"
      FROM stok_hareketi h JOIN stok_konum k ON k.id = COALESCE(h.hedef_konum_id, h.kaynak_konum_id) LEFT JOIN stok_parti p ON p.id = h.parti_id
      LEFT JOIN stok_sayim_farki sf ON sf.hareket_id = h.id
-    WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND h.zaman >= now() - make_interval(days => $1)
-    ORDER BY h.zaman DESC, h.id DESC LIMIT $2`, [gun, sinir + 1]);
+    WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND h.zaman >= now() - make_interval(days => $1) AND ($3::int IS NULL OR h.malzeme_id = $3)
+    ORDER BY h.zaman DESC, h.id DESC LIMIT $2`, [gun, sinir + 1, malzemeId]);

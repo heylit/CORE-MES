@@ -41,7 +41,7 @@ export const kaynakMetni = (f: KaynakliFis) => (f.uretimEmriId !== null
   : f.tur === 'ambar' ? 'Depolar arası taşıma' : 'Sayım');
 // Her belge kendi ekranında açılır (2023 b): mal kabul Mal kabul'de, teslim fişi fişte, toplama Hazırlık'ta, hareket fişi Hareketler'de
 // fiş numarasıyla süzülmüş.
-const ayrintiYolu = (f: MalzemeFisiListeSatiri) => (
+export const ayrintiYolu = (f: MalzemeFisiListeSatiri) => (
   f.tur === 'mal_kabul' ? `/stok/mal-kabul/${f.id}`
   : f.tur === 'teslim_fisi' ? `/stok/fisler/${f.id}`
   : f.tur === 'toplama' ? `/stok/hazirlik/${f.id}`

@@ -115,6 +115,9 @@ describe('stok: refakat kartları listesi (gerçek PostgreSQL)', () => {
     assert.equal(iptal.durum, 200, JSON.stringify(iptal.govde));
     assert.deepEqual((await liste()).kartlar.map((k) => k.refakat.id), [k2.id]);
     assert.deepEqual((await liste('?durum=tumu')).kartlar.map((k) => [k.refakat.id, k.refakat.durum]), [[k2.id, 'acik'], [k1.id, 'iptal']]);
+    // 4470 T11: malzeme içi Malzeme akışı sekmesi; kartın malzemesiyle gelir, başka malzemeyle hiç gelmez.
+    assert.deepEqual((await liste(`?durum=tumu&malzemeId=${hm}`)).kartlar.map((k) => k.refakat.id), [k2.id, k1.id]);
+    assert.deepEqual((await liste(`?durum=tumu&malzemeId=${mm}`)).kartlar, []);
   });
   test('iptal emrin kartı listede "iptal" emirle gelir, yazdırılamaz, iptal edilebilir; okunamayan emir yalnız kendi satırını boşaltır', async () => {
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];

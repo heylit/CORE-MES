@@ -93,6 +93,32 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
+  test('4470 T11: malzeme süzgeci belgeyi malzemenin satırıyla seçer; başka malzemenin belgesi gelmez, süzgeçsiz liste aynı', async () => {
+    const [a, b] = [await kart(), await kart()];
+    await malKabul(a, '5');
+    await malKabul(b, '7');
+    const kabulu = async (m: number) => (await o().vt.tek<{ id: number }>('SELECT mal_kabul_id AS id FROM stok_mal_kabul_satiri WHERE malzeme_id = $1', [m]))!.id;
+    const [ka, kb] = [await kabulu(a), await kabulu(b)];
+    const kimlikler = async (sorgu: string) => {
+      const c = await fisler(sorgu);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.satirlar.map((s) => `${s.tur}:${s.id}`);
+    };
+    const tumu = await kimlikler('sayfaBoyu=200');
+    assert.ok(tumu.includes(`mal_kabul:${ka}`) && tumu.includes(`mal_kabul:${kb}`));
+    const sadeceA = await kimlikler(`sayfaBoyu=200&malzemeId=${a}`);
+    assert.deepEqual(sadeceA, [`mal_kabul:${ka}`]);
+    assert.equal((await fisler(`malzemeId=${a}`)).govde.toplam, 1);
+    // Hareket fişi türünde de süzülür; mal kabul türüyle ve numarayla aramada başka malzemenin belgesi boş döner.
+    const hfA = await kimlikler(`tur=hareket_fisi&sayfaBoyu=200&malzemeId=${a}`);
+    const hfB = await kimlikler(`tur=hareket_fisi&sayfaBoyu=200&malzemeId=${b}`);
+    assert.equal(hfA.length, 1);
+    assert.ok(!hfB.includes(hfA[0]!));
+    assert.deepEqual(await kimlikler(`tur=mal_kabul&malzemeId=${b}`), [`mal_kabul:${kb}`]);
+    const noB = (await o().vt.tek<{ no: string }>('SELECT no FROM stok_mal_kabul WHERE id = $1', [kb]))!.no;
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(noB)}&malzemeId=${a}`), []);
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(noB)}&malzemeId=${b}`), [`mal_kabul:${kb}`]);
+  });
   test('emir açılınca sarf, üretimden giriş ve fire fişi boş açılır; ikinci açılış çiftlemez', async () => {
     const e = await emir();
     await o().vt.tx((db) => emirAcildiYansit(db, { uretimEmriId: e, kisiId: yoneticiId, stoktanRezerve: false }));
