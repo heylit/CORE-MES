@@ -33,6 +33,25 @@ describe('4471 gönderme eksikleri (T1)', () => {
     assert.deepEqual(gondermeEksikleri(tam({ opType: 'mark', st: { fmt: '{PARCA}-{YY}' } })), ['gonderme-seri']);
   });
 
+  // Test bakışı (14.12): alan alan sınır değerleri; her satır tek alanı bozar.
+  test('alan sınırları: liste, boya, seri, numune, iş emri bilgisi, boşluk metin', () => {
+    const liste = (st: Record<string, unknown>) => gondermeEksikleri(tam({ opType: 'depo', st }));
+    assert.deepEqual(liste({ items: [{ code: 'ORN-K', qty: 0 }] }), ['gonderme-liste'], 'qty 0');
+    assert.deepEqual(liste({ items: [{ code: 'ORN-K', qty: 1 }, { code: '', qty: 1 }] }), ['gonderme-liste'], 'iki kalemden biri kodsuz');
+    assert.deepEqual(liste({ items: [] }), ['gonderme-liste'], 'boş liste');
+    const boya = (st: Record<string, unknown>) => gondermeEksikleri(tam({ opType: 'boya', st }));
+    assert.deepEqual(boya({ dftMin: 70, dftMax: 70 }), ['gonderme-liste'], 'dftMin = dftMax');
+    assert.deepEqual(boya({ cureMin: 0 }), ['gonderme-liste'], 'kür 0');
+    const seri = (fmt: string) => gondermeEksikleri(tam({ opType: 'mark', st: { fmt } }));
+    assert.deepEqual(seri('{PARCA}-SEQ'), ['gonderme-seri'], 'süslü parantezsiz SEQ');
+    assert.deepEqual(seri('{PARCA}-{SEQ}'), []);
+    assert.deepEqual(seri('{PARCA}-{SEQ:4}'), []);
+    assert.deepEqual(gondermeEksikleri(tam({ opType: 'kalite', tmi: { opNo: 10 }, target: 5, st: { n: 8, lot: 1 } })), [], 'CORE paketinde lot hedeftir: n > hedef tam');
+    assert.deepEqual(gondermeEksikleri(tam({ opType: 'kalite', st: { n: 8, lot: 5 } })), ['gonderme-plan'], 'yerel pakette lot < n eksik');
+    for (const alan of ['no', 'part', 'op', 'rev']) assert.deepEqual(gondermeEksikleri(tam({ [alan]: '' })), ['gonderme-bilgi'], alan);
+    assert.deepEqual(gondermeEksikleri(tam({ rev: '  ' })), ['gonderme-bilgi'], 'yalnız boşluk');
+  });
+
   test('tür kuralı: resim yalnız talaşlıda, plan yalnız muayenede gerekir', () => {
     assert.deepEqual(gondermeEksikleri(tam({ opType: 'montaj', st: { bom: [{}] }, primary: null, plan: [] })), []);
     assert.deepEqual(gondermeEksikleri(tam({ plan: [] })), []);
