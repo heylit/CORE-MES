@@ -7,3 +7,7 @@
 .tc-kart .sa-fason-grafik { margin-block: var(--b-5) 0; }
 /* 4000: gönderim yazıldı ama stok taşınmadı; açıklama paragrafından ayrılsın. */
 .sa-gidis-uyari { color: var(--hold); font-weight: 600; margin-block-start: var(--b-2); }
+/* 4465: telefonda sabit ilk sütun daralır; uzun emir kodu tek satırda kalırsa Firma hücresinin üstüne biner, sütun içinde kırılır. */
+@media (max-width: 767px) {
+  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol .sa-nowrap { white-space: normal; overflow-wrap: anywhere; }
+}

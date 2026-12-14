@@ -48,6 +48,31 @@ test.describe('4465 satın alma tabloları sayfa genişliğinde', () => {
   });
 });
 
+// Onaylar: onayda bir talep (ORN verisi, karar ORN Rulman Ltd.); karar gönderilmez.
+const ONAYDA = {
+  ...TALEPLER[1], durum: 'onayda',
+  karar: { mod: 'tek', teklifId: '00000000-0000-4000-8000-000044190202', bolunme: [], gerekce: 'ORN en uygun', kararVerenKisiId: null, kararVerenAdi: '', kararTarihi: '2026-12-12', ogrenilenler: '', sabitKurlar: [], siparisler: [] },
+};
+const onayAcilisi = acilisCevabi.parse({
+  kullanici: { id: 3, ad: 'ORN-Deneme Onaycı' }, talepler: [ONAYDA], tedarikciler: TEDARIKCILER, firmaKartlari: [], katalog: [], ayarlar: AYARLAR,
+});
+
+test.describe('4465 Onaylar tablosu sayfa genişliğinde', () => {
+  test.use({ hesap: 'ornek.mudur' });
+
+  test('Onaylar tablosu geniş ekranda sağa kadar; dar ekranda belge taşmaz', async ({ page, ac }, bilgi) => {
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: onayAcilisi }));
+    if (genisMi(bilgi)) await page.setViewportSize(GENIS);
+    await ac('/satin-alma/onaylar');
+    const tablo = page.getByRole('table', { name: 'Onaylar' });
+    if (genisMi(bilgi)) expect(await sagBosluk(tablo), 'Onaylar').toBeLessThanOrEqual(PAY);
+    else {
+      await expect(tablo.or(page.getByText(/ORN rulman yenileme/).first())).toBeVisible({ timeout: 15_000 });
+      await tasmaYok(page);
+    }
+  });
+});
+
 test.describe('4465 matris tabloları kabını doldurur', () => {
   test.use({ hesap: 'ornek.yonetici' });
 

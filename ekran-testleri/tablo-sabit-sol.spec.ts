@@ -37,3 +37,23 @@ test('Dış operasyonlar: sona kaydırınca yapışık Emir sütunu Gönder dü�
   }
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4465 (Arayüz bakışı): telefonda uzun emir kodu sabit sütunda tek satırda kalınca Firma hücresinin üstüne biniyordu; kod sütun içinde kırılır.
+test('Dış operasyonlar: uzun emir kodu yapışık sütunun içinde kalır, Firma hücresine binmez', async ({ page, ac }) => {
+  const kod = 'MM-ORN-00002-26-12-002';
+  await page.route('**/api/satin-alma-dis-operasyonlar', (r) => (r.request().method() === 'GET'
+    ? r.fulfill(cevap({ hazir: true, operasyonlar: [satir(1, kod)], partiOperasyonlari: [] }))
+    : r.continue()));
+  await ac('/satin-alma/dis-operasyonlar');
+  const kodu = page.getByText(kod, { exact: true });
+  await expect(kodu).toBeVisible({ timeout: 15_000 });
+  const ilk = page.viewportSize()!;
+  for (const g of ilk.width === 360 ? ['360', '360 %130'] : [String(ilk.width)]) {
+    if (g === '360 %130') await page.addStyleTag({ content: YAZI_130 });
+    const tasan = await kodu.evaluate((k) => {
+      const r = document.createRange(); r.selectNodeContents(k);
+      return Math.round(r.getBoundingClientRect().right - k.closest('td')!.getBoundingClientRect().right);
+    });
+    expect(tasan, `${g} px'te kod hücreden ${String(tasan)} px taşıyor`).toBeLessThanOrEqual(0);
+  }
+});

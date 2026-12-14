@@ -16,6 +16,9 @@ import * as gorunum from '../merkez/views.ts';
 import * as docs from '../merkez/docs.ts';
 import { Teklifler } from './Teklifler.tsx';
 
+const csvIndir = vi.hoisted(() => vi.fn());
+vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...(await asil<object>()), csvIndir }));
+
 // 4418 madde 2-4, 7: Teklifler listesi talep başına tek satır, fiyatsız; Durum seçimi sayılı; satıra basınca talebin teklif adımı.
 const gun = (fark: number) => { const d = new Date(`${todayStr()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + fark); return d.toISOString().slice(0, 10); };
 const teklif = (id: string, firma: string, fiyatlar: Record<string, number>): Quote => ({
@@ -210,6 +213,30 @@ describe('Teklifler (4418)', () => {
 });
 
 // 4450: tabloya eklenip sorulmamış firma alt satırda "sorulmadı" ve "Sorulmadı"; Teklifler'den form basılınca o firma bugün sorulur.
+describe('Teklifler seçilen / siparişte (4465 b)', () => {
+  beforeEach(() => {
+    S.requests.e = talep({
+      id: 'e', no: 'ST-ORN-E', status: 'ordered', rfqs: [{ supplierId: 'f1', sentAt: gun(-9), dueDate: gun(-8) }], quotes: [teklif('q1', 'f1', { k1: 3, k2: 4 })],
+      award: { mode: 'split', quoteId: null, splits: { k1: 'q1' }, reason: '', by: '', decidedAt: gun(-7) },
+    });
+    bump();
+  });
+
+  it('siparişe dönen talepte hücre ve CSV seçilen ile siparişte değerini birlikte yazar', () => {
+    ciz();
+    fireEvent.change(durumSecimi(), { target: { value: 'siparis' } });
+    const e = satirlar().find((r) => within(r).queryByText('ST-ORN-E'))!;
+    expect(hucre(e, 'secilen')).toBe('1/2siparişte 1/2');
+    csvIndir.mockClear();
+    fireEvent.click(screen.getByLabelText('Tablo seçenekleri', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, veri] = csvIndir.mock.calls[0] as [string, string[], unknown[][]];
+    expect(basliklar).toContain('Seçilen / siparişte');
+    expect(basliklar).not.toContain('Tedarikçiler');
+    expect(veri.map((v) => v[basliklar.indexOf('Seçilen / siparişte')])).toEqual(['seçilen 1/2, siparişte 1/2']);
+  });
+});
+
 describe('Teklifler sorulmamış tedarikçi (4450)', () => {
   beforeEach(() => {
     S.requests.a!.rfqs![0]!.sentAt = null;
