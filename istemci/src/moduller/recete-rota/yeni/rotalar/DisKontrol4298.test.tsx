@@ -86,11 +86,12 @@ describe('4360 fason türü kuralları', () => {
 });
 
 describe('4360 düzenleme paneli: fason türü', () => {
-  it('fason adımında yalnız "Fason türü" seçilir; dönüşte kontrol seçimi yok, kontrolün ayrı operasyon olduğu yazılıdır; "Dış kontrol" çıkmaz', async () => {
+  // 4477: "Dönüşte kontrol" geri geldi (boşsa GKK); ipucu ayrı GKK operasyonu eklenmeyeceğini söyler.
+  it('fason adımında "Fason türü" ve "Dönüşte kontrol" (GKK) seçilir; ayrı GKK operasyonu gerekmediği yazılıdır; "Dış kontrol" çıkmaz', async () => {
     const panel = await panelAc([{ stationId: null, fason: true, fasonId: null }, { id: 'o20', seq: 20, opNo: 20, ins: [] }]);
     expect((within(panel).getByLabelText('Fason türü') as HTMLSelectElement).value).toBe('uretim');
-    expect(within(panel).queryByLabelText('Dönüşte kontrol')).toBeNull();
-    expect(within(panel).getByText(/arkasına ayrı operasyon ekleyin/)).toBeTruthy();
+    expect((within(panel).getByLabelText('Dönüşte kontrol') as HTMLSelectElement).value).toBe('gkk');
+    expect(within(panel).getByText(/Ayrı GKK operasyonu eklemeyin/)).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: /Dış kontrol/ })).toBeNull();
   });
 

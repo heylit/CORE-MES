@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4360: fason adımında yalnız "Fason türü" seçilir (Dış üretim / Dış muayene); dönüşte kontrol seçimi ve "Dış kontrol" düğmesi yeni adımda
-// yoktur, kontrolün ayrı operasyon olduğunu ipucu söyler. Kalite kontrol operasyonunda tür varsayılanı Dış muayene; akış şeması kutusu türü
+// 4360: fason adımında "Fason türü" seçilir (Dış üretim / Dış muayene); "Dış kontrol" düğmesi yeni adımda yoktur. 4477: "Dönüşte kontrol"
+// (boşsa GKK) geri geldi; ipucu ayrı GKK operasyonu eklenmeyeceğini söyler. Kalite kontrol operasyonunda tür varsayılanı Dış muayene; akış şeması kutusu türü
 // yazar. 360, 768 ve 1280 genişlikte yatay taşma yok, rota içeriği kaydedilmez (değişiklik taslakta kalır).
 // Düzenleyici her değişikliği 800 ms sonra kendisi kaydeder (useRotaDuzeni KAYIT_GECIKMESI); sayfa saati ilk değişiklikten önce
 // durdurulur: otomatik kayıt koşu hızından bağımsız olarak hiç çalışmaz.
@@ -10,7 +10,7 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
 
 test.describe('4360 fason türü', () => {
-  test('fasonda yalnız Fason türü; kalite operasyonunda Dış muayene, şema kutusu türü yazar; Dış kontrol yok', async ({ page, ag, ac }, bilgi) => {
+  test('fasonda Fason türü ve Dönüşte kontrol (GKK); kalite operasyonunda Dış muayene, şema kutusu türü yazar; Dış kontrol yok', async ({ page, ag, ac }, bilgi) => {
     const kayitlar: string[] = [];
     page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/rota\/.*(icerik|kaydet|onaya)/.test(r.url())) kayitlar.push(r.url()); });
     await page.clock.install();
@@ -42,8 +42,9 @@ test.describe('4360 fason türü', () => {
     await panel.getByRole('button', { name: /Fason \(dış\)/ }).click();
     const tur = panel.getByLabel('Fason türü');
     await expect(tur).toHaveValue('muayene');
-    await expect(panel.getByLabel('Dönüşte kontrol')).toHaveCount(0);
-    await expect(panel.getByText(/arkasına ayrı operasyon ekleyin/)).toBeVisible();
+    // 4477: fason adımı dönüşte kontrolü yeniden taşır; boş GKK'dır, ayrı GKK operasyonu eklenmez.
+    await expect(panel.getByLabel('Dönüşte kontrol')).toHaveValue('gkk');
+    await expect(panel.getByText(/Ayrı GKK operasyonu eklemeyin/)).toBeVisible();
     await expect(sema.locator('.tc-rr1-opbox').first()).toContainText('Dış muayene:');
     await tur.selectOption('uretim');
     await expect(sema.locator('.tc-rr1-opbox').first()).toContainText('Dış üretim:');
