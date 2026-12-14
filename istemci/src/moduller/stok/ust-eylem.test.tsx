@@ -466,6 +466,51 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/51/iptal-et')?.govde).toMatchObject({ surum: 3 }));
   });
 
+  it('4489 U1: Depo sepetim süzgecinde Elimde başlığı istasyon sepetinin sayısını göstermez; öteki süzgeçlerde satır sayısı', async () => {
+    const DEPO: Kullanici = { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] };
+    ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET), 'GET /stok/sepet': () => json(200, { satirlar: [] }) }, KUTU_ISTASYONLU, DEPO);
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
+    await screen.findByRole('list', { name: 'Freze 2 sepeti' });
+    expect(screen.getByRole('heading', { name: /^Elimde\s*2$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Depo sepetim' }));
+    expect(await screen.findByRole('heading', { name: /^Elimde$/ })).toBeTruthy();
+  });
+
+  it('4489 S2: yer değiştirilip Vazgeç basılınca gönderim rotadaki sonraki yere gider', async () => {
+    const { istekler, liste } = await elimdekiler({ 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) });
+    fireEvent.click(within(liste).getByRole('button', { name: 'Adet ya da yeri değiştir' }));
+    const yer = within(liste).getByRole('combobox', { name: 'Teslim yeri' }) as HTMLSelectElement;
+    await waitFor(() => expect(within(yer).getAllByRole('option').length).toBeGreaterThan(1));
+    fireEvent.change(yer, { target: { value: 'k:5' } });
+    expect(yer.value).toBe('k:5');
+    fireEvent.click(within(liste).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ hedef: { istasyonId: 1 }, miktar: '5.000' }));
+  });
+
+  it('4489 S3 ve S9: üretim kökenli olmayan serbest satırda "burada işlenince gönderilir"; sonraki varken not Ayrıntı altında', async () => {
+    const satir = SEPET.satirlar[0]!;
+    const sepet: IstasyonSepetiCevabi = { ...SEPET, satirlar: [
+      { ...satir, koken: 'teslim', malzemeId: 905, ad: 'Deneme girdi' },
+      { ...satir, malzemeId: 906, ad: 'Deneme fasonlu', sonrakiYok: 'fason' },
+    ] };
+    const { liste } = await elimdekiler({ 'GET /stok/teslim-kutusu/sepet': () => json(200, sepet) });
+    const [girdi, fasonlu] = within(liste).getAllByRole('listitem');
+    expect(within(girdi!).getByText('Sonraki: Torna 1 · burada işlenince gönderilir')).toBeTruthy();
+    expect(within(girdi!).queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
+    expect(within(fasonlu!).getByText('Sonraki: Torna 1')).toBeTruthy();
+    expect(katliMi(within(fasonlu!).getByText('Sonraki adım fason: Teslim et ile gönderin.'))).toBe(true);
+  });
+
+  it('4489 T6: Gönderdiklerim kartında durum satırı "→ hedef"', async () => {
+    await elimdekiler({}, { ...KUTU_ISTASYONLU, gonderdiklerim: [YOLDA] });
+    const kart = within(screen.getByRole('list', { name: 'Gönderdiklerim' })).getByRole('listitem');
+    const satir = within(kart).getByText('→ Freze 2');
+    expect(katliMi(satir)).toBe(false);
+    expect(satir.closest('.tc-stok-kart-durum')).not.toBeNull();
+  });
+
   it('4489 T9: geri düğmesi ve konum değiştir yazısız simge, adları aynen', async () => {
     await elimdekiler({}, { ...KUTU_ISTASYONLU, istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'T3', ad: 'Torna 3' }] });
     expect(screen.getByRole('button', { name: 'Kameraya dön' }).textContent).toBe('');
