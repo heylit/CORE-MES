@@ -417,6 +417,11 @@ export function bekletmeGorevi(g: Gorev | null, bekletme: string | null | undefi
   if (!bekletme || g === null || !g.act || !BEKLEMEDE_KAPALI.has(g.act)) return g;
   return { tone: 'hold', icon: 'pause', t: 'Emir beklemede', d: `${bekletme} · adım başlatılamaz; bekletmeyi emri düzenleyen kaldırır`, act: null, quiet: true, key: 'beklet' };
 }
+// 4471 D2: kapalı başlatma düğmesinin nedeni düğmenin yanında tam yazar (bant ve durum etiketi darda kesilir).
+export function bekletmeNotu(durum: string, bekletme: string | null | undefined, kilitli: boolean): string | null {
+  if (!kilitli || !bekletme || !durumDugmeleriHam(durum).some((d) => BEKLEMEDE_KAPALI.has(d.eylem))) return null;
+  return `Başlatılamaz, emir beklemede: ${bekletme}. Bekletmeyi emri düzenleyen kaldırır.`;
+}
 function durumDugmeleriHam(durum: string): DurumDugmesi[] {
   if (durum === 'queued') return [
     { key: 'su', eylem: 'setup', simge: 'wrench', etiket: 'Hazırlık', ton: 'hazard' },
