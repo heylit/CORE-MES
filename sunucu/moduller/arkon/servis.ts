@@ -52,7 +52,7 @@ import {
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, fasonDonusuAdimlari, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
-  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari,
+  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
@@ -918,6 +918,10 @@ export async function belgeYaz(
   const bicim = belgeBicimiHatasi(depo, g.govde, kimlik);
   if (bicim !== null) throw dogrulama(bicim.ileti, bicim.alan);
   if (depo === 'downs') return durusBelgesiYaz(db, kullanici, kimlik, { ...g, govde: g.govde });
+  // 4474 D3: yayına geçen iş emri paketi, belge kilidinden ÖNCE üst emri paylaşımlı kilitler (emir -> belge sırası, emri tutup paket yazan
+  // yollarla aynı); adedi değişen emirle yayın sıraya girer. Geçiş kilitsiz okumayla bulunur, yarışan yazım sürüm denetiminde çakışır.
+  const yayinaGecen = depo === 'pkgs' ? paketYayinGecisi(kimlik, (await sorgular.belge(db, depo, kimlik))?.govde, g.govde) : null;
+  if (yayinaGecen?.yayinda === true) await yayinIcinUstEmriKilitle(db, yayinaGecen.isEmriId);
   const mevcut = await sorgular.surumKilitle(db, depo, kimlik);
   if (yerelPaketReddi(depo, kimlik, mevcut)) throw yetkiYok(ILETILER.yerelPaket);
   const guncel = mevcut === null ? null : await sorgular.belge(db, depo, kimlik);

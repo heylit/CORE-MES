@@ -134,3 +134,10 @@ export async function adetDegistir(db: Db, kullanici: Kullanici, id: number, g: 
 
 // Emrin kayıt defteri için: adet değişimleri sırayla, kişi adıyla çağıran birleştirir.
 export const emrinAdetDegisimleri = (db: Db, emirId: number) => s.adetDegisimleri(db, emirId);
+
+// 4474 D3 (Risk U1): paket yayını iş emrinin üst emrini paylaşımlı kilitler. Adet komutu emri FOR UPDATE tuttuğu için yayın onun bitmesini
+// bekler; önce giren yayın da kilidi işlem sonuna dek tuttuğundan adet komutu bekler ve koşulları yayından sonra okur (terminalde: 409).
+// Terminal başlatma yayına bağlı olduğu için (kayıt kapısı, arkon isEmriYayinda) ayrıca kilit istemez.
+export async function yayinIcinUstEmriKilitle(db: Db, isEmriId: number): Promise<void> {
+  await s.isEmrininUstEmriniPaylas(db, isEmriId);
+}
