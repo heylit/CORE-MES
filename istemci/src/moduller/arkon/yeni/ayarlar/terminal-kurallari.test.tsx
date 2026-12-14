@@ -199,7 +199,10 @@ describe('4471 Üretim kuralları tablosu', () => {
     expect(within(satir).getAllByText('—')).toHaveLength(3);
     expect(satir.closest('tbody')!.textContent).toMatch(/İş, istasyon ve makine/);
     for (const ad of ['Kalite kararı ya da otomatik kontrol adımı', 'Fason adım', 'İstasyonsuz adım', 'SmartES makinesi olan istasyonda makine seçmeden başlatma', 'Okutulan refakat kartı yok ya da iptal']) {
-      expect(within(satirOf(k, ad)).queryAllByRole('combobox'), ad).toHaveLength(0);
+      const r = satirOf(k, ad);
+      expect(within(r).queryAllByRole('combobox'), ad).toHaveLength(0);
+      expect(r.querySelector('td[data-asama="Başlatırken"] .tc-tk-kilitli-rozet'), `${ad}: kilit Başlatırken sütununda`).not.toBeNull();
+      expect(r.querySelector('td[data-asama="Üretim sırasında"]')!.hasAttribute('data-bos'), ad).toBe(true);
     }
     expect(within(k).getAllByRole('rowheader', { name: /^Emir beklemede/ })).toHaveLength(1);
     fireEvent.change(h, { target: { value: 'durdur' } });

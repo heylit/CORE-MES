@@ -10,7 +10,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { emirAyar, emirBaslat, emirDevam, emirDuraklat, makineDevral } from './disari.ts';
 import { elleEngelleriyle } from './kural-gecisi.ts';
 import { EMIR_BEKLEMEDE } from './kurallar.ts';
-import { emirAc, emirAyrintisi, emirBeklet, emirBekletmeKaldir } from './servis.ts';
+import { emirAc, emirAyrintisi, emirBeklet, emirBekletmeKaldir, smartesKaynagiyla } from './servis.ts';
 
 // 4471 D2 (karar 14.12 "a Risk cizgisiyle"): "Emir beklemede" Başlatırken satırı üç etkiyle. Kurulum Durdurur; kalite nedenli bekletme,
 // elle giriş her etkide durur; gevşek etkide iz geçiş defterine yazılır, bekletme kalkmaz.
@@ -221,6 +221,21 @@ describe('uretim-emirleri bekletme geçişi (gerçek PostgreSQL)', () => {
       await assert.rejects(vt().tx((db) => elleEngelleriyle(db, () => emirBaslat(db, operator, b, undefined, new Date().toISOString()))), bekletmeReddi);
       await vt().tx((db) => elleEngelleriyle(db, () => emirBaslat(db, operator, b, undefined, once(5))));
       assert.equal((await durum(b)).durum, 'basladi');
+      assert.deepEqual(await izler(b), []);
+      // Ayarda geçiş penceresi yok: elle kanalındaki hazırlık da (Arkon elle kaydı) bugünkü gibi reddedilir, iz yazılmaz.
+      const a = await bekletilmis();
+      // saat-serbest: giriş anı şimdi, bekletmeden sonra; yalnız sıra sınanır
+      await assert.rejects(vt().tx((db) => elleEngelleriyle(db, () => emirAyar(db, operator, a, new Date().toISOString()))), bekletmeReddi);
+      assert.deepEqual(await izler(a), []);
+    } finally { await kip(null); }
+  });
+
+  test('SmartES hareketi Uyarır olsa da bekletilmiş emirde başlatma ve hazırlığı reddeder, iz yok', async () => {
+    await kip('gec');
+    try {
+      const b = await bekletilmis();
+      await assert.rejects(vt().tx((db) => smartesKaynagiyla(db, 1, () => emirBaslat(db, operator, b))), bekletmeReddi);
+      await assert.rejects(vt().tx((db) => smartesKaynagiyla(db, 2, () => emirAyar(db, operator, b))), bekletmeReddi);
       assert.deepEqual(await izler(b), []);
     } finally { await kip(null); }
   });
