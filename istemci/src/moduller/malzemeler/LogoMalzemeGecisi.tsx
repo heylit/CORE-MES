@@ -678,8 +678,10 @@ function erpSonucuIndir(c: ErpKoduDoldurCevabi): void {
 }
 
 // Tek kart alma (2116-4 a, 2116-3 c): bugünkü "Al" penceresi aynen.
+// 4463: seçicideki Logo satırı da açar; pencere yalnız bu alanları okur.
+export type AlinacakLogoKarti = Pick<Satir, 'logoKayitNo' | 'kod' | 'ad' | 'kartTuru' | 'birimSeti' | 'koduUyar'>;
 export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi }: {
-  satir: Satir; turAdlari: Readonly<Record<string, string>>; karsiliklar: readonly LogoKarsiligi[]; kapat: () => void; alindi: () => Promise<void>;
+  satir: AlinacakLogoKarti; turAdlari: Readonly<Record<string, string>>; karsiliklar: readonly LogoKarsiligi[]; kapat: () => void; alindi: () => Promise<void>;
 }) {
   const [tur, turYaz] = useState(() => tekKarsilik(karsiliklar, 'tur', satir.kartTuru));
   const [birim, birimYaz] = useState(() => tekKarsilik(karsiliklar, 'birim', satir.birimSeti));
@@ -699,6 +701,8 @@ export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi 
   });
   const gonder = (o: FormEvent) => {
     o.preventDefault();
+    // Pencere başka bir formun içinden açılabilir (talep kalemi); React olayı portaldan o forma kabarmasın.
+    o.stopPropagation();
     al.mutate();
   };
   return (

@@ -70,3 +70,10 @@ export async function kartAyrintiSatirlari(kart: KartKaydiKisaltmasi): Promise<{
     .filter((s) => s.deger.trim() !== '' && s.deger !== '—' && !KAPALI_SATIR.has(s.ad) && !/^Açıklama \d/.test(s.ad) && s.deger !== kod)
     .map((s) => ({ ad: s.ad, deger: turkce(s.deger) }));
 }
+
+// 4463: malzeme seçicilerinin "Logo'da" bölümü ve alma penceresi; ilk kullanımda ayrı parça olarak yüklenir, Suspense içinde kullanılır.
+export const LogoSecimBolumu = lazy(() => import('./LogoSecimBolumu.tsx').then((m) => ({ default: m.LogoSecimBolumu })));
+export const LogoAlmaPenceresi = lazy(() => import('./LogoSecimBolumu.tsx').then((m) => ({ default: m.LogoAlmaPenceresi })));
+export type { AlinacakLogoKarti } from './LogoMalzemeGecisi.tsx';
+// main.tsx bunu ortak seçici yuvasına kurar (malzemeLogoParcalariniKur); testler de aynı nesneyi kurar.
+export const MALZEME_LOGO_PARCALARI = { Bolum: LogoSecimBolumu, AlmaPenceresi: LogoAlmaPenceresi };

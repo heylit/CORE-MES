@@ -1,14 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { malzemeLogoParcalariniKur } from '../../../ortak/arayuz/index.ts';
+import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
 
 // 4088, 4439: Yeni talep formu tek çerçevede üç kısım (talep bilgisi, kalemler, çizim), zorunlu işareti, alanın altında hata ve eylem çubuğunda özet.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const KARTLAR = { malzemeler: [{ no: 7, kod: 'ORN-MLZ-0007', ad: 'ORN rulman', birim: 'adet', kategori: null, katalogId: null }] } satisfies MalzemeSecenekleriCevabi;
+const LOGO = { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 40, kod: 'ORN-LG-1040', ad: 'ORN rulman 40', birimSeti: 'ADET', kartTuru: '13', aktif: true, durum: 'yeni', koduUyar: true, tmi: null }] } satisfies LogoSeciciAramaCevabi;
 const EMIRLER = { emirler: [{ id: 31, emirNo: 'ORN-UE-0031', parcaNo: 'ORN-P-31', parcaAd: 'ORN parça' }] } satisfies AcikEmirlerCevabi;
 
 const TALEP = {
@@ -17,12 +21,18 @@ const TALEP = {
   kalemler: [{ id: '00000000-0000-4000-8000-0000000000a1', ad: 'ORN rulman', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, aciklama: 'ORN 6 m boy' }],
 } as unknown as Talebim;
 
-function kur({ basarili = false, duzenlenen = null as Talebim | null } = {}) {
+function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler = ['satin-alma.talep-ac'] } = {}) {
   const gonderilen: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
+    if (yol === '/oturum') return json(200, { kullanici: { id: 2, ad: 'ORN talepçi', islemler } });
+    if (yol === '/logo-gecisi/malzeme-ekle') return json(200, { eklenen: 1 });
+    if (yol === '/malzeme-logo-durumu') return json(200, { kartlar: [], karsiliklar: [], kartTuruSecenekleri: [], karsilikYazabilir: false });
+    if (yol === '/malzeme-birimleri') return json(200, { birimler: [{ kod: 'adet', aktif: true }] });
+    if (yol === '/malzeme-logo-kartlari/40/al') return json(200, { id: 'k40', stok_kodu: 'SR-ORN-00040', eslendi: false });
+    if (yol.startsWith('/malzeme-secici-logo?')) return json(200, LOGO);
     if (yol.startsWith('/satin-alma-cizim') || yol.startsWith('/cizim')) return json(200, { cizimler: [] });
     if (yol === '/satin-alma-talepleri/hizli-ac' && basarili) { gonderilen.push(JSON.parse(String(istek?.body))); return json(200, TALEP); }
     if (yol === '/satin-alma-talepleri/hizli-ac') { gonderilen.push(JSON.parse(String(istek?.body))); return json(409, { kod: 'CAKISMA', mesaj: 'ORN sunucu reddetti.' }); }
@@ -43,6 +53,8 @@ const adiylaYaz = () => {
   fireEvent.focus(screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!);
   fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
 };
+beforeAll(() => { malzemeLogoParcalariniKur(MALZEME_LOGO_PARCALARI); });
+afterAll(() => { malzemeLogoParcalariniKur(null); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4088 Yeni talep formu düzeni', () => {
@@ -149,5 +161,37 @@ describe('4088 Yeni talep formu düzeni', () => {
     kur();
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: malzemeyi seçin ya da adıyla yazın.');
+  });
+});
+
+describe('4463 talep kalem seçicisinde Logo bölümü', () => {
+  it('üç harf yazınca kendiliğinden Logo\'da bölümü gelir; talepçi CORE\'a alamaz, kart açılmasını ister', async () => {
+    kur();
+    const kutu = screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!;
+    fireEvent.focus(kutu);
+    fireEvent.change(kutu, { target: { value: 'rulman' } });
+    const logo = await screen.findByRole('region', { name: "Logo'da" }, { timeout: 3000 });
+    expect(await within(logo).findByText('ORN rulman 40', {}, { timeout: 3000 })).toBeTruthy();
+    expect(within(logo).queryByRole('button', { name: /CORE'a al/ })).toBeNull();
+    expect(within(logo).getByRole('link', { name: /Kart açılmasını iste/ })).toBeTruthy();
+  });
+
+  it('malzeme yazabilen Logo kartını CORE\'a alınca kart taslak açılır; kalem Logo adıyla "kart bekliyor" yazılır', async () => {
+    const gonderilen = kur({ islemler: ['satin-alma.talep-ac', 'malzemeler.yaz'] });
+    const kutu = screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!;
+    fireEvent.focus(kutu);
+    fireEvent.change(kutu, { target: { value: 'rulman' } });
+    fireEvent.click(await screen.findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 }));
+    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    const pencere = screen.getByRole('dialog', { name: /Logo'dan al/ });
+    fireEvent.change(within(pencere).getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
+    await within(pencere).findByRole('option', { name: /adet/ });
+    fireEvent.change(within(pencere).getByLabelText(/^Birim/), { target: { value: 'adet' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect((screen.getByLabelText('Kalem adı') as HTMLInputElement).value).toBe('ORN rulman 40'));
+    expect(screen.getByText('kart bekliyor')).toBeTruthy();
+    // Alma penceresinin gönderimi talep formunu göndermez (pencere kalem içinden açılır).
+    expect(gonderilen).toEqual([]);
+    expect(screen.queryByText(/Gönderilmedi/)).toBeNull();
   });
 });

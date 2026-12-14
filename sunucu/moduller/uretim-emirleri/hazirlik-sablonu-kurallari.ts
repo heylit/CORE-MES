@@ -1,3 +1,4 @@
+import { gondermeMaddesiMi } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 // 3688: hazırlık şablonunun saf kuralları (SQL yok). Servis ve test aynı kuralı kullanır.
 export const TUR_VARSAYILAN = 'varsayilan';
 export const SABLON_MADDE_TEKRARI = 'Aynı madde şablonda iki kez yazılamaz.';
@@ -17,12 +18,13 @@ export const turTipi = (tur: string): number | null => (tur === TUR_VARSAYILAN ?
 
 interface Satir { madde: string; gerekli: boolean; rolId: number | null; gun: number }
 
+// 4471: gönderirken eksik bilgi maddeleri (madde tablosunda değil, ortak listede) şablonda tür başına gerekli/gerekmez yazılır.
 // Maddeler açık ve tekrarsız olmalı; roller var olmalı. Kapanan madde (gerekli=false) tür şablonunda serbesttir; durduran madde şablonda varsayılan olarak
 // gerekli ve kilitlidir (3740: yalnız müdür gerekçeyle kapatır, bkz. durduranKapatmaIhlali); emirde hiçbir zaman kapatılamaz (3642).
 export function sablonIhlali(satirlar: readonly Satir[], acikMaddeler: ReadonlySet<string>, varOlanRoller: ReadonlySet<number>): string | null {
   const gorulen = new Set<string>();
   for (const s of satirlar) {
-    if (!acikMaddeler.has(s.madde)) return SABLON_MADDE_KAPALI;
+    if (!acikMaddeler.has(s.madde) && !gondermeMaddesiMi(s.madde)) return SABLON_MADDE_KAPALI;
     if (gorulen.has(s.madde)) return SABLON_MADDE_TEKRARI;
     gorulen.add(s.madde);
     if (s.rolId !== null && !varOlanRoller.has(s.rolId)) return SABLON_ROL_YOK;

@@ -11,6 +11,7 @@ import { surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
+import { type GondermeAyari, gondermeMaddesiMi } from './gonderme-kurallari.ts';
 import { SON_DURUM_EN_COK, TOPLU_EN_COK_KALEM } from './adim-matrisi-kurali.ts';
 import { KOD_DESENI as NEDEN_KODU } from './durus-nedenleri.ts';
 import { ayarSemasi } from './ayarlar.ts';
@@ -1091,6 +1092,8 @@ export const hazirlikMaddesi = z.enum(HAZIRLIK_MADDELERI);
 // modül verir; özel maddenin kodu `ozel-<harf>` olur, hâlini hazırlık görevi verir ve yalnız uyarır. Durduran üç madde kapatılamaz.
 export const OZEL_MADDE_DESENI = /^ozel-[a-z]{1,8}$/;
 export const hazirlikMaddeKodu = z.string().refine((k) => (HAZIRLIK_MADDELERI as readonly string[]).includes(k) || OZEL_MADDE_DESENI.test(k), 'Hazırlık maddesi bulunamadı.');
+// 4471: şablon satırı gönderirken eksik bilgi maddesini de alır (madde tablosunda değil).
+const sablonMaddeKodu = z.string().refine((k) => (HAZIRLIK_MADDELERI as readonly string[]).includes(k) || OZEL_MADDE_DESENI.test(k) || gondermeMaddesiMi(k), 'Hazırlık maddesi bulunamadı.');
 export const hazirlikMaddeTanimi = z.object({
   kod: z.string(), ad: z.string(), kisa: z.string(), sira: z.number().int(), acik: z.boolean(), sistem: z.boolean(), durduran: z.boolean(),
   // 4273: başlatmadaki etki (Terminal kuralları'nda seçilir). İsteğe bağlı: sunucu her zaman yazar.
@@ -1149,7 +1152,7 @@ export type HazirlikGerekmezCevabi = z.infer<typeof hazirlikGerekmezCevabi>;
 // 3688: hazırlık şablonu operasyon türüne göre (Faz 1). Tür null: varsayılan şablon (tipi olmayan adım). Kaydet yeni sürüm yazar;
 // beklenenSurum şablonun ekranın gördüğü sürümüdür (ilk kayıtta null), eskiyse sunucu 409 verir. Rol ve gün Faz 1'de yalnız saklanır.
 export const hazirlikSablonSatiri = z.object({
-  madde: hazirlikMaddeKodu,
+  madde: sablonMaddeKodu,
   gerekli: z.boolean(),
   rolId: z.number().int().positive().nullable(),
   gun: z.number().int().min(0).max(60),
@@ -1872,6 +1875,9 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
   'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-malzeme-yok',
   'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi',
+  // 4471: gönderirken eksik bilgi satırları aynı tek kartta, aynı yazma kuralıyla (yalnız yönetici).
+  'uretim-emirleri.gonderme-adim', 'uretim-emirleri.gonderme-bilgi', 'uretim-emirleri.gonderme-resim', 'uretim-emirleri.gonderme-plan',
+  'uretim-emirleri.gonderme-liste', 'uretim-emirleri.gonderme-seri',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 // 4273: etki satırlarının kurulum varsayılanı ve bölümleri istemci de okur diye sabitler dosyasındadır.
@@ -1879,6 +1885,7 @@ export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 type AyarKuralda<T extends TerminalKuraliAyari> = T;
 export type TerminalEtkiAyariKuralda = AyarKuralda<TerminalEtkiAyari>;
 export type ElleEngelAyariKuralda = AyarKuralda<ElleEngelAyari>;
+export type GondermeAyariKuralda = AyarKuralda<GondermeAyari>;
 // 4273 (FARK 4, G1): hazırlık maddesinin etkisi madde tablosundadır. Çizim ve yayın hep Durdurur (121 a; kilitli). Kurulum varsayılanı
 // 4271 öncesi davranıştır: çizim, yayın, talimat okundu Durdurur; CNC Uyarır (4213-2 Direkt geç); öteki ve özel maddeler Uyarır.
 export const KILITLI_HAZIRLIK_ETKISI: readonly string[] = ['cizim', 'yayin'];

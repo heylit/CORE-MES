@@ -1,0 +1,38 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { BildirimSaglayici } from '../arayuz/index.ts';
+import { TeknikResim, type TeknikResimKontrolu } from './TeknikResim.tsx';
+
+// 4478: Üretim Terminali'nin (besliCubuk) yan araç çubuğunda yalnız Ölçümler, Yakınlaştır, Uzaklaştır, Sığdır ve Odak modu durur; "Diğer"
+// menüsü ve Dokümanlar yoktur. Öteki ekranların çubuğu değişmez (Dokümanlar durur).
+afterEach(() => { cleanup(); });
+
+const kontrol: TeknikResimKontrolu = {
+  anahtar: 'orn', dosyalar: [], anaResim: null, balonlar: [], balonlarYaz: () => {}, olcumler: {}, olcumlerYaz: () => {}, saltOkunur: true,
+};
+const cubuk = () => screen.getByRole('toolbar', { name: 'Teknik resim araçları' });
+const adlar = () => within(cubuk()).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+
+describe('terminal teknik resim çubuğu (4478)', () => {
+  it('yalnız beş araç; Diğer ve Dokümanlar yok; Odak modu tam ekranı açıp kapatır', () => {
+    render(<BildirimSaglayici><TeknikResim kontrol={kontrol} besliCubuk /></BildirimSaglayici>);
+    expect(adlar()).toEqual(['Ölçüm listesi', 'Yakınlaştır', 'Uzaklaştır', 'Sığdır', 'Odak modu · tam ekran']);
+    expect(screen.queryByRole('button', { name: 'Dokümanlar' })).toBeNull();
+    expect(within(cubuk()).getByRole('button', { name: 'Uzaklaştır' }).textContent).toBe('Uzaklaştır');
+    // Örnek pakette resim yok: yakınlaştırma araçları pasif, Odak modu açık kalır.
+    expect((within(cubuk()).getByRole('button', { name: 'Uzaklaştır' }) as HTMLButtonElement).disabled).toBe(true);
+    const odak = within(cubuk()).getByRole('button', { name: 'Odak modu · tam ekran' });
+    expect(odak.textContent).toBe('Odak');
+    fireEvent.click(odak);
+    expect(within(cubuk()).getByRole('button', { name: 'Odak modundan çık' }).textContent).toBe('Çık');
+    expect(screen.getByRole('region', { name: 'Teknik resim' }).className).toContain('tc-ay5-tam');
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Odak modundan çık' }));
+    expect(screen.getByRole('region', { name: 'Teknik resim' }).className).not.toContain('tc-ay5-tam');
+  });
+
+  it('terminal dışındaki çubukta Dokümanlar durur', () => {
+    render(<BildirimSaglayici><TeknikResim kontrol={kontrol} /></BildirimSaglayici>);
+    expect(screen.getByRole('button', { name: 'Dokümanlar' })).toBeTruthy();
+    expect(adlar()).not.toContain('Diğer araçlar');
+  });
+});

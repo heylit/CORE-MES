@@ -582,7 +582,7 @@ test.describe('M-3321 3B modelden öner', () => {
   });
 });
 
-// 3319 a: katalogda "Logo'da da ara". Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner, ekranın düzeni ve akışı sınanır.
+// 3319 a, 4463 B: katalogda Logo araması (yazınca kendiliğinden). Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner, ekranın düzeni ve akışı sınanır.
 test.describe('M-3319 katalogda Logo araması', () => {
   const satir = (no: number, kod: string, ad: string, durum: 'yeni' | 'bagli' | 'bagsiz', aktif: boolean, kartTuru: string, tmi: unknown = null) => ({
     logoKayitNo: no, kod, ad, birimSeti: 'ADET', kartTuru, aktif, stok: null, sonHareket: null, kullanimNedenleri: null, durum, koduUyar: true,
@@ -617,8 +617,7 @@ test.describe('M-3319 katalogda Logo araması', () => {
     await expect(dugme).toBeDisabled();
     await expect(page.getByText('En az 3 karakter yazın.')).toBeVisible();
     await ara.fill('mil');
-    await expect(dugme).toBeEnabled();
-    await dugme.click();
+    // 4463 B: düğmeye basmadan, yazma bitince Logo'da da aranır.
     const serit = page.getByRole('region', { name: "Logo'da bulunanlar" });
     await expect(serit.getByText('ORN-LG-1040')).toBeVisible();
     await expect(serit.getByRole('button', { name: "ORN-LG-1040 CORE'a al" })).toBeVisible();
