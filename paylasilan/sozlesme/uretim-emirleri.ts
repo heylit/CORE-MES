@@ -893,6 +893,8 @@ export const isEmriSemasi = z.object({
   donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
   kontrolBeklemeGun: z.number().int().nullable().optional(),
   gkkKabulAdet: z.number().int().nullable().optional(),
+  // 4477: fasonun dönüşü karantinaya girer ve GKK kararıyla ilerler ('karantina' emir, dış kontrol ardılı yok). İsteğe bağlı: sunucu her zaman yazar.
+  karantinaGkk: z.boolean().optional(),
   kaynak: isEmriKaynagi.nullable(),
   istasyon: kodluKayit.nullable(),
   ayarSuresiDk: ondalikMetinSemasi.nullable(),

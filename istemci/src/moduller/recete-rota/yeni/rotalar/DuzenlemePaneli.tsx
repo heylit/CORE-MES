@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FASON_TURLERI, FASON_TURU_ADLARI, fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
+import { DONUS_KONTROLLERI, DONUS_KONTROLU_ADLARI, FASON_TURLERI, FASON_TURU_ADLARI, KONTROL_BEKLEME_EN_COK_GUN, donusKontroluOku, fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
 import { Dugme, IsaretKutusu, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
@@ -8,7 +8,7 @@ import {
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, degisimOrani, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
-  beklemeYaz, birimliSure, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
+  beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
   type Adim, type Malzeme,
 } from './kurallar.ts';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
@@ -130,6 +130,9 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
   const bilinmeyen = fason && !!a.fasonId && !firmalar.some((f) => f.id === a.fasonId);
   const ic = !fason && !disKontrol;
   const iceAl = (x: Adim) => (disKontrolMu(x) ? disKontroleCevir(x, op, false) : fasonaCevir(x, null, op));
+  // 4477: dönüşte kontrol boşsa GKK'dır; "Yalnız adet ve hasar" bilerek seçilir, o zaman kontrol beklemesi yoktur.
+  const donus = donusKontroluOku(a.donusKontrolu);
+  const ikiKez = ikiKezKontrolUyarisi(r.duzen.adimlar(s.urunId), a, (id) => r.duzen.h.op.get(id));
   return (
     <Bolme baslik="Nerede yapılır" ek="tc-rr1-depbox">
       <div className={`tc-rr1-depsel${kontrolSecilir ? '' : ' tc-rr1-depsel-2'}`}>
@@ -160,6 +163,17 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
             yaz={(v) => { yaz((x) => fasonaCevir(x, v || null, op, true), v ? 'Fason firma seçildi' : 'Fason firma kaldırıldı'); }} />
           <SayiAlani etiket="Termin (gün)" deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
             yaz={(v) => { yaz((x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), 'Termin değişti'); }} />
+          <SecimAlani etiket="Dönüşte kontrol" deger={donus} kapali={!duzen}
+            secenekler={DONUS_KONTROLLERI.map((d) => ({ deger: d, baslik: DONUS_KONTROLU_ADLARI[d] }))}
+            yaz={(v) => {
+              const d = DONUS_KONTROLLERI.find((x) => x === v);
+              if (d) yaz((x) => ({ ...x, donusKontrolu: d, ...(d === 'adet_hasar' ? { kontrolBeklemeGun: null } : {}) }), `Dönüşte kontrol: ${DONUS_KONTROLU_ADLARI[d]}`);
+            }} />
+          {donus === 'gkk' && (
+            <SayiAlani etiket="Kontrol için bekleme (gün)" deger={a.kontrolBeklemeGun ?? null} kapali={!duzen} yerTutucu="gün" enCok={KONTROL_BEKLEME_EN_COK_GUN} tamSayi pozitif
+              yaz={(v) => { yaz((x) => ({ ...x, kontrolBeklemeGun: v === null || v <= 0 ? null : Math.min(KONTROL_BEKLEME_EN_COK_GUN, Math.round(v)) }), 'Kontrol beklemesi değişti'); }} />
+          )}
+          {ikiKez !== null && <p className="tc-rr1-warnbox tc-rr1-genis" role="status">{ikiKez}</p>}
           {firmasiz && (
             <p className="tc-rr1-warnbox tc-rr1-genis" role="status">
               Fason firma seçilmedi. Rota böyle kaydedilir ve onaya gider; emir "firma bekleniyor" olarak açılır, firmayı satın alma siparişte seçer.
@@ -175,7 +189,10 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
       {fason && (
         <p className="tc-rr1-ipucu tc-rr1-genis">
           {tur === 'muayene' ? 'Parça firmada muayene edilir (NDT, CMM, sertlik vb.). ' : 'Parça firmada işlenir. '}
-          Dönüşte kontrol isteniyorsa arkasına ayrı operasyon ekleyin; örneğin muayene operasyonunu Fason seçip türünü &quot;Dış muayene&quot; yapın.
+          {donus === 'gkk'
+            ? 'Dönüş karantinaya girer; Kalite Merkezi GKK kararı verir, sonraki adıma yalnız kabul edilen geçer. Ayrı GKK operasyonu eklemeyin. '
+            : 'Dönüş yalnız adet ve hasar kontrolüyle serbest girer. '}
+          Firmada muayene gerekiyorsa muayene operasyonunu Fason seçip türünü &quot;Dış muayene&quot; yapın.
         </p>
       )}
       {disKontrol && (

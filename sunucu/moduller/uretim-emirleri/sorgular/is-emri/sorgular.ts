@@ -480,6 +480,11 @@ export function acikDisKontrolAdimlari(db: Db, operasyonTipiId: number): Promise
   );
 }
 
+// 4477: fason GKK kararının kabul toplamı (serbest + şartlı); mutlak yazılır, çağıran satırı kilitlemiştir.
+export function gkkKabulAdediYaz(db: Db, id: number, adet: number): Promise<unknown> {
+  return db.sorgu('UPDATE uretim_emirleri_is_emri SET gkk_kabul_adet = $2 WHERE id = $1', [id, adet]);
+}
+
 export function isEmriBitir(db: Db, id: number, saglamAdet: number, an: string): Promise<unknown> {
   return db.sorgu(
     `UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = $3::timestamptz, saglam_adet = $2, surum = surum + 1

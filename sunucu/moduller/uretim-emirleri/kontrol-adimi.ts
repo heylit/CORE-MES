@@ -4,7 +4,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
-import { fasonBaglami, gkkFasonuBul, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { fasonBaglami, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
@@ -49,6 +49,9 @@ export async function fasonEmriniKilitle(db: Db, fasonIsEmriId: number): Promise
 export async function fasonGkkKarariniIsle(
   db: Db, kisiId: number, fasonIsEmriId: number, g: { saglamToplam: number; bekleyen: number },
 ): Promise<{ adimId: number | null; kapandi: boolean }> {
+  // 4477: 'karantina' emirde GKK adımı yoktur; karar fason adımının kabulünü yazar ve adımı son kararla bitirir.
+  const k = await karantinaGkkKarariniIsle(db, kisiId, fasonIsEmriId, g);
+  if (k.islendi) return { adimId: null, kapandi: k.kapandi };
   const fason = await s.isEmriBul(db, fasonIsEmriId);
   if (fason === null) throw bulunamadi(IS_EMRI_YOK);
   const emirId = fason.uretimEmriId;

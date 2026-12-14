@@ -4,7 +4,7 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import * as servis from './servis.ts';
@@ -16,6 +16,7 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import * as studyo from './studyo.ts';
 import { ROTA_OKUMA_ISLEMLERI } from '../rota/disari.ts';
+import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kmCmmOnizlemeCevabi, kmCmmOnizleGovdesi, kmCmmPlaniCevabi, kmCmmYazCevabi, kmCmmYazGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import * as cmm from './cmm.ts';
 import {
@@ -242,6 +243,15 @@ export const uclar: Uc[] = [
     govde: kmFasonGkkKararGovdesi,
     cevap: kmFasonGkkKararCevabi,
     isle: ({ db, kullanici, parametre, govde }) => fasonGiris.fasonGkkKarariVer(db, kullanici, parametre.isEmriId, govde),
+  }),
+  // 4477: emir sayfasında fason adımının GKK özeti; emri okuyan da görür (yalnız adet, kişi ve zaman).
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/giris/fason/:isEmriId/ozet',
+    yetki: { biri: ['kalite-merkezi.oku', ...ADIMLI_OKUMA_ISLEMLERI] },
+    parametre: kmFasonParametresi,
+    cevap: kmFasonGkkOzetiCevabi,
+    isle: ({ db, parametre }) => fasonGiris.fasonGkkOzetiOku(db, parametre.isEmriId),
   }),
   uc({
     yontem: 'POST',

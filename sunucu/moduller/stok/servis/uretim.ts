@@ -8,6 +8,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { type KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type {
   AcilanKart, KaliteDurumu, HareketCevabi, RezervelerCevabi, SahipsizStatuluCevabi, RezerveEtKomutu, RezerveKaldirKomutu, EmirTamamlamaCevabi, EmirTamamlaKomutu, TeslimAlGovdesi, TeslimCevabi, TeslimGonderGovdesi, TeslimReddetGovdesi,
   IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, UretimHazirligiCevabi, UretimHazirligiGovdesi,
@@ -2205,7 +2206,7 @@ async function donenParcayiAl(db: Db, kisiId: number, d: {
   const emirler = [d.uretimEmriId, ...await emrinBirlesmisKollari(db, d.uretimEmriId)];
   // 4298 (D4 h, Risk k2): 'rota' emirde dönüş GKK'sız da kabule girer; alınabilir, emrin kabule net girişidir (giren eksi çıkan, son adımın
   // aldığı ve geri taşıdığı dahil). Eski emirde bugünkü kural (yalnız GKK kararının kabule bıraktığı).
-  const rota = (await uretimEmriOzeti(db, d.uretimEmriId))?.kontrolModeli === 'rota';
+  const rota = rotaKontrollu((await uretimEmriOzeti(db, d.uretimEmriId))?.kontrolModeli);
   const alinabilir = new Map((rota ? await sorgular.emrinKabuldekiNeti(db, d.malzemeId, emirler) : await sorgular.alinabilirDonenler(db, d.malzemeId, emirler))
     .map((x) => [donenAnahtari(x), binde(x.miktar)]));
   const aciklama = `${d.aciklama}${sorgular.DONEN_ALINDI}`;

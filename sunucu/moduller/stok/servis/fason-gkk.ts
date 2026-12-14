@@ -65,6 +65,20 @@ export async function fasonGkkDurumu(db: Db, isEmriId: number): Promise<{ bekley
   return { bekleyenAdet: bekleyen === 0n ? 0 : fasonAdedi(bekleyen, adetBasina), kabulAdet: fasonAdedi(kabul, adetBasina) ?? 0 };
 }
 
+// 4477: fason adımının GKK özeti (adetle): karar bekleyen, sonuç başına kararlanan ve son karar. Adet başına miktar bulunamazsa adetler null.
+export async function fasonGkkOzeti(db: Db, isEmriId: number): Promise<{
+  bekleyenAdet: number | null; serbest: number | null; sartli: number | null; red: number | null; son: { kisiId: number; zaman: string } | null;
+}> {
+  const is = await isEmriOzeti(db, isEmriId);
+  if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, serbest: null, sartli: null, red: null, son: null };
+  const { bekleyenAdet } = await fasonGkkDurumu(db, isEmriId);
+  const kararlar = await sorgular.fasonGkkAdimKararlari(db, is.uretimEmriId, is.opNo);
+  const adetBasina = await fasonDonusMiktari(db, isEmriId, 1000n);
+  const toplam = (h: FasonGkkSonucu): number | null => fasonAdedi(kararlar.filter((k) => k.hedef === h).reduce((t, k) => t + binde(k.miktar), 0n), adetBasina);
+  const son = kararlar.at(-1);
+  return { bekleyenAdet, serbest: toplam('serbest'), sartli: toplam('sartli'), red: toplam('red'), son: son === undefined ? null : { kisiId: son.kisiId, zaman: son.zaman } };
+}
+
 // Kararın yazılmış hareketleri (Yapılan sekmesi): en yeni önce.
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => sorgular.fasonGkkKararlari(db, a);
 
