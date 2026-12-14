@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { FASON_KONTROLLERI, KONTROLSUZ_GKKYA_DONDU, MUAYENE_SURESI_YOK, fasonKontrolDuzelt, fasonKontrolSecilebilir, fasonKontrolUyarisi, fasonYolu } from './fason-kontrol.ts';
+import { FASON_KONTROLLERI, KONTROL_MODELLERI, donusKontroluOku, rotaKontrollu, KONTROLSUZ_GKKYA_DONDU, MUAYENE_SURESI_YOK, fasonKontrolDuzelt, fasonKontrolSecilebilir, fasonKontrolUyarisi, fasonYolu } from './fason-kontrol.ts';
 
 describe('fason kontrol türü (3708)', () => {
   test('GKK bugünkü sonucu verir: fiziksel GKK, TMI\'ye dönüş, payı eklenir', () => {
@@ -31,5 +31,20 @@ describe('fason kontrol türü (3708)', () => {
     assert.equal(fasonKontrolUyarisi('kaynakta', null), MUAYENE_SURESI_YOK);
     assert.equal(fasonKontrolUyarisi('kaynakta', 2), null);
     assert.equal(fasonKontrolUyarisi('gkk', null), null);
+  });
+});
+
+// 4477: dönüşte kontrol boş GKK okunur; eski kontrol türü ("kaynakta") bu alana kopyalanmaz. 'karantina' de 'rota' gibi adım koymaz.
+describe('dönüşte kontrol ve kontrol modeli (4477)', () => {
+  test('boş ya da bilinmeyen değer GKK, yalnız adet_hasar bilerek seçilir; eski kontrol türü okunmaz', () => {
+    assert.equal(donusKontroluOku(null), 'gkk');
+    assert.equal(donusKontroluOku(undefined), 'gkk');
+    assert.equal(donusKontroluOku('gkk'), 'gkk');
+    assert.equal(donusKontroluOku('adet_hasar'), 'adet_hasar');
+    for (const eski of FASON_KONTROLLERI) assert.equal(donusKontroluOku(eski), 'gkk', `eski kontrol türü ${eski}`);
+  });
+  test("'rota' ve 'karantina' kontrolü rotadan yürütür, 'eski' yürütmez", () => {
+    assert.deepEqual(KONTROL_MODELLERI.map((m) => [m, rotaKontrollu(m)]), [['eski', false], ['rota', true], ['karantina', true]]);
+    assert.equal(rotaKontrollu(null), false);
   });
 });

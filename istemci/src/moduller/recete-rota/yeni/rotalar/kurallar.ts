@@ -625,7 +625,10 @@ export function fasonaCevir(a: Adim, firmaId: string | null, op: Operasyon | und
       ...(a.cevrimdeParca === undefined ? {} : { cevrimdeParca: 1 }),
     };
   }
-  const b: Adim = { ...a, fasonId: null, fason: false, fasonTuru: null, terminGun: null, kontrolTuru: 'gkk', muayeneSuresiSaat: null };
+  const b: Adim = {
+    ...a, fasonId: null, fason: false, fasonTuru: null, terminGun: null, kontrolTuru: 'gkk', muayeneSuresiSaat: null,
+    ...(a.donusKontrolu === undefined ? {} : { donusKontrolu: null }), ...(a.kontrolBeklemeGun === undefined ? {} : { kontrolBeklemeGun: null }),
+  };
   return b.stationId ? b : { ...b, stationId: op?.stationId ?? null };
 }
 // Çevrimde parça (3814 a): saklanan yalnız çevrimde parça ve işlem / adet. Makine çevrimi türetilir (işlem × k, iki ondalık gösterim);
@@ -807,6 +810,9 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
       ...(s.kontrolDisi === undefined ? {} : { kontrolDisi: disKontrol }),
       // 4360: tür yalnız fasonda gider; seçilmemişse operasyon grubundan varsayılan yazılır ki kayıtlı adım ekranda gördüğüyle aynı olsun.
       fasonTuru: kaynak?.tur === 'fason' ? s.fasonTuru ?? fasonTuruVarsayilani({ grup: op.group ?? null }) : null,
+      // 4477: taşımayan yerel taslakta gönderilmez (sunucu korur). Yalnız fasonda; "yalnız adet ve hasar"da bekleme yoktur.
+      ...(s.donusKontrolu === undefined ? {} : { donusKontrolu: kaynak?.tur === 'fason' ? s.donusKontrolu : null }),
+      ...(s.kontrolBeklemeGun === undefined ? {} : { kontrolBeklemeGun: kaynak?.tur === 'fason' && s.donusKontrolu !== 'adet_hasar' ? s.kontrolBeklemeGun : null }),
       bagimlilik: BAGIMLILIK_SUNUCU[s.dep],
       devirAdedi: s.dep === 'ortulu' ? Math.max(1, Math.round(s.depQty ?? 1)) : null,
       firePayiYuzde: Number(s.rejectPct) || 0,

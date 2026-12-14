@@ -1048,6 +1048,8 @@ function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIst
     muayeneSuresiSaat: metindenSayi(a.muayeneSuresiSaat),
     kontrolDisi: a.kontrolDisi,
     fasonTuru: a.fasonTuru,
+    donusKontrolu: a.donusKontrolu,
+    kontrolBeklemeGun: a.kontrolBeklemeGun,
     beklemeDk: metindenSayi(a.beklemeDk),
     dal: a.dal,
     birlesen: a.birlesen,

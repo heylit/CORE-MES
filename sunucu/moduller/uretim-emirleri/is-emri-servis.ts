@@ -10,7 +10,7 @@ import { AZAMI_ADIM, BEKLEME_NEDENI_ADLARI, EMIR_TURLERI } from '#paylasilan/soz
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
-import type { FasonKontrol, FasonTuru, FasonYolu } from '#paylasilan/fason-kontrol.ts';
+import type { DonusKontrolu, FasonKontrol, FasonTuru, FasonYolu, KontrolModeli } from '#paylasilan/fason-kontrol.ts';
 import { fasonYolu, fasonYoluRota } from '#paylasilan/fason-kontrol.ts';
 
 const FASON_DONUS_SAATI_MS = 8 * 60 * 60_000;
@@ -109,6 +109,9 @@ export interface IsEmriGirdisi {
   kontrolDisi?: boolean;
   // 4360: rotadaki fason türü; yalnız fasonda yazılır.
   fasonTuru?: FasonTuru | null;
+  // 4477: rotadaki dönüş kontrolü (boş = GKK) ve kontrol beklemesi (gün); yalnız fasonda yazılır.
+  donusKontrolu?: DonusKontrolu | null;
+  kontrolBeklemeGun?: number | null;
   // 1248 a: rota adımının dalı (boş: ana hat) ve öncülleri, aynı emirdeki kaynak op numarasıyla. null ya da yok: eski kural (bir önceki
   // sıra, adımın bağımlılığıyla); boş dizi: dal başı, hiçbir adımı beklemez. Öncül her zaman daha küçük sıralıdır.
   dal?: string | null;
@@ -202,6 +205,8 @@ async function yaziyaCevir(db: Db, g: IsEmriGirdisi, sira: number, tipler: Set<n
     makineKullanimi: g.makineKullanimi ?? 'tek', enKucukParca: g.enKucukParca ?? null, cevrimdeParca: g.cevrimdeParca ?? 1, beklemeDk: g.beklemeDk ?? null, yenidenAyar: g.yenidenAyar ?? true,
     kontrolTuru: g.kontrolTuru ?? 'gkk', muayeneSuresiSaat: g.muayeneSuresiSaat ?? null, kontrolDisi: g.kontrolDisi === true,
     fasonTuru: g.kaynak?.tur === 'fason' || g.fasonFirmasiz === true ? g.fasonTuru ?? null : null,
+    donusKontrolu: g.kaynak?.tur === 'fason' || g.fasonFirmasiz === true ? g.donusKontrolu ?? null : null,
+    kontrolBeklemeGun: (g.kaynak?.tur === 'fason' || g.fasonFirmasiz === true) && g.donusKontrolu !== 'adet_hasar' ? g.kontrolBeklemeGun ?? null : null,
     talimatSurumu: g.talimatSurumu, dugum: g.dugum ?? null, operasyonId: g.operasyonId ?? null,
   };
 }
@@ -429,8 +434,8 @@ async function emirRevizyonu(db: Db, malzemeNo: number): Promise<EmirRevizyonu |
 }
 
 // 4298 madde 6: yeni emir 'rota' modelinde açılır. Geçiş öncesi açılmış (eski) emri kuran testler bu yolu çağırır; uygulama kodu çağırmaz.
-let acilisKontrolModeli: 'eski' | 'rota' = 'rota';
-export function testAcilisKontrolModeli(m: 'eski' | 'rota'): void { acilisKontrolModeli = m; }
+let acilisKontrolModeli: KontrolModeli = 'rota';
+export function testAcilisKontrolModeli(m: KontrolModeli): void { acilisKontrolModeli = m; }
 
 async function basligiYaz(
   db: Db, acanId: number, g: EmirBasligi, b: DenetlenmisBaslik, kaynakRotaRevizyonId: number | null, istasyonId: number | null,
@@ -869,6 +874,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
     return {
       id: i.id, opNo: i.opNo, sira: i.sira, tip: ad.tip.get(i.operasyonTipiId) ?? { id: i.operasyonTipiId, ad: `#${i.operasyonTipiId}`, kod: '' }, ad: i.ad,
       tur: i.tur, ekAciklama: i.ekAciklama, fasonFirmasiz: i.fasonFirmasiz, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
+      donusKontrolu: i.donusKontrolu, kontrolBeklemeGun: i.kontrolBeklemeGun, gkkKabulAdet: i.gkkKabulAdet,
       kaynak: kaynakAdi(ad, i), istasyon: istasyonAdi(ad, i.istasyonId), ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
       terminGun: i.terminGun, beklemeDk: i.beklemeDk, beklemeBitisi: beklemeBitisiOf(i),
       bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, talimatSurumu: i.talimatSurumu, durum: i.durum,
@@ -1254,7 +1260,7 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
 
 // 3708 tablosu 'eski' emirde rotadaki kontrol türünden; 4298 'rota' emirde kontrol türü okunmaz, dönüşün kalitesi fasonun dış kontrol ardılından.
 async function emrinFasonYolu(
-  db: Db, model: 'eski' | 'rota', hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, sonraki: IsEmriSatiri | undefined,
+  db: Db, model: KontrolModeli, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, sonraki: IsEmriSatiri | undefined,
 ): Promise<FasonYolu> {
   if (model === 'eski') return fasonYolu(isEmri.kontrolTuru, sonraki !== undefined && fasonMu(sonraki));
   const dis = disKontrolArdili(hepsi, isEmri);
@@ -1265,7 +1271,7 @@ async function emrinFasonYolu(
 
 // 4298 (D4 d): 'rota' emirde önceki fasonun girişi başladıysa sonraki fason kısmi gönderilebilir (adet giriş sağlamıyla sınırlı, adimaGiren);
 // öteki durumda bugünkü sıra kuralı.
-async function fasonSirasinda(db: Db, model: 'eski' | 'rota', hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<boolean> {
+async function fasonSirasinda(db: Db, model: KontrolModeli, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<boolean> {
   if (fasonSirasindaMi(hepsi, isEmri)) return true;
   if (model !== 'rota' || isEmri.durum === 'tamam') return false;
   const gkk = await gkkTipiId(db);
@@ -1574,6 +1580,7 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmr
   ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
   firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
   kontrolTuru: i.kontrolTuru, muayeneSuresiSaat: i.muayeneSuresiSaat, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
+  donusKontrolu: i.donusKontrolu, kontrolBeklemeGun: i.kontrolBeklemeGun,
   tur: i.tur, ekAciklama: i.ekAciklama,
 });
 
@@ -1987,7 +1994,7 @@ export const muayeneAdimiOku = async (db: Db, adim: IsEmriSatiri): Promise<boole
 // 3809: otomatik GKK ve muayene adımı Kalite Merkezi'nin kararıyla ilerler (terminalden başlamaz); istasyonu tipin varsayılanıdır, yoksa
 // istasyonsuz girer. Tip yoksa adım girmez; emir ayrıntısı ve rota bunu uyarı olarak gösterir (kontrolAdimiUyarilari).
 // 3809: fason adımı GKK ya da kaynağında muayene seçmiş ama tip eksik olduğundan kontrol adımı konamamışsa emirde uyarı çıkar.
-async function kontrolUyarilariOku(db: Db, adimlar: readonly IsEmriSatiri[], model: 'eski' | 'rota'): Promise<string[]> {
+async function kontrolUyarilariOku(db: Db, adimlar: readonly IsEmriSatiri[], model: KontrolModeli): Promise<string[]> {
   if (model === 'rota') return eskiKontrolAyariUyarilari(adimlar);
   if (!adimlar.some((a) => a.tur === 'rota' && fasonMu(a) && (a.kontrolTuru === 'gkk' || a.kontrolTuru === 'kaynakta'))) return [];
   const tipler = await operasyonTipleri(db);
@@ -2116,6 +2123,7 @@ export async function reworkAdimiYaz(db: Db, kullanici: Kullanici, emirId: numbe
   const girdi: IsEmriGirdisi = {
     sira: adim.sira, opNo: adim.opNo, ad: r.ad, operasyonTipiId: r.operasyonTipiId, kaynak: r.kaynak, ayarSuresiDk: r.ayarSuresiDk, birimSureDk: r.birimSureDk,
     terminGun: r.terminGun, bagimlilik: adim.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], fasonTuru: adim.fasonTuru,
+    donusKontrolu: adim.donusKontrolu, kontrolBeklemeGun: adim.kontrolBeklemeGun,
   };
   girdiDenetle([girdi]);
   // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) ve adım sonrası bekleme adımınki kalır (3814 a, 4366).
@@ -2247,7 +2255,10 @@ export async function rotasizAdimDuzenle(db: Db, kullanici: Kullanici, id: numbe
   // Rotasız adım düzenlemesi çevrimde parçayı ve beklemeyi taşımaz: kayıtlı değer kalır (3814 a, 4366).
   // Fason türü rotasız düzenleme gövdesinde yoktur: adım fasonda kaldıkça kayıtlı tür kalır.
   const yazi = await rotasizAdimYazisi(db, yeni, i.sira, aciklama);
-  await bekleyeniGuncelle(db, i.id, { ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk });
+  await bekleyeniGuncelle(db, i.id, {
+    ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk,
+    donusKontrolu: yeni.kaynak?.tur === 'fason' ? i.donusKontrolu : null, kontrolBeklemeGun: yeni.kaynak?.tur === 'fason' ? i.kontrolBeklemeGun : null,
+  });
   if (i.tur === 'ek') await s.isEmriEkAciklamasiYaz(db, i.id, aciklama);
   if (g.bilesenler !== undefined) await bilesenleriYaz(db, i.id, g.bilesenler);
   else for (const b of eskiBilesenler) await s.bilesenEkle(db, i.id, b);
@@ -2763,7 +2774,7 @@ export interface UretimEmriOzeti {
   // 3755: emre sabitlenmiş teknik resim revizyon kodu; sabitlenmemişse null (Markalama tanımı revizyona göre seçer, 3788).
   parcaRevizyonKodu: string | null;
   // 4298: 'rota' emirde fason dönüşü her zaman TMI girişidir; stok gidişin kaynağını buna göre seçer.
-  kontrolModeli: 'eski' | 'rota';
+  kontrolModeli: KontrolModeli;
   // 4391: partilere dağıtılmış ana emir (4282); iş yaratan bağ (talep, elle rezerv) üst kayda kurulmaz.
   ustKayit: boolean;
 }
