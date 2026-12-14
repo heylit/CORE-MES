@@ -1,0 +1,248 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
+// Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import '../merkez/store.ts';
+import { S, V } from '../merkez/store.ts';
+import { SIPARIS_PENCERESI, siparisDuzenleAc, siparisVerAc, siparisVerilecekMi } from '../merkez/siparis-penceresi.ts';
+import { merkezAc } from '../merkez/bagla.ts';
+import { taslagiBirak } from '../merkez/siparis-satirlari.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, reactYaz, talepYuklendi, testOturumuYaz } from '../merkez/test-ekrani.ts';
+
+// 4467: sipariş, talebin adım adım sayfasında değil, bulunulan sayfanın üstünde pencerede verilir; alanlar Sipariş Emri düzenindedir.
+const K1 = '00000000-0000-4000-8000-000000446701';
+const K2 = '00000000-0000-4000-8000-000000446702';
+const QA = '00000000-0000-4000-8000-0000004467a1';
+const TALEP: Talep = {
+  id: '00000000-0000-4000-8000-000000446700', no: 'ST-ORN-4467', baslik: 'ORN rulman alımı', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'ORN Kişi', teslimYontemi: null,
+  uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'onayda', iptalNedeni: '', agirliklar: null,
+  kalemler: [
+    { id: K1, katalogId: null, ad: 'ORN-RULMAN-6204', ozellik: '', miktar: '10', birim: 'adet', kategori: '' },
+    { id: K2, katalogId: null, ad: 'ORN-LAMA-20', ozellik: '', miktar: '4', birim: 'kg', kategori: '' },
+  ],
+  teklifIstekleri: [],
+  teklifler: [{ id: QA, firmaId: 3, tedarikciAdi: 'ORN Tedarik', teklifTarihi: '2026-12-05', gecerlilik: null, paraBirimi: 'USD', kur: '34', iskontoYuzdesi: '0',
+    nakliye: '40', digerMasraf: '0', teslimSekli: 'DAP', nakliyeDahil: false, terminGun: 7, vadeGun: 60, avansYuzdesi: '30', garantiAy: null,
+    teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: K1, birimFiyat: '10' }, { kalemId: K2, birimFiyat: '5' }] }],
+  karar: {
+    mod: 'tek', teklifId: QA, bolunme: [], gerekce: '', kararVerenKisiId: 7, kararVerenAdi: 'ORN Alıcı', kararTarihi: '2026-12-06', ogrenilenler: '',
+    sabitKurlar: [{ paraBirimi: 'USD', kur: '34', aylikFaizYuzdesi: null }], siparisler: [],
+  },
+  onaylar: [{ id: '00000000-0000-4000-8000-0000004467d1', zaman: '2026-12-06T10:00:00.000Z', kisiId: 9, kisiAdi: 'ORN Müdür', sonuc: 'onay', dortGozsuz: false, notlar: '' }],
+  hareketler: [], senaryolar: [], surum: 3, olusturma: '2026-12-01T08:00:00.000Z', guncelleme: '2026-12-06T08:00:00.000Z',
+};
+const ACILIS: AcilisCevabi = {
+  kullanici: { id: 7, ad: 'ORN Alıcı' }, talepler: [TALEP], tedarikciler: [], firmaKartlari: [], katalog: [],
+  ayarlar: {
+    sirket: '', agirliklar: { maliyet: 60, termin: 20, tedarikci: 10, garanti: 10 }, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10', kurTarihi: null,
+    kurlar: [{ paraBirimi: 'TRY', kur: null, aylikFaizYuzdesi: '3' }, { paraBirimi: 'USD', kur: '34', aylikFaizYuzdesi: null }], kategoriler: [], birimler: [], onayLimitleri: [], dortGoz: true, surum: 1,
+  },
+};
+const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
+let degistirReddi = false;
+const kayitlar: unknown[] = [];
+const bekle = () => new Promise((c) => { setTimeout(c, 50); });
+
+afterEach(() => { degistirReddi = false; kayitlar.length = 0; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; });
+
+async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep = TALEP) {
+  testOturumuYaz(YAZAN_OTURUM);
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+    const yol = String(adres).replace('/api', '');
+    if (yol.endsWith('/siparis-ver')) { gonderilen.push(JSON.parse(String(istek?.body))); return json({ ...TALEP, durum: 'siparis_verildi', surum: 4 }); }
+    if (yol === '/satin-alma-teklif-istek-formu') return json({ icerik: { siparisEmri: { teslimYeri: 'ORN ambar', kdvOrani: '20' } }, surum: 1, kurum: { unvan: '' } });
+    if (yol.includes('/cizimler')) return json({ cizimler: [], kaldirilanlar: [] });
+    if (yol.endsWith('/siparis-degistir')) {
+      gonderilen.push(JSON.parse(String(istek?.body)));
+      return degistirReddi ? new Response(JSON.stringify({ mesaj: 'ORN sunucu reddi' }), { status: 422, headers: { 'content-type': 'application/json' } }) : json({ ...talep, surum: 5 });
+    }
+    if (yol.endsWith('/kaydet')) { kayitlar.push(JSON.parse(String(istek?.body))); return json({ ...talep, surum: talep.surum + 1 }); }
+    if (yol.startsWith('/satin-alma-acilis')) return json({ ...ACILIS, talepler: [talep] });
+    return new Response('{}', { status: 404 });
+  }));
+  const kok = document.createElement('div');
+  document.body.append(kok);
+  const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'orders', yol: '/satin-alma/siparisler', git: () => {}, fiyatGorur: true });
+  once?.();
+  await vi.waitFor(() => expect(talepYuklendi(talep.id)).toBe(true));
+  return { kok, kapat };
+}
+const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+describe('4467 sipariş penceresi', () => {
+  it('Siparişi ver sayfadan çıkmadan pencereyi açar: para birimi, ödeme, nakliye, KDV ve toplam teklif para biriminde', async () => {
+    const { kapat } = await bagla();
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Satın alma siparişi · ST-ORN-4467'));
+    expect(V.page).toBe('orders');
+    const p = pencere()!;
+    // Alanlar etiket üstte; teklif koşulları girilebilir kutularda tekliften dolu gelir, para birimi salt okunur.
+    const alan = (etiket: string) => [...p.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement | null;
+    expect(alan('Para birimi (tekliften)')?.value).toBe('USD (ABD doları)');
+    expect(alan('Para birimi (tekliften)')?.readOnly).toBe(true);
+    expect(alan('Avans (%)')?.value).toBe('30');
+    expect(alan('Vade (gün)')?.value).toBe('60');
+    expect(alan('Nakliye (USD)')?.value).toBe('40');
+    expect(alan('Teslim şekli')?.value).toBe('DAP');
+    // 10 x 10 + 4 x 5 + 40 nakliye = 160 USD; KDV %20 = 32; genel 192.
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('192,00'));
+    expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20');
+    expect(alan('İskonto (%)')?.readOnly).toBe(true);
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
+
+  it('eksik termin kayıt yapmaz, hata listesi çizilir; tam form siparis-ver komutunu teslim yeri ayardan dolu gönderir', async () => {
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    // Formun ayarı (teslim yeri, KDV) gelmeden kaydedilirse teslim yeri boş gider; ayar gelince toplamda KDV yazar.
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    const termin = pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 teslim tarihi"]')!;
+    const eski = termin.value;
+    reactYaz(termin, '');
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(pencere()?.querySelector('[role="alert"]')?.textContent).toContain('ORN-RULMAN-6204: termin girin.'));
+    expect(gonderilen).toHaveLength(0);
+    reactYaz(pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 teslim tarihi"]')!, eski);
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { siparisler: { teklifId: string; teslimYeri: string }[]; paylar: { kalemId: string; miktar: string; birimFiyat: string }[] };
+    expect(g.siparisler).toEqual([expect.objectContaining({ teklifId: QA, teslimYeri: 'ORN ambar' })]);
+    expect(g.paylar).toEqual([expect.objectContaining({ kalemId: K1, miktar: '10', birimFiyat: '10' }), expect.objectContaining({ kalemId: K2, miktar: '4', birimFiyat: '5' })]);
+    kapat();
+  });
+
+  it('eski sipariş adımı adresi (?bolum=order) sayfa değiştirmeden pencereyi açar', async () => {
+    const { kapat } = await bagla();
+    merkezAc({ talep: TALEP.id, bolum: 'order' });
+    await vi.waitFor(() => expect(SIPARIS_PENCERESI.talepId).toBe(TALEP.id));
+    expect(V.page).toBe('orders');
+    kapat();
+  });
+  it('adresle açılışta veri henüz gelmemişse pencere veri gelince açılır, eski sayfaya düşmez', async () => {
+    // Sayfa adresle ilk açılıyor: açılış verisi henüz yok.
+    const { kapat } = await bagla([], () => { S.ready = false; merkezAc({ talep: TALEP.id, bolum: 'order' }); });
+    await vi.waitFor(() => expect(SIPARIS_PENCERESI.talepId).toBe(TALEP.id));
+    expect(V.page).toBe('orders');
+    kapat();
+  });
+
+  it('Siparişi düzenle aynı düzende üstte pencere: miktar değişir, gerekçesiz kaydetmez, gerekçeyle siparis-degistir gönderir', async () => {
+    const VERILMIS: Talep = { ...TALEP, durum: 'siparis_verildi', karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-4467', siparisNo: '', siparisTarihi: '2026-12-07',
+      beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
+      satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
+        { id: 62, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }] }] } };
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen, undefined, VERILMIS);
+    siparisDuzenleAc(VERILMIS.id, QA);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Siparişi düzenle · SP-ORN-4467'));
+    reactYaz(pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 miktar"]')!, '8');
+    bas(dugmesi(pencere()!, 'Kaydet')!);
+    await vi.waitFor(() => expect(pencere()?.querySelector('[role="alert"]')?.textContent).toContain('Gerekçe zorunlu.'));
+    expect(gonderilen).toHaveLength(0);
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sd-gerekce"]') as unknown as HTMLInputElement, 'ORN tedarikçi eksik verecek');
+    bas(dugmesi(pencere()!, 'Kaydet')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { teklifId: string; satirlar: { kalemId: string; miktar: string }[]; gerekce: string };
+    expect(g.teklifId).toBe(QA);
+    expect(g.satirlar[0]).toEqual(expect.objectContaining({ kalemId: K1, miktar: '8' }));
+    expect(g.gerekce).toBe('ORN tedarikçi eksik verecek');
+    kapat();
+  });
+  it('onaylanmamış kararda ve onayda bekleyen sipariş önerisinde pencere açılmaz; adresle açılışta veri gelince talep sayfasına düşer', async () => {
+    const ONAYSIZ: Talep = { ...TALEP, onaylar: [] };
+    expect(siparisVerilecekMi({ ...ONAYSIZ } as never)).toBe(false);
+    const { kapat } = await bagla([], () => { S.ready = false; merkezAc({ talep: ONAYSIZ.id, bolum: 'order' }); }, ONAYSIZ);
+    expect(siparisVerilecekMi(S.requests[ONAYSIZ.id]!)).toBe(false);
+    await vi.waitFor(() => expect([V.page, V.id]).toEqual(['request', ONAYSIZ.id]));
+    expect(SIPARIS_PENCERESI.talepId).toBeNull();
+    kapat();
+    V.page = 'orders';
+    const BEKLEYEN: Talep = { ...TALEP, siparisOnerisi: { tur: 'siparis-ver', onayliTutar: '5440', yeniTutar: '6000', yeniFirmalar: [], gerekce: 'ORN', onerenKisiId: 7, onerenAdi: 'ORN Alıcı', zaman: '2026-12-07T08:00:00.000Z', govde: null, degisiklik: null } };
+    const ikinci = await bagla([], () => { S.ready = false; merkezAc({ talep: BEKLEYEN.id, bolum: 'order' }); }, BEKLEYEN);
+    expect(siparisVerilecekMi(S.requests[BEKLEYEN.id]!)).toBe(false);
+    await vi.waitFor(() => expect(V.page).toBe('request'));
+    expect(SIPARIS_PENCERESI.talepId).toBeNull();
+    ikinci.kapat();
+  });
+
+  it('onaya giden siparişte gerekçesiz istek gitmez; hata varken istek gitmez; vade başlangıcı gövdeye geçer', async () => {
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    // Hata (boş miktar) varken istek gitmez.
+    const miktar = () => pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 miktarı"]')!;
+    reactYaz(miktar(), '');
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(pencere()?.querySelector('[role="alert"]')).not.toBeNull());
+    await bekle();
+    expect(gonderilen).toHaveLength(0);
+    // Fiyat artınca onaylı tutar aşılır: düğme Onaya gönder, gerekçesiz istek gitmez.
+    reactYaz(miktar(), '10');
+    reactYaz(pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 birim fiyatı (USD)"]')!, '20');
+    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Onaya gönder')).toBeTruthy());
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await bekle();
+    expect(gonderilen).toHaveLength(0);
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sv-gerekce"]') as unknown as HTMLInputElement, 'ORN fiyat arttı');
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLSelectElement;
+    reactYaz(alan('Vade başlangıcı') as unknown as HTMLInputElement, 'siparis');
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { gerekce: string; siparisler: { vadeBaslangici: string }[] };
+    expect([g.gerekce, g.siparisler[0]!.vadeBaslangici]).toEqual(['ORN fiyat arttı', 'siparis']);
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
+
+  it('Siparişi düzenle: değişiklik yoksa kapanmaz; üst bilgi kaydedilir; sunucu reddinde pencere açık kalır; miktar artışı Onaya gönder; Logo irsaliyeli sipariş kilitli', async () => {
+    const siparis = (ek: Record<string, unknown> = {}): Talep => ({ ...TALEP, durum: 'siparis_verildi', karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-4467', siparisNo: '', siparisTarihi: '2026-12-07',
+      beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
+      satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
+        { id: 62, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }], ...ek }] } });
+    const gonderilen: unknown[] = [];
+    const ilk = await bagla(gonderilen, undefined, siparis());
+    siparisDuzenleAc(TALEP.id, QA);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Siparişi düzenle · SP-ORN-4467'));
+    bas(dugmesi(pencere()!, 'Kaydet')!);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Değişiklik yok.'));
+    expect(SIPARIS_PENCERESI.duzenle).not.toBeNull();
+    // Miktar artışı onaya gider: düğme Onaya gönder.
+    const miktar = () => pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 miktar"]')!;
+    reactYaz(miktar(), '12');
+    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Onaya gönder')).toBeTruthy());
+    reactYaz(miktar(), '10');
+    // Sunucu reddederse pencere açık kalır, girilen kaybolmaz.
+    degistirReddi = true;
+    reactYaz(miktar(), '8');
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sd-gerekce"]') as unknown as HTMLInputElement, 'ORN eksik');
+    bas(dugmesi(pencere()!, 'Kaydet')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    await bekle();
+    expect(SIPARIS_PENCERESI.duzenle).not.toBeNull();
+    expect(miktar().value).toBe('8');
+    degistirReddi = false;
+    reactYaz(miktar(), '10');
+    // Üst bilgi (tedarikçi sipariş no) satır değişmeden kaydedilir ve pencere kapanır.
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement;
+    reactYaz(alan('Tedarikçi sipariş no'), 'ORN-DIS-77');
+    bas(dugmesi(pencere()!, 'Kaydet')!);
+    await vi.waitFor(() => expect(SIPARIS_PENCERESI.duzenle).toBeNull());
+    await vi.waitFor(() => expect(kayitlar.length).toBeGreaterThan(0));
+    expect(JSON.stringify(kayitlar.at(-1))).toContain('ORN-DIS-77');
+    expect(gonderilen).toHaveLength(1);
+    ilk.kapat();
+    // Logo'da irsaliyeli sipariş: miktar, fiyat ve termin kilitli.
+    const irs = siparis({ logo: { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null },
+      satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: '4', sonTeslimTarihi: '2026-12-10', fazlaTeslim: null }] });
+    const ikinci = await bagla([], undefined, irs);
+    siparisDuzenleAc(TALEP.id, QA);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain("Logo'da irsaliyeli"));
+    expect([miktar().disabled, pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 birim fiyat"]')!.disabled,
+      pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 termin"]')!.disabled]).toEqual([true, true, true]);
+    ikinci.kapat();
+  });
+});

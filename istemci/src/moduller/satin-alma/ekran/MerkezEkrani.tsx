@@ -9,6 +9,8 @@ import { Siparisler } from './Siparisler.tsx';
 import { TalepAyrinti } from './TalepAyrinti.tsx';
 import { TumOnaylar } from '../onay/TumOnaylar.tsx';
 import { Teklifler } from './Teklifler.tsx';
+import { SiparisVerPenceresi } from './SiparisVerPenceresi.tsx';
+import { SiparisDuzenlePenceresi } from './SiparisDuzenlePenceresi.tsx';
 import { Tedarikciler } from './Tedarikciler.tsx';
 import './ekran.css';
 
@@ -18,6 +20,10 @@ import './ekran.css';
 export function MerkezEkrani() {
   useSyncExternalStore(merkezAbone, merkezSurumu);
   if (!S.ready) return null;
+  // 4467: sipariş penceresi hangi sayfada açılırsa açılsın sayfanın üstündedir.
+  return <><MerkezSayfasi /><SiparisVerPenceresi /><SiparisDuzenlePenceresi /></>;
+}
+function MerkezSayfasi() {
   // 3442-3: onaylayanın talep ekranı merkezin gövdesindedir; yalnız kimlik şeridi buradan çizilir (#sa-ekran boş kalır).
   const onayTalebi = getRole() === 'approver' && V.page === 'request' && V.id ? S.requests[V.id] : undefined;
   if (onayTalebi) return <KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik" />;

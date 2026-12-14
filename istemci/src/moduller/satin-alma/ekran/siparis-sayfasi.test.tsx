@@ -146,22 +146,25 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     kapat();
   });
 
-  it('Siparişi düzenle başlıktaki ana düğmedir: düzenleme paneli Kaydet ve Vazgeç ile açılır, Vazgeç kapatır', async () => {
+  it('Siparişi düzenle başlıktaki ana düğmedir: 4467 düzenleme formu sayfa altında değil üstte pencerede açılır, Vazgeç kapatır', async () => {
     testOturumuYaz(YAZAN_OTURUM);
     const { kok, kapat } = await siparisiAc();
     const ana = () => [...kok.querySelectorAll<HTMLButtonElement>('.sa-ekran-siparis button')].find((b) => b.textContent?.includes('Siparişi düzenle'));
     await vi.waitFor(() => expect(ana()).toBeTruthy());
-    expect(kok.querySelector('[data-sp-duzenle]')).toBeNull();
     ana()!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-sp-duzenle]')).not.toBeNull());
-    const p = kok.querySelector<HTMLElement>('[data-sp-duzenle]')!;
-    expect(p.querySelector('[data-act="place-order"]')?.textContent).toBe('Kaydet');
-    expect(p.querySelector('details.sa-sp-diger > summary')?.textContent).toBe('Diğer işlemler');
-    // Panel açıkken ana düğme tekrar çizilmez.
-    await vi.waitFor(() => expect(ana()).toBeUndefined());
-    p.querySelector<HTMLButtonElement>('[data-act="si-vazgec"]')!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-sp-duzenle]')).toBeNull());
+    const p = await screen.findByRole('dialog', { name: /Siparişi düzenle/ });
+    expect(kok.querySelector('[data-sp-duzenle]')).toBeNull();
+    expect(within(p).getByRole('button', { name: 'Kaydet' })).toBeTruthy();
+    expect(within(p).getByRole('combobox', { name: 'Teslim yöntemi' })).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /Siparişi düzenle/ })).toBeNull());
     expect(V.siparis).toBe(QA);
+    // Kalkan paneldeki öteki işlemler başlığın menüsünde (4435 sırası); Siparişi değiştir düzenle penceresine katıldı.
+    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453 · ORN Tedarik: diğer işlemler"]')!.click();
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0));
+    const ogeler = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((x) => x.textContent?.trim());
+    expect(ogeler).toEqual(expect.arrayContaining(['Kalanı kapat', 'Faturalar', 'Sertifikalar']));
+    expect(ogeler.some((x) => x?.includes('Siparişi değiştir'))).toBe(false);
     kapat();
   });
 
@@ -172,6 +175,10 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     expect(adlar).toContain('Logo');
     expect(adlar).not.toContain('Tutar');
     expect([...kok.querySelectorAll('.sa-ekran-siparis button')].some((b) => b.textContent?.includes('Siparişi düzenle'))).toBe(false);
+    // 4467: düzenleme panelinden menüye taşınan sipariş işlemleri yalnız yazana; okuyucu menüsünde yalnız Talebi aç ve Çizimler.
+    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453 · ORN Tedarik: diğer işlemler"]')!.click();
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0));
+    expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((x) => x.textContent?.trim())).toEqual([expect.stringMatching(/^Talebi aç/), 'Çizimler']);
     kapat();
   });
 

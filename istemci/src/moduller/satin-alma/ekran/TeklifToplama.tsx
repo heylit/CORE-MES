@@ -4,7 +4,7 @@ import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, OnayPenceresi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
-import { ayrintidanDon, talepAdiminaGit } from '../merkez/bagla.ts';
+import { ayrintidanDon } from '../merkez/bagla.ts';
 import { approvalState, awardOrders } from '../merkez/calc.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, V } from '../merkez/store.ts';
@@ -20,6 +20,7 @@ import { DosyaHatasi, dosyaYukle } from '../../belge-merkezi/disari.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { EpostaTaslagiPenceresi } from './EpostaTaslagiPenceresi.tsx';
 import { useTeklifGirisi } from './TeklifGirisi.tsx';
+import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 import './teklif-toplama.css';
 
@@ -326,7 +327,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           {!seritsiz && <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />}
           {((yazar && asama === 5) || asama === 4) && (
             <div className="sa-tt-eylem">
-              {yazar && asama === 5 && <Dugme tur="birincil" simge="cart" onClick={() => { talepAdiminaGit(r.id, 'order'); }}>Siparişi ver</Dugme>}
+              {yazar && asama === 5 && <Dugme tur="birincil" simge="cart" onClick={() => { siparisVerAc(r.id); }}>Siparişi ver</Dugme>}
               {asama === 4 && <span className="sa-tt-not">Onayda: fiyat ve seçim kilitli.</span>}
             </div>
           )}

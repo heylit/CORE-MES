@@ -136,7 +136,8 @@ describe('Merkez bağlama', () => {
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
     merkezAc(acilisOku(new URLSearchParams(`talep=${ILK}&bolum=order`))!);
-    expect([V.page, V.id, V.tab]).toEqual(['request', ILK, 'order']);
+    // 4467: veri gelmeden açılış bekler; talep sipariş verilecek durumda değilse veri gelince talebe düşer.
+    await vi.waitFor(() => expect([V.page, V.id, V.tab]).toEqual(['request', ILK, 'order']));
     await vi.waitFor(() => expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001'));
     expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('order');
     expect(kok.querySelector('[data-act="new-request"]')).toBeNull();

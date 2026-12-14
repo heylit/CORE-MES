@@ -13,8 +13,10 @@ import { addDays, esc, fmtDate, isNum, money, numIn, parseNum, todayStr, uid } f
 
 export interface Pay { id: string; itemId: string; quoteId: string; qty: number | null; price: number | null; exp: string; note: string }
 export interface YeniFirma { supplierId: string; name: string; currency: Currency; payDays: number }
+/** Siparişte tekliften farklı girilen koşullar (4467 D6); boş alan teklifteki değerdir. */
+export interface Kosul { avans?: number; vadeGun?: number; vadeBaslangici?: 'teslim' | 'siparis'; iskonto?: number; nakliye?: number; teslimSekli?: string }
 export interface Baslik {
-  quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string;
+  quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; kosul?: Kosul;
 }
 export interface Taslak {
   version: number | undefined; pays: Pay[]; heads: Baslik[]; gerekce: string;
@@ -264,7 +266,7 @@ export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGo
     siparisler: t.heads.map((h) => ({
       teklifId: h.quoteId,
       yeniFirma: h.yeni ? { firmaId: Number(h.yeni.supplierId), paraBirimi: h.yeni.currency, vadeGun: h.yeni.payDays, terminGun: null } : null,
-      siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: r.award?.vadeBaslangici ?? "teslim",
+      siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: h.kosul?.vadeBaslangici ?? r.award?.vadeBaslangici ?? "teslim",
       teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(),
     })),
     paylar: t.pays.map((p) => ({ kalemId: p.itemId, teklifId: p.quoteId, miktar: ond(p.qty ?? 0), birimFiyat: ond(p.price ?? 0), beklenenTeslim: p.exp || null, notlar: p.note.trim() })),
