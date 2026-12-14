@@ -63,7 +63,7 @@ describe('4393 Hazırlık listesi sayfalı', () => {
     expect(emirSatirlari(t)).toHaveLength(50);
     expect(ozet()).toBe('120 kayıttan 1–50');
     expect(within(sayfalama()!).getByText('1 / 3')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Bütün operasyonları aç' }));
+    // 4487: operasyonlar açık gelir.
     await waitFor(() => { expect(opSatirlari(t)).toHaveLength(100); });
     // Her operasyon satırının emri bu sayfada ve hemen üstündeki emir bloğunda.
     const sira = [...t.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir')!);
@@ -87,12 +87,15 @@ describe('4393 Hazırlık listesi sayfalı', () => {
     const t = await tablo();
     expect(emirSatirlari(t)).toHaveLength(50);
     expect(sayfalama()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Operasyonları kapat' }));
     expect(screen.getByRole('button', { name: 'Bütün operasyonları aç' }).getAttribute('title')).toBe('Bütün operasyonları aç');
   }, 60000);
 
   it('hepsini aç sayfalı listede bütün sayfaları açar, yalnız bulunulan sayfa çizilir; ipucu bunu söyler', async () => {
     kur('H', 51);
     const t = await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'Operasyonları kapat' }));
+    await waitFor(() => { expect(opSatirlari(t)).toHaveLength(0); });
     const dugme = screen.getByRole('button', { name: 'Bütün operasyonları aç' });
     expect(dugme.getAttribute('title')).toBe('Bütün sayfalardaki operasyonları açar');
     fireEvent.click(dugme);
@@ -122,9 +125,9 @@ describe('4393 Hazırlık listesi sayfalı', () => {
     await waitFor(() => { expect(ozet()).toBe('120 kayıttan 51–100'); });
     // Durum çipi de süzgeçtir; başka çipe gidip aynı süzgece dönmek de eski sayfayı geri getirmez.
     const cipler = screen.getByRole('group', { name: 'İş durumu' });
-    fireEvent.click(within(cipler).getByRole('button', { name: /^Bitenler/ }));
+    fireEvent.click(within(cipler).getByRole('button', { name: /^Biten/ }));
     await waitFor(() => { expect(ozet()).toBeNull(); });
-    fireEvent.click(within(cipler).getByRole('button', { name: /^Açık işler/ }));
+    fireEvent.click(within(cipler).getByRole('button', { name: /^Tümü/ }));
     await waitFor(() => { expect(ozet()).toBe('120 kayıttan 1–50'); });
   }, 60000);
 
@@ -142,7 +145,7 @@ describe('4393 Hazırlık listesi sayfalı', () => {
   it('seçim sayfalar arasında korunur; çubuk toplam seçili işi yazar', async () => {
     kur('C', 60);
     const t = await tablo();
-    fireEvent.click(screen.getByRole('button', { name: 'Bütün operasyonları aç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toplu seç' }));
     await waitFor(() => { expect(opSatirlari(t)).toHaveLength(100); });
     fireEvent.click(within(opSatirlari(t)[0]! as HTMLElement).getByRole('checkbox'));
     expect(await screen.findByText('1 iş seçili')).toBeTruthy();
