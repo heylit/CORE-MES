@@ -62,8 +62,16 @@ describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
       render(ozellik({ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 7, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE));
       const ozet = screen.getByRole('form', { name: 'Teklif detayları' }).querySelector('dl')!;
       expect([...ozet.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['RFQ-ORN-1 · ORN mil', 'ORN Tedarik A', '19.12.2026']);
+      // Test bakışı (D9): iki firmaya istenmiş talepte her firmanın ön formu kendi son tarihini gösterir (ilk satırı değil).
+      cleanup();
+      S.requests[TALEP] = { ...talep('rfq'), rfqs: [{ supplierId: '7', sentAt: '2026-12-10', dueDate: '2026-12-19' }, { supplierId: '8', sentAt: '2026-12-11', dueDate: '2026-12-23' }] };
+      S.suppliers['8'] = { id: '8', name: 'ORN Tedarik B' } as unknown as (typeof S.suppliers)[string];
+      render(ozellik({ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 8, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE));
+      const ozetB = screen.getByRole('form', { name: 'Teklif detayları' }).querySelector('dl')!;
+      expect([...ozetB.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['RFQ-ORN-1 · ORN mil', 'ORN Tedarik B', '23.12.2026']);
     } finally {
       delete S.suppliers['7'];
+      delete S.suppliers['8'];
     }
   });
 

@@ -253,6 +253,34 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(screen.getByRole('link', { name: /Sistem Ayarları > Formlar/ }).getAttribute('href')).toBe('/ayarlar?sekme=formlar');
   });
 
+  // Test bakışı (D9): ön izlemedeki ek çipleri düzenlemedeki seçimi izler: seçilmeyen şablon eki yok, yüklenen dosya var, çıkarılan gider;
+  // Sipariş Emri'nde şartname ekliyken belge çipi şartnameli boyutu notuyla gösterir.
+  it('D9: ön izleme ek çipleri seçimi izler: şablon eki, yüklenen dosya ve şartnameli belge boyutu', async () => {
+    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    vi.spyOn(aktarim, 'dosyaYukle').mockResolvedValue('c'.repeat(64));
+    const cipler = () => within(within(screen.getByRole('article', { name: 'E-postanın ön izlemesi' })).getByRole('list', { name: 'Ekler' }))
+      .getAllByRole('listitem').map((li) => li.querySelector('.sa-eposta-oniz-ek-ad')?.textContent);
+    pencereAc();
+    await screen.findByLabelText('CC');
+    expect(cipler()).toEqual(['Teklif Talep Formu ORN-RFQ-26-001.pdf2 MB', 'ORN Genel Şartlar.pdf2 KB']);
+    fireEvent.click(screen.getByLabelText(/ORN Genel Şartlar\.pdf/));
+    expect(cipler()).toEqual(['Teklif Talep Formu ORN-RFQ-26-001.pdf2 MB']);
+    fireEvent.change(screen.getByLabelText('Bilgisayardan dosya ekle'), { target: { files: [{ name: 'ORN-not.pdf', size: 3072, type: 'application/pdf', arrayBuffer: () => Promise.resolve(new ArrayBuffer(3072)) }] } });
+    await waitFor(() => { expect(cipler()).toEqual(['Teklif Talep Formu ORN-RFQ-26-001.pdf2 MB', 'ORN-not.pdf3 KB']); });
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-not.pdf çıkar' }));
+    expect(cipler()).toEqual(['Teklif Talep Formu ORN-RFQ-26-001.pdf2 MB']);
+    cleanup();
+    const SYOL = `/satin-alma-talepleri/${TALEP}/belge-epostasi/siparis-emri`;
+    const hazir = { ...HAZIRLIK, konu: 'Satınalma Sipariş Emri - SP-ORN-1', belge: { ad: 'Satinalma-Siparis-Emri-SP-ORN-1.pdf', no: 'SP-ORN-1', boyut: MB }, sablonEkleri: [], talepDosyalari: [],
+      sartname: { ad: 'ORN Genel Şartname.pdf', sayfa: 5, boyut: 3 * MB } } satisfies BelgeEpostasiHazirligiCevabi;
+    sunucuKur({ [`GET ${SYOL}?firmaId=7`]: () => json(200, hazir), [`GET ${SYOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+    pencereAc({ ...ISTEK, tur: 'siparis-emri' });
+    const kutu = await screen.findByRole('checkbox', { name: /Şartnameyi ekle: ORN Genel Şartname\.pdf/ });
+    expect(cipler()).toEqual(['Satinalma-Siparis-Emri-SP-ORN-1.pdf4 MB, şartname arkasında']);
+    fireEvent.click(kutu);
+    expect(cipler()).toEqual(['Satinalma-Siparis-Emri-SP-ORN-1.pdf1 MB']);
+  });
+
   it('4450 Test bakışı 6: pencereden gönderilince sorulmamış firma ekranda bugün sorulur; gönderimi sunucu yazdığı için kayıt yazımı yok', async () => {
     S.requests = { [TALEP]: { id: TALEP, status: 'rfq', rfqs: [{ supplierId: '7', sentAt: null, dueDate: '2099-01-01' }, { supplierId: '8', sentAt: null, dueDate: '2099-01-01' }], quotes: [], items: [], log: [] } as unknown as PurchaseRequest };
     vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
