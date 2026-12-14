@@ -6,7 +6,9 @@ import {
   TERMINAL_KURALI_AYARLARI, type TerminalEtkiAyari, type TerminalEtkisi, type TerminalGecisGovdesi, type TerminalKuraliAyari, type TerminalKuraliSatiri,
   type TerminalKurallariCevabi, type TerminalMaddeSatiri, type TerminalOnAyari, hazirlikKurulumEtkisi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { GONDERME_MADDELERI, type GondermeMaddesi, gondermeAyari, gondermeEtkisi } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import {
+  GONDERME_KURULUM, GONDERME_MADDELERI, type GondermeAyari, type GondermeMaddesi, gondermeAyari, gondermeEtkisi,
+} from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { kuralEtkisi } from './kural-gecisi.ts';
 import {
   alismaGecisleriGetir, emirBul, hazirlikMaddeSatirlari, hazirlikMaddesiEtkiYaz, isEmriBul, kuralGecisiEkle, sonYediGunGecisSayisi,
@@ -81,9 +83,10 @@ export async function maddeEtkisiniDegistir(db: Db, k: Kullanici, kod: string, e
 export async function onAyarUygula(db: Db, k: Kullanici, on: TerminalOnAyari): Promise<{ degisen: string[] }> {
   await yoneticiOlmali(db, k);
   const degisen: string[] = [];
-  const hedefler: [TerminalEtkiAyari, TerminalEtkisi][] = on === 'alisma'
+  // 4471: kurulum gönderme satırlarını da varsayılana (Uyarır) döndürür; alışma ön ayarı onlara dokunmaz (kurulumda zaten Uyarır).
+  const hedefler: [TerminalEtkiAyari | GondermeAyari, TerminalEtkisi][] = on === 'alisma'
     ? ALISMA_ON_AYARI.map((a) => [a, 'gec'])
-    : ETKI_AYARLARI.map((a) => [a, TERMINAL_ETKI_KURULUMU[a]]);
+    : [...ETKI_AYARLARI.map((a): [TerminalEtkiAyari, TerminalEtkisi] => [a, TERMINAL_ETKI_KURULUMU[a]]), ...GONDERME_MADDELERI.map((m): [GondermeAyari, TerminalEtkisi] => [gondermeAyari(m), GONDERME_KURULUM])];
   for (const [anahtar, hedef] of hedefler) {
     const simdiki = await sistemAyariOku(db, anahtar);
     if (simdiki === hedef) continue;

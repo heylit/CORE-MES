@@ -4,6 +4,10 @@ import { kmBagsizPlan } from '../../../../../../arkon/web/src/data/numune.ts';
 import { tmiBekletme } from '../../../../../../arkon/web/src/data/bekleyen-emir.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { Plant, Policy } from '../cekirdek/tipler.ts';
+import {
+  GONDERME_KURULUM, GONDERME_MADDE_ADI, type GondermeMaddesi, gondermeDurumu, gondermeGerekliMi, gondermeIsTuru, gondermeSablonuOku,
+} from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
 import type {
   IsKurallari, KaliteKurallari, KuralSablonu, NumuneKurali, NumuneZamani, Olcen, OpType, Pkg, PlanItem, Result, Takim, Ton, Uyari,
@@ -344,15 +348,18 @@ export function numunePlaniYaz(p: Pick<Pkg, 'plan'>, rs: readonly NumuneKurali[]
 
 /* ── yayın öncesi kontrol ── */
 // 4212: `asilir` eksik, ayar açıkken gerekçeyle aşılabilir (işi tezgahta göstermeyen ya da stok/kalite kaydını bozan eksik aşılmaz).
-export interface Denetim { k: string; ok: boolean; l: string; d: string; soft?: boolean; asilir?: boolean }
+// 4471: `madde` gönderirken eksik bilgi satırıdır; karar ortak kuraldan (gonderme-kurallari.ts) ve Üretim kuralları satırının etkisinden gelir:
+// Durdurur aşılmaz, Gerekçeyle geç `asilir`, Uyarır `soft` (iş gider, sunucu eksikleri yayın geçmişine yazar).
+export interface Denetim { k: string; ok: boolean; l: string; d: string; soft?: boolean; asilir?: boolean; madde?: GondermeMaddesi; etki?: TerminalEtkisi }
+export type GondermeEtkileri = Readonly<Partial<Record<GondermeMaddesi, TerminalEtkisi>>>;
 export function istasyonDenetimi(p: Pick<Pkg, 'st' | 'opType' | 'id' | 'target' | 'partNo' | 'part' | 'no' | 'rev'>): Denetim[] {
   const t = isTuru(p), c = istasyonAyari(p);
-  if (t === 'depo') return [{ k: 'st', asilir: true, ok: (c.items || []).length > 0 && c.items.every((i) => !!i.code && i.qty > 0), l: 'Toplama listesi', d: (c.items || []).length + ' kalem · her kalemde kod ve miktar' }];
-  if (t === 'mark') return [{ k: 'st', ok: /\{SEQ(:\d+)?\}/i.test(c.fmt || ''), l: 'Seri numarası şablonu', d: c.fmt ? seriNo(c.fmt, c.start, p) : 'Şablonda {SEQ} olmalı' }];
-  if (t === 'boya') return [{ k: 'st', asilir: true, ok: !!c.ral && c.dftMax > c.dftMin && c.cureMin > 0, l: 'Boya parametreleri', d: 'RAL ' + c.ral + ' · ' + c.dftMin + '–' + c.dftMax + ' µm · ' + c.cureT + '°C ' + c.cureMin + ' dk' }];
-  if (t === 'montaj') return [{ k: 'st', asilir: true, ok: (c.bom || []).length > 0, l: 'Montaj parça listesi', d: (c.bom || []).length + ' parça · ' + (c.torque || []).length + ' tork' }];
+  if (t === 'depo') return [{ k: 'st', madde: 'gonderme-liste', ok: (c.items || []).length > 0 && c.items.every((i) => !!i.code && i.qty > 0), l: 'Toplama listesi', d: (c.items || []).length + ' kalem · her kalemde kod ve miktar' }];
+  if (t === 'mark') return [{ k: 'st', madde: 'gonderme-seri', ok: /\{SEQ(:\d+)?\}/i.test(c.fmt || ''), l: 'Seri numarası şablonu', d: c.fmt ? seriNo(c.fmt, c.start, p) : 'Şablonda {SEQ} olmalı' }];
+  if (t === 'boya') return [{ k: 'st', madde: 'gonderme-liste', ok: !!c.ral && c.dftMax > c.dftMin && c.cureMin > 0, l: 'Boya parametreleri', d: 'RAL ' + c.ral + ' · ' + c.dftMin + '–' + c.dftMax + ' µm · ' + c.cureT + '°C ' + c.cureMin + ' dk' }];
+  if (t === 'montaj') return [{ k: 'st', madde: 'gonderme-liste', ok: (c.bom || []).length > 0, l: 'Montaj parça listesi', d: (c.bom || []).length + ' parça · ' + (c.torque || []).length + ' tork' }];
   if (t === 'tesviye') return [{ k: 'st', ok: (c.checks || []).length > 0, l: 'Kontrol listesi', d: (c.checks || []).length + ' kontrol', soft: true }];
-  if (t === 'kalite') return [{ k: 'st', ok: c.n > 0 && c.lot >= c.n, l: 'Numune planı', d: 'Lot ' + c.lot + ' · numune ' + c.n + ' · Ac ' + c.ac }];
+  if (t === 'kalite') return [{ k: 'st', madde: 'gonderme-plan', ok: c.n > 0 && c.lot >= c.n, l: 'Numune planı', d: 'Lot ' + c.lot + ' · numune ' + c.n + ' · Ac ' + c.ac }];
   return [];
 }
 // 1307 b, 3701: kontrol planı eksikliği her iş türünde görevdir ve gönderimi durdurmaz; gönderen uyarıyı onaylar ve onay yayın geçmişine yazılır.
@@ -363,35 +370,67 @@ export const PLAN_YOK_UYARISI = 'Eksik · gönderirken uyarı onayı istenir';
 export const kmBagsizUyarisiGerekir = (p: Pick<Pkg, 'plan'>): boolean => kmBagsizPlan(p.plan);
 export const planYokUyarisiGerekir = (p: Pick<Pkg, 'plan'>): boolean => p.plan.length === 0;
 
-export function paketDenetimi(p: Pkg, tesis: Plant): Denetim[] {
+export function paketDenetimi(p: Pkg, tesis: Plant, etkiler: GondermeEtkileri = {}): Denetim[] {
+  return gondermeUygula(p, hamDenetim(p, tesis), etkiler);
+}
+// Madde satırının "tam mı" sonucu ortak kuraldandır (sunucu yayın kapısıyla aynı); şablonda ya da tür kuralında gerekmeyen madde bugünkü
+// gibi isteğe bağlı kalır. Etki okunamazsa kurulum (Uyarır) kullanılır: ekran gevşek kalırsa sunucu durdurur ve iletiyi gösterir.
+function gondermeUygula(p: Pkg, v: Denetim[], etkiler: GondermeEtkileri): Denetim[] {
+  const durum = gondermeDurumu(p), tur = gondermeIsTuru(p), sablon = gondermeSablonuOku(p);
+  return v.map((x) => {
+    if (x.madde === undefined) return x;
+    if (!gondermeGerekliMi(x.madde, tur, sablon)) return { ...x, soft: true, asilir: false };
+    const ok = durum[x.madde] !== false;
+    const etki = etkiler[x.madde] ?? GONDERME_KURULUM;
+    return { ...x, ok, etki, soft: !ok && etki === 'gec', asilir: !ok && etki === 'sor' };
+  });
+}
+function hamDenetim(p: Pkg, tesis: Plant): Denetim[] {
   const pdf = p.files.find((f) => f.kind === 'pdf'), mdl = p.files.find((f) => f.kind === 'model'), ty = isTuru(p), turlu = ty !== 'cnc';
   const rota = rotaEksigi(p);
-  return istasyonDenetimi(p).concat([
+  const ek: Denetim[] = [
     { k: 'info', ok: !istasyonsuzMu(p), l: 'İstasyon seçildi', d: istasyonsuzMu(p) ? ISTASYONSUZ_GONDERIM : istasyonBul(tesis, p.machine).name || p.machine },
     ...(rota ? [{ k: 'info', ok: false, l: 'Rotada girdi seçildi', d: rota + ' · Reçete ve Rota\'da tamamlayın' }] : []),
-    { k: 'info', asilir: true, ok: !!(p.no && p.part && p.rev && p.op && p.target > 0), l: 'İş emri bilgileri tam', d: 'No, parça adı, revizyon, operasyon ve hedef adet' },
+    { k: 'info', madde: 'gonderme-bilgi', ok: !!(p.no && p.part && p.rev && p.op && p.target > 0), l: 'İş emri bilgileri tam', d: 'No, parça adı, revizyon, operasyon ve hedef adet' },
     {
-      k: 'docs', asilir: true, ok: !!p.primary, l: 'Ana teknik resim seçildi',
+      k: 'docs', madde: 'gonderme-resim', ok: !!p.primary, l: 'Ana teknik resim seçildi',
       d: pdf ? pdf.name : mdl ? mdl.name + ' (modelden resim)' : turlu ? 'İsteğe bağlı · bu iş türünde resim şart değil' : 'PDF veya 3B model ekle', soft: turlu,
     },
     { k: 'docs', ok: !!mdl, l: '3B model eklendi', d: mdl ? mdl.name : 'İsteğe bağlı · STEP önerilir', soft: true },
     {
-      k: 'plan', ok: p.plan.length > 0, l: 'Kontrol planı hazır',
+      k: 'plan', madde: 'gonderme-plan', ok: p.plan.length > 0, l: 'Kontrol planı hazır',
       d: p.plan.length ? p.plan.length + ' nokta · ' + p.plan.filter((b) => b.crit).length + ' kritik'
         : ty === 'kalite' ? 'En az bir kontrol noktası' : PLAN_YOK_UYARISI,
       soft: ty !== 'kalite',
     },
     ...(kmBagsizPlan(p.plan) ? [{ k: 'plan', ok: false, l: 'Kontrol planı Kalite Merkezi\'ne bağlı', d: KM_BAGSIZ_PLAN_KISA, soft: true }] : []),
-    { k: 'steps', ok: p.steps.length > 0, l: 'Operasyon adımları', d: p.steps.length ? p.steps.length + ' adım · ' + p.steps.filter((s) => s.r).length + ' zorunlu' : 'En az bir adım' },
-  ]);
+    { k: 'steps', madde: 'gonderme-adim', ok: p.steps.length > 0, l: 'Operasyon adımları', d: p.steps.length ? p.steps.length + ' adım · ' + p.steps.filter((s) => s.r).length + ' zorunlu' : 'En az bir adım' },
+  ];
+  return istasyonDenetimi(p).concat(ek);
 }
 
-// 4212: durduran eksikler. Hepsi aşılabilirse adları döner (eksikle gönderilebilir); biri bile aşılamazsa ya da eksik yoksa null.
+// Durduran eksikler. Hepsi Gerekçeyle geç satırındaysa madde adları döner (sunucu eksikle satırında bu adları ister); biri bile aşılamazsa
+// ya da eksik yoksa null.
 export const durduranlar = (v: readonly Denetim[]): Denetim[] => v.filter((x) => !x.ok && !x.soft);
+const maddeAdlari = (v: readonly Denetim[]): string[] => [...new Set(v.map((x) => (x.madde ? GONDERME_MADDE_ADI[x.madde] : x.l)))];
 export function asilacakEksikler(v: readonly Denetim[]): string[] | null {
   const d = durduranlar(v);
-  return d.length > 0 && d.every((x) => x.asilir === true) ? d.map((x) => x.l) : null;
+  return d.length > 0 && d.every((x) => x.asilir === true) ? maddeAdlari(d) : null;
 }
+// 4471: Durdurur satırındaki eksik madde adları (Gönderilemez iletisi); madde dışı engel (istasyon, rota) varsa null.
+export function durdurulanMaddeler(v: readonly Denetim[]): string[] | null {
+  const d = durduranlar(v).filter((x) => !x.asilir);
+  return d.length > 0 && d.every((x) => x.madde !== undefined) ? maddeAdlari(d) : null;
+}
+// 4471: sunucunun Durdurur iletisiyle aynı biçim (arkon gondermeDurdurIletisi).
+export const gonderilemezMetni = (adlar: readonly string[]): string => `Gönderilemez, eksik: ${adlar.join(', ')}`;
+// 4471: Uyarır satırıyla gidecek eksikler (gönderim penceresinde bilgi; sunucu aynı adları yayın geçmişine yazar).
+export const uyarilacakMaddeler = (v: readonly Denetim[]): string[] => maddeAdlari(v.filter((x) => !x.ok && x.soft && x.etki === 'gec'));
+// 4471: terminaldeki sürüm Uyarır satırıyla eksik gittiyse (son yayın satırında `uyari`) Takip süzgeci ve rozet; yeni tam sürüm düşürür.
+export const uyariylaGonderildi = (p: Pick<Pkg, 'history'> | undefined): boolean => {
+  const h = p?.history;
+  return !!h && h.length > 0 && (h[h.length - 1]!.uyari?.m.length ?? 0) > 0;
+};
 // 4212: işin terminaldeki sürümü eksikle gönderildiyse (son yayın satırında `eksikle` var) rozet gösterilir; yeni tam sürüm rozeti kaldırır.
 export const eksikleGonderildi = (p: Pick<Pkg, 'history'> | undefined): boolean => {
   const h = p?.history;
@@ -456,13 +495,14 @@ export interface TakipSatiri {
 export interface TakipEmri { anahtar: string; no: string; urun: string; rev: string; acil: boolean; termin: string; dilimler: AdimDilimi[]; biten: number; satirlar: TakipSatiri[]; bekletme: string | null }
 // 3606-2: tek liste. Durum süzgeci paketin durumu (Açık, Terminalde, Bitenler), hazırlık durumu (Durur, Uyarılı) ya da paketsiz adımdır.
 // Durur ve Uyarılı açık işlerin hazırlığına göre süzülür; bu hesap hazırlık cevabını ister ve TakipTablosu'nda yapılır (ek süzgeç).
-export type TakipSuzgeci = 'acik' | 'durur' | 'uyari' | 'kmBagsiz' | 'yayinda' | 'paketsiz' | 'bitti';
+export type TakipSuzgeci = 'acik' | 'durur' | 'uyari' | 'kmBagsiz' | 'uyariyla' | 'yayinda' | 'paketsiz' | 'bitti';
 export const TAKIP_SUZGECLERI: readonly (readonly [TakipSuzgeci, string])[] = [
-  ['acik', 'Açık işler'], ['durur', 'Durur'], ['uyari', 'Uyarılı'], ['kmBagsiz', 'Plan bağsız'], ['yayinda', 'Terminalde'], ['paketsiz', 'Paket yok'], ['bitti', 'Bitenler'],
+  ['acik', 'Açık işler'], ['durur', 'Durur'], ['uyari', 'Uyarılı'], ['kmBagsiz', 'Plan bağsız'], ['uyariyla', 'Uyarıyla gönderildi'], ['yayinda', 'Terminalde'], ['paketsiz', 'Paket yok'], ['bitti', 'Bitenler'],
 ];
 const SUZGEC_DURUMLARI: Readonly<Record<Exclude<TakipSuzgeci, 'paketsiz'>, readonly PaketDurumu[]>> = {
   acik: ['draft', 'review', 'published', 'production'], durur: ['draft', 'review', 'published', 'production'], uyari: ['draft', 'review', 'published', 'production'],
   kmBagsiz: ['draft', 'review', 'published', 'production'],
+  uyariyla: ['published', 'production'],
   yayinda: ['published', 'production'], bitti: ['done'],
 };
 export const takipSuzgeciOku = (d: unknown): TakipSuzgeci => (TAKIP_SUZGECLERI.some(([k]) => k === d) ? d as TakipSuzgeci : 'acik');

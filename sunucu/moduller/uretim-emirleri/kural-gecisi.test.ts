@@ -517,6 +517,22 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     }
   });
 
+  // 4471 D1c: "Kurulum varsayılanları" tek kartın bütün satırlarını döndürür (gönderme dahil); alışma ön ayarı gönderme satırına dokunmaz.
+  test('4471 D1c: kurulum ön ayarı gönderme satırlarını Uyarır yapar; alışma dokunmaz', async () => {
+    const y = await yonetici();
+    const anahtar = gondermeAyari('gonderme-seri');
+    await o().vt.tx((db) => terminalKuraliniDegistir(db, y, anahtar, 'durdur', 'gec'));
+    try {
+      assert.ok(!(await o().vt.tx((db) => onAyarUygula(db, y, 'alisma'))).degisen.includes(anahtar));
+      assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, anahtar)), 'durdur');
+      assert.ok((await o().vt.tx((db) => onAyarUygula(db, y, 'kurulum'))).degisen.includes(anahtar));
+      assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, anahtar)), 'gec');
+    } finally {
+      if (await o().vt.okumaTx((db) => sistemAyariOku(db, anahtar)) !== 'gec') await o().vt.tx((db) => terminalKuraliniDegistir(db, y, anahtar, 'gec', 'durdur'));
+      await kip(AYRIM, 'durdur'); await kip(ATAMA, 'durdur'); await kip(CNC, 'durdur');
+    }
+  });
+
   test('4273 T7: gevşek sayısı açık maddeyi sayar (talimat okundu Uyarır +1), kapalı maddeyi saymaz', async () => {
     const y = await yonetici();
     const gevsek = async () => (await o().vt.okumaTx((db) => terminalKurallari(db, y))).gevsek;

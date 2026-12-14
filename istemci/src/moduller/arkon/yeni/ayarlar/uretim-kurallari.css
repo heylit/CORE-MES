@@ -1,0 +1,33 @@
+/* 4471: Uretim kurallari tek tablo (satir kural, sutun asama); 767 px altinda satir acilir, asamalar alt alta. */
+.tc-uk-bag { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--done); font-size: var(--yazi-s); font-weight: 600; }
+.tc-uk-sonuc { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--hold); }
+.tc-uk-yok { color: var(--muted); font-size: var(--yazi-s); }
+.tc-uk-secim {
+  width: 100%; min-height: var(--dokunma); font: inherit; font-size: var(--yazi-s); padding-inline: var(--b-2);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink);
+}
+.tc-uk-secim[data-ton='hata'] { border-color: var(--stop); color: var(--stop); font-weight: 600; }
+.tc-uk-secim[data-ton='uyari'] { border-color: var(--hold); color: var(--hold); font-weight: 600; }
+.tc-uk-tablo { width: 100%; border-collapse: collapse; }
+.tc-uk-tablo th, .tc-uk-tablo td { text-align: start; vertical-align: top; padding: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge); }
+.tc-uk-tablo thead th { font-size: var(--yazi-s); color: var(--muted); }
+.tc-uk-tablo td { width: 16%; }
+.tc-uk-tablo th[scope='row'] { font-weight: 400; }
+.tc-uk-grup th { background: var(--panel2); font-size: var(--yazi-s); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tc-uk-grup span { margin-inline-start: var(--b-2); }
+@media (max-width: 767px) {
+  .tc-uk-tablo, .tc-uk-tablo tbody, .tc-uk-tablo tr, .tc-uk-tablo th, .tc-uk-tablo td { display: block; width: auto; }
+  .tc-uk-tablo thead { display: none; }
+  .tc-uk-tablo tr { border-block-end: var(--cizgi-ince) solid var(--edge); padding-block: var(--b-2); }
+  .tc-uk-tablo th, .tc-uk-tablo td { border: 0; padding-block: var(--b-1); }
+  .tc-uk-tablo td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: var(--b-2); }
+  .tc-uk-tablo td::before { content: attr(data-asama); font-size: var(--yazi-s); color: var(--muted); }
+  .tc-uk-tablo td[data-bos] { display: none; }
+}
+/* Kurulumdan gevsek hucre: kesikli cerceve ve kurulum notu. */
+.tc-uk-hucre { display: grid; gap: var(--b-1); }
+.tc-uk-secim[data-gevsek] { border-style: dashed; }
+.tc-uk-gevsek { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--hold); font-size: var(--yazi-s); }
+.tc-uk-salt { font-size: var(--yazi-s); font-weight: 600; }
+.tc-uk-salt[data-ton="hata"] { color: var(--stop); }
+.tc-uk-salt[data-ton="uyari"] { color: var(--hold); }

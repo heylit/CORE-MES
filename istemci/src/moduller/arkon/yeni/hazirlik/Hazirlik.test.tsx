@@ -6,6 +6,7 @@ import { DepoPaneli, KalitePaneli, type PanelArayuzu } from './IstasyonPanelleri
 import { depoModulu } from '../veri/depo.ts';
 import { istasyonAyari } from './kurallar.ts';
 import type { Order, Pkg } from './tipler.ts';
+import { KAYIT_REDDI_OLAYI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 
 // Hazırlık ekranı: açılışta yazma yok; izinli kişi düzenler ve yayınlar; yetkisi olmayan yalnız görür (düğmeler yok, alanlar kilitli).
 // Paket ve kişi adları uydurmadır.
@@ -253,17 +254,19 @@ describe('A2 Hazırlık ekranı', () => {
     expect(yayin?.history?.at(-1)).toMatchObject({ v: 1, planYok: true });
   }, 40000);
 
-  it('4212: ayar açıkken resimsiz iş "Eksikle gönder…" ile zorunlu gerekçeyle gider; gerekçe ve aşılan madde geçmişe yazılır; ayar kapalıyken düğme yok', async () => {
+  // 4471: resim satırı Üretim kuralları'ndan okunur (Gerekçeyle geç = eski eksikle yolu; Durdurur; kurulum Uyarır).
+  const resimEtkisi = (etki: 'durdur' | 'sor' | 'gec') => ({ 'GET /arkon/gonderme-kurallari': { etkiler: { 'gonderme-resim': etki } } });
+  it('4471: Gerekçeyle geç satırında resimsiz iş "Eksikle gönder…" ile zorunlu gerekçeyle gider; gerekçe ve madde adı geçmişe yazılır', async () => {
     const resimsiz = { ...PAKET, id: 'tmi-ue-4212', no: 'IE-DENEME-4212', files: [], primary: null };
-    const istekler = sunucuKur(YONETICI, sunucu([{ kimlik: 'policy', surum: 1, govde: { v: { eksikle: true } } }], resimsiz));
+    const istekler = sunucuKur(YONETICI, { ...sunucu([], resimsiz), uclar: resimEtkisi('sor') });
     arkonAc('/arkon/hazirlik');
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
-    const eksikle = await within(d).findByRole('button', { name: 'Eksikle gönder…' });
+    const eksikle = await within(d).findByRole('button', { name: 'Eksikle gönder…' }, { timeout: 10000 });
     expect(within(d).getByRole('button', { name: 'Terminale gönder' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(eksikle);
     const pencere = await screen.findByRole('dialog', { name: 'Eksikle gönder · IE-DENEME-4212' });
-    expect(within(pencere).getByRole('region', { name: 'Aşılacak eksikler' }).textContent).toContain('Ana teknik resim seçildi');
+    expect(within(pencere).getByRole('region', { name: 'Aşılacak eksikler' }).textContent).toContain('Teknik resim');
     const gonder = within(pencere).getByRole('button', { name: 'Eksikle gönder' });
     expect(gonder.hasAttribute('disabled')).toBe(true);
     fireEvent.change(within(pencere).getByRole('textbox'), { target: { value: '   ' } });
@@ -272,17 +275,40 @@ describe('A2 Hazırlık ekranı', () => {
     fireEvent.click(gonder);
     await waitFor(() => { expect(paketYazimi(istekler, resimsiz.id).some((p) => p.status === 'published')).toBe(true); }, { timeout: 10000 });
     expect(paketYazimi(istekler, resimsiz.id).find((p) => p.status === 'published')?.history?.at(-1))
-      .toMatchObject({ v: 1, eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN resim tezgahta kağıtta' } });
+      .toMatchObject({ v: 1, eksikle: { m: ['Teknik resim'], g: 'ORN resim tezgahta kağıtta' } });
   }, 40000);
 
-  it('4212: ayar kapalıyken resimsiz işte "Eksikle gönder…" yok, gönder düğmesi kapalı', async () => {
+  it('4471: Durdurur satırında resimsiz işte "Eksikle gönder…" yok, gönder düğmesi kapalı', async () => {
     const resimsiz = { ...PAKET, id: 'tmi-ue-4213', no: 'IE-DENEME-4213', files: [], primary: null };
-    sunucuKur(YONETICI, sunucu([], resimsiz));
+    sunucuKur(YONETICI, { ...sunucu([], resimsiz), uclar: resimEtkisi('durdur') });
     arkonAc('/arkon/hazirlik');
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     await waitFor(() => { expect(within(d).getByRole('button', { name: 'Terminale gönder' }).hasAttribute('disabled')).toBe(true); }, { timeout: 10000 });
     expect(within(d).queryByRole('button', { name: 'Eksikle gönder…' })).toBeNull();
+  }, 40000);
+
+  it('4471 T17: sunucu bir kaydı reddedince gönderme kuralları yeniden okunur ve ret iletisi görünür', async () => {
+    const resimsiz = { ...PAKET, id: 'tmi-ue-4215', no: 'IE-DENEME-4215', files: [], primary: null };
+    const istekler = sunucuKur(YONETICI, { ...sunucu([], resimsiz), uclar: resimEtkisi('gec') });
+    arkonAc('/arkon/hazirlik');
+    await ekran();
+    const okuma = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/arkon/gonderme-kurallari').length;
+    await waitFor(() => { expect(okuma()).toBe(1); }, { timeout: 10000 });
+    window.dispatchEvent(new CustomEvent(KAYIT_REDDI_OLAYI, { detail: { msg: 'Gönderilemez, eksik: Teknik resim' } }));
+    await waitFor(() => { expect(okuma()).toBe(2); }, { timeout: 10000 });
+    expect(await screen.findByText(/Gönderilemez, eksik: Teknik resim/, undefined, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
+  it('4471: kurulum Uyarır satırında resimsiz iş gerekçesiz gider; eksikle satırı yazılmaz (iz sunucudan)', async () => {
+    const resimsiz = { ...PAKET, id: 'tmi-ue-4214', no: 'IE-DENEME-4214', files: [], primary: null, plan: [{ id: 1, nom: '10', tol: '', min: 9.9, max: 10.1, tool: '', freq: 'İlk parça', kmBalon: 3 }] };
+    const istekler = sunucuKur(YONETICI, sunucu([], resimsiz));
+    arkonAc('/arkon/hazirlik');
+    const d = await ekran();
+    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+    fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
+    await waitFor(() => { expect(paketYazimi(istekler, resimsiz.id).some((p) => p.status === 'published')).toBe(true); }, { timeout: 10000 });
+    expect(paketYazimi(istekler, resimsiz.id).find((p) => p.status === 'published')?.history?.at(-1)).not.toHaveProperty('eksikle');
   }, 40000);
 
   it('1307 b: kontrol planı olan işte uyarı sorulmaz ve geçmişe planYok yazılmaz', async () => {
