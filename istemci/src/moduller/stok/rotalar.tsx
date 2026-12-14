@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { BaslangicStogu } from './BaslangicStogu.tsx';
 import { DepoKonumlar } from './DepoKonumlar.tsx';
@@ -44,6 +44,13 @@ const yonlen = (hedef: string) => function Yonlen() {
   return <Navigate replace to={{ pathname: yol, search: metin ? `?${metin}` : '', hash }} />;
 };
 
+// 4470 D7: konum ve raf içi Depo ve konumlar'ın altındadır (ikinci menüde o madde etkin); eski adres kimlik ve sorguyla gider.
+const altinaYonlen = (onek: string) => function AltinaYonlen() {
+  const { id = '' } = useParams();
+  const { search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: `${onek}/${id}`, search, hash }} />;
+};
+
 // Alt yollar `/stok` sayfasına aittir; ikinci menüyü kabuk `STOK_IKINCI_MENU` verisinden çizer.
 export const rotalar: ModulRotasi[] = [
   { yol: '/stok', ekran: Isler },
@@ -83,8 +90,10 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/defter-farklari', ekran: yonlen('/stok/malzemeler?gorunum=defter') },
   { yol: '/stok/sahipsiz-statulu', ekran: yonlen('/stok/malzemeler?gorunum=sahipsiz') },
   { yol: '/stok/konumlar', ekran: eskiTurAdresi('/stok/depo') },
-  { yol: '/stok/konumlar/:id', ekran: KonumAyrinti },
+  { yol: '/stok/depo/konumlar/:id', ekran: KonumAyrinti },
+  { yol: '/stok/konumlar/:id', ekran: altinaYonlen('/stok/depo/konumlar') },
   { yol: '/stok/raflar', ekran: yonlen('/stok/depo?bolum=raflar') },
-  { yol: '/stok/raflar/:id', ekran: Raflar },
+  { yol: '/stok/depo/raflar/:id', ekran: Raflar },
+  { yol: '/stok/raflar/:id', ekran: altinaYonlen('/stok/depo/raflar') },
   { yol: '/stok/ayarlar', ekran: yonlen('/stok/depo?bolum=ayarlar') },
 ];

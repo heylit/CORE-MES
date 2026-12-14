@@ -123,7 +123,7 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
     ac('/stok/konumlar/41');
     fireEvent.click(await screen.findByRole('tab', { name: 'Hareketler' }));
     expect(await screen.findByText('Hareket yok.')).toBeTruthy();
-    expect(konum()).toBe('/stok/konumlar/41?bolum=hareketler');
+    expect(konum()).toBe('/stok/depo/konumlar/41?bolum=hareketler');
     expect(istekler.map((i) => i.yol)).toContain('/stok/hareketler?konumId=41&sayfaBoyu=50');
     expect(screen.getByRole('link', { name: 'CSV ve süzgeç' }).getAttribute('href')).toBe('/stok/hareketler?konumId=41');
   });
@@ -143,7 +143,7 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
     const sayim = await screen.findByRole('table', { name: 'Gözdeki stok' });
     expect(within(sayim).getByLabelText('Sayılan Deneme flanş')).toBeTruthy();
     expect(within(sayim).queryByText('Sistemde')).toBeNull();
-    expect(konum()).toBe('/stok/konumlar/41');
+    expect(konum()).toBe('/stok/depo/konumlar/41');
   });
 
   it('boş gözde Sayım sekmesinde Kör sayım düğmesi yok', async () => {
