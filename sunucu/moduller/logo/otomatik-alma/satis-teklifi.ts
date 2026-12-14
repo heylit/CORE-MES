@@ -74,7 +74,7 @@ async function baglam(db: Db, t: LogoBelgeIcerigi) {
   const paraBirimi = t.dovizTuru === null || t.dovizTuru === 0 ? 'TRY' : PARA[t.dovizTuru] ?? null;
   const kartHaritasi = await kartlar(db, t.satirlar.flatMap((x) => (x.kod === null ? [] : [x.kod])));
   const d = logoTeklifiDegerlendir(
-    { no: t.no, iptal: t.iptal, dovizTuru: t.dovizTuru, satirlar: t.satirlar },
+    { no: t.no, iptal: t.iptal, dovizTuru: t.dovizTuru, kur: t.kur, satirlar: t.satirlar },
     { firmaVar: firma !== null && firma.aktif, firmaEksigi, kartlar: kartHaritasi, paraBirimi, paraEksigi: paraBirimi === null ? LOGODAN_ALMA_ILETILERI.para(t.dovizTuru ?? 0) : null },
   );
   return { firmaId: firma === null ? null : firma.id as number, d };

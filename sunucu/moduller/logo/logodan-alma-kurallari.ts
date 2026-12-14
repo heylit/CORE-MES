@@ -1,12 +1,13 @@
 import type { LogodanAlmaKaydi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
 import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
-import { LOGO_DOVIZ_TURLERI } from './kurallar.ts';
+import { DOVIZ_FIYATI_ILETILERI, LOGO_DOVIZ_TURLERI, logoBirimFiyati } from './kurallar.ts';
 import { kalanMiktar } from './logodan-talep-alma-kurallari.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
 
 // 4174 (saf): Logo satış siparişinin CORE'a alınabilirliği. Eşleşme kartın kuralıdır: firma = firmanın Logo cari kodu, kalem = CORE kartının
 // Logo kodu (eşlemesi yoksa aynı stok kodu), proje = aynı proje kodu. Firma ve malzeme bu akışta açılmaz. Kapalı ve iptal satır alınmaz;
 // 4464 a: Logo'da sevk edilen miktar düşülür, CORE satırı kalan miktardır (satın almadaki gibi); tamamı sevkli satır alınmaz.
+// Dövizli siparişte birim fiyat belge dövizindeki Logo fiyatıdır, TL fiyat değil (kurallar.ts logoBirimFiyati).
 
 export interface AlmaKarti { no: number; kod: string; ad: string | null; birim: string | null; aktif: boolean }
 export interface AlmaBaglami {
@@ -181,11 +182,12 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   const bilgiler: string[] = [];
   const paraBirimi = s.dovizTuru === null ? 'TRY' : PARA[s.dovizTuru] ?? null;
   const satirlar: LogodanAlmaKaydi['satirlar'] = [];
-  const alinan: { r: SatisSiparisiSatiri; kart: AlmaKarti; kalan: string }[] = [];
+  const alinan: { r: SatisSiparisiSatiri; kart: AlmaKarti; kalan: string; birimFiyat: string }[] = [];
   for (const [i, r] of s.satirlar.entries()) {
     const kart = r.kod === null ? undefined : b.kartlar.get(r.kod);
     const kod = r.kod ?? `${i + 1}. satır`;
     const kalan = kalanMiktar(r.miktar, r.sevkEdilen);
+    const bf = paraBirimi === null ? { fiyat: r.fiyat, eksik: null } : logoBirimFiyati(paraBirimi, s.dovizTuru, r, s.kur);
     let durum: LogodanAlmaKaydi['satirlar'][number]['durum'] = 'eslesti';
     if (r.iptal) durum = 'iptal';
     else if (r.kapali) { durum = 'kapali'; bilgiler.push(`${kod} satırı Logo'da kapalı; alınmaz.`); }
@@ -195,15 +197,16 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
     else if (kart === undefined) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kartYok(r.kod)); }
     else if (!kart.aktif) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kartPasif(r.kod)); }
     else if (!birimEsit(r.birim, kart.birim)) { durum = 'birim-farkli'; eksikler.push(LOGODAN_ALMA_ILETILERI.birim(r.kod, r.birim, kart.birim)); }
-    else if (!sifirdanBuyuk(r.fiyat)) { durum = 'fiyat-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.fiyat(r.kod)); }
+    else if (bf.eksik !== null) { durum = 'fiyat-yok'; eksikler.push(DOVIZ_FIYATI_ILETILERI[bf.eksik](r.kod, paraBirimi ?? '')); }
+    else if (!sifirdanBuyuk(bf.fiyat)) { durum = 'fiyat-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.fiyat(r.kod)); }
     else {
       if (r.termin !== null && r.termin < s.tarih) eksikler.push(LOGODAN_ALMA_ILETILERI.terminOnce(r.kod));
       if (Number(r.sevkEdilen) > 0) bilgiler.push(LOGODAN_ALMA_ILETILERI.kismenSevk(r.kod, r.miktar, r.sevkEdilen, kalan, r.birim));
-      alinan.push({ r, kart, kalan });
+      alinan.push({ r, kart, kalan, birimFiyat: bf.fiyat ?? '0' });
     }
     satirlar.push({
       logoKayitNo: r.logoKayitNo, logoKodu: r.kod, malzemeNo: kart?.no ?? null, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null,
-      miktar: r.miktar, birim: r.birim, birimFiyat: r.fiyat, termin: r.termin, sevkEdilen: r.sevkEdilen, durum,
+      miktar: r.miktar, birim: r.birim, birimFiyat: bf.fiyat, termin: r.termin, sevkEdilen: r.sevkEdilen, durum,
     });
   }
   if (s.cariKodu === null) eksikler.unshift(LOGODAN_ALMA_ILETILERI.cariYok);
@@ -250,8 +253,8 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   const govde: AlmaGovdesi = {
     firmaId: b.firma.id, musteriSiparisNo: s.musteriSiparisNo, siparisTarihi: s.tarih, termin, paraBirimi, kdvOrani: kdvler[0] ?? '0',
     aciklama: `Logo'dan alındı: ${s.siparisNo}.`,
-    satirlar: alinan.map(({ r, kart, kalan }) => ({
-      malzemeNo: kart.no, miktar: kalan, birimFiyat: r.fiyat ?? '0', termin: r.termin,
+    satirlar: alinan.map(({ r, kart, kalan, birimFiyat }) => ({
+      malzemeNo: kart.no, miktar: kalan, birimFiyat, termin: r.termin,
       aciklama: Number(r.sevkEdilen) > 0 ? `Logo'da toplam ${r.miktar}, sevk ${r.sevkEdilen}` : null,
     })),
   };

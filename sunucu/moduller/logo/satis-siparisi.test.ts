@@ -130,6 +130,12 @@ describe('4172-1: satış siparişi cevabı ayıklama', () => {
     const bozuk = { ...SIPARIS, lines: [{ ...SIPARIS.lines[0], dispatches: [{ dispatchNo: 'ORN-IRS' }] }] };
     assert.equal(satisSiparisiIceriginiAyikla(bozuk), null);
   });
+  test('4464: satırın döviz fiyatı ve türü okunur; eski yardımcı (alan yok) geçerli, alanlar null', () => {
+    const yeni = satisSiparisiIceriginiAyikla({ ...SIPARIS, lines: [{ ...SIPARIS.lines[0], currencyPrice: 12.5, currencyType: 1, lineRate: 36.42 }] });
+    assert.deepEqual([yeni?.satirlar[0]?.dovizFiyati, yeni?.satirlar[0]?.dovizTuru, yeni?.satirlar[0]?.satirKuru], ['12.5', 1, '36.42']);
+    const eski = satisSiparisiIceriginiAyikla(SIPARIS);
+    assert.deepEqual([eski?.satirlar[0]?.dovizFiyati, eski?.satirlar[0]?.dovizTuru, eski?.satirlar[0]?.satirKuru], [null, null, null]);
+  });
   test('açık satır listesi dizi olmalı', () => {
     assert.equal(acikSatislariAyikla({ data: [] }), null);
     assert.deepEqual(acikSatislariAyikla([]), []);

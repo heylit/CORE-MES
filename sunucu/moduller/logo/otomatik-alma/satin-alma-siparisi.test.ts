@@ -213,7 +213,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
   });
 
   test('SA-6 USD fiş: teklif para birimi USD, sabit kur Logo kuru; TL\'ye çevrilmez', async () => {
-    fisEkle({ ref: 410, no: 'ORN-SA-10', kod: kartKodu, ek: { currencyType: 1, rate: 35.5 } });
+    fisEkle({ ref: 410, no: 'ORN-SA-10', kod: kartKodu, ek: { currencyType: 1, rate: 35.5 }, satirEk: { currencyPrice: 2.8169, currencyType: 1 } });
     await tur(acanId, sonra(55));
     const a = await ayna(410);
     assert.equal(a?.durum, 'alindi', JSON.stringify(a));
@@ -223,6 +223,9 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
       `SELECT q.kur::text AS teklif, k.kur::text AS sabit FROM satin_alma_teklif q JOIN satin_alma_sabit_kur k ON k.talep_id = q.talep_id AND k.para_birimi = 'USD'
         WHERE q.talep_id = $1`, [p!.talep_id]);
     assert.deepEqual([Number(kur?.teklif), Number(kur?.sabit)], [35.5, 35.5]);
+    const fiyat = await ortam.sahip.tek<{ f: string }>(
+      'SELECT birim_fiyat::text AS f FROM satin_alma_teklif_satiri WHERE talep_id = $1', [p!.talep_id]);
+    assert.equal(Number(fiyat?.f), 2.8169, 'teklif birim fiyatı Logo döviz fiyatı, TL fiyat (100) değil (4464)');
   });
 
   test('SA-7 CORE\'a bağlı Logo kaydı ikinci sipariş açmaz; aynada "bagli" satırı CORE siparişini gösterir (ayna satırı silinip günlük tam okumada; 4428)', async () => {
