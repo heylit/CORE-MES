@@ -343,6 +343,10 @@ export const kayitSemasi = z.object({
 // Salt okunur izleme (kart #1191): adımları henüz bir istasyona düşmemiş ya da bitmiş emir de görünür; istasyon yoksa null (uydurulmaz).
 // Birleşen parti (kart #262): kapanışı "iptal" olarak yazılır ama iptal değildir; adedi birleştiği emre geçmiştir. Ekran onu "Birleşti" gösterir.
 // İsteğe bağlı: sunucu her zaman yazar; birleşmemiş emirde null.
+export const emirRotasiSemasi = z.object({
+  ad: z.string(), standart: z.boolean(), harf: z.string(), yururlugeAlma: zaman.nullable(), yururlukteHarf: z.string().nullable(),
+});
+export type EmirRotasi = z.output<typeof emirRotasiSemasi>;
 export const izlemeEmirSemasi = emirSemasi.extend({
   istasyon: adliKayit.nullable(),
   birlestigiEmir: z.object({ id: KIMLIK, emirNo: z.string() }).nullable().optional(),
@@ -356,6 +360,9 @@ export const izlemeEmirSemasi = emirSemasi.extend({
   kapanis: zaman.nullable().optional(),
   // Adımlarda girilmiş hatalı parça kayıtlarının adet toplamı (kol açılsa da, karar verilse de); kaydı yoksa 0. İş emirsiz emirde null.
   hataliAdet: z.number().int().nonnegative().nullable().optional(),
+  // 4484: emrin açıldığı rota (ad, Standart mı), revizyon harfi, revizyonun yürürlüğe alındığı an ve aynı rotanın şimdi yürürlükteki
+  // revizyonunun harfi (yoksa null). Rotasız ya da iş emirsiz emirde null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
+  rota: emirRotasiSemasi.nullable().optional(),
 });
 export const emirlerCevabi = z.object({ emirler: z.array(emirSemasi) });
 export const izlemeListeCevabi = z.object({ emirler: z.array(izlemeEmirSemasi) });

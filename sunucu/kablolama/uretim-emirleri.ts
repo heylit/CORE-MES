@@ -3,7 +3,7 @@ import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
+import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirTedarikDurumlari, emrinAlternatifSiparisleri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -114,6 +114,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emre sabitlenen şartname -> terminal şartname kartı', uretimEmirleri.sartnameOkuyucusuKaydet, rotaIsEmriSartnameleri),
     // 3755: rotanın yürürlüğe alındığı andaki çizim; emir açılışında parça revizyonu farkı uyarısı.
     bag('rota yürürlük anı -> parça revizyonu uyarısı', uretimEmirleri.rotaYururlukCozucusuKaydet, rotaRevizyonYururlukleri),
+    // 4484: emrin açıldığı rota ve revizyonu (liste sütunu, Emir bilgileri).
+    bag('rota künyesi -> emir listesi ve Emir bilgileri', uretimEmirleri.rotaKunyeCozucusuKaydet, rotaEmirRotaKunyeleri),
     bag('aparat (rota adımı, stok) -> hazırlık uyarısı', uretimEmirleri.aparatHazirlikCozucusu, (db: Db, idler: readonly number[]) => isEmriAparatHazirliklari(db, idler, stok.malzemeStokDurumlari)),
     bag('açık tedarik (satın alma) -> adım durumu', uretimEmirleri.adimTedarikCozucusu, emirTedarikDurumlari),
     bag('istasyonda parça (stok) -> rota uygulama, dış kontrol', uretimEmirleri.istasyondaParcaOkuyucusu, stok.istasyondaParcaOlanAdimlar),

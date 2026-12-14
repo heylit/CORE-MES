@@ -261,6 +261,18 @@ export function revizyonKunyeleri(db: Db, idler: readonly number[]): Promise<{ i
   );
 }
 
+// Üretim emrinin "Rota" bilgisi (4484): kaynak revizyonun rotası (ad, Standart mı), harfi, yürürlüğe alındığı an ve aynı rotanın şimdi
+// yürürlükteki revizyonunun harfi (yoksa null).
+export interface EmirRotaKunyesi { id: number; rotaAd: string; standart: boolean; harf: string; yururlugeAlma: string | null; yururlukteHarf: string | null }
+export function emirRotaKunyeleri(db: Db, idler: readonly number[]): Promise<EmirRotaKunyesi[]> {
+  return db.sorgu<EmirRotaKunyesi>(
+    `SELECT r.id, t.ad AS "rotaAd", t.standart, r.harf, ${ISO('r.yururluge_alma')} AS "yururlugeAlma",
+       (SELECT y.harf FROM rota_revizyonu y WHERE y.rota_id = r.rota_id AND y.durum = 'yururlukte') AS "yururlukteHarf"
+     FROM rota_revizyonu r JOIN rota_tanimi t ON t.id = r.rota_id WHERE r.id = ANY($1::int[]) ORDER BY r.id`,
+    [idler],
+  );
+}
+
 /* ---------------- şablonlar (#698) ---------------- */
 
 export interface SablonSatiri {
