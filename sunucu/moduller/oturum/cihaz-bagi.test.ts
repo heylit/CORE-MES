@@ -12,7 +12,7 @@ import { hataYonetiminiKur } from '#cekirdek/uygulama.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import {
   BAG_KAYIT_YOLU, BAG_YENILE_YOLU, MEYDAN_SN, cihazBagiAcikMi, kanitCoz, kayitBasligi, kayitKanitiniDogrula, meydanBasligi, meydanGecerliMi,
-  meydanUret, oturumKimligiCoz, oturumKimligiUret, sfMetniCoz, yenilemeKanitiniDogrula,
+  RET_GUNLUGU_PENCERE_MS, RET_GUNLUGU_SINIRI, RetGunluguSiniri, meydanEskiMi, meydanUret, meydanZamaniSn, oturumKimligiCoz, oturumKimligiUret, sfMetniCoz, yenilemeKanitiniDogrula,
 } from './cihaz-bagi.ts';
 import { cihazBagiDaveti, cihazBaginiYenile, kimlikCozucu } from './servis.ts';
 import { CEREZ_ADI } from './kurallar.ts';
@@ -60,6 +60,34 @@ describe('cihaz bağı protokol yardımcıları (2226-6 a)', () => {
     assert.equal(sfMetniCoz('k1'), null);
     assert.equal(sfMetniCoz(null), null);
     assert.equal(BAG_YENILE_YOLU.startsWith('/api/'), true);
+  });
+
+  it('son kabul edilen meydandan eski meydan eskidir; eşit saniye ve bozuk değer eski sayılmaz (4482)', () => {
+    const t = Date.UTC(2026, 0, 1);
+    const eski = meydanUret('yenile', 'k', t - 10_000);
+    const yeni = meydanUret('yenile', 'k', t);
+    assert.equal(meydanZamaniSn(yeni), t / 1000);
+    assert.equal(meydanZamaniSn('bozuk'), null);
+    assert.equal(meydanEskiMi(eski, yeni), true);
+    assert.equal(meydanEskiMi(yeni, eski), false);
+    assert.equal(meydanEskiMi(meydanUret('yenile', 'k', t), yeni), false);
+    assert.equal(meydanEskiMi(eski, null), false);
+    assert.equal(meydanEskiMi(eski, 'bozuk'), false);
+  });
+
+  it('ret günlüğü pencerede sınırlıdır; fazlası pencere bitince tek özet satırıyla yazılır (4482)', () => {
+    const sinir = new RetGunluguSiniri();
+    const t = 1_000_000;
+    const yazilan: string[] = [];
+    for (let i = 0; i < RET_GUNLUGU_SINIRI + 5; i += 1) yazilan.push(...sinir.kaydet(i < RET_GUNLUGU_SINIRI + 3 ? 'bicim' : 'bag-yok', t + i));
+    assert.equal(yazilan.length, RET_GUNLUGU_SINIRI);
+    assert.equal(yazilan[0], 'Cihaz bağı yenilemesi reddedildi: bicim.');
+    const sonra = sinir.kaydet('baslik-yok', t + RET_GUNLUGU_PENCERE_MS);
+    assert.deepEqual(sonra, [
+      'Cihaz bağı yenilemesi: önceki pencerede 5 ret daha günlüğe yazılmadı (bicim 3, bag-yok 2).',
+      'Cihaz bağı yenilemesi reddedildi: baslik-yok.',
+    ]);
+    assert.deepEqual(sinir.kaydet('bicim', t + RET_GUNLUGU_PENCERE_MS + 1), ['Cihaz bağı yenilemesi reddedildi: bicim.']);
   });
 
   it('yenilemedeki oturum kimliği tırnaklı da tırnaksız da kabul edilir; yalnız ürettiğimiz biçim geçer (4480 D1)', () => {
@@ -215,6 +243,12 @@ describe('cihaza bağlı oturum akışı (gerçek PostgreSQL)', () => {
     const bag3 = cerezler(tamam2.headers).get('oturum_bagi') ?? '';
     assert.notEqual(bag3, '');
     assert.equal((await ben(`${CEREZ_ADI}=${oturum}; oturum_bagi=${bag3}`)).statusCode, 200);
+
+    // Son kabulden eski meydanla imzalı kanıt, süresi dolmamış olsa da geçmez (4482).
+    const eskiMeydan = meydanUret('yenile', kimlik, Date.now() - 10_000);
+    const eskiKanit = await tirnaksiz(kanitImzala(anahtar, 'ES256', { jti: eskiMeydan }, false));
+    assert.equal(eskiKanit.statusCode, 403);
+    assert.equal(cerezler(eskiKanit.headers).get('oturum_bagi'), undefined);
 
     // Oturum kimliği başka oturumun çereziyle kullanılamaz.
     const diger = await giris('bag-ikinci');

@@ -41,6 +41,54 @@ export function meydanGecerliMi(meydan: string, amac: 'kayit' | 'yenile', bag: s
   return beklenen.length === gelenTampon.length && timingSafeEqual(beklenen, gelenTampon);
 }
 
+// Meydanın üretildiği saniye; bozuk meydanda null.
+export function meydanZamaniSn(meydan: string | null): number | null {
+  if (meydan === null) return null;
+  const zaman = Number(meydan.split('.')[0]);
+  return Number.isInteger(zaman) && meydan.split('.').length === 3 ? zaman : null;
+}
+
+// Yenileme kanıtı en son kabul edilen meydandan eski olamaz (4482): yalnız son meydan saklandığından, daha yeni bir yenilemeden
+// sonra süresi dolmamış eski kanıt bir kez daha geçebiliyordu. Eşit saniye son_meydan eşitliğiyle ayrıca denetlenir.
+export function meydanEskiMi(jti: string, sonMeydan: string | null): boolean {
+  const son = meydanZamaniSn(sonMeydan);
+  const gelen = meydanZamaniSn(jti);
+  return son !== null && gelen !== null && gelen < son;
+}
+
+// Yetkisiz yenile ucunun ret günlüğü (4482): her ret bir satır yazsaydı uç günlüğü şişirebilirdi. Süreç başına pencerede en çok
+// RET_GUNLUGU_SINIRI satır; fazlası sayılır, pencere bitince ilk retle tek özet satırı yazılır. Cevap değişmez.
+export const RET_GUNLUGU_PENCERE_MS = 60_000;
+export const RET_GUNLUGU_SINIRI = 20;
+
+export class RetGunluguSiniri {
+  private pencereBasi = 0;
+  private yazilan = 0;
+  private bastirilan = new Map<string, number>();
+
+  // Yazılacak satırları döner (boş: bastırıldı).
+  kaydet(neden: string, simdiMs: number): string[] {
+    const satirlar: string[] = [];
+    if (simdiMs - this.pencereBasi >= RET_GUNLUGU_PENCERE_MS || simdiMs < this.pencereBasi) {
+      const toplam = [...this.bastirilan.values()].reduce((a, b) => a + b, 0);
+      if (toplam > 0) {
+        const nedenler = [...this.bastirilan].map(([n, sayi]) => `${n} ${sayi}`).join(', ');
+        satirlar.push(`Cihaz bağı yenilemesi: önceki pencerede ${toplam} ret daha günlüğe yazılmadı (${nedenler}).`);
+      }
+      this.pencereBasi = simdiMs;
+      this.yazilan = 0;
+      this.bastirilan = new Map();
+    }
+    if (this.yazilan < RET_GUNLUGU_SINIRI) {
+      this.yazilan += 1;
+      satirlar.push(`Cihaz bağı yenilemesi reddedildi: ${neden}.`);
+    } else {
+      this.bastirilan.set(neden, (this.bastirilan.get(neden) ?? 0) + 1);
+    }
+    return satirlar;
+  }
+}
+
 // RFC 8941 sf-string: tırnaklı, içinde yalnız \" ve \\ kaçışı. Parametreler (;id=...) yok sayılır.
 export function sfMetniCoz(baslik: string | null): string | null {
   if (baslik === null) return null;
