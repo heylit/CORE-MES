@@ -1,6 +1,6 @@
 import { beforeAll, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -206,4 +206,11 @@ export function emirSayfasiAc(kayitNo = 61) {
       </section>
     </EmirAlani>
   ));
+}
+
+// 4483: yeni emir formunda Ürün, Proje ve Sipariş satırı aramalı seçicidir: düğme açılır, aranır, seçenek tıklanır.
+export async function aramaliSec(form: HTMLElement, etiket: string, ara: string, secenek: RegExp | string = ara): Promise<void> {
+  fireEvent.click(await within(form).findByRole('button', { name: etiket }));
+  fireEvent.change(screen.getByRole('combobox', { name: `${etiket} ara` }), { target: { value: ara } });
+  fireEvent.click(within(screen.getByRole('listbox', { name: etiket })).getByRole('option', { name: secenek instanceof RegExp ? secenek : new RegExp(secenek) }));
 }

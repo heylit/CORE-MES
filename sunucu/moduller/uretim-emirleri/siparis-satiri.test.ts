@@ -240,6 +240,20 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     assert.equal(yetkisiz.statusCode, 401);
   });
 
+  test('4483: açılış seçenekleri projenin firmasını ve satırın müşteri sipariş numarasını taşır; siparişsiz projede firma null', async () => {
+    const m = await malzeme();
+    const s = await siparis('onayli', m);
+    await o().sahip.sorgu('UPDATE siparisler_siparis SET musteri_siparis_no = $2 WHERE id = $1', [s.siparisId, `ORN-MS-${String(s.siparisId)}`]);
+    const p = await proje(s.siparisId);
+    const bos = await proje(null);
+    const c = await istek<AcilisSecenekleri>('GET', `/adimli-emirler/acilis-secenekleri?malzemeNo=${m}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const secilen = c.govde.projeler.find((x) => x.id === p);
+    assert.equal(secilen?.firmaAd, 'Deneme Müşteri');
+    assert.equal(secilen?.satirlar[0]?.musteriSiparisNo, `ORN-MS-${String(s.siparisId)}`);
+    assert.equal(c.govde.projeler.find((x) => x.id === bos)?.firmaAd, null);
+  });
+
   test('3657: açılış seçenekleri satırın açık emir adedini taşır; iptal edilen emir sayılmaz', async () => {
     const m = await malzeme();
     const s = await siparis('onayli', m);
