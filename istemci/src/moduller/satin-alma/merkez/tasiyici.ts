@@ -187,7 +187,7 @@ export function tedarikciEkrana(t: Tedarikci): Supplier {
     id, name: t.ad, categories: t.kategoriler, contact: t.yetkili ?? '', phone: t.telefon ?? '', email: t.eposta ?? '', city: t.sehir ?? '',
     taxNo: t.vergiNo ?? '', ...(t.cariKodu ? { cariKodu: t.cariKodu } : {}), status: t.kaliteDurumu === null ? 'unregistered' : KALITE_EKRAN_DURUMU[t.kaliteDurumu], kaliteDurumu: t.kaliteDurumu, active: t.firmaAktif, rating: t.puan, notes: t.notlar,
     evals: t.degerlendirmeler.map((d) => ({ id: d.id, date: d.tarih, rating: d.puan, text: d.metin, name: d.degerlendiren, by: kullaniciEkle(d.kisiId, d.kisiAdi) })),
-    createdAt: ms(t.olusturma), version: t.surum,
+    createdAt: ms(t.olusturma), version: t.surum, ...(t.kartKategorileri ? { kartKategorileri: t.kartKategorileri } : {}),
   };
 }
 
@@ -457,7 +457,7 @@ async function yukle(): Promise<void> {
   await kartSatirlariniHazirla(a.talepler.flatMap((t) => (t.kalemOzellikleri ?? []).map((o) => o.kart)));
   S.requests = kimlikle(a.talepler.map(talepEkrana));
   S.suppliers = kimlikle(a.tedarikciler.map(tedarikciEkrana));
-  FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length, ...a.firmaKartlari.map((f) => ({ id: String(f.id), ad: f.ad })));
+  FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length, ...a.firmaKartlari.map((f) => ({ id: String(f.id), ad: f.ad, ...(f.kartKategorileri ? { kartKategorileri: f.kartKategorileri } : {}) })));
   S.materials = kimlikle(a.katalog.map(katalogEkrana));
   S.settings = ayarEkrana(a.ayarlar);
   S.istekFormu = a.teklifIstekFormu ?? null;

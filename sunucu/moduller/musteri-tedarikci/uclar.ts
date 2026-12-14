@@ -4,7 +4,7 @@ import {
   firmaGuncelleGovdesi, firmaListeSorgusu, firmaListesiCevabi, firmaSecimCevabi, firmaSecimSorgusu, hizmetPuaniGovdesi, karneCevabi, degerlendirmeCevabi, karneAgirlikCevabi, karneAgirlikGovdesi,
   kimlikParametresi, logoCariAramaCevabi, logoCariAramaSorgusu, logoCariCevabi, logoCariSorgusu, logoCariTopluCevabi, logoCariTopluGovdesi, logoCariGeriAlCevabi, logoCariGeriAlGovdesi, logoCariKartlariCevabi, logoCariKartlariSorgusu,
   logoCariListeCevabi, logoCariListeSorgusu, logoCariSonIslemCevabi, logodanFirmaAlGovdesi, logoyaBaglaGovdesi, firmaLogoCrmSecGovdesi,
-  yillikKarneGovdesi,
+  yillikKarneGovdesi, siniflandirmaCevabi, siniflandirmaKaydetGovdesi, siniflandirmaSecenekleriCevabi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import * as servis from './servis.ts';
 
@@ -34,6 +34,32 @@ export const uclar = [
     parametre: kimlikParametresi,
     cevap: firmaAyrintiCevabi,
     isle: ({ db, parametre }) => servis.firmaAyrintisi(db, parametre.id),
+  }),
+  // 4466: sınıflandırma (kategori ve sektör). Ağaç Malzemeler'den çözücüyle gelir; yazma kart sürümüyle.
+  uc({
+    yontem: 'GET',
+    yol: '/musteri-tedarikci/siniflandirma-secenekleri',
+    yetki: 'musteri-tedarikci.oku',
+    cevap: siniflandirmaSecenekleriCevabi,
+    isle: ({ db }) => servis.siniflandirmaSecenekleri(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/musteri-tedarikci/firmalar/:id/siniflandirma',
+    yetki: 'musteri-tedarikci.oku',
+    parametre: kimlikParametresi,
+    cevap: siniflandirmaCevabi,
+    isle: ({ db, parametre }) => servis.firmaSiniflandirmasi(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/musteri-tedarikci/firmalar/:id/siniflandirma/kaydet',
+    yetki: 'musteri-tedarikci.yaz',
+    tekrarKorumali: true,
+    parametre: kimlikParametresi,
+    govde: siniflandirmaKaydetGovdesi,
+    cevap: siniflandirmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.siniflandirmaKaydet(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',

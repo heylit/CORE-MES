@@ -2750,7 +2750,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const ad = 'Örnek Kartlı Firma';
     const f = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci' })).firma.id;
     const once = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
-    assert.deepEqual(once.firmaKartlari.find((x) => x.id === f), { id: f, ad });
+    assert.deepEqual(once.firmaKartlari.find((x) => x.id === f), { id: f, ad, kartKategorileri: [] });
     assert.equal(once.tedarikciler.some((x) => x.firmaId === f), false);
     assert.equal(once.firmaKartlari.some((x) => x.id === firmaPasif || x.id === firmaMusteri), false);
     const adlar = once.firmaKartlari.map((x) => x.ad);
@@ -2762,6 +2762,20 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const ted = sonra.tedarikciler.find((x) => x.firmaId === f)!;
     assert.deepEqual([ted.ad, ted.kaliteDurumu, ted.puan, ted.notlar, ted.kategoriler, ted.degerlendirmeler], [ad, null, null, '', [], []]);
     assert.equal(sonra.firmaKartlari.some((x) => x.id === f), false);
+  });
+
+  test('4466 T20: firma kartında beyan edilen kategoriler firma kartı ve tedarikçi satırında tür|kod olarak gelir; not gelmez', async () => {
+    const f = tamam<{ firma: { id: number; surum: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Örnek Beyanlı Firma', tur: 'tedarikci' })).firma;
+    tamam(await istek(c.yonetici, 'POST', `/musteri-tedarikci/firmalar/${String(f.id)}/siniflandirma/kaydet`, {
+      kategoriler: [{ tur: 'hizmet', kod: 'isil', aciklama: 'ORN gizli not' }], sektorler: [], surum: f.surum,
+    }));
+    const once = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
+    assert.deepEqual(once.firmaKartlari.find((x) => x.id === f.id), { id: f.id, ad: 'Örnek Beyanlı Firma', kartKategorileri: ['hizmet|isil'] });
+    const d = tamam<Tedarikci>(await istek(c.sa, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: f.id, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
+    assert.deepEqual([d.kategoriler, d.kartKategorileri], [[], ['hizmet|isil']]);
+    const sonra = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
+    assert.deepEqual(sonra.tedarikciler.find((x) => x.firmaId === f.id)?.kartKategorileri, ['hizmet|isil']);
+    assert.equal(JSON.stringify(sonra).includes('ORN gizli not'), false);
   });
 
   test('SAT-41: tedarikçi finansta kayıtlı aktif firmadır ve bir kez eklenir; firma alanları finanstan gelir; yalnız yaz işlemi ekler', async () => {

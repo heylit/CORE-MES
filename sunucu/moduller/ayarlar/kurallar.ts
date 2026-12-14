@@ -575,7 +575,7 @@ export const SIFIRLAMA_SISTEM = [
   'bildirim_kademe_ayari', 'bildirim_kademe_baslangic', 'bildirim_olay_acik', 'bildirim_onceki_hal', 'bildirim_kurali', 'bildirim_push_turu', 'bildirim_tur_ayari', 'bildirim_tur_gosterimi', 'bildirim_tur_rolu',
   'cekirdek_aylik_bolum', 'durus_nedeni', 'durus_nedeni_goc_yedek', 'etiket_merkezi_etiket_turu', 'finans_ayar', 'finans_kdv_orani', 'formlar_ayar', 'finans_onay_ayari', 'hurda_nedeni', 'hurda_nedeni_goc_yedek',
   'istasyonlar_operasyon_tipi', 'logo_malzeme_fisi_imleci', 'malzeme_birimi', 'malzeme_durum_muadili', 'malzeme_kalite_muadili', 'malzeme_kategorisi',
-  'musteri_tedarikci_karne_agirlik',
+  'musteri_tedarikci_karne_agirlik', 'musteri_tedarikci_sektor',
   'olcu_aleti_turu', 'ortak_dosyalar_belge_turu', 'ortak_dosyalar_belge_turu_alani', 'ortak_dosyalar_bilgi_alani', 'ortak_dosyalar_sablon',
   'oturum_cihaz_ayari', 'oturum_cihaz_profili', 'plan_ayari', 'plan_durumu',
   'profil_geri_bildirim_kategori', 'projeler_ayar', 'projeler_hazirlik_kademe_ayari', 'rol', 'rol_islemi',

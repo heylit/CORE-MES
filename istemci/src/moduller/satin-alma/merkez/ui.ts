@@ -21,7 +21,7 @@ import {
 import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, PRESETS, rankHTML, readSplitAssign, render, summaryText, tekBolumAcKapa, tekBolumu, UI, updateSplitSum, verdictHTML } from "./views.ts";
 import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./memory.ts";
 import { partileriUnut } from "./partiler.ts";
-import { kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
+import { kartEslesmesi, kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
 import { oneriPenceresiHTML } from "./onay-onerisi.ts";
 import { kararOnayiKaydi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
@@ -380,6 +380,8 @@ export function rfqSuggestions(r: PurchaseRequest): Suggestion[] {
     const sc = s.categories || [];
     const match = sc.filter(c => cats.has(c));
     if (match.length) { const o = out[s.id] || (out[s.id] = { id: s.id, why: [], score: 0, p: 0 }); o.why.push("kategori: " + match.join(", ")); o.score += 1; }
+    const kart = kartEslesmesi(r, s.kartKategorileri);
+    if (kart.length) { const o = out[s.id] || (out[s.id] = { id: s.id, why: [], score: 0, p: 0 }); o.why.unshift("Firma kartı: " + kart.join(", ")); o.score += 1; }
   });
   // 3279 a: kalemin kategorisinde Kalite onaylı firma önce, sonra şartlı, sonra öteki; aynı sınıfta hafıza puanı.
   const sira = (id: string) => rehberSirasi(talepRehberi(r, id));

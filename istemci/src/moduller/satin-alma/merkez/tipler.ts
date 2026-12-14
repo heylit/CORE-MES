@@ -91,6 +91,8 @@ export interface Supplier {
   id: string;
   name: string;
   categories: string[];
+  /** 4466: firma kartında beyan edilen kategoriler ("tür|kod"); Teklif iste önerisinin nedeni. */
+  kartKategorileri?: string[];
   contact: string;
   phone: string;
   email: string;

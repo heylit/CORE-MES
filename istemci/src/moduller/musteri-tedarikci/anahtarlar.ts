@@ -4,6 +4,9 @@ export const anahtarlar = {
   listeler: ['musteri-tedarikci', 'liste'] as const,
   liste: (sorgu: object) => ['musteri-tedarikci', 'liste', sorgu] as const,
   ayrinti: (id: number) => ['musteri-tedarikci', 'ayrinti', id] as const,
+  // 4466: sınıflandırma; kayıt kartın sürümünü artırır, ayrıntı ve liste de yenilenir.
+  siniflandirma: (id: number) => ['musteri-tedarikci', 'siniflandirma', id] as const,
+  siniflandirmaSecenekleri: () => ['musteri-tedarikci', 'siniflandirma-secenekleri'] as const,
   karne: (id: number) => ['musteri-tedarikci', 'karne', id] as const,
   // 4324 D3: firmanın teslim performansı özeti; uç tarafa göre (satış ya da satın alma).
   teslimPerformansi: (uc: string, sorgu: object) => ['musteri-tedarikci', 'teslim-performansi', uc, sorgu] as const,

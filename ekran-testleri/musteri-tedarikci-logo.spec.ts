@@ -235,7 +235,8 @@ test('firma ayrıntısı yan kutuya sığar: yatay taşma yok, adresler kutuda k
   const adres = sonra.adresler.find((a) => a.ad === ad);
   try {
     await ac('/musteri-tedarikci');
-    await page.getByRole('row').filter({ hasText: f.ad }).filter({ visible: true }).first().click();
+    // Satırın ortası "Logo'ya bağla" düğmesine denk gelebilir (4466 sütunuyla kaydı): ada tıklanır.
+    await page.getByRole('row').filter({ hasText: f.ad }).filter({ visible: true }).first().getByText(f.ad, { exact: true }).click();
     const kutu = page.getByRole('dialog', { name: f.ad, exact: true });
     await expect(kutu.getByText(ad)).toBeVisible();
     const olcu = await kutu.locator('.tc-pencere-govde').evaluate((g) => ({ en: g.scrollWidth, kutu: g.clientWidth }));
