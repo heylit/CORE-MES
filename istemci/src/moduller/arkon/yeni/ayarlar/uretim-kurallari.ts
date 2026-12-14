@@ -34,7 +34,7 @@ const KILIT_ELLE: Readonly<Partial<Record<string, ElleEngeli>>> = { 'İlk parça
 // Kilitli terminal kurallarının aşaması (KILITLI_TERMINAL_KURALLARI yalnız ad ve neden taşır).
 const BASLATIRKEN_KILITLI = new Set([
   'Kalite kararı ya da otomatik kontrol adımı', 'Fason adım', 'İstasyonsuz adım', 'SmartES makinesi olan istasyonda makine seçmeden başlatma',
-  'Okutulan refakat kartı yok ya da iptal', 'Emir beklemede',
+  'Okutulan refakat kartı yok ya da iptal',
 ]);
 const MADDE_ACIKLAMASI: Readonly<Record<string, string>> = {
   cizim: 'Çizim muaf tutulamaz (121 a).', yayin: 'Yayınlanmamış ya da geri çekilmiş paket.', cnc: 'Program makineye hazır (eski adı CNC kurulumu).',

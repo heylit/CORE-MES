@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Bekletme, Emir, EmirAyrintiCevabi, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
-import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
+import { beklemeNedeniKisa, beklemeSuresi, bekletmeBaslatmayiKapatir } from './Bekletme.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -191,5 +191,23 @@ describe('3416-1 bekleme süresi gösterimi', () => {
     const serit = await screen.findByRole('status', { name: 'Emir beklemede' });
     expect(within(serit).getByText('Bekliyor: 2 iş günü')).toBeTruthy();
     expect(screen.getByText('Teslim edilmedi (parça içeride, sonraki birime geçmedi) · Deneme Planlamaci · Bekliyor: 2 iş günü')).toBeTruthy();
+  });
+});
+
+// 4471 D2: terminal başlatma ve devamı yalnız "Emir beklemede" Durdurur iken (okunamazsa da) ya da kalite nedenli bekletmede önceden kapatır;
+// gevşek etkide son söz sunucunun (gerekçe penceresi, Uyarır izi).
+describe('4471 D2 terminalde bekletme kilidi', () => {
+  const kurallar = (deger: string | null) => ({
+    ayarlar: deger === null ? [] : [{ ayar: { anahtar: 'uretim-emirleri.terminal-emir-beklemede', tur: 'secim', deger, baslik: 'x', aciklama: null, secenekler: [], degistirenEkran: 'Arkon' }, guncelleyen: null, zaman: null }],
+    maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0,
+  }) as unknown as Parameters<typeof bekletmeBaslatmayiKapatir>[0];
+  it('Durdurur ya da okunamayan ayar kapatır; Gerekçeyle geç ve Uyarır açık bırakır; kalite her etkide kapatır; bekletme yoksa kapatmaz', () => {
+    expect(bekletmeBaslatmayiKapatir(kurallar('durdur'), 'Malzeme bekleniyor')).toBe(true);
+    expect(bekletmeBaslatmayiKapatir(undefined, 'Malzeme bekleniyor')).toBe(true);
+    expect(bekletmeBaslatmayiKapatir(kurallar(null), 'Malzeme bekleniyor')).toBe(true);
+    expect(bekletmeBaslatmayiKapatir(kurallar('sor'), 'Malzeme bekleniyor')).toBe(false);
+    expect(bekletmeBaslatmayiKapatir(kurallar('gec'), 'Malzeme bekleniyor')).toBe(false);
+    expect(bekletmeBaslatmayiKapatir(kurallar('gec'), 'Kalite kararı bekleniyor')).toBe(true);
+    expect(bekletmeBaslatmayiKapatir(kurallar('durdur'), null)).toBe(false);
   });
 });

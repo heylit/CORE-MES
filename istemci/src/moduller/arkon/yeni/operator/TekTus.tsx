@@ -5,8 +5,8 @@ import type { SayimTusu } from './Parcalar.tsx';
 // 4294 (M14): telefonda tam ekran işin alt bölgesi. Üstte "şimdi ne yapılır" geniş tuşu (iş sürerken yanında yuvarlak Duraklat), altında
 // ikincil küçük düğmeler; düzeni tekTusDuzeni verir. Bitir basılı tutulur (4160); erken bırakınca "basılı tut" söylenir.
 // Üretim SmartES'ten yapılıyorsa (pasif) düğme yoktur, nedeni yazar.
-export function TekTus({ duzen, pasif, iyi, hurda, bilgi, eylem, erken }: {
-  duzen: TekTusDuzeni; pasif: boolean; iyi: SayimTusu | null; hurda: SayimTusu | null; bilgi?: string | undefined;
+export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, eylem, erken }: {
+  duzen: TekTusDuzeni; pasif: boolean; iyi: SayimTusu | null; hurda: SayimTusu | null; bilgi?: string | undefined; not?: string | null;
   eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void;
 }) {
   const bilgiYazisi = bilgi === undefined ? null : <span className="tc-ay1-cubuk-bilgi" role="status"><Simge ad="laptop" />{bilgi}</span>;
@@ -30,6 +30,7 @@ export function TekTus({ duzen, pasif, iyi, hurda, bilgi, eylem, erken }: {
   if (!duzen.genis && !duzen.yuvarlak && !alt.length) return null;
   return (
     <div className="tc-ay1-tektus" role="group" aria-label="İş eylemleri">
+      {not ? <p className="tc-ay1-bekletme-notu" role="status"><Simge ad="pause" boyut="k" /><span>{not}</span></p> : null}
       {duzen.genis || duzen.yuvarlak ? (
         <div className="tc-ay1-tektus-ust">
           {duzen.genis ? <span className="tc-ay1-tektus-genis">{oge(duzen.genis)}</span> : null}

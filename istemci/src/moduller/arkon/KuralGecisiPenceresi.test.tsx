@@ -53,6 +53,14 @@ describe('kural geçişi penceresi', () => {
     expect(tmiReddiBildirimleri(cevap, true, false)).toHaveLength(1);
   });
 
+  it('4471 D2 (T28): beklemedeki emir engeli pencerede "Emir beklemede" adıyla ve nedeniyle', () => {
+    render(<KuralGecisiPenceresi red={{ cid: 'c2', ileti: 'Emir beklemede: Malzeme bekleniyor', emirId: 12, eylem: 'baslat',
+      engeller: [{ kural: 'emir-beklemede', metin: 'Emir beklemede: Malzeme bekleniyor (ORN-LOT gelmedi)' }] }} yukleniyor={false} hata={null} onayla={vi.fn()} vazgec={vi.fn()} />);
+    const p = screen.getByRole('dialog');
+    expect(within(p).getByText('Emir beklemede')).toBeTruthy();
+    expect(within(p).getByText('Emir beklemede: Malzeme bekleniyor (ORN-LOT gelmedi)')).toBeTruthy();
+  });
+
   it('red yokken çizilmez', () => {
     render(<KuralGecisiPenceresi red={null} yukleniyor={false} hata={null} onayla={vi.fn()} vazgec={vi.fn()} />);
     expect(screen.queryByRole('dialog')).toBeNull();

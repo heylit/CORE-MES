@@ -26,7 +26,7 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
+import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
@@ -39,7 +39,7 @@ import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
-import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
+import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
@@ -725,10 +725,21 @@ export async function emirBekletmeKaldir(db: Db, kisiId: number, id: number): Pr
 }
 
 // Emir kilitlendikten sonra çağrılır. Beklemedeki emirde adım başlamaz ve duraklamış adım sürmez; çalışan adım sürer, duraklatılır, biter.
-async function bekletmeyiDenetle(db: Db, id: number): Promise<void> {
+// 4471 D2 (karar 14.12 "a Risk cizgisiyle"): "Emir beklemede" Başlatırken satırı. Kalite nedenli bekletme (Risk U1), elle giriş ve SmartES
+// hareketi her etkide bugünkü gibi durur. Durdurur bugünkü ret. Gerekçeyle geç yalnız gerekçe penceresi olan girişte (başlat, devam,
+// devral; `gecis`) geçer; Uyarır'da iz 'gec' kipiyle yazılır: gecis varsa onun sonunda, yoksa (ayar) çağıran yazar. Bekletme kalkmaz.
+async function bekletmeyiDenetle(db: Db, id: number, gecis?: KuralGecisiDenetimi): Promise<string | null> {
   const [aktif] = await sorgular.aktifBekletmeler(db, [id]);
   const ihlal = bekletmeBaslatmaIhlali(aktif?.zaman ?? null, kayitAnlari.get(db) ?? null);
-  if (ihlal !== null) throw cakisma(ihlal);
+  if (ihlal === null || aktif === undefined) return null;
+  if (aktif.neden === 'kalite' || elleKanalindaMi(db) || kayitKaynaklari.has(db)) throw cakisma(ihlal);
+  const kip = await kuralEtkisi(db, 'emir-beklemede');
+  if (kip === 'durdur' || (kip === 'sor' && gecis === undefined)) throw cakisma(ihlal);
+  // Çevrimdışı kuyruktan gelen komutta iz sunucu anında yazılır; işin yapıldığı an ayrıntıda kalır.
+  const an = kayitAnlari.get(db);
+  const metin = emirBeklemedeMetni(aktif.neden, aktif.not) + (an === undefined ? '' : `; kayıt anı ${an}`);
+  if (gecis !== undefined) await gecis.engel(db, 'emir-beklemede', metin, [], { etki: kip, hata: cakisma(ihlal) });
+  return metin;
 }
 
 // 1944: rota ve adım yüzdesi. Çalışan adımın sağlamı canlı sayaçtan; çok katmanlı emirde alt düğüm adımı düğümün dal adını ve birim
@@ -1027,7 +1038,7 @@ export async function emirBaslat(
 ): Promise<{ emir: Emir; uyari: string | null }> {
   const gecis = new KuralGecisiDenetimi(kuralGecisi, gecisEylemi);
   const kilitli = await kilitliEmir(db, id);
-  await bekletmeyiDenetle(db, id);
+  const bekletmeUyarisi = await bekletmeyiDenetle(db, id, gecis);
   const hepsi = kilitli.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [id]);
   const verilen = isEmriId === undefined ? null : (hepsi.find((i) => i.id === isEmriId) ?? null);
   if (isEmriId !== undefined && verilen === null) throw bulunamadi(IS_EMRI_YOK);
@@ -1104,7 +1115,7 @@ export async function emirBaslat(
   await sorgular.katilimAc(db, id, isEmri?.id ?? null, kisiId, istasyonId, an);
   // Hazırlık denetiminden geçen ilk terminal başlatması; adımsız eski emir ve sonraki adımlar olay vermez.
   if (isEmri !== null && ilkBaslatma) await hazirlikTamamlandiBildir(db, { uretimEmriId: id, kisiId });
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi) };
+  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi, bekletmeUyarisi) };
 }
 
 // Ayar başlamamış işte yazılır, istasyonu kilitlemez ve çalışma hâlini değiştirmez; sonraki başlatma ayarı kapatır.
@@ -1112,8 +1123,8 @@ export async function emirBaslat(
 // adımın ayarıdır; emir başlamışken de yazılır (paralel adım, 639).
 export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir }> {
   const kilitli = await kilitliEmir(db, id);
-  // 3050 a: hazırlık başlatmanın ilk adımıdır; beklemedeki emirde başlamaz.
-  await bekletmeyiDenetle(db, id);
+  // 3050 a: hazırlık başlatmanın ilk adımıdır; beklemedeki emirde başlamaz (4471 D2: satırın etkisiyle; ayarda gerekçe penceresi yok).
+  const bekletme = await bekletmeyiDenetle(db, id);
   const hepsi = kilitli.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [id]);
   const verilen = isEmriId === undefined ? null : (hepsi.find((i) => i.id === isEmriId) ?? null);
   if (isEmriId !== undefined && verilen === null) throw bulunamadi(IS_EMRI_YOK);
@@ -1130,6 +1141,11 @@ export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: nu
   const durum = isEmriId !== undefined && emir.durum === 'basladi' ? 'planli' : emir.durum;
   const ihlal = ayarIhlali(durum, await sorgular.ayarVarMi(db, id, isEmri?.id ?? null));
   if (ihlal !== null) throw cakisma(ihlal);
+  if (bekletme !== null) {
+    await sorgular.kuralGecisiEkle(db, {
+      uretimEmriId: id, isEmriId: isEmri?.id ?? null, kisiId, kural: 'emir-beklemede', kip: 'gec', eylem: 'ayar', gerekce: null, ayrinti: bekletme, makineIdleri: [],
+    });
+  }
   await sorgular.olayEkle(db, id, kisiId, istasyonId, 'ayar', null, await komutAni(db, id), isEmri?.id ?? null);
   return emirdenCevap(db, id);
 }
@@ -1409,7 +1425,7 @@ export async function emirDevam(
   const { emir, adim: isEmri, istasyonId, yetkiIstasyonId, calisma } = await komutBaglami(db, kisiId, id, isEmriId, makineIdleri, false, true, gecisEylemi, gecis);
   const ihlal = devamIhlali(emir.durum, calisma);
   if (ihlal !== null) throw cakisma(ihlal);
-  await bekletmeyiDenetle(db, id);
+  await bekletmeyiDenetle(db, id, gecis);
   // Bu adımda daha önce çalışmış kişi kendi işine döner (katılımdaki dönüş gibi); işe ilk kez giren yetkinlik ister.
   if ((await sorgular.sonKatilim(db, id, kisiId, isEmri?.id ?? null)) === null) {
     await istasyonYetkinliginiDenetle(db, kisiId, yetkiIstasyonId, { uretimEmriId: id, isEmriId: isEmri?.id ?? null, kisiId, eylem: gecisEylemi, gecis });
@@ -1465,13 +1481,13 @@ export async function makineDevral(
   db: Db, kisiId: number, id: number, kullanimId: number, isEmriId?: number, kart?: BaslatmaKarti, kuralGecisi?: KuralGecisi,
 ): Promise<{ emir: Emir }> {
   const emir = await kilitliEmir(db, id);
-  // Devralma bu işi başlatır ya da devam ettirir: beklemedeki emirde öteki işi durdurmadan önce reddedilir.
-  await bekletmeyiDenetle(db, id);
-  const { adim } = await komutAdimi(db, emir, isEmriId);
-  const istasyonId = komutIstasyonu(emir, adim, isEmriId);
   // 4273: Gerekçeyle geç'li kapsam ve yetkinlik öteki işi durdurmadan önce karara bağlanır (gerekçe yoksa tek 409 pencere). İz yazılmaz:
   // aşağıdaki başlatma ya da devam aynı engelleri 'devral' eylemiyle yeniden sorar ve izi o yazar (çift iz olmasın).
   const gecis = new KuralGecisiDenetimi(kuralGecisi, 'devral');
+  // Devralma bu işi başlatır ya da devam ettirir: beklemedeki emirde öteki işi durdurmadan önce karara bağlanır (4471 D2: satırın etkisi).
+  await bekletmeyiDenetle(db, id, gecis);
+  const { adim } = await komutAdimi(db, emir, isEmriId);
+  const istasyonId = komutIstasyonu(emir, adim, isEmriId);
   const alismaIzi: AlismaIzi = { uretimEmriId: id, isEmriId: adim?.id ?? null, kisiId, eylem: 'devral', gecis, onDenetim: true };
   await kapsaminda(db, kisiId, yetkiIstasyonu(adim, istasyonId), { giris: alismaIzi });
   // Yetkinlik öteki işi durdurmadan önce aranır: yetkisiz devralma kimsenin işini kesmesin. Bu adımda çalışmış kişi devamdaki gibi muaftır.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import {
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, okutulanNumuneler,
-  bekletmeGorevi, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
+  bekletmeGorevi, bekletmeNotu, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
@@ -229,6 +229,15 @@ describe('3050 a: beklemedeki emir terminalde', () => {
     expect(bekletmeGorevi(devam, 'Diğer')?.act).toBeNull();
     const calisan = siradakiGorev(is({ state: 'running' }), BOS, null, undefined, 0);
     expect(bekletmeGorevi(calisan, 'Diğer')).toBe(calisan);
+  });
+  it('kapalı başlatma düğmesinin nedeni tam metinle; kilit yoksa, çalışan işte ya da neden yoksa not yok (4471 D2)', () => {
+    const n = bekletmeNotu('queued', 'Malzeme bekleniyor (ORN-LOT gelmedi)', true);
+    expect(n).toContain('Malzeme bekleniyor (ORN-LOT gelmedi)');
+    expect(n).toMatch(/^Başlatılamaz/);
+    expect(bekletmeNotu('paused', 'Kalite kararı bekleniyor', true)).toContain('Kalite kararı bekleniyor');
+    expect(bekletmeNotu('queued', 'Malzeme bekleniyor', false)).toBeNull();
+    expect(bekletmeNotu('running', 'Malzeme bekleniyor', true)).toBeNull();
+    expect(bekletmeNotu('queued', null, true)).toBeNull();
   });
 });
 
