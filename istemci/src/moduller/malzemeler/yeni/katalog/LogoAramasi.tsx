@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LogoDurumuCevabi, LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { LogoMalzemeAramaCevabi, LogoMalzemeAramaDurumuCevabi, LogoMalzemeEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -10,8 +10,10 @@ import { TUR_ADLARI as LOGO_TUR_ADLARI } from '../../LogoGonderimi.tsx';
 import { LOGO_GECIS_ANAHTARI, logoTurMetni, TekAlmaPenceresi, type Satir } from '../../LogoMalzemeGecisi.tsx';
 import { LOGO_GELEN_ANAHTARI } from '../../LogodanGelenler.tsx';
 import { MALZEMELER_YENI } from '../veri.ts';
+import { LOGO_OTOMATIK_BEKLEME_MS } from '../../logo-secim.ts';
 
-// 3319 a: katalogda "Logo'da da ara". Logo'ya istek yalnız düğmeyle gider (yardımcı tek lisans, cevap 60 sn'ye kadar); bulunan kartlar
+// 4463 (kart B): katalogda yazılan metin Logo'da da kendiliğinden aranır (yazma bitince); düğme yeniden aramak içindir. Yardımcı tek lisanslı,
+// cevap 60 sn'ye kadar: sunucu önbellek, kuyruk ve kişi sınırı tutar, aşımda "meşgul" döner. Bulunan kartlar
 // okunmuş kopyaya yazılır ve Logo geçişindeki satırla (tür, birim seti, CORE karşılığı) listenin üstündeki şeritte gösterilir.
 // Alma ve bağlama Logo geçişindeki tek kart işlemleridir; Logo'ya yazılmaz.
 
@@ -85,13 +87,24 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
     const z = setInterval(() => gecenYaz(Math.floor((Date.now() - baslangic) / 1000)), 1000);
     return () => clearInterval(z);
   }, [baslangic]);
+  // Kendiliğinden arama aynı metni ikinci kez sormaz ("Gizle" sonucu siler ama metin aranmış sayılır).
+  const sonAranan = useRef<string | null>(null);
   const basla = (q: string) => {
     if (bekliyor) return;
+    sonAranan.current = q;
     baslangicYaz(Date.now());
     gecenYaz(0);
     gizliYaz(false);
     ara.mutate(q);
   };
+
+  const logoAcik = durum.data?.acik === true;
+  useEffect(() => {
+    if (!yazabilir || !logoAcik || aranan.length < LOGO_MALZEME_ARAMA_EN_AZ) return undefined;
+    if (bekliyor || sonAranan.current === aranan) return undefined;
+    const z = setTimeout(() => basla(aranan), LOGO_OTOMATIK_BEKLEME_MS);
+    return () => clearTimeout(z);
+  }, [aranan, logoAcik, yazabilir, bekliyor, basla]);
 
   const yenile = async () => {
     await istemci.invalidateQueries({ queryKey: LOGO_GECIS_ANAHTARI });
