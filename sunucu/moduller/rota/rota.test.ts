@@ -18,7 +18,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { adimliEmirAyrintisi, isEmriOperasyonKimlikleri, operasyonKoduCozucusu as uretimEmirleriOperasyonKoduCozucusu, emirAyar, emirBaslat, emirBitir, emirBittiDinle, emirlerinMalzemeIhtiyaci, adimBittiDinle, emirSayim, kararliSayimiSonuclandir, planlanacakIsEmirleri, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { adimBilesenleri, adimEtkinSureleri, araHalCozucusuKaydet, adimIlkParcaSecimleri, adimEtkinSureleriToplu, emirBittiYansit, adimBittiYansit, gecerliTalimatlarToplu, isEmriOperasyonKodlari, revizyonGetir, revizyonOperasyonKimlikleri, revizyonlar, talimatSurumuAdimlari, urunAgaci, yururluktekiRevizyon } from './disari.ts';
+import { adimBilesenleri, adimEtkinSureleri, araHalCozucusuKaydet, adimIlkParcaSecimleri, adimEtkinSureleriToplu, emirBittiYansit, adimBittiYansit, gecerliTalimatlarToplu, olcumAtlamalari, isEmriOperasyonKodlari, revizyonGetir, revizyonOperasyonKimlikleri, revizyonlar, talimatSurumuAdimlari, urunAgaci, yururluktekiRevizyon } from './disari.ts';
 import { FASON_KAYNAGI } from './kurallar.ts';
 import { isler } from './isler.ts';
 import { adimAraHalleri, adimStatusu } from '../recete-rota/disari.ts';
@@ -2487,8 +2487,13 @@ describe('rotalar (gerçek PostgreSQL)', () => {
 
       // Rotadaki adımla aynı OP numarasında makine iş emri açılır; terminal ayar, başlat ve sayım geçmiş anlarla yazılır, ilk parça
       // onayı ve bitirme şimdidir (hazırlık 20 dk, 10 sağlam 30 dk'da: net birim 3 dk). Girdi verilmez: stok başlatmayı durdurmasın.
+      // 4493: secenek kaynağı (null: yalnız istasyon), hazırlıksız ya da sayımsız yolu ve bitirmeden önceki kurulumu verir.
+      interface OlcumSecenegi {
+        kaynak?: { tur: 'makine' | 'kisi'; id: number } | null; ayarsiz?: boolean; sayimsiz?: boolean; bitirmesiz?: boolean;
+        bitirmeden?: (db: Db, emirId: number, isEmriId: number) => Promise<unknown>;
+      }
       async function olculmusEmir(
-        urun: number, rev: number, opNo: number, makineId: number, acilinca?: (db: Db, isEmriId: number) => Promise<unknown>,
+        urun: number, rev: number, opNo: number, makineId: number, acilinca?: (db: Db, isEmriId: number) => Promise<unknown>, secenek: OlcumSecenegi = {},
       ): Promise<{ emirId: number; isEmriId: number }> {
         const simdi = Date.now();
         const an = (dk: number) => new Date(simdi + dk * 60_000).toISOString();
@@ -2498,16 +2503,20 @@ describe('rotalar (gerçek PostgreSQL)', () => {
           const { uretimEmriId: emirId, isEmriIdleri } = await uretimEmriAc(db, planlamaci!, {
             malzemeNo: urun, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, projeId: denemeProjeId,
             isEmirleri: [{
-              sira: 1, opNo, ad: 'Deneme adım', operasyonTipiId: tip('TRN'), kaynak: { tur: 'makine', id: makineId }, ayarSuresiDk: '30', birimSureDk: '2.5',
+              sira: 1, opNo, ad: 'Deneme adım', operasyonTipiId: tip('TRN'), kaynak: secenek.kaynak === undefined ? { tur: 'makine', id: makineId } : secenek.kaynak,
+              istasyonId: istasyonA, ayarSuresiDk: '30', birimSureDk: '2.5',
               terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
             }],
           });
           if (acilinca) await acilinca(db, isEmriIdleri[0]!);
-          await emirAyar(db, operator!, emirId, an(-50));
+          if (!secenek.ayarsiz) await emirAyar(db, operator!, emirId, an(-50));
           await emirBaslat(db, operator!, emirId, undefined, an(-30));
-          await emirSayim(db, operator!, emirId, { tur: 'saglam', adet: 10 }, { an: an(-1) });
-          await kararliSayimiSonuclandir(db, yoneticiId, emirId, 'onay');
-          await emirBitir(db, operator!, emirId);
+          if (!secenek.sayimsiz) {
+            await emirSayim(db, operator!, emirId, { tur: 'saglam', adet: 10 }, { an: an(-1) });
+            await kararliSayimiSonuclandir(db, yoneticiId, emirId, 'onay');
+          }
+          if (secenek.bitirmeden) await secenek.bitirmeden(db, emirId, isEmriIdleri[0]!);
+          if (!secenek.bitirmesiz) await emirBitir(db, operator!, emirId);
           return { emirId, isEmriId: isEmriIdleri[0]! };
         });
       }
@@ -2534,6 +2543,61 @@ describe('rotalar (gerçek PostgreSQL)', () => {
         await vt().tx((db) => emirBittiYansit(db, { uretimEmriId: emirId, saglamAdet: 10, kisiId: operatorId }));
         const adet = await vt().tx((db) => db.tek<{ n: number }>('SELECT count(*)::int AS n FROM rota_gerceklesen_sure WHERE malzeme_id = $1', [urun]));
         assert.equal(adet?.n, 2);
+      });
+
+      // 4493: yalnız istasyona verilen işin (kaynaksız) ölçümü. Kullanım satırı doğrudan yazılır: makine seçimi kullanımda geçen makinedir.
+      const olcumler = (isEmriId: number) => vt().tx((db) => db.sorgu<{ tur: string; makineId: number | null; sureDk: string; kaynak: string }>(
+        `SELECT tur, makine_id AS "makineId", sure_dk AS "sureDk", kaynak FROM rota_gerceklesen_sure WHERE is_emri_id = $1 ORDER BY id`, [isEmriId]));
+      // Terminalin açtığı kullanım (istasyonun tek makinesi) makinesiz havuza çevrilir; verilen makineler kapalı kullanım olarak eklenir.
+      const kullanimYaz = (...makineler: (number | null)[]) => async (db: Db, emirId: number, isEmriId: number) => {
+        await db.sorgu('UPDATE uretim_emirleri_makine_kullanimi SET makine_id = NULL, havuz = true WHERE is_emri_id = $1', [isEmriId]);
+        await db.sorgu(
+          `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+           SELECT $1, $2, $3, m, $5, now() - interval '40 minutes', now() - interval '35 minutes', $5 FROM unnest($4::int[]) AS m`,
+          [emirId, isEmriId, istasyonA, makineler, operatorId]);
+      };
+
+      test('4493 T3, T6: yalnız istasyonlu iş biter: hazırlık ve işlem makinesiz terminal ölçümü olur; kullanımı olmayan iş bitirmeyi bozmaz', async () => {
+        const urun = await mamulAc();
+        const rev = await yururlugeAlinmisRota(urun, [ayrikAdim()]);
+        const adim = (await sureler(rev)).adimlar[0]!;
+        const { isEmriId } = await olculmusEmir(urun, rev, adim.opNo, makineA, undefined, { kaynak: null, bitirmeden: kullanimYaz() });
+        assert.deepEqual((await olcumler(isEmriId)).map((x) => [x.tur, x.makineId, Number(x.sureDk), x.kaynak]), [['hazirlik', null, 20, 'terminal'], ['islem', null, 3, 'terminal']]);
+        const tezgahta = await olculmusEmir(urun, rev, adim.opNo, makineA, undefined, { kaynak: null });
+        assert.deepEqual((await olcumler(tezgahta.isEmriId)).map((x) => x.makineId), [makineA, makineA], 'terminal istasyonun tek makinesinde çalıştı: o makineye');
+        const ayarsiz = await olculmusEmir(urun, rev, adim.opNo, makineA, undefined, { kaynak: null, ayarsiz: true });
+        assert.deepEqual((await olcumler(ayarsiz.isEmriId)).map((x) => x.tur), ['islem'], 'hazırlık basılmadı: yalnız işlem');
+        const sayimsiz = await olculmusEmir(urun, rev, adim.opNo, makineA, undefined, { kaynak: null, sayimsiz: true });
+        assert.deepEqual((await olcumler(sayimsiz.isEmriId)).map((x) => x.tur), ['hazirlik'], 'sayım yok: yalnız hazırlık');
+        const atlanan = (await vt().tx((db) => olcumAtlamalari(db, [ayarsiz.emirId, sayimsiz.emirId])));
+        assert.deepEqual(atlanan.get(ayarsiz.emirId)?.atlananlar.map((a) => a.nedenler), [], 'D1: istasyon işi eksik işte henüz görünmez (D2)');
+      });
+
+      test('4493 T4, T5: kaynaksız işte kullanımda tek makine geçtiyse ölçüm o makineye; iki makinede makinesiz; kişili ve makineli iş değişmez', async () => {
+        const urun = await mamulAc();
+        const rev = await yururlugeAlinmisRota(urun, [ayrikAdim()]);
+        const op = (await sureler(rev)).adimlar[0]!.opNo;
+        const makineler = async (s: OlcumSecenegi) => [...new Set((await olcumler((await olculmusEmir(urun, rev, op, makineA, undefined, s)).isEmriId)).map((x) => x.makineId))];
+        assert.deepEqual(await makineler({ kaynak: null, bitirmeden: kullanimYaz(makineB, null) }), [makineB], 'tek makine (havuz sayılmaz)');
+        assert.deepEqual(await makineler({ kaynak: null, bitirmeden: kullanimYaz(makineA, makineB) }), [null], 'iki makine: makinesiz');
+        assert.deepEqual(await makineler({ kaynak: { tur: 'kisi', id: operatorId }, bitirmeden: kullanimYaz(makineB) }), [null], 'kişili iş bugünkü gibi makinesiz');
+        assert.deepEqual(await makineler({ bitirmeden: kullanimYaz(makineB) }), [makineA], 'makineli iş atanan makinede');
+      });
+
+      test('4493 T7, T9: kalite kontrol adımı istasyonlu olsa da ölçülmez ve eksik işte görünmez', async () => {
+        const urun = await mamulAc();
+        const rev = await yururlugeAlinmisRota(urun, [ayrikAdim()]);
+        const op = (await sureler(rev)).adimlar[0]!.opNo;
+        // Kontrol adımı terminalden bitmez (Kalite Merkezi kapatır): çalışılmış istasyon işi kontrol adımına çevrilip doğrudan kapatılır,
+        // emir bitti olayı işlenir.
+        const { emirId, isEmriId } = await olculmusEmir(urun, rev, op, makineA, undefined, { kaynak: null, ayarsiz: true, bitirmesiz: true });
+        await vt().tx(async (db) => {
+          await db.sorgu('UPDATE uretim_emirleri_makine_kullanimi SET bitis = now(), kapatan_id = kisi_id WHERE is_emri_id = $1 AND bitis IS NULL', [isEmriId]);
+          await db.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'ek', ek_aciklama = 'Otomatik GKK', durum = 'tamam', bitis = now(), saglam_adet = 10 WHERE id = $1", [isEmriId]);
+          await emirBittiYansit(db, { uretimEmriId: emirId, saglamAdet: 10, kisiId: operatorId });
+        });
+        assert.deepEqual(await olcumler(isEmriId), []);
+        assert.deepEqual((await vt().tx((db) => olcumAtlamalari(db, [emirId]))).get(emirId)?.atlananlar, []);
       });
 
       // 3250-2 Test T1: iş emrinin operasyonu numara defterindeki aynı numaradan ayrışınca (rota yeniden dizildi) ölçüm iş emrinin
