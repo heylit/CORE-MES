@@ -1663,6 +1663,8 @@ export const istasyonSepetiCevabi = z.object({
     koken: z.enum(['uretim', 'teslim']).nullable().optional(),
     sonraki: z.object({ istasyonId: z.number().int(), kod: z.string().nullable(), ad: z.string(), opNo: z.number().int() }).nullable(),
     sonrakiYok: z.enum(SONRAKI_YOK_NEDENLERI).nullable(),
+    // 4481 D2: satırın emri partiden değil emrin rezervinden (emirsiz partinin payı); gönderim emirle yazılır.
+    rezervPayi: z.boolean().optional(),
   })),
 });
 export type IstasyonSepetiCevabi = z.output<typeof istasyonSepetiCevabi>;
@@ -1684,6 +1686,8 @@ export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 export const sepettenCekGovdesi = z.object({
   istasyonId: kimlik, kaynakIstasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), miktar: miktarSemasi,
   kaynakKimligi: z.string().trim().min(3).max(120),
+  // 4481 D2: emirsiz partinin aynı satırı birden çok emrin rezervine bölünür; çekilen pay satırın emriyle seçilir. Verilmezse ilk satır.
+  uretimEmriId: kimlik.nullable().optional(),
 });
 export type SepettenCekGovdesi = z.input<typeof sepettenCekGovdesi>;
 
