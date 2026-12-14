@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Dugme, KodOkuyucu, OzetKatmani, Pencere, Rozet, Sekmeler, Simge, TusTakimi, useBildirim, type BildirimTonu,
+  Dugme, KodOkuyucu, OzetKatmani, Pencere, Rozet, Sekmeler, Simge, TusTakimi, useBildirim, useYerindeBildirimler, type BildirimKaydi, type BildirimTonu,
 } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { KabukUstYuvasi } from '../../../../ortak/arayuz/Kabuk.tsx';
@@ -68,7 +68,7 @@ import {
 import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
-import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
+import { useAlcakEkran, useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, terminalOkutmasi, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
@@ -83,7 +83,7 @@ import {
   cubukDugmeleri, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
-  BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, NumuneSeridi, PlanBandi,
+  BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, PlanBandi,
   SayimTuslari, TopluGiris, UyariSeridi, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
 } from './Parcalar.tsx';
 import {
@@ -107,7 +107,8 @@ import { bagliMakine, cihaziBagla, cihazKimligi, planFarki } from './cihaz-bagi.
 import { GUVENCE_EYLEMLERI, KartIstePenceresi, useKisiGuvencesi, type GuvenceEylemi } from './KisiGuvencesi.tsx';
 import { YerSecimi } from './YerSecimi.tsx';
 import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
-import { KabulNotu, kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
+import { kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
+import { useBildirimSatiriYeri } from './terminal-bildirimleri.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, kuyruktakiSayim, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
@@ -167,11 +168,22 @@ function IstasyonluEkran({ onizleme, onizlemeIstasyonu = null }: { onizleme: str
   return <OperatorEkrani key={surum} onizleme={onizleme} onizlemeIstasyonu={onizlemeIstasyonu} yenidenKur={() => surumYaz((s) => s + 1)} />;
 }
 
+// 4485: sayfanın iletisi Bildirimler satırında; en yenisi önde, Geri al ve kapat satırdadır (terminal-bildirimleri.tsx).
+const ILETI_TONU: Readonly<Record<BildirimTonu, TerminalUyarisi['ton']>> = { tamam: 'calisiyor', bilgi: 'sirada', uyari: 'ayar', hata: 'durdu' };
+const ILETI_SIMGESI: Readonly<Record<BildirimTonu, SimgeAdi>> = { tamam: 'check', bilgi: 'bell', uyari: 'alert', hata: 'alert' };
+export const anlikIleti = (k: BildirimKaydi, kaldir: (no: number) => void): TerminalUyarisi => ({
+  anahtar: `ileti:${String(k.no)}`, simge: ILETI_SIMGESI[k.ton], metin: k.mesaj, ton: ILETI_TONU[k.ton], kapat: () => kaldir(k.no),
+  ...(k.eylem ? { eylem: k.eylem } : {}),
+});
+
 function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme: string | null; onizlemeIstasyonu: string | null; yenidenKur: () => void }) {
   const { depo, kisi, ayarlar, yetkiVar, tmiRetiniUstlen } = useArkon();
   // 1339 a, 1354 a (kart #1358): Telefon profilinde sunucu çizim dosyası vermez; dosya indirilmez, resim yerine ölçü listesi açılır.
   const telefon = useOturum().data?.cihazProfili === 'telefon';
   const { bildir, kaldir } = useBildirim();
+  const yerindeIletiler = useYerindeBildirimler();
+  const satirda = useBildirimSatiriYeri();
+  const alcak = useAlcakEkran();
   const dar = useDarEkran();
   const pv = onizleme !== null;
   const tesis = ayarlar.tesis;
@@ -1612,6 +1624,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3388 a: depo istasyonunda stok işleri sekmesi; seçilen iş üretim görünümünün yerine bütün alanı alır.
   const depoSekmeleri = ist.t === 'depo' && !pv ? <DepoSekmeleri secili={depoSekme} sec={depoSekmeYaz} kabulModu={kabulAdimi} /> : null;
   const depoIsi = depoSekmeleri && depoSekme !== 'toplama' ? <DepoIsi sekme={depoSekme} dar={dar} /> : null;
+  // 4485: satır geniş ekranda üst paneldedir; darda üretim görünümündeki uyarı şerididir (alçak telefonda şerit çizilmez).
+  const bildirimSatiriVar = !pv && depoIsi === null && !(away && gorunur) && (!dar || (mv === 'prod' && !alcak));
+  useEffect(() => { satirda(bildirimSatiriVar); }, [bildirimSatiriVar, satirda]);
   const takimKarti = kaliteIstasyonu ? null : <TakimKarti takimlar={RL.prod.tools} is={o} degisti={changeTool} kilitli={!uretir} />;
   const analiz = <Analiz c={SC} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;
   const resim = !telefon
@@ -1683,7 +1698,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir; bütün açılışlar (bildirim satırı, uyarı şeridi, bilgi çipi,
   // durum şeridi, telefondaki iş satırı) oraya gelir.
   const bilgiAc = () => { ayrintiSekmesiYaz('bildirim'); ovYaz('ayrinti'); };
-  const uyariSeridi = <UyariSeridi uyarilar={uyarilar} ac={bilgiAc} />;
   const bilgiCipi = o.empty ? null : <BilgiCipi n={bilgiSayisi} ac={bilgiAc} />;
   // 790: makine seçici çarkın Makineler şerididir; kural aynıdır (iki makineden azsa seçim yok, çalışan işte değişmez, ayrılmış makine kilitli).
   // 3392 a: cihaz makineye bağlıysa operatör makine seçmez (bağı yalnız istasyon yönetimi değiştirir).
@@ -1749,8 +1763,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {/* 693: telefonda İyi +1 ve Hurda +1 alttaki eylem çubuğunda; sayacın altında yalnız düzeltme (−1) tuşları kalır. */}
       <SayimTuslari tuslar={dar && uretir ? tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers') : tuslar} />
     </div>
-    {/* 4152: genişte kabul notu, bekleyen işlem çipi ve SmartES iletisi üstteki Bildirimler satırındadır (genisBildirimler). */}
-    {dar && kabulAdimi ? <KabulNotu sayilan={o.good} yazilan={kabulYazilan} hedef={o.target} /> : null}
+    {/* 4152, 4485: kabul notu, bekleyen işlem çipi ve SmartES iletisi Bildirimler satırındadır (genişte üst panel, darda uyarı şeridi). */}
     </>
   );
   const toplu = eylemVar('toplu') ? (
@@ -1773,21 +1786,16 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       meas: o.meas || {}, bekleyen: o.pendingReq ? o.pendingItems || [] : [], zamani: D.due.map((b) => b.id),
       siradaki: D.next ? { olcu: D.next.b.id, v: D.next.v, u: D.next.u } : null, ilkKarar: ilkKarari,
     } : null;
-  const serit = seritGirdisi ? <NumuneSeridi girdi={seritGirdisi} /> : null;
   // 1999 a: genişte Resim sağ sütunun sekmesidir; alttaki tekrarı çizilmez.
-  // 3338-4 a: başlamamış işte zorunlu "Başlamadan önce" eksiği düğmelerin altında yazar; dokununca Talimatlar açılır.
-  const tlNotu = !pv && uretir && (o.state === 'queued' || o.state === 'setup') && tlEksik.once.length > 0 ? (
-    <button type="button" className="tc-ay1-tl-not" onClick={talimatlaraGit}><Simge ad="alert" boyut="k" />{tlEksik.once.length} zorunlu madde eksik</button>
-  ) : null;
-  const smartesSeridi = smartesIs && !o.empty ? <p className="tc-ay1-smartes" role="status"><Simge ad="laptop" />{SMARTES_URETIM_ILETISI}</p> : null;
+  // 3338-4 a, 4485: başlamamış işte zorunlu "Başlamadan önce" eksiği Bildirimler satırında yazar; dokununca Talimatlar açılır.
+  const tlNotu = !pv && uretir && (o.state === 'queued' || o.state === 'setup') && tlEksik.once.length > 0;
+  const smartesSeridi = smartesIs && !o.empty;
   const erkenBirakti = (e: string) => { say(`${e} için 1,2 sn basılı tut`, 'alert', 'hold'); };
   const durumDugmeleri = (mobil: boolean) => (eylemVar('durum') ? (<>
-    {mobil ? smartesSeridi : null}
     {/* 4160: darda üç yuva da (Bitir dahil) alttaki sabit çubuktadır; kaydırılan sayfada düğme grubu yalnız çubuk yokken çizilir. */}
     {mobil && uretir && !kaliteGorunumu ? null : (
       <DurumDugmeleri durum={o.state} pasif={!!o.empty || smartesIs} beklemede={bekletme !== null} erken={erkenBirakti} eylem={(d) => act(d.eylem)} />
     )}
-    {mobil ? tlNotu : null}
   </>) : !pv ? <p className="tc-ay1-soluk tc-ay1-izin">Bu rol üretim kaydı yapamaz</p> : null);
   // 702: Şimdi kartı ve numune şeridi tek şeritte (şerit görevin başlığının altında); ikisi de yoksa şerit çizilmez.
   // 1999 a: genişte sıradaki işin "İşi başlat" görevi alttaki ana düğmenin tekrarıdır; çizilmez.
@@ -1841,18 +1849,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       }} />
   );
   const simdiSeridi = (mobil: boolean) => {
-    // 4051: numune kalitedeyken şerit de bildirimdir ("İlk parça · Numune kalitede"); üstte yazar, Şimdi yuvasında tekrarlanmaz.
-    // 4152: genişte numune planı hep üstteki Bildirimler satırındadır (genisBildirimler); Şimdi yuvası yalnız görevi taşır.
-    const sr = !mobil || kaliteGorunumu || o.pendingReq ? null : serit;
+    // 4152, 4485: numune planı genişte de darda da Bildirimler satırındadır (genisBildirimler); Şimdi yuvası yalnız görevi taşır.
     // 3760: SmartES'ten üretilen işte başlat, bitir gibi görevler terminalden yapılamaz; Şimdi yuvasında düğme olarak çıkmaz.
     const g = bildirimGorevi(task) || (!mobil && o.state === 'queued' && task?.act === 'start') || (smartesIs && typeof task?.act === 'string' && URETIM_EYLEMLERI.includes(task.act)) ? null : task;
     // 3583: Şimdi yuvası görev olmasa da yerinde durur; yükseklik görevin gelip gitmesiyle oynamaz.
-    return <div className="tc-ay1-simdi" data-bos={g || sr ? undefined : ''}>{g ? gorev(mobil, sr) : sr}{!g && !sr && (!task || bildirimGorevi(task)) ? <p className="tc-ay1-soluk"><Simge ad="clock" boyut="k" />Şimdi: görev yok</p> : null}</div>;
+    return <div className="tc-ay1-simdi" data-bos={g ? undefined : ''}>{g ? gorev(mobil) : null}{!g && (!task || bildirimGorevi(task)) ? <p className="tc-ay1-soluk"><Simge ad="clock" boyut="k" />Şimdi: görev yok</p> : null}</div>;
   };
   // 4152: genişte sayacın çevresindeki bütün uyarılar (bekleyen işlemler, talimat eksiği, numune planı, SmartES, kabul notu) üstteki
   // Bildirimler satırında ve Bilgiler penceresindedir; sol sütun uyarı gelip gidince uzamaz, kaymaz. Telefonda yerleri değişmez.
   const kabulNotu = kabulAdimi ? kabulNotuMetni(o.good, kabulYazilan, o.target) : null;
-  const genisBildirimler: TerminalUyarisi[] = o.empty ? uyarilar : [
+  const anlik = yerindeIletiler.kayitlar.map((k) => anlikIleti(k, yerindeIletiler.kaldir));
+  const genisBildirimler: TerminalUyarisi[] = o.empty ? [...anlik, ...uyarilar] : [
+    ...anlik,
     ...[bekleyenBildirimi(bekleyen.liste, bekleyen.kopuk, () => bkAcikYaz(true))].filter((x): x is TerminalUyarisi => x !== null),
     ...uyarilar,
     ...(tlNotu ? [{ anahtar: 'talimat', simge: 'alert' as const, metin: `${String(tlEksik.once.length)} zorunlu madde eksik`, ton: 'ayar' as const, ac: talimatlaraGit }] : []),
@@ -1862,7 +1870,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     ...(kabulNotu ? [{ anahtar: 'kabul', simge: kabulNotu.uyari ? 'alert' as const : 'check' as const, metin: kabulNotu.metin, ton: kabulNotu.uyari ? 'ayar' as const : 'sirada' as const }] : []),
   ];
   // 4240 D5: Bildirimler sekmesinin tablosu (kural pencereBildirimleri'nde).
-  const bildirimSatirlari = pencereBildirimleri(dar ? uyarilar : genisBildirimler,
+  // 4485: darda sayaç çevresindeki yazılar da (talimat eksiği, numune, SmartES, kabul notu) uyarı şeridindedir; bekleyen işlem üst çubuğun çipindedir.
+  const darBildirimler = genisBildirimler.filter((u) => u.anahtar !== 'bekleyen');
+  const uyariSeridi = <UyariSeridi uyarilar={darBildirimler} ac={bilgiAc} />;
+  const bildirimSatirlari = pencereBildirimleri(dar ? darBildirimler : genisBildirimler,
     bekletme ? { anahtar: 'beklet', simge: 'pause', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' } : null);
   const bildirimEki = (
     <>

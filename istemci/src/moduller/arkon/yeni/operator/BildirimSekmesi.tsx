@@ -22,6 +22,7 @@ const TUR: Readonly<Record<Ton, { ad: string; ton: 'hata' | 'uyari' | undefined;
   durakli: { ad: 'Bekleme', ton: 'uyari', simge: 'pause' },
   ayar: { ad: 'Uyarı', ton: 'uyari', simge: 'alert' },
   sirada: { ad: 'Bilgi', ton: undefined, simge: 'bell' },
+  calisiyor: { ad: 'İşlem', ton: undefined, simge: 'check' },
 };
 
 export function BildirimSekmesi({ bilgi, kapat }: { bilgi: BildirimSekmesiBilgisi; kapat: () => void }) {
@@ -34,7 +35,9 @@ export function BildirimSekmesi({ bilgi, kapat }: { bilgi: BildirimSekmesiBilgis
     },
     { anahtar: 'bildirim', baslik: 'Bildirim', kartTamSatir: true, hucre: (u) => <span className="tc-ay1-bs-metin">{u.metin}</span> },
     {
-      anahtar: 'eylem', baslik: 'Eylem', hizala: 'sag', kirilmaz: true, hucre: (u) => (u.ac
+      anahtar: 'eylem', baslik: 'Eylem', hizala: 'sag', kirilmaz: true, hucre: (u) => (u.eylem
+        ? <Dugme tur="ikincil" simge="back" onClick={() => { u.kapat?.(); u.eylem!.yap(); }}>{u.eylem.etiket}</Dugme>
+        : u.ac
         ? <Dugme tur="ikincil" simge="chev-right" aria-label={`${u.aria ?? u.metin} · aç`} onClick={() => { kapat(); u.ac!(); }}>Aç</Dugme>
         : <span className="tc-ay1-ia-yok" aria-label="Eylem yok">—</span>),
     },

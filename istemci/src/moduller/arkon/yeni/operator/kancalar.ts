@@ -71,6 +71,19 @@ export function useDarEkran(): boolean {
   return alan ?? dar;
 }
 
+// 4485: alçak ekranda (760 boy altı) dar düzenin uyarı şeridi çizilmez (operator.css); ileti o zaman köşede yüzer.
+const ALCAK_SORGU = '(max-height: 760px)';
+const alcakMi = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia(ALCAK_SORGU).matches;
+export function useAlcakEkran(): boolean {
+  const [alcak, alcakYaz] = useState(alcakMi);
+  useEffect(() => {
+    const f = () => alcakYaz(alcakMi());
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return alcak;
+}
+
 // Öğenin piksel genişliği: çizim yazısı ekran genişledikçe büyümesin diye çizim alanı ölçüye göre kurulur.
 export function useGenislik<T extends HTMLElement>(yedek: number): [RefObject<T>, number] {
   const ref = useRef<T>(null);

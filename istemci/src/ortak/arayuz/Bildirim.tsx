@@ -22,7 +22,7 @@ export interface BildirimSecenegi {
   sure?: number;
 }
 
-interface Kayit {
+export interface BildirimKaydi {
   no: number;
   ton: BildirimTonu;
   mesaj: string;
@@ -36,6 +36,9 @@ interface Baglam {
 }
 
 const BildirimBaglami = createContext<Baglam | null>(null);
+// Yerinde gösterilen bildirimler (4485): sayfa iletileri kendi satırında gösterir; köşede yüzen yığın çizilmez.
+interface Yerinde { kayitlar: readonly BildirimKaydi[]; kaldir: (no: number) => void }
+const YerindeBaglami = createContext<Yerinde | null>(null);
 const SayfaDegistiBaglami = createContext<(() => void) | null>(null);
 
 const SIMGE: Record<BildirimTonu, SimgeAdi> = { tamam: 'check', bilgi: 'bell', uyari: 'alert', hata: 'alert' };
@@ -44,10 +47,20 @@ export const BILDIRIM_SURESI_MS = 4000;
 export const EYLEMLI_BILDIRIM_SURESI_MS = 8000;
 // Kayıt sonrası Geri al şeridi (kart 3676): kayıt hemen yapılır, kişi bu süre içinde vazgeçebilir.
 export const GERI_AL_SURESI_MS = 6000;
+// Yerinde gösterilen bildirim ekranı örtmez; pencere açıkken gelen ileti pencere kapanınca da okunabilsin.
+export const YERINDE_BILDIRIM_SURESI_MS = 15000;
 
-export function BildirimSaglayici({ children }: { children: ReactNode }) {
-  const [kayitlar, kayitYaz] = useState<Kayit[]>([]);
-  const sayac = useRef(0);
+// Numara bütün sağlayıcılarda tektir: iç sağlayıcının kaldır'ı dıştaki bildirimi yanlışlıkla kapatmaz.
+let sonNo = 0;
+
+// İç sağlayıcı (4485): yerinde iken altındaki bildir çağrıları burada kalır, yüzen yığın çizilmez; sayfa kayıtları useYerindeBildirimler
+// ile kendi satırında gösterir. Yerinde değilken çağrılar dıştaki sağlayıcıya geçer (köşede yüzer). Satır sayacın üstünü örtmediği için
+// yerindeki eylemsiz bildirim daha uzun kalır (yerindeSure).
+export function BildirimSaglayici({ children, yerinde = false, yerindeSure = YERINDE_BILDIRIM_SURESI_MS }: {
+  children: ReactNode; yerinde?: boolean; yerindeSure?: number;
+}) {
+  const ust = useContext(BildirimBaglami);
+  const [kayitlar, kayitYaz] = useState<BildirimKaydi[]>([]);
   const zamanlayicilar = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
   const kaldir = useCallback((no: number) => {
@@ -55,17 +68,19 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
     if (z) clearTimeout(z);
     zamanlayicilar.current.delete(no);
     kayitYaz((onceki) => onceki.filter((k) => k.no !== no));
-  }, []);
+    ust?.kaldir(no);
+  }, [ust]);
 
   // Hata kullanıcı kapatana kadar kalır: okunmadan kaybolan hata tekrar işe yol açar.
   const bildir = useCallback((ton: BildirimTonu, mesaj: string, secenek?: BildirimSecenegi) => {
-    const no = ++sayac.current;
+    if (ust && !yerinde) return ust.bildir(ton, mesaj, secenek);
+    const no = ++sonNo;
     const eylem = secenek?.eylem;
     kayitYaz((onceki) => [...onceki, { no, ton, mesaj, eylem }]);
-    const sure = secenek?.sure ?? (eylem ? EYLEMLI_BILDIRIM_SURESI_MS : BILDIRIM_SURESI_MS);
+    const sure = secenek?.sure ?? (eylem ? EYLEMLI_BILDIRIM_SURESI_MS : yerinde ? yerindeSure : BILDIRIM_SURESI_MS);
     if (ton !== 'hata') zamanlayicilar.current.set(no, setTimeout(() => kaldir(no), sure));
     return no;
-  }, [kaldir]);
+  }, [kaldir, ust, yerinde, yerindeSure]);
 
   // Hata, onu üreten sayfaya aittir: başka sayfada kalırsa o sayfanın hatası sanılır.
   const sayfaDegisti = useCallback(() => {
@@ -78,13 +93,19 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
   }, []);
 
   const deger = useMemo(() => ({ bildir, kaldir }), [bildir, kaldir]);
+  const yerindeDeger = useMemo(() => ({ kayitlar, kaldir }), [kayitlar, kaldir]);
 
+  // Ağaç iki kipte de aynıdır: kip değişince (sayfa satırını çizdi ya da kaldırdı) altındaki sayfa yeniden kurulmaz.
   return (
     <BildirimBaglami.Provider value={deger}>
-      <SayfaDegistiBaglami.Provider value={sayfaDegisti}>{children}</SayfaDegistiBaglami.Provider>
-      <div className="tc-bildirimler" role="region" aria-label="Bildirimler">
-        {kayitlar.map((k) => <BildirimKutusu key={k.no} kayit={k} kaldir={kaldir} />)}
-      </div>
+      <SayfaDegistiBaglami.Provider value={sayfaDegisti}>
+        <YerindeBaglami.Provider value={yerinde ? yerindeDeger : null}>{children}</YerindeBaglami.Provider>
+      </SayfaDegistiBaglami.Provider>
+      {yerinde || ust ? null : (
+        <div className="tc-bildirimler" role="region" aria-label="Bildirimler">
+          {kayitlar.map((k) => <BildirimKutusu key={k.no} kayit={k} kaldir={kaldir} />)}
+        </div>
+      )}
     </BildirimBaglami.Provider>
   );
 }
@@ -94,7 +115,7 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
 const ITME_ESIGI_PX = 80;
 interface Itis { x0: number; dx: number; kimlik: number }
 
-function BildirimKutusu({ kayit: k, kaldir }: { kayit: Kayit; kaldir: (no: number) => void }) {
+function BildirimKutusu({ kayit: k, kaldir }: { kayit: BildirimKaydi; kaldir: (no: number) => void }) {
   const itis = useRef<Itis | null>(null);
   const basla = (o: PointerEvent<HTMLDivElement>) => {
     if (o.button !== 0 || !etkiAcik('bildirim-kayma')) return;
@@ -148,6 +169,12 @@ export function useBildirim(): Baglam {
   const baglam = useContext(BildirimBaglami);
   if (!baglam) throw new Error('useBildirim, BildirimSaglayici içinde kullanılmalı');
   return baglam;
+}
+
+// Yerinde sağlayıcının kayıtları, en yenisi önde. Yerinde sağlayıcı yoksa boş liste (bildirimler köşede yüzer).
+export function useYerindeBildirimler(): Yerinde {
+  const y = useContext(YerindeBaglami);
+  return useMemo(() => ({ kayitlar: y ? [...y.kayitlar].reverse() : [], kaldir: y?.kaldir ?? (() => undefined) }), [y]);
 }
 
 // Adresin ilk parçası sayfadır: aynı sayfanın iç görünümleri (/kalite-merkezi/x) arasında geçiş hatayı kapatmaz.

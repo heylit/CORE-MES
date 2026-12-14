@@ -1,9 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { ETKI_OZNITELIGI } from '../veri/etki.ts';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { BILDIRIM_SURESI_MS, BildirimSaglayici, BildirimSayfaIzleyici, EYLEMLI_BILDIRIM_SURESI_MS, useBildirim } from './Bildirim.tsx';
+import { BILDIRIM_SURESI_MS, BildirimSaglayici, BildirimSayfaIzleyici, EYLEMLI_BILDIRIM_SURESI_MS, useBildirim, useYerindeBildirimler, YERINDE_BILDIRIM_SURESI_MS } from './Bildirim.tsx';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); document.documentElement.removeAttribute(ETKI_OZNITELIGI); });
 
@@ -181,5 +181,62 @@ describe('Bildirimi yana itip kapatma (kart 2090, karar 2081-15)', () => {
     it_(mesaj, 'pointerMove', 300);
     it_(mesaj, 'pointerUp', 300);
     expect(screen.getByRole('alert')).toBeTruthy();
+  });
+});
+
+// 4485: iç sağlayıcı yerindeyken bildirim köşede yüzmez, sayfa kendi satırında gösterir; yerinde değilken dıştakine geçer.
+function Satir() {
+  const { kayitlar, kaldir } = useYerindeBildirimler();
+  return <ul aria-label="satır">{kayitlar.map((k) => <li key={k.no}>{k.mesaj}<button type="button" onClick={() => kaldir(k.no)}>kapat {k.mesaj}</button></li>)}</ul>;
+}
+function Sayan({ sayac }: { sayac: { n: number } }) {
+  useEffect(() => { sayac.n++; }, [sayac]);
+  return null;
+}
+function Kurulum({ sayac }: { sayac: { n: number } }) {
+  const [yerinde, yerindeYaz] = useState(true);
+  return (
+    <BildirimSaglayici yerinde={yerinde}>
+      <button type="button" onClick={() => yerindeYaz((x) => !x)}>kip</button>
+      <Sayan sayac={sayac} /><Tetik geriAl={vi.fn()} /><Satir />
+    </BildirimSaglayici>
+  );
+}
+
+describe('Yerinde bildirimler (4485)', () => {
+  it('yerindeki bildirim satırda en yenisi önde durur, köşedeki yığına çıkmaz; kapat yalnız onu kaldırır', () => {
+    render(<BildirimSaglayici><Kurulum sayac={{ n: 0 }} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'uyari' }));
+    expect(screen.getAllByRole('region', { name: 'Bildirimler' })).toHaveLength(1);
+    expect(document.querySelectorAll('.tc-bildirim')).toHaveLength(0);
+    expect(Array.from(screen.getByRole('list', { name: 'satır' }).querySelectorAll('li')).map((l) => l.firstChild?.textContent)).toEqual(['Lot reçetede yok', 'Kaydedildi']);
+    fireEvent.click(screen.getByRole('button', { name: 'kapat Kaydedildi' }));
+    expect(screen.queryByText('Kaydedildi')).toBeNull();
+    expect(screen.getAllByText('Lot reçetede yok')).toHaveLength(1);
+  });
+
+  it('yerindeki eylemsiz bildirim daha uzun kalır; hata kapatılana kadar durur', () => {
+    vi.useFakeTimers();
+    render(<BildirimSaglayici><Kurulum sayac={{ n: 0 }} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'hata' }));
+    act(() => { vi.advanceTimersByTime(BILDIRIM_SURESI_MS); });
+    expect(screen.getByText('Kaydedildi')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(YERINDE_BILDIRIM_SURESI_MS); });
+    expect(screen.queryByText('Kaydedildi')).toBeNull();
+    expect(screen.getByText('Silinemedi')).toBeTruthy();
+  });
+
+  it('yerinde değilken bildirim dıştaki sağlayıcının köşesinde yüzer; kip değişince sayfa yeniden kurulmaz', () => {
+    const sayac = { n: 0 };
+    render(<BildirimSaglayici><Kurulum sayac={sayac} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'kip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    expect(screen.getAllByRole('region', { name: 'Bildirimler' })).toHaveLength(1);
+    expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'satır' }).children).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'kip' }));
+    expect(sayac.n).toBe(1);
   });
 });
