@@ -5,7 +5,9 @@
   padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--yari-tam);
 }
 .tc-ar-dugme:hover .tc-rozet { filter: brightness(1.08); }
-.tc-ar-dugme[aria-expanded="true"] > svg { transform: rotate(180deg); }
+/* Ok aşağı bakar (basınca açılır), açıkken yukarı. */
+.tc-ar-dugme > svg { transform: rotate(90deg); }
+.tc-ar-dugme[aria-expanded="true"] > svg { transform: rotate(-90deg); }
 /* Rozet tek durum taşıyıcısıdır: kesilmez, gerekirse sarar; metin 4,5:1 üstü kontrast için mürekkebe doğru koyulaşır (açık ve koyu temada). */
 .tc-ar .tc-rozet { max-inline-size: 100%; white-space: normal; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
 .tc-ar-metin { font-size: var(--yazi-s); line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }

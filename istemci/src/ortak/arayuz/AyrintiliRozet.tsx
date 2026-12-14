@@ -26,7 +26,7 @@ export function AyrintiliRozet({ ton, metin, baslik, ayrinti, simge }: Ayrintili
   const kapat = () => { acikYaz(false); };
   const dugme = (capa?: React.Ref<HTMLButtonElement>) => (
     <button ref={capa} type="button" className="tc-ar-dugme" aria-expanded={acik} aria-haspopup="dialog" aria-label={`${metin}. ${baslik}: ayrıntı`} onClick={bas}>
-      {rozet}<Simge ad="down" boyut="k" />
+      {rozet}<Simge ad="chev-right" boyut="k" />
     </button>
   );
   return <BalonluRozet dugme={dugme} acik={acik} kapat={kapat} baslik={baslik} ayrinti={ayrinti} />;

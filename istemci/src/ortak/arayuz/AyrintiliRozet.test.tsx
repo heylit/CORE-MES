@@ -31,6 +31,25 @@ describe('AyrintiliRozet (4468)', () => {
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+  it('balondaki Kapat balonu kapatır, odak rozete döner; balon içine basış satırın tıklamasına geçmez (balon gövdeye taşınsa da)', () => {
+    const satir = vi.fn();
+    render(<div onClick={satir}><AyrintiliRozet ton="hata" metin="Durdu" baslik="Logo durumu" ayrinti="ORN neden" /></div>);
+    const dugme = screen.getByRole('button', { name: /Durdu/ });
+    dugme.focus();
+    fireEvent.click(dugme);
+    fireEvent.click(screen.getByText('ORN neden'));
+    expect(satir).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Logo durumu' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(dugme);
+    expect(satir).not.toHaveBeenCalled();
+  });
+  it('kisaNeden sınırı tam 24 harf dahil, 25 harf null; satır sonu da cümleyi böler', () => {
+    expect(kisaNeden('a'.repeat(24))).toBe('a'.repeat(24));
+    expect(kisaNeden('a'.repeat(25))).toBeNull();
+    expect(kisaNeden('Lisans dolu\nAyrıntı ikinci satırda ve uzun bir açıklama')).toBe('Lisans dolu');
+  });
   it('kisaNeden: kısa ilk cümle (baştaki "Logo" atılır), uzunsa ya da boşsa null', () => {
     expect(kisaNeden("Logo lisansı dolu. Logo'da boş kullanıcı lisansı yok; okuma sürüyor.")).toBe('lisansı dolu');
     expect(kisaNeden('Cari kodu bulunamadı')).toBe('Cari kodu bulunamadı');

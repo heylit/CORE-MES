@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, SiparisTakibiCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisIrsaliyeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { fireEvent, screen, within } from '@testing-library/react';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import '../merkez/store.ts';
 import { V } from '../merkez/store.ts';
@@ -116,6 +117,18 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     kapat();
   });
 
+  it('4468: Logo hatası sayfada uzun metin yazmaz; Logo satırında kısa rozet, basınca tam metin balonda', async () => {
+    const UZUN = "Logo lisansı dolu. Logo'da boş kullanıcı lisansı yok; okuma sürüyor, yazmalar bekliyor.";
+    const logo = { durum: 'hata' as const, kayitNo: null, hata: UZUN, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false };
+    const talep = { ...TALEP, karar: { ...TALEP.karar!, siparisler: TALEP.karar!.siparisler.map((x) => ({ ...x, logo })) } } as Talep;
+    const { kok, kapat } = await siparisiAc({ talep });
+    const satir = [...kok.querySelectorAll<HTMLElement>('.sa-ekran-siparis .tc-bilgi-satir')].find((s) => s.querySelector('dt')?.textContent === 'Logo')!;
+    expect(satir.querySelector('dd')!.textContent).toBe('Logo: lisansı dolu');
+    expect(kok.textContent).not.toContain('boş kullanıcı lisansı');
+    fireEvent.click(within(satir).getByRole('button', { name: /Logo: lisansı dolu\. Logo durumu: ayrıntı/ }));
+    expect((await screen.findByRole('dialog', { name: 'Logo durumu' })).textContent).toContain(UZUN);
+    kapat();
+  });
   it('sekmeye basınca gövde o bölüme geçer: mal kabul ve irsaliye, fatura, hareketler (en yeni üstte)', async () => {
     const { kok, kapat } = await siparisiAc();
     await vi.waitFor(() => expect(sekme(kok, 'Fatura')).toBeTruthy());
