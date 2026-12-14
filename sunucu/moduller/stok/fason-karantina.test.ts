@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, fasonGkkKarariniIsle, kararliSayimiSonuclandir, testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, fasonDonusuKaydet, fasonGkkKarariniIsle, kararliSayimiSonuclandir, testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './servis.ts';
 import { DOGRUDAN_SEVK_GKK } from './kurallar.ts';
@@ -135,7 +135,7 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     denemeProjeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('STOK.FKR', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
-    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['kalite', 'kalite']] as const) await kisiEkle(ad, rol);
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['kalite', 'kalite'], ['kalite2', 'kalite']] as const) await kisiEkle(ad, rol);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('FKR-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     gkkTipi = (await ortam.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK' AND grup = 'KAL'"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('SK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
@@ -180,8 +180,8 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
       tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: String(adet), siparisSatirId: sip.siparisSatirId, fasonIsi: { isEmriId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }) } }],
     }));
   const isListesi = async (isEmriId: number) => (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?isEmriId=${String(isEmriId)}`)).govde.isler;
-  const karar = (isEmriId: number, g: { serbest?: number; sartli?: number; red?: number }) =>
-    istek<{ bekleyenAdet?: number; adimKapandi?: boolean; mesaj?: string }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(isEmriId)}/karar`, g);
+  const karar = (isEmriId: number, g: { serbest?: number; sartli?: number; red?: number }, kisi = 'kalite') =>
+    istek<{ bekleyenAdet?: number; adimKapandi?: boolean; mesaj?: string }>(kisi, 'POST', `/kalite-merkezi/giris/fason/${String(isEmriId)}/karar`, g);
   const tamamla = (id: number, isEmriId: number) => istek<{ mesaj?: string }>('depo', 'POST', `/adimli-emirler/${String(id)}/is-emirleri/${String(isEmriId)}/fason-tamamla`);
   const satir = async (isEmriId: number) => (await o().sahip.tek<{ durum: string; saglam: number | null; kabul: number | null }>(
     'SELECT durum, saglam_adet AS saglam, gkk_kabul_adet AS kabul FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!;
@@ -224,6 +224,28 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     await o().vt.tx((db) => fasonGkkKarariniIsle(db, yoneticiId, e.adimlar[1]!, { saglamToplam: 9, bekleyen: 0 }));
     await assert.rejects(o().vt.tx((db) => fasonGkkKarariniIsle(db, yoneticiId, e.adimlar[1]!, { saglamToplam: 11, bekleyen: 0 })), /aşıyor/);
     assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 9, kabul: 9 });
+  });
+
+  // Test K16, K17: kısmi dönüşte (8/10) kararlar bitince fason kendiliğinden bitmez (2 adet dönmedi); kalan hurda yazılınca elle tamamlama
+  // sağlama kabulü yazar (dönen sağlam 8 değil). Özetteki son karar en son kararı verendir.
+  test('4477: kısmi dönüş, iki kişinin kararı (6 kabul 2 red), 2 fasoncuda hurda: özet son kararı gösterir; elle tamamlamada sağlam kabul adedidir', async () => {
+    const a = await firmaAc();
+    const e = await emir(['m', 'f', 'm'], [a]);
+    assert.equal((await gidis(e.id, e.adimlar[1]!, 10)).durum, 200);
+    assert.equal((await kabul(a, e.adimlar[1]!, 8)).durum, 200);
+    const k1 = await karar(e.adimlar[1]!, { serbest: 4, red: 2 });
+    assert.equal(k1.durum, 200, JSON.stringify(k1.govde));
+    const k2 = await karar(e.adimlar[1]!, { serbest: 1, sartli: 1 }, 'kalite2');
+    assert.deepEqual([k2.durum, k2.govde.bekleyenAdet, k2.govde.adimKapandi], [200, 0, false], JSON.stringify(k2.govde));
+    const oz = await istek<{ serbest: number; sartli: number; red: number; son: { kisiAd: string | null } | null }>(
+      'planlama_proje', 'GET', `/kalite-merkezi/giris/fason/${String(e.adimlar[1]!)}/ozet`);
+    assert.deepEqual([oz.govde.serbest, oz.govde.sartli, oz.govde.red, oz.govde.son?.kisiAd], [5, 1, 2, 'Deneme kalite2']);
+    // Dönmeyen 2 adet fasoncuda hurda yazılır (stoksuz dönüş); sonra adım elle tamamlanır.
+    await o().vt.tx((db) => fasonDonusuKaydet(db, yoneticiId, e.id, e.adimlar[1]!, 0, 2));
+    const t = await tamamla(e.id, e.adimlar[1]!);
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 6, kabul: 6 });
+    assert.equal((await eksikler(e.id))[2], 6);
   });
 
   test('T18-T20: GKK fasonunun ardındaki fasona gidiş kabulle sınırlı, doğrudan sevk 409; adet ve hasar fasonu serbest girer, doğrudan sevk sürer', async () => {

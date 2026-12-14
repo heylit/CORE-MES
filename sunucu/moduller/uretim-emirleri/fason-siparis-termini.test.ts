@@ -29,4 +29,10 @@ describe('uretim-emirleri fason siparişi teslim tarihi (3257 a)', () => {
     assert.equal(fasonBeklemesi([{ ...adimlar[0]!, durum: 'tamam' }, adimlar[1]!], 2, tahmin, simdi, () => simdi + 10 * GUN), 0);
     assert.equal(fasonBeklemesi(adimlar, 2, tahmin, undefined, () => simdi + 10 * GUN), 3);
   });
+  // 4477: GKK'ya dönen fasonun kontrol beklemesi dönüşün ardından beklenir: dönüş tarihi belliyse de, termin gününden sayılıyorsa da.
+  test('4477: kontrol beklemesi sipariş tarihine ve termin gününe eklenir', () => {
+    const kontrollu = [{ ...adimlar[0]!, kontrolBeklemeGun: 2 }, adimlar[1]!];
+    assert.equal(fasonBeklemesi(kontrollu, 2, tahmin, simdi, (x) => (x.id === 11 ? simdi + 10 * GUN : null)), 12);
+    assert.equal(fasonBeklemesi(kontrollu, 2, tahmin, simdi, () => null), 5);
+  });
 });
