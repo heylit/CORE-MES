@@ -987,6 +987,30 @@ export function rotadaOlmayanAdiminOncesi(belge: unknown, malzemeNo: number, opN
   return onceki.length === 0 ? null : Math.max(...onceki);
 }
 
+// 4481: rota yeniden dizilince açık emir kendi OP numarasını korur (3250 b); emrin OP 20'si rotanın OP 10'u olabilir. Emirdeki adım rotada
+// iş emrinin operasyon kimliğiyle bulunur. Kimliği olmayan adım aynı numaralı rota adımıdır, o numara emirde kimlikli başka bir adımın değilse
+// (rotayiEmreCevir ile aynı eşleme). Rotada karşılığı olmayan adımda (emre eklenen fason, GKK; rotadan kalkmış başlamış adım) emirde ondan
+// önceki en yakın eşleşen adımın rota numarası 'onceki' olarak döner, yoksa null. Adım emirde yoksa null: çağıran numarayla okur.
+export type EmirAdimiRotada = { tur: 'rota'; opNo: number } | { tur: 'onceki'; opNo: number | null };
+export function emirAdiminiRotayaCevir(
+  emir: readonly { opNo: number; operasyonId: number | null }[], rota: readonly { opNo: number; operasyonId: number | null }[], opNo: number,
+): EmirAdimiRotada | null {
+  const i = emir.findIndex((e) => e.opNo === opNo);
+  if (i < 0) return null;
+  const kimlikle = new Map(rota.flatMap((r) => (r.operasyonId === null ? [] : [[r.operasyonId, r.opNo] as const])));
+  const rotaNolari = new Set(rota.map((r) => r.opNo));
+  const alinan = new Set(emir.flatMap((e) => (e.operasyonId === null ? [] : [kimlikle.get(e.operasyonId)].filter((x) => x !== undefined))));
+  const coz = (e: { opNo: number; operasyonId: number | null }): number | null => (e.operasyonId !== null
+    ? kimlikle.get(e.operasyonId) ?? null : rotaNolari.has(e.opNo) && !alinan.has(e.opNo) ? e.opNo : null);
+  const kendi = coz(emir[i]!);
+  if (kendi !== null) return { tur: 'rota', opNo: kendi };
+  for (let j = i - 1; j >= 0; j -= 1) {
+    const o = coz(emir[j]!);
+    if (o !== null) return { tur: 'onceki', opNo: o };
+  }
+  return { tur: 'onceki', opNo: null };
+}
+
 function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIstasyonu: ReadonlyMap<number, number>, seqOf: ReadonlyMap<number, number>): DurumRotaAdimiCikti {
   const k = a.kaynak;
   const makine = k?.tur === 'makine' ? k.id : null;

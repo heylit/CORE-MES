@@ -11,7 +11,7 @@ import type {
 } from '#paylasilan/sozlesme/recete-rota.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirDilimi, emirlerinMalzemeIhtiyaci, emrinPatlatmasi, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emrinPatlatmasi, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -19,7 +19,7 @@ import { birimMaliyetleri } from '../finans/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { firmaAra } from '../musteri-tedarikci/disari.ts';
 import { emrinSatinAlmaDurumlari, fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disari.ts';
-import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaRevizyonu, revizyonKunyeleri, yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
+import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaRevizyonu, revizyonKunyeleri, revizyonOperasyonKimlikleri, yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import type { AraHalCozumu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
@@ -27,7 +27,7 @@ import { emirlerinNetSarfi, emrinRezerveleri, malzemeStokDurumlari, sonHareketle
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, maliyetCevir,
-  istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, sunucuRevizyonlariyla, planAlanlariniKoru,
+  istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, emirAdiminiRotayaCevir, type EmirAdimiRotada, sunucuRevizyonlariyla, planAlanlariniKoru,
   bagliDilimleriAyikla, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi,
 } from './kurallar.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
@@ -459,18 +459,48 @@ export async function adimStatusu(db: Db, g: { malzemeNo: number; opNo: number; 
   const emirRevizyonu = await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId);
   const belge = await sayimDurumu(db, g.malzemeNo, emirRevizyonu);
   if (belge === null) return null;
-  const kimlik = adimKimligi(g.malzemeNo, g.opNo);
   const turetilen = statuleriTuret(belge);
-  if (!turetilen.some((x) => x.kaynakAdim === kimlik)) {
-    const onceki = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : rotadaOlmayanAdiminOncesi(belge, g.malzemeNo, g.opNo);
-    return onceki === null ? null : adimStatusu(db, { ...g, opNo: onceki });
-  }
+  const statulu = (op: number | null): op is number => op !== null && turetilen.some((x) => x.kaynakAdim === adimKimligi(g.malzemeNo, op));
+  const rotada = await emirAdimiRotada(db, g, emirRevizyonu);
+  const emirli = g.uretimEmriId !== undefined && g.uretimEmriId !== null;
+  const aday = rotada !== null ? rotada.opNo : statulu(g.opNo) ? g.opNo : emirli ? rotadaOlmayanAdiminOncesi(belge, g.malzemeNo, g.opNo) : null;
+  if (!statulu(aday)) return null;
+  const kimlik = adimKimligi(g.malzemeNo, aday);
   const revizyon = emirRevizyonu ?? await yururluktekiRevizyonId(db, g.malzemeNo);
   const id = await sorgular.statuKimligi(db, kimlik, revizyon);
   if (id !== null) return id;
   if (await sorgular.saltOkunurMu(db)) return 'acilmamis';
   await sorgular.statuEsitle(db, turetilen.filter((x) => urunu(x) === g.malzemeNo).map((x) => ({ ...x, rotaRevizyonuId: revizyon })));
   return sorgular.statuKimligi(db, kimlik, revizyon);
+}
+
+// 4481: emirli çözümde emrin OP numarası emrin revizyonundaki rota numarasına çevrilir (emirAdiminiRotayaCevir); statü, çıktı kartı, önceki
+// adım ve fason bu tek çeviriden geçer. Yalnız kökte ve tek katmanlı emirde: çok katmanlı emrin alt düğümünde stok rotadaki numarayı (kaynak OP)
+// verir. Emir yoksa, rotasızsa ya da adım emirde yoksa null: numara olduğu gibi okunur.
+async function emirAdimiRotada(
+  db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined }, revizyon: number | null,
+): Promise<EmirAdimiRotada | null> {
+  if (g.uretimEmriId === undefined || g.uretimEmriId === null || revizyon === null) return null;
+  const emirId = g.uretimEmriId;
+  const adimlar = await islemdeBirKez(db, `emir-adimlari-rotada:${String(emirId)}:${String(g.malzemeNo)}:${String(revizyon)}`, async () => {
+    const emir = await emirOzeti(db, emirId);
+    if (emir === null || emir.malzemeNo !== g.malzemeNo) return null;
+    const emirde = (await emirAdimlari(db, [emirId])).filter((a) => a.uretimEmriId === emirId);
+    const kimlikler = await isEmriOperasyonKimlikleri(db, emirde.map((a) => a.isEmriId));
+    return {
+      emir: emirde.map((a) => ({ opNo: a.opNo, operasyonId: kimlikler.get(a.isEmriId) ?? null })),
+      rota: [...(await revizyonOperasyonKimlikleri(db, revizyon))].map(([opNo, operasyonId]) => ({ opNo, operasyonId })),
+    };
+  });
+  return adimlar === null ? null : emirAdiminiRotayaCevir(adimlar.emir, adimlar.rota, g.opNo);
+}
+
+// 4481: emrin adımının rotadaki numarası (numune planı gibi rota numarasıyla yazan okuyucular için); çeviri sayımla aynıdır. Rotada olmayan
+// adımda tur 'onceki'dir. Emirsiz, rotasız ya da emirde olmayan adımda null. Yetki denetlemez.
+export async function emirAdimininRotaNumarasi(
+  db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId: number },
+): Promise<EmirAdimiRotada | null> {
+  return emirAdimiRotada(db, g, await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId));
 }
 
 // Patlamış rota önizlemesinde ara adımların çıktısı (2610 a): adımStatusu ve adimCiktisi ile aynı belge ve kural, ama yazmaz (GET okur; statü
@@ -511,6 +541,10 @@ export async function adimAraHalleri(
 // (kart #1214): emir verilirse emrin açıldığı revizyonun bağı (alt düğümde patlatmadaki), verilmezse (ya da emir rotasızsa) yürürlükteki;
 // ikisi ayrı revizyondan okunursa revizyon sonrası açık emirde çıktı yeni, statü eski rotadan gelir.
 export async function adimCiktisi(db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined }): Promise<number | null> {
-  const belge = await sayimDurumu(db, g.malzemeNo, await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId));
-  return belge === null ? null : adimCiktisiBul(belge, g.malzemeNo, g.opNo);
+  const revizyon = await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId);
+  const belge = await sayimDurumu(db, g.malzemeNo, revizyon);
+  if (belge === null) return null;
+  const rotada = await emirAdimiRotada(db, g, revizyon);
+  const opNo = rotada === null ? g.opNo : rotada.tur === 'rota' ? rotada.opNo : null;
+  return opNo === null ? null : adimCiktisiBul(belge, g.malzemeNo, opNo);
 }
