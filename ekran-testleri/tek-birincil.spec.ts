@@ -44,7 +44,7 @@ const HARIC: Readonly<Record<string, string>> = {
   '/stok/sepet': '.tc-stok-eylem',
   '/stok/depo-sevk': '.tc-stok-eylem',
   // Hazırlık işler tablosu (4487 D2): her operasyon satırında bir birincil (Gönder); sayfada tablo dışı birincil sayılır.
-  '/arkon': 'td',
+  '/arkon/hazirlik': 'td',
 };
 
 test('her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listesindedir ve artmaz', async ({ page, ac }, bilgi) => {
