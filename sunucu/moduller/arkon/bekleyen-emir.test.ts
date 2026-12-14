@@ -54,7 +54,7 @@ describe('arkon bekleyen emrin paketi (3131, gerçek PostgreSQL)', () => {
     assert.equal(giris.statusCode, 200);
     cerezler.set(kullaniciAdi, String(giris.headers['set-cookie']).split(';')[0] ?? '');
   }
-  const istek = async (ad: string | null, yontem: 'GET' | 'POST', yol: string, govde?: unknown) => {
+  const istek = async (ad: string | null, yontem: 'GET' | 'POST' | 'PUT', yol: string, govde?: unknown) => {
     const c = await app.inject({
       method: yontem, url: `/api${yol}`, ...(govde === undefined ? {} : { payload: govde as object }),
       headers: { cookie: ad === null ? '' : (cerezler.get(ad) ?? ''), [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
@@ -93,7 +93,7 @@ describe('arkon bekleyen emrin paketi (3131, gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  type Paket = { kimlik: string; surum: number; govde: { status?: string; tmi?: { isEmriId?: number; bekletme?: unknown; sayimKaynagi?: unknown } } };
+  type Paket = { kimlik: string; surum: number; govde: { status?: string; tmi?: { isEmriId?: number; bekletme?: unknown; sayimKaynagi?: unknown; gonderme?: unknown } } };
   const paketler = async (): Promise<Paket[]> => {
     const c = await istek('yonetici', 'GET', '/arkon/belgeler/pkgs');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -152,4 +152,16 @@ describe('arkon bekleyen emrin paketi (3131, gerçek PostgreSQL)', () => {
     await kaynak('terminal');
     assert.equal((await paketi(isEmriId)).govde.tmi?.sayimKaynagi, undefined, 'kayıtlı satırdaki eski işarete güvenilmez');
   });
+
+  // 4471 Test S5: iş emri türünün şablonundaki gönderme "gerekli mi" değeri taslak pakete sunucudan tmi.gonderme olarak yazılır.
+  test('4471 S5: tür şablonundaki gönderme satırı taslak paketin tmi.gonderme alanına gelir', async () => {
+    const yaz = await istek('yonetici', 'PUT', `/hazirlik-sablonu/${String(tipId)}`, {
+      satirlar: [{ madde: 'gonderme-resim', gerekli: false, rolId: null, gun: 0 }, { madde: 'gonderme-plan', gerekli: true, rolId: null, gun: 0 }], beklenenSurum: null, gerekce: null,
+    });
+    assert.equal(yaz.durum, 200, JSON.stringify(yaz.govde));
+    const { isEmriIdleri: [isEmriId] } = await emirAc();
+    assert.ok(isEmriId);
+    assert.deepEqual((await paketi(isEmriId)).govde.tmi?.gonderme, { 'gonderme-resim': false, 'gonderme-plan': true });
+  });
 });
+
