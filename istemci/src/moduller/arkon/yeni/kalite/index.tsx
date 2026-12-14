@@ -1,17 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { SampleRequest } from '../../../../../../arkon/shared/model.ts';
-import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
 import { useArkon } from '../veri/baglam.ts';
-import { BakimSayfasi } from './BakimSayfasi.tsx';
-import { OnaySayfasi } from './OnaySayfasi.tsx';
-import { RaporlarSayfasi } from './RaporlarSayfasi.tsx';
 import { bekleyenNumuneSayisi } from './kurallar.ts';
 import './kalite.css';
 
-// A4: Kalite onayları, Bakım ve Raporlar.
-export function Kalite(_o: ArkonEkranOzellikleri) { return <OnaySayfasi />; }
-export function Bakim(_o: ArkonEkranOzellikleri) { return <BakimSayfasi />; }
-export function Raporlar(_o: ArkonEkranOzellikleri) { return <RaporlarSayfasi />; }
+// A4: Kalite onayları, Bakım ve Raporlar sekmedir (merkez/Merkezler.tsx sayfa dosyalarını doğrudan yükler; her biri kalite.css'i kendisi alır).
 
 // Öteki parçaların kullandığı bileşenler (PARCA-SOZLESMESI.md): A1 ve A5 ölçü aleti, numune penceresi ve SPC'yi kullanır.
 export { AletSecimi, NumunePenceresi, OlcuAletleri, olcumAletiBul, useOlcumAletleri, type NumuneIstegi } from './OlcuAletleri.tsx';

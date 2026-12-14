@@ -523,6 +523,20 @@ test.describe('4487 D4 Üretim ortak şeridi', () => {
   }
 });
 
+// 4487 D5: Bakım, Raporlar ve Kalite onayı sekmesi A4 sayfa dosyasını doğrudan yükler; A4 stil dosyası (kalite.css, tc-ay4-) sekmeyle gelir.
+test('4487 D5 A4 sekmeleri kendi stil dosyasıyla açılır', async ({ page, ag, ac }) => {
+  const a4Stili = () => page.evaluate(() => [...document.styleSheets].some((s) => {
+    try { return [...s.cssRules].some((r) => r.cssText.includes('.tc-ay4-tablo-kutu')); } catch { return false; }
+  }));
+  for (const [adres, ad, sekme] of [['uretim?bolum=bakim', 'Üretim', 'bakim'], ['raporlar', 'Raporlar', 'raporlar'], ['hazirlik?bolum=kalite', 'Hazırlık', 'kalite']] as const) {
+    await page.goto('about:blank');
+    await ac(`/arkon/${adres}`);
+    await expect(page.getByRole('region', { name: ad }).locator(`[data-bolum="${sekme}"]`)).toBeVisible();
+    await expect.poll(a4Stili, { message: sekme }).toBe(true);
+  }
+  expect(ag.hatalar).toEqual([]);
+});
+
 test.describe('A3 Pano ve kuyruk · yetki', () => {
   test('yönetici Plan Kuyruğu\'nda planlı duruş ekleyebilir; eski Kuyruk adresi düzenlenebilir Plan Kuyruğu\'nu açar', async ({ page, ac }) => {
     await ac('/arkon/planlama');

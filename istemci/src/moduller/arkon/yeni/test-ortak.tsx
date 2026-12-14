@@ -11,7 +11,7 @@ import { CerceveSayacBaglami, type CerceveSayacYazici } from '../../../ortak/rot
 import { YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { KaliciEkranlar } from '../../../ortak/rota/kalici.tsx';
 import { rotalar } from '../rotalar.tsx';
-import { SAYFA_DISI, sayfaAdresi, sekmeMaddeleri } from './sayfalar.ts';
+import { sayfaAdresi, sekmeMaddeleri } from './sayfalar.ts';
 import { depoModulu } from './veri/depo.ts';
 
 // Yeni Arkon ekranının ekran testleri için ortak kurulum (A0 ve parçalar kullanır). TMI uçları sahte fetch'le cevaplanır;
@@ -127,7 +127,7 @@ export function arkonAc(adres: string, { sayacYaz = null, kalici = false, kabukt
   return render(
     <QueryClientProvider client={istemci}><BildirimSaglayici><CerceveSayacBaglami.Provider value={sayacYaz}><MemoryRouter initialEntries={[adres]}>
       <nav aria-label="Deneme şeridi">
-        {sekmeMaddeleri().map((m) => <Link key={m.anahtar} to={SAYFA_DISI[m.anahtar] ?? sayfaAdresi(m.anahtar)}>{m.baslik}</Link>)}
+        {sekmeMaddeleri().map((m) => <Link key={m.anahtar} to={sayfaAdresi(m.anahtar)}>{m.baslik}</Link>)}
         {kabuktaki ? <><Link to="/uretim-terminali">Terminale dön</Link><Link to="/baska-sayfa">Başka sayfaya git</Link><Link to="/baska-sayfa?emir=42">Başka sayfada emir seç</Link></> : null}
       </nav>
       <Routes>

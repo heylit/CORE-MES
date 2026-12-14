@@ -7,6 +7,7 @@ import { bip } from '../cekirdek/ses.ts';
 import { useArkon } from '../veri/baglam.ts';
 import { Cip, SayfaCercevesi, onayBekliyor, useSoyle } from '../pano/index.tsx';
 import { Onaylar } from './Onaylar.tsx';
+import './kalite.css';
 
 // Hazırlık menüsünde Kalite yalnız paket onayıdır: numune, ölçüm ve SPC Kalite Merkezi'nde, ölçü aletleri Kalibrasyon'dadır.
 // "Kaliteye onay" kuralı kapalıyken onay istenmez; adres doğrudan açılırsa boş liste yerine bunu söyler.
