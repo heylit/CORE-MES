@@ -9,6 +9,8 @@ import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { planliDurusGovdesi } from '#paylasilan/sozlesme/vardiya.ts';
 import type { PlanliDurusGirdisi, PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/zaman.ts';
+import { type GondermeKarari, type GondermeMaddesi, type GondermeSablonu, gondermeEksikleri, gondermeKarari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { svgHatasi } from './svg.ts';
 import type { MuayenePlani } from '../kalite-merkezi/disari.ts';
 import { SABIT_HURDA_KODLARI } from '../durus-nedenleri/disari.ts';
@@ -84,8 +86,8 @@ export const ILETILER = {
   tmiIstasyonu: 'Bu paketin istasyonu CORE planından değişir.',
   onaysizYayin: 'Paket kalite onayı olmadan terminale gönderilemez.',
   onayEskidi: 'Onaydan sonra paketin içeriği değişti: yeniden kaliteye onaya gönderin.',
-  eksikleKapali: 'Eksikle gönderme Sistem Ayarları\'nda kapalı: eksikleri tamamlayıp gönderin.',
-  eksikleGerekce: 'Eksikle gönderirken gerekçe ve aşılan maddeler yazılmalı.',
+  eksikleKapali: 'Bu gönderimde gerekçe istenen eksik yok; eksikle kaydı yazılmaz. Sayfayı yenileyip yeniden gönderin.',
+  eksikleGerekce: 'Eksikle gönderirken gerekçe ve gerekçe istenen bütün eksik maddeler yazılmalı.',
   eksikleIzi: 'Eksikle gönderim kaydı değiştirilemez ve silinemez.',
   stokIstegi: 'Bu malzeme isteği stokta açıldı; durumu Stok Merkezi\'nden değişir.',
   stokMalzemesi: 'Malzeme kartını seçin.',
@@ -294,6 +296,7 @@ export interface IsEmriPaketGirdisi {
   fasonDonusu?: boolean | undefined;
   // 3991: iş emrinin yayın maddesi elle onaylı (2893-2 b): sunucu taslak paketi başlatır, terminal de taslağı operatöre gösterir.
   yayinElle?: boolean | undefined;
+  gonderme?: GondermeSablonu | undefined;
   // Adımın operasyon tipi kodu (GKK, GM, KMM...); terminal kalite görünümünde alt görünümü seçer (2011 a). Yalnız iş türü kalite olan
   // pakete yazılır.
   opTipi?: string | null | undefined;
@@ -421,7 +424,7 @@ export function isEmrindenTaslakPaket(g: IsEmriPaketGirdisi): Record<string, unk
     ...(g.ilkParcaSecimi === undefined ? {} : { rules: ilkParcaKurali(kopya['rules'], g.ilkParcaSecimi !== 'yok') }),
     ...(depo.otoKaynak === null ? {} : { otoKaynak: { depo: depo.otoKaynak } }),
     status: 'draft', version: 0, dirty: true, createdAt: acilma, updatedAt: acilma, by: emir.acan.ad, from: 'tmi',
-    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.yayinElle ? { yayinElle: true } : {}), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
+    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.yayinElle ? { yayinElle: true } : {}), ...(g.gonderme !== undefined && Object.keys(g.gonderme).length > 0 ? { gonderme: g.gonderme } : {}), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
       ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
       ...(depo.oneri === null ? {} : { depoOnerisi: depo.oneri }) },
   };
@@ -625,6 +628,7 @@ export interface PaketYayini { status: unknown; version: unknown; publishedAt: u
 // 4248 G4c: paket yazımı yayın durumunu değiştirdiyse Üretim akışının Gönderim satırı (denetim ekinde). Durum metin değilse (eksik,
 // bozuk) satır yok: yayında diye tahmin edilmez. İş emrine çözülemeyen paket kimliği satır vermez. İlk kayıtta önceki durum taslaktır.
 export const PAKET_YAYINI_OLAYI = 'paket-yayini';
+export const GONDERME_EKSIGI_OLAYI = 'gonderme-eksigi';
 export function paketYayinGecisi(kimlik: string, onceki: unknown, sonraki: unknown): { olay: string; yayinda: boolean; isEmriId: number } | null {
   const durum = (g: unknown): unknown => (g !== null && typeof g === 'object' ? (g as Record<string, unknown>)['status'] : undefined);
   const yeni = durum(sonraki);
@@ -1239,26 +1243,34 @@ export function bitmisIsReddi(depo: ArkonDeposu, govde: unknown, onceki: unknown
   return SONUC_SAYIM_ALANLARI.some((a) => kanonik(alanOku(govde, a)) !== kanonik(alanOku(onceki, a)));
 }
 
-// Yayın en az bir operasyon adımı ister (#199 T5): taslaktan yayına geçiş ya da yayındaki paketin yeni sürümü (version değişir). Sürümü
-// değişmeyen düzenleme (yayındaki eski adımsız paketin başka alanı) reddedilmez. Ekran aynı koşulu yayın düğmesinde denetler (hazirlik.ts).
-export const ADIMSIZ_YAYIN = 'Adımı olmayan paket terminale gönderilemez: en az bir operasyon adımı gerekir.';
+// Yayın: taslaktan yayına geçiş ya da yayındaki paketin yeni sürümü (version değişir). Sürümü değişmeyen düzenleme yeniden denetlenmez.
+export function yeniYayinMi(depo: ArkonDeposu, govde: unknown, onceki: unknown): boolean {
+  if (depo !== 'pkgs' || alanOku(govde, 'status') !== 'published') return false;
+  return alanOku(onceki, 'status') !== 'published' || kanonik(alanOku(govde, 'version')) !== kanonik(alanOku(onceki, 'version'));
+}
 // Kart #1257 (kullanıcı kararı): istasyonu seçilmemiş TMI işi operatöre gönderilemez, onayla da. Arkon'un eski yerel paketi bu kurala girmez.
 export const ISTASYONSUZ_YAYIN = 'İstasyonu seçilmemiş iş operatöre gönderilemez: adımın makinesini ya da kişisini Reçete ve Rota\'da seçin.';
 
 export const ROTA_EKSIK_YAYIN = (neden: string) => `${neden}: Terminal ne tüketeceğini bilemez; rotayı Reçete ve Rota'da tamamlayın.`;
 
+// İstasyon ve rota girdisi her etkide durdurur (4471: kullanıcı 14.12 "gönderime zaten gelmez", #1257, #1372). Eksik bilgi maddeleri
+// (adım dahil) Üretim kuralları satırlarındadır: gondermeDenetimi.
 export function yayinEksigi(depo: ArkonDeposu, govde: unknown, onceki: unknown): string | null {
-  if (depo !== 'pkgs' || alanOku(govde, 'status') !== 'published') return null;
-  const yeniYayin = alanOku(onceki, 'status') !== 'published' || kanonik(alanOku(govde, 'version')) !== kanonik(alanOku(onceki, 'version'));
-  if (!yeniYayin) return null;
+  if (!yeniYayinMi(depo, govde, onceki)) return null;
   const makine = alanOku(govde, 'machine');
   const kimlik = alanOku(govde, 'id');
   const tmiPaketi = typeof kimlik === 'string' && (paketIsEmri(kimlik) !== null || paketEmri(kimlik) !== null);
   if (tmiPaketi && (typeof makine !== 'string' || makine.trim() === '')) return ISTASYONSUZ_YAYIN;
   const rotaEksik = tmiPaketi ? alanOku(alanOku(govde, 'tmi'), 'rotaEksik') : null;
-  if (typeof rotaEksik === 'string' && rotaEksik !== '') return ROTA_EKSIK_YAYIN(rotaEksik);
-  const adimlar = alanOku(govde, 'steps');
-  return Array.isArray(adimlar) && adimlar.length > 0 ? null : ADIMSIZ_YAYIN;
+  return typeof rotaEksik === 'string' && rotaEksik !== '' ? ROTA_EKSIK_YAYIN(rotaEksik) : null;
+}
+
+// 4471: Durdurur satırındaki eksik madde gönderimi durdurur; ileti eksik maddeleri adıyla söyler (ekran da aynı metni gösterir).
+export const gondermeDurdurIletisi = (adlar: readonly string[]): string =>
+  `Gönderilemez, eksik: ${adlar.join(', ')}. Hazırlık'ta tamamlayın ya da Üretim kuralları'nda satırı değiştirin.`;
+// Yeni yayında eksik maddelerin kararı; yayın değilse null. Şablon pakette sunucunun yazdığı tmi.gonderme'dir (istemci değiştiremez).
+export function gondermeDenetimi(depo: ArkonDeposu, govde: unknown, onceki: unknown, etki: (m: GondermeMaddesi) => TerminalEtkisi): GondermeKarari | null {
+  return yeniYayinMi(depo, govde, onceki) ? gondermeKarari(gondermeEksikleri(govde), etki) : null;
 }
 
 // 3928 (3556): sayımı ve durumu Arkon rolüne ek olarak TMI üretim yetkisi (`terminal.uret`) olan kişi de yazar; kalite son kontrol adımını
@@ -1292,40 +1304,77 @@ export function alanYetkisiReddi(
   return onayZorunlu && alanOku(onay, 'ok') !== true ? 'onaysizYayin' : null;
 }
 
-// 4212 (kullanıcı kararı): istemcinin durdurduğu ama işi bozmayan eksiklerle (resim, iş emri bilgisi, toplama, montaj ve boya listesi) gönderim,
-// yayın geçmişinde `eksikle` ({ m: aşılan maddeler, g: gerekçe }) taşıyan yeni satırla olur. Yeni satır yalnız ayar açıkken, yalnız yayın
-// rolleriyle ve dolu gerekçeyle yazılır. Yeni satır: önceki belgede aynı (v, at) satırı yok ya da onun `eksikle` alanı farklı. İstasyon, rota,
-// adım ve kalite onayı kilitleri (yayinEksigi, alanYetkisiReddi) bu satırdan bağımsız denetlenir; ayar onları açmaz.
-export function eksikleReddi(depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, acik: boolean): 'eksikleKapali' | 'alanYetkisi' | 'eksikleGerekce' | 'eksikleIzi' | null {
+// 4212, 4471: Gerekçeyle geç satırındaki eksikle gönderim, yayın geçmişinde `eksikle` ({ m: aşılan maddeler, g: gerekçe }) taşıyan yeni satırla
+// olur. `sorulan`: bu yayında gerekçe istenen maddelerin adları (yayın değilse null). Yeni satır yalnız gerekçe istenen madde varken, yalnız
+// yayın rolleriyle, dolu gerekçeyle ve bütün sorulan maddeleri listeleyerek yazılır; gerekçe istenen madde varken satırsız yayın reddedilir.
+// Yeni satır: önceki belgede aynı (v, at) satırı yok ya da onun `eksikle` alanı farklı. Kayıtlı iz değişmez (gondermeIziniKoru düşeni geri koyar).
+export function eksikleReddi(depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, sorulan: readonly string[] | null): 'eksikleKapali' | 'alanYetkisi' | 'eksikleGerekce' | 'eksikleIzi' | null {
   if (depo !== 'pkgs') return null;
   const gecmis = alanOku(govde, 'history');
-  if (!Array.isArray(gecmis)) return null;
+  const liste = Array.isArray(gecmis) ? gecmis : [];
   const eskiler = alanOku(onceki, 'history');
   const eskiListe = Array.isArray(eskiler) ? eskiler : [];
-  // Kayıtlı eksikle izi değişmez ve silinmez; satırın bütünüyle düşmesi serbesttir (istemci geçmişi son 60 satırda tutar).
   const ayniAn = (a: unknown, b: unknown): boolean => kanonik(alanOku(a, 'v')) === kanonik(alanOku(b, 'v')) && kanonik(alanOku(a, 'at')) === kanonik(alanOku(b, 'at'));
   const izBozuldu = eskiListe.some((eski) => {
     const e = alanOku(eski, 'eksikle');
     if (e === undefined || e === null) return false;
-    const yeni = gecmis.find((x) => ayniAn(x, eski));
+    const yeni = liste.find((x) => ayniAn(x, eski));
     return yeni !== undefined && kanonik(alanOku(yeni, 'eksikle')) !== kanonik(e);
   });
   if (izBozuldu) return 'eksikleIzi';
-  const yeniler = gecmis.filter((satir) => {
+  const yeniler = liste.filter((satir) => {
     const e = alanOku(satir, 'eksikle');
     if (e === undefined || e === null) return false;
-    const eski = eskiListe.find((x) => kanonik(alanOku(x, 'v')) === kanonik(alanOku(satir, 'v')) && kanonik(alanOku(x, 'at')) === kanonik(alanOku(satir, 'at')));
+    const eski = eskiListe.find((x) => ayniAn(x, satir));
     return eski === undefined || kanonik(alanOku(eski, 'eksikle')) !== kanonik(e);
   });
-  if (yeniler.length === 0) return null;
-  if (!acik) return 'eksikleKapali';
-  if (!YAYIN_ROLLERI.includes(rol)) return 'alanYetkisi';
+  if (yeniler.length > 0 && !YAYIN_ROLLERI.includes(rol)) return 'alanYetkisi';
+  const sorulacak = sorulan ?? [];
+  if (sorulacak.length === 0) return yeniler.length === 0 ? null : 'eksikleKapali';
+  if (yeniler.length === 0) return 'eksikleGerekce';
   const gecerli = (e: unknown): boolean => {
     const g = alanOku(e, 'g'), m = alanOku(e, 'm');
     return typeof g === 'string' && g.trim() !== '' && g.length <= 500
-      && Array.isArray(m) && m.length > 0 && m.length <= 20 && m.every((x) => typeof x === 'string' && x.trim() !== '' && x.length <= 200);
+      && Array.isArray(m) && m.length > 0 && m.length <= 20 && m.every((x) => typeof x === 'string' && x.trim() !== '' && x.length <= 200)
+      && sorulacak.every((ad) => m.includes(ad));
   };
-  return yeniler.every((s) => gecerli(alanOku(s, 'eksikle'))) ? null : 'eksikleGerekce';
+  return yeniler.every((x) => gecerli(alanOku(x, 'eksikle'))) ? null : 'eksikleGerekce';
+}
+
+// 4471: Uyarır satırındaki eksikle giden yayının izi. İstemcinin yazdığı `uyari` atılır; kayıtlı satırın izi korunur. Yeni yayında Uyarır eksik
+// varsa iz yeni geçmiş satırına (yoksa sunucunun eklediği satıra) `uyari: { m }` olarak yazılır.
+export function gondermeUyarisiDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknown, uyarilar: readonly string[], simdi: number, kisi: string): unknown {
+  if (depo !== 'pkgs' || !kayitMi(govde)) return govde;
+  const gecmis = alanOku(govde, 'history');
+  const liste = Array.isArray(gecmis) ? gecmis : [];
+  const eskiler = alanOku(onceki, 'history');
+  const eskiListe = Array.isArray(eskiler) ? eskiler : [];
+  const ayniAn = (a: unknown, b: unknown): boolean => kanonik(alanOku(a, 'v')) === kanonik(alanOku(b, 'v')) && kanonik(alanOku(a, 'at')) === kanonik(alanOku(b, 'at'));
+  const temiz = liste.map((satir) => {
+    if (!kayitMi(satir)) return satir;
+    const { uyari: _istemci, ...oz } = satir;
+    const kayitli = alanOku(eskiListe.find((e) => ayniAn(e, satir)), 'uyari');
+    return kayitli === undefined || kayitli === null ? (_istemci === undefined ? satir : oz) : { ...oz, uyari: kayitli };
+  });
+  if (uyarilar.length === 0) return Array.isArray(gecmis) ? { ...govde, history: temiz } : govde;
+  const iz = { m: [...uyarilar] };
+  const son = [...temiz.keys()].reverse().find((i) => kayitMi(temiz[i]) && !eskiListe.some((e) => ayniAn(e, temiz[i])));
+  const history = son === undefined
+    ? [...temiz, { v: alanOku(govde, 'version') ?? null, at: simdi, by: kisi, uyari: iz }]
+    : temiz.map((x, i) => (i === son ? { ...(x as Record<string, unknown>), uyari: iz } : x));
+  return { ...govde, history };
+}
+
+// 4471 (Risk U1): istemci geçmişi son 60 satırda tutar; eksikle ya da uyarı izi taşıyan kayıtlı satır kırpmada düşmez, sunucu başa geri koyar.
+export function gondermeIziniKoru(depo: ArkonDeposu, govde: unknown, onceki: unknown): unknown {
+  if (depo !== 'pkgs' || !kayitMi(govde)) return govde;
+  const gecmis = alanOku(govde, 'history');
+  const eskiler = alanOku(onceki, 'history');
+  if (!Array.isArray(gecmis) || !Array.isArray(eskiler)) return govde;
+  const izli = (x: unknown): boolean => [alanOku(x, 'eksikle'), alanOku(x, 'uyari')].some((v) => v !== undefined && v !== null);
+  const ayniAn = (a: unknown, b: unknown): boolean => kanonik(alanOku(a, 'v')) === kanonik(alanOku(b, 'v')) && kanonik(alanOku(a, 'at')) === kanonik(alanOku(b, 'at'));
+  const dusen = eskiler.filter((e) => izli(e) && !gecmis.some((x) => ayniAn(x, e)));
+  return dusen.length === 0 ? govde : { ...govde, history: [...dusen, ...gecmis] };
 }
 
 // Kart Arkon 33 (kullanıcı kararı): onay, onaylanan içeriğe bağlıdır. İçerik plan, adımlar, dosyalar ve uyarılardır; durum, sürüm ve zaman
@@ -1390,7 +1439,6 @@ export const ARIZA_ACIKLAMASI = (baslik: string): string => (baslik === '' ? 'Ba
 // Çalışma kuralı (kv/policy, `{ v: Policy }`): kalite onayı zorunlu mu. Kayıt yoksa Arkon varsayılanı (POLICY0) kapalıdır.
 export const onayZorunluMu = (politika: unknown): boolean => alanOku(alanOku(politika, 'v'), 'approval') === true;
 // 4212: eksikle gönderme ayarı (Çalışma kuralları), varsayılan kapalı.
-export const eksikleAcikMi = (politika: unknown): boolean => alanOku(alanOku(politika, 'v'), 'eksikle') === true;
 
 // Belgelerdeki kişi alanları (arkon/shared/model.ts). Yol sözdizimi: `a.b` iç içe alan; `dizi[k1,k2]` dizi öğesi, öğeler önceki belgedeki aynı
 // kimlik alanlı öğeyle eşlenir (`dizi[]`: dizinle); `*` nesne anahtarı; `@` ardından tetikleyici kardeş alanlar. Kişi alanı kendi değeri ya da

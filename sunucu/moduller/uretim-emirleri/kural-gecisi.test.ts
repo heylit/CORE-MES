@@ -499,6 +499,24 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     await o().vt.tx((db) => terminalKuraliniDegistir(db, y, anahtar, 'gec', 'durdur'));
   });
 
+  test('4471 T11: gönderme, başlatma ve elle giriş satırları ayrı anahtardadır; biri değişince ötekiler değişmez', async () => {
+    const y = await yonetici();
+    const oku = () => o().vt.okumaTx(async (db) => Promise.all([gondermeAyari('gonderme-adim'), 'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.elle-engel-makine-dolu'].map((a) => sistemAyariOku(db, a as Parameters<typeof sistemAyariOku>[1]))));
+    const once = await oku();
+    await o().vt.tx((db) => terminalKuraliniDegistir(db, y, gondermeAyari('gonderme-adim'), 'durdur', 'gec'));
+    try {
+      const sonra = await oku();
+      assert.equal(sonra[0], 'durdur');
+      assert.deepEqual(sonra.slice(1), once.slice(1));
+      const baslatma = once[1] === 'durdur' ? 'sor' : 'durdur';
+      await o().vt.tx((db) => terminalKuraliniDegistir(db, y, 'uretim-emirleri.terminal-kartsiz-baslatma', baslatma, once[1] as 'durdur'));
+      assert.equal((await oku())[0], 'durdur', 'başlatma satırı gönderme satırını değiştirmez');
+      await o().vt.tx((db) => terminalKuraliniDegistir(db, y, 'uretim-emirleri.terminal-kartsiz-baslatma', once[1] as 'durdur', baslatma));
+    } finally {
+      await o().vt.tx((db) => terminalKuraliniDegistir(db, y, gondermeAyari('gonderme-adim'), 'gec', 'durdur'));
+    }
+  });
+
   test('4273 T7: gevşek sayısı açık maddeyi sayar (talimat okundu Uyarır +1), kapalı maddeyi saymaz', async () => {
     const y = await yonetici();
     const gevsek = async () => (await o().vt.okumaTx((db) => terminalKurallari(db, y))).gevsek;
