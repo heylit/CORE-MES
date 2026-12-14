@@ -56,8 +56,8 @@ export const satinAlmaBelgesiKagidiCevabi = z.object({
 export type SatinAlmaBelgesiKagidiCevabi = z.output<typeof satinAlmaBelgesiKagidiCevabi>;
 
 // --- E6: belge e-postası (gönderim penceresi) -----------------------------------------------------------------------------------
-// Kime gövdede yoktur: sunucu firma kartından çözer. Ekler kaynağıyla gelir; içerik istemciden gelmez (yüklenen dosya önce `dosya`
-// modülüne yüklenir, burada yalnız özeti).
+// Kime pencerede yazılır (4452); gövdede yoksa sunucu firma kartından çözer. Ekler kaynağıyla gelir; içerik istemciden gelmez
+// (yüklenen dosya önce `dosya` modülüne yüklenir, burada yalnız özeti).
 const ozet = z.string().regex(/^[0-9a-f]{64}$/);
 const ekBilgisi = z.object({ ozet, ad: z.string(), boyut: z.number().int().nonnegative() });
 export const belgeEpostasiSorgusu = z.object({ firmaId: z.coerce.number<number>().int().positive().max(2147483647) });
@@ -82,6 +82,8 @@ export const belgeEpostasiHazirligiCevabi = z.object({
 export const belgeEpostasiGonderGovdesi = z.object({
   firmaId: z.number().int().positive().max(2147483647),
   surum: z.number().int().nonnegative().max(2147483647),
+  // 4452: pencerede yazılan tek alıcı; verilmezse sunucu firma kartındaki adresi kullanır.
+  kime: z.string().trim().min(1, 'Kime adresini yazın.').max(254).optional(),
   cc: z.array(z.string().trim().max(254)).max(BELGE_CC_EN_COK),
   konu: z.string().trim().min(1, 'Konuyu yazın.').max(BELGE_KONU_EN_UZUN),
   metin: z.string().max(BELGE_GONDERIM_METIN_EN_UZUN),

@@ -6,7 +6,7 @@ import {
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeGonderimSatiri, PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { belgePdfAl, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
@@ -15,8 +15,8 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../../ortak/veri/istek-kimligi.ts';
 import './belge-epostasi.css';
 
-// 4425 E6: belgeyi (Teklif Talep Formu, Sipariş Emri) kişinin kendi hesabıyla tedarikçiye gönderme penceresi. Kime yalnız firma
-// kartındaki adrestir (sunucu çözer, burada yazılmaz); belge PDF'i her gönderimde sunucuda kayıttan üretilir. Gönderim kuyruğa girer,
+// 4425 E6: belgeyi (Teklif Talep Formu, Sipariş Emri) kişinin kendi hesabıyla tedarikçiye gönderme penceresi. Kime firma kartındaki
+// adresle dolu gelir, pencerede değiştirilebilir (4452); belge PDF'i her gönderimde sunucuda kayıttan üretilir. Gönderim kuyruğa girer,
 // sonucu Gönderim geçmişi'nde görünür; gönderilemeyen için pencere yeniden gönderilir.
 export interface BelgeEpostasiIstegi { tur: BelgeTuru; talepId: string; firmaId: number; firma: string }
 
@@ -29,6 +29,45 @@ const YUKLEME_KABUL = '.pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,application/pdf,im
 export const boyutMetni = (b: number) => (b < 1024 * 1024 ? `${String(Math.max(1, Math.round(b / 1024)))} KB` : `${(b / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`);
 const zaman = (z: string) => new Date(z).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 const ccListesi = (m: string) => m.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+// Sunucudaki kuralın kaba eşi (tek adres, boşluk ve açılı ayraç yok); kesin denetim sunucuda.
+export const kimeGecerliMi = (a: string) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(a.trim());
+// 4452 ön izleme: Kime alanının üç düzeni (a düz alan, b seçim, c Değiştir düğmesi); teslimde biri kalır.
+const SECENEK = 'a' as 'a' | 'b' | 'c';
+
+/** 4452: Kime alanı. Firma kartındaki adresten farklıysa uyarır ve karttakine döndürür; gönderimi engellemez. */
+function KimeAlani({ kart, kime, yaz }: { kart: string | null; kime: string; yaz: (x: string) => void }) {
+  const [acik, acikYaz] = useState(kart === null);
+  const farkli = kart !== null && kime.trim().toLowerCase() !== kart.toLowerCase();
+  const hata = kime.trim() !== '' && !kimeGecerliMi(kime) ? 'Geçerli bir e-posta adresi yazın.' : undefined;
+  const ipucu = kart === null ? 'Firma kartında e-posta yok; adresi yazın.' : farkli ? undefined : 'Firma kartındaki adres; değiştirebilirsiniz.';
+  const uyari = farkli && (
+    <p className="sa-belge-eposta-kime-uyari" role="note">
+      <span>{`Firma kartındaki adresten farklı. Kartta: ${kart}`}</span>
+      <Dugme simge="back" onClick={() => { yaz(kart); if (SECENEK === 'c') acikYaz(false); }}>Karttakine dön</Dugme>
+    </p>
+  );
+  const alan = <Girdi etiket="Kime" type="email" value={kime} required hata={hata} ipucu={ipucu} autoComplete="off" onChange={(e) => { yaz(e.target.value); }} />;
+  if (SECENEK === 'b' && kart !== null) {
+    const baska = acik || farkli;
+    return (
+      <div className="sa-belge-eposta-kime-alan">
+        <Secim etiket="Kime" value={baska ? 'baska' : 'kart'} secenekler={[{ deger: 'kart', baslik: `Firma kartındaki adres (${kart})` }, { deger: 'baska', baslik: 'Başka adres' }]}
+          onChange={(e) => { const b = e.target.value === 'baska'; acikYaz(b); if (!b) yaz(kart); }} />
+        {baska && <Girdi etiket="Başka adres" type="email" value={farkli ? kime : ''} required hata={hata} autoComplete="off" onChange={(e) => { yaz(e.target.value === '' ? kart : e.target.value); }}
+          ipucu="Bu gönderim bu adrese gider; firma kartı değişmez." />}
+      </div>
+    );
+  }
+  if (SECENEK === 'c' && kart !== null && !acik && !farkli) {
+    return (
+      <div className="sa-belge-eposta-kime-alan">
+        <dl className="sa-belge-eposta-kime"><dt>Kime</dt><dd>{kart}<small>Firma kartındaki adres.</small></dd></dl>
+        <Dugme simge="edit" onClick={() => { acikYaz(true); }}>Değiştir</Dugme>
+      </div>
+    );
+  }
+  return <div className="sa-belge-eposta-kime-alan">{alan}{uyari}</div>;
+}
 
 /** 4441 madde 8 (4425 "kapalıyken görünmez" kararı değişti): E-posta düğmesi satın almayı yazana her zaman görünür; eksik şart pencerede yazar. */
 export function useBelgeEpostasiAcik(): boolean {
@@ -117,6 +156,7 @@ interface Yuklenen { ozet: string; ad: string; boyut: number }
 function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: BelgeEpostasiHazirligiCevabi; onceki: BelgeGonderimSatiri | null; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const [kime, kimeYaz] = useState(h.kime ?? '');
   const [cc, ccYaz] = useState(h.cc.join(', '));
   const [konu, konuYaz] = useState(h.konu);
   const [metin, metinYaz] = useState(h.metin);
@@ -142,12 +182,14 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
     + yuklenenler.reduce((t, e) => t + e.boyut, 0);
   const asim = toplam > BELGE_EK_TOPLAM_EN_COK;
   const engel = h.engel ?? (asim ? `Eklerin toplamı ${boyutMetni(toplam)}; en çok ${boyutMetni(BELGE_EK_TOPLAM_EN_COK)} gönderilir.` : null);
+  const kimeTamam = kimeGecerliMi(kime);
+  const kimeFarkli = h.kime !== null && kime.trim().toLowerCase() !== h.kime.toLowerCase();
 
   const gonder = useMutation({
     mutationFn: () => {
       kimlik.current ??= yeniIstekKimligi();
       const govde = {
-        firmaId: istek.firmaId, surum: h.surum, cc: ccListesi(cc), konu, metin, sablonEkleri: [...sablonEkleri], talepDosyalari: [...talepDosyalari],
+        firmaId: istek.firmaId, surum: h.surum, kime: kime.trim(), cc: ccListesi(cc), konu, metin, sablonEkleri: [...sablonEkleri], talepDosyalari: [...talepDosyalari],
         yuklenenler: yuklenenler.map(({ ozet, ad }) => ({ ozet, ad })), ...(sartname === null ? {} : { sartname: sartnameli }),
       } satisfies BelgeEpostasiGonderGovdesi;
       return tekrarKorumaliGonder(
@@ -206,7 +248,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
   };
   const formKimligi = `belge-eposta-${istek.tur}`;
   // E8: gönderim onaydan sonra; Vazgeç yazma yapmaz.
-  const sunmak = (e: FormEvent) => { e.preventDefault(); if (engel === null) onayYaz(true); };
+  const sunmak = (e: FormEvent) => { e.preventDefault(); if (engel === null && kimeTamam) onayYaz(true); };
   return (
     <>
       {engel !== null && <EngelSatiri h={h} engel={engel} />}
@@ -222,8 +264,8 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
       <form id={formKimligi} className="sa-belge-eposta-form" aria-label="E-postayı düzenle" onSubmit={sunmak}>
         <dl className="sa-belge-eposta-kime">
           <dt>Gönderen</dt><dd>{gonderen ?? (h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok')}{!h.hesapVar && <small>Kendi hesabınızla gider; parolası Profil &gt; E-posta hesabı&apos;nda.</small>}</dd>
-          <dt>Kime</dt><dd>{h.kime ?? 'Firma kartında e-posta yok'}<small>Firma kartındaki adres; burada değiştirilmez.</small></dd>
         </dl>
+        <KimeAlani kart={h.kime} kime={kime} yaz={kimeYaz} />
         <Girdi etiket="CC" value={cc} onChange={(e) => { ccYaz(e.target.value); }}
           ipucu={h.alanAdlari.length === 0 ? 'Şirket alan adı tanımlı değil; CC eklenemez.' : `Yalnız şirket adresleri (${h.alanAdlari.join(', ')}); virgülle ayırın.`} />
         <Girdi etiket="Konu" value={konu} required maxLength={BELGE_KONU_EN_UZUN} onChange={(e) => { konuYaz(e.target.value); }} />
@@ -256,7 +298,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
         </fieldset>
       </form>
       <div className="sa-eposta-oniz-yer">
-        <EpostaOnizlemesi gonderen={gonderen ?? (h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok')} kime={h.kime} cc={ccListesi(cc)} konu={konu} metin={metin}
+        <EpostaOnizlemesi gonderen={gonderen ?? (h.hesapVar ? 'Kendi e-posta hesabınız' : 'Hesap yok')} kime={kime.trim() === '' ? null : kime.trim()} cc={ccListesi(cc)} konu={konu} metin={metin}
           toplam={toplam} onizle={pdf ? () => { void onizle(false); } : null} bekliyor={pdfBekliyor}
           ekler={[
             ...(h.belge ? [{ ad: h.belge.ad, boyut: h.belge.boyut + (sartnameEkli ? sartname.boyut : 0), not: sartnameEkli ? 'şartname arkasında' : null, belge: true }] : []),
@@ -269,15 +311,16 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
       <div className="sa-belge-eposta-eylemler">
         <Dugme onClick={kapat}>Kapat</Dugme>
         {h.belge && <Dugme simge="download" disabled={pdfBekliyor} onClick={() => { void onizle(true); }}>PDF indir</Dugme>}
-        {engel !== null && h.kime !== null && (
-          <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(h.kime, ccListesi(cc), konu, metin)}>E-posta programında aç</a>
+        {engel !== null && kimeTamam && (
+          <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(kime.trim(), ccListesi(cc), konu, metin)}>E-posta programında aç</a>
         )}
-        <Dugme tur="birincil" simge="mail" type="submit" form={formKimligi} disabled={engel !== null || oran !== null || konu.trim() === ''} yukleniyor={gonder.isPending}
-          title={engel ?? undefined}>Gönder</Dugme>
+        <Dugme tur="birincil" simge="mail" type="submit" form={formKimligi} disabled={engel !== null || oran !== null || konu.trim() === '' || !kimeTamam} yukleniyor={gonder.isPending}
+          title={engel ?? (kimeTamam ? undefined : 'Kime adresini yazın.')}>Gönder</Dugme>
       </div>
       <OnayPenceresi acik={onay} baslik="E-posta gönderilsin mi?" onayMetni="Gönder" yukleniyor={gonder.isPending}
         onayla={() => { gonder.mutate(); }} vazgec={() => { onayYaz(false); }}>
-        <p>{`${turAdi} ${h.kime ?? ''} adresine gönderilsin mi?`}</p>
+        <p>{`${turAdi} ${kime.trim()} adresine gönderilsin mi?`}</p>
+        {kimeFarkli && <p className="sa-belge-eposta-kime-uyari" role="note">{`Bu adres firma kartındakinden (${h.kime ?? ''}) farklı.`}</p>}
       </OnayPenceresi>
     </>
   );
@@ -303,7 +346,7 @@ function EpostaOnizlemesi({ gonderen, kime, cc, konu, metin, ekler, toplam, oniz
         <h3 className="sa-eposta-oniz-konu">{konu.trim() || '(Konu yok)'}</h3>
         <dl className="sa-eposta-oniz-kim">
           <dt>Kimden</dt><dd>{gonderen}</dd>
-          <dt>Kime</dt><dd>{kime ?? 'Firma kartında e-posta yok'}</dd>
+          <dt>Kime</dt><dd>{kime ?? 'Kime yazılmadı'}</dd>
           {cc.length > 0 && <><dt>CC</dt><dd>{cc.join(', ')}</dd></>}
         </dl>
       </header>
