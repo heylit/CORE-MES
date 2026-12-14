@@ -15,22 +15,58 @@ export function teslimRozeti(t: Teslim, simdi = Date.now()): { etiket: string; t
   return TESLIM_DURUMU[t.durum];
 }
 
-export function TeslimSatiri({ t, children }: { t: Teslim; children?: ReactNode }) {
+// sade (4489): Okut > Elimdekiler kartı; öteki listeler (Bana gelen, terminal, okutma sonucu) bugünkü satırı kullanır.
+export function TeslimSatiri({ t, children, sade = false }: { t: Teslim; children?: ReactNode; sade?: boolean }) {
   const statuAdi = useStatuAdi();
   const d = teslimRozeti(t);
-  return (
-    <li className="tc-stok-is tc-stok-teslim-satir">
-      <div>
-        <strong>{t.malzemeAd ?? `Malzeme #${t.malzemeId}`} · {miktarMetni(t.miktar)}</strong>
-        <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)} · {statuAdi(t.statuId)} <KaliteRozeti durum={t.kaliteDurumu} /></span>
-        <span className="tc-stok-mono">{t.no} · {t.gonderenAd ?? '—'} · {zamanMetni(t.gonderim)}</span>
-        {t.aliciAd && <span>Alıcı: {t.aliciAd}</span>}
-        {t.aciklama && <span>{t.aciklama}</span>}
-        {t.redNedeni && <span>Red: {t.redNedeni}</span>}
-        {t.durum === 'yolda' && t.sureSonu && <span>Alınmazsa {zamanMetni(t.sureSonu)} iptal olur; stok kaynakta kalır</span>}
-        {children}
-      </div>
+  if (!sade) {
+    return (
+      <li className="tc-stok-is tc-stok-teslim-satir">
+        <div>
+          <strong>{t.malzemeAd ?? `Malzeme #${t.malzemeId}`} · {miktarMetni(t.miktar)}</strong>
+          <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)} · {statuAdi(t.statuId)} <KaliteRozeti durum={t.kaliteDurumu} /></span>
+          <span className="tc-stok-mono">{t.no} · {t.gonderenAd ?? '—'} · {zamanMetni(t.gonderim)}</span>
+          {t.aliciAd && <span>Alıcı: {t.aliciAd}</span>}
+          {t.aciklama && <span>{t.aciklama}</span>}
+          {t.redNedeni && <span>Red: {t.redNedeni}</span>}
+          {t.durum === 'yolda' && t.sureSonu && <span>Alınmazsa {zamanMetni(t.sureSonu)} iptal olur; stok kaynakta kalır</span>}
+          {children}
+        </div>
+        <Rozet ton={d.ton}>{d.etiket}</Rozet>
+      </li>
+    );
+  }
+  const ad = t.malzemeAd ?? `Malzeme #${t.malzemeId}`;
+  // 4489: kartta tek ana bilgi (ne, kac, nereye, durum) ve tek eylem; geri kalani Ayrinti altinda.
+  const ayrinti = (
+    <>
+      <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)}</span>
+      <span>{statuAdi(t.statuId)} <KaliteRozeti durum={t.kaliteDurumu} /></span>
+      <span className="tc-stok-mono">{t.no} · {t.gonderenAd ?? '—'} · {zamanMetni(t.gonderim)}</span>
+      {t.aliciAd && <span>Alıcı: {t.aliciAd}</span>}
+      {t.aciklama && <span>{t.aciklama}</span>}
+      {t.durum === 'yolda' && t.sureSonu && <span>Alınmazsa {zamanMetni(t.sureSonu)} iptal olur; stok kaynakta kalır</span>}
+    </>
+  );
+  const ust = (
+    <span className="tc-stok-kart-ust">
+      <strong className="tc-stok-kart-ad">{ad}</strong>
+      <span className="tc-stok-kart-adet">{miktarMetni(t.miktar)}</span>
+    </span>
+  );
+  const durum = (
+    <span className="tc-stok-kart-durum">
       <Rozet ton={d.ton}>{d.etiket}</Rozet>
+      <span>→ {t.hedef.ad ?? t.hedef.kod}</span>
+    </span>
+  );
+  return (
+    <li className="tc-stok-kart">
+      {ust}
+      {durum}
+      {t.redNedeni && <span className="tc-stok-kart-uyari">Red: {t.redNedeni}</span>}
+      <details className="tc-stok-kart-ayrinti"><summary>Ayrıntı</summary><div className="tc-stok-kart-ayrinti-ic">{ayrinti}</div></details>
+      {children}
     </li>
   );
 }

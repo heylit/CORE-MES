@@ -155,7 +155,7 @@ export function KonumSatiri({ kutu, istasyonId, sec, depocu }: { kutu: TeslimKut
     return (
       <p className="tc-stok-konum-satiri">
         <Simge ad="pin" /> <span>Konum: <strong>{metin}</strong></span>
-        <Dugme tur="ikincil" simge="edit" onClick={() => setAcik(true)}>Değiştir</Dugme>
+        <Dugme tur="ikincil" simge="edit" aria-label="Değiştir" onClick={() => setAcik(true)} />
       </p>
     );
   }
