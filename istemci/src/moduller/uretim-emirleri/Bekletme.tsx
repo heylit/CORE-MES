@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import type { BeklemeNedeni, Bekletme, EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { BeklemeNedeni, Bekletme, EmirAyrintiCevabi, TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CokSatir, Dugme, OnayPenceresi, Secim, Simge, useBildirim, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
+import { EMIR_BEKLEMEDE_AYARI, terminalKipi } from './terminal-kurallari.ts';
 
 // 3050 a: emir neden ve zamanla bekletilir. Bekletme durum değil işarettir: emrin durumu, sayıları ve raporları değişmez; terminalde
 // beklemedeki emrin adımı başlamaz. Bekletme ve kaldırma kendi eylemidir (3165 a).
@@ -20,6 +21,11 @@ const BEKLEME_NEDENI_ADLARI = {
   teslim: 'Teslim edilmedi (parça içeride, sonraki birime geçmedi)', diger: 'Diğer',
 } as const satisfies Record<BeklemeNedeni, string>;
 const BEKLEME_NEDENLERI = Object.keys(BEKLEME_NEDENI_ADLARI) as BeklemeNedeni[];
+// 4471 D2: terminal bekletmeyi nedenin adıyla alır. "Emir beklemede" Durdurur değilse başlatma ve devam açık kalır, son söz sunucunun
+// (Gerekçeyle geç penceresi, Uyarır izi); kalite nedenli bekletme her kipte durdurur (Risk U1).
+export function bekletmeBaslatmayiKapatir(c: TerminalKurallariCevabi | undefined, bekletmeAdi: string | null): boolean {
+  return bekletmeAdi !== null && (bekletmeAdi === BEKLEME_NEDENI_ADLARI.kalite || terminalKipi(c, EMIR_BEKLEMEDE_AYARI) === 'durdur');
+}
 const NEDEN_SECENEKLERI = BEKLEME_NEDENLERI.map((deger) => ({ deger, baslik: BEKLEME_NEDENI_ADLARI[deger] }));
 export const beklemeNedeni = (b: Pick<Bekletme, 'neden'>): string => BEKLEME_NEDENI_ADLARI[b.neden];
 // Liste hücresi dar: parantezli açıklama yalnız ayrıntıda ve seçimde görünür.

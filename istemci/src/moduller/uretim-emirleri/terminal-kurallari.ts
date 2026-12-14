@@ -27,6 +27,8 @@ export const MAKINE_AYRIMI_AYARI = 'uretim-emirleri.terminal-makine-ayrimi' sati
 export const HEDEF_ASIMI_AYARI = 'uretim-emirleri.terminal-hedef-asimi' satisfies TerminalKuraliAyari;
 export const EKSIK_BITIRME_AYARI = 'uretim-emirleri.terminal-eksik-bitirme' satisfies TerminalKuraliAyari;
 export const TALIMAT_EKSIGI_AYARI = 'uretim-emirleri.terminal-talimat-eksigi' satisfies TerminalKuraliAyari;
+// 4471 D2: beklemedeki emirde başlatma ve devam. Sunucu da denetler; terminal Durdurur'da düğmeleri önceden kapatır.
+export const EMIR_BEKLEMEDE_AYARI = 'uretim-emirleri.terminal-emir-beklemede' satisfies TerminalKuraliAyari;
 export type TerminalKipi = 'durdur' | 'sor' | 'gec';
 // 4213-3: yalnız terminalin sorduğu engellerde okunamayan kip o engelin 4213 öncesi davranışıdır (yoksa).
 export function terminalKipi(c: TerminalKurallariCevabi | undefined, anahtar: TerminalKuraliAyari, yoksa: TerminalKipi = 'durdur'): TerminalKipi {

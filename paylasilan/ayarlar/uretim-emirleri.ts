@@ -130,6 +130,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Rotada adımdan sonra bekleme (kuruma, soğuma) varsa ardıl adım bekleme bitmeden başlatılırken. Durdurur: bekleme bitmeden başlamaz. Gerekçeyle geç: gerekçe yazılır. Uyarır: başlar. Geçiş, kişi ve an iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4471 D2 (karar 14.12 "a Risk cizgisiyle"): kayıt eksiği yok (bekletme işareti durur); kurulum bugünkü Durdurur.
+  'uretim-emirleri.terminal-emir-beklemede': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: emir beklemede',
+    aciklama: 'Bekletilmiş emirde adım başlatma, ayar, devam ya da devralma. Durdurur: bekletme kaldırılmadan başlamaz. Gerekçeyle geç: gerekçe yazılır. Uyarır: başlar, bekletme işareti kalır. Kalite kararı bekleyen emir her etkide durur. Geçiş, kişi ve an iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-durusta-sayim': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: duruştaki işte sayım',
