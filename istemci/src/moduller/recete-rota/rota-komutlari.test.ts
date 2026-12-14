@@ -106,6 +106,21 @@ describe('rota köprü komutları', () => {
     expect(adimlar[2]).not.toHaveProperty('kontrolDisi');
   });
 
+  it('4477: dönüşte kontrol ve kontrol beklemesi kaydet gövdesinde gider; gelmeyen alan gönderilmez; geçersiz değer reddedilir', async () => {
+    const istekler = sunucuKur(tamam);
+    const isle = kopruKur();
+    await isle('komut', { ad: 'rota-kaydet', govde: { revizyonId: 101, surum: 2, aciklama: null, adimlar: [{ ...ADIM, donusKontrolu: 'adet_hasar', kontrolBeklemeGun: null }, { ...ADIM, donusKontrolu: 'gkk', kontrolBeklemeGun: 3 }, ADIM] } });
+    const adimlar = (istekler[0]?.govde as { adimlar: Record<string, unknown>[] }).adimlar;
+    expect(adimlar[0]).toMatchObject({ donusKontrolu: 'adet_hasar', kontrolBeklemeGun: null });
+    expect(adimlar[1]).toMatchObject({ donusKontrolu: 'gkk', kontrolBeklemeGun: 3 });
+    expect(adimlar[2]).not.toHaveProperty('donusKontrolu');
+    expect(adimlar[2]).not.toHaveProperty('kontrolBeklemeGun');
+    const once = istekler.length;
+    const hata = await isle('komut', { ad: 'rota-kaydet', govde: { revizyonId: 101, surum: 2, adimlar: [{ ...ADIM, donusKontrolu: 'kaynakta' }] } }).then(() => null, sorun);
+    expect(hata?.durum).toBe(400);
+    expect(istekler).toHaveLength(once);
+  });
+
   it('ROK-3: geçersiz gövde hiçbir istek atmadan 400 ile reddedilir', async () => {
     const istekler = sunucuKur(tamam);
     const isle = kopruKur();

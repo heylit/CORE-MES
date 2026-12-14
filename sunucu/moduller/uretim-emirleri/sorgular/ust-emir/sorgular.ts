@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
+import type { KontrolModeli } from '#paylasilan/fason-kontrol.ts';
 import { ARAMA, ISO, KALDIRILMAMIS, KAPALI, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { BitenSuzgeci } from '../emir/sorgular.ts';
 
@@ -53,7 +54,7 @@ export interface UstEmirSatiri {
   besledigiEmirId: number | null;
   besledigiDugum: string | null;
   // 4298: 'eski' emirde fason arkasına kendiliğinden kontrol adımı ve aktarım; 'rota' emirde kontrol rotadan gelir, dönüş hep girişle.
-  kontrolModeli: 'eski' | 'rota';
+  kontrolModeli: KontrolModeli;
   surum: number;
 }
 
@@ -113,8 +114,8 @@ export function ustEmirBul(db: Db, id: number, kilit = false): Promise<UstEmirSa
 }
 
 // 4298: 'eski' emirde fason arkasına kendiliğinden kontrol adımı girer, 'rota' emirde kontrol rotadan gelir.
-export async function kontrolModeliGetir(db: Db, id: number): Promise<'eski' | 'rota' | null> {
-  return (await db.tek<{ m: 'eski' | 'rota' }>('SELECT kontrol_modeli AS m FROM uretim_emri WHERE id = $1', [id]))?.m ?? null;
+export async function kontrolModeliGetir(db: Db, id: number): Promise<KontrolModeli | null> {
+  return (await db.tek<{ m: KontrolModeli }>('SELECT kontrol_modeli AS m FROM uretim_emri WHERE id = $1', [id]))?.m ?? null;
 }
 
 export function ustEmirlerBul(db: Db, idler: readonly number[]): Promise<UstEmirSatiri[]> {
@@ -135,7 +136,7 @@ export interface UstEmirYazisi {
   aciklama: string | null;
   durum: 'taslak' | 'planli';
   // 4298 madde 6: yeni emir 'rota'; türetilen emir (parti, kol) kaynağınınkini taşır. Zorunlu: her açılış yeri seçer.
-  kontrolModeli: 'eski' | 'rota';
+  kontrolModeli: KontrolModeli;
   // Yalnız bölünen alt partide dolu.
   ustEmirId?: number;
   bolunmeSira?: number;

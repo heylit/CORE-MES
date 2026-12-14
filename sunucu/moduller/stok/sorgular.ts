@@ -98,5 +98,5 @@ export {
 } from './sorgular/kontrol/sorgular.ts';
 export * from './sorgular/takim/sorgular.ts';
 export {
-  FASON_DONUSU_ONEKI, FASON_GKK_ACIKLAMASI, type FasonGkkAnahtari, fasonGkkAnahtarlari, fasonGkkKararlari,
+  FASON_DONUSU_ONEKI, FASON_GKK_ACIKLAMASI, type FasonGkkAnahtari, fasonGkkAnahtarlari, fasonGkkAdimKararlari, fasonGkkKararlari,
 } from './sorgular/fason-gkk/sorgular.ts';

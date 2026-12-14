@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FASON_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
+import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN_COK_GUN } from '../fason-kontrol.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi } from '../zaman.ts';
@@ -155,6 +155,9 @@ export const adimGirdisi = z.object({
   kontrolDisi: z.boolean().optional(),
   // 4360: fason türü (dış üretim ya da dış muayene); yalnız fasonda saklanır. Gelmeyen alan kayıtlı seçimi korur; boş = dış üretim.
   fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
+  // 4477: fasonda dönüşte kontrol (boş = GKK) ve kontrol beklemesi (gün). Yalnız fasonda saklanır; gelmeyen alan kayıtlı değeri korur.
+  donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
+  kontrolBeklemeGun: z.number().int().min(1, 'Kontrol beklemesi en az 1 gün.').max(KONTROL_BEKLEME_EN_COK_GUN, 'Kontrol beklemesi en çok 60 gün.').nullable().optional(),
   // 4366 a: adım bittikten sonra ardılın beklediği, adetten bağımsız süre (dk). Boş: bekleme yok; gelmeyen alan kayıtlı değeri korur.
   beklemeDk: z.number().positive('Bekleme süresi sıfırdan büyük olmalı.').max(99_999, 'Bekleme en çok 99.999 dk olabilir.').nullable().optional(),
   // Gelmeyen dal ve birleşen (alanı bilmeyen eski görünüm) adımın kayıtlı değerini korur; yeni adımda ana hat, birleştirme yok.
@@ -290,6 +293,9 @@ export const adimSemasi = z.object({
   muayeneSuresiSaat: ondalikMetinSemasi.nullable(),
   kontrolDisi: z.boolean(),
   fasonTuru: z.enum(FASON_TURLERI).nullable(),
+  // 4477: sunucu her zaman yazar; bu alanlardan önce yazılmış istemci verisi geçerli kalsın diye isteğe bağlı.
+  donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
+  kontrolBeklemeGun: z.number().int().nullable().optional(),
   // 4366 a: adımdan sonraki, adetten bağımsız bekleme (dk); boş = bekleme yok.
   beklemeDk: ondalikMetinSemasi.nullable(),
   // ayarSuresiDk toplamdır: hazırlık + (ayar işaretliyse) ayar.

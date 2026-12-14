@@ -3,7 +3,7 @@ import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
   TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari,
 } from './kural-gecisi-sabitleri.ts';
-import { FASON_TURLERI } from '../fason-kontrol.ts';
+import { DONUS_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -889,6 +889,12 @@ export const isEmriSemasi = z.object({
   kontrolDisi: z.boolean().optional(),
   // 4360: rotadaki fason türü (dış üretim ya da dış muayene); boş = dış üretim, yalnız fasonda okunur. İsteğe bağlı: sunucu her zaman yazar.
   fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
+  // 4477: rotadan kopyalanan dönüş kontrolü (boş = GKK) ve kontrol beklemesi (gün); 'karantina' emirde GKK kararının kabul toplamı. İsteğe bağlı.
+  donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
+  kontrolBeklemeGun: z.number().int().nullable().optional(),
+  gkkKabulAdet: z.number().int().nullable().optional(),
+  // 4477: fasonun dönüşü karantinaya girer ve GKK kararıyla ilerler ('karantina' emir, dış kontrol ardılı yok). İsteğe bağlı: sunucu her zaman yazar.
+  karantinaGkk: z.boolean().optional(),
   kaynak: isEmriKaynagi.nullable(),
   istasyon: kodluKayit.nullable(),
   ayarSuresiDk: ondalikMetinSemasi.nullable(),

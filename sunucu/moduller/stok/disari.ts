@@ -69,6 +69,7 @@ export type { GirisKontroluSatiri } from './servis.ts';
 // mal kabul alanına, red karantinada red). Çağıranın transaction'ında yürür; yetkiyi çağıran korur.
 export const fasonGkkSatirlari = (db: Db, a: Parameters<typeof servis.fasonGkkSatirlari>[1] = {}) => servis.fasonGkkSatirlari(db, a);
 export const fasonGkkDurumu = (db: Db, isEmriId: number) => servis.fasonGkkDurumu(db, isEmriId);
+export const fasonGkkOzeti = (db: Db, isEmriId: number) => servis.fasonGkkOzeti(db, isEmriId);
 export type { FasonGkkSatiri, FasonGkkSonucu } from './servis.ts';
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => servis.fasonGkkKararHareketleri(db, a);
 export const fasonGkkKarari = (db: Db, kisiId: number, g: Parameters<typeof servis.fasonGkkKarari>[2]) => akistan(db, 'kalite', () => servis.fasonGkkKarari(db, kisiId, g));

@@ -1555,7 +1555,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(o.statusCode, 200, o.body);
     // Başka modüllere: fason adımın makine ya da kişi kaynağı yoktur; firma ve termin ayrı alandadır.
     const r = await vt().tx((db) => revizyonGetir(db, id));
-    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: fasoncu.id, terminGun: 7, tur: null }]]);
+    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: fasoncu.id, terminGun: 7, tur: null, donusKontrolu: null, kontrolBeklemeGun: null }]]);
     // Taslak yürürlükteki revizyondan açılınca fason adım olduğu gibi kopyalanır.
     const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
     assert.deepEqual((await ayrinti(b)).adimlar.map((x) => [x.kaynak?.tur, x.terminGun]), [['makine', null], ['fason', 7]]);
@@ -1719,6 +1719,63 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.deepEqual(ayr.emir.isEmirleri.map((x) => x.fasonTuru ?? null), [null, 'muayene', null, 'muayene', null]);
   });
 
+  // 4477 D2a (Test T8, T10): fasonda dönüşte kontrol ve kontrol beklemesi (gün) saklanır, korunur, revizyona ve emre kopyalanır.
+  test('4477: dönüşte kontrol ve bekleme günü yalnız fasonda saklanır; ekran göndermezse korunur; yalnız adet ve hasarda bekleme yok; revizyon ve emir kopyası', async () => {
+    const urun = await mamulAc();
+    const { id } = (await taslakAc(urun)).json<KomutCevabi>();
+    const fason = (p: Partial<AdimGirdisi> = {}) =>
+      yeniAdim({ ad: 'Kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [], ...p });
+    // Sınır: 0 ve 61 gün reddedilir.
+    for (const g of [0, 61]) assert.equal((await kaydet(id, 1, [yeniAdim(), fason({ kontrolBeklemeGun: g })])).statusCode, 400, `bekleme ${String(g)}`);
+    const k = await kaydet(id, 1, [
+      yeniAdim({ donusKontrolu: 'adet_hasar', kontrolBeklemeGun: 4 }), fason({ donusKontrolu: 'gkk', kontrolBeklemeGun: 3 }),
+      fason({ ad: 'Boya', donusKontrolu: 'adet_hasar', kontrolBeklemeGun: 9 }), fason({ ad: 'Sertlik' }),
+    ]);
+    assert.equal(k.statusCode, 200, k.body);
+    const alanlar = async (rid: number) => (await ayrinti(rid)).adimlar.map((x) => [x.donusKontrolu ?? null, x.kontrolBeklemeGun ?? null]);
+    // İç adıma gelen değer yazılmaz; "yalnız adet ve hasar"da bekleme tutulmaz; boş = GKK (sessizce eski kontrol türü okunmaz).
+    const beklenen = [[null, null], ['gkk', 3], ['adet_hasar', null], [null, null]];
+    assert.deepEqual(await alanlar(id), beklenen);
+    // Alanı göndermeyen ekran kayıtlı seçimi silmez.
+    const a = await ayrinti(id);
+    const k2 = await kaydet(id, k.json<KomutCevabi>().surum, a.adimlar.map(govdeye));
+    assert.equal(k2.statusCode, 200, k2.body);
+    assert.deepEqual(await alanlar(id), beklenen);
+    // Veritabanı da tutar: değer kümesi, gün aralığı, yalnız fason.
+    const yaz = (sql: string, sira: number) => vt().tx((db) => db.sorgu(`UPDATE rota_adimi SET ${sql} WHERE revizyon_id = $1 AND sira = $2`, [id, sira]));
+    const siralar = (await vt().tx((db) => db.sorgu<{ s: number }>('SELECT sira AS s FROM rota_adimi WHERE revizyon_id = $1 ORDER BY sira', [id]))).map((x) => x.s);
+    await assert.rejects(yaz("donus_kontrolu = 'kaynakta'", siralar[1]!), /rota_adimi_donus_kontrolu_degeri/);
+    await assert.rejects(yaz('kontrol_bekleme_gun = 0', siralar[1]!), /rota_adimi_kontrol_bekleme_gun_araligi/);
+    await assert.rejects(yaz('kontrol_bekleme_gun = 61', siralar[1]!), /rota_adimi_kontrol_bekleme_gun_araligi/);
+    await assert.rejects(yaz("donus_kontrolu = 'gkk'", siralar[0]!), /rota_adimi_donus_kontrolu_fasonda/);
+    await assert.rejects(yaz('kontrol_bekleme_gun = 2', siralar[0]!), /rota_adimi_donus_kontrolu_fasonda/);
+    // Onay ve emre kopya: iş satırına iki alan gelir; revizyondan açılan taslak taşır.
+    const g = await komut(id, 'onaya-gonder', { surum: k2.json<KomutCevabi>().surum }, c.planlama);
+    assert.equal(g.statusCode, 200, g.body);
+    assert.equal((await komut(id, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur)).statusCode, 200);
+    const e = await istek(c.planlama, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`, { projeId: denemeProjeId, adet: 2, teslim: null, cokKatmanli: false });
+    assert.equal(e.statusCode, 200, e.body);
+    const emir = e.json<{ uretimEmriId: number }>().uretimEmriId;
+    const emirAlanlari = async () => (await vt().tx((db) => db.sorgu<{ d: string | null; g: number | null }>(
+      'SELECT donus_kontrolu AS d, kontrol_bekleme_gun AS g FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [emir]))).map((x) => [x.d, x.g]);
+    assert.deepEqual(await emirAlanlari(), beklenen);
+    const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
+    assert.deepEqual(await alanlar(b), beklenen);
+    // Yeni revizyonda seçim değişir; bekleyen emre uygulanınca iş satırı güncellenir. Emir ayrıntısı alanları verir.
+    const ba = await ayrinti(b);
+    const bk = await kaydet(b, 1, ba.adimlar.map((x, i) => ({ ...govdeye(x), ...(i === 3 ? { donusKontrolu: 'gkk' as const, kontrolBeklemeGun: 7 } : {}) })));
+    assert.equal(bk.statusCode, 200, bk.body);
+    const bg = await komut(b, 'onaya-gonder', { surum: bk.json<KomutCevabi>().surum }, c.planlama);
+    assert.equal(bg.statusCode, 200, bg.body);
+    assert.equal((await komut(b, 'onayla', { surum: bg.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur)).statusCode, 200);
+    const u = await istek(c.planlama, 'POST', `/rota/emirler/${String(emir)}/yururlukteki-rotayi-uygula`);
+    assert.equal(u.statusCode, 200, u.body);
+    const sonra = [[null, null], ['gkk', 3], ['adet_hasar', null], ['gkk', 7]];
+    assert.deepEqual(await emirAlanlari(), sonra);
+    const ayr = await tamam<{ emir: { isEmirleri: { donusKontrolu?: string | null; kontrolBeklemeGun?: number | null }[] } }>(c.planlama, 'GET', `/adimli-emirler/${String(emir)}`);
+    assert.deepEqual(ayr.emir.isEmirleri.map((x) => [x.donusKontrolu ?? null, x.kontrolBeklemeGun ?? null]), sonra);
+  });
+
   test('RT-82 (2681, 2682 a, 2874): firması seçilmemiş fason adım kaydedilir, onaya gider, revizyonla kopyalanır ve emre firmasız gelir', async () => {
     const urun = await mamulAc();
     const { id } = (await taslakAc(urun)).json<KomutCevabi>();
@@ -1749,7 +1806,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(o.statusCode, 200, o.body);
     // Başka modüllere tek işaret (Mimar K2): fason dolu, firma null.
     const r = await vt().tx((db) => revizyonGetir(db, id));
-    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: null, terminGun: 5, tur: null }]]);
+    assert.deepEqual(r?.adimlar.map((x) => [x.kaynak?.tur ?? null, x.fason]), [['makine', null], [null, { firmaId: null, terminGun: 5, tur: null, donusKontrolu: null, kontrolBeklemeGun: null }]]);
     // Veri V1: revizyondan açılan taslak bayrağı taşır.
     const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
     assert.deepEqual((await ayrinti(b)).adimlar[1]?.kaynak, { tur: 'fason', id: null });

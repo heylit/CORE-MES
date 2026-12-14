@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdimliEmirCevabi, FasonFirmalariCevabi, IsEmri, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { FASON_TURU_ADLARI } from '#paylasilan/fason-kontrol.ts';
+import { FASON_TURU_ADLARI, donusGkkdaMetni } from '#paylasilan/fason-kontrol.ts';
+import type { KmFasonGkkOzetiCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -58,6 +59,27 @@ export function UretimYerleri({ emir, duzenlenir = false }: { emir: { id: number
   if (!gorur) return null;
   const yetkili = islemler.includes('uretim-emirleri.duzenle');
   return <Adimlar emirId={emir.id} yazar={duzenlenir && yetkili} izleme={!duzenlenir} />;
+}
+
+// 4477: GKK'ya dönen fasonun karar özeti (emir sayfası adım tablosu, AdimTablosu): karar bekleyen "Dönüş GKK'da: N adet", kabul (serbest + şartlı), şartlı, red ve son karar.
+// Adet bilinmiyorsa (adet başına miktar okunamadı) sayı uydurulmaz.
+export function FasonGkkOzeti({ isEmriId }: { isEmriId: number }) {
+  const d = useQuery({
+    queryKey: ['uretim-emirleri', 'fason-gkk-ozeti', isEmriId],
+    queryFn: () => api.get<KmFasonGkkOzetiCevabi>(`/kalite-merkezi/giris/fason/${isEmriId}/ozet`),
+  });
+  if (!d.data) return null;
+  const o = d.data;
+  const sayi = (n: number | null) => (n === null ? 'bilinmiyor' : String(n));
+  const kabul = o.serbest === null || o.sartli === null ? null : o.serbest + o.sartli;
+  return (
+    <span className="tc-emir-gkk-ozeti">
+      {o.bekleyenAdet !== null && o.bekleyenAdet > 0 && <> <Rozet ton="uyari">{donusGkkdaMetni(o.bekleyenAdet)}</Rozet></>}
+      {o.son !== null && (
+        <small> GKK: kabul {sayi(kabul)} (şartlı {sayi(o.sartli)}), red {sayi(o.red)} · {o.son.kisiAd ?? 'kişi bilinmiyor'} · {zamanMetni(o.son.zaman) ?? ''}</small>
+      )}
+    </span>
+  );
 }
 
 // İzleme sayfası (1787c): adımın durumu, sağlamı, karar bekleyeni ve çok katmanlı emirde hangi alt parçaya ait olduğu da görünür.

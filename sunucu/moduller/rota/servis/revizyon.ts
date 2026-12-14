@@ -187,11 +187,16 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
   const eskiKontrolDisi = new Map(mevcut.adimlar.map((m) => [m.opNo, m.kontrolDisi]));
   // 4360: fason türünü göndermeyen ekran da kayıtlı seçimi korur.
   const eskiFasonTuru = new Map(mevcut.adimlar.map((m) => [m.opNo, m.fasonTuru]));
+  // 4477: dönüş kontrolünü ve beklemesini göndermeyen ekran kayıtlı seçimi korur; "yalnız adet ve hasar"da bekleme yoktur.
+  const eskiDonus = new Map(mevcut.adimlar.map((m) => [m.opNo, { donusKontrolu: m.donusKontrolu, kontrolBeklemeGun: m.kontrolBeklemeGun }]));
   const bolumlu = govde.adimlar.map((a) => {
     const { toplam, ...bolum } = hazirlikBol(a, (a.opNo === null ? undefined : eskiBolum.get(a.opNo)) ?? null);
     const kontrolDisi = a.kontrolDisi ?? (a.opNo === null ? undefined : eskiKontrolDisi.get(a.opNo)) ?? false;
     const fasonTuru = a.fasonTuru === undefined ? (a.opNo === null ? null : eskiFasonTuru.get(a.opNo) ?? null) : a.fasonTuru;
-    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi, fasonTuru };
+    const eski = a.opNo === null ? undefined : eskiDonus.get(a.opNo);
+    const donusKontrolu = a.donusKontrolu === undefined ? eski?.donusKontrolu ?? null : a.donusKontrolu;
+    const bekleme = a.kontrolBeklemeGun === undefined ? eski?.kontrolBeklemeGun ?? null : a.kontrolBeklemeGun;
+    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi, fasonTuru, donusKontrolu, kontrolBeklemeGun: donusKontrolu === 'adet_hasar' ? null : bekleme };
   });
   const ayrilmis = taslakSureleri(bolumlu.map((a) => ({
     ...a, terminGun: a.terminGun ?? null, islemSuresiDk: a.islemSuresiDk ?? null, degisimSuresiDk: a.degisimSuresiDk ?? null,

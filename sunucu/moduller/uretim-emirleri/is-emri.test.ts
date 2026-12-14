@@ -23,7 +23,7 @@ import {
   isEmriSureOzeti,
   acikIsEmirleri, acikIsEmri, bitenEmirler, bitenIsEmirleri, calismayaGecisAnlari, emirDilimi, istasyonDurusSureleri, fasonDonusuKaydet, isEmriPlanBilgileri, kirilimStandartSureleri, kisininHurdaNedenleri, kisininIsEmirleri, partiKomutuReddi, refakatKarti, standartSureler, planlanacakIsEmirleri, rotasizIsEmirleri, saglamSayimDinle, kaliteKarariDinle, hazirlikTamamlandiDinle, sonGirisler, uretimEmriAc, uretimEmriOzeti,
 } from './disari.ts';
-import { emirIptalDinle, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, fasonIsEmriBelgesi, isEmriKontrolListesi, refakatKartiSayimlari } from './disari.ts';
+import { emirIptalDinle, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, fasonIsEmriBelgesi, isEmriKontrolListesi, refakatKartiSayimlari, testAcilisKontrolModeli } from './disari.ts';
 import type { EmirIptalOlayi, FasonHareketiOlayi, IsEmriGirdisi, SayimKirilimi } from './disari.ts';
 import {
   ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, PARTI_BOL_KAPALI, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
@@ -181,6 +181,8 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
   };
 
   before(async () => {
+    // Fason dönüşü burada stoksuz (fasonDonusuKaydet) yazılır; karantina modelinin GKK kararı stok yolundan gelir (stok/fason-karantina.test.ts).
+    testAcilisKontrolModeli('rota');
     ortam = await testVeritabaniKur('uretim_is_emri');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -1617,9 +1619,12 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const turu = async () => (await o().sahip.tek<{ tur: string | null }>('SELECT fason_turu AS tur FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [id]))?.tur;
     const fasona = await yaz(`${id}/adim-duzenle`, { opNo: 20, kaynak: { tur: 'fason', id: fasoncu }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, surum: await surum(id) });
     assert.equal(fasona.durum, 200, JSON.stringify(fasona.govde));
-    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET fason_turu = 'muayene' WHERE uretim_emri_id = $1 AND op_no = 20", [id]);
+    // 4477: dönüşte kontrol ve kontrol beklemesi de düzenleme gövdesinde yoktur; fasonda kalan adımda kayıtlı değer kalır.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET fason_turu = 'muayene', donus_kontrolu = 'gkk', kontrol_bekleme_gun = 3 WHERE uretim_emri_id = $1 AND op_no = 20", [id]);
     assert.equal((await yaz(`${id}/adim-duzenle`, { opNo: 20, ad: 'Dış NDT', surum: await surum(id) })).durum, 200);
     assert.equal(await turu(), 'muayene', 'fasonda kalan adım türünü korur');
+    assert.deepEqual({ ...(await o().sahip.tek<{ donus_kontrolu: string | null; kontrol_bekleme_gun: number | null }>('SELECT donus_kontrolu, kontrol_bekleme_gun FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [id])) },
+      { donus_kontrolu: 'gkk', kontrol_bekleme_gun: 3 }, 'fasonda kalan adım dönüşte kontrolü ve beklemeyi korur');
     const ice = await yaz(`${id}/adim-duzenle`, { opNo: 20, kaynak: { tur: 'makine', id: m }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, surum: await surum(id) });
     assert.equal(ice.durum, 200, JSON.stringify(ice.govde));
     assert.equal(await turu(), null, 'iç kaynağa dönen adımın türü boşalır');

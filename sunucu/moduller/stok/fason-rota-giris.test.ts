@@ -130,6 +130,8 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     ...adim(sira, null), ad: `GKK ${String(sira)}`, operasyonTipiId: gkkTipi, ayarSuresiDk: null, birimSureDk: null, terminGun: 1, kontrolDisi: true,
   });
 
+  // 4477: dosya 4298 'rota' modelini sınar (yeni emir varsayılanı artık 'karantina'; o model stok/fason-karantina.test.ts'te).
+  before(() => { testAcilisKontrolModeli('rota'); });
   before(async () => {
     ortam = await testVeritabaniKur('stok_fason_rota_giris');
     // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.

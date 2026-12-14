@@ -81,7 +81,7 @@ export function kapaliKisitlar(calisma: unknown): ReadonlySet<string> {
 // 4366 a: adımdan sonraki bekleme (beklemeDk) sonraki iç adımın beklemesine eklenir; motor onu kendisi kurduğundan beklemeGun ayrıca
 // verilir (motora giden pay fasonBekleGun - beklemeGun).
 export function icAdimlar<A extends {
-  sira: number; fason: { terminGun: number | null } | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null;
+  sira: number; fason: { terminGun: number | null; donusKontrolu?: string | null; kontrolBeklemeGun?: number | null } | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null;
   kontrolDisi?: { terminGun: number | null } | null; beklemeDk?: string | number | null;
 }>(
   adimlar: readonly A[], fasonGun: number,
@@ -97,7 +97,9 @@ export function icAdimlar<A extends {
     if (a.fason !== null) {
       const saat = a.kontrolTuru === 'kaynakta' && a.muayeneSuresiSaat != null ? Number(a.muayeneSuresiSaat) : 0;
       const m = Number.isFinite(saat) && saat > 0 ? saat / 24 : 0;
-      gun += (a.fason.terminGun ?? fasonGun) + m + sonra(a);
+      // 4477: dönüşü GKK'ya giren fasonun ardılı kontrol beklemesini de bekler (Yalnız adet ve hasarda yok).
+      const kontrol = a.fason.donusKontrolu === 'adet_hasar' ? 0 : a.fason.kontrolBeklemeGun ?? 0;
+      gun += (a.fason.terminGun ?? fasonGun) + kontrol + m + sonra(a);
       muayene += m;
       bekle += sonra(a);
       return [];

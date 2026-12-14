@@ -20,6 +20,21 @@ export type FasonTuru = (typeof FASON_TURLERI)[number];
 export const FASON_TURU_ADLARI: Readonly<Record<FasonTuru, string>> = { uretim: 'Dış üretim', muayene: 'Dış muayene' };
 export const fasonTuruVarsayilani = (op: { grup: string | null } | undefined): FasonTuru => (op?.grup === 'KAL' ? 'muayene' : 'uretim');
 
+// 4477: emrin kontrol modeli. 'eski' fason arkasına kendiliğinden kontrol adımı koyar (3708), 'rota' kontrolü rotadaki dış adımdan alır
+// (4298), 'karantina' fason dönüşünü rotada adım olmadan karantinaya alır, kararı Kalite Merkezi verir. Emir açıldığı modelde biter.
+export const KONTROL_MODELLERI = ['eski', 'rota', 'karantina'] as const;
+export type KontrolModeli = (typeof KONTROL_MODELLERI)[number];
+// 'karantina' da 'rota' gibi kontrolü kendiliğinden adım koymadan yürütür (aktarım yok, dönüş TMI girişidir); farkı yalnız dönüş kontrolüdür.
+export const rotaKontrollu = (m: KontrolModeli | null | undefined): boolean => m === 'rota' || m === 'karantina';
+
+// 4477: fason operasyonunda dönüşte kontrol. Boş GKK okunur (dönüş karantinaya girer); 'adet_hasar' bilerek seçilir (dönüş serbest girer).
+// Eski kontrol türü (kontrol_turu, 3708) bu alana kopyalanmaz ve okunmaz: bugünkü rotalarda "kaynakta" yazılı olsa da arkasında GKK adımı var.
+export const DONUS_KONTROLLERI = ['gkk', 'adet_hasar'] as const;
+export type DonusKontrolu = (typeof DONUS_KONTROLLERI)[number];
+export const DONUS_KONTROLU_ADLARI: Readonly<Record<DonusKontrolu, string>> = { gkk: 'GKK', adet_hasar: 'Yalnız adet ve hasar' };
+export const donusKontroluOku = (v: string | null | undefined): DonusKontrolu => (v === 'adet_hasar' ? 'adet_hasar' : 'gkk');
+export const KONTROL_BEKLEME_EN_COK_GUN = 60;
+
 // 3809: fason adımının arkasına konan kontrol adımının operasyon tipi addan değil koddan bulunur (kalite grubu); ad değişse de eşleme bozulmaz.
 export const KONTROL_TIPI_KODU: Readonly<Record<Exclude<FasonKontrol, 'kontrolsuz'>, string>> = { gkk: 'GKK', kaynakta: 'KYM' };
 // 4298: fason sonrası kontrol rotada dış adım olarak durur (kaynaksız, süresiz, günlü); yalnız bu iki kalite tipinde seçilir.
@@ -94,3 +109,9 @@ export function fasonYoluRota(ardil: 'gkk' | 'kaynakta' | null): FasonYolu {
 export function eskiKontrolAyariIletisi(kontrol: Exclude<FasonKontrol, 'kontrolsuz'>, opNo: number): string {
   return `OP ${String(opNo)}: fason sonrası kontrol adımı yok; eski ayar: ${kontrol === 'gkk' ? 'GKK' : 'kaynağında muayene'}. Gerekirse rotaya dış kontrol adımı eklenir.`;
 }
+
+// 4477: GKK'ya dönen fasonda karar bekleyen adet (emir sayfası ve tamamlama reddi aynı metni kullanır).
+export const donusGkkdaMetni = (adet: number): string => `Dönüş GKK'da: ${String(adet)} adet`;
+
+// 4477: GKK'ya dönen fasonun hemen ardında GKK operasyonu varsa kontrol iki kez yapılır (rota uyarısı; kayıt engellenmez).
+export const KONTROL_IKI_KEZ = 'Kontrol iki kez yapılır; GKK operasyonunu çıkarın.';

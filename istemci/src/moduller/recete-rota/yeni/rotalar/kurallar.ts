@@ -1,4 +1,4 @@
-import { FASON_TURU_ADLARI, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { FASON_TURU_ADLARI, KONTROL_IKI_KEZ, KONTROL_TIPI_KODU, donusKontroluOku, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { dalDenetle, dalliMi, oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { DurumMalzemesi, DurumRotaAdimi, DurumRotaRevizyonu } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
@@ -83,6 +83,13 @@ export const fasonMu = (a: Pick<Adim, 'fasonId' | 'fason' | 'stationId' | 'machi
 // 4298: dış kontrol adımı (GKK ya da kaynağında muayene tipinde): kaynağı ve süresi yoktur, terminGun beklemesidir.
 export const disKontrolMu = (a: Pick<Adim, 'kontrolDisi'>): boolean => a.kontrolDisi === true;
 export const kontrolOperasyonuMu = (op: Pick<Operasyon, 'group' | 'code'> | undefined): boolean => !!op && kontrolTipiMi({ grup: op.group ?? null, kod: op.code });
+// 4477: fasonun dönüşü GKK ise (boş = GKK) ve sıradaki adım GKK operasyonuysa kontrol iki kez yapılır; uyarı metni, yoksa null.
+export function ikiKezKontrolUyarisi(adimlar: readonly Adim[], a: Adim, op: (id: string) => Pick<Operasyon, 'group' | 'code'> | undefined): string | null {
+  if (!fasonMu(a) || donusKontroluOku(a.donusKontrolu) !== 'gkk') return null;
+  const sonraki = sirali(adimlar).find((x) => x.seq > a.seq);
+  const o = sonraki === undefined ? undefined : op(sonraki.opId);
+  return o !== undefined && o.group === 'KAL' && o.code === KONTROL_TIPI_KODU.gkk ? KONTROL_IKI_KEZ : null;
+}
 export const girdiOlur = (m: Malzeme | undefined): boolean => !!m && m.girdiOlabilir !== false && m.type !== 'hizmet';
 
 // 3247 a: ürünün bir rotasının revizyonları; rota verilmezse Standart rota (alanı olmayan revizyon Standart sayılır). Plan, emir ve öteki
@@ -625,7 +632,10 @@ export function fasonaCevir(a: Adim, firmaId: string | null, op: Operasyon | und
       ...(a.cevrimdeParca === undefined ? {} : { cevrimdeParca: 1 }),
     };
   }
-  const b: Adim = { ...a, fasonId: null, fason: false, fasonTuru: null, terminGun: null, kontrolTuru: 'gkk', muayeneSuresiSaat: null };
+  const b: Adim = {
+    ...a, fasonId: null, fason: false, fasonTuru: null, terminGun: null, kontrolTuru: 'gkk', muayeneSuresiSaat: null,
+    ...(a.donusKontrolu === undefined ? {} : { donusKontrolu: null }), ...(a.kontrolBeklemeGun === undefined ? {} : { kontrolBeklemeGun: null }),
+  };
   return b.stationId ? b : { ...b, stationId: op?.stationId ?? null };
 }
 // Çevrimde parça (3814 a): saklanan yalnız çevrimde parça ve işlem / adet. Makine çevrimi türetilir (işlem × k, iki ondalık gösterim);
@@ -807,6 +817,9 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
       ...(s.kontrolDisi === undefined ? {} : { kontrolDisi: disKontrol }),
       // 4360: tür yalnız fasonda gider; seçilmemişse operasyon grubundan varsayılan yazılır ki kayıtlı adım ekranda gördüğüyle aynı olsun.
       fasonTuru: kaynak?.tur === 'fason' ? s.fasonTuru ?? fasonTuruVarsayilani({ grup: op.group ?? null }) : null,
+      // 4477: taşımayan yerel taslakta gönderilmez (sunucu korur). Yalnız fasonda; "yalnız adet ve hasar"da bekleme yoktur.
+      ...(s.donusKontrolu === undefined ? {} : { donusKontrolu: kaynak?.tur === 'fason' ? s.donusKontrolu : null }),
+      ...(s.kontrolBeklemeGun === undefined ? {} : { kontrolBeklemeGun: kaynak?.tur === 'fason' && s.donusKontrolu !== 'adet_hasar' ? s.kontrolBeklemeGun : null }),
       bagimlilik: BAGIMLILIK_SUNUCU[s.dep],
       devirAdedi: s.dep === 'ortulu' ? Math.max(1, Math.round(s.depQty ?? 1)) : null,
       firePayiYuzde: Number(s.rejectPct) || 0,

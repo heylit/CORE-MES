@@ -52,6 +52,17 @@ const gun = (r: Is | undefined) => { assert.ok(r); return (r.C - r.S) / 24; };
 const firma = (k: Record<string, unknown> = {}) => ({ fason: true, fasonId: '7', ...k });
 
 describe('4381: firmalı fasonun süresi adım başına', () => {
+  // 4477: dönüşü GKK'ya giren fasonun kontrol beklemesi termin gününe eklenir; "Yalnız adet ve hasar"da eklenmez.
+  test('4477: GKK dönüşlü fason termin + kontrol beklemesi kadar, adet-hasar dönüşlü yalnız termin kadar döner', () => {
+    const { ops } = coz(calisma(), firma({ terminGun: 5, kontrolBeklemeGun: 2 }), firma({ terminGun: 5, kontrolBeklemeGun: 2, donusKontrolu: 'adet_hasar' }));
+    assert.deepEqual([gun(ops['O1.20']), gun(ops['O1.40'])], [7, 5]);
+  });
+  // 4477: dış kontrol (muayene) adımı GKK dönüşü değildir; kontrol beklemesi taşısa da günü yalnız kendi termin günüdür.
+  test('4477: dış kontrol adımının günüme kontrol beklemesi eklenmez', () => {
+    const { ops } = coz(calisma(), { kontrolDisi: true, fason: false, opId: '13', terminGun: 3, kontrolBeklemeGun: 2 });
+    assert.equal(gun(ops['O1.20']), 3);
+  });
+
   test('aynı firmanın iki adımı: termini olmayan ayarın günüyle (7), 15 günlük adım kendi günüyle döner', () => {
     const { ops } = coz(calisma(), firma(), firma({ terminGun: 15 }));
     assert.equal(ops['O1.20']?.m, '@7');

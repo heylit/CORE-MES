@@ -63,6 +63,8 @@ describe('uretim-emirleri kontrol modeli açılışı ve dönüş yolu (4298 D4a
   }
   const ret = async (is: Promise<unknown>, ileti: string) => assert.rejects(is, (h: unknown) => h instanceof Error && h.message === ileti);
 
+  // 4477: dosya 4298 'rota' açılışını sınar; yeni emir varsayılanı 'karantina' (fason-firmasiz.test.ts, stok/fason-karantina.test.ts).
+  before(() => { testAcilisKontrolModeli('rota'); });
   before(async () => {
     ortam = await testVeritabaniKur('uretim_kontrol_modeli_acilis');
     const yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'kontrol-modeli', parola: 'dogru-parola-1' }));
@@ -106,6 +108,30 @@ describe('uretim-emirleri kontrol modeli açılışı ve dönüş yolu (4298 D4a
       assert.equal(r.altEmirIdleri.length, 2);
       for (const p of r.altEmirIdleri) assert.equal(await modeli(p), kaynak, `${kaynak}: parti`);
     }
+  });
+
+  // 4477 D2a (Test T8, T10): 'karantina' değeri eklenir, var olan değerler kalır; dönüş kontrolü ve bekleme yalnız fasonda, girdiden iş satırına.
+  test("4477: kontrol modeli 'karantina' kabul edilir; dönüş kontrolü, bekleme ve kabul adedi yalnız fasonda; açılışta iş satırına kopya", async () => {
+    const e = await ac([ic(10), { ...fason(20), donusKontrolu: 'gkk', kontrolBeklemeGun: 2 }, { ...fason(30, 'kontrolsuz', firma2), donusKontrolu: 'adet_hasar', kontrolBeklemeGun: 5 },
+      { ...ic(40), donusKontrolu: 'gkk', kontrolBeklemeGun: 3 }, fason(50)]);
+    assert.equal(await modeli(e.id), 'rota', 'bu dosyada açılış rota modelinde');
+    const satirlar = await o().sahip.sorgu<{ d: string | null; g: number | null; k: number | null }>(
+      'SELECT donus_kontrolu AS d, kontrol_bekleme_gun AS g, gkk_kabul_adet AS k FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id]);
+    assert.deepEqual(satirlar.map((x) => [x.d, x.g, x.k]), [[null, null, null], ['gkk', 2, null], ['adet_hasar', null, null], [null, null, null], [null, null, null]]);
+    const a = await tx((db) => adimliAyrinti(db, e.id));
+    assert.deepEqual(a.isEmirleri.map((x) => [x.donusKontrolu ?? null, x.kontrolBeklemeGun ?? null]), [[null, null], ['gkk', 2], ['adet_hasar', null], [null, null], [null, null]]);
+    const yaz = (sql: string, id: number) => o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri SET ${sql} WHERE id = $1`, [id]);
+    await assert.rejects(yaz("donus_kontrolu = 'kaynakta'", e.adimlar[1]!), /uretim_emirleri_is_emri_donus_kontrolu_degeri/);
+    await assert.rejects(yaz('kontrol_bekleme_gun = 0', e.adimlar[1]!), /uretim_emirleri_is_emri_kontrol_bekleme_gun_araligi/);
+    await assert.rejects(yaz('kontrol_bekleme_gun = 61', e.adimlar[1]!), /uretim_emirleri_is_emri_kontrol_bekleme_gun_araligi/);
+    await assert.rejects(yaz('gkk_kabul_adet = -1', e.adimlar[1]!), /uretim_emirleri_is_emri_gkk_kabul_adet_negatif_degil/);
+    for (const sql of ["donus_kontrolu = 'gkk'", 'kontrol_bekleme_gun = 1', 'gkk_kabul_adet = 0']) {
+      await assert.rejects(yaz(sql, e.adimlar[0]!), /uretim_emirleri_is_emri_donus_kontrolu_fasonda/, sql);
+    }
+    await yaz('kontrol_bekleme_gun = 60, gkk_kabul_adet = 0', e.adimlar[1]!);
+    // Model kümesi yalnız genişler: üç değer yazılır, başkası reddedilir.
+    for (const m of ['karantina', 'eski', 'rota']) await o().sahip.sorgu('UPDATE uretim_emri SET kontrol_modeli = $2 WHERE id = $1', [e.id, m]);
+    await assert.rejects(o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'gkk' WHERE id = $1", [e.id]), /uretim_emri_kontrol_modeli_degeri/);
   });
 
   // Test satır 21: emir açılır, uyarı açılış cevabında ve emir ayrıntısında kalır; dış kontrol ardılı ya da kontrolsüz seçim uyarmaz.

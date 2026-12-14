@@ -14,7 +14,7 @@ import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikProjesiDugmesi } from './HazirlikProjesi.tsx';
 import { SmartesAdimRozeti, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
-import { OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
+import { FasonGkkOzeti, OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
 import './uretim-emirleri.css';
 import './adim-tablosu.css';
 
@@ -191,6 +191,8 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
             {bilgi.isEmri !== null && (fasonMu(bilgi.isEmri) || bilgi.isEmri.kontrolDisi === true) && (
               <small className="tc-at-alt">{yerMetni(bilgi.isEmri)}{bilgi.isEmri.kontrolDisi === true && bilgi.isEmri.terminGun !== null ? ` · bekleme ${String(bilgi.isEmri.terminGun)} gün` : ''}</small>
             )}
+            {/* 4477: GKK'ya dönen fasonda karar bekleyen ve karar özeti. */}
+            {bilgi.isEmri?.karantinaGkk === true && (bilgi.isEmri.fason?.gonderilen ?? 0) > 0 && <FasonGkkOzeti isEmriId={bilgi.isEmri.id} />}
             {/* 1787c ve K21 a: ilk parça kararı bekleyen sayım ve eksik alt parça adımın yanında görünür; alt parça engel değil uyarıdır. */}
             {bilgi.isEmri?.kararBekliyor ? <small className="tc-at-alt">Karar bekleyen {bilgi.isEmri.kararBekliyor}</small> : null}
             {/* 4366 a: önceki adımın beklemesi sürüyorsa bitişi; adım bitmeden başlatma terminal kuralıyla sorulur. */}

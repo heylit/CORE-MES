@@ -697,6 +697,8 @@ export const fasonGidisYaz = isEmri.fasonGidisYaz;
 // 4298 (D4 f): doğrudan sevk (mal kabul girişi + sonraki firmaya gidiş, tek işlem); yetki denetlemez, çağıran korur.
 export const dogrudanSevkHedefi = isEmri.dogrudanSevkHedefi;
 export const fasonGidisiDogrudan = isEmri.fasonGidisiDogrudan;
+// 4477: fason adımı karantinaya (GKK) mı dönüyor; Kalite Merkezi tamamlama reddinde okur.
+export const karantinaGkkAdimiMi = isEmri.karantinaGkkAdimiMi;
 // 3809: otomatik kontrol adımları Kalite Merkezi'nin kararıyla yürür. Fason GKK kararı (stok yazdıktan sonra) GKK adımına sağlam ekler, bekleyen
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
 // Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).

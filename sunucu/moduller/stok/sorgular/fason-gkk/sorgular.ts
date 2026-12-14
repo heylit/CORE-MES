@@ -58,6 +58,16 @@ const ANAHTARLAR = `
 export const fasonGkkAnahtarlari = (db: Db, uretimEmriId: number | null = null, opNo: number | null = null): Promise<FasonGkkAnahtari[]> =>
   db.sorgu(ANAHTARLAR, [uretimEmriId, opNo]);
 
+// 4477: tek fason adımının GKK kararları (emir ve OP), eskiden yeniye; emir sayfasının karar özeti içindir.
+export const fasonGkkAdimKararlari = (db: Db, uretimEmriId: number, opNo: number): Promise<{ hedef: string; miktar: string; kisiId: number; zaman: string }[]> => db.sorgu(
+  `SELECT k.hedef_kalite_durumu AS hedef, k.miktar::text AS miktar, k.kisi_id AS "kisiId", ${zamanMetni('k.zaman')} AS zaman
+     FROM stok_hareketi k
+    WHERE k.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' AND k.kaynak_kalite_durumu = 'karar_bekliyor' AND k.uretim_emri_id = $1
+      AND substring(k.aciklama from ' · OP ([0-9]+)')::int = $2
+    ORDER BY k.zaman, k.id`,
+  [uretimEmriId, opNo],
+);
+
 // Fason dönüşü GKK'sı yapılan (en az bir kararı olan) emir ve op çiftleri, zaman aralığında; Yapılan sekmesi içindir.
 export const fasonGkkKararlari = (db: Db, a: { baslangic: string; bitis: string; sinir: number }): Promise<{
   uretimEmriId: number; opNo: number; hedef: string; miktar: string; kisiId: number; zaman: string;

@@ -320,6 +320,13 @@ export const kmFasonGkkKararGovdesi = z.object({
 export type KmFasonGkkKararGovdesi = z.input<typeof kmFasonGkkKararGovdesi>;
 export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean() });
 export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
+// 4477: emir sayfasında fason adımının GKK özeti: karar bekleyen, serbest, şartlı, red adet ve son kararın kişisi ve zamanı. Adet başına
+// miktar bulunamazsa adetler null (uydurulmaz).
+export const kmFasonGkkOzetiCevabi = z.object({
+  bekleyenAdet: z.number().int().nullable(), serbest: z.number().int().nullable(), sartli: z.number().int().nullable(), red: z.number().int().nullable(),
+  son: z.object({ kisiAd: z.string().nullable(), zaman: z.string() }).nullable(),
+});
+export type KmFasonGkkOzetiCevabi = z.output<typeof kmFasonGkkOzetiCevabi>;
 export const kmKaynaktaMuayeneOnayGovdesi = z.object({ saglam: tamAdet, red: tamAdet }).strict();
 export type KmKaynaktaMuayeneOnayGovdesi = z.input<typeof kmKaynaktaMuayeneOnayGovdesi>;
 export const kmKaynaktaMuayeneOnayCevabi = z.object({ uretimEmriId: z.number().int() });
