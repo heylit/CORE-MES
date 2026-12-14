@@ -52,7 +52,8 @@ describe('3816 hazırlık özeti', () => {
 
   it('3820: sütun seçimi saklanır; bozuk ya da yok ise varsayılan, bilinmeyen anahtar atılır; madde sütunları tabloda', () => {
     const ozel = SUTUNLAR.filter((s) => s.anahtar.startsWith('op:')).map((s) => s.anahtar);
-    expect([...varsayilanGizli()].filter((a) => !a.startsWith('op:')).sort()).toEqual(['aparat', 'fason', 'olcu', 'planBas', 'takim']);
+    // 4487 T11: varsayılan tabloda seçilebilir sütunlardan yalnız Makine görünür (sabit sütunlarla birlikte 6 sütun).
+    expect(SUTUNLAR.filter((s) => !varsayilanGizli().has(s.anahtar)).map((s) => s.anahtar)).toEqual(['makine']);
     expect(gizliOku(null)).toEqual(varsayilanGizli());
     expect(gizliOku('{bozuk')).toEqual(varsayilanGizli());
     expect([...gizliOku('["~3962","kisi","yok-boyle"]')]).toEqual(['kisi']);
