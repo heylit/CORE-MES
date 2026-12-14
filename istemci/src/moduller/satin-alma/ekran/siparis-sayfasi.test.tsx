@@ -223,7 +223,8 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     const oge = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent?.includes('Talebi aç'));
     await vi.waitFor(() => expect(oge()).toBeTruthy());
     oge()!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-tek-bolum]')).not.toBeNull());
+    // 4467 D4b: talebin sade sayfası (Talepler'de).
+    await vi.waitFor(() => expect(kok.querySelector('.sa-sade-talep')).not.toBeNull());
     expect(kok.querySelector('[data-sp-bolum]')).toBeNull();
     expect(V.siparis).toBeNull();
     kapat();

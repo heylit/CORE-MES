@@ -8,7 +8,7 @@ import { ayrintidanDon } from '../merkez/bagla.ts';
 import { approvalState, awardOrders } from '../merkez/calc.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, V } from '../merkez/store.ts';
-import { ayrintiliKararHTML } from '../merkez/views.ts';
+import { ayrintiliKararHTML, cizimeAboneOl } from '../merkez/views.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi } from '../merkez/teklif-matrisi.ts';
 import { OLCUT_ADI, girisSatirlari, kalemKalemSatirlari, teklifTablosuSatirlari, satirBicimi, type KalemKalemSatiri, type KalemOlcutu, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
@@ -84,6 +84,9 @@ export function TeklifToplama() {
  *  satırda, ayrıca kalem kalem görünüm. */
 export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: { r: PurchaseRequest; baslikli?: boolean; seritsiz?: boolean }) {
   const kilit = fiyatKilitli();
+  // Katlı karar tablosundaki seçimler merkezde çizilir; React gövdesi de onunla yeniden çizilir.
+  const [, merkezCizdi] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => (baslikli ? cizimeAboneOl(merkezCizdi) : undefined), [baslikli]);
   const kararHTML = baslikli ? ayrintiliKararHTML(r) : '';
   // Eylemler (teklif, tedarikçi, karar, sipariş) yalnız satın almada yazana; okuyucu sayfayı izler.
   const yazar = useYetki().var('satin-alma.yaz');
@@ -335,7 +338,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           {((yazar && asama === 5) || asama === 4) && (
             <div className="sa-tt-eylem">
               {yazar && asama === 5 && <Dugme tur="birincil" simge="cart" onClick={() => { siparisVerAc(r.id); }}>Siparişi ver</Dugme>}
-              {asama === 4 && <span className="sa-tt-not">Onayda: fiyat ve seçim kilitli.</span>}
+              {asama === 4 && <span className="sa-tt-not">{`Onayda: fiyat ve seçim kilitli.${r.status === 'approval' && approvalState(r).state === 'pending' && !onaylayabilir() ? ' Onay, onay yetkisi olan kişide; Onaylar sayfasından verilir.' : ''}`}</span>}
             </div>
           )}
         </div>
@@ -376,12 +379,12 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       {onayVerir && (
         <section className="sa-tt-karar sa-tt-onay" aria-label="Onay">
           <div className="sa-ekran-govde"><b>Karar onayınızı bekliyor</b><small>Seçim ve fiyatlar yukarıdaki tabloda; ayrıntı için Onay formu.</small></div>
-          <CokSatir etiket="Not (reddederken zorunlu)" rows={2} maxLength={500} value={onayNotu} hata={onayHatasi ? 'Ret gerekçesini yazın.' : undefined}
+          <CokSatir etiket="Not (reddederken zorunlu)" rows={2} maxLength={500} value={onayNotu} data-onay-eylemi="reddet" hata={onayHatasi ? 'Ret gerekçesini yazın.' : undefined}
             onChange={(e) => { onayNotuYaz(e.target.value); onayHatasiYaz(false); }} />
           <span className="sa-tt-eylem">
             <Dugme simge="file" onClick={() => { eylemCalistir('approval-form'); }}>Onay formu</Dugme>
             <Dugme onClick={() => { if (!onayNotu.trim()) { onayHatasiYaz(true); return; } kararaOnayVer(r, 'ret', onayNotu); onayNotuYaz(''); }}>Reddet</Dugme>
-            <Dugme tur="birincil" simge="check" onClick={() => { kararaOnayVer(r, 'onay', onayNotu); onayNotuYaz(''); }}>Onayla</Dugme>
+            <Dugme tur="birincil" simge="check" id="ap-onayla" data-onay-eylemi="onayla" onClick={() => { kararaOnayVer(r, 'onay', onayNotu); onayNotuYaz(''); }}>Onayla</Dugme>
           </span>
         </section>
       )}

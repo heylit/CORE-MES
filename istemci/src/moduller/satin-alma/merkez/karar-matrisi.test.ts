@@ -34,7 +34,7 @@ type Istek = { yol: string; yontem: string; govde: unknown };
 
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; taslagiBirak(); });
 
-async function ac(t: Talep, istekler: Istek[]): Promise<{ kok: HTMLElement; kapat: () => void }> {
+async function ac(t: Talep, istekler: Istek[], matris = true): Promise<{ kok: HTMLElement; kapat: () => void }> {
   vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
     istekler.push({ yol: String(yol), yontem: init?.method ?? 'GET', govde: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
     return new Response(JSON.stringify(acilis(t)), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -45,9 +45,11 @@ async function ac(t: Talep, istekler: Istek[]): Promise<{ kok: HTMLElement; kapa
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
   await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
   talebiAc(t.id);
+  if (!matris) return { kok, kapat };
   await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
   sekme(kok, 'compare')!.click();
-  await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
+  // 4467 D4b: karşılaştırma teklif toplama sayfasındadır (talebe gidiş oraya yönlenir, sayfa yeniden bağlanır).
+  await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull(), { timeout: 3000 });
   return { kok, kapat };
 }
 const yazmalar = (l: Istek[], once: number) => l.slice(once).filter((y) => y.yontem !== 'GET');
@@ -128,7 +130,8 @@ describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
   it('siparişi verilmiş talepte seçim kilitli: neden "Seçim kilitli", atama ve gönderme etkisiz (onaydaki talepte tablo seçimi göstermez, ekran testi)', async () => {
     const l: Istek[] = [];
     const t = talep({ durum: 'siparis_verildi', karar: { mod: 'tek', teklifId: QA, bolunme: [], gerekce: '', kararVerenKisiId: 7, kararTarihi: '2026-10-12', ogrenilenler: '', sabitKurlar: [], siparisler: [], kurKilidi: null } as unknown as Talep['karar'] });
-    const k = await ac(t, l);
+    // 4467 D4b: siparişi verilmiş talep siparişin sayfasına gider; kilit karar matrisinin işlevlerinde denenir.
+    const k = await ac(t, l, false);
     const r = S.requests[t.id]!;
     expect(secilemezNedeni(r, K1, QB)).toBe('Seçim kilitli');
     const once = l.length;

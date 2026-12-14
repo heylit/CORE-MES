@@ -2,8 +2,8 @@ import type { Locator, Page } from '@playwright/test';
 import { acilisCevabi, type Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4317 D4, 4438: satın alma talep ayrıntısı 360, 768 ve 1280'de tek sayfadır. Merkezin arama kutusu "Taleplere dön" ve başlığın üstüne
-// binmez; bölümler alt alta durur, gelinmemiş bölüm başlığı basılmaz, ulaşılmış bölüm açılıp kapanır, sayfa yana taşmaz.
+// 4317 D4, 4467 D4b: satın alma talep ayrıntısı 360, 768 ve 1280'de sade sayfadır (başlık, işlemler menüsü, kalemler, geçmiş). Merkezin
+// arama kutusu "Taleplere dön" ve başlığın üstüne binmez; menü ekrana sığar, sayfa yana taşmaz.
 // Talep sentetiktir (ORN-) ve açılış cevabına eklenir; yazma ucu yoktur, sunucuya gidilmez.
 test.use({ hesap: 'ornek.yonetici' });
 const ID = '00000000-0000-4000-8000-000000431704';
@@ -27,9 +27,8 @@ async function ayrintiyiAc(page: Page, git: (yol: string) => Promise<void>, t: T
   await page.route(`**/api/satin-alma-talepleri/${ID}/**`, (r) => r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } }));
   // 4417: bölümsüz adres talebin sayfasını açar; merkezin ayrıntısı bölümle.
   await git(`/satin-alma/talepler?talep=${ID}&bolum=items`);
-  await expect(page.locator('#main [data-tek-bolum]').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#main .sa-sade-talep')).toBeVisible({ timeout: 20_000 });
 }
-const bolum = (page: Page, k: string) => page.locator(`#main [data-tek-bolum="${k}"]`);
 
 // Öğenin ortası başka bir öğenin altında değilse kullanıcı onu görür ve basar.
 const ustte = (l: Locator) => l.evaluate((e) => {
@@ -43,7 +42,7 @@ const kesisir = async (a: Locator, b: Locator) => {
   return x.x < y.x + y.width && y.x < x.x + x.width && x.y < y.y + y.height && y.y < x.y + x.height;
 };
 
-test.describe('4317 D4 satın alma talep ayrıntısı (4438 tek sayfa)', () => {
+test.describe('4317 D4 satın alma talep ayrıntısı (4467 D4b sade sayfa)', () => {
   test('Kalemlerle açılan talepte arama kutusu "Taleplere dön" ve başlığa binmez; belge yana taşmaz', async ({ page, ac, ag }) => {
     await ayrintiyiAc(page, ac, talep({}));
     const geri = page.locator('.sa-ekran-tek-sayfa .tc-sbaslik-geri');
@@ -61,25 +60,22 @@ test.describe('4317 D4 satın alma talep ayrıntısı (4438 tek sayfa)', () => {
     expect(ag.yazmalar).toEqual([]);
   });
 
-  test('değerlendirmedeki talepte altı bölüm alt alta; gelinmemiş Onay basılmaz, biten Kalemler açılıp kapanır; başlıklar sığar', async ({ page, ac }) => {
+  test('değerlendirmedeki talep: adım ve bölüm yok, kalemler ve geçmiş; menü ekrana sığar, Teklifleri aç teklif toplamaya gider', async ({ page, ac }) => {
     await ayrintiyiAc(page, ac, talep({
       durum: 'degerlendirme',
       kalemler: [{ id: '00000000-0000-4000-8000-0000004317c1', katalogId: null, ad: 'ORN-Deneme kalem', ozellik: '', miktar: '4', birim: 'adet', kategori: '' }],
+      teklifIstekleri: [{ firmaId: 1, gonderim: '2026-12-01', sonTarih: '2026-12-05' }],
     }));
-    await expect(page.locator('#main [data-tek-bolum] .sa-tek-ad')).toHaveText(['Kalemler', 'Tedarikçiler ve teklifler', 'Karar ve onay', 'Sipariş', 'Teslim ve değerlendirme', 'Geçmiş']);
-    // Gelinmemiş bölümün başlığı düğme değildir; ne zaman açılacağını yazar.
-    await expect(bolum(page, 'onay')).toHaveAttribute('data-hal', 'bekliyor');
-    await expect(bolum(page, 'onay').getByRole('button')).toHaveCount(0);
-    await expect(bolum(page, 'teklifler')).toHaveAttribute('data-hal', 'simdi');
-    const kalemler = bolum(page, 'kalemler').locator('.sa-tek-bas');
-    await expect(bolum(page, 'kalemler')).toHaveAttribute('data-hal', 'bitti');
-    const ilk = await kalemler.getAttribute('aria-expanded');
-    await kalemler.click();
-    await expect(kalemler).toHaveAttribute('aria-expanded', ilk === 'true' ? 'false' : 'true');
-    await kalemler.click();
-    await expect(kalemler).toHaveAttribute('aria-expanded', ilk ?? 'false');
-    // Bölüm adı hiçbir genişlikte üç noktayla kesilmez.
-    expect(await page.locator('#main .sa-tek-ad').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
+    await expect(page.locator('#main [data-tek-bolum]')).toHaveCount(0);
+    await expect(page.locator('#main .sa-sade-talep')).toContainText('ORN-Deneme kalem');
+    await expect(page.locator('#main [data-sa-gecmis] h2')).toHaveText('Geçmiş');
+    await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+    const ogeler = page.getByRole('menuitem');
+    await expect(ogeler.first()).toBeVisible();
+    for (const d of await ogeler.all()) { await d.evaluate((e) => { e.scrollIntoView({ block: 'center' }); }); await expect(d).toBeInViewport({ ratio: 1 }); }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await page.getByRole('menuitem', { name: 'Teklifleri aç' }).click();
+    await expect(page).toHaveURL(/\/satin-alma\/teklifler\?talep=/);
+    await expect(page.locator('.sa-teklif-toplama')).toBeVisible({ timeout: 20_000 });
   });
 });

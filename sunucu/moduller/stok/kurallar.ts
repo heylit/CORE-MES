@@ -2223,3 +2223,10 @@ export function hedefAdimEngeli(adim: { opNo: number; istasyonId: number | null 
   if (adim.istasyonId !== null && adim.istasyonId !== hedefIstasyonId) return `Teslim yeri seçilen adımın (OP ${String(adim.opNo)}) istasyonu değil.`;
   return null;
 }
+
+// 4494 D2: lotsuz teslimle açılacak kartın lotu emrin mal kabul lotlarından çıkarılır; yalnız tek lot varsa ve o lot kart açılabilir
+// bir lotsa. Birden çok lot ya da hiç lot yoksa lot uydurulmaz (kart lotsuz, "Lot bekliyor").
+export function kartLotuSec(lotlar: readonly { id: number; uretimEmriId: number | null }[]): number | null {
+  const ayri = [...new Map(lotlar.map((l) => [l.id, l])).values()];
+  return ayri.length === 1 && refakatLotEngeli(ayri[0]!) === null ? ayri[0]!.id : null;
+}

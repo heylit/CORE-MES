@@ -151,7 +151,7 @@ test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; ger
   await page.getByRole('tab', { name: 'Kayıtlar' }).click();
   await expect(page).toHaveURL(/sekme=kayitlar/);
   // Kayıt defteri boşsa tablo yerine boş iletisi çizilir.
-  await expect(page.getByRole('table', { name: 'Kayıt defteri' }).or(page.getByText('Henüz kayıt yok').last())).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Kayıt defteri' }).or(page.getByRole('tabpanel', { name: 'Kayıtlar' }).getByText('Henüz kayıt yok'))).toBeVisible();
   await expect(page.getByRole('button', { name: 'Parçayı izle' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Emrin bağlantıları' }).getByRole('button', { name: 'Üretim emirleri' }).click();
   await expect(page).toHaveURL(/\/uretim-emirleri(\?.*)?$/);

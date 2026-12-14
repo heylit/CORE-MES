@@ -7,8 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { MerkezEkrani } from '../ekran/MerkezEkrani.tsx';
 import { merkeziBagla, type BaglamaSecenegi } from './bagla.ts';
-import { S, V } from './store.ts';
-import { tekBolumu } from './views.ts';
+import { MERKEZ_YOLU, S, TEKLIF_TOPLAMA_YOLU, V } from './store.ts';
 import { go } from './ui.ts';
 
 // Yalnız testler için: satın almacının ortak parçalı ekranı (2412-2) uygulamada SatinAlma.tsx'in portalıyla #sa-ekran'a çizilir;
@@ -26,14 +25,29 @@ function ekran() {
 // 4438 b: tek sayfada bölüm açılınca ve adım düğmesiyle sayfa o bölüme kayar; jsdom kaydırma yapmaz.
 if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) Object.assign(Element.prototype, { scrollIntoView: () => {} });
 
+// 4467 D4b: satın almacının talebe gidişi adımın sayfasına yönlenir (Teklifler'deki teklif toplama, Talepler'deki sade talep sayfası).
+// Uygulamada yönlendirici o sayfanın merkezini açar; testte aynısı: adres yazılır, merkez o yolla yeniden bağlanır (veri bellekte kalır).
+const MERKEZ_SAYFASI: Record<string, BaglamaSecenegi['sayfa']> = { [TEKLIF_TOPLAMA_YOLU]: 'rfqs', '/satin-alma/talepler': 'requests' };
 export function ekranliBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => void {
   // Önceki testin talebi bellekte kalmasın: tek sayfada adımın içeriği hemen çizildiği için bekleme eski veriyle biterdi.
   for (const id of Object.keys(S.requests)) delete S.requests[id];
-  const kapat = merkeziBagla(kok, secenek);
-  const yer = kok.querySelector<HTMLElement>('#sa-ekran')!;
-  const kokR = createRoot(yer);
-  act(() => { kokR.render(ekran()); });
-  return () => { act(() => { kokR.unmount(); }); kapat(); };
+  let kapat = (): void => {};
+  const bagla = (s: BaglamaSecenegi) => {
+    const k = merkeziBagla(kok, s);
+    const kokR = createRoot(kok.querySelector<HTMLElement>('#sa-ekran')!);
+    act(() => { kokR.render(ekran()); });
+    kapat = () => { act(() => { kokR.unmount(); }); k(); };
+  };
+  const git = (adres: string, yerine?: boolean) => {
+    secenek.git(adres, yerine);
+    const yol = new URL(adres, 'http://yerel').pathname;
+    const sayfa = MERKEZ_SAYFASI[yol];
+    if (!sayfa || yol === MERKEZ_YOLU.yol) return;
+    window.history.replaceState(null, '', adres);
+    queueMicrotask(() => { kapat(); bagla({ ...secenek, git, yol, sayfa }); });
+  };
+  bagla({ ...secenek, git });
+  return () => { kapat(); };
 }
 
 // Merkezin #main'ini çizen testler için: ortak parçalı ekranı ayrı bir kaba çizer ve kabı döner.
@@ -60,15 +74,11 @@ export const talepSatiri = (kok: ParentNode, id: string) => kok.querySelector<HT
 // eski satır tıklaması gibi Kalemler adımıyla.
 export const talepYuklendi = (id: string): boolean => S.requests[id] !== undefined;
 export function talebiAc(id: string): void { go('request', id, 'items'); }
-// Sekme ya da talep ayrıntısının adım şeridindeki düğme (4317 D4): Teklif al ve Teklifler Teklif adımının içinde alt sekmedir; adım
-// açık değilse adım düğmesi döner, adım şimdiki bölümüyle açılır.
-// 4438 b: talep sayfası tek sayfadır; adımın bölüm başlığı aç/kapadır. Testler "adımı aç" ister (açık bölümde başlığa basmak
-// kapatır): ulaşılmış bölümde, sayfadaki adım düğmeleri gibi o adımı açan bağsız düğme döner; ulaşılmamış bölümün başlığı basılmaz.
+// Sekme ya da talebin adımına giden düğme. 4467 D4b: talep sayfası sadedir; adım, adımın sayfasında açılır (go yönlendirir:
+// teklif/karar/onay teklif toplama, sipariş pencere ya da sipariş sayfası). Eski sekme düğmesi varsa o döner.
 export const sekme = (kok: ParentNode, anahtar: string): HTMLElement | null => {
   const eski = kok.querySelector<HTMLElement>(`[role="tab"][data-sekme="${anahtar}"]`);
-  if (eski) return eski;
-  const bas = kok.querySelector<HTMLElement>(`[data-tek-bolum="${tekBolumu(anahtar, V.id ? S.requests[V.id] : undefined)}"] .sa-tek-bas`);
-  if (!bas || bas.tagName !== 'BUTTON' || !V.id) return bas;
+  if (eski || !V.id) return eski;
   const id = V.id;
   const ac = document.createElement('button');
   ac.addEventListener('click', () => { go('request', id, anahtar); });
@@ -97,6 +107,6 @@ export function digerAyrintilariAc(kok: ParentNode): void {
 }
 export function bas(el: HTMLElement): void { act(() => { el.click(); }); }
 /** 4438: tek sayfada karar teklif tablosunun seçim kartındadır (gerekçe, Onay formu, Onaya gönder); katlı karar tablosunda çubuk yok. */
-export const secimKarti = (kok: ParentNode) => kok.querySelector<HTMLElement>('[data-tek-teklif-kok] .sa-tt-karar');
+export const secimKarti = (kok: ParentNode) => kok.querySelector<HTMLElement>('.sa-teklif-toplama .sa-tt-karar');
 export const kartGerekcesi = (kok: ParentNode) => secimKarti(kok)?.querySelector<HTMLTextAreaElement>('textarea') ?? null;
 export const kartGonder = (kok: ParentNode) => secimKarti(kok)?.querySelector<HTMLButtonElement>('.tc-dugme-birincil') ?? null;

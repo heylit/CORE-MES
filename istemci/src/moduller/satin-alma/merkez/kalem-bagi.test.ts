@@ -4,7 +4,7 @@ import type { Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { S, V, bump } from './store.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { talepEkrana, talepSunucuya } from './tasiyici.ts';
-import { boardHTML, filteredRequests, reqTable, tabItems, talepGovdesi } from './views.ts';
+import { boardHTML, filteredRequests, reqTable, ayrintiliKararHTML, tabItems } from './views.ts';
 import { disIslenenMalzeme, islenenMalzemeBlogu, kalemAdiParcayla, revYaz, teklifMetniSatirlari } from './kalem-bagi.ts';
 import { poText } from './docs.ts';
 import type { OrderInfo } from './calc.ts';
@@ -116,7 +116,8 @@ describe('uygulanacak malzeme karşılaştırma ve siparişte (2875)', () => {
     const r = talepEkrana(teklifli);
     S.requests = { [r.id]: r }; V.tab = 'compare'; bump();
     const el = document.createElement('div');
-    el.innerHTML = talepGovdesi(r);
+    // 4467 D4b: karşılaştırma tablosu teklif toplamadaki ayrıntılı karşılaştırmadır.
+    el.innerHTML = ayrintiliKararHTML(r);
     const satirlar = [...el.querySelectorAll('table.sa-kr-t tbody tr')].filter((tr) => /Deneme (kaplama hizmeti|vida)/.test(tr.textContent ?? ''))
       .map((tr) => [...tr.querySelectorAll('[data-sa-uygulanan]')].map((x) => x.textContent));
     expect(satirlar).toEqual([['İşlenen malzemeDeneme flanş DNM-740 adetUE-2026-001 · Op 30 Kaplama'], []]);

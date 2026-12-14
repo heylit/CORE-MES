@@ -44,7 +44,8 @@ const kdvSorgulari: string[] = [];
 const bekle = () => new Promise((c) => { setTimeout(c, 50); });
 
 afterEach(() => { degistirReddi = false; kayitlar.length = 0; kdvSorgulari.length = 0; });
-afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; });
+const acikKapatmalar: Array<() => void> = [];
+afterEach(() => { for (const k of acikKapatmalar.splice(0)) k(); vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; V.page = 'dash'; V.id = null; V.tab = null; window.history.replaceState(null, '', '/'); });
 
 async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep = TALEP) {
   testOturumuYaz(YAZAN_OTURUM);
@@ -65,7 +66,10 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
   }));
   const kok = document.createElement('div');
   document.body.append(kok);
-  const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'orders', yol: '/satin-alma/siparisler', git: () => {}, fiyatGorur: true });
+  const kapatHam = ekranliBagla(kok, { rol: 'buyer', sayfa: 'orders', yol: '/satin-alma/siparisler', git: () => {}, fiyatGorur: true });
+  let kapali = false;
+  const kapat = () => { if (kapali) return; kapali = true; kapatHam(); };
+  acikKapatmalar.push(kapat);
   once?.();
   await vi.waitFor(() => expect(talepYuklendi(talep.id)).toBe(true));
   return { kok, kapat };

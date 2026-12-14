@@ -18,7 +18,7 @@ import {
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
   nf1, pct, sum, todayStr, toCSV, uid, kokIcinde, type FormEl } from "./util.ts";
-import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, PRESETS, rankHTML, readSplitAssign, render, summaryText, tekBolumAcKapa, tekBolumu, UI, updateSplitSum, verdictHTML } from "./views.ts";
+import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, PRESETS, rankHTML, readSplitAssign, render, summaryText, UI, updateSplitSum, verdictHTML } from "./views.ts";
 import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./memory.ts";
 import { partileriUnut } from "./partiler.ts";
 import { kartEslesmesi, kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
@@ -1076,9 +1076,16 @@ export function eylemCalistir(act: string, veri: Record<string, string> = {}): v
   const r = V.page === "request" && V.id ? S.requests[V.id] ?? null : null;
   ACTIONS[act]?.(el, r);
 }
-export function go(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; V.siparisDuzenle = false; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
+/** 4467 D4: satın almacının talep sayfası yok; talebe gidiş, talebin aşamasının sayfasına yönlenir (bagla.ts kurar). true: yönlendi. */
+let talepYonlendirici: ((id: string, tab: string | null) => boolean) | null = null;
+export const talepYonlendiriciKur = (f: typeof talepYonlendirici): void => { talepYonlendirici = f; };
+export function go(page: Page, id?: string | null, tab?: string | null): void {
+  if (page === "request" && id && talepYonlendirici?.(id, tab ?? null)) return;
+  sayfayaGit(page, id, tab);
+}
+function sayfayaGit(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; V.siparisDuzenle = false; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
 /** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
-export function siparisAc(talepId: string, teklifId: string): void { go("request", talepId, "order"); V.siparis = teklifId; render(); }
+export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order"); V.siparis = teklifId; render(); }
 document.addEventListener("click", (e) => {
   if (!kokIcinde(e)) return;
   const target = e.target as HTMLElement;
@@ -1123,10 +1130,12 @@ const ACTIONS: Record<string, Action> = {
   "open-sup": el => go("supplier", el.dataset.id),
   "g-open": el => { $("#gsearch").value = ""; go(el.dataset.k as Page, el.dataset.id); },
   "tab": el => {
-    const k = el.dataset.tab ?? null; V.tab = k; render();
+    const k = el.dataset.tab ?? null;
+    // 4467 D4b: talebin adımı satın almacıda adımın sayfasına yönlenir (go, bagla.ts talepYonu); yönlenmezse sade sayfa kalır.
+    if (V.page === "request" && V.id && k) { go("request", V.id, k); return; }
+    V.tab = k; render();
     // bölüm başlığından başka bir yerden gelindiyse açılan bölüme kaydır
     if (!el.classList.contains("fsec-h")) requestAnimationFrame(() => $<HTMLElement>(".fsec.open")?.scrollIntoView({ block: "start", behavior: "smooth" }));
-    if (k) requestAnimationFrame(() => $<HTMLElement>(`[data-tek-bolum="${tekBolumu(k, S.requests[V.id ?? ""])}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
   },
   "status-chip": el => { V.status = el.dataset.v || "open"; render(); },
   "pano-git": el => { const h = el.dataset.v || "open"; if (h === "reports") { go("reports"); return; } V.status = h; V.view = "list"; go("requests"); },
@@ -1178,7 +1187,8 @@ const ACTIONS: Record<string, Action> = {
   /* teklif isteği */
   "rfq": (_el, r) => {
     if (!r) return; if (!(r.items || []).length) { toast("Önce kalem ekleyin."); return; }
-    V.tab = "rfq"; render(); requestAnimationFrame(() => $<HTMLElement>("#sa-rfq")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    // 4467 D4b: teklif isteme teklif toplama sayfasındadır (satın almacıda go oraya yönlenir).
+    go("request", r.id, "rfq");
   },
   "copy-rfq": () => { void copyText(`Konu: ${$("#rfq-konu").textContent ?? ""}\n\n${$("#rfq-out").textContent ?? ""}`); },
   "rfq-form": (_el, r) => {
@@ -1702,14 +1712,6 @@ ACTIONS["order-logo-hold-save"] = (el, r) => {
   void backend.siparisLogoBeklet(r.id, qid, istek).then(ok => { if (ok) toast(istek === "beklet" ? "Logo'da bekletme sıraya alındı" : "Logo'da serbest bırakma sıraya alındı"); });
 };
 // Kart #1310: seçili yönteme yeniden basmak seçimi kaldırır (belirtilmedi).
-// 4438 b: tek sayfada bölüm başlığı bölümü açar ya da kapatır; açılan bölüm görünür yere kayar.
-ACTIONS["tek-bolum"] = (el, r) => {
-  const k = el.dataset.bolum;
-  if (!r || !k) return;
-  tekBolumAcKapa(r, k);
-  render();
-  requestAnimationFrame(() => { $<HTMLElement>(`[data-tek-bolum="${k}"][data-acik]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
-};
 ACTIONS["teslim-yontemi"] = (el, r) => {
   if (!r || !canWrite()) return;
   const v = el.dataset.v === "biz_alacagiz" ? "biz_alacagiz" : "firma_getirir";

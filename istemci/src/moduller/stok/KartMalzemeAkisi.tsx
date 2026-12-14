@@ -108,7 +108,7 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
       <p className="tc-stok-akis-cumle" role="status"><Simge ad={eylem ? 'bolt' : 'eye'} boyut="k" /> <span>{cumle}</span></p>
       {eylem && <div className="tc-stok-eylem tc-stok-al-ac">{eylem}</div>}
       <div><h4>Malzeme nerede</h4>{yerler || <p className="tc-stok-not">Stokta görünmüyor.</p>}</div>
-      <div><h4>Teslim zinciri</h4><TeslimZinciri id={r.id} /></div>
+      <div><h4>Teslim zinciri</h4><TeslimZinciri id={r.id} lotlu={r.partiId !== null} /></div>
       {gonder.onayPenceresi}
     </section>
   );

@@ -27,6 +27,7 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   const { data: kullanici } = useOturum();
   const onaylayabilir = kullanici?.islemler.includes('satin-alma.onayla') ?? false;
   const basamakYazar = kullanici?.islemler.includes('ayarlar.yaz') ?? false;
+  const yazar = kullanici?.islemler.includes('satin-alma.yaz') ?? false;
   // 3401-1 a: yalnız satin-alma.oku (planlama) tam görür ama fiyatsız; merkez tutar yerine kilit çizer.
   const fiyatGorur = kullanici === undefined || kullanici === null ? true : biriVarMi(kullanici.islemler, FIYAT_GOREN_ISLEMLER);
   // Merkezin bildirimi ve geri al'ı kabuğun ortak bildirimidir.
@@ -43,12 +44,12 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
     const k = kok.current;
     if (!k) return undefined;
     const coz = merkeziBagla(k, {
-      rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir },
+      rol, sayfa, yol, onaylayabilir, yazar, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir },
       ...(epostaGorunur ? { belgeEpostasi: epostaYaz } : {}), belgePenceresi: belgeYaz,
     });
     ekranYeriYaz(k.querySelector<HTMLElement>('#sa-ekran'));
     return () => { ekranYeriYaz(null); coz(); };
-  }, [rol, sayfa, yol, onaylayabilir, basamakYazar, fiyatGorur, git, bildir, kaldir, epostaGorunur]);
+  }, [rol, sayfa, yol, onaylayabilir, yazar, basamakYazar, fiyatGorur, git, bildir, kaldir, epostaGorunur]);
   // Adresteki talep (Ctrl K 1237, geri ve ileri tuşu; 2412) ayrıntıyı açar; adreste talep kalmayınca ayrıntı kapanır.
   useEffect(() => { merkezAdresi(acilisOku(adres)); }, [adres]);
   return (

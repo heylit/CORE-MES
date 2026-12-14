@@ -136,10 +136,10 @@ describe('Merkez bağlama', () => {
     document.body.append(kok);
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
     merkezAc(acilisOku(new URLSearchParams(`talep=${ILK}&bolum=order`))!);
-    // 4467: veri gelmeden açılış bekler; talep sipariş verilecek durumda değilse veri gelince talebe düşer.
-    await vi.waitFor(() => expect([V.page, V.id, V.tab]).toEqual(['request', ILK, 'order']));
+    // 4467: veri gelmeden açılış bekler; talep sipariş verilecek durumda değilse veri gelince talebin sade sayfasına düşer (D4b).
+    await vi.waitFor(() => expect([V.page, V.id]).toEqual(['request', ILK]));
     await vi.waitFor(() => expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001'));
-    expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('order');
+    expect(kok.querySelector('#main .sa-sade-talep')?.getAttribute('data-sec')).toBe('items');
     expect(kok.querySelector('[data-act="new-request"]')).toBeNull();
     kapat();
   });
@@ -151,9 +151,10 @@ describe('Merkez bağlama', () => {
     document.body.append(kok);
     let kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'orders', yol: '/satin-alma/siparisler', git: () => {} });
     merkezAdresi(acilisOku(new URLSearchParams(`talep=${ILK}&bolum=order`)));
-    await vi.waitFor(() => expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001'));
-    expect([V.page, V.id, V.tab]).toEqual(['request', ILK, 'order']);
-    expect(kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec')).toBe('order');
+    // 4467 D4b: sipariş verilmemiş talep Siparişler'de açılmaz; talebin sade sayfasına (Talepler) gider.
+    await vi.waitFor(() => expect(kok.querySelector('#main .sa-sade-talep')).not.toBeNull());
+    expect([V.page, V.id]).toEqual(['request', ILK]);
+    expect(window.location.pathname).toBe('/satin-alma/talepler');
     kapat();
     kok.innerHTML = '';
     kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'rfqs', yol: '/satin-alma/teklifler', git: () => {} });
@@ -181,7 +182,7 @@ describe('Merkez bağlama', () => {
     await vi.waitFor(() => expect(kok.querySelector('.tc-sbaslik-geri')?.textContent).toContain('Taleplere dön'));
     // Bölüm değişince geçmişe kayıt eklenmez.
     const kayit = gidilen.length;
-    go('request', ILK, 'quotes');
+    go('request', ILK, 'log');
     expect(gidilen.length).toBe(kayit);
     // Tarayıcının geri tuşu: adreste talep kalmaz, liste açılır.
     window.history.replaceState(null, '', '/satin-alma/talepler');

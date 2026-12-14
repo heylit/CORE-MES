@@ -97,6 +97,24 @@ export async function receteDenetimi(db: Db, uretimEmriId: number, malzemeId: nu
 export async function receteDisiIzi(db: Db, kisiId: number, iz: { yol: ReceteYolu; uretimEmriId: number; malzemeId: number; partiId: number | null; refakatPartisiId: number | null; metin: string }): Promise<void> {
   await denetimYaz(db, { kisiId, yontem: 'POST', yol: '/stok/refakat-partileri/recete-disi', parametre: {}, govde: { ...iz, kip: iz.yol === 'sayim' ? 'iz' : 'gec' }, modul: 'stok' });
 }
+// 4494 D2: kartın lotu emrin tek mal kabul lotundan çıkarıldığında iz; elle seçilmemiştir (Risk notu).
+export async function tekLotIzi(db: Db, kisiId: number, iz: { uretimEmriId: number; refakatPartisiId: number; partiId: number; yol: 'acilis' | 'baglama' }): Promise<void> {
+  await denetimYaz(db, { kisiId, yontem: 'POST', yol: '/stok/refakat-partileri/tek-lot', parametre: {}, govde: { ...iz, neden: 'tek lottan kendiliğinden' }, modul: 'stok' });
+}
+// 4494 D2b: teslimle gelen tek lot, lot bekleyen kartı bağlar; yalnız istisna düşümü olmayan kartta (stok yeniden düşülmez, V4) ve aynı emir
+// + lotla açık kart yokken (Risk U3). Kart satırı kilitlidir: araya giren düşüm ya da bağlama ikinci kez yazmaz (Risk U2). Bağlanamazsa false.
+export async function istisnayiTekLotaBagla(db: Db, kisiId: number, kartId: number, lotId: number): Promise<boolean> {
+  const r = await sorgular.refakatPartisiBul(db, kartId, true);
+  if (r === null || r.durum !== 'acik' || r.partiId !== null || r.birlestigiRefakatPartisiId !== null) return false;
+  if ((await sorgular.istisnaDusumleri(db, r.id)).length > 0) return false;
+  if (await sorgular.acikRefakatPartisi(db, r.uretimEmriId, lotId)) return false;
+  const recete = await receteDenetimi(db, r.uretimEmriId, r.malzemeId);
+  if (recete !== null && recete.kip === 'durdur') return false;
+  if (!(await sorgular.refakatLotaBagla(db, r.id, lotId, kisiId))) return false;
+  if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'lota-bagla', uretimEmriId: r.uretimEmriId, malzemeId: r.malzemeId, partiId: lotId, refakatPartisiId: r.id, metin: recete.metin });
+  await tekLotIzi(db, kisiId, { uretimEmriId: r.uretimEmriId, refakatPartisiId: r.id, partiId: lotId, yol: 'baglama' });
+  return true;
+}
 export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId: number; lotKodu?: string | undefined; sepetSatirId?: number | undefined; partiId?: number | undefined; adet?: number | undefined; receteDisiOnay?: true | undefined }): Promise<RefakatPartisiCevabi> {
   let lot: Awaited<ReturnType<typeof sorgular.partiBul>>;
   let miktar: string | null = null;

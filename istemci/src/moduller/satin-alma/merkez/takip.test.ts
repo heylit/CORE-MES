@@ -36,6 +36,16 @@ const ACILIS: AcilisCevabi = {
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+// 4467 D4b: talep sayfası sadeleşti; siparişe gidiş siparişin sayfasını açar. Takip orada sekmelerdedir: mal kabul ve irsaliye, fatura ve ödeme.
+const spSekme = (kok: HTMLElement, ad: string) => [...kok.querySelectorAll<HTMLElement>('[role="tab"]')].find((x) => x.textContent?.includes(ad)) ?? null;
+const bolum = (kok: HTMLElement) => kok.querySelector<HTMLElement>('[data-sp-bolum]');
+async function sekmeyeGec(kok: HTMLElement, ad: string, anahtar: string): Promise<HTMLElement> {
+  await vi.waitFor(() => expect(spSekme(kok, ad)).not.toBeNull());
+  spSekme(kok, ad)!.click();
+  await vi.waitFor(() => expect(bolum(kok)?.dataset.spBolum).toBe(anahtar));
+  return bolum(kok)!;
+}
+const planTablosu = (kok: HTMLElement) => [...(bolum(kok)?.querySelectorAll('tbody') ?? [])].find((t) => t.closest('table')?.querySelector('th')?.textContent === 'Ödeme') ?? null;
 
 describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
   it('sipariş sekmesinde irsaliye ve fatura satırları ile plan görünür; plan düzenlenip talebin sürümüyle kaydedilir', async () => {
@@ -64,17 +74,12 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
     talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
-    await vi.waitFor(() => expect(kok.querySelectorAll('[data-sa-takip]')).toHaveLength(2));
-    const [irs, fat] = [...kok.querySelectorAll<HTMLElement>('[data-sa-takip]')];
-    // Ana sayfa .todo izgarası (nokta, no, metin, düğme) iki sütunlu takip satırını ezmesin diye liste kendi işaretini taşır.
-    expect(irs!.parentElement!.hasAttribute('data-sa-takip-listesi')).toBe(true);
-    expect(irs!.dataset.saTakip).toBe('tamam');
-    expect(irs!.textContent).toContain('Mal kabul: irsaliye girildi');
-    expect(irs!.textContent).toContain('İrsaliye DN-IRS-9');
-    expect(irs!.textContent).toContain('MK-000003');
-    expect(fat!.dataset.saTakip).toBe('bekliyor');
-    expect(fat!.textContent).toContain('Finans: fatura bekleniyor');
-    expect(kok.querySelector('[data-sa-takip-paneli] tbody')!.textContent).toContain('06.11.2026');
+    const mk = await sekmeyeGec(kok, 'Mal kabul', 'malkabul');
+    await vi.waitFor(() => expect(mk.querySelector('td[data-l="İrsaliye no"]')?.textContent).toBe('DN-IRS-9'));
+    expect(mk.querySelector('td[data-l="Mal kabul"]')?.textContent).toBe('MK-000003');
+    const fat = await sekmeyeGec(kok, 'Fatura', 'fatura');
+    expect(fat.textContent).toContain('Bağlı fatura yok');
+    expect(planTablosu(kok)!.textContent).toContain('06.11.2026');
 
     kok.querySelector<HTMLElement>('[data-act="odeme-plani"]')!.click();
     await vi.waitFor(() => expect(document.querySelectorAll('#op-rows tr[data-op-row]')).toHaveLength(1));
@@ -88,12 +93,12 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
     alan(satirlar[1]!, 'yontem').value = 'cek';
     alan(satirlar[1]!, 'tutar').value = '700';
     document.querySelector<HTMLElement>('[data-act="odeme-plani-kaydet"]')!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-sa-takip-paneli] tbody')!.textContent).toContain('Çek'));
+    await vi.waitFor(() => expect(planTablosu(kok)?.textContent).toContain('Çek'));
     const yaz = istekler.find((x) => x.yol.endsWith('/odeme-plani'))!;
     expect(yaz.govde).toEqual({ teklifId: QA, surum: 3, satirlar: [
       { tur: 'avans', vade: '2026-10-07', yontem: 'banka', tutar: '300.00' }, { tur: 'vade', vade: '2026-12-06', yontem: 'cek', tutar: '700.00' },
     ] });
-    expect(kok.querySelector('[data-sa-takip-paneli] tbody')!.textContent).toContain('Avans');
+    expect(planTablosu(kok)!.textContent).toContain('Avans');
 
     // 2132-7: KDV oranı değişince plan tekliften o oranla yeniden kurulur; yalnız değişen oran gönderilir.
     kok.querySelector<HTMLElement>('[data-act="odeme-plani"]')!.click();
@@ -132,11 +137,10 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
     talebiAc(TALEP.id);
     await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
     sekme(kok, 'order')!.click();
-    await vi.waitFor(() => expect(kok.querySelectorAll('[data-sa-takip]')).toHaveLength(2));
-    const [irs, fat] = [...kok.querySelectorAll<HTMLElement>('[data-sa-takip]')];
-    expect(irs!.dataset.saTakip).toBe('bekliyor');
-    expect(fat!.dataset.saTakip).toBe('tamam');
-    expect(fat!.textContent).toContain('Fatura DN-F7, 09.10.2026, vade 09.11.2026');
+    const mk = await sekmeyeGec(kok, 'Mal kabul', 'malkabul');
+    await vi.waitFor(() => expect(mk.textContent).toContain('Henüz mal kabul yok'));
+    const fat = await sekmeyeGec(kok, 'Fatura', 'fatura');
+    expect([...fat.querySelectorAll('[data-sa-sp-fatura] td')].map((x) => x.textContent)).toEqual(['DN-F7', '09.10.2026', '09.11.2026']);
     expect(kok.querySelector('[data-act="odeme-plani"]')).toBeNull();
     kapat();
   });
@@ -161,8 +165,9 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
       talebiAc(TALEP.id);
       await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
       sekme(kok, 'order')!.click();
-      await vi.waitFor(() => expect(kok.querySelector('[data-sa-takip-paneli] tbody')).not.toBeNull());
-      const metin = kok.querySelector('[data-sa-takip-paneli] tbody')!.textContent ?? '';
+      await sekmeyeGec(kok, 'Fatura', 'fatura');
+      await vi.waitFor(() => expect(planTablosu(kok)).not.toBeNull());
+      const metin = planTablosu(kok)!.textContent ?? '';
       kapat();
       document.body.innerHTML = '';
       return metin;
@@ -211,6 +216,7 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
       talebiAc(TALEP.id);
       await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
       sekme(kok, 'order')!.click();
+      await sekmeyeGec(kok, 'Mal kabul', 'malkabul');
       await vi.waitFor(() => expect(kok.querySelectorAll('[data-sa-logo-takip]').length).toBeGreaterThan(0));
       return { kok, kapat };
     };

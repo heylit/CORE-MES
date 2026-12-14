@@ -22,7 +22,8 @@ export function durumMetni(t: Pick<Teslim, 'durum' | 'miktar' | 'alinan' | 'redN
   return fark === null ? 'Alındı' : `Alındı ${miktarMetni(t.alinan)} · ${fark}`;
 }
 
-export function TeslimZinciri({ id }: { id: number }) {
+// 4494 D2: kart emrin tek lotuyla açılınca lotu ayrılmadan giden teslim satırı kartın lotunu almaz (stok partisi değişmez); "lotsuz" yazar.
+export function TeslimZinciri({ id, lotlu = false }: { id: number; lotlu?: boolean }) {
   const q = useQuery({ queryKey: [...anahtarlar.hepsi, 'teslim-zinciri', id], queryFn: () => api.get<TeslimZinciriCevabi>(`/stok/refakat-partileri/${id}/akis`), retry: false });
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(q.error)} yenile={() => void q.refetch()} />;
@@ -38,6 +39,7 @@ export function TeslimZinciri({ id }: { id: number }) {
               {t.no} · {yer(t.kaynak)} → {yer(t.hedef)}
               <small>
                 {durumMetni(t)} · {t.gonderenAd ?? '—'}{t.aliciAd ?? t.kapatanAd ? ` → ${t.aliciAd ?? t.kapatanAd}` : ''} · {zamanMetni(t.kapanis ?? t.gonderim)}
+                {lotlu && t.partiId === null ? ' · lotsuz' : ''}
                 {ortak.has(t.id) ? ' · iki kartta ortak' : ''}
               </small>
             </span>
