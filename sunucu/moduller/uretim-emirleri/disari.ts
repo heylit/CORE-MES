@@ -1017,4 +1017,4 @@ export { malzemeYokGec, terminalMalzemeYokGecer, type MalzemeYokIzi } from './ma
 export { operatorTerminaliyle, sayimKanaliyla } from './servis.ts';
 // 4474: adet değişimi; stok olayı dinler, üst modüller koşul ve uyarıları tek çözücüyle verir (kablolama).
 export { emirAdediDegistiDinle } from './emir-olaylari.ts';
-export { adetCozuculeriKaydet, type AdetCozuculeri } from './adet-degisimi.ts';
+export { adetCozuculeriKaydet, yayinIcinUstEmriKilitle, type AdetCozuculeri } from './adet-degisimi.ts';

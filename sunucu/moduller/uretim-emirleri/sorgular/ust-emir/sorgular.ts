@@ -497,6 +497,11 @@ export async function turDegisimiEkle(db: Db, emirId: number, eski: EmirTuru, ye
   );
 }
 
+// 4474 D3: iş emrinin üst emri paylaşımlı kilitlenir; adet değişimi (FOR UPDATE) ile paket yayını sıraya girer. Yoksa sessiz geçer.
+export async function isEmrininUstEmriniPaylas(db: Db, isEmriId: number): Promise<void> {
+  await db.sorgu('SELECT e.id FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1 FOR SHARE OF e', [isEmriId]);
+}
+
 // 4474: adet değişimi yalnız eklenir; emrin kayıt defteri sırayla okur.
 export async function adetDegisimiEkle(db: Db, g: { emirId: number; eski: number; yeni: number; neden: string; kisiId: number; an: string }): Promise<void> {
   await db.sorgu(
