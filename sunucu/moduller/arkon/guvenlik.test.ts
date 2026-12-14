@@ -580,6 +580,16 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
           await rolAl(db, yoneticiId, id, yoneticiRolu!.id);
         });
         assert.equal((await istek(await girisCerezi('k_rolsuz4471'), 'GET', '/arkon/gonderme-kurallari')).durum, 403);
+        // Test R1: Arkon sayfası açık ama Arkon rolü (arkon.*) olmayan kişi de okuyamaz (uç yetkisi yalnız sayfa işlemini ister).
+        const sayfali = await vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_sayfali4471', 'Geçici yalnız Arkon sayfası') RETURNING id");
+        await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.arkon')", [sayfali!.id]);
+        await vt().tx(async (db) => {
+          const id = await yoneticiOlustur(db, { ad: 'Deneme yalnız sayfa', kullaniciAdi: 'k_sayfali4471', parola: PAROLA });
+          await rolAta(db, yoneticiId, id, sayfali!.id);
+          await rolAl(db, yoneticiId, id, yoneticiRolu!.id);
+        });
+        const sayfaliRet = await istek(await girisCerezi('k_sayfali4471'), 'GET', '/arkon/gonderme-kurallari');
+        assert.equal(sayfaliRet.durum, 403, JSON.stringify(sayfaliRet.govde));
       } finally {
         await gondermeKurulumu();
       }

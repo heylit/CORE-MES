@@ -144,6 +144,11 @@ describe('4471 Üretim kuralları tablosu', () => {
     expect(kapsam.value).toBe('gec');
     expect(within(satirOf(k, 'İstasyon kapsamı dışında')).getAllByText('Kurulum: Durdurur')).toHaveLength(1);
     expect(hucre(k, 'İstasyon kapsamı dışında: Elle girişte').value).toBe('uyar');
+    // Test M2: elle girişte "Uyarıyla geç" gevşek işaretlidir (kurulum Durdur), "Durdur" değildir.
+    expect(hucre(k, 'İstasyon kapsamı dışında: Elle girişte').hasAttribute('data-gevsek')).toBe(true);
+    expect(hucre(k, 'İstasyon yetkinliği yok: Elle girişte').value).toBe('durdur');
+    expect(hucre(k, 'İstasyon yetkinliği yok: Elle girişte').hasAttribute('data-gevsek')).toBe(false);
+    expect(hucre(k, 'İstasyon kapsamı dışında: Başlatırken').hasAttribute('data-gevsek')).toBe(true);
     expect(within(satirOf(k, 'İstasyon kapsamı dışında')).getAllByText('—')).toHaveLength(2);
     // Kurulumdaki hücrede işaret yok; iki etkili satırda Gerekçeyle geç yok.
     expect(within(satirOf(k, 'İstasyon yetkinliği yok')).queryByText(/^Kurulum:/)).toBeNull();
