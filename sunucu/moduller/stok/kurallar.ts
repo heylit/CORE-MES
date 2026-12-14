@@ -2164,3 +2164,46 @@ export function teslimEtiketAdimlari(
   const kaynaktakiler = kaynakIstasyonId === null ? [] : sirali.filter((a) => a.istasyonId === kaynakIstasyonId && (hedef === undefined || a.sira < hedef.sira));
   return { kaynak: kaynaktakiler.at(-1)?.opNo ?? null, hedef: hedef?.opNo ?? null };
 }
+
+// 4492: sayım düzeltmesi önce emrin eksiden çevirdiği partisiz payı geri çevirir; istasyondaki açık eksi kapanır, partili parça adım
+// statüsünde kalır. Pay partisiz satırların gerçek bakiyesini aşmaz (Risk U1: adım statüsünde kimliksiz eksi doğmaz); kalan bugünkü sırayla.
+export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string }>(kaynaklar: readonly T[], istenen: bigint, eksiPayi: bigint): (T & { miktar: bigint })[] {
+  const alinan = new Map<T, bigint>();
+  let kalan = istenen;
+  const al = (k: T, sinir: bigint): bigint => {
+    const m = enAzi(enAzi(binde(k.serbest) - (alinan.get(k) ?? 0n), sinir), kalan);
+    if (m <= 0n) return 0n;
+    alinan.set(k, (alinan.get(k) ?? 0n) + m);
+    kalan -= m;
+    return m;
+  };
+  let pay = enAzi(eksiPayi, istenen);
+  for (const k of kaynaklar) if (k.partiId === null && pay > 0n) pay -= al(k, pay);
+  for (const k of kaynaklar) if (kalan > 0n) al(k, kalan);
+  return [...alinan].map(([k, miktar]) => ({ ...k, miktar }));
+}
+
+// 4492: hurda ve sarf geri almada emrin onaylı eksi partisiz çıkışı, yerinde (konum, statü) partisiz bakiye hâlâ eksiyken önce geri alınır;
+// öne alınan miktar yer başına açık eksiyi aşmaz (Risk U2: kimliksiz artı stok doğmaz). Adımlar sırayla geri alınır; son adım kalan
+// çıkışlar ve kalan miktardır (bugünkü sıra, en yeniden).
+export const eksiYeri = (konumId: number, statuId: number | null): string => `${String(konumId)}:${String(statuId)}`;
+export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }>(
+  cikislar: readonly T[], acikEksi: ReadonlyMap<string, bigint>, istenen: bigint,
+): { cikislar: T[]; miktar: bigint }[] {
+  const adimlar: { cikislar: T[]; miktar: bigint }[] = [];
+  const kullanilan = new Set<T>();
+  let kalan = istenen;
+  const eksiler = cikislar.filter((h) => h.onayliEksi && h.partiId === null && h.kaliteDurumu === 'serbest');
+  for (const yer of new Set(eksiler.map((h) => eksiYeri(h.konumId, h.statuId)))) {
+    const satirlar = eksiler.filter((h) => eksiYeri(h.konumId, h.statuId) === yer);
+    const miktar = enAzi(enAzi(kalan, acikEksi.get(yer) ?? 0n), satirlar.reduce((t, h) => t + binde(h.miktar), 0n));
+    if (miktar <= 0n) continue;
+    const secilen: T[] = [];
+    let t = 0n;
+    for (const h of satirlar) { if (t >= miktar) break; secilen.push(h); kullanilan.add(h); t += binde(h.miktar); }
+    adimlar.push({ cikislar: secilen, miktar });
+    kalan -= miktar;
+  }
+  adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: kalan });
+  return adimlar;
+}
