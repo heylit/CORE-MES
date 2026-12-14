@@ -583,6 +583,16 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Talep tarihi sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
     expect(nolar(t)).toEqual(['ST-2026-001', 'ST-2026-003', 'ST-2026-002', '—']);
+    // Dışa aktarımda Talep tarihi tesis günüdür; ön talepte boş.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, csvSatirlari] = vi.mocked(csvIndir).mock.lastCall!;
+    const tarihler = csvSatirlari.map((r) => r[basliklar.indexOf('Talep tarihi')]);
+    expect(tarihler.slice(0, 3)).toEqual(['01.12.2026', '10.12.2026', '14.12.2026']);
+    expect(tarihler[3] ?? null).toBeNull();
+    // Süzgeç ekranda yazılan günle eşleşir: UTC 13.12 21:30'da açılan talep tesiste 14.12'dir.
+    fireEvent.click(screen.getByRole('button', { name: 'Talep tarihi sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Talep tarihi süzgeci' }), { target: { value: '14.12.2026' } });
+    await waitFor(() => expect(nolar(t)).toEqual(['ST-2026-002']));
   });
 });
 
