@@ -17,6 +17,7 @@ describe('terminal teknik resim çubuğu (4478)', () => {
   it('yalnız beş araç; Diğer ve Dokümanlar yok; Odak modu tam ekranı açıp kapatır', () => {
     render(<BildirimSaglayici><TeknikResim kontrol={kontrol} besliCubuk /></BildirimSaglayici>);
     expect(adlar()).toEqual(['Ölçüm listesi', 'Yakınlaştır', 'Uzaklaştır', 'Sığdır', 'Odak modu · tam ekran']);
+    expect(screen.queryByRole('button', { name: 'Dokümanlar' })).toBeNull();
     expect(within(cubuk()).getByRole('button', { name: 'Uzaklaştır' }).textContent).toBe('Uzaklaştır');
     // Örnek pakette resim yok: yakınlaştırma araçları pasif, Odak modu açık kalır.
     expect((within(cubuk()).getByRole('button', { name: 'Uzaklaştır' }) as HTMLButtonElement).disabled).toBe(true);
@@ -31,7 +32,7 @@ describe('terminal teknik resim çubuğu (4478)', () => {
 
   it('terminal dışındaki çubukta Dokümanlar durur', () => {
     render(<BildirimSaglayici><TeknikResim kontrol={kontrol} /></BildirimSaglayici>);
-    expect(adlar()).toContain('Dokümanlar');
+    expect(screen.getByRole('button', { name: 'Dokümanlar' })).toBeTruthy();
     expect(adlar()).not.toContain('Diğer araçlar');
   });
 });
