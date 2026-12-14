@@ -1,3 +1,5 @@
+import carlitoKalin from '#paylasilan/pdf/yazi-tipleri/Carlito-Bold.ttf?url';
+import carlitoNormal from '#paylasilan/pdf/yazi-tipleri/Carlito-Regular.ttf?url';
 import kalinAdresi from '#paylasilan/pdf/yazi-tipleri/LiberationSans-Bold.ttf?url';
 import normalAdresi from '#paylasilan/pdf/yazi-tipleri/LiberationSans-Regular.ttf?url';
 import type { YaziTipleri } from '#paylasilan/pdf/belge-pdf.ts';
@@ -16,4 +18,14 @@ export function yaziTipleriniYukle(): Promise<YaziTipleri> {
     .then(([normal, kalin]) => ({ normal, kalin }))
     .catch((h: unknown) => { bekleyen = null; throw h; });
   return bekleyen;
+}
+
+// 4457: satış ve satın alma formlarının (referans form düzeni, `#paylasilan/satin-alma-form-pdf.ts`) yazı tipi Carlito'dur; dosya
+// alınamazsa form Liberation Sans ile basılır (belge yine çıkar, satır kırılmaları biraz değişir).
+let formBekleyen: Promise<YaziTipleri> | null = null;
+export function formYaziTipleriniYukle(): Promise<YaziTipleri> {
+  formBekleyen ??= Promise.all([oku(carlitoNormal), oku(carlitoKalin)])
+    .then(([normal, kalin]): YaziTipleri => ({ normal, kalin }))
+    .catch(() => { formBekleyen = null; return yaziTipleriniYukle(); });
+  return formBekleyen;
 }
