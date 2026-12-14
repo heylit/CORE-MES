@@ -73,6 +73,8 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
 
   before(async () => {
     ortam = await testVeritabaniKur('etiket_merkezi');
+    // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     const vt = ortam.vt;
     app = await uygulamaKur({ vt, ayar: ortam.ayar, kimlik: kimlikCozucu(vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -673,6 +675,8 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     // Satın alma mal kabulü GKK isteyen kartı (hammadde varsayılanı) karantinaya, karar bekliyor alır: ilk etiket MAL KABUL. Tedarikçi
     // siparişin tedarikçisidir; satın almanın tabloları test kaydı olarak doğrudan açılır, fiyat girilmez.
     await sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ETK-KRN', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
+    // Dosyanın varsayılanı GKK'sızdır (4477); bu adım GKK isteyen kartı sınar.
+    await sahip.sorgu('UPDATE malzeme_katalog_karti SET gkk_gerekli = true WHERE no = $1', [kart]);
     const [t, kl, tk] = [randomUUID(), randomUUID(), randomUUID()];
     await sahip.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, 83124, 'Deneme talep', $2, $2, 'siparis_verildi')", [t, yoneticiId]);
     await sahip.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad) VALUES ($1, $2, 1, 'Deneme kalem')", [t, kl]);

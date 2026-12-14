@@ -32,6 +32,8 @@ describe('recete-rota: malzeme kartı kullanımı (gerçek PostgreSQL)', () => {
 
   before(async () => {
     ortam = await testVeritabaniKur('recete_rota_kart_kullanimi');
+    // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     assert.equal((await ornekVeriYukle(ortam.vt, await zincir('recete-rota'), { ortam: 'test', bildir: () => undefined })).durum, 'yuklendi');
   });
   after(async () => { await ortam?.kaldir(); });
