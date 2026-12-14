@@ -192,12 +192,12 @@ describe('2874 firmasız fason iş emri (gerçek PostgreSQL)', () => {
   });
 
   // 4298 D0: kontrol dış adımı kaynaksız ve süresiz, gün süresi alabilir; fason bayrağıyla birlikte olmaz. Yeni emir 'rota' açılır (D4, madde 6); sütun varsayılanı 'eski' (var olan emirler).
-  test('kısıt (4298 D0): kontrol dış adımı kaynaksız, süresiz, günlü; fasonsuz iç adım günsüz kalır; yeni emir kontrol modeli rota', async () => {
+  test('kısıt (4298 D0): kontrol dış adımı kaynaksız, süresiz, günlü; fasonsuz iç adım günsüz kalır; yeni emir kontrol modeli karantina (4477)', async () => {
     const m = await makineKur();
     const { uretimEmriId: id, isEmriIdleri } = await ac([firmasizAdim(1), icAdim(2, m)]);
     const [fason, ic] = [isEmriIdleri[0]!, isEmriIdleri[1]!];
     const modeli = await o().sahip.tek<{ k: string }>('SELECT kontrol_modeli AS k FROM uretim_emri WHERE id = $1', [id]);
-    assert.equal(modeli?.k, 'rota');
+    assert.equal(modeli?.k, 'karantina');
     const varsayilan = await o().sahip.tek<{ d: string }>(
       "SELECT column_default AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'uretim_emri' AND column_name = 'kontrol_modeli'");
     assert.match(varsayilan?.d ?? '', /'eski'/, 'var olan emir eski kalır');
