@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PlanTaslaklariCevabi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  AcilirBolum, BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
+  BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
   Sekmeler, Tablo, YETKI_ADI, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -36,8 +36,6 @@ const NOT_BASLIGI = { revizyon: 'Revizyon iste', red: 'Teklifi reddet' } as cons
 
 // 4457: teklif içi bölümleri sipariş içi gibi sekmeli.
 type Bolum = 'kalemler' | 'surumler' | 'planlar';
-// ÖN İZLEME (4457 D3, teslimde kalkar): üç düzen tek anahtarla seçilir.
-const TEKLIF_IC_DUZENI = ((): string => { try { return globalThis.localStorage.getItem('tmiv2-4457-d3-duzen') ?? 'a'; } catch { return 'a'; } })();
 
 export function TeklifAyrinti() {
   const id = Number(useParams()['id']);
@@ -392,26 +390,6 @@ export function TeklifAyrinti() {
         ];
         const secili = sekmeler.some((x) => x.anahtar === bolum) ? bolum : 'kalemler';
         const govde: Record<Bolum, ReactNode> = { kalemler, surumler, planlar };
-        if (TEKLIF_IC_DUZENI === 'b') {
-          return (
-            <div className="tc-tk-iki">
-              <Kart baslik="Kalemler">{kalemler}</Kart>
-              <div className="tc-sp-yigin">
-                <Kart baslik="Sürümler">{surumler}</Kart>
-                {planVar && <Kart baslik="Plan taslakları">{planlar}</Kart>}
-              </div>
-            </div>
-          );
-        }
-        if (TEKLIF_IC_DUZENI === 'c') {
-          return (
-            <div className="tc-sp-yigin">
-              <Kart baslik="Kalemler">{kalemler}</Kart>
-              <AcilirBolum baslik="Sürümler" sayi={t.surumler.length} simge="layers">{surumler}</AcilirBolum>
-              {planVar && <AcilirBolum baslik="Plan taslakları" sayi={taslaklar.data?.taslaklar.length ?? 0} simge="gantt">{planlar}</AcilirBolum>}
-            </div>
-          );
-        }
         return (
           <>
             <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={secili} sec={bolumYaz} kimlik="tc-tk-ic" />

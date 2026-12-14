@@ -6,8 +6,6 @@
 .tc-tk-kart { display: flex; align-items: center; gap: var(--b-2); min-inline-size: 0; }
 .tc-tk-kart-ad { display: flex; align-items: baseline; gap: var(--b-2); min-inline-size: 0; overflow: hidden; white-space: nowrap; }
 .tc-tk-kart-ad > * { overflow: hidden; text-overflow: ellipsis; }
-.tc-tk-iki { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--b-4); align-items: start; }
-@media (max-width: 1099px) { .tc-tk-iki { grid-template-columns: minmax(0, 1fr); } }
 /* Orta ekranda başlık iki satıra sarar, sığmayan düğmeler alt satıra iner. */
 @media (max-width: 1023px) {
   .tc-tk-ic > .tc-sbaslik { flex-wrap: wrap; }
