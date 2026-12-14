@@ -44,7 +44,7 @@ export function RafFormu({ raf, kapat }: { raf?: Raf; kapat: () => void }) {
 }
 
 // Önizlemedeki Raflar sayfası: solda raf listesi (doluluk çubuğuyla), sağda seçili rafın matrisi.
-export function Raflar() {
+export function Raflar({ gomulu = false }: { gomulu?: boolean } = {}) {
   const { id } = useParams();
   const yonlendir = useNavigate();
   const tanimlar = useIslem('stok.raf-yaz');
@@ -52,7 +52,8 @@ export function Raflar() {
   const secili = id ? Number(id) : l.data?.satirlar[0]?.id;
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Raflar" aciklama="Her rafın gözlerini kat × bölme matrisi olarak gör." sag={tanimlar && <HaritaLinki metin="Raf aç (Fabrika Haritası)" />} />
+      {gomulu && tanimlar && <div className="tc-stok-sag"><HaritaLinki metin="Raf aç (Fabrika Haritası)" /></div>}
+      {!gomulu && <SayfaBasi baslik="Raflar" aciklama="Her rafın gözlerini kat × bölme matrisi olarak gör." sag={tanimlar && <HaritaLinki metin="Raf aç (Fabrika Haritası)" />} />}
       {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
       {l.data && l.data.satirlar.length === 0 && <DurumKutusu durum="bos" mesaj="Henüz raf yok." />}

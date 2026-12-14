@@ -131,7 +131,7 @@ describe('Kabuk', () => {
 
   it('"Ne oldu?" paneli kisiye acik olaylari gosterir, secilen olayin ekranina goturur; olaysiz kiside dugme yoktur', () => {
     const olay = {
-      anahtar: 'mal-kabul', sira: 1, baslik: 'Malzeme geldi', aciklama: 'Mal kabul', simge: 'truck' as const, yol: '/stok/mal-kabul', islem: 'stok.giris' as const,
+      anahtar: 'mal-kabul', sira: 1, baslik: 'Malzeme geldi', aciklama: 'Mal kabul', simge: 'truck' as const, yol: '/stok', islem: 'stok.giris' as const,
     };
     const kur = (islemler: readonly string[]) => render(
       <MemoryRouter>

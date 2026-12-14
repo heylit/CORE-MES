@@ -125,7 +125,7 @@ const ENGEL: Record<NonNullable<SifirlamaSatiri['engel']>, string> = {
 const KALITE_ADI: Record<SifirlamaSatiri['kaliteDurumu'], string> = { serbest: 'Serbest', karar_bekliyor: 'Kalite kararı bekliyor', sartli: 'Şartlı', red: 'Red' };
 const satirAnahtari = (s: SifirlamaSatiri) => `${s.konumId}:${s.partiId ?? ''}:${s.statuId ?? ''}:${s.kaliteDurumu}`;
 
-function KartiSifirla() {
+export function KartiSifirla() {
   const [parametre, setParametre] = useSearchParams();
   const malzeme = parametre.get('malzeme') ?? '';
   const malzemeSec = (v: string) => setParametre((p) => { const y = new URLSearchParams(p); if (v === '') y.delete('malzeme'); else y.set('malzeme', v); return y; }, { replace: true });

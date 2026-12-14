@@ -23,7 +23,8 @@ const KABUL_FISI: Record<KalemKaynagi, string> = {
 const kalemAdi = (s: DepoSevkSatiri): string => s.malzemeAd ?? (s.malzemeId === null ? 'Malzeme' : `#${s.malzemeId}`);
 const emirMetni = (s: DepoSevkSatiri): string => [s.emirNo, s.opNo === null ? null : `OP ${s.opNo}`].filter(Boolean).join(' · ');
 
-export function DepoSevk() {
+// 4470: Isler'den pencerede acilinca kendi basligi cizilmez.
+export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const cikisYapar = useIslem('stok.cikis');
   const kabulYapar = useIslem('stok.giris');
   const liste = useDepoSevk();
@@ -71,7 +72,7 @@ export function DepoSevk() {
   const girecek = satirlar.filter((s) => s.is === 'kabul');
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Depo sevk" aciklama="Sevkiyatın tetiklediği gidişler son çıkış, gelişler kabul bekler. Firma kendisi alıyor ya da getiriyorsa kalem serbest bırakılınca düşer." />
+      {!gomulu && <SayfaBasi baslik="Depo sevk" aciklama="Sevkiyatın tetiklediği gidişler son çıkış, gelişler kabul bekler. Firma kendisi alıyor ya da getiriyorsa kalem serbest bırakılınca düşer." />}
       <Kart baslik={`Son çıkış bekleyen · ${cikacak.length}`}>
         <StokIzgarasi anahtar="stok:sevk-cikis" etiket="Son çıkış bekleyen" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Son çıkış bekleyen kalem yok." />
       </Kart>

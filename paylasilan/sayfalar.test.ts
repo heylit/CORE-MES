@@ -100,7 +100,7 @@ test('İK ikinci menüsünde PDKS aktar maddesi yalnız nizamiye.pdks-aktar (341
 test('Stok ikinci menüsünde Raflar maddesi yoktur; raf matrisi depo ve konum ekranlarından açılır', () => {
   const menu = IKINCI_MENULER.find((m) => m.kok === '/stok');
   const yollar = menu?.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol)) ?? [];
-  assert.equal(yollar.includes('/stok/konumlar'), true);
+  assert.equal(yollar.includes('/stok/depo'), true);
   assert.equal(yollar.some((y) => y.startsWith('/stok/raflar')), false);
 });
 

@@ -5,8 +5,9 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // ve kalın, veri yokken sayı boyunda yazı çıkmaz (karar 2, 9).
 test.use({ hesap: 'ornek.yonetici' });
 
+// 4470: Stok menüsü üç maddeye indi; uzun şeridi olan modülde ölçülür.
 test('ikinci menü: sağ ok sekme sınırına hizalı bir sayfa kaydırır, sol ok geri getirir', async ({ page, ag, ac }) => {
-  await ac('/stok');
+  await ac('/kalite-merkezi');
   const kap = page.locator('.tc-ikinci-kap');
   const nav = page.getByRole('navigation', { name: /menüsü$/ });
   await expect(nav).toBeVisible();

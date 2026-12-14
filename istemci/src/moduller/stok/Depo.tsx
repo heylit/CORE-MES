@@ -15,7 +15,7 @@ import './stok.css';
 
 // Depo: Fabrika Haritası'nın depo görünümü, yalnız stok deposu yapılmış bölümlerle (kart #1304). Raf ve göz haritada tek
 // kayıttır; burada eklenen ya da düzenlenen raf haritada da aynıdır. Gözün stoğu stoktan okunur.
-export function Depo() {
+export function Depo({ gomulu = false }: { gomulu?: boolean } = {}) {
   // Gömülü depo paneli rafı raf eylemiyle, göz kalemini depo haritası eylemiyle yazar; panel ikisi birden olana yazılır (3165 a).
   const rafYazar = useIslem('stok.raf-yaz');
   const haritaYazar = useIslem('stok.harita-yaz');
@@ -43,7 +43,7 @@ export function Depo() {
   const salonIdler = useMemo(() => o.data?.bolumler.filter((b) => b.depoKod !== null).map((b) => b.salonId), [o.data]);
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Depo" aciklama="Raflar, bölmeler ve gözler. Göze basınca içindeki stok açılır." />
+      {!gomulu && <SayfaBasi baslik="Depo" aciklama="Raflar, bölmeler ve gözler. Göze basınca içindeki stok açılır." />}
       <RafKodGecisiUyarisi />
       {o.isError && <DurumKutusu durum="hata" mesaj={hataMetni(o.error)} yenile={() => void o.refetch()} />}
       {o.isPending && <DurumKutusu durum="yukleniyor" />}

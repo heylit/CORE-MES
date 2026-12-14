@@ -5,7 +5,7 @@ import { cm1Coz, kimlikKodu } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FABRIKA_GENELI_ALAN_TURLERI, HARITA_ALAN_TURLERI, type HaritaAlanTuru } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
-import type { LotSirasi } from '#paylasilan/sozlesme/stok.ts';
+import { IS_TURLERI, type IslerCevabi, type LotSirasi } from '#paylasilan/sozlesme/stok.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 
 // ---- Miktar: numeric(14,3) metni binde tam sayıya çevrilir; ondalık hata payı olmaz ------------------------------
@@ -2164,3 +2164,9 @@ export function teslimEtiketAdimlari(
   const kaynaktakiler = kaynakIstasyonId === null ? [] : sirali.filter((a) => a.istasyonId === kaynakIstasyonId && (hedef === undefined || a.sira < hedef.sira));
   return { kaynak: kaynaktakiler.at(-1)?.opNo ?? null, hedef: hedef?.opNo ?? null };
 }
+
+// ---- Depo işleri (4470) ----------------------------------------------------------------------------------------
+// İskelet: satır kaynakları sonraki dilimde bağlanır; bugün liste boştur, her türün sayısı gerçekten 0'dır.
+export const bosIsler = (): IslerCevabi => ({
+  satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
+});

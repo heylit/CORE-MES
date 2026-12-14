@@ -95,13 +95,14 @@ test('Okut paneli: özet kodda sunucuya ulaşılamazsa çevrimdışı bilgi okun
   expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'panel yana taşmaz').toBeLessThanOrEqual(0);
 });
 
-// 3089: alttaki Okut / Transfer / Malzeme istekleri çubuğu kalktı; Transfer ve Malzeme istekleri ikinci menüde, Okut üst çubukta.
-test('Alt kısayol çubuğu yok; Transfer ve Malzeme istekleri ikinci menüde, sayfa yana taşmaz', async ({ page, ag, ac }) => {
+// 3089: alttaki Okut / Transfer / Malzeme istekleri çubuğu kalktı; Okut üst çubukta. 4470: ikinci menü üç sayfa; Transfer İşler'in
+// üst düğmesi, Malzeme istekleri "Diğer işlemler" menüsünde.
+test('Alt kısayol çubuğu yok; ikinci menü üç sayfa, sayfa yana taşmaz', async ({ page, ag, ac }) => {
   await ac('/stok/malzemeler');
   await expect(page.getByRole('table', { name: 'Malzeme stokları' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Depocu kısayolları' })).toHaveCount(0);
-  await expect(page.locator('a[href="/stok/sepet"]').first()).toBeAttached();
-  await expect(page.locator('a[href="/stok/hazirlik"]').first()).toBeAttached();
+  for (const yol of ['/stok', '/stok/malzemeler', '/stok/depo']) await expect(page.locator(`a[href="${yol}"]`).first()).toBeAttached();
+  await expect(page.locator('a[href="/stok/sepet"]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yana taşıyor').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });

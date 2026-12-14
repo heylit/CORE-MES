@@ -2123,3 +2123,24 @@ export const gozOzetleriCevabi = z.object({
   })),
 });
 export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
+
+// Depo işleri (4470): bekleyen her iş tek satır. Satır yalnız kaynağının bugünkü okuma yetkisini taşıyana gelir; eylem yalnız
+// yapabilene gider (anahtar istemcide var olan pencereye ya da kayda bağlanır). Fiyat ve tutar yoktur. Okunamayan kaynak
+// "okunamadı" olarak döner, sayısı uydurulmaz.
+export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari'] as const;
+export type IsTuru = (typeof IS_TURLERI)[number];
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'incele'] as const;
+export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
+export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
+export const islerCevabi = z.object({
+  satirlar: z.array(z.object({
+    anahtar: z.string(), tur: z.enum(IS_TURLERI), no: z.string(), ozet: z.string(), malzeme: z.string().nullable(),
+    miktar: ondalikMetinSemasi.nullable(), birim: z.string().nullable(), nereden: z.string().nullable(), nereye: z.string().nullable(),
+    aciklama: z.string(), durum: z.string(), ton: z.enum(IS_TONLARI), zaman: zamanSemasi,
+    eylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), kayitId: z.number().int().nullable() })),
+  })),
+  sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
+  okunamayanlar: z.array(z.enum(IS_TURLERI)),
+});
+export type IslerCevabi = z.output<typeof islerCevabi>;
+export type IsSatiri = IslerCevabi['satirlar'][number];

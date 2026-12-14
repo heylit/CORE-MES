@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
+import { FiltreCipleri, type FiltreCipi } from '../../ortak/arayuz/index.ts';
 
 // 2896: Malzemeler ve türe göre listeler (2099-6 a) tek sayfanın sekmeleridir. Yollar Malzemeler'in altında durur ki ikinci
 // menüde Malzemeler maddesi dördünde de etkin görünsün.
@@ -10,11 +10,12 @@ export const MALZEME_SEKME_YOLLARI: Record<MalzemeSekmesi, string> = {
   'kesici-takimlar': '/stok/malzemeler/kesici-takimlar',
   aparatlar: '/stok/malzemeler/aparatlar',
 };
-const SEKMELER: readonly Sekme<MalzemeSekmesi>[] = [
-  { anahtar: 'malzemeler', baslik: 'Malzemeler', simge: 'layers' },
-  { anahtar: 'kimyasallar', baslik: 'Kimyasallar', simge: 'drop' },
-  { anahtar: 'kesici-takimlar', baslik: 'Kesici takımlar', simge: 'tool' },
-  { anahtar: 'aparatlar', baslik: 'Aparatlar', simge: 'cube' },
+// 4470: tur ayri sekme degil, tablonun ustunde tek secimli cip.
+const SEKMELER: readonly FiltreCipi<MalzemeSekmesi>[] = [
+  { deger: 'malzemeler', baslik: 'Bütün türler', simge: 'layers' },
+  { deger: 'kimyasallar', baslik: 'Kimyasal', simge: 'drop' },
+  { deger: 'kesici-takimlar', baslik: 'Kesici takım', simge: 'tool' },
+  { deger: 'aparatlar', baslik: 'Aparat', simge: 'cube' },
 ];
 
 // Sekme değişince arama metni yeni sekmeye taşınır, sıfırlanmaz. Durum süzgeçleri sekmeye özgüdür, taşınmaz.
@@ -26,7 +27,7 @@ export function MalzemeSekmeleri({ secili, metin = '' }: { secili: MalzemeSekmes
   };
   return (
     <div className="tc-stok-sekmeler-sar">
-      <Sekmeler etiket="Malzeme türü" sekmeler={SEKMELER} secili={secili} sec={(s) => { if (s !== secili) git(s); }} />
+      <FiltreCipleri etiket="Malzeme türü" secenekler={SEKMELER} secili={secili} sec={(s) => { if (s !== secili) git(s); }} />
     </div>
   );
 }
