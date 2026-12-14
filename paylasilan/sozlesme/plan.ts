@@ -223,7 +223,8 @@ export const motorYerlesimiCevabi = z.object({
   yerlesmeyen: z.array(z.object({ isEmriId: PLAN_KIMLIGI, emirNo: z.string(), opNo: z.number().int(), ...planlanamama })),
   // Ekranın planRun opts.yerlesim girişi (Reçete ve Rota, #1860): anahtar canlı kuyruktaki gibi `emirNo|opNo`, bölünmüş işte parça başına
   // `emirNo|opNo~parçaNo`; değer makine (kişi kaynağında null) ve ISO başlangıç.
-  ekranYerlesimi: z.record(z.string(), z.array(z.object({ makineId: KIMLIK.nullable(), baslangic: zaman }))),
+  // kisiId (4476): kişiye yerleşen adımın kişisi; makineId null iken adımın kişide mi yoksa yersiz mi olduğunu söyler. Eski sunucu göndermez.
+  ekranYerlesimi: z.record(z.string(), z.array(z.object({ makineId: KIMLIK.nullable(), kisiId: KIMLIK.optional(), baslangic: zaman }))),
   // 481 a: emir başına teslime kalan bolluk, vardiya kapasitesi günüyle (eski Reçete ve Rota motorunun R.slack'i): teslim günü sonu eksi
   // adımların bitişinin o gün başlayan vardiyalardaki dolan payı. Ekranın tampon rozeti bunu gösterir. Teslimsiz ya da yerleşmemiş işi olan
   // emirde bitis ve bollukGun null. 493 2 a: rotaEski, emir açıldıktan sonra ürünün yürürlükteki rotası değişti (emir açıldığı rotada kaldı);
@@ -427,7 +428,12 @@ export const kuyrukYazCevabi = z.object({
   yakinsamadi: z.literal(true).optional(),
 });
 export const canliyaAlCevabi = senaryolarCevabi.extend({ motorFarki: motorFarki.optional() });
-// Canlı planın özeti: son canlıya alma ve makine kuyrukları. Reçete ve Rota bunu kendi hesapladığı kuyrukla karşılaştırıp canlıya
+const canliKuyrukIsi = z.object({
+  anahtar: z.string(), dondurulmus: z.boolean(), sabit: z.boolean(), elle: z.boolean().optional(), elleKaynak: z.boolean().optional(), baslangic: zaman.optional(), bitis: zaman.optional(),
+  // Bölünmüş işin parçası (kart #1572): aynı anahtar her parçası için kendi makinesinin kuyruğunda ayrı görünür.
+  parca: z.object({ no: z.number().int().positive(), adet: z.number().int().positive() }).optional(),
+});
+// Canlı planın özeti: son canlıya alma, makine ve kişi kuyrukları. Reçete ve Rota bunu kendi hesapladığı kuyrukla karşılaştırıp canlıya
 // alınmamış değişikliği gösterir. Kuyruk yalnız planlanacak iş emirlerinindir, başlangıç sırasıyla; anahtar `emirNo|opNo`. sabit: kilitli ya da
 // dondurulmuş (Reçete ve Rota'nın yazması onu taşımaz).
 export const planCanliOzeti = z.object({
@@ -436,13 +442,10 @@ export const planCanliOzeti = z.object({
   // elle: iş canlıda elle sıralı ve elle sıra düşmemiş (rota istasyonu aynı); ekran qorder'ını açılışta buradan kurar (plan ekranı verisi kararı, 16.10.2026).
   // baslangic, bitis: işin canlı plandaki saati (K1, kullanıcı kararı 16.10.2026: canlı planın saatini sunucu kurar; ekran "PLAN CANLI"
   // durumunda çubukları bu saatlerle çizer). Sunucu her zaman doldurur; isteğe bağlılık yalnız eski ekran örnekleri içindir.
-  kuyruklar: z.array(z.object({
-    makineId: KIMLIK, isler: z.array(z.object({
-      anahtar: z.string(), dondurulmus: z.boolean(), sabit: z.boolean(), elle: z.boolean().optional(), elleKaynak: z.boolean().optional(), baslangic: zaman.optional(), bitis: zaman.optional(),
-      // Bölünmüş işin parçası (kart #1572): aynı anahtar her parçası için kendi makinesinin kuyruğunda ayrı görünür.
-      parca: z.object({ no: z.number().int().positive(), adet: z.number().int().positive() }).optional(),
-    })),
-  })),
+  kuyruklar: z.array(z.object({ makineId: KIMLIK, isler: z.array(canliKuyrukIsi) })),
+  // 4476: kişiye yerleşen işler kişinin kuyruğunda (insanlı istasyon, rotada kişi). Ayrı alandır: kuyruklar'ı makine kuyruğu diye okuyan
+  // ekranlar değişmez. Alanı göndermeyen eski sunucuyla şerit kişi işini karşılaştırmaz.
+  kisiKuyruklari: z.array(z.object({ kisiId: KIMLIK, isler: z.array(canliKuyrukIsi) })).optional(),
   // Planlanacak bütün iş emirlerinin anahtarı: ekran, sunucuda karşılığı olmayan adımı (emir açıldıktan sonra rotaya eklenen) yazmaz.
   planlanacak: z.array(z.string()),
   // Planlanacak işlerin adım adedi (anahtar -> adet): elle bölmede parça adetlerinin toplamı buna eşit olmalı (kart #1572).

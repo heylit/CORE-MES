@@ -151,7 +151,7 @@ describe('köprü komutları', () => {
     expect(await kopruKur()('komut', { ad: 'tedarik-termini-kaydet', govde: {} })).toEqual({ sonuc: { id: 1 }, durum: null, ek: { makineNotu: null, kisiGorevi: null, istasyonTipi: null, kapasiteKaynagi: null, takvim: null, kapasite: null, acikSiparisler: null, tedarikTerminleri: null } });
     const yerlesim = { 'UE-1|10': [{ makineId: 3, baslangic: '2030-01-01T05:00:00.000Z' }], 'UE-1|20~2': [{ makineId: null, baslangic: '2030-01-01T07:00:00.000Z' }] };
     sunucuKur((_y, yol) => json(200, yol === '/plan/motor-yerlesimi' ? { ekranYerlesimi: yerlesim, yerlesimler: [], yerlesmeyen: [] } : DURUM));
-    expect(await kopruKur()('durum-oku', {})).toEqual({ ...DURUM, planYerlesim: yerlesim, planMotoru: { emirler: [], parcaAdetleri: {} } });
+    expect(await kopruKur()('durum-oku', {})).toEqual({ ...DURUM, planYerlesim: yerlesim, planMotoru: { emirler: [], parcaAdetleri: {}, yerlesmeyen: [] } });
   });
 
   it('KOM-04b: durum-oku ekran yerleşimine motorun adım ve parça bitişini ekler; yerleşimde bitişi olmayan girdi olduğu gibi kalır (468/2 a)', async () => {
@@ -171,13 +171,13 @@ describe('köprü komutları', () => {
       'UE-1|10': [{ makineId: 3, baslangic: '2030-01-01T05:00:00.000Z', bitis: '2030-01-01T06:30:00.000Z' }],
       'UE-1|20~2': [{ makineId: 4, baslangic: '2030-01-01T07:00:00.000Z', bitis: '2030-01-01T08:15:00.000Z' }],
       'UE-1|30': [{ makineId: null, baslangic: '2030-01-02T05:00:00.000Z' }],
-    }, planMotoru: { emirler: [], parcaAdetleri: {} } });
+    }, planMotoru: { emirler: [], parcaAdetleri: {}, yerlesmeyen: [] } });
   });
 
   it('KOM-04c: motorun yerleştiremediği adımlar durumda `emirNo|opNo` -> neden olarak gelir; hepsi yerleştiyse alan yoktur', async () => {
     const yerlesmeyen = [{ isEmriId: 5, emirNo: 'UE-1', opNo: 30, neden: 'Makine yok.' }];
     sunucuKur((_y, yol) => json(200, yol === '/plan/motor-yerlesimi' ? { ekranYerlesimi: {}, yerlesimler: [], yerlesmeyen, uyarilar: [] } : DURUM));
-    expect(await kopruKur()('durum-oku', {})).toEqual({ ...DURUM, planYerlesim: {}, planYerlesmeyen: { 'UE-1|30': 'Makine yok.' }, planMotoru: { emirler: [], parcaAdetleri: {} } });
+    expect(await kopruKur()('durum-oku', {})).toEqual({ ...DURUM, planYerlesim: {}, planYerlesmeyen: { 'UE-1|30': 'Makine yok.' }, planMotoru: { emirler: [], parcaAdetleri: {}, yerlesmeyen: [{ emirNo: 'UE-1', opNo: 30, neden: 'Makine yok.' }] } });
     sunucuKur((_y, yol) => json(200, yol === '/plan/motor-yerlesimi' ? { ekranYerlesimi: {}, yerlesimler: [], yerlesmeyen: [], uyarilar: [] } : DURUM));
     expect(await kopruKur()('durum-oku', {})).not.toHaveProperty('planYerlesmeyen');
   });
@@ -279,7 +279,7 @@ describe('köprü komutları', () => {
   it('KOM-30: ekran açılışı rotaya yazma denemez, yalnız durumu okur (1395 a; kart taslakları sunucunun dakikalık işinde açılır)', async () => {
     const istekler = sunucuKur(() => json(200, DURUM));
     const isle = kopruKur();
-    expect(await isle('durum-oku', {})).toEqual({ ...DURUM, planYerlesim: null, planMotoru: { emirler: [], parcaAdetleri: {} } });
+    expect(await isle('durum-oku', {})).toEqual({ ...DURUM, planYerlesim: null, planMotoru: { emirler: [], parcaAdetleri: {}, yerlesmeyen: [] } });
     expect(istekler.map((i) => [i.yontem, i.yol])).toEqual([['GET', '/plan/planlama-kaynagi'], ['GET', '/plan/motor-yerlesimi']]);
   });
 });
@@ -536,7 +536,7 @@ describe('motor özeti (481 a, 493)', () => {
           ] },
       ],
     });
-    expect(o).toEqual({ emirler: [emir], parcaAdetleri: { 'UE-1|20~1': 3, 'UE-1|20~2': null } });
+    expect(o).toEqual({ emirler: [emir], parcaAdetleri: { 'UE-1|20~1': 3, 'UE-1|20~2': null }, yerlesmeyen: [] });
   });
 });
 

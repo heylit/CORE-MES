@@ -1472,7 +1472,7 @@ export async function canliYerlesim(db: Db, isEmriIdleri: readonly number[]): Pr
   };
 }
 
-// Reçete ve Rota'nın plan şeridi: canlı plandaki makine kuyrukları (başlangıç sırasıyla) ve son canlıya alma. Yetki denetlemez; plan
+// Reçete ve Rota'nın plan şeridi: canlı plandaki makine ve kişi kuyrukları (başlangıç sırasıyla) ve son canlıya alma. Yetki denetlemez; plan
 // okuması oturumla açıktır, çağıran korur.
 export async function canliOzeti(db: Db): Promise<PlanCanliOzeti> {
   const acikIsler = await planlanacakIsler(db, { taslakDahil: true });
@@ -1489,10 +1489,11 @@ export async function canliOzeti(db: Db): Promise<PlanCanliOzeti> {
     ? y.parcalar!.map((p) => ({ y, p, kaynak: p.kaynak, baslangic: p.baslangic, bitis: p.bitis, elleSira: p.elleSira, elleKaynak: p.elleKaynak }))
     : [{ y, p: null, kaynak: fiili.get(y.isEmriId) ?? y.kaynak, baslangic: y.baslangic, bitis: y.bitis, elleSira: y.elleSira, elleKaynak: y.elleKaynak ?? false }]))
     .sort((x, z) => x.baslangic.getTime() - z.baslangic.getTime() || x.y.isEmriId - z.y.isEmriId);
+  const kisiKuyruklari = new Map<number, PlanCanliOzeti['kuyruklar'][number]['isler']>();
   for (const x of sirali) {
-    if (x.kaynak.tur !== 'makine') continue;
+    const hedefKuyruk = x.kaynak.tur === 'makine' ? kuyruklar : kisiKuyruklari;
     const elle = x.elleSira !== null && !(b && istasyonDegisti(b, x.y));
-    kuyruklar.set(x.kaynak.id, [...(kuyruklar.get(x.kaynak.id) ?? []), {
+    hedefKuyruk.set(x.kaynak.id, [...(hedefKuyruk.get(x.kaynak.id) ?? []), {
       anahtar: anahtar.get(x.y.isEmriId)!, dondurulmus: x.y.dondurulmus, sabit: x.y.kilitli || x.y.dondurulmus, elle, elleKaynak: x.elleKaynak,
       baslangic: x.baslangic.toISOString(), bitis: x.bitis.toISOString(), ...(x.p ? { parca: { no: x.p.no, adet: x.p.adet } } : {}),
     }]);
@@ -1503,6 +1504,7 @@ export async function canliOzeti(db: Db): Promise<PlanCanliOzeti> {
     planSurumu: await s.planSurumu(db),
     sonCanliyaAlma: son ? { zaman: son.zaman, kisi: ad } : null,
     kuyruklar: [...kuyruklar].map(([makineId, isler]) => ({ makineId, isler })),
+    kisiKuyruklari: [...kisiKuyruklari].map(([kisiId, isler]) => ({ kisiId, isler })),
     planlanacak: [...new Set(anahtar.values())],
     // Elle bölmede parça adetlerinin toplamı adımın adedidir (önceki adımın hurdası düşülmüş); ekran parçaları bununla böler.
     adetler: Object.fromEntries(acikIsler.map((i) => [`${i.emirNo}|${i.opNo}`, i.adimAdedi ?? i.adet])),
@@ -2816,8 +2818,10 @@ async function motorYerlesimiKur(db: Db, k: Kullanici, taslak?: number): Promise
   const bolmeYazilamaz = new Set([...parcaAdetleri].filter(([, m]) => m === null).map(([id]) => id));
   const kaynakAdi = (x: Kaynak) => b.kaynaklar.get(kaynakAnahtari(x))?.ad ?? null;
   const iso = (d: number) => tarih(b, d).toISOString();
-  const ekran: Record<string, { makineId: number | null; baslangic: string }[]> = {};
-  const ekranaYaz = (anahtar: string, x: Kaynak, bas: number) => { (ekran[anahtar] ??= []).push({ makineId: x.tur === 'makine' ? x.id : null, baslangic: iso(bas) }); };
+  const ekran: Record<string, { makineId: number | null; kisiId?: number; baslangic: string }[]> = {};
+  const ekranaYaz = (anahtar: string, x: Kaynak, bas: number) => {
+    (ekran[anahtar] ??= []).push(x.tur === 'makine' ? { makineId: x.id, baslangic: iso(bas) } : { makineId: null, kisiId: x.id, baslangic: iso(bas) });
+  };
   for (const y of [...sabitler.filter((x) => b.isler.has(x.isEmriId)), ...sonuc.yerlesimler]) {
     const i = b.isler.get(y.isEmriId)!;
     const anahtar = `${i.emirNo}|${String(i.opNo)}`;
