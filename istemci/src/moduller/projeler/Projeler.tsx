@@ -74,6 +74,8 @@ export function Projeler() {
   const sutunlar: Sutun<Proje>[] = SUTUNLAR.filter((s) => kodlu || s.anahtar !== 'firmaKodu').map((s) => (s.anahtar !== 'durum' ? s : {
     ...s,
     baslik: 'Durum · Logo',
+    // 4468: kart kipinde iki rozet etiketin altında tam satır (dar ekranda etiket rozete binmesin).
+    kartTamSatir: true,
     hucre: (p: Proje) => {
       const d = logo.durum(p.id);
       return (
