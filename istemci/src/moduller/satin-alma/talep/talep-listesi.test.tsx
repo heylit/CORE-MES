@@ -177,7 +177,7 @@ describe('4414 Talepler tek sayfa: liste', () => {
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
     const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
     await tablo.findByText('ST-2026-001');
-    expect(tablo.getAllByRole('columnheader').map((th) => th.getAttribute('data-sutun')).filter(Boolean).slice(0, 3)).toEqual(['no', 'durum', 'talep']);
+    expect(tablo.getAllByRole('columnheader').map((th) => th.getAttribute('data-sutun')).filter(Boolean).slice(0, 4)).toEqual(['no', 'tarih', 'durum', 'talep']);
   });
 });
 
@@ -489,11 +489,12 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'rfq', 'teklif', 'siparis', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'rfq', 'teklif', 'siparis', 'islem']);
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
     expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');
-    expect(hucre(r, 'ihtiyac')).toBe('20/12');
+    expect(hucre(r, 'ihtiyac')).toBe('20.12.2026');
+    expect(hucre(r, 'tarih')).toBe('09.10.2026');
     expect(hucre(r, 'eden')).toBe('Deneme Kişi');
     expect(hucre(r, 'oncelik')).toBe('Acil');
     expect(hucre(r, 'sebep')).toBe('Satış siparişi');
@@ -554,12 +555,44 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^Tümü/ }));
     expect(nolar(t)).toEqual(['ST-2026-001', 'ST-2026-002', 'ST-2026-003']);
     fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Durum süzgeci' }), { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'İhtiyaç sütunu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'İhtiyaç tarihi sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
     expect(nolar(t)).toEqual(['ST-2026-003', 'ST-2026-001', 'ST-2026-002']);
     fireEvent.click(screen.getByRole('button', { name: 'Öncelik sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
     expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
+  });
+
+  it('4473: Talep no yanında Talep tarihi; liste açılışta talep tarihine göre yeniden eskiye, ön talep en üstte', async () => {
+    // Sunucu sırasından bağımsız: listeye eski talep önce gelse de yeni açılan üstte görünür. 21:30Z tesiste ertesi gündür (UTC+3).
+    liste = [
+      talep(1, { olusturma: '2026-12-01T08:00:00Z' }),
+      talep(2, { olusturma: '2026-12-13T21:30:00Z' }),
+      talep(3, { olusturma: '2026-12-10T08:00:00Z' }),
+    ];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-003');
+    await waitFor(() => satir(t, 'HM-00007 · Deneme rulman'));
+    expect(sutunlar(t).slice(0, 2)).toEqual(['no', 'tarih']);
+    expect(nolar(t)).toEqual(['—', 'ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
+    expect(hucre(satir(t, 'ST-2026-002'), 'tarih')).toBe('14.12.2026');
+    expect(hucre(satir(t, 'ST-2026-001'), 'tarih')).toBe('01.12.2026');
+    expect(t.querySelector('th[data-sutun="tarih"]')?.getAttribute('aria-sort')).toBe('descending');
+    fireEvent.click(screen.getByRole('button', { name: 'Talep tarihi sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    expect(nolar(t)).toEqual(['ST-2026-001', 'ST-2026-003', 'ST-2026-002', '—']);
+    // Dışa aktarımda Talep tarihi tesis günüdür; ön talepte boş.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, csvSatirlari] = vi.mocked(csvIndir).mock.lastCall!;
+    const tarihler = csvSatirlari.map((r) => r[basliklar.indexOf('Talep tarihi')]);
+    expect(tarihler.slice(0, 3)).toEqual(['01.12.2026', '10.12.2026', '14.12.2026']);
+    expect(tarihler[3] ?? null).toBeNull();
+    // Süzgeç ekranda yazılan günle eşleşir: UTC 13.12 21:30'da açılan talep tesiste 14.12'dir.
+    fireEvent.click(screen.getByRole('button', { name: 'Talep tarihi sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Talep tarihi süzgeci' }), { target: { value: '14.12.2026' } });
+    await waitFor(() => expect(nolar(t)).toEqual(['ST-2026-002']));
   });
 });
 

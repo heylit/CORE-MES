@@ -12,6 +12,8 @@ import { DURUM } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { statuMetni } from './TalepOnayiBandi.tsx';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 
 export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
 const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
@@ -62,22 +64,29 @@ const SEBEP_SIMGESI = { elle: 'edit', fason: 'wrench', plan: 'box', siparis: 'fi
 const talepSebebi = (t: Talebim): Sebep => t.sebep ?? (t.kaynak === 'fason' ? 'fason' : t.uretimEmriNo ? 'emir' : 'elle');
 export type TalepSatiri = { tur: 'talep'; t: Talebim } | { tur: 'on'; o: OnTalep };
 const miktarYaz = (m: number | string) => (typeof m === 'string' ? m.replace('.', ',') : m.toLocaleString('tr-TR', { maximumFractionDigits: 4 }));
-const gunYaz = (g: string) => new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${g}T00:00:00Z`));
+// 4473 (kullanıcı 14.12): tarihler tam yazılır (20.12.2026); talep tarihi açılış anının tesisteki günüdür.
+const gunYaz = tarihMetni;
+const talepGunu = (t: Talebim) => tarihMetni(tesisSaati(Date.parse(t.olusturma)).slice(0, 10));
 const onBaslik = (o: OnTalep) => (o.kaynak === 'fason' ? `${o.emirNo} Op ${String(o.opNo)}${o.adim ? ` ${o.adim}` : ''}` : `${o.malzeme.kod} · ${o.malzeme.ad}`);
 const onAlt = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`, o.gerekenTarih ? `gereken ${gunYaz(o.gerekenTarih)}` : null,
   o.kaynak === 'fason' ? (o.parca ? o.parca.kod : null) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler.slice(0, 2).join(', ') + (o.emirler.length > 2 ? ` +${String(o.emirler.length - 2)}` : '') : null) : o.siparisNo,
 ].filter(Boolean).join(' · ');
-// 4433: ön talebin Kalemler hücresi miktar ve kaynağın numarası; gereken tarih İhtiyaç sütunundadır.
+// 4433: ön talebin Kalemler hücresi miktar ve kaynağın numarası; gereken tarih İhtiyaç tarihi sütunundadır.
 const onKalem = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`,
   o.kaynak === 'fason' ? (o.parca ? o.parca.kod : null) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler[0]! + (o.emirler.length > 1 ? ` +${String(o.emirler.length - 1)}` : '') : null) : o.siparisNo,
 ].filter(Boolean).join(' · ');
 const ONCELIK_SIRASI: Record<NonNullable<Talebim['oncelik']>, number> = { acil: 0, normal: 1, dusuk: 2 };
 // Sıralama değeri gösterilen metinden farklı olanlar: ihtiyaç tarihi ISO, öncelik önem sırası, kalem sayısı sayı.
+// Ön talep henüz açılmamış en yeni iştir: talep tarihine göre yeniden eskiye sırada (açılış düzeni) en üstte kalır.
+const ON_TALEP_SIRASI = '9999-12-31T23:59:59Z';
 const SIRA_DEGERI = {
+  tarih: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.olusturma : ON_TALEP_SIRASI),
   ihtiyac: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.ihtiyacTarihi : x.o.gerekenTarih) ?? null,
   oncelik: (x: TalepSatiri) => (x.tur === 'talep' && x.t.oncelik ? ONCELIK_SIRASI[x.t.oncelik] : null),
   kalem: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.kalemler.length : null),
 };
+// 4473: yeni açılan talep üstte; kullanıcı başka sütuna göre sıralayabilir.
+const ILK_SIRALAMA = { alan: 'tarih', yon: 'azalan' } as const;
 const satirAnahtari = (x: TalepSatiri) => (x.tur === 'talep' ? x.t.id : `on-${onTalepAnahtari(x.o)}`);
 const sebebi = (x: TalepSatiri): Sebep => (x.tur === 'talep' ? talepSebebi(x.t) : x.o.kaynak);
 
@@ -132,6 +141,8 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   const sutunlar: Sutun<TalepSatiri>[] = [
     // Ön talebin numarası yoktur; CSV ve seçim kutusunun adı ön talebin başlığını taşır ("Seç: UE-000031 Op 30 ...").
     { anahtar: 'no', baslik: 'Talep no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte<ReactNode>((t) => t.no, () => <span className="sa-talep-not">—</span>), csv: talepte((t) => t.no, onBaslik) },
+    { anahtar: 'tarih', baslik: 'Talep tarihi', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => talepGunu(t), () => null), suzgecMetni: talepte((t) => talepGunu(t), () => null),
+      hucre: talepte<ReactNode>((t) => <time dateTime={t.olusturma}>{talepGunu(t)}</time>, () => null) },
     { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => statuMetni(t), () => 'Ön talep'),
       hucre: talepte((t) => <Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
     // 4433: her bilgi kendi sütununda; hücre tek satırdır. Sığmayan sütunlar kayar (Talep no solda, İşlem sağda sabit), dar ekranda gizlenmez.
@@ -142,8 +153,8 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       </span>
     ), (o) => <b>{onBaslik(o)}</b>) },
     { anahtar: 'kalem', baslik: 'Kalemler', sirala: true, kes: true, kartta: true, csv: talepte(kalemOzeti, onKalem), hucre: talepte<ReactNode>((t) => kalemOzeti(t), (o) => onKalem(o)) },
-    { anahtar: 'ihtiyac', baslik: 'İhtiyaç', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.ihtiyacTarihi ?? null, (o) => o.gerekenTarih ?? null),
-      suzgecMetni: (x) => { const g = x.tur === 'talep' ? x.t.ihtiyacTarihi : x.o.gerekenTarih; return g ? g.split('-').reverse().join('.') : null; },
+    { anahtar: 'ihtiyac', baslik: 'İhtiyaç tarihi', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.ihtiyacTarihi ?? null, (o) => o.gerekenTarih ?? null),
+      suzgecMetni: (x) => { const g = x.tur === 'talep' ? x.t.ihtiyacTarihi : x.o.gerekenTarih; return g ? gunYaz(g) : null; },
       hucre: talepte((t) => (t.ihtiyacTarihi ? gunYaz(t.ihtiyacTarihi) : null), (o) => (o.gerekenTarih ? gunYaz(o.gerekenTarih) : null)) },
     // Ön talebin hesabı (firma, gidiş, stok); yalnız listede ön talep varken çizilir.
     { anahtar: 'ayrinti', baslik: 'Ön talep ayrıntısı', kes: true, bossaGizle: true, suzgecsiz: true, csv: false,
@@ -170,7 +181,8 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   ];
   // 4433 (kullanıcı 06:17 "ortak tablo yapısında olsun"): ortak veri ızgarası; başlık menüsünde sıralama, süzgeç ve değer listesi,
   // sütun genişliği, sırası, sabitleme ve gizleme (4070, 4284). Kimin/Durum çipleri ve arama ızgaradan önce süzer.
-  const izgara = useIzgaraListesi<TalepSatiri>({ anahtar: 'satin-alma-talepler', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI });
+  const izgara = useIzgaraListesi<TalepSatiri>({ anahtar: 'satin-alma-talepler', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
+    ilkSiralama: ILK_SIRALAMA });
   // Seçim sütunu yalnız birleşebilen satırların süzgecinde: "Ön talep"te ön talepler (bugünkü kural: yalnız aynı tür), "Satın almada"
   // satın almanın talep birleştirmesi (2414 a). Öteki görünümde seçim sütunu yoktur, sütunlar 1280'de ilk ekranda kalır.
   const onBirlestir = (s: readonly TalepSatiri[]) => {
