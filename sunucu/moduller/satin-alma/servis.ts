@@ -57,7 +57,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_RET_ONEKI, kendiYetkisi, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
+import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
@@ -368,16 +368,10 @@ function ayarGorunumu(k: Kullanici, a: Ayarlar): AyarlarCikisi {
 // Teklif seçicisi kayıtlı tedarikçilerin yanında firma kartlarını da sunar; sunucu da kayıtsız aktif tedarikçi firmayı kabul eder.
 // Sınır, açılış cevabını tüm firma listesi kadar şişirmemek içindir; ada göre ilk 200 gelir.
 const FIRMA_KARTI_SINIRI = 200;
-// 4466: sınırı aşan listede kartında kategori beyan eden firma önce alınır (Teklif iste önerisi onları öne koyar); gösterim yine ada göre.
 async function firmaKartlari(db: Db, kayitli: ReadonlySet<number>): Promise<AcilisCevabi['firmaKartlari']> {
   const firmalar = (await tumFirmalar(db)).filter((f) => f.aktif && tedarikciOlabilirMi(f.tur) && !kayitli.has(f.id));
   const kart = await firmaKategoriAnahtarlari(db, firmalar.map((f) => f.id));
-  const adSirasi = (a: { ad: string; id: number }, b: { ad: string; id: number }) => a.ad.localeCompare(b.ad, 'tr') || a.id - b.id;
-  return firmalar
-    .map((f) => ({ id: f.id, ad: f.ad, kartKategorileri: kart.get(f.id) ?? [] }))
-    .sort((a, b) => Number(b.kartKategorileri.length > 0) - Number(a.kartKategorileri.length > 0) || adSirasi(a, b))
-    .slice(0, FIRMA_KARTI_SINIRI)
-    .sort(adSirasi);
+  return firmaKartiSec(firmalar.map((f) => ({ id: f.id, ad: f.ad, kartKategorileri: kart.get(f.id) ?? [] })), FIRMA_KARTI_SINIRI);
 }
 
 // SA3 a, 937 b: güncel kur ve faiz finanstan, bugünün ya da öncesinin son kaydı; finansta yoksa boş (sıfır uydurulmaz).

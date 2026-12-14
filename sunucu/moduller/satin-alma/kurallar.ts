@@ -2811,3 +2811,13 @@ export function hazirCc(kendi: string | null | undefined, sablonCc: readonly str
     return true;
   });
 }
+
+// 4466: açılıştaki firma kartı listesi sınırlıdır; sınırı aşınca kartında kategori beyan eden firma önce alınır (Teklif iste önerisi
+// onları öne koyar), gösterim yine ada göre.
+export function firmaKartiSec<F extends { id: number; ad: string; kartKategorileri: readonly string[] }>(firmalar: readonly F[], sinir: number): F[] {
+  const adSirasi = (a: F, b: F) => a.ad.localeCompare(b.ad, 'tr') || a.id - b.id;
+  return [...firmalar]
+    .sort((a, b) => Number(b.kartKategorileri.length > 0) - Number(a.kartKategorileri.length > 0) || adSirasi(a, b))
+    .slice(0, sinir)
+    .sort(adSirasi);
+}

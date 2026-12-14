@@ -52,13 +52,6 @@ function logoSutunu(bagla: ((f: FirmaSatiri) => void) | null, crm: ReturnType<ty
   };
 }
 
-function kategoriMetni(f: FirmaSatiri): string | null {
-  const o = f.kategoriOzeti;
-  if (o === undefined || o.toplam === 0) return null;
-  const ad = o.ilkler.map(kategoriAdi).join(', ');
-  return o.toplam > o.ilkler.length ? `${ad} +${String(o.toplam - o.ilkler.length)}` : ad;
-}
-
 const SUTUNLAR: Sutun<FirmaSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, sirala: true, hucre: (f) => f.kod },
   {
@@ -78,7 +71,6 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
     // 4466: ilk iki kategori ve kalan sayısı; tamamı firma kartında.
     anahtar: 'kategori',
     baslik: 'Ne yapar, ne satar',
-    csv: (f) => kategoriMetni(f),
     hucre: (f) => {
       const o = f.kategoriOzeti;
       if (o === undefined || o.toplam === 0) return <span className="tc-mt-yok">yok</span>;

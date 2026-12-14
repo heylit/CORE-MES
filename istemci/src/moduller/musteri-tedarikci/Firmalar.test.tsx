@@ -690,6 +690,9 @@ describe('Firma sınıflandırması (4466)', () => {
     const p = await screen.findByRole('dialog', { name: 'Ne yapar, ne satar' });
     await within(p).findByLabelText('Metal');
     expect(within(p).queryByLabelText('Kapalı hizmet')).toBeNull();
+    // Pasif sektör yeni seçimde sunulmaz (Test bakışı I5); kayıtlı aktif sektör işaretli gelir.
+    expect(within(p).queryByLabelText('Eski sektör')).toBeNull();
+    expect((within(p).getByLabelText('Savunma') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(p).getByLabelText('silinen (listede yok)'));
     fireEvent.click(within(p).getByLabelText('Metal'));
     fireEvent.change(within(p).getByLabelText('Metal notu'), { target: { value: ' Alüminyum ' } });
@@ -704,14 +707,18 @@ describe('Firma sınıflandırması (4466)', () => {
   });
 
   it('T15 409 iletisi ve ağaç okunamadığında Kaydet kapalı', async () => {
-    sunucuKur(YAZAR, () => json(409, { kod: 'CAKISMA', mesaj: 'Eski', ayrinti: { neden: ESKI_SURUM_NEDENI } } satisfies HataGovdesi));
+    const istekler = sunucuKur(YAZAR, () => json(409, { kod: 'CAKISMA', mesaj: 'Eski', ayrinti: { neden: ESKI_SURUM_NEDENI } } satisfies HataGovdesi));
+    const okumalar = () => istekler.filter((i) => i.yol === '/musteri-tedarikci/firmalar/10/siniflandirma').length;
     ac('/musteri-tedarikci?firma=10');
     const bolum = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
     fireEvent.click(await within(bolum).findByRole('button', { name: 'Sınıflandırmayı düzenle' }));
     const p = await screen.findByRole('dialog', { name: 'Ne yapar, ne satar' });
     await within(p).findByLabelText('Metal');
+    const once = okumalar();
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('Kayıt başkası tarafından değişti, yeniden yükleyin.')).toBeTruthy();
+    // 409'dan sonra kartın sınıflandırması yeniden okunur (Test bakışı I15).
+    await waitFor(() => expect(okumalar()).toBeGreaterThan(once));
     cleanup();
     secenekCevabi = { ...SECENEKLER, agacVar: false, kategoriler: [] };
     sunucuKur(YAZAR);

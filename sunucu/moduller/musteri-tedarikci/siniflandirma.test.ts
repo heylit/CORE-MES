@@ -181,6 +181,17 @@ describe('firma sınıflandırması (4466) (gerçek PostgreSQL)', () => {
     assert.deepEqual(yeni.map((d) => [d.islem, d.anahtar['kategori_kodu']]).sort(), [['ekle', 'takim'], ['sil', 'metal']]);
   });
 
+  test('T8b silme tam anahtarla: aynı türden kategori ve komşu firmanın ortak sektörü kalır (Test bakışı N10, N11)', async () => {
+    const a = await firmaKur();
+    const b = await firmaKur();
+    await kaydet('yazan', b.id, { kategoriler: [], sektorler: ['savunma'], surum: b.surum });
+    const ilk = await kaydet('yazan', a.id, { kategoriler: [{ tur: 'hizmet', kod: 'isil' }, { tur: 'hizmet', kod: 'yuzey' }], sektorler: ['savunma', 'enerji'], surum: a.surum });
+    const r = await kaydet('yazan', a.id, { kategoriler: [{ tur: 'hizmet', kod: 'yuzey' }], sektorler: ['enerji'], surum: ilk.govde.surum });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(await satirlar(a.id), { k: [{ kod: 'hizmet|yuzey', aciklama: null }], s: ['enerji'] });
+    assert.deepEqual((await satirlar(b.id)).s, ['savunma']);
+  });
+
   test('T9 kaydet firma değişti olayını yaymaz (sevkiyat noktası ve klasör eşitlemesi tetiklenmez)', async () => {
     const f = await firmaKur();
     let sayi = 0;
@@ -249,6 +260,11 @@ describe('firma sınıflandırması (4466) (gerçek PostgreSQL)', () => {
     assert.deepEqual(ikisi.satirlar[0]!.kategoriOzeti, {
       ilkler: [{ tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem' }, { tur: 'hizmet', kod: 'yuzey', ad: 'Yüzey işlem ve kaplama' }], toplam: 3,
     });
+    // Yalnız kategori süzgeci (N14): o kategoride olmayan firma dönmez.
+    const yuzey = (await liste(`kategori=${encodeURIComponent('hizmet|yuzey')}`)).govde;
+    // Başka testlerin firmaları da "Sinif Deneme" adlıdır: yalnız bu testin üç firmasına bakılır.
+    assert.deepEqual(yuzey.satirlar.map((f) => f.id).filter((id) => [x.id, y.id, z.id].includes(id)), [x.id]);
+    assert.equal(yuzey.toplam, yuzey.satirlar.length);
     const tum = (await liste('sayfaBoyu=100')).govde.satirlar.find((f) => f.id === z.id);
     assert.deepEqual(tum?.kategoriOzeti, { ilkler: [], toplam: 0 });
     for (const q of [`kategori=${encodeURIComponent("hizmet|x' OR 1=1")}`, 'sektor=Savunma', 'kategori=baska%7Cx']) {
