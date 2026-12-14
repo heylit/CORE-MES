@@ -77,6 +77,20 @@ describe('Teklif formu kâğıdı ve PDF (4457)', () => {
     expect(f.toplamlar.map((t) => t.etiket)).toEqual(['Toplam (KDV hariç)', 'KDV (%20)', 'Genel toplam']);
   });
 
+  it('teslim sütunu yokken toplam tutar sütununda para birimiyle tek hücre; varken para birimi yandaki sütunda', () => {
+    const f = kagit({ veri: { ...VERI, teslimGun: null, terminTarihi: null } });
+    expect(f.sutunlar.at(-1)?.baslik).toBe('Tutar');
+    expect(f.toplamlar.at(-1)).toEqual({ etiket: 'Genel toplam', degerler: ['17.100,00 EUR'], vurgu: true });
+    expect(f.toplamlar.every((t) => t.degerler.length === 1)).toBe(true);
+    expect(kagit().toplamlar.at(-1)?.degerler).toEqual(['17.100,00', 'EUR']);
+  });
+
+  it('forma ayrıca yazılmış tür künyede teklif no altında; boş ya da yazılmamışsa satır yok', () => {
+    expect(kagit({ icerik: { ...ICERIK, alanlar: { teklifTur: { deger: 'ORN Tur' } } } }).kunye)
+      .toEqual([['Teklif no', 'TK-2026-0012 · Sürüm 3'], ['Tür', 'ORN Tur'], ['Tarih', '30.11.2026'], ['Geçerlilik', '15.12.2026']]);
+    expect(kagit({ icerik: { ...ICERIK, alanlar: { teklifTur: { deger: '  ' } } } }).kunye.map(([k]) => k)).toEqual(['Teklif no', 'Tarih', 'Geçerlilik']);
+  });
+
   it('İngilizce şablon kendi sözcükleri, sayı ve tarih biçimiyle; gizlilik ve alt uyarı şablondan, boşsa dilin varsayılanı', () => {
     const f = kagit({ dil: 'en', icerik: { ...ICERIK, giris: '', gizlilik: ' ', uyari: '' } });
     expect(f.satirlar[0]?.hucreler[2]).toBe('1,200');

@@ -40,6 +40,17 @@ describe('Sipariş onayı kâğıdı (4457)', () => {
     expect(siparisDosyaAdi(VERI)).toBe('Satış siparişi SS-2026-0007');
   });
 
+  it('sipariş açıklaması altta "Açıklama" kutusunda; boş müşteri sipariş no künyeye girmez; firmasız taslakta "Müşteri seçilmedi"', () => {
+    const k = siparisKagidi({ ...VERI, aciklama: '  ORN teslim yeri depo  ', musteriSiparisNo: ' ', firma: null }, KURUM);
+    const aciklama = k.alt.flatMap((x) => (x.tur === 'kutular' ? x.kutular : [])).find((x) => x.baslik === 'Açıklama');
+    expect(aciklama?.ogeler).toEqual([{ tur: 'satir', metin: 'ORN teslim yeri depo' }]);
+    expect(k.kunye).toEqual([['Sipariş no', 'SS-2026-0007'], ['Sipariş tarihi', '30.11.2026']]);
+    const musteri = k.giris.flatMap((x) => (x.tur === 'kutular' ? x.kutular : [])).find((x) => x.baslik === 'Müşteri');
+    expect(musteri?.ogeler[0]).toEqual({ tur: 'ad', metin: 'Müşteri seçilmedi' });
+    // Açıklama boşsa kutu basılmaz.
+    expect(siparisKagidi(VERI, KURUM).alt.flatMap((x) => (x.tur === 'kutular' ? x.kutular.map((y) => y.baslik) : []))).not.toContain('Açıklama');
+  });
+
   it('birim fiyat tutarlarla aynı biçimde: binlik ayraçlı, kuruş altı kesilmez; okunamayan metin olduğu gibi', () => {
     const fiyat = (birimFiyat: string) => siparisKagidi({ ...VERI, kalemler: [{ ...VERI.kalemler[0]!, birimFiyat }] }).satirlar[0]?.hucreler[4];
     expect(fiyat('18.40')).toBe('18,40');
