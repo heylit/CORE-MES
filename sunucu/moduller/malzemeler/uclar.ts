@@ -6,7 +6,7 @@ import {
   demirbasMakineSecenekleriCevabi, demirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
   firmaSecenekleriCevabi, firmaSecenekleriSorgusu, logoDurumuCevabi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
   arsivKaliciSilGovdesi, arsivKartiCevabi, arsivKartlariCevabi, katalogKartiIptalCevabi,
-  logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
+  logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoSeciciAramaCevabi, logoSeciciAramaSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import {
   alternatifKomutCevabi, alternatifKuraliKaldirGovdesi, alternatifKuraliKaydetGovdesi, alternatifKuraliParametresi, alternatifTanimlariCevabi,
@@ -29,12 +29,22 @@ const OKUMA = { biri: ['sayfa.malzemeler'] } as const;
 // Ortak malzeme seçicisini çağıran modüller (karar 1321 b): malzemeler ve bugün malzeme seçen stok, markalama, siparişler ve Arkon.
 // Seçiciyi alan modül (A5) işlemini buraya ekler. Formlar: formu dolduran bağlı alanda malzemeyi kod ve adıyla seçer (4016-3 b).
 const SECIM_OKUMA = { biri: ['sayfa.malzemeler', 'malzemeler.yaz', 'sayfa.stok', 'sayfa.markalama', 'sayfa.siparisler', 'sayfa.arkon', 'formlar.doldur'] } as const;
+// 4463 (kart a, 05:17Z): seçicilerde Logo araması seçiciyi kullanan herkese; malzemeler dışındaki seçicilerin yazma işlemleri açıkça.
+// Yalnız kod, ad, birim seti ve CORE durumu döner; CORE'a almak (ekle, al) malzemeler.yaz'da kalır.
+const LOGO_SECICI_ARAMA = {
+  biri: [...SECIM_OKUMA.biri, 'satin-alma.talep-ac', 'recete-rota.yaz', 'proses.on-rota-yaz', 'proses.nc-yaz', 'proses.sop-yaz', 'proses.pfmea-yaz', 'kalite-merkezi.yaz'],
+} as const;
 
 export const uclar = [
   // Ortak seçici (kart #1319): yalnız kart no, stok kodu, ad ve aktiflik döner.
   uc({
     yontem: 'GET', yol: '/malzemeler/secim-ara', yetki: SECIM_OKUMA, sorgu: malzemeSecimSorgusu, cevap: malzemeSecimCevabi,
     isle: ({ db, sorgu }) => servis.malzemeSecimAra(db, sorgu),
+  }),
+  // 4463: Logo'ya bekleyebildiği için transaction dışında; CORE durumu cevaptan hemen önce okunur.
+  uc({
+    yontem: 'GET', yol: '/malzeme-secici-logo', yetki: LOGO_SECICI_ARAMA, txDisi: true, sorgu: logoSeciciAramaSorgusu, cevap: logoSeciciAramaCevabi,
+    isle: ({ db, kullanici, sorgu }) => servis.logoSeciciAramasi(db, kullanici.id, sorgu.q),
   }),
   // Pano kartı: oturumu olan sorar, her sayı kendi işlemiyle dolar (stok özetiyle aynı yol).
   uc({ yontem: 'GET', yol: '/malzemeler/ozet', yetki: 'oturum', sahiplik: 'yok', cevap: malzemelerOzetiCevabi, isle: ({ db, kullanici }) => servis.malzemelerOzeti(db, kullanici.islemler) }),

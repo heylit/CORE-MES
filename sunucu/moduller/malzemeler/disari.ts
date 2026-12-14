@@ -146,3 +146,5 @@ export type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-a
 // 3438 a: alt kart ailesi. Emir ve sipariş ana kod girilince ailenin yürürlükteki revizyon kartını alır; alternatif bağını alternatif
 // yazımı (3437) kurar, zarfı kendisi denetler. Yetki denetlemez; çağıran kendi işlemini korur.
 export { altKartaBagla, revizyonBilgileri, type RevizyonBilgisi } from './alt-kart/servis.ts';
+// 4463: seçicinin Logo araması (logo modülü kablolamayla bağlar).
+export { logoCanliAramaKaydet as logoCanliAramaCozucusu } from './servis.ts';

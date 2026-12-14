@@ -15,7 +15,7 @@ import { OTURUM_ADIMI_ADI, OTURUM_DENEME_YOLU, oturumuDene } from './oturum-dene
 import { yardimciSurumu, yardimciSurumunuSor } from './yardimci-surumu.ts';
 import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
 import { TALEP_FARKLI_ILETISI, talepOkumaAcik, talepVarMiOku, type TalepVarMi } from './talep-fisi.ts';
-import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
+import type { KopruIstemcisi, OkumaSonucu, SatirliSonuc } from './kopru.ts';
 import { logoYeriOku } from './logo-yeri.ts';
 import { donemYazimi, gorulmemisDonemMi, ilkDonemBaslangici, type LogoDonemi } from './logodan-alma-kurallari.ts';
 import { donemBaslangiclari } from './otomatik-alma/sorgular.ts';
@@ -25,6 +25,7 @@ import {
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
 import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
+import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
 import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
@@ -1605,9 +1606,23 @@ export async function logoMalzemeAramasiAcik(db: Db): Promise<boolean> {
   return (await sistemAyariOku(db, 'logo.baglanti')) === true && (await sistemAyariOku(db, 'logo.malzeme-aramasi')) === true;
 }
 export const LOGO_ARAMA_KAPALI = 'Logo\'da malzeme araması Sistem Ayarları\'nda kapalı ("Logo bağlantısı" ve "Logo: malzeme araması").';
+type MalzemeAramasi = CariOkumasi<LogoMalzemeKarti[]> | { tur: 'mesgul'; ileti: string };
+const aramaOnbellegi = new Map<string, { kartlar: LogoMalzemeKarti[]; zaman: number }>();
+const surenAramalar = new Map<string, Promise<OkumaSonucu<LogoMalzemeKarti[]>>>();
+const kisiGidisSayaci = new Map<number, number[]>();
+let kuyruktaki = 0;
+// Testler sıradaki arama sayısını bekler (çalışan + bekleyen).
+export const malzemeAramaKuyrugu = (): number => kuyruktaki;
+// Testler süreç belleğini sıfırlar (tek sunucu, bellek süreçle yaşar).
+export function malzemeAramaBelleginiSifirla(): void {
+  aramaOnbellegi.clear(); surenAramalar.clear(); kisiGidisSayaci.clear(); aramaBellegi.clear(); kuyruktaki = 0;
+}
+// 4463: sıra önce ayar (kapalıyken önbellekten de dönülmez), sonra önbellek, aynı metnin süren araması, kuyruk ve kişi sınırı.
+// `sira` köprünün tek oturumluk sırasıdır (isler.ts sirali); önbellekten dönen arama sıraya girmez.
 export async function logoMalzemeAra(
   vt: TxAcan, kopru: KopruIstemcisi | null, kisiId: number, metin: string, saat: () => number = Date.now,
-): Promise<CariOkumasi<LogoMalzemeKarti[]>> {
+  sira: <T>(is: () => Promise<T>) => Promise<T> = (is) => is(),
+): Promise<MalzemeAramasi> {
   const q = metin.trim();
   if (q.length < LOGO_MALZEME_ARAMA_EN_AZ || q.length > LOGO_MALZEME_ARAMA_EN_COK) {
     throw gecersiz(`Arama metni ${LOGO_MALZEME_ARAMA_EN_AZ}-${LOGO_MALZEME_ARAMA_EN_COK} karakter olmalı.`);
@@ -1615,11 +1630,39 @@ export async function logoMalzemeAra(
   const acik = await vt.tx(logoMalzemeAramasiAcik);
   if (!acik) return { tur: 'kapali', ileti: LOGO_ARAMA_KAPALI };
   if (kopru === null) return { tur: 'ortam-degiskeni-yok', ileti: BEKLEME_NEDENLERI['ortam-degiskeni-yok'] };
-  const r = await kopru.malzemeAra(q);
+  const anahtar = aramaAnahtari(q);
+  const bellegeYaz = (kartlar: LogoMalzemeKarti[]) => {
+    aramaBellegi.set(kisiId, { kartlar: new Map(kartlar.map((k) => [k.logoKayitNo, k])), zaman: saat() });
+    return { tur: 'tamam' as const, veri: kartlar };
+  };
+  const ob = aramaOnbellegi.get(anahtar);
+  if (ob && onbellekTaze(ob.zaman, saat())) return bellegeYaz(ob.kartlar);
+  let r: OkumaSonucu<LogoMalzemeKarti[]>;
+  const suren = surenAramalar.get(anahtar);
+  if (suren) {
+    r = await suren;
+  } else {
+    const simdi = saat();
+    const gidisler = kisiGidisleri(kisiGidisSayaci.get(kisiId) ?? [], simdi);
+    if (kuyruktaki >= MALZEME_ARAMA_KUYRUK || kisiSiniriDolu(gidisler, simdi)) return { tur: 'mesgul', ileti: LOGO_MESGUL_ILETISI };
+    kisiGidisSayaci.set(kisiId, [...gidisler, simdi]);
+    kuyruktaki += 1;
+    const is = sira(() => kopru.malzemeAra(q));
+    surenAramalar.set(anahtar, is);
+    try {
+      r = await is;
+    } finally {
+      kuyruktaki -= 1;
+      surenAramalar.delete(anahtar);
+    }
+    if (r.tur === 'basarili') {
+      aramaOnbellegi.delete(anahtar);
+      aramaOnbellegi.set(anahtar, { kartlar: r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU), zaman: saat() });
+      for (const a of atilacakAnahtarlar([...aramaOnbellegi.keys()])) aramaOnbellegi.delete(a);
+    }
+  }
   if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
-  const kartlar = r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU);
-  aramaBellegi.set(kisiId, { kartlar: new Map(kartlar.map((k) => [k.logoKayitNo, k])), zaman: saat() });
-  return { tur: 'tamam', veri: kartlar };
+  return bellegeYaz(r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU));
 }
 export async function logoAramaSonucunuEkle(db: Db, kisiId: number, refler: readonly number[], zaman: Date): Promise<number> {
   const b = aramaBellegi.get(kisiId);
