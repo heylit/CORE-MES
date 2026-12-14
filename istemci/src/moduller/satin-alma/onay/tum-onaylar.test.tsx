@@ -197,6 +197,13 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect(hucre(k2, 'kars')).toBe('En ucuzsonraki teklif +%67');
   });
 
+  it('4465: firma unvanı tek satırda kısalır, tam adı ipucunda; tablo yana uzamaz', () => {
+    ikiKalemli(true);
+    const td = satir('k:e:k1')!.querySelector('td[data-sutun="firma"]')!;
+    expect(td.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
+    expect(td.querySelector('.tc-tablo-kes')?.getAttribute('title')).toBe('Deneme Tedarikçi');
+  });
+
   it('4454 T3: talep onayı satırında firma, tutar ve karşılaştırma yok, yalnız miktar (talebin kararı olsa da)', () => {
     cleanup();
     const gun = new Date(Date.now() - GUN).toISOString(); // saat-serbest: dönem süzgeci bugüne göredir; kayıt her zaman dünkü, sonuç günden bağımsız

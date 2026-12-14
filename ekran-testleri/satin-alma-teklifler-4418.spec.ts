@@ -144,7 +144,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await tasmaYok(page);
   });
 
-  test('4451: tedarikçi simgeleri hücrenin içinde; Diğer ayrıntılar açılır; Kalem kalem görünüm; taşma yok', async ({ page, ac }) => {
+  test('4451: tedarikçi simgeleri hücrenin içinde; Diğer ayrıntılar açılır; Kalem kalem görünüm; taşma yok', async ({ page, ac }, bilgi) => {
     await teklifleriAc(page, ac, TALEPLER, '/satin-alma/teklifler?talep=00000000-0000-4000-8000-000000441802');
     const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
     await expect(tablo).toBeVisible({ timeout: 15_000 });
@@ -157,6 +157,13 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
       const h = (await d.locator('xpath=ancestor::*[self::td or self::th][1]').boundingBox())!;
       expect(b.x >= h.x && b.x + b.width <= h.x + h.width + 1).toBe(true);
     }
+    // 4465: geniş ekranda aynı firmanın düğmeleri tek satırda (üst kenarları eşit); telefonda sarabilir.
+    if (bilgi.project.name === 'g1280') {
+      const ustler = await page.getByRole('button', { name: /^ORN Çelik Ticaret (teklif isteme e-postası|teklifini düzenle|proforma ekle|kaldır)$/ })
+        .evaluateAll((d) => d.map((x) => Math.round(x.getBoundingClientRect().top)));
+      expect(ustler).toHaveLength(4);
+      expect(new Set(ustler).size, `üst kenarlar ${ustler.join(', ')}`).toBe(1);
+    }
     await tasmaYok(page);
     const diger = page.getByRole('button', { name: /^Diğer ayrıntılar \(\d+\)$/ });
     await expect(diger).toHaveAttribute('aria-expanded', 'false');
@@ -166,6 +173,21 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await page.getByRole('tab', { name: 'Kalem kalem' }).click();
     await expect(page.getByLabel('Kalem kalem karşılaştırma')).toBeVisible();
     await expect(page.getByLabel('Kalem kalem karşılaştırma').getByText('ORN-MIL-Ø40').first()).toBeVisible();
+    await tasmaYok(page);
+  });
+
+  test('4465: sabit Kalem sütununda "Tedarikçi" yazısı ve ekle düğmesi hücresinde, çakışmaz (telefonda düğme alta iner)', async ({ page, ac }) => {
+    await teklifleriAc(page, ac, TALEPLER, `/satin-alma/teklifler?talep=${TALEP}`);
+    const tablo = page.getByRole('table', { name: 'Teklif tablosu' });
+    await expect(tablo).toBeVisible({ timeout: 15_000 });
+    const etiket = tablo.locator('.sa-tt-firma-baslik b', { hasText: 'Tedarikçi' });
+    const [e, ekle] = [(await etiket.boundingBox())!, (await page.getByRole('button', { name: 'Tedarikçi ekle' }).boundingBox())!];
+    // Sabit sütunun kırma kuralı (overflow-wrap: anywhere) sözcüğü bölmesin: yazı tek satırda.
+    expect(await etiket.evaluate((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getClientRects().length; }), 'Tedarikçi tek satırda').toBe(1);
+    const etiketHucresi = (await etiket.locator('xpath=ancestor::td[1]').boundingBox())!;
+    expect(e.x + e.width <= etiketHucresi.x + etiketHucresi.width + 1, 'Tedarikçi yazısı hücresinde').toBe(true);
+    expect(ekle.x + ekle.width <= etiketHucresi.x + etiketHucresi.width + 1, 'ekle düğmesi hücresinde').toBe(true);
+    expect(e.x + e.width <= ekle.x + 1 || e.y + e.height <= ekle.y + 1, 'Tedarikçi yazısı ekle düğmesiyle çakışmaz').toBe(true);
     await tasmaYok(page);
   });
 

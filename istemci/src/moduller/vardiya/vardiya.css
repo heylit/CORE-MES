@@ -11,6 +11,8 @@
 .tc-vr-gizli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tc-vr-matris-kap { position: relative; overflow-x: auto; max-width: 100%; }
 .tc-vr-matris, .tc-vr-takvim { border-collapse: collapse; font-size: var(--yazi-s); }
+/* 4465: matris kabını doldurur; geniş ekranda sağda boş yer kalmaz. */
+.tc-vr-matris { min-width: 100%; }
 .tc-vr-matris th, .tc-vr-matris td, .tc-vr-takvim th, .tc-vr-takvim td { border: 1px solid var(--edge); padding: var(--b-1); text-align: center; }
 .tc-vr-matris tbody th, .tc-vr-takvim td:last-child { text-align: left; white-space: nowrap; }
 .tc-vr-matris small { color: var(--muted); }
@@ -68,6 +70,8 @@
   .tc-vr-haftalik tbody th { white-space: normal; overflow-wrap: anywhere; }
   .tc-vr-haftalik .tc-vr-hucre { align-items: stretch; }
   .tc-vr-haftalik .tc-vr-vd { min-block-size: var(--dokunma); min-inline-size: 0; inline-size: 100%; }
+  /* 4465: büyük yazıda üç harflik vardiya kısaltması düğmeden taşmasın. */
+  .tc-vr-haftalik .tc-vr-vd { padding-inline: 0; letter-spacing: -.02em; }
 }
 
 /* Günlük mesai */
