@@ -430,6 +430,7 @@ export const siparisKalemiDegistirGovdesi = z.object({
 // Var olan teklifin firması tekliften gelir; `yeniFirma` siparişte eklenen firmadır (sunucu 'siparis' kaynaklı kayıt açar).
 // S1 a (22.11): onaylı tutarı aşan ya da onaylı kararda olmayan firmaya giden sipariş uygulanmaz, onaya düşer; gerekçe o zaman zorunlu.
 const pozitifMiktar = ondalikMetinSemasi.refine((d) => !d.startsWith('-') && Number(d) > 0, 'Miktar sıfırdan büyük olur.');
+export const KDV_ORANI_DESENI = /^\d{1,3}(\.\d{1,2})?$/;
 export const siparisVerGovdesi = z.object({
   siparisler: z.array(z.object({
     teklifId: uuid,
@@ -446,6 +447,8 @@ export const siparisVerGovdesi = z.object({
     teslimYeri: metin(200),
     tedarikciNotu: metin(2000),
     icNot: metin(2000),
+    // 4467 D3: sipariş verilirken seçilen KDV oranı (sipariş günündeki geçerli oranlardan); null: o günün genel oranı (bugünkü davranış).
+    kdvOrani: z.string().regex(KDV_ORANI_DESENI, 'KDV oranı geçersiz.').nullable().prefault(null),
   })).min(1).max(30),
   paylar: z.array(z.object({
     kalemId: uuid,
@@ -468,7 +471,6 @@ export const siparisOnerisiKararGovdesi = z.object({
 });
 // 3574-2a: verilmiş siparişin değişikliği. Gövde siparişin bütün satırlarını istenen son hâliyle taşır (eksik satır kabul edilmez);
 // sunucu eskiyle kıyaslar, sınıflar (onaysız / onaya düşer) ve kilitleri denetler. Gerekçe her değişiklikte zorunlu.
-export const KDV_ORANI_DESENI = /^\d{1,3}(\.\d{1,2})?$/;
 export const siparisDegistirGovdesi = z.object({
   teklifId: uuid,
   satirlar: z.array(z.object({
@@ -494,6 +496,10 @@ export const siparisDegistirGovdesi = z.object({
   teyitTarihi: tarih.nullable().prefault(null),
   ...beklenenSurum,
 });
+// 4467 D3: sipariş penceresinin KDV seçimi; oranlar o günün geçerli KDV oranlarıdır (finans), genel varsayılandır.
+export const kdvSecenekleriSorgusu = z.object({ tarih });
+export const kdvSecenekleriCevabi = z.object({ genel: z.string().nullable(), oranlar: z.array(z.string()) });
+export type KdvSecenekleriCevabi = z.output<typeof kdvSecenekleriCevabi>;
 export const SIPARIS_ONERISI_TURLERI = ['siparis-ver', 'siparis-degistir'] as const;
 // Onay bekleyen sipariş önerisi (yalnız çıkışta). Tutarlar TL, KDV hariç; hesaplanamayan boş.
 // 3574-2a: öneri sipariş verme (`govde`) ya da sipariş değişikliğidir (`degisiklik`); ikisinden yalnız biri dolu.
@@ -1368,6 +1374,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-talepleri/:id/siparis-takibi': { cevap: SiparisTakibiCevabi };
   'GET /satin-alma-talepleri/:id/degerlendirme': { cevap: DegerlendirmeCevabi };
   'GET /satin-alma-butce-kullanimi': { sorgu: z.input<typeof butceKullanimiSorgusu>; cevap: ButceKullanimiCevabi };
+  'GET /satin-alma-kdv-secenekleri': { sorgu: z.input<typeof kdvSecenekleriSorgusu>; cevap: KdvSecenekleriCevabi };
   'GET /satin-alma-talepleri/:id/kart-ayrintilari': { cevap: KartAyrintilariCevabi };
   'POST /satin-alma-talepleri/:id/odeme-plani': { govde: z.input<typeof odemePlaniGovdesi>; cevap: SiparisTakibiCevabi };
   'GET /satin-alma-siparis-satirlari/:id/belgeler': { cevap: SiparisBelgeleriCevabi };

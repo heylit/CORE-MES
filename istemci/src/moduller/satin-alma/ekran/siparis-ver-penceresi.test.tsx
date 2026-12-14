@@ -40,9 +40,10 @@ const ACILIS: AcilisCevabi = {
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
 let degistirReddi = false;
 const kayitlar: unknown[] = [];
+const kdvSorgulari: string[] = [];
 const bekle = () => new Promise((c) => { setTimeout(c, 50); });
 
-afterEach(() => { degistirReddi = false; kayitlar.length = 0; });
+afterEach(() => { degistirReddi = false; kayitlar.length = 0; kdvSorgulari.length = 0; });
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; });
 
 async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep = TALEP) {
@@ -51,14 +52,15 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = String(adres).replace('/api', '');
     if (yol.endsWith('/siparis-ver')) { gonderilen.push(JSON.parse(String(istek?.body))); return json({ ...TALEP, durum: 'siparis_verildi', surum: 4 }); }
-    if (yol === '/satin-alma-teklif-istek-formu') return json({ icerik: { siparisEmri: { teslimYeri: 'ORN ambar', kdvOrani: '20' } }, surum: 1, kurum: { unvan: '' } });
+    if (yol.startsWith('/satin-alma-kdv-secenekleri')) { kdvSorgulari.push(yol); return json({ genel: '20', oranlar: ['20', '10', '1', '0'] }); }
     if (yol.includes('/cizimler')) return json({ cizimler: [], kaldirilanlar: [] });
     if (yol.endsWith('/siparis-degistir')) {
       gonderilen.push(JSON.parse(String(istek?.body)));
       return degistirReddi ? new Response(JSON.stringify({ mesaj: 'ORN sunucu reddi' }), { status: 422, headers: { 'content-type': 'application/json' } }) : json({ ...talep, surum: 5 });
     }
     if (yol.endsWith('/kaydet')) { kayitlar.push(JSON.parse(String(istek?.body))); return json({ ...talep, surum: talep.surum + 1 }); }
-    if (yol.startsWith('/satin-alma-acilis')) return json({ ...ACILIS, talepler: [talep] });
+    // Sipariş Emri ayarı açılışla gelir (siparişi veren için; ayar yetkisi gerekmez).
+    if (yol.startsWith('/satin-alma-acilis')) return json({ ...ACILIS, talepler: [talep], teklifIstekFormu: { icerik: { siparisEmri: { teslimYeri: 'ORN ambar', kdvOrani: '' } }, surum: 1, kurum: { unvan: '' } } });
     return new Response('{}', { status: 404 });
   }));
   const kok = document.createElement('div');
@@ -89,6 +91,12 @@ describe('4467 sipariş penceresi', () => {
     await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('192,00'));
     expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20');
     expect(alan('İskonto (%)')?.readOnly).toBe(true);
+    // D3: KDV sipariş gününün oranlarından seçilir; %10 seçilince toplam yeniden hesaplanır.
+    const kdvSecimi = alan('KDV') as unknown as HTMLSelectElement;
+    await vi.waitFor(() => expect(kdvSecimi.disabled).toBe(false));
+    expect([...kdvSecimi.options].map((o) => o.text)).toEqual(['Genel oran (%20)', '%20', '%10', '%1', '%0']);
+    reactYaz(kdvSecimi, '10');
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('176,00'));
     taslagiBirak(TALEP.id);
     kapat();
   });
@@ -109,7 +117,7 @@ describe('4467 sipariş penceresi', () => {
     bas(dugmesi(pencere()!, 'Siparişi ver')!);
     await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
     const g = gonderilen[0] as { siparisler: { teklifId: string; teslimYeri: string }[]; paylar: { kalemId: string; miktar: string; birimFiyat: string }[] };
-    expect(g.siparisler).toEqual([expect.objectContaining({ teklifId: QA, teslimYeri: 'ORN ambar' })]);
+    expect(g.siparisler).toEqual([expect.objectContaining({ teklifId: QA, teslimYeri: 'ORN ambar', kdvOrani: null })]);
     expect(g.paylar).toEqual([expect.objectContaining({ kalemId: K1, miktar: '10', birimFiyat: '10' }), expect.objectContaining({ kalemId: K2, miktar: '4', birimFiyat: '5' })]);
     kapat();
   });
@@ -244,5 +252,23 @@ describe('4467 sipariş penceresi', () => {
     expect([miktar().disabled, pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 birim fiyat"]')!.disabled,
       pencere()!.querySelector<HTMLInputElement>('[aria-label="ORN-RULMAN-6204 termin"]')!.disabled]).toEqual([true, true, true]);
     ikinci.kapat();
+  });
+  it('D3: KDV seçenekleri sipariş tarihiyle sorulur; seçilen oran siparis-ver gövdesine gider', async () => {
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement;
+    reactYaz(alan('Sipariş tarihi'), '2026-12-20');
+    await vi.waitFor(() => expect(kdvSorgulari.some((y) => y.includes('tarih=2026-12-20'))).toBe(true));
+    const kdv = alan('KDV');
+    await vi.waitFor(() => expect(kdv.disabled).toBe(false));
+    reactYaz(kdv, '10');
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { siparisler: { kdvOrani: string | null; siparisTarihi: string }[] };
+    expect([g.siparisler[0]!.kdvOrani, g.siparisler[0]!.siparisTarihi]).toEqual(['10', '2026-12-20']);
+    taslagiBirak(TALEP.id);
+    kapat();
   });
 });
