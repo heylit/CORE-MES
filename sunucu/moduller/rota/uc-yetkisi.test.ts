@@ -32,6 +32,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /rota/urunler/:urunId/talimatlar/:opNo': ROTA_OKUR,
   'GET /rota/talimat-medyasi/:ozet': ROTA_OKUR,
   'GET /rota/talimat-sablonlari': ROTA_OKUR,
+  'GET /rota/talimat-eksik-tipleri': ROTA_OKUR,
+  'GET /rota/urunler/:urunId/talimat-ozeti': ROTA_OKUR,
   'GET /rota/talimat-sablonlari/:id': ROTA_OKUR,
   'GET /rota/talimat-sablonlari/:id/kopyalar': ROTA_OKUR,
   'GET /rota/revizyonlar/:id': ROTA_OKUR,

@@ -41,7 +41,7 @@ export const talimatSayisi = (d: TalimatDurumu): number | null => (d.tur === 'li
 // Adımın "zorunlu" alanı kayıtta eskisi gibi true/false yazılır (modelde sayı tiplidir, okuyan ekranlar doğruluğuna bakar).
 const zorunluYaz = (v: boolean): Step['r'] => v as unknown as Step['r'];
 
-// Terminalin talimatı (Reçete ve Rota) üç evrede; evresi olmayan paket adımları listenin sonunda kendi başlığında (operatör Adımlar sekmesinde görür).
+// Terminalin talimatı (Reçete ve Rota) üç evrede. Paket adımları CORE emrinde operatöre gitmez (Talimatlar emrin listesidir, 3338-2 a Adımlar rota adımıdır); listenin sonunda ayrı başlıkta durur.
 function RotaGruplari({ liste }: { liste: readonly TmiAdim[] }) {
   return (
     <>
@@ -84,8 +84,25 @@ function RotaDurumu({ d }: { d: TalimatDurumu }) {
   if (d.tur === 'yetki') return <p className="tc-ay2-bilgi" role="status"><Simge ad="lock" /><span>Talimatı görme yetkin yok. Terminaldeki listeyi gören roller buradan da görür.</span></p>;
   if (d.tur === 'hata') return <p className="tc-ay2-bilgi" role="alert"><Simge ad="alert" /><span>Talimatlar alınamadı. Sayfayı yenileyip yeniden dene.</span></p>;
   if (d.tur === 'bilinmiyor') return <p className="tc-ay2-bilgi" role="status"><Simge ad="flag" /><span>Talimat CORE'dan okunur; bu paket CORE emrine bağlı değil ya da sunucu bağlı değil, o yüzden talimat bilinmiyor.</span></p>;
-  if (d.liste.length === 0) return <p className="tc-ay2-bilgi" role="status"><Simge ad="flag" /><span>Bu işin talimatı yok. Operatör ekranında Talimatlar sekmesi boş görünür.</span></p>;
+  if (d.liste.length === 0) return <TalimatYok />;
   return <RotaGruplari liste={d.liste} />;
+}
+
+// 4472: emrin talimatı emir açılırken parçanın yayındaki talimatından, yoksa operasyon tipinin emre gelen şablonundan kopyalanır. Boşsa
+// ikisi de o an yoktu; düzeltme şablonda (ya da parçanın talimatında) yapılır ve sonraki emirde gelir. Bağlantı talimat yazabilene görünür.
+function TalimatYok() {
+  const { tmiyeGit } = useArkon();
+  const yazar = useOturum().data?.islemler.includes('rota.talimat-yaz') === true;
+  return (
+    <p className="tc-ay2-bilgi" role="status" data-parca="talimat-yok">
+      <Simge ad="flag" />
+      <span>
+        Bu işin talimatı yok: emir açılırken ne parçanın talimatı ne operasyon tipinin emre gelen şablonu vardı. Operatör ekranında Talimatlar sekmesi boş görünür.
+        {' '}{yazar ? 'Operasyon tipine şablon bağlanınca sonraki emirlerde kendiliğinden gelir.' : 'Talimat yazma yetkisi olan kişi operasyon tipine şablon bağlayınca sonraki emirlerde gelir.'}
+      </span>
+      {yazar ? <Dugme tur="ikincil" simge="list" onClick={() => tmiyeGit('talimat-sablonlari')}>Talimat şablonları</Dugme> : null}
+    </p>
+  );
 }
 
 // 3688 d4 (seçenek B): Talimatlar ve Adımlar tek sekmede, tek listede; her satır kaynağını rozetle söyler. Rota satırları burada yalnız
@@ -117,7 +134,7 @@ export function TalimatVeAdimlar({ paket, d, duzenler, yama }: { paket: Pkg; d: 
       </p>
       <RotaDurumu d={d} />
       <div className="tc-ay2-talimat-grup">
-        <h3><b>Pakete özel adımlar</b><small>Operatör ekranında Adımlar sekmesinde · {String(zorunluN)} zorunlu</small><span className="tc-ay2-mono">{String(adimlar.length)}</span></h3>
+        <h3><b>Pakete özel adımlar</b><small>Operatör ekranına gitmez; gönderme denetimi ve yerel paket için · {String(zorunluN)} zorunlu</small><span className="tc-ay2-mono">{String(adimlar.length)}</span></h3>
         {adimlar.length === 0 ? <p className="tc-ay2-soluk">Bu pakette özel adım yok.</p> : (
           <ol className="tc-ay2-talimat-liste" aria-label="Paket adımları">
             {adimlar.map((s, i) => (duzenler && acik === s.id ? (

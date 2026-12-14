@@ -1,6 +1,6 @@
 import type {
   AtifGirdisi, KontrolNoktasi, ParametreDegeri, SablonSahneHareketi, ParametreTuru, SartnameKapsami, SartnameParametresiSatiri, SartnameSurumu, TalimatAdimi, TalimatAdimiGirdisi,
-  TalimatAsamasi, TalimatMedyasi,
+  TalimatAsamasi, TalimatMedyasi, TalimatSablonlariCevabi,
 } from '#paylasilan/sozlesme/rota.ts';
 
 // Şartname ve talimat sayfasının saf kuralları: etiketler, adım taslağı ve sunucuya gidecek girdi, medya sınırları.
@@ -88,6 +88,15 @@ export function hedefSureOku(metin: string): number | null {
   const t = metin.trim();
   return /^\d+$/.test(t) ? Number(t) : null;
 }
+
+// 4472: adımın kendi talimatı yoksa emir açılırken gelen şablon. Seçim sunucunun emir açılışındakiyle aynıdır (rota sorgular.ts
+// emreGelenSablonlar: emre gelir, aktif, tipi tutan; tip başına tek). Fason adım terminale gitmez, işaret almaz.
+type SablonOzeti = TalimatSablonlariCevabi['sablonlar'][number];
+export const emreGelenSablonu = (sablonlar: readonly SablonOzeti[], tipId: number | null): SablonOzeti | null =>
+  tipId === null ? null : sablonlar.find((x) => x.aktif && x.emreGelir && x.operasyonTipi?.id === tipId) ?? null;
+export type TalimatKaynagi = 'kendi' | 'sablon' | 'yok';
+export const talimatKaynagi = (kendi: boolean, sablon: SablonOzeti | null): TalimatKaynagi => (kendi ? 'kendi' : sablon ? 'sablon' : 'yok');
+export const TALIMAT_KAYNAK_ADI: Readonly<Record<TalimatKaynagi, string>> = { kendi: 'Kendi talimatı', sablon: 'Şablondan', yok: 'Talimat yok' };
 
 let sayac = 0;
 const yeniAnahtar = (): string => { sayac += 1; return `a${String(sayac)}`; };

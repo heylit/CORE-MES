@@ -798,6 +798,22 @@ export function revizyonlarinAdimTipleri(
   );
 }
 
+// 4472: ekrandaki revizyonda ürünün kendi adımları (OP ve operasyon kimliği); talimat özeti bunlarla eşlenir.
+export function revizyonUrunOperasyonlari(db: Db, revizyonId: number, malzemeId: number): Promise<{ opNo: number; operasyonId: OperasyonKimligi }[]> {
+  return db.sorgu('SELECT op_no AS "opNo", operasyon_id AS "operasyonId" FROM rota_adimi WHERE revizyon_id = $1 AND malzeme_id = $2 ORDER BY sira', [revizyonId, malzemeId]);
+}
+
+// 4472: yürürlükteki rotalarda kullanılan, emre gelen aktif şablonu olmayan operasyon tipleri. Fason adım sayılmaz (terminale gitmez).
+export function sablonsuzYururlukTipleri(db: Db): Promise<{ operasyonTipiId: number }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT a.operasyon_tipi_id AS "operasyonTipiId"
+       FROM rota_adimi a JOIN rota_revizyonu r ON r.id = a.revizyon_id
+      WHERE r.durum = 'yururlukte' AND a.fason_firma_id IS NULL AND NOT a.fason_firmasiz
+        AND NOT EXISTS (SELECT 1 FROM rota_talimat_sablonu t WHERE t.emre_gelir AND t.aktif AND t.operasyon_tipi_id = a.operasyon_tipi_id)
+      ORDER BY 1`,
+  );
+}
+
 export function revizyonOperasyonlari(db: Db, revizyonId: number): Promise<{ opNo: number; operasyonId: OperasyonKimligi }[]> {
   return db.sorgu('SELECT op_no AS "opNo", operasyon_id AS "operasyonId" FROM rota_adimi WHERE revizyon_id = $1 ORDER BY sira', [revizyonId]);
 }

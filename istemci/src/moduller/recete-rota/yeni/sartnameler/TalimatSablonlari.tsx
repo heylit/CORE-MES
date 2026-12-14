@@ -6,7 +6,7 @@ import { AdimDuzenleyici } from './AdimDuzenleyici.tsx';
 import { SablonStudyosu } from '../sahne/SablonStudyosu.tsx';
 import { AdimOnizleme } from './AdimOnizleme.tsx';
 import { adimEksikleri, eslesir, sablonGirdisineCevir, sablonOzeti, taslagaCevir, type AdimTaslagi } from './kurallar.ts';
-import { useOperasyonTipleri, useSablon, useSablonKomutu, useSablonlar } from './veri.ts';
+import { useEksikTipler, useOperasyonTipleri, useSablon, useSablonKomutu, useSablonlar } from './veri.ts';
 
 type Sablon = TalimatSablonuCevabi['sablon'];
 // Düzenleyicinin hâli: yeni (boş ya da kopya) ya da var olanın yeni sürümü.
@@ -27,6 +27,7 @@ interface Ozellikler {
 // Talimat şablonları sekmesi (prototip Main): solda arama ve liste, sağda seçili şablonun adım adım önizlemesi.
 export function TalimatSablonlari({ yazabilir, sartnameler, yeniAcik, yeniKapat, ilkSablonId = null }: Ozellikler) {
   const liste = useSablonlar();
+  const eksik = useEksikTipler();
   const [q, setQ] = useState('');
   const [seciliId, setSeciliId] = useState<number | null>(ilkSablonId);
   const [duzen, setDuzen] = useState<Duzen | null>(null);
@@ -40,7 +41,16 @@ export function TalimatSablonlari({ yazabilir, sartnameler, yeniAcik, yeniKapat,
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Talimat şablonları alınamadı.')} yenile={() => { void liste.refetch(); }} />;
 
   const sablon = ayrinti.data?.sablon;
+  const eksikTipler = eksik.data?.tipler ?? [];
   return (
+    <>
+    {/* 4472: yürürlükteki rotada kullanılan ama emre gelen şablonu olmayan tip; o tipteki adımın kendi talimatı yoksa operatöre talimat gitmez. */}
+    {eksikTipler.length > 0 && (
+      <p className="tc-st-uyari" role="status" data-parca="eksik-tipler">
+        <Simge ad="alert" boyut="k" />
+        <span>Yürürlükteki rotalarda şablonu olmayan operasyon tipleri: <b>{eksikTipler.map((t) => t.kod).join(', ')}</b>. Bu tiplerde kendi talimatı olmayan adımın emrine talimat gelmez.</span>
+      </p>
+    )}
     <div className="tc-st-izgara">
       <section className="tc-st-kutu" aria-label="Şablon listesi">
         <Girdi etiket="Ara" type="search" placeholder="Şablon adı ya da işlem" value={q} onChange={(e) => { setQ(e.target.value); }} />
@@ -84,6 +94,7 @@ export function TalimatSablonlari({ yazabilir, sartnameler, yeniAcik, yeniKapat,
           kaydedildi={(yeniId) => { setDuzen(null); yeniKapat(); setSeciliId(yeniId); }} />
       )}
     </div>
+    </>
   );
 }
 

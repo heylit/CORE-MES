@@ -20,7 +20,8 @@ export function SartnameTalimat(o: { yetki: Pick<RrYetkisi, 'sartnameYaz' | 'sar
   // 3494-2 a: hazırlığın tek ekranı (Görevler > Şablonlar) şablonu `?sablon=<id>` ile açar; talimat sekmesi o şablon seçili gelir.
   const istenenSablon = Number(sorgu.get('sablon'));
   const ilkSablonId = Number.isInteger(istenenSablon) && istenenSablon > 0 ? istenenSablon : null;
-  const [sekme, setSekme] = useState<Sekme>(acilis ?? (ilkSablonId === null ? 'sartname' : 'talimat'));
+  // 4472: Hazırlık'ın "Talimat şablonları" bağlantısı `?sekme=talimat` ile gelir.
+  const [sekme, setSekme] = useState<Sekme>(acilis ?? (ilkSablonId === null && sorgu.get('sekme') !== 'talimat' ? 'sartname' : 'talimat'));
   const [yeni, setYeni] = useState<Sekme | null>(acilis);
   const sartnameler = useSartnameler();
   const sablonlar = useSablonlar();

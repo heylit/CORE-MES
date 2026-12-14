@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AdimSartnameleriGovdesi, KomutCevabi, TalimatTaslakKaydetGovdesi, TalimatTaslakKomutGovdesi, RevizyonSartnameleriCevabi, SartnameCevabi, SartnameEkleGovdesi, SartnameKopyalaGovdesi, SartnameKunyeGovdesi, SartnamelerCevabi, SartnameTaslakGovdesi, StandartCevabi,
   SeceneklerCevabi, StandartEkleGovdesi, TalimatSablonEkleGovdesi, TalimatSablonKaydetGovdesi, TalimatSablonlariCevabi, TalimatSablonuCevabi,
-  TalimatlarCevabi,
+  TalimatEksikTipleriCevabi, TalimatlarCevabi, TalimatOzetiCevabi,
 } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -19,6 +19,8 @@ export const anahtarlar = {
   revizyon: (id: number) => [...KOK, 'revizyon', id] as const,
   talimat: (urunId: number, opNo: number, revizyonId: number | null = null) => [...KOK, 'talimat', urunId, opNo, revizyonId] as const,
   operasyonTipleri: [...KOK, 'operasyon-tipleri'] as const,
+  talimatOzeti: (urunId: number, revizyonId: number | null = null) => [...KOK, 'talimat-ozeti', urunId, revizyonId] as const,
+  eksikTipler: [...KOK, 'eksik-tipler'] as const,
 };
 
 export const useSartnameler = () => useQuery({
@@ -44,6 +46,18 @@ export const useSablon = (id: number | null) => useQuery({
   queryKey: anahtarlar.sablon(id ?? 0),
   enabled: id !== null,
   queryFn: () => api.get<TalimatSablonuCevabi>(`/rota/talimat-sablonlari/${String(id)}`),
+});
+
+// 4472: adım listesinin talimat işareti için ekrandaki revizyonda yayında talimatı olan OP'ler (tek okuma; adım başına istek yok).
+export const useTalimatOzeti = (urunId: number, revizyonId: number | null) => useQuery({
+  queryKey: anahtarlar.talimatOzeti(urunId, revizyonId),
+  enabled: revizyonId !== null,
+  queryFn: () => api.get<TalimatOzetiCevabi>(`/rota/urunler/${String(urunId)}/talimat-ozeti${revizyonEki(revizyonId)}`),
+});
+// 4472: yürürlükteki rotalarda emre gelen şablonu olmayan operasyon tipleri (Talimat şablonları ekranının üst satırı).
+export const useEksikTipler = () => useQuery({
+  queryKey: anahtarlar.eksikTipler,
+  queryFn: () => api.get<TalimatEksikTipleriCevabi>('/rota/talimat-eksik-tipleri'),
 });
 
 // Ekleme ve kopyalama uçları tekrar korumalıdır (yinelenen istek ikinci kayıt açmaz); öteki komutlar sürümle korunur.
@@ -92,6 +106,7 @@ export function useSablonKomutu() {
     onSuccess: (c) => {
       istemci.setQueryData(anahtarlar.sablon(c.sablon.id), c);
       void istemci.invalidateQueries({ queryKey: anahtarlar.sablonlar });
+      void istemci.invalidateQueries({ queryKey: anahtarlar.eksikTipler });
     },
   });
 }
@@ -141,7 +156,10 @@ export function useTalimatKomutu(urunId: number, revizyonId: number | null = nul
   return useMutation({
     mutationFn: (k: TalimatKomutu) =>
       api.post<TalimatlarCevabi>(`/rota/urunler/${String(urunId)}/${k.ad}`, revizyonId === null ? k.govde : { ...k.govde, revizyonId }),
-    onSuccess: (c, k) => { istemci.setQueryData(anahtarlar.talimat(urunId, k.govde.opNo, revizyonId), c); },
+    onSuccess: (c, k) => {
+      istemci.setQueryData(anahtarlar.talimat(urunId, k.govde.opNo, revizyonId), c);
+      if (k.ad === 'talimat-yayinla') void istemci.invalidateQueries({ queryKey: [...KOK, 'talimat-ozeti', urunId] });
+    },
   });
 }
 

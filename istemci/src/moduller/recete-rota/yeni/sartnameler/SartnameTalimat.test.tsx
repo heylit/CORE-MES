@@ -88,6 +88,25 @@ describe('3494-2 a: hazırlığın tek ekranından şablon açılışı', () => 
     expect(screen.getByRole('tab', { name: /Talimat şablonları/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(onizleme).queryByText(adimlar[0]?.baslik ?? '')).toBeNull();
   });
+
+  it('4472: ?sekme=talimat talimat sekmesini açar; şablonu olmayan operasyon tipleri üstte tek satırda listelenir', async () => {
+    sunucuKur(OKUYAN, { yazmalar: {
+      ...okumalar,
+      'GET /rota/talimat-eksik-tipleri': () => json(200, { tipler: [{ id: 21, kod: 'TRN', ad: 'Tornalama' }, { id: 22, kod: 'FRZ', ad: 'Frezeleme' }] }),
+    } });
+    rrAc('/proses/sartnameler?sekme=talimat');
+    await screen.findByRole('region', { name: 'Şablon önizlemesi' });
+    expect(screen.getByRole('tab', { name: /Talimat şablonları/ }).getAttribute('aria-selected')).toBe('true');
+    const satir = await screen.findByText(/Yürürlükteki rotalarda şablonu olmayan operasyon tipleri/);
+    expect(satir.textContent).toContain('TRN, FRZ');
+  });
+
+  it('4472: eksik tip yoksa satır çizilmez', async () => {
+    sunucuKur(OKUYAN, { yazmalar: { ...okumalar, 'GET /rota/talimat-eksik-tipleri': () => json(200, { tipler: [] }) } });
+    rrAc('/proses/sartnameler?sekme=talimat');
+    await screen.findByRole('region', { name: 'Şablon önizlemesi' });
+    await waitFor(() => { expect(screen.queryByText(/şablonu olmayan operasyon tipleri/)).toBeNull(); });
+  });
 });
 
 describe('Şartname ve talimatlar: yazan', () => {
