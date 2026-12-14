@@ -37,8 +37,8 @@ describe('Defter farkları (1692 a)', () => {
 
   it('iş kutusu farkı düzeltilecek iş olarak öne alır; fark yoksa ya da yetki yoksa satır yok', () => {
     const l = isler({ ...KUTU, kritik: 2, defterFarki: 3 });
-    expect(l[0]).toMatchObject({ ton: 'hata', yol: '/stok/defter-farklari' });
-    expect(isler({ ...KUTU, defterFarki: 0 }).some((i) => i.yol === '/stok/defter-farklari')).toBe(false);
-    expect(isler({ ...KUTU, defterFarki: null }).some((i) => i.yol === '/stok/defter-farklari')).toBe(false);
+    expect(l[0]).toMatchObject({ ton: 'hata', yol: '/stok/malzemeler?gorunum=defter' });
+    expect(isler({ ...KUTU, defterFarki: 0 }).some((i) => i.yol === '/stok/malzemeler?gorunum=defter')).toBe(false);
+    expect(isler({ ...KUTU, defterFarki: null }).some((i) => i.yol === '/stok/malzemeler?gorunum=defter')).toBe(false);
   });
 });

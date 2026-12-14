@@ -7,8 +7,8 @@ import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.t
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
-import { hataMetni, SayfaBasi } from './ortak.tsx';
-import { StokIzgarasi } from './StokIzgarasi.tsx';
+import { hataMetni } from './ortak.tsx';
+import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
 
 const farkMetni = (f: DefterFarki): string => {
@@ -16,7 +16,8 @@ const farkMetni = (f: DefterFarki): string => {
   return `${d > 0 ? '+' : ''}${miktarMetni(d.toFixed(3))}`;
 };
 
-export function DefterFarklari() {
+// 4470: ayrı sayfa değil, Malzemeler'in görünümü; görünüm cipleri tablonun araç çubuğundadır.
+export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) {
   const liste = useQuery({ queryKey: anahtarlar.liste('defter-farklari', {}), queryFn: () => api.get<DefterFarklariCevabi>('/stok/defter-farklari') });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />;
@@ -32,15 +33,12 @@ export function DefterFarklari() {
     { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', hucre: (f) => <strong>{farkMetni(f)}</strong> },
   ];
   return (
-    <section className="tc-stok">
-      <SayfaBasi baslik="Defter farkları" aciklama="Her gece bakiye, hareket defterinin toplamıyla karşılaştırılır. Fark burada görünür; düzeltme sayım ya da geri almayla yapılır." />
-      <Kart baslik={karsilastirma === null ? 'Henüz karşılaştırma yapılmadı' : `Son karşılaştırma · ${zamanMetni(karsilastirma.zaman)}`}>
-        {karsilastirma !== null && (karsilastirma.farkSayisi === 0
-          ? <Rozet ton="tamam">Bakiye defterle tutuyor</Rozet>
-          : <Rozet ton="uyari">{`${karsilastirma.farkSayisi} eksende fark var`}</Rozet>)}
-        <StokIzgarasi anahtar="stok:defter-farklari" etiket="Bakiye ve defter farkları" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
-          bosMesaj={karsilastirma === null ? 'İlk karşılaştırma gece yapılacak.' : 'Fark yok.'} />
-      </Kart>
-    </section>
+    <Kart baslik={karsilastirma === null ? 'Henüz karşılaştırma yapılmadı' : `Son karşılaştırma · ${zamanMetni(karsilastirma.zaman)}`}>
+      {karsilastirma !== null && (karsilastirma.farkSayisi === 0
+        ? <Rozet ton="tamam">Bakiye defterle tutuyor</Rozet>
+        : <Rozet ton="uyari">{`${karsilastirma.farkSayisi} eksende fark var`}</Rozet>)}
+      <StokIzgarasi anahtar="stok:defter-farklari" etiket="Bakiye ve defter farkları" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
+        bosMesaj={karsilastirma === null ? 'İlk karşılaştırma gece yapılacak.' : 'Fark yok.'} gorunumler={gorunumler} />
+    </Kart>
   );
 }

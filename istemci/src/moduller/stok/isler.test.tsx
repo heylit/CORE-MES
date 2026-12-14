@@ -113,7 +113,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
       inceleHedefi(s('pano:eksi'), null), inceleHedefi(s('pano:logo-farki'), null), inceleHedefi(s('pano:logo-hatasi'), null), inceleHedefi(s('pano:fasonda-eksik'), null),
       inceleHedefi(s('siparis:7'), 7),
     ]).toEqual([
-      { yol: '/stok/hazirlik/3' }, { panel: { sekme: 'al' } }, { yol: '/stok/sayim-duzeltme?sekme=onay' }, { yol: '/stok/defter-farklari' },
+      { yol: '/stok/hazirlik/3' }, { panel: { sekme: 'al' } }, { yol: '/stok/sayim-duzeltme?sekme=onay' }, { yol: '/stok/malzemeler?gorunum=defter' },
       { yol: '/stok/malzemeler?durum=eksi' }, { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } }, { yol: '/stok/malzeme-fisleri?logoDurumu=hata' }, { yol: '/stok/depo?bolum=fason' },
       null,
     ]);

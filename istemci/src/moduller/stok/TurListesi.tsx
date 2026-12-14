@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { StokTurListesi, TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, Rozet, Sekmeler, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { HizliIslem, SatirEylemleri, type HizliIslemTuru } from './HizliIslem.tsx';
-import { MalzemeSekmeleri, type MalzemeSekmesi } from './MalzemeSekmeleri.tsx';
+import { MalzemeSekmeleri } from './MalzemeSekmeleri.tsx';
 import { GIZLENEBILIR, SutunSecici, malzemeSutunlari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
@@ -26,7 +26,6 @@ const ALANLAR: Record<StokTurListesi, readonly AlanSutunu[]> = {
 // Boş listede kullanıcıya kartın hangi kategoriyle açılacağı söylenir (malzemeler kategori adları).
 // Başlık sözleşmedeki STOK_TUR_LISTELERI ile aynıdır; istemci paylaşılanı yalnız tip olarak ithal eder.
 const BASLIK: Record<StokTurListesi, string> = { kimyasal: 'Kimyasallar', takim: 'Kesici takımlar', aparat: 'Aparatlar' };
-const SEKME: Record<StokTurListesi, MalzemeSekmesi> = { kimyasal: 'kimyasallar', takim: 'kesici-takimlar', aparat: 'aparatlar' };
 const KATEGORI_ADI: Record<StokTurListesi, string> = { kimyasal: 'Yağ ve kimyasal', takim: 'Kesici takım', aparat: 'Kalıp ve aparat' };
 // Yaklaşan SKT uyarısı (gün). VARSAYIM: 30 gün; ayar gelirse oradan okunur.
 const YAKLASAN_GUN = 30;
@@ -85,7 +84,8 @@ function turSirala(satirlar: readonly TurListesiSatiri[], s: Siralama | null): r
 const SEKMELER = ['', 'kritik', 'skt'] as const;
 type Sekme = (typeof SEKMELER)[number];
 
-function TurListesi({ liste }: { liste: StokTurListesi }) {
+// 4470: Malzemeler sayfasının tür cipiyle açılan hali; başlık ve bölüm sekmeleri Malzemeler'inkiyle aynı.
+export function TurListesi({ liste }: { liste: StokTurListesi }) {
   const yonlendir = useNavigate();
   const malKabul = useIslem('stok.giris');
   const baslik = BASLIK[liste];
@@ -118,12 +118,13 @@ function TurListesi({ liste }: { liste: StokTurListesi }) {
   ];
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik={baslik} aciklama={l.data ? `${l.data.satirlar.length} kart; kart ve alanlar Malzeme Kataloğu'ndan, miktar stoktan.` : 'Türe göre stok.'}
+      <SayfaBasi baslik="Malzemeler" aciklama={l.data ? `${baslik}: ${l.data.satirlar.length} kart; kart ve alanlar Malzeme Kataloğu'ndan, miktar stoktan.` : `${baslik}: türe göre stok.`}
         sag={<>
           {malKabul && <Link to="/stok/mal-kabul"><Dugme tur="birincil" simge="truck">Mal kabul</Dugme></Link>}
           <Link to="/malzemeler/yeni"><Dugme simge="layers">Malzeme kartı aç</Dugme></Link>
         </>} />
-      <MalzemeSekmeleri secili={SEKME[liste]} metin={arama} />
+      <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') void yonlendir('/stok/malzemeler?bolum=olcu'); }} />
+      <MalzemeSekmeleri secili={liste} metin={arama} />
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
           <StokIzgarasi anahtar={`stok:tur:${liste}`} etiket={baslik} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
@@ -145,7 +146,3 @@ function TurListesi({ liste }: { liste: StokTurListesi }) {
     </section>
   );
 }
-
-export const Kimyasallar = () => <TurListesi liste="kimyasal" />;
-export const KesiciTakimlar = () => <TurListesi liste="takim" />;
-export const Aparatlar = () => <TurListesi liste="aparat" />;
