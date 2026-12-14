@@ -206,7 +206,9 @@ function rrCevir(st) {
       const sFason = s.kontrolDisi && !s.stationId && !s.fasonId ? FASON_DIS_KONTROL : (s.fasonId || s.fason) && !s.stationId ? (s.fasonId || '~belirsiz') : null;
       if (!o0 || (ref.fasonId || null) !== sFason) { if (sFason) z.fason = sFason; else if (o0 && 'fason' in o0) z.fason = undefined; }
       /* 4381 a: firmalı fasonun süresi de adımındır (termin günü, yoksa motor ayarının fason süresi; engine.js compile) */
-      const sFasonGun = sFason && +s.terminGun > 0 ? +s.terminGun : undefined;
+      /* 4477: dönüşü GKK'ya giren fasonun kontrol beklemesi (gün) fason süresine eklenir; termin boşsa motor varsayılanı kalır */
+      const sKontrolGun = sFason && sFason !== FASON_DIS_KONTROL && s.donusKontrolu !== 'adet_hasar' && +s.kontrolBeklemeGun > 0 ? +s.kontrolBeklemeGun : 0;
+      const sFasonGun = sFason && +s.terminGun > 0 ? +s.terminGun + sKontrolGun : undefined;
       if (sFasonGun !== undefined || (o0 && 'fasonGun' in o0)) z.fasonGun = sFasonGun;
       if (!o0 || ref.dep !== s.dep) { if (s.dep === 'ortulu') z.ortusebilir = true; else if (o0 && 'ortusebilir' in o0) z.ortusebilir = false; }
       /* 982 a: akışlı adımın devir adedi rotadandır (1 de); yoksa motor adedin dörtte birini devreder */
