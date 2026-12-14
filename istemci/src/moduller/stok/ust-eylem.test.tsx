@@ -651,6 +651,15 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       expect(JSON.parse(localStorage.getItem('coremes.okut.konum') ?? '{}')).toEqual({ 9: 3 });
     });
 
+    it('kalabalik kapsamda (6dan cok istasyon) oteki sepetler okunmaz; yalniz secili istasyonun sepeti istenir', async () => {
+      const yedi = Array.from({ length: 7 }, (_, n) => ({ id: n + 2, kod: `I${n + 2}`, ad: `Istasyon ${n + 2}` }));
+      const istekler = ciz({ ...yollar, 'GET /stok/teslim-kutusu/sepet': () => json(200, TORNA_SEPETI) }, { ...IKI_ISTASYON, istasyonlar: yedi, buradakiIstasyonId: 3 });
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByRole('button', { name: /^Elimdekiler · Istasyon 3, 2$/ })).toBeTruthy();
+      expect(screen.queryByText('Başka istasyonunuzda da malzeme var:')).toBeNull();
+      expect([...new Set(istekler.filter((i) => i.yol.startsWith('/stok/teslim-kutusu/sepet?')).map((i) => i.yol))]).toEqual(['/stok/teslim-kutusu/sepet?istasyonId=3']);
+    });
+
     it('secim yoksa son calisilan istasyon acilir; oteki bos istasyon gosterilmez', async () => {
       localStorage.setItem('coremes.okut.konum', JSON.stringify({ 9: 3 }));
       ciz(yollar, IKI_ISTASYON);
