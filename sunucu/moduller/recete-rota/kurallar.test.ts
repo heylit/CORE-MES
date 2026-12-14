@@ -235,6 +235,12 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     assert.deepEqual(Object.keys(c.opYer ?? {}), ['7|root|2']);
   });
 
+  test('4479 D3: iptal adım (arşivlenen emir) rota görünümünde süren ya da biten sayılmaz', () => {
+    const e = katmanliEmir();
+    e.isEmirleri = e.isEmirleri.map((i) => (i.opNo === 10 ? { ...i, durum: 'iptal' as const } : i));
+    assert.deepEqual(emirleriCevir([e]).opStatus, {});
+  });
+
   test('1476-D: alt düğümler ürün, kök ve üst başına adet, tüketen üst adım ve adım eşlemesiyle gider', () => {
     assert.deepEqual(dugumleriCevir(katmanliEmir()), [
       { dugum: '0.1.1', itemId: '3', carpan: 6, birim: 3, ust: '0.1', ustOpNo: 20, adimlar: [{ opNo: 1030, kaynakOpNo: 10, durum: 'tamam' }] },

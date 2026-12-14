@@ -290,7 +290,7 @@ export interface KaynakPlanIsi {
   opNo: number;
   ad: string;
   adet: number;
-  adimDurumu: 'bekliyor' | 'calisiyor' | 'tamam' | null;
+  adimDurumu: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' | null;
 }
 
 export interface KaynakYerlesim {

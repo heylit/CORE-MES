@@ -31,9 +31,10 @@ export const tedarikMetni = (t: AdimTedariki): string => t.asama === 'talep'
 
 export const gecerliStatu = (a: Adim): AdimStatusu => a.elle?.statu ?? a.sistemStatusu;
 // Bir bakışta okunacak beş öbek; statünün kendisi satırda yazılıdır, öbek yalnız sayaçtır.
-export type Obek = 'bitti' | 'calisiyor' | 'baslayabilir' | 'bekliyor' | 'durdu';
+// 4479 D3: iptal edilen emrin kapanan adımı ayrı öbektir; Bitti ya da Bekliyor sayılmaz.
+export type Obek = 'bitti' | 'calisiyor' | 'baslayabilir' | 'bekliyor' | 'durdu' | 'iptal';
 export const OBEK: Readonly<Record<AdimStatusu, Obek>> = {
-  bitti: 'bitti', uretimde: 'calisiyor', fasonda: 'calisiyor', baslayabilir: 'baslayabilir',
+  bitti: 'bitti', iptal: 'iptal', uretimde: 'calisiyor', fasonda: 'calisiyor', baslayabilir: 'baslayabilir',
   duraklatildi: 'durdu', durdu: 'durdu',
   program: 'bekliyor', cizim: 'bekliyor', yayin: 'bekliyor', makine: 'bekliyor', talep: 'bekliyor', siparis: 'bekliyor', malzeme: 'bekliyor',
   firma: 'bekliyor', bekleme: 'bekliyor', onceki: 'bekliyor', diger: 'bekliyor', beklemede: 'bekliyor',
@@ -45,6 +46,7 @@ export const OBEKLER: readonly { obek: Obek; ad: string; simge: SimgeAdi; ton: R
   { obek: 'baslayabilir', ad: 'Başlayabilir', simge: 'next', ton: 'tamam', cizgi: true },
   { obek: 'bekliyor', ad: 'Bekliyor', simge: 'clock', ton: 'uyari' },
   { obek: 'durdu', ad: 'Durdu', simge: 'stop', ton: 'hata' },
+  { obek: 'iptal', ad: 'İptal', simge: 'x', ton: 'pasif' },
 ];
 
 // 3322: elle değer iki yönlüdür. Son kayıt geçerlidir: elle "hazır" (onay) ya da elle "hazır değil"; ikisi aynı maddede birlikte olmaz.

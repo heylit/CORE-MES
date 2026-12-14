@@ -16,6 +16,9 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
     assert.equal(elleStatuGovdesi.safeParse({ statu: 'yayin', not: null, sistemStatusu: 'yayin' }).success, false);
     assert.equal(elleStatuGovdesi.safeParse({ statu: 'cizim', not: null, sistemStatusu: 'yayin' }).success, true);
   });
+  test('4479 D3: iptal edilen adım İptal statüsündedir; eksik hazırlık, fason ve önceki adım onu Bekliyor yapmaz', () => {
+    assert.deepEqual(adimSistemStatusu(g({ durum: 'iptal', fasonda: true, oncekiBekleniyor: true }, [['cnc', 'eksik']])), { statu: 'iptal', nedenler: [] });
+  });
   test('sistem statüsü öncelik sırasıyla: bitti, çalışma, fason, durduran eksik, uyaran eksik, önceki adım', () => {
     assert.deepEqual(adimSistemStatusu(g({ durum: 'tamam' }, [['cnc', 'eksik']])), { statu: 'bitti', nedenler: [] });
     assert.equal(adimSistemStatusu(g({ durum: 'calisiyor', calisma: 'calisiyor' })).statu, 'uretimde');

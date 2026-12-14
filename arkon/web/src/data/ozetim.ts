@@ -9,7 +9,7 @@ export interface OperatorOzeti {
   basari: { uretilen: number; beklenen: number; oran: number; eksikGun: number; standartla: number } | null;
   verim: { oran: number; suresizSaglam: number } | null;
   emekVerimi: { oran: number | null; standartSn: number; mesaiSn: number | null };
-  isler: { isEmriId: number | null; emirNo: string; parca: string; opNo: number | null; adimAdi: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam'; saglam: number | null; hurda: number | null; saniye: number | null }[];
+  isler: { isEmriId: number | null; emirNo: string; parca: string; opNo: number | null; adimAdi: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglam: number | null; hurda: number | null; saniye: number | null }[];
   hurdaNedenleri: { kod: string | null; ad: string; adet: number }[];
   ekipOrtalamasi: number | null;
   gunler: OzetGunu[];
@@ -27,7 +27,7 @@ export interface OperatorOzeti {
   ekip: { id: number; ad: string }[];
 }
 
-export const OZET_IS_DURUMU: Record<OperatorOzeti['isler'][number]['durum'], string> = { bekliyor: 'Bekliyor', calisiyor: 'Sürüyor', tamam: 'Bitti' };
+export const OZET_IS_DURUMU: Record<OperatorOzeti['isler'][number]['durum'], string> = { bekliyor: 'Bekliyor', calisiyor: 'Sürüyor', tamam: 'Bitti', iptal: 'İptal' };
 
 export const OZET_DONEM_ADI: Record<OzetDonemi, string> = { gun: 'Bugün', hafta: 'Bu hafta', ay: 'Bu ay' };
 const GUN_ADI = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];

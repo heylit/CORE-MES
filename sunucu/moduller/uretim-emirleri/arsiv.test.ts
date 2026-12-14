@@ -11,6 +11,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { arsivOnizlemeCevabi, arsiveAlCevabi, hataliCevabi, kapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimliEmirAyrintisi, ArsivOnizlemeCevabi, KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emirIptalSonuclariniKapat as arkonIptalKapat } from '../arkon/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -270,6 +271,42 @@ describe('2721 başlamış emri arşive alma (gerçek PostgreSQL)', () => {
     // Emrin durumu plana almaya uymayabilir (409/422); ölçülen yalnız yetki: servis içindeki denetim de 403 vermez.
     const p = await istek('planaalan', 'POST', `/adimli-emirler/${id}/plana-al`, { surum });
     assert.notEqual(p.durum, 403, JSON.stringify(p.govde));
+  });
+
+  test('4479 D3: arşivde süren iş emri "iptal" olur (bitiş arşiv anı, sağlam yok), bekleyen değişmez; terminal sonuç belgesi bir kez kapanır', async () => {
+    const id = await baslamisEmir();
+    const adimlar = async () => (await o().sahip.sorgu<{ id: number; op_no: number; durum: string; bitis: Date | null; saglam_adet: number | null; surum: number }>(
+      'SELECT id, op_no, durum, bitis, saglam_adet, surum FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id]));
+    const [op10] = await adimlar();
+    const paket = `tmi-ie-${String(op10!.id)}`;
+    await o().sahip.sorgu(`INSERT INTO arkon_belge (depo, kimlik, govde, surum, degistiren_id) VALUES ('results', $1, $2, 5, $7), ('results', $3, $4, 5, $7), ('results', $5, $6, 5, $7)`,
+      [paket, JSON.stringify({ id: paket, no: 'ORN-UE', state: 'running', good: 1 }), `${paket}-p2`, JSON.stringify({ id: `${paket}-p2`, state: 'done' }),
+        `${paket}-p3`, JSON.stringify({ id: `${paket}-p3`, state: 'paused' }), yoneticiId]);
+    const r = await arsivle(id, { surum: (await onizle(id)).surum, onay: true });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const [ilk, ikinci] = await adimlar();
+    assert.deepEqual([ilk!.durum, ilk!.bitis !== null, ilk!.saglam_adet, ilk!.surum], ['iptal', true, null, op10!.surum + 1]);
+    assert.equal(ikinci!.durum, 'bekliyor');
+    const belge = async (k: string) => (await o().sahip.tek<{ govde: Record<string, unknown>; surum: number }>(
+      `SELECT govde, surum::float8 AS surum FROM arkon_belge WHERE depo = 'results' AND kimlik = $1`, [k]))!;
+    const kapali = await belge(paket);
+    assert.deepEqual([kapali.govde['state'], kapali.govde['iptal'], kapali.govde['good'], kapali.surum > 5], ['stopped', true, 1, true]);
+    assert.equal((await belge(`${paket}-p2`)).govde['state'], 'done', 'biten belge değişmez');
+    const parca = (await belge(`${paket}-p3`)).govde;
+    assert.deepEqual([parca['state'], parca['iptal']], ['stopped', true], 'adım paketinin parça belgesi de kapanır');
+    const kayit = () => sayi("SELECT count(*)::int AS n FROM arkon_kayit WHERE tur = 'events' AND paket_id = 'tmi-ie-' || $1::text AND govde->>'state' = 'stopped'", op10!.id);
+    assert.equal(await kayit(), 1);
+    // Ikinci kapanış (olay yeniden yayılsa) belgeyi ve kaydı yinelemez.
+    await tx((db) => arkonIptalKapat(db, { uretimEmriId: id, kisiId: yoneticiId }));
+    assert.deepEqual([(await belge(paket)).surum, await kayit()], [kapali.surum, 1]);
+  });
+
+  test('kısıt uretim_emirleri_is_emri_durum_alanlari: iptal adımda başlama ve bitiş dolu, sağlam adet boş olmalı', async () => {
+    const id = await baslamisEmir();
+    const adim = (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'calisiyor'", [id]))!.id;
+    await assert.rejects(o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal' WHERE id = $1", [adim]), /uretim_emirleri_is_emri_durum_alanlari/);
+    await assert.rejects(o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', bitis = now(), saglam_adet = 1 WHERE id = $1", [adim]), /uretim_emirleri_is_emri_durum_alanlari/);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', bitis = now() WHERE id = $1", [adim]);
   });
 
   test('kısıt uretim_emri_durum_alanlari: iptal emirde başlama kalabilir, bitiş ve sağlam adet olamaz', async () => {

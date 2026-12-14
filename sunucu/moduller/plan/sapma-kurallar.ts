@@ -7,7 +7,7 @@ export interface PlanYeri { kaynak: Kaynak; baslangic: number; bitis: number }
 export interface SapmaGirdisi {
   canli: PlanYeri | null;
   taban: PlanYeri | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   // Ayar başı varsa o, yoksa başlama (766 a).
   giris: number | null;
   bitis: number | null;

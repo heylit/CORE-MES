@@ -58,6 +58,16 @@ export async function surumKilitle(db: Db, depo: ArkonDeposu, kimlik: string): P
   return satir?.surum ?? null;
 }
 
+// 4479 D3: emrin paketlerinin (emir paketi, adım paketi ve parçaları) sonuç belgeleri kilitli okunur.
+export function paketSonuclariKilitle(db: Db, paketler: readonly string[]): Promise<{ kimlik: string; surum: number; govde: unknown }[]> {
+  return db.sorgu(
+    `SELECT kimlik, surum::float8 AS surum, govde FROM arkon_belge
+      WHERE depo = 'results' AND (kimlik = ANY($1::text[]) OR substring(kimlik from '^(tmi-ie-[0-9]+)-p[0-9]+$') = ANY($1::text[]))
+      ORDER BY kimlik FOR UPDATE`,
+    [[...new Set(paketler)]],
+  );
+}
+
 // İlk yazımda iki istek aynı anda satır ekleyebilir: ikincisi birincil anahtara takılır, çakışma olarak döner.
 export async function belgeYaz(
   db: Db, depo: ArkonDeposu, kimlik: string, govde: unknown, surum: number, kisiId: number,

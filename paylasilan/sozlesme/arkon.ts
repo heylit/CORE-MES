@@ -486,7 +486,7 @@ export const operatorOzetiCevabi = z.object({
   // Dönemde sayımı ya da katılımı olan işler, en son çalışılan önce.
   isler: z.array(z.object({
     isEmriId: z.number().int().nullable(), emirNo: z.string(), parca: z.string(), opNo: z.number().int().nullable(), adimAdi: z.string().nullable(),
-    durum: z.enum(['bekliyor', 'calisiyor', 'tamam']), saglam: ozetAdedi, hurda: ozetAdedi, saniye: z.number().int().nonnegative().nullable(),
+    durum: z.enum(['bekliyor', 'calisiyor', 'tamam', 'iptal']), saglam: ozetAdedi, hurda: ozetAdedi, saniye: z.number().int().nonnegative().nullable(),
   })),
   // Dönemin net hurdası neden başına, çoktan aza.
   hurdaNedenleri: z.array(z.object({ kod: z.string().nullable(), ad: z.string(), adet: z.number().int() })),

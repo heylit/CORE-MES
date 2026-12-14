@@ -170,7 +170,7 @@ export const projePlaniCevabi = z.object({
   }),
   isler: z.array(z.object({
     isEmriId: KIMLIK, uretimEmriId: KIMLIK, emirNo: z.string(), opNo: z.number().int(), istasyonAd: z.string().nullable(),
-    durum: z.enum(['bekliyor', 'calisiyor', 'tamam']), taban: planAraligi, canli: planAraligi,
+    durum: z.enum(['bekliyor', 'calisiyor', 'tamam', 'iptal']), taban: planAraligi, canli: planAraligi,
     gercekBaslama: zaman.nullable(), gercekBitis: zaman.nullable(), tahminiBitis: zaman.nullable(),
     bitisKaymasiDk: z.number().nullable(), tabanBitisKaymasiDk: z.number().nullable(),
   })),

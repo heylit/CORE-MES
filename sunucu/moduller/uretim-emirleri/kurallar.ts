@@ -159,7 +159,7 @@ export interface MakineAyrimi {
   uretimEmriId: number;
   emirNo: string;
   opNo: number;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   baslangic: string;
 }
 export const ilkAyrim = (ayrimlar: readonly MakineAyrimi[], emirId: number, secilen: readonly number[], atanan: number | null): MakineAyrimi | null =>
@@ -303,7 +303,7 @@ export const adimDegisiyorMu = (suAnTamam: boolean, istenen: boolean): boolean =
 
 /* ---------------- iş emirli üretim emri (K1, K3; kart #262) ---------------- */
 
-export type IsEmriDurumu = 'bekliyor' | 'calisiyor' | 'tamam';
+export type IsEmriDurumu = 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
 export type IsEmriKaynakTuru = 'makine' | 'kisi' | 'fason';
 
 export const ISTASYONSUZ_ADIM = 'Sıradaki iş emrinin kaynağı yok (tezgahsız) ya da fason; plan kaynak atayınca başlatılır.';
@@ -2299,7 +2299,7 @@ export function fasonKarneOlayi(
 export const ILERLEME_ESASI: IlerlemeEsasi = 'adet';
 
 export interface IlerlemeAdimi {
-  id: number; sira: number; opNo: number; ad: string; dal: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  id: number; sira: number; opNo: number; ad: string; dal: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   saglamAdet: number | null; canliSaglam: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
   onculler: readonly { id: number }[] | null; adetCarpani: number | null;
 }
@@ -2427,7 +2427,7 @@ export function hataliMakinesi(g: {
 // Muaf ya da elle onaylı madde eksik sayılmaz. Malzeme eksikse adımın girdisine açık talep varsa "talep", yalnız sipariş bekleniyorsa
 // "siparis" görünür (D2, 2893); hiçbiri yoksa "malzeme". Fason adımın talebi siparişe dönmediyse "talep". Firma statüsü türetilmez.
 export interface AdimStatuGirdisi {
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   calisma: CalismaDurumu | null;
   fasonda: boolean;
   hal: ReadonlyMap<HazirlikMaddesi, HazirlikHali>;
@@ -2447,6 +2447,8 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   const eksikler = HAZIRLIK_MADDELERI.filter((m) => g.hal.get(m) === 'eksik');
   const nedenler = eksikler.map((m) => `${HAZIRLIK_ADI[m]} eksik`);
   if (g.durum === 'tamam') return { statu: 'bitti', nedenler: [] };
+  // 4479 D3: emir iptal edilince süren adım kapanır; hazırlık ve tedarik nedeni artık iş beklemez.
+  if (g.durum === 'iptal') return { statu: 'iptal', nedenler: [] };
   if (g.durum === 'calisiyor') {
     const statu: AdimStatusu = g.calisma === 'durdu' ? 'durdu' : g.calisma === 'durakli' ? 'duraklatildi' : 'uretimde';
     return { statu, nedenler };
@@ -2475,7 +2477,7 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
 // bağımsız adım beklemez.
 export function oncekiBekleniyor(
   adim: { sira: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; oncul: readonly number[] | null },
-  hepsi: readonly { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' }[],
+  hepsi: readonly { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' }[],
 ): boolean {
   if (adim.bagimlilik === 'bagimsiz') return false;
   const oncekiler = adim.oncul === null ? hepsi.filter((h) => h.sira < adim.sira) : hepsi.filter((h) => adim.oncul?.includes(h.id));
