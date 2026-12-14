@@ -53,4 +53,11 @@ describe('3B modelden teknik resim (4152)', () => {
     await waitFor(() => { expect(istenen.need).toEqual(['draw']); });
     expect(screen.queryByTestId('model-3b')).toBeNull();
   });
+
+  it('terminalde (besliCubuk) 3B görünümde de Dokümanlar düğmesi yok; Odak modu durur (4478)', async () => {
+    render(<BildirimSaglayici><TeknikResim kontrol={kontrol({ modeldenResimYok: true })} besliCubuk /></BildirimSaglayici>);
+    expect(await screen.findByTestId('model-3b')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Odak modu · tam ekran' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dokümanlar' })).toBeNull();
+  });
 });
