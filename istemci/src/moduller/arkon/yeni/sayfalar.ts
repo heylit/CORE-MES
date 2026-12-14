@@ -10,7 +10,8 @@ import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 // menüde olmayan sayfalar (Operatör, Kuyruk, Önizleme) kendi tanımını taşır. Her sayfanın ekranı bir parçanın klasöründedir.
 // Operatör (Üretim Terminali) ve Kuyruk eskisi gibi ayrı sayfadır (soru 497/5 a): Arkon sekmelerinde yoktur, sekme şeridi çizilmez.
 
-export const KOK = '/arkon';
+export { KOK, SEKMEDEKI_SAYFA, sayfaAdresi } from './adresler.ts';
+import { KOK } from './adresler.ts';
 
 export type ArkonSayfasi =
   | 'operator' | 'onizle' | 'pano' | 'planlama' | 'kuyruk' | 'hazirlik' | 'anomali' | 'kalite' | 'cizim' | 'bakim' | 'raporlar' | 'ayarlar' | 'uretim';
@@ -112,13 +113,3 @@ export function arkonGirisSayfasi(rol: ArkonRolu, islemler: readonly string[]): 
   return uretim !== undefined && maddeGorunurMu(uretim, islemler) ? 'uretim' : 'operator';
 }
 
-// Ayrı sayfanın adresi TMI'deki kendi menü satırıdır (Üretim Terminali, Kuyruk).
-const AYRI_ADRES: Readonly<Partial<Record<string, string>>> = { operator: '/uretim-terminali', kuyruk: '/kuyruk' };
-// Sekmeye dönen eski sayfanın adresi: sekmeli sayfa ve `bolum` (merkez/Merkezler.tsx BOLUM). Eski adresler de buraya yönlenir
-// (arkon/rotalar.tsx TASINAN_ADRESLER).
-export const SEKMEDEKI_SAYFA: Readonly<Partial<Record<string, string>>> = {
-  pano: `${KOK}/uretim?bolum=pano`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/uretim?bolum=sapmalar`,
-  bakim: `${KOK}/uretim?bolum=bakim`, kalite: `${KOK}/hazirlik?bolum=kalite`,
-};
-export const sayfaAdresi = (sayfa: string, kimlik?: string | null): string =>
-  (!kimlik && (AYRI_ADRES[sayfa] ?? SEKMEDEKI_SAYFA[sayfa])) || `${KOK}/${encodeURIComponent(sayfa)}${kimlik ? `/${encodeURIComponent(kimlik)}` : ''}`;

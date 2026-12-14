@@ -4,9 +4,8 @@ import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { kisaNeden, tekCumleMi } from "../../../ortak/arayuz/kisa-neden.ts";
 import { S, V, memo, nameOf, settings, teklifToplamaMi, yazabilir, type Page } from "./store.ts";
-import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { sonTalepOnayi, talepOnayiHali } from "./talep-onayi.ts";
-import { kararAyrintisiHTML, kilitMetni, kurFarkiHTML, onaylayanOzeti } from "./karar-ayrintisi.ts";
+import { kilitMetni, kurFarkiHTML } from "./karar-ayrintisi.ts";
 import {
   awardTotals, budgetUse, evaluate, lateBy, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
   savingsOf, spendLines, supName, supplierStats, validity, vsLast, fiyatUyarisi, type EvalRow, type Evaluation, type PriceEntry,
@@ -18,9 +17,9 @@ import {
   pad, parseNum, pct, short, sum, todayStr, tsDate, type FormEl,
 } from "./util.ts";
 import { viewMaterial, viewReports, viewSettings, viewSupplier } from "./memory.ts";
-import { siparisTakibiHTML, takipParcalari } from "./takip.ts";
+import { takipParcalari } from "./takip.ts";
 import { inlineBulkHTML, rfqPanelHTML } from "./ui.ts";
-import { kalemAdiParcayla, kalemBagMetinleri, parcaAltSatiri, uygulananSatiri } from "./kalem-bagi.ts";
+import { kalemBagMetinleri, parcaAltSatiri, uygulananSatiri } from "./kalem-bagi.ts";
 import { grupMetni, ikinciAlimUyarisi } from "./guncelleme-grubu.ts";
 import { rehberRozetleri } from "./onayli-ekran.ts";
 import { belgeEpostasiVar } from "./belge-epostasi-kopru.ts";
@@ -28,11 +27,9 @@ import { getRole, onaylayabilir, yazabilirKisi, viewApproval, viewApprovals, vie
 import { secilemezAlternatif, sonucRozeti } from "./alternatif.ts";
 import { alternatifOzetleriniDoldur } from "./alternatif-ozeti.ts";
 import { siparisKalemleriHTML } from "./kalem-kalem.ts";
-import { siparisIciHTML } from "./siparis-ici.ts";
 import { hareketlerHTML, siparisSayfasiHTML, siparisSekmesi, type Hareket, type SiparisBolumu } from "./siparis-sayfasi.ts";
 import { ayrilmaBagi, kararSayfasiHTML } from "./karar-matrisi.ts";
-import { siparisOnerisiHTML, siparisOzeti, siparisSatirlariHTML, taslak } from "./siparis-satirlari.ts";
-import { degisecekSiparisler, degisiklikGecmisiHTML, degisiklikOnerisiHTML, siparisDegistirDugmesi } from "./siparis-degistir.ts";
+import { degisiklikGecmisiHTML, degisiklikOnerisiHTML } from "./siparis-degistir.ts";
 /* ================= render çekirdeği ================= */
 // Ortak parçalarla çizilen ekranlar (iş kutusu, Talepler, talep ayrıntısı; 2412-2) merkezin durumunu her çizimde yeniden okur.
 let cizimSurumu = 0;
@@ -437,15 +434,9 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
   const s = siparisListesi(todayStr()).find((x) => x.anahtar === `${r.id}:${qid}`);
   if (!o || !s || !r.award || !COMMITTED.includes(r.status)) return null;
   const a = r.award;
-  const isSplit = a.mode === "split";
   const takip = takipParcalari(r, orders, qid);
   const oneri = degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi?.onerenId === S.me?.id);
   // Düzenleme başlıktaki "Siparişi düzenle" ile açılır; alanlar, teslim yöntemi ve öteki sipariş işlemleri bu paneldedir.
-  const duzenle = V.siparisDuzenle
-    ? `<section class="panel sa-si sa-sp-duzenle" data-sp-duzenle aria-label="Siparişi düzenle"><div class="panel-h"><h2>Siparişi düzenle</h2></div><div class="panel-b stack">
-      ${siparisBasligiHTML(r, [o])}${isSplit ? ordersFormHTML(r, [o]) : singleOrderHTML(r, a, false)}${teslimYontemiHTML(r)}
-      <div class="row sa-sp-eylem"><button class="btn primary" data-act="place-order">Kaydet</button><button type="button" class="btn ghost" data-act="si-vazgec">Vazgeç</button>${digerIslemlerHTML(r, [o])}</div></div></section>`
-    : "";
   const kalemler = (a.lines ?? []).filter((l) => l.quoteId === qid);
   const gelen = kalemler.filter((l) => (l.received ?? 0) >= (l.qty ?? 0)).length;
   const hazir = takip.durum === "hazir";
@@ -478,7 +469,7 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
     o.gkkBekleyen > 0 ? `GKK bekliyor, ${o.gkkBekleyen} parti` : o.quality ? QUALITY[o.quality] : null,
     hazir && takip.faturalar.length ? `${takip.faturalar.length} fatura` : null,
   ];
-  return { s, o, sira, bilgi, ust: `${oneri}${duzenle}`, bolumler };
+  return { s, o, sira, bilgi, ust: oneri, bolumler };
 }
 export function siparisSayfasi(r: PurchaseRequest, qid: string): string | null {
   const d = siparisSayfasiVerisi(r, qid);
@@ -858,132 +849,6 @@ function matrixHTML(r: PurchaseRequest, ev: Evaluation): string {
 }
 
 /* ================= karar, onay, sipariş, teslim ================= */
-export function tabDecision(r: PurchaseRequest, part: "select" | "split" | "approval" | "order" | "delivery" | "teslim" | "all" = "all"): string {
-  const ev = (r.quotes || []).length ? evaluate(r) : null;
-  // 4419: Logo'dan alınan siparişte tek firma kaydı kaynak "siparis"tir ve değerlendirmeye girmez; sipariş ve teslim adımı yine açılır.
-  const logodan = !!r.award?.logo?.logodanAlindi && !!ev?.all.length && (part === "order" || part === "delivery" || part === "teslim");
-  if ((!ev || !ev.elig.length) && part === "split") return "";
-  if ((!ev || !ev.elig.length) && !logodan) return `<div class="panel">${empty("Karar için teklif gerekiyor", "Fiyatı girilmiş ve teknik olarak uygun en az bir teklif olmalı.", '<button class="btn primary" data-act="bulk">Teklifleri gir</button>')}</div>`;
-  const a: Partial<Award> = r.award || {}, top = (ev!.ranking[0] ?? ev!.all[0])!;
-  const sel = a.quoteId || top.q.id;
-  const canSplit = !!ev.split;
-  const tt = r.award ? awardTotals(r) : null;
-  const ap = tt ? requiredApprover(tt.totalTRY) : null;
-  const oz = onaylayanOzeti(r, tt ? tt.totalTRY : null);
-  const approvals = a.approvals || [];
-  const aps = approvalState(r);
-  const approved = aps.state === "approved";
-  // Sunucu durum dışı onay ve siparişi zaten reddeder; düğme yalnız işlem geçerliyken görünür (SA4).
-  const canApprove = aps.state === "pending" && r.status === "approval" && onaylayabilir();
-  const baskasiOnaylar = aps.state === "pending" && r.status === "approval" && !onaylayabilir();
-  const bu = r.department && tt ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
-  const decided = !!r.award;
-  const ordered = COMMITTED.includes(r.status);
-  const isSplit = decided && a.mode === "split";
-  const orders = awardOrders(r);
-  const assign = a.mode === "split" && a.splits ? a.splits : (canSplit ? ev.split!.plan.assign : {});
-  const panel = (_n: number, title: string, state: string, body: string, open: boolean) => `<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="spacer"></span>${state}</div>${open ? `<div class="panel-b stack">${body}</div>` : ""}</section>`;
-  const splitLabel = !ev.split ? "" : ev.split.suggested ? ` <span class="flag good">${ev.split.best ? money(ev.split.saving, "TRY", 0) + " daha uygun" : "gerekli"}</span>` : ' <span class="muted small">(en uygun seçenek tek tedarikçi)</span>';
-  const delivered = orders.filter(o => o.deliveredDate).length;
-  // Kart #956: teklifler tek tabloda; önerilen seçili gelir, satıra basmak seçer, önerilenden ayrılınca gerekçe açılır; tek düğme.
-  const lock = ordered ? "disabled" : "";
-  const tekSecili = (qid: string) => !isSplit && qid === sel;
-  const nitelik = (x: EvalRow): string[] => {
-    const v = validity(x.q), fl: string[] = [];
-    if (x.fill > 0) fl.push(`<span class="flag warn">${(r.items || []).length - x.c.covered} kalem eksik</span>`);
-    if (x.late) fl.push(`<span class="flag bad">ihtiyacı ${x.late} gün kaçırır</span>`);
-    if (x.suspended) fl.push('<span class="flag bad">askıdaki tedarikçi</span>');
-    fl.push(...rehberRozetleri(r, x.q.supplierId));
-    if (v !== null && v < 0) fl.push('<span class="flag bad">geçerlilik doldu</span>');
-    else if (v !== null && v <= 5) fl.push(`<span class="flag warn">geçerlilik ${v} gün</span>`);
-    return fl;
-  };
-  const satir = (x: EvalRow, i: number) => {
-    const ld = parseNum(x.q.leadDays), gm = parseNum(x.q.warrantyMonths), fl = nitelik(x);
-    return `<tr class="click${tekSecili(x.q.id) ? " sel" : ""}" data-act="sec-teklif" data-qid="${x.q.id}">
-      <td><input type="radio" name="d-sec" value="${x.q.id}" ${tekSecili(x.q.id) ? "checked" : ""} ${lock} aria-label="${esc(supName(x.q))} teklifini seç"></td>
-      <td class="lead"><b>${esc(supName(x.q))}</b>${i === 0 ? ' <span class="flag good">Önerilen</span>' : ""}${fl.length ? `<span class="sub">${fl.join(" ")}</span>` : ""}</td>
-      <td class="r num">${money(x.c.pvTRY, "TRY", 0)}</td><td class="num">${isNum(ld) ? ld + " gün" : "–"}</td><td>${esc(payText(x.q))}</td>
-      <td class="num">${isNum(gm) ? gm + " ay" : "–"}</td><td class="r num"><b>${nf0.format(x.score)}</b></td>
-      <td class="r"><button class="btn sm ghost" data-act="calc" data-qid="${x.q.id}">Hesap</button></td></tr>`;
-  };
-  const disarida = ev.all.filter(x => !ev.elig.includes(x) && x.q.source !== "siparis");
-  const neden = verdictReasons(r, ev);
-  const tekGerekce = !isSplit && sel !== top.q.id;
-  const p1 = `<section class="panel sa-karar" data-top="${top.q.id}">
-    <div class="panel-h"><h2>Teklifler</h2><span class="sub">${ordered ? "Sipariş verildiği için seçim kilitli" : "Önerilen seçili gelir; başka teklif için satırına basın"}</span><span class="spacer"></span>${decided ? '<span class="flag good">karar verildi</span>' : ""}</div>
-    ${isSplit ? '<div class="callout small">Karar kalemler tedarikçilere dağıtılarak verildi; ayrıntısı "Ayrıntılar ve bölme" altında. Tek tedarikçiye dönmek için bir satır seçip onaya gönderin.</div>' : ""}
-    <div class="tw"><table class="rt sa-karar-t"><thead><tr><th><span class="sr-only">Seç</span></th><th>Tedarikçi</th><th class="r">Net maliyet</th><th>Termin</th><th>Ödeme</th><th>Garanti</th><th class="r">Puan</th><th></th></tr></thead><tbody>
-      ${ev.ranking.map(satir).join("")}
-      ${disarida.map(x => `<tr class="off"><td></td><td class="lead">${esc(supName(x.q))}<span class="sub">${x.q.compliant === false ? "teknik uygun değil" : "fiyat girilmemiş"}</span></td><td colspan="6" class="muted small">Değerlendirme dışı</td></tr>`).join("")}
-    </tbody></table></div>
-    ${neden.length ? `<p class="small muted">Neden önerildi: ${neden.map(esc).join("; ")}.</p>` : ""}
-    <input type="hidden" id="d-quote" value="${esc(sel)}">
-    <input type="hidden" id="d-by" value="${esc(a.by || S.me?.name || "")}">
-    <label class="f" id="d-reason-wrap" ${tekGerekce ? "" : "hidden"}><span>Gerekçe <small>— önerilen teklif seçilmediği için zorunlu</small></span><textarea id="d-reason" placeholder="Örn. termin kritik, ikinci sıradaki tedarikçi stoktan teslim ediyor" ${lock}>${esc(!isSplit ? a.reason || "" : "")}</textarea></label>
-    ${ordered ? "" : `<div class="row"><button class="btn primary" data-act="save-decision" data-mode="single">${aps.state === "rejected" ? "Yeniden onaya gönder" : decided ? "Kararı güncelle ve onaya gönder" : "Onaya gönder"}</button>${decided ? '<button class="btn ghost danger" data-act="clear-decision">Kararı kaldır</button>' : ""}</div>`}
-  </section>`;
-  const bolme = canSplit ? `<section class="panel" id="d-split-panel"><div class="panel-h"><h2>Kalemleri tedarikçilere dağıt</h2>${splitLabel}</div><div class="panel-b stack">
-    <div id="d-split">${splitEditorHTML(r, ev, assign, ordered)}</div>
-    <label class="f"><span>Gerekçe <small>— en uygun dağılım seçilmezse zorunlu</small></span><textarea id="d-reason-split" ${lock}>${esc(isSplit ? a.reason || "" : "")}</textarea></label>
-    ${ordered ? "" : '<div class="row"><button class="btn" data-act="save-decision" data-mode="split">Dağıtarak onaya gönder</button></div>'}
-  </div></section>` : "";
-  const p2 = `${panel(2, "Onay", approved ? '<span class="flag good">onaylandı</span>' : aps.state === "rejected" ? '<span class="flag bad">reddedildi</span>' : aps.resubmitted ? '<span class="flag warn">yeniden onay bekliyor</span>' : decided ? '<span class="flag warn">onay bekliyor</span>' : '<span class="flag mute">karardan sonra</span>', `
-    <div class="kv">
-      <div><div class="k">Tutar</div><div class="v">${tt ? money(tt.totalTRY, "TRY", 0) : "–"}</div><div class="d">KDV hariç${isSplit ? ", nakliye dahil" : ""}</div></div>
-      <div><div class="k">Gereken onay</div><div class="v" data-sa-y="22">${ap ? esc(ap.role) : "Limit tanımlı değil"}</div><div class="d${ap ? " sa-onaylayan" : ""}">${ap ? esc(onaylayabilecekler(settings(), ap)) : "Ayarlar'da onay limiti girilince yazılır"}</div></div>
-      ${oz ? `<div data-sa-onaylayan-ozeti><div class="k">Onaylayan</div><div class="v">${esc(oz.baslik)}</div><div class="d">${esc(oz.ayrinti)}</div></div>` : ""}
-      ${bu && tt ? `<div><div class="k">${esc(r.department)} bütçesi</div><div class="v">${bu.budget ? pct((bu.used + (ordered ? 0 : tt!.totalTRY)) / bu.budget * 100) : "–"}</div><div class="d">${bu.budget ? `bu alımla ${short(bu.used + (ordered ? 0 : tt!.totalTRY))} / ${short(bu.budget)}` : "bütçe tanımlı değil"}</div></div>` : ""}
-    </div>
-    ${approvals.length ? `<ul class="log">${approvals.map(x => `<li><time>${fmtTs(x.at)}</time><span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(kararVeren(x, nameOf(x.by)))}${x.note ? `: ${esc(x.note)}` : ""}</span></li>`).join("")}</ul>` : ""}
-    ${canApprove ? `<label class="f"><span>Not</span><input type="text" id="ap-note" placeholder="İsteğe bağlı" data-onay-eylemi="reddet"></label>
-    <div class="row"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">Onayla</button><button class="btn" data-act="approval-form">Onay formu</button><button class="btn bad" data-act="reject">Reddet ve değerlendirmeye geri gönder</button><span class="small muted">Onay özetini e-postayla göndermek için aşağıdaki karar özetini kopyalayın.</span></div>` : ordered ? "" : `<div class="row"><button class="btn" data-act="approval-form">Onay formu</button><span class="small muted">${aps.state === "rejected" ? "Karar reddedildi. Seçimi güncelleyip yeniden onaya gönderin." : approved ? "Karar onaylandı; sipariş verilebilir." : baskasiOnaylar ? "Onay, onay yetkisi olan kişide; Onaylar sayfasından verilir." : "Onay, karar onaya gönderildiğinde açılır."}</span></div>`}`, decided)}`;
-  const secilenler = new Set(isSplit ? Object.values(a.splits ?? {}) : [sel]);
-  const pd = decided ? `<section class="panel" data-sa-karar-ayrintisi><div class="panel-h"><h2>Ödeme, kur ve faiz</h2><span class="sub">Kararın ve diğer uygun tekliflerin ödeme karşılaştırması</span></div><div class="panel-b stack">
-    ${kararAyrintisiHTML(r, ev.elig, secilenler)}
-    ${faizUyarisi(ev.elig.filter(x => x.c.faizYok).map(x => x.q.currency))}
-    <p class="small muted">Tutarlar KDV hariç. ${OPEN.includes(r.status) ? "Kur güncel kurdur; karar onaya gönderildiğinde sabitlenen kur ayrıca yazılır." : "Kur sipariş günü sabitlenen kurdur."} Ödeme günleri tahminidir: avans sipariş günü, vadeli kısım ${a.vadeBaslangici === "siparis" ? "siparişten" : "beklenen teslimden"} sayılır.${isSplit ? " Kalem bazlı kararda sütunlar tekliflerin tamamıdır; siparişlere düşen tutar Onay formundadır." : ""}</p>
-  </div></section>` : "";
-  const p3 = `${panel(3, isSplit ? `Siparişler (${orders.length} tedarikçi)` : "Sipariş", ordered ? '<span class="flag good">sipariş verildi</span>' : '<span class="flag mute">onaydan sonra</span>', `
-    ${r.siparisOnerisi && r.siparisOnerisi.tur !== "siparis-degistir" ? siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id) : approved && !ordered ? `${siparisSatirlariHTML(r, taslak(r))}
-    <div class="row"><button class="btn primary" data-act="sp-siparis-ver">${siparisOzeti(r, taslak(r)).onayGerekir ? "Onaya gönder" : "Siparişi ver"}</button></div>
-    ${teslimYontemiHTML(r)}` : approved || ordered ? `${isSplit ? ordersFormHTML(r, orders) : singleOrderHTML(r, a)}
-    ${teslimYontemiHTML(r)}
-    ${siparisBasligiHTML(r, orders)}
-    ${siparisKalemleriHTML(r)}
-    ${ordered ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi?.onerenId === S.me?.id) : ""}
-    <div class="row sa-sp-eylem"><button class="btn primary" data-act="place-order">${ordered ? "Sipariş bilgisini güncelle" : isSplit ? "Siparişleri verildi olarak işaretle" : "Siparişi verildi olarak işaretle"}</button>${ordered ? digerIslemlerHTML(r, orders) : ""}</div>
-    ${ordered ? gecmisKatiHTML(degisecekSiparisler(r).map((o) => degisiklikGecmisiHTML(r, o.quoteId)).join("")) : ""}` : '<p class="small muted">Sipariş, karar onaylandıktan sonra verilir.</p>'}`, decided)}`;
-  // Kart #1124: sipariş verilince üzerinde mal kabul ve finans takibi ile ödeme planı görünür.
-  const pt = ordered ? `<section class="panel" data-sa-takip-paneli><div class="panel-h"><h2>Sipariş takibi</h2><span class="sub">mal kabul, fatura ve ödeme planı</span></div><div class="panel-b">${siparisTakibiHTML(r, orders)}</div></section>` : "";
-  const p4 = `${panel(4, "Teslim ve değerlendirme", r.status === "received" ? '<span class="flag good">teslim alındı</span>' : isSplit && delivered ? `<span class="flag warn">${delivered}/${orders.length} teslim alındı</span>` : '<span class="flag mute">siparişten sonra</span>', `
-    ${teslimBilgisiHTML(a, orders, isSplit)}
-    <label class="f"><span>Bu alımdan öğrenilenler <small>— bir sonraki alımda kalemlerin ve tedarikçinin sayfasında görünür</small></span><textarea id="t-lessons" placeholder="Örn. Muadil marka sorunsuz çıktı. Ambalaj hasarlı geldi, sevkiyatta palet şartı koyun.">${esc(a.lessons || "")}</textarea></label>
-    <div class="row"><button class="btn primary" data-act="save-lessons">Öğrenilenleri kaydet</button><span class="small muted">Teslim stokta mal kabul belgesiyle alınır, kalite GKK adımından gelir; burada yalnız görüntülenir.</span></div>`, ordered)}`;
-  const ps = `${decided ? `<section class="panel"><div class="panel-h"><h2>Karar özeti</h2><span class="sub">Onay e-postası veya dosya için</span><span class="spacer"></span><button class="btn sm" data-act="approval-form">Onay formu</button><button class="btn sm" data-act="copy-summary">Kopyala</button><button class="btn sm" data-act="csv">CSV indir</button></div><div class="panel-b"><pre class="out">${esc(summaryText(r))}</pre></div></section>` : ""}`;
-  if (part === "select") return p1;
-  if (part === "split") return bolme;
-  // 4438: verilmiş siparişin içi sade düzende (özet, kalemler, takip); kurallar ve düğmelerin işi aynı.
-  if (part === "order" && ordered && !(r.siparisOnerisi && r.siparisOnerisi.tur !== "siparis-degistir")) {
-    const logolar = new Map(orders.map((o) => [`${r.id}:${o.qid}`, logoRozeti(o.logo)]));
-    return siparisIciHTML(r, {
-      oneri: degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi?.onerenId === S.me?.id),
-      alanlar: isSplit ? ordersFormHTML(r, orders) : singleOrderHTML(r, a, false),
-      teslimYontemi: teslimYontemiHTML(r),
-      notlar: siparisBasligiHTML(r, orders),
-      kalemler: siparisKalemleriHTML(r, { tedarikciSutunu: isSplit, baslik: false }),
-      guncelle: '<button class="btn primary" data-act="place-order">Sipariş bilgisini güncelle</button>',
-      diger: digerIslemlerHTML(r, orders),
-      gecmis: degisecekSiparisler(r).map((o) => degisiklikGecmisiHTML(r, o.quoteId)).join(""),
-      takip: siparisTakibiHTML(r, orders),
-      logo: (k) => logolar.get(k) ?? "",
-    });
-  }
-  // 4438 b: tek sayfada takip Sipariş bölümündedir; Teslim bölümü yalnız teslim ve değerlendirmeyi taşır.
-  if (part === "teslim") return decided ? `<div class="stack">${p4}</div>` : "";
-  if (part !== "all") return decided ? `<div class="stack">${part === "approval" ? p2 + pd + ps : part === "order" ? p3 + pt : pt + p4}</div>` : `<div class="panel">${empty("Henüz karar verilmedi", "Önce karşılaştırıp bir teklif ya da dağılım seçin; karar onaya gönderilince bu bölüm açılır.", '<button class="btn primary" data-act="tab" data-tab="compare">Karşılaştır ve karar ver</button>')}</div>`;
-  return `<div class="stack">${p1}${p2}${pd}${p3}${pt}${p4}${ps}</div>`;
-}
 /** Siparişin Logo durumu (#205 karar 1): durum, gönderildiyse Logo kayıt numarası, hatada metni. İptal varsa onun durumu öne geçer.
  *  Merkez rozeti (logoRozeti) ve sipariş sayfasının başlığı (4453) aynı metni kullanır. */
 export interface LogoDurumu { ton: "info" | "mute" | "warn" | "bad" | "good"; metin: string; baslik: string }
@@ -1035,56 +900,6 @@ export function logoBekletDugmeleri(orders: readonly Pick<OrderInfo, "logo">[]):
   const bekleyen = bekletmePenceresiSiparisleri(orders, "serbest");
   return `${uygun.length > bekleyen.length ? `<button class="btn" data-act="order-logo-hold" title="${esc(BEKLETME_IPUCU)}">Logo'da beklet</button>` : ""}${bekleyen.length ? '<button class="btn" data-act="order-logo-release">Logo\'da serbest bırak</button>' : ""}`;
 }
-/* Verilmiş siparişte tek ana düğme (bilgiyi güncelle), öteki işlemler "Diğer işlemler" altında, sırası aynı (4435): sık iş öne çıkar. */
-function digerIslemlerHTML(r: PurchaseRequest, orders: OrderInfo[]): string {
-  return `<details class="sa-sp-diger"><summary class="btn">Diğer işlemler</summary><div class="sa-sp-diger-menu" role="group" aria-label="Diğer sipariş işlemleri">${siparisDegistirDugmesi(r)}${r.award?.logo?.logodanAlindi ? "" : `<button class="btn" data-act="order-close">Kalanı kapat</button>${logoBekletDugmeleri(orders)}`}<button class="btn" data-act="order-invoices">Faturalar</button><button class="btn" data-act="order-certs">Sertifikalar</button></div></details>`;
-}
-/* Değişiklik geçmişi katlı (4435): sipariş alanlarını aşağı itmez; geçmiş yoksa hiç çizilmez. */
-function gecmisKatiHTML(ic: string): string {
-  return ic ? `<details class="adv" data-sa-sd-gecmis-kati><summary>Değişiklik geçmişi</summary>${ic}</details>` : "";
-}
-/* Kart #1310: malzemeyi tedarikçi mi getirir, biz mi alırız; "biz alacağız" siparişi sevkiyat bekleme listesine alım olarak düşer */
-function teslimYontemiHTML(r: PurchaseRequest): string {
-  const dugme = (v: string, l: string) => `<button data-act="teslim-yontemi" data-v="${v}" aria-pressed="${r.teslimYontemi === v}">${l}</button>`;
-  return `<div class="row" data-sa-teslim-yontemi><span class="small">Teslim</span><div class="seg" role="group" aria-label="Teslim yöntemi">${dugme("firma_getirir", "Tedarikçi getirir")}${dugme("biz_alacagiz", "Biz alacağız")}</div><span class="small muted">${r.teslimYontemi === "biz_alacagiz" ? "Sipariş sevkiyatta tedarikçiden alım olarak bekler." : "Biz alacaksak sipariş sevkiyatta alım olarak bekler."}</span></div>`;
-}
-/* 3574-1: verilmiş siparişin firma başlığı ve satır termini, notu (yalnız okunur; değişiklik 3574-2 penceresinde). */
-function siparisBasligiHTML(r: PurchaseRequest, orders: OrderInfo[]): string {
-  const a = r.award;
-  if (!a) return "";
-  const satirlar = orders.flatMap(o => {
-    const h = a.mode === "split" ? a.orders?.[o.qid] : a;
-    const parca = [h?.teslimYeri ? `Teslim yeri: ${esc(h.teslimYeri)}` : "", h?.tedarikciNotu ? `Tedarikçiye not: ${esc(h.tedarikciNotu)}` : "", h?.icNot ? `İç not: ${esc(h.icNot)}` : ""].filter(Boolean);
-    const kalem = (a.lines ?? []).filter(l => l.quoteId === o.qid && (l.expectedDate || l.note)).map(l => {
-      const it = r.items.find(x => x.id === l.itemId);
-      return `${esc(it?.name ?? "")}: ${[l.expectedDate ? `termin ${fmtDate(l.expectedDate)}` : "", l.note ? esc(l.note) : ""].filter(Boolean).join(", ")}`;
-    });
-    return parca.length || kalem.length ? [`<li><b>${esc(supName(o.q))}</b> ${[...parca, ...kalem].join("; ")}</li>`] : [];
-  });
-  return satirlar.length ? `<ul class="small" data-sa-siparis-basligi>${satirlar.join("")}</ul>` : "";
-}
-export function singleOrderHTML(r: PurchaseRequest, a: Partial<Award>, noSatiri = true): string {
-  const selQ = (r.quotes || []).find(q => q.id === a.quoteId);
-  const ld = selQ ? parseNum(selQ.leadDays) : null;
-  // Sipariş verilmeden sipariş tarihi boştur ama alan bugünü gösterir; öneri de ondan sayılır (boş kalıp termin yeniden girilmesin).
-  const expDefault = a.expectedDate || (ld !== null ? addDays(a.orderDate || todayStr(), ld) : "");
-  return `${noSatiri ? `<p class="small muted">Sipariş no: ${a.orderNo ? `<b>${esc(a.orderNo)}</b>` : "sipariş verilince CORE verir (numara kuralı)"}${logoRozeti(a.logo)}</p>` : ""}<div class="grid g3">
-      <label class="f"><span>Tedarikçi / dış sipariş no</span><input type="text" id="o-po" value="${esc(a.poNo || "")}"></label>
-      <label class="f"><span>Sipariş tarihi</span><input type="date" id="o-date" value="${esc(a.orderDate || todayStr())}"></label>
-      <label class="f"><span>Beklenen teslim <small>— termine göre önerildi</small></span><input type="date" id="o-exp" value="${esc(expDefault)}"${ld !== null ? ` data-termin="${ld}" data-oneri="${esc(a.expectedDate ? "" : expDefault)}"` : ""}></label>
-    </div>${selQ ? `<div class="row"><button class="btn sm" data-act="po-text" data-qid="${selQ.id}">Sipariş metni</button><span class="small muted">Tedarikçiye gönderilecek sipariş e-postası</span></div>` : ""}`;
-}
-/* kalem bazlı kararda her tedarikçiye ayrı sipariş satırı */
-function ordersFormHTML(r: PurchaseRequest, orders: OrderInfo[]): string {
-  return `<div class="tw"><table class="itbl rt" id="orders-form"><thead><tr><th>Tedarikçi</th><th>Sipariş no</th><th>Tedarikçi / dış sipariş no</th><th>Sipariş tarihi</th><th>Beklenen teslim</th><th></th></tr></thead><tbody>
-  ${orders.map(o => { const ld = parseNum(o.q.leadDays); return `<tr data-order="${o.qid}"><td class="lead"><b>${esc(supName(o.q))}</b><span class="sub">${o.items.map(it => esc(kalemAdiParcayla(it))).join(", ")}${ld !== null ? `, termin ${ld} gün` : ""}</span></td>
-    <td class="num">${o.orderNo ? esc(o.orderNo) : '<span class="muted">sipariş verilince</span>'}${logoRozeti(o.logo)}</td>
-    <td><input type="text" data-of="poNo" value="${esc(o.poNo)}"></td>
-    <td><input type="date" data-of="orderDate" value="${esc(o.orderDate || todayStr())}"></td>
-    <td>${(() => { const oneri = !o.expectedDate && ld !== null ? addDays(o.orderDate || todayStr(), ld) : ""; return `<input type="date" data-of="expectedDate" value="${esc(o.expectedDate || oneri)}" title="Sipariş tarihi + termin"${ld !== null ? ` data-termin="${ld}" data-oneri="${esc(oneri)}"` : ""}>`; })()}</td>
-    <td class="acts"><button class="btn sm" data-act="po-text" data-qid="${o.qid}">Sipariş metni</button></td></tr>`; }).join("")}
-  </tbody></table></div><p class="small muted">Beklenen teslim sipariş tarihi + terminle önerilir; elle değiştirilebilir.</p>`;
-}
 // TMI: teslim stokta mal kabul belgesiyle alınır, kalite GKK adımından gelir; satın almada yalnız görüntülenir (SAT-37, SAT-38).
 export function teslimBilgisiHTML(a: { deliveredDate?: string; quality?: Quality; gkkBekleyen?: number; expectedDate?: string }, orders: OrderInfo[], isSplit: boolean): string {
   const fazla = (x: ExcessLine[]) => x.map(f => ` <span class="flag warn">fazla teslim: ${esc(f.item)} +${nfx.format(f.qty)} ${esc(f.unit)}</span>`).join("");
@@ -1099,18 +914,6 @@ export function teslimBilgisiHTML(a: { deliveredDate?: string; quality?: Quality
   return `<div class="tw"><table class="rt"><thead><tr><th>Tedarikçi</th><th>Beklenen</th><th>Teslim</th><th>Kalite</th></tr></thead><tbody>${govde}</tbody></table></div>`;
 }
 
-/* kalem → tedarikçi ataması; toplam canlı hesaplanır (updateSplitSum) */
-function splitEditorHTML(r: PurchaseRequest, ev: Evaluation, assign: Record<string, string>, locked: boolean): string {
-  const opt = ev.split!.plan.assign;
-  return `<p class="small muted" data-sa-y="30">Her kalemi hangi tedarikçiden alacağınızı seçin. Başlangıçta nakliye dahil en uygun dağılım seçilidir. Her tedarikçinin nakliye ve diğer masrafları sipariş başına tam eklenir. Bir kalemin miktarını birden fazla tedarikçiye bölmek için yukarıdaki <button class="btn sm ghost" data-sa-y="51" data-act="paylastir-git">Paylaştırma</button> bölümünü kullanın.</p>
-  <div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th>${ozellikBasliklari()}<th>Tedarikçi</th><th class="r">Birim (net)</th><th class="r">Tutar (net)</th></tr></thead><tbody>
-  ${(r.items || []).map(it => { const opts = ev.elig.map(x => ({ x, u: itemCost(x, it) })).filter((o): o is { x: EvalRow; u: number } => o.u !== null).sort((a, b) => a.u - b.u);
-    return `<tr><td class="lead"><b>${esc(it.name)}</b><span class="sub">${numIn(parseNum(it.qty))} ${esc(it.unit)}${it.karsilik ? ` (${esc(it.karsilik)})` : ""}</span>${ozellikAlti(it.malzeme)}</td>${ozellikHucreleri(it.malzeme)}
-    <td><select data-split="${it.id}" ${locked ? "disabled" : ""} aria-label="${esc(it.name)} tedarikçisi">${opts.map(o => `<option value="${o.x.q.id}" ${assign[it.id] === o.x.q.id ? "selected" : ""}>${esc(supName(o.x.q))}, ${money(o.u)}${o.x.q.id === opt[it.id] ? " (en uygun dağılım)" : ""}</option>`).join("")}</select></td>
-    <td class="r num" data-su="${it.id}"></td><td class="r num" data-st="${it.id}"></td></tr>`; }).join("")}
-  </tbody></table></div>
-  <div id="split-sum" data-sa-y="14"></div>`;
-}
 export function readSplitAssign(): Record<string, string> { const o: Record<string, string> = {}; $$("[data-split]").forEach(s => { o[s.dataset.split!] = s.value; }); return o; }
 export function updateSplitSum(): void {
   const r = S.requests[V.id ?? ""]; const box = $("#split-sum"); if (!r || !box) return;

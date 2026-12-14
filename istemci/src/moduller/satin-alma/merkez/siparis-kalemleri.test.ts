@@ -5,6 +5,7 @@ import './ui.ts';
 import { setOnaylayabilir } from './roles.ts';
 import { siparisKalemleriHTML } from './kalem-kalem.ts';
 import type { PurchaseRequest } from './tipler.ts';
+import { SIPARIS_PENCERESI } from './siparis-penceresi.ts';
 
 const talep = (): PurchaseRequest => ({
   id: 't-sk', no: 'ST-2026-003', title: 'Deneme', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'ordered',
@@ -21,7 +22,7 @@ const talep = (): PurchaseRequest => ({
   rfqs: [], log: [],
 } as unknown as PurchaseRequest);
 
-afterEach(() => { setOnaylayabilir(false); document.body.innerHTML = ''; });
+afterEach(() => { SIPARIS_PENCERESI.duzenle = null; setOnaylayabilir(false); document.body.innerHTML = ''; });
 
 describe('3442-5 sipariş adımında kalem kalem tablo', () => {
   it('her sipariş satırı tedarikçisi, miktarı, fiyatı, teslim alınanı ve kalanıyla görünür; Değiştir yalnız onay yetkisinde', () => {
@@ -41,16 +42,13 @@ describe('3442-5 sipariş adımında kalem kalem tablo', () => {
     expect([...kutu.querySelectorAll<HTMLElement>('[data-act="order-item-change"]')].map((b) => b.dataset.item)).toEqual(['k1', 'k2']);
   });
 
-  it('satırdaki Değiştir siparişi değiştir penceresini o kalemle açar', () => {
+  it('satırdaki Değiştir o kalemin siparişini Siparişi düzenle penceresinde açar', () => {
     const r = talep();
     S.requests[r.id] = r; S.ready = true; V.page = 'request'; V.id = r.id;
     setOnaylayabilir(true);
-    document.body.innerHTML = `<div data-sa-merkez><div id="gres">${siparisKalemleriHTML(r)}</div><div id="modal-root"></div></div>`;
+    document.body.innerHTML = `<div data-sa-merkez><div id="main"></div><div id="gres">${siparisKalemleriHTML(r)}</div><div id="modal-root"></div></div>`;
     document.querySelector<HTMLElement>('[data-act="order-item-change"][data-item="k2"]')!.click();
-    // 3574-2a: satırdaki "Değiştir" o kalemin siparişini "Siparişi değiştir" penceresinde açar, odak o satırın miktarındadır.
-    const odak = document.activeElement as HTMLInputElement;
-    expect(document.querySelector<HTMLElement>('[data-sa-siparis-degistir]')!.dataset.quote).toBe('qb');
-    expect(odak.id).toMatch(/^sd-m-\d+$/);
-    expect(odak.value).toBe('4');
+    // 4467 D4c: eski "Siparişi değiştir" penceresi yerine satın almacınınkiyle aynı pencere, o kalemin siparişiyle.
+    expect(SIPARIS_PENCERESI.duzenle).toEqual({ talepId: r.id, teklifId: 'qb' });
   });
 });

@@ -23,7 +23,7 @@ export interface MalzemeFisiHam {
 const MALZEME_FISI_SECIMI = `SELECT f.id, f.tur, f.uretim_emri_id AS "uretimEmriId", ${zamanMetni('f.acilis')} AS acilis, f.degisiklik,
   ${zamanMetni('f.degisiklik_zamani')} AS "degisiklikZamani", ${zamanMetni('f.gonderim_istegi')} AS "gonderimIstegi", f.surum FROM stok_malzeme_fisi f`;
 export const MALZEME_FISI_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'f.acilis' }, ikincil: 'f.id', varsayilan: { sutun: 'f.acilis', yon: 'azalan' } };
-export interface MalzemeFisiSuzgeci { tur?: MalzemeFisiTuru | undefined; uretimEmriId?: number | undefined; idler?: readonly number[] | undefined }
+export interface MalzemeFisiSuzgeci { tur?: MalzemeFisiTuru | undefined; uretimEmriId?: number | undefined; idler?: readonly number[] | undefined; malzemeId?: number | undefined }
 function malzemeFisiKosulu(s: MalzemeFisiSuzgeci, ilk: number): { sql: string; degerler: unknown[] } {
   const kosullar: string[] = [];
   const degerler: unknown[] = [];
@@ -31,6 +31,7 @@ function malzemeFisiKosulu(s: MalzemeFisiSuzgeci, ilk: number): { sql: string; d
   if (s.tur !== undefined) ekle((n) => `f.tur = $${n}`, s.tur);
   if (s.uretimEmriId !== undefined) ekle((n) => `f.uretim_emri_id = $${n}`, s.uretimEmriId);
   if (s.idler !== undefined) ekle((n) => `f.id = ANY($${n}::int[])`, [...s.idler]);
+  if (s.malzemeId !== undefined) ekle((n) => belgeMalzemeKosulu("'fis'", 'f.id', n), s.malzemeId);
   return { sql: kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : '', degerler };
 }
 export const malzemeFisiSay = async (db: Db, s: MalzemeFisiSuzgeci): Promise<number> => {
@@ -52,18 +53,38 @@ export const malzemeFisleriBul = (db: Db, idler: readonly number[]): Promise<Mal
 // 2023 b: teslim fişi, toplama listesi ve hareket fişi de aynı sırada. Hareket fişi "Tümü"de yoktur: her mal kabul ve teslim aynı
 // komutta bir hareket fişi de açar, Tümü'de aynı iş iki kez görünürdü; hareket fişi yalnız kendi türüyle süzülünce listelenir.
 export type BelgeKaynagi = 'fis' | 'mal_kabul' | 'teslim_fisi' | 'toplama' | 'hareket_fisi';
+// Belgenin en az bir satırı malzemenin mi (4470): her belge türü malzemeye kendi satır tablosundan bağlanır.
+function belgeMalzemeKosulu(kaynak: string, id: string, n: number): string {
+  const m = `$${String(n)}`;
+  return `CASE ${kaynak}
+    WHEN 'fis' THEN EXISTS (SELECT 1 FROM stok_malzeme_fisi_hareketi l JOIN stok_hareketi h ON h.id = l.hareket_id WHERE l.fis_id = ${id} AND h.malzeme_id = ${m})
+    WHEN 'mal_kabul' THEN EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = ${id} AND s.malzeme_id = ${m})
+    WHEN 'teslim_fisi' THEN EXISTS (SELECT 1 FROM stok_fis_satiri s JOIN stok_hareketi h ON h.id = s.hareket_id WHERE s.fis_id = ${id} AND h.malzeme_id = ${m})
+    WHEN 'toplama' THEN EXISTS (SELECT 1 FROM stok_toplama_kalemi k WHERE k.toplama_id = ${id} AND k.malzeme_id = ${m})
+    WHEN 'hareket_fisi' THEN EXISTS (SELECT 1 FROM stok_hareket_fisi_satiri s JOIN stok_hareketi h ON h.id = s.hareket_id WHERE s.fis_id = ${id} AND h.malzeme_id = ${m})
+    ELSE false END`;
+}
 export interface ListeFisiAnahtari { kaynak: BelgeKaynagi; id: number }
 const LISTE_FISI_BIRLESIMI = `(SELECT 'fis'::text AS kaynak, f.id, f.acilis FROM stok_malzeme_fisi f
   UNION ALL SELECT 'mal_kabul'::text, m.id, m.zaman FROM stok_mal_kabul m
   UNION ALL SELECT 'teslim_fisi'::text, t.id, t.zaman FROM stok_fis t
   UNION ALL SELECT 'toplama'::text, l.id, l.acilis FROM stok_toplama l
   UNION ALL SELECT 'hareket_fisi'::text, h.id, h.zaman FROM stok_hareket_fisi h) b
-  WHERE ($1::text IS NULL AND b.kaynak <> 'hareket_fisi') OR b.kaynak = $1`;
+  WHERE (($1::text IS NULL AND b.kaynak <> 'hareket_fisi') OR b.kaynak = $1) AND ($4::int IS NULL OR ${belgeMalzemeKosulu('b.kaynak', 'b.id', 4)})`;
 export const LISTE_FISI_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'b.acilis' }, ikincil: 'b.id', varsayilan: { sutun: 'b.acilis', yon: 'azalan' } };
-export const listeFisiSay = async (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null): Promise<number> =>
-  (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM ${LISTE_FISI_BIRLESIMI}`, [kaynak]))?.toplam ?? 0;
-export const listeFisleri = (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, sira: SiralamaIstegi<'acilis'>, d: Dilim): Promise<ListeFisiAnahtari[]> =>
-  db.sorgu(`SELECT b.kaynak, b.id FROM ${LISTE_FISI_BIRLESIMI} ORDER BY ${siralamaSql(LISTE_FISI_SIRALAMASI, sira)}, b.kaynak LIMIT $2 OFFSET $3`, [kaynak, d.sinir, d.atla]);
+// Sayımda $2 ve $3 kullanılmaz; malzeme $4 olarak listeyle aynı yerde kalsın diye boş geçilir.
+export const listeFisiSay = async (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, malzemeId: number | null = null): Promise<number> =>
+  (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM ${LISTE_FISI_BIRLESIMI} AND $2::int IS NULL AND $3::int IS NULL`, [kaynak, null, null, malzemeId]))?.toplam ?? 0;
+export const listeFisleri = (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, sira: SiralamaIstegi<'acilis'>, d: Dilim, malzemeId: number | null = null): Promise<ListeFisiAnahtari[]> =>
+  db.sorgu(`SELECT b.kaynak, b.id FROM ${LISTE_FISI_BIRLESIMI} ORDER BY ${siralamaSql(LISTE_FISI_SIRALAMASI, sira)}, b.kaynak LIMIT $2 OFFSET $3`, [kaynak, d.sinir, d.atla, malzemeId]);
+// Numarayla bulunan belgelerden yalnız malzemenin satırı olanlar (4470 malzeme içi Belgeler).
+export const malzemeninBelgeleri = async (db: Db, l: readonly ListeFisiAnahtari[], malzemeId: number): Promise<ListeFisiAnahtari[]> => {
+  if (l.length === 0) return [];
+  const olan = new Set((await db.sorgu<{ kaynak: string; id: number }>(
+    `SELECT b.kaynak, b.id FROM unnest($1::text[], $2::int[]) AS b(kaynak, id) WHERE ${belgeMalzemeKosulu('b.kaynak', 'b.id', 3)}`,
+    [l.map((x) => x.kaynak), l.map((x) => x.id), malzemeId])).map((x) => `${x.kaynak}:${String(x.id)}`));
+  return l.filter((x) => olan.has(`${x.kaynak}:${String(x.id)}`));
+};
 // Belgeler listesinde mal kabul ve malzeme fişi dışındaki belgeler: no, zaman, satır sayısı, varsa emir.
 export interface BelgeHam { id: number; no: string; zaman: string; satirSayisi: number; uretimEmriId: number | null; altTur: string | null }
 export const teslimFisleriBul = (db: Db, idler: readonly number[]): Promise<BelgeHam[]> =>

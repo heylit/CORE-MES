@@ -140,7 +140,8 @@ export async function malzemeFisiListesi(db: Db, s: MalzemeFisleriListesi): Prom
   // emirden (uretimEmriId) süzülür. Çözülemeyen metin boş liste verir, uydurulmaz.
   if (s.metin && no === null) {
     if (s.logoDurumu !== undefined || s.uretimEmriId !== undefined) return bosListe(s);
-    const bulunan = (await sorgular.belgeNoBul(db, s.metin)).filter((a) => s.tur === undefined || a.kaynak === s.tur);
+    const adaylar = (await sorgular.belgeNoBul(db, s.metin)).filter((a) => s.tur === undefined || a.kaynak === s.tur);
+    const bulunan = s.malzemeId === undefined ? adaylar : await sorgular.malzemeninBelgeleri(db, adaylar, s.malzemeId);
     return sayfaliListe(s, { say: async () => bulunan.length, satirlar: async () => listeSatirlari(db, bulunan) });
   }
   if (no !== null && s.tur !== undefined && s.tur !== no.tur) return bosListe(s);
@@ -150,14 +151,16 @@ export async function malzemeFisiListesi(db: Db, s: MalzemeFisleriListesi): Prom
   if (tur === 'mal_kabul' || digerBelgeMi(tur) || (tur === undefined && !yalnizFis)) {
     if ((tur === 'mal_kabul' || digerBelgeMi(tur)) && yalnizFis) return bosListe(s);
     if (no !== null) {
+      if (s.malzemeId !== undefined && (await sorgular.malzemeninBelgeleri(db, [{ kaynak: 'mal_kabul', id: no.id }], s.malzemeId)).length === 0) return bosListe(s);
       const m = await sorgular.malKabullerBul(db, [no.id]);
       return sayfaliListe(s, { say: async () => m.length, satirlar: async () => m.map(malKabulSatiri) });
     }
     const kaynak: sorgular.BelgeKaynagi | null = tur === 'mal_kabul' || digerBelgeMi(tur) ? tur : null;
-    const l = await sayfaliListe(s, { say: () => sorgular.listeFisiSay(db, kaynak), satirlar: (d) => sorgular.listeFisleri(db, kaynak, s, d) });
+    const m = s.malzemeId ?? null;
+    const l = await sayfaliListe(s, { say: () => sorgular.listeFisiSay(db, kaynak, m), satirlar: (d) => sorgular.listeFisleri(db, kaynak, s, d, m) });
     return { ...l, satirlar: await listeSatirlari(db, l.satirlar) };
   }
-  const suzgec: sorgular.MalzemeFisiSuzgeci = { tur, uretimEmriId: s.uretimEmriId, ...(no ? { idler: [no.id] } : {}) };
+  const suzgec: sorgular.MalzemeFisiSuzgeci = { tur, uretimEmriId: s.uretimEmriId, malzemeId: s.malzemeId, ...(no ? { idler: [no.id] } : {}) };
   if (s.logoDurumu === undefined) {
     const l = await sayfaliListe(s, { say: () => sorgular.malzemeFisiSay(db, suzgec), satirlar: (d) => sorgular.malzemeFisleri(db, suzgec, s, d) });
     return { ...l, satirlar: (await ozetler(db, l.satirlar)).ozet.map(fisSatiri) };

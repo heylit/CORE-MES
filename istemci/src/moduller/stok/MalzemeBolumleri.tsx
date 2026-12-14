@@ -1,19 +1,21 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { BakiyeSatiri, HareketlerCevabi, MalzemeAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Kart, Sekmeler, Tablo, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { BakiyeSatiri, HareketlerCevabi, MalzemeAyrintiCevabi, MalzemeFisleriCevabi, MalzemeFisiListeSatiri, RefakatKartlariCevabi, RefakatKartlariSatiri, SonDuzeltmelerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { DurumKutusu, Kart, Rozet, Sekmeler, Tablo, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { birimliMiktar, miktarMetni, zamanMetni } from './gorunum.ts';
+import { birimliMiktar, miktarMetni, SAYIM_KAYNAGI, zamanMetni } from './gorunum.ts';
 import { HareketTablosu } from './Hareketler.tsx';
 import { SonPartiler } from './MalzemeAyrinti.tsx';
+import { ayrintiYolu, FisTuruRozeti } from './MalzemeFisleri.tsx';
 import { MalzemeMalKabulleri } from './MalzemeMalKabulleri.tsx';
 import { hataMetni } from './ortak.tsx';
+import { farkMetni } from './SayimOnaylari.tsx';
 
-// 4470: malzeme içi bölümler. Özet bugünkü ayrıntı kartlarıdır; ötekiler kendi tam tablosudur. Malzeme fişleri, sayım ve
-// malzeme akışı sekmeleri, uçları malzemeye göre süzünce (D4) eklenir; bugün süzgeçsiz uç başka malzemenin satırını da verir.
-export const MALZEME_BOLUMLERI = ['ozet', 'konumlar', 'hareketler', 'transferler', 'belgeler', 'partiler'] as const;
+// 4470: malzeme içi bölümler. Özet bugünkü ayrıntı kartlarıdır; ötekiler kendi tam tablosudur. Sayım, malzeme akışı ve
+// belgeler uçtan malzemeye süzülmüş gelir (malzemeId).
+export const MALZEME_BOLUMLERI = ['ozet', 'konumlar', 'hareketler', 'transferler', 'sayim', 'akis', 'belgeler', 'partiler'] as const;
 export type MalzemeBolumu = (typeof MALZEME_BOLUMLERI)[number];
 
 export function MalzemeOzetSeridi({ m }: { m: MalzemeAyrintiCevabi }) {
@@ -34,12 +36,15 @@ export function MalzemeOzetSeridi({ m }: { m: MalzemeAyrintiCevabi }) {
   );
 }
 
-export function malzemeSekmeleri(m: MalzemeAyrintiCevabi): Sekme<MalzemeBolumu>[] {
+// Sayım sekmesi yalnız düzeltme ucunu okuyana (stok.sayim ya da stok.sayim-onayla) görünür; öteki sekmeler stok okumasıyla açılır.
+export function malzemeSekmeleri(m: MalzemeAyrintiCevabi, sayimGorur = false): Sekme<MalzemeBolumu>[] {
   return [
     { anahtar: 'ozet', baslik: 'Özet', simge: 'dash' },
     { anahtar: 'konumlar', baslik: 'Konumlar', simge: 'target', sayi: new Set(m.bakiyeler.map((b) => b.konumId)).size },
     { anahtar: 'hareketler', baslik: 'Hareketler', simge: 'sort' },
     { anahtar: 'transferler', baslik: 'Transferler', simge: 'pallet' },
+    ...(sayimGorur ? [{ anahtar: 'sayim' as const, baslik: 'Sayım', simge: 'check' as const }] : []),
+    { anahtar: 'akis', baslik: 'Malzeme akışı', simge: 'route' },
     { anahtar: 'belgeler', baslik: 'Belgeler', simge: 'file' },
     { anahtar: 'partiler', baslik: 'Partiler', simge: 'tag' },
   ];
@@ -68,10 +73,74 @@ function Hareketler({ id, tur }: { id: number; tur?: 'transfer' }) {
   return <Kart baslik={baslik} sag={<Link to={`/stok/hareketler?malzemeId=${id}${tur ? `&tur=${tur}` : ''}`}>CSV ve süzgeç</Link>}>{h.isPending ? <DurumKutusu durum="yukleniyor" /> : <HareketTablosu satirlar={h.data.satirlar} saatle />}</Kart>;
 }
 
+type DuzeltmeSatiri = SonDuzeltmelerCevabi['satirlar'][number];
+function Sayimlar({ id }: { id: number }) {
+  const l = useQuery({ queryKey: anahtarlar.liste('sayim-duzeltmeleri', { gun: 90, malzemeId: id }), queryFn: () => api.get<SonDuzeltmelerCevabi>(`/stok/sayim-duzeltmeleri?gun=90&malzemeId=${id}`) });
+  const sutunlar: Sutun<DuzeltmeSatiri>[] = [
+    { anahtar: 'fis', baslik: 'Fiş', mono: true, sabit: 'sol', hucre: (h) => h.fisNo ?? `#${h.hareketId}` },
+    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (h) => zamanMetni(h.zaman) },
+    { anahtar: 'goz', baslik: 'Göz', mono: true, hucre: (h) => <Link to={`/stok/konumlar/${h.konumId}`}>{h.konumKod}</Link>, csv: (h) => h.konumKod },
+    { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (h) => h.partiEtiketi ?? '—' },
+    { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', hucre: (h) => <strong>{farkMetni(h.fark)}</strong> },
+    { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (h) => SAYIM_KAYNAGI[h.kaynak] },
+    { anahtar: 'kim', baslik: 'Sayan / onaylayan', kes: true, hucre: (h) => [h.sayanAd ?? '—', h.onaylayanAd ?? 'eşik içi'].join(' / ') },
+    { anahtar: 'durum', baslik: '', hucre: (h) => (h.geriAlindi ? <Rozet ton="pasif">Geri alındı</Rozet> : <span />) },
+  ];
+  return (
+    <Kart baslik="Sayım düzeltmeleri (son 90 gün)" sag={<Link to="/stok/sayim-duzeltme">Sayım ve düzeltme</Link>}>
+      {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
+        : l.isPending ? <DurumKutusu durum="yukleniyor" />
+        : <Tablo etiket="Sayım düzeltmeleri" kip="kayit" sutunlar={sutunlar} satirlar={l.data.satirlar} satirAnahtari={(h) => h.hareketId} bosMesaj="Son 90 günde bu malzemede sayım düzeltmesi yok." />}
+    </Kart>
+  );
+}
+
+const KART_DURUMU = (k: RefakatKartlariSatiri) => (k.refakat.durum === 'iptal' ? 'İptal' : k.refakat.birlestigi ? 'Birleşti' : 'Açık');
+function Akis({ id }: { id: number }) {
+  const l = useQuery({ queryKey: anahtarlar.liste('refakat-kartlari', { durum: 'tumu', malzemeId: id }), queryFn: () => api.get<RefakatKartlariCevabi>(`/stok/refakat-kartlari?durum=tumu&malzemeId=${id}`) });
+  const sutunlar: Sutun<RefakatKartlariSatiri>[] = [
+    { anahtar: 'kart', baslik: 'Kart', mono: true, sabit: 'sol', hucre: (k) => <Link to={`/stok/refakat-kartlari?kart=${k.refakat.id}`}>{k.refakat.etiket}</Link>, csv: (k) => k.refakat.etiket },
+    { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (k) => k.refakat.emirNo ?? '—' },
+    { anahtar: 'urun', baslik: 'Ürün', kes: true, hucre: (k) => k.urun?.ad ?? '—' },
+    { anahtar: 'lot', baslik: 'Lot', mono: true, hucre: (k) => k.refakat.lotNo ?? 'Lot bekliyor' },
+    { anahtar: 'verilen', baslik: 'Verilen', hizala: 'sag', hucre: (k) => miktarMetni(k.refakat.verilen) },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (k) => <Rozet ton={k.refakat.durum === 'iptal' ? 'pasif' : 'bilgi'}>{KART_DURUMU(k)}</Rozet>, csv: KART_DURUMU },
+    { anahtar: 'zaman', baslik: 'Açılış', kirilmaz: true, hucre: (k) => zamanMetni(k.refakat.kayitZamani) },
+  ];
+  return (
+    <Kart baslik="Malzeme akışı (refakat kartları)" sag={<Link to="/stok/refakat-kartlari">Bütün kartlar</Link>}>
+      {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
+        : l.isPending ? <DurumKutusu durum="yukleniyor" />
+        : <Tablo etiket="Malzeme akışı" kip="kayit" sutunlar={sutunlar} satirlar={l.data.kartlar} satirAnahtari={(k) => k.refakat.id} bosMesaj="Bu malzemeyle açılmış refakat kartı yok." />}
+    </Kart>
+  );
+}
+
+// Mal kabuller yukarıda kendi ayrıntısıyla durur; burada malzemenin öteki belgeleri (fiş, teslim fişi, toplama, hareket fişi değil).
+function Fisler({ id }: { id: number }) {
+  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-fisleri', { malzemeId: id }), queryFn: () => api.get<MalzemeFisleriCevabi>(`/stok/malzeme-fisleri?malzemeId=${id}&sayfaBoyu=50`) });
+  const satirlar = (l.data?.satirlar ?? []).filter((f) => f.tur !== 'mal_kabul');
+  const sutunlar: Sutun<MalzemeFisiListeSatiri>[] = [
+    { anahtar: 'no', baslik: 'Belge no', mono: true, sabit: 'sol', hucre: (f) => <Link to={ayrintiYolu(f)}>{f.no}</Link>, csv: (f) => f.no },
+    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (f) => zamanMetni(f.acilis) },
+    { anahtar: 'tur', baslik: 'Tür', hucre: (f) => <FisTuruRozeti tur={f.tur} /> },
+    { anahtar: 'satir', baslik: 'Satır', hizala: 'sag', hucre: (f) => f.satirSayisi },
+  ];
+  return (
+    <Kart baslik="Fişler ve belgeler" sag={<Link to="/stok/malzeme-fisleri">Bütün belgeler</Link>}>
+      {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
+        : l.isPending ? <DurumKutusu durum="yukleniyor" />
+        : <Tablo etiket="Fişler ve belgeler" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(f) => `${f.tur}-${f.id}`} bosMesaj="Bu malzemenin fişi yok." />}
+    </Kart>
+  );
+}
+
 export function MalzemeBolumIcerigi({ bolum, id, m }: { bolum: Exclude<MalzemeBolumu, 'ozet'>; id: number; m: MalzemeAyrintiCevabi }) {
   if (bolum === 'konumlar') return <Konumlar m={m} />;
   if (bolum === 'hareketler') return <Hareketler id={id} />;
   if (bolum === 'transferler') return <Hareketler id={id} tur="transfer" />;
-  if (bolum === 'belgeler') return <MalzemeMalKabulleri malzemeId={id} />;
+  if (bolum === 'sayim') return <Sayimlar id={id} />;
+  if (bolum === 'akis') return <Akis id={id} />;
+  if (bolum === 'belgeler') return <><MalzemeMalKabulleri malzemeId={id} /><Fisler id={id} /></>;
   return <SonPartiler malzemeId={id} />;
 }

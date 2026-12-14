@@ -213,9 +213,12 @@ export function MalzemeAyrinti() {
   const sepetYetkisi = useIslem('stok.transfer');
   const ayirabilir = useIslem('stok.statu-degistir');
   const sayabilir = useIslem('stok.sayim');
+  const sayimGorur = useIslem('stok.sayim-onayla') || sayabilir;
   const [islem, setIslem] = useState<Islem | null>(null);
   const [adres, setAdres] = useSearchParams();
-  const bolum: MalzemeBolumu = (MALZEME_BOLUMLERI as readonly string[]).includes(adres.get('bolum') ?? '') ? (adres.get('bolum') as MalzemeBolumu) : 'ozet';
+  const istenenBolum: MalzemeBolumu = (MALZEME_BOLUMLERI as readonly string[]).includes(adres.get('bolum') ?? '') ? (adres.get('bolum') as MalzemeBolumu) : 'ozet';
+  // Sayım sekmesi düzeltme ucunu okumayana yoktur; adreste gelse de Özet açılır.
+  const bolum: MalzemeBolumu = istenenBolum === 'sayim' && !sayimGorur ? 'ozet' : istenenBolum;
   const bolumSec = (b: MalzemeBolumu) => { const y = new URLSearchParams(adres); if (b === 'ozet') y.delete('bolum'); else y.set('bolum', b); setAdres(y, { replace: true }); };
   const [oneriMiktari, setOneriMiktari] = useState('');
   const statuAdi = useStatuAdi();
@@ -296,7 +299,7 @@ export function MalzemeAyrinti() {
         </>} />
       <MalzemeOzetSeridi m={m.data} />
       <div className="tc-stok-bolum-sar">
-        <MalzemeBolumSecici ad={s.ad ?? `Kart ${s.malzemeId}`} sekmeler={malzemeSekmeleri(m.data)} secili={bolum} sec={bolumSec} />
+        <MalzemeBolumSecici ad={s.ad ?? `Kart ${s.malzemeId}`} sekmeler={malzemeSekmeleri(m.data, sayimGorur)} secili={bolum} sec={bolumSec} />
         <div className="tc-stok-bolum">
       {bolum !== 'ozet' ? <MalzemeBolumIcerigi bolum={bolum} id={id} m={m.data} /> : <>
       <Kart baslik="Bakiye satırları"><Tablo etiket="Bakiye satırları" kip="kaydir" sutunlar={sutunlar} satirlar={m.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." /></Kart>

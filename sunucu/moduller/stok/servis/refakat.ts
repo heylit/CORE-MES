@@ -48,8 +48,8 @@ export async function refakatPartisiOku(db: Db, id: number): Promise<RefakatPart
 }
 // Refakat kartları sayfası (kart #708, 3716): emrin özeti bir kez okunur (basım denetimi yok; iptal emrin kartı da listelenir); aynı emrin
 // kartları ürünü paylaşır. Okunamayan emir yalnız kendi satırını boşaltır. Sırayla: işlemdeki tek bağlantıda sorgular eşzamanlı koşamaz.
-export async function refakatKartlari(db: Db, durum: 'acik' | 'tumu'): Promise<RefakatKartlariCevabi> {
-  const satirlar = await sorgular.refakatKartlariListe(db, durum === 'tumu', REFAKAT_KARTLARI_SINIRI + 1);
+export async function refakatKartlari(db: Db, durum: 'acik' | 'tumu', malzemeId: number | null = null): Promise<RefakatKartlariCevabi> {
+  const satirlar = await sorgular.refakatKartlariListe(db, durum === 'tumu', REFAKAT_KARTLARI_SINIRI + 1, malzemeId);
   const kartlar = await refakatPartileriCevir(db, satirlar.slice(0, REFAKAT_KARTLARI_SINIRI));
   const emirler = new Map<number, Awaited<ReturnType<typeof refakatEmirOzeti>>>();
   for (const id of new Set(kartlar.map((k) => k.uretimEmriId))) emirler.set(id, await refakatEmirOzeti(db, id));
