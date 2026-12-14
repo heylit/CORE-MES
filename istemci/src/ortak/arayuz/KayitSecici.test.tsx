@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { MakineSecici, type SecimAramaCevabi, type SecimKaydi } from './KayitSecici.tsx';
+import { MakineSecici, MalzemeSecici, type SecimAramaCevabi, type SecimKaydi } from './KayitSecici.tsx';
 
 const kayit = (id: number, kod: string, ust: number | null = 10, aktif = true): SecimKaydi =>
   ({ id, kod, ad: `Deneme ${kod}`, aktif, ust: ust === null ? null : { id: ust, kod: `IS-${ust}`, ad: 'Deneme İstasyon' } });
@@ -74,5 +74,19 @@ describe('KayitSecici (#1317)', () => {
     cleanup();
     sar(<MakineSecici etiket="Makine" deger={null} sec={() => undefined} disabled />);
     expect((screen.getByRole('button', { name: 'Makine' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('4463: altBolum verilirse listenin altında yazılan metinle çizilir; verilmezse yoktur', async () => {
+    sunucu(() => ({ sonuclar: [kayit(1, 'M-1', null)], dahaVar: false }));
+    sar(<MalzemeSecici etiket="Parça" deger={null} sec={vi.fn()} altBolum={(ara) => <p>Ek bölüm: {ara}</p>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Parça' }));
+    await screen.findByRole('option', { name: /M-1/ });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Parça ara' }), { target: { value: 'rul' } });
+    expect(await screen.findByText('Ek bölüm: rul')).toBeTruthy();
+    cleanup();
+    sar(<MalzemeSecici etiket="Parça" deger={null} sec={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Parça' }));
+    await screen.findByRole('option', { name: /M-1/ });
+    expect(screen.queryByText(/Ek bölüm/)).toBeNull();
   });
 });

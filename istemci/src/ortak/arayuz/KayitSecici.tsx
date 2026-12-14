@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, hataIletisi } from '../veri/api.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { Simge } from './Simge.tsx';
 import { useAcilirKonum } from './acilir-konum.ts';
+import { useMalzemeLogoSecimi } from './malzeme-logo-yuvasi.tsx';
 import './kayit-secici.css';
 
 // Sahip modülün seçim arama ucunun ortak cevabı (kart #1317): her `*/secim-ara` ucu bu biçimde döner. `ust` gruplamadır
@@ -30,6 +31,8 @@ export interface KayitSeciciOzellikleri {
   bosaltilabilir?: boolean;
   pasifler?: boolean;
   yerTutucu?: string;
+  // Sahibin listesinin altına eklenen bölüm (4463: malzeme seçicide "Logo'da"); yazılan arama metniyle çizilir, verilmezse seçici aynen kalır.
+  altBolum?: (ara: string) => ReactNode;
 }
 
 const BEKLEME_MS = 250;
@@ -39,7 +42,7 @@ const sorguMetni = (s: Record<string, string | number | boolean | undefined>) =>
 
 // Sunucuda arayan seçici (kart #1317, RAPOR V3): kayıtlar sahibin arama ucundan sayfa sayfa gelir, yazdıkça yeniden aranır.
 // Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasifler, yerTutucu = 'Seçiniz', yol, suzgec = {}, simge }: KayitSeciciOzellikleri & {
+export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasifler, yerTutucu = 'Seçiniz', yol, suzgec = {}, simge, altBolum }: KayitSeciciOzellikleri & {
   yol: string;
   suzgec?: Record<string, string | number | undefined>;
   simge: SimgeAdi;
@@ -145,6 +148,7 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
               </button>
             </div>
           )}
+          {altBolum && <div className="tc-ksecici-alt">{altBolum(aranan)}</div>}
         </div>,
         document.body,
       )}
@@ -163,8 +167,15 @@ export function MakineSecici({ istasyonId, ...o }: KayitSeciciOzellikleri & { is
 }
 
 // Malzemeler modülünün ucu (kart #1319; uç birleşmeden kullanılmaz). `tur` kart türüyle daraltır.
+// 4463: listenin altında "Logo'da" bölümü (parçalar kuruluysa); alma penceresi açılır katmanın dışındadır.
 export function MalzemeSecici({ tur, ...o }: KayitSeciciOzellikleri & { tur?: string }) {
-  return <KayitSecici {...o} yol="/malzemeler/secim-ara" suzgec={{ tur }} simge="box" />;
+  const logo = useMalzemeLogoSecimi();
+  return (
+    <>
+      <KayitSecici altBolum={logo.bolum} {...o} yol="/malzemeler/secim-ara" suzgec={{ tur }} simge="box" />
+      {logo.pencere}
+    </>
+  );
 }
 
 // Kişiler modülünün ucu (kart #1320; uç birleşmeden kullanılmaz). Yalnız kimlik ve ad döner; sicil `kod` alanındadır.
