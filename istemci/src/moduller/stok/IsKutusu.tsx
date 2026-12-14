@@ -114,7 +114,9 @@ export function IsKutusu({ gomulu = false }: { gomulu?: boolean } = {}) {
   const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'panel'], queryFn: () => api.get<PanelCevabi>('/stok/panel') });
   // Okuma sayfası yazmaz: eşlenmemiş harita yeri yalnız iş olarak söylenir, eşleme tanım yetkilisinin düğmesiyle koşar.
   const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
-  const l = s.data ? isler(s.data, tanimlar ? h.data?.eslenmemis ?? 0 : 0) : [];
+  // İşler sayfasına gömülüyken (4470) tablodaki satırlar burada yinelenmez: yalnız tabloya gelmeyen işler kalır.
+  const tablodakiler = { teslimBekleyenIstek: 0, depoyaGelenTeslim: 0, kabuldeBekleyen: 0, eksiBakiye: 0, defterFarki: 0, kritik: 0, logoFarki: 0, sayimBekleyen: 0, fasondaEksik: 0, logoHatasi: 0 };
+  const l = s.data ? isler(gomulu ? { ...s.data, ...tablodakiler } : s.data, tanimlar ? h.data?.eslenmemis ?? 0 : 0) : [];
   const d = p.data;
   return (
     <section className="tc-stok">
@@ -129,8 +131,8 @@ export function IsKutusu({ gomulu = false }: { gomulu?: boolean } = {}) {
       />}
       {(s.isPending || p.isPending) && <DurumKutusu durum="yukleniyor" />}
       {s.isError && <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => void s.refetch()} />}
-      {s.data && (
-        <Kart baslik="Bekleyen işler">
+      {s.data && !(gomulu && l.length === 0) && (
+        <Kart baslik={gomulu ? 'Diğer bekleyenler' : 'Bekleyen işler'}>
           <div className="tc-stok-isler">
             {l.length === 0 && <div className="tc-stok-is tc-stok-is-tamam"><div><strong>Her şey yolunda</strong><span>Bekleyen kabul, eksi bakiye, kritik stok ya da Logo farkı yok.</span></div></div>}
             {l.map((i) => (
