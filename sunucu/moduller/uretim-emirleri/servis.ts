@@ -699,7 +699,8 @@ export async function emirAyrintisi(db: Db, id: number): Promise<EmirAyrintiCeva
   const adlar = await adlariAl(db);
   const bekletmeler = (await sorgular.bekletmeOlaylari(db, id)).map(({ kisiId, ...b }) => ({ ...b, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
   const partiOzeti = satir.ustKayit ? ustKaydinOzeti(await sorgular.ustKaydinPartileri(db, id)) : null;
-  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti };
+  const adetDegisimleri = (await sorgular.adetDegisimleri(db, id)).map(({ kisiId, ...a }) => ({ ...a, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
+  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti, adetDegisimleri };
 }
 
 /* ---------------- bekletme (3050 a) ---------------- */

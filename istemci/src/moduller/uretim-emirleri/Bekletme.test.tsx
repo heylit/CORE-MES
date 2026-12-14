@@ -144,6 +144,24 @@ describe('3050 bekletme: emir sayfası', () => {
     expect(beklet.querySelector('td[data-baslik="Neden"]')?.textContent).toBe('Kalite kararı bekleniyor · Deneme notu');
     expect(within(beklet).getByText('Deneme Planlamaci')).toBeTruthy();
   });
+
+  // 4474: adet değişimi defterde eski ve yeni adet, neden ve kişiyle; okuyan da görür.
+  it('kayıt defteri "Adet değişti" satırını zamanına göre gösterir', async () => {
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/1': () => ayrinti(PLANLI, {
+        bekletmeler: [{ id: 1, olay: 'beklet', neden: 'kalite', not: null, kisi: { id: 7, ad: 'Deneme Planlamaci' }, zaman: '2026-10-06T09:30:00+00:00' }],
+        adetDegisimleri: [{ id: 1, eski: 3, yeni: 5, neden: 'Deneme siparisi artti', kisi: { id: 7, ad: 'Deneme Planlamaci' }, zaman: '2026-10-06T08:00:00+00:00' }],
+      }),
+    });
+    ac(ekran, '/uretim-emirleri/1?sekme=kayitlar');
+    const defter = await screen.findByRole('table', { name: 'Kayıt defteri' });
+    const olaylar = within(defter).getAllByRole('row').slice(1).map((r) => r.querySelector('td[data-baslik="Olay"]')?.textContent);
+    expect(olaylar).toEqual(['Adet değişti', 'Bekletildi']);
+    const satir = within(defter).getByText('Adet değişti').closest('tr')!;
+    expect(satir.querySelector('td[data-baslik="Adet"]')?.textContent).toBe('3 → 5');
+    expect(satir.querySelector('td[data-baslik="Neden"]')?.textContent).toBe('Deneme siparisi artti');
+    expect(within(satir).getByText('Deneme Planlamaci')).toBeTruthy();
+  });
 });
 
 describe('bekleme süresi ve kısa neden (3416-1)', () => {

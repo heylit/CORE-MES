@@ -209,6 +209,18 @@ describe('4474 adet değişimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([defter[0]!.alanlar['adet']!.eski, defter[0]!.alanlar['adet']!.yeni], [3, 5]);
   });
 
+  test('emir ayrıntısı adet değişimlerini sırayla kişi ve nedenle verir; denetim yetkisi olmayan da görür', async () => {
+    const id = await ac(3);
+    const e = await ayrinti(id);
+    assert.equal((await degistir(id, { adet: 5, neden: 'Bir', surum: e.surum })).durum, 200);
+    assert.equal((await degistir(id, { adet: 4, neden: 'İki', surum: e.surum + 1 })).durum, 200);
+    assert.equal(kullanicilar.get('operator')!.islemler.includes('denetim.oku' as never), false);
+    const c = await istek<{ adetDegisimleri?: { eski: number; yeni: number; neden: string; kisi: { id: number; ad: string } }[] }>('operator', 'GET', `/uretim-emirleri/${id}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(c.govde.adetDegisimleri?.map((a) => [a.eski, a.yeni, a.neden, a.kisi.id]),
+      [[3, 5, 'Bir', kullanicilar.get('planlama_proje')!.id], [5, 4, 'İki', kullanicilar.get('planlama_proje')!.id]]);
+  });
+
   test('aynı adet: 200, sürüm ve iz değişmez, olay yayılmaz', async () => {
     const id = await ac(3);
     const e = await ayrinti(id);

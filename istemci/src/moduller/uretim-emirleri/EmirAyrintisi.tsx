@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
-import type { Bekletme, BekletmeOlayi, EmirAyrintiCevabi, EmirIlerlemesi, UretimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdetDegisimiOlayi, Bekletme, BekletmeOlayi, EmirAyrintiCevabi, EmirIlerlemesi, UretimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { AdimListesi, Dugme, DurumKutusu, Kart, Menu, Rozet, Sekmeler, Simge, Tablo, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -39,22 +39,23 @@ import './uretim-emirleri.css';
 type Emir = EmirAyrintiCevabi['emir'];
 
 // Kayıt defteri üretim kayıtlarını ve bekletme olaylarını (3050 a, "Bekletildi", "Devam etti") birlikte, zamana göre gösterir.
-type DefterSatiri = { tur: 'kayit'; k: UretimKaydi } | { tur: 'bekletme'; b: BekletmeOlayi };
+type DefterSatiri = { tur: 'kayit'; k: UretimKaydi } | { tur: 'bekletme'; b: BekletmeOlayi } | { tur: 'adet'; a: AdetDegisimiOlayi };
 const KAYIT_SUTUNLARI: Sutun<DefterSatiri>[] = [
-  { anahtar: 'olay', baslik: 'Olay', hucre: (s) => s.tur === 'kayit' ? OLAY_ETIKETI[s.k.olay] : s.b.olay === 'beklet' ? 'Bekletildi' : 'Devam etti' },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (s) => s.tur === 'kayit' ? kayitAdedi(s.k) : null },
-  { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.tur === 'kayit' ? kayitNedeni(s.k)
+  { anahtar: 'olay', baslik: 'Olay', hucre: (s) => s.tur === 'kayit' ? OLAY_ETIKETI[s.k.olay] : s.tur === 'adet' ? 'Adet değişti' : s.b.olay === 'beklet' ? 'Bekletildi' : 'Devam etti' },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (s) => s.tur === 'kayit' ? kayitAdedi(s.k) : s.tur === 'adet' ? `${String(s.a.eski)} → ${String(s.a.yeni)}` : null },
+  { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.tur === 'kayit' ? kayitNedeni(s.k) : s.tur === 'adet' ? s.a.neden
     : s.b.neden === null ? null : `${beklemeNedeni({ neden: s.b.neden })}${s.b.not ? ` · ${s.b.not}` : ''}` },
-  { anahtar: 'kisi', baslik: 'Kişi', hucre: (s) => s.tur === 'kayit' ? kayitKisisi(s.k) : s.b.kisi.ad },
-  { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (s) => zamanMetni(s.tur === 'kayit' ? s.k.zaman : s.b.zaman) },
+  { anahtar: 'kisi', baslik: 'Kişi', hucre: (s) => s.tur === 'kayit' ? kayitKisisi(s.k) : s.tur === 'adet' ? s.a.kisi.ad : s.b.kisi.ad },
+  { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (s) => zamanMetni(defterZamani(s)) },
 ];
+const defterZamani = (s: DefterSatiri): string => (s.tur === 'kayit' ? s.k.zaman : s.tur === 'adet' ? s.a.zaman : s.b.zaman);
+const defterAnahtari = (s: DefterSatiri): string => (s.tur === 'kayit' ? String(s.k.id) : s.tur === 'adet' ? `a${String(s.a.id)}` : `b${String(s.b.id)}`);
 const defterSatirlari = (v: EmirAyrintiCevabi): DefterSatiri[] => {
-  const bekletmeler = v.bekletmeler ?? [];
-  if (bekletmeler.length === 0) return v.kayitlar.map((k) => ({ tur: 'kayit', k }));
-  const zaman = (s: DefterSatiri) => Date.parse(s.tur === 'kayit' ? s.k.zaman : s.b.zaman);
-  // Sunucu kayıtları eskiden yeniye verir; bekletme olayları zamanına göre araya girer (aynı anda kayıt önce).
-  return [...v.kayitlar.map((k): DefterSatiri => ({ tur: 'kayit', k })), ...bekletmeler.map((b): DefterSatiri => ({ tur: 'bekletme', b }))]
-    .map((s, i) => ({ s, i })).sort((a, b) => zaman(a.s) - zaman(b.s) || a.i - b.i).map((x) => x.s);
+  const ekler: DefterSatiri[] = [...(v.bekletmeler ?? []).map((b): DefterSatiri => ({ tur: 'bekletme', b })), ...(v.adetDegisimleri ?? []).map((a): DefterSatiri => ({ tur: 'adet', a }))];
+  if (ekler.length === 0) return v.kayitlar.map((k) => ({ tur: 'kayit', k }));
+  // Sunucu kayıtları eskiden yeniye verir; bekletme ve adet değişimi zamanına göre araya girer (aynı anda kayıt önce).
+  return [...v.kayitlar.map((k): DefterSatiri => ({ tur: 'kayit', k })), ...ekler]
+    .map((s, i) => ({ s, i })).sort((a, b) => Date.parse(defterZamani(a.s)) - Date.parse(defterZamani(b.s)) || a.i - b.i).map((x) => x.s);
 };
 
 // Emir sayfası (3039): üstte kimlik, yaşam döngüsü ve dört özet; altta sekmeler. Her bilgi tek yerde durur: adımlar yalnız "Adımlar"
@@ -405,7 +406,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                   </section>
                 )}
                 <Tablo etiket="Kayıt defteri" sutunlar={KAYIT_SUTUNLARI} satirlar={defterSatirlari(ayrinti.data)}
-                  satirAnahtari={(s) => s.tur === 'kayit' ? s.k.id : `b${String(s.b.id)}`} bosMesaj="Henüz kayıt yok" />
+                  satirAnahtari={defterAnahtari} bosMesaj="Henüz kayıt yok" />
               </>
             )}
           </div>

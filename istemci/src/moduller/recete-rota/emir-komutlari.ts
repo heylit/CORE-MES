@@ -314,6 +314,16 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
       return { yol: `/adimli-emirler/${String(kimlik(girdi['id'], 'emir'))}/emir-turu`, govde: { emirTuru, surum: ekranSurumu(girdi) }, tekrarKorumali: true };
     },
   },
+  // 4474: başlamamış emrin adedi nedenle değişir; koşulları sahibi denetler.
+  'emir-adet': {
+    hazirla: async (girdi) => {
+      const adet = girdi['adet'];
+      const neden = typeof girdi['neden'] === 'string' ? girdi['neden'].trim() : '';
+      if (typeof adet !== 'number' || !Number.isInteger(adet) || adet < 1) throw hata(422, 'Yeni adedi girin.');
+      if (neden === '') throw hata(422, 'Neden yazın.');
+      return { yol: `/adimli-emirler/${String(kimlik(girdi['id'], 'emir'))}/adet`, govde: { adet, neden, surum: ekranSurumu(girdi) }, tekrarKorumali: true };
+    },
+  },
   // 3755: revizyonu seçilmemiş açık emre parça (çizim) revizyonu sabitlenir; sahibi açık ve boş olduğunu denetler.
   'emir-parca-revizyonu': {
     hazirla: async (girdi) => ({
