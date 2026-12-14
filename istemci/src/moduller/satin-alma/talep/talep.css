@@ -321,7 +321,12 @@
 .sa-tl-siparis { display: inline-flex; align-items: baseline; gap: var(--b-1); }
 .sa-ts { display: grid; gap: var(--b-3); padding: var(--b-2) 0 var(--b-3); min-width: 0; }
 .sa-ts-bolum { display: grid; gap: var(--b-3); min-width: 0; }
-.sa-ts-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+/* 4469: kart ayrıntısı kalem tablosunun alt satırıdır: satırın zemininde, Kalem sütununun hizasında, ad ve değer yan yana. */
+.sa-ts-kalemler .tc-tablo-kap:not([data-kip]) .tc-tablo tr.tc-tablo-ayrinti > td { padding: 0 var(--b-3) var(--tablo-hucre) calc(var(--dokunma) + var(--b-3)); background: var(--panel-solid); }
+.sa-ts-kalemler .sa-talep-ayrinti { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-4); }
+.sa-ts-kalemler .sa-talep-ayrinti dl { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); margin: 0; }
+.sa-ts-kalemler .sa-talep-ayrinti dl > div { display: inline-flex; gap: var(--b-1); min-width: 0; }
+.sa-ts-kalemler .sa-talep-ayrinti dl > div > dt { flex: none; }
 .sa-ts-gecmis { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
 .sa-ts-gecmis > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-2); align-items: start; padding-bottom: var(--b-2); border-bottom: 1px solid var(--edge); }
 .sa-ts-gecmis > li:last-child { border-bottom: 0; }

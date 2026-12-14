@@ -73,7 +73,7 @@ function Kalemler({ t }: { t: Talebim }) {
   ];
   const sartlilar = t.benim ? t.kalemler.filter((k) => (k.sartliAlternatifler ?? []).length > 0) : [];
   return (
-    <div className="sa-ts-bolum">
+    <div className="sa-ts-bolum sa-ts-kalemler">
       <Tablo etiket={`${t.no} kalemleri`} kip="kayit" sutunlar={sutunlar} satirlar={t.kalemler} satirAnahtari={(k) => k.id ?? k.ad}
         ayrinti={t.benim ? (k) => (k.malzeme ? <KartAyrintisi m={k.malzeme} /> : null) : undefined} />
       {/* Kendi talebinde bugünkü ayrıntı aynen: şartlı alternatif onayı ve çizimler (başkasının talebinde yok; çizim 3442-2). */}
@@ -155,7 +155,8 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
   const islemler = useOturum().data?.islemler ?? [];
   const git = useNavigate();
   const is = talepEylemi(t, islemler);
-  // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada.
+  // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada. 4469 (kullanıcı 14.12): ikinciler
+  // sayfanın altında değil başlıkta, birincilin yanında durur.
   const eylemler = [
     ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => void git(is.adres) }] : []),
     ...(t.benim && t.duzenlenebilir ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
@@ -165,7 +166,8 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
     <div className="sa-ts">
       <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: 'Taleplere dön', yap: geri }}
         alt={<Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>}
-        {...(eylemler[0] ? { birincil: eylemler[0] } : {})} />
+        {...(eylemler[0] ? { birincil: eylemler[0] } : {})}
+        {...(eylemler.length > 1 ? { ek: eylemler.slice(1).map((e) => <Dugme key={e.etiket} simge={e.simge} onClick={e.yap}>{e.etiket}</Dugme>) } : {})} />
       <div className="sa-ts-bilgi">
       <BilgiListesi satirlar={[
         ['Talep eden', t.talepEdenAdi ?? null],
@@ -197,7 +199,6 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
           : bolum === 'teklifler' ? <Teklifler t={t} s={s} satinAlma={satinAlma} />
             : bolum === 'siparisler' ? <Siparisler t={t} s={s} satinAlma={satinAlma} />
               : <Gecmis t={t} s={s} />)}
-      {eylemler.length > 1 && <div className="sa-ts-eylem">{eylemler.slice(1).map((e) => <Dugme key={e.etiket} simge={e.simge} onClick={e.yap}>{e.etiket}</Dugme>)}</div>}
     </div>
   );
 }

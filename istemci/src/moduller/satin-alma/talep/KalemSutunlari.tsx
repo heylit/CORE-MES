@@ -1,5 +1,4 @@
 // 4414: talebin sayfasındaki kalem tablosunun sütunları ve satır açılınca görünen kart ayrıntısı (eski Taleplerim kalem tablosundan).
-import { Fragment } from 'react';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Rozet, Simge, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { ayrintiyiBirlestir, useKartSatirlari } from '../merkez/kart-satirlari.ts';
@@ -18,7 +17,8 @@ const kabulOzeti = (k: NonNullable<Kalem['kabul']>): string => (k.yalnizAyni ? '
   k.sartliKabul ? 'şartlı muadil kabul' : null,
 ].filter(Boolean).join(' · '));
 
-// 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür.
+// 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür. 4469: tablonun alt satırıdır; ayrı blok
+// gibi durmasın diye Kalem sütununun hizasında, satırın zemininde, ad ve değer yan yana akar.
 export function KartAyrintisi({ m }: { m: Ozellik }) {
   useKartSatirlari(m.kart); // hazır olunca yeniden çizilir
   const satirlar = ayrintiyiBirlestir(m.ayrinti, m.kart);
@@ -26,8 +26,8 @@ export function KartAyrintisi({ m }: { m: Ozellik }) {
   return (
     <div className="sa-talep-ayrinti">
       <span className="sa-talep-not"><Simge ad="list" boyut="k" /> Kart ayrıntısı</span>
-      <dl>
-        {satirlar.map((x) => <Fragment key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></Fragment>)}
+      <dl aria-label="Kart ayrıntısı">
+        {satirlar.map((x) => <div key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></div>)}
       </dl>
     </div>
   );

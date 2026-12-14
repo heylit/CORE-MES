@@ -428,19 +428,45 @@ describe('4417 iş tuşları', () => {
     }
   });
 
-  it('T5: talebin sayfasında adımın tuşu birincildir; kendi taslak talebinde Düzenle ikinci sırada; başkasının talebinde yalnız iş tuşu', async () => {
+  it('T5, 4469: talebin sayfasında adımın tuşu birincildir; kendi taslak talebinde Düzenle başlıkta, birincilin hemen solunda; başkasının talebinde yalnız iş tuşu', async () => {
     liste = [talep(1, { benim: true, duzenlenebilir: true }), talep(3, { durum: 'onayda', kararOnayli: true, benim: false })];
     sunucuKur();
     sayfa(YAZAN);
     await talebiAc('ST-2026-001');
     const birincil = screen.getByRole('button', { name: 'Teklif al' });
-    expect(birincil.closest('.tc-sbaslik')).toBeTruthy();
-    expect(within(document.querySelector('.sa-ts-eylem')!).getByRole('button', { name: /Düzenle/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Taleplere dön/ }));
+    const duzenle = screen.getByRole('button', { name: /Düzenle/ });
+    const eylem = birincil.closest('.tc-sbaslik-eylem');
+    expect(eylem?.closest('.tc-sbaslik')).toBeTruthy();
+    expect(duzenle.closest('.tc-sbaslik-eylem')).toBe(eylem);
+    const dugmeler = [...eylem!.querySelectorAll('button')].map((b) => b.textContent?.trim()).filter((x) => x === 'Düzenle' || x === 'Teklif al');
+    expect(dugmeler).toEqual(['Düzenle', 'Teklif al']);
+    // Sayfanın altında ikinci bir tuş kümesi kalmadı.
+    expect(screen.getAllByRole('button', { name: /Düzenle/ })).toHaveLength(1);
+    fireEvent.click(duzenle);
+    expect(await screen.findByRole('dialog', { name: 'ST-2026-001 düzenle' })).toBeTruthy();
+    cleanup();
+    sunucuKur();
+    sayfa(YAZAN);
     await talebiAc('ST-2026-003');
     expect(screen.getByRole('button', { name: 'Siparişe çevir' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
-    expect(document.querySelector('.sa-ts-eylem')).toBeNull();
+  });
+
+  it('4469: kalem satırı açılınca kart ayrıntısı kalem tablosunun alt satırıdır; her ad değeriyle bir çifttir', async () => {
+    const malzeme = { kalite: 'ORN-K1', durum: null, islem: null, olcu: 'Ø50 mm', aciklama: null,
+      ayrinti: [{ ad: 'Kalite', deger: 'ORN-K1' }, { ad: 'Ölçü', deger: 'Ø50 mm' }, { ad: 'Durum', deger: 'ORN-tavlı' }] };
+    liste = [talep(1, { benim: true, duzenlenebilir: true, kalemler: [{ ad: 'Deneme mil', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme }] })];
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-001');
+    const tablo = await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: Deneme mil/ }));
+    await waitFor(() => expect(tablo.querySelector('dl[aria-label="Kart ayrıntısı"]')).toBeTruthy());
+    const dl = tablo.querySelector('dl[aria-label="Kart ayrıntısı"]')!;
+    expect(dl.closest('tr')?.classList.contains('tc-tablo-ayrinti')).toBe(true);
+    expect(dl.closest('.sa-ts-kalemler')).toBeTruthy();
+    expect([...dl.children].map((c) => [c.tagName, c.querySelector('dt')?.textContent, c.querySelector('dd')?.textContent]))
+      .toEqual([['DIV', 'Kalite', 'ORN-K1'], ['DIV', 'Ölçü', 'Ø50 mm'], ['DIV', 'Durum', 'ORN-tavlı']]);
   });
 });
 
