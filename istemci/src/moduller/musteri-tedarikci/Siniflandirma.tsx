@@ -22,8 +22,8 @@ function useKaydet(firmaId: number, kapat: () => void) {
       istemci.setQueryData(anahtarlar.siniflandirma(firmaId), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.ayrinti(firmaId) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.listeler });
+      // Başarı bildirimi yok: kart penceresinin başlığını örtüyordu; pencere kapanır, bölüm yeni hali gösterir.
       kapat();
-      bildir('tamam', 'Sınıflandırma kaydedildi.');
     },
     onError: (hata) => {
       if (surumCakismasiMi(hata)) {

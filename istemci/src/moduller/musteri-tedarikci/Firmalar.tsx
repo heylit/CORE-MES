@@ -60,7 +60,7 @@ function kategoriMetni(f: FirmaSatiri): string | null {
 }
 
 const SUTUNLAR: Sutun<FirmaSatiri>[] = [
-  { anahtar: 'kod', baslik: 'Kod', mono: true, sirala: true, hucre: (f) => f.kod },
+  { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, sirala: true, hucre: (f) => f.kod },
   {
     anahtar: 'ad',
     baslik: 'Ad',
@@ -72,7 +72,7 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
       </span>
     ),
   },
-  { anahtar: 'tur', baslik: 'Tür', hucre: (f) => TUR_ETIKETI[f.tur] },
+  { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, hucre: (f) => TUR_ETIKETI[f.tur] },
   { anahtar: 'fason', baslik: 'Fason', hucre: (f) => (f.fason ? <Rozet ton="uyari">Fason</Rozet> : <span className="tc-mt-yok">Hayır</span>) },
   {
     // 4466: ilk iki kategori ve kalan sayısı; tamamı firma kartında.
@@ -84,7 +84,7 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
       if (o === undefined || o.toplam === 0) return <span className="tc-mt-yok">yok</span>;
       return (
         <span className="tc-mt-rozetler">
-          {o.ilkler.map((k) => <Rozet key={anahtar(k.tur, k.kod)} ton={k.ad === null ? 'pasif' : k.tur === 'hizmet' ? 'uyari' : 'bilgi'}>{kategoriAdi(k)}</Rozet>)}
+          {o.ilkler.map((k) => <Rozet key={anahtar(k.tur, k.kod)} gorunum="cizgi" ton={k.ad === null ? 'pasif' : k.tur === 'hizmet' ? 'uyari' : 'bilgi'}>{kategoriAdi(k)}</Rozet>)}
           {o.toplam > o.ilkler.length && <span className="tc-mt-yok">{`+${String(o.toplam - o.ilkler.length)}`}</span>}
         </span>
       );
