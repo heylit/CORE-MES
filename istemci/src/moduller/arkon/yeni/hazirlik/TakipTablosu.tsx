@@ -60,6 +60,8 @@ interface Ozellikler {
   // 4386: makine adı tesisten, terminaldeki son kişi durum kayıtlarından (paket kimliğine göre).
   tesis: Plant;
   sonKisiler: ReadonlyMap<string, SonKisi>;
+  // 4487 B: iş paketi sağ panelde açıkken tablo daralır; yalnız operasyon ve durum kalır (seçim ve süzgeç yerinde).
+  dar?: boolean;
 }
 
 const saat = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -208,7 +210,7 @@ type OpSatiri = Extract<Satir, { tur: 'op' }>;
 // kilitliyordu; tablo yalnız kendi özellikleri değişince çizilir, satır nesneleri değişmeyen emirde aynı kalır.
 export const TakipTablosu = memo(function TakipTablosu({
   paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, onaylar, yeni, gonderSor, benzerSor,
-  kmDoldurSor, kmYenileSor, tesis, sonKisiler,
+  kmDoldurSor, kmYenileSor, tesis, sonKisiler, dar = false,
 }: Ozellikler) {
   const git = useNavigate();
   const gruplar = useMemo(() => paketleriGrupla(paketler, grup, grupAdi), [paketler, grup, grupAdi]);
@@ -574,7 +576,7 @@ export const TakipTablosu = memo(function TakipTablosu({
     return s.paket ? `${s.paket.op || op} ${makine ? makineMetni(makine) : ''}` : `${op} ${s.ad}`;
   };
 
-  const sutunlar: Sutun<Satir>[] = [
+  const tumSutunlar: Sutun<Satir>[] = [
     // Emir ilk sütundur: dar ekranda yalnız ilk sütun sabit kalır, yana kayınca satırın hangi emir olduğu görünür.
     {
       anahtar: 'ad', baslik: 'Emir · adım', sabit: 'sol', csv: adMetni,
@@ -688,6 +690,7 @@ export const TakipTablosu = memo(function TakipTablosu({
       hucre: (r) => (r.tur === 'emir' ? <span /> : islemHucresi(r)),
     },
   ];
+  const sutunlar = dar ? tumSutunlar.filter((k) => k.anahtar === 'ad' || k.anahtar === 'durum') : tumSutunlar;
   // Emir satırı ve açık paketin satırı biçimini satır türünden alır (hazirlik.css `tr[data-tur~=...]`; 4392).
   const satirTuru = (r: Satir) => (r.tur === 'emir' ? 'emir' : r.paketId !== null && r.paketId === seciliId ? 'op guncel' : 'op');
   const metin = (k: Sutun<Satir>, r: Satir) => { const c = k.csv; return typeof c === 'function' ? String(c(r) ?? '') : ''; };
@@ -788,7 +791,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         </div>
       ) : null}
       <div className="tc-ay2-takip-ust">
-        <SutunSecici gizli={gizli} gizliYaz={gizliKaydet} sorunluGizli={sorunluGizli} />
+        {dar ? null : <SutunSecici gizli={gizli} gizliYaz={gizliKaydet} sorunluGizli={sorunluGizli} />}
         {yayinlar && emirler.length ? (
           <button
             type="button" className="tc-ay2-takip-hepsi" aria-pressed={topluSecim}
@@ -806,7 +809,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         ) : null}
       </div>
       {emirler.length ? (
-        <div className="tc-ay2-takip-izgara" data-kutulu={yayinlar && topluSecim ? '' : undefined}>
+        <div className="tc-ay2-takip-izgara" data-kutulu={yayinlar && topluSecim ? '' : undefined} data-dar={dar ? '' : undefined}>
           <Tablo
             etiket="Hazırlık listesi"
             kip="kaydir"

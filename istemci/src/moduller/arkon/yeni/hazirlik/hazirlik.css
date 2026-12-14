@@ -708,25 +708,38 @@
   .tc-ay2-takip-sutunlar > summary, .tc-ay2-takip-sutunlar label { min-block-size: var(--dokunma); }
 }
 
-/* 3820: geniş ekranda iş paketi sağdan çekmece; tablo tam genişlikte kalır (Arayüz 3816 ön bakışı 5, 8). Çekmece görünümün %42'si. */
-.tc-ay2-perde { display: none; }
+/* 4487 B düzeni: geniş ekranda tablo solda daralır (yalnız Operasyon ve Durum), iş paketi sağda kalıcı panelde; sekmeler panelin solunda
+   dikey. Panel sayfayla kaymaz (yapışık, kendi içinde kayar); tablo erişilir kalır. "İşler" her genişlikte paneli kapatır, tablo bütün sütunlarına döner. */
 @media (min-width: 1024px) {
-  .tc-ay2[data-duzen] .tc-ay2-govde { grid-template-columns: minmax(0, 1fr); }
+  .tc-ay2[data-duzen] .tc-ay2-govde { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); }
   .tc-ay2[data-duzen] .tc-ay2-duzen {
-    position: fixed; z-index: 30; inset-block: 0; inset-inline-end: 0; inline-size: min(max(42vw, calc(var(--b-6) * 14)), 92vw); overflow: auto;
-    padding: var(--b-4); background: var(--panel-solid); border-inline-start: var(--cizgi-ince) solid var(--edge2);
-    align-content: start;
+    position: sticky; inset-block-start: var(--b-3); max-block-size: calc(100dvh - var(--b-6) * 3); overflow: auto; align-content: start;
+    grid-template-columns: max-content minmax(0, 1fr); align-items: start;
+    padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid);
   }
-  .tc-ay2[data-duzen] .tc-ay2-perde {
-    display: block; position: fixed; z-index: 29; inset: 0; border: 0; padding: 0; background: color-mix(in srgb, var(--ink) 18%, transparent); cursor: pointer;
+  .tc-ay2[data-duzen] .tc-ay2-duzen > :not(.tc-ay2-adimlar):not(.tc-ay2-sekme) { grid-column: 1 / -1; }
+  .tc-ay2 .tc-ay2-adimlar {
+    flex-direction: column; flex-wrap: nowrap; gap: var(--b-1); position: sticky; inset-block-start: 0;
+    padding-inline-end: var(--b-2); border-inline-end: var(--cizgi-ince) solid var(--edge);
   }
-  .tc-ay2-liste[inert] { opacity: 0.9; }
-  .tc-ay2[data-duzen] .tc-ay2-duzen > .tc-ay2-geri { position: sticky; inset-block-start: calc(var(--b-4) * -1); z-index: 2; justify-self: start; background: var(--panel-solid); }
+  .tc-ay2 .tc-ay2-adimlar > li { flex: 0 0 auto; }
+  .tc-ay2 .tc-ay2-adimlar button { inline-size: 100%; justify-content: start; border: 0; border-radius: 0; background: none; color: var(--muted); border-inline-start: var(--b-1) solid transparent; }
+  .tc-ay2 .tc-ay2-adimlar button[aria-current="step"] { background: none; color: var(--ink); border-inline-start-color: var(--sig); }
+  .tc-ay2[data-duzen] .tc-ay2-tur-secici { grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 5), 1fr)); }
 }
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .tc-ay2[data-duzen] .tc-ay2-duzen { animation: tc-ay2-cekmece var(--sure-kisa) ease-out; }
+/* Dar ekranda sekmeler tek satır şerit, yana kayar. */
+@media (max-width: 1023px) {
+  .tc-ay2 .tc-ay2-adimlar { display: flex; flex-wrap: nowrap; overflow-x: auto; border-block-end: var(--cizgi-ince) solid var(--edge); }
+  .tc-ay2 .tc-ay2-adimlar > li { flex: 0 0 auto; }
+  .tc-ay2 .tc-ay2-adimlar button { inline-size: auto; border: 0; border-radius: 0; background: none; color: var(--muted); border-block-end: var(--b-1) solid transparent; }
+  .tc-ay2 .tc-ay2-adimlar button[aria-current="step"] { background: none; color: var(--ink); border-block-end-color: var(--sig); }
 }
-@keyframes tc-ay2-cekmece { from { transform: translateX(var(--b-6)); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Sekme düğmesindeki gizli durum etiketi (mutlak konumlu) düğmeye bağlanır: yoksa kayan şeridin dışına taşıp sayfayı dar ekranda yana kaydırır. */
+.tc-ay2 .tc-ay2-adimlar button { position: relative; }
+.tc-ay2 .tc-ay2-adimlar .tc-ay2-adim-no { inline-size: var(--b-5); block-size: var(--b-5); }
+.tc-ay2 .tc-ay2-adim-no[data-eksik] { background: var(--hazard); color: var(--hazard-ink); }
+.tc-uh-ilerleme { display: grid; gap: var(--b-1); min-inline-size: calc(var(--b-6) * 3); }
+.tc-uh-bulunamadi { display: flex; align-items: center; gap: var(--b-2); }
 
 /* 3884: hazırlık listesi ortak veri ızgarasında. Emir satırı zeminle ayrılır, operasyon satırı içeriden başlar; açık paketin satırı
    solda işaretlidir. Sabit hücreler saydam olmamalı: ton düz zeminin üstüne serilir, altından kayan sütun görünmez. */
@@ -746,6 +759,9 @@
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-ic > .tc-ay2-soluk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: calc(var(--b-6) * 5); }
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-alt { flex-basis: 100%; }
 .tc-ay2-takip-izgara .tc-ay2-takip-acici > b { white-space: nowrap; }
+/* 4487 B: panel açıkken tablo dar sütundadır; emir hücresi daralır ki Durum sütunu yana kaymadan görünsün. */
+.tc-ay2-takip-izgara[data-dar] .tc-ay2-takip-emir-ic { max-inline-size: calc(var(--b-6) * 6); }
+.tc-ay2-takip-izgara[data-dar] .tc-ay2-takip-emir-ic > .tc-ay2-soluk { max-inline-size: calc(var(--b-6) * 3); }
 /* 4007: dar alanda (360 genişlik, büyük yazı ya da %130 yakınlaştırma) sütun dizisinde çocuklar içerik genişliğine itilmesin; araç satırı sığmazsa alta sarar, sağa yaslı düğme sola taşıp kesilmez. */
 .tc-ay2-takip > * { min-inline-size: 0; }
 @container (max-width: 360px) { .tc-ay2-takip > .tc-ay2-takip-ust { flex-wrap: wrap; justify-content: safe flex-end; } }
