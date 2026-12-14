@@ -363,10 +363,10 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.deepEqual(await gonderimler(t.id), { [firmaA]: '2026-11-02', [firmaB]: '2026-11-20', [firmaAdressiz]: '2026-11-20' });
   });
 
-  test('4450 (T1, T4): kuyruğa alınamayan e-posta gönderim yazmaz (adres yok; talep iptal); yazamayan kişinin kaydı 403, gönderim değişmez', async () => {
+  test('4450 (T1, T4): kuyruğa alınamayan e-posta gönderim yazmaz (Kime yok; talep iptal); yazamayan kişinin kaydı 403, gönderim değişmez', async () => {
     const t = await eklenmis();
     const adressiz = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaAdressiz));
-    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 409);
+    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 400);
     assert.deepEqual([(await gonderimler(t.id))[firmaAdressiz], await kuyruk(t.id, firmaAdressiz)], [null, 0]);
     const yazamayan = await kaydet(c.talep, { ...govde(t), teklifIstekleri: t.teklifIstekleri.map((r) => ({ ...r, gonderim: '2026-11-20' })) });
     assert.equal(yazamayan.statusCode, 403);
