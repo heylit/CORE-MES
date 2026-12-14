@@ -8,6 +8,7 @@ import type { Perm } from '../cekirdek/tipler.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useArkon } from '../veri/baglam.ts';
 import type { ArkonDeposu } from '../veri/depo.ts';
+import { useMerkezSeridi } from '../ortak/merkezSeridi.ts';
 import { ArkonBandi, type BantRengi, type Kisayol } from '../ortak/SaatSeridi.tsx';
 import { aktifIsMerkezleri, csvDosyaAdi, csvMetni, type CsvHucresi, type Renk } from './kurallar.ts';
 import './pano.css';
@@ -16,9 +17,22 @@ import './pano.css';
 // audit, allowed). Renk tasarım değişkeninden seçilir (data-renk), durum her zaman metniyle yazılır.
 
 // Sayfa: eski PageShell'in üst bandı (marka, renkli rozet, araçlar, kısayollar, saat, tema) ve altında içerik.
-export function SayfaCercevesi({ simge, baslik, renk, ek, kisayollar, saatAlt, children }: {
-  simge: SimgeAdi; baslik: string; renk: BantRengi; ek?: ReactNode; kisayollar?: readonly Kisayol[]; saatAlt?: string; children: ReactNode;
+// Üretim sayfasının ortak şeridi içinde (merkezSeridi) bant çizilmez: rozet sekme adını, saat ve bağlantı şeridi tekrar eder.
+// Yalnız sayfanın kendi araçları kalır. `tam` (TV modu) sayfa bütün ekranı kapladığında bandı geri getirir.
+export function SayfaCercevesi({ simge, baslik, renk, ek, kisayollar, saatAlt, tam = false, children }: {
+  simge: SimgeAdi; baslik: string; renk: BantRengi; ek?: ReactNode; kisayollar?: readonly Kisayol[]; saatAlt?: string; tam?: boolean; children: ReactNode;
 }) {
+  const seritte = useMerkezSeridi() !== null && !tam;
+  if (seritte) {
+    return (
+      <div className="tc-ay3-sayfa" data-ortak-serit="">
+        {/* Görünen başlık sekmenin adıdır; sayfa adı ekran okuyucu için başlık olarak kalır. */}
+        <h2 className="tc-gizli-etiket">{baslik}</h2>
+        {ek ? <div className="tc-ay3-sayfa-arac">{ek}</div> : null}
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="tc-ay3-sayfa">
       <ArkonBandi simge={simge} baslik={baslik} renk={renk} ek={ek} {...(kisayollar ? { kisayollar } : {})} {...(saatAlt ? { alt: saatAlt } : {})} />
@@ -50,6 +64,13 @@ export function Secmeli<K extends string | number>({ deger, secenekler, degistir
       ))}
     </div>
   );
+}
+
+// Tesis (iş merkezi) seçimi: ortak şerit varsa onun seçimi (Pano ve Kuyruk aynı tesisi gösterir), yoksa sayfanın kendi kaydı.
+export function useTesisSecimi(anahtar: string): [string, (v: string) => void, boolean] {
+  const yerelSecim = useYerelSecim(anahtar, '');
+  const serit = useMerkezSeridi();
+  return serit ? [serit.wc, serit.wcYaz, true] : [yerelSecim[0], yerelSecim[1], false];
 }
 
 // İş merkezi süzgeci (WcFilter): tek iş merkezi varken çizilmez. A4 de kullanır.
