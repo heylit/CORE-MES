@@ -579,18 +579,18 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     await netEsit(hm, e.e);
   });
 
-  test('4492 T9: aynı istasyonda iki emir; B emrinin -1\'i A emrinin açık eksisini kapatmaz, kendi partisinden döner', async () => {
+  test('4492 T9: aynı istasyonda iki emir; B emrinin -1\'i A emrinin açık eksisini kapatmaz, bugünkü sırayla döner', async () => {
     const { ym, hm, a, b, e, ka } = await eksiKur();
     const f = await emir(ym, hm, a.makine, b.makine);
-    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? (g.uretimEmriId === f.e ? f.s10 : e.s10) : null));
+    // Aynı parçanın iki emri aynı rota statüsünü kullanır.
     await terminalSayim(e.e, e.op10, a.id, '6');
     await malKabul(hm, '1.2');
     await teslimEt({ malzemeId: hm, miktar: '1.2', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
     await terminalSayim(f.e, f.op10, a.id, '1');
-    assert.deepEqual((await satirlar(hm, ka)).filter(([st]) => st === f.s10), [[f.s10, 'parti', 0.6]], 'B emri partiden saydı');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'partisiz', -0.6], [null, 'parti', 0.6], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 3], [e.s10, 'parti', 0.6]], 'B emri partiden saydı');
     await terminalSayim(f.e, f.op10, a.id, '-1');
-    assert.deepEqual(await satirlar(hm, ka), [[null, 'partisiz', -0.6], [null, 'parti', 1.2], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 3]],
-      'A emrinin eksisi açık kalır; B emrinin parçası partisiyle serbeste döner');
+    assert.deepEqual(await satirlar(hm, ka), [[null, 'partisiz', -0.6], [null, 'parti', 0.6], [null, 'parti', 0.6], [e.s10, 'partisiz', 0.6], [e.s10, 'parti', 2.4], [e.s10, 'parti', 0.6]],
+      'A emrinin eksisi açık kalır; B emri bugünkü sırayla (en eski parti) serbeste döner');
     await netEsit(hm, e.e);
   });
 
