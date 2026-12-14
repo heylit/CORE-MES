@@ -105,6 +105,43 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     expect(screen.queryByRole('list', { name: 'Gelen' })).toBeNull();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 } }));
   });
+  it('4475 D7: son adimda da "Etiket bas ve teslim et": yer depodan secilir, secilmeden gitmez; gonderim depo konumuna', async () => {
+    const KUTU = { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [], hedefIstasyonlar: [{ id: 3, kod: 'TS3', ad: 'Taşlama 3' }], araAlanlar: [],
+      depoKonumlari: [{ id: 55, kod: 'ORN-ZEMIN-1', ad: 'Örnek zemin 1' }], buradakiIstasyonId: null, harita: null, zemin: null };
+    const istekler = sunucuKur(OPERATOR, {
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [{ ...SATIR, sonraki: null, sonrakiYok: 'son-adim' }] }),
+      'GET /stok/teslim-kutusu': () => json(200, KUTU),
+      'GET /stok/statuler': () => json(200, { statuler: [] }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: { ...YOLDA, id: 42 } }),
+    });
+    tek();
+    const dugme = await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
+    expect(screen.getByText('Rotanın son adımı: depoya ya da sevke teslim edin.')).toBeTruthy();
+    expect(dugme.disabled).toBe(true);
+    const yer = screen.getByRole('combobox', { name: /Teslim yeri/ });
+    await waitFor(() => expect(within(yer).getByText('Depo · Örnek zemin 1 (ORN-ZEMIN-1)')).toBeTruthy());
+    expect(within(yer).queryByText(/Taşlama 3/)).toBeNull();
+    fireEvent.change(yer, { target: { value: 'k:55' } });
+    fireEvent.change(screen.getByLabelText(/Teslim edilecek adet/), { target: { value: '1' } });
+    expect(dugme.disabled).toBe(false);
+    fireEvent.click(dugme);
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, miktar: '1', kaynak: { istasyonId: 2 }, hedef: { konumId: 55 } }));
+  });
+  it('4475 D7: fason ve rota disi satirda (sonraki yok, son adim degil) "Etiket bas ve teslim et" yok', async () => {
+    for (const neden of ['fason', 'rota-disi'] as const) {
+      sunucuKur(OPERATOR, {
+        'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [{ ...SATIR, sonraki: null, sonrakiYok: neden }] }),
+        'GET /stok/teslim-kutusu': () => json(200, { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [], hedefIstasyonlar: [], araAlanlar: [],
+          depoKonumlari: [{ id: 55, kod: 'ORN-ZEMIN-1', ad: 'Örnek zemin 1' }], buradakiIstasyonId: null, harita: null, zemin: null }),
+        'GET /stok/statuler': () => json(200, { statuler: [] }),
+      });
+      tek();
+      expect((await screen.findAllByText(/Deneme mil/)).length).toBeGreaterThan(0);
+      expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' }), neden).toBeNull();
+      expect(screen.queryByRole('combobox', { name: /Teslim yeri/ }), neden).toBeNull();
+      cleanup();
+    }
+  });
   it('çıkan boşsa gönderim düğmesi yok (reddedilen)', async () => {
     sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }) });
     tek();

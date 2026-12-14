@@ -13,7 +13,7 @@ import { statuler } from './uretim.ts';
 // Lot teslimin partisinden; parti boşsa emrin tek açık refakat partisinden (Risk k2), birden çoksa boş kalır (uydurulmaz).
 export interface TeslimEtiketi {
   id: number; no: string; durum: TeslimDurumu; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
-  kaynak: { ad: string; opNo: number | null; depo: boolean }; hedef: { ad: string; opNo: number | null; depo: boolean };
+  kaynak: { ad: string; opNo: number | null; depo: boolean }; hedef: { ad: string; opNo: number | null; depo: boolean; sevk: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
 }
 
@@ -40,7 +40,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     sonuc.push({
       id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: t.miktar, birim: m?.birim ?? null,
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
-      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak, depo: depoMu(k) }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef, depo: depoMu(h) },
+      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak, depo: depoMu(k) }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef, depo: depoMu(h), sevk: h?.tur === 'sevkiyat' },
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
       lotNo: await teslimLotu(db, t), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim,
     });

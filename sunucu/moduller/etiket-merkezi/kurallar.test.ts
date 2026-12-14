@@ -906,6 +906,13 @@ describe('4404 malzeme etiketi (teslim)', () => {
     assert.equal(teslimDegerleri(t, new Date('2026-12-11T11:06:00Z'))['turEtiketi'], 'OP ÇIKIŞI');
     assert.equal(teslimDegerleri({ ...t, kaynak: { ad: 'Örnek ara alan', opNo: null, depo: false } }, new Date('2026-12-11T11:06:00Z'))['turEtiketi'], 'TESLİM');
   });
+  test('4475 D7: son adımdan çıkan OP ÇIKIŞI; SONRAKİ depoya DEPO, sevkiyata SEVK ile başlar, adet teslim edilen', () => {
+    const z = new Date('2026-12-11T11:06:00Z');
+    const depoya = teslimDegerleri({ ...t, miktar: '12.000', kaynak: { ad: 'Örnek Kontrol', opNo: 40 }, hedef: { ad: 'Örnek zemin 1', opNo: null, depo: true } }, z);
+    assert.deepEqual([depoya['turEtiketi'], depoya['yapildigi'], depoya['sonraki'], depoya['adet']], ['OP ÇIKIŞI', 'OP 40 · Örnek Kontrol', 'DEPO · Örnek zemin 1', '12 adet']);
+    const sevke = teslimDegerleri({ ...t, kaynak: { ad: 'Örnek Kontrol', opNo: 40 }, hedef: { ad: 'Örnek sevk alanı', opNo: null, sevk: true } }, z);
+    assert.equal(sevke['sonraki'], 'SEVK · Örnek sevk alanı');
+  });
   test('ortak etiket yerleşimi: tür köşesi, ÇIKTIĞI ve SONRAKİ başlıkları basılır', () => {
     const s = HAZIR_SABLONLAR.find((x) => x.anahtar === 'teslim-100x50')!;
     const alanlar = s.ogeler.flatMap((o) => (o.tur === 'metin' ? [o.alan] : []));
