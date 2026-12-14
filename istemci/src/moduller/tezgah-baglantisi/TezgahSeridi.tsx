@@ -92,6 +92,7 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   useEffect(() => { if (cagriAnahtari !== null && cagir) cagir(cagriAnahtari, cagriDk); }, [cagriAnahtari, cagir, cagriDk]);
   if (!s || !s.esli || s.durum === null) return null;
   const d = DURUM[s.durum];
+  // Okuma eski ya da bağlantı yoksa tezgâhın son durumu bugünü anlatmaz: durum ve süresi yazılmaz, yalnız son okumanın zamanı.
   const bagSiz = s.durum === 'baglanti-yok' || s.eski;
   const fark = s.fark === null ? null : s.fark - bekleyenAdet;
   const taze = q.dataUpdatedAt >= kuyrukDegisti;
@@ -172,8 +173,8 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
     <section className="tc-tezgah-seridi" data-durum={s.durum} data-ton={bagSiz ? 'idle' : d.ton} aria-label="Tezgâh">
       <div className="tc-tz-satir">
         <span className="tc-tz-durum">
-          <i aria-hidden="true"><Simge ad={d.simge} boyut="k" /></i>
-          <span><b>{d.metin}</b>{s.durumSn !== null && <small>{sureMetni(s.durumSn)}</small>}</span>
+          <i aria-hidden="true"><Simge ad={bagSiz ? 'x' : d.simge} boyut="k" /></i>
+          <span><b>{bagSiz ? 'Okuma yok' : d.metin}</b>{!bagSiz && s.durumSn !== null && <small>{sureMetni(s.durumSn)}</small>}</span>
         </span>
         {govde}
         {eylem !== null && <span className="tc-tz-eylem" role="group" aria-label={durus !== null ? 'Duruş nedeni' : surdur !== null ? 'Terminal durumu' : 'Sayaç farkı'}>{eylem}</span>}

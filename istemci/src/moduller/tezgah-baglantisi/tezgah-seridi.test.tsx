@@ -86,6 +86,10 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
     await waitFor(() => expect(serit()?.textContent).toContain('Son okuma 2 dk önce'));
     expect(serit()?.textContent).toContain('Sayım terminalden sürer');
     expect(serit()?.getAttribute('data-ton')).toBe('idle');
+    // 4479 D2: eski okumanın durumu ve süresi canlıymış gibi yazılmaz.
+    expect(serit()?.textContent).toContain('Okuma yok');
+    expect(serit()?.textContent).not.toContain('Çalışıyor');
+    expect(serit()?.textContent).not.toContain(sureMetni(CALISAN.durumSn!));
     expect(screen.queryByRole('button')).toBeNull();
   });
   it('"N iyi yaz" terminalin toplu girişini N ile çağırır; yazı ne sunucuda ne kuyrukta görünmeden düğme dönmez', async () => {

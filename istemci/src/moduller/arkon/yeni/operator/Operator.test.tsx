@@ -568,6 +568,35 @@ describe('797 durum süresi', () => {
     expect((await sureler())[0]!.textContent).toBe('—');
   }, 40000);
 
+  // 4479 D1: sunucu cevabı süzülmemiş (bu sahte sunucu süzmez) ya da kendi kaydı varmadan gelmiş olsa da süre başka işin saatini almaz.
+  it('başka istasyonda daha sonra başlatılan işin kaydı bu terminalin süresini değiştirmez', async () => {
+    const kayitlar = { events: [
+      { pkgId: PAKET.id, orderNo: PAKET.no, state: 'queued', at: Date.now() - 3_600_000 },
+      { pkgId: 'pk-baska-1', orderNo: 'IE-BASKA-1', state: 'queued', at: Date.now() - 300_000 },
+    ] };
+    sunucuKur(ISTASYONLU, { ...sunucu(), kayitlar });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    await waitFor(async () => { expect((await sureler())[0]!.textContent).toMatch(/^01:00:0\d$/); }, { timeout: 10000 });
+  }, 40000);
+
+  it('önceki çalışmanın "running" kaydı varken başlatılan işin süresi sıfırdan başlar', async () => {
+    const kayitlar = { events: [
+      { pkgId: PAKET.id, orderNo: PAKET.no, state: 'running', at: Date.now() - 7_200_000 },
+      { pkgId: PAKET.id, orderNo: PAKET.no, state: 'queued', at: Date.now() - 3_600_000 },
+    ] };
+    sunucuKur(ISTASYONLU, { ...sunucu(), kayitlar });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    await waitFor(async () => { expect((await sureler())[0]!.textContent).toMatch(/^01:00:0\d$/); }, { timeout: 10000 });
+    // Sahte sunucu yeni kaydı listeye eklemez: başlatmadan sonraki okuma iki saat önceki "running" kaydını döner (kayıt varmadan cevap).
+    kayitlar.events.splice(1, 1);
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await waitFor(async () => { expect((await sureler())[0]!.textContent).toMatch(/^00:00:0\d$/); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 700));
+    expect((await sureler())[0]!.textContent).toMatch(/^00:00:0\d$/);
+  }, 40000);
+
   it('önizleme de sunucudaki kaydı okur', async () => {
     const istekler = sunucuKur(YONETICI, { ...sunucu(), kayitlar: birSaatOnce() });
     arkonAc(`/arkon/onizle/${PAKET.id}`);

@@ -13,7 +13,7 @@ import {
 import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/data/cakisma.ts';
 import { eskiCizim, eskiCizimGorevi, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
 import { hazirlikUyarisi } from '../../../../../../arkon/web/src/data/cnc-hazirlik.ts';
-import { durumBaslangici, durumKaydiGerekir } from '../../../../../../arkon/web/src/data/durum-kaydi.ts';
+import { BOS_SURE, durumBaslangici, durumKaydiGerekir, sunucuSuresiniAl, sureBaslangiciOku, type SureBaslangici } from '../../../../../../arkon/web/src/data/durum-kaydi.ts';
 import { IS_DEGISIMI, nedenAdi as nedenAdiYaz } from '../../../../../../arkon/web/src/data/durus-nedeni.ts';
 import { EMIR_SEC_OLAYI, emirSeciminiAl, emirSirasi, kartSeciminiAl, type EmirSecimiPenceresi } from '../../../../../../arkon/web/src/data/emir-secimi.ts';
 import { ILETI_GITMEDI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
@@ -238,11 +238,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Seçim ekrandaki işindir: başka işe geçince bırakılır, yoksa öteki işin makinesi bu işin başlatmasına gider (dolu makine reddi).
   const ekrandakiAnahtar = siraAnahtari(o);
   useEffect(() => { mcSelYaz(varsayilanSecim()); }, [ekrandakiAnahtar, MACHINE, cihazMakinesi]);
-  // Bu durumda geçen sürenin başlangıcı; null: bilinmiyor ("—"). Yereldeki kayıt yalnız aynı işin aynı durumu içinse ön değerdir.
-  const [since, sinceYaz] = useState<number | null>(() => {
+  // Bu durumda geçen sürenin başlangıcı; null: bilinmiyor ("—"). Başlangıç hangi işin hangi durumu için okunduysa onunla saklanır:
+  // etkin iş ya da durumu başka yoldan (liste yenilenmesi, başka cihaz) değişince eski işin süresi yeni işte görünmez.
+  // yerel: başlangıç bu cihazdaki durum değişikliğidir; sunucudan gelen daha eski saat onu ezmez (4479 D1).
+  const [sinceKaydi, sinceKaydiYaz] = useState<SureBaslangici>(() => {
     const l = yerel.oku<{ no?: string; anahtar?: string; state?: string; at?: number | null }>(`lastState:${MACHINE}`);
-    return l && typeof l.at === 'number' && (l.anahtar ?? l.no) === siraAnahtari(o) && l.state === o.state ? l.at : null;
+    return l && typeof l.at === 'number' && typeof l.state === 'string' ? { anahtar: l.anahtar ?? l.no ?? '', durum: l.state, at: l.at, yerel: true } : BOS_SURE;
   });
+  const since = sureBaslangiciOku(sinceKaydi, siraAnahtari(o), o.state);
   const [tab, tabYaz] = useState<Gorunum>('draw');
   useEffect(() => {
     if (!pv) return undefined;
@@ -581,13 +584,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const isGecIste = (i: number, sonra?: () => void) => {
     if (i === ai) { sonra?.(); return; }
     if (!pv && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ i, ...(sonra ? { sonra } : {}) }); ovYaz('gecis'); return; }
-    isGec(i); sinceYaz(null); sonra?.();
+    isGec(i); sinceKaydiYaz(BOS_SURE); sonra?.();
   };
   const gecisiBitir = (duraklatilsin: boolean) => {
     const g = gecis;
     ovYaz(null); gecisYaz(null);
     if (!g) return;
-    isGec(g.i, duraklatilsin); sinceYaz(null); g.sonra?.();
+    isGec(g.i, duraklatilsin); sinceKaydiYaz(BOS_SURE); g.sonra?.();
   };
 
   // Ctrl K'den gelen emir listede varsa seçilir; çalışan başka iş varsa seçim yapılmaz ve operatöre söylenir.
@@ -642,9 +645,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (o.empty || (!pkgId && !o.no)) return;
     let bitti = false;
     const durum = o.state;
+    const anahtar = etkinAnahtar;
     depo.Log.query('events', { ...(pkgId ? { pkg: pkgId } : { order: o.no }), limit: 200 }).then((k) => {
-      const at = durumBaslangici(k, durum);
-      if (!bitti && at !== null) sinceYaz(at);
+      const at = durumBaslangici(k, durum, { pkgId, orderNo: o.no });
+      if (!bitti && at !== null) sinceKaydiYaz((onceki) => sunucuSuresiniAl(onceki, { anahtar, durum, at }));
     }, () => undefined);
     return () => { bitti = true; };
   }, [etkinAnahtar, o.state, pkgId, depo]);
@@ -1200,14 +1204,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   const patch = (p: Partial<Is>) => islerYaz((l) => l.map((x, i) => (i === ai ? { ...x, ...p } : x)));
   const undoable = (label: string, icon: SimgeAdi, ton: Ton, f: () => void) => {
-    const s = { isler, since, segs };
+    const s = { isler, sinceKaydi, segs };
     f();
-    say(label, icon, ton, { undo: () => { islerYaz(s.isler); sinceYaz(s.since); segsYaz(s.segs); say('Geri alındı', 'rotate', 'idle'); } });
+    say(label, icon, ton, { undo: () => { islerYaz(s.isler); sinceKaydiYaz(s.sinceKaydi); segsYaz(s.segs); say('Geri alındı', 'rotate', 'idle'); } });
   };
   const go = (st: Is['state'], note?: string | null) => {
     lastNoteRef.current = note || null;
     patch({ state: st, ...(st === 'running' && !o.startedAt ? { startedAt: Date.now() } : null) });
-    sinceYaz(Date.now());
+    sinceKaydiYaz({ anahtar: siraAnahtari(o), durum: st, at: Date.now(), yerel: true });
     segsYaz((s) => { const t = s.length ? s[s.length - 1]!.t : 0; return [...s, { f: t, t: t + 0.5, s: st === 'done' || st === 'queued' ? 'paused' : st, n: note }]; });
   };
   const retZamani = useRef(0);

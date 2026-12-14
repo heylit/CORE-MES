@@ -631,6 +631,24 @@ describe('arkon (gerçek PostgreSQL)', () => {
     await assert.rejects(vt().sorgu("UPDATE arkon_kayit SET emir_no = 'X'"));
   });
 
+  test('durum kaydı okuması paket süzgecini uygular: başka paketin daha yeni kaydı dönmez, counts da süzülür (4479 D1)', async () => {
+    const at = Date.now();
+    await istek(operator, 'POST', '/arkon/kayitlar/events/ekle', {
+      satirlar: [
+        { cid: 'ps-a', at: at - 60000, machine: 'TZG-04', wc: 'TAL', orderNo: 'UE-PS-A', pkgId: 'ps-pa', state: 'running' },
+        { cid: 'ps-b', at, machine: 'FRZ-11', wc: 'TAL', orderNo: 'UE-PS-B', pkgId: 'ps-pb', state: 'running' },
+      ],
+      kaynak: 'ps',
+    });
+    await istek(operator, 'POST', '/arkon/kayitlar/counts/ekle', {
+      satirlar: [{ cid: 'ps-c', machine: 'FRZ-11', wc: 'TAL', orderNo: 'UE-PS-B', pkgId: 'ps-pb', kind: 'good', delta: 1 }], kaynak: 'ps',
+    });
+    const olaylar = (await istek<KayitlarCevabi>(operator, 'GET', '/arkon/kayitlar/events?paketId=ps-pa')).govde.satirlar;
+    assert.deepEqual(olaylar.map((s) => s['cid']), ['ps-a']);
+    assert.deepEqual((await istek<KayitlarCevabi>(operator, 'GET', '/arkon/kayitlar/counts?paketId=ps-pa')).govde.satirlar, []);
+    assert.deepEqual((await istek<KayitlarCevabi>(operator, 'GET', '/arkon/kayitlar/counts?paketId=ps-pb')).govde.satirlar.map((s) => s['cid']), ['ps-c']);
+  });
+
   test('artımlı okuma: cevap okuma anını taşır, varisSonra yalnız o andan sonra varan kaydı döndürür (1871)', async () => {
     const satir = { cid: 'art1', at: Date.parse('2001-10-07T08:00:00Z'), machine: 'TZG-04', wc: 'TAL', orderNo: 'UE-1', kind: 'good', delta: 1 };
     await istek(operator, 'POST', '/arkon/kayitlar/counts/ekle', { satirlar: [satir], kaynak: 'a1' });
