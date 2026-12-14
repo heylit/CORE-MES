@@ -29,7 +29,7 @@ import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirA
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -918,11 +918,17 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     } else if (t.tur === 'teslim') {
       const ts = t.bicim === 'kimlik' ? await sorgular.teslimBul(db, Number(t.deger)) : await sorgular.teslimNoyla(db, t.deger);
       if (ts) {
-        const eylem = teslimOkutEylemi({ durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && banaGelen(ts, k.id) && await teslimAlabilir(db, k, ts) });
-        const sonraki = eylem === 'kapandi' && ts.uretimEmriId !== null
+        // 4475 D4: alan adım ve parçanın ilerleyip ilerlemediği; alınmış etiket alan istasyonda işi açar (başlatmaz).
+        const hedefIstasyonu = await sorgular.konumIstasyonu(db, ts.hedefKonumId);
+        const adim = ts.uretimEmriId === null ? null : teslimHedefAdimi(await emirAdimlari(db, [ts.uretimEmriId]), ts.isEmriId, hedefIstasyonu);
+        const sonraki = ts.durum !== 'yolda' && ts.uretimEmriId !== null
           ? await sorgular.sonrakiTeslim(db, { id: ts.id, uretimEmriId: ts.uretimEmriId, malzemeId: ts.malzemeId, partiId: ts.partiId }) : null;
-        const [adli, guncel] = await teslimleriAdlandir(db, sonraki === null ? [ts] : [ts, sonraki]);
-        return { tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null };
+        const eylem = teslimOkutEylemi({
+          durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && banaGelen(ts, k.id) && await teslimAlabilir(db, k, ts),
+          burada: hedefIstasyonu !== null && istasyonlar.has(hedefIstasyonu), adimDurumu: adim?.durum ?? null, sonrakiVar: sonraki !== null,
+        });
+        const [adli, guncel] = await teslimleriAdlandir(db, sonraki === null || eylem !== 'kapandi' ? [ts] : [ts, sonraki]);
+        return { tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null, adim: adim === null ? null : { opNo: adim.opNo, isEmriId: adim.isEmriId } };
       }
     } else if (t.tur === 'uretim-emri' && t.bicim === 'kimlik') {
       return { tur: 'eski-kart', kod: ham.trim(), uretimEmriId: Number(t.deger) };

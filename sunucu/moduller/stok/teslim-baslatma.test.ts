@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { baslatmaKartiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { baslatmaKartiCevabi, okutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { RefakatPartisiCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -208,5 +208,41 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     // 4475 D2: iptal edilmiş adım (arşive alınan emrin süren adımı) seçilemez.
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [ie[10]]);
     await red({ hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[10] }, /OP 10\) iptal edilmiş/);
+  });
+  test('4475 D4: etiket okutunca alan istasyonda yoldaki "teslim-al" adımla; alınınca "isi-ac", adım çalışırken "ise-git"; ilerlemişse ve kapsam dışında eski', async () => {
+    const k = await kur();
+    const { e, ie } = await k.emirAc();
+    const lot = await malKabul(k.hm);
+    const r = await kartAc(e, lot.lot_no);
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const g = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', {
+      statuId: null, not: null, kaynakKimligi: randomUUID(), malzemeId: k.hm, miktar: '2', kaynak: { konumId: kabul }, hedef: { istasyonId: k.a.id }, refakatPartisiId: r, uretimEmriId: e, isEmriId: ie[10],
+    });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    const ts = g.govde.teslim;
+    const okut = async (kim: string) => {
+      const c = await istek(kim, 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(`TS:${String(ts.id)}`)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const x = okutCozCevabi.parse(c.govde);
+      assert.equal(x.tur, 'teslim');
+      return x as Extract<typeof x, { tur: 'teslim' }>;
+    };
+    const yolda = await okut('operator');
+    assert.deepEqual([yolda.eylem, yolda.adim], ['teslim-al', { opNo: 10, isEmriId: ie[10] }]);
+    const al = await istek('operator', 'POST', `/stok/teslimler/${String(ts.id)}/teslim-al`, { surum: ts.surum, alinan: '2' });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    const alindi = await okut('operator');
+    assert.deepEqual([alindi.eylem, alindi.adim?.opNo, alindi.guncel], ['isi-ac', 10, null]);
+    // Okutma işi başlatmaz (2928 a): adım hâlâ bekliyor.
+    assert.equal((await o().vt.tek<{ durum: string }>('SELECT durum FROM uretim_emirleri_is_emri WHERE id = $1', [ie[10]]))!.durum, 'bekliyor');
+    // Kapsamı başka iş merkezinde olan kişi işi açamaz: eski etiket bilgisi.
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [kisiler.get('operator_kisitli'), k.b.im]);
+    assert.equal((await okut('operator_kisitli')).eylem, 'kapandi');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [ie[10]]);
+    assert.equal((await okut('operator')).eylem, 'ise-git');
+    // Parça aynı emirle sonraki yere gönderildiyse etiket eskir; güncel teslim gösterilir.
+    const sonraki = await gonder(k, r, k.b.id, false);
+    const eski = await okut('operator');
+    assert.deepEqual([eski.eylem, eski.guncel?.id], ['kapandi', sonraki.id]);
   });
 });

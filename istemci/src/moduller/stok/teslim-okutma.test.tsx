@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -20,6 +21,8 @@ const TESLIM: Teslim = ornekTeslim({
 type TeslimOkutmasi = Extract<OkutCozCevabi, { tur: 'teslim' }>;
 const okutma = (ek: Partial<TeslimOkutmasi> = {}): TeslimOkutmasi => ({ tur: 'teslim', kod: 'TS:124', teslim: TESLIM, eylem: 'teslim-al', guncel: null, ...ek });
 
+function Adres() { const l = useLocation(); return <p>Adres {l.pathname}{l.search}</p>; }
+
 function ac(c: TeslimOkutmasi, salt = false) {
   const istekler = sunucuKur(OPERATOR, {
     'POST /stok/teslimler/124/teslim-al': () => json(200, { teslim: { ...TESLIM, durum: 'teslim', alinan: '40.000' } }),
@@ -29,9 +32,12 @@ function ac(c: TeslimOkutmasi, salt = false) {
   const kapat = vi.fn();
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
-    <QueryClientProvider client={istemci}><BildirimSaglayici>
-      <OkutmaSonucu okunan={{ kod: c.kod, cevap: c }} salt={salt} sec={() => undefined} kapat={kapat} />
-    </BildirimSaglayici></QueryClientProvider>,
+    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route path="/" element={<OkutmaSonucu okunan={{ kod: c.kod, cevap: c }} salt={salt} sec={() => undefined} kapat={kapat} />} />
+        <Route path="/uretim-terminali" element={<Adres />} />
+      </Routes>
+    </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
   );
   return { istekler, kapat };
 }
@@ -108,5 +114,40 @@ describe('4404 malzeme etiketi okutma sonucu', () => {
     expect(teslimOkutIletisi(kapali('teslim'))).toBe('Bu etiket eski (TS-000124 kapandı). Parça şimdi: Taşlama 3.');
     expect(teslimOkutIletisi(kapali('red'))).toBe('Bu etiket eski (TS-000124 kapandı). Parça şimdi: Freze 2.');
     expect(teslimOkutIletisi(kapali('iptal'))).toBe('Bu etiket eski (TS-000124 kapandı). Parça şimdi: Freze 2.');
+  });
+});
+
+describe('4475 D4 ortak malzeme etiketi işi açar (refakat kartı gibi, başlatmaz)', () => {
+  it('emirli yoldaki etiket: üstte büyük "Teslim al ve işi aç · OP n" teslimi gönderilen miktarla alır ve emri terminalde açar', async () => {
+    const { istekler } = ac(okutma({ adim: { opNo: 20, isEmriId: 201 } }));
+    const ana = screen.getByRole('button', { name: 'Teslim al ve işi aç · OP 20 · Taşlama 3' });
+    expect(ana.classList.contains('tc-dugme-birincil')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Teslim al, 40' })).toBeTruthy();
+    fireEvent.click(ana);
+    expect(await screen.findByText('Adres /uretim-terminali?emir=30')).toBeTruthy();
+    expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '40.000' });
+    expect(istekler.some((i) => /baslat/.test(i.yol))).toBe(false);
+  });
+
+  it('alınmış etiket: "İşi aç" ya da "İşe git" yalnız yönlendirir, istek göndermez', async () => {
+    const alinmis = { ...TESLIM, durum: 'teslim' as const, alinan: '40.000' };
+    const { istekler } = ac(okutma({ eylem: 'isi-ac', teslim: alinmis, adim: { opNo: 20, isEmriId: 201 } }));
+    expect(screen.getByRole('status').textContent).toBe('TS-000124: teslim alındı, iş bu istasyonda; işi açın (başlatma terminalde).');
+    fireEvent.click(screen.getByRole('button', { name: 'İşi aç · OP 20 · Taşlama 3' }));
+    expect(await screen.findByText('Adres /uretim-terminali?emir=30')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+    cleanup();
+    ac(okutma({ eylem: 'ise-git', teslim: alinmis, adim: null }));
+    expect(screen.getByRole('status').textContent).toBe('TS-000124: iş bu istasyonda sürüyor; işe gidin.');
+    expect(screen.getByRole('button', { name: 'İşe git · Taşlama 3' })).toBeTruthy();
+  });
+
+  it('emirsiz etiket ve Bilgi modu işi açmaz', () => {
+    ac(okutma({ teslim: { ...TESLIM, uretimEmriId: null } }));
+    expect(screen.queryByRole('button', { name: /işi aç/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Teslim al, 40' })).toBeTruthy();
+    cleanup();
+    ac(okutma({ eylem: 'isi-ac', teslim: { ...TESLIM, durum: 'teslim' } }), true);
+    expect(screen.queryByRole('button', { name: /İşi aç/ })).toBeNull();
   });
 });

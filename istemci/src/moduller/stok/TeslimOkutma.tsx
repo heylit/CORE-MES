@@ -1,14 +1,24 @@
-import type { OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { useNavigate } from 'react-router-dom';
+import type { OkutCozCevabi, TeslimAlGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
 import { teslimOkutIletisi } from './okut-akisi.ts';
+import { useStokKomutu } from './ortak.tsx';
 import { GelenTeslim } from './sepet-satirlari.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 
 // 4404 D4 (A2): malzeme etiketi okutulunca. Alan istasyon tek dokunuşla alır ("Teslim al, 40"), eksik gelirse miktarı yazar ya da reddeder;
 // alınca ya da reddedince sonuç kapanır. Öteki durumlarda (gönderen, başka istasyon, eski etiket) yalnız bilgi.
+// 4475 D4 (kart a, 2A ve 4): ortak malzeme etiketi refakat kartı gibi işi odaklar ve açar, başlatmaz (2928 a): emirli yoldaki etikette üstte
+// büyük "Teslim al ve işi aç · OP n" (teslimi gönderilen miktarla alır, emri terminalde açar); alınmış etikette "İşi aç" ya da "İşe git".
 export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevabi, { tur: 'teslim' }>; salt: boolean; kapat: () => void }) {
   const t = c.teslim;
   const eski = c.eylem === 'kapandi';
+  const git = useNavigate();
+  const isiAc = () => { if (t.uretimEmriId !== null) void git(`/uretim-terminali?emir=${String(t.uretimEmriId)}`); };
+  const alVeAc = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${String(t.id)}/teslim-al`, g), `${t.no} teslim alındı; iş açılıyor.`, () => { kapat(); isiAc(); });
+  const adimMetni = `${c.adim ? `OP ${String(c.adim.opNo)} · ` : ''}${t.hedef.ad ?? t.hedef.kod}`;
+  const emirli = t.uretimEmriId !== null && !salt;
   return (
     <section className="tc-stok-is tc-stok-okut-sonuc" aria-label="Okutma sonucu">
       <div className="tc-stok-form">
@@ -19,9 +29,23 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
           <Dugme simge="x" aria-label="Okutma sonucunu kapat" onClick={kapat} />
         </div>
         <p className={eski ? 'tc-stok-bilgi tc-stok-bilgi-uyari' : 'tc-stok-bilgi'} role="status">{teslimOkutIletisi(c)}</p>
+        {emirli && c.eylem === 'teslim-al' && (
+          <>
+            <Dugme tur="birincil" simge="next" boyut="ana" yukleniyor={alVeAc.komut.isPending} onClick={() => alVeAc.komut.mutate({ surum: t.surum, alinan: t.miktar })}>
+              Teslim al ve işi aç · {adimMetni}
+            </Dugme>
+            <span className="tc-stok-not">İş terminalde açılır, başlatılmaz. Yalnız teslim almak, sayıyı düzeltmek ya da reddetmek için aşağıdaki düğmeler.</span>
+          </>
+        )}
+        {emirli && (c.eylem === 'isi-ac' || c.eylem === 'ise-git') && (
+          <Dugme tur="birincil" simge={c.eylem === 'ise-git' ? 'next' : 'play'} boyut="ana" onClick={() => { kapat(); isiAc(); }}>
+            {c.eylem === 'ise-git' ? 'İşe git' : 'İşi aç'} · {adimMetni}
+          </Dugme>
+        )}
         <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Malzeme etiketinin teslimi">
           {c.eylem === 'teslim-al' && !salt ? <GelenTeslim t={t} bitti={kapat} /> : <TeslimSatiri t={t} />}
         </ul>
+        {alVeAc.onayPenceresi}
       </div>
     </section>
   );

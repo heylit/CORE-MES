@@ -1562,11 +1562,28 @@ export function refakatAnaEylemi(k: {
 
 // 4404 D4 (A2): okutulan malzeme etiketi (TS). Yoldaki teslimi alan istasyon tek dokunuşla alır; gönderen kendi etiketinde, kapsamı dışındaki
 // kişi başka istasyona yoldakinde yalnız bilgi görür. Kapanmış etiket eskidir (R1): onunla teslim alınmaz, parçanın şimdiki yeri gösterilir.
-export type TeslimOkutEylemi = 'teslim-al' | 'gonderdin' | 'yolda' | 'kapandi';
-export function teslimOkutEylemi(t: { durum: TeslimDurumu; gonderenBenim: boolean; alabilir: boolean }): TeslimOkutEylemi {
+// 4475 D4 (kart a, 4): ortak malzeme etiketi refakat kartı gibi işi odaklar ve açar, başlatmaz (2928 a). Alınmış etiket, okutanın kapsamındaki
+// alan istasyonda ve parça oradan ilerlememişse (sonraki teslim yok): adım başlamadıysa "İşi aç", çalışıyorsa "İşe git"; değilse eskidir.
+export type TeslimOkutEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'gonderdin' | 'yolda' | 'kapandi';
+export function teslimOkutEylemi(t: {
+  durum: TeslimDurumu; gonderenBenim: boolean; alabilir: boolean; burada?: boolean; adimDurumu?: string | null; sonrakiVar?: boolean;
+}): TeslimOkutEylemi {
+  if (t.durum === 'teslim' && t.burada === true && t.sonrakiVar !== true) {
+    if (t.adimDurumu === 'bekliyor') return 'isi-ac';
+    if (t.adimDurumu === 'calisiyor') return 'ise-git';
+  }
   if (t.durum !== 'yolda') return 'kapandi';
   if (t.gonderenBenim) return 'gonderdin';
   return t.alabilir ? 'teslim-al' : 'yolda';
+}
+
+// 4475 D4: okutulan etiketin alan adımı: kayıttaki adım (D1), yoksa hedef istasyondaki bitmemiş ilk adım (etiketin tahminiyle aynı).
+export function teslimHedefAdimi<A extends { isEmriId: number; opNo: number; istasyonId: number | null; durum: string }>(
+  adimlar: readonly A[], isEmriId: number | null, hedefIstasyonId: number | null,
+): A | null {
+  if (isEmriId !== null) return adimlar.find((a) => a.isEmriId === isEmriId) ?? null;
+  if (hedefIstasyonId === null) return null;
+  return [...adimlar].sort((a, b) => a.opNo - b.opNo).find((a) => a.istasyonId === hedefIstasyonId && a.durum !== 'tamam' && a.durum !== 'iptal') ?? null;
 }
 
 // 4404 D5 (Risk k3): iş malzeme etiketiyle (TS) başlar; terminal etiketi emrin refakat kartına çevirtir, başlatma kartla gider. Etiket alınmış
