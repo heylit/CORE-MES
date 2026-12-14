@@ -77,6 +77,9 @@
 .tc-ay2-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-ay2-iki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sutun-genis)), 1fr)); gap: var(--b-2); }
 .tc-ay2-bilgi { display: flex; align-items: flex-start; gap: var(--b-2); padding: var(--b-3); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink); font-size: var(--yazi-s); margin: 0; }
+/* 4472: dar ekranda metin tam genişlikte kalır, düğme alta iner. */
+.tc-ay2-bilgi[data-parca="talimat-yok"] { flex-wrap: wrap; }
+.tc-ay2-bilgi[data-parca="talimat-yok"] > span { flex: 1 1 var(--menu-genis); min-width: 0; }
 .tc-ay2-ekle {
   display: flex; align-items: center; justify-content: center; gap: var(--b-2); min-block-size: var(--dokunma-ana); padding: var(--b-3);
   border: var(--cizgi-orta) dashed var(--edge2); border-radius: var(--yari-3); background: none; color: var(--ink); font: inherit; cursor: pointer;
