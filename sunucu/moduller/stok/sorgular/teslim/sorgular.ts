@@ -43,6 +43,8 @@ export interface TeslimHam {
   uretimEmriId: number | null; istekId: number | null; aciklama: string | null; durum: TeslimDurumu; alinan: string | null; redNedeni: string | null; hareketId: number | null;
   gonderenKisiId: number; kapatanKisiId: number | null; aliciKisiId: number | null; gonderim: string; kapanis: string | null; surum: number;
   okutarak: boolean; itirazSonu: string | null; itirazNedeni: string | null; itirazKisiId: number | null; itirazZamani: string | null; iadeTeslimId: number | null;
+  // Teslimin bağlandığı emir adımı (142 a; 4475 seçilen adım); emirsiz ya da istasyon dışı teslimde null.
+  isEmriId: number | null;
 }
 export const teslimAc = async (db: Db, t: {
   no: string; kaynakKimligi: string; malzemeId: number; miktar: string; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu;

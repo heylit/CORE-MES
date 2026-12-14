@@ -2155,12 +2155,14 @@ export const STOK_OKUMA_ISLEMLERI = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
 
 // 4404: malzeme etiketindeki adım numaraları. Sonraki: hedef istasyondaki bitmemiş ilk adım (teslimin bağlandığı adım, 142 a).
 // Yapıldığı: kaynak istasyonda sonrakinden önceki son adım; sonraki yoksa kaynak istasyonun son adımı. İstasyon dışı uçta ya da
-// rotada karşılığı yoksa null (uydurulmaz).
+// rotada karşılığı yoksa null (uydurulmaz). 4475: teslim kaydında adım varsa (hedefIsEmriId) sonraki odur, tahmin edilmez.
 export function teslimEtiketAdimlari(
-  adimlar: readonly { opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[], kaynakIstasyonId: number | null, hedefIstasyonId: number | null,
+  adimlar: readonly { id?: number; opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[], kaynakIstasyonId: number | null, hedefIstasyonId: number | null,
+  hedefIsEmriId: number | null = null,
 ): { kaynak: number | null; hedef: number | null } {
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
-  const hedef = hedefIstasyonId === null ? undefined : sirali.find((a) => a.istasyonId === hedefIstasyonId && !a.tamam);
+  const kayitli = hedefIsEmriId === null ? undefined : sirali.find((a) => a.id === hedefIsEmriId);
+  const hedef = kayitli ?? (hedefIstasyonId === null ? undefined : sirali.find((a) => a.istasyonId === hedefIstasyonId && !a.tamam));
   const kaynaktakiler = kaynakIstasyonId === null ? [] : sirali.filter((a) => a.istasyonId === kaynakIstasyonId && (hedef === undefined || a.sira < hedef.sira));
   return { kaynak: kaynaktakiler.at(-1)?.opNo ?? null, hedef: hedef?.opNo ?? null };
 }
@@ -2212,4 +2214,12 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
   }
   adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: kalan });
   return adimlar;
+}
+
+// 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
+// yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır). İstasyonsuz adımda yer denetlenmez.
+export function hedefAdimEngeli(adim: { opNo: number; istasyonId: number | null } | undefined, hedefIstasyonId: number | null): string | null {
+  if (adim === undefined) return 'Seçilen adım bu emrin adımı değil.';
+  if (adim.istasyonId !== null && adim.istasyonId !== hedefIstasyonId) return `Teslim yeri seçilen adımın (OP ${String(adim.opNo)}) istasyonu değil.`;
+  return null;
 }

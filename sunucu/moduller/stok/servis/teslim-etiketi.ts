@@ -35,7 +35,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     const k = uclar.get(t.kaynakKonumId);
     const h = uclar.get(t.hedefKonumId);
     const adimlar = t.uretimEmriId === null ? [] : await emirAdimlariOku(db, t.uretimEmriId);
-    const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, h?.istasyonId ?? null);
+    const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, h?.istasyonId ?? null, t.isEmriId);
     const m = malzemeler.get(t.malzemeId);
     sonuc.push({
       id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: t.miktar, birim: m?.birim ?? null,
@@ -48,9 +48,9 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
   return sonuc;
 }
 
-async function emirAdimlariOku(db: Db, uretimEmriId: number): Promise<{ opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[]> {
+async function emirAdimlariOku(db: Db, uretimEmriId: number): Promise<{ id: number; opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[]> {
   const e = await adimliEmirAyrintisi(db, uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi) return null; throw h; });
-  return (e?.isEmirleri ?? []).map((i) => ({ opNo: i.opNo, sira: i.sira, istasyonId: i.istasyon?.id ?? null, tamam: i.durum === 'tamam' }));
+  return (e?.isEmirleri ?? []).map((i) => ({ id: i.id, opNo: i.opNo, sira: i.sira, istasyonId: i.istasyon?.id ?? null, tamam: i.durum === 'tamam' }));
 }
 
 async function teslimLotu(db: Db, t: sorgular.TeslimHam): Promise<string | null> {
