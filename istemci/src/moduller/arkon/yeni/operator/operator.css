@@ -1990,3 +1990,16 @@ body:has(.tc-ay1-dar[data-uygulama]):not(:has([hidden] .tc-ay1-dar[data-uygulama
   .tc-ay1-dar[data-uygulama] .tc-sp { flex: 1 1 auto; align-content: center; }
   .tc-ay1-dar[data-uygulama] .tc-sp-sayi { font-size: clamp(var(--yazi-xl), min(22cqh, 24cqw), calc(var(--sayi-dev) * 3)); }
 }
+
+/* 4491 D2: çok alçak ızgarada (1280x720, %130 yazı) tezgâh şeridi sayacın boyunu yiyordu: sayaç sıfır tabanlı esnek boyla en az
+   boyuna iniyor, içeriği (sayı paneli ve kutular) kutusundan taşıp şeride biniyor, kutular Durdur çubuğunun altında kırpılıyordu.
+   Bu durumda sayaç esnemez, iki tam ve bir kısa tuş sırası boyundadır; Şimdi şeridi yalnız başlıktır. Sütun kayar, Durdur/Duraklat/Bitir alt
+   kenarda kalır (1063); ilk ekranda sayı, İyi +1 ve Hatalı görünür. */
+@container tc-izgara (max-height: 340px) {
+  .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) > .tc-ay1-sayac,
+  .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) > .tc-ay1-sayac:has(.tc-ay1-tus[data-duzeltme]):has(.tc-ay1-tus:nth-child(5)) {
+    flex: none; block-size: calc(var(--orb-2) * 2 + var(--dokunma) + var(--b-2)); min-block-size: calc(var(--orb-2) * 2 + var(--dokunma) + var(--b-2));
+  }
+  .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) .tc-ay1-simdi { padding-block: 0; }
+  .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) .tc-ay1-simdi .tc-ay1-gorev-metin > small { display: none; }
+}

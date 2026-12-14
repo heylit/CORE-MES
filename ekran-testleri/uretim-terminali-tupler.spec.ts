@@ -354,6 +354,53 @@ function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
     if (klasor) await page.screenshot({ path: `${klasor}/tezgah-seridi${ek}${buyuk ? '-130' : ''}-${bilgi.project.name}.png` });
   });
 }
+// 4491 D2: 1280x720 %130 yazıda çalışan iş ve tezgâh şeridiyle sayaç en alçaktır: sayı paneli, kutular ve tuşlar sayacın kutusunda
+// kalır, şeride binmez; sayı yüzde satırının altına girmez. Sütun kayar (Durdur alt kenarda).
+for (const [hesap, duzeltmesiz] of [['ornek.operator1', false], ['ornek.operator1', true], ['ornek.yonetici', false]] as const) {
+  test.describe(`1280x720 %130 tezgâh şeridiyle sayaç (4491 D2) ${hesap}${duzeltmesiz ? ' düzeltmesiz' : ''}`, () => {
+    test.use({ hesap });
+    test('sayaç içeriği kutusunda, şeride binmez', async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await yazi130(page);
+      if (hesap === 'ornek.yonetici') await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+      if (duzeltmesiz) {
+        await page.route(/\/api\/arkon\/belgeler\/kv\/perms(\?.*)?$/, async (r) => {
+          const y = await r.fetch();
+          const j = await y.json() as { belge: { govde: { v: Record<string, string[]> } } | null };
+          if (j.belge) j.belge.govde.v['operator'] = (j.belge.govde.v['operator'] ?? []).filter((k) => k !== 'prod.fix');
+          await r.fulfill({ response: y, json: j });
+        });
+      }
+      await kur(page, true);
+      await isCalisiyor(page, 15);
+      await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { ...SERIT, tezgah: 12, terminal: 15, fark: -3, yazilabilir: false, dusulebilir: true } }));
+      await ac('/uretim-terminali');
+      const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+      await expect(terminal.locator('section[aria-label="Tezgâh"]')).toBeVisible({ timeout: 15_000 });
+      await expect(terminal.locator('.tc-sp-sayi').first()).toHaveText('15');
+      await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; });
+      const olcum = await page.evaluate(() => {
+        const kutu = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+        const sayac = kutu('.tc-ay1-sayac'), serit = kutu('section[aria-label="Tezgâh"]');
+        const tasan = [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
+          .filter(({ r }) => r.height > 0 && (r.top < sayac.top - 1 || r.bottom > sayac.bottom + 1 || r.top < serit.bottom - 1)).map(({ ad }) => ad);
+        const sayi = kutu('.tc-sp-sayi'), yuzde = kutu('.tc-sp-alt');
+        return { tasan, sayiAltta: sayi.right > yuzde.left + 1 && sayi.bottom > yuzde.top + 1 && sayi.top < yuzde.bottom - 1 };
+      });
+      expect(olcum.tasan, 'sayaç kutusundan taşıyor ya da şeride biniyor').toEqual([]);
+      expect(olcum.sayiAltta, 'sayı yüzde satırının altına giriyor').toBe(false);
+      // Düzeltme tuşlu sayaçta tuşlar panelin yanındadır, ilk ekrandadır; düzeltmesizde tuşlar kutuların altındadır, sütun kayınca görünür.
+      if (!duzeltmesiz) for (const ad of [/^İyi \+1/, /^Hatalı/]) {
+        const r = await terminal.getByRole('button', { name: ad }).first().boundingBox();
+        const orb = await terminal.locator('.tc-orblar').first().boundingBox();
+        expect(r && orb && r.y + r.height <= orb.y + 1, `${String(ad)} ilk ekranda Durdur çubuğunun üstünde değil`).toBe(true);
+      }
+      const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+      if (klasor) await page.screenshot({ path: `${klasor}/d2-1280x720-130-${hesap}${duzeltmesiz ? '-duzeltmesiz' : ''}.png` });
+    });
+  });
+}
 test.describe('tezgâh şeridi (4399)', () => {
   test.use({ hesap: 'ornek.operator1' });
   for (const cesit of ['olagan', 'alarm', 'fazla', 'durus', 'surdur'] as const) for (const buyuk of [false, true]) seritDuzeniTesti(cesit, buyuk);
