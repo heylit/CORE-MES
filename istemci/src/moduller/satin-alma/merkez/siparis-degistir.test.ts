@@ -10,6 +10,7 @@ import type { PurchaseRequest } from './tipler.ts';
 import { poText } from './docs.ts';
 import { awardOrders } from './calc.ts';
 import { SIPARIS_PENCERESI } from './siparis-penceresi.ts';
+import { transport } from './tasiyici.ts';
 
 // 3574-2a: siparişi değiştir penceresi (tahmin, denetim, gövde), geçmiş ve onaylayan görünümü.
 const talep = (): PurchaseRequest => ({
@@ -105,6 +106,17 @@ describe('3574-2a pencere ve görünümler', () => {
     SIPARIS_PENCERESI.duzenle = null;
     S.requests[r.id] = oneriEkle(talep());
     document.querySelector<HTMLElement>('[data-act="order-change"]')!.click();
+    expect(SIPARIS_PENCERESI.duzenle).toBeNull();
+  });
+
+  it('yazma yetkisi yokken Siparişi değiştir ve kalem Değiştir pencereyi açmaz', () => {
+    const r = talep();
+    S.requests[r.id] = r; S.ready = true; V.page = 'request'; V.id = r.id;
+    vi.spyOn(transport, 'canWrite').mockReturnValue(false);
+    document.body.innerHTML = `<div data-sa-merkez><div id="main"></div><div id="gres"><button data-act="order-change">Siparişi değiştir</button><button data-act="order-item-change" data-item="${r.items[1]!.id}">Değiştir</button></div><div id="modal-root"></div></div>`;
+    document.querySelector<HTMLElement>('[data-act="order-change"]')!.click();
+    expect(SIPARIS_PENCERESI.duzenle).toBeNull();
+    document.querySelector<HTMLElement>('[data-act="order-item-change"]')!.click();
     expect(SIPARIS_PENCERESI.duzenle).toBeNull();
   });
 
