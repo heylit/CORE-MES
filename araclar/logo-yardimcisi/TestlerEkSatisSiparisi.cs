@@ -99,6 +99,25 @@ namespace LogoYardimcisi
             Esit(404, C(SatisLogosu(), "GET", "/api/SalesOrder/ORN-YOK/content", null).Durum, "olmayan sipariş");
         }
 
+        static void T_4464_satis_satiri_doviz_fiyati_ve_turu_ayri_doner()
+        {
+            var s = SatisLogosu();
+            var st = s.SatisSiparisleriVeri[0].Satirlar[0];
+            st.DovizFiyati = 2.5m;
+            st.DovizTuru = 1;
+            st.SatirKuru = 40m;
+            var satir = (Dictionary<string, object>)((object[])Z(C(s, "GET", "/api/SalesOrder/ORN-SS-1/content", null))["lines"])[0];
+            Esit(100m, Convert.ToDecimal(satir["price"]), "PRICE (TL) aynen");
+            Esit(2.5m, Convert.ToDecimal(satir["currencyPrice"]), "PRPRICE döviz fiyatı");
+            Esit(1, Convert.ToInt32(satir["currencyType"]), "PRCURR");
+            Esit(40m, Convert.ToDecimal(satir["lineRate"]), "satır TRRATE");
+            var bos = (Dictionary<string, object>)((object[])Z(C(s, "GET", "/api/SalesOrder/ORN-SS-2/content", null))["lines"])[0];
+            Esit(null, bos["currencyPrice"], "PRPRICE yoksa null, PRICE'tan uydurulmaz");
+            Esit(null, bos["currencyType"], "PRCURR yoksa null");
+            Esit(null, bos["lineRate"], "TRRATE yoksa null");
+            Icerir(new Sorgular(1, 1).SatisSiparisiSatirlari(), "U.CODE, L.PRPRICE, L.PRCURR, L.TRRATE FROM");
+        }
+
         static void T_4172_1_ayni_numarali_iki_satis_siparisi_409()
         {
             var s = SatisLogosu();

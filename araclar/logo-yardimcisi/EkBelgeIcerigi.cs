@@ -24,6 +24,9 @@ namespace LogoYardimcisi
         public string Kod, Ad, Birim, SiparisNo;
         public decimal Miktar;
         public decimal? Fiyat, Tutar, Kdv, Karsilanan;
+        // 4464: yalnız sipariş ve teklif satırında; PRPRICE belge dövizinde, PRICE TL.
+        public decimal? DovizFiyati, SatirKuru;
+        public int? DovizTuru;
     }
 
     public interface IBelgeIcerigiOkuma
@@ -85,6 +88,9 @@ namespace LogoYardimcisi
                 r["amount"] = x.Miktar;
                 r["unitCode"] = x.Birim;
                 r["price"] = x.Fiyat;
+                r["currencyPrice"] = x.DovizFiyati;
+                r["currencyType"] = x.DovizTuru;
+                r["lineRate"] = x.SatirKuru;
                 r["total"] = x.Tutar;
                 r["vatRate"] = x.Kdv;
                 r["meetAmount"] = x.Karsilanan;
@@ -104,6 +110,7 @@ namespace LogoYardimcisi
             "LG_<f>_<d>_STFICHE ve INVOICE: GROSSTOTAL, TOTALDISCOUNTS, TOTALVAT, TRRATE, PAYDEFREF, PROJECTREF (EkoTigerAPI'de var, bu yardımcıda ölçülmedi; 4172-6)",
             "LG_<f>_<d>_STLINE.TOTAL, VAT; LG_<f>_PAYPLANS.CODE (4172-6)",
             "LG_<f>_<d>_ORFICHE ve LG_<f>_PURCHOFFER: DOCODE, PAYDEFREF, PROJECTREF, GROSSTOTAL, TOTALDISCOUNTS, TOTALVAT; ORFLINE.TOTAL, VAT, SHIPPEDAMOUNT; PURCHOFFERLN.TOTAL, VAT (4172-6 madde 2)",
+            "LG_<f>_<d>_ORFLINE ve LG_<f>_PURCHOFFERLN: PRPRICE, PRCURR, TRRATE (EkoTigerAPI siparişte PRPRICE/PRCURR, teklifte TRRATE okur; 4464)",
         };
 
         const string BelgeBasligi = "{0}.LOGICALREF, {0}.FICHENO, {0}.DOCODE, {0}.DATE_, {0}.TRCODE, {0}.STATUS, {0}.CANCELLED, C.CODE, C.DEFINITION_, PP.CODE, PR.CODE, {0}.TRCURR, {0}.TRRATE,"
@@ -118,7 +125,7 @@ namespace LogoYardimcisi
         string StSatirlari(string kosul)
         {
             return "SELECT L.LOGICALREF, L.LINETYPE, CASE WHEN L.LINETYPE = 4 THEN S.CODE ELSE I.CODE END, CASE WHEN L.LINETYPE = 4 THEN S.DEFINITION_ ELSE I.NAME END,"
-                + " L.AMOUNT, U.CODE, L.PRICE, L.TOTAL, L.VAT, NULL, NULL, O.FICHENO FROM " + DonemTablosu("STLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS")
+                + " L.AMOUNT, U.CODE, L.PRICE, L.TOTAL, L.VAT, NULL, NULL, O.FICHENO, NULL, NULL, NULL FROM " + DonemTablosu("STLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS")
                 + " I ON I.LOGICALREF = L.STOCKREF LEFT JOIN " + FirmaTablosu("SRVCARD") + " S ON S.LOGICALREF = L.STOCKREF LEFT JOIN " + FirmaTablosu("UNITSETL")
                 + " U ON U.LOGICALREF = L.UOMREF LEFT JOIN " + DonemTablosu("ORFICHE") + " O ON O.LOGICALREF = L.ORDFICHEREF WHERE " + kosul + " ORDER BY L.LOGICALREF";
         }
@@ -135,7 +142,7 @@ namespace LogoYardimcisi
         {
             get
             {
-                return "SELECT L.LOGICALREF, 0, I.CODE, I.NAME, L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL FROM " + DonemTablosu("DEMANDLINE") + " L LEFT JOIN "
+                return "SELECT L.LOGICALREF, 0, I.CODE, I.NAME, L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL, NULL, NULL, NULL FROM " + DonemTablosu("DEMANDLINE") + " L LEFT JOIN "
                     + FirmaTablosu("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
             }
         }
@@ -158,7 +165,7 @@ namespace LogoYardimcisi
         string IcerikSiparisSatirlari(string tablo, string karsilanan)
         {
             return "SELECT L.LOGICALREF, L.LINETYPE, CASE WHEN L.LINETYPE = 4 THEN S.CODE ELSE I.CODE END, CASE WHEN L.LINETYPE = 4 THEN S.DEFINITION_ ELSE I.NAME END,"
-                + " L.AMOUNT, U.CODE, L.PRICE, L.TOTAL, L.VAT, " + karsilanan + ", NULL, NULL FROM " + tablo + " L LEFT JOIN " + FirmaTablosu("ITEMS")
+                + " L.AMOUNT, U.CODE, L.PRICE, L.TOTAL, L.VAT, " + karsilanan + ", NULL, NULL, L.PRPRICE, L.PRCURR, L.TRRATE FROM " + tablo + " L LEFT JOIN " + FirmaTablosu("ITEMS")
                 + " I ON I.LOGICALREF = L.STOCKREF LEFT JOIN " + FirmaTablosu("SRVCARD") + " S ON S.LOGICALREF = L.STOCKREF LEFT JOIN " + FirmaTablosu("UNITSETL")
                 + " U ON U.LOGICALREF = L.UOMREF WHERE L.ORDFICHEREF = @ref ORDER BY L.LOGICALREF";
         }
@@ -243,6 +250,9 @@ namespace LogoYardimcisi
                 x.Karsilanan = OndalikYa(s[9]);
                 x.Durum = s[10] == null ? (int?)null : Tam(s[10]);
                 x.SiparisNo = Metin(s[11]);
+                x.DovizFiyati = OndalikYa(s[12]);
+                x.DovizTuru = s[13] == null ? (int?)null : Tam(s[13]);
+                x.SatirKuru = OndalikYa(s[14]);
                 b.Satirlar.Add(x);
             }
             return b;
