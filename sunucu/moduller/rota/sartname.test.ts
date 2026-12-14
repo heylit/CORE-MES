@@ -687,6 +687,25 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     await tamam(c.planlama, 'POST', `/rota/talimat-sablonlari/${e.sablon.id}/kaydet`, { surum: p.sablon.surum, ad: 'Eksik tip denemesi', sartnameId: null, adimlar: [adim()], emreGelir: false });
   });
 
+  test('4472: şablonsuz tip listesine yalnız yürürlükteki iç adım girer; taslakta, firmalı ve firmasız fasonda geçen tip girmez', async () => {
+    // Bu testin tipleri dosyanın başka testinde ve 4472 göçünün bağladığı tiplerde kullanılmaz.
+    const ayri = tipler.filter((x) => !['TRN', 'FRZ', 'CPK', 'KMM', 'LMK', 'GKK', 'GM', 'SKK', 'PKT'].includes(x.kod)).slice(-4);
+    assert.equal(ayri.length, 4);
+    const [ic, taslakta, firmali, firmasiz] = ayri as [typeof ayri[0], typeof ayri[0], typeof ayri[0], typeof ayri[0]];
+    const eksik = async () => (await tamam<TalimatEksikTipleriCevabi>(c.mudur, 'GET', '/rota/talimat-eksik-tipleri')).tipler.map((x) => x.kod);
+    const t = await taslak([
+      icAdim({ operasyonTipiId: ic.id }), fasonAdim({ operasyonTipiId: firmali.id }), fasonAdim({ operasyonTipiId: firmasiz.id, kaynak: { tur: 'fason', id: null } }),
+    ]);
+    await yururlugeAl(t.id, t.surum);
+    await taslak([icAdim({ operasyonTipiId: taslakta.id })]);
+    const l = await eksik();
+    assert.ok(l.includes(ic.kod), `yürürlükteki iç adımın tipi listede: ${l.join(',')}`);
+    assert.ok(!l.includes(taslakta.kod), 'yalnız taslakta geçen tip listede yok');
+    assert.ok(!l.includes(firmali.kod), 'yalnız firmalı fasonda geçen tip listede yok');
+    assert.ok(!l.includes(firmasiz.kod), 'yalnız firmasız fasonda geçen tip listede yok');
+
+  });
+
   test('2588 a: şablondan kopya kökeni kaydedilir, sürüm denetlenir, yayında taslaktan geçer; kopyalar şablonla listelenir', async () => {
     const e = await tamam<TalimatSablonuCevabi>(c.planlama, 'POST', '/rota/talimat-sablonlari/ekle', {
       kod: 'TS-KOKEN', ad: 'Köken şablonu', sartnameId: null, adimlar: [adim({ baslik: 'Şablon adımı' })],

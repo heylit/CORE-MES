@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TalimatlarCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
-import { revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -118,16 +118,21 @@ describe('Rota adımında şablondan gelen talimat (4472)', () => {
   const tipli = (emreGelir: boolean, aktif = true): TalimatSablonlariCevabi => ({
     sablonlar: [{ ...SABLONLAR.sablonlar[0]!, aktif, emreGelir, operasyonTipi: { id: 21, kod: 'TRN', ad: 'Tornalama' } }],
   });
-  function sablonluKur(kullanici: Kullanici, o: { sablonlar: TalimatSablonlariCevabi; kendi?: boolean }) {
-    let liste: TalimatlarCevabi = o.kendi ? YAYINDA : { surumler: [], taslak: null };
+  type Secenek = { sablonlar: TalimatSablonlariCevabi; kendi?: boolean; adimlar?: ReturnType<typeof adimOrnegi>[]; ozet?: number[]; taslak?: boolean };
+  function sablonluKur(kullanici: Kullanici, o: Secenek) {
+    const taslak: TalimatlarCevabi['taslak'] = o.taslak
+      ? { surum: 1, tabanSurum: null, yazan: kisi, yazma: '2026-10-29T08:00:00.000Z', adimlar: [{ ...yayin('Taslak madde'), sira: 1 }], koken: null } : null;
+    let liste: TalimatlarCevabi = o.kendi ? YAYINDA : { surumler: [], taslak };
+    const ozet = o.ozet ?? (o.kendi ? [10] : []);
     const yazilan: unknown[] = [];
     const istekler = sunucuKur(kullanici, {
-      durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3)])),
+      durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, o.adimlar)])),
       yazmalar: {
         'GET /rota/sartnameler': () => json(200, { kategoriler: [], standartlar: [], sartnameler: [] }),
         'GET /rota/revizyonlar/71/sartnameler': () => json(200, { adimlar: [] }),
         'GET /rota/urunler/11/talimatlar/10': () => json(200, liste),
-        'GET /rota/urunler/11/talimat-ozeti': () => json(200, { adimlar: o.kendi ? [{ opNo: 10, surum: 2 }] : [] }),
+        'GET /rota/urunler/11/talimat-ozeti': () => json(200, { adimlar: ozet.map((opNo) => ({ opNo, surum: 2 })) }),
+        'GET /rota/urunler/11/talimatlar/20': () => json(200, YAYINDA),
         'GET /rota/talimat-sablonlari': () => json(200, o.sablonlar),
         'GET /rota/talimat-sablonlari/3': () => json(200, { sablon: { ...SABLON.sablon, ...o.sablonlar.sablonlar[0]! , adimlar: SABLON.sablon.adimlar } }),
         'POST /rota/urunler/11/talimat-taslak-kaydet': (g) => {
@@ -182,6 +187,45 @@ describe('Rota adımında şablondan gelen talimat (4472)', () => {
     await within(panel).findByText('Talimat · yayında sürüm 2');
     expect(within(panel).queryByText(/^Şablondan:/)).toBeNull();
     await within(screen.getByRole('region', { name: 'Ürün ve rotalar' })).findByText('Kendi talimatı', { selector: '.tc-rr1-hk-tl' });
+  });
+
+  it('başka tipin emre gelen şablonu bu adıma gelmez: "Talimat yok"', async () => {
+    sablonluKur(YAZAN, { sablonlar: { sablonlar: [{ ...tipli(true).sablonlar[0]!, operasyonTipi: { id: 99, kod: 'FRZ', ad: 'Frezeleme' } }] } });
+    const panel = await belgeler();
+    await within(panel).findByText(/Talimat yok: bu parçanın talimatı da/);
+    expect(within(panel).queryByText(/^Şablondan:/)).toBeNull();
+  });
+
+  it('fason adımda talimat işareti, şablon ve "Talimat yok" uyarısı çıkmaz; panel talimat gerekmez der', async () => {
+    sablonluKur(YAZAN, { sablonlar: tipli(true), adimlar: [adimOrnegi({ fasonId: '41', stationId: null })] });
+    const panel = await belgeler();
+    const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
+    await within(panel).findByText('Fason adım terminale gitmez; talimat gerekmez.');
+    expect(within(panel).queryByText(/^Şablondan:/)).toBeNull();
+    expect(within(panel).queryByText(/Talimat yok: bu parçanın/)).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Bu parçaya özelleştir' })).toBeNull();
+    expect(bolge.querySelector('.tc-rr1-hk-tl')).toBeNull();
+  });
+
+  it('hat kartında "Kendi talimatı" yalnız özette OP numarası olan adımda; öteki adım şablondan', async () => {
+    sablonluKur(YAZAN, { sablonlar: tipli(true), ozet: [20], adimlar: [adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20 })] });
+    rrAc('/recete-rota/schema');
+    const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
+    const isaret = async (op: number) => {
+      const kart = (await within(bolge).findByRole('button', { name: `OP ${String(op)} Tornalama` })).closest('.tc-rr1-hk');
+      await waitFor(() => { expect(kart?.querySelector('.tc-rr1-hk-tl')).toBeTruthy(); });
+      return kart?.querySelector('.tc-rr1-hk-tl')?.textContent;
+    };
+    await waitFor(async () => { expect(await isaret(20)).toBe('Kendi talimatı'); });
+    expect(await isaret(10)).toBe('Şablondan');
+  });
+
+  it('taslak varken "Bu parçaya özelleştir" görünmez (taslak ezilmez); "Taslağı düzenle" kalır', async () => {
+    sablonluKur(YAZAN, { sablonlar: tipli(true), taslak: true });
+    const panel = await belgeler();
+    await within(panel).findByText(/^Yayınlanmamış taslak: 1 adım/);
+    expect(within(panel).queryByRole('button', { name: 'Bu parçaya özelleştir' })).toBeNull();
+    expect(within(panel).getByRole('button', { name: 'Taslağı düzenle' })).toBeTruthy();
   });
 
   it('talimat yazma yetkisi olmayan şablonu görür, özelleştiremez', async () => {
