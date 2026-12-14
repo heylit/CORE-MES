@@ -223,7 +223,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
       await kararBekleyen(emir, 2);
       const r = await o().vt.tx((db) => emirBitir(db, operator, emir));
       assert.equal(r.emir.durum, 'bitti');
-      assert.match(r.uyari ?? '', /2 parça ilk parça kararı bekliyor.*Adım bitti; karar Kalite Merkezi'nde bekliyor\./);
+      assert.match(r.uyari ?? '', /^Adım bitti; 2 parça Kalite Merkezi kararını bekliyor/);
       assert.deepEqual(await listede(emir), [2], 'bitmiş emrin bekleyeni listede');
       const bitmisBekleyensiz = await baslamisEmir();
       await o().vt.tx((db) => emirBitir(db, operator, bitmisBekleyensiz));

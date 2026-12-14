@@ -20,7 +20,7 @@ import {
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
-  ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali,
+  ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
@@ -1213,7 +1213,7 @@ export async function emirBitir(
       await sorgular.kuralGecisiEkle(db, {
         uretimEmriId: id, isEmriId: adimId, kisiId, kural: 'ilk-parca-bitirme', kip: 'gec', eylem: 'bitir', gerekce: null, ayrinti: kararIhlali, makineIdleri: [],
       });
-      kararUyarisi = `${kararIhlali.replace(/ Kalite Merkezi kararı gelmeden iş bitirilemez\.$/, '')} Adım bitti; karar Kalite Merkezi'nde bekliyor.`;
+      kararUyarisi = kararBekleyenBitisUyarisi(sayac.kararBekliyor, calisan?.opNo ?? null);
     }
   }
   const mevcut = sayac.saglam;

@@ -2060,6 +2060,10 @@ export function kararBekleyenBitisIhlali(kararBekliyor: number, opNo: number | n
   if (kararBekliyor <= 0) return null;
   return `${kararBekliyor} parça ilk parça kararı bekliyor${opNo === null ? '' : ` (OP ${opNo})`}. Kalite Merkezi kararı gelmeden iş bitirilemez.`;
 }
+// 4471 D3: Uyarır'da bitişin kısa uyarısı (terminal bildirimi darda üç satırdır; tam metin buna sığar).
+export function kararBekleyenBitisUyarisi(kararBekliyor: number, opNo: number | null): string {
+  return `Adım bitti; ${kararBekliyor} parça Kalite Merkezi kararını bekliyor${opNo === null ? '' : ` (OP ${opNo})`}.`;
+}
 
 // Birden çok uyarı tek metne birleşir; hiçbiri yoksa null.
 export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): string | null => {
