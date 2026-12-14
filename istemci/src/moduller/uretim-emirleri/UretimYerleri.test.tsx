@@ -224,4 +224,15 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
     expect(within(tablo).getByText(/GKK: kabul 7 \(şartlı 1\), red 1 · Deneme Kalite/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('/fason/30/ozet'))).toBe(false);
   });
+
+  it('4477: özet adedi okunamadıysa sayı uydurulmaz, "bilinmiyor" yazar', async () => {
+    const gkkli = { ...FASONDA, durum: 'calisiyor' as const, karantinaGkk: true, fason: { gonderilen: 10, donenSaglam: 10, donenHurda: 0, hareketler: [] } };
+    sunucuKur(OKUYUCU, yollar([adim(10), gkkli], {
+      'GET /kalite-merkezi/giris/fason/20/ozet': () => json(200, { bekleyenAdet: null, serbest: null, sartli: 1, red: null, son: { kisiAd: 'Deneme Kalite', zaman: '2026-10-07T10:00:00+00:00' } }),
+    }));
+    ac(ekran, '/uretim-emirleri/3');
+    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    expect(await within(tablo).findByText(/GKK: kabul bilinmiyor \(şartlı 1\), red bilinmiyor/)).toBeTruthy();
+    expect(within(tablo).queryByText(/Dönüş GKK'da/)).toBeNull();
+  });
 });

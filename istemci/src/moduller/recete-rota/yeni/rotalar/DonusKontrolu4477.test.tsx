@@ -25,6 +25,9 @@ describe('4477 dönüşte kontrol kuralları', () => {
     expect(ikiKezKontrolUyarisi([f, k], { ...f, donusKontrolu: 'adet_hasar' }, op)).toBeNull();
     expect(ikiKezKontrolUyarisi([f, adim(15, tor), k], f, op)).toBeNull();
     expect(ikiKezKontrolUyarisi([adim(10, tor), k], adim(10, tor), op)).toBeNull();
+    // Ardıl kalite grubunda ama GKK değilse (ör. muayene) iki kez kontrol sayılmaz.
+    const kym = { id: '23', code: 'KYM', group: 'KAL', name: 'Kaynakta muayene', stationId: '31', setup: 0, cycle: 1 } as unknown as Operasyon;
+    expect(ikiKezKontrolUyarisi([f, adim(20, kym)], f, (id) => (id === kym.id ? kym : oplar.get(id)))).toBeNull();
   });
 
   it('kayıt gövdesi iki alanı yalnız fasonda taşır; adet ve hasarda bekleme gitmez; alanı olmayan adım göndermez', () => {
@@ -39,10 +42,10 @@ describe('4477 dönüşte kontrol kuralları', () => {
   });
 });
 
-const panelAc = async (ek: Parameters<typeof adimOrnegi>[0]) => {
-  sunucuKur(YONETICI, {
-    durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi(ek)])])),
-  });
+const GKK_OP = { id: '22', code: 'GKK', abbr: 'G', name: 'Giriş kalite kontrol', group: 'KAL', groupName: 'Kalite', stationId: '31', setup: 0, cycle: 1, aktif: true };
+const panelAc = async (ek: Parameters<typeof adimOrnegi>[0], sonra: Parameters<typeof adimOrnegi>[0][] = []) => {
+  const d = rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi(ek), ...sonra.map((x) => adimOrnegi(x))])]);
+  sunucuKur(YONETICI, { durum: () => json(200, { ...d, opdefs: [...(d.opdefs ?? []), GKK_OP] }) });
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
@@ -65,6 +68,16 @@ describe('4477 düzenleme paneli', () => {
     fireEvent.change(secim, { target: { value: 'adet_hasar' } });
     await waitFor(() => expect(within(panel).queryByLabelText('Kontrol için bekleme (gün)')).toBeNull());
     expect(within(panel).getByText(/yalnız adet ve hasar kontrolüyle serbest girer/)).toBeTruthy();
+    // Adet ve hasar beklemeyi siler: GKK'ya dönünce eski gün geri gelmez.
+    fireEvent.change(secim, { target: { value: 'gkk' } });
+    expect(((await within(panel).findByLabelText('Kontrol için bekleme (gün)')) as HTMLInputElement).value).toBe('');
+  });
+
+  it('GKK dönen fasonun ardında GKK operasyonu varsa panel uyarır; adet ve hasarda uyarı kalkar', async () => {
+    const panel = await panelAc({ stationId: null, fason: true, fasonId: null }, [{ id: 'o20', seq: 20, opNo: 20, opId: '22', name: 'Giriş kalite kontrol', ins: [] }]);
+    expect(await within(panel).findByText(KONTROL_IKI_KEZ)).toBeTruthy();
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Dönüşte kontrol' }), { target: { value: 'adet_hasar' } });
+    await waitFor(() => expect(within(panel).queryByText(KONTROL_IKI_KEZ)).toBeNull());
   });
 
   it('iç üretim adımında dönüşte kontrol alanı yok', async () => {
