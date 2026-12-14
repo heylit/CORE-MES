@@ -46,6 +46,8 @@ const ORTAK_SUTUNLAR: Sutun<KmGirisKaydi>[] = [
 // "bekleyen / gelen" adettir. Fason dönüşü karantinada karar bekliyor olsa da hatalı lot kararı değildir: yalnız burada görünür.
 const fasonMiktari = (f: KmFasonGkkSatiri): string =>
   f.bekleyenAdet === null ? `${miktarMetni(f.bekleyen)} ${f.birim ?? ''}`.trim() : `${String(f.bekleyenAdet)} / ${String(f.gelenAdet ?? 0)} adet`;
+// 4477: siparişsiz ("diğer") giriş de GKK'ya gelir; satın alma diye gösterilmez.
+const girisKaynagi = (k: KmGirisKaydi): string => (k.siparisNo === null ? 'Siparişsiz giriş' : 'Satın alma');
 const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
   {
     anahtar: 'kimlik', baslik: 'Kayıt', kirilmaz: true,
@@ -56,8 +58,8 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
   },
   {
     anahtar: 'kaynak', baslik: 'Kaynak', kartRozet: true,
-    hucre: (s) => (s.tur === 'fason' ? <Rozet ton="bilgi">Fason dönüşü</Rozet> : <Rozet>Satın alma</Rozet>),
-    csv: (s) => (s.tur === 'fason' ? 'Fason dönüşü' : 'Satın alma'),
+    hucre: (s) => (s.tur === 'fason' ? <Rozet ton="bilgi">Fason dönüşü</Rozet> : <Rozet>{girisKaynagi(s.k)}</Rozet>),
+    csv: (s) => (s.tur === 'fason' ? 'Fason dönüşü' : girisKaynagi(s.k)),
   },
   {
     anahtar: 'malzeme', baslik: 'Malzeme', kartta: true,
@@ -219,7 +221,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam, git }: EkranOzel
         baslik="Giriş kontrolü (GKK)" simge="clipboard-check"
         alt={`${String(gkkBekleyen.length + fason.length)} GKK bekliyor, ${String(kararBekleyen.length)} karar bekliyor, ${String(kaynakta.length)} kaynağında muayene`}
       />
-      <p className="tc-km-gkk-soluk">Kartı GKK isteyen satın alma lotları ve fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
+      <p className="tc-km-gkk-soluk">Kartı GKK isteyen satın alma ve siparişsiz giriş lotları ile fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
       <Sekmeler
         etiket="GKK listesi" secili={sekme} sec={sekmeYaz}
         sekmeler={[
