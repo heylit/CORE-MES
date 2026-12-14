@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  GECIS_ANI, ONIZLEME_KAYNAGI_ANI, farkSinifi, ithalCoz, komsuModuller, kontrolEt, modulKosuldu, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi,
+  GECIS_ANI, ILK_TUR_ANI, ONIZLEME_KAYNAGI_ANI, bozmaKayitlari, dilimAdi, eksikOlculer, farkSinifi, kurguTestSatirlari, resimOlcusu, ithalCoz, komsuModuller, kontrolEt, modulKosuldu, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi,
 } from './teslim-kontrolleri.ts';
 import type { KontrolGirdisi } from './teslim-kontrolleri.ts';
 
@@ -193,4 +193,64 @@ test('4252 KURGU "Testler": yalnız bölümdeki depo yollu test dosyaları; eksi
   assert.deepEqual(planTestleriOku('# Plan\nTestler yok'), []);
   assert.deepEqual(etiketler(girdi({ planTestiEksik: ['ekran-testleri/stok.spec.ts'] })), ['uyari:plan-testi']);
   assert.deepEqual(etiketler(girdi({ planTestiEksik: [] })), []);
+});
+
+test('ilk tur resimOlcusu: beş ölçünün yazarlarda görülen adları; kart no ve yapışık sayı ölçü değildir', () => {
+  const ornek: [string, string | null][] = [
+    ['1280x1000-isler.png', '1280x1000'], ['1280x800-isler.png', '1280x800'], ['768-isler.png', '768'], ['360-isler.png', '360'],
+    ['360-130-isler.png', '360-130'], ['768x1000-a.png', '768'], ['360x740-a.png', '360'], ['360x740-130-a.png', '360-130'],
+    ['satinalma-1280x800-a-acik.png', '1280x800'], ['g360-4410-menu-360-130.png', '360-130'], ['g360-4410-menu.png', '360'],
+    ['1280x1000/isler.png', '1280x1000'], ['1280-isler.png', null], ['4360-fason.png', null], ['1280x720-130-a.png', null], ['ORN-ST-2026-003.png', null],
+  ];
+  for (const [ad, olcu] of ornek) assert.equal(resimOlcusu(ad), olcu, ad);
+  assert.deepEqual(eksikOlculer(['1280x1000-a.png', '1280x800-a.png', '768-a.png', '360-a.png', '360-130-a.png']), []);
+  assert.deepEqual(eksikOlculer(['1280-a.png', '360-a.png', '360-130-a.png', '768-a.png']), ['1280x1000', '1280x800']);
+  assert.deepEqual(eksikOlculer([]), ['1280x1000', '1280x800', '768', '360', '360-130']);
+});
+
+test('ilk tur kurguTestSatirlari: dilim sütunu ya da başlıktaki dilim; alt dilim harfi; bozma beklemeyen satır düşer', () => {
+  const kurgu = [
+    '## Testler',
+    '| No | Dilim | Beklenen | Yer | Bozunca dusmeli |',
+    '|---|---|---|---|---|',
+    '| T1 | D1 | menu | saf | madde silinince |',
+    '| T2 | D2 | uc | PG | yetki kalkinca |',
+    '| T3 | D2a | goc | PG | kisit kalkinca |',
+    '| T4 | D2 | sekme | istemci | - |',
+    '| T5 | D2, D3 | ortak | saf | esleme bozulunca |',
+    '| T6 | D20 | baska | saf | x |',
+    '### D3 Testler',
+    '| No | Ne olcer | Dosya |',
+    '|---|---|---|',
+    '| T7 | bitir | PG |',
+    '| Yol | Beklenen |',
+    '| T8 yazili satir degil | x |',
+  ].join('\n');
+  assert.deepEqual(kurguTestSatirlari(kurgu, 'D2'), ['T2', 'T3', 'T5']);
+  assert.deepEqual(kurguTestSatirlari(kurgu, 'd3'), ['T5', 'T7']);
+  assert.deepEqual(kurguTestSatirlari(kurgu, 'D2a'), ['T3']);
+  assert.deepEqual(kurguTestSatirlari('# Plan\nTestler yok', 'D1'), []);
+  assert.equal(dilimAdi('D2'), 'd2');
+  assert.equal(dilimAdi('4471-D1b'), 'd1b');
+  assert.equal(dilimAdi('onizleme'), null);
+});
+
+test('ilk tur bozmaKayitlari: T no ve bozma ya da gerekçeli kapsam dışı aynı satırda; aralık açılır', () => {
+  const devir = [
+    'Testler: depo.test 8/8 (T1, T2)',
+    '- Bozma T3: suzgec kalkinca 7/8',
+    '- T4-T6 bozuldu: her biri kirmizi, geri alindi',
+    '- T7 kapsam dışı: D7 diliminde',
+    '- T8 kapsam disi',
+    '- Bozma denemesi: kosul kaldirildi -> kirmizi',
+  ].join('\n');
+  assert.deepEqual([...bozmaKayitlari(devir)].sort(), ['T3', 'T4', 'T5', 'T6', 'T7']);
+});
+
+test('ilk tur kontrolEt: ekran değişen dilimde eksik ölçü ve bozmasız T satırı kırmızı, kapıdan önceki yamada uyarı', () => {
+  const ekran = { dosyalar: ['istemci/src/moduller/stok/Isler.tsx'], onizlemeFarki: { yok: true, maddeler: [] } };
+  assert.deepEqual(etiketler(girdi({ ...ekran, yamaTarihi: ILK_TUR_ANI, resimEksik: ['768'], bozmaEksik: ['T2'] })), ['kirmizi:resim', 'kirmizi:bozma']);
+  assert.deepEqual(etiketler(girdi({ ...ekran, yamaTarihi: ILK_TUR_ANI - 1, resimEksik: ['768'], bozmaEksik: ['T2'] })), ['uyari:resim', 'uyari:bozma']);
+  assert.deepEqual(etiketler(girdi({ yamaTarihi: ILK_TUR_ANI, resimEksik: ['768'] })), [], 'ekran değişmeyen dilim resim istemez');
+  assert.deepEqual(etiketler(girdi({ ...ekran, yamaTarihi: ILK_TUR_ANI, resimEksik: [], bozmaEksik: [] })), []);
 });
