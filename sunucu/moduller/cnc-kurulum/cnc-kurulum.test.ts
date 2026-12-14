@@ -72,6 +72,8 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
 
   before(async () => {
     ortam = await testVeritabaniKur('cnc_kurulum');
+    // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     ({ cerez: yazar, id: yazarId } = await islemliKisi('yazar', ['cnc-kurulum.yaz']));

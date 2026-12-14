@@ -76,6 +76,8 @@ describe('4404 malzeme etiketi okutma (gerçek PostgreSQL)', () => {
 
   before(async () => {
     ortam = await testVeritabaniKur('stok_okut_teslim');
+    // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
     for (const [rol, islemler] of Object.entries({ depo: ['stok.giris', 'stok.transfer', 'stok.istek'], operator: ['stok.istek'] })) {
