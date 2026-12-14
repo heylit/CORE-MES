@@ -10,6 +10,7 @@ import { CERCEVE_KANALI, CERCEVE_SURUMU } from '../rota/cerceve-iletisi.ts';
 import { KOMUT_METNI_BEKLEME_MS, useYalitilmisGorunum } from '../rota/cerceve-gorunumu.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../rota/sayfa-komutlari.ts';
 import { Kabuk } from './Kabuk.tsx';
+import { tanitimAdimlari } from './Tanitim.tsx';
 import { YalitilmisCerceve } from './YalitilmisCerceve.tsx';
 
 const MENU: IkinciMenu = {
@@ -151,13 +152,40 @@ describe('Ctrl K: Kayıt gir olayları', () => {
     expect(liste.filter((s) => s === 'Okut Etiketi okut Kayıt gir')).toHaveLength(1);
   });
 
-  it('önekli kayıt aramasında olay listelenmez', () => {
+  it('önekli kayıt aramasında olay listelenmez; önek açıklamadaki "<ad>:" metnine de uymaz', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
     try {
-      ciz(<p>Pano</p>, ['ornek.oku'], '/stok', OLAYLAR);
-      yaz('e:malzeme');
-      expect(olayAdlari()).toEqual([]);
+      // Açıklama "Terminali:" içerir: öneksiz süzme "i:" sözcüğünü burada bulurdu.
+      const terminal: HizliIs = { anahtar: 'ise-basliyorum', sira: 5, baslik: 'İşe başlıyorum', aciklama: 'Üretim Terminali: işi başlatın', simge: 'truck', yol: '/stok', islem: 'ornek.oku' as Islem };
+      ciz(<p>Pano</p>, ['ornek.oku'], '/stok', [...OLAYLAR, terminal]);
+      yaz('terminali:');
+      expect(olayAdlari()).toEqual(['İşe başlıyorum Üretim Terminali: işi başlatın Kayıt gir']);
+      for (const sorgu of ['i:', 'i:terminali', 'm:', 'e:malzeme']) {
+        yaz(sorgu);
+        expect(olayAdlari(), sorgu).toEqual([]);
+      }
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('boş sorguda en çok sekiz olay görünür; dokuzuncusu yazınca bulunur', () => {
+    const cok: HizliIs[] = Array.from({ length: 9 }, (_, i) => ({
+      anahtar: `olay-${i + 1}`, sira: i + 1, baslik: `Olay ${i + 1} oldu`, aciklama: `Açıklama ${i + 1}`, simge: 'truck', yol: '/stok', islem: 'ornek.oku' as Islem,
+    }));
+    ciz(<p>Pano</p>, ['ornek.oku'], '/stok', cok);
+    ac();
+    expect(olayAdlari()).toHaveLength(8);
+    expect(olayAdlari().some((s) => s?.startsWith('Olay 9 oldu'))).toBe(false);
+    yaz('olay 9');
+    expect(olayAdlari()).toEqual(['Olay 9 oldu Açıklama 9 Kayıt gir']);
+  });
+
+  it('sayfa komutu ve son yeri olmayan kişide boş Ctrl K listeyi açar ve olayları gösterir', () => {
+    ciz(<p>Pano</p>, ['ornek.oku'], '/stok', OLAYLAR);
+    ac();
+    expect(screen.getByRole('listbox', { name: 'Arama sonuçları', hidden: true }).hasAttribute('hidden')).toBe(false);
+    expect(kutu().getAttribute('aria-expanded')).toBe('true');
+    expect(secenekler()).toEqual(olayAdlari());
+    expect(olayAdlari()).toHaveLength(3);
   });
 
   it('ok tuşu seçimi gruplar arasında sırayla indirir; Esc paleti kapatır, gezinme olmaz', () => {
@@ -183,6 +211,18 @@ describe('Ctrl K: Kayıt gir olayları', () => {
     ac();
     expect(kutu().getAttribute('aria-label')).toBe('Sayfa, kayıt ya da komut ara');
     expect(olayAdlari()).toEqual([]);
+  });
+});
+
+describe('Tanıtım: kayıt girme adımı', () => {
+  it('olaylı kişide adım Ctrl K\'yı anlatır; eski "Ne oldu?" düğmesi metni yoktur; olaysız kişide adım yoktur', () => {
+    const adim = tanitimAdimlari({ maddeler: [], kisayolVar: true }).find((a) => a.anahtar === 'ne-oldu');
+    expect(adim?.baslik).toBe('Kayıt girmek de Ctrl K ile');
+    const { container } = render(<MemoryRouter>{adim?.icerik}</MemoryRouter>);
+    expect(container.textContent).toContain('Aramaya ne olduğunu yazın');
+    expect(container.textContent).not.toContain('düğmesi');
+    expect(adim?.baslik).not.toContain('Ne oldu');
+    expect(tanitimAdimlari({ maddeler: [], kisayolVar: false }).some((a) => a.anahtar === 'ne-oldu')).toBe(false);
   });
 });
 
