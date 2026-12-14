@@ -1,6 +1,7 @@
 /* Ortak parçalarla çizilen satın alma ekranları (2412-2): yalnız yerleşim; renk ve ölçü tasarım değişkenlerinden. */
 .sa-kok #sa-ekran:empty { display: none; }
-.sa-kok #sa-ekran { padding: var(--b-5) var(--b-6) var(--b-6); max-width: 1360px; width: 100%; min-width: 0; }
+/* 4465: yan boşluk Talepler sayfasıyla aynı (--b-5); tablolar aynı kenarda başlar ve biter. */
+.sa-kok #sa-ekran { padding: var(--b-5) var(--b-5) var(--b-6); width: 100%; min-width: 0; }
 .sa-kok #sa-ekran:not(:empty) + .sa-icerik { padding-top: 0; }
 .sa-kok #sa-ekran:not(:empty) + .sa-icerik:empty { display: none; }
 .sa-ekran { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
@@ -180,3 +181,11 @@
 .sa-kok .sa-ekran-tek-sayfa, .sa-kok .sa-ekran-tek-sayfa > .tc-sbaslik { padding-bottom: 0; margin-bottom: 0; }
 /* 4453: sipariş sayfasının başlığındaki talep numarası talebe götürür. */
 .sa-sp-talep { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
+/* 4465: Teklifler'de açılan talebin firma satırları ana sütunlarda; firma adı tek satır (tam adı ipucunda), form düğmesi yanında. */
+/* RFQ sütunu mono yazılıdır; firma adı ana yazıyla. */
+.sa-tl-firma { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; max-width: 100%; font-family: var(--font-ana); }
+.sa-tl-firma-ad { max-width: 24ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-tl-soluk { color: var(--muted); }
+.sa-ekran-teklifler [data-kip="kart"] tr[data-alt-satir] > td:empty { display: none; }
+/* 4465: telefonda (kart) firma adı kesilmez, sarar; dokunmatikte ipucu yok. */
+.sa-ekran-teklifler [data-kip="kart"] .sa-tl-firma-ad { max-width: none; white-space: normal; overflow-wrap: anywhere; }

@@ -55,7 +55,7 @@
 .sa-kok .gres button{ display:flex; width:100%; gap:var(--b-2); text-align:left; background:none; border:0; padding:var(--b-2) var(--b-3); cursor:pointer; align-items:baseline; }
 .sa-kok .gres button:hover, .sa-kok .gres button:focus{ background:var(--sa-surface-2); outline:none; }
 .sa-kok .gres .k{ color:var(--sa-faint); font-size:var(--yazi-xs); min-width:84px; font-variant-numeric:tabular-nums; }
-.sa-kok .sa-icerik{ padding:var(--b-5) var(--b-6) var(--b-6); max-width:1360px; width:100%; min-width:0; }
+.sa-kok .sa-icerik{ padding:var(--b-5) var(--b-5) var(--b-6); width:100%; min-width:0; }
 @media (max-width:900px){
   .sa-kok .app{ grid-template-columns:minmax(0,1fr); }
   .sa-kok .nav{ position:sticky; top:0; height:auto; flex-direction:row; align-items:center; overflow-x:auto; padding:var(--b-2) var(--b-2); border-right:0; border-bottom:1px solid var(--sa-line); z-index:9; }

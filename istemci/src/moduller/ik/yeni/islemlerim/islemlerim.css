@@ -83,6 +83,8 @@
 /* Ekip izin takvimi: ad sütunu sabit, günler yatay kayar. */
 .tc-ikm-cizelge-kap { overflow-x: auto; min-width: 0; }
 .tc-ikm-cizelge { border-collapse: collapse; font-size: var(--yazi-xs); }
+/* 4465: izin takvimi kabını doldurur; günler geniş ekranda eşit genişler. */
+.tc-ikm-cizelge { min-width: 100%; }
 .tc-ikm-cizelge th, .tc-ikm-cizelge td { min-width: calc(var(--dokunma) * .55); height: var(--b-5); padding: 0; border: 1px solid var(--edge); text-align: center; }
 .tc-ikm-cizelge thead th { font-weight: 500; color: var(--muted); }
 .tc-ikm-cizelge th[data-bugun] { color: var(--ink); font-weight: 700; box-shadow: inset 0 calc(-1 * var(--kayma)) 0 var(--done); }

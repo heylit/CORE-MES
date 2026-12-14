@@ -60,5 +60,12 @@
 .sa-tt-diger:focus-visible { outline: var(--cizgi-kalin) solid var(--sa-signal); outline-offset: var(--cizgi-ince); }
 .sa-tt-kk-baslik { display: inline-flex; gap: var(--b-2); align-items: baseline; }
 .sa-tt-kk-baslik small { color: var(--muted); }
-/* 4451: simge düğmeleri üçerli iki satır; sütun dar kalır, 360 genişlikte de beşi görünür. */
-.sa-tt-firma-simgeler { display: grid; grid-template-columns: repeat(3, max-content); }
+/* 4465: tedarikçi düğmeleri tek satırda sade simge; teklif gir/düzenle öne çıkar, Kaldır sağda uyarı renginde. */
+.sa-tt-firma-simgeler { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--b-1); }
+.sa-tt-firma-simgeler > .tc-dugme { border-color: transparent; background: transparent; }
+.sa-tt-firma-simgeler > .tc-dugme:hover { background: var(--panel2); }
+.sa-tt-firma-simgeler > .tc-dugme:is([aria-label$="teklif gir"], [aria-label$="teklifini düzenle"]) { border-color: var(--edge2); background: var(--panel); }
+.sa-tt-firma-simgeler > .tc-dugme[aria-label$="kaldır"] { margin-inline-start: auto; color: var(--sa-warn); }
+@media (max-width: 767px) { .sa-tt-firma-simgeler { flex-wrap: wrap; } }
+/* 4465: uzun tedarikçi unvanı firma sütununu şişirmesin; başlık iki satıra sarar. Kayan tablonun nowrap kuralını (temel) bu başlıkta açar. Otomatik tablo düzeninde hücre genişliği sütunun üst sınırı olur; daha geniş içerik (düğmeler) yine sığar. */
+.sa-teklif-toplama .tc-tablo-kap .tc-tablo thead th[data-sutun^="f-"] { white-space: normal; inline-size: 24ch; overflow-wrap: anywhere; }

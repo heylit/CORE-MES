@@ -99,7 +99,8 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
       hucre: (s) => (s.k.kalem
         ? <span className="sa-onay-kisi">{s.k.kalem.name}<span className="sa-onay-vekaleten">{[miktar(s.k.kalem), s.k.kalem.spec].filter(Boolean).join(' · ')}</span></span>
         : s.baslik) },
-    { anahtar: 'firma', baslik: 'Seçilen firma', kartta: true, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
+    // 4465: uzun firma unvanı tabloyu yana uzatmasın; tek satırda kısalır, tam adı ipucunda.
+    { anahtar: 'firma', baslik: 'Seçilen firma', kes: true, kartta: true, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
     // Onay talebin bütünüdür: düğmeler yalnız onayın ilk kalem satırında; öteki satırlar tıklanınca onayın içi açılır.
     { anahtar: 'islem', baslik: 'İşlem', csv: false, suzgecsiz: true, kartta: true, kartTamSatir: true,
       hucre: (s) => (ilkMi(s) && satirKarariVerilir(s) ? (
