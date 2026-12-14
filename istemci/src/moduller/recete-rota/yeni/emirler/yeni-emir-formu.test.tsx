@@ -109,6 +109,27 @@ describe('4283 yeni emir formu', () => {
     for (const metin of ['Örnek proje iki', 'ORN Firma B', 'ORN-SS-6', 'ORN-MS-77', '01.04.2030']) expect(ozet.textContent).toContain(metin);
   });
 
+  it('4483: satır seçilmeden özet proje, firma ve uygun satır sayısını; müşteri no ile aranan satır seçilince kalanı gösterir', async () => {
+    const ms = { projeZorunlu: true, rotasizAcik: false, projeler: [{ id: 5, kod: 'ORN_PRJ.05', ad: 'Örnek proje', firmaAd: 'ORN Firma A', satirlar: [
+      { ...satir(51, '2030-03-01'), musteriSiparisNo: 'ORN-MS-11' },
+      { ...satir(52, '2030-04-01'), musteriSiparisNo: 'ORN-MS-22', acikEmirAdedi: '15' },
+    ] }] };
+    sunucu(() => json(200, ms));
+    yeniEmirAc();
+    const form = await formAc();
+    const ozet = await within(form).findByRole('group', { name: 'Seçilen proje ve sipariş' });
+    for (const metin of ['Örnek proje', 'ORN Firma A', '2 uygun satır; birini seçin']) expect(ozet.textContent).toContain(metin);
+    fireEvent.click(within(form).getByRole('button', { name: 'Sipariş satırı' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sipariş satırı ara' }), { target: { value: 'ms-22' } });
+    const liste = screen.getByRole('listbox', { name: 'Sipariş satırı' });
+    expect(within(liste).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(within(liste).getByRole('option'));
+    const secili = within(form).getByRole('group', { name: 'Seçilen proje ve sipariş' });
+    await waitFor(() => expect(secili.textContent).toContain('Satır 2 · 40 adet · kalan 25'));
+    expect(secili.textContent).toContain('ORN-MS-22');
+    expect(secili.textContent).not.toContain('birini seçin');
+  });
+
   it('tür değişince proje seçimi sıfırlanır', async () => {
     sunucu(() => json(200, IKI));
     yeniEmirAc();
