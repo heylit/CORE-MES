@@ -131,6 +131,63 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/sepet?istasyonId=2')).toBe(true);
   });
 
+  it('4494 D1: emirli satir emir numarasiyla secenekte, gonderim satirin emriyle', async () => {
+    const satir = { malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4, partiEtiketi: 'TP-4', statuId: 7, miktar: '3', yolda: '0', getiren: null, gelis: null, sonraki: null, sonrakiYok: 'rota-disi' as const };
+    const yerdeki: IstasyonSepetiCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [
+      { ...satir, uretimEmriId: 70, emirNo: 'UE-ORN-070', rezervPayi: true }, { ...satir, miktar: '2', uretimEmriId: 71, emirNo: 'UE-ORN-071', rezervPayi: true },
+    ] };
+    const istekler = ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, yerdeki), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) });
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
+    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'i:2' } });
+    const malzeme = await screen.findByRole('combobox', { name: /^Malzeme/ });
+    expect(within(malzeme).getByText(/Deneme mil · 2 · .*UE-ORN-071/)).toBeTruthy();
+    fireEvent.change(malzeme, { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'k:5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, miktar: '2', partiId: 4, uretimEmriId: 71 }));
+  });
+
+  it('4494 D1: sunucu emir secimi isterse "Hangi emir icin?" yalniz o emirlerle; emir secilince miktar paya iner, emirsiz acik isaretle', async () => {
+    const yerdeki: IstasyonSepetiCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [{ malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4,
+      partiEtiketi: 'TP-4', statuId: 7, miktar: '8', yolda: '0', uretimEmriId: null, getiren: null, gelis: null, sonraki: null, sonrakiYok: 'rota-disi' }] };
+    const secim = { emirSecimi: { secenekler: [{ uretimEmriId: 70, emirNo: 'UE-ORN-070', pay: '3.000' }, { uretimEmriId: 71, emirNo: 'UE-ORN-071', pay: '2.000' }], emirsizKalan: '3.000' } };
+    let sira = 0;
+    const istekler = ciz({
+      'GET /stok/teslim-kutusu/sepet': () => json(200, yerdeki),
+      'POST /stok/teslimler/gonder': () => (sira++ % 2 === 0 ? json(400, { kod: 'DOGRULAMA', mesaj: 'Emir seçin', ayrinti: secim }) : json(200, { teslim: GELEN })),
+    });
+    const gonder = async () => {
+      fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+      fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '5' } });
+      fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'k:5' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
+      return screen.findByRole('dialog', { name: 'Hangi emir için?' });
+    };
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
+    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'i:2' } });
+    let pencere = await gonder();
+    const emir = within(pencere).getByRole('combobox', { name: /^Emir/ });
+    expect(within(emir).getAllByRole('option').map((o) => o.textContent)).toEqual(['Emir seçin', 'UE-ORN-070 · ayrılan 3', 'UE-ORN-071 · ayrılan 2', 'Emirsiz gönder · ayrılmamış 3']);
+    fireEvent.change(emir, { target: { value: '70' } });
+    expect(within(pencere).getByText(/Emrin payı 3; 3 gönderilir/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Gönder' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(2));
+    const [ilk, ikinci] = istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde as Record<string, unknown>);
+    expect(ikinci).toMatchObject({ uretimEmriId: 70, miktar: '3.000', kaynakKimligi: ilk!.kaynakKimligi });
+    expect(ilk!.uretimEmriId).toBeUndefined();
+
+    pencere = await gonder();
+    fireEvent.change(within(pencere).getByRole('combobox', { name: /^Emir/ }), { target: { value: 'emirsiz' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Gönder' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(4));
+    const son = istekler.filter((i) => i.yontem === 'POST')[3]!.govde as Record<string, unknown>;
+    expect(son).toMatchObject({ emirsiz: true, miktar: '5' });
+    expect(son.uretimEmriId).toBeUndefined();
+  });
+
   it('teslim et: taşıma yolu istasyonun karesinden hedef karesine çizilir; gönderilince etiket değişir (#1304)', async () => {
     const yerdeki: IstasyonSepetiCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [{ malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4,
       partiEtiketi: 'TP-4', statuId: 7, miktar: '5', yolda: '0', uretimEmriId: null, getiren: null, gelis: null, sonraki: null, sonrakiYok: 'rota-disi' }] };
