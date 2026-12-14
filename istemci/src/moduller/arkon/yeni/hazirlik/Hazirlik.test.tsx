@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
 import { DepoPaneli, KalitePaneli, type PanelArayuzu } from './IstasyonPanelleri.tsx';
+import { depoModulu } from '../veri/depo.ts';
 import { istasyonAyari } from './kurallar.ts';
 import type { Order, Pkg } from './tipler.ts';
 
@@ -422,6 +423,36 @@ describe('A2 Hazırlık ekranı', () => {
       expect(yazilan.some((p) => p.primary === 'deneme-b.pdf' && p.files.some((x) => x.merkez === 3) && p.malzemeCizimleri === undefined)).toBe(true);
     }, { timeout: 10000 });
     expect(istekler.filter((i) => i.yol === MERKEZ_EKLE).length).toBe(1);
+  }, 40000);
+
+  // 4488: kendiliğinden gelen büyük dosya pakete yazıldıktan sonra liste paketi baytla değil işaretle taşır (sunucudan okunmuş gibi).
+  // Baytlı kopya listede kalınca ortak tablo onu gezip sekmeyi çökertiyordu. Dosya sentetiktir ve belgenin içinde giden dosya
+  // sınırının (16 KB) üstündedir; sunucu dosyayı zaten tuttuğunu söyler.
+  it('4488: kendiliğinden gelen büyük dosya yazıldıktan sonra paket listesinde dosya baytı yok', async () => {
+    // Dosya önbelleği özetle tutulur: öteki testlerin küçük dosyasıyla karışmasın diye belge ve özet bu teste özgüdür.
+    const BELGE = { ...MERKEZ_BELGESI, id: 5, dosyaAdi: 'deneme-c.pdf', ozet: 'c'.repeat(64) };
+    const P = { ...TMI_TASLAGI, id: 'tmi-ue-88', no: 'IE-DENEME-88', malzemeCizimleri: [{ belgeId: BELGE.id, ad: BELGE.ad, tip: 'pdf' }] };
+    const istekler = sunucuKur(YONETICI, { ...tmiSunucusu([], P), uclar: { 'POST /arkon/dosyalar/eksikler': { eksikler: [] } } });
+    const buyuk = new Uint8Array(200_000).map((_, i) => i % 251);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+      if (yol === '/arkon/cizim-merkezi/belgeler') return jsonCevap({ belgeler: [BELGE] });
+      if (yol === `/arkon/cizim-merkezi/belgeler/${BELGE.id}/ekle`) return jsonCevap({ ozet: BELGE.ozet, boyut: buyuk.length, kayit: { kind: 'pdf', name: BELGE.dosyaAdi, merkez: BELGE.id, merkezOzet: BELGE.ozet } });
+      if (yol === `/arkon/dosyalar/${BELGE.ozet}`) return new Response(buyuk.slice(), { status: 200 });
+      return asil(adres, ayar);
+    }));
+    arkonAc('/arkon/hazirlik');
+    await ekran();
+    await waitFor(() => { expect(paketYazimi(istekler, P.id).some((p) => p.files.some((x) => x.merkez === BELGE.id))).toBe(true); }, { timeout: 10000 });
+    const depo = await depoModulu();
+    await waitFor(async () => {
+      const liste = (await depo.DB.all('pkgs')) as Pkg[];
+      const dosya = liste.find((x) => x.id === P.id)?.files[0];
+      expect(dosya?.bytes).toEqual(expect.objectContaining({ n: buyuk.length }));
+    }, { timeout: 10000 });
+    const liste = (await depo.DB.all('pkgs')) as Pkg[];
+    expect(liste.flatMap((x) => x.files).some((f) => ArrayBuffer.isView(f.bytes))).toBe(false);
   }, 40000);
 
   it('sunucunun Kalite Merkezi\'nden kurduğu plan, Çizim Merkezi dosyası gelince silinmez (3701)', async () => {
