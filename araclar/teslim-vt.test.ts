@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -353,4 +353,11 @@ test('kararDosyalari (3221 a): dayanılan teslimlerin dosyaları da karara girer
   assert.deepEqual(zincirli, ['sunucu/moduller/arkon/servis.ts', 'istemci/src/moduller/arkon/A.tsx']);
   assert.equal(kisaYolKarari(zincirli, () => []).kisa, false);
   assert.equal(kisaYolKarari(kararDosyalari({ yamalar: istemci, dayanaklar: [{ ad: '3155', klasor: '/x/3155', yamalar: istemci }] }), () => []).kisa, true);
+});
+
+test('yakalanmamisOzetleri: vitest "Errors N error" özeti; sıfır ya da test sayısı satırı sayılmaz', () => {
+  const cikti = ' Test Files  1 passed (1)\n      Tests  2 passed (2)\n     Errors  1 error\n   Start at  17:58:14\n';
+  assert.deepEqual(yakalanmamisOzetleri(cikti), ['Errors 1 error']);
+  assert.deepEqual(yakalanmamisOzetleri(' Test Files  1 passed (1)\n      Tests  2 passed (2)\n'), []);
+  assert.deepEqual(yakalanmamisOzetleri('     Errors  3 errors\n'), ['Errors 3 errors']);
 });

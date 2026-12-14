@@ -372,6 +372,10 @@ function bosPort(): Promise<number> {
   });
 }
 
+// Vitest testler geçse de yakalanmamış hatada 1 döner ve özete "Errors  1 error" yazar; satır sonuç dosyasına nedeniyle girer.
+export const yakalanmamisOzetleri = (metin: string): string[] =>
+  [...new Set(metin.split('\n').filter((s) => /^\s*Errors\s+[1-9]\d*\s+errors?\b/.test(s)).map((s) => s.trim().replace(/\s+/g, ' ')))];
+
 const sonSatirlar = (metin: string, n = 6): string[] => metin.split('\n').filter((s) => s.trim() !== '').slice(-n);
 
 // Birleştirici yamaları commit olarak uygular (git am); ana dal sonradan aynı satırları değiştirse de yamanın patch-id'si
@@ -604,6 +608,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       yaz(`${tamam ? 'GEÇTİ  ' : 'KIRMIZI'} ${ad}${bos ? ' (desen hiçbir test bulmadı)' : ''}`);
       // Playwright özeti tek satırda bütün testleri sayar; sonuç dosyası okunur kalsın diye satır kısaltılır.
       for (const s of sonSatirlar(cikti)) yaz(`    ${s.length > 600 ? `${s.slice(0, 600)} …` : s}`);
+      const yakalanmamis = yakalanmamisOzetleri(cikti);
+      if (!tamam && yakalanmamis.length) yaz(`    Yakalanmamış hata: testler geçse de vitest çıkış kodu 1 (${yakalanmamis.join(' | ')}); çıktıdaki "Unhandled" bölümüne bakın.`);
       if (!tamam && cikti.includes('is already used')) yaz('    Ekran kapısı dolu: açık 4100/4101 sunucusunu kapatıp yeniden koşun (deneme kendi sunucusunu açar).');
       if (!tamam && cikti.includes("Executable doesn't exist")) yaz('    Tarayıcı bulunamadı: TMIV2_EKRAN_TARAYICI ile kurulu Chromium ya da Chrome yolunu verin (ekran-testleri/playwright.config.ts).');
     };

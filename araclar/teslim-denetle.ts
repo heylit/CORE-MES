@@ -5,8 +5,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle } from './teslim-vt.ts';
 import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
-import { SONUC_DOSYASI } from './teslim-vt.ts';
-import { depoKaynaklari, kontrolEt, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
+import { SONUC_DOSYASI, yakalanmamisOzetleri } from './teslim-vt.ts';
+import { bozmaKayitlari, depoKaynaklari, dilimAdi, eksikOlculer, kontrolEt, kurguTestSatirlari, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
 import type { Komsu, OnizlemeFarki, OnizlemeKaynagi } from './teslim-kontrolleri.ts';
 import { yamaSaatIhlalleri } from './saat-denetimi.ts';
 import type { SaatIhlali } from './saat-denetimi.ts';
@@ -155,7 +155,9 @@ export interface TeslimGirdisi {
   // 3041 a kontrollerinin yama ve depodan okunan girdisi; verilmezse o üç madde koşmaz (birim testleri).
   // Başlıktaki `ustune:` zincirinin bugünkü yama sha'ları (en alttaki önce); zincir okunamazsa hata (3046 a).
   dayanak?: { shalar: string[]; hata: string | null };
-  ek?: { yamaTarihi: number | null; komsular: Komsu[]; vtModuller: string[]; yetkiKapilari: string[]; yetkisizTestler: string[]; planTestiEksik?: string[] };
+  ek?: { yamaTarihi: number | null; komsular: Komsu[]; vtModuller: string[]; yetkiKapilari: string[]; yetkisizTestler: string[]; planTestiEksik?: string[]; resimEksik?: string[]; bozmaEksik?: string[] };
+  // VT-SONUC.md'de vitest'in yakalanmamış hata özeti ("Errors  1 error"); verilmezse koşmaz.
+  vtYakalanmamis?: string[];
   // 4155: yamanın test dosyalarına eklediği, gerçek saatten iş anı türeten satırlar (saat-denetimi.ts). Verilmezse koşmaz.
   saat?: SaatIhlali[];
   // 4229: klasördeki bakış defterlerinden (bakis-*.md) sonucu TAMAM DEĞİL olanların adları. Verilmezse koşmaz.
@@ -229,6 +231,8 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
   if (!d.testSatiri) k('test', 'koşulan komutların son satırı yok');
   if (g.dayanak?.hata) k('dayanak', g.dayanak.hata);
   for (const x of vtDenetle(g.vtSonuc, g.yamalar.map((y) => y.sha256), g.dayanak?.shalar ?? [])) b.push(x);
+  // Testler geçip vitest yakalanmamış hatayla 1 dönerse deneme zaten kırmızıdır; eski ya da elle yazılmış sonuçta da durur.
+  if (g.vtYakalanmamis?.length) k('vt-yakalanmamis', `${SONUC_DOSYASI}'de vitest yakalanmamış hata özeti var (${g.vtYakalanmamis.join(' | ')}); testler geçse de çıkış kodu 1'dir`);
   if (g.ek) {
     for (const x of kontrolEt({ ...g.ek, dosyalar, testSatirlari: d.testSatirlari, komsuMuafSatirlari: d.komsuMuafSatirlari, yetkiMuaf: d.yetkiMuaf, onizlemeFarki: d.onizlemeFarki, onizlemeKaynagi: d.onizlemeKaynagi })) b.push(x);
   }
@@ -350,6 +354,22 @@ export function dayanakOku(klasor: string): { ustune: string | null; yamalar: Vt
   return { ustune: existsSync(devirYolu) ? devirOku(readFileSync(devirYolu, 'utf8')).ustune : null, yamalar: yamalariOku(klasor) };
 }
 
+// Teslim resmi dilim klasöründe "resim/" ya da kart klasöründe "resim/<dilim>/" altındadır; alt klasörler de sayılır.
+export function resimDosyalari(klasor: string): string[] {
+  const kokler = [join(klasor, 'resim'), join(dirname(klasor), 'resim', basename(klasor))];
+  const bulunan: string[] = [];
+  const gez = (yol: string, goreli: string, derinlik: number): void => {
+    if (derinlik > 4 || !existsSync(yol) || !statSync(yol).isDirectory()) return;
+    for (const ad of readdirSync(yol)) {
+      const tam = join(yol, ad);
+      if (statSync(tam).isDirectory()) gez(tam, `${goreli}${ad}/`, derinlik + 1);
+      else if (/\.png$/i.test(ad)) bulunan.push(`${goreli}${ad}`);
+    }
+  };
+  for (const k of kokler) gez(k, '', 0);
+  return bulunan;
+}
+
 export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdisi {
   const devirYolu = join(klasor, 'DEVIR.md');
   const devir = existsSync(devirYolu) ? devirOku(readFileSync(devirYolu, 'utf8')) : null;
@@ -370,8 +390,12 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
   const kart = /^(\d{3,5})-/.exec(basename(klasor))?.[1];
   const kurguYolu = [join(klasor, '..', 'KURGU.md'), ...(kart === undefined ? [] : [join(klasor, '..', kart, 'KURGU.md')])].find((y) => existsSync(y));
   const yamaDosyasi = new Set(yamalar.flatMap((y) => y.dosyalar));
+  const dilim = dilimAdi(basename(klasor));
+  const kurgu = kurguYolu === undefined ? null : readFileSync(kurguYolu, 'utf8');
+  const bozulan = bozmaKayitlari(existsSync(devirYolu) ? readFileSync(devirYolu, 'utf8') : '');
+  const vtMetni = existsSync(join(klasor, SONUC_DOSYASI)) ? readFileSync(join(klasor, SONUC_DOSYASI), 'utf8') : null;
   const planTestiEksik = kurguYolu !== undefined
-    ? planTestleriOku(readFileSync(kurguYolu, 'utf8')).filter((t) => !yamaDosyasi.has(t) && gitSatir(kok, ['cat-file', '-e', `${dal}:${t}`]) === null)
+    ? planTestleriOku(kurgu ?? '').filter((t) => !yamaDosyasi.has(t) && gitSatir(kok, ['cat-file', '-e', `${dal}:${t}`]) === null)
     : [];
   return {
     dayanak: { shalar: zincir.zincir.flatMap((d) => d.yamalar.map((y) => y.sha256)), hata: zincir.hata },
@@ -387,7 +411,10 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
       yetkiKapilari: kapilar,
       yetkisizTestler,
       planTestiEksik,
+      resimEksik: eksikOlculer(resimDosyalari(klasor)),
+      bozmaEksik: kurgu !== null && dilim !== null ? kurguTestSatirlari(kurgu, dilim).filter((t) => !bozulan.has(t)) : [],
     },
+    vtYakalanmamis: vtMetni === null ? [] : yakalanmamisOzetleri(vtMetni),
   };
 }
 
