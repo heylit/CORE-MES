@@ -13,9 +13,9 @@ import { ADET_DUZENI } from './adet-duzeni.ts';
 // söyler (komutla aynı kural): engel varsa Kaydet kapalıdır, uyarılar kaydı durdurmaz. Menü yalnız ekranın bildiği koşulda kapalıdır.
 type IhtiyacSatiri = AdetOnizlemeCevabi['ihtiyac'][number];
 const SUTUNLAR: readonly Sutun<IhtiyacSatiri>[] = [
-  { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => <>{s.kod ?? `#${String(s.malzemeNo)}`}{s.ad ? <small> {s.ad}</small> : null}</> },
-  { anahtar: 'eski', baslik: 'Bugün', hizala: 'sag', hucre: (s) => `${sayi(Number(s.eski))} ${s.birim ?? ''}`.trim() },
-  { anahtar: 'yeni', baslik: 'Yeni', hizala: 'sag', hucre: (s) => `${sayi(Number(s.yeni))} ${s.birim ?? ''}`.trim() },
+  { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => [s.kod ?? `#${String(s.malzemeNo)}`, s.ad].filter(Boolean).join(' · ') },
+  { anahtar: 'eski', baslik: 'Bugün', hizala: 'sag', kirilmaz: true, hucre: (s) => `${sayi(Number(s.eski))} ${s.birim ?? ''}`.trim() },
+  { anahtar: 'yeni', baslik: 'Yeni', hizala: 'sag', kirilmaz: true, hucre: (s) => `${sayi(Number(s.yeni))} ${s.birim ?? ''}`.trim() },
 ];
 
 // Menünün kapalı nedeni: ekranın elindeki emir satırından (terminal, malzeme ve takvim koşulunu pencere sunucudan okur).
