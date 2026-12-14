@@ -127,18 +127,19 @@ describe('4082: kökü yalnız veya işlemiyle görülen sayfa', () => {
   const arkon = IKINCI_MENU_TANIMLARI.find((t) => t.kok === '/arkon');
   const anahtarlar = (islemler: readonly string[]) => (arkon ? ikinciMenuyuSuz(arkon, islemler) : null)?.gruplar.flatMap((g) => g.maddeler.map((m) => m.anahtar)) ?? [];
 
-  it('operatör Üretim Hazırlık\'ta yalnız Plan Kuyruğu\'nu görür; Ayarlar ve öteki maddeler görünmez', () => {
-    expect(anahtarlar(['sayfa.kuyruk', 'sayfa.uretim-terminali', 'arkon.operator'])).toEqual(['planlama']);
+  // 4487: Plan Kuyruğu Üretim'in Kuyruk sekmesidir; sekmenin kendi kapısı istemci arkon/yeni/sayfalar.ts sekmeAcikMi'dedir.
+  it('operatör Üretim Hazırlık\'ta yalnız Üretim\'i (Kuyruk sekmesi) görür; Ayarlar ve öteki maddeler görünmez', () => {
+    expect(anahtarlar(['sayfa.kuyruk', 'sayfa.uretim-terminali', 'arkon.operator'])).toEqual(['uretim']);
   });
 
-  it('sayfa.arkon\'u düşen amir (telefon profili) arkon.amir\'le Pano\'yu açamaz, yalnız Plan Kuyruğu', () => {
-    expect(anahtarlar(['sayfa.kuyruk', 'arkon.amir'])).toEqual(['planlama']);
-    expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/pano', ['sayfa.kuyruk', 'arkon.amir'])).toBe(true);
-    expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/planlama', ['sayfa.kuyruk', 'arkon.amir'])).toBe(false);
+  it('sayfa.arkon\'u düşen amir (telefon profili) yalnız Üretim\'i görür; Hazırlık adresi kapalıdır', () => {
+    expect(anahtarlar(['sayfa.kuyruk', 'arkon.amir'])).toEqual(['uretim']);
+    expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/hazirlik', ['sayfa.kuyruk', 'arkon.amir'])).toBe(true);
+    expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/uretim', ['sayfa.kuyruk', 'arkon.amir'])).toBe(false);
   });
 
   it('Üretim Hazırlık sayfası olan kişide süzgeç değişmez; sayfayı hiç görmeyende de', () => {
-    expect(anahtarlar(['sayfa.arkon', 'sayfa.kuyruk', 'arkon.amir'])).toEqual(expect.arrayContaining(['pano', 'planlama', 'anomali', 'ayarlar']));
-    expect(anahtarlar(['arkon.amir'])).toEqual(expect.arrayContaining(['pano', 'planlama']));
+    expect(anahtarlar(['sayfa.arkon', 'sayfa.kuyruk', 'arkon.amir'])).toEqual(['uretim', 'raporlar', 'ayarlar']);
+    expect(anahtarlar(['arkon.amir'])).toEqual(expect.arrayContaining(['uretim', 'raporlar']));
   });
 });

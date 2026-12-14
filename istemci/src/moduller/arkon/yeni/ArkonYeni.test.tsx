@@ -17,6 +17,9 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear();
 
 const adres = () => screen.getByTestId('adres').textContent;
 const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { timeout: 10000 });
+const sorgu = () => screen.getByTestId('adres-sorgu').textContent;
+// Sekmeli sayfada (4487) açık sekme: sayfa bölümünün içindeki merkezin data-bolum'u.
+const sekmesi = async (b: HTMLElement) => (await waitFor(() => { const m = b.querySelector('[data-bolum]'); expect(m).not.toBeNull(); return m!; }, { timeout: 10000 })).getAttribute('data-bolum');
 const seritte = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Deneme şeridi' })).getByRole('link', { name: ad })); };
 
 describe('Yeni Arkon ekranı (iskelet)', () => {
@@ -30,16 +33,22 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
   it('eski adresinde (541): yeni ekran kapısı olmayan, sayfayı gören kişi de açar', async () => {
     sunucuKur(KAPISIZ);
     arkonAc('/arkon/pano');
-    expect((await bolum('Pano')).getAttribute('data-sayfa')).toBe('pano');
+    const b = await bolum('Üretim');
+    expect(b.getAttribute('data-sayfa')).toBe('uretim');
+    expect(await sekmesi(b)).toBe('pano');
     expect(screen.queryByText(YENI_EKRAN_ILETISI, { exact: false })).toBeNull();
   }, 20000);
 
-  it('yöneticide kök adres Pano\'ya gider; ekran kendi sekme şeridini çizmez (553 1 a)', async () => {
+  it('yöneticide kök adres Hazırlık\'a gider (4487); Pano Üretim\'in sekmesidir, menü şeridini çizmez (553 1 a)', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon');
-    const pano = await bolum('Pano');
-    expect(pano.getAttribute('data-sayfa')).toBe('pano');
-    expect(adres()).toBe('/arkon/pano');
+    expect((await bolum('Hazırlık')).getAttribute('data-sayfa')).toBe('hazirlik');
+    expect(adres()).toBe('/arkon/hazirlik');
+    cleanup();
+    sunucuKur(YONETICI);
+    arkonAc('/arkon/uretim');
+    const pano = await bolum('Üretim');
+    expect(await sekmesi(pano)).toBe('pano');
     expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
     // Testte cihaz ortak diye kayıtlı değildir: kişisel cihaz bilerek bellekte çalışır (karar 738 a); üst bantta saatin yanındaki
     // durum (soru 488 a) bunu kayıt riski saymaz.
@@ -50,13 +59,18 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
 
   it('adres değişince sayfa değişir; CORE ekranı olan madde kendi adresine gider', async () => {
     sunucuKur(YONETICI);
-    arkonAc('/arkon/pano');
-    await bolum('Pano');
-    seritte(/^Kalite onayları/);
-    expect((await bolum('Kalite onayları')).getAttribute('data-sayfa')).toBe('kalite');
-    expect(adres()).toBe('/arkon/kalite');
-    seritte(/CORE'a yazılamayanlar/);
-    await waitFor(() => { expect(adres()).toBe('/arkon/tmi-yansimalari'); });
+    arkonAc('/arkon/uretim');
+    await bolum('Üretim');
+    seritte(/^Hazırlık/);
+    expect((await bolum('Hazırlık')).getAttribute('data-sayfa')).toBe('hazirlik');
+    expect(adres()).toBe('/arkon/hazirlik');
+    seritte(/^Raporlar/);
+    const r = await bolum('Raporlar');
+    expect(adres()).toBe('/arkon/raporlar');
+    // CORE'a yazılamayanlar (TMI ekranı) Raporlar'ın sekmesidir (4487).
+    fireEvent.click(await within(r).findByRole('tab', { name: /CORE'a yazılamayanlar/ }, { timeout: 10000 }));
+    await waitFor(() => { expect(sorgu()).toBe('?bolum=aktarim'); });
+    expect(await sekmesi(r)).toBe('aktarim');
   }, 20000);
 
   it('operatör rolünde kök adres Üretim Terminali\'ne gider; ayrı sayfadır; göremediği Pano yerine terminale geçer (eski firstPage)', async () => {
@@ -141,25 +155,27 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
   it('/kuyruk yer imi Plan Kuyruğu\'na gider; yöneticide düzenlenebilir', async () => {
     sunucuKur(YONETICI);
     arkonAc('/kuyruk');
-    const b = await bolum('Plan Kuyruğu');
-    expect(b.getAttribute('data-sayfa')).toBe('planlama');
-    expect(adres()).toBe('/arkon/planlama');
+    const b = await bolum('Üretim');
+    expect(await sekmesi(b)).toBe('kuyruk');
+    expect(adres()).toBe('/arkon/uretim');
+    expect(sorgu()).toBe('?bolum=kuyruk');
     expect(within(b).queryByText('Salt okunur')).toBeNull();
   }, 20000);
 
   it('Üretim Hazırlık sayfası olup Plan Kuyruğu sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle salt okunur görür', async () => {
     sunucuKur({ ...OPERATOR, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'sayfa.kuyruk'] } });
     arkonAc('/kuyruk');
-    const b = await bolum('Plan Kuyruğu');
-    expect(adres()).toBe('/arkon/planlama');
+    const b = await bolum('Üretim');
+    expect(await sekmesi(b)).toBe('kuyruk');
+    expect(adres()).toBe('/arkon/uretim');
     expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('Kuyruk işlemi olmayan kişide /kuyruk Plan Kuyruğu açmaz', async () => {
     sunucuKur(OPERATOR);
     arkonAc('/kuyruk');
-    await waitFor(() => { expect(adres()).not.toBe('/arkon/planlama'); }, { timeout: 10000 });
-    expect(document.querySelector('[data-sayfa="planlama"]')).toBeNull();
+    await waitFor(() => { expect(adres()).not.toBe('/arkon/uretim'); }, { timeout: 10000 });
+    expect(document.querySelector('[data-bolum="kuyruk"]')).toBeNull();
   }, 20000);
 
   it('bilinmeyen sayfa bölüm açmaz', async () => {
@@ -172,7 +188,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
   it('önizleme Hazırlık bölümünün adıyla ve salt okunur açılır', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/onizle/IST-1');
-    const b = await bolum('Üretim Terminali Hazırlık');
+    const b = await bolum('Hazırlık');
     expect(b.getAttribute('data-sayfa')).toBe('onizle');
     expect(await screen.findByText('Önizleme · kayıt yapılmaz', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
@@ -180,12 +196,16 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
 
 // Rolün giriş sayfası Arkon rolündendir; operatöre ek verilen planlama işlemi açılan ekranı değiştirmez (soru 38/49 A).
 describe('Arkon giriş sayfası', () => {
-  it('Pano maddesini gören rol Pano\'dan, operatör ve Pano\'yu görmeyen operatör ekranından girer', () => {
-    expect(arkonGirisSayfasi('admin', ['sayfa.arkon', 'arkon.yonetici'])).toBe('pano');
-    expect(arkonGirisSayfasi('lead', ['sayfa.arkon', 'arkon.amir'])).toBe('pano');
+  it('hazırlık, planlama ve yönetici Hazırlık\'tan; amir, bakım, kalite Üretim\'den; operatör ve Üretim\'i görmeyen operatör ekranından girer (4487)', () => {
+    expect(arkonGirisSayfasi('admin', ['sayfa.arkon', 'arkon.yonetici'])).toBe('hazirlik');
+    expect(arkonGirisSayfasi('prep', ['sayfa.arkon', 'arkon.hazirlik'])).toBe('hazirlik');
+    expect(arkonGirisSayfasi('plan', ['sayfa.arkon', 'arkon.planlama'])).toBe('hazirlik');
+    expect(arkonGirisSayfasi('lead', ['sayfa.arkon', 'arkon.amir'])).toBe('uretim');
+    expect(arkonGirisSayfasi('maint', ['sayfa.arkon', 'arkon.bakim'])).toBe('uretim');
+    expect(arkonGirisSayfasi('quality', ['sayfa.arkon', 'arkon.kalite'])).toBe('uretim');
     expect(arkonGirisSayfasi('operator', ['sayfa.arkon', 'arkon.operator'])).toBe('operator');
     expect(arkonGirisSayfasi('operator', ['sayfa.arkon', 'arkon.operator', 'arkon.planlama'])).toBe('operator');
-    expect(arkonGirisSayfasi('admin', ['sayfa.arkon'])).toBe('operator');
+    expect(arkonGirisSayfasi('lead', ['sayfa.arkon'])).toBe('operator');
   });
 });
 
@@ -237,15 +257,16 @@ describe('Eski görünüm adresleri', () => {
   it('eski Pano adresi yeni Pano\'yu açar, adres geçmişe eklenmeden değişir', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/eski/pano');
-    expect((await bolum('Pano')).getAttribute('data-sayfa')).toBe('pano');
-    expect(adres()).toBe('/arkon/pano');
+    expect(await sekmesi(await bolum('Üretim'))).toBe('pano');
+    expect(adres()).toBe('/arkon/uretim');
+    expect(sorgu()).toBe('?bolum=pano');
   }, 20000);
 
   it('eski Kuyruk ve eski terminal adresi yeni ekranı açar; terminalde iş emri seçimi korunur', async () => {
     sunucuKur(YONETICI);
     arkonAc('/kuyruk/eski');
-    expect((await bolum('Plan Kuyruğu')).getAttribute('data-sayfa')).toBe('planlama');
-    expect(adres()).toBe('/arkon/planlama');
+    expect(await sekmesi(await bolum('Üretim'))).toBe('kuyruk');
+    expect(adres()).toBe('/arkon/uretim');
     cleanup();
     const w = window as unknown as { __tmiEmirSec?: number };
     const secilen: (number | undefined)[] = [];
@@ -262,13 +283,13 @@ describe('Eski görünüm adresleri', () => {
 });
 
 describe('Yeni Arkon ekranı (eski düzen)', () => {
-  it('Kalite onayları maddesi onay bekleyen paket sayısını kabuğun şeridine verir (3815)', async () => {
+  it('Hazırlık maddesi kalite onayı bekleyen paket sayısını kabuğun şeridine verir (3815, 4487)', async () => {
     const paket = (id: string, ek: object) => ({ kimlik: id, surum: 1, govde: { id, no: id, status: 'draft', plan: [], steps: [], files: [], ...ek } });
     sunucuKur(YONETICI, { belgeler: { pkgs: [paket('p1', { apReq: { at: 5, by: 'x' } }), paket('p2', { apReq: { at: 5, by: 'x' } }), paket('p3', { apReq: { at: 5, by: 'x' }, approval: { ok: true, at: 9, by: 'y' } })] } });
     const yazilan: { kok: string; sayaclar: unknown }[] = [];
-    arkonAc('/arkon/pano', { sayacYaz: (kok, sayaclar) => { yazilan.push({ kok, sayaclar }); } });
-    await bolum('Pano');
-    await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kok: '/arkon', sayaclar: { kalite: 2 } }); }, { timeout: 10000 });
+    arkonAc('/arkon/uretim', { sayacYaz: (kok, sayaclar) => { yazilan.push({ kok, sayaclar }); } });
+    await bolum('Üretim');
+    await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kok: '/arkon', sayaclar: { hazirlik: 2 } }); }, { timeout: 10000 });
   }, 20000);
 
   it('4214: onay sayısı süreyle okunmaz; başka cihazın paket kaydı iletisiyle yeniden sayılır', async () => {
@@ -278,15 +299,15 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
     sunucuKur(YONETICI, { belgeler: { pkgs } });
     const yazilan: unknown[] = [];
     arkonAc('/arkon/hazirlik', { sayacYaz: (_kok, sayaclar) => { yazilan.push(sayaclar); } });
-    await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kalite: null }); }, { timeout: 10000 });
+    await waitFor(() => { expect(yazilan.at(-1)).toEqual({ hazirlik: null }); }, { timeout: 10000 });
     pkgs.push(paket('p2', { apReq: { at: 5, by: 'x' } }));
     const kanal = new BroadcastChannel('arkon-mes');
     try {
       kanal.postMessage({ type: '$db', store: 'results', id: 'p2', mid: 'onay-1' });
       await new Promise((r) => setTimeout(r, 700));
-      expect(yazilan.at(-1)).toEqual({ kalite: null });
+      expect(yazilan.at(-1)).toEqual({ hazirlik: null });
       kanal.postMessage({ type: '$db', store: 'pkgs', id: 'p2', mid: 'onay-2' });
-      await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kalite: 1 }); }, { timeout: 5000 });
+      await waitFor(() => { expect(yazilan.at(-1)).toEqual({ hazirlik: 1 }); }, { timeout: 5000 });
     } finally {
       kanal.close();
     }
@@ -297,7 +318,7 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
   it('kök ölçeklenmez (3934 b); dar ekranda mobil işareti', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/pano');
-    await bolum('Pano');
+    await bolum('Üretim');
     const kok = document.querySelector<HTMLElement>('.tc-ay');
     await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-vh')).not.toBe(''); });
     // jsdom'da alan genişliği 0'dır: dar ekran sayılır.
@@ -315,7 +336,7 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
     try {
       sunucuKur(YONETICI);
       arkonAc('/arkon/pano', { kalici: true });
-      await bolum('Pano');
+      await bolum('Üretim');
       const kok = document.querySelector<HTMLElement>('.tc-ay');
       await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-vh')).toBe('720px'); });
       expect(kok?.style.getPropertyValue('--tc-ay-olcek')).toBe('');
@@ -341,7 +362,7 @@ describe('Ölçek ve kaydırma çubuğu', () => {
       try {
         sunucuKur(YONETICI);
         arkonAc('/arkon/pano', { kalici: true });
-        await bolum('Pano');
+        await bolum('Üretim');
         const kok = document.querySelector<HTMLElement>('.tc-ay');
         await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-vh')).not.toBe(''); });
         return { mobil: kok?.hasAttribute('data-mobil') };
@@ -385,7 +406,7 @@ describe('4082: Kuyruk yetkisiyle Üretim Hazırlık', () => {
   };
 
   it('giriş sayfası: yalnız Kuyruk yetkisi olan Plan Kuyruğu\'ndan girer, terminale yönlenmez', () => {
-    expect(arkonGirisSayfasi('operator', KUYRUKCU.kullanici.islemler)).toBe('planlama');
+    expect(arkonGirisSayfasi('operator', KUYRUKCU.kullanici.islemler)).toBe('uretim');
     expect(arkonGirisSayfasi('operator', OPERATOR.kullanici.islemler)).toBe('operator');
   });
 
@@ -399,9 +420,11 @@ describe('4082: Kuyruk yetkisiyle Üretim Hazırlık', () => {
   it('operatör kök adreste Plan Kuyruğu\'nu salt okunur açar', async () => {
     sunucuKur(KUYRUKCU);
     arkonAc('/arkon');
-    const b = await bolum('Plan Kuyruğu');
-    expect(b.getAttribute('data-sayfa')).toBe('planlama');
-    expect(adres()).toBe('/arkon/planlama');
+    const b = await bolum('Üretim');
+    expect(await sekmesi(b)).toBe('kuyruk');
+    expect(adres()).toBe('/arkon/uretim');
+    // Tek sekmesi açık kişiye sekme şeridi çizilmez.
+    expect(within(b).queryByRole('tablist')).toBeNull();
     expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryByText('Planlı duruşlar')).toBeNull();
   }, 20000);
@@ -409,22 +432,24 @@ describe('4082: Kuyruk yetkisiyle Üretim Hazırlık', () => {
   it('operatör Ayarlar\'ı adresle de açamaz; Plan Kuyruğu\'na döner', async () => {
     sunucuKur(KUYRUKCU);
     arkonAc('/arkon/ayarlar');
-    expect((await bolum('Plan Kuyruğu')).getAttribute('data-sayfa')).toBe('planlama');
-    expect(adres()).toBe('/arkon/planlama');
+    expect(await sekmesi(await bolum('Üretim'))).toBe('kuyruk');
+    expect(adres()).toBe('/arkon/uretim');
   }, 20000);
 
   it('sayfa.arkon\'u düşen amir Pano\'yu açamaz, Plan Kuyruğu\'nu salt okunur görür', async () => {
     sunucuKur(TELEFONDAKI_AMIR);
     arkonAc('/arkon/pano');
-    const b = await bolum('Plan Kuyruğu');
-    expect(adres()).toBe('/arkon/planlama');
+    const b = await bolum('Üretim');
+    // Eski Pano adresi Üretim > Pano'ya yönlenir; Pano'yu göremeyen ilk açık sekmeye (Kuyruk) düşer.
+    expect(await sekmesi(b)).toBe('kuyruk');
+    expect(within(b).queryByRole('tab', { name: /Pano/ })).toBeNull();
     expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('Üretim Hazırlık sayfası ve sıra yetkisi olan planlamacı düzenlenebilir Plan Kuyruğu\'nu görür', async () => {
     sunucuKur(PLANLAMACI);
     arkonAc('/arkon/planlama');
-    const b = await bolum('Plan Kuyruğu');
+    const b = await bolum('Üretim');
     expect(await within(b).findByText('Planlı duruşlar', {}, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryByText('Salt okunur')).toBeNull();
   }, 20000);

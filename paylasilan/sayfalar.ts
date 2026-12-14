@@ -192,6 +192,8 @@ export const SAYFA_ISLEMLERI: readonly SayfaIslemi[] = TUM_SAYFALAR.map((s) => s
 
 // İstemci simge setiyle aynı doğrulamayı koşar; değer olarak yalnız bu dosyayı ithal edebilir.
 export { ikinciMenulerinHatalari, kokIslemleri, maddeGorunurMu, menudeGorunur, sayfaGorunurMu, sayfaIslemleri } from './sayfa-tanimi.ts';
+// Üretim Hazırlık sekmeleri (4487): istemci değer olarak buradan alır (zod taşımaz).
+export { ARKON_SEKME_KAPILARI, ARKON_SEKMELI_SAYFALAR, type ArkonSekmesi } from './arkon-sekmeleri.ts';
 export { acikModulDosyalari, kapaliModulYoluMu } from './kapali-moduller.ts';
 
 // Sistem Ayarları'ndan kapatılan sayfalar: yalnız görünürlüktür (menü, ana sayfa kartı, adresle açılış); uçlara dokunmaz.

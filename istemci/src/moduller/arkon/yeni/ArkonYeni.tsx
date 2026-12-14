@@ -28,7 +28,7 @@ import { sayfaGorunur, yetkiVar } from './cekirdek/yetki.ts';
 import { ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
 import { depoyuBaslat, type ArkonDeposu, type ArkonDurumu } from './veri/depo.ts';
 import { tasiyiciYap } from './veri/tasiyici.ts';
-import { KOK, SAYFALAR, SAYFA_DISI, arkonGirisSayfasi, arkonIslemleri, planKuyruguSaltMi, sayfaAdresi, sayfaMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
+import { KOK, SAYFALAR, SAYFA_DISI, SEKMELI_SAYFALAR, arkonGirisSayfasi, arkonIslemleri, sayfaAdresi, sayfaMi, sekmeAcikMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
 import './arkon-yeni.css';
 
 // TS geçişinin Arkon ekranı (Soru 271 c): Üretim Terminali ve Üretim Hazırlık kabuğun içinde, çerçevesiz. Eski adresine geçti (541, 527 1 a):
@@ -261,11 +261,12 @@ function AcikEkran({
   // Terminal dokunmatiktir: küçültülürse dokunma hedefi 44 pikselin altına iner; yalnız yüksekliği alana oturur. Dar düzeni de
   // pencere genişliğine bakar (705 b): 1024 tablette menü açıkken alan 900'ün altına düşse de geniş düzen kalır.
   const darAlan = useEkranAlani(kok, adres !== 'operator');
-  const onayGorur = adres !== 'operator' && maddeler.some((m) => m.anahtar === 'kalite' && maddeGorunurMu(m, islemler));
+  // Onayı kalite ve yönetici verir (pkg.approve); sayı onların Hazırlık maddesinde, Kalite onayı sekmesinin sayısıdır (4487).
+  const onayGorur = adres !== 'operator' && islemler.some((i) => i === 'arkon.kalite' || i === 'arkon.yonetici');
   const onay = useOnaySayisi(depo, onayGorur);
-  // Kalite onayları maddesi kalite onayı bekleyen paket sayısını taşır; sayı kabuğun şeridinde çizilir. Numune sayısı Kalite Merkezi'ndedir.
+  // Hazırlık maddesi kalite onayı bekleyen paket sayısını taşır; sayı kabuğun şeridinde çizilir. Numune sayısı Kalite Merkezi'ndedir.
   const sayacYaz = useCerceveSayacYazici(KOK);
-  useEffect(() => { sayacYaz({ kalite: onay > 0 ? onay : null }); }, [sayacYaz, onay]);
+  useEffect(() => { sayacYaz({ hazirlik: onay > 0 ? onay : null }); }, [sayacYaz, onay]);
   // Ctrl K'nin ve Malzeme Teslim'in "İş emrini aç"ı Üretim Terminali'ne `?emir=&kart=` ile gelir (çerçevedeki gibi): istek operatör
   // ekranının okuduğu pencereye bırakılır ve adresten silinir, yenilemede yeniden seçmez. Terminal kalıcı rotadır: başka sayfadayken
   // gizli kurulu kalır ve o sayfanın adresini görür; Adım Durumu da `?emir=` taşır. Gizliyken okursa o sayfanın seçimini silerdi.
@@ -282,10 +283,9 @@ function AcikEkran({
   // Madde hem TMI menüsünde (işlemle) hem Arkon'un sayfa yetkisinde görünür olmalı; TMI ekranı olan madde yalnız TMI işlemine bakar.
   // Plan Kuyruğu'nu Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da görür, salt okunur (4082).
   const gecerli = arkonIslemleri(islemler);
-  const planSalt = planKuyruguSaltMi(islemler, baglam.sayfaGorunur('planlama'));
   const gorunur = (m: SekmeMaddesi): boolean =>
     maddeGorunurMu(m, gecerli)
-    && (Object.hasOwn(SAYFA_DISI, m.anahtar) || baglam.sayfaGorunur(m.anahtar) || (m.anahtar === 'planlama' && planSalt));
+    && (Object.hasOwn(SAYFA_DISI, m.anahtar) || sekmeliGorunur(m.anahtar, islemler, baglam.sayfaGorunur));
   const sekmeler = maddeler.filter(gorunur);
 
   // Ayrı sayfa (Üretim Terminali, Kuyruk) sekmede değil; kuralı sayfaAcilabilir'dedir.
@@ -311,14 +311,14 @@ function AcikEkran({
   const ayri = sayfa !== null && tanim?.ayri === true;
   const acik = sayfa !== null && (ayri
     ? ayriAcik(sayfa)
-    : secili !== null && sekmeler.some((m) => m.anahtar === secili) && (baglam.sayfaGorunur(sayfa) || (sayfa === 'planlama' && planSalt)));
+    : secili !== null && sekmeler.some((m) => m.anahtar === secili) && (sayfa === secili || baglam.sayfaGorunur(sayfa)));
   const etiket = ayri ? tanim?.baslik : maddeler.find((m) => m.anahtar === secili)?.baslik;
   if (!acik && !ayri && sayfa !== null && sabitSayfa === undefined) {
     const hedef = girisHedefi();
     if (hedef !== null && hedef !== sayfaAdresi(sayfa)) return <Navigate replace to={hedef} />;
   }
 
-  const Ekran = sayfa === 'planlama' && planSalt ? SAYFALAR.kuyruk.ekran : tanim?.ekran;
+  const Ekran = tanim?.ekran;
   return (
     <ArkonBaglamiKaynagi.Provider value={baglam}>
       <ArkonCizimOrtami>
@@ -567,5 +567,13 @@ export function sayfaAcilabilir(s: string, maddeler: readonly SekmeMaddesi[], is
   const sekme = t.ust ?? s;
   const madde = maddeler.find((m) => m.anahtar === sekme);
   if (madde === undefined || !maddeGorunurMu(madde, arkonIslemleri(islemler))) return false;
-  return (s === 'planlama' && planKuyruguSaltMi(islemler, arkonGorur('planlama'))) || (arkonGorur(sekme) && arkonGorur(s));
+  // Sekmeye dönen eski sayfa (Pano, Plan Kuyruğu, Anomali, Bakım, Kalite onayları) kendi sekmesinin kuralıyla açılır (4487).
+  if (t.ust !== undefined && Object.hasOwn(SEKMELI_SAYFALAR, t.ust)) return sekmeAcikMi(s, islemler, arkonGorur);
+  return arkonGorur(sekme) && arkonGorur(s);
+}
+
+// Sekmeli sayfa (Hazırlık, Üretim, Raporlar) bir sekmesi açıksa görünür; öteki sayfa kendi sayfa yetkisiyle.
+export function sekmeliGorunur(anahtar: string, islemler: readonly string[], arkonGorur: (s: string) => boolean): boolean {
+  const sekmeler = SEKMELI_SAYFALAR[anahtar];
+  return sekmeler === undefined ? arkonGorur(anahtar) : sekmeler.some((x) => sekmeAcikMi(x, islemler, arkonGorur));
 }
