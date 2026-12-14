@@ -2280,13 +2280,18 @@ describe('Teklifler', () => {
     const istekler = yeniTeklifKur();
     await yeniTeklifDoldur('12,5');
     fireEvent.change(screen.getByLabelText('Teslim süresi (gün)'), { target: { value: '14' } });
+    fireEvent.change(screen.getByLabelText('Geçerlilik tarihi'), { target: { value: '2099-01-01' } });
+    fireEvent.change(screen.getByLabelText('Müşteriye not'), { target: { value: 'Deneme müşteri notu' } });
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
     const [ekle, surum] = yazmalar(istekler);
     expect(ekle?.yol).toBe('/siparisler/teklifler/ekle');
     expect(ekle?.govde).not.toHaveProperty('fiyatlar');
     expect(surum?.yol).toBe('/siparisler/teklifler/21/surum-ver');
-    expect(surum?.govde).toMatchObject({ surum: TEKLIF_YENI.surum, fiyatlar: [{ satirId: TEKLIF_YENI.satirlar[0]!.id, birimFiyat: '12.5' }], teslimGun: 14, kdvOrani: '20', planTaslagi: null });
+    expect(surum?.govde).toMatchObject({
+      surum: TEKLIF_YENI.surum, fiyatlar: [{ satirId: TEKLIF_YENI.satirlar[0]!.id, birimFiyat: '12.5' }], teslimGun: 14, kdvOrani: '20', planTaslagi: null,
+      gecerlilik: '2099-01-01', aciklama: 'Deneme müşteri notu',
+    });
     expect(await screen.findByText(/açıldı, sürüm 1 verildi\./)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Yeni teklif' })).toBeNull());
   });
@@ -2337,6 +2342,65 @@ describe('Teklifler', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
     expect((await screen.findAllByText(/Kalem 1:/)).length).toBeGreaterThan(0);
     expect(yazmalar(istekler)).toHaveLength(0);
+  });
+
+  // Test bakışı (4457 D1): iki kalemli form; sunucu satırları farklı sırada dönse de her kalem kendi fiyatını alır.
+  const ikiKalemliTeklif = { ...TEKLIF_YENI, satirlar: [{ ...TEKLIF_SATIR, id: 12, sira: 2, tanim: 'Deneme Flans', miktar: '5' }, TEKLIF_SATIR] };
+  const ikinciKalem = async (fiyat: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
+    fireEvent.change(await screen.findByLabelText(/^Kalem 2 tanım/), { target: { value: 'Deneme Flans' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 2 miktar/), { target: { value: '5' } });
+    if (fiyat !== '') fireEvent.change(screen.getByLabelText(/^Kalem 2 birim fiyat/), { target: { value: fiyat } });
+  };
+
+  it('4457: iki kalemde her kalem kendi fiyatını alır; sunucu satırları ters sırada dönse de fiyat sıradaki kaleme gider', async () => {
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/teklifler/ekle') return json(200, ikiKalemliTeklif);
+      if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, TEKLIF_VERILDI);
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, TEKLIF_VERILDI);
+      return undefined;
+    });
+    await yeniTeklifDoldur('10');
+    await ikinciKalem('20');
+    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
+    expect(yazmalar(istekler)[1]?.govde).toMatchObject({ fiyatlar: [{ satirId: 11, birimFiyat: '10' }, { satirId: 12, birimFiyat: '20' }] });
+  });
+
+  it('4457: kalemlerden biri fiyatsızken çubuktaki teklif tutarı boş ("—"); hepsi fiyatlıyken toplam', async () => {
+    yeniTeklifKur();
+    await yeniTeklifDoldur('10');
+    await ikinciKalem('');
+    const teklifTutari = () => within(screen.getByLabelText('Tutar')).getByText('Teklif tutarı').nextElementSibling?.textContent;
+    expect(teklifTutari()).toBe('—');
+    fireEvent.change(screen.getByLabelText(/^Kalem 2 birim fiyat/), { target: { value: '20' } });
+    expect(teklifTutari()).toBe('500,00 TRY');
+  });
+
+  it('4457: yeni teklifte koşul kuralı: teslim süresi tam sayı, iskonto belirsiz sayı olamaz; istek gitmez', async () => {
+    const istekler = yeniTeklifKur();
+    await yeniTeklifDoldur('10');
+    fireEvent.change(screen.getByLabelText('Teslim süresi (gün)'), { target: { value: '2,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    expect((await screen.findAllByText('Teslim süresi gün olarak tam sayı yazılır.')).length).toBeGreaterThan(0);
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Teslim süresi (gün)'), { target: { value: '14' } });
+    fireEvent.change(screen.getByLabelText('İskonto (%)'), { target: { value: '1.234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    await waitFor(() => expect(screen.queryAllByText('Teslim süresi gün olarak tam sayı yazılır.')).toHaveLength(0));
+    expect((await screen.findAllByText(/^Noktanın binlik mi ondalık mı olduğu belli değil/)).length).toBeGreaterThan(0);
+    expect(yazmalar(istekler)).toHaveLength(0);
+  });
+
+  it('4457: boş teslim süresi null, boş iskonto 0 gider; iskonto onaya düşerse "sürüm 1 onay bekliyor" yazar', async () => {
+    const istekler = yeniTeklifKur(() => json(200, { ...TEKLIF_VERILDI, durum: 'onay-bekliyor' }));
+    await yeniTeklifDoldur('10');
+    fireEvent.change(screen.getByLabelText('İskonto (%)'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
+    expect(yazmalar(istekler)[1]?.govde).toMatchObject({ teslimGun: null, iskontoOrani: '0', gecerlilik: null, aciklama: null });
+    expect(await screen.findByText(`Teklif ${TEKLIF_VERILDI.no} açıldı; sürüm 1 onay bekliyor.`)).toBeTruthy();
+    expect(screen.queryByText(/sürüm 1 verildi/)).toBeNull();
   });
 
   it('3301: iskontolu tutar çubukta yazar; sunucu termin alanını reddedince ileti görünür', async () => {
