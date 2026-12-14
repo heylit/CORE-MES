@@ -1,6 +1,6 @@
 import { Suspense, lazy, type ComponentType } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { DurumKutusu, Sekmeler } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Sekmeler, panelKimligi, sekmeKimligi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
@@ -64,14 +64,15 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler }: { etiket: string;
   if (secili === undefined) return <DurumKutusu durum="bos" mesaj="Bu sayfada size açık bölüm yok." />;
   const sec = (a: string) => aramaYaz((x) => { const y = new URLSearchParams(x); y.set(BOLUM, a); return y; });
   const Ekran = secili.ekran;
+  const sekmeAdi = `uh-${etiket}`;
   return (
     <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')}>
       {gorunen.length > 1 ? (
         <div className="tc-uh-merkez-sekmeler">
-          <Sekmeler etiket={etiket} kimlik={`uh-${etiket}`} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} />
+          <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} />
         </div>
       ) : null}
-      <div className="tc-uh-merkez-govde" role="tabpanel">
+      <div className="tc-uh-merkez-govde" role="tabpanel" id={gorunen.length > 1 ? panelKimligi(sekmeAdi, secili.anahtar) : undefined} aria-labelledby={gorunen.length > 1 ? sekmeKimligi(sekmeAdi, secili.anahtar) : undefined}>
         <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Ekran {...ozellikler} /></Suspense>
       </div>
     </div>
