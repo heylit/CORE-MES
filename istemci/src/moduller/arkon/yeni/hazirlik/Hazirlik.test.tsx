@@ -286,6 +286,7 @@ describe('A2 Hazırlık ekranı', () => {
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     await waitFor(() => { expect(within(d).getByRole('button', { name: 'Terminale gönder' }).hasAttribute('disabled')).toBe(true); }, { timeout: 10000 });
     expect(within(d).queryByRole('button', { name: 'Eksikle gönder…' })).toBeNull();
+    expect(within(d).getByText(/^Gönderilemez, eksik: Teknik resim/)).toBeTruthy();
   }, 40000);
 
   it('4471 T17: sunucu bir kaydı reddedince gönderme kuralları yeniden okunur ve ret iletisi görünür', async () => {
