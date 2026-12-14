@@ -12,6 +12,7 @@ import {
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { belirsizMiktarVar, birimliMiktar, ISTEK_ACIK as ACIK, ISTEK_DURUMU, istekDurumu, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { RefakatKartPenceresi } from './RefakatKarti.tsx';
@@ -248,6 +249,7 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
   const [kimlik] = useState(yeniIstekKimligi);
   const [denendi, setDenendi] = useState(false);
   const s = useKaynakSatiri(istek.malzemeId, konum, satir);
+  const adimSecimi = useIstekAdimi(istek.uretimEmriId, istasyonId);
   const kartiSoyle = useKartBildirimi();
   const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
   const etiketle = useTeslimEtiketi();
@@ -264,13 +266,14 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
     if (s === undefined || konum === null || miktar.trim() === '') return;
     gonderKomutu.komut.mutate({
       malzemeId: istek.malzemeId, miktar: miktarGirdisi(miktar), partiId: s.partiId, statuId: s.statuId, kaynak: { konumId: konum.id },
-      hedef: { istasyonId }, istekId: istek.id, not: null, kaynakKimligi: kimlik,
+      hedef: { istasyonId }, istekId: istek.id, not: null, kaynakKimligi: kimlik, ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
     });
   };
   return (
     <Pencere acik kapat={kapat} baslik={`${istek.no} · ${istek.istasyonAd ?? 'istasyona'} teslim`}>
       <form className="tc-stok-form" onSubmit={gonder} noValidate>
         <p className="tc-stok-not">{istek.malzemeAd ?? `Kart ${istek.malzemeId}`} · istenen {miktarMetni(istek.miktar)}</p>
+        <IstekAdimiSecimi t={adimSecimi} />
         <KaynakSecimi malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
         <Girdi etiket="Gönderilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} />
         <IstenenFazlaNotu istenen={istek.miktar} girilen={miktar} />
