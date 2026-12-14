@@ -45,7 +45,7 @@ import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { kmParcaOkunur, useStudyoParcasi } from '../../../kalite-merkezi/disari.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { KuralSekmesi } from './KuralSekmesi.tsx';
-import { asilacakEksikler, durdurulanMaddeler, gonderilemezMetni, depoDoldurma,
+import { asilacakEksikler, durdurulanMaddeler, gonderilemezMetni, uyarilacakMaddeler, depoDoldurma,
   IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz,
   olcumYontemi, onayBekliyor, onayGerekir, onayReddedildi, onayli, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
   beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, topluGeriCekilebilir, type TakipSuzgeci,
@@ -1140,6 +1140,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
                         </Dugme>
                       ) : null}
                     </div>
+                    <GonderimNotu v={v} />
                     {ayarlar.kurallar.approval ? (
                       <div className="tc-ay2-denetim" data-durum={onayli(p) ? 'tamam' : onayReddedildi(p) ? 'eksik' : 'yumusak'}>
                         <span>{onayli(p) ? <Simge ad="check" boyut="k" /> : '!'}</span>
@@ -1348,4 +1349,13 @@ export function PlanOnayPenceresi({ uyari, km, ilkParca = false, kapat, gonder, 
       ) : null}
     </Pencere>
   );
+}
+
+// 4471: gönder düğmesi kapalıyken neden ve Uyarır satırıyla gidecek eksikler düğmenin altında yazar (Üretim kuralları "Gönderirken").
+function GonderimNotu({ v }: { v: ReturnType<typeof paketDenetimi> }) {
+  const durdurulan = durdurulanMaddeler(v);
+  const uyarilacak = uyarilacakMaddeler(v);
+  if (durdurulan) return <p className="tc-ay2-gonder-not" data-ton="hata" role="status"><Simge ad="alert" boyut="k" />{gonderilemezMetni(durdurulan)} · Üretim kuralları&apos;nda bu satır Durdurur.</p>;
+  if (uyarilacak.length > 0) return <p className="tc-ay2-gonder-not" data-ton="uyari" role="status"><Simge ad="alert" boyut="k" />Uyarıyla gider, eksik: {uyarilacak.join(', ')} · Hazırlık listesinde &quot;Uyarıyla gönderildi&quot; süzgecinde görünür.</p>;
+  return null;
 }
