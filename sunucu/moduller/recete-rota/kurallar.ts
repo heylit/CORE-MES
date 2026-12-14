@@ -315,7 +315,7 @@ export interface EmirKaydi {
   ustKayit?: boolean | undefined;
   // Adım alanları rotasız emrin adımlarını göstermek içindir (uretim-emirleri B13).
   isEmirleri: readonly {
-    sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; saglamAdet: number | null; canliAdet: number | null;
+    sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
     ad: string; operasyonTipiId: number; istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
     // Emirdeki üretim yeri (UE-URY): kaynak fason ise adım dışarıda yapılır; termin yalnız fasonda dolu.
     kaynak?: { tur: string; id: number } | null; terminGun?: number | null;
@@ -421,7 +421,7 @@ export function kolCevir(
 // Rotasız emrin iş emri -> prototipin adım satırı. Süre numeric metnidir; okunamayan süre bilinmiyordur (null), sıfır uydurulmaz.
 export interface RotasizIsEmri {
   sira: number; opNo: number; ad: string; operasyonTipiId: number | null; istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
 }
 export function rotasizAdimlariCevir(isEmirleri: readonly RotasizIsEmri[]): NonNullable<DurumEmirleri['orders'][number]['adimlar']> {
   return [...isEmirleri].sort((a, b) => a.sira - b.sira).map((i) => ({
@@ -492,7 +492,8 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       const yer = rotaYeri(e, i.sira, kolKaymasi);
       if (yer === null) continue;
       const anahtar = `${String(e.id)}|root|${String(yer)}`;
-      if (i.durum !== 'bekliyor') opStatus[anahtar] = i.durum;
+      // İptal adım (arşivlenen emir) rota görünümünde süren ya da biten sayılmaz.
+      if (i.durum === 'calisiyor' || i.durum === 'tamam') opStatus[anahtar] = i.durum;
       // Biten adımın ilerlemesi prototipte durumdan okunur; ilerleme yalnız süren adımın kendi sayacıdır (sayım yoksa yazılmaz).
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
@@ -985,6 +986,30 @@ export function rotadaOlmayanAdiminOncesi(belge: unknown, malzemeNo: number, opN
   if (oplar.includes(opNo)) return null;
   const onceki = oplar.filter((x) => x < opNo);
   return onceki.length === 0 ? null : Math.max(...onceki);
+}
+
+// 4481: rota yeniden dizilince açık emir kendi OP numarasını korur (3250 b); emrin OP 20'si rotanın OP 10'u olabilir. Emirdeki adım rotada
+// iş emrinin operasyon kimliğiyle bulunur. Kimliği olmayan adım aynı numaralı rota adımıdır, o numara emirde kimlikli başka bir adımın değilse
+// (rotayiEmreCevir ile aynı eşleme). Rotada karşılığı olmayan adımda (emre eklenen fason, GKK; rotadan kalkmış başlamış adım) emirde ondan
+// önceki en yakın eşleşen adımın rota numarası 'onceki' olarak döner, yoksa null. Adım emirde yoksa null: çağıran numarayla okur.
+export type EmirAdimiRotada = { tur: 'rota'; opNo: number } | { tur: 'onceki'; opNo: number | null };
+export function emirAdiminiRotayaCevir(
+  emir: readonly { opNo: number; operasyonId: number | null }[], rota: readonly { opNo: number; operasyonId: number | null }[], opNo: number,
+): EmirAdimiRotada | null {
+  const i = emir.findIndex((e) => e.opNo === opNo);
+  if (i < 0) return null;
+  const kimlikle = new Map(rota.flatMap((r) => (r.operasyonId === null ? [] : [[r.operasyonId, r.opNo] as const])));
+  const rotaNolari = new Set(rota.map((r) => r.opNo));
+  const alinan = new Set(emir.flatMap((e) => (e.operasyonId === null ? [] : [kimlikle.get(e.operasyonId)].filter((x) => x !== undefined))));
+  const coz = (e: { opNo: number; operasyonId: number | null }): number | null => (e.operasyonId !== null
+    ? kimlikle.get(e.operasyonId) ?? null : rotaNolari.has(e.opNo) && !alinan.has(e.opNo) ? e.opNo : null);
+  const kendi = coz(emir[i]!);
+  if (kendi !== null) return { tur: 'rota', opNo: kendi };
+  for (let j = i - 1; j >= 0; j -= 1) {
+    const o = coz(emir[j]!);
+    if (o !== null) return { tur: 'onceki', opNo: o };
+  }
+  return { tur: 'onceki', opNo: null };
 }
 
 function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIstasyonu: ReadonlyMap<number, number>, seqOf: ReadonlyMap<number, number>): DurumRotaAdimiCikti {

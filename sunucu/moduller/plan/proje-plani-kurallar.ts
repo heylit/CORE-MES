@@ -3,7 +3,7 @@ import { tesisGunu } from '#paylasilan/zaman.ts';
 // 933 a: projenin plan özeti, saf hesap. Zamanlar ISO metnidir.
 
 export interface ProjePlanIsi {
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   taban: { bitis: string } | null;
   canli: { bitis: string } | null;
   gercekBitis: string | null;

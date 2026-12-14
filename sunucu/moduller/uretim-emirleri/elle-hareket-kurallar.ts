@@ -67,7 +67,7 @@ export function elleAdetIhlali(g: { saglam: number; hurda: number; hurdaNedeniId
   return null;
 }
 
-export function elleAdimIhlali(a: { durum: 'bekliyor' | 'calisiyor' | 'tamam'; fason: boolean; istasyonId: number | null }): string | null {
+export function elleAdimIhlali(a: { durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; fason: boolean; istasyonId: number | null }): string | null {
   if (a.fason) return ELLE_FASON;
   if (a.istasyonId === null) return ELLE_ISTASYONSUZ;
   if (a.durum === 'tamam') return ELLE_BITMIS_ADIM;

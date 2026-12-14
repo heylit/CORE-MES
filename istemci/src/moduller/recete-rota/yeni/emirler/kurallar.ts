@@ -74,7 +74,7 @@ export function emirAgaci(emirler: readonly Emir[], uyar: (o: Emir) => boolean):
     .flat();
 }
 
-export interface EmirAdimi { sira: number; opNo: number; ad: string; opId: string | null; stationId: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | null }
+export interface EmirAdimi { sira: number; opNo: number; ad: string; opId: string | null; stationId: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' | null }
 
 const urunRevizyonlari = (d: Durum, urunId: string) => (d.routeRevs ?? []).filter((r) => r.itemId === urunId);
 // Urun duzeyindeki okuma Standart rotadir; emrin kendi revizyonu ise hangi rotada olursa olsun bulunur.

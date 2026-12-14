@@ -14,6 +14,7 @@ type Bilesen = ReceteIlerlemesi['bilesenler'][number];
 
 const ADIM_DURUMU: Record<Adim['durum'], { etiket: string; ton: RozetTonu }> = {
   bekliyor: { etiket: 'Bekliyor', ton: 'pasif' }, calisiyor: { etiket: 'Çalışıyor', ton: 'bilgi' }, tamam: { etiket: 'Bitti', ton: 'tamam' },
+  iptal: { etiket: 'İptal', ton: 'pasif' },
 };
 const miktar = (m: string): string => m.replace('.', ',');
 

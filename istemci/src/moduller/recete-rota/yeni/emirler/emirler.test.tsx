@@ -444,7 +444,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
       },
     });
     const form = await pencere();
-    expect(within(form).getByRole('combobox', { name: 'Ürün' }).textContent).toContain('(rotasız)');
+    expect(within(form).getByRole('button', { name: 'Ürün' }).textContent).toContain('(rotasız)');
     fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '25' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/adimli-emirler/rotasiz')).toBe(true));
@@ -572,7 +572,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
     sunucuKur(YONETICI, { durum: d });
     yeniEmirAc('11');
     const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
-    expect((await within(form).findByRole('combobox', { name: 'Ürün' }) as HTMLSelectElement).value).toBe('11');
+    expect((await within(form).findByRole('button', { name: 'Ürün' })).textContent).toContain('MM-0001');
   });
 
   it('rota.emre-kopyala olmayan rotalı ürüne emir açamaz (reddedilen)', async () => {

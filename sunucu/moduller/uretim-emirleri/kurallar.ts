@@ -159,7 +159,7 @@ export interface MakineAyrimi {
   uretimEmriId: number;
   emirNo: string;
   opNo: number;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   baslangic: string;
 }
 export const ilkAyrim = (ayrimlar: readonly MakineAyrimi[], emirId: number, secilen: readonly number[], atanan: number | null): MakineAyrimi | null =>
@@ -303,7 +303,7 @@ export const adimDegisiyorMu = (suAnTamam: boolean, istenen: boolean): boolean =
 
 /* ---------------- iş emirli üretim emri (K1, K3; kart #262) ---------------- */
 
-export type IsEmriDurumu = 'bekliyor' | 'calisiyor' | 'tamam';
+export type IsEmriDurumu = 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
 export type IsEmriKaynakTuru = 'makine' | 'kisi' | 'fason';
 
 export const ISTASYONSUZ_ADIM = 'Sıradaki iş emrinin kaynağı yok (tezgahsız) ya da fason; plan kaynak atayınca başlatılır.';
@@ -2299,7 +2299,7 @@ export function fasonKarneOlayi(
 export const ILERLEME_ESASI: IlerlemeEsasi = 'adet';
 
 export interface IlerlemeAdimi {
-  id: number; sira: number; opNo: number; ad: string; dal: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  id: number; sira: number; opNo: number; ad: string; dal: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   saglamAdet: number | null; canliSaglam: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
   onculler: readonly { id: number }[] | null; adetCarpani: number | null;
 }
@@ -2427,7 +2427,7 @@ export function hataliMakinesi(g: {
 // Muaf ya da elle onaylı madde eksik sayılmaz. Malzeme eksikse adımın girdisine açık talep varsa "talep", yalnız sipariş bekleniyorsa
 // "siparis" görünür (D2, 2893); hiçbiri yoksa "malzeme". Fason adımın talebi siparişe dönmediyse "talep". Firma statüsü türetilmez.
 export interface AdimStatuGirdisi {
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   calisma: CalismaDurumu | null;
   fasonda: boolean;
   hal: ReadonlyMap<HazirlikMaddesi, HazirlikHali>;
@@ -2447,6 +2447,8 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   const eksikler = HAZIRLIK_MADDELERI.filter((m) => g.hal.get(m) === 'eksik');
   const nedenler = eksikler.map((m) => `${HAZIRLIK_ADI[m]} eksik`);
   if (g.durum === 'tamam') return { statu: 'bitti', nedenler: [] };
+  // 4479 D3: emir iptal edilince süren adım kapanır; hazırlık ve tedarik nedeni artık iş beklemez.
+  if (g.durum === 'iptal') return { statu: 'iptal', nedenler: [] };
   if (g.durum === 'calisiyor') {
     const statu: AdimStatusu = g.calisma === 'durdu' ? 'durdu' : g.calisma === 'durakli' ? 'duraklatildi' : 'uretimde';
     return { statu, nedenler };
@@ -2475,7 +2477,7 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
 // bağımsız adım beklemez.
 export function oncekiBekleniyor(
   adim: { sira: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; oncul: readonly number[] | null },
-  hepsi: readonly { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' }[],
+  hepsi: readonly { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' }[],
 ): boolean {
   if (adim.bagimlilik === 'bagimsiz') return false;
   const oncekiler = adim.oncul === null ? hepsi.filter((h) => h.sira < adim.sira) : hepsi.filter((h) => adim.oncul?.includes(h.id));
@@ -2770,4 +2772,34 @@ export function fazlaAcilisUyarisi(miktar: number, acik: number, yeni: number, e
   if (emirTuru === 'telafi' || emirTuru === 'rework' || !(miktar > 0)) return null;
   const fazla = Math.round((acik + yeni - miktar) * 1000) / 1000;
   return fazla > 0 ? `Kalem ${adetYazisi(miktar)}, açık emirler ${adetYazisi(acik)}; ${adetYazisi(fazla)} adet fazla açılıyor.` : null;
+}
+
+// 4474: başlamamış emrin adedi doğrudan değişir (812 a yalnız bu alan için). Koşulların sırası kartın tablosudur: önce kapalı, sonra
+// adedi başka kayda bağlı emir (parti, kol, dağıtılmış, takvim), sonra üretimin başladığını gösterenler. İleti yapılacak işi söyler.
+export const ADET_KAPALI = 'Kapalı emrin adedi değişmez.';
+export const ADET_PARTI = 'Ana emre geri katıp yeniden bölün.';
+export const ADET_TAKVIM = 'Adet teslim takviminden gelir.';
+export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Eksik için telafi, fazla için bölme kullanın.';
+export const adetTerminalde = (opNo: number): string => `Op ${String(opNo)} terminalde; önce Üretim Hazırlık'tan geri çekin.`;
+export const ADET_MALZEME = 'Emre malzeme çıkmış; önce geri alın.';
+export interface AdetDegisimDurumu {
+  durum: EmirDurumu; arsiv: boolean;
+  // Başka emrin partisi ya da kolu (üst emri var), partilere dağıtılmış ana (üst kayıt) ya da açık partisi/kolu olan.
+  ustEmirId: number | null; ustKayit: boolean; acikAltVar: boolean;
+  takvimli: boolean;
+  // Bir adım bekliyor dışında ya da adıma sayım yazılmış.
+  baslamis: boolean;
+  // Paketi terminalde (yayında) duran ilk adımın OP numarası; yoksa null.
+  terminaldekiOp: number | null;
+  // Emre malzeme teslim edilmiş, sarf ya da zincirde malzeme var, ya da fasona gidiş yazılmış.
+  malzemeCikti: boolean;
+}
+export function adetDegisimIhlali(d: AdetDegisimDurumu): string | null {
+  if (d.arsiv || (d.durum !== 'taslak' && d.durum !== 'planli' && d.durum !== 'basladi')) return ADET_KAPALI;
+  if (d.ustEmirId !== null || d.ustKayit || d.acikAltVar) return ADET_PARTI;
+  if (d.takvimli) return ADET_TAKVIM;
+  if (d.baslamis || d.durum === 'basladi') return ADET_BASLAMIS;
+  if (d.terminaldekiOp !== null) return adetTerminalde(d.terminaldekiOp);
+  if (d.malzemeCikti) return ADET_MALZEME;
+  return null;
 }

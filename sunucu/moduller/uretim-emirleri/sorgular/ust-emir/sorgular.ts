@@ -497,6 +497,22 @@ export async function turDegisimiEkle(db: Db, emirId: number, eski: EmirTuru, ye
   );
 }
 
+// 4474: adet değişimi yalnız eklenir; emrin kayıt defteri sırayla okur.
+export async function adetDegisimiEkle(db: Db, g: { emirId: number; eski: number; yeni: number; neden: string; kisiId: number; an: string }): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO uretim_emirleri_adet_degisimi (uretim_emri_id, eski_adet, yeni_adet, neden, kisi_id, zaman) VALUES ($1, $2, $3, $4, $5, $6::timestamptz)`,
+    [g.emirId, g.eski, g.yeni, g.neden, g.kisiId, g.an],
+  );
+}
+export interface AdetDegisimiSatiri { id: number; eski: number; yeni: number; neden: string; kisiId: number; zaman: string }
+export function adetDegisimleri(db: Db, emirId: number): Promise<AdetDegisimiSatiri[]> {
+  return db.sorgu<AdetDegisimiSatiri>(
+    `SELECT id, eski_adet AS eski, yeni_adet AS yeni, neden, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman
+       FROM uretim_emirleri_adet_degisimi WHERE uretim_emri_id = $1 ORDER BY id`,
+    [emirId],
+  );
+}
+
 export async function oncelikDegisimiEkle(db: Db, emirId: number, eski: number, yeni: number, kisiId: number, an: string): Promise<void> {
   await db.sorgu(
     `INSERT INTO uretim_emirleri_oncelik_degisimi (uretim_emri_id, eski_oncelik, yeni_oncelik, kisi_id, zaman)

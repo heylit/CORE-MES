@@ -304,7 +304,7 @@ export interface KisiIsEmriSatiri {
   adimAdi: string | null;
   istasyonId: number | null;
   makineId: number | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   saglam: number | null;
   hurda: number | null;
   saniye: number | null;
@@ -421,7 +421,7 @@ export function isEmriPlanBilgileriGetir(db: Db, isEmriIdleri: readonly number[]
 // Üretim anomalisi ve plan sapması (kart 764, 782): iş emrinin gerçek zamanları ve çalıştığı makineler. Ayar başı iş emrine bağlı ilk
 // ayar olayıdır; iş emri bağı boş eski olay ve kullanım satırı sayılmaz (hangi adıma ait olduğu bilinmez).
 export interface IsEmriZamanSatiri {
-  isEmriId: number; uretimEmriId: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; ayarBasi: string | null; baslama: string | null;
+  isEmriId: number; uretimEmriId: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; ayarBasi: string | null; baslama: string | null;
   bitis: string | null; bagimlilik: 'bagimsiz' | 'bekleyen' | 'akisli'; devirAdedi: number | null; emirTeslim: string | null;
   makineler: { makineId: number | null; baslama: string; bitis: string | null }[];
 }

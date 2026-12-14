@@ -496,7 +496,7 @@ export type AdimCevabi = z.output<typeof adimCevabi>;
 /* ---------------- iş emirli üretim emri (K1, K3; kart #262) ---------------- */
 
 export const ONCELIKLER = [1, 2, 3, 4] as const;
-export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam'] as const;
+export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam', 'iptal'] as const;
 // Kaynak bir makine, bir kişi ya da fason firmadır (firma kimliği finansındır); plan ve ekran yalnız makine ya da kişi atar.
 export const IS_EMRI_KAYNAK_TURLERI = ['makine', 'kisi', 'fason'] as const;
 export const ATANABILIR_KAYNAK_TURLERI = ['makine', 'kisi'] as const;
@@ -582,6 +582,31 @@ export type AdimliIptalGovdesi = z.input<typeof adimliIptalGovdesi>;
 export const teslimBaglaGovdesi = z.object({ surum: surumSemasi }).strict();
 export const emirTuruGovdesi = z.object({ emirTuru: z.enum(ELLE_SECILEN_TURLER), surum: surumSemasi }).strict();
 export const oncelikGovdesi = z.object({ oncelik: z.number().int().min(1, 'Öncelik 1-4 olmalı.').max(4, 'Öncelik 1-4 olmalı.'), surum: surumSemasi }).strict();
+// 4474: başlamamış emrin adedi doğrudan değişir; neden zorunludur. Ön izleme aynı kuralla engeli ve sonucu söyler (kayıt yazmaz).
+export const EMIR_ADEDI_EN_COK = 1_000_000;
+const emirAdediSemasi = z.number({ error: 'Adet tam sayı olmalı.' }).int('Adet tam sayı olmalı.').min(1, 'Adet en az 1 olmalı.').max(EMIR_ADEDI_EN_COK, `Adet en çok ${String(EMIR_ADEDI_EN_COK)} olur.`);
+export const adetGovdesi = z.object({
+  adet: emirAdediSemasi,
+  neden: z.string().trim().min(1, 'Neden yazın.').max(500, 'Neden en çok 500 karakter olur.'),
+  surum: surumSemasi,
+}).strict();
+export const adetOnizlemeSorgusu = z.object({ adet: z.coerce.number().pipe(emirAdediSemasi) }).strict();
+export const adetOnizlemeCevabi = z.object({
+  surum: surumSemasi,
+  adet: z.number().int().positive(),
+  // Dolu ise adet değişmez; metin komutun reddiyle aynı kuraldan.
+  engel: z.string().nullable(),
+  // Hammadde ihtiyacı bugünkü ve yeni adetle (brüt, dört haneli ondalık metin). Malzeme kartı olmayan emirde boş.
+  ihtiyac: z.array(z.object({ malzemeNo: KIMLIK, kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), eski: ondalikMetinSemasi, yeni: ondalikMetinSemasi })),
+  // Kaydı durdurmayan uyarılar (sipariş kalemi aşımı, bağlı talep ve sipariş, refakat kartı, plan payları).
+  uyarilar: z.array(z.string()),
+  // Emir canlı plandaysa kayıtta plan "güncel değil" işareti alır.
+  planBayat: z.boolean(),
+  // Adet azalınca yeni ihtiyacı aşan ayırma çözülür: malzeme başına serbest kalacak miktar.
+  serbestKalan: z.array(z.object({ malzemeNo: KIMLIK, kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
+});
+export type AdetGovdesi = z.input<typeof adetGovdesi>;
+export type AdetOnizlemeCevabi = z.output<typeof adetOnizlemeCevabi>;
 // Bekleyen iş emrine kaynak atanır ya da kaldırılır (null: atanmamış, ilk sistemdeki "Tezgahsız").
 export const adimKaynagiGovdesi = z.object({ opNo: KIMLIK, kaynak: atanabilirKaynak.nullable(), surum: surumSemasi }).strict();
 // Açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez. Fasonda firma zorunlu; termin günü isteğe bağlıdır (boşsa plan
@@ -680,8 +705,12 @@ export const acilisSecenekleriCevabi = z.object({
   rotasizAcik: z.boolean(),
   projeler: z.array(z.object({
     id: KIMLIK, kod: z.string(), ad: z.string(),
+    // 4483: seçim özetinde ve aramada görünür; projenin ilk siparişinin firması, siparişi yoksa null. İsteğe bağlı: sunucu her zaman yazar.
+    firmaAd: z.string().nullable().optional(),
     satirlar: z.array(z.object({
       id: KIMLIK, siparisNo: z.string(), satirNo: z.number().int(), adet: z.string(), termin: z.string().nullable(),
+      // 4483: müşterinin kendi sipariş numarası; girilmediyse null. İsteğe bağlı: sunucu her zaman yazar.
+      musteriSiparisNo: z.string().nullable().optional(),
       // Satır için açık (iptal olmayan) emirlerin adet toplamı; öneri kalan adedi bundan hesaplar. İsteğe bağlı: sunucu her zaman yazar.
       acikEmirAdedi: z.string().optional(),
       // 3244 b: satırın üretim çeşidi partileri; boşsa satır tek seri partidir. İsteğe bağlı: sunucu her zaman yazar.
@@ -1553,7 +1582,7 @@ export type ArsiveAlCevabi = z.output<typeof arsiveAlCevabi>;
 // (2893-2 b: elle onay durduran maddede de başlatmayı açar; gerekçe zorunludur). Yazma `uretim-emirleri.adim-durumu-yaz` (2893-1 a).
 // Sıra öncelik sırasıdır: bir adımda birden çok neden varsa görünen statü listede önce gelenidir (bitti en sonda değil, ilk denetlenir).
 export const ADIM_STATULERI = [
-  'bitti', 'uretimde', 'duraklatildi', 'durdu', 'fasonda', 'beklemede', 'program', 'cizim', 'yayin', 'makine', 'talep', 'siparis', 'malzeme',
+  'bitti', 'iptal', 'uretimde', 'duraklatildi', 'durdu', 'fasonda', 'beklemede', 'program', 'cizim', 'yayin', 'makine', 'talep', 'siparis', 'malzeme',
   'firma', 'bekleme', 'baslayabilir', 'onceki', 'diger',
 ] as const;
 export const adimStatusu = z.enum(ADIM_STATULERI);

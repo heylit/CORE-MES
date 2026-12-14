@@ -29,6 +29,7 @@ export const IS_EMRI_DURUMU: Readonly<Record<IsEmriDurumu, DurumGosterimi>> = {
   bekliyor: { etiket: 'Bekliyor', ton: 'pasif' },
   calisiyor: { etiket: 'Çalışıyor', ton: 'uyari' },
   tamam: { etiket: 'Bitti', ton: 'tamam' },
+  iptal: { etiket: 'İptal', ton: 'pasif' },
 };
 
 // Başlamış emirde canlı çalışma durumu adın ikinci parçasıdır ("Başladı · Duraklı"): ilk kelime her ekranda aynı kalır, renk canlı durumdan gelir.

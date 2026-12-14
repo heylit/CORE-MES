@@ -469,9 +469,9 @@ export async function acilisSecenekleri(db: Db, kullanici: Kullanici, malzemeNo:
     rotasizAcik: await sistemAyariOku(db, 'uretim-emirleri.rotasiz-emir'),
     revizyon: await emirRevizyonu(db, malzemeNo),
     projeler: projeler.map((p) => ({
-      id: p.id, kod: p.kod, ad: p.ad,
+      id: p.id, kod: p.kod, ad: p.ad, firmaAd: projeninSiparisleri(p)[0]?.firmaAd ?? null,
       satirlar: projeninSiparisleri(p).flatMap((siparis) => adaySatirlar(siparis, malzemeNo).map((x) => ({
-        id: x.id, siparisNo: siparis.no, satirNo: x.sira, adet: x.miktar, termin: x.termin ?? siparis.termin, acikEmirAdedi: acikAdet.get(x.id) ?? '0', partiler: x.partiler,
+        id: x.id, siparisNo: siparis.no, musteriSiparisNo: siparis.musteriSiparisNo, satirNo: x.sira, adet: x.miktar, termin: x.termin ?? siparis.termin, acikEmirAdedi: acikAdet.get(x.id) ?? '0', partiler: x.partiler,
       }))),
     })),
   };
@@ -746,7 +746,7 @@ export interface EmirDilimiSatiri {
   // Sayaç emrin değil adımındır: iki adım birlikte çalışabilir (paralel adım, çok katmanlı emirde alt düğüm ile kök).
   // ad'dan bilesenler'e kadar alanlar rotasız emrin adımlarını Reçete ve Rota'da göstermek içindir (B13); süreler numeric metindir.
   isEmirleri: {
-    id: number; sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; saglamAdet: number | null; canliAdet: number | null;
+    id: number; sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
     ad: string; operasyonTipiId: number; kaynak: { tur: IsEmriKaynakTuru; id: number } | null; istasyonId: number | null;
     ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: number | null; bilesenler: { malzemeId: number; miktar: string; fireYuzde: string }[];
     // 697: ek adım (rework, tamir, ek) rotada yer tutmaz; Reçete ve Rota durum anahtarını rotadaki yerle kurar.
@@ -2437,7 +2437,7 @@ export interface PlanIsEmri {
   dal?: string | null;
   durum: 'taslak' | 'planli' | 'basladi' | 'bitti' | 'iptal';
   // İş emrinin (adımın) kendi durumu: emir başlamışken bekleyen adımı plan taşır ve sıralar. Planın kendi denediği emirde yoktur.
-  adimDurumu?: 'bekliyor' | 'calisiyor' | 'tamam';
+  adimDurumu?: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   // Ek adımda (rework, tamir, ek) operatöre gösterilen açıklama; rota adımında null.
   ekAciklama?: string | null;
   // Hemen önündeki bitmemiş fason adımların kalan süre toplamı (gün; termin, yoksa varsayılan; gönderilmişte ilk gidişten geçen gün düşülür):
@@ -2618,7 +2618,7 @@ export interface IsEmriOzeti {
   emirNo: string;
   opNo: number;
   ad: string;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   // Fason iş emrinde ve kaynak atanmamışken null.
   istasyonId: number | null;
   kaynak: { tur: IsEmriKaynakTuru; id: number } | null;
@@ -2684,8 +2684,8 @@ export async function emirMalzemeIhtiyaci(db: Db, emirId: number): Promise<Malze
   return (await emirlerinMalzemeIhtiyaci(db, [emirId])).get(emirId) ?? null;
 }
 // Toplu okuma: emir sayısından bağımsız dört sorgu (stok özeti her açık emri sayar; yük testi 2026-10-18). Ürün kartı olmayan ya da
-// bulunmayan emirde null.
-export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[]): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
+// bulunmayan emirde null. 4474: adetler verilirse emrin adedi yerine o adetle hesaplanır (adet değişiminin ön izlemesi; kayıt yazılmaz).
+export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[], adetler?: ReadonlyMap<number, number>): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
   const sonuc = new Map<number, MalzemeIhtiyaci[] | null>(emirIdleri.map((id) => [id, null]));
   const emirler = (await s.ustEmirlerBul(db, [...sonuc.keys()])).filter((e) => e.malzemeNo !== null);
   if (emirler.length === 0) return sonuc;
@@ -2699,7 +2699,7 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
     const kendi = isEmirleri.filter((i) => i.uretimEmriId === e.id);
     const kendiIdleri = new Set(kendi.map((i) => i.id));
     sonuc.set(e.id, malzemeIhtiyaci(
-      e.adet,
+      adetler?.get(e.id) ?? e.adet,
       kendi.map((i) => ({ id: i.id, sira: i.sira, opNo: i.opNo, firePayiYuzde: Number(i.firePayiYuzde), onculler: i.onculler, birimCarpani: carpanlar.get(i.id) ?? null })),
       bilesenler.filter((b) => kendiIdleri.has(b.isEmriId)).map((b) => ({ isEmriId: b.isEmriId, malzemeNo: b.malzemeNo, miktar: Number(b.miktar), fireYuzde: Number(b.fireYuzde) })),
       birlesmeSiralari(dogrudanAltPartiler(agac, e.id), kendi),
@@ -2985,7 +2985,7 @@ export async function emirRefakatKarti(db: Db, id: number): Promise<RefakatKarti
 export interface ProjeIsEmri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; istasyonAd: string | null;
   kaynakTur: 'makine' | 'kisi' | 'fason' | null; adet: number; saglam: number | null; birimSureDk: string | null; ayarSureDk: string | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam'; emirDurumu: s.ProjeIsEmriSatiri['emirDurumu']; bitis: string | null; siparisSatiriId: number | null;
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; emirDurumu: s.ProjeIsEmriSatiri['emirDurumu']; bitis: string | null; siparisSatiriId: number | null;
   // 4322 D3: proje maliyeti telafi emrini ayrı gösterir ve gelire saymaz.
   emirTuru: EmirTuru;
 }

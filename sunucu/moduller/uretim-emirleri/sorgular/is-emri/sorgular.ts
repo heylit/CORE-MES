@@ -39,7 +39,7 @@ export interface IsEmriSatiri {
   fasonTuru: FasonTuru | null;
   tur: 'rota' | 'rework' | 'tamir' | 'ek';
   ekAciklama: string | null;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   baslama: string | null;
   bitis: string | null;
   saglamAdet: number | null;
@@ -76,7 +76,7 @@ export function isEmriBul(db: Db, id: number, kilit = false): Promise<IsEmriSati
 // Makine ayrımı denetimi için (393 d): iş emirlerinin emri, emir no'su, op no'su ve durumu.
 // 1892 b: iptal edilen emrin iş emirleri 'bekliyor' kalır, canlı plandaki yeri plan yeniden kurulana dek durur; o yer makineyi ayırmaz.
 export function isEmriAyrimBilgileri(db: Db, idler: readonly number[]): Promise<{
-  id: number; uretimEmriId: number; emirNo: string; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; tur: string; ekAciklama: string | null;
+  id: number; uretimEmriId: number; emirNo: string; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; tur: string; ekAciklama: string | null;
 }[]> {
   return db.sorgu(
     `SELECT i.id, i.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.durum, i.tur, i.ek_aciklama AS "ekAciklama"
@@ -476,6 +476,15 @@ export function isEmriBitir(db: Db, id: number, saglamAdet: number, an: string):
     `UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = $3::timestamptz, saglam_adet = $2, surum = surum + 1
       WHERE id = $1 AND durum = 'calisiyor'`,
     [id, saglamAdet, an],
+  );
+}
+
+// Arşive alınan emrin süren adımları kapanır; bekleyen ve biten adım değişmez. Koşul yalnız süreni seçer: ikinci kez yazmaz.
+export function emrinSurenIsEmirleriniIptalEt(db: Db, emirId: number, an: string): Promise<{ id: number }[]> {
+  return db.sorgu(
+    `UPDATE uretim_emirleri_is_emri SET durum = 'iptal', bitis = $2::timestamptz, surum = surum + 1
+      WHERE uretim_emri_id = $1 AND durum = 'calisiyor' RETURNING id`,
+    [emirId, an],
   );
 }
 

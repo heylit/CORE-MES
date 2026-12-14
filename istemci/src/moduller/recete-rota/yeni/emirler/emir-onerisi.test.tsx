@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { json, sunucuKur, yeniEmirAc, YONETICI } from '../test-ortak.tsx';
+import { aramaliSec, json, sunucuKur, yeniEmirAc, YONETICI } from '../test-ortak.tsx';
 
 // 3657: yeni emir formunda miktar (kalan adet) ve teslim (satır termini) sipariş satırından önerilir; değiştirilebilir. Veriler uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -29,14 +29,15 @@ describe('emir önerisi (3657)', () => {
   it('birden çok satırda satır seçilene kadar öneri yok; satır seçilince dolar; öneri kartları yok', async () => {
     const form = await formAc(secenek([satir(1, 1, '500', '180', '2030-12-18'), satir(2, 2, '200', '0', '2031-01-08')]));
     const miktar = () => (within(form).getByLabelText('Miktar') as HTMLInputElement).value;
-    const satirSecimi = await within(form).findByRole('combobox', { name: /^Sipariş satırı/ });
+    await within(form).findByRole('button', { name: 'Sipariş satırı' });
     expect(within(form).queryByText('Seçmeden devam')).toBeNull();
     expect(within(form).queryByText(/Öneri kaynağı/)).toBeNull();
     expect(within(form).queryAllByRole('radio')).toEqual([]);
-    expect((within(form).getByRole('combobox', { name: /^Proje/ }) as HTMLSelectElement).value).toBe('7');
-    expect(within(satirSecimi).getByRole('option', { name: 'Satır 1 · kalan 320 · 18.12.2030' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toContain('ORN-P-0007');
     expect(miktar()).toBe('100');
-    fireEvent.change(satirSecimi, { target: { value: '2' } });
+    await aramaliSec(form, 'Sipariş satırı', 'Satır 1 · kalan 320 · 18.12.2030');
+    await waitFor(() => { expect(miktar()).toBe('320'); });
+    await aramaliSec(form, 'Sipariş satırı', 'Satır 2');
     await waitFor(() => { expect(miktar()).toBe('200'); });
     expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2031-01-08');
     expect(within(form).getByText('Miktar ve teslim ORN-S-0042 / satır 2 satırından önerildi; değiştirebilirsiniz.')).toBeTruthy();
@@ -50,12 +51,12 @@ describe('emir önerisi (3657)', () => {
     const istekler = sunucuKur(YONETICI, { yazmalar: { 'GET /adimli-emirler/acilis-secenekleri': () => json(200, iki) } });
     yeniEmirAc();
     const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
-    const proje = await within(form).findByRole('combobox', { name: /^Proje/ });
+    await within(form).findByRole('button', { name: 'Proje' });
     const olustur = within(form).getByRole('button', { name: 'Emri oluştur' });
     fireEvent.click(olustur);
     const cubuk = olustur.closest('[data-alt]') as HTMLElement;
     expect(within(cubuk).getByRole('alert').textContent).toBe('Proje seçin.');
-    fireEvent.change(proje, { target: { value: '7' } });
+    await aramaliSec(form, 'Proje', 'ORN-P-0007');
     fireEvent.click(olustur);
     expect(within(cubuk).getByRole('alert').textContent).toBe('Sipariş satırını seçin.');
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);

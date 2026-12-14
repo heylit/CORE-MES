@@ -24,7 +24,7 @@ async function formAc(page: Page, ac: (yol: string) => Promise<void>) {
   } }));
   await ac('/uretim-emirleri?yeni=1');
   const form = page.getByRole('dialog', { name: 'Yeni üretim emri' });
-  await expect(form.getByRole('combobox', { name: /^Proje/ })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Proje', exact: true })).toBeVisible();
   return form;
 }
 
@@ -45,7 +45,7 @@ for (const buyuk of [false, true]) {
     expect(ag.yazmalar).toEqual([]);
 
     // Geniş alan (Ürün) 768 ve üstünde iki sütun kaplar; dar ekranda tek sütun, pencere gövdesi yatay taşmaz.
-    const urun = (await form.getByRole('combobox', { name: 'Ürün' }).boundingBox())!.width;
+    const urun = (await form.getByRole('button', { name: 'Ürün', exact: true }).boundingBox())!.width;
     const tur = (await form.getByRole('combobox', { name: 'Emir türü' }).boundingBox())!.width;
     if (genislik >= 768) { expect(urun).toBeGreaterThan(tur * 1.5); expect(urun).toBeLessThan(tur * 2.5); }
     else expect(Math.abs(urun - tur)).toBeLessThan(2);

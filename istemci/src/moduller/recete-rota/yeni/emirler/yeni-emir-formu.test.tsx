@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
+import { aramaliSec, json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
 import { onizlemeOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import { rotaDurumu } from '../rotalar/test-veri.ts';
 
@@ -39,9 +39,11 @@ describe('4283 yeni emir formu', () => {
     const istekler = sunucu(() => json(200, TEK));
     yeniEmirAc();
     const form = await formAc();
-    const proje = await within(form).findByRole('combobox', { name: /^Proje/ }) as HTMLSelectElement;
-    expect(proje.value).toBe('5');
-    expect((within(form).getByRole('textbox', { name: 'Sipariş satırı' }) as HTMLInputElement).value).toBe('ORN-SS-9 / satır 1 · termin 01.03.2030');
+    expect((await within(form).findByRole('button', { name: 'Proje' })).textContent).toBe('ORN_PRJ.05 · Örnek proje');
+    const ozet = within(form).getByRole('group', { name: 'Seçilen proje ve sipariş' });
+    expect(ozet.textContent).toContain('ORN-SS-9');
+    expect(ozet.textContent).toContain('Satır 1 · 40 adet');
+    expect(ozet.textContent).toContain('01.03.2030');
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)).toBeDefined());
     expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull();
@@ -52,7 +54,7 @@ describe('4283 yeni emir formu', () => {
     const istekler = sunucu(() => json(200, COK_SATIR));
     yeniEmirAc();
     const form = await formAc();
-    fireEvent.change(await within(form).findByRole('combobox', { name: /^Sipariş satırı/ }), { target: { value: '52' } });
+    await aramaliSec(form, 'Sipariş satırı', 'Satır 2');
     await waitFor(() => expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2030-04-01'));
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)).toBeDefined());
@@ -67,7 +69,7 @@ describe('4283 yeni emir formu', () => {
     await within(form).findByRole('region', { name: 'Miktar ve tarih' });
     await waitFor(() => expect(istekleriBekle()).toBe(true));
     expect(bolum(form, 'Proje ve sipariş')).toBeNull();
-    expect(within(form).queryByRole('combobox', { name: /^Proje/ })).toBeNull();
+    expect(within(form).queryByRole('button', { name: 'Proje' })).toBeNull();
   });
 
   it('açık proje yoksa bölümde uyarı ve Projeler bağlantısı; Emri oluştur kapalı', async () => {
@@ -90,15 +92,52 @@ describe('4283 yeni emir formu', () => {
     expect(await screen.findByRole('dialog', { name: 'Üretim emri için proje' })).toBeTruthy();
   });
 
+  it('4483: proje firma adıyla aranır; seçilince özet ad, firma, sipariş ve müşteri sipariş numarasını gösterir', async () => {
+    const firmali = { projeZorunlu: true, rotasizAcik: false, projeler: [
+      { ...TEK.projeler[0]!, firmaAd: 'ORN Firma A' },
+      { id: 6, kod: 'ORN_PRJ.06', ad: 'Örnek proje iki', firmaAd: 'ORN Firma B', satirlar: [{ ...satir(61, '2030-04-01'), siparisNo: 'ORN-SS-6', musteriSiparisNo: 'ORN-MS-77' }] },
+    ] };
+    sunucu(() => json(200, firmali));
+    yeniEmirAc();
+    const form = await formAc();
+    fireEvent.click(await within(form).findByRole('button', { name: 'Proje' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Proje ara' }), { target: { value: 'firma b' } });
+    const liste = screen.getByRole('listbox', { name: 'Proje' });
+    expect(within(liste).getAllByRole('option').map((x) => x.textContent)).toEqual(['ORN_PRJ.06 · Örnek proje ikiORN Firma B · 1 uygun satır']);
+    fireEvent.click(within(liste).getByRole('option'));
+    const ozet = within(form).getByRole('group', { name: 'Seçilen proje ve sipariş' });
+    for (const metin of ['Örnek proje iki', 'ORN Firma B', 'ORN-SS-6', 'ORN-MS-77', '01.04.2030']) expect(ozet.textContent).toContain(metin);
+  });
+
+  it('4483: satır seçilmeden özet proje, firma ve uygun satır sayısını; müşteri no ile aranan satır seçilince kalanı gösterir', async () => {
+    const ms = { projeZorunlu: true, rotasizAcik: false, projeler: [{ id: 5, kod: 'ORN_PRJ.05', ad: 'Örnek proje', firmaAd: 'ORN Firma A', satirlar: [
+      { ...satir(51, '2030-03-01'), musteriSiparisNo: 'ORN-MS-11' },
+      { ...satir(52, '2030-04-01'), musteriSiparisNo: 'ORN-MS-22', acikEmirAdedi: '15' },
+    ] }] };
+    sunucu(() => json(200, ms));
+    yeniEmirAc();
+    const form = await formAc();
+    const ozet = await within(form).findByRole('group', { name: 'Seçilen proje ve sipariş' });
+    for (const metin of ['Örnek proje', 'ORN Firma A', '2 uygun satır; birini seçin']) expect(ozet.textContent).toContain(metin);
+    fireEvent.click(within(form).getByRole('button', { name: 'Sipariş satırı' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sipariş satırı ara' }), { target: { value: 'ms-22' } });
+    const liste = screen.getByRole('listbox', { name: 'Sipariş satırı' });
+    expect(within(liste).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(within(liste).getByRole('option'));
+    const secili = within(form).getByRole('group', { name: 'Seçilen proje ve sipariş' });
+    await waitFor(() => expect(secili.textContent).toContain('Satır 2 · 40 adet · kalan 25'));
+    expect(secili.textContent).toContain('ORN-MS-22');
+    expect(secili.textContent).not.toContain('birini seçin');
+  });
+
   it('tür değişince proje seçimi sıfırlanır', async () => {
     sunucu(() => json(200, IKI));
     yeniEmirAc();
     const form = await formAc();
-    const proje = await within(form).findByRole('combobox', { name: /^Proje/ }) as HTMLSelectElement;
-    fireEvent.change(proje, { target: { value: '6' } });
-    expect(proje.value).toBe('6');
+    await aramaliSec(form, 'Proje', 'iki');
+    expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toBe('ORN_PRJ.06 · Örnek proje iki');
     fireEvent.change(within(form).getByRole('combobox', { name: 'Emir türü' }), { target: { value: 'fai' } });
-    await waitFor(() => expect((within(form).getByRole('combobox', { name: /^Proje/ }) as HTMLSelectElement).value).toBe(''));
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toBe('Proje seçin'));
   });
 
   it('Vazgeç pencereyi kapatır, emir açılmaz', async () => {

@@ -427,6 +427,17 @@ describe('arkon (gerçek PostgreSQL)', () => {
     assert.equal((await istek(cerez, 'POST', '/arkon/iletiler', { ileti: { type: 'call', no: 'UE-9' }, kaynak: 'y1' })).durum, 403);
   });
 
+  test('4479 D3 (Risk U3): iptalle kapanmış sonuç belgesine tabletin sonradan gelen "running" yazımı kapanışı açmaz, öteki alanlar yazılır', async () => {
+    const y1 = await istek<BelgeYazCevabi>(operator, 'POST', '/arkon/belgeler/results/r-iptal/yaz', { taban: null, govde: { id: 'r-iptal', state: 'running', good: 2 }, kaynak: 'c1' });
+    assert.equal(y1.govde.sonuc, 'yazildi');
+    await vt().sorgu(`UPDATE arkon_belge SET govde = govde || '{"state":"stopped","iptal":true}'::jsonb WHERE depo = 'results' AND kimlik = 'r-iptal'`);
+    const s1 = y1.govde.sonuc === 'yazildi' ? y1.govde.surum : 0;
+    const y2 = await istek<BelgeYazCevabi>(operator, 'POST', '/arkon/belgeler/results/r-iptal/yaz', { taban: s1, govde: { id: 'r-iptal', state: 'running', good: 3 }, kaynak: 'c1' });
+    assert.equal(y2.govde.sonuc, 'yazildi', JSON.stringify(y2.govde));
+    const okunan = (await istek<BelgeCevabi>(operator, 'GET', '/arkon/belgeler/results/r-iptal')).govde.belge?.govde as Record<string, unknown>;
+    assert.deepEqual([okunan['state'], okunan['iptal'], okunan['good']], ['stopped', true, 3]);
+  });
+
   test('belge: yazılır ve olduğu gibi okunur; eski sürümle yazım çakışma döner ve yazmaz; silinir; değişiklik iletisi öteki cihaza gider', async () => {
     const ilk = await istek<IletilerCevabi>(operator, 'GET', '/arkon/iletiler?kaynak=c2');
     assert.deepEqual(ilk.govde.iletiler, []);

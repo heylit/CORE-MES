@@ -119,6 +119,14 @@ export interface FasonTamamlandiOlayi {
   kisiId: number;
 }
 
+// 4474: başlamamış emrin adedi değişti. Stok, adet azaldıysa yeni ihtiyacı aşan ayırmayı çözer (aynı işlemde; reddi değişimi geri alır).
+export interface EmirAdediDegistiOlayi {
+  uretimEmriId: number;
+  eskiAdet: number;
+  yeniAdet: number;
+  kisiId: number;
+}
+
 type Dinleyici<T> = (db: Db, olay: T) => Promise<void>;
 export type FasonTamamlandiDinleyicisi = Dinleyici<FasonTamamlandiOlayi>;
 export type EmirBittiDinleyicisi = Dinleyici<EmirBittiOlayi>;
@@ -132,6 +140,7 @@ export type HazirlikTamamlandiDinleyicisi = Dinleyici<HazirlikTamamlandiOlayi>;
 export type IsEmriKopyalandiDinleyicisi = Dinleyici<IsEmriKopyalandiOlayi>;
 export type IsEmirleriDegistiDinleyicisi = Dinleyici<IsEmirleriDegistiOlayi>;
 export type AdimBittiDinleyicisi = Dinleyici<AdimBittiOlayi>;
+export type EmirAdediDegistiDinleyicisi = Dinleyici<EmirAdediDegistiOlayi>;
 
 function kayit<T>() {
   const dinleyiciler: Dinleyici<T>[] = [];
@@ -161,6 +170,7 @@ const kopyalandi = kayit<IsEmriKopyalandiOlayi>();
 const degisti = kayit<IsEmirleriDegistiOlayi>();
 const adimBitti = kayit<AdimBittiOlayi>();
 const fasonTamam = kayit<FasonTamamlandiOlayi>();
+const adetDegisti = kayit<EmirAdediDegistiOlayi>();
 
 export const emirBittiDinle = bitti.dinle;
 export const emirBittiBildir = bitti.bildir;
@@ -186,3 +196,5 @@ export const adimBittiDinle = adimBitti.dinle;
 export const adimBittiBildir = adimBitti.bildir;
 export const fasonTamamlandiDinle = fasonTamam.dinle;
 export const fasonTamamlandiBildir = fasonTamam.bildir;
+export const emirAdediDegistiDinle = adetDegisti.dinle;
+export const emirAdediDegistiBildir = adetDegisti.bildir;

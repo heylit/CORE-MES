@@ -8,6 +8,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 export interface StatuGorunumu { ad: string; kisa: string; ton: RozetTonu; simge: SimgeAdi }
 export const STATU: Readonly<Record<AdimStatusu, StatuGorunumu>> = {
   bitti: { ad: 'Bitti', kisa: 'Bitti', ton: 'tamam', simge: 'check' },
+  iptal: { ad: 'İptal', kisa: 'İptal', ton: 'pasif', simge: 'x' },
   uretimde: { ad: 'Üretimde', kisa: 'Üretimde', ton: 'bilgi', simge: 'play' },
   duraklatildi: { ad: 'Duraklatıldı', kisa: 'Duraklatıldı', ton: 'uyari', simge: 'pause' },
   durdu: { ad: 'Durdu', kisa: 'Durdu', ton: 'hata', simge: 'stop' },
@@ -29,7 +30,7 @@ export const STATU: Readonly<Record<AdimStatusu, StatuGorunumu>> = {
 
 // 3322: statünün nereden geldiği (sahip modül ya da kayıt). Elle yazılmış statüde ekran "Elle" ve kişiyi yazar.
 export const STATU_KAYNAGI: Readonly<Record<AdimStatusu, string>> = {
-  bitti: 'Terminal kaydı', uretimde: 'Terminal kaydı', duraklatildi: 'Terminal kaydı', durdu: 'Terminal kaydı', fasonda: 'Fason hareketi',
+  bitti: 'Terminal kaydı', iptal: 'Emir iptali', uretimde: 'Terminal kaydı', duraklatildi: 'Terminal kaydı', durdu: 'Terminal kaydı', fasonda: 'Fason hareketi',
   beklemede: 'Emir bekletmesi', program: 'CNC Kurulum', cizim: 'Kalite Merkezi', yayin: 'Üretim Hazırlık', makine: 'İstasyonlar',
   talep: 'Satın alma', siparis: 'Satın alma', malzeme: 'Stok Merkezi', firma: 'Satın alma', bekleme: 'Rota beklemesi', baslayabilir: 'Hazırlık tamam',
   onceki: 'Rota sırası', diger: 'Diğer',

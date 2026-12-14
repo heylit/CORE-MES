@@ -317,6 +317,15 @@ type Ilk<F> = F extends (db: Db, olay: infer O) => unknown ? O : never;
 export const emirAcildiYansit = (db: Db, olay: Ilk<typeof servis.emirAcildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAcildiYansit(db, olay));
 export const emirBirlestiYansit = (db: Db, olay: Ilk<typeof servis.emirBirlestiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBirlestiYansit(db, olay));
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
+// 4474: emir adedi azalınca yeni ihtiyacı aşan ayırma çözülür (aynı işlemde).
+export const emirAdediDegistiYansit = (db: Db, olay: Ilk<typeof servis.emirAdediDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAdediDegistiYansit(db, olay));
+// 4474: adet değişiminin koşulu. Emre yolda ya da teslim edilmiş malzeme ya da net sarf varsa true (reddedilen ve iptal teslim sayılmaz).
+// kilit: malzemelerin ayırma kilidi artan sırayla önce alınır; aynı kilidi alan ayırma ve kaldırma ile sıraya girer. Yetkiyi çağıran korur.
+export async function emreMalzemeCiktiMi(db: Db, emirId: number, malzemeIdleri: readonly number[], kilit: boolean): Promise<boolean> {
+  if (kilit) for (const m of [...new Set(malzemeIdleri)].sort((a, b) => a - b)) await sorgular.rezerveKilidi(db, m);
+  if ((await sorgular.emirTeslimleri(db, [emirId], [])).some((t) => t.durum !== 'iptal' && t.durum !== 'red')) return true;
+  return (await sorgular.emirlerinNetSarfi(db, [emirId])).some((x) => Number(x.miktar) > 0);
+}
 export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBittiYansit(db, olay));
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));
 export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiYansit(db, olay));

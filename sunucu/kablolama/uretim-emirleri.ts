@@ -58,6 +58,18 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir bitti -> sevkiyat', uretimEmirleri.emirBittiDinle, sevkiyat.emirBittiYansit),
     // 4389: dağıtılan emrin serbest bırakılmış ürün kalemi partilere aynı işlemde geçer (stok dinleyicisinden bağımsız).
     bag('emir partilere dağıtıldı -> sevkiyat', uretimEmirleri.emirDagitildiDinle, sevkiyat.emirDagitildiYansit),
+    // 4474: adet azalınca fazla ayırma aynı işlemde çözülür; koşul ve uyarılar üst modüllerden tek çözücüyle.
+    bag('emir adedi değişti -> stok', uretimEmirleri.emirAdediDegistiDinle, stok.emirAdediDegistiYansit),
+    bag('arkon, stok, satın alma, sevkiyat -> adet değişimi', (yayin: typeof arkon.isEmriYayinDurumlari) => uretimEmirleri.adetCozuculeriKaydet({
+      terminaldekiAdimlar: async (db: Db, idler: readonly number[]) => new Set([...await yayin(db, idler)].flatMap(([id, d]) => (d.durum === 'tamam' ? [id] : []))),
+      malzemeCiktiMi: stok.emreMalzemeCiktiMi,
+      ayrilanlar: stok.emrinRezerveleri,
+      refakatKartlari: async (db: Db, emirId: number) => (await stok.emrinRefakatKartlari(db, emirId, null)).map((k) => ({ no: k.etiket, adet: k.adet })),
+      tedarikler: async (db: Db, emirId: number, isEmriIdleri: readonly number[]) => (await emirTedarikDurumlari(db, [emirId], isEmriIdleri))
+        .map((t) => ({ asama: t.asama, talepNo: t.talepNo, siparisNo: t.siparisNo })),
+      acikSevkVar: async (db: Db, emirId: number) => (await sevkiyat.acikUrunSevkliEmirler(db, [emirId])).has(emirId),
+    }), [stok.emreMalzemeCiktiMi, stok.emrinRezerveleri, stok.emrinRefakatKartlari, emirTedarikDurumlari, sevkiyat.acikUrunSevkliEmirler]
+      .every((f) => typeof f === 'function') ? arkon.isEmriYayinDurumlari : undefined),
     bag('emir bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.emirBittiDinle, rotaEmirBittiYansit),
     bag('adım bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.adimBittiDinle, rotaAdimBittiYansit),
     bag('iş emri kopyalandı -> rota şartname sabiti', uretimEmirleri.isEmriKopyalandiDinle, isEmriKopyalandiYansit),
@@ -87,6 +99,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),
     bag('emir iptal -> plan bayat işareti', uretimEmirleri.emirIptalDinle, bayatEmirIptalYansit),
+    bag('emir iptal -> arkon sonuç belgesi kapanır', uretimEmirleri.emirIptalDinle, arkon.emirIptalSonuclariniKapat),
     // Hazırlık durdurucuları (120-122 a, denetim #14): sahipler üretim emirlerini okur, durumları ters yönde bağlanır.
     bag('CNC kurulumu (iş emri) -> başlatma hazırlığı', uretimEmirleri.cncHazirlikCozucusu, cncKurulum.isEmriHazirlikDurumlari),
     bag('çizim revizyonu -> başlatma hazırlığı', uretimEmirleri.cizimHazirlikCozucusu, arkon.emirCizimDurumlari),

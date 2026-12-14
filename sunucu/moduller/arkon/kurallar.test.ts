@@ -13,6 +13,7 @@ import {
 import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
+import { iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ARKON_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfa-tanimi.ts';
@@ -1543,4 +1544,15 @@ test('4248 G4c: paket yazımının yayın geçişi; yalnız durum değişince, d
     assert.equal(paketYayinGecisi('tmi-ie-7', onceki, sonraki), null, `önceki ${JSON.stringify(onceki)} -> ${JSON.stringify(sonraki)}`);
   }
   assert.equal(paketYayinGecisi('orn-paket', p('draft'), p('published')), null, 'iş emrine çözülmeyen kimlik');
+});
+
+test('4479 D3: iptal kapanışı süren her hâli (setup, running, paused, stopped) kapatır; bekleyen, biten ve kapanmış belge değişmez', () => {
+  for (const state of ['setup', 'running', 'paused', 'stopped']) {
+    assert.deepEqual(iptalKapanisi({ id: 'p', state, good: 2 }), { id: 'p', state: 'stopped', iptal: true, good: 2 }, state);
+  }
+  for (const state of ['queued', 'done', undefined]) assert.equal(iptalKapanisi({ id: 'p', state }), null, String(state));
+  assert.equal(iptalKapanisi({ id: 'p', state: 'stopped', iptal: true }), null);
+  assert.equal(iptalKapanisi(null), null);
+  assert.deepEqual(iptalKapanisiniKoru({ state: 'running', good: 3 }, { state: 'stopped', iptal: true }), { state: 'stopped', iptal: true, good: 3 });
+  assert.deepEqual(iptalKapanisiniKoru({ state: 'running' }, { state: 'paused' }), { state: 'running' });
 });

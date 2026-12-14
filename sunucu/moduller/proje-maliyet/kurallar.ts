@@ -410,7 +410,7 @@ export function genelGiderEksikleri(kaynaklar: readonly AdimKaynagi[], oran: Gen
 export interface IsEmriGirdisi {
   isEmri: { isEmriId: number; emirNo: string; opNo: number; istasyonAd: string | null; bitisZamani: string | null };
   kaynakTur: AdimKaynagi;
-  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   adet: number;
   saglam: number | null;
   birimSureDk: number | null;
