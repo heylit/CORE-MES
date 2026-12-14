@@ -132,3 +132,13 @@ describe('Şimdi bandı tekrarı (4294 D3)', () => {
     expect(simdiTekrariMi(d(durum), eylem)).toBe(beklenen);
   });
 });
+
+describe('tek tuş: beklemedeki emir (4471 D2)', () => {
+  it('kapalı İşi Başlat\'ın üstünde nedeni tam yazar', () => {
+    const duzen = tekTusDuzeni('queued', { beklemede: true, hedefDolu: false, hedefKipi: 'durdur', iyiVar: true, hurdaVar: true, smartesSayim: false });
+    render(<TekTus duzen={duzen} pasif={false} iyi={null} hurda={null} eylem={() => undefined} erken={() => undefined} not="Başlatılamaz, emir beklemede: Malzeme bekleniyor (ORN-LOT gelmedi)." />);
+    const grup = screen.getByRole('group', { name: 'İş eylemleri' });
+    expect(within(grup).getByRole('status').textContent).toContain('Malzeme bekleniyor (ORN-LOT gelmedi)');
+    expect(within(grup).getByRole('button', { name: /İşi Başlat/ })).toHaveProperty('disabled', true);
+  });
+});

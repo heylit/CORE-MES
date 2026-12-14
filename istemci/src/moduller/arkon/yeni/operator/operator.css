@@ -148,6 +148,8 @@
 .tc-ay1-sahne > * { align-self: stretch; }
 .tc-ay1-sahne > .tc-ay1-sayac { align-self: center; }
 .tc-ay1-izin { text-align: center; }
+.tc-ay1-bekletme-notu { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); font-weight: 700; overflow-wrap: anywhere; }
+.tc-ay1-bekletme-notu > svg { flex: none; }
 
 /* "Şimdi" kartı */
 .tc-ay1-gorev {
