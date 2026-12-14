@@ -165,6 +165,38 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     expect(b.querySelector('.tc-ay-saat')).toBe(saat);
   }, 30000);
 
+  it('T18 tek sekme: yalnız Pano\'yu gören kalite rolünde sekme şeridi yok, ortak şerit (saat, bağlantı, tesis) yine bir kez', async () => {
+    const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 12, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
+    sunucuKur(KALITECI, { belgeler: tesisli });
+    arkonAc('/arkon/uretim');
+    const b = await bolum('Üretim');
+    expect(await sekmesi(b)).toBe('pano');
+    expect(within(b).queryByRole('tablist')).toBeNull();
+    await waitFor(() => { expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1); }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-saat')?.closest('.tc-uh-merkez-saat')).not.toBeNull();
+    expect(within(b).getAllByRole('status', { name: /Sunucuya bağlı/ })).toHaveLength(1);
+    expect(await within(b).findAllByRole('group', { name: 'İş merkezi' }, { timeout: 10000 })).toHaveLength(1);
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+  }, 30000);
+
+  it('T18 TV modu: Pano bütün ekranı kaplarken kendi bandını (rozet, saat) ve tesis çiplerini içinde çizer; çıkınca ortak şeride döner', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/uretim?bolum=pano');
+    const b = await bolum('Üretim');
+    fireEvent.click(await within(b).findByRole('button', { name: 'TV modu' }, { timeout: 10000 }));
+    const tv = await waitFor(() => { const k = b.querySelector<HTMLElement>('.tc-ay-tv-kap[data-tv]'); expect(k).not.toBeNull(); return k!; });
+    const bant = tv.querySelector('.tc-ay-bant');
+    expect(bant).not.toBeNull();
+    expect(within(bant as HTMLElement).getByRole('heading', { name: 'Fabrika panosu' })).toBeTruthy();
+    expect(bant!.querySelector('.tc-ay-saat')).not.toBeNull();
+    expect(within(tv).getAllByRole('group', { name: 'İş merkezi' })).toHaveLength(1);
+    fireEvent.click(within(tv).getByRole('button', { name: 'TV modundan çık' }));
+    await waitFor(() => { expect(b.querySelector('.tc-ay-tv-kap[data-tv]')).toBeNull(); });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1);
+    expect(within(b).getAllByRole('group', { name: 'İş merkezi' })).toHaveLength(1);
+  }, 30000);
+
   it('T19: Bakım iç çipleri Arızalar, Periyodik bakım ve Makine güvenilirliği bugünkü içerikle açılır', async () => {
     sunucuKur(YONETICI, { belgeler: tesisli });
     arkonAc('/arkon/uretim?bolum=bakim');
