@@ -2,7 +2,7 @@
    Seçiciler operator.css'teki gösterge ve dar düzen kurallarından güçlüdür (o dosya bundan sonra yüklenir). */
 .tc-sp-alan {
   container: sp-alan / inline-size;
-  display: flex; flex-direction: column; justify-content: center; gap: var(--b-2);
+  display: flex; flex-direction: column; justify-content: safe center; gap: var(--b-2);
   flex: 1 1 0; align-self: stretch; inline-size: 100%; min-width: 0;
 }
 /* Sayaç geniş düzende boyunu sütundan alır (operator.css, boyut kabı); panel ve kutular bu boya göre sıkışır (aşağıda sp-sayac). */
@@ -105,6 +105,10 @@ button.tc-sp-govde { cursor: pointer; }
 @container sp-sayac (max-height: 300px) {
   @container sp-alan (max-width: 399px) {
     .tc-sp-hedef { display: none; }
+    /* D2: iki basamaklı sayı yüzde satırının altına girmesin: sayı kendi enini alır, yüzde ve Hatalı küçük yazıyla yanına sığar. */
+    .tc-sp { grid-template-columns: auto minmax(0, 1fr); }
+    .tc-sp-alt { gap: 0 var(--b-1); font-size: var(--yazi-xs); }
+    .tc-sp-yan b { margin-inline-start: var(--pay-ince); font-size: var(--yazi-s); }
   }
 }
 /* 4399/4398: kutular en son sıkışır; tezgâh şeridi (duruş sorusu dahil) sayacı alçalttığında dört kutu önce büyük sayıdan yer alır. */
