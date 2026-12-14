@@ -7,7 +7,7 @@ import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  Adres, Firma, FirmaAyrintiCevabi, FirmaListesiCevabi, FirmaSatiri,
+  Adres, Firma, FirmaAyrintiCevabi, FirmaListesiCevabi, FirmaSatiri, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -21,6 +21,7 @@ const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.must
 const SATIR_A = {
   id: 10, kod: 'M-001', ad: 'Ornek Musteri Ltd', tur: 'musteri', fason: false, vergiNo: '1111111111', il: 'Ornek Il', aktif: true,
   logoCariKodu: 'LOGO-1', logoKayitNo: 5, adresSayisi: 2, koordinatli: true,
+  kategoriOzeti: { ilkler: [{ tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem' }, { tur: 'hammadde', kod: 'metal', ad: 'Metal' }], toplam: 3 },
 } satisfies FirmaSatiri;
 const SATIR_B = {
   id: 11, kod: null, ad: 'Ornek Fason Atolye', tur: 'tedarikci', fason: true, vergiNo: null, il: null, aktif: true,
@@ -59,6 +60,26 @@ const LOGO_ARAMA = {
     },
   }],
 };
+// 4466: sınıflandırma seçenekleri ve kartları (uydurma).
+const SECENEKLER = {
+  agacVar: true,
+  kategoriler: [
+    { tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem', ustAd: 'Hizmet', aktif: true },
+    { tur: 'hizmet', kod: 'kapali', ad: 'Kapalı hizmet', ustAd: 'Hizmet', aktif: false },
+    { tur: 'hammadde', kod: 'metal', ad: 'Metal', ustAd: 'Hammadde', aktif: true },
+  ],
+  sektorler: [{ kod: 'savunma', ad: 'Savunma', aktif: true }, { kod: 'eski', ad: 'Eski sektör', aktif: false }],
+} satisfies SiniflandirmaSecenekleriCevabi;
+let secenekCevabi: SiniflandirmaSecenekleriCevabi = SECENEKLER;
+const SINIF_A = {
+  kategoriler: [
+    { tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem', aciklama: 'Vakum', aktif: true },
+    { tur: 'hammadde', kod: 'silinen', ad: null, aciklama: null, aktif: false },
+  ],
+  sektorler: [{ kod: 'savunma', ad: 'Savunma', aktif: true }],
+  surum: 3,
+} satisfies SiniflandirmaCevabi;
+const SINIF_BOS = { kategoriler: [], sektorler: [], surum: 7 } satisfies SiniflandirmaCevabi;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 // 3359 a: CRM satış müşterisi durumu (uydurma); test başında değiştirilir.
 let crmCevabi: () => Response = () => json(200, { durumlar: [{ firmaId: 10, durum: 'var', neden: null, kodlar: null }] });
@@ -74,6 +95,9 @@ function sunucuKur(kullanici: Kullanici, yazma: (yol: string, govde: unknown) =>
     istekler.push({ yontem, yol, govde, baslik: (secenek?.headers ?? {}) as Record<string, string> });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol.startsWith('/musteri-tedarikci/firmalar?')) return json(200, LISTE);
+    if (yontem === 'GET' && yol === '/musteri-tedarikci/siniflandirma-secenekleri') return json(200, secenekCevabi);
+    if (yontem === 'GET' && yol === '/musteri-tedarikci/firmalar/10/siniflandirma') return json(200, SINIF_A);
+    if (yontem === 'GET' && yol === '/musteri-tedarikci/firmalar/11/siniflandirma') return json(200, SINIF_BOS);
     if (yontem === 'GET' && yol === '/musteri-tedarikci/firmalar/10') return json(200, AYRINTI);
     if (yontem === 'GET' && yol === '/musteri-tedarikci/firmalar/11') return json(200, AYRINTI_B);
     if (yontem === 'GET' && yol.startsWith('/musteri-tedarikci/logo-cari/ara?')) return json(200, LOGO_ARAMA);
@@ -109,6 +133,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   crmCevabi = () => json(200, { durumlar: [{ firmaId: 10, durum: 'var', neden: null, kodlar: null }] });
+  secenekCevabi = SECENEKLER;
 });
 
 describe('Firma listesi', () => {
@@ -609,5 +634,99 @@ describe('Logo CRM satış müşterisi durumu (3359 a: CRM varsa "CRM", yoksa hi
     const uyari = await within(pencere).findByRole('alert');
     expect(uyari.textContent).toBe("Seçili ORN-CRM-9999 Logo'da artık bu cariye bağlı değil; teklif gitmez. Yeniden seçin ya da seçimi kaldırın.");
     expect(within(pencere).getByRole('button', { name: 'Değiştir' })).toBeTruthy();
+  });
+});
+
+describe('Firma sınıflandırması (4466)', () => {
+  const satir = (ad: string) => within(screen.getAllByRole('row').find((r) => r.textContent?.includes(ad))!);
+
+  it('T19 liste sütunu ilk iki kategori ve "+N"; kategorisiz satırda "yok"', async () => {
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci');
+    await screen.findByText('Ornek Musteri Ltd');
+    const a = satir('Ornek Musteri Ltd');
+    expect(a.getByText('Isıl işlem')).toBeTruthy();
+    expect(a.getByText('Metal')).toBeTruthy();
+    expect(a.getByText('+1')).toBeTruthy();
+    expect(satir('Ornek Fason Atolye').getAllByText('yok').length).toBeGreaterThan(0);
+  });
+
+  it('T19 süzgeç isteğe ve adrese yazılır; adresten gelen süzgeç ilk isteğe gider; pasif seçenek sunulmaz', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci?kategori=hizmet%7Cisil&sektor=savunma');
+    await screen.findByText('Ornek Musteri Ltd');
+    const ilk = decodeURIComponent(listeIstekleri(istekler)[0]!.yol);
+    expect(ilk).toContain('kategori=hizmet|isil');
+    expect(ilk).toContain('sektor=savunma');
+    const kategori = await screen.findByLabelText('Kategori');
+    await waitFor(() => expect(within(kategori).queryByText('Hizmet › Isıl işlem')).toBeTruthy());
+    expect(within(kategori).queryByText('Hizmet › Kapalı hizmet')).toBeNull();
+    expect(within(screen.getByLabelText('Sektör')).queryByText('Eski sektör')).toBeNull();
+    fireEvent.change(kategori, { target: { value: 'hammadde|metal' } });
+    await waitFor(() => expect(decodeURIComponent(listeIstekleri(istekler).at(-1)!.yol)).toContain('kategori=hammadde|metal'));
+  });
+
+  it('T15 kartta bölüm: sektör, kategori notu, "listede yok"; okuyanda Düzenle yok; boş kartta "yok"', async () => {
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci?firma=10');
+    const bolum = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
+    await within(bolum).findByText('Vakum');
+    expect(within(bolum).getByText('Savunma')).toBeTruthy();
+    expect(within(bolum).getByText('silinen')).toBeTruthy();
+    expect(within(bolum).getByText('listede yok')).toBeTruthy();
+    expect(within(bolum).queryByRole('button', { name: 'Sınıflandırmayı düzenle' })).toBeNull();
+    cleanup();
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci?firma=11');
+    const bos = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
+    await waitFor(() => expect(within(bos).getAllByText('yok').length).toBe(2));
+  });
+
+  it('T15 pencere: tam liste ve kart sürümüyle kaydeder; pasif seçenek yok, kayıtlı "listede yok" kaldırılabilir; istek kimliği gider', async () => {
+    const istekler = sunucuKur(YAZAR, (yol) => (yol === '/musteri-tedarikci/firmalar/10/siniflandirma/kaydet' ? json(200, { ...SINIF_A, surum: 4 }) : json(404, {})));
+    ac('/musteri-tedarikci?firma=10');
+    const bolum = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
+    fireEvent.click(await within(bolum).findByRole('button', { name: 'Sınıflandırmayı düzenle' }));
+    const p = await screen.findByRole('dialog', { name: 'Ne yapar, ne satar' });
+    await within(p).findByLabelText('Metal');
+    expect(within(p).queryByLabelText('Kapalı hizmet')).toBeNull();
+    // Pasif sektör yeni seçimde sunulmaz (Test bakışı I5); kayıtlı aktif sektör işaretli gelir.
+    expect(within(p).queryByLabelText('Eski sektör')).toBeNull();
+    expect((within(p).getByLabelText('Savunma') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(p).getByLabelText('silinen (listede yok)'));
+    fireEvent.click(within(p).getByLabelText('Metal'));
+    fireEvent.change(within(p).getByLabelText('Metal notu'), { target: { value: ' Alüminyum ' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol.endsWith('/siniflandirma/kaydet'))).toBe(true));
+    const k = istekler.find((i) => i.yol.endsWith('/siniflandirma/kaydet'))!;
+    expect(k.govde).toEqual({
+      kategoriler: [{ tur: 'hizmet', kod: 'isil', aciklama: 'Vakum' }, { tur: 'hammadde', kod: 'metal', aciklama: 'Alüminyum' }],
+      sektorler: ['savunma'], surum: 3,
+    });
+    expect(k.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
+  });
+
+  it('T15 409 iletisi ve ağaç okunamadığında Kaydet kapalı', async () => {
+    const istekler = sunucuKur(YAZAR, () => json(409, { kod: 'CAKISMA', mesaj: 'Eski', ayrinti: { neden: ESKI_SURUM_NEDENI } } satisfies HataGovdesi));
+    const okumalar = () => istekler.filter((i) => i.yol === '/musteri-tedarikci/firmalar/10/siniflandirma').length;
+    ac('/musteri-tedarikci?firma=10');
+    const bolum = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
+    fireEvent.click(await within(bolum).findByRole('button', { name: 'Sınıflandırmayı düzenle' }));
+    const p = await screen.findByRole('dialog', { name: 'Ne yapar, ne satar' });
+    await within(p).findByLabelText('Metal');
+    const once = okumalar();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Kayıt başkası tarafından değişti, yeniden yükleyin.')).toBeTruthy();
+    // 409'dan sonra kartın sınıflandırması yeniden okunur (Test bakışı I15).
+    await waitFor(() => expect(okumalar()).toBeGreaterThan(once));
+    cleanup();
+    secenekCevabi = { ...SECENEKLER, agacVar: false, kategoriler: [] };
+    sunucuKur(YAZAR);
+    ac('/musteri-tedarikci?firma=10');
+    const b2 = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
+    fireEvent.click(await within(b2).findByRole('button', { name: 'Sınıflandırmayı düzenle' }));
+    const p2 = await screen.findByRole('dialog', { name: 'Ne yapar, ne satar' });
+    expect(await within(p2).findByText('Kategori listesi okunamadı; sınıflandırma şimdi kaydedilemez.')).toBeTruthy();
+    expect((within(p2).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

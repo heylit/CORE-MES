@@ -10,6 +10,7 @@ import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kural
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
 import { kalemTerminEmriTuret } from './kurallar.ts';
 import { ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni } from './kurallar.ts';
+import { firmaKartiSec } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
 import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
@@ -1130,4 +1131,11 @@ test('hazirCc (4441 madde 9): kendi iş adresi başta, şablon CC tekrarsız; iz
 test('formKalemiKilitliMi (4441 madde 7): teklif aşamasında açık; onayda, siparişte, teslimde ve iptalde kilitli', () => {
   assert.deepEqual((['taslak', 'teklif_isteniyor', 'degerlendirme'] as const).map(formKalemiKilitliMi), [false, false, false]);
   assert.deepEqual((['onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const).map(formKalemiKilitliMi), [true, true, true, true]);
+});
+
+test('4466 (Test bakışı N19): firma kartı sınırı aşılınca kartında beyan eden önce alınır; sonuç ada göre', () => {
+  const f = (id: number, ad: string, kartKategorileri: string[] = []) => ({ id, ad, kartKategorileri });
+  const secilen = firmaKartiSec([f(1, 'ORN A'), f(2, 'ORN B'), f(3, 'ORN Z', ['hizmet|isil']), f(4, 'ORN C'), f(5, 'ORN Y', ['sarf|takim'])], 3);
+  assert.deepEqual(secilen.map((x) => x.id), [1, 5, 3]);
+  assert.deepEqual(firmaKartiSec([f(2, 'ORN B'), f(1, 'ORN A')], 5).map((x) => x.id), [1, 2]);
 });

@@ -4,10 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import '../../../ortak/arayuz/index.ts';
-import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
+import type { Material, PurchaseRequest, Supplier } from '../merkez/tipler.ts';
+import { ONAYLI } from '../merkez/onayli.ts';
+import { ORNEK_LISTE } from '../tedarikciler/ornek.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import { S, V, bump } from '../merkez/store.ts';
+import { FIRMA_KARTLARI, S, V, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { tekliflerSecimi } from '../merkez/teklif-listesi.ts';
@@ -131,5 +133,33 @@ describe('Tedarikçi ekle (4442)', () => {
     await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3)); });
     await vi.waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(git).not.toHaveBeenCalled();
+  });
+});
+
+// 4466 D4 T21: kalemin kategorisini kartında beyan eden firma "Firma kartlarından" grubunda üstte, nedeni etikette; seçim engellenmez.
+describe('Firma kartı kategorisi (4466)', () => {
+  it('beyanlı kart grubun üstünde ve nedenli; önerilen tedarikçide de neden; beyanlı kart seçilip eklenir', async () => {
+    ONAYLI.veri = ORNEK_LISTE;
+    try {
+      S.materials = { m10: { id: 'm10', code: 'ORN-M10', name: 'ORN ısıl işlem', category: '', unit: 'adet', malzemeNo: 10 } as Material };
+      S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', items: [{ id: 'k1', materialId: 'm10', name: 'ORN ısıl işlem', spec: '', qty: 1, unit: 'adet' }] as PurchaseRequest['items'],
+        rfqs: [{ supplierId: 'f1', sentAt: todayStr(), dueDate: addDays(todayStr(), 3) }] });
+      S.suppliers['f2'] = { id: 'f2', name: 'ORN İki', categories: [], kartKategorileri: ['hizmet|isil'] } as unknown as Supplier;
+      FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length, { id: '20', ad: 'ORN Akdeniz' }, { id: '21', ad: 'ORN Zirve', kartKategorileri: ['hizmet|isil'] });
+      const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      istemci.setQueryData(anahtarlar.oturum, null);
+      render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+      const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+      expect(within(p).getAllByRole('checkbox').map((k) => k.parentElement?.textContent))
+        .toEqual(['ORN İki · Firma kartı: Isıl işlem', 'ORN Zirve · Firma kartı: Isıl işlem', 'ORN Akdeniz']);
+      expect(within(p).getByText('Önerilen')).toBeTruthy();
+      fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Zirve · Firma kartı: Isıl işlem' }));
+      gonder(p);
+      await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['21'], addDays(todayStr(), 3)); });
+    } finally {
+      ONAYLI.veri = null;
+      FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length);
+    }
   });
 });

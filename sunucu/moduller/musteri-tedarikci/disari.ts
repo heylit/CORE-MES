@@ -29,3 +29,7 @@ export { firmaPasifEngeliKaydet, logoCariAynasiKaydet, logoCariCozuculeriKaydet,
 export type { LogoCrmKodCozucusu } from './servis.ts';
 export type { LogoCariAramaCozucusu, LogoCariOkumaCozucusu, LogoCariSonucu } from './servis.ts';
 export type { LogoCariBilgisi } from './kurallar.ts';
+
+// 4466: kategori ağacı çözücüsü (malzemeler kablolamada bağlar) ve satın alma önerisi için firma kategorileri (yalnız tür|kod; yetki denetlemez).
+export { firmaKategoriAnahtarlari, kategoriAgaciCozucusuKaydet } from './servis.ts';
+export type { KategoriAgaciCozucusu } from './servis.ts';

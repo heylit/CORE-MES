@@ -3,6 +3,7 @@ import { useForm } from '../../../ortak/veri/form.ts';
 import { pasifEki } from '../merkez/calc.ts';
 import { FIRMA_KARTLARI, S } from '../merkez/store.ts';
 import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
+import { kartEslesmesi } from '../merkez/onayli-ekran.ts';
 import { go, rfqSuggestions, tedarikcileriEkle } from '../merkez/ui.ts';
 import { addDays, fmtDate, todayStr } from '../merkez/util.ts';
 import './yeni-rfq.css';
@@ -46,11 +47,16 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
   const isaretle = (id: string, acikMi: boolean) => {
     form.degistir({ tedarikciler: acikMi ? [...form.degerler.tedarikciler, id] : form.degerler.tedarikciler.filter((x) => x !== id) });
   };
+  // 4466: kartında kalemin kategorisini beyan eden firmanın nedeni etikette düz metin; seçim engellenmez.
+  const kartNedeni = (k: readonly string[] | undefined): string => { const e = r ? kartEslesmesi(r, k) : []; return e.length ? ` · Firma kartı: ${e.join(', ')}` : ''; };
   const kutu = (s: Supplier) => (
-    <IsaretKutusu key={s.id} etiket={firmaEtiketi(s)} checked={secili.has(s.id)} onChange={(e) => { isaretle(s.id, e.target.checked); }} />
+    <IsaretKutusu key={s.id} etiket={firmaEtiketi(s) + kartNedeni(s.kartKategorileri)} checked={secili.has(s.id)} onChange={(e) => { isaretle(s.id, e.target.checked); }} />
   );
   // Satın almada tedarikçi kaydı olmayan firma kartı da istenebilir (eski toplu tablonun "Firma kartlarından" grubu).
-  const kartlar = talep ? FIRMA_KARTLARI.filter((f) => !S.suppliers[f.id] && !istendi.has(f.id)) : [];
+  // 4466: kalemin kategorisini kartında beyan edenler grubun üstünde (sıralama kararlı: aynı sınıfta gelen sıra korunur).
+  const kartlar = (talep ? FIRMA_KARTLARI.filter((f) => !S.suppliers[f.id] && !istendi.has(f.id)) : [])
+    .map((f) => ({ ...f, neden: kartNedeni(f.kartKategorileri) }))
+    .sort((a, b) => Number(b.neden !== '') - Number(a.neden !== ''));
   const gun = form.degerler.sonTarih ? Math.round((Date.parse(form.degerler.sonTarih) - Date.parse(todayStr())) / 86_400_000) : null;
   const hata = form.hata('tedarikciler');
   return (
@@ -78,7 +84,7 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
             {oneri.length > 0 && <><h4 className="sa-yrfq-ara">Önerilen</h4><div className="sa-yrfq-liste">{oneri.map((id) => S.suppliers[id]).filter((s): s is Supplier => s !== undefined).map(kutu)}</div></>}
             {digerleri.length > 0 && <>{oneri.length > 0 && <h4 className="sa-yrfq-ara">Diğer tedarikçiler</h4>}<div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
             {kartlar.length > 0 && <><h4 className="sa-yrfq-ara">Firma kartlarından</h4><div className="sa-yrfq-liste">{kartlar.map((f) => (
-              <IsaretKutusu key={f.id} etiket={f.ad} checked={secili.has(f.id)} onChange={(e) => { isaretle(f.id, e.target.checked); }} />
+              <IsaretKutusu key={f.id} etiket={f.ad + f.neden} checked={secili.has(f.id)} onChange={(e) => { isaretle(f.id, e.target.checked); }} />
             ))}</div></>}
             {oneri.length + digerleri.length + kartlar.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçiler eklendi.</p>}
             {Object.keys(S.suppliers).length === 0 && kartlar.length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}

@@ -1,9 +1,10 @@
 import {
+  SINIFLANDIRMA_KATEGORI_SINIRI, SINIFLANDIRMA_NOT_SINIRI, SINIFLANDIRMA_SEKTOR_SINIRI,
   ADRES_SINIRI, FIRMA_ARAMA_SINIRI, HIZMET_PUANI_EN_AZ, KARNE_BILESEN_GRUPLARI, KARNE_BILESENLERI, KARNE_DONEM_AYI, KARNE_EN_AZ_LOT, KARNE_EN_AZ_TESLIM, KARNE_SINIFLARI,
   KARNE_SINIF_ALT_SINIRLARI, LOT_KARARLARI, LOT_KARAR_PUANI, TESLIM_TOLERANS_GUNU,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  FirmaKimligi, FirmaTuru, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
+  FirmaKimligi, FirmaTuru, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
 // Müşteri ve tedarikçi iş kuralları (saf). Numara (MT-n) KURAL-TEST.md ile aynıdır; finanstan gelenlerin eski numarası parantezde.
@@ -409,4 +410,65 @@ export function aynadaAranir(c: { kod: string; ad: string | null }, ara: string)
 export const LOGO_CARI_BELLEK_MS = 10 * 60_000;
 export function logoCariBellegiGecerliMi(zaman: number, simdi: number): boolean {
   return simdi - zaman >= 0 && simdi - zaman < LOGO_CARI_BELLEK_MS;
+}
+
+// 4466 sınıflandırma (MT-SNF). Ağaç düğümü Malzemeler'in kategori ağacındandır (çözücüyle gelir); burada yalnız (tür, kod, aktif).
+export interface AgacDugumu { tur: string; kod: string; ad: string; aktif: boolean }
+export interface SektorDugumu { kod: string; aktif: boolean }
+export interface TemizSiniflandirma {
+  kategoriler: { tur: SiniflandirmaYazimi['kategoriler'][number]['tur']; kod: string; aciklama: string | null }[];
+  sektorler: string[];
+}
+const anahtar = (tur: string, kod: string): string => `${tur}|${kod}`;
+
+// MT-SNF-1..5: tekilleştirir, notu kırpar (yalnız boşluk null), sınırları ve listede olmayı denetler. Zaten kayıtlı kategori ya da
+// sektör pasif olsa da, kategori ağaçtan kalkmış olsa da kalır (kayıt engellenmez, Uyarıyla geç); yalnız yeni eklenen denetlenir.
+export function siniflandirmaHatasi(
+  g: Pick<SiniflandirmaYazimi, 'kategoriler' | 'sektorler'>,
+  agac: readonly AgacDugumu[],
+  sektorler: readonly SektorDugumu[],
+  kayitli: { kategoriler: readonly string[]; sektorler: readonly string[] },
+): { hata: AlanHatasi } | { temiz: TemizSiniflandirma } {
+  const gorulen = new Map<string, TemizSiniflandirma['kategoriler'][number]>();
+  for (const k of g.kategoriler) {
+    const a = anahtar(k.tur, k.kod);
+    const not = k.aciklama?.trim() ?? '';
+    if (not.length > SINIFLANDIRMA_NOT_SINIRI) return { hata: { alan: 'kategoriler', ileti: `Kategori notu en çok ${SINIFLANDIRMA_NOT_SINIRI} karakterdir.` } };
+    if (!gorulen.has(a)) gorulen.set(a, { tur: k.tur, kod: k.kod, aciklama: not === '' ? null : not });
+  }
+  const kategoriler = [...gorulen.values()];
+  if (kategoriler.length > SINIFLANDIRMA_KATEGORI_SINIRI) return { hata: { alan: 'kategoriler', ileti: `En çok ${SINIFLANDIRMA_KATEGORI_SINIRI} kategori seçilir.` } };
+  const dugumler = new Map(agac.map((d) => [anahtar(d.tur, d.kod), d]));
+  const eskiKategori = new Set(kayitli.kategoriler);
+  for (const k of kategoriler) {
+    const a = anahtar(k.tur, k.kod);
+    if (eskiKategori.has(a)) continue;
+    const d = dugumler.get(a);
+    if (d === undefined) return { hata: { alan: 'kategoriler', ileti: `Kategori listede yok: ${k.kod}.` } };
+    if (!d.aktif) return { hata: { alan: 'kategoriler', ileti: `Kategori pasif, yeni seçilemez: ${d.ad}.` } };
+  }
+  const sektorKodlari = [...new Set(g.sektorler)];
+  if (sektorKodlari.length > SINIFLANDIRMA_SEKTOR_SINIRI) return { hata: { alan: 'sektorler', ileti: `En çok ${SINIFLANDIRMA_SEKTOR_SINIRI} sektör seçilir.` } };
+  const sektorMap = new Map(sektorler.map((x) => [x.kod, x]));
+  const eskiSektor = new Set(kayitli.sektorler);
+  for (const kod of sektorKodlari) {
+    const x = sektorMap.get(kod);
+    if (x === undefined) return { hata: { alan: 'sektorler', ileti: `Sektör listede yok: ${kod}.` } };
+    if (!x.aktif && !eskiSektor.has(kod)) return { hata: { alan: 'sektorler', ileti: `Sektör pasif, yeni seçilemez: ${kod}.` } };
+  }
+  return { temiz: { kategoriler, sektorler: sektorKodlari } };
+}
+
+// Farkla yazım (Risk 4466 U1 notu): değişmeyen satır silinip yeniden eklenmez, defterde iz bırakmaz.
+export function siniflandirmaFarki(
+  eski: readonly { tur: string; kod: string; aciklama: string | null }[],
+  yeni: readonly { tur: string; kod: string; aciklama: string | null }[],
+): { sil: { tur: string; kod: string }[]; ekle: typeof yeni[number][]; notu: typeof yeni[number][] } {
+  const e = new Map(eski.map((k) => [anahtar(k.tur, k.kod), k]));
+  const y = new Map(yeni.map((k) => [anahtar(k.tur, k.kod), k]));
+  return {
+    sil: [...e.entries()].filter(([a]) => !y.has(a)).map(([, k]) => ({ tur: k.tur, kod: k.kod })),
+    ekle: [...y.entries()].filter(([a]) => !e.has(a)).map(([, k]) => k),
+    notu: [...y.entries()].filter(([a, k]) => e.has(a) && e.get(a)!.aciklama !== k.aciklama).map(([, k]) => k),
+  };
 }

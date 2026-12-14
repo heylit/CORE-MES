@@ -17,6 +17,16 @@ export function talepRehberi(r: PurchaseRequest, supplierId: string): Rehber | n
   return g === null || m === null ? g : { ...g, musteri: musteriOnayi(veri, id, m.id, m.ad, kategoriler) };
 }
 
+// 4466: talep kalemlerinin kategorilerinden firma kartında beyan edilenlerin adları. Kalite verisi yoksa kalem kategorisi bilinmez, boş döner.
+// Neden düz metindir (Kalite onayı değil); sıra kuralını değiştirmez.
+export function kartEslesmesi(r: PurchaseRequest, kartKategorileri: readonly string[] | undefined): string[] {
+  const veri = ONAYLI.veri;
+  if (veri === null || !kartKategorileri?.length) return [];
+  const beyan = new Set(kartKategorileri);
+  const adlar = new Map(veri.kategoriler.map((k) => [`${k.tur}|${k.kod}`, k.ad]));
+  return talepKategorileri(veri, r, S.materials, matOf).anahtarlar.filter((a) => beyan.has(a)).map((a) => adlar.get(a) ?? a.slice(a.indexOf('|') + 1));
+}
+
 export function rehberRozetleri(r: PurchaseRequest, supplierId: string): string[] {
   const g = talepRehberi(r, supplierId);
   if (g === null) return [];

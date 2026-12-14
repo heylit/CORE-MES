@@ -3,6 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
+import type { KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type {
   Adres, AdresKimligi, EllePuanTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
   KarneSinifi, LotKarari, MusteriSinifi,
@@ -36,6 +37,9 @@ export interface FirmaSuzgeci {
   turler: FirmaTuru[] | null;
   fason: boolean | null;
   aktif: boolean | null;
+  // 4466: kategori (tür, kod) ve sektör süzgeci; ikisi birlikte VE'dir.
+  kategori?: { tur: string; kod: string } | null;
+  sektor?: string | null;
 }
 // Arama metni SQL'e yazılmaz; sadeleşmiş, kaçırılmış desen parametresidir (\, % ve _ harf sayılır). Sütun ve desen aynı
 // Türkçe harf sadeleştirmesinden geçer (public.arama_sade, göç 20261029125000): ILIKE ve lower() veritabanının dil ayarına
@@ -46,8 +50,11 @@ const SUZGEC = `FROM musteri_tedarikci_firma f
     OR ${ESKI_KODLA('f.id', '$1')})
     AND ($2::text[] IS NULL OR f.tur = ANY($2::text[]))
     AND ($3::boolean IS NULL OR f.fason = $3)
-    AND ($4::boolean IS NULL OR f.aktif = $4)`;
-const suzgecParametreleri = (s: FirmaSuzgeci) => [desen(s.ara), s.turler, s.fason, s.aktif];
+    AND ($4::boolean IS NULL OR f.aktif = $4)
+    AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM musteri_tedarikci_firma_kategorisi k
+      WHERE k.firma_id = f.id AND k.kategori_turu = $5 AND k.kategori_kodu = $6))
+    AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM musteri_tedarikci_firma_sektoru x WHERE x.firma_id = f.id AND x.sektor_kodu = $7))`;
+const suzgecParametreleri = (s: FirmaSuzgeci) => [desen(s.ara), s.turler, s.fason, s.aktif, s.kategori?.tur ?? null, s.kategori?.kod ?? null, s.sektor ?? null];
 
 export async function firmaSay(db: Db, s: FirmaSuzgeci): Promise<number> {
   return (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam ${SUZGEC}`, suzgecParametreleri(s)))?.toplam ?? 0;
@@ -55,7 +62,7 @@ export async function firmaSay(db: Db, s: FirmaSuzgeci): Promise<number> {
 
 export function firmaSatirlari(db: Db, s: FirmaSuzgeci, siralama: string, dilim: Dilim): Promise<FirmaSatiri[]> {
   return db.sorgu<FirmaSatiri>(
-    `SELECT ${SATIR} ${SUZGEC} ORDER BY ${siralama} LIMIT $5 OFFSET $6`,
+    `SELECT ${SATIR} ${SUZGEC} ORDER BY ${siralama} LIMIT $8 OFFSET $9`,
     [...suzgecParametreleri(s), dilim.sinir, dilim.atla],
   );
 }
@@ -192,6 +199,47 @@ export function kayitAra(db: Db, s: { sade: string; icinde: string; bas: string;
       LIMIT $4`,
     [s.icinde, s.bas, s.sade, s.sinir],
   );
+}
+
+// ---- Sınıflandırma (4466) ----
+
+export interface KategoriSatiri { firmaId: number; tur: KategoriAgaciTuru; kod: string; aciklama: string | null }
+export function firmaKategorileri(db: Db, idler: readonly number[]): Promise<KategoriSatiri[]> {
+  return db.sorgu<KategoriSatiri>(
+    `SELECT firma_id AS "firmaId", kategori_turu AS tur, kategori_kodu AS kod, aciklama FROM musteri_tedarikci_firma_kategorisi
+      WHERE firma_id = ANY($1::int[]) ORDER BY firma_id, array_position(ARRAY['hizmet','hammadde','sarf','demirbas'], kategori_turu), kategori_kodu`,
+    [idler],
+  );
+}
+export function firmaSektorleri(db: Db, firmaId: number): Promise<{ kod: string; ad: string; aktif: boolean }[]> {
+  return db.sorgu(
+    `SELECT s.kod, s.ad, s.aktif FROM musteri_tedarikci_firma_sektoru x JOIN musteri_tedarikci_sektor s ON s.kod = x.sektor_kodu
+      WHERE x.firma_id = $1 ORDER BY s.sira, s.kod`,
+    [firmaId],
+  );
+}
+export function sektorler(db: Db): Promise<{ kod: string; ad: string; aktif: boolean }[]> {
+  return db.sorgu('SELECT kod, ad, aktif FROM musteri_tedarikci_sektor ORDER BY sira, kod');
+}
+export async function kategoriYaz(
+  db: Db, firmaId: number,
+  f: { sil: readonly { tur: string; kod: string }[]; ekle: readonly { tur: string; kod: string; aciklama: string | null }[]; notu: readonly { tur: string; kod: string; aciklama: string | null }[] },
+): Promise<void> {
+  for (const k of f.sil) {
+    await db.sorgu('DELETE FROM musteri_tedarikci_firma_kategorisi WHERE firma_id = $1 AND kategori_turu = $2 AND kategori_kodu = $3', [firmaId, k.tur, k.kod]);
+  }
+  for (const k of f.ekle) {
+    await db.sorgu('INSERT INTO musteri_tedarikci_firma_kategorisi (firma_id, kategori_turu, kategori_kodu, aciklama) VALUES ($1, $2, $3, $4)',
+      [firmaId, k.tur, k.kod, k.aciklama]);
+  }
+  for (const k of f.notu) {
+    await db.sorgu('UPDATE musteri_tedarikci_firma_kategorisi SET aciklama = $4 WHERE firma_id = $1 AND kategori_turu = $2 AND kategori_kodu = $3',
+      [firmaId, k.tur, k.kod, k.aciklama]);
+  }
+}
+export async function sektorYaz(db: Db, firmaId: number, sil: readonly string[], ekle: readonly string[]): Promise<void> {
+  if (sil.length > 0) await db.sorgu('DELETE FROM musteri_tedarikci_firma_sektoru WHERE firma_id = $1 AND sektor_kodu = ANY($2::text[])', [firmaId, sil]);
+  for (const kod of ekle) await db.sorgu('INSERT INTO musteri_tedarikci_firma_sektoru (firma_id, sektor_kodu) VALUES ($1, $2)', [firmaId, kod]);
 }
 
 // ---- Adresler ----

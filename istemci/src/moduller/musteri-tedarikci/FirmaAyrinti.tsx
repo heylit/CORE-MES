@@ -18,6 +18,7 @@ import { koordinatMetni } from './koordinat.ts';
 import { LogoBaglaPenceresi } from './LogoBaglaPenceresi.tsx';
 import { CrmSatiri, crmSorulur, useLogoCrm } from './logo-crm.tsx';
 import { cevabiYaz, eskiyseYenile, useYazabilir, yazmaIletisi } from './yazma.ts';
+import { SiniflandirmaBolumu } from './Siniflandirma.tsx';
 
 function Satir({ etiket, children }: { etiket: string; children: ReactNode }) {
   const bos = children === null || children === undefined || children === '';
@@ -148,6 +149,9 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
               <GecmisDugmesi kayitlar={[
                 { tablo: 'musteri_tedarikci_firma', anahtar: { id: firma.id } },
                 ...adresler.map((a) => ({ tablo: 'musteri_tedarikci_adres', anahtar: { id: a.id } })),
+                // Anahtar kapsamayla eşleşir: firma_id kaldırılan satırları da getirir.
+                { tablo: 'musteri_tedarikci_firma_kategorisi', anahtar: { firma_id: firma.id } },
+                { tablo: 'musteri_tedarikci_firma_sektoru', anahtar: { firma_id: firma.id } },
               ]} />
             )}
             <Dugme onClick={kapat}>Kapat</Dugme>
@@ -168,6 +172,7 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
               {firma.fason && <Rozet ton="uyari">Fason</Rozet>}
             </div>
             <FirmaTeslimPerformansi firma={firma} />
+            <SiniflandirmaBolumu firmaId={firma.id} yazabilir={yazabilir} />
             <section aria-label="Firma kartı">
               <dl className="tc-mt-ozellikler">
                 <Satir etiket="Kod">{firma.kod}</Satir>

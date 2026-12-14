@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { KATEGORI_AGACI_TURLERI } from './kategori-agaci-sabitleri.ts';
 import { LOGO_CARI_ARAMA_EN_AZ, LOGO_CARI_OKUMA_PARTISI, LOGO_CARI_SAYFA_BOYU, LOGO_CARI_SONUC_SINIRI, LOGO_CARI_TOPLU_SINIRI } from './logo-gecisi-sabitleri.ts';
 
 export { LOGO_CARI_ARAMA_EN_AZ, LOGO_CARI_OKUMA_PARTISI, LOGO_CARI_SAYFA_BOYU, LOGO_CARI_SONUC_SINIRI, LOGO_CARI_TOPLU_SINIRI };
@@ -172,9 +173,61 @@ export type Adres = z.output<typeof adresSemasi>;
 export const firmaAyrintiCevabi = z.object({ firma: firmaSemasi, adresler: z.array(adresSemasi).max(ADRES_SINIRI) });
 export type FirmaAyrintiCevabi = z.output<typeof firmaAyrintiCevabi>;
 
+// 4466: firmanın sattığı ya da yaptığı kategoriler (Malzemeler kategori ağacının (tür, kod) anahtarı) ve sektörleri. Sınırlar kuralda
+// (MT-SNF), şema yalnız biçimi tutar: kural iletisi kullanıcıya alan adıyla gider.
+export const SINIFLANDIRMA_KATEGORI_SINIRI = 40;
+export const SINIFLANDIRMA_SEKTOR_SINIRI = 10;
+export const SINIFLANDIRMA_NOT_SINIRI = 200;
+export const KATEGORI_SUZGECI_DESENI = /^(hammadde|sarf|demirbas|hizmet)\|[^|\s]{1,40}$/;
+export const SEKTOR_KODU_DESENI = /^[a-z][a-z0-9-]{1,29}$/;
+export const kategoriTuru = z.enum(KATEGORI_AGACI_TURLERI);
+const kategoriKodu = z.string().trim().min(1, 'Kategori kodu boş olamaz.').max(40, 'En çok 40 karakter.');
+const sektorKodu = z.string().regex(SEKTOR_KODU_DESENI, 'Sektör kodu geçersiz.');
+// Kayıt sınırı kuralın işidir; burada yalnız aşırı büyük gövdeyi kesen geniş tavan vardır.
+export const siniflandirmaKaydetGovdesi = z.object({
+  kategoriler: z.array(z.object({
+    tur: kategoriTuru,
+    kod: kategoriKodu,
+    aciklama: z.string().max(1000).nullish().transform((m) => (m === undefined || m === null ? null : m)),
+  })).max(500),
+  sektorler: z.array(sektorKodu).max(100),
+  ...beklenenSurum,
+});
+export type SiniflandirmaKaydetGovdesi = z.input<typeof siniflandirmaKaydetGovdesi>;
+export type SiniflandirmaYazimi = z.output<typeof siniflandirmaKaydetGovdesi>;
+// ad null: kayıtlı kod ağaçta yok (silinmiş hammadde ailesi gibi); ekran "listede yok" der.
+export const firmaKategorisiSemasi = z.object({ tur: kategoriTuru, kod: z.string(), ad: z.string().nullable(), aciklama: z.string().nullable(), aktif: z.boolean() });
+export type FirmaKategorisi = z.output<typeof firmaKategorisiSemasi>;
+export const sektorSemasi = z.object({ kod: z.string(), ad: z.string(), aktif: z.boolean() });
+export type Sektor = z.output<typeof sektorSemasi>;
+export const siniflandirmaCevabi = z.object({
+  kategoriler: z.array(firmaKategorisiSemasi),
+  sektorler: z.array(sektorSemasi),
+  surum: surumSemasi,
+});
+export type SiniflandirmaCevabi = z.output<typeof siniflandirmaCevabi>;
+export const kategoriDugumuSemasi = z.object({ tur: kategoriTuru, kod: z.string(), ad: z.string(), ustAd: z.string(), aktif: z.boolean() });
+export const siniflandirmaSecenekleriCevabi = z.object({
+  // false: kategori listesi bu sunucuda okunamadı (Malzemeler bağlı değil); kayıt reddedilir.
+  agacVar: z.boolean(),
+  kategoriler: z.array(kategoriDugumuSemasi),
+  sektorler: z.array(sektorSemasi),
+});
+export type SiniflandirmaSecenekleriCevabi = z.output<typeof siniflandirmaSecenekleriCevabi>;
+// Liste satırının özeti: ilk kategoriler adıyla ve toplam sayı (ekran ilk ikisini ve "+N" gösterir).
+export const kategoriOzetiSemasi = z.object({
+  ilkler: z.array(z.object({ tur: kategoriTuru, kod: z.string(), ad: z.string().nullable() })),
+  toplam: z.number().int().nonnegative(),
+});
+
 export const firmaSatiri = firmaSemasi.pick({
   id: true, kod: true, ad: true, tur: true, fason: true, vergiNo: true, il: true, aktif: true, logoCariKodu: true, logoKayitNo: true,
-}).extend({ adresSayisi: z.number().int().nonnegative(), koordinatli: z.boolean() });
+}).extend({
+  adresSayisi: z.number().int().nonnegative(),
+  koordinatli: z.boolean(),
+  // Sunucu her zaman yazar; isteğe bağlı olması alandan önce yazılmış istemci örneklerini kırmamak içindir.
+  kategoriOzeti: kategoriOzetiSemasi.optional(),
+});
 export type FirmaSatiri = z.output<typeof firmaSatiri>;
 
 export const firmaListeSorgusu = z.object({
@@ -184,6 +237,9 @@ export const firmaListeSorgusu = z.object({
   tur: firmaTuru.optional(),
   fason: mantiksal,
   aktif: mantiksal,
+  // 4466: "tür|kod" (hizmet|isil) ve sektör kodu; desen dışı değer 400.
+  kategori: z.string().regex(KATEGORI_SUZGECI_DESENI, 'Kategori süzgeci geçersiz.').optional(),
+  sektor: sektorKodu.optional(),
 });
 export type FirmaListeSorgusu = z.input<typeof firmaListeSorgusu>;
 export const firmaListesiCevabi = listeCevapSemasi(firmaSatiri);

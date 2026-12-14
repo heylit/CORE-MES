@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { ADRES_SINIRI, FIRMA_ARAMA_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import {
   adresSiniriHatasi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, agirlikSurumHatasi, bilesenPuani, ellePuani, karneDonemi, karneHesapla, karneSinifiBul,
@@ -7,7 +7,7 @@ import {
 } from './kurallar.ts';
 import type { KarneAgirliklari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { AynaAdayi, KarneSayilari } from './kurallar.ts';
-import { aynaCariDurumu, aynadaAranir } from './kurallar.ts';
+import { aynaCariDurumu, aynadaAranir, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 
 test('MT-1 (D-9): Türkiye\'deki firmada vergi numarası 10 ya da 11 rakamdır; harf ve kısa numara reddedilir', () => {
   assert.equal(vergiNoHatasi('TR', '1234567890'), null);
@@ -227,4 +227,48 @@ test('3474-1: aynadaki carinin durumu; cari kodu eşleşmesi koddan önce gelir,
   assert.equal(aynaCariDurumu(`ORN-${'X'.repeat(40)}`, []).durum, 'alinamaz');
   assert.equal(aynadaAranir({ kod: 'ORN-C-1', ad: 'Deneme İşletme' }, 'işletme'), true);
   assert.equal(aynadaAranir({ kod: 'ORN-C-1', ad: null }, 'zz'), false);
+});
+
+describe('MT-SNF (4466) firma sınıflandırması', () => {
+  const agac = [
+    { tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem', aktif: true },
+    { tur: 'hizmet', kod: 'eski', ad: 'Eski', aktif: false },
+    ...Array.from({ length: 45 }, (_, i) => ({ tur: 'sarf', kod: `k${i}`, ad: `K${i}`, aktif: true })),
+  ];
+  const sektorler = [{ kod: 'savunma', aktif: true }, { kod: 'kapali', aktif: false }, ...Array.from({ length: 12 }, (_, i) => ({ kod: `s${i}`, aktif: true }))];
+  const bos = { kategoriler: [], sektorler: [] };
+  const k = (kod: string, aciklama: string | null = null, tur: 'hizmet' | 'sarf' = 'hizmet') => ({ tur, kod, aciklama });
+  const sarf = (n: number) => Array.from({ length: n }, (_, i) => k(`k${i}`, null, 'sarf'));
+  const hata = (r: ReturnType<typeof siniflandirmaHatasi>) => ('hata' in r ? r.hata.ileti : null);
+
+  test('MT-SNF-1: ağaçta olmayan ve pasif yeni kategori hata; zaten kayıtlı pasif ya da ağaçtan kalkmış geçer', () => {
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: [k('yok')], sektorler: [] }, agac, sektorler, bos)) ?? '', /listede yok/);
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: [k('eski')], sektorler: [] }, agac, sektorler, bos)) ?? '', /pasif/);
+    const kayitli = { kategoriler: ['hizmet|eski', 'hizmet|yok'], sektorler: [] };
+    assert.equal(hata(siniflandirmaHatasi({ kategoriler: [k('eski'), k('yok')], sektorler: [] }, agac, sektorler, kayitli)), null);
+  });
+
+  test('MT-SNF-2..4: 40 kategori ve 10 sektör sınırı, not 200; tekilleştirme, kırpma, yalnız boşluk null', () => {
+    assert.equal(hata(siniflandirmaHatasi({ kategoriler: sarf(40), sektorler: [] }, agac, sektorler, bos)), null);
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: sarf(41), sektorler: [] }, agac, sektorler, bos)) ?? '', /40 kategori/);
+    const on = Array.from({ length: 10 }, (_, i) => `s${i}`);
+    assert.equal(hata(siniflandirmaHatasi({ kategoriler: [], sektorler: on }, agac, sektorler, bos)), null);
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: [], sektorler: [...on, 's10'] }, agac, sektorler, bos)) ?? '', /10 sektör/);
+    assert.equal(hata(siniflandirmaHatasi({ kategoriler: [k('isil', 'n'.repeat(200))], sektorler: [] }, agac, sektorler, bos)), null);
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: [k('isil', 'n'.repeat(201))], sektorler: [] }, agac, sektorler, bos)) ?? '', /200/);
+    const r = siniflandirmaHatasi({ kategoriler: [k('isil', '  not  '), k('isil', 'ikinci'), k('k1', '   ', 'sarf')], sektorler: ['savunma', 'savunma'] }, agac, sektorler, bos);
+    assert.ok('temiz' in r);
+    assert.deepEqual(r.temiz, { kategoriler: [k('isil', 'not'), k('k1', null, 'sarf')], sektorler: ['savunma'] });
+  });
+
+  test('MT-SNF-5: listede olmayan sektör ve pasif yeni sektör hata; zaten kayıtlı pasif sektör kalır', () => {
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: [], sektorler: ['uzay'] }, agac, sektorler, bos)) ?? '', /listede yok/);
+    assert.match(hata(siniflandirmaHatasi({ kategoriler: [], sektorler: ['kapali'] }, agac, sektorler, bos)) ?? '', /pasif/);
+    assert.equal(hata(siniflandirmaHatasi({ kategoriler: [], sektorler: ['kapali'] }, agac, sektorler, { kategoriler: [], sektorler: ['kapali'] })), null);
+  });
+
+  test('fark: değişmeyen satır ne silinir ne eklenir; notu değişen güncellenir', () => {
+    const f = siniflandirmaFarki([k('isil', 'a'), k('k1', null, 'sarf'), k('eski')], [k('isil', 'b'), k('k1', null, 'sarf'), k('k2', null, 'sarf')]);
+    assert.deepEqual(f, { sil: [{ tur: 'hizmet', kod: 'eski' }], ekle: [k('k2', null, 'sarf')], notu: [k('isil', 'b')] });
+  });
 });

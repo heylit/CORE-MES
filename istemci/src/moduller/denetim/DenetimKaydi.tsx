@@ -36,6 +36,8 @@ const TABLO_ADLARI: Readonly<Record<string, string>> = {
   istasyonlar_kisi_tezgah_siniri: 'Kişi tezgah sınırı',
   musteri_tedarikci_firma: 'Firma',
   musteri_tedarikci_adres: 'Firma adresi',
+  musteri_tedarikci_firma_kategorisi: 'Firma kategorisi',
+  musteri_tedarikci_firma_sektoru: 'Firma sektörü',
   rota_revizyonu: 'Rota revizyonu',
   rota_adimi: 'Rota adımı',
   is_merkezi: 'İş merkezi',

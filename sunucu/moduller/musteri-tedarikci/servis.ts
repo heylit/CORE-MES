@@ -29,13 +29,15 @@ import { LOGO_CARI_SAYFA_BOYU, LOGO_CARI_TOPLU_SINIRI } from '#paylasilan/sozles
 import { randomUUID } from 'node:crypto';
 import type {
   Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaSatiri, FirmaTuru, MusteriSinifi, firmaListeSorgusu,
-  firmaSecimSorgusu,
+  firmaSecimSorgusu, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi, SiniflandirmaYazimi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { KategoriAgaciDugumu as KategoriDugumu } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { z } from 'zod';
 import {
   FASON_SECIM_SINIRI, LOGO_KILIDI_ILETISI, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
 } from './kurallar.ts';
 import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi } from './kurallar.ts';
+import { siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 import { aynaCariDurumu, aynadaAranir, logoCariBellegiGecerliMi, logoCariEslesmesi, logoCariKoduHatasi, logoCariOnerisi, logoyaBaglanabilir } from './kurallar.ts';
 import { firmaDegistiBildir } from './firma-olaylari.ts';
 import * as sorgular from './sorgular.ts';
@@ -73,11 +75,79 @@ export function firmalariListele(db: Db, sorgu: ListeSorgusu): Promise<SayfaliLi
     fason: sorgu.fason ?? null,
     aktif: sorgu.aktif ?? null,
   };
+  const kategori = sorgu.kategori === undefined ? null : sorgu.kategori.split('|');
+  if (kategori !== null) suzgec.kategori = { tur: kategori[0]!, kod: kategori[1]! };
+  if (sorgu.sektor !== undefined) suzgec.sektor = sorgu.sektor;
   const siralama = sorgular.firmaSiralamasi(sorgu);
   return sayfaliListe(sorgu, {
     say: () => sorgular.firmaSay(db, suzgec),
-    satirlar: (dilim) => sorgular.firmaSatirlari(db, suzgec, siralama, dilim),
+    satirlar: async (dilim) => kategoriOzetiEkle(db, await sorgular.firmaSatirlari(db, suzgec, siralama, dilim)),
   });
+}
+
+// ---- Sınıflandırma (4466) ----
+
+// Kategori ağacı Malzemeler'dedir (üst katman, ADR 0006): kablolamada malzemeler bağlar. Bağlı değilse ağaç yoktur, kayıt reddedilir.
+export type KategoriAgaciCozucusu = (db: Db) => Promise<readonly KategoriDugumu[]>;
+let kategoriAgaciCozucusu: KategoriAgaciCozucusu | null = null;
+export function kategoriAgaciCozucusuKaydet(c: KategoriAgaciCozucusu | null): void { kategoriAgaciCozucusu = c; }
+const agacOku = async (db: Db): Promise<readonly KategoriDugumu[] | null> => (kategoriAgaciCozucusu === null ? null : kategoriAgaciCozucusu(db));
+const ANAHTAR = (tur: string, kod: string): string => `${tur}|${kod}`;
+const OZET_ILK = 2;
+
+async function kategoriOzetiEkle(db: Db, satirlar: FirmaSatiri[]): Promise<FirmaSatiri[]> {
+  if (satirlar.length === 0) return satirlar;
+  const kategoriler = await sorgular.firmaKategorileri(db, satirlar.map((f) => f.id));
+  const adlar = new Map((await agacOku(db) ?? []).map((d) => [ANAHTAR(d.tur, d.kod), d.ad]));
+  return satirlar.map((f) => {
+    const kendi = kategoriler.filter((k) => k.firmaId === f.id);
+    return {
+      ...f,
+      kategoriOzeti: { ilkler: kendi.slice(0, OZET_ILK).map((k) => ({ tur: k.tur, kod: k.kod, ad: adlar.get(ANAHTAR(k.tur, k.kod)) ?? null })), toplam: kendi.length },
+    };
+  });
+}
+
+export async function siniflandirmaSecenekleri(db: Db): Promise<SiniflandirmaSecenekleriCevabi> {
+  const agac = await agacOku(db);
+  return { agacVar: agac !== null, kategoriler: agac === null ? [] : [...agac], sektorler: await sorgular.sektorler(db) };
+}
+
+export async function firmaSiniflandirmasi(db: Db, id: number): Promise<SiniflandirmaCevabi> {
+  const firma = await firmaGetir(db, id);
+  const dugumler = new Map((await agacOku(db) ?? []).map((d) => [ANAHTAR(d.tur, d.kod), d]));
+  const kategoriler = (await sorgular.firmaKategorileri(db, [id])).map((k) => {
+    const d = dugumler.get(ANAHTAR(k.tur, k.kod));
+    return { tur: k.tur, kod: k.kod, ad: d?.ad ?? null, aciklama: k.aciklama, aktif: d?.aktif ?? false };
+  });
+  return { kategoriler, sektorler: await sorgular.firmaSektorleri(db, id), surum: firma.surum };
+}
+
+// Kart sürümüyle (firma kartıyla aynı iyimser kilit). firmaDegistiBildir çağrılmaz: dinleyiciler (sevkiyat noktası, klasör eşitleme)
+// kartın kimlik ve adres alanlarıyla ilgilidir, sınıflandırmayla değil (Risk 4466 U1).
+export async function siniflandirmaKaydet(db: Db, kullanici: Kullanici, id: number, g: SiniflandirmaYazimi): Promise<SiniflandirmaCevabi> {
+  const agac = await agacOku(db);
+  if (agac === null) throw gecersiz('Kategori listesi okunamadı; sınıflandırma kaydedilemedi.');
+  await kilitliGetir(db, id, g.surum);
+  const eskiKategori = await sorgular.firmaKategorileri(db, [id]);
+  const eskiSektor = (await sorgular.firmaSektorleri(db, id)).map((x) => x.kod);
+  const sonuc = siniflandirmaHatasi(g, agac, await sorgular.sektorler(db), {
+    kategoriler: eskiKategori.map((k) => ANAHTAR(k.tur, k.kod)), sektorler: eskiSektor,
+  });
+  if ('hata' in sonuc) throw dogrulama(sonuc.hata.ileti, sonuc.hata.alan);
+  const t = sonuc.temiz;
+  if (!(await sorgular.firmaSurumuArtir(db, id, g.surum, kullanici.id))) throw eskiSurum();
+  await sorgular.kategoriYaz(db, id, siniflandirmaFarki(eskiKategori, t.kategoriler));
+  await sorgular.sektorYaz(db, id, eskiSektor.filter((k) => !t.sektorler.includes(k)), t.sektorler.filter((k) => !eskiSektor.includes(k)));
+  return firmaSiniflandirmasi(db, id);
+}
+
+// Satın alma önerisi için: yalnız (tür, kod), not verilmez (Risk 4466). Yetki denetlemez.
+export async function firmaKategoriAnahtarlari(db: Db, idler: readonly number[]): Promise<Map<number, string[]>> {
+  const sonuc = new Map<number, string[]>();
+  if (idler.length === 0) return sonuc;
+  for (const k of await sorgular.firmaKategorileri(db, idler)) sonuc.set(k.firmaId, [...(sonuc.get(k.firmaId) ?? []), ANAHTAR(k.tur, k.kod)]);
+  return sonuc;
 }
 
 export async function firmaGetir(db: Db, id: number): Promise<Firma> {
