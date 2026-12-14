@@ -8,9 +8,10 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import {
-  grupHali, gruplar, gruplariSuz, grupIcinde, hal, isaretle, kaydedilecekler, kilitli, oneriYukle, turAnahtari, VARSAYILAN_GRUP,
-  type Isaretler, type Madde, type Tur,
+  gondermeHali, gondermeIlkHali, gondermeIsaretle, grupHali, gruplar, gruplariSuz, grupIcinde, hal, isaretle, kaydedilecekler, kilitli, oneriYukle,
+  turAnahtari, VARSAYILAN_GRUP, type GondermeHali, type GondermeIsaretleri, type Isaretler, type Madde, type Tur,
 } from './sablon-tablosu.ts';
+import { GONDERME_MADDE_ADI, GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { YeniMaddePenceresi } from './YeniMaddePenceresi.tsx';
 import './hazirlik-sablonu.css';
 
@@ -45,6 +46,7 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
   const { bildir } = useBildirim();
   const { yazar, durduranAcabilir, turler } = veri;
   const [isaret, isaretYaz] = useState<Isaretler>({});
+  const [gonderme, gondermeYaz] = useState<GondermeIsaretleri>({});
   const [arama, aramaYaz] = useState('');
   const [kapali, kapaliYaz] = useState<ReadonlySet<string>>(new Set());
   const [gerekce, gerekceYaz] = useState('');
@@ -55,7 +57,7 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
 
   const tumGruplar = gruplar(turler);
   const gorunen = gruplariSuz(tumGruplar, arama);
-  const kayitlar = kaydedilecekler(turler, maddeler, isaret);
+  const kayitlar = kaydedilecekler(turler, maddeler, isaret, gonderme);
   const farkToplam = kayitlar.reduce((t, k) => t + k.fark, 0);
   const durduranKapanan = kayitlar.some((k) => k.durduranKapanan.length > 0);
   const neden = kayitlar.length === 0 ? 'Değişiklik yok.' : durduranKapanan && gerekce.trim() === '' ? 'Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.' : null;
@@ -67,7 +69,7 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
     isaretYaz((i) => oneriYukle(i, hedef, maddeler, durduranAcabilir));
     if (gerekce.trim() === '') gerekceYaz('Önerilen liste');
   };
-  const vazgec = () => { isaretYaz({}); gerekceYaz(''); hatalarYaz([]); };
+  const vazgec = () => { isaretYaz({}); gondermeYaz({}); gerekceYaz(''); hatalarYaz([]); };
   const grupAcKapa = (g: string) => { kapaliYaz((k) => { const y = new Set(k); if (y.has(g)) y.delete(g); else y.add(g); return y; }); };
 
   const kaydet = async () => {
@@ -89,6 +91,7 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
     }
     // Yazılan türün işaretleri düşer (sunucudaki yeni sürüm gösterilir); yazılamayanın işaretleri kalır, kişi görerek karar verir.
     isaretYaz((i) => Object.fromEntries(Object.entries(i).filter(([a]) => !yazilan.includes(a))));
+    gondermeYaz((g) => Object.fromEntries(Object.entries(g).filter(([a]) => !yazilan.includes(a))));
     hatalarYaz(yeniHatalar);
     if (yeniHatalar.length === 0) gerekceYaz('');
     if (yazilan.length > 0) bildir('tamam', `Şablon ${String(yazilan.length)} türe yeni sürüm olarak kaydedildi.`);
@@ -179,6 +182,8 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
         </table>
       </div>
       {gorunen.length === 0 && <p className="tc-hs-not">Aramaya uyan tür yok.</p>}
+      <GondermeTablosu turler={gorunen.flatMap((g) => g.turler)} gonderme={gonderme} kilitli={!yazar || mesgul}
+        degistir={(t, m, d) => { gondermeYaz((g) => gondermeIsaretle(g, t, m, d)); }} />
       {hatalar.length > 0 && (
         <div className="tc-hs-uyari" role="alert">
           <span>{hatalar.length} tür kaydedilmedi; işaretleri korundu.</span>
@@ -202,5 +207,43 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
         </div>
       )}
     </div>
+  );
+}
+
+// 4471: gönderirken eksik bilgi (Üretim kuralları "Gönderirken" satırları) bu türde gerekli mi. Satırsız tür işin türünün kuralına uyar.
+const GONDERME_SECIMI: readonly (readonly [string, string, GondermeHali])[] = [['tur', 'İş türünün kuralı', null], ['evet', 'Gerekli', true], ['hayir', 'Gerekmez', false]];
+const gondermeSecimi = (h: GondermeHali): string => GONDERME_SECIMI.find(([, , d]) => d === h)?.[0] ?? 'tur';
+function GondermeTablosu({ turler, gonderme, kilitli: kapali, degistir }: {
+  turler: readonly Tur[]; gonderme: GondermeIsaretleri; kilitli: boolean; degistir: (t: Tur, m: (typeof GONDERME_MADDELERI)[number], d: GondermeHali) => void;
+}) {
+  if (turler.length === 0) return null;
+  return (
+    <details className="tc-hs-gonderme">
+      <summary><Simge ad="upload" boyut="k" />Gönderirken (eksik bilgi, {String(GONDERME_MADDELERI.length)} madde)</summary>
+      <p className="tc-hs-not">Gerekli madde eksikse iş Üretim kuralları&apos;ndaki &quot;Gönderirken&quot; satırına göre uyarır, gerekçe ister ya da durur. Gerekmez madde eksik sayılmaz. İş türünün kuralı: adım ve iş emri bilgisi her işte, teknik resim talaşlıda, plan muayenede, liste depo, montaj ve boyada, seri şablonu markalamada.</p>
+      <div className="tc-hs-kaydir" role="region" aria-label="Gönderirken tablosu" tabIndex={0}>
+        <table className="tc-hs-tablo">
+          <thead><tr><th scope="col" className="tc-hs-tur">Operasyon türü</th>{GONDERME_MADDELERI.map((m) => <th scope="col" key={m}>{GONDERME_MADDE_ADI[m]}</th>)}</tr></thead>
+          <tbody>
+            {turler.map((t) => (
+              <tr key={turAnahtari(t)}>
+                <th scope="row" className="tc-hs-tur"><span className="tc-hs-tur-ad">{t.ad}</span></th>
+                {GONDERME_MADDELERI.map((m) => {
+                  const h = gondermeHali(m, t, gonderme);
+                  return (
+                    <td key={m} data-degisti={h !== gondermeIlkHali(m, t) ? '' : undefined}>
+                      <select className="tc-hs-secim" aria-label={`${t.ad}: Gönderirken ${GONDERME_MADDE_ADI[m]}`} value={gondermeSecimi(h)} disabled={kapali}
+                        onChange={(o) => { degistir(t, m, GONDERME_SECIMI.find(([k]) => k === o.target.value)?.[2] ?? null); }}>
+                        {GONDERME_SECIMI.map(([k, ad]) => <option key={k} value={k}>{ad}</option>)}
+                      </select>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }

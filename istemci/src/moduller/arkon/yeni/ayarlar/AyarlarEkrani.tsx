@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ArkonKisilerCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { YETKI_KILIDI } from '../../../../../../arkon/web/src/data/tmi-yetkileri.ts';
 import { tesisGruplari } from '../../../../../../arkon/web/src/data/tmi-listeleri.ts';
-import { AcKapa, Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { AcKapa, Dugme, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { arkonKisisi } from '../../baglanti.ts';
@@ -19,11 +19,9 @@ import {
   kuralFarki, type AyarSekmesi, type GunlukSatiri,
 } from './kurallar.ts';
 import {
-  TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari, useTerminalKurallari, useTerminalKuraliYaz,
+  TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari,
 } from '../../../uretim-emirleri/disari.ts';
-import { ELLE_ENGEL_ADI, ELLE_ENGELLERI, elleEngelAyari, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
-import type { TerminalKuraliSatiri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { TerminalKurallari } from './TerminalKurallari.tsx';
+import { UretimKurallari } from './TerminalKurallari.tsx';
 import './ayarlar.css';
 
 // Ayarlar (giris-ayarlar-spc.ts SettingsApp): sunucuya bağlı Arkon'un bugün gösterdiği kartlar. Tesis, kişiler, yetkiler, vardiyalar ve
@@ -87,8 +85,7 @@ export function AyarlarEkrani() {
             {yetkiVar('adm.shifts') && <AyarKarti ust="Çalışma düzeni" baslik="Vardiyalar ve molalar"><VardiyaListesi /></AyarKarti>}
             {yetkiVar('adm.reasons') && <AyarKarti ust="Kurallar" baslik="Çalışma kuralları"><KuralDuzenleyici /></AyarKarti>}
             <AyarKarti ust="Üretim Terminali" baslik="Talimat onayı"><TalimatOnayi /></AyarKarti>
-            <AyarKarti ust="Üretim Terminali" baslik="Başlatma ve bitirme kuralları"><TerminalKurallari /></AyarKarti>
-            <AyarKarti ust="Üretim akışı" baslik="Elle üretim girişi"><ElleGirisKurallari /></AyarKarti>
+            <AyarKarti ust="Gönderme, başlatma, üretim, elle giriş" baslik="Üretim kuralları" genis><UretimKurallari /></AyarKarti>
             {gorunur.nedenOkur && (
               <>
                 <AyarKarti ust="Duruşlar" baslik="Duruş nedenleri · planlı / plansız" genis><DurusNedenleri /></AyarKarti>
@@ -359,11 +356,6 @@ function KuralDuzenleyici() {
         acik={p.approval} degistir={(v) => S('approval', v)}
       />
       <Anahtar
-        etiket="Gönderilemez işi gerekçeyle gönderme"
-        aciklama="Açıkken yönetici, planlama ve hazırlık eksik teknik resim, iş emri bilgisi, toplama, montaj ve boya listesiyle işi gerekçe yazarak gönderir. İstasyon, rota, adım ve kalite kilidi aşılmaz. Gerekçe yayın geçmişine yazılır."
-        acik={p.eksikle === true} degistir={(v) => S('eksikle', v)}
-      />
-      <Anahtar
         etiket="Değişiklikte ara onay sor"
         aciklama="Çalışmış işte son numune reddedilir, revizyon, istasyon, makine ya da paket içeriği (kontrol planı, adımlar, dokümanlar, süreler) değişirse Hazırlık yeniden başlatmada ilk parça onayı istenip istenmeyeceğine karar verir."
         acik={p.fpRestart !== false} degistir={(v) => S('fpRestart', v)}
@@ -394,54 +386,6 @@ function TalimatOnayi() {
 
 // 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle girişte engel başına Durdur ya da Uyarıyla geç. Terminal kurallarından
 // ayrıdır; okuma ve yazma terminal kurallarının ucundan (yalnız yönetici yazar).
-
-function ElleGirisKurallari() {
-  const sorgu = useTerminalKurallari();
-  const yaz = useTerminalKuraliYaz();
-  if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" mesaj="Kurallar okunuyor" />;
-  if (sorgu.isError) return <DurumKutusu durum="hata" mesaj="Elle giriş kuralları okunamadı" />;
-  const c = sorgu.data;
-  const kilitli = !c.yazabilir || yaz.isPending;
-  const satir = (k: ElleEngeli) => c.ayarlar.find((x) => x.ayar.anahtar === elleEngelAyari(k));
-  const uyaran = ELLE_ENGELLERI.filter((k) => satir(k)?.ayar.deger === 'uyar').length;
-  return (
-    <div className="tc-ay6-liste">
-      {c.yazabilir ? null : <Kilit>Salt okunur: elle giriş kurallarını yalnız yönetici değiştirir.</Kilit>}
-      <div className="tc-ay6-satir">
-        <div className="tc-ay6-metin">
-          <small>Üretim akışından elle girişte engel çıkınca. Durdur: giriş yazılmaz. Uyarıyla geç: engeller girişin satırında listelenir, onaylanınca giriş yazılır ve her engel iş geçmişine girer.</small>
-        </div>
-        <Rozet ton={uyaran > 0 ? 'uyari' : 'pasif'}>{uyaran > 0 ? `${String(uyaran)} engel uyarıyla geçer` : 'Hepsi durdurur'}</Rozet>
-      </div>
-      {ELLE_ENGELLERI.map((k) => {
-        const s = satir(k);
-        return s ? <ElleEngelSatiri key={k} ad={ELLE_ENGEL_ADI[k]} satir={s} kilitli={kilitli} degistir={(d) => { yaz.mutate({ satir: s, deger: d }); }} /> : null;
-      })}
-      <Kilit>Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur.</Kilit>
-    </div>
-  );
-}
-
-function ElleEngelSatiri({ ad, satir, kilitli, degistir }: { ad: string; satir: TerminalKuraliSatiri; kilitli: boolean; degistir: (d: string) => void }) {
-  const { ayar } = satir;
-  const son = satir.zaman === null ? null : `Son değiştiren: ${satir.guncelleyen ?? 'bilinmiyor'} · ${gunAySaat(Date.parse(satir.zaman))}`;
-  const secenekler = ayar.tur === 'secim' ? ayar.secenekler : [];
-  return (
-    <div className="tc-ay6-satir" data-gevsek={ayar.deger === 'uyar' ? '' : undefined}>
-      <div className="tc-ay6-metin">
-        <b>{ad}</b>
-        <small>{ayar.aciklama}</small>
-        {son ? <small>{son}</small> : null}
-      </div>
-      <div className="tc-tk-kip" role="group" aria-label={ad}>
-        {secenekler.map((o) => (
-          <Dugme key={o.deger} tur={ayar.deger === o.deger ? 'birincil' : 'ikincil'} aria-pressed={ayar.deger === o.deger} disabled={kilitli}
-            onClick={() => { if (ayar.deger !== o.deger) degistir(o.deger); }}>{o.etiket}</Dugme>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function MakineVerisi() {
   const { ayarlar } = useArkon();

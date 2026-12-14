@@ -6,7 +6,7 @@ import {
   KOPYA_ALANLARI, benzerAdaylar, benzerKopya, eksikAnahtari, enIyiAday, gelecekler, gerekceIster, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
   kopyaAcikMi, silinecekler, uyariAnahtari, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
 } from './toplu.ts';
-import { GEREKCE_SINIRI } from './kurallar.ts';
+import { GEREKCE_SINIRI, type GondermeEtkileri } from './kurallar.ts';
 import type { Pkg } from './tipler.ts';
 
 // 3362: Üretim Hazırlık toplu gönderim ve benzer paketten doldurma pencereleri. Kurallar toplu.ts'te; yazma Hazirlik.tsx'te.
@@ -24,13 +24,13 @@ const GRUPLAR: readonly Grup[] = [
 export interface GonderimIlerlemesi { n: number; toplam: number; metin: string }
 
 // Uyarısı olan paket "Onayınız gerekiyor" grubunda her uyarısı ayrı kutuyla durur (Risk K1); işaretlenince sayılar canlı değişir.
-export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapat, gonder, durdur }: {
-  paketler: readonly Pkg[] | null; tesis: Plant; kurallar: Pick<Policy, 'approval' | 'eksikle'>; ilerleme: GonderimIlerlemesi | null;
+export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, ilerleme, kapat, gonder, durdur }: {
+  paketler: readonly Pkg[] | null; tesis: Plant; kurallar: Pick<Policy, 'approval'>; etkiler?: GondermeEtkileri; ilerleme: GonderimIlerlemesi | null;
   kapat: () => void; gonder: (l: readonly Pkg[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string>) => void; durdur: () => void;
 }) {
   const [onaylar, onaylarYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(p, tesis, kurallar) })), [paketler, tesis, kurallar]);
+  const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(p, tesis, kurallar, etkiler) })), [paketler, tesis, kurallar, etkiler]);
   const sayilar = gonderimSayilari(satirlar, onaylar, gerekceler);
   const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : gerekceIster(h) ? 'eksik' : h.uyarilar.length ? 'uyari' : h.tur);
   const isaretle = (k: string, on: boolean) => onaylarYaz((o) => { const y = new Set(o); if (on) y.add(k); else y.delete(k); return y; });
@@ -115,6 +115,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapa
                     <li key={p.id}>
                       {paketAdi(p)}
                       {h.tur === 'engel' || h.tur === 'bekliyor' ? ` · ${h.neden}` : h.tur === 'kalite' ? ` · onaylanınca terminale gönderilebilir${h.eksik?.length ? ` · eksik: ${h.eksik.join(', ')}` : ''}` : p.status !== 'draft' ? ' · değişiklik var, yeni sürüm gider' : ''}
+                      {(h.tur === 'terminal' || h.tur === 'kalite') && h.uyarili?.length ? ` · uyarıyla gider, eksik: ${h.uyarili.join(', ')}` : ''}
                     </li>
                   ))}
                 </ul>

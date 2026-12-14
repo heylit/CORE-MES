@@ -1,4 +1,5 @@
 import type { HazirlikMaddeTanimi, HazirlikSablonuCevabi, HazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { GONDERME_MADDELERI, type GondermeMaddesi } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 
 // 4076-2: hazırlık şablonu tek tabloda (satır operasyon türü, sütun hazırlık maddesi). Türler önerilen liste adıyla gruplanır; grup satırı
 // gruptaki bütün türleri birlikte değiştirir. Kayıt değişen her türe kendi beklenen sürümüyle ayrı yeni sürüm yazar (uç tür başınadır).
@@ -80,20 +81,40 @@ export interface Kayit {
   durduranKapanan: string[];
   govde: Omit<HazirlikSablonuYazGovdesi, 'gerekce'>;
 }
-// Kaydedilecek türler: dokunulmuş ve ya şablonu olmayan (ilk sürüm) ya da şablondan farklı olan.
-export function kaydedilecekler(turler: readonly Tur[], maddeler: readonly Madde[], isaret: Isaretler): Kayit[] {
+// 4471: gönderirken eksik bilgi maddeleri tür başına üç hâllidir: gerekli, gerekmez ya da satırsız (null: işin türünün kuralı; resim yalnız
+// talaşlıda, plan yalnız muayenede vb.). Hazırlık maddelerinden ayrı tutulur: satırsız hâl "gerekli" sayılmaz.
+export type GondermeHali = boolean | null;
+export type GondermeIsaretleri = Readonly<Record<string, Readonly<Partial<Record<GondermeMaddesi, GondermeHali>>>>>;
+export const gondermeIlkHali = (m: GondermeMaddesi, t: Tur): GondermeHali => t.satirlar.find((s) => s.madde === m)?.gerekli ?? null;
+export const gondermeHali = (m: GondermeMaddesi, t: Tur, g: GondermeIsaretleri): GondermeHali => {
+  const k = g[turAnahtari(t)];
+  return k !== undefined && m in k ? (k[m] ?? null) : gondermeIlkHali(m, t);
+};
+export function gondermeIsaretle(g: GondermeIsaretleri, t: Tur, m: GondermeMaddesi, deger: GondermeHali): GondermeIsaretleri {
+  return { ...g, [turAnahtari(t)]: { ...g[turAnahtari(t)], [m]: deger } };
+}
+
+// Kaydedilecek türler: dokunulmuş ve ya şablonu olmayan (ilk sürüm) ya da şablondan farklı olan. Sürüm bütün satırları taşır: gönderme
+// satırları da yeniden yazılır (yazılmazsa yeni sürümde düşerdi).
+export function kaydedilecekler(turler: readonly Tur[], maddeler: readonly Madde[], isaret: Isaretler, gonderme: GondermeIsaretleri = {}): Kayit[] {
   return turler.flatMap((t) => {
     const k = isaret[turAnahtari(t)];
-    if (k === undefined || maddeler.length === 0) return [];
-    const fark = maddeler.filter((m) => hal(m, t, isaret) !== ilkHal(m, t)).length;
+    const gk = gonderme[turAnahtari(t)];
+    if ((k === undefined && gk === undefined) || maddeler.length === 0) return [];
+    const fark = maddeler.filter((m) => hal(m, t, isaret) !== ilkHal(m, t)).length
+      + GONDERME_MADDELERI.filter((m) => gondermeHali(m, t, gonderme) !== gondermeIlkHali(m, t)).length;
     if (fark === 0 && t.surum !== null) return [];
     const ilk = new Map(t.satirlar.map((s) => [s.madde, s]));
+    const satir = (madde: string, gerekli: boolean) => ({ madde, gerekli, rolId: ilk.get(madde)?.rolId ?? null, gun: ilk.get(madde)?.gun ?? 0 });
     return [{
       tur: t,
       fark,
       durduranKapanan: maddeler.filter((m) => m.durduran && ilkHal(m, t) && !hal(m, t, isaret)).map((m) => m.kod),
       govde: {
-        satirlar: maddeler.map((m) => ({ madde: m.kod, gerekli: hal(m, t, isaret), rolId: ilk.get(m.kod)?.rolId ?? null, gun: ilk.get(m.kod)?.gun ?? 0 })),
+        satirlar: [
+          ...maddeler.map((m) => satir(m.kod, hal(m, t, isaret))),
+          ...GONDERME_MADDELERI.flatMap((m) => { const h = gondermeHali(m, t, gonderme); return h === null ? [] : [satir(m, h)]; }),
+        ],
         beklenenSurum: t.surum,
       },
     }];

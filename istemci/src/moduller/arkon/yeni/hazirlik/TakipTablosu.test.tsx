@@ -49,6 +49,18 @@ describe('3111 Hazırlık takip tablosu', () => {
     await waitFor(() => { expect(satirlar.map((r) => r.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false]); }, { timeout: 10000 });
   }, 40000);
 
+  it('4471 U2: Uyarır ile giden paket satırda "Uyarıyla gönderildi" (eksik adlarıyla); süzgeç yalnız onu gösterir', async () => {
+    kur(YONETICI, 'UY', undefined, undefined, { history: [{ v: 1, rev: 'A', at: 2, by: 'ORN', uyari: { m: ['Teknik resim', 'Operasyon adımı'] } }] });
+    const t = await tablo();
+    const satirlar = [...t.querySelectorAll('[data-satir^="p:"]')];
+    await waitFor(() => { expect(satirlar.map((r) => r.textContent?.includes('Uyarıyla gönderildi'))).toEqual([true, false]); }, { timeout: 10000 });
+    expect(within(t).getByTitle('Eksik: Teknik resim, Operasyon adımı')).toBeTruthy();
+    const g = screen.getByRole('group', { name: 'İş durumu' });
+    fireEvent.click(await within(g).findByRole('button', { name: /^Uyarıyla gönderildi 1$/ }, { timeout: 10000 }));
+    expect(within(t).getByRole('button', { name: /^Op 10/ })).toBeTruthy();
+    expect(within(t).queryByRole('button', { name: /^Op 20/ })).toBeNull();
+  }, 40000);
+
   it('emrin adımları sırasıyla; paketsiz adım satır; ilerleme emir başında', async () => {
     kur(YONETICI, 'A');
     const t = await tablo();

@@ -57,3 +57,8 @@
   .tc-hs-tablo .tc-hs-tur { inline-size: calc(var(--b-6) * 5); min-inline-size: calc(var(--b-6) * 5); max-inline-size: calc(var(--b-6) * 5); padding-inline: var(--b-2); }
   .tc-hs-kaydir { max-block-size: 60vh; }
 }
+/* 4471: Gönderirken (eksik bilgi) bölümü; hücre üç hâlli seçimdir. */
+.tc-hs-gonderme { margin-block-start: var(--b-3); }
+.tc-hs-gonderme > summary { display: flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); cursor: pointer; font-weight: 600; }
+.tc-hs-gonderme .tc-hs-tablo th[scope="col"] { padding: var(--b-1); font-size: var(--yazi-sm); font-weight: 600; }
+.tc-hs-secim { min-block-size: var(--dokunma); max-inline-size: 100%; font: inherit; font-size: var(--yazi-sm); }

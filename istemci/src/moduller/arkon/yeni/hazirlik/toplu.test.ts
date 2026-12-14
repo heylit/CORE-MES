@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Plant } from '../cekirdek/tipler.ts';
 import {
-  benzerAdaylar, benzerKopya, eksikAnahtari, gelecekler, gerekceIster, kopyaAcikMi, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
+  benzerAdaylar, benzerKopya, eksikAnahtari, gelecekler, gerekceIster, kopyaAcikMi, gidecekMi, gonderDugmesi, KAYNAK_BEKLIYOR, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
   uyariAnahtari, varsayilanKopya, type KopyaAlani,
 } from './toplu.ts';
 import type { Pkg } from './tipler.ts';
+import type { GondermeEtkileri } from './kurallar.ts';
+import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 
 // 3362: toplu gönderim kapıları ve benzer paketten doldurma. Adlar ve sayılar uydurmadır (ORN-).
 const TESIS = { wcs: [{ id: 'TAL', name: 'ORN merkez' }], sts: [{ id: 'ORN-IST', name: 'ORN tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] } as unknown as Plant;
@@ -15,6 +18,8 @@ const paket = (ek: Partial<Pkg> = {}): Pkg => ({
   version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'ORN', malzemeNo: 7, tmi: { emirId: 3, isEmriId: 1, opNo: 20 }, ...ek,
 } as Pkg);
 const ONAYSIZ = { approval: false }, ONAYLI = { approval: true };
+const hepsi = (e: TerminalEtkisi): GondermeEtkileri => Object.fromEntries(GONDERME_MADDELERI.map((m) => [m, e]));
+const DURDUR = hepsi('durdur'), SOR = hepsi('sor');
 
 describe('3362-1 toplu gönderim kapıları', () => {
   it('gönderilebilir: taslak ya da değişikliği gönderilmemiş, işi bitmemiş paket', () => {
@@ -25,8 +30,9 @@ describe('3362-1 toplu gönderim kapıları', () => {
   });
 
   it('tek paketteki sırayla: eksik durdurur, plan yok ve plan dışı uyarı ister, kalite onayı gereken kaliteye gider', () => {
-    expect(gonderimHali(paket({ primary: null }), TESIS, ONAYSIZ).tur).toBe('engel');
-    expect(gonderimHali(paket({ machine: '' }), TESIS, ONAYSIZ)).toMatchObject({ tur: 'engel', neden: expect.stringContaining('İstasyon seçilmedi') });
+    expect(gonderimHali(paket({ primary: null }), TESIS, ONAYSIZ, DURDUR)).toEqual({ tur: 'engel', neden: 'Gönderilemez, eksik: Teknik resim' });
+    // 4471: kaynağı atanmamış iş engel değil, planlamada bekler ve gönderim sayısına girmez
+    expect(gonderimHali(paket({ machine: '' }), TESIS, ONAYSIZ)).toEqual({ tur: 'bekliyor', neden: KAYNAK_BEKLIYOR });
     expect(gonderimHali(paket(), TESIS, ONAYSIZ)).toEqual({ tur: 'terminal', uyarilar: [] });
     expect(gonderimHali(paket({ plan: [] }), TESIS, ONAYSIZ)).toMatchObject({ tur: 'terminal', uyarilar: [{ tur: 'planYok' }] });
     const disi = paket({ tmi: { emirId: 3, isEmriId: 1, opNo: 20, plan: { canli: false, sira: null, eslesiyor: false } } });
@@ -35,24 +41,31 @@ describe('3362-1 toplu gönderim kapıları', () => {
     expect(gonderimHali(paket({ apReq: { at: 5, by: 'ORN' } }), TESIS, ONAYLI)).toMatchObject({ tur: 'bekliyor' });
   });
 
-  it('4212: ayar açıkken yalnız aşılabilir eksikli paket engel değildir; terminale gerekçeyle, kaliteye gerekçesiz gider; aşılamaz eksik engel kalır', () => {
-    const ACIK = { approval: false, eksikle: true }, ACIK_ONAYLI = { approval: true, eksikle: true };
+  it('4471: Uyarır eksik gider ve adları taşır; Gerekçeyle geç terminale gerekçeyle, kaliteye gerekçesiz gider; Durdurur ve rota engel kalır', () => {
     const resimsiz = paket({ id: 'r', primary: null });
-    expect(gonderimHali(resimsiz, TESIS, ONAYSIZ).tur).toBe('engel');
-    expect(gonderimHali(resimsiz, TESIS, ACIK)).toEqual({ tur: 'terminal', uyarilar: [], eksik: ['Ana teknik resim seçildi'] });
-    expect(gonderimHali(resimsiz, TESIS, ACIK_ONAYLI)).toEqual({ tur: 'kalite', uyarilar: [], eksik: ['Ana teknik resim seçildi'] });
-    expect(gonderimHali(paket({ primary: null, machine: '' }), TESIS, ACIK)).toMatchObject({ tur: 'engel', neden: expect.stringContaining('İstasyon seçilmedi') });
-    expect(gonderimHali(paket({ primary: null, steps: [] }), TESIS, ACIK).tur).toBe('engel');
-    expect(gonderimHali(paket(), TESIS, ACIK)).toEqual({ tur: 'terminal', uyarilar: [] });
-    const h = gonderimHali(resimsiz, TESIS, ACIK);
+    expect(gonderimHali(resimsiz, TESIS, ONAYSIZ)).toEqual({ tur: 'terminal', uyarilar: [], uyarili: ['Teknik resim'] });
+    expect(gonderimHali(resimsiz, TESIS, ONAYSIZ, DURDUR).tur).toBe('engel');
+    expect(gonderimHali(resimsiz, TESIS, ONAYSIZ, SOR)).toEqual({ tur: 'terminal', uyarilar: [], eksik: ['Teknik resim'] });
+    expect(gonderimHali(resimsiz, TESIS, ONAYLI, SOR)).toEqual({ tur: 'kalite', uyarilar: [], eksik: ['Teknik resim'] });
+    expect(gonderimHali(paket({ primary: null, machine: '' }), TESIS, ONAYSIZ, SOR)).toMatchObject({ tur: 'bekliyor' });
+    expect(gonderimHali(paket({ primary: null, steps: [] }), TESIS, ONAYSIZ, { 'gonderme-resim': 'sor', 'gonderme-adim': 'durdur' })).toEqual({ tur: 'engel', neden: 'Gönderilemez, eksik: Operasyon adımı' });
+    const rotasiz = paket({ tmi: { emirId: 1, isEmriId: 2, opNo: 10, rotaEksik: 'Girdi yok' } as Pkg['tmi'] });
+    expect(gonderimHali(rotasiz, TESIS, ONAYSIZ, SOR)).toMatchObject({ tur: 'engel', neden: expect.stringContaining('Girdi yok') });
+    expect(gonderimHali(paket(), TESIS, ONAYSIZ, SOR)).toEqual({ tur: 'terminal', uyarilar: [] });
+    const h = gonderimHali(resimsiz, TESIS, ONAYSIZ, SOR);
     expect(gerekceIster(h)).toBe(true);
     expect(gidecekMi('r', h, new Set())).toBe(false);
     expect(gidecekMi('r', h, new Set([eksikAnahtari('r')]))).toBe(false);
     expect(gidecekMi('r', h, new Set([eksikAnahtari('r')]), new Map([['r', '   ']]))).toBe(false);
     expect(gidecekMi('r', h, new Set(), new Map([['r', 'ORN gerekçe']]))).toBe(false);
     expect(gidecekMi('r', h, new Set([eksikAnahtari('r')]), new Map([['r', 'ORN gerekçe']]))).toBe(true);
-    expect(gonderimSayilari([{ p: resimsiz, h }], new Set([eksikAnahtari('r')]), new Map([['r', 'ORN gerekçe']]))).toEqual({ terminal: 1, kalite: 0, eksikle: 1 });
-    expect(gerekceIster(gonderimHali(resimsiz, TESIS, ACIK_ONAYLI))).toBe(false);
+    // karışık seçim: Durdurur ve kaynak bekleyen sayılmaz, Gerekçeyle geç gerekçeyle, Uyarır doğrudan
+    const durdu = gonderimHali(paket({ id: 'd', steps: [] }), TESIS, ONAYSIZ, { 'gonderme-adim': 'durdur' });
+    const bekler = gonderimHali(paket({ id: 'b', machine: '' }), TESIS, ONAYSIZ);
+    const uyarir = gonderimHali(paket({ id: 'u', primary: null }), TESIS, ONAYSIZ);
+    expect(gonderimSayilari([{ p: { id: 'r' }, h }, { p: { id: 'd' }, h: durdu }, { p: { id: 'b' }, h: bekler }, { p: { id: 'u' }, h: uyarir }],
+      new Set([eksikAnahtari('r')]), new Map([['r', 'ORN gerekçe']]))).toEqual({ terminal: 2, kalite: 0, eksikle: 1 });
+    expect(gerekceIster(gonderimHali(resimsiz, TESIS, ONAYLI, SOR))).toBe(false);
   });
 
   it('3717: planın hiçbir ölçüsü Kalite Merkezi balonuna bağlı değilse ayrı uyarı ister; kısmen bağlı ya da boş plan istemez', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grupHali, gruplar, gruplariSuz, hal, isaretle, kaydedilecekler, kilitli, oneriYukle, type Madde, type Tur } from './sablon-tablosu.ts';
+import { gondermeHali, gondermeIsaretle, grupHali, gruplar, gruplariSuz, hal, isaretle, kaydedilecekler, kilitli, oneriYukle, type Madde, type Tur } from './sablon-tablosu.ts';
 
 const tur = (id: number | null, ad: string, ek: Partial<Tur> = {}): Tur => ({
   operasyonTipiId: id, ad, grup: null, surum: null, kisiAdi: null, an: null, gerekce: null, satirlar: [], oneri: null, ...ek,
@@ -71,4 +71,21 @@ describe('sablon-tablosu', () => {
       { madde: 'cnc', gerekli: false, rolId: null, gun: 0 }, { madde: 'olcu', gerekli: false, rolId: null, gun: 0 }, { madde: 'onay', gerekli: false, rolId: null, gun: 0 },
     ]);
   });
+
+  // 4471: gönderme maddesi üç hâllidir; satırsız tür işin türünün kuralına uyar (gerekli sayılmaz). Hazırlık kaydı gönderme satırlarını düşürmez.
+  it('4471: gönderme hâli satırsızken null; değişen tür hazırlık ve gönderme satırlarıyla yazılır; hazırlık değişikliği gönderme satırını korur', () => {
+    const maddeler = [CNC, OLCU, ONAY];
+    const resimli = tur(5, 'ORN tornalama', { surum: 3, satirlar: [satir('cnc', true), satir('olcu', true), satir('onay', true), satir('gonderme-resim', false)] });
+    expect(gondermeHali('gonderme-resim', resimli, {})).toBe(false);
+    expect(gondermeHali('gonderme-adim', resimli, {})).toBeNull();
+    expect(kaydedilecekler([resimli], maddeler, {}, gondermeIsaretle({}, resimli, 'gonderme-resim', false))).toEqual([]);
+    const g = gondermeIsaretle(gondermeIsaretle({}, resimli, 'gonderme-adim', true), resimli, 'gonderme-resim', null);
+    expect(gondermeHali('gonderme-resim', resimli, g)).toBeNull();
+    const [k] = kaydedilecekler([resimli], maddeler, {}, g);
+    expect(k?.fark).toBe(2);
+    expect(k?.govde.satirlar.map((x) => [x.madde, x.gerekli])).toEqual([['cnc', true], ['olcu', true], ['onay', true], ['gonderme-adim', true]]);
+    const [h] = kaydedilecekler([resimli], maddeler, { 5: { olcu: false } });
+    expect(h?.govde.satirlar.map((x) => [x.madde, x.gerekli])).toEqual([['cnc', true], ['olcu', false], ['onay', true], ['gonderme-resim', false]]);
+  });
 });
+
