@@ -828,22 +828,48 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
     assert.equal(ogeler.filter((o) => o.tur === 'metin').some((o) => o.satirlar.join(' ').includes('ÖLÇÜ')), false);
   });
 
-  test('yerleşim: iki türde aynı tasarım, ilk sırada; durum adları ve değerler küçülmeden sığar; kalın çerçeve yalnız hatalı ve redde', () => {
+  test('4475 D6 yerleşim: iki türde aynı ortak malzeme etiketi, ilk sırada; tür, ÇIKTIĞI, SONRAKİ ve STATÜ küçülmeden sığar; kalın çerçeve yalnız redde', () => {
     const lot = HAZIR_SABLONLAR.filter((x) => x.tur === 'lot')[0]!, kalite = HAZIR_SABLONLAR.filter((x) => x.tur === 'kalite-durum')[0]!;
     assert.deepEqual([lot.anahtar, kalite.anahtar], ['malzeme-etiketi-100x50', 'malzeme-durum-100x50']);
     assert.deepEqual(lot.ogeler, kalite.ogeler);
+    const teslim = HAZIR_SABLONLAR.find((x) => x.anahtar === 'teslim-100x50')!;
+    const basliklar = (o: ReturnType<typeof yerlesim>) => o.flatMap((x) => (x.tur === 'metin' ? [x.satirlar.join(' ')] : []));
+    for (const ortak of ['MALZEME ETİKETİ', 'ÇIKTIĞI', 'SONRAKİ →', 'ADET', 'STATÜ']) {
+      assert.ok(basliklar(yerlesim(lot, malzemeEtiketiDegerleri(girdi(), basim), false)).includes(ortak), `lot ${ortak}`);
+      assert.ok(basliklar(yerlesim(teslim, ORNEK_DEGERLER.teslim, false)).includes(ortak), `teslim ${ortak}`);
+    }
     for (const durum of ['karar_bekliyor', 'serbest', 'sartli', 'red'] as const) {
       const d = malzemeEtiketiDegerleri(girdi({ kaliteDurumu: durum, gkk: durum === 'karar_bekliyor' ? null : gkk({ karar: durum === 'sartli' ? 'sartli_kabul' : durum === 'red' ? 'red' : 'kabul', not: 'yalnız kaba işlemede' }) }), basim);
       const ogeler = yerlesim(lot, d, false);
-      const bant = ogeler.find((o) => o.tur === 'metin' && o.satirlar[0] === d.durumBant);
-      assert.ok(bant && bant.tur === 'metin' && bant.yaziMm >= 3.6, durum);
+      // Aynı metin başlıkta ve satır adında da geçebilir (MAL KABUL, GKK): değerin en az bir yerde tam boyda basılması yeter.
+      for (const [alan, enAz] of [['turEtiketi', 1.9], ['sonraki', 2.5], ['statu', 2.8], ['durumAlt', 2.5], ['tedarikci', 2.5], ['gkkOzet', 1.5]] as const) {
+        assert.ok(ogeler.some((x) => x.tur === 'metin' && x.satirlar.join(' ') === d[alan] && x.yaziMm >= enAz), `${durum} ${alan}`);
+      }
       const cerceve = ogeler.some((o) => o.tur === 'kutu' && o.genislik === 100 && o.yukseklik === 50);
       assert.equal(cerceve, durum === 'red', durum);
-      for (const alan of ['olcu', 'tedarikci', 'girisSatiri']) {
-        const o = ogeler.find((x) => x.tur === 'metin' && x.satirlar.join(' ') === d[alan]);
-        assert.ok(o && o.tur === 'metin' && o.yaziMm === 2.5, `${durum} ${alan}`);
-      }
     }
+    // Arayüz D6 fark: redde kısmi kabul ve NCR'li GKK satırı kesilmez; GKK no ÇIKTIĞI'nda yazar.
+    const red = malzemeEtiketiDegerleri(girdi({ kaliteDurumu: 'red', gkk: gkk({ karar: 'red', kabulMiktar: '117.000', hataliMiktar: '3.000', ncrNo: 'NCR-ORN-3' }) }), basim);
+    assert.equal(red.gkkOzet, '12.11.2026 · kısmi kabul 117/120 kg · NCR-ORN-3');
+    assert.ok(yerlesim(lot, red, false).some((x) => x.tur === 'metin' && x.satirlar.join(' ') === red.gkkOzet), 'red GKK satırı tam');
+  });
+
+  test('4475 D6 lot rotası: mal kabulde GKK bekleyen GKK\'ya, GKK\'sız depoya; GKK kararı depoya, redde iade; mal kabulsüz lot depodan', () => {
+    const r = (x: Partial<MalzemeEtiketiGirdisi>) => { const d = malzemeEtiketiDegerleri(girdi(x), basim); return [d.turEtiketi, d.yapildigi, d.sonraki]; };
+    assert.deepEqual(r({}), ['MAL KABUL', 'MAL KABUL · MK-000045', 'GKK']);
+    assert.deepEqual(r({ gkkyeGirdi: false, kaliteDurumu: 'serbest' }), ['MAL KABUL', 'MAL KABUL · MK-000045', 'DEPO · ORN-KRN-01']);
+    assert.deepEqual(r({ gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest' }), ['GKK', 'GKK · GKK-2026-0007', 'DEPO · ORN-KRN-01']);
+    assert.deepEqual(r({ gkk: gkk({ karar: 'red' }), kaliteDurumu: 'red' }), ['GKK', 'GKK · GKK-2026-0007', 'İADE']);
+    assert.deepEqual(r({ gkk: gkk(), kaliteDurumu: 'karar_bekliyor' }), ['GKK', 'GKK · GKK-2026-0007', 'KALİTE KARARI']);
+    assert.deepEqual(r({ malKabulSatirId: null, gkkyeGirdi: null, belgeNo: null, kaliteDurumu: 'serbest' }), ['DEPO', 'GİRİŞ', 'DEPO · ORN-KRN-01']);
+    // Kalite yoldan bağımsız önce gelir (Risk U1); GKK beklemenin iki koşulu ayrı ayrı (Test D6-1).
+    assert.deepEqual(r({ gkkyeGirdi: false, kaliteDurumu: 'karar_bekliyor' }), ['MAL KABUL', 'MAL KABUL · MK-000045', 'KALİTE KARARI'], 'GKK\'sız, karar bekleyen');
+    assert.deepEqual(r({ gkkyeGirdi: true, kaliteDurumu: 'serbest' }), ['MAL KABUL', 'MAL KABUL · MK-000045', 'DEPO · ORN-KRN-01'], 'GKK\'ya girmiş, GKK kaydı yok, serbest');
+    assert.deepEqual(r({ gkkyeGirdi: false, kaliteDurumu: 'red' }), ['MAL KABUL', 'MAL KABUL · MK-000045', 'İADE'], 'GKK\'sız red');
+    assert.deepEqual(r({ malKabulSatirId: null, gkkyeGirdi: null, belgeNo: null, kaliteDurumu: 'karar_bekliyor' }), ['DEPO', 'GİRİŞ', 'KALİTE KARARI']);
+    assert.deepEqual(r({ malKabulSatirId: null, gkkyeGirdi: null, belgeNo: null, kaliteDurumu: 'red' }), ['DEPO', 'GİRİŞ', 'İADE']);
+    const d = malzemeEtiketiDegerleri(girdi({ gkk: gkk({ karar: 'sartli_kabul', not: 'yalnız kaba işlemede' }), kaliteDurumu: 'sartli' }), basim);
+    assert.deepEqual([d.adet, d.statu, d.durumAlt, d.olcuKalite], ['120 kg', 'ŞARTLI KABUL', 'Şart: yalnız kaba işlemede', 'Ø50×3000 mm · 42CrMo4 · Islah (+QT)']);
   });
 });
 

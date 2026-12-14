@@ -24,7 +24,9 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'durumBant', ad: 'Durum (Mal kabul, Serbest, Hatalı, Şartlı kabul, Red)' }, { anahtar: 'durumAlt', ad: 'Durum açıklaması' }, { anahtar: 'bantSimge', ad: 'Durum piktogramı' },
     { anahtar: 'bakiye', ad: 'Bu etiketin miktarı ve konumu' }, { anahtar: 'basimZamani', ad: 'Basım zamanı' }, { anahtar: 'tur', ad: 'Malzeme türü' },
     { anahtar: 'olcu', ad: 'Ölçü' }, { anahtar: 'kalite', ad: 'Kalite' }, { anahtar: 'temper', ad: 'Durum (ısıl işlem / temper)' }, { anahtar: 'islem', ad: 'İşlem' },
-    { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' },
+    { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' }, { anahtar: 'gkkOzet', ad: 'GKK tarihi ve sonucu' },
+    { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, depo konumu)' },
+    { anahtar: 'adet', ad: 'Bu etiketin miktarı' }, { anahtar: 'statu', ad: 'Kalite durumu (statü)' }, { anahtar: 'olcuKalite', ad: 'Ölçü, kalite, durum' },
   ],
   refakat: [
     { anahtar: 'qr', ad: 'Kod (UE ya da RP)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'urunAd', ad: 'Ürün adı' }, { anahtar: 'urunKod', ad: 'Parça no' }, { anahtar: 'revizyon', ad: 'Revizyon kodu (Rev …)' },
@@ -43,7 +45,9 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'durumBant', ad: 'Durum (Mal kabul, Serbest, Hatalı, Şartlı kabul, Red)' }, { anahtar: 'durumAlt', ad: 'Durum açıklaması' }, { anahtar: 'bantSimge', ad: 'Durum piktogramı' },
     { anahtar: 'bakiye', ad: 'Bu etiketin miktarı ve konumu' }, { anahtar: 'basimZamani', ad: 'Basım zamanı' }, { anahtar: 'tur', ad: 'Malzeme türü' },
     { anahtar: 'olcu', ad: 'Ölçü' }, { anahtar: 'kalite', ad: 'Kalite' }, { anahtar: 'temper', ad: 'Durum (ısıl işlem / temper)' }, { anahtar: 'islem', ad: 'İşlem' },
-    { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' },
+    { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' }, { anahtar: 'gkkOzet', ad: 'GKK tarihi ve sonucu' },
+    { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, depo konumu)' },
+    { anahtar: 'adet', ad: 'Bu etiketin miktarı' }, { anahtar: 'statu', ad: 'Kalite durumu (statü)' }, { anahtar: 'olcuKalite', ad: 'Ölçü, kalite, durum' },
   ],
   'hatali-parca': [
     { anahtar: 'qr', ad: 'Kod (UE, parçanın emri)' }, { anahtar: 'durum', ad: 'Durum (karar)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'parca', ad: 'Parça no ve adı' },
@@ -104,11 +108,23 @@ const dene = (anahtar: string, ad: string, tur: SablonTuru, genislik: number, yu
   seritSablonu({ anahtar, ad, tur, genislik, yukseklik, ...o });
 
 // Malzeme etiketi: etiket ve değer aynı satırda (yükseklik dar); durum bandı, çerçeve ve piktogram malzeme durumundan gelir.
+// 4475 D6 (kart a, 3A): lot (mal kabul) ve kalite durumu (GKK) etiketi ortak malzeme etiketidir: teslim etiketiyle aynı yerleşim,
+// üst köşede tür ve lot; kalite durumu STATÜ'de, piktogram başlıkta, hatalı ve redde kalın çerçeve kalır.
+const rotaBandi = ozel('rota', 9.6, (y, yer) => {
+  const yarim = (yer.bw - 2) / 2;
+  return [
+    kutu(yer.bx, y, yer.bw, 9, 0.4), kutu(yer.bx + yarim, y, 0.4, 9, 0.4),
+    baslik(yer.bx + 1.2, y + 0.6, yarim - 2, 'ÇIKTIĞI'), metin(yer.bx + 1.2, y + 3.2, yarim - 2, 5.4, 3, 'yapildigi', true),
+    bandKutusu(yer.bx + yarim + 0.4, y, yer.bw - yarim - 0.4, 9),
+    metin(yer.bx + yarim + 1.6, y + 0.6, yarim - 2, 2.2, 1.9, '=SONRAKİ →', false, { ters: true }),
+    metin(yer.bx + yarim + 1.6, y + 3.2, yarim - 2, 5.4, 3, 'sonraki', true, { ters: true }),
+  ];
+});
+const ortakBaslik = (kod: string) => govdeBasligi('MALZEME ETİKETİ', false, false, [{ alan: 'turEtiketi', genislik: 16, yazi: 1.9, kalin: true }, { alan: kod, genislik: 'kalan', yazi: 2.4, kalin: true }]);
 const malzemeBloklari = [
-  govdeBasligi('LOT', false, false, [{ alan: 'tur', genislik: 19, yazi: 2.2 }, { alan: 'bakiye', genislik: 'kalan', yazi: 2.6, kalin: true }]),
-  bant('durumBant', { alt: 'durumAlt' }), ana('lotNo', 4.6), altSatir('malzeme', 2.6),
-  yanSatir([['ÖLÇÜ', 'olcu', 0.55], ['KALİTE', 'kalite', 0.45]]), yanSatir([['İŞLEM', 'islem', 0.55], ['DURUM', 'temper', 0.45]]), yanSatir([['TEDARİKÇİ', 'tedarikci', 1]]),
-  yanSatir([['SERTİFİKA', 'sertifika', 1]]), yanSatir([['GİRİŞ', 'girisSatiri', 1]]), yanSatir([['GKK', 'gkk', 1]]),
+  ortakBaslik('lotNo'), ana('malzeme', 4.4), rotaBandi,
+  yanSatir([['ADET', 'adet', 0.35], ['STATÜ', 'statu', 0.65]], 2.8),
+  yanSatir([['DURUM', 'durumAlt', 1]]), yanSatir([['GKK', 'gkkOzet', 1]]), yanSatir([['ÖLÇÜ · KALİTE', 'olcuKalite', 1]]), yanSatir([['SERTİFİKA', 'sertifika', 1]]), yanSatir([['TEDARİKÇİ', 'tedarikci', 1]]),
 ];
 
 // Refakat kartı: şerit ve gövde ilk 60 mm; işlem tablosu ve basım satırı bugünkü gibi tam enle (EM-27, 2907).
@@ -205,18 +221,7 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
   // alan istasyon uzaktan "SONRAKİ"yi ve adedi okur. Kod teslimin kendisidir (TS); okutma değişmez.
   dene('teslim-100x50', 'Malzeme etiketi · teslim 100x50', 'teslim', 100, 50, {
     turAdi: 'MALZEME', simge: 'siyah:refakat', bloklar: [
-      govdeBasligi('MALZEME ETİKETİ', false, false, [{ alan: 'turEtiketi', genislik: 16, yazi: 1.9, kalin: true }, { alan: 'tsNo', genislik: 'kalan', yazi: 2.4, kalin: true }]),
-      ana('parca', 4.4),
-      ozel('rota', 9.6, (y, yer) => {
-        const yarim = (yer.bw - 2) / 2;
-        return [
-          kutu(yer.bx, y, yer.bw, 9, 0.4), kutu(yer.bx + yarim, y, 0.4, 9, 0.4),
-          baslik(yer.bx + 1.2, y + 0.6, yarim - 2, 'ÇIKTIĞI'), metin(yer.bx + 1.2, y + 3.2, yarim - 2, 5.4, 3, 'yapildigi', true),
-          bandKutusu(yer.bx + yarim + 0.4, y, yer.bw - yarim - 0.4, 9),
-          metin(yer.bx + yarim + 1.6, y + 0.6, yarim - 2, 2.2, 1.9, '=SONRAKİ →', false, { ters: true }),
-          metin(yer.bx + yarim + 1.6, y + 3.2, yarim - 2, 5.4, 3, 'sonraki', true, { ters: true }),
-        ];
-      }),
+      ortakBaslik('tsNo'), ana('parca', 4.4), rotaBandi,
       yanSatir([['ADET', 'adet', 0.35], ['STATÜ', 'statu', 0.65]], 2.8),
       yanSatir([['EMİR', 'emirNo', 0.5], ['LOT', 'lot', 0.5]]),
       yanSatir([['GÖNDEREN', 'gonderen', 1]]),
@@ -276,7 +281,8 @@ const ozetOrnegi = (kimlik: string, alanlar: Record<string, string>, sira?: read
 const MALZEME_ORNEGI = {
   durumBant: 'MAL KABUL', durumAlt: 'GKK bekliyor · kullanılamaz', bantSimge: 'cizgili:bekliyor', cerceve: null, bakiye: '120 kg · ORN-KRN-01', basimZamani: '18.10.2026 09:15',
   tur: 'HAMMADDE', olcu: 'Ø50×3000 mm', kalite: '42CrMo4', temper: 'Islah (+QT)', islem: 'Gerilim giderme', tedarikci: 'Örnek Çelik A.Ş.',
-  sertifika: 'S-01 · Döküm D-01 · Parti P-01', girisSatiri: '18.10.2026 · 120 kg · MK-000045', gkk: 'Bekliyor',
+  sertifika: 'S-01 · Döküm D-01 · Parti P-01', girisSatiri: '18.10.2026 · 120 kg · MK-000045', gkk: 'Bekliyor', gkkOzet: 'Bekliyor',
+  turEtiketi: 'MAL KABUL', yapildigi: 'MAL KABUL · MK-000045', sonraki: 'GKK', adet: '120 kg', statu: 'MAL KABUL', olcuKalite: 'Ø50×3000 mm · 42CrMo4 · Islah (+QT)',
 };
 // Önizleme ve deneme için uydurma örnek değerler; gerçek kayıt değildir.
 export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
