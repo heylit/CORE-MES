@@ -627,4 +627,30 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual((await satirlar(hm, kb)).filter(([st]) => st === e.s10), [], 'sarf: eksi kapandı, partili parça sarf edilmiş kalır');
     await netEsit(hm, e.e);
   });
+
+  test('4492 Risk U4: eksi adımında bölünen sarfın kalanı son adımda geri alınır; -3 bütün sarfı geri alır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine);
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [e.op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await malKabul(hm, '3');
+    await teslimEt({ malzemeId: hm, miktar: '3', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    await terminalSayim(e.e, e.op10, a.id, '6');
+    const kb = await konumu(b.id);
+    // B'de iki parçalık tek eksi sarfı; A'daki partisiz parça B'ye gelince açık eksi bir parçaya iner; sonra partiyle bir sarf.
+    assert.match((await terminalSayim(e.e, e.op20, b.id, '2')).uyari ?? '', /eksiye düştü/);
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, partiId: null, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'partisiz', -0.6]], 'açık eksi bir parça');
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await terminalSayim(e.e, e.op20, b.id, '1');
+    await terminalSayim(e.e, e.op20, b.id, '-3');
+    assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'partisiz', 0.6], [e.s10, 'parti', 0.6]], 'B\'ye gelen iki parça yerinde, sarf kalmadı');
+    const sarf = await o().vt.tek<{ m: string }>(
+      `SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_hareketi h WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND is_emri_id = $3 AND tur = 'cikis' AND cikis_nedeni = 'uretime_sarf'
+         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [hm, e.e, e.op20]);
+    assert.equal(Number(sarf!.m), 0, 'OP 20 sarfı tamamen geri alındı');
+    await netEsit(hm, e.e);
+  });
 });
