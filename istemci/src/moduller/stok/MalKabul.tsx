@@ -7,6 +7,7 @@ import type {
 import {
   Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
+import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -220,7 +221,7 @@ function FasonDonusu({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>) 
     if (!x) { degistir({ fasonIsEmriId: '', fasonIsEtiketi: '', donusYolu: '', sonrakiFirma: '', yeniKontrol: false, dogrudanSevkFirmasi: '', dogrudanSevk: false, hasarAdet: '', kart: s.islenen?.no ?? '', ...(s.elleMiktar ? {} : { miktar: '' }) }); return; }
     const kart = `${x.donenKart.kod ?? `#${x.donenKart.malzemeId}`}${x.donenKart.ad ? ` · ${x.donenKart.ad}` : ''}`;
     degistir({
-      fasonIsEmriId: v, donusYolu: x.donusYolu, sonrakiFirma: x.sonrakiFirma ?? '', yeniKontrol: x.kontrolModeli === 'rota', dogrudanSevkFirmasi: x.dogrudanSevkFirmasi ?? '', dogrudanSevk: false, hasarAdet: '', konumId: '', kart: String(x.donenKart.malzemeId), miktar: fasonOnerilenAdet(x), elleMiktar: false, gidenKart: '', gidenMiktar: '', gidenParti: '', ambalajTur: '', tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', sertifikaOzet: '', sertifikaAdi: '',
+      fasonIsEmriId: v, donusYolu: x.donusYolu, sonrakiFirma: x.sonrakiFirma ?? '', yeniKontrol: rotaKontrollu(x.kontrolModeli), dogrudanSevkFirmasi: x.dogrudanSevkFirmasi ?? '', dogrudanSevk: false, hasarAdet: '', konumId: '', kart: String(x.donenKart.malzemeId), miktar: fasonOnerilenAdet(x), elleMiktar: false, gidenKart: '', gidenMiktar: '', gidenParti: '', ambalajTur: '', tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', sertifikaOzet: '', sertifikaAdi: '',
       fasonIsEtiketi: `${kart}${x.statulu ? ` (OP ${x.opNo} statüsünde)` : ''}`,
     });
   };

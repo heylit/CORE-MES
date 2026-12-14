@@ -218,3 +218,12 @@ describe('plan icAdimlar: adımdan sonraki bekleme (4366 a; saf)', () => {
     assert.equal(l[1]!.fasonBekleGun - l[1]!.beklemeGun, 3 + 2);
   });
 });
+
+describe('plan icAdimlar: fason dönüşünde kontrol beklemesi (4477; saf)', () => {
+  test('GKK dönüşlü (boş da GKK) fasonun kontrol günü ardıla eklenir; Yalnız adet ve hasarda eklenmez', () => {
+    const f = (sira: number, donusKontrolu: string | null) => ({ sira, fason: { terminGun: 3, donusKontrolu, kontrolBeklemeGun: 2 }, kontrolDisi: null, beklemeDk: null });
+    const ic = (sira: number) => ({ sira, fason: null, kontrolDisi: null, beklemeDk: null });
+    const gun = (l: Parameters<typeof icAdimlar>[0]) => icAdimlar(l, 7).map((x) => [x.a.sira, x.fasonBekleGun]);
+    assert.deepEqual(gun([ic(1), f(2, 'gkk'), ic(3), f(4, null), ic(5), f(6, 'adet_hasar'), ic(7)]), [[1, 0], [3, 5], [5, 5], [7, 3]]);
+  });
+});
