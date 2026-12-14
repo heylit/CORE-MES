@@ -523,6 +523,26 @@ test.describe('4487 D4 Üretim ortak şeridi', () => {
   }
 });
 
+// 4487 D6 (T22): Raporlar ve Hazırlık > Kalite onayı eski bantsız; Raporlar'da saat ve bağlantı ortak şeritte bir kez, Hazırlık'ta saat yok.
+test.describe('4487 D6 Raporlar ve Kalite onayı ortak şeridi', () => {
+  for (const genislik of GENISLIKLER) {
+    test(`${String(genislik)} genişlikte eski bant yok, taşmaz`, async ({ page, ag, ac }) => {
+      await page.setViewportSize({ width: genislik, height: 900 });
+      for (const [adres, ad, sekme, saat] of [['raporlar', 'Raporlar', 'raporlar', 1], ['raporlar?bolum=aktarim', 'Raporlar', 'aktarim', 1], ['hazirlik?bolum=kalite', 'Hazırlık', 'kalite', 0]] as const) {
+        await ac(`/arkon/${adres}`);
+        const bolum = page.getByRole('region', { name: ad });
+        await expect(bolum.locator(`[data-bolum="${sekme}"]`)).toBeVisible();
+        await expect(bolum.locator('.tc-ay-saat'), sekme).toHaveCount(saat);
+        await expect(bolum.locator('.tc-ay-bant'), sekme).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), sekme).toBeLessThanOrEqual(0);
+        expect(await page.locator('main.tc-kabuk-icerik').evaluate((e) => e.scrollWidth - e.clientWidth), sekme).toBeLessThanOrEqual(0);
+      }
+      expect(belgeYazmalari(ag.yazmalar)).toEqual([]);
+      expect(ag.hatalar).toEqual([]);
+    });
+  }
+});
+
 // 4487 D5: Bakım, Raporlar ve Kalite onayı sekmesi A4 sayfa dosyasını doğrudan yükler; A4 stil dosyası (kalite.css, tc-ay4-) sekmeyle gelir.
 test('4487 D5 A4 sekmeleri kendi stil dosyasıyla açılır', async ({ page, ag, ac }) => {
   const a4Stili = () => page.evaluate(() => [...document.styleSheets].some((s) => {

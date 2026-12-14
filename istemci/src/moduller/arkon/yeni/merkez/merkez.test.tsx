@@ -8,6 +8,7 @@ import { VARSAYILAN_YETKILER } from '../cekirdek/sabitler.ts';
 import type { Role } from '../cekirdek/tipler.ts';
 import { SEKMEDEKI_SAYFA, SEKMELI_SAYFALAR, sayfaAdresi, sekmeAcikMi } from '../sayfalar.ts';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
+import { depoModulu } from '../veri/depo.ts';
 import { HAZIRLIK_BOLUMLERI, RAPOR_BOLUMLERI, URETIM_BOLUMLERI } from './Merkezler.tsx';
 
 // 4487: Üretim Hazırlık dört sayfa; eski sayfalar Hazırlık, Üretim ve Raporlar'ın sekmesi. Sekme eski menü maddesinin TMI işlem
@@ -212,4 +213,64 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     expect(within(cipler).getByRole('button', { name: 'Makine güvenilirliği' }).getAttribute('aria-pressed')).toBe('true');
     expect(b.querySelector('.tc-ay-bant')).toBeNull();
   }, 30000);
+});
+
+describe('Raporlar ve Hazırlık ortak şeridi (T22)', () => {
+  it('T22: Raporlar\'da eski bant yok, saat, bağlantı ve tema sekmelerin yanında bir kez; CORE\'a yazılamayanlar sekmesinde de aynı şerit', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/raporlar');
+    const b = await bolum('Raporlar');
+    expect(await sekmesi(b)).toBe('raporlar');
+    const saat = await waitFor(() => { const x = b.querySelectorAll('.tc-ay-saat'); expect(x).toHaveLength(1); return x[0]!; }, { timeout: 10000 });
+    expect(saat.closest('.tc-uh-merkez-saat')).not.toBeNull();
+    expect(within(b).getAllByRole('button', { name: 'Tema değiştir' })).toHaveLength(1);
+    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    await sekmeyeGec(b, /CORE'a yazılamayanlar/, 'aktarim');
+    expect(b.querySelector('.tc-ay-saat')).toBe(saat);
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+  }, 30000);
+
+  it('T22: Hazırlık > Kalite onayı eski bantsız açılır, saat yok; İşler sekmesi bugünkü gibi (bant ve ortak saat yok)', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/hazirlik?bolum=kalite');
+    const b = await bolum('Hazırlık');
+    expect(await sekmesi(b)).toBe('kalite');
+    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    expect(b.querySelector('.tc-ay-saat')).toBeNull();
+    await sekmeyeGec(b, /İşler/, 'isler');
+    await within(b).findByRole('group', { name: 'İş durumu' }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    expect(b.querySelector('.tc-ay-saat')).toBeNull();
+  }, 30000);
+
+  it('T22: Hazırlık şeridindeki bağlantı göstergesi bağlıyken yok, kopukken Kalite onayında bir kez; İşler sekmesinde şeritte hiç yok', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    // Sayfa açıldıktan sonra ileti yoklaması 503 alır: depo bağlantıyı kopuk sayar (yoklama 2 sn arayla).
+    const asil = globalThis.fetch;
+    let kopuk = false;
+    vi.stubGlobal('fetch', (a: string, o?: RequestInit) => (kopuk && String(a).includes('/arkon/iletiler')
+      ? Promise.resolve(new Response(JSON.stringify({ hata: { kod: 'KAPALI', mesaj: 'Kapalı' } }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+      : asil(a, o)));
+    arkonAc('/arkon/hazirlik?bolum=kalite');
+    const b = await bolum('Hazırlık');
+    expect(await sekmesi(b)).toBe('kalite');
+    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
+    const gostergeler = () => b.querySelectorAll('.tc-ay-baglanti');
+    expect(gostergeler()).toHaveLength(0);
+    kopuk = true;
+    await waitFor(() => { expect(gostergeler()).toHaveLength(1); }, { timeout: 10000 });
+    expect(gostergeler()[0]!.closest('.tc-uh-merkez-saat')).not.toBeNull();
+    expect(gostergeler()[0]!.textContent).toContain('Kopuk');
+    await sekmeyeGec(b, /İşler/, 'isler');
+    await within(b).findByRole('group', { name: 'İş durumu' }, { timeout: 10000 });
+    // İşler'in açılış okumaları depoyu yeniden bağlı sayar; gösterge yokluğu ancak depo yeniden kopukken anlamlıdır.
+    const depo = await depoModulu();
+    await waitFor(() => { expect(depo.status().online).toBe(false); }, { timeout: 20000 });
+    expect(b.querySelector('.tc-uh-merkez-saat .tc-ay-baglanti')).toBeNull();
+    kopuk = false;
+    await sekmeyeGec(b, /Kalite onayı/, 'kalite');
+    await waitFor(() => { expect(gostergeler()).toHaveLength(0); }, { timeout: 15000 });
+  }, 60000);
 });

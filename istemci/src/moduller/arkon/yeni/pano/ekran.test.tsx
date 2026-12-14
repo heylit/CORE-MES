@@ -397,12 +397,11 @@ describe('A3 sayfaları', () => {
     expect(seritler.map((s) => s.getAttribute('aria-label'))).toEqual(['Şerit S1', 'Şerit S2']);
   }, 20000);
 
-  // Üretim sekmeleri ortak şeritte bant çizmez (4487 D4); bant Raporlar'da kalır.
+  // Üretim, Raporlar ve Hazırlık sekmeleri ortak şeritte bant çizmez (4487 D4, D6); bant Çizim stüdyosunda ve TV modunda kalır.
   it('bant "Diğer" düğmesi araç menüsünü açar, Escape ile kapanır', async () => {
     sunucuKur(YONETICI, { belgeler });
-    arkonAc('/arkon/raporlar');
-    const b = await bolum('Raporlar');
-    const diger = await within(b).findByRole('button', { name: 'Diğer' }, { timeout: 10000 });
+    arkonAc('/arkon/cizim');
+    const diger = await screen.findByRole('button', { name: 'Diğer' }, { timeout: 10000 });
     const bant = diger.closest('.tc-ay-bant')!;
     expect(diger.getAttribute('aria-expanded')).toBe('false');
     expect(bant.hasAttribute('data-acik')).toBe(false);

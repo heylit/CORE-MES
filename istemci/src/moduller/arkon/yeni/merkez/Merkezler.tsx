@@ -5,6 +5,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../../ortak/veri/tema.ts';
 import { MerkezSeridiBaglami } from '../ortak/merkezSeridi.ts';
+import { BaglantiDurumu } from '../ortak/BaglantiDurumu.tsx';
 import { SaatSeridi } from '../ortak/SaatSeridi.tsx';
 import { IsMerkeziSuzgeci, useYerelSecim } from '../pano/ortak.tsx';
 import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
@@ -77,7 +78,10 @@ function OrtakSerit({ secili, wc, wcYaz }: { secili: Bolum; wc: string; wcYaz: (
   );
 }
 
-export function BolumluSayfa({ etiket, bolumler, ozellikler, serit = false }: { etiket: string; bolumler: readonly Bolum[]; ozellikler: ArkonEkranOzellikleri; serit?: boolean }) {
+// `serit`: 'tam' bağlantı, saat, vardiya ve temayı sekmelerin yanında bir kez çizer (Üretim, Raporlar); 'sade' yalnız bağlantı sorununu
+// gösterir (Hazırlık: İşler sekmesi kendi başlığını taşır, saat yoktur). İkisinde de sekme ekranları kendi bantlarını çizmez.
+export type SeritTuru = 'tam' | 'sade';
+export function BolumluSayfa({ etiket, bolumler, ozellikler, serit }: { etiket: string; bolumler: readonly Bolum[]; ozellikler: ArkonEkranOzellikleri; serit?: SeritTuru }) {
   const [wc, wcYaz] = useYerelSecim('uretimWc', '');
   const baglam = useMemo(() => ({ wc, wcYaz }), [wc, wcYaz]);
   const gorunen = useGorunenBolumler(bolumler);
@@ -94,11 +98,13 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler, serit = false }: { 
     </div>
   );
   return (
-    <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')} data-serit={serit ? '' : undefined}>
-      {gorunen.length > 1 || serit ? (
+    <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')} data-serit={serit}>
+      {gorunen.length > 1 || serit !== undefined ? (
         <div className="tc-uh-merkez-sekmeler">
           {gorunen.length > 1 ? <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} /> : null}
-          {serit ? <OrtakSerit secili={secili} wc={wc} wcYaz={wcYaz} /> : null}
+          {serit === 'tam' ? <OrtakSerit secili={secili} wc={wc} wcYaz={wcYaz} /> : null}
+          {/* İşler başlığı bağlantı durumunu kendisi taşır; öteki sekmede durum (ve kabuğa bekleyen kayıt bildirimi) buradan gelir. */}
+          {serit === 'sade' && secili.anahtar !== 'isler' ? <span className="tc-uh-merkez-saat"><BaglantiDurumu yalnizSorunda /></span> : null}
         </div>
       ) : null}
       {serit ? <MerkezSeridiBaglami.Provider value={baglam}>{govde}</MerkezSeridiBaglami.Provider> : govde}
@@ -113,6 +119,6 @@ export const HAZIRLIK_BOLUMLERI: readonly Bolum[] = [
   { anahtar: 'kalite', baslik: 'Kalite onayı', simge: 'check', ekran: yukle(() => import('../kalite/OnaySayfasi.tsx'), 'OnaySayfasi'), sayfa: 'kalite' },
 ];
 
-export function HazirlikMerkezi(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Hazırlık" bolumler={HAZIRLIK_BOLUMLERI} ozellikler={o} />; }
-export function Uretim(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} serit />; }
-export function Raporlar(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Raporlar" bolumler={RAPOR_BOLUMLERI} ozellikler={o} />; }
+export function HazirlikMerkezi(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Hazırlık" bolumler={HAZIRLIK_BOLUMLERI} ozellikler={o} serit="sade" />; }
+export function Uretim(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} serit="tam" />; }
+export function Raporlar(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Raporlar" bolumler={RAPOR_BOLUMLERI} ozellikler={o} serit="tam" />; }
