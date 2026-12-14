@@ -213,3 +213,34 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     expect(b.querySelector('.tc-ay-bant')).toBeNull();
   }, 30000);
 });
+
+describe('Raporlar ve Hazırlık ortak şeridi (T22)', () => {
+  it('T22: Raporlar\'da eski bant yok, saat, bağlantı ve tema sekmelerin yanında bir kez; CORE\'a yazılamayanlar sekmesinde de aynı şerit', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/raporlar');
+    const b = await bolum('Raporlar');
+    expect(await sekmesi(b)).toBe('raporlar');
+    const saat = await waitFor(() => { const x = b.querySelectorAll('.tc-ay-saat'); expect(x).toHaveLength(1); return x[0]!; }, { timeout: 10000 });
+    expect(saat.closest('.tc-uh-merkez-saat')).not.toBeNull();
+    expect(within(b).getAllByRole('button', { name: 'Tema değiştir' })).toHaveLength(1);
+    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    await sekmeyeGec(b, /CORE'a yazılamayanlar/, 'aktarim');
+    expect(b.querySelector('.tc-ay-saat')).toBe(saat);
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+  }, 30000);
+
+  it('T22: Hazırlık > Kalite onayı eski bantsız açılır, saat yok; İşler sekmesi bugünkü gibi (bant ve ortak saat yok)', async () => {
+    sunucuKur(YONETICI, { belgeler: tesisli });
+    arkonAc('/arkon/hazirlik?bolum=kalite');
+    const b = await bolum('Hazırlık');
+    expect(await sekmesi(b)).toBe('kalite');
+    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    expect(b.querySelector('.tc-ay-saat')).toBeNull();
+    await sekmeyeGec(b, /İşler/, 'isler');
+    await within(b).findByRole('group', { name: 'İş durumu' }, { timeout: 10000 });
+    expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    expect(b.querySelector('.tc-ay-saat')).toBeNull();
+  }, 30000);
+});
