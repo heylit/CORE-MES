@@ -445,10 +445,15 @@ export function tekBolumAcKapa(r: PurchaseRequest, k: string): void {
 // (TeklifToplamaGovdesi). Merkez HTML'i yalnız yerini bırakır; React gövdesi kalıcı düğümle buraya taşınır (ekran/TekSayfaTeklif.tsx).
 // Kalem bölme (3442-5), parçalı karar ve karşılaştırma ayrıntısı yalnız karar tablosundadır (karar-matrisi.ts); tablonun altında
 // katlı durur, "Karşılaştırmayı gör" ile açık gelir. Fiyat görmeyene katlı tablo çizilmez (teklif tablosu kendi kilit notunu yazar).
+/** 4467 D4a: ayrıntılı karşılaştırma ve kalem bölme (karar tablosu); teklif toplama sayfasında da katlı durur. Fiyat görmeyene ve teklifsiz talepte boş. */
+export function ayrintiliKararHTML(r: PurchaseRequest): string {
+  if (fiyatKilitli() || !(r.quotes || []).length) return "";
+  return evaluate(r).elig.length ? kararSayfasiHTML(r, true) : tabCompare(r);
+}
 function tekliflerIcerigi(r: PurchaseRequest): string {
   const kok = '<div class="sa-tek-teklif" data-tek-teklif-kok></div>';
-  if (fiyatKilitli() || !(r.quotes || []).length) return kok;
-  const karar = evaluate(r).elig.length ? kararSayfasiHTML(r, true) : tabCompare(r);
+  const karar = ayrintiliKararHTML(r);
+  if (!karar) return kok;
   return `${kok}<details class="adv sa-tek-karar"${V.tab === "compare" ? " open" : ""}><summary>Ayrıntılı karşılaştırma ve kalem bölme</summary>${karar}</details>`;
 }
 function tekBolumIcerigi(r: PurchaseRequest, k: string): string {

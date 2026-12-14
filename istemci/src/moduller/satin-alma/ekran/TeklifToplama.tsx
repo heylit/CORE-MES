@@ -8,19 +8,21 @@ import { ayrintidanDon } from '../merkez/bagla.ts';
 import { approvalState, awardOrders } from '../merkez/calc.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, V } from '../merkez/store.ts';
+import { ayrintiliKararHTML } from '../merkez/views.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi } from '../merkez/teklif-matrisi.ts';
 import { OLCUT_ADI, girisSatirlari, kalemKalemSatirlari, teklifTablosuSatirlari, satirBicimi, type KalemKalemSatiri, type KalemOlcutu, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
 import { teklifSartlari, type SartSatiri } from '../merkez/teklif-sartlari.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { belgeEpostasiVar } from '../merkez/belge-epostasi-kopru.ts';
-import { eylemCalistir, tedarikciyiKaldir, teklifIstendiIsaretle, toast } from '../merkez/ui.ts';
+import { eylemCalistir, kararaOnayVer, tedarikciyiKaldir, teklifIstendiIsaretle, toast } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, money, numIn, todayStr, uid } from '../merkez/util.ts';
 import { DosyaHatasi, dosyaYukle } from '../../belge-merkezi/disari.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { EpostaTaslagiPenceresi } from './EpostaTaslagiPenceresi.tsx';
 import { useTeklifGirisi } from './TeklifGirisi.tsx';
 import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
+import { onaylayabilir } from '../merkez/roles.ts';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 import './teklif-toplama.css';
 
@@ -82,6 +84,7 @@ export function TeklifToplama() {
  *  satırda, ayrıca kalem kalem görünüm. */
 export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: { r: PurchaseRequest; baslikli?: boolean; seritsiz?: boolean }) {
   const kilit = fiyatKilitli();
+  const kararHTML = baslikli ? ayrintiliKararHTML(r) : '';
   // Eylemler (teklif, tedarikçi, karar, sipariş) yalnız satın almada yazana; okuyucu sayfayı izler.
   const yazar = useYetki().var('satin-alma.yaz');
   // Teklif Talep Formu penceresi: hangi tedarikçinin formu açık (4418 D5b).
@@ -92,6 +95,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const [ekleAcik, ekleYaz] = useState(false);
   const [taslakFirma, taslakFirmaYaz] = useState<string | null>(null);
   const [kaldirFirma, kaldirFirmaYaz] = useState<string | null>(null);
+  const [onayNotu, onayNotuYaz] = useState('');
+  const [onayHatasi, onayHatasiYaz] = useState(false);
   const [digerAcik, digerAcikYaz] = useState(tabloOturumu.diger);
   const digerYaz = (v: boolean) => { tabloOturumu.diger = v; digerAcikYaz(v); };
   const [gorunum, gorunumYaz] = useState<Gorunum>(tabloOturumu.gorunum);
@@ -317,6 +322,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const kalemKalem = gorunum === 'kalem' && !giris.acik;
   const kaldirilan = kaldirFirma ? firmalar.find((f) => f.firmaId === kaldirFirma) : undefined;
   const secim = secimAcik ? secimDurumu(r) : null;
+  // 4467 D4a: eski talep sayfasındaki Onayla/Reddet; yalnız onay bekleyen kararda ve onay yetkisinde.
+  const onayVerir = yazar && !iptal && r.status === 'approval' && approvalState(r).state === 'pending' && onaylayabilir();
   return (
     <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
       {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
@@ -365,6 +372,25 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           </span>
           {secim.neden && <small className="sa-tt-not" aria-live="polite">{secim.neden}</small>}
         </section>
+      )}
+      {onayVerir && (
+        <section className="sa-tt-karar sa-tt-onay" aria-label="Onay">
+          <div className="sa-ekran-govde"><b>Karar onayınızı bekliyor</b><small>Seçim ve fiyatlar yukarıdaki tabloda; ayrıntı için Onay formu.</small></div>
+          <CokSatir etiket="Not (reddederken zorunlu)" rows={2} maxLength={500} value={onayNotu} hata={onayHatasi ? 'Ret gerekçesini yazın.' : undefined}
+            onChange={(e) => { onayNotuYaz(e.target.value); onayHatasiYaz(false); }} />
+          <span className="sa-tt-eylem">
+            <Dugme simge="file" onClick={() => { eylemCalistir('approval-form'); }}>Onay formu</Dugme>
+            <Dugme onClick={() => { if (!onayNotu.trim()) { onayHatasiYaz(true); return; } kararaOnayVer(r, 'ret', onayNotu); onayNotuYaz(''); }}>Reddet</Dugme>
+            <Dugme tur="birincil" simge="check" onClick={() => { kararaOnayVer(r, 'onay', onayNotu); onayNotuYaz(''); }}>Onayla</Dugme>
+          </span>
+        </section>
+      )}
+      {kararHTML && (
+        // 4467 D4a: eski talep sayfasındaki karar tablosu (kalem bölme, parçalı karar) buraya taşındı; içerik ve kurallar aynı.
+        <details className="adv sa-tek-karar">
+          <summary>Ayrıntılı karşılaştırma ve kalem bölme</summary>
+          <div dangerouslySetInnerHTML={{ __html: kararHTML }} />
+        </details>
       )}
       {siparisler.length > 0 && (
         <AcilirBolum baslik="Siparişler" sayi={siparisler.length} simge="cart" ilkAcik>
