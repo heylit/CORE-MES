@@ -1624,8 +1624,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3388 a: depo istasyonunda stok işleri sekmesi; seçilen iş üretim görünümünün yerine bütün alanı alır.
   const depoSekmeleri = ist.t === 'depo' && !pv ? <DepoSekmeleri secili={depoSekme} sec={depoSekmeYaz} kabulModu={kabulAdimi} /> : null;
   const depoIsi = depoSekmeleri && depoSekme !== 'toplama' ? <DepoIsi sekme={depoSekme} dar={dar} /> : null;
-  // 4485: satır geniş ekranda üst paneldedir; darda üretim görünümündeki uyarı şerididir (alçak telefonda şerit çizilmez).
-  const bildirimSatiriVar = !pv && depoIsi === null && !(away && gorunur) && (!dar || (mv === 'prod' && !alcak));
+  // 4485: satır geniş ekranda üst paneldedir; darda üretim görünümündeki uyarı şerididir (alçak telefonda şerit çizilmez) ya da
+  // Bildirimler sekmesinin tablosudur.
+  const bildirimSatiriVar = !pv && depoIsi === null && !(away && gorunur) && (!dar || mv === 'bild' || (mv === 'prod' && !alcak));
   useEffect(() => { satirda(bildirimSatiriVar); }, [bildirimSatiriVar, satirda]);
   const takimKarti = kaliteIstasyonu ? null : <TakimKarti takimlar={RL.prod.tools} is={o} degisti={changeTool} kilitli={!uretir} />;
   const analiz = <Analiz c={SC} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;

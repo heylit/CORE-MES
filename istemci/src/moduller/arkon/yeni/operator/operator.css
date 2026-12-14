@@ -981,6 +981,8 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-uyari-seridi[data-durum="calisiyor"] { --c: var(--run); }
 /* 4485: işlem iletisi şeritte; metin düğmesi şeridi doldurur, Geri al ve kapat sağda. */
 .tc-ay1-uyari-seridi[data-ileti] { gap: var(--b-1); padding-inline-end: 0; cursor: default; }
+/* İleti şeritte üç satıra kadar sarılır (büyük yazıda iki satır kesiyordu); tamamı dokununca Bildirimler'de. */
+.tc-ay1-dar .tc-ay1-uyari-seridi[data-ileti] span { -webkit-line-clamp: 3; line-clamp: 3; }
 /* Telefonda bildirim (ör. numune kalitede, bekleme ve açıklama) tek satıra kesilince okunmuyordu; Şimdi kartında da artık yok: metin sarılır. */
 .tc-ay1-dar .tc-ay1-uyari-seridi span { white-space: normal; overflow-wrap: anywhere; }
 /* Uzun not dört-altı satır kalın yazıyla sayacı ilk ekrandan itiyordu: telefonda en çok iki satır; tamamı dokununca Bildirimler'de. */
