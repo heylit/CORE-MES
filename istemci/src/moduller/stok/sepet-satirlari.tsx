@@ -78,7 +78,7 @@ export function OncekiSepetSatiri({ istasyonId, x }: { istasyonId: number; x: Ge
     return c;
   }), null, () => setKimlik(yeniKimlik()));
   const cekGonder = (m: string) => cek.komut.mutate({
-    istasyonId, kaynakIstasyonId: x.kaynak.id, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, miktar: m, kaynakKimligi: kimlik,
+    istasyonId, kaynakIstasyonId: x.kaynak.id, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, miktar: m, kaynakKimligi: kimlik, uretimEmriId: x.uretimEmriId,
   });
   return (
     <li className="tc-stok-is tc-stok-teslim-satir">
@@ -109,7 +109,8 @@ export const SONRAKI_YOK: Record<NonNullable<IstasyonSepetiSatiri['sonrakiYok']>
   'rota-disi': null,
 };
 
-// emirli: gönderim satırın emriyle yazılır (iki sepet, 745); gelen sepet yoldaki teslimi emirden bulur. Panel sepeti emirsiz gönderir.
+// emirli: gönderim satırın emriyle yazılır (iki sepet, 745); gelen sepet yoldaki teslimi emirden bulur. Panel sepeti emirsiz gönderir;
+// rezerv payı satırı (4481 D2) emirsiz partiden emre ayrılan paydır, her yerde emriyle gider (yoksa başka emrin rezervine takılır).
 // Sarf yalnız sayımdan düşer (896 a): sepet satırında elle kullanım yoktur.
 // kilitli: toplu gönderim sürerken satır düğmesi kapalıdır; aynı satır ikinci kimlikle iki kez gönderilmesin.
 // 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" tek dokunuştur: teslim yolda açılır ve malzeme etiketi bu cihazda basılır. Adet kasa
@@ -148,7 +149,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: 
               if (hedef === null) return;
               gonder.komut.mutate({
                 malzemeId: x.malzemeId, miktar: adet === adetGirdisi(x.miktar) ? x.miktar : miktarGirdisi(adet), partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef,
-                not: null, kaynakKimligi: kimlik, ...(emirli ? { uretimEmriId: x.uretimEmriId } : {}),
+                not: null, kaynakKimligi: kimlik, ...(emirli || x.rezervPayi === true ? { uretimEmriId: x.uretimEmriId } : {}),
               });
             }}>Etiket bas ve teslim et</Dugme>
           </div>
@@ -225,7 +226,7 @@ export function RotayaGoreGonder({ istasyonId, satirlar, suruyor }: {
       for (const x of gidenler) {
         const g: TeslimGonderGovdesi = {
           malzemeId: x.malzemeId, miktar: x.miktar, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef: { istasyonId: x.sonraki!.istasyonId },
-          not: null, kaynakKimligi: yeniKimlik(),
+          not: null, kaynakKimligi: yeniKimlik(), ...(x.rezervPayi === true ? { uretimEmriId: x.uretimEmriId } : {}),
         };
         try { teslimler.push(...cevaptakiTeslimler(await korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g))); giden += 1; } catch (h) {
           const onayli = h instanceof ApiHatasi && h.govde.kod === 'ONAY_GEREKLI';
