@@ -643,6 +643,11 @@ export async function emirleriListele(db: Db, durum: EmirDurumu | undefined): Pr
   return { emirler: await emirlereCevir(db, (await sorgular.emirleriGetir(db, durum ?? null, true)).filter((e) => !e.ustKayit)) };
 }
 
+// 4471 D3: karar bekleyen parçası olan bitmiş emirler (Kalite Merkezi ilk parça bekleyenleri).
+export async function kararBekleyenBitmisEmirler(db: Db): Promise<Emir[]> {
+  return emirlereCevir(db, (await sorgular.kararBekleyenBitmisEmirleriGetir(db)).filter((e) => !e.ustKayit));
+}
+
 // Salt okunur liste: istasyonsuz emirler yalnız istenirse gelir; Atölye, Stok ve Arkon'un açık emir okuması istasyonlu kalır.
 export async function izlemeListesi(
   db: Db, durum: EmirDurumu | undefined, istasyonsuzDahil: boolean, hepsi = false,
@@ -1199,11 +1204,22 @@ export async function emirBitir(
   // 2521 b: ilk parça kararı bekleyen parça varken adım (adımsız emirde emir) bitmez; karar Kalite Merkezi'ndedir.
   const kararIhlali = kararBekleyenBitisIhlali(sayac.kararBekliyor, calisan?.opNo ?? null);
   // 4275 (karar 07.12 SM3 "c"): elle girişte Uyarıyla geç seçiliyse adım biter, bekleyen parça kararı Kalite'de sürer.
-  if (kararIhlali !== null) await elleEngel(db, 'ilk-parca', 'ilk-parca', kararIhlali, cakisma(kararIhlali));
+  // 4471 D3: terminalde "İlk parça kararı beklerken bitirme" satırı (Durdurur / Uyarır); Uyarır'da iz yazılır, bekleyen Kalite'de kalır.
+  let kararUyarisi: string | null = null;
+  if (kararIhlali !== null) {
+    if (elleKanalindaMi(db)) await elleEngel(db, 'ilk-parca', 'ilk-parca', kararIhlali, cakisma(kararIhlali));
+    else if (kayitKaynaklari.has(db) || (await kuralEtkisi(db, 'ilk-parca-bitirme')) !== 'gec') throw cakisma(kararIhlali);
+    else {
+      await sorgular.kuralGecisiEkle(db, {
+        uretimEmriId: id, isEmriId: adimId, kisiId, kural: 'ilk-parca-bitirme', kip: 'gec', eylem: 'bitir', gerekce: null, ayrinti: kararIhlali, makineIdleri: [],
+      });
+      kararUyarisi = `${kararIhlali.replace(/ Kalite Merkezi kararı gelmeden iş bitirilemez\.$/, '')} Adım bitti; karar Kalite Merkezi'nde bekliyor.`;
+    }
+  }
   const mevcut = sayac.saglam;
   const fark = (saglamAdet ?? mevcut) - mevcut;
   const kapanis = mevcut + fark;
-  const uyarilar = [await adimGirdisiUyarisi(db, emir, hepsi, calisan, fark), calisan === null ? null : await eksiyleBitisUyarisi(db, hepsi, calisan, kapanis)];
+  const uyarilar = [kararUyarisi, await adimGirdisiUyarisi(db, emir, hepsi, calisan, fark), calisan === null ? null : await eksiyleBitisUyarisi(db, hepsi, calisan, kapanis)];
   const an = await komutAni(db, id);
   const makineId = fark === 0 ? null : await sayimMakinesiSec(db, adimId, kisiId, null);
   if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, refakatPartisiId, adimId, makineId);

@@ -13,6 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { adimKararSayaclari, adimliEmirAyrintisi, emirBaslat, emirBitir, emirNolari, emirSayim, kararSayaclari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { adimIlkParcaKararlari, ilkParcaKarari, ilkParcaKararlari } from './disari.ts';
+import { ilkParcaBekleyenListesi } from './servis.ts';
 
 // 229 a: ilk parça kararı Kalite Merkezi'nden çıkar; emrin karar bekleyen sayımı onayda sağlama, retde redde geçer.
 describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
@@ -200,6 +201,37 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const sonra = (await bekleyenler(kalite)).json() as { emirler: { uretimEmriId: number }[] };
     assert.ok(!sonra.emirler.some((e) => e.uretimEmriId === bekleyen), 'karar verilen emir listeden düştü');
     assert.equal(sonra.emirler.length, onceki);
+  });
+
+  // 4471 D3 (Risk U1, Test T32/T40): "İlk parça kararı beklerken bitirme" Uyarır iken son adım biter, emir biter; bekleyen Kalite Merkezi
+  // listesinde kalır ve bitmiş emirde karar verilir. Durdurur'da bugünkü ret; bekleyeni olmayan bitmiş emir listeye girmez.
+  test('4471 D3 Uyarır: bekleyenle biten emir bekleyenler listesinde kalır, kararla düşer (ret redde); Durdurur reddeder', async () => {
+    const AYAR = 'uretim-emirleri.terminal-ilk-parca-bitirme';
+    const ayar = (deger: string) => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, to_jsonb($2::text), $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+      [AYAR, deger, yoneticiId]);
+    const listede = async (id: number) =>
+      (await o().vt.tx((db) => ilkParcaBekleyenListesi(db))).emirler.filter((e) => e.uretimEmriId === id).map((e) => e.kararBekleyenAdet);
+    try {
+      await ayar('durdur');
+      const durdurulan = await baslamisEmir();
+      await kararBekleyen(durdurulan, 2);
+      await assert.rejects(o().vt.tx((db) => emirBitir(db, operator, durdurulan)), /ilk parça kararı bekliyor/);
+
+      await ayar('gec');
+      const emir = await baslamisEmir();
+      await kararBekleyen(emir, 2);
+      const r = await o().vt.tx((db) => emirBitir(db, operator, emir));
+      assert.equal(r.emir.durum, 'bitti');
+      assert.match(r.uyari ?? '', /2 parça ilk parça kararı bekliyor.*Adım bitti; karar Kalite Merkezi'nde bekliyor\./);
+      assert.deepEqual(await listede(emir), [2], 'bitmiş emrin bekleyeni listede');
+      const bitmisBekleyensiz = await baslamisEmir();
+      await o().vt.tx((db) => emirBitir(db, operator, bitmisBekleyensiz));
+      assert.deepEqual(await listede(bitmisBekleyensiz), [], 'bekleyeni olmayan bitmiş emir listede yok');
+      assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret')), { adet: 2 });
+      assert.deepEqual(await sayaclar(emir), { kararBekliyor: 0, red: 2 });
+      assert.deepEqual(await listede(emir), [], 'karar verilince düşer');
+    } finally { await ayar('durdur'); }
   });
 
   // 744 a, 756 a: karar adımındır. Op10'un kararı Op20'nin bekleyenini kapatmaz ve Op20'ye sayılmaz; başka emrin adımı reddedilir.

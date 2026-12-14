@@ -41,6 +41,8 @@ export async function acikEmirler(db: Db): Promise<Emir[]> {
   for (const durum of ACIK_EMIR_DURUMLARI) emirler.push(...(await servis.emirleriListele(db, durum)).emirler);
   return emirler;
 }
+// 4471 D3: Uyarır'la son adımı biten emrin ilk parça kararı bitmiş emirde verilir; Kalite Merkezi bekleyen listesi bunları da alır.
+export const kararBekleyenBitmisEmirler = (db: Db): Promise<Emir[]> => servis.kararBekleyenBitmisEmirler(db);
 
 // Satın alma talebinin bağlanabileceği emirler (3579): açık her emir, istasyonsuz olan da. Sıradaki adımı fason ya da kaynaksız emrin
 // istasyonu boştur; talep tam da böyle emirler için açılır, sunucu bağı yalnız duruma göre denetler.
