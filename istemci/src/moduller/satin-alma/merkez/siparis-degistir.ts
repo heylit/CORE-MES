@@ -6,7 +6,7 @@
 import type { SiparisDegisikligi, SiparisDegisikligiOgesi, SiparisDegistirGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest } from "./tipler.ts";
 import { awardOrders, orderDue, siparisEtiketi, supName } from "./calc.ts";
-import { esc, fmtDate, isNum, money, numIn, parseNum } from "./util.ts";
+import { esc, fmtDate, isNum, money, numIn } from "./util.ts";
 
 export interface DSatir {
   itemId: string; name: string; qty: number; unit: string; price: number | null; exp: string; note: string; received: number; iptal: boolean;
@@ -136,26 +136,7 @@ export function degisiklikGovdesi(t: DTaslak): Omit<SiparisDegistirGovdesi, "sur
   };
 }
 
-/** Penceredeki alanlar taslağa okunur (çizimden önce; girilen kaybolmasın). */
-export function degisiklikTaslaginiOku(t: DTaslak, kok: ParentNode): void {
-  const v = (id: string): string | null => kok.querySelector<HTMLInputElement>(`#${id}`)?.value ?? null;
-  t.satirlar.forEach((s, i) => {
-    const m = v(`sd-m-${i}`); if (m !== null) s.qty = parseNum(m) ?? NaN;
-    const p = v(`sd-p-${i}`); if (p !== null) s.price = parseNum(p);
-    const e = v(`sd-t-${i}`); if (e !== null) s.exp = e;
-    const n = v(`sd-n-${i}`); if (n !== null) s.note = n;
-  });
-  const vade = v("sd-vade"); if (vade !== null) t.baslik.payDays = Math.max(0, Math.round(parseNum(vade) ?? t.baslik.payDays));
-  const kdv = v("sd-kdv"); if (kdv !== null) t.baslik.kdv = kdv.trim();
-  const ty = v("sd-yer"); if (ty !== null) t.baslik.teslimYeri = ty;
-  const tn = v("sd-tnot"); if (tn !== null) t.baslik.tedarikciNotu = tn;
-  const icn = v("sd-inot"); if (icn !== null) t.baslik.icNot = icn;
-  const g = v("sd-gerekce"); if (g !== null) t.gerekce = g;
-  const tk = v("sd-teyit"); if (tk !== null) t.teyitKisi = tk;
-  const tt = v("sd-teyit-tarihi"); if (tt !== null) t.teyitTarihi = tt;
-}
 
-const KILIT = (neden: string) => `<span class="sub" data-sd-kilit>kilitli: ${esc(neden)}</span>`;
 /** Önce / sonra: görünen ok ve ekran okuyucuya "önce", "sonra" (Arayüz Y1); renk yalnız ek ipucudur. */
 export function onceSonra(once: string | null, sonra: string | null): string {
   const o = once === null || once === "" ? "boş" : once;
@@ -165,69 +146,7 @@ export function onceSonra(once: string | null, sonra: string | null): string {
 const degerMetni = (alan: SiparisDegisikligiOgesi["alan"], x: string | null): string | null =>
   (x === null ? null : alan === "termin" ? fmtDate(x) : alan === "kdvOrani" ? `%${x}` : x);
 
-/** Canlı özet şeritleri (onay tahmini, etki, tutar). aria-live: sınıf değişince duyulur (Arayüz Y2). */
-export function degisiklikSeridiHTML(t: DTaslak, x: DTahmin, ortam: { onayli: boolean; dortGoz: boolean }): string {
-  const onayaGider = x.nedenler.length > 0;
-  const dogrudan = onayaGider && ortam.onayli && !ortam.dortGoz;
-  const sinif = !onayaGider
-    ? `<b>Tahmini: onaysız, geçmişe yazılır.</b> Kayıtla sipariş R${t.no + 1} olur.`
-    : dogrudan ? `<b>Dört göz kapalı: doğrudan uygulanır.</b> Geçmişe "dört gözsüz" yazılır. Nedenler: ${esc(x.nedenler.join("; "))}.`
-    : `<b>Tahmini: onaya gider.</b> ${esc(x.nedenler.join("; "))}.${ortam.onayli ? " Onay yetkiniz olsa da ikinci bir kişi onaylar (dört göz)." : ""} Onaylanana kadar sipariş R${t.no} hâliyle geçerli.`;
-  const kalan = t.satirlar.filter((s) => !s.iptal && s.qty - s.received > 0.00005).map((s) => `${s.name} ${numIn(s.qty - s.received)} ${s.unit}`);
-  const terminKayan = t.satirlar.some((s) => !s.iptal && s.exp !== s.ilk.exp);
-  const fark = x.once !== null && x.sonra !== null ? x.sonra - x.once : null;
-  return `<div class="stack" data-sa-sd-serit aria-live="polite">
-    <div class="callout small" data-sd-sinif="${onayaGider ? (dogrudan ? "dogrudan" : "onay") : "onaysiz"}"><span class="flag ${onayaGider ? "warn" : "good"}">${onayaGider ? (dogrudan ? "dört gözsüz" : "onaya gider") : "onaysız, izli"}</span> ${sinif} <span class="muted">Kesin sınıfı sunucu verir.</span></div>
-    <div class="small"><b>Etki${onayaGider && !dogrudan ? " (onaydan sonra)" : ""}:</b> mal kabulde kalan ${kalan.length ? esc(kalan.join(", ")) : "yok"}${terminKayan ? "; plan termini değişen satırlarda yeniden hesaplanır" : ""}${t.satirlar.some((s) => s.iptal) ? `; ${t.satirlar.filter((s) => s.iptal).length} satır iptal edilecek` : ""}.</div>
-    <div class="small" data-sd-tutar><b>Tutar (KDV hariç, ${esc(t.currency)}):</b> ${x.once === null || x.sonra === null ? "hesaplanamadı" : `${money(x.once, t.currency)} → ${money(x.sonra, t.currency)}${fark !== null && Math.abs(fark) > 0.005 ? ` <b>${fark > 0 ? "+" : "−"}${money(Math.abs(fark), t.currency)}</b>` : ""}`}</div>
-  </div>`;
-}
 
-/** Pencerenin gövdesi ve alt şeridi (3574 ekran D). */
-export function siparisDegistirHTML(t: DTaslak, secenekler: { quoteId: string; etiket: string; firma: string }[], ortam: { onayli: boolean; dortGoz: boolean }): string {
-  const ro = t.kapali !== null;
-  const kilitli = t.irsaliyeli || ro;
-  const dis = (k: boolean) => (k ? " disabled" : "");
-  const x = degisiklikTahmini(t);
-  const hatalar = degisiklikHatalari(t);
-  const hataliMi = (id: string) => (t.hata && hatalar.some((h) => h.alan === id) ? ' aria-invalid="true"' : "");
-  const satir = (s: DSatir, i: number) => {
-    const ad = esc(s.name);
-    const iptalRozet = s.iptal ? ` <span class="flag bad">${s.received > 0 ? `iptal: teslim alınana iner` : "iptal edilecek"}</span>` : "";
-    const eski = (deg: boolean, metin: string) => (deg ? `<span class="sub"><span class="sr-only">önceki değer </span><del>${esc(metin)}</del></span>` : "");
-    return `<tr${s.iptal ? ' class="off"' : ""} data-sd-satir="${i}"><td class="lead" data-l="Kalem">${ad}${iptalRozet}${s.received > 0 ? `<span class="sub">kısmi teslim</span>` : ""}</td>
-      <td class="r num" data-l="Teslim alınan">${numIn(s.received)} ${esc(s.unit)}</td>
-      <td class="r" data-l="Miktar (${esc(s.unit)})">${eski(!ayni(s.qty, s.ilk.qty) && !s.iptal, numIn(s.ilk.qty))}<input class="num" type="text" inputmode="decimal" id="sd-m-${i}" value="${numIn(s.qty)}" aria-label="${ad} miktar"${hataliMi(`sd-m-${i}`)}${dis(kilitli || s.iptal)}>${s.received > 0 && !kilitli ? `<span class="sub">en az ${numIn(s.received)}</span>` : ""}${t.irsaliyeli ? KILIT("irsaliyeli") : ""}</td>
-      <td class="r" data-l="Birim fiyat (${esc(t.currency)})">${eski(!ayni(s.price, s.ilk.price) && !s.iptal, s.ilk.price === null ? "–" : numIn(s.ilk.price))}<input class="num" type="text" inputmode="decimal" id="sd-p-${i}" value="${s.price === null ? "" : numIn(s.price)}" aria-label="${ad} birim fiyat"${hataliMi(`sd-p-${i}`)}${dis(kilitli || s.iptal)}>${t.irsaliyeli ? KILIT("irsaliyeli") : ""}</td>
-      <td data-l="Termin">${eski(s.exp !== s.ilk.exp && !s.iptal, s.ilk.exp ? fmtDate(s.ilk.exp) : "siparişin")}<input type="date" required id="sd-t-${i}" value="${esc(s.exp)}" aria-label="${ad} termin"${hataliMi(`sd-t-${i}`)}${dis(kilitli || s.iptal)}>${t.irsaliyeli ? KILIT("irsaliyeli") : ""}</td>
-      <td data-l="Not"><input type="text" id="sd-n-${i}" value="${esc(s.note)}" maxlength="500" aria-label="${ad} satır notu"${dis(ro || s.iptal)}></td>
-      <td data-l="">${kilitli ? "" : s.iptal ? `<button class="btn sm ghost" data-act="sd-iptal" data-i="${i}" aria-label="${ad} iptalini geri al">Geri al</button>`
-        : `<button class="btn sm ghost danger" data-act="sd-iptal" data-i="${i}" aria-label="${ad} satırını iptal et">Satırı iptal et</button>`}</td></tr>`;
-  };
-  const secici = secenekler.length > 1 ? `<label class="f"><span>Sipariş</span><select id="sd-siparis" data-act-change="sd-siparis">${secenekler.map((o) => `<option value="${o.quoteId}"${o.quoteId === t.quoteId ? " selected" : ""}>${esc(o.etiket)}, ${esc(o.firma)}</option>`).join("")}</select></label>` : "";
-  const hataListesi = t.hata ? `<div class="callout small" role="alert" data-sd-hata><b>Kaydedilmedi.</b> ${esc(t.hata)}${hatalar.length ? `<ul>${hatalar.map((h) => `<li>${esc(h.ileti)}</li>`).join("")}</ul>` : ""}</div>` : "";
-  return `<div class="mh"><h2>Siparişi değiştir: ${esc(t.etiket)}</h2></div><div class="mb stack" data-sa-siparis-degistir data-quote="${t.quoteId}">
-    <div class="row small"><span class="flag mute">${esc(t.firma)}</span><span class="flag info">şu an R${t.no}</span>${t.irsaliyeli ? '<span class="flag bad">Logo\'da irsaliyeli</span>' : ""}${ro ? '<span class="flag bad">salt okunur</span>' : ""}</div>
-    ${secici}
-    ${ro ? `<p class="callout small">${esc(t.kapali!)}</p>` : t.irsaliyeli ? '<p class="callout small">Bu siparişin Logo\'da irsaliyesi var. Miktar, fiyat, termin, satır iptali, vade ve KDV değişmez; yalnız notlar ve teslim yeri. Kalan için "Kalanı kapat".</p>' : ""}
-    ${hataListesi}
-    <div class="tw"><table class="itbl rt sp-tablo"><caption class="sr-only">Sipariş satırları</caption><thead><tr><th>Kalem</th><th class="r">Teslim alınan</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th>Termin</th><th>Not</th><th><span class="sr-only">Satır eylemi</span></th></tr></thead>
-      <tbody>${t.satirlar.map(satir).join("")}</tbody></table></div>
-    <div class="grid g2">
-      <label class="f"><span>Ödeme şartı (vade gün)${t.baslik.payDays !== t.ilkBaslik.payDays ? ` <small><span class="sr-only">önceki </span><del>${t.ilkBaslik.payDays}</del></small>` : ""}</span><input type="text" inputmode="numeric" id="sd-vade" value="${t.baslik.payDays}"${dis(kilitli)}>${t.irsaliyeli ? KILIT("irsaliyeli") : ""}</label>
-      <label class="f"><span>KDV oranı (%) <small>boş: genel oran</small></span><input type="text" inputmode="decimal" id="sd-kdv" value="${esc(t.baslik.kdv)}"${hataliMi("sd-kdv")}${dis(kilitli)}>${t.irsaliyeli ? KILIT("irsaliyeli") : ""}</label>
-      <label class="f"><span>Teslim yeri</span><input type="text" id="sd-yer" maxlength="200" value="${esc(t.baslik.teslimYeri)}"${dis(ro)}></label>
-      <label class="f"><span>Tedarikçiye not <small>sipariş metnine girer</small></span><textarea id="sd-tnot" rows="2" maxlength="2000"${dis(ro)}>${esc(t.baslik.tedarikciNotu)}</textarea></label>
-      <label class="f"><span>İç not <small>tedarikçi görmez</small></span><textarea id="sd-inot" rows="2" maxlength="2000"${dis(ro)}>${esc(t.baslik.icNot)}</textarea></label>
-    </div>
-    <div class="grid g2">
-      <label class="f"><span>Gerekçe <small>zorunlu</small></span><textarea id="sd-gerekce" rows="2" maxlength="500" placeholder="Örn. tedarikçi kalan miktarı iki haftada verebiliyor"${hataliMi("sd-gerekce")}${dis(ro)}>${esc(t.gerekce)}</textarea></label>
-      <label class="f"><span>Tedarikçi teyidi <small>isteğe bağlı: kim, nasıl</small></span><input type="text" id="sd-teyit" maxlength="200" value="${esc(t.teyitKisi)}" placeholder="Örn. telefon, satış temsilcisi"${dis(ro)}></label>
-      <label class="f"><span>Teyit tarihi</span><input type="date" id="sd-teyit-tarihi" value="${esc(t.teyitTarihi)}"${dis(ro)}></label>
-    </div>
-    ${x.ogeler.length ? degisiklikSeridiHTML(t, x, ortam) : '<p class="small muted" data-sa-sd-serit aria-live="polite">Henüz değişiklik yok.</p>'}
-  </div><div class="mf"><button class="btn ghost" data-act="close">Vazgeç</button>${ro ? "" : `<button class="btn primary" data-act="sd-kaydet"${t.gonderiliyor ? ' disabled aria-busy="true"' : ""}>${t.gonderiliyor ? "Kaydediliyor…" : "Kaydet"}</button>`}</div>`;
-}
 
 const SONUC_ROZETI: Record<SiparisDegisikligi["sonuc"], string> = {
   onaysiz: '<span class="flag good">onaysız, izli</span>', onaylandi: '<span class="flag good">onaylandı</span>',
@@ -282,11 +201,3 @@ export function degisiklikOnerisiHTML(r: PurchaseRequest, onaylayabilir: boolean
     ${eylem}</div>`;
 }
 
-/** Sipariş adımındaki giriş düğmesi; bekleyen değişiklik varken kapalı ve nedeni okunur (R4). */
-export function siparisDegistirDugmesi(r: PurchaseRequest): string {
-  // 4419 Madde 1 a: Logo'dan alınan siparişin satırı, miktarı ve fiyatı Logo'da değişir; CORE Logo'ya yazmaz.
-  if (r.award?.logo?.logodanAlindi) return '<button class="btn" data-act="order-change" aria-disabled="true" aria-describedby="sd-logodan-neden">Siparişi değiştir</button><span class="small muted" id="sd-logodan-neden">Bu sipariş Logo\'dan alındı; satır, miktar, fiyat, iptal ve kapatma Logo\'da yapılır. Termin ve not burada girilir.</span>';
-  return r.siparisOnerisi
-    ? '<button class="btn" data-act="order-change" aria-disabled="true" aria-describedby="sd-bekleyen-neden">Siparişi değiştir</button><span class="small muted" id="sd-bekleyen-neden">Önce bekleyen değişiklik sonuçlansın.</span>'
-    : '<button class="btn" data-act="order-change">Siparişi değiştir</button>';
-}

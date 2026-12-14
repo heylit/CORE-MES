@@ -69,7 +69,7 @@ const BOLUNMUS_IRSALIYE: SiparisIrsaliyeleriCevabi = { irsaliyeler: [
 ] };
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
 
-afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; V.siparis = null; V.siparisSekme = 'kalemler'; V.siparisDuzenle = false; });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; V.siparis = null; V.siparisSekme = 'kalemler'; });
 
 interface Acilis { takipDurumu?: number; fiyatGorur?: boolean; talep?: Talep; takip?: SiparisTakibiCevabi; irsaliye?: SiparisIrsaliyeleriCevabi; teklif?: string; ac?: boolean }
 async function siparisiAc({ takipDurumu = 200, fiyatGorur = true, talep = TALEP, takip = TAKIP, irsaliye = IRSALIYE, teklif = QA, ac = true }: Acilis = {}): Promise<{ kok: HTMLElement; kapat: () => void }> {
