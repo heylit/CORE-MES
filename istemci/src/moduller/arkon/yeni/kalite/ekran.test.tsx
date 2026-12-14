@@ -33,7 +33,7 @@ describe('A4 sayfaları', () => {
   it('Kalite onayları: kural kapalıyken onay istenmediği yazar, açılış yazmaz; bağlantı yalnız Kalite Merkezi\'ni görene', async () => {
     const istekler = sunucuKur(KALITE, { belgeler });
     arkonAc('/arkon/kalite');
-    let b = await bolum('Kalite onayları');
+    let b = await bolum('Hazırlık');
     expect((await within(b).findByText(/Kaliteye onay kuralı kapalı/, undefined, { timeout: 10000 }))).toBeTruthy();
     expect(within(b).queryByText(/Numune sırası/)).toBeNull();
     expect(within(b).queryByRole('link', { name: 'Kalite Merkezi\'ni aç' })).toBeNull();
@@ -43,7 +43,7 @@ describe('A4 sayfaları', () => {
 
     sunucuKur({ ...KALITE, kullanici: { ...KALITE.kullanici, islemler: [...KALITE.kullanici.islemler, 'sayfa.kalite-merkezi'] } }, { belgeler });
     arkonAc('/arkon/kalite');
-    b = await bolum('Kalite onayları');
+    b = await bolum('Hazırlık');
     const baglanti = await within(b).findByRole('link', { name: 'Kalite Merkezi\'ni aç' }, { timeout: 10000 });
     expect(baglanti.getAttribute('href')).toBe('/kalite-merkezi');
   }, 30000);
@@ -57,7 +57,7 @@ describe('A4 sayfaları', () => {
     };
     sunucuKur(KALITE, { belgeler: onayli });
     arkonAc('/arkon/kalite');
-    const b = await bolum('Kalite onayları');
+    const b = await bolum('Hazırlık');
     expect(await within(b).findByLabelText('E-9 onay bekliyor', undefined, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryByText(/Kaliteye onay kuralı kapalı/)).toBeNull();
   }, 30000);
@@ -65,7 +65,7 @@ describe('A4 sayfaları', () => {
   it('Bakım: bakımcı arıza açar ve plan ekler; amir arıza açar ama plan ekleyemez; açılış yazmaz', async () => {
     let istekler = sunucuKur(BAKIM, { belgeler });
     arkonAc('/arkon/bakim');
-    let b = await bolum('Bakım');
+    let b = await bolum('Üretim');
     expect(await within(b).findByText('Kaçak', { exact: false }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).getByRole('button', { name: /Arıza kaydı aç/ })).toBeTruthy();
     expect(within(b).getByRole('button', { name: /Üstlen/ })).toBeTruthy();
@@ -79,7 +79,7 @@ describe('A4 sayfaları', () => {
 
     istekler = sunucuKur(AMIR, { belgeler });
     arkonAc('/arkon/bakim');
-    b = await bolum('Bakım');
+    b = await bolum('Üretim');
     expect(await within(b).findByRole('button', { name: /Arıza kaydı aç/ }, { timeout: 10000 })).toBeTruthy();
     fireEvent.click(within(b).getByRole('button', { name: /Periyodik bakım/ }));
     expect(await within(b).findByText('Yağ değişimi')).toBeTruthy();
