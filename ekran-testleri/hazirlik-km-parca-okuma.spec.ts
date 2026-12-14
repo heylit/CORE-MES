@@ -19,14 +19,13 @@ test.describe('3895 a Hazırlık Kalite Merkezi parça okuması', () => {
     const parca = page.waitForResponse((c) => new URL(c.url()).pathname === `/api/kalite-merkezi/studyo/parcalar/${String(PAKET.malzemeNo)}`, { timeout: 20_000 });
     await ac('/arkon/hazirlik');
     await page.getByRole('table', { name: 'Hazırlık listesi' }).getByRole('button', { name: /^Op 10/ }).click();
-    const duzen = page.getByRole((page.viewportSize()?.width ?? 0) >= 1024 ? 'dialog' : 'region', { name: 'İş paketi' });
+    const duzen = page.getByRole('region', { name: 'İş paketi' });
     await expect(duzen.getByRole('heading', { name: /ORN-UE-0901/ })).toBeVisible();
     expect((await parca).status()).toBe(200);
     const adimlar = duzen.getByRole('list', { name: 'Hazırlık adımları' });
-    await adimlar.getByRole('button', { name: 'Dokümanlar' }).click();
+    await adimlar.getByRole('button', { name: /Çizim ve kontrol planı$/ }).click();
     await expect(duzen.getByRole('region', { name: 'Kalite Merkezi’nden' })).toBeVisible();
     await expect(duzen.getByText(/Kalite Merkezi’ni okuma yetkin yok/)).toHaveCount(0);
-    await adimlar.getByRole('button', { name: 'Kontrol planı' }).click();
     await expect(duzen.getByText(/Kalite Merkezi’ni okuma yetkin yok/)).toHaveCount(0);
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     expect(km.every((y) => y.startsWith('/api/kalite-merkezi/studyo/parcalar/'))).toBe(true);

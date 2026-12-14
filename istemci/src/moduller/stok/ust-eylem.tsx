@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import type {
   GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, IstekAcGovdesi, IstekMalzemeleriCevabi, KisiKoduCevabi, MalzemeYerleriCevabi, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, TeslimYeri, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Girdi, KodOkuyucu, OnayPenceresi, Pencere, Rozet, Secim, Simge, useBildirim, type KomutIsleyici, type Secenek } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, OnayPenceresi, Pencere, Rozet, Secim, Simge, useBildirim, type KomutIsleyici, type Secenek } from '../../ortak/arayuz/index.ts';
 import type { UstEylem } from '../../ortak/rota/ust-eylemler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -227,7 +227,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
         ) : (
           <>
             <div className="tc-stok-teslim-geri">
-              <Dugme simge="back" onClick={() => git('ana')}>Kameraya dön</Dugme>
+              <Dugme simge="back" aria-label="Kameraya dön" onClick={() => git('ana')} />
               {yer}
             </div>
             {icerik}
@@ -337,10 +337,10 @@ function Kutucuk({ simge, baslik, alt = null, sayi, vurgu = false, ac }: { simge
 function GonderilenTeslim({ t }: { t: Teslim }) {
   const iptal = useStokKomutu((g: { surum: number }) => api.post(`/stok/teslimler/${t.id}/iptal-et`, g), `${t.no} geri çekildi.`);
   return (
-    <TeslimSatiri t={t}>
+    <TeslimSatiri t={t} sade>
       {t.durum === 'yolda' && (
-        <div className="tc-stok-dugmeler">
-          <Dugme simge="back" yukleniyor={iptal.komut.isPending} onClick={() => iptal.komut.mutate({ surum: t.surum })}>Geri çek</Dugme>
+        <div className="tc-stok-kart-eylem">
+          <Dugme tur="ikincil" simge="back" yukleniyor={iptal.komut.isPending} onClick={() => iptal.komut.mutate({ surum: t.surum })}>Geri çek</Dugme>
         </div>
       )}
     </TeslimSatiri>
@@ -621,15 +621,25 @@ function BanaGelenler({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; ista
 // Terminalden açılınca istasyon terminalinkidir (#24).
 function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null; okunan: Okunan | null; buradaki: number | null; depoSepeti: boolean }) {
   const buradaki = o.buradaki;
+  const gonderilen = o.kutu.gonderdiklerim;
+  // 4489: üç başlıklı bölüm: elimdeki sepet, gönderdiklerim (yalnız varsa), başka yere teslim formu (katlı; kişi okutulduysa açık).
+  const sevk = o.okunan?.cevap.tur === 'malzeme' ? <PanelSevk key={o.okunan.kod} okunan={o.okunan} /> : null;
+  const sepet = <Sepet kutu={o.kutu} depoSepeti={o.depoSepeti} buradaki={buradaki} />;
+  const gonderilenListe = <ul className="tc-stok-kartlar" aria-label="Gönderdiklerim">{gonderilen.map((t) => <GonderilenTeslim key={t.id} t={t} />)}</ul>;
+  const form = <MalzemeTeslimEt kutu={o.kutu} baslangic={o.baslangic} buradaki={buradaki} />;
+  // Depocunun ana işi buradan emre/adıma teslimdir (4475): bölüm ona açık gelir.
+  const depocu = useIslem('stok.transfer');
   return (
     <>
-      {o.okunan?.cevap.tur === 'malzeme' && <PanelSevk key={o.okunan.kod} okunan={o.okunan} />}
-      <Sepet kutu={o.kutu} depoSepeti={o.depoSepeti} buradaki={buradaki} />
-      <h3 className="tc-stok-teslim-baslik">Başka yere teslim et</h3>
-      <MalzemeTeslimEt kutu={o.kutu} baslangic={o.baslangic} buradaki={buradaki} />
-      <h3 className="tc-stok-teslim-baslik">Gönderdiklerim</h3>
-      {o.kutu.gonderdiklerim.length === 0 ? <p className="tc-stok-not">Son gönderiminiz yok.</p>
-        : <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Gönderdiklerim">{o.kutu.gonderdiklerim.map((t) => <GonderilenTeslim key={t.id} t={t} />)}</ul>}
+      {sevk}
+      {sepet}
+      {gonderilen.length > 0 && (
+        <section className="tc-stok-elimde-bolum" aria-label="Gönderdiklerim">
+          <h3 className="tc-stok-elimde-baslik"><Simge ad="upload" /> Gönderdiklerim <span className="tc-stok-elimde-sayi">{gonderilen.length}</span></h3>
+          {gonderilenListe}
+        </section>
+      )}
+      <AcilirBolum baslik="Başka yere teslim et" simge="pin" ilkAcik={o.baslangic !== null || depocu} className="tc-stok-elimde-bolum">{form}</AcilirBolum>
     </>
   );
 }
@@ -825,12 +835,16 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
     queryFn: () => api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${istasyonId}`),
     enabled: istasyonId > 0 && suzgec !== 'depo',
   });
+  const sayi = sepet.data?.satirlar.length;
   const suzgecler = (
-    <div className="tc-stok-eylem" role="group" aria-label="Sepet süzgeci">
-      {SUZGECLER.map((x) => (
-        <Dugme key={x.anahtar} tur={suzgec === x.anahtar ? 'birincil' : 'ikincil'} aria-pressed={suzgec === x.anahtar} onClick={() => setSuzgec(x.anahtar)}>{x.baslik}</Dugme>
-      ))}
-    </div>
+    <>
+      <h3 className="tc-stok-elimde-baslik"><Simge ad="box" /> Elimde {sayi !== undefined && suzgec !== 'depo' && <span className="tc-stok-elimde-sayi">{sayi}</span>}</h3>
+      <div className="tc-stok-cipler" role="group" aria-label="Sepet süzgeci">
+        {SUZGECLER.map((x) => (
+          <button key={x.anahtar} type="button" className="tc-stok-cip" aria-pressed={suzgec === x.anahtar} onClick={() => setSuzgec(x.anahtar)}>{x.baslik}</button>
+        ))}
+      </div>
+    </>
   );
   if (suzgec === 'depo') return <>{suzgecler}<DepoSepeti /></>;
   if (kutu.istasyonlar.length === 0) return <>{suzgecler}<DurumKutusu durum="bos" mesaj="Kapsamınızda istasyon yok; istasyon sepeti istasyona bağlıdır." /></>;
@@ -845,8 +859,8 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
         : (
           <>
             <RotayaGoreGonder istasyonId={istasyonId} satirlar={satirlar} suruyor={setTopluSuruyor} />
-            <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label={`${sepet.data.istasyon.ad} sepeti`}>
-              {satirlar.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={sepet.data.emirler} kilitli={topluSuruyor} />)}
+            <ul className="tc-stok-kartlar" aria-label={`${sepet.data.istasyon.ad} sepeti`}>
+              {satirlar.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={sepet.data.emirler} kilitli={topluSuruyor} sade />)}
             </ul>
           </>
         )}

@@ -7,7 +7,7 @@ import type { Pkg } from './tipler.ts';
 
 // 4387: Hazırlık listesi büyükken paket panelinde yazmak her tuşta tabloyu baştan çizip ekranı saniyelerce kilitliyordu.
 // Tablo yalnız kendi verisi değişince çizilir: paket panelinde yazarken (kayıt yarım saniye sonra) tablo yeniden çizilmez ve
-// çekmece açıkken listenin inert'i her tuşta kalkıp gelmez (gelince bütün hücrelerin stili yeniden hesaplanıyordu).
+// liste paket açıkken de erişilir kalır (4487 B: inert yok; eskiden inert her tuşta kalkıp geliyor, bütün hücrelerin stili yeniden hesaplanıyordu).
 const cizim = vi.hoisted(() => ({ n: 0 }));
 vi.mock('../../../../ortak/arayuz/index.ts', async (asil) => {
   const m = await asil<typeof Arayuz>();
@@ -25,7 +25,7 @@ const paket = (id: string, opNo: number, isEmriId: number): Pkg => ({
 } as Pkg);
 
 describe('4387 Hazırlık listesi çizimi', () => {
-  it('paket panelinde not yazarken liste tablosu yeniden çizilmez, listenin inert özelliği yerinde kalır', async () => {
+  it('paket panelinde not yazarken liste tablosu yeniden çizilmez, liste inert olmaz', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width: 1024px'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
     const a = paket('tmi-ie-C1', 10, 1), b = paket('tmi-ie-C2', 20, 2);
     sunucuKur(YONETICI, {
@@ -36,14 +36,14 @@ describe('4387 Hazırlık listesi çizimi', () => {
     const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
     await waitFor(() => { expect(t.querySelector('[data-satir^="p:"]')).not.toBeNull(); }, { timeout: 10000 });
     fireEvent.click(t.querySelector<HTMLElement>('[data-satir="p:tmi-ie-C1"] button.tc-ay2-takip-op')!);
-    const bolum = await screen.findByRole('dialog', { name: 'İş paketi' }, { timeout: 10000 });
+    const bolum = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
     const not = await waitFor(() => { const x = bolum.querySelector('textarea'); expect(x).not.toBeNull(); return x!; }, { timeout: 10000 });
     await waitFor(() => { expect(within(bolum).getByRole('heading', { level: 1 }).textContent).toContain('ORN-UE-C'); });
     // 4392: açık paketin satırı ve emir satırı biçimini :has yerine satır türünden alır.
     expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')!.getAttribute('data-tur')).toBe('op guncel');
     expect(t.querySelector('[data-satir^="e:"]')!.getAttribute('data-tur')).toBe('emir');
-    const liste = screen.getByRole('complementary', { hidden: true, name: 'İş paketleri' });
-    await waitFor(() => { expect(liste.hasAttribute('inert')).toBe(true); });
+    const liste = screen.getByRole('complementary', { name: 'İş paketleri' });
+    expect(liste.hasAttribute('inert')).toBe(false);
     const inertDegisimi: MutationRecord[] = [];
     const gozcu = new MutationObserver((l) => { inertDegisimi.push(...l); });
     gozcu.observe(liste, { attributes: true, attributeFilter: ['inert'] });
@@ -54,6 +54,6 @@ describe('4387 Hazırlık listesi çizimi', () => {
     inertDegisimi.push(...gozcu.takeRecords());
     gozcu.disconnect();
     expect(inertDegisimi.length).toBe(0);
-    expect(liste.hasAttribute('inert')).toBe(true);
+    expect(liste.hasAttribute('inert')).toBe(false);
   }, 40000);
 });

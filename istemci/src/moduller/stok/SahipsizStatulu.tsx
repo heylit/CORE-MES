@@ -7,14 +7,15 @@ import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.t
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni } from './gorunum.ts';
-import { hataMetni, KaliteRozeti, SayfaBasi } from './ortak.tsx';
+import { hataMetni, KaliteRozeti } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
-import { StokIzgarasi } from './StokIzgarasi.tsx';
+import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
 
 type Satir = SahipsizStatuluCevabi['satirlar'][number];
 
-export function SahipsizStatulu() {
+// 4470: ayrı sayfa değil, Malzemeler'in görünümü; görünüm cipleri tablonun araç çubuğundadır.
+export function SahipsizStatulu({ gorunumler }: { gorunumler: StokGorunumleri }) {
   const statuAdi = useStatuAdi();
   const liste = useQuery({ queryKey: anahtarlar.liste('sahipsiz-statulu', {}), queryFn: () => api.get<SahipsizStatuluCevabi>('/stok/sahipsiz-statulu') });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -30,13 +31,10 @@ export function SahipsizStatulu() {
     { anahtar: 'sahipsiz', baslik: 'Sahipsiz', hizala: 'sag', hucre: (s) => <strong>{miktarMetni(s.sahipsiz)}</strong> },
   ];
   return (
-    <section className="tc-stok">
-      <SayfaBasi baslik="Sahipsiz statülü stok" aciklama="Statüde duran ama açık hiçbir emre ayrılmamış malzeme. Aynı ürün ve OP'nin herhangi bir emri kullanabilir; bir emre ayırmak için malzeme ayrıntısında Rezerve et. Red stok burada görünmez; plan karar bekleyeni saymaz." />
-      <Kart baslik={satirlar.length === 0 ? 'Sahipsiz statülü stok yok' : `${satirlar.length} satır sahipsiz`}>
-        {satirlar.length > 0 && <Rozet ton="uyari">Plan bu stoğu bir emrin zincirinde görmez</Rozet>}
-        <StokIzgarasi anahtar="stok:sahipsiz-statulu" etiket="Sahipsiz statülü stok" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.malzemeId}-${s.statuId}-${s.kaliteDurumu}`}
-          bosMesaj="Statüdeki bütün stok açık emirlere ayrılı." />
-      </Kart>
-    </section>
+    <Kart baslik={satirlar.length === 0 ? 'Sahipsiz statülü stok yok' : `${satirlar.length} satır sahipsiz`}>
+      {satirlar.length > 0 && <Rozet ton="uyari">Plan bu stoğu bir emrin zincirinde görmez</Rozet>}
+      <StokIzgarasi anahtar="stok:sahipsiz-statulu" etiket="Sahipsiz statülü stok" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.malzemeId}-${s.statuId}-${s.kaliteDurumu}`}
+        bosMesaj="Statüdeki bütün stok açık emirlere ayrılı." gorunumler={gorunumler} />
+    </Kart>
   );
 }

@@ -115,8 +115,8 @@ export const SONRAKI_YOK: Record<NonNullable<IstasyonSepetiSatiri['sonrakiYok']>
 // kilitli: toplu gönderim sürerken satır düğmesi kapalıdır; aynı satır ikinci kimlikle iki kez gönderilmesin.
 // 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" tek dokunuştur: teslim yolda açılır ve malzeme etiketi bu cihazda basılır. Adet kasa
 // kasa bölünebilir (varsayılan tamamı, değişmezse satırın miktarı aynen gider); "Teslim yeri" rotadaki sonraki istasyonla gelir, kişi teslim kutusunun hedeflerinden başkasını seçebilir.
-export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: {
-  istasyonId: number; x: IstasyonSepetiSatiri; emirler: IstasyonSepetiCevabi['emirler']; emirli?: boolean; kilitli?: boolean;
+export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sade = false }: {
+  istasyonId: number; x: IstasyonSepetiSatiri; emirler: IstasyonSepetiCevabi['emirler']; emirli?: boolean; kilitli?: boolean; sade?: boolean;
 }) {
   const statuAdi = useStatuAdi();
   const [kimlik, setKimlik] = useState(yeniKimlik);
@@ -136,28 +136,81 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false }: 
   const not = x.sonrakiYok ? SONRAKI_YOK[x.sonrakiYok] : null;
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
+  const [degistir, setDegistir] = useState(false);
+  const gonderTikla = () => {
+    if (hedef === null) return;
+    gonder.komut.mutate({
+      malzemeId: x.malzemeId, miktar: adet === adetGirdisi(x.miktar) ? x.miktar : miktarGirdisi(adet), partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef,
+      not: null, kaynakKimligi: kimlik, ...(emirli || x.rezervPayi === true ? { uretimEmriId: x.uretimEmriId } : {}),
+    });
+  };
+  // sade (4489): Okut > Elimdekiler kartı; terminal sepetleri bugünkü satırı kullanır.
+  if (!sade) {
+    return (
+      <li className="tc-stok-is tc-stok-teslim-satir">
+        <div>
+          <strong>{x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`} · {miktarMetni(x.miktar)}</strong>
+          <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
+          {Number(x.yolda) > 0 && <span>{miktarMetni(x.yolda)} yolda; alan onaylayınca düşer</span>}
+          {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
+          {(x.sonraki || sonAdim) && serbestVar && x.koken === 'uretim' && (
+            <div className="tc-stok-dugmeler tc-stok-eylem-sar">
+              <TeslimYeriSecimi istasyonId={istasyonId} sonraki={x.sonraki} value={yer} onChange={setYer} />
+              <Girdi etiket="Teslim edilecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)} />
+              <Dugme tur="birincil" simge="tag" disabled={kilitli || hedef === null || adet.trim() === ''} yukleniyor={gonder.komut.isPending} onClick={gonderTikla}>Etiket bas ve teslim et</Dugme>
+            </div>
+          )}
+          {not && <span className="tc-stok-not">{not}</span>}
+        </div>
+        {gonder.onayPenceresi}
+      </li>
+    );
+  }
+  const gonderilebilir = (x.sonraki !== null || sonAdim) && serbestVar && x.koken === 'uretim';
+  // Son adımda önerilen yer yoktur: depo seçimi baştan açıktır, Değiştir/Vazgeç gerekmez.
+  const secimAcik = degistir || x.sonraki === null;
+  // 4489: kartta ne, kaç, sonraki yer ve tek eylem; adet ya da yer değiştirmek ve ayrıntı katlıdır. Varsayılan tüm adet ve rotadaki sonraki yer.
+  const ust = (
+    <span className="tc-stok-kart-ust">
+      <strong className="tc-stok-kart-ad">{x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`}</strong>
+      <span className="tc-stok-kart-adet">{miktarMetni(x.miktar)}</span>
+    </span>
+  );
+  const durum = (
+    <span className="tc-stok-kart-durum">
+      {x.sonraki ? <span>Sonraki: {x.sonraki.ad}{x.koken !== 'uretim' && serbestVar ? ' · burada işlenince gönderilir' : ''}</span> : <span>{not ?? 'Rota dışı: Başka yere teslim et ile gönderin.'}</span>}
+      {Number(x.yolda) > 0 && <span className="tc-stok-kart-yolda">{miktarMetni(x.yolda)} yolda; alan alınca düşer</span>}
+    </span>
+  );
+  const ayrinti = (
+    <div className="tc-stok-kart-ayrinti-ic">
+      <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
+      {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
+      {x.sonraki && not && <span>{not}</span>}
+    </div>
+  );
+  const eylem = gonderilebilir && (
+    <div className="tc-stok-kart-eylem">
+      <Dugme tur="birincil" simge="tag" disabled={kilitli || hedef === null || adet.trim() === ''} yukleniyor={gonder.komut.isPending} onClick={gonderTikla}>
+        Etiket bas ve teslim et
+      </Dugme>
+      {x.sonraki !== null && (degistir
+        ? <Dugme tur="ikincil" simge="x" onClick={() => { setDegistir(false); setAdet(adetGirdisi(x.miktar)); setYer(x.sonraki ? yerDegeri({ istasyonId: x.sonraki.istasyonId }) : ''); }}>Vazgeç</Dugme>
+        : <Dugme tur="ikincil" simge="edit" aria-label="Adet ya da yeri değiştir" onClick={() => setDegistir(true)}>Değiştir</Dugme>)}
+      {secimAcik && (
+        <div className="tc-stok-dugmeler tc-stok-eylem-sar">
+          <TeslimYeriSecimi istasyonId={istasyonId} sonraki={x.sonraki} value={yer} onChange={setYer} />
+          <Girdi etiket="Teslim edilecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)} />
+        </div>
+      )}
+    </div>
+  );
   return (
-    <li className="tc-stok-is tc-stok-teslim-satir">
-      <div>
-        <strong>{x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`} · {miktarMetni(x.miktar)}</strong>
-        <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
-        {Number(x.yolda) > 0 && <span>{miktarMetni(x.yolda)} yolda; alan onaylayınca düşer</span>}
-        {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
-        {(x.sonraki || sonAdim) && serbestVar && x.koken === 'uretim' && (
-          <div className="tc-stok-dugmeler tc-stok-eylem-sar">
-            <TeslimYeriSecimi istasyonId={istasyonId} sonraki={x.sonraki} value={yer} onChange={setYer} />
-            <Girdi etiket="Teslim edilecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)} />
-            <Dugme tur="birincil" simge="tag" disabled={kilitli || hedef === null || adet.trim() === ''} yukleniyor={gonder.komut.isPending} onClick={() => {
-              if (hedef === null) return;
-              gonder.komut.mutate({
-                malzemeId: x.malzemeId, miktar: adet === adetGirdisi(x.miktar) ? x.miktar : miktarGirdisi(adet), partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef,
-                not: null, kaynakKimligi: kimlik, ...(emirli || x.rezervPayi === true ? { uretimEmriId: x.uretimEmriId } : {}),
-              });
-            }}>Etiket bas ve teslim et</Dugme>
-          </div>
-        )}
-        {not && <span className="tc-stok-not">{not}</span>}
-      </div>
+    <li className="tc-stok-kart">
+      {ust}
+      {durum}
+      {eylem}
+      <details className="tc-stok-kart-ayrinti"><summary>Ayrıntı</summary>{ayrinti}</details>
       {gonder.onayPenceresi}
     </li>
   );

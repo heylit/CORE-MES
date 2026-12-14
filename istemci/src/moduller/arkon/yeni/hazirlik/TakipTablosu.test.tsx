@@ -86,7 +86,7 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(within(t).getByText('Eksik · 1/3')).toBeTruthy();
     fireEvent.click(cip);
     const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
-    expect(within(d).getByRole('button', { name: /Terminale gönder/ }).getAttribute('aria-current')).toBe('step');
+    expect(within(within(d).getByRole('list', { name: 'Hazırlık adımları' })).getByRole('button', { name: /Gönderim/ }).getAttribute('aria-current')).toBe('step');
   }, 40000);
 
   it('3795: Kalite Merkezi’ne bağsız planlı paket işaretlenir; işaret "Plan bağsız" süzgecini açar', async () => {

@@ -49,6 +49,6 @@ describe('Sahipsiz statülü stok (2547 a)', () => {
     fireEvent.click(within(rezerve).getByRole('button', { name: 'Rezerveyi kaldır' }));
     const not = await screen.findByRole('note');
     expect(not.textContent).toContain('statüde sahipsiz kalır: plan bu emre yeniden ihtiyaç gösterir');
-    expect(within(not).getByRole('link', { name: 'Sahipsiz statülü stok' }).getAttribute('href')).toBe('/stok/sahipsiz-statulu');
+    expect(within(not).getByRole('link', { name: 'Sahipsiz statülü stok' }).getAttribute('href')).toBe('/stok/malzemeler?gorunum=sahipsiz');
   });
 });

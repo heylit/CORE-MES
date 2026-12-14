@@ -31,7 +31,7 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   if (kaynak === 'toplama' && id !== null) return { yol: `/stok/hazirlik/${id}` };
   if (kaynak === 'teslim') return { panel: { sekme: 'al' } };
   if (kaynak === 'sayim-farki') return { yol: '/stok/sayim-duzeltme?sekme=onay' };
-  if (kaynak === 'defter') return { yol: '/stok/defter-farklari' };
+  if (kaynak === 'defter') return { yol: '/stok/malzemeler?gorunum=defter' };
   if (kaynak !== 'pano') return null;
   if (alt === 'eksi' || alt === 'kritik') return { yol: `/stok/malzemeler?durum=${alt}` };
   if (alt === 'logo-farki') return { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } };
@@ -138,7 +138,7 @@ export function Isler() {
             { anahtar: 'komut', baslik: 'Komut kartını bas', simge: 'printer', sec: () => { void yonlendir('/stok/komut-karti'); } },
             { anahtar: 'istekler', baslik: 'Malzeme istekleri ve toplama', simge: 'list', sec: () => { void yonlendir('/stok/hazirlik'); } },
             ...(sayimGorur ? [{ anahtar: 'sayimlar', baslik: 'Sayım düzeltme ve onaylar', simge: 'check' as const, sec: () => { void yonlendir('/stok/sayim-duzeltme'); } }] : []),
-            ...(defterGorur ? [{ anahtar: 'defter', baslik: 'Defter farkları', simge: 'alert' as const, sec: () => { void yonlendir('/stok/defter-farklari'); } }] : []),
+            ...(defterGorur ? [{ anahtar: 'defter', baslik: 'Defter farkları', simge: 'alert' as const, sec: () => { void yonlendir('/stok/malzemeler?gorunum=defter'); } }] : []),
             { anahtar: 'hareketler', baslik: 'Bütün hareketler', simge: 'sort', sec: () => { void yonlendir('/stok/hareketler'); } },
             { anahtar: 'fisler', baslik: 'Malzeme fişleri', simge: 'file', sec: () => { void yonlendir('/stok/malzeme-fisleri'); } },
             { anahtar: 'akis', baslik: 'Malzeme akışı', simge: 'route', sec: () => { void yonlendir('/stok/refakat-kartlari'); } },

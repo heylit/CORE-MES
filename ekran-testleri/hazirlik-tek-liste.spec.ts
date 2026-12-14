@@ -121,21 +121,18 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await page.getByRole('combobox', { name: 'Eksik madde' }).selectOption('');
     await sz.click();
     await ilk.getByRole('button', { name: /Çizim rev: Çizim revizyonu eksik/ }).click();
-    // 1024 ve üstünde iş paketi modal çekmecedir (dialog); Tab çekmeceden çıkmaz (Arayüz 3820 #3). Dar ekranda bölge.
-    const cekmece = (page.viewportSize()?.width ?? 0) >= 1024;
-    const duzen = page.getByRole(cekmece ? 'dialog' : 'region', { name: 'İş paketi' });
+    // 4487 B: 1024 ve üstünde paket tablonun sağındaki paneldir (modal değil); tablo görünür kalır ve yalnız Emir ve Durum sütunlarına daralır.
+    const genis = (page.viewportSize()?.width ?? 0) >= 1024;
+    const duzen = page.getByRole('region', { name: 'İş paketi' });
     await expect(duzen.getByRole('heading', { name: /ORN-UE-050/ }).first()).toBeVisible();
-    if (cekmece) {
-      // Arayüz 3820 #4: çekmece genişliği görünüm genişliğinin %42si (sayfa ölçeğinden bağımsız).
-      const gen = await duzen.evaluate((d) => d.getBoundingClientRect().width / window.innerWidth);
-      expect(gen).toBeGreaterThan(0.4);
-      expect(gen).toBeLessThan(0.45);
-      for (let i = 0; i < 30; i += 1) {
-        await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab');
-        expect(await duzen.evaluate((d) => d.contains(document.activeElement))).toBe(true);
-      }
+    await expect(page.getByRole('dialog', { name: 'İş paketi' })).toHaveCount(0);
+    if (genis) {
+      await expect(liste).toBeVisible();
+      await expect(liste.getByRole('columnheader')).toHaveText(['Emir · adım', 'Durum']);
+      const [t, p] = await Promise.all([liste.boundingBox(), duzen.boundingBox()]);
+      expect(t!.x + t!.width).toBeLessThanOrEqual(p!.x + 1);
     }
-    await expect(duzen.getByRole('button', { name: /Terminale gönder/ }).first()).toHaveAttribute('aria-current', 'step');
+    await expect(duzen.getByRole('list', { name: 'Hazırlık adımları' }).getByRole('button', { name: /Gönderim/ })).toHaveAttribute('aria-current', 'step');
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     await resim('tek-liste-ayrinti');
     expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);

@@ -15,14 +15,10 @@ import { kuyrukDinleyicisiKur } from './irsaliye-kuyrugu.ts';
 import { MalzemeAyrinti } from './MalzemeAyrinti.tsx';
 import { OkutYonlendir } from './OkutYonlendir.tsx';
 import { Malzemeler } from './Malzemeler.tsx';
-import { MALZEME_SEKME_YOLLARI } from './MalzemeSekmeleri.tsx';
-import { Aparatlar, KesiciTakimlar, Kimyasallar } from './TurListesi.tsx';
 import { Raflar } from './Raflar.tsx';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { SayimOnaylari } from './SayimOnaylari.tsx';
 import { SayimDuzeltme } from './SayimDuzeltme.tsx';
-import { DefterFarklari } from './DefterFarklari.tsx';
-import { SahipsizStatulu } from './SahipsizStatulu.tsx';
 import { SeriListeler } from './SeriListeler.tsx';
 import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 
@@ -30,7 +26,7 @@ import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 kuyrukDinleyicisiKur();
 
 const SayimYonlendir = () => <OkutYonlendir sabitKip="say" />;
-// Tür listelerinin eski adresleri (ikinci menü maddeleriydi, 2896'da Malzemeler sekmesi oldu): yer imi yeni adrese gider, sorgu korunur.
+// Menüden kalkan eski adres yeni yerine gider; sorgu ve çapa korunur.
 const eskiTurAdresi = (yol: string) => function EskiTurAdresi() {
   const { search, hash } = useLocation();
   return <Navigate replace to={{ pathname: yol, search, hash }} />;
@@ -66,14 +62,14 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/istekler', ekran: EskiToplamaYolu },
   { yol: '/stok/mal-kabul/:id', ekran: MalKabulAyrinti },
   { yol: '/stok/malzemeler', ekran: Malzemeler },
-  // Sabit sekme yolları :id'den önce eşlenir.
-  { yol: MALZEME_SEKME_YOLLARI.kimyasallar, ekran: Kimyasallar },
-  { yol: MALZEME_SEKME_YOLLARI['kesici-takimlar'], ekran: KesiciTakimlar },
-  { yol: MALZEME_SEKME_YOLLARI.aparatlar, ekran: Aparatlar },
+  // Eski tür sekmesi yolları :id'den önce eşlenir; tür artık Malzemeler'in cipidir.
+  { yol: '/stok/malzemeler/kimyasallar', ekran: yonlen('/stok/malzemeler?tur=kimyasal') },
+  { yol: '/stok/malzemeler/kesici-takimlar', ekran: yonlen('/stok/malzemeler?tur=takim') },
+  { yol: '/stok/malzemeler/aparatlar', ekran: yonlen('/stok/malzemeler?tur=aparat') },
   { yol: '/stok/malzemeler/:id', ekran: MalzemeAyrinti },
-  { yol: '/stok/kimyasallar', ekran: eskiTurAdresi(MALZEME_SEKME_YOLLARI.kimyasallar) },
-  { yol: '/stok/kesici-takimlar', ekran: eskiTurAdresi(MALZEME_SEKME_YOLLARI['kesici-takimlar']) },
-  { yol: '/stok/aparatlar', ekran: eskiTurAdresi(MALZEME_SEKME_YOLLARI.aparatlar) },
+  { yol: '/stok/kimyasallar', ekran: yonlen('/stok/malzemeler?tur=kimyasal') },
+  { yol: '/stok/kesici-takimlar', ekran: yonlen('/stok/malzemeler?tur=takim') },
+  { yol: '/stok/aparatlar', ekran: yonlen('/stok/malzemeler?tur=aparat') },
   { yol: '/stok/kontrol', ekran: yonlen('/stok/malzemeler?bolum=olcu') },
   { yol: '/stok/hareketler', ekran: Hareketler },
   { yol: '/stok/refakat-kartlari', ekran: RefakatKartlari },
@@ -84,8 +80,8 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/komut-karti', ekran: KomutKarti },
   { yol: '/stok/sayim-onaylari', ekran: SayimOnaylari },
   { yol: '/stok/sayim-duzeltme', ekran: SayimDuzeltme },
-  { yol: '/stok/defter-farklari', ekran: DefterFarklari },
-  { yol: '/stok/sahipsiz-statulu', ekran: SahipsizStatulu },
+  { yol: '/stok/defter-farklari', ekran: yonlen('/stok/malzemeler?gorunum=defter') },
+  { yol: '/stok/sahipsiz-statulu', ekran: yonlen('/stok/malzemeler?gorunum=sahipsiz') },
   { yol: '/stok/konumlar', ekran: eskiTurAdresi('/stok/depo') },
   { yol: '/stok/konumlar/:id', ekran: KonumAyrinti },
   { yol: '/stok/raflar', ekran: yonlen('/stok/depo?bolum=raflar') },
