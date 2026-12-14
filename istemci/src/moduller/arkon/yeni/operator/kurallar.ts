@@ -748,3 +748,11 @@ export function pencereBildirimleri<T extends { anahtar: string }>(liste: readon
 }
 export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
   o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;
+
+// 4485: terminalin iletileri Bildirimler satırındadır: genişte üst panel; darda üretim görünümünün uyarı şeridi (760 boy altında şerit
+// çizilmez) ya da Bildirimler sekmesinin tablosu. Satırın olmadığı görünümde (önizleme, depo işi, uzak mod, darda başka sekme, alçak
+// telefon) ileti köşede yüzer.
+export function bildirimSatiriVarMi(g: { onizleme: boolean; dar: boolean; depo: boolean; uzak: boolean; gorunum: string; alcak: boolean }): boolean {
+  if (g.onizleme || g.depo || g.uzak) return false;
+  return !g.dar || g.gorunum === 'bild' || (g.gorunum === 'prod' && !g.alcak);
+}

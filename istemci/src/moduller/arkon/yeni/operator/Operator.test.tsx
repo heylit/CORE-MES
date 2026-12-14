@@ -1512,6 +1512,11 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
       fireEvent.click(neden!);
       await waitFor(() => { expect(bildirimler()).toContain(`CORE kabul etmedi · ${RET}`); }, { timeout: 10000 });
       expect(bildirimler().filter((m) => m?.includes(RET))).toHaveLength(1);
+      // 4485: darda ret iletisi şeridin önünde kırmızı (alert); bekleyen işlem şeritte değil, üst çubuğun çipinde.
+      const serit = document.querySelector('.tc-ay1-uyari-seridi[data-ileti]');
+      expect(serit?.getAttribute('role')).toBe('alert');
+      expect(serit?.getAttribute('data-durum')).toBe('durdu');
+      expect(serit?.querySelector('button')?.getAttribute('title') ?? '').not.toMatch(/işlem (reddedildi|karar bekliyor|bekliyor)|Kesinleşiyor/);
       expect(bildirimler().some((m) => m?.startsWith('Duruş kaydedildi'))).toBe(false);
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
@@ -1552,7 +1557,7 @@ describe('A1 Üretim Terminali iletileri Bildirimler satırında (4485)', () => 
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
     try {
-      sunucuKur(ISTASYONLU, sunucu());
+      const istekler = sunucuKur(ISTASYONLU, sunucu());
       arkonAc('/uretim-terminali');
       const cubuk = () => screen.getByRole('group', { name: 'İş eylemleri' });
       await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
@@ -1569,9 +1574,32 @@ describe('A1 Üretim Terminali iletileri Bildirimler satırında (4485)', () => 
       fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Bildirimler' }));
       const tablo = await screen.findByRole('table', { name: 'İşin bildirimleri' }, { timeout: 10000 });
       expect(within(tablo).getByText('İşlem')).toBeTruthy();
-      expect(within(tablo).getByRole('button', { name: 'Geri al' })).toBeTruthy();
       expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
+      // Sekmedeki Geri al işi geri alır: iş yeniden bekleyene döner, satır kalkar.
+      fireEvent.click(within(tablo).getByRole('button', { name: 'Geri al' }));
+      await waitFor(() => { expect(sonuclar(istekler).at(-1)?.state).toBe('queued'); }, { timeout: 10000 });
     } finally {
+      Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
+    }
+  }, 40000);
+});
+
+describe('A1 Üretim Terminali alçak telefonda ileti (4485)', () => {
+  it('760 boy altında şerit çizilmez; ileti köşede yüzer', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 640, configurable: true });
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-height: 760px)', media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false }));
+    try {
+      sunucuKur(ISTASYONLU, sunucu());
+      arkonAc('/uretim-terminali');
+      const cubuk = () => screen.getByRole('group', { name: 'İş eylemleri' });
+      await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
+      await new Promise((r) => setTimeout(r, 700));
+      fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
+      await waitFor(() => { expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim').length).toBeGreaterThan(0); }, { timeout: 10000 });
+      expect(document.querySelector('.tc-ay1-uyari-seridi[data-ileti]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
     }
   }, 40000);

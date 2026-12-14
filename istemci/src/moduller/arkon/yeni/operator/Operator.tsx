@@ -79,7 +79,7 @@ import {
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
-  bildirimGorevi, numuneBildirimi, pencereBildirimleri,
+  bildirimGorevi, bildirimSatiriVarMi, numuneBildirimi, pencereBildirimleri,
   cubukDugmeleri, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
@@ -1626,7 +1626,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const depoIsi = depoSekmeleri && depoSekme !== 'toplama' ? <DepoIsi sekme={depoSekme} dar={dar} /> : null;
   // 4485: satır geniş ekranda üst paneldedir; darda üretim görünümündeki uyarı şerididir (alçak telefonda şerit çizilmez) ya da
   // Bildirimler sekmesinin tablosudur.
-  const bildirimSatiriVar = !pv && depoIsi === null && !(away && gorunur) && (!dar || mv === 'bild' || (mv === 'prod' && !alcak));
+  const bildirimSatiriVar = bildirimSatiriVarMi({ onizleme: pv, dar, depo: depoIsi !== null, uzak: away && gorunur, gorunum: mv, alcak });
   useEffect(() => { satirda(bildirimSatiriVar); }, [bildirimSatiriVar, satirda]);
   const takimKarti = kaliteIstasyonu ? null : <TakimKarti takimlar={RL.prod.tools} is={o} degisti={changeTool} kilitli={!uretir} />;
   const analiz = <Analiz c={SC} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;

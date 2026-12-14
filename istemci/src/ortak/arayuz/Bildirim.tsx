@@ -62,13 +62,17 @@ export function BildirimSaglayici({ children, yerinde = false, yerindeSure = YER
   const ust = useContext(BildirimBaglami);
   const [kayitlar, kayitYaz] = useState<BildirimKaydi[]>([]);
   const zamanlayicilar = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  // Satırsız kipe geçerken dıştakine taşınan kaydın yeni numarası: çağıran eski numarayla kaldırınca köşedeki kalkar.
+  const tasinan = useRef(new Map<number, number>());
 
   const kaldir = useCallback((no: number) => {
     const z = zamanlayicilar.current.get(no);
     if (z) clearTimeout(z);
     zamanlayicilar.current.delete(no);
     kayitYaz((onceki) => onceki.filter((k) => k.no !== no));
-    ust?.kaldir(no);
+    const yeni = tasinan.current.get(no);
+    tasinan.current.delete(no);
+    ust?.kaldir(yeni ?? no);
   }, [ust]);
 
   // Hata kullanıcı kapatana kadar kalır: okunmadan kaybolan hata tekrar işe yol açar.
@@ -91,6 +95,18 @@ export function BildirimSaglayici({ children, yerinde = false, yerindeSure = YER
     const acik = zamanlayicilar.current;
     return () => { for (const z of acik.values()) clearTimeout(z); };
   }, []);
+
+  // Sayfa satırını kaldırınca (yerinde değil) satırda duran kayıtlar dıştakinin köşesine taşınır; hata da görünür kalır.
+  useEffect(() => {
+    if (yerinde || !ust || kayitlar.length === 0) return;
+    for (const k of kayitlar) {
+      const z = zamanlayicilar.current.get(k.no);
+      if (z) clearTimeout(z);
+      zamanlayicilar.current.delete(k.no);
+      tasinan.current.set(k.no, ust.bildir(k.ton, k.mesaj, k.eylem ? { eylem: k.eylem } : undefined));
+    }
+    kayitYaz([]);
+  }, [yerinde, ust, kayitlar]);
 
   const deger = useMemo(() => ({ bildir, kaldir }), [bildir, kaldir]);
   const yerindeDeger = useMemo(() => ({ kayitlar, kaldir }), [kayitlar, kaldir]);
