@@ -796,12 +796,11 @@ describe('A2 Hazırlık ekranı', () => {
           { madde: 'cnc', durum: 'tamam' }, { madde: 'malzeme', durum: 'tamam' }, { madde: 'takim-omru', durum: 'gerekmez' }, { madde: 'makine', durum: 'tamam' }] }],
       } }] });
     }));
-    // 4487: madde sütunları varsayılanda gizli; kullanıcı Çizim rev sütununu açmış.
-    window.localStorage.setItem('tmi.hazirlik.gizli-sutunlar.2', JSON.stringify(['planBas', 'fason', 'takim', 'aparat', 'olcu']));
     arkonAc('/arkon/hazirlik');
     const liste = await screen.findByRole('complementary', { name: 'İş paketleri' }, { timeout: 10000 });
-    // 3816: emir satırı en kötü hâli söyler; operasyon satırı da (4487: operasyonlar açık gelir).
+    // 3816: iki emir var, operasyonlar kapalı gelir; emir satırı en kötü hâli söyler, açılınca operasyon satırı da söyler.
     expect(await within(liste).findByRole('button', { name: /^IE-DENEME-73 Çizim rev: Çizim revizyonu eksik/ }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(within(liste).getByRole('button', { name: 'IE-DENEME-73 operasyonlarını aç' }));
     expect(within(liste).getByRole('button', { name: /^IE-DENEME-73 Op 20 Çizim rev: Çizim revizyonu eksik/ })).toBeTruthy();
     expect(sorulan).toEqual(['73']);
     const d = await ekran();

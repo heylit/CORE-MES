@@ -493,54 +493,19 @@ export interface TakipSatiri {
 }
 // bekletme: emir beklemedeyse nedenin adı (3131); paketlerden okunur.
 export interface TakipEmri { anahtar: string; no: string; urun: string; rev: string; acil: boolean; termin: string; dilimler: AdimDilimi[]; biten: number; satirlar: TakipSatiri[]; bekletme: string | null }
-// 4487: işin durumu tek ve kesindir (bir satır tek çipte sayılır): Hazırlanacak (paket yok ya da hazırlığı okunamadı), Eksik (durduran
-// madde eksik; terminalde başlamamış iş dahil), Uyarılı (yalnız uyaran madde eksik), Kalite onayı, Gönderilmeye hazır, Terminalde (yayında ya da üretimde), Biten.
-// "Terminale gönderildi" maddesi gönderimin kendisidir: taslak işin durumunu belirlemez. Tümü bitmemiş işlerdir; Plan bağsız ve Uyarıyla gönderildi ek süzgeçtir.
-export type IsDurumu = 'hazirlanacak' | 'eksik' | 'uyarili' | 'kalite' | 'hazir' | 'terminalde' | 'biten';
-export type TakipSuzgeci = 'tumu' | IsDurumu | 'kmBagsiz' | 'uyariyla';
-export const IS_DURUMLARI_SIRASI: readonly IsDurumu[] = ['hazirlanacak', 'eksik', 'uyarili', 'kalite', 'hazir', 'terminalde', 'biten'];
-export const IS_DURUMU_ADI: Readonly<Record<IsDurumu, string>> = {
-  hazirlanacak: 'Hazırlanacak', eksik: 'Eksik', uyarili: 'Uyarılı', kalite: 'Kalite onayı', hazir: 'Gönderilmeye hazır', terminalde: 'Terminalde', biten: 'Biten',
-};
+// 3606-2: tek liste. Durum süzgeci paketin durumu (Açık, Terminalde, Bitenler), hazırlık durumu (Durur, Uyarılı) ya da paketsiz adımdır.
+// Durur ve Uyarılı açık işlerin hazırlığına göre süzülür; bu hesap hazırlık cevabını ister ve TakipTablosu'nda yapılır (ek süzgeç).
+export type TakipSuzgeci = 'acik' | 'durur' | 'uyari' | 'kmBagsiz' | 'uyariyla' | 'yayinda' | 'paketsiz' | 'bitti';
 export const TAKIP_SUZGECLERI: readonly (readonly [TakipSuzgeci, string])[] = [
-  ['tumu', 'Tümü'], ...IS_DURUMLARI_SIRASI.map((d) => [d, IS_DURUMU_ADI[d]] as const), ['kmBagsiz', 'Plan bağsız'], ['uyariyla', 'Uyarıyla gönderildi'],
+  ['acik', 'Açık işler'], ['durur', 'Durur'], ['uyari', 'Uyarılı'], ['kmBagsiz', 'Plan bağsız'], ['uyariyla', 'Uyarıyla gönderildi'], ['yayinda', 'Terminalde'], ['paketsiz', 'Paket yok'], ['bitti', 'Bitenler'],
 ];
-// Saklı süzgeç (oturum, kayıtlı görünüm) eski adlarla gelebilir: aynı anlamdaki yeni çipe çevrilir.
-const ESKI_SUZGEC: Readonly<Record<string, TakipSuzgeci>> = { acik: 'tumu', durur: 'eksik', uyari: 'uyarili', yayinda: 'terminalde', paketsiz: 'hazirlanacak', bitti: 'biten' };
-export const takipSuzgeciOku = (d: unknown): TakipSuzgeci => (TAKIP_SUZGECLERI.some(([k]) => k === d) ? d as TakipSuzgeci
-  : typeof d === 'string' && Object.hasOwn(ESKI_SUZGEC, d) ? ESKI_SUZGEC[d]! : 'tumu');
-// 4471: Uyarıyla gönderildi terminaldeki işin son sürümüdür (Uyarır satırıyla eksik gitti); biten iş düşer.
-export const suzgeceUyar = (suz: TakipSuzgeci, d: IsDurumu): boolean => (suz === 'tumu' || suz === 'kmBagsiz' || suz === 'uyariyla' ? d !== 'biten' : d === suz);
-
-export interface IsHali { durum: IsDurumu; aciklama: string | null; hazir: number | null; toplam: number | null }
-type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (OnayAlanlari & Pick<Pkg, 'dirty'>) | null };
-interface MaddeHali { madde: string; hal: string; uyarir: boolean }
-const DURUM_SIRASI = (a: MaddeHali, b: MaddeHali) => Number(a.uyarir) - Number(b.uyarir);
-// Açıklama neden beklediğini tek cümleyle söyler; bilinmeyen neden yazılmaz (null). Hazırlık sayısı gereken maddelerdir: gerekmez,
-// muaf ve okunamayan madde paydada yoktur.
-export function isHali(s: IsSatiri, h: readonly MaddeHali[] | null, ad: (madde: string) => string): IsHali {
-  const p = s.paket;
-  if (s.bitti) return { durum: 'biten', aciklama: null, hazir: null, toplam: null };
-  if (!p) return { durum: 'hazirlanacak', aciklama: 'İş paketi açılmadı.', hazir: null, toplam: null };
-  const gereken = h ? h.filter((x) => (x.hal === 'tamam' || x.hal === 'eksik') && x.madde !== 'yayin') : null;
-  const sayim = gereken ? { hazir: gereken.filter((x) => x.hal === 'tamam').length, toplam: gereken.length } : { hazir: null, toplam: null };
-  const eksik = gereken ? gereken.filter((x) => x.hal === 'eksik').sort(DURUM_SIRASI) : [];
-  const adlar = eksik.slice(0, 2).map((x) => ad(x.madde)).join(', ') + (eksik.length > 2 ? ` ve ${String(eksik.length - 2)} madde daha` : '');
-  const durdurur = eksik.some((x) => !x.uyarir);
-  // Terminalde bekleyen ama durduran maddesi eksik iş operatörde başlatılamaz: iş bekleyen yer Eksik'tir. Başlamış işte eksik iş durdurmaz.
-  if (s.durum === 'published' && durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}; operatör başlatamaz.`, ...sayim };
-  if (s.durum === 'published' || s.durum === 'production') {
-    const aciklama = p.dirty ? 'Değişiklik var; terminale gönderilmedi.' : calisiyorMu(s.sonuc) ? 'Operatör çalışıyor.' : 'Terminalde; operatör başlatmadı.';
-    return { durum: 'terminalde', aciklama, ...sayim };
-  }
-  if (onayBekliyor(p)) return { durum: 'kalite', aciklama: 'Kalite onayı bekliyor; onaylanınca gönderilir.', ...sayim };
-  if (!gereken) return { durum: 'hazirlanacak', aciklama: null, ...sayim };
-  if (durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}.`, ...sayim };
-  if (eksik.length) return { durum: 'uyarili', aciklama: `Uyarı: ${adlar}; iş başlar.`, ...sayim };
-  return { durum: 'hazir', aciklama: 'Hazırlık tamam; terminale gönderilebilir.', ...sayim };
-}
-// Hazırlığı bilmeden (yalnız paket durumundan) iş durumu: taslak iş hazırlığı okunana dek Hazırlanacak sayılır.
-export const paketIsDurumu = (s: IsSatiri): IsDurumu => isHali(s, null, String).durum;
+const SUZGEC_DURUMLARI: Readonly<Record<Exclude<TakipSuzgeci, 'paketsiz'>, readonly PaketDurumu[]>> = {
+  acik: ['draft', 'review', 'published', 'production'], durur: ['draft', 'review', 'published', 'production'], uyari: ['draft', 'review', 'published', 'production'],
+  kmBagsiz: ['draft', 'review', 'published', 'production'],
+  uyariyla: ['published', 'production'],
+  yayinda: ['published', 'production'], bitti: ['done'],
+};
+export const takipSuzgeciOku = (d: unknown): TakipSuzgeci => (TAKIP_SUZGECLERI.some(([k]) => k === d) ? d as TakipSuzgeci : 'acik');
 
 function dilim(durum: PaketDurumu, r: Pick<Result, 'state'> | null): AdimDilimi {
   if (durum === 'done') return 'bitti';
@@ -556,8 +521,6 @@ export function takipEmirleri(
   // ek: paketli satırın ek koşulu (Durur, Uyarılı, eksik madde). Verilirse paketsiz adımlar bağlam olarak gösterilmez.
   // emirGrubu: gruplar iş emriyse emrin paketsiz adımları hazırlık cevabından eklenir; istasyon, makine ya da parça grubunda eklenmez.
   ek: ((s: TakipSatiri) => boolean) | null = null, emirGrubu = true,
-  // İşin durumu (hazırlık okunmuşsa ondan); verilmezse yalnız paket durumundan.
-  durumu: (s: TakipSatiri) => IsDurumu = paketIsDurumu,
 ): TakipEmri[] {
   const l: TakipEmri[] = [];
   for (const g of gruplar) {
@@ -585,10 +548,13 @@ export function takipEmirleri(
       satirlar = g.paketler.map((p, i) => paketSatiri(p, i + 1));
     }
     const dilimler = satirlar.map((s) => (s.bitti ? 'bitti' : s.paket ? dilim(s.durum, s.sonuc) : 'yok'));
-    // Paketsiz adım emrin bağlamıdır: Tümü'nde ve Hazırlanacak'ta görünür; yalnız paketsiz kalan emir Hazırlanacak dışında listelenmez.
+    // Paketsiz adım emrin bağlamıdır: "Hepsi"de ve bitmemişse "Açık işler"de görünür; yalnız paketsiz kalan emir listelenmez.
     const bekletme = g.paketler.map((p) => tmiBekletme(p)).find((b) => b !== null) ?? null;
-    const satir = satirlar.filter((s) => suzgeceUyar(suz, durumu(s)) && (s.paket ? ek === null || ek(s) : ek === null));
-    if (suz === 'hazirlanacak' ? satir.length === 0 : !satir.some((s) => s.paket)) continue;
+    // 3606: "Paket yok" süzgeci yalnız paketsiz açık adımları listeler (paketi olan başka adımı yoksa da emir görünür).
+    const satir = satirlar.filter((s) => (s.paket
+      ? suz !== 'paketsiz' && SUZGEC_DURUMLARI[suz].includes(s.durum) && (ek === null || ek(s))
+      : ek === null && (suz === 'acik' || suz === 'paketsiz') && !s.bitti));
+    if (suz === 'paketsiz' ? satir.length === 0 : !satir.some((s) => s.paket)) continue;
     l.push({
       anahtar: g.anahtar, no: emirGrubu ? ilk.no : g.baslik, urun: emirGrubu ? [ilk.part || 'Adsız parça', ilk.partNo].filter(Boolean).join(' · ') : g.alt,
       rev: emirGrubu ? ilk.rev : '', acil: g.paketler.some((p) => p.priority === 'urgent'), termin: emirGrubu ? ilk.due : '',

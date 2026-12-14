@@ -30,8 +30,6 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
     await page.route('**/api/adimli-emirler/hazirlik-ozeti*', (r) => r.fulfill({ json: { emirler: ISLER.map((_, i) => ({ emirId: 9800 + i, hazirlik: hazirlik(i) })) } }));
     await page.route('**/api/adimli-emirler/98*/hazirlik', (r) => { const i = Number(/adimli-emirler\/(\d+)\//.exec(r.request().url())?.[1]) - 9800; return r.fulfill({ json: hazirlik(i) }); });
-    // 4487: tablo sade sütunlarla açılır; bu ölçü madde sütunlarını kullanıcının açtığı (4487 öncesi varsayılan) seçimle yapar.
-    await page.addInitScript(() => { if (!window.localStorage.getItem('tmi.hazirlik.gizli-sutunlar.2')) window.localStorage.setItem('tmi.hazirlik.gizli-sutunlar.2', '["planBas","fason","takim","aparat","olcu"]'); });
     await ac('/arkon/hazirlik');
     const liste = page.getByRole('table', { name: 'Hazırlık listesi' });
     await expect(liste).toBeVisible({ timeout: 20_000 });
@@ -49,16 +47,17 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     const resim = async (ad: string, tam = false) => { if (klasor) await page.screenshot({ path: `${klasor}/${ad}-${bilgi.project.name}.png`, fullPage: tam }); };
     await resim('tek-liste');
-    // 3816: emir satırı her sütunda operasyonların en kötüsünü yazar; 4487: satır operasyondur, operasyonlar açık gelir.
+    // 3816: emir tek satır; operasyonlar kapalı gelir. Emir satırı her sütunda operasyonların en kötüsünü yazar.
     await expect(liste.getByRole('button', { name: /^ORN-UE-050 Çizim rev: Çizim revizyonu eksik/ })).toBeVisible();
+    await expect(liste.getByRole('button', { name: /^Op 10 · Torna\s*Örnek Torna 1/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Bütün operasyonları aç' }).click();
     // İlk işte üç madde eksik: her biri kendi sütununda.
     const ilk = liste.locator('tr', { has: page.getByRole('button', { name: /^Op 10 · Torna\s*Örnek Torna 1/ }) });
     await expect(ilk.getByRole('button', { name: /Çizim rev: Çizim revizyonu eksik/ })).toBeVisible();
     await expect(ilk.getByRole('button', { name: /Girdi stoğu: Malzeme \(girdi stoğu\) uyarılı/ })).toBeVisible();
     // 3820: Takım sütunu varsayılanda gizli; gizli sütundaki sorun Sütunlar düğmesinde söylenir, açılınca hücre görünür.
     const sutunlar = page.locator('summary', { hasText: /^Sütunlar/ });
-    // 4487: gizli madde sütunundaki eksik Açıklama'da yazılır; Sütunlar düğmesi ayrıca uyarmaz.
-    await expect(sutunlar).not.toContainText(' sütunda sorun');
+    await expect(sutunlar).toContainText(' sütunda sorun');
     await expect(ilk.getByRole('button', { name: /Takım: Takım hazırla uyarılı/ })).toHaveCount(0);
     await sutunlar.click();
     await page.getByRole('checkbox', { name: /^\s*Takım$/ }).check();
@@ -75,20 +74,17 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     // Durum sütunu emrin hazırlığını metinle söyler (renk tek başına anlam taşımaz).
     await expect(liste.getByText(/^Eksik · 1\/2$/).first()).toBeVisible();
     const durum = page.getByRole('group', { name: 'İş durumu' });
-    // 4487: terminaldeki iş durduran maddesi eksikse Eksik'tir; yalnız uyaran madde eksik terminaldeki iş Terminalde kalır.
-    await expect(durum.getByRole('button', { name: /^Eksik 1$/ })).toBeVisible();
-    await expect(durum.getByRole('button', { name: /^Terminalde 2$/ })).toBeVisible();
-    await expect(durum.getByRole('button', { name: /^Gönderilmeye hazır 1$/ })).toBeVisible();
-    await durum.getByRole('button', { name: /^Eksik/ }).click();
+    await expect(durum.getByRole('button', { name: /^Durur 1$/ })).toBeVisible();
+    await expect(durum.getByRole('button', { name: /^Uyarılı 1$/ })).toBeVisible();
+    await durum.getByRole('button', { name: /^Durur/ }).click();
     await expect(liste.getByRole('button', { name: /^Op 20 · Frezeleme/ })).toHaveCount(0);
     expect(await tasma(page)).toBeLessThanOrEqual(0);
-    await durum.getByRole('button', { name: /^Tümü/ }).click();
+    await durum.getByRole('button', { name: /^Açık işler/ }).click();
     // Telefonda seçim çubuğu ekranın altında sabit ve tek satır: liste başına dönünce de görünür (3606-2 Arayüz).
     const vp = page.viewportSize();
     if (vp && vp.width < 600) {
       const kaymaOlc = () => page.locator('.tc-kabuk-icerik').evaluate((e) => e.scrollWidth - e.clientWidth);
       const kaymaOnce = await kaymaOlc();
-      await page.getByRole('button', { name: 'Toplu seç' }).click();
       await ilk.getByRole('checkbox').check();
       // Taslak iş de seçilince iki işlem birden uyar: biri görünür, öbürü Diğer menüsünde.
       await liste.getByRole('checkbox', { name: /^ORN-UE-051 Op.*seç$/ }).check();
@@ -138,28 +134,6 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await expect(duzen.getByRole('button', { name: /Terminale gönder/ }).first()).toHaveAttribute('aria-current', 'step');
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     await resim('tek-liste-ayrinti');
-    expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
-  });
-});
-
-// 4487 D2: satırdaki tek düğme yetkiye bağlıdır. Kalite onayı bekleyen işte Onayla yalnız pkg.approve ile; planlamacıda (plan rolü:
-// pkg.edit ve pkg.publish var, pkg.approve yok) aynı satır Aç'tır ve kalite onayına gitmez.
-test.describe('4487 Hazırlık satır düğmesi yetkisiz', () => {
-  test.use({ hesap: 'ornek.planlama' });
-  test('kalite onayı bekleyen işte planlamacı Onayla görmez, Aç görür; Kalite onayı çipi sayılıdır', async ({ page, ag, ac }) => {
-    const onayli = (i: number) => (i === 1 ? { ...paket(i), apReq: { at: 3, by: 'ORN-Hazırlık', version: 1 } } : paket(i));
-    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: onayli(i) })) } }));
-    await page.route('**/api/adimli-emirler/hazirlik-ozeti*', (r) => r.fulfill({ json: { emirler: ISLER.map((_, i) => ({ emirId: 9800 + i, hazirlik: hazirlik(i) })) } }));
-    await page.route('**/api/adimli-emirler/98*/hazirlik', (r) => { const i = Number(/adimli-emirler\/(\d+)\//.exec(r.request().url())?.[1]) - 9800; return r.fulfill({ json: hazirlik(i) }); });
-    await ac('/arkon/hazirlik');
-    const liste = page.getByRole('table', { name: 'Hazırlık listesi' });
-    await expect(liste).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('button', { name: /^Kalite onayı/ })).toContainText('1');
-    const satir = liste.locator('tr', { has: page.getByRole('button', { name: /^Op 20 · Frezeleme/ }) });
-    await expect(satir.locator('td[data-sutun="durum"]')).toHaveText('Kalite onayı');
-    const islem = satir.locator('td[data-sutun="islem"]');
-    await expect(islem.getByRole('button', { name: /Aç/ })).toBeVisible();
-    await expect(islem.getByRole('button', { name: /kalite onayına git|Onayla/ })).toHaveCount(0);
     expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
   });
 });

@@ -37,8 +37,6 @@ const yazim = (l: Istek[], id: string) => l.filter((i) => i.yol === `/arkon/belg
 const tablo = async () => {
   const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
   await waitFor(() => { expect(t.querySelector('[data-satir^="p:"]')).not.toBeNull(); }, { timeout: 10000 });
-  // 4487: Seç sütunu toplu seçimde açılır.
-  fireEvent.click(screen.getByRole('button', { name: 'Toplu seç' }));
   return t;
 };
 
