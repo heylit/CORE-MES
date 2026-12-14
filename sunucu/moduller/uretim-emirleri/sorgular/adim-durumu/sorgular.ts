@@ -87,6 +87,17 @@ export async function elleMaddeSayilari(db: Db, isEmriIdleri: readonly number[])
   return new Map(satirlar.map((x) => [x.isEmriId, x.say]));
 }
 
+// 4472: iş emrinin operatöre giden talimat maddeleri (kaldırılmamış emir adımı); gönderme denetiminde "Operasyon adımı" maddesini karşılar.
+export async function isEmriTalimatSayilari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ isEmriId: number; say: number }>(
+    `SELECT a.is_emri_id AS "isEmriId", count(*)::int AS say FROM emir_adimi a
+      WHERE a.is_emri_id = ANY($1::int[]) AND ${KALDIRILMAMIS('a')} GROUP BY a.is_emri_id`,
+    [[...isEmriIdleri]],
+  );
+  return new Map(satirlar.map((x) => [x.isEmriId, x.say]));
+}
+
 export async function listeOlayiEkle(db: Db, adimId: number, kisiId: number, olay: 'tamamla' | 'geri-al' | 'kaldir'): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO emir_adimi_olayi (adim_id, kisi_id, olay, kaynak) VALUES ($1, $2, $3, 'adim-durumu') RETURNING id`, [adimId, kisiId, olay],

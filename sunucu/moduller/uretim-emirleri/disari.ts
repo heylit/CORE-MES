@@ -1021,3 +1021,6 @@ export { adetCozuculeriKaydet, type AdetCozuculeri } from './adet-degisimi.ts';
 // 4471: Arkon yayın kapısı gönderirken eksik bilgi satırlarının etkisini ve iş emrinin şablondaki "gerekli mi" değerini buradan okur.
 export { gondermeSablonlari } from './hazirlik-sablonu.ts';
 export { gondermeEtkileri } from './terminal-kurallari.ts';
+
+// 4472: iş emri başına operatöre giden talimat maddesi sayısı (tek okuma); arkon paketin tmi.talimat alanına yazar.
+export { isEmriTalimatSayilari } from './sorgular.ts';
