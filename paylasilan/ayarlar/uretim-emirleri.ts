@@ -234,4 +234,42 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: `Durdur: planda makine başka işe ayrılmışken giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
+  // 4471 (kullanıcı 14.12): Üretim Hazırlık'tan gönderirken eksik bilgi. Kurulumda Uyarır; hangi türde gerektiğini Hazırlık şablonu söyler.
+  // İstasyon ve rota girdisi bu satırlardan bağımsız her etkide durdurur (#1257, #1372).
+  'uretim-emirleri.gonderme-adim': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Gönderirken: operasyon adımı yok',
+    aciklama: 'Pakette hiç operasyon adımı yoksa. Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.gonderme-bilgi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Gönderirken: iş emri bilgisi eksik',
+    aciklama: 'No, parça adı, revizyon, operasyon ya da hedef adet boşsa. Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.gonderme-resim': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Gönderirken: teknik resim yok',
+    aciklama: 'Ana teknik resim seçilmemişse (şablonda satırı yoksa yalnız talaşlı işte aranır). Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.gonderme-plan': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Gönderirken: kontrol planı ya da numune planı yok',
+    aciklama: 'Kontrol ya da numune planı eksikse (şablonda satırı yoksa yalnız kalite işinde aranır). Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.gonderme-liste': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Gönderirken: toplama, montaj ya da boya listesi eksik',
+    aciklama: 'Depo, montaj ya da boya işinin listesi eksikse. Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.gonderme-seri': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Gönderirken: seri numarası şablonu eksik',
+    aciklama: 'Markalama işinde seri numarası şablonunda {SEQ} yoksa. Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
 } as const satisfies Record<string, AyarTanimi>;
