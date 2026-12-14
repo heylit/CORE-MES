@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { IsEmriKaynagi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimliEmirAyrintisi, aralikAdetleri, isEmriSureOzeti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { adimliEmirAyrintisi, aralikAdetleri, isEmriSureOzeti, isEmriKontrolAdimiMi, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { gecerliAletVarMi } from '../kalibrasyon/disari.ts';
 import { ekipmanHazirliklari, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from './kurallar.ts';
 import type { EkipmanHazirligi, OlcumAtlamaNedeni } from './kurallar.ts';
@@ -140,7 +140,7 @@ export async function olcumAtlamalari(
     const emir = await uretimEmriOzeti(db, id);
     if (emir === null || emir.malzemeNo === null) continue;
     const { isEmirleri } = await adimliEmirAyrintisi(db, id);
-    const { rotada, rotadaYok } = terminalOlcumAdaylari(isEmirleri, new Set(await kullanilmisOpNolari(db, emir.malzemeNo)));
+    const { rotada, rotadaYok } = terminalOlcumAdaylari(isEmirleri.filter((i) => !isEmriKontrolAdimiMi(i)), new Set(await kullanilmisOpNolari(db, emir.malzemeNo)));
     // Sayımı olan her iş emri haritadadır, türü ne olursa olsun.
     const sayimli = await aralikAdetleri(db, 'is_emri', rotada.map((i) => i.id), '-infinity', 'infinity');
     const atlananlar: OlcumAtlamasi[] = [];

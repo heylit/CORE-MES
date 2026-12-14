@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimlardanGorunum, hazirligiKapatanEmir, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
+import { adimlardanGorunum, hazirligiKapatanEmir, kontrolAdimiMi, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { hataliKaydet } from './hatali-parca.ts';
 import type { HataliCevabi, HataliKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -23,7 +23,7 @@ import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
-  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir,
+  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
   AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
@@ -395,6 +395,16 @@ export async function makineKullanimAraliklari(
   }
   return sonuc;
 }
+
+// Rota terminal ölçümü (4493): iş emri başına kullanımlarda geçen farklı makineler; kullanımı olmayan iş emri haritada yoktur (hata atmaz,
+// ölçüm bitirmeyle aynı işlemdedir). Kalite kontrol adımı ölçülmez; tek kural buradan. Yetki denetlemez.
+export async function isEmriKullanilanMakineler(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number[]>> {
+  const sonuc = new Map<number, number[]>();
+  for (const { isEmriId, makineId } of await isEmriMakineleriGetir(db, [...new Set(isEmriIdleri)])) sonuc.set(isEmriId, [...(sonuc.get(isEmriId) ?? []), makineId]);
+  return sonuc;
+}
+export const isEmriKontrolAdimiMi = (i: { tur?: string; ekAciklama?: string | null; kontrolDisi?: boolean }): boolean =>
+  kontrolAdimiMi({ tur: i.tur ?? 'rota', ekAciklama: i.ekAciklama ?? null, kontrolDisi: i.kontrolDisi === true });
 
 // Makine başına kullanımlar iş bilgisiyle, başlama sırasıyla (3811 tezgâh denemesi, salt okuma): bitiş açık kullanımda null, OP
 // adımsız kullanımda null, ilk parça onayı adımın ilk sağlam sayımıdır (yoksa null). Çevrimde parça iş emri adımınındır (3814 a); OP adımsız

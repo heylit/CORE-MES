@@ -6,9 +6,9 @@ import type { GerceklesenKabulCevabi, GerceklesenTuru, SurelerCevabi } from '#pa
 import type { TalasliRotaAdimi } from '../../geometri/disari.ts';
 import { istasyonlar as istasyonListesi, makineler as makineListesi } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { adimliEmirAyrintisi, isEmriOperasyonKimlikleri, isEmriSureOzeti, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { adimliEmirAyrintisi, isEmriKullanilanMakineler, isEmriOperasyonKimlikleri, isEmriSureOzeti, isEmriKontrolAdimiMi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import type { EmirBittiOlayi, AdimBittiOlayi } from '../../uretim-emirleri/disari.ts';
-import { ondalikMetin, hazirlikBol, eskiTabanUyarisi, azOlcumUyarisi, olcumOzeti, olcumPenceresi, bekleyenOlcum, degisimOrani, etkinAdimSuresi, gerceklesenDenetle, kabulDenetle, kabulSureleri, teorikAyrim, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from '../kurallar.ts';
+import { ondalikMetin, hazirlikBol, eskiTabanUyarisi, azOlcumUyarisi, olcumOzeti, olcumPenceresi, bekleyenOlcum, degisimOrani, etkinAdimSuresi, gerceklesenDenetle, kabulDenetle, kabulSureleri, olcumMakinesi, teorikAyrim, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from '../kurallar.ts';
 import type { EtkinAdimSuresi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { Icerik } from '../sorgular.ts';
@@ -213,8 +213,8 @@ export async function gerceklesenKabulEt(
   return { taslak: cevap(taslakId, 'taslak', surum), sureler: await sureler(db, taslakId, g.makineId), uyari };
 }
 
-// Emir bitti (B38, bağı kablolama.ts kurar): biten her makine ya da kişi iş emrinin ölçümü rotaya terminal ölçümü olarak yazılır;
-// plan kullanmaz, planlamacı kabul eder (169 c). Ölçüm makinedeyse o makineye özgüdür. Rotada olmayan adım (ek adım), fason adım,
+// Emir bitti (B38, bağı kablolama.ts kurar): biten her makine, kişi ya da yalnız istasyon iş emrinin (4493) ölçümü rotaya terminal ölçümü
+// olarak yazılır; plan kullanmaz, planlamacı kabul eder (169 c). Ölçüm makinedeyse o makineye özgüdür (olcumMakinesi). Kalite kontrol adımı ölçülmez. Rotada olmayan adım (ek adım), fason adım,
 // ölçülmemiş süre ve önceden ölçülmüş iş emri atlanır. Olay komutla aynı işlemdedir: burada ret emri bitirmeyi geri alır, bu yüzden
 // eksik veri reddedilmez, atlanır. 2578 a: ölçüm iş emri bitince yazılır (adimBittiYansit); emir bitti, olaysız biten adımları
 // (fason dönüşü, kalite kararı sonrası) toplar, ölçülmüş iş emri ikinci kez yazılmaz.
@@ -224,8 +224,9 @@ async function olcumleriYaz(db: Db, uretimEmriId: number, kisiId: number, yalniz
   const malzemeId = emir.malzemeNo;
   const ayrinti = await adimliEmirAyrintisi(db, emir.id);
   const opNolari = new Set(await s.kullanilmisOpNolari(db, malzemeId));
-  const adaylar = terminalOlcumAdaylari(ayrinti.isEmirleri.filter((i) => yalniz === null || i.id === yalniz), opNolari).rotada;
+  const adaylar = terminalOlcumAdaylari(ayrinti.isEmirleri.filter((i) => (yalniz === null || i.id === yalniz) && !isEmriKontrolAdimiMi(i)), opNolari).rotada;
   const olculmus = await s.olculmusIsEmirleri(db, adaylar.map((i) => i.id));
+  const makineler = await isEmriKullanilanMakineler(db, adaylar.filter((i) => i.kaynak === null).map((i) => i.id));
   // Ölçüm iş emrinin operasyonuna yazılır (3250-2): OP numarası rotada yeniden dizilse de doğru operasyon. Kimliği olmayan eski iş emri
   // numara defterinden çözülür.
   const kimlikler = await isEmriOperasyonKimlikleri(db, adaylar.map((i) => i.id));
@@ -235,7 +236,7 @@ async function olcumleriYaz(db: Db, uretimEmriId: number, kisiId: number, yalniz
     const kimlik = kimlikler.get(i.id) ?? null;
     const operasyonId = kimlik === null ? defter.get(i.opNo) : s.operasyonKimligi(kimlik);
     if (olculmus.has(i.id) || operasyonId === undefined) continue;
-    const makineId = i.kaynak?.tur === 'makine' ? i.kaynak.id : null;
+    const makineId = olcumMakinesi(i.kaynak, makineler.get(i.id) ?? []);
     // Atlama nedeni burada kullanılmaz; sayım bilgisi yalnız nedeni ayırır, yazılacak türü değiştirmez.
     const { yazilacak } = terminalOlcumKarari(terminalOlcumleri(await isEmriSureOzeti(db, i.id)), false);
     for (const { tur, sureDk } of yazilacak) {
