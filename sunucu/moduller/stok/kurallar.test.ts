@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, emirsizStatuPaylari, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1274,5 +1274,35 @@ describe('emirsizStatuPaylari (4481 D2)', () => {
   test('rezerv yoksa ya da satır boşsa pay yok', () => {
     assert.deepEqual(p([[1, 5]], []), []);
     assert.deepEqual(p([[1, 0]], [[8, 3]]), []);
+  });
+});
+
+describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {
+  test('eksiOnceGeriCevir: pay partisiz satırlardan önce, gerçek bakiyeyle sınırlı; kalan bugünkü sırayla; pay 0 iken sıra değişmez', () => {
+    const satir = (ad: string, partiId: number | null, serbest: string) => ({ ad, partiId, serbest });
+    const kaynaklar = [satir('parti', 7, '3'), satir('partisiz', null, '0.6')];
+    const al = (istenen: bigint, pay: bigint) => eksiOnceGeriCevir(kaynaklar, istenen, pay).map((x) => [x.ad, x.miktar]);
+    assert.deepEqual(al(600n, 600n), [['partisiz', 600n]], 'eksi payı önce');
+    assert.deepEqual(al(600n, 0n), [['parti', 600n]], 'eksi yoksa bugünkü sıra');
+    assert.deepEqual(al(1200n, 600n), [['partisiz', 600n], ['parti', 600n]], 'pay yetmezse kalan bugünkü sırayla');
+    assert.deepEqual(al(600n, 1200n), [['partisiz', 600n]], 'istenenden çok geri çevrilmez');
+    assert.deepEqual(eksiOnceGeriCevir([satir('parti', 7, '3'), satir('partisiz', null, '0.3')], 1200n, 1200n).map((x) => [x.ad, x.miktar]),
+      [['partisiz', 300n], ['parti', 900n]], 'pay partisiz satırın bakiyesini aşmaz (Risk U1)');
+    assert.deepEqual(eksiOnceGeriCevir([satir('partisiz', null, '1'), satir('parti', 7, '3')], 1500n, 600n).map((x) => [x.ad, x.miktar]),
+      [['partisiz', 1000n], ['parti', 500n]], 'aynı satır payla ve sırayla alınınca birleşir');
+  });
+  test('eksiOnceGeriAlimi: açık eksili yerin onaylı eksi partisiz çıkışı önce, açık eksi kadar; eksi kapalıysa sıra değişmez', () => {
+    const cikis = (id: number, miktar: string, partiId: number | null, onayliEksi: boolean, statuId: number | null = 5) =>
+      ({ id, miktar, konumId: 1, partiId, statuId, kaliteDurumu: 'serbest' as const, onayliEksi });
+    const liste = [cikis(3, '0.6', 9, false), cikis(2, '0.6', null, true), cikis(1, '0.6', 8, false)];
+    const ozet = (a: ReturnType<typeof eksiOnceGeriAlimi<ReturnType<typeof cikis>>>) => a.map((x) => [x.cikislar.map((h) => h.id), x.miktar]);
+    assert.deepEqual(ozet(eksiOnceGeriAlimi(liste, new Map([[eksiYeri(1, 5), 600n]]), 600n)), [[[2], 600n], [[3, 1], 0n]], 'açık eksi önce');
+    assert.deepEqual(ozet(eksiOnceGeriAlimi(liste, new Map([[eksiYeri(1, 5), 0n]]), 600n)), [[[3, 2, 1], 600n]], 'eksi kapalı: en yeniden');
+    assert.deepEqual(ozet(eksiOnceGeriAlimi(liste, new Map(), 600n)), [[[3, 2, 1], 600n]]);
+    assert.deepEqual(ozet(eksiOnceGeriAlimi(liste, new Map([[eksiYeri(1, 5), 600n]]), 1200n)), [[[2], 600n], [[3, 1], 600n]], 'kalan bugünkü sırayla');
+    const iki = [cikis(5, '0.6', null, true), cikis(4, '0.6', null, true), cikis(3, '0.6', 9, false)];
+    assert.deepEqual(ozet(eksiOnceGeriAlimi(iki, new Map([[eksiYeri(1, 5), 600n]]), 1200n)), [[[5], 600n], [[4, 3], 600n]],
+      'öne alınan açık eksiyi aşmaz (Risk U2); fazlası bugünkü sırada');
+    assert.deepEqual(ozet(eksiOnceGeriAlimi([cikis(2, '0.6', null, true, null)], new Map([[eksiYeri(1, 5), 600n]]), 600n)), [[[2], 600n]], 'başka yerin eksisi öne alınmaz');
   });
 });

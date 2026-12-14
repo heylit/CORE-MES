@@ -13,7 +13,7 @@ import {
 } from './kurallar.ts';
 import type { PatlatmaRotasi } from './kurallar.ts';
 import { eskiTabanUyarisi, girdiEksigi, hazirlikBol, hazirlikCeliskisi, isEmriBagimliligi, onayaHazirlikHatalari, topluHataIletisi } from './kurallar.ts';
-import { azOlcumUyarisi, olcumOzeti, olcumPenceresi, bekleyenOlcum, degisenTurler, degisimOrani, etkinAdimSuresi, gerceklesenDenetle, kabulDenetle, kabulSureleri, sureAyrimi, taslakSureleri, teorikAyrim, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from './kurallar.ts';
+import { azOlcumUyarisi, olcumOzeti, olcumPenceresi, bekleyenOlcum, degisenTurler, degisimOrani, etkinAdimSuresi, gerceklesenDenetle, kabulDenetle, kabulSureleri, olcumMakinesi, sureAyrimi, taslakSureleri, teorikAyrim, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from './kurallar.ts';
 import { EK_ADIM_SARTNAME_BASLAMIS, EK_ADIM_SARTNAME_KAPALI, EK_ADIM_SARTNAME_ROTA, ekAdimSartnameIhlali } from './kurallar.ts';
 import { adimDegerleriDenetle, cozulmusDegerler, degerHatasi, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, sartnameSablonuDenetle, yayinEksigi } from './kurallar.ts';
 import { adimliKontrolListesi, adimliTalimatMetni, eskiTalimatAdimi, kontrolAyrisi, kontrolKur, talimatAdimiHatasi } from './kurallar.ts';
@@ -498,7 +498,7 @@ describe('süre ayrımı ve gerçekleşen süre', () => {
     assert.equal(terminalOlcumleri({ hazirlikDk: null, netBirimDk: 0 }).islem, null);
   });
   test('RT-83 (2567): terminal ölçümü adayı bitmiş, kaynaklı, fason olmayan iş emridir; ek adım ayrı döner; atlanan tür nedeniyle döner', () => {
-    const ie = (id: number, opNo: number, durum: string, kaynak: string | null) => ({ id, opNo, durum, kaynak: kaynak === null ? null : { tur: kaynak } });
+    const ie = (id: number, opNo: number, durum: string, kaynak: string | null) => ({ id, opNo, durum, kaynak: kaynak === null ? null : { tur: kaynak }, istasyon: null });
     const { rotada, rotadaYok } = terminalOlcumAdaylari(
       [ie(1, 10, 'tamam', 'makine'), ie(2, 20, 'tamam', 'kisi'), ie(3, 30, 'tamam', 'fason'), ie(4, 40, 'devam', 'makine'), ie(5, 50, 'tamam', null), ie(6, 99, 'tamam', 'makine')],
       new Set([10, 20, 30, 40, 50]),
@@ -508,6 +508,23 @@ describe('süre ayrımı ve gerçekleşen süre', () => {
     assert.deepEqual(terminalOlcumKarari({ hazirlik: 20, islem: 3 }, true), { yazilacak: [{ tur: 'hazirlik', sureDk: 20 }, { tur: 'islem', sureDk: 3 }], atlananlar: [] });
     assert.deepEqual(terminalOlcumKarari({ hazirlik: 0, islem: null }, false), { yazilacak: [{ tur: 'hazirlik', sureDk: 0 }], atlananlar: ['sayim-yok'] });
     assert.deepEqual(terminalOlcumKarari({ hazirlik: null, islem: null }, true), { yazilacak: [], atlananlar: ['ayar-yok', 'saglam-yok'] });
+  });
+  test('4493: yalnız istasyona verilen biten iş de ölçüm adayıdır; makinesi atanan, yoksa kullanılan tek makine, yoksa boştur', () => {
+    const ie = (id: number, opNo: number, kaynak: string | null, istasyon: number | null, durum = 'tamam') =>
+      ({ id, opNo, durum, kaynak: kaynak === null ? null : { tur: kaynak }, istasyon: istasyon === null ? null : { id: istasyon } });
+    const { rotada, rotadaYok } = terminalOlcumAdaylari(
+      [ie(1, 10, null, 5), ie(2, 20, null, null), ie(3, 30, 'fason', null), ie(4, 40, null, 5, 'devam'), ie(5, 50, 'kisi', 5), ie(6, 99, null, 5)],
+      new Set([10, 20, 30, 40, 50]),
+    );
+    assert.deepEqual(rotada.map((i) => i.id), [1, 5], 'istasyonlu iş aday; ne kaynak ne istasyon, fason ve bitmemiş iş aday değil');
+    assert.deepEqual(rotadaYok.map((i) => i.id), [6], 'rotada olmayan istasyon adımı ayrı döner');
+    assert.equal(olcumMakinesi({ tur: 'makine', id: 7 }, [8]), 7, 'atanan makine kullanılandan önce gelir');
+    assert.equal(olcumMakinesi({ tur: 'kisi', id: 3 }, [8]), null, 'kişili iş bugünkü gibi makinesiz');
+    assert.equal(olcumMakinesi({ tur: 'fason', id: 4 }, []), null);
+    assert.equal(olcumMakinesi(null, [8]), 8, 'tek makineyle çalışılan atamasız iş o makineye');
+    assert.equal(olcumMakinesi(null, [8, 8]), 8);
+    assert.equal(olcumMakinesi(null, [8, 9]), null, 'iki makine: makinesiz');
+    assert.equal(olcumMakinesi(null, []), null, 'kullanım yok: makinesiz');
   });
   test('RT-73: bekleyen ölçüm son boşaltmadan sonraki son dolu elle ya da terminal satırıdır; makinesiz görünüm her makineninkini gösterir', () => {
     const t = (id: number, p: Partial<GerceklesenSatiri> = {}) => satir({ id, kaynak: 'terminal', ...p });

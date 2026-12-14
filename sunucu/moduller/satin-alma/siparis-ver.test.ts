@@ -261,4 +261,36 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     const red2 = await oneriKarari(c.mudur, oneri2, 'onay');
     assert.deepEqual([red2.statusCode, (red2.json() as { mesaj?: string }).mesaj], [422, ILETILER.planKdvGecersiz]);
   });
+  test('4467 D6: teklif koşulu siparişte değişir ve teklife yazılır; iskonto onaysız (tutar düşer), vade onaya düşer ve yalnız onayda yazılır; öneriden sonra teklif değişirse onay reddedilir', async () => {
+    const kosul = (ek: Record<string, unknown> = {}) => ({ avansYuzdesi: '0', vadeGun: 30, iskontoYuzdesi: '0', nakliye: '0', nakliyeDahil: true, teslimSekli: '', ...ek });
+    const teklifi = (t: Talep, id: string) => t.teklifler.find((q) => q.id === id)!;
+    // İskonto ve teslim şekli: tutar düşer, onay gerekmez; teklife yazılır, önce/sonra harekette.
+    const { t, k1, k2, a } = await onayli();
+    const r = tamam<Talep>(await siparisVer(c.sa, t, [baslik(a, { kosul: kosul({ iskontoYuzdesi: '10', teslimSekli: 'DAP' }) })], [pay(k1, a, '10', '10'), pay(k2, a, '4', '5')]));
+    assert.equal(r.durum, 'siparis_verildi');
+    assert.deepEqual([Number(teklifi(r, a).iskontoYuzdesi), teklifi(r, a).teslimSekli, teklifi(r, a).vadeGun], [10, 'DAP', 30]);
+    const metin = r.hareketler.at(-1)!.metin;
+    assert.ok(metin.includes('iskonto % 0 → 10') && metin.includes('teslim şekli - → DAP'), metin);
+    // Başka firmada koşul gönderilmez (koşulu firma satırındadır).
+    const y = await onayli();
+    const yeni = randomUUID();
+    const red = await siparisVer(c.sa, y.t, [{ ...baslik(yeni, { yeniFirma: { firmaId: firmaY, paraBirimi: 'TRY', vadeGun: 0, terminGun: null } }), kosul: kosul() }],
+      [pay(y.k1, yeni, '10', '10'), pay(y.k2, yeni, '4', '5')], 'ORN');
+    assert.deepEqual([red.statusCode, (red.json() as { mesaj?: string }).mesaj], [422, SIPARIS_ILETILERI.kosulYeniFirma]);
+    // Vade değişikliği tutarı artırmasa da onaya düşer; teklif öneride değişmez, onayda yazılır.
+    const u = await onayli();
+    const oneri = tamam<Talep>(await siparisVer(c.sa, u.t, [baslik(u.a, { kosul: kosul({ vadeGun: 60 }) })], [pay(u.k1, u.a, '10', '10'), pay(u.k2, u.a, '4', '5')], 'ORN uzun vade'));
+    assert.ok(oneri.siparisOnerisi);
+    assert.equal(teklifi(oneri, u.a).vadeGun, 30, 'öneride teklif yazılmaz');
+    assert.ok(oneri.hareketler.at(-1)!.metin.includes('vade gün 30 → 60'));
+    const onaylandi = tamam<Talep>(await oneriKarari(c.mudur, oneri, 'onay'));
+    assert.deepEqual([onaylandi.durum, teklifi(onaylandi, u.a).vadeGun], ['siparis_verildi', 60]);
+    // Öneriden sonra teklifin koşulu değişirse onay eski içeriğe verilmiş olur: reddedilir.
+    const e = await onayli();
+    const oneri2 = tamam<Talep>(await siparisVer(c.sa, e.t, [baslik(e.a, { kosul: kosul({ avansYuzdesi: '20' }) })], [pay(e.k1, e.a, '10', '10'), pay(e.k2, e.a, '4', '5')], 'ORN avans'));
+    assert.ok(oneri2.siparisOnerisi);
+    await vt().tx((db) => db.sorgu('UPDATE satin_alma_teklif SET iskonto_yuzdesi = 5 WHERE talep_id = $1 AND id = $2', [e.t.id, e.a]));
+    const eski = await oneriKarari(c.mudur, oneri2, 'onay');
+    assert.deepEqual([eski.statusCode, (eski.json() as { mesaj?: string }).mesaj], [422, SIPARIS_ILETILERI.oneriKosulDegisti]);
+  });
 });

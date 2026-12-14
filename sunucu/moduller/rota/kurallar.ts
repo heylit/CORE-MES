@@ -825,16 +825,24 @@ export function terminalOlcumleri(olcum: { hazirlikDk: number | null; netBirimDk
   };
 }
 
-// İş emri ya da emir bitince terminal ölçümü (B38, 2578 a) ve Arkon "Süre ölçülmedi" (2567) aynı ölçütü kullanır. Ölçüm adayı bitmiş (tamam), kaynağı olan,
-// fason olmayan iş emridir. Rotada olmayan adım (ek adım) ölçülmez. Rotadaki adımda süresi çıkan tür yazılır; çıkmayan tür atlanır ve
+// İş emri ya da emir bitince terminal ölçümü (B38, 2578 a) ve Arkon "Süre ölçülmedi" (2567) aynı ölçütü kullanır. Ölçüm adayı bitmiş (tamam), kaynağı ya da
+// istasyonu olan (4493: yalnız istasyona verilen iş de), fason olmayan iş emridir; kalite kontrol adımını çağıran önceden ayıklar. Rotada olmayan adım (ek adım) ölçülmez. Rotadaki adımda süresi çıkan tür yazılır; çıkmayan tür atlanır ve
 // nedeni yazılır. İşlem süresi sağlam ya da hurda sayımdan çıkar: sayımı olup hepsi karar bekleyen ya da red olan iş emri "sağlam sayım
 // yok"tur (2566 S-1), sayımı hiç olmayan "sayım yok"tur.
 export type OlcumAtlamaNedeni = 'rotada-yok' | 'ayar-yok' | 'sayim-yok' | 'saglam-yok';
-export interface OlcumAdayi { id: number; opNo: number; durum: string; kaynak: { tur: string } | null }
+export interface OlcumAdayi { id: number; opNo: number; durum: string; kaynak: { tur: string } | null; istasyon: { id: number } | null }
 
 export function terminalOlcumAdaylari<T extends OlcumAdayi>(isEmirleri: readonly T[], opNolari: ReadonlySet<number>): { rotada: T[]; rotadaYok: T[] } {
-  const adaylar = isEmirleri.filter((i) => i.durum === 'tamam' && i.kaynak !== null && i.kaynak.tur !== 'fason');
+  const adaylar = isEmirleri.filter((i) => i.durum === 'tamam' && (i.kaynak === null ? i.istasyon !== null : i.kaynak.tur !== 'fason'));
   return { rotada: adaylar.filter((i) => opNolari.has(i.opNo)), rotadaYok: adaylar.filter((i) => !opNolari.has(i.opNo)) };
+}
+
+// 4493: ölçümün makinesi. Makine kaynağında o makine; kaynaksız (yalnız istasyonlu) işte kullanımlarda tek makine geçtiyse o; değilse
+// makinesiz (her makine için). Kişi kaynağı bugünkü gibi makinesizdir: kişinin kullandığı makine kabulde yanlış makinenin süresi olur.
+export function olcumMakinesi(kaynak: { tur: string; id: number } | null, kullanilanMakineler: readonly number[]): number | null {
+  if (kaynak !== null) return kaynak.tur === 'makine' ? kaynak.id : null;
+  const farkli = [...new Set(kullanilanMakineler)];
+  return farkli.length === 1 ? farkli[0]! : null;
 }
 
 export function terminalOlcumKarari(

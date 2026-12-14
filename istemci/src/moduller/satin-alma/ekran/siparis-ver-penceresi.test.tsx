@@ -90,13 +90,19 @@ describe('4467 sipariş penceresi', () => {
     // 10 x 10 + 4 x 5 + 40 nakliye = 160 USD; KDV %20 = 32; genel 192.
     await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('192,00'));
     expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20');
-    expect(alan('İskonto (%)')?.readOnly).toBe(true);
     // D3: KDV sipariş gününün oranlarından seçilir; %10 seçilince toplam yeniden hesaplanır.
     const kdvSecimi = alan('KDV') as unknown as HTMLSelectElement;
     await vi.waitFor(() => expect(kdvSecimi.disabled).toBe(false));
     expect([...kdvSecimi.options].map((o) => o.text)).toEqual(['Genel oran (%20)', '%20', '%10', '%1', '%0']);
     reactYaz(kdvSecimi, '10');
     await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('176,00'));
+    // Teklif koşulu siparişte değişir: iskonto %10 toplamı düşürür, vade değişimi siparişi onaya gönderir.
+    reactYaz(alan('İskonto (%)')!, '10');
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('148,00'));
+    expect(dugmesi(p, 'Siparişi ver')).toBeTruthy();
+    reactYaz(alan('Vade (gün)')!, '90');
+    await vi.waitFor(() => expect(p.textContent).toContain('Tekliften farklı vade onaya gider'));
+    expect(dugmesi(p, 'Onaya gönder')).toBeTruthy();
     taslagiBirak(TALEP.id);
     kapat();
   });
@@ -117,7 +123,7 @@ describe('4467 sipariş penceresi', () => {
     bas(dugmesi(pencere()!, 'Siparişi ver')!);
     await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
     const g = gonderilen[0] as { siparisler: { teklifId: string; teslimYeri: string }[]; paylar: { kalemId: string; miktar: string; birimFiyat: string }[] };
-    expect(g.siparisler).toEqual([expect.objectContaining({ teklifId: QA, teslimYeri: 'ORN ambar', kdvOrani: null })]);
+    expect(g.siparisler).toEqual([expect.objectContaining({ teklifId: QA, teslimYeri: 'ORN ambar', kdvOrani: null, kosul: null })]);
     expect(g.paylar).toEqual([expect.objectContaining({ kalemId: K1, miktar: '10', birimFiyat: '10' }), expect.objectContaining({ kalemId: K2, miktar: '4', birimFiyat: '5' })]);
     kapat();
   });
@@ -268,6 +274,48 @@ describe('4467 sipariş penceresi', () => {
     await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
     const g = gonderilen[0] as { siparisler: { kdvOrani: string | null; siparisTarihi: string }[] };
     expect([g.siparisler[0]!.kdvOrani, g.siparisler[0]!.siparisTarihi]).toEqual(['10', '2026-12-20']);
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
+
+  it('D6 U3: nakliye dahil teklifte girilen nakliye "dahil değil" gider, tahmini tutara girer ve onaylı tutarı aşınca Onaya gönder olur', async () => {
+    const dahil: Talep = { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, nakliye: '0', nakliyeDahil: true }] };
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen, undefined, dahil);
+    siparisVerAc(dahil.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    expect(dugmesi(pencere()!, 'Onaya gönder')).toBeFalsy();
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement;
+    reactYaz(alan('Nakliye (USD)'), '500');
+    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Onaya gönder')).toBeTruthy());
+    // 10 x 10 + 4 x 5 = 120 USD; nakliye 500 eklenince tahmini tutar 620 USD olur ve onaylı (120) aşılır.
+    expect(pencere()!.querySelector('.sa-sv-onay')?.textContent).toContain('Onaya gider');
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sv-gerekce"]') as unknown as HTMLInputElement, 'ORN nakliye ayrı');
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { siparisler: { kosul: { nakliye: string; nakliyeDahil: boolean } }[] };
+    expect([g.siparisler[0]!.kosul.nakliye, g.siparisler[0]!.kosul.nakliyeDahil]).toEqual(['500', false]);
+    taslagiBirak(dahil.id);
+    kapat();
+  });
+
+  it('D6: girilen teklif koşulu gövdede tam koşul olarak gider (girilmeyen alan tekliften); vade değişimi gerekçe ister', async () => {
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement;
+    reactYaz(alan('İskonto (%)'), '10');
+    reactYaz(alan('Vade (gün)'), '90');
+    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Onaya gönder')).toBeTruthy());
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await bekle();
+    expect(gonderilen).toHaveLength(0);
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sv-gerekce"]') as unknown as HTMLInputElement, 'ORN uzun vade');
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    const g = gonderilen[0] as { siparisler: { kosul: unknown }[] };
+    expect(g.siparisler[0]!.kosul).toEqual({ avansYuzdesi: '30', vadeGun: 90, iskontoYuzdesi: '10', nakliye: '40', nakliyeDahil: false, teslimSekli: 'DAP' });
     taslagiBirak(TALEP.id);
     kapat();
   });

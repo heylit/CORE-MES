@@ -27,7 +27,7 @@ import {
   istekliTeslimEngeli, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   kalanAdimAdedi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, havuzAkisi, havuzPayi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, KARTSIZ_ALMA, KARTSIZ_TESLIM, baslatmaKartiEngeli, baslatmaEksikUyarisi,
-  sahipsizStatuluHesapla, refakatEtiketi,
+  sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
@@ -1354,7 +1354,7 @@ async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari
   }
 }
 async function hurdaHmGeriAl(db: Db, y: UretimYazimi, isEmriId: number, miktar: bigint): Promise<void> {
-  await cikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, isEmriId, y.malzemeId, HURDA_ACIKLAMASI), miktar, 'fire');
+  await eksiOnceCikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, isEmriId, y.malzemeId, HURDA_ACIKLAMASI), miktar, 'fire');
 }
 
 // Operatöre uyarı (kart #1289): sayım bu adımda stoktan malzeme düşemeyecekse nedeni; düşebilecekse null. Adımlı ürün emrinde girdisi
@@ -1814,9 +1814,11 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
   const c = tam === null ? null : { ...tam, miktar: tam.miktar - (cevirmeMahsubu ?? 0n) };
   if (c !== null && c.miktar > 0n) {
     const q = y.kalite ?? 'serbest';
+    const eksiPayi = await emrinAcikEksiPayi(db, y, c);
     const istasyonda = kartOnce((await sorgular.uretimGirdiKaynaklari(db, c.malzemeId, c.hedefStatuId, y.konumId, y.uretimEmriId, false, true, await emrinBirlesmisKollari(db, y.uretimEmriId)))
       .filter((k) => k.konumId === y.konumId), y.kart).sort((a, b) => Number(b.kaliteDurumu === q) - Number(a.kaliteDurumu === q));
-    for (const a of kaynaklardanAl(istasyonda, c.miktar)) {
+    let eksiKalan = eksiPayi;
+    for (const a of eksiOnceGeriCevir(istasyonda, c.miktar, eksiPayi)) {
       // 1214 O-1: parça ileri çevrilmeden önceki kalitesine döner; lotsuz eksiden çevrilen serbest eksiyi kapatır.
       const ileri = await sorgular.emrinStatuCevirmeleri(db, {
         uretimEmriId: y.uretimEmriId, malzemeId: c.malzemeId, konumId: y.konumId, partiId: a.partiId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId, hedefKalite: a.kaliteDurumu,
@@ -1828,12 +1830,27 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
           kaynakKalite: a.kaliteDurumu, hedefKalite: k.kalite, miktar: k.miktar, aciklama: y.aciklama, uretimEmriId: y.uretimEmriId,
         });
       }
+      // 4492: eksiyi kapatan pay serbeste stok getirmez; ileri çevirmede de serbest ayrılan eksiden artmamıştı. Statülüde rezerveDegistir
+      // eksiyi zaten kırpar.
+      const eksiden = a.partiId === null ? (a.miktar < eksiKalan ? a.miktar : eksiKalan) : 0n;
+      eksiKalan -= eksiden;
+      if (eksiden > 0n && c.kaynakStatuId === null) await rezerveDegistir(db, { malzemeId: c.malzemeId, statuId: null, uretimEmriId: y.uretimEmriId, fark: -eksiden });
     }
   }
   for (const s of plan.sarflar) {
     const mahsup = s.statuId === null || s.tasinan === true ? await havuzMahsubu(db, y.uretimEmriId, z, s.malzemeId, s.statuId, s.miktar, 'geri') : null;
     if (s.miktar - (mahsup ?? 0n) > 0n) await sarfiGeriAl(db, y, s.malzemeId, s.miktar - (mahsup ?? 0n));
   }
+}
+
+// 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği ve kaynak statüde hâlâ açık eksi olan pay. Kaynak
+// statünün partisiz satırı okumadan önce kilitlenir (Risk U3): aynı yerde iki eşzamanlı düzeltme (başka emirden de) aynı eksiyi iki kez kapatmaz.
+async function emrinAcikEksiPayi(db: Db, y: UretimYazimi, c: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null }): Promise<bigint> {
+  const b = await sorgular.bakiyeKilitle(db, c.malzemeId, y.konumId, null, c.kaynakStatuId, 'serbest');
+  const acik = b === null ? 0n : -binde(b.miktar);
+  if (acik <= 0n) return 0n;
+  const net = binde(await sorgular.emrinEksiCevirmesi(db, { uretimEmriId: y.uretimEmriId, malzemeId: c.malzemeId, konumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId }));
+  return net < acik ? net : acik;
 }
 
 // Statüdeki malzeme statüye geçiren emre ayrılır (rezerve). Ayrılan konumdan bağımsızdır; yalnız açık emrinki sayılır: emir kapanınca
@@ -2050,12 +2067,31 @@ async function statuTasi(db: Db, kisiId: number, d: {
 
 // Emrin sarfı en yenisinden bütün hareket olarak geri alınır; fazlası aynı yerden yeniden sarf edilir. Geri alınacak sarf yoksa bulunan kadarı.
 async function sarfiGeriAl(db: Db, y: UretimYazimi, malzemeId: number, miktar: bigint): Promise<void> {
-  await cikislariGeriAl(db, y, malzemeId, await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, malzemeId), miktar, 'uretime_sarf');
+  await eksiOnceCikislariGeriAl(db, y, malzemeId, await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, malzemeId), miktar, 'uretime_sarf');
+}
+// 4492: emrin onaylı eksi çıkışı, yerindeki partisiz bakiye hâlâ eksiyken önce geri alınır (açık eksi kadar); kalan bugünkü sırayla. Yerin
+// partisiz satırı okumadan önce kilitlenir (Risk U3).
+async function eksiOnceCikislariGeriAl(
+  db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
+): Promise<void> {
+  const acik = new Map<string, bigint>();
+  for (const h of cikislar) {
+    const yer = eksiYeri(h.konumId, h.statuId);
+    if (!h.onayliEksi || h.partiId !== null || acik.has(yer)) continue;
+    const b = await sorgular.bakiyeKilitle(db, malzemeId, h.konumId, null, h.statuId, 'serbest');
+    acik.set(yer, b === null || binde(b.miktar) >= 0n ? 0n : -binde(b.miktar));
+  }
+  // Risk U4: eksi adımında bölünen çıkışın yeniden yazılan kalanı son adımda (bugünkü sıranın arkasında) geri alınabilir kalır.
+  const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar);
+  const yeniler: sorgular.GeriAlinacakCikis[] = [];
+  for (const [i, a] of adimlar.entries()) {
+    yeniler.push(...await cikislariGeriAl(db, y, malzemeId, i === adimlar.length - 1 ? [...a.cikislar, ...yeniler] : a.cikislar, a.miktar, cikisNedeni));
+  }
 }
 async function cikislariGeriAl(
-  db: Db, y: UretimYazimi, malzemeId: number, cikislar: { id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[],
-  miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
-): Promise<void> {
+  db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
+): Promise<sorgular.GeriAlinacakCikis[]> {
+  const yeniler: sorgular.GeriAlinacakCikis[] = [];
   let kalan = miktar;
   for (const h of cikislar) {
     if (kalan <= 0n) break;
@@ -2074,15 +2110,18 @@ async function cikislariGeriAl(
       kalanCikis = await sorgular.hareketYaz(db, hareket({
         tur: 'cikis', malzemeId, miktar: bindenMetin(m - kalan), kisiId: y.kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'en_eski',
         kaynakKonumId: h.konumId, kaynakStatuId: h.statuId, kaynakKaliteDurumu: q, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
-        onayliEksi: istisna,
+        // 4492: onaylı eksi çıkışın kalanı da onaylı eksidir; işaret düşerse sonraki düzeltme açık eksiyi göremez.
+        onayliEksi: istisna || h.onayliEksi,
       }));
       await bakiyeDegistir(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q, fark: -(m - kalan) });
       await rezerveDegistir(db, { malzemeId, statuId: h.statuId, uretimEmriId: y.uretimEmriId, fark: -(m - kalan) });
     }
     // Lotsuz düşümün istisna kartı bağı kalan çıkışa geçer; tamamı geri alındıysa bağ düşer.
     if (istisna) await sorgular.istisnaDusumuTasi(db, h.id, kalanCikis);
+    if (kalanCikis !== null) yeniler.push({ ...h, id: kalanCikis, miktar: bindenMetin(m - kalan), onayliEksi: istisna || h.onayliEksi });
     kalan -= m;
   }
+  return yeniler;
 }
 
 // K5 (kart #1413, kullanıcı kararı "İptal, yolda uyarı"): emir bitince ya da iptal olunca açık malzeme istekleri iptal olur. Hazırlık

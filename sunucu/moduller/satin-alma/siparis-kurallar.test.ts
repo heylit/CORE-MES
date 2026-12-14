@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Talep } from '#paylasilan/sozlesme/satin-alma.ts';
-import { SIPARIS_ILETILERI, kalemDegisikligiOnaysizMi, siparisDuzeniKur, siparisOnayiGerekirMi, type SiparisOrtami } from './siparis-kurallar.ts';
+import { SIPARIS_ILETILERI, kalemDegisikligiOnaysizMi, kosulFarklari, kosulOnayIster, oneriKosuluEskiMi, siparisDuzeniKur, siparisOnayiGerekirMi, teklifKosulu, type SiparisOrtami } from './siparis-kurallar.ts';
 
 const K1 = '00000000-0000-4000-8000-000000000011';
 const K2 = '00000000-0000-4000-8000-000000000012';
@@ -129,4 +129,18 @@ test('SAT-3574-1 S2 a: siparişteki kalemin miktarını düşürmek onaysızdır
   assert.equal(kalemDegisikligiOnaysizMi({ miktar: '10', birim: 'adet' }, { miktar: '11', birim: 'adet' }), false);
   assert.equal(kalemDegisikligiOnaysizMi({ miktar: '10', birim: 'adet' }, { miktar: '5', birim: 'kg' }), false);
   assert.equal(kalemDegisikligiOnaysizMi({ miktar: null, birim: 'adet' }, { miktar: '5', birim: 'adet' }), false);
+});
+
+test('4467 D6: koşul farkı sayıyı sayı olarak karşılaştırır; vade ve avans onay ister, iskonto ve teslim şekli istemez; öneri sonrası teklif değişimi öneriyi eskitir', () => {
+  const once = teklifKosulu({ avansYuzdesi: '30', vadeGun: 60, iskontoYuzdesi: '3', nakliye: '40', nakliyeDahil: false, teslimSekli: 'DAP' });
+  assert.deepEqual(kosulFarklari(QA, 'ORN A', once, { ...once, iskontoYuzdesi: '3.00', nakliye: '40.0' }), []);
+  const iskonto = kosulFarklari(QA, 'ORN A', once, { ...once, iskontoYuzdesi: '10', teslimSekli: 'EXW' });
+  assert.deepEqual(iskonto.map((x) => [x.alan, x.once, x.sonra]), [['iskontoYuzdesi', '3', '10'], ['teslimSekli', 'DAP', 'EXW']]);
+  assert.equal(kosulOnayIster(iskonto), false);
+  assert.equal(kosulOnayIster(kosulFarklari(QA, 'ORN A', once, { ...once, vadeGun: 90 })), true);
+  assert.equal(kosulOnayIster(kosulFarklari(QA, 'ORN A', once, { ...once, avansYuzdesi: '0' })), true);
+  assert.equal(siparisOnayiGerekirMi({ onayliTutar: 100, yeniTutar: 90, yeniFirmalar: [], kosulDegisiklikleri: kosulFarklari(QA, 'ORN A', once, { ...once, vadeGun: 90 }) }), true);
+  assert.equal(oneriKosuluEskiMi({ [QA]: once }, { [QA]: { ...once } }), false);
+  assert.equal(oneriKosuluEskiMi({ [QA]: once }, { [QA]: { ...once, iskontoYuzdesi: '5' } }), true);
+  assert.equal(oneriKosuluEskiMi({ [QA]: once }, {}), true);
 });

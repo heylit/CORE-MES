@@ -227,6 +227,16 @@ export function acikMakineleriGetir(db: Db, isEmriIdleri: readonly number[]): Pr
   );
 }
 
+// İş emri başına kullanımlarda geçen farklı makineler (rota terminal ölçümünün makinesi, 4493); makinesiz (havuz) kullanım sayılmaz.
+export function isEmriMakineleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; makineId: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<{ isEmriId: number; makineId: number }>(
+    `SELECT DISTINCT is_emri_id AS "isEmriId", makine_id AS "makineId" FROM uretim_emirleri_makine_kullanimi
+      WHERE is_emri_id = ANY($1::int[]) AND makine_id IS NOT NULL ORDER BY 1, 2`,
+    [[...isEmriIdleri]],
+  );
+}
+
 export function kullanimBul(db: Db, id: number): Promise<KullanimSatiri | null> {
   return db.tek<KullanimSatiri>(
     `SELECT ${KULLANIM} FROM uretim_emirleri_makine_kullanimi k JOIN uretim_emri e ON e.id = k.emir_id

@@ -449,6 +449,11 @@ export const siparisVerGovdesi = z.object({
     icNot: metin(2000),
     // 4467 D3: sipariş verilirken seçilen KDV oranı (sipariş günündeki geçerli oranlardan); null: o günün genel oranı (bugünkü davranış).
     kdvOrani: z.string().regex(KDV_ORANI_DESENI, 'KDV oranı geçersiz.').nullable().prefault(null),
+    // 4467 D6: teklifin ticari koşulu siparişte değişir ve teklife yazılır (sipariş değişikliğiyle aynı yol, 3574-2a); null: teklifteki gibi.
+    // Yalnız teklifli firmada; başka firmada koşul yeniFirma'dadır.
+    kosul: z.object({
+      avansYuzdesi: yuzde, vadeGun: z.number().int().min(0).max(3650), iskontoYuzdesi: yuzde, nakliye: eksiOlmayan, nakliyeDahil: z.boolean(), teslimSekli: metin(200),
+    }).nullable().prefault(null),
   })).min(1).max(30),
   paylar: z.array(z.object({
     kalemId: uuid,
