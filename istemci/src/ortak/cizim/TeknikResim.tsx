@@ -144,8 +144,8 @@ function indir(ad: string, veri: string, tur: string): void {
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
 }
 
-// besliCubuk (3759 a): dokunmatik terminalde araç çubuğu sık dört araçtır (Balon ekle, Ölçümler, Yakınlaştır, Sığdır), her biri yazılı;
-// gerisi "Diğer" menüsündedir. Dar resim bölmesinde dokuz simgeli çubuk ve yazılı menü düğmeleri sığmıyordu.
+// besliCubuk (3759 a, 4478): dokunmatik terminalde araç çubuğu yalnız bu araçlardır (Ölçümler, Yakınlaştır, Uzaklaştır, Sığdır, Odak modu;
+// düzenlenebilir resimde Balon ekle), her biri yazılı; seyrek araç menüsü ve Dokümanlar terminalde gösterilmez.
 function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikResimKontrolu; besliCubuk?: boolean }) {
   const { onbellek, aletler, ayarlar: cihaz, ses: bip } = useCizimOrtami();
   const depo = useMemo(() => ({ Cache: onbellek }), [onbellek]);
@@ -851,25 +851,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
       { anahtar: 'odak', baslik: fs ? 'Odak modundan çık' : 'Odak modu · tam ekran', simge: fs ? 'x' as const : 'expand' as const, sec: () => setFs(!fs) },
     ] : []),
   ];
-  const isaret = (acik: boolean) => (acik ? '☑ ' : '☐ ');
-  // 3759 a: beşli çubukta seyrek araçlar Diğer menüsüne iner; açık/kapalı olanlar işaretle yazılır.
-  // Resim yokken yakınlaştırma işe yaramaz; salt okunur resimde (terminal) balon eklenemez, düğme çubukta yer kaplamaz, nedeniyle menüde durur.
+  // Resim yokken yakınlaştırma işe yaramaz.
   const resimYok = doc.kind === 'bos';
-  const digerOgeleri: MenuOgesi[] = [
-    ...(RO && onPrimary ? [{ anahtar: 'balon-ekle', baslik: 'Balon ekle', simge: 'target' as const, pasif: true, pasifNedeni: ctl.saltOkunurNedeni ?? 'Bu resimde balon eklenemez', sec: () => undefined }] : []),
-    ...gorunumOgeleri,
-    { anahtar: 'dok', baslik: 'Dokümanlar', simge: 'layers', sec: () => setDrawer(drawer === 'lib' ? null : 'lib') },
-    ...(ctl.notBirak && onPrimary ? [{ anahtar: 'not', baslik: isaret(pinMode) + 'Resim üzerine geri bildirim', simge: 'flag' as const, sec: () => { setPinMode(!pinMode); setAdding(false); setSel(null); } }] : []),
-    ...(!RO && onPrimary && bal.length > 0 ? [{ anahtar: 'coklu', baslik: isaret(selMode) + 'Çoklu seç · CMM / Elle', simge: 'clipboard-check' as const, sec: () => { setSelMode(!selMode); setMsel([]); setAdding(false); setRegMode(false); setPinMode(false); setSel(null); } }] : []),
-    ...(!RO && onPrimary && doc.kind === 'pdf' ? [{ anahtar: 'bolge', baslik: isaret(regMode) + 'Bölge oku (R)', simge: 'scan' as const, sec: () => { setRegMode(!regMode); setAdding(false); setPinMode(false); setSel(null); } }] : []),
-    ...(!RO && onPrimary && gecmis.geri.length > 0 ? [{ anahtar: 'geri', baslik: 'Geri al (Ctrl+Z)', simge: 'chev-left' as const, sec: () => gecmisUygula(false) }] : []),
-    ...(!RO && onPrimary && gecmis.ileri.length > 0 ? [{ anahtar: 'ileri', baslik: 'Yinele (Ctrl+Y)', simge: 'chev-right' as const, sec: () => gecmisUygula(true) }] : []),
-    ...(doc.kind !== 'pdf' ? [{ anahtar: 'olcu', baslik: isaret(dims) + 'Ölçüler', simge: 'ruler' as const, sec: () => setDims(!dims) }] : []),
-    ...(doc.kind === 'step' ? [{ anahtar: 'gizli', baslik: isaret(hidden) + 'Gizli çizgiler', simge: 'dash' as const, sec: () => setHidden(!hidden) }] : []),
-    { anahtar: 'uzak', baslik: 'Uzaklaştır', simge: 'zout', pasif: resimYok, pasifNedeni: 'Resim yok', sec: () => { const c = ctr(); zoomAt(1 / 1.3, c[0], c[1]); } },
-    { anahtar: 'odak', baslik: fs ? 'Odak modundan çık' : 'Odak modu · tam ekran', simge: fs ? 'x' : 'expand', sec: () => setFs(!fs) },
-    ...(doc.kind === 'step' ? [{ anahtar: 'svg', baslik: 'Teknik resmi SVG indir', simge: 'download' as const, sec: exportSvg }] : []),
-  ];
   const pin = pinSel != null ? ctl.notlar?.find((p) => p.id === pinSel) : undefined;
   const sayfaGec = (n: number) => { if (doc.file && doc.baseKey) void showPdfPage(n, doc.file, doc.baseKey).then(() => setBusy(null)); };
   // Dikey araç çubuğu çizimin üstünde durur; çizim (sığdır ve yakınlaştırma dahil) sahnenin çubuk dışında kalan genişliğine göre yerleşsin diye
@@ -973,12 +956,13 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               {!RO && balonEkleMenusu}
               {yaziliArac('list', drawer === 'insp', () => setDrawer(drawer === 'insp' ? null : 'insp'), 'Ölçüm listesi', 'Ölçümler')}
               {yaziliArac('zin', false, () => { const c = ctr(); zoomAt(1.3, c[0], c[1]); }, 'Yakınlaştır', 'Yakınlaştır', resimYok)}
+              {yaziliArac('zout', false, () => { const c = ctr(); zoomAt(1 / 1.3, c[0], c[1]); }, 'Uzaklaştır', 'Uzaklaştır', resimYok)}
               {yaziliArac('fit', false, () => setZ({ k: 1, x: 0, y: 0 }), 'Sığdır', 'Sığdır', resimYok)}
-              <Menu etiket="Diğer araçlar" metin="Diğer" simge="more" ogeler={digerOgeleri} />
+              {yaziliArac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran', 'Odak')}
             </>
           ) : <>
           {!yatay && arac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran')}
-          {!yatay && arac('layers', drawer === 'lib', () => setDrawer(drawer === 'lib' ? null : 'lib'), 'Dokümanlar')}
+          {!yatay && !(besliCubuk && !telefon) && arac('layers', drawer === 'lib', () => setDrawer(drawer === 'lib' ? null : 'lib'), 'Dokümanlar')}
           {yatay && mode3d && <Menu etiket="Görünüm" metin={<span className="tc-ay5-yazi">Görünüm</span>} simge="eye" ogeler={gorunumOgeleri} />}
           {!mode3d && (
             <>

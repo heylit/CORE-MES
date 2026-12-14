@@ -1,8 +1,8 @@
 import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 3759 a: geniş düzende sağ bölmenin sekmeleri sütunu eşit paylaşır, simgeli ve kesilmez; teknik resim çubuğu beş araçtır (Balon ekle,
-// Ölçümler, Yakınlaştır, Sığdır, Diğer), her biri en az 44 px, yazısı kesilmez ve hepsi kaydırmasız görünür. Seyrek araçlar Diğer'dedir.
+// 3759 a, 4478: geniş düzende sağ bölmenin sekmeleri sütunu eşit paylaşır, simgeli ve kesilmez; teknik resim çubuğu beş araçtır (Ölçümler,
+// Yakınlaştır, Uzaklaştır, Sığdır, Odak modu), her biri en az 44 px, yazısı kesilmez ve hepsi kaydırmasız görünür. Diğer menüsü yoktur.
 // Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = {
   id: 'ekran-sekme-99310', no: 'ORN-010102_2026-26-11-041', opType: 'cnc', st: {},
@@ -61,10 +61,12 @@ test.describe('terminal sekmeleri ve teknik resim çubuğu', () => {
       await page.getByRole('tab', { name: /Teknik Resim/ }).click();
       const cubuk = page.getByRole('toolbar', { name: 'Teknik resim araçları' });
       await expect(cubuk).toHaveClass(/tc-ay5-besli/);
-      await expect(cubuk.getByRole('button', { name: 'Diğer araçlar' })).toBeVisible();
+      await expect(cubuk.getByRole('button', { name: 'Odak modu · tam ekran' })).toBeVisible();
+      await expect(cubuk.getByRole('button', { name: 'Diğer araçlar' })).toHaveCount(0);
       // Örnek pakette resim yok: yakınlaştırma işe yaramaz, düğmeler pasif.
       await expect(cubuk.getByRole('button', { name: 'Yakınlaştır' })).toBeDisabled();
       await expect(cubuk.getByRole('button', { name: 'Sığdır' })).toBeDisabled();
+      await expect(cubuk.getByRole('button', { name: 'Uzaklaştır' })).toBeDisabled();
       await expect(async () => {
         const o = await cubuk.evaluate((c) => {
           const kutu = c.getBoundingClientRect();
@@ -89,12 +91,14 @@ test.describe('terminal sekmeleri ve teknik resim çubuğu', () => {
     });
   }
 
-  test('Diğer menüsünde Görünüm, Dokümanlar, Uzaklaştır ve Odak modu durur', async ({ page, ac }, bilgi) => {
+  test('Odak modu düğmesi resmi tam ekran açar ve kapatır', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     await kur(page, 1280, 800, false, ac);
     await page.getByRole('tab', { name: /Teknik Resim/ }).click();
-    await page.getByRole('toolbar', { name: 'Teknik resim araçları' }).getByRole('button', { name: 'Diğer araçlar' }).click();
-    const menu = page.getByRole('menu', { name: 'Diğer araçlar' });
-    for (const ad of [/Balonları göster/, /Izgara/, /Dokümanlar/, /Uzaklaştır/, /Odak modu/]) await expect(menu.getByRole('menuitem', { name: ad })).toBeVisible();
+    const cubuk = page.getByRole('toolbar', { name: 'Teknik resim araçları' });
+    await cubuk.getByRole('button', { name: 'Odak modu · tam ekran' }).click();
+    await expect(page.getByRole('region', { name: 'Teknik resim' })).toHaveClass(/tc-ay5-tam/);
+    await cubuk.getByRole('button', { name: 'Odak modundan çık' }).click();
+    await expect(page.getByRole('region', { name: 'Teknik resim' })).not.toHaveClass(/tc-ay5-tam/);
   });
 });
