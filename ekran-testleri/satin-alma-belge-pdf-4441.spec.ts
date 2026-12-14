@@ -104,9 +104,15 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     await expect(onizle).toBeVisible({ timeout: 15_000 });
     const d = (await onizle.boundingBox())!;
     expect(d.width).toBeGreaterThan(d.height);
-    const ek = (await pencere.getByText('Satınalma Sipariş Emri SP-ORN-0105.pdf', { exact: false }).boundingBox())!;
+    const form = pencere.getByRole('form', { name: 'E-postayı düzenle' });
+    const ek = (await form.getByText('Satınalma Sipariş Emri SP-ORN-0105.pdf', { exact: false }).boundingBox())!;
     const ustuste = ek.x < d.x + d.width && d.x < ek.x + ek.width && ek.y < d.y + d.height && d.y < ek.y + ek.height;
     expect(ustuste).toBe(false);
+    // 4441 D9 (karar 4462 b): ön izleme düzenlemenin yanında (1024 ve üstü), dar ekranda altında; ikisi üst üste binmez.
+    const f = (await form.boundingBox())!;
+    const o = (await pencere.getByRole('article', { name: 'E-postanın ön izlemesi' }).boundingBox())!;
+    if ((page.viewportSize()?.width ?? 0) >= 1024) expect(o.x).toBeGreaterThanOrEqual(f.x + f.width - 1);
+    else expect(o.y).toBeGreaterThanOrEqual(f.y + f.height - 1);
   });
 });
 
