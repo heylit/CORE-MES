@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { Hareket } from '#paylasilan/sozlesme/stok.ts';
 import { ANAHTAR_BICIMI, durumEmirlerSemasi } from '#paylasilan/sozlesme/recete-rota.ts';
 import {
-  degerBicimeUyarMi, dugumleriCevir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, emirleriCevir, hareketleriCevir, isMerkeziCevir, istasyonCevir, kisiCevir, makineCevir, malzemeCevir, metindenSayi, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir,
+  degerBicimeUyarMi, dugumleriCevir, emirAdiminiRotayaCevir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, emirleriCevir, hareketleriCevir, isMerkeziCevir, istasyonCevir, kisiCevir, makineCevir, malzemeCevir, metindenSayi, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir,
   rotaAramaSonuclari, rotasizAdimlariCevir, surumUyarMi, tatilTarihleri, vardiyaCevir,
 } from './kurallar.ts';
 import type { EmirKaydi } from './kurallar.ts';
@@ -286,5 +286,34 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     assert.equal(dugumleriCevir(tek), undefined);
     assert.equal('dugumler' in emirleriCevir([tek]).orders[0]!, false);
     assert.equal('dugumler' in emirleriCevir([{ ...e, kaynakRotaRevizyonId: null }]).orders[0]!, false);
+  });
+});
+
+// 4481: emrin OP numarası rotanınkinden farklıyken adım operasyon kimliğiyle bulunur.
+describe('emirAdiminiRotayaCevir (4481)', () => {
+  const rota = [{ opNo: 10, operasyonId: 558 }, { opNo: 20, operasyonId: 560 }];
+  test('emrin OP 20 frezelemesi rotanın OP 10\'udur; numara aynı olsa da OP 30 tesviye rotanın OP 20\'sidir', () => {
+    const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 30, operasyonId: 560 }];
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 20), { tur: 'rota', opNo: 10 });
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 30), { tur: 'rota', opNo: 20 });
+  });
+  test('kimliği olmayan eski iş emri aynı numaralı rota adımına düşer', () => {
+    const emir = [{ opNo: 10, operasyonId: null }, { opNo: 20, operasyonId: null }];
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 20), { tur: 'rota', opNo: 20 });
+  });
+  test('kimliksiz adımın numarası emirde kimlikli başka adımın rota numarasıysa o adım sayılmaz; önceki eşleşen adım döner', () => {
+    const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 10, operasyonId: null }];
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 10), { tur: 'onceki', opNo: 10 });
+  });
+  test('emre eklenen (rotada olmayan) adım emirde ondan önceki en yakın eşleşen adımın rota numarasını önceki olarak alır', () => {
+    const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 25, operasyonId: null }, { opNo: 30, operasyonId: 560 }];
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 25), { tur: 'onceki', opNo: 10 });
+  });
+  test('rotadan kalkmış kimlikli adım: numarası rotada olsa da başka operasyonun numarasına düşmez', () => {
+    const emir = [{ opNo: 10, operasyonId: 999 }, { opNo: 20, operasyonId: 558 }];
+    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 10), { tur: 'onceki', opNo: null });
+  });
+  test('emirde olmayan adım null döner: çağıran numarayla okur', () => {
+    assert.equal(emirAdiminiRotayaCevir([{ opNo: 20, operasyonId: 558 }], rota, 40), null);
   });
 });
