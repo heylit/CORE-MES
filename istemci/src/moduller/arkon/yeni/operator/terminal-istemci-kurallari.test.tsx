@@ -24,7 +24,7 @@ const adim = (id: number, ad: string, asama: string) => ({
   id, sira: id, ad, aciklama: null, asama, zorunlu: true, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null,
 });
 
-// Sayı düzeltme (prod.fix) varsayılan operatörde yoktur.
+// Sayı düzeltme (prod.fix) operatörün varsayılanındadır (4491); duzeltir=false testleri de varsayılanla koşar.
 const YETKI = { kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'] } } };
 
 // kipler null: kurallar okunamaz (sunucu hatası), terminal 4213 öncesi davranışta kalır.

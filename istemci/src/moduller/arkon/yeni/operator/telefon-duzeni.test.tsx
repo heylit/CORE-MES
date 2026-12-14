@@ -272,7 +272,9 @@ describe('4294 telefon uygulama düzeni', () => {
   // V6 / W3: düzeltme (−1) ve Toplu giriş sayacın altında, tam ekranda; −1 yalnız düzeltme yetkisinde (prod.fix), hiçbiri üretim yetkisi yokken.
   it.each([
     ['düzeltme yetkili kişi', { ...YONETICI, istasyon: 'IST-1' }, [], ['İyi parça eksi bir', 'Hurda eksi bir', 'Toplu giriş']],
-    ['operatör (düzeltme yetkisi yok)', ISTASYONLU, [], ['Toplu giriş']],
+    // 4491 a: operatör varsayılan matriste düzeltme yetkilidir; yetkisi kapatılan rolde −1 yoktur.
+    ['operatör (varsayılan yetkiler)', ISTASYONLU, [], ['İyi parça eksi bir', 'Hurda eksi bir', 'Toplu giriş']],
+    ['düzeltme yetkisi kapalı rol', ISTASYONLU, [{ kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op', 'prod.run', 'logi.req'] } } }], ['Toplu giriş']],
     ['üretim kaydı yapamayan rol', ISTASYONLU, [{ kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op'] } } }], []],
   ] as const)('tam ekranda %s: sayacın altındaki düğmeler', async (_ad, kisi, ek, beklenen) => {
     kur([paket(1)], [...ek], { kisi });

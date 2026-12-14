@@ -1729,7 +1729,7 @@ const ARKON_VARSAYILAN_YETKILER: Readonly<Record<MatrisRolu, readonly string[]>>
   quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
   lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
   maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
-  operator: ['page.op', 'prod.run', 'logi.req'],
+  operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'],
 };
 
 // İzin anahtarı -> sunucu kuralı. Yetkiler tek yerdedir (TMI rol x işlem; sunucu tabloları); Arkon'un Ayarlar > Yetkiler ekranı kaynak

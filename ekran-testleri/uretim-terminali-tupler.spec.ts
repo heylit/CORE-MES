@@ -287,6 +287,15 @@ function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
     if (buyuk) await yazi130(page);
     // Amir hesabı istasyona bağlı tablette çalışır (yoksa istasyon seçimi açılır).
     if (amir) await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+    // 4491 a: operatör varsayılan matriste düzeltme yetkilidir; "operatör" hâli düzeltme yetkisi kapatılmış rolü ("Amir düzeltir") gösterir.
+    if (!amir) {
+      await page.route(/\/api\/arkon\/belgeler\/kv\/perms(\?.*)?$/, async (r) => {
+        const y = await r.fetch();
+        const j = await y.json() as { belge: { govde: { v: Record<string, string[]> } } | null };
+        if (j.belge) j.belge.govde.v['operator'] = (j.belge.govde.v['operator'] ?? []).filter((k) => k !== 'prod.fix');
+        await r.fulfill({ response: y, json: j });
+      });
+    }
     await kur(page, true);
     // Duruş sorusu çalışan işte sorulur: adım üretimde, terminalde iş çalışıyor.
     if (cesit === 'durus') await isCalisiyor(page, 15);
