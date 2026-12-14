@@ -2033,6 +2033,43 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(baska.durum, 400);
     assert.match(baska.govde.mesaj, /rezerve/, 'başka emrin payı bugünkü rezerv engeliyle söylenir');
     assert.equal(await emri(a, '3', { uretimEmriId: e1 }), e1);
+
+    // Test T4 (regresyon): yalnız statülü, serbest, partisi emirsiz satır ve kartsız, isteksiz teslim rezervden emir alır; ötekiler bugünkü gibi.
+    const satir = async (o_: { statu: number | null; kalite?: string; parti?: number }): Promise<number> => {
+      await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [hm]);
+      await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [hm]);
+      const y = await istasyon();
+      await o().sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT id, 'IST-' || $1::int::text, 'istasyon', 'Deneme istasyon', $1::int FROM stok_depo WHERE kod = 'ANA'
+        ON CONFLICT ON CONSTRAINT stok_konum_istasyon_tek DO NOTHING`, [y.id]);
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, 8, now())',
+        [hm, (await istasyonKonumu(y.id))!, o_.parti ?? parti, o_.statu, o_.kalite ?? 'serbest']);
+      await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 5)', [hm, o_.statu, e1]);
+      return y.id;
+    };
+    const sonuc = async (kaynak: number, ek: Record<string, unknown>) => {
+      const r = await gonder(kaynak, '6', ek);
+      return [r.durum, r.durum === 200 ? r.govde.teslim.uretimEmriId : r.govde.ayrinti?.emirSecimi === undefined ? r.govde.mesaj : 'secim'];
+    };
+    assert.deepEqual(await sonuc(await satir({ statu: null }), { statuId: null }), [200, null], 'statüsüz hammadde emre rezerveli: emirsiz, kart engeli yok (V1, 3337)');
+    assert.deepEqual(await sonuc(await satir({ statu: s10, kalite: 'sartli' }), { kaliteDurumu: 'sartli' }), [200, null], 'serbest olmayan satır emir almaz');
+    const emirli = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id, uretim_emri_id) VALUES ($1, $2, $3, $4) RETURNING id',
+      [hm, `ORN-LOT-EE${sira}`, kisiler.get('yonetici'), e2]))!.id;
+    assert.deepEqual(await sonuc(await satir({ statu: s10, parti: emirli }), { partiId: emirli }), [200, null], 'emirli partinin satırı rezervden emir almaz (bugünkü gibi)');
+    const kartli = await satir({ statu: s10 });
+    // e1'in bu lotla kartı yukarıdaki emirli teslimlerle açıldı.
+    const kart_ = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id = $2 AND durum = 'acik'", [e1, parti]))!.id;
+    assert.deepEqual(await sonuc(kartli, { refakatPartisiId: kart_ }), [200, e1], 'kartlı teslim kartın emriyle; seçim dönmez');
+    // İstekli teslim (depodan): isteğin emri yoksa bugünkü gibi; rezervden emir aranmaz, seçim dönmez.
+    // Rezerv konumsuzdur ve emirsiz satırlara bölünür: depodaki satır tek olsun diye istasyon satırı silinir.
+    await satir({ statu: s10 });
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [hm]);
+    const kabul = await kabulKonumu();
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 8, now())', [hm, kabul, parti, s10]);
+    const ist = malzemeIstegiCevabi.parse((await istek('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: hm, miktar: '6', istasyonId: b.id, not: null, kaynakKimligi: randomUUID() })).govde).istek;
+    const istekli = await istek<TeslimCevabi & Hata & { ayrinti?: { emirSecimi?: unknown } }>('depo', 'POST', '/stok/teslimler/gonder', {
+      statuId: s10, not: null, kaynakKimligi: randomUUID(), malzemeId: hm, miktar: '6', partiId: parti, kaynak: { konumId: kabul }, hedef: { istasyonId: b.id }, istekId: ist.id, kartOnayi: true,
+    });
+    assert.deepEqual([istekli.durum, istekli.govde.teslim?.uretimEmriId], [200, null], `istekli teslimde rezervden emir aranmaz: ${istekli.govde.mesaj ?? ''}`);
   });
 
   test('serbest ara alan: bırakılan teslim hemen alınmış sayılır ve transfer yazılır; oradan almak depo işlemi istemez', async () => {
