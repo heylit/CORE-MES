@@ -119,6 +119,50 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(noB)}&malzemeId=${a}`), []);
     assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(noB)}&malzemeId=${b}`), [`mal_kabul:${kb}`]);
   });
+  test('4470 T11: malzeme süzgeci emir fişini, teslim fişini ve toplama listesini de satırıyla seçer; numarayla aramada da', async () => {
+    const [a, b] = [await kart(), await kart()];
+    await malKabul(a, '5');
+    await malKabul(b, '7');
+    const e = await emir();
+    await o().vt.tx((db) => emirAcildiYansit(db, { uretimEmriId: e, kisiId: yoneticiId, stoktanRezerve: false }));
+    const sarf = await yon('POST', '/stok/cikis', { malzemeId: a, konumId: await konumId('KABUL'), miktar: '1', cikisNedeni: 'uretime_sarf', uretimEmriId: e });
+    assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
+    const sf = await emirFisi(e, 'sarf');
+    const hareketA = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_hareketi WHERE malzeme_id = $1 ORDER BY id LIMIT 1', [a]))!.id;
+    const ek = randomUUID().slice(0, 6).toUpperCase();
+    const tf = (await o().sahip.tek<{ id: number; no: string }>(
+      "INSERT INTO stok_fis (no, cikis_nedeni, kisi_id) VALUES ($1, 'numune', $2) RETURNING id, no", [`TF-T11-${ek}`, yoneticiId]))!;
+    await o().sahip.sorgu('INSERT INTO stok_fis_satiri (fis_id, hareket_id) VALUES ($1, $2)', [tf.id, hareketA]);
+    const tl = (await o().sahip.tek<{ id: number; no: string }>(
+      "INSERT INTO stok_toplama (no, ad, kisi_id) VALUES ($1, 'Deneme listesi', $2) RETURNING id, no", [`TL-T11-${ek}`, yoneticiId]))!;
+    await o().sahip.sorgu('INSERT INTO stok_toplama_kalemi (toplama_id, malzeme_id, istenen) VALUES ($1, $2, 1)', [tl.id, a]);
+    const kimlikler = async (sorgu: string) => {
+      const c = await fisler(`sayfaBoyu=200&${sorgu}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.satirlar.map((s) => `${s.tur}:${s.id}`);
+    };
+    const [sfK, tfK, tlK] = [`sarf:${sf.id}`, `teslim_fisi:${tf.id}`, `toplama:${tl.id}`];
+    // Tümü: üç belge yalnız satırı olan malzemede.
+    const tumA = await kimlikler(`malzemeId=${a}`);
+    const tumB = await kimlikler(`malzemeId=${b}`);
+    for (const k of [sfK, tfK, tlK]) {
+      assert.ok(tumA.includes(k), `${k} a'da yok`);
+      assert.ok(!tumB.includes(k), `${k} b'de var`);
+    }
+    // Kendi türünde: emir fişi listesi, teslim fişi ve toplama ayrı yoldan süzülür.
+    assert.ok((await kimlikler(`tur=sarf&malzemeId=${a}`)).includes(sfK));
+    assert.deepEqual((await kimlikler(`tur=sarf&malzemeId=${b}`)).filter((k) => k === sfK), []);
+    assert.deepEqual(await kimlikler(`tur=teslim_fisi&malzemeId=${a}`), [tfK]);
+    assert.deepEqual(await kimlikler(`tur=teslim_fisi&malzemeId=${b}`), []);
+    assert.deepEqual(await kimlikler(`tur=toplama&malzemeId=${a}`), [tlK]);
+    assert.deepEqual(await kimlikler(`tur=toplama&malzemeId=${b}`), []);
+    // Mal kabul dışı belge numarasıyla arama: başka malzemede boş.
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(tf.no)}&malzemeId=${a}`), [tfK]);
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(tf.no)}&malzemeId=${b}`), []);
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(tl.no)}&malzemeId=${b}`), []);
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(sf.no)}&malzemeId=${a}`), [sfK]);
+    assert.deepEqual(await kimlikler(`metin=${encodeURIComponent(sf.no)}&malzemeId=${b}`), []);
+  });
   test('emir açılınca sarf, üretimden giriş ve fire fişi boş açılır; ikinci açılış çiftlemez', async () => {
     const e = await emir();
     await o().vt.tx((db) => emirAcildiYansit(db, { uretimEmriId: e, kisiId: yoneticiId, stoktanRezerve: false }));

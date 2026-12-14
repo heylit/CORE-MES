@@ -59,4 +59,20 @@ describe('Malzeme içi sekmeler (4470 D4, T12)', () => {
     expect(within(tablo).queryByText('MK-000003')).toBeNull();
     expect(istekler.map((i) => i.yol)).toContain('/stok/malzeme-fisleri?malzemeId=901&sayfaBoyu=50');
   });
+  it('yalnız sayım onayı (stok.sayim-onayla) taşıyan da Sayım sekmesini görür', async () => {
+    const istekler = sunucuKur({ ...OKUYUCU, islemler: ['sayfa.stok', 'stok.sayim-onayla'] }, { ...temel, 'GET /stok/sayim-duzeltmeleri': () => json(200, { satirlar: [], kesildi: false }) });
+    ac('/stok/malzemeler/901?bolum=sayim');
+    expect((await sekmeAdlari()).some((a) => a?.startsWith('Sayım'))).toBe(true);
+    expect(await screen.findByText('Son 90 günde bu malzemede sayım düzeltmesi yok.')).toBeTruthy();
+    expect(istekler.map((i) => i.yol)).toContain('/stok/sayim-duzeltmeleri?gun=90&malzemeId=901');
+  });
+  it('boş Malzeme akışı ve boş fiş listesi sıfır satır uydurmaz, boş metnini söyler', async () => {
+    sunucuKur(OKUYUCU, { ...temel, 'GET /stok/refakat-kartlari': () => json(200, { kartlar: [], sinirda: false }),
+      'GET /stok/mal-kabuller': () => json(200, bosListe), 'GET /stok/malzeme-fisleri': () => json(200, bosListe) });
+    ac('/stok/malzemeler/901?bolum=akis');
+    expect(await screen.findByText('Bu malzemeyle açılmış refakat kartı yok.')).toBeTruthy();
+    cleanup();
+    ac('/stok/malzemeler/901?bolum=belgeler');
+    expect(await screen.findByText('Bu malzemenin fişi yok.')).toBeTruthy();
+  });
 });
