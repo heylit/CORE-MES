@@ -62,13 +62,13 @@ export const basligaGirerMi = (s: string): boolean => !/[\r\n\x00-\x1f\x7f]/.tes
 
 export const BELGE_GONDERIM_CC_EN_COK = 20;
 
-// BEP-07: CC yalnız şirket alan adlarında ya da o firmanın kartındaki adres olabilir; Kime firma kartındaki adrestir (çağıran sunucuda
+// BEP-07: CC yalnız şirket alan adlarında ya da Kime adresi olabilir; Kime pencerede yazılan ya da firma kartındaki adrestir (çağıran sunucuda
 // çözer). Dönen metin reddin nedenidir; adresi yazmaz.
 export function ccKurali(cc: readonly string[], kime: string, alanAdlari: readonly string[]): string | null {
   if (cc.length > BELGE_GONDERIM_CC_EN_COK) return `CC en çok ${String(BELGE_GONDERIM_CC_EN_COK)} adres olabilir.`;
   for (const a of cc) {
     const alan = a.slice(a.lastIndexOf('@') + 1);
-    if (a !== kime && !alanAdlari.includes(alan)) return 'CC yalnız şirket adresleri ve firmanın kartındaki adres olabilir.';
+    if (a !== kime && !alanAdlari.includes(alan)) return 'CC yalnız şirket adresleri ve Kime adresi olabilir.';
   }
   return null;
 }

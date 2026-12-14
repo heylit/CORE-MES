@@ -18,8 +18,8 @@ import * as s from './sorgular.ts';
 
 // Belge e-postası gönderimi (4425 E3). Satın alma modülü belgeyi, firmayı ve Kime'yi kendi kaydından sunucuda çözer, PDF'i üretir ve
 // bu komutu kendi transaction'ında çağırır; gönderen her zaman oturum kişisidir (gövdede kişi yok, vekâlet hesap taşımaz). İleti kuyruğa
-// yazılır, iş transaction dışında kişinin hesabıyla gönderir. Kime yalnız o firmanın kartındaki adres, CC yalnız şirket alan adları
-// ve o adres (ADR 0015 ek).
+// yazılır, iş transaction dışında kişinin hesabıyla gönderir. Kime tek adres (pencerede yazılan ya da firma kartındaki; 4452), CC
+// yalnız şirket alan adları ve Kime (ADR 0015 ek).
 export interface BelgeGonderimIstegi {
   kisiId: number;
   belgeTuru: BelgeTuru;
@@ -29,7 +29,7 @@ export interface BelgeGonderimIstegi {
   pdfOzeti: string | null;
   firmaId: number;
   firmaAdi: string;
-  // Firma kartındaki adres; çağıran modül sunucuda çözer, istemciden adres gelmez.
+  // Pencerede yazılan ya da firma kartındaki tek adres; çağıran modül çözer.
   kime: string;
   cc: readonly string[];
   konu: string;
@@ -47,7 +47,7 @@ export async function belgeEpostasiKuyrugaAl(db: Db, g: BelgeGonderimIstegi): Pr
   const ayar = await postaAyari(db);
   if (ayar === null) throw cakisma('Posta sunucusu adresi ortam ayarında tanımlı değil.');
   const kime = g.kime.trim().toLowerCase();
-  if (!adresMi(kime)) throw dogrulama('Firma kartındaki e-posta adresi geçersiz.', 'kime');
+  if (!adresMi(kime)) throw dogrulama('Kime adresi geçersiz.', 'kime');
   const konu = g.konu.trim();
   if (konu === '' || konu.length > BELGE_KONU_EN_UZUN || !basligaGirerMi(konu)) throw dogrulama('Konu bir satır olmalı (en çok 200 karakter).', 'konu');
   if (g.metin.length > BELGE_GONDERIM_METIN_EN_UZUN) throw dogrulama('Metin çok uzun.', 'metin');

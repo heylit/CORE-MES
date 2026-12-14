@@ -15,8 +15,8 @@ import { teklifIstegiGonderildi } from './sorgular.ts';
 import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
-// 4425 E6: satın almacı belgeyi (Teklif Talep Formu, Sipariş Emri) sistemden, kendi hesabıyla tedarikçiye gönderir. Kime yalnız firma
-// kartındaki adres (sunucuda çözülür), belge PDF'i kayıttan üretilir (E5), şablonun konu, metin, CC ve sabit ekleri gelir; talebin
+// 4425 E6: satın almacı belgeyi (Teklif Talep Formu, Sipariş Emri) sistemden, kendi hesabıyla tedarikçiye gönderir. Kime pencerede
+// yazılan tek adrestir, verilmezse firma kartındaki adres (4452); belge PDF'i kayıttan üretilir (E5), şablonun konu, metin, CC ve sabit ekleri gelir; talebin
 // çizimleri yalnız o talepten ve çizim okuma kuralıyla (Risk k2), yüklenen dosya yalnız yükleyenin kendi içeriği. Gönderim kuyruğa
 // girer; iş kişinin hesabıyla yollar (bildirim modülü, E3).
 
@@ -81,8 +81,7 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
   const engel = !h.ozellik.acik ? h.ozellik.neden ?? 'Belge e-postası kapalı.'
     : !h.hesapVar ? 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.'
       : iptal !== null ? iptal
-      : kime === null ? 'Firma kartında e-posta adresi yok; adresi firma kartına yazın.'
-        : belgeEngeli;
+      : belgeEngeli;
   return {
     acik: h.ozellik.acik, engel, hesapVar: h.hesapVar, alanAdlari: h.alanAdlari, firma: firma?.ad ?? '', kime,
     // Konu tek satırdır (E3 kuralı); yer tutucudan gelen değer (firma adı, kişi adı) satır sonu taşırsa boşluğa döner.
@@ -101,8 +100,8 @@ export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBe
   const iptal = await iptalEngeli(db, tur, talepId, g.firmaId);
   if (iptal !== null) throw cakisma(iptal);
   const firma = (await firmaOzetleri(db, [g.firmaId])).get(g.firmaId) ?? null;
-  const kime = firma?.ePosta?.trim() || null;
-  if (kime === null) throw cakisma('Firma kartında e-posta adresi yok; adresi firma kartına yazın.');
+  const kime = g.kime?.trim() || firma?.ePosta?.trim() || null;
+  if (kime === null) throw dogrulama('Kime adresini yazın.', 'kime');
   const sablon = await belgeSablonuIcerigi(db, tur);
   const ekler: { ad: string; icerik: Buffer; kaynak: 'belge' | 'sablon' | 'talep' | 'yuklenen' }[] = [{ ad: belge.dosyaAdi, icerik: belge.pdf, kaynak: 'belge' }];
   for (const o of new Set(g.sablonEkleri)) {

@@ -15,7 +15,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { hatirlatmaTalepleriOku, teklifIstegiGonderildi } from './sorgular.ts';
 
-// 4425 E6 (KURGU Testler T1, T4, T9; Risk k1, k2): pencere ucu kimeyi firma kartından çözer, belgeyi sunucuda üretir, gönderimi kuyruğa
+// 4425 E6 (KURGU Testler T1, T4, T9; Risk k1, k2): pencere ucu Kime'yi gövdeden ya da firma kartından alır (4452), belgeyi sunucuda üretir, gönderimi kuyruğa
 // alır; talep dosyası yalnız o talepten. Posta gönderimi E3 testinde; burada kuyruk satırı ve geçmiş.
 const PAROLA = 'dogru-parola-1';
 const ANAHTAR = Buffer.alloc(32, 9).toString('base64');
@@ -176,7 +176,7 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     tamam(await istek(c.sa, 'POST', '/bildirimler/posta-hesabim/kaydet', { parola: 'ORN-kisi-parolasi-1' }));
   });
 
-  test('T1, Risk k1: kime firma kartından, konu RFQ ile dolu; gönderim kuyruğa girer, geçmişte görünür; gövdede kime kabul edilmez', async () => {
+  test('T1: kime firma kartından dolu gelir, konu RFQ ile dolu; gönderim kuyruğa girer, geçmişte görünür; gövdede kime yoksa kart adresi (4452)', async () => {
     const { t, cizimOzeti } = await onayli(Buffer.from('%PDF-1.7\nORN cizim 2\n%%EOF'));
     const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
     assert.equal(h.engel, null);
@@ -186,7 +186,6 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(h.belge?.ad, `Teklif-Talep-Formu-${t.rfqNo ?? t.no}.pdf`);
     assert.ok(h.konu.includes(t.rfqNo ?? t.no), h.konu);
     assert.deepEqual(h.talepDosyalari.map((d) => d.ozet), [cizimOzeti]);
-    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { kime: 'baska@orn-x.example' }))).statusCode, 400);
     const yuklenen = await yukle(c.sa, PDF);
     const sonuc = tamam<BelgeEpostasiGecmisiCevabi>(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, {
       cc: ['mudur@ornek.local'], talepDosyalari: [cizimOzeti], yuklenenler: [{ ozet: yuklenen, ad: 'ORN-ek.pdf' }],
@@ -205,13 +204,25 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(baskaFirma.gonderimler.length, 0);
   });
 
-  test('Risk k1: sürüm eskiyse 409; firma adresi yoksa pencere nedeni ve gönder 409; Sipariş Emri sipariş verilmeden gönderilemez', async () => {
+  test('4452: gövdedeki Kime kullanılır ve deftere yazılır; geçersiz Kime 400; CC dış adresi yine reddedilir', async () => {
+    const { t } = await onayli(Buffer.from('%PDF-1.7\nORN cizim 6\n%%EOF'));
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    for (const kime of ['satis@orn-x.example\r\nRCPT TO:<y@orn.example>', 'iki@@orn-x.example', 'a@orn-x.example, b@orn-x.example', '']) {
+      assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { kime }))).statusCode, 400, kime);
+    }
+    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { kime: 'satis@orn-x.example', cc: ['dis@orn-y.example'] }))).statusCode, 400);
+    const sonuc = tamam<BelgeEpostasiGecmisiCevabi>(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { kime: ' Satis@ORN-x.example ', cc: ['satis@orn-x.example', 'mudur@ornek.local'] })));
+    assert.deepEqual(sonuc.gonderimler.map((g) => [g.kime, g.cc]), [['satis@orn-x.example', ['mudur@ornek.local']]]);
+  });
+
+  test('Risk k1: sürüm eskiyse 409; firma adresi yoksa pencere engelsiz, Kime yazılmadan gönder 400, yazılınca girer; Sipariş Emri sipariş verilmeden gönderilemez', async () => {
     const { t } = await onayli(Buffer.from('%PDF-1.7\nORN cizim 3\n%%EOF'));
     const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
     assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { surum: h.surum - 1 }))).statusCode, 409);
     const adressiz = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaAdressiz));
-    assert.deepEqual([adressiz.kime, adressiz.engel?.includes('firma kartına')], [null, true]);
-    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 409);
+    assert.deepEqual([adressiz.kime, adressiz.engel], [null, null]);
+    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 400);
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz, { kime: 'teklif@orn-adressiz.example' })));
     const se = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'siparis-emri', firmaA));
     assert.deepEqual([se.belge, se.engel !== null], [null, true]);
     assert.equal((await gonder(c.sa, t, 'siparis-emri', gonderimGovdesi(se, firmaA, { surum: t.surum }))).statusCode, 409);
@@ -352,10 +363,10 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.deepEqual(await gonderimler(t.id), { [firmaA]: '2026-11-02', [firmaB]: '2026-11-20', [firmaAdressiz]: '2026-11-20' });
   });
 
-  test('4450 (T1, T4): kuyruğa alınamayan e-posta gönderim yazmaz (adres yok; talep iptal); yazamayan kişinin kaydı 403, gönderim değişmez', async () => {
+  test('4450 (T1, T4): kuyruğa alınamayan e-posta gönderim yazmaz (Kime yok; talep iptal); yazamayan kişinin kaydı 403, gönderim değişmez', async () => {
     const t = await eklenmis();
     const adressiz = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaAdressiz));
-    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 409);
+    assert.equal((await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(adressiz, firmaAdressiz))).statusCode, 400);
     assert.deepEqual([(await gonderimler(t.id))[firmaAdressiz], await kuyruk(t.id, firmaAdressiz)], [null, 0]);
     const yazamayan = await kaydet(c.talep, { ...govde(t), teklifIstekleri: t.teklifIstekleri.map((r) => ({ ...r, gonderim: '2026-11-20' })) });
     assert.equal(yazamayan.statusCode, 403);

@@ -65,6 +65,15 @@ e-postası aynen kalır; aşağıdaki maddeler yalnız bu iki belge içindir.
 
 Bedeli: belge ve ekleri firma dışına, yalnız o belgenin tedarikçisine çıkar; kişi parolası şifreli de olsa sunucuda durur.
 
+## Ek 3: Kime pencerede yazılır (4452 b; 14.12.2026)
+
+Ek 2 madde 1 değişir: Kime, gönderen kişinin pencerede yazdığı tek adrestir; pencere firma kartındaki adresle dolu açılır, yazılmazsa
+sunucu firma kartındaki adresi kullanır, ikisi de yoksa gönderilmez. Adres sunucuda tek satır ve e-posta biçiminde denetlenir. Kart
+adresinden farklıysa pencere ve onay uyarır, gönderimi engellemez; defter gidilen adresi tutar. CC kuralı, gönderen hesabı, ekler ve
+varsayılan kapalılık aynen. Otomatik bildirim ve onay e-postalarının alıcısı değişmez (kişiden ve onaycıdan gelir).
+
+Bedeli: yanlış ya da firma dışı bir adrese belge gidebilir; sınır yetki (`satin-alma.yaz`), onay penceresindeki uyarı ve defterdir.
+
 ## Kırmızı çizgi metni
 
 Posta istisnası CLAUDE.md kırmızı çizgiler bölümündedir (3397); dış servis eki aynı satıra yazılıdır.

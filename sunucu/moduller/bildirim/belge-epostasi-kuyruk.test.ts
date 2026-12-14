@@ -167,7 +167,7 @@ describe('belge e-postası kuyruğu ve defteri (4425 E3; gerçek PostgreSQL)', (
   test('BEP-05, BEP-06, BEP-07: CC dış adres, başlıkta satır sonu, desteklenmeyen tür ve 20 MB aşımı reddedilir; hesabı olmayan gönderemez', async () => {
     await assert.rejects(kuyrugaAl({ cc: ['baska@orn-baska.example'] }), /CC yalnız/);
     await assert.rejects(kuyrugaAl({ konu: 'Teklif\r\nBcc: x@orn.example' }), /Konu bir satır/);
-    await assert.rejects(kuyrugaAl({ kime: `${KIME}\r\nRCPT TO:<x@orn.example>` }), /Firma kartındaki e-posta adresi geçersiz/);
+    await assert.rejects(kuyrugaAl({ kime: `${KIME}\r\nRCPT TO:<x@orn.example>` }), /Kime adresi geçersiz/);
     await assert.rejects(kuyrugaAl({ cc: ['mudur@ornek.local\nx'] }), /CC adreslerinden biri geçersiz/);
     await assert.rejects(kuyrugaAl({ ekler: [{ ad: 'a.pdf\r\nX: y', icerik: PDF, kaynak: 'yuklenen' }] }), /Ek adı bir satır/);
     await assert.rejects(kuyrugaAl({ ekler: [{ ad: 'program.pdf', icerik: Buffer.from('MZ\x90ORN'), kaynak: 'yuklenen' }] }), /tür içerikten denetlenir/);
