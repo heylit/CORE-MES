@@ -271,17 +271,41 @@ const YENI_SINIFLAR: Sozluk<Sinif> = {
             K('Stellite 6 tipi (CoCr28W4)', 'ST6', { ro: 8.44, emod: 209, isleme: 'Zayıf' }, 'AMS 5387', { 'UNS': 'R30006', 'Ticari adlar': 'Stellite® 6' }),
             K('L-605 (CoCr20W15Ni)', 'L605', { ro: 9.13, emod: 225 }, 'AMS 5759', { 'UNS': 'R30605', 'W.Nr': '2.4964' }),
             K('MP35N tipi (CoNi35Cr20Mo10)', 'MP35N', { ro: 8.43, emod: 233 }, 'AMS 5844', { 'UNS': 'R30035' })
+        ] },
+    // Fikstür dolgusu, ince cidarlı boru bükme ve lehimde kullanılan düşük ergime alaşımları; bileşim ağırlıkça %. `erime` katılaşma
+    // (solidus) sıcaklığıdır: parça bu sıcaklıkta tutmayı bırakır. Yoğunluk ve ergime üretici föyünden; "Grade" piyasada yaygın üretici
+    // numarasıdır. Cd içerenler RoHS kapsamındadır.
+    dusukergime: { ad: 'Düşük ergime ve lehim alaşımları', kod: 'DEA', std: '', def: { korozyon: 'Orta', kaynak: 'Zayıf', isleme: 'Orta' },
+        durum: ['Döküm hâli', 'Ekstrüzyon', 'Soğuk çekilmiş'],
+        yuzey: ['Ham döküm', 'İşlenmiş'],
+        grades: [
+            K('Bi58Sn42 (Grade 281)', 'BI58SN42', { ro: 8.56, erime: 138 }, 'Üretici föyü', { 'Diğer adlar': 'Sn42Bi58; bizmut-kalay ötektik' }),
+            K('Bi57Sn42Ag1 (Grade 282)', 'BI57SN42AG', { ro: 8.57, erime: 139 }, 'Üretici föyü'),
+            K('Sn60Bi40 (Grade 281-338)', 'SN60BI40', { ro: 8.12, erime: 138 }, 'Üretici föyü'),
+            K('Bi55,5Pb44,5 (Grade 255)', 'BI55PB45', { ro: 10.44, erime: 124 }, 'Üretici föyü', { 'Diğer adlar': 'LBE (kurşun-bizmut ötektik)' }),
+            K('Bi52Pb32Sn16 (Grade 257)', 'BI52PB32', { ro: 9.69, erime: 95 }, 'Üretici föyü'),
+            K('Bi50Pb25Sn25 (Grade 44)', 'BI50PB25', { ro: 9.32, erime: 95 }, 'Üretici föyü'),
+            K('Bi48Pb28,5Sn14,5Sb9 (Grade 217-440)', 'BI48PB29SB', { ro: 9.3, erime: 103 }, 'Üretici föyü'),
+            K('In51Bi32,5Sn16,5 (Grade 19)', 'IN51BI33', { ro: 7.88, erime: 60 }, 'Üretici föyü', { 'Diğer adlar': 'Field metali' }),
+            K('Bi49In21Pb18Sn12 (Grade 136)', 'BI49IN21', { ro: 9.01, erime: 58 }, 'Üretici föyü'),
+            K('Bi50Pb26,7Sn13,3Cd10 (Grade 158)', 'BI50CD10', { ro: 9.58, erime: 70 }, 'Üretici föyü', { 'Diğer adlar': 'Wood metali' }),
+            K('Bi48Pb25,6Sn12,8Cd9,6In4 (Grade 147)', 'BI48CD10IN', { ro: 9.5, erime: 61 }, 'Üretici föyü'),
+            K('Bi44,7Pb22,6In19,1Sn8,3Cd5,3 (Grade 117)', 'BI45IN19CD', { ro: 9.16, erime: 47 }, 'Üretici föyü'),
+            K('Bi42,5Pb37,7Sn11,3Cd8,5 (Grade 160-190)', 'BI43CD9', { ro: 9.81, erime: 71 }, 'Üretici föyü'),
+            K('Sn63Pb37 (Grade 106, lehim)', 'SN63PB37', { ro: 8.39, erime: 183 }, 'Üretici föyü'),
+            K('SAC305 (Sn96,5Ag3Cu0,5, Grade 256)', 'SAC305', { ro: 7.35, erime: 217 }, 'Üretici föyü', { 'Diğer adlar': 'Kurşunsuz lehim' })
         ] }
 };
 
 // Yeni sınıfların stok kodu grubu (HM-<grup>-) ve form listesi.
-export const METAL_EK_GRUP: Sozluk<string> = { celikdokum: 'CDK', magnezyum: 'MAG', cinko: 'CNK', refrakter: 'REF', kobalt: 'KOB' };
+export const METAL_EK_GRUP: Sozluk<string> = { celikdokum: 'CDK', magnezyum: 'MAG', cinko: 'CNK', refrakter: 'REF', kobalt: 'KOB', dusukergime: 'DEA' };
 export const METAL_EK_FORM: Sozluk<string[]> = {
     celikdokum: ['blok', 'disk', 'cubuk', 'levha'],
     magnezyum: ['levha', 'cubuk', 'lama', 'boru', 'blok', 'disk'],
     cinko: ['blok', 'cubuk', 'levha', 'disk'],
     refrakter: ['cubuk', 'levha', 'tel', 'disk', 'blok', 'boru'],
-    kobalt: ['cubuk', 'levha', 'tel', 'disk', 'blok']
+    kobalt: ['cubuk', 'levha', 'tel', 'disk', 'blok'],
+    dusukergime: ['blok', 'cubuk', 'tel', 'levha']
 };
 
 // Durumu sınıfta zaten olan seçenek ve sınıfta zaten olan kalite kodu iki kez eklenmez. Yeni sınıflar önce girer ki durum ekleri onlara da ulaşsın.
