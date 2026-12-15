@@ -1603,6 +1603,14 @@ export function herkesGorunumu(b: Talebim): Talebim {
   };
 }
 
+// 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
+// da görür, teklif ve sipariş için kartı bilmesi gerekir. Talep açan başkasının kartını görmez.
+export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
+  const h = herkesGorunumu(b);
+  if (!tamGorurMu(islemler)) return h;
+  return { ...h, kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
+}
+
 // 4414 (6): talep sürecinde hangi alan kime açılır. Liste ve süreç aynı kuraldan okur.
 // Firma adı, seçim ve tedarikçi satın almayı okuyana (tamGorurMu) ve fiyat görene (fiyat firmasız okunamaz); talebin sahibi kendi talebinde
 // seçilen tedarikçiyi görür (SAT-53 b). Fiyat, tutar, onay notu, iptal nedeni ve serbest not yalnız fiyat görende; sahibi kendi yazdığını görür.
