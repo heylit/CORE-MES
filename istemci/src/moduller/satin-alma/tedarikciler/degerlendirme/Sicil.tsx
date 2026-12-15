@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { TD_DURUM_ADLARI } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { TD_DURUM_ADLARI, TD_MUAFIYET_ADLARI } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { TdAyrintiCevabi, TdBelgeCevabi, TdCevap, TdCevapGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { TD_SORULAR, tdPuanla, tdSonuc, type TdCevapDegeri, type TdSoru } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -17,6 +17,7 @@ import { Tablo } from '../../../../ortak/arayuz/Tablo.tsx';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { dosyaYukle } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { DurumEylemleri, MuafiyetTablosu } from './Muafiyet.tsx';
 import { DurumRozeti, TD_LISTE_ANAHTARI, puanMetni, tarihMetni } from './ortak.tsx';
 
 type Cevap = NonNullable<TdAyrintiCevabi['degerlendirme']>['cevaplar'][number];
@@ -98,12 +99,12 @@ function SoruSatiri({ soru, c, yazabilir, degerlendirmeId, degistir }: {
 }
 
 // 4513 D2: sicil kartı. Satın alma formu doldurur (Evet / Hayır / U/D); puan sunucuyla aynı hesapla anında görünür, kaydedince
-// sunucu yeniden hesaplar. Onaya gönderme ve Kalite onayı sıradaki dilimdedir (D3).
+// sunucu yeniden hesaplar. D3 onaya gönderme ve Kalite onayı, D4 muafiyet ve elle durum (Muafiyet.tsx).
 export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const { data: kullanici } = useOturum();
-  const [sekme, sekmeYaz] = useState<'ilk' | 'belge' | 'gecmis' | 'durum'>('ilk');
+  const [sekme, sekmeYaz] = useState<'ilk' | 'belge' | 'gecmis' | 'muaf' | 'durum'>('ilk');
   const [geriAcik, geriAcikYaz] = useState(false);
   const [gerekce, gerekceYaz] = useState('');
   const [degisen, degisenYaz] = useState<ReadonlyMap<string, Cevap>>(new Map());
@@ -172,7 +173,12 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
   return (
     <div className="td-sicil">
       <SayfaBasligi baslik={a.firma.ad} simge="truck" geri={{ etiket: 'Tedarikçi listesi', yap: geri }}
-        alt={<span className="td-alt">{a.firma.kod ?? '–'} <DurumRozeti durum={a.durum} /></span>} />
+        alt={(
+          <span className="td-alt">
+            {a.firma.kod ?? '–'} <DurumRozeti durum={a.durum} />
+            {a.muafiyetTuru !== null && <span className="td-not">{TD_MUAFIYET_ADLARI[a.muafiyetTuru]}</span>}
+          </span>
+        )} />
       <div className="td-gostergeler">
         <SayiKarti baslik="İlk değerlendirme puanı" simge="check" metin={puanMetni(d === null ? null : p.puan)}
           altMetin={d === null ? 'değerlendirme yok' : p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : 'yuvarlanmadan hesaplandı'}
@@ -208,6 +214,7 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
             </Dugme>
           </>
         )}
+        <DurumEylemleri a={a} yenile={yenile} />
         {d?.asama === 'geri_gonderildi' && d.aciklama !== null && <span className="td-not td-uyari">Geri gönderildi: {d.aciklama}</span>}
         {d !== null && <span className="td-not">{ASAMA_ADI[d.asama]}{d.degerlendirenler.length > 0 ? ` · değerlendiren: ${d.degerlendirenler.join(', ')}` : ''}</span>}
         {yazabilir && tamamlanmamis.length > 0 && <span className="td-not td-uyari">Tamamlanmamış: {tamamlanmamis.join(', ')}</span>}
@@ -215,68 +222,66 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
           <span className="td-not" aria-label="Boş sorular">Boş: {p.eksik.join(', ')}</span>
         )}
       </div>
-      {d === null ? <p className="td-not">Bu tedarikçinin ilk değerlendirmesi yok.</p> : (
-        <>
-          <Sekmeler etiket="Sicil kartı" kimlik="td" secili={sekme} sec={sekmeYaz}
-            sekmeler={[
-              { anahtar: 'ilk', baslik: 'İlk değerlendirme' }, { anahtar: 'belge', baslik: 'Belgeler' }, { anahtar: 'gecmis', baslik: 'Geçmiş', sayi: a.gecmis.length },
-              { anahtar: 'durum', baslik: 'Durum geçmişi', sayi: a.durumGecmisi.length },
-            ]} />
-          {sekme === 'ilk' && (
-            <div className="td-form">
-              {p.basliklar.map((b) => (
-                <AcilirBolum key={b.no} ilkAcik={b.no === 1}
-                  baslik={`${String(b.no)}. ${b.ad} · ağırlık ${String(b.agirlik)} · oran ${b.oran === null ? '–' : puanMetni(b.oran)}${b.riskli ? ' · RİSKLİ' : ''}`}
-                  sayi={b.bos > 0 ? b.bos : undefined}>
-                  <ol className="td-sorular">
-                    {baslikSorulari(b.no).map((s) => (
-                      <SoruSatiri key={s.no} soru={s} c={cevaplar.get(s.no)} yazabilir={yazabilir} degerlendirmeId={d.id} degistir={degistir} />
-                    ))}
-                  </ol>
-                </AcilirBolum>
-              ))}
-            </div>
-          )}
-          {sekme === 'belge' && (
-            <ul className="td-belgeler">
-              {TD_SORULAR.filter((s) => s.belge === true).map((s) => {
-                const c = cevaplar.get(s.no);
-                const kayitli = d.cevaplar.find((x) => x.soruNo === s.no)?.belgeKimligi ?? null;
-                return (
-                  <li key={s.no}>
-                    <span className="td-no">{s.no}</span> {s.metin}{' '}
-                    {kayitli !== null && c?.belgeKimligi === kayitli
-                      ? <a href={`/api/kalite-merkezi/tedarikci-degerlendirmeleri/${String(d.id)}/belgeler/${kayitli}`}>{c.belgeAdi ?? 'Belge'}</a>
-                      : <span className="td-not">belge yok</span>}
-                    {' · bitiş '}{tarihMetni(c?.gecerlilikBitis ?? null)}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {sekme === 'gecmis' && (
-            <Tablo etiket="Değerlendirme geçmişi" satirlar={a.gecmis} satirAnahtari={(g) => String(g.id)}
-              sutunlar={[
-                { anahtar: 'tarih', baslik: 'Başlangıç', kirilmaz: true, hucre: (g) => tarihMetni(g.olusturma.slice(0, 10)) },
-                { anahtar: 'tur', baslik: 'Tür', hucre: (g) => (g.tur === 'ilk' ? 'İlk' : 'Yeniden') },
-                { anahtar: 'asama', baslik: 'Aşama', hucre: (g) => ASAMA_ADI[g.asama] },
-                { anahtar: 'puan', baslik: 'Puan', hizala: 'sag', mono: true, hucre: (g) => puanMetni(g.puan) },
-                { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (g) => (g.sonuc === null ? '–' : TD_DURUM_ADLARI[g.sonuc]) },
-                { anahtar: 'olusturan', baslik: 'Başlatan', hucre: (g) => g.olusturan ?? '–' },
-                { anahtar: 'onaylayan', baslik: 'Onaylayan', hucre: (g) => g.onaylayan ?? '–' },
-              ]} />
-          )}
-          {sekme === 'durum' && (
-            <Tablo etiket="Durum geçmişi" satirlar={a.durumGecmisi} satirAnahtari={(g) => String(g.id)} bosMesaj="Durum değişikliği yok."
-              sutunlar={[
-                { anahtar: 'zaman', baslik: 'Tarih', kirilmaz: true, hucre: (g) => tarihMetni(g.zaman.slice(0, 10)) },
-                { anahtar: 'onceki', baslik: 'Önceki', hucre: (g) => (g.oncekiDurum === null ? '–' : TD_DURUM_ADLARI[g.oncekiDurum]) },
-                { anahtar: 'durum', baslik: 'Yeni durum', hucre: (g) => TD_DURUM_ADLARI[g.durum] },
-                { anahtar: 'gerekce', baslik: 'Gerekçe', hucre: (g) => g.gerekce ?? '–' },
-                { anahtar: 'kisi', baslik: 'Kişi', hucre: (g) => g.kisi ?? '–' },
-              ]} />
-          )}
-        </>
+      <Sekmeler etiket="Sicil kartı" kimlik="td" secili={sekme} sec={sekmeYaz}
+        sekmeler={[
+          { anahtar: 'ilk', baslik: 'İlk değerlendirme' }, { anahtar: 'belge', baslik: 'Belgeler' }, { anahtar: 'gecmis', baslik: 'Geçmiş', sayi: a.gecmis.length },
+          { anahtar: 'muaf', baslik: 'Muafiyet', sayi: a.muafiyetler.length }, { anahtar: 'durum', baslik: 'Durum geçmişi', sayi: a.durumGecmisi.length },
+        ]} />
+      {d === null && (sekme === 'ilk' || sekme === 'belge') && <p className="td-not">Bu tedarikçinin ilk değerlendirmesi yok.</p>}
+      {d !== null && sekme === 'ilk' && (
+        <div className="td-form">
+          {p.basliklar.map((b) => (
+            <AcilirBolum key={b.no} ilkAcik={b.no === 1}
+              baslik={`${String(b.no)}. ${b.ad} · ağırlık ${String(b.agirlik)} · oran ${b.oran === null ? '–' : puanMetni(b.oran)}${b.riskli ? ' · RİSKLİ' : ''}`}
+              sayi={b.bos > 0 ? b.bos : undefined}>
+              <ol className="td-sorular">
+                {baslikSorulari(b.no).map((s) => (
+                  <SoruSatiri key={s.no} soru={s} c={cevaplar.get(s.no)} yazabilir={yazabilir} degerlendirmeId={d.id} degistir={degistir} />
+                ))}
+              </ol>
+            </AcilirBolum>
+          ))}
+        </div>
+      )}
+      {d !== null && sekme === 'belge' && (
+        <ul className="td-belgeler">
+          {TD_SORULAR.filter((s) => s.belge === true).map((s) => {
+            const c = cevaplar.get(s.no);
+            const kayitli = d.cevaplar.find((x) => x.soruNo === s.no)?.belgeKimligi ?? null;
+            return (
+              <li key={s.no}>
+                <span className="td-no">{s.no}</span> {s.metin}{' '}
+                {kayitli !== null && c?.belgeKimligi === kayitli
+                  ? <a href={`/api/kalite-merkezi/tedarikci-degerlendirmeleri/${String(d.id)}/belgeler/${kayitli}`}>{c.belgeAdi ?? 'Belge'}</a>
+                  : <span className="td-not">belge yok</span>}
+                {' · bitiş '}{tarihMetni(c?.gecerlilikBitis ?? null)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {sekme === 'gecmis' && (
+        <Tablo etiket="Değerlendirme geçmişi" satirlar={a.gecmis} satirAnahtari={(g) => String(g.id)}
+          sutunlar={[
+            { anahtar: 'tarih', baslik: 'Başlangıç', kirilmaz: true, hucre: (g) => tarihMetni(g.olusturma.slice(0, 10)) },
+            { anahtar: 'tur', baslik: 'Tür', hucre: (g) => (g.tur === 'ilk' ? 'İlk' : 'Yeniden') },
+            { anahtar: 'asama', baslik: 'Aşama', hucre: (g) => ASAMA_ADI[g.asama] },
+            { anahtar: 'puan', baslik: 'Puan', hizala: 'sag', mono: true, hucre: (g) => puanMetni(g.puan) },
+            { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (g) => (g.sonuc === null ? '–' : TD_DURUM_ADLARI[g.sonuc]) },
+            { anahtar: 'olusturan', baslik: 'Başlatan', hucre: (g) => g.olusturan ?? '–' },
+            { anahtar: 'onaylayan', baslik: 'Onaylayan', hucre: (g) => g.onaylayan ?? '–' },
+          ]} />
+      )}
+      {sekme === 'muaf' && <MuafiyetTablosu a={a} yenile={yenile} />}
+      {sekme === 'durum' && (
+        <Tablo etiket="Durum geçmişi" satirlar={a.durumGecmisi} satirAnahtari={(g) => String(g.id)} bosMesaj="Durum değişikliği yok."
+          sutunlar={[
+            { anahtar: 'zaman', baslik: 'Tarih', kirilmaz: true, hucre: (g) => tarihMetni(g.zaman.slice(0, 10)) },
+            { anahtar: 'onceki', baslik: 'Önceki', hucre: (g) => (g.oncekiDurum === null ? '–' : TD_DURUM_ADLARI[g.oncekiDurum]) },
+            { anahtar: 'durum', baslik: 'Yeni durum', hucre: (g) => TD_DURUM_ADLARI[g.durum] },
+            { anahtar: 'gerekce', baslik: 'Gerekçe', hucre: (g) => g.gerekce ?? '–' },
+            { anahtar: 'kisi', baslik: 'Kişi', hucre: (g) => g.kisi ?? '–' },
+          ]} />
       )}
       <Pencere acik={geriAcik} kapat={() => { geriAcikYaz(false); }} baslik="Geri gönder"
         alt={(

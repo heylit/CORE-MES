@@ -1,6 +1,6 @@
 import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { TdCevap, TdListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
-import type { TdDurumu, TdFirmaDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import type { TdDurumu, TdFirmaDurumu, TdMuafiyetTuru } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { TD_SORULAR, tdPuanla, tdSonuc, type TdPuan } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 
 // TDK-1: değerlendirme kaydı olmayan firmada durum Kalite Merkezi tedarikçi kaydının "Onay durumu"ndan okunur (236 a). Eski dört değer
@@ -33,6 +33,16 @@ export const TD_ILETILERI = {
   bosVar: 'Boş soru varken onaya gönderilemez.',
   onayBeklemiyor: 'Değerlendirme onay beklemiyor.',
   dortGoz: 'Değerlendirmeyi yapan ya da onaya gönderen onaylayamaz.',
+  muafiyetBitis: 'EYDEP muafiyetinde geçerlilik bitişi zorunludur ve bugünden önce olamaz.',
+  muafiyetBitisFazla: 'Geçerlilik bitişi yalnız EYDEP muafiyetinde yazılır.',
+  muafiyetAcik: 'Bu firmanın karar bekleyen bir muafiyet önerisi var.',
+  muafiyetYok: 'Muafiyet önerisi bulunamadı.',
+  muafiyetKapali: 'Muafiyet önerisi karara bağlanmış.',
+  muafiyetDortGoz: 'Muafiyeti öneren karar veremez.',
+  kanitYok: 'Kanıt dosyası bu firmaya yüklenmemiş.',
+  listedenCikarildi: 'Firma listeden çıkarılmış; önce yönetici yeniden açmalı.',
+  zatenBoyle: 'Firma zaten bu durumda.',
+  yenidenAcilamaz: 'Yalnız listeden çıkarılan firma yeniden açılır.',
 } as const;
 
 // TDK-3 (TL.002): cevap ret nedeni; yoksa null. U/D seçilemeyen soruda U/D, gerekçesiz U/D, belge sorusunda dosyasız ya da bitişsiz
@@ -88,3 +98,29 @@ export const dortGozReddi = (onaylayanId: number, gonderenId: number | null, yaz
 export function tablodanDurum(d: { durum: string; sonraki: string | null }, ilkPuan: number | null): TdFirmaDurumu {
   return { durum: d.durum as TdDurumu, kaynak: 'degerlendirme', ilkPuan, anlikPuan: null, sonrakiDegerlendirme: d.sonraki };
 }
+
+// TDK-9 (D4): muafiyet önerisi ret nedeni; yoksa null. EYDEP bitişsiz ya da geçmiş bitişle önerilmez; öteki türlerde bitiş yazılmaz.
+export function muafiyetReddi(tur: TdMuafiyetTuru, bitis: string | null, bugun: string): string | null {
+  if (tur === 'eydep') return bitis === null || bitis < bugun ? TD_ILETILERI.muafiyetBitis : null;
+  return bitis === null ? null : TD_ILETILERI.muafiyetBitisFazla;
+}
+
+// TDK-10 (KURGU madde 5, Ay sonu satırı): onaylanan muafiyette sonraki değerlendirme. EYDEP kendi bitişi, kurum tarihsiz; müşteri
+// yönlendirmeli Onaylı gibi +18 ay (VARSAYIM, kartta).
+export function muafiyetSonrakisi(tur: TdMuafiyetTuru, bitis: string | null, bugun: string): string | null {
+  if (tur === 'eydep') return bitis;
+  if (tur === 'kurum') return null;
+  return ayEkle(bugun, 18);
+}
+
+// TDK-11 (D4): elle durum geçişi ret nedeni; yoksa null. Askıya alma ve listeden çıkarma listeden çıkarılmış firmada yapılmaz (önce
+// yeniden açma); aynı duruma yeniden geçilmez. Yeniden açma yalnız listeden çıkarılandan Aday'a.
+export type ElleGecis = 'askiya_al' | 'listeden_cikar' | 'yeniden_ac';
+export function elleGecisReddi(gecis: ElleGecis, simdiki: TdDurumu | null): string | null {
+  if (gecis === 'yeniden_ac') return simdiki === 'listeden_cikarildi' ? null : TD_ILETILERI.yenidenAcilamaz;
+  const hedef: TdDurumu = gecis === 'askiya_al' ? 'askida' : 'listeden_cikarildi';
+  if (simdiki === hedef) return TD_ILETILERI.zatenBoyle;
+  if (simdiki === 'listeden_cikarildi') return TD_ILETILERI.listedenCikarildi;
+  return null;
+}
+export const ELLE_HEDEF: Readonly<Record<ElleGecis, TdDurumu>> = { askiya_al: 'askida', listeden_cikar: 'listeden_cikarildi', yeniden_ac: 'aday' };

@@ -14,7 +14,7 @@ const olumlu = (no: string): Cevap => {
   return { soruNo: no, cevap: s.ters === true || s.belge === true ? 'hayir' : 'evet', gerekce: null, belgeKimligi: null, gecerlilikBitis: null, belgeAdi: null };
 };
 const ayrinti = (cevaplar: Cevap[], ek: Partial<NonNullable<TdAyrintiCevabi['degerlendirme']>> = {}): TdAyrintiCevabi => ({
-  firma: { id: 7, kod: 'TED-ORN-7', ad: 'ORN- Talaş' }, durum: null, kaynak: null, ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null,
+  firma: { id: 7, kod: 'TED-ORN-7', ad: 'ORN- Talaş' }, durum: null, kaynak: null, ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null, durumSurumu: null, muafiyetTuru: null, muafiyetler: [],
   degerlendirme: { id: 3, tur: 'ilk', asama: 'taslak', surum: 2, cevaplar, degerlendirenler: ['Deneme Satın Alma'], gonderen: null, gonderim: null,
     aciklama: null, degerlendirenMi: false, ...ek },
   durumGecmisi: [],

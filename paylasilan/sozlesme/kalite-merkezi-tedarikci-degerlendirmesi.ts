@@ -42,3 +42,12 @@ export type TdFirmaDurumu = {
   anlikPuan: number | null;
   sonrakiDegerlendirme: string | null;
 };
+
+// 4513 D4: muafiyet türleri (kurum, EYDEP 70 ve üstü, müşteri yönlendirmeli).
+export const TD_MUAFIYET_TURLERI = ['kurum', 'eydep', 'musteri'] as const;
+export type TdMuafiyetTuru = (typeof TD_MUAFIYET_TURLERI)[number];
+export const TD_MUAFIYET_ADLARI: Readonly<Record<TdMuafiyetTuru, string>> = {
+  kurum: 'Kurum muafiyeti',
+  eydep: 'EYDEP (70 ve üstü)',
+  musteri: 'Müşteri yönlendirmeli',
+};
