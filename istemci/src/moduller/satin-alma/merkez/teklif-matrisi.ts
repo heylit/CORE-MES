@@ -30,17 +30,22 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
       const x = q && ev ? ev.all.find((y) => y.q.id === q.id) : undefined;
       const net = x && fiyat !== null ? itemCost(x, k) : null;
       const tl = x && fiyat !== null && q?.currency !== 'TRY' ? fiyat * x.c.rate : null;
+      // Teklif zaten seçilen para birimindeyse bölen teklifin kendi kuru: vadesiz, iskontosuz kalemde bugünkü maliyet birim fiyata eşit.
+      const bolen = x && q?.currency === hedef ? x.c.rate : hk;
       const hedefFiyat = x && fiyat !== null && hk !== null && q?.currency !== hedef ? (fiyat * x.c.rate) / hk : null;
-      const bugunBirim = net !== null && hk !== null ? net / hk : null;
+      const bugunBirim = net !== null && bolen !== null ? net / bolen : null;
       hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null, basamak: gecerli?.tier ?? null,
         hedefFiyat, bugunBirim, bugunEnIyi: false, faizYok: x?.c.faizYok ?? false };
     }
-    const tl = (h: MatrisHucresi) => (h.fiyat === null ? null : h.fiyat * (h.teklif?.fxRate ?? 1));
+    // Karar hesabıyla aynı kur (x.c.rate; tl alanı): bugünkü maliyetle iki farklı kur kullanılmaz (4510 Risk 3).
+    const tl = (h: MatrisHucresi) => (h.fiyat === null ? null : h.teklif?.currency === 'TRY' ? h.fiyat : h.tl);
     const enDusuk = Math.min(...Object.values(hucreler).flatMap((h) => tl(h) ?? []));
     for (const h of Object.values(hucreler)) h.enIyi = tl(h) !== null && tl(h) === enDusuk && Object.values(hucreler).filter((x) => tl(x) !== null).length > 1;
-    const bugunler = Object.values(hucreler).flatMap((h) => h.bugunBirim ?? []);
+    // Ekrandaki hassasiyette (kuruş) karşılaştırılır: yuvarlanınca eşit görünen iki değerden biri etiket almaz, ikisi de alır.
+    const kurus = (n: number) => Math.round(n * 100);
+    const bugunler = Object.values(hucreler).flatMap((h) => (h.bugunBirim === null ? [] : [kurus(h.bugunBirim)]));
     const enDusukBugun = Math.min(...bugunler);
-    for (const h of Object.values(hucreler)) h.bugunEnIyi = bugunler.length > 1 && h.bugunBirim !== null && Math.abs(h.bugunBirim - enDusukBugun) < 1e-9;
+    for (const h of Object.values(hucreler)) h.bugunEnIyi = bugunler.length > 1 && new Set(bugunler).size > 1 && h.bugunBirim !== null && kurus(h.bugunBirim) === enDusukBugun;
     return { kalemId: k.id, ad: k.name, miktar: String(k.qty), birim: k.unit, hucreler };
   });
 }
@@ -48,8 +53,9 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
 export const PARA_ADI: Record<Currency, string> = { TRY: 'TL', USD: 'USD', EUR: 'EUR', GBP: 'GBP' };
 /** Bugünkü birim maliyetin altındaki not: neye göre hesaplandığı (vade, avans), faiz yoksa vadenin katılmadığı. */
 export function faizsizNotu(q: Quote, faizYok: boolean): string {
-  const gun = parseNum(q.payDays) ?? 0, avans = parseNum(q.advancePct) ?? 0;
+  const girilen = parseNum(q.payDays), gun = girilen ?? 0, avans = parseNum(q.advancePct) ?? 0;
   if (faizYok) return 'vade katılmadı: faiz yok';
+  if (girilen === null && avans < 100) return 'vade girilmedi, peşin sayıldı';
   if (gun <= 0 || avans >= 100) return 'peşin; iskonto dahil';
   return `${String(gun)} gün vade${avans > 0 ? `, %${String(avans)} avans` : ''}; iskonto dahil`;
 }

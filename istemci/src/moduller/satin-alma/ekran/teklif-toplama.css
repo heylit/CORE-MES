@@ -75,7 +75,7 @@
 .sa-teklif-toplama .tc-tablo-kap .tc-tablo thead th[data-sutun^="f-"] { white-space: normal; inline-size: 24ch; overflow-wrap: anywhere; }
 /* 4510: köşede karşılaştırma para birimi; seçilen tedarikçinin kalem hücreleri renkli; tedarikçi satırında avantaj etiketleri. */
 .sa-tt-gorunum-sag { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; margin-inline-start: auto; }
-.sa-teklif-toplama td:has(> .sa-tt-secili) { background: var(--sa-info-soft); box-shadow: inset var(--ikinci-vurgu) 0 0 var(--sa-info); }
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] .tc-tablo td:has(> .sa-tt-secili), .sa-teklif-toplama .tc-tablo td:has(> .sa-tt-secili) { background: color-mix(in srgb, var(--bp) 12%, var(--panel-solid)); box-shadow: inset var(--ikinci-vurgu) 0 0 var(--bp); }
 .sa-tt-avantaj { display: flex; flex-wrap: wrap; gap: var(--b-1); }
 /* Uzun malzeme adı Kalem sütununu genişletmez: en çok iki satır, tam ad ipucunda. */
 .sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child { max-inline-size: var(--menu-genis); }
