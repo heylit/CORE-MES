@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { MalzemeSiralamaAlani, MalzemelerCevabi, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, Menu, Secim, Sekmeler, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Menu, Pencere, Secim, Sekmeler, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
 import { StokKontrol } from './StokKontrol.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -15,6 +15,7 @@ import { MalzemeSekmeleri, malzemeTuruOku } from './MalzemeSekmeleri.tsx';
 import { TurListesi } from './TurListesi.tsx';
 import { SahipsizStatulu } from './SahipsizStatulu.tsx';
 import { DefterFarklari } from './DefterFarklari.tsx';
+import { BaslangicStogu } from './BaslangicStogu.tsx';
 import { GIZLENEBILIR, SutunSecici, malzemeSutunlari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import { HizliIslem, SatirEylemleri, type HizliIslemTuru } from './HizliIslem.tsx';
@@ -67,6 +68,9 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
   const [adres, adresYaz] = useSearchParams();
   const istenen = adres.get('gorunum');
   const ozel: OzelGorunum | null = istenen === 'sahipsiz' || (istenen === 'defter' && defterGorur) ? istenen : null;
+  // 4470 D8: başlangıç stoğu Diğer işlemler'den yan pencerede açılır (eski /stok/baslangic-stogu buraya yönlenir).
+  const baslangic = adres.get('pencere') === 'baslangic';
+  const baslangicAc = (ac: boolean) => { const y = new URLSearchParams(adres); if (ac) y.set('pencere', 'baslangic'); else y.delete('pencere'); adresYaz(y, { replace: true }); };
   const etiketMerkezi = useEtiketMerkezi();
   const liste = useListeDurumu({
     suzgecler: { durum: '' as '' | (typeof STOK_DURUMLARI)[number], metin: '', kapsam: '' as '' | 'kartlar' },
@@ -131,7 +135,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
           <EtiketMerkeziDugmesi tur="malzeme" simge="scan" idler={(l.data?.satirlar ?? []).map((m) => m.malzemeId)}>Etiketler</EtiketMerkeziDugmesi>
           <Dugme simge="download" disabled={!l.data?.satirlar.length} yukleniyor={indiriliyor} onClick={() => void indir()}>CSV</Dugme>
           <Link to="/malzemeler/yeni"><Dugme simge="layers">Malzeme kartı aç</Dugme></Link>
-          {malKabul && <Menu etiket="Malzemeler: diğer işlemler" ipucu="Diğer işlemler" ogeler={[{ anahtar: 'baslangic', baslik: 'Başlangıç stoğu yükle (Excel)', simge: 'upload', sec: () => { void yonlendir('/stok/baslangic-stogu'); } }]} />}
+          {malKabul && <Menu etiket="Malzemeler: diğer işlemler" ipucu="Diğer işlemler" ogeler={[{ anahtar: 'baslangic', baslik: 'Başlangıç stoğu yükle (Excel)', simge: 'upload', sec: () => baslangicAc(true) }]} />}
         </>} />
       <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') bolumSec(); }} />
       <MalzemeSekmeleri secili="" metin={arama} />
@@ -155,6 +159,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
         )}
       </Kart>}
       {hizli && <HizliIslem tur={hizli.tur} m={hizli.m} kapat={() => setHizli(null)} />}
+      {baslangic && <Pencere acik kapat={() => baslangicAc(false)} baslik="Başlangıç stoğu" tur="yan" genis><BaslangicStogu /></Pencere>}
     </section>
   );
 }

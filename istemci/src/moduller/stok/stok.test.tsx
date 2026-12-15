@@ -1347,7 +1347,9 @@ const YERLESIM = {
 describe('Yerleşim düzenleyici', () => {
   it('rafı listeler, seçince önizlemedeki paneli açar; döndürüp kaydedince sürüm ve yeni açıyla gönderir', async () => {
     const istekler = sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(200, YERLESIM), 'POST /stok/yerlesim/kaydet': () => json(200, YERLESIM) });
-    ac('/stok/yerlesim');
+    ac('/stok/depo?bolum=raflar');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yerleşimi düzenle' }));
+    await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
     fireEvent.click(await screen.findByRole('button', { name: /A Palet · 4×3/ }));
     expect(await screen.findByRole('heading', { name: 'Raf A' })).toBeTruthy();
     expect(screen.getByText((_, el) => el?.tagName === 'P' && /Bu rafta 1 dolu göz var/.test(el.textContent ?? ''))).toBeTruthy();
@@ -1359,10 +1361,39 @@ describe('Yerleşim düzenleyici', () => {
     expect(g.surum).toBe(3);
     expect(g.raflar[0]).toMatchObject({ id: 1, surum: 2, aci: 90 });
   });
-  it('raf tanımı yetkisi olmayan kişiye açılmaz', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
+  it('raf tanımı yetkisi olmayan kişiye açılmaz: eski adres Raflar sekmesine iner, düğme ve pencere yok (4470 D8)', async () => {
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
     ac('/stok/yerlesim');
-    expect(await screen.findByText(/raf tanımı yetkisi gerekiyor/)).toBeTruthy();
+    await screen.findByRole('tab', { name: /Raflar/, selected: true });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
+    expect(istekler.some((i) => i.yol === '/stok/yerlesim')).toBe(false);
+  });
+  it('kaydedilmemiş değişiklikle kapatma önce sorar; vazgeçince pencere kalır, onaylayınca kapanır ve yazma gitmez (4470 D8)', async () => {
+    const istekler = sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
+    ac('/stok/yerlesim');
+    const pencere = await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
+    fireEvent.click(await within(pencere).findByRole('button', { name: /A Palet · 4×3/ }));
+    fireEvent.click(screen.getByRole('button', { name: /⟲ 90°/ }));
+    fireEvent.keyDown(pencere, { key: 'Escape' });
+    const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' });
+    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Depo yerleşimi' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Depo yerleşimi' }), { key: 'Escape' });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).getByRole('button', { name: 'Kaydetmeden kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull());
+    expect(screen.getByRole('tab', { name: /Raflar/, selected: true })).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+  it('değişiklik yokken Kapat düğmesi soru sormadan kapatır', async () => {
+    sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
+    ac('/stok/depo?bolum=raflar&pencere=yerlesim');
+    const pencere = await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
+    fireEvent.click(within(await within(pencere).findByRole('complementary', { name: 'Seçilenin ayarları' })).getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull());
+    expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).toBeNull();
   });
 });
 

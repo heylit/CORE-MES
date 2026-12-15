@@ -48,6 +48,9 @@ describe('Stok eski adresleri (4470)', () => {
     ['/stok/malzemeler/aparatlar', '/stok/malzemeler?tur=aparat'],
     ['/stok/konumlar/41?bolum=sayim', '/stok/depo/konumlar/41?bolum=sayim'],
     ['/stok/raflar/7', '/stok/depo/raflar/7'],
+    ['/stok/baslangic-stogu', '/stok/malzemeler?pencere=baslangic'],
+    ['/stok/komut-karti', '/stok?pencere=komut-karti'],
+    ['/stok/yerlesim', '/stok/depo?bolum=raflar&pencere=yerlesim'],
   ])('%s -> %s', async (eski, yeni) => {
     sunucuKur(MUDUR, {});
     ac(eski);
@@ -55,7 +58,7 @@ describe('Stok eski adresleri (4470)', () => {
   });
 
   it.each(['/stok/hazirlik', '/stok/hareketler?malzemeId=3', '/stok/sayim-duzeltme',
-    '/stok/malzeme-fisleri', '/stok/refakat-kartlari', '/stok/seri-listeler', '/stok/baslangic-stogu', '/stok/komut-karti'])(
+    '/stok/malzeme-fisleri', '/stok/refakat-kartlari', '/stok/seri-listeler'])(
     '%s yerinde kalır (menüde yok; Depo işleri "Diğer işlemler"den açılır)', async (adres) => {
       sunucuKur(MUDUR, {});
       ac(adres);

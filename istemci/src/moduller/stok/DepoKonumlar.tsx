@@ -1,10 +1,11 @@
 import { useSearchParams } from 'react-router-dom';
-import { FiltreCipleri, Sekmeler, type FiltreCipi, type Sekme } from '../../ortak/arayuz/index.ts';
+import { Dugme, FiltreCipleri, Sekmeler, type FiltreCipi, type Sekme } from '../../ortak/arayuz/index.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { Depo } from './Depo.tsx';
 import { HaritaEsleDugmesi } from './HaritaBagi.tsx';
 import { Konumlar, type KonumGorunumu } from './Konumlar.tsx';
 import { Raflar } from './Raflar.tsx';
+import { YerlesimPenceresi } from './YerlesimDuzenleyici.tsx';
 import { SayfaBasi, useIslem } from './ortak.tsx';
 import './stok.css';
 
@@ -34,21 +35,29 @@ const bolumMu = (d: string | null): d is Bolum => d !== null && d in SEKMESI;
 
 export function DepoKonumlar() {
   const [p, setP] = useSearchParams();
-  const ayarlar = [useIslem('stok.harita-yaz'), useIslem('stok.raf-yaz'), useIslem('stok.konum-yaz'), useIslem('stok.malzeme-ayari')].some(Boolean);
+  const haritaYazar = useIslem('stok.harita-yaz');
+  const ayarlar = [haritaYazar, useIslem('stok.raf-yaz'), useIslem('stok.konum-yaz'), useIslem('stok.malzeme-ayari')].some(Boolean);
   // Sayfa bugün de herkese açıktır (okuyan kodlamayı görür, değiştiremez); sekme yalnız adresle ya da tanım işlemiyle görünür.
   const sekmeler = ayarlar || p.get('bolum') === 'ayarlar' ? [...SEKMELER, AYAR_SEKMESI] : SEKMELER;
   const istenen = p.get('bolum');
   const bolum: Bolum = bolumMu(istenen) && sekmeler.some((s) => s.anahtar === SEKMESI[istenen]) ? istenen : 'liste';
   const sec = (b: Bolum) => { const y = new URLSearchParams(); if (b !== 'liste') y.set('bolum', b); setP(y, { replace: true }); };
   const sekme = SEKMESI[bolum];
+  // Yerleşim düzenleyici Raflar sekmesinin penceresidir (eski /stok/yerlesim sayfası buraya yönlenir).
+  const yerlesim = sekme === 'raflar' && haritaYazar && p.get('pencere') === 'yerlesim';
+  const pencere = (ac: boolean) => { const y = new URLSearchParams(p); if (ac) y.set('pencere', 'yerlesim'); else y.delete('pencere'); setP(y, { replace: true }); };
   return (
     <section className="tc-stok">
       <SayfaBasi baslik="Depo ve konumlar" alt="Depolar, raflar, gözler ve zemin konumları; her konumun içindeki stok."
-        sag={<HaritaEsleDugmesi />} />
+        sag={<>
+          {sekme === 'raflar' && haritaYazar && <Dugme simge="grid" onClick={() => pencere(true)}>Yerleşimi düzenle</Dugme>}
+          <HaritaEsleDugmesi />
+        </>} />
       <Sekmeler etiket="Depo ve konumlar bölümleri" sekmeler={sekmeler} secili={sekme} sec={(s) => sec(ILK[s])} />
       {sekme === 'konumlar' && <div className="tc-stok-sekmeler-sar"><FiltreCipleri etiket="Konum görünümü" secenekler={KONUM_CIPLERI} secili={bolum as KonumGorunumu} sec={sec} /></div>}
       {sekme === 'harita' && <div className="tc-stok-sekmeler-sar"><FiltreCipleri etiket="Harita görünümü" secenekler={HARITA_CIPLERI} secili={bolum as 'harita' | 'zemin'} sec={sec} /></div>}
       {bolum === 'ayarlar' ? <Ayarlar gomulu /> : bolum === 'harita' ? <Depo gomulu /> : bolum === 'raflar' ? <Raflar gomulu /> : <Konumlar disGorunum={bolum} />}
+      {yerlesim && <YerlesimPenceresi kapat={() => pencere(false)} />}
     </section>
   );
 }

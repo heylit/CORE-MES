@@ -18,7 +18,7 @@ import {
 import { baslangicDosyasiOku, baslangicSablonuIndir, duzeltilmisDosyaIndir, type OkunanDosya } from './baslangic-excel.ts';
 import { sonTaslak, taslakSil, taslakYaz, type BaslangicTaslagi } from './baslangic-taslak.ts';
 import { zamanMetni } from './gorunum.ts';
-import { SayfaBasi, hataMetni, korumaliPost, useIslem } from './ortak.tsx';
+import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -278,6 +278,7 @@ const LISTE_SUTUNLARI: Sutun<MalKabulOzeti>[] = [
   { anahtar: 'durum', baslik: 'Durum', hucre: (b) => (b.duzeltenId === null ? <Rozet ton="tamam">Yüklendi</Rozet> : <Rozet ton="pasif">Geri alındı</Rozet>), csv: (b) => (b.duzeltenId === null ? 'Yüklendi' : 'Geri alındı') },
 ];
 
+// 4470 D8: Malzemeler > Diğer işlemler penceresinin içeriği; ayrı sayfası yok.
 export function BaslangicStogu() {
   const girebilir = useIslem('stok.giris');
   const kisiId = useOturum().data?.id ?? null;
@@ -350,13 +351,13 @@ export function BaslangicStogu() {
 
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Başlangıç stoğu" alt="Fabrikada bugün duran malzemeyi Excel'le tek seferde stoğa girin."
-        sag={girebilir ? <>
-          <Dugme simge="download" onClick={() => void baslangicSablonuIndir().catch((e: unknown) => bildir('hata', hataMetni(e)))}>Şablonu indir</Dugme>
-          <Dugme tur="birincil" simge="upload" yukleniyor={okunuyor} onClick={() => secici.current?.click()}>Dosya yükle</Dugme>
-          <input ref={secici} hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel dosyası seç"
-            onChange={(e) => { void dosyaSecildi(e.target.files?.[0]); e.target.value = ''; }} />
-        </> : null} />
+      <p className="tc-stok-not">Fabrikada bugün duran malzemeyi Excel'le tek seferde stoğa girin.</p>
+      {girebilir && <div className="tc-stok-eylem">
+        <Dugme simge="download" onClick={() => void baslangicSablonuIndir().catch((e: unknown) => bildir('hata', hataMetni(e)))}>Şablonu indir</Dugme>
+        <Dugme tur="birincil" simge="upload" yukleniyor={okunuyor} onClick={() => secici.current?.click()}>Dosya yükle</Dugme>
+        <input ref={secici} hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel dosyası seç"
+          onChange={(e) => { void dosyaSecildi(e.target.files?.[0]); e.target.value = ''; }} />
+      </div>}
       <p className="tc-stok-not">Müşterinin getirdiği malzeme bu dosyaya girmez; ayrı rafta, stoğa girmeden durur.</p>
       {taslak && girebilir && (
         <div className="tc-baslangic-taslak" role="status">

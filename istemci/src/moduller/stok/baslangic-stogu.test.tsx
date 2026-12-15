@@ -119,7 +119,8 @@ describe('Başlangıç stoğu sayfası', () => {
     ac('/stok/baslangic-stogu');
     dosyaSec(await excel(['Malzeme kodu', 'Miktar', 'Konum kodu'], Array.from({ length: 2001 }, (_, i) => [`ORN-${String(i)}`, 1, 'ORN-A'])));
     expect(await screen.findByText('En çok 2000 satır; dosyayı bölün.')).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Sütunları eşleştir' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Başlangıç stoğu: düzenle' })).toBeNull();
   });
 });
 
