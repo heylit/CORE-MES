@@ -49,8 +49,11 @@ describe('Komut kartı Depo işleri penceresinde (4470 D8a)', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: /Komut kartını bas/ }));
     const pencere = await screen.findByRole('dialog', { name: 'Komut kartı' });
     expect(konum()).toBe('/stok?tur=sevk&pencere=komut-karti');
-    expect(within(pencere).getByRole('button', { name: 'Yazdır' })).toBeTruthy();
     expect(within(pencere).getAllByRole('img', { name: /^QR: CMD:/ }).length).toBeGreaterThan(20);
+    const yazdir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır' }));
+    expect(yazdir).toHaveBeenCalledTimes(1);
+    yazdir.mockRestore();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Komut kartı' })).toBeNull());
     expect(konum()).toBe('/stok?tur=sevk');
