@@ -101,4 +101,20 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
     const kendi = await talepAc(c.sa);
     assert.deepEqual([(await inceleme(kendi.id))?.durum, (await inceleme(kendi.id))?.inceleyenAdi], ['islemde', 'Deneme satinalma']);
   });
+
+  test('6.1: başkasının açtığı talep satın almaya "yeni satın alma talebi" görevi düşürür (açan almaz, e-posta varsayılan kapalı, başlıkta yalnız talep no); işleme alınınca kapanır; satın almacının açtığında görev yok', async () => {
+    const t = await talepAc(c.talep);
+    const gorev = () => ortam!.sahip.sorgu<{ kisi: string; baslik: string; yapildi: boolean }>(
+      `SELECT k.kullanici_adi AS kisi, b.baslik, b.yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+        WHERE b.tur = 'satin-alma.talep-acildi' AND b.tekil_anahtar = $1 ORDER BY 1`, [`satin-alma.talep-acildi:${t.id}`]);
+    const ilk = await gorev();
+    assert.ok(ilk.some((x) => x.kisi === 'satinalma'), JSON.stringify(ilk));
+    assert.ok(!ilk.some((x) => x.kisi === 'talep' || x.kisi === 'okur'), 'açan ve yalnız okuyan almaz');
+    assert.ok(ilk.every((x) => x.baslik === `${t.no}: yeni satın alma talebi` && !x.yapildi));
+    assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_eposta_kuyrugu WHERE tur = 'satin-alma.talep-acildi'"))!.n, 0);
+    assert.deepEqual((await incele(c.sa, t.id)).json(), { islendi: true });
+    assert.ok((await gorev()).every((x) => x.yapildi), 'işleme alınınca görev kapanır');
+    const kendi = await talepAc(c.sa);
+    assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'satin-alma.talep-acildi' AND tekil_anahtar = $1", [`satin-alma.talep-acildi:${kendi.id}`]))!.n, 0);
+  });
 });
