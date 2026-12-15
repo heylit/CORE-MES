@@ -47,7 +47,9 @@ export function YerlesimPenceresi({ kapat }: { kapat: () => void }) {
     <Pencere acik kapat={kapatIste} baslik="Depo yerleşimi" tur="tam">
       <YerlesimDuzenleyici kapat={kapatIste} kirliBildir={(k) => { kirli.current = k; }} />
       <OnayPenceresi acik={soruyor} tehlikeli baslik="Kaydedilmemiş değişiklik silinsin mi?" onayMetni="Kaydetmeden kapat"
-        onayla={() => { setSoruyor(false); kapat(); }} vazgec={() => setSoruyor(false)} />
+        onayla={() => { setSoruyor(false); kapat(); }} vazgec={() => setSoruyor(false)}>
+        <p className="tc-stok-not">Yerleşimde kaydedilmemiş değişiklik var. Kaydetmeden kapatırsan bu değişiklikler kaybolur; kayıtlı yerleşim değişmez.</p>
+      </OnayPenceresi>
     </Pencere>
   );
 }

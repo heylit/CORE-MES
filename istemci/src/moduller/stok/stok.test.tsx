@@ -1378,6 +1378,7 @@ describe('Yerleşim düzenleyici', () => {
     fireEvent.click(screen.getByRole('button', { name: /⟲ 90°/ }));
     fireEvent.keyDown(pencere, { key: 'Escape' });
     const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' });
+    expect(within(soru).getByText(/kayıtlı yerleşim değişmez/)).toBeTruthy();
     fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Depo yerleşimi' })).toBeTruthy();
