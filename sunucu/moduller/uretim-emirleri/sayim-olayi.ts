@@ -16,6 +16,10 @@ export interface SaglamSayimOlayi {
   kaliteDurumu: 'serbest' | 'karar_bekliyor' | 'sartli';
   // Sayılan parçanın refakat partisi (kart #125); kartsız sayımda null. Geçerliliğini dinleyen stok denetler.
   refakatPartisiId: number | null;
+  // 4514 b: "Stoğa girişi sınırlar"da ya da sınıra girmiş emirde stoğun yazacağı fark ve adımın bu olaydan önce stoğa yansıyanı (ondalık
+  // metin). Yoksa stok fark ve sayımdan okuduğu öncekiyle yazar (bugünkü yol). Sayım dışı dinleyiciler (takım ömrü) bunları okumaz.
+  stokFarki?: string;
+  stokOncesi?: string;
 }
 
 // Dinleyici sayımı reddetmeden operatörü yönlendirebilir (kart #157): dönen uyarı sayım cevabına başlat cevabındaki gibi tek
@@ -37,12 +41,53 @@ export async function saglamSayimiBildir(
   db: Db, olay: Omit<SaglamSayimOlayi, 'fark' | 'kaliteDurumu'> & { fark: number; kaliteDurumu?: SaglamSayimOlayi['kaliteDurumu'] },
 ): Promise<string | null> {
   if (olay.fark === 0) return null;
+  // stok-yansimasi servis katmanını ithal eder; bu dosyayı da servis ithal ettiği için döngü ithalde değil çağrıda kurulur.
+  const sy = await import('./stok-yansimasi.ts');
+  const y = olay.isEmriId === null ? null : await sy.adimYansimasi(db, olay.uretimEmriId, olay.isEmriId, olay.fark);
+  const ek = y === null ? {} : { stokFarki: String(y.fark), stokOncesi: String(y.once) };
   const uyarilar: string[] = [];
   for (const d of [...dinleyiciler]) {
-    const sonuc = await d(db, { ...olay, fark: String(olay.fark), kaliteDurumu: olay.kaliteDurumu ?? 'serbest' });
+    const sonuc = await d(db, { ...olay, fark: String(olay.fark), kaliteDurumu: olay.kaliteDurumu ?? 'serbest', ...ek });
     if (sonuc?.uyari) uyarilar.push(sonuc.uyari);
   }
+  if (y !== null) {
+    await sy.yansimaYaz(db, y);
+    const u = sy.yansimaUyarisi(y);
+    if (u) uyarilar.push(u);
+  }
+  uyarilar.push(...await stokZinciri(db, olay, y?.sira ?? null));
   return uyarilar.length === 0 ? null : uyarilar.join(' ');
+}
+
+// 4514 b: sayımsız stok yansıması (önceki adımın sayımı değişince sonraki adımın stoğa yansıyanı). Yalnız stok dinler; sayım, takım ömrü
+// ve OEE bu olayı görmez. fark '0', stokFarki dolu gelir.
+const stokYansimasiDinleyicileri: SaglamSayimDinleyicisi[] = [];
+
+export function stokYansimasiDinle(dinleyici: SaglamSayimDinleyicisi): () => void {
+  stokYansimasiDinleyicileri.push(dinleyici);
+  return () => {
+    const i = stokYansimasiDinleyicileri.indexOf(dinleyici);
+    if (i >= 0) stokYansimasiDinleyicileri.splice(i, 1);
+  };
+}
+
+// Sayımı değişen adımdan sonraki adımlar uzlaşır. Adım sırası bilinmiyorsa (sınır yok) zincir de yoktur: Uyarır'da ve sınıra hiç
+// girmemiş emirde stok bugünkü gibidir.
+async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number }, sira: number | null): Promise<string[]> {
+  if (sira === null) return [];
+  const sy = await import('./stok-yansimasi.ts');
+  const { adimSonSaglamSayimi } = await import('./sorgular.ts');
+  return sy.zinciriUzlastir(db, olay.uretimEmriId, sira, async (y) => {
+    const son = await adimSonSaglamSayimi(db, y.isEmriId);
+    const o: SaglamSayimOlayi = {
+      uretimEmriId: olay.uretimEmriId, isEmriId: y.isEmriId, istasyonId: y.istasyonId ?? olay.istasyonId, kisiId: olay.kisiId, fark: '0',
+      kaliteDurumu: son?.kararBekliyor === true ? 'karar_bekliyor' : 'serbest', refakatPartisiId: son?.refakatPartisiId ?? null,
+      stokFarki: String(y.fark), stokOncesi: String(y.once),
+    };
+    const parcalar: string[] = [];
+    for (const d of [...stokYansimasiDinleyicileri]) { const r = await d(db, o); if (r?.uyari) parcalar.push(r.uyari); }
+    return parcalar.length === 0 ? null : parcalar.join(' ');
+  });
 }
 
 // Hurda sayım olayı: girilen ya da geri alınan hurda, sayımla aynı işlemde dinleyicilere verilir (stok, hurdaya giden parçanın

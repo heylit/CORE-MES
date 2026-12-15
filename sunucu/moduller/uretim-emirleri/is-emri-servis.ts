@@ -1294,7 +1294,10 @@ export const dalBasiAdedi = (adet: number, isEmri: { adetCarpani: number | null 
 // Adıma giren adet: önceki adımın sağlamı, bu adımda katılan kolların sağlamı, aynı sırada bölünenler düşülür. İlk adımda null.
 // Önceki adım bitmemişse (paralel adım, 639) o ana kadarki sağlamı girer. GKK adımına fasona gönderilen girer (1207 c).
 // 1248 a: öncül listeli adımda birden çok öncülün en az geleni girer; dal başında null. 1257 a: öncülün sağlamı çarpanla bu adımın birimine çevrilir.
-export async function adimaGiren(db: Db, emirId: number, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<number | null> {
+// 4514 b: deger verilirse öncülün katkısı (çarpandan önce) ondan okunur; stok sınırı öncülün stoğa yansıyanını verir. Fason ve GKK kolları değişmez.
+export async function adimaGiren(
+  db: Db, emirId: number, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, deger?: (o: IsEmriSatiri) => number,
+): Promise<number | null> {
   const onculler = isEmri.onculler === null ? [oncekiAdim(hepsi, isEmri)].filter((o) => o !== undefined) : adimOnculleri(hepsi, isEmri).map((o) => o.adim);
   const onceki = onculler.at(-1);
   if (onceki === undefined) return null;
@@ -1316,7 +1319,7 @@ export async function adimaGiren(db: Db, emirId: number, hepsi: readonly IsEmriS
   const sayac = new Map((await s.adimSayaclariGetir(db, onculler.filter((o) => o.durum !== 'tamam').map((o) => o.id))).map((x) => [x.isEmriId, x.saglam]));
   const oncekiSaglam = gkk
     ? fasonOzeti(await s.fasonHareketleriGetir(db, [onceki.id])).gonderilen
-    : Math.min(...onculler.map((o) => onculdenGelen(o.durum === 'tamam' ? (o.saglamAdet ?? 0) : (sayac.get(o.id) ?? 0), o, isEmri)));
+    : Math.min(...onculler.map((o) => onculdenGelen(deger !== undefined ? deger(o) : o.durum === 'tamam' ? (o.saglamAdet ?? 0) : (sayac.get(o.id) ?? 0), o, isEmri)));
   const bolunen = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).filter((p) => p.bolunmeSira === isEmri.sira).reduce((t, p) => t + p.adet, 0);
   return oncekiSaglam + (await birlesenGelen(db, emirId, isEmri)) - bolunen;
 }
