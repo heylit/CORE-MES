@@ -568,7 +568,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.equal((await terminal(id, 'bitir', {})).durum, 200);
       assert.equal(await hmBakiye(k1, s10), 10, '4 adet x 2,5: OP 10 statüsü');
       // 3980: fason ön talebinin parçası adımdan dönen kart (önceki adımın parçası), emrin ürünü değil; talepte uygulanan parça bu olur.
-      const onTalep = await istek<OnTalepleriCevabi>('satinalma', 'GET', '/satin-alma-on-talepleri');
+      const onTalep = await istek<OnTalepleriCevabi>('planlama_proje', 'GET', '/satin-alma-on-talepleri');
       assert.equal(onTalep.durum, 200, JSON.stringify(onTalep.govde));
       const fasonOnTalebi = onTalep.govde.onTalepler.find((x) => x.kaynak === 'fason' && x.isEmriId === isEmriIdleri[1]);
       assert.equal(fasonOnTalebi?.kaynak === 'fason' ? fasonOnTalebi.parca?.no : undefined, hm, JSON.stringify(fasonOnTalebi));
