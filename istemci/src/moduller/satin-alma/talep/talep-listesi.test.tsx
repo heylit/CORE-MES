@@ -468,7 +468,18 @@ describe('4417 iş tuşları', () => {
     expect(dl.closest('.sa-ts-kalemler')).toBeTruthy();
     expect([...dl.children].map((c) => [c.tagName, c.querySelector('dt')?.textContent, c.querySelector('dd')?.textContent]))
       .toEqual([['DIV', 'Kalite', 'ORN-K1'], ['DIV', 'Ölçü', 'Ø50 mm'], ['DIV', 'Durum', 'ORN-tavlı']]);
+  });  it('4507 (Test 1): başkasının talebinde sunucu kart ayrıntısını gönderdiyse (satın alma) kalem açılır ve föy kartı görünür', async () => {
+    const malzeme = { kalite: 'ORN-K1', durum: null, islem: null, olcu: null, aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'ORN-K1' }] };
+    liste = [talep(1, { benim: false, kalemler: [{ ad: 'Deneme mil', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme }] })];
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-001');
+    const tablo = await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: Deneme mil/ }));
+    const kart = await within(tablo).findByRole('region', { name: 'Kart ayrıntısı' });
+    expect(within(kart).getByText('ORN-K1')).toBeTruthy();
   });
+
 });
 
 describe('4433 sütunlar ve ortak ızgara', () => {
