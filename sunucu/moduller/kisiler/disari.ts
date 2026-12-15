@@ -59,6 +59,11 @@ export async function kisilerinIslemleri(db: Db): Promise<Map<number, Islem[]>> 
   return new Map((await kisiIslemSatirlari(db)).map((k) => [k.id, islemleriBirlestir(k.butun_islemler, k.islemler)]));
 }
 
+// 4507 (Risk T2-1): işlem kişinin rolünde kendi satırıyla mı var. Bayraklı rolün "bütün işlemler"i ve kişiye verilen ek işlem sayılmaz.
+export async function rolIslemiVar(db: Db, kisiId: number, islem: Islem): Promise<boolean> {
+  return (await kisiRolIslemSatirlari(db, kisiId)).some((k) => k.islemler.includes(islem));
+}
+
 // kisilerinIslemleri gibi, ama yalnız rolden gelen işlemler: kişiye verilen ek işlem girmez. Arkon rolü rolden çözülür (kart #1233 isteği).
 export async function kisilerinRolIslemleri(db: Db, kisiId?: number): Promise<Map<number, Islem[]>> {
   return new Map((await kisiRolIslemSatirlari(db, kisiId)).map((k) => [k.id, islemleriBirlestir(k.butun_islemler, k.islemler)]));

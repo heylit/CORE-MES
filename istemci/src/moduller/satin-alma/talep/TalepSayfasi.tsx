@@ -1,21 +1,22 @@
 // 4414: Talepler'de talebe basınca listenin yerine gelen talep sayfası: başlık ve özet, sayılı adım şeridi, altta Kalemler, Teklifler,
 // Siparişler ve Geçmiş (hepsi ortak Tablo). Firma, fiyat, tutar ve onay notu sunucudan yalnız satın almaya gelir (öteki okuyucuda alan null).
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { kalemNerede, miktarMetni } from './nerede.ts';
-import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, cagri, gunYaz } from './ortak.ts';
+import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, anahtarlar, cagri, gunYaz } from './ortak.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
-import { SATIN_ALMA_OKUR, kalemOzeti } from './TalepListesi.tsx';
-import { TalepOnayiBandi, statuMetni } from './TalepOnayiBandi.tsx';
+import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti } from './TalepListesi.tsx';
+import { TalepOnayiBandi } from './TalepOnayiBandi.tsx';
 
 type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'gecmis';
 type Kalem = Talebim['kalemler'][number];
@@ -154,6 +155,16 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
   ];
   const islemler = useOturum().data?.islemler ?? [];
   const git = useNavigate();
+  // 4507 (madde 6): satın almayı yazan taslak talebi açınca işleme alınır; kimin sayılacağını sunucu belirler, ilk kayıt kalır.
+  const istemci = useQueryClient();
+  const incelenecek = t.inceleme != null && t.inceleme.durum !== 'islemde' && islemler.includes('satin-alma.yaz');
+  useEffect(() => {
+    if (!incelenecek) return;
+    void cagri.post('/satin-alma-talepleri/:id/incele', { parametre: { id: t.id }, ...SURE })
+      .then((c) => { if (c.islendi) void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi }); })
+      // Ağ hatasında kayıt yazılmaz; talep bir sonraki açılışta yeniden işleme alınır.
+      .catch(() => undefined);
+  }, [incelenecek, t.id, istemci]);
   const is = talepEylemi(t, islemler);
   // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada. 4469 (kullanıcı 14.12): ikinciler
   // sayfanın altında değil başlıkta, birincilin yanında durur.
@@ -165,7 +176,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
   return (
     <div className="sa-ts">
       <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: 'Taleplere dön', yap: geri }}
-        alt={<Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>}
+        alt={<TalepDurumu t={t} />}
         {...(eylemler[0] ? { birincil: eylemler[0] } : {})}
         {...(eylemler.length > 1 ? { ek: eylemler.slice(1).map((e) => <Dugme key={e.etiket} simge={e.simge} onClick={e.yap}>{e.etiket}</Dugme>) } : {})} />
       <div className="sa-ts-bilgi">
@@ -177,6 +188,8 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         ...(t.uretimEmriNo ? [['Üretim emri', <span key="e" className="mono">{t.uretimEmriNo}</span>] as const] : []),
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).
         ...(t.proje ? [[t.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}</span>] as const] : []),
+        ...(t.inceleme ? [['İşleme alan', t.inceleme.inceleyenAdi
+          ? `${t.inceleme.inceleyenAdi} · ${tarihSaatMetni(t.inceleme.zaman)}` : <span key="i" className="sa-talep-not">Henüz açılmadı</span>] as const] : []),
       ]} />
       <BilgiListesi satirlar={[
         ['Kalemler', kalemOzeti(t)],
