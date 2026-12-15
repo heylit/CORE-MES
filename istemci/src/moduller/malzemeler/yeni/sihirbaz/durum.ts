@@ -12,6 +12,14 @@ export function kopyala<T>(o: T): T {
   return structuredClone(o);
 }
 
+// Aile değişince taslak yeniden kurulur; aileden bağımsız ticari alanlar korunur. ERP kodu kartı Logo'daki kayda bağlar;
+// düşerse kayıtla birlikte silinir.
+export function aileDegisinceTicari(eski: Taslak['com'], bos: Taslak['com']): Taslak['com'] {
+  const com: Taslak['com'] = { ...bos, ted: eski.ted, tedId: eski.tedId, not: eski.not };
+  if (eski.eskiKod !== undefined) com.eskiKod = eski.eskiKod;
+  return com;
+}
+
 // Prototipte `setPath`: nokta yolundaki ara nesneler yoksa kurulur.
 export function yolaYaz(d: Taslak, yol: string, deger: unknown): void {
   const parcalar = yol.split('.');
