@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle } from './teslim-vt.ts';
 import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
 import { SONUC_DOSYASI, yakalanmamisOzetleri } from './teslim-vt.ts';
-import { bozmaKayitlari, depoKaynaklari, dilimAdi, eksikOlculer, kontrolEt, kurguTestSatirlari, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
-import type { Komsu, OnizlemeFarki, OnizlemeKaynagi } from './teslim-kontrolleri.ts';
+import { arayuzDosyasiMi, bozmaKayitlari, depoKaynaklari, dilimAdi, eksikOlculer, kontrolEt, kurguTestSatirlari, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, seritBeyaniOku, seritSinifi, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
+import type { Komsu, OnizlemeFarki, OnizlemeKaynagi, Serit } from './teslim-kontrolleri.ts';
+import { listeSatirlari, onizlemeAdimlariOku, resimListesi } from './resim-listesi.ts';
+import type { ResimListesi } from './resim-listesi.ts';
 import { yamaSaatIhlalleri } from './saat-denetimi.ts';
 import type { SaatIhlali } from './saat-denetimi.ts';
 
@@ -56,6 +58,8 @@ export interface Devir {
   onizlemeKaynagi: OnizlemeKaynagi | null;
   // 4229: "Tuzak: <modül>: <ne, nerede, neden>" satırları; Birleştirici DEVIR modül haritasındaki "Bilinen tuzaklar"a taşır.
   tuzakSatirlari: string[];
+  // 4505 P6: "Serit: hizli|tam"; yazılmadıysa null.
+  seritBeyani: 'hizli' | 'tam' | null;
 }
 
 export type Duzey = 'kirmizi' | 'uyari';
@@ -117,6 +121,7 @@ export function devirOku(metin: string): Devir {
     onizlemeFarki: onizlemeFarkiOku(metin),
     onizlemeKaynagi: onizlemeKaynagiOku(metin),
     tuzakSatirlari: metin.split('\n').filter((s) => /^\s*(?:[-*]\s*)?Tuzak\s*:\s*\S/i.test(s)).map((s) => s.trim()),
+    seritBeyani: seritBeyaniOku(metin),
   };
 }
 
@@ -162,7 +167,13 @@ export interface TeslimGirdisi {
   saat?: SaatIhlali[];
   // 4229: klasördeki bakış defterlerinden (bakis-*.md) sonucu TAMAM DEĞİL olanların adları. Verilmezse koşmaz.
   geriDonus?: string[];
+  // 4505 P6 hızlı şerit sınıfı ve P8 resim listesi (yalnız ekran değişen dilimde). Verilmezse koşmaz.
+  serit?: Serit;
+  resim?: ResimListesi | null;
 }
+
+// Bu andan önce yazılmış yamada yetkisiz hal resmi uyarıdır; yürüyen teslim geri düşmez (4505 P8).
+export const RESIM_LISTESI_ANI = Date.parse('2026-12-15T19:00:00Z');
 
 // Hüküm yalnız sonuç satırının iki noktasından sonra ("Sonuc (kod): DUZELTME GEREK") ya da başlığın son " - "/" — "
 // ayracından sonra ("## Tur 2: df2d6ae1 - DUZELTME") başında okunur; "zorunlu duzeltme yok", "Duzeltme gerekmez" gibi metin sayılmaz.
@@ -238,6 +249,18 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
   }
   if (g.geriDonus?.length && d.tuzakSatirlari.length === 0) {
     k('tuzak', `bakış defterinde TAMAM DEĞİL var (${g.geriDonus.join(', ')}); DEVIR.md'ye nedeni "Tuzak: <modül>: <ne, nerede (dosya:satır), neden>" satırıyla yazılır`);
+  }
+  if (g.serit?.tur === 'tam' && d.seritBeyani === 'hizli') {
+    k('serit', `DEVIR.md "Serit: hizli" diyor ama yama hızlı şeride girmez (${g.serit.nedenler.join('; ')}); iş tam hatta bakılır (SUREC 2.4)`);
+  }
+  if (g.resim?.yetkisiz?.eksik.length && !d.yetkiMuaf) {
+    const mesaj = `yetki kapısı değişti, yetkisiz hal resmi yok: ${g.resim.yetkisiz.eksik.join(', ')} (resim/ altında adında "yetkisiz" geçen "<ölçü>-yetkisiz-<adım>.png"; yönetici olmayan hesapla, resim.json "hesap")`;
+    const tarih = g.ek?.yamaTarihi ?? null;
+    if (tarih !== null && tarih < RESIM_LISTESI_ANI) u('resim-yetkisiz', `${mesaj} (geçiş: yama resim listesinden önce yazılmış, uyarı)`);
+    else k('resim-yetkisiz', mesaj);
+  }
+  for (const s of g.resim?.sayfalar ?? []) {
+    if (s.eksik.length) u('resim-sayfa', `ön izleme adım dosyasındaki ${s.yol} sayfasının resmi eksik: ${s.eksik.join(', ')}`);
   }
   if (d.tamTest) u('tam-test', 'yerelde tam sunucu testi ya da kontrol koşulmuş görünüyor; talimat: yerelde modül ve bağımlıları, tam test CI\'da');
   return b;
@@ -392,6 +415,11 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
   const yamaDosyasi = new Set(yamalar.flatMap((y) => y.dosyalar));
   const dilim = dilimAdi(basename(klasor));
   const kurgu = kurguYolu === undefined ? null : readFileSync(kurguYolu, 'utf8');
+  const dosyaListesi = [...yamaDosyasi];
+  const resimler = resimDosyalari(klasor);
+  const onizleme = onizlemeAdimlariOku(klasor);
+  // Yeni ekran parçası (test dışı yeni .tsx) küçük iş sayılmaz: Arayüz bakışı ister (SUREC 2.3 büyük iş tanımı).
+  const yeniEkran = metinler.flatMap((m) => [...m.matchAll(/^diff --git a\/\S+ b\/(\S+)\nnew file mode/gm)].map((x) => x[1] ?? '')).filter((f) => arayuzDosyasiMi(f) && f.endsWith('.tsx'));
   const bozulan = bozmaKayitlari(existsSync(devirYolu) ? readFileSync(devirYolu, 'utf8') : '');
   const vtMetni = existsSync(join(klasor, SONUC_DOSYASI)) ? readFileSync(join(klasor, SONUC_DOSYASI), 'utf8') : null;
   const planTestiEksik = kurguYolu !== undefined
@@ -411,11 +439,19 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
       yetkiKapilari: kapilar,
       yetkisizTestler,
       planTestiEksik,
-      resimEksik: eksikOlculer(resimDosyalari(klasor)),
+      resimEksik: eksikOlculer(resimler),
       bozmaEksik: kurgu !== null && dilim !== null ? kurguTestSatirlari(kurgu, dilim).filter((t) => !bozulan.has(t)) : [],
     },
     vtYakalanmamis: vtMetni === null ? [] : yakalanmamisOzetleri(vtMetni),
+    serit: seritSinifi({ dosyalar: dosyaListesi, ayrintilar, yetkiKapilari: kapilar, ortak: dosyaListesi.filter(ortakNoktaMi), yeniEkran }),
+    resim: dosyaListesi.some(arayuzDosyasiMi) ? resimListesi(resimler, onizleme.yollar, kapilar.length > 0, onizleme.adlar) : null,
   };
+}
+
+export function seritSatiri(s: Serit): string {
+  return s.tur === 'hizli'
+    ? 'SERIT: hızlı (tek bakış Test, plan bakışı yok; kurulum/hizlandirma.md 12)'
+    : `SERIT: tam (${s.nedenler.join('; ')})`;
 }
 
 export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; tam: boolean; klasorler: string[]; dal: string } {
@@ -466,6 +502,8 @@ async function calistir(): Promise<number> {
     kirmiziVar ||= kirmizi;
     const dosyalar = [...new Set(g.yamalar.flatMap((y) => y.dosyalar))];
     ozetler.push({ kart: basename(resolve(klasor)), dosyalar, ayriTur: ayriTurNedeni(dosyalar), kirmizi, ustune: g.devir?.ustune ?? null });
+    if (g.serit) console.log(seritSatiri(g.serit));
+    if (g.resim) for (const s of listeSatirlari(g.resim)) console.log(s);
     for (const s of sonucSatirlari(klasor, bulgular)) console.log(s);
   }
   if (secenek.grup) {

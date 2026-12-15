@@ -286,6 +286,43 @@ export function bozmaKayitlari(devir: string): Set<string> {
   return kayit;
 }
 
+// Hızlı şerit (4505 P6): veriye, yetkiye, göçe, sorguya, paylaşılana ve ortak noktaya dokunmayan küçük iş tek bakışla
+// (Test) trene gider. Sınıf yamadan çıkar, yazarın beyanından değil: beyan "hızlı" araç "tam" derse kapı kırmızıdır.
+export const HIZLI_SERIT_SATIR = 300;
+
+export type Serit = { tur: 'hizli' } | { tur: 'tam'; nedenler: string[] };
+
+// Test, ekran testi ve belge satırı iş büyüklüğüne sayılmaz.
+const uruneSayilmaz = (f: string): boolean => testDosyasiMi(f) || /^ekran-testleri\//.test(f) || /\.md$/.test(f);
+
+export function seritSinifi(g: { dosyalar: readonly string[]; ayrintilar: readonly YamaAyrintisi[]; yetkiKapilari: readonly string[]; ortak: readonly string[]; yeniEkran?: readonly string[] }): Serit {
+  const n: string[] = [];
+  const ekle = (ad: string, liste: readonly string[]) => { if (liste.length) n.push(`${ad}: ${liste.slice(0, 3).join(', ')}${liste.length > 3 ? ' …' : ''}`); };
+  const urun = g.dosyalar.filter((f) => !uruneSayilmaz(f));
+  const goc = urun.filter((f) => /^sunucu\/gocler\//.test(f));
+  const sorgu = urun.filter((f) => /(^|\/)sorgular\.ts$/.test(f));
+  ekle('göç', goc);
+  ekle('sorgu', sorgu);
+  ekle('veri', urun.filter((f) => /^sunucu\//.test(f) && !goc.includes(f) && !sorgu.includes(f)));
+  ekle('yetki', [...new Set([...urun.filter((f) => /islem|yetki/.test(f)), ...g.yetkiKapilari])].sort());
+  ekle('paylaşılan', urun.filter((f) => /^paylasilan\//.test(f)));
+  ekle('ortak nokta', g.ortak.filter((f) => !/^paylasilan\//.test(f) && !/^sunucu\/gocler\//.test(f)));
+  ekle('yeni ekran', g.yeniEkran ?? []);
+  let satir = 0;
+  for (const a of g.ayrintilar) for (const [f, d] of a.satirlar) if (!uruneSayilmaz(f)) satir += d.eklenen.length + d.silinen.length;
+  if (satir > HIZLI_SERIT_SATIR) n.push(`büyük: test dışı ${String(satir)} satır > ${String(HIZLI_SERIT_SATIR)}`);
+  return n.length ? { tur: 'tam', nedenler: n } : { tur: 'hizli' };
+}
+
+// DEVIR.md "Serit: hizli" ya da "Şerit: tam" satırı; yoksa null.
+export function seritBeyaniOku(metin: string): 'hizli' | 'tam' | null {
+  for (const s of metin.split('\n')) {
+    const m = /^[#\s*-]*serit\s*:\s*(hizli|tam)\b/.exec(sade(s).replace(/ı/g, 'i'));
+    if (m?.[1] === 'hizli' || m?.[1] === 'tam') return m[1];
+  }
+  return null;
+}
+
 export interface KontrolGirdisi {
   dosyalar: string[];
   yamaTarihi: number | null;

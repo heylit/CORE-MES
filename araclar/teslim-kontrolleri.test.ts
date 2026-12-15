@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  GECIS_ANI, ILK_TUR_ANI, ONIZLEME_KAYNAGI_ANI, bozmaKayitlari, dilimAdi, eksikOlculer, farkSinifi, kurguTestSatirlari, resimOlcusu, ithalCoz, komsuModuller, kontrolEt, modulKosuldu, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi,
+  GECIS_ANI, HIZLI_SERIT_SATIR, ILK_TUR_ANI, ONIZLEME_KAYNAGI_ANI, bozmaKayitlari, dilimAdi, eksikOlculer, farkSinifi, kurguTestSatirlari, resimOlcusu, ithalCoz, komsuModuller, kontrolEt, modulKosuldu, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, seritBeyaniOku, seritSinifi, vtModulleri, yamaAyrintisi, yetkiDegisimi,
 } from './teslim-kontrolleri.ts';
 import type { KontrolGirdisi } from './teslim-kontrolleri.ts';
 
@@ -253,4 +253,31 @@ test('ilk tur kontrolEt: ekran değişen dilimde eksik ölçü ve bozmasız T sa
   assert.deepEqual(etiketler(girdi({ ...ekran, yamaTarihi: ILK_TUR_ANI - 1, resimEksik: ['768'], bozmaEksik: ['T2'] })), ['uyari:resim', 'uyari:bozma']);
   assert.deepEqual(etiketler(girdi({ yamaTarihi: ILK_TUR_ANI, resimEksik: ['768'] })), [], 'ekran değişmeyen dilim resim istemez');
   assert.deepEqual(etiketler(girdi({ ...ekran, yamaTarihi: ILK_TUR_ANI, resimEksik: [], bozmaEksik: [] })), []);
+});
+
+test('4505 P6 seritSinifi: kilit listesine dokunan ya da büyük yama tam, istemci modülündeki küçük iş hızlı', () => {
+  const satirli = (f: string, n: number) => yamaAyrintisi(`diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n${'+x\n'.repeat(n)}`);
+  const sinif = (dosyalar: string[], ek: { ayrintilar?: ReturnType<typeof yamaAyrintisi>[]; yetkiKapilari?: string[]; ortak?: string[]; yeniEkran?: string[] } = {}) =>
+    seritSinifi({ dosyalar, ayrintilar: ek.ayrintilar ?? [], yetkiKapilari: ek.yetkiKapilari ?? [], ortak: ek.ortak ?? [], yeniEkran: ek.yeniEkran ?? [] });
+  const ekran = 'istemci/src/moduller/stok/Isler.tsx';
+  assert.deepEqual(sinif([ekran, 'istemci/src/moduller/stok/Isler.test.tsx'], { ayrintilar: [satirli(ekran, 40)] }), { tur: 'hizli' });
+  const nedenler = (dosyalar: string[], ek = {}) => { const s = sinif(dosyalar, ek); return s.tur === 'tam' ? s.nedenler.map((n) => n.split(':')[0]) : []; };
+  assert.deepEqual(nedenler(['sunucu/gocler/20261215000000_a.sql']), ['göç']);
+  assert.deepEqual(nedenler(['sunucu/moduller/stok/sorgular.ts']), ['sorgu']);
+  assert.deepEqual(nedenler(['sunucu/moduller/stok/kurallar.ts']), ['veri']);
+  assert.deepEqual(nedenler(['sunucu/moduller/stok/kurallar.test.ts']), []);
+  assert.deepEqual(nedenler([ekran], { yetkiKapilari: [ekran] }), ['yetki']);
+  assert.deepEqual(nedenler(['istemci/src/moduller/yetki-merkezi/Roller.tsx']), ['yetki']);
+  assert.deepEqual(nedenler(['paylasilan/sozlesme/stok.ts'], { ortak: ['paylasilan/sozlesme/stok.ts'] }), ['paylaşılan']);
+  assert.deepEqual(nedenler(['araclar/x.ts'], { ortak: ['araclar/x.ts'] }), ['ortak nokta']);
+  assert.deepEqual(nedenler([ekran], { yeniEkran: [ekran] }), ['yeni ekran']);
+  assert.deepEqual(nedenler([ekran], { ayrintilar: [satirli(ekran, HIZLI_SERIT_SATIR + 1)] }), ['büyük']);
+  assert.deepEqual(nedenler([ekran], { ayrintilar: [satirli(ekran, HIZLI_SERIT_SATIR)] }), []);
+  assert.deepEqual(nedenler(['ekran-testleri/stok.spec.ts'], { ayrintilar: [satirli('ekran-testleri/stok.spec.ts', 900)] }), []);
+});
+
+test('4505 P6 seritBeyaniOku: "Serit: hizli|tam", Türkçe harfle de; başka söz sayılmaz', () => {
+  assert.equal(seritBeyaniOku('a\n- **Şerit: hızlı**\n'), 'hizli');
+  assert.equal(seritBeyaniOku('Serit: tam (veri)'), 'tam');
+  assert.equal(seritBeyaniOku('hizli serit beklenir'), null);
 });
