@@ -59,7 +59,7 @@ import {
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
 import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
-import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
+import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
@@ -422,7 +422,21 @@ async function emriDenetle(db: Db, emirId: number | null, eskiEmirId: number | n
 }
 
 export async function acikEmirSecenekleri(db: Db): Promise<AcikEmirlerCevabi> {
-  return { emirler: await talepEmirSecenekleri(db) };
+  const emirler = await talepEmirSecenekleri(db);
+  const emirProjeleri = await emirlerinProjeleri(db, emirler.map((e) => e.id));
+  const projeler = await projeOzetleri(db, [...emirProjeleri.values()]);
+  return { emirler: emirler.map((e) => ({ ...e, proje: talepProjesi({ uretimEmriId: e.id }, projeler, emirProjeleri) })) };
+}
+
+// 4507 (madde 1): Talepler ve talep sayfası projeyi gösterir; emirli talepte emrin projesi.
+type ProjeKaynagi = { id: string; projeId?: number | null; uretimEmriId: number | null };
+async function talepProjeleri(db: Db, talepler: readonly ProjeKaynagi[]): Promise<Map<string, { id: number; kod: string; ad: string } | null>> {
+  const emirProjeleri = await emirlerinProjeleri(db, talepler.flatMap((t) => (t.uretimEmriId === null ? [] : [t.uretimEmriId])));
+  const projeler = await projeOzetleri(db, [...talepler.flatMap((t) => (t.projeId == null ? [] : [t.projeId])), ...emirProjeleri.values()]);
+  return new Map(talepler.map((t) => [t.id, talepProjesi(t, projeler, emirProjeleri)]));
+}
+async function projeli(db: Db, t: ProjeKaynagi, b: Talebim): Promise<Talebim> {
+  return { ...b, proje: (await talepProjeleri(db, [t])).get(t.id) ?? null };
 }
 
 async function talepEdeniDenetle(db: Db, k: Kullanici, id: number | null): Promise<number> {
@@ -611,9 +625,10 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
   // Sipariş termini ve gelen yalnız tarih ve miktardır (fiyat yok); birleştirilmiş kaynak talepte sipariş birleşik taleptedir.
   const siparisTerminleri = kalemSiparisTerminleri(butun);
   const gelenler = await kalemGelenleri(db, butun);
+  const projeler = await talepProjeleri(db, talepler);
   return {
     talepler: talepler.map((t, i) => {
-      const b = { ...talebim(gorunenler[i]!, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar) };
+      const b = { ...talebim(gorunenler[i]!, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar), proje: projeler.get(t.id) ?? null };
       return b.benim ? b : herkesGorunumu(b);
     }),
     toplam: satirlar.length,
@@ -713,7 +728,7 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
   await s.kalemKabulleriYaz(db, id, kabuller);
   await s.kalemAlternatifKartlariYaz(db, id, alternatifler);
   const son = (await talepOku(db, id))!;
-  return talebim(gorunen(k, son), await kalemBagGorunumu(db, [id]), await kalemKarsiliklari(db, [son]), await kalemOzellikleri(db, [son]), await kalemKabulleri(db, [son]), sartliAlternatifler(son), kalemSiparisTerminleri([son]));
+  return projeli(db, son, talebim(gorunen(k, son), await kalemBagGorunumu(db, [id]), await kalemKarsiliklari(db, [son]), await kalemOzellikleri(db, [son]), await kalemKabulleri(db, [son]), sartliAlternatifler(son), kalemSiparisTerminleri([son])));
 }
 
 // SAT-79, SAT-80: talep edenin gönderdiği kalemler. Kimlikli kalem eski talebin kalemidir: kartı, adı ve birimi eskiden alınır, miktar ve açıklama
@@ -803,7 +818,7 @@ export async function guncellemeAc(db: Db, k: Kullanici, id: string, g: TalebimG
   await s.hareketEkle(db, id, randomUUID(), `Güncelleme talebi açıldı: ${acilan.no}`, k.id);
   await s.hareketEkle(db, g.id, randomUUID(), `${eski.no} talebinin güncellemesi olarak açıldı.`, k.id);
   const son = (await talepOku(db, g.id))!;
-  return talebim(gorunen(k, son), await kalemBagGorunumu(db, [g.id]), await kalemKarsiliklari(db, [son]), await kalemOzellikleri(db, [son]), await kalemKabulleri(db, [son]), sartliAlternatifler(son), kalemSiparisTerminleri([son]));
+  return projeli(db, son, talebim(gorunen(k, son), await kalemBagGorunumu(db, [g.id]), await kalemKarsiliklari(db, [son]), await kalemOzellikleri(db, [son]), await kalemKabulleri(db, [son]), sartliAlternatifler(son), kalemSiparisTerminleri([son])));
 }
 
 // 3437 a (dilim 2): talep eden kartın alternatif zarfını kabul sınırı olarak görür ve yalnız daraltır.
@@ -1029,7 +1044,7 @@ export async function alternatifIzni(db: Db, k: Kullanici, id: string, g: Altern
   const ad = t.kalemler.find((x) => x.id === g.kalemId)?.ad ?? '';
   await s.hareketEkle(db, id, randomUUID(), `${ad}: şartlı alternatif ${g.karar === 'onay' ? 'onaylandı' : 'reddedildi'}${g.notu === '' ? '' : ` (${g.notu})`}`, k.id);
   const son = (await talepOku(db, id))!;
-  return talebim(gorunen(k, son), await kalemBagGorunumu(db, [id]), await kalemKarsiliklari(db, [son]), await kalemOzellikleri(db, [son]), await kalemKabulleri(db, [son]), sartliAlternatifler(son), kalemSiparisTerminleri([son]));
+  return projeli(db, son, talebim(gorunen(k, son), await kalemBagGorunumu(db, [id]), await kalemKarsiliklari(db, [son]), await kalemOzellikleri(db, [son]), await kalemKabulleri(db, [son]), sartliAlternatifler(son), kalemSiparisTerminleri([son])));
 }
 
 // 3437 a (dilim 3b-2): karar bu kayıtta onaylanınca seçilen alternatiflerin kartı açılır (ONAYDA, açan onaylayan kişi) ya da aynı nitelikli
@@ -1487,11 +1502,13 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
     };
   });
   const turev = kalemTerminEmriTuret(g.kalemler, { ihtiyacTarihi: g.ihtiyacTarihi, uretimEmriId: g.uretimEmriId });
+  // 4507 (madde 1): kalemlerden biri emre bağlıysa proje emirden gelir; talep projesi seçilmez (projeyiDenetle kalem emirlerini yazımdan önce göremez).
+  if (g.projeId != null && turev.kalemler.some((x) => x.uretimEmriId !== null)) throw dogrulama(ILETILER.projeEmirli, 'projeId');
   for (const e of new Set(g.kalemler.map((x) => (x.uretimEmriId !== undefined ? x.uretimEmriId : g.uretimEmriId)))) await emriDenetle(db, e, null);
   const t: TalepYazimi = {
     id: g.id, baslik: hizliBaslik(kalemler.map((x) => x.ad)), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: turev.talep.ihtiyacTarihi,
     notlar: g.aciklama, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null,
-    onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: turev.talep.uretimEmriId, projeId: null,
+    onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: turev.talep.uretimEmriId, projeId: g.projeId ?? null,
   };
   await kabulleriDenetle(db, g.kalemler.map((x, i) => ({ sira: i, malzemeNo: x.malzemeNo, kabul: x.kabul ?? null })));
   const alternatifler = await gelenAlternatifler(db, null, g.kalemler, kalemler, false, g.uretimEmriId);
@@ -1506,7 +1523,7 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
   await s.kalemBaglariYaz(db, t.id, g.kalemler.flatMap((x, i) => (x.uygulananMalzemeNo === null && x.isEmriId === null && dieler[i] === null && (x.satisSiparisSatiriId ?? null) === null ? []
     : [{ kalemId: kalemler[i]!.id, uygulananMalzemeNo: x.uygulananMalzemeNo, isEmriId: x.isEmriId, dieId: dieler[i] ?? null, satisSiparisSatiriId: x.satisSiparisSatiriId ?? null }])));
   if (satisNolari.length > 0) await s.hareketEkle(db, t.id, randomUUID(), `Satış siparişi kaleminden açıldı: ${satisNolari.join(', ')}`, k.id);
-  return talebim(acilan, await kalemBagGorunumu(db, [t.id]), await kalemKarsiliklari(db, [acilan]), await kalemOzellikleri(db, [acilan]), await kalemKabulleri(db, [acilan]), sartliAlternatifler(acilan));
+  return projeli(db, acilan, talebim(acilan, await kalemBagGorunumu(db, [t.id]), await kalemKarsiliklari(db, [acilan]), await kalemOzellikleri(db, [acilan]), await kalemKabulleri(db, [acilan]), sartliAlternatifler(acilan)));
 }
 
 // E-13: Kalite Merkezi stok üzerinden satın almayı ithal eder; tedarikçi onay durumunu sunucu açılışında kablolama kaydeder (ADR 0006).

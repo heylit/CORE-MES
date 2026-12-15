@@ -418,13 +418,15 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const [tarih, tarihYaz] = useState('');
   const [aciklama, aciklamaYaz] = useState('');
   const [emirId, emirIdYaz] = useState('');
+  // 4507: emre bağlı talebin projesi emirden gelir (sunucu da öyle yazar); seçim yalnız hiçbir kalemi emre bağlı olmayan talepte gönderilir.
+  const [projeId, projeIdYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   // 4088: eksik ve yanlış alan alanın altında yazar, eylem çubuğunda alana götüren özet olarak toplanır; ilk gönderme denemesinden sonra görünür.
   const [denendi, denendiYaz] = useState(false);
   const [cizimler, cizimlerYaz] = useState<SecilenCizim[]>([]);
   // Komutun kimliği başarıya ya da formun değişmesine kadar korunur: ağ kopup elle yeniden gönderilen talep ikinci kez açılmaz (KD-010).
   const [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
-  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, emirId]);
+  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, emirId, projeId]);
   // Ön talepten gelince form dolar: fasonda hizmet ve emir tekse o emir, planda malzeme; en erken gereken gün.
   useEffect(() => {
     if (taslak === null || taslak.length === 0) return;
@@ -445,7 +447,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     emirIdYaz('');
     hataYaz(null);
   }, [duzenlenen]);
-  const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); emirIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
+  const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
   // 3442-2: talep açılınca seçilen çizimler bağlanır; bağlanamayan çizim talebi geri almaz, kişiye söylenir.
   const cizimleriBagla = async (talepId: string, no: string) => {
     const l = cizimler;
@@ -470,6 +472,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   });
   const bagli = kalemler.some((k) => k.isEmriId !== null || k.satisSatiriId !== null);
   const emirler = useQuery({ queryKey: anahtarlar.acikEmirler, queryFn: () => cagri.get('/satin-alma-acik-emirler', SURE) });
+  const projeler = useQuery({ queryKey: ['satin-alma', 'proje-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/proje-secenekleri', SURE), enabled: duzenlenen === null });
   // Taslak bir üretim emrinden geldiyse (3364) emir seçili gelir; eksiklerin hepsi istenmişse boş forma da bağ taşınır. Görünen gönderilendir:
   // emir açık emirler listesinde yoksa (planlı ya da başlamış değil) seçim boş kalır.
   // Bir kez yazılır: liste yeniden okununca kullanıcının elle değiştirdiği seçim geri alınmaz.
@@ -495,6 +498,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const tumuneUygula = () => kalemlerYaz((l) => l.map((x) => ({
     ...x, termin: tarih, ...(duzenlenen === null && x.mevcut === null && x.isEmriId === null ? { emirId } : {}),
   })));
+  const projeEmri = emirId !== '' ? emirId : (kalemler.find((x) => x.emirId !== '')?.emirId ?? '');
+  const emirProjesi = (emirler.data?.emirler ?? []).find((e) => String(e.id) === projeEmri)?.proje ?? null;
   const emirSecenekleri = (emirler.data?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: `${e.emirNo} · ${e.parcaNo} ${e.parcaAd}`, no: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}` }));
   const gonder = useMutation({
     mutationFn: (govde: HizliAcGovdesi) =>
@@ -578,6 +583,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     gonder.mutate({
       id: kimlik, tur, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), uretimEmriId: emirId === '' ? null : Number(emirId),
+      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null,
       kalemler: kalemler.map((k) => ({
         malzemeNo: k.kart?.no ?? null, ad: k.kart ? '' : k.ad.trim(), birim: k.kart ? '' : k.birim.trim(), miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(),
         uygulananMalzemeNo: tur === 'hizmet' ? (k.uygulanan?.no ?? null) : null, isEmriId: tur === 'hizmet' ? k.isEmriId : null, ...kabulAlani(tur, k), ...alternatifAlani(tur, k),
@@ -626,11 +632,20 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
               <Girdi etiket="İstenen tarih" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir." />
             </FormHucre>
             {duzenlenen === null && (
-              <FormHucre genislik="yarim">
+              <FormHucre genislik="kisa">
                 <Secim etiket="Üretim emri" value={emirId} onChange={(e) => varsayilanEmir(e.target.value)}
                   secenekler={[{ deger: '', baslik: 'Üretim emrine bağlı değil' }, ...emirSecenekleri.map((e) => ({ deger: e.deger, baslik: e.baslik }))]}
                   title="Yalnız planlı ve başlamış emirler; kalemde değiştirilebilir."
                   {...(emirler.isError ? { ipucu: 'Açık emirler okunamadı; emre bağlamadan gönderebilirsiniz.' } : {})} />
+              </FormHucre>
+            )}
+            {duzenlenen === null && (
+              <FormHucre genislik="kisa">
+                {projeEmri !== ''
+                  ? <Girdi etiket="Proje" readOnly value={emirProjesi ? `${emirProjesi.kod} · ${emirProjesi.ad}` : 'Emrin projesi yok'} ipucu="Üretim emrinden gelir; emir değişince değişir." />
+                  : <Secim etiket="Proje" value={projeId} onChange={(e) => projeIdYaz(e.target.value)}
+                      secenekler={[{ deger: '', baslik: 'Projeye bağlı değil' }, ...(projeler.data?.projeler ?? []).map((p) => ({ deger: String(p.id), baslik: `${p.kod} · ${p.ad}` }))]}
+                      ipucu="Yalnız aktif projeler." />}
               </FormHucre>
             )}
             <FormHucre genislik={duzenlenen === null ? 'tam' : 'yarim'}>
