@@ -14,11 +14,11 @@ describe('Tedarikçi değerlendirme durumu (4513)', () => {
     }
   });
 
-  test('teklif ve sipariş seçilebilirliği prosedür tablosuyla aynı (TL.002 6.1)', () => {
+  test('teklif ve sipariş seçilebilirliği karar 4513 madde 7 b ile aynı', () => {
     const tablo = TD_DURUMLARI.map((d) => `${d}:${TD_SECILEBILIRLIK[d].teklif}/${TD_SECILEBILIRLIK[d].siparis}`);
     assert.deepEqual(tablo, [
-      'aday:evet/hayir', 'onay_bekliyor:evet/hayir', 'onayli:evet/evet', 'sartli_onayli:evet/uyari',
-      'uygun_degil:hayir/hayir', 'askida:hayir/hayir', 'listeden_cikarildi:hayir/hayir', 'kapsam_disi:evet/evet',
+      'aday:uyari/uyari', 'onay_bekliyor:uyari/uyari', 'onayli:evet/evet', 'sartli_onayli:uyari/uyari',
+      'uygun_degil:uyari/hayir', 'askida:uyari/hayir', 'listeden_cikarildi:uyari/hayir', 'kapsam_disi:evet/evet',
     ]);
   });
 });

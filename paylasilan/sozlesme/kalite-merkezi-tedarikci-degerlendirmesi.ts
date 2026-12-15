@@ -16,16 +16,17 @@ export const TD_DURUM_ADLARI: Readonly<Record<TdDurumu, string>> = {
   kapsam_disi: 'Kapsam dışı',
 };
 
-// Teklif istenebilir mi; sipariş verilebilir mi. 'uyari': sipariş verilir, uyarı gösterilir ve kişi ile zaman kaydedilir.
+// Teklif istenebilir mi; sipariş verilebilir mi. 'uyari': seçilir, uyarı gösterilir ve kişi ile zaman kaydedilir (4513 b, madde 7:
+// onaylı ve onaysız seçilebilir; siparişte Askıda, Uygun değil ve Listeden çıkarıldı reddedilir).
 export type TdSecim = 'evet' | 'uyari' | 'hayir';
-export const TD_SECILEBILIRLIK: Readonly<Record<TdDurumu, { teklif: 'evet' | 'hayir'; siparis: TdSecim }>> = {
-  aday: { teklif: 'evet', siparis: 'hayir' },
-  onay_bekliyor: { teklif: 'evet', siparis: 'hayir' },
+export const TD_SECILEBILIRLIK: Readonly<Record<TdDurumu, { teklif: TdSecim; siparis: TdSecim }>> = {
+  aday: { teklif: 'uyari', siparis: 'uyari' },
+  onay_bekliyor: { teklif: 'uyari', siparis: 'uyari' },
   onayli: { teklif: 'evet', siparis: 'evet' },
-  sartli_onayli: { teklif: 'evet', siparis: 'uyari' },
-  uygun_degil: { teklif: 'hayir', siparis: 'hayir' },
-  askida: { teklif: 'hayir', siparis: 'hayir' },
-  listeden_cikarildi: { teklif: 'hayir', siparis: 'hayir' },
+  sartli_onayli: { teklif: 'uyari', siparis: 'uyari' },
+  uygun_degil: { teklif: 'uyari', siparis: 'hayir' },
+  askida: { teklif: 'uyari', siparis: 'hayir' },
+  listeden_cikarildi: { teklif: 'uyari', siparis: 'hayir' },
   kapsam_disi: { teklif: 'evet', siparis: 'evet' },
 };
 
