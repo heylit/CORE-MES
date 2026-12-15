@@ -788,7 +788,7 @@ describe('TeklifToplama tedarikçi düğmeleri ve görünümler (4451)', () => {
     kur3(uc());
     ciz();
     fireEvent.click(screen.getByRole('button', { name: 'ORN Üç proforma ekle' }));
-    expect(ileti).toHaveBeenCalledWith('Proforma teklife eklenir: önce teklifi girip kaydedin, sonra Proforma ekle.');
+    expect(ileti).toHaveBeenCalledWith('Önce teklifi kaydedin; proforma teklife eklenir.');
     expect(screen.getByRole('region', { name: 'Teklif girişi' })).toBeTruthy();
     expect(yukleme.dosyaYukle).not.toHaveBeenCalled();
   });
