@@ -4,8 +4,8 @@ import { cakisma, dogrulama, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { BELGE_EK_TOPLAM_EN_COK, belgeSablonuDoldur, type BelgeDegerleri } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
-import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, kisiIsEpostalari } from '../bildirim/disari.ts';
+import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi, BelgeEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, belgeTaslagiKur, kisiIsEpostalari } from '../bildirim/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { BELGE_ILETILERI, satinAlmaBelgesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
@@ -95,7 +95,10 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
   };
 }
 
-export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi): Promise<BelgeEpostasiGecmisiCevabi> {
+type Ek = { ad: string; icerik: Buffer; kaynak: 'belge' | 'sablon' | 'talep' | 'yuklenen' };
+
+// Gönderim ve taslak aynı belgeyi, aynı Kime'yi ve aynı ekleri aynı kuralla toplar.
+async function iletiTopla(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi) {
   const belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId: g.firmaId, surum: g.surum, sartname: g.sartname !== false });
   const iptal = await iptalEngeli(db, tur, talepId, g.firmaId);
   if (iptal !== null) throw cakisma(iptal);
@@ -103,7 +106,7 @@ export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBe
   const kime = g.kime?.trim() || firma?.ePosta?.trim() || null;
   if (kime === null) throw dogrulama('Kime adresini yazın.', 'kime');
   const sablon = await belgeSablonuIcerigi(db, tur);
-  const ekler: { ad: string; icerik: Buffer; kaynak: 'belge' | 'sablon' | 'talep' | 'yuklenen' }[] = [{ ad: belge.dosyaAdi, icerik: belge.pdf, kaynak: 'belge' }];
+  const ekler: Ek[] = [{ ad: belge.dosyaAdi, icerik: belge.pdf, kaynak: 'belge' }];
   for (const o of new Set(g.sablonEkleri)) {
     const e = sablon.ekler.find((x) => x.ozet === o);
     if (!e) throw dogrulama('Şablon eki bulunamadı; pencereyi yenileyin.', 'sablonEkleri');
@@ -130,12 +133,25 @@ export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBe
     }
     await yuklenenler.bagKaldir(db, kayit, null);
   }
+  return { belge, firma, kime, ekler };
+}
+
+export async function belgeEpostasiGonder(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi): Promise<BelgeEpostasiGecmisiCevabi> {
+  const { belge, firma, kime, ekler } = await iletiTopla(db, k, tur, talepId, g);
   await belgeEpostasiKuyrugaAl(db, {
     kisiId: k.id, belgeTuru: tur, belgeKaydi: belgeKaydi(talepId, g.firmaId), belgeNo: belge.no, belgeSurumu: belge.surum, pdfOzeti: belge.sha256,
     firmaId: g.firmaId, firmaAdi: firma?.ad ?? '', kime, cc: g.cc, konu: g.konu, metin: g.metin, ekler,
   });
   if (tur === 'teklif-talebi') await teklifIstegiGonderildi(db, talepId, g.firmaId, tesisGunu(Date.now()));
   return belgeEpostasiGecmisi(db, tur, talepId, g.firmaId);
+}
+
+// "E-posta programında aç": mailto ek taşıyamadığı için PDF ve seçili ekler taslak dosyasıyla (.eml) gelir. Kuyruğa girmez, teklif
+// "soruldu" işaretlenmez (kişinin gönderip göndermediği bilinmez).
+export async function belgeEpostasiTaslagi(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi): Promise<BelgeEpostasiTaslagiCevabi> {
+  const { belge, firma, kime, ekler } = await iletiTopla(db, k, tur, talepId, g);
+  const eml = await belgeTaslagiKur(db, { kisiId: k.id, firmaAdi: firma?.ad ?? '', kime, cc: g.cc, konu: g.konu, metin: g.metin, ekler }, new Date());
+  return { ad: `${belge.dosyaAdi.replace(/\.pdf$/i, '')}.eml`, veri: Buffer.from(eml).toString('base64') };
 }
 
 export async function belgeEpostasiGecmisi(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, firmaId: number): Promise<BelgeEpostasiGecmisiCevabi> {
