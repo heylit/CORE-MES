@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
-import { TD_DURUMLARI, TD_KAYNAKLARI, TD_MUAFIYET_TURLERI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { TD_DURUMLARI, TD_KAYNAKLARI, TD_MUAFIYET_TURLERI, TD_UYARILARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
 
 // 4513: tedarikçi değerlendirme uçlarının şemaları. Puan yoksa null; sıfır yazılmaz. Durumu olmayan firma "Değerlendirme yok" (null).
 export const tdListeSatiri = z.object({
@@ -13,6 +13,10 @@ export const tdListeSatiri = z.object({
   ilkPuan: z.number().nullable(),
   anlikPuan: z.number().nullable(),
   sonrakiDegerlendirme: tarihSemasi.nullable(),
+  // D5: şartlı onayda DF bitişi, son onaylı değerlendirmedeki en erken belge bitişi ve uyarılar; yoksa null / boş.
+  dfBitis: tarihSemasi.nullable(),
+  belgeBitis: tarihSemasi.nullable(),
+  uyarilar: z.array(z.enum(TD_UYARILARI)),
 });
 export type TdListeSatiri = z.output<typeof tdListeSatiri>;
 export const tdListeCevabi = z.object({ firmalar: z.array(tdListeSatiri) });

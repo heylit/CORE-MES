@@ -1,6 +1,6 @@
 import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { TdCevap, TdListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
-import type { TdDurumu, TdFirmaDurumu, TdMuafiyetTuru } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import type { TdDurumu, TdFirmaDurumu, TdMuafiyetTuru, TdUyari } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { TD_SORULAR, tdPuanla, tdSonuc, type TdPuan } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 
 // TDK-1: değerlendirme kaydı olmayan firmada durum Kalite Merkezi tedarikçi kaydının "Onay durumu"ndan okunur (236 a). Eski dört değer
@@ -16,13 +16,44 @@ export function kaliteKaydindanDurum(eski: KmTedarikciDurumu): TdFirmaDurumu {
   return { durum: ESKI_DURUMDAN[eski], kaynak: 'kalite_kaydi', ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null };
 }
 
-// TDK-2: liste satırı. Durumu olmayan firmada durum, kaynak, puan ve tarih null ("Değerlendirme yok"); sıfır uydurulmaz.
-export function listeSatiri(f: { id: number; kod: string | null; ad: string }, d: TdFirmaDurumu | null): TdListeSatiri {
+// TDK-2: liste satırı. Durumu olmayan firmada durum, kaynak, puan ve tarih null ("Değerlendirme yok"); sıfır uydurulmaz. Uyarılar D5.
+export interface ListeEki { dfBitis: string | null; belgeBitis: string | null; acikForm: { gun: string; cevap: number } | null }
+export const BOS_EK: ListeEki = { dfBitis: null, belgeBitis: null, acikForm: null };
+export function listeSatiri(f: { id: number; kod: string | null; ad: string }, d: TdFirmaDurumu | null, ek: ListeEki = BOS_EK, bugun = ''): TdListeSatiri {
+  const sonraki = d?.sonrakiDegerlendirme ?? null;
+  const dfBitis = d?.durum === 'sartli_onayli' ? ek.dfBitis : null;
   return {
     id: f.id, kod: f.kod, ad: f.ad, durum: d?.durum ?? null, kaynak: d?.kaynak ?? null, ilkPuan: d?.ilkPuan ?? null, anlikPuan: d?.anlikPuan ?? null,
-    sonrakiDegerlendirme: d?.sonrakiDegerlendirme ?? null,
+    sonrakiDegerlendirme: sonraki, dfBitis, belgeBitis: ek.belgeBitis,
+    uyarilar: bugun === '' ? [] : listeUyarilari({ sonraki, dfBitis, belgeBitis: ek.belgeBitis, acikForm: ek.acikForm }, bugun),
   };
 }
+
+// TDK-12 (D5): iş günü hafta içidir (resmi tatil sayılmaz; VARSAYIM, kartta). `bas` günü sayılmaz, `bit` sayılır.
+export function isGunuFarki(bas: string, bit: string): number {
+  let n = 0;
+  for (let g = gunEkle(bas, 1); g <= bit; g = gunEkle(g, 1)) {
+    const h = new Date(`${g}T00:00:00Z`).getUTCDay();
+    if (h !== 0 && h !== 6) n += 1;
+  }
+  return n;
+}
+
+// TDK-13 (D5): liste uyarıları. Sonraki değerlendirme bugünden en çok 30 gün sonra (geçmiş dahil); belge bitişi bugünden önce; açık
+// form 10 iş günü ve fazladır cevapsız; DF bitişi bugün ya da sonra (süre işliyor; geçince DF işi Askıda yapar).
+export function listeUyarilari(
+  k: { sonraki: string | null; dfBitis: string | null; belgeBitis: string | null; acikForm: { gun: string; cevap: number } | null }, bugun: string,
+): TdUyari[] {
+  const u: TdUyari[] = [];
+  if (k.sonraki !== null && k.sonraki <= gunEkle(bugun, 30)) u.push('degerlendirme_yakin');
+  if (k.belgeBitis !== null && k.belgeBitis < bugun) u.push('belge_bitti');
+  if (k.acikForm !== null && k.acikForm.cevap === 0 && isGunuFarki(k.acikForm.gun, bugun) >= 10) u.push('form_donmedi');
+  if (k.dfBitis !== null && k.dfBitis >= bugun) u.push('df_acik');
+  return u;
+}
+
+// TDK-14 (D5, Ay sonu satırı): DF bitişinin ertesi günü (31. gün) Şartlı onaylı firma Askıda olur; bitiş günü (30. gün) değişmez.
+export const dfDoldu = (dfBitis: string | null, bugun: string): boolean => dfBitis !== null && dfBitis < bugun;
 
 export const TD_ILETILERI = {
   firma: 'Firma aktif bir tedarikçi değil.',
@@ -43,6 +74,7 @@ export const TD_ILETILERI = {
   listedenCikarildi: 'Firma listeden çıkarılmış; önce yönetici yeniden açmalı.',
   zatenBoyle: 'Firma zaten bu durumda.',
   yenidenAcilamaz: 'Yalnız listeden çıkarılan firma yeniden açılır.',
+  dfDoldu: 'DF süresi doldu (otomatik).',
 } as const;
 
 // TDK-3 (TL.002): cevap ret nedeni; yoksa null. U/D seçilemeyen soruda U/D, gerekçesiz U/D, belge sorusunda dosyasız ya da bitişsiz

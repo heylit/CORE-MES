@@ -33,11 +33,30 @@ export async function tedarikciDegerlendirmeDurumlari(db: Db, firmaIdler: readon
   return sonuc;
 }
 
-// 4513 D1: değerlendirme listesi. Aktif tedarikçi firmalar, ada göre; durum D3'e kadar eski Kalite kaydından.
-export async function liste(db: Db): Promise<TdListeCevabi> {
+// 4513 D1: değerlendirme listesi. Aktif tedarikçi firmalar, ada göre. D5: DF bitişi, belge bitişi ve uyarılar (bugünle).
+export async function liste(db: Db, bugun: string = tesisGunu(Date.now())): Promise<TdListeCevabi> {
   const firmalar = await tedarikciFirmaSecenekleri(db);
-  const durumlar = await tedarikciDegerlendirmeDurumlari(db, firmalar.map((f) => f.id));
-  return { firmalar: firmalar.map((f) => listeSatiri(f, durumlar.get(f.id) ?? null)) };
+  const idler = firmalar.map((f) => f.id);
+  const durumlar = await tedarikciDegerlendirmeDurumlari(db, idler);
+  const df = new Map((await sorgular.durumlar(db, idler)).map((d) => [d.firmaId, d.dfBitis]));
+  const belge = new Map((await sorgular.belgeBitisleri(db, idler)).map((b) => [b.firmaId, b.bitis]));
+  const form = new Map((await sorgular.acikFormlar(db, idler)).map((a) => [a.firmaId, { gun: tesisGunu(Date.parse(a.olusturma)), cevap: a.cevap }]));
+  return {
+    firmalar: firmalar.map((f) => listeSatiri(f, durumlar.get(f.id) ?? null, {
+      dfBitis: df.get(f.id) ?? null, belgeBitis: belge.get(f.id) ?? null, acikForm: form.get(f.id) ?? null,
+    }, bugun)),
+  };
+}
+
+// D5 (KURGU Ay sonu ve DF satırı): DF süresi geçen Şartlı onaylı firma Askıda olur; gerekçe "DF süresi doldu", geçmişe girer. Durum
+// satırı kişisiz olamaz: kişi, şartlı onayı yazan kişidir (sistem kişisi yok; VARSAYIM, kartta). Saatlik iş; tekrar koşu bir şey değiştirmez.
+export async function dfSuresiDolanlariAskiyaAl(db: Db, bugun: string): Promise<number> {
+  let n = 0;
+  for (const d of await sorgular.dfSuresiDolanlar(db, bugun)) {
+    const s = await sorgular.elleDurumYaz(db, d.firmaId, { durum: 'askida', gerekce: TD_ILETILERI.dfDoldu, muafiyetTuru: null, sonraki: null, kisiId: d.kisiId }, d.surum);
+    if (s !== null) n += 1;
+  }
+  return n;
 }
 
 const sayiMi = (v: string | null): number | null => (v === null ? null : Number(v));

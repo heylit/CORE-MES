@@ -5,7 +5,7 @@ import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/so
 import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import {
-  ayEkle, cevapReddi, dortGozReddi, elleGecisReddi, gunEkle, kaliteKaydindanDurum, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
+  ayEkle, cevapReddi, dfDoldu, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, kaliteKaydindanDurum, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
 } from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
@@ -163,5 +163,38 @@ describe('Onay kararı ve dört göz (4513 D3)', () => {
     assert.notEqual(elleGecisReddi('askiya_al', 'listeden_cikarildi'), null);
     assert.equal(elleGecisReddi('yeniden_ac', 'listeden_cikarildi'), null);
     assert.notEqual(elleGecisReddi('yeniden_ac', 'askida'), null);
+  });
+
+  test('D5 iş günü: hafta sonu sayılmaz; başlangıç günü sayılmaz, bitiş sayılır', () => {
+    assert.equal(isGunuFarki('2026-12-11', '2026-12-14'), 1);
+    assert.equal(isGunuFarki('2026-12-01', '2026-12-15'), 10);
+    assert.equal(isGunuFarki('2026-12-01', '2026-12-14'), 9);
+    assert.equal(isGunuFarki('2026-12-15', '2026-12-15'), 0);
+  });
+
+  test('D5 uyarılar: 30. gün yakın, 31. gün değil; belge dün bittiyse biten, bugün bitiyorsa değil; form 10. iş gününde; DF bitiş günü işliyor', () => {
+    const bos = { sonraki: null, dfBitis: null, belgeBitis: null, acikForm: null };
+    const bugun = '2026-12-15';
+    assert.deepEqual(listeUyarilari({ ...bos, sonraki: '2027-01-14' }, bugun), ['degerlendirme_yakin']);
+    assert.deepEqual(listeUyarilari({ ...bos, sonraki: '2027-01-15' }, bugun), []);
+    assert.deepEqual(listeUyarilari({ ...bos, sonraki: '2026-11-01' }, bugun), ['degerlendirme_yakin']);
+    assert.deepEqual(listeUyarilari({ ...bos, belgeBitis: '2026-12-14' }, bugun), ['belge_bitti']);
+    assert.deepEqual(listeUyarilari({ ...bos, belgeBitis: bugun }, bugun), []);
+    assert.deepEqual(listeUyarilari({ ...bos, acikForm: { gun: '2026-12-01', cevap: 0 } }, bugun), ['form_donmedi']);
+    assert.deepEqual(listeUyarilari({ ...bos, acikForm: { gun: '2026-12-02', cevap: 0 } }, bugun), []);
+    assert.deepEqual(listeUyarilari({ ...bos, acikForm: { gun: '2026-12-01', cevap: 3 } }, bugun), []);
+    assert.deepEqual(listeUyarilari({ ...bos, dfBitis: bugun }, bugun), ['df_acik']);
+    assert.deepEqual(listeUyarilari({ ...bos, dfBitis: '2026-12-14' }, bugun), []);
+  });
+
+  test('D5 DF: 30. gün (bitiş günü) değişmez, 31. gün dolar; liste satırında DF yalnız Şartlı onaylıda', () => {
+    assert.equal(dfDoldu('2026-12-15', '2026-12-15'), false);
+    assert.equal(dfDoldu('2026-12-15', '2026-12-16'), true);
+    assert.equal(dfDoldu(null, '2026-12-16'), false);
+    const f = { id: 1, kod: null, ad: 'ORN' };
+    const sartli = { durum: 'sartli_onayli' as const, kaynak: 'degerlendirme' as const, ilkPuan: 60, anlikPuan: null, sonrakiDegerlendirme: '2027-12-15' };
+    const ek = { dfBitis: '2027-01-14', belgeBitis: null, acikForm: null };
+    assert.deepEqual(listeSatiri(f, sartli, ek, '2026-12-15').uyarilar, ['df_acik']);
+    assert.equal(listeSatiri(f, { ...sartli, durum: 'askida' }, ek, '2026-12-15').dfBitis, null);
   });
 });
