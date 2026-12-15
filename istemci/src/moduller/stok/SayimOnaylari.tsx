@@ -2,7 +2,7 @@
 // da nedenle reddeder; onayda sayımdaki fark yazılır, sayımdan sonraki hareketler korunur. Eşik depo başına yüzdedir; 0 her farkı onaya gönderir.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Navigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type {
   SayimEsigiGovdesi, SayimFarki, SayimFarkiOnayGovdesi, SayimFarkiRedGovdesi, SayimFarklariCevabi, TopluSayimOnayCevabi, TopluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
@@ -22,11 +22,6 @@ const DURUM: Record<SayimFarki['durum'], { ad: string; ton: 'uyari' | 'tamam' | 
 export const farkMetni = (f: string) => (f.startsWith('-') ? miktarMetni(f) : `+${miktarMetni(f)}`);
 // Sistemde satırı olmayan (sayımda bulunan) malzemenin sistem miktarı 0'dır: "0" yerine "Kayıt yok" (3417 a).
 const sistemMetni = (m: string) => (Number(m) === 0 ? 'Kayıt yok' : miktarMetni(m));
-// Eski yol: menü maddesi Sayım ve düzeltme sayfasının sekmesine taşındı (3417 a); yer imleri çalışmaya devam eder.
-export function SayimOnaylari() {
-  return <Navigate to="/stok/sayim-duzeltme?sekme=onay" replace />;
-}
-
 function RedPenceresi({ fark, kapat }: { fark: SayimFarki; kapat: () => void }) {
   const [neden, setNeden] = useState('');
   const { komut } = useStokKomutu((g: SayimFarkiRedGovdesi) => korumaliPost(`/stok/sayim-farklari/${fark.id}/reddet`, g), 'Sayım farkı reddedildi.', kapat);

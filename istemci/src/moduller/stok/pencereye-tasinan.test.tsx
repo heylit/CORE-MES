@@ -107,3 +107,44 @@ describe('Yerleşim düzenleyici Raflar sekmesinin penceresi (4470 D8a)', () => 
     expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
   });
 });
+
+// 4470 D8b: sayım ve düzeltme, seri listeler ve malzeme istekleri Depo işleri'nin penceresidir.
+describe('Sayım, seri listeler ve malzeme istekleri Depo işleri penceresinde (4470 D8b)', () => {
+  const YOLLAR = {
+    ...ISLER,
+    'GET /stok/malzeme-istekleri': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }), 'GET /stok/toplamalar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
+    'GET /stok/seri-listeler': () => json(200, { listeler: [] }), 'GET /stok/sayim-farklari': () => json(200, { farklar: [], esikler: [] }),
+  };
+  it.each([
+    [/Malzeme istekleri ve toplama/, 'Malzeme istekleri', 'istekler', /Üretimin istediği malzemeyi/],
+    [/Sayım düzeltme ve onaylar/, 'Sayım ve düzeltme', 'sayim', /fark ikinci yetkilinin onayıyla/],
+    [/^Seri listeler/, 'Seri listeler', 'seri-listeler', /Telefonda Seri modunda/],
+  ])('Diğer işlemler > %s sayfa değiştirmeden pencereyi açar; kapatınca pencere parametresi silinir', async (madde, baslik, pencereAdi, metin) => {
+    sunucuKur(MUDUR, YOLLAR);
+    ac('/stok?tur=istek');
+    fireEvent.click(await screen.findByRole('button', { name: 'Depo işleri: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: madde }));
+    const pencere = await screen.findByRole('dialog', { name: baslik });
+    expect(konum()).toBe(`/stok?tur=istek&pencere=${pencereAdi}`);
+    expect(await within(pencere).findByText(metin)).toBeTruthy();
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: baslik })).toBeNull());
+    expect(konum()).toBe('/stok?tur=istek');
+  });
+
+  it('sayım penceresi kapanınca sekme ve malzeme parametresi de silinir', async () => {
+    sunucuKur(DEPOCU, YOLLAR);
+    ac('/stok/sayim-duzeltme?sekme=sifirla&malzeme=921');
+    const pencere = await screen.findByRole('dialog', { name: 'Sayım ve düzeltme' });
+    expect(await within(pencere).findByRole('tab', { name: /Kartı sıfırla/, selected: true })).toBeTruthy();
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
+    await waitFor(() => expect(konum()).toBe('/stok'));
+  });
+
+  it('toplama listesinin içi sayfa olarak kalır, pencereye yönlenmez', async () => {
+    sunucuKur(MUDUR, YOLLAR);
+    ac('/stok/hazirlik/3');
+    await waitFor(() => expect(konum()).toBe('/stok/hazirlik/3'));
+    expect(screen.queryByRole('dialog', { name: 'Malzeme istekleri' })).toBeNull();
+  });
+});

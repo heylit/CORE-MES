@@ -15,7 +15,7 @@ function useOzet() {
 
 function AcikIstekler() {
   const o = useOzet();
-  return <SayiKarti baslik="Açık malzeme istekleri" simge="truck" sayi={o.data?.acikIstek} altMetin="Üretimden gelen, teslim edilmemiş" yol="/stok/hazirlik" hata={o.isError} />;
+  return <SayiKarti baslik="Açık malzeme istekleri" simge="truck" sayi={o.data?.acikIstek} altMetin="Üretimden gelen, teslim edilmemiş" yol="/stok?pencere=istekler" hata={o.isError} />;
 }
 function DusukStok() {
   const o = useOzet();

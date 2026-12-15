@@ -48,7 +48,7 @@ const SON: SonDuzeltmelerCevabi = {
     fark: '-10', kaynak: 'sifirlama', neden: 'kayip', sayanAd: 'Deneme Depocu', onaylayanAd: 'Deneme Müdür', geriAlindi: false,
   }],
 };
-const sekmeAdlari = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim());
+const sekmeAdlari = () => within(screen.getByRole('tablist', { name: 'Sayım ve düzeltme' })).getAllByRole('tab').map((t) => t.textContent?.trim());
 
 describe('Sayım ve düzeltme sayfası (3417 a)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -129,7 +129,7 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
       'GET /stok/malzemeler/921/ozet': () => json(200, { ozet: { ...OZET.ozet, id: 921 } }),
     });
     ac('/stok/sayim-duzeltme?sekme=sifirla&malzeme=921');
-    expect((await screen.findByRole('alert')).textContent).toMatch(/ORN-UE-55/);
+    expect(await within(await screen.findByRole('dialog', { name: 'Sayım ve düzeltme' })).findByText(/ORN-UE-55/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Neden/), { target: { value: 'kayip' } });
     expect((screen.getByRole('button', { name: /sıfırlamaya gönder/ }) as HTMLButtonElement).disabled).toBe(true);
   });

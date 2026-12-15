@@ -55,10 +55,10 @@ function IsteklerBasi() {
   const [acik, setAcik] = useState(false);
   return (
     <>
-      <SayfaBasi
-        baslik="Malzeme istekleri" aciklama="Üretimin istediği malzemeyi raftan toplayıp istasyona ya da kişiye götürün. İstek olmadan yer değiştirmek için Transfer."
-        sag={<Dugme tur="ikincil" simge="help" aria-expanded={acik} onClick={() => setAcik((a) => !a)}>{acik ? 'Nasıl çalışır: gizle' : 'Nasıl çalışır'}</Dugme>}
-      />
+      <div className="tc-stok-bas">
+        <p className="tc-stok-not">Üretimin istediği malzemeyi raftan toplayıp istasyona ya da kişiye götürün. İstek olmadan yer değiştirmek için Transfer.</p>
+        <Dugme tur="ikincil" simge="help" aria-expanded={acik} onClick={() => setAcik((a) => !a)}>{acik ? 'Nasıl çalışır: gizle' : 'Nasıl çalışır'}</Dugme>
+      </div>
       {acik && <AkisSeridi etiket="Nasıl çalışır" adimlar={HAZIRLIK_AKISI} />}
     </>
   );
@@ -510,7 +510,7 @@ function ListeAyrintisi({ id }: { id: number }) {
           {acik && yetkili && <Dugme onClick={() => kapat.komut.mutate({ surum: toplama.surum, durum: 'iptal' })}>İptal</Dugme>}
         </>} />
       <p className="tc-stok-not">Teslim yeri: <strong>{hedef ? (hedef.ad ? `${hedef.kod} · ${hedef.ad}` : hedef.kod) : 'Sevk çıkışı (toplanan stoktan düşer)'}</strong>
-        <Link to="/stok/hazirlik"> · Malzeme isteklerine dön</Link></p>
+        <Link to="/stok?pencere=istekler"> · Malzeme isteklerine dön</Link></p>
       <div className="tc-stok-ilerleme" role="progressbar" aria-valuemin={0} aria-valuemax={toplama.adimSayisi} aria-valuenow={toplama.toplanan} aria-label="Toplanan adım">
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" className="tc-stok-cubuk-zemin" /><rect width={toplama.adimSayisi ? (toplama.toplanan / toplama.adimSayisi) * 100 : 0} height="6" rx="3" className="tc-stok-cubuk-dolu" /></svg>
         <span className="tc-stok-not">{toplama.toplanan} / {toplama.adimSayisi} adım</span>
@@ -618,9 +618,13 @@ function LotBekleyenKartlar() {
   );
 }
 
+// 4470 D8b: istekler ve toplama listeleri Depo işleri'nin "Malzeme istekleri" penceresidir; yalnız toplama listesinin içi sayfadır.
 export function Hazirlik() {
   const { id } = useParams();
-  if (id) return <ListeAyrintisi id={Number(id)} />;
+  return <ListeAyrintisi id={Number(id)} />;
+}
+
+export function MalzemeIstekleri() {
   return (
     <section className="tc-stok">
       <IsteklerBasi />
@@ -635,5 +639,5 @@ export function Hazirlik() {
 // Eski yollar (sipariş toplama, malzeme istekleri) yer imlerinde kalmış olabilir.
 export function EskiToplamaYolu() {
   const { id } = useParams();
-  return <Navigate to={id ? `/stok/hazirlik/${id}` : '/stok/hazirlik'} replace />;
+  return <Navigate to={id ? `/stok/hazirlik/${id}` : '/stok?pencere=istekler'} replace />;
 }

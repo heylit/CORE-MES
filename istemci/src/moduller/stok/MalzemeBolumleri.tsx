@@ -87,7 +87,7 @@ function Sayimlar({ id }: { id: number }) {
     { anahtar: 'durum', baslik: '', hucre: (h) => (h.geriAlindi ? <Rozet ton="pasif">Geri alındı</Rozet> : <span />) },
   ];
   return (
-    <Kart baslik="Sayım düzeltmeleri (son 90 gün)" sag={<Link to="/stok/sayim-duzeltme">Sayım ve düzeltme</Link>}>
+    <Kart baslik="Sayım düzeltmeleri (son 90 gün)" sag={<Link to="/stok?pencere=sayim">Sayım ve düzeltme</Link>}>
       {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
         : l.isPending ? <DurumKutusu durum="yukleniyor" />
         : <Tablo etiket="Sayım düzeltmeleri" kip="kayit" sutunlar={sutunlar} satirlar={l.data.satirlar} satirAnahtari={(h) => h.hareketId} bosMesaj="Son 90 günde bu malzemede sayım düzeltmesi yok." />}

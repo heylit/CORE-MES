@@ -51,14 +51,20 @@ describe('Stok eski adresleri (4470)', () => {
     ['/stok/baslangic-stogu', '/stok/malzemeler?pencere=baslangic'],
     ['/stok/komut-karti', '/stok?pencere=komut-karti'],
     ['/stok/yerlesim', '/stok/depo?bolum=raflar&pencere=yerlesim'],
+    ['/stok/hazirlik', '/stok?pencere=istekler'],
+    ['/stok/istekler', '/stok?pencere=istekler'],
+    ['/stok/toplama', '/stok?pencere=istekler'],
+    ['/stok/sayim-duzeltme', '/stok?pencere=sayim'],
+    ['/stok/sayim-duzeltme?sekme=sifirla&malzeme=921', '/stok?pencere=sayim&sekme=sifirla&malzeme=921'],
+    ['/stok/sayim-onaylari', '/stok?pencere=sayim&sekme=onay'],
+    ['/stok/seri-listeler', '/stok?pencere=seri-listeler'],
   ])('%s -> %s', async (eski, yeni) => {
     sunucuKur(MUDUR, {});
     ac(eski);
     await waitFor(() => expect(screen.getByTestId('konum').textContent).toBe(yeni));
   });
 
-  it.each(['/stok/hazirlik', '/stok/hareketler?malzemeId=3', '/stok/sayim-duzeltme',
-    '/stok/malzeme-fisleri', '/stok/refakat-kartlari', '/stok/seri-listeler'])(
+  it.each(['/stok/hazirlik/3', '/stok/hareketler?malzemeId=3', '/stok/malzeme-fisleri', '/stok/refakat-kartlari'])(
     '%s yerinde kalır (menüde yok; Depo işleri "Diğer işlemler"den açılır)', async (adres) => {
       sunucuKur(MUDUR, {});
       ac(adres);

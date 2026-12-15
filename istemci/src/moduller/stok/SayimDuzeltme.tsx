@@ -13,7 +13,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarGirdisi, miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
-import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { farkMetni, SayimOnayPaneli } from './SayimOnaylari.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
@@ -29,6 +29,7 @@ const SEKMELER: readonly (Sekme<SekmeAnahtari> & { sayim: boolean })[] = [
 const SON_DUZELTME_GUNLERI = [7, 30, 90] as const;
 const anahtar = (malzemeId: number, partiId: number | null) => `${malzemeId}:${partiId ?? ''}`;
 
+// 4470 D8b: Depo işleri'nin "Sayım ve düzeltme" penceresi (eski /stok/sayim-duzeltme ve /stok/sayim-onaylari buraya yönlenir).
 export function SayimDuzeltme() {
   const sayabilir = useIslem('stok.sayim');
   const [parametre, setParametre] = useSearchParams();
@@ -39,7 +40,7 @@ export function SayimDuzeltme() {
   const sec = (s: SekmeAnahtari) => setParametre((p) => { const y = new URLSearchParams(p); y.set('sekme', s); if (s !== 'sifirla') y.delete('malzeme'); return y; }, { replace: true });
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Sayım ve düzeltme" aciklama="Gözü sayın ya da kartın stoğunu sıfırlayın; fark ikinci yetkilinin onayıyla stoğa yazılır." />
+      <p className="tc-stok-not">Gözü sayın ya da kartın stoğunu sıfırlayın; fark ikinci yetkilinin onayıyla stoğa yazılır.</p>
       <Sekmeler etiket="Sayım ve düzeltme" sekmeler={sekmeler} secili={secili} sec={sec} />
       {secili === 'say' && <GozSay />}
       {secili === 'sifirla' && <KartiSifirla />}

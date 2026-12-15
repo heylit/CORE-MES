@@ -94,7 +94,7 @@ describe('İş kutusu', () => {
     const kabul = (await screen.findByText('Mal kabul bekleyen')).closest('a')!;
     expect([kabul.textContent, kabul.getAttribute('href')]).toEqual(['2Mal kabul bekleyen', '/stok/malzemeler?durum=kabulde']);
     const toplama = screen.getByText('Açık toplama listesi').closest('a')!;
-    expect([toplama.textContent, toplama.getAttribute('href')]).toEqual(['3Açık toplama listesi', '/stok/hazirlik']);
+    expect([toplama.textContent, toplama.getAttribute('href')]).toEqual(['3Açık toplama listesi', '/stok?pencere=istekler']);
   });
   it('İş kutusu: Bekleyen işler sayı şeridinin üstündedir; sayım KPI ve büyük kısayol kutucukları yoktur (3034)', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, eksiBakiye: 2 } satisfies IsKutusuCevabi), 'GET /stok/panel': () => json(200, PANEL) });
@@ -118,7 +118,7 @@ describe('İş kutusu', () => {
   });
   it('Akış A provası D1: teslim bekleyen malzeme isteği iş satırıdır ve Hazırlık\'a götürür', () => {
     const l = isKutusuIsleri({ ...BOS_KUTU, teslimBekleyenIstek: 2 });
-    expect(l.map((i) => [i.baslik, i.yol])).toEqual([['2 malzeme isteği teslim bekliyor', '/stok/hazirlik']]);
+    expect(l.map((i) => [i.baslik, i.yol])).toEqual([['2 malzeme isteği teslim bekliyor', '/stok?pencere=istekler']]);
   });
   it('fason eksik gönderim satırı sayı varken görünür', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, fasonEksikGonderimi: 2 } satisfies IsKutusuCevabi) });

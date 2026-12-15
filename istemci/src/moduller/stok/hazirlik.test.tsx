@@ -28,12 +28,19 @@ async function konumSec(kap: HTMLElement, etiket: string, yaz: string, secenek: 
 }
 
 // 3187 a: istasyona giden istek önce teslim penceresinde açılır; bu testler bugünkü (elle konum seçilen) pencereyi dener.
+// 4470 D8b: istekler Depo işleri'nin "Malzeme istekleri" penceresidir; teslim penceresi onun üstünde açılır.
+const icPencere = (): Promise<HTMLElement> => waitFor(() => {
+  const dis = screen.getByRole('dialog', { name: 'Malzeme istekleri' });
+  const ic = screen.getAllByRole('dialog').filter((d) => d !== dis);
+  expect(ic).toHaveLength(1);
+  return ic[0]!;
+});
 async function elleAc(): Promise<HTMLElement> {
-  const ilk = await screen.findByRole('dialog');
+  const ilk = await icPencere();
   const elle = within(ilk).queryByRole('button', { name: 'Konumu elle seç' });
   if (elle === null) return ilk;
   fireEvent.click(elle);
-  return screen.findByRole('dialog');
+  return icPencere();
 }
 
 describe('Hazırlık: malzeme istekleri', () => {

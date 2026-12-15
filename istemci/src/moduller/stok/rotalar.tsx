@@ -15,9 +15,6 @@ import { OkutYonlendir } from './OkutYonlendir.tsx';
 import { Malzemeler } from './Malzemeler.tsx';
 import { Raflar } from './Raflar.tsx';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
-import { SayimOnaylari } from './SayimOnaylari.tsx';
-import { SayimDuzeltme } from './SayimDuzeltme.tsx';
-import { SeriListeler } from './SeriListeler.tsx';
 
 // 3063 dilim 2: cihazda bekleyen irsaliye, hangi sayfa açık olursa olsun bağlantı gelince gider.
 kuyrukDinleyicisiKur();
@@ -54,7 +51,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/okut', ekran: OkutYonlendir },
   { yol: '/stok/sepet', ekran: yonlen('/stok?pencere=transfer') },
   { yol: '/stok/fisler/:id', ekran: Fis },
-  { yol: '/stok/hazirlik', ekran: Hazirlik },
+  { yol: '/stok/hazirlik', ekran: yonlen('/stok?pencere=istekler') },
   { yol: '/stok/hazirlik/:id', ekran: Hazirlik },
   { yol: '/stok/toplama', ekran: EskiToplamaYolu },
   { yol: '/stok/depo', ekran: DepoKonumlar },
@@ -80,10 +77,10 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/malzeme-fisleri', ekran: MalzemeFisleri },
   { yol: '/stok/malzeme-fisleri/:id', ekran: MalzemeFisi },
   { yol: '/stok/okutarak-sayim', ekran: SayimYonlendir },
-  { yol: '/stok/seri-listeler', ekran: SeriListeler },
+  { yol: '/stok/seri-listeler', ekran: yonlen('/stok?pencere=seri-listeler') },
   { yol: '/stok/komut-karti', ekran: yonlen('/stok?pencere=komut-karti') },
-  { yol: '/stok/sayim-onaylari', ekran: SayimOnaylari },
-  { yol: '/stok/sayim-duzeltme', ekran: SayimDuzeltme },
+  { yol: '/stok/sayim-onaylari', ekran: yonlen('/stok?pencere=sayim&sekme=onay') },
+  { yol: '/stok/sayim-duzeltme', ekran: yonlen('/stok?pencere=sayim') },
   { yol: '/stok/defter-farklari', ekran: yonlen('/stok/malzemeler?gorunum=defter') },
   { yol: '/stok/sahipsiz-statulu', ekran: yonlen('/stok/malzemeler?gorunum=sahipsiz') },
   { yol: '/stok/konumlar', ekran: eskiTurAdresi('/stok/depo') },

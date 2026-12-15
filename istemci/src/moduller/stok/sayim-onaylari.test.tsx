@@ -66,7 +66,11 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sayim-farklari/9/onayla')?.govde).toEqual({ surum: 1 }));
 
     fireEvent.click(within(bekleyen).getByRole('button', { name: /Reddet/ }));
-    const pencere = await screen.findByRole('dialog');
+    const pencere = await waitFor(() => {
+      const ic = screen.getAllByRole('dialog').filter((d) => d !== screen.getByRole('dialog', { name: 'Sayım ve düzeltme' }));
+      expect(ic).toHaveLength(1);
+      return ic[0]!;
+    });
     expect((within(pencere).getByRole('button', { name: /Reddet/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(pencere).getByLabelText('Red nedeni'), { target: { value: 'Yeniden say' } });
     fireEvent.click(within(pencere).getByRole('button', { name: /Reddet/ }));
