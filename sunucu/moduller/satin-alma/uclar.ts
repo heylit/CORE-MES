@@ -20,6 +20,8 @@ import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, teklifFormuKaydet } from './belge-pdf.ts';
 import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
+import { belgeyiOrtakDosyayaYaz } from './ortak-dosya-kaydi.ts';
+import { belgeOrtakDosyaCevabi, belgeOrtakDosyaGovdesi } from '#paylasilan/sozlesme/satin-alma-ortak-dosya.ts';
 import {
   belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, belgeEpostasiTaslagiCevabi, satinAlmaBelgesiParametresi,
   satinAlmaBelgesiKagidiCevabi,
@@ -208,6 +210,14 @@ export const uclar = [
     sorgu: satinAlmaBelgesiSorgusu, cevap: ikiliCevap,
     isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId ?? null, surum: sorgu.surum ?? null, sartname: sorgu.sartname !== 'hayir', ...(sorgu.taslak ? { taslak: sorgu.taslak } : {}) }),
   }),
+  // 4517 a: indirilen PDF talebin Ortak Dosyalar klasörüne de yazılır (GET yazamaz; istemci indirme bitince çağırır). Yetki PDF ucuyla aynı.
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/belgeler/:tur/ortak-dosyaya-kaydet', yetki: 'satin-alma.yaz', tekrarKorumali: true,
+    parametre: satinAlmaBelgesiParametresi, govde: belgeOrtakDosyaGovdesi, cevap: belgeOrtakDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => belgeyiOrtakDosyayaYaz(db, kullanici, {
+      tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: null, sartname: govde.sartname !== false,
+    }, denetimEki),
+  }),
   // 4441 D8: pencerenin kâğıdı PDF'in modeliyle (ekran PDF'le aynı çizilir); yetki ve fiyat kuralı PDF ucuyla aynı.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/kagit', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
@@ -234,7 +244,12 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/gonder', yetki: 'satin-alma.yaz', tekrarKorumali: true,
     parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiGecmisiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde),
+    // 4517 a: gönderilen belge Ortak Dosyalar'a da yazılır; yazılamazsa gönderim sürer (açılamayan listesi).
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const c = await belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde);
+      await belgeyiOrtakDosyayaYaz(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
+      return c;
+    },
   }),
   // Gönderilemezken kişinin kendi programında açacağı ekli taslak (.eml); okuma gibidir, kayıt değiştirmez (yüklenen dosyanın geçici bağı dışında).
   uc({

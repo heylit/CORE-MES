@@ -5,7 +5,9 @@
  */
 import { satinAlmaBelgeDosyaAdi } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { SATIN_ALMA_BELGE_TURLERI, TeklifFormuTaslagi } from "#paylasilan/sozlesme/satin-alma-belgesi.ts";
+import { api } from "../../../ortak/veri/api.ts";
 import { ikiliOku } from "../../../ortak/veri/dosya-aktarimi.ts";
+import { yeniIstekKimligi } from "../../../ortak/veri/istek-kimligi.ts";
 
 export type SatinAlmaBelgeTuru = (typeof SATIN_ALMA_BELGE_TURLERI)[number];
 
@@ -51,6 +53,15 @@ export const belgeKagidiYolu = (k: BelgePdfKaynagi): string =>
   `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/kagit${sorgu(k)}`;
 /** Sunucunun verdiği adla aynı kural (4441 madde 9). */
 export const belgePdfDosyaAdi = (k: BelgePdfKaynagi): string => satinAlmaBelgeDosyaAdi(k.tur, k.no, k.firmaId === null);
+
+/** 4517 a: indirilen PDF talebin Ortak Dosyalar "Satın alma" klasörüne de yazılır. Okuma ucu yazamadığı için ayrı komuttur; indirmeyi
+ *  bekletmez ve hatası indirmeyi bozmaz (sunucu yazamadığını "Açılamayan klasörler"e düşer). */
+export const belgeOrtakDosyaYolu = (k: BelgePdfKaynagi): string =>
+  `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/ortak-dosyaya-kaydet`;
+export function belgeyiOrtakDosyayaKaydet(k: BelgePdfKaynagi): void {
+  const govde = { firmaId: k.firmaId, ...(k.sartname === undefined ? {} : { sartname: k.sartname }) };
+  void api.post(belgeOrtakDosyaYolu(k), govde, { istekKimligi: yeniIstekKimligi() }).catch(() => undefined);
+}
 
 export async function belgePdfAl(k: BelgePdfKaynagi): Promise<{ veri: Uint8Array; dosyaAdi: string }> {
   return { veri: await ikiliOku(belgePdfYolu(k)), dosyaAdi: belgePdfDosyaAdi(k) };

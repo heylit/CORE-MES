@@ -16,7 +16,7 @@ import { kurumLogosuOku } from '../ayarlar/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { kisiIsEpostalari } from '../bildirim/disari.ts';
 import { fiyatGorurMu } from './kurallar.ts';
-import { sartnameyleBirlestir } from './sartname-eki.ts';
+import { sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
 import { talepOku } from './servis.ts';
 import { talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
 import { formKalemiKilitliMi } from './kurallar.ts';
@@ -40,6 +40,9 @@ export interface SatinAlmaBelgesi {
   dosyaAdi: string;
   pdf: Buffer;
   sha256: string;
+  // 4517: belgenin görünen içeriğinin anahtarı (kâğıt modeli ve eklenen şartname). PDF baytları her üretimde değişir (yazı tipi alt
+  // kümesinin rastgele adı, oluşturma zamanı); aynı belgenin yeniden üretildiği bununla anlaşılır.
+  icerikAnahtari: string;
   // Şablon yer tutucuları için (4425 E4): RFQ no, sipariş no, tedarikçi, son gün; boş olan null.
   degerler: { rfqNo: string | null; siparisNo: string | null; tedarikci: string; sonGun: string | null };
 }
@@ -128,10 +131,12 @@ export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBel
   const { t, model, no, degerler, genel } = await belgeModeli(db, k, istek);
   const kagit = await satinAlmaFormPdf(model, await formYaziTipleri());
   // Referans 2b: Sipariş Emri'nin arkasında kurumun şartnamesi (Formlar'dan yüklenmişse); e-posta eki ve "Yazdır / PDF" aynı dosyadır.
-  const pdf = Buffer.from(istek.tur === 'siparis-emri' && istek.sartname !== false ? await sartnameyleBirlestir(db, kagit) : kagit);
+  const sartnameli = istek.tur === 'siparis-emri' && istek.sartname !== false;
+  const pdf = Buffer.from(sartnameli ? await sartnameyleBirlestir(db, kagit) : kagit);
+  const icerikAnahtari = createHash('sha256').update(JSON.stringify({ model, sartname: sartnameli ? await sartnameOzeti(db) : null })).digest('hex');
   return {
     tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no, genel), pdf,
-    sha256: createHash('sha256').update(pdf).digest('hex'), degerler,
+    sha256: createHash('sha256').update(pdf).digest('hex'), icerikAnahtari, degerler,
   };
 }
 

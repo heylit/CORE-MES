@@ -469,6 +469,16 @@ export async function satinAlmaTalebineDosyaEkle(
   return satinAlmaDosyalariniYaz(db, kullanici, t, [...onceki, dosya], denetimEki);
 }
 
+// 4517: talebin klasöründe bu adlı etkin dosyanın son sürümü verilen özetlerden biri mi (aynı belge yeniden üretildi). Okumadır.
+export async function satinAlmaDosyasiGuncelMi(db: Db, talepId: string, ad: string, ozetler: readonly string[]): Promise<boolean> {
+  if (ozetler.length === 0) return false;
+  const k = await s.anahtarliKaynakKlasoru(db, SATIN_ALMA_TALEBI_KAYNAGI, talepId);
+  if (k === null) return false;
+  const d = await s.etkinDosya(db, k.id, adAnahtari(sistemDosyaAdi(ad, 'Belge')));
+  const son = d === null ? null : await s.sonSurumOzeti(db, d.id);
+  return son !== null && ozetler.includes(son.ozet);
+}
+
 // Talep iptal edilince klasör arşive kalkar (geri açılınca döner); klasörü olmayan talep için bir şey yapmaz.
 export async function satinAlmaTalebiArsivle(db: Db, kisiId: number, talepId: string, arsiv: boolean): Promise<void> {
   const k = await s.anahtarliKaynakKlasoru(db, SATIN_ALMA_TALEBI_KAYNAGI, talepId);

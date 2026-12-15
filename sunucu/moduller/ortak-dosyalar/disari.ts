@@ -26,5 +26,5 @@ export type { KayitKlasoruDosyasi, SecilebilirDosya, SecilebilirKlasor, SecilenO
 export { kayitBagiKaynaklariKaydet } from './belge-turleri.ts';
 // 4517 a (ADR 0030 eki): satın alma, ürettiği Teklif Talep Formu ve Sipariş Emri PDF'ini ve teklife eklenen proformayı talebin
 // "Satın alma" klasörüne yazdırır; yetki satın almanın ucundadır. Hata satın alma kaydını durdurmaz (ara nokta, açılamayan satırı).
-export { satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from './kayit-klasorleri.ts';
+export { satinAlmaDosyasiGuncelMi, satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from './kayit-klasorleri.ts';
 export type { SatinAlmaDosyasi, SatinAlmaTalebi } from './kayit-klasorleri.ts';

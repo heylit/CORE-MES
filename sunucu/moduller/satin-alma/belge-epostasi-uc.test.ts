@@ -204,6 +204,11 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(gecmis.gonderimler.length, 1);
     const baskaFirma = tamam<BelgeEpostasiGecmisiCevabi>(await istek(c.sa, 'GET', `${yol(t, 'teklif-talebi')}/gecmis?firmaId=${String(firmaB)}`));
     assert.equal(baskaFirma.gonderimler.length, 0);
+    // 4517 a: gönderilen belge talebin Ortak Dosyalar "Satın alma" klasörüne de yazılır (tedarikçi adıyla); hazırlık (GET) yazmaz.
+    const ortak = await ortam!.sahip.sorgu<{ ad: string }>(
+      `SELECT d.ad FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id
+       WHERE k.kaynak_tur = 'satin-alma-talebi' AND k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(ortak.map((x) => x.ad), [`Teklif-Talep-Formu-${t.rfqNo ?? t.no} - ORN Tedarik A.pdf`]);
   });
 
   test('4452: gövdedeki Kime kullanılır ve deftere yazılır; geçersiz Kime 400; CC dış adresi yine reddedilir', async () => {
@@ -421,6 +426,9 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     const iptal = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
     assert.equal((await gonder(c.sa, iptal, 'teklif-talebi', gonderimGovdesi(h, firmaB, { surum: iptal.surum }))).statusCode, 409);
     assert.deepEqual([(await gonderimler(t.id))[firmaB], await kuyruk(t.id, firmaB)], [null, 0]);
+    // 4517: kuyruğa alınamayan e-postanın belgesi Ortak Dosyalar'a da yazılmaz (işlem geri döner).
+    assert.equal((await ortam!.sahip.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id]))?.n, 0);
   });
 
   test('4450 (Test bakışı 1): kayıtta son cevap tarihi yeni değere geçer; gönderim aynı kalır', async () => {

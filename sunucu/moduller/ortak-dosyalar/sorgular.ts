@@ -135,6 +135,10 @@ export function etkinDosyaKilitle(db: Db, klasorId: number, adAnahtari: string):
   return db.tek('SELECT id FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND ad_anahtari = $2 AND NOT arsiv FOR UPDATE', [klasorId, adAnahtari]);
 }
 
+export function etkinDosya(db: Db, klasorId: number, adAnahtari: string): Promise<{ id: number } | null> {
+  return db.tek('SELECT id FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND ad_anahtari = $2 AND NOT arsiv', [klasorId, adAnahtari]);
+}
+
 // 4517: etkin dosyanın son sürümünün içerik özeti (aynı içerik ikinci kez yazılmasın).
 export function sonSurumOzeti(db: Db, dosyaId: number): Promise<{ ozet: string } | null> {
   return db.tek('SELECT ozet FROM ortak_dosyalar_surum WHERE dosya_id = $1 ORDER BY sira DESC LIMIT 1', [dosyaId]);
