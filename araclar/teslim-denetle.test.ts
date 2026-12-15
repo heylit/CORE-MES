@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, suslu, yamaDosyalari, yamaSirasi,
+  RESIM_LISTESI_ANI, argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
 } from './teslim-denetle.ts';
 import type { Devir, TeslimGirdisi } from './teslim-denetle.ts';
 import { sonucMetni } from './teslim-vt.ts';
@@ -23,7 +23,7 @@ const yama = (...yollar: string[]) => yollar.map((y) => `diff --git a/${y} b/${y
 function devir(ek: Partial<Devir> = {}): Devir {
   return {
     taban: 'abc1234', shalar: [SHA], kilit: ['sunucu/moduller/stok/'], baslikVar: true, ustune: null, sade: true, onaySatiri: false,
-    taramaSatiri: true, testSatiri: true, tamTest: false, testSatirlari: [], komsuMuafSatirlari: [], yetkiMuaf: false, onizlemeFarki: null, onizlemeKaynagi: null, tuzakSatirlari: [], ...ek,
+    taramaSatiri: true, testSatiri: true, tamTest: false, testSatirlari: [], komsuMuafSatirlari: [], yetkiMuaf: false, onizlemeFarki: null, onizlemeKaynagi: null, tuzakSatirlari: [], seritBeyani: null, ...ek,
   };
 }
 
@@ -375,4 +375,73 @@ test('ilk tur klasorOku: resim dilimde ya da kart klasöründe; bozma eksiği ve
 
 test('ilk tur: VT-SONUC\'de yakalanmamış hata özeti kırmızı', () => {
   assert.ok(etiketler(girdi({ vtYakalanmamis: ['Errors 1 error'] })).includes('kirmizi:vt-yakalanmamis'));
+});
+
+test('4505 P6 şerit: "Serit: hizli" beyanı araç tam derse kırmızı; beyan yoksa ya da araç hızlıysa bulgu yok', () => {
+  const tam = { tur: 'tam' as const, nedenler: ['sorgu: sunucu/moduller/stok/sorgular.ts'] };
+  assert.deepEqual(etiketler(girdi({ serit: tam, devir: devir({ seritBeyani: 'hizli' }) })), ['kirmizi:serit']);
+  assert.deepEqual(etiketler(girdi({ serit: tam })), []);
+  assert.deepEqual(etiketler(girdi({ serit: { tur: 'hizli' }, devir: devir({ seritBeyani: 'hizli' }) })), []);
+  assert.equal(devirOku('- Şerit: hızlı (beklenen)\n').seritBeyani, 'hizli');
+  assert.equal(devirOku('Serit: tam\n').seritBeyani, 'tam');
+  assert.equal(devirOku('hizli serit yazmadi\n').seritBeyani, null);
+  assert.match(seritSatiri(tam), /^SERIT: tam \(sorgu: /);
+  assert.match(seritSatiri({ tur: 'hizli' }), /^SERIT: hızlı/);
+});
+
+test('4505 P8 resim listesi: yetkisiz hal eksikse kırmızı (eski yamada uyarı, gerekçeyle yok); sayfa eksiği uyarı', () => {
+  const resim = { olcuEksik: [], sayfalar: [{ yol: '/stok', eksik: ['768' as const] }], yetkisiz: { eksik: ['360' as const] } };
+  const sonra = { yamaTarihi: RESIM_LISTESI_ANI + 60_000, komsular: [], vtModuller: [], yetkiKapilari: [], yetkisizTestler: [] };
+  const once = { ...sonra, yamaTarihi: RESIM_LISTESI_ANI - 60_000 };
+  assert.deepEqual(etiketler(girdi({ resim, ek: sonra })), ['kirmizi:resim-yetkisiz', 'uyari:resim-sayfa']);
+  assert.deepEqual(etiketler(girdi({ resim, ek: once })), ['uyari:resim-yetkisiz', 'uyari:resim-sayfa']);
+  assert.deepEqual(etiketler(girdi({ resim, ek: sonra, devir: devir({ yetkiMuaf: true }) })), ['uyari:resim-sayfa']);
+  assert.deepEqual(etiketler(girdi({ resim: { olcuEksik: [], sayfalar: [], yetkisiz: { eksik: [] } }, ek: sonra })), []);
+});
+
+test('4505 klasorOku: şerit yamadan hesaplanır; resim listesi adım dosyasındaki sayfayı ve yetkisiz hali okur', () => {
+  const kok = realpathSync.native(mkdtempSync(join(tmpdir(), 'core-teslim-serit-')));
+  try {
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: kok, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(kok, 'a.txt'), 'a\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    const kart = join(kok, 'is', '4600');
+    const d1 = join(kart, 'D1');
+    const d2 = join(kart, 'D2');
+    mkdirSync(d1, { recursive: true });
+    mkdirSync(d2, { recursive: true });
+    mkdirSync(join(kart, 'onizleme'), { recursive: true });
+    writeFileSync(join(kart, 'onizleme', 'adimlar.mjs'), "export default { baslik: 'x', akislar: [{ yol: '/stok/isler', adimlar: [{ ad: 'ac' }] }] };\n");
+    const y = 'istemci/src/moduller/stok/Isler.tsx';
+    writeFileSync(join(d1, '0001.patch'), `diff --git a/${y} b/${y}\n--- a/${y}\n+++ b/${y}\n+const a = 1;\n`);
+    writeFileSync(join(d2, '0001.patch'), `diff --git a/${y} b/${y}\n--- a/${y}\n+++ b/${y}\n+  const yetki = useYetki();\n`);
+    mkdirSync(join(d2, 'resim'), { recursive: true });
+    for (const o of ['1280x1000', '1280x800', '768', '360', '360-130']) writeFileSync(join(d2, 'resim', `${o}-stok-isler.png`), '');
+    writeFileSync(join(d2, 'resim', '1280x1000-yetkisiz-isler.png'), '');
+    const g1 = klasorOku(kok, d1, 'main');
+    assert.deepEqual(g1.serit, { tur: 'hizli' });
+    assert.deepEqual(g1.resim?.sayfalar, [{ yol: '/stok/isler', eksik: ['1280x1000', '1280x800', '768', '360', '360-130'] }]);
+    assert.equal(g1.resim?.yetkisiz, null);
+    const g2 = klasorOku(kok, d2, 'main');
+    assert.equal(g2.serit?.tur, 'tam');
+    assert.deepEqual(g2.resim?.sayfalar, [{ yol: '/stok/isler', eksik: [] }]);
+    assert.deepEqual(g2.resim?.yetkisiz, { eksik: ['360'] });
+    writeFileSync(join(d1, '0001.patch'), 'diff --git a/sunucu/moduller/stok/sorgular.ts b/sunucu/moduller/stok/sorgular.ts\n');
+    const g3 = klasorOku(kok, d1, 'main');
+    assert.equal(g3.resim, null);
+    assert.deepEqual(g3.serit, { tur: 'tam', nedenler: ['sorgu: sunucu/moduller/stok/sorgular.ts'] });
+    writeFileSync(join(d1, '0001.patch'), `diff --git a/${y} b/${y}\nnew file mode 100644\n--- /dev/null\n+++ b/${y}\n+const a = 1;\n`);
+    assert.deepEqual(klasorOku(kok, d1, 'main').serit, { tur: 'tam', nedenler: [`yeni ekran: ${y}`] });
+    writeFileSync(join(d1, '0001.patch'), 'diff --git a/araclar/x.ts b/araclar/x.ts\n--- a/araclar/x.ts\n+++ b/araclar/x.ts\n+const a = 1;\n');
+    assert.deepEqual(klasorOku(kok, d1, 'main').serit, { tur: 'tam', nedenler: ['ortak nokta: araclar/x.ts'] });
+    const bos = join(kok, 'is', '4601-D1');
+    mkdirSync(bos, { recursive: true });
+    const g4 = klasorOku(kok, bos, 'main');
+    assert.equal(g4.serit, undefined);
+    assert.deepEqual(g4.yamalar, []);
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
 });
