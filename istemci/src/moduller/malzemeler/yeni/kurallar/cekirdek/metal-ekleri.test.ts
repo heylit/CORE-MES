@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { AUST, CASE_H, CAST, CFORM, DUPLEX, FAMS, FERRO_SS, GA, HARDEN, HM_GRUP, TABAN } from './durum.ts';
 import { METAL_EK_GRUP } from './metal-ekleri.ts';
+import { metinAyristir } from './hizli-arama.ts';
 import { newDraft } from './taslak.ts';
 import { optStatus } from './uyumluluk.ts';
 
@@ -105,5 +106,29 @@ describe('3246: metal sınıf, kalite ve durum ekleri', () => {
 
   test('karşı örnek: ferromanyetik olmayan 904L için MT reddedilir', () => {
     expect(optStatus('test', 'Manyetik parçacık (MT)', taslak('paslanmaz', '904L')).s).toBe('no');
+  });
+});
+
+describe('4502: düşük ergime ve lehim alaşımları', () => {
+  test('Bi58Sn42 (Grade 281) metal ailesinde kendi sınıfında; yoğunluk ve katılaşma sıcaklığı föydeki değer', () => {
+    const c = metal()['dusukergime']!;
+    const g = c.grades.find(x => x.kod === 'BI58SN42')!;
+    expect(g.ad).toBe('Bi58Sn42 (Grade 281)');
+    expect(g.p).toMatchObject({ ro: 8.56, erime: 138 });
+    expect(HM_GRUP['metal']!['dusukergime']).toBe('DEA');
+    expect(CFORM['dusukergime']).toEqual(expect.arrayContaining(['blok', 'cubuk', 'tel']));
+  });
+
+  test('bu sınıfta her kalitenin katılaşma sıcaklığı var ve 250 °C altında; kalite kodu stok koduna sığar (en çok 10)', () => {
+    for (const g of metal()['dusukergime']!.grades) {
+      const e = g.p['erime'];
+      expect(typeof e === 'number' && e > 0 && e < 250, `${g.kod} erime=${String(e)}`).toBe(true);
+      expect(g.kod.length, g.kod).toBeLessThanOrEqual(10);
+    }
+  });
+
+  test('hızlı aramada "Bi58Sn42 çubuk" yazınca kalite bulunur', () => {
+    const p = metinAyristir('Bi58Sn42 çubuk 20');
+    expect(p).toMatchObject({ fam: 'metal', cls: 'dusukergime', grade: 'BI58SN42' });
   });
 });
