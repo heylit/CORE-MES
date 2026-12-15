@@ -4,7 +4,9 @@ import { KM_TEDARIKCI_DURUMLARI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
-import { ayEkle, cevapReddi, dortGozReddi, gunEkle, kaliteKaydindanDurum, onayKarari, puanla, sonucHesapla } from './kurallar.ts';
+import {
+  ayEkle, cevapReddi, dortGozReddi, elleGecisReddi, gunEkle, kaliteKaydindanDurum, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
+} from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
   test('eski Kalite kaydındaki her durum aynı adlı yeni duruma döner; puan ve tarih uydurulmaz', () => {
@@ -139,5 +141,27 @@ describe('Onay kararı ve dört göz (4513 D3)', () => {
     assert.equal(dortGozReddi(5, 5, []), true);
     assert.equal(dortGozReddi(6, 5, [6, 7]), true);
     assert.equal(dortGozReddi(8, 5, [6, 7]), false);
+  });
+
+  test('D4 muafiyet: EYDEP bitişsiz ya da geçmiş bitişle reddedilir, öteki türde bitiş yazılmaz; sonraki değerlendirme türden', () => {
+    assert.notEqual(muafiyetReddi('eydep', null, '2026-12-15'), null);
+    assert.notEqual(muafiyetReddi('eydep', '2026-12-14', '2026-12-15'), null);
+    assert.equal(muafiyetReddi('eydep', '2026-12-15', '2026-12-15'), null);
+    assert.notEqual(muafiyetReddi('kurum', '2027-01-01', '2026-12-15'), null);
+    assert.equal(muafiyetReddi('musteri', null, '2026-12-15'), null);
+    assert.equal(muafiyetSonrakisi('eydep', '2028-03-31', '2026-12-15'), '2028-03-31');
+    assert.equal(muafiyetSonrakisi('kurum', null, '2026-12-15'), null);
+    assert.equal(muafiyetSonrakisi('musteri', null, '2027-08-31'), '2029-02-28');
+  });
+
+  test('D4 elle geçiş: aynı duruma ve listeden çıkarılmıştan askı/çıkarma yok; yeniden açma yalnız listeden çıkarılandan', () => {
+    assert.equal(elleGecisReddi('askiya_al', 'onayli'), null);
+    assert.equal(elleGecisReddi('askiya_al', null), null);
+    assert.notEqual(elleGecisReddi('askiya_al', 'askida'), null);
+    assert.equal(elleGecisReddi('listeden_cikar', 'askida'), null);
+    assert.notEqual(elleGecisReddi('listeden_cikar', 'listeden_cikarildi'), null);
+    assert.notEqual(elleGecisReddi('askiya_al', 'listeden_cikarildi'), null);
+    assert.equal(elleGecisReddi('yeniden_ac', 'listeden_cikarildi'), null);
+    assert.notEqual(elleGecisReddi('yeniden_ac', 'askida'), null);
   });
 });

@@ -26,7 +26,8 @@ import {
 import * as kategoriOnayi from './kategori-onayi/servis.ts';
 import {
   tdAcCevabi, tdAyrintiCevabi, tdBelgeCevabi, tdBelgeGovdesi, tdBelgeParametresi, tdCevapCevabi, tdCevapGovdesi, tdDegerlendirmeParametresi,
-  tdFirmaParametresi, tdGeriGonderGovdesi, tdListeCevabi, tdSurumCevabi, tdSurumGovdesi,
+  tdElleDurumGovdesi, tdFirmaBelgeParametresi, tdFirmaParametresi, tdGeriGonderGovdesi, tdListeCevabi, tdMuafiyetGovdesi, tdMuafiyetKarariGovdesi,
+  tdMuafiyetParametresi, tdSurumCevabi, tdSurumGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import * as tedarikciDegerlendirmesi from './tedarikci-degerlendirmesi/servis.ts';
 import {
@@ -206,6 +207,70 @@ export const uclar: Uc[] = [
     govde: tdGeriGonderGovdesi,
     cevap: tdSurumCevabi,
     isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.geriGonder(db, kullanici, parametre.id, govde.surum, govde.gerekce),
+  }),
+  // D4: muafiyet (satın alma önerir, Kalite karar verir; öneren karar veremez) ve elle durum (Kalite askıya alır, listeden çıkarır;
+  // yalnız yönetici yeniden açar). Silme ucu yok.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/muafiyet-belgeleri',
+    yetki: 'kalite-merkezi.tedarikci-degerlendir',
+    parametre: tdFirmaParametresi,
+    govde: tdBelgeGovdesi,
+    cevap: tdBelgeCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.muafiyetBelgesiBagla(db, kullanici, parametre.firmaId, govde.ozet, govde.ad),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/muafiyet-belgeleri/:ozet',
+    yetki: 'kalite-merkezi.tedarikci-gor',
+    parametre: tdFirmaBelgeParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => tedarikciDegerlendirmesi.muafiyetBelgesiOku(db, parametre.firmaId, parametre.ozet),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/muafiyet',
+    yetki: 'kalite-merkezi.tedarikci-degerlendir',
+    parametre: tdFirmaParametresi,
+    govde: tdMuafiyetGovdesi,
+    cevap: tdAcCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.muafiyetOner(db, kullanici, parametre.firmaId, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/muafiyetler/:id/karar',
+    yetki: 'kalite-merkezi.tedarikci-onayla',
+    parametre: tdMuafiyetParametresi,
+    govde: tdMuafiyetKarariGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.muafiyetKarari(db, kullanici, parametre.id, govde.surum, govde.karar),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/askiya-al',
+    yetki: 'kalite-merkezi.tedarikci-onayla',
+    parametre: tdFirmaParametresi,
+    govde: tdElleDurumGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.elleDurum(db, kullanici, parametre.firmaId, 'askiya_al', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/listeden-cikar',
+    yetki: 'kalite-merkezi.tedarikci-onayla',
+    parametre: tdFirmaParametresi,
+    govde: tdElleDurumGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.elleDurum(db, kullanici, parametre.firmaId, 'listeden_cikar', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/yeniden-ac',
+    yetki: 'kalite-merkezi.tedarikci-yeniden-ac',
+    parametre: tdFirmaParametresi,
+    govde: tdElleDurumGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.elleDurum(db, kullanici, parametre.firmaId, 'yeniden_ac', govde),
   }),
   uc({
     yontem: 'GET',

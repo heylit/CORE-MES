@@ -154,3 +154,67 @@ export function durumGecmisi(db: Db, firmaId: number): Promise<{ id: number; onc
     [firmaId],
   );
 }
+
+// D4: elle durum değişikliği (askı, listeden çıkarma, yeniden açma, muafiyet onayı). Sürüm koşulu: satır yokken beklenen sürüm null,
+// varken eşit olmalı; eşzamanlı ikinci yazma satır döndürmez ve 409 alır.
+export async function elleDurumYaz(
+  db: Db, firmaId: number, k: { durum: string; gerekce: string; muafiyetTuru: string | null; sonraki: string | null; kisiId: number }, surum: number | null,
+): Promise<{ surum: number } | null> {
+  const once = await durumKilitle(db, firmaId);
+  if ((once?.surum ?? null) !== surum) return null;
+  const s = await db.tek<{ surum: number }>(
+    `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, muafiyet_turu, sonraki_degerlendirme, gerekce, kisi_id)
+     VALUES ($1, $2, 'elle', $3, $4, $5, $6)
+     ON CONFLICT (firma_id) DO UPDATE SET durum = EXCLUDED.durum, kaynak = 'elle', muafiyet_turu = EXCLUDED.muafiyet_turu,
+       sonraki_degerlendirme = EXCLUDED.sonraki_degerlendirme, df_bitis = NULL, gerekce = EXCLUDED.gerekce, kisi_id = EXCLUDED.kisi_id,
+       zaman = clock_timestamp(), surum = kalite_merkezi_td_durum.surum + 1
+     RETURNING surum`,
+    [firmaId, k.durum, k.muafiyetTuru, k.sonraki, k.gerekce, k.kisiId],
+  );
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_td_durum_gecmisi (firma_id, onceki_durum, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, $3, 'elle', $4, $5)`,
+    [firmaId, once?.durum ?? null, k.durum, k.gerekce, k.kisiId],
+  );
+  return s;
+}
+
+export function durumSurumu(db: Db, firmaId: number): Promise<{ surum: number; muafiyetTuru: string | null } | null> {
+  return db.tek('SELECT surum, muafiyet_turu AS "muafiyetTuru" FROM kalite_merkezi_td_durum WHERE firma_id = $1', [firmaId]);
+}
+
+export interface MuafiyetSatiri {
+  id: number; firmaId: number; tur: 'kurum' | 'eydep' | 'musteri'; kanitKimligi: string; bitis: string | null; asama: 'oneri' | 'onaylandi' | 'reddedildi';
+  onerenId: number; oneri: string; kararVerenId: number | null; karar: string | null; surum: number;
+}
+const MUAFIYET = `id, firma_id AS "firmaId", tur, kanit_kimligi AS "kanitKimligi", bitis::text AS bitis, asama, oneren_id AS "onerenId",
+  ${zamanMetni('oneri')} AS oneri, karar_veren_id AS "kararVerenId", ${zamanMetni('karar')} AS karar, surum`;
+
+export function muafiyetler(db: Db, firmaId: number): Promise<MuafiyetSatiri[]> {
+  return db.sorgu(`SELECT ${MUAFIYET} FROM kalite_merkezi_td_muafiyet WHERE firma_id = $1 ORDER BY id DESC`, [firmaId]);
+}
+
+export function acikMuafiyetVarMi(db: Db, firmaId: number): Promise<boolean> {
+  return db.tek<{ v: boolean }>("SELECT EXISTS (SELECT 1 FROM kalite_merkezi_td_muafiyet WHERE firma_id = $1 AND asama = 'oneri') AS v", [firmaId])
+    .then((r) => r?.v ?? false);
+}
+
+export function muafiyetOner(
+  db: Db, k: { firmaId: number; tur: string; kanitKimligi: string; bitis: string | null; onerenId: number },
+): Promise<{ id: number; surum: number }> {
+  return db.tek<{ id: number; surum: number }>(
+    `INSERT INTO kalite_merkezi_td_muafiyet (firma_id, tur, kanit_kimligi, bitis, oneren_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, surum`,
+    [k.firmaId, k.tur, k.kanitKimligi, k.bitis, k.onerenId],
+  ).then((r) => r!);
+}
+
+export function muafiyetKilitle(db: Db, id: number): Promise<MuafiyetSatiri | null> {
+  return db.tek(`SELECT ${MUAFIYET} FROM kalite_merkezi_td_muafiyet WHERE id = $1 FOR UPDATE`, [id]);
+}
+
+export function muafiyetKarar(db: Db, id: number, asama: 'onaylandi' | 'reddedildi', kisiId: number, surum: number): Promise<{ surum: number } | null> {
+  return db.tek(
+    `UPDATE kalite_merkezi_td_muafiyet SET asama = $2, karar_veren_id = $3, karar = clock_timestamp(), surum = surum + 1
+     WHERE id = $1 AND surum = $4 AND asama = 'oneri' RETURNING surum`,
+    [id, asama, kisiId, surum],
+  );
+}

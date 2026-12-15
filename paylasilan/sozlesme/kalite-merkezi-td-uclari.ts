@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
-import { TD_DURUMLARI, TD_KAYNAKLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { TD_DURUMLARI, TD_KAYNAKLARI, TD_MUAFIYET_TURLERI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
 
 // 4513: tedarikçi değerlendirme uçlarının şemaları. Puan yoksa null; sıfır yazılmaz. Durumu olmayan firma "Değerlendirme yok" (null).
 export const tdListeSatiri = z.object({
@@ -50,6 +50,23 @@ export const tdAyrintiCevabi = z.object({
   ilkPuan: z.number().nullable(),
   anlikPuan: z.number().nullable(),
   sonrakiDegerlendirme: tarihSemasi.nullable(),
+  // D4: elle durum değişikliğinin beklediği sürüm (durum satırı yoksa null) ve onaylı muafiyetin türü.
+  durumSurumu: z.number().int().positive().nullable(),
+  muafiyetTuru: z.enum(TD_MUAFIYET_TURLERI).nullable(),
+  muafiyetler: z.array(z.object({
+    id: z.number().int().positive(),
+    tur: z.enum(TD_MUAFIYET_TURLERI),
+    kanit: z.object({ ozet: z.string(), ad: z.string().nullable() }),
+    bitis: tarihSemasi.nullable(),
+    asama: z.enum(['oneri', 'onaylandi', 'reddedildi']),
+    oneren: z.string().nullable(),
+    oneri: zamanSemasi,
+    kararVeren: z.string().nullable(),
+    karar: zamanSemasi.nullable(),
+    surum: z.number().int().positive(),
+    // İsteyen kişi öneriyi yaptı: karar veremez (dört göz; sunucu ayrıca denetler).
+    onerenMi: z.boolean(),
+  })),
   // Açık (onaylanmamış) değerlendirme; yoksa son onaylanan; hiç yoksa null.
   degerlendirme: z.object({
     id: z.number().int().positive(),
@@ -90,3 +107,13 @@ export type TdAyrintiCevabi = z.output<typeof tdAyrintiCevabi>;
 export const tdSurumGovdesi = z.object({ surum: z.number().int().positive() });
 export const tdGeriGonderGovdesi = z.object({ surum: z.number().int().positive(), gerekce: z.string().trim().min(1).max(1000) });
 export const tdSurumCevabi = z.object({ surum: z.number().int().positive() });
+
+// D4: muafiyet (kurum, EYDEP >= 70, müşteri yönlendirmeli). Kanıt önce firma muafiyet belgesi olarak yüklenir; EYDEP bitişsiz olmaz.
+export const tdMuafiyetGovdesi = z.object({ tur: z.enum(TD_MUAFIYET_TURLERI), kanitOzeti: dosyaOzeti, bitis: tarihSemasi.nullable() });
+export type TdMuafiyetGovdesi = z.output<typeof tdMuafiyetGovdesi>;
+export const tdMuafiyetParametresi = z.object({ id: yolSayisi });
+export const tdMuafiyetKarariGovdesi = z.object({ surum: z.number().int().positive(), karar: z.enum(['onayla', 'reddet']) });
+export const tdFirmaBelgeParametresi = z.object({ firmaId: yolSayisi, ozet: dosyaOzeti });
+// Askıya alma, listeden çıkarma ve yeniden açma gerekçesiz olmaz; sürüm firma durum satırınındır (satır yoksa null).
+export const tdElleDurumGovdesi = z.object({ surum: z.number().int().positive().nullable(), gerekce: z.string().trim().min(1).max(1000) });
+export type TdElleDurumGovdesi = z.output<typeof tdElleDurumGovdesi>;

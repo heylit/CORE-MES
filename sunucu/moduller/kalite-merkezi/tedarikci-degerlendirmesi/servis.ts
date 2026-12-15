@@ -2,20 +2,25 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { TdDurumu, TdFirmaDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
-import type { TdAyrintiCevabi, TdBelgeCevabi, TdCevapGovdesi, TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
+import { TD_MUAFIYET_ADLARI, type TdDurumu, type TdFirmaDurumu, type TdMuafiyetTuru } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import type { TdAyrintiCevabi, TdBelgeCevabi, TdCevapGovdesi, TdElleDurumGovdesi, TdListeCevabi, TdMuafiyetGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { dosyaTutamagi } from '../../dosya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, tedarikciFirmasiMi } from '../kurallar.ts';
 import { tedarikciFirmaSecenekleri, tedarikciOnayDurumlari } from '../servis.ts';
-import { TD_ILETILERI, cevapReddi, dortGozReddi, kaliteKaydindanDurum, listeSatiri, onayKarari, puanla, tablodanDurum } from './kurallar.ts';
+import {
+  ELLE_HEDEF, TD_ILETILERI, cevapReddi, dortGozReddi, elleGecisReddi, kaliteKaydindanDurum, listeSatiri, muafiyetReddi, muafiyetSonrakisi, onayKarari,
+  puanla, tablodanDurum, type ElleGecis,
+} from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const dosyaTutamak = dosyaTutamagi(KM_MODULU);
 // Belge, değerlendirmenin kendi kaydına bağlanır; Kalite Merkezi belge kimlikleriyle karışmasın diye önekli.
 const belgeKaydi = (id: number): string => `tedarikci-degerlendirmesi:${id}`;
+// D4: muafiyet kanıtı firmaya bağlanır (öneri kanıttan sonra açılır; reddedilen önerinin kanıtı firmada kalır, silinmez).
+const muafiyetKaydi = (firmaId: number): string => `tedarikci-muafiyeti:${firmaId}`;
 
 // İstenen firmaların değerlendirme durumu (disari). Durum satırı olan firma tablodan, olmayan eski Kalite kaydından okunur; ikisinde de
 // yoksa haritada yoktur ("değerlendirme yok").
@@ -52,10 +57,22 @@ export async function ayrinti(db: Db, kullanici: Kullanici, firmaId: number): Pr
   const adlar = await kisiAdlari(db, kisiler);
   const belgeler = gosterilen === null ? new Map<string, string>() : new Map((await dosyaTutamak.bagliDosyalar(db, belgeKaydi(gosterilen.id))).map((b) => [b.ozet, b.ad]));
   const ad = (id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
+  const durumSatiri = await sorgular.durumSurumu(db, firmaId);
+  const muafiyetler = await sorgular.muafiyetler(db, firmaId);
+  const kanitlar = new Map((await dosyaTutamak.bagliDosyalar(db, muafiyetKaydi(firmaId))).map((b) => [b.ozet, b.ad]));
+  const muafAdlari = await kisiAdlari(db, [...new Set(muafiyetler.flatMap((m) => [m.onerenId, m.kararVerenId]).filter((k): k is number => k !== null))]);
+  const muafAd = (id: number | null): string | null => (id === null ? null : muafAdlari.get(id) ?? null);
   return {
     firma: { id: firma.id, kod: firma.kod, ad: firma.ad },
     durum: durum?.durum ?? null, kaynak: durum?.kaynak ?? null, ilkPuan: durum?.ilkPuan ?? null, anlikPuan: durum?.anlikPuan ?? null,
     sonrakiDegerlendirme: durum?.sonrakiDegerlendirme ?? null,
+    durumSurumu: durumSatiri?.surum ?? null,
+    muafiyetTuru: (durumSatiri?.muafiyetTuru ?? null) as TdMuafiyetTuru | null,
+    muafiyetler: muafiyetler.map((m) => ({
+      id: m.id, tur: m.tur, kanit: { ozet: m.kanitKimligi, ad: kanitlar.get(m.kanitKimligi) ?? null }, bitis: m.bitis, asama: m.asama,
+      oneren: muafAd(m.onerenId), oneri: m.oneri, kararVeren: muafAd(m.kararVerenId), karar: m.karar, surum: m.surum,
+      onerenMi: m.onerenId === kullanici.id,
+    })),
     degerlendirme: gosterilen === null ? null : {
       id: gosterilen.id, tur: gosterilen.tur, asama: gosterilen.asama, surum: gosterilen.surum,
       cevaplar: cevaplar.map(({ kisiId: _k, ...c }) => ({ ...c, belgeAdi: c.belgeKimligi === null ? null : belgeler.get(c.belgeKimligi) ?? null })),
@@ -77,10 +94,17 @@ export async function ayrinti(db: Db, kullanici: Kullanici, firmaId: number): Pr
 export async function ac(db: Db, kullanici: Kullanici, firmaId: number): Promise<{ id: number; surum: number }> {
   const firma = await firmaOzeti(db, firmaId);
   if (firma === null || !tedarikciFirmasiMi(firma)) throw dogrulama(TD_ILETILERI.firma, 'firmaId');
+  await listedenCikarilmadi(db, firmaId);
   const tur = (await sorgular.onaylanmisVarMi(db, firmaId)) ? 'yeniden' : 'ilk';
   const s = await sorgular.degerlendirmeAc(db, firmaId, tur, kullanici.id);
   if (s === null) throw cakisma(TD_ILETILERI.acikVar);
   return s;
+}
+
+// Listeden çıkarılan firmada değerlendirme açılmaz, gönderilmez, onaylanmaz ve muafiyet verilmez; önce yönetici yeniden açar (409).
+async function listedenCikarilmadi(db: Db, firmaId: number): Promise<void> {
+  const d = await sorgular.durumKilitle(db, firmaId);
+  if (d?.durum === 'listeden_cikarildi') throw cakisma(TD_ILETILERI.listedenCikarildi);
 }
 
 async function yazilabilir(db: Db, id: number, surum: number | null): Promise<sorgular.DegerlendirmeSatiri> {
@@ -126,6 +150,7 @@ export async function gonder(db: Db, kullanici: Kullanici, id: number, surum: nu
   const d = await yazilabilir(db, id, surum);
   const p = puanla(await sorgular.cevaplar(db, id), tesisGunu(Date.now()));
   if (p.puan === null) throw dogrulama(TD_ILETILERI.bosVar, 'cevaplar');
+  await listedenCikarilmadi(db, d.firmaId);
   await sorgular.cevapYazanEkle(db, id, kullanici.id);
   const s = await sorgular.gonder(db, id, p.puan, p.kaliteRiskli, kullanici.id, d.surum);
   if (s === null) throw eskiSurum();
@@ -140,6 +165,7 @@ async function onayBekleyen(db: Db, kullanici: Kullanici, id: number, surum: num
   if (d.surum !== surum) throw eskiSurum();
   const yazanlar = (await sorgular.cevapYazanlar(db, id)).map((y) => y.kisiId);
   if (dortGozReddi(kullanici.id, d.gonderenId, yazanlar)) throw yetkiYok(TD_ILETILERI.dortGoz);
+  await listedenCikarilmadi(db, d.firmaId);
   return d;
 }
 
@@ -162,5 +188,72 @@ export async function geriGonder(db: Db, kullanici: Kullanici, id: number, surum
   const s = await sorgular.geriGonder(db, id, gerekce, d.surum);
   if (s === null) throw eskiSurum();
   await sorgular.durumYaz(db, d.firmaId, { durum: 'aday', sonraki: null, dfBitis: null, gerekce, kisiId: kullanici.id });
+  return s;
+}
+
+// D4: firma muafiyet kanıtı yükleme ve okuma. Kanıt yüklemek öneri açmaz; öneri kanıt özetini adıyla verir.
+export async function muafiyetBelgesiBagla(db: Db, kullanici: Kullanici, firmaId: number, ozet: string, ad: string): Promise<TdBelgeCevabi> {
+  const firma = await firmaOzeti(db, firmaId);
+  if (firma === null || !tedarikciFirmasiMi(firma)) throw dogrulama(TD_ILETILERI.firma, 'firmaId');
+  const b = await dosyaTutamak.dosyaBagla(db, kullanici, { ozet, kayit: muafiyetKaydi(firmaId), ad, belgeTuru: null }, KM_DOSYA_SINIRI);
+  return { ozet: b.ozet, ad: b.ad, boyut: b.boyut, tur: b.tur };
+}
+
+export async function muafiyetBelgesiOku(db: Db, firmaId: number, ozet: string): Promise<IkiliCevap> {
+  const akis = await dosyaTutamak.dosyaAkisi(db, muafiyetKaydi(firmaId), ozet);
+  if (akis === null) throw bulunamadi(TD_ILETILERI.kanitYok);
+  return akis;
+}
+
+// D4: satın alma muafiyet önerir (kanıtlı; EYDEP bitişli). Firma başına tek açık öneri.
+export async function muafiyetOner(db: Db, kullanici: Kullanici, firmaId: number, g: TdMuafiyetGovdesi): Promise<{ id: number; surum: number }> {
+  const firma = await firmaOzeti(db, firmaId);
+  if (firma === null || !tedarikciFirmasiMi(firma)) throw dogrulama(TD_ILETILERI.firma, 'firmaId');
+  const red = muafiyetReddi(g.tur, g.bitis, tesisGunu(Date.now()));
+  if (red !== null) throw dogrulama(red, 'bitis');
+  const bagli = await dosyaTutamak.bagliOlanlar(db, muafiyetKaydi(firmaId), [g.kanitOzeti]);
+  if (bagli.length === 0) throw dogrulama(TD_ILETILERI.kanitYok, 'kanitOzeti');
+  await listedenCikarilmadi(db, firmaId);
+  if (await sorgular.acikMuafiyetVarMi(db, firmaId)) throw cakisma(TD_ILETILERI.muafiyetAcik);
+  return sorgular.muafiyetOner(db, { firmaId, tur: g.tur, kanitKimligi: g.kanitOzeti, bitis: g.bitis, onerenId: kullanici.id });
+}
+
+// D4: Kalite muafiyeti onaylar ya da reddeder; öneren karar veremez (dört göz, yönetici dahil). Onayda firma Onaylı ve muafiyet türü
+// yazılı olur; sonraki değerlendirme türden (TDK-10).
+export async function muafiyetKarari(db: Db, kullanici: Kullanici, id: number, surum: number, karar: 'onayla' | 'reddet'): Promise<{ surum: number }> {
+  const m = await sorgular.muafiyetKilitle(db, id);
+  if (m === null) throw bulunamadi(TD_ILETILERI.muafiyetYok);
+  if (m.asama !== 'oneri') throw cakisma(TD_ILETILERI.muafiyetKapali);
+  if (m.surum !== surum) throw eskiSurum();
+  if (m.onerenId === kullanici.id) throw yetkiYok(TD_ILETILERI.muafiyetDortGoz);
+  if (karar === 'onayla') {
+    const bugun = tesisGunu(Date.now());
+    const red = muafiyetReddi(m.tur, m.bitis, bugun);
+    if (red !== null) throw dogrulama(red, 'bitis');
+    await listedenCikarilmadi(db, m.firmaId);
+    const simdiki = await sorgular.durumSurumu(db, m.firmaId);
+    const yazildi = await sorgular.elleDurumYaz(db, m.firmaId, {
+      durum: 'onayli', gerekce: `Muafiyet: ${TD_MUAFIYET_ADLARI[m.tur]}`, muafiyetTuru: m.tur, sonraki: muafiyetSonrakisi(m.tur, m.bitis, bugun), kisiId: kullanici.id,
+    }, simdiki?.surum ?? null);
+    if (yazildi === null) throw eskiSurum();
+  }
+  const s = await sorgular.muafiyetKarar(db, id, karar === 'onayla' ? 'onaylandi' : 'reddedildi', kullanici.id, m.surum);
+  if (s === null) throw eskiSurum();
+  return s;
+}
+
+// D4: askıya alma, listeden çıkarma (Kalite) ve yeniden açma (yönetici); hepsi gerekçeli, geçmişe girer, silme yok. Yeniden açılan firma
+// Aday olur ve açık değerlendirmesi yoksa yeni "ilk" değerlendirme kaydı açılır (eski kayıt yeniden kullanılmaz).
+export async function elleDurum(db: Db, kullanici: Kullanici, firmaId: number, gecis: ElleGecis, g: TdElleDurumGovdesi): Promise<{ surum: number }> {
+  const firma = await firmaOzeti(db, firmaId);
+  if (firma === null) throw bulunamadi(TD_ILETILERI.firma);
+  const simdiki = (await tedarikciDegerlendirmeDurumlari(db, [firmaId])).get(firmaId)?.durum ?? null;
+  const red = elleGecisReddi(gecis, simdiki);
+  if (red !== null) throw cakisma(red);
+  const s = await sorgular.elleDurumYaz(db, firmaId, {
+    durum: ELLE_HEDEF[gecis], gerekce: g.gerekce, muafiyetTuru: null, sonraki: null, kisiId: kullanici.id,
+  }, g.surum);
+  if (s === null) throw eskiSurum();
+  if (gecis === 'yeniden_ac') await sorgular.degerlendirmeAc(db, firmaId, 'ilk', kullanici.id);
   return s;
 }
