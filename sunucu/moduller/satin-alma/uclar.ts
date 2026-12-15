@@ -21,11 +21,11 @@ import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi } from './belge-pdf.ts';
 import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
 import {
-  belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, satinAlmaBelgesiParametresi,
+  belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, belgeEpostasiTaslagiCevabi, satinAlmaBelgesiParametresi,
   satinAlmaBelgesiKagidiCevabi,
   satinAlmaBelgesiSorgusu,
 } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { belgeEpostasiGecmisi, belgeEpostasiGonder, belgeEpostasiHazirlik } from './belge-epostasi.ts';
+import { belgeEpostasiGecmisi, belgeEpostasiGonder, belgeEpostasiHazirlik, belgeEpostasiTaslagi } from './belge-epostasi.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 
@@ -221,6 +221,12 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/gonder', yetki: 'satin-alma.yaz', tekrarKorumali: true,
     parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiGecmisiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde),
+  }),
+  // Gönderilemezken kişinin kendi programında açacağı ekli taslak (.eml); okuma gibidir, kayıt değiştirmez (yüklenen dosyanın geçici bağı dışında).
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/taslak', yetki: 'satin-alma.yaz',
+    parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiTaslagiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiTaslagi(db, kullanici, parametre.tur, parametre.id, govde),
   }),
   // 3574-1, S2 a: siparişi satın almayı yazan verir; onaya düşen sipariş öneri olarak bekler. Para kararıdır: gövde fiyatla denetime girer (kart #212).
   uc({

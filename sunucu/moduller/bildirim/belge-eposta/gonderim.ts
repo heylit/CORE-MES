@@ -40,6 +40,27 @@ export interface BelgeGonderimIstegi {
 const ADRES = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,63}$/;
 const adresMi = (a: string): boolean => basligaGirerMi(a) && ADRES.test(a);
 
+function konuDenetle(konu0: string, metin: string): string {
+  const konu = konu0.trim();
+  if (konu === '' || konu.length > BELGE_KONU_EN_UZUN || !basligaGirerMi(konu)) throw dogrulama('Konu bir satır olmalı (en çok 200 karakter).', 'konu');
+  if (metin.length > BELGE_GONDERIM_METIN_EN_UZUN) throw dogrulama('Metin çok uzun.', 'metin');
+  return konu;
+}
+
+function ekleriDenetle(girilen: BelgeGonderimIstegi['ekler']): { ad: string; mime: string; icerik: Buffer; kaynak: BelgeEkKaynagi }[] {
+  if (girilen.length > BELGE_EK_EN_COK) throw dogrulama(`En çok ${String(BELGE_EK_EN_COK)} ek gönderilir.`, 'ekler');
+  const ekler: { ad: string; mime: string; icerik: Buffer; kaynak: BelgeEkKaynagi }[] = [];
+  for (const e of girilen) {
+    const ad = e.ad.trim();
+    if (ad === '' || ad.length > 200 || !basligaGirerMi(ad)) throw dogrulama('Ek adı bir satır olmalı (en çok 200 karakter).', 'ekler');
+    const mime = e.icerik.length === 0 ? null : ekTuruBul(ad, e.icerik);
+    if (mime === null) throw dogrulama(`"${ad}" gönderilemez: yalnız PDF, PNG, JPEG, Office ve zip dosyası (tür içerikten denetlenir).`, 'ekler');
+    ekler.push({ ad, mime, icerik: e.icerik, kaynak: e.kaynak });
+  }
+  if (ekToplamiAsarMi(ekler.map((e) => e.icerik.length), BELGE_EK_TOPLAM_EN_COK)) throw dogrulama('Eklerin toplamı 20 MB\'ı geçemez.', 'ekler');
+  return ekler;
+}
+
 export async function belgeEpostasiKuyrugaAl(db: Db, g: BelgeGonderimIstegi): Promise<{ id: number }> {
   const durum = await belgeEpostasiDurumu(db);
   if (!durum.acik) throw cakisma(durum.neden ?? 'Belge e-postası kapalı.');
@@ -48,23 +69,12 @@ export async function belgeEpostasiKuyrugaAl(db: Db, g: BelgeGonderimIstegi): Pr
   if (ayar === null) throw cakisma('Posta sunucusu adresi ortam ayarında tanımlı değil.');
   const kime = g.kime.trim().toLowerCase();
   if (!adresMi(kime)) throw dogrulama('Kime adresi geçersiz.', 'kime');
-  const konu = g.konu.trim();
-  if (konu === '' || konu.length > BELGE_KONU_EN_UZUN || !basligaGirerMi(konu)) throw dogrulama('Konu bir satır olmalı (en çok 200 karakter).', 'konu');
-  if (g.metin.length > BELGE_GONDERIM_METIN_EN_UZUN) throw dogrulama('Metin çok uzun.', 'metin');
+  const konu = konuDenetle(g.konu, g.metin);
   const cc = [...new Set(g.cc.map((a) => a.trim().toLowerCase()))].filter((a) => a !== kime);
   if (!cc.every(adresMi)) throw dogrulama('CC adreslerinden biri geçersiz.', 'cc');
   const ccRed = ccKurali(cc, kime, ayar.alanAdlari);
   if (ccRed !== null) throw dogrulama(ccRed, 'cc');
-  if (g.ekler.length > BELGE_EK_EN_COK) throw dogrulama(`En çok ${String(BELGE_EK_EN_COK)} ek gönderilir.`, 'ekler');
-  const ekler: { ad: string; mime: string; icerik: Buffer; kaynak: BelgeEkKaynagi }[] = [];
-  for (const e of g.ekler) {
-    const ad = e.ad.trim();
-    if (ad === '' || ad.length > 200 || !basligaGirerMi(ad)) throw dogrulama('Ek adı bir satır olmalı (en çok 200 karakter).', 'ekler');
-    const mime = e.icerik.length === 0 ? null : ekTuruBul(ad, e.icerik);
-    if (mime === null) throw dogrulama(`"${ad}" gönderilemez: yalnız PDF, PNG, JPEG, Office ve zip dosyası (tür içerikten denetlenir).`, 'ekler');
-    ekler.push({ ad, mime, icerik: e.icerik, kaynak: e.kaynak });
-  }
-  if (ekToplamiAsarMi(ekler.map((e) => e.icerik.length), BELGE_EK_TOPLAM_EN_COK)) throw dogrulama('Eklerin toplamı 20 MB\'ı geçemez.', 'ekler');
+  const ekler = ekleriDenetle(g.ekler);
   const id = await s.gonderimYaz(db, {
     kisiId: g.kisiId, belgeTuru: g.belgeTuru, belgeKaydi: g.belgeKaydi, belgeNo: g.belgeNo.trim(), belgeSurumu: g.belgeSurumu, pdfOzeti: g.pdfOzeti,
     firmaId: g.firmaId, firmaAdi: g.firmaAdi.trim(), kime, cc,
@@ -75,6 +85,26 @@ export async function belgeEpostasiKuyrugaAl(db: Db, g: BelgeGonderimIstegi): Pr
 
 const html = (metin: string): string =>
   `<div>${metin.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r?\n/g, '<br>')}</div>`;
+
+export type BelgeTaslagiIstegi = Pick<BelgeGonderimIstegi, 'kisiId' | 'firmaAdi' | 'kime' | 'cc' | 'konu' | 'metin' | 'ekler'>;
+
+// Sistemden gönderilemezken (özellik kapalı, hesap yok) kişinin kendi programında açacağı ekli taslak (.eml). Kuyruğa girmez, deftere
+// yazılmaz, posta sunucusuna bağlanmaz; kişi kendi programından gönderir. Ekler gönderimdeki kuralla denetlenir. CC alan adı kuralı
+// sistemin gönderdiği iletiye aittir; taslakta kişi kendi programında değiştirebileceği için yalnız biçim denetlenir.
+export async function belgeTaslagiKur(db: Db, g: BelgeTaslagiIstegi, simdi: Date): Promise<string> {
+  const kime = g.kime.trim().toLowerCase();
+  if (!adresMi(kime)) throw dogrulama('Kime adresi geçersiz.', 'kime');
+  const konu = konuDenetle(g.konu, g.metin);
+  const cc = [...new Set(g.cc.map((a) => a.trim().toLowerCase()))].filter((a) => a !== kime);
+  if (!cc.every(adresMi)) throw dogrulama('CC adreslerinden biri geçersiz.', 'cc');
+  const ekler = ekleriDenetle(g.ekler);
+  const gonderen = (await kisiIsEpostalari(db, [g.kisiId])).get(g.kisiId) ?? '';
+  const ad = (await kisiAdlari(db, [g.kisiId])).get(g.kisiId) ?? '';
+  return iletiKur(gonderen, {
+    alici: kime, aliciAdi: g.firmaAdi, gonderenAdi: ad, konu, metin: g.metin, html: html(g.metin), simgePng: null,
+    cc, ekler: ekler.map((e) => ({ ad: e.ad, mime: e.mime, icerik: e.icerik })), otomatik: false, taslak: true,
+  }, simdi, randomBytes(9).toString('hex'));
+}
 
 export interface BelgeTuruSonucu { gonderilen: number; hata: number; ertelenen: number }
 const SIRA_SINIRI = 10;
