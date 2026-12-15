@@ -500,6 +500,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   })));
   const projeEmri = emirId !== '' ? emirId : (kalemler.find((x) => x.emirId !== '')?.emirId ?? '');
   const emirProjesi = (emirler.data?.emirler ?? []).find((e) => String(e.id) === projeEmri)?.proje ?? null;
+  // Emir seçilince elle seçilen proje bırakılır: emir kalkınca eski seçim geri gelip gönderilmesin.
+  useEffect(() => { if (projeEmri !== '') projeIdYaz(''); }, [projeEmri]);
   const emirSecenekleri = (emirler.data?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: `${e.emirNo} · ${e.parcaNo} ${e.parcaAd}`, no: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}` }));
   const gonder = useMutation({
     mutationFn: (govde: HizliAcGovdesi) =>

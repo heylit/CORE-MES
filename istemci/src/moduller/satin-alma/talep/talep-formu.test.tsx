@@ -224,5 +224,18 @@ describe('4507 madde 1: talebin projesi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     await waitFor(() => expect(gonderilen).toHaveLength(2));
     expect(gonderilen[1]).toMatchObject({ uretimEmriId: 31, projeId: null });
+    // Emir kalkınca proje seçimi boş gelir; önce seçilen proje geri gelmez ve gönderilmez.
+    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-UE-0031 · ORN-P-31 ORN parça')).toBe(true));
+    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
+    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '31' } });
+    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '' } });
+    expect((within(bilgi).getByLabelText(/^Proje/) as HTMLSelectElement).value).toBe('');
+    adiylaYaz();
+    fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
+    fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
+    fireEvent.change(miktar(), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(3));
+    expect(gonderilen[2]).toMatchObject({ uretimEmriId: null, projeId: null });
   });
 });
