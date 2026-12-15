@@ -9,8 +9,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 export const SATIN_ALMA_SAYFALARI = [
   // 4414: Taleplerim ayrı sayfa olmaktan çıkar; talep açan kişi Satın Alma'yı yalnız Talepler maddesiyle görür (veya, 4082).
   { yol: '/satin-alma', islem: 'sayfa.satin-alma', veya: ['sayfa.taleplerim', 'sayfa.tedarikci-degerlendirme'], baslik: 'Satın Alma', simge: 'truck', grup: 'Satın Alma', sira: 10 },
-  // 4513: Kalite ve planlama Satın Alma'yı yalnız Tedarikçiler > Değerlendirme ile görür; adres oraya yönlenir.
-  { yol: '/tedarikci-degerlendirme', islem: 'sayfa.tedarikci-degerlendirme', baslik: 'Tedarikçi değerlendirme', simge: 'check', grup: 'Satın Alma', sira: 20, menudeGizli: true },
+  // 4513: Kalite Satın Alma'yı yalnız Tedarikçiler > Değerlendirme ile görür; kısa adres oraya yönlenir.
+  { yol: '/tedarikci-degerlendirme', islem: 'sayfa.tedarikci-degerlendirme', baslik: 'Tedarikçi değerlendirme', simge: 'check', grup: 'Kalite', sira: 90, menudeGizli: true },
   { yol: '/taleplerim', islem: 'sayfa.taleplerim', baslik: 'Taleplerim', simge: 'edit', grup: 'Planlama', sira: 60, menudeGizli: true },
 ] as const satisfies readonly SayfaTanimi[];
 
