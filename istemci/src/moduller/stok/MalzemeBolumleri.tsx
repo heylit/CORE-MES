@@ -70,7 +70,7 @@ function Hareketler({ id, tur }: { id: number; tur?: 'transfer' }) {
   const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'malzeme-hareket', id, tur ?? ''], queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler?malzemeId=${id}${tur ? `&tur=${tur}` : ''}&sayfaBoyu=50`) });
   const baslik = tur ? 'Transferler' : 'Bütün hareketler';
   if (h.isError) return <Kart baslik={baslik}><DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} /></Kart>;
-  return <Kart baslik={baslik} sag={<Link to={`/stok/hareketler?malzemeId=${id}${tur ? `&tur=${tur}` : ''}`}>CSV ve süzgeç</Link>}>{h.isPending ? <DurumKutusu durum="yukleniyor" /> : <HareketTablosu satirlar={h.data.satirlar} saatle />}</Kart>;
+  return <Kart baslik={baslik} sag={<Link to={`/stok?bolum=yapilanlar&malzemeId=${id}${tur ? `&tur=${tur}` : ''}`}>CSV ve süzgeç</Link>}>{h.isPending ? <DurumKutusu durum="yukleniyor" /> : <HareketTablosu satirlar={h.data.satirlar} saatle />}</Kart>;
 }
 
 type DuzeltmeSatiri = SonDuzeltmelerCevabi['satirlar'][number];
@@ -99,7 +99,7 @@ const KART_DURUMU = (k: RefakatKartlariSatiri) => (k.refakat.durum === 'iptal' ?
 function Akis({ id }: { id: number }) {
   const l = useQuery({ queryKey: anahtarlar.liste('refakat-kartlari', { durum: 'tumu', malzemeId: id }), queryFn: () => api.get<RefakatKartlariCevabi>(`/stok/refakat-kartlari?durum=tumu&malzemeId=${id}`) });
   const sutunlar: Sutun<RefakatKartlariSatiri>[] = [
-    { anahtar: 'kart', baslik: 'Kart', mono: true, sabit: 'sol', hucre: (k) => <Link to={`/stok/refakat-kartlari?kart=${k.refakat.id}`}>{k.refakat.etiket}</Link>, csv: (k) => k.refakat.etiket },
+    { anahtar: 'kart', baslik: 'Kart', mono: true, sabit: 'sol', hucre: (k) => <Link to={`/stok?bolum=yapilanlar&liste=akis&kart=${k.refakat.id}`}>{k.refakat.etiket}</Link>, csv: (k) => k.refakat.etiket },
     { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (k) => k.refakat.emirNo ?? '—' },
     { anahtar: 'urun', baslik: 'Ürün', kes: true, hucre: (k) => k.urun?.ad ?? '—' },
     { anahtar: 'lot', baslik: 'Lot', mono: true, hucre: (k) => k.refakat.lotNo ?? 'Lot bekliyor' },
@@ -108,7 +108,7 @@ function Akis({ id }: { id: number }) {
     { anahtar: 'zaman', baslik: 'Açılış', kirilmaz: true, hucre: (k) => zamanMetni(k.refakat.kayitZamani) },
   ];
   return (
-    <Kart baslik="Malzeme akışı (refakat kartları)" sag={<Link to="/stok/refakat-kartlari">Bütün kartlar</Link>}>
+    <Kart baslik="Malzeme akışı (refakat kartları)" sag={<Link to="/stok?bolum=yapilanlar&liste=akis">Bütün kartlar</Link>}>
       {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
         : l.isPending ? <DurumKutusu durum="yukleniyor" />
         : <Tablo etiket="Malzeme akışı" kip="kayit" sutunlar={sutunlar} satirlar={l.data.kartlar} satirAnahtari={(k) => k.refakat.id} bosMesaj="Bu malzemeyle açılmış refakat kartı yok." />}
@@ -127,7 +127,7 @@ function Fisler({ id }: { id: number }) {
     { anahtar: 'satir', baslik: 'Satır', hizala: 'sag', hucre: (f) => f.satirSayisi },
   ];
   return (
-    <Kart baslik="Fişler ve belgeler" sag={<Link to="/stok/malzeme-fisleri">Bütün belgeler</Link>}>
+    <Kart baslik="Fişler ve belgeler" sag={<Link to="/stok?bolum=yapilanlar&liste=belgeler">Bütün belgeler</Link>}>
       {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
         : l.isPending ? <DurumKutusu durum="yukleniyor" />
         : <Tablo etiket="Fişler ve belgeler" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(f) => `${f.tur}-${f.id}`} bosMesaj="Bu malzemenin fişi yok." />}

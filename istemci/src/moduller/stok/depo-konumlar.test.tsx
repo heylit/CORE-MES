@@ -125,7 +125,7 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
     expect(await screen.findByText('Hareket yok.')).toBeTruthy();
     expect(konum()).toBe('/stok/depo/konumlar/41?bolum=hareketler');
     expect(istekler.map((i) => i.yol)).toContain('/stok/hareketler?konumId=41&sayfaBoyu=50');
-    expect(screen.getByRole('link', { name: 'CSV ve süzgeç' }).getAttribute('href')).toBe('/stok/hareketler?konumId=41');
+    expect(screen.getByRole('link', { name: 'CSV ve süzgeç' }).getAttribute('href')).toBe('/stok?bolum=yapilanlar&konumId=41');
   });
 
   it('Sayım sekmesi fazla ve eksik sayımları birlikte, yeniden eskiye gösterir; Kör sayım Malzemeler\'de sayımı açar', async () => {

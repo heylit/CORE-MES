@@ -48,7 +48,7 @@ type KonumBolumu = (typeof KONUM_BOLUMLERI)[number];
 function KonumHareketleri({ id }: { id: number }) {
   const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-hareket', id], queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler?konumId=${id}&sayfaBoyu=50`) });
   return (
-    <Kart baslik="Bu konumun hareketleri" sag={<Link to={`/stok/hareketler?konumId=${id}`}>CSV ve süzgeç</Link>}>
+    <Kart baslik="Bu konumun hareketleri" sag={<Link to={`/stok?bolum=yapilanlar&konumId=${id}`}>CSV ve süzgeç</Link>}>
       {h.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} /> : h.isPending ? <DurumKutusu durum="yukleniyor" /> : <HareketTablosu satirlar={h.data.satirlar} saatle />}
     </Kart>
   );

@@ -10,7 +10,7 @@ import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { CIKIS_NEDENI, HAREKET_ETIKETI, HAREKET_KAYNAGI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
-import { SayfaBasi, hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
 import { hareketStatusu, useStatuAdi } from './statu.ts';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
@@ -51,7 +51,7 @@ function useHareketSutunlari(geriAl?: (h: Hareket) => void, saatle?: boolean): S
     { anahtar: 'fis', baslik: 'Belge', hucre: (h) => (h.fisId === null && h.hareketFisiNo == null ? '—' : <>
       {h.fisId !== null && <Link to={`/stok/fisler/${h.fisId}`}>Fiş {h.fisNo}</Link>}
       {h.fisId !== null && h.hareketFisiNo != null && ' · '}
-      {h.hareketFisiNo != null && <Link to={`/stok/hareketler?metin=${encodeURIComponent(h.hareketFisiNo)}`}>{h.hareketFisiNo}</Link>}
+      {h.hareketFisiNo != null && <Link to={`/stok?bolum=yapilanlar&metin=${encodeURIComponent(h.hareketFisiNo)}`}>{h.hareketFisiNo}</Link>}
     </>) },
     ...(geriAl ? [{ anahtar: 'eylem', baslik: '', sabit: 'sag' as const, hucre: (h: Hareket) => (h.tur !== 'geri_alma' && !h.geriAlindi && h.girisKaynagi !== 'mal_kabul' && h.otomatik !== true ? <Dugme onClick={() => geriAl(h)}>Geri al</Dugme> : <span />) }] : []),
   ];
@@ -104,6 +104,7 @@ function EmirSuzgeci({ deger, degistir }: { deger: number | ''; degistir: (v: nu
   );
 }
 
+// 4470 D8c: Depo işleri > Yapılanlar > Hareketler listesi (eski /stok/hareketler buraya yönlenir).
 export function Hareketler() {
   const geriAlabilir = useIslem('stok.geri-al');
   const statuAdi = useStatuAdi();
@@ -153,8 +154,10 @@ export function Hareketler() {
   const gunBasliklari = new Map((l.data?.satirlar ?? []).map((h) => [gunAnahtari(h.zaman), gunBasligi(h.zaman)] as const));
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Hareketler" aciklama="Giriş, çıkış, taşıma, sayım ve geri almalar. Hareket silinmez; düzeltme ters harekettir."
-        sag={<Dugme simge="sort" disabled={!l.data?.satirlar.length} yukleniyor={indiriliyor} onClick={() => void indir()}>CSV indir</Dugme>} />
+      <div className="tc-stok-bas">
+        <p className="tc-stok-not">Giriş, çıkış, taşıma, sayım ve geri almalar. Hareket silinmez; düzeltme ters harekettir.</p>
+        <Dugme simge="sort" disabled={!l.data?.satirlar.length} yukleniyor={indiriliyor} onClick={() => void indir()}>CSV indir</Dugme>
+      </div>
       {/* 3911 b: tür sekmeleri görünüm sekmesidir, günler tek tablonun grup başlığıdır; arama ve kaynak tablonun araç çubuğunda. */}
       <Kart>
         <div className="tc-stok-iki tc-stok-hareket-suzgec">

@@ -9,7 +9,7 @@ import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { LISTE_FISI_ETIKETI, LISTE_FISI_SIMGESI, LISTE_FISI_TURLERI, LOGO_FIS_ETIKETI, LOGO_FIS_SUZGECLERI, LOGO_FIS_TONU, zamanMetni } from './gorunum.ts';
-import { SayfaBasi, hataMetni } from './ortak.tsx';
+import { hataMetni } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -45,7 +45,7 @@ export const ayrintiYolu = (f: MalzemeFisiListeSatiri) => (
   f.tur === 'mal_kabul' ? `/stok/mal-kabul/${f.id}`
   : f.tur === 'teslim_fisi' ? `/stok/fisler/${f.id}`
   : f.tur === 'toplama' ? `/stok/hazirlik/${f.id}`
-  : f.tur === 'hareket_fisi' ? `/stok/hareketler?metin=${encodeURIComponent(f.no)}`
+  : f.tur === 'hareket_fisi' ? `/stok?bolum=yapilanlar&metin=${encodeURIComponent(f.no)}`
   : `/stok/malzeme-fisleri/${f.id}`);
 const ayriKaynak = new Set<ListeFisiTuru>(['mal_kabul', 'teslim_fisi', 'toplama', 'hareket_fisi']);
 
@@ -59,6 +59,7 @@ function csvIndir(satirlar: MalzemeFisiListeSatiri[]) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// 4470 D8c: Depo işleri > Yapılanlar > Belgeler listesi (eski /stok/malzeme-fisleri buraya yönlenir).
 export function MalzemeFisleri() {
   const liste = useListeDurumu({
     suzgecler: { tur: '' as '' | ListeFisiTuru, logoDurumu: '' as '' | (typeof LOGO_FIS_SUZGECLERI)[number], metin: '', uretimEmriId: '' as number | '' },
@@ -82,8 +83,10 @@ export function MalzemeFisleri() {
   const gunBasliklari = new Map((l.data?.satirlar ?? []).map((f) => [gunAnahtari(f.acilis), gunBasligi(f.acilis)] as const));
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Belgeler" aciklama="Stoğun bütün belgeleri tek listede: malzeme fişleri, mal kabul, teslim fişi ve toplama listesi; hareket fişleri kendi sekmesinde. Belge stok hareketinden oluşur; elle düzenlenmez."
-        sag={<Dugme simge="download" disabled={!l.data?.satirlar.length} onClick={() => l.data && csvIndir(l.data.satirlar)}>CSV indir</Dugme>} />
+      <div className="tc-stok-bas">
+        <p className="tc-stok-not">Stoğun bütün belgeleri tek listede: malzeme fişleri, mal kabul, teslim fişi ve toplama listesi; hareket fişleri kendi sekmesinde. Belge stok hareketinden oluşur; elle düzenlenmez.</p>
+        <Dugme simge="download" disabled={!l.data?.satirlar.length} onClick={() => l.data && csvIndir(l.data.satirlar)}>CSV indir</Dugme>
+      </div>
       {/* 3911 b: tür sekmeleri görünüm sekmesidir; günler tek tablonun grup başlığıdır. */}
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (

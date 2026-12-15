@@ -70,12 +70,13 @@ describe('Malzeme tablosu (2905)', () => {
   });
 
   it('satırdan hareketlere gidilir; satır seçimi tetiklenmez', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/malzemeler': () => json(200, cevap([SATIR])), 'GET /stok/panel': () => json(200, PANEL) });
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/malzemeler': () => json(200, cevap([SATIR])), 'GET /stok/panel': () => json(200, PANEL) });
     ac('/stok/malzemeler');
     await screen.findByText('Deneme sac');
     fireEvent.click(screen.getByRole('button', { name: 'Deneme sac: diğer işlemler' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Hareketler' }));
-    expect(await screen.findByRole('heading', { name: 'Hareketler' })).toBeTruthy();
+    expect(within(await screen.findByRole('group', { name: 'Yapılanlar listesi' })).getByRole('button', { name: 'Hareketler', pressed: true })).toBeTruthy();
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/hareketler') && i.yol.includes(`malzemeId=${SATIR.malzemeId}`))).toBe(true));
     expect(screen.queryByRole('table', { name: 'Malzeme stokları' })).toBeNull();
   });
 

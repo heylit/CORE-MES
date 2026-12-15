@@ -70,10 +70,10 @@ describe('Malzeme fişleri', () => {
     ];
     const istekler = sunucuKur(OKUYUCU, { 'GET /stok/malzeme-fisleri': () => json(200, liste(satirlar)) });
     ac('/stok/malzeme-fisleri');
-    expect(await screen.findByRole('heading', { name: 'Belgeler' })).toBeTruthy();
+    expect(within(await screen.findByRole('group', { name: 'Yapılanlar listesi' })).getByRole('button', { name: 'Belgeler', pressed: true })).toBeTruthy();
     expect((await screen.findByRole('link', { name: 'TF-000041' })).getAttribute('href')).toBe('/stok/fisler/41');
     expect(screen.getByRole('link', { name: 'TL-000042' }).getAttribute('href')).toBe('/stok/hazirlik/42');
-    expect(screen.getByRole('link', { name: 'HF-000043' }).getAttribute('href')).toBe('/stok/hareketler?metin=HF-000043');
+    expect(screen.getByRole('link', { name: 'HF-000043' }).getAttribute('href')).toBe('/stok?bolum=yapilanlar&metin=HF-000043');
     expect(screen.getByText('Hazırlık')).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'Belgeler görünümleri' })).getByRole('button', { name: 'Hareket fişi' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('tur=hareket_fisi'))).toBe(true));

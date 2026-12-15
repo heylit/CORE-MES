@@ -46,7 +46,7 @@ describe('Malzeme içi sekmeler (4470 D4, T12)', () => {
     const istekler = sunucuKur(OKUYUCU, { ...temel, 'GET /stok/refakat-kartlari': () => json(200, { kartlar: [kart], sinirda: false }) });
     ac('/stok/malzemeler/901?bolum=akis');
     const bag = await screen.findByRole('link', { name: 'UE-000012-P1' });
-    expect(bag.getAttribute('href')).toBe('/stok/refakat-kartlari?kart=12');
+    expect(bag.getAttribute('href')).toBe('/stok?bolum=yapilanlar&liste=akis&kart=12');
     expect(istekler.map((i) => i.yol)).toContain('/stok/refakat-kartlari?durum=tumu&malzemeId=901');
   });
   it('Belgeler sekmesi fişleri malzemeyle ister; mal kabul kendi tablosunda kaldığından fiş listesinde yinelenmez', async () => {

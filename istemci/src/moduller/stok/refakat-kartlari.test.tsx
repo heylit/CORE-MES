@@ -217,6 +217,7 @@ describe('Refakat kartları sayfası (kart #708)', () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: ['sayfa.stok', 'sayfa.akis'] }, {
       'GET /stok/refakat-kartlari': () => json(200, { kartlar: [{ refakat: yetim, emir: 'okunamadi', urun: null, adet: null, teslim: null, adimSayisi: null }], sinirda: false }),
       'GET /akis/refakat-kartlari': () => json(200, { kartlar: [] }),
+      'GET /stok/refakat-partileri/16/akis': () => json(200, { teslimler: [], ortakIdler: [], sinirda: false }),
     });
     ac('/stok/refakat-kartlari');
     const panel = await screen.findByLabelText('Kart ayrıntısı');

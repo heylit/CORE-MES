@@ -27,7 +27,7 @@ type Islem = { tur: 'cikis' | 'tasima' | 'statu'; b: BakiyeSatiri } | { tur: 'ur
 
 type SonParti = SonPartilerCevabi['partiler'][number];
 const PARTI_SUTUNLARI: Sutun<SonParti>[] = [
-  { anahtar: 'lot', baslik: 'Lot no', mono: true, sabit: 'sol', hucre: (p) => <Link to={`/stok/hareketler?partiId=${p.partiId}`}>{p.lotNo}</Link>, csv: (p) => p.lotNo },
+  { anahtar: 'lot', baslik: 'Lot no', mono: true, sabit: 'sol', hucre: (p) => <Link to={`/stok?bolum=yapilanlar&partiId=${p.partiId}`}>{p.lotNo}</Link>, csv: (p) => p.lotNo },
   { anahtar: 'parti', baslik: 'Tedarikçi parti', kes: true, hucre: (p) => p.tedarikciPartiNo ?? '—' },
   { anahtar: 'dokum', baslik: 'Döküm no', mono: true, hucre: (p) => p.dokumNo ?? '—' },
   { anahtar: 'sertifikaNo', baslik: 'Sertifika no', mono: true, hucre: (p) => p.sertifikaNo ?? '—' },
@@ -273,7 +273,7 @@ export function MalzemeAyrinti() {
     { anahtar: 'zemin', baslik: 'Zemin', mono: true, hucre: (b) => b.zemin ?? '—' },
     // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satır "Serbest" değildir; durumunu Kalite sütunu söyler.
     ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? 'Serbest' : '—') }] : []),
-    { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.partiId === null ? 'Parti bilinmiyor' : <Link to={`/stok/hareketler?partiId=${b.partiId}`}>{b.partiEtiketi}</Link>), csv: (b) => (b.partiId === null ? 'Parti bilinmiyor' : b.partiEtiketi) },
+    { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.partiId === null ? 'Parti bilinmiyor' : <Link to={`/stok?bolum=yapilanlar&partiId=${b.partiId}`}>{b.partiEtiketi}</Link>), csv: (b) => (b.partiId === null ? 'Parti bilinmiyor' : b.partiEtiketi) },
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },

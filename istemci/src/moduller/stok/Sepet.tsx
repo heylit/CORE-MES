@@ -230,7 +230,7 @@ export function Sepet({ gomulu = false }: { gomulu?: boolean } = {}) {
               <span className="tc-stok-not">{zamanMetni(x.zaman)} · {x.satirSayisi} hareket · {x.hedefKonumKod ?? (x.cikisNedeni ? CIKIS_NEDENI[x.cikisNedeni] : '')}</span></li>
           ))}
           {tekiller.map((x) => (
-            <li key={`h${x.id}`}><Link to={`/stok/hareketler?metin=${encodeURIComponent(x.hareketFisiNo!)}`}><strong className="tc-stok-mono">{x.hareketFisiNo}</strong></Link>
+            <li key={`h${x.id}`}><Link to={`/stok?bolum=yapilanlar&metin=${encodeURIComponent(x.hareketFisiNo!)}`}><strong className="tc-stok-mono">{x.hareketFisiNo}</strong></Link>
               <span className="tc-stok-not">{zamanMetni(x.zaman)} · {x.malzemeAd ?? `Kart ${x.malzemeId}`} · {miktarMetni(x.miktar)} · {x.kaynakKonumKod ?? '—'} → {x.hedefKonumKod ?? '—'}</span></li>
           ))}
         </ul>
