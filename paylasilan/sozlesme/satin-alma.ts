@@ -684,7 +684,8 @@ export const parcaliOnayaGonderCevabi = z.object({ kaynak: talepSemasi, ayrilan:
 export const projeSecenekleriCevabi = z.object({ projeler: z.array(projeSecenegiSemasi) });
 export type ProjeSecenekleriCevabi = z.output<typeof projeSecenekleriCevabi>;
 export const acikEmirlerCevabi = z.object({
-  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string() })),
+  // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
+  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional() })),
 });
 export type AcikEmirlerCevabi = z.output<typeof acikEmirlerCevabi>;
 
@@ -1098,6 +1099,8 @@ export const hizliAcGovdesi = z.object({
   ihtiyacTarihi: tarih.nullable().prefault(null),
   aciklama: metin(4000),
   uretimEmriId: z.number().int().positive().max(2147483647).nullable().prefault(null),
+  // 4507 (madde 1): emirsiz talebin projesi; emirli talepte boştur (proje emirden gelir, sunucu reddeder).
+  projeId: z.number().int().positive().max(2147483647).nullable().optional(),
   kalemler: z.array(hizliKalemSemasi).min(1, 'En az bir kalem girin.').max(50),
 });
 export const TALEP_SEBEPLERI = ['elle', 'fason', 'plan', 'siparis', 'emir'] as const;
@@ -1113,6 +1116,8 @@ export const talebimSemasi = z.object({
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
   uretimEmriNo: z.string().nullable(),
+  // 4507 (madde 1): talebin projesi; emirli talepte emrin projesi. Projesizse null; eski sunucu göndermez.
+  proje: projeSecenegiSemasi.nullable().optional(),
   // 898 a: fason ön talepten açılan talep "fason", gerisi "elle". Kalemde uygulanan parça ("kod · ad") ve fason adım ("emir no · Op n").
   kaynak: z.enum(['elle', 'fason']),
   // 4414: Talep sebebi sütunu: talebin hangi ön talepten (fason adım, plan ihtiyacı, satış siparişi) ya da üretim emrinden açıldığı; serbest talep "elle".

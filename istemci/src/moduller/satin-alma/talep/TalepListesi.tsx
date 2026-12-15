@@ -152,6 +152,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
         <b>{t.baslik}</b>
       </span>
     ), (o) => <b>{onBaslik(o)}</b>) },
+    // 4507: emirli talepte emrin projesi; yalnız listede projeli talep varken çizilir.
+    { anahtar: 'proje', baslik: 'Proje', sirala: true, kes: true, kartta: true, bossaGizle: true, csv: talepte((t) => t.proje?.kod ?? null, () => null),
+      hucre: talepte<ReactNode>((t) => (t.proje ? <span title={t.proje.ad}>{t.proje.kod}</span> : null), () => null) },
     { anahtar: 'kalem', baslik: 'Kalemler', sirala: true, kes: true, kartta: true, csv: talepte(kalemOzeti, onKalem), hucre: talepte<ReactNode>((t) => kalemOzeti(t), (o) => onKalem(o)) },
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç tarihi', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.ihtiyacTarihi ?? null, (o) => o.gerekenTarih ?? null),
       suzgecMetni: (x) => { const g = x.tur === 'talep' ? x.t.ihtiyacTarihi : x.o.gerekenTarih; return g ? gunYaz(g) : null; },

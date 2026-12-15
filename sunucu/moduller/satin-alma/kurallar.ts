@@ -1593,6 +1593,8 @@ export function herkesGorunumu(b: Talebim): Talebim {
     kaynak: b.kaynak, ...(b.sebep === undefined ? {} : { sebep: b.sebep }),
     birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
+    // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
+    ...(b.proje === undefined ? {} : { proje: b.proje }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
     rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
     kalemler: b.kalemler.map((k) => ({
@@ -2490,6 +2492,12 @@ export function parcaliGonderimReddi(t: Pick<Talep, 'id' | 'durum' | 'kalemler' 
 export function kaynakKalemiReddi(eski: Pick<Talep, 'kaynaklar'>, yeniKalemler: readonly { id: string }[]): string | null {
   const kalan = new Set(yeniKalemler.map((k) => k.id));
   return (eski.kaynaklar ?? []).some((x) => x.kalemIdleri.some((id) => !kalan.has(id))) ? ILETILER.kaynakKalemiSilinmez : null;
+}
+
+// 4507 (madde 1): talebin projesi kendi seçtiği proje, yoksa emrinin projesi; ikisi de yoksa null.
+export function talepProjesi<P>(t: { projeId?: number | null; uretimEmriId: number | null }, projeler: ReadonlyMap<number, P>, emirProjeleri: ReadonlyMap<number, number>): P | null {
+  const id = t.projeId ?? (t.uretimEmriId === null ? undefined : emirProjeleri.get(t.uretimEmriId));
+  return id === undefined ? null : projeler.get(id) ?? null;
 }
 
 // 2611 a: proje yalnız emre bağlı olmayan talepte seçilir; yeni seçilen proje aktiftir (değişmeyen eski proje durumu değişse de kalır).
