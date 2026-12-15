@@ -70,10 +70,10 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     return r.govde.onTalepler.filter((x): x is SiparisOnTalep => x.kaynak === 'siparis');
   };
-  const talepAc = (kalemler: { malzemeNo: number; miktar: string; satisSiparisSatiriId?: number }[], tur = 'malzeme') =>
+  const talepAc = (kalemler: { malzemeNo: number; miktar: string; satisSiparisSatiriId?: number }[], tur = 'malzeme', kim = cerezTalep) =>
     istek<Hata & { id: string; no: string }>('POST', '/satin-alma-talepleri/hizli-ac', {
       id: randomUUID(), tur, ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: kalemler.map((k) => ({ aciklama: '', ...k })),
-    }, cerezTalep);
+    }, kim);
 
   before(async () => {
     ortam = await testVeritabaniKur('satin_alma_satis_on_talep');
@@ -109,6 +109,8 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     assert.deepEqual([(await talepAc([{ malzemeNo: baska, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }])).govde.mesaj], [ILETILER.satisKartFarkli]);
     assert.equal((await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[1]! }])).govde.mesaj, ILETILER.satisOnTalepYok, '"Stoktan" kalem ön talep değil');
     assert.equal((await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }], 'hizmet')).durum, 400);
+    const satinAlma = await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }], 'malzeme', cerez);
+    assert.deepEqual([satinAlma.durum, satinAlma.govde.mesaj], [403, ILETILER.onTalepSatinAlmaya], '4507 madde 3: satın alma (yaz) satış ön talebini talebe çevirmez');
     const t = await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }]);
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
     const bag = await o().sahip.sorgu<{ satir: number | null }>('SELECT satis_siparis_satiri_id AS satir FROM satin_alma_talep_kalemi WHERE talep_id = $1', [t.govde.id]);
