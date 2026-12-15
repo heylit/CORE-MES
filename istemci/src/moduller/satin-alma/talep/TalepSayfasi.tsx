@@ -75,7 +75,7 @@ function Kalemler({ t }: { t: Talebim }) {
   return (
     <div className="sa-ts-bolum sa-ts-kalemler">
       <Tablo etiket={`${t.no} kalemleri`} kip="kayit" sutunlar={sutunlar} satirlar={t.kalemler} satirAnahtari={(k) => k.id ?? k.ad}
-        ayrinti={t.benim ? (k) => (k.malzeme ? <KartAyrintisi m={k.malzeme} /> : null) : undefined} />
+        ayrinti={(k) => (k.malzeme ? <KartAyrintisi m={k.malzeme} ad={k.ad} /> : null)} />
       {/* Kendi talebinde bugünkü ayrıntı aynen: şartlı alternatif onayı ve çizimler (başkasının talebinde yok; çizim 3442-2). */}
       {sartlilar.map((k) => (
         <div key={k.id ?? k.ad} className="sa-talep-sartli-kalem"><span className="sa-talep-not">{k.ad}</span><SartliAlternatifler talepId={t.id} kalem={k} /></div>

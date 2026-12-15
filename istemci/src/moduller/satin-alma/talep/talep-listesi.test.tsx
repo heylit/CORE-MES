@@ -452,7 +452,7 @@ describe('4417 iş tuşları', () => {
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
-  it('4469: kalem satırı açılınca kart ayrıntısı kalem tablosunun alt satırıdır; her ad değeriyle bir çifttir', async () => {
+  it('4469, 4507: kalem satırı açılınca kart ayrıntısı kalem tablosunun alt satırında başlıklı föy kartıdır; her ad değeriyle bir çifttir', async () => {
     const malzeme = { kalite: 'ORN-K1', durum: null, islem: null, olcu: 'Ø50 mm', aciklama: null,
       ayrinti: [{ ad: 'Kalite', deger: 'ORN-K1' }, { ad: 'Ölçü', deger: 'Ø50 mm' }, { ad: 'Durum', deger: 'ORN-tavlı' }] };
     liste = [talep(1, { benim: true, duzenlenebilir: true, kalemler: [{ ad: 'Deneme mil', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme }] })];
@@ -461,8 +461,9 @@ describe('4417 iş tuşları', () => {
     await talebiAc('ST-2026-001');
     const tablo = await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
     fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: Deneme mil/ }));
-    await waitFor(() => expect(tablo.querySelector('dl[aria-label="Kart ayrıntısı"]')).toBeTruthy());
-    const dl = tablo.querySelector('dl[aria-label="Kart ayrıntısı"]')!;
+    const kart = await within(tablo).findByRole('region', { name: 'Kart ayrıntısı' });
+    expect(within(kart).getByText('Malzeme kartı')).toBeTruthy();
+    const dl = kart.querySelector('dl')!;
     expect(dl.closest('tr')?.classList.contains('tc-tablo-ayrinti')).toBe(true);
     expect(dl.closest('.sa-ts-kalemler')).toBeTruthy();
     expect([...dl.children].map((c) => [c.tagName, c.querySelector('dt')?.textContent, c.querySelector('dd')?.textContent]))

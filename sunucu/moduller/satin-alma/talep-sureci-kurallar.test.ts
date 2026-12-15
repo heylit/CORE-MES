@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { herkesGorunumu, kalanMiktar, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti, type KalemBagi, type OlayKaynagi } from './kurallar.ts';
+import { baskasininTalebi, herkesGorunumu, kalanMiktar, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti, type KalemBagi, type OlayKaynagi } from './kurallar.ts';
 
 const bagsiz: KalemBagi = { uygulanan: null, fasonAdim: null };
 
@@ -54,25 +54,40 @@ test('4414 süreç izni (T2): yalnız talep-ac; oku (planlama); fiyat-oku (oku y
   assert.deepEqual(izin(['satin-alma.oku', 'satin-alma.fiyat-oku']), { satinAlma: true, firma: true, tedarikci: true, fiyat: true, not: true });
 });
 
+const ornekTam = (): Talebim => ({
+  id: '00000000-0000-4000-8000-000000000001', no: 'ORN-ST-1', baslik: 'ORN talep', durum: 'teklif_isteniyor', ihtiyacTarihi: '2026-12-20', olusturma: '2026-12-01T08:00:00Z',
+  uretimEmriNo: null, kaynak: 'fason', sebep: 'fason', birlesme: null, surum: 3, aciklama: 'ORN gizli açıklama', duzenlenebilir: true, guncellenebilir: false,
+  talepEdenAdi: 'ORN Kişi', benim: true, oncelik: 'acil', teklifOzeti: { soruldu: 2, fiyatVeren: 1 }, rfqNo: 'RFQ-2026-001',
+  siparisler: [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }],
+  kalemler: [{
+    id: '00000000-0000-4000-8000-000000000002', aciklama: 'ORN gizli kalem notu', ad: 'ORN kalem', miktar: '4', birim: 'adet', kartBekliyor: false,
+    uygulanan: 'ORN-P · Parça', fasonAdim: 'IE-ORN · Op 20', uygulananKod: 'ORN-P', uygulananAd: 'Parça', ihtiyacTarihi: '2026-12-20', uretimEmriNo: null,
+    siparisTermini: '2026-12-22', gelenMiktar: '1', siparisPayAdedi: 1, malzemeNo: 9, kabul: null, alternatifKartlari: [],
+    sartliAlternatifler: [{ teklifId: '00000000-0000-4000-8000-000000000003', alternatif: { kalite: 'ORN' } as never, nedenler: [], izin: 'soru', izinZaman: null, izinNotu: 'ORN gizli izin notu' }],
+  }],
+});
+
 test('4414 izin listesi (6a, T1): başkasının talebinde açıklama, sürüm, şartlı alternatif ve izin notu, kart ve uygulanan parça gelmez', () => {
-  const tam: Talebim = {
-    id: '00000000-0000-4000-8000-000000000001', no: 'ORN-ST-1', baslik: 'ORN talep', durum: 'teklif_isteniyor', ihtiyacTarihi: '2026-12-20', olusturma: '2026-12-01T08:00:00Z',
-    uretimEmriNo: null, kaynak: 'fason', sebep: 'fason', birlesme: null, surum: 3, aciklama: 'ORN gizli açıklama', duzenlenebilir: true, guncellenebilir: false,
-    talepEdenAdi: 'ORN Kişi', benim: true, oncelik: 'acil', teklifOzeti: { soruldu: 2, fiyatVeren: 1 }, rfqNo: 'RFQ-2026-001',
-    siparisler: [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }],
-    kalemler: [{
-      id: '00000000-0000-4000-8000-000000000002', aciklama: 'ORN gizli kalem notu', ad: 'ORN kalem', miktar: '4', birim: 'adet', kartBekliyor: false,
-      uygulanan: 'ORN-P · Parça', fasonAdim: 'IE-ORN · Op 20', uygulananKod: 'ORN-P', uygulananAd: 'Parça', ihtiyacTarihi: '2026-12-20', uretimEmriNo: null,
-      siparisTermini: '2026-12-22', gelenMiktar: '1', siparisPayAdedi: 1, malzemeNo: 9, kabul: null, alternatifKartlari: [],
-      sartliAlternatifler: [{ teklifId: '00000000-0000-4000-8000-000000000003', alternatif: { kalite: 'ORN' } as never, nedenler: [], izin: 'soru', izinZaman: null, izinNotu: 'ORN gizli izin notu' }],
-    }],
-  };
+  const tam = ornekTam();
   const g = herkesGorunumu(tam);
   const metin = JSON.stringify(g);
   for (const gizli of ['ORN gizli', 'ORN-P', 'IE-ORN', '"surum"', '"duzenlenebilir"', '"malzemeNo"', '"sartliAlternatifler"', '"kabul"']) assert.doesNotMatch(metin, new RegExp(gizli));
   assert.equal(g.benim, false);
   assert.deepEqual([g.rfqNo, g.teklifOzeti, g.siparisler, g.talepEdenAdi, g.oncelik, g.sebep], ['RFQ-2026-001', { soruldu: 2, fiyatVeren: 1 }, [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }], 'ORN Kişi', 'acil', 'fason']);
   assert.deepEqual(g.kalemler.map((k) => [k.ad, k.miktar, k.gelenMiktar, k.siparisTermini]), [['ORN kalem', '4', '1', '2026-12-22']]);
+});
+
+test('4507 (madde 2): başkasının talebinde kart ayrıntısını satın almayı okuyan görür, talep açan görmez; diğer gizli alanlar yine gelmez', () => {
+  const malzeme = { kalite: 'ORN-K1', durum: null, islem: null, olcu: 'Ø50 mm', aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'ORN-K1' }] };
+  const tam = ornekTam();
+  const kartli: Talebim = { ...tam, kalemler: tam.kalemler.map((k) => ({ ...k, malzeme })) };
+  assert.equal(baskasininTalebi(kartli, ['satin-alma.talep-ac']).kalemler[0]!.malzeme, undefined);
+  for (const islemler of [['satin-alma.oku'], ['satin-alma.yaz'], ['satin-alma.onayla']]) {
+    const g = baskasininTalebi(kartli, islemler);
+    assert.deepEqual(g.kalemler[0]!.malzeme, malzeme);
+    assert.doesNotMatch(JSON.stringify(g), /ORN gizli|ORN-P|"surum"|"sartliAlternatifler"/);
+  }
+  assert.deepEqual(baskasininTalebi(tam, ['satin-alma.oku']).kalemler[0]!.malzeme, undefined);
 });
 
 test('4450 (T9): geçmişte "teklif istendi" yalnız gönderimi dolu firmalardan sayılır; hepsi boşsa olay yok', () => {
