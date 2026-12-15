@@ -36,4 +36,6 @@
 @media (max-width: 767px) {
   .sa-bolumlu[data-sekmeli] .td-sicil > .tc-sbaslik .tc-sbaslik-ad,
   .sa-bolumlu[data-sekmeli] .td-sicil > .tc-sbaslik .tc-sbaslik-alt { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; white-space: normal; }
+  /* Telefonda eylem çubuğu yapışkan değil: üç düğme alt alta ekranın yarısını kaplıyordu (Arayüz D2 bakışı). */
+  .td-eylemler { position: static; }
 }

@@ -180,13 +180,13 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
           </span>
         )} />
       <div className="td-gostergeler">
-        <SayiKarti baslik="İlk değerlendirme puanı" simge="check" metin={puanMetni(d === null ? null : p.puan)}
+        <SayiKarti baslik="İlk puan" simge="check" metin={puanMetni(d === null ? null : p.puan)}
           altMetin={d === null ? 'değerlendirme yok' : p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : 'yuvarlanmadan hesaplandı'}
           ton={p.eksik.length > 0 ? 'uyari' : 'bilgi'} />
         <SayiKarti baslik="Anlık puan" simge="chart" metin={puanMetni(a.anlikPuan)} altMetin="siparişlerden" />
-        <SayiKarti baslik="Sonraki değerlendirme" simge="calendar" metin={tarihMetni(a.sonrakiDegerlendirme)} />
-        <SayiKarti baslik="Sonuç (onayda)" simge="flag" metin={sonuc === null ? '–' : TD_DURUM_ADLARI[sonuc]}
-          altMetin={sonuc === 'sartli_onayli' ? 'DF 30 gün' : undefined} ton={sonuc === 'uygun_degil' ? 'hata' : sonuc === 'sartli_onayli' ? 'uyari' : 'bilgi'} />
+        <SayiKarti baslik="Sonraki" simge="calendar" metin={tarihMetni(a.sonrakiDegerlendirme)} altMetin="değerlendirme tarihi" />
+        <SayiKarti baslik="Sonuç" simge="flag" metin={sonuc === null ? '–' : TD_DURUM_ADLARI[sonuc]}
+          altMetin={sonuc === 'sartli_onayli' ? 'onayda; DF 30 gün' : 'onayda'} ton={sonuc === 'uygun_degil' ? 'hata' : sonuc === 'sartli_onayli' ? 'uyari' : 'bilgi'} />
       </div>
       <div className="td-eylemler">
         {yazar && !acik && (
