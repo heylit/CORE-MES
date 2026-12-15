@@ -17,6 +17,11 @@ export { kaliteAskisindakiTedarikciler } from './servis.ts';
 // yoktur. Firma kimliği olmayan eski kayıt kod ya da adla bağlanır (kurallar.ts). Yetkiyi çağıranın ucu denetler.
 export { tedarikciOnayDurumlari } from './servis.ts';
 export type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+// 4513: tedarikçi değerlendirme durumu (sekiz durum, teklif ve sipariş seçilebilirliği sözleşmede TD_SECILEBILIRLIK). Değerlendirme kaydı
+// gelene kadar durum Kalite kaydının "Onay durumu"ndan okunur (kaynak 'kalite_kaydi'). Durumu olmayan firma haritada yoktur. Yetkiyi
+// çağıranın ucu denetler.
+export { tedarikciDegerlendirmeDurumlari } from './tedarikci-degerlendirmesi/servis.ts';
+export type { TdDurumu, TdFirmaDurumu, TdSecim } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 // Kategori başına Kalite kararı (2461-2 a, 2466-2 a): satın alma firma kimlikleriyle okur. İstenen her firma haritadadır; kararı olmayan
 // kategori listede yoktur ("Kalite kararı yok"). Firma geneli kayıt Askıda ise firmaAskida doludur ve her karar onaysız, kaynağı
 // 'firma_askida' döner. Yetkiyi çağıranın ucu denetler.
