@@ -34,7 +34,7 @@ export interface MrpGirdisi {
   agaclar: ReadonlyMap<number, ReadonlyMap<number, number>>;
   // 3463-1b: kart -> eşdeğer grubu (kart dahil); satın alınan yaprakta grubun stoğu birlikte sayılır (serbest sütunu kartın kendisidir).
   esdegerler?: ReadonlyMap<number, readonly number[]>;
-  // 4498 D1: açık üretim emirlerinin kalan çıktısı (uretimArzlari); satın alma gelişiyle aynı gün kuralıyla, ondan önce düşer.
+  // 4498 D1: açık üretim emirlerinin kalan çıktısı (uretimArzlari); satın alma gelişiyle aynı gün kuralıyla düşer.
   uretimArzlari?: ReadonlyMap<number, readonly UretimArzi[]>;
 }
 
@@ -54,6 +54,34 @@ export function uretimArzlari(
     sonuc.set(x.malzemeNo, [...(sonuc.get(x.malzemeNo) ?? []), { emirId: x.emirId, tarih, miktar }]);
   }
   return sonuc;
+}
+
+// Bölünmüş adımın parçaları ayrı yerleşir: adımın bitişi en geç parçanın bitişidir.
+export function sonBitisler(yerler: readonly { isEmriId: number; bitis: Date }[]): Map<number, number> {
+  const bitisler = new Map<number, number>();
+  for (const y of yerler) bitisler.set(y.isEmriId, Math.max(bitisler.get(y.isEmriId) ?? -Infinity, y.bitis.getTime()));
+  return bitisler;
+}
+
+// 4498 D1 (Risk B1): ağaçtaki ara yarı mamulün açık üretim emri o düğümün ihtiyacını karşılar; karşılanan pay alt düğümlere açılmaz.
+// Düğümler ön sıradadır (üst, çocuklarından önce; ust listedeki sırası). Arz ağaçlar arasında paylaşılır (arzKalan azalır). Ara katmanda
+// gün kuralı yoktur: tüketen emirden önce biteceği varsayılır. Arz yoksa sonuç ağacın yaprak toplamıdır.
+export interface AgacDugumuOzeti { ust: number | null; malzemeId: number; toplamMiktar: number; acilir: boolean }
+export function arzliAgacYapraklari(dugumler: readonly AgacDugumuOzeti[], arzKalan: Map<number, number>): Map<number, number> {
+  const pay: number[] = [];
+  const yapraklar = new Map<number, number>();
+  dugumler.forEach((d, i) => {
+    const ihtiyac = d.toplamMiktar * (d.ust === null ? 1 : pay[d.ust] ?? 0);
+    if (!d.acilir) {
+      pay[i] = 0;
+      yapraklar.set(d.malzemeId, (yapraklar.get(d.malzemeId) ?? 0) + ihtiyac);
+      return;
+    }
+    const k = Math.max(0, Math.min(ihtiyac, arzKalan.get(d.malzemeId) ?? 0));
+    if (k > 0) arzKalan.set(d.malzemeId, (arzKalan.get(d.malzemeId) ?? 0) - k);
+    pay[i] = d.toplamMiktar > 0 ? (ihtiyac - k) / d.toplamMiktar : 0;
+  });
+  return yapraklar;
 }
 
 export interface MrpSatiri {
@@ -119,8 +147,8 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
   const gelis = (g.gelisler?.get(malzemeNo) ?? []).map((x) => ({ tarih: x.tarih, kalan: Math.max(0, sayi(x.miktar)) }))
     .sort((a, b) => (a.tarih ?? '9999-12-31').localeCompare(b.tarih ?? '9999-12-31'));
   const acikSiparis = gelis.reduce((t, x) => t + x.kalan, 0);
-  const uretim = (g.uretimArzlari?.get(malzemeNo) ?? []).map((x) => ({ tarih: x.tarih, kalan: Math.max(0, x.miktar) }))
-    .sort((a, b) => (a.tarih ?? '9999-12-31').localeCompare(b.tarih ?? '9999-12-31'));
+  // Talepler zaman sırasıyla işlendiği için önceki talebe uyan arz sonrakine de uyar: arzların sırası net sonucu değiştirmez.
+  const uretim = (g.uretimArzlari?.get(malzemeNo) ?? []).map((x) => ({ tarih: x.tarih, kalan: Math.max(0, x.miktar) }));
   let eksik = 0;
   let eksikZaman: number | null | undefined;
   const acik: Talep[] = [];

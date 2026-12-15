@@ -140,4 +140,28 @@ describe('plan (gerçek PostgreSQL): MRP ihtiyaç raporu', () => {
     await ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [emir]);
     assert.equal(await durumla('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1'), 10, 'T6: üst kayıt arz değil, talebi de yok (partiler sayılır)');
   });
+  // 4498 D1 (Risk B1, Test eksik 1): ağaçtaki ara yarı mamulün (mamul > A > B > HAM) ayrı açık emri ağaçta arzdır: B emri varken HAM
+  // A'nın ağacından yeniden açılmaz. Emrin son kök adımı iptalse arz bir önceki adımın sağlamıyla düşer (Test eksik 2).
+  test('ağaçtaki ara YM\'nin açık emri arz: hammadde 10 (20 değil); iptal son adım atlanır (4498)', async () => {
+    const ham = await kartAc('hammadde');
+    const b = await kartAc('yarimamul');
+    const bRota = await yururlugeAlinmisRota(b, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [] }), yeniAdim({ bilesenler: [] })]);
+    const a = await kartAc('yarimamul');
+    await yururlugeAlinmisRota(a, [yeniAdim({ bilesenler: [{ malzemeId: b, miktar: 1, fireYuzde: 0 }] })]);
+    const mmRota = await yururlugeAlinmisRota(await kartAc('mamul'), [yeniAdim({ bilesenler: [{ malzemeId: a, miktar: 1, fireYuzde: 0 }] })]);
+    const projeId = durum().denemeProjeId;
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${mmRota}/emre-kopyala`, { projeId, adet: 10, teslim: null });
+    const hamBrut = async () => (await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol)).satirlar.find((x) => x.malzeme.id === ham)?.brut ?? 0;
+    assert.equal(await hamBrut(), 10, 'B emri yokken A ağacından 10');
+    const bEmri = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${bRota}/emre-kopyala`, { projeId, adet: 10, teslim: '2026-11-04' });
+    assert.equal(await hamBrut(), 10, 'B emri arz: A ağacında B açılmaz, yalnız B emrinin kendi 10 kg');
+    const { ortam } = durum();
+    const [, ikinci, son] = bEmri.isEmriIdleri;
+    await ortam!.sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id)
+       SELECT i.uretim_emri_id, (SELECT min(id) FROM kisi), COALESCE(i.istasyon_id, (SELECT min(id) FROM istasyon)), 'saglam', 4, i.id FROM uretim_emirleri_is_emri i WHERE i.id = $1`, [ikinci]);
+    assert.equal(await hamBrut(), 10, 'ara adımın sağlamı arzı düşürmez');
+    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [son]);
+    assert.equal(await hamBrut(), 14, 'son adım iptal: son kök adım ikincidir, 4 sağlam -> arz 6, A ağacından 4');
+  });
 });

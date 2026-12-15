@@ -182,4 +182,18 @@ describe('plan (gerçek PostgreSQL): canlı planın malzeme ihtiyacı', () => {
     const l = await vt().tx((db) => canliPlanIhtiyaclari(db));
     assert.deepEqual(l.filter((x) => x.malzemeNo === ham).map((x) => x.miktar), [30]);
   });
+  // 4498 D1 (Risk B1): YM emri ağacın ara katmanındaysa (emir > A > B > HAM, B'nin ayrı emri) A'nın ağacında B açılmaz (60 değil 30).
+  test('4498: ağaçtaki ara YM\'nin canlı emri A\'nın ağacında arz, hammadde bir kez', async () => {
+    const ham = await kartAc('hammadde');
+    const b = await kartAc('yarimamul');
+    const bRota = await yururlugeAlinmisRota(b, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 3, fireYuzde: 0 }] })]);
+    const a = await kartAc('yarimamul');
+    await yururlugeAlinmisRota(a, [yeniAdim({ bilesenler: [{ malzemeId: b, miktar: 1, fireYuzde: 0 }] })]);
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${bRota}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 10, teslim: null, oncelik: 1 });
+    const ham2 = await kartAc('hammadde');
+    await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham2, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [{ malzemeId: a, miktar: 2, fireYuzde: 0 }] })], 5);
+    await canliyaAl(await taslaktaOner());
+    const l = await vt().tx((db) => canliPlanIhtiyaclari(db));
+    assert.deepEqual(l.filter((x) => x.malzemeNo === ham).map((x) => x.miktar), [30]);
+  });
 });

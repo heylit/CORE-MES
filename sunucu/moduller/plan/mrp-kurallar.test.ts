@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, mrpSatirlari, uretimArzlari, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -184,5 +184,57 @@ describe('plan: MRP, açık üretim emrinin kalan çıktısı arz (4498 D1)', ()
   test('emniyet payı kalan üretim arzını da sayar', () => {
     const l = mrpSatirlari({ ...ym, kritik: new Map([[YARI, '3']]), uretimArzlari: arz([satirYm({ adet: 12 })]) });
     assert.deepEqual([satir(l, YARI)!.net, satir(l, YARI)!.emniyetPayi], [1, 1], 'arz 12, talep 10: 2 artar, kritik 3 -> 1');
+  });
+
+  test('Test eksik 5: arzların sırası sonucu değiştirmez (talepler zaman sırasıyla, önceki talebe uyan arz sonrakine de uyar)', () => {
+    const gun = (n: number) => new Date(T0 + n * GUN).toISOString().slice(0, 10);
+    const g: MrpGirdisi = {
+      ...ym, emirler: [{ id: 1, no: 'E-1', baslama: null }, { id: 2, no: 'E-2', baslama: null }],
+      ihtiyaclar: new Map([[1, [{ malzemeNo: HAM, opNo: 10, brut: '5' }]], [2, [{ malzemeNo: HAM, opNo: 10, brut: '5' }]]]),
+      baslangiclar: new Map([['1:10', T0 + 2 * GUN], ['2:10', T0 + 6 * GUN]]), agaclar: new Map(),
+      gelisler: new Map([[HAM, [{ tarih: gun(4), miktar: '5' }]]]),
+    };
+    const a1 = { emirId: 8, tarih: gun(1), miktar: 5 }, a5 = { emirId: 9, tarih: gun(5), miktar: 5 };
+    const n = (l: { emirId: number; tarih: string; miktar: number }[]) => satir(mrpSatirlari({ ...g, uretimArzlari: new Map([[HAM, l]]) }), HAM)!.net;
+    assert.equal(n([a1, a5]), n([a5, a1]));
+    assert.equal(n([a1]), 0, 'gün 1 arzı ilk talebi, satın alma ikinciyi karşılar');
+    assert.equal(n([a5]), 5, 'gün 5 arzı ilk talebe yetişmez');
+  });
+
+  test('Test eksik 4: bölünmüş adımın bitişi en geç parçanın bitişidir', () => {
+    const b = sonBitisler([{ isEmriId: 70, bitis: new Date(T0 + 3 * GUN) }, { isEmriId: 70, bitis: new Date(T0 + 6 * GUN) }, { isEmriId: 70, bitis: new Date(T0 + 4 * GUN) }, { isEmriId: 71, bitis: new Date(T0) }]);
+    assert.deepEqual([...b], [[70, T0 + 6 * GUN], [71, T0]]);
+  });
+});
+
+// 4498 D1 (Risk B1, Test eksik 1): ağaçtaki ara yarı mamulün açık emri karşıladığı payı aşağı açtırmaz. Ağaç: kök > A (2 adet) > B (3 adet) > HAM
+// (1 kg); A'nın yanında doğrudan C (1 kg). Toplamlar kök 10 adet içindir. Veriler uydurmadır.
+describe('plan: MRP, ara yarı mamulün açık emri ağaçta arz (4498 D1)', () => {
+  const A = 501, B = 502, H = 503, C = 504;
+  const agac: AgacDugumuOzeti[] = [
+    { ust: null, malzemeId: A, toplamMiktar: 20, acilir: true },
+    { ust: 0, malzemeId: B, toplamMiktar: 60, acilir: true },
+    { ust: 1, malzemeId: H, toplamMiktar: 60, acilir: false },
+    { ust: null, malzemeId: C, toplamMiktar: 10, acilir: false },
+  ];
+  test('arz yokken ağacın yaprak toplamı', () => {
+    assert.deepEqual([...arzliAgacYapraklari(agac, new Map())], [[H, 60], [C, 10]]);
+  });
+  test('B\'nin açık emri 60: HAM açılmaz, C değişmez; arz tükenir', () => {
+    const kalan = new Map([[B, 60]]);
+    assert.deepEqual([...arzliAgacYapraklari(agac, kalan)], [[H, 0], [C, 10]]);
+    assert.equal(kalan.get(B), 0);
+  });
+  test('kısmi arz: B 24 -> HAM 36; A 5 (dörtte biri) -> B ihtiyacı 45, B 24 ile HAM 21', () => {
+    assert.equal(arzliAgacYapraklari(agac, new Map([[B, 24]])).get(H), 36);
+    assert.equal(arzliAgacYapraklari(agac, new Map([[A, 5], [B, 24]])).get(H), 21);
+  });
+  test('arz ağaçlar arasında paylaşılır: aynı kalan haritasıyla ikinci ağaç kalanı kullanır', () => {
+    const kalan = new Map([[B, 40]]);
+    assert.equal(arzliAgacYapraklari(agac, kalan).get(H), 20);
+    assert.equal(arzliAgacYapraklari(agac, kalan).get(H), 60);
+  });
+  test('açılmayan düğümün arzı kullanılmaz (yaprak doğrudan netlemede düşer)', () => {
+    assert.deepEqual(arzliAgacYapraklari(agac, new Map([[H, 60]])).get(H), 60);
   });
 });

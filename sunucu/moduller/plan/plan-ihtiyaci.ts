@@ -1,11 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { urunAgaci } from '../rota/disari.ts';
 import { planIhtiyaclariniYaz } from '../satin-alma/disari.ts';
 import { malzemeStokDurumlari } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinMalzemeIhtiyaci, emirNolari, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
-import { emreVerilenler, uretimArzlariOku } from './mrp.ts';
+import { arzliAgaclar, emreVerilenler, uretimArzlariOku } from './mrp.ts';
 import { acilacakUrunler, planIhtiyaclari, type PlanIhtiyaci } from './plan-ihtiyaci-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
@@ -38,11 +37,7 @@ export async function canliPlanIhtiyaclari(db: Db): Promise<PlanIhtiyaci[]> {
     uretimArzlari: await uretimArzlariOku(db, malzemeler, yerler),
   };
   // 1542 a: stokla karşılanamayan yarı mamul ve mamul ürün ağacıyla açılır (ağaç bu miktarla okunur, birim başına çevrilir).
-  const agaclar = new Map<number, Map<number, number>>();
-  for (const [urun, miktar] of acilacakUrunler(temel)) {
-    const a = await urunAgaci(db, urun, miktar);
-    if (a !== null) agaclar.set(urun, new Map(a.toplamlar.map((t) => [t.malzeme.id, Number(t.miktar) / miktar])));
-  }
+  const agaclar = await arzliAgaclar(db, acilacakUrunler(temel), new Set(malzemeler), yerler);
   const alt = [...new Set([...agaclar.values()].flatMap((m) => [...m.keys()]))].filter((no) => !temel.kartlar.has(no));
   const serbest = new Map([...temel.serbest, ...(await serbestOku(alt))]);
   // 3463-1b: eşdeğer grubun stoğu birlikte sayılır; ihtiyacı olmayan üyenin stoğu da okunur.
