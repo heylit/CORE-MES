@@ -551,6 +551,22 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni'); });
   });
 
+  // Logo'dan alınan hammadde kartında aile yoktur; düzenlerken aile seçilince taslak yeniden kurulur, ERP kodu düşmemeli (bildirilen hata).
+  test('Logo\'dan alınan kartta aile seçilince ERP kodu, kimlik, tedarikçi ve not kalır', async () => {
+    const logoKarti = { id: 'mlogo1', tur: 'hammadde', com: { kod: 'HM-ORN-00001', ad: 'ORN Logo kartı', birim: 'kg', eskiKod: 'ORN-LOGO-1', ted: 'ORN Tedarikçi', not: 'ORN not' }, onay: { durum: 'taslak' } };
+    sunucuKur(YAZAN, { 'GET /malzeme-katalogu-kartlari': kartlarYaniti({ kimlik: 'mlogo1', kayit: logoKarti }) });
+    ac('?kart=mlogo1');
+    await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
+    sihirbazdaAdim(/Tür ve aile/);
+    fireEvent.click(await waitFor(() => document.querySelector('[data-aile="metal"]')!));
+    await waitFor(() => { expect((yarimTaslak()?.d as { fam?: string } | undefined)?.fam).toBe('metal'); });
+    const d = yarimTaslak()?.d as { id?: string; com: Record<string, unknown> };
+    expect(d.id).toBe('mlogo1');
+    expect(d.com['eskiKod']).toBe('ORN-LOGO-1');
+    expect(d.com['ted']).toBe('ORN Tedarikçi');
+    expect(d.com['not']).toBe('ORN not');
+  });
+
   test('3242 d: yeni yarı mamulde föydeki rafa PDF ve STEP seçilir; kayıtta kartın numarası, teknik resim no ve revizyonuyla Çizim Merkezi\'ne gider', async () => {
     yukleme.cagrilar.length = 0;
     const taslak = {

@@ -9,7 +9,7 @@ import type { KartKaydi } from '../../tipler.ts';
 import { aileler, formlar, girdiler } from '../turler.ts';
 import type { Aile, Tur } from '../../kurallar/index.ts';
 import { useSihirbaz } from '../baglam.ts';
-import { kopyala, type Taslak } from '../durum.ts';
+import { aileDegisinceTicari, kopyala, type Taslak } from '../durum.ts';
 import { AktifSuzgecler, Suzgecler } from '../../katalog/Suzgecler.tsx';
 import { suzulmus, type FiltreSecimi } from '../../katalog/liste.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
@@ -30,7 +30,7 @@ export function Baslangic() {
     let y: Taslak = d;
     if (d.fam !== k) {
       y = { ...K.newDraft(b), fam: k, id: d.id, standart: d.standart };
-      y.com = { ...K.newDraft(b).com, ted: d.com.ted, tedId: d.com.tedId, not: d.com.not };
+      y.com = aileDegisinceTicari(d.com, K.newDraft(b).com);
       y.cls = Object.keys(b.t.FAMS[k]?.classes ?? {})[0] ?? null;
       if (k === 'diger') y.grade = '__ozel';
     }
