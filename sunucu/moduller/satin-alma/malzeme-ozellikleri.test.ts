@@ -152,4 +152,21 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
     assert.deepEqual((acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler.map((k) => k.malzeme), [{ kalite: 'S235', durum: null, islem: null, olcu: 'Ø50×3002 mm', aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'S235' }, { ad: 'Ölçü', deger: 'Ø50×3002 mm' }] }]);
     assert.doesNotMatch(JSON.stringify((await get(c.talep, '/satin-alma-taleplerim')).json()), /"birimFiyat"|"teklifler"|"karar"/);
   });
+  test('4507 (madde 2): başkasının talebinde kartlı kalemin ayrıntısı satın almaya gelir, başka talep açana gelmez', async () => {
+    const kart = await kartAc(3, { durum: 'Tavlı' });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '1' }] });
+    assert.equal(acilan.statusCode, 200, acilan.body);
+    const id = (acilan.json() as { id: string }).id;
+    const oku = async (cerez: string) => {
+      const r = await get(cerez, '/satin-alma-taleplerim?sinir=500&kapsam=hepsi');
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as TaleplerimCevabi).talepler.find((t) => t.id === id)!;
+    };
+    const satinAlma = await oku(await rolluKisi('satinalma-4507', 'satin_alma'));
+    assert.equal(satinAlma.benim, false);
+    assert.equal(satinAlma.kalemler[0]!.malzeme?.durum, 'Tavlı');
+    const baskaTalepAcan = await oku(await rolluKisi('cam-4507', 'cam'));
+    assert.equal(baskaTalepAcan.benim, false);
+    assert.equal(baskaTalepAcan.kalemler[0]!.malzeme, undefined);
+  });
 });
