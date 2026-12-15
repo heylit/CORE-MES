@@ -769,7 +769,7 @@ describe('TeklifToplama tedarikçi düğmeleri ve görünümler (4451)', () => {
   });
   const kur3 = (r: PurchaseRequest) => { kur(r); S.suppliers = { ...S.suppliers, f3: { id: 'f3', name: 'ORN Üç' } as Supplier }; bump(); };
 
-  it('T1, T3: her tedarikçide Teklif gir/Düzenle, Proforma ekle (yalnız teklifte), Kaldır; tablo başında tek Tedarikçi ekle, yazılı Teklifleri gir yok', () => {
+  it('T1, T3: her tedarikçide Teklif gir/Düzenle, Proforma ekle, Kaldır; tablo başında tek Tedarikçi ekle, yazılı Teklifleri gir yok', () => {
     kur3(uc());
     ciz();
     expect(screen.getAllByRole('button', { name: 'Tedarikçi ekle' })).toHaveLength(1);
@@ -780,9 +780,19 @@ describe('TeklifToplama tedarikçi düğmeleri ve görünümler (4451)', () => {
       expect(screen.getByRole('button', { name: `${f} kaldır` })).toBeTruthy();
     }
     expect(screen.getByRole('button', { name: 'ORN Üç teklif gir' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'ORN Üç proforma ekle' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Tedarikçi ekle' }));
     expect(screen.getByRole('dialog', { name: /Tedarikçi ekle/ })).toBeTruthy();
+  });
+
+  // 4512 a: teklifsiz tedarikçide de Proforma ekle görünür; proforma teklife bağlandığı için Teklif gir açılır, dosya seçilmez.
+  it('4512: teklifsiz tedarikçide Proforma ekle Teklif gir\'i açar ve önce teklifin kaydedilmesini söyler; yükleme yok', () => {
+    const ileti = vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
+    kur3(uc());
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Üç proforma ekle' }));
+    expect(ileti).toHaveBeenCalledWith('Proforma teklife eklenir: önce teklifi girip kaydedin, sonra Proforma ekle.');
+    expect(screen.getByRole('region', { name: 'Teklif girişi' })).toBeTruthy();
+    expect(yukleme.dosyaYukle).not.toHaveBeenCalled();
   });
 
   it('T5: teklifsiz tedarikçi onaysız kalkar (istek gider, geri alınabilir); teklifli onay ister, istek ve teklif birlikte gider', () => {
