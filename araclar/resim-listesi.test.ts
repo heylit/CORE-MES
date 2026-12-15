@@ -21,6 +21,7 @@ test('resimListesi: sayfa resmi rota adıyla ya da son parçayla; yetkisiz hal 1
   assert.deepEqual(l.sayfalar.map((s) => s.eksik), [[], ['1280x1000', '768', '360', '360-130'], BES]);
   assert.deepEqual(l.yetkisiz, { eksik: ['1280'] });
   assert.equal(resimListesi(resimler, [], false).yetkisiz, null);
+  assert.deepEqual(resimListesi(['1280x1000-yetkisiz-isler.png', '360-yetkisiz-isler.png'], [], true).yetkisiz, { eksik: [] });
   assert.deepEqual(resimListesi(['360/isler.png', '1280x1000-isler.png'], ['/stok/isler'], false).sayfalar[0]?.eksik, ['1280x800', '768', '360-130']);
   assert.deepEqual(resimListesi(['768-menu.png'], ['/uretim-emirleri?gorunum=akis'], false, ['menu']).sayfalar[0]?.eksik, ['1280x1000', '1280x800', '360', '360-130']);
   assert.deepEqual(listeSatirlari(l).map((s) => s.split(':')[0]), ['RESIM LISTESI beş ölçü (1280x1000, 1280x800, 768, 360, 360-130)', 'RESIM LISTESI sayfa /stok/isler', 'RESIM LISTESI sayfa /kokpit', 'RESIM LISTESI sayfa /satin-alma/talepler', 'RESIM LISTESI yetkisiz hal (adında "yetkisiz", 1280 ve 360)']);

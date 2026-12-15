@@ -434,6 +434,13 @@ test('4505 klasorOku: şerit yamadan hesaplanır; resim listesi adım dosyasınd
     assert.deepEqual(g3.serit, { tur: 'tam', nedenler: ['sorgu: sunucu/moduller/stok/sorgular.ts'] });
     writeFileSync(join(d1, '0001.patch'), `diff --git a/${y} b/${y}\nnew file mode 100644\n--- /dev/null\n+++ b/${y}\n+const a = 1;\n`);
     assert.deepEqual(klasorOku(kok, d1, 'main').serit, { tur: 'tam', nedenler: [`yeni ekran: ${y}`] });
+    writeFileSync(join(d1, '0001.patch'), 'diff --git a/araclar/x.ts b/araclar/x.ts\n--- a/araclar/x.ts\n+++ b/araclar/x.ts\n+const a = 1;\n');
+    assert.deepEqual(klasorOku(kok, d1, 'main').serit, { tur: 'tam', nedenler: ['ortak nokta: araclar/x.ts'] });
+    const bos = join(kok, 'is', '4601-D1');
+    mkdirSync(bos, { recursive: true });
+    const g4 = klasorOku(kok, bos, 'main');
+    assert.equal(g4.serit, undefined);
+    assert.deepEqual(g4.yamalar, []);
   } finally {
     rmSync(kok, { recursive: true, force: true });
   }

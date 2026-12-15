@@ -443,7 +443,8 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
       bozmaEksik: kurgu !== null && dilim !== null ? kurguTestSatirlari(kurgu, dilim).filter((t) => !bozulan.has(t)) : [],
     },
     vtYakalanmamis: vtMetni === null ? [] : yakalanmamisOzetleri(vtMetni),
-    serit: seritSinifi({ dosyalar: dosyaListesi, ayrintilar, yetkiKapilari: kapilar, ortak: dosyaListesi.filter(ortakNoktaMi), yeniEkran }),
+    // Yama yoksa şerit hesaplanmaz: boş klasörde eski davranış (yama-yok) kalır, "SERIT: hızlı" basılmaz.
+    ...(yamalar.length ? { serit: seritSinifi({ dosyalar: dosyaListesi, ayrintilar, yetkiKapilari: kapilar, ortak: dosyaListesi.filter(ortakNoktaMi), yeniEkran }) } : {}),
     resim: dosyaListesi.some(arayuzDosyasiMi) ? resimListesi(resimler, onizleme.yollar, kapilar.length > 0, onizleme.adlar) : null,
   };
 }
