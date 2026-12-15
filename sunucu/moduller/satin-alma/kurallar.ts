@@ -2320,6 +2320,8 @@ export interface HatirlatmaTalebi {
   // Durumun başladığı an (ISO) ve tesis günü.
   durumAni: string;
   durumGunu: string;
+  // 4507: satın almada işleme alındı mı (inceleme_zamani dolu).
+  incelendi: boolean;
   // Gönderimi dolu (sorulmuş) en az bir teklif isteği; istekler de yalnız sorulmuş olanlardır (4450).
   teklifIstegiVar: boolean;
   kararVar: boolean;
@@ -2377,7 +2379,10 @@ export function hatirlatmalar(
       const kalan = gunFarki(bugun, t.ihtiyacTarihi);
       if (kalan <= n) ekle('ihtiyac-yaklasiyor', t, t.ihtiyacTarihi, kalan < 0 ? `ihtiyaç tarihi ${-kalan} gün geçti, sipariş yok` : `ihtiyaç tarihine ${kalan} gün kaldı, sipariş yok`);
     }
-    if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
+    // 4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ama teklif istenmemiş talep bugünkü metin. Tek kayıt, çift uyarı yok.
+    if (t.durum === 'taslak' && !t.incelendi && bekledi(t, ayar['taslak-bekliyor'])) {
+      ekle('taslak-bekliyor', t, t.durumAni, `${isGunuFarki(t.durumGunu, bugun, isGunleri)} iş günüdür işleme alınmadı`);
+    } else if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
     // 4450 (Risk U2): tedarikçi eklenince talep teklif aşamasına geçer; hiçbirine form ya da e-posta gitmediyse sessiz kalmasın.
     if (t.durum === 'teklif_isteniyor' && !t.teklifIstegiVar && t.teklifler.length === 0 && bekledi(t, ayar['taslak-bekliyor'])) {
       ekle('taslak-bekliyor', t, t.durumAni, 'tedarikçi eklendi, teklif istenmedi');
