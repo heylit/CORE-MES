@@ -209,3 +209,32 @@ export async function akisAraAlanlari(db: Db, uretimEmriId: number): Promise<num
     [uretimEmriId],
   )).map((r) => r.id);
 }
+
+// ---- 4500 D3: üretim akışından düzeltme ---------------------------------------------------------------------------------------------
+// Hareketin akıştaki bağlamı: adımı, akışta görünüp görünmediği (emirli ya da üretim yeri) ve taşıdığı teslim.
+export interface AkisDuzeltBaglami { isEmriId: number | null; akista: boolean; teslimId: number | null; teslimDurumu: string | null }
+export const akisDuzeltBaglami = (db: Db, hareketId: number): Promise<AkisDuzeltBaglami | null> =>
+  db.tek(
+    `SELECT h.is_emri_id AS "isEmriId", ${EMIRLI_YA_DA_URETIM_YERI('h.uretim_emri_id', 'h.kaynak_konum_id', 'h.hedef_konum_id')} AS akista,
+            t.id AS "teslimId", t.durum AS "teslimDurumu"
+       FROM stok_hareketi h LEFT JOIN stok_teslim t ON t.hareket_id = h.id WHERE h.id = $1`,
+    [hareketId],
+  );
+export const teslimAkistaMi = async (db: Db, teslimId: number): Promise<boolean> =>
+  (await db.tek<{ akista: boolean }>(
+    `SELECT ${EMIRLI_YA_DA_URETIM_YERI('t.uretim_emri_id', 't.kaynak_konum_id', 't.hedef_konum_id')} AS akista FROM stok_teslim t WHERE t.id = $1`, [teslimId],
+  ))?.akista ?? false;
+// Düzeltmede seçilecek yerler: Nereye aktif üretim ve depo yerleri (taşınan partinin oradaki miktarıyla); Nereden yalnız partinin
+// satırı olan yerler (U3: hiç olmadığı yerden düşülmez). Üretim yerleri önce.
+export interface AkisDuzeltYeriHam { konumId: number; ad: string; tur: string; miktar: string | null }
+export interface AkisDuzeltAnahtari { malzemeId: number; partiId: number | null; statuId: number | null; kalite: string }
+const DUZELT_YERI_TURLERI = "('istasyon', 'ara_alan', 'uretim_cikisi', 'raf_gozu', 'depo_zemini', 'kabul')";
+export const akisDuzeltYerleriOku = (db: Db, a: AkisDuzeltAnahtari, yon: 'nereye' | 'nereden'): Promise<AkisDuzeltYeriHam[]> =>
+  db.sorgu(
+    `SELECT k.id AS "konumId", COALESCE(k.ad, k.kod) AS ad, k.tur, b.miktar::text AS miktar
+       FROM stok_konum k ${yon === 'nereden' ? '' : 'LEFT'} JOIN stok_bakiye b ON b.konum_id = k.id AND b.malzeme_id = $1 AND b.parti_id IS NOT DISTINCT FROM $2
+            AND b.statu_id IS NOT DISTINCT FROM $3 AND b.kalite_durumu = $4
+      WHERE k.aktif AND k.tur IN ${DUZELT_YERI_TURLERI}
+      ORDER BY (k.tur IN ('istasyon', 'ara_alan', 'uretim_cikisi')) DESC, k.kod, k.id LIMIT 500`,
+    [a.malzemeId, a.partiId, a.statuId, a.kalite],
+  );
