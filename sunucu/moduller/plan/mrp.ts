@@ -8,8 +8,8 @@ import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
 import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, malzemeStokDurumlari } from '../stok/disari.ts';
-import { acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, mrpSatirlari, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
@@ -21,6 +21,28 @@ const birini = (k: Kullanici, l: readonly Islem[]) => l.some((i) => islemVarMi(k
 // statüden sarfı eksi sayar, net sarf artı: toplam çift saymaz (stok 2527-1). Plan iki raporda da (MRP, canlı plan ihtiyacı) bunu düşer.
 export async function emreVerilenler(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> {
   return [...await emirlerinNetSarfi(db, emirIdler), ...await emirlerinZincirdekiMiktari(db, emirIdler)];
+}
+
+// 4498 D1: açık emirlerin kalan çıktısı arzdır; günü canlı plandaki son adımın bitişidir (bölünmüş adımda en geç parça).
+export async function uretimArzlariOku(db: Db, malzemeNolar: readonly number[], yerler: readonly { isEmriId: number; bitis: Date }[]) {
+  return uretimArzlari(await acikEmirCiktilari(db, malzemeNolar), sonBitisler(yerler));
+}
+
+// 1542 a: açılacak ürünün ağacı bu miktarla okunur, birim başına yaprak miktarına çevrilir. 4498 D1: ara yarı mamulün açık emri
+// (doğrudan ihtiyaç değilse; doğrudansa arzı doğrudan netlemede düşer) karşıladığı payı aşağı açtırmaz (arzliAgacYapraklari).
+export async function arzliAgaclar(
+  db: Db, acilacak: ReadonlyMap<number, number>, dogrudan: ReadonlySet<number>, yerler: readonly { isEmriId: number; bitis: Date }[],
+): Promise<Map<number, Map<number, number>>> {
+  const agaclar = new Map<number, { miktar: number; dugumler: AgacDugumuOzeti[] }>();
+  for (const [urun, miktar] of acilacak) {
+    const a = await urunAgaci(db, urun, miktar);
+    if (a === null) continue;
+    agaclar.set(urun, { miktar, dugumler: a.dugumler.map((d) => ({ ust: d.ust, malzemeId: d.malzeme.id, toplamMiktar: Number(d.toplamMiktar), acilir: d.revizyon !== null })) });
+  }
+  const ara = [...new Set([...agaclar.values()].flatMap((x) => x.dugumler.filter((d) => d.acilir).map((d) => d.malzemeId)))].filter((no) => !dogrudan.has(no));
+  const arzKalan = new Map<number, number>();
+  for (const [no, l] of await uretimArzlariOku(db, ara, yerler)) arzKalan.set(no, l.reduce((t, x) => t + x.miktar, 0));
+  return new Map([...agaclar].map(([urun, x]) => [urun, new Map([...arzliAgacYapraklari(x.dugumler, arzKalan)].map(([no, m]) => [no, m / x.miktar]))]));
 }
 
 // 1472 M1 (1522 a): açık emirlerin malzeme ihtiyacı, brüt ve net; yalnız okur, patlatma kaydı yazmaz (ürün ağacı bellekte açılır).
@@ -45,6 +67,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const temel: Omit<MrpGirdisi, 'agaclar' | 'serbest' | 'kritik' | 'gelisler'> = {
     emirler: emirler.map((e) => ({ id: e.id, no: e.emirNo, baslama: e.baslama === null ? null : Date.parse(e.baslama) })),
     ihtiyaclar, sarflar: await emreVerilenler(db, emirler.map((e) => e.id)), baslangiclar, kartlar,
+    uretimArzlari: await uretimArzlariOku(db, dogrudan, yerler),
   };
   const stokOku = async (nolar: number[]) => (stokGorunur ? malzemeStokDurumlari(db, nolar) : new Map<number, { serbest: string; kritikSeviye: string | null }>());
   const gelisOku = async (nolar: number[]) => new Map([...(await malzemeGelisTarihleri(db, nolar))].map(([no, l]) => [no, l.map((x) => ({ tarih: x.tarih, miktar: x.miktar }))]));
@@ -53,12 +76,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const serbestler = () => new Map([...stoklar].map(([no, x]) => [no, x.serbest]));
   const ilk = { ...temel, serbest: serbestler(), kritik: new Map(), gelisler };
 
-  const agaclar = new Map<number, Map<number, number>>();
-  for (const [urun, miktar] of acilacakUrunler(ilk)) {
-    const a = await urunAgaci(db, urun, miktar);
-    if (a === null) continue;
-    agaclar.set(urun, new Map(a.toplamlar.map((t) => [t.malzeme.id, Number(t.miktar) / miktar])));
-  }
+  const agaclar = await arzliAgaclar(db, acilacakUrunler(ilk), new Set(kartlar.keys()), yerler);
   const alt = [...new Set([...agaclar.values()].flatMap((m) => [...m.keys()]))].filter((no) => !kartlar.has(no));
   const altKartlar = await malzemeOzetleri(db, alt);
   const tumKartlar = new Map([...kartlar, ...altKartlar]);

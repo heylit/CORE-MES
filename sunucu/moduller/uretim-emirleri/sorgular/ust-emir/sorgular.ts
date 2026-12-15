@@ -687,3 +687,23 @@ export function teslimElleYaz(db: Db, id: number, teslim: string): Promise<{ id:
 export function teslimYaz(db: Db, id: number, surum: number, teslim: string): Promise<{ id: number } | null> {
   return db.tek('UPDATE uretim_emri SET teslim = $3::date, teslim_bagli = true, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id', [id, surum, teslim]);
 }
+
+// 4498 D1: açık emrin (talep kümesiyle aynı: planlı, başlamış; taslak, kapanmış, arşiv ve üst kayıt değil) ürün çıktısı. Son kök adım
+// emrin çıktısını sayar (alt düğüm adımı düğümün parçasıdır); karar bekleyen sağlam sayılır (adimSaglamlari ile aynı). İş emirsiz emirde
+// son adım yoktur, sağlam 0'dır.
+export interface AcikEmirCiktisi { emirId: number; malzemeNo: number; adet: number; teslim: string | null; sonIsEmriId: number | null; saglam: number }
+export function acikEmirCiktilariGetir(db: Db, malzemeNolar: readonly number[]): Promise<AcikEmirCiktisi[]> {
+  if (malzemeNolar.length === 0) return Promise.resolve([]);
+  return db.sorgu<AcikEmirCiktisi>(
+    `SELECT e.id AS "emirId", e.malzeme_no AS "malzemeNo", e.adet::int AS adet, ${TARIH('e.teslim')} AS teslim, s.id AS "sonIsEmriId",
+            COALESCE((SELECT sum(u.adet) FROM uretim_sayimi u WHERE u.is_emri_id = s.id AND u.tur IN ('saglam', 'karar_bekliyor')), 0)::int AS saglam
+       FROM uretim_emri e
+       LEFT JOIN LATERAL (
+         SELECT i.id FROM uretim_emirleri_is_emri i
+          WHERE i.uretim_emri_id = e.id AND (i.dugum IS NULL OR i.dugum = '0') AND i.durum <> 'iptal'
+          ORDER BY i.sira DESC LIMIT 1) s ON true
+      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('planli', 'basladi') AND NOT e.arsiv AND NOT e.ust_kayit
+      ORDER BY e.id`,
+    [[...new Set(malzemeNolar)]],
+  );
+}

@@ -1,5 +1,6 @@
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { esdegerStokPayi } from './esdeger-stok-kurallar.ts';
+import type { UretimArzi } from './mrp-kurallar.ts';
 
 // Plan malzeme ihtiyacı (898 a, Dal 2), saf. Canlıya alınan planın açık emirlerinden satın alınacak malzeme eksiği: emrin kalan sarfı
 // (brüt ihtiyaç eksi verilmiş net sarf) malzemeyi tüketen adımların canlı başlangıcına göre sıralanır, serbest stok en erken tüketime
@@ -28,6 +29,8 @@ export interface IhtiyacGirdisi {
   agaclar: ReadonlyMap<number, ReadonlyMap<number, number>>;
   // 3463-1b: kart -> eşdeğer grubu (kart dahil); grubun stoğu birlikte sayılır. Üyelerin serbest miktarı serbest'te olmalıdır.
   esdegerler?: ReadonlyMap<number, readonly number[]>;
+  // 4498 D1: açık üretim emirlerinin kalan çıktısı (mrp-kurallar uretimArzlari); ürün stoktan sonra bununla netlenir.
+  uretimArzlari?: ReadonlyMap<number, readonly UretimArzi[]>;
 }
 
 export interface PlanIhtiyaci {
@@ -77,14 +80,25 @@ function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map
   return { tuketimler, urunler };
 }
 
-// Serbest stok en erken tüketime düşer; karşılanamayan tüketimler sırasıyla döner.
-function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined): Tuketim[] {
+// Serbest stok en erken tüketime düşer; sonra günü tüketim gününden sonra olmayan üretim arzı (4498 D1; tarihsiz arz düşmez, tüketimin günü
+// hep bellidir). Karşılanamayan tüketimler sırasıyla döner.
+function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined, arzlar: readonly UretimArzi[] = []): Tuketim[] {
   let stok = serbest === undefined ? 0 : Math.max(0, sayi(serbest));
+  const arz = arzlar.flatMap((x) => (x.tarih === null ? [] : [{ tarih: x.tarih, kalan: Math.max(0, x.miktar) }])).sort((a, b) => a.tarih.localeCompare(b.tarih));
   const acik: Tuketim[] = [];
   for (const t of [...l].sort((a, b) => a.zaman - b.zaman || a.emirNo.localeCompare(b.emirNo, 'tr'))) {
     const karsilanan = Math.min(stok, t.miktar);
     stok -= karsilanan;
-    if (t.miktar - karsilanan > ESIK) acik.push({ ...t, miktar: t.miktar - karsilanan });
+    let kalan = t.miktar - karsilanan;
+    const gun = tesisGunu(t.zaman);
+    for (const x of arz) {
+      if (kalan <= ESIK) break;
+      if (x.tarih > gun) continue;
+      const y = Math.min(x.kalan, kalan);
+      x.kalan -= y;
+      kalan -= y;
+    }
+    if (kalan > ESIK) acik.push({ ...t, miktar: kalan });
   }
   return acik;
 }
@@ -93,7 +107,7 @@ function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined): Tuketi
 export function acilacakUrunler(g: Omit<IhtiyacGirdisi, 'agaclar'>): Map<number, number> {
   const sonuc = new Map<number, number>();
   for (const [no, l] of tuketimleriTopla(g).urunler) {
-    const toplam = stoklaNetle(l, g.serbest.get(no)).reduce((t, x) => t + x.miktar, 0);
+    const toplam = stoklaNetle(l, g.serbest.get(no), g.uretimArzlari?.get(no)).reduce((t, x) => t + x.miktar, 0);
     if (toplam > ESIK) sonuc.set(no, toplam);
   }
   return sonuc;
@@ -104,7 +118,7 @@ export function planIhtiyaclari(g: IhtiyacGirdisi): PlanIhtiyaci[] {
   for (const [no, l] of urunler) {
     const agac = g.agaclar.get(no);
     if (agac === undefined) continue;
-    for (const t of stoklaNetle(l, g.serbest.get(no))) {
+    for (const t of stoklaNetle(l, g.serbest.get(no), g.uretimArzlari?.get(no))) {
       for (const [alt, birim] of agac) {
         if (!SATIN_ALINAN_TURLER.has(g.kartlar.get(alt)?.tur ?? '') || !(t.miktar * birim > ESIK)) continue;
         tuketimler.set(alt, [...(tuketimler.get(alt) ?? []), { ...t, miktar: t.miktar * birim }]);
