@@ -97,3 +97,6 @@ export type BelgeEpostasiHazirligiCevabi = z.output<typeof belgeEpostasiHazirlig
 export type BelgeEpostasiGonderGovdesi = z.input<typeof belgeEpostasiGonderGovdesi>;
 export const belgeEpostasiGecmisiCevabi = z.object({ gonderimler: z.array(belgeGonderimSatiri) });
 export type BelgeEpostasiGecmisiCevabi = z.output<typeof belgeEpostasiGecmisiCevabi>;
+// Gönderilemezken "E-posta programında aç": aynı gövdeyle ekli taslak (.eml, base64). mailto ek taşıyamaz; taslak ekleriyle açılır.
+export const belgeEpostasiTaslagiCevabi = z.object({ ad: z.string().min(1).max(255), veri: z.string() });
+export type BelgeEpostasiTaslagiCevabi = z.output<typeof belgeEpostasiTaslagiCevabi>;

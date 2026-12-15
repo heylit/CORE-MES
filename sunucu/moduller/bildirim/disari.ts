@@ -33,6 +33,6 @@ export { kalanGun } from './kurallar.ts';
 export { bildirimYazildiMi } from './gonderim.ts';
 // Belge e-postası (4425): satın alma belgeyi, firmayı ve Kime'yi (firma kartındaki adres) kendi kaydından sunucuda çözer, PDF'i üretir
 // ve gönderimi kendi transaction'ında kuyruğa alır; gönderen oturum kişisidir. Geçmiş ve pencere hazırlığı okunur.
-export { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi } from './belge-eposta/gonderim.ts';
+export { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeTaslagiKur } from './belge-eposta/gonderim.ts';
 export { belgeSablonuIcerigi } from './belge-eposta/servis.ts';
 export type { BelgeGonderimIstegi } from './belge-eposta/gonderim.ts';
