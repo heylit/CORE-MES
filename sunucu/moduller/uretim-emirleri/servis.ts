@@ -756,13 +756,14 @@ async function bekletmeyiDenetle(db: Db, id: number, gecis?: KuralGecisiDenetimi
 export async function emrinIlerlemesi(db: Db, emirId: number, adet: number) {
   const isEmirleri = await sorgular.isEmirleriGetir(db, [emirId]);
   if (isEmirleri.length === 0) return null;
-  const sayac = new Map((await sorgular.adimSayaclariGetir(db, isEmirleri.filter((i) => i.durum === 'calisiyor').map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
+  const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal';
+  const sayac = new Map((await sorgular.adimSayaclariGetir(db, isEmirleri.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
   const dugum = new Map((await sorgular.dugumleriGetir(db, [emirId])).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
   return emirIlerlemesi(adet, isEmirleri.map((i) => {
     const d = dugum.get(i.id);
     return {
       id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, dal: d?.dugum ?? null, durum: i.durum, saglamAdet: i.saglamAdet,
-      canliSaglam: i.durum === 'calisiyor' ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
+      canliSaglam: sayilan(i.durum) ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
       onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
     };
   }));

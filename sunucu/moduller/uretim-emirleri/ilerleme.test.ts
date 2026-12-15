@@ -21,6 +21,11 @@ test('adım yüzdesi: biten 100, çalışan canlı sağlam / hedef (aşağı yuv
   assert.equal(il.rota, 44);
 });
 
+test('yarıda iptal olan adım (arşiv) sayılanını korur; sayımı olmayan iptal adım 0', () => {
+  const il = emirIlerlemesi(10, [adim(1, { durum: 'iptal', canliSaglam: 5 }), adim(2, { durum: 'iptal' }), adim(3)], 'adet')!;
+  assert.deepEqual(il.adimlar.map((a) => [a.opNo, a.yapilan, a.yuzde]), [[10, 5, 50], [20, 0, 0], [30, 0, 0]]);
+});
+
 test('biten adımın kaybı sonrakinin hedefini düşürür: 39 sağlamla çıkan OP 10 sonrası OP 20 hedefi 39 (adimAdetleri kuralı)', () => {
   const il = emirIlerlemesi(40, [adim(1, { durum: 'tamam', saglamAdet: 39 }), adim(2, { durum: 'calisiyor', canliSaglam: 39 })], 'adet')!;
   assert.deepEqual(il.adimlar.map((a) => [a.hedef, a.yuzde]), [[40, 100], [39, 100]]);
