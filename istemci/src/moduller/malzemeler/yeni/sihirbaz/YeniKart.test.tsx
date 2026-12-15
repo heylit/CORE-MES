@@ -558,13 +558,26 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     ac('?kart=mlogo1');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
     sihirbazdaAdim(/Tür ve aile/);
-    fireEvent.click(await waitFor(() => document.querySelector('[data-aile="metal"]')!));
+    fireEvent.click(await waitFor(() => document.querySelector('button.tc-my-kart[data-aile="metal"]')!));
     await waitFor(() => { expect((yarimTaslak()?.d as { fam?: string } | undefined)?.fam).toBe('metal'); });
     const d = yarimTaslak()?.d as { id?: string; com: Record<string, unknown> };
     expect(d.id).toBe('mlogo1');
     expect(d.com['eskiKod']).toBe('ORN-LOGO-1');
     expect(d.com['ted']).toBe('ORN Tedarikçi');
     expect(d.com['not']).toBe('ORN not');
+  });
+
+  test('Logo\'dan alınan kartta sık kullanılan kalite (başka aile) seçilince de ERP kodu ve kimlik kalır', async () => {
+    const logoKarti = { id: 'mlogo2', tur: 'hammadde', com: { kod: 'HM-ORN-00002', ad: 'ORN Logo kartı 2', birim: 'kg', eskiKod: 'ORN-LOGO-2' }, onay: { durum: 'taslak' } };
+    sunucuKur(YAZAN, { 'GET /malzeme-katalogu-kartlari': kartlarYaniti({ kimlik: 'mlogo2', kayit: logoKarti }) });
+    ac('?kart=mlogo2');
+    await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
+    sihirbazdaAdim(/Tür ve aile/);
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Sık kullanılan kaliteler' })).getByRole('button', { name: /C45/ }));
+    await waitFor(() => { expect((yarimTaslak()?.d as { grade?: string } | undefined)?.grade).toBe('C45'); });
+    const d = yarimTaslak()?.d as { id?: string; com: Record<string, unknown> };
+    expect(d.id).toBe('mlogo2');
+    expect(d.com['eskiKod']).toBe('ORN-LOGO-2');
   });
 
   test('3242 d: yeni yarı mamulde föydeki rafa PDF ve STEP seçilir; kayıtta kartın numarası, teknik resim no ve revizyonuyla Çizim Merkezi\'ne gider', async () => {
