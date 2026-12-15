@@ -222,7 +222,6 @@ function YerlesimDuzenleyici({ kapat, kirliBildir }: { kapat: () => void; kirliB
     <div className="tc-stok-ed">
       <div className="tc-stok-ed-ana">
         <div className="tc-stok-ed-arac">
-          <strong className="tc-stok-ed-baslik">Yerleşim düzenleyici</strong>
           {RAF_TURLERI.map((k) => (
             <Dugme key={k} tur="ikincil" onClick={() => ekle(k)} title={RAF_TIPLERI[k].aciklama}><svg className="tc-stok-ed-renk" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill={RAF_TIPLERI[k].renk} /></svg>{RAF_TIPLERI[k].kisa}</Dugme>
           ))}
