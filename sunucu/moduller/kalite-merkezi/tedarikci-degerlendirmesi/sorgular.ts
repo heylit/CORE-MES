@@ -218,3 +218,33 @@ export function muafiyetKarar(db: Db, id: number, asama: 'onaylandi' | 'reddedil
     [id, asama, kisiId, surum],
   );
 }
+
+// D5: liste ekleri. Firmanın son onaylanan değerlendirmesindeki en erken belge bitişi ve açık taslağın açılışı ile cevap sayısı.
+export function belgeBitisleri(db: Db, firmaIdler: readonly number[]): Promise<{ firmaId: number; bitis: string }[]> {
+  return db.sorgu(
+    `SELECT s.firma_id AS "firmaId", min(c.gecerlilik_bitis)::text AS bitis
+     FROM (SELECT DISTINCT ON (firma_id) id, firma_id FROM kalite_merkezi_td_degerlendirme
+           WHERE firma_id = ANY($1::int[]) AND asama = 'onaylandi' ORDER BY firma_id, id DESC) s
+     JOIN kalite_merkezi_td_cevap c ON c.degerlendirme_id = s.id AND c.gecerlilik_bitis IS NOT NULL
+     GROUP BY s.firma_id`,
+    [[...firmaIdler]],
+  );
+}
+
+export function acikFormlar(db: Db, firmaIdler: readonly number[]): Promise<{ firmaId: number; olusturma: string; cevap: number }[]> {
+  return db.sorgu(
+    `SELECT d.firma_id AS "firmaId", ${zamanMetni('d.olusturma')} AS olusturma,
+       (SELECT count(*)::int FROM kalite_merkezi_td_cevap c WHERE c.degerlendirme_id = d.id) AS cevap
+     FROM kalite_merkezi_td_degerlendirme d WHERE d.firma_id = ANY($1::int[]) AND d.asama = 'taslak'`,
+    [[...firmaIdler]],
+  );
+}
+
+// D5: DF süresi geçmiş Şartlı onaylı firmalar; iki sunucu aynı satırı iki kez işlemesin diye kilitli, kilitli olan atlanır.
+export function dfSuresiDolanlar(db: Db, bugun: string): Promise<{ firmaId: number; kisiId: number; surum: number }[]> {
+  return db.sorgu(
+    `SELECT firma_id AS "firmaId", kisi_id AS "kisiId", surum FROM kalite_merkezi_td_durum
+     WHERE durum = 'sartli_onayli' AND df_bitis < $1::date ORDER BY firma_id FOR UPDATE SKIP LOCKED`,
+    [bugun],
+  );
+}
