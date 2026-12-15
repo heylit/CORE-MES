@@ -13,7 +13,7 @@ import { useKartlar, useSablonlar } from '../veri.ts';
 import { AdimCubugu, adimlariKur } from './AdimCubugu.tsx';
 import { standartTercihi } from '../standart-adlari.ts';
 import { SihirbazBaglami, type EkranSecimi, type Sihirbaz } from './baglam.ts';
-import { kopyala, useSihirbazDurumu, type Degistirici, type Taslak } from './durum.ts';
+import { aileDegisinceTicari, kopyala, useSihirbazDurumu, type Degistirici, type Taslak } from './durum.ts';
 import { CizimRafi, useCizimYukleme } from './CizimRafi.tsx';
 import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
@@ -151,14 +151,14 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     sonlarYaz(sonaEkle(sonlar, { fam, cls: c, grade }, Date.now()));
   };
 
-  // Prototipte `selectGrade`: aile değişirse taslak yeniden kurulur (tedarikçi ve not korunur); kalite değişirse
+  // Prototipte `selectGrade`: aile değişirse taslak yeniden kurulur (tedarikçi, not ve ERP kodu korunur); kalite değişirse
   // elle değiştirilen teknik değerler sıfırlanır.
   const kaliteSec = (fam: string, cls: string | null, kod: string, gidilen?: number) => {
     let y: Taslak = kopyala(d);
     if (fam !== y.fam) {
       const bos = K.newDraft(b);
       y = { ...bos, fam, id: d.id, standart: d.standart };
-      y.com = { ...bos.com, ted: d.com.ted, tedId: d.com.tedId, not: d.com.not };
+      y.com = aileDegisinceTicari(d.com, bos.com);
       bildir(`Aile ${b.t.FAMS[fam]?.ad ?? fam} olarak değişti.`);
     }
     const ovVardi = Object.keys(y.ov).length > 0 && y.grade !== kod;
