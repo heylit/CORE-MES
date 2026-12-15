@@ -5,7 +5,7 @@ import { urunAgaci } from '../rota/disari.ts';
 import { planIhtiyaclariniYaz } from '../satin-alma/disari.ts';
 import { malzemeStokDurumlari } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinMalzemeIhtiyaci, emirNolari, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
-import { emreVerilenler } from './mrp.ts';
+import { emreVerilenler, uretimArzlariOku } from './mrp.ts';
 import { acilacakUrunler, planIhtiyaclari, type PlanIhtiyaci } from './plan-ihtiyaci-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
@@ -35,6 +35,7 @@ export async function canliPlanIhtiyaclari(db: Db): Promise<PlanIhtiyaci[]> {
     baslangiclar,
     kartlar: await malzemeOzetleri(db, malzemeler),
     serbest: new Map(await serbestOku(malzemeler)),
+    uretimArzlari: await uretimArzlariOku(db, malzemeler, yerler),
   };
   // 1542 a: stokla karşılanamayan yarı mamul ve mamul ürün ağacıyla açılır (ağaç bu miktarla okunur, birim başına çevrilir).
   const agaclar = new Map<number, Map<number, number>>();

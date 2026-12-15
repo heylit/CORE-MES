@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, mrpSatirlari, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, mrpSatirlari, uretimArzlari, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -109,5 +109,80 @@ describe('plan: MRP ihtiyaç kuralı (1472 M1)', () => {
   test('sıra: eksik günü, sonra ihtiyaç günü, sonra malzeme', () => {
     const l = mrpSatirlari({ ...temel, serbest: new Map([[HAM, '100'], [YARI, '0']]) });
     assert.deepEqual(l.map((x) => [x.malzemeNo, x.eksikTarihi]), [[YARI, '2026-11-05'], [HAM, null]]);
+  });
+});
+
+// 4498 D1: açık üretim emrinin kalan çıktısı arzdır. Ana emir 1 (10 mamul) OP 20'de 10 YM tüketir; ayrı YM emri 7 (10 adet) YM başına 1 kg
+// hammadde tüketir. YM'nin ağacı: 1 YM = 1 kg HAM. Arz günü sabit tarihle verilir.
+describe('plan: MRP, açık üretim emrinin kalan çıktısı arz (4498 D1)', () => {
+  const ym: MrpGirdisi = {
+    emirler: [{ id: 1, no: 'E-1', baslama: null }, { id: 7, no: 'E-7', baslama: null }],
+    ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 20, brut: '10' }]], [7, [{ malzemeNo: HAM, opNo: 10, brut: '10' }]]]),
+    sarflar: [],
+    baslangiclar: new Map([['1:20', T0 + 5 * GUN], ['7:10', T0]]),
+    kartlar: new Map([[HAM, { tur: 'hammadde' }], [YARI, { tur: 'yarimamul' }]]),
+    serbest: new Map([[HAM, '0'], [YARI, '0']]),
+    kritik: new Map(),
+    gelisler: new Map(),
+    agaclar: new Map([[YARI, new Map([[HAM, 1]])]]),
+  };
+  const satirYm = (o: { adet?: number; saglam?: number; teslim?: string | null; sonIsEmriId?: number | null; malzemeNo?: number; emirId?: number } = {}) => ({
+    emirId: o.emirId ?? 7, malzemeNo: o.malzemeNo ?? YARI, adet: o.adet ?? 10, teslim: o.teslim === undefined ? '2026-11-04' : o.teslim,
+    sonIsEmriId: o.sonIsEmriId === undefined ? 70 : o.sonIsEmriId, saglam: o.saglam ?? 0,
+  });
+  const arz = (l: Parameters<typeof uretimArzlari>[0], bitis: ReadonlyMap<number, number> = new Map()) => uretimArzlari(l, bitis);
+
+  test('T1: ayrı YM emri varken hammadde bir kez sayılır (10, 20 değil); YM satırı net 0', () => {
+    const once = mrpSatirlari(ym);
+    assert.deepEqual([satir(once, HAM)!.brut, satir(once, YARI)!.net], [20, 10], 'arzsız: çift sayım (bugünkü hata)');
+    const l = mrpSatirlari({ ...ym, uretimArzlari: arz([satirYm()]) });
+    assert.deepEqual([satir(l, YARI)!.brut, satir(l, YARI)!.net, satir(l, YARI)!.acikSiparis], [10, 0, 0], 'satın alma sütunu değişmez');
+    assert.deepEqual([satir(l, HAM)!.brut, satir(l, HAM)!.net, satir(l, HAM)!.emirler], [10, 10, ['E-7']]);
+    assert.deepEqual(acilacakUrunler({ ...ym, uretimArzlari: arz([satirYm()]) }), new Map(), 'karşılanan YM açılmaz');
+  });
+
+  test('T2, U2: son kök adımda 4 sağlam: arz 6; 4 stokta + 6 arz = 10, 14 değil', () => {
+    assert.deepEqual(arz([satirYm({ saglam: 4 })]).get(YARI)!.map((x) => x.miktar), [6]);
+    const l = mrpSatirlari({ ...ym, serbest: new Map([[HAM, '0'], [YARI, '4']]), uretimArzlari: arz([satirYm({ saglam: 4 })]) });
+    assert.deepEqual([satir(l, YARI)!.net, satir(l, HAM)!.brut], [0, 10], 'stok 4 + arz 6 talebi tam karşılar, fazlası yok');
+    const iki = mrpSatirlari({ ...ym, ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 20, brut: '14' }]], [7, [{ malzemeNo: HAM, opNo: 10, brut: '10' }]]]),
+      serbest: new Map([[HAM, '0'], [YARI, '4']]), uretimArzlari: arz([satirYm({ saglam: 4 })]) });
+    assert.equal(satir(iki, YARI)!.net, 4, 'talep 14: stok 4 + arz 6 = 10 karşılar, 4 eksik (sağlam iki kez sayılmaz)');
+  });
+
+  test('T3, T4: hurda arz değildir (kalan = adet - sağlam); sağlam adedi aşarsa arz yok, eksi arz yok', () => {
+    assert.deepEqual(arz([satirYm({ saglam: 7 })]).get(YARI)!.map((x) => x.miktar), [3], '7 sağlam 2 hurda: kalan 3, hurda arzı büyütmez');
+    assert.equal(arz([satirYm({ saglam: 12 })]).has(YARI), false);
+    const l = mrpSatirlari({ ...ym, ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 20, brut: '10' }]]]),
+      uretimArzlari: new Map([[YARI, [{ emirId: 7, tarih: '2026-11-04', miktar: -5 }]]]) });
+    assert.equal(satir(l, YARI)!.net, 10, 'eksi arz talebi büyütmez');
+  });
+
+  test('T10: arz günü canlı plandaki son adım bitişi, yoksa teslim, o da yoksa tarihsiz; tarihsiz yalnız günü bilinmeyen tüketime', () => {
+    const bitis = new Map([[70, Date.UTC(2026, 10, 9, 10)]]);
+    assert.equal(arz([satirYm()], bitis).get(YARI)![0]!.tarih, '2026-11-09', 'plan teslimden önce gelir');
+    assert.equal(arz([satirYm()]).get(YARI)![0]!.tarih, '2026-11-04', 'planda değilse teslim');
+    assert.equal(arz([satirYm({ teslim: null })]).get(YARI)![0]!.tarih, null);
+    assert.equal(arz([satirYm({ sonIsEmriId: null })], bitis).get(YARI)![0]!.tarih, '2026-11-04', 'iş emirsiz emirde teslim');
+    // Tüketim 2026-11-07: 11-09'da biten arz yetişmez, 11-04 yetişir; tarihsiz arz günü belli tüketime düşmez, günsüze düşer.
+    const gec = mrpSatirlari({ ...ym, uretimArzlari: arz([satirYm()], bitis) });
+    assert.deepEqual([satir(gec, YARI)!.net, satir(gec, YARI)!.eksikTarihi], [10, '2026-11-07']);
+    assert.equal(satir(mrpSatirlari({ ...ym, uretimArzlari: arz([satirYm()]) }), YARI)!.net, 0);
+    assert.equal(satir(mrpSatirlari({ ...ym, uretimArzlari: arz([satirYm({ teslim: null })]) }), YARI)!.net, 10);
+    const gunsuz = mrpSatirlari({ ...ym, baslangiclar: new Map(), uretimArzlari: arz([satirYm({ teslim: null })]) });
+    assert.equal(satir(gunsuz, YARI)!.net, 0, 'günü bilinmeyen tüketime tarihsiz arz düşer');
+  });
+
+  test('T11: aynı malzemenin iki emrinin kalanı toplanır; başka malzemenin emri bu malzemenin arzı olmaz', () => {
+    const a = arz([satirYm({ adet: 4 }), satirYm({ emirId: 8, adet: 5, saglam: 1 }), satirYm({ emirId: 9, malzemeNo: HAM2, adet: 50 })]);
+    assert.deepEqual(a.get(YARI)!.map((x) => [x.emirId, x.miktar]), [[7, 4], [8, 4]]);
+    const l = mrpSatirlari({ ...ym, uretimArzlari: a });
+    assert.equal(satir(l, YARI)!.net, 2, '10 - (4 + 4)');
+    assert.equal(satir(l, HAM)!.brut, 12, 'yalnız karşılanamayan 2 YM açılır: 10 + 2');
+  });
+
+  test('emniyet payı kalan üretim arzını da sayar', () => {
+    const l = mrpSatirlari({ ...ym, kritik: new Map([[YARI, '3']]), uretimArzlari: arz([satirYm({ adet: 12 })]) });
+    assert.deepEqual([satir(l, YARI)!.net, satir(l, YARI)!.emniyetPayi], [1, 1], 'arz 12, talep 10: 2 artar, kritik 3 -> 1');
   });
 });

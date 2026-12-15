@@ -91,3 +91,5 @@ export {
   kartsizIzniIptalEt, kartsizIzniKullan, simdi as kartsizIzinAni,
 } from './sorgular/kartsiz-izin/sorgular.ts';
 export { type IkameSatiri, emrinIkameSatirlari, dayananIkameler, setinIkameleri, bilesenOperasyonTipleri, kurumGunu } from './sorgular/ikame/sorgular.ts';
+// 4498 D1: ayrı satırda; uzun ithal listesi her trende çakışmasın.
+export { type AcikEmirCiktisi, acikEmirCiktilariGetir } from './sorgular/ust-emir/sorgular.ts';

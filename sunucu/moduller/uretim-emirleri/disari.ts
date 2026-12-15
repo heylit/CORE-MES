@@ -1038,3 +1038,6 @@ export { gondermeEtkileri } from './terminal-kurallari.ts';
 
 // 4472: iş emri başına operatöre giden talimat maddesi sayısı (tek okuma); arkon paketin tmi.talimat alanına yazar.
 export { isEmriTalimatSayilari } from './sorgular.ts';
+
+// 4498 D1: açık emirlerin ürün çıktısı (MRP ve plan ihtiyacında üretimden gelecek arz); yetki denetlemez.
+export { type AcikEmirCiktisi, acikEmirCiktilariGetir as acikEmirCiktilari } from './sorgular.ts';

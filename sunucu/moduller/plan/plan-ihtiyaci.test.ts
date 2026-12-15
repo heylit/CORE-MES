@@ -96,6 +96,28 @@ describe('plan: malzeme ihtiyacı, yarı mamul açılımı (1542 a)', () => {
   });
 });
 
+// 4498 D1: açık YM emrinin kalan çıktısı, ürün stoktan sonra netlenir; satın almaya giden hammadde bir kez sayılır. Günler sabittir.
+describe('plan: malzeme ihtiyacı, açık üretim emri arzı (4498 D1)', () => {
+  const g: IhtiyacGirdisi = {
+    emirler: [{ id: 1, no: 'E-1' }, { id: 7, no: 'E-7' }],
+    ihtiyaclar: new Map([[1, [{ malzemeNo: 20, opNo: 20, brut: '10' }]], [7, [{ malzemeNo: 10, opNo: 10, brut: '10' }]]]),
+    sarflar: [],
+    baslangiclar: new Map([['1:20', T0 + 5 * GUN], ['7:10', T0]]),
+    kartlar: new Map([[10, { tur: 'hammadde' }], [20, { tur: 'yarimamul' }]]),
+    serbest: new Map([[10, '0'], [20, '0']]),
+    agaclar: new Map([[20, new Map([[10, 1]])]]),
+  };
+  const arz = (tarih: string | null, miktar = 10) => new Map([[20, [{ emirId: 7, tarih, miktar }]]]);
+  test('T9: arzsız çift sayım; arzla hammadde 10; geç ya da tarihsiz arz yetişmez', () => {
+    assert.deepEqual(planIhtiyaclari(g).map((x) => [x.malzemeNo, x.miktar]), [[10, 20]]);
+    assert.deepEqual(planIhtiyaclari({ ...g, uretimArzlari: arz('2026-11-04') }).map((x) => [x.malzemeNo, x.miktar]), [[10, 10]]);
+    assert.deepEqual(acilacakUrunler({ ...g, uretimArzlari: arz('2026-11-04') }), new Map());
+    assert.deepEqual(planIhtiyaclari({ ...g, uretimArzlari: arz('2026-11-09') }).map((x) => x.miktar), [20], 'tüketim 11-07, arz 11-09');
+    assert.deepEqual(planIhtiyaclari({ ...g, uretimArzlari: arz(null) }).map((x) => x.miktar), [20]);
+    assert.deepEqual(planIhtiyaclari({ ...g, serbest: new Map([[10, '0'], [20, '4']]), uretimArzlari: arz('2026-11-04', 6) }).map((x) => x.miktar), [10], 'stok 4 + arz 6');
+  });
+});
+
 describe('plan (gerçek PostgreSQL): canlı planın malzeme ihtiyacı', () => {
   const { c, vt, istek, tamam, kartAc, yeniAdim, isEmirleriAc, taslaktaOner, durum, yururlugeAlinmisRota } = planTestOrtami();
   const canliyaAl = async (p: PlanCevabi) => {
@@ -147,5 +169,17 @@ describe('plan (gerçek PostgreSQL): canlı planın malzeme ihtiyacı', () => {
     await canliyaAl(await taslaktaOner());
     const l = (await vt().tx((db) => canliPlanIhtiyaclari(db))).filter((x) => x.malzemeNo === a || x.malzemeNo === b);
     assert.deepEqual(l.map((x) => [x.malzemeNo, x.miktar, x.stokBilinmiyor]), [[b, 6, false]], 'A artanı 2 B\'ye geçer; B stoğu bilinir');
+  });
+  // 4498 D1 (T9): açık YM emrinin kalan çıktısı satın almaya giden ihtiyaçta da arzdır; hammadde bir kez sayılır (60 değil 30).
+  test('4498 T9: ayrı YM emri canlıdayken YM açılmaz, hammadde yalnız YM emrinden gelir', async () => {
+    const ham = await kartAc('hammadde');
+    const yari = await kartAc('yarimamul');
+    const ymRota = await yururlugeAlinmisRota(yari, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 3, fireYuzde: 0 }] })]);
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${ymRota}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 10, teslim: null, oncelik: 1 });
+    const ham2 = await kartAc('hammadde');
+    await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham2, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [{ malzemeId: yari, miktar: 2, fireYuzde: 0 }] })], 5);
+    await canliyaAl(await taslaktaOner());
+    const l = await vt().tx((db) => canliPlanIhtiyaclari(db));
+    assert.deepEqual(l.filter((x) => x.malzemeNo === ham).map((x) => x.miktar), [30]);
   });
 });

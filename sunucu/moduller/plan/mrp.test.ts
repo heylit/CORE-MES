@@ -104,4 +104,40 @@ describe('plan (gerçek PostgreSQL): MRP ihtiyaç raporu', () => {
     assert.equal((await istek(c.operator, 'GET', `/plan/uretim-emirleri/${String(emir)}/mrp`)).statusCode, 403);
     assert.equal((await istek(c.planlama, 'GET', '/plan/uretim-emirleri/999999/mrp')).statusCode, 404);
   });
+  // 4498 D1 (T5-T8, T12, Risk U1-U2): ayrı açılmış YM emrinin kalan çıktısı arzdır; hammadde bir kez sayılır. Arz kümesi talep kümesiyle
+  // aynıdır: yalnız planlı ve başlamış; taslak, bitti, iptal, arşiv ve üst kayıt arz değildir. Kalan = adet - son kök adımın sağlamı.
+  test('açık YM emri arzdır: hammadde 10 (20 değil); taslak, bitti, iptal ve üst kayıt arz değil; son adım sağlamı düşer (4498)', async () => {
+    const ham = await kartAc('hammadde');
+    const yari = await kartAc('yarimamul');
+    const ymRota = await yururlugeAlinmisRota(yari, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [] })]);
+    const mmRota = await yururlugeAlinmisRota(await kartAc('mamul'), [yeniAdim({ bilesenler: [{ malzemeId: yari, miktar: 1, fireYuzde: 0 }] })]);
+    const projeId = durum().denemeProjeId;
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${mmRota}/emre-kopyala`, { projeId, adet: 10, teslim: null });
+    const hamBrut = async (cerez = c.planlama) => (await tamam<MrpIhtiyaciCevabi>(cerez, 'GET', yol)).satirlar.find((x) => x.malzeme.id === ham)?.brut ?? 0;
+    assert.equal(await hamBrut(), 10, 'YM emri yokken YM ağacından 10');
+    const ym = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${ymRota}/emre-kopyala`, { projeId, adet: 10, teslim: '2026-11-04' });
+    const { ortam } = durum();
+    const emir = (await ortam!.sahip.tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [ym.isEmriIdleri[0]]))!.u;
+    assert.equal(await hamBrut(), 10, 'T1: planlı YM emri arz: YM açılmaz, yalnız YM emrinin kendi 10 kg');
+    assert.equal(await hamBrut(await girisCerezi('mrpokur')), 10, 'T8: stok görmeyende brüt aynı, yeni alan yok');
+
+    // U2/T2: son kök adımda 4 sağlam (karar bekleyen dahil 4): kalan arz 6, YM'den 4 açılır. İlk adımın sayımı arzı değiştirmez.
+    const sayim = async (isEmriId: number, tur: string, adet: number) => ortam!.sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id)
+       SELECT i.uretim_emri_id, (SELECT min(id) FROM kisi), COALESCE(i.istasyon_id, (SELECT min(id) FROM istasyon)), $2, $3, i.id FROM uretim_emirleri_is_emri i WHERE i.id = $1`,
+      [isEmriId, tur, adet]);
+    await sayim(ym.isEmriIdleri[0]!, 'saglam', 9);
+    assert.equal(await hamBrut(), 10, 'ilk adımın sağlamı arz düşürmez');
+    await sayim(ym.isEmriIdleri[1]!, 'saglam', 3);
+    await sayim(ym.isEmriIdleri[1]!, 'karar_bekliyor', 1);
+    assert.equal(await hamBrut(), 14, 'son adım 4: arz 6, YM 4 açılır');
+
+    const durumla = async (sql: string) => { await ortam!.sahip.sorgu(sql, [emir]); return hamBrut(); };
+    assert.equal(await durumla("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1"), 14, 'başlamış emir arzdır');
+    assert.equal(await durumla("UPDATE uretim_emri SET durum = 'taslak', baslama = NULL WHERE id = $1"), 10, 'T12/U1: taslak arz değil, talebi de yok: YM ağacından 10');
+    assert.equal(await durumla("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1"), 10, 'T5: iptal arz değil');
+    assert.equal(await durumla("UPDATE uretim_emri SET durum = 'bitti', iptal = NULL, baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1"), 10, 'T12/U1: kapanmış arz değil');
+    await ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [emir]);
+    assert.equal(await durumla('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1'), 10, 'T6: üst kayıt arz değil, talebi de yok (partiler sayılır)');
+  });
 });
