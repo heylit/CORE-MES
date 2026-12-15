@@ -246,6 +246,20 @@ describe('Yapılanlar listeleri (4470 D8c)', () => {
     expect(await screen.findByText('Bu süzgece uyan hareket yok.')).toBeTruthy();
   });
 
+  it('Hareketler listesinde tür çipi sunucuda süzer ve adrese yazılır; Tümü süzgeci kaldırır', async () => {
+    const istekler = sunucuKur(DEPOCU, YOLLAR);
+    ac('/stok?bolum=yapilanlar');
+    const gorunumler = await screen.findByRole('group', { name: 'Hareketler görünümleri' });
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/hareketler'))).toBe(true));
+    expect(istekler.filter((i) => i.yol.startsWith('/stok/hareketler')).every((i) => !i.yol.includes('tur='))).toBe(true);
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Taşıma' }));
+    await waitFor(() => expect(istekler.map((i) => i.yol)).toContainEqual(expect.stringMatching(/^\/stok\/hareketler\?.*tur=transfer/)));
+    expect(konum()).toContain('tur=transfer');
+    expect(konum()).toContain('bolum=yapilanlar');
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
+    await waitFor(() => expect(konum()).not.toContain('tur='));
+  });
+
   it('adresteki süzgeç listenin ucuna gider; liste değişince eski listenin süzgeci düşer', async () => {
     const istekler = sunucuKur(DEPOCU, YOLLAR);
     ac('/stok?bolum=yapilanlar&liste=belgeler&logoDurumu=hata');
