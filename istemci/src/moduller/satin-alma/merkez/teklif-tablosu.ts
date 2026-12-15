@@ -5,8 +5,9 @@ import { GIRIS_ALANLARI, type GirisAlani, type GirisTuru } from './toplu-teklif.
 // 4418 D9 (kullanıcı 06:17 "b"): teklif toplama sayfasında tek ortak tablo. Solda kalem, yanında ölçüt sütunu, sütunlarda tedarikçi;
 // her kalem birkaç ölçüt satırıdır ("tablo içinde tablo"). Üstte tedarikçi satırı (cevap ve tedarikçi düğmeleri), altta teklif
 // geneli (toplam, teslim, vade; öteki ayrıntılar kapalı satırda). Bu dosya yalnız satır sırasını kurar; hücreyi ekran çizer.
-export type KalemOlcutu = 'fiyat' | 'tutar' | 'secim';
-export const OLCUT_ADI: Record<KalemOlcutu, string> = { fiyat: 'Birim fiyat', tutar: 'Toplam', secim: 'Seçim' };
+// 4510: birim fiyat tedarikçinin verdiği para birimi ve birimle ilk satırdır; altında vade ve iskonto sonrası bugünkü birim maliyet.
+export type KalemOlcutu = 'fiyat' | 'bugun' | 'tutar' | 'secim';
+export const OLCUT_ADI: Record<KalemOlcutu, string> = { fiyat: 'Birim fiyat', bugun: 'Bugünkü birim maliyet', tutar: 'Toplam', secim: 'Seçim' };
 export type TabloSatiri =
   | { tur: 'firma'; anahtar: string }
   | { tur: 'kalem'; anahtar: string; kalemId: string; olcut: KalemOlcutu; ilk: boolean; son: boolean }
@@ -30,7 +31,7 @@ const DIGER = (sayi: number, acik: boolean): TabloSatiri => ({ tur: 'diger', ana
 
 /** Fiyat görmeyende birim fiyat ve toplam satırı yoktur (3401-1 a); teklif geneli satırlarını teklifSartlari zaten süzer. */
 export function teklifTablosuSatirlari(r: PurchaseRequest, sartlar: readonly SartSatiri[], fiyatGorur: boolean, digerAcik = false): TabloSatiri[] {
-  const olcutler: KalemOlcutu[] = fiyatGorur ? ['fiyat', 'tutar', 'secim'] : ['secim'];
+  const olcutler: KalemOlcutu[] = fiyatGorur ? ['fiyat', 'bugun', 'tutar', 'secim'] : ['secim'];
   const kalemler = (r.items ?? []).flatMap((k): TabloSatiri[] => olcutler.map((o, i) => ({
     tur: 'kalem', anahtar: `k-${k.id}-${o}`, kalemId: k.id, olcut: o, ilk: i === 0, son: i === olcutler.length - 1,
   })));

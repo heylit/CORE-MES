@@ -1,17 +1,24 @@
-import { basamakFiyati, evaluate, itemCost, vsLast } from './calc.ts';
+import { basamakFiyati, evaluate, hedefKuru, itemCost, vsLast } from './calc.ts';
 import { parseNum } from './util.ts';
-import type { PurchaseRequest, Quote } from './tipler.ts';
+import type { Currency, PurchaseRequest, Quote } from './tipler.ts';
 
 // 4418: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması. Saf hesap; fiyat görmeyende fiyat alanları boştur (sıfır yazılmaz).
 // tl: döviz teklifte birim fiyatın TL karşılığı (TL teklifte null); sonAlis: net birim fiyatın son alışa göre yüzdesi (D9).
 // fiyat talep miktarında geçerli birim fiyattır (kademeli teklifte düştüğü basamak, 3181); basamak o basamağın eşiği, yoksa null.
-export interface MatrisHucresi { teklif: Quote | null; fiyat: number | null; paraBirimi: string | null; terminGun: number | null; enIyi: boolean; secili: boolean; tl: number | null; sonAlis: number | null; basamak: number | null }
+// 4510: hedefFiyat birim fiyatın karşılaştırma para birimindeki karşılığı (teklif aynı para birimindeyse null); bugunBirim iskonto,
+// avans ve vade sonrası bugünkü birim maliyet, karşılaştırma para biriminde (karar hesabının itemCost'u, aynı kurla); bugunEnIyi en
+// düşük bugünkü birim maliyet. Karşılaştırma kuru yoksa ikisi de null (kur uydurulmaz).
+export interface MatrisHucresi {
+  teklif: Quote | null; fiyat: number | null; paraBirimi: string | null; terminGun: number | null; enIyi: boolean; secili: boolean; tl: number | null; sonAlis: number | null; basamak: number | null;
+  hedefFiyat: number | null; bugunBirim: number | null; bugunEnIyi: boolean; faizYok: boolean;
+}
 export interface MatrisSatiri { kalemId: string; ad: string; miktar: string; birim: string; hucreler: Record<string, MatrisHucresi> }
 
-export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[], fiyatGorur: boolean): MatrisSatiri[] {
+export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[], fiyatGorur: boolean, hedef: Currency = 'TRY'): MatrisSatiri[] {
   const teklifler = (r.quotes ?? []).filter((q) => q.source !== 'siparis');
   const a = r.award;
   const ev = fiyatGorur ? evaluate(r) : null;
+  const hk = ev ? hedefKuru(r, hedef, ev.set) : null;
   return (r.items ?? []).map((k) => {
     const hucreler: Record<string, MatrisHucresi> = {};
     for (const f of firmaIdleri) {
@@ -23,13 +30,28 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
       const x = q && ev ? ev.all.find((y) => y.q.id === q.id) : undefined;
       const net = x && fiyat !== null ? itemCost(x, k) : null;
       const tl = x && fiyat !== null && q?.currency !== 'TRY' ? fiyat * x.c.rate : null;
-      hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null, basamak: gecerli?.tier ?? null };
+      const hedefFiyat = x && fiyat !== null && hk !== null && q?.currency !== hedef ? (fiyat * x.c.rate) / hk : null;
+      const bugunBirim = net !== null && hk !== null ? net / hk : null;
+      hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null, basamak: gecerli?.tier ?? null,
+        hedefFiyat, bugunBirim, bugunEnIyi: false, faizYok: x?.c.faizYok ?? false };
     }
     const tl = (h: MatrisHucresi) => (h.fiyat === null ? null : h.fiyat * (h.teklif?.fxRate ?? 1));
     const enDusuk = Math.min(...Object.values(hucreler).flatMap((h) => tl(h) ?? []));
     for (const h of Object.values(hucreler)) h.enIyi = tl(h) !== null && tl(h) === enDusuk && Object.values(hucreler).filter((x) => tl(x) !== null).length > 1;
+    const bugunler = Object.values(hucreler).flatMap((h) => h.bugunBirim ?? []);
+    const enDusukBugun = Math.min(...bugunler);
+    for (const h of Object.values(hucreler)) h.bugunEnIyi = bugunler.length > 1 && h.bugunBirim !== null && Math.abs(h.bugunBirim - enDusukBugun) < 1e-9;
     return { kalemId: k.id, ad: k.name, miktar: String(k.qty), birim: k.unit, hucreler };
   });
+}
+
+export const PARA_ADI: Record<Currency, string> = { TRY: 'TL', USD: 'USD', EUR: 'EUR', GBP: 'GBP' };
+/** Bugünkü birim maliyetin altındaki not: neye göre hesaplandığı (vade, avans), faiz yoksa vadenin katılmadığı. */
+export function faizsizNotu(q: Quote, faizYok: boolean): string {
+  const gun = parseNum(q.payDays) ?? 0, avans = parseNum(q.advancePct) ?? 0;
+  if (faizYok) return 'vade katılmadı: faiz yok';
+  if (gun <= 0 || avans >= 100) return 'peşin; iskonto dahil';
+  return `${String(gun)} gün vade${avans > 0 ? `, %${String(avans)} avans` : ''}; iskonto dahil`;
 }
 
 export const TOPLAMA_ASAMALARI = ['Tedarikçi seç', 'Gönder', 'Fiyat topla', 'Seç', 'Onay', 'Sipariş'] as const;

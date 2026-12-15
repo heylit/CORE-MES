@@ -52,6 +52,15 @@ export function rateFor(req: PurchaseRequest, q: Quote, set: Settings): number {
   if (isNum(fx) && fx > 0) return fx;
   return own ?? cur ?? 1;
 }
+/** Karşılaştırma para biriminin kuru (TL karşılığı): teklif kuruyla aynı kaynak (rateFor), ama kur yoksa 1 uydurulmaz; boş döner
+ *  ve ekran o para birimini seçtirmez. */
+export function hedefKuru(req: PurchaseRequest, c: Currency, set: Settings): number | null {
+  if (c === "TRY") return 1;
+  const cur = liveRate(c, set);
+  if (liveRates(req) && !kurKilitli(req)) return cur;
+  const fx = req.award?.fx?.[c];
+  return isNum(fx) && fx > 0 ? fx : cur;
+}
 /** Sabit kurlu tutarın bugünkü kurla karşılığı ve farkı (yalnız bilgi). Kilit yoksa, TL teklifte, güncel kur yoksa ya da kur
  *  aynıysa boş. */
 export function guncelKurFarki(req: PurchaseRequest, q: Quote, c: Pick<QuoteCalc, "rate" | "total" | "totalTRY">, set: Settings): { tl: number; yuzde: number } | null {
