@@ -5,7 +5,7 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Menu, OnayPenceresi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
 import { ayrintidanDon } from '../merkez/bagla.ts';
-import { approvalState, awardOrders, hedefKuru } from '../merkez/calc.ts';
+import { approvalState, awardOrders, hedefKuru, hedefKurYokNedeni } from '../merkez/calc.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, settings, V } from '../merkez/store.ts';
 import { ayrintiliKararHTML, cizimeAboneOl } from '../merkez/views.ts';
@@ -73,7 +73,7 @@ type Gorunum = 'yan' | 'kalem';
 // 4510: karşılaştırma para birimi de oturum boyunca kalır; varsayılan TL (önceki "≈ TL" satırı).
 export const tabloOturumu: { diger: boolean; gorunum: Gorunum; hedef: Currency } = { diger: false, gorunum: 'yan', hedef: 'TRY' };
 // 4510: "En iyi" yerine neyde avantajlı olduğu yazılır; tedarikçi satırında da toplu gösterilir (maliyet, vade, termin).
-const AVANTAJ_ADI: Record<string, string> = { net: 'En düşük maliyet', odeme: 'En uzun vade', termin: 'En kısa termin', bugun: 'En düşük birim maliyet' };
+const AVANTAJ_ADI: Record<string, string> = { net: 'En düşük toplam maliyet', odeme: 'En uzun vade', termin: 'En kısa termin', bugun: 'En düşük maliyet' };
 const AVANTAJ_SIRASI = ['net', 'odeme', 'termin'] as const;
 const GORUNUMLER = [{ anahtar: 'yan', baslik: 'Tedarikçiler yan yana', simge: 'grid' }, { anahtar: 'kalem', baslik: 'Kalem kalem', simge: 'list' }] as const;
 
@@ -239,12 +239,12 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     if (olcut === 'fiyat') {
       if (h.fiyat === null) return <span className="sa-tt-bos">Fiyat yok</span>;
       return (
+        // En düşük fiyat yalnız işaretlenir (etiket bugünkü birim maliyette: kalem başına tek "en düşük").
         <span className="sa-tt-hucre" data-en-iyi={h.enIyi ? '' : undefined}>
           <b className="sa-tt-sayi">{money(h.fiyat, h.paraBirimi ?? 'TRY')}</b>
           {h.basamak !== null && <small>{`${numIn(h.basamak)} ${k.unit} ve üstü basamak`}</small>}
           {h.hedefFiyat !== null && <small className="sa-tt-sayi">{`≈ ${money(h.hedefFiyat, hedef)}`}</small>}
           {h.sonAlis !== null && <small data-uyari={h.sonAlis > 0 ? '' : undefined}>{`son alışa göre ${yuzdeMetni(h.sonAlis)}`}</small>}
-          {h.enIyi && <Rozet ton="tamam" gorunum="cizgi">En düşük fiyat</Rozet>}
         </span>
       );
     }
@@ -358,7 +358,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       ogeler={CURRENCIES.map((c) => {
         const yok = hedefKuru(r, c, settings()) === null;
         return { anahtar: c, baslik: `${PARA_ADI[c]}${c === hedef ? ' (seçili)' : ''}`, ...(c === hedef ? { simge: 'check' as const } : {}),
-          pasif: yok, ...(yok ? { pasifNedeni: "Finans'ta kur yok" } : {}), sec: () => { tabloOturumu.hedef = c; hedefYaz(c); } };
+          pasif: yok, ...(yok ? { pasifNedeni: hedefKurYokNedeni(r) } : {}), sec: () => { tabloOturumu.hedef = c; hedefYaz(c); } };
       })} />
   );
   const kaldirilan = kaldirFirma ? firmalar.find((f) => f.firmaId === kaldirFirma) : undefined;

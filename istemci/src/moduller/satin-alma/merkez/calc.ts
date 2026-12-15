@@ -52,15 +52,17 @@ export function rateFor(req: PurchaseRequest, q: Quote, set: Settings): number {
   if (isNum(fx) && fx > 0) return fx;
   return own ?? cur ?? 1;
 }
-/** Karşılaştırma para biriminin kuru (TL karşılığı): teklif kuruyla aynı kaynak (rateFor), ama kur yoksa 1 uydurulmaz; boş döner
- *  ve ekran o para birimini seçtirmez. */
+/** Karşılaştırma para biriminin kuru (TL karşılığı), teklif kuruyla aynı kaynaktan (rateFor): açık talepte Finans'ın güncel kuru,
+ *  onayda ve siparişte karara sabitlenen kur. Kur yoksa 1 ya da bugünkü kur uydurulmaz; boş döner, ekran seçtirmez. Teklifin kendi
+ *  para birimi seçildiyse bölen teklifin kuru (x.c.rate) olur; bu işlev o durumda çağrılmaz (teklif-matrisi.ts). */
 export function hedefKuru(req: PurchaseRequest, c: Currency, set: Settings): number | null {
   if (c === "TRY") return 1;
-  const cur = liveRate(c, set);
-  if (liveRates(req) && !kurKilitli(req)) return cur;
+  if (liveRates(req) && !kurKilitli(req)) return liveRate(c, set);
   const fx = req.award?.fx?.[c];
-  return isNum(fx) && fx > 0 ? fx : cur;
+  return isNum(fx) && fx > 0 ? fx : null;
 }
+/** Kur yoksa nedeni: açık talepte Finans'ta yok, onay ya da siparişte kararda yok. */
+export const hedefKurYokNedeni = (req: PurchaseRequest): string => (liveRates(req) && !kurKilitli(req) ? "Finans'ta kur yok" : "Kararda kur yok");
 /** Sabit kurlu tutarın bugünkü kurla karşılığı ve farkı (yalnız bilgi). Kilit yoksa, TL teklifte, güncel kur yoksa ya da kur
  *  aynıysa boş. */
 export function guncelKurFarki(req: PurchaseRequest, q: Quote, c: Pick<QuoteCalc, "rate" | "total" | "totalTRY">, set: Settings): { tl: number; yuzde: number } | null {

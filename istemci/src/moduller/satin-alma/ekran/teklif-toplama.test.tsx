@@ -297,7 +297,7 @@ describe('TeklifToplama teklif geneli (4418 D9)', () => {
     digerAc();
     expect(satiri('Son alışa göre').map((x) => x.textContent)).toEqual(['–', '–']);
     expect((await screen.findAllByRole('link', { name: 'ORN-proforma.pdf' }))[0]!.getAttribute('href')).toContain('/teklifler/q1/ekler/');
-    expect(satiri('Net bugünkü maliyet')[1]!.textContent).toContain('En düşük maliyet');
+    expect(satiri('Net bugünkü maliyet')[1]!.textContent).toContain('En düşük toplam maliyet');
   });
 
   it('fiyat görmeyende tutar satırları, birim fiyat, TL karşılığı ve son alış yok; teslim süresi ve vade var', () => {
