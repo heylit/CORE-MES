@@ -123,6 +123,7 @@ export const ILETILER = {
   yetkiYok: 'Bu değişiklik için yetkiniz yok.',
   gecisYok: 'Talep bu durumdan istenen duruma geçemez.',
   talebimSahibiDegil: 'Yalnız kendi açtığınız ya da adınıza açılan talebi düzenleyebilirsiniz.',
+  onTalepSatinAlmaya: 'Ön talepler talep açanlara gelir; satın alma ön talebi görmez ve talebe çevirmez.',
   cizimGoremez: 'Bu talebin çizimini göremezsiniz.',
   cizimEklenemez: 'Çizim yalnız taslaktaki kendi talebinize eklenir; sonrasında satın alma ekler.',
   cizimYok: 'Dosya bu talebe bağlı değil.',
@@ -1601,6 +1602,15 @@ export function herkesGorunumu(b: Talebim): Talebim {
       ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
     })),
   };
+}
+
+// 4507 (madde 3): ön talep (fason, plan, satış ihtiyacı) talep açanındır; satın alma işi yürüten (satin-alma.yaz) görmez, yoksaymaz, talebe çevirmez.
+export function onTalepGorur(islemler: readonly string[]): boolean {
+  return islemler.includes('satin-alma.talep-ac') && !islemler.includes('satin-alma.yaz');
+}
+// Ön talepten gelen bağ: fason iş emri ya da satış sipariş satırı (formda yalnız ön talepten dolar).
+export function onTalepBagiVar(kalemler: readonly { isEmriId?: number | null; satisSiparisSatiriId?: number | null }[]): boolean {
+  return kalemler.some((x) => (x.isEmriId ?? null) !== null || (x.satisSiparisSatiriId ?? null) !== null);
 }
 
 // 4414 (6): talep sürecinde hangi alan kime açılır. Liste ve süreç aynı kuraldan okur.
