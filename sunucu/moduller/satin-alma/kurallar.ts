@@ -2,7 +2,7 @@
 import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
-import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
@@ -203,7 +203,7 @@ export const ILETILER = {
   kurKilidiEski: (gun: number): string => `Onay ${gun} günden eski: kur ve faiz yeniden sabitlensin diye talebi değerlendirmeye alıp yeniden onaya gönderin.`,
   kurKaydi: (paraBirimi: string, yuzde: string): string => `${paraBirimi} kuru onaydan bu yana %${yuzde} değişti: talebi değerlendirmeye alıp yeniden onaya gönderin.`,
   kilittenOnceOnay: 'Karar yeniden onaya gönderildi; sipariş için yeni onay gerekir.',
-  askidakiTedarikci: (adlar: readonly string[]): string => `Kalite Merkezi'nde onayı Aday ya da Askıda olan tedarikçiye sipariş verilmez: ${adlar.join(', ')}. Kalite Merkezi'nde durumunu değiştirin ya da başka teklife karar verin.`,
+  askidakiTedarikci: (adlar: readonly string[]): string => `Tedarikçi değerlendirmesinde Askıda, Uygun değil ya da Listeden çıkarıldı olan tedarikçiye sipariş verilmez: ${adlar.join(', ')}. Değerlendirmeyi güncelleyin ya da başka teklife karar verin.`,
   onayliKararDegismez: 'Onaylanmış karar değişmez; değişmesi için önce reddedilmelidir.',
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
   formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
@@ -877,11 +877,11 @@ export function yeniSiparisFirmalari(eski: SiparisKiyasi, yeni: SiparisKiyasi): 
   }))];
 }
 export const askidakiTedarikciReddi = (adlar: readonly string[]): string | null => (adlar.length === 0 ? null : ILETILER.askidakiTedarikci(adlar));
-// 236 a: tedarikçi onay durumunun sahibi Kalite Merkezi'dir. Onayı "Aday" ya da "Askıda" olan tedarikçiye yeni sipariş verilmez;
-// Kalite Merkezi'nde kaydı olmayan firma reddedilmez.
-export const SIPARIS_REDDEDILEN_KALITE_DURUMLARI: readonly KmTedarikciDurumu[] = ['Aday', 'Askıda'];
-export const kaliteSiparisReddi = (durum: KmTedarikciDurumu | null | undefined): boolean =>
-  durum !== null && durum !== undefined && SIPARIS_REDDEDILEN_KALITE_DURUMLARI.includes(durum);
+// 236 a, 4513 madde 7 b: tedarikçi durumunun sahibi Kalite Merkezi'dir (değerlendirme). Sipariş yalnız seçilebilirliği "hayır" olan
+// durumda reddedilir (Askıda, Uygun değil, Listeden çıkarıldı); Aday, Onay bekliyor ve Şartlı onaylı uyarıyla geçer. Kaydı olmayan
+// firma reddedilmez.
+export const kaliteSiparisReddi = (durum: TdDurumu | null | undefined): boolean =>
+  durum !== null && durum !== undefined && TD_SECILEBILIRLIK[durum].siparis === 'hayir';
 // #375: kalem kartsızsa "kart bekliyor"dur; kart bağlanmadan talep siparişe dönmez (SA2 b: kopya tutulmaz, kartsız alım
 // stokta teslim alınamaz ve Logo'ya gidemez).
 export function kartsizSiparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kalemler: readonly { ad: string; katalogId: string | null }[]): string | null {

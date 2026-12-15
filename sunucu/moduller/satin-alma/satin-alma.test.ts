@@ -23,7 +23,7 @@ import {
 } from './disari.ts';
 import { uclar } from './uclar.ts';
 import * as servis from './servis.ts';
-import { tedarikciOnayDurumlari } from '../kalite-merkezi/disari.ts';
+import { tedarikciDegerlendirmeDurumlari, tedarikciOnayDurumlari } from '../kalite-merkezi/disari.ts';
 import { ILETILER, karneTeslimOlayi, onayliTalepGelisi, talepEdenGorunumu } from './kurallar.ts';
 import { kablola } from '../../kablolama.ts';
 import { UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
@@ -1342,28 +1342,30 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     }));
     return { onayli: tamam<Talep>(await kaydet(c.mudur, { ...govde(onayda), onaylar: [onayKaydi()] })), siparis: { teklifId: q.id, siparisNo: '', siparisTarihi: '2026-10-07', beklenenTeslim: '2026-10-20' } };
   };
+  // Kablolamadaki iki bağ: ekran durumu eski Kalite kaydından, sipariş reddi değerlendirme durumundan (4513 7 b).
+  const kaliteBagla = (): void => {
+    servis.kaliteDurumuCozucusuKaydet(tedarikciOnayDurumlari);
+    servis.degerlendirmeDurumuCozucusuKaydet(async (db, idler) => new Map([...(await tedarikciDegerlendirmeDurumlari(db, idler))].map(([id, d]) => [id, d.durum])));
+  };
   const kaliteKaydi = (kimlik: string) => async (govdesi: Record<string, unknown>, surum: number | null): Promise<number> =>
     tamam<{ surum: number }>(await istek(c.yonetici, 'POST', `/kalite-merkezi/kayitlar/sup/${kimlik}/onayla`, { govde: govdesi, surum })).surum;
 
-  test('SAT-76 (236 a): Kalite Merkezi onayı Aday ya da Askıda olan tedarikçiye sipariş verilmez; Onaylı ve Şartlı onaylıya verilir; var olan sipariş etkilenmez', async () => {
-    servis.kaliteDurumuCozucusuKaydet(tedarikciOnayDurumlari);
+  test('SAT-76 (236 a, 4513 7 b): Askıda tedarikçiye sipariş verilmez; Aday uyarıyla verilir; var olan sipariş etkilenmez', async () => {
+    kaliteBagla();
     const x = await tedarikciFirma('Deneme Askı Tedarik');
     // Kalite kaydının adı firmadan farklı: bağ yalnız firma kimliğidir.
     const kalite = kaliteKaydi('sup_sat76');
     const { onayli, siparis } = await kararliOnayli(x.id, 'Deneme Askı Tedarik');
-    let surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Aday', firmaId: x.id }, null);
+    let surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Askıda', firmaId: x.id }, null);
     const sipariset = (t: Talep) => kaydet(c.sa, { ...govde(t), durum: 'siparis_verildi', karar: { ...t.karar!, siparisler: [siparis] } });
-    for (const onay of ['Aday', 'Askıda']) {
-      if (onay !== 'Aday') surum = await kalite({ ad: 'Kalitedeki başka ad', onay, firmaId: x.id }, surum);
-      const red = await sipariset(onayli);
-      assert.equal(red.statusCode, 422, onay);
-      assert.ok(red.body.includes(ILETILER.askidakiTedarikci([`Deneme Askı Tedarik (${onay})`])), red.body);
-    }
+    const red = await sipariset(onayli);
+    assert.equal(red.statusCode, 422);
+    assert.ok(red.body.includes(ILETILER.askidakiTedarikci(['Deneme Askı Tedarik (Askıda)'])), red.body);
     assert.equal(tamam<{ talepler: Talep[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((y) => y.id === onayli.id)?.durum, 'onayda');
     const goster = async () => tamam<{ tedarikciler: Tedarikci[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).tedarikciler.find((y) => y.firmaId === x.id)!;
     assert.equal((await goster()).kaliteDurumu, 'Askıda');
-    surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Şartlı onaylı', firmaId: x.id }, surum);
-    assert.equal((await goster()).kaliteDurumu, 'Şartlı onaylı');
+    surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Aday', firmaId: x.id }, surum);
+    assert.equal((await goster()).kaliteDurumu, 'Aday');
     const s = tamam<Talep>(await sipariset(onayli));
     assert.equal(s.durum, 'siparis_verildi');
     // Sipariş verildikten sonra askıya alınan tedarikçinin siparişi düzenlenir (beklenen teslim).
@@ -1375,7 +1377,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   });
 
   test('236 a: satın almanın eski durum alanı siparişi engellemez ve yazılmaz; Kalite Merkezi kaydı olmayan tedarikçiye sipariş verilir', async () => {
-    servis.kaliteDurumuCozucusuKaydet(tedarikciOnayDurumlari);
+    kaliteBagla();
     const x = await tedarikciFirma('Deneme Eski Durum');
     const once = tamam<{ tedarikciler: Tedarikci[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).tedarikciler.find((y) => y.firmaId === x.id)!;
     assert.equal(once.kaliteDurumu, null);
@@ -1392,7 +1394,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   });
 
   test('E-13 (236 a): firma kimliği olmayan eski Kalite Merkezi kaydı adla bağlanır ve siparişi engeller; onay dönünce verilir', async () => {
-    servis.kaliteDurumuCozucusuKaydet(tedarikciOnayDurumlari);
+    kaliteBagla();
     const x = await tedarikciFirma('Deneme Kalite Askı');
     const kalite = kaliteKaydi('sup_e13');
     const { onayli, siparis } = await kararliOnayli(x.id, 'Deneme Kalite Askı');

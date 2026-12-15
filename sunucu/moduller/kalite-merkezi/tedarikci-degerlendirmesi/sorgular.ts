@@ -5,12 +5,13 @@ import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 export type TdAsama = 'taslak' | 'onay_bekliyor' | 'onaylandi' | 'geri_gonderildi';
 export interface DegerlendirmeSatiri {
   id: number; firmaId: number; tur: 'ilk' | 'yeniden'; asama: TdAsama; puan: string | null; sonuc: 'onayli' | 'sartli_onayli' | 'uygun_degil' | null;
-  olusturanId: number; olusturma: string; gonderenId: number | null; gonderim: string | null; onaylayanId: number | null; onay: string | null; surum: number;
+  olusturanId: number; olusturma: string; gonderenId: number | null; gonderim: string | null; onaylayanId: number | null; onay: string | null;
+  aciklama: string | null; surum: number;
 }
 export interface CevapSatiri extends TdCevap { kisiId: number }
 
 const SECIM = `id, firma_id AS "firmaId", tur, asama, puan, sonuc, olusturan_id AS "olusturanId", ${zamanMetni('olusturma')} AS olusturma,
-  gonderen_id AS "gonderenId", ${zamanMetni('gonderim')} AS gonderim, onaylayan_id AS "onaylayanId", ${zamanMetni('onay')} AS onay, surum`;
+  gonderen_id AS "gonderenId", ${zamanMetni('gonderim')} AS gonderim, onaylayan_id AS "onaylayanId", ${zamanMetni('onay')} AS onay, aciklama, surum`;
 
 export function firmaDegerlendirmeleri(db: Db, firmaId: number): Promise<DegerlendirmeSatiri[]> {
   return db.sorgu(`SELECT ${SECIM} FROM kalite_merkezi_td_degerlendirme WHERE firma_id = $1 ORDER BY id DESC`, [firmaId]);
@@ -70,5 +71,86 @@ export function puanYaz(db: Db, id: number, puan: number | null, kaliteRiskli: b
     `UPDATE kalite_merkezi_td_degerlendirme SET puan = $2, kalite_riskli = $3, asama = 'taslak', surum = surum + 1
      WHERE id = $1 AND surum = $4 AND asama IN ('taslak', 'geri_gonderildi') RETURNING surum`,
     [id, puan, kaliteRiskli, surum],
+  );
+}
+
+// D3: aşama geçişleri sürümle; eşzamanlı ikinci geçiş satır döndürmez ve 409 alır.
+export function gonder(db: Db, id: number, puan: number, kaliteRiskli: boolean, kisiId: number, surum: number): Promise<{ surum: number } | null> {
+  return db.tek(
+    `UPDATE kalite_merkezi_td_degerlendirme SET asama = 'onay_bekliyor', puan = $2, kalite_riskli = $3, gonderen_id = $4, gonderim = clock_timestamp(),
+       aciklama = NULL, surum = surum + 1
+     WHERE id = $1 AND surum = $5 AND asama IN ('taslak', 'geri_gonderildi') RETURNING surum`,
+    [id, puan, kaliteRiskli, kisiId, surum],
+  );
+}
+
+export function onayla(
+  db: Db, id: number, k: { puan: number; kaliteRiskli: boolean; sonuc: string; kisiId: number }, surum: number,
+): Promise<{ surum: number } | null> {
+  return db.tek(
+    `UPDATE kalite_merkezi_td_degerlendirme SET asama = 'onaylandi', puan = $2, kalite_riskli = $3, sonuc = $4, onaylayan_id = $5, onay = clock_timestamp(),
+       surum = surum + 1
+     WHERE id = $1 AND surum = $6 AND asama = 'onay_bekliyor' RETURNING surum`,
+    [id, k.puan, k.kaliteRiskli, k.sonuc, k.kisiId, surum],
+  );
+}
+
+export function geriGonder(db: Db, id: number, gerekce: string, surum: number): Promise<{ surum: number } | null> {
+  return db.tek(
+    `UPDATE kalite_merkezi_td_degerlendirme SET asama = 'geri_gonderildi', aciklama = $2, gonderen_id = NULL, gonderim = NULL, surum = surum + 1
+     WHERE id = $1 AND surum = $3 AND asama = 'onay_bekliyor' RETURNING surum`,
+    [id, gerekce, surum],
+  );
+}
+
+export interface DurumSatiri {
+  firmaId: number; durum: string; kaynak: 'gecis' | 'degerlendirme' | 'elle'; muafiyetTuru: string | null; sonraki: string | null; dfBitis: string | null;
+}
+
+export function durumlar(db: Db, firmaIdler: readonly number[]): Promise<DurumSatiri[]> {
+  return db.sorgu(
+    `SELECT firma_id AS "firmaId", durum, kaynak, muafiyet_turu AS "muafiyetTuru", sonraki_degerlendirme::text AS sonraki, df_bitis::text AS "dfBitis"
+     FROM kalite_merkezi_td_durum WHERE firma_id = ANY($1::int[])`,
+    [[...firmaIdler]],
+  );
+}
+
+// Firmanın son onaylanan değerlendirmesinin puanı (ilk puan sütunu); yoksa haritada yok.
+export function sonOnayliPuanlar(db: Db, firmaIdler: readonly number[]): Promise<{ firmaId: number; puan: string }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (firma_id) firma_id AS "firmaId", puan FROM kalite_merkezi_td_degerlendirme
+     WHERE firma_id = ANY($1::int[]) AND asama = 'onaylandi' ORDER BY firma_id, id DESC`,
+    [[...firmaIdler]],
+  );
+}
+
+export function durumKilitle(db: Db, firmaId: number): Promise<{ durum: string; surum: number } | null> {
+  return db.tek('SELECT durum, surum FROM kalite_merkezi_td_durum WHERE firma_id = $1 FOR UPDATE', [firmaId]);
+}
+
+// Değerlendirmeden gelen durum: satır yoksa açılır, varsa yazılır (muafiyet ve gerekçe düşer); geçmişe önceki durumla girer.
+export async function durumYaz(
+  db: Db, firmaId: number, k: { durum: string; sonraki: string | null; dfBitis: string | null; gerekce: string | null; kisiId: number },
+): Promise<void> {
+  const once = await durumKilitle(db, firmaId);
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, sonraki_degerlendirme, df_bitis, gerekce, kisi_id)
+     VALUES ($1, $2, 'degerlendirme', $3, $4, $5, $6)
+     ON CONFLICT (firma_id) DO UPDATE SET durum = EXCLUDED.durum, kaynak = 'degerlendirme', muafiyet_turu = NULL,
+       sonraki_degerlendirme = EXCLUDED.sonraki_degerlendirme, df_bitis = EXCLUDED.df_bitis, gerekce = EXCLUDED.gerekce, kisi_id = EXCLUDED.kisi_id,
+       zaman = clock_timestamp(), surum = kalite_merkezi_td_durum.surum + 1`,
+    [firmaId, k.durum, k.sonraki, k.dfBitis, k.gerekce, k.kisiId],
+  );
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_td_durum_gecmisi (firma_id, onceki_durum, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, $3, 'degerlendirme', $4, $5)`,
+    [firmaId, once?.durum ?? null, k.durum, k.gerekce, k.kisiId],
+  );
+}
+
+export function durumGecmisi(db: Db, firmaId: number): Promise<{ id: number; oncekiDurum: string | null; durum: string; gerekce: string | null; kisiId: number; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT id::int, onceki_durum AS "oncekiDurum", durum, gerekce, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
+     FROM kalite_merkezi_td_durum_gecmisi WHERE firma_id = $1 ORDER BY id DESC`,
+    [firmaId],
   );
 }

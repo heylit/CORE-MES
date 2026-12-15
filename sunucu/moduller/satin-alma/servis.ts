@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { TD_DURUM_ADLARI, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -1567,6 +1568,14 @@ export function kaliteDurumuCozucusuKaydet(cozucu: KaliteDurumuCozucusu | null):
 const kaliteDurumlari = async (db: Db, firmaIdler: readonly number[]): Promise<ReadonlyMap<number, KmTedarikciDurumu>> =>
   kaliteDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : kaliteDurumuCozucu(db, firmaIdler);
 
+// 4513 madde 7 b: sipariş reddi tedarikçi değerlendirme durumundan (kalite-merkezi tedarikciDegerlendirmeDurumlari, kablolama).
+export type DegerlendirmeDurumuCozucusu = (db: Db, firmaIdler: readonly number[]) => Promise<ReadonlyMap<number, TdDurumu>>;
+let degerlendirmeDurumuCozucu: DegerlendirmeDurumuCozucusu | null = null;
+export function degerlendirmeDurumuCozucusuKaydet(cozucu: DegerlendirmeDurumuCozucusu | null): void { degerlendirmeDurumuCozucu = cozucu; }
+const degerlendirmeDurumlari = async (db: Db, firmaIdler: readonly number[]): Promise<ReadonlyMap<number, TdDurumu>> =>
+  degerlendirmeDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : degerlendirmeDurumuCozucu(db, firmaIdler);
+const durumAdi = (d: TdDurumu | undefined): string => (d === undefined ? '' : TD_DURUM_ADLARI[d]);
+
 // 3279 a: onaylı listenin Kalite parçası kablolamayla bağlanır (kalite-merkezi onayliListe). Bağ yoksa liste "Kalite bilgisi alınamadı"
 // der; kimse onaylı sayılmaz.
 export type OnayliListeCozucusu = (db: Db) => Promise<ReadonlyMap<number, KmOnayliListeSatiri>>;
@@ -1611,11 +1620,11 @@ export async function onayliListe(db: Db): Promise<OnayliListeCevabi> {
 async function askidakiTedarikciyiDenetle(db: Db, eski: Talep, yeni: TalepYazimi): Promise<void> {
   const yeniler = yeniSiparisFirmalari(eski, yeni);
   if (yeniler.length === 0) return;
-  const durumlar = await kaliteDurumlari(db, yeniler);
+  const durumlar = await degerlendirmeDurumlari(db, yeniler);
   const reddedilen = yeniler.filter((id) => kaliteSiparisReddi(durumlar.get(id)));
   if (reddedilen.length === 0) return;
   const firmalar = await firmaOzetleri(db, reddedilen);
-  const red = askidakiTedarikciReddi(reddedilen.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumlar.get(id)})`));
+  const red = askidakiTedarikciReddi(reddedilen.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumAdi(durumlar.get(id))})`));
   if (red !== null) throw gecersiz(red);
 }
 
@@ -2112,9 +2121,9 @@ async function siparisDuzeniHazirla(db: Db, eski: Talep, govde: NonNullable<Sipa
   const firmalar = await firmaOzetleri(db, yeniFirmaIdleri);
   // R2: "başka firma" onaylı tedarikçi kuralından geçer (pasif ya da tedarikçi olamayan firma, Kalite Merkezi'nde aday ya da askıda).
   if (yeniFirmaIdleri.some((id) => !tedarikciOlabilir(firmalar.get(id) ?? null))) throw gecersiz(ILETILER.firmaPasif);
-  const durumlar = await kaliteDurumlari(db, yeniFirmaIdleri);
+  const durumlar = await degerlendirmeDurumlari(db, yeniFirmaIdleri);
   const askida = yeniFirmaIdleri.filter((id) => kaliteSiparisReddi(durumlar.get(id)));
-  const askiRed = askida.length === 0 ? null : askidakiTedarikciReddi(askida.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumlar.get(id)})`));
+  const askiRed = askida.length === 0 ? null : askidakiTedarikciReddi(askida.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumAdi(durumlar.get(id))})`));
   if (askiRed !== null) throw gecersiz(askiRed);
   const duzen = siparisDuzeniKur(eski, govde, {
     yeniKimlik: randomUUID, bugun: await s.bugun(db), firmaAdi: (id) => firmalar.get(id)?.ad ?? null, bagliKalemler: await bagliKalemler(db, eski),

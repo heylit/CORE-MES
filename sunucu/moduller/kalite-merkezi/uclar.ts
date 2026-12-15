@@ -26,7 +26,7 @@ import {
 import * as kategoriOnayi from './kategori-onayi/servis.ts';
 import {
   tdAcCevabi, tdAyrintiCevabi, tdBelgeCevabi, tdBelgeGovdesi, tdBelgeParametresi, tdCevapCevabi, tdCevapGovdesi, tdDegerlendirmeParametresi,
-  tdFirmaParametresi, tdListeCevabi,
+  tdFirmaParametresi, tdGeriGonderGovdesi, tdListeCevabi, tdSurumCevabi, tdSurumGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import * as tedarikciDegerlendirmesi from './tedarikci-degerlendirmesi/servis.ts';
 import {
@@ -143,7 +143,7 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.tedarikci-gor',
     parametre: tdFirmaParametresi,
     cevap: tdAyrintiCevabi,
-    isle: ({ db, parametre }) => tedarikciDegerlendirmesi.ayrinti(db, parametre.firmaId),
+    isle: ({ db, kullanici, parametre }) => tedarikciDegerlendirmesi.ayrinti(db, kullanici, parametre.firmaId),
   }),
   uc({
     yontem: 'POST',
@@ -178,6 +178,34 @@ export const uclar: Uc[] = [
     parametre: tdBelgeParametresi,
     cevap: ikiliCevap,
     isle: ({ db, parametre }) => tedarikciDegerlendirmesi.belgeOku(db, parametre.id, parametre.ozet),
+  }),
+  // D3: onaya gönderme satın almada; onay ve geri gönderme Kalite'de (.tedarikci-onayla). Dört göz rolden bağımsız sunucuda.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/:id/gonder',
+    yetki: 'kalite-merkezi.tedarikci-degerlendir',
+    parametre: tdDegerlendirmeParametresi,
+    govde: tdSurumGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.gonder(db, kullanici, parametre.id, govde.surum),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/:id/onayla',
+    yetki: 'kalite-merkezi.tedarikci-onayla',
+    parametre: tdDegerlendirmeParametresi,
+    govde: tdSurumGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.onayla(db, kullanici, parametre.id, govde.surum),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/:id/geri-gonder',
+    yetki: 'kalite-merkezi.tedarikci-onayla',
+    parametre: tdDegerlendirmeParametresi,
+    govde: tdGeriGonderGovdesi,
+    cevap: tdSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.geriGonder(db, kullanici, parametre.id, govde.surum, govde.gerekce),
   }),
   uc({
     yontem: 'GET',

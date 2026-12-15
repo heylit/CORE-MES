@@ -5,9 +5,10 @@ import type { TdAyrintiCevabi, TdBelgeCevabi, TdCevap, TdCevapGovdesi } from '#p
 import { TD_SORULAR, tdPuanla, tdSonuc, type TdCevapDegeri, type TdSoru } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { AcilirBolum } from '../../../../ortak/arayuz/AcilirBolum.tsx';
-import { Girdi } from '../../../../ortak/arayuz/Alan.tsx';
+import { CokSatir, Girdi } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { DurumKutusu } from '../../../../ortak/arayuz/DurumKutusu.tsx';
+import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import { SayiKarti } from '../../../../ortak/arayuz/SayiKarti.tsx';
@@ -102,7 +103,9 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const { data: kullanici } = useOturum();
-  const [sekme, sekmeYaz] = useState<'ilk' | 'belge' | 'gecmis'>('ilk');
+  const [sekme, sekmeYaz] = useState<'ilk' | 'belge' | 'gecmis' | 'durum'>('ilk');
+  const [geriAcik, geriAcikYaz] = useState(false);
+  const [gerekce, gerekceYaz] = useState('');
   const [degisen, degisenYaz] = useState<ReadonlyMap<string, Cevap>>(new Map());
   const q = useQuery({
     queryKey: tdAyrintiAnahtari(firmaId),
@@ -135,12 +138,31 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
     onSuccess: () => { bildir('tamam', 'Cevaplar kaydedildi'); degisenYaz(new Map()); yenile(); },
     onError: (h) => { bildir('hata', hataIletisi(h, 'Cevaplar kaydedilemedi.')); },
   });
+  const asamaEylemi = (eylem: 'gonder' | 'onayla' | 'geri-gonder', govde: object) =>
+    api.post(`/kalite-merkezi/tedarikci-degerlendirmeleri/${String(d!.id)}/${eylem}`, { surum: d!.surum, ...govde });
+  const gonder = useMutation({
+    mutationFn: () => asamaEylemi('gonder', {}),
+    onSuccess: () => { bildir('tamam', 'Onaya gönderildi'); yenile(); },
+    onError: (h) => { yenile(); bildir('hata', hataIletisi(h, 'Onaya gönderilemedi.')); },
+  });
+  const onayla = useMutation({
+    mutationFn: () => asamaEylemi('onayla', {}),
+    onSuccess: () => { bildir('tamam', 'Değerlendirme onaylandı'); yenile(); },
+    onError: (h) => { yenile(); bildir('hata', hataIletisi(h, 'Onaylanamadı.')); },
+  });
+  const geriGonder = useMutation({
+    mutationFn: () => asamaEylemi('geri-gonder', { gerekce: gerekce.trim() }),
+    onSuccess: () => { bildir('tamam', 'Geri gönderildi'); geriAcikYaz(false); gerekceYaz(''); yenile(); },
+    onError: (h) => { yenile(); bildir('hata', hataIletisi(h, 'Geri gönderilemedi.')); },
+  });
   if (q.isError) return <DurumKutusu durum="hata" hata={q.error} yenile={() => void q.refetch()} />;
   if (!q.data) return <DurumKutusu durum="yukleniyor" />;
   const a = q.data;
   const yazar = kullanici?.islemler.includes('kalite-merkezi.tedarikci-degerlendir') ?? false;
   const acik = d !== null && (d.asama === 'taslak' || d.asama === 'geri_gonderildi');
   const yazabilir = yazar && acik;
+  const onaylar = (kullanici?.islemler.includes('kalite-merkezi.tedarikci-onayla') ?? false) && d?.asama === 'onay_bekliyor';
+  const DORT_GOZ = 'Değerlendirmeyi yapan ya da onaya gönderen onaylayamaz.';
   const tamamlanmamis = [...degisen.values()].filter((c) => {
     const s = TD_SORULAR.find((x) => x.no === c.soruNo);
     return s !== undefined && eksikYer(s, c) !== null;
@@ -171,7 +193,22 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
             Kaydet
           </Dugme>
         )}
-        {yazabilir && <Dugme tur="ikincil" simge="next" disabled title={p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : undefined}>Onaya gönder</Dugme>}
+        {yazabilir && (
+          <Dugme tur="ikincil" simge="next" disabled={p.eksik.length > 0 || degisen.size > 0} yukleniyor={gonder.isPending} onClick={() => gonder.mutate()}
+            title={p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : degisen.size > 0 ? 'Önce kaydedin' : undefined}>
+            Onaya gönder
+          </Dugme>
+        )}
+        {onaylar && d !== null && (
+          <>
+            <Dugme tur="birincil" simge="check" disabled={d.degerlendirenMi} title={d.degerlendirenMi ? DORT_GOZ : undefined} yukleniyor={onayla.isPending}
+              onClick={() => onayla.mutate()}>Onayla</Dugme>
+            <Dugme tur="ikincil" simge="back" disabled={d.degerlendirenMi} title={d.degerlendirenMi ? DORT_GOZ : undefined} onClick={() => { geriAcikYaz(true); }}>
+              Geri gönder
+            </Dugme>
+          </>
+        )}
+        {d?.asama === 'geri_gonderildi' && d.aciklama !== null && <span className="td-not td-uyari">Geri gönderildi: {d.aciklama}</span>}
         {d !== null && <span className="td-not">{ASAMA_ADI[d.asama]}{d.degerlendirenler.length > 0 ? ` · değerlendiren: ${d.degerlendirenler.join(', ')}` : ''}</span>}
         {yazabilir && tamamlanmamis.length > 0 && <span className="td-not td-uyari">Tamamlanmamış: {tamamlanmamis.join(', ')}</span>}
         {yazabilir && tamamlanmamis.length === 0 && p.eksik.length > 0 && (
@@ -181,7 +218,10 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
       {d === null ? <p className="td-not">Bu tedarikçinin ilk değerlendirmesi yok.</p> : (
         <>
           <Sekmeler etiket="Sicil kartı" kimlik="td" secili={sekme} sec={sekmeYaz}
-            sekmeler={[{ anahtar: 'ilk', baslik: 'İlk değerlendirme' }, { anahtar: 'belge', baslik: 'Belgeler' }, { anahtar: 'gecmis', baslik: 'Geçmiş', sayi: a.gecmis.length }]} />
+            sekmeler={[
+              { anahtar: 'ilk', baslik: 'İlk değerlendirme' }, { anahtar: 'belge', baslik: 'Belgeler' }, { anahtar: 'gecmis', baslik: 'Geçmiş', sayi: a.gecmis.length },
+              { anahtar: 'durum', baslik: 'Durum geçmişi', sayi: a.durumGecmisi.length },
+            ]} />
           {sekme === 'ilk' && (
             <div className="td-form">
               {p.basliklar.map((b) => (
@@ -226,8 +266,27 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
                 { anahtar: 'onaylayan', baslik: 'Onaylayan', hucre: (g) => g.onaylayan ?? '–' },
               ]} />
           )}
+          {sekme === 'durum' && (
+            <Tablo etiket="Durum geçmişi" satirlar={a.durumGecmisi} satirAnahtari={(g) => String(g.id)} bosMesaj="Durum değişikliği yok."
+              sutunlar={[
+                { anahtar: 'zaman', baslik: 'Tarih', kirilmaz: true, hucre: (g) => tarihMetni(g.zaman.slice(0, 10)) },
+                { anahtar: 'onceki', baslik: 'Önceki', hucre: (g) => (g.oncekiDurum === null ? '–' : TD_DURUM_ADLARI[g.oncekiDurum]) },
+                { anahtar: 'durum', baslik: 'Yeni durum', hucre: (g) => TD_DURUM_ADLARI[g.durum] },
+                { anahtar: 'gerekce', baslik: 'Gerekçe', hucre: (g) => g.gerekce ?? '–' },
+                { anahtar: 'kisi', baslik: 'Kişi', hucre: (g) => g.kisi ?? '–' },
+              ]} />
+          )}
         </>
       )}
+      <Pencere acik={geriAcik} kapat={() => { geriAcikYaz(false); }} baslik="Geri gönder"
+        alt={(
+          <>
+            <Dugme tur="ikincil" onClick={() => { geriAcikYaz(false); }}>Vazgeç</Dugme>
+            <Dugme tur="birincil" simge="back" disabled={gerekce.trim() === ''} yukleniyor={geriGonder.isPending} onClick={() => geriGonder.mutate()}>Geri gönder</Dugme>
+          </>
+        )}>
+        <CokSatir etiket="Gerekçe" required maxLength={1000} value={gerekce} onChange={(o) => { gerekceYaz(o.target.value); }} />
+      </Pencere>
     </div>
   );
 }

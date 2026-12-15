@@ -13,9 +13,11 @@ const olumlu = (no: string): Cevap => {
   const s = TD_SORULAR.find((x) => x.no === no)!;
   return { soruNo: no, cevap: s.ters === true || s.belge === true ? 'hayir' : 'evet', gerekce: null, belgeKimligi: null, gecerlilikBitis: null, belgeAdi: null };
 };
-const ayrinti = (cevaplar: Cevap[]): TdAyrintiCevabi => ({
+const ayrinti = (cevaplar: Cevap[], ek: Partial<NonNullable<TdAyrintiCevabi['degerlendirme']>> = {}): TdAyrintiCevabi => ({
   firma: { id: 7, kod: 'TED-ORN-7', ad: 'ORN- Talaş' }, durum: null, kaynak: null, ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null,
-  degerlendirme: { id: 3, tur: 'ilk', asama: 'taslak', surum: 2, cevaplar, degerlendirenler: ['Deneme Satın Alma'], gonderen: null, gonderim: null },
+  degerlendirme: { id: 3, tur: 'ilk', asama: 'taslak', surum: 2, cevaplar, degerlendirenler: ['Deneme Satın Alma'], gonderen: null, gonderim: null,
+    aciklama: null, degerlendirenMi: false, ...ek },
+  durumGecmisi: [],
   gecmis: [{ id: 3, tur: 'ilk', asama: 'taslak', puan: null, sonuc: null, olusturma: '2026-12-10T09:00:00+03:00', olusturan: 'Deneme Satın Alma', onaylayan: null, onay: null }],
 });
 let gonderilen: unknown[] = [];
@@ -25,6 +27,7 @@ function ac(islemler: string[], a: TdAyrintiCevabi) {
     const yol = adres.replace('/api', '');
     if (yol === '/oturum') return json(200, { kullanici: { id: 9, ad: 'Deneme', islemler } });
     if (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/7') return json(200, a);
+    if (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri/3/onayla') { gonderilen.push({ onayla: JSON.parse(String(istek?.body)) }); return json(200, { surum: 5 }); }
     if (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri/3/cevaplar') { gonderilen.push(JSON.parse(String(istek?.body))); return json(200, { surum: 3, puan: null }); }
     return json(404, {});
   }));
@@ -73,5 +76,23 @@ describe('4513 D2 ilk değerlendirme formu', () => {
     expect(within(grup).queryByRole('radio', { name: 'U/D' })).toBeNull();
     expect(within(screen.getByRole('radiogroup', { name: '1.1 cevabı' })).getByRole('radio', { name: 'Evet' })).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: /Kaydet/ })).toBeNull();
+  });
+
+  it('4513 D3: onay bekleyen değerlendirmede Kalite Onayla ile sürümü gönderir; değerlendiren Kalite kişisi onaylayamaz (ipucu)', async () => {
+    const tam = TD_SORULAR.map((s) => olumlu(s.no));
+    ac(['kalite-merkezi.tedarikci-gor', 'kalite-merkezi.tedarikci-onayla'], ayrinti(tam, { asama: 'onay_bekliyor' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Onayla/ }));
+    await vi.waitFor(() => { expect(gonderilen).toEqual([{ onayla: { surum: 2 } }]); });
+    cleanup();
+    ac(['kalite-merkezi.tedarikci-gor', 'kalite-merkezi.tedarikci-onayla'], ayrinti(tam, { asama: 'onay_bekliyor', degerlendirenMi: true }));
+    const dugme = await screen.findByRole('button', { name: /Onayla/ });
+    expect(dugme).toHaveProperty('disabled', true);
+    expect(dugme.getAttribute('title')).toMatch(/onaylayamaz/);
+    expect(screen.queryByRole('button', { name: /Onaya gönder/ })).toBeNull();
+  });
+
+  it('4513 D3: form tam ve kaydedilmişse satın alma Onaya gönder düğmesini kullanabilir', async () => {
+    ac(['kalite-merkezi.tedarikci-gor', 'kalite-merkezi.tedarikci-degerlendir'], ayrinti(TD_SORULAR.map((s) => olumlu(s.no))));
+    expect(await screen.findByRole('button', { name: /Onaya gönder/ })).toHaveProperty('disabled', false);
   });
 });

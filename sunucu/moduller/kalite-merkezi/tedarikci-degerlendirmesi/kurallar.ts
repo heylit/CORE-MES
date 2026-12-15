@@ -30,6 +30,9 @@ export const TD_ILETILERI = {
   degerlendirmeYok: 'Değerlendirme bulunamadı.',
   kapali: 'Onaya gönderilmiş ya da onaylanmış değerlendirmenin cevabı değişmez.',
   belgeYok: 'Belge bu değerlendirmeye yüklenmemiş.',
+  bosVar: 'Boş soru varken onaya gönderilemez.',
+  onayBeklemiyor: 'Değerlendirme onay beklemiyor.',
+  dortGoz: 'Değerlendirmeyi yapan ya da onaya gönderen onaylayamaz.',
 } as const;
 
 // TDK-3 (TL.002): cevap ret nedeni; yoksa null. U/D seçilemeyen soruda U/D, gerekçesiz U/D, belge sorusunda dosyasız ya da bitişsiz
@@ -52,3 +55,36 @@ export function puanla(cevaplar: readonly Pick<TdCevap, 'soruNo' | 'cevap' | 'ge
   return tdPuanla(new Map(cevaplar.map((c) => [c.soruNo, { cevap: c.cevap, gecerlilikBitis: c.gecerlilikBitis }])), bugun);
 }
 export { tdSonuc as sonucHesapla };
+
+// TDK-5 (karar 4513 madde 4): ay ekleme ay sonuna sabitlenir (31.08 + 18 ay = şubat sonu; taşma yok).
+export function ayEkle(gun: string, ay: number): string {
+  const [y, a, g] = gun.split('-').map(Number) as [number, number, number];
+  const toplam = y * 12 + (a - 1) + ay;
+  const yeniYil = Math.floor(toplam / 12);
+  const yeniAy = (toplam % 12) + 1;
+  const ayinSonu = new Date(Date.UTC(yeniYil, yeniAy, 0)).getUTCDate();
+  return `${String(yeniYil).padStart(4, '0')}-${String(yeniAy).padStart(2, '0')}-${String(Math.min(g, ayinSonu)).padStart(2, '0')}`;
+}
+export function gunEkle(gun: string, n: number): string {
+  return new Date(Date.parse(`${gun}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+// TDK-6: onayda sonuç ve tarihler. Onaylı +18 ay, Şartlı onaylı +12 ay ve DF 30 gün; Uygun değil tarihsiz.
+export function onayKarari(puan: number, kaliteRiskli: boolean, bugun: string): {
+  sonuc: 'onayli' | 'sartli_onayli' | 'uygun_degil'; sonraki: string | null; dfBitis: string | null;
+} {
+  const sonuc = tdSonuc(puan, kaliteRiskli)!;
+  if (sonuc === 'onayli') return { sonuc, sonraki: ayEkle(bugun, 18), dfBitis: null };
+  if (sonuc === 'sartli_onayli') return { sonuc, sonraki: ayEkle(bugun, 12), dfBitis: gunEkle(bugun, 30) };
+  return { sonuc, sonraki: null, dfBitis: null };
+}
+
+// TDK-7 (4511 a, Risk 6): değerlendiren (cevap yazan her kişi ve onaya gönderen) onaylayamaz; yönetici dahil.
+export const dortGozReddi = (onaylayanId: number, gonderenId: number | null, yazanlar: readonly number[]): boolean =>
+  onaylayanId === gonderenId || yazanlar.includes(onaylayanId);
+
+// TDK-8 (D3): değerlendirme tablosunda durum satırı olan firmada durum oradan okunur; olmayanda eski Kalite kaydından (geri düşme D6'da
+// kalkar). İlk puan son onaylanan değerlendirmenin puanıdır; anlık puan 4509 ile gelir (null).
+export function tablodanDurum(d: { durum: string; sonraki: string | null }, ilkPuan: number | null): TdFirmaDurumu {
+  return { durum: d.durum as TdDurumu, kaynak: 'degerlendirme', ilkPuan, anlikPuan: null, sonrakiDegerlendirme: d.sonraki };
+}
