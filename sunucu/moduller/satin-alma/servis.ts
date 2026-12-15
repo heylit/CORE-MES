@@ -23,7 +23,7 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { firmaAdlari, karneOlayiKaldir, karneOlayiYaz, karneOzetleri } from '../musteri-tedarikci/disari.ts';
 import type { AlternatifSonucu, KalemAlternatifKarti, TeklifAlternatifi, KalemBagiCikisi, OnayliListeCevabi, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
-import { etkinVekaletler, etkinVekiller, kisiAdlari, kisilerinIslemleri, kisiVarMi, kisininRolleri, rolSecenekleri, vekaletVerenleri } from '../kisiler/disari.ts';
+import { etkinVekaletler, etkinVekiller, kisiAdlari, kisilerinIslemleri, kisiVarMi, kisininRolleri, rolIslemiVar, rolSecenekleri, vekaletVerenleri } from '../kisiler/disari.ts';
 import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
@@ -54,7 +54,7 @@ import {
   fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
   askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
-  iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
+  iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, incelemeDurumu, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
 import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
@@ -626,13 +626,45 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
   const siparisTerminleri = kalemSiparisTerminleri(butun);
   const gelenler = await kalemGelenleri(db, butun);
   const projeler = await talepProjeleri(db, talepler);
+  const incelemeler = await talepIncelemeleri(db, talepler);
   return {
     talepler: talepler.map((t, i) => {
-      const b = { ...talebim(gorunenler[i]!, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar), proje: projeler.get(t.id) ?? null };
+      const b = { ...talebim(gorunenler[i]!, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar), proje: projeler.get(t.id) ?? null,
+        inceleme: incelemeler.get(t.id) ?? null };
       return b.benim ? b : baskasininTalebi(b, k.islemler);
     }),
     toplam: satirlar.length,
   };
+}
+// 4507 (madde 6): taslak talebin işleme alınma durumu. Süre "talep işleme alınma süresi" ayarından (iş günü; hatırlatmayla aynı değer).
+async function talepIncelemeleri(db: Db, talepler: readonly Pick<Talep, 'id' | 'durum'>[]): Promise<Map<string, NonNullable<Talebim['inceleme']>>> {
+  const taslaklar = talepler.filter((t) => t.durum === 'taslak');
+  if (taslaklar.length === 0) return new Map();
+  const satirlar = await s.talepIncelemeleriOku(db, taslaklar.map((t) => t.id));
+  const bugun = await s.bugun(db);
+  const ilk = satirlar.map((r) => tesisGunu(r.durumZamani)).reduce((a, b) => (b < a ? b : a), bugun);
+  const isGunleri = haftaIciGunleri(ilk, bugun, new Set((await resmiTatilGunleri(db, ilk, bugun)).map((x) => x.tarih)));
+  const sure = await sistemAyariOku(db, 'satin-alma.hatirlatma-taslak-bekliyor');
+  const adlar = await kisiAdlari(db, satirlar.flatMap((r) => (r.inceleyenKisiId === null ? [] : [r.inceleyenKisiId])));
+  return new Map(satirlar.flatMap((r) => {
+    const d = incelemeDurumu({ durum: 'taslak', incelendi: r.incelemeZamani !== null, durumGunu: tesisGunu(r.durumZamani) }, bugun, sure, isGunleri);
+    return d === null ? [] : [[r.talepId, { ...d, inceleyenAdi: r.inceleyenKisiId === null ? null : (adlar.get(r.inceleyenKisiId) ?? null), zaman: r.incelemeZamani?.toISOString() ?? null }]];
+  }));
+}
+// Rolünde satin-alma.yaz olan (bayraklı rolün bütün işlemleri ve ek işlem sayılmaz) ya da vekaletle alan kişi işleme alır (Risk T2-1, T2-2).
+async function isleyenMi(db: Db, k: Kullanici): Promise<boolean> {
+  return (k.vekaletIslemleri ?? []).includes('satin-alma.yaz') || await rolIslemiVar(db, k.id, 'satin-alma.yaz');
+}
+export async function talepIncele(db: Db, k: Kullanici, id: string): Promise<{ islendi: boolean }> {
+  if ((await s.talepIncelemeleriOku(db, [id])).length === 0) throw bulunamadi(ILETILER.talepYok);
+  if (!(await isleyenMi(db, k)) || !(await s.talepIncele(db, id, k.id))) return { islendi: false };
+  await s.hareketEkle(db, id, randomUUID(), `İşleme alındı: ${k.ad}`, k.id);
+  return { islendi: true };
+}
+// Satın almanın kendi açtığı ya da birleştirdiği talep açılışta işlemdedir.
+export async function acilistaIncele<T extends { id: string }>(db: Db, k: Kullanici, t: T): Promise<T> {
+  if (await isleyenMi(db, k)) await s.talepIncele(db, t.id, k.id);
+  return t;
 }
 async function kalemGelenleri(db: Db, talepler: readonly Talep[]): Promise<Map<string, string | null>> {
   const satirlar = await s.gelenSatirlari(db, talepler.map((t) => t.id));

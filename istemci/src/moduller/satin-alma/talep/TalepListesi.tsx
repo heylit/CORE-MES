@@ -8,7 +8,7 @@ import { FiltreCipleri, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, type
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
-import { DURUM } from './ortak.ts';
+import { DURUM, incelemeRozeti } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { statuMetni } from './TalepOnayiBandi.tsx';
@@ -102,6 +102,12 @@ function IsTusu({ t, islemler }: { t: Talebim; islemler: readonly string[] }) {
   );
 }
 
+export function TalepDurumu({ t }: { t: Talebim }) {
+  const i = incelemeRozeti(t);
+  if (!i) return <Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>;
+  return <span className="sa-tl-durum"><Rozet ton={i.ton}>{i.metin}</Rozet>{i.gecikme !== null && <span className="sa-talep-not">{i.gecikme} gün gecikti</span>}</span>;
+}
+
 export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yoksay, birlestir }: {
   talepler: readonly Talebim[]; onTalepler: readonly OnTalep[]; yukleniyor: boolean; sec: (t: Talebim) => void;
   cevir: ((l: readonly OnTalep[]) => void) | null; yoksay: ((o: FasonOnTalep | PlanOnTalep) => void) | null;
@@ -143,8 +149,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
     { anahtar: 'no', baslik: 'Talep no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte<ReactNode>((t) => t.no, () => <span className="sa-talep-not">—</span>), csv: talepte((t) => t.no, onBaslik) },
     { anahtar: 'tarih', baslik: 'Talep tarihi', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => talepGunu(t), () => null), suzgecMetni: talepte((t) => talepGunu(t), () => null),
       hucre: talepte<ReactNode>((t) => <time dateTime={t.olusturma}>{talepGunu(t)}</time>, () => null) },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => statuMetni(t), () => 'Ön talep'),
-      hucre: talepte((t) => <Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
+    // 4507 (madde 6): taslak talepte Talepte, İşlemde ya da İşleme alınmadı ve gecikme günü.
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => incelemeRozeti(t)?.metin ?? statuMetni(t), () => 'Ön talep'),
+      hucre: talepte((t) => <TalepDurumu t={t} />, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
     // 4433: her bilgi kendi sütununda; hücre tek satırdır. Sığmayan sütunlar kayar (Talep no solda, İşlem sağda sabit), dar ekranda gizlenmez.
     { anahtar: 'talep', baslik: 'Talep', sirala: true, kes: true, kartta: true, csv: talepte((t) => t.baslik, onBaslik), hucre: talepte<ReactNode>((t) => (
       <span className="sa-tl-tek">
