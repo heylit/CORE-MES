@@ -511,4 +511,47 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
     const emirsiz = await tasi(yer.depo, yer.istasyon, '1');
     assert.equal((await duzelt('yonetici', emirsiz, { eylem: 'miktar', miktar: '0.5' })).durum, 200, 'emirsiz satırda kapanış kilidi yok');
   });
+  test('T31 (Risk U4): istekli teslimin düzeltmesi isteği karşılanmış bırakır; malzeme başka yere gittiyse istek açık kalır', async () => {
+    const istekAc = async () => {
+      const c = await istek<{ istek: { id: number } }>('yonetici', 'POST', '/stok/malzeme-istekleri/ac',
+        { malzemeId: malzeme, miktar: '2', istasyonId, uretimEmriId: null, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.istek.id;
+    };
+    const gonder = async (istekId: number) => {
+      const t = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder',
+        { malzemeId: malzeme, miktar: '2', statuId: null, not: null, kaynakKimligi: randomUUID(), istekId, kaynak: { konumId: yer.depo }, hedef: { istasyonId } });
+      assert.equal(t.durum, 200, JSON.stringify(t.govde));
+      return t.govde.teslim;
+    };
+    const al = async (t: { id: number; surum: number }) => {
+      assert.equal((await istek('alici', 'POST', `/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: '2' })).durum, 200);
+      return (await o().vt.tek<{ id: number }>('SELECT hareket_id AS id FROM stok_teslim WHERE id = $1', [t.id]))!.id;
+    };
+    const durum = async (id: number) => (await o().vt.tek<{ d: string }>('SELECT durum AS d FROM stok_malzeme_istegi WHERE id = $1', [id]))?.d;
+    const bagli = async (id: number) => (await o().vt.sorgu<{ d: string }>('SELECT durum AS d FROM stok_teslim WHERE istek_id = $1 ORDER BY id', [id])).map((x) => x.d);
+
+    // Alınmış teslimin miktarı düzeltilir: malzeme istasyonda, istek kapalı kalır; yeni teslim isteğe bağlı.
+    const i1 = await istekAc();
+    const h1 = await al(await gonder(i1));
+    assert.equal(await durum(i1), 'teslim');
+    const c1 = await duzelt('yonetici', h1, { eylem: 'miktar', miktar: '2.5' });
+    assert.equal(c1.durum, 200, JSON.stringify(c1.govde));
+    assert.equal(await durum(i1), 'teslim', 'düzeltme sonrası istek açık değil');
+    assert.deepEqual(await bagli(i1), ['iptal', 'teslim']);
+
+    // Taşıma başka yere düzeltilir: istenen istasyona malzeme gitmedi, istek bilerek yeniden açılır.
+    const i2 = await istekAc();
+    const h2 = await al(await gonder(i2));
+    assert.equal((await duzelt('yonetici', h2, { eylem: 'nereye', konumId: yer.ara })).durum, 200);
+    assert.equal(await durum(i2), 'acik');
+    assert.deepEqual(await bagli(i2), ['iptal']);
+
+    // Yoldaki istekli teslimin hedefi başka yere düzeltilir: istek açık, yolda teslimi yok (depo istasyona yeniden gönderir).
+    const i3 = await istekAc();
+    const t3 = await gonder(i3);
+    assert.equal((await istek('yonetici', 'POST', `/stok/teslimler/${String(t3.id)}/akis-duzelt`, { eylem: 'nereye', konumId: yer.ara, neden: 'ORN yanlış' })).durum, 200);
+    assert.equal(await durum(i3), 'acik');
+    assert.deepEqual(await bagli(i3), ['iptal']);
+  });
 });

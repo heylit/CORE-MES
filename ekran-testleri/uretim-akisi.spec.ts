@@ -1649,3 +1649,33 @@ test('Üretim akışı 4401 D3: Başka yere taşı menüsü bugünkü yeri liste
   await tablo.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(tablo.getByRole('group')).toHaveCount(0);
 });
+
+// 4500 D4 T30: Malzeme/Stok satırındaki Düzelt menüsü ve penceresi her genişlikte taşmadan açılır, Onayla görünür.
+test('Üretim akışı 4500: stok satırında Düzelt menüsü ve pencere taşmaz; onay düğmesi görünür', async ({ page, ac }) => {
+  const yer = (konumId: number, ad: string) => ({ tur: 'istasyon', ad, konumId, istasyonId: null, firmaId: null, rota: false, islem: null });
+  const stok = { ...BOS, id: 'sh7', zaman: '2026-12-05T08:00:00Z', asama: 'stok', islem: 'Taşıma', sonuc: 'yazildi', emir: { id: 7, no: 'ORN-UE-7' },
+    giren: { malzemeId: 3, ad: 'ORN-SARF', miktar: '4.000', birim: 'kg' }, nereden: yer(11, 'ORN depo'), nereye: yer(12, 'ORN ara alan'),
+    stokDuzelt: { tur: 'hareket', id: 7, eylemler: ['nereye', 'nereden', 'miktar', 'geri_al'], engel: null, kapanisKilitli: false } };
+  const govde = cevap([stok, ...SATIRLAR] as unknown as typeof SATIRLAR);
+  govde.asamalar.stok = say(1, 0);
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: govde }));
+  await page.route('**/api/stok/akis-duzelt/yerler?*', (r) => r.fulfill({ json: { yerler: [
+    { konumId: 13, ad: 'ORN istasyon', tur: 'istasyon', serbest: '2.000', pasif: null },
+  ] } }));
+  await ac('/uretim-emirleri?gorunum=akis');
+
+  const dugme = page.getByRole('button', { name: /^Düzelt: / });
+  await expect(dugme).toBeVisible();
+  await dugme.click();
+  await expect(page.getByRole('menuitem', { name: "Nereye'yi düzelt" })).toBeVisible();
+  await sayfaTasmaz(page);
+  await page.getByRole('menuitem', { name: "Nereye'yi düzelt" }).click();
+  const pencere = page.getByRole('dialog').last();
+  await expect(pencere.getByLabel(/Doğru Nereye/)).toBeVisible();
+  const tasi = pencere.getByRole('button', { name: 'Taşı' });
+  await tasi.scrollIntoViewIfNeeded();
+  await expect(tasi).toBeVisible();
+  const kutu = await tasi.boundingBox();
+  expect((kutu?.x ?? 0) + (kutu?.width ?? 0), 'onay düğmesi ekranda').toBeLessThanOrEqual(page.viewportSize()!.width);
+  await sayfaTasmaz(page);
+});
