@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import './store.ts';
+import { S, bump } from './store.ts';
+import { DEFAULT_SETTINGS } from './constants.ts';
 import { teklifMatrisi, toplamaAsamasi } from './teklif-matrisi.ts';
 
 // 4418 D4: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması.
@@ -59,5 +60,41 @@ describe('teklifMatrisi (4418 D4)', () => {
     expect(toplamaAsamasi(talep({ status: 'approval' }), false)).toBe(4);
     expect(toplamaAsamasi(talep({ status: 'approval' }), true)).toBe(5);
     expect(toplamaAsamasi(talep({ status: 'ordered' }), false)).toBe(6);
+  });
+});
+
+describe('teklifMatrisi karşılaştırma para birimi (4510)', () => {
+  const kurlar = (eur: number | null) => {
+    S.settings = { ...DEFAULT_SETTINGS, currencies: { ...DEFAULT_SETTINGS.currencies, TRY: { rate: 1, monthly: 2 }, EUR: { rate: eur, monthly: 2 } } };
+    S.suppliers = {};
+    bump();
+  };
+  const r = () => talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 40 }), teklif('q2', 'f2', { k1: 420 }, { payDays: 30 })] });
+
+  it('hedef EUR: TL fiyat EUR karşılığıyla, EUR teklifte karşılık yok; bugünkü birim maliyet EUR, vade bugünkü değeri düşürür', () => {
+    kurlar(40);
+    const h = teklifMatrisi(r(), ['f1', 'f2'], true, 'EUR')[0]!.hucreler;
+    expect(h.f1!.hedefFiyat).toBeNull();
+    expect(h.f2!.hedefFiyat).toBeCloseTo(10.5);
+    expect(h.f1!.bugunBirim).toBeCloseTo(10);
+    expect(h.f2!.bugunBirim!).toBeLessThan(10.5);
+    expect(h.f2!.bugunBirim!).toBeGreaterThan(10.2);
+    expect(h.f1!.bugunEnIyi).toBe(true);
+    expect(h.f2!.bugunEnIyi).toBe(false);
+  });
+  it('varsayılan TL: önceki TL karşılığıyla aynı; hedefin kuru yoksa karşılık ve bugünkü maliyet boş (kur uydurulmaz)', () => {
+    kurlar(40);
+    const h = teklifMatrisi(r(), ['f1', 'f2'], true)[0]!.hucreler;
+    expect(h.f1!.hedefFiyat).toBeCloseTo(400);
+    expect(h.f1!.tl).toBeCloseTo(400);
+    kurlar(null);
+    const yok = teklifMatrisi(r(), ['f1', 'f2'], true, 'EUR')[0]!.hucreler;
+    expect(yok.f2!.hedefFiyat).toBeNull();
+    expect(yok.f2!.bugunBirim).toBeNull();
+    expect(yok.f2!.bugunEnIyi).toBe(false);
+  });
+  it('fiyat görmeyende bugünkü maliyet yok', () => {
+    kurlar(40);
+    expect(teklifMatrisi(r(), ['f1', 'f2'], false, 'EUR')[0]!.hucreler.f2).toMatchObject({ hedefFiyat: null, bugunBirim: null });
   });
 });
