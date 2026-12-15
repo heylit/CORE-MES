@@ -182,6 +182,6 @@ taşıyan her rol, kişiye verilen ek ve kişiden alınan kısıt dört eyleme k
 
 | Uç | İşlem | Sunucudaki kurallar | İzinli test | Reddeden test |
 |---|---|---|---|---|
-| `GET /stok/akis-duzelt/yerler` | okuma (`sayfa.stok` ya da stok işlemi) | D1 iskelet: 409 "henüz açılmadı"; yer listesi D3'te | `akis-duzelt.test.ts` yetkili 409 | aynı test: işlemsiz rol 403 |
-| `POST /stok/hareketler/:id/akis-duzelt` | `stok.geri-al` (taşımada `stok.transfer` ya da akış teslimiyse `stok.istek` D3'te servis içinde); `eksiOnay` `stok.eksi-onayla` | tekrar korumalı; D1 iskelet 409; ters + doğrusu tek işlem D3 | aynı test | aynı test: 403; neden boş ve tanımsız eylem 400 |
-| `POST /stok/teslimler/:id/akis-duzelt` | `stok.istek` | tekrar korumalı; D1 iskelet 409; yoldaki teslimde geri çek ve hedefi düzelt D3 | aynı test | aynı test: 403 |
+| `GET /stok/akis-duzelt/yerler` | okuma (`sayfa.stok` ya da stok işlemi) | yalnız akışta görünen hareket ya da teslim; Nereden yalnız partinin satırı olan yerler; bugünkü yer pasif | `akis-duzelt.test.ts` T23 | aynı test: işlemsiz rol 403, olmayan kayıt 404 |
+| `POST /stok/hareketler/:id/akis-duzelt` | `stok.geri-al`; servis içinde taşımada `stok.transfer`, alınmış teslimin taşımasında `stok.istek`, sarfta `stok.cikis` (Risk B3); `eksiOnay` `stok.eksi-onayla` | tekrar korumalı; akışta değilse, düzeltilemeyen türde ve kapanışı tamamlanan emirde 409; ters + doğrusu tek işlem, satırlar sıralı kilit, durum kilitten sonra (ikinci istek 409, tek ters); yeni kaynakta parti yoksa 409 | aynı test T11-T16, T19-T20, T22, T25 | aynı test T21 (üç ayrı 403), T23 (400/409), T16 (eksi onayı 403) |
+| `POST /stok/teslimler/:id/akis-duzelt` | `stok.istek` | tekrar korumalı; yalnız yoldaki teslim, yalnız gönderen (bugünkü iptal); hedefi düzelt iptal + yeni gönderim tek işlem | aynı test T17 | aynı test T18 (alınmış teslim 409), işlemsiz rol 403 |
