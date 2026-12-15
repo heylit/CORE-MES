@@ -74,3 +74,11 @@
 .tc-tf-alan-satiri[data-gizli] .tc-tf-alan-govde input { color: var(--muted); text-decoration: line-through; }
 .tc-tf-kilit { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-tf-sessiz-not { color: var(--muted); font-size: var(--yazi-xs); margin: 0; }
+/* Geniş ekranda düzenleme alanları ve kâğıt yan yana, her biri kendi içinde kayar: aşağıdaki alanı düzenlerken kâğıdın
+   ilgili yeri de kaydırılıp yanında görülür (kâğıt üstte yapışık kalıp alt kısmı görünmez olmuyordu). */
+@media (min-width: 1100px) {
+  .tc-tf-pencere-duzen > .tc-tf-pencere-alanlar, .tc-tf-pencere-duzen > .tc-tf-onizleme {
+    position: sticky; top: 0; max-block-size: calc(100dvh - var(--ust-cubuk) * 3 - var(--b-5)); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .tc-tf-pencere-duzen > .tc-tf-onizleme { align-content: start; }
+}

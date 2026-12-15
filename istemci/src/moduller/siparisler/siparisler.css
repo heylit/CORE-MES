@@ -277,3 +277,9 @@
   .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button { min-width: 0; white-space: normal; }
   .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button:only-of-type { grid-column: 1 / -1; }
 }
+/* Sekme gövdesindeki kartlar: telefonda ve tablette içerideki tablo kendisi kart listesine döner; dış kart çerçevesiz kalır ki
+   kart içinde kart olmasın ve içerik ekran genişliğini alsın (başlık yerinde durur). */
+.tc-sp-sekme-govde { display: grid; gap: var(--b-4); min-width: 0; }
+@media (max-width: 1023px) {
+  .tc-sp-sekme-govde .tc-kart { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+}

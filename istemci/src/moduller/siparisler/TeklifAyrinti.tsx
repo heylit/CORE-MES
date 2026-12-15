@@ -407,7 +407,7 @@ export function TeklifAyrinti() {
         return (
           <>
             <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={secili} sec={bolumYaz} kimlik="tc-tk-ic" />
-            <div role="tabpanel" id={panelKimligi('tc-tk-ic', secili)} aria-labelledby={sekmeKimligi('tc-tk-ic', secili)}>{govde[secili]}</div>
+            <div role="tabpanel" className="tc-sp-sekme-govde" id={panelKimligi('tc-tk-ic', secili)} aria-labelledby={sekmeKimligi('tc-tk-ic', secili)}>{govde[secili]}</div>
           </>
         );
       })()}
