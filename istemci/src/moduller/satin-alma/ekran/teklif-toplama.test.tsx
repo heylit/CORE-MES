@@ -993,6 +993,20 @@ describe('TeklifToplama karşılaştırma para birimi ve avantajlar (4510)', () 
     expect(satiri('Bugünkü birim maliyet')[0]!.textContent).toContain('vade katılmadı');
   });
 
+  it('seçili para biriminin kuru silinirse TL\'ye dönülür; fiyat görmeyen hesapta para birimi düğmesi yok', () => {
+    kur(iki()); kurlu();
+    tabloOturumu.hedef = 'EUR';
+    ciz();
+    expect(screen.getByRole('button', { name: 'Karşılaştırma para birimi' }).textContent).toContain('Karşılaştır: EUR');
+    S.settings = { ...DEFAULT_SETTINGS, currencies: { ...DEFAULT_SETTINGS.currencies, TRY: { rate: 1, monthly: 3 }, EUR: { rate: null, monthly: 1 } } };
+    bump(); cleanup(); ciz();
+    expect(screen.getByRole('button', { name: 'Karşılaştırma para birimi' }).textContent).toContain('Karşılaştır: TL');
+    cleanup();
+    setFiyatKilidi(true);
+    ciz();
+    expect(screen.queryByRole('button', { name: 'Karşılaştırma para birimi' })).toBeNull();
+  });
+
   it('tedarikçi satırında avantaj etiketleri; seçilen tedarikçinin kalem hücresi işaretli', () => {
     kur(iki()); kurlu();
     karar.kalemiAta(S.requests.t1!, 'k1', 'q2');
