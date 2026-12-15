@@ -13,7 +13,7 @@ import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { dusumDenetle, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
-import { teslimGonder, teslimIptal } from './uretim.ts';
+import { istegiYenidenDene, teslimGonder, teslimIptal } from './uretim.ts';
 
 // 4500 D3: üretim akışından stok hareketi ve yoldaki teslim düzeltmesi. Hiçbir kayıt silinmez: eski hareket ters çevrilir (tersCevir,
 // geri_alinan_id tekil: eş zamanlı ikinci düzeltme 409), doğrusu aynı malzeme, parti, statü, kalite, emir ve adımla aynı işlemde yazılır
@@ -147,6 +147,7 @@ export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number
       kaynak: { konumId: y.kaynak! }, hedef: { konumId: y.hedef! }, birak: true, not: aciklama, kaynakKimligi: `akis-duzelt:${String(h.id)}`,
       ...(await emirBagi(db, t.uretimEmriId, h.partiId)),
     });
+    await istegeBagla(db, k.id, t.istekId, c.teslim.id, y.hedef!, true);
     const yeni = (await sorgular.teslimBul(db, c.teslim.id))?.hareketId ?? null;
     return { hareketIdler: yeni === null ? [ters] : [ters, yeni], onayliEksi: (await sorgular.hareketBul(db, ters))?.onayliEksi === true };
   });
@@ -158,6 +159,19 @@ async function emirBagi(db: Db, uretimEmriId: number | null, partiId: number | n
   if (uretimEmriId === null) return { emirsiz: true };
   const kart = partiId === null ? null : await sorgular.acikRefakatPartisi(db, uretimEmriId, partiId);
   return kart === null ? { uretimEmriId } : { uretimEmriId, refakatPartisiId: kart.id };
+}
+
+// Risk D3 U4: düzeltilen teslim bir isteği karşılıyorduysa yerine yazılan teslim, isteğin istasyonuna gidiyorsa aynı isteğe bağlanır ve
+// istek (alınmışsa) yeniden kapanır; depo ikinci kez göndermez. Yeni yer başka bir yerse malzeme istenen istasyona gitmemiştir: istek
+// bilerek açık kalır. Bağ teslimGonder'in istek denetiminden geçmez: düzelten kişinin depo yetkisi olmayabilir, istek zaten bu teslimindi.
+async function istegeBagla(db: Db, kisiId: number, istekId: number | null, teslimId: number, hedefKonumId: number, kapat: boolean): Promise<void> {
+  if (istekId === null) return;
+  const istek = await sorgular.istekBul(db, istekId, true);
+  if (!istek || istek.istasyonId === null) return;
+  const [u] = await sorgular.teslimUclari(db, [hedefKonumId]);
+  if (u?.istasyonId !== istek.istasyonId) return;
+  await ua.teslimIstegeBagla(db, teslimId, istekId);
+  if (kapat) await istegiYenidenDene(db, kisiId, istekId);
 }
 
 // Yoldaki teslim: Geri çek bugünkü iptal; Hedefi düzelt iptal ve aynı kaynaktan yeni hedefe gönderim, tek işlemde. İptal kuralı aynı
@@ -178,11 +192,12 @@ export async function akisTeslimiDuzelt(db: Db, k: Kullanici, teslimId: number, 
   }
   await teslimIptal(db, k, teslimId, { surum: t.surum });
   if (g.eylem === 'geri_cek') return { hareketIdler: [], onayliEksi: false };
-  await teslimGonder(db, k, {
+  const c = await teslimGonder(db, k, {
     malzemeId: t.malzemeId, miktar: t.miktar, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu,
     kaynak: { konumId: t.kaynakKonumId }, hedef: { konumId: g.konumId! }, not: `Akıştan düzeltildi: ${g.neden}`.slice(0, 200),
     kaynakKimligi: `akis-duzelt-teslim:${String(t.id)}`, ...(await emirBagi(db, t.uretimEmriId, t.partiId)),
   });
+  await istegeBagla(db, k.id, t.istekId, c.teslim.id, g.konumId!, false);
   return { hareketIdler: [], onayliEksi: false };
 }
 
