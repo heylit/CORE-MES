@@ -57,7 +57,11 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   };
   const hamListe = (o: Secenek): readonly string[] => {
     if (!o.from) return o.opts ?? [];
-    if (o.k === 'mekstd') return K.mekanikStandartlari(c, d.form);
+    // Başka formların standartları da listededir; kural onları bu form için uyumsuz sayar, "uyumsuzları göster" açıkken görünür.
+    if (o.k === 'mekstd') {
+      const form = K.mekanikStandartlari(c, d.form);
+      return [...form, ...K.mekanikStandartlari(c, null).filter((x) => !form.includes(x))];
+    }
     const l = c?.[o.from];
     return Array.isArray(l) ? l.map(String) : [];
   };
@@ -188,6 +192,14 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const standartlar = stdOgeler.map((o) => bir(o, undefined, true)).filter(Boolean);
   return (
     <>
+      {(gizli > 0 || secim.tumSecenekler) && (
+        <div className="tc-my-uyumsuz-cubuk">
+          <span>{secim.tumSecenekler ? 'Uyumsuz seçenekler üstü çizili gösteriliyor.' : `${String(gizli)} seçenek bu kalite veya formla uyumsuz olduğu için gizli.`}</span>
+          <Dugme simge="suzgec" aria-pressed={secim.tumSecenekler} onClick={() => { secimYaz({ tumSecenekler: !secim.tumSecenekler }); }}>
+            {secim.tumSecenekler ? 'Uyumsuz seçenekleri gizle' : 'Uyumsuz seçenekleri göster'}
+          </Dugme>
+        </div>
+      )}
       {standartlar.length > 0 && <StandartBolumu>{standartlar}</StandartBolumu>}
       <p className="tc-my-ipucu-satir">
         <span aria-hidden="true">?</span>
@@ -197,11 +209,6 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
         <span className="tc-my-lj tc-my-lj-yaygin">Yaygın seçim</span>
         <span className="tc-my-lj tc-my-lj-dikkat">Dikkat gerektirir</span>
         {secim.tumSecenekler && <span className="tc-my-lj tc-my-lj-uyumsuz">Uyumsuz</span>}
-        {(gizli > 0 || secim.tumSecenekler) && (
-          <BagDugmesi tikla={() => { secimYaz({ tumSecenekler: !secim.tumSecenekler }); }}>
-            {secim.tumSecenekler ? 'Uyumsuz seçenekleri gizle' : `Gizlenen ${String(gizli)} uyumsuz seçeneği göster`}
-          </BagDugmesi>
-        )}
       </div>
       <Girdi
         etiket="Durum ve işlemde ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }}
