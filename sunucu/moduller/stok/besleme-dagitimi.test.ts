@@ -130,6 +130,19 @@ describe('4309 D2 stok: alt parça emrinin çıktısı beslediği emre (gerçek 
     assert.deepEqual([...await rezerve(ym)], [[ana.id, 2]]);
   });
 
+  test('4514 b: sınırlı yansımada beslenen emre ayrılan stoğa giren kadardır (sayım farkı değil)', async () => {
+    const ym = await kart('yarimamul');
+    const anaUrun = await kart('yarimamul');
+    const ist = await istasyon();
+    const istAlt = await istasyon();
+    await malKabul(ym, '5');
+    const ana = await emirAc(anaUrun, 4, ist.makine, [{ malzemeNo: ym, miktar: '1' }]);
+    const alt = await emirAc(ym, 3, istAlt.makine, [], { besledigiEmirId: ana.id, besledigiDugum: '0.1' });
+    await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: alt.id, isEmriId: alt.adim, istasyonId: istAlt.id, kisiId: kisiler.get('operator')!, fark: '3', stokFarki: '1', stokOncesi: '0' }));
+    // Sayım 3, stoğa 1 girdi: ayrılan 1; depodaki 5 serbest ana emre seçilmez.
+    assert.deepEqual([...await rezerve(ym)], [[ana.id, 1]]);
+  });
+
   test('Risk m1 (3977 b): yalnız alt emrin girişi kadar ayrılır; depodaki başka serbest parça ana emre kendiliğinden seçilmez', async () => {
     const ym = await kart('yarimamul');
     const anaUrun = await kart('yarimamul');

@@ -145,8 +145,8 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
   }
   const yansiyan = async (e: Emir, i: number): Promise<number | null> =>
     (await vt().tek<{ y: number | null }>('SELECT stoga_yansiyan AS y FROM uretim_emirleri_is_emri WHERE id = $1', [e.ie[i]]))!.y;
-  // OP10 13 sayılır (ilk parça 1 + 12), OP10 bitmeden OP20 başlar ve ilk parçası onaylanır.
-  async function hazirla(adet: number, op10: number): Promise<Emir> {
+  // OP10 op10 adet sayılır (ilk parça 1 + kalanı), OP10 bitmeden OP20 başlar (bölme sınamasında başlamaz).
+  async function hazirla(adet: number, op10: number, op20Basla = true): Promise<Emir> {
     const r = tamam(await yaz('planlama', `/rota/revizyonlar/${S.rev}/emre-kopyala`, { adet, teslim: TESLIM, emirTuru: 'stok', stoktanRezerve: false }), 'emir ac');
     const id = sayi(r, 'uretimEmriId');
     const e: Emir = { id, ie: dizi(tamam(await oku('planlama', `/adimli-emirler/${id}`)), 'emir', 'isEmirleri').sort((x, y) => sayi(x, 'sira') - sayi(y, 'sira')).map((x) => sayi(x, 'id')) };
@@ -161,7 +161,7 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
     await say(e, 0, 1);
     await ilkParca(e, 0);
     if (op10 > 1) await say(e, 0, op10 - 1);
-    await basla(e, 1, kart);
+    if (op20Basla) await basla(e, 1, kart);
     return e;
   }
   // Test sonunda işler duraklar, emir iptal olur: tezgah sonraki teste boş kalır.
@@ -230,6 +230,38 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
     assert.equal(await yansiyan(e, 1), 11);
     await temizle();
   });
+
+  test('Sınırlar -> Uyarır, sayımsız bitiş: OP20 bitince kalan 5 stoğa girer', async () => {
+    await ayarYaz('sinirla');
+    const e = await hazirla(10, 13);
+    await say(e, 1, 1);
+    await ilkParca(e, 1);
+    await say(e, 1, 17);
+    assert.equal(await mamulGirisi(e), 13);
+    await ayarYaz('gec');
+    await ekle('events', { cid: cid('bit'), pkgId: `tmi-ie-${e.ie[0]}`, state: 'done', machine: S.ist[0] });
+    await ekle('events', { cid: cid('bit'), pkgId: `tmi-ie-${e.ie[1]}`, state: 'done', machine: S.ist[1] });
+    assert.equal(await mamulGirisi(e), 18);
+    assert.equal(await yansiyan(e, 1), null);
+    await temizle();
+  });
+
+  for (const ayar of ['gec', 'sinirla'] as const) {
+    test(`B3 bölünmüş emir (${ayar}): ana emir adedi 4, OP10 7; sunucu uyarır${ayar === 'sinirla' ? ', stoğa 4 yansır' : ''}`, async () => {
+      await ayarYaz(ayar);
+      const e = await hazirla(10, 4, false);
+      await ekle('events', { cid: cid('dur'), pkgId: `tmi-ie-${e.ie[0]}`, state: 'paused', machine: S.ist[0] });
+      const em = al(tamam(await oku('planlama', `/adimli-emirler/${e.id}`)), 'emir') as G;
+      tamam(await yaz('planlama', `/adimli-emirler/${e.id}/bol`, { adimSira: 1, adet: 6, birlesmeOpNo: 20, surum: em['surum'] }), 'bol');
+      assert.equal(sayi(tamam(await oku('planlama', `/adimli-emirler/${e.id}`)), 'emir', 'adet'), 4);
+      await ekle('events', { cid: cid('bas'), pkgId: `tmi-ie-${e.ie[0]}`, state: 'running', machine: S.ist[0] });
+      const c = await say(e, 0, 3);
+      assert.equal((await yapilan(e))[0], 7, 'sayım tam kalır');
+      assert.match(JSON.stringify(c), /bölünmüş emrin adedi 4; 3 fazla/);
+      assert.equal(await yansiyan(e, 0), ayar === 'sinirla' ? 4 : null);
+      await temizle();
+    });
+  }
 
   test('Sınırlar, eş zamanlı: OP20\'ye 10 paralel +1 (öncül 5); stoğa giren 5\'i aşmaz', async () => {
     await ayarYaz('sinirla');

@@ -71,6 +71,10 @@ export function stokYansimasiDinle(dinleyici: SaglamSayimDinleyicisi): () => voi
   };
 }
 
+// Adım bitişi: sira'dan sonraki adımlar (biten adım dahil) uzlaşır; sınır yoksa ve sütun boşsa iş yok.
+export const stokUzlastir = (db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number }, sira: number): Promise<string[]> =>
+  stokZinciri(db, olay, sira);
+
 // Sayımı değişen adımdan sonraki adımlar uzlaşır. Adım sırası bilinmiyorsa (sınır yok) zincir de yoktur: Uyarır'da ve sınıra hiç
 // girmemiş emirde stok bugünkü gibidir.
 async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number }, sira: number | null): Promise<string[]> {

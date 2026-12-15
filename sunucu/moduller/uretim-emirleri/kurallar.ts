@@ -2065,6 +2065,13 @@ export function stokSiniriUyarisi(sayilan: number, girmis: number, opNo: number 
   return `${opNo === null ? '' : `OP ${opNo}: `}${sayilan - girmis} adet stoğa girmedi (adıma gelenden fazla). Önceki adımın sayımı düzeltilince girer.`;
 }
 
+// 4514 b (B3): bölünmüş emrin öncülsüz adımında sınır emrin adedidir (kalanı kolda sayılır); aşım reddedilmez, uyarır. Terminal ekranı
+// hedefi kendi tutar; bu uyarı her kanaldan (elle giriş, çevrimdışı eşleme) gelen sayıma sunucunun cevabıdır.
+export function bolunmusAdetAsimiUyarisi(adet: number, mevcut: number, fark: number, opNo: number | null): string | null {
+  if (fark <= 0 || mevcut + fark <= adet) return null;
+  return `Bu adımda sayılan ${mevcut + fark}, bölünmüş emrin adedi ${adet}; ${mevcut + fark - adet} fazla${opNo === null ? '' : ` (OP ${opNo})`}. Kalan adet kolda sayılır.`;
+}
+
 // 654 a: önceki adım, sonraki adımın saydığından az sağlamla bitirilirse reddedilmez, uyarır.
 export function eksiyleBitirmeUyarisi(kapanis: number, sonraki: { opNo: number; sayilan: number } | null): string | null {
   if (sonraki === null || sonraki.sayilan <= kapanis) return null;
