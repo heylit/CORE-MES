@@ -26,6 +26,7 @@ import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
 import { UretimAkisiAdimIsi, adimSayilmaz } from './UretimAkisiAdimIsi.tsx';
 import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
+import { StokDuzeltMenusu } from './UretimAkisiStokDuzelt.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
   type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
@@ -98,7 +99,7 @@ const SUTUNLAR: readonly Sutun<UretimAkisiSatiri>[] = [
   { anahtar: 'asama', baslik: 'Aşama', csv: (s) => URETIM_AKISI_ASAMA_ADLARI[s.asama], hucre: (s) => URETIM_AKISI_ASAMA_ADLARI[s.asama] },
   { anahtar: 'islem', kartta: true, baslik: 'İşlem', hucre: (s) => s.islem },
   { anahtar: 'emir', kartta: true, baslik: 'Emir', mono: true, kirilmaz: true, csv: (s) => s.emir?.no ?? null,
-    hucre: (s) => (s.emir === null ? YOK : <Link to={`/uretim-emirleri/${s.emir.id}`} className="tc-emir-kod" onClick={(o) => { o.stopPropagation(); }}>{s.emir.no}</Link>) },
+    hucre: (s) => (s.emir === null ? (s.emirsiz === true ? <Rozet ton="pasif" gorunum="cizgi">Emirsiz</Rozet> : YOK) : <Link to={`/uretim-emirleri/${s.emir.id}`} className="tc-emir-kod" onClick={(o) => { o.stopPropagation(); }}>{s.emir.no}</Link>) },
   { anahtar: 'parca', baslik: 'Parça', bossaGizle: true, csv: (s) => (s.parca === null ? null : `${s.parca.no} ${s.parca.ad}`), hucre: (s) => (s.parca === null ? null : `${s.parca.no} ${s.parca.ad}`) },
   { anahtar: 'adim', baslik: 'Adım', bossaGizle: true, hucre: (s) => adimMetni(s) },
   { anahtar: 'makine', baslik: 'Makine', bossaGizle: true, csv: (s) => s.makine?.ad ?? null, hucre: (s) => s.makine?.ad ?? null },
@@ -457,8 +458,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const duzeltSutunu = telefon ? 'neden' : null;
   // Yer hücresi taslakta seçilmez (taslağın adımı henüz yazılmadı).
-  const yerHucresi = (yon: 'nereden' | 'nereye') => (r: UretimAkisiSatiri): ReactNode =>
-    (taslakBul(r.id) !== undefined ? yerYazisi(r[yon]) : <UretimAkisiYerHucresi satir={r} yon={yon} yetki={yerYetkisi} />);
+  // 4500: Malzeme/Stok satırının düzeltmesi Nereye'nin yanındaki Düzelt menüsündedir (karar a, A pencere).
+  const yerHucresi = (yon: 'nereden' | 'nereye') => (r: UretimAkisiSatiri): ReactNode => {
+    if (taslakBul(r.id) !== undefined) return yerYazisi(r[yon]);
+    const d = r.stokDuzelt;
+    if (d !== undefined && yon === 'nereye') {
+      return <span className="tc-ua-stok-yer"><span>{ya(yerYazisi(r.nereye))}</span><StokDuzeltMenusu satir={r} d={d} /></span>;
+    }
+    return <UretimAkisiYerHucresi satir={r} yon={yon} yetki={yerYetkisi} />;
+  };
   const stokSutunlari: readonly Sutun<UretimAkisiSatiri>[] = [
     { anahtar: 'giren', kartta: true, baslik: 'Giren', csv: girenMetni, hucre: girenMetni },
     { anahtar: 'nereden', kartta: true, baslik: 'Nereden', csv: (r) => yerYazisi(r.nereden), hucre: yerHucresi('nereden') },

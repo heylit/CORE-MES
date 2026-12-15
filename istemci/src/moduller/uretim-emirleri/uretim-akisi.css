@@ -94,3 +94,14 @@
 /* 4401 D2: Kaydı düzelt formu geniş pencerede iki sütun (Arayüz bicim-5), dar ekranda tek sütun. */
 .tc-ua-form-iki { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--b-3) var(--b-4); }
 .tc-ua-form-iki > .tc-ua-form-tam { grid-column: 1 / -1; }
+/* 4500: Malzeme/Stok satırı düzeltme formu (pencerede); Nereye hücresinde yer adı, Düzelt menüsü ya da pasif Düzelt ve nedeni. */
+.tc-ua-stok-form { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ua-stok-ozet { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; }
+.tc-ua-stok-ozet span, .tc-ua-stok-aciklama { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
+.tc-ua-stok-dugmeler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+.tc-ua-stok-dugmeler .tc-dugme, .tc-ua-stok-eylem .tc-dugme { flex: none; overflow-wrap: normal; }
+.tc-ua-stok-eylem { display: inline-flex; }
+.tc-ua-stok-yer { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2); }
+.tc-ua-stok-yer > span:first-child { overflow-wrap: normal; }
+.tc-ua-stok-pasif { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--b-1); max-width: var(--acilir-enaz); }
+.tc-ua-stok-pasif small { color: var(--muted); font-size: var(--yazi-s); white-space: normal; text-align: end; }
