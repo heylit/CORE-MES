@@ -154,14 +154,42 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     const not = await screen.findByRole('note');
     expect(within(not).getByRole('link', { name: 'Bildirim ayarları > E-posta' }).getAttribute('href')).toBe('/bildirim-merkezi/yonetim?sekme=eposta');
     expect(gonderDugmesi().disabled).toBe(true);
-    const program = screen.getByRole('link', { name: 'E-posta programında aç' }).getAttribute('href') ?? '';
-    expect(program).toBe(postaProgramiAdresi('teklif@orn-a.example', ['satinalma@ornek.local'], HAZIRLIK.konu, HAZIRLIK.metin));
-    expect(program.startsWith('mailto:teklif%40orn-a.example?cc=satinalma%40ornek.local&subject=')).toBe(true);
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
     vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
     fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => { expect(kaydet).toHaveBeenCalledWith(new Uint8Array([37, 80, 68, 70]), HAZIRLIK.belge.ad, 'application/pdf'); });
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+
+  // mailto ek taşıyamaz: belge varken "E-posta programında aç" PDF ve seçili eklerle taslak dosyası (.eml) indirir; gönderim yazılmaz.
+  it('E-posta programında aç: belge varken ekli taslak (.eml) indirilir, gövde Gönder ile aynı; belge yokken mailto bağlantısı', async () => {
+    const istekler = sunucuKur({
+      [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }),
+      [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+      [`POST ${YOL}/taslak`]: () => json(200, { ad: 'Teklif Talep Formu ORN-RFQ-26-001.eml', veri: btoa('X-Unsent: 1') }),
+    });
+    pencereAc();
+    const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
+    fireEvent.click(await screen.findByRole('button', { name: 'E-posta programında aç' }));
+    await waitFor(() => {
+      expect(kaydet).toHaveBeenCalledWith(Uint8Array.from('X-Unsent: 1', (k) => k.charCodeAt(0)), 'Teklif Talep Formu ORN-RFQ-26-001.eml', 'message/rfc822');
+    });
+    const taslak = istekler.find((i) => i.yontem === 'POST');
+    expect(taslak?.yol).toBe(`${YOL}/taslak`);
+    expect(taslak?.govde).toEqual({
+      firmaId: 7, surum: 4, kime: 'teklif@orn-a.example', cc: ['satinalma@ornek.local'], konu: HAZIRLIK.konu, metin: HAZIRLIK.metin,
+      sablonEkleri: ['a'.repeat(64)], talepDosyalari: [], yuklenenler: [],
+    });
+    expect(istekler.some((i) => i.yol.endsWith('/gonder'))).toBe(false);
+    cleanup();
+    sunucuKur({
+      [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, belge: null, engel: 'Bu firmadan teklif istenmemiş.' }),
+      [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+    });
+    pencereAc();
+    const program = (await screen.findByRole('link', { name: 'E-posta programında aç' })).getAttribute('href') ?? '';
+    expect(program).toBe(postaProgramiAdresi('teklif@orn-a.example', ['satinalma@ornek.local'], HAZIRLIK.konu, HAZIRLIK.metin));
+    expect(program.startsWith('mailto:teklif%40orn-a.example?cc=satinalma%40ornek.local&subject=')).toBe(true);
   });
 
   it('hesap yok: neden Profil > E-posta hesabı bağlantısıyla; gönderilebilirken E-posta programında aç yok', async () => {
@@ -189,8 +217,12 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(screen.getByRole('dialog', { name: 'Teklif talebi e-postası: ORN Tedarik A' })).toBeTruthy();
   });
 
-  it('4452 Test bakışı: mailto ve yandaki ön izleme düzenlenen Kime\'yi taşır; boşta "Kime yazılmadı"; büyük harfli aynı adres farklı sayılmaz', async () => {
-    sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
+  it('4452 Test bakışı: taslak ve yandaki ön izleme düzenlenen Kime\'yi taşır; boşta "Kime yazılmadı"; büyük harfli aynı adres farklı sayılmaz', async () => {
+    const istekler = sunucuKur({
+      [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+      [`POST ${YOL}/taslak`]: () => json(200, { ad: 'ORN.eml', veri: '' }),
+    });
+    vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
     pencereAc();
     const kime = await screen.findByRole('textbox', { name: /^Kime/ });
     const onizlemeKime = () => {
@@ -200,7 +232,8 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(onizlemeKime()).toBe('teklif@orn-a.example');
     fireEvent.change(kime, { target: { value: 'satis@orn-a.example' } });
     expect(onizlemeKime()).toBe('satis@orn-a.example');
-    expect(screen.getByRole('link', { name: 'E-posta programında aç' }).getAttribute('href')?.startsWith('mailto:satis%40orn-a.example?')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'E-posta programında aç' }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol.endsWith('/taslak'))?.govde).toMatchObject({ kime: 'satis@orn-a.example' }); });
     fireEvent.change(kime, { target: { value: '' } });
     expect(onizlemeKime()).toBe('Kime yazılmadı');
     fireEvent.change(kime, { target: { value: 'TEKLIF@ORN-A.example' } });
