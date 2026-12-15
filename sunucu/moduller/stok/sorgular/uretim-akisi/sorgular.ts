@@ -4,6 +4,9 @@ import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozles
 
 // 4248 G2: üretim akışı listesinin stok kaynakları. Emre bağlı malzeme isteği (açılış ve kapanış), teslim (gönderim ve sonradan
 // kapanış) ve stok hareketi; teslimin kendi transferi teslim satırıyla zaten görünür, hareket olarak ikinci kez gelmez.
+// 4500 D2: emirsiz olup kaynağı ya da hedefi üretim yeri (istasyon, ara alan, üretim çıkışı) olan teslim ve hareket, istasyona açılan
+// emirsiz istek de gelir. Düzeltme bilgisi için satır hareketin türünü, geri alma, mal kabul ve kalite kararı izini taşır (satır başına
+// ayrı sorgu yok).
 export type StokAkisTuru =
   | 'istek_acildi' | 'istek_kapandi'
   | 'teslim_gonderildi' | 'teslim_kapandi'
@@ -15,7 +18,7 @@ export interface StokAkisKaynakSatiri extends UretimAkisiImleci {
   id: string;
   tur: StokAkisTuru;
   zaman: string;
-  emirId: number;
+  emirId: number | null;
   isEmriId: number | null;
   malzemeId: number;
   miktar: string;
@@ -36,6 +39,13 @@ export interface StokAkisKaynakSatiri extends UretimAkisiImleci {
   geriAlindi: boolean;
   geriAlinanId: number | null;
   neden: string | null;
+  // 4500: düzeltilecek kayıt. Hareket satırında hareketin kendisi; teslimde taşıma hareketi (alınmışsa) ve teslimin bugünkü durumu.
+  hareketId: number | null;
+  teslimId: number | null;
+  teslimDurumu: string | null;
+  // Taşıma hareketinin geri alınamaz izleri (düzeltme engeli): mal kabul satırı, kalite kararı (kalite durumu değişir).
+  malKabulSatiriMi: boolean;
+  kaliteKarari: boolean;
 }
 
 const KONUM = (k: string): string =>
@@ -47,6 +57,14 @@ const AKIS_KOLU = (an: string, kimlik: string): string =>
   `${an} IS NOT NULL AND ($1::timestamptz IS NULL OR ${an} >= $1::timestamptz) AND ($2::timestamptz IS NULL OR ${an} < $2::timestamptz)
    AND ($3::timestamptz IS NULL OR ${an} < $3::timestamptz OR (${an} = $3::timestamptz AND (${kimlik}) COLLATE "C" < $4::text))
    ORDER BY ${an} DESC, (${kimlik}) COLLATE "C" DESC LIMIT $5`;
+// 4500 D2: emirsiz satırın akışa girmesi: kaynak ya da hedef konum üretim yeridir.
+const URETIM_YERI = (konum: string): string =>
+  `EXISTS (SELECT 1 FROM stok_konum uy WHERE uy.id = ${konum} AND uy.tur IN ('istasyon', 'ara_alan', 'uretim_cikisi'))`;
+const EMIRLI_YA_DA_URETIM_YERI = (emir: string, kaynak: string, hedef: string): string =>
+  `(${emir} IS NOT NULL OR ${URETIM_YERI(kaynak)} OR ${URETIM_YERI(hedef)})`;
+const GERI_ALINDI = (hareket: string): string => `EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = ${hareket})`;
+const MAL_KABUL = (hareket: string): string => `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s WHERE s.hareket_id = ${hareket} OR s.fason_cikis_hareket_id = ${hareket})`;
+
 const AKIS_IMLEC_ANI = (an: string): string => `to_char(${an} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const akisParametreleri = (p: UretimAkisiPenceresi): unknown[] => [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir];
 
@@ -57,35 +75,43 @@ export function uretimAkisiStokKayitlari(db: Db, p: UretimAkisiPenceresi): Promi
             b.miktar::text AS miktar, b.karsilanan::text AS karsilanan, ${KONUM('kk')} AS kaynak, ${KONUM('hk')} AS hedef,
             b.istasyon_id AS "istasyonId", b.kaynak_istasyon_id AS "kaynakIstasyonId", b.kisi_id AS "kisiId", b.durum,
             b.cikis_nedeni AS "cikisNedeni", b.giris_kaynagi AS "girisKaynagi", b.statu_degisti AS "statuDegisti",
-            b.geri_alindi AS "geriAlindi", b.geri_alinan_id AS "geriAlinanId", b.neden
+            b.geri_alindi AS "geriAlindi", b.geri_alinan_id AS "geriAlinanId", b.neden,
+            b.hareket_id AS "hareketId", b.teslim_id AS "teslimId", b.teslim_durumu AS "teslimDurumu",
+            COALESCE(b.hareket_id IS NOT NULL AND ${MAL_KABUL('b.hareket_id')}, false) AS "malKabulSatiriMi", b.kalite_karari AS "kaliteKarari"
        FROM (
          (SELECT 'si' || i.id AS id, 'istek_acildi' AS tur, i.acilis AS an, i.uretim_emri_id AS emir_id, NULL::int AS is_emri_id, i.malzeme_id,
                  i.miktar, NULL::numeric AS karsilanan, NULL::int AS kaynak_konum_id, NULL::int AS hedef_konum_id, i.istasyon_id, i.kaynak_istasyon_id,
                  i.kisi_id, 'acik' AS durum, NULL::text AS cikis_nedeni, NULL::text AS giris_kaynagi, false AS statu_degisti, false AS geri_alindi,
-                 NULL::int AS geri_alinan_id, i.aciklama AS neden
-            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND ${AKIS_KOLU('i.acilis', "'si' || i.id")})
+                 NULL::int AS geri_alinan_id, i.aciklama AS neden, NULL::int AS hareket_id, NULL::int AS teslim_id, NULL::text AS teslim_durumu,
+                 false AS kalite_karari
+            FROM stok_malzeme_istegi i WHERE (i.uretim_emri_id IS NOT NULL OR i.istasyon_id IS NOT NULL) AND ${AKIS_KOLU('i.acilis', "'si' || i.id")})
          UNION ALL
          (SELECT 'sk' || i.id, 'istek_kapandi', i.guncelleme, i.uretim_emri_id, NULL, i.malzeme_id, i.miktar, i.karsilanan, NULL, NULL, i.istasyon_id,
-                 i.kaynak_istasyon_id, i.kapatan_kisi_id, i.durum, NULL, NULL, false, false, NULL, i.red_nedeni
-            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND i.durum IN ('teslim', 'iptal')
+                 i.kaynak_istasyon_id, i.kapatan_kisi_id, i.durum, NULL, NULL, false, false, NULL, i.red_nedeni, NULL, NULL, NULL, false
+            FROM stok_malzeme_istegi i WHERE (i.uretim_emri_id IS NOT NULL OR i.istasyon_id IS NOT NULL) AND i.durum IN ('teslim', 'iptal')
              AND ${AKIS_KOLU('i.guncelleme', "'sk' || i.id")})
          UNION ALL
          (SELECT 'tg' || t.id, 'teslim_gonderildi', t.gonderim, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar,
                  CASE WHEN t.kapanis = t.gonderim THEN t.alinan END, t.kaynak_konum_id, t.hedef_konum_id, NULL, NULL, t.gonderen_kisi_id,
-                 CASE WHEN t.kapanis = t.gonderim THEN t.durum ELSE 'yolda' END, NULL, NULL, false, false, NULL, t.aciklama
-            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND ${AKIS_KOLU('t.gonderim', "'tg' || t.id")})
+                 CASE WHEN t.kapanis = t.gonderim THEN t.durum ELSE 'yolda' END, NULL, NULL, false,
+                 t.kapanis = t.gonderim AND t.hareket_id IS NOT NULL AND ${GERI_ALINDI('t.hareket_id')}, NULL, t.aciklama,
+                 CASE WHEN t.kapanis = t.gonderim THEN t.hareket_id::int END, t.id, t.durum, false
+            FROM stok_teslim t WHERE ${EMIRLI_YA_DA_URETIM_YERI('t.uretim_emri_id', 't.kaynak_konum_id', 't.hedef_konum_id')} AND ${AKIS_KOLU('t.gonderim', "'tg' || t.id")})
          UNION ALL
          (SELECT 'tk' || t.id, 'teslim_kapandi', t.kapanis, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar, t.alinan, t.kaynak_konum_id,
-                 t.hedef_konum_id, NULL, NULL, t.kapatan_kisi_id, t.durum, NULL, NULL, false, false, NULL, COALESCE(t.red_nedeni, t.itiraz_nedeni)
-            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND t.kapanis IS NOT NULL AND t.kapanis > t.gonderim
+                 t.hedef_konum_id, NULL, NULL, t.kapatan_kisi_id, t.durum, NULL, NULL, false,
+                 t.hareket_id IS NOT NULL AND ${GERI_ALINDI('t.hareket_id')}, NULL, COALESCE(t.red_nedeni, t.itiraz_nedeni),
+                 t.hareket_id::int, t.id, t.durum, false
+            FROM stok_teslim t WHERE ${EMIRLI_YA_DA_URETIM_YERI('t.uretim_emri_id', 't.kaynak_konum_id', 't.hedef_konum_id')} AND t.kapanis IS NOT NULL AND t.kapanis > t.gonderim
              AND ${AKIS_KOLU('t.kapanis', "'tk' || t.id")})
          UNION ALL
          (SELECT 'sh' || h.id, 'hareket', h.zaman, h.uretim_emri_id, h.is_emri_id, h.malzeme_id, h.miktar, NULL, h.kaynak_konum_id, h.hedef_konum_id,
                  NULL, NULL, h.kisi_id, h.tur, h.cikis_nedeni, h.giris_kaynagi,
                  h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id,
-                 EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id), h.geri_alinan_id::int, h.aciklama
+                 ${GERI_ALINDI('h.id')}, h.geri_alinan_id::int, h.aciklama, h.id::int, NULL, NULL,
+                 h.kaynak_kalite_durumu IS NOT NULL AND h.hedef_kalite_durumu IS NOT NULL AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu
             FROM stok_hareketi h
-           WHERE h.uretim_emri_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
+           WHERE ${EMIRLI_YA_DA_URETIM_YERI('h.uretim_emri_id', 'h.kaynak_konum_id', 'h.hedef_konum_id')} AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
              AND ${AKIS_KOLU('h.zaman', "'sh' || h.id")})
        ) b
        LEFT JOIN stok_konum kk ON kk.id = b.kaynak_konum_id
