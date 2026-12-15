@@ -4625,6 +4625,31 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       kisitla('satin_alma_talep_proje_emirsiz'));
   });
 
+  test('4507 madde 1: açık emir projesini taşır; emirli hızlı talebin projesi emirden gelir, emirsizde seçilir; emirli talepte seçilen proje 400; Talepler listesinde başkası da görür', async () => {
+    const p = await projeEkle('P4507A'), secilen = await projeEkle('P4507B');
+    const e = await emirAc(), projesiz = await emirAc();
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET proje_id = $2 WHERE id = $1', [e, p]);
+    const emirler = tamam<{ emirler: { id: number; proje?: { kod: string } | null }[] }>(await istek(c.talep, 'GET', '/satin-alma-acik-emirler')).emirler;
+    assert.deepEqual([emirler.find((x) => x.id === e)?.proje?.kod, emirler.find((x) => x.id === projesiz)?.proje ?? null], ['P4507A', null]);
+    const g = (uretimEmriId: number | null, projeId?: number | null, kalemEmri?: number) => ({ id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId,
+      ...(projeId === undefined ? {} : { projeId }), kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', ...(kalemEmri === undefined ? {} : { uretimEmriId: kalemEmri }) }] });
+    const emirli = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(e)));
+    assert.equal(emirli.proje?.kod, 'P4507A');
+    const emirsiz = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(null, secilen)));
+    assert.equal(emirsiz.proje?.kod, 'P4507B');
+    assert.equal(tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(projesiz))).proje, null);
+    for (const red of [g(e, secilen), g(null, secilen, e)]) {
+      const r = await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', red);
+      assert.equal(r.statusCode, 400, r.body);
+      assert.match(r.body, new RegExp(ILETILER.projeEmirli));
+    }
+    // Satın alma Talepler tablosunda (kapsam hepsi) başkasının talebinin projesini görür; talep eden kendi listesinde görür.
+    const hepsi = tamam<TaleplerimCevabi>(await istek(c.sa, 'GET', '/satin-alma-taleplerim?kapsam=hepsi&sinir=500')).talepler;
+    assert.deepEqual([hepsi.find((x) => x.id === emirli.id)?.proje?.kod, hepsi.find((x) => x.id === emirsiz.id)?.proje?.kod], ['P4507A', 'P4507B']);
+    const benim = tamam<TaleplerimCevabi>(await istek(c.talep, 'GET', '/satin-alma-taleplerim?sinir=500')).talepler;
+    assert.equal(benim.find((x) => x.id === emirli.id)?.proje?.kod, 'P4507A');
+  });
+
   test('2611 a, Maliyet C1, Veri 2 ve 4: projeye yalnız stoğa girmeyen satır gider (hizmet teslim değeriyle, masraf payıyla); farklı projeli talepler birleşmez; birleşmiş kaynak sayılmaz', async () => {
     const p = await projeEkle('P2611C');
     const hizmetNo = await (async () => {
