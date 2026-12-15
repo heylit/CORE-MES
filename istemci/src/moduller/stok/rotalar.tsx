@@ -1,6 +1,5 @@
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
-import { BaslangicStogu } from './BaslangicStogu.tsx';
 import { DepoKonumlar } from './DepoKonumlar.tsx';
 import { Isler } from './Isler.tsx';
 import { Fis } from './Fis.tsx';
@@ -8,7 +7,6 @@ import { Hareketler } from './Hareketler.tsx';
 import { MalzemeFisi } from './MalzemeFisi.tsx';
 import { MalzemeFisleri } from './MalzemeFisleri.tsx';
 import { EskiToplamaYolu, Hazirlik } from './Hazirlik.tsx';
-import { KomutKarti } from './KomutKarti.tsx';
 import { KonumAyrinti } from './KonumAyrinti.tsx';
 import { MalKabulAyrinti } from './MalKabulAyrinti.tsx';
 import { kuyrukDinleyicisiKur } from './irsaliye-kuyrugu.ts';
@@ -20,7 +18,6 @@ import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { SayimOnaylari } from './SayimOnaylari.tsx';
 import { SayimDuzeltme } from './SayimDuzeltme.tsx';
 import { SeriListeler } from './SeriListeler.tsx';
-import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 
 // 3063 dilim 2: cihazda bekleyen irsaliye, hangi sayfa açık olursa olsun bağlantı gelince gider.
 kuyrukDinleyicisiKur();
@@ -61,10 +58,10 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/hazirlik/:id', ekran: Hazirlik },
   { yol: '/stok/toplama', ekran: EskiToplamaYolu },
   { yol: '/stok/depo', ekran: DepoKonumlar },
-  { yol: '/stok/yerlesim', ekran: YerlesimDuzenleyici },
+  { yol: '/stok/yerlesim', ekran: yonlen('/stok/depo?bolum=raflar&pencere=yerlesim') },
   { yol: '/stok/toplama/:id', ekran: EskiToplamaYolu },
   { yol: '/stok/mal-kabul', ekran: yonlen('/stok?pencere=mal-kabul') },
-  { yol: '/stok/baslangic-stogu', ekran: BaslangicStogu },
+  { yol: '/stok/baslangic-stogu', ekran: yonlen('/stok/malzemeler?pencere=baslangic') },
   { yol: '/stok/depo-sevk', ekran: yonlen('/stok?tur=sevk&pencere=sevk') },
   { yol: '/stok/istekler', ekran: EskiToplamaYolu },
   { yol: '/stok/mal-kabul/:id', ekran: MalKabulAyrinti },
@@ -84,7 +81,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/malzeme-fisleri/:id', ekran: MalzemeFisi },
   { yol: '/stok/okutarak-sayim', ekran: SayimYonlendir },
   { yol: '/stok/seri-listeler', ekran: SeriListeler },
-  { yol: '/stok/komut-karti', ekran: KomutKarti },
+  { yol: '/stok/komut-karti', ekran: yonlen('/stok?pencere=komut-karti') },
   { yol: '/stok/sayim-onaylari', ekran: SayimOnaylari },
   { yol: '/stok/sayim-duzeltme', ekran: SayimDuzeltme },
   { yol: '/stok/defter-farklari', ekran: yonlen('/stok/malzemeler?gorunum=defter') },

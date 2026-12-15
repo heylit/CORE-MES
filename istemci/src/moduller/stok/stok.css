@@ -168,9 +168,13 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
 @media (max-width: 767px) { .tc-stok-sepet { grid-template-columns: 1fr; } }
 @media print {
   body:has(.tc-stok-yazdir) * { visibility: hidden; }
-  .tc-stok-yazdir, .tc-stok-yazdir * { visibility: visible; }
+  body .tc-stok-yazdir, body .tc-stok-yazdir * { visibility: visible; }
   .tc-stok-yazdir { position: absolute; inset: 0; }
   .tc-stok-yazdir button { display: none; }
+  /* Komut kartı pencerede açılır (4470 D8): perde ve pencere baskıda akışa döner, yoksa kart görünmez kalır. */
+  .tc-perde:has(.tc-stok-yazdir), .tc-perde:has(.tc-stok-yazdir) .tc-pencere, .tc-perde:has(.tc-stok-yazdir) .tc-pencere-govde {
+    position: static; overflow: visible; transform: none; animation: none; max-block-size: none; block-size: auto; box-shadow: none; border: 0; background: none;
+  }
 }
 
 /* Toplama */
@@ -184,10 +188,9 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
 /* 3B depo */
 
 /* Yerleşim düzenleyici (önizlemedeki ed-*) */
-.tc-stok-ed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem); gap: var(--b-3); block-size: calc(100vh - 9rem); min-block-size: 32rem; }
+.tc-stok-ed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem); gap: var(--b-3); block-size: 100%; min-block-size: 32rem; padding: var(--b-3); box-sizing: border-box; }
 .tc-stok-ed-ana { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--b-2); min-inline-size: 0; }
 .tc-stok-ed-arac { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: end; }
-.tc-stok-ed-baslik { font-size: var(--yazi-l); margin-inline-end: var(--b-2); white-space: nowrap; align-self: center; }
 .tc-stok-ed-bosluk { flex: 1; }
 .tc-stok-ed-renk { inline-size: 12px; block-size: 12px; margin-inline-end: var(--b-1); }
 .tc-stok-ed-svg { inline-size: 100%; block-size: 100%; border: thin solid var(--edge); border-radius: var(--yari-2); background: var(--bg2); touch-action: none; user-select: none; }

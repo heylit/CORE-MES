@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { HaritaOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -131,11 +131,20 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
     expect(screen.queryByRole('button', { name: 'Depo yap: DENEME-AT1' }) !== null).toBe(eylem === 'stok.harita-yaz');
   });
 
-  it.each(EYLEMLER)('Depo yerleşimi: %s taşıyana yalnız depo haritası eylemiyle açılır', async (eylem) => {
-    sunucuKur(tek(eylem), { 'GET /stok/yerlesim': () => json(200, yerlesim) });
+  it.each(EYLEMLER)('Depo yerleşimi: %s taşıyana yalnız depo haritası eylemiyle açılır (Raflar sekmesinin penceresi, 4470 D8)', async (eylem) => {
+    const istekler = sunucuKur(tek(eylem), { 'GET /stok/yerlesim': () => json(200, yerlesim) });
     ac('/stok/yerlesim');
-    if (eylem === 'stok.harita-yaz') expect(await screen.findByRole('button', { name: /A Palet · 4×3/ })).toBeTruthy();
-    else expect(await screen.findByText(/raf tanımı yetkisi gerekiyor/)).toBeTruthy();
+    await screen.findByRole('tab', { name: /Raflar/, selected: true });
+    await bekle();
+    if (eylem === 'stok.harita-yaz') {
+      const pencere = await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
+      expect(await within(pencere).findByRole('button', { name: /A Palet · 4×3/ })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Yerleşimi düzenle' })).toBeTruthy();
+    } else {
+      expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
+      expect(istekler.some((i) => i.yol === '/stok/yerlesim')).toBe(false);
+    }
   });
 
   it.each(EYLEMLER)('Depo: %s taşıyanda kod geçişi uyarısı yalnız raf eylemiyle; tek eylemle gömülü panel yazmaz', async (eylem) => {

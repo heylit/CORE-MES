@@ -1,7 +1,6 @@
 import { komutKodu, type Komut } from '#paylasilan/kod-sozlugu.ts';
 import { Dugme, Kart, Qr } from '../../ortak/arayuz/index.ts';
 import { OKUT_MODLARI } from './okutma-modlari.ts';
-import { SayfaBasi } from './ortak.tsx';
 import './stok.css';
 
 // Komut kartı (1909, 1912): okuyucunun tetiği bilgisayara bir şey göndermez; ekrandaki düğmenin karşılığı bu kartın barkodudur.
@@ -28,11 +27,14 @@ function Hucre({ kod, ad, not }: { kod: string; ad: string; not?: string }) {
   );
 }
 
+// 4470 D8: Depo işleri > Diğer işlemler > "Komut kartını bas" penceresinde açılır (eski /stok/komut-karti buraya yönlenir).
 export function KomutKarti() {
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Komut kartı" aciklama="El okuyucuyla okutulunca ekrandaki düğmeye basılmış olur. Yazdır, okuyucunun yanına as."
-        sag={<Dugme simge="printer" onClick={() => window.print()}>Yazdır</Dugme>} />
+      <div className="tc-stok-bas">
+        <p className="tc-stok-not">El okuyucuyla okutulunca ekrandaki düğmeye basılmış olur. Yazdır, okuyucunun yanına as.</p>
+        <Dugme tur="birincil" simge="printer" onClick={() => window.print()}>Yazdır</Dugme>
+      </div>
       <div className="tc-stok-yazdir tc-stok-komut-karti">
         <Kart baslik="İşler" simge="check">
           <ul className="tc-stok-komutlar" aria-label="İş komutları">{ISLER.map((s) => <Hucre key={s.ad} kod={komutKodu(s.komut)} ad={s.ad} not={s.not} />)}</ul>

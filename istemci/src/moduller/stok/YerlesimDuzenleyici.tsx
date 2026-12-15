@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type { RafTuru, YerlesimCevabi, YerlesimKaydetGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, OnayPenceresi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { NUMARA, NUMARALAMALAR } from './gorunum.ts';
@@ -38,9 +38,24 @@ function taslakKur(v: YerlesimCevabi): { taslak: Taslak; ilk: boolean } {
   return { taslak: { depoAdi: v.depo.ad, bina: v.yerlesim.bina, kabul: v.yerlesim.kabul, kareBoyu: v.yerlesim.kareBoyu, sayimSuresiGun: v.yerlesim.sayimSuresiGun, fason: v.yerlesim.fason, raflar }, ilk };
 }
 
-export function YerlesimDuzenleyici() {
+// 4470 D8: düzenleyici Depo ve konumlar > Raflar'dan tam ekran pencerede açılır; kaydedilmemiş değişiklikle kapatma önce onay ister.
+export function YerlesimPenceresi({ kapat }: { kapat: () => void }) {
+  const kirli = useRef(false);
+  const [soruyor, setSoruyor] = useState(false);
+  const kapatIste = () => { if (kirli.current) setSoruyor(true); else kapat(); };
+  return (
+    <Pencere acik kapat={kapatIste} baslik="Depo yerleşimi" tur="tam">
+      <YerlesimDuzenleyici kapat={kapatIste} kirliBildir={(k) => { kirli.current = k; }} />
+      <OnayPenceresi acik={soruyor} tehlikeli baslik="Kaydedilmemiş değişiklik silinsin mi?" onayMetni="Kaydetmeden kapat"
+        onayla={() => { setSoruyor(false); kapat(); }} vazgec={() => setSoruyor(false)}>
+        <p className="tc-stok-not">Yerleşimde kaydedilmemiş değişiklik var. Kaydetmeden kapatırsan bu değişiklikler kaybolur; kayıtlı yerleşim değişmez.</p>
+      </OnayPenceresi>
+    </Pencere>
+  );
+}
+
+function YerlesimDuzenleyici({ kapat, kirliBildir }: { kapat: () => void; kirliBildir: (kirli: boolean) => void }) {
   const tanimlar = useIslem('stok.harita-yaz');
-  const yonlendir = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const v = useQuery({ queryKey: [...anahtarlar.hepsi, 'yerlesim'], queryFn: () => api.get<YerlesimCevabi>('/stok/yerlesim') });
@@ -48,6 +63,7 @@ export function YerlesimDuzenleyici() {
   const [silinenler, setSilinenler] = useState<{ id: number; surum: number }[]>([]);
   const [secili, setSecili] = useState<Secili>(null);
   const [kirli, setKirli] = useState(false);
+  useEffect(() => { kirliBildir(kirli); }, [kirli, kirliBildir]);
   const [ilkYer, setIlkYer] = useState(false);
   const [hatalar, setHatalar] = useState<string[]>([]);
   const [adim, setAdim] = useState(0.1);
@@ -188,7 +204,7 @@ export function YerlesimDuzenleyici() {
     else if (secRaf) rafDegistir(secRaf.anahtar, (r) => ({ ...r, aci: ((((r.aci + d) % 360) + 360) % 360) }));
   };
   const kaydetTikla = () => {
-    if (!kirli) { void yonlendir('/stok/depo'); return; }
+    if (!kirli) { kapat(); return; }
     const bos = t.raflar.filter((r) => !r.kod);
     if (bos.length) { setHatalar(['Kodu boş bir raf var.']); return; }
     kaydet.mutate({
@@ -208,7 +224,6 @@ export function YerlesimDuzenleyici() {
     <div className="tc-stok-ed">
       <div className="tc-stok-ed-ana">
         <div className="tc-stok-ed-arac">
-          <strong className="tc-stok-ed-baslik">Yerleşim düzenleyici</strong>
           {RAF_TURLERI.map((k) => (
             <Dugme key={k} tur="ikincil" onClick={() => ekle(k)} title={RAF_TIPLERI[k].aciklama}><svg className="tc-stok-ed-renk" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill={RAF_TIPLERI[k].renk} /></svg>{RAF_TIPLERI[k].kisa}</Dugme>
           ))}
@@ -258,7 +273,7 @@ export function YerlesimDuzenleyici() {
         <div className="tc-stok-ed-alt">
           <span className="tc-stok-not">{kirli ? 'Kaydedilmemiş değişiklik var' : 'Değişiklik yok'}</span>
           <span className="tc-stok-eylem">
-            {kirli ? <Dugme tur="ikincil" onClick={vazgec}>Vazgeç</Dugme> : <Link to="/stok/depo"><Dugme tur="ikincil">Kapat</Dugme></Link>}
+            {kirli ? <Dugme tur="ikincil" onClick={vazgec}>Vazgeç</Dugme> : <Dugme tur="ikincil" onClick={kapat}>Kapat</Dugme>}
             {kirli && <Dugme tur="birincil" yukleniyor={kaydet.isPending} onClick={kaydetTikla}>Kaydet</Dugme>}
           </span>
         </div>
@@ -291,7 +306,7 @@ export function YerlesimDuzenleyici() {
             {secRaf.stokluGoz > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Bu rafta {secRaf.stokluGoz} dolu göz var. Kod ya da numaralama değişirse stoklar gözle birlikte yeni adrese geçer; stoklu göz kaldırılamaz.</p>}
             <div className="tc-stok-eylem">
               <Dugme tur="ikincil" onClick={() => cogalt(secRaf)}>Çoğalt</Dugme>
-              {secRaf.id !== null && <Link to={`/stok/raflar/${secRaf.id}`}><Dugme tur="ikincil">Raf matrisi</Dugme></Link>}
+              {secRaf.id !== null && <Link to={`/stok/depo/raflar/${secRaf.id}`}><Dugme tur="ikincil">Raf matrisi</Dugme></Link>}
               <Dugme tur="ikincil" simge="trash" onClick={() => sil(secRaf)}>{silHazir === secRaf.anahtar ? (secRaf.stokluGoz ? 'Stoklu raf, yine de kaldır?' : 'Kaldırmak için tekrar dokun') : 'Sil'}</Dugme>
             </div>
           </div>
