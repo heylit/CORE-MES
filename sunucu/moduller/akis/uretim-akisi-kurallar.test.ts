@@ -345,3 +345,14 @@ test('4248 G6: aşılan engel satırı: eylem İşlem, kural ve kip Neden\'de; t
   assert.deepEqual([elle.kaynak, elle.sonuc, elle.neden], ['elle', 'engel_asildi', 'Makine o saatte dolu · Elle girişte uyarıyla geçti · ORN çakışma. Üreten: ORN Operatör.']);
   assert.equal(akisiSuz([sor, elle], { sorunlu: false, kaynak: 'elle' }).satirlar.length, 1, 'Elle süzgecinde yalnız elle geçişi');
 });
+
+// 4500 D1 (T2): Malzeme/Stok satırının düzeltme bilgisi ve emirsiz işareti isteğe bağlıdır; alanı taşımayan eski satır şemadan geçer.
+test('akış satırı şeması: stokDuzelt ve emirsiz isteğe bağlı', async () => {
+  const { uretimAkisiSatiri } = await import('#paylasilan/sozlesme/uretim-akisi.ts');
+  const eski = akisSatiri(kaynak({}), ILETILER);
+  assert.equal(uretimAkisiSatiri.safeParse(eski).success, true);
+  const yeni = { ...eski, emir: null, emirsiz: true, stokDuzelt: { tur: 'hareket', id: 7, eylemler: ['nereye', 'geri_al'], engel: null, kapanisKilitli: false } };
+  assert.equal(uretimAkisiSatiri.safeParse(yeni).success, true);
+  assert.equal(uretimAkisiSatiri.safeParse({ ...yeni, stokDuzelt: { ...yeni.stokDuzelt, eylemler: ['sil'] } }).success, false);
+  assert.equal(uretimAkisiSatiri.safeParse({ ...yeni, emirsiz: false }).success, false);
+});

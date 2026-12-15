@@ -28,6 +28,7 @@ import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi,
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
 import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { statulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import { akisDuzeltGovdesi, akisDuzeltYerleriCevabi, akisDuzeltYerleriSorgusu } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
@@ -204,6 +205,11 @@ export const uclar = [
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/hareketler/geri-al', yetki: 'stok.geri-al', govde: topluGeriAlGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.topluGeriAl(db, kullanici.id, govde); } }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/hareketler/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, govde: geriAlGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, parametre, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.geriAl(db, kullanici.id, parametre.id, govde); } }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/hareketler/:id/baska-yere', yetki: 'stok.geri-al', parametre: kimlikParametresi, govde: akisBaskaYereGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.akisTeslimiBaskaYere(db, kullanici, parametre.id, govde); } }),
+  // 4500: üretim akışından düzeltme. Hareket: ters + doğrusu tek işlemde (stok.geri-al; taşımada stok.transfer ya da akış teslimiyse
+  // stok.istek servis içinde); yoldaki teslim: geri çek ya da hedefi düzelt (stok.istek, gönderen).
+  uc({ yontem: 'GET', yol: '/stok/akis-duzelt/yerler', yetki: OKUMA, sorgu: akisDuzeltYerleriSorgusu, cevap: akisDuzeltYerleriCevabi, isle: ({ db, kullanici, sorgu }) => s.akisDuzeltYerleri(db, kullanici, sorgu) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/hareketler/:id/akis-duzelt', yetki: 'stok.geri-al', parametre: kimlikParametresi, govde: akisDuzeltGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, parametre, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.akisHareketiDuzelt(db, kullanici, parametre.id, govde); } }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/akis-duzelt', yetki: 'stok.istek', parametre: kimlikParametresi, govde: akisDuzeltGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, parametre, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.akisTeslimiDuzelt(db, kullanici, parametre.id, govde); } }),
   uc({ yontem: 'GET', yol: '/stok/hareketler', yetki: ROTA_STOK_OKUMA, sorgu: hareketlerSorgusu, cevap: hareketlerCevabi, isle: ({ db, sorgu }) => s.hareketListesi(db, sorgu) }),
 
   // Okut ve sepet. Sepet kişinindir; teslim tek işlemde fiş yazar (DEP-40). Konuma teslim taşımadır, stoktan düşme çıkıştır.
