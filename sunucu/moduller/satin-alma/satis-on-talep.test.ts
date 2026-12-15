@@ -9,7 +9,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { OnTalepleriCevabi, SiparisOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { ILETILER } from './kurallar.ts';
 import { malzemeGelisTarihleri, onayliTalepGelisleri } from './disari.ts';
@@ -25,6 +25,8 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let cerez = '';
+  // 4507 (madde 3): ön talebi talep açan görür ve çevirir; yönetici (satin-alma.yaz taşır) görmez.
+  let cerezTalep = '';
   let yoneticiId = 0;
   let firmaId = 0;
   let sayac = 0;
@@ -33,9 +35,9 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     return ortam;
   };
   const tek = async (sql: string, p: unknown[] = []): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
-  async function istek<T = unknown>(yontem: 'GET' | 'POST' | 'PUT', yol: string, govde?: unknown): Promise<{ durum: number; govde: T }> {
+  async function istek<T = unknown>(yontem: 'GET' | 'POST' | 'PUT', yol: string, govde?: unknown, kim = cerez): Promise<{ durum: number; govde: T }> {
     const c = await app.inject({
-      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+      method: yontem, url: `/api${yol}`, headers: { cookie: kim, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
       ...(govde === undefined ? {} : { payload: govde as object }),
     });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
@@ -64,14 +66,14 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
   const komut = async (id: number, k: 'onayla' | 'onay-geri-al' | 'iptal') =>
     istek<Hata>('POST', `/siparisler/${id}/${k}`, { surum: await surum(id), ...(k === 'onayla' ? {} : { neden: 'Deneme' }) });
   const satislar = async (): Promise<SiparisOnTalep[]> => {
-    const r = await istek<OnTalepleriCevabi>('GET', '/satin-alma-on-talepleri');
+    const r = await istek<OnTalepleriCevabi>('GET', '/satin-alma-on-talepleri', undefined, cerezTalep);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     return r.govde.onTalepler.filter((x): x is SiparisOnTalep => x.kaynak === 'siparis');
   };
   const talepAc = (kalemler: { malzemeNo: number; miktar: string; satisSiparisSatiriId?: number }[], tur = 'malzeme') =>
     istek<Hata & { id: string; no: string }>('POST', '/satin-alma-talepleri/hizli-ac', {
       id: randomUUID(), tur, ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: kalemler.map((k) => ({ aciklama: '', ...k })),
-    });
+    }, cerezTalep);
 
   before(async () => {
     ortam = await testVeritabaniKur('satin_alma_satis_on_talep');
@@ -80,6 +82,15 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     assert.equal(g.statusCode, 200, g.body);
     cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    await ortam.vt.tx(async (db) => {
+      const kisi = await yoneticiOlustur(db, { ad: 'Deneme talep', kullaniciAdi: 'talep', parola: PAROLA });
+      const rol = async (kod: string) => (await db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]))!.id;
+      await rolAta(db, yoneticiId, kisi, await rol('planlama_proje'));
+      await rolAl(db, yoneticiId, kisi, await rol('yonetici'));
+    });
+    const gt = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'talep', parola: PAROLA } });
+    assert.equal(gt.statusCode, 200, gt.body);
+    cerezTalep = String(gt.headers['set-cookie']).split(';')[0] ?? '';
     firmaId = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri', 'musteri', $1) RETURNING id", [yoneticiId]);
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-', 0) ON CONFLICT (onek) DO NOTHING");
   });

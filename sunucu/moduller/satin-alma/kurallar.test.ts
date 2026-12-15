@@ -8,7 +8,7 @@ import {
 } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
-import { kalemTerminEmriTuret } from './kurallar.ts';
+import { kalemTerminEmriTuret, onTalepBagiVar, onTalepGorur } from './kurallar.ts';
 import { ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni } from './kurallar.ts';
 import { firmaKartiSec } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
@@ -1138,4 +1138,14 @@ test('4466 (Test bakışı N19): firma kartı sınırı aşılınca kartında be
   const secilen = firmaKartiSec([f(1, 'ORN A'), f(2, 'ORN B'), f(3, 'ORN Z', ['hizmet|isil']), f(4, 'ORN C'), f(5, 'ORN Y', ['sarf|takim'])], 3);
   assert.deepEqual(secilen.map((x) => x.id), [1, 5, 3]);
   assert.deepEqual(firmaKartiSec([f(2, 'ORN B'), f(1, 'ORN A')], 5).map((x) => x.id), [1, 2]);
+});
+
+test('4507 madde 3: ön talebi talep açan görür, satin-alma.yaz taşıyan görmez; bağ fason iş emri ya da satış satırıdır', () => {
+  assert.equal(onTalepGorur(['satin-alma.talep-ac']), true);
+  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.oku']), true);
+  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.yaz']), false);
+  assert.equal(onTalepGorur(['satin-alma.oku']), false);
+  assert.equal(onTalepBagiVar([{}, { isEmriId: null, satisSiparisSatiriId: null }]), false);
+  assert.equal(onTalepBagiVar([{}, { isEmriId: 7 }]), true);
+  assert.equal(onTalepBagiVar([{ satisSiparisSatiriId: 9 }]), true);
 });

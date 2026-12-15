@@ -33,7 +33,9 @@ export function TaleplerimSayfasi() {
   });
   const islemler = useOturum().data?.islemler ?? [];
   const talepAcar = islemler.includes('satin-alma.talep-ac');
-  const onTalepler = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE), enabled: talepAcar });
+  // 4507 (madde 3): ön talep talep açanındır; satın alma işi yürüten (satin-alma.yaz) görmez ve çevirmez (sunucu da aynı kuralla boş döner).
+  const onTalepGorur = talepAcar && !islemler.includes('satin-alma.yaz');
+  const onTalepler = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE), enabled: onTalepGorur });
   const yoksay = useOnTalepYoksay();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -72,8 +74,8 @@ export function TaleplerimSayfasi() {
       <SayfaBasligi baslik="Talepler" simge="list"
         {...(talepAcar ? { birincil: { etiket: 'Yeni talep', simge: 'plus' as const, yap: () => form.yeni() } } : {})}
         {...(okur ? { ek: <><LogoSenkronDugmesi tur="satin-alma-talebi" {...(yazar ? { yenilendi: listeyiTazele } : {})} /><LogoBelgeAramasi tur="talep" alma={yazar && logoAramaAcik ? (q) => <TalepAlmaPaneli aranan={q} /> : undefined} /></> } : {})} />
-      <TalepListesi talepler={liste} onTalepler={onTalepler.data?.onTalepler ?? []} yukleniyor={talepler.isPending}
-        sec={(t) => seciliYaz(t.id)} cevir={talepAcar ? (l) => form.yeni(l) : null} yoksay={talepAcar ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
+      <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending}
+        sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
       {form.pencere}
       {yoksay.pencere}
     </div>

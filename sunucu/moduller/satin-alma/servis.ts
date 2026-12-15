@@ -57,7 +57,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
+import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
@@ -1238,7 +1238,8 @@ async function acikFasonlar(db: Db) {
 
 // 898 a: fason ön talepler (açık, bağsız, yoksayılmamış, gönderilmemiş) ve hâlâ açık adımların yoksayma kararları. Talep açabilen herkes
 // görür (903 a: yeni işlem yok); fiyat ve tedarikçi seçimi yoktur, firma rotadakidir; firmasız adım (2874) firma bekler. Dal 2: plan ihtiyacı fason adımların ardından gelir.
-export async function onTalepleri(db: Db): Promise<OnTalepleriCevabi> {
+export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCevabi> {
+  if (!onTalepGorur(k.islemler)) return { onTalepler: [], yoksayilanlar: [] };
   const adaylar = await acikFasonlar(db);
   const acik = new Map(adaylar.map((x) => [x.isEmriId, x]));
   const bagli = await s.fasonBagliIsEmirleri(db, [...acik.keys()]);
@@ -1364,6 +1365,7 @@ export async function emrinSatinAlmaDurumlari(db: Db, uretimEmriId: number, emir
 // Yalnız açık fason adım ya da gösterilen plan ihtiyacı yoksayılır. Fasonda ikinci kez yoksaymak ilk kararı bozmaz; planda karar o anki
 // kalanla yenilenir.
 export async function onTalepYoksay(db: Db, k: Kullanici, g: OnTalepYoksayYazimi): Promise<{ tamam: true }> {
+  if (!onTalepGorur(k.islemler)) throw yetkiYok(ILETILER.onTalepSatinAlmaya);
   if (g.kaynak === 'plan') {
     const a = (await planOnTalepleri(db)).adaylar.find((x) => x.malzemeNo === g.malzemeNo);
     if (!a) throw dogrulama(ILETILER.planOnTalepYok, 'malzemeNo');
@@ -1374,7 +1376,8 @@ export async function onTalepYoksay(db: Db, k: Kullanici, g: OnTalepYoksayYazimi
   await s.fasonYoksayEkle(db, { isEmriId: g.isEmriId, neden: g.neden, kisiId: k.id });
   return { tamam: true };
 }
-export async function onTalepGeriAl(db: Db, id: number): Promise<{ tamam: true }> {
+export async function onTalepGeriAl(db: Db, k: Kullanici, id: number): Promise<{ tamam: true }> {
+  if (!onTalepGorur(k.islemler)) throw yetkiYok(ILETILER.onTalepSatinAlmaya);
   if (!(await s.onTalepYoksaySil(db, id))) throw bulunamadi(ILETILER.onTalepYoksayYok);
   return { tamam: true };
 }
@@ -1465,6 +1468,7 @@ async function talepDieleriniYenile(db: Db, k: Kullanici, talepId: string): Prom
 }
 
 export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: FiyatIziYazici): Promise<Talebim> {
+  if (onTalepBagiVar(g.kalemler) && !onTalepGorur(k.islemler)) throw yetkiYok(ILETILER.onTalepSatinAlmaya);
   g.kalemler.forEach((x, i) => {
     const red = hizliKalemReddi(x);
     if (red !== null) throw dogrulama(red, `kalemler.${i}`);
