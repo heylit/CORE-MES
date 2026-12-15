@@ -16,7 +16,7 @@ const calisma = (D: Record<string, unknown>): Record<string, unknown> => ({
 const adim = (urun: string, op: number, ins: { itemId: string; qty: number }[] = []) =>
   ({ id: `${urun}-o${String(op)}`, seq: op, opNo: op, opId: '13', stationId: '10', setup: 10, cycle: 2, alts: [], altTimes: {}, ins });
 type Besleme = { ust: string; ustDugum: string; ustOpNo: number; birim: number };
-type Emir = { id: string; itemId: string; qty: number; due?: string | null; status?: string; besleme?: Besleme };
+type Emir = { id: string; itemId: string; qty: number; due?: string | null; status?: string; besleme?: Besleme; dugumler?: unknown[] };
 const emir = (e: Emir) => ({ no: `UE-${e.id}`, start: '2026-10-19', due: e.due === undefined ? '2026-10-30' : e.due, priority: 2, note: '', status: e.status ?? 'serbest', ...e });
 const ANA: Emir = { id: '7', itemId: '50', qty: 5 };
 const ALT: Emir = { id: '8', itemId: '60', qty: 10, due: '2026-10-19', besleme: { ust: '7', ustDugum: '0', ustOpNo: 20, birim: 2 } };
@@ -106,6 +106,22 @@ describe('plan girdisi: ayrı açılan YM emri tüketen adıma montaj bağıyla 
     assert.equal(anaIptal.st.montaj, undefined, 'iptal emre bağlanılmaz');
     const anaBitti = kur([{ ...ANA, status: 'tamam' }, ALT]);
     assert.equal(anaBitti.st.montaj, undefined, 'biten emre bağlanılmaz');
+  });
+
+  // Test bakışı eksik 1: tüketen kökte kalan düğümse (ustDugum '0.1') bağ o düğüm siparişine (7-Y1) ve düğüm ürününün (60) rotasındaki
+  // adıma kurulur. Düğüm rotasına yalnız orada olan OP15 eklenir: kök rotada (50) aranırsa adım bulunmaz.
+  test('kökte kalan düğümün tükettiği alt emir düğüm siparişine ve düğüm rotasındaki adıma bağlanır', () => {
+    const d = durum([{ ...ANA, dugumler: [{ dugum: '0.1', itemId: '60', carpan: 2, birim: 2, ust: '0', ustOpNo: 20, adimlar: [] }] } as Emir,
+      { ...TORUN, besleme: { ust: '7', ustDugum: '0.1', ustOpNo: 15, birim: 3 } }]);
+    d.routes[60] = { steps: [adim('60', 10), adim('60', 15, [{ itemId: '70', qty: 3 }]), adim('60', 20)] };
+    const r = planGirdisi({ calisma: calisma(D0), kayit: KAYIT, kaynak: { durum: d, ek: null }, bugun: '2026-10-19' }) as unknown as Sonuc;
+    const s = sip(r, '9');
+    assert.equal(s.ust, '7-Y1');
+    assert.equal(s.birim, 3);
+    assert.deepEqual(r.st.montaj?.['9'], { ust: '7-Y1', adim: s.ustAdim, birim: 3, derin: 2 });
+    const cx = derle(r);
+    assert.ok(Object.keys(cx.byId).some((k) => k.startsWith('7-Y1.') && bekler(cx, k, '9.20')), 'düğümün OP15\'i alt emrin son adımını bekler');
+    assert.equal(bekler(cx, '7.20', '9.20'), false, 'kök adım alt emri doğrudan beklemez');
   });
 
   test('Risk U3: döngülü bağ kurulmaz, motor takılmaz; emirler kendi termininde', () => {
