@@ -8,7 +8,7 @@ export interface SartHucresi { metin: string; alt?: string; enIyi: boolean; uyar
 export interface SartSatiri { anahtar: string; ad: string; aciklama?: string; hucreler: Record<string, SartHucresi | null> }
 
 type Yon = 'az' | 'cok';
-interface Tanim { anahtar: string; ad: string; aciklama?: string; fiyat: boolean; hucre: (x: EvalRow, r: PurchaseRequest, bugun: string) => (SartHucresi & { deger?: number | null }) | null; yon?: Yon }
+interface Tanim { anahtar: string; ad: string; aciklama?: string; fiyat: boolean; tamKalem?: boolean; hucre: (x: EvalRow, r: PurchaseRequest, bugun: string) => (SartHucresi & { deger?: number | null }) | null; yon?: Yon }
 
 const yuzde = (n: number): string => `%${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(n)}`;
 const isaretli = (n: number): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}${yuzde(Math.abs(n))}`;
@@ -29,9 +29,10 @@ export function sonAlisaGore(r: PurchaseRequest, x: EvalRow): { pct: number; kal
 const TANIMLAR: readonly Tanim[] = [
   { anahtar: 'toplam', ad: 'Toplam', aciklama: 'teklif para biriminde, iskonto ve nakliye dahil', fiyat: true,
     hucre: (x) => ({ metin: money(x.c.total, x.q.currency), ...(x.q.currency !== 'TRY' ? { alt: `kur ${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 }).format(x.c.rate)}` } : {}), enIyi: false }) },
-  { anahtar: 'toplam-tl', ad: 'TL karşılığı', aciklama: 'tüm kalemler, nakliye dahil, vade etkisi hariç', fiyat: true, yon: 'az',
+  // 4510 (Risk 2): toplam karşılaştırması yalnız bütün kalemleri fiyatlayan teklifler arasında; eksik teklif ucuz görünüp etiket almaz.
+  { anahtar: 'toplam-tl', ad: 'TL karşılığı', aciklama: 'tüm kalemler, nakliye dahil, vade etkisi hariç', fiyat: true, yon: 'az', tamKalem: true,
     hucre: (x) => ({ metin: money(x.c.totalTRY, 'TRY', 0), deger: x.c.totalTRY, enIyi: false }) },
-  { anahtar: 'net', ad: 'Net bugünkü maliyet', aciklama: 'vade ve avans etkisi dahil, TL', fiyat: true, yon: 'az',
+  { anahtar: 'net', ad: 'Net bugünkü maliyet', aciklama: 'vade ve avans etkisi dahil, TL', fiyat: true, yon: 'az', tamKalem: true,
     hucre: (x) => ({ metin: money(x.c.pvTRY, 'TRY', 0), deger: x.c.pvTRY, enIyi: false }) },
   { anahtar: 'son-alis', ad: 'Son alışa göre', aciklama: 'son alışı olan kalemlerde, TL', fiyat: true, yon: 'az',
     hucre: (x, r) => { const s = sonAlisaGore(r, x); return s ? { metin: isaretli(s.pct), alt: `${String(s.kalem)} kalemde`, deger: s.pct, enIyi: false, uyari: s.pct > 0 } : { metin: '–', deger: null, enIyi: false }; } },
@@ -76,7 +77,12 @@ export function teklifSartlari(r: PurchaseRequest, firmaIdleri: readonly string[
   }
   return TANIMLAR.filter((t) => fiyatGorur || !t.fiyat).map((t) => {
     const ham: Record<string, (SartHucresi & { deger?: number | null }) | null> = {};
-    for (const f of firmaIdleri) { const x = satirlar[f]; ham[f] = x ? t.hucre(x, r, bugun) : null; }
+    const kalemSayisi = (r.items ?? []).length;
+    for (const f of firmaIdleri) {
+      const x = satirlar[f], h = x ? t.hucre(x, r, bugun) : null;
+      const eksik = t.tamKalem && x && h && x.c.covered < kalemSayisi;
+      ham[f] = eksik ? { ...h, deger: null, alt: `${String(x.c.covered)}/${String(kalemSayisi)} kalem` } : h;
+    }
     const degerler = Object.values(ham).flatMap((h) => (h && isNum(h.deger) ? [h.deger] : []));
     const enIyi = t.yon && degerler.length > 1 && new Set(degerler).size > 1 ? (t.yon === 'az' ? Math.min(...degerler) : Math.max(...degerler)) : null;
     const hucreler: Record<string, SartHucresi | null> = {};

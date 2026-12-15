@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import './store.ts';
-import { teklifMatrisi, toplamaAsamasi } from './teklif-matrisi.ts';
+import { S, bump } from './store.ts';
+import { DEFAULT_SETTINGS } from './constants.ts';
+import { faizsizNotu, teklifMatrisi, toplamaAsamasi } from './teklif-matrisi.ts';
+import { hedefKuru } from './calc.ts';
 
 // 4418 D4: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması.
 const teklif = (id: string, firma: string, fiyatlar: Record<string, number>, ek: Partial<Quote> = {}): Quote => ({
@@ -10,8 +12,10 @@ const teklif = (id: string, firma: string, fiyatlar: Record<string, number>, ek:
   prices: fiyatlar, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: '', deliveryIncluded: true,
   leadDays: 10, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: '', ...ek,
 });
+// Değerlendirme talep kimliğiyle önbelleğe alınır (store memo): her talep ayrı kimlik alır, karışık sırada başka testin hesabı okunmaz.
+let talepNo = 0;
 const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
-  id: 't1', no: 'ST-ORN-1', title: 'ORN', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'eval',
+  id: `t-${String(++talepNo)}`, no: 'ST-ORN-1', title: 'ORN', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'eval',
   items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 1, unit: 'kg' }],
   rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
 } as PurchaseRequest);
@@ -59,5 +63,82 @@ describe('teklifMatrisi (4418 D4)', () => {
     expect(toplamaAsamasi(talep({ status: 'approval' }), false)).toBe(4);
     expect(toplamaAsamasi(talep({ status: 'approval' }), true)).toBe(5);
     expect(toplamaAsamasi(talep({ status: 'ordered' }), false)).toBe(6);
+  });
+});
+
+describe('teklifMatrisi karşılaştırma para birimi (4510)', () => {
+  const kurlar = (eur: number | null) => {
+    S.settings = { ...DEFAULT_SETTINGS, currencies: { ...DEFAULT_SETTINGS.currencies, TRY: { rate: 1, monthly: 2 }, EUR: { rate: eur, monthly: 2 } } };
+    S.suppliers = {};
+    bump();
+  };
+  const r = () => talep({ id: 't-4510-hedef', quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 40 }), teklif('q2', 'f2', { k1: 420 }, { payDays: 30 })] });
+
+  it('hedef EUR: TL fiyat EUR karşılığıyla, EUR teklifte karşılık yok; bugünkü birim maliyet EUR, vade bugünkü değeri düşürür', () => {
+    kurlar(40);
+    const h = teklifMatrisi(r(), ['f1', 'f2'], true, 'EUR')[0]!.hucreler;
+    expect(h.f1!.hedefFiyat).toBeNull();
+    expect(h.f2!.hedefFiyat).toBeCloseTo(10.5);
+    expect(h.f1!.bugunBirim).toBeCloseTo(10);
+    expect(h.f2!.bugunBirim!).toBeLessThan(10.5);
+    expect(h.f2!.bugunBirim!).toBeGreaterThan(10.2);
+    expect(h.f1!.bugunEnIyi).toBe(true);
+    expect(h.f2!.bugunEnIyi).toBe(false);
+  });
+  it('varsayılan TL: önceki TL karşılığıyla aynı; hedefin kuru yoksa karşılık ve bugünkü maliyet boş (kur uydurulmaz)', () => {
+    kurlar(40);
+    const h = teklifMatrisi(r(), ['f1', 'f2'], true)[0]!.hucreler;
+    expect(h.f1!.hedefFiyat).toBeCloseTo(400);
+    expect(h.f1!.tl).toBeCloseTo(400);
+    kurlar(null);
+    const yok = teklifMatrisi(r(), ['f1', 'f2'], true, 'EUR')[0]!.hucreler;
+    expect(yok.f2!.hedefFiyat).toBeNull();
+    expect(yok.f2!.bugunBirim).toBeNull();
+    expect(yok.f2!.bugunEnIyi).toBe(false);
+  });
+  it('fiyat görmeyende bugünkü maliyet yok', () => {
+    kurlar(40);
+    expect(teklifMatrisi(r(), ['f1', 'f2'], false, 'EUR')[0]!.hucreler.f2).toMatchObject({ hedefFiyat: null, bugunBirim: null });
+  });
+});
+
+describe('teklifMatrisi kur kaynağı ve etiket (4510 Risk 1, 3, 4)', () => {
+  const kurlar = () => {
+    S.settings = { ...DEFAULT_SETTINGS, currencies: { ...DEFAULT_SETTINGS.currencies, TRY: { rate: 1, monthly: 2 }, EUR: { rate: 50, monthly: 2 }, USD: { rate: 45, monthly: 2 } } };
+    S.suppliers = {};
+    bump();
+  };
+  it('siparişte EUR teklif EUR seçili, vadesiz: bugünkü birim maliyet birim fiyata eşit (teklifin kendi kuru, bugünkü kur değil)', () => {
+    kurlar();
+    const r = talep({ id: 't-4510-sip', status: 'ordered', quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 40 })] });
+    expect(teklifMatrisi(r, ['f1'], true, 'EUR')[0]!.hucreler.f1!.bugunBirim).toBeCloseTo(10);
+  });
+  it('siparişte kararda USD kuru yok: USD seçilemez (bugünkü kur uydurulmaz); açık talepte Finans kuru', () => {
+    kurlar();
+    const sip = talep({ id: 't-4510-usd', status: 'ordered', quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 40 })] });
+    expect(hedefKuru(sip, 'USD', S.settings!)).toBeNull();
+    expect(hedefKuru(talep({ id: 't-4510-acik' }), 'USD', S.settings!)).toBe(45);
+  });
+  it('en düşük fiyat da karar hesabının kuruyla: teklif günü kuru 30, güncel kur 50 iken 10 € (500 TL) 450 TL teklifi geçemez', () => {
+    kurlar();
+    const r = talep({ id: 't-4510-kur', quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 30 }), teklif('q2', 'f2', { k1: 450 })] });
+    const h = teklifMatrisi(r, ['f1', 'f2'], true)[0]!.hucreler;
+    expect(h.f2!.enIyi).toBe(true);
+    expect(h.f1!.enIyi).toBe(false);
+    expect(h.f2!.bugunEnIyi).toBe(true);
+  });
+  it('üç teklifte en düşük ikisi kuruşta eşit (ham değer farklı): ikisi de etiket alır, pahalısı almaz', () => {
+    kurlar();
+    const r = talep({ id: 't-4510-uc', quotes: [teklif('q1', 'f1', { k1: 10.001 }), teklif('q2', 'f2', { k1: 10.004 }), teklif('q3', 'f3', { k1: 12 })] });
+    const h = teklifMatrisi(r, ['f1', 'f2', 'f3'], true)[0]!.hucreler;
+    expect([h.f1!.bugunEnIyi, h.f2!.bugunEnIyi, h.f3!.bugunEnIyi]).toEqual([true, true, false]);
+  });
+  it('kuruşta eşit iki bugünkü maliyette etiket yok; boş vade "vade girilmedi, peşin sayıldı"', () => {
+    kurlar();
+    const r = talep({ id: 't-4510-esit', quotes: [teklif('q1', 'f1', { k1: 10.001 }), teklif('q2', 'f2', { k1: 10.002 })] });
+    const h = teklifMatrisi(r, ['f1', 'f2'], true)[0]!.hucreler;
+    expect(h.f1!.bugunEnIyi || h.f2!.bugunEnIyi).toBe(false);
+    expect(faizsizNotu(teklif('q', 'f', {}, { payDays: null as unknown as number }), false)).toBe('vade girilmedi, peşin sayıldı');
+    expect(faizsizNotu(teklif('q', 'f', {}, { payDays: 0 }), false)).toBe('peşin; iskonto dahil');
   });
 });
