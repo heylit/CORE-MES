@@ -193,6 +193,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const kaydetKomutu = (cerez: string, tur: string, firmaId: number) =>
       istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/belgeler/${tur}/ortak-dosyaya-kaydet`, { firmaId });
     await pdfAc(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA)));
+    tamam(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA).replace('/pdf?', '/kagit?')));
     assert.deepEqual(await satirlar(), []);
     assert.deepEqual(tamam(await kaydetKomutu(c.sa, 'teklif-talebi', firmaA)), { kaydedildi: true });
     assert.deepEqual(tamam(await kaydetKomutu(c.sa, 'teklif-talebi', firmaA)), { kaydedildi: true });

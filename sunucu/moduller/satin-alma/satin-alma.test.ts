@@ -4216,6 +4216,14 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal((await kaldir()).statusCode, 404);
     // 4517: talepten kaldırılan ek Ortak Dosyalar'da kalır (iz).
     assert.ok((await ortakDosyalar()).some((x) => x.ad === `Proforma - ${a.tedarikciAdi} - ORN-teklif.pdf`));
+    // 4517: talep iptal edilince klasör arşive kalkar, iptal geri alınınca döner.
+    const klasorArsivde = async () => (await vt().tx((db) => db.tek<{ arsiv: boolean }>(
+      "SELECT arsiv FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id])))?.arsiv;
+    const simdiki = (await vt().tx((db) => servis.talepOku(db, t.id)))!;
+    const iptal = tamam<Talep>(await kaydet(c.sa, { ...govde(simdiki), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+    assert.equal(await klasorArsivde(), true);
+    tamam(await iptalGeriAl(c.sa, iptal));
+    assert.equal(await klasorArsivde(), false);
   });
 
   test('3442-2: talebin PDF çizimi; talep eden kendi taslağına ekler, sonra yalnız görür; satın alma her adımda ekler; başkası göremez', async () => {

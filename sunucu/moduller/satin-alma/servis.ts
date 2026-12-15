@@ -36,7 +36,7 @@ import {
   bagliBelgelerinGuncelRevizyonlari, bagliBelgeninYayindakiCizimi, belgeAcVeBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, kisininMalzemeCizimleri, kisininSecebildigiCizimler,
   kisininYayindakiCizimi, revizyonKodlari, type BagliBelge,
 } from '../belge-merkezi/disari.ts';
-import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler, satinAlmaTalebineDosyaEkle } from '../ortak-dosyalar/disari.ts';
+import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler, satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from '../ortak-dosyalar/disari.ts';
 import {
   talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinProjeleri, emirNolari, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
   bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap, uretimEmriOzeti, UST_KAYIT_ISLEM, ustKayitAtalari,
@@ -1951,6 +1951,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   }
   if (talepFisiGiderMi(eski.onaylar, yeniOnaylar, yazilacak.durum)) await s.talebiLogoyaIsaretle(db, id);
   if (yazilacak.durum === 'iptal' && eski.durum !== 'iptal') await s.talepIptaliniLogoyaIsaretle(db, id);
+  // 4517 a: iptal edilen talebin Ortak Dosyalar klasörü arşive kalkar, iptalden dönünce geri gelir (klasörü yoksa bir şey yapılmaz).
+  if ((yazilacak.durum === 'iptal') !== (eski.durum === 'iptal')) await satinAlmaTalebiArsivle(db, k.id, id, yazilacak.durum === 'iptal');
   const eskiHareketler = new Set(eski.hareketler.map((h) => h.id));
   for (const h of yeni.hareketler.filter((x) => !eskiHareketler.has(x.id))) await s.hareketEkle(db, id, h.id, h.metin, k.id);
   const sonra = (await talepOku(db, id))!;

@@ -14,7 +14,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { FIYAT_GOREN_ISLEMLER } from '../satin-alma/disari.ts';
 import { satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from './disari.ts';
-import { SATIN_ALMA_DUZEYLERI, SATIN_ALMA_FIYAT_ISLEMLERI, sistemDosyaAdi } from './kurallar.ts';
+import { KAYIT_ILETILERI, SATIN_ALMA_DUZEYLERI, SATIN_ALMA_FIYAT_ISLEMLERI, sistemDosyaAdi } from './kurallar.ts';
 
 // 4517 a (ADR 0030 eki): satın alma belgeleri "Satın alma" sistem klasöründe. Sentetik veri: ORN- adlar uydurmadır. Satın almanın ucu
 // yerine işlev doğrudan çağrılır (yetki o uçtadır).
@@ -125,6 +125,32 @@ describe('satın alma klasörü (4517; gerçek PostgreSQL, gerçek giriş)', () 
     await assert.rejects(acilamayan('siparis', null, randomUUID()), /ortak_dosyalar_acilamayan_kaynak_butun/);
   });
 
+  test('SA-0 kökte kişinin açtığı "Satın alma" klasörü varken kök açılmaz, birleştirilmez: yazma reddedilir, çağıranın işi sürer, açılamayan satırı', async () => {
+    const elle = await gonder(yonetici, '/ortak-dosyalar/klasorler', { ustId: null, ad: 'SATIN ALMA' });
+    assert.equal(elle.statusCode, 200, elle.body);
+    const T0 = { id: randomUUID(), no: 'ST-2026-900' };
+    const { sonuc } = await ekle(satinAlma, T0, 'Proforma - ORN Tedarikçi Z.pdf');
+    assert.deepEqual(sonuc, { tamam: false, neden: KAYIT_ILETILERI.satinAlmaKokAdiDolu });
+    assert.equal(await kok(), null);
+    assert.ok(await vt().tek("SELECT 1 FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [T0.id]));
+    await vt().sorgu("UPDATE ortak_dosyalar_klasor SET ad = 'Eski satın alma', ad_anahtari = 'eski satın alma' WHERE id = $1", [elle.json<Klasor>().id]);
+    await vt().sorgu("DELETE FROM ortak_dosyalar_acilamayan WHERE kaynak_anahtar = $1", [T0.id]);
+  });
+
+  test('SA-2b aynı talebe aynı anda iki belge: tek talep klasörü, iki dosya', async () => {
+    const T4 = { id: randomUUID(), no: 'ST-2026-904' };
+    const [o1, o2] = [await icerikGonder(satinAlma), await icerikGonder(satinAlma)];
+    const k = await kisi(satinAlma);
+    const sonuclar = await Promise.all([
+      vt().tx((db) => satinAlmaTalebineDosyaEkle(db, k, T4, { ad: 'Proforma - ORN P1.pdf', ozet: o1 }, () => undefined)),
+      vt().tx((db) => satinAlmaTalebineDosyaEkle(db, k, T4, { ad: 'Proforma - ORN P2.pdf', ozet: o2 }, () => undefined)),
+    ]);
+    assert.ok(sonuclar.every((x) => x.tamam), JSON.stringify(sonuclar));
+    const t = await talepKlasoru(T4.id);
+    assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM ortak_dosyalar_klasor WHERE kaynak_anahtar = $1", [T4.id]))?.n, 1);
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM ortak_dosyalar_dosya WHERE klasor_id = $1', [t?.id ?? 0]))?.n, 2);
+  });
+
   test('SA-2 ilk belgede kök ve talep klasörü açılır; kök satırı yalnız satın alma rollerine; ikinci belge aynı klasöre', async () => {
     const { sonuc } = await ekle(satinAlma, T1, 'Teklif Talep Formu - ORN Tedarikçi A.pdf');
     const k = await kok();
@@ -139,7 +165,8 @@ describe('satın alma klasörü (4517; gerçek PostgreSQL, gerçek giriş)', () 
     assert.deepEqual(Object.fromEntries(y.satirlar.map((s) => [kodlar.get(s.rolId), s.duzey])), SATIN_ALMA_DUZEYLERI);
     await ekle(satinAlma, T1, 'Proforma - ORN Tedarikçi A - fiyat.pdf');
     await ekle(satinAlma, T2, 'Sipariş Emri - S-ORN-1 - ORN Tedarikçi B.pdf');
-    assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM ortak_dosyalar_klasor WHERE kaynak_tur IN ('satin-alma-kok', 'satin-alma-talebi')"))?.n, 3);
+    assert.equal((await vt().tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'satin-alma-kok' OR kaynak_anahtar = ANY($1::uuid[])", [[T1.id, T2.id]]))?.n, 3);
   });
 
   test('SA-3 aynı ad ve aynı içerik yeni sürüm açmaz; içerik değişince aynı dosyanın yeni sürümü', async () => {
