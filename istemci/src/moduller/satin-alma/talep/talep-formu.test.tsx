@@ -13,7 +13,8 @@ import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const KARTLAR = { malzemeler: [{ no: 7, kod: 'ORN-MLZ-0007', ad: 'ORN rulman', birim: 'adet', kategori: null, katalogId: null }] } satisfies MalzemeSecenekleriCevabi;
 const LOGO = { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 40, kod: 'ORN-LG-1040', ad: 'ORN rulman 40', birimSeti: 'ADET', kartTuru: '13', aktif: true, durum: 'yeni', koduUyar: true, tmi: null }] } satisfies LogoSeciciAramaCevabi;
-const EMIRLER = { emirler: [{ id: 31, emirNo: 'ORN-UE-0031', parcaNo: 'ORN-P-31', parcaAd: 'ORN parça' }] } satisfies AcikEmirlerCevabi;
+const EMIRLER = { emirler: [{ id: 31, emirNo: 'ORN-UE-0031', parcaNo: 'ORN-P-31', parcaAd: 'ORN parça', proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }] } satisfies AcikEmirlerCevabi;
+const PROJELER = { projeler: [{ id: 6, kod: 'ORN-PRJ-6', ad: 'ORN diğer proje' }] };
 
 const TALEP = {
   id: '00000000-0000-4000-8000-000000000001', no: 'ORN-ST-001', baslik: 'ORN talep', durum: 'taslak', ihtiyacTarihi: null, olusturma: '2026-12-01T08:00:00Z',
@@ -27,6 +28,7 @@ function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler =
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
+    if (yol === '/satin-alma-talepleri/proje-secenekleri') return json(200, PROJELER);
     if (yol === '/oturum') return json(200, { kullanici: { id: 2, ad: 'ORN talepçi', islemler } });
     if (yol === '/logo-gecisi/malzeme-ekle') return json(200, { eklenen: 1 });
     if (yol === '/malzeme-logo-durumu') return json(200, { kartlar: [], karsiliklar: [], kartTuruSecenekleri: [], karsilikYazabilir: false });
@@ -193,5 +195,47 @@ describe('4463 talep kalem seçicisinde Logo bölümü', () => {
     // Alma penceresinin gönderimi talep formunu göndermez (pencere kalem içinden açılır).
     expect(gonderilen).toEqual([]);
     expect(screen.queryByText(/Gönderilmedi/)).toBeNull();
+  });
+});
+
+describe('4507 madde 1: talebin projesi', () => {
+  it('emirsiz talepte proje seçilir ve gönderilir; emir seçilince proje emirden gelir, salt okunurdur, önce seçilen proje gönderilmez', async () => {
+    const gonderilen = kur({ basarili: true });
+    const bilgi = bolum('Talep bilgisi');
+    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-PRJ-6 · ORN diğer proje')).toBe(true));
+    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
+    adiylaYaz();
+    fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
+    fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
+    fireEvent.change(miktar(), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ uretimEmriId: null, projeId: 6 });
+    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-UE-0031 · ORN-P-31 ORN parça')).toBe(true));
+    // Önce proje seçilir, sonra emir: emrin projesi geçerlidir, seçilen proje gönderilmez.
+    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
+    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '31' } });
+    const proje = within(bilgi).getByLabelText(/^Proje/) as HTMLInputElement;
+    expect([proje.tagName, proje.value, proje.readOnly]).toEqual(['INPUT', 'ORN-PRJ-5 · ORN proje', true]);
+    adiylaYaz();
+    fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
+    fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
+    fireEvent.change(miktar(), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(2));
+    expect(gonderilen[1]).toMatchObject({ uretimEmriId: 31, projeId: null });
+    // Emir kalkınca proje seçimi boş gelir; önce seçilen proje geri gelmez ve gönderilmez.
+    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-UE-0031 · ORN-P-31 ORN parça')).toBe(true));
+    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
+    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '31' } });
+    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '' } });
+    expect((within(bilgi).getByLabelText(/^Proje/) as HTMLSelectElement).value).toBe('');
+    adiylaYaz();
+    fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
+    fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
+    fireEvent.change(miktar(), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(3));
+    expect(gonderilen[2]).toMatchObject({ uretimEmriId: null, projeId: null });
   });
 });

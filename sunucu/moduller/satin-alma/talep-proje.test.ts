@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ILETILER, belgeGenelGiderOrani, birlesikTalep, birlesmeProjesiReddi, genelGiderOrani, projeReddi, satirYolu, siparisDagilimi, type DagilimSatiri } from './kurallar.ts';
+import { ILETILER, belgeGenelGiderOrani, birlesikTalep, birlesmeProjesiReddi, genelGiderOrani, projeReddi, satirYolu, talepProjesi, siparisDagilimi, type DagilimSatiri } from './kurallar.ts';
 
 describe('2611 a, 2614 1/2 a, 2620 a: talebin projesi (saf kurallar)', () => {
   test('proje yalnız emirsiz talepte; yeni seçilen proje aktif, değişmeyen eski proje durumu değişse de kalır', () => {
@@ -10,6 +10,14 @@ describe('2611 a, 2614 1/2 a, 2620 a: talebin projesi (saf kurallar)', () => {
     assert.equal(projeReddi({ projeId: 3, uretimEmriId: null }, null, false), ILETILER.projeAktifDegil);
     assert.equal(projeReddi({ projeId: 3, uretimEmriId: null }, null, true), null);
     assert.equal(projeReddi({ projeId: 3, uretimEmriId: null }, 3, false), null);
+  });
+
+  test('4507 madde 1: talebin kendi projesi önce, yoksa emrin projesi; emirsiz ve projesizde boş', () => {
+    const projeler = new Map([[3, 'P3'], [4, 'P4']]), emirler = new Map([[7, 4]]);
+    assert.equal(talepProjesi({ projeId: 3, uretimEmriId: null }, projeler, emirler), 'P3');
+    assert.equal(talepProjesi({ projeId: null, uretimEmriId: 7 }, projeler, emirler), 'P4');
+    assert.equal(talepProjesi({ uretimEmriId: 8 }, projeler, emirler), null);
+    assert.equal(talepProjesi({ projeId: null, uretimEmriId: null }, projeler, emirler), null);
   });
 
   test('Veri 2: farklı projeli kaynaklar birleşmez; birleşik talep ortak projeyi taşır', () => {

@@ -480,6 +480,24 @@ describe('4417 iş tuşları', () => {
     expect(within(kart).getByText('ORN-K1')).toBeTruthy();
   });
 
+  it('4507 madde 1: emirli talepte Proje satırının etiketi "(emirden)" der; emirsiz projeli talepte demez; projesizde satır yok', async () => {
+    liste = [talep(1, { uretimEmriNo: 'ORN-UE-0031', proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2, { proje: { id: 6, kod: 'ORN-PRJ-6', ad: 'ORN diğer' } }), talep(3)];
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-001');
+    expect((await screen.findByText('Proje (emirden)')).nextElementSibling?.textContent).toBe('ORN-PRJ-5 · ORN proje');
+    cleanup();
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-002');
+    expect((await screen.findByText('Proje')).nextElementSibling?.textContent).toBe('ORN-PRJ-6 · ORN diğer');
+    cleanup();
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-003');
+    await screen.findByRole('table', { name: 'ST-2026-003 kalemleri' });
+    expect(screen.queryByText('Proje')).toBeNull();
+  });
 });
 
 describe('4433 sütunlar ve ortak ızgara', () => {
@@ -510,6 +528,23 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(hucre(r, 'eden')).toBe('Deneme Kişi');
     expect(hucre(r, 'oncelik')).toBe('Acil');
     expect(hucre(r, 'sebep')).toBe('Satış siparişi');
+  });
+
+  it('4507 madde 1: Proje sütunu Talep sütunundan hemen sonra, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {
+    liste = [talep(1, { proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-001');
+    expect(sutunlar(t).slice(3, 6)).toEqual(['talep', 'proje', 'kalem']);
+    expect([hucre(satir(t, 'ST-2026-001'), 'proje'), hucre(satir(t, 'ST-2026-002'), 'proje')]).toEqual(['ORN-PRJ-5', '—Girilmemiş']);
+    cleanup();
+    liste = [talep(2)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const bos = await tablo();
+    await within(bos).findByText('ST-2026-002');
+    expect(sutunlar(bos)).not.toContain('proje');
   });
 
   it('T3: ön talepte İşlem sütununda Talebe çevir ve Yoksay; Ön talep ayrıntısı sütunu yalnız ön talep varken', async () => {
