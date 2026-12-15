@@ -5,7 +5,7 @@ import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/so
 import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import {
-  ayEkle, cevapReddi, dfDoldu, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, kaliteKaydindanDurum, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
+  ayEkle, cevapReddi, dfDoldu, durumKorunur, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, kaliteKaydindanDurum, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
 } from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
@@ -196,5 +196,10 @@ describe('Onay kararı ve dört göz (4513 D3)', () => {
     const ek = { dfBitis: '2027-01-14', belgeBitis: null, acikForm: null };
     assert.deepEqual(listeSatiri(f, sartli, ek, '2026-12-15').uyarilar, ['df_acik']);
     assert.equal(listeSatiri(f, { ...sartli, durum: 'askida' }, ek, '2026-12-15').dfBitis, null);
+  });
+
+  test('Risk D3-1: siparişi kapalı durum gönderme ve geri göndermeyle değişmez; ötekiler değişir', () => {
+    assert.deepEqual(TD_DURUMLARI.filter(durumKorunur), ['uygun_degil', 'askida', 'listeden_cikarildi']);
+    assert.equal(durumKorunur(null), false);
   });
 });

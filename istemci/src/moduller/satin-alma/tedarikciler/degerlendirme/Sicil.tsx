@@ -181,10 +181,10 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
         )} />
       <div className="td-gostergeler">
         <SayiKarti baslik="İlk puan" simge="check" metin={puanMetni(d === null ? null : p.puan)}
-          altMetin={d === null ? 'değerlendirme yok' : p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : 'yuvarlanmadan hesaplandı'}
+          altMetin={d === null ? 'değerlendirme yok' : p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : 'hesaplandı'}
           ton={p.eksik.length > 0 ? 'uyari' : 'bilgi'} />
         <SayiKarti baslik="Anlık puan" simge="chart" metin={puanMetni(a.anlikPuan)} altMetin="siparişler" />
-        <SayiKarti baslik="Sonraki" simge="calendar" metin={tarihMetni(a.sonrakiDegerlendirme)} altMetin="değerlendirme tarihi" />
+        <SayiKarti baslik="Sonraki tarih" simge="calendar" metin={tarihMetni(a.sonrakiDegerlendirme)} altMetin="değerlendirme" />
         <SayiKarti baslik="Sonuç" simge="flag" metin={sonuc === null ? '–' : TD_DURUM_ADLARI[sonuc]}
           altMetin={sonuc === 'sartli_onayli' ? 'onayda; DF 30 gün' : 'onayda'} ton={sonuc === 'uygun_degil' ? 'hata' : sonuc === 'sartli_onayli' ? 'uyari' : 'bilgi'} />
       </div>

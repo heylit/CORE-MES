@@ -175,5 +175,14 @@ describe('Tedarikçi muafiyeti ve elle durum (gerçek PostgreSQL, gerçek giriş
     assert.equal(a.durum, 'askida');
     assert.equal(a.degerlendirme?.tur, 'yeniden');
     assert.deepEqual(a.gecmis.map((d) => d.asama), ['taslak', 'onaylandi']);
+    // Risk D3-1: onaya gönderme ve geri gönderme Askıda'yı açmaz; sipariş engeli yalnız Kalite onayıyla kalkar.
+    const y = (yeni.json() as { id: number; surum: number });
+    const c = await istek('satin_alma', 'POST', `/kalite-merkezi/tedarikci-degerlendirmeleri/${String(y.id)}/cevaplar`, { surum: y.surum, cevaplar: cevaplar() });
+    const g2 = await istek('satin_alma', 'POST', yol(y.id, 'gonder'), { surum: (c.json() as { surum: number }).surum });
+    assert.equal(g2.statusCode, 200, g2.body);
+    assert.equal((await ayrinti(firma)).durum, 'askida');
+    const r = await istek('kalite', 'POST', yol(y.id, 'geri-gonder'), { surum: (g2.json() as { surum: number }).surum, gerekce: 'Deneme eksik' });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await ayrinti(firma)).durum, 'askida');
   });
 });

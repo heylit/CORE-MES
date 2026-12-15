@@ -11,7 +11,7 @@ import { firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, tedarikciFirmasiMi } from '../kurallar.ts';
 import { tedarikciFirmaSecenekleri, tedarikciOnayDurumlari } from '../servis.ts';
 import {
-  ELLE_HEDEF, TD_ILETILERI, cevapReddi, dortGozReddi, elleGecisReddi, kaliteKaydindanDurum, listeSatiri, muafiyetReddi, muafiyetSonrakisi, onayKarari,
+  ELLE_HEDEF, TD_ILETILERI, cevapReddi, dortGozReddi, durumKorunur, elleGecisReddi, kaliteKaydindanDurum, listeSatiri, muafiyetReddi, muafiyetSonrakisi, onayKarari,
   puanla, tablodanDurum, type ElleGecis,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -120,6 +120,9 @@ export async function ac(db: Db, kullanici: Kullanici, firmaId: number): Promise
   return s;
 }
 
+const durumKorunuyor = async (db: Db, firmaId: number): Promise<boolean> =>
+  durumKorunur((await tedarikciDegerlendirmeDurumlari(db, [firmaId])).get(firmaId)?.durum ?? null);
+
 // Listeden çıkarılan firmada değerlendirme açılmaz, gönderilmez, onaylanmaz ve muafiyet verilmez; önce yönetici yeniden açar (409).
 async function listedenCikarilmadi(db: Db, firmaId: number): Promise<void> {
   const d = await sorgular.durumKilitle(db, firmaId);
@@ -173,7 +176,9 @@ export async function gonder(db: Db, kullanici: Kullanici, id: number, surum: nu
   await sorgular.cevapYazanEkle(db, id, kullanici.id);
   const s = await sorgular.gonder(db, id, p.puan, p.kaliteRiskli, kullanici.id, d.surum);
   if (s === null) throw eskiSurum();
-  await sorgular.durumYaz(db, d.firmaId, { durum: 'onay_bekliyor', sonraki: null, dfBitis: null, gerekce: null, kisiId: kullanici.id });
+  if (!(await durumKorunuyor(db, d.firmaId))) {
+    await sorgular.durumYaz(db, d.firmaId, { durum: 'onay_bekliyor', sonraki: null, dfBitis: null, gerekce: null, kisiId: kullanici.id });
+  }
   return s;
 }
 
@@ -206,7 +211,7 @@ export async function geriGonder(db: Db, kullanici: Kullanici, id: number, surum
   const d = await onayBekleyen(db, kullanici, id, surum);
   const s = await sorgular.geriGonder(db, id, gerekce, d.surum);
   if (s === null) throw eskiSurum();
-  await sorgular.durumYaz(db, d.firmaId, { durum: 'aday', sonraki: null, dfBitis: null, gerekce, kisiId: kullanici.id });
+  if (!(await durumKorunuyor(db, d.firmaId))) await sorgular.durumYaz(db, d.firmaId, { durum: 'aday', sonraki: null, dfBitis: null, gerekce, kisiId: kullanici.id });
   return s;
 }
 

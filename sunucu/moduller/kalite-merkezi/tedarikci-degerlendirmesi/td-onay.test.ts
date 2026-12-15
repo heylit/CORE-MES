@@ -139,4 +139,20 @@ describe('Tedarikçi değerlendirmesi onayı (gerçek PostgreSQL, gerçek giriş
     const liste = (await istek('kalite', 'GET', '/kalite-merkezi/tedarikci-degerlendirmeleri')).json() as TdListeCevabi;
     assert.equal(liste.firmalar.find((f) => f.id === firma)?.durum, 'sartli_onayli');
   });
+
+  test('eş zamanlı iki Kalite kararı (onay ve geri gönderme): biri 200, öteki 409; durum geçmişinde gönderme ve tek karar satırı', async () => {
+    const firma = await firmaAc('Deneme Eşzamanlı');
+    const { id, surum } = await doldur(firma, cevaplar());
+    const g = await istek('satin_alma', 'POST', yol(id, 'gonder'), { surum });
+    assert.equal(g.statusCode, 200, g.body);
+    const s = (g.json() as { surum: number }).surum;
+    const [a, b] = await Promise.all([
+      istek('kalite', 'POST', yol(id, 'onayla'), { surum: s }),
+      istek('kalite_2', 'POST', yol(id, 'geri-gonder'), { surum: s, gerekce: 'Deneme eşzamanlı' }),
+    ]);
+    assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 409]);
+    const gecmis = (await ayrinti(firma)).durumGecmisi;
+    assert.equal(gecmis.length, 2);
+    assert.equal(gecmis[1]?.durum, 'onay_bekliyor');
+  });
 });
