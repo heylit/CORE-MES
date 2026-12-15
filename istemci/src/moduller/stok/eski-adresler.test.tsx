@@ -58,13 +58,18 @@ describe('Stok eski adresleri (4470)', () => {
     ['/stok/sayim-duzeltme?sekme=sifirla&malzeme=921', '/stok?pencere=sayim&sekme=sifirla&malzeme=921'],
     ['/stok/sayim-onaylari', '/stok?pencere=sayim&sekme=onay'],
     ['/stok/seri-listeler', '/stok?pencere=seri-listeler'],
+    ['/stok/hareketler?malzemeId=3', '/stok?bolum=yapilanlar&malzemeId=3'],
+    ['/stok/malzeme-fisleri', '/stok?bolum=yapilanlar&liste=belgeler'],
+    ['/stok/malzeme-fisleri?logoDurumu=hata', '/stok?bolum=yapilanlar&liste=belgeler&logoDurumu=hata'],
+    ['/stok/refakat-kartlari', '/stok?bolum=yapilanlar&liste=akis'],
+    ['/stok/refakat-kartlari?kart=12', '/stok?bolum=yapilanlar&liste=akis&kart=12'],
   ])('%s -> %s', async (eski, yeni) => {
     sunucuKur(MUDUR, {});
     ac(eski);
     await waitFor(() => expect(screen.getByTestId('konum').textContent).toBe(yeni));
   });
 
-  it.each(['/stok/hazirlik/3', '/stok/hareketler?malzemeId=3', '/stok/malzeme-fisleri', '/stok/refakat-kartlari'])(
+  it.each(['/stok/hazirlik/3'])(
     '%s yerinde kalır (menüde yok; Depo işleri "Diğer işlemler"den açılır)', async (adres) => {
       sunucuKur(MUDUR, {});
       ac(adres);

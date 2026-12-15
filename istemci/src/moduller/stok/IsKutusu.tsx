@@ -27,8 +27,8 @@ export function isler(k: IsKutusuCevabi, eslenmemis = 0): Is[] {
   if (k.logoFarki > 0) l.push({ ton: 'hata', baslik: `${k.logoFarki} mal kabul satırında Logo irsaliyesiyle fark var`, alt: 'Sayılan miktar irsaliyeden farklı.', yol: '/stok/mal-kabul?logoDurumu=fark_var', eylem: 'Belgeler' });
   if (k.sayimBekleyen) l.push({ ton: 'uyari', baslik: `${k.sayimBekleyen} dolu konum sayım bekliyor`, alt: 'Son sayımı sayım süresinden eski ya da hiç sayılmamış konumlar.', yol: '/stok?sayim=1', eylem: 'Konumlar' });
   if (k.fasondaEksik > 0) l.push({ ton: 'uyari', baslik: `${k.fasondaEksik} emrin parçası fason firmasında kaldı`, alt: 'Emir kapandı; gönderilen, dönen ve hurda tutmuyor. Firmayla eksik kontrol edilmeli.', yol: '/stok/konumlar', eylem: 'Konumlar' });
-  if (k.fasonEksikGonderimi > 0) l.push({ ton: 'uyari', baslik: `${k.fasonEksikGonderimi} fason gönderiminde parça eksik gitti`, alt: 'İstasyonda yeterli parça yoktu; olan kadar gönderildi.', yol: '/stok/hareketler', eylem: 'Hareketler' });
-  if (k.logoHatasi > 0) l.push({ ton: 'hata', baslik: `${k.logoHatasi} hareket Logo'ya gönderilemedi`, alt: 'Gönderim hata verdi.', yol: '/stok/hareketler', eylem: 'Hareketler' });
+  if (k.fasonEksikGonderimi > 0) l.push({ ton: 'uyari', baslik: `${k.fasonEksikGonderimi} fason gönderiminde parça eksik gitti`, alt: 'İstasyonda yeterli parça yoktu; olan kadar gönderildi.', yol: '/stok?bolum=yapilanlar', eylem: 'Hareketler' });
+  if (k.logoHatasi > 0) l.push({ ton: 'hata', baslik: `${k.logoHatasi} hareket Logo'ya gönderilemedi`, alt: 'Gönderim hata verdi.', yol: '/stok?bolum=yapilanlar', eylem: 'Hareketler' });
   if (eslenmemis > 0) l.push({ ton: 'bilgi', baslik: `${eslenmemis} harita yeri stok konumu değil`, alt: 'Fabrika Haritası\'nda açılan raf gözü ya da alan; Konumlar\'da "Haritadan eşle" ile eşlenir.', yol: '/stok/konumlar', eylem: 'Konumlar' });
   return l.sort((a, b) => TON_SIRASI[a.ton] - TON_SIRASI[b.ton]);
 }
@@ -180,7 +180,7 @@ export function IsKutusu({ gomulu = false }: { gomulu?: boolean } = {}) {
               {d.raflar.length === 0 && <li className="tc-stok-not">Henüz raf yok.</li>}
             </ul>
           </Kart>
-          <Kart baslik="Son hareketler" sag={<Link to="/stok/hareketler">Tümü</Link>}>
+          <Kart baslik="Son hareketler" sag={<Link to="/stok?bolum=yapilanlar">Tümü</Link>}>
             <ul className="tc-stok-satirlar">
               {d.sonHareketler.map((h) => (
                 <li key={h.id}><span><strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong> <span className="tc-stok-not">{hareketEtiketi(h)} · {hareketYeri(h)}</span></span>

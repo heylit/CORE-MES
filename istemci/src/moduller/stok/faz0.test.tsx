@@ -88,7 +88,7 @@ describe('Hareketler', () => {
       }
       return ozel(adres, secenek);
     });
-    ac('/stok/hareketler?tur=cikis');
+    ac('/stok?bolum=yapilanlar&tur=cikis');
     await screen.findByText('Deneme mil');
     fireEvent.click(screen.getByRole('button', { name: 'CSV indir' }));
     await vi.waitFor(() => expect(indirilen).toHaveLength(1));

@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { HareketlerCevabi, HareketTuru, IsEylemiAnahtari, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IsEylemiAnahtari, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, FiltreCipleri, Kart, Menu, Pencere, Rozet, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { HAREKET_ETIKETI } from './gorunum.ts';
-import { HareketTablosu } from './Hareketler.tsx';
+import { Hareketler } from './Hareketler.tsx';
+import { MalzemeFisleri } from './MalzemeFisleri.tsx';
+import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { IsKutusu } from './IsKutusu.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import { DepoSevk } from './DepoSevk.tsx';
@@ -38,7 +39,7 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   if (kaynak !== 'pano') return null;
   if (alt === 'eksi' || alt === 'kritik') return { yol: `/stok/malzemeler?durum=${alt}` };
   if (alt === 'logo-farki') return { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } };
-  if (alt === 'logo-hatasi') return { yol: '/stok/malzeme-fisleri?logoDurumu=hata' };
+  if (alt === 'logo-hatasi') return { yol: yapilanAdresi('belgeler', 'logoDurumu=hata') };
   if (alt === 'fasonda-eksik') return { yol: '/stok/depo?bolum=fason' };
   return null;
 }
@@ -145,13 +146,13 @@ export function Isler() {
             { anahtar: 'istekler', baslik: 'Malzeme istekleri ve toplama', simge: 'list', sec: () => hedefeGit({ pencere: 'istekler' }) },
             ...(sayimGorur ? [{ anahtar: 'sayimlar', baslik: 'Sayım düzeltme ve onaylar', simge: 'check' as const, sec: () => hedefeGit({ pencere: 'sayim' }) }] : []),
             ...(defterGorur ? [{ anahtar: 'defter', baslik: 'Defter farkları', simge: 'alert' as const, sec: () => { void yonlendir('/stok/malzemeler?gorunum=defter'); } }] : []),
-            { anahtar: 'hareketler', baslik: 'Bütün hareketler', simge: 'sort', sec: () => { void yonlendir('/stok/hareketler'); } },
-            { anahtar: 'fisler', baslik: 'Malzeme fişleri', simge: 'file', sec: () => { void yonlendir('/stok/malzeme-fisleri'); } },
-            { anahtar: 'akis', baslik: 'Malzeme akışı', simge: 'route', sec: () => { void yonlendir('/stok/refakat-kartlari'); } },
+            { anahtar: 'hareketler', baslik: 'Bütün hareketler', simge: 'sort', sec: () => { void yonlendir(yapilanAdresi('hareketler')); } },
+            { anahtar: 'fisler', baslik: 'Malzeme fişleri', simge: 'file', sec: () => { void yonlendir(yapilanAdresi('belgeler')); } },
+            { anahtar: 'akis', baslik: 'Malzeme akışı', simge: 'route', sec: () => { void yonlendir(yapilanAdresi('akis')); } },
             { anahtar: 'seri-listeler', baslik: 'Seri listeler', simge: 'list', sec: () => hedefeGit({ pencere: 'seri-listeler' }) },
           ]} />
         </>} />
-      <Sekmeler etiket="Depo işleri bölümleri" sekmeler={sekmeler} secili={bolum} sec={(b) => yaz({ bolum: b === 'bekleyen' ? '' : b })} />
+      <Sekmeler etiket="Depo işleri bölümleri" sekmeler={sekmeler} secili={bolum} sec={(b) => setP(b === 'bekleyen' ? {} : { bolum: b }, { replace: true })} />
       {bolum === 'yapilanlar' ? <Yapilanlar /> : <>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
@@ -200,20 +201,25 @@ function Bekleyenler({ c, tur, turSec, git }: { c: IslerCevabi; tur: IsTuru | ''
   );
 }
 
-// Yapılanlar: son hareketler tek tabloda; hareket türü çipi sunucuda süzer (Bütün hareketler sayfasının aynı ucu).
-const YAPILAN_TURLERI = Object.keys(HAREKET_ETIKETI) as HareketTuru[];
+// 4470 D8c: eski Hareketler, Belgeler ve Malzeme akışı sayfaları Yapılanlar'ın listeleridir; liste adreste (`liste`), her listenin
+// kendi süzgeçleri de adreste kalır (eski adresler sorgusuyla buraya gelir).
+type YapilanListe = 'hareketler' | 'belgeler' | 'akis';
+const YAPILAN_LISTELER: readonly { deger: YapilanListe; baslik: string; simge: SimgeAdi }[] = [
+  { deger: 'hareketler', baslik: 'Hareketler', simge: 'sort' },
+  { deger: 'belgeler', baslik: 'Belgeler', simge: 'file' },
+  { deger: 'akis', baslik: 'Malzeme akışı', simge: 'route' },
+];
+export const yapilanAdresi = (liste: YapilanListe, sorgu = ''): string =>
+  `/stok?bolum=yapilanlar${liste === 'hareketler' ? '' : `&liste=${liste}`}${sorgu ? `&${sorgu}` : ''}`;
+
 function Yapilanlar() {
   const [p, setP] = useSearchParams();
-  const tur = YAPILAN_TURLERI.find((t) => t === p.get('hareket')) ?? '';
-  const sec = (t: HareketTuru | '') => { const y = new URLSearchParams(p); if (t) y.set('hareket', t); else y.delete('hareket'); setP(y, { replace: true }); };
-  const h = useQuery({ queryKey: anahtarlar.liste('isler-yapilan', { tur }), queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler?sayfaBoyu=50${tur ? `&tur=${tur}` : ''}`) });
-  const cipler = [{ deger: '' as const, baslik: 'Tümü' }, ...YAPILAN_TURLERI.map((t) => ({ deger: t, baslik: HAREKET_ETIKETI[t] }))];
+  const liste = YAPILAN_LISTELER.find((l) => l.deger === p.get('liste'))?.deger ?? 'hareketler';
+  const sec = (l: YapilanListe) => setP(new URLSearchParams(yapilanAdresi(l).split('?')[1]), { replace: true });
   return (
-    <Kart baslik="Son hareketler ve fişler" sag={<FiltreCipleri etiket="Hareket türü" secenekler={cipler} secili={tur} sec={sec} />}>
-      {h.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} />
-        : h.isPending ? <DurumKutusu durum="yukleniyor" />
-        : h.data.satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu türde hareket yok." />
-        : <HareketTablosu satirlar={h.data.satirlar} saatle />}
-    </Kart>
+    <>
+      <div className="tc-stok-sekmeler-sar"><FiltreCipleri etiket="Yapılanlar listesi" secenekler={YAPILAN_LISTELER} secili={liste} sec={sec} /></div>
+      {liste === 'belgeler' ? <MalzemeFisleri /> : liste === 'akis' ? <RefakatKartlari /> : <Hareketler />}
+    </>
   );
 }

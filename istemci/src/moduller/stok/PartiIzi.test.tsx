@@ -50,6 +50,7 @@ describe('Lot izi (refakat kartı Dal 9)', () => {
     expect(within(kartSatiri).getByText('Açık')).toBeTruthy();
     expect(within(kartlar.getByText('UE-000121-P1').closest('tr')!).getByText('UE-000121-P2 kartına birleşti')).toBeTruthy();
     const cikti = within(within(pencere).getByRole('table', { name: 'Üretilen partiler' })).getByRole('link', { name: 'UP-000040' }).closest('tr')!;
+    expect(within(cikti).getByRole('link', { name: 'UP-000040' }).getAttribute('href')).toBe('/stok?bolum=yapilanlar&partiId=40');
     expect(within(cikti).getByText('1 adet')).toBeTruthy();
     expect(within(cikti).getByText('UE-000120-P1')).toBeTruthy();
     const sevk = within(within(pencere).getByRole('table', { name: 'Sevk çıkışları' })).getByText('UP-000040').closest('tr')!;
