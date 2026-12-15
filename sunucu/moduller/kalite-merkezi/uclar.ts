@@ -24,7 +24,10 @@ import {
   kmTedarikciOnaylariCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import * as kategoriOnayi from './kategori-onayi/servis.ts';
-import { tdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
+import {
+  tdAcCevabi, tdAyrintiCevabi, tdBelgeCevabi, tdBelgeGovdesi, tdBelgeParametresi, tdCevapCevabi, tdCevapGovdesi, tdDegerlendirmeParametresi,
+  tdFirmaParametresi, tdListeCevabi,
+} from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import * as tedarikciDegerlendirmesi from './tedarikci-degerlendirmesi/servis.ts';
 import {
   kmMsaCalismaCevabi, kmMsaCevabi, kmMsaGovdesi, kmMsaKaldirCevabi, kmMsaKaldirGovdesi, kmMsaParametresi, kmMsaSorgusu,
@@ -132,6 +135,49 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.tedarikci-gor',
     cevap: tdListeCevabi,
     isle: ({ db }) => tedarikciDegerlendirmesi.liste(db),
+  }),
+  // 4513 D2: sicil kartı ve ilk değerlendirme formu. Görme .tedarikci-gor; form satın almada (.tedarikci-degerlendir).
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId',
+    yetki: 'kalite-merkezi.tedarikci-gor',
+    parametre: tdFirmaParametresi,
+    cevap: tdAyrintiCevabi,
+    isle: ({ db, parametre }) => tedarikciDegerlendirmesi.ayrinti(db, parametre.firmaId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/firma/:firmaId/ac',
+    yetki: 'kalite-merkezi.tedarikci-degerlendir',
+    parametre: tdFirmaParametresi,
+    cevap: tdAcCevabi,
+    isle: ({ db, kullanici, parametre }) => tedarikciDegerlendirmesi.ac(db, kullanici, parametre.firmaId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/:id/cevaplar',
+    yetki: 'kalite-merkezi.tedarikci-degerlendir',
+    parametre: tdDegerlendirmeParametresi,
+    govde: tdCevapGovdesi,
+    cevap: tdCevapCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.cevapKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/:id/belgeler',
+    yetki: 'kalite-merkezi.tedarikci-degerlendir',
+    parametre: tdDegerlendirmeParametresi,
+    govde: tdBelgeGovdesi,
+    cevap: tdBelgeCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tedarikciDegerlendirmesi.belgeBagla(db, kullanici, parametre.id, govde.ozet, govde.ad),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri/:id/belgeler/:ozet',
+    yetki: 'kalite-merkezi.tedarikci-gor',
+    parametre: tdBelgeParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => tedarikciDegerlendirmesi.belgeOku(db, parametre.id, parametre.ozet),
   }),
   uc({
     yontem: 'GET',

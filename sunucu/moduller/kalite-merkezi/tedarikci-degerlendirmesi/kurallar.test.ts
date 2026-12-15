@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KM_TEDARIKCI_DURUMLARI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
-import { kaliteKaydindanDurum } from './kurallar.ts';
+import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
+import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
+import { cevapReddi, kaliteKaydindanDurum, puanla, sonucHesapla } from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
   test('eski Kalite kaydındaki her durum aynı adlı yeni duruma döner; puan ve tarih uydurulmaz', () => {
@@ -20,5 +22,102 @@ describe('Tedarikçi değerlendirme durumu (4513)', () => {
       'aday:uyari/uyari', 'onay_bekliyor:uyari/uyari', 'onayli:evet/evet', 'sartli_onayli:uyari/uyari',
       'uygun_degil:uyari/hayir', 'askida:uyari/hayir', 'listeden_cikarildi:uyari/hayir', 'kapsam_disi:evet/evet',
     ]);
+  });
+});
+
+// D2 (TL.002 FR.003): sabit tarih; gerçek saat yok.
+const BUGUN = '2026-12-15';
+type C = Pick<TdCevap, 'soruNo' | 'cevap' | 'gecerlilikBitis'>;
+// Bütün sorular olumlu: ters sorularda Hayır, belge sorularında geçerli bitişle Evet.
+const olumlu = (): C[] => TD_SORULAR.map((s) => ({
+  soruNo: s.no, cevap: s.ters === true ? 'hayir' : 'evet', gecerlilikBitis: s.belge === true ? '2027-12-31' : null,
+}));
+const degistir = (l: C[], no: string, c: Partial<C>): C[] => l.map((x) => (x.soruNo === no ? { ...x, ...c } : x));
+const baslik = (no: number) => TD_SORULAR.filter((s) => s.no.startsWith(`${no}.`)).map((s) => s.no);
+
+describe('İlk değerlendirme puanı (4513 D2)', () => {
+  test('56 soru, 10 başlık; bütün sorular olumluysa puan 100, RİSKLİ yok', () => {
+    assert.equal(TD_SORULAR.length, 56);
+    const p = puanla(olumlu(), BUGUN);
+    assert.equal(p.puan, 100);
+    assert.equal(p.basliklar.length, 10);
+    assert.equal(p.basliklar.some((b) => b.riskli), false);
+    assert.deepEqual(p.eksik, []);
+  });
+
+  test('puan = Σ oran x ağırlık / Σ sayılan ağırlık; U/D paydadan düşer', () => {
+    // Yönetim (ağırlık 10, 5 soru): 1.1 Hayır -> oran 0,8; puan = (100 - 10 x 0,2) = 98.
+    assert.equal(puanla(degistir(olumlu(), '1.1', { cevap: 'hayir' }), BUGUN).puan, 98);
+    // 1.1 U/D: kalan 4 soru olumlu, oran 1; puan 100 (U/D sıfır sayılmaz).
+    const ud = puanla(degistir(olumlu(), '1.1', { cevap: 'ud' }), BUGUN);
+    assert.equal(ud.basliklar[0]?.oran, 1);
+    assert.equal(ud.puan, 100);
+  });
+
+  test('bütün soruları U/D olan başlık ağırlığıyla düşer', () => {
+    // Bilişim (ağırlık 5) tamamen U/D, Yönetim'de 1.1 Hayır: (10 x 0,8 + 85) / 95 x 100.
+    let l = degistir(olumlu(), '1.1', { cevap: 'hayir' });
+    for (const no of baslik(10)) l = degistir(l, no, { cevap: 'ud', gecerlilikBitis: null });
+    const p = puanla(l, BUGUN);
+    assert.equal(p.basliklar[9]?.oran, null);
+    assert.ok(Math.abs((p.puan ?? 0) - ((10 * 0.8 + 85) / 95) * 100) < 1e-9);
+  });
+
+  test('ters sorular 8.2 ve 8.3: Hayır olumlu, Evet olumsuz', () => {
+    const p = puanla(degistir(olumlu(), '8.2', { cevap: 'evet' }), BUGUN);
+    assert.ok(Math.abs((p.basliklar[7]?.oran ?? 0) - 2 / 3) < 1e-12);
+    assert.equal(puanla(olumlu(), BUGUN).basliklar[7]?.oran, 1);
+  });
+
+  test('boş cevap varsa puan null (sıfır değil), eksik sorular listelenir', () => {
+    const p = puanla(olumlu().filter((c) => c.soruNo !== '3.4' && c.soruNo !== '10.1'), BUGUN);
+    assert.equal(p.puan, null);
+    assert.deepEqual(p.eksik, ['3.4', '10.1']);
+    assert.equal(puanla([], BUGUN).puan, null);
+  });
+
+  test('RİSKLİ: oran 0,5\'ten küçük; tam 0,5 RİSKLİ değil', () => {
+    // Planlama (3 soru) ile sınır kurulamaz; Teklif (4 soru): 2 Hayır -> 0,5, 3 Hayır -> 0,25.
+    const iki = puanla(degistir(degistir(olumlu(), '2.1', { cevap: 'hayir' }), '2.2', { cevap: 'hayir' }), BUGUN);
+    assert.equal(iki.basliklar[1]?.oran, 0.5);
+    assert.equal(iki.basliklar[1]?.riskli, false);
+    const uc = puanla(degistir(degistir(degistir(olumlu(), '2.1', { cevap: 'hayir' }), '2.2', { cevap: 'hayir' }), '2.3', { cevap: 'hayir' }), BUGUN);
+    assert.equal(uc.basliklar[1]?.riskli, true);
+    assert.equal(uc.kaliteRiskli, false);
+  });
+
+  test('belge bitişi bugünden önceyse Evet, Hayır sayılır; bugün biten geçerlidir', () => {
+    const gecmis = puanla(degistir(olumlu(), '3.1', { gecerlilikBitis: '2026-12-14' }), BUGUN);
+    assert.ok(Math.abs((gecmis.basliklar[2]?.oran ?? 0) - 0.9) < 1e-12);
+    assert.equal(puanla(degistir(olumlu(), '3.1', { gecerlilikBitis: BUGUN }), BUGUN).basliklar[2]?.oran, 1);
+  });
+
+  test('onayda sonuç: 82 Onaylı, 49,99 Uygun değil (yuvarlanmaz), 74 + Kalite RİSKLİ Şartlı; sınırlar 70 ve 50', () => {
+    assert.equal(sonucHesapla(82, false), 'onayli');
+    assert.equal(sonucHesapla(49.99, false), 'uygun_degil');
+    assert.equal(sonucHesapla(49.9999, false), 'uygun_degil');
+    assert.equal(sonucHesapla(74, true), 'sartli_onayli');
+    assert.equal(sonucHesapla(70, false), 'onayli');
+    assert.equal(sonucHesapla(69.9999, false), 'sartli_onayli');
+    assert.equal(sonucHesapla(50, false), 'sartli_onayli');
+    assert.equal(sonucHesapla(null, false), null);
+  });
+});
+
+describe('İlk değerlendirme cevabı (4513 D2)', () => {
+  const c = (x: Partial<TdCevap> & { soruNo: string }): TdCevap => ({ cevap: 'evet', gerekce: null, belgeKimligi: null, gecerlilikBitis: null, ...x });
+  const belge = 'a'.repeat(64);
+  test('U/D seçilemeyen soruda U/D ve gerekçesiz U/D reddedilir', () => {
+    assert.match(cevapReddi(c({ soruNo: '3.2', cevap: 'ud', gerekce: 'Deneme' })) ?? '', /U\/D seçilemez/);
+    assert.match(cevapReddi(c({ soruNo: '1.1', cevap: 'ud' })) ?? '', /gerekçe/);
+    assert.equal(cevapReddi(c({ soruNo: '1.1', cevap: 'ud', gerekce: 'Deneme gerekçe' })), null);
+  });
+  test('belge sorusunda Evet belge ve bitiş ister; Hayır istemez; belge başka soruda yazılmaz', () => {
+    assert.match(cevapReddi(c({ soruNo: '3.1' })) ?? '', /belge ve geçerlilik/);
+    assert.match(cevapReddi(c({ soruNo: '3.1', belgeKimligi: belge })) ?? '', /belge ve geçerlilik/);
+    assert.equal(cevapReddi(c({ soruNo: '3.1', belgeKimligi: belge, gecerlilikBitis: '2027-01-01' })), null);
+    assert.equal(cevapReddi(c({ soruNo: '3.1', cevap: 'hayir' })), null);
+    assert.match(cevapReddi(c({ soruNo: '1.1', belgeKimligi: belge, gecerlilikBitis: '2027-01-01' })) ?? '', /belge istenmez/);
+    assert.match(cevapReddi(c({ soruNo: '9.9' })) ?? '', /soru yok/);
   });
 });
