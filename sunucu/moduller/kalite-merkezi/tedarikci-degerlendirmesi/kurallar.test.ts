@@ -5,17 +5,19 @@ import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/so
 import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import {
-  ayEkle, cevapReddi, dfDoldu, durumKorunur, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, kaliteKaydindanDurum, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
+  ayEkle, cevapReddi, dfDoldu, eskiDurumKarsiligi, durumKorunur, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
 } from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
-  test('eski Kalite kaydındaki her durum aynı adlı yeni duruma döner; puan ve tarih uydurulmaz', () => {
-    for (const eski of KM_TEDARIKCI_DURUMLARI) {
-      const d = kaliteKaydindanDurum(eski);
-      assert.equal(TD_DURUM_ADLARI[d.durum], eski);
-      assert.equal(d.kaynak, 'kalite_kaydi');
-      assert.deepEqual([d.ilkPuan, d.anlikPuan, d.sonrakiDegerlendirme], [null, null, null]);
+  test('D6: eski dört değer karşılığı; aynı adlı durum kendisine, kapsam dışı karşılıksız, kapalı durumlar Askıda; her eski değer en az bir kez', () => {
+    for (const d of TD_DURUMLARI) {
+      const e = eskiDurumKarsiligi(d);
+      if ((KM_TEDARIKCI_DURUMLARI as readonly string[]).includes(TD_DURUM_ADLARI[d])) assert.equal(e, TD_DURUM_ADLARI[d]);
     }
+    assert.equal(eskiDurumKarsiligi('kapsam_disi'), null);
+    assert.deepEqual((['uygun_degil', 'askida', 'listeden_cikarildi'] as const).map(eskiDurumKarsiligi), ['Askıda', 'Askıda', 'Askıda']);
+    assert.equal(eskiDurumKarsiligi('onay_bekliyor'), 'Aday');
+    assert.deepEqual(new Set(TD_DURUMLARI.map(eskiDurumKarsiligi).filter((x) => x !== null)), new Set(KM_TEDARIKCI_DURUMLARI));
   });
 
   test('teklif ve sipariş seçilebilirliği karar 4513 madde 7 b ile aynı', () => {

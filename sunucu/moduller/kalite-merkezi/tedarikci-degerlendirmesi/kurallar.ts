@@ -3,19 +3,6 @@ import type { TdCevap, TdListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi
 import { TD_SECILEBILIRLIK, type TdDurumu, type TdFirmaDurumu, type TdMuafiyetTuru, type TdUyari } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { TD_SORULAR, tdPuanla, tdSonuc, type TdPuan } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 
-// TDK-1: değerlendirme kaydı olmayan firmada durum Kalite Merkezi tedarikçi kaydının "Onay durumu"ndan okunur (236 a). Eski dört değer
-// yeni listede aynı anlamla vardır; puan ve sonraki değerlendirme tarihi bu kaynakta yoktur (null).
-const ESKI_DURUMDAN: Readonly<Record<KmTedarikciDurumu, TdDurumu>> = {
-  'Onaylı': 'onayli',
-  'Şartlı onaylı': 'sartli_onayli',
-  'Aday': 'aday',
-  'Askıda': 'askida',
-};
-
-export function kaliteKaydindanDurum(eski: KmTedarikciDurumu): TdFirmaDurumu {
-  return { durum: ESKI_DURUMDAN[eski], kaynak: 'kalite_kaydi', ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null };
-}
-
 // TDK-2: liste satırı. Durumu olmayan firmada durum, kaynak, puan ve tarih null ("Değerlendirme yok"); sıfır uydurulmaz. Uyarılar D5.
 export interface ListeEki { dfBitis: string | null; belgeBitis: string | null; acikForm: { gun: string; cevap: number } | null }
 export const BOS_EK: ListeEki = { dfBitis: null, belgeBitis: null, acikForm: null };
@@ -160,3 +147,11 @@ export const ELLE_HEDEF: Readonly<Record<ElleGecis, TdDurumu>> = { askiya_al: 'a
 // TDK-15 (Risk D3 madde 1): siparişi kapalı durum (Askıda, Uygun değil, Listeden çıkarıldı) yalnız Kalite onayının sonucuyla değişir;
 // onaya gönderme ve geri gönderme bu durumu "Onay bekliyor" ya da "Aday" yapmaz (sipariş engeli onaysız kalkmasın).
 export const durumKorunur = (d: TdDurumu | null): boolean => d !== null && TD_SECILEBILIRLIK[d].siparis === 'hayir';
+
+// TDK-16 (D6): eski dört değerli "Onay durumu"nu bekleyen ekranlar (satın alma tedarikçi listesi, onaylı liste) için yeni durumun
+// karşılığı. Siparişi kapalı her durum Askıda, onay bekleyen Aday sayılır; kapsam dışı eski listede yoktur (null). Sözleşmeler değişmez.
+const ESKI_KARSILIK: Readonly<Record<TdDurumu, KmTedarikciDurumu | null>> = {
+  onayli: 'Onaylı', sartli_onayli: 'Şartlı onaylı', aday: 'Aday', onay_bekliyor: 'Aday', uygun_degil: 'Askıda', askida: 'Askıda',
+  listeden_cikarildi: 'Askıda', kapsam_disi: null,
+};
+export const eskiDurumKarsiligi = (d: TdDurumu): KmTedarikciDurumu | null => ESKI_KARSILIK[d];

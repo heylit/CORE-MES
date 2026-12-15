@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
+import { TD_DURUM_ADLARI, TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
@@ -28,7 +30,8 @@ export const tedarikciAlanlari = (sayi: number): KmAlan[] => [
   { k: 'kod', etiket: 'Tedarikçi kodu', zorunlu: true, varsayilan: () => `TED-${String(sayi + 1).padStart(3, '0')}` },
   { k: 'ad', etiket: 'Firma adı', zorunlu: true, genis: 'yarim' },
   { k: 'kategori', etiket: 'Kategori', tur: 'secim', secenekler: SUP_KAT },
-  { k: 'onay', etiket: 'Onay durumu', tur: 'secim', secenekler: ['Onaylı', 'Şartlı onaylı', 'Aday', 'Askıda'] },
+  // 4513 D6: onay durumu Satın alma > Tedarikçiler > Değerlendirme'de; eski alan çizilmez, değeri kayıtta olduğu gibi kalır.
+  { k: 'onay', etiket: 'Onay durumu', tur: 'secim', secenekler: ['Onaylı', 'Şartlı onaylı', 'Aday', 'Askıda'], gorunur: () => false },
   { k: 'kritik', etiket: 'Kritiklik', tur: 'secim', secenekler: ['Kritik', 'Önemli', 'Standart'] },
   { k: 'yetkili', etiket: 'Yetkili üretici / distribütör', tur: 'secim', secenekler: ['Uygulanamaz', 'Evet', 'Hayır'], ipucu: 'Elektronik komponentte sahte parça riski için' },
   { k: 'sertBitis', etiket: 'En yakın sertifika bitişi', tur: 'tarih' },
@@ -55,7 +58,9 @@ export function firmaKimligi(v: unknown): number | null {
 }
 const FIRMA_ANAHTARI = ['kalite-merkezi', 'tedarikci-firmalari'] as const;
 
-const onayTonu = (o: string | undefined): KmTon => (o === 'Onaylı' ? 'iyi' : o === 'Askıda' ? 'kotu' : 'uyari');
+// 4513 D6: onay durumu değerlendirme sayfasından (firma bağıyla); bağsız eski kayıtta ya da görme yetkisi yokken "–".
+const durumTonu = (d: TdDurumu | null): KmTon => (d === 'onayli' ? 'iyi' : d !== null && TD_SECILEBILIRLIK[d].siparis === 'hayir' ? 'kotu' : 'uyari');
+const durumAdi = (d: TdDurumu | null): string => (d === null ? YOK : TD_DURUM_ADLARI[d]);
 
 function TedarikciFormu({ veri, yetki, kayit, kapat }: { veri: KmVerisi; yetki: KmYetkisi; kayit: Tedarikci | null; kapat: () => void }) {
   const komut = useKmKomutu(yetki.rol);
@@ -150,6 +155,13 @@ export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikler
     }
   };
 
+  const td = useQuery({
+    queryKey: ['kalite-merkezi', 'tedarikci-degerlendirmeleri'],
+    queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'),
+    retry: false,
+  });
+  const tdDurumlari = new Map((td.data?.firmalar ?? []).map((f) => [f.id, f.durum]));
+  const tdDurumu = (s: Satir): TdDurumu | null => (typeof s.firmaId === 'number' ? tdDurumlari.get(s.firmaId) ?? null : null);
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'kod', baslik: 'Tedarikçi', hucre: (s) => <><span className="mono">{s.kod}</span><span className="tc-km-iki">{s.ad}</span></>, csv: (s) => `${s.kod ?? ''} ${s.ad ?? ''}` },
     { anahtar: 'kategori', baslik: 'Kategori', hucre: (s) => <>{s.kategori ?? ''}<span className="tc-km-iki">{s.kritik ?? ''}</span></>, csv: (s) => s.kategori ?? '' },
@@ -159,7 +171,10 @@ export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikler
     { anahtar: 'teslimatSkor', baslik: 'Teslimat', hizala: 'sag', mono: true, hucre: (s) => s.teslimatSkor ?? YOK },
     { anahtar: 'sinif', baslik: 'Sınıf', hucre: (s) => <Damga ton={s.not_.ton}>{s.not_.metin}</Damga>, csv: (s) => s.not_.metin },
     { anahtar: 'ncr', baslik: 'NCR (12 ay)', hizala: 'sag', mono: true, hucre: (s) => s.ncrSayisi },
-    { anahtar: 'onay', baslik: 'Onay', hucre: (s) => <Damga ton={onayTonu(s.onay)}>{s.onay || 'Aday'}</Damga>, csv: (s) => s.onay || 'Aday' },
+    {
+      anahtar: 'onay', baslik: 'Değerlendirme', hucre: (s) => <Damga ton={durumTonu(tdDurumu(s))}>{durumAdi(tdDurumu(s))}</Damga>,
+      csv: (s) => durumAdi(tdDurumu(s)),
+    },
     { anahtar: 'risk', baslik: 'Risk', hucre: (s) => (s.risk.length ? <span className="tc-km4-risk">{s.risk.join('; ')}</span> : <span className="tc-km-soluk">{YOK}</span>), csv: (s) => s.risk.join('; ') },
     {
       anahtar: 'eylem', baslik: '', csv: false,

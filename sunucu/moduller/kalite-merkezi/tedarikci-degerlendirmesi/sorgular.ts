@@ -248,3 +248,12 @@ export function dfSuresiDolanlar(db: Db, bugun: string): Promise<{ firmaId: numb
     [bugun],
   );
 }
+
+// D6: siparişi kapalı durumdaki (Askıda, Uygun değil, Listeden çıkarıldı) firmaların durumunun yazıldığı an (kategori kararı askısı).
+export function kapaliDurumlar(db: Db, firmaIdler: readonly number[]): Promise<{ firmaId: number; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT firma_id AS "firmaId", ${zamanMetni('zaman')} AS zaman FROM kalite_merkezi_td_durum
+     WHERE firma_id = ANY($1::int[]) AND durum IN ('askida', 'uygun_degil', 'listeden_cikarildi')`,
+    [[...firmaIdler]],
+  );
+}
