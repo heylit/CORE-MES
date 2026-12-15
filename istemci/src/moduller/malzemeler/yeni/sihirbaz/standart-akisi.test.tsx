@@ -196,13 +196,36 @@ describe('3436 boş yeni kartta standartlar', () => {
     expect((await ozet()).mek).toBe('EN 485-2');
     const mek = () => screen.getByRole('radiogroup', { name: 'Mekanik dayanım' });
     expect(within(mek()).queryByRole('radio', { name: 'EN 755-2' })).toBeNull();
-    const ac = screen.getByRole('button', { name: 'Uyumsuz seçenekleri göster' });
+    // Gizli sayısı açınca görünen, seçilmemiş uyumsuz çiplerin sayısıdır (bütün adım).
+    const cubuk = () => document.querySelector('.tc-my-uyumsuz-cubuk');
+    const metin = cubuk()!.textContent ?? '';
+    const ac = screen.getByRole('button', { name: 'Uyumsuz seçenekleri göster', pressed: false });
     // Düğme standartların üstünde durur; aşağı kaydırmadan bulunur.
     expect(ac.compareDocumentPosition(screen.getByRole('heading', { name: 'Standartlar', level: 4 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(ac);
+    const acilan = [...document.querySelectorAll('.tc-my-cip-uyumsuz')].filter((e) => e.getAttribute('aria-checked') !== 'true' && e.getAttribute('aria-pressed') !== 'true');
+    expect(acilan.length).toBeGreaterThan(0);
+    expect(metin).toContain(`${String(acilan.length)} seçenek bu kalite veya formla uyumsuz olduğu için gizli.`);
+    expect(screen.getByRole('button', { name: 'Uyumsuz seçenekleri gizle', pressed: true })).toBeTruthy();
     expect(within(mek()).getByRole('radio', { name: 'EN 755-2' }).className).toContain('tc-my-cip-uyumsuz');
     expect(secili('Mekanik dayanım')).toBe('EN 485-2');
     fireEvent.click(screen.getByRole('button', { name: 'Uyumsuz seçenekleri gizle' }));
     expect(within(mek()).queryByRole('radio', { name: 'EN 755-2' })).toBeNull();
+  });
+  // "Diğer" ailesinde uyum kuralı yoktur: seçenekler çizilir ama hiçbiri gizlenmez.
+  test('uyumsuz seçenek yokken çubuk ve düğme çizilmez', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('button.tc-my-kart[data-aile="diger"]')!);
+    adim(/Kalite ve standart/);
+    fireEvent.change(await screen.findByLabelText('Kalite adı'), { target: { value: 'ORN-KALITE' } });
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Levha / sac'));
+    adim(/Kondisyon, üretim, yüzey/);
+    await screen.findByRole('searchbox', { name: 'Durum ve işlemde ara' });
+    expect(document.querySelectorAll('.tc-my-cip').length).toBeGreaterThan(0);
+    expect(document.querySelector('.tc-my-uyumsuz-cubuk')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Uyumsuz seçenekleri (göster|gizle)/ })).toBeNull();
   });
 });
