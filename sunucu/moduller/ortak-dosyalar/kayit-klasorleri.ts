@@ -469,6 +469,15 @@ export async function satinAlmaTalebineDosyaEkle(
   return satinAlmaDosyalariniYaz(db, kullanici, t, [...onceki, dosya], denetimEki);
 }
 
+// 4517 Risk 2: satın alma belgeyi üretemeden ya da içeriği yazamadan düştüyse klasöre yazma hiç başlamamıştır; iz yine açılamayan
+// listesine düşer (bekleyen dosyalar korunur), yönetici yeniden dener, kişi belgeyi yeniden indirir ya da gönderir.
+export async function satinAlmaKaydiYazilamadi(db: Db, kisiId: number, t: SatinAlmaTalebi, neden: string): Promise<void> {
+  const bekleyen = await s.acilamayanOku(db, SATIN_ALMA_TALEBI_KAYNAGI, t.id);
+  const onceki = bekleyen === null ? null : (bekleyen.zincir as SatinAlmaZinciri);
+  const zincir: SatinAlmaZinciri = { tur: SATIN_ALMA_TALEBI_KAYNAGI, talep: t.no === '' && onceki !== null ? onceki.talep : t, dosyalar: onceki?.dosyalar ?? [] };
+  await s.acilamayanYaz(db, { tur: SATIN_ALMA_TALEBI_KAYNAGI, id: t.id, neden, zincir, kisiId: bekleyen?.kisiId ?? kisiId });
+}
+
 // 4517: talebin klasöründe bu adlı etkin dosyanın son sürümü verilen özetlerden biri mi (aynı belge yeniden üretildi). Okumadır.
 export async function satinAlmaDosyasiGuncelMi(db: Db, talepId: string, ad: string, ozetler: readonly string[]): Promise<boolean> {
   if (ozetler.length === 0) return false;

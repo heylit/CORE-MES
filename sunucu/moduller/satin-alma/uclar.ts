@@ -20,7 +20,7 @@ import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, teklifFormuKaydet } from './belge-pdf.ts';
 import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
-import { belgeyiOrtakDosyayaYaz } from './ortak-dosya-kaydi.ts';
+import { belgeyiOrtakDosyayaYaz, belgeyiOrtakDosyayaYazmayiDene } from './ortak-dosya-kaydi.ts';
 import { belgeOrtakDosyaCevabi, belgeOrtakDosyaGovdesi } from '#paylasilan/sozlesme/satin-alma-ortak-dosya.ts';
 import {
   belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, belgeEpostasiTaslagiCevabi, satinAlmaBelgesiParametresi,
@@ -247,7 +247,7 @@ export const uclar = [
     // 4517 a: gönderilen belge Ortak Dosyalar'a da yazılır; yazılamazsa gönderim sürer (açılamayan listesi).
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       const c = await belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde);
-      await belgeyiOrtakDosyayaYaz(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
+      await belgeyiOrtakDosyayaYazmayiDene(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
       return c;
     },
   }),
@@ -258,7 +258,7 @@ export const uclar = [
     parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiTaslagiCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       const c = await belgeEpostasiTaslagi(db, kullanici, parametre.tur, parametre.id, govde);
-      await belgeyiOrtakDosyayaYaz(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
+      await belgeyiOrtakDosyayaYazmayiDene(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
       return c;
     },
   }),

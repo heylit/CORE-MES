@@ -110,5 +110,5 @@ VARSAYIM: yoksayma ve geri alma sürümsüzdür (kayıt yalnız eklenir ya da si
 ## Ortak Dosyalar'a kayıt (4517 a)
 - `POST /satin-alma-talepleri/:id/belgeler/:tur/ortak-dosyaya-kaydet` (`satin-alma.yaz`, tekrar korumalı): belgeyi sunucuda üretir, talebin Ortak Dosyalar klasörüne yazar; aynı içerik (model ve şartname özeti) ikinci kez yazılmaz; sipariş yokken Sipariş Emri 409. GET pdf ve kağıt yazmaz. Reddeden testler `belge-pdf-uc.test.ts` "4517".
 - `belgeler/:tur/gonder` başarılı gönderimden sonra aynı kaydı yapar; reddedilen gönderim yazmaz (`belge-epostasi-uc.test.ts` "T1", "4450"). `ek-bagla` proformayı aynı klasöre yazar; ekten kaldırılan proforma klasörde kalır (`satin-alma.test.ts` 3404).
-- Ortak Dosyalar yazma hatası satın alma işlemini durdurmaz (Uyarıyla geç); iz açılamayan satırındadır.
+- Ortak Dosyalar yazma hatası satın alma işlemini durdurmaz (Uyarıyla geç): gönder ve taslakta belge üretimi dahil bütün kayıt ara noktadadır, beklenmeyen hata da açılamayan satırına düşer (`belge-epostasi-uc.test.ts` "4517 Risk 2"). Yazılamayan belgenin içeriği bağlı kalır, sahipsiz temizliği silmez ("4517 Risk 1").
 
