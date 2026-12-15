@@ -71,20 +71,24 @@ export function stokYansimasiDinle(dinleyici: SaglamSayimDinleyicisi): () => voi
   };
 }
 
-// Adım bitişi: sira'dan sonraki adımlar (biten adım dahil) uzlaşır; sınır yoksa ve sütun boşsa iş yok.
-export const stokUzlastir = (db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number }, sira: number): Promise<string[]> =>
+// Adım bitişi: sira'dan sonraki adımlar uzlaşır (terminal bitişinde biten adım dahil; fason ve kontrol bitişinde ardılları, onların
+// gireni değişir). Sınır yoksa ve sütun boşsa iş yok. İstasyonsuz bitişte (fason, kontrol) stok olayı adımın son sayım istasyonundadır.
+export const stokUzlastir = (db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number | null }, sira: number): Promise<string[]> =>
   stokZinciri(db, olay, sira);
 
 // Sayımı değişen adımdan sonraki adımlar uzlaşır. Adım sırası bilinmiyorsa (sınır yok) zincir de yoktur: Uyarır'da ve sınıra hiç
 // girmemiş emirde stok bugünkü gibidir.
-async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number }, sira: number | null): Promise<string[]> {
+async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number | null }, sira: number | null): Promise<string[]> {
   if (sira === null) return [];
   const sy = await import('./stok-yansimasi.ts');
-  const { adimSonSaglamSayimi } = await import('./sorgular.ts');
+  const { adimSonSaglamSayimi, adimSonSayimIstasyonu } = await import('./sorgular.ts');
   return sy.zinciriUzlastir(db, olay.uretimEmriId, sira, async (y) => {
     const son = await adimSonSaglamSayimi(db, y.isEmriId);
+    // Zincire yalnız sayımı ya da yansıyanı olan adım girer; sayım satırı istasyonsuz yazılmaz, istasyon bulunur.
+    const istasyonId = y.istasyonId ?? olay.istasyonId ?? await adimSonSayimIstasyonu(db, y.isEmriId);
+    if (istasyonId === null) throw new Error(`4514: OP ${String(y.opNo)} stok yansıması için istasyon bulunamadı`);
     const o: SaglamSayimOlayi = {
-      uretimEmriId: olay.uretimEmriId, isEmriId: y.isEmriId, istasyonId: y.istasyonId ?? olay.istasyonId, kisiId: olay.kisiId, fark: '0',
+      uretimEmriId: olay.uretimEmriId, isEmriId: y.isEmriId, istasyonId, kisiId: olay.kisiId, fark: '0',
       kaliteDurumu: son?.kararBekliyor === true ? 'karar_bekliyor' : 'serbest', refakatPartisiId: son?.refakatPartisiId ?? null,
       stokFarki: String(y.fark), stokOncesi: String(y.once),
     };

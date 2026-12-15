@@ -100,17 +100,21 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
     }), 'planlama kaydi');
     const sec = tamam(await oku('planlama', '/rota/secenekler'));
     const tip = (kod: string) => dizi(sec, 'operasyonTipleri').find((t) => t['kod'] === kod)?.['id'];
-    S.rev = sayi(tamam(await yaz('planlama', `/rota/urunler/${S.mm}/taslak-ac`, { kaynak: { tur: 'kart' } }), 'rota taslak'), 'id');
-    const a = tamam(await oku('planlama', `/rota/revizyonlar/${S.rev}`));
     const adim = (opNo: number, kod: string, makine: number, giren: boolean) => ({
       opNo, operasyonTipiId: tip(kod), ad: kod, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: 30, birimSureDk: 3,
       bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true, ilkParca: 'her_kurulum',
       adaylar: [], bilesenler: giren ? [{ malzemeId: S.hm, miktar: 1, fireYuzde: 0 }] : [], yanUrunler: [],
     });
-    const k = tamam(await yaz('planlama', `/rota/revizyonlar/${S.rev}/kaydet`, { surum: sayi(a, 'revizyon', 'surum'), aciklama: 'ORN rota',
-      adimlar: [adim(10, 'TRN', makineler[0]!, true), adim(20, 'FRZ', makineler[1]!, false)] }), 'rota kaydet');
-    const gn = tamam(await yaz('planlama', `/rota/revizyonlar/${S.rev}/onaya-gonder`, { surum: k['surum'] }));
-    tamam(await yaz('mudur', `/rota/revizyonlar/${S.rev}/onayla`, { surum: gn['surum'], yururlugeAl: true }), 'rota onay');
+    const rota = async (mm: number): Promise<number> => {
+      const rev = sayi(tamam(await yaz('planlama', `/rota/urunler/${mm}/taslak-ac`, { kaynak: { tur: 'kart' } }), 'rota taslak'), 'id');
+      const a = tamam(await oku('planlama', `/rota/revizyonlar/${rev}`));
+      const k = tamam(await yaz('planlama', `/rota/revizyonlar/${rev}/kaydet`, { surum: sayi(a, 'revizyon', 'surum'), aciklama: 'ORN rota',
+        adimlar: [adim(10, 'TRN', makineler[0]!, true), adim(20, 'FRZ', makineler[1]!, false)] }), 'rota kaydet');
+      const gn = tamam(await yaz('planlama', `/rota/revizyonlar/${rev}/onaya-gonder`, { surum: k['surum'] }));
+      tamam(await yaz('mudur', `/rota/revizyonlar/${rev}/onayla`, { surum: gn['surum'], yururlugeAl: true }), 'rota onay');
+      return rev;
+    };
+    S.rev = await rota(S.mm);
     await vt().sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-ORN', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
     const mk = tamam(await yaz('depo', '/stok/mal-kabul', { tur: 'diger', irsaliyeNo: 'IRS-ORN-1', satirlar: [{ malzemeId: S.hm, miktar: '2000', parti: { tedarikciPartiNo: 'TP-ORN-1', dokumNo: 'DK-ORN', sertifikaNo: null } }] }), 'mal kabul');
     for (const x of dizi(tamam(await oku('kalite', '/kalite-merkezi/giris/bekleyenler')), 'kayitlar').filter((y) => y['malKabulNo'] === al(mk, 'belge', 'no'))) {
@@ -138,9 +142,10 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
     const ad = dizi(tamam(await oku('mudur', `/adimli-emirler/${e.id}/adim-durumu`)), 'adimlar');
     return e.ie.map((id) => sayi(ad.find((x) => x['isEmriId'] === id), 'yapilan') || 0);
   }
-  async function mamulGirisi(e: Emir): Promise<number> {
-    const h = dizi(tamam(await oku('depo', `/stok/hareketler?uretimEmriId=${e.id}`)), 'satirlar');
-    const top = (tur: string) => h.filter((x) => x['malzemeId'] === S.mm && x['tur'] === tur).reduce((t, x) => t + sayi(x, 'miktar'), 0);
+  const hareketler = async (e: Emir): Promise<G[]> => dizi(tamam(await oku('depo', `/stok/hareketler?uretimEmriId=${e.id}`)), 'satirlar');
+  async function mamulGirisi(e: Emir, mm = S.mm): Promise<number> {
+    const h = await hareketler(e);
+    const top = (tur: string) => h.filter((x) => x['malzemeId'] === mm && x['tur'] === tur).reduce((t, x) => t + sayi(x, 'miktar'), 0);
     return top('giris') - top('cikis');
   }
   const yansiyan = async (e: Emir, i: number): Promise<number | null> =>
@@ -228,6 +233,35 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
     await say(e, 1, 12);
     assert.equal(await mamulGirisi(e), 11);
     assert.equal(await yansiyan(e, 1), 11);
+    await temizle();
+  });
+
+  test('Sınırlar, hurda sonra: 13 sağlam stoğa girdikten sonra 2 hurda; sağlam yansıyanı düşmez, hurda bugünkü yoldan', async () => {
+    await ayarYaz('sinirla');
+    const e = await hazirla(10, 13);
+    await say(e, 1, 1);
+    await ilkParca(e, 1);
+    await say(e, 1, 12);
+    assert.equal(await mamulGirisi(e), 13);
+    await say(e, 1, 2, 'scrap');
+    assert.equal(await mamulGirisi(e), 13);
+    assert.equal(await yansiyan(e, 1), 13);
+    await temizle();
+  });
+
+  test('Sınırlar, zincir olayının kartı: önceki adım düzelince giriş sonraki adımın son sayımının kartına (kartsız yol stok testinde)', async () => {
+    await ayarYaz('sinirla');
+    const e = await hazirla(10, 10);
+    await say(e, 1, 1);
+    await ilkParca(e, 1);
+    await say(e, 1, 13);
+    const girisler = async () => (await hareketler(e)).filter((x) => x['malzemeId'] === S.mm && x['tur'] === 'giris');
+    const ilk = await girisler();
+    assert.equal(ilk.reduce((t, x) => t + sayi(x, 'miktar'), 0), 10);
+    await say(e, 0, 2);
+    const kartli = (await girisler()).filter((x) => !ilk.some((y) => y['id'] === x['id']));
+    assert.equal(kartli.reduce((t, x) => t + sayi(x, 'miktar'), 0), 2);
+    assert.ok(kartli.every((x) => ilk.some((y) => y['partiId'] === x['partiId'])), 'kartlı adımda aynı kartın partisi');
     await temizle();
   });
 

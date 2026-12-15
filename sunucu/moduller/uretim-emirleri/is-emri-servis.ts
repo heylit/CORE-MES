@@ -44,6 +44,7 @@ import {
 } from './kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
+import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
@@ -658,6 +659,9 @@ function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
   }
   return { gonderilen, donenSaglam, donenHurda };
 }
+
+// 4514 b: fason adımının sayım satırı yoktur; stok sınırında ardılına giren dönen sağlamdır (fason bitmeden de).
+export const fasonDonenSaglami = async (db: Db, isEmriId: number): Promise<number> => fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId])).donenSaglam;
 
 // 3755: emre sabitlenen parça revizyonu; seçilmemiş emirde null.
 export const parcaRevizyonuOf = (e: Pick<UstEmirSatiri, 'parcaRevizyonKodu' | 'parcaCizimBelgeId' | 'parcaCizimRevizyonId'>): { kod: string | null; belgeId: number; revizyonId: number } | null =>
@@ -1574,6 +1578,8 @@ async function fasonAdiminiBitir(db: Db, kisiId: number, e: UstEmirSatiri, isEmr
   await birlesmeAdimiBiterMi(db, emirId, isEmri);
   const an = await s.anAl(db);
   await s.isEmriBitir(db, isEmri.id, saglam, an);
+  // 4514 b: ardılın gireni fasonun dönen sağlamından kapanış sağlamına geçer; sınırlı ardıl uzlaşır (uyarısı ardılın sayımında görünür).
+  await stokUzlastir(db, { uretimEmriId: emirId, kisiId, istasyonId: null }, isEmri.sira);
   if (siradakiIsEmri(await s.isEmirleriGetir(db, [emirId])) !== null) await siradakiIstasyonuYaz(db, emirId);
   else if (!(await kolSonuysaKatil(db, e, kisiId))) {
     await s.fasonlaBitir(db, emirId, saglam, an);

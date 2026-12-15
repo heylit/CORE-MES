@@ -139,8 +139,25 @@ describe('4309 D2 stok: alt parça emrinin çıktısı beslediği emre (gerçek 
     const ana = await emirAc(anaUrun, 4, ist.makine, [{ malzemeNo: ym, miktar: '1' }]);
     const alt = await emirAc(ym, 3, istAlt.makine, [], { besledigiEmirId: ana.id, besledigiDugum: '0.1' });
     await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: alt.id, isEmriId: alt.adim, istasyonId: istAlt.id, kisiId: kisiler.get('operator')!, fark: '3', stokFarki: '1', stokOncesi: '0' }));
-    // Sayım 3, stoğa 1 girdi: ayrılan 1; depodaki 5 serbest ana emre seçilmez.
+    // Sayım 3, stoğa 1 girdi: ayrılan 1; depodaki 5 serbest ana emre seçilmez. Girdisiz rota (adım planı yok, (b) yolu): yeni giriş de 1.
     assert.deepEqual([...await rezerve(ym)], [[ana.id, 1]]);
+    const giris = await o().sahip.tek<{ m: string }>("SELECT sum(miktar)::text AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND tur = 'giris'", [alt.id]);
+    assert.equal(Number(giris!.m), 1);
+    // Eksi sınırlı fark (sayılan yansıyanın altına indi): stokOncesi 1, stokFarki -1; giriş geri alınır.
+    await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: alt.id, isEmriId: alt.adim, istasyonId: istAlt.id, kisiId: kisiler.get('operator')!, fark: '-3', stokFarki: '-1', stokOncesi: '1' }));
+    const turler = await o().sahip.sorgu<{ tur: string; miktar: string }>('SELECT tur, miktar::text AS miktar FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 ORDER BY id', [alt.id, ym]);
+    assert.deepEqual(turler.map((x) => [x.tur, Number(x.miktar)]), [['giris', 1], ['geri_alma', 1]]);
+  });
+
+  test('4514 b: sayımsız uzlaştırmada (sayım farkı 0) kart bulunamazsa sayım reddedilmez, giriş emrin partisine', async () => {
+    const ym = await kart('yarimamul');
+    const istAlt = await istasyon();
+    const alt = await emirAc(ym, 3, istAlt.makine, []);
+    await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: alt.id, isEmriId: alt.adim, istasyonId: istAlt.id, kisiId: kisiler.get('operator')!, fark: '0', stokFarki: '2', stokOncesi: '0', refakatPartisiId: 999_999 }));
+    const g = await o().sahip.tek<{ m: string }>("SELECT sum(miktar)::text AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND tur = 'giris'", [alt.id]);
+    assert.equal(Number(g!.m), 2);
+    // Sayımlı olayda bulunamayan kart bugünkü gibi reddedilir.
+    await assert.rejects(o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: alt.id, isEmriId: alt.adim, istasyonId: istAlt.id, kisiId: kisiler.get('operator')!, fark: '1', refakatPartisiId: 999_999 })));
   });
 
   test('Risk m1 (3977 b): yalnız alt emrin girişi kadar ayrılır; depodaki başka serbest parça ana emre kendiliğinden seçilmez', async () => {

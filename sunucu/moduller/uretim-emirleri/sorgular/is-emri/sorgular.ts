@@ -655,6 +655,11 @@ export function adimSonSaglamSayimi(db: Db, isEmriId: number): Promise<{ refakat
   );
 }
 
+// 4514 b: adımın son sayım satırının istasyonu (her tür); sayımı olmayan adımda null.
+export async function adimSonSayimIstasyonu(db: Db, isEmriId: number): Promise<number | null> {
+  return (await db.tek<{ id: number }>('SELECT istasyon_id AS id FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id DESC LIMIT 1', [isEmriId]))?.id ?? null;
+}
+
 // 4514 b: emir bölme ağacında mı (kol ya da bölünmüş ana emir); öncülsüz adımın stok sınırı emir adedidir.
 export async function bolunmusMu(db: Db, emirId: number): Promise<boolean> {
   return (await db.tek<{ b: boolean }>(
