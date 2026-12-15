@@ -4,7 +4,7 @@ import { KM_TEDARIKCI_DURUMLARI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
-import { cevapReddi, kaliteKaydindanDurum, puanla, sonucHesapla } from './kurallar.ts';
+import { ayEkle, cevapReddi, dortGozReddi, gunEkle, kaliteKaydindanDurum, onayKarari, puanla, sonucHesapla } from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
   test('eski Kalite kaydındaki her durum aynı adlı yeni duruma döner; puan ve tarih uydurulmaz', () => {
@@ -119,5 +119,25 @@ describe('İlk değerlendirme cevabı (4513 D2)', () => {
     assert.equal(cevapReddi(c({ soruNo: '3.1', cevap: 'hayir' })), null);
     assert.match(cevapReddi(c({ soruNo: '1.1', belgeKimligi: belge, gecerlilikBitis: '2027-01-01' })) ?? '', /belge istenmez/);
     assert.match(cevapReddi(c({ soruNo: '9.9' })) ?? '', /soru yok/);
+  });
+});
+
+describe('Onay kararı ve dört göz (4513 D3)', () => {
+  test('82 Onaylı +18 ay; 74 + Kalite RİSKLİ Şartlı +12 ay, DF 30 gün; 49,99 Uygun değil tarihsiz', () => {
+    assert.deepEqual(onayKarari(82, false, '2026-12-15'), { sonuc: 'onayli', sonraki: '2028-06-15', dfBitis: null });
+    assert.deepEqual(onayKarari(74, true, '2026-12-15'), { sonuc: 'sartli_onayli', sonraki: '2027-12-15', dfBitis: '2027-01-14' });
+    assert.deepEqual(onayKarari(49.99, false, '2026-12-15'), { sonuc: 'uygun_degil', sonraki: null, dfBitis: null });
+  });
+  test('ay sonu: 31.08 +18 ay şubat sonu, 31.01 +12 ay 31.01, 29.02 +12 ay 28.02', () => {
+    assert.equal(ayEkle('2026-08-31', 18), '2028-02-29');
+    assert.equal(ayEkle('2027-08-31', 18), '2029-02-28');
+    assert.equal(ayEkle('2027-01-31', 12), '2028-01-31');
+    assert.equal(ayEkle('2028-02-29', 12), '2029-02-28');
+    assert.equal(gunEkle('2026-12-15', 30), '2027-01-14');
+  });
+  test('dört göz: gönderen ve cevap yazan onaylayamaz; başka kişi onaylar', () => {
+    assert.equal(dortGozReddi(5, 5, []), true);
+    assert.equal(dortGozReddi(6, 5, [6, 7]), true);
+    assert.equal(dortGozReddi(8, 5, [6, 7]), false);
   });
 });

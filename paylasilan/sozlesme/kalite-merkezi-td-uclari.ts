@@ -60,7 +60,19 @@ export const tdAyrintiCevabi = z.object({
     degerlendirenler: z.array(z.string()),
     gonderen: z.string().nullable(),
     gonderim: zamanSemasi.nullable(),
+    // Geri gönderme gerekçesi; yoksa null.
+    aciklama: z.string().nullable(),
+    // İsteyen kişi bu değerlendirmede cevap yazdı ya da onaya gönderdi: onaylayamaz (dört göz; sunucu ayrıca denetler).
+    degerlendirenMi: z.boolean(),
   }).nullable(),
+  durumGecmisi: z.array(z.object({
+    id: z.number().int().positive(),
+    oncekiDurum: z.enum(TD_DURUMLARI).nullable(),
+    durum: z.enum(TD_DURUMLARI),
+    gerekce: z.string().nullable(),
+    kisi: z.string().nullable(),
+    zaman: zamanSemasi,
+  })),
   gecmis: z.array(z.object({
     id: z.number().int().positive(),
     tur: z.enum(['ilk', 'yeniden']),
@@ -74,3 +86,7 @@ export const tdAyrintiCevabi = z.object({
   })),
 });
 export type TdAyrintiCevabi = z.output<typeof tdAyrintiCevabi>;
+
+export const tdSurumGovdesi = z.object({ surum: z.number().int().positive() });
+export const tdGeriGonderGovdesi = z.object({ surum: z.number().int().positive(), gerekce: z.string().trim().min(1).max(1000) });
+export const tdSurumCevabi = z.object({ surum: z.number().int().positive() });
