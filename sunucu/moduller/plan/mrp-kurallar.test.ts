@@ -234,6 +234,14 @@ describe('plan: MRP, ara yarı mamulün açık emri ağaçta arz (4498 D1)', () 
     assert.equal(arzliAgacYapraklari(agac, kalan).get(H), 20);
     assert.equal(arzliAgacYapraklari(agac, kalan).get(H), 60);
   });
+  test('arz düğüm ihtiyacından fazlaysa yalnız ihtiyaç kadar düşer; artan sonraki ağaca kalır, alt düğüm eksiye inmez', () => {
+    const kalan = new Map([[B, 100]]);
+    assert.deepEqual([...arzliAgacYapraklari(agac, kalan)], [[H, 0], [C, 10]]);
+    assert.equal(kalan.get(B), 40);
+    assert.deepEqual([...arzliAgacYapraklari(agac, kalan)], [[H, 20], [C, 10]], 'ikinci ağaç artan 40\'ı kullanır');
+    assert.equal(kalan.get(B), 0);
+    assert.equal(arzliAgacYapraklari(agac, kalan).get(H), 60, 'arz bitti: üçüncü ağaç tam açılır');
+  });
   test('açılmayan düğümün arzı kullanılmaz (yaprak doğrudan netlemede düşer)', () => {
     assert.deepEqual(arzliAgacYapraklari(agac, new Map([[H, 60]])).get(H), 60);
   });

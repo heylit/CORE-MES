@@ -164,4 +164,22 @@ describe('plan (gerçek PostgreSQL): MRP ihtiyaç raporu', () => {
     await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [son]);
     assert.equal(await hamBrut(), 14, 'son adım iptal: son kök adım ikincidir, 4 sağlam -> arz 6, A ağacından 4');
   });
+  // 4498 D1 (Test tur 2 eksik 7): B hem bir emrin doğrudan bileşeni hem başka ürünün ağacında ara düğüm; B'nin açık emri (10) doğrudan
+  // netlemede düşer, ağaçta ikinci kez düşmez: hammadde B emrinden 10 + A ağacından 10 = 20 (10 değil).
+  test('doğrudan ihtiyaç olan YM\'nin açık emri ağaçta ikinci kez düşmez (4498)', async () => {
+    const ham = await kartAc('hammadde');
+    const b = await kartAc('yarimamul');
+    const bRota = await yururlugeAlinmisRota(b, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 1, fireYuzde: 0 }] })]);
+    const a = await kartAc('yarimamul');
+    await yururlugeAlinmisRota(a, [yeniAdim({ bilesenler: [{ malzemeId: b, miktar: 1, fireYuzde: 0 }] })]);
+    const projeId = durum().denemeProjeId;
+    for (const malzemeId of [a, b]) {
+      const rev = await yururlugeAlinmisRota(await kartAc('mamul'), [yeniAdim({ bilesenler: [{ malzemeId, miktar: 1, fireYuzde: 0 }] })]);
+      await tamam(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId, adet: 10, teslim: null });
+    }
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${bRota}/emre-kopyala`, { projeId, adet: 10, teslim: '2026-11-04' });
+    const l = (await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol)).satirlar;
+    assert.equal(l.find((x) => x.malzeme.id === ham)?.brut, 20);
+    assert.equal(l.find((x) => x.malzeme.id === b)?.brut, 10, 'B doğrudan satır: talep 10, arz 10');
+  });
 });
