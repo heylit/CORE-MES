@@ -217,7 +217,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         {girisAcilir && <Dugme simge={q ? 'edit' : 'plus'} title={q ? 'Teklifi düzenle' : 'Teklif gir'} aria-label={`${f.ad} ${q ? 'teklifini düzenle' : 'teklif gir'}`} onClick={() => { giris.ac(f.firmaId); }} />}
         {/* 4512 a: proforma teklife bağlanır; teklifsiz tedarikçide düğme Teklif gir'i açar ve önce teklifin kaydedilmesini söyler. */}
         {yazar && !kilit && asama <= 3 && (q || girisAcilir) && <Dugme simge="upload" title="Proforma ekle" aria-label={`${f.ad} proforma ekle`} yukleniyor={proformaFirma === f.firmaId}
-          onClick={() => { if (q) proformaSec(f.firmaId, q.id); else { toast('Proforma teklife eklenir: önce teklifi girip kaydedin, sonra Proforma ekle.'); giris.ac(f.firmaId); } }} />}
+          onClick={() => { if (q) proformaSec(f.firmaId, q.id); else { toast('Önce teklifi kaydedin; proforma teklife eklenir.'); giris.ac(f.firmaId); } }} />}
         {tedarikciDegisir && istegi(f.firmaId) && <Dugme simge="list" title="Kalemleri düzenle" aria-label={`${f.ad} kalemlerini düzenle`} onClick={() => { kalemFirmaYaz(f.firmaId); }} />}
         {kaldirilir && <Dugme simge="trash" title={q ? 'Tedarikçiyi ve teklifini kaldır' : 'Tedarikçiyi kaldır'} aria-label={`${f.ad} kaldır`}
           onClick={() => { if (q) kaldirFirmaYaz(f.firmaId); else tedarikciyiKaldir(r.id, f.firmaId); }} />}
