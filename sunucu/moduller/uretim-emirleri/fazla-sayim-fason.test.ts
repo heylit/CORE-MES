@@ -10,10 +10,12 @@ import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { fasonGidis, fasonTamamla } from './is-emri-servis.ts';
+import { kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
 
 // 4514 b (Test bakışı 5): "Stoğa girişi sınırlar" ayarında fasondan sonraki iç adıma giren, fasonun serbest dönen sağlamıdır (dönüşte
 // yalnız adet ve hasar). Fason adımında sayım satırı yoktur; giren sayımdan okunsaydı arkasındaki adımın bütün sağlamı stoğa girmemiş
-// sayılırdı. GKK'ya dönen fasonda (karantina) giren GKK kabulüdür; karar yokken 0 (647 a uyarısıyla aynı).
+// sayılırdı. GKK'ya dönen fasonda (karantina) giren GKK kabulüdür; karar yokken 0 (647 a uyarısıyla aynı). Kontrol adımı öncülde
+// (eski modelin otomatik GKK'sı) giren kontrol bitince kapanış sağlamıdır, bitmeden 0; kontrol bitişi ardılı uzlaştırır.
 describe('4514 fazla sayım: fason öncül (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let yoneticiId = 0;
@@ -123,6 +125,29 @@ describe('4514 fazla sayım: fason öncül (gerçek PostgreSQL)', () => {
     await tx((db) => fasonDonusuKaydet(db, yoneticiId, id, ie[1], 4, 0));
     await tx((db) => fasonTamamla(db, yonetici, id, ie[1]));
     assert.equal(await yansiyan(ie[2]), 8, 'fason bitişinde ardıl uzlaştı');
+  });
+
+  test('kontrol adımı öncül: bitmeden ardıla giren 0; muayene 9 sağlamla bitince ardıl uzlaşır, fazlası sınırlanır', async () => {
+    const [a, b] = [await tezgah(), await tezgah()];
+    const kym = (await o().sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'KYM' AND grup = 'KAL'"))!.id;
+    const muayene: IsEmriGirdisi = { ...adim(3, null, { ayarSuresiDk: null, birimSureDk: null, terminGun: 1 }), operasyonTipiId: kym, kontrolDisi: true };
+    const r = await tx((db) => uretimEmriAc(db, yonetici, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, projeId,
+      isEmirleri: [adim(1, { tur: 'makine', id: a }), fason(2, 'gkk'), muayene, adim(4, { tur: 'makine', id: b })],
+    }));
+    const id = r.uretimEmriId;
+    const [op10, op20, kymId, op40] = r.isEmriIdleri as [number, number, number, number];
+    await tx((db) => emirBaslat(db, operator, id, undefined, undefined, op10));
+    await tx((db) => emirBitir(db, operator, id, 10, undefined, op10));
+    await tx((db) => fasonGidis(db, yonetici, id, op20, 10));
+    await tx((db) => emirBaslat(db, operator, id, undefined, undefined, op40));
+    await tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet: 8 }, { isEmriId: op40 }));
+    assert.equal(await yansiyan(op40), 0, 'muayene bitmeden ardıla giren 0');
+    await tx((db) => kaynaktaMuayeneOnayla(db, yonetici, kymId, { saglam: 9, red: 1 }));
+    assert.equal(await yansiyan(op40), 8, 'kontrol bitişinde ardıl uzlaştı');
+    const f = await tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet: 3 }, { isEmriId: op40 }));
+    assert.equal(await yansiyan(op40), 9, 'giren kontrolün kapanış sağlamı');
+    assert.match(f.uyari ?? '', /OP 40: 2 adet stoğa girmedi/);
   });
 
   test('GKK kararı beklenen fasonun arkasındaki adıma giren GKK kabulüdür; karar yokken sağlam stoğa girmez', async () => {
