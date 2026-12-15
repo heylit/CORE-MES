@@ -541,7 +541,7 @@ export const takimTopluYaz = (db: Db, kullanici: Kullanici, g: Parameters<typeof
 export type { IadeDurumu } from './kurallar.ts';
 // 4248 G2: üretim akışı listesinin Malzeme ve Stok satırları (akış modülü birleştirir).
 export { adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisGonderilecek, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari, type AdimRotaYeri } from './uretim-akisi.ts';
-export type { AdimAnahtari, AdimGirdisi, AdimYerOzeti, StokAkisKonumu, StokAkisSatiri, StokAkisTuru, StokAkisYeri } from './uretim-akisi.ts';
+export type { AdimAnahtari, AdimGirdisi, AdimYerOzeti, AkisDuzeltBilgisi, StokAkisKonumu, StokAkisSatiri, StokAkisTuru, StokAkisYeri } from './uretim-akisi.ts';
 // 4298 (Risk n2): istasyonunda parçası olan adımlar: girdisi sarf edilmiş, istasyona istek teslim alınmış ya da girdi istasyonda serbest.
 // Üretim emirleri bekleyen adımı dış kontrole (kaynaksız) çevirirken bunu sorar. Yetki denetlemez.
 export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.AdimAnahtari[]): Promise<Set<number>> {

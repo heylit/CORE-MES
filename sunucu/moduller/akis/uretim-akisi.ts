@@ -4,6 +4,7 @@ import { uygulananSayfaBoyu } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 // 4248 G4c: paket belgesini okuyabilen (Arkon belge uçlarıyla aynı liste) Gönderim satırlarını görür.
+import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import type {
   UretimAkisiCevabi, UretimAkisiCsvCevabi, UretimAkisiImleci, UretimAkisiPenceresi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu,
@@ -26,17 +27,20 @@ import {
 } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
 import {
-  adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari,
+  adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_KILITLI, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari,
   uretimAkisiKuralGecisleri,
 } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri, KuralGecisiAkisSatiri } from '../uretim-emirleri/disari.ts';
 import {
-  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, yansimaAkisSatiri,
+  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, stokDuzeltmesi,
+  yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const SAAT = 3_600_000;
+// Stok sayfasının okuma yetkisi (stok uçlarının OKUMA kümesiyle aynı).
+const STOK_OKUMA_ISLEMLERI = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
 const ILETILER = { smartes: SMARTES_URETIMI, terminal: KAYNAK_DEGISTI_ILETISI };
 const tekil = (d: readonly (number | null)[]): number[] => [...new Set(d.filter((x): x is number => x !== null))];
 const adli = (adlar: ReadonlyMap<number, string>, id: number | null, yedek: string): AdliKimlik | null =>
@@ -147,11 +151,13 @@ async function akisOku(
   const pencere = await pencereSinirlari(db, sorgu);
   const ad = adBaglami(db);
   const kapanisOkur = KAPANIS_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
+  const stokOkur = STOK_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
   const okuyucular: Okuyucu[] = [
     okuyucu(pencere, ayar.parti, (p) => uretimAkisiKayitlari(db, p), (x) => uretimSatirlari(db, x, ad)),
     // 4248 G6: geçiş, geçtiği komutla aynı transaction'da aynı anı taşır; eşit anda komutun satırı üstte, geçiş altında kalır.
     okuyucu(pencere, ayar.parti, (p) => uretimAkisiKuralGecisleri(db, p), (x) => kuralGecisiSatirlari(db, x, ad)),
-    okuyucu(pencere, ayar.parti, (p) => stokAkisKayitlari(db, p), (x) => stokSatirlari(db, x)),
+    // 4500 U4: emirsiz üretim yeri satırı yalnız stok okuyabilene (sayılara da girmez).
+    okuyucu(pencere, ayar.parti, (p) => stokAkisKayitlari(db, p), (x) => stokSatirlari(db, x), (x) => stokOkur || x.emirId !== null),
     okuyucu(pencere, ayar.parti, (p) => uretimAkisiAsamaKayitlari(db, p), (x) => asamaSatirlari(db, x, ad),
       (x) => kapanisOkur || !x.tur.startsWith('kapanis_')),
     ...(islemVarMi(kullanici, 'kalite-merkezi.oku')
@@ -257,10 +263,12 @@ async function stokSatirlari(db: Db, stoklar: readonly StokAkisSatiri[]): Promis
   const emirler = new Map((await uretimAkisiEmirleri(db, tekil(stoklar.map((k) => k.emirId)))).map((e) => [e.id, e]));
   const adimlar = await isEmriOzetleri(db, tekil(stoklar.map((k) => k.isEmriId)));
   return stoklar.map((k) => {
-    const e = emirler.get(k.emirId);
+    const e = k.emirId === null ? undefined : emirler.get(k.emirId);
     const a = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
     return stokAkisSatiri({
       ...k,
+      emirsiz: k.emirId === null,
+      duzelt: stokDuzeltmesi(k.duzelt, e?.kapanisTamam === true ? KAPANIS_KILITLI : null),
       emir: e === undefined ? null : { id: e.id, no: e.emirNo },
       parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
       adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },

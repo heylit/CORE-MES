@@ -2,7 +2,8 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emrinBirlesmisKollari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { binde, bindenMetin } from './kurallar.ts';
+import { akisDuzeltBilgisi, binde, bindenMetin } from './kurallar.ts';
+import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
@@ -14,6 +15,19 @@ export { akisGonderilecek } from './servis/uretim.ts';
 export type { StokAkisKaynakSatiri, StokAkisKonumu, StokAkisTuru } from './sorgular/uretim-akisi/sorgular.ts';
 export interface StokAkisSatiri extends StokAkisKaynakSatiri {
   malzeme: { id: number; ad: string; birim: string | null };
+  // 4500 D2: satırda açılabilen düzeltme (yoksa null: istek ve alınmamış teslim satırı). Emrin kapanış kilidi akışta eklenir.
+  duzelt: AkisDuzeltBilgisi | null;
+}
+export type { AkisDuzeltBilgisi } from './kurallar.ts';
+
+// Teslimin taşıması transferdir; hareket satırında tür durum sütunundadır.
+function satirDuzeltmesi(s: StokAkisKaynakSatiri): AkisDuzeltBilgisi | null {
+  return akisDuzeltBilgisi({
+    hareketId: s.hareketId, teslimId: s.teslimId, teslimDurumu: s.teslimDurumu,
+    hareketTuru: s.tur === 'hareket' ? s.durum : s.hareketId !== null ? 'transfer' : null,
+    cikisNedeni: s.cikisNedeni, girisKaynagi: s.girisKaynagi, statuDegisti: s.statuDegisti,
+    geriAlindi: s.geriAlindi, malKabulSatiriMi: s.malKabulSatiriMi, kaliteKarari: s.kaliteKarari,
+  });
 }
 
 // 4248 G2: üretim akışının Malzeme ve Stok satırları; malzemenin adı katalogdan (kod, yoksa ad) okunur.
@@ -22,7 +36,10 @@ export async function stokAkisKayitlari(db: Db, p: UretimAkisiPenceresi): Promis
   const kartlar = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeId));
   return satirlar.map((s) => {
     const k = kartlar.get(s.malzemeId);
-    return { ...s, malzeme: { id: s.malzemeId, ad: [k?.kod, k?.ad].filter(Boolean).join(' ') || `Malzeme ${String(s.malzemeId)}`, birim: k?.birim ?? null } };
+    return {
+      ...s, malzeme: { id: s.malzemeId, ad: [k?.kod, k?.ad].filter(Boolean).join(' ') || `Malzeme ${String(s.malzemeId)}`, birim: k?.birim ?? null },
+      duzelt: satirDuzeltmesi(s),
+    };
   });
 }
 

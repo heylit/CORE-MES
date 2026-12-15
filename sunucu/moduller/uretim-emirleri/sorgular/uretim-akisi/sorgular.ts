@@ -97,10 +97,15 @@ export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<A
 }
 
 // 4248 G2: başka modülün akış satırı (stok) yalnız emir kimliği taşır; emir no ve parça buradan adlandırılır. Olmayan kimlik listede yok.
-export function uretimAkisiEmirleri(db: Db, idler: readonly number[]): Promise<{ id: number; emirNo: string; parcaNo: string | null; parcaAd: string | null }[]> {
+// 4500 D2: kapanisTamam stok satırının düzeltme kilidi (1080 a; aynı okumada, satır başına sorgu yok).
+export function uretimAkisiEmirleri(
+  db: Db, idler: readonly number[],
+): Promise<{ id: number; emirNo: string; parcaNo: string | null; parcaAd: string | null; kapanisTamam: boolean }[]> {
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd" FROM uretim_emri e WHERE e.id = ANY($1::int[])`,
+    `SELECT e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd",
+            EXISTS (SELECT 1 FROM uretim_emirleri_kapanis k WHERE k.uretim_emri_id = e.id AND k.durum = 'tamam') AS "kapanisTamam"
+       FROM uretim_emri e WHERE e.id = ANY($1::int[])`,
     [[...new Set(idler)]],
   );
 }

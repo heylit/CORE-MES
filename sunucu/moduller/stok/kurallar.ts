@@ -2383,3 +2383,43 @@ export function isleriBirlestir(parcalar: readonly { satirlar: readonly IsSatiri
     || IS_TURLERI.indexOf(a.tur) - IS_TURLERI.indexOf(b.tur));
   return { satirlar, sayilar, okunamayanlar: IS_TURLERI.filter((t) => okunamayanlar.includes(t)) };
 }
+
+// ---- 4500: üretim akışından düzeltme -----------------------------------------------------------------------------------------------
+// Satırda açılabilen düzeltmeler ve düzeltilemeyen satırın nedeni. Taşıma (alınmış teslimin taşıması dahil): Nereye, Nereden, Miktar,
+// Geri al; üretime sarf: Nereden, Miktar, Geri al; yoldaki teslim: Hedefi düzelt, Geri çek. Öteki hareketler akıştan düzeltilmez.
+export const AKIS_DUZELT_GERI_ALMA = 'Geri alma hareketi düzeltilmez.';
+export const AKIS_DUZELT_GERI_ALINDI = 'Bu hareket geri alındı; düzeltilmez.';
+export const AKIS_DUZELT_MAL_KABUL = 'Mal kabul hareketi tek başına düzeltilmez; mal kabul belgesini düzeltin.';
+export const AKIS_DUZELT_KALITE = 'Kalite kararı hareketi akıştan düzeltilmez; Kalite Merkezi kararını değiştirin.';
+export const AKIS_DUZELT_SEVK = 'Sevk çıkışı akıştan düzeltilmez; sevkiyattan düzeltin.';
+export const AKIS_DUZELT_SAYIM = 'Sayım düzeltmesi akıştan düzeltilmez; yeni sayım girin.';
+export const AKIS_DUZELT_URETIM_GIRISI = 'Üretim girişi sayım satırından düzeltilir (Düzelt).';
+export const AKIS_DUZELT_STATU = 'Statü değişimi akıştan düzeltilmez.';
+export const AKIS_DUZELT_TUR = 'Bu hareket akıştan düzeltilmez; Stok Merkezi\'nden geri alın.';
+export type AkisDuzeltEylemi = 'nereye' | 'nereden' | 'miktar' | 'geri_al' | 'geri_cek';
+export interface AkisDuzeltGirdisi {
+  hareketId: number | null; teslimId: number | null; teslimDurumu: string | null;
+  // Hareketin kendisi: tür (giris, cikis, transfer, sayim_*, geri_alma), neden ve izler.
+  hareketTuru: string | null; cikisNedeni: string | null; girisKaynagi: string | null; statuDegisti: boolean;
+  geriAlindi: boolean; malKabulSatiriMi: boolean; kaliteKarari: boolean;
+}
+export interface AkisDuzeltBilgisi { tur: 'hareket' | 'teslim'; id: number; eylemler: AkisDuzeltEylemi[]; engel: string | null }
+const TASIMA_EYLEMLERI: AkisDuzeltEylemi[] = ['nereye', 'nereden', 'miktar', 'geri_al'];
+const SARF_EYLEMLERI: AkisDuzeltEylemi[] = ['nereden', 'miktar', 'geri_al'];
+export function akisDuzeltBilgisi(g: AkisDuzeltGirdisi): AkisDuzeltBilgisi | null {
+  if (g.teslimId !== null && g.teslimDurumu === 'yolda') return { tur: 'teslim', id: g.teslimId, eylemler: ['nereye', 'geri_cek'], engel: null };
+  if (g.hareketId === null) return null;
+  const h = (eylemler: AkisDuzeltEylemi[], engel: string | null): AkisDuzeltBilgisi => ({ tur: 'hareket', id: g.hareketId!, eylemler, engel });
+  if (g.hareketTuru === 'geri_alma') return h([], AKIS_DUZELT_GERI_ALMA);
+  if (g.geriAlindi) return h([], AKIS_DUZELT_GERI_ALINDI);
+  if (g.malKabulSatiriMi) return h([], AKIS_DUZELT_MAL_KABUL);
+  if (g.kaliteKarari) return h([], AKIS_DUZELT_KALITE);
+  if (g.hareketTuru === 'sayim_fazla' || g.hareketTuru === 'sayim_eksik') return h([], AKIS_DUZELT_SAYIM);
+  if (g.hareketTuru === 'transfer') return g.statuDegisti ? h([], AKIS_DUZELT_STATU) : h(TASIMA_EYLEMLERI, null);
+  if (g.hareketTuru === 'cikis') {
+    if (g.cikisNedeni === 'uretime_sarf') return h(SARF_EYLEMLERI, null);
+    return h([], g.cikisNedeni === 'sevk' ? AKIS_DUZELT_SEVK : AKIS_DUZELT_TUR);
+  }
+  if (g.hareketTuru === 'giris' && g.girisKaynagi === 'uretim') return h([], AKIS_DUZELT_URETIM_GIRISI);
+  return h([], AKIS_DUZELT_TUR);
+}
