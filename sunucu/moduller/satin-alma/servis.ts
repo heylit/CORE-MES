@@ -36,7 +36,7 @@ import {
   bagliBelgelerinGuncelRevizyonlari, bagliBelgeninYayindakiCizimi, belgeAcVeBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, kisininMalzemeCizimleri, kisininSecebildigiCizimler,
   kisininYayindakiCizimi, revizyonKodlari, type BagliBelge,
 } from '../belge-merkezi/disari.ts';
-import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from '../ortak-dosyalar/disari.ts';
+import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler, satinAlmaTalebineDosyaEkle } from '../ortak-dosyalar/disari.ts';
 import {
   talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinProjeleri, emirNolari, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
   bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap, uretimEmriOzeti, UST_KAYIT_ISLEM, ustKayitAtalari,
@@ -58,7 +58,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, incelemeDurumu, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
+import { SIPARIS_RET_ONEKI, firmaKartiSec, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
@@ -3294,9 +3294,18 @@ export async function teklifEkleri(db: Db, talepId: string, teklifId: string): P
   await teklifOlmali(db, talepId, teklifId);
   return ekListesi(db, talepId, teklifId);
 }
-export async function teklifEkiBagla(db: Db, k: Kullanici, talepId: string, teklifId: string, g: TeklifEkiYazimi): Promise<TeklifEkleriCevabi> {
+// 4517 a: eklenen proforma talebin Ortak Dosyalar "Satın alma" klasörüne de yazılır; yazılamazsa ek yine bağlanır (açılamayan listesine düşer).
+// Talepten kaldırılan ek klasörde kalır (iz).
+export async function teklifEkiBagla(
+  db: Db, k: Kullanici, talepId: string, teklifId: string, g: TeklifEkiYazimi, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<TeklifEkleriCevabi> {
   await teklifOlmali(db, talepId, teklifId);
   await teklifTutamagi.dosyaBagla(db, k, { ozet: g.ozet, kayit: teklifEkiKaydi(talepId, teklifId), ad: g.dosyaAdi, belgeTuru: null }, TEKLIF_EKI_SINIRI);
+  const t = await talepOku(db, talepId);
+  if (t !== null) {
+    const tedarikci = t.teklifler.find((x) => x.id === teklifId)?.tedarikciAdi ?? 'Tedarikçi';
+    await satinAlmaTalebineDosyaEkle(db, k, { id: t.id, no: t.no }, { ad: proformaDosyaAdi(tedarikci, g.dosyaAdi), ozet: g.ozet }, denetimEki);
+  }
   return ekListesi(db, talepId, teklifId);
 }
 export async function teklifEkiKaldir(db: Db, talepId: string, teklifId: string, ozet: string): Promise<TeklifEkleriCevabi> {

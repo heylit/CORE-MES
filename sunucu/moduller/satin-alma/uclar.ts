@@ -382,7 +382,7 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklifler/:teklifId/ek-bagla', yetki: 'satin-alma.yaz', tekrarKorumali: true,
     parametre: teklifEkiParametresi, govde: teklifEkiGovdesi, cevap: teklifEkleriCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.teklifEkiBagla(db, kullanici, parametre.id, parametre.teklifId, govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.teklifEkiBagla(db, kullanici, parametre.id, parametre.teklifId, govde, denetimEki),
   }),
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/kaldir', yetki: 'satin-alma.yaz',

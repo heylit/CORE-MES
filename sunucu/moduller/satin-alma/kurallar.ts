@@ -2957,3 +2957,12 @@ export function firmaKartiSec<F extends { id: number; ad: string; kartKategorile
     .slice(0, sinir)
     .sort(adSirasi);
 }
+
+// 4517 a: satın alma belgelerinin Ortak Dosyalar'daki adları. Aynı talepte her tedarikçinin belgesi ayrı dosyadır (teklif formunun
+// numarası talebin RFQ numarasıdır, tedarikçiler arasında ortaktır); aynı tedarikçinin yeniden üretilen belgesi yeni sürüm olur.
+export const proformaDosyaAdi = (tedarikci: string, dosyaAdi: string): string => `Proforma - ${tedarikci.trim()} - ${dosyaAdi.trim()}`;
+export function tedarikciliBelgeAdi(dosyaAdi: string, tedarikci: string): string {
+  const nokta = dosyaAdi.lastIndexOf('.');
+  const govde = nokta > 0 ? dosyaAdi.slice(0, nokta) : dosyaAdi;
+  return `${govde} - ${tedarikci.trim()}${nokta > 0 ? dosyaAdi.slice(nokta) : ''}`;
+}
