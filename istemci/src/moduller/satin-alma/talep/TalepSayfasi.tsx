@@ -175,8 +175,8 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         ['İstenen gün', gunYaz(t.ihtiyacTarihi)],
         // Talebin bağlı olduğu üretim emri (eski kısa listedeki "üretim emri" notu); emirsiz talepte satır yok.
         ...(t.uretimEmriNo ? [['Üretim emri', <span key="e" className="mono">{t.uretimEmriNo}</span>] as const] : []),
-        // 4507: emirli talepte proje emirden gelir; satır kaynağını söyler.
-        ...(t.proje ? [['Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}{t.uretimEmriNo ? <span className="sa-talep-not"> (emirden)</span> : null}</span>] as const] : []),
+        // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).
+        ...(t.proje ? [[t.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}</span>] as const] : []),
       ]} />
       <BilgiListesi satirlar={[
         ['Kalemler', kalemOzeti(t)],
