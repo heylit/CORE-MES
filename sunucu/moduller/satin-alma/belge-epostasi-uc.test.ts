@@ -267,6 +267,13 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(gecmis.gonderimler.length, 0);
     const bag = await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM dosya_bagi WHERE kayit LIKE 'belge-eposta:%'");
     assert.equal(bag?.n, 0);
+    // 4517 a: taslaktaki belge Ortak Dosyalar'a da yazılır; ikinci taslak yeni sürüm açmaz.
+    tamam<BelgeEpostasiTaslagiCevabi>(await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, g));
+    const ortak = await ortam!.sahip.sorgu<{ ad: string; surum: number }>(
+      `SELECT d.ad, (SELECT count(*)::int FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id) AS surum
+         FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id
+        WHERE k.kaynak_tur = 'satin-alma-talebi' AND k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(ortak, [{ ad: `Teklif-Talep-Formu-${t.rfqNo ?? t.no} - ORN Tedarik A.pdf`, surum: 1 }]);
     assert.equal((await istek(c.talep, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA))).statusCode, 403);
     assert.equal((await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA, { kime: 'iki@@orn-x.example' }))).statusCode, 400);
   });

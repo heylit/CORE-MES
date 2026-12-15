@@ -251,11 +251,16 @@ export const uclar = [
       return c;
     },
   }),
-  // Gönderilemezken kişinin kendi programında açacağı ekli taslak (.eml); okuma gibidir, kayıt değiştirmez (yüklenen dosyanın geçici bağı dışında).
+  // Gönderilemezken kişinin kendi programında açacağı ekli taslak (.eml); talep kaydını değiştirmez (yüklenen dosyanın geçici bağı dışında).
+  // 4517 a: taslaktaki belge Ortak Dosyalar'a da yazılır; aynı içerik ikinci kez yazılmaz, yazılamazsa taslak yine iner.
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/taslak', yetki: 'satin-alma.yaz',
     parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiTaslagiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiTaslagi(db, kullanici, parametre.tur, parametre.id, govde),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const c = await belgeEpostasiTaslagi(db, kullanici, parametre.tur, parametre.id, govde);
+      await belgeyiOrtakDosyayaYaz(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
+      return c;
+    },
   }),
   // 3574-1, S2 a: siparişi satın almayı yazan verir; onaya düşen sipariş öneri olarak bekler. Para kararıdır: gövde fiyatla denetime girer (kart #212).
   uc({
