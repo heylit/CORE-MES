@@ -62,7 +62,7 @@ describe('Kondisyon adımında uzun liste (4281)', () => {
     await kondisyon();
     const kisa = secenekSayisi();
     const gizli = Number(/\((\d+) daha\)/.exec(tumu()[0]!.textContent ?? '')![1]);
-    fireEvent.click(screen.getByRole('button', { name: /uyumsuz seçeneği göster/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Uyumsuz seçenekleri göster/ }));
     expect(secenekSayisi()).toBeGreaterThanOrEqual(kisa + gizli);
     expect(tumu()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Uyumsuz seçenekleri gizle' }));
