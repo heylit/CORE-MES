@@ -7,10 +7,10 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
   AyarlarCevabi, KayitTuru, KaynakKlasoruCevabi, MevcutAcCevabi, MevcutCevabi, TopluGeriAlCevabi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
-import { rollerVeBayraklari } from '../kisiler/disari.ts';
+import { kullaniciYukle, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FORM_BOLUMU_KAYNAGI, FORM_SABLONLARI_ADI, FORM_SABLONLARI_DUZEYLERI, FORM_SABLONLARI_KAYNAGI, formBolumuKlasorAdi, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
-  rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, zincirKaynagi,
+  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FORM_BOLUMU_KAYNAGI, FORM_SABLONLARI_ADI, FORM_SABLONLARI_DUZEYLERI, FORM_SABLONLARI_KAYNAGI, formBolumuKlasorAdi, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIN_ALMA_ADI, SATIN_ALMA_DUZEYLERI, SATIN_ALMA_KOK_KAYNAGI, SATIN_ALMA_TALEBI_KAYNAGI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  rfqKlasorAdi, sablonDenetle, satinAlmaTalebiKlasorAdi, sistemDosyaAdi, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
 import { dortGozAcikMi } from './kalici-silme.ts';
@@ -193,6 +193,8 @@ const zincirEtiketi = (z: unknown): string => {
   if (x?.tur === 'siparis' && x.siparis !== undefined) return `Sipariş ${x.siparis.no}`;
   if (x?.tur === 'proje' && x.proje !== undefined) return `Proje ${x.proje.kod}`;
   if (x?.tur === 'rfq' && x.rfq !== undefined) return `RFQ ${x.rfq.no}`;
+  const y = z as Partial<SatinAlmaZinciri> | null;
+  if (y?.tur === SATIN_ALMA_TALEBI_KAYNAGI && y.talep !== undefined) return `Satın alma ${y.talep.no}`;
   return 'Kayıt';
 };
 
@@ -239,6 +241,19 @@ export async function yenidenDene(db: Db, kullanici: Kullanici, tur: KayitTuru, 
   const satir = await s.acilamayanOku(db, tur, id);
   if (satir === null) throw bulunamadi(KAYIT_ILETILERI.kaynakYok);
   await kayitKlasoruAc(db, kullanici.id, satir.zincir as KayitZinciri);
+  return ayarlar(db);
+}
+
+// 4517: satın alma talebinin bekleyen dosyaları yeniden yazılır; denetim satırı bu ucun kaydına eklenir.
+export async function satinAlmaYenidenDene(
+  db: Db, kullanici: Kullanici, talepId: string, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<AyarlarCevabi> {
+  const satir = await s.acilamayanOku(db, SATIN_ALMA_TALEBI_KAYNAGI, talepId);
+  if (satir === null) throw bulunamadi(KAYIT_ILETILERI.kaynakYok);
+  const z = satir.zincir as SatinAlmaZinciri;
+  // İçerik onu satın almada yükleyen ya da üreten kişinindir (dosya modülü bağlayanın yükleyen olmasını ister): yazma onun adınadır.
+  const sahibi = (await kullaniciYukle(db, satir.kisiId)) ?? kullanici;
+  await satinAlmaDosyalariniYaz(db, sahibi, z.talep, z.dosyalar, denetimEki);
   return ayarlar(db);
 }
 
@@ -371,4 +386,91 @@ export async function formBolumuneDosyaEkle(
 ): Promise<{ klasorId: number; dosyaId: number; surumSirasi: number }> {
   const klasorId = await formBolumuKlasoru(db, kullanici.id, b);
   return { klasorId, ...(await sistemYukle(db, kullanici, klasorId, dosya, denetimEki)) };
+}
+
+// Satın alma belgeleri (4517 a, ADR 0030 eki) -----------------------------------------------------------------------------------
+// Satın alma modülü ürettiği PDF'i ve teklife eklenen proformayı talebin klasörüne yazdırır; yetki satın almanın ucunda denetlenmiştir
+// (sistem yazması, klasör düzeyine takılmaz). Kök ve talep klasörü ilk yazmada açılır. Yazma satın alma kaydının transaction'ında ara
+// noktayla koşar (Risk 2): kural reddinde noktaya dönülür, satın alma kaydı sürer ve dosya "Açılamayan klasörler"e düşer.
+
+export interface SatinAlmaTalebi { id: string; no: string }
+export interface SatinAlmaDosyasi { ad: string; ozet: string }
+interface SatinAlmaZinciri { tur: typeof SATIN_ALMA_TALEBI_KAYNAGI; talep: SatinAlmaTalebi; dosyalar: SatinAlmaDosyasi[] }
+
+async function satinAlmaKoku(db: Db, kisiId: number): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, SATIN_ALMA_KOK_KAYNAGI, null);
+  if (var_ !== null) return var_.id;
+  if ((await s.kokAdiDolu(db, adAnahtari(SATIN_ALMA_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.satinAlmaKokAdiDolu);
+  // Kökün kilitlenecek üstü yok: eşzamanlı ikinci açılış tekil dizine takılır, yeniden okunur.
+  const sonuc = await kayitNoktasi(db, async () => {
+    const id = await s.klasorEkle(db, {
+      ustId: null, ad: SATIN_ALMA_ADI, adAnahtari: adAnahtari(SATIN_ALMA_ADI), ozelYetki: true, kisiId, kaynakTur: SATIN_ALMA_KOK_KAYNAGI,
+    });
+    const roller = await rollerVeBayraklari(db);
+    await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
+      const d = SATIN_ALMA_DUZEYLERI[r.kod];
+      return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
+    }));
+    return id;
+  });
+  if (sonuc.tamam) return sonuc.deger;
+  const yeniden = await s.kaynakKlasoru(db, SATIN_ALMA_KOK_KAYNAGI, null);
+  if (yeniden !== null) return yeniden.id;
+  throw sonuc.hata;
+}
+
+export async function satinAlmaTalebiKlasoru(db: Db, kisiId: number, t: SatinAlmaTalebi): Promise<number> {
+  const var_ = await s.anahtarliKaynakKlasoru(db, SATIN_ALMA_TALEBI_KAYNAGI, t.id);
+  if (var_ !== null) return var_.id;
+  const kokId = await satinAlmaKoku(db, kisiId);
+  await s.klasorKilitle(db, kokId);
+  const yeniden = await s.anahtarliKaynakKlasoru(db, SATIN_ALMA_TALEBI_KAYNAGI, t.id);
+  if (yeniden !== null) return yeniden.id;
+  const ad = satinAlmaTalebiKlasorAdi(t);
+  return kisitKorumali(KLASOR_KISITLARI, () => s.klasorEkle(db, {
+    ustId: kokId, ad, adAnahtari: adAnahtari(ad), ozelYetki: false, kisiId, kaynakTur: SATIN_ALMA_TALEBI_KAYNAGI, kaynakAnahtar: t.id,
+  }));
+}
+
+// Aynı adlı dosyanın son sürümü aynı içerikse yeni sürüm açılmaz (aynı form ikinci kez indirildi).
+async function satinAlmaDosyasiYaz(
+  db: Db, kullanici: Kullanici, klasorId: number, d: SatinAlmaDosyasi, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<void> {
+  const ad = sistemDosyaAdi(d.ad, 'Belge');
+  await s.klasorKilitle(db, klasorId);
+  const var_ = await s.etkinDosyaKilitle(db, klasorId, adAnahtari(ad));
+  if (var_ !== null && (await s.sonSurumOzeti(db, var_.id))?.ozet === d.ozet) return;
+  await sistemYukle(db, kullanici, klasorId, { ad, ozet: d.ozet }, denetimEki);
+}
+
+async function satinAlmaDosyalariniYaz(
+  db: Db, kullanici: Kullanici, t: SatinAlmaTalebi, dosyalar: readonly SatinAlmaDosyasi[], denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<KlasorSonucu> {
+  const sonuc = await kayitNoktasi(db, async () => {
+    const klasorId = await satinAlmaTalebiKlasoru(db, kullanici.id, t);
+    for (const d of dosyalar) await satinAlmaDosyasiYaz(db, kullanici, klasorId, d, denetimEki);
+    return klasorId;
+  });
+  if (sonuc.tamam) {
+    await s.acilamayanSil(db, SATIN_ALMA_TALEBI_KAYNAGI, t.id);
+    return { tamam: true, klasorId: sonuc.deger };
+  }
+  const zincir: SatinAlmaZinciri = { tur: SATIN_ALMA_TALEBI_KAYNAGI, talep: t, dosyalar: [...dosyalar] };
+  await s.acilamayanYaz(db, { tur: SATIN_ALMA_TALEBI_KAYNAGI, id: t.id, neden: sonuc.hata.message, zincir, kisiId: kullanici.id });
+  return { tamam: false, neden: sonuc.hata.message };
+}
+
+// Talebin bekleyen (açılamamış) dosyaları da bu yazmayla yeniden denenir: başarılı olursa satır kalkar.
+export async function satinAlmaTalebineDosyaEkle(
+  db: Db, kullanici: Kullanici, t: SatinAlmaTalebi, dosya: SatinAlmaDosyasi, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<KlasorSonucu> {
+  const bekleyen = await s.acilamayanOku(db, SATIN_ALMA_TALEBI_KAYNAGI, t.id);
+  const onceki = bekleyen === null ? [] : (bekleyen.zincir as SatinAlmaZinciri).dosyalar.filter((d) => d.ad !== dosya.ad || d.ozet !== dosya.ozet);
+  return satinAlmaDosyalariniYaz(db, kullanici, t, [...onceki, dosya], denetimEki);
+}
+
+// Talep iptal edilince klasör arşive kalkar (geri açılınca döner); klasörü olmayan talep için bir şey yapmaz.
+export async function satinAlmaTalebiArsivle(db: Db, kisiId: number, talepId: string, arsiv: boolean): Promise<void> {
+  const k = await s.anahtarliKaynakKlasoru(db, SATIN_ALMA_TALEBI_KAYNAGI, talepId);
+  if (k !== null && k.arsiv !== arsiv) await s.klasorArsivYaz(db, [k.id], arsiv, kisiId);
 }
