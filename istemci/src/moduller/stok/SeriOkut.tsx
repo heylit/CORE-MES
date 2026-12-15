@@ -109,7 +109,7 @@ export function SeriOkut({ komut: ustKomut }: { komut?: KomutIsleyici }) {
       <div className="tc-stok-eylem">
         <Dugme simge="x" disabled={!sonAcik} onClick={() => sonAcik && sil(sonAcik)}>Sonuncuyu sil</Dugme>
         <Dugme tur="birincil" simge="check" disabled={!liste} onClick={bitir}>Bitir, bilgisayarda devam</Dugme>
-        {stokOkur && <Link to="/stok/seri-listeler">Seri listeler</Link>}
+        {stokOkur && <Link to="/stok?pencere=seri-listeler">Seri listeler</Link>}
       </div>
     </div>
   );

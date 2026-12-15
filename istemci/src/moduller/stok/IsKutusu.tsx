@@ -18,7 +18,7 @@ const TON_SIRASI: Record<Is['ton'], number> = { hata: 0, uyari: 1, bilgi: 2, not
 // Önizlemedeki "Bekleyen işler": veri olan iş satır olur; sayım süresi tanımlı değilse uydurulmaz, söylenir (DEP-15).
 export function isler(k: IsKutusuCevabi, eslenmemis = 0): Is[] {
   const l: Is[] = [];
-  if ((k.teslimBekleyenIstek ?? 0) > 0) l.push({ ton: 'bilgi', baslik: `${k.teslimBekleyenIstek} malzeme isteği teslim bekliyor`, alt: 'İstenen malzeme hazırlanıp teslim edilmeli.', yol: '/stok/hazirlik', eylem: 'İstekler' });
+  if ((k.teslimBekleyenIstek ?? 0) > 0) l.push({ ton: 'bilgi', baslik: `${k.teslimBekleyenIstek} malzeme isteği teslim bekliyor`, alt: 'İstenen malzeme hazırlanıp teslim edilmeli.', yol: '/stok?pencere=istekler', eylem: 'İstekler' });
   if ((k.depoyaGelenTeslim ?? 0) > 0) l.push({ ton: 'bilgi', baslik: `${k.depoyaGelenTeslim} teslim depoya geliyor`, alt: 'İstasyondan iade ya da geri gönderilen malzeme; teslim alınınca stok depoya geçer.', yol: '/stok', eylem: 'Teslim al', panel: { sekme: 'al' } });
   if (k.kabuldeBekleyen > 0) l.push({ ton: 'bilgi', baslik: `${k.kabuldeBekleyen} malzeme mal kabul alanında bekliyor`, alt: 'Rafa yerleştirilmeleri gerekiyor.', yol: '/stok/malzemeler?durum=kabulde', eylem: 'Listele' });
   if (k.eksiBakiye > 0) l.push({ ton: 'hata', baslik: `${k.eksiBakiye} bakiye satırı eksiye düştü`, alt: 'Onaylı eksi çıkışlar; sayım ya da düzeltme bekliyor.', yol: '/stok/malzemeler?durum=eksi', eylem: 'Listele' });
@@ -151,7 +151,7 @@ export function IsKutusu({ gomulu = false }: { gomulu?: boolean } = {}) {
           <Link to="/stok/raflar" className="tc-stok-kpi"><strong>%{d.gozToplam ? Math.round((d.gozDolu / d.gozToplam) * 100) : 0}</strong><span>Raf doluluğu ({d.gozDolu}/{d.gozToplam})</span></Link>
           <Link to="/stok/malzemeler?durum=kritik" className={`tc-stok-kpi ${d.kritik + d.eksi ? 'tc-stok-kpi-uyari' : ''}`}><strong>{d.kritik + d.eksi}</strong><span>Kritik ya da eksi</span></Link>
           <Link to="/stok/malzemeler?durum=kabulde" className="tc-stok-kpi"><strong>{d.kabulde}</strong><span>Mal kabul bekleyen</span></Link>
-          <Link to="/stok/hazirlik" className="tc-stok-kpi"><strong>{d.toplamaBekleyen}</strong><span>Açık toplama listesi</span></Link>
+          <Link to="/stok?pencere=istekler" className="tc-stok-kpi"><strong>{d.toplamaBekleyen}</strong><span>Açık toplama listesi</span></Link>
         </div>
       )}
       {d && (

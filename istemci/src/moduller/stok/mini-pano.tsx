@@ -78,7 +78,7 @@ function GelenKabul({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Gelen sevk" simge="down" sayi={sevkSayisi(v.sevk, 'kabul')} altMetin={enEskiMetni(v.sevk, 'kabul', 'kabul bekliyor')} yol="/stok/depo-sevk" />;
 }
 function IstekTeslim({ v }: { v: StokPanoVerisi }) {
-  return <MiniPanoKutucugu baslik="Malzeme isteği" simge="list" sayi={v.kutu === undefined || v.kutu === null ? v.kutu : (v.kutu.teslimBekleyenIstek ?? null)} altMetin="teslim bekliyor" ton="uyari" yol="/stok/hazirlik" />;
+  return <MiniPanoKutucugu baslik="Malzeme isteği" simge="list" sayi={v.kutu === undefined || v.kutu === null ? v.kutu : (v.kutu.teslimBekleyenIstek ?? null)} altMetin="teslim bekliyor" ton="uyari" yol="/stok?pencere=istekler" />;
 }
 function RafaYerlesecek({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Rafa yerleşecek" simge="pallet" sayi={v.kutu === null ? null : v.kutu?.kabuldeBekleyen} altMetin="mal kabul alanında" yol="/stok/malzemeler?durum=kabulde" />;

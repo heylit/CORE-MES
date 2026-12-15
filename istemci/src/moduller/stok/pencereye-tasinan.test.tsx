@@ -6,7 +6,13 @@ import type { IsKutusuCevabi, MalKabulOzeti } from '#paylasilan/sozlesme/stok.ts
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 import { ISLER_BOS } from './isler-ornek.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { DEPOCU, MUDUR, OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
+import { AramaPenceresi } from './Arama.tsx';
+import { MalzemeBolumIcerigi } from './MalzemeBolumleri.tsx';
+import { StokPanosu } from './mini-pano.tsx';
+import { anaSayfaKartlari } from './ana-sayfa.tsx';
+import { SeriOkut } from './SeriOkut.tsx';
 
 // 4470 D8a: komut kartı, başlangıç stoğu ve yerleşim düzenleyici ayrı sayfa değil, kendi sayfasının penceresidir. Pencere
 // adreste durur (yer imi ve eski adres açar); kapanınca yalnız pencere parametresi silinir, sayfa değişmez. Veriler uydurmadır.
@@ -105,5 +111,112 @@ describe('Yerleşim düzenleyici Raflar sekmesinin penceresi (4470 D8a)', () => 
     await screen.findByRole('tab', { name: /Depo haritası/, selected: true });
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
+  });
+});
+
+// 4470 D8b: sayım ve düzeltme, seri listeler ve malzeme istekleri Depo işleri'nin penceresidir.
+describe('Sayım, seri listeler ve malzeme istekleri Depo işleri penceresinde (4470 D8b)', () => {
+  const YOLLAR = {
+    ...ISLER,
+    'GET /stok/malzeme-istekleri': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }), 'GET /stok/toplamalar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
+    'GET /stok/seri-listeler': () => json(200, { listeler: [] }), 'GET /stok/sayim-farklari': () => json(200, { farklar: [], esikler: [] }),
+  };
+  it.each([
+    [/Malzeme istekleri ve toplama/, 'Malzeme istekleri', 'istekler', /Üretimin istediği malzemeyi/],
+    [/Sayım düzeltme ve onaylar/, 'Sayım ve düzeltme', 'sayim', /fark ikinci yetkilinin onayıyla/],
+    [/^Seri listeler/, 'Seri listeler', 'seri-listeler', /Telefonda Seri modunda/],
+  ])('Diğer işlemler > %s sayfa değiştirmeden pencereyi açar; kapatınca pencere parametresi silinir', async (madde, baslik, pencereAdi, metin) => {
+    sunucuKur(MUDUR, YOLLAR);
+    ac('/stok?tur=istek');
+    fireEvent.click(await screen.findByRole('button', { name: 'Depo işleri: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: madde }));
+    const pencere = await screen.findByRole('dialog', { name: baslik });
+    expect(konum()).toBe(`/stok?tur=istek&pencere=${pencereAdi}`);
+    expect(await within(pencere).findByText(metin)).toBeTruthy();
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: baslik })).toBeNull());
+    expect(konum()).toBe('/stok?tur=istek');
+  });
+
+  it('sayım penceresi kapanınca sekme ve malzeme parametresi de silinir', async () => {
+    sunucuKur(DEPOCU, YOLLAR);
+    ac('/stok/sayim-duzeltme?sekme=sifirla&malzeme=921');
+    const pencere = await screen.findByRole('dialog', { name: 'Sayım ve düzeltme' });
+    expect(await within(pencere).findByRole('tab', { name: /Kartı sıfırla/, selected: true })).toBeTruthy();
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
+    await waitFor(() => expect(konum()).toBe('/stok'));
+  });
+
+  it('toplama listesinin içi sayfa olarak kalır, pencereye yönlenmez', async () => {
+    sunucuKur(MUDUR, YOLLAR);
+    ac('/stok/hazirlik/3');
+    await waitFor(() => expect(konum()).toBe('/stok/hazirlik/3'));
+    expect(screen.queryByRole('dialog', { name: 'Malzeme istekleri' })).toBeNull();
+  });
+});
+
+// 4470 D8b Test bakışı: menü maddesinin yetkisi, "Stoğu sıfırla" bağının açılışı ve bu dilimde değişen bağların hedefi.
+describe('D8b pencerelerine giden yollar (4470 D8b)', () => {
+  const YOLLAR = {
+    ...ISLER, 'GET /stok/sayim-farklari': () => json(200, { farklar: [], esikler: [] }),
+  };
+  const SAYIM_ONAYCISI: Kullanici = { id: 8, ad: 'Deneme Onaycı', islemler: ['sayfa.stok', 'stok.sayim-onayla'] };
+  it.each([
+    ['sayım işlemi olmayan', OKUYUCU, false], ['yalnız sayım yapan', DEPOCU, true], ['yalnız sayım onaylayan', SAYIM_ONAYCISI, true],
+  ] as const)('"Sayım düzeltme ve onaylar" menü maddesi %s kişide %s', async (_ad, kisi, gorur) => {
+    sunucuKur(kisi, YOLLAR);
+    ac('/stok');
+    fireEvent.click(await screen.findByRole('button', { name: 'Depo işleri: diğer işlemler' }));
+    await screen.findByRole('menuitem', { name: /Komut kartını bas/ });
+    expect(screen.queryByRole('menuitem', { name: /Sayım düzeltme ve onaylar/ }) !== null).toBe(gorur);
+  });
+
+  it('malzeme ayrıntısındaki "Stoğu sıfırla" sayım penceresini Kartı sıfırla sekmesinde o malzemeyle açar', async () => {
+    const SATIR = { malzemeId: 901, ad: 'Deneme sac', stokKodu: 'HM-001', tur: 'hammadde', birim: 'kg', toplam: '3', serbest: '3', statude: '0', rezerve: '0', kritikSeviye: null, durum: 'tanimsiz', konumSayisi: 1, konumlar: [], kategoriAdi: null, kartDurumu: null, varsayilanKonum: null, sonHareket: null };
+    const AYRINTI = { satir: SATIR, bakiyeler: [], ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null }, sonHareketler: [], statuKirilimi: [], tanimliStatuler: [], rezerveler: [], bekleyenler: [] };
+    const ADAYLAR = { malzemeId: 901, malzemeAd: 'Deneme sac', kod: 'HM-001', birim: 'kg', rezerveler: [], ayirmaIstekleri: [], satirlar: [] };
+    const istekler = sunucuKur(DEPOCU, {
+      ...YOLLAR, 'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
+      'GET /stok/malzemeler/901/sifirlama': () => json(200, ADAYLAR),
+      'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } }),
+    });
+    ac('/stok/malzemeler/901');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stoğu sıfırla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Sayım ve düzeltme' });
+    expect(konum()).toBe('/stok?pencere=sayim&sekme=sifirla&malzeme=901');
+    expect(await within(pencere).findByRole('tab', { name: /Kartı sıfırla/, selected: true })).toBeTruthy();
+    await waitFor(() => expect(istekler.map((i) => i.yol)).toContain('/stok/malzemeler/901/sifirlama'));
+  });
+
+  function bagliAc(ui: React.ReactNode) {
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={istemci}>
+        <BildirimSaglayici>
+          <MemoryRouter initialEntries={['/baslangic']}>
+            <Konum />
+            <Routes><Route path="*" element={ui} /></Routes>
+          </MemoryRouter>
+        </BildirimSaglayici>
+      </QueryClientProvider>,
+    );
+  }
+  const KUTU = { ...BOS_KUTU, teslimBekleyenIstek: 2, depoyaGelenTeslim: 0, defterFarki: null };
+  it.each([
+    ['Arama "Malzeme istekleri" kısayolu', () => <AramaPenceresi kapat={() => undefined} />, {}, () => screen.findByRole('button', { name: 'Malzeme istekleri' }), '/stok?pencere=istekler'],
+    ['malzeme Sayım sekmesi "Sayım ve düzeltme" bağı', () => <MalzemeBolumIcerigi bolum="sayim" id={901} m={{} as never} />,
+      { 'GET /stok/sayim-duzeltmeleri': () => json(200, { satirlar: [], kesildi: false }) }, () => screen.findByRole('link', { name: 'Sayım ve düzeltme' }), '/stok?pencere=sayim'],
+    ['mini pano "Malzeme isteği" kutucuğu', () => <StokPanosu />,
+      { 'GET /stok/is-kutusu': () => json(200, KUTU), 'GET /stok/depo-sevk': () => json(200, { satirlar: [] }) }, () => screen.findByRole('button', { name: /Malzeme isteği/ }), '/stok?pencere=istekler'],
+    ['ana sayfa "Açık malzeme istekleri" kartı', () => <>{anaSayfaKartlari.filter((k) => k.bolum !== 'yonetim').map((k) => <k.ekran key={k.anahtar} />)}</>,
+      { 'GET /stok/ozet': () => json(200, { acikIstek: 3, dusukStok: 0, sayimBekleyen: 0, eksikEmir: 0 }) },
+      async () => (await screen.findByText('Açık malzeme istekleri')).closest('a') as HTMLElement, '/stok?pencere=istekler'],
+    ['telefon Seri okut "Seri listeler" bağı', () => <SeriOkut />, { 'GET /stok/seri-listeler': () => json(200, { listeler: [] }) },
+      () => screen.findByRole('link', { name: 'Seri listeler' }), '/stok?pencere=seri-listeler'],
+  ] as const)('%s yeni pencere adresine gider', async (_ad, ui, yollar, bul, hedef) => {
+    sunucuKur(MUDUR, yollar);
+    bagliAc(ui());
+    fireEvent.click(await bul());
+    await waitFor(() => expect(konum()).toBe(hedef));
   });
 });

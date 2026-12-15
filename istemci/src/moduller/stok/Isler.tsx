@@ -11,7 +11,9 @@ import { HareketTablosu } from './Hareketler.tsx';
 import { IsKutusu } from './IsKutusu.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import { DepoSevk } from './DepoSevk.tsx';
-import { IstekTeslimi } from './Hazirlik.tsx';
+import { IstekTeslimi, MalzemeIstekleri } from './Hazirlik.tsx';
+import { SayimDuzeltme } from './SayimDuzeltme.tsx';
+import { SeriListeler } from './SeriListeler.tsx';
 import { KomutKarti } from './KomutKarti.tsx';
 import { paneliAc, type PanelIstegi } from './panel-olayi.ts';
 import { MalKabul } from './MalKabul.tsx';
@@ -20,10 +22,10 @@ import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-type IsPenceresi = 'mal-kabul' | 'transfer' | 'sevk' | 'teslim' | 'komut-karti';
-const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'sevk', 'teslim', 'komut-karti'];
+type IsPenceresi = 'mal-kabul' | 'transfer' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler';
+const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
-const PENCERE_PARAMETRELERI = ['pencere', 'kabulSatiri', 'sevkKalemi', 'istek', 'sekme', 'logoDurumu'];
+const PENCERE_PARAMETRELERI = ['pencere', 'kabulSatiri', 'sevkKalemi', 'istek', 'sekme', 'logoDurumu', 'malzeme'];
 export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi };
 interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
@@ -31,7 +33,7 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   const [kaynak, alt] = s.anahtar.split(':');
   if (kaynak === 'toplama' && id !== null) return { yol: `/stok/hazirlik/${id}` };
   if (kaynak === 'teslim') return { panel: { sekme: 'al' } };
-  if (kaynak === 'sayim-farki') return { yol: '/stok/sayim-duzeltme?sekme=onay' };
+  if (kaynak === 'sayim-farki') return { pencere: 'sayim', ek: { sekme: 'onay' } };
   if (kaynak === 'defter') return { yol: '/stok/malzemeler?gorunum=defter' };
   if (kaynak !== 'pano') return null;
   if (alt === 'eksi' || alt === 'kritik') return { yol: `/stok/malzemeler?durum=${alt}` };
@@ -67,13 +69,15 @@ const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
 // Çip sırası TUR'un sırasıdır; sözleşmedeki liste değer olarak ithal edilmez (istemciye zod girmesin).
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
-const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı' };
+const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
+  sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri' };
 function IsPenceresiAc({ pencere, kabulSatiri, istek, kapat }: { pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; kapat: () => void }) {
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} />;
   return (
     <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
       {pencere === 'mal-kabul' ? <MalKabul gomulu {...(kabulSatiri === null ? {} : { siparisSatirId: kabulSatiri })} />
-        : pencere === 'transfer' ? <Sepet gomulu /> : pencere === 'komut-karti' ? <KomutKarti /> : <DepoSevk gomulu />}
+        : pencere === 'transfer' ? <Sepet gomulu /> : pencere === 'komut-karti' ? <KomutKarti /> : pencere === 'sayim' ? <SayimDuzeltme />
+        : pencere === 'seri-listeler' ? <SeriListeler /> : pencere === 'istekler' ? <MalzemeIstekleri /> : <DepoSevk gomulu />}
     </Pencere>
   );
 }
@@ -138,13 +142,13 @@ export function Isler() {
             { anahtar: 'sayim', baslik: 'Sayım yap', simge: 'check', sec: () => { void yonlendir('/stok/okut?kip=say'); } },
             { anahtar: 'seri', baslik: 'Seri liste okut', simge: 'list', sec: () => { void yonlendir('/stok/okut?kip=seri'); } },
             { anahtar: 'komut', baslik: 'Komut kartını bas', simge: 'printer', sec: () => hedefeGit({ pencere: 'komut-karti' }) },
-            { anahtar: 'istekler', baslik: 'Malzeme istekleri ve toplama', simge: 'list', sec: () => { void yonlendir('/stok/hazirlik'); } },
-            ...(sayimGorur ? [{ anahtar: 'sayimlar', baslik: 'Sayım düzeltme ve onaylar', simge: 'check' as const, sec: () => { void yonlendir('/stok/sayim-duzeltme'); } }] : []),
+            { anahtar: 'istekler', baslik: 'Malzeme istekleri ve toplama', simge: 'list', sec: () => hedefeGit({ pencere: 'istekler' }) },
+            ...(sayimGorur ? [{ anahtar: 'sayimlar', baslik: 'Sayım düzeltme ve onaylar', simge: 'check' as const, sec: () => hedefeGit({ pencere: 'sayim' }) }] : []),
             ...(defterGorur ? [{ anahtar: 'defter', baslik: 'Defter farkları', simge: 'alert' as const, sec: () => { void yonlendir('/stok/malzemeler?gorunum=defter'); } }] : []),
             { anahtar: 'hareketler', baslik: 'Bütün hareketler', simge: 'sort', sec: () => { void yonlendir('/stok/hareketler'); } },
             { anahtar: 'fisler', baslik: 'Malzeme fişleri', simge: 'file', sec: () => { void yonlendir('/stok/malzeme-fisleri'); } },
             { anahtar: 'akis', baslik: 'Malzeme akışı', simge: 'route', sec: () => { void yonlendir('/stok/refakat-kartlari'); } },
-            { anahtar: 'seri-listeler', baslik: 'Seri listeler', simge: 'list', sec: () => { void yonlendir('/stok/seri-listeler'); } },
+            { anahtar: 'seri-listeler', baslik: 'Seri listeler', simge: 'list', sec: () => hedefeGit({ pencere: 'seri-listeler' }) },
           ]} />
         </>} />
       <Sekmeler etiket="Depo işleri bölümleri" sekmeler={sekmeler} secili={bolum} sec={(b) => yaz({ bolum: b === 'bekleyen' ? '' : b })} />

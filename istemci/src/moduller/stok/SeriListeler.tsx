@@ -8,7 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { aktarimKodlari } from './okutarak-sayim.ts';
 import { stokKodCozAnahtari } from './OkutmaSonucu.tsx';
-import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
+import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { blokOnerisi, csvMetni, SERI_TURU_ADI, secilebilir, seriBloklari, seriTuru, sayimPlani, tasimaPlani, type Atlanan } from './seri-liste.ts';
 import { SERI_ANAHTARI, SERI_SIMGESI } from './SeriOkut.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
@@ -28,6 +28,7 @@ function satirAdi(s: SeriSatiri, c: KodCozCevabi | undefined): { ad: string; alt
   return { ad, alt: yerler ? `Kayıtta: ${yerler}${c.bakiyeler.length > 3 ? '…' : ''}` : 'Stokta yok' };
 }
 
+// 4470 D8b: Depo işleri'nin "Seri listeler" penceresi (eski /stok/seri-listeler buraya yönlenir).
 export function SeriListeler() {
   const istemci = useQueryClient();
   const listeler = useQuery({ queryKey: SERI_ANAHTARI, queryFn: () => api.get<SeriListelerCevabi>('/stok/seri-listeler') });
@@ -41,8 +42,10 @@ export function SeriListeler() {
   const id = secili !== null && acik.some((l) => l.id === secili) ? secili : acik[0]?.id ?? null;
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik="Seri listeler" aciklama="Telefonda Seri modunda ya da okuyucu hafızasından toplananlar. Düzelt, seç, bir işe ver; kayıt yalnız işi onaylayınca yazılır."
-        sag={<Dugme simge="list" onClick={() => setAktarim('')}>Hafızadan aktar</Dugme>} />
+      <div className="tc-stok-bas">
+        <p className="tc-stok-not">Telefonda Seri modunda ya da okuyucu hafızasından toplananlar. Düzelt, seç, bir işe ver; kayıt yalnız işi onaylayınca yazılır.</p>
+        <Dugme simge="list" onClick={() => setAktarim('')}>Hafızadan aktar</Dugme>
+      </div>
       {listeler.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(listeler.error)} yenile={() => void listeler.refetch()} /> : (
         <div className="tc-stok-seri-duzen">
           <Kart baslik="Açık listeler" simge="list">

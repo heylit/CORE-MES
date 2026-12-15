@@ -299,7 +299,7 @@ export function MalzemeAyrinti() {
           {sepetYetkisi && <Dugme simge="box" onClick={() => setIslem({ tur: 'sepet' })}>Sepete ekle</Dugme>}
           <EtiketMerkeziDugmesi tur="malzeme" simge="scan" idler={[id]}>QR etiketi</EtiketMerkeziDugmesi>
           {tanimlar && <Dugme simge="tool" onClick={() => setIslem({ tur: 'ayar' })}>Stok ayarı</Dugme>}
-          {sayabilir && <Link to={`/stok/sayim-duzeltme?sekme=sifirla&malzeme=${s.malzemeId}`}><Dugme simge="x">Stoğu sıfırla</Dugme></Link>}
+          {sayabilir && <Link to={`/stok?pencere=sayim&sekme=sifirla&malzeme=${s.malzemeId}`}><Dugme simge="x">Stoğu sıfırla</Dugme></Link>}
           <GecmisDugmesi kayitlar={[{ tablo: 'stok_malzeme_ayari', anahtar: { malzeme_id: s.malzemeId } }]} />
         </>} />
       <MalzemeOzetSeridi m={m.data} />
