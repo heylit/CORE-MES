@@ -53,3 +53,9 @@ export const URETIM_AKISI_YER_ISLEMLERI = ['istek', 'teslim', 'fason'] as const;
 export const URETIM_AKISI_YER_DURUMLARI = ['istendi', 'yolda', 'alindi'] as const;
 export const URETIM_AKISI_YER_YONLERI = ['nereden', 'nereye'] as const;
 export type UretimAkisiYerYonu = (typeof URETIM_AKISI_YER_YONLERI)[number];
+
+// 4500: Malzeme/Stok satırının akıştan düzeltilmesi. hareket: stok hareketi (alınmış teslimin taşıması dahil); teslim: yoldaki teslim.
+export const URETIM_AKISI_STOK_DUZELTME_TURLERI = ['hareket', 'teslim'] as const;
+export type UretimAkisiStokDuzeltmeTuru = (typeof URETIM_AKISI_STOK_DUZELTME_TURLERI)[number];
+export const URETIM_AKISI_STOK_EYLEMLERI = ['nereye', 'nereden', 'miktar', 'geri_al', 'geri_cek'] as const;
+export type UretimAkisiStokEylemi = (typeof URETIM_AKISI_STOK_EYLEMLERI)[number];

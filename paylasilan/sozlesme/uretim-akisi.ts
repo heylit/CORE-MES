@@ -5,6 +5,7 @@ import {
   URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_SONUCLARI,
   URETIM_AKISI_SUZULEN_SUTUNLAR,
   URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_YONLERI,
+  URETIM_AKISI_STOK_DUZELTME_TURLERI, URETIM_AKISI_STOK_EYLEMLERI,
 } from './uretim-akisi-sabitleri.ts';
 
 // 4218 dilim 1 (karar madde 1 A): Üretim Emirleri'ndeki "Üretim akışı" listesi. Her giriş ve her reddedilen komut bir satırdır;
@@ -75,6 +76,17 @@ export const uretimAkisiYerSecimi = uretimAkisiYeri.extend({
 });
 export const uretimAkisiGireni = z.object({ malzemeId: KIMLIK, ad: z.string(), miktar: z.string().nullable(), birim: z.string().nullable() });
 
+// 4500: Malzeme ve Stok satırının akıştan düzeltilmesi. tur/id: düzeltilen kayıt (stok hareketi ya da yoldaki teslim); eylemler
+// satırda açılabilenler; engel: düzeltilemiyorsa nedeni (düğme pasif, neden yazılı); kapanisKilitli: emrin kapanışı onaylı.
+export const uretimAkisiStokDuzeltmesi = z.object({
+  tur: z.enum(URETIM_AKISI_STOK_DUZELTME_TURLERI),
+  id: KIMLIK,
+  eylemler: z.array(z.enum(URETIM_AKISI_STOK_EYLEMLERI)),
+  engel: z.string().nullable(),
+  kapanisKilitli: z.boolean(),
+});
+export type UretimAkisiStokDuzeltmesi = z.infer<typeof uretimAkisiStokDuzeltmesi>;
+
 export const uretimAkisiSatiri = z.object({
   id: z.string(),
   zaman: zamanSemasi,
@@ -102,6 +114,9 @@ export const uretimAkisiSatiri = z.object({
   nereye: uretimAkisiYerSecimi.nullable(),
   // 4276: saat girilmeden yazılmış elle sayım; ekran zamanı yalnız tarih olarak gösterir. Öteki satırlarda yok.
   saatsiz: z.literal(true).optional(),
+  // 4500: Malzeme/Stok satırında düzeltme bilgisi; emre bağlı olmayan üretim yeri hareketinde emirsiz işareti.
+  stokDuzelt: uretimAkisiStokDuzeltmesi.optional(),
+  emirsiz: z.literal(true).optional(),
 });
 
 const asamaSayisi = z.object({ toplam: z.number().int().nonnegative(), sorunlu: z.number().int().nonnegative() });

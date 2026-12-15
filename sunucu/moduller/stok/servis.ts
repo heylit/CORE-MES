@@ -20,3 +20,4 @@ export * from './servis/baslangic.ts';
 export * from './servis/kontrol.ts';
 export * from './servis/sayim-duzeltme.ts';
 export * from './servis/isler.ts';
+export * from './servis/akis-duzelt.ts';

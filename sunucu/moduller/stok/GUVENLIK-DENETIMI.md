@@ -177,3 +177,11 @@ taşıyan her rol, kişiye verilen ek ve kişiden alınan kısıt dört eyleme k
 | `stok.harita-yaz` | `POST /stok/harita-bolumleri/:id/depo`, `/harita-bolumleri/toplu-depo`, `/depo-goz-kalemleri/yaz`, `/depo-goz-kalemleri/sil`, `/yerlesim/kaydet`; Fabrika Haritası'nda açılan bölümün deposu | aynı test; `atolye/bolum-olayi.test.ts` |
 | `stok.malzeme-ayari` | `POST /stok/malzemeler/:id/ayar-duzenle` | aynı test |
 | konum, raf ya da harita eyleminden biri | `POST /stok/konumlar/haritadan-esle` (raf ve harita kaydının ardından koşar; yalnız haritada var olanı konuma çevirir) | aynı test: malzeme ayarı eylemi ve eski işlem 403 |
+
+## Üretim akışından düzeltme (4500)
+
+| Uç | İşlem | Sunucudaki kurallar | İzinli test | Reddeden test |
+|---|---|---|---|---|
+| `GET /stok/akis-duzelt/yerler` | okuma (`sayfa.stok` ya da stok işlemi) | D1 iskelet: 409 "henüz açılmadı"; yer listesi D3'te | `akis-duzelt.test.ts` yetkili 409 | aynı test: işlemsiz rol 403 |
+| `POST /stok/hareketler/:id/akis-duzelt` | `stok.geri-al` (taşımada `stok.transfer` ya da akış teslimiyse `stok.istek` D3'te servis içinde); `eksiOnay` `stok.eksi-onayla` | tekrar korumalı; D1 iskelet 409; ters + doğrusu tek işlem D3 | aynı test | aynı test: 403; neden boş ve tanımsız eylem 400 |
+| `POST /stok/teslimler/:id/akis-duzelt` | `stok.istek` | tekrar korumalı; D1 iskelet 409; yoldaki teslimde geri çek ve hedefi düzelt D3 | aynı test | aynı test: 403 |
