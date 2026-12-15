@@ -480,12 +480,12 @@ describe('4417 iş tuşları', () => {
     expect(within(kart).getByText('ORN-K1')).toBeTruthy();
   });
 
-  it('4507 madde 1: emirli talepte Proje satırı "(emirden)" der; emirsiz projeli talepte demez; projesizde satır yok', async () => {
+  it('4507 madde 1: emirli talepte Proje satırının etiketi "(emirden)" der; emirsiz projeli talepte demez; projesizde satır yok', async () => {
     liste = [talep(1, { uretimEmriNo: 'ORN-UE-0031', proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2, { proje: { id: 6, kod: 'ORN-PRJ-6', ad: 'ORN diğer' } }), talep(3)];
     sunucuKur();
     sayfa(YAZAN);
     await talebiAc('ST-2026-001');
-    expect((await screen.findByText('Proje')).nextElementSibling?.textContent).toBe('ORN-PRJ-5 · ORN proje (emirden)');
+    expect((await screen.findByText('Proje (emirden)')).nextElementSibling?.textContent).toBe('ORN-PRJ-5 · ORN proje');
     cleanup();
     sunucuKur();
     sayfa(YAZAN);
