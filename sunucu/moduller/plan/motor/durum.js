@@ -219,7 +219,14 @@ const mtKok = id => String(id).split('/')[0];
 /** @param {MotorDurumu} [st] */
 function mtStUygula(st) {
   const B = {};
-  for (const s of st.D.siparisler) if (s.ust) { const k = mtKok(s.id); B[k] = { ust: s.ust, adim: s.ustAdim, birim: +s.birim || 1, derin: (k.match(/-Y\d+/g) || []).length }; s.termin = null; }
+  for (const s of st.D.siparisler) if (s.ust) { const k = mtKok(s.id); B[k] = { ust: s.ust, adim: s.ustAdim, birim: +s.birim || 1, derin: 0 }; }
+  /* 4498 D2: derinlik bağ zincirinin uzunluğudur (düğümde "-Y" sayısıyla aynı; ayrı alt emirde kimlikte "-Y" yok). Döngülü zincirde bağ
+     kurulmaz (Risk U3): döngüdeki her bağ silinir, emir kendi terminiyle bağımsız kalır. */
+  const derin = (k, g = new Set()) => { if (!B[k]) return 0; if (g.has(k)) return -1; g.add(k); const d = derin(mtKok(B[k].ust), g); return d < 0 ? -1 : d + 1; };
+  const dongu = new Set(Object.keys(B).filter(k => derin(k) < 0));
+  for (const k of dongu) delete B[k];
+  for (const k of Object.keys(B)) B[k].derin = derin(k);
+  for (const s of st.D.siparisler) if (B[mtKok(s.id)]) s.termin = null;
   if (Object.keys(B).length) st.montaj = B;
   return st;
 }

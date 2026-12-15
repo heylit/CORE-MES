@@ -40,6 +40,8 @@ export { acikRevizyonSayisi, adimBilesenleri, adimIlkParcaSecimleri, adimEtkinSu
 export { emirRotaKunyeleri, revizyonYururlukleri } from './servis.ts';
 // 1476-E: çok katmanlı emirde düğümün patlatmadaki rota revizyonu ve malzemesi; yetki denetlemez.
 export { patlatmaDugumleri, patlatmaRevizyonu } from './servis.ts';
+// 4498 D2: patlatmanın düğüm satırları tüketen düğüm ve adımla; yetki denetlemez.
+export { type PatlatmaTuketeni, patlatmaTuketenleri } from './servis.ts';
 export type { PatlatmaDugumu } from './servis.ts';
 export {
   adimMiktarlari, agaciAc, akisiCikar, akisliBaslayabilirMi, akisliIslenebilirAdet, etkinSure, girdiOlabilirMi, isEmriKaynagi, kaynaktakiSure, teorikSure, yeniOpNo,
