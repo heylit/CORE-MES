@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { tarihSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { dosyaOzeti } from './dosya.ts';
 import { TD_DURUMLARI, TD_KAYNAKLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
 
 // 4513: tedarikçi değerlendirme uçlarının şemaları. Puan yoksa null; sıfır yazılmaz. Durumu olmayan firma "Değerlendirme yok" (null).
@@ -16,3 +17,60 @@ export const tdListeSatiri = z.object({
 export type TdListeSatiri = z.output<typeof tdListeSatiri>;
 export const tdListeCevabi = z.object({ firmalar: z.array(tdListeSatiri) });
 export type TdListeCevabi = z.output<typeof tdListeCevabi>;
+
+// 4513 D2: firmanın sicil kartı ve ilk değerlendirme formu (TL.002 FR.003).
+const yolSayisi = z.coerce.number<number>().int().positive().max(2147483647);
+export const tdFirmaParametresi = z.object({ firmaId: yolSayisi });
+export const tdDegerlendirmeParametresi = z.object({ id: yolSayisi });
+export const tdBelgeParametresi = z.object({ id: yolSayisi, ozet: dosyaOzeti });
+
+const soruNo = z.string().regex(/^(10|[1-9])\.(1[0-3]|[1-9])$/);
+export const tdCevap = z.object({
+  soruNo,
+  cevap: z.enum(['evet', 'hayir', 'ud']),
+  gerekce: z.string().trim().min(1).max(300).nullable(),
+  belgeKimligi: dosyaOzeti.nullable(),
+  gecerlilikBitis: tarihSemasi.nullable(),
+});
+export type TdCevap = z.output<typeof tdCevap>;
+// Yalnız değişen cevaplar gelir; boş bırakılan soru gönderilmez (cevap silinmez, taslakta değiştirilir).
+export const tdCevapGovdesi = z.object({ surum: z.number().int().positive(), cevaplar: z.array(tdCevap).min(1).max(56) });
+export type TdCevapGovdesi = z.output<typeof tdCevapGovdesi>;
+export const tdCevapCevabi = z.object({ surum: z.number().int().positive(), puan: z.number().nullable() });
+export const tdAcCevabi = z.object({ id: z.number().int().positive(), surum: z.number().int().positive() });
+export const tdBelgeGovdesi = z.object({ ozet: dosyaOzeti, ad: z.string().trim().min(1).max(200) });
+export const tdBelgeCevabi = z.object({ ozet: z.string(), ad: z.string(), boyut: z.number().int().nonnegative(), tur: z.string() });
+export type TdBelgeCevabi = z.output<typeof tdBelgeCevabi>;
+
+const tdAsama = z.enum(['taslak', 'onay_bekliyor', 'onaylandi', 'geri_gonderildi']);
+export const tdAyrintiCevabi = z.object({
+  firma: z.object({ id: z.number().int().positive(), kod: z.string().nullable(), ad: z.string() }),
+  durum: z.enum(TD_DURUMLARI).nullable(),
+  kaynak: z.enum(TD_KAYNAKLARI).nullable(),
+  ilkPuan: z.number().nullable(),
+  anlikPuan: z.number().nullable(),
+  sonrakiDegerlendirme: tarihSemasi.nullable(),
+  // Açık (onaylanmamış) değerlendirme; yoksa son onaylanan; hiç yoksa null.
+  degerlendirme: z.object({
+    id: z.number().int().positive(),
+    tur: z.enum(['ilk', 'yeniden']),
+    asama: tdAsama,
+    surum: z.number().int().positive(),
+    cevaplar: z.array(tdCevap.extend({ belgeAdi: z.string().nullable() })),
+    degerlendirenler: z.array(z.string()),
+    gonderen: z.string().nullable(),
+    gonderim: zamanSemasi.nullable(),
+  }).nullable(),
+  gecmis: z.array(z.object({
+    id: z.number().int().positive(),
+    tur: z.enum(['ilk', 'yeniden']),
+    asama: tdAsama,
+    puan: z.number().nullable(),
+    sonuc: z.enum(['onayli', 'sartli_onayli', 'uygun_degil']).nullable(),
+    olusturma: zamanSemasi,
+    olusturan: z.string().nullable(),
+    onaylayan: z.string().nullable(),
+    onay: zamanSemasi.nullable(),
+  })),
+});
+export type TdAyrintiCevabi = z.output<typeof tdAyrintiCevabi>;
