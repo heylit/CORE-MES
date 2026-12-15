@@ -23,7 +23,7 @@ export interface SecilenKart {
 // 2120: satırda kartın adı, altında Açıklama 1-3; ad yoksa tire, açıklama yoksa ikinci satır çizilmez.
 export function KalemMetni({ ad, aciklamalar }: { ad: string | null; aciklamalar: readonly string[] }) {
   return (
-    <span className="tc-sp-kalem">
+    <span className="tc-sp-kalem-metni">
       <span>{ad ?? '—'}</span>
       {aciklamalar.length > 0 && <span className="tc-sp-kalem-ac">{aciklamalar.join(' · ')}</span>}
     </span>
