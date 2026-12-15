@@ -238,3 +238,6 @@ export const akisDuzeltYerleriOku = (db: Db, a: AkisDuzeltAnahtari, yon: 'nereye
       ORDER BY (k.tur IN ('istasyon', 'ara_alan', 'uretim_cikisi')) DESC, k.kod, k.id LIMIT 500`,
     [a.malzemeId, a.partiId, a.statuId, a.kalite],
   );
+// 4500 D5 (Risk D3 U4): akıştan düzeltilen istekli teslimin yerine yazılan teslim aynı isteğe bağlanır (istek yeniden açık kalmasın).
+export const teslimIstegeBagla = (db: Db, teslimId: number, istekId: number): Promise<unknown[]> =>
+  db.sorgu('UPDATE stok_teslim SET istek_id = $2 WHERE id = $1 AND istek_id IS NULL RETURNING id', [teslimId, istekId]);
