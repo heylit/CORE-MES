@@ -1,6 +1,9 @@
 /* 4513 Tedarikçi değerlendirme: yalnız tasarım değişkenleri. */
 .td-liste, .td-sicil { display: grid; gap: var(--b-4); min-width: 0; }
 .td-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+/* İki süzgeç satırı ayırt edilsin: ikinci satırın başında kısa ad (Arayüz D5). */
+.td-suzgec-satiri { display: flex; align-items: center; gap: var(--b-2); min-width: 0; }
+.td-suzgec-etiketi { flex: none; color: var(--muted); font-size: var(--yazi-s); }
 .td-uyari { color: var(--hold); }
 .td-alt { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .td-gostergeler { display: grid; gap: var(--b-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -25,6 +28,8 @@
 .td-dosya { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; font-size: var(--yazi-s); min-width: 0; }
 .td-dosya input { max-width: 100%; }
 .td-belgeler { display: grid; gap: var(--b-2); margin: 0; padding-left: var(--b-4); }
+/* %130 büyütmede (dar telefon) iki sütunlu kartta alt metin kelime ortasından kırılıyordu (Arayüz D4): tek sütun. */
+@media (max-width: 359px) { .td-gostergeler { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 768px) {
   .td-gostergeler { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .td-soru { grid-template-columns: auto minmax(0, 1fr) auto; }

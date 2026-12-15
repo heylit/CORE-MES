@@ -116,6 +116,15 @@ describe('Tedarikçi muafiyeti ve elle durum (gerçek PostgreSQL, gerçek giriş
     assert.equal(indir.statusCode, 200);
   });
 
+  test('Risk D4-1: firma başına tek açık öneriyi veritabanı da tutar (durum satırı olmayan firmada uygulama kilidi yok)', async () => {
+    const firma = await firmaAc('Deneme Muaf Tek Acik');
+    const ekle = () => vt().sorgu("INSERT INTO kalite_merkezi_td_muafiyet (firma_id, tur, kanit_kimligi, oneren_id) VALUES ($1, 'kurum', 'deneme', $2)", [firma, yonId]);
+    await ekle();
+    await assert.rejects(ekle(), /kalite_merkezi_td_muafiyet_tek_acik/);
+    await vt().sorgu("UPDATE kalite_merkezi_td_muafiyet SET asama = 'reddedildi', karar_veren_id = (SELECT min(id) FROM kisi WHERE id <> $2), karar = now() WHERE firma_id = $1", [firma, yonId]);
+    await assert.rejects(ekle().then(() => ekle()), /kalite_merkezi_td_muafiyet_tek_acik/);
+  });
+
   test('reddedilen muafiyet durumu değiştirmez; kurum muafiyeti onayında sonraki değerlendirme yok', async () => {
     const firma = await firmaAc('Deneme Muaf Kurum');
     const kanit = await kanitYukle(firma);
