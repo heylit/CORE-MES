@@ -6,7 +6,7 @@ export {
   talimatSablonlari, talimatSablonu, talimatOzeti, talimatEksikTipleri, talimatSablonKopyalari, talimatSablonEkle, talimatSablonKaydet, talimatSablonDurumuYaz,
   emreGelenSablonOzetleri, emreGelenSablonaAdimEkle,
 } from './servis/talimat.ts';
-export { type PatlatmaDugumu, patlatmaDugumleri, patlatmaRevizyonu, patlatmaGetir, patlatmaOnizlemesi, agac, araHalCozucusuKaydet, type AraHalCozucusu, type AraHalCozumu } from './servis/agac.ts';
+export { type PatlatmaDugumu, patlatmaDugumleri, type PatlatmaTuketeni, patlatmaTuketenleri, patlatmaRevizyonu, patlatmaGetir, patlatmaOnizlemesi, agac, araHalCozucusuKaydet, type AraHalCozucusu, type AraHalCozumu } from './servis/agac.ts';
 export { sureler, gerceklesenSureYaz, gerceklesenKabulEt, emirBittiYansit, adimEtkinSureleri, adimEtkinSureleriToplu } from './servis/sureler.ts';
 export {
   type RotaAdimi, type RotaRevizyonu, girdisiEksikRevizyonlar, revizyonGetir, revizyonlar, type DurumRotaAdimi, type DurumRotaRevizyonu, durumRevizyonlari,
