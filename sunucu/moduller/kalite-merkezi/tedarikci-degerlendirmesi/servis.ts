@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
+import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { TD_MUAFIYET_ADLARI, type TdDurumu, type TdFirmaDurumu, type TdMuafiyetTuru } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { TdAyrintiCevabi, TdBelgeCevabi, TdCevapGovdesi, TdElleDurumGovdesi, TdListeCevabi, TdMuafiyetGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
@@ -9,9 +10,9 @@ import { dosyaTutamagi } from '../../dosya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, tedarikciFirmasiMi } from '../kurallar.ts';
-import { tedarikciFirmaSecenekleri, tedarikciOnayDurumlari } from '../servis.ts';
+import { tedarikciFirmaSecenekleri } from '../servis.ts';
 import {
-  ELLE_HEDEF, TD_ILETILERI, cevapReddi, dortGozReddi, durumKorunur, elleGecisReddi, kaliteKaydindanDurum, listeSatiri, muafiyetReddi, muafiyetSonrakisi, onayKarari,
+  ELLE_HEDEF, TD_ILETILERI, cevapReddi, dortGozReddi, durumKorunur, eskiDurumKarsiligi, elleGecisReddi, listeSatiri, muafiyetReddi, muafiyetSonrakisi, onayKarari,
   puanla, tablodanDurum, type ElleGecis,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -22,15 +23,12 @@ const belgeKaydi = (id: number): string => `tedarikci-degerlendirmesi:${id}`;
 // D4: muafiyet kanıtı firmaya bağlanır (öneri kanıttan sonra açılır; reddedilen önerinin kanıtı firmada kalır, silinmez).
 const muafiyetKaydi = (firmaId: number): string => `tedarikci-muafiyeti:${firmaId}`;
 
-// İstenen firmaların değerlendirme durumu (disari). Durum satırı olan firma tablodan, olmayan eski Kalite kaydından okunur; ikisinde de
-// yoksa haritada yoktur ("değerlendirme yok").
+// İstenen firmaların değerlendirme durumu (disari). D6'dan sonra tek kaynak durum tablosudur (eski Kalite kaydı geçiş göçüyle kopyalandı);
+// satırı olmayan firma haritada yoktur ("değerlendirme yok").
 export async function tedarikciDegerlendirmeDurumlari(db: Db, firmaIdler: readonly number[]): Promise<Map<number, TdFirmaDurumu>> {
   const tablo = await sorgular.durumlar(db, firmaIdler);
   const puanlar = new Map((await sorgular.sonOnayliPuanlar(db, tablo.map((d) => d.firmaId))).map((p) => [p.firmaId, Number(p.puan)]));
-  const sonuc = new Map(tablo.map((d) => [d.firmaId, tablodanDurum(d, puanlar.get(d.firmaId) ?? null)]));
-  const kalan = firmaIdler.filter((id) => !sonuc.has(id));
-  for (const [id, d] of await tedarikciOnayDurumlari(db, kalan)) sonuc.set(id, kaliteKaydindanDurum(d));
-  return sonuc;
+  return new Map(tablo.map((d) => [d.firmaId, tablodanDurum(d, puanlar.get(d.firmaId) ?? null)]));
 }
 
 // 4513 D1: değerlendirme listesi. Aktif tedarikçi firmalar, ada göre. D5: DF bitişi, belge bitişi ve uyarılar (bugünle).
@@ -280,4 +278,19 @@ export async function elleDurum(db: Db, kullanici: Kullanici, firmaId: number, g
   if (s === null) throw eskiSurum();
   if (gecis === 'yeniden_ac') await sorgular.degerlendirmeAc(db, firmaId, 'ilk', kullanici.id);
   return s;
+}
+
+// D6 (KMK-2'nin yeni kaynağı): siparişi kapalı durumdaki firmanın askı tarihi = durumun yazıldığı an. Kategori kararları bu firmada onaysız.
+export async function firmaAskilari(db: Db, firmaIdler: readonly number[]): Promise<Map<number, string>> {
+  return new Map((await sorgular.kapaliDurumlar(db, firmaIdler)).map((d) => [d.firmaId, d.zaman]));
+}
+
+// D6: eski tipte (dört değer) firma durumu; kaynak değerlendirme durumudur. Karşılığı olmayan (kapsam dışı) ve durumu olmayan firma yok.
+export async function eskiTipDurumlar(db: Db, firmaIdler: readonly number[]): Promise<Map<number, KmTedarikciDurumu>> {
+  const sonuc = new Map<number, KmTedarikciDurumu>();
+  for (const [id, d] of await tedarikciDegerlendirmeDurumlari(db, firmaIdler)) {
+    const e = eskiDurumKarsiligi(d.durum);
+    if (e !== null) sonuc.set(id, e);
+  }
+  return sonuc;
 }

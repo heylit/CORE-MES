@@ -31,9 +31,9 @@ import {
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
   HATALI_NCR_KAYNAGI, bindeMetni, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
-  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_ASKIDA, TEDARIKCI_KOLEKSIYONU, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
+  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_ASKIDA, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
-import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi, tedarikciOnayDurumlari as onayDurumlari } from './kurallar.ts';
+import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
 import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
@@ -49,6 +49,7 @@ import {
 import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
 import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, parcaDenetlenirMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
 const dosyaTutamak = dosyaTutamagi(KM_MODULU);
 
@@ -85,12 +86,11 @@ export function kaliteAskisindakiTedarikciler(db: Db): Promise<{ kimlik: string;
   return sorgular.onayiOlanlar(db, TEDARIKCI_KOLEKSIYONU, TEDARIKCI_ASKIDA);
 }
 
-// 236 a: istenen firmaların Kalite Merkezi onay durumu (kurallar.ts tedarikciOnayDurumlari). Kaydı olmayan firma haritada yoktur.
+// 236 a, 4513 D6: istenen firmaların onay durumu eski dört değerle. Kaynak değerlendirme durumudur (eski kayıt geçişte kopyalandı, onay
+// alanı salt okunur); durumu olmayan firma haritada yoktur.
 export async function tedarikciOnayDurumlari(db: Db, firmaIdler: readonly number[]): Promise<Map<number, KmTedarikciDurumu>> {
-  const istenen = new Set(firmaIdler);
-  if (istenen.size === 0) return new Map();
-  const firmalar = (await tumFirmalar(db)).filter((f) => istenen.has(f.id));
-  return onayDurumlari(await sorgular.tedarikciKayitlari(db, TEDARIKCI_KOLEKSIYONU), firmalar);
+  if (firmaIdler.length === 0) return new Map();
+  return eskiTipDurumlar(db, firmaIdler);
 }
 
 export async function tedarikciFirmaSecenekleri(db: Db): Promise<KmTedarikciFirmalariCevabi['firmalar']> {
@@ -130,6 +130,9 @@ export async function onayla(
   if (!islemVarMi(kullanici, 'kalite-merkezi.yaz')) throw yetkiYok();
   if (!onayAlaniVarMi(koleksiyon)) throw dogrulama(ILETILER.onayDegeri, 'koleksiyon');
   if (!onayDegeriGecerliMi(koleksiyon, govde)) throw dogrulama(ILETILER.onayDegeri, 'govde');
+  if (koleksiyon === TEDARIKCI_KOLEKSIYONU && tedarikciOnayiDegisiyor(await sorgular.kayitGovdesi(db, koleksiyon, kimlik), govde)) {
+    throw dogrulama(ILETILER.tedarikciOnayiTasindi, 'onay');
+  }
   return kayitYaz(db, kullanici, koleksiyon, kimlik, govde, beklenen, true, karantinaHedefKonumId ?? null, serbestMiktarlar ?? [], kaynakEmirId);
 }
 

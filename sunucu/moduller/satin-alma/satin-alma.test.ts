@@ -1342,21 +1342,21 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     }));
     return { onayli: tamam<Talep>(await kaydet(c.mudur, { ...govde(onayda), onaylar: [onayKaydi()] })), siparis: { teklifId: q.id, siparisNo: '', siparisTarihi: '2026-10-07', beklenenTeslim: '2026-10-20' } };
   };
-  // Kablolamadaki iki bağ: ekran durumu eski Kalite kaydından, sipariş reddi değerlendirme durumundan (4513 7 b).
+  // Kablolamadaki iki bağ: ekran durumu (eski dört değer karşılığı) ve sipariş reddi; ikisi de değerlendirme durumundan (4513 7 b, D6).
   const kaliteBagla = (): void => {
     servis.kaliteDurumuCozucusuKaydet(tedarikciOnayDurumlari);
     servis.degerlendirmeDurumuCozucusuKaydet(async (db, idler) => new Map([...(await tedarikciDegerlendirmeDurumlari(db, idler))].map(([id, d]) => [id, d.durum])));
   };
-  const kaliteKaydi = (kimlik: string) => async (govdesi: Record<string, unknown>, surum: number | null): Promise<number> =>
-    tamam<{ surum: number }>(await istek(c.yonetici, 'POST', `/kalite-merkezi/kayitlar/sup/${kimlik}/onayla`, { govde: govdesi, surum })).surum;
+  // 4513 D6: firma durumu Kalite Merkezi'nin değerlendirme durumundadır; deneme kurulumunda doğrudan yazılır.
+  const durumYaz = (firmaId: number, durum: string) => vt().sorgu(
+    `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, 'elle', 'Deneme', $3)
+     ON CONFLICT (firma_id) DO UPDATE SET durum = EXCLUDED.durum, zaman = clock_timestamp(), surum = kalite_merkezi_td_durum.surum + 1`, [firmaId, durum, kisi.sa!]);
 
   test('SAT-76 (236 a, 4513 7 b): Askıda tedarikçiye sipariş verilmez; Aday uyarıyla verilir; var olan sipariş etkilenmez', async () => {
     kaliteBagla();
     const x = await tedarikciFirma('Deneme Askı Tedarik');
-    // Kalite kaydının adı firmadan farklı: bağ yalnız firma kimliğidir.
-    const kalite = kaliteKaydi('sup_sat76');
     const { onayli, siparis } = await kararliOnayli(x.id, 'Deneme Askı Tedarik');
-    let surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Askıda', firmaId: x.id }, null);
+    await durumYaz(x.id, 'askida');
     const sipariset = (t: Talep) => kaydet(c.sa, { ...govde(t), durum: 'siparis_verildi', karar: { ...t.karar!, siparisler: [siparis] } });
     const red = await sipariset(onayli);
     assert.equal(red.statusCode, 422);
@@ -1364,15 +1364,15 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(tamam<{ talepler: Talep[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((y) => y.id === onayli.id)?.durum, 'onayda');
     const goster = async () => tamam<{ tedarikciler: Tedarikci[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).tedarikciler.find((y) => y.firmaId === x.id)!;
     assert.equal((await goster()).kaliteDurumu, 'Askıda');
-    surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Aday', firmaId: x.id }, surum);
+    await durumYaz(x.id, 'aday');
     assert.equal((await goster()).kaliteDurumu, 'Aday');
     const s = tamam<Talep>(await sipariset(onayli));
     assert.equal(s.durum, 'siparis_verildi');
     // Sipariş verildikten sonra askıya alınan tedarikçinin siparişi düzenlenir (beklenen teslim).
-    surum = await kalite({ ad: 'Kalitedeki başka ad', onay: 'Askıda', firmaId: x.id }, surum);
+    await durumYaz(x.id, 'askida');
     const sonra = tamam<Talep>(await kaydet(c.sa, { ...govde(s), karar: { ...s.karar!, siparisler: s.karar!.siparisler.map((y) => ({ ...y, beklenenTeslim: '2026-11-02' })) } }));
     assert.equal(sonra.karar?.siparisler[0]?.beklenenTeslim, '2026-11-02');
-    await kalite({ ad: 'Kalitedeki başka ad', onay: 'Onaylı', firmaId: x.id }, surum);
+    await durumYaz(x.id, 'onayli');
     await x.pasifle();
   });
 
@@ -1393,17 +1393,22 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await x.pasifle();
   });
 
-  test('E-13 (236 a): firma kimliği olmayan eski Kalite Merkezi kaydı adla bağlanır ve siparişi engeller; onay dönünce verilir', async () => {
+  test('E-13 (236 a, 4513 D6): eski Kalite kaydının onay alanı siparişi engellemez; engel değerlendirme durumundandır, durum dönünce verilir', async () => {
     kaliteBagla();
     const x = await tedarikciFirma('Deneme Kalite Askı');
-    const kalite = kaliteKaydi('sup_e13');
     const { onayli, siparis } = await kararliOnayli(x.id, 'Deneme Kalite Askı');
-    const ilk = await kalite({ ad: ' deneme kalite ASKI ', kod: '', onay: 'Askıda' }, null);
-    const red = await kaydet(c.sa, { ...govde(onayli), durum: 'siparis_verildi', karar: { ...onayli.karar!, siparisler: [siparis] } });
+    // Geçişten sonra yazılmış eski biçimli kayıt (adla, Askıda) artık durum vermez; geçiş göçü bunu bir kez taşır.
+    await vt().sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('sup', 'sup_e13', jsonb_build_object('ad', ' deneme kalite ASKI ', 'onay', 'Askıda'), $1)", [kisi.sa!]);
+    const durumu = async () => tamam<{ tedarikciler: Tedarikci[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).tedarikciler.find((y) => y.firmaId === x.id)?.kaliteDurumu ?? null;
+    assert.equal(await durumu(), null);
+    await durumYaz(x.id, 'listeden_cikarildi');
+    assert.equal(await durumu(), 'Askıda');
+    const sipariset = () => kaydet(c.sa, { ...govde(onayli), durum: 'siparis_verildi', karar: { ...onayli.karar!, siparisler: [siparis] } });
+    const red = await sipariset();
     assert.equal(red.statusCode, 422);
-    assert.ok(red.body.includes(ILETILER.askidakiTedarikci(['Deneme Kalite Askı (Askıda)'])), red.body);
-    await kalite({ ad: ' deneme kalite ASKI ', kod: '', onay: 'Onaylı' }, ilk);
-    const s = tamam<Talep>(await kaydet(c.sa, { ...govde(onayli), durum: 'siparis_verildi', karar: { ...onayli.karar!, siparisler: [siparis] } }));
+    assert.ok(red.body.includes(ILETILER.askidakiTedarikci(['Deneme Kalite Askı (Listeden çıkarıldı)'])), red.body);
+    await durumYaz(x.id, 'onayli');
+    const s = tamam<Talep>(await sipariset());
     assert.equal(s.durum, 'siparis_verildi');
     await x.pasifle();
   });
