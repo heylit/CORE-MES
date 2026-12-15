@@ -379,6 +379,15 @@ describe('recete-rota ayrı açılan YM emrinin beslemesi (saf, 4498 D2)', () =>
     assert.equal(bes([emir(7, 1, null, 'iptal'), alt]).size, 0);
   });
 
+  test('Test bakışı eksik 2: iki kök aynı düğüm adını taşır; torun kendi kökünün alt emrine bağlanır', () => {
+    const kok2 = emir(17, 1, null);
+    const alt2 = emir(18, 2, { emir: 17, dugum: '0.1' });
+    const l = [kok2, alt2, kok, alt, torun];
+    const b = beslemeleriCevir(l, new Map([[7, PAT], [17, PAT]]));
+    assert.equal(b.get(9)?.ust, '8');
+    assert.equal(b.get(18)?.ust, '17');
+  });
+
   test('Risk U3: döngülü besleme zinciri bağ kurmaz ve biter', () => {
     assert.equal(bes([emir(8, 2, { emir: 9, dugum: '0.1' }), emir(9, 3, { emir: 8, dugum: '0.1.1' })]).size, 0);
   });
