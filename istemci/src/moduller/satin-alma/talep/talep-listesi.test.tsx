@@ -142,6 +142,18 @@ describe('4414 Talepler tek sayfa: liste', () => {
     expect(screen.queryByText('HM-00007 · Deneme rulman')).toBeNull();
   });
 
+  it('4507 madde 3: satın almacı (satin-alma.yaz) ön talep istemez; Ön talep çipi, satırı ve Talebe çevir yok; Yeni talep kalır', async () => {
+    liste = [talep(1)];
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await within(await screen.findByRole('table', { name: 'Talepler' })).findByText('ST-2026-001');
+    expect(cagrilar.some((c) => c.yol === '/satin-alma-on-talepleri')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Yeni talep' })).toBeTruthy();
+    expect(screen.queryByText('HM-00007 · Deneme rulman')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Ön talep/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Talebe çevir/ })).toBeNull();
+  });
+
   it('T8: süzgeçte talep yoksa "Bu süzgeçle talep yok."', async () => {
     liste = [talep(1)];
     sunucuKur();
@@ -296,22 +308,24 @@ describe('4414 adresler', () => {
         </BildirimSaglayici></QueryClientProvider>
       </MemoryRouter>,
     );
-    const tekTablo = async () => {
+    // 4507 (madde 3): ön talep satırı yalnız talep açanda; satın almacıda (satin-alma.yaz) tablo ön talepsiz.
+    const tekTablo = async (onTalep: boolean) => {
       const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
       await tablo.findByText('ST-2026-001');
-      await tablo.findByText('HM-00007 · Deneme rulman');
+      if (onTalep) await tablo.findByText('HM-00007 · Deneme rulman');
+      else expect(tablo.queryByText('HM-00007 · Deneme rulman')).toBeNull();
       expect(screen.queryByRole('tablist')).toBeNull();
       cleanup();
     };
     for (const islemler of [TALEP_ACAN, SATIN_ALMA]) {
-      for (const b of ['on', 'liste']) { agac(`/taleplerim?bolum=${b}`, islemler); await tekTablo(); }
+      for (const b of ['on', 'liste']) { agac(`/taleplerim?bolum=${b}`, islemler); await tekTablo(islemler === TALEP_ACAN); }
     }
     agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-talep')!.yol, TALEP_ACAN);
-    await tekTablo();
+    await tekTablo(true);
     agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-is-kutusu')!.yol, SATIN_ALMA);
-    await tekTablo();
+    await tekTablo(false);
     agac('/satin-alma', SATIN_ALMA);
-    await tekTablo();
+    await tekTablo(false);
   });
 
   it('T24, 4417 T6: satın alma okuyucuda bölümlü ?talep= merkezin ayrıntısını, bölümsüz ?talep= talebin sayfasını açar; talep eden ikisinde de talebin sayfasını görür', async () => {
