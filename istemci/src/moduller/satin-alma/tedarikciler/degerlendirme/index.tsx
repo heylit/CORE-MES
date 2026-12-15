@@ -62,7 +62,10 @@ export function TedarikciDegerlendirme() {
     <div className="td-liste">
       <p className="td-not">İlk değerlendirme, durum ve belge süreleri. Satın alma girer, Kalite onaylar.</p>
       <FiltreCipleri etiket="Durum" secenekler={SUZGECLER} secili={suzgec} sec={suzgecYaz} />
-      <FiltreCipleri etiket="Uyarı" secenekler={UYARI_SUZGECLERI} secili={uyari} sec={uyariYaz} />
+      <div className="td-suzgec-satiri">
+        <span className="td-suzgec-etiketi" aria-hidden="true">Uyarı:</span>
+        <FiltreCipleri etiket="Uyarı" secenekler={UYARI_SUZGECLERI} secili={uyari} sec={uyariYaz} />
+      </div>
       <Tablo etiket="Tedarikçi değerlendirme" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(f) => String(f.id)} satirSec={(f) => { seciliYaz(f.id); }}
         yukleniyor={q.isLoading} bosMesaj="Bu süzgeçte tedarikçi yok." />
     </div>

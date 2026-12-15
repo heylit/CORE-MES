@@ -57,4 +57,22 @@ describe('Tedarikçi değerlendirme listesi uyarıları ve DF süresi (gerçek P
     assert.deepEqual(bul(sakin).uyarilar, []);
     assert.deepEqual((await vt().tx((db) => liste(db, '2026-12-14'))).firmalar.find((f) => f.id === form)!.uyarilar, []);
   });
+
+  test('Test D5 bilgisi: belge bitişi yalnız onaylanan son değerlendirmeden; DF işi yalnız şartlı onaylıda', async () => {
+    const b = await firmaAc('Deneme Belge Onayli');
+    const deg = async (asama: string) => (await vt().tek<{ id: number }>(
+      `INSERT INTO kalite_merkezi_td_degerlendirme (firma_id, tur, asama, olusturan_id, onaylayan_id, sonuc, puan)
+       VALUES ($1, 'ilk', $2, $3, $4, $5, $6) RETURNING id`,
+      [b, asama, yonId, asama === 'onaylandi' ? yonId : null, asama === 'onaylandi' ? 'onayli' : null, asama === 'onaylandi' ? 80 : null]))!.id;
+    const cevap = (id: number, bitis: string) => vt().sorgu(
+      "INSERT INTO kalite_merkezi_td_cevap (degerlendirme_id, soru_no, cevap, gecerlilik_bitis, kisi_id) VALUES ($1, '1.1', 'evet', $2, $3)", [id, bitis, yonId]);
+    await cevap(await deg('onaylandi'), '2027-06-30');
+    await cevap(await deg('taslak'), '2026-11-01');
+    assert.equal((await vt().tx((db) => liste(db, '2026-12-15'))).firmalar.find((f) => f.id === b)!.belgeBitis, '2027-06-30');
+    const o = await firmaAc('Deneme DF Onayli');
+    await vt().sorgu(
+      "INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, df_bitis, kisi_id) VALUES ($1, 'onayli', 'degerlendirme', '2026-12-01', $2)", [o, yonId]);
+    assert.equal(await vt().tx((db) => dfSuresiDolanlariAskiyaAl(db, '2026-12-15')), 0);
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM kalite_merkezi_td_durum WHERE firma_id = $1', [o]))?.durum, 'onayli');
+  });
 });
