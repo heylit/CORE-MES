@@ -24,6 +24,8 @@ import {
   kmTedarikciOnaylariCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import * as kategoriOnayi from './kategori-onayi/servis.ts';
+import { tdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
+import * as tedarikciDegerlendirmesi from './tedarikci-degerlendirmesi/servis.ts';
 import {
   kmMsaCalismaCevabi, kmMsaCevabi, kmMsaGovdesi, kmMsaKaldirCevabi, kmMsaKaldirGovdesi, kmMsaParametresi, kmMsaSorgusu,
 } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
@@ -123,6 +125,14 @@ export const uclar: Uc[] = [
     isle: async ({ db }) => ({ firmalar: await servis.musteriFirmaSecenekleri(db) }),
   }),
   // 2466 (2461-2 a): tedarikçinin kategori başına Kalite kararı. Tedarikçi kaydını yazan onay yetkisi kararı da verir; ekranı da o açar.
+  // 4513: tedarikçi değerlendirme listesi (Satın alma > Tedarikçiler > Değerlendirme).
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/tedarikci-degerlendirmeleri',
+    yetki: 'kalite-merkezi.tedarikci-gor',
+    cevap: tdListeCevabi,
+    isle: ({ db }) => tedarikciDegerlendirmesi.liste(db),
+  }),
   uc({
     yontem: 'GET',
     yol: '/kalite-merkezi/kategori-onaylari',

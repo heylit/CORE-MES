@@ -1,0 +1,3 @@
+/* 4513 Tedarikçi değerlendirme: yalnız tasarım değişkenleri. */
+.td-liste { display: grid; gap: var(--b-4); min-width: 0; }
+.td-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }

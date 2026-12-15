@@ -8,7 +8,9 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // 4417: "Bugün" maddesi yok; kök adres Talepler'e (yalnız onaylayan Onaylar'a) gider, talebin işi Talepler'deki tuştadır.
 export const SATIN_ALMA_SAYFALARI = [
   // 4414: Taleplerim ayrı sayfa olmaktan çıkar; talep açan kişi Satın Alma'yı yalnız Talepler maddesiyle görür (veya, 4082).
-  { yol: '/satin-alma', islem: 'sayfa.satin-alma', veya: ['sayfa.taleplerim'], baslik: 'Satın Alma', simge: 'truck', grup: 'Satın Alma', sira: 10 },
+  { yol: '/satin-alma', islem: 'sayfa.satin-alma', veya: ['sayfa.taleplerim', 'sayfa.tedarikci-degerlendirme'], baslik: 'Satın Alma', simge: 'truck', grup: 'Satın Alma', sira: 10 },
+  // 4513: Kalite ve planlama Satın Alma'yı yalnız Tedarikçiler > Değerlendirme ile görür; adres oraya yönlenir.
+  { yol: '/tedarikci-degerlendirme', islem: 'sayfa.tedarikci-degerlendirme', baslik: 'Tedarikçi değerlendirme', simge: 'check', grup: 'Satın Alma', sira: 20, menudeGizli: true },
   { yol: '/taleplerim', islem: 'sayfa.taleplerim', baslik: 'Taleplerim', simge: 'edit', grup: 'Planlama', sira: 60, menudeGizli: true },
 ] as const satisfies readonly SayfaTanimi[];
 
@@ -34,7 +36,8 @@ export const SATIN_ALMA_IKINCI_MENU = {
       // 3401-1 a: içeriği bütünüyle fiyat olan sayfalar fiyat yetkisi ister; yalnız okuyan (planlama) menüde görmez.
       maddeler: [
         { anahtar: 'malzemeler', baslik: 'Malzemeler', yol: '/satin-alma/malzemeler', simge: 'box', islem: 'satin-alma.oku' },
-        { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', yol: '/satin-alma/tedarikciler', simge: 'truck', islem: 'satin-alma.oku' },
+        // 4513: Kalite Tedarikçiler'i yalnız Değerlendirme sekmesiyle görür.
+        { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', yol: '/satin-alma/tedarikciler', simge: 'truck', islem: 'satin-alma.oku', veya: ['sayfa.tedarikci-degerlendirme'] },
         { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/satin-alma/raporlar', simge: 'chart', islem: 'satin-alma.fiyat-oku' },
       ],
     },
