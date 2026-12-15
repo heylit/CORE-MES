@@ -141,6 +141,9 @@ export interface Ileti {
   cc?: readonly string[] | undefined;
   ekler?: readonly IletiEki[] | undefined;
   otomatik?: boolean | undefined;
+  // Kişinin kendi e-posta programında açılacak taslak (.eml): X-Unsent ile Outlook iletiyi gönderilmemiş taslak olarak açar.
+  // Gönderen boşsa From yazılmaz; program kendi hesabını koyar.
+  taslak?: boolean | undefined;
 }
 // Ekin türünü çağıran içerikten (sihirli bayt) belirler; burada yalnız MIME başlığına yazılır.
 export interface IletiEki { ad: string; mime: string; icerik: Buffer }
@@ -178,12 +181,12 @@ function ekAdiBasligi(ad: string): string {
 }
 
 export function iletiKur(gonderen: string, i: Ileti, simdi: Date, sinir: string): string {
-  const alanAdi = gonderen.slice(gonderen.indexOf('@') + 1);
+  const alanAdi = gonderen.includes('@') ? gonderen.slice(gonderen.indexOf('@') + 1) : 'localhost';
   const kimlik = `<${simdi.getTime().toString(36)}.${sinir}@${alanAdi}>`;
   const cc = (i.cc ?? []).map((a) => temiz(a).replace(/[<>,;"]/g, '')).filter((a) => a !== '');
   const ekler = i.ekler ?? [];
   const ust = [
-    `From: ${adresBasligi(i.gonderenAdi, gonderen)}`,
+    ...(gonderen === '' ? [] : [`From: ${adresBasligi(i.gonderenAdi, gonderen)}`]),
     `To: ${adresBasligi(i.aliciAdi, i.alici)}`,
     ...(cc.length === 0 ? [] : [`Cc: ${cc.map((a) => `<${a}>`).join(', ')}`]),
     `Subject: ${baslikKodla(i.konu)}`,
@@ -191,6 +194,7 @@ export function iletiKur(gonderen: string, i: Ileti, simdi: Date, sinir: string)
     `Message-ID: ${kimlik}`,
     'MIME-Version: 1.0',
     ...(i.otomatik === false ? [] : ['Auto-Submitted: auto-generated']),
+    ...(i.taslak === true ? ['X-Unsent: 1'] : []),
   ];
   const satirlar = [
     `Content-Type: multipart/alternative; boundary="a${sinir}"`,

@@ -7,7 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { AcilisCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi, BelgeEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -238,6 +238,30 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal((await gonder(c.sa, ikinci.t, 'teklif-talebi', gonderimGovdesi(h, firmaA, { yuklenenler: [{ ozet: yok, ad: 'x.pdf' }] }))).statusCode, 400);
     const gecmis = tamam<BelgeEpostasiGecmisiCevabi>(await istek(c.sa, 'GET', `${yol(ikinci.t, 'teklif-talebi')}/gecmis?firmaId=${String(firmaA)}`));
     assert.equal(gecmis.gonderimler.length, 0);
+  });
+
+  test('E-posta programında aç: taslak (.eml) belge PDF\'i ve seçili eklerle gelir, X-Unsent taşır; kuyruğa ve deftere bir şey girmez; yazamayan 403', async () => {
+    const { t, cizimOzeti } = await onayli(Buffer.from('%PDF-1.7\nORN cizim taslak\n%%EOF'));
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    const yuklenen = await yukle(c.sa, PDF);
+    const g = gonderimGovdesi(h, firmaA, { cc: ['mudur@ornek.local'], talepDosyalari: [cizimOzeti], yuklenenler: [{ ozet: yuklenen, ad: 'ORN-ek.pdf' }] });
+    const r = tamam<BelgeEpostasiTaslagiCevabi>(await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, g));
+    assert.equal(r.ad, `Teklif-Talep-Formu-${t.rfqNo ?? t.no}.eml`);
+    const eml = Buffer.from(r.veri, 'base64').toString('utf8');
+    assert.match(eml, /^X-Unsent: 1$/m);
+    assert.match(eml, /^To: .*<teklif@orn-a\.example>$/m);
+    assert.match(eml, /^Cc: <mudur@ornek\.local>$/m);
+    assert.match(eml, /^From: .*<satinalma@ornek\.local>$/m);
+    assert.doesNotMatch(eml, /^Auto-Submitted:/m);
+    const ekler = [...eml.matchAll(/Content-Disposition: attachment; filename="([^"]+)"/g)].map((x) => x[1]);
+    assert.deepEqual(ekler, [h.belge?.ad, 'ORN-cizim.pdf', 'ORN-ek.pdf']);
+    assert.ok(eml.includes(PDF.toString('base64')));
+    const gecmis = tamam<BelgeEpostasiGecmisiCevabi>(await istek(c.sa, 'GET', `${yol(t, 'teklif-talebi')}/gecmis?firmaId=${String(firmaA)}`));
+    assert.equal(gecmis.gonderimler.length, 0);
+    const bag = await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM dosya_bagi WHERE kayit LIKE 'belge-eposta:%'");
+    assert.equal(bag?.n, 0);
+    assert.equal((await istek(c.talep, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA))).statusCode, 403);
+    assert.equal((await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA, { kime: 'iki@@orn-x.example' }))).statusCode, 400);
   });
 
   test('4441 referans 2b: Sipariş Emri e-postasında şartname sipariş başına seçilir; seçilmezse ek yalnız sipariş sayfası, seçilirse arkasında şartname', async () => {

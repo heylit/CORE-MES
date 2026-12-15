@@ -94,3 +94,13 @@ describe('teklifMatrisi D9 alanları', () => {
 function ucTeklifIcin(): PurchaseRequest {
   return talep({ id: 't4', quotes: [teklif('q1', 'f1', { k1: 100, k2: 10 }), teklif('q2', 'f2', { k1: 2, k2: 0.5 }, { currency: 'USD', fxRate: 40 })] });
 }
+
+describe('teklifSartlari toplamda eksik kalem (4510 Risk 2)', () => {
+  it('2 kalem, A yalnız 1 kalemi fiyatladı ve ucuz: A toplam ve net etiketi almaz, "1/2 kalem" yazar', () => {
+    const r = talep({ id: 't-4510-eksik', quotes: [teklif('qa', 'fa', { k1: 1 }), teklif('qb', 'fb', { k1: 100, k2: 10 }), teklif('qc', 'fc', { k1: 110, k2: 10 })] });
+    const l = teklifSartlari(r, ['fa', 'fb', 'fc'], true, '2026-12-15');
+    expect(enIyiler(l, 'net')).toEqual(['fb']);
+    expect(enIyiler(l, 'toplam-tl')).toEqual(['fb']);
+    expect(satir(l, 'net').hucreler['fa']).toMatchObject({ enIyi: false, alt: '1/2 kalem' });
+  });
+});

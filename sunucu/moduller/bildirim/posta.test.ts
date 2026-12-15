@@ -245,6 +245,19 @@ describe('posta göndericisi (ADR 0015, 3397)', () => {
     assert.match(bos, /^To: <deneme@ornek\.local>$/m);
   });
 
+  test('taslak (.eml): X-Unsent yazılır; gönderen boşsa From yazılmaz, Message-ID yerel alan adıyla; taslaksız iletide X-Unsent yok', () => {
+    const ileti = { alici: 'deneme@orn.example', aliciAdi: 'ORN Tedarik', gonderenAdi: 'ORN Kişi', konu: 'k', metin: 'm', html: 'h', simgePng: null, otomatik: false };
+    const [adressiz = ''] = iletiKur('', { ...ileti, taslak: true }, new Date('2026-12-15T09:00:00Z'), 's').split('\r\n\r\n');
+    assert.doesNotMatch(adressiz, /^From:/m);
+    assert.match(adressiz, /^Message-ID: <[a-z0-9]+\.s@localhost>$/m);
+    assert.match(adressiz, /^X-Unsent: 1$/m);
+    const [adresli = ''] = iletiKur('kisi@ornek.local', { ...ileti, taslak: true }, new Date('2026-12-15T09:00:00Z'), 's').split('\r\n\r\n');
+    assert.match(adresli, /^From: "ORN Kişi" <kisi@ornek\.local>$|^From: =\?UTF-8\?B\?.*\?= <kisi@ornek\.local>$/m);
+    assert.match(adresli, /^Message-ID: <[a-z0-9]+\.s@ornek\.local>$/m);
+    const [taslaksiz = ''] = iletiKur('kisi@ornek.local', ileti, new Date('2026-12-15T09:00:00Z'), 's').split('\r\n\r\n');
+    assert.doesNotMatch(taslaksiz, /^X-Unsent:/m);
+  });
+
   test('kurum içi adres ve izinli alan adı', () => {
     for (const ip of ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '127.0.0.1', 'fd12::1', '::1']) assert.equal(kurumIciAdresMi(ip), true, ip);
     for (const ip of ['172.32.0.1', '8.8.8.8', '2001:db8::1', 'posta']) assert.equal(kurumIciAdresMi(ip), false, ip);

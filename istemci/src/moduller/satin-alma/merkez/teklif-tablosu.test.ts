@@ -20,11 +20,11 @@ const ozet = (l: ReturnType<typeof teklifTablosuSatirlari>) => l.map((x) => (x.t
 
 describe('teklif tablosu satırları (4418 D9, 4451)', () => {
   const sartlar = ['toplam', 'toplam-tl', 'odeme', 'termin', 'teslim-tarihi', 'teslim-sekli', 'not', 'proforma'].map(sart);
-  it('tedarikçi satırı, kalem başına fiyat-toplam-seçim; teklif geneli görünür beş satır, sonra kapalı Diğer ayrıntılar (T8)', () => {
+  it('tedarikçi satırı, kalem başına fiyat-bugünkü maliyet-toplam-seçim; teklif geneli görünür beş satır, sonra kapalı Diğer ayrıntılar (T8)', () => {
     const l = teklifTablosuSatirlari(talep(), sartlar, true);
     expect(ozet(l)).toEqual(['firma',
-      'k1:fiyat', 'k1:tutar', 'k1:secim',
-      'k2:fiyat', 'k2:tutar', 'k2:secim',
+      'k1:fiyat', 'k1:bugun', 'k1:tutar', 'k1:secim',
+      'k2:fiyat', 'k2:bugun', 'k2:tutar', 'k2:secim',
       'g:toplam', 'g:termin', 'g:teslim-tarihi', 'g:teslim-sekli', 'g:odeme', 'diger']);
     expect(l.at(-1)).toMatchObject({ tur: 'diger', sayi: 3, acik: false });
     expect(new Set(l.map((x) => x.anahtar)).size).toBe(l.length);
@@ -43,8 +43,8 @@ describe('teklif tablosu satırları (4418 D9, 4451)', () => {
   it('blok başı ve sonu biçim türünde işaretli; genel bölümün yalnız ilk satırı genel-ilk', () => {
     const l = teklifTablosuSatirlari(talep(), [sart('toplam'), sart('odeme'), sart('not')], true);
     expect(l.map(satirBicimi)).toEqual(['firma',
-      'kalem kalem-ilk', 'kalem', 'kalem kalem-son secim',
-      'kalem kalem-ilk', 'kalem', 'kalem kalem-son secim',
+      'kalem kalem-ilk', 'kalem', 'kalem', 'kalem kalem-son secim',
+      'kalem kalem-ilk', 'kalem', 'kalem', 'kalem kalem-son secim',
       'genel genel-ilk', 'genel', 'diger']);
   });
   it('Test 5: teklifsiz firma sütun olur ve beklenir; siparişten doğan teklif sütun olmaz', () => {
