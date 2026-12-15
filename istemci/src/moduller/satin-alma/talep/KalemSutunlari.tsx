@@ -17,19 +17,23 @@ const kabulOzeti = (k: NonNullable<Kalem['kabul']>): string => (k.yalnizAyni ? '
   k.sartliKabul ? 'şartlı muadil kabul' : null,
 ].filter(Boolean).join(' · '));
 
-// 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür. 4469: tablonun alt satırıdır; ayrı blok
-// gibi durmasın diye Kalem sütununun hizasında, satırın zemininde, ad ve değer yan yana akar.
-export function KartAyrintisi({ m }: { m: Ozellik }) {
+// 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür. 4507 (kart ayrıntısı B): akan yazı
+// okunmuyordu; başlıklı kart, iki sütunlu föy (ad solda, değer sağda), satır başına bir alan.
+export function KartAyrintisi({ m, ad }: { m: Ozellik; ad?: string }) {
   useKartSatirlari(m.kart); // hazır olunca yeniden çizilir
   const satirlar = ayrintiyiBirlestir(m.ayrinti, m.kart);
   if (!satirlar.length) return <p className="sa-talep-not">Kart ayrıntısı yok.</p>;
+  const hizmet = m.kart?.tur === 'hizmet';
+  const kimlik = [m.kart?.com.kod, m.kart?.com.ad ?? ad].filter(Boolean).join(' · ');
   return (
-    <div className="sa-talep-ayrinti">
-      <span className="sa-talep-not"><Simge ad="list" boyut="k" /> Kart ayrıntısı</span>
-      <dl aria-label="Kart ayrıntısı">
-        {satirlar.map((x) => <div key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></div>)}
-      </dl>
-    </div>
+    <section className="sa-kart-foy" aria-label="Kart ayrıntısı">
+      <header className="sa-kart-baslik">
+        <Simge ad={hizmet ? 'wrench' : 'box'} boyut="k" />
+        <strong>{hizmet ? 'Hizmet kartı' : 'Malzeme kartı'}</strong>
+        {kimlik && <span className="sa-talep-not">{kimlik}</span>}
+      </header>
+      <dl className="sa-kart-foy-liste">{satirlar.map((x) => <div key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></div>)}</dl>
+    </section>
   );
 }
 
