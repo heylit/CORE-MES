@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PlanTaslaklariCevabi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
+  BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
   Sekmeler, Tablo, YETKI_ADI, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -336,17 +336,28 @@ export function TeklifAyrinti() {
 
       {(() => {
         const kalemler = (
+          // Sekme gövdesi zemine düz yazı gibi dökülmesin: kalemler ve koşullar ayrı, başlıklı kartlarda durur.
           <div className="tc-sp-yigin">
-            {!fiyatGorur && gosterilen !== null && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
-            <Tablo etiket="Teklif kalemleri" sutunlar={sutunlar} satirlar={t.satirlar} satirAnahtari={(s) => s.id} bosMesaj="Satır yok." />
-            {gosterilen !== null && fiyatGorur && <SurumToplamlari teklif={t} surum={gosterilen} />}
-            {t.aciklama && <p className="tc-sp-not"><strong>Müşterinin notu</strong> {t.aciklama}</p>}
-            {gosterilen !== null && <SurumKosullari surum={gosterilen} fiyatGorur={fiyatGorur} gecerlilikYok />}
-            {t.rfqId !== null && <TeklifBelgeleri teklifId={t.id} />}
+            <Kart baslik="Teklif kalemleri" simge="list">
+              <div className="tc-sp-yigin">
+                {!fiyatGorur && gosterilen !== null && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
+                <Tablo etiket="Teklif kalemleri" sutunlar={sutunlar} satirlar={t.satirlar} satirAnahtari={(s) => s.id} bosMesaj="Satır yok." />
+                {gosterilen !== null && fiyatGorur && <SurumToplamlari teklif={t} surum={gosterilen} />}
+              </div>
+            </Kart>
+            {(gosterilen !== null || t.aciklama || t.rfqId !== null) && (
+              <Kart baslik="Koşullar ve notlar" simge="file">
+                <div className="tc-sp-yigin">
+                  {gosterilen !== null && <SurumKosullari surum={gosterilen} fiyatGorur={fiyatGorur} gecerlilikYok />}
+                  {t.aciklama && <p className="tc-sp-not"><strong>Müşterinin notu</strong> {t.aciklama}</p>}
+                  {t.rfqId !== null && <TeklifBelgeleri teklifId={t.id} />}
+                </div>
+              </Kart>
+            )}
           </div>
         );
         const surumler = (
-          <div className="tc-sp-yigin">
+          <Kart baslik="Sürüm geçmişi" simge="layers">
             {t.surumler.length === 0 ? (
               <p className="tc-sp-soluk">Henüz sürüm verilmedi.</p>
             ) : (
@@ -360,9 +371,10 @@ export function TeklifAyrinti() {
                 ))}
               </ul>
             )}
-          </div>
+          </Kart>
         );
         const planlar = (
+          <Kart baslik="Plan taslakları" simge="gantt">
           <div className="tc-sp-yigin">
               {!maliyetGorur && <KilitliSutunNotu ne="Kâr oranı" yetki={YETKI_ADI.maliyet} />}
               <ul className="tc-sp-surumler" aria-label="Plan taslakları">
@@ -382,6 +394,7 @@ export function TeklifAyrinti() {
                 ))}
               </ul>
           </div>
+          </Kart>
         );
         const planVar = (taslaklar.data?.taslaklar.length ?? 0) > 0;
         const sekmeler: Sekme<Bolum>[] = [
