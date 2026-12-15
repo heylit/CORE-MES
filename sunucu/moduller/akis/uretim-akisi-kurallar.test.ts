@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { GECIS_DEFTERI_KURALLARI, GECIS_KURALI_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import {
   adimYerleri, akisiSuz, akisSatiri, akisSutunMetni, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi,
-  smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri,
+  smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, stokDuzeltmesi, sureDakika, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type {
   AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, KuralGecisiAkisKaynagi, SmartesAkisKaynagi, SmartesSayimAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi,
@@ -126,7 +126,7 @@ const RAF = { id: 22, kod: 'A-01', ad: null, tur: 'raf_gozu', istasyonId: null }
 const stok = (ek: Partial<StokAkisKaynagi>): StokAkisKaynagi => ({
   id: 'sh1', tur: 'hareket', zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: null, adim: null, ureten: null,
   malzeme: { id: 7, ad: 'ORN-SARF', birim: 'kg' }, miktar: '2.500', karsilanan: null, kaynak: RAF, hedef: IST, istasyon: null, kaynakIstasyon: null,
-  durum: 'transfer', cikisNedeni: null, girisKaynagi: null, statuDegisti: false, geriAlindi: false, neden: null, ...ek,
+  durum: 'transfer', cikisNedeni: null, girisKaynagi: null, statuDegisti: false, geriAlindi: false, neden: null, emirsiz: false, duzelt: null, ...ek,
 });
 
 test('4248 G2: stok hareketi Stok satırıdır; işlem adı türden, geri alınan "geri alındı"', () => {
@@ -355,4 +355,28 @@ test('akış satırı şeması: stokDuzelt ve emirsiz isteğe bağlı', async ()
   assert.equal(uretimAkisiSatiri.safeParse(yeni).success, true);
   assert.equal(uretimAkisiSatiri.safeParse({ ...yeni, stokDuzelt: { ...yeni.stokDuzelt, eylemler: ['sil'] } }).success, false);
   assert.equal(uretimAkisiSatiri.safeParse({ ...yeni, emirsiz: false }).success, false);
+});
+
+// 4500 D2: emirsiz stok satırı Emir'de "Emirsiz" yazar ve süzgeçte bulunur; düzeltme bilgisi satıra taşınır. Kapanışı tamamlanan emrin
+// düzeltilebilir satırı kapanış nedeniyle kilitli (kapanisKilitli); emirsiz satır kilitlenmez, zaten düzeltilemeyen satırın nedeni kalır.
+test('4500 D2 (T7): emirsiz satır Emir sütununda "Emirsiz"; süzgeç yalnız emirsizi verir, emir no süzgeci emirsizi vermez', () => {
+  const emirsiz = stokAkisSatiri(stok({ id: 'sh2', emir: null, emirsiz: true }));
+  const emirli = stokAkisSatiri(stok({ id: 'sh3' }));
+  assert.equal(emirsiz.emirsiz, true);
+  assert.equal(emirli.emirsiz, undefined);
+  assert.equal(akisSutunMetni(emirsiz, 'emir'), 'Emirsiz');
+  const suz = (q: Record<string, string>) => akisiSuz([emirsiz, emirli], { sorunlu: false, ...q }).satirlar.map((x) => x.id);
+  assert.deepEqual(suz({ s_emir: 'emirsiz' }), ['sh2']);
+  assert.deepEqual(suz({ s_emir: 'UE-0' }), ['sh3']);
+});
+
+test('4500 D2: düzeltme bilgisi satırda; kapanış kilidi yalnız düzeltilebilir satırı kilitler', () => {
+  const d = { tur: 'hareket' as const, id: 7, eylemler: ['nereye', 'nereden', 'miktar', 'geri_al'] as const, engel: null };
+  assert.deepEqual(stokDuzeltmesi({ ...d, eylemler: [...d.eylemler] }, null), { ...d, eylemler: [...d.eylemler], kapanisKilitli: false });
+  assert.deepEqual(stokDuzeltmesi({ ...d, eylemler: [...d.eylemler] }, 'KILIT'), { tur: 'hareket', id: 7, eylemler: [], engel: 'KILIT', kapanisKilitli: true });
+  assert.deepEqual(stokDuzeltmesi({ ...d, eylemler: [], engel: 'GERI' }, 'KILIT'), { tur: 'hareket', id: 7, eylemler: [], engel: 'GERI', kapanisKilitli: false });
+  assert.equal(stokDuzeltmesi(null, 'KILIT'), null);
+  const s = stokAkisSatiri(stok({ duzelt: stokDuzeltmesi({ ...d, eylemler: [...d.eylemler] }, null) }));
+  assert.deepEqual(s.stokDuzelt?.eylemler, ['nereye', 'nereden', 'miktar', 'geri_al']);
+  assert.equal(stokAkisSatiri(stok({})).stokDuzelt, undefined);
 });

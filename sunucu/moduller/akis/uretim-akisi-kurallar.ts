@@ -1,9 +1,10 @@
 import type {
-  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
+  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiStokDuzeltmesi, UretimAkisiYerSecimi,
+  UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SONUC_ADLARI,
-  URETIM_AKISI_SUZULEN_SUTUNLAR,
+  URETIM_AKISI_EMIRSIZ, URETIM_AKISI_SUZULEN_SUTUNLAR,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -452,6 +453,9 @@ export interface StokAkisKaynagi {
   statuDegisti: boolean;
   geriAlindi: boolean;
   neden: string | null;
+  // 4500 D2: emre bağlı değil (üretim yeri hareketi); satırda açılabilen düzeltme (kapanış kilidi eklenmiş).
+  emirsiz: boolean;
+  duzelt: UretimAkisiStokDuzeltmesi | null;
 }
 
 const KONUM_YER_TURU: Readonly<Record<string, UretimAkisiYerTuru>> = {
@@ -506,7 +510,20 @@ export function stokAkisSatiri(k: StokAkisKaynagi): UretimAkisiSatiri {
     nereden: istek ? (istasyonYeri(k.kaynakIstasyon) ?? DEPO_YERI) : konumYeri(k.kaynak),
     cikan: cikanAdet(k),
     nereye: istek ? istasyonYeri(k.istasyon) : konumYeri(k.hedef),
+    ...(k.duzelt === null ? {} : { stokDuzelt: k.duzelt }),
+    ...(k.emirsiz ? { emirsiz: true as const } : {}),
   };
+}
+
+// 4500 D2: kapanışı tamamlanan emrin stok kaydı da değişmez (1080 a); engel kapanışınsa ekran "Kapanışı geri aç" gösterir. Emirsiz
+// satırda kapanış kilidi yok (Varsayım 5).
+export function stokDuzeltmesi(
+  d: { tur: 'hareket' | 'teslim'; id: number; eylemler: readonly UretimAkisiStokDuzeltmesi['eylemler'][number][]; engel: string | null } | null,
+  kapanisKilidi: string | null,
+): UretimAkisiStokDuzeltmesi | null {
+  if (d === null) return null;
+  if (d.engel === null && kapanisKilidi !== null) return { tur: d.tur, id: d.id, eylemler: [], engel: kapanisKilidi, kapanisKilitli: true };
+  return { tur: d.tur, id: d.id, eylemler: [...d.eylemler], engel: d.engel, kapanisKilitli: false };
 }
 
 // ---- 4248 G5: üretim satırında adımın Giren/Nereden/Çıkan/Nereye hücreleri (adım düzeyinde, varsayım 1) ----------------------------
@@ -553,7 +570,8 @@ export type AkisSuzgeci = {
 // 4276-3: sütunun ekranda yazılan metni (istemci sütunlarıyla aynı; ad eşlemeleri paylaşılan sabitlerde). Sütun süzgeci bunun içinde arar.
 export function akisSutunMetni(s: UretimAkisiSatiri, sutun: UretimAkisiSuzulenSutun): string {
   switch (sutun) {
-    case 'emir': return s.emir?.no ?? '';
+    // 4500 D2: emirsiz stok satırı Emir sütununda "Emirsiz" yazar; süzgeçte bu değerle bulunur.
+    case 'emir': return s.emir?.no ?? (s.emirsiz === true ? URETIM_AKISI_EMIRSIZ : '');
     case 'parca': return s.parca === null ? '' : `${s.parca.no} ${s.parca.ad}`;
     case 'asama': return URETIM_AKISI_ASAMA_ADLARI[s.asama];
     case 'durum': return s.sahip === null ? URETIM_AKISI_SONUC_ADLARI[s.sonuc] : `${URETIM_AKISI_SONUC_ADLARI[s.sonuc]} · sahip ${URETIM_AKISI_SAHIP_ADLARI[s.sahip]}`;
