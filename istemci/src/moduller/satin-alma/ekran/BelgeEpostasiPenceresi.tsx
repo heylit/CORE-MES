@@ -5,7 +5,7 @@ import {
   BELGE_EK_TOPLAM_EN_COK, BELGE_GONDERIM_METIN_EN_UZUN, BELGE_KONU_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, type BelgeTuru,
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeGonderimSatiri, PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
-import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi, BelgeEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
@@ -96,7 +96,8 @@ export function SartnameSecimi({ sartname, secili, sec }: { sartname: SartnameOz
   );
 }
 
-/** E-posta programında açma bağlantısı (E10): gönderilemezken aynı alıcı, CC, konu ve metinle; PDF ayrıca indirilir. */
+/** E-posta programında açma bağlantısı (E10): belge üretilemezken aynı alıcı, CC, konu ve metinle. mailto ek taşıyamaz; belge varken
+ *  pencere ekli taslak dosyası (.eml) indirir. */
 export function postaProgramiAdresi(kime: string, cc: readonly string[], konu: string, metin: string): string {
   const p = [cc.length ? `cc=${encodeURIComponent(cc.join(','))}` : '', `subject=${encodeURIComponent(konu)}`, `body=${encodeURIComponent(metin)}`].filter(Boolean);
   return `mailto:${encodeURIComponent(kime)}?${p.join('&')}`;
@@ -165,13 +166,24 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
   const kimeTamam = kimeGecerliMi(kime);
   const kimeFarkli = h.kime !== null && kime.trim().toLowerCase() !== h.kime.toLowerCase();
 
+  const govdeKur = (): BelgeEpostasiGonderGovdesi => ({
+    firmaId: istek.firmaId, surum: h.surum, kime: kime.trim(), cc: ccListesi(cc), konu, metin, sablonEkleri: [...sablonEkleri], talepDosyalari: [...talepDosyalari],
+    yuklenenler: yuklenenler.map(({ ozet, ad }) => ({ ozet, ad })), ...(sartname === null ? {} : { sartname: sartnameli }),
+  });
+  // Gönderilemezken kişinin kendi programı: PDF ve seçili ekler taslak dosyasıyla (.eml) gelir; açılınca ekleriyle hazır taslaktır.
+  const taslak = useMutation({
+    mutationFn: () => api.post<BelgeEpostasiTaslagiCevabi>(`${yolu(istek)}/taslak`, govdeKur(), { zamanAsimiMs: 30_000 }),
+    onSuccess: (c) => {
+      kaydet(Uint8Array.from(atob(c.veri), (k) => k.charCodeAt(0)), c.ad, 'message/rfc822');
+      bildir('tamam', 'Taslak indirildi; dosyayı açın, e-posta programınızda ekleriyle açılır.');
+    },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Taslak hazırlanamadı.')); },
+  });
+
   const gonder = useMutation({
     mutationFn: () => {
       kimlik.current ??= yeniIstekKimligi();
-      const govde = {
-        firmaId: istek.firmaId, surum: h.surum, kime: kime.trim(), cc: ccListesi(cc), konu, metin, sablonEkleri: [...sablonEkleri], talepDosyalari: [...talepDosyalari],
-        yuklenenler: yuklenenler.map(({ ozet, ad }) => ({ ozet, ad })), ...(sartname === null ? {} : { sartname: sartnameli }),
-      } satisfies BelgeEpostasiGonderGovdesi;
+      const govde = govdeKur();
       return tekrarKorumaliGonder(
         (d) => api.post<BelgeEpostasiGecmisiCevabi>(`${yolu(istek)}/gonder`, govde, { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) }),
         { istekKimligi: kimlik.current, zamanAsimiMs: 30_000 },
@@ -291,8 +303,10 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
       <div className="sa-belge-eposta-eylemler">
         <Dugme onClick={kapat}>Kapat</Dugme>
         {h.belge && <Dugme simge="download" disabled={pdfBekliyor} onClick={() => { void onizle(true); }}>PDF indir</Dugme>}
-        {engel !== null && kimeTamam && (
-          <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(kime.trim(), ccListesi(cc), konu, metin)}>E-posta programında aç</a>
+        {engel !== null && kimeTamam && (h.belge
+          ? <Dugme simge="mail" disabled={oran !== null || konu.trim() === ''} yukleniyor={taslak.isPending} onClick={() => { taslak.mutate(); }}
+            title="PDF ve seçili eklerle taslak dosyası (.eml) indirilir; açınca e-posta programınızda hazır gelir.">E-posta programında aç</Dugme>
+          : <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(kime.trim(), ccListesi(cc), konu, metin)}>E-posta programında aç</a>
         )}
         <Dugme tur="birincil" simge="mail" type="submit" form={formKimligi} disabled={engel !== null || oran !== null || konu.trim() === '' || !kimeTamam} yukleniyor={gonder.isPending}
           title={engel ?? (kimeTamam ? undefined : 'Kime adresini yazın.')}>Gönder</Dugme>
