@@ -12,8 +12,10 @@ const teklif = (id: string, firma: string, fiyatlar: Record<string, number>, ek:
   prices: fiyatlar, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: '', deliveryIncluded: true,
   leadDays: 10, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: '', ...ek,
 });
+// Değerlendirme talep kimliğiyle önbelleğe alınır (store memo): her talep ayrı kimlik alır, karışık sırada başka testin hesabı okunmaz.
+let talepNo = 0;
 const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
-  id: 't1', no: 'ST-ORN-1', title: 'ORN', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'eval',
+  id: `t-${String(++talepNo)}`, no: 'ST-ORN-1', title: 'ORN', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'eval',
   items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 1, unit: 'kg' }],
   rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
 } as PurchaseRequest);
@@ -70,7 +72,7 @@ describe('teklifMatrisi karşılaştırma para birimi (4510)', () => {
     S.suppliers = {};
     bump();
   };
-  const r = () => talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 40 }), teklif('q2', 'f2', { k1: 420 }, { payDays: 30 })] });
+  const r = () => talep({ id: 't-4510-hedef', quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'EUR', fxRate: 40 }), teklif('q2', 'f2', { k1: 420 }, { payDays: 30 })] });
 
   it('hedef EUR: TL fiyat EUR karşılığıyla, EUR teklifte karşılık yok; bugünkü birim maliyet EUR, vade bugünkü değeri düşürür', () => {
     kurlar(40);
