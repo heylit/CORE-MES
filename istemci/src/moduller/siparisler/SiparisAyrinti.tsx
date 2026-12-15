@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { SiparisAyrintisi, SiparisSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import {
-  AsamaSeridi, BilgiListesi, LogoBagi, CokSatir, Dugme, DurumKutusu, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
+  AsamaSeridi, BilgiListesi, LogoBagi, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
   useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -341,12 +341,11 @@ export function SiparisAyrinti() {
         : akis.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(akis.error, 'Sipariş akışı alınamadı')} yenile={() => { void akis.refetch(); }} />
           : <AsamaSeridi etiket={`${s.no} aşamaları`} asamalar={ASAMALAR} sira={seritSirasi} bilgi={seritBilgisi} atlanan={uretilenYok ? [1, 2, 3] : []} />}
       {(() => {
+        // Sekme gövdesi zemine düz yazı gibi dökülmesin: her bölüm başlıklı kartta durur (talep sayfasının kart dili).
         const kalemler = (
+        <Kart baslik="Sipariş kalemleri" simge="list" sag={<GecmisDugmesi kayitlar={s.satirlar.map((m) => ({ tablo: 'siparisler_siparis_satiri', anahtar: { id: m.id } }))} />}>
         <div className="tc-sp-yigin">
-          <div className="tc-sp-ic-arac">
-            {!fiyatGorur ? <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} /> : <span />}
-            <GecmisDugmesi kayitlar={s.satirlar.map((m) => ({ tablo: 'siparisler_siparis_satiri', anahtar: { id: m.id } }))} />
-          </div>
+          {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
           <Tablo etiket="Sipariş kalemleri" sutunlar={kalemSutunlari} satirlar={s.satirlar} satirAnahtari={(m) => m.id} bosMesaj="Satır yok." />
           {!fiyatGorur ? (
             <dl className="tc-sp-toplamlar">
@@ -360,15 +359,17 @@ export function SiparisAyrinti() {
             </dl>
           )}
         </div>
+        </Kart>
         );
         const uretim = (
         <div className="tc-sp-yigin">
-          {akis.isPending ? <DurumKutusu durum="yukleniyor" /> : akisVeri ? <AkisTablosu akis={akisVeri} /> : null}
+          {akis.isPending ? <DurumKutusu durum="yukleniyor" /> : akisVeri ? <Kart baslik="Kalemlerin üretim durumu" simge="route"><AkisTablosu akis={akisVeri} /></Kart> : null}
           <SiparisTerminOnerileri siparisId={s.id} />
           <SiparisCarpani siparis={s} />
         </div>
         );
         const kosullar = (
+        <Kart baslik="Koşullar" simge="file">
         <div className="tc-sp-ic-bilgi">
           <BilgiListesi satirlar={[
             ['Para birimi', s.paraBirimi],
@@ -382,8 +383,9 @@ export function SiparisAyrinti() {
             ['Açıklama', s.aciklama],
           ]} />
         </div>
+        </Kart>
         );
-        const bolumler: Record<Bolum, ReactNode> = { kalemler, uretim, kosullar, surumler: <SiparisSurumleri siparis={s} />, projeler: <SiparisProjeleri siparis={s} /> };
+        const bolumler: Record<Bolum, ReactNode> = { kalemler, uretim, kosullar, surumler: <Kart baslik="Sürüm geçmişi" simge="layers"><SiparisSurumleri siparis={s} /></Kart>, projeler: <SiparisProjeleri siparis={s} /> };
         return (
           <>
             <Sekmeler etiket={`${s.no} bölümleri`} sekmeler={sekmeler} secili={secili} sec={bolumYaz} />
