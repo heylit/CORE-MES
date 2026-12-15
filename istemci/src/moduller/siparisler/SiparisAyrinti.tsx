@@ -389,7 +389,7 @@ export function SiparisAyrinti() {
         return (
           <>
             <Sekmeler etiket={`${s.no} bölümleri`} sekmeler={sekmeler} secili={secili} sec={bolumYaz} />
-            {bolumler[secili]}
+            <div className="tc-sp-sekme-govde">{bolumler[secili]}</div>
           </>
         );
       })()}
