@@ -31,7 +31,7 @@ const KART_SUTUNLARI: Sutun<RefakatPartisi>[] = [
 ];
 const malzemeAdi = (x: { malzemeId: number; malzemeKod: string | null; malzemeAd: string | null }): string => x.malzemeAd ?? x.malzemeKod ?? `Kart ${x.malzemeId}`;
 const ciktiSutunlari = (etiket: (id: number) => string): Sutun<RefakatCiktisi>[] => [
-  { anahtar: 'lot', baslik: 'Lot', mono: true, sabit: 'sol', hucre: (c) => <Link to={`/stok/hareketler?partiId=${c.partiId}`}>{c.lotNo}</Link>, csv: (c) => c.lotNo },
+  { anahtar: 'lot', baslik: 'Lot', mono: true, sabit: 'sol', hucre: (c) => <Link to={`/stok?bolum=yapilanlar&partiId=${c.partiId}`}>{c.lotNo}</Link>, csv: (c) => c.lotNo },
   { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, hucre: malzemeAdi },
   { anahtar: 'kart', baslik: 'Kart', mono: true, hucre: (c) => etiket(c.refakatPartisiId) },
   { anahtar: 'eldeki', baslik: 'Elde', hucre: (c) => birimliMiktar(c.eldeki, c.birim) },

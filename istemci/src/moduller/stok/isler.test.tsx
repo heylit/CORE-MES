@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AcikSiparisSatiri, HareketlerCevabi, IsKutusuCevabi, MalzemeIstegi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, IsKutusuCevabi, MalzemeIstegi } from '#paylasilan/sozlesme/stok.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EYLEM, inceleHedefi } from './Isler.tsx';
-import { ISLER_BOS, islerCevabi, isSatiri } from './isler-ornek.ts';
+import { islerCevabi, isSatiri } from './isler-ornek.ts';
 import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -114,20 +114,8 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
       inceleHedefi(s('siparis:7'), 7),
     ]).toEqual([
       { yol: '/stok/hazirlik/3' }, { panel: { sekme: 'al' } }, { pencere: 'sayim', ek: { sekme: 'onay' } }, { yol: '/stok/malzemeler?gorunum=defter' },
-      { yol: '/stok/malzemeler?durum=eksi' }, { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } }, { yol: '/stok/malzeme-fisleri?logoDurumu=hata' }, { yol: '/stok/depo?bolum=fason' },
+      { yol: '/stok/malzemeler?durum=eksi' }, { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } }, { yol: '/stok?bolum=yapilanlar&liste=belgeler&logoDurumu=hata' }, { yol: '/stok/depo?bolum=fason' },
       null,
     ]);
-  });
-});
-
-describe('Yapılanlar (4470 D3, T10)', () => {
-  it('hareket türü çipi sunucuda süzer; boşsa söyler', async () => {
-    const bos: HareketlerCevabi = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
-    const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, ISLER_BOS), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/hareketler': () => json(200, bos) });
-    ac('/stok?bolum=yapilanlar');
-    expect(await screen.findByText('Bu türde hareket yok.')).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Hareket türü' })).getByRole('button', { name: 'Taşıma' }));
-    await waitFor(() => expect(istekler.map((i) => i.yol)).toContain('/stok/hareketler?sayfaBoyu=50&tur=transfer'));
-    expect(istekler.filter((i) => i.yol.startsWith('/stok/hareketler')).map((i) => i.yol)[0]).toBe('/stok/hareketler?sayfaBoyu=50');
   });
 });

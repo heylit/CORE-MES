@@ -11,6 +11,7 @@ import { ApiHatasi, ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { korumaliPost } from './ortak.tsx';
 import { gkkGiderMi } from './MalKabul.tsx';
 import { isler as isKutusuIsleri } from './IsKutusu.tsx';
+import { sonuclar as aramaSonuclari } from './Arama.tsx';
 import { ISLER_BOS, islerCevabi, isSatiri } from './isler-ornek.ts';
 
 // Arama seçicide yazıp listeden seçer (konum seçici: liste etiketi "<etiket> için bulunanlar").
@@ -281,7 +282,7 @@ describe('Partiler ve sertifikalar', () => {
     const baglanti = await screen.findByRole('link', { name: 'Sertifika S-1 (HM-001) (Rev 02)' });
     expect(baglanti.getAttribute('href')).toBe('/api/stok/partiler/12/belgeler/70');
     expect(screen.getByText('D-77')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'LT-000012' }).getAttribute('href')).toBe('/stok/hareketler?partiId=12');
+    expect(screen.getByRole('link', { name: 'LT-000012' }).getAttribute('href')).toBe('/stok?bolum=yapilanlar&partiId=12');
   });
   it('partinin izi emirleri ve o emirlerin sevklerini müşteriyle gösterir; sevk yoksa uydurmaz (bulgu 40)', async () => {
     const iz = (sevkler: PartiIziCevabi['sevkler']) => () => json(200, {
@@ -1031,7 +1032,7 @@ describe('Hareketler', () => {
     sunucuKur(MUDUR, { 'GET /stok/hareketler': () => json(200, { satirlar: [otomatik], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies HareketlerCevabi) });
     ac('/stok/hareketler');
     const baglanti = await screen.findByRole('link', { name: 'HF-000003' });
-    expect(baglanti.getAttribute('href')).toBe('/stok/hareketler?metin=HF-000003');
+    expect(baglanti.getAttribute('href')).toBe('/stok?bolum=yapilanlar&metin=HF-000003');
     expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull();
   });
   it('geri alma işlemi olmayan kişi düğmeyi görmez', async () => {
@@ -1721,5 +1722,53 @@ describe('Zemin ızgarası (#1304)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ata' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/konumlar/haritadan-esle')).toBe(true));
     expect(istekler.find((i) => i.yol === '/atolye/salonlar/4/hucre-ata')!.govde).toEqual({ surum: 6, hucre: 'C1', atama: { tur: 'istasyon', istasyonId: 5 } });
+  });
+});
+
+// 4470 D8c: Hareketler, Belgeler ve Malzeme akışı Yapılanlar'ın listesi oldu; stok içindeki her bağ yeni adrese gider.
+describe('Yapılanlar listelerine giden bağlar (4470 D8c)', () => {
+  it('iş kutusu, Arama kısayolu ve parti sonucu', () => {
+    const l = isKutusuIsleri({ ...BOS_KUTU, fasonEksikGonderimi: 1, logoHatasi: 2 });
+    expect(l.map((i) => [i.eylem, i.yol])).toEqual([['Hareketler', '/stok?bolum=yapilanlar'], ['Hareketler', '/stok?bolum=yapilanlar']]);
+    expect(aramaSonuclari(undefined, 'Hareketler').find((x) => x.baslik === 'Hareketler')?.yol).toBe('/stok?bolum=yapilanlar');
+    const parti = aramaSonuclari({ sonuclar: [{ tur: 'parti', partiId: 12, etiket: 'LT-000012', malzemeId: 901 }] }, 'LT-000012');
+    expect(parti[0]?.yol).toBe('/stok?bolum=yapilanlar&partiId=12');
+  });
+  const bag = async (ad: string, kart?: string) => {
+    const kapsam = kart ? within((await screen.findByText(kart)).closest('.tc-kart') as HTMLElement) : screen;
+    return (await kapsam.findByRole('link', { name: ad })).getAttribute('href');
+  };
+  const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+  it.each([
+    ['hareketler', 'CSV ve süzgeç', '/stok?bolum=yapilanlar&malzemeId=901'],
+    ['transferler', 'CSV ve süzgeç', '/stok?bolum=yapilanlar&malzemeId=901&tur=transfer'],
+    ['akis', 'Bütün kartlar', '/stok?bolum=yapilanlar&liste=akis'],
+    ['belgeler', 'Bütün belgeler', '/stok?bolum=yapilanlar&liste=belgeler'],
+  ])('malzeme %s sekmesindeki "%s" bağı', async (bolum, ad, hedef) => {
+    sunucuKur(DEPOCU, {
+      'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/hareketler': () => json(200, bos), 'GET /stok/malzeme-fisleri': () => json(200, bos),
+      'GET /stok/refakat-kartlari': () => json(200, { kartlar: [], sinirda: false }), 'GET /stok/mal-kabuller': () => json(200, bos),
+    });
+    ac(`/stok/malzemeler/901?bolum=${bolum}`);
+    expect(await bag(ad)).toBe(hedef);
+  });
+  it('malzeme özetinde bakiye satırının parti bağı', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/malzemeler/901': () => json(200, AYRINTI) });
+    ac('/stok/malzemeler/901');
+    expect(await bag('TP-1 · döküm D-7', 'Bakiye satırları')).toBe('/stok?bolum=yapilanlar&partiId=4');
+  });
+  it('Depo işleri panosunda Son hareketler "Tümü" bağı', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, ISLER_BOS), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/panel': () => json(200, PANEL) });
+    ac('/stok');
+    expect(await bag('Tümü', 'Son hareketler')).toBe('/stok?bolum=yapilanlar');
+  });
+  it('Transfer sepetinde tekil taşımanın fiş bağı', async () => {
+    const tekil = { id: 70, zaman: '2026-10-07T10:00:00+03:00', tur: 'transfer', malzemeId: 901, malzemeAd: 'Deneme sac', partiId: null, partiEtiketi: null, miktar: '2.000', onayliEksi: false, girisKaynagi: null, cikisNedeni: null, uretimEmriId: null, geriAlinanId: null, geriAlindi: false, fisNo: null, kisiAd: 'Deneme Depocu', aciklama: null, kaynakStatuId: null, hedefStatuId: null, hareketFisiId: 7, fisId: null, otomatik: false, hareketFisiNo: 'HF-000070', kaynakKonumKod: 'A-01-1', hedefKonumKod: 'B-01-1' };
+    sunucuKur(DEPOCU, {
+      'GET /stok/sepet': () => json(200, { satirlar: [] }), 'GET /stok/fisler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 8 }),
+      'GET /stok/hareketler': () => json(200, { satirlar: [tekil], toplam: 1, sayfa: 1, sayfaBoyu: 30 }),
+    });
+    ac('/stok/sepet');
+    expect(await bag('HF-000070')).toBe('/stok?bolum=yapilanlar&metin=HF-000070');
   });
 });

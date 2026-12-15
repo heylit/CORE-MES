@@ -26,7 +26,7 @@ export function SatirEylemleri({ m, sec }: { m: MalzemeStokSatiri; sec: (t: Hizl
   const diger: MenuOgesi[] = [
     ...(cikabilir && stoklu ? [{ anahtar: 'cikis', baslik: 'Çıkış', simge: 'truck' as const, sec: () => sec('cikis') }] : []),
     ...(tasiyabilir && stoklu ? [{ anahtar: 'sepet', baslik: 'Transfer sepetine ekle', simge: 'box' as const, sec: () => sec('sepet') }] : []),
-    { anahtar: 'hareketler', baslik: 'Hareketler', simge: 'list', sec: () => { void git(`/stok/hareketler?malzemeId=${m.malzemeId}`); } },
+    { anahtar: 'hareketler', baslik: 'Hareketler', simge: 'list', sec: () => { void git(`/stok?bolum=yapilanlar&malzemeId=${m.malzemeId}`); } },
   ];
   return (
     <span className="tc-stok-dugmeler" onClick={(e) => e.stopPropagation()}>

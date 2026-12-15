@@ -3,9 +3,7 @@ import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { DepoKonumlar } from './DepoKonumlar.tsx';
 import { Isler } from './Isler.tsx';
 import { Fis } from './Fis.tsx';
-import { Hareketler } from './Hareketler.tsx';
 import { MalzemeFisi } from './MalzemeFisi.tsx';
-import { MalzemeFisleri } from './MalzemeFisleri.tsx';
 import { EskiToplamaYolu, Hazirlik } from './Hazirlik.tsx';
 import { KonumAyrinti } from './KonumAyrinti.tsx';
 import { MalKabulAyrinti } from './MalKabulAyrinti.tsx';
@@ -14,7 +12,6 @@ import { MalzemeAyrinti } from './MalzemeAyrinti.tsx';
 import { OkutYonlendir } from './OkutYonlendir.tsx';
 import { Malzemeler } from './Malzemeler.tsx';
 import { Raflar } from './Raflar.tsx';
-import { RefakatKartlari } from './RefakatKartlari.tsx';
 
 // 3063 dilim 2: cihazda bekleyen irsaliye, hangi sayfa açık olursa olsun bağlantı gelince gider.
 kuyrukDinleyicisiKur();
@@ -72,9 +69,9 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/kesici-takimlar', ekran: yonlen('/stok/malzemeler?tur=takim') },
   { yol: '/stok/aparatlar', ekran: yonlen('/stok/malzemeler?tur=aparat') },
   { yol: '/stok/kontrol', ekran: yonlen('/stok/malzemeler?bolum=olcu') },
-  { yol: '/stok/hareketler', ekran: Hareketler },
-  { yol: '/stok/refakat-kartlari', ekran: RefakatKartlari },
-  { yol: '/stok/malzeme-fisleri', ekran: MalzemeFisleri },
+  { yol: '/stok/hareketler', ekran: yonlen('/stok?bolum=yapilanlar') },
+  { yol: '/stok/refakat-kartlari', ekran: yonlen('/stok?bolum=yapilanlar&liste=akis') },
+  { yol: '/stok/malzeme-fisleri', ekran: yonlen('/stok?bolum=yapilanlar&liste=belgeler') },
   { yol: '/stok/malzeme-fisleri/:id', ekran: MalzemeFisi },
   { yol: '/stok/okutarak-sayim', ekran: SayimYonlendir },
   { yol: '/stok/seri-listeler', ekran: yonlen('/stok?pencere=seri-listeler') },

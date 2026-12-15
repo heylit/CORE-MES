@@ -13,7 +13,7 @@ import { RAF_TURU, miktarMetni } from './gorunum.ts';
 // Malzeme adıyla arama malzemeler modülünün arama işlevi gelince eklenir; bugün kart numarası, konum, raf ve parti no.
 const SAYFALAR = [
   ['Bugün', '/stok', 'iş kutusu panel ana'], ['Transfer', '/stok/sepet', 'taşı taşıma sepet teslim fiş çıkış'], ['Malzeme istekleri', '/stok?pencere=istekler', 'hazırlık toplama sipariş rota liste istek'],
-  ['Mal kabul', '/stok/mal-kabul', 'giriş irsaliye'], ['Malzemeler', '/stok/malzemeler', 'ürün stok'], ['Hareketler', '/stok/hareketler', 'giriş çıkış geçmiş'],
+  ['Mal kabul', '/stok/mal-kabul', 'giriş irsaliye'], ['Malzemeler', '/stok/malzemeler', 'ürün stok'], ['Hareketler', '/stok?bolum=yapilanlar', 'giriş çıkış geçmiş'],
   ['Depo', '/stok/depo', 'raf bölme göz harita'], ['Fabrika Haritası', '/atolye', 'plan raf ekle yerleşim düzenleyici göz'], ['Konumlar', '/stok/konumlar', 'dama tahtası kare zemin'],
   ['Ayarlar', '/stok/ayarlar', 'etiket depocu'],
 ] as const;
@@ -27,7 +27,7 @@ export function sonuclar(c: AraCevabi | undefined, q: string): Sonuc[] {
       case 'malzeme': return { anahtar: `m${x.malzemeId}`, baslik: x.ad ?? x.kod, alt: `${x.kod} · depoda ${miktarMetni(x.toplam)}`, yol: `/stok/malzemeler/${x.malzemeId}` };
       case 'konum': return { anahtar: `k${x.konumId}`, baslik: x.kod, alt: `${x.ad ? `${x.ad} · ` : ''}${x.satirSayisi ? `${x.satirSayisi} stok satırı` : 'boş'}`, yol: `/stok/konumlar/${x.konumId}` };
       case 'raf': return { anahtar: `r${x.rafId}`, baslik: `Raf ${x.kod}`, alt: RAF_TURU[x.rafTuru], yol: `/stok/raflar/${x.rafId}` };
-      case 'parti': return { anahtar: `p${x.partiId}`, baslik: x.etiket, alt: `Parti · kart ${x.malzemeId}`, yol: `/stok/hareketler?partiId=${x.partiId}` };
+      case 'parti': return { anahtar: `p${x.partiId}`, baslik: x.etiket, alt: `Parti · kart ${x.malzemeId}`, yol: `/stok?bolum=yapilanlar&partiId=${x.partiId}` };
     }
   });
   const s = sade(q);

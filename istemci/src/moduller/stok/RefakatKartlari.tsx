@@ -6,7 +6,7 @@ import type { RefakatKartlariCevabi, RefakatKartlariSatiri } from '#paylasilan/s
 import { Dugme, DurumKutusu, Qr, Rozet, Sekmeler, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
+import { hataMetni, useIslem } from './ortak.tsx';
 import {
   DAGILIM, KONUM, OLCULMEDI, YER_KUMELERI, adimSatirlari, ayarOlculmedi, anSatirlari, aralikMetni, asamalar, cycleSatirlari, gunBasligi, kartAdedi, kisaZaman, leadDagilimi, ondalik,
   odakAdimi, ozetKutulari, rotaAdimlari, rotaAltMetni, rotaZamani, saat, siradakiMetni, sonAnMetni, sureMetni, sureOzetiSatirlari, tarihSaat, tekliCubuklar,
@@ -399,6 +399,7 @@ export function KartAkisi({ k, sec }: { k: RefakatKartlariSatiri; sec: (id: numb
   );
 }
 
+// 4470 D8c: Depo işleri > Yapılanlar > Malzeme akışı listesi (eski /stok/refakat-kartlari buraya yönlenir).
 export function RefakatKartlari() {
   const [adres] = useSearchParams();
   const istenen = Number(adres.get('kart'));
@@ -442,17 +443,14 @@ export function RefakatKartlari() {
   };
   return (
     <section className="tc-stok tc-refakat">
-      <SayfaBasi
-        baslik="Malzeme akışı"
-        aciklama="Refakat kartının malzemesi nerede, hangi adımda, kimden kime teslim edildi; kartı okutun ya da listeden seçin."
-        sag={(
-          <label className="tc-refakat-okut">
-            <Simge ad="scan" boyut="k" />
-            <input type="search" aria-label="Kart, emir ya da lot okutun" placeholder="Kart, emir ya da lot okutun" value={arama}
-              onChange={(e) => setArama(e.target.value)} onKeyDown={okut} />
-          </label>
-        )}
-      />
+      <div className="tc-stok-bas">
+        <p className="tc-stok-not">Refakat kartının malzemesi nerede, hangi adımda, kimden kime teslim edildi; kartı okutun ya da listeden seçin.</p>
+        <label className="tc-refakat-okut">
+          <Simge ad="scan" boyut="k" />
+          <input type="search" aria-label="Kart, emir ya da lot okutun" placeholder="Kart, emir ya da lot okutun" value={arama}
+            onChange={(e) => setArama(e.target.value)} onKeyDown={okut} />
+        </label>
+      </div>
       {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
       {l.data?.sinirda && <p className="tc-stok-not">Yalnız en yeni kartlar gösteriliyor; arama bu kartlarda yapılır.</p>}
