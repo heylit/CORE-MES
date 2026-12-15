@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type { AkisDuzeltGovdesi, AkisDuzeltYerleriCevabi } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
 import type { UretimAkisiSatiri, UretimAkisiStokDuzeltmesi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiStokEylemi } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import { Bant, Dugme, Girdi, Menu, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
@@ -32,13 +34,17 @@ const ACIKLAMA: Readonly<Record<UretimAkisiStokEylemi, string>> = {
 export const eylemAdi = (d: UretimAkisiStokDuzeltmesi, e: UretimAkisiStokEylemi): string =>
   (e === 'nereye' && d.tur === 'teslim' && d.eylemler.includes('geri_cek') ? 'Hedefi düzelt' : STOK_EYLEM_ADI[e]);
 
-// Düzeltilemeyen satır (mal kabul, geri alma, kalite kararı, faturalı sevk, sayım düzeltmesi, kapanış onaylı): pasif Düzelt ve nedeni
-// satırda yazılı; üç seçenekte aynı.
-export function PasifDuzelt({ satir, d }: { satir: UretimAkisiSatiri; d: UretimAkisiStokDuzeltmesi }) {
+// Düzeltilemeyen satır (mal kabul, geri alma, kalite kararı, faturalı sevk, sayım düzeltmesi, kapanış onaylı, yetkisiz): pasif Düzelt
+// ve nedeni satırda yazılı. Kapanış onaylı emirde "Kapanışı geri aç" bağlantısı (4401 madde 5 ile aynı).
+export const YETKI_YOK = 'Bu düzeltme için yetkiniz yok.';
+export function PasifDuzelt({ satir, engel, kapanis }: { satir: UretimAkisiSatiri; engel: string; kapanis: boolean }) {
   return (
     <span className="tc-ua-stok-pasif">
       <Dugme simge="edit" disabled aria-label={`Düzelt: ${kimlikMetni(satir)} (düzeltilemez)`}>Düzelt</Dugme>
-      <small>{d.engel}</small>
+      <small>{engel}</small>
+      {kapanis && satir.emir !== null && (
+        <Link className="tc-ua-baglanti" to={`/uretim-emirleri/kapanis?emir=${String(satir.emir.id)}`}>Kapanışı geri aç</Link>
+      )}
     </span>
   );
 }
@@ -67,9 +73,12 @@ function StokDuzeltFormu({ satir, d, eylem, kapat }: { satir: UretimAkisiSatiri;
   const [hata, setHata] = useState<{ konum?: string; miktar?: string; neden?: string; genel?: string }>({});
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [kimlik] = useState(yeniIstekKimligi);
+  // 409 ONAY_GEREKLI: bakiye eksiye düşecek; yalnız eksi onayı yetkisi olan aynı düzeltmeyi onayla yeniden gönderir (yeni istek kimliği).
+  const [onay, setOnay] = useState<string | null>(null);
+  const eksiOnaylar = useYetki().var('stok.eksi-onayla');
   const kilit = useRef(false);
   const mevcut = eylem === 'nereden' ? satir.nereden?.konumId ?? null : satir.nereye?.konumId ?? null;
-  const onayla = async () => {
+  const onayla = async (eksiOnay = false) => {
     const h: typeof hata = {};
     if (yerli && konum === '') h.konum = 'Doğru yeri seçin';
     if (eylem === 'miktar' && !/^\s*\d+([.,]\d+)?\s*$/.test(miktar)) h.miktar = 'Miktarı sayı olarak yazın';
@@ -81,21 +90,23 @@ function StokDuzeltFormu({ satir, d, eylem, kapat }: { satir: UretimAkisiSatiri;
     setGonderiliyor(true);
     const govde: AkisDuzeltGovdesi = {
       eylem, neden: neden.trim(), ...(yerli ? { konumId: Number(konum) } : {}), ...(eylem === 'miktar' ? { miktar: miktar.trim().replace(',', '.') } : {}),
+      ...(eksiOnay ? { eksiOnay: true } : {}),
     };
     try {
-      await tekrarKorumaliGonder((b) => api.post(yolu(d), govde, b), { istekKimligi: kimlik });
+      await tekrarKorumaliGonder((b) => api.post(yolu(d), govde, b), { istekKimligi: eksiOnay ? yeniIstekKimligi() : kimlik });
       bildirim.bildir('tamam', `${eylemAdi(d, eylem)}: yazıldı; eski satır "Geri alındı" olarak kaldı.`);
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       kapat();
     } catch (x) {
-      setHata({ genel: hataIletisi(x, 'Düzeltme yazılamadı.') });
+      if (x instanceof ApiHatasi && x.govde.kod === 'ONAY_GEREKLI' && !eksiOnay) setOnay(hataIletisi(x, 'Yetersiz stok.'));
+      else setHata({ genel: hataIletisi(x, 'Düzeltme yazılamadı.') });
     } finally {
       kilit.current = false;
       setGonderiliyor(false);
     }
   };
-  const secenekler = (yerler.data?.yerler ?? []).filter((y) => y.konumId !== mevcut).map((y) => ({
-    deger: String(y.konumId), baslik: `${y.ad}${y.serbest === null ? '' : ` · ${y.serbest} serbest`}${y.pasif === null ? '' : ` · ${y.pasif}`}`,
+  const secenekler = (yerler.data?.yerler ?? []).filter((y) => y.konumId !== mevcut && y.pasif === null).map((y) => ({
+    deger: String(y.konumId), baslik: `${y.ad}${y.serbest === null ? '' : ` · ${y.serbest} serbest`}`,
   }));
   return (
     <div className="tc-ua-stok-form">
@@ -113,10 +124,13 @@ function StokDuzeltFormu({ satir, d, eylem, kapat }: { satir: UretimAkisiSatiri;
       <Girdi etiket="Düzeltme nedeni" required value={neden} maxLength={200} hata={hata.neden} disabled={gonderiliyor}
         onChange={(o) => { setNeden(o.target.value); setHata((x) => ({ ...x, neden: undefined })); }} />
       {hata.genel !== undefined && <Bant ton="hata" rol="alert">{hata.genel}</Bant>}
+      {onay !== null && (eksiOnaylar
+        ? <Bant ton="uyari" rol="alert" eylem={<Dugme tur="tehlike" yukleniyor={gonderiliyor} onClick={() => { void onayla(true); }}>Eksiye düşerek yaz</Dugme>}>{onay}</Bant>
+        : <Bant ton="uyari" rol="alert">{`${onay} Eksi onayı yetkiniz yok; stok sorumlusuna bildirin.`}</Bant>)}
       <span className="tc-ua-stok-dugmeler">
         <Dugme onClick={kapat} disabled={gonderiliyor}>Vazgeç</Dugme>
         <Dugme tur={eylem === 'geri_al' || eylem === 'geri_cek' ? 'tehlike' : 'birincil'} simge={eylem === 'geri_al' || eylem === 'geri_cek' ? 'rotate' : 'check'}
-          yukleniyor={gonderiliyor} onClick={() => { void onayla(); }}>{ONAY_ADI[eylem]}</Dugme>
+          yukleniyor={gonderiliyor} disabled={neden.trim() === '' || onay !== null} onClick={() => { void onayla(); }}>{ONAY_ADI[eylem]}</Dugme>
       </span>
     </div>
   );
@@ -129,9 +143,18 @@ const menuOgeleri = (d: UretimAkisiStokDuzeltmesi, sec: (e: UretimAkisiStokEylem
     sec: () => { sec(e); },
   }));
 
+// Uç yetkisi: hareket stok.geri-al ve taşıma, gönderim ya da çıkış işlemi; yoldaki teslim stok.istek. Ayrıntılı denetim sunucuda.
+function yetkiliMi(y: ReturnType<typeof useYetki>, d: UretimAkisiStokDuzeltmesi): boolean {
+  if (d.tur === 'teslim') return y.var('stok.istek');
+  return y.var('stok.geri-al') && y.herhangi('stok.transfer', 'stok.istek', 'stok.cikis');
+}
+
 export function StokDuzeltMenusu({ satir, d }: { satir: UretimAkisiSatiri; d: UretimAkisiStokDuzeltmesi }) {
   const [eylem, setEylem] = useState<UretimAkisiStokEylemi | null>(null);
-  if (d.engel !== null) return <PasifDuzelt satir={satir} d={d} />;
+  const yetki = useYetki();
+  if (d.engel !== null) return <PasifDuzelt satir={satir} engel={d.engel} kapanis={d.kapanisKilitli} />;
+  if (!yetki.hazir) return null;
+  if (!yetkiliMi(yetki, d)) return <PasifDuzelt satir={satir} engel={YETKI_YOK} kapanis={false} />;
   return (
     <span className="tc-ua-stok-eylem" onClick={(o) => { o.stopPropagation(); }} onKeyDown={(o) => { o.stopPropagation(); }}>
       <Menu etiket={`Düzelt: ${kimlikMetni(satir)}`} simge="edit" metin="Düzelt" ipucu={d.engel ?? 'Düzelt'} ogeler={menuOgeleri(d, setEylem)} />
