@@ -125,6 +125,12 @@ describe('teklifMatrisi kur kaynağı ve etiket (4510 Risk 1, 3, 4)', () => {
     expect(h.f1!.enIyi).toBe(false);
     expect(h.f2!.bugunEnIyi).toBe(true);
   });
+  it('üç teklifte en düşük ikisi kuruşta eşit (ham değer farklı): ikisi de etiket alır, pahalısı almaz', () => {
+    kurlar();
+    const r = talep({ id: 't-4510-uc', quotes: [teklif('q1', 'f1', { k1: 10.001 }), teklif('q2', 'f2', { k1: 10.004 }), teklif('q3', 'f3', { k1: 12 })] });
+    const h = teklifMatrisi(r, ['f1', 'f2', 'f3'], true)[0]!.hucreler;
+    expect([h.f1!.bugunEnIyi, h.f2!.bugunEnIyi, h.f3!.bugunEnIyi]).toEqual([true, true, false]);
+  });
   it('kuruşta eşit iki bugünkü maliyette etiket yok; boş vade "vade girilmedi, peşin sayıldı"', () => {
     kurlar();
     const r = talep({ id: 't-4510-esit', quotes: [teklif('q1', 'f1', { k1: 10.001 }), teklif('q2', 'f2', { k1: 10.002 })] });
