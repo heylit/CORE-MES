@@ -4648,6 +4648,10 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([hepsi.find((x) => x.id === emirli.id)?.proje?.kod, hepsi.find((x) => x.id === emirsiz.id)?.proje?.kod], ['P4507A', 'P4507B']);
     const benim = tamam<TaleplerimCevabi>(await istek(c.talep, 'GET', '/satin-alma-taleplerim?sinir=500')).talepler;
     assert.equal(benim.find((x) => x.id === emirli.id)?.proje?.kod, 'P4507A');
+    // 2620 a: projesi sonradan pasife alınan talep projeyi göstermeye devam eder.
+    await ortam!.sahip.sorgu("UPDATE projeler_proje SET durum = 'tamamlandi' WHERE id = $1", [secilen]);
+    const sonra = tamam<TaleplerimCevabi>(await istek(c.sa, 'GET', '/satin-alma-taleplerim?kapsam=hepsi&sinir=500')).talepler;
+    assert.equal(sonra.find((x) => x.id === emirsiz.id)?.proje?.kod, 'P4507B');
   });
 
   test('2611 a, Maliyet C1, Veri 2 ve 4: projeye yalnız stoğa girmeyen satır gider (hizmet teslim değeriyle, masraf payıyla); farklı projeli talepler birleşmez; birleşmiş kaynak sayılmaz', async () => {
