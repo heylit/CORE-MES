@@ -1,6 +1,6 @@
 import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { TdCevap, TdListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
-import type { TdDurumu, TdFirmaDurumu, TdMuafiyetTuru, TdUyari } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { TD_SECILEBILIRLIK, type TdDurumu, type TdFirmaDurumu, type TdMuafiyetTuru, type TdUyari } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { TD_SORULAR, tdPuanla, tdSonuc, type TdPuan } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 
 // TDK-1: değerlendirme kaydı olmayan firmada durum Kalite Merkezi tedarikçi kaydının "Onay durumu"ndan okunur (236 a). Eski dört değer
@@ -156,3 +156,7 @@ export function elleGecisReddi(gecis: ElleGecis, simdiki: TdDurumu | null): stri
   return null;
 }
 export const ELLE_HEDEF: Readonly<Record<ElleGecis, TdDurumu>> = { askiya_al: 'askida', listeden_cikar: 'listeden_cikarildi', yeniden_ac: 'aday' };
+
+// TDK-15 (Risk D3 madde 1): siparişi kapalı durum (Askıda, Uygun değil, Listeden çıkarıldı) yalnız Kalite onayının sonucuyla değişir;
+// onaya gönderme ve geri gönderme bu durumu "Onay bekliyor" ya da "Aday" yapmaz (sipariş engeli onaysız kalkmasın).
+export const durumKorunur = (d: TdDurumu | null): boolean => d !== null && TD_SECILEBILIRLIK[d].siparis === 'hayir';
