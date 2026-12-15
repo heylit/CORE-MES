@@ -82,3 +82,5 @@
   }
   .tc-tf-pencere-duzen > .tc-tf-onizleme { align-content: start; }
 }
+/* Pencerenin üst satırında alanlar üstten hizalı: yardım metni olan alan ötekilerden yukarı kaymaz. */
+.tc-tf-pencere-govde > .tc-tf-arac { align-items: flex-start; }
