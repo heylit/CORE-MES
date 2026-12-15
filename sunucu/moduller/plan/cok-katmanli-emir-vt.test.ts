@@ -228,6 +228,35 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     const gun = (Date.parse(y3.baslangic) - Date.parse(y1.bitis)) / 86_400_000;
     assert.ok(gun >= 5 - 1e-6 && gun < 6, `kökün üçüncü adımı ilkin bitişinden ${String(gun)} gün sonra`);
   });
+  // 4498 D2: 4309 "ayrı emir" ile açılan alt emir (besledigi_emir_id) /recete-rota/durum cevabında ana emrin tüketen düğüm adımına bağlı gelir
+  // ve motor ana emrin tüketen adımını alt emrin son adımından sonra başlatır (T13 uçtan uca).
+  test('ayrı yarı mamul emri ana emrin tüketen düğüm adımına bağlanır; tüketen adım alt emrin son adımını bekler (4498)', async () => {
+    const { makineA, denemeProjeId } = durum();
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const alt2 = await o.kartAc('yarimamul');
+    await o.yururlugeAlinmisRota(alt2, [a(), a({ bilesenler: [] })]);
+    const alt = await o.kartAc('yarimamul');
+    await o.yururlugeAlinmisRota(alt, [a({ bilesenler: [{ malzemeId: alt2, miktar: 3, fireYuzde: 0 }] }), a({ bilesenler: [] })]);
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 2, fireYuzde: 0 }] }), a({ bilesenler: [] })]);
+    const k = await tamam<{ uretimEmriId: number; altEmirler?: { uretimEmriId: number; dugum: string }[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`,
+      { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true, seviye: 1, ayriEmirDugumleri: ['0.1.1'] });
+    assert.deepEqual((k.altEmirler ?? []).map((x) => x.dugum), ['0.1.1']);
+    const altEmir = k.altEmirler![0]!.uretimEmriId;
+    const ana = await o.vt().tx((db) => db.sorgu<{ id: number; n: number; kaynak: number | null; dugum: string | null }>(
+      'SELECT id, op_no AS n, kaynak_op_no AS kaynak, dugum FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [k.uretimEmriId]));
+    const tuketen = ana.find((x) => x.dugum === '0.1')!;
+    const altAdimlar = await o.vt().tx((db) => db.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [altEmir]));
+    const d = await tamam<ReceteRotaDurumCevabi>(c.planlama, 'GET', '/recete-rota/durum');
+    assert.doesNotThrow(() => durumEmirlerSemasi.parse(d.emirler));
+    const emir = d.emirler!.orders.find((x) => x.id === String(altEmir))!;
+    assert.deepEqual(emir.besleme, { ust: String(k.uretimEmriId), ustDugum: '0.1', ustOpNo: tuketen.kaynak, birim: 3 });
+    assert.equal(d.emirler!.orders.find((x) => x.id === String(k.uretimEmriId))!.besleme, undefined);
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    const yt = m.yerlesimler.find((y) => y.isEmriId === tuketen.id), ya = m.yerlesimler.find((y) => y.isEmriId === altAdimlar.at(-1)!.id);
+    assert.ok(yt && ya, JSON.stringify(m.yerlesmeyen));
+    assert.ok(Date.parse(yt.baslangic) >= Date.parse(ya.bitis), 'ana emrin tüketen adımı ayrı emrin son adımını bekler');
+  });
   test('RR-7: istasyonlu alt düğüm adımı motor yerleşiminde istasyonun makinesini alır (kök rotada olmayan op numarası)', async () => {
     const { istasyonA, makineA, denemeProjeId } = durum();
     const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'istasyon', id: istasyonA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });

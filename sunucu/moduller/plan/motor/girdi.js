@@ -328,6 +328,21 @@ function rrCevir(st) {
     }));
   }
   siparisler.push(...dugumSiparisleri);
+  /* 4498 D2: 4309 alt emri (ayrı açılan parça emri) çıktısını tüketen adıma düğümdeki montaj bağıyla bağlanır: termini yoktur, tüketen
+     adımın başlangıcından geriye kurulur (mtStUygula). Tüketen emir planda yoksa, adım tüketen ürünün yürürlükteki rotasında bulunamazsa
+     ya da birim geçersizse bağ uydurulmaz, emir kendi terminiyle bağımsız kalır. Biten alt emir beklenecek iş taşımaz; iptal ya da biten emir bağlanmaz. */
+  for (const o of st.orders || []) {
+    const s = siparisler.find(x => String(x.id) === String(o.id)); if (!s) continue;
+    const b = o.besleme, ustO = b ? (st.orders || []).find(x => String(x.id) === String(b.ust)) : null;
+    const ustUrun = !ustO ? null : b.ustDugum === '0' ? ustO.itemId : ((ustO.dugumler || []).find(x => x.dugum === b.ustDugum) || {}).itemId;
+    const ak = ustUrun == null ? null : adimAnahtari[ustUrun];
+    const adim = !ak ? null : rotaAdimlari(st, ustUrun).find(t => rotaOpNo(t) === b.ustOpNo);
+    const ustAdim = adim ? ak[adim.seq] ?? null : null;
+    const ustId = !ustO ? null : b.ustDugum === '0' ? String(ustO.id) : dugumSipId(ustO, b.ustDugum);
+    const bagli = ustAdim != null && +b.birim > 0 && o.status !== 'iptal' && o.status !== 'tamam' && ustO.status !== 'iptal' && ustO.status !== 'tamam' && siparisler.some(x => String(x.id) === ustId);
+    s.ust = bagli ? ustId : undefined; s.ustAdim = bagli ? String(ustAdim) : undefined; s.birim = bagli ? +b.birim : undefined;
+    if (!bagli) { delete s.ust; delete s.ustAdim; delete s.birim; }
+  }
   /* takvim: vardiya, çalışma günü ve tatil değişmemişse asıl kayıt */
   /* 168 b: vardiyanın molaları (Vardiya modülü) motora geçer; motor molada tezgâhı çalıştırmaz */
   const vref = (P.vardiyalar || []).map(v => ({ id: v.id, start: v.bas, end: v.bit, molalar: v.molalar || [] }));
@@ -702,7 +717,9 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
       /* 678 a: başlangıcı olmayan emir bugünün başından serbesttir; ilk vardiyanın saati (kayıtta takvim yokken 08:00) beklenmez */
       return Object.assign({ id: x.id, no: x.no, itemId: x.itemId, qty: x.qty, start: x.start || bugun, due: x.due || null, priority: x.priority, status: x.status, note: x.note || '', sunucu: true }, x.start ? {} : { serbestSaat: '00:00' }, plan ? { plan } : {},
         /* 1476-D: düğüm siparişinin motor ayarı da (sayfanın düzenlediği) açık çalışmadan, aynı kimlikle korunur */
-        Array.isArray(x.dugumler) && x.dugumler.length ? { dugumler: x.dugumler.map(d => { const p = sip0(dugumSipId(x, d.dugum)); return p ? Object.assign({}, d, { plan: p }) : d; }) } : {});
+        Array.isArray(x.dugumler) && x.dugumler.length ? { dugumler: x.dugumler.map(d => { const p = sip0(dugumSipId(x, d.dugum)); return p ? Object.assign({}, d, { plan: p }) : d; }) } : {},
+        /* 4498 D2: 4309 alt emrinin tüketen adımı (montaj bağı) */
+        x.besleme ? { besleme: x.besleme } : {});
     });
   }
   return k;

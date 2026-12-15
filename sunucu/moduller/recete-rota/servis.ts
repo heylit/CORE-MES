@@ -19,7 +19,7 @@ import { birimMaliyetleri } from '../finans/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { firmaAra } from '../musteri-tedarikci/disari.ts';
 import { emrinSatinAlmaDurumlari, fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disari.ts';
-import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaRevizyonu, revizyonKunyeleri, revizyonOperasyonKimlikleri, yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
+import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaRevizyonu, patlatmaTuketenleri, revizyonKunyeleri, revizyonOperasyonKimlikleri, yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import type { AraHalCozumu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
@@ -28,7 +28,7 @@ import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, maliyetCevir,
   istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, emirAdiminiRotayaCevir, type EmirAdimiRotada, sunucuRevizyonlariyla, planAlanlariniKoru,
-  bagliDilimleriAyikla, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi,
+  bagliDilimleriAyikla, beslemeKoku, beslemeleriCevir, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi,
 } from './kurallar.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
 import * as sorgular from './sorgular.ts';
@@ -131,6 +131,21 @@ export async function statuTanimiSil(db: Db, kimlik: string, beklenenSurum: numb
   if (mevcut !== beklenenSurum) throw eskiSurum();
   await sorgular.statuTanimiSil(db, kimlik);
   return { statuses: await sorgular.statuTanimlari(db) };
+}
+
+// 4498 D2: 4309 alt emirlerini kökün patlatmasındaki tüketen adıma bağlar (kurallar beslemeleriCevir); yalnız bağı olan emir okuma yapar.
+async function beslemeEkle(db: Db, emirler: EmirKaydi[]): Promise<EmirKaydi[]> {
+  const kimlige = new Map(emirler.map((e) => [e.id, e]));
+  const kokler = [...new Set(emirler.flatMap((e) => (e.besledigiEmirId == null ? [] : [beslemeKoku(e, kimlige)?.id ?? null]).filter((x): x is number => x !== null)))];
+  if (kokler.length === 0) return emirler;
+  const kokPatlatmasi = new Map<number, number>();
+  for (const id of kokler) {
+    const p = await emrinPatlatmasi(db, id);
+    if (p !== null) kokPatlatmasi.set(id, p);
+  }
+  const satirlar = await patlatmaTuketenleri(db, [...kokPatlatmasi.values()]);
+  const bag = beslemeleriCevir(emirler, new Map([...kokPatlatmasi].flatMap(([kok, p]) => { const l = satirlar.get(p); return l === undefined ? [] : [[kok, l] as const]; })));
+  return emirler.map((e) => { const b = bag.get(e.id); return b === undefined ? e : { ...e, besleme: b }; });
 }
 
 // B-2483-11: termini girilmemiş bitmemiş fason adıma Satın Alma'nın tahmini (tek okumada); plan motoru termin yoksa onu, o da yoksa 7 günü alır.
@@ -264,7 +279,7 @@ export async function durumVeEmirler(
   const rotaRevizyonlari = rotaOkur ? await rotaRevizyonlariEskiCiktiyla(db) : [];
   const fasonFirmalari = rotaOkur ? await firmaAra(db, { metin: '', sinir: FASON_ARAMA_SINIRI, fason: true }) : null;
   const adimYerleri = rotaOkur ? await turdekiAktifKonumlar(db, ADIM_YERI_TURLERI) : null;
-  const emirDilimleri = emirOkur ? await fasonSiparisEkle(db, await fasonTahminiEkle(db, await emirDilimi(db, emirSecimi)), yetkiliMi(kullanici, SATIN_ALMA_OKUMA)) : null;
+  const emirDilimleri = emirOkur ? await beslemeEkle(db, await fasonSiparisEkle(db, await fasonTahminiEkle(db, await emirDilimi(db, emirSecimi)), yetkiliMi(kullanici, SATIN_ALMA_OKUMA))) : null;
   const kapanislar = emirDilimleri === null ? null : await kapanisSonuclari(db, emirDilimleri.filter((e) => e.durum === 'bitti').map((e) => e.id));
   const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true })) : null;
 

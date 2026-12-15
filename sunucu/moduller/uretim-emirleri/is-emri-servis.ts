@@ -744,6 +744,9 @@ export interface EmirDilimiSatiri {
   bolunmeSira: number | null;
   birlestigiEmirId: number | null;
   birlesmeOpNo: number | null;
+  // 4498 D2: 4309 alt emrinin beslediği emir ve düğüm (plan motoru tüketen adıma bağlar); bağsız emirde null.
+  besledigiEmirId: number | null;
+  besledigiDugum: string | null;
   surum: number;
   // 3050 a: emir bekletilmişse nedeninin adı (işaret, durum değil); plan bekleyen emri yerinde tutar.
   bekletme: string | null;
@@ -813,6 +816,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<Emir
     emirTuru: e.emirTuru, acilma: e.acilma, bitis: e.bitis, ustEmirId: e.ustEmirId, ustKayit: e.ustKayit,
     durum: ustKaydinGorunenDurumu(gorunenDurum(e.durum, (emreGore.get(e.id) ?? []).some((i) => i.durum !== 'bekliyor')), partisiBaslamis.has(e.id)),
     bolunmeSira: e.bolunmeSira, birlestigiEmirId: e.birlestigiEmirId, birlesmeOpNo: e.birlesmeOpNo, surum: e.surum,
+    besledigiEmirId: e.besledigiEmirId, besledigiDugum: e.besledigiDugum,
     bekletme: bekletmeler.get(e.id) ?? null,
     isEmirleri: (emreGore.get(e.id) ?? []).map((i) => ({
       id: i.id, sira: i.sira, opNo: i.opNo, durum: i.durum, saglamAdet: i.saglamAdet, canliAdet: i.durum === 'calisiyor' ? sayaclar.get(i.id) ?? 0 : null,

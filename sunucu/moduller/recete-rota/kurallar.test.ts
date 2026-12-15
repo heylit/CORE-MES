@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { Hareket } from '#paylasilan/sozlesme/stok.ts';
 import { ANAHTAR_BICIMI, durumEmirlerSemasi } from '#paylasilan/sozlesme/recete-rota.ts';
 import {
-  degerBicimeUyarMi, dugumleriCevir, emirAdiminiRotayaCevir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, emirleriCevir, hareketleriCevir, isMerkeziCevir, istasyonCevir, kisiCevir, makineCevir, malzemeCevir, metindenSayi, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir,
+  beslemeleriCevir, degerBicimeUyarMi, dugumleriCevir, emirAdiminiRotayaCevir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, emirleriCevir, hareketleriCevir, isMerkeziCevir, istasyonCevir, kisiCevir, makineCevir, malzemeCevir, metindenSayi, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir,
   rotaAramaSonuclari, rotasizAdimlariCevir, surumUyarMi, tatilTarihleri, vardiyaCevir,
 } from './kurallar.ts';
 import type { EmirKaydi } from './kurallar.ts';
@@ -325,5 +325,70 @@ describe('emirAdiminiRotayaCevir (4481)', () => {
   });
   test('emirde olmayan adım null döner: çağıran numarayla okur', () => {
     assert.equal(emirAdiminiRotayaCevir([{ opNo: 20, operasyonId: 558 }], rota, 40), null);
+  });
+});
+
+// 4498 D2: 4309 alt emrinin tüketen adımı kökün patlatmasından. Kök emir 7 (ürün 1); patlatmada 0.1 (kök başına 2) kökün OP20'sinde, 0.1.1
+// (kök başına 6) 0.1'in OP10'unda tüketilir. Seviye 0: ikisi de kesilip ayrı emir (8: 0.1, 9: 0.1.1) açıldı. Veriler uydurmadır.
+describe('recete-rota ayrı açılan YM emrinin beslemesi (saf, 4498 D2)', () => {
+  const emir = (id: number, malzemeNo: number, b: { emir: number | null; dugum: string | null } | null, durum: EmirKaydi['durum'] = 'planli'): EmirKaydi => ({
+    id, emirNo: `E${String(id)}`, malzemeNo, adet: 10, baslangic: null, teslim: null, oncelik: 3, aciklama: null, kaynakRotaRevizyonId: 8, durum,
+    emirTuru: 'seri', acilma: '2030-01-01T00:00:00Z', bitis: null, ustEmirId: null, bolunmeSira: null, birlestigiEmirId: null, birlesmeOpNo: null, surum: 1,
+    isEmirleri: [], besledigiEmirId: b?.emir ?? null, besledigiDugum: b?.dugum ?? null,
+  });
+  const PAT = [
+    { dugum: '0', birimCarpani: '1.0000', tuketenDugum: null, tuketenOpNo: null },
+    { dugum: '0.1', birimCarpani: '2.0000', tuketenDugum: '0', tuketenOpNo: 20 },
+    { dugum: '0.1.1', birimCarpani: '6.0000', tuketenDugum: '0.1', tuketenOpNo: 10 },
+  ];
+  const kok = emir(7, 1, null);
+  const alt = emir(8, 2, { emir: 7, dugum: '0.1' });
+  const torun = emir(9, 3, { emir: 8, dugum: '0.1.1' });
+  const bes = (l: EmirKaydi[], p: readonly typeof PAT[number][] | null = PAT) => beslemeleriCevir(l, p === null ? new Map() : new Map([[7, p]]));
+
+  test('T14, T16: zincir: 0.1 kökün OP20\'sine (birim 2), 0.1.1 alt emrin OP10\'una (birim 6 / 2 = 3)', () => {
+    assert.deepEqual(Object.fromEntries(bes([kok, alt, torun])), {
+      8: { ust: '7', ustDugum: '0', ustOpNo: 20, birim: 2 },
+      9: { ust: '8', ustDugum: '0', ustOpNo: 10, birim: 3 },
+    });
+  });
+
+  test('T14: tüketen düğüm kökte kaldıysa (seviyedeki düğüm) kökün o düğüm siparişine bağlanır', () => {
+    const k = { ...kok, isEmirleri: [{ sira: 1, opNo: 1010, durum: 'bekliyor' as const, saglamAdet: null, canliAdet: null, ad: 'A', operasyonTipiId: 1, istasyonId: 4,
+      ayarSuresiDk: '5', birimSureDk: '2', tur: 'rota' as const, dugum: { ad: '0.1', malzemeNo: 2, kaynakOpNo: 10, birimCarpani: '2.0000' }, onculler: [] }] };
+    assert.deepEqual(bes([k, emir(9, 3, { emir: 7, dugum: '0.1.1' })]).get(9), { ust: '7', ustDugum: '0.1', ustOpNo: 10, birim: 3 });
+    const iptalAdim = { ...k, isEmirleri: k.isEmirleri.map((i) => ({ ...i, durum: 'iptal' as const })) };
+    assert.equal(bes([iptalAdim, emir(9, 3, { emir: 7, dugum: '0.1.1' })]).has(9), false, 'kökteki düğüm adımı iptalse bağ yok');
+  });
+
+  test('T15: yalnız 0.1.1 ayrı emir, 0.1 stoktan (ne kökte ne emir): bağ yok', () => {
+    assert.equal(bes([kok, emir(9, 3, { emir: 7, dugum: '0.1.1' })]).has(9), false);
+  });
+
+  test('T17, T18: patlatma yok, düğüm patlatmada yok, çarpan okunamaz, ana emir silinmiş (NULL) ya da listede yok: bağ yok', () => {
+    assert.equal(bes([kok, alt], null).size, 0, 'kökün patlatması yok');
+    assert.equal(bes([kok, emir(8, 2, { emir: 7, dugum: '0.7' })]).size, 0, 'düğüm patlatmada yok');
+    assert.equal(bes([kok, alt], [PAT[0]!, { ...PAT[1]!, birimCarpani: 'x' }]).size, 0, 'çarpan okunamaz');
+    assert.equal(bes([kok, alt, torun], [PAT[0]!, { ...PAT[1]!, birimCarpani: '0' }, PAT[2]!]).has(9), false, 'tüketen çarpanı sıfır');
+    assert.equal(bes([kok, emir(8, 2, { emir: null, dugum: '0.1' })]).size, 0, 'ana emir silindi: besledigi_emir_id NULL');
+    assert.equal(bes([alt]).size, 0, 'ana emir listede yok');
+  });
+
+  test('T22: iptal alt emir bağlanmaz, iptal emre bağlanılmaz', () => {
+    assert.equal(bes([kok, emir(8, 2, { emir: 7, dugum: '0.1' }, 'iptal')]).size, 0);
+    assert.equal(bes([emir(7, 1, null, 'iptal'), alt]).size, 0);
+  });
+
+  test('Risk U3: döngülü besleme zinciri bağ kurmaz ve biter', () => {
+    assert.equal(bes([emir(8, 2, { emir: 9, dugum: '0.1' }), emir(9, 3, { emir: 8, dugum: '0.1.1' })]).size, 0);
+  });
+
+  test('T21: besleme emre yazılır; alanı olmayan ve olan emir sözleşmeden geçer, geçersiz birim geçmez', () => {
+    const c = emirleriCevir([kok, { ...alt, besleme: { ust: '7', ustDugum: '0', ustOpNo: 20, birim: 2 } }]);
+    assert.deepEqual(c.orders.map((o) => o.besleme), [undefined, { ust: '7', ustDugum: '0', ustOpNo: 20, birim: 2 }]);
+    assert.equal(durumEmirlerSemasi.safeParse(c).success, true);
+    assert.equal(durumEmirlerSemasi.safeParse(emirleriCevir([kok])).success, true);
+    const bozuk = { ...c, orders: c.orders.map((o) => (o.besleme ? { ...o, besleme: { ...o.besleme, birim: 0 } } : o)) };
+    assert.equal(durumEmirlerSemasi.safeParse(bozuk).success, false);
   });
 });

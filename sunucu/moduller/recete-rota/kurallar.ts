@@ -313,6 +313,10 @@ export interface EmirKaydi {
   bekletme?: string | null;
   // 4282: partilere dağıtılmış ana emir (üst kayıt).
   ustKayit?: boolean | undefined;
+  // 4498 D2: 4309 alt emrinin beslediği emir ve düğüm; alanı bilmeyen test verisinde yok. besleme servisin beslemeleriCevir sonucudur.
+  besledigiEmirId?: number | null | undefined;
+  besledigiDugum?: string | null | undefined;
+  besleme?: DurumEmirleri['orders'][number]['besleme'];
   // Adım alanları rotasız emrin adımlarını göstermek içindir (uretim-emirleri B13).
   isEmirleri: readonly {
     sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
@@ -389,6 +393,49 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
     };
   });
 }
+// 4498 D2: 4309 alt emri motorda çıktısını tüketen adıma bağlanır (çok katmanlı düğümdeki montaj bağı). Kök, besleme zincirinin başındaki
+// emirdir (patlatması olan ana emir); zincir döngülüyse ya da bir halkası listede yoksa bağ yoktur (Risk U3). Tüketen adım kökün
+// patlatmasında kesilen düğümün tüketen düğümü ve op numarasıdır: o düğüm başka bir alt emrin beslediği düğümse o emir, kökte kalan
+// düğümse (kök "0" ya da seviyedeki düğüm) kök emir tüketir; ikisi de değilse (ara parça stoktan) bağ kurulmaz. birim kesilen düğümün
+// çarpanı bölü tüketen düğümün çarpanıdır (ikisi kök başına). İptal emir bağlanmaz, iptal emre bağlanılmaz; bağ uydurulmaz.
+export interface PatlatmaSatiriOzeti { dugum: string; birimCarpani: string; tuketenDugum: string | null; tuketenOpNo: number | null }
+export function beslemeKoku(e: EmirKaydi, kimlige: ReadonlyMap<number, EmirKaydi>): EmirKaydi | null {
+  const gorulen = new Set<number>([e.id]);
+  let x = e;
+  while (x.besledigiEmirId != null) {
+    if (gorulen.has(x.besledigiEmirId)) return null;
+    gorulen.add(x.besledigiEmirId);
+    const ust = kimlige.get(x.besledigiEmirId);
+    if (ust === undefined) return null;
+    x = ust;
+  }
+  return x === e ? null : x;
+}
+export function beslemeleriCevir(
+  emirler: readonly EmirKaydi[], kokPatlatmasi: ReadonlyMap<number, readonly PatlatmaSatiriOzeti[]>,
+): Map<number, NonNullable<DurumEmirleri['orders'][number]['besleme']>> {
+  const kimlige = new Map(emirler.map((e) => [e.id, e]));
+  const sonuc = new Map<number, NonNullable<DurumEmirleri['orders'][number]['besleme']>>();
+  for (const e of emirler) {
+    if (e.besledigiEmirId == null || e.besledigiDugum == null || e.durum === 'iptal') continue;
+    const kok = beslemeKoku(e, kimlige);
+    const satirlar = kok === null ? undefined : kokPatlatmasi.get(kok.id);
+    if (kok === null || satirlar === undefined) continue;
+    const satir = satirlar.find((x) => x.dugum === e.besledigiDugum);
+    if (satir === undefined || satir.tuketenDugum === null || satir.tuketenOpNo === null) continue;
+    const td = satir.tuketenDugum;
+    const carpan = (d: string): number => (d === '0' ? 1 : Number(satirlar.find((x) => x.dugum === d)?.birimCarpani));
+    const birim = Number(satir.birimCarpani) / carpan(td);
+    if (!Number.isFinite(birim) || birim <= 0) continue;
+    const tuketenEmir = emirler.find((x) => x.id !== e.id && x.besledigiDugum === td && x.besledigiEmirId != null && beslemeKoku(x, kimlige)?.id === kok.id);
+    const kokteMi = td === '0' || kok.isEmirleri.some((i) => i.dugum?.ad === td && i.durum !== 'iptal');
+    const ust = tuketenEmir ?? (kokteMi ? kok : undefined);
+    if (ust === undefined || ust.durum === 'iptal') continue;
+    sonuc.set(e.id, { ust: String(ust.id), ustDugum: ust === kok ? td : '0', ustOpNo: satir.tuketenOpNo, birim });
+  }
+  return sonuc;
+}
+
 function kolAyrilmaYeri(e: EmirKaydi, ana: EmirKaydi): number {
   // Bölünme sırası ana emrin sırasıdır; önündeki ek adımlar rotada yer tutmaz.
   const b = e.bolunmeSira ?? 1;
@@ -528,6 +575,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       ...(e.durum === 'bitti' ? { kapanisSonucu: kapanislar.get(e.id) ?? null } : {}),
       ...(e.bekletme ? { bekletme: e.bekletme } : {}),
       ...(e.ustKayit === true ? { ustKayit: true as const } : {}),
+      ...(e.besleme === undefined ? {} : { besleme: e.besleme }),
     };
   });
   return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };

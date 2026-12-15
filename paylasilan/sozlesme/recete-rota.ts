@@ -308,6 +308,9 @@ export const durumEmirSemasi = z.object({
       beklemeKalanSaat: z.number().positive().optional(),
     })),
   })).optional(),
+  // 4498 D2: 4309 alt emri (ayrı açılan parça emri) çıktısını tüketen adım: ust tüketen emir, ustDugum o emirdeki düğüm ("0" kök),
+  // ustOpNo tüketen ürünün rotasındaki op numarası, birim tüketenin bir adedi başına bu emrin adedi. Bağ okunamazsa alan yok.
+  besleme: z.object({ ust: kimlikMetni, ustDugum: z.string(), ustOpNo: z.number().int(), birim: z.number().positive() }).optional(),
 });
 // opStatus ve opProg anahtarı `<emir>|root|<sıra>`: emrin kendi iş emrinin sırası (1 tabanlı). Prototip bunu rota adımına kendi emir
 // adımlarından çevirir (kolda ayrılma adımı kadar kayarak). Bekleyen iş emri opStatus'ta yoktur; opProg yalnız bitmemiş adımın sağlam adedidir.

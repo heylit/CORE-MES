@@ -72,6 +72,18 @@ export async function patlatmaDugumleri(db: Db, patlatmaIdleri: readonly number[
   return sonuc;
 }
 
+// 4498 D2: patlatma başına düğüm satırları, tüketen düğüm ve adımla (4309 alt emrini plan motorunda tüketen adıma bağlamak için);
+// yetki denetlemez. Bilinmeyen patlatma haritada yoktur.
+export interface PatlatmaTuketeni { dugum: string; birimCarpani: string; tuketenDugum: string | null; tuketenOpNo: number | null }
+export async function patlatmaTuketenleri(db: Db, patlatmaIdleri: readonly number[]): Promise<Map<number, PatlatmaTuketeni[]>> {
+  const sonuc = new Map<number, PatlatmaTuketeni[]>();
+  for (const id of new Set(patlatmaIdleri)) {
+    const satirlar = await s.patlatmaSatirlariOku(db, id);
+    if (satirlar.length > 0) sonuc.set(id, satirlar.map((x) => ({ dugum: x.dugum, birimCarpani: x.birimCarpani, tuketenDugum: x.tuketenDugum, tuketenOpNo: x.tuketenOpNo })));
+  }
+  return sonuc;
+}
+
 // Patlatmada malzemenin rota revizyonu (1476-C stok): patlatma malzeme başına tek revizyon kullanır, malzeme birden çok düğümde olsa da
 // revizyonu aynıdır. Patlatmada olmayan malzeme ya da patlatma null döner; yetki denetlemez.
 export async function patlatmaRevizyonu(db: Db, patlatmaId: number, malzemeId: number): Promise<number | null> {
