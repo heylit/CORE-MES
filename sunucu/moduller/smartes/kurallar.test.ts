@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
   acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
@@ -692,5 +693,42 @@ describe('3760: SmartES ACTIVITY satırından CORE hareketleri', () => {
     const d = yeniHareketler(iz, degisen, t(5));
     assert.deepEqual(d.map((h) => [h.tur, h.aktiviteAdi]), [['zaman-degisti', `baslat:${t(3).toISOString()}`]]);
     assert.deepEqual(yeniHareketler(izle(d, iz), degisen, t(6)), []);
+  });
+});
+
+describe('4531 D2: iş emri aynası kuralları', () => {
+  test('satır kimlik ve numarasız okunmaz; adetler eksi olamaz, bayraklar yoksa false', () => {
+    assert.equal(aynaSatiriOku({ WORKORDER_NO: 'ORN-1' }), null);
+    assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: '  ' }), null);
+    const s = aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-1 ', TOTAL_QUANTITY: '12,5', PRODUCED_QUANTITY: '-1', ISDONE: 'true' });
+    assert.equal(s?.smartesId, 3);
+    assert.equal(s?.no, 'ORN-1');
+    assert.equal(s?.adet, 12.5);
+    assert.equal(s?.uretilen, null);
+    assert.equal(s?.bitti, true);
+    assert.equal(s?.pasif, false);
+  });
+  test('CORE adımı önce; alınmış satır alınmış kalır; bitti ya da pasif kapandi, değilse bekliyor', () => {
+    const core = (no: string, erp: string | null) => (no === 'ORN-C' || erp === '7' ? 7 : null);
+    const x = { no: 'ORN-E', erpId: null, pasif: false, bitti: false };
+    assert.deepEqual(aynaDurumu({ ...x, no: 'ORN-C' }, 'bekliyor', core), { durum: 'core', isEmriId: 7 });
+    assert.deepEqual(aynaDurumu({ ...x, erpId: '7' }, null, core), { durum: 'core', isEmriId: 7 });
+    assert.deepEqual(aynaDurumu(x, 'alindi', core), { durum: 'alindi', isEmriId: null });
+    assert.deepEqual(aynaDurumu({ ...x, bitti: true }, null, core), { durum: 'kapandi', isEmriId: null });
+    assert.deepEqual(aynaDurumu(x, 'kapandi', core), { durum: 'bekliyor', isEmriId: null });
+  });
+  test('sıradaki iş: süren tam okuma imleçten geriye; gün dolunca tam; 5 dakikada pencere; arada erken', () => {
+    const simdi = new Date('2026-12-16T12:00:00Z');
+    const bos = { tamImlec: null, tamBaslangic: null, bosSayfa: 0, sonTam: null, sonPencere: null, acilisAni: null };
+    const ilk = aynaSiradakiIs(bos, simdi);
+    assert.equal(ilk.tur, 'tam');
+    assert.equal(ilk.tur === 'tam' && simdi.getTime() - ilk.bas.getTime(), AYNA_SAYFA_GUN * 86_400_000);
+    const imlec = new Date('2025-01-01T00:00:00Z');
+    const suren = aynaSiradakiIs({ ...bos, tamImlec: imlec, tamBaslangic: simdi }, simdi);
+    assert.equal(suren.tur === 'tam' && suren.son.getTime(), imlec.getTime());
+    const sonTam = new Date(simdi.getTime() - 60 * 60_000);
+    assert.equal(aynaSiradakiIs({ ...bos, sonTam, sonPencere: new Date(simdi.getTime() - 4 * 60_000) }, simdi).tur, 'erken');
+    assert.equal(aynaSiradakiIs({ ...bos, sonTam, sonPencere: new Date(simdi.getTime() - 5 * 60_000) }, simdi).tur, 'pencere');
+    assert.equal(aynaSiradakiIs({ ...bos, sonTam: new Date(simdi.getTime() - 24 * 60 * 60_000), sonPencere: simdi }, simdi).tur, 'tam');
   });
 });

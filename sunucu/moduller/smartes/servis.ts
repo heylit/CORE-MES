@@ -42,6 +42,7 @@ import {
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER,
 } from './kurallar.ts';
+import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
   AkisAyari, AktifMakine, EslemeTuru, GidecekIsEmri, OperasyonTipiKodu, KaliteAmbarKaynagi, KodOnerisi, ListeTuru, MakineDurumu, OkumaKaynagi, TanimKaydi, TanimTuru,
@@ -2462,4 +2463,73 @@ export async function gecisDegistir(db: Db, g: GecisDegistirGovdesi): Promise<Ge
       return { ...e, calisanIs: is === undefined ? null : `${is.emirNo}/${String(is.opNo)}` };
     }),
   };
+}
+
+/* ---------------- 4531 D2: SmartES iş emri aynası ---------------- */
+
+export type AynaSonucu = Engel | { tur: 'erken' } | { tur: 'islendi'; okunan: number; kapanan: number; hata: string | null };
+
+// SmartES'e yalnız okuma gider (WorkordersList). Tam okuma bugünden geriye 90 günlük pencerelerle, sayfa başına ayrı transaction ve
+// kalınan yer imleçte; turda en çok 40 pencere. Art arda boş pencereler geçmişin sonudur: görülmeyen satırlar silinmiş sayılır, ilk tam
+// okumanın bittiği an senkronun açılış anıdır (bir kez yazılır). Arada 5 dakikada bir son 30 gün okunur.
+export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'istemci' | 'saat'>): Promise<AynaSonucu> {
+  const bas = await vt.tx(async (db) => {
+    const e = await engel(db, o.istemci, AYNA_AYARI);
+    return e ?? { tur: 'hazir' as const, d: await s.aynaOkumaDurumu(db) };
+  });
+  if (bas.tur !== 'hazir') return bas;
+  const istemci = o.istemci;
+  if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
+  let d = bas.d;
+  let okunan = 0;
+  let kapanan = 0;
+  for (let sayfa = 0; sayfa < AYNA_TUR_SAYFA_SINIRI; sayfa++) {
+    const simdi = o.saat();
+    const is = aynaSiradakiIs(d, simdi);
+    if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: null };
+    const pencere = is.tur === 'tam' ? { bas: is.bas, son: is.son } : { bas: new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), son: simdi };
+    const r = await okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(pencere.bas, pencere.son), simdi);
+    if (r.tur !== 'basarili') {
+      const hata = hataMetni(r);
+      await vt.tx((db) => s.aynaHatasiYaz(db, hata));
+      return { tur: 'islendi', okunan, kapanan, hata };
+    }
+    const satirlar = [...new Map(r.deger.flatMap((x) => aynaSatiriOku(x) ?? []).map((x) => [x.smartesId, x])).values()];
+    if (r.deger.length > 0 && satirlar.length === 0) {
+      const hata = kirp(`${ILERLEME_METODU} cevabında ID ve WORKORDER_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`);
+      await vt.tx((db) => s.aynaHatasiYaz(db, hata));
+      return { tur: 'islendi', okunan, kapanan, hata };
+    }
+    const zaman = o.saat();
+    const tamBaslangic = is.tur === 'tam' ? (d.tamBaslangic ?? simdi) : null;
+    d = await vt.tx(async (db) => {
+      const core = await s.coreGidenleri(db);
+      const coreAdimi = (no: string, erpId: string | null): number | null => {
+        const n = core.noyaGore.get(no.trim());
+        if (n !== undefined) return n;
+        const e = erpId !== null && /^\d{1,9}$/.test(erpId.trim()) ? Number(erpId.trim()) : null;
+        return e !== null && core.kimlikler.has(e) ? e : null;
+      };
+      const onceki = await s.aynaDurumlari(db, satirlar.map((x) => x.smartesId));
+      await s.aynaYaz(db, satirlar.map((x) => ({ ...x, ...aynaDurumu(x, onceki.get(x.smartesId) ?? null, coreAdimi) })), zaman);
+      if (is.tur === 'pencere') {
+        const y = { ...d, sonPencere: zaman };
+        await s.aynaOkumaYaz(db, { ...y, acilisYaz: null, sonHata: null });
+        return y;
+      }
+      const bos = satirlar.length === 0 ? d.bosSayfa + 1 : 0;
+      if (bos < AYNA_BOS_SAYFA_SINIRI) {
+        const y = { ...d, tamImlec: is.bas, tamBaslangic, bosSayfa: bos };
+        await s.aynaOkumaYaz(db, { ...y, acilisYaz: null, sonHata: null });
+        return y;
+      }
+      kapanan += await s.aynaSilinenleriKapat(db, tamBaslangic ?? zaman, is.bas);
+      const y = { ...d, tamImlec: null, tamBaslangic: null, bosSayfa: 0, sonTam: zaman, sonPencere: zaman };
+      await s.aynaOkumaYaz(db, { ...y, acilisYaz: zaman, sonHata: null });
+      return { ...y, acilisAni: d.acilisAni ?? zaman };
+    });
+    okunan += satirlar.length;
+    if (is.tur === 'pencere') break;
+  }
+  return { tur: 'islendi', okunan, kapanan, hata: null };
 }

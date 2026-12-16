@@ -19,6 +19,14 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES: süre gönderimi',
     aciklama: 'Kapalıyken yeni iş emrinin hazırlık, üretim ve yenileme süreleri SmartES\'e 0 gider; var olan iş emrinde SmartES\'teki süre aynen korunur ve rotada süre değişmesi gönderim tetiklemez. Açıkken parça başı saniye olarak gider: hazırlık = rotadaki hazırlık + ayar, üretim = birim süre - değişim, yenileme = değişim süresi. Ayar değişince açık iş emirleri bir kez yeniden gönderilir.',
   },
+  // 4531 (kullanıcı kararı 16.12): SmartES'teki bütün iş emirleri CORE'da bir tabloya alınır; açıkken yalnız okur.
+  'smartes.is-emri-senkronu': {
+    modul: 'smartes',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'SmartES: iş emri senkronu',
+    aciklama: 'Açıkken SmartES\'teki bütün iş emirleri (kapanmışlar dahil) CORE\'da iş emri aynasına alınır: ilk okuma geçmişi sayfa sayfa okur, sonra 5 dakikada bir son 30 gün, günde bir tam okuma. CORE\'un gönderdikleri işaretlenir, SmartES\'te silinen satır kapandı olur. İlk tam okumanın bittiği an senkronun açılış anıdır ve değişmez.',
+  },
   'smartes.kalite-ambar-okumasi': {
     modul: 'smartes',
     tur: 'boolean',

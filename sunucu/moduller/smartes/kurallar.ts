@@ -897,7 +897,7 @@ export const TANIM_AYARI = 'smartes.tanim-gonderimi';
 export const MAKINE_AYARI = 'smartes.makine-okumasi';
 export const SAYIM_AKTARIMI_AYARI = 'smartes.sayim-aktarimi';
 export const SAYIM_YAZIMI_AYARI = 'smartes.sayim-yazimi';
-export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof MAKINE_AYARI;
+export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI;
 
 export interface SmartesAkisTanimi {
   anahtar: string;
@@ -1790,6 +1790,7 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   },
   { anahtar: 'makine', ad: 'Makineler canlı', ne: 'Anlık makine durumu', yon: 'okuma', acikAyari: 'smartes.makine-okumasi', siklikAyari: 'smartes.makine-sikligi', isler: ['smartes-makine-okumasi'] },
   { anahtar: 'ilerleme', ad: 'İş emri ilerlemesi', ne: 'Tamamlanma ve tahmini bitiş', yon: 'okuma', acikAyari: 'smartes.makine-okumasi', siklikAyari: 'smartes.ilerleme-sikligi', isler: ['smartes-ilerleme-okumasi'] },
+  { anahtar: 'is-emri-aynasi', ad: 'İş emri aynası', ne: 'SmartES\'teki bütün iş emirleri', yon: 'okuma', acikAyari: 'smartes.is-emri-senkronu', isler: ['smartes-is-emri-aynasi'] },
   { anahtar: 'hesap', ad: 'SmartES hesapları', ne: 'OEE, çevrim süresi', yon: 'okuma', acikAyari: null, siklikAyari: 'smartes.hesap-sikligi', isler: ['smartes-hesap-okumasi'] },
   { anahtar: 'liste', ad: 'Tanım listeleri', ne: 'Makine, operatör, neden listeleri', yon: 'okuma', acikAyari: null, siklikAyari: 'smartes.liste-sikligi', isler: ['smartes-liste-okumasi'] },
   { anahtar: 'is-emri-gonderimi', ad: 'İş emri gönderimi', ne: 'SmartES karşılığı olan istasyonların iş emirleri', yon: 'yazma', acikAyari: null, isler: ['smartes-is-emri-gonderimi'] },
@@ -1986,4 +1987,69 @@ export function yeniHareketler(iz: readonly HareketIzi[], k: IsEmriDurumuKaydi, 
   if (ilk && ilk.tur !== 'zaman-degisti') zamanDegisti(ilk.tur, k.baslangic);
   zamanDegisti('bitir', k.bitis);
   return sonuc;
+}
+
+/* ---------------- 4531 D2: SmartES iş emri aynası ---------------- */
+
+// Varsayılan kapalı; açıkken SmartES'teki her iş emri satırı smartes_is_emri'ye yazılır (SmartES'e yalnız okuma).
+export const AYNA_AYARI = 'smartes.is-emri-senkronu';
+export const AYNA_ARALIGI_MS = 5 * 60_000;
+// Silinen satır ancak tam okumada görülür: tam okuma günde bir.
+export const AYNA_TAM_ARALIGI_MS = 24 * 60 * 60_000;
+// Tam okuma bugünden geriye pencere pencere gider; art arda bu kadar boş pencerede geçmiş bitmiş sayılır.
+export const AYNA_SAYFA_GUN = 90;
+export const AYNA_BOS_SAYFA_SINIRI = 8;
+export const AYNA_TUR_SAYFA_SINIRI = 40;
+
+export type AynaDurumu = 'core' | 'bekliyor' | 'alindi' | 'kapandi';
+export interface AynaSatiri {
+  smartesId: number; no: string; takipNo: string | null; stok: string | null; operasyon: string | null; istasyon: string | null; makine: string | null;
+  adet: number | null; uretilen: number | null; isEmriTarihi: Date | null; termin: Date | null; pasif: boolean; bitti: boolean; guncelleme: Date | null;
+  erpId: string | null; ham: TabloSatiri;
+}
+
+export function aynaParametreleri(bas: Date, son: Date): Parametreler {
+  return [
+    ['StartDate', bas], ['EndDate', son], ['IncludeRejectInProducedQuantity', false], ['IncludeEstimatedEndDateTime', true],
+    ['TrackingNo', ''], ['WorkOrderNo', ''], ['StockInformation', ''], ['WorkStationInformation', ''], ['OperationInformation', ''], ['MachineInformation', ''],
+  ];
+}
+
+// Kimliksiz ya da numarasız satır yazılmaz (anahtar SmartES ID; eski programda numara operasyonlar arasında tekrarlar).
+export function aynaSatiriOku(s: TabloSatiri): AynaSatiri | null {
+  const smartesId = sayi(s, ['ID', 'WORKORDER_ID']);
+  const no = metin(s, ['WORKORDER_NO', 'WORKORDERS_NO'])?.trim();
+  if (smartesId === null || smartesId <= 0 || no === undefined || no === '') return null;
+  const miktar = (adlar: readonly string[]): number | null => { const n = ondalik(s, adlar); return n !== null && n >= 0 ? n : null; };
+  return {
+    smartesId, no, takipNo: metin(s, ['TRACKING_NO']), stok: metin(s, ['STOCK_INFORMATION', 'STOCK_NO']), operasyon: metin(s, ['OPERATION_INFORMATION', 'OPERATION_CODE']),
+    istasyon: metin(s, ['WORKSTATION_INFORMATION', 'WORKSTATION_CODE']), makine: metin(s, ['MACHINE_INFORMATION', 'MACHINE_CODE']),
+    adet: miktar(['TOTAL_QUANTITY', 'QUANTITY']), uretilen: miktar(['PRODUCED_QUANTITY']),
+    isEmriTarihi: tarih(s, ['WORKORDER_DATE', 'WORKORDERS_DATE']), termin: tarih(s, ['DELIVERY_DATETIME', 'DELIVERY_DATE']),
+    pasif: bayrak(s, ['ISPASSIVE', 'IS_PASSIVE']) ?? false, bitti: bayrak(s, ['ISDONE', 'IS_DONE']) ?? false,
+    guncelleme: tarih(s, ['UPDATE_DATETIME', 'UPDATE_DATE']), erpId: metin(s, ['ERP_ID', 'ERPID', 'ERP_ID_NO']), ham: s,
+  };
+}
+
+// CORE'un gönderdiği satır: numarası giden kutusunda ya da ErpID'si gönderilen adım. Öteki: bitti/pasif ise kapandi, değilse bekliyor.
+// D3'ün aldığı (alindi) satır yeniden okunurken alindi kalır; silinen satır her durumda kapandi.
+export function aynaDurumu(
+  satir: Pick<AynaSatiri, 'no' | 'erpId' | 'pasif' | 'bitti'>, onceki: AynaDurumu | null, coreAdimi: (no: string, erpId: string | null) => number | null,
+): { durum: AynaDurumu; isEmriId: number | null } {
+  const isEmriId = coreAdimi(satir.no, satir.erpId);
+  if (isEmriId !== null) return { durum: 'core', isEmriId };
+  if (onceki === 'alindi') return { durum: 'alindi', isEmriId: null };
+  return { durum: satir.bitti || satir.pasif ? 'kapandi' : 'bekliyor', isEmriId: null };
+}
+
+export interface AynaOkumaDurumu { tamImlec: Date | null; tamBaslangic: Date | null; bosSayfa: number; sonTam: Date | null; sonPencere: Date | null; acilisAni: Date | null }
+export type AynaIsi = { tur: 'pencere' } | { tur: 'tam'; bas: Date; son: Date } | { tur: 'erken' };
+
+// Sıradaki iş: süren tam okuma (imleçten geriye bir pencere), günü dolan tam okuma, ya da 5 dakikası dolan son 30 gün penceresi.
+export function aynaSiradakiIs(d: AynaOkumaDurumu, simdi: Date): AynaIsi {
+  const pencere = AYNA_SAYFA_GUN * 86_400_000;
+  if (d.tamImlec !== null) return { tur: 'tam', bas: new Date(d.tamImlec.getTime() - pencere), son: d.tamImlec };
+  if (d.sonTam === null || simdi.getTime() - d.sonTam.getTime() >= AYNA_TAM_ARALIGI_MS) return { tur: 'tam', bas: new Date(simdi.getTime() - pencere), son: simdi };
+  if (d.sonPencere === null || simdi.getTime() - d.sonPencere.getTime() >= AYNA_ARALIGI_MS) return { tur: 'pencere' };
+  return { tur: 'erken' };
 }

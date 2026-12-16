@@ -21,7 +21,7 @@ import { isler } from './isler.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { adetOnayinaAl, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { adetOnayinaAl, aynaTuru, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -130,7 +130,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await baglanti(false);
     const kesfedilen = (await modulIsleriniKesfet()).map((i) => i.ad).filter((ad) => ad.startsWith('smartes-'));
     assert.deepEqual(kesfedilen.sort(), [
-      'smartes-hesap-okumasi', 'smartes-ilerleme-okumasi', 'smartes-is-emri-gonderimi', 'smartes-liste-okumasi', 'smartes-makine-okumasi', 'smartes-okuma-alarm',
+      'smartes-hesap-okumasi', 'smartes-ilerleme-okumasi', 'smartes-is-emri-aynasi', 'smartes-is-emri-gonderimi', 'smartes-liste-okumasi', 'smartes-makine-okumasi', 'smartes-okuma-alarm',
       'smartes-okuma-ambar', 'smartes-okuma-durus', 'smartes-okuma-is-emri-durumu', 'smartes-okuma-kalite', 'smartes-okuma-red', 'smartes-tanim-gonderimi',
     ]);
     for (const is of isler) assert.equal(await isiBirKezCalistir(vt(), is), 'bekliyor', is.ad);
@@ -1749,6 +1749,77 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     } finally {
       await kaynak('terminal');
       await aktarimAc(false);
+    }
+  });
+
+  test('4531 D2: iş emri aynası kapalıyken okumaz; açılınca geçmişi pencere pencere okur, CORE satırını adıma bağlar, kapanmışı kapandi yazar; açılış anı bir kez; silinen satır tam okumada kapandi', async () => {
+    await baglanti(true);
+    const ayar = async (deger: boolean) => assert.equal((await istek('POST', '/ayarlar/smartes.is-emri-senkronu/degistir', { deger })).statusCode, 200);
+    const gun = 86_400_000;
+    const tarihi = (t: number) => new Date(t).toISOString().slice(0, 19);
+    const bas = simdi;
+    await vt().sorgu(`INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, son_deneme) VALUES (990001, 'ORN-CORE-1', '[]', 'gonderildi', now())`);
+    let satirlar: Record<string, string>[] = [
+      { ID: '1', WORKORDER_NO: 'ORN-CORE-1', STOCK_INFORMATION: 'ORN-MM-1 - ORN', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '10', PRODUCED_QUANTITY: '2', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 10 * gun) },
+      { ID: '2', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'FRZ10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '5', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 20 * gun) },
+      { ID: '3', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '20', ISDONE: 'true', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 200 * gun) },
+      { ID: '4', WORKORDER_NO: 'ORN-ESKI-2', STOCK_INFORMATION: '171632', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '5', PRODUCED_QUANTITY: '0', ISDONE: 'false', ISPASSIVE: 'true', WORKORDER_DATE: tarihi(bas - 400 * gun) },
+    ];
+    const pencereler: string[] = [];
+    sahte.isleyiciler.set('WorkordersList', (p) => {
+      pencereler.push(`${p['StartDate']}|${p['EndDate']}`);
+      const [b, s] = [Date.parse(p['StartDate'] ?? ''), Date.parse(p['EndDate'] ?? '')];
+      return tablo(satirlar.filter((x) => { const t = Date.parse(x['WORKORDER_DATE'] ?? ''); return t >= b && t <= s; }));
+    });
+    const satir = (id: number) => vt().tek<{ durum: string; is_emri_id: number | null; taban: string; uretilen: string; silindi: boolean; stok: string }>(
+      'SELECT durum, is_emri_id, taban_uretilen::text AS taban, uretilen::text AS uretilen, silindi, stok FROM smartes_is_emri WHERE smartes_id = $1', [id]);
+    const okuma = () => vt().tek<{ acilis: Date | null; imlec: Date | null; hata: string | null }>('SELECT acilis_ani AS acilis, tam_imlec AS imlec, son_hata AS hata FROM smartes_is_emri_okuma');
+    try {
+      assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'akis-kapali' });
+      assert.equal(pencereler.length, 0);
+      await ayar(true);
+      const r = await aynaTuru(vt(), turOrtami());
+      assert.deepEqual(r, { tur: 'islendi', okunan: 4, kapanan: 0, hata: null });
+      // 90 günlük pencereler: 4 dolu ya da arada boş, sonra art arda 8 boş.
+      assert.equal(pencereler.length, 5 + 8);
+      assert.deepEqual(await satir(1), { durum: 'core', is_emri_id: 990001, taban: '2', uretilen: '2', silindi: false, stok: 'ORN-MM-1 - ORN' });
+      assert.equal((await satir(2))?.durum, 'bekliyor');
+      assert.equal((await satir(2))?.taban, '5');
+      assert.equal((await satir(3))?.durum, 'kapandi');
+      assert.equal((await satir(4))?.durum, 'kapandi');
+      const acilis = (await okuma())?.acilis;
+      assert.ok(acilis);
+      assert.equal((await okuma())?.imlec, null);
+      // 5 dakika dolmadan okumaz; dolunca son 30 gün tek istekle. Açılıştan sonra ilk görülen satırın tabanı 0; var olanın tabanı kalır.
+      assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'erken' });
+      simdi = bas + 5 * 60_000;
+      satirlar = [{ ...satirlar[0]! }, { ...satirlar[1]!, PRODUCED_QUANTITY: '8' }, satirlar[3]!,
+        { ID: '5', WORKORDER_NO: 'ORN-ESKI-3', STOCK_INFORMATION: '209285', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '4', PRODUCED_QUANTITY: '1', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - gun) }];
+      pencereler.length = 0;
+      assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'islendi', okunan: 3, kapanan: 0, hata: null });
+      assert.equal(pencereler.length, 1);
+      assert.equal((await satir(2))?.uretilen, '8');
+      assert.equal((await satir(2))?.taban, '5');
+      assert.equal((await satir(5))?.taban, '0');
+      assert.equal((await satir(3))?.silindi, false);
+      // Günü dolunca tam okuma: SmartES'te olmayan 3 silinmiş sayılır; açılış anı değişmez.
+      simdi = bas + 25 * 60 * 60_000;
+      const t = await aynaTuru(vt(), turOrtami());
+      assert.equal(t.tur === 'islendi' && t.kapanan, 1);
+      assert.deepEqual(await satir(3).then((x) => [x?.durum, x?.silindi]), ['kapandi', true]);
+      assert.equal((await satir(4))?.silindi, false);
+      assert.equal((await okuma())?.acilis?.getTime(), acilis.getTime());
+      await assert.rejects(vt().sorgu('UPDATE smartes_is_emri_okuma SET acilis_ani = now()'), (e: { constraint?: string }) => e.constraint === 'smartes_is_emri_okuma_acilis');
+      // Beklenen alanlar yoksa yazmaz, nedeni okuma durumunda.
+      simdi = bas + 26 * 60 * 60_000;
+      sahte.isleyiciler.set('WorkordersList', () => tablo([{ NO: 'x' }]));
+      const h = await aynaTuru(vt(), turOrtami());
+      assert.equal(h.tur === 'islendi' && h.hata !== null && h.okunan, 0);
+      assert.match((await okuma())?.hata ?? '', /ID ve WORKORDER_NO/);
+    } finally {
+      sahte.isleyiciler.delete('WorkordersList');
+      await ayar(false);
+      simdi = bas;
     }
   });
 });
