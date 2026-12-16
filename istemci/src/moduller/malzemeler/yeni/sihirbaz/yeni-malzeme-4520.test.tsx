@@ -91,3 +91,17 @@ describe('4520 a: kalite sık satırı', () => {
     expect(esli.getAttribute('title')).toBe([...esli.children].map((c) => `${c.querySelector('i')!.textContent} ${c.textContent!.slice(c.querySelector('i')!.textContent!.length)}`).join(' · '));
   });
 });
+
+// 4520 a (D8): form adımı iki bölge: ölçüler ve tolerans solda, kesit ve ağırlık sağda ("Kesit ve ağırlık").
+describe('4520 a: form adımı iki sütun', () => {
+  test('ölçü alanları sol bölgede, canlı ağırlık sağ bölgede', async () => {
+    sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
+    await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Form, ölçü, tolerans/ }));
+    const sag = await screen.findByRole('complementary', { name: 'Kesit ve ağırlık' });
+    expect(sag.querySelector('.tc-my-canli')).not.toBeNull();
+    expect(within(sag).queryByLabelText('Tolerans')).toBeNull();
+    expect(sag.parentElement!.querySelector('.tc-my-form-sol')!.contains(screen.getByLabelText('Tolerans'))).toBe(true);
+  });
+});
