@@ -21,6 +21,7 @@ import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
+import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
@@ -239,6 +240,7 @@ async function kayitYaz(
   if (onay && degisen.length > 0) govde = sunucuOnayi(koleksiyon, onceki, govde, onayKisisi(kullanici));
   await olcumCihazlariniDenetle(db, koleksiyon, onceki, govde);
   await tedarikciFirmasiniDenetle(db, koleksiyon, onceki, govde);
+  if (koleksiyon === TEDARIKCI_KOLEKSIYONU) await tdKaliteBilgisi.eskiKaydiDenetle(db, kimlik, onceki, govde);
   let surum: number;
   if (beklenen === null) {
     const yeni = await sorgular.yeniYaz(db, koleksiyon, kimlik, govde, kullanici.id);
@@ -251,6 +253,7 @@ async function kayitYaz(
       varMi: () => sorgular.satirVarMi(db, koleksiyon, kimlik),
     });
   }
+  if (koleksiyon === TEDARIKCI_KOLEKSIYONU) await tdKaliteBilgisi.eskiKaydiBagla(db, kimlik, govde, kullanici.id);
   const istek = karantinaIstegi(koleksiyon, onceki, govde);
   if (istek !== null) await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
   if (!serbestBirakmaIstegi(koleksiyon, onceki, govde)) return { surum };

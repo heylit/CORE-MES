@@ -24,6 +24,8 @@ import {
   kmTedarikciOnaylariCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import * as kategoriOnayi from './kategori-onayi/servis.ts';
+import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
+import { kmKaliteBilgisiCevabi, kmKaliteBilgisiGovdesi, kmKaliteBilgisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import {
   tdAcCevabi, tdAyrintiCevabi, tdBelgeCevabi, tdBelgeGovdesi, tdBelgeParametresi, tdCevapCevabi, tdCevapGovdesi, tdDegerlendirmeParametresi,
   tdElleDurumGovdesi, tdFirmaBelgeParametresi, tdFirmaParametresi, tdGeriGonderGovdesi, tdListeCevabi, tdMuafiyetGovdesi, tdMuafiyetKarariGovdesi,
@@ -136,6 +138,24 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.tedarikci-gor',
     cevap: tdListeCevabi,
     isle: ({ db }) => tedarikciDegerlendirmesi.liste(db),
+  }),
+  // 4524 D3 (karar 1 a): tedarikçinin kalite bilgisi firma kartında. Okuma Kalite Merkezi okuyanın; yazma bugünkü tedarikçi kaydı yetkisiyle.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/firmalar/:firmaId/kalite-bilgisi',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmKaliteBilgisiParametresi,
+    cevap: kmKaliteBilgisiCevabi,
+    isle: ({ db, kullanici, parametre }) => tdKaliteBilgisi.oku(db, kullanici, parametre.firmaId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/firmalar/:firmaId/kalite-bilgisi/kaydet',
+    yetki: 'kalite-merkezi.onayla',
+    parametre: kmKaliteBilgisiParametresi,
+    govde: kmKaliteBilgisiGovdesi,
+    cevap: kmKaliteBilgisiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => tdKaliteBilgisi.kaydet(db, kullanici, parametre.firmaId, govde),
   }),
   // 4513 D2: sicil kartı ve ilk değerlendirme formu. Görme .tedarikci-gor; form satın almada (.tedarikci-degerlendir).
   uc({

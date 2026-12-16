@@ -25,6 +25,10 @@ import { GenelBelge } from './GenelBelge.tsx';
 import { Onaylar } from './Onaylar.tsx';
 import '../gostergeler/k4.css';
 
+// 4524 D3 (karar 1 a): firmaya bağlı kaydın kalite bilgisi (kritiklik, sertifikalar, denetim, irtibat, flow-down) firma kartındadır
+// (Müşteriler ve Tedarikçiler > Kalite bilgileri); burada çizilmez, sunucu değişikliği 409 ile reddeder. Bağsız kayıtta yazılır; firmaya
+// bağlanınca firma kartına geçer.
+const firmayaBagsiz = (d: Record<string, unknown>): boolean => d.firmaId === undefined || d.firmaId === null || d.firmaId === '';
 // Uygulamanın SUP_F'i. Kod önerisi kayıt sayısından (TED-001).
 export const tedarikciAlanlari = (sayi: number): KmAlan[] => [
   { k: 'kod', etiket: 'Tedarikçi kodu', zorunlu: true, varsayilan: () => `TED-${String(sayi + 1).padStart(3, '0')}` },
@@ -32,15 +36,15 @@ export const tedarikciAlanlari = (sayi: number): KmAlan[] => [
   { k: 'kategori', etiket: 'Kategori', tur: 'secim', secenekler: SUP_KAT },
   // 4513 D6: onay durumu Satın alma > Tedarikçiler > Değerlendirme'de; eski alan çizilmez, değeri kayıtta olduğu gibi kalır.
   { k: 'onay', etiket: 'Onay durumu', tur: 'secim', secenekler: ['Onaylı', 'Şartlı onaylı', 'Aday', 'Askıda'], gorunur: () => false },
-  { k: 'kritik', etiket: 'Kritiklik', tur: 'secim', secenekler: ['Kritik', 'Önemli', 'Standart'] },
-  { k: 'yetkili', etiket: 'Yetkili üretici / distribütör', tur: 'secim', secenekler: ['Uygulanamaz', 'Evet', 'Hayır'], ipucu: 'Elektronik komponentte sahte parça riski için' },
-  { k: 'sertBitis', etiket: 'En yakın sertifika bitişi', tur: 'tarih' },
-  { k: 'serts', etiket: 'Sertifikalar', tur: 'isaretler', secenekler: SERTS, genis: 'tam' },
+  { k: 'kritik', etiket: 'Kritiklik', tur: 'secim', secenekler: ['Kritik', 'Önemli', 'Standart'], gorunur: firmayaBagsiz },
+  { k: 'yetkili', etiket: 'Yetkili üretici / distribütör', tur: 'secim', secenekler: ['Uygulanamaz', 'Evet', 'Hayır'], ipucu: 'Elektronik komponentte sahte parça riski için', gorunur: firmayaBagsiz },
+  { k: 'sertBitis', etiket: 'En yakın sertifika bitişi', tur: 'tarih', gorunur: firmayaBagsiz },
+  { k: 'serts', etiket: 'Sertifikalar', tur: 'isaretler', secenekler: SERTS, genis: 'tam', gorunur: firmayaBagsiz },
   { k: 'kaliteSkor', etiket: 'Kalite skoru (0–100)', tur: 'sayi', enAz: 0, enCok: 100 },
   { k: 'teslimatSkor', etiket: 'Zamanında teslimat (0–100)', tur: 'sayi', enAz: 0, enCok: 100 },
-  { k: 'sonDenetim', etiket: 'Son tedarikçi denetimi', tur: 'tarih' },
-  { k: 'iletisim', etiket: 'Kalite irtibatı' },
-  { k: 'not', etiket: 'Not / şartlar (flow-down)', tur: 'cokSatir', genis: 'tam' },
+  { k: 'sonDenetim', etiket: 'Son tedarikçi denetimi', tur: 'tarih', gorunur: firmayaBagsiz },
+  { k: 'iletisim', etiket: 'Kalite irtibatı', gorunur: firmayaBagsiz },
+  { k: 'not', etiket: 'Not / şartlar (flow-down)', tur: 'cokSatir', genis: 'tam', gorunur: firmayaBagsiz },
 ];
 
 // 236 a: kayıt Müşteri-Tedarikçi'deki firmaya `firmaId` ile bağlanır; satın alma siparişleri bu bağla eşlenir. Listede olmayan bağ
