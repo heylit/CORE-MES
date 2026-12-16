@@ -72,7 +72,8 @@ function sunucuKur(ag = { kopuk: false }): Cagri[] {
   return cagrilar;
 }
 // 4414: Talepler sayfası ön talepleri ve "Yeni talep"i oturumdaki talep-ac işlemiyle gösterir; oturum önceden yazılır.
-const TALEP_ACAN = ['satin-alma.talep-ac', 'sayfa.taleplerim'];
+// 4541 a: ön talebi görüp çeviren talep açan (planlama gibi) ayrıca satin-alma.on-talep taşır.
+const TALEP_ACAN = ['satin-alma.talep-ac', 'satin-alma.on-talep', 'sayfa.taleplerim'];
 const istemciKur = (islemler: readonly string[] = TALEP_ACAN) => {
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   q.setQueryData(['oturum'], { id: 5, ad: 'Deneme Kişi', islemler });
