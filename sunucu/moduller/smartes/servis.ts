@@ -29,7 +29,7 @@ import {
   eksikIstegeBagliMetotlar, eksikMetotlar, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
   isEmriParametreleri, kapanisParametreleri, kesinRetMi, kirp, listedekiKodlar, OKUMA_METOTLARI, okumaParametreleri, okumaPenceresi, OPERASYON_LISTE_METODU, pencereAtlanmaliMi,
-  operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, sonucBilinmiyorMu, TANIM_AYARI, TANIM_LISTE_METOTLARI,
+  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, sonucBilinmiyorMu, turIciNumaralar, TANIM_AYARI, TANIM_LISTE_METOTLARI,
   TANIM_METOTLARI, TANIM_NIYET_SINIRI, TANIM_TUR_SINIRI, TANIM_TURLERI, tanimEylemi, tanimKoduUygunMu, tanimParametreleri, yasakMetotMu, alarmTekrarTonu,
   birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, bugunDilimleri, ILERLEME_ARALIGI_MS, ILERLEME_METODU, ilerlemeOku,
   ilerlemeParametreleri, MAKINE_AYARI, MAKINE_BILGI_METODU, MAKINE_LISTESI_YENILEME_MS, MAKINE_OKUMA_ARALIGI_MS, MAKINE_TUR_TAVANI_MS,
@@ -401,7 +401,7 @@ let rotaSureCozucusu: RotaSureCozucusu | null = null;
 export const rotaSureCozucusuKaydet = (c: RotaSureCozucusu | null): void => { rotaSureCozucusu = c; };
 
 // degisimSuresiDk yalnız süre gönderimi açıkken okunur (emrin rota revizyonundaki adımdan); kapalıyken null.
-type GidecekAday = Omit<GidecekIsEmri, 'operasyonKodu'> & { operasyonTipi: OperasyonTipiKodu | null; degisimSuresiDk: number | null };
+type GidecekAday = Omit<GidecekIsEmri, 'operasyonKodu'> & { operasyonTipi: OperasyonTipiKodu | null; numara: number; degisimSuresiDk: number | null };
 
 async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promise<GidecekAday[]> {
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));
@@ -418,6 +418,7 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
   const cozucu = rotaSureCozucusu;
   const okunan = cozucu === null || revizyonlar.length === 0 ? [] : await cozucu(db, revizyonlar.map((revizyonId) => ({ revizyonId, makineId: null })));
   const rotaSureleri = new Map(okunan.map((m, k) => [revizyonlar[k], m]));
+  const numaralar = turIciNumaralar(await emirAdimlari(db, isler.map((i) => i.uretimEmriId)));
   const sonuc: GidecekAday[] = [];
   for (const i of isler) {
     if (i.durum !== 'planli' && i.durum !== 'basladi') continue;
@@ -431,7 +432,7 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
       teslim: i.teslim, baslangic: i.baslangic ?? bugun, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, istasyonKodu: kod,
       makineKodu: i.kaynak?.tur === 'makine' ? (makineKodlari.get(i.kaynak.id) ?? null) : null, stokNo: malzeme.kod, stokAdi: malzeme.ad,
       // Alan yoksa (planın kendi denediği emir) ya da tip silinmişse adım tipsizdir.
-      operasyonTipi: tipKodu(i.operasyonTipiId, tipler, tipOnekleri),
+      operasyonTipi: tipKodu(i.operasyonTipiId, tipler, tipOnekleri), numara: numaralar.get(i.id) ?? i.opNo,
       degisimSuresiDk: (i.kaynakRotaRevizyonId == null ? undefined : rotaSureleri.get(i.kaynakRotaRevizyonId))?.get(i.opNo)?.degisimSuresiDk ?? null,
     });
   }
@@ -522,11 +523,13 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId: a.isEmriId, smartesIsEmriNo: no, zaman, sonuc }) });
       hatali++;
     };
-    const { operasyonTipi, degisimSuresiDk, ...cekirdek } = a;
+    const { operasyonTipi, numara, degisimSuresiDk, ...cekirdek } = a;
     // Açıkken süreler CORE'dan; kapalıyken özete girmez, yeni iş emrinde 0, var olanda gönderimden hemen önce SmartES'ten okunur.
     const sureler = sureAcik ? acikSureler(a.ayarSuresiDk, a.birimSureDk, degisimSuresiDk) : SIFIR_SURELER;
+    // 4528 b: gönderilmiş iş emri gönderdiği kodla kalır; liste yeniden aranmaz (SmartES o kodu kabul etmişti).
+    const korunan = korunanKod(ozetAlanlari(g?.ozet ?? null).get('OperationCode'), operasyonTipi);
     // Tip yoksa kod yoktur: özet boş kodla kurulur, tip sonradan konunca özet değişir ve adım hemen yeniden denenir.
-    let kod = operasyonTipi === null ? null : smartesOperasyonKodu(a.opNo, operasyonTipi);
+    let kod = korunan ?? (operasyonTipi === null ? null : smartesOperasyonKodu(numara, operasyonTipi));
     let i: GidecekIsEmri = { ...cekirdek, operasyonKodu: kod ?? '' };
     let p = isEmriParametreleri(i, 'yok', bugun, sureler);
     let ozet = gonderimOzeti(p, sureAcik);
@@ -535,25 +538,27 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       await bekle('Adımın operasyon tipi yok', ozet);
       continue;
     }
-    const liste_ = await listeyiOku();
-    if ('tur' in liste_) {
-      await bekle(`SmartES operasyon listesi okunamadı: ${hataMetni(liste_)}`, ozet);
-      return { tur: 'islendi', gonderilen, kapanan, hatali };
-    }
-    if (liste_.kodlar === null) {
-      await bekle('SmartES operasyon listesinde kod alanı okunamadı', ozet);
-      continue;
-    }
-    // Geçici tip (tip kodu listede aynen var) listeden yeniden hesaplanır; özet de buna göre kurulur.
-    // Bozuk birleşik kod (numaralı tip kodu, önek yok) gönderilmez ve özette de görünmez: kod boş kalır.
-    const kurulan = operasyonKoduKur(a.opNo, operasyonTipi, liste_.kodlar);
-    kod = smartesOperasyonKodu(a.opNo, operasyonTipi, liste_.kodlar);
-    i = { ...cekirdek, operasyonKodu: kurulan.nedenKodu === 'onek-yok' ? '' : (kod ?? '') };
-    p = isEmriParametreleri(i, 'yok', bugun, sureler);
-    ozet = gonderimOzeti(p, sureAcik);
-    if (kurulan.kod === null || kod === null) {
-      await bekle(kurulan.neden ?? `SmartES'te ${kod ?? ''} operasyonu yok`, ozet);
-      continue;
+    if (korunan === null) {
+      const liste_ = await listeyiOku();
+      if ('tur' in liste_) {
+        await bekle(`SmartES operasyon listesi okunamadı: ${hataMetni(liste_)}`, ozet);
+        return { tur: 'islendi', gonderilen, kapanan, hatali };
+      }
+      if (liste_.kodlar === null) {
+        await bekle('SmartES operasyon listesinde kod alanı okunamadı', ozet);
+        continue;
+      }
+      // Geçici tip (tip kodu listede aynen var) listeden yeniden hesaplanır; özet de buna göre kurulur.
+      // Bozuk birleşik kod (numaralı tip kodu, önek yok) gönderilmez ve özette de görünmez: kod boş kalır.
+      const kurulan = operasyonKoduKur(numara, operasyonTipi, liste_.kodlar);
+      kod = smartesOperasyonKodu(numara, operasyonTipi, liste_.kodlar);
+      i = { ...cekirdek, operasyonKodu: kurulan.nedenKodu === 'onek-yok' ? '' : (kod ?? '') };
+      p = isEmriParametreleri(i, 'yok', bugun, sureler);
+      ozet = gonderimOzeti(p, sureAcik);
+      if (kurulan.kod === null || kod === null) {
+        await bekle(kurulan.neden ?? `SmartES'te ${kod ?? ''} operasyonu yok`, ozet);
+        continue;
+      }
     }
     if (gonderimEylemi(g, ozet, o.saat()) !== 'gonder') continue;
     // SmartES'te kabul edilmiş iş emri (önceki özet var): süre kapalıyken SmartES'teki süre aynen geri gider.
@@ -768,6 +773,7 @@ export async function gidenEmirleri(db: Db, q: { sayfa: number; sayfaBoyu?: numb
   const adimlar = await emirAdimlari(db, secilen.map(([id]) => id));
   const adimOzetleri = await isEmriOzetleri(db, adimlar.map((a) => a.isEmriId));
   const gidenler = new Map((await s.gidenAyrintilari(db, adimlar.map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
+  const numaralar = turIciNumaralar(adimlar);
   const cozucu = await istasyonEslemesiCozucu(db);
   const istasyonKodlari = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.kod]));
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));
@@ -785,12 +791,14 @@ export async function gidenEmirleri(db: Db, q: { sayfa: number; sayfaBoyu?: numb
       const alanlar = ozetAlanlari(g === null ? null : (g.durum === 'hata' ? (g.denenenOzet ?? g.ozet) : (g.ozet ?? g.denenenOzet)));
       // Tip adımın kendi operasyon_tipi_id'sinden gelir (rotasız ve plan dışı adım dahil).
       const tip = tipKodu(a.operasyonTipiId, tipler, tipOnekleri);
-      const gk = operasyonKoduKur(a.opNo, tip, listedekiler);
+      const numara = numaralar.get(a.isEmriId) ?? a.opNo;
+      const korunan = korunanKod(ozetAlanlari(g?.ozet ?? null).get('OperationCode'), tip);
+      const gk = korunan !== null ? { kod: korunan, nedenKodu: null, neden: null } : operasyonKoduKur(numara, tip, listedekiler);
       const takildi = r.durum === 'durdu' || r.durum === 'yeniden-denenecek';
       // Gönderim listesinde olmayan (bitmiş, taslak, fason) adım yeniden gönderilse de gitmez: kod hesabı yerine bu neden yazılır.
       const listeDisi = takildi && !gidecek;
       // Önbellekteki liste eski olabilir: kod listede yok diye kurulmamış sayılmaz, yalnız not düşülür; gönderim turu listeyi taze okur.
-      const gidecekKod = gk.nedenKodu === 'smartes-kodu-yok' ? smartesOperasyonKodu(a.opNo, tip, listedekiler) : gk.kod;
+      const gidecekKod = gk.nedenKodu === 'smartes-kodu-yok' ? smartesOperasyonKodu(numara, tip, listedekiler) : gk.kod;
       const sayi = (ad: string): number | null => { const d = alanlar.get(ad); return d === undefined || d === '' || Number.isNaN(Number(d)) ? null : Number(d); };
       const bos = (ad: string): string | null => { const d = alanlar.get(ad); return d === undefined || d === '' ? null : d; };
       return {
@@ -1701,9 +1709,14 @@ export async function hesaplar(db: Db, kullanici: Kullanici, simdi: Date = new D
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));
   const tipOnekleri = await eslemeHaritasi(db, 'operasyon-tipi');
   const listedekiler = new Set((await s.listeSatirlari(db, 'operasyon')).flatMap((k) => (k.var && k.kod !== null ? [k.kod.toLowerCase()] : [])));
+  // 4528 b: gönderilmiş iş emri gönderdiği kodla, gönderilmemiş tür içi numarayla eşlenir.
+  const numaralar = turIciNumaralar(await emirAdimlari(db, isler.map((i) => i.uretimEmriId)));
+  const gidenKodlari = new Map((await s.gidenSatirlari(db, isler.map((i) => i.id))).map((g) => [g.isEmriId, ozetAlanlari(g.ozet).get('OperationCode')]));
   const tanimli = tanimliSaniyeler(isler.flatMap((i) => {
     const m = malzemeler.get(i.malzemeNo);
-    return m === undefined ? [] : [{ stokNo: m.kod, operasyonKodu: smartesOperasyonKodu(i.opNo, tipKodu(i.operasyonTipiId, tipler, tipOnekleri), listedekiler), birimSureDk: i.birimSureDk }];
+    const tip = tipKodu(i.operasyonTipiId, tipler, tipOnekleri);
+    const kod = korunanKod(gidenKodlari.get(i.id), tip) ?? smartesOperasyonKodu(numaralar.get(i.id) ?? i.opNo, tip, listedekiler);
+    return m === undefined ? [] : [{ stokNo: m.kod, operasyonKodu: kod, birimSureDk: i.birimSureDk }];
   }));
   return {
     oee: oeeler.map((o) => ({

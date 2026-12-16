@@ -12,7 +12,7 @@ import {
   listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
   adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
-  smartesOperasyonKodu, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
+  smartesOperasyonKodu, korunanKod, turIciNumaralar, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
 
@@ -710,6 +710,25 @@ describe('3760: SmartES ACTIVITY satırından CORE hareketleri', () => {
     const d = yeniHareketler(iz, degisen, t(5));
     assert.deepEqual(d.map((h) => [h.tur, h.aktiviteAdi]), [['zaman-degisti', `baslat:${t(3).toISOString()}`]]);
     assert.deepEqual(yeniHareketler(izle(d, iz), degisen, t(6)), []);
+  });
+});
+
+describe('4528 b SmartES operasyon kodu tür içinde sayılır, gönderilmiş kod kalır', () => {
+  const adim = (isEmriId: number, opNo: number, operasyonTipiId: number, durum = 'bekliyor', uretimEmriId = 1) => ({ isEmriId, uretimEmriId, opNo, operasyonTipiId, durum });
+  test('araya başka tür girse de aynı türün numarası 10’ar artar; iptal adım sayılmaz, emirler ayrı sayılır', () => {
+    const n = turIciNumaralar([adim(4, 40, 1), adim(1, 10, 1), adim(2, 20, 2), adim(3, 30, 1, 'iptal'), adim(5, 10, 1, 'bekliyor', 2)]);
+    assert.deepEqual([1, 2, 3, 4, 5].map((id) => n.get(id)), [10, 10, undefined, 20, 10]);
+    assert.equal(smartesOperasyonKodu(n.get(4)!, { kod: 'TRN', smartesOnek: null }), 'TRN20');
+  });
+  test('gönderilmiş kod (eski kuralla TRN30) kalır; tip değiştiyse ya da gönderilmediyse kalmaz', () => {
+    const trn = { kod: 'TRN', smartesOnek: null };
+    assert.equal(korunanKod('TRN30', trn), 'TRN30');
+    assert.equal(korunanKod('TORNA30', { kod: 'TRN', smartesOnek: 'TORNA' }), 'TORNA30');
+    assert.equal(korunanKod('FRZ30', trn), null);
+    assert.equal(korunanKod('TRNX30', trn), null);
+    assert.equal(korunanKod('', trn), null);
+    assert.equal(korunanKod(undefined, trn), null);
+    assert.equal(korunanKod('FRZ20', { kod: 'FRZ20', smartesOnek: null }), 'FRZ20');
   });
 });
 

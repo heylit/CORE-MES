@@ -87,3 +87,18 @@ describe('3248 yatay hat ekranı', () => {
     for (const b of hat.querySelectorAll('.tc-rr1-deppill')) expect((b as HTMLButtonElement).disabled).toBe(true);
   }, 30000);
 });
+
+describe('4528 yatay hatta operasyon kodu tür içinde sayılır', () => {
+  it('araya başka tür girince ikinci torna T20 olur; OP numarası rotadaki sırayı yazar', async () => {
+    const d = rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, [
+      adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, opId: '22', ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, ins: [] }),
+    ])]);
+    d.opdefs = [...(d.opdefs ?? []), { id: '22', code: 'FRZ', abbr: 'F', name: 'Frezeleme', group: 'talasli', groupName: 'Talaşlı', stationId: '31', setup: 30, cycle: 5, aktif: true }];
+    sunucuKur(YONETICI, { durum: d });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc(false);
+    const hat = within(bolge).getByRole('group', { name: 'Yatay hat' });
+    const bar = (ad: string) => within(hat).getByRole('button', { name: ad }).querySelector('.tc-rr1-hk-bar')?.textContent;
+    expect([bar('OP 10 Tornalama'), bar('OP 20 Frezeleme'), bar('OP 30 Tornalama')]).toEqual(['T10OP 10', 'F10OP 20', 'T20OP 30']);
+  }, 30000);
+});

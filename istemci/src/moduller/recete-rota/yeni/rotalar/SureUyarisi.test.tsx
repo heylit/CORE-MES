@@ -17,7 +17,7 @@ describe('2555 akış tablosunda süresi boş adım', () => {
     const tablo = await within(bolge).findByRole('region', { name: 'MM-0001 rotası' });
     const uyarilar = tablo.querySelectorAll('.tc-rr1-fstep-uyari');
     expect(uyarilar.length).toBe(1);
-    expect(uyarilar[0]?.querySelector('.tc-rr1-fsop')?.textContent).toBe('TOP 20');
+    expect(uyarilar[0]?.querySelector('.tc-rr1-fsop')?.textContent).toBe('T20OP 20');
     expect(within(tablo).getAllByText('İşlem süresi girilmedi: plan bu adımı süresiz sayar, onaya gönderilemez.')).toHaveLength(1);
   }, 30000);
 

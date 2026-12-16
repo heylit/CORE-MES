@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi, miktar as miktarMetni } from '../bicim.ts';
 import {
-  adimCarpani, adimDali, dalBilgileri, dalEtiketi, dalHatasi, kolaEkle, adimGuncelle, adimSil, adimSuresi, adimSurukle, agacKur, akisKarti, bagimlilikYaz, degisimOrani, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonYaz, kartBasligi,
+  operasyonKodu, adimCarpani, adimDali, dalBilgileri, dalEtiketi, dalHatasi, kolaEkle, adimGuncelle, adimSil, adimSuresi, adimSurukle, agacKur, akisKarti, bagimlilikYaz, degisimOrani, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonYaz, kartBasligi,
   operasyonYaz, sirali, sonrakiBagimlilik, statuNo, adimAdi, sureYaz, tuketilenAdimlar, turKisa, yeniAdim, type Adim, type Dugum, type Malzeme,
 } from './kurallar.ts';
 import { bagMetni, fasonAdi, renkSinifi, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, type RotaEkrani, SURE_EN_COK } from './ortak.tsx';
@@ -174,7 +174,7 @@ function RotaBolumu({ r, s, kokMu, sira }: { r: RotaEkrani; s: Sira; kokMu: bool
             )}
             <button type="button" className="tc-rr1-fsop" aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`}
               onClick={() => { r.sec({ tur: 'adim', urunId, adimId: a.id, seq: a.seq, miktar: q }); }}>
-              <b>{op?.abbr ?? op?.code ?? '???'}</b><span>{`OP ${String(a.seq)}`}</span>
+              <b>{operasyonKodu(liste, a, op) ?? '???'}</b><span>{`OP ${String(a.seq)}`}</span>
             </button>
             <span className="tc-rr1-fst">
               {fason ? `Termin ${a.terminGun !== null && a.terminGun > 0 ? `${String(a.terminGun)} gün` : 'girilmedi'}`

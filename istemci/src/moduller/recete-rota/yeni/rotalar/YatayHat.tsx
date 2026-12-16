@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } f
 import { Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import {
-  adimAdi, adimBirlesen, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, fasonMu, islemSuresiBos, kolaEkle, seritteYerlestir, sirali,
+  operasyonKodu, adimAdi, adimBirlesen, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, fasonMu, islemSuresiBos, kolaEkle, seritteYerlestir, sirali,
   sonrakiBagimlilik, statuNo, turKisa, yeniAdim, type Adim, type Dugum,
 } from './kurallar.ts';
 import { SURUKLE_TURU, surukleAdim, surukleCoz } from './AkisSemasi.tsx';
@@ -152,8 +152,8 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
       onDragEnd={suruk ? () => { r.surukleBitti(); suruk.bitir(); } : undefined}
     >
       <span className="tc-rr1-hk-bar">
-        <span className="tc-rr1-abbr">{op?.abbr ?? op?.code ?? '???'}</span>
-        <span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; numarayı sistem kayıtta verir' : undefined}>{a.opNo ?? 'yeni'}</span>
+        <span className="tc-rr1-abbr">{operasyonKodu(r.duzen.adimlar(d.id), a, op) ?? '???'}</span>
+        <span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; numarayı sistem kayıtta verir' : undefined}>{a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}</span>
       </span>
       <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon seç'}</b>
       <small className="tc-rr1-hk-ist">
@@ -316,7 +316,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                       const dk = sureGirdisi(r, b.alt)(x).dk;
                       return (
                         <div key={x.id} className={`tc-rr1-hk tc-rr1-hk-ym ${x.stationId ? renkSinifi(x.stationId) : 'tc-rr1-renk-yok'}`} {...(j === n - 1 ? { 'data-ymkaynak': b.alt.nid } : {})}>
-                          <span className="tc-rr1-hk-bar"><span className="tc-rr1-abbr">{op?.abbr ?? op?.code ?? '???'}</span><span className="tc-rr1-oseq">{statuNo(x)}</span></span>
+                          <span className="tc-rr1-hk-bar"><span className="tc-rr1-abbr">{operasyonKodu(b.alt.adimlar.map((y) => y.a), x, op) ?? '???'}</span><span className="tc-rr1-oseq">OP {statuNo(x)}</span></span>
                           <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon'}</b>
                           <small className="tc-rr1-hk-sure">{dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : 'Süre yok'}</small>
                         </div>
