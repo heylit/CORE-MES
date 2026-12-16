@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useBildirim } from '../../ortak/arayuz/Bildirim.tsx';
-import { Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
@@ -13,6 +13,7 @@ import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi 
 import { KopruBelgePenceresi } from './ekran/KopruBelgePenceresi.tsx';
 import type { BelgePenceresiAcilisi } from './merkez/belge-epostasi-kopru.ts';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
+import { TedarikciDegerlendirme } from './tedarikciler/degerlendirme/index.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
 import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
@@ -68,7 +69,10 @@ export function KokSayfasi() {
   const { search } = useLocation();
   if (!kullanici) return null;
   const var_ = (i: (typeof kullanici.islemler)[number]) => kullanici.islemler.includes(i);
-  const yol = !var_('satin-alma.yaz') && var_('satin-alma.onayla') ? '/satin-alma/onaylar' : '/satin-alma/talepler';
+  // 4513: satın alma sayfası olmayan, yalnız değerlendirmeyi gören (Kalite) Tedarikçiler'in Değerlendirme sekmesine gider.
+  const yalnizDegerlendirme = !var_('sayfa.satin-alma') && !var_('sayfa.taleplerim') && var_('sayfa.tedarikci-degerlendirme');
+  const yol = yalnizDegerlendirme ? '/satin-alma/tedarikciler' : !var_('satin-alma.yaz') && var_('satin-alma.onayla') ? '/satin-alma/onaylar' : '/satin-alma/talepler';
+  if (yalnizDegerlendirme) return <Navigate to={{ pathname: yol, search: '?sekme=degerlendirme' }} replace />;
   return <Navigate to={{ pathname: yol, search }} replace />;
 }
 
@@ -148,15 +152,26 @@ export function MalzemelerSayfasi() {
   );
 }
 // 3279 a: Onaylı liste menü maddesi değil, Tedarikçiler'in sekmesidir; seçili sekme adreste durur (geri tuşu ve paylaşılan bağlantı).
-const TEDARIKCI_SEKMELERI: Sekme<'tedarikciler' | 'onayli'>[] = [{ anahtar: 'tedarikciler', baslik: 'Tedarikçiler', simge: 'building' }, { anahtar: 'onayli', baslik: 'Onaylı liste', simge: 'clipboard-check' }];
+type TedarikciSekmesi = 'tedarikciler' | 'onayli' | 'degerlendirme';
+const TEDARIKCI_SEKMELERI: Sekme<TedarikciSekmesi>[] = [
+  { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', simge: 'building' }, { anahtar: 'onayli', baslik: 'Onaylı liste', simge: 'clipboard-check' },
+  { anahtar: 'degerlendirme', baslik: 'Değerlendirme', simge: 'check' },
+];
 export function TedarikcilerSayfasi() {
   const [adres, adresYaz] = useSearchParams();
-  const sekme = adres.get('sekme') === 'onayli' ? 'onayli' : 'tedarikciler';
-  const sec = (s: 'tedarikciler' | 'onayli') => adresYaz((a) => { const y = new URLSearchParams(a); if (s === 'onayli') y.set('sekme', s); else y.delete('sekme'); return y; });
+  const { data: kullanici } = useOturum();
+  // 4513 (Risk T5-1): satin-alma.oku olmayan (Kalite) yalnız Değerlendirme sekmesini görür; sekme kalite-merkezi.tedarikci-gor ister.
+  const okur = kullanici?.islemler.includes('satin-alma.oku') ?? false;
+  const degerlendirmeyiGorur = kullanici?.islemler.includes('kalite-merkezi.tedarikci-gor') ?? false;
+  const sekmeler = TEDARIKCI_SEKMELERI.filter((s) => (s.anahtar === 'degerlendirme' ? degerlendirmeyiGorur : okur));
+  const istenen = adres.get('sekme');
+  const sekme: TedarikciSekmesi = sekmeler.find((s) => s.anahtar === istenen)?.anahtar ?? sekmeler[0]?.anahtar ?? 'tedarikciler';
+  if (!kullanici) return <DurumKutusu durum="yukleniyor" />;
+  const sec = (s: TedarikciSekmesi) => adresYaz((o) => { const y = new URLSearchParams(o); if (s !== 'tedarikciler') y.set('sekme', s); else y.delete('sekme'); return y; });
   return (
     <div className="sa-tedarikci-sekmeli sa-bolumlu" data-sekmeli="">
-      <Sekmeler etiket="Tedarikçiler" sekmeler={TEDARIKCI_SEKMELERI} secili={sekme} sec={sec} />
-      {sekme === 'onayli' ? <OnayliListe /> : <Merkez rol="buyer" sayfa="suppliers" yol="/satin-alma/tedarikciler" />}
+      <Sekmeler etiket="Tedarikçiler" sekmeler={sekmeler} secili={sekme} sec={sec} />
+      {sekme === 'degerlendirme' ? <TedarikciDegerlendirme /> : sekme === 'onayli' ? <OnayliListe /> : <Merkez rol="buyer" sayfa="suppliers" yol="/satin-alma/tedarikciler" />}
     </div>
   );
 }
