@@ -383,7 +383,8 @@ jobs:
         parca: ${{ fromJSON(needs.kapsam.outputs.sunucu_matris) }}
     services:
       postgres:
-        image: postgres:18
+        # Docker Hub'ın Google önbelleğinden: aynı anda çok parça Docker Hub'ın anonim çekim sınırına (429) takılıyordu.
+        image: mirror.gcr.io/library/postgres:18
         # Süper kullanıcı yalnız kurulum ve taşıma denemesi adımlarında kullanılır; testler iki rolle koşar.
         env:
           POSTGRES_USER: postgres
@@ -488,7 +489,7 @@ jobs:
         kosu: [1, 2]
     services:
       postgres:
-        image: postgres:18
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -559,7 +560,7 @@ jobs:
         parca: ${{ fromJSON(needs.kapsam.outputs.ekran_matris) }}
     services:
       postgres:
-        image: postgres:18
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
