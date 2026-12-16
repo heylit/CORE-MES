@@ -154,7 +154,7 @@ export function Izleme() {
     <div className="tc-mrk-sayfa">
       <Sekmeler
         etiket="Seri izleme görünümü" secili={gorunum} sec={gorunumYaz}
-        sekmeler={[{ anahtar: 'malzemeler', baslik: 'Markalanan malzemeler', simge: 'tag' }, { anahtar: 'seriler', baslik: 'Seriler', simge: 'scan' }]}
+        sekmeler={[{ anahtar: 'malzemeler', baslik: 'Malzemeler', simge: 'tag' }, { anahtar: 'seriler', baslik: 'Seriler', simge: 'scan' }]}
       />
       {gorunum === 'malzemeler' && <MarkalananMalzemeler serileriGoster={(id) => { emirIdYaz(id); seriYaz(null); seciliYaz(null); gorunumYaz('seriler'); }} />}
       {gorunum === 'seriler' && (<>
