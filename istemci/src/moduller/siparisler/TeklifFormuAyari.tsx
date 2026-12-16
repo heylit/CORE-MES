@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TeklifFormuCevabi, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuSablonu } from '#paylasilan/sozlesme/siparisler.ts';
+import type { FormTuru, TeklifFormuCevabi, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuSablonu } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, Pencere, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
@@ -9,7 +9,8 @@ import { FormOnizleme } from './FormOnizleme.tsx';
 import { AlanPaneli } from './AlanPaneli.tsx';
 import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
 import { FORM_SOZLERI, type FormVerisi } from './teklif-formu.ts';
-import { teklifKagidi } from './teklif-pdf.ts';
+import { logoVerisi, teklifKagidi } from './teklif-pdf.ts';
+import { siparisKagidi, type KagitVerisi } from './siparis-pdf.ts';
 import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
 
@@ -31,23 +32,44 @@ const ORNEK: FormVerisi = {
   toplam: { araToplam: '51660.00', iskontoTutari: '2583.00', kdvHaric: '49077.00', kdvOrani: '20', kdvTutari: '9815.40', genelToplam: '58892.40' },
 };
 
+// 4516 a (M2): sipariş formu şablonunun örnek siparişi; uydurma veri.
+const ORNEK_SIPARIS: KagitVerisi = {
+  no: 'ORN-S-0001', firma: 'ORN- Makine A.Ş.', musteriSiparisNo: 'ORN-MS-77', siparisTarihi: '2026-01-20', termin: '2026-02-20', paraBirimi: 'TRY',
+  kdvOrani: '20', odemeKosulu: '30 gün vadeli', odemeVadesiGun: '30', aciklama: '',
+  kalemler: [
+    { kod: 'ORN-MLZ-101', ad: 'ORN- flanş Ø120', miktar: '50', birim: 'adet', birimFiyat: '399.00', termin: null, aciklama: '' },
+    { kod: 'ORN-MLZ-102', ad: 'ORN- mil Ø40 x 300', miktar: '120', birim: 'adet', birimFiyat: '176.23', termin: '2026-02-10', aciklama: '' },
+  ],
+  ozet: { kalemSayisi: 2, fiyatsiz: 0, araToplam: '41097.60', kdvTutari: '8219.52', genelToplam: '49317.12' },
+  fiyatGorur: true,
+};
+
 const BOS_BELGE = { no: '', yayin: '', revTarihi: '', revNo: '' };
 
-// 4457: şablonun ön izlemesi örnek teklifin PDF'idir (pencerede indirilenle aynı çizici).
-function SablonOnizlemesi({ dil, icerik, kurum, logo }: { dil: TeklifFormuDili; icerik: TeklifFormuIcerigi; kurum: TeklifFormuKurumu; logo: string | null }) {
-  const kagit = useMemo(() => teklifKagidi({ dil, icerik, kurum, veri: ORNEK, logo }), [dil, icerik, kurum, logo]);
-  return <FormOnizleme kagit={kagit} etiket="Örnek teklif formunun ön izlemesi" />;
+// 4457: şablonun ön izlemesi örnek teklifin (sipariş şablonunda örnek siparişin) PDF'idir (pencerede indirilenle aynı çizici).
+function SablonOnizlemesi({ tur, dil, icerik, kurum, logo }: { tur: FormTuru; dil: TeklifFormuDili; icerik: TeklifFormuIcerigi; kurum: TeklifFormuKurumu; logo: string | null }) {
+  const kagit = useMemo(
+    () => (tur === 'siparis' ? siparisKagidi(ORNEK_SIPARIS, kurum, logoVerisi(logo), { dil, icerik }) : teklifKagidi({ dil, icerik, kurum, veri: ORNEK, logo })),
+    [tur, dil, icerik, kurum, logo],
+  );
+  return <FormOnizleme kagit={kagit} etiket={tur === 'siparis' ? 'Örnek sipariş formunun ön izlemesi' : 'Örnek teklif formunun ön izlemesi'} />;
 }
 
 const taslakOf = (s: TeklifFormuSablonu): Taslak => ({ ad: s.ad, dil: s.dil, icerik: { ...s.icerik, sartlar: [...s.icerik.sartlar] } });
 const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // Sistem Ayarları > Formlar > Teklif formu (3245 d): şablon kütüphanesi, firma bilgileri, metinler ve şartlar; sağda canlı önizleme.
-// Logo Sistem Ayarları > Genel'deki kurum logosudur; burada yalnız gösterilir.
-export function TeklifFormuAyari() {
+// Logo Sistem Ayarları > Genel'deki kurum logosudur; burada yalnız gösterilir. 4516 a (M2): aynı ekran Sipariş formu şablonlarını da
+// düzenler (tur); firma bilgileri iki formda ortaktır. Alan paneli teklif formunun alanlarına özgüdür, sipariş formunda yoktur.
+export function SiparisFormuAyari() {
+  return <TeklifFormuAyari tur="siparis" />;
+}
+
+export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const ayar = useQuery({ queryKey: anahtarlar.teklifFormuAyari, queryFn: () => api.get<TeklifFormuCevabi>('/siparisler/teklif-formu') });
+  const anahtar = tur === 'siparis' ? anahtarlar.siparisFormuAyari : anahtarlar.teklifFormuAyari;
+  const ayar = useQuery({ queryKey: anahtar, queryFn: () => api.get<TeklifFormuCevabi>(tur === 'siparis' ? '/siparisler/siparis-formu' : '/siparisler/teklif-formu') });
   const logo = useKurumLogosu();
   const [seciliId, seciliIdYaz] = useState<number | null>(null);
   const [taslaklar, taslaklarYaz] = useState<Record<number, Taslak>>({});
@@ -55,12 +77,12 @@ export function TeklifFormuAyari() {
   const [kopyaAdi, kopyaAdiYaz] = useState<string | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
 
-  const yerineKoy = (cevap: TeklifFormuCevabi) => { istemci.setQueryData(anahtarlar.teklifFormuAyari, cevap); };
+  const yerineKoy = (cevap: TeklifFormuCevabi) => { istemci.setQueryData(anahtar, cevap); };
   const hataDurumu = (h: Error, varsayilan: string) => {
     const metin = yazmaIletisi(h, varsayilan);
     hataYaz(metin);
     bildir('hata', metin);
-    if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.teklifFormuAyari });
+    if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtar });
   };
 
   const sablonKaydet = useMutation({
@@ -87,7 +109,13 @@ export function TeklifFormuAyari() {
   });
   const kurumKaydet = useMutation({
     mutationFn: ({ surum, kurum }: { surum: number; kurum: TeklifFormuKurumu }) => api.post<TeklifFormuCevabi>('/siparisler/teklif-formu/kurum/kaydet', { surum, kurum }),
-    onSuccess: (cevap) => { yerineKoy(cevap); kurumTaslakYaz(null); hataYaz(null); bildir('tamam', 'Firma bilgileri kaydedildi.'); },
+    // Firma bilgisi ucu teklif listesini döner; iki formun önbelleği de yenilenir.
+    onSuccess: (cevap) => {
+      if (tur === 'teklif') yerineKoy(cevap);
+      void istemci.invalidateQueries({ queryKey: tur === 'teklif' ? anahtarlar.siparisFormuAyari : anahtar });
+      if (tur === 'siparis') void istemci.invalidateQueries({ queryKey: anahtarlar.teklifFormuAyari });
+      kurumTaslakYaz(null); hataYaz(null); bildir('tamam', 'Firma bilgileri kaydedildi.');
+    },
     onError: (h) => hataDurumu(h, 'Firma bilgileri kaydedilemedi.'),
   });
 
@@ -165,13 +193,15 @@ export function TeklifFormuAyari() {
             <Girdi etiket="Şablon adı" required autoComplete="off" maxLength={80} value={taslak.ad} hata={adHatasi} onChange={(o) => taslakYaz((t) => ({ ...t, ad: o.target.value }))} />
             <Secim etiket="Dil" secenekler={DILLER} value={taslak.dil} onChange={(o) => taslakYaz((t) => ({ ...t, dil: o.target.value === 'en' ? 'en' : 'tr' }))} />
           </div>
-          <FormMetniAlanlari icerik={taslak.icerik} degistir={icerikYaz} />
+          <FormMetniAlanlari tur={tur} icerik={taslak.icerik} degistir={icerikYaz} />
         </Kart>
 
-        <Kart baslik="Alanlar" simge="layers">
-          <p className="tc-tf-ipucu">Bu şablonla basılan bütün tekliflerde geçerlidir. Değer, teklifin kendi formunda yazılır.</p>
-          <AlanPaneli icerik={taslak.icerik} dil={taslak.dil} degistir={icerikYaz} />
-        </Kart>
+        {tur === 'teklif' && (
+          <Kart baslik="Alanlar" simge="layers">
+            <p className="tc-tf-ipucu">Bu şablonla basılan bütün tekliflerde geçerlidir. Değer, teklifin kendi formunda yazılır.</p>
+            <AlanPaneli icerik={taslak.icerik} dil={taslak.dil} degistir={icerikYaz} />
+          </Kart>
+        )}
 
         <Kart baslik="Doküman kutusu" simge="file">
           <p className="tc-tf-ipucu">Kalite sisteminin doküman bilgisi; antetin sağında basılır. Hepsi boşsa kutu basılmaz. Gizlilik derecesi ve alt uyarı antet ile alt bilgidedir.</p>
@@ -211,9 +241,9 @@ export function TeklifFormuAyari() {
       </div>
 
       <div className="tc-tf-onizleme">
-        <Kart baslik="Önizleme" simge="eye" sag={<span className="tc-tf-ipucu">Örnek teklif (ORN-)</span>}>
+        <Kart baslik="Önizleme" simge="eye" sag={<span className="tc-tf-ipucu">{tur === 'siparis' ? 'Örnek sipariş (ORN-)' : 'Örnek teklif (ORN-)'}</span>}>
           <div className="tc-tf-kutu-olcek">
-            <SablonOnizlemesi dil={taslak.dil} icerik={taslak.icerik} kurum={kurum} logo={logo.data?.logo ?? null} />
+            <SablonOnizlemesi tur={tur} dil={taslak.dil} icerik={taslak.icerik} kurum={kurum} logo={logo.data?.logo ?? null} />
           </div>
         </Kart>
       </div>

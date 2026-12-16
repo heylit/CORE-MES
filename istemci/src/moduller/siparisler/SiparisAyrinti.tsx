@@ -16,8 +16,7 @@ import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
 import { AkisTablosu, AsamaRozeti, adimlar, useSiparisAkisi } from './SiparisAkisi.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
-import { kayittanKagit } from './pdf-sutunu.tsx';
-import { siparisPdfIndir } from './siparis-pdf.ts';
+import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { SiparisTerminOnerileri } from './SiparisTerminOnerileri.tsx';
 import { GeriAlmaUyarisi, SiparisOnayPenceresi } from './SiparisAcilisi.tsx';
 import { KalemMetni } from './MalzemeSecici.tsx';
@@ -93,7 +92,7 @@ export function SiparisAyrinti() {
   const [neden, nedenYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const [bolum, bolumYaz] = useState<Bolum>('kalemler');
-  const [pdfMesgul, pdfMesgulYaz] = useState(false);
+  const [formAcik, formAcikYaz] = useState(false);
 
   const siparis = useQuery({
     queryKey: anahtarlar.siparis(id),
@@ -202,12 +201,6 @@ export function SiparisAyrinti() {
   const emreBagliVar = s.satirlar.some((m) => m.emreBagli);
   const arsivde = s.arsiv !== null;
   const firma = s.firmaAd ?? `Firma ${s.firmaId}`;
-  const pdfIndir = () => {
-    pdfMesgulYaz(true);
-    siparisPdfIndir(kayittanKagit(s, fiyatGorur))
-      .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
-      .finally(() => { pdfMesgulYaz(false); });
-  };
   // 4457 D5: durumun tek ana işi sağda; öteki işler "Diğer işlemler" menüsünde (talep sayfası gibi).
   const ana = arsivde
     ? (onaylayabilir ? { etiket: 'Arşivden çıkar', simge: 'rotate' as const, yap: () => gonder.mutate({ k: 'arsivden-cikar', surum: s.surum }), title: undefined } : null)
@@ -300,7 +293,7 @@ export function SiparisAyrinti() {
             <KlasorBaglantisi tur="siparis" id={s.id} />
             {/* Telefonda Sipariş formu yalnız simge kalır (ortak başlığın kuralı; ad erişilebilir adda ve ipucunda). Ana iş düğmesi ise
                 yazılı kalır ve alt satırda tam genişlikte durur: "Tamamlandı olarak kapat" ile "Onayla" simgeden ayırt edilmiyordu. */}
-            <Dugme simge="file" className="tc-sbaslik-birincil" title="Sipariş formu (PDF)" yukleniyor={pdfMesgul} onClick={pdfIndir}><span className="tc-sbaslik-birincil-metin">Sipariş formu</span></Dugme>
+            <Dugme simge="file" className="tc-sbaslik-birincil" title="Sipariş formu (ön izleme, düzenleme, PDF)" onClick={() => formAcikYaz(true)}><span className="tc-sbaslik-birincil-metin">Sipariş formu</span></Dugme>
             {ana !== null && (
               <Dugme tur="birincil" simge={ana.simge} className="tc-sp-ana" title={ana.title} yukleniyor={ana.etiket === 'Arşivden çıkar' && gonder.isPending}
                 data-onay-eylemi={ana.etiket === 'Onayla' ? 'onayla' : undefined} onClick={ana.yap}>
@@ -421,6 +414,7 @@ export function SiparisAyrinti() {
           </div>
         </OnayPenceresi>
       )}
+      {formAcik && <SiparisFormuPenceresi acik kapat={() => formAcikYaz(false)} siparis={s} fiyatGorur={fiyatGorur} />}
     </section>
   );
 }

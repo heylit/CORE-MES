@@ -37,6 +37,11 @@
 .tc-tf-sartlar-liste { display: grid; gap: var(--b-1); list-style: none; margin: 0; padding: 0; }
 .tc-tf-sartlar-liste li { display: flex; align-items: center; gap: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); padding: var(--b-1) var(--b-2); }
 .tc-tf-sartlar-liste li span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+/* Dar ekranda düğmeler metin sütununu ezmesin: metin üstte tam genişlik, düğmeler altında (4516 D4 Arayüz). */
+@media (max-width: 599px) {
+  .tc-tf-sartlar-liste li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--b-1); }
+  .tc-tf-sartlar-liste li span { grid-column: 1 / -1; }
+}
 .tc-tf-iki { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-3); }
 @media (max-width: 599px) { .tc-tf-iki { grid-template-columns: minmax(0, 1fr); } }
 .tc-tf-ekle { display: flex; gap: var(--b-2); align-items: flex-end; }
