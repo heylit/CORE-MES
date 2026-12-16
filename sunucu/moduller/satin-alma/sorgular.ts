@@ -2381,6 +2381,11 @@ export async function kalemleriBirlesenTalebeTasi(db: Db, birlesenId: string, ka
 }
 // Ayırma: kalemler kaynağına, kaynaktaki sırasıyla döner; kaynak talebin birleşme bağı kalkar.
 export async function kalemleriKaynagaDondur(db: Db, birlesenId: string, kaynakIdleri: readonly string[]): Promise<void> {
+  // 4508: birleşik talebin teklif isteği kaynağa gitmez (birleştirmeye istekli kaynak girmez); dönen kalemin istek satırı kalemden önce silinir,
+  // satırı kalmayan seçimli istek teklifsizse kalkar.
+  await db.sorgu(
+    `DELETE FROM satin_alma_teklif_istegi_kalemi r USING satin_alma_talep_kalemi k
+      WHERE r.talep_id = $1 AND k.talep_id = r.talep_id AND k.id = r.kalem_id AND k.kaynak_talep_id = ANY($2::uuid[])`, [birlesenId, kaynakIdleri]);
   await db.sorgu(
     `UPDATE satin_alma_talep_kalemi SET talep_id = kaynak_talep_id, sira = kaynak_sira, kaynak_talep_id = NULL, kaynak_sira = NULL,
          kaynak_ihtiyac_tarihi = NULL, kaynak_birim = NULL
@@ -2389,6 +2394,7 @@ export async function kalemleriKaynagaDondur(db: Db, birlesenId: string, kaynakI
   );
   await db.sorgu('UPDATE satin_alma_talep SET birlesen_talep_id = NULL, surum = surum + 1, guncelleme = now() WHERE id = ANY($2::uuid[]) AND birlesen_talep_id = $1',
     [birlesenId, kaynakIdleri]);
+  await bosSecimliIstekleriSil(db, birlesenId);
 }
 // Dört göz (madde 8): kaynakların açanları, talep edenleri ve geçmişleri birleşen talebin talep eden geçmişine girer. Okuma erişimine girmez (K3).
 export async function talepEdenGecmisiniKopyala(db: Db, hedef: string, kaynakIdleri: readonly string[]): Promise<void> {
