@@ -11,16 +11,17 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 export const PROJE_DURUMLARI = ['aktif', 'tamamlandi', 'iptal'] as const;
 export const projeDurumuSemasi = z.enum(PROJE_DURUMLARI);
 
-// PRJ-01: büyük harf, rakam, nokta, alt çizgi; en çok 24. Tire yok: emir numarasında parçaları tire ayırır.
+// PRJ-01: büyük harf, rakam, nokta, alt çizgi ve tire; en çok 24. Tire Logo proje kodlarında vardır ve CORE kodu Logo koduyla aynı
+// kalmalıdır (Logo'ya giden belge CORE proje kodunu taşır); emir numarası proje kodunu taşımaz, kodu ayrıştıran yer yoktur (4525).
 export const PROJE_KODU_EN_COK = 24;
-export const PROJE_KODU_BICIMI = /^[A-Z0-9._]{1,24}$/;
+export const PROJE_KODU_BICIMI = /^[A-Z0-9._-]{1,24}$/;
 export const projeKoduSemasi = z
   .string()
   .trim()
   .min(1, 'Proje kodu zorunlu.')
   .transform((k) => k.toLocaleUpperCase('tr').replaceAll('İ', 'I'))
   .pipe(z.string().max(PROJE_KODU_EN_COK, `Proje kodu en çok ${PROJE_KODU_EN_COK} karakter olmalı.`)
-    .regex(PROJE_KODU_BICIMI, 'Proje kodunda yalnız harf (A-Z), rakam, nokta ve alt çizgi olabilir.'));
+    .regex(PROJE_KODU_BICIMI, 'Proje kodunda yalnız harf (A-Z), rakam, nokta, alt çizgi ve tire olabilir.'));
 
 // Boş ya da yalnız boşluk "yok" demektir; boş dizgi saklanmaz.
 const istege = (azami: number) =>

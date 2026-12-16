@@ -155,7 +155,7 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
               <div className="tc-form">
                 <Girdi
                   etiket="Proje no" required className="tc-sp-mono" value={kod ?? c.proje.kod} maxLength={PROJE_KODU_EN_COK}
-                  ipucu="Emir numarasına girer; açıldıktan sonra değişmez. Harf (A-Z), rakam, nokta ve alt çizgi."
+                  ipucu="Emir numarasına girer; açıldıktan sonra değişmez. Harf (A-Z), rakam, nokta, alt çizgi ve tire."
                   onChange={(e) => { kodYaz(e.target.value.toUpperCase()); }}
                 />
                 <div className="tc-sp-acilis-ad">
