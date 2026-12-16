@@ -10,6 +10,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { onayliListe } from '../kategori-onayi/servis.ts';
 import { eskiKayittanKaliteBilgisi, tasinanAlanlarDegisiyor } from '../kurallar.ts';
+import { eskiKaydiBagla } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -119,5 +120,14 @@ describe('Kalite bilgisi uçları ve eski kayıt kilidi (gerçek PostgreSQL, ger
     const liste = await vt().tx((db) => onayliListe(db));
     assert.equal(liste.get(f)?.kritiklik, 'Standart');
     assert.deepEqual(liste.get(f)?.sertifikalar, []);
+  });
+  test('yalnız müşteri olan firmaya bağlanan eski kayıt kopyalanmaz, kaynağa yazılmaz', async () => {
+    // Genel yazma müşteri firmaId'sini zaten 400 ile reddeder; bağlama da kendi başına yalnız tedarikçi firmaya kopyalar.
+    const m = await firma('Deneme Bağlanan Müşteri', 'musteri');
+    const red = await sup('sup_m1', { ad: 'Deneme Müşteri Eski', kod: 'ORN-M1', kritik: 'Kritik', firmaId: m });
+    assert.equal(red.statusCode, 400, red.body);
+    await vt().tx((db) => eskiKaydiBagla(db, 'sup_m1', { ad: 'Deneme Müşteri Eski', kritik: 'Kritik', serts: ['AS9100'], firmaId: m }, yonId));
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_td_kalite_bilgisi WHERE firma_id = $1', [m]))!.n, 0);
+    assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_td_kalite_bilgisi_kaynagi WHERE kayit_kimligi = 'sup_m1'"))!.n, 0);
   });
 });
