@@ -35,6 +35,9 @@ const RESTRICT_ANAHTARLARI = [
   'satin_alma_onay_limiti_kisi.kisi_id -> kisi',
   // 4217-2: üyesi olan sipariş grubu silinmez; silinse üye siparişler grubu sessizce yitirir (ayır grubu silmez, iptal eder).
   'satin_alma_siparis.grup_id -> satin_alma_siparis_grubu',
+  // 4509: değerlendirilmiş sipariş silinmez; silinse tedarikçinin anlık puanı sessizce değişirdi. Gerçek ihlal testi satın almada:
+  // `siparis-degerlendirme-goc.test.ts` değerlendirilmiş siparişin ve kararının silinmesini kısıt adıyla sınar.
+  'satin_alma_siparis_degerlendirmesi.siparis_id -> satin_alma_siparis',
   // 3574-1: bekleyen sipariş önerisini yazan kişi silinmez; silinse onay bekleyen para kararı sahipsiz kalır ve dört göz denetimi (öneren onaylayamaz) boşalırdı.
   // 3574-2a: sipariş değişikliği geçmişini yapan ve onaylayan kişi silinmez; silinse geçmiş satırı sahipsiz kalır, dört göz izi kaybolurdu.
   'satin_alma_siparis_degisikligi.onaylayan_kisi_id -> kisi',
