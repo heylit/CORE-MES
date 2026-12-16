@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
-import { YAZAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { YAZAN, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 // 4520 a: yeni malzeme ilk adımında tek kutu katalogda ve Logo'da birlikte arar; sonuç iki grupta: "Katalogda" ve "Logo'da".
 // Logo kapalıysa nedeni yazar; Logo gecikirken katalog sonucu önce gelir; Logo hatası akışı durdurmaz.
@@ -19,7 +19,7 @@ const gecis = (): LogoGecisCevabi => ({
   sayilar: { toplam: 1, stoklu: 0, yeni: 1, bagsiz: 0, bagli: 0, kodCakismasi: 0, kullanimDisi: 0, kullanilan: null, kararBekleyen: 0 },
   suzgec: 'tumu', kullanim: false, canliArama: true, uyan: 1, kartlar: [LOGO_SATIRI], sayfa: 0, sonrakiSayfa: null, logoyaGonderim: { acik: true, neden: null },
 });
-const logoYollari = (o: { acik?: boolean; neden?: string; arama?: () => Promise<Response> } = {}) => ({
+const logoYollari = (o: { acik?: boolean; neden?: string; arama?: Yanit } = {}): Record<string, Yanit> => ({
   'GET /logo-gecisi/malzeme-arama-durumu': () => json(200, { acik: o.acik ?? true, neden: o.neden ?? null }),
   'GET /logo-gecisi/malzeme-ara': o.arama ?? (() => json(200, { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 70, kod: 'ORN-LG-7070', ad: 'Deneme C45 mil' }] })),
   'POST /logo-gecisi/malzeme-ekle': () => json(200, { eklenen: 1 }),
@@ -53,7 +53,8 @@ describe('4520 a: ilk adımda katalog ve Logo birlikte', () => {
 
   test('Logo cevabı beklerken katalog sonucu önce gelir; Logo hata verirse neden yazar ve katalogdan sürülür', async () => {
     let birak: (r: Response) => void = () => undefined;
-    sunucuKur(YAZAN, logoYollari({ arama: () => new Promise<Response>((r) => { birak = r; }) }));
+    // Bekleyen cevap: sahte sunucu fetch'i async olduğundan söz de döner; tür yalnız eşzamanlı cevabı tanır.
+    sunucuKur(YAZAN, logoYollari({ arama: (() => new Promise<Response>((r) => { birak = r; })) as unknown as Yanit }));
     yeniEkranAc('/malzemeler/yeni');
     fireEvent.change(await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" }), { target: { value: 'C45' } });
     expect(await within(await grup('Katalogda')).findByText('HM-MET-C45-0001')).toBeTruthy();
@@ -103,5 +104,30 @@ describe('4520 a: form adımı iki sütun', () => {
     expect(sag.querySelector('.tc-my-canli')).not.toBeNull();
     expect(within(sag).queryByLabelText('Tolerans')).toBeNull();
     expect(sag.parentElement!.querySelector('.tc-my-form-sol')!.contains(screen.getByLabelText('Tolerans'))).toBe(true);
+  });
+});
+
+// 4520 a (D9): kondisyon bölümleri açılır başlıktır; başlıkta seçilen sayısı; ilk bölüm ve seçimi olan bölüm açık gelir.
+describe('4520 a: kondisyon açılır bölümleri', () => {
+  test('başlıkta sayı; seçimsiz bölüm kapalı gelir, başlığa basınca açılır', async () => {
+    sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
+    await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    const bolumler = await Promise.all(['Kondisyon', 'Üretim ve iç yapı', 'Yüzey ve kaplama'].map((ad) => screen.findByRole('region', { name: ad })));
+    const durumlar = bolumler.map((b) => {
+      const d = b.querySelector('details')!;
+      return { acik: d.open, sayi: d.querySelector('.tc-ek-sayi')!.textContent! };
+    });
+    expect(durumlar[0]!.acik).toBe(true);
+    for (const x of durumlar) {
+      expect(x.sayi).toMatch(/^(\d+ seçili|seçim yok)$/);
+      if (x.sayi !== 'seçim yok') expect(x.acik).toBe(true);
+    }
+    const kapali = bolumler.map((b) => b.querySelector('details')!).find((d) => !d.open)!;
+    expect(kapali).toBeTruthy();
+    kapali.open = true;
+    fireEvent(kapali, new Event('toggle'));
+    expect(kapali.open).toBe(true);
   });
 });

@@ -32,6 +32,8 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const standart = standartTercihi(d);
   const [ara, araYaz] = useState('');
   const [acikListe, acikListeYaz] = useState<ReadonlySet<string>>(new Set());
+  // 4520 a: kondisyon bölümleri açılır başlıktır; elle açılan ya da kapanan bölüm öyle kalır, öteki ilk bölümde, seçimde ve aramada açıktır.
+  const [elle, elleYaz] = useState<Readonly<Record<string, boolean>>>({});
   const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari, d.grade, d.cls), [b.ortam.malzemeAyari, d.grade, d.cls]);
   const f = d.fam ? aileler(b)[d.fam] : undefined;
   if (!f) return <p className="tc-my-bos">Önce bir malzeme ailesi seç.</p>;
@@ -173,13 +175,25 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
     const kapsanan = new Set(bl.flatMap((x) => x.anahtarlar));
     const artan = gorunenler.filter((o) => !kapsanan.has(o.k));
     const tum = artan.length ? [...bl, { no: '', ad: 'Diğer seçimler', anahtarlar: artan.map((o) => o.k) }] : bl;
+    let sira = 0;
     return tum.map((x) => {
       const ic = grupCiz(gorunenler.filter((o) => x.anahtarlar.includes(o.k)), x.degerSuz).filter(Boolean);
       if (!ic.length) return null;
+      const n = x.anahtarlar.filter((k) => { const v: unknown = d.opts[k]; return Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== ''; }).length;
+      const acik = elle[x.ad] ?? (sira === 0 || n > 0 || ara.trim() !== '');
+      sira += 1;
       return (
         <section key={x.ad} className="tc-ek-bolum" aria-label={x.ad}>
-          <h3 className="tc-ek-bolum-baslik">{x.ad}</h3>
-          {ic}
+          <details
+            className="tc-ek-acilir" open={acik}
+            onToggle={(e) => { const o = e.currentTarget.open; if (o !== acik) elleYaz((m) => ({ ...m, [x.ad]: o })); }}
+          >
+            <summary className="tc-ek-bolum-baslik">
+              <h3>{x.ad}</h3>
+              <span className="tc-ek-sayi">{n ? `${String(n)} seçili` : 'seçim yok'}</span>
+            </summary>
+            {ic}
+          </details>
         </section>
       );
     });
