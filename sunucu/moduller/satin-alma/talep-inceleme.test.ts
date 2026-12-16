@@ -4,7 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { TaleplerimCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, TaleplerimCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -100,5 +101,53 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
     await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.hatirlatma-taslak-bekliyor'");
     const kendi = await talepAc(c.sa);
     assert.deepEqual([(await inceleme(kendi.id))?.durum, (await inceleme(kendi.id))?.inceleyenAdi], ['islemde', 'Deneme satinalma']);
+  });
+
+  test('6.1: başkasının açtığı talep satın almaya "yeni satın alma talebi" görevi düşürür (açan almaz, e-posta varsayılan kapalı, başlıkta yalnız talep no); işleme alınınca kapanır; satın almacının açtığında görev yok', async () => {
+    const t = await talepAc(c.talep);
+    const gorev = () => ortam!.sahip.sorgu<{ kisi: string; baslik: string; yapildi: boolean }>(
+      `SELECT k.kullanici_adi AS kisi, b.baslik, b.yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+        WHERE b.tur = 'satin-alma.talep-acildi' AND b.tekil_anahtar = $1 ORDER BY 1`, [`satin-alma.talep-acildi:${t.id}`]);
+    const ilk = await gorev();
+    assert.ok(ilk.some((x) => x.kisi === 'satinalma'), JSON.stringify(ilk));
+    assert.ok(!ilk.some((x) => x.kisi === 'talep' || x.kisi === 'okur'), 'açan ve yalnız okuyan almaz');
+    assert.ok(ilk.every((x) => x.baslik === `${t.no}: yeni satın alma talebi` && !x.yapildi));
+    assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_eposta_kuyrugu WHERE tur = 'satin-alma.talep-acildi'"))!.n, 0);
+    assert.deepEqual((await incele(c.sa, t.id)).json(), { islendi: true });
+    assert.ok((await gorev()).every((x) => x.yapildi), 'işleme alınınca görev kapanır');
+    const kendi = await talepAc(c.sa);
+    assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'satin-alma.talep-acildi' AND tekil_anahtar = $1", [`satin-alma.talep-acildi:${kendi.id}`]))!.n, 0);
+  });
+
+  const gorevler = (id: string) => ortam!.sahip.sorgu<{ kisi: string; baslik: string; metin: string | null; yapildi: boolean }>(
+    `SELECT k.kullanici_adi AS kisi, b.baslik, b.metin, b.yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+      WHERE b.tur = 'satin-alma.talep-acildi' AND b.tekil_anahtar = $1 ORDER BY 1`, [`satin-alma.talep-acildi:${id}`]);
+
+  test('6.1 (Test D6): tür varsayılanı ekran ve e-posta kapalı; görev başlığı yalnız talep no, metin yok', async () => {
+    assert.deepEqual(BILDIRIM_TURLERI['satin-alma.talep-acildi'].varsayilan, { mesaj: false, eposta: false });
+    const t = await talepAc(c.talep);
+    const g = await gorevler(t.id);
+    assert.ok(g.length > 0);
+    assert.deepEqual(g.map((x) => [x.baslik, x.metin]), g.map(() => [`${t.no}: yeni satın alma talebi`, null]));
+  });
+
+  test('6.1 (Test D6): taslak talep iptal edilince ve birleştirilince talep-acildi görevi kapanır', async () => {
+    const iptalEdilen = await talepAc(c.talep);
+    assert.ok((await gorevler(iptalEdilen.id)).every((x) => !x.yapildi));
+    const acilis = (await istek(c.sa, 'GET', '/satin-alma-acilis')).json() as AcilisCevabi;
+    const tam = acilis.talepler.find((x) => x.id === iptalEdilen.id)!;
+    const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...govde } = tam;
+    const iptal = await istek(c.sa, 'POST', `/satin-alma-talepleri/${tam.id}/kaydet`, { ...govde, durum: 'iptal', iptalNedeni: 'Deneme iptal' });
+    assert.equal(iptal.statusCode, 200, iptal.body);
+    const ig = await gorevler(iptalEdilen.id);
+    assert.ok(ig.length > 0 && ig.every((x) => x.yapildi), 'iptal edilen talebin görevi kapanır');
+
+    const [a, b] = [await talepAc(c.talep), await talepAc(c.talep)];
+    const birlesik = await istek(c.sa, 'POST', '/satin-alma-talepleri/birlestir', { id: crypto.randomUUID(), talepIdleri: [a.id, b.id] });
+    assert.equal(birlesik.statusCode, 200, birlesik.body);
+    for (const x of [a, b]) {
+      const g = await gorevler(x.id);
+      assert.ok(g.length > 0 && g.every((y) => y.yapildi), 'birleşen kaynak talebin görevi kapanır');
+    }
   });
 });

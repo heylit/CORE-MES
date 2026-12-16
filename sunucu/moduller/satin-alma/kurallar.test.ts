@@ -843,8 +843,17 @@ const H_AYAR: HatirlatmaAyarlari = {
   'siparis-bekliyor': 1, 'teslim-yaklasiyor': 3, 'teslim-gecikti': 0, 'teslim-gecikti-yonetici': 3,
 };
 const hTalep = (x: Partial<HatirlatmaTalebi>): HatirlatmaTalebi => ({
-  talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'taslak', ihtiyacTarihi: null, durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02',
+  talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'taslak', ihtiyacTarihi: null, durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02', incelendi: true,
   teklifIstegiVar: false, kararVar: false, kararOnayli: false, sonOnay: null, kurKilidiBitisi: null, istekler: [], teklifler: [], siparisler: [], ...x,
+});
+test('4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ve teklifsiz talep bugünkü metin; tek kayıt', () => {
+  const ayar = { 'taslak-bekliyor': 2 } as HatirlatmaAyarlari;
+  const gunler = new Set(['2026-11-03', '2026-11-04', '2026-11-05']);
+  const bas = (t: HatirlatmaTalebi, bugun: string) => hatirlatmalar([t], ayar, bugun, gunler).filter((x) => x.tur === 'satin-alma.hatirlatma-taslak-bekliyor').map((x) => [x.baslik, x.kaynakKimlik]);
+  assert.deepEqual(bas(hTalep({ incelendi: false }), '2026-11-03'), []);
+  assert.deepEqual(bas(hTalep({ incelendi: false }), '2026-11-05'), [['ST-1: 3 iş günüdür işleme alınmadı', 't1:2026-11-02T08:00:00.000Z']]);
+  assert.deepEqual(bas(hTalep({ incelendi: true }), '2026-11-05'), [['ST-1: taslakta bekliyor, teklif istenmedi', 't1:2026-11-02T08:00:00.000Z']]);
+  assert.deepEqual(bas(hTalep({ incelendi: false, teklifIstegiVar: true }), '2026-11-05').length, 1, 'işleme alınmamışsa teklif isteği olsa da tek hatırlatma');
 });
 // 2026-11-09 Pazartesi.
 const H_BUGUN = '2026-11-09';

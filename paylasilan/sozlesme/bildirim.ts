@@ -52,6 +52,11 @@ const ELLE_TANIMLI_TURLER = {
   'toplantilar.aksiyon-yaklasti': { baslik: 'Toplantı aksiyonunun son tarihi yarın', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
   'toplantilar.aksiyon-gecikti': { baslik: 'Toplantı aksiyonu gecikti', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
   'toplantilar.tutanak': { baslik: 'Toplantı tutanağı kapandı', onem: 'bilgi', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
+  // 4507 (6.1): talep açılınca satın almaya görev; talep işleme alınınca (İşlemde) satın alma kendi transaction'ında kapatır. Açan kendisi almaz.
+  // E-postada yalnız talep numarası (başlık ve kalem yok).
+  'satin-alma.talep-acildi': {
+    baslik: 'Yeni satın alma talebi', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
+  },
   'satin-alma.talep-onay-bekliyor': {
     // 2432: karar verilince (onay, ret, iptal ya da onaydan çıkış) satın alma kendi transaction'ında kapatır.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma/onaylar', varsayilan: { mesaj: false, eposta: true },
@@ -73,7 +78,7 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 2432: satın alma hatırlatmaları. Satın almanın periyodik işi açar, koşul kalkınca kapatır (tek kayıt tek hatırlatma).
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': { baslik: 'Talebin ihtiyaç tarihi yaklaşıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
-  'satin-alma.hatirlatma-taslak-bekliyor': { baslik: 'Talep taslakta bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
+  'satin-alma.hatirlatma-taslak-bekliyor': { baslik: 'Talep işleme alınmadı', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-teklif-cevapsiz': { baslik: 'Teklif isteği cevapsız', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-teklif-gecerlilik': { baslik: 'Teklifin geçerliliği bitiyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-degerlendirme-bekliyor': { baslik: 'Talep değerlendirmede bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },

@@ -49,7 +49,7 @@ test('emir tedarik aşaması: onaydaki talep açık talep sayılır', () => {
 test('hatırlatma: onaydaki talebin ihtiyacı yaklaşırsa satın almaya hatırlatılır (açık sipariş öncesi)', () => {
   const ayar = { 'ihtiyac-yaklasiyor': 7 } as HatirlatmaAyarlari;
   const t: HatirlatmaTalebi = {
-    talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'talep_onayda', ihtiyacTarihi: '2026-11-16', durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02',
+    talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'talep_onayda', ihtiyacTarihi: '2026-11-16', durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02', incelendi: true,
     teklifIstegiVar: false, kararVar: false, kararOnayli: false, sonOnay: null, kurKilidiBitisi: null, istekler: [], teklifler: [], siparisler: [],
   };
   const o = hatirlatmalar([t], ayar, '2026-11-09', haftaIciGunleri('2026-10-01', '2026-11-09', new Set()));
