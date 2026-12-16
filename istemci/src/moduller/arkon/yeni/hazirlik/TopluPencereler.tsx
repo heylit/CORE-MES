@@ -7,9 +7,13 @@ import {
   kopyaAcikMi, silinecekler, uyariAnahtari, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
 } from './toplu.ts';
 import { GEREKCE_SINIRI, type GondermeEtkileri } from './kurallar.ts';
+import { cizimBekliyor, cizimOnizlemesi } from './malzeme-cizimi.ts';
 import type { Pkg } from './tipler.ts';
 
 // 3362: Üretim Hazırlık toplu gönderim ve benzer paketten doldurma pencereleri. Kurallar toplu.ts'te; yazma Hazirlik.tsx'te.
+// 4526: dosyasız paketin malzeme çizimi gönderimde eklenir; pencere bunu söyler ve paketi dosyalı hâliyle değerlendirir.
+const CIZIM_EKLENECEK = ' · Çizim malzemeden eklenecek';
+const cizimNotu = (p: Pkg) => (cizimBekliyor(p) ? CIZIM_EKLENECEK : '');
 const paketAdi = (p: Pkg) => `${p.no} · ${p.op || (p.tmi?.opNo !== undefined ? `Op ${String(p.tmi.opNo)}` : 'Operasyon girilmedi')}`;
 
 interface Grup { anahtar: 'terminal' | 'kalite' | 'uyari' | 'eksik' | 'engel'; baslik: string; simge: SimgeAdi; ton: string }
@@ -30,7 +34,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
 }) {
   const [onaylar, onaylarYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(p, tesis, kurallar, etkiler) })), [paketler, tesis, kurallar, etkiler]);
+  const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(cizimOnizlemesi(p), tesis, kurallar, etkiler) })), [paketler, tesis, kurallar, etkiler]);
   const sayilar = gonderimSayilari(satirlar, onaylar, gerekceler);
   const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : gerekceIster(h) ? 'eksik' : h.uyarilar.length ? 'uyari' : h.tur);
   const isaretle = (k: string, on: boolean) => onaylarYaz((o) => { const y = new Set(o); if (on) y.add(k); else y.delete(k); return y; });
@@ -78,7 +82,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
                     <div key={k} className="tc-ay2-toplu-kutu tc-ay2-toplu-eksik">
                       <label>
                         <input type="checkbox" checked={onaylar.has(k)} onChange={(o) => isaretle(k, o.target.checked)} />
-                        <span><b>{paketAdi(p)}</b><small>Eksik: {(h.tur === 'terminal' ? h.eksik ?? [] : []).join(' · ')}</small></span>
+                        <span><b>{paketAdi(p)}{cizimNotu(p)}</b><small>Eksik: {(h.tur === 'terminal' ? h.eksik ?? [] : []).join(' · ')}</small></span>
                       </label>
                       <label className="tc-ay2-toplu-gerekce">
                         <span>Gerekçe (zorunlu, kayda geçer)</span>
@@ -103,7 +107,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
                     <label key={k} className="tc-ay2-toplu-kutu">
                       <input type="checkbox" checked={onaylar.has(k)} onChange={(o) => isaretle(k, o.target.checked)} />
                       <span>
-                        <b>{u.tur === 'planYok' ? 'Kontrol planı yok' : u.tur === 'kmBagsiz' ? 'Kalite Merkezi\'ne bağlı değil' : 'Canlı planda değil'}</b> · {paketAdi(p)}{h.tur === 'kalite' ? ' · onaylanırsa kaliteye gider' : ''}
+                        <b>{u.tur === 'planYok' ? 'Kontrol planı yok' : u.tur === 'kmBagsiz' ? 'Kalite Merkezi\'ne bağlı değil' : 'Canlı planda değil'}</b> · {paketAdi(p)}{cizimNotu(p)}{h.tur === 'kalite' ? ' · onaylanırsa kaliteye gider' : ''}
                         <small>{u.neden}</small>
                       </span>
                     </label>
@@ -113,7 +117,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
                 <ul>
                   {l.map(({ p, h }) => (
                     <li key={p.id}>
-                      {paketAdi(p)}
+                      {paketAdi(p)}{cizimNotu(p)}
                       {h.tur === 'engel' || h.tur === 'bekliyor' ? ` · ${h.neden}` : h.tur === 'kalite' ? ` · onaylanınca terminale gönderilebilir${h.eksik?.length ? ` · eksik: ${h.eksik.join(', ')}` : ''}` : p.status !== 'draft' ? ' · değişiklik var, yeni sürüm gider' : ''}
                       {(h.tur === 'terminal' || h.tur === 'kalite') && h.uyarili?.length ? ` · uyarıyla gider, eksik: ${h.uyarili.join(', ')}` : ''}
                     </li>
