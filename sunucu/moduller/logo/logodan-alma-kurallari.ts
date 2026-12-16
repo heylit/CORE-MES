@@ -265,7 +265,7 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
 // Logo'dan alınmış onaylı bir sipariş gerekir. Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
 export const projeKoduCoreBicimi = (kod: string): string => kod.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I');
 export const LOGODAN_PROJE_ILETILERI = {
-  kodUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor (yalnız A-Z, rakam, nokta ve alt çizgi; en çok 24).`,
+  kodUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor (yalnız A-Z, rakam, nokta, alt çizgi ve tire; en çok 24).`,
   iptal: 'Proje Logo\'da iptal ya da pasif; alınmaz.',
   siparisYok: 'Bu projenin CORE\'a alınmış siparişi yok. Önce Siparişler > Logo\'dan al ile siparişini alın; proje siparişle açılır.',
   onayliYok: 'Bu projenin CORE\'daki siparişi henüz onaylı değil; sipariş onaylanınca proje açılır.',

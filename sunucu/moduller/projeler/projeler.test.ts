@@ -144,15 +144,19 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await app.inject({ method: 'GET', url: '/api/projeler' })).statusCode, 401);
   });
 
-  test('PRJ-01 kod büyük harfe çevrilir; tire, boşluk ve 24 karakteri aşan kod reddedilir', async () => {
+  test('PRJ-01 kod büyük harfe çevrilir; tire kabul (4525); boşluk ve 24 karakteri aşan kod reddedilir', async () => {
     const p = await projeAc({ kod: ' ab.12_x ', ad: 'Biçim projesi' });
     assert.equal(p.kod, 'AB.12_X');
-    for (const kod of ['AB-12', 'A B', 'A'.repeat(25), '', 'ÇAĞ']) {
+    assert.equal((await projeAc({ kod: '01-26-orn', ad: 'Tireli proje' })).kod, '01-26-ORN');
+    for (const kod of ['A B', 'A'.repeat(25), '', 'ÇAĞ']) {
       assert.equal((await gonder(yonetici, '/projeler', { kod, ad: 'Ret', siparisId: await ortak() })).statusCode, 400, kod);
     }
-    await assert.rejects(vt().tx((db) => db.sorgu(
-      "INSERT INTO projeler_proje (kod, ad, olusturan_id) SELECT 'a-b', 'Doğrudan', id FROM kisi LIMIT 1",
-    )), /projeler_proje_kod_bicim/);
+    for (const kod of ['a-b', 'A B', 'A'.repeat(25)]) {
+      await assert.rejects(vt().tx((db) => db.sorgu(
+        'INSERT INTO projeler_proje (kod, ad, olusturan_id) SELECT $1, $2, id FROM kisi LIMIT 1', [kod, 'Doğrudan'],
+      )), /projeler_proje_kod_bicim/, kod);
+    }
+    await vt().tx((db) => db.sorgu("INSERT INTO projeler_proje (kod, ad, olusturan_id) SELECT 'A-B.1_2', 'Doğrudan tireli', id FROM kisi LIMIT 1"));
   });
 
   test('PRJ-02 kod tekildir: ikinci açılış 409 ve alanı gösterir', async () => {

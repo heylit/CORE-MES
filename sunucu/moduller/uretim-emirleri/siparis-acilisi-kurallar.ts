@@ -4,10 +4,10 @@ import { PROJE_KODU_BICIMI, PROJE_KODU_EN_COK } from '#paylasilan/sozlesme/proje
 
 // 3272: sipariş onayında proje ve emirlerin kendiliğinden açılması. Saf kurallar; okuma ve yazma siparis-acilisi.ts'tedir.
 
-// UE-SA-01: proje numarası sipariş numarasından türetilir; proje kodunda yalnız A-Z, rakam, nokta ve alt çizgi olur (PRJ-01), öteki
+// UE-SA-01: proje numarası sipariş numarasından türetilir; proje kodunda yalnız A-Z, rakam, nokta, alt çizgi ve tire olur (PRJ-01), öteki
 // karakterler alt çizgi olur. Numara kullanılıyorsa sonuna _2, _3 eklenir; uzunluk sınırı ekle birlikte korunur.
 export function projeKoduOnerisi(siparisNo: string, kullaniliyor: (kod: string) => boolean): string {
-  const kok = siparisNo.toLocaleUpperCase('tr').replaceAll('İ', 'I').replace(/[^A-Z0-9._]/g, '_').slice(0, PROJE_KODU_EN_COK) || 'SIPARIS';
+  const kok = siparisNo.toLocaleUpperCase('tr').replaceAll('İ', 'I').replace(/[^A-Z0-9._-]/g, '_').slice(0, PROJE_KODU_EN_COK) || 'SIPARIS';
   if (!kullaniliyor(kok)) return kok;
   for (let n = 2; ; n++) {
     const ek = `_${n}`;
@@ -130,7 +130,7 @@ export function eksikAcmaIslemleri(varMi: (islem: string) => boolean): string[] 
 }
 export const yetkiEksikIletisi = (eksik: readonly string[]): string =>
   `Sipariş onaylanınca proje ve üretim emri açılır; bunun için şu yetkiler gerekir: ${eksik.join(', ')}. Yetkili biri onaylamalı.`;
-export const PROJE_KODU_GECERSIZ = 'Proje numarasında yalnız harf (A-Z), rakam, nokta ve alt çizgi olabilir; en çok 24 karakter.';
+export const PROJE_KODU_GECERSIZ = 'Proje numarasında yalnız harf (A-Z), rakam, nokta, alt çizgi ve tire olabilir; en çok 24 karakter.';
 export const PROJE_KODU_KULLANILIYOR = 'Bu proje numarası kullanılıyor; başka bir numara yazın.';
 
 // 4323 D3b: Bölme penceresinin varsayılanı onaydaki dağıtımla aynıdır (takvimDagitimi); satırlardan biri açık emre bağlıysa (dağıtılmış ya da
