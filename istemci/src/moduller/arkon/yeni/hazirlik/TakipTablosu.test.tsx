@@ -413,6 +413,15 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(within(islem(t, 'p:tmi-ie-D1')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['ORN-UE-D Op 10 terminale gönder']);
   }, 40000);
 
+  it('4526: çizimsiz terminale gitmiş, değişikliği olmayan iş satırında Gönder ve nedeni', async () => {
+    sade = true;
+    kur(YONETICI, 'CZ', undefined, hazirOzet, { status: 'published', dirty: false, from: 'tmi', files: [], malzemeCizimleri: [{ belgeId: 77, ad: 'ORN resim', tip: 'pdf' }] });
+    const t = await tablo();
+    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-CZ1"] td[data-sutun="durum"]')!.textContent).toBe('Terminalde'); }, { timeout: 10000 });
+    expect(t.querySelector('tr[data-satir="p:tmi-ie-CZ1"] td[data-sutun="aciklama"]')!.textContent).toBe('Teknik resim ve 3B model olmadan gitti; Gönder malzemenin çizimini ekler.');
+    expect(within(islem(t, 'p:tmi-ie-CZ1')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['ORN-UE-CZ Op 10 terminale gönder']);
+  }, 40000);
+
   it('T9 (Test D3): pkg.publish yoksa hazır işte Gönder yok; pkg.edit varsa Hazırla, yoksa Aç', async () => {
     sade = true;
     const DUZENLER: Deneme = { rol: 'prep', kullanici: { ...YONETICI.kullanici, id: 7, ad: 'ORN Duzenler' } };

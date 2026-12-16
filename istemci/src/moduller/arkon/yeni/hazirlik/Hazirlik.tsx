@@ -35,6 +35,7 @@ import { Kisayollar } from '../ortak/SaatSeridi.tsx';
 import { IstasyonSecimi } from './IstasyonSecici.tsx';
 import { KaliteMerkeziCizimleri } from './KaliteMerkeziCizimleri.tsx';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
+import { cizimBekliyor, cizimliPaket, cizimsizMetni, gonderimIcinCizimle, malzemeCiziminiAl, tekSeferlikAlici } from './malzeme-cizimi.ts';
 import { kmAlimEtiketi, kmBagi, kmDoldurulabilir, kmDosyaElle, type KmTopluSatiri, type KmYenileSatiri, kmIlkParcaAcik, kmPlanBagsiz, kmNumuneDurumu, kmNumuneKurallari, kmNumunePlani, kmOtomatikKarari, kmPlani, kmSahibi, otoKaynakYaz, otomatikKmNumunesi } from './km-cizim.ts';
 import { KmPlanBilgisi } from './KmPlanBilgisi.tsx';
 import { KmTopluPenceresi, type KmTopluSonucu } from './KmTopluPenceresi.tsx';
@@ -108,7 +109,8 @@ const tonBildirimi = (ton: Ton): BildirimTonu => (ton === 'stop' ? 'hata' : ton 
 // 3B model ve PDF sayfası yayında bir kez işlenir, sonuç pakete konur (eski hazirlik.ts yayını; PDF 731): terminal geometri çekirdeğini
 // yüklemez, sayfayı yeniden okumaz. Anahtar terminalin aradığıyla aynıdır (model.ts, pdf-hazir.ts). Okunamayan dosya atlanır.
 // 4214 ortak çizim: aynı dosya ve ayarın kaydı başka bir paketin yayınında hazırlandıysa sunucudan alınır, yeniden işlenmez.
-async function hazirVeri(depo: ArkonDeposu, n: Pkg): Promise<Record<string, unknown>> {
+// Toplu gönderimde `bellek` iş boyunca hazırlanan kayıtları tutar: aynı dosyalı onlarca paket bir kez işlenir, sunucuya yeniden sorulmaz.
+async function hazirVeri(depo: ArkonDeposu, n: Pkg, bellek?: Map<string, unknown>): Promise<Record<string, unknown>> {
   const [m, k, pd] = await Promise.all([
     import('../../../../ortak/cizim/model.ts'), import('../../../../ortak/cizim/kurallar.ts'), import('../../../../ortak/cizim/pdf-hazir.ts'),
   ]);
@@ -121,8 +123,10 @@ async function hazirVeri(depo: ArkonDeposu, n: Pkg): Promise<Record<string, unkn
   const anahtarlar = [...await Promise.all(pdfler.map(pdfAnahtari)), ...await Promise.all(modeller.map(modelAnahtari))];
   // Uç tek çağrıda en çok HAZIR_ANAHTAR_PARCASI anahtar alır; fazlası parça parça sorulur (yoksa 400 alır, hepsi işlenirdi).
   const ortak: Record<string, unknown> = {};
-  for (let i = 0; i < anahtarlar.length; i += HAZIR_ANAHTAR_PARCASI) {
-    Object.assign(ortak, await depo.Server.hazirVeriBul(anahtarlar.slice(i, i + HAZIR_ANAHTAR_PARCASI)).catch(() => ({})));
+  for (const a of anahtarlar) if (bellek?.has(a)) ortak[a] = bellek.get(a);
+  const sorulacak = anahtarlar.filter((a) => !(a in ortak));
+  for (let i = 0; i < sorulacak.length; i += HAZIR_ANAHTAR_PARCASI) {
+    Object.assign(ortak, await depo.Server.hazirVeriBul(sorulacak.slice(i, i + HAZIR_ANAHTAR_PARCASI)).catch(() => ({})));
   }
   for (const f of pdfler) {
     const a = await pdfAnahtari(f);
@@ -137,6 +141,7 @@ async function hazirVeri(depo: ArkonDeposu, n: Pkg): Promise<Record<string, unkn
       hazir[a] = isleyiciDamgala({ kind: rec.kind, fa: rec.fa, V: rec.V, ...(ana && rec.D ? { D: rec.D } : {}) });
     } catch (e) { console.warn(e); }
   }
+  if (bellek) for (const [a, kayit] of Object.entries(hazir)) bellek.set(a, kayit);
   return hazir;
 }
 const paketAdiKisa = (p: Pkg) => `${p.no} · ${p.op || 'Operasyon girilmedi'}`;
@@ -456,21 +461,16 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     const oneriler = p.malzemeCizimleri;
     void (async () => {
       merkezMesgulYaz(true);
-      let paket: { files: PkgFile[]; primary: string | null } = { files: [], primary: null };
-      const alinamayan: string[] = [];
-      for (const o of oneriler) {
-        try { paket = merkezDosyasiniKoy(paket, await depo.Server.merkezdenAl(o.belgeId)); } catch { alinamayan.push(o.ad); }
-      }
+      const { dosyalar, alinamayan } = await malzemeCiziminiAl({ ...p, malzemeCizimleri: oneriler }, (id) => depo.Server.merkezdenAl(id));
       merkezMesgulYaz(false);
       if (seciliRef.current?.id !== p.id) { otomatikAlinan.current.delete(p.id); return; }
-      const ilk = paket.files[0];
-      if (ilk) {
+      if (dosyalar.length) {
+        const c = cizimliPaket(p, dosyalar);
         seciliYaz((o) => (o && o.id === p.id ? { ...o, malzemeCizimleri: undefined } : o));
-        // Sunucunun Kalite Merkezi'nden kurduğu plan (3701) dosya gelince silinmez: bağı Kalite Merkezi resmindedir, dosyada değil.
-        yama({ files: paket.files, primary: paket.primary, ...(kmBagi(p) === null ? { plan: [], kmResim: null } : {}), partNo: p.partNo || ilk.name.replace(/\.[^.]+$/, '') });
+        yama({ files: c.files, primary: c.primary, ...(kmBagi(p) === null ? { plan: [], kmResim: null } : {}), partNo: c.partNo });
       }
       if (alinamayan.length) soyle('Çizim Merkezi’nden alınamadı: ' + alinamayan.join(', '), 'stop');
-      else if (ilk) soyle(paket.files.length + ' malzeme çizimi Çizim Merkezi’nden eklendi', 'run');
+      else if (dosyalar.length) soyle(String(dosyalar.length) + ' malzeme çizimi Çizim Merkezi’nden eklendi', 'run');
     })();
   }, [p?.id]); // paket başına bir kez; seçim değişince bakılır
   const dosyaKaldir = (tur: string) => {
@@ -489,33 +489,44 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   };
   const yayinla = async (planOnayli = false, planYokOnayli = false, kmOnayli = false) => {
     if (!p || !yayinlar) return;
-    const v = paketDenetimi(p, tesis, gondermeEtkileri);
+    // 4526: öneri pakete gönderimden hemen önce de konur; denetim dosyalı paketle çalışır, alınamazsa paket gitmez.
+    if (merkezMesgul) { soyle('Çizim Merkezi’nden dosya alınıyor · bitince yeniden gönderin', 'hold'); return; }
+    let q = p;
+    if (cizimBekliyor(p)) {
+      merkezMesgulYaz(true);
+      const c = await gonderimIcinCizimle(p, (id) => depo.Server.merkezdenAl(id)).finally(() => merkezMesgulYaz(false));
+      if ('alinamayan' in c) { soyle('Çizim Merkezi’nden alınamadı: ' + c.alinamayan.join(', ') + ' · terminale gönderilmedi', 'stop'); return; }
+      q = c.paket;
+      seciliYaz((o) => (o && o.id === q.id ? { ...o, malzemeCizimleri: undefined } : o));
+      yama({ files: q.files, primary: q.primary, plan: q.plan, ...(kmBagi(p) === null ? { kmResim: null } : {}), partNo: q.partNo });
+    }
+    const v = paketDenetimi(q, tesis, gondermeEtkileri);
     // Yalnız Gerekçeyle geç satırındaki eksikleri olan paket gerekçeyle terminale, gerekçesiz kaliteye onaya gider (4212, 4471).
     const asilacak = asilacakEksikler(v);
-    const gerekce = asilacak !== null && eksikGerekce.current?.id === p.id ? eksikGerekce.current.g : null;
-    if (asilacak !== null && gerekce === null && !onayGerekir(p, ayarlar.kurallar)) { eksikSorYaz(asilacak); return; }
+    const gerekce = asilacak !== null && eksikGerekce.current?.id === q.id ? eksikGerekce.current.g : null;
+    if (asilacak !== null && gerekce === null && !onayGerekir(q, ayarlar.kurallar)) { eksikSorYaz(asilacak); return; }
     const eksikle: EksikleGonderim | null = asilacak !== null && gerekce !== null ? { m: asilacak, g: gerekce } : null;
     if (asilacak === null && v.some((x) => !x.ok && !x.soft)) {
       const durdurulan = durdurulanMaddeler(v);
-      soyle(istasyonsuzMu(p) ? ISTASYONSUZ_GONDERIM : rotaEksigi(p) ? rotaEksigi(p) + ' · terminale gönderilemedi' : durdurulan ? gonderilemezMetni(durdurulan) : 'Eksikler var · terminale gönderilemedi', 'stop');
+      soyle(istasyonsuzMu(q) ? ISTASYONSUZ_GONDERIM : rotaEksigi(q) ? rotaEksigi(q) + ' · terminale gönderilemedi' : durdurulan ? gonderilemezMetni(durdurulan) : 'Eksikler var · terminale gönderilemedi', 'stop');
       return;
     }
     // 1307 b: kontrol planı olmayan talaşlı iş yalnız gönderen uyarıyı onaylayınca gider.
-    const planYok = planYokUyarisiGerekir(p);
+    const planYok = planYokUyarisiGerekir(q);
     if (planYok && !planYokOnayli) { planYokSorYaz(true); return; }
     if (kayitZamani.current) { clearTimeout(kayitZamani.current); kayitZamani.current = null; }
     // 3717: plan dışı ve Kalite Merkezi bağı uyarıları tek pencerede iki madde olarak sorulur; kaliteye gidecek iş plan dışı uyarısı sormaz.
-    const kaliteyeGider = onayGerekir(p, ayarlar.kurallar);
-    const uyari = planOnayli || kaliteyeGider ? null : gonderimUyarisi(p);
-    const km = kmBagsizUyarisiGerekir(p) && !kmOnayli;
+    const kaliteyeGider = onayGerekir(q, ayarlar.kurallar);
+    const uyari = planOnayli || kaliteyeGider ? null : gonderimUyarisi(q);
+    const km = kmBagsizUyarisiGerekir(q) && !kmOnayli;
     if (uyari || km) { gonderOnayYaz({ uyari, km, planYokOnayli }); return; }
     if (kaliteyeGider) {
-      if (onayBekliyor(p)) { soyle('Kalite onayı bekleniyor', 'hold'); return; }
-      await kaliteyeYolla(p);
+      if (onayBekliyor(q)) { soyle('Kalite onayı bekleniyor', 'hold'); return; }
+      await kaliteyeYolla(q);
       soyle('Kaliteye onaya gönderildi · onaylanınca terminale gönderilebilir', 'done'); return;
     }
     yayindaYaz(true);
-    try { soyle(await yayinYaz(p, planYok, () => soyle('Resim ve 3B model operatör için hazırlanıyor…', 'done'), eksikle), eksikle ? 'hold' : 'run'); } finally { yayindaYaz(false); eksikGerekce.current = null; }
+    try { soyle(await yayinYaz(q, planYok, () => soyle('Resim ve 3B model operatör için hazırlanıyor…', 'done'), eksikle), eksikle ? 'hold' : 'run'); } finally { yayindaYaz(false); eksikGerekce.current = null; }
   };
   const benAdi = () => { const kisi = depo.Auth.current(); return (kisi && kisi.name) || ''; };
   const kaliteyeYolla = async (x: Pkg) => {
@@ -524,12 +535,12 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     depo.Bus.send({ type: 'pkg-approval', id: n.id, no: n.no });
   };
   // Tek paket ve toplu gönderim (3362-1) aynı yazmayı yapar; kapıları çağıran geçirir. Dönen metin sonuç bildirimidir.
-  const yayinYaz = async (x: Pkg, planYok: boolean, hazirlaniyor: () => void, eksikle: EksikleGonderim | null = null): Promise<string> => {
+  const yayinYaz = async (x: Pkg, planYok: boolean, hazirlaniyor: () => void, eksikle: EksikleGonderim | null = null, hazirBellek?: Map<string, unknown>): Promise<string> => {
     const ben = benAdi();
     const n: Pkg = { ...x, status: x.status === 'draft' ? 'published' : x.status, version: (x.version || 0) + 1, dirty: false, publishedAt: Date.now(), updatedAt: Date.now(), apReq: null };
     // Okuma ayarı pakete sabitlenir (eskisi gibi): terminal aynı ayarla açar, hazır verinin anahtarı tutar.
     n.readCfg = (await import('../../../../ortak/cizim/kurallar.ts')).ayarDuzelt(x.readCfg);
-    if (n.files.some((f) => f.kind === 'model' || f.kind === 'pdf')) { hazirlaniyor(); n.derived = await hazirVeri(depo, n); }
+    if (n.files.some((f) => f.kind === 'model' || f.kind === 'pdf')) { hazirlaniyor(); n.derived = await hazirVeri(depo, n, hazirBellek); }
     // Ara onay (Terminal kural 1/5): sonraki değişiklik bu yayına göre bulunur.
     n.yayinImza = paketImzasi(n);
     // Kişi (`by`) ve onayın anı (`planYokAt`) yeni geçmiş satırında sunucuda damgalanır; `planYok` uyarının onaylandığını kayda geçirir (1307 b).
@@ -578,32 +589,39 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   };
   // 3362-1: seçilenler sırayla tek paketteki yazmayla gider. Her paket yazmadan hemen önce yeniden okunur; bu arada değişen, başlayan
   // ya da hâli değişen (yeni uyarı, kalite onayı) paket atlanır. Uyarı onayı paket ve uyarı başınadır (Risk K1).
+  // 4526: dosyasız paketin malzeme çizimi denetimden önce konur; aynı belge iş boyunca bir kez alınır, hazır veri bir kez işlenir.
   const topluGonder = async (l: readonly Pkg[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string>) => {
     if (!yayinlar) { yetkisiz(); return; }
     await bekleyeniYaz();
     gonderDur.current = false;
+    const al = tekSeferlikAlici((id) => depo.Server.merkezdenAl(id)), hazirBellek = new Map<string, unknown>();
     let terminal = 0, kalite = 0, atlanan = 0, hata = 0;
+    const cizimsiz: string[] = [];
     for (const [i, x] of l.entries()) {
       if (gonderDur.current) { atlanan += l.length - i; break; }
       const metin = paketAdiKisa(x);
       gonderIlerlemeYaz({ n: i, toplam: l.length, metin });
-      const taze = (await depo.DB.get('pkgs', x.id).catch(() => undefined)) as Pkg | undefined;
+      const okunan = (await depo.DB.get('pkgs', x.id).catch(() => undefined)) as Pkg | undefined;
       const r = (await depo.DB.get('results', x.id).catch(() => undefined)) as Result | undefined;
-      const h = taze ? gonderimHali(taze, tesis, ayarlar.kurallar, gondermeEtkileri) : null;
-      if (!taze || !h || taze.updatedAt !== x.updatedAt || !topluGonderilebilir(taze, r) || !gidecekMi(taze.id, h, onaylar, gerekceler)) { atlanan++; continue; }
+      if (!okunan || okunan.updatedAt !== x.updatedAt || !topluGonderilebilir(okunan, r)) { atlanan++; continue; }
+      if (cizimBekliyor(okunan)) gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · çizim Çizim Merkezi’nden alınıyor…' });
+      const c = await gonderimIcinCizimle(okunan, al);
+      if ('alinamayan' in c) { cizimsiz.push(metin); continue; }
+      const taze = c.paket, h = gonderimHali(taze, tesis, ayarlar.kurallar, gondermeEtkileri);
+      if (!gidecekMi(taze.id, h, onaylar, gerekceler)) { atlanan++; continue; }
       try {
         if (h.tur === 'kalite') { await kaliteyeYolla(taze); kalite++; }
         else {
           const eksikle = h.tur === 'terminal' && h.eksik?.length ? { m: h.eksik, g: (gerekceler.get(taze.id) ?? '').trim() } : null;
-          await yayinYaz(taze, h.tur === 'terminal' && h.uyarilar.some((u) => u.tur === 'planYok'), () => gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · resim ve 3B model operatör için hazırlanıyor…' }), eksikle);
+          await yayinYaz(taze, h.tur === 'terminal' && h.uyarilar.some((u) => u.tur === 'planYok'), () => gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · resim ve 3B model operatör için hazırlanıyor…' }), eksikle, hazirBellek);
           terminal++;
         }
       } catch { hata++; }
     }
     gonderIlerlemeYaz(null); gonderSorYaz(null);
     const parca = [terminal ? `${String(terminal)} iş terminale gönderildi` : '', kalite ? `${String(kalite)} iş kaliteye onaya gitti` : '',
-      atlanan ? `${String(atlanan)} iş atlandı` : '', hata ? `${String(hata)} iş gönderilemedi, sayfayı yenileyip tekrar deneyin` : ''].filter(Boolean);
-    soyle(parca.join(' · ') || 'Gönderilen iş yok', hata ? 'stop' : terminal || kalite ? 'run' : 'hold');
+      atlanan ? `${String(atlanan)} iş atlandı` : '', cizimsizMetni(cizimsiz), hata ? `${String(hata)} iş gönderilemedi, sayfayı yenileyip tekrar deneyin` : ''].filter(Boolean);
+    soyle(parca.join(' · ') || 'Gönderilen iş yok', hata || cizimsiz.length ? 'stop' : terminal || kalite ? 'run' : 'hold');
   };
   // 3362-2: seçili pakete benzer paketin alanları; kaynak tam hâliyle (dosyalarıyla) okunur. Geri al yalnız taslakta anlamlıdır: paket gönderilmez.
   const benzerUygula = async (kaynakOzet: Pkg, alanlar: ReadonlySet<KopyaAlani>) => {
