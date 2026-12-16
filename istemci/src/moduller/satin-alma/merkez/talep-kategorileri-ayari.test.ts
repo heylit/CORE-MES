@@ -32,7 +32,7 @@ async function ac(liste?: string[]) {
   const istekler = sunucu(liste);
   const kok = document.createElement('div');
   document.body.append(kok);
-  ekranliBagla(kok, { rol: 'buyer', sayfa: 'settings', yol: '/ayarlar', git: () => {}, bildirim: { bildir: () => {}, kaldir: () => {} } });
+  ekranliBagla(kok, { rol: 'buyer', sayfa: 'settings', yol: '/ayarlar', git: () => {}, bildirim: { bildir: () => 0, kaldir: () => {} } });
   await vi.waitFor(() => expect(istekler.some((i) => i.yol.includes('/satin-alma-onayli-liste'))).toBe(true));
   await new Promise((r) => setTimeout(r, 20));
   const kayit = async () => {
