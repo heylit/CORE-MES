@@ -1,8 +1,8 @@
 import { acilisCevabi, type Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4454: onay içi; ön tablo (talep ve sipariş bilgisi, karar) başta, altında ya da yanında kalem x tedarikçi karşılaştırması.
-// Onayla ve Reddet ilk ekranda (360'ta altta sabit çubukta), ayrıntılar kapalı.
+// 4454, 4539: onay içi tek bakış; ön tablo (talep ve sipariş bilgisi, karar) başta, altında tam genişlikte kalem x tedarikçi
+// karşılaştırması. Onayla ve Reddet ilk ekranda (360'ta altta sabit çubukta); Ayrıntılar bölümü yok; karşılaştırma masaüstünde yana kaymaz.
 // Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (notsuz ret, Vazgeç), veritabanına yazılmaz.
 test.use({ hesap: 'ornek.mudur' });
 const ID = '00000000-0000-4000-8000-000000444010';
@@ -35,7 +35,7 @@ const ACILIS = acilisCevabi.parse({
 });
 
 test.describe('4454 onay ici on tablo ve karsilastirma', () => {
-  test('Onayla ve Reddet ilk ekranda; ön tabloda talep no ve seçilen firma; karşılaştırmada iki firma; ayrıntılar kapalı; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
+  test('Onayla ve Reddet ilk ekranda; ön tabloda talep no ve seçilen firma; karşılaştırmada iki firma, yana kaymaz; Ayrıntılar yok; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac(`/satin-alma/onaylar?talep=${ID}`);
     const on = page.locator('.sa-oi-on-panel');
@@ -46,7 +46,12 @@ test.describe('4454 onay ici on tablo ve karsilastirma', () => {
     await expect(kars.locator('thead th.sa-oi-firma')).toHaveCount(2);
     await expect(kars.locator('tbody tr', { hasText: 'ORN-Rulman 6206' }).locator('td.sa-oi-secilen')).toContainText('2.200');
     await expect(kars.locator('tbody tr', { hasText: 'ORN-Rulman 6206' }).locator('td.sa-oi-enaz')).toContainText('2.100');
-    await expect(page.locator('details.sa-oi-ayrinti')).not.toHaveAttribute('open', '');
+    await expect(page.locator('details.sa-oi-ayrinti')).toHaveCount(0);
+    // 4539: masaüstünde karşılaştırma kabına sığar (yatay kaydırma yok).
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      const kap = page.locator('.sa-oi-kars-kap');
+      expect(await kap.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    }
     const telefon = (page.viewportSize()?.width ?? 0) <= 560;
     const kutu = telefon ? page.locator('.sa-oy-alt') : page.locator('.sa-oi-karar');
     const onayla = kutu.getByRole('button', { name: /Onayla/ });
@@ -61,12 +66,11 @@ test.describe('4454 onay ici on tablo ve karsilastirma', () => {
       const pencere = page.locator('#modal-root');
       await expect(pencere.getByRole('button', { name: 'Vazgeç' })).toBeVisible();
       await pencere.getByRole('button', { name: 'Vazgeç' }).click();
-      // Sayfanın sonu sabit çubuğun altında kalmaz: en alta inince Ayrıntılar çubuğun üstünde ve tıklanır.
+      // Sayfanın sonu sabit çubuğun altında kalmaz: en alta inince karşılaştırmanın son satırı çubuğun üstünde.
       await page.locator('.tc-kabuk-icerik').evaluate((e) => e.scrollTo(0, e.scrollHeight));
-      const ozet = page.locator('details.sa-oi-ayrinti > summary');
-      const [o, c] = await Promise.all([ozet.boundingBox(), page.locator('.sa-oy-alt').boundingBox()]);
+      const son = page.locator('.sa-oi-kars-panel').last();
+      const [o, c] = await Promise.all([son.boundingBox(), page.locator('.sa-oy-alt').boundingBox()]);
       expect((o?.y ?? 0) + (o?.height ?? 0)).toBeLessThanOrEqual(c?.y ?? 0);
-      await ozet.click({ trial: true });
     }
     expect(ag.yazmalar).toEqual([]);
   });

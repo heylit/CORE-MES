@@ -92,7 +92,7 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(alt['Bu karar']).toEqual(['5.600 ₺', '']);
   });
 
-  it('T9 bölünmüş kararda her firma kendi kalemleriyle; "Bu karar" karar tutarı; ön tabloda tedarikçi sayısı; dağılım Ayrıntılar içinde', () => {
+  it('T9 bölünmüş kararda her firma kendi kalemleriyle; "Bu karar" karar tutarı; ön tabloda tedarikçi sayısı', () => {
     const k = kur(talep({ award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
     expect(bilgi(k)['Seçilen firma']).toBe('2 tedarikçi Deneme A, Deneme B');
     expect(bilgi(k)['Sipariş tutarı']).toContain('5.500');
@@ -102,7 +102,6 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
     expect(alt['Teklif toplamı']).toEqual(['5.600 ₺', '5.780 ₺']);
     expect(alt['Bu karar']).toEqual(['3.400 ₺', '2.100 ₺']);
-    expect(k.querySelector('details.sa-oi-ayrinti [data-sa-onay-dagilimi]')).not.toBeNull();
   });
 
   it('önerilen teklif seçilmeyip gerekçe yazılmamışsa ön tabloda uyarı; tek teklifte "en ucuz" işareti yok', () => {
@@ -137,13 +136,27 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(b['Talep tarihi']).toBe('01.09.2026');
   });
 
-  it('teklif kartları, onay geçmişi ve hareketler kapalı Ayrıntılar içinde', () => {
-    const k = kur(talep());
-    const ayrinti = k.querySelector<HTMLDetailsElement>('details.sa-oi-ayrinti')!;
-    expect(ayrinti.open).toBe(false);
-    expect(ayrinti.querySelector('.sa-oy-gecmis, .small.muted')).not.toBeNull();
-    expect(k.querySelector('.appr-main, .sa-oy-yan')).toBeNull();
+  // 4539: tek bakış; kapalı Ayrıntılar, teklif kartları ve dağılım matrisi yok, karşılaştırma tek tablodur.
+  it('4539 Ayrıntılar ve teklif kartları yok; önceki karar bekleyen onayda karar kutusunun altında', () => {
+    const k = kur(talep({}, [{ id: 'o0', at: Date.parse('2026-09-02T10:00:00'), by: '9', name: 'Deneme Birinci Onaycı', decision: 'approved', note: '' }]));
+    expect(k.querySelector('details')).toBeNull();
+    expect(k.querySelector('.sa-oy-kart, [data-sa-onay-dagilimi]')).toBeNull();
+    expect(k.querySelectorAll('table.sa-oi-kars')).toHaveLength(1);
     expect(k.textContent).not.toContain('Satın almanın kararı');
+  });
+
+  it('4539 dövizli teklifte Kur satırı; onaya gönderimde sabitlenmişse "sabit"; eksik kalemli toplam işaretli', () => {
+    const eur: Quote = { ...teklif('q2', 'f2', { k1: 2, k2: 2 }), currency: 'EUR', fxRate: 40 };
+    const eksik = teklif('q3', 'f3', { k1: 80 });
+    const k = kur(talep({ quotes: [teklif('q1', 'f1', { k1: 85, k2: 110 }), eur, eksik],
+      award: { mode: 'single', quoteId: 'q1', reason: 'En uygun fiyat', by: '', decidedAt: '2026-09-02', approvals: [], fx: { EUR: 41 }, kurKilidi: '2026-09-02T10:00:00Z' } }));
+    const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
+    // Sütunlar puan sırasıyla; firmayı başlıktan bul.
+    const sira = (ad: string) => firmalar(k).findIndex((f) => f.startsWith(ad));
+    expect(alt['Kur']![sira('Deneme B')]).toBe('EUR 41 sabit');
+    expect(alt['Kur']![sira('Deneme A')]).toBe('–');
+    expect(alt['Teklif toplamı']![sira('f3')]).toContain('eksik kalemli');
+    expect(alt['Teklif toplamı']![sira('Deneme A')]).not.toContain('eksik');
   });
 
   it('T10 kararlanmış onayda düğme ve Not yok; ön tablo onay geçmişini gösterir; alt çubuk yok', () => {

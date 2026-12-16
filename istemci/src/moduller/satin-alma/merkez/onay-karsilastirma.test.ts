@@ -40,21 +40,23 @@ beforeEach(() => {
   bump();
 });
 const ciz = (): HTMLElement => { const k = document.createElement('div'); k.innerHTML = viewApproval(S.requests.t1!); return k; };
+// 4539: onay içinde kart yok; kart çizimi kendi başına denenir (karar kaydı sabit, seçilen qa).
+const kartCiz = (): HTMLElement => { const r = S.requests.t1!; const k = document.createElement('div'); k.innerHTML = teklifKartlariHTML(r, evaluate(r), new Set(['qa']), evaluate(r).all.find((x) => x.q.id === 'qa')!.c.pvTRY); return k; };
 const kartlar = (k: HTMLElement) => [...k.querySelectorAll<HTMLElement>('.sa-oy-kart')];
 
 describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
   it('karar ilk kart ve işaretli; her kart aynı sayıda satır taşır (hiza)', () => {
-    const k = kartlar(ciz());
+    const k = kartlar(kartCiz());
     expect(k.length).toBe(3);
     expect(k[0]!.classList.contains('karar')).toBe(true);
     expect(k[0]!.textContent).toContain('ORN-Tedarikçi fa');
     expect(new Set(k.map((x) => x.children.length)).size).toBe(1);
-    const sayi = Number(ciz().querySelector<HTMLElement>('.sa-oy-kartlar')!.style.getPropertyValue('--sa-oy-satir'));
+    const sayi = Number(kartCiz().querySelector<HTMLElement>('.sa-oy-kartlar')!.style.getPropertyValue('--sa-oy-satir'));
     expect(sayi).toBe(k[0]!.children.length);
   });
 
   it('dövizli teklifte kalem fiyatının büyük sayısı TL, özgün para alt satırda', () => {
-    const b = kartlar(ciz()).find((x) => x.textContent?.includes('ORN-Tedarikçi fb'))!;
+    const b = kartlar(kartCiz()).find((x) => x.textContent?.includes('ORN-Tedarikçi fb'))!;
     const kalem = [...b.querySelectorAll('.sa-oy-satir')].find((s) => s.textContent?.includes('ORN- kalem 1'))!;
     const deger = kalem.querySelector('.sa-oy-v')!;
     expect(deger.firstChild?.textContent).toMatch(/80/);
@@ -62,7 +64,7 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
   });
 
   it('eksik kalemli teklif TL karşılığı ve net maliyette en iyi sayılmaz; karara göre fark yazılır', () => {
-    const k = kartlar(ciz());
+    const k = kartlar(kartCiz());
     const c = k.find((x) => x.textContent?.includes('ORN-Tedarikçi fc'))!;
     const satir = (kart: HTMLElement, ad: string) => [...kart.querySelectorAll('.sa-oy-satir')].find((s) => s.querySelector('.sa-oy-k')?.textContent?.startsWith(ad))!;
     expect(satir(c, 'Net bugünkü maliyet').classList.contains('best')).toBe(false);
@@ -79,7 +81,7 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
   it('tek uygun teklifte hiçbir satır en iyi diye işaretlenmez', () => {
     S.requests.t1 = { ...talep(), quotes: [talep().quotes[0]!] };
     bump();
-    expect(ciz().querySelectorAll('.sa-oy-satir.best').length).toBe(0);
+    expect(kartCiz().querySelectorAll('.sa-oy-satir.best').length).toBe(0);
   });
 
   it('uyarılarda iyi durum en sonda; önerilen seçilmediyse en başta', () => {
@@ -105,7 +107,7 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
 describe('Arayüz 3466 kod sonrası', () => {
   it('para tutarı bölünmez; bilinmeyen ödeme yöntemi boş değil "Belirtilmedi"', () => {
     S.requests.t1!.quotes[0] = { ...S.requests.t1!.quotes[0]!, payMethod: 'gecersiz' } as unknown as Quote;
-    const k = kartlar(ciz());
+    const k = kartlar(kartCiz());
     const yontem = k.map((x) => [...x.querySelectorAll('.sa-oy-satir')].find((s) => s.querySelector('.sa-oy-k')?.textContent?.startsWith('Ödeme yöntemi'))!.querySelector('.sa-oy-v')!.textContent);
     expect(yontem.every((t) => t === 'Belirtilmedi')).toBe(true);
     const b = k.find((x) => x.textContent?.includes('ORN-Tedarikçi fb'))!;

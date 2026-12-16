@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, bump } from './store.ts';
 import { viewApproval, viewApprovals } from './roles.ts';
+import { onayDagilimiHTML } from './karar-matrisi.ts';
 
 // Kart 2422: Onaylar ekranının küçük işleri (sıra, kişinin kendi kararları, yeniden gönderilen karar, salt okunur ad alanı).
 const teklif: Quote = {
@@ -106,7 +107,9 @@ describe('Onay listesi tablosu (3466-2)', () => {
     });
     kur([r]);
     S.suppliers['f2'] = { id: 'f2', name: 'Deneme İkinci' } as Supplier;
-    const k = ciz(viewApproval(r));
+    // 4539: onay içinde yok (karşılaştırma tablosu seçileni kalem kalem işaretler); çizim kendi başına denenir.
+    const k = ciz(onayDagilimiHTML(r));
+    expect(ciz(viewApproval(r)).querySelector('[data-sa-onay-dagilimi]')).toBeNull();
     const matris = k.querySelector('[data-sa-onay-dagilimi] .sa-kr-genis')!;
     expect(matris).not.toBeNull();
     const secili = (kalem: string) => matris.querySelector(`[data-kr-kalem="${kalem}"] .sa-kr-hucre.sec`)?.getAttribute('data-qid');
@@ -114,7 +117,5 @@ describe('Onay listesi tablosu (3466-2)', () => {
     // Salt okunur: hücreler devre dışı, "Böl" ve "Tümünü ver" düğmesi yok.
     expect([...matris.querySelectorAll('.sa-kr-hucre')].every((h) => h.hasAttribute('disabled'))).toBe(true);
     expect(matris.querySelector('[data-act="kk-bol"], [data-act="kr-tek"]')).toBeNull();
-    // Tek tedarikçili karar bu bölümü çizmez.
-    expect(ciz(viewApproval(talep('b'))).querySelector('[data-sa-onay-dagilimi]')).toBeNull();
   });
 });
