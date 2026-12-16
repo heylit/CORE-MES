@@ -11,7 +11,8 @@ import { S, V, bump } from '../merkez/store.ts';
 import { TalepAlmaPaneli } from './TalepLogodanAl.tsx';
 import { TaleplerimSayfasi } from '../talep/TaleplerimSayfasi.tsx';
 
-// 4268 (karar a) + 4291 (karar a), 4414 tek sayfa: Talepler'de tek "Logo'da ara" penceresi; alabilen pencerede durum, satırın yanında Al ve toplu alma görür.
+// 4268 (karar a) + 4291 (karar a): Logo talep alma paneli (Logo'dan al sayfası); alabilen durum, satırın yanında Al ve toplu alma görür.
+// 4515: Talepler başlığındaki "Logo'da ara" kalktı (talepler senkronla gelir, geçmiş talep "Logo'da eksik" sekmesinden alınır).
 // Sunucu cevapları sahte (ORN-); alma her fiş için ayrı komut, ardından arama yeniden okunur.
 const satir = (ref: number, durum: LogodanTalepKaydi['satirlar'][number]['durum'], ek: Partial<LogodanTalepKaydi['satirlar'][number]> = {}) => ({
   logoKayitNo: ref, logoKodu: `ORN-M-${String(ref)}`, logoAdi: null, malzemeNo: durum === 'kart-yok' ? null : ref, malzemeKodu: `ORN-M-${String(ref)}`, malzemeAdi: 'ORN kart',
@@ -46,33 +47,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
-  it('tek düğme: başlıkta yalnız "Logo\'da ara"; alabilene pencerede alma araması, okuyana belge araması', async () => {
-    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu'
-      ? { acik: true, neden: null }
-      : yol.startsWith('/logo/talep-alma') ? ARAMA
-        // 4419 S3: Talepler başlığındaki Logo senkronu düğmesi (4434) kendi ucunu sorar.
-        : yol.startsWith('/logo/ayna') ? { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] }
-          : { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }) as never);
-    const pencereAra = async () => {
-      fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
-      const p = await screen.findByRole('dialog');
-      fireEvent.change(within(p).getByLabelText('Aranan'), { target: { value: 'ORN-TF' } });
-      fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
-      return p;
-    };
-    ciz(<TaleplerimSayfasi />, ['satin-alma.oku', 'satin-alma.yaz']);
-    expect(screen.queryByRole('button', { name: "Logo'dan al" })).toBeNull();
-    const p = await pencereAra();
-    expect(await within(p).findByRole('tab', { name: /Alınabilir/ })).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/logo/talep-alma?q=ORN-TF');
-    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?/));
-    cleanup();
-    get.mockClear();
-    ciz(<TaleplerimSayfasi />, ['satin-alma.oku']);
-    const p2 = await pencereAra();
-    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?tur=talep&q=ORN-TF/)));
-    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/talep-alma/));
-    expect(within(p2).queryByRole('button', { name: 'Al' })).toBeNull();
+  it('4515: Talepler başlığında "Logo\'da ara" yok (talepler senkronla gelir); arama sorulmaz', async () => {
+    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol.startsWith('/logo/ayna')
+      ? { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] }
+      : { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }) as never);
+    for (const islemler of [['satin-alma.oku', 'satin-alma.yaz'], ['satin-alma.oku']]) {
+      ciz(<TaleplerimSayfasi />, islemler);
+      await screen.findByRole('button', { name: /^Logo senkronu/ });
+      expect(screen.queryByRole('button', { name: "Logo'da ara" })).toBeNull();
+      cleanup();
+    }
+    expect(get).not.toHaveBeenCalledWith('/logo/belge-arama-durumu');
   });
 
   it('satırdaki Al yalnız o fişi alır; satır "Alındı" olur, seçimden ve sayaçtan düşer, öteki seçim kalır', async () => {

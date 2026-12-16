@@ -33,11 +33,13 @@ export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, {
 
 // Ayna satırları ve şerit aynı sorgudan (tek istek); liste satırlarını buradan alır.
 // 4458: "Logo'dan yenile" istenince tur birkaç saniye içinde döner; bitene kadar şerit sık okunur.
-export function useLogoAyna(tur: LogoOtomatikAlmaTuru, sik = false) {
+// `acik` false iken istek gitmez (Logo durumunu okuyamayan kişi için 403 tekrarlanmasın).
+export function useLogoAyna(tur: LogoOtomatikAlmaTuru, sik = false, acik = true) {
   return useQuery({
     queryKey: ['logo', 'ayna', tur],
     queryFn: () => api.get<LogoOtomatikAlmaCevabi>(`/logo/ayna?tur=${tur}`),
     refetchInterval: sik ? 2_000 : 60_000,
+    enabled: acik,
   });
 }
 
