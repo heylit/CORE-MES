@@ -144,7 +144,7 @@ describe('belge e-postası uçları (4425; gerçek PostgreSQL)', () => {
 
   test('BEP-01: şablon satırı yokken kod varsayılanı döner; yer tutucular yazıldığı gibidir', async () => {
     const c = belgeSablonlariCevabi.parse(await tamam('yonetici', 'GET', '/bildirimler/eposta/belge-sablonlari'));
-    assert.deepEqual(c.sablonlar.map((s) => [s.tur, s.surum, s.ekler.length]), [['teklif-talebi', null, 0], ['siparis-emri', null, 0]]);
+    assert.deepEqual(c.sablonlar.map((s) => [s.tur, s.surum, s.ekler.length]), [['teklif-talebi', null, 0], ['siparis-emri', null, 0], ['satis-teklifi', null, 0]]);
     assert.match(c.sablonlar[0]?.konu ?? '', /\{RFQ no\}/);
     assert.deepEqual(c.alanAdlari, ['ornek.local']);
   });
@@ -162,6 +162,6 @@ describe('belge e-postası uçları (4425; gerçek PostgreSQL)', () => {
        VALUES ($1, 'teklif-talebi', 'k1', 'ORN-RFQ-1', 1, 'ORN Firma', 'orn@ornek.local', 'gonderildi')`, [k]), /bildirim_belge_gonderimi_sonuc_butun/);
     await assert.rejects(o().sahip.sorgu(
       `INSERT INTO bildirim_belge_gonderimi (kisi_id, belge_turu, belge_kaydi, belge_no, firma_id, firma_adi, kime)
-       VALUES ($1, 'satis-teklifi', 'k1', 'ORN-RFQ-1', 1, 'ORN Firma', 'orn@ornek.local')`, [k]), /bildirim_belge_gonderimi_tur_gecerli/);
+       VALUES ($1, 'bilinmeyen-belge', 'k1', 'ORN-RFQ-1', 1, 'ORN Firma', 'orn@ornek.local')`, [k]), /bildirim_belge_gonderimi_tur_gecerli/);
   });
 });

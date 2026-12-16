@@ -14,6 +14,11 @@ export const VARSAYILAN_BELGE_SABLONLARI: Readonly<Record<BelgeTuru, { konu: str
     metin: 'Sayın {tedarikçi},\n\nEkteki Satınalma Sipariş Emri\'ni 7 gün içinde teyit etmenizi rica ederiz.\n\nSaygılarımızla,\n{gönderen}\n{kurum}',
     cc: [],
   },
+  'satis-teklifi': {
+    konu: 'Teklif - {teklif no}',
+    metin: 'Sayın {müşteri},\n\nTalebiniz üzerine hazırladığımız {teklif no} numaralı teklifimiz ektedir. Teklifimiz {geçerlilik} tarihine kadar geçerlidir.\n\nSaygılarımızla,\n{gönderen}\n{kurum}',
+    cc: [],
+  },
 };
 
 export const belgeTuruMu = (t: string): t is BelgeTuru => (BELGE_TURLERI as readonly string[]).includes(t);
