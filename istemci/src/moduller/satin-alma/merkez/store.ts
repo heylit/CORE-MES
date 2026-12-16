@@ -8,6 +8,7 @@ import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisF
 import type { KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
 import type { OdemePlaniSatiri, SiparisGrubu, SiparisTakibiCevabi, SiparisDegistirGovdesi, SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { SiparisDegerlendirYazimi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { DEFAULT_SETTINGS } from "./constants.ts";
 import { clone, uid } from "./util.ts";
 import { transport } from "./tasiyici.ts";
@@ -221,6 +222,8 @@ export interface Backend {
   siparisGrubuBirlestir(siparisIdleri: readonly number[]): Promise<{ id: string; no: string } | null>;
   /** 4217-2: grup ayrılır (üyeler serbest kalır, grup iptal olur); kaynaklar yeniden okunur. Başarısızsa ileti gösterilir, false döner. */
   siparisGrubuAyir(grupId: string): Promise<boolean>;
+  /** 4509: teslim sonrası değerlendirme kaydı ya da düzeltmesi (puan sunucuda); kaynaklar yeniden okunur. Başarısızsa ileti gösterilir, false döner. */
+  siparisDegerlendir(siparisId: number, govde: SiparisDegerlendirYazimi): Promise<boolean>;
   /** 4217 D2b-2: Logo fiş iptalini reddettiyse ayırma isteği geri alınır; grup Logo'da açık kalır. Başarısızsa ileti gösterilir, false döner. */
   siparisGrubuAyirmaGeriAl(grupId: string): Promise<boolean>;
   /** 4217-2: grubun üyeleri ve geçmişi. Başarısızsa ileti gösterilir, null döner. */

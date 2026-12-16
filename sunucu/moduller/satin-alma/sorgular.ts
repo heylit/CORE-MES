@@ -112,7 +112,7 @@ export interface AltKayitlar {
     logoGuncellemeDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoGuncellemeHata: string | null;
     logoKapatmaDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKapatmaHata: string | null;
     logoBekletmeIstegi: 'beklet' | 'serbest' | null; logoBekletmeDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoBekletmeHata: string | null; logodanAlindi: boolean;
-    teslimYeri: string; tedarikciNotu: string; icNot: string; degisiklikNo: number; kdvOrani: string | null;
+    teslimYeri: string; tedarikciNotu: string; icNot: string; degisiklikNo: number; kdvOrani: string | null; degerlendirmeBeklenir: boolean;
   }[];
   siparisSatirlari: {
     talepId: string; teklifId: string; id: number; kalemId: string; miktar: string; birim: string; parcaRevizyonu: string | null;
@@ -170,7 +170,8 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
       logo_guncelleme_durumu AS "logoGuncellemeDurumu", logo_guncelleme_hata AS "logoGuncellemeHata",
       logo_kapatma_durumu AS "logoKapatmaDurumu", logo_kapatma_hata AS "logoKapatmaHata",
       logo_bekletme_istegi AS "logoBekletmeIstegi", logo_bekletme_durumu AS "logoBekletmeDurumu", logo_bekletme_hata AS "logoBekletmeHata", logodan_alindi AS "logodanAlindi",
-      teslim_yeri AS "teslimYeri", tedarikci_notu AS "tedarikciNotu", ic_not AS "icNot", degisiklik_no AS "degisiklikNo", kdv_orani::text AS "kdvOrani"
+      teslim_yeri AS "teslimYeri", tedarikci_notu AS "tedarikciNotu", ic_not AS "icNot", degisiklik_no AS "degisiklikNo", kdv_orani::text AS "kdvOrani",
+      degerlendirme_beklenir AS "degerlendirmeBeklenir"
       FROM satin_alma_siparis WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, id`),
     siparisSatirlari: await q(`SELECT s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.id, s.kalem_id AS "kalemId", s.miktar, s.birim,
         s.parca_revizyonu AS "parcaRevizyonu", s.beklenen_teslim::text AS "beklenenTeslim", s.notlar
@@ -3311,6 +3312,7 @@ export function siparissizAcikTalepKalemleri(db: Db, malzemeNolari: readonly num
       ORDER BY t.no LIMIT 50`, [[...malzemeNolari]]);
 }
 
+// 4509: Logo'dan alınan sipariş değerlendirme beklemez (Logo'da teslim alınmış eski siparişler görev doğurmasın); elle değerlendirilir.
 // 4419 S1 (Madde 3 a): Logo'dan alınan sipariş Logo'da verilmiştir; CORE'da gönderilmiş ve Logo kaynaklı işaretlenir (Logo kuyruklarına hiç girmez).
 // Yalnız henüz Logo durumu olmayan sipariş işaretlenir; satırlar Logo satır kayıt numarasını alır.
 export async function siparisiLogodanIsaretle(
@@ -3318,7 +3320,7 @@ export async function siparisiLogodanIsaretle(
 ): Promise<{ id: number; no: string } | null> {
   const p = await db.tek<{ id: number; no: string }>(
     `UPDATE satin_alma_siparis SET logodan_alindi = true, logo_kayit_no = $3, logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(),
-       logo_firma = $4, logo_donem = $5
+       logo_firma = $4, logo_donem = $5, degerlendirme_beklenir = false
       WHERE talep_id = $1 AND teklif_id = $2 AND logo_gonderim_durumu IS NULL RETURNING id, no`, [talepId, teklifId, logoKayitNo, ...yerParametreleri(yer)]);
   if (p === null) return null;
   await db.sorgu(
@@ -3359,4 +3361,63 @@ export async function talepOnayiEkle(db: Db, talepId: string, tur: 'gonder' | 'o
 // Sürüm çağıranın kilidiyle (talepSurumuArttir) aynı işlemde artmıştır; burada yalnız durum yazılır.
 export async function talepOnayiDurumuYaz(db: Db, talepId: string, durum: 'taslak'): Promise<void> {
   await db.sorgu("UPDATE satin_alma_talep SET durum = $2, durum_zamani = now(), guncelleme = now() WHERE id = $1 AND durum = 'talep_onayda'", [talepId, durum]);
+}
+
+// ---- 4509 sipariş değerlendirmesi
+export interface SiparisDegerlendirmesiOkuma {
+  siparisId: number; fiyat: boolean; vade: boolean; termin: boolean; kalite: boolean; dfYok: boolean; puan: number; notlar: string;
+  degerlendirenKisiId: number; zaman: string; surum: number;
+}
+export function siparisDegerlendirmeleriOku(db: Db, siparisIdler: readonly number[]): Promise<SiparisDegerlendirmesiOkuma[]> {
+  if (siparisIdler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT siparis_id AS "siparisId", fiyat, vade, termin, kalite, df_yok AS "dfYok", puan, notlar, degerlendiren_kisi_id AS "degerlendirenKisiId",
+       ${ISO('zaman')} AS zaman, surum
+       FROM satin_alma_siparis_degerlendirmesi WHERE siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
+}
+
+// Değerlendirilecek siparişin talebi, durumu ve tedarikçisi; yazmada kilitli okunur (aynı anda iki kayıt sürümle ayrılır).
+export function siparisDegerlendirmeHedefi(db: Db, siparisId: number, kilitle: boolean): Promise<{
+  talepId: string; teklifId: string; no: string | null; talepDurumu: string; logoIptalDurumu: string | null; firmaId: number | null;
+} | null> {
+  return db.tek(
+    `SELECT p.talep_id AS "talepId", p.teklif_id AS "teklifId", p.no, t.durum AS "talepDurumu", p.logo_iptal_durumu AS "logoIptalDurumu", q.firma_id AS "firmaId"
+       FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id
+       JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+      WHERE p.id = $1${kilitle ? ' FOR UPDATE OF p' : ''}`, [siparisId]);
+}
+
+// Yeni kayıt (surum null) ya da sürümü tutan düzeltme; tutmazsa null (409).
+export async function siparisDegerlendirmesiYaz(db: Db, g: {
+  siparisId: number; fiyat: boolean; vade: boolean; termin: boolean; kalite: boolean; dfYok: boolean; puan: number; notlar: string; kisiId: number; surum: number | null;
+}): Promise<{ surum: number } | null> {
+  const d = [g.siparisId, g.fiyat, g.vade, g.termin, g.kalite, g.dfYok, g.puan, g.notlar, g.kisiId];
+  if (g.surum === null) {
+    return db.tek(
+      `INSERT INTO satin_alma_siparis_degerlendirmesi (siparis_id, fiyat, vade, termin, kalite, df_yok, puan, notlar, degerlendiren_kisi_id, zaman)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) ON CONFLICT (siparis_id) DO NOTHING RETURNING surum`, d);
+  }
+  return db.tek(
+    `UPDATE satin_alma_siparis_degerlendirmesi SET fiyat = $2, vade = $3, termin = $4, kalite = $5, df_yok = $6, puan = $7, notlar = $8,
+       degerlendiren_kisi_id = $9, zaman = now(), surum = surum + 1
+      WHERE siparis_id = $1 AND surum = $10 RETURNING surum`, [...d, g.surum]);
+}
+
+// Tedarikçinin dönemdeki değerlendirmeleri (gün tesis saatinde); ortalama saf kuralda. Sonradan iptal edilen talebin ya da Logo'da
+// iptal edilen siparişin puanı sayılmaz (Risk D2 bilgi 1); kayıt silinmez, iptalden dönünce yine sayılır.
+export function anlikPuanKayitlari(db: Db, firmaIdler: readonly number[], bas: string): Promise<{ firmaId: number; puan: number; gun: string }[]> {
+  if (firmaIdler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT q.firma_id AS "firmaId", d.puan, (d.zaman AT TIME ZONE 'Europe/Istanbul')::date::text AS gun
+       FROM satin_alma_siparis_degerlendirmesi d JOIN satin_alma_siparis p ON p.id = d.siparis_id
+       JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+       JOIN satin_alma_talep t ON t.id = p.talep_id
+      WHERE q.firma_id = ANY($1::int[]) AND d.zaman >= ($2::date - 1) AND t.durum <> 'iptal' AND p.logo_iptal_durumu IS NULL`, [[...firmaIdler], bas]);
+}
+
+// Karar kaydı değerlendirilmiş siparişi silmek isterse önceden söylenir (RESTRICT de durdurur; ileti bunu açıklar).
+export async function degerlendirilmisSiparisVar(db: Db, talepId: string, kalanTeklifler: readonly string[]): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM satin_alma_siparis p JOIN satin_alma_siparis_degerlendirmesi d ON d.siparis_id = p.id
+       WHERE p.talep_id = $1 AND NOT (p.teklif_id = ANY($2::uuid[]))) AS var`, [talepId, [...kalanTeklifler]]))!.var;
 }

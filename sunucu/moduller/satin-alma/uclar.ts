@@ -27,6 +27,7 @@ import {
 } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { belgeEpostasiGecmisi, belgeEpostasiGonder, belgeEpostasiHazirlik, belgeEpostasiTaslagi } from './belge-epostasi.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
+import { siparisDegerlendirCevabi, siparisDegerlendirGovdesi, siparisDegerlendirmeParametresi, siparisDegerlendirmesiSemasi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 
 const katalogParametresi = z.object({ id: z.guid() });
@@ -560,5 +561,15 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-fatura-eslemeleri/:belgeId/kaydet', yetki: 'finans.yaz', parametre: faturaEslemesiParametresi,
     govde: faturaEslemesiKaydetGovdesi, cevap: faturaEslemesiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.faturaEslemesiYaz(db, kullanici.id, parametre.belgeId, govde),
+  }),
+  // 4509: teslim sonrası sipariş değerlendirmesi. Okuyan görür (ölçütler fiyat içermez); yalnız satın alma yazar, puan sunucuda hesaplanır.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-siparisleri/:id/degerlendirme', yetki: { biri: ['satin-alma.oku', 'satin-alma.yaz'] }, parametre: siparisDegerlendirmeParametresi,
+    cevap: siparisDegerlendirmesiSemasi, isle: ({ db, kullanici, parametre }) => servis.siparisDegerlendirmesiOku(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST', yol: '/satin-alma-siparisleri/:id/degerlendir', yetki: 'satin-alma.yaz', parametre: siparisDegerlendirmeParametresi,
+    govde: siparisDegerlendirGovdesi, cevap: siparisDegerlendirCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.siparisDegerlendir(db, kullanici, parametre.id, govde),
   }),
 ];
