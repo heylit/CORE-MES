@@ -334,3 +334,27 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
     [...malzemeKartiIzParametreleri(kartlar)],
   );
 }
+
+// 4527: markalanan malzemeler, emir ve tanım başına bir grup. Aralık sıraya göredir; dönem gün sayısıyla (null: sınırsız) ve isteğe bağlı
+// seri parçasıyla süzülür. Sayfalama ve emir no araması servistedir (emir no uretim-emirleri'nden gelir); dönüş `sinir`le kesilir.
+export interface MarkalamaGrubu {
+  uretimEmriId: number; tanimId: number; malzemeId: number; ilkSira: number; sonSira: number; ilkSeri: string; sonSeri: string;
+  adet: number; saglam: number; red: number; rework: number; hurda: number; ilkZaman: string; sonZaman: string;
+}
+export function markalamaGruplari(db: Db, s: { gun: number | null; seri: string | null }, sinir: number): Promise<MarkalamaGrubu[]> {
+  return db.sorgu<MarkalamaGrubu>(
+    `SELECT uretim_emri_id AS "uretimEmriId", tanim_id AS "tanimId", min(malzeme_id) AS "malzemeId",
+        min(sira) AS "ilkSira", max(sira) AS "sonSira",
+        (array_agg(seri_no ORDER BY sira))[1] AS "ilkSeri", (array_agg(seri_no ORDER BY sira DESC))[1] AS "sonSeri",
+        count(*)::int AS adet, count(*) FILTER (WHERE durum = 'saglam')::int AS saglam, count(*) FILTER (WHERE durum = 'red')::int AS red,
+        count(*) FILTER (WHERE durum = 'rework')::int AS rework, count(*) FILTER (WHERE durum = 'hurda')::int AS hurda,
+        ${zamanMetni('min(zaman)')} AS "ilkZaman", ${zamanMetni('max(zaman)')} AS "sonZaman"
+       FROM markalama_birimi
+      WHERE ($1::int IS NULL OR zaman >= now() - make_interval(days => $1::int))
+      GROUP BY uretim_emri_id, tanim_id
+     HAVING ($2::text IS NULL OR bool_or(upper(seri_no) LIKE $2))
+      ORDER BY max(zaman) DESC, uretim_emri_id DESC, tanim_id DESC
+      LIMIT $3`,
+    [s.gun, s.seri === null ? null : `%${likeKacir(s.seri.toUpperCase())}%`, sinir],
+  );
+}

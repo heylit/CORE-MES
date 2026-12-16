@@ -193,3 +193,23 @@ export function sablonCakismasi(mevcut: readonly SablonAdayi[], yeni: SablonAday
   }
   return null;
 }
+
+// 4527: aralık ilk ve son sıra arasındaki her numarayı bu emir taşıyorsa kesintisizdir. Sayaç malzeme ya da yıl başınaysa iki emir aynı
+// anda markaladığında numaralar iç içe geçer; hatalı markalanan numara yandığı halde birimde kalır, kesinti yapmaz.
+export function aralikKesintiliMi(ilkSira: number, sonSira: number, adet: number): boolean {
+  return sonSira - ilkSira + 1 !== adet;
+}
+
+// Sevk süzgeci: iptal edilmemiş bir işe çevrilen emir "sevk edildi"dir (havuzda bekleyen dahil); bölünmüş sevkte bir işin olması yeter.
+export function sevkSuzgecindenGecer(suzgec: 'hepsi' | 'edilmedi' | 'edildi', sevkSayisi: number): boolean {
+  if (suzgec === 'hepsi') return true;
+  return suzgec === 'edildi' ? sevkSayisi > 0 : sevkSayisi === 0;
+}
+
+export const DONEM_GUNLERI: Readonly<Record<'7' | '30' | '90' | 'hepsi', number | null>> = { 7: 7, 30: 30, 90: 90, hepsi: null };
+
+// Sevkiyat adedi numeric(18,4) metnidir ("3.0000"); listede sondaki sıfırlar atılır, değer yuvarlanmaz.
+export function adetMetni(adet: string | null): string | null {
+  if (adet === null || !adet.includes('.')) return adet;
+  return adet.replace(/0+$/, '').replace(/\.$/, '');
+}

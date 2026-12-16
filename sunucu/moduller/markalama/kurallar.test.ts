@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import type { AlanGovdesi } from '#paylasilan/sozlesme/markalama.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaNedeniHatasi, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
+  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimAdayi } from './kurallar.ts';
 
@@ -138,5 +139,14 @@ describe('markalama kuralları', () => {
     assert.equal(emreOzelRevizyonHatasi('b', 'B'), null);
     assert.match(emreOzelRevizyonHatasi('C', 'B') ?? '', /revizyonu B/);
     assert.match(emreOzelRevizyonHatasi('C', null) ?? '', /sabitlenmemiş/);
+  });
+
+  test('4527: aralık ilk-son sıra arası adet kadar değilse kesintili; sevk süzgeci; adet metni sıfırsız, yuvarlanmaz', () => {
+    assert.equal(aralikKesintiliMi(1, 5, 5), false);
+    assert.equal(aralikKesintiliMi(1, 5, 3), true);
+    assert.equal(aralikKesintiliMi(7, 7, 1), false);
+    assert.deepEqual([sevkSuzgecindenGecer('hepsi', 0), sevkSuzgecindenGecer('edildi', 0), sevkSuzgecindenGecer('edildi', 2), sevkSuzgecindenGecer('edilmedi', 0), sevkSuzgecindenGecer('edilmedi', 1)],
+      [true, false, true, true, false]);
+    assert.deepEqual([adetMetni('3.0000'), adetMetni('2.5000'), adetMetni('10'), adetMetni('0.1250'), adetMetni(null)], ['3', '2.5', '10', '0.125', null]);
   });
 });
