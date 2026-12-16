@@ -1,6 +1,7 @@
 import { gonderimUyarisi, istasyonsuzMu, rotaEksigi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import type { Plant, Policy } from '../cekirdek/tipler.ts';
 import { kmDolduruldu } from './km-cizim.ts';
+import { cizimBekliyor } from './malzeme-cizimi.ts';
 import { type GondermeEtkileri, asilacakEksikler, durdurulanMaddeler, gerekceGecerli, gonderilemezMetni, uyarilacakMaddeler, isTuru, kmBagsizUyarisiGerekir, onayBekliyor, onayGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
 import type { Pkg, Result } from './tipler.ts';
 
@@ -8,9 +9,10 @@ import type { Pkg, Result } from './tipler.ts';
 // (Hazirlik.tsx yayinla): eksik durdurur, kontrol planı yok uyarısı onay ister (1307 b), kalite onayı gereken iş kaliteye gider,
 // canlı planda olmayan iş onay ister (#1257). Toplu pencere uyarıyı paket başına ayrı kutuyla sorar (Risk K1).
 
-// Gönderilebilir: taslak ya da terminalde olup değişikliği gönderilmemiş, işi bitmemiş paket.
-export const topluGonderilebilir = (p: Pick<Pkg, 'status' | 'dirty'>, r: Pick<Result, 'state'> | null | undefined): boolean =>
-  r?.state !== 'done' && (p.status === 'draft' || p.dirty);
+// Gönderilebilir: taslak ya da terminalde olup değişikliği gönderilmemiş, işi bitmemiş paket. Malzeme çizimi olmadan terminale gitmiş
+// paket de yeniden gönderilebilir: gönderim çizimi ekler (4526; dosyasız gitmiş paketler açılmadan toplu düzelir).
+export const topluGonderilebilir = (p: Pick<Pkg, 'status' | 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>, r: Pick<Result, 'state'> | null | undefined): boolean =>
+  r?.state !== 'done' && (p.status === 'draft' || p.dirty || cizimBekliyor(p));
 
 export type GonderimUyariTuru = 'planYok' | 'kmBagsiz' | 'planDisi';
 export interface GonderimUyarisiSatiri { tur: GonderimUyariTuru; neden: string }
