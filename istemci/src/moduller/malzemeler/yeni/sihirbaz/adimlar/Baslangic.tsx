@@ -14,7 +14,8 @@ import { AktifSuzgecler, Suzgecler } from '../../katalog/Suzgecler.tsx';
 import { suzulmus, type FiltreSecimi } from '../../katalog/liste.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
 import { OnayRozeti } from '../OnayRozeti.tsx';
-import { BagDugmesi, Cip, CipGrubu, Tamam, Yardim } from '../parcalar.tsx';
+import { useKatalogLogoAramasi } from '../../katalog/LogoAramasi.tsx';
+import { Cip, CipGrubu, Tamam, Yardim } from '../parcalar.tsx';
 
 const OZET_ADIMI = 6;
 // Enter, katalogda aynı kart varken yeni kart açmaz (mükerrer kart açılmasın); kalitesiz metni yeniKart kendisi geri çevirir.
@@ -51,16 +52,12 @@ export function Baslangic() {
       <h4 className="tc-my-bas">Hammadde ailesi</h4>
       <div className="tc-my-kartlar">
         {girdiler<Aile>(b.t.FAMS).filter(([k, f]) => !f.gizli || d.fam === k).map(([k, f]) => (
-          <button key={k} type="button" className="tc-my-kart" data-aile={k} aria-pressed={d.fam === k} onClick={() => { aileSec(k); }}>
+          <button key={k} type="button" className="tc-my-kart tc-my-kart-kisa" data-aile={k} aria-pressed={d.fam === k} title={f.desc} onClick={() => { aileSec(k); }}>
             <span className="tc-my-kart-ikon"><KatalogSimgesi yol={S.FAM_ICON[k]} /></span>
             <span className="tc-my-kart-ad">{f.ad}</span>
-            <span className="tc-my-kart-aciklama">{f.desc}</span>
           </button>
         ))}
       </div>
-      <Yardim>
-        Hazır ve kayıtlı şablonların için <BagDugmesi tikla={() => { s.git.sablonlar(); }}>Şablonlar</BagDugmesi> sayfasını kullanabilirsin.
-      </Yardim>
     </>
   );
 }
@@ -83,10 +80,9 @@ export function TurKartlari() {
   return (
     <div className="tc-my-turler">
       {girdiler<Tur>(S.TURLER).map(([k, t]) => (
-        <button key={k} type="button" className="tc-my-kart" data-tur={k} aria-pressed={cur === k} onClick={() => { sec(k); }}>
+        <button key={k} type="button" className="tc-my-kart tc-my-kart-kisa" data-tur={k} aria-pressed={cur === k} title={t.desc} onClick={() => { sec(k); }}>
           <span className="tc-my-kart-ikon"><KatalogSimgesi yol={S.TUR_ICON[k]} /></span>
           <span className="tc-my-kart-ad">{t.ad}</span>
-          <span className="tc-my-kart-aciklama">{t.desc}</span>
         </button>
       ))}
     </div>
@@ -160,6 +156,8 @@ export function HizliArama() {
   const { b, bildir, yenisiniKur, sonaKoy } = s;
   const [metin, metinYaz] = useState('');
   const [gecikmeli, gecikmeliYaz] = useState('');
+  // 4520 a: aynı metin katalogda ve Logo'da birlikte aranır; katalog sonucu hemen gelir, Logo cevabı geldikçe kendi grubunda.
+  const logo = useKatalogLogoAramasi({ metin: gecikmeli, yazabilir: s.yetki.yaz, kartAc: (k) => { s.git.katalog(k); } });
   useEffect(() => {
     const z = setTimeout(() => { gecikmeliYaz(metin); }, 200);
     return () => { clearTimeout(z); };
@@ -185,21 +183,31 @@ export function HizliArama() {
 
   return (
     <section className="tc-my-hz">
-      <h4 className="tc-my-bas">Önce katalogda ara</h4>
-      <Yardim>Malzemeyi aklındaki gibi yaz; varsa mevcut kartı gösteririm, yoksa bilgileri doldurulmuş yeni kart açarsın.</Yardim>
+      <h4 className="tc-my-bas">Önce ara: katalog ve Logo</h4>
+      <Yardim>Malzemeyi aklındaki gibi yaz; katalogda ve Logo'da birlikte aranır. Varsa kartı açarsın, yoksa bilgileri doldurulmuş yeni kart açarsın.</Yardim>
       <span className="tc-my-girdi tc-my-hz-girdi">
         <input
-          type="search" aria-label="Katalogda ara" value={metin} autoComplete="off" enterKeyHint="search"
+          type="search" aria-label="Katalogda ve Logo'da ara" value={metin} autoComplete="off" enterKeyHint="search"
           placeholder="ör. 316L 2B 3x1250x2500 · 42CrMo4 Ø50 ıslah · ST37 lama 40x5 · 304 boru 48,3x2"
           onChange={(e) => { metinYaz(e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && gecikmeli === metin && enterIleAc(metin, b)) { e.preventDefault(); yeniKart(); } }}
         />
       </span>
       <div aria-live="polite">
-        {gecikmeli.trim() ? <HizliSonuc metin={gecikmeli} yeniKart={yeniKart} /> : (
-          <FavoriBolumu />
-        )}
+        {gecikmeli.trim() ? (
+          <section className="tc-my-hz-grup" aria-label="Katalogda">
+            <h5 className="tc-my-hz-grup-bas">Katalogda</h5>
+            <HizliSonuc metin={gecikmeli} yeniKart={yeniKart} />
+          </section>
+        ) : <FavoriBolumu />}
       </div>
+      {s.yetki.yaz && gecikmeli.trim() && (
+        <section className="tc-my-hz-grup" aria-label="Logo'da">
+          <h5 className="tc-my-hz-grup-bas">Logo'da</h5>
+          {logo.neden !== null ? <p className="tc-my-kucuk">{logo.neden}</p>
+            : gecikmeli.trim().length < 3 ? <p className="tc-my-kucuk">Logo'da aramak için en az 3 karakter yaz.</p> : logo.serit}
+        </section>
+      )}
       <SecerekSuz />
     </section>
   );

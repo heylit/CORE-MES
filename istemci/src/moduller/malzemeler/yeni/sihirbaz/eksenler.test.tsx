@@ -14,15 +14,15 @@ const ac = async () => {
 };
 
 describe('3476 a: hammadde kartı eksen düzeni', () => {
-  test('4158 a: adım şeridinde her geçilen adımın altında seçilen değer; seçim özeti çipe tıklayınca o adıma gider', async () => {
+  test('4158 a, 4520 a: adım listesinde her geçilen adımın altında seçilen değer; adıma tıklayınca o adıma gider; Seçimler satırı yok', async () => {
     await ac();
     for (const ad of ['Kalite ve standart', 'Form, ölçü, tolerans', 'Kondisyon, üretim, yüzey', 'Ticari ve sertifika']) expect(adimlar().getByRole('button', { name: new RegExp(ad) })).toBeTruthy();
     expect(adimlar().getByRole('button', { name: /Tür ve aile/ }).textContent).toMatch(/Metal/);
     expect(adimlar().getByRole('button', { name: /Kalite ve standart/ }).textContent).toMatch(/C45/);
     expect(adimlar().getByRole('button', { name: /Form, ölçü, tolerans/ }).textContent).toMatch(/Yuvarlak çubuk · Ø50/);
     expect(screen.queryByRole('region', { name: 'Kartın eksenleri' })).toBeNull();
-    const ozet = screen.getByRole('group', { name: 'Seçimler' });
-    fireEvent.click(within(ozet).getByRole('button', { name: /^Kalite: C45/ }));
+    expect(screen.queryByRole('group', { name: 'Seçimler' })).toBeNull();
+    fireEvent.click(adimlar().getByRole('button', { name: /Kalite ve standart/ }));
     expect(await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 })).toBeTruthy();
   });
 
@@ -80,18 +80,65 @@ describe('4158 a: kompakt şerit düzeni', () => {
     expect(dar.getAttribute('aria-expanded')).toBe('false');
   });
 
-  test('alt çubuk eksik olanı yazar; yeni kartta üst baş tek satır, katalogda açıklama durur', async () => {
+  test('alt çubuk eksik olanı yazar; yeni kartta üst satır "Yeni malzeme"; katalog tek satırlık panel başlığıdır (4520 a)', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni');
     const alt = await screen.findByRole('navigation', { name: 'Sihirbaz' });
     await vi.waitFor(() => { expect(alt.textContent).toContain('Bir malzeme ailesi seç.'); });
-    expect(screen.getByRole('heading', { name: 'Malzeme Kataloğu', level: 1 }).getAttribute('title')).toMatch(/adım adım tanımla/);
+    expect(screen.getByRole('heading', { name: 'Yeni malzeme', level: 1 })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Malzeme Kataloğu', level: 1 })).toBeNull();
     expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
     expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
     cleanup();
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler');
-    expect(await screen.findByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeTruthy();
-    expect(screen.getByText('Kartlar CORE veritabanında')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu', level: 2 })).toBeTruthy();
+    expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
+    expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
+  });
+});
+
+// 4520 a: yeni malzeme kabuğu: üst satırda başlık, ASTM / EN (tek yer), birim ve Vazgeç; Vazgeç onay ister, yarım taslak saklanır.
+describe('4520 a: yeni malzeme kabuğu', () => {
+  test('ASTM / EN yalnız üst satırda, adım başlığında yok; adım değişince yerinde kalır', async () => {
+    await ac();
+    const ust = screen.getByRole('heading', { name: 'Yeni malzeme', level: 1 }).closest('header')!;
+    expect(within(ust).getByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).toBeTruthy();
+    expect(within(ust).getByRole('group', { name: 'Birim sistemi' })).toBeTruthy();
+    expect(screen.getAllByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).toHaveLength(1);
+    fireEvent.click(adimlar().getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    const adimBasi = (await screen.findByRole('heading', { name: 'Kondisyon, üretim, yüzey', level: 2 })).closest('header')!;
+    expect(within(adimBasi).queryByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).toBeNull();
+    expect(screen.getAllByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).toHaveLength(1);
+  });
+
+  test('Vazgeç onay ister; "Vazgeç" kalır, onayda kataloğa döner ve yarım taslak saklıdır', async () => {
+    await ac();
+    fireEvent.click(adimlar().getByRole('button', { name: /Kalite ve standart/ }));
+    await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText(/Yarım kalan kart bu tarayıcıda saklanır/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Kalite ve standart', level: 2 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Kataloğa dön' }));
+    await vi.waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler'); });
+    expect(localStorage.getItem('tmi-malzemeler-yarim-taslak')).toContain('C45');
+  });
+
+  test('adım içinde numaralı alt başlık ve "?" işareti yok', async () => {
+    await ac();
+    fireEvent.click(adimlar().getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    await screen.findByRole('region', { name: 'Kondisyon' });
+    expect(document.querySelectorAll('.tc-ek-no')).toHaveLength(0);
+    expect(document.querySelectorAll('.tc-my-ipucu-isaret')).toHaveLength(0);
+    const ipuclari = [...document.querySelectorAll('.tc-my-ipucu-satir')].map((p) => p.textContent!.trim());
+    expect(ipuclari.length).toBeGreaterThan(0);
+    expect(ipuclari.filter((t) => t.startsWith('?'))).toEqual([]);
+    fireEvent.click(adimlar().getByRole('button', { name: /Teknik özellikler/ }));
+    await screen.findByRole('heading', { name: 'Mekanik ve fiziksel', level: 3 });
+    expect(document.querySelectorAll('.tc-ek-no')).toHaveLength(0);
   });
 });

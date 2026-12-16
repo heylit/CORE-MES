@@ -5,6 +5,7 @@ import { SAYFALAR } from '#paylasilan/sayfalar.ts';
 import { Kabuk } from '../../../ortak/arayuz/Kabuk.tsx';
 import { IKINCI_MENU_TANIMLARI } from '../../../ortak/rota/ikinci-menu.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
+import { ornekKayit } from './ornek-veri.ts';
 import { KAPISIZ, OKUYAN, YAZAN, YONETICI, sunucuKur, yeniEkranAc } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -34,7 +35,7 @@ describe('MalzemelerYeni', () => {
   test('yazan Yeni kart bölümünü menü adresinden (/malzemeler/yeni) açar', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni');
-    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
+    await screen.findByRole('heading', { name: 'Yeni malzeme', level: 1 });
     expect(screen.queryByText('Bu bölümü görme yetkin yok.')).toBeNull();
   });
 
@@ -106,3 +107,31 @@ describe('4520 menü ve Ayarlar sayfası', () => {
   });
 });
 
+// 4520 a: malzeme şablonu kalktı; kayıtlı şablonlar veritabanında kalır, "Kopyala" aynı işi görür.
+describe('4520 şablonsuz katalog', () => {
+  test('eski Şablonlar adresi kataloğa döner', async () => {
+    sunucuKur(YONETICI);
+    yeniEkranAc('/malzemeler/sablonlar');
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler'); });
+  });
+
+  test('?sablon= adresi sihirbazı boş açar; ilk adımda şablon bağlantısı yok', async () => {
+    localStorage.clear();
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni?sablon=sys-7075');
+    expect(await screen.findByRole('heading', { name: 'Tür ve aile' })).toBeTruthy();
+    expect(screen.queryByText(/uygulandı/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Şablonlar' })).toBeNull();
+  });
+
+  test('özet adımında "Şablon olarak kaydet" yok', async () => {
+    const { onay: _onay, ...kayit } = ornekKayit('yarim', '', '');
+    localStorage.setItem('tmi-malzemeler-yarim-taslak', JSON.stringify({ d: { ...kayit, id: undefined }, adim: 2 }));
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet ve kayıt/ }));
+    expect(await screen.findByRole('heading', { name: /Özet ve kayıt/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Şablon olarak kaydet' })).toBeNull();
+    localStorage.clear();
+  });
+});

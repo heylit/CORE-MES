@@ -62,8 +62,10 @@ export function FormAdimi() {
       {d.form && fm && durum(d.form).s === 'no' && (
         <Uyari ton="uyumsuz"><b>Uyumsuz form:</b> {fm.ad}. {durum(d.form).m}</Uyari>
       )}
+      {/* 4520 a: genişte iki sütun: solda ölçü, tolerans ve notlar; sağda kesit çizimi ve ağırlık (yapışık). */}
       {fm && (
-        <>
+        <div className="tc-my-form-izgara">
+          <div className="tc-my-form-sol">
           <div className="tc-my-olcu-ust">
             <h4>{vm ? 'Varyant ölçüleri' : 'Standart ölçüler'}</h4>
             {d.id
@@ -90,8 +92,15 @@ export function FormAdimi() {
           {!vm && <VarsayilanOlcuUyarisi def={fm.def} />}
           <ToleransCipleri />
           <OlcuNotlari />
-          {!vm && <><CanliAgirlik d={d} /><BenzerIpucu /><KesitBlogu /></>}
-        </>
+          {!vm && <BenzerIpucu />}
+          </div>
+          {!vm && (
+            <aside className="tc-my-form-sag" aria-label="Kesit ve ağırlık">
+              <KesitBlogu />
+              <CanliAgirlik d={d} />
+            </aside>
+          )}
+        </div>
       )}
       <ModeldenOner />
     </>

@@ -11,13 +11,10 @@ import type { MalzemeYetkisi } from '../yetki.ts';
 import { KartAlternatifleri } from '../alternatifler/KartAlternatifleri.tsx';
 import { AltKartlarBolumu } from './AltKartlarBolumu.tsx';
 import { DemirbasBolumu } from './DemirbasBolumu.tsx';
-import { DepodaBolumu } from './DepodaBolumu.tsx';
-import { TurKunyesi } from '../ortak/TurKunyesi.tsx';
-import { kategoriAdi, turAdi, turKisa, turOf } from './kategori.ts';
 import { LogoBolumu } from './LogoBolumu.tsx';
 import { LogoyaGonderBolumu } from './LogoyaGonderBolumu.tsx';
 import { kimlikOf, yerineOf } from './liste.ts';
-import { Muadiller, OnayPaneli, Revizyonlar, TalepPaneli, type OnayIslemi, type TalepIslemi } from './paneller.tsx';
+import { Muadiller, OnayPaneli, TalepPaneli, type OnayIslemi, type TalepIslemi } from './paneller.tsx';
 
 interface Ozellikler {
   kart: KatalogKarti;
@@ -31,12 +28,20 @@ interface Ozellikler {
   onayIslemi: (x: KartKaydi, i: OnayIslemi, neden?: string) => void;
   talepIslemi: (x: KartKaydi, i: TalepIslemi, neden?: string) => void;
   birlestir: (kimlikler: string[]) => void;
+  // Stok sekmesini görmeyen rolde Logo'daki stok ve hareketler Genel'de kalır (bugün gördüğü bilgi kaybolmaz).
+  logoStokuBurada?: boolean;
 }
 
-// Malzeme sayfasının "Kart" sekmesi (3839 a; eskiden sağdan açılan föy penceresi): birleştirilmiş ve mükerrer uyarısı, talep, onay,
-// föy, Logo, demirbaş, resim, depo, alt kartlar, alternatifler, muadiller ve revizyon geçmişi. Eylemler sayfanın başlığındadır.
+// 4520 a: föy bölümleri sekmelere ayrılır. Teknik sekme: eşdeğerler, teknik ve ek özellikler; gerisi (tanım, form ve ölçüler,
+// durum ve işlem, ticari, kod ve açıklamalar, öteki türlerin tek bölümü) Genel'dedir.
+const TEKNIK_BOLUMLER: ReadonlySet<string> = new Set(['Eşdeğerler ve diğer adlar', 'Teknik özellikler', 'Ek özellikler']);
+const teknikMi = (baslik: string): boolean => TEKNIK_BOLUMLER.has(baslik);
+export const teknikBolumuVar = (x: KartKaydi, b: KuralBaglami): boolean => K.foyVerisi(x, b).bolumler.some((f) => teknikMi(f.baslik));
+
+// Malzeme sayfasının Genel sekmesi (3839 a; 4520 a sekmelere bölündü): birleştirilmiş ve mükerrer uyarısı, talep, onay, föyün tanım,
+// ölçü ve ticari bölümleri (sağda kesit çizimi), Logo'ya gönderim ve demirbaş. Kod, ad ve tür sayfa başlığındadır; föy başı tekrar çizilmez.
 export function KartBilgisi({
-  kart, kartlar, yetki, b, git, kgFiyati, mesgul, ac, onayIslemi, talepIslemi, birlestir,
+  kart, kartlar, yetki, b, kgFiyati, mesgul, ac, onayIslemi, talepIslemi, birlestir, logoStokuBurada = false,
 }: Ozellikler) {
   const x = kart.kayit;
   const kayitlar = kartlar.map((k) => k.kayit);
@@ -72,20 +77,39 @@ export function KartBilgisi({
       )}
       <TalepPaneli x={x} yetki={yetki} b={b} mesgul={mesgul} islem={(i, n) => talepIslemi(x, i, n)} />
       <OnayPaneli x={x} yetki={yetki} b={b} mesgul={mesgul} islem={(i, n) => onayIslemi(x, i, n)} />
-      <Foy
-        veri={K.foyVerisi(x, b)} {...(kgFiyati !== undefined ? { kgFiyati } : {})} kgFiyatiKilitli={!yetki.kgFiyatiOkur}
-        kunye={<TurKunyesi tur={turOf(x)} kisa={turKisa(turOf(x), b)} ad={turAdi(turOf(x), b)} kategori={kategoriAdi(x, b)} tamAd />}
-      />
-      {x.tur === 'hammadde' && <KartKesiti x={x} b={b} />}
-      {!hizmet && x.com.kod && <LogoBolumu kod={x.com.kod} birim={x.com.birim ?? ''} />}
+      <div className="tc-ms-genel">
+        <Foy
+          veri={K.foyVerisi(x, b)} {...(kgFiyati !== undefined ? { kgFiyati } : {})} kgFiyatiKilitli={!yetki.kgFiyatiOkur}
+          suz={(baslik) => !teknikMi(baslik)} basliksiz
+        />
+        {x.tur === 'hammadde' && <aside className="tc-ms-genel-cizim" aria-label="Kesit çizimi"><KartKesiti x={x} b={b} /></aside>}
+      </div>
+      {logoStokuBurada && !hizmet && x.com.kod && <LogoBolumu kod={x.com.kod} birim={x.com.birim ?? ''} />}
       {!hizmet && <LogoyaGonderBolumu kimlik={kart.kimlik} yazar={yetki.yaz} />}
       {x.tur === 'demirbas' && <DemirbasBolumu kimlik={kart.kimlik} yazar={yetki.yaz && !kilitli} />}
-      <ResimAlani tur={x.tur} no={kart.no} />
-      {!hizmet && x.com.kod && <DepodaBolumu no={kart.no} kod={x.com.kod} birim={x.com.birim ?? ''} />}
+    </div>
+  );
+}
+
+// Teknik sekme: föyün eşdeğer, teknik ve ek özellik bölümleri.
+export function KartTeknik({ kart, b }: { kart: KatalogKarti; b: KuralBaglami }) {
+  return <Foy veri={K.foyVerisi(kart.kayit, b)} suz={teknikMi} basliksiz agirlik={false} />;
+}
+
+// Dosyalar sekmesi: teknik resim, 3B model ve fotoğraf (yükleme ve silme kuralı ResimAlani'nda).
+export function KartDosyalari({ kart }: { kart: KatalogKarti }) {
+  return <ResimAlani tur={kart.kayit.tur} no={kart.no} />;
+}
+
+// Alternatifler sekmesi: alt kartlar, alternatif setleri ve muadiller.
+export function KartAlternatifSekmesi({ kart, kartlar, yetki, b, git, ac }: Pick<Ozellikler, 'kart' | 'kartlar' | 'yetki' | 'b' | 'git' | 'ac'>) {
+  const x = kart.kayit;
+  const hizmet = x.tur === 'hizmet';
+  return (
+    <div className="tc-mk-kart-bilgisi">
       {!hizmet && <AltKartlarBolumu kart={kart} kartlar={kartlar} yetki={yetki} git={git} ac={ac} />}
       {!hizmet && <KartAlternatifleri kart={kart} kartlar={kartlar} yetki={yetki} ac={ac} />}
-      <Muadiller x={x} kayitlar={kayitlar} b={b} ac={ac} />
-      <Revizyonlar x={x} />
+      <Muadiller x={x} kayitlar={kartlar.map((k) => k.kayit)} b={b} ac={ac} />
     </div>
   );
 }

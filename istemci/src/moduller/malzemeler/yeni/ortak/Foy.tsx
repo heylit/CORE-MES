@@ -8,18 +8,26 @@ import './foy.css';
 // kgFiyati: undefined, fiyatı okuyamayan rol (satır çizilmez); null, okuyabilen rolde fiyatı bilinmeyen kart ("—").
 // kunye: başlıkta koddan önce (kart penceresinde tür ve kategori).
 // kgFiyatiKilitli: kg fiyatını görmeyen rolde föyün altında kilit çizilir (3401-1 a).
-export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false }: { veri: FoyVerisi; kgFiyati?: FoyKgFiyati | null; kunye?: ReactNode; kgFiyatiKilitli?: boolean }) {
+// 4520 a: malzeme sayfası föyü sekmelere böler. suz: gösterilecek bölümler (başlığa göre); basliksiz: kod ve ad sayfa başlığında
+// olduğu için föy başı çizilmez; agirlik false: ağırlık satırı başka sekmededir.
+export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basliksiz = false, agirlik = true }: {
+  veri: FoyVerisi; kgFiyati?: FoyKgFiyati | null; kunye?: ReactNode; kgFiyatiKilitli?: boolean;
+  suz?: (baslik: string) => boolean; basliksiz?: boolean; agirlik?: boolean;
+}) {
   if (veri.bos) return <p className="tc-foy-bos">Föy, seçimlerini yaptıkça burada oluşur.</p>;
-  const v = kgFiyati === undefined ? veri : kgFiyatiEkle(veri, kgFiyatiSatirlari(veri, kgFiyati));
+  const tam = kgFiyati === undefined ? veri : kgFiyatiEkle(veri, kgFiyatiSatirlari(veri, kgFiyati));
+  const v = suz ? { ...tam, bolumler: tam.bolumler.filter((b) => suz(b.baslik)) } : tam;
   const kisa = v.bolumler.length === 1 && v.bolumler[0]?.baslik === '';
   return (
     <article className={kisa ? 'tc-foy tc-foy-kisa' : 'tc-foy'} aria-label={`Föy: ${v.kod}`}>
-      <header className="tc-foy-bas" data-tur={v.tur} {...(v.tur === 'hammadde' && v.aile ? { 'data-aile': v.aile } : {})}>
-        {kunye && <div className="tc-foy-kunye">{kunye}</div>}
-        <div className="tc-foy-kod">{v.kod}</div>
-        <h3 className="tc-foy-ad">{v.ad}</h3>
-      </header>
-      {v.agirliklar.length > 0 && (
+      {!basliksiz && (
+        <header className="tc-foy-bas" data-tur={v.tur} {...(v.tur === 'hammadde' && v.aile ? { 'data-aile': v.aile } : {})}>
+          {kunye && <div className="tc-foy-kunye">{kunye}</div>}
+          <div className="tc-foy-kod">{v.kod}</div>
+          <h3 className="tc-foy-ad">{v.ad}</h3>
+        </header>
+      )}
+      {agirlik && v.agirliklar.length > 0 && (
         <div className="tc-foy-agirlik">
           {v.agirliklar.map((a) => (
             <div key={a.ad}><small>{a.ad}</small><b>{a.deger}</b></div>

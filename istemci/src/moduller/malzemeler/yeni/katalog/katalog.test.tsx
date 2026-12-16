@@ -8,12 +8,14 @@ import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.t
 
 // Çizim merkezinin parçaları kendi testlerinde sınanır; burada hangi kart no'larıyla ve nerede çağrıldıkları ölçülür.
 const resimIstekleri = vi.hoisted(() => [] as number[][]);
+// 4520 a: resmi olmayan kartlar (küçük resim cevabında yer almaz).
+const resimsizler = vi.hoisted(() => new Set<number>());
 vi.mock('../../../cizimler/disari.ts', async (asil) => ({
   ...(await asil<Record<string, unknown>>()),
   ResimPaneli: ({ malzemeNo }: { malzemeNo: number }) => <div data-testid="resim-paneli">{malzemeNo}</div>,
   useKucukResimler: (_m: string, idler: readonly number[]) => {
     resimIstekleri.push([...idler]);
-    return new Map(idler.map((id) => [id, { hedefId: id, belgeId: 1, revizyonId: 2, harf: 'B', kareSayisi: 1, revUyumu: false }]));
+    return new Map(idler.filter((id) => !resimsizler.has(id)).map((id) => [id, { hedefId: id, belgeId: 1, revizyonId: 2, harf: 'B', kareSayisi: 1, revUyumu: false }]));
   },
   KucukResimKutusu: ({ ad, resim }: { ad: string; resim: { revUyumu: boolean | null } }) => <span data-testid="kucuk-resim" data-uyum={String(resim.revUyumu)}>{ad}</span>,
 }));
@@ -71,6 +73,11 @@ function disaAktar(ad: string) {
 }
 
 let indirilen: Blob[] = [];
+// 4520 a: bu bölümler kayıtlı kişisel tercihi (tür ve kategori gruplaması, eski sütunlar) olan kullanıcıyı sınar; tercih korunur.
+function eskiTercihler() {
+  localStorage.setItem('tmi-malzemeler-katalog-gruplama', JSON.stringify('tur-kategori'));
+  localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik']));
+}
 beforeEach(() => {
   indirilen = [];
   vi.stubGlobal('URL', Object.assign(URL, {
@@ -81,6 +88,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('M2 Katalog: liste ve arama', () => {
+  test('4520 a: üst kısım tek satır: başlık ve sayaç, arama, birim, QR, Dışa aktar, Yeni malzeme; açıklama, kayıt yeri notu ve Logo araması yok', async () => {
+    kur(YAZAN);
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    const ust = screen.getByRole('heading', { level: 2, name: 'Malzeme Kataloğu' }).closest('header')!;
+    expect(within(ust).getByText('2 kart')).toBeTruthy();
+    expect(within(ust).getByRole('searchbox', { name: 'Katalogda ara' })).toBeTruthy();
+    expect(within(ust).getByRole('group', { name: 'Birim sistemi' })).toBeTruthy();
+    expect(within(ust).getByRole('button', { name: 'QR okut' })).toBeTruthy();
+    expect(within(ust).getByRole('button', { name: 'Dışa aktar' })).toBeTruthy();
+    expect(within(ust).getByRole('button', { name: 'Yeni malzeme' })).toBeTruthy();
+    expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
+    expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
+    expect(screen.queryByRole('button', { name: "Logo'da da ara" })).toBeNull();
+    fireEvent.change(within(ust).getByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'C45' } });
+    await waitFor(() => { expect(within(ust).getByText('1 / 2 kart')).toBeTruthy(); });
+  });
+
   test('kartlar listelenir, iptal kart listede yoktur; sayaç kart sayısını yazar', async () => {
     kur(YONETICI);
     yeniEkranAc(KOK);
@@ -95,7 +120,8 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(await screen.findAllByText(/^HM-T-\d+$/)).toHaveLength(50);
     expect(screen.getByRole('group', { name: 'Süzgeçler' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /süzgeci$/ })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Malzeme Kataloğu' })).toBeTruthy();
+    // 4520 a: katalog kendi panelinin başlığını taşır; birim düğmeleri onun üst satırındadır.
+    expect(screen.getByRole('heading', { level: 2, name: 'Malzeme Kataloğu' })).toBeTruthy();
     const imp = screen.getByRole('button', { name: 'in, lb' });
     fireEvent.click(imp);
     expect(imp.getAttribute('aria-pressed')).toBe('true');
@@ -134,7 +160,7 @@ describe('M2 Katalog: liste ve arama', () => {
   test('yazan "Yeni kart" adresinde sihirbazı açar; okuyan açamaz (reddedilen)', async () => {
     kur(YAZAN);
     yeniEkranAc(`${KOK}/yeni`);
-    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Yeni malzeme', level: 1 })).toBeTruthy();
     expect(screen.queryByText('Bu bölümü görme yetkin yok.')).toBeNull();
     cleanup();
     kur(OKUYAN);
@@ -148,6 +174,13 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(await screen.findByText('Katalog boş.')).toBeTruthy();
     // Üst baştaki düğme (4520 a) ve boş durumun kendi düğmesi.
     expect(screen.getAllByRole('button', { name: 'Yeni malzeme' })).toHaveLength(2);
+  });
+
+  test('boş katalogda okuyan "Katalog boş." görür; ne üstte ne boş durumda Yeni malzeme düğmesi var', async () => {
+    kur(OKUYAN, kartlar());
+    yeniEkranAc(KOK);
+    expect(await screen.findByText('Katalog boş.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yeni malzeme' })).toBeNull();
   });
 
   test('CSV ve JSON listede görünen kartları prototipin başlıklarıyla indirir', async () => {
@@ -186,7 +219,8 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     expect(p.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
     // 4364: Kopyala menüden başlığa çıktı.
     expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
-    expect(menudekiler()).toEqual(['Şablon yap', "Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
+    // 4520 a: malzeme şablonu yok, "Şablon yap" kalktı.
+    expect(menudekiler()).toEqual(["Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
   });
 
   test('Sil yazana her durumdaki kartta görünür (2114-1 a); kullanımı ve kimin sileceğini sunucu denetler', async () => {
@@ -223,7 +257,7 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
   });
 
-  test('okuyan yalnız görür: düzenleme, kopya, şablon, silme ve onay düğmesi yok (reddedilen)', async () => {
+  test('okuyan yalnız görür: düzenleme, kopya, silme ve onay düğmesi yok (reddedilen)', async () => {
     kur(OKUYAN, kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3))));
     yeniEkranAc(KOK);
     const p = within(await kartiAc('HM-A'));
@@ -357,13 +391,6 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     expect(p.getByRole('button', { name: 'Değişikliği onayla' })).toBeTruthy();
   });
 
-  test('Düzenle, Kopya ve Şablon yap sihirbazı adresle açar', async () => {
-    kur(YONETICI);
-    yeniEkranAc(KOK);
-    await kartiAc('HM-MET-C45-0001');
-    menudenSec('Şablon yap');
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni'); });
-  });
 
   test('Sil onay sorar; onaylanınca iptal ucuna gider ve kataloga dönülür', async () => {
     const istekler = kur(YONETICI, { ...kartlar(satir('m1', 1, taslak('m1', 'HM-T'))), 'POST /malzeme-katalogu-kartlari/m1/iptal': () => json(200, {}) });
@@ -530,7 +557,7 @@ describe('M2 Katalog: kayıt yanıtı', () => {
 
 describe('688: çizim merkezinin resmi katalogda', () => {
   // Sıralama tercihi başka testten kalırsa liste tür grubuyla dizilmez ve resim isteği sırası değişir (4185).
-  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); eskiTercihler(); });
   const ym = (kimlik: string, kod: string) => ({
     ...ornekKayit(kimlik, kod, 'Deneme braket', 'yarimamul'), fam: null, cls: null, grade: null, form: null, dims: {},
     g: { ad: 'Deneme braket', tip: 'Talaşlı işlenmiş parça', resim: 'TR-1', rev: 'A' },
@@ -546,22 +573,79 @@ describe('688: çizim merkezinin resmi katalogda', () => {
     expect(screen.getAllByTestId('kucuk-resim').map((e) => [e.textContent, e.dataset['uyum']])).toEqual([['HM-DNM-00022 Çubuk', 'false'], ['YM-DNM-00021 Deneme braket', 'false']]);
   });
 
-  test('Kart sekmesinde panel kart no ile açılır, hammaddede de (2872-1 a; okuyan da görür, yazmayı panel denetler)', async () => {
+  // 4520 a: resim paneli malzeme sayfasının Dosyalar sekmesindedir.
+  test('Dosyalar sekmesinde panel kart no ile açılır, hammaddede de (2872-1 a; okuyan da görür, yazmayı panel denetler)', async () => {
     kur(OKUYAN, kartlar(satir('mym', 21, ym('mym', 'YM-DNM-00021')), satir('mhm', 22, ornekKayit('mhm', 'HM-DNM-00022', 'Çubuk'))));
     yeniEkranAc(KOK);
     const pencere = await kartiAc('YM-DNM-00021');
+    fireEvent.click(within(pencere).getByRole('tab', { name: 'Dosyalar' }));
     expect(within(pencere).getByTestId('resim-paneli').textContent).toBe('21');
     cleanup();
     vi.unstubAllGlobals();
     kur(OKUYAN, kartlar(satir('mym', 21, ym('mym', 'YM-DNM-00021')), satir('mhm', 22, ornekKayit('mhm', 'HM-DNM-00022', 'Çubuk'))));
     yeniEkranAc(KOK);
     const ikinci = await kartiAc('HM-DNM-00022');
+    fireEvent.click(within(ikinci).getByRole('tab', { name: 'Dosyalar' }));
     expect(within(ikinci).getByTestId('resim-paneli').textContent).toBe('22');
   });
 });
 
+// 4520 a: tercihi olmayan kullanıcı düz listeyi ve altı sütunu görür; kod hücresinde tek tür rozeti, şerit ve tür simgesi yok.
+describe('4520 a: sade katalog tablosu', () => {
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+  afterEach(() => { resimsizler.clear(); });
+  const ym = (kimlik: string, kod: string) => ({ ...ornekKayit(kimlik, kod, 'Deneme braket', 'yarimamul'), g: { ad: 'Deneme braket', tip: 'Talaşlı işlenmiş parça', resim: 'TR-1', rev: 'A' } });
+  const liste = () => kartlar(
+    satir('m1', 1, ornekKayit('m1', 'HM-SDE-00001', 'Birinci çubuk')),
+    satir('m2', 2, ornekKayit('m2', 'SF-SDE-00002', 'Birinci sarf', 'sarf')),
+    satir('y1', 3, ym('y1', 'YM-SDE-00003')),
+  );
+  const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
+  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Form', 'Ölçü'];
+  const GIZLI = ['Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
+
+  test('tercih yoksa düz liste: grup başlığı yok, Grupla "Yok"; görünen sütunlar sırayla kod, ad, onay, kalite, form, ölçü', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-SDE-00001');
+    expect((screen.getByRole('combobox', { name: 'Grupla' }) as HTMLSelectElement).value).toBe('yok');
+    expect(within(tablo()).queryByRole('button', { name: /Hammadde\s*\d/ })).toBeNull();
+    expect(within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim()).filter((ad) => GORUNEN.includes(ad ?? ''))).toEqual(GORUNEN);
+    for (const ad of GORUNEN) expect(within(tablo()).getByRole('columnheader', { name: ad })).toBeTruthy();
+    for (const ad of GIZLI) expect(within(tablo()).queryByRole('columnheader', { name: ad })).toBeNull();
+  });
+
+  test('kayıtlı kişisel gruplama ve sütun tercihi korunur', async () => {
+    eskiTercihler();
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-SDE-00001');
+    expect(within(tablo()).getByRole('button', { name: /Hammadde\s*1/ })).toBeTruthy();
+    expect(within(tablo()).getByRole('columnheader', { name: 'Logo' })).toBeTruthy();
+    expect(within(tablo()).getByRole('columnheader', { name: 'Tür' })).toBeTruthy();
+  });
+
+  test('kod hücresinde tek tür rozeti; renk şeridi yok; resmi olmayan kartta tür simgesi yerine boşluk da yok', async () => {
+    resimsizler.add(1).add(2);
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-SDE-00001');
+    expect(tablo().querySelectorAll('.tc-mk-serit')).toHaveLength(0);
+    for (const kod of ['HM-SDE-00001', 'SF-SDE-00002', 'YM-SDE-00003']) {
+      const hucre = within(tablo()).getByText(kod).closest('td')!;
+      expect(hucre.querySelectorAll('.tc-tk-kod')).toHaveLength(1);
+    }
+    for (const kod of ['HM-SDE-00001', 'SF-SDE-00002']) {
+      const hucre = within(tablo()).getByText(kod).closest('td')!;
+      expect(hucre.querySelector('.tc-mk-resim')).toBeNull();
+      expect(hucre.querySelector('svg')).toBeNull();
+    }
+    expect(screen.getAllByTestId('kucuk-resim').map((e) => e.textContent)).toEqual(['YM-SDE-00003 Deneme braket']);
+  });
+});
+
 describe('3275 a: katalog gruplu tablo', () => {
-  beforeEach(() => { try { localStorage.clear(); } catch { /* depo kapalı */ } });
+  beforeEach(() => { try { localStorage.clear(); eskiTercihler(); } catch { /* depo kapalı */ } });
   const dort = () => kartlar(
     satir('m1', 1, ornekKayit('m1', 'HM-DNM-00001', 'Birinci çubuk')),
     satir('m2', 2, ornekKayit('m2', 'SF-DNM-00002', 'Birinci sarf', 'sarf')),
@@ -618,7 +702,7 @@ describe('3275 a: katalog gruplu tablo', () => {
 });
 
 describe('3344 Katalog: Logo rozeti', () => {
-  beforeEach(() => { localStorage.clear(); });
+  beforeEach(() => { localStorage.clear(); eskiTercihler(); });
   afterEach(() => { localStorage.clear(); });
   const rozet = (): Record<string, Yanit> => ({
     'GET /logo/belge-durumlari': () => json(200, { durumlar: [
@@ -717,7 +801,7 @@ describe('3344 Katalog: Logo rozeti', () => {
 });
 
 describe('3881 b: katalog veri ızgarası', () => {
-  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); eskiTercihler(); });
   const liste = () => kartlar(
     satir('m1', 1, ornekKayit('m1', 'HM-IZG-00001', 'Birinci çubuk')),
     satir('m2', 2, onayda('m2', 'HM-IZG-00002', 3)),
@@ -785,7 +869,7 @@ describe('3881 b: katalog veri ızgarası', () => {
 
 // 4350: her malzeme tek satırda, her bilgi kendi sütununda; iki katlı hücre yok.
 describe('4350: tek satırlı katalog', () => {
-  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); eskiTercihler(); });
   const UZUN = 'Uzun adlı deneme çubuğu ki sütuna sığmaz ve üç nokta ile biter ORN';
   const ym = (kimlik: string, kod: string, g: Kayit, erp?: string): Kayit => {
     const x = ornekKayit(kimlik, kod, `Parça ${kimlik}`, 'yarimamul');
