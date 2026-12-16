@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Dugme, DurumKutusu } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import { DIS_SAYFALAR, malzemeEtiketiYolu } from '../gorunumler.ts';
 import { MalzemeAyarlari } from './ayarlar/index.tsx';
 import { MalzemeSayfasi } from './sayfa/MalzemeSayfasi.tsx';
@@ -87,10 +87,7 @@ function Icerik() {
   const tanim = gorunen.find((b) => b.anahtar === bolum);
   return (
     <div className="tc-myeni">
-      <UstBas
-        kisa={bolum === 'kart'} qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }}
-        yeniAc={bolum === 'katalog' && yetki.yaz ? () => git.yeniKart() : null}
-      />
+      {bolum === 'kart' && <UstBas qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }} />}
       <div className="tc-myeni-govde">
         {tanim ? <tanim.ekran ortam={ortam.data} yetki={yetki} git={git} /> : <DurumKutusu durum="bos" mesaj="Bu bölümü görme yetkin yok." />}
       </div>
@@ -102,16 +99,14 @@ const ESKI_ADRESLER: Partial<Record<Bolum, AyarKismi>> = { arsiv: 'silinen', log
 
 const ACIKLAMA = 'Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.';
 
-// Prototipin üst başı: büyük başlık ve açıklama; sağda QR okut ve birim düğmeleri, altında kayıt yeri notu. Katalogda yazabilene "Yeni malzeme"
-// (4520 a: menüdeki "Yeni kart" maddesinin yerine).
-// 4158 a: yeni kart sihirbazında tek satır (kisa): başlık küçük, açıklama ipucuna geçer, kayıt yeri notu çıkar.
-function UstBas({ kisa, qrAc, yeniAc }: { kisa: boolean; qrAc: () => void; yeniAc: (() => void) | null }) {
+// 4158 a: yeni kart sihirbazının tek satırlık üst başı: başlık küçük, açıklama ipucunda; sağda QR okut ve birim düğmeleri. Katalog kendi
+// üst satırını çizer (4520 a); öteki bölümlerde başlık şeritteki maddedir.
+function UstBas({ qrAc }: { qrAc: () => void }) {
   const [birim, birimYaz] = useBirimSistemi();
   return (
-    <header className={kisa ? 'tc-myeni-ust tc-myeni-ust-kisa' : 'tc-myeni-ust'}>
+    <header className="tc-myeni-ust tc-myeni-ust-kisa">
       <div className="tc-myeni-ust-bas">
-        <h1 title={kisa ? ACIKLAMA : undefined}>Malzeme Kataloğu</h1>
-        {!kisa && <p className="tc-myeni-ust-aciklama">{ACIKLAMA}</p>}
+        <h1 title={ACIKLAMA}>Malzeme Kataloğu</h1>
       </div>
       <div className="tc-myeni-ust-sag">
         <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
@@ -119,8 +114,6 @@ function UstBas({ kisa, qrAc, yeniAc }: { kisa: boolean; qrAc: () => void; yeniA
           <button type="button" aria-pressed={birim === 'met'} onClick={() => birimYaz('met')}>mm, kg</button>
           <button type="button" aria-pressed={birim === 'imp'} onClick={() => birimYaz('imp')}>in, lb</button>
         </div>
-        {yeniAc && <Dugme tur="birincil" simge="plus" onClick={yeniAc}>Yeni malzeme</Dugme>}
-        {!kisa && <p className="tc-myeni-not">Kartlar CORE veritabanında</p>}
       </div>
     </header>
   );
