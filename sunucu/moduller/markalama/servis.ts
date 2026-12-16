@@ -555,12 +555,17 @@ export async function markalananMalzemeler(db: Db, q: MarkalananMalzemeSorgusuCi
   const tum = await s.markalamaGruplari(db, { gun, seri: null }, GRUP_SINIRI + 1);
   const toplamSinirli = tum.length > GRUP_SINIRI;
   const gruplar = tum.slice(0, GRUP_SINIRI);
-  const nolar = await emirNolari(db, gruplar.map((g) => g.uretimEmriId));
   let secili = gruplar;
+  let nolar = await emirNolari(db, gruplar.map((g) => g.uretimEmriId));
   if (metin !== null) {
     const aranan = metin.toLocaleUpperCase('tr');
-    const seriyle = new Set((await s.markalamaGruplari(db, { gun, seri: metin }, GRUP_SINIRI)).map((g) => `${String(g.uretimEmriId)}-${String(g.tanimId)}`));
-    secili = gruplar.filter((g) => seriyle.has(`${String(g.uretimEmriId)}-${String(g.tanimId)}`) || (nolar.get(g.uretimEmriId) ?? '').toLocaleUpperCase('tr').includes(aranan));
+    // Seri araması en yeni grup sınırına bağlı değildir: şikâyette eski parçanın serisi aranır.
+    const seriyle = await s.markalamaGruplari(db, { gun, seri: metin }, GRUP_SINIRI);
+    const anahtar = (g: { uretimEmriId: number; tanimId: number }): string => `${String(g.uretimEmriId)}-${String(g.tanimId)}`;
+    const birlesik = new Map(seriyle.map((g) => [anahtar(g), g]));
+    for (const g of gruplar) if ((nolar.get(g.uretimEmriId) ?? '').toLocaleUpperCase('tr').includes(aranan)) birlesik.set(anahtar(g), g);
+    secili = [...birlesik.values()].sort((a, b) => (a.sonZaman < b.sonZaman ? 1 : a.sonZaman > b.sonZaman ? -1 : 0));
+    nolar = await emirNolari(db, secili.map((g) => g.uretimEmriId));
   }
   // Sevk süzgeci bütün gruplara bakar; süzgeçsizde sevk yalnız sayfadaki emirler için okunur.
   const sevkTumu = q.sevk === 'hepsi' ? null : await sevkleriOku(db, secili.map((g) => g.uretimEmriId));

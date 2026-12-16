@@ -9,6 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { markalamaEmirLotCozucusu } from './disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 
 // 4527: markalanan malzemeler listesi; birimler doğrudan tabloya yazılır (markalama akışı markalama.test.ts'te ölçülür).
@@ -144,6 +145,30 @@ describe('markalanan malzemeler (4527, gerçek PostgreSQL)', () => {
     assert.deepEqual(s.sayilar, { saglam: 3, red: 1, rework: 0, hurda: 1 });
     assert.ok(s.emirNo);
     assert.deepEqual([s.lotlar, s.sevkler], [[], []]);
+  });
+
+  test('4527 lot: çözücünün verdiği iki lot emrin satırında hammadde koduyla gelir; başka emre lot düşmez', async () => {
+    const m = await malzemeAc();
+    const ham = await malzemeAc();
+    const [e, diger] = [await emirAc(m), await emirAc(m)];
+    const t = await tanim(m);
+    await birimler(t, m, e, 'LOT', [1, 2]);
+    await birimler(t, m, diger, 'LOD', [1]);
+    const onceki = markalamaEmirLotCozucusu(async (_db, emirId) => (emirId !== e ? [] : [
+      { malzemeId: ham, lotNo: 'LT-DNM-1', tedarikciPartiNo: 'TP-DNM-1', dokumNo: 'D-DNM-1', miktar: '6' },
+      { malzemeId: ham, lotNo: 'LT-DNM-2', tedarikciPartiNo: null, dokumNo: null, miktar: '4' },
+    ]));
+    try {
+      const l = (await liste('yonetici', '?donem=hepsi')).govde?.satirlar ?? [];
+      const s = l.find((x) => x.uretimEmriId === e);
+      assert.equal(s?.lotlar.length, 2);
+      assert.deepEqual(s?.lotlar.map((x) => [x.lotNo, x.dokumNo, x.miktar]), [['LT-DNM-1', 'D-DNM-1', '6'], ['LT-DNM-2', null, '4']]);
+      assert.match(s?.lotlar[0]?.malzemeKod ?? '', /^MK-DNM-/);
+      assert.notEqual(s?.lotlar[0]?.malzemeKod, s?.malzemeKod);
+      assert.deepEqual(l.find((x) => x.uretimEmriId === diger)?.lotlar, []);
+    } finally {
+      markalamaEmirLotCozucusu(onceki);
+    }
   });
 
   test('4527 kesintili: iki emir aynı sayaçtan iç içe numara aldıysa aralık kesintilidir', async () => {

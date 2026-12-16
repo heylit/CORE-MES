@@ -24,10 +24,10 @@ function lotMetni(m: MarkalananMalzeme): string {
 
 function SevkHucresi({ m }: { m: MarkalananMalzeme }) {
   const o = sevkOzeti(m.sevkler);
-  if (o === null) return <Rozet ton="pasif">Sevk edilmedi</Rozet>;
+  if (o === null) return <span className="tc-mrk-kirilmaz"><Rozet ton="pasif">Sevk edilmedi</Rozet></span>;
   return (
     <span className="tc-mrk-yigin">
-      <Rozet ton={SEVK_DURUM_TONLARI[o.durum]}>{o.sayi > 1 ? `${String(o.sayi)} sevk` : SEVK_DURUM_ADLARI[o.durum]}</Rozet>
+      <span className="tc-mrk-kirilmaz"><Rozet ton={SEVK_DURUM_TONLARI[o.durum]}>{o.sayi > 1 ? `${String(o.sayi)} sevk` : SEVK_DURUM_ADLARI[o.durum]}</Rozet></span>
       <span className="tc-mrk-ipucu">{[o.firma, tarihMetni(o.tarih)].filter(Boolean).join(' · ')}</span>
     </span>
   );
@@ -35,7 +35,7 @@ function SevkHucresi({ m }: { m: MarkalananMalzeme }) {
 
 const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
   {
-    anahtar: 'emir', baslik: 'Emir ve malzeme',
+    anahtar: 'emir', baslik: 'Emir ve malzeme', kartTamSatir: true,
     hucre: (m) => (
       <span className="tc-mrk-yigin">
         <b className="mono tc-mrk-kirilmaz">{m.emirNo ?? `#${String(m.uretimEmriId)}`}</b>
