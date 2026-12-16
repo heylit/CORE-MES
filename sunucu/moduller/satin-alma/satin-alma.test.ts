@@ -2985,8 +2985,15 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     type Form = { icerik: { baslik: string; giris: string; istenenler: string[]; kapanis: string; imza1: string; imza2: string; alt: string }; surum: number; kurum: { unvan: string } };
     const yol = '/satin-alma-teklif-istek-formu';
     const ilk = tamam<Form>(await istek(c.sa, 'GET', yol));
-    assert.equal(ilk.icerik.baslik, 'TEKLİF İSTEME FORMU');
-    assert.equal(ilk.icerik.istenenler.length, 6);
+    // 4537: ilk şablonun değişmemiş metinleri referans Teklif Talep Formu'nun karşılığıyla okunur; boş gizlilik, uyarı ve şartlar referanstan.
+    assert.equal(ilk.icerik.baslik, 'TEKLİF TALEP FORMU');
+    assert.deepEqual([ilk.icerik.istenenler, ilk.icerik.kapanis, ilk.icerik.imza1], [[], '', '']);
+    assert.match(ilk.icerik.giris, /^Aşağıda belirtilen malzeme ve hizmetler için fiyat ve termin teklifinizi/);
+    const tt = (ilk.icerik as { teklifTalebi?: { dokNo: string; gizlilik: string; uyari: string; genelSartlar: string[] } }).teklifTalebi;
+    assert.deepEqual([tt?.dokNo, tt?.gizlilik, tt?.genelSartlar.length], ['', 'TASNİF DIŞI', 5]);
+    assert.match(tt?.uyari ?? '', /^Bu doküman, \{FIRMA\} tarafından oluşturulmuştur\..*KONTROLSÜZ KOPYA/);
+    // Kayıt yeniden yazılmaz: veritabanında ilk şablon durur.
+    assert.equal((await ortam!.sahip.tek<{ b: string }>("SELECT icerik->>'baslik' AS b FROM satin_alma_teklif_istek_formu"))?.b, 'TEKLİF İSTEME FORMU');
     assert.equal(typeof ilk.kurum.unvan, 'string');
     for (const cerez of [c.mudur, c.talep, c.operator]) assert.equal((await istek(cerez, 'GET', yol)).statusCode, 403);
     assert.deepEqual(tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).teklifIstekFormu, ilk);

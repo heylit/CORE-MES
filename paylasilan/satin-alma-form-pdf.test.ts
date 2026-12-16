@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
 import { formYaziTipleri, sunucuYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
-import { siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
+import { ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
 import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
 import type { TeklifTalebiGirdisi } from './satin-alma-belgeleri.ts';
 
@@ -187,6 +187,22 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     imzalar: ['Satın alma'], kalemler: [{ ad: 'ORN Malzeme 1', kod: '', ek: [], miktar: 5, birim: 'adet' }], ...ek,
   });
   const TEKLIF_AYARI = { ...AYAR, genelSartlar: ['ORN şart 1', 'ORN şart 2'] };
+
+  test('4537 referans form: ilk şablon okunduğunda 3 kalemli firmalı ve genel form tek sayfa; bantta TASNİF DIŞI, altta kurum adıyla uyarı', async () => {
+    const r = istekFormunuReferansaUyarla({ ...ILK_ISTEK_FORMU_SABLONU, istenenler: [...ILK_ISTEK_FORMU_SABLONU.istenenler], imza2: '', alt: '' });
+    const kalemler = [1, 2, 3].map((i) => ({ ad: `ORN Malzeme ${String(i)}`, kod: `ORN-MLZ-${String(i)}`, ek: [], miktar: 5, birim: 'adet' }));
+    const g = teklif({ baslik: r.baslik, giris: r.giris, kapanis: r.kapanis, istenenler: r.istenenler, imzalar: [r.imza1, r.imza2], kalemler });
+    for (const girdi of [g, { ...g, tedarikci: { ad: '', yetkili: '', eposta: '' }, genel: true }]) {
+      const kayit: CizimKaydi[] = [];
+      const pdf = await satinAlmaFormPdf(teklifTalebiKagidi(girdi, r.teklifTalebi!, null), await formYaziTipleri(), kayit);
+      assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1);
+      const m = metinler(kayit);
+      for (const b of ['TEKLİF TALEP FORMU', ': TASNİF DIŞI', '1 / 1']) assert.ok(m.some((x) => x.metin === b), b);
+      assert.ok(m.some((x) => x.metin.startsWith('Muadil ürün teklif ediliyorsa')), 'genel şart 5');
+      assert.ok(m.some((x) => x.metin.startsWith('Bu doküman, ORN Kurum tarafından')), 'uyarı');
+      assert.ok(!m.some((x) => x.metin === 'İmza / tarih' || x.metin.startsWith('Sayın')), 'eski şablon basılmaz');
+    }
+  });
 
   test('Teklif koşullarında uzun etiket kendi satırında (kutu genişliğinde), doldurma çizgisi altında: hiçbir çizgi etiket metninin üstünden geçmez', async () => {
     const g = await satinAlmaFormGorunumu(teklifTalebiKagidi(teklif(), TEKLIF_AYARI, null), await formYaziTipleri());
