@@ -112,29 +112,29 @@ export function useRotaSekmeleri(r: RotaEkrani, urunId: string): Parcalar {
     </>
   );
 
+  // 4521: satır revizyon satırının içindedir. Tek rotada sekme çizilmez (revizyon seçimi aynı bilgiyi taşır); "+ Rota" kalır (3644).
   const satir = (
-    <div className="tc-rr1-rv-row tc-rr1-rotalar">
-      <span className="tc-rr1-rv-list" role="group" aria-label="Ürünün rotaları">
-        {rotalar.map((x) => {
-          const revs = duzen.rotaRevleri(urunId, x.standart ? null : String(x.id));
-          const y = yururlukteki(revs);
-          const acik = acikRevizyon(revs);
-          const secili = x.id === aktif?.id;
-          return (
-            <button key={x.id} type="button" className={`tc-rr1-rvtab tc-rr1-rotasekme${secili ? ' tc-rr1-cur' : ''}`} aria-pressed={secili}
-              onClick={() => { sec(x); }}>
-              <b>{x.ad}</b>
-              <small>{rotaTurMetni(x, rotalar)} · {y ? `Rev ${y.no} yürürlükte` : 'yürürlükte revizyon yok'}{acik ? ` · ${acik.status === 'onay' ? 'onayda' : 'taslak var'}` : ''}</small>
-            </button>
-          );
-        })}
-        {yetki.rotaTaslakAc && (
-          <button type="button" className="tc-rr1-rvtab tc-rr1-rotasekme tc-rr1-rotayeni" aria-expanded={panel === 'yeni'} onClick={() => { ac('yeni'); }}>
-            <Simge ad="plus" boyut="k" /> <b>Rota</b>
+    <span className="tc-rr1-rv-list tc-rr1-rotalar" role="group" aria-label="Ürünün rotaları">
+      {rotalar.length > 1 && rotalar.map((x) => {
+        const revs = duzen.rotaRevleri(urunId, x.standart ? null : String(x.id));
+        const y = yururlukteki(revs);
+        const acik = acikRevizyon(revs);
+        const secili = x.id === aktif?.id;
+        return (
+          <button key={x.id} type="button" className={`tc-rr1-rvtab tc-rr1-rotasekme${secili ? ' tc-rr1-cur' : ''}`} aria-pressed={secili}
+            onClick={() => { sec(x); }}>
+            <b>{x.ad}</b>
+            <small>{rotaTurMetni(x, rotalar)} · {y ? `Rev ${y.no} yürürlükte` : 'yürürlükte revizyon yok'}{acik ? ` · ${acik.status === 'onay' ? 'onayda' : 'taslak var'}` : ''}</small>
           </button>
-        )}
-      </span>
-    </div>
+        );
+      })}
+      {yetki.rotaTaslakAc && (
+        <button type="button" className="tc-rr1-rvtab tc-rr1-rotasekme tc-rr1-rotayeni" aria-expanded={panel === 'yeni'} onClick={() => { ac('yeni'); }}
+          aria-label="Rota" title="Bu ürüne başka emir türü için rota">
+          <Simge ad="plus" boyut="k" /><b className="tc-rr1-genis-ad">Rota</b>
+        </button>
+      )}
+    </span>
   );
   const ayarAc = yetki.rotaTaslakAc && aktif ? () => { ac('ayar'); } : null;
   const panelNode = (

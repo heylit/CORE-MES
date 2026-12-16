@@ -139,7 +139,7 @@ test.describe('R1 Ürün ve rotalar', () => {
       await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' })).toBeHidden();
     }
     // 2558 b/4: ürün listesi ⋯ menüsündedir.
-    await sema.getByRole('button', { name: 'Diğer rota işlemleri' }).click();
+    await sema.getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }).click();
     await page.getByRole('menuitem', { name: 'Rota listesi' }).click();
     await expect(sema.getByRole('table', { name: 'Ürünler ve rotaları' }).or(sema.getByText('Henüz ürün yok', { exact: false }))).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
