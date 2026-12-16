@@ -600,7 +600,8 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   const esikRed = basamakEsigiReddi(gelen);
   if (esikRed !== null) throw gecersiz(esikRed);
   istekKalemleriniDenetle(gelen, null);
-  const t = await acilisOnayi(db, await sunucuAlanlari(db, k, gelen, null));
+  // Talep onayı reddi firma denetiminden önce gelir: onaya düşecek talepte istek yazılmaz, firma denetlenmez.
+  const t = await sunucuAlanlari(db, k, await acilisOnayi(db, gelen), null);
   await kalemKartlariniDenetle(db, t.kalemler, []);
   const talepEden = await talepEdeniDenetle(db, k, t.talepEdenKisiId);
   await birimiDenetle(db, t.birim);
