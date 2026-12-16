@@ -182,12 +182,14 @@ export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenS
 }
 
 // Gönderilmiş ama artık gönderim listesinde olmayan (bitmiş, iptal, taslağa dönmüş) iş emirleri: kapanış bildirimi bekler.
-export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Date, sinir: number): Promise<GidenSatiri[]> {
+// Özetinde `haric` imi geçen satır (eşleşmemiş eski gönderim) kapanmaz ve sınırı doldurmaz.
+export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Date, sinir: number, haric: string): Promise<GidenSatiri[]> {
   return db.sorgu<GidenSatiri>(
     `SELECT ${GIDEN_ALANLARI} FROM smartes_giden
      WHERE NOT (is_emri_id = ANY($1::int[])) AND (durum = 'gonderildi' OR (durum = 'hata' AND ozet IS NOT NULL AND sonraki_deneme <= $2))
+       AND strpos(coalesce(ozet, ''), $4) = 0
      ORDER BY son_deneme, is_emri_id LIMIT $3`,
-    [listedekiler, simdi, sinir],
+    [listedekiler, simdi, sinir, haric],
   );
 }
 

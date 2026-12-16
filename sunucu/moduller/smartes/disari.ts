@@ -2,7 +2,7 @@ import { smartesAyariOku } from './ayar.ts';
 import { ONAY_ILETILERI } from './kurallar.ts';
 
 // SmartES hesapları (kart 3174): CORE'un makine OEE'sini kablolama bağlar (OEE modülü aynı kattadır).
-export { coreOeeCozucusuKaydet } from './servis.ts';
+export { coreOeeCozucusuKaydet, rotaSureCozucusuKaydet } from './servis.ts';
 // 4248 G4: Üretim akışının SmartES satırları (yazılmamış ya da duruş nedeni eşlenmeden yazılmış hareketler). Yetkiyi (sayfa.smartes)
 // çağıranın ucu denetler.
 export { uretimAkisiHareketleri, type SmartesAkisSatiri } from './uretim-akisi/sorgular.ts';
