@@ -300,6 +300,38 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.match(bos.body, /istenen kalem kalmadı/);
   });
 
+  test('4532: firmasız genel Teklif Talep Formu bütün kalemleri taşır, firma adı yok, Tedarikçi kutusu elle doldurulur; Sipariş Emri firmasız 400; yetki aynı', async () => {
+    const { t, k2 } = await istenmis();
+    const s = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [
+      { firmaId: firmaA, gonderim: '2026-11-01', sonTarih: '2026-11-10' }, { firmaId: firmaB, gonderim: null, sonTarih: null, kalemIdleri: [k2] }] }));
+    const adres = (tur: string, son: 'pdf' | 'kagit') => `/satin-alma-talepleri/${s.id}/belgeler/${tur}/${son}`;
+    const r = await istek(c.sa, 'GET', adres('teklif-talebi', 'pdf'));
+    const pdf = await pdfAc(r);
+    assert.match(String(r.headers['content-disposition']), /Genel-Teklif-Talep-Formu-/);
+    assert.equal(pdf.getTitle(), `Genel Satın Alma Teklif Talep Formu ${s.rfqNo ?? s.no}`);
+    const k = tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', adres('teklif-talebi', 'kagit')));
+    assert.equal(k.kagit.baslik, 'GENEL SATIN ALMA TEKLİF TALEP FORMU');
+    assert.equal(k.kagit.kunye[2]?.[1], '');
+    const ilk = k.kagit.giris[0];
+    assert.ok(ilk?.tur === 'kutular');
+    assert.deepEqual(ilk.kutular[0]?.ogeler, [{ tur: 'form', satirlar: [{ etiket: 'Firma adı' }, { etiket: 'Yetkili' }, { etiket: 'Telefon' }, { etiket: 'E-posta' }] }]);
+    const kalemAdlari = k.kagit.satirlar.flatMap((x) => (typeof x.hucreler[1] === 'object' ? [x.hucreler[1].ad] : []));
+    assert.deepEqual(kalemAdlari, ['ORN-MIL-20', 'ORN-PUL-8']);
+    assert.ok(!JSON.stringify(k).includes('ORN Tedarik'), 'genel formda firma adı yok');
+    // Teklif isteği hiç olmayan taslak talepte de basılır (kayıtsız tedarikçiden fiyat RFQ'dan önce de alınır).
+    const taslak = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', {
+      id: randomUUID(), baslik: 'ORN genel form talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-30', '2')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
+      hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+    }));
+    assert.equal((await istek(c.sa, 'GET', `/satin-alma-talepleri/${taslak.id}/belgeler/teklif-talebi/pdf`)).statusCode, 200);
+    const sip = await istek(c.sa, 'GET', adres('siparis-emri', 'pdf'));
+    assert.equal(sip.statusCode, 400, sip.body);
+    assert.match(sip.body, /Sipariş Emri için tedarikçi seçin/);
+    assert.equal((await istek(c.talep, 'GET', adres('teklif-talebi', 'pdf'))).statusCode, 403);
+    assert.equal((await istek(c.finans, 'GET', adres('teklif-talebi', 'kagit'))).statusCode, 403);
+  });
+
   test('4441 a madde 7: yazma yetkisi (kalite ve yalnız okuyan finans 403), eski sürüm 409, talepte olmayan kalem 400, kilitli talepte 422 ve yazılmaz', async () => {
     const { t, k1 } = await istenmis();
     const satir = [{ kalemId: k1, istenenTeslim: '2026-12-20', aciklama: 'ORN' }];

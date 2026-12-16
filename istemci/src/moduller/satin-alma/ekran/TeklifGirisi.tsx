@@ -20,9 +20,10 @@ import { dosyaYukle } from '../../belge-merkezi/disari.ts';
 // kaydedildikten sonra ona eklenir.
 export interface TeklifGirisi {
   acik: boolean;
-  /** Girişi açık tedarikçi; kapalıysa null. */
+  /** Girişi açık tedarikçi (teklif tablosunun sütun anahtarı); kapalıysa null. */
   firmaId: string | null;
-  ac: (firmaId: string) => void;
+  /** `kayitsizAdi`: teklifi henüz olmayan kayıtlı olmayan tedarikçinin adı (4532; anahtar "ad:<ad>"). */
+  ac: (firmaId: string, kayitsizAdi?: string) => void;
   kapat: () => void;
   kaydet: () => void;
   /** Firma sütununun giriş hücresi; giriş satırı değilse null. */
@@ -32,11 +33,14 @@ export interface TeklifGirisi {
 }
 
 const firmaAdi = (id: string): string => S.suppliers[id]?.name ?? FIRMA_KARTLARI.find((f) => f.id === id)?.ad ?? '';
+// Kayıtlı olmayan tedarikçinin sütununda ad sütunun kendisindedir.
+const sutunAdi = (c: TopluSutun | undefined): string => (c ? firmaAdi(c.supplierId) || c.newName.trim() : '');
 const kutuSecici = (j: number, alan: string, kalemId?: string) => `[data-tg-sutun="${String(j)}"][data-tg-alan="${alan}"]${kalemId ? `[data-tg-kalem="${kalemId}"]` : ''}`;
 
 /** `digerAc`: hata gizli ("Diğer ayrıntılar" altındaki) bir alandaysa o satırlar açılır ki kutu görünsün. */
 export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => void = () => {}): TeklifGirisi {
   const [sutunlar, sutunlarYaz] = useState<TopluSutun[] | null>(null);
+  const [anahtar, anahtarYaz] = useState<string | null>(null);
   // Kutular denetimsizdir; sütun dışarıdan değişince (yapıştırma) yeniden kurulur, yazarken kurulmaz.
   const [kurulum, yenidenKur] = useReducer((n: number) => n + 1, 0);
   const [, ciz] = useReducer((n: number) => n + 1, 0);
@@ -44,11 +48,11 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
   const [iptalUyarisi, iptalUyarisiYaz] = useState(false);
   const [degisti, degistiYaz] = useState(false);
   const set = settings();
-  const kapat = () => { sutunlarYaz(null); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false); };
+  const kapat = () => { sutunlarYaz(null); anahtarYaz(null); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false); };
   const odakla = (secici: string) => { requestAnimationFrame(() => { document.querySelector<HTMLElement>(`.sa-tt-giris ${secici}`)?.focus(); }); };
-  const ac = (firmaId: string) => {
+  const ac = (firmaId: string, kayitsizAdi = '') => {
     if (!r) return;
-    sutunlarYaz(topluSutunlari(r, [firmaId], set)); yenidenKur(); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false);
+    sutunlarYaz(topluSutunlari(r, [firmaId], set, kayitsizAdi)); anahtarYaz(firmaId); yenidenKur(); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false);
     const k = r.items?.[0]?.id;
     if (k) odakla(kutuSecici(0, 'fiyat', k));
   };
@@ -70,7 +74,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     const k = topluKayit(r, sutunlar, set, S.suppliers, firmaAdi);
     kapat();
     if (!k.eklenen && !k.guncellenen) { toast('Değişiklik yok.'); return; }
-    const ad = firmaAdi(sutunlar[0]?.supplierId ?? '');
+    const ad = sutunAdi(sutunlar[0]);
     saveRequest(k.talep, k.gunluk);
     // Teklif sunucuya yazıldıktan sonra PDF ona bağlanır (taşıyıcı yazımı sıraya koyar).
     for (const x of k.pdfEkleri) void backend.teklifEkiBagla(k.talep.id, x.qid, uid(), { ozet: x.pdf.ozet, dosyaAdi: x.pdf.ad }).then((l) => { if (l) toast('PDF teklife eklendi'); });
@@ -135,12 +139,12 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
   };
   const pdfOku = () => {
     pdfOkuAc({
-      r, firmalar: sutunlar.map((c) => ({ id: c.supplierId, ad: firmaAdi(c.supplierId), vergiNo: S.suppliers[c.supplierId]?.taxNo ?? '' })),
+      r, firmalar: sutunlar.map((c) => ({ id: c.supplierId, ad: sutunAdi(c), vergiNo: S.suppliers[c.supplierId]?.taxNo ?? '' })),
       openModal: (html) => { openModal(html, 'wide', true); }, closeModal, toast,
       dosyaYukle: (veri) => dosyaYukle(veri, () => {}), aktar: pdfAktar,
     });
   };
-  const firmaAd = (j: number) => firmaAdi(sutunlar[j]?.supplierId ?? '') || `${String(j + 1)}. sütun`;
+  const firmaAd = (j: number) => sutunAdi(sutunlar[j]) || `${String(j + 1)}. sütun`;
 
   const fiyatHucresi = (j: number, kalemId: string): ReactNode => {
     const c = sutunlar[j]!, k = r.items?.find((x) => x.id === kalemId);
@@ -207,7 +211,8 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     return <span className="sa-tt-sayi">{money(s === 'tl' ? h.totalTRY : h.pvTRY, 'TRY', 0)}</span>;
   };
   const hucre = (x: TabloSatiri, firmaId: string): ReactNode | null => {
-    const j = sutunlar.findIndex((c) => c.supplierId === firmaId);
+    // Giriş tek tedarikçinindir (4451 madde 1); sütun tablonun anahtarıyla bulunur (kayıtsız tedarikçide "ad:<ad>").
+    const j = firmaId === anahtar ? 0 : -1;
     if (j < 0 || !sutunlar[j]) return null;
     if (x.tur === 'giris-kalem') return fiyatHucresi(j, x.kalemId);
     if (x.tur === 'giris-sart') return sartHucresi(x, j);
@@ -230,5 +235,5 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
       </span>
     </section>
   );
-  return { acik: true, firmaId: sutunlar[0]?.supplierId ?? null, ac, kapat, kaydet, hucre, cubuk };
+  return { acik: true, firmaId: anahtar, ac, kapat, kaydet, hucre, cubuk };
 }

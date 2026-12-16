@@ -1,6 +1,7 @@
 import { evaluate, itemCost, payText, supplierStats, terminTarihi, validity, vsLast, type EvalRow } from './calc.ts';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 import { fmtDate, isNum, money, parseNum } from './util.ts';
+import { teklifFirmasi } from './teklif-listesi.ts';
 
 // 4418 D9: teklif toplama sayfasında tedarikçilerin teklif ayrıntıları yan yana. Hesaplar karar adımının hesabıdır (evaluate);
 // burada yeni kural yoktur. Her satırda karşılaştırılabilir değerin en iyisi işaretlenir; tek teklifte ya da hepsi eşitse işaret yok.
@@ -72,7 +73,7 @@ export function teklifSartlari(r: PurchaseRequest, firmaIdleri: readonly string[
   const teklifler = (r.quotes ?? []).filter((q: Quote) => q.source !== 'siparis');
   const satirlar: Record<string, EvalRow | null> = {};
   for (const f of firmaIdleri) {
-    const q = teklifler.find((x) => x.supplierId === f);
+    const q = teklifler.find((x) => teklifFirmasi(x) === f);
     satirlar[f] = q ? ev.all.find((x) => x.q.id === q.id) ?? null : null;
   }
   return TANIMLAR.filter((t) => fiyatGorur || !t.fiyat).map((t) => {

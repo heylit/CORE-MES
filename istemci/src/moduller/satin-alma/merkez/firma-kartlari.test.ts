@@ -54,7 +54,8 @@ describe('teklif ekranında firma kartlarından tedarikçi seçimi', () => {
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
     await vi.waitFor(() => expect(dugmesi(pencere() ?? document.createElement('div'), 'Tedarikçi ara')).not.toBeNull());
     expect(tedarikciSecenekleri(pencere()!)).toEqual(BEKLENEN.secenekler.map((x) => [x[1], 'Firma kartı']));
-    expect(/adla|kayıtsız/i.test(document.body.textContent ?? '')).toBe(false);
+    // 4532: kayıtsız tedarikçinin teklifi tablonun kendi "Kayıtsız" düğmesiyle girilir; ekleme penceresinde adla seçenek yine yok.
+    expect(/adla|kayıtsız/i.test(pencere()!.textContent ?? '')).toBe(false);
     kapat();
   });
 
