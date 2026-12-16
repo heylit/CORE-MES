@@ -134,6 +134,9 @@ describe('4520 a: yeni malzeme kabuğu', () => {
     await screen.findByRole('region', { name: 'Kondisyon' });
     expect(document.querySelectorAll('.tc-ek-no')).toHaveLength(0);
     expect(document.querySelectorAll('.tc-my-ipucu-isaret')).toHaveLength(0);
+    const ipuclari = [...document.querySelectorAll('.tc-my-ipucu-satir')].map((p) => p.textContent!.trim());
+    expect(ipuclari.length).toBeGreaterThan(0);
+    expect(ipuclari.filter((t) => t.startsWith('?'))).toEqual([]);
     fireEvent.click(adimlar().getByRole('button', { name: /Teknik özellikler/ }));
     await screen.findByRole('heading', { name: 'Mekanik ve fiziksel', level: 3 });
     expect(document.querySelectorAll('.tc-ek-no')).toHaveLength(0);

@@ -202,7 +202,7 @@ test.describe('M2 katalog', () => {
     expect(tasan, 'panelden taşan araç').toEqual([]);
   });
 
-  // 4520 a: 277 px'te yeni malzeme alt çubuğu (Geri, Özete geç, İleri) ve Sütunlar listesi ekrandan taşmaz.
+  // 4520 a: 277 px'te Sütunlar listesi, malzeme sayfası Düzenle düğmesi ve yeni malzeme alt çubuğu (kaydet; Geri, Özete geç, İleri) ekrandan taşmaz.
   test('dar ekranda sihirbaz alt çubuğu ve Sütunlar listesi ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
     await page.setViewportSize({ width: 277, height: 600 });
@@ -215,9 +215,14 @@ test.describe('M2 katalog', () => {
     await page.locator('.tc-mk-sutunlar > summary').click();
     await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
     await expect(page).toHaveURL(/\/malzemeler\/kart\//);
+    const duzenle = await page.getByRole('button', { name: 'Düzenle' }).boundingBox();
+    expect(duzenle!.x + duzenle!.width, 'malzeme sayfasında Düzenle ekrandan taşmaz').toBeLessThanOrEqual(277);
     const kimlik = decodeURIComponent(page.url().split('/kart/')[1]!.split('?')[0]!);
     await ac(`/malzemeler/yeni?kart=${encodeURIComponent(kimlik)}`);
     const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const kaydet = await alt.getByRole('button', { name: 'Değişiklikleri kaydet' }).boundingBox();
+    const cubuk0 = (await alt.boundingBox())!;
+    expect(kaydet!.x + kaydet!.width, 'Özette kaydet düğmesi alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk0.x + cubuk0.width + 1);
     await alt.getByRole('button', { name: 'Geri', exact: true }).click();
     await expect(alt.getByRole('button', { name: 'Özete geç' })).toBeVisible();
     const cubuk = (await alt.boundingBox())!;
