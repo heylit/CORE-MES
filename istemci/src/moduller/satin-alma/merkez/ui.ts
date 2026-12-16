@@ -337,9 +337,19 @@ function updateQuoteLive(): void {
 /* ================= teklif isteği ================= */
 // Seçilen tedarikçiler teklif tablosuna eklenir: Teklif al adımı ve Teklifler'in Yeni RFQ penceresi (4418 D8) aynı işi yapar.
 // 4450: eklemek teklif istemek değildir; gönderim tarihi boş kalır, form indirilince ya da e-posta gidince dolar.
-export function tedarikcileriEkle(r: PurchaseRequest, secilen: readonly string[], sonTarih: string): void {
+// 4508: kalemler verilirse yeni istek yalnız o kalemleri ister. Var olan seçimli isteğe seçim eklenir (çıkarılmaz); eski (bütün kalemler)
+// istek öyle kalır: ikinci eklemede hiçbir kalem düşmez (Risk T2-1).
+export function tedarikcileriEkle(r: PurchaseRequest, secilen: readonly string[], sonTarih: string, kalemler?: Readonly<Record<string, readonly string[]>>): void {
   const n = clone(r); n.rfqs = n.rfqs || [];
-  secilen.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) ex.dueDate = sonTarih; else n.rfqs.push({ supplierId: id, sentAt: null, dueDate: sonTarih }); });
+  const sira = (n.items || []).map(it => it.id);
+  secilen.forEach(id => {
+    const sec = kalemler?.[id];
+    const ex = n.rfqs.find(x => x.supplierId === id);
+    if (ex) {
+      ex.dueDate = sonTarih;
+      if (sec && ex.items) ex.items = sira.filter(k => ex.items!.includes(k) || sec.includes(k));
+    } else n.rfqs.push({ supplierId: id, sentAt: null, dueDate: sonTarih, ...(sec ? { items: sira.filter(k => sec.includes(k)) } : {}) });
+  });
   if (n.status === "draft") n.status = "rfq";
   saveRequest(n, `${secilen.length} tedarikçi eklendi: ${secilen.map(tedarikciAdi).join(", ")}`);
 }
