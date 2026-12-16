@@ -191,7 +191,8 @@ describe('3248-2 çalışma alanı', () => {
     expect(within(serit).getByRole('group', { name: 'YM-0013 yarı mamul akışı' }).children).toHaveLength(2);
     fireEvent.click(within(akis).getByRole('button', { name: /YM rotasını aç/ }));
     await waitFor(() => { expect(within(bolge).queryByRole('group', { name: 'YM-0013 yarı mamul akışı' })).toBeNull(); });
-    expect(within(bolge).getAllByText(/YM-0013 rotası/).length).toBeGreaterThan(0);
+    // 4521: ürün başlığı satırı yoktur; açılan ürün seçicide görünür.
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('YM-0013'); });
   }, 30000);
 
   it('mini harita bütün adımları taşır ve hattı kaydırır; klavyeyle de kayar', async () => {

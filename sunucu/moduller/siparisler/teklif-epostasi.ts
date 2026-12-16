@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { BELGE_EK_TOPLAM_EN_COK, belgeSablonuDoldur, type BelgeDegerleri } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
-import type { TeklifEpostasiGovdesi, TeklifEpostasiHazirligiCevabi, TeklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
-import { belgeEpostasiHazirligi, belgeSablonuIcerigi, belgeTaslagiKur, kisiIsEpostalari } from '../bildirim/disari.ts';
+import type { TeklifEpostasiGecmisiCevabi, TeklifEpostasiGovdesi, TeklifEpostasiHazirligiCevabi, TeklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
+import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, belgeTaslagiKur, kisiIsEpostalari } from '../bildirim/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { gecerliliksizMetin, teklifEpostasiCc } from './kurallar.ts';
@@ -19,6 +19,12 @@ const yuklenenler = dosyaTutamagi('siparisler');
 const YUKLENEN_TURLERI = ['pdf', 'png', 'jpeg', 'docx', 'xlsx', 'pptx'] as const;
 const TUR = 'satis-teklifi' as const;
 const TEKLIF_YOK = 'Teklif bulunamadı.';
+// Gönderim geçmişi teklif başınadır (bütün sürümler); satırda sürüm ayrıca yazılır.
+const belgeKaydi = (teklifId: number): string => `teklif:${String(teklifId)}`;
+
+// Ortam ayarı eksikliği satış kullanıcısına ayar adıyla değil, kime söyleyeceğiyle yazılır (ad Sistem Ayarları ve satın almada durur).
+const satisNedeni = (neden: string | null): string =>
+  neden === null ? 'Belge e-postası kapalı.' : neden.includes('TMIV2_') ? 'E-posta gönderimi sunucuda kurulmamış; sistem yöneticisine bildirin.' : neden;
 
 const gunMetni = (iso: string | null): string | null => (iso === null ? null : `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`);
 
@@ -45,7 +51,8 @@ export async function teklifEpostasiHazirlik(db: Db, k: Kullanici, teklifId: num
     '{teklif no}': `${teklif.no} · Sürüm ${String(surum.surum_no)}`, '{müşteri}': firma?.ad ?? null, '{geçerlilik}': gunMetni(surum.gecerlilik),
     '{gönderen}': k.ad, '{kurum}': (await kurumBilgisi(db)).unvan,
   };
-  const engel = !h.ozellik.acik ? h.ozellik.neden ?? 'Belge e-postası kapalı.' : !h.hesapVar ? 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.' : null;
+  const engel = !islemVarMi(k, 'siparisler.yaz') ? 'Teklifi yalnız satışta yazan kişi gönderir.'
+    : !h.ozellik.acik ? satisNedeni(h.ozellik.neden) : !h.hesapVar ? 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.' : null;
   return {
     acik: h.ozellik.acik, engel, hesapVar: h.hesapVar, alanAdlari: h.alanAdlari, firma: firma?.ad ?? '', kime: firma?.ePosta?.trim() || null,
     // Konu tek satırdır; yer tutucudan gelen değer satır sonu taşırsa boşluğa döner.
@@ -82,7 +89,7 @@ async function iletiTopla(db: Db, k: Kullanici, teklifId: number, g: TeklifEpost
   } finally {
     await yuklenenler.bagKaldir(db, kayit, null);
   }
-  return { teklif, firma, ekler };
+  return { teklif, firma, ekler, pdfOzeti: g.belge.ozet };
 }
 
 // "E-posta programında aç": PDF ve seçili ekler taslak dosyasıyla (.eml) gelir. Kuyruğa girmez, kayıt değişmez.
@@ -90,4 +97,21 @@ export async function teklifEpostasiTaslagi(db: Db, k: Kullanici, teklifId: numb
   const { teklif, firma, ekler } = await iletiTopla(db, k, teklifId, g);
   const eml = await belgeTaslagiKur(db, { kisiId: k.id, firmaAdi: firma?.ad ?? '', kime: g.kime, cc: g.cc, konu: g.konu, metin: g.metin, ekler }, new Date());
   return { ad: `${teklif.no}-S${String(g.surumNo)}.eml`, veri: Buffer.from(eml).toString('base64') };
+}
+
+// Sistemden gönderim (4516 a, D2): kişinin kendi hesabıyla belge e-postası kuyruğuna girer; Kime pencerede yazılan tek adrestir
+// (ADR 0015 ek 4). Ekler gönderim satırına kopyalanır; geçici bağ kalkar.
+export async function teklifEpostasiGonder(db: Db, k: Kullanici, teklifId: number, g: TeklifEpostasiGovdesi): Promise<TeklifEpostasiGecmisiCevabi> {
+  if (!islemVarMi(k, 'siparisler.fiyat-oku')) throw yetkiYok();
+  const { teklif, firma, ekler, pdfOzeti } = await iletiTopla(db, k, teklifId, g);
+  await belgeEpostasiKuyrugaAl(db, {
+    kisiId: k.id, belgeTuru: TUR, belgeKaydi: belgeKaydi(teklifId), belgeNo: `${teklif.no} · Sürüm ${String(g.surumNo)}`, belgeSurumu: g.surumNo, pdfOzeti,
+    firmaId: teklif.firma_id, firmaAdi: firma?.ad ?? '', kime: g.kime, cc: g.cc, konu: g.konu, metin: g.metin, ekler,
+  });
+  return teklifEpostasiGecmisi(db, teklifId);
+}
+
+export async function teklifEpostasiGecmisi(db: Db, teklifId: number): Promise<TeklifEpostasiGecmisiCevabi> {
+  if ((await sorgular.teklifGetir(db, teklifId)) === null) throw bulunamadi(TEKLIF_YOK);
+  return { gonderimler: await belgeGonderimGecmisi(db, TUR, belgeKaydi(teklifId)) };
 }
