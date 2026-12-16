@@ -3,7 +3,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   alarmlarCevabi, canliMakineAyrintisiCevabi, canliMakineParametresi, canliMakinelerCevabi, durumCevabi, duruslarCevabi, eslemeAtaGovdesi, eslemeCevabi,
-  eslemeKaldirGovdesi, eslemelerCevabi, gidenEmirleriCevabi, eslemeSorgusu, gidenCevabi, smartesEmirDurumlariCevabi, smartesEmirDurumlariSorgusu, smartesGidenIzlemeCevabi, smartesYenidenGonderCevabi, smartesYenidenGonderGovdesi, isEmriDurumlariCevabi, makineBulgulariCevabi, sayfaSorgusu, smartesHazirlikCevabi,
+  eslemeKaldirGovdesi, eslemelerCevabi, gidenEmirleriCevabi, eslemeSorgusu, gidenCevabi, smartesEmirDurumlariCevabi, smartesEmirDurumlariSorgusu, smartesGidenIzlemeCevabi, smartesYenidenGonderCevabi, smartesYenidenGonderGovdesi, smartesNumaraOnizlemesiCevabi, smartesNumaraCevirGovdesi, smartesNumaraCevirCevabi, isEmriDurumlariCevabi, makineBulgulariCevabi, sayfaSorgusu, smartesHazirlikCevabi,
   smartesKontrolCevabi, gelenAdEsleGovdesi, gelenAdKaldirGovdesi, gelenAdlarCevabi, gelenAdOnerileriOnaylaGovdesi, gelenAdSorgusu, listeOkuCevabi, gelenAdAktarimCevabi, gelenAdAktarGovdesi, gelenAdAktarSonucu,
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
@@ -313,6 +313,30 @@ export const uclar = [
     govde: smartesYenidenGonderGovdesi,
     cevap: smartesYenidenGonderCevabi,
     isle: ({ db, govde }) => servis.duranlariYenidenGonder(db, govde.isEmirleri),
+  }),
+  // 4529 D2: bir kerelik numara düzeltmesi. Önizleme SmartES'ten yalnız okur, istek sürerken transaction açık kalmasın diye dışında koşar.
+  // Çevirme isteği sıraya alır (yeniden göndermeyle aynı yetki, denetim kaydında adım ve numaralar); çevirme gönderim işinde yürür.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/numara-duzeltme',
+    yetki: 'ayarlar.yaz',
+    txDisi: true,
+    cevap: smartesNumaraOnizlemesiCevabi,
+    isle: ({ db }) => servis.numaraOnizlemesi(db, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/numara-duzeltme/cevir',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    govde: smartesNumaraCevirGovdesi,
+    cevap: smartesNumaraCevirCevabi,
+    isle: async ({ db, govde, denetimEki }) => {
+      const r = await servis.numaraDuzeltmeIstegi(db, govde.adimlar);
+      if (r.sirada === 0) throw cakisma('Seçilen adımların hiçbiri numara düzeltmesi beklemiyor.');
+      denetimEki(r.adimlar.map((a) => ({ olay: 'SmartES numara düzeltmesi istendi', isEmriId: a.isEmriId, eskiNo: a.smartesNo, yeniNo: a.hedefNo, erpId: String(a.isEmriId), takipNo: a.takipNo })));
+      return { sirada: r.sirada, atlanan: r.atlanan };
+    },
   }),
   // 3346: üretim emrinde SmartES gönderim rozeti; emri okuyan görür (emir listesi ve ayrıntısıyla aynı yetki). SmartES'e istek atmaz.
   uc({

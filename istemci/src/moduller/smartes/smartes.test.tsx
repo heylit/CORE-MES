@@ -7,6 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { MemoryRouter } from 'react-router-dom';
 import type {
+  SmartesNumaraOnizlemesiCevabi,
   DurumCevabi, EslemelerCevabi, FireHareketleriCevabi, GelenAdlarCevabi, GelenlerCevabi, GidenEmirleriCevabi, HamKayitCevabi, HesaplarCevabi,
   IsEmriDurumlariCevabi, OnerileriOnaylaCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
@@ -69,6 +70,7 @@ function sunucuKur(kullanici: Kullanici, ozel: (yol: string, yontem: string) => 
     const o = ozel(yol, yontem);
     if (o) return o;
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
+    if (yol === '/smartes/numara-duzeltme') return json(200, { hazir: true, ileti: null, adimlar: [] } satisfies SmartesNumaraOnizlemesiCevabi);
     if (yol.startsWith('/smartes/eslemeler?tur=istasyon')) return json(200, ESLEMELER);
     if (yol.startsWith('/smartes/eslemeler?tur=')) return json(200, { tur: yol.split('=')[1], satirlar: [], smartesListesi: null });
     if (yol === '/smartes/gelen-adlar?tur=fire') return json(200, FIRE_ADLARI);
@@ -389,6 +391,37 @@ describe('SmartES listeleri', () => {
     expect(cagrilar.filter((c) => c.yol === '/smartes/giden/yeniden-gonder')).toHaveLength(1);
     // 3700: tekrar korumalı komut istek kimliğiyle gider.
     expect(cagrilar.find((c) => c.yol === '/smartes/giden/yeniden-gonder')?.kimlik).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it('4529 D2: numarası çevrilecek adımlar giden sayfasının üstünde; Çevir yalnız tek kayıtla eşleşenleri, görülen SmartES numarasıyla gönderir', async () => {
+    const onizleme: SmartesNumaraOnizlemesiCevabi = {
+      hazir: true, ileti: null,
+      adimlar: [
+        { isEmriId: 11, hedefNo: 'ORN-1-10', smartesNo: 'SMRT00000000165', durum: 'cevrilecek', neden: null, sirada: false, sonDeneme: null },
+        { isEmriId: 12, hedefNo: 'ORN-1-20', smartesNo: null, durum: 'coklu', neden: 'SmartES’te 2 iş emri var', sirada: false, sonDeneme: null },
+      ],
+    };
+    const cagrilar = sunucuKur(YONETICI, (yol) => (yol === '/smartes/numara-duzeltme' ? json(200, onizleme)
+      : yol === '/smartes/numara-duzeltme/cevir' ? json(200, { sirada: 1, atlanan: 0 })
+        : yol.startsWith('/smartes/giden/emirler') ? json(200, { toplam: 0, sayfa: 1, sayfaBoyu: 20, sorunlu: 0, emirler: [] } satisfies GidenEmirleriCevabi) : null));
+    ac(<MemoryRouter><Giden /></MemoryRouter>);
+    expect(await screen.findByText('SmartES numara düzeltmesi')).toBeTruthy();
+    expect(screen.getByText('SMRT00000000165')).toBeTruthy();
+    expect(screen.getByText('Birden çok kayıt')).toBeTruthy();
+    const dugme = screen.getByRole('button', { name: 'Çevir (1)' });
+    fireEvent.click(dugme);
+    fireEvent.click(dugme);
+    await waitFor(() => { expect(cagrilar.find((c) => c.yol === '/smartes/numara-duzeltme/cevir')?.govde).toEqual({ adimlar: [{ isEmriId: 11, smartesNo: 'SMRT00000000165' }] }); });
+    expect(cagrilar.filter((c) => c.yol === '/smartes/numara-duzeltme/cevir')).toHaveLength(1);
+  });
+
+  it('4529 D2: bekleyen adım yoksa ya da kullanıcı gönderemiyorsa numara düzeltmesi görünmez', async () => {
+    const cagrilar = sunucuKur(IZLEYICI, (yol) => (yol.startsWith('/smartes/giden/emirler')
+      ? json(200, { toplam: 0, sayfa: 1, sayfaBoyu: 20, sorunlu: 0, emirler: [] } satisfies GidenEmirleriCevabi) : null));
+    ac(<MemoryRouter><Giden /></MemoryRouter>);
+    expect(await screen.findByText('Henüz gönderilen iş emri yok.')).toBeTruthy();
+    expect(screen.queryByText('SmartES numara düzeltmesi')).toBeNull();
+    expect(cagrilar.some((c) => c.yol === '/smartes/numara-duzeltme')).toBe(false);
   });
 
   it('giden emirler boşsa boş iletisi gösterir; yeniden gönder yetkisiz kullanıcıda görünmez', async () => {

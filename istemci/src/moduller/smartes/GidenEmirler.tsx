@@ -7,6 +7,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { NumaraDuzeltme } from './NumaraDuzeltme.tsx';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
 import './smartes.css';
 
@@ -186,6 +187,7 @@ export function Giden() {
           Planlı iş emirleri, istasyonu SmartES’te eşlenmişse operasyon operasyon SmartES’e gönderilir; her adımın hangi istasyon ve operasyon koduyla,
           hangi eşlemeyle gittiği burada görünür. Plandan düşen emir SmartES’te kapatılır, silinmez. Sorunlu emirler üstte ve açıktır.
         </p>
+        {gonderir && <NumaraDuzeltme />}
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}
         {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Liste alınamadı')} yenile={() => { void liste.refetch(); }} />}
         {v && (

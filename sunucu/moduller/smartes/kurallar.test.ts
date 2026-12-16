@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
-  acikSureler, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
+  acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
   ambarOku, ASGARI_PENCERE_MS, ATLAMA_ESIGI, durusOku, gonderimOzeti, isEmriParametreleri, kapanisParametreleri, kaliteOku, listedekiKodlar, okumaPenceresi,
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
@@ -163,6 +164,38 @@ describe('İş emri gönderimi (belge md. 39)', () => {
       { isEmriNo: 'UE-1-10', sureler: { hazirlik: 300, uretim: 66, yenileme: 0 } });
     assert.deepEqual(mevcutSureOku({ WORKORDER_NO: 'UE-1-10' }), { isEmriNo: 'UE-1-10', sureler: null });
     assert.equal(mevcutSureOku({ WORKORDER_NO: ' ' }), null);
+  });
+});
+
+describe('4529 D2: numara düzeltmesi kuralları', () => {
+  const e = { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'TMI-MM-00020', istasyon: 'TI1', operasyon: 'TRN10' };
+  const satir = (no: string, x: Partial<Record<'id' | 'takipNo' | 'stok' | 'istasyon' | 'operasyon' | 'erpId', string | null>> = {}) => ({
+    id: '1', no, takipNo: 'UE-1', stok: 'TMI-MM-00020 - 124021', istasyon: 'TI1 - Torna', operasyon: 'TRN10 - Torna 1.Operasyon', erpId: null, ...x,
+  });
+  test('ERP kimliği okunamıyorsa Takip No + istasyon + stok + operasyon kodu (bilgi alanının kodu); tek kayıt çevrilir', () => {
+    assert.deepEqual(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { operasyon: 'TRN20 - x' })]).satir?.no, 'SMRT1');
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { id: '2' })]).durum, 'coklu');
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1', { takipNo: 'UE-2' })]).durum, 'eslesmedi');
+  });
+  test('ERP kimliği okunuyorsa ERP kimliği + Takip No; hedef numara zaten varsa SmartES çevrilmiş sayılır', () => {
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1', { erpId: '7' }), satir('SMRT2', { erpId: '8' })]).satir?.no, 'SMRT1');
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1', { erpId: '8' })]).durum, 'eslesmedi');
+    assert.equal(numaraEslesmesi(e, [satir('UE-1-10'), satir('SMRT9')]).durum, 'smartes-cevrilmis');
+  });
+  test('eski özetten hedef numara ve alanlar okunur', () => {
+    const o = JSON.stringify([['WorkOrderNo', 'UE-1-10'], ['WorkstationCode', 'TI1'], ['OperationCode', 'TRN10'], ['StockNo', 'S'], ['TrackingNo', 'UE-1']]);
+    assert.deepEqual(eskiGonderimOku(7, o), { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'S', istasyon: 'TI1', operasyon: 'TRN10' });
+    assert.equal(eskiGonderimOku(7, 'bozuk'), null);
+  });
+  test('metodun parametreleri anlamıyla doldurulur; anlaşılmayan ya da iki yeni numara adı varsa çağrı yok', () => {
+    const s = satir('SMRT1', { id: '165' });
+    const r = numaraParametreleri([{ ad: 'ID' }, { ad: 'WorkOrdersNo' }, { ad: 'ErpID' }], s, 'UE-1-10', '7');
+    assert.deepEqual(r.tur === 'tamam' ? r.p : null, [['ID', '165'], ['WorkOrdersNo', 'UE-1-10'], ['ErpID', '7']]);
+    const eskiYeni = numaraParametreleri([{ ad: 'OldWorkOrdersNo' }, { ad: 'NewWorkOrdersNo' }], s, 'UE-1-10', '7');
+    assert.deepEqual(eskiYeni.tur === 'tamam' ? eskiYeni.p : null, [['OldWorkOrdersNo', 'SMRT1'], ['NewWorkOrdersNo', 'UE-1-10']]);
+    assert.equal(numaraParametreleri([{ ad: 'WorkOrdersNo' }, { ad: 'Serbest' }], s, 'UE-1-10', '7').tur, 'fark');
+    assert.equal(numaraParametreleri([{ ad: 'WorkOrdersNo' }, { ad: 'NewNo' }], s, 'UE-1-10', '7').tur, 'fark');
+    assert.equal(numaraParametreleri(null, s, 'UE-1-10', '7').tur, 'fark');
   });
 });
 
@@ -660,5 +693,42 @@ describe('3760: SmartES ACTIVITY satırından CORE hareketleri', () => {
     const d = yeniHareketler(iz, degisen, t(5));
     assert.deepEqual(d.map((h) => [h.tur, h.aktiviteAdi]), [['zaman-degisti', `baslat:${t(3).toISOString()}`]]);
     assert.deepEqual(yeniHareketler(izle(d, iz), degisen, t(6)), []);
+  });
+});
+
+describe('4531 D2: iş emri aynası kuralları', () => {
+  test('satır kimlik ve numarasız okunmaz; adetler eksi olamaz, bayraklar yoksa false', () => {
+    assert.equal(aynaSatiriOku({ WORKORDER_NO: 'ORN-1' }), null);
+    assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: '  ' }), null);
+    const s = aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-1 ', TOTAL_QUANTITY: '12,5', PRODUCED_QUANTITY: '-1', ISDONE: 'true' });
+    assert.equal(s?.smartesId, 3);
+    assert.equal(s?.no, 'ORN-1');
+    assert.equal(s?.adet, 12.5);
+    assert.equal(s?.uretilen, null);
+    assert.equal(s?.bitti, true);
+    assert.equal(s?.pasif, false);
+  });
+  test('CORE adımı önce; alınmış satır alınmış kalır; bitti ya da pasif kapandi, değilse bekliyor', () => {
+    const core = (no: string, erp: string | null) => (no === 'ORN-C' || erp === '7' ? 7 : null);
+    const x = { no: 'ORN-E', erpId: null, pasif: false, bitti: false };
+    assert.deepEqual(aynaDurumu({ ...x, no: 'ORN-C' }, 'bekliyor', core), { durum: 'core', isEmriId: 7 });
+    assert.deepEqual(aynaDurumu({ ...x, erpId: '7' }, null, core), { durum: 'core', isEmriId: 7 });
+    assert.deepEqual(aynaDurumu(x, 'alindi', core), { durum: 'alindi', isEmriId: null });
+    assert.deepEqual(aynaDurumu({ ...x, bitti: true }, null, core), { durum: 'kapandi', isEmriId: null });
+    assert.deepEqual(aynaDurumu(x, 'kapandi', core), { durum: 'bekliyor', isEmriId: null });
+  });
+  test('sıradaki iş: süren tam okuma imleçten geriye; gün dolunca tam; 5 dakikada pencere; arada erken', () => {
+    const simdi = new Date('2026-12-16T12:00:00Z');
+    const bos = { tamImlec: null, tamBaslangic: null, bosSayfa: 0, sonTam: null, sonPencere: null, acilisAni: null };
+    const ilk = aynaSiradakiIs(bos, simdi);
+    assert.equal(ilk.tur, 'tam');
+    assert.equal(ilk.tur === 'tam' && simdi.getTime() - ilk.bas.getTime(), AYNA_SAYFA_GUN * 86_400_000);
+    const imlec = new Date('2025-01-01T00:00:00Z');
+    const suren = aynaSiradakiIs({ ...bos, tamImlec: imlec, tamBaslangic: simdi }, simdi);
+    assert.equal(suren.tur === 'tam' && suren.son.getTime(), imlec.getTime());
+    const sonTam = new Date(simdi.getTime() - 60 * 60_000);
+    assert.equal(aynaSiradakiIs({ ...bos, sonTam, sonPencere: new Date(simdi.getTime() - 4 * 60_000) }, simdi).tur, 'erken');
+    assert.equal(aynaSiradakiIs({ ...bos, sonTam, sonPencere: new Date(simdi.getTime() - 5 * 60_000) }, simdi).tur, 'pencere');
+    assert.equal(aynaSiradakiIs({ ...bos, sonTam: new Date(simdi.getTime() - 24 * 60 * 60_000), sonPencere: simdi }, simdi).tur, 'tam');
   });
 });

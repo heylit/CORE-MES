@@ -3,7 +3,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   AlarmKaydi, AmbarKaydi, DurusKaydi, EslemeTuru, HareketIzi, YeniHareket, IlerlemeKaydi, IsEmriDurumuKaydi, KaliteKaydi, ListeKaydi, ListeTuru, MakineDurumu, MakineOkumasi,
-  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi,
+  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri,
 } from './kurallar.ts';
 
 /* ---------------- eşleme ---------------- */
@@ -191,6 +191,12 @@ export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Dat
      ORDER BY son_deneme, is_emri_id LIMIT $3`,
     [listedekiler, simdi, sinir, haric],
   );
+}
+
+// 4529 D2: özetinde `imi` geçen (16.12 numarasız gönderilmiş) kapanmamış satırlar.
+export function eskiBicimGidenler(db: Db, imi: string): Promise<GidenSatiri[]> {
+  return db.sorgu<GidenSatiri>(
+    `SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE durum <> 'kapandi' AND strpos(coalesce(ozet, ''), $1) > 0 ORDER BY is_emri_id`, [imi]);
 }
 
 export interface GidenDenemesi {
@@ -1517,4 +1523,74 @@ export async function gecisOzeti(db: Db): Promise<GecisOzeti> {
        (SELECT count(*)::int FROM smartes_hareket WHERE durum = 'kisi-bekliyor') AS "kisiBekleyenHareket"`,
   );
   return r!;
+}
+
+/* ---------------- 4531 D2: iş emri aynası ---------------- */
+
+export function aynaOkumaDurumu(db: Db): Promise<AynaOkumaDurumu> {
+  return db.tek<AynaOkumaDurumu>(
+    `SELECT tam_imlec AS "tamImlec", tam_baslangic AS "tamBaslangic", bos_sayfa AS "bosSayfa", son_tam AS "sonTam", son_pencere AS "sonPencere", acilis_ani AS "acilisAni"
+       FROM smartes_is_emri_okuma WHERE tek`,
+  ).then((d) => d ?? { tamImlec: null, tamBaslangic: null, bosSayfa: 0, sonTam: null, sonPencere: null, acilisAni: null });
+}
+
+export async function aynaOkumaYaz(db: Db, d: Omit<AynaOkumaDurumu, 'acilisAni'> & { acilisYaz: Date | null; sonHata: string | null }): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO smartes_is_emri_okuma (tek, tam_imlec, tam_baslangic, bos_sayfa, son_tam, son_pencere, acilis_ani, son_hata)
+     VALUES (true, $1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (tek) DO UPDATE SET tam_imlec = EXCLUDED.tam_imlec, tam_baslangic = EXCLUDED.tam_baslangic, bos_sayfa = EXCLUDED.bos_sayfa,
+       son_tam = EXCLUDED.son_tam, son_pencere = EXCLUDED.son_pencere, acilis_ani = coalesce(smartes_is_emri_okuma.acilis_ani, EXCLUDED.acilis_ani),
+       son_hata = EXCLUDED.son_hata`,
+    [d.tamImlec, d.tamBaslangic, d.bosSayfa, d.sonTam, d.sonPencere, d.acilisYaz, d.sonHata],
+  );
+}
+
+export async function aynaHatasiYaz(db: Db, hata: string): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO smartes_is_emri_okuma (tek, son_hata) VALUES (true, $1) ON CONFLICT (tek) DO UPDATE SET son_hata = EXCLUDED.son_hata`, [hata]);
+}
+
+// CORE'un gönderdiği adımlar: SmartES numarası (giden kutusu) ve adım kimliği (ErpID).
+export async function coreGidenleri(db: Db): Promise<{ noyaGore: Map<string, number>; kimlikler: Set<number> }> {
+  const r = await db.sorgu<{ isEmriId: number; no: string }>(`SELECT is_emri_id AS "isEmriId", smartes_is_emri_no AS no FROM smartes_giden`);
+  return { noyaGore: new Map(r.map((x) => [x.no.trim(), x.isEmriId])), kimlikler: new Set(r.map((x) => x.isEmriId)) };
+}
+
+export async function aynaDurumlari(db: Db, kimlikler: readonly number[]): Promise<Map<number, AynaDurumu>> {
+  const r = await db.sorgu<{ id: string; durum: AynaDurumu }>(`SELECT smartes_id::text AS id, durum FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])`, [kimlikler]);
+  return new Map(r.map((x) => [Number(x.id), x.durum]));
+}
+
+export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: AynaDurumu; isEmriId: number | null })[], zaman: Date): Promise<void> {
+  if (satirlar.length === 0) return;
+  const gelen = satirlar.map((x) => ({
+    smartes_id: x.smartesId, smartes_no: x.no, takip_no: x.takipNo, stok: x.stok, operasyon: x.operasyon, istasyon: x.istasyon, makine: x.makine,
+    adet: x.adet, uretilen: x.uretilen, is_emri_tarihi: x.isEmriTarihi, termin: x.termin, pasif: x.pasif, bitti: x.bitti, smartes_guncelleme: x.guncelleme,
+    erp_id: x.erpId, ham: x.ham, durum: x.durum, is_emri_id: x.isEmriId,
+  }));
+  // Taban: senkron açılana (ilk tam okuma bitene) kadar satırın son görülen üretilen adedi; açılıştan sonra sabit, o zaman ilk görülen satırda 0.
+  await db.sorgu(
+    `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, istasyon, makine, adet, uretilen, taban_uretilen, is_emri_tarihi, termin,
+                                  pasif, bitti, smartes_guncelleme, erp_id, ham, durum, is_emri_id, ilk_okuma, son_okuma)
+     SELECT x.smartes_id, x.smartes_no, x.takip_no, x.stok, x.operasyon, x.istasyon, x.makine, x.adet, x.uretilen,
+            CASE WHEN (SELECT acilis_ani FROM smartes_is_emri_okuma WHERE tek) IS NULL THEN coalesce(x.uretilen, 0) ELSE 0 END,
+            x.is_emri_tarihi, x.termin, x.pasif, x.bitti, x.smartes_guncelleme, x.erp_id, x.ham, x.durum, x.is_emri_id, $2, $2
+       FROM jsonb_to_recordset($1::jsonb) AS x(smartes_id bigint, smartes_no text, takip_no text, stok text, operasyon text, istasyon text, makine text,
+            adet numeric, uretilen numeric, is_emri_tarihi timestamptz, termin timestamptz, pasif boolean, bitti boolean, smartes_guncelleme timestamptz,
+            erp_id text, ham jsonb, durum text, is_emri_id int)
+     ON CONFLICT (smartes_id) DO UPDATE SET smartes_no = EXCLUDED.smartes_no, takip_no = EXCLUDED.takip_no, stok = EXCLUDED.stok, operasyon = EXCLUDED.operasyon,
+       istasyon = EXCLUDED.istasyon, makine = EXCLUDED.makine, adet = EXCLUDED.adet, uretilen = EXCLUDED.uretilen, is_emri_tarihi = EXCLUDED.is_emri_tarihi,
+       termin = EXCLUDED.termin, pasif = EXCLUDED.pasif, bitti = EXCLUDED.bitti, silindi = false, smartes_guncelleme = EXCLUDED.smartes_guncelleme,
+       erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham, durum = EXCLUDED.durum, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma,
+       taban_uretilen = CASE WHEN (SELECT acilis_ani FROM smartes_is_emri_okuma WHERE tek) IS NULL THEN EXCLUDED.taban_uretilen ELSE smartes_is_emri.taban_uretilen END`,
+    [JSON.stringify(gelen), zaman],
+  );
+}
+
+// Tam okumada görülmeyen satır SmartES'te silinmiştir; yalnız taranan aralıktaki (iş emri tarihi alt sınırdan yeni) satırlar. Durum ve
+// adım bağı değişmez: yeniden görülen satır silindi işaretini kaybeder, bağıyla devam eder.
+export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date): Promise<number> {
+  const r = await db.sorgu<{ smartes_id: string }>(
+    `UPDATE smartes_is_emri SET silindi = true WHERE NOT silindi AND son_okuma < $1 AND is_emri_tarihi >= $2 RETURNING smartes_id`, [tamBaslangic, alt]);
+  return r.length;
 }
