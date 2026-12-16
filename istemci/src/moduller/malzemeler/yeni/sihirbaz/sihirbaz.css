@@ -427,3 +427,10 @@
   cursor: pointer; border: thin solid var(--edge); border-radius: var(--yari-1); background: var(--panel-solid);
 }
 .tc-my-sb-satir[aria-checked='true'] { border-color: var(--ink); outline: var(--pay-ince) solid var(--ink); }
+/* 4520 a: form adımı genişte iki sütun; sağ sütun (kesit ve ağırlık) kaydırırken görünür kalır. */
+.tc-my-form-izgara { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
+.tc-my-form-sol, .tc-my-form-sag { display: grid; gap: var(--b-3); min-width: 0; align-content: start; }
+@container (width >= 52rem) {
+  .tc-my-form-izgara { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
+  .tc-my-form-sag { position: sticky; top: var(--b-3); }
+}
