@@ -106,6 +106,8 @@ describe('kisaFirmaAdi', () => {
   it('kısa ad olduğu gibi kalır; tek kelime silinmez', () => {
     expect(kisaFirmaAdi('ORN Serbest Atölye')).toBe('ORN Serbest Atölye');
     expect(kisaFirmaAdi('Ticaret')).toBe('Ticaret');
+    // Şirket türüyle bitmeyen ad kısalmaz.
+    expect(kisaFirmaAdi('ORN Takım Sanayi')).toBe('ORN Takım Sanayi');
   });
   it('kalan ad uzunsa kelime sınırında kesilir', () => {
     const k = kisaFirmaAdi('ORN UZUN ADLI METAL KAPLAMA BOYA İMALAT TAŞIMACILIK SANAYİ TİCARET LİMİTED ŞİRKETİ');
