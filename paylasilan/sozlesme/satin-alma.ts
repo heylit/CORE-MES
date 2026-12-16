@@ -400,6 +400,9 @@ const talepAlanlari = {
   // 2611 a: emre bağlı olmayan talebin projesi; alımın bedeli proje maliyetine gider. Emirli talepte boştur (proje emirden gelir).
   // Gelmeyen alan kayıttaki projeyi korur: alanı bilmeyen istemci kaydederken projeyi silmez.
   projeId: z.number().int().positive().max(2147483647).nullable().optional(),
+  // 4543 a: talebin kategorisi; ayardaki listeden seçilir ya da serbest yazılır, davranış taşımaz. Boş metin boştur; gelmeyen alan
+  // kayıttakini korur.
+  kategori: z.string().trim().max(60).transform((x) => x || null).nullable().optional(),
   agirliklar: agirliklarSemasi.nullable(),
   kalemler: z.array(kalemSemasi).max(200),
   teklifIstekleri: z.array(teklifIstegiSemasi).max(50),
@@ -696,6 +699,9 @@ export const parcaliOnayaGonderCevabi = z.object({ kaynak: talepSemasi, ayrilan:
 // 2611 a: talepte seçilebilen projeler (yalnız aktif); talep açan projeler.oku yetkisini taşımayabilir.
 export const projeSecenekleriCevabi = z.object({ projeler: z.array(projeSecenegiSemasi) });
 export type ProjeSecenekleriCevabi = z.output<typeof projeSecenekleriCevabi>;
+// 4543 a: talep formunun kategori önerileri (satın alma ayarındaki liste); talep açan satın alma ayarlarını okumayabilir.
+export const talepKategorileriCevabi = z.object({ kategoriler: z.array(z.string()) });
+export type TalepKategorileriCevabi = z.output<typeof talepKategorileriCevabi>;
 export const acikEmirlerCevabi = z.object({
   // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
   emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional() })),
@@ -804,6 +810,8 @@ export const ayarlarSemasi = z.object({
   // 2238-3 c: aylikFaizYuzdesi vadenin puanlandığı kredi faizidir; mevduat yanında gösterilir. İkisi de finansın yıllık oranının aylığı.
   kurlar: z.array(z.object({ paraBirimi: z.enum(PARA_BIRIMLERI), kur: ondalikMetinSemasi.nullable(), aylikFaizYuzdesi: ondalikMetinSemasi.nullable(), mevduatAylikFaizYuzdesi: ondalikMetinSemasi.nullable().optional() })),
   kategoriler: z.array(z.string()),
+  // 4543 a: talep kategorileri listesi (talep açarken önerilir); eski sunucu göndermez.
+  talepKategorileri: z.array(z.string()).optional(),
   // 3401-1 a: yıllık bütçe fiyat görmeyene boş gelir.
   birimler: z.array(z.object({ ad: z.string(), yillikButce: ondalikMetinSemasi.nullable() })),
   // 2397 b: basamağın rolü (boş: onaylama yetkisi yeter). Sunucu her zaman yazar; eski ekran fikstürleri için isteğe bağlı.
@@ -830,6 +838,8 @@ export const ayarlarKaydetGovdesi = z.object({
   // Yalnız para birimi listesi ve sırası; kur ve faiz finansın tablosuna finans uçlarıyla yazılır (937 b).
   kurlar: z.array(z.object({ paraBirimi: z.enum(PARA_BIRIMLERI) })).min(1).max(4),
   kategoriler: z.array(z.string().trim().min(1).max(60)).max(100),
+  // 4543 a: gelmezse kayıttaki liste korunur (alanı bilmeyen eski ekran silmez).
+  talepKategorileri: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
   birimler: z.array(z.object({ ad: z.string().trim().min(1).max(60), yillikButce: eksiOlmayan })).max(100),
   // Rolü göndermeyen (eski) ekranın kaydı aynı adlı basamağın rolünü korur; null rolü kaldırır.
   // Kişileri göndermeyen ekranın kaydı da aynı basamağın kişilerini korur; boş dizi kaldırır.
@@ -1116,6 +1126,8 @@ export const hizliAcGovdesi = z.object({
   uretimEmriId: z.number().int().positive().max(2147483647).nullable().prefault(null),
   // 4507 (madde 1): emirsiz talebin projesi; emirli talepte boştur (proje emirden gelir, sunucu reddeder).
   projeId: z.number().int().positive().max(2147483647).nullable().optional(),
+  // 4543 a: talebin kategorisi (seçilir ya da yazılır); boş bırakılabilir.
+  kategori: z.string().trim().max(60).transform((x) => x || null).nullable().optional(),
   kalemler: z.array(hizliKalemSemasi).min(1, 'En az bir kalem girin.').max(50),
 });
 export const TALEP_SEBEPLERI = ['elle', 'fason', 'plan', 'siparis', 'emir'] as const;
@@ -1150,6 +1162,8 @@ export const talebimSemasi = z.object({
   // 4414: Talepler herkesin talebini gösterir; talep eden, öncelik, teklif sayıları ve sipariş numarası herkese, fiyat ve firma hiç gelmez.
   // `benim`: oturumdaki kişi talebi açan ya da adına açılan kişidir (düzenleme, alternatif izni ve çizim yalnız onda).
   talepEdenAdi: z.string().nullable().optional(),
+  // 4543 a: talebin kategorisi; kategorisiz talepte null, eski sunucu göndermez.
+  kategori: z.string().nullable().optional(),
   benim: z.boolean().optional(),
   oncelik: z.enum(ONCELIKLER).optional(),
   // Teklif istenmemişse null. Sayılar firma adı taşımaz.
@@ -1195,6 +1209,8 @@ export const talebimSemasi = z.object({
 export const talebimiDuzenleGovdesi = z.object({
   ihtiyacTarihi: tarih.nullable().prefault(null),
   aciklama: metin(4000),
+  // 4543 a: gelmezse talebin kategorisi korunur.
+  kategori: z.string().trim().max(60).transform((x) => x || null).nullable().optional(),
   kalemler: z.array(hizliKalemSemasi.pick({ malzemeNo: true, ad: true, birim: true, miktar: true, aciklama: true, kabul: true, alternatifKartlari: true, alternatifKartlariYenile: true, ihtiyacTarihi: true })
     .extend({ id: uuid.nullable().prefault(null) })).min(1, 'En az bir kalem girin.').max(50),
   ...beklenenSurum,
@@ -1365,6 +1381,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-onayli-liste': { cevap: OnayliListeCevabi };
   'GET /satin-alma-acik-emirler': { cevap: AcikEmirlerCevabi };
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
+  'GET /satin-alma-talepleri/kategori-secenekleri': { cevap: TalepKategorileriCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };
   'GET /satin-alma-taleplerim': { sorgu: z.input<typeof taleplerimSorgusu>; cevap: TaleplerimCevabi };
   'GET /satin-alma-taleplerim/:id/surec': { cevap: TalepSureci };

@@ -593,7 +593,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'rfq', 'teklif', 'siparis', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'islem']);
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
     expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');

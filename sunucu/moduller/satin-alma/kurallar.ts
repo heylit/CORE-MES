@@ -385,7 +385,7 @@ const govdeIzi = (t: TalepYazimi, durumHaric: boolean): string => {
   // Yalnız talebin kendi alanları; sunucunun verdiği salt okunur alanlar (no, ad, sürüm, tarihler) karşılaştırılmaz.
   const g = { baslik: t.baslik, birim: t.birim, talepEdenKisiId: t.talepEdenKisiId, oncelik: t.oncelik, ihtiyacTarihi: t.ihtiyacTarihi,
     notlar: t.notlar, iptalNedeni: t.iptalNedeni, kalemler: t.kalemler, uretimEmriId: t.uretimEmriId,
-    projeId: t.projeId ?? null };
+    projeId: t.projeId ?? null, kategori: t.kategori ?? null };
   return izi({ ...g, ...(durumHaric ? {} : { durum: t.durum }) });
 };
 // Satın almanın işi: teklif, istek, karar, senaryo, ağırlık. Siparişte yalnız satın almanın alanları (teslim bilgisi stoktan okunur).
@@ -1606,7 +1606,7 @@ export function talebim(
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   return {
     id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, statu: talepStatusu(t), talepOnayiReddi: talepOnayiReddi(t.talepOnaylari ?? []),
-    ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null,
+    ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null, kategori: t.kategori ?? null,
     surum: t.surum, aciklama: t.notlar, duzenlenebilir: talebimDuzenlenirMi(t),
     guncellenebilir: guncellemeReddi(t, t.kalemler.some((k) => bag(k.id).uygulanan !== null || bag(k.id).fasonAdim !== null)) === null,
     ...(t.guncellemeGrubu === undefined ? {} : { guncellemeGrubu: t.guncellemeGrubu }),
@@ -2548,7 +2548,8 @@ export const BIRLESIK_KALEM_SINIRI = 200;
 export function birlesmeProjesiReddi(kaynaklar: readonly Partial<Pick<Talep, 'proje'>>[]): string | null {
   return new Set(kaynaklar.map((t) => t.proje?.id ?? null)).size > 1 ? ILETILER.birlesmeProjesi : null;
 }
-export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' | 'ihtiyacTarihi' | 'oncelik' | 'uretimEmriId'> & Partial<Pick<Talep, 'proje'>>)[]): TalepYazimi {
+// 4543 a: kaynakların hepsi aynı kategorideyse birleşik talep onu alır, değilse kategorisizdir.
+export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' | 'ihtiyacTarihi' | 'oncelik' | 'uretimEmriId'> & Partial<Pick<Talep, 'proje' | 'kategori'>>)[]): TalepYazimi {
   const tarihler = kaynaklar.flatMap((t) => (t.ihtiyacTarihi === null ? [] : [t.ihtiyacTarihi])).sort();
   const oncelik = ONCELIKLER[Math.max(...kaynaklar.map((t) => ONCELIKLER.indexOf(t.oncelik)))]!;
   const emirler = new Set(kaynaklar.map((t) => t.uretimEmriId));
@@ -2557,6 +2558,7 @@ export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' 
     id, baslik: baslik.length > 160 ? `${baslik.slice(0, 159)}…` : baslik, birim: null, talepEdenKisiId: null, oncelik,
     ihtiyacTarihi: tarihler[0] ?? null, notlar: '', durum: 'taslak', iptalNedeni: '',
     uretimEmriId: emirler.size === 1 ? [...emirler][0]! : null, projeId: kaynaklar[0]?.proje?.id ?? null, agirliklar: null,
+    kategori: new Set(kaynaklar.map((t) => t.kategori ?? null)).size === 1 ? kaynaklar[0]?.kategori ?? null : null,
     kalemler: [], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
   };
 }

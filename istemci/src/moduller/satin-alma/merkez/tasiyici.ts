@@ -219,6 +219,7 @@ function ayarEkrana(a: Ayarlar): Settings {
     weights: { cost: a.agirliklar.maliyet, lead: a.agirliklar.termin, supplier: a.agirliklar.tedarikci, warranty: a.agirliklar.garanti },
     validityDays: a.gecerlilikGun, minQuotes: a.enAzTeklif, priceAlertPct: Number(a.fiyatUyariYuzdesi), ratesDate: a.kurTarihi ?? '',
     categories: a.kategoriler, departments: a.birimler.map((b) => ({ name: b.ad, budget: Number(b.yillikButce) })),
+    ...(a.talepKategorileri === undefined ? {} : { talepCategories: a.talepKategorileri }),
     approvalLimits: onayLimitleriEkrana(a.onayLimitleri),
     ...(a.onayKademesi === undefined ? {} : { onayKademesi: a.onayKademesi }), dortGoz: a.dortGoz, version: a.surum,
   };
@@ -383,6 +384,7 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       // Kur ve faiz finansındır (SA3 a, 937 b): yalnız para birimi listesi gider.
       kurlar: (Object.keys(s.currencies) as Currency[]).map((c) => ({ paraBirimi: c })),
       kategoriler: s.categories, birimler: s.departments.map((b) => ({ ad: b.name, yillikButce: ond(b.budget, 2) })),
+      ...(s.talepCategories === undefined ? {} : { talepKategorileri: s.talepCategories }),
       onayLimitleri: onayLimitleriGovdesi(s.approvalLimits), surum: s.version ?? 1,
     }, ...sure });
     applyLocal('settings', id, ayarEkrana(a));
