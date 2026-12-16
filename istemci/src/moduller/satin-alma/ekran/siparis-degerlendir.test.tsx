@@ -22,15 +22,17 @@ const DEGERLENDIRILMIS: SiparisDegerlendirmesi = {
   bekliyor: false, oneri: { termin: true, kalite: true },
   kayit: { fiyat: true, vade: true, termin: true, kalite: false, dfYok: true, puan: 65, notlar: 'ORN yüzey', degerlendirenAdi: 'ORN Kişi', zaman: '2026-12-10T10:00:00.000+03:00', surum: 2 },
 };
-function siparisli(id: string, no: string, siparisId: number, ek: { teslim?: string; degerlendirme?: SiparisDegerlendirmesi } = {}): PurchaseRequest {
+function siparisli(id: string, no: string, siparisId: number, ek: { teslim?: string; degerlendirme?: SiparisDegerlendirmesi; onayli?: boolean } = {}): PurchaseRequest {
   return {
-    id, no: `ST-${id}`, title: `ORN talep ${id}`, department: '', requester: '', priority: 'normal', needDate: '2026-12-15', notes: '', status: 'ordered', projeId: null,
+    id, no: `ST-${id}`, title: `ORN talep ${id}`, department: '', requester: '', priority: 'normal', needDate: '2026-12-15', notes: '', status: ek.onayli ? 'approval' : 'ordered', projeId: null,
     items: [{ id: `${id}-k1`, materialId: null, name: 'ORN-MIL-20', spec: '', qty: 12, unit: 'adet' }],
     rfqs: [], quotes: [teklif(`q${id}`, 'fa', `${id}-k1`)], log: [], createdAt: Date.now(),
     award: {
       mode: 'single', quoteId: `q${id}`, reason: '', by: '', decidedAt: '2026-11-20', orderNo: no, orderDate: '2026-11-21', expectedDate: '2026-12-20', deliveredDate: ek.teslim ?? '',
       lines: [{ id: siparisId, itemId: `${id}-k1`, quoteId: `q${id}`, qty: 12, unit: 'adet', received: ek.teslim ? 12 : null }],
-      siparisId, grup: null, ...(ek.degerlendirme ? { degerlendirme: ek.degerlendirme } : {}),
+      siparisId, grup: null,
+      ...(ek.onayli ? { approvals: [{ id: 'o', at: 1, by: 'u', name: 'ORN Onaycı', decision: 'approved', note: '' }] } : {}),
+      ...(ek.degerlendirme ? { degerlendirme: ek.degerlendirme } : {}),
     },
   } as unknown as PurchaseRequest;
 }
@@ -45,6 +47,8 @@ beforeEach(() => {
     siparisli('a', 'ORN-SP-1', 11, { teslim: '2026-12-11', degerlendirme: BEKLIYOR }),
     siparisli('b', 'ORN-SP-2', 12, { teslim: '2026-12-09', degerlendirme: DEGERLENDIRILMIS }),
     siparisli('c', 'ORN-SP-3', 13, { degerlendirme: { bekliyor: false, kayit: null, oneri: { termin: null, kalite: null } } }),
+    siparisli('d', 'ORN-SP-4', 14, { teslim: '2026-12-08', degerlendirme: { bekliyor: false, kayit: null, oneri: { termin: true, kalite: null } } }),
+    siparisli('e', 'ORN-SP-5', 15, { teslim: '2026-12-08', degerlendirme: BEKLIYOR, onayli: true }),
 ].map((r) => [r.id, r]));
   S.materials = {};
   S.suppliers = { fa: { id: 'fa', name: 'ORN Tedarikçi A' } as never };
@@ -82,6 +86,15 @@ describe('4509 D4: Siparişler değerlendirme', () => {
     expect(within(b).getByText('Puan 65')).toBeTruthy();
     expect(within(b).getByRole('button', { name: 'Düzelt' })).toBeTruthy();
     expect(within(satir('ORN-SP-3')).queryByRole('button', { name: /Değerlendir|Düzelt/ })).toBeNull();
+    // Beklemeye düşmemiş teslimli sipariş (Logo'dan alınan, eski) elle değerlendirilir.
+    const d = satir('ORN-SP-4');
+    expect(within(d).queryByText('Değerlendirme bekliyor')).toBeNull();
+    expect(within(d).getByRole('button', { name: 'Değerlendir' })).toBeTruthy();
+    // Onaylanmış (siparişi verilmemiş) kararda değerlendirme taşınmaz: yalnız Onaylandı, düğme yok.
+    const e = satir('ST-e');
+    expect(within(e).getByText('Onaylandı')).toBeTruthy();
+    expect(within(e).queryByText('Değerlendirme bekliyor')).toBeNull();
+    expect(within(e).queryByRole('button', { name: /^(Değerlendir|Düzelt)$/ })).toBeNull();
     cleanup();
     ciz(['satin-alma.oku']);
     durumSec('hepsi');

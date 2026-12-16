@@ -211,7 +211,7 @@ export function Siparisler() {
 
   const kilit = fiyatKilitli();
   const logo = useKurumLogosu(!kilit && belge !== null);
-  // Her bilgi kendi sütununda, tek satır (4435): hücre sıralanır, süzülür ve CSV'ye tek değer gider. Önce no, durum, tedarikçi, talep,
+  // Her bilgi kendi sütununda, tek satır (4435): hücre sıralanır, süzülür ve CSV'ye tek değer gider. Önce no, işlem, durum, tedarikçi, talep,
   // beklenen teslim, termin, gelen, tutar, Logo ve PDF; ikincil sütunlar (sipariş tarihi, kalan, RFQ) sağda. Gecikme ayrı "Termin" sütunu; durumda tek rozet.
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
     {
@@ -225,6 +225,15 @@ export function Siparisler() {
           : (s.orderNo || '–')),
     },
     {
+      // 4509: bekleyen sipariş "Değerlendir"; değerlendirilmiş sipariş düzeltilir. Bekleme dışı teslimli sipariş (Logo'dan alınan, eski) elle
+      // değerlendirilir. Numaradan hemen sonra durur: geniş durum rozeti düğmeyi 768'de kayan tablonun dışına itmesin.
+      anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, kartta: true, csv: false,
+      hucre: (s) => (!yazar || !s.degerlendirme || s.siparisId === null ? null
+        : s.degerlendirme.bekliyor ? <Dugme tur="birincil" simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme>
+          : s.degerlendirme.kayit ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Düzelt</Dugme>
+            : s.teslim ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme> : null),
+    },
+    {
       anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true,
       csv: (s) => [s.degerlendirme?.bekliyor ? 'Değerlendirme bekliyor' : s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor', puanMetni(s)].filter(Boolean).join(' · '),
       hucre: (s) => (s.degerlendirme?.bekliyor ? <span className="sa-sd-durum"><Rozet ton="uyari">Değerlendirme bekliyor</Rozet></span> : (
@@ -233,14 +242,6 @@ export function Siparisler() {
           {s.degerlendirme?.kayit ? <>{' '}<Rozet ton="bilgi" gorunum="cizgi">{puanMetni(s)}</Rozet></> : null}
         </span>
       )),
-    },
-    {
-      // 4509: bekleyen sipariş "Değerlendir"; değerlendirilmiş sipariş düzeltilir. Bekleme dışı teslimli sipariş (Logo'dan alınan, eski) elle değerlendirilir.
-      anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, kartta: true, csv: false,
-      hucre: (s) => (!yazar || !s.degerlendirme || s.siparisId === null ? null
-        : s.degerlendirme.bekliyor ? <Dugme tur="birincil" simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme>
-          : s.degerlendirme.kayit ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Düzelt</Dugme>
-            : s.teslim ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme> : null),
     },
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
     { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
