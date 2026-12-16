@@ -75,6 +75,8 @@ describe('SAT-79 (2871-1 a): POST /satin-alma-talepleri/:id/talebimi-duzenle (ge
     ortam = await testVeritabaniKur('sa_talebim_duzenle');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     c.yonetici = await giris('yonetici');
     c.talep = await rolluKisi('cam', 'cam');
     c.talep2 = await rolluKisi('bakim', 'bakim');

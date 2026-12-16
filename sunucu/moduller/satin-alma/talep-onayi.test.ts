@@ -101,6 +101,16 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
+  // Bu sınama ilk sırada kalır: sonraki sınamalar ayarı kaydeder.
+  test('4542 a: ayar hiç kaydedilmemişken talep onaya düşer (varsayılan açık); kaydedilmiş değer korunur', async () => {
+    assert.equal((await vt().sorgu("SELECT 1 FROM ayar WHERE anahtar = 'satin-alma.talep-onayi'")).length, 0);
+    const t = await ac('talep');
+    assert.equal(t.durum, 'talep_onayda');
+    assert.deepEqual(t.talepOnaylari?.map((o) => o.tur), ['gonder']);
+    await ayar(false);
+    assert.equal((await ac('talep')).durum, 'taslak');
+  });
+
   test('ayar kapalı: talep bugünkü gibi satın almaya düşer, onay kaydı yok', async () => {
     await ayar(false);
     const t = await ac('talep');
