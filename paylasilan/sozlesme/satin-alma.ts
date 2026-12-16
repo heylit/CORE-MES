@@ -58,6 +58,10 @@ export const kalemSemasi = z.object({
 // istek seçimini korur, yeni istek bütün kalemleri kapsar; seçimli istek "hepsi"ne yazmayla dönmez. Boş dizi kuralla reddedilir.
 export const teklifIstegiSemasi = z.object({
   firmaId: firmaKimligi, gonderim: tarih.nullable(), sonTarih: tarih.nullable(), kalemIdleri: z.array(uuid).max(200).nullable().optional(),
+  // 4508 D5 (okuma): gönderilmiş seçimli isteğe sonradan kalem eklendi; form ya da e-posta yeniden gitmeli.
+  yenidenGonderilecek: z.boolean().optional(),
+  // 4508 D5 (yazma): form bu kayıtla yeniden verildi; gitmemiş kalemler bugünün gönderimini alır, ilk günler kalır. Saklanmaz.
+  kalemleriGonderildi: z.literal(true).optional(),
 });
 
 // 3437 a (dilim 3a): teklif satırında istenenin yerine teklif edilen nitelikler; boş alan istenenle aynıdır. Ölçü anahtarı kartın

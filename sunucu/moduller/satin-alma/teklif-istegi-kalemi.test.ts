@@ -146,6 +146,43 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.deepEqual(await ortam!.sahip.tek('SELECT puan, surum FROM satin_alma_tedarikci WHERE firma_id = $1', [firmaA]), once);
   });
 
+  test('4508 D5: istenmeyen kaleme fiyat ve karar payı 400; teklifi gelmiş kalem istekten çıkarılamaz (422), teklifsiz kalem çıkar; kayıt değişmez', async () => {
+    const { t, k } = await istenen();
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0], k[1]] }] }));
+    const fazla = await kaydet(c.sa, { ...govde(r), durum: 'degerlendirme', teklifler: [teklif(firmaA, 'ORN Tedarik A', [[k[0], '10'], [k[2], '5']])] });
+    assert.equal(fazla.statusCode, 400, fazla.body);
+    assert.match(fazla.body, new RegExp(ILETILER.istenmeyenFiyat.slice(0, 30)));
+    const q = teklif(firmaA, 'ORN Tedarik A', [[k[0], '10']]);
+    const r2 = tamam<Talep>(await kaydet(c.sa, { ...govde(r), durum: 'degerlendirme', teklifler: [q] }));
+    const pay = await kaydet(c.sa, { ...govde(r2), karar: { mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k[0], teklifId: q.id }, { kalemId: k[2], teklifId: q.id }],
+      gerekce: '', kararVerenKisiId: null, kararTarihi: '2026-12-01', ogrenilenler: '', sabitKurlar: [], siparisler: [] } });
+    assert.equal(pay.statusCode, 400, pay.body);
+    assert.match(pay.body, new RegExp(ILETILER.istenmeyenKarar.slice(0, 30)));
+    const cik = await kaydet(c.sa, { ...govde(r2), teklifIstekleri: [{ ...r2.teklifIstekleri[0]!, kalemIdleri: [k[1]] }] });
+    assert.equal(cik.statusCode, 422, cik.body);
+    assert.match(cik.body, new RegExp(ILETILER.teklifliKalemCikmaz));
+    const r3 = tamam<Talep>(await kaydet(c.sa, { ...govde(r2), teklifIstekleri: [{ ...r2.teklifIstekleri[0]!, kalemIdleri: [k[0]] }] }));
+    assert.deepEqual(istekler(r3), { [firmaA]: [k[0]] });
+  });
+
+  test('4508 D5: gönderilmiş seçimli isteğe kalem eklenince "yeniden gönderilecek"; form yeniden verilince yalnız yeni kalem bugünün gönderimini alır', async () => {
+    const { t, k } = await istenen();
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] }));
+    await vt().tx((db) => teklifIstegiGonderildi(db, t.id, firmaA, '2026-12-01'));
+    const gonderilmis = (await vt().tx((db) => talepOku(db, t.id)))!;
+    assert.equal(gonderilmis.teklifIstekleri[0]!.yenidenGonderilecek, false);
+    const eklendi = tamam<Talep>(await kaydet(c.sa, { ...govde(gonderilmis), surum: gonderilmis.surum, teklifIstekleri: [{ ...gonderilmis.teklifIstekleri[0]!, kalemIdleri: [k[0], k[1]] }] }));
+    assert.equal(eklendi.teklifIstekleri[0]!.yenidenGonderilecek, true);
+    assert.deepEqual((await satirlar(t.id)).map((x) => [x.kalem, x.gonderim]), [[k[0], '2026-12-01'], [k[1], null]].sort((p, q) => String(p[0]).localeCompare(String(q[0]))));
+    const yeniden = tamam<Talep>(await kaydet(c.sa, { ...govde(eklendi), teklifIstekleri: [{ ...eklendi.teklifIstekleri[0]!, kalemleriGonderildi: true }] }));
+    assert.equal(yeniden.teklifIstekleri[0]!.yenidenGonderilecek, false);
+    assert.equal(yeniden.teklifIstekleri[0]!.gonderim, '2026-12-01');
+    const satir = await satirlar(t.id);
+    assert.equal(satir.find((x) => x.kalem === k[0])!.gonderim, '2026-12-01');
+    assert.notEqual(satir.find((x) => x.kalem === k[1])!.gonderim, null);
+    void r;
+  });
+
   test('T2-1: gönderilmiş eski istek seçimliye dönerken önceki kalemler gönderim günüyle satır olur; aynı kayıtta eklenen kalem boş gönderimle', async () => {
     const { t, k } = await istenen();
     const eski = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: '2026-11-20', sonTarih: null }] }));
@@ -167,11 +204,12 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
       { firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] },
       { firmaId: firmaB, gonderim: null, sonTarih: null },
       { firmaId: firmaC, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] }] }));
-    // C yalnız K1'e (istenmeyen kalem) fiyat vermiş; K2 silinince C'nin isteği teklifi olduğu için kalır.
-    const qc = teklif(firmaC, 'ORN Tedarik C', [[k[0], '7']]);
+    // C'nin teklifi var (yalnız istenen K2'ye fiyat; D5'ten beri istenmeyen kaleme fiyat yazılmaz). K2 fiyatıyla silinince C'nin isteği teklifi olduğu için kalır.
+    const qc = teklif(firmaC, 'ORN Tedarik C', [[k[1], '7']]);
     const teklifli = tamam<Talep>(await kaydet(c.sa, { ...govde(ilk), teklifler: [qc] }));
     const yeni = kalem('ORN-SOMUN-8', '8');
-    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(teklifli), kalemler: [teklifli.kalemler[0]!, teklifli.kalemler[2]!, yeni] }));
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(teklifli), kalemler: [teklifli.kalemler[0]!, teklifli.kalemler[2]!, yeni],
+      teklifler: teklifli.teklifler.map((q) => ({ ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId !== k[1]) })) }));
     assert.deepEqual(istekler(r), { [firmaB]: null, [firmaC]: [] });
     // Okunan boş seçim geri gelirse kayıt reddedilmez.
     const tekrar = tamam<Talep>(await kaydet(c.sa, { ...govde(r) }));

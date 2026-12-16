@@ -356,14 +356,31 @@ export function tedarikcileriEkle(r: PurchaseRequest, secilen: readonly string[]
 // 4450: teklif talep formu indirilince ya da e-posta programında açılınca o firma "soruldu" olur. Yalnız eklenmiş ve henüz sorulmamış
 // firmada, açık talepte ve yazabilene; ilk tarih kalır (sunucu da dolu gönderimi ezmez). Sistem e-postasında gönderimi sunucu yazar,
 // burada yalnız ekran güncellenir (kaydet: false).
+// 4508 D5: sonradan kalem eklenmiş gönderilmiş istekte form yeniden verilince gitmemiş kalemler bugünün gönderimini alır (sunucu yazar).
 export function teklifIstendiIsaretle(talepId: string, firmaId: string, nasil: string, kaydet = true): void {
   const r = S.requests[talepId];
   const istek = r?.rfqs?.find(x => x.supplierId === firmaId);
-  if (!r || !istek || istek.sentAt || !OPEN.includes(r.status) || !yazabilir()) return;
+  if (!r || !istek || (istek.sentAt && !istek.yenidenGonderilecek) || !OPEN.includes(r.status) || !yazabilir()) return;
   const n = clone(r);
-  n.rfqs.find(x => x.supplierId === firmaId)!.sentAt = todayStr();
+  const x = n.rfqs.find(y => y.supplierId === firmaId)!;
+  if (x.sentAt) { delete x.yenidenGonderilecek; if (kaydet) x.kalemleriGonderildi = true; } else x.sentAt = todayStr();
   if (kaydet) saveRequest(n, `Teklif istendi (${nasil}): ${tedarikciAdi(firmaId)}`);
   else applyLocal("requests", n.id, n);
+}
+// 4508 D5: "Kalemleri düzenle": firmadan istenen kalemler değişir (talep sırasıyla). Teklifi gelmiş kalem çıkarılamaz (sunucu da reddeder).
+// Gönderilmiş isteğe eklenen kalem "yeniden gönderilecek" olur (sunucu okur). Eski (bütün kalemler) istekte bütün kalemler seçiliyse değişmez.
+export function istekKalemleriniYaz(talepId: string, firmaId: string, secilen: readonly string[]): boolean {
+  const r = S.requests[talepId];
+  const istek = r?.rfqs?.find(x => x.supplierId === firmaId);
+  if (!r || !istek || !secilen.length || !OPEN.includes(r.status) || !yazabilir()) return false;
+  const sira = (r.items || []).map(it => it.id);
+  const yeni = sira.filter(k => secilen.includes(k));
+  const once = istek.items ?? sira;
+  if (yeni.length === once.length && yeni.every((k, i) => once[i] === k)) return true;
+  const n = clone(r);
+  n.rfqs.find(x => x.supplierId === firmaId)!.items = yeni;
+  saveRequest(n, `${tedarikciAdi(firmaId)} için istenen kalemler: ${yeni.length}/${sira.length}`);
+  return true;
 }
 /** 4451 (kullanıcı 13.12 madde 1): tedarikçi tablodan çıkar; teklif isteği ve (sipariş adımında doğmamış) teklifi birlikte gider.
  *  Seçilmiş teklifin firması çıkarılamaz (önce seçim değişir); işlem "Geri al" ile döner. */

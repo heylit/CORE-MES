@@ -11,6 +11,9 @@ import type { Currency, PurchaseRequest, Quote } from './tipler.ts';
 export interface MatrisHucresi {
   teklif: Quote | null; fiyat: number | null; paraBirimi: string | null; terminGun: number | null; enIyi: boolean; secili: boolean; tl: number | null; sonAlis: number | null; basamak: number | null;
   hedefFiyat: number | null; bugunBirim: number | null; bugunEnIyi: boolean; faizYok: boolean;
+  // 4508: bu firmanın seçimli teklif isteği kalemi içermiyor; hücre "İstenmedi", fiyat girişi kapalı. Yalnız gösterimdir: tek tedarikçi
+  // uygunluğu ve maliyet kıyası talebin bütün kalemlerine göre kalır (calc.ts evaluate).
+  istenmedi: boolean;
 }
 export interface MatrisSatiri { kalemId: string; ad: string; miktar: string; birim: string; hucreler: Record<string, MatrisHucresi> }
 
@@ -23,6 +26,8 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
     const hucreler: Record<string, MatrisHucresi> = {};
     for (const f of firmaIdleri) {
       const q = teklifler.find((x) => x.supplierId === f) ?? null;
+      const istek = (r.rfqs ?? []).find((x) => x.supplierId === f);
+      const istenmedi = !!istek?.items && !istek.items.includes(k.id);
       const p = q?.prices[k.id];
       const secili = !!q && !!a && (a.mode === 'split' ? a.splits?.[k.id] === q.id : a.quoteId === q.id);
       const gecerli = fiyatGorur && q && p !== undefined && p > 0 ? basamakFiyati(q, k.id, parseNum(k.qty) || 0) : null;
@@ -35,7 +40,7 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
       const hedefFiyat = x && fiyat !== null && hk !== null && q?.currency !== hedef ? (fiyat * x.c.rate) / hk : null;
       const bugunBirim = net !== null && bolen !== null ? net / bolen : null;
       hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null, basamak: gecerli?.tier ?? null,
-        hedefFiyat, bugunBirim, bugunEnIyi: false, faizYok: x?.c.faizYok ?? false };
+        hedefFiyat, bugunBirim, bugunEnIyi: false, faizYok: x?.c.faizYok ?? false, istenmedi };
     }
     // Karar hesabıyla aynı kur (x.c.rate; tl alanı): bugünkü maliyetle iki farklı kur kullanılmaz (4510 Risk 3).
     const tl = (h: MatrisHucresi) => (h.fiyat === null ? null : h.teklif?.currency === 'TRY' ? h.fiyat : h.tl);

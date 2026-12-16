@@ -25,6 +25,7 @@ import { useTeklifGirisi } from './TeklifGirisi.tsx';
 import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import { onaylayabilir } from '../merkez/roles.ts';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
+import { KalemleriDuzenlePenceresi } from './KalemleriDuzenlePenceresi.tsx';
 import './teklif-toplama.css';
 
 // Teklif toplama (4418): talebin teklif adımları tek sayfada: aşama şeridi ve tek ortak teklif tablosu (D9, kullanıcı 06:17 "b"):
@@ -103,6 +104,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const [ekleAcik, ekleYaz] = useState(false);
   const [taslakFirma, taslakFirmaYaz] = useState<string | null>(null);
   const [kaldirFirma, kaldirFirmaYaz] = useState<string | null>(null);
+  const [kalemFirma, kalemFirmaYaz] = useState<string | null>(null);
   const [onayNotu, onayNotuYaz] = useState('');
   const [onayHatasi, onayHatasiYaz] = useState(false);
   const [digerAcik, digerAcikYaz] = useState(tabloOturumu.diger);
@@ -179,6 +181,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     })();
   };
 
+  const istegi = (firmaId: string) => r.rfqs?.find((x) => x.supplierId === firmaId);
   const firmaDugmeleri = (f: (typeof firmalar)[number]) => {
     const q = teklifi(f.firmaId);
     // 4450: tabloya eklenmiş (istek satırı olan) her firmaya form ve e-posta gider.
@@ -194,6 +197,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         {/* Fiyat görmeyen teklif fiyatını giremez (fiyat taşır, 3401-1 a); onaydan sonra teklif değişmez. */}
         {girisAcilir && <Dugme simge={q ? 'edit' : 'plus'} title={q ? 'Teklifi düzenle' : 'Teklif gir'} aria-label={`${f.ad} ${q ? 'teklifini düzenle' : 'teklif gir'}`} onClick={() => { giris.ac(f.firmaId); }} />}
         {yazar && !kilit && q && asama <= 3 && <Dugme simge="upload" title="Proforma ekle" aria-label={`${f.ad} proforma ekle`} yukleniyor={proformaFirma === f.firmaId} onClick={() => { proformaSec(f.firmaId, q.id); }} />}
+        {tedarikciDegisir && istegi(f.firmaId) && <Dugme simge="list" title="Kalemleri düzenle" aria-label={`${f.ad} kalemlerini düzenle`} onClick={() => { kalemFirmaYaz(f.firmaId); }} />}
         {kaldirilir && <Dugme simge="trash" title={q ? 'Tedarikçiyi ve teklifini kaldır' : 'Tedarikçiyi kaldır'} aria-label={`${f.ad} kaldır`}
           onClick={() => { if (q) kaldirFirmaYaz(f.firmaId); else tedarikciyiKaldir(r.id, f.firmaId); }} />}
       </span>
@@ -207,6 +211,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>
         <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : istekli ? 'form ya da e-posta gönderin' : 'elle girildi'}</small>
         {f.soruldu && f.sonGun && <small>{`son gün ${fmtDate(f.sonGun)}`}</small>}
+        {/* 4508: seçimli istekte istenen kalem sayısı; gönderilmiş isteğe kalem eklendiyse yeniden gönderim uyarısı. */}
+        {istegi(f.firmaId)?.items && <small>{`${String(istegi(f.firmaId)!.items!.length)}/${String((r.items ?? []).length)} kalem istendi`}</small>}
+        {istegi(f.firmaId)?.yenidenGonderilecek && <Rozet ton="uyari">Yeniden gönderilecek</Rozet>}
         {avantajlari(f.firmaId).length > 0 && (
           <span className="sa-tt-avantaj" aria-label="Avantajları">{avantajlari(f.firmaId).map((a) => <Rozet key={a} ton="tamam" gorunum="cizgi">{AVANTAJ_ADI[a]}</Rozet>)}</span>
         )}
@@ -217,9 +224,11 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   };
   const kalemHucresi = (kalemId: string, olcut: KalemOlcutu, ilk: boolean, firmaId: string) => {
     const f = firmalar.find((y) => y.firmaId === firmaId)!;
+    const h = matrisi(kalemId)?.hucreler[firmaId];
+    // 4508: firmadan istenmeyen kalem; fiyat yok sayılmaz, seçilemez.
+    if (h?.istenmedi) return ilk ? <span className="sa-tt-bos" data-istenmedi="">İstenmedi</span> : BOS;
     const q = teklifi(firmaId);
     if (!q) return ilk ? <span className="sa-tt-bos">{CEVAP[f.cevap][0]}</span> : BOS;
-    const h = matrisi(kalemId)?.hucreler[firmaId];
     const k = kalemi(kalemId);
     if (!h || !k) return BOS;
     // 4510: seçilen tedarikçinin bu kalemdeki hücreleri renklenir (karar hangi sütunda, bir bakışta).
@@ -448,6 +457,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       </OnayPenceresi>
       {yazar && !iptal && <EpostaTaslagiPenceresi r={r} firmaId={taslakFirma} kapat={() => { taslakFirmaYaz(null); }} />}
       {yazar && !iptal && <YeniRfqPenceresi acik={ekleAcik} kapat={() => { ekleYaz(false); }} talep={r} />}
+      {kalemFirma !== null && <KalemleriDuzenlePenceresi key={kalemFirma} r={r} firmaId={kalemFirma} ad={firmalar.find((f) => f.firmaId === kalemFirma)?.ad ?? ''} kapat={() => { kalemFirmaYaz(null); }} />}
       <BelgePenceresi baslik="Teklif Talep Formu" html={formFirma === null ? null : teklifTalepBelgesi(r, formFirma, logo.data?.logo ?? null)} kapat={() => { formFirmaYaz(null); }}
         yazdirildi={() => { if (formFirma !== null) teklifIstendiIsaretle(r.id, formFirma, 'form'); }} />
     </div>

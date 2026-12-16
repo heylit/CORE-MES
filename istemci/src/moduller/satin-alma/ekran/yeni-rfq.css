@@ -32,3 +32,7 @@
   .sa-yrfq-matris td[data-baslik]::after { content: attr(data-baslik); }
   .sa-yrfq-matris td:last-child { justify-content: flex-end; }
 }
+
+/* 4508 D5: Kalemleri düzenle penceresi. */
+.sa-kd-liste { display: grid; gap: var(--b-2); }
+.sa-kd-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
