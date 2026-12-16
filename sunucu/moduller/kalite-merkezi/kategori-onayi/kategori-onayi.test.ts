@@ -11,7 +11,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { kategoriOnaylari, onayliListe } from '../disari.ts';
-import { askidakiFirmalar, gecerliKararlar, kapsamiDuzenle, kategoriReddi, KATEGORI_ILETILERI, listeFirmalari, onayGecerliligi } from './kurallar.ts';
+import { gecerliKararlar, kapsamiDuzenle, kategoriReddi, KATEGORI_ILETILERI, listeFirmalari, onayGecerliligi } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -28,17 +28,6 @@ describe('Kategori onayı kuralları (2466)', () => {
     assert.equal(kategoriReddi(agac, 'hammadde', 'isil', true), KATEGORI_ILETILERI.kategoriYok);
     assert.equal(kategoriReddi(agac, 'sarf', 'eski', false), null);
     assert.equal(kategoriReddi(agac, 'hizmet', 'yok', false), null);
-  });
-
-  const firmalar = [{ id: 1, kod: 'T-1', ad: 'Bir' }, { id: 2, kod: null, ad: 'İki' }];
-  test('KMK-2: askı tarihi firmayı askıya bağlayan kayıtların en sonu; en kısıtlayıcı durum Askıda değilse askı yok', () => {
-    const m = askidakiFirmalar([
-      { firmaId: 1, kod: null, ad: 'a', onay: 'Askıda', degisti: '2026-11-01T10:00:00+00:00' },
-      { firmaId: null, kod: 't-1', ad: 'b', onay: 'Askıda', degisti: '2026-11-03T10:00:00+00:00' },
-      { firmaId: 2, kod: null, ad: 'c', onay: 'Onaylı', degisti: '2026-11-05T10:00:00+00:00' },
-    ], firmalar);
-    assert.deepEqual([...m], [[1, '2026-11-03T10:00:00+00:00']]);
-    assert.deepEqual([...askidakiFirmalar([{ firmaId: 2, kod: null, ad: 'c', onay: 'Aday', degisti: '2026-11-05T10:00:00+00:00' }], firmalar)], []);
   });
 
   test('KMK-3: askıda her karar onaysız ve kaynağı firma askısı; askı yoksa karar aynen', () => {
@@ -92,6 +81,11 @@ describe('Kategori onayı uçları ve okuma (gerçek PostgreSQL, gerçek giriş)
   const firma = async (ad: string, tur: string, aktif = true): Promise<number> =>
     (await vt().tek<{ id: number }>('INSERT INTO musteri_tedarikci_firma (ad, tur, aktif, olusturan_id) VALUES ($1, $2, $3, $4) RETURNING id',
       [ad, tur, aktif, yonId]))!.id;
+
+  // 4513 D6: firma durumu değerlendirme durumundadır; eski Kalite kaydının onay alanı salt okunurdur.
+  const durumYaz = (firmaId: number, durum: string) => vt().sorgu(
+    `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, 'elle', 'Deneme', $3)
+     ON CONFLICT (firma_id) DO UPDATE SET durum = EXCLUDED.durum, zaman = clock_timestamp(), surum = kalite_merkezi_td_durum.surum + 1`, [firmaId, durum, yonId]);
 
   before(async () => {
     ortam = await testVeritabaniKur('km_kategori_onayi');
@@ -169,15 +163,13 @@ describe('Kategori onayı uçları ve okuma (gerçek PostgreSQL, gerçek giriş)
     assert.equal(once.get(f.ted)!.firmaAskida, null);
     assert.deepEqual(once.get(f.ted)!.kategoriler.map((k) => [k.kategoriKodu, k.durum, k.kaynak]), [['isil', 'sartli', 'kategori'], ['yuzey', 'onayli', 'kategori']]);
     assert.deepEqual(once.get(f.pasif), { firmaAskida: null, kategoriler: [] });
-    const s = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_aski/onayla', { govde: { ad: 'Deneme', onay: 'Askıda', firmaId: f.ted }, surum: null });
-    assert.equal(s.statusCode, 200, s.body);
+    await durumYaz(f.ted, 'askida');
     const aski = (await vt().tx((db) => kategoriOnaylari(db, [f.ted]))).get(f.ted)!;
     assert.ok(aski.firmaAskida !== null);
     assert.deepEqual(aski.kategoriler.map((k) => [k.kategoriKodu, k.durum, k.kaynak, k.tarih]),
       [['isil', 'onaysiz', 'firma_askida', aski.firmaAskida.tarih], ['yuzey', 'onaysiz', 'firma_askida', aski.firmaAskida.tarih]]);
     assert.ok((await ekran(f.ted)).firmaAskida !== null);
-    const g = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_aski/onayla', { govde: { ad: 'Deneme', onay: 'Onaylı', firmaId: f.ted }, surum: (s.json() as { surum: number }).surum });
-    assert.equal(g.statusCode, 200, g.body);
+    await durumYaz(f.ted, 'onayli');
     const sonra = (await vt().tx((db) => kategoriOnaylari(db, [f.ted]))).get(f.ted)!;
     assert.equal(sonra.firmaAskida, null);
     assert.deepEqual(sonra.kategoriler.map((k) => k.durum), ['sartli', 'onayli']);
@@ -186,12 +178,17 @@ describe('Kategori onayı uçları ve okuma (gerçek PostgreSQL, gerçek giriş)
 
   test('onaylı liste (3279 a): kayıt alanları ve geçerli kararlar; ad ile eşlenen işaretli; kaydı ve kararı olmayan firma yok', async () => {
     const s = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_liste/onayla', {
-      govde: { ad: 'Deneme', onay: 'Onaylı', firmaId: f.ted, kritik: 'Kritik', serts: ['AS9100', 7, ''], sertBitis: '2027-01-31', sonDenetim: 'dün' }, surum: null,
+      govde: { ad: 'Deneme', firmaId: f.ted, kritik: 'Kritik', serts: ['AS9100', 7, ''], sertBitis: '2027-01-31', sonDenetim: 'dün' }, surum: null,
     });
     assert.equal(s.statusCode, 200, s.body);
     const adla = await firma('Deneme Adla', 'tedarikci');
-    const a = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_adla/onayla', { govde: { ad: 'deneme adla', onay: 'Şartlı onaylı' }, surum: null });
+    const a = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_adla/onayla', { govde: { ad: 'deneme adla' }, surum: null });
     assert.equal(a.statusCode, 200, a.body);
+    await durumYaz(adla, 'sartli_onayli');
+    // Eski kayıtta onay alanı artık değiştirilemez (4513 D6); durum değerlendirmeden gelir.
+    const eski = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_adla/onayla', { govde: { ad: 'deneme adla', onay: 'Onaylı' }, surum: (a.json() as { surum: number }).surum });
+    assert.equal(eski.statusCode, 400, eski.body);
+    assert.equal((eski.json() as { alan?: string }).alan, 'onay');
     const m = await vt().tx((db) => onayliListe(db));
     assert.deepEqual(m.get(f.ted), {
       durum: 'Onaylı', firmaAskida: null, adIleEslendi: false, kritiklik: 'Kritik', sertifikalar: ['AS9100'], sertifikaBitisi: '2027-01-31', sonDenetim: null,
@@ -203,8 +200,7 @@ describe('Kategori onayı uçları ve okuma (gerçek PostgreSQL, gerçek giriş)
     assert.equal(m.get(adla)?.adIleEslendi, true);
     assert.equal(m.has(f.pasif), false);
     assert.equal(m.has(f.musteri), false);
-    const ask = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_liste/onayla', { govde: { ad: 'Deneme', onay: 'Askıda', firmaId: f.ted }, surum: (s.json() as { surum: number }).surum });
-    assert.equal(ask.statusCode, 200, ask.body);
+    await durumYaz(f.ted, 'askida');
     const m2 = await vt().tx((db) => onayliListe(db));
     assert.notEqual(m2.get(f.ted)!.firmaAskida, null);
     assert.deepEqual(m2.get(f.ted)!.kategoriler.map((k) => [k.durum, k.tarih]), m2.get(f.ted)!.kategoriler.map(() => ['onaysiz', m2.get(f.ted)!.firmaAskida]));
@@ -292,8 +288,9 @@ describe('Kategori onayı uçları ve okuma (gerçek PostgreSQL, gerçek giriş)
   test('3279-2 onaylı liste: şirket dışı onaylar belge yerine yalnız var mı ile; süresi geçen onaysız; Askıda reddi gevşemez (K4)', async () => {
     // Kendi firması ve kayıtlarıyla kurulur; öteki testlerin bıraktığı veriye dayanmaz.
     const t = await firma('Deneme Liste Onay', 'tedarikci');
-    const sup = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_liste_onay/onayla', { govde: { ad: 'Deneme Liste Onay', onay: 'Onaylı', firmaId: t }, surum: null });
+    const sup = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_liste_onay/onayla', { govde: { ad: 'Deneme Liste Onay', firmaId: t }, surum: null });
     assert.equal(sup.statusCode, 200, sup.body);
+    await durumYaz(t, 'onayli');
     assert.equal((await karar(kalite, { firmaId: t, durum: 'onayli' })).statusCode, 200);
     await belgeKur('sup_liste_onay_belge', t, 'blg_liste_onay');
     const mu = await onay(kalite, { firmaId: t, durum: 'onaysiz', belgeKimligi: 'blg_liste_onay' });
@@ -306,8 +303,7 @@ describe('Kategori onayı uçları ve okuma (gerçek PostgreSQL, gerçek giriş)
     assert.ok(!('belgeKimligi' in m.onaylar[0]!));
     // K4: müşteri onayı olsa da firma askıdaysa kategori kararları onaysız.
     assert.equal((await onay(kalite, { id: (mu.json() as { id: number }).id, firmaId: t, durum: 'onayli', belgeKimligi: 'blg_liste_onay', surum: 1 })).statusCode, 200);
-    const s2 = await istek(kalite, '/kalite-merkezi/kayitlar/sup/sup_liste_onay/onayla', { govde: { ad: 'Deneme Liste Onay', onay: 'Askıda', firmaId: t }, surum: (sup.json() as { surum: number }).surum });
-    assert.equal(s2.statusCode, 200, s2.body);
+    await durumYaz(t, 'askida');
     const askida = (await vt().tx((db) => onayliListe(db))).get(t)!;
     assert.equal(askida.durum, 'Askıda');
     assert.ok(askida.kategoriler.length > 0 && askida.kategoriler.every((k) => k.durum === 'onaysiz'));

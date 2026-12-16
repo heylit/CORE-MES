@@ -106,6 +106,18 @@ export function digerAyrintilariAc(kok: ParentNode): void {
   if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
 }
 export function bas(el: HTMLElement): void { act(() => { el.click(); }); }
+// 4508 D3: Tedarikçi ekle penceresinde tedarikçi aranarak eklenir; liste body altında açılır. Seçenek: [ad, ikinci satır].
+const tedarikciListesi = (pencere: ParentNode) => {
+  if (!document.querySelector('[role="listbox"][aria-label="Tedarikçi ara"]')) bas(dugmesi(pencere, 'Tedarikçi ara')!);
+  return [...document.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Tedarikçi ara"] [role="option"]')];
+};
+export const tedarikciSecenekleri = (pencere: ParentNode): string[][] =>
+  tedarikciListesi(pencere).map((o) => [o.querySelector('span')?.textContent ?? '', o.querySelector('small')?.textContent ?? '']);
+export function tedarikciSec(pencere: ParentNode, ad: string): void {
+  const s = tedarikciListesi(pencere).find((o) => o.querySelector('span')?.textContent === ad);
+  if (!s) throw new Error(`Tedarikçi seçeneği yok: ${ad}`);
+  bas(s);
+}
 /** 4438: tek sayfada karar teklif tablosunun seçim kartındadır (gerekçe, Onay formu, Onaya gönder); katlı karar tablosunda çubuk yok. */
 export const secimKarti = (kok: ParentNode) => kok.querySelector<HTMLElement>('.sa-teklif-toplama .sa-tt-karar');
 export const kartGerekcesi = (kok: ParentNode) => secimKarti(kok)?.querySelector<HTMLTextAreaElement>('textarea') ?? null;

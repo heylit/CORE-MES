@@ -19,7 +19,7 @@ const bolumAc = async () => {
 
 // 2558 b/4: ürün listesi, yeni rota ve tam ekran ⋯ menüsündedir.
 const menuSec = (bolge: HTMLElement, ad: string) => {
-  fireEvent.click(within(bolge).getByRole('button', { name: 'Diğer rota işlemleri' }));
+  fireEvent.click(within(bolge).getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
   fireEvent.click(screen.getByRole('menuitem', { name: ad }));
 };
 
@@ -212,8 +212,7 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder…' }));
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Onaya gönder' }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/revizyonlar/72/onaya-gonder')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/rota/revizyonlar/72/onaya-gonder')?.govde).toEqual({ surum: 4 });
     await screen.findByText(/Rev B onaya gönderildi/);
@@ -230,10 +229,9 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     // Yeni emirde fason arkasına kendiliğinden GKK eklenmez; eskiden bunu söyleyen bilgi yanlıştı (kullanıcı 10.12).
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder…' }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder' }));
     expect(within(bolge).queryByText(/Fason dönüşünde/)).toBeNull();
     expect(within(bolge).queryByText(/otomatik GKK/)).toBeNull();
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Onaya gönder' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/revizyonlar/72/onaya-gonder')).toBe(true); });
   }, 30000);
 
@@ -242,10 +240,57 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     const istekler = sunucuKur(YONETICI, { durum: eksik });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder…' }));
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Onaya gönder' }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder' }));
     await screen.findByText(/Rota eksik, onaya gönderilmedi/);
     expect(rotaYazmalari(istekler)).toEqual([]);
+  }, 30000);
+
+  // 4521: Bitir, Onaya gönder ve Onayla aynı yerde tek düğmedir; ara satır açılmaz.
+  it('4521: düzenlerken değişiklik olunca Bitir yerine "Onaya gönder" gelir; tıklanınca düzenleme biter ve taslak not satırı açılmadan onaya gider', async () => {
+    const durum = rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'taslak', 4)]);
+    const istekler = sunucuKur(YONETICI, {
+      durum,
+      yazmalar: { 'POST /rota/revizyonlar/72/onaya-gonder': () => json(200, { id: 72, durum: 'onay', surum: 5 }) },
+    });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Düzenle' }));
+    const cubuk = within(bolge).getByRole('toolbar', { name: 'Rota düzenleme' });
+    expect(within(cubuk).queryByRole('button', { name: 'Bitir' })).toBeNull();
+    const gonder = within(cubuk).getByRole('button', { name: 'Onaya gönder' });
+    expect(within(cubuk).getAllByRole('button').filter((b) => b.className.includes('tc-dugme-birincil'))).toEqual([gonder]);
+    fireEvent.click(gonder);
+    expect(within(bolge).queryByRole('textbox', { name: 'Revizyon notu' })).toBeNull();
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/revizyonlar/72/onaya-gonder')).toBe(true); });
+    expect(within(bolge).queryByRole('toolbar', { name: 'Rota düzenleme' })).toBeNull();
+  }, 30000);
+
+  it('4521: onay bekleyen revizyonda tek "Onayla" düğmesi tek onay penceresiyle onaylayıp yürürlüğe alır; yalnızca onaylama menüdedir', async () => {
+    const istekler = sunucuKur(YONETICI, {
+      durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 2)]),
+      yazmalar: { 'POST /rota/revizyonlar/72/onayla': () => json(200, { id: 72, durum: 'yururlukte', surum: 3 }) },
+    });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onayla' }));
+    expect(within(bolge).queryByRole('button', { name: 'Yalnızca onayla' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla ve yürürlüğe al' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/revizyonlar/72/onayla')).toBe(true); });
+    expect(istekler.find((i) => i.yol === '/rota/revizyonlar/72/onayla')?.govde).toMatchObject({ yururlugeAl: true });
+  }, 30000);
+
+  it('4521: "Yalnızca onayla" Rota işlemleri menüsünden yürürlüğe almadan onaylar', async () => {
+    const istekler = sunucuKur(YONETICI, {
+      durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 2)]),
+      yazmalar: { 'POST /rota/revizyonlar/72/onayla': () => json(200, { id: 72, durum: 'onayli', surum: 3 }) },
+    });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await within(bolge).findByRole('button', { name: 'Onayla' });
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Rota işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Yalnızca onayla (yürürlüğe alma)' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/revizyonlar/72/onayla')).toBe(true); });
+    expect(istekler.find((i) => i.yol === '/rota/revizyonlar/72/onayla')?.govde).toMatchObject({ yururlugeAl: false });
   }, 30000);
 
   it('başkası arada değiştirdiyse yerel taslak atılır ve ileti söylenir', async () => {
@@ -290,7 +335,10 @@ describe('R1 Ürün ve rotalar: geri gönderme nedeni (ROT-3)', () => {
     });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onayla…' }));
+    // 4521: geri gönderme seyrek iştir, "Rota işlemleri" menüsündedir; ana düğme tek "Onayla"dır.
+    expect(within(bolge).getByRole('button', { name: 'Onayla' })).toBeTruthy();
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Rota işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Düzeltmeye geri gönder…' }));
     const geri = within(bolge).getByRole('button', { name: 'Düzeltmeye geri gönder' }) as HTMLButtonElement;
     expect(geri.disabled).toBe(true);
     fireEvent.change(within(bolge).getByLabelText('Geri gönderme nedeni'), { target: { value: '  Ayar süresini kontrol et. ' } });
@@ -318,12 +366,12 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
-    expect(rotaMenusu(bolge)).not.toContain('Yeni rota');
+    expect(rotaMenusu(bolge)).not.toContain('Yeni ürün rotası');
     // 2558 b/5: yazma yetkisi olmayan "Düzenle"yi görmez.
     expect(within(bolge).queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(within(bolge).queryByRole('button', { name: 'OP 10 sil' })).toBeNull();
     expect(within(bolge).queryByRole('button', { name: /Giren$/ })).toBeNull();
-    expect(within(bolge).queryByRole('button', { name: 'Onaya gönder…' })).toBeNull();
+    expect(within(bolge).queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
     expect((within(bolge).getByLabelText('Hazırlık / parti') as HTMLInputElement).disabled).toBe(true);
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
   }, 30000);
@@ -342,8 +390,8 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     let bolge = await bolumAc();
     expect(await hazirlikKapali(bolge)).toBe(false);
-    expect(within(bolge).queryByRole('button', { name: 'Onaya gönder…' })).toBeNull();
-    expect(rotaMenusu(bolge)).not.toContain('Yeni rota');
+    expect(within(bolge).queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
+    expect(rotaMenusu(bolge)).not.toContain('Yeni ürün rotası');
     cleanup();
     // Yalnız düzenleyen, açık taslak yok: ilk düzenleme taslak açacağı için alan kapalıdır.
     sunucuKur(ile('rota.revizyon-yaz'), { durum: rotaDurumu() });
@@ -355,7 +403,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     sunucuKur(ile('rota.onaya-gonder'), { durum: acikTaslak });
     rrAc('/recete-rota/schema');
     bolge = await bolumAc();
-    expect(await within(bolge).findByRole('button', { name: 'Onaya gönder…' })).toBeTruthy();
+    expect(await within(bolge).findByRole('button', { name: 'Onaya gönder' })).toBeTruthy();
     expect(await hazirlikKapali(bolge)).toBe(true);
     cleanup();
     // Bölünmüş eski anahtar hiçbir düğmeyi açmaz.
@@ -363,13 +411,13 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     bolge = await bolumAc();
     expect(await hazirlikKapali(bolge)).toBe(true);
-    expect(within(bolge).queryByRole('button', { name: 'Onaya gönder…' })).toBeNull();
+    expect(within(bolge).queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
   }, 30000);
 
   it('3165 a: taslak açma eylemi olmayan, açık taslağı da olmayan Düzenle ve Excel görmez; kopyala, yeni rota ve Rev\'den taslak kendi eylemine bağlıdır', async () => {
     const ile = (...islemler: string[]) => ({ ...OKUYAN, islemler: [...OKUYAN.islemler, ...islemler] as typeof OKUYAN.islemler });
     const menu = (bolge: HTMLElement): string[] => {
-      fireEvent.click(within(bolge).getByRole('button', { name: 'Diğer rota işlemleri' }));
+      fireEvent.click(within(bolge).getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
       const adlar = screen.queryAllByRole('menuitem').map((m) => m.textContent?.trim() ?? '');
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
       return adlar;
@@ -395,7 +443,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     expect(within(bolge).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
     const adlar = menu(bolge);
     expect(adlar).toContain('Excel ile rota adımları');
-    expect(adlar).not.toContain('Yeni rota');
+    expect(adlar).not.toContain('Yeni ürün rotası');
     expect(rotaMenusu(bolge)).not.toContain('Rotayı başka ürüne kopyala');
     cleanup();
     // Yalnız taslak açan: Rev'den yeni taslak açar; Düzenle, kopyala, yeni rota yok.
@@ -406,7 +454,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     expect(rotaMenusu(bolge)).toContain("Rev A'dan yeni taslak aç");
     expect(within(bolge).queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(rotaMenusu(bolge)).not.toContain('Rotayı başka ürüne kopyala');
-    expect(menu(bolge)).not.toContain('Yeni rota');
+    expect(menu(bolge)).not.toContain('Yeni ürün rotası');
     cleanup();
     // İkisi birlikte: Düzenle, Excel, yeni rota ve kopyala açılır.
     sunucuKur(ile('rota.revizyon-yaz', 'rota.taslak-ac'), { durum: rotaDurumu() });
@@ -415,7 +463,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     await revizyonPaneli(bolge);
     expect(within(bolge).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
     expect(rotaMenusu(bolge)).toContain('Rotayı başka ürüne kopyala');
-    expect(menu(bolge)).toEqual(expect.arrayContaining(['Yeni rota', 'Excel ile rota adımları']));
+    expect(menu(bolge)).toEqual(expect.arrayContaining(['Yeni ürün rotası', 'Excel ile rota adımları']));
   }, 30000);
 
   it('3644: ilk rota — ürün seçilince rota türü ve adı aynı formda sorulur; Seri hazır gelir, Seri dışı tür sunucuya yazılır', async () => {
@@ -427,8 +475,8 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     });
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Diğer rota işlemleri' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Yeni rota' }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Yeni ürün rotası' }));
     fireEvent.click((await within(bolge).findAllByRole('button', { name: /MM-0001/ })).find((b) => b.classList.contains('tc-rr1-pick'))!);
     const turler = within(bolge).getByRole('group', { name: 'Yeni rotanın emir türü' });
     expect(within(turler).getByRole('button', { name: 'Seri' }).getAttribute('aria-pressed')).toBe('true');
@@ -450,8 +498,8 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     });
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Diğer rota işlemleri' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Yeni rota' }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Yeni ürün rotası' }));
     fireEvent.click((await within(bolge).findAllByRole('button', { name: /MM-0001/ })).find((b) => b.classList.contains('tc-rr1-pick'))!);
     fireEvent.change(within(bolge).getByRole('textbox', { name: 'Yeni rotanın adı' }), { target: { value: ' ORN Ana rota ' } });
     fireEvent.click(within(bolge).getByRole('button', { name: 'Adım eklemeye başla' }));
@@ -466,6 +514,6 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' });
-    expect(within(bolge).queryByRole('button', { name: 'Onayla…' })).toBeNull();
+    expect(within(bolge).queryByRole('button', { name: 'Onayla' })).toBeNull();
   }, 30000);
 });

@@ -131,8 +131,13 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
   return {
     kalemler: await q(`SELECT talep_id AS "talepId", id, katalog_id AS "katalogId", ad, ozellik, miktar, birim, kategori
       FROM satin_alma_talep_kalemi WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, sira`),
-    istekler: await q(`SELECT talep_id AS "talepId", firma_id AS "firmaId", gonderim, son_tarih AS "sonTarih"
-      FROM satin_alma_teklif_istegi WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, gonderim, firma_id`),
+    // 4508: seçimli istekte kalemler satırlardan, kalem sırasıyla; eski istek null (bütün kalemler).
+    istekler: await q(`SELECT i.talep_id AS "talepId", i.firma_id AS "firmaId", i.gonderim, i.son_tarih AS "sonTarih",
+        CASE WHEN i.kalem_secimli THEN coalesce((SELECT array_agg(r.kalem_id ORDER BY k.sira) FROM satin_alma_teklif_istegi_kalemi r
+          JOIN satin_alma_talep_kalemi k ON k.talep_id = r.talep_id AND k.id = r.kalem_id WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id), '{}') END AS "kalemIdleri",
+        (i.kalem_secimli AND i.gonderim IS NOT NULL AND EXISTS (SELECT 1 FROM satin_alma_teklif_istegi_kalemi r
+          WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id AND r.gonderim IS NULL)) AS "yenidenGonderilecek"
+      FROM satin_alma_teklif_istegi i WHERE i.talep_id = ANY($1::uuid[]) ORDER BY i.talep_id, i.gonderim, i.firma_id`),
     teklifler: await q(`SELECT talep_id AS "talepId", id, firma_id AS "firmaId", tedarikci_adi AS "tedarikciAdi", teklif_tarihi AS "teklifTarihi",
       gecerlilik, para_birimi AS "paraBirimi", kur, iskonto_yuzdesi AS "iskontoYuzdesi", nakliye, diger_masraf AS "digerMasraf",
       teslim_sekli AS "teslimSekli", nakliye_dahil AS "nakliyeDahil", termin_gun AS "terminGun", vade_gun AS "vadeGun",
@@ -365,15 +370,63 @@ export function talepSil(db: Db, id: string, surum: number): Promise<{ id: strin
   return db.tek<{ id: string }>('DELETE FROM satin_alma_talep WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
 }
 
+// 4508 D6: onaylı olmayan firmaya istek eklenince iz yazılır; yalnız izi boş satıra (ilk ekleyen ve ilk durum kalır).
+export async function teklifIstegiSecimIziYaz(db: Db, talepId: string, izler: readonly { firmaId: number; durum: string }[], kisiId: number): Promise<void> {
+  if (izler.length === 0) return;
+  await db.sorgu(
+    `UPDATE satin_alma_teklif_istegi i SET secim_durumu = x.durum, secen_kisi_id = $4, secim_zamani = now()
+       FROM unnest($2::int[], $3::text[]) AS x(firma_id, durum)
+      WHERE i.talep_id = $1 AND i.firma_id = x.firma_id AND i.secim_durumu IS NULL`,
+    [talepId, izler.map((x) => x.firmaId), izler.map((x) => x.durum), kisiId]);
+}
+
 // 4450: teklif e-postası kuyruğa alınınca firma "soruldu" olur. Talep satırı kilitlenir: talep kaydı aynı satırı sürümle kilitlediği için ikisi
 // sıralı işler. Yalnız boş gönderim yazılır, ilk tarih kalır.
 export async function teklifIstegiGonderildi(db: Db, talepId: string, firmaId: number, gun: string): Promise<void> {
   await db.sorgu('SELECT 1 FROM satin_alma_talep WHERE id = $1 FOR UPDATE', [talepId]);
   await db.sorgu('UPDATE satin_alma_teklif_istegi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2 AND gonderim IS NULL', [talepId, firmaId, gun]);
+  // 4508: giden kalemin kendi gönderimi; önceden gitmiş kalemin ilk günü kalır.
+  await db.sorgu('UPDATE satin_alma_teklif_istegi_kalemi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2 AND gonderim IS NULL', [talepId, firmaId, gun]);
+}
+
+// 4508 (Risk 1): satırı kalmayan seçimli istek "hepsi"ne dönmez; o firmanın teklifi yoksa istek kalkar, teklifi varsa kalır.
+export async function bosSecimliIstekleriSil(db: Db, talepId: string): Promise<void> {
+  await db.sorgu(
+    `DELETE FROM satin_alma_teklif_istegi i WHERE i.talep_id = $1 AND i.kalem_secimli
+        AND NOT EXISTS (SELECT 1 FROM satin_alma_teklif_istegi_kalemi r WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id)
+        AND NOT EXISTS (SELECT 1 FROM satin_alma_teklif t WHERE t.talep_id = i.talep_id AND t.firma_id = i.firma_id)`, [talepId]);
+}
+
+// 4508: dizi gelen istek seçimlidir ve satırları tam o kalemlerdir; gelmeyen (null) istek seçimini korur. Eski (hepsi) istek seçimliye ilk
+// dönüşünde bu kayıttan önce var olan kalemler istekle birlikte gitmiş sayılır: satırları isteğin gönderim günüyle yazılır. Yeni satırın
+// gönderimi boştur (henüz gitmedi); kalan satırın gönderimi değişmez. Kalem silinince satırlar FK ile gider; boş seçimli istek sonra temizlenir.
+async function istekKalemleriniYaz(db: Db, talepId: string, istekler: TalepYazimi['teklifIstekleri'], oncekiKalemler: readonly string[]): Promise<void> {
+  for (const r of istekler) {
+    if (r.kalemIdleri == null) continue;
+    const once = await db.tek<{ secimli: boolean; gonderim: string | null }>(
+      'SELECT kalem_secimli AS secimli, gonderim::text FROM satin_alma_teklif_istegi WHERE talep_id = $1 AND firma_id = $2 FOR UPDATE', [talepId, r.firmaId]);
+    if (once === null) continue;
+    if (!once.secimli) {
+      await db.sorgu('UPDATE satin_alma_teklif_istegi SET kalem_secimli = true WHERE talep_id = $1 AND firma_id = $2', [talepId, r.firmaId]);
+      await db.sorgu(
+        `INSERT INTO satin_alma_teklif_istegi_kalemi (talep_id, firma_id, kalem_id, gonderim)
+         SELECT $1, $2, k.id, $4::date FROM satin_alma_talep_kalemi k WHERE k.talep_id = $1 AND k.id = ANY($3::uuid[]) ON CONFLICT DO NOTHING`,
+        [talepId, r.firmaId, [...oncekiKalemler], once.gonderim]);
+    }
+    await db.sorgu('DELETE FROM satin_alma_teklif_istegi_kalemi WHERE talep_id = $1 AND firma_id = $2 AND NOT (kalem_id = ANY($3::uuid[]))',
+      [talepId, r.firmaId, r.kalemIdleri]);
+    await db.sorgu(
+      `INSERT INTO satin_alma_teklif_istegi_kalemi (talep_id, firma_id, kalem_id)
+       SELECT $1, $2, k.id FROM satin_alma_talep_kalemi k WHERE k.talep_id = $1 AND k.id = ANY($3::uuid[]) ON CONFLICT DO NOTHING`,
+      [talepId, r.firmaId, r.kalemIdleri]);
+  }
+  await bosSecimliIstekleriSil(db, talepId);
 }
 
 export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () => Promise<string>, yeniRfqNo: () => Promise<string>): Promise<void> {
   const id = t.id;
+  // 4508 (Risk T2-1): eski istek seçimliye dönerken o ana dek gitmiş kalemler bu kayıttan önceki kalemlerdir.
+  const oncekiKalemler = (await db.sorgu<{ id: string }>('SELECT id FROM satin_alma_talep_kalemi WHERE talep_id = $1', [id])).map((x) => x.id);
   const kalemIdleri = t.kalemler.map((k) => k.id);
   const teklifIdleri = t.teklifler.map((k) => k.id);
   // Karar kalktıysa önce o gider (bağlı sipariş, kur ve kalem kararı birlikte); karar varken teklif silmeyi tetikleyici reddeder.
@@ -400,6 +453,7 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
     `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih) SELECT $1, * FROM unnest($2::int[], $3::date[], $4::date[])
      ON CONFLICT (talep_id, firma_id) DO UPDATE SET gonderim = coalesce(satin_alma_teklif_istegi.gonderim, EXCLUDED.gonderim), son_tarih = EXCLUDED.son_tarih`,
     [id, firmaIdleri, t.teklifIstekleri.map((r) => r.gonderim), t.teklifIstekleri.map((r) => r.sonTarih)]);
+  await istekKalemleriniYaz(db, id, t.teklifIstekleri, oncekiKalemler);
   // 4414 (B1): teklif isteği yalnız buradan yazılır; RFQ numarası ilk istekte bir kez verilir, istek silinse de durum geri dönse de kalır.
   // Talep satırı bu işlemde sürüm denetimiyle kilitlidir: eşzamanlı ikinci ilk istek sürüm çatışmasıyla düşer, iki numara verilmez.
   if (t.teklifIstekleri.length > 0 && (await db.tek('SELECT 1 FROM satin_alma_talep WHERE id = $1 AND rfq_no IS NULL', [id])) !== null) {
@@ -2339,6 +2393,11 @@ export async function kalemleriBirlesenTalebeTasi(db: Db, birlesenId: string, ka
 }
 // Ayırma: kalemler kaynağına, kaynaktaki sırasıyla döner; kaynak talebin birleşme bağı kalkar.
 export async function kalemleriKaynagaDondur(db: Db, birlesenId: string, kaynakIdleri: readonly string[]): Promise<void> {
+  // 4508: birleşik talebin teklif isteği kaynağa gitmez (birleştirmeye istekli kaynak girmez); dönen kalemin istek satırı kalemden önce silinir,
+  // satırı kalmayan seçimli istek teklifsizse kalkar.
+  await db.sorgu(
+    `DELETE FROM satin_alma_teklif_istegi_kalemi r USING satin_alma_talep_kalemi k
+      WHERE r.talep_id = $1 AND k.talep_id = r.talep_id AND k.id = r.kalem_id AND k.kaynak_talep_id = ANY($2::uuid[])`, [birlesenId, kaynakIdleri]);
   await db.sorgu(
     `UPDATE satin_alma_talep_kalemi SET talep_id = kaynak_talep_id, sira = kaynak_sira, kaynak_talep_id = NULL, kaynak_sira = NULL,
          kaynak_ihtiyac_tarihi = NULL, kaynak_birim = NULL
@@ -2347,6 +2406,7 @@ export async function kalemleriKaynagaDondur(db: Db, birlesenId: string, kaynakI
   );
   await db.sorgu('UPDATE satin_alma_talep SET birlesen_talep_id = NULL, surum = surum + 1, guncelleme = now() WHERE id = ANY($2::uuid[]) AND birlesen_talep_id = $1',
     [birlesenId, kaynakIdleri]);
+  await bosSecimliIstekleriSil(db, birlesenId);
 }
 // Dört göz (madde 8): kaynakların açanları, talep edenleri ve geçmişleri birleşen talebin talep eden geçmişine girer. Okuma erişimine girmez (K3).
 export async function talepEdenGecmisiniKopyala(db: Db, hedef: string, kaynakIdleri: readonly string[]): Promise<void> {
@@ -2723,7 +2783,8 @@ export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string,
   );
   await talepEdenGecmisiniKopyala(db, yeniId, [kaynakId]);
   await db.sorgu(
-    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih) SELECT $2, firma_id, gonderim, son_tarih FROM satin_alma_teklif_istegi WHERE talep_id = $1`,
+    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih, kalem_secimli, secim_durumu, secen_kisi_id, secim_zamani)
+     SELECT $2, firma_id, gonderim, son_tarih, kalem_secimli, secim_durumu, secen_kisi_id, secim_zamani FROM satin_alma_teklif_istegi WHERE talep_id = $1`,
     [kaynakId, yeniId]);
 }
 
@@ -2768,14 +2829,24 @@ export async function kalemleriAyrilanTalebeTasi(db: Db, kaynakId: string, yeniI
   const dengeler = await db.sorgu<{ senaryoId: string; kalemId: string; denge: string | null }>(
     `SELECT senaryo_id AS "senaryoId", kalem_id AS "kalemId", denge FROM satin_alma_senaryo_kalemi WHERE talep_id = $1 AND kalem_id = ANY($2::uuid[])`,
     [kaynakId, kalemIdleri]);
+  // 4508 (Risk 1b, 2): seçimli isteğin kalem satırı kalemle yeni talebe aynı firmayla geçer (gönderimi korunur).
+  const istekKalemleri = await db.sorgu<{ firmaId: number; kalemId: string; gonderim: string | null }>(
+    `SELECT firma_id AS "firmaId", kalem_id AS "kalemId", gonderim::text FROM satin_alma_teklif_istegi_kalemi WHERE talep_id = $1 AND kalem_id = ANY($2::uuid[])`,
+    [kaynakId, kalemIdleri]);
   // Kalemin kaynaktaki çocukları silinir (basamak satırla gider); kalem satırı böylece yerinde yeni talebe geçer.
-  for (const t of ['satin_alma_teklif_satiri', 'satin_alma_senaryo_payi', 'satin_alma_senaryo_kalemi']) {
+  for (const t of ['satin_alma_teklif_satiri', 'satin_alma_senaryo_payi', 'satin_alma_senaryo_kalemi', 'satin_alma_teklif_istegi_kalemi']) {
     await db.sorgu(`DELETE FROM ${t} WHERE talep_id = $1 AND kalem_id = ANY($2::uuid[])`, [kaynakId, kalemIdleri]);
   }
   await db.sorgu(
     `UPDATE satin_alma_talep_kalemi k SET talep_id = $2, sira = y.sira
        FROM (SELECT id, row_number() OVER (ORDER BY sira, id) AS sira FROM satin_alma_talep_kalemi WHERE talep_id = $1 AND id = ANY($3::uuid[])) y
       WHERE k.talep_id = $1 AND k.id = y.id`, [kaynakId, yeniId, kalemIdleri]);
+  await db.sorgu(
+    `INSERT INTO satin_alma_teklif_istegi_kalemi (talep_id, firma_id, kalem_id, gonderim) SELECT $1, * FROM unnest($2::int[], $3::uuid[], $4::date[])`,
+    [yeniId, istekKalemleri.map((x) => x.firmaId), istekKalemleri.map((x) => x.kalemId), istekKalemleri.map((x) => x.gonderim)]);
+  // Taşınan kalemi istenmemiş firmanın seçimli isteği yeni talepte kalmaz; kalemi tümüyle giden seçimli istek kaynakta teklifsizse kalkar.
+  await bosSecimliIstekleriSil(db, yeniId);
+  await bosSecimliIstekleriSil(db, kaynakId);
   const yeniTeklif = new Map(teklifler.map((t) => [t.eski, t.yeni]));
   const yeniSenaryo = new Map(senaryolar.map((x) => [x.eski, x.yeni]));
   // Satır bütün sütunlarıyla taşınır (alternatif sonucu ve izni dahil): yeni sütun eklenince burası değişmeden onu da taşır.

@@ -7,12 +7,14 @@ import {
   Dugme, DurumKutusu, KlasorBaglantisi, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AdresFormu } from './AdresFormu.tsx';
 import { FirmaKarnesi } from './FirmaKarnesi.tsx';
 import { FirmaTeslimPerformansi } from './FirmaTeslimPerformansi.tsx';
 import { FirmaFormu } from './FirmaFormu.tsx';
+import { firmaSekmeleri } from './firma-yuvasi.ts';
 import { ADRES_TURU_ETIKETI, LOGO_DURUMU, SINIF_ETIKETI, TUR_ETIKETI } from './gorunum.ts';
 import { koordinatMetni } from './koordinat.ts';
 import { LogoBaglaPenceresi } from './LogoBaglaPenceresi.tsx';
@@ -42,9 +44,8 @@ type Acik =
   | { tur: 'pasif' }
   | { tur: 'logo' };
 
-type Bolum = 'kart' | 'karne';
-// Değerlendirme yalnız tedarikçi ya da iki yönlü firmada vardır (1259 c).
-const BOLUMLER: readonly Sekme<Bolum>[] = [{ anahtar: 'kart', baslik: 'Kart', simge: 'file' }, { anahtar: 'karne', baslik: 'Değerlendirme', simge: 'chart' }];
+// Değerlendirme yalnız tedarikçi ya da iki yönlü firmada vardır (1259 c). 4524 D0: başka modülün sekmeleri (firma-yuvasi.ts) ardından gelir.
+const KENDI_BOLUMLER: readonly Sekme<string>[] = [{ anahtar: 'kart', baslik: 'Kart', simge: 'file' }, { anahtar: 'karne', baslik: 'Değerlendirme', simge: 'chart' }];
 
 interface Ozellikler {
   id: number;
@@ -56,7 +57,8 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
   const { bildir } = useBildirim();
   const yazabilir = useYazabilir();
   const [acik, acikYaz] = useState<Acik | null>(null);
-  const [bolum, bolumYaz] = useState<Bolum>('kart');
+  const [bolum, bolumYaz] = useState<string>('kart');
+  const islemler = useOturum().data?.islemler ?? [];
   const ayrinti = useQuery({
     queryKey: anahtarlar.ayrinti(id),
     queryFn: () => api.get<FirmaAyrintiCevabi>(`/musteri-tedarikci/firmalar/${id}`),
@@ -121,6 +123,14 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
   const crm = useLogoCrm(crmSor && firma ? [firma.id] : []);
   const crmBilgisi = crmSor && firma ? crm.durum(firma.id) : null;
   const kapatAcik = () => acikYaz(null);
+  const ekSekmeler = firma ? firmaSekmeleri(firma.tur, islemler) : [];
+  const bolumler: readonly Sekme<string>[] = firma === undefined ? [] : [
+    ...KENDI_BOLUMLER.filter((b) => b.anahtar === 'kart' || firma.tur !== 'musteri'),
+    ...ekSekmeler.map((s) => ({ anahtar: s.anahtar, baslik: s.baslik, simge: s.simge })),
+  ];
+  // Seçili sekme bu firmada yoksa (müşteri kartı, yetki) Kart açılır.
+  const seciliBolum = bolumler.some((b) => b.anahtar === bolum) ? bolum : 'kart';
+  const EkSekme = ekSekmeler.find((s) => s.anahtar === seciliBolum)?.Ekran;
 
   return (
     <>
@@ -162,9 +172,10 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
         {ayrinti.isError && (
           <DurumKutusu durum="hata" mesaj={hataIletisi(ayrinti.error, 'Firma alınamadı')} yenile={() => { void ayrinti.refetch(); }} />
         )}
-        {firma && firma.tur !== 'musteri' && <Sekmeler etiket="Firma bölümleri" sekmeler={BOLUMLER} secili={bolum} sec={bolumYaz} />}
-        {firma && firma.tur !== 'musteri' && bolum === 'karne' && <FirmaKarnesi firmaId={firma.id} />}
-        {firma && (firma.tur === 'musteri' || bolum === 'kart') && (
+        {firma && bolumler.length > 1 && <Sekmeler etiket="Firma bölümleri" sekmeler={bolumler} secili={seciliBolum} sec={bolumYaz} />}
+        {firma && seciliBolum === 'karne' && <FirmaKarnesi firmaId={firma.id} />}
+        {firma && EkSekme && <EkSekme firmaId={firma.id} />}
+        {firma && seciliBolum === 'kart' && (
           <div className="tc-mt-ayrinti">
             <div className="tc-mt-rozetler">
               <Rozet ton={firma.aktif ? 'tamam' : 'pasif'}>{firma.aktif ? 'Aktif' : 'Pasif'}</Rozet>

@@ -9,7 +9,6 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { tedarikciOnayDurumlari } from './disari.ts';
-import * as sorgular from './sorgular.ts';
 import { tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciOnayDurumlari as durumlar } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -129,10 +128,10 @@ describe('Tedarikçi onay durumu ve firma seçici (gerçek PostgreSQL, gerçek g
   });
 
   test('kayda firma bağı: aktif tedarikçi firma yazılır; müşteri, pasif, olmayan ve sayı olmayan kimlik 400', async () => {
-    const r = await sup('sup_ted', { ad: 'Kalitedeki ad', kod: 'X-1', onay: 'Aday', firmaId: f.ted });
+    const r = await sup('sup_ted', { ad: 'Kalitedeki ad', kod: 'X-1', firmaId: f.ted });
     assert.equal(r.statusCode, 200, r.body);
     for (const [kimlik, firmaId] of [['sup_m', f.musteri], ['sup_p', f.pasif], ['sup_y', 999999], ['sup_s', String(f.ted)]] as const) {
-      const ret = await sup(kimlik, { ad: 'Deneme', onay: 'Onaylı', firmaId });
+      const ret = await sup(kimlik, { ad: 'Deneme', firmaId });
       assert.equal(ret.statusCode, 400, `${kimlik}: ${ret.body}`);
       assert.equal((ret.json() as { alan?: string }).alan, 'firmaId');
     }
@@ -140,27 +139,38 @@ describe('Tedarikçi onay durumu ve firma seçici (gerçek PostgreSQL, gerçek g
 
   test('bağlı firma sonradan pasifleşse de kaydın öteki alanları yazılır', async () => {
     const id = await firma('Deneme Sonra Pasif', 'tedarikci');
-    const r = await sup('sup_sp', { ad: 'Deneme', onay: 'Onaylı', firmaId: id });
+    const r = await sup('sup_sp', { ad: 'Deneme', firmaId: id });
     assert.equal(r.statusCode, 200, r.body);
     await vt().sorgu('UPDATE musteri_tedarikci_firma SET aktif = false WHERE id = $1', [id]);
-    const g = await sup('sup_sp', { ad: 'Deneme', onay: 'Askıda', firmaId: id }, (r.json() as { surum: number }).surum);
+    const g = await sup('sup_sp', { ad: 'Deneme', kod: 'DSP-1', firmaId: id }, (r.json() as { surum: number }).surum);
     assert.equal(g.statusCode, 200, g.body);
   });
 
-  test('ihraç: firma kimliğiyle durum; kimliksiz eski kayıt kodla bağlanır; kaydı olmayan firma haritada yok', async () => {
-    assert.equal((await sup('sup_eski', { ad: 'Başka ad', kod: 'de-9', onay: 'Askıda' })).statusCode, 200);
-    const m = await vt().tx((db) => tedarikciOnayDurumlari(db, [f.ted, f.eski, f.ikisi]));
-    assert.equal(m.get(f.ted), 'Aday');
-    assert.equal(m.get(f.eski), 'Askıda');
-    assert.equal(m.has(f.ikisi), false);
-    assert.deepEqual([...await vt().tx((db) => tedarikciOnayDurumlari(db, []))], []);
+  // 4513 D6: onay alanı salt okunur; durum değerlendirme durumundan gelir.
+  test('4513 D6: onay alanı yeni kayıtta ve değişiklikte 400; eski değer aynen gelirse ya da hiç gelmezse kayıt yazılır', async () => {
+    for (const onay of ['Aday', 'Onaylı']) {
+      const r = await sup('sup_yeni_onay', { ad: 'Deneme', onay, firmaId: f.ted });
+      assert.equal(r.statusCode, 400, r.body);
+      assert.equal((r.json() as { alan?: string }).alan, 'onay');
+    }
+    await vt().sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('sup', 'sup_eski_onay', jsonb_build_object('ad', 'Deneme', 'onay', 'Onaylı', 'firmaId', $1::int), $2)", [f.ted, yonId]);
+    const s = await vt().tek<{ surum: number }>("SELECT surum FROM kalite_merkezi_belge WHERE koleksiyon = 'sup' AND kimlik = 'sup_eski_onay'");
+    const ayni = await sup('sup_eski_onay', { ad: 'Deneme', onay: 'Onaylı', kod: 'E-1', firmaId: f.ted }, s!.surum);
+    assert.equal(ayni.statusCode, 200, ayni.body);
+    const degisen = await sup('sup_eski_onay', { ad: 'Deneme', onay: 'Askıda', firmaId: f.ted }, (ayni.json() as { surum: number }).surum);
+    assert.equal(degisen.statusCode, 400, degisen.body);
+    assert.equal((degisen.json() as { alan?: string }).alan, 'onay');
   });
 
-  test('silinen kayıt durum vermez', async () => {
-    const id = await firma('Deneme Silinen', 'tedarikci');
-    const r = await sup('sup_sil', { ad: 'Deneme', onay: 'Askıda', firmaId: id });
-    assert.equal(r.statusCode, 200, r.body);
-    await vt().tx((db) => sorgular.sil(db, 'sup', 'sup_sil', yonId, (r.json() as { surum: number }).surum));
-    assert.equal((await vt().tx((db) => tedarikciOnayDurumlari(db, [id]))).has(id), false);
+  test('4513 D6 ihraç: durum değerlendirme durumundan eski dört değerle; kalite kaydı durum vermez; kapsam dışı ve durumsuz firma haritada yok', async () => {
+    const yaz = (firmaId: number, durum: string) => vt().sorgu(
+      "INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, 'elle', 'Deneme', $3)", [firmaId, durum, yonId]);
+    await yaz(f.ted, 'onay_bekliyor');
+    await yaz(f.eski, 'listeden_cikarildi');
+    await yaz(f.musteri, 'kapsam_disi');
+    await vt().sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('sup', 'sup_ikisi', jsonb_build_object('ad', 'Deneme', 'onay', 'Askıda', 'firmaId', $1::int), $2)", [f.ikisi, yonId]);
+    const m = await vt().tx((db) => tedarikciOnayDurumlari(db, [f.ted, f.eski, f.ikisi, f.musteri]));
+    assert.deepEqual([...m].sort((a, b) => a[0] - b[0]), [[f.ted, 'Aday'], [f.eski, 'Askıda']].sort((a, b) => (a[0] as number) - (b[0] as number)));
+    assert.deepEqual([...await vt().tx((db) => tedarikciOnayDurumlari(db, []))], []);
   });
 });

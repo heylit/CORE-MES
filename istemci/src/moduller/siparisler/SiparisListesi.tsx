@@ -240,7 +240,7 @@ export function SiparisListesi() {
   const pdfIndir = (s: Siparis) => {
     pdfMesgulYaz(s.id);
     istemci.fetchQuery({ queryKey: anahtarlar.siparis(s.id), queryFn: () => api.get<SiparisAyrintisi>(`/siparisler/${String(s.id)}`) })
-      .then((a) => siparisPdfIndir(kayittanKagit(a, fiyatGorur)))
+      .then((a) => siparisPdfIndir(kayittanKagit(a, fiyatGorur), a.id))
       .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
       .finally(() => { pdfMesgulYaz(null); });
   };

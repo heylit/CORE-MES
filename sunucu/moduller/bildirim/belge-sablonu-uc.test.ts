@@ -114,7 +114,7 @@ describe('belge şablonu uçları (4425 E4; gerçek PostgreSQL)', () => {
     assert.equal((await istek('satinalma', 'POST', '/bildirimler/eposta/belge-sablonlari/siparis-emri/degistir', { konu: 'x', metin: 'y', cc: [], surum: null })).durum, 403);
     assert.equal((await istek('satinalma', 'POST', '/bildirimler/eposta/belge-sablonlari/siparis-emri/ekler/ekle', { ozet, ad: 'a.pdf' })).durum, 403);
     assert.equal((await istek('satinalma', 'POST', `/bildirimler/eposta/belge-sablonlari/siparis-emri/ekler/${ozet}/sil`)).durum, 403);
-    assert.equal((await istek('yonetici', 'POST', '/bildirimler/eposta/belge-sablonlari/satis-teklifi/degistir', { konu: 'x', metin: 'y', cc: [], surum: null })).durum, 400);
+    assert.equal((await istek('yonetici', 'POST', '/bildirimler/eposta/belge-sablonlari/bilinmeyen-belge/degistir', { konu: 'x', metin: 'y', cc: [], surum: null })).durum, 400);
   });
 
   test('BEP-01: kayıtlı şablon varsayılanın yerine geçer; bilinmeyen yer tutucu yazıldığı gibi kalır; sürüm koşullu yazım', async () => {

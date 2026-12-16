@@ -14,6 +14,11 @@ export const VARSAYILAN_BELGE_SABLONLARI: Readonly<Record<BelgeTuru, { konu: str
     metin: 'Sayın {tedarikçi},\n\nEkteki Satınalma Sipariş Emri\'ni 7 gün içinde teyit etmenizi rica ederiz.\n\nSaygılarımızla,\n{gönderen}\n{kurum}',
     cc: [],
   },
+  'satis-teklifi': {
+    konu: 'Teklif - {teklif no}',
+    metin: 'Sayın {müşteri},\n\nTalebiniz üzerine hazırladığımız {teklif no} numaralı teklifimiz ektedir. Teklifimiz {geçerlilik} tarihine kadar geçerlidir.\n\nSaygılarımızla,\n{gönderen}\n{kurum}',
+    cc: [],
+  },
 };
 
 export const belgeTuruMu = (t: string): t is BelgeTuru => (BELGE_TURLERI as readonly string[]).includes(t);
@@ -31,8 +36,9 @@ export function ozellikDurumu(g: { ayarAcik: boolean; anahtar: 'tamam' | 'yok' |
 }
 
 // BEP-03: e-posta hesabı yalnız satın almada yazan kişiye açılır (belgeyi gönderen odur, 4425 md 8); başkasının parolası tutulmaz.
-export const HESAP_ISLEMI = 'satin-alma.yaz';
-export const hesapAcabilirMi = (islemler: readonly string[]): boolean => islemler.includes(HESAP_ISLEMI);
+// Belgeyi gönderen kişi: satın almada (Teklif Talep Formu, Sipariş Emri) ya da satışta (satış teklifi; 4519 a) yazan. Hesap yalnız kendisinindir.
+export const HESAP_ISLEMLERI = ['satin-alma.yaz', 'siparisler.yaz'] as const;
+export const hesapAcabilirMi = (islemler: readonly string[]): boolean => HESAP_ISLEMLERI.some((i) => islemler.includes(i));
 
 // --- Gönderim kuralları (E3) ---------------------------------------------------------------------------------------------
 

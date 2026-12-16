@@ -279,6 +279,27 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.deepEqual(temiz.kalemFormBilgileri, []);
   });
 
+  test('4508 D2: form her firmaya yalnız istenen kalemleri taşır (başka firma adı yok); eski istek bütün kalemler; kalemi kalmamış seçimli isteğe PDF 409', async () => {
+    const { t, k1, k2 } = await istenmis();
+    const s = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [
+      { firmaId: firmaA, gonderim: '2026-11-01', sonTarih: '2026-11-10' }, { firmaId: firmaB, gonderim: null, sonTarih: null, kalemIdleri: [k2] }] }));
+    const kurum = { unvan: 'ORN Kurum', adres: '', telefon: '', eposta: '', vergi: '' };
+    const icerik = { baslik: 'TEKLİF TALEP FORMU', giris: '', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
+    const okunan = (await vt().tx((db) => talepOku(db, s.id)))!;
+    const girdi = (firmaId: number, ad: string) => teklifTalebiGirdisi(okunan, firmaId, icerik, kurum, { ad, eposta: '', kod: '' }, { ad: '', eposta: '' });
+    assert.deepEqual(girdi(firmaA, 'ORN Tedarik A').kalemler.map((x) => x.ad), ['ORN-MIL-20', 'ORN-PUL-8']);
+    const gb = girdi(firmaB, 'ORN Tedarik B');
+    assert.deepEqual(gb.kalemler.map((x) => x.ad), ['ORN-PUL-8']);
+    assert.ok(!JSON.stringify(gb).includes('ORN Tedarik A') && !JSON.stringify(gb).includes('ORN-MIL-20'), 'B formunda A ve A\'nın kalemi yok');
+    assert.equal((await istek(c.sa, 'GET', `/satin-alma-talepleri/${s.id}/belgeler/teklif-talebi/pdf?firmaId=${String(firmaB)}`)).statusCode, 200);
+    void k1;
+    // Kalemi kalmamış seçimli istek (bir sonraki kayıtta temizlenir): form ve e-posta gitmez.
+    await ortam!.sahip.sorgu('DELETE FROM satin_alma_teklif_istegi_kalemi WHERE talep_id = $1 AND firma_id = $2', [s.id, firmaB]);
+    const bos = await istek(c.sa, 'GET', `/satin-alma-talepleri/${s.id}/belgeler/teklif-talebi/pdf?firmaId=${String(firmaB)}`);
+    assert.equal(bos.statusCode, 409, bos.body);
+    assert.match(bos.body, /istenen kalem kalmadı/);
+  });
+
   test('4441 a madde 7: yazma yetkisi (kalite ve yalnız okuyan finans 403), eski sürüm 409, talepte olmayan kalem 400, kilitli talepte 422 ve yazılmaz', async () => {
     const { t, k1 } = await istenmis();
     const satir = [{ kalemId: k1, istenenTeslim: '2026-12-20', aciklama: 'ORN' }];
@@ -372,5 +393,13 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.equal(yalnizSartli.alternatifDipnotu, false);
     const kagit = teklifTalebiKagidi(g, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', genelSartlar: [] }, null);
     assert.deepEqual(kagit.alt[0], { tur: 'not', metin: ALTERNATIF_DIPNOTU });
+    // 4508: dipnot yalnız bu firmadan istenen kalemlere bakar; alternatifli kalem istenmediyse dipnot yok.
+    const yalnizK2 = teklifTalebiGirdisi(
+      { ...ham, teklifIstekleri: ham.teklifIstekleri.map((i) => (i.firmaId === firmaA ? { ...i, kalemIdleri: [k2] } : i)),
+        kalemOzellikleri: [ozellik], kalemAlternatifleri: [{ kalemId: k1, kartlar: [{ setId: 1, ad: 'ORN Alt A', tur: 'ust', ozet: 'ORN özet' }] }], kalemBaglari: [] },
+      firmaA, icerik, kurum, { ad: 'ORN Tedarik A', eposta: '', kod: '' }, { ad: '', eposta: '' },
+    );
+    assert.deepEqual(yalnizK2.kalemler.map((x) => x.ad), [ham.kalemler.find((x) => x.id === k2)!.ad]);
+    assert.equal(yalnizK2.alternatifDipnotu, false);
   });
 });

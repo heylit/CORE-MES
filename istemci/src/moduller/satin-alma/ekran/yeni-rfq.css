@@ -5,3 +5,36 @@
 .sa-yrfq-bos { color: var(--muted); }
 .sa-yrfq-hata { margin: var(--b-2) 0 0; font-size: var(--yazi-xs); color: var(--stop); font-weight: 700; }
 .sa-yrfq-gun { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; min-block-size: 100%; }
+
+/* 4508 (A): tedarikçi arama ve tedarikçi x kalem tablosu. Kutunun etiketi ekran okuyucu için tam ("firma: kalem"); görünen ad sütun başlığında. */
+.sa-yrfq-ara-satir { max-width: 32rem; }
+.sa-yrfq-matris-kap { overflow-x: auto; }
+.sa-yrfq-matris { border-collapse: collapse; width: 100%; }
+.sa-yrfq-matris th, .sa-yrfq-matris td { padding: var(--b-2); border-bottom: 1px solid var(--edge); text-align: center; }
+.sa-yrfq-matris thead th { font-size: var(--yazi-s); color: var(--muted); font-weight: 600; max-width: 12rem; white-space: normal; overflow-wrap: anywhere; vertical-align: bottom; }
+.sa-yrfq-kno { font-weight: 700; }
+/* Kalem kodu tireden bölünmesin ("ORN-/MIL-20"); sığmayan ad üç noktayla kısalır, tamamı başlığın title'ında. */
+.sa-yrfq-kad { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.sa-yrfq-satir-eylem { white-space: nowrap; }
+.sa-yrfq-satir-eylem > * + * { margin-inline-start: var(--b-1); }
+.sa-yrfq-matris tbody th { text-align: left; font-weight: 600; }
+.sa-yrfq-matris tbody th small { display: block; font-weight: 400; color: var(--muted); }
+.sa-yrfq-matris tbody th small.sa-yrfq-eksik { color: var(--stop); font-weight: 700; }
+.sa-yrfq-firma { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.sa-yrfq-matris tbody th small.sa-yrfq-td-uyari { color: var(--uyari-ink); max-width: 18rem; }
+.sa-yrfq-gizli, .sa-yrfq-matris td[data-baslik] .tc-isaret span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Dar ekranda ad tam satır, kalemler altında adıyla, eylemler en altta: ad sıkışmaz, düğme ada binmez. */
+@media (max-width: 599px) {
+  .sa-yrfq-matris thead { display: none; }
+  .sa-yrfq-matris tr { display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: 1px solid var(--edge); }
+  .sa-yrfq-matris tbody th { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+  .sa-yrfq-matris tbody th small { flex-basis: 100%; }
+  .sa-yrfq-matris td { display: flex; align-items: center; gap: var(--b-2); text-align: left; border: 0; }
+  .sa-yrfq-matris td[data-baslik] { padding-block: var(--b-1); }
+  .sa-yrfq-matris td[data-baslik]::after { content: attr(data-baslik); }
+  .sa-yrfq-matris td:last-child { justify-content: flex-end; }
+}
+
+/* 4508 D5: Kalemleri düzenle penceresi. */
+.sa-kd-liste { display: grid; gap: var(--b-2); }
+.sa-kd-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }

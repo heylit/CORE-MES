@@ -337,23 +337,50 @@ function updateQuoteLive(): void {
 /* ================= teklif isteği ================= */
 // Seçilen tedarikçiler teklif tablosuna eklenir: Teklif al adımı ve Teklifler'in Yeni RFQ penceresi (4418 D8) aynı işi yapar.
 // 4450: eklemek teklif istemek değildir; gönderim tarihi boş kalır, form indirilince ya da e-posta gidince dolar.
-export function tedarikcileriEkle(r: PurchaseRequest, secilen: readonly string[], sonTarih: string): void {
+// 4508: kalemler verilirse yeni istek yalnız o kalemleri ister. Var olan seçimli isteğe seçim eklenir (çıkarılmaz); eski (bütün kalemler)
+// istek öyle kalır: ikinci eklemede hiçbir kalem düşmez (Risk T2-1).
+export function tedarikcileriEkle(r: PurchaseRequest, secilen: readonly string[], sonTarih: string, kalemler?: Readonly<Record<string, readonly string[]>>): void {
   const n = clone(r); n.rfqs = n.rfqs || [];
-  secilen.forEach(id => { const ex = n.rfqs.find(x => x.supplierId === id); if (ex) ex.dueDate = sonTarih; else n.rfqs.push({ supplierId: id, sentAt: null, dueDate: sonTarih }); });
+  const sira = (n.items || []).map(it => it.id);
+  secilen.forEach(id => {
+    const sec = kalemler?.[id];
+    const ex = n.rfqs.find(x => x.supplierId === id);
+    if (ex) {
+      ex.dueDate = sonTarih;
+      if (sec && ex.items) ex.items = sira.filter(k => ex.items!.includes(k) || sec.includes(k));
+    } else n.rfqs.push({ supplierId: id, sentAt: null, dueDate: sonTarih, ...(sec ? { items: sira.filter(k => sec.includes(k)) } : {}) });
+  });
   if (n.status === "draft") n.status = "rfq";
   saveRequest(n, `${secilen.length} tedarikçi eklendi: ${secilen.map(tedarikciAdi).join(", ")}`);
 }
 // 4450: teklif talep formu indirilince ya da e-posta programında açılınca o firma "soruldu" olur. Yalnız eklenmiş ve henüz sorulmamış
 // firmada, açık talepte ve yazabilene; ilk tarih kalır (sunucu da dolu gönderimi ezmez). Sistem e-postasında gönderimi sunucu yazar,
 // burada yalnız ekran güncellenir (kaydet: false).
+// 4508 D5: sonradan kalem eklenmiş gönderilmiş istekte form yeniden verilince gitmemiş kalemler bugünün gönderimini alır (sunucu yazar).
 export function teklifIstendiIsaretle(talepId: string, firmaId: string, nasil: string, kaydet = true): void {
   const r = S.requests[talepId];
   const istek = r?.rfqs?.find(x => x.supplierId === firmaId);
-  if (!r || !istek || istek.sentAt || !OPEN.includes(r.status) || !yazabilir()) return;
+  if (!r || !istek || (istek.sentAt && !istek.yenidenGonderilecek) || !OPEN.includes(r.status) || !yazabilir()) return;
   const n = clone(r);
-  n.rfqs.find(x => x.supplierId === firmaId)!.sentAt = todayStr();
+  const x = n.rfqs.find(y => y.supplierId === firmaId)!;
+  if (x.sentAt) { delete x.yenidenGonderilecek; if (kaydet) x.kalemleriGonderildi = true; } else x.sentAt = todayStr();
   if (kaydet) saveRequest(n, `Teklif istendi (${nasil}): ${tedarikciAdi(firmaId)}`);
   else applyLocal("requests", n.id, n);
+}
+// 4508 D5: "Kalemleri düzenle": firmadan istenen kalemler değişir (talep sırasıyla). Teklifi gelmiş kalem çıkarılamaz (sunucu da reddeder).
+// Gönderilmiş isteğe eklenen kalem "yeniden gönderilecek" olur (sunucu okur). Eski (bütün kalemler) istekte bütün kalemler seçiliyse değişmez.
+export function istekKalemleriniYaz(talepId: string, firmaId: string, secilen: readonly string[]): boolean {
+  const r = S.requests[talepId];
+  const istek = r?.rfqs?.find(x => x.supplierId === firmaId);
+  if (!r || !istek || !secilen.length || !OPEN.includes(r.status) || !yazabilir()) return false;
+  const sira = (r.items || []).map(it => it.id);
+  const yeni = sira.filter(k => secilen.includes(k));
+  const once = istek.items ?? sira;
+  if (yeni.length === once.length && yeni.every((k, i) => once[i] === k)) return true;
+  const n = clone(r);
+  n.rfqs.find(x => x.supplierId === firmaId)!.items = yeni;
+  saveRequest(n, `${tedarikciAdi(firmaId)} için istenen kalemler: ${yeni.length}/${sira.length}`);
+  return true;
 }
 /** 4451 (kullanıcı 13.12 madde 1): tedarikçi tablodan çıkar; teklif isteği ve (sipariş adımında doğmamış) teklifi birlikte gider.
  *  Seçilmiş teklifin firması çıkarılamaz (önce seçim değişir); işlem "Geri al" ile döner. */

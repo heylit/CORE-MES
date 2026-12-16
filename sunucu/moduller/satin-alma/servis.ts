@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { TD_DURUM_ADLARI, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -49,11 +50,11 @@ import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
-  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozReddi, talepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararOnayliMi, talepFisiGiderMi,
+  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozReddi, talepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, satinAlinabilirKartReddi, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
-  askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
+  askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, teklifSecimIzi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, incelemeDurumu, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
@@ -468,6 +469,17 @@ async function teklifFirmalariniDenetle(db: Db, gelen: TalepYazimi['teklifler'],
   for (const firmaId of new Set(yeniler)) await s.tedarikciEkle(db, { firmaId, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
 }
 
+// 4508 D4: teklif isteği de satın alma tedarikçisine bağlıdır (yabancı anahtar). Tedarikçi ekle penceresinde firma kartından ya da Logo'dan
+// alınan firma seçilir; istek eklenince firma, teklif gibi, Tedarikçiler'e puansız eklenir. Var olan isteğin firması yeniden denetlenmez.
+async function istekFirmalariniHazirla(db: Db, gelen: TalepYazimi['teklifIstekleri'], eskiler: readonly { firmaId: number }[]): Promise<void> {
+  const bilinen = new Set(eskiler.map((i) => i.firmaId));
+  const yeniler = [...new Set(gelen.map((i) => i.firmaId).filter((id) => !bilinen.has(id)))];
+  if (yeniler.length === 0) return;
+  const firmalar = await firmaOzetleri(db, yeniler);
+  if (yeniler.some((id) => !tedarikciOlabilir(firmalar.get(id) ?? null))) throw gecersiz(ILETILER.firmaPasif);
+  for (const firmaId of yeniler) await s.tedarikciEkle(db, { firmaId, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
+}
+
 // B-001, B-010: kararı veren ve karar tarihi, senaryonun kişisi ve zamanı sunucunundur. Karar özü değişmediyse önceki kişi ve tarih
 // korunur; yeni senaryo oturumdaki kişiyi ve sunucunun saatini alır, var olan senaryonun kişisi ve zamanı değişmez.
 // SA3 a: döviz teklifinin kuru da burada yerleşir (kurallar `teklifKuru`); finansta o günün kuru yoksa kullanıcıdan istenir.
@@ -483,6 +495,7 @@ async function sunucuAlanlari(db: Db, k: Kullanici, t: TalepYazimi, eski: Talep 
   });
   const eskiTeklifler = new Map((eski?.teklifler ?? []).map((q) => [q.id, q]));
   await teklifFirmalariniDenetle(db, t.teklifler, eskiTeklifler);
+  await istekFirmalariniHazirla(db, t.teklifIstekleri, eski?.teklifIstekleri ?? []);
   const teklifler: TalepYazimi['teklifler'] = [];
   for (const q of t.teklifler) {
     const kaynak = teklifKuru(q, eskiTeklifler.get(q.id));
@@ -548,6 +561,11 @@ async function kalemKartlariniDenetle(db: Db, kalemler: readonly KalemOzu[], esk
   if (red !== null) throw gecersiz(red);
 }
 
+function istekKalemleriniDenetle(t: Parameters<typeof teklifIstegiKalemReddi>[0], eski: Parameters<typeof teklifIstegiKalemReddi>[1]): void {
+  const red = teklifIstegiKalemReddi(t, eski);
+  if (red !== null) throw red.bicim ? dogrulama(red.ileti, 'teklifIstekleri') : gecersiz(red.ileti);
+}
+
 // 4416 a: talep onayı açıkken yeni talep onaya düşer (Logo'dan ve güncelleme talebi dahil; hepsi bu yoldan açılır). Açılışta teklif, teklif
 // isteği ve karar taşınmaz: onaysız talepte satın alma adımı yetkisiz yazmadır (Durdur).
 async function acilisOnayi<T extends TalepYazimi>(db: Db, t: T): Promise<T> {
@@ -582,7 +600,9 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   if (!gecisVarMi('taslak', gelen.durum)) throw gecersiz(ILETILER.acilisDurumu);
   const esikRed = basamakEsigiReddi(gelen);
   if (esikRed !== null) throw gecersiz(esikRed);
-  const t = await acilisOnayi(db, await sunucuAlanlari(db, k, gelen, null));
+  istekKalemleriniDenetle(gelen, null);
+  // Talep onayı reddi firma denetiminden önce gelir: onaya düşecek talepte istek yazılmaz, firma denetlenmez.
+  const t = await sunucuAlanlari(db, k, await acilisOnayi(db, gelen), null);
   await kalemKartlariniDenetle(db, t.kalemler, []);
   const talepEden = await talepEdeniDenetle(db, k, t.talepEdenKisiId);
   await birimiDenetle(db, t.birim);
@@ -592,6 +612,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   await kisitKorumali({}, () => s.talepEkle(db, t, no, talepEden, k.id), { CAKISMA: ILETILER.talepVar });
   await acilisGonderiminiYaz(db, k, t, no);
   await s.altKayitlariYaz(db, t, siparisNoVerici(db), rfqNoVerici(db));
+  await istekSecimIziniYaz(db, k, t.id, t.teklifIstekleri, []);
   await siparisRevizyonlariniYaz(db, t.id);
   for (const h of t.hareketler) await s.hareketEkle(db, t.id, h.id, h.metin, k.id);
   return gorunen(k, fiyatIziniYaz(izYaz, null, (await talepOku(db, t.id))!));
@@ -1623,6 +1644,27 @@ export function kaliteDurumuCozucusuKaydet(cozucu: KaliteDurumuCozucusu | null):
 const kaliteDurumlari = async (db: Db, firmaIdler: readonly number[]): Promise<ReadonlyMap<number, KmTedarikciDurumu>> =>
   kaliteDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : kaliteDurumuCozucu(db, firmaIdler);
 
+// 4513 madde 7 b: sipariş reddi tedarikçi değerlendirme durumundan (kalite-merkezi tedarikciDegerlendirmeDurumlari, kablolama).
+export type DegerlendirmeDurumuCozucusu = (db: Db, firmaIdler: readonly number[]) => Promise<ReadonlyMap<number, TdDurumu>>;
+let degerlendirmeDurumuCozucu: DegerlendirmeDurumuCozucusu | null = null;
+export function degerlendirmeDurumuCozucusuKaydet(cozucu: DegerlendirmeDurumuCozucusu | null): void { degerlendirmeDurumuCozucu = cozucu; }
+const degerlendirmeDurumlari = async (db: Db, firmaIdler: readonly number[]): Promise<ReadonlyMap<number, TdDurumu>> =>
+  degerlendirmeDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : degerlendirmeDurumuCozucu(db, firmaIdler);
+const durumAdi = (d: TdDurumu | undefined): string => (d === undefined ? '' : TD_DURUM_ADLARI[d]);
+
+// 4508 D6: yeni istek firmasının değerlendirme durumu "uyarı" ise iz yazılır. Kablolama yoksa durum bilinmez; iz uydurulmaz.
+async function istekSecimIziniYaz(db: Db, k: Kullanici, talepId: string, gelen: readonly { firmaId: number }[], eskiler: readonly { firmaId: number }[]): Promise<void> {
+  if (degerlendirmeDurumuCozucu === null) return;
+  const bilinen = new Set(eskiler.map((i) => i.firmaId));
+  const yeniler = [...new Set(gelen.map((i) => i.firmaId).filter((id) => !bilinen.has(id)))];
+  if (yeniler.length === 0) return;
+  const durumlar = await degerlendirmeDurumlari(db, yeniler);
+  await s.teklifIstegiSecimIziYaz(db, talepId, yeniler.flatMap((firmaId) => {
+    const durum = teklifSecimIzi(durumlar.get(firmaId));
+    return durum === null ? [] : [{ firmaId, durum }];
+  }), k.id);
+}
+
 // 3279 a: onaylı listenin Kalite parçası kablolamayla bağlanır (kalite-merkezi onayliListe). Bağ yoksa liste "Kalite bilgisi alınamadı"
 // der; kimse onaylı sayılmaz.
 export type OnayliListeCozucusu = (db: Db) => Promise<ReadonlyMap<number, KmOnayliListeSatiri>>;
@@ -1667,11 +1709,11 @@ export async function onayliListe(db: Db): Promise<OnayliListeCevabi> {
 async function askidakiTedarikciyiDenetle(db: Db, eski: Talep, yeni: TalepYazimi): Promise<void> {
   const yeniler = yeniSiparisFirmalari(eski, yeni);
   if (yeniler.length === 0) return;
-  const durumlar = await kaliteDurumlari(db, yeniler);
+  const durumlar = await degerlendirmeDurumlari(db, yeniler);
   const reddedilen = yeniler.filter((id) => kaliteSiparisReddi(durumlar.get(id)));
   if (reddedilen.length === 0) return;
   const firmalar = await firmaOzetleri(db, reddedilen);
-  const red = askidakiTedarikciReddi(reddedilen.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumlar.get(id)})`));
+  const red = askidakiTedarikciReddi(reddedilen.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumAdi(durumlar.get(id))})`));
   if (red !== null) throw gecersiz(red);
 }
 
@@ -1726,6 +1768,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   if (siparisDuzeni === undefined && eski.siparisOnerisi != null && temel.durum === 'siparis_verildi' && eski.durum !== 'siparis_verildi') throw gecersiz(SIPARIS_ILETILERI.bekleyenVar);
   const basamakRed = basamakKilidiReddi(eski.durum, eski, temel) ?? basamakEsigiReddi(temel);
   if (basamakRed !== null) throw gecersiz(basamakRed);
+  istekKalemleriniDenetle(temel, eski);
   const siparisRed = siparisReddi(eski.durum, temel.durum, temel.karar !== null, [...eski.onaylar, ...yeniOnaylar])
     ?? kartsizSiparisReddi(eski.durum, temel.durum, temel.kalemler)
     ?? terminsizSiparisReddi(eski, temel)
@@ -1791,6 +1834,9 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const iptaleGirdi = yazilacak.durum === 'iptal' && eski.durum !== 'iptal';
   const kapanacakDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => iptaleGirdi || !kalanKalemler.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.altKayitlariYaz(db, yazilacak, siparisNoVerici(db), rfqNoVerici(db)));
+  // 4508 D5: form yeniden verilince gitmemiş kalemler (ve hiç gitmemiş istek) bugünün gönderimini alır; ilk günler kalır (e-posta yoluyla aynı).
+  await istekSecimIziniYaz(db, k, id, yazilacak.teklifIstekleri, eski.teklifIstekleri);
+  for (const r of yazilacak.teklifIstekleri) if (r.kalemleriGonderildi) await s.teklifIstegiGonderildi(db, id, r.firmaId, tesisGunu(Date.now()));
   await talepDieleriniKapat(db, k, kapanacakDieler);
   if (eski.durum === 'iptal' && yazilacak.durum !== 'iptal') await talepDieleriniYenile(db, k, id);
   if (siparisDuzeni !== undefined) await siparisDuzeni.altKayitlardanSonra();
@@ -2169,9 +2215,9 @@ async function siparisDuzeniHazirla(db: Db, eski: Talep, govde: NonNullable<Sipa
   const firmalar = await firmaOzetleri(db, yeniFirmaIdleri);
   // R2: "başka firma" onaylı tedarikçi kuralından geçer (pasif ya da tedarikçi olamayan firma, Kalite Merkezi'nde aday ya da askıda).
   if (yeniFirmaIdleri.some((id) => !tedarikciOlabilir(firmalar.get(id) ?? null))) throw gecersiz(ILETILER.firmaPasif);
-  const durumlar = await kaliteDurumlari(db, yeniFirmaIdleri);
+  const durumlar = await degerlendirmeDurumlari(db, yeniFirmaIdleri);
   const askida = yeniFirmaIdleri.filter((id) => kaliteSiparisReddi(durumlar.get(id)));
-  const askiRed = askida.length === 0 ? null : askidakiTedarikciReddi(askida.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumlar.get(id)})`));
+  const askiRed = askida.length === 0 ? null : askidakiTedarikciReddi(askida.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumAdi(durumlar.get(id))})`));
   if (askiRed !== null) throw gecersiz(askiRed);
   const duzen = siparisDuzeniKur(eski, govde, {
     yeniKimlik: randomUUID, bugun: await s.bugun(db), firmaAdi: (id) => firmalar.get(id)?.ad ?? null, bagliKalemler: await bagliKalemler(db, eski),

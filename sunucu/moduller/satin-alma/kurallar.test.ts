@@ -16,6 +16,7 @@ import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, pla
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
 import { basamakEsigiReddi, fiyatsizGorunum } from './kurallar.ts';
 import { formKalemiKilitliMi, hazirCc } from './kurallar.ts';
+import { teklifIstegiKalemReddi } from './kurallar.ts';
 import { KUR_KILIDI, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, kurKilidiIsi, kurKilidiReddi } from './kurallar.ts';
 
 const T: TalepYazimi = {
@@ -277,11 +278,10 @@ test('SAT-76: askıdaki tedarikçi denetimi yalnız yeni siparişin firmasına b
   assert.equal(askidakiTedarikciReddi(['Deneme A']), ILETILER.askidakiTedarikci(['Deneme A']));
 });
 
-test('236 a: Kalite Merkezi onayı Aday ya da Askıda olan tedarikçiye sipariş reddedilir; Onaylı, Şartlı onaylı ve kaydı olmayan reddedilmez', () => {
-  assert.equal(kaliteSiparisReddi('Aday'), true);
-  assert.equal(kaliteSiparisReddi('Askıda'), true);
-  assert.equal(kaliteSiparisReddi('Onaylı'), false);
-  assert.equal(kaliteSiparisReddi('Şartlı onaylı'), false);
+test('236 a, 4513 7 b: sipariş yalnız Askıda, Uygun değil ve Listeden çıkarıldı tedarikçide reddedilir; kaydı olmayan reddedilmez', () => {
+  // 4513 madde 7 b: Aday, Onay bekliyor ve Şartlı onaylı uyarıyla geçer; Askıda, Uygun değil ve Listeden çıkarıldı reddedilir.
+  for (const d of ['askida', 'uygun_degil', 'listeden_cikarildi'] as const) assert.equal(kaliteSiparisReddi(d), true, d);
+  for (const d of ['aday', 'onay_bekliyor', 'onayli', 'sartli_onayli', 'kapsam_disi'] as const) assert.equal(kaliteSiparisReddi(d), false, d);
   assert.equal(kaliteSiparisReddi(null), false);
   assert.equal(kaliteSiparisReddi(undefined), false);
 });
@@ -1171,4 +1171,65 @@ test('4507 madde 6: taslak talep Talepte; süre (iş günü) dolunca İşleme al
   assert.deepEqual(incelemeDurumu(t, '2026-12-17', null, gunler), { durum: 'talepte', gecikmeGun: null }, 'ayar kapalıysa gecikme yok');
   assert.deepEqual(incelemeDurumu({ ...t, incelendi: true }, '2026-12-17', 2, gunler), { durum: 'islemde', gecikmeGun: null });
   assert.equal(incelemeDurumu({ ...t, durum: 'teklif_isteniyor' }, '2026-12-17', 2, gunler), null);
+});
+
+test('4508: seçimli teklif isteği boş olamaz (422), talepte hiç olmamış kalem bozuktur (400); null seçim, aynı kayıtta silinen kalem ve okunduğu gibi gelen boş seçim geçer', () => {
+  const k = (id: string) => ({ id, katalogId: null, ad: 'ORN', ozellik: '', miktar: '1', birim: 'adet', kategori: '' });
+  const [a, b, c] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000c'];
+  const ist = (kalemIdleri: string[] | null | undefined) => [{ firmaId: 7, gonderim: null, sonTarih: null, ...(kalemIdleri === undefined ? {} : { kalemIdleri }) }];
+  const yeni = (kalemIdleri: string[] | null | undefined) => ({ kalemler: [k(a), k(b)], teklifIstekleri: ist(kalemIdleri) });
+  assert.equal(teklifIstegiKalemReddi(yeni([a]), null), null);
+  assert.equal(teklifIstegiKalemReddi(yeni(null), null), null);
+  assert.equal(teklifIstegiKalemReddi(yeni(undefined), null), null);
+  assert.deepEqual(teklifIstegiKalemReddi(yeni([]), null), { ileti: ILETILER.istekKalemsiz, bicim: false });
+  assert.deepEqual(teklifIstegiKalemReddi(yeni([a, c]), null), { ileti: ILETILER.istekKalemiYok, bicim: true });
+  const eski = { kalemler: [k(a), k(b), k(c)], teklifIstekleri: ist([]) };
+  assert.equal(teklifIstegiKalemReddi(yeni([a, c]), eski), null, 'c bu kayıtta silindi');
+  assert.equal(teklifIstegiKalemReddi(yeni([]), eski), null, 'okunduğu gibi boş');
+  assert.deepEqual(teklifIstegiKalemReddi(yeni([]), { ...eski, teklifIstekleri: ist([a]) }), { ileti: ILETILER.istekKalemsiz, bicim: false });
+});
+
+test('4508 D5: seçimli istekte istenmeyen kaleme fiyat 400, karar payı 400; teklifi gelmiş kalemi çıkarmak 422; eski (hepsi) ve isteksiz firma serbest', () => {
+  const k = (id: string) => ({ id, katalogId: null, ad: 'ORN', ozellik: '', miktar: '1', birim: 'adet', kategori: '' });
+  const [a, b] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b'];
+  const Q = '00000000-0000-4000-8000-0000000000f1';
+  const teklif = (firmaId: number, kalemler: string[]) => ({ id: Q, firmaId, fiyatlar: kalemler.map((kalemId) => ({ kalemId, birimFiyat: '1' })) }) as unknown as Talep['teklifler'][number];
+  const g = (kalemIdleri: string[] | null | undefined, fiyat: string[], bolunme: string[] = []) => ({
+    kalemler: [k(a), k(b)], teklifIstekleri: [{ firmaId: 7, gonderim: null, sonTarih: null, ...(kalemIdleri === undefined ? {} : { kalemIdleri }) }],
+    teklifler: [teklif(7, fiyat)],
+    karar: bolunme.length ? { mod: 'bolunmus', teklifId: null, bolunme: bolunme.map((kalemId) => ({ kalemId, teklifId: Q })) } as unknown as Talep['karar'] : null,
+  });
+  assert.equal(teklifIstegiKalemReddi(g([a], [a], [a]), null), null);
+  assert.deepEqual(teklifIstegiKalemReddi(g([a], [a, b]), null), { ileti: ILETILER.istenmeyenFiyat, bicim: true });
+  assert.deepEqual(teklifIstegiKalemReddi(g([a], [a], [a, b]), null), { ileti: ILETILER.istenmeyenKarar, bicim: true });
+  // Eski istek (hepsi) ve isteği olmayan firma (teklifsiz proforma) denetlenmez.
+  assert.equal(teklifIstegiKalemReddi(g(null, [a, b], [a, b]), null), null);
+  assert.equal(teklifIstegiKalemReddi({ ...g([a], []), teklifler: [teklif(9, [a, b])] }, null), null);
+  // Yazmada null seçim önceki seçimi korur: önceki [a] iken b'ye fiyat yine 400.
+  const eskiA = { kalemler: [k(a), k(b)], teklifIstekleri: [{ firmaId: 7, gonderim: null, sonTarih: null, kalemIdleri: [a] }] };
+  assert.deepEqual(teklifIstegiKalemReddi(g(null, [a, b]), eskiA), { ileti: ILETILER.istenmeyenFiyat, bicim: true });
+  // Kalemleri düzenle: teklifi gelmiş a çıkarılamaz (önceki seçimli ya da eski hepsi); teklifsiz b çıkar.
+  const eskiAB = { kalemler: [k(a), k(b)], teklifIstekleri: [{ firmaId: 7, gonderim: null, sonTarih: null, kalemIdleri: [a, b] }] };
+  assert.deepEqual(teklifIstegiKalemReddi(g([b], [a]), eskiAB), { ileti: ILETILER.teklifliKalemCikmaz, bicim: false });
+  assert.deepEqual(teklifIstegiKalemReddi(g([b], [a]), { ...eskiAB, teklifIstekleri: [{ firmaId: 7, gonderim: null, sonTarih: null, kalemIdleri: null }] }),
+    { ileti: ILETILER.teklifliKalemCikmaz, bicim: false });
+  assert.equal(teklifIstegiKalemReddi(g([a], [a]), eskiAB), null);
+});
+
+test('4508 D5: okunan yenidenGonderilecek ve null/gelmeyen seçim satın alma değişikliği sayılmaz; seçim değişimi ve yeniden gönderim sayılır', () => {
+  const t = (istek: Record<string, unknown>) => ({ ...T, teklifIstekleri: [{ firmaId: 7, gonderim: '2026-12-01', sonTarih: null, ...istek }] }) as unknown as TalepYazimi;
+  const a = '00000000-0000-4000-8000-00000000000a';
+  assert.equal(degisiklikTuru(t({ kalemIdleri: null, yenidenGonderilecek: false }), t({})).satinAlma, false);
+  assert.equal(degisiklikTuru(t({ kalemIdleri: [a], yenidenGonderilecek: true }), t({ kalemIdleri: [a] })).satinAlma, false);
+  assert.equal(degisiklikTuru(t({ kalemIdleri: null }), t({ kalemIdleri: [a] })).satinAlma, true);
+  assert.equal(degisiklikTuru(t({ kalemIdleri: [a] }), t({ kalemIdleri: [a], kalemleriGonderildi: true })).satinAlma, true);
+});
+
+test('4508 (Risk D5): eski istemcinin null ya da gelmeyen seçimi satın alma işi sayılmaz; seçimi değiştirmek sayılır', () => {
+  const istek = { firmaId: 1, gonderim: null, sonTarih: null };
+  const eski = { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: ['k1'] }] };
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: null }] }).satinAlma, false);
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [istek] }).satinAlma, false);
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: ['k2'] }] }).satinAlma, true);
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [eski.teklifIstekleri[0]!, { firmaId: 2, gonderim: null, sonTarih: null }] }).satinAlma, true);
 });

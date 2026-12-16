@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  gecerliliksizMetin, teklifEpostasiCc,
   FIRMA_MUSTERI_DEGIL, FIRMA_PASIF, FIRMA_YOK, MALZEME_AKTIF_DEGIL, MALZEME_SATILMAZ, MALZEME_YOK, YALNIZ_TASLAK,
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
   BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
@@ -446,11 +447,16 @@ describe('teklif formu kuralları', () => {
       { araToplam: '152075.00', kdvHaric: '144471.25', kdvTutari: '28894.25', kdvOrani: '20', iskontoTutari: '7603.75', genelToplam: '173365.50' });
     assert.equal(formToplamlari('0.10', '0.10', '0.02', '20').iskontoTutari, '0.00');
   });
-  test('bozuk saklanan içerik boş alanlarla çizilir; kopya varsayılan taşımaz', () => {
+  test('bozuk saklanan içerik boş alanlarla çizilir; kopya varsayılan taşımaz, kaynağın türünde kalır', () => {
     assert.deepEqual(kurumIcerigi('bozuk'), { unvan: '', adres: '', telefon: '', eposta: '', vergi: '' });
     assert.equal(sablonIcerigi({ baslik: 5 }).baslik, 'TEKLİF FORMU');
-    const k = sablonKopyasi({ dil: 'en', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } }, 'Kopya');
-    assert.deepEqual(k, { ad: 'Kopya', dil: 'en', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } });
+    const k = sablonKopyasi({ dil: 'en', tur: 'siparis', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } }, 'Kopya');
+    assert.deepEqual(k, { ad: 'Kopya', dil: 'en', tur: 'siparis', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } });
+  });
+  test('4516 M2: iptal edilen siparişin form metni değişmez; taslak, onaylı ve kapanan siparişte değişir', async () => {
+    const { siparisFormMetniReddi, SIPARIS_FORM_METNI_KAPALI } = await import('./kurallar.ts');
+    assert.equal(siparisFormMetniReddi('iptal'), SIPARIS_FORM_METNI_KAPALI);
+    for (const d of ['taslak', 'onayli', 'kapandi'] as const) assert.equal(siparisFormMetniReddi(d), null);
   });
 });
 
@@ -783,5 +789,19 @@ describe('4324 D1 teslim birimleri (saf)', () => {
       { takvimId: null, adet: '20', gun: '2027-01-06' },
     ]);
     assert.deepEqual(ozet(b), [[1, '10@2027-01-06'], [2, '5@2027-01-02 10@2027-01-06 5@2027-01-08 7@2027-01-08']]);
+  });
+});
+
+describe('teklif e-postası (4516)', () => {
+  test('geçerlilik tarihi yokken o cümle düşer, öbür cümleler kalır', () => {
+    const m = 'Sayın {müşteri},\n\nEkte {teklif no} teklifimiz var. Teklifimiz {geçerlilik} tarihine kadar geçerlidir.\n\nSaygılarımızla,';
+    assert.equal(gecerliliksizMetin(m), 'Sayın {müşteri},\n\nEkte {teklif no} teklifimiz var.\n\nSaygılarımızla,');
+    assert.equal(gecerliliksizMetin('Tek satır {geçerlilik}'), '');
+    assert.equal(gecerliliksizMetin('Yer tutucusuz metin.'), 'Yer tutucusuz metin.');
+  });
+  test('hazır CC: izinli alan adındaki kendi adresi ve şablonun CC\'si tekrarsız', () => {
+    assert.deepEqual(teklifEpostasiCc('ben@ornek.local', ['Mudur@ornek.local', 'ben@ORNEK.local'], ['ornek.local']), ['ben@ornek.local', 'Mudur@ornek.local']);
+    assert.deepEqual(teklifEpostasiCc('ben@baska.local', [], ['ornek.local']), []);
+    assert.deepEqual(teklifEpostasiCc(null, ['a@ornek.local'], ['ornek.local']), ['a@ornek.local']);
   });
 });

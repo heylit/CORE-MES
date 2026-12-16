@@ -62,7 +62,8 @@ function sayfaHedefi(el: HTMLElement, yon: Yon, pay: number) {
 // parmakla kayar.
 export function IkinciMenu({ menu, adres, sayaclar }: Ozellikler) {
   const kutu = useRef<HTMLElement>(null);
-  const etkin = etkinMadde(menuMaddeleri(menu), adres);
+  const etkin = etkinMadde(menuMaddeleri(menu).filter((m) => !m.gizli), adres);
+  const gruplar = menu.gruplar.map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => !m.gizli) })).filter((g) => g.maddeler.length > 0);
   const etkinAnahtar = etkin?.anahtar ?? null;
   // Şeritte gizli madde olan kenar: ok orada görünür.
   const [kenar, kenarYaz] = useState({ sol: false, sag: false });
@@ -198,7 +199,7 @@ export function IkinciMenu({ menu, adres, sayaclar }: Ozellikler) {
       onKeyDown={elleKaydirdi}
     >
       <nav ref={kutu} className="tc-ikinci" aria-label={`${menu.baslik} menüsü`} onKeyDown={tus}>
-        {menu.gruplar.map((g) => (
+        {gruplar.map((g) => (
           <div
             className="tc-ikinci-grup"
             key={g.baslik ?? ''}

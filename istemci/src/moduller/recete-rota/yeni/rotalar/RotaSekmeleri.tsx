@@ -27,8 +27,9 @@ export function rotaTurMetni(rota: RotaTanimi, rotalar: readonly RotaTanimi[]): 
 export const turRotasiMi = (rota: RotaTanimi): boolean => !rota.standart && rota.emirTurleri.length === 1;
 
 // satir: sekmeler ve "+ Rota" (3644); ayarAc revizyon çubuğunun "⋯" menüsündedir (3295 a); rotaAdi revizyon satırının başlığıdır.
-interface Parcalar { satir: ReactNode; ayarAc: (() => void) | null; panel: ReactNode; rotaAdi: string | null }
-const BOS: Parcalar = { satir: null, ayarAc: null, panel: null, rotaAdi: null };
+// yeniAc: satırda ana eylem varken "+ Rota" aynı işi "⋯" menüsünden yapar (4523, satır tek kalsın).
+interface Parcalar { satir: ReactNode; ayarAc: (() => void) | null; yeniAc: (() => void) | null; panel: ReactNode; rotaAdi: string | null }
+const BOS: Parcalar = { satir: null, ayarAc: null, yeniAc: null, panel: null, rotaAdi: null };
 
 // 3247 a: ürünün rotaları revizyon çubuğunun üstünde sekme olur; altta seçili rotanın revizyonları durur. Parçalar ayrı döner ki
 // "Adı ve türleri" onaylı ön izlemedeki gibi revizyon satırında dursun.
@@ -112,29 +113,29 @@ export function useRotaSekmeleri(r: RotaEkrani, urunId: string): Parcalar {
     </>
   );
 
+  // 4521: satır revizyon satırının içindedir. Tek rotada sekme çizilmez (revizyon seçimi aynı bilgiyi taşır); "+ Rota" kalır (3644).
   const satir = (
-    <div className="tc-rr1-rv-row tc-rr1-rotalar">
-      <span className="tc-rr1-rv-list" role="group" aria-label="Ürünün rotaları">
-        {rotalar.map((x) => {
-          const revs = duzen.rotaRevleri(urunId, x.standart ? null : String(x.id));
-          const y = yururlukteki(revs);
-          const acik = acikRevizyon(revs);
-          const secili = x.id === aktif?.id;
-          return (
-            <button key={x.id} type="button" className={`tc-rr1-rvtab tc-rr1-rotasekme${secili ? ' tc-rr1-cur' : ''}`} aria-pressed={secili}
-              onClick={() => { sec(x); }}>
-              <b>{x.ad}</b>
-              <small>{rotaTurMetni(x, rotalar)} · {y ? `Rev ${y.no} yürürlükte` : 'yürürlükte revizyon yok'}{acik ? ` · ${acik.status === 'onay' ? 'onayda' : 'taslak var'}` : ''}</small>
-            </button>
-          );
-        })}
-        {yetki.rotaTaslakAc && (
-          <button type="button" className="tc-rr1-rvtab tc-rr1-rotasekme tc-rr1-rotayeni" aria-expanded={panel === 'yeni'} onClick={() => { ac('yeni'); }}>
-            <Simge ad="plus" boyut="k" /> <b>Rota</b>
+    <span className="tc-rr1-rv-list tc-rr1-rotalar" role="group" aria-label="Ürünün rotaları">
+      {rotalar.length > 1 && rotalar.map((x) => {
+        const revs = duzen.rotaRevleri(urunId, x.standart ? null : String(x.id));
+        const y = yururlukteki(revs);
+        const acik = acikRevizyon(revs);
+        const secili = x.id === aktif?.id;
+        return (
+          <button key={x.id} type="button" className={`tc-rr1-rvtab tc-rr1-rotasekme${secili ? ' tc-rr1-cur' : ''}`} aria-pressed={secili}
+            onClick={() => { sec(x); }}>
+            <b>{x.ad}</b>
+            <small>{rotaTurMetni(x, rotalar)} · {y ? `Rev ${y.no} yürürlükte` : 'yürürlükte revizyon yok'}{acik ? ` · ${acik.status === 'onay' ? 'onayda' : 'taslak var'}` : ''}</small>
           </button>
-        )}
-      </span>
-    </div>
+        );
+      })}
+      {yetki.rotaTaslakAc && (
+        <button type="button" className="tc-rr1-rvtab tc-rr1-rotasekme tc-rr1-rotayeni" aria-expanded={panel === 'yeni'} onClick={() => { ac('yeni'); }}
+          aria-label="Rota" title="Bu ürüne başka emir türü için rota">
+          <Simge ad="plus" boyut="k" /><b className="tc-rr1-genis-ad">Rota</b>
+        </button>
+      )}
+    </span>
   );
   const ayarAc = yetki.rotaTaslakAc && aktif ? () => { ac('ayar'); } : null;
   const panelNode = (
@@ -158,5 +159,5 @@ export function useRotaSekmeleri(r: RotaEkrani, urunId: string): Parcalar {
       )}
     </>
   );
-  return { satir, ayarAc, panel: panelNode, rotaAdi: aktif?.ad ?? null };
+  return { satir, ayarAc, yeniAc: yetki.rotaTaslakAc ? () => { ac('yeni'); } : null, panel: panelNode, rotaAdi: aktif?.ad ?? null };
 }

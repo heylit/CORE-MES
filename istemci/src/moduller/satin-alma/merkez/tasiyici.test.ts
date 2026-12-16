@@ -63,6 +63,22 @@ describe('TMI taşıyıcısı', () => {
     expect(gSenaryo.map((s) => [s.id, s.ad, s.paylar, s.dengeler])).toEqual(senaryolar.map((s) => [s.id, s.ad, s.paylar, s.dengeler]));
   });
 
+  it('4508: istenen kalemler ekrana gelir ve kayıtta aynen geri gider; eski (bütün kalemler) istekte alan gitmez, seçim korunur', () => {
+    const t: Talep = { ...TALEP, teklifIstekleri: [{ firmaId: 3, gonderim: null, sonTarih: '2026-10-04', kalemIdleri: [K2] }, { firmaId: 4, gonderim: null, sonTarih: null, kalemIdleri: null }] };
+    const ekran = talepEkrana(t);
+    expect(ekran.rfqs.map((r) => r.items)).toEqual([[K2], null]);
+    expect(talepSunucuya(ekran).teklifIstekleri).toEqual([{ firmaId: 3, gonderim: null, sonTarih: '2026-10-04', kalemIdleri: [K2] }, { firmaId: 4, gonderim: null, sonTarih: null }]);
+  });
+
+  it('4508 D5: yeniden gönderilecek ekrana gelir, sunucuya geri gitmez; form yeniden verildi işareti yalnız konunca gider', () => {
+    const t: Talep = { ...TALEP, teklifIstekleri: [{ firmaId: 3, gonderim: '2026-10-01', sonTarih: null, kalemIdleri: [K1, K2], yenidenGonderilecek: true }] };
+    const ekran = talepEkrana(t);
+    expect(ekran.rfqs[0]!.yenidenGonderilecek).toBe(true);
+    expect(talepSunucuya(ekran).teklifIstekleri).toEqual([{ firmaId: 3, gonderim: '2026-10-01', sonTarih: null, kalemIdleri: [K1, K2] }]);
+    ekran.rfqs[0]!.kalemleriGonderildi = true;
+    expect(talepSunucuya(ekran).teklifIstekleri[0]!.kalemleriGonderildi).toBe(true);
+  });
+
   it('4441 a madde 7: form kalem bilgisi ekrana eşlenir, talep kaydında sunucuya gitmez', () => {
     const r = talepEkrana({ ...TALEP, kalemFormBilgileri: [{ kalemId: K1, istenenTeslim: '2026-12-20', aciklama: 'ORN pahlı' }, { kalemId: K2, istenenTeslim: null, aciklama: null }] });
     expect(r.items.map((i) => [i.formTeslim, i.formAciklama])).toEqual([['2026-12-20', 'ORN pahlı'], [undefined, undefined]]);

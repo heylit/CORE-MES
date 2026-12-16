@@ -37,7 +37,7 @@ import {
   FASON_SECIM_SINIRI, LOGO_KILIDI_ILETISI, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
 } from './kurallar.ts';
 import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi } from './kurallar.ts';
-import { siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
+import { faaliyetTurleriHatasi, faaliyetZorunluMu, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 import { aynaCariDurumu, aynadaAranir, logoCariBellegiGecerliMi, logoCariEslesmesi, logoCariKoduHatasi, logoCariOnerisi, logoyaBaglanabilir } from './kurallar.ts';
 import { firmaDegistiBildir } from './firma-olaylari.ts';
 import * as sorgular from './sorgular.ts';
@@ -120,7 +120,10 @@ export async function firmaSiniflandirmasi(db: Db, id: number): Promise<Siniflan
     const d = dugumler.get(ANAHTAR(k.tur, k.kod));
     return { tur: k.tur, kod: k.kod, ad: d?.ad ?? null, aciklama: k.aciklama, aktif: d?.aktif ?? false };
   });
-  return { kategoriler, sektorler: await sorgular.firmaSektorleri(db, id), surum: firma.surum };
+  return {
+    kategoriler, sektorler: await sorgular.firmaSektorleri(db, id),
+    faaliyetTurleri: (await sorgular.firmaFaaliyetTurleri(db, id)).map((x) => x.tur), faaliyetZorunlu: faaliyetZorunluMu(firma.tur), surum: firma.surum,
+  };
 }
 
 // Kart sürümüyle (firma kartıyla aynı iyimser kilit). firmaDegistiBildir çağrılmaz: dinleyiciler (sevkiyat noktası, klasör eşitleme)
@@ -128,7 +131,9 @@ export async function firmaSiniflandirmasi(db: Db, id: number): Promise<Siniflan
 export async function siniflandirmaKaydet(db: Db, kullanici: Kullanici, id: number, g: SiniflandirmaYazimi): Promise<SiniflandirmaCevabi> {
   const agac = await agacOku(db);
   if (agac === null) throw gecersiz('Kategori listesi okunamadı; sınıflandırma kaydedilemedi.');
-  await kilitliGetir(db, id, g.surum);
+  const firma = await kilitliGetir(db, id, g.surum);
+  const faaliyet = faaliyetTurleriHatasi(g.faaliyetTurleri, firma.tur);
+  if ('hata' in faaliyet) throw dogrulama(faaliyet.hata.ileti, faaliyet.hata.alan);
   const eskiKategori = await sorgular.firmaKategorileri(db, [id]);
   const eskiSektor = (await sorgular.firmaSektorleri(db, id)).map((x) => x.kod);
   const sonuc = siniflandirmaHatasi(g, agac, await sorgular.sektorler(db), {
@@ -139,6 +144,11 @@ export async function siniflandirmaKaydet(db: Db, kullanici: Kullanici, id: numb
   if (!(await sorgular.firmaSurumuArtir(db, id, g.surum, kullanici.id))) throw eskiSurum();
   await sorgular.kategoriYaz(db, id, siniflandirmaFarki(eskiKategori, t.kategoriler));
   await sorgular.sektorYaz(db, id, eskiSektor.filter((k) => !t.sektorler.includes(k)), t.sektorler.filter((k) => !eskiSektor.includes(k)));
+  if (faaliyet.temiz !== null) {
+    const yeni = faaliyet.temiz;
+    const eskiFaaliyet = (await sorgular.firmaFaaliyetTurleri(db, id)).map((x) => x.tur);
+    await sorgular.faaliyetTuruYaz(db, id, eskiFaaliyet.filter((x) => !yeni.includes(x)), yeni.filter((x) => !eskiFaaliyet.includes(x)));
+  }
   return firmaSiniflandirmasi(db, id);
 }
 
