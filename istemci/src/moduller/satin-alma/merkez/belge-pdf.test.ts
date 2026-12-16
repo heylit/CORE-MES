@@ -50,6 +50,20 @@ describe('Yazdır / PDF sunucu belgesi (4441)', () => {
     expect(istenmeyen?.pdf).toBeNull();
   });
 
+  it('4508 D2: teklif formu kâğıdı seçimli istekte yalnız o firmadan istenen kalemleri, eski istekte bütün kalemleri taşır', () => {
+    S.settings = { ...DEFAULT_SETTINGS };
+    S.istekFormu = ISTEK_FORMU;
+    S.suppliers = { 5: { id: '5', name: 'ORN Bir' } as Supplier, 6: { id: '6', name: 'ORN İki' } as Supplier };
+    const r = talep({
+      items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 3, unit: 'adet' }],
+      rfqs: [{ supplierId: '5', sentAt: null, dueDate: '', items: ['k2'] }, { supplierId: '6', sentAt: null, dueDate: '', items: null }],
+    } as Partial<PurchaseRequest>);
+    const bes = teklifTalepBelgesi(r, '5', null)!.html;
+    expect([bes.includes('ORN-K1'), bes.includes('ORN-K2')]).toEqual([false, true]);
+    const alti = teklifTalepBelgesi(r, '6', null)!.html;
+    expect([alti.includes('ORN-K1'), alti.includes('ORN-K2')]).toEqual([true, true]);
+  });
+
   it('Sipariş Emri: verilmiş siparişte yalnız yazana sunucu PDF\'i; onaylanmış ama verilmemiş siparişte ve okuyanda kâğıt tarayıcıda basılır', () => {
     S.settings = { ...DEFAULT_SETTINGS };
     S.istekFormu = ISTEK_FORMU;
