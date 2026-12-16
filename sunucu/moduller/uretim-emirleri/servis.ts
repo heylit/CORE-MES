@@ -21,7 +21,7 @@ import {
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
-  emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
+  bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
@@ -31,7 +31,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
 import { adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { hurdaSayimiBildir, kaliteKarariBildir, saglamSayimiBildir } from './sayim-olayi.ts';
+import { hurdaSayimiBildir, kaliteKarariBildir, saglamSayimiBildir, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
 import { isEmriTerminalSartnameleri } from './sartname-okuma.ts';
@@ -613,7 +613,11 @@ async function adimGirisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri
 async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number): Promise<string | null> {
   if (fark <= 0 || adim === null) return null;
   const sayac = await sayaclar(db, emir.id, adim.id);
-  return sayimAsimiUyarisi(await adimGirisi(db, emir, hepsi, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
+  const giren = await adimGirisi(db, emir, hepsi, adim);
+  if (giren === null && await sorgular.bolunmusMu(db, emir.id)) {
+    return bolunmusAdetAsimiUyarisi(dalBasiAdedi(emir.adet, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
+  }
+  return sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
 }
 
 // 654 a: adım, sonraki adımın saydığından az sağlamla biterse uyarır. Sonraki adım bağımsızsa bu adıma bağlı değildir.
@@ -1231,6 +1235,8 @@ export async function emirBitir(
     await sorgular.isEmriBitir(db, calisan.id, kapanis, an);
     await muayeneKarariniYaz(db, kisiId, id, calisan, kapanis);
     await adimBittiBildir(db, { isEmriId: calisan.id, uretimEmriId: id, kisiId });
+    // 4514 b: bitişte adım ve sonrakiler stokla uzlaşır (ayar değişiminden sonra sayımsız biten adımın kalanı).
+    uyarilar.push(...await stokUzlastir(db, { uretimEmriId: id, kisiId, istasyonId }, calisan.sira - 1));
     const guncel = await sorgular.isEmirleriGetir(db, [id]);
     // Terminalde çalışan başka adım: emir başlamış kalır, istasyonu en küçük sıralı çalışan adıma geçer.
     const suren = guncel.filter((i) => i.durum === 'calisiyor' && !fasonMu(i) && i.istasyonId !== null).sort((a, b) => a.sira - b.sira)[0];

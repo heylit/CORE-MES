@@ -23,6 +23,7 @@ import {
   adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri,
   aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
+import { stogaYansiyanlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
   istekliTeslimEngeli, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
@@ -949,6 +950,9 @@ export async function teslimIptal(db: Db, k: Kullanici, id: number, g: { surum: 
 export interface UretimSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; fark: string; kaliteDurumu?: KaliteDurumu;
   refakatPartisiId?: number | null;
+  // 4514 b: uretim-emirleri adımın stoğa yansıyanını sınırladıysa yazılacak fark ve adımın bu olaydan önce yansıyanı (adet). Varsa fark
+  // ve sayımdan okunan önceki yerine bunlar kullanılır: (a) adım planının tamamı (sarf, çevirme, giriş) ve (b) yeni giriş aynı miktarı alır.
+  stokFarki?: string; stokOncesi?: string;
 }
 // Sayımın refakat kartı (#126): kart emre ait ve açık olmalı, yoksa sayım reddedilir (ret sayımı geri alır). Kartın lotu ve kartla
 // sayılmış partiler önce kullanılır; kartsız sayımda liste boştur ve seçim bugünkü gibidir. Birleşmiş kolun kartı birleştiği karta
@@ -1209,9 +1213,11 @@ async function adimlarinSayilani(db: Db, uretimEmriId: number, opNolari: readonl
   if (oplar.size === 0) return sonuc;
   const adetler = await aralikAdetleri(db, 'is_emri', [...oplar.keys()], '-infinity', 'infinity');
   const kararlar = (await adimKararSayaclari(db, [uretimEmriId])).get(uretimEmriId) ?? [];
+  // 4514 b: sınıra girmiş adımın stoğa yansıyanı sayılanın yerine geçer (dal payı ve mahsup stoktaki parça üzerinden).
+  const yansiyan = await stogaYansiyanlari(db, [...oplar.keys()]);
   for (const [id, opNo] of oplar) {
     const k = kararlar.find((x) => x.isEmriId === id);
-    sonuc.set(opNo, BigInt((adetler.get(id)?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n);
+    sonuc.set(opNo, BigInt(yansiyan.get(id) ?? (adetler.get(id)?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n);
   }
   return sonuc;
 }
@@ -1219,9 +1225,13 @@ async function adimlarinSayilani(db: Db, uretimEmriId: number, opNolari: readonl
 // Döner: sayım cevabına giden uyarı (yoksa null); sayım hiçbir uyarıda durmaz.
 export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Promise<{ uyari: string | null }> {
   const yok = { uyari: null };
-  const fark = binde(g.fark);
+  const fark = binde(g.stokFarki ?? g.fark);
   if (fark === 0n) return yok;
-  const kart = await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId);
+  // 4514 b: sayımsız uzlaştırma (sayım farkı 0) adımın son kartına yazar; kart kapanmışsa önceki adımın sayımı reddedilmesin diye
+  // kartsız sayım gibi emrin partisine düşer.
+  const kart = binde(g.fark) === 0n
+    ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId).catch(() => sayimKarti(db, g.uretimEmriId, null))
+    : await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId);
   const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';
   const emir = await uretimEmriOzeti(db, g.uretimEmriId);
   if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
@@ -1235,7 +1245,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
   const aciklama = `Üretim sayımı · emir ${emir.emirNo}${adim ? ` · OP ${String(adim.opNo)}` : ''}`;
   const bilgi = g.isEmriId === null ? null : await adimBilgisi(db, g.isEmriId);
-  const onceki = g.isEmriId === null ? 0n : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', fark);
+  // 4514 b: sınırlı yansımada önceki, stoğa yansıyandır (artıda olaydan önceki, ekside sonraki; oncekiSayilan ile aynı anlam).
+  const onceki = g.isEmriId === null ? 0n : g.stokOncesi !== undefined ? binde(g.stokOncesi) + (fark < 0n ? fark : 0n)
+    : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', fark);
   const plan = bilgi === null ? null : await adimPlaniKur(db, g.uretimEmriId, malzemeId, statuId, bilgi, fark > 0n ? fark : -fark, onceki);
   if (plan !== null) {
     const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set() };
@@ -1363,7 +1375,8 @@ async function hurdaElleMahsubuOku(
   const elle = binde((await sorgular.emrinStatusuzSarfi(db, g.uretimEmriId, p.malzemeId)).elle);
   if (elle <= 0n) return 0n;
   const ihtiyac = ihtiyacToplami(((await emirMalzemeIhtiyaci(db, g.uretimEmriId)) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut }))).get(p.malzemeId) ?? null;
-  const saglam = await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', 0n);
+  const yansiyan = (await stogaYansiyanlari(db, [g.isEmriId])).get(g.isEmriId);
+  const saglam = yansiyan !== undefined ? BigInt(yansiyan) * 1000n : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', 0n);
   const oncekiTasinan = birikimliMiktar(saglam + oncekiHurda, 0n, p.miktar, p.bolen, p.oran);
   return tasinanMahsubu({ istenen, elle, oncekiTasinan, ihtiyac });
 }

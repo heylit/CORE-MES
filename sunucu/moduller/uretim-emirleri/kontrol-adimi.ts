@@ -3,6 +3,7 @@ import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
+import { stokUzlastir } from './sayim-olayi.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
 import { fasonBaglami, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
@@ -21,6 +22,8 @@ async function kontrolAdiminiBitir(
   await s.isEmriBitir(db, adim.id, saglam, an);
   if (bitince !== undefined) await bitince();
   await adimBittiBildir(db, { isEmriId: adim.id, uretimEmriId: emirId, kisiId });
+  // 4514 b: kontrol adımının sayımı yoktur; ardılın gireni kapanış sağlamıdır, sınırlı ardıl uzlaşır.
+  await stokUzlastir(db, { uretimEmriId: emirId, kisiId, istasyonId: null }, adim.sira);
   const guncel = await s.isEmirleriGetir(db, [emirId]);
   if (siradakiIsEmri(guncel) !== null) {
     await siradakiIstasyonuYaz(db, emirId);

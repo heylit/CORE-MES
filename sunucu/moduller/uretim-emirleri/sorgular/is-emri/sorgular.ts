@@ -631,3 +631,38 @@ export async function fasonHareketiEkle(
   if (satir === null) throw new Error('Fason hareketi eklenemedi.');
   return satir.id;
 }
+
+// 4514 b: adımların stoğa yansıyanı (yalnız dolu olanlar; boş = sayılan).
+export async function stogaYansiyanlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ id: number; yansiyan: number }>(
+    'SELECT id, stoga_yansiyan AS yansiyan FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[]) AND stoga_yansiyan IS NOT NULL',
+    [[...new Set(isEmriIdleri)]],
+  );
+  return new Map(satirlar.map((x) => [x.id, x.yansiyan]));
+}
+
+export async function stogaYansiyanYaz(db: Db, isEmriId: number, yansiyan: number | null): Promise<void> {
+  await db.sorgu('UPDATE uretim_emirleri_is_emri SET stoga_yansiyan = $2 WHERE id = $1', [isEmriId, yansiyan]);
+}
+
+// 4514 b: sayımsız uzlaştırmanın kartı ve kalite durumu: adımın son sağlam akışı sayımınınki.
+export function adimSonSaglamSayimi(db: Db, isEmriId: number): Promise<{ refakatPartisiId: number | null; kararBekliyor: boolean } | null> {
+  return db.tek<{ refakatPartisiId: number | null; kararBekliyor: boolean }>(
+    `SELECT refakat_partisi_id AS "refakatPartisiId", tur = 'karar_bekliyor' AS "kararBekliyor" FROM uretim_sayimi
+      WHERE is_emri_id = $1 AND tur IN ('saglam', 'karar_bekliyor') AND adet > 0 ORDER BY id DESC LIMIT 1`,
+    [isEmriId],
+  );
+}
+
+// 4514 b: adımın son sayım satırının istasyonu (her tür); sayımı olmayan adımda null.
+export async function adimSonSayimIstasyonu(db: Db, isEmriId: number): Promise<number | null> {
+  return (await db.tek<{ id: number }>('SELECT istasyon_id AS id FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id DESC LIMIT 1', [isEmriId]))?.id ?? null;
+}
+
+// 4514 b: emir bölme ağacında mı (kol ya da bölünmüş ana emir); öncülsüz adımın stok sınırı emir adedidir.
+export async function bolunmusMu(db: Db, emirId: number): Promise<boolean> {
+  return (await db.tek<{ b: boolean }>(
+    'SELECT (e.ust_emir_id IS NOT NULL OR EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id)) AS b FROM uretim_emri e WHERE e.id = $1', [emirId],
+  ))?.b ?? false;
+}
