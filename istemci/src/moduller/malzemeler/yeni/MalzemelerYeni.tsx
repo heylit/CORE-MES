@@ -6,7 +6,6 @@ import { MalzemeAyarlari } from './ayarlar/index.tsx';
 import { MalzemeSayfasi } from './sayfa/MalzemeSayfasi.tsx';
 import type { AyarKismi } from './ayarlar-sayfasi/index.tsx';
 import { BOLUMLER, YENI_KOK, adrestekiBolum, bolumYolu, type Bolum, type Gezinti } from './sekmeler.ts';
-import { useBirimSistemi } from './tercihler.ts';
 import { useKatalogOrtami } from './veri.ts';
 import { useMalzemeYetkisi } from './yetki.ts';
 import './malzemeler-yeni.css';
@@ -72,7 +71,6 @@ function Icerik() {
   const ortam = useKatalogOrtami();
   const yetki = useMalzemeYetkisi(ortam.data);
   const git = useGezinti();
-  const yonlendir = useNavigate();
   const bolum = adrestekiBolum(parca);
 
   if (ortam.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -87,7 +85,6 @@ function Icerik() {
   const tanim = gorunen.find((b) => b.anahtar === bolum);
   return (
     <div className="tc-myeni">
-      {bolum === 'kart' && <UstBas qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }} />}
       <div className="tc-myeni-govde">
         {tanim ? <tanim.ekran ortam={ortam.data} yetki={yetki} git={git} /> : <DurumKutusu durum="bos" mesaj="Bu bölümü görme yetkin yok." />}
       </div>
@@ -97,24 +94,3 @@ function Icerik() {
 
 const ESKI_ADRESLER: Partial<Record<Bolum, AyarKismi>> = { arsiv: 'silinen', logo: 'logo', kilavuz: 'kilavuz' };
 
-const ACIKLAMA = 'Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.';
-
-// 4158 a: yeni kart sihirbazının tek satırlık üst başı: başlık küçük, açıklama ipucunda; sağda QR okut ve birim düğmeleri. Katalog kendi
-// üst satırını çizer (4520 a); öteki bölümlerde başlık şeritteki maddedir.
-function UstBas({ qrAc }: { qrAc: () => void }) {
-  const [birim, birimYaz] = useBirimSistemi();
-  return (
-    <header className="tc-myeni-ust tc-myeni-ust-kisa">
-      <div className="tc-myeni-ust-bas">
-        <h1 title={ACIKLAMA}>Malzeme Kataloğu</h1>
-      </div>
-      <div className="tc-myeni-ust-sag">
-        <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
-          <button type="button" title="Etiketteki QR kodunu okut" onClick={qrAc}>QR okut</button>
-          <button type="button" aria-pressed={birim === 'met'} onClick={() => birimYaz('met')}>mm, kg</button>
-          <button type="button" aria-pressed={birim === 'imp'} onClick={() => birimYaz('imp')}>in, lb</button>
-        </div>
-      </div>
-    </header>
-  );
-}
