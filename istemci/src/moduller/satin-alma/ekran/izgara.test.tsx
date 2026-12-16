@@ -28,7 +28,8 @@ function Liste() {
     <>
     <button type="button" onClick={() => { gizle('no', false); duzenYaz(null); }}>Tercihleri sıfırla</button>
     <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Deneme" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.no}
-      arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Ara' }, sag: izgara.araclar }} />
+      arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Ara' }, gorunum: { anahtar: 'deneme-3906' }, sag: izgara.araclar,
+        ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}) }} />
     </>
   );
 }
@@ -39,6 +40,12 @@ function Kok() {
   return <QueryClientProvider client={istemci}><Liste /></QueryClientProvider>;
 }
 const satirlar = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.textContent ?? '');
+// 4547 (4424 gibi): şerit kayıtlı görünüm yokken kapalı; "Tablo seçenekleri" menüsündeki öğe açar.
+const gorunumKaydetAc = () => {
+  expect(screen.queryByRole('group', { name: 'Kayıtlı görünümler' })).toBeNull();
+  fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'Görünümü kaydet' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'Kayıtlı görünümler' })).getByRole('button', { name: /Görünümü kaydet/ }));
+};
 const gorunen = () => satirlar().filter((t) => t.includes('ORN-'));
 
 afterEach(() => { cleanup(); localStorage.clear(); tabloTercihleriniSifirla(); });
@@ -60,7 +67,7 @@ describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünü
     fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { target: { value: 'boru' } });
     fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
+    gorunumKaydetAc();
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Borular' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
@@ -70,13 +77,23 @@ describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünü
     fireEvent.click(screen.getByRole('button', { name: 'Borular' }));
     expect((screen.getByRole('searchbox', { name: 'Ara' }) as HTMLInputElement).value).toBe('ORN');
     expect(gorunen()).toEqual([expect.stringContaining('ORN-3')]);
+    // Kayıtlı görünüm varken şerit açık kalır, menüde ayrıca kaydetme öğesi yoktur.
+    expect(screen.getByRole('group', { name: 'Kayıtlı görünümler' })).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).queryByRole('button', { name: 'Görünümü kaydet' })).toBeNull();
+  });
+
+  it('4547: başlık menüsünde değer listesi; işaret kaldırılan değer süzülür', () => {
+    render(<Kok />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^ORN Levha/ }));
+    expect(gorunen().map((t) => t.slice(0, 5))).toEqual(['ORN-1', 'ORN-3']);
   });
 
   it('kayıtlı görünüm gizli sütunları ve sütun düzenini de geri kurar', () => {
     localStorage.setItem('tmi:tablo:sutun:deneme-3906', 'no');
     localStorage.setItem('tmi:tablo:duzen:deneme-3906', JSON.stringify({ sira: [], genislik: { ad: 240 }, sabit: {} }));
     render(<Kok />);
-    fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
+    gorunumKaydetAc();
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Dar' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     fireEvent.click(screen.getByRole('button', { name: 'Tercihleri sıfırla' }));

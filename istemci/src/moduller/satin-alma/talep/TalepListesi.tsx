@@ -11,6 +11,7 @@ import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from '.
 import { DURUM, incelemeRozeti } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
+import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
 import { statuMetni } from './TalepOnayiBandi.tsx';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
@@ -118,15 +119,9 @@ function GenelFormHucresi({ t }: { t: Talebim }) {
 }
 
 // 4417: talebin o anki adımının tuşu Talep hücresinin altında; basmak talebin sayfasını açmaz, yalnız hedefe gider.
-function IsTusu({ t, islemler }: { t: Talebim; islemler: readonly string[] }) {
-  const git = useNavigate();
+function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: string) => void): SatirIslemi | null {
   const e = talepEylemi(t, islemler);
-  if (!e) return null;
-  return (
-    <span className="sa-tl-on-eylem">
-      <button type="button" className="sa-tl-on-dugme" onClick={(ev) => { ev.stopPropagation(); void git(e.adres); }}><Simge ad={e.simge} boyut="k" /> {e.etiket}</button>
-    </span>
-  );
+  return e ? { etiket: e.etiket, simge: e.simge, yap: () => { git(e.adres); } } : null;
 }
 
 export function TalepDurumu({ t }: { t: Talebim }) {
@@ -144,6 +139,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   const satinAlma = useYetkiVarMi(SATIN_ALMA_OKUR) === true;
   const satinAlmaYazar = useYetkiVarMi(['satin-alma.yaz']) === true;
   const islemler = useOturum().data?.islemler ?? [];
+  const git = useNavigate();
   const { bildir } = useBildirim();
   const [kapsam, kapsamYaz] = useState<Kapsam>('herkes');
   const [durum, durumYaz] = useState<Durum>('acik');
@@ -171,6 +167,10 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
     { deger: 'herkes', baslik: `Herkes ${String(hepsi.length)}` },
     { deger: 'benim', baslik: `Benim ${String(talepler.filter((t) => t.benim === true).length)}` },
   ];
+  const onIslemleri = (o: OnTalep): (SatirIslemi | null)[] => (cevir ? [
+    { etiket: 'Talebe çevir', simge: 'edit', yap: () => { cevir([o]); } },
+    yoksay && o.kaynak !== 'siparis' ? { etiket: 'Yoksay', simge: 'x', yalnizSimge: true, yap: () => { yoksay(o); } } : null,
+  ] : []);
   const talepte = <T,>(f: (t: Talebim) => T, on: (o: OnTalep) => T) => (x: TalepSatiri) => (x.tur === 'talep' ? f(x.t) : on(x.o));
   const sutunlar: Sutun<TalepSatiri>[] = [
     // Ön talebin numarası yoktur; CSV ve seçim kutusunun adı ön talebin başlığını taşır ("Seç: UE-000031 Op 30 ...").
@@ -211,14 +211,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       hucre: talepte<ReactNode>((t) => <GenelFormHucresi t={t} />, () => null) }] : []),
     { anahtar: 'siparis', baslik: 'Sipariş no', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
       hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
-    { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: talepte<ReactNode>((t) => <IsTusu t={t} islemler={islemler} />, (o) => (
-      cevir ? (
-        <span className="sa-tl-on-eylem">
-          <button type="button" className="sa-tl-on-dugme" onClick={(e) => { e.stopPropagation(); cevir([o]); }}><Simge ad="edit" boyut="k" /> Talebe çevir</button>
-          {yoksay && o.kaynak !== 'siparis' && <button type="button" className="sa-tl-on-dugme" aria-label="Yoksay" title="Yoksay" onClick={(e) => { e.stopPropagation(); yoksay(o); }}><Simge ad="x" boyut="k" /></button>}
-        </span>
-      ) : null
-    )) },
+    islemSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? [talepIslemi(x.t, islemler, (a) => { void git(a); })] : onIslemleri(x.o))),
   ];
   // 4433 (kullanıcı 06:17 "ortak tablo yapısında olsun"): ortak veri ızgarası; başlık menüsünde sıralama, süzgeç ve değer listesi,
   // sütun genişliği, sırası, sabitleme ve gizleme (4070, 4284). Kimin/Durum çipleri ve arama ızgaradan önce süzer.

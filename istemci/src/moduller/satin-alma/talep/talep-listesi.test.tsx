@@ -417,7 +417,7 @@ describe('4417 iş tuşları', () => {
     return Object.fromEntries([1, 2, 3, 4].map((n) => {
       const no = `ST-2026-00${String(n)}`;
       const hucre = tablo.getByText(no).closest('tr')!;
-      return [no, [...hucre.querySelectorAll('.sa-tl-on-dugme')].map((b) => b.textContent?.trim())];
+      return [no, [...hucre.querySelectorAll('.sa-islem-dugme')].map((b) => b.textContent?.trim())];
     }));
   };
 
@@ -427,7 +427,7 @@ describe('4417 iş tuşları', () => {
     sayfa(YAZAN);
     durumSec(/^Hepsi/);
     expect(await tuslar()).toEqual({ 'ST-2026-001': ['Teklif al'], 'ST-2026-002': [], 'ST-2026-003': ['Siparişe çevir'], 'ST-2026-004': [] });
-    expect([...document.querySelectorAll('.sa-tl-on-dugme')].map((b) => b.closest('td')?.getAttribute('data-sutun'))).toEqual(['islem', 'islem']);
+    expect([...document.querySelectorAll('.sa-islem-dugme')].map((b) => b.closest('td')?.getAttribute('data-sutun'))).toEqual(['islem', 'islem']);
   });
 
   it('T4, 4443: tuşa basmak talebin sayfasını açmaz; Siparişe çevir Siparişler sayfasında, Teklif al Teklifler sayfasında talebi açar', async () => {
