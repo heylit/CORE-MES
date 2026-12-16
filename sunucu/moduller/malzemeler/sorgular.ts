@@ -1281,3 +1281,31 @@ export async function logoBaginiGeriAl(db: Db, kimlik: string, onceki: LogoGonde
 export async function gecisIziSil(db: Db, islem: string, kartNo: number): Promise<void> {
   await db.sorgu('DELETE FROM malzeme_logo_gecis_izi WHERE islem = $1 AND kart_no = $2', [islem, kartNo]);
 }
+
+/* ---------------- 4530: kartın SmartES stok kodu ---------------- */
+
+export interface SmartesKoduKarti { no: number; kimlik: string; stokKodu: string; ad: string | null; onayDurumu: string; smartesKodu: string | null; surum: number }
+const SMARTES_KARTI = `k.no, k.kimlik, k.stok_kodu AS "stokKodu", ${KATALOG_AD.replaceAll('kayit', 'k.kayit')} AS ad, k.onay_durumu AS "onayDurumu",
+       k.smartes_kodu AS "smartesKodu", k.surum FROM malzeme_katalog_karti k`;
+// Etkin kart: tekil dizinle aynı koşul (malzeme_katalog_karti_smartes_kodu_tek).
+const SMARTES_ETKIN = `k.onay_durumu IN ('taslak', 'onayda', 'aktif')`;
+
+export function smartesKoduKarti(db: Db, kart: { no: number } | { kimlik: string }, kilitle = false): Promise<SmartesKoduKarti | null> {
+  const [kosul, deger] = 'no' in kart ? ['k.no = $1', kart.no] : ['k.kimlik = $1', kart.kimlik];
+  return db.tek<SmartesKoduKarti>(`SELECT ${SMARTES_KARTI} WHERE ${kosul}${kilitle ? ' FOR UPDATE' : ''}`, [deger]);
+}
+
+// Büyük-küçük harf ve baş/son boşluktan bağımsız; yalnız etkin kartlar.
+export function smartesKodundanKart(db: Db, kod: string, haricNo: number | null = null): Promise<SmartesKoduKarti | null> {
+  return db.tek<SmartesKoduKarti>(
+    `SELECT ${SMARTES_KARTI} WHERE ${SMARTES_ETKIN} AND upper(k.smartes_kodu) = upper(btrim($1)) AND ($2::int IS NULL OR k.no <> $2) ORDER BY k.no LIMIT 1`,
+    [kod, haricNo],
+  );
+}
+
+export function smartesKoduYaz(db: Db, no: number, kod: string | null, kisiId: number): Promise<{ surum: number } | null> {
+  return db.tek<{ surum: number }>(
+    `UPDATE malzeme_katalog_karti SET smartes_kodu = $2, surum = surum + 1, guncelleyen_kisi_id = $3, guncelleme = now() WHERE no = $1 RETURNING surum`,
+    [no, kod, kisiId],
+  );
+}

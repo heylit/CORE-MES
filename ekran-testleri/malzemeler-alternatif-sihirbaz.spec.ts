@@ -12,7 +12,7 @@ test.describe('4280 alternatif sihirbazı', () => {
     test.skip(kart === undefined, 'örnek veride çaplı hammadde kartı yok');
     const ad = `ORN Alternatif ${randomUUID().slice(0, 6)}`;
 
-    await ac(`/malzemeler/kart/${kart!.kimlik}`);
+    await ac(`/malzemeler/kart/${kart!.kimlik}?sekme=alternatifler`);
     const tablo = page.getByRole('region', { name: 'Alternatifler tablosu' });
     await tablo.scrollIntoViewIfNeeded().catch(() => undefined);
     await tablo.getByRole('button', { name: 'Alternatif aç' }).click();

@@ -16,8 +16,9 @@ test.describe('M0 iskelet', () => {
   });
 
   test("eski görünüm yoktur: kişi menüsünde geçiş çıkmaz, eski adres Katalog'a döner", async ({ page, ag, ac }) => {
+    // 4520 a: Şablonlar kalktı; eski adresi Katalog'a döner.
     await ac('/malzemeler/sablonlar');
-    await expect(page.getByRole('region', { name: 'Hazır şablonlar' })).toBeVisible();
+    await expect(page).toHaveURL(/\/malzemeler$/);
     await page.getByRole('button', { name: 'Hesap' }).click();
     await expect(page.getByRole('menuitem', { name: 'Eski görünüm' })).toHaveCount(0);
     await ac('/malzemeler/eski');
@@ -85,7 +86,7 @@ test.describe('M1 yeni kart sihirbazı', () => {
   // Kayda basılmaz (örnek veri değişmez); kaydın gidişi bileşen testlerinde ölçülür.
   test('ölçülü hızlı arama Enter ile Özet\'e gider; "Kataloğa kaydet" ekranda ve açık, alt çubuk taşmaz', async ({ page, ag, ac }) => {
     await ac('/malzemeler/yeni');
-    const ara = page.getByRole('searchbox', { name: 'Katalogda ara' });
+    const ara = page.getByRole('searchbox', { name: "Katalogda ve Logo'da ara" });
     await ara.fill('42CrMo4 Ø50x1000 ıslah');
     await expect(page.getByRole('button', { name: 'Bu bilgilerle yeni kart aç' })).toBeVisible();
     await ara.press('Enter');
@@ -154,47 +155,89 @@ test.describe('M2 katalog', () => {
 
   test('liste ve arama: örnek kart bulunur, sayfa yatay taşmaz', async ({ page, ac }) => {
     await ac('/malzemeler');
-    // Telefonda (480 altı) açıklama gizlidir (MLZ-7 a).
-    const aciklama = page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/);
-    if ((page.viewportSize()?.width ?? 0) < 480) await expect(aciklama).toBeHidden(); else await expect(aciklama).toBeVisible();
+    // 4520 a: üst kısım tek satırlık panel başlığı; açıklama ve kayıt yeri notu yok.
+    await expect(page.getByRole('heading', { name: 'Malzeme Kataloğu', level: 2 })).toBeVisible();
+    await expect(page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Dışa aktar' })).toBeVisible();
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
     await expect(page.getByText('ORNEK Yuvarlak çubuk Ø50').first()).toBeVisible();
     await tasmaz(page);
   });
 
-  // 3275 a: katalog düz tablodur; satır tür ve kategori başlıkları altında, tür rengi Malzeme hücresinde ince şerit, seçim kutusu
-  // Malzeme hücresinde (ayrı başlıksız sütun yok).
-  test('gruplu tablo: tür ve kategori başlıkları, Malzeme hücresinde tür rengi şerit ve seçim kutusu (3275 a)', async ({ page, ac }) => {
+  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Onay, Kalite, Form, Ölçü;
+  // kod hücresinde seçim kutusu ve tek tür rozeti, renk şeridi yok; tablo 1280'de yatay kaymadan sığar.
+  test('sade tablo: düz liste, altı sütun, kod hücresinde seçim kutusu ve tek rozet (4520 a)', async ({ page, ac }) => {
     await ac('/malzemeler');
     const tablo = page.locator('.tc-mk-ana .tc-tablo');
     await expect(tablo.locator('tbody tr[data-satir]').first()).toBeVisible();
-    await expect(tablo.locator('tbody tr.tc-tablo-grup').first().getByRole('button')).toHaveAttribute('aria-expanded', 'true');
-    const olcu = await tablo.evaluate((el) => {
-      const serit = el.querySelector('tbody tr[data-satir] .tc-mk-serit');
-      return {
-        ilkBaslik: el.querySelector('thead th')?.textContent?.trim() ?? null,
-        seritGenislik: serit ? serit.getBoundingClientRect().width : 0,
-        seritRenk: serit ? getComputedStyle(serit).backgroundColor : '',
-        kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
-      };
-    });
-    // 4350: telefonda (767 px ve altı) sabit kod sütunu dardır: başlık "Kod", şerit ve simge gizli (Arayüz ön bakışı).
-    const telefon = (page.viewportSize()?.width ?? 1280) <= 767;
-    expect(olcu.ilkBaslik).toMatch(telefon ? /^Kod/ : /^Malzeme kodu/);
-    if (telefon) expect(olcu.seritGenislik).toBe(0);
-    else {
-      expect(olcu.seritGenislik).toBeGreaterThan(0);
-      expect(olcu.seritRenk).not.toBe('rgba(0, 0, 0, 0)');
-    }
+    await expect(tablo.locator('tbody tr.tc-tablo-grup')).toHaveCount(0);
+    const olcu = await tablo.evaluate((el) => ({
+      basliklar: [...el.querySelectorAll<HTMLElement>('thead tr:first-child th[data-sutun]')].map((th) => th.dataset['sutun']),
+      serit: el.querySelectorAll('.tc-mk-serit').length,
+      rozet: [...el.querySelectorAll('tbody tr[data-satir] td[data-sutun="malzeme"]')].every((td) => td.querySelectorAll('.tc-tk-kod').length === 1),
+      kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
+    }));
+    expect(olcu.basliklar).toEqual(['malzeme', 'ad', 'onay', 'kalite', 'form', 'olcu']);
+    expect(olcu.serit).toBe(0);
+    expect(olcu.rozet).toBe(true);
     expect(olcu.kutu).toBe(true);
-    // Tablo kendi içinde yatay kayabilir: Logo sütunu varsayılan açıktır (3344 b, 3275 a'nın 1280 sığma şartı bu katalog için kalktı); sayfa taşmaz.
+    if ((page.viewportSize()?.width ?? 0) >= 1280) {
+      const kap = page.locator('.tc-mk-ana .tc-tablo-kap');
+      expect(await kap.evaluate((el) => el.scrollWidth - el.clientWidth), '1280de tablo yatay kaymaz').toBeLessThanOrEqual(1);
+    }
     await tasmaz(page);
+  });
+
+  // 4520 a: %130 yazıda 360 (277 px) genişlikte süzgeç, Grupla ve Sütunlar katalog panelinin içinde kalır.
+  test('dar ekranda araç satırı katalog panelinden taşmaz (360, %130 yazı)', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
+    await page.setViewportSize({ width: 277, height: 600 });
+    await ac('/malzemeler');
+    await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
+    const tasan = await page.locator('.tc-mk-ana').evaluate((ana) => {
+      const sag = ana.getBoundingClientRect().right;
+      return [...ana.querySelectorAll<HTMLElement>(':scope > .tc-mk-araclar, :scope > .tc-mk-araclar *')]
+        .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > sag + 1).map((e) => e.className);
+    });
+    expect(tasan, 'panelden taşan araç').toEqual([]);
+  });
+
+  // 4520 a: 277 px'te Sütunlar listesi, malzeme sayfası Düzenle düğmesi ve yeni malzeme alt çubuğu (kaydet; Geri, Özete geç, İleri) ekrandan taşmaz.
+  test('dar ekranda sihirbaz alt çubuğu ve Sütunlar listesi ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
+    await page.setViewportSize({ width: 277, height: 600 });
+    await ac('/malzemeler');
+    await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
+    await page.locator('.tc-mk-sutunlar > summary').click();
+    const liste = await page.locator('.tc-mk-sutunlar > fieldset').boundingBox();
+    expect(liste!.x, 'Sütunlar listesi solda taşmaz').toBeGreaterThanOrEqual(0);
+    expect(liste!.x + liste!.width, 'Sütunlar listesi sağda taşmaz').toBeLessThanOrEqual(277);
+    await page.locator('.tc-mk-sutunlar > summary').click();
+    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    await expect(page).toHaveURL(/\/malzemeler\/kart\//);
+    const duzenle = await page.getByRole('button', { name: 'Düzenle' }).boundingBox();
+    expect(duzenle!.x + duzenle!.width, 'malzeme sayfasında Düzenle ekrandan taşmaz').toBeLessThanOrEqual(277);
+    const kimlik = decodeURIComponent(page.url().split('/kart/')[1]!.split('?')[0]!);
+    await ac(`/malzemeler/yeni?kart=${encodeURIComponent(kimlik)}`);
+    const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const aciklama = await page.getByLabel('Açıklama 1').boundingBox();
+    expect(aciklama!.width, 'Özette Açıklama 1 kutusu yazılabilir genişlikte').toBeGreaterThanOrEqual(180);
+    const kaydet = await alt.getByRole('button', { name: 'Değişiklikleri kaydet' }).boundingBox();
+    const cubuk0 = (await alt.boundingBox())!;
+    expect(kaydet!.x + kaydet!.width, 'Özette kaydet düğmesi alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk0.x + cubuk0.width + 1);
+    await alt.getByRole('button', { name: 'Geri', exact: true }).click();
+    await expect(alt.getByRole('button', { name: 'Özete geç' })).toBeVisible();
+    const cubuk = (await alt.boundingBox())!;
+    const kutular = await Promise.all(['Geri', 'Özete geç', 'İleri'].map((ad) => alt.getByRole('button', { name: ad, exact: true }).boundingBox()));
+    for (const k of kutular) expect(k!.x + k!.width, 'düğme alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk.x + cubuk.width + 1);
+    expect(kutular[1]!.height, '"Özete geç" tek satır').toBeLessThanOrEqual(kutular[2]!.height + 1);
   });
 
   // Eski yoğunluk (kullanıcı, 25.10.2026): fareyle satır 64 px'i, süzgeç satırı 30 px'i geçmez; ad kalın, kod küçük ve soluk.
   test('fareyle eski yoğunluk: satır <= 64 px, süzgeç satırı <= 30 px, ad kalın, kod soluk', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
+    // 4520 a: Tür sütunu (rozet) varsayılan gizli; kayıtlı sütun tercihiyle açılır.
+    await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
     await ac('/malzemeler');
     // 3840 a: süzgeç satırı Tür düğmesinin açtığı panelde ölçülür.
     await page.getByRole('group', { name: 'Süzgeçler' }).getByRole('button', { name: /^Tür/ }).click();
@@ -316,23 +359,7 @@ test.describe('M2 katalog', () => {
   });
 });
 
-test.describe('M4 şablonlar ve kılavuz', () => {
-  test('Şablonlar: hazır şablonlar görünür, sayfa yatay taşmaz; karta basınca sihirbaz şablonla açılır', async ({ page, ac, ag }) => {
-    await ac('/malzemeler/sablonlar');
-    const hazir = page.getByRole('region', { name: 'Hazır şablonlar' });
-    await expect(hazir.getByRole('listitem').first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    const ilk = hazir.getByRole('listitem').first().getByRole('button').first();
-    const ad = (await ilk.locator('b').innerText()).trim();
-    await ilk.click();
-    // Sihirbaz şablonu uygulayınca sorguyu adresten siler (M1); şablonun uygulandığı bildirimden görülür.
-    await expect(page).toHaveURL(/\/malzemeler\/yeni/);
-    await expect(page.getByRole('navigation', { name: 'Adımlar' })).toBeVisible();
-    await expect(page.getByText(`"${ad}" uygulandı`, { exact: false }).first()).toBeVisible();
-    expect(ag.yazmalar).toEqual([]);
-    expect(ag.hatalar).toEqual([]);
-  });
-
+test.describe('M4 Logo gönderimi ve kılavuz', () => {
   test('Logo gönderimi Ayarlar sayfasının bölümüdür; eski adres oraya yönlenir, yazma yok, sayfa yatay taşmaz (497/6 a, 4520 a)', async ({ page, ac, ag }) => {
     await ac('/malzemeler/logo');
     await expect(page).toHaveURL(/\/malzemeler\/ayarlar\?kisim=logo$/);
@@ -394,6 +421,8 @@ test.describe('1937 hiza', () => {
   // 3881 b: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir; menü üç öğeyi de taşır.
   // 4350: alt yazı yoktur; kalite, sınıf, form, ölçü, ağırlık, birim ve tedarikçi kendi sütununda tek parça değerdir.
   test('katalog: dışa aktarma tek menüde; her bilgi kendi hücresinde tek parça, alt yazı yok', async ({ page, ac }) => {
+    // 4520 a: sınıf, ağırlık, birim ve tedarikçi varsayılan gizli; kayıtlı sütun tercihiyle açılır.
+    await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
     await ac('/malzemeler');
     await page.getByRole('button', { name: 'Dışa aktar' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['Excel: şablon, dışa ve içe aktar', 'CSV dışa aktar', 'JSON dışa aktar']);
@@ -466,12 +495,16 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
     });
     expect(renk.cizgi, 'seçili form sarı çizgili').toBe(renk.sari);
     expect(renk.tik).toContain('✓');
-    const ozet = page.getByRole('group', { name: 'Seçimler' });
-    await expect(ozet.getByRole('button', { name: /^Aile: Metal/ })).toBeVisible();
-    await expect(ozet.getByRole('button', { name: /^Form: / })).toBeVisible();
-    // Şerit yalnız sığdığı genişlikte (1280); 768 ve 360'ta "Adım n/N".
+    // 4520 a: Seçimler satırı yok; seçim adım listesinde. 1280'de liste solda dikey; 768 ve 360'ta "Adım n/N".
+    await expect(page.getByRole('group', { name: 'Seçimler' })).toHaveCount(0);
     if (g >= 1280) {
       await expect(adimlar.getByRole('button', { name: /Tür ve aile/ })).toContainText('Metal');
+      const yer = await page.evaluate(() => {
+        const a = document.querySelector('.tc-my-adimlar')!.getBoundingClientRect();
+        const b = document.querySelector('.tc-my-govde')!.getBoundingClientRect();
+        return { solda: a.right <= b.left + 1, dikey: a.height > a.width };
+      });
+      expect(yer, 'adımlar gövdenin solunda dikey liste').toEqual({ solda: true, dikey: true });
       await expect(adimlar.locator('.tc-my-adim-dar')).toBeHidden();
     } else {
       await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
@@ -580,7 +613,7 @@ test.describe('M-3321 3B modelden öner', () => {
   });
 });
 
-// 3319 a, 4463 B: katalogda Logo araması (yazınca kendiliğinden). Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner, ekranın düzeni ve akışı sınanır.
+// 3319 a, 4463 B, 4520 a: Logo araması katalogda değil. Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner.
 test.describe('M-3319 katalogda Logo araması', () => {
   const satir = (no: number, kod: string, ad: string, durum: 'yeni' | 'bagli' | 'bagsiz', aktif: boolean, kartTuru: string, tmi: unknown = null) => ({
     logoKayitNo: no, kod, ad, birimSeti: 'ADET', kartTuru, aktif, stok: null, sonHareket: null, kullanimNedenleri: null, durum, koduUyar: true,
@@ -606,27 +639,26 @@ test.describe('M-3319 katalogda Logo araması', () => {
     }));
   }
 
-  test('düğme aramanın yanında; sonuç listenin üstünde şeritte, satır eylemleriyle; sayfa taşmaz', async ({ page, ag, ac }) => {
+  // 4520 a: Logo araması katalogdan kalktı; yeni malzemenin ilk adımında katalogla birlikte aranır (D6).
+  test('katalogda Logo düğmesi ve şeridi yok; arama yalnız katalogu süzer', async ({ page, ag, ac }) => {
     await sahteLogo(page);
     await ac('/malzemeler');
-    const ara = page.getByRole('searchbox', { name: 'Katalogda ara' });
-    await ara.fill('mi');
-    const dugme = page.getByRole('button', { name: "Logo'da da ara" });
-    await expect(dugme).toBeDisabled();
-    await expect(page.getByText('En az 3 karakter yazın.')).toBeVisible();
-    await ara.fill('mil');
-    // 4463 B: düğmeye basmadan, yazma bitince Logo'da da aranır.
-    const serit = page.getByRole('region', { name: "Logo'da bulunanlar" });
-    await expect(serit.getByText('ORN-LG-1040')).toBeVisible();
-    await expect(serit.getByRole('button', { name: "ORN-LG-1040 CORE'a al" })).toBeVisible();
-    await expect(serit.getByText("CORE'da: HM-ORN-00412")).toBeVisible();
-    await expect(serit.getByText("Logo'da pasif")).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('mil');
+    await expect(page.getByRole('button', { name: "Logo'da da ara" })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: "Logo'da bulunanlar" })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-    expect(await serit.evaluate((e) => e.scrollWidth - e.clientWidth), 'şerit kendi içinde taşmaz').toBeLessThanOrEqual(0);
-    for (const d of await serit.getByRole('button').all()) {
-      expect(await d.evaluate((e) => e.scrollWidth - e.clientWidth), 'düğme metni kesilmez').toBeLessThanOrEqual(0);
-    }
-    await page.screenshot({ path: test.info().outputPath('serit.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('yeni malzeme ilk adımı katalogda ve Logo\'da birlikte arar; iki grup, Logo satırında "CORE\'a al"; sayfa taşmaz', async ({ page, ag, ac }) => {
+    await sahteLogo(page);
+    await ac('/malzemeler/yeni');
+    await page.getByRole('searchbox', { name: "Katalogda ve Logo'da ara" }).fill('ORNEK mil');
+    await expect(page.getByRole('region', { name: 'Katalogda' })).toBeVisible();
+    const logo = page.getByRole('region', { name: "Logo'da" });
+    await expect(logo.getByRole('region', { name: "Logo'da bulunanlar" })).toBeVisible({ timeout: 10_000 });
+    await expect(logo.getByRole('button', { name: /CORE'a al$/ }).first()).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });
 });

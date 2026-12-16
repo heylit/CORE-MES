@@ -23,17 +23,22 @@ const STOK = {
   bakiyeler: [], statuKirilimi: [], tanimliStatuler: [], rezerveler: [], bekleyenler: [],
   ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null }, sonHareketler: [],
 };
+// 3201 a biçimi; ambar ve kod uydurmadır (ORN-).
+const LOGO_BOLUMU = {
+  parcalar: { stok: true, hareket: false, fiyat: false }, logoKodu: 'HM-MET-C45-0001',
+  stok: { sonOkuma: '2026-11-13T10:00:00.000Z', ambarlar: [{ ambarNo: 0, ambarAdi: 'ORN merkez', logo: '10', depo: { kod: 'ANA', ad: 'ORN ana depo' }, core: '10', fark: '0' }], eslenen: { logo: '10', core: '10', fark: '0' }, eslenmemis: '0' },
+};
 const sayfa = () => screen.findByRole('region', { name: 'Malzeme sayfası' });
 const sekmeAdlari = () => (screen.queryByRole('tablist', { name: 'Malzeme sayfası' }) ? screen.getAllByRole('tab').map((t) => t.textContent?.trim()) : []);
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
-  test('yalnız katalog okuyan Kart sekmesini görür; sekme şeridi çizilmez, stok ucu çağrılmaz', async () => {
+  test('yalnız katalog okuyan kartın kendi sekmelerini görür (4520 a: Genel, Teknik, Dosyalar, Alternatifler); stok ucu çağrılmaz', async () => {
     const istekler = sunucuKur(OKUYAN);
     yeniEkranAc('/malzemeler/kart/mornek1');
     expect(within(await sayfa()).getByRole('heading', { name: /Örnek çubuk C45/ })).toBeTruthy();
-    expect(sekmeAdlari()).toEqual([]);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler']);
     expect(istekler.some((i) => i.yol.startsWith('/stok/malzemeler/'))).toBe(false);
   });
 
@@ -41,7 +46,7 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     const istekler = sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK) });
     yeniEkranAc('/malzemeler/kart/mornek1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual(['Kart', 'Stok']);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler', 'Stok']);
     expect(istekler.some((i) => i.yol === '/stok/malzemeler/1')).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
     expect(await screen.findByText('12,5 kg')).toBeTruthy();
@@ -56,7 +61,7 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     });
     yeniEkranAc('/malzemeler/kart/mornek1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual(['Kart', 'Satış']);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler', 'Satış']);
     expect(istekler.some((i) => i.yol.startsWith('/siparisler'))).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: 'Satış' }));
     const siparisler = within(await screen.findByRole('table', { name: 'Satış siparişleri' }));
@@ -83,38 +88,38 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     expect(await screen.findByText('Bu işlem için yetkiniz yok.')).toBeTruthy();
   });
 
-  test('Kart sekmesine dönünce adreste sekme kalmaz', async () => {
+  test('Genel sekmesine dönünce adreste sekme kalmaz', async () => {
     sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK) });
     yeniEkranAc('/malzemeler/kart/mornek1?sekme=stok');
     await sayfa();
-    fireEvent.click(screen.getByRole('tab', { name: 'Kart' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Genel' }));
     await waitFor(() => { expect(screen.getByTestId('arama').textContent).toBe(''); });
-    expect(screen.getByRole('tabpanel', { name: 'Kart' })).toBeTruthy();
+    expect(screen.getByRole('tabpanel', { name: 'Genel' })).toBeTruthy();
   });
 
-  test('her okuma yetkisi olan dört sekmeyi görür; hizmet kartında yalnız Kart kalır', async () => {
+  test('her okuma yetkisi olan bütün sekmeleri görür; hizmet kartında Genel ve Dosyalar kalır', async () => {
     sunucuKur(HEPSI);
     yeniEkranAc('/malzemeler/kart/mornek1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual(['Kart', 'Stok', 'Üretim', 'Değişiklikler']);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler', 'Stok', 'Üretim', 'Değişiklikler']);
     cleanup();
     sunucuKur(HEPSI, {
       'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [{ kimlik: 'h1', no: 9, kayit: ornekKayit('h1', 'HZ-ISL-00001', 'Örnek hizmet', 'hizmet'), surum: 1 }], toplam: 1 }),
     });
     yeniEkranAc('/malzemeler/kart/h1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual([]);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Dosyalar']);
   });
 
-  test('görmediği sekmenin adresi Kart açar ve nedenini yazar; olmayan sekme de', async () => {
+  test('görmediği sekmenin adresi Genel açar ve nedenini yazar; olmayan sekme de', async () => {
     sunucuKur(OKUYAN);
     yeniEkranAc('/malzemeler/kart/mornek1?sekme=stok');
-    expect(await screen.findByText('Bu sekmeyi görme yetkin yok; Kart açıldı.')).toBeTruthy();
-    expect(screen.getByRole('tabpanel', { name: 'Kart' })).toBeTruthy();
+    expect(await screen.findByText('Bu sekmeyi görme yetkin yok; Genel açıldı.')).toBeTruthy();
+    expect(screen.getByRole('tabpanel', { name: 'Genel' })).toBeTruthy();
     cleanup();
     sunucuKur(HEPSI);
     yeniEkranAc('/malzemeler/kart/mornek1?sekme=yok');
-    expect(await screen.findByText('Böyle bir sekme yok; Kart açıldı.')).toBeTruthy();
+    expect(await screen.findByText('Böyle bir sekme yok; Genel açıldı.')).toBeTruthy();
   });
 
   test('katalogda olmayan malzeme bulunamadı der; geri bağlantısı kataloga döner', async () => {
@@ -154,3 +159,61 @@ describe('3839 malzeme sayfası: kataloga dönüş', () => {
     expect(((await screen.findByRole('searchbox', { name: 'Katalogda ara' })) as HTMLInputElement).value).toBe('');
   });
 });
+
+// 4520 a: eski uzun Kart sekmesi bölündü: Genel'de föy başı (kod, ad, künye) tekrar etmez ve teknik bölümler yoktur; Teknik'te yalnız
+// eşdeğer, teknik ve ek özellikler; Stok sekmesinde "Depoda göster" haritayı kart koduyla açar.
+describe('4520 a: malzeme sayfası sekmeleri', () => {
+  // Taşınan bilgi kaybolmaz: revizyon geçmişi değişiklik yönetimini görmeyende de Değişiklikler'de; Logo stoğu Stok'u görende Stok'ta, görmeyende Genel'de.
+  test('değişiklik yönetimini görmeyen okuyan revizyonlu kartta revizyonları Değişiklikler sekmesinde görür', async () => {
+    const kayit = { ...ornekKayit('r1', 'HM-ORN-00077', 'Örnek revizyonlu çubuk'), rev: [{ t: 1765900000000, by: 3, byAd: 'Örnek Kişi', yeni: true }] };
+    sunucuKur(OKUYAN, { 'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [{ kimlik: 'r1', no: 7, kayit, surum: 1 }], toplam: 1 }) });
+    yeniEkranAc('/malzemeler/kart/r1');
+    await sayfa();
+    expect(sekmeAdlari()).toContain('Değişiklikler');
+    expect(screen.queryByText(/Revizyon geçmişi/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Değişiklikler' }));
+    const panel = await screen.findByRole('tabpanel', { name: 'Değişiklikler' });
+    expect(within(panel).getByText('Revizyon geçmişi (1)')).toBeTruthy();
+  });
+
+  test('Logo stoğu: Stok\'u gören Stok sekmesinde görür (Genel\'de yok); görmeyen Genel\'de görür', async () => {
+    const logo = { 'GET /logo/malzeme-karti/HM-MET-C45-0001': () => json(200, LOGO_BOLUMU) };
+    sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK), ...logo });
+    yeniEkranAc('/malzemeler/kart/mornek1');
+    const genel = await screen.findByRole('tabpanel', { name: 'Genel' });
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(within(genel).queryByText('Stok · ambar ambar')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
+    expect(await within(await screen.findByRole('tabpanel', { name: 'Stok' })).findByText('Stok · ambar ambar')).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    sunucuKur(OKUYAN, logo);
+    yeniEkranAc('/malzemeler/kart/mornek1');
+    expect(await within(await screen.findByRole('tabpanel', { name: 'Genel' })).findByText('Stok · ambar ambar')).toBeTruthy();
+  });
+
+  test('Genel föy başını tekrar etmez, teknik bölümler Teknik sekmesindedir', async () => {
+    sunucuKur(OKUYAN);
+    yeniEkranAc('/malzemeler/kart/mornek1');
+    const genel = await screen.findByRole('tabpanel', { name: 'Genel' });
+    expect(genel.querySelector('.tc-foy-bas')).toBeNull();
+    expect(within(genel).getByRole('region', { name: 'Tanım' })).toBeTruthy();
+    expect(within(genel).queryByRole('region', { name: 'Teknik özellikler' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik' }));
+    const teknik = await screen.findByRole('tabpanel', { name: 'Teknik' });
+    expect(within(teknik).getByRole('region', { name: 'Teknik özellikler' })).toBeTruthy();
+    expect(within(teknik).queryByRole('region', { name: 'Tanım' })).toBeNull();
+    expect(screen.getByTestId('arama').textContent).toBe('?sekme=teknik');
+  });
+
+  test('Stok sekmesinde "Depoda göster" haritayı kart koduyla açar; Genel\'de Depoda bölümü yok', async () => {
+    sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK) });
+    yeniEkranAc('/malzemeler/kart/mornek1');
+    const genel = await screen.findByRole('tabpanel', { name: 'Genel' });
+    expect(within(genel).queryByText('Depoda göster')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
+    const bag = await screen.findByRole('link', { name: /Depoda göster/ });
+    expect(bag.getAttribute('href')).toBe('/atolye?ara=HM-MET-C45-0001');
+  });
+});
+

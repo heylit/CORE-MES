@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 3881 b: Malzeme Kataloğu veri ızgarasıdır. Her genişlikte tablo kalır (telefonda kart yok), Malzeme sütunu yana kayarken
@@ -7,6 +8,11 @@ test.use({ hesap: 'ornek.yonetici' });
 const kap = '.tc-mk-ana .tc-tablo-kap';
 const baslik = (ad: string) => `${kap} thead tr:first-child th[aria-label="${ad}"]`;
 // 4350: kod sütununun başlığı telefonda (767 px ve altı) kısadır.
+// 4520 a: varsayılanda yalnız Kod, Ad, Kalite, Form, Ölçü, Onay görünür; Tür ve ayrı bilgi sütunlarını sınayan testler
+// kayıtlı kişisel sütun tercihi olan kullanıcıyla açılır (tercih korunur).
+const eskiSutunlar = (page: Page) => page.addInitScript(() => {
+  localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik']));
+});
 const kodAdi = (page: { viewportSize: () => { width: number } | null }) => ((page.viewportSize()?.width ?? 1280) <= 767 ? 'Kod' : 'Malzeme kodu');
 
 test('her genişlikte tablo kalır; Malzeme kodu sütunu yana kayarken yerinde, sayfa taşmaz', async ({ page, ag, ac }) => {
@@ -34,6 +40,7 @@ test('her genişlikte tablo kalır; Malzeme kodu sütunu yana kayarken yerinde, 
 });
 
 test('sabit sütunlar kabın %60ını geçmez; aşan sabit satırla kayar; Home sonrası ayırıcı değeri gerçek genişlik', async ({ page, ag, ac }) => {
+  await eskiSutunlar(page);
   await ac('/malzemeler');
   // Geniş ekranda saklanmış düzen dar ekranda açılır: iki sütun daha sola sabit.
   await page.evaluate(() => { localStorage.setItem('tmi:tablo:duzen:malzeme-katalogu', JSON.stringify({ sira: [], genislik: {}, sabit: { tur: 'sol', aile: 'sol' } })); });
@@ -59,6 +66,7 @@ test('sabit sütunlar kabın %60ını geçmez; aşan sabit satırla kayar; Home 
 
 test('sütun genişliği sürüklenerek değişir, yeniden açınca kalır; çift tık içeriğe sığdırır', async ({ page, ag, ac }, bilgi) => {
   test.skip(bilgi.project.name !== 'g1280', 'fareyle sürükleme masaüstünde sınanır');
+  await eskiSutunlar(page);
   await ac('/malzemeler');
   const tur = page.locator(baslik('Tür'));
   await expect(tur).toBeVisible();
@@ -155,6 +163,7 @@ test('kayıtlı görünüm saklanır, sayfa yeniden açılınca seçilip süzgec
 });
 
 test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yazıda da satır tek satır kalır', async ({ page, ag, ac }) => {
+  await eskiSutunlar(page);
   await ac('/malzemeler');
   const k = page.locator(kap);
   await expect(k.locator('tbody tr[data-satir]').first()).toBeVisible();
@@ -200,9 +209,11 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
     if (!ustte) ortulen.push((await oge.innerText()).trim());
   }
   expect(sabitBaslik.height, 'sabit başlık var').toBeGreaterThan(0);
-  // 768'de menü düğmesi araç satırında sağa düşer, sabit başlığa değmez; 1280 ve 360'ta değer, sınanan durum kurulur.
-  if (page.viewportSize()?.width !== 768) expect(baslikUstunde, 'menü sabit başlığın üstüne açılır (sınanan durum kurulur)').toBeGreaterThan(0);
+  // 4520 a: Sütunlar düğmesi araç satırının sağındadır; 768 ve 1280'de liste sabit başlığa değmez, 360'ta değer, sınanan durum kurulur.
+  if ((page.viewportSize()?.width ?? 1280) < 768) expect(baslikUstunde, 'menü sabit başlığın üstüne açılır (sınanan durum kurulur)').toBeGreaterThan(0);
   expect(ortulen, 'örtülen Sütunlar öğesi yok').toEqual([]);
+  const acik = (await page.locator('.tc-mk-sutunlar fieldset').boundingBox())!;
+  expect(acik.x >= 0 && acik.x + acik.width <= page.viewportSize()!.width + 1, 'Sütunlar menüsü ekrana sığar (%100)').toBe(true);
   await page.locator('.tc-mk-sutunlar > summary').click();
   await expect(ogeler).toHaveCount(0);
   await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });

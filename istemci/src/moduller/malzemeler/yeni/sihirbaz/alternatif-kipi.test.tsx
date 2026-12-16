@@ -112,7 +112,8 @@ describe('Alternatif kipi: sihirbaz (4280)', () => {
     expect(govde.nitelikler.find((n) => n.nitelik === 'kalite')).toMatchObject({ kip: null, degerler: ['C45'] });
     expect(govde.nitelikler.find((n) => n.nitelik === 'kimstd')).toMatchObject({ kip: 'birebir' });
     expect(govde.nitelikler.find((n) => n.nitelik === 'd')).toMatchObject({ kip: 'birebir' });
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/mornek1'));
+    // 4520 a: kaydedilen set görünsün diye sayfa Alternatifler sekmesinde açılır.
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/mornek1?sekme=alternatifler'));
   });
 
   test('Düzenle eski seti doğru kipte açar (satırı olmayan Serbest, eski standart korunur); sürümüyle kaydeder; eşik üstünde işaret ister', async () => {

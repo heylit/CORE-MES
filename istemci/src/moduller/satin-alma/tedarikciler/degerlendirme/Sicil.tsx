@@ -100,7 +100,7 @@ function SoruSatiri({ soru, c, yazabilir, degerlendirmeId, degistir }: {
 
 // 4513 D2: sicil kartı. Satın alma formu doldurur (Evet / Hayır / U/D); puan sunucuyla aynı hesapla anında görünür, kaydedince
 // sunucu yeniden hesaplar. D3 onaya gönderme ve Kalite onayı, D4 muafiyet ve elle durum (Muafiyet.tsx).
-export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => void }) {
+export function SicilKarti({ firmaId, geri }: { firmaId: number; geri?: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const { data: kullanici } = useOturum();
@@ -172,13 +172,20 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri: () => voi
   const degistir = (c: Cevap) => { degisenYaz((m) => new Map(m).set(c.soruNo, c)); };
   return (
     <div className="td-sicil">
-      <SayfaBasligi baslik={a.firma.ad} simge="truck" geri={{ etiket: 'Tedarikçi listesi', yap: geri }}
-        alt={(
-          <span className="td-alt">
-            {a.firma.kod ?? '–'} <DurumRozeti durum={a.durum} />
-            {a.muafiyetTuru !== null && <span className="td-not">{TD_MUAFIYET_ADLARI[a.muafiyetTuru]}</span>}
-          </span>
-        )} />
+      {geri === undefined ? (
+        <p className="td-alt">
+          <DurumRozeti durum={a.durum} />
+          {a.muafiyetTuru !== null && <span className="td-not">{TD_MUAFIYET_ADLARI[a.muafiyetTuru]}</span>}
+        </p>
+      ) : (
+        <SayfaBasligi baslik={a.firma.ad} simge="truck" geri={{ etiket: 'Tedarikçi listesi', yap: geri }}
+          alt={(
+            <span className="td-alt">
+              {a.firma.kod ?? '–'} <DurumRozeti durum={a.durum} />
+              {a.muafiyetTuru !== null && <span className="td-not">{TD_MUAFIYET_ADLARI[a.muafiyetTuru]}</span>}
+            </span>
+          )} />
+      )}
       <div className="td-gostergeler">
         <SayiKarti baslik="İlk puan" simge="check" metin={puanMetni(d === null ? null : p.puan)}
           altMetin={d === null ? 'değerlendirme yok' : p.eksik.length > 0 ? `${String(p.eksik.length)} soru boş` : 'hesaplandı'}

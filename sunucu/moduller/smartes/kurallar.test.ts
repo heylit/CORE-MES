@@ -187,15 +187,32 @@ describe('4529 D2: numara düzeltmesi kuralları', () => {
     assert.deepEqual(eskiGonderimOku(7, o), { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'S', istasyon: 'TI1', operasyon: 'TRN10' });
     assert.equal(eskiGonderimOku(7, 'bozuk'), null);
   });
-  test('metodun parametreleri anlamıyla doldurulur; anlaşılmayan ya da iki yeni numara adı varsa çağrı yok', () => {
+  test('4536: canlıdaki altı adla tamam; her ada belgedeki değer, sıra WSDL sırası', () => {
+    const eski = { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'ORN-S', istasyon: 'TI1', operasyon: 'TRN10' };
+    const canli = ['WorkOrderNo', 'WorkstationCode', 'StockNo', 'OperationCode', 'NewWorkOrderNo', 'ErpID'].map((ad) => ({ ad }));
+    const r = numaraParametreleri(canli, satir('SMRT1', { id: '165' }), eski);
+    assert.deepEqual(r.tur === 'tamam' ? r.p : r, [
+      ['WorkOrderNo', 'SMRT1'], ['WorkstationCode', 'TI1'], ['StockNo', 'ORN-S'], ['OperationCode', 'TRN10'], ['NewWorkOrderNo', 'UE-1-10'], ['ErpID', '7'],
+    ]);
+    const ters = numaraParametreleri([...canli].reverse(), satir('SMRT1'), eski);
+    assert.deepEqual(ters.tur === 'tamam' ? ters.p.map((x) => x[0]) : ters, [...canli].reverse().map((x) => x.ad), 'WSDL sırası');
+    // Boş değer hazır olmayı engellemez (önizlemenin ad denetimi).
+    assert.equal(numaraParametreleri(canli, { no: 'ORN' }, { ...eski, stok: null, istasyon: null, operasyon: null }).tur, 'tamam');
+  });
+  test('4536: ad eksik, fazla ya da eski tahmin adlarıysa fark; ileti WSDL adlarını gösterir', () => {
+    const eski = { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: null, stok: null, istasyon: null, operasyon: null };
     const s = satir('SMRT1', { id: '165' });
-    const r = numaraParametreleri([{ ad: 'ID' }, { ad: 'WorkOrdersNo' }, { ad: 'ErpID' }], s, 'UE-1-10', '7');
-    assert.deepEqual(r.tur === 'tamam' ? r.p : null, [['ID', '165'], ['WorkOrdersNo', 'UE-1-10'], ['ErpID', '7']]);
-    const eskiYeni = numaraParametreleri([{ ad: 'OldWorkOrdersNo' }, { ad: 'NewWorkOrdersNo' }], s, 'UE-1-10', '7');
-    assert.deepEqual(eskiYeni.tur === 'tamam' ? eskiYeni.p : null, [['OldWorkOrdersNo', 'SMRT1'], ['NewWorkOrdersNo', 'UE-1-10']]);
-    assert.equal(numaraParametreleri([{ ad: 'WorkOrdersNo' }, { ad: 'Serbest' }], s, 'UE-1-10', '7').tur, 'fark');
-    assert.equal(numaraParametreleri([{ ad: 'WorkOrdersNo' }, { ad: 'NewNo' }], s, 'UE-1-10', '7').tur, 'fark');
-    assert.equal(numaraParametreleri(null, s, 'UE-1-10', '7').tur, 'fark');
+    const canli = ['WorkOrderNo', 'WorkstationCode', 'StockNo', 'OperationCode', 'NewWorkOrderNo', 'ErpID'];
+    const erpsiz = numaraParametreleri(canli.filter((a) => a !== 'ErpID').map((ad) => ({ ad })), s, eski);
+    assert.equal(erpsiz.tur, 'fark');
+    assert.match(erpsiz.tur === 'fark' ? erpsiz.ileti : '', /eksik ErpID/);
+    const fazla = numaraParametreleri([...canli, 'Serbest'].map((ad) => ({ ad })), s, eski);
+    assert.match(fazla.tur === 'fark' ? fazla.ileti : '', /WSDL: WorkOrderNo, .*Serbest; bilinmeyen Serbest/);
+    assert.equal(numaraParametreleri([...canli, 'ErpID'].map((ad) => ({ ad })), s, eski).tur, 'fark', 'yinelenen ad');
+    assert.equal(numaraParametreleri([{ ad: 'ID' }, { ad: 'WorkOrdersNo' }, { ad: 'ErpID' }], s, eski).tur, 'fark');
+    assert.equal(numaraParametreleri([{ ad: 'OldWorkOrdersNo' }, { ad: 'NewWorkOrdersNo' }], s, eski).tur, 'fark');
+    assert.equal(numaraParametreleri(null, s, eski).tur, 'fark');
+    assert.equal(numaraParametreleri([], s, eski).tur, 'fark');
   });
 });
 

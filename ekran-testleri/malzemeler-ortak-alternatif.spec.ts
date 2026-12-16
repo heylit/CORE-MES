@@ -57,7 +57,7 @@ test.describe('4089 ortak alternatif kartı', () => {
   test('malzeme kartında bağlı kart ortak kartın adını taşır; Düzenle yerine Ayır var', async ({ page, ac, ag }, bilgi) => {
     await ac('/malzemeler');
     const { ad, kart } = await ortakKartAc(page);
-    await ac(`/malzemeler/kart/${kart.kimlik}`);
+    await ac(`/malzemeler/kart/${kart.kimlik}?sekme=alternatifler`);
     const alt = page.getByRole('region', { name: 'Alternatifler tablosu' });
     await alt.scrollIntoViewIfNeeded().catch(() => undefined);
     await expect(alt.getByText(`Ortak kart: ${ad}`)).toBeVisible();

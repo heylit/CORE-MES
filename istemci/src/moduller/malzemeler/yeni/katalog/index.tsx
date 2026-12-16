@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
-  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, LOGO_DURUM_ADI, LogoRozetHucresi, Menu, Rozet, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
+  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Menu, Rozet, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
   useLogoRozetleri, useTelefon, type LogoRozetBilgisi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
@@ -28,7 +28,6 @@ import { useKartIslemleri } from './kart-islemleri.ts';
 import {
   karsilastirilabilir, metinListesi, secimiBuda, suzulmus, topluOnaylanabilir, type FiltreSecimi,
 } from './liste.ts';
-import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
 import { onayAdi, OnayRozeti } from './paneller.tsx';
 import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
 import { AktifSuzgecler } from './Suzgecler.tsx';
@@ -76,6 +75,7 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
+  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'resim', baslik: 'Teknik resim' },
   { anahtar: 'rev', baslik: 'Revizyon' },
   { anahtar: 'musteri', baslik: 'Müşteri kodu' },
@@ -90,7 +90,6 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı' },
   { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
-  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
@@ -123,14 +122,27 @@ function sutunlar(
                 <span className="tc-gizli-etiket">{`${x.com.kod} seç`}</span>
               </label>
             </span>
-            <span className="tc-mk-serit" aria-hidden="true" />
-            <SatirResmi tur={x.tur} no={k.no} ad={`${x.com.kod} ${x.com.ad}`.trim()} simge={K.kartIkon(x, b)} resimler={resimler} />
+            {/* 4520 a: tür kod hücresinde tek rozetle görünür; renk şeridi ve tür simgesi yok, resimli türde küçük resim kalır. */}
+            {resimliTur(x.tur) && resimler.get(k.no) && (
+              <span className="tc-mk-resim"><SatirResmi tur={x.tur} no={k.no} ad={`${x.com.kod} ${x.com.ad}`.trim()} simge={K.kartIkon(x, b)} resimler={resimler} /></span>
+            )}
             <TurluKod kod={x.com.kod} tur={tur} kisa={turKisa(tur, b)} ad={turAdi(tur, b)} />
           </div>
         );
       },
     },
     metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad),
+    // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
+    {
+      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true,
+      csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
+      hucre: (k) => (
+        <span className="tc-mk-rozetler">
+          <OnayRozeti x={k.kayit} b={b} />
+          {K.talepVar(k.kayit, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
+        </span>
+      ),
+    },
     metinSutunu('resim', 'Teknik resim', resimNo, true),
     metinSutunu('rev', 'Revizyon', resimRevizyonu, true),
     metinSutunu('musteri', 'Müşteri kodu', musteriKodu, true),
@@ -156,16 +168,6 @@ function sutunlar(
     },
     metinSutunu('birim', 'Stok birimi', (x) => K.finalBirim(x, b)),
     metinSutunu('tedarikci', 'Tedarikçi', (x) => x.com.ted),
-    {
-      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true,
-      csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
-      hucre: (k) => (
-        <span className="tc-mk-rozetler">
-          <OnayRozeti x={k.kayit} b={b} />
-          {K.talepVar(k.kayit, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
-        </span>
-      ),
-    },
     {
       anahtar: 'logo', baslik: 'Logo', kirilmaz: true, suzgecsiz: true,
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,
@@ -206,7 +208,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const yonlendir = useNavigate();
   // Malzeme sayfasının geri bağlantısıyla dönülünce liste aynı arama, süzgeç, sıra ve sayfayla açılır (3839).
   const [donus] = useState(katalogDurumunuAl);
-  const [birim] = useBirimSistemi();
+  const [birim, birimYaz] = useBirimSistemi();
   const [adres, adresYaz] = useSearchParams();
   const [ara, araYaz] = useState(donus?.ara ?? '');
   const [sec, secYaz] = useState<FiltreSecimi>(donus?.sec ?? {});
@@ -236,7 +238,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     return sutunSuzgeciUygula(metinSutunlari, anaListe, sutunSuzgeci, (s, k) => String((s.suzgecMetni ? s.suzgecMetni(k) : csvHucresi(s, k)) ?? ''));
   }, [anaListe, sutunSuzgeci, b]);
   const sayilar = useMemo(() => grupSayilari(liste, b, gruplama), [liste, b, gruplama]);
-  const logo = useKatalogLogoAramasi({ metin: ara, yazabilir: yetki.yaz, kartAc: (kimlik) => git.katalog(kimlik) });
   const sayfaSatirlari = useMemo(() => liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU), [liste, sayfa]);
   // Küçük resim yalnız görünen sayfanın yarı mamul ve mamul kartları için tek istekle okunur.
   const resimliNolar = useMemo(() => sayfaSatirlari.filter((k) => resimliTur(k.kayit.tur)).map((k) => k.no), [sayfaSatirlari]);
@@ -350,46 +351,27 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     }
   })();
 
+  const ustSag = (
+    <div className="tc-mk-ust-sag">
+      <input
+        className="tc-alan-kutu tc-mk-ara" type="search" value={ara} onChange={(o) => araYaz(o.target.value)}
+        placeholder="Kod, ad, ERP kodu, açıklama ara" aria-label="Katalogda ara"
+      />
+      <Dugme simge="scan" aria-label="QR okut" title="Etiketteki QR kodunu okut" onClick={() => pencereYaz({ tur: 'qr' })} />
+      <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
+        <button type="button" aria-pressed={birim === 'met'} onClick={() => birimYaz('met')}>mm, kg</button>
+        <button type="button" aria-pressed={birim === 'imp'} onClick={() => birimYaz('imp')}>in, lb</button>
+      </div>
+      <Menu etiket="Dışa aktar" ipucu="Dışa aktar: Excel, CSV, JSON" simge="download" ogeler={aktarmaOgeleri} />
+      {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}>Yeni malzeme</Dugme>}
+    </div>
+  );
   return (
+    <Kart baslik="Malzeme Kataloğu" baslikEki={<span className="tc-mk-sayac">{liste.length === kartlar.length ? `${kartlar.length} kart` : `${liste.length} / ${kartlar.length} kart`}</span>} sag={ustSag}>
     <div className="tc-mk">
       {!bosKatalog && (
         <GorunumSekmeleri etiket="Kayıtlı görünümler" tablo={IZGARA} hazir={HAZIR_GORUNUMLER} simdiki={simdikiGorunum} uygula={gorunumUygula} />
       )}
-      <div className="tc-mk-araclar">
-        <input
-          className="tc-alan-kutu tc-mk-ara" type="search" value={ara} onChange={(o) => araYaz(o.target.value)}
-          placeholder="Kod, ad, ERP kodu, açıklama veya tedarikçi ara" aria-label="Katalogda ara"
-        />
-        {logo.dugme}
-        <span className="tc-mk-ara-bosluk" />
-        <label className="tc-mk-grupla">
-          <span className="tc-mk-dar-gizli">Grupla</span>
-          <select className="tc-alan-kutu" value={gruplama} onChange={(o) => { if (gruplamaMi(o.target.value)) gruplamaYaz(o.target.value); }}>
-            {GRUPLAMALAR.map((g) => <option key={g.deger} value={g.deger}>{g.ad}</option>)}
-          </select>
-        </label>
-        <details className="tc-mk-sutunlar" open={sutunlarAcik} onToggle={(o) => sutunlarAcikYaz(o.currentTarget.open)}>
-          <summary title="Sütunlar"><Simge ad="grid" boyut="k" /><span className="tc-mk-dar-gizli">Sütunlar</span></summary>
-          {/* Kapalıyken kutular çizilmez: sayfadaki ilk işaret satırı süzgeçlerinki kalır (ortak yoğunluk ölçüsü). */}
-          {sutunlarAcik && <fieldset>
-            <legend className="tc-gizli-etiket">Görünen sütunlar</legend>
-            {GIZLENEBILIR_SUTUNLAR.map((s) => (
-              <label key={s.anahtar} className="tc-isaret tc-mk-sutun">
-                <input
-                  type="checkbox" checked={!gizli.has(s.anahtar)}
-                  onChange={(o) => gizliYaz(o.target.checked ? gizliListe.filter((a) => a !== s.anahtar) : [...gizliListe, s.anahtar])}
-                />
-                <span>{s.baslik}</span>
-              </label>
-            ))}
-            <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz([...VARSAYILAN_GIZLI]); }}>Sütun düzenini sıfırla</button>
-          </fieldset>}
-        </details>
-        <div className="tc-mk-aktarma">
-          <Menu etiket="Dışa aktar" ipucu="Dışa aktar" metin={<span className="tc-mk-dar-gizli">Dışa aktar</span>} simge="download" ogeler={aktarmaOgeleri} />
-        </div>
-      </div>
-      {logo.serit}
       {bosKatalog ? (
         <DurumKutusu durum="bos" mesaj="Katalog boş.">
           {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}>Yeni malzeme</Dugme>}
@@ -397,7 +379,32 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
       ) : (
         <div className="tc-mk-duzen">
           <div className="tc-mk-ana">
-            <UstSuzgecler liste={metinTabani} sec={sec} degistir={secYaz} b={b} />
+            <div className="tc-mk-araclar">
+              <UstSuzgecler liste={metinTabani} sec={sec} degistir={secYaz} b={b} />
+              <span className="tc-mk-ara-bosluk" />
+              <label className="tc-mk-grupla">
+                <span className="tc-mk-dar-gizli">Grupla</span>
+                <select className="tc-alan-kutu" aria-label="Grupla" value={gruplama} onChange={(o) => { if (gruplamaMi(o.target.value)) gruplamaYaz(o.target.value); }}>
+                  {GRUPLAMALAR.map((g) => <option key={g.deger} value={g.deger}>{g.ad}</option>)}
+                </select>
+              </label>
+              <details className="tc-mk-sutunlar" open={sutunlarAcik} onToggle={(o) => sutunlarAcikYaz(o.currentTarget.open)}>
+                <summary title="Sütunlar"><Simge ad="grid" boyut="k" /><span className="tc-mk-dar-gizli">Sütunlar</span></summary>
+                {sutunlarAcik && <fieldset>
+                  <legend className="tc-gizli-etiket">Görünen sütunlar</legend>
+                  {GIZLENEBILIR_SUTUNLAR.map((s) => (
+                    <label key={s.anahtar} className="tc-isaret tc-mk-sutun">
+                      <input
+                        type="checkbox" checked={!gizli.has(s.anahtar)}
+                        onChange={(o) => gizliYaz(o.target.checked ? gizliListe.filter((a) => a !== s.anahtar) : [...gizliListe, s.anahtar])}
+                      />
+                      <span>{s.baslik}</span>
+                    </label>
+                  ))}
+                  <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz([...VARSAYILAN_GIZLI]); }}>Sütun düzenini sıfırla</button>
+                </fieldset>}
+              </details>
+            </div>
             <AktifSuzgecler sec={sec} adet={liste.length} degistir={secYaz} b={b} />
             {secili.size > 0 && (
               <div className="tc-mk-secim" role="region" aria-label="Seçili kartlar">
@@ -448,5 +455,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
       )}
       {pencereler}
     </div>
+    </Kart>
   );
 }

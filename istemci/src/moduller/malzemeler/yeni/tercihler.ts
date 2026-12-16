@@ -64,9 +64,13 @@ export const useYarimTaslak = () => useKalici<YarimTaslak | null>(ANAHTAR.taslak
 // 4280: yarım alternatif ayrı anahtarda; yeni kartın yarım taslağını ezmez.
 export const useYarimAlternatif = () => useKalici<YarimTaslak | null>(ANAHTAR.alternatif, taslakMi, null);
 
-export const useKatalogGruplama = () => useKalici<Gruplama>(ANAHTAR.gruplama, gruplamaMi, 'tur-kategori');
+// 4520 a: tercihi olmayan düz liste görür; kayıtlı kişisel gruplama ve sütun tercihi korunur (varsayılan yalnız ilk değerdir).
+export const useKatalogGruplama = () => useKalici<Gruplama>(ANAHTAR.gruplama, gruplamaMi, 'yok');
 const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 // Güncelleme varsayılan gizli: süzgeç kutusu açıkken 1280'de öteki sütunlar yatay kaymadan sığsın (3275, Arayüz bakışı).
 // 4350: katalogda varsayılan gizli sütunlar; "Sütun düzenini sıfırla" bunlara döner.
-export const VARSAYILAN_GIZLI: readonly string[] = ['guncelleme', 'degisiklik'];
+// 4520 a: varsayılan görünen Kod, Malzeme adı, Onay, Kalite, Form, Ölçü; 1280'de menü açıkken yatay kaymadan sığar.
+export const VARSAYILAN_GIZLI: readonly string[] = [
+  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile',
+];
 export const useGizliSutunlar = () => useKalici<string[]>(ANAHTAR.sutunlar, metinListesiMi, [...VARSAYILAN_GIZLI]);

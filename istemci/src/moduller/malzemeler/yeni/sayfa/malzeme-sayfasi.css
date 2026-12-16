@@ -22,5 +22,15 @@
 
 /* Telefonda baslik eylemleri tek satira sigsin diye Kopyala yalniz simge kalir; adi erisilebilir addan okunur (4364). */
 @media (max-width: 767px) {
+  /* 4520 a: 277 px'te başlık eylemleri (Kopyala, Geçmiş, diğer, Düzenle) sığmazsa alt satıra sarar; Düzenle kesilmez. */
+  .tc-ms > .tc-sbaslik > .tc-sbaslik-eylem { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-inline-size: 100%; }
   .tc-ms-kopyala .tc-ms-kopyala-metin { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* 4520 a: Genel sekmesinde föy solda, kesit çizimi sağda; çizimi olmayan kartta föy tam genişlik. */
+.tc-ms-genel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; align-items: start; }
+.tc-ms-genel-cizim { min-width: 0; }
+.tc-ms-genel-cizim:empty { display: none; }
+@media (min-width: 64rem) {
+  .tc-ms-genel:has(> .tc-ms-genel-cizim:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
+  .tc-ms-genel-cizim { position: sticky; top: var(--b-3); }
 }

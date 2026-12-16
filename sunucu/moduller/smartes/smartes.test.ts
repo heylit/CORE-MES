@@ -19,7 +19,7 @@ import { ESLESMEMIS_ILETISI, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, yasakMetot
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
 import { isler } from './isler.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
+import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, SERVIS_NUMARA_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { adetOnayinaAl, aynaTuru, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
@@ -754,7 +754,14 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const r = await gonderimTuru(vt(), turOrtami());
     assert.equal(r.tur === 'islendi' ? r.cevrilen : null, 1);
     const numara = sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersNumberErpIDUpdate').map((c) => c.parametreler);
-    assert.deepEqual(numara, [{ ID: '165', WorkOrdersNo: bul(ilk).hedefNo, ErpID: String(ilk) }]);
+    const ilkOzet = new Map(JSON.parse(satirlar[0]!.ozet) as [string, unknown][]);
+    assert.deepEqual(numara, [{
+      WorkOrderNo: smrt.get(ilk), WorkstationCode: ilkOzet.get('WorkstationCode'), StockNo: ilkOzet.get('StockNo'), OperationCode: ilkOzet.get('OperationCode'),
+      NewWorkOrderNo: bul(ilk).hedefNo, ErpID: String(ilk),
+    }]);
+    const numaraCagrisi = sahte.cagrilar.find((c) => c.metot === 'WorkOrdersNumberErpIDUpdate')!;
+    assert.deepEqual(Object.keys(numaraCagrisi.parametreler), [...SERVIS_NUMARA_ADLARI], 'WSDL sırası');
+    assert.equal(sahte.isEmirleri.get(bul(ilk).hedefNo)?.['ErpID'], String(ilk), 'SmartES kaydı CORE numarası ve ERP kimliğiyle');
     const sure = sahte.cagrilar.find((c) => c.metot === 'WorkOrdersCreateUpdate' && c.parametreler['WorkOrdersNo'] === bul(ilk).hedefNo)!.parametreler;
     assert.deepEqual([sure['EstimatedPreparationTime'], sure['EstimatedRunTime'], sure['EstimatedResetTime'], sure['Multiplier']], ['0', '0', '0', '1']);
     assert.equal('QuantityUpdate' in sure, false);

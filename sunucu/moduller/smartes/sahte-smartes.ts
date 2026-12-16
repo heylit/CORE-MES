@@ -96,7 +96,8 @@ export const SERVIS_IS_EMRI_ADLARI: readonly string[] = [
 ];
 
 // 4529 D2: numara çevirme metodunun adları belgede doğrulanmadı (md. 73); sahte servis SmartES kimliği, yeni numara ve ERP kimliği alır.
-export const SERVIS_NUMARA_ADLARI: readonly string[] = ['ID', 'WorkOrdersNo', 'ErpID'];
+// Canlı WSDL sırası (4536).
+export const SERVIS_NUMARA_ADLARI: readonly string[] = ['WorkOrderNo', 'WorkstationCode', 'StockNo', 'OperationCode', 'NewWorkOrderNo', 'ErpID'];
 
 export function faultMetni(ileti: string): string {
   return zarf(`<soap:Fault><faultcode>soap:Server</faultcode><faultstring>${xmlKacir(ileti)}</faultstring><detail/></soap:Fault>`);
@@ -154,12 +155,14 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
             ESTIMATED_PREPARATION_TIME: p['EstimatedPreparationTime'] ?? '', ESTIMATED_RUN_TIME: p['EstimatedRunTime'] ?? '',
             ESTIMATED_RESET_TIME: p['EstimatedResetTime'] ?? '' })) }
           : { tur: 'skaler' as const, etkilenen: 1 });
-      // Numara çevirme: SmartES kimliğiyle bulunan iş emri yeni numarayı alır (sahte servisin kaydı numarayla anahtarlıdır).
+      // Numara çevirme: WorkOrderNo ile bulunan iş emri yeni numarayı ve ERP kimliğini alır (sahte servisin kaydı numarayla anahtarlıdır).
       if (metot === NUMARA_METODU && sonuc.tur === 'skaler' && !sonuc.hata) {
-        const eski = [...sahte.isEmirleri].find(([, p]) => p['ID'] === parametreler['ID']);
-        if (eski && parametreler['WorkOrdersNo']) {
-          sahte.isEmirleri.delete(eski[0]);
-          sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...eski[1], WorkOrdersNo: parametreler['WorkOrdersNo'] });
+        const eskiNo = parametreler['WorkOrderNo'];
+        const eski = eskiNo === undefined ? undefined : sahte.isEmirleri.get(eskiNo);
+        const yeniNo = parametreler['NewWorkOrderNo'];
+        if (eski && eskiNo !== undefined && yeniNo) {
+          sahte.isEmirleri.delete(eskiNo);
+          sahte.isEmirleri.set(yeniNo, { ...eski, WorkOrdersNo: yeniNo, ErpID: parametreler['ErpID'] ?? '' });
         }
       }
       if (metot === 'WorkOrdersCreateUpdate' && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {

@@ -1477,3 +1477,21 @@ export function logoKullanimNedenleri(
 export function kalkmaSonradirMi(kalkma: string, sonra: string): boolean {
   return Date.parse(kalkma) > Date.parse(sonra) - 5 * 60_000;
 }
+
+/* ---------------- 4530: SmartES stok kodu ---------------- */
+
+export const SMARTES_KODU_EN_COK = 64;
+// SmartES stok no'su sonda boşlukla gelebilir ("123880 "): kırpılır; boş metin kodu kaldırır (null).
+export function smartesKoduKirp(kod: string | null): { kod: string | null } | { hata: string } {
+  if (kod === null) return { kod: null };
+  const k = kod.trim();
+  if (k === '') return { kod: null };
+  if (k.length > SMARTES_KODU_EN_COK) return { hata: `SmartES kodu en çok ${String(SMARTES_KODU_EN_COK)} karakter olur.` };
+  if ([...k].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return { hata: 'SmartES kodunda görünmeyen karakter olamaz.' };
+  return { kod: k };
+}
+
+export const smartesKoduEtkinMi = (onayDurumu: string): boolean => onayDurumu === 'taslak' || onayDurumu === 'onayda' || onayDurumu === 'aktif';
+
+export const smartesKoduCakismaIletisi = (kod: string, diger: { stokKodu: string; ad: string | null }): string =>
+  `SmartES kodu ${kod} başka kartta: ${diger.stokKodu}${diger.ad ? ` ${diger.ad}` : ''}. Önce o kartın kodunu değiştirin.`;

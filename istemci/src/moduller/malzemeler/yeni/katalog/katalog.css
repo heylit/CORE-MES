@@ -7,7 +7,7 @@
 /* Aktarma düğmeleri birlikte sarar: sığmazsa üçü birden alt satıra, sağa yaslı iner; tek düğme yalnız kalmaz. */
 .tc-mk-aktarma { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); margin-left: auto; min-width: 0; }
 .tc-mk-duzen { display: grid; gap: var(--b-5); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.tc-mk-ana { display: grid; gap: var(--b-3); min-width: 0; align-content: start; }
+.tc-mk-ana { display: grid; gap: var(--b-3); min-width: 0; align-content: start; grid-template-columns: minmax(0, 1fr); }
 /* 3840 a: süzgeçler listenin üstünde, her faset bir düğme; panel düğmenin altında açılır, seçim anında uygulanır. */
 .tc-mk-suzler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-mk-suz { position: relative; min-width: 0; }
@@ -39,6 +39,12 @@
     inline-size: var(--dokunma); min-inline-size: var(--dokunma); padding-inline: 0; justify-content: center; gap: 0;
   }
   .tc-mk-araclar > .tc-mk-sutunlar > summary { display: inline-flex; }
+  /* 4520 a: telefonda düğme satır başına inebilir; liste araç satırı genişliğinde açılır, alt çubuğa girmeden kendi içinde kayar. */
+  .tc-mk-araclar { position: relative; }
+  .tc-mk-araclar > .tc-mk-sutunlar { position: static; }
+  .tc-mk-araclar > .tc-mk-sutunlar > fieldset {
+    inset-inline: 0; min-width: 0; max-height: min(60dvh, calc(100dvh - var(--ust-cubuk) - var(--alt-cubuk) - var(--b-5) * 2)); overflow-y: auto;
+  }
   /* Seçim en uzun seçeneği kesmeden gösterir; sığmazsa (yakınlaştırma) kendi satırına iner. */
   .tc-mk-grupla { flex: 1 1 auto; min-width: max-content; }
   .tc-mk-grupla > select { min-width: 0; inline-size: 100%; }
@@ -63,8 +69,7 @@
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2);
 }
 
-/* 3275 a: katalog düz tablodur. Tür rengi Malzeme hücresinin başında ince şerit; tür ve kategori künyesi ortak/TurKunyesi'nde. */
-.tc-mk-serit { flex: none; align-self: stretch; width: var(--b-1); min-height: var(--b-5); border-radius: var(--yari-1); background: var(--tur-renk); }
+/* 3275 a, 4520 a: katalog düz tablodur; tür kod hücresinde tek rozetle görünür, künye ortak/TurKunyesi'nde. */
 /* Kategori alt grubu: başında tür renginde nokta; kategorisiz grup soluk. */
 .tc-mk-grup-kat { display: inline-flex; align-items: center; gap: var(--b-2); font-weight: 700; }
 .tc-mk-grup-kat::before { content: ""; width: var(--b-2); height: var(--b-2); border-radius: 50%; background: var(--tur-renk); }
@@ -80,8 +85,9 @@
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); font-weight: 700;
 }
 .tc-mk-sutunlar > summary::-webkit-details-marker { display: none; }
+/* 4520 a: Sütunlar düğmesi her genişlikte araç satırının sağındadır; liste düğmenin sağ kenarından sola açılır, ekrandan taşmaz. */
 .tc-mk-sutunlar > fieldset {
-  position: absolute; z-index: 5; top: calc(100% + var(--b-1)); left: 0; display: grid; gap: var(--b-1); margin: 0; padding: var(--b-3);
+  position: absolute; z-index: 5; top: calc(100% + var(--b-1)); right: 0; display: grid; gap: var(--b-1); margin: 0; padding: var(--b-3);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); box-shadow: var(--shadow); min-width: max-content;
 }
 .tc-mk-sutun { display: flex; align-items: center; gap: var(--b-2); min-height: var(--isaret-boy); }
@@ -187,10 +193,6 @@
   .tc-mk-logo-tablo td[data-l]:not([data-l=""])::before { content: attr(data-l); display: block; font-size: var(--yazi-xs); color: var(--muted); }
 }
 
-/* 3202 B: kartın depodaki gözleri. */
-.tc-mk-depoda { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.tc-mk-depoda-git { display: inline-flex; align-items: center; gap: var(--b-1); min-height: 44px; }
-
 /* 3319: katalogdaki Logo araması; düğme aramanın yanında, sonuç listenin üstünde şerit. */
 .tc-mk-logo-ara { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-mk-logo-not { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
@@ -236,14 +238,31 @@
 .tc-mk-alt-form-dugmeler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 /* 3881: telefonda da tablo; kod sütunu solda sabit, kod tam görünür, öteki sütunlar yana kayar. */
 @media (max-width: 767px) {
-  /* Tür simgesi ya da küçük resim telefonda yer tutar; tür kodun önekinde ve şeritte zaten görünür. */
-  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme > :is(.tc-mk-serit, .tc-mk-serit + *) { display: none; }
+  /* Küçük resim telefonda yer tutar; tür kod hücresindeki rozette görünür. */
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme > .tc-mk-resim { display: none; }
   /* Kod tek satırdır ve kısa (ör. HM-ORN-00001): ortak dar ekran sınırı (kabın %60'ı, kırılır) yerine sütun kodu kadar geniş;
      seçim kutusu ve kod sabit kalır, öteki sütunlara kabın yarısından fazlası kalır. */
   .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol[data-sutun="malzeme"] { max-inline-size: none; white-space: nowrap; }
-  /* Sütunlar düğmesi araç satırının sağındadır: liste düğmenin sağ kenarından sola açılır, ekrandan taşmaz. */
-  .tc-mk-sutunlar > fieldset { left: auto; right: 0; }
 }
 /* 4172-7: Logo'dan anlık okunan birimler */
 .tc-mk-logo-birimler { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); margin: 0; padding: 0; list-style: none; font-size: var(--yazi-s); }
 .tc-mk-logo-birimler > li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+/* 4520 a: katalogun üst satırı (başlık + sayaç | arama, QR, birim, Dışa aktar, Yeni malzeme); süzgeç satırında Grupla ve Sütunlar */
+.tc-mk-ust-sag { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; justify-content: flex-end; }
+.tc-mk-ust-sag .tc-mk-ara { inline-size: 18rem; max-inline-size: 100%; }
+.tc-mk-sayac { color: var(--muted); }
+.tc-mk-ana > .tc-mk-araclar { flex-wrap: nowrap; }
+.tc-mk-ana > .tc-mk-araclar .tc-mk-dar-gizli { display: none; }
+.tc-mk-ana > .tc-mk-araclar > .tc-mk-suzler { flex: 1 1 auto; }
+/* Grupla seçimi seçili metni kesmez: süzgeçler daralır, seçim en uzun seçenek kadar kalır. */
+.tc-mk-ana > .tc-mk-araclar > .tc-mk-grupla { flex: none; min-width: max-content; }
+.tc-mk-ana > .tc-mk-araclar > .tc-mk-grupla > select { inline-size: auto; }
+.tc-mk-aktif-sayi { display: none; }
+@media (max-width: 47.99rem) {
+  .tc-mk-ana > .tc-mk-araclar { flex-wrap: wrap; }
+  .tc-kart-sag:has(.tc-mk-ust-sag) { inline-size: 100%; min-inline-size: 0; }
+  .tc-mk-ust-sag { justify-content: flex-start; inline-size: 100%; }
+  /* 4520 a: dar ekranda QR aramanın yanında; birim ve Dışa aktar bir satır, Yeni malzeme altında (277'de dört yerine üç satır). */
+  .tc-mk-ust-sag .tc-mk-ara { flex: 1 1 8rem; inline-size: auto; min-inline-size: 0; }
+  .tc-mk-ust-sag > .tc-myeni-araclar { flex-wrap: nowrap; }
+}

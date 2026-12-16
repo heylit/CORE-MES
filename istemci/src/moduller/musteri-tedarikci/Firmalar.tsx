@@ -72,6 +72,8 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
     // 4466: ilk iki kategori ve kalan sayısı; tamamı firma kartında.
     anahtar: 'kategori',
     baslik: 'Ne yapar, ne satar',
+    // Dar kartta uzun başlık değeri harf harf ezmesin: değer başlığın altında.
+    kartTamSatir: true,
     hucre: (f) => {
       const o = f.kategoriOzeti;
       if (o === undefined || o.toplam === 0) return <span className="tc-mt-yok">yok</span>;
@@ -150,7 +152,12 @@ export function Firmalar() {
   const islemler = useOturum().data?.islemler ?? [];
   const tedarikciSatirlari = (firmalar.data?.satirlar ?? []).filter((f) => f.tur !== 'musteri');
   const ekSutunlar = useFirmaEkSutunlari(menu.tur === 'musteri' ? [] : tedarikciSatirlari, islemler);
-  const sutunlar = [...SUTUNLAR.slice(0, 4), logo, ...SUTUNLAR.slice(4), ...(menu.tur === 'musteri' ? [] : ekSutunlar)];
+  // Tedarikçi sütunları gelince liste 1280'de tabloda kalsın (4524 D1 Arayüz B): adres sayısı ve koordinat firma kartında durur, listeden düşer;
+  // Tedarikçiler görünümünde tür de düşer (hepsi tedarikçi).
+  const ekVar = ekSutunlar.length > 0 && menu.tur !== 'musteri';
+  const dusen = new Set(ekVar ? ['adres', 'konum', ...(menu.tur === 'tedarikci' ? ['tur'] : [])] : []);
+  const tabanSutunlar = SUTUNLAR.filter((s) => !dusen.has(s.anahtar));
+  const sutunlar = [...tabanSutunlar.slice(0, 4), logo, ...tabanSutunlar.slice(4), ...(menu.tur === 'musteri' ? [] : ekSutunlar)];
   // Pasif kategori ve sektör süzgeçte sunulmaz; adresten gelen seçili değer listede kalır (seçim kaybolmasın).
   const secenek = useSiniflandirmaSecenekleri();
   const kategoriSecenekleri = TUR_SIRASI.flatMap((t) => (secenek.data?.kategoriler ?? [])
@@ -198,20 +205,23 @@ export function Firmalar() {
         {firmalar.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(firmalar.error, 'Firmalar alınamadı')} yenile={() => { void firmalar.refetch(); }} />
         ) : (
-          <Tablo
-            etiket="Firmalar"
-            sutunlar={sutunlar}
-            satirlar={firmalar.data?.satirlar ?? []}
-            satirAnahtari={(f) => f.id}
-            satirSec={(f) => seciliYaz(f.id)}
-            mesgul={firmalar.isPending}
-            bosMesaj={firmalar.isPending ? 'Yükleniyor' : 'Bu süzgece uyan firma yok.'}
-            siralama={liste.siralama}
-            siralamaDegistir={liste.siralamaDegistir}
-            {...(firmalar.data
-              ? { sayfalama: { sayfa: firmalar.data.sayfa, sayfaBoyu: firmalar.data.sayfaBoyu, toplam: firmalar.data.toplam, degistir: liste.sayfaDegistir } }
-              : {})}
-          />
+          <div className={ekVar ? 'tc-mt-ek-sutunlu' : undefined}>
+            <Tablo
+              etiket="Firmalar"
+              sutunlar={sutunlar}
+              satirlar={firmalar.data?.satirlar ?? []}
+              satirAnahtari={(f) => f.id}
+              satirSec={(f) => seciliYaz(f.id)}
+              arac={{ gorunum: { anahtar: 'musteri-tedarikci-firmalar' } }}
+              mesgul={firmalar.isPending}
+              bosMesaj={firmalar.isPending ? 'Yükleniyor' : 'Bu süzgece uyan firma yok.'}
+              siralama={liste.siralama}
+              siralamaDegistir={liste.siralamaDegistir}
+              {...(firmalar.data
+                ? { sayfalama: { sayfa: firmalar.data.sayfa, sayfaBoyu: firmalar.data.sayfaBoyu, toplam: firmalar.data.toplam, degistir: liste.sayfaDegistir } }
+                : {})}
+            />
+          </div>
         )}
       </Kart>
       {secili !== null && <FirmaAyrinti id={secili} kapat={() => seciliYaz(null)} />}

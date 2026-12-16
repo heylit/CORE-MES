@@ -63,4 +63,7 @@
 [data-aile="ahsap"] { --aile-renk: var(--hold); }
 [data-aile="cam"], [data-aile="seramik"] { --aile-renk: var(--grafik); }
 [data-aile="elastomer"] { --aile-renk: var(--hazard-ink); }
-.tc-mas { display: grid; gap: var(--b-4); }
+.tc-mas { display: grid; gap: var(--b-4); grid-template-columns: minmax(0, 1fr); }
+.tc-mas-govde { min-inline-size: 0; }
+/* Logo gönderimi kendi sayfasında kenar boşluğu ve kaydırma taşır; Ayarlar bölümünde öteki bölümlerle aynı kenardan başlar. */
+.tc-mas-govde > .tc-logo-sayfa { padding: 0; block-size: auto; overflow: visible; }

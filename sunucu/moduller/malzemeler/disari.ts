@@ -150,3 +150,6 @@ export type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-a
 export { altKartaBagla, revizyonBilgileri, type RevizyonBilgisi } from './alt-kart/servis.ts';
 // 4463: seçicinin Logo araması (logo modülü kablolamayla bağlar).
 export { logoCanliAramaKaydet as logoCanliAramaCozucusu } from './servis.ts';
+// 4530: kartın SmartES stok kodu. smartesKodundanKart yalnız etkin (taslak, onayda, aktif) kartı bulur, yoksa null; smartesKoduYaz
+// başka etkin kartta olan kodda çakışma (409, iletide öteki kart) verir, iz kartın değişiklik defterinde. Yetki denetlemez.
+export { smartesKodu, smartesKodundanKart, smartesKoduYaz } from './servis.ts';

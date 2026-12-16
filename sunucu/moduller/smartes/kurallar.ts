@@ -662,26 +662,28 @@ export function numaraEslesmesi(e: EskiGonderim, satirlar: readonly SmartesIsEmr
     : { durum: 'coklu', satir: null, neden: `SmartES'te ${olcut} tutan ${adaylar.length} iş emri var; hangisi olduğu bilinmez` };
 }
 
-// Metodun parametre adları belgede doğrulanmadı; WSDL'deki adlar anlamına göre doldurulur: ERP içeren ad ERP kimliği, "Id" ile biten ad
-// SmartES kimliği, numara adı (No/Number) yeni numara; "Old/Eski" geçen numara adı eski numara. Anlamı çıkmayan ad varsa çağrı yapılmaz.
-export function numaraParametreleri(servis: readonly { ad: string }[] | null, satir: SmartesIsEmriSatiri, hedefNo: string, erpId: string):
+// 4536: adlar ve anlamları SmartFactory servis belgesinden (10.6.2.17, md. 73); canlı WSDL adları aynı. WorkOrderNo bulunacak kayıttır
+// (SmartES'teki numara), NewWorkOrderNo CORE numarası, ErpID normal gönderimdeki gibi iş emri kimliği; istasyon, stok ve operasyon kodu
+// eşleşmenin denetlediği eski gönderimden. WSDL'deki ad kümesi bu altısıyla birebir değilse çağrı yapılmaz. Sıra WSDL sırasıdır.
+export const NUMARA_PARAMETRELERI = ['WorkOrderNo', 'WorkstationCode', 'StockNo', 'OperationCode', 'NewWorkOrderNo', 'ErpID'] as const;
+type NumaraParametresi = (typeof NUMARA_PARAMETRELERI)[number];
+
+export function numaraParametreleri(servis: readonly { ad: string }[] | null, satir: Pick<SmartesIsEmriSatiri, 'no'>, e: EskiGonderim):
   { tur: 'tamam'; p: Parametreler } | { tur: 'fark'; ileti: string } {
   if (servis === null || servis.length === 0) return { tur: 'fark', ileti: `${NUMARA_METODU} servis tanımında (WSDL) yok ya da okunamadı` };
-  const p: (readonly [string, ParametreDegeri])[] = [];
-  const anlamsiz: string[] = [];
-  for (const { ad } of servis) {
-    const k = ad.toLowerCase();
-    if (k.includes('erp')) p.push([ad, erpId]);
-    else if (/(old|eski)/.test(k) && /(no|number)$/.test(k)) p.push([ad, satir.no]);
-    else if (/(no|number)$/.test(k)) p.push([ad, hedefNo]);
-    else if (/id$/.test(k) && satir.id !== null) p.push([ad, satir.id]);
-    else anlamsiz.push(ad);
+  const adlar = servis.map((x) => x.ad);
+  const bilinen = new Set<string>(NUMARA_PARAMETRELERI);
+  const yok = NUMARA_PARAMETRELERI.filter((a) => !adlar.includes(a));
+  const fazla = adlar.filter((a) => !bilinen.has(a));
+  if (yok.length > 0 || fazla.length > 0 || new Set(adlar).size !== adlar.length) {
+    const fark = [yok.length > 0 ? `eksik ${yok.join(', ')}` : null, fazla.length > 0 ? `bilinmeyen ${fazla.join(', ')}` : null].filter((x) => x !== null).join('; ');
+    return { tur: 'fark', ileti: `${NUMARA_METODU} parametreleri beklenenden farklı (WSDL: ${adlar.join(', ')}${fark === '' ? '' : `; ${fark}`}); çevrilmedi` };
   }
-  const yeniSayisi = servis.filter(({ ad }) => /(no|number)$/i.test(ad) && !/(old|eski)/i.test(ad)).length;
-  if (anlamsiz.length > 0 || yeniSayisi !== 1) {
-    return { tur: 'fark', ileti: `${NUMARA_METODU} parametreleri anlaşılamadı (${servis.map((x) => x.ad).join(', ')}); çevrilmedi` };
-  }
-  return { tur: 'tamam', p };
+  const deger: Readonly<Record<NumaraParametresi, string>> = {
+    WorkOrderNo: satir.no, WorkstationCode: e.istasyon ?? '', StockNo: e.stok ?? '', OperationCode: e.operasyon ?? '',
+    NewWorkOrderNo: e.hedefNo, ErpID: String(e.isEmriId),
+  };
+  return { tur: 'tamam', p: adlar.map((a) => [a, deger[a as NumaraParametresi]] as const) };
 }
 
 // Kapanışın süreleri özette mi (süre gönderimi açıkken gönderilmiş)? Değilse SmartES'teki değer okunur.
