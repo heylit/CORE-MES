@@ -165,6 +165,24 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.equal(istekler(son)[firmaB], null, 'eski istek bütün kalemler');
   });
 
+  test('birleşik talepten ayırma (Risk D1-1): seçimli istek satırı olan kalem kaynağına FK hatasız döner; satırı kalmayan teklifsiz istek kalkar, kaynak istek almaz', async () => {
+    const yeniT = (ad: string) => ({
+      id: randomUUID(), baslik: `ORN ${ad}`, birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [kalem(`ORN-${ad}`, '5')], teklifIstekleri: [], teklifler: [],
+      karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+    }) as unknown as TalepGovdesi;
+    const a = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniT('MIL')));
+    const b = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniT('PUL')));
+    const m = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/birlestir', { id: randomUUID(), talepIdleri: [a.id, b.id] }));
+    const [ka, kb] = [a.kalemler[0]!.id, b.kalemler[0]!.id];
+    const ist = tamam<Talep>(await kaydet(c.sa, { ...govde(m), durum: 'teklif_isteniyor', teklifIstekleri: [
+      { firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [ka] }, { firmaId: firmaB, gonderim: null, sonTarih: null, kalemIdleri: [ka, kb] }] }));
+    const ayrilan = tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${ist.id}/ayir`, { surum: ist.surum, talepIdleri: [a.id] }));
+    assert.deepEqual(istekler(ayrilan), { [firmaB]: [kb] });
+    assert.deepEqual((await vt().tx((db) => talepOku(db, a.id)))!.teklifIstekleri, []);
+    assert.deepEqual((await satirlar(a.id)), []);
+  });
+
   test('ayırma: seçimli istekli talep FK hatasız ayrılır; taşınan kalemin satırı yeni talebe aynı firmayla (gönderimiyle); kalemi taşınmayan firma yeni talepte istek almaz', async () => {
     const { t, k } = await istenen();
     const ist = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [
