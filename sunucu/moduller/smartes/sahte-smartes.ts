@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { cocuk, SOAP_ZARF_AD_ALANI, xmlAyristir, xmlKacir } from './soap.ts';
 import type { TabloSatiri } from './soap.ts';
-import { kodParametreleri } from './kurallar.ts';
+import { IS_EMRI_METODU, kodParametreleri } from './kurallar.ts';
 
 // Sahte SmartES (SOAP/ASMX): YALNIZ test içindir (kart #778). Üretim kodu bunu ithal etmez; sunucu adresi yalnız
 // TMIV2_SMARTES_ADRESI'nden alır. Yalnız 127.0.0.1'de dinler. Cevap biçimi brief 3.3'teki iki türü taklit eder
@@ -42,6 +42,9 @@ export interface SahteSmartes {
   getIstekleri: number;
   // SOAP çağrısının cevabından önce beklenir: istemci o sırada cevabı bekliyordur (testte çağrı anındaki veritabanı durumu okunur).
   cagriOncesi: ((cagri: SahteCagri) => Promise<void>) | null;
+  // Kabul edilen WorkOrdersCreateUpdate çağrıları iş emri numarasıyla (son hali); isleyici verilmemişse WorkordersList bunları süreleriyle
+  // döner (SmartES'teki iş emri). Testte süre elle değiştirilebilir.
+  isEmirleri: Map<string, Record<string, string>>;
   kapat(): Promise<void>;
 }
 
@@ -84,6 +87,14 @@ export function wsdlMetni(metotlar: readonly string[], parametreler: Readonly<Re
     '</wsdl:definitions>';
 }
 
+// 4529: canlı servisin WorkOrdersCreateUpdate adları (16.12 hazırlık kontrolü; belgenin yazımı WorkOrderNo, Multipler değil). Kodun
+// listesinden kurulmaz: ad yanlışı testte de görünsün.
+export const SERVIS_IS_EMRI_ADLARI: readonly string[] = [
+  'WorkOrdersNo', 'WorkstationCode', 'OperationCode', 'MachineCode', 'WorkOrdersDate', 'StockNo', 'Quantity', 'Multiplier',
+  'EstimatedPreparationTime', 'EstimatedRunTime', 'EstimatedResetTime', 'Description', 'Priority', 'IsPassive', 'IsDone', 'IsQualityControl',
+  'StockDescription', 'ErpID', 'DeliveryDatetime', 'Priority2', 'TrackingNo', 'RouteCode',
+];
+
 export function faultMetni(ileti: string): string {
   return zarf(`<soap:Fault><faultcode>soap:Server</faultcode><faultstring>${xmlKacir(ileti)}</faultstring><detail/></soap:Fault>`);
 }
@@ -91,8 +102,8 @@ export function faultMetni(ileti: string): string {
 export async function sahteSmartesAc(): Promise<SahteSmartes> {
   const bekleyenler = new Set<ServerResponse>();
   const sahte: SahteSmartes = {
-    adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null,
-    wsdlParametreleri: Object.fromEntries(kodParametreleri()),
+    adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null, isEmirleri: new Map(),
+    wsdlParametreleri: { ...Object.fromEntries(kodParametreleri()), [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI },
     wsdlMetotlari: [
       'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate',
       'WorkOrdersStatusList',
@@ -131,7 +142,16 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       };
       sahte.cagrilar.push(cagri);
       if (sahte.cagriOncesi !== null) await sahte.cagriOncesi(cagri);
-      const sonuc = sahte.isleyiciler.get(metot)?.(parametreler, cagri) ?? { tur: 'skaler', etkilenen: 1 };
+      const isleyici = sahte.isleyiciler.get(metot);
+      const sonuc = isleyici?.(parametreler, cagri)
+        ?? (metot === 'WorkordersList'
+          ? { tur: 'tablo' as const, satirlar: [...sahte.isEmirleri.entries()].map(([no, p]) => ({
+            WORKORDER_NO: no, ESTIMATED_PREPARATION_TIME: p['EstimatedPreparationTime'] ?? '', ESTIMATED_RUN_TIME: p['EstimatedRunTime'] ?? '',
+            ESTIMATED_RESET_TIME: p['EstimatedResetTime'] ?? '' })) }
+          : { tur: 'skaler' as const, etkilenen: 1 });
+      if (metot === 'WorkOrdersCreateUpdate' && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
+        sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...parametreler });
+      }
       const yaz = (durum: number, govde: string): void => {
         cevap.writeHead(durum, { 'Content-Type': 'text/xml; charset=utf-8' });
         cevap.end(govde);
