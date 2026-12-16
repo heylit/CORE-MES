@@ -74,3 +74,20 @@ describe('4520 a: ilk adımda katalog ve Logo birlikte', () => {
     expect(screen.getByRole('button', { name: /^Hammadde/ }).getAttribute('title')).toBeTruthy();
   });
 });
+
+// 4520 a (D7): kalite listesinde her kalite tek satır: kalite | eşdeğerler | standart | değerler; eşdeğeri olmayan satırda sütun boş kalır.
+describe('4520 a: kalite sık satırı', () => {
+  test('her satır dört parça aynı sırada; eşdeğer tamamı ipucunda', async () => {
+    sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.click(await screen.findByRole('button', { name: /^Metal/ }));
+    await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 });
+    const satirlar = [...document.querySelectorAll<HTMLElement>('.tc-my-kaliteler .tc-my-kalite:not(.tc-my-kalite-ozel)')];
+    expect(satirlar.length).toBeGreaterThan(3);
+    for (const s of satirlar) {
+      expect([...s.children].map((c) => c.className)).toEqual(['tc-my-kalite-ana', 'tc-my-esler', 'tc-my-kalite-std', 'tc-my-kalite-deger']);
+    }
+    const esli = satirlar.map((s) => s.querySelector<HTMLElement>('.tc-my-esler')!).find((e) => e.children.length > 0)!;
+    expect(esli.getAttribute('title')).toBe([...esli.children].map((c) => `${c.querySelector('i')!.textContent} ${c.textContent!.slice(c.querySelector('i')!.textContent!.length)}`).join(' · '));
+  });
+});

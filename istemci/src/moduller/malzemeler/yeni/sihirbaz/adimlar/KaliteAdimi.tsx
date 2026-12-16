@@ -8,11 +8,15 @@ import { anaNorm, esdegerSirala, kaliteAdi, ortakAstmKarsiliklari, standartTerci
 import { FavoriCipleri, SonKullanilanCipleri, yakinKaliteler } from './Baslangic.tsx';
 
 
+// 4520 a: eşdeğerler satırda kendi sütunundadır; yoksa sütun boş kalır (öteki sütunlar kaymaz), tamamı ipucunda.
 function Esdegerler({ eq }: { eq: Record<string, string> | undefined }) {
   const { taslak: d } = useSihirbaz();
   const e = Object.entries(esdegerSirala(eq, standartTercihi(d)));
-  if (!e.length) return null;
-  return <span className="tc-my-esler">{e.map(([k, v]) => <span key={k} className="tc-my-es"><i>{k}</i>{v}</span>)}</span>;
+  return (
+    <span className="tc-my-esler" title={e.map(([k, v]) => `${k} ${v}`).join(' · ') || undefined}>
+      {e.map(([k, v]) => <span key={k} className="tc-my-es"><i>{k}</i>{v}</span>)}
+    </span>
+  );
 }
 
 function KaliteSatiri({ fam, cls, g, nerede }: { fam: string; cls: string; g: Kalite; nerede: boolean }) {
@@ -26,8 +30,8 @@ function KaliteSatiri({ fam, cls, g, nerede }: { fam: string; cls: string; g: Ka
       <span className="tc-my-kalite-ana">
         <b>{kaliteAdi(g, standartTercihi(d), ortakAstmKarsiliklari(b.t.FAMS))}</b>
         {nerede && <span className="tc-my-nerede" data-aile={fam}>{f.ad} / {c.ad}</span>}
-        <Esdegerler eq={g.eq} />
       </span>
+      <Esdegerler eq={g.eq} />
       <span className="tc-my-kalite-std">{anaNorm(g, standartTercihi(d)) || c.std || ''}</span>
       <span className="tc-my-kalite-deger">{K.keyFigure(d, g, fam, b)}</span>
     </button>
