@@ -6,8 +6,8 @@ import type { Pkg, PkgFile } from './tipler.ts';
 // gönderimden hemen önce (tek ve toplu) bu dosyadaki tek yolla girer; toplu gönderim paketi açmadığı için öneri yalnız açılışta
 // uygulanınca dosyasız gidiyordu (4526).
 
-type CizimPaketi = Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>;
-export const cizimBekliyor = (p: CizimPaketi): boolean => p.from === 'tmi' && p.files.length === 0 && (p.malzemeCizimleri?.length ?? 0) > 0;
+type CizimPaketi = Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>;
+export const cizimBekliyor = (p: CizimPaketi): boolean => p.from === 'tmi' && (p.files?.length ?? 0) === 0 && (p.malzemeCizimleri?.length ?? 0) > 0;
 
 // Alınan dosyalar sırayla konur (önce PDF; birincil dosya PDF olur). Kalite Merkezi'ne bağsız planın balonları dosyasız resme aitti,
 // düşer; bağlı plan (3701) kalır, bağı Kalite Merkezi resmindedir.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cizimBekliyor, cizimliPaket, cizimOnizlemesi, cizimsizMetni, gonderimIcinCizimle, tekSeferlikAlici } from './malzeme-cizimi.ts';
+import { CIZIMSIZ_GITTI, isHali } from './kurallar.ts';
+import { topluGonderilebilir } from './toplu.ts';
 import type { Pkg, PkgFile } from './tipler.ts';
 
 // 4526: malzemenin yayındaki çizimi pakete tek yolla girer. Adlar uydurmadır (ORN-).
@@ -57,5 +59,15 @@ describe('4526 malzeme çizimi', () => {
     expect(cizimsizMetni([])).toBe('');
     expect(cizimsizMetni(['A', 'B'])).toBe('2 iş atlandı: çizim alınamadı (A, B)');
     expect(cizimsizMetni(['1', '2', '3', '4', '5', '6', '7'])).toBe('7 iş atlandı: çizim alınamadı (1, 2, 3, 4, 5 ve 2 iş daha)');
+  });
+
+  it('çizimsiz terminale gitmiş paket yeniden gönderilebilir ve takipte nedeni yazar; çizimli gönderilmiş paket değişmez', () => {
+    const giden = paket({ status: 'published', dirty: false, version: 1 });
+    expect(topluGonderilebilir(giden, { state: 'queued' })).toBe(true);
+    expect(topluGonderilebilir(giden, { state: 'done' })).toBe(false);
+    expect(topluGonderilebilir(paket({ status: 'published', dirty: false, files: [dosya(1)] }), null)).toBe(false);
+    const ac = (p: Pkg) => isHali({ paket: p, durum: 'published', bitti: false, sonuc: null }, null, (m) => m).aciklama;
+    expect(ac(giden)).toBe(CIZIMSIZ_GITTI);
+    expect(ac(paket({ status: 'published', dirty: false, files: [dosya(1)] }))).toBe('Terminalde; operatör başlatmadı.');
   });
 });
