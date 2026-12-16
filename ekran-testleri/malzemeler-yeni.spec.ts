@@ -188,6 +188,20 @@ test.describe('M2 katalog', () => {
     await tasmaz(page);
   });
 
+  // 4520 a: %130 yazıda 360 (277 px) genişlikte süzgeç, Grupla ve Sütunlar katalog panelinin içinde kalır.
+  test('dar ekranda araç satırı katalog panelinden taşmaz (360, %130 yazı)', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
+    await page.setViewportSize({ width: 277, height: 600 });
+    await ac('/malzemeler');
+    await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
+    const tasan = await page.locator('.tc-mk-ana').evaluate((ana) => {
+      const sag = ana.getBoundingClientRect().right;
+      return [...ana.querySelectorAll<HTMLElement>(':scope > .tc-mk-araclar, :scope > .tc-mk-araclar *')]
+        .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > sag + 1).map((e) => e.className);
+    });
+    expect(tasan, 'panelden taşan araç').toEqual([]);
+  });
+
   // Eski yoğunluk (kullanıcı, 25.10.2026): fareyle satır 64 px'i, süzgeç satırı 30 px'i geçmez; ad kalın, kod küçük ve soluk.
   test('fareyle eski yoğunluk: satır <= 64 px, süzgeç satırı <= 30 px, ad kalın, kod soluk', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');

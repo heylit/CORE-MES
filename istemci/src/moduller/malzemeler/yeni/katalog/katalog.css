@@ -7,7 +7,7 @@
 /* Aktarma düğmeleri birlikte sarar: sığmazsa üçü birden alt satıra, sağa yaslı iner; tek düğme yalnız kalmaz. */
 .tc-mk-aktarma { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); margin-left: auto; min-width: 0; }
 .tc-mk-duzen { display: grid; gap: var(--b-5); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.tc-mk-ana { display: grid; gap: var(--b-3); min-width: 0; align-content: start; }
+.tc-mk-ana { display: grid; gap: var(--b-3); min-width: 0; align-content: start; grid-template-columns: minmax(0, 1fr); }
 /* 3840 a: süzgeçler listenin üstünde, her faset bir düğme; panel düğmenin altında açılır, seçim anında uygulanır. */
 .tc-mk-suzler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-mk-suz { position: relative; min-width: 0; }
