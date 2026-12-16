@@ -207,7 +207,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.rfqNo ?? null, () => null), hucre: talepte((t) => <RfqHucresi t={t} baglanti={satinAlma} />, () => null) },
     { anahtar: 'teklif', baslik: 'Teklif', sirala: true, kirilmaz: true, kartta: true, csv: talepte(teklifMetni, () => null), hucre: talepte(teklifMetni, () => null) },
     // Belge ucu satin-alma.yaz ister; yetkisi olmayana sütun çizilmez.
-    ...(satinAlmaYazar ? [{ anahtar: 'genel-form', baslik: 'Genel teklif formu', kirilmaz: true, suzgecsiz: true, csv: false as const,
+    ...(satinAlmaYazar ? [{ anahtar: 'genel-form', baslik: 'Genel teklif formu', kirilmaz: true, kartta: true, suzgecsiz: true, csv: false as const,
       hucre: talepte<ReactNode>((t) => <GenelFormHucresi t={t} />, () => null) }] : []),
     { anahtar: 'siparis', baslik: 'Sipariş no', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
       hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
