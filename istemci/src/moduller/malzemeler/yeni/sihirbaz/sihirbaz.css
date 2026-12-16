@@ -112,6 +112,11 @@
   flex: 1; min-width: 0; min-block-size: var(--dokunma); padding: var(--b-2) var(--b-3); font: inherit; color: var(--ink);
   background: var(--bg2); border: thin solid var(--edge); border-radius: var(--yari-1);
 }
+/* 4520 a: en dar ekranda (277) yanında düğme olan kutu tam genişlik; sayaç ve düğme altına, sağa yaslı iner. */
+@container (width < 22rem) {
+  .tc-my-girdi:has(> .tc-dugme) { flex-wrap: wrap; justify-content: flex-end; }
+  .tc-my-girdi:has(> .tc-dugme) > input { flex-basis: 100%; }
+}
 .tc-my-girdi input[readonly] { background: var(--panel2); color: var(--muted); }
 .tc-my-cok { min-block-size: calc(var(--dokunma) * 2); resize: vertical; }
 .tc-my-birim { flex: none; color: var(--muted); font-size: var(--yazi-s); }
