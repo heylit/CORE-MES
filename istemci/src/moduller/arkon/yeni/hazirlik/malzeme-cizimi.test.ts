@@ -48,6 +48,18 @@ describe('4526 malzeme çizimi', () => {
     expect(sonuclar.every((s) => 'paket' in s && s.paket.files.length === 2)).toBe(true);
   });
 
+  it('farklı belgelerde ikinci istek ilki bitmeden başlamaz', async () => {
+    const basla: number[] = [];
+    let bitir1: (f: PkgFile) => void = () => undefined;
+    const al = tekSeferlikAlici((id) => { basla.push(id); return id === 1 ? new Promise<PkgFile>((r) => { bitir1 = r; }) : Promise.resolve(dosya(id)); });
+    const a = al(1), b = al(2);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(basla).toEqual([1]);
+    bitir1(dosya(1));
+    await Promise.all([a, b]);
+    expect(basla).toEqual([1, 2]);
+  });
+
   it('bir dosya alınamazsa paket dosyasız ya da yarım gitmez', async () => {
     const al = tekSeferlikAlici(async (id) => { if (id === 2) throw new Error('yok'); return dosya(id); });
     expect(await gonderimIcinCizimle(paket(), al)).toEqual({ alinamayan: ['ORN model'] });
