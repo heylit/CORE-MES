@@ -1153,6 +1153,17 @@ describe('TeklifToplama kayıtlı olmayan tedarikçi (4532)', () => {
     expect(sutunSayisi(/ORN Bir Usta/i)).toBe(1);
   });
 
+  it('4538: uzun unvan sütun başlığında kısalır (şirket türü düşer, kalan uzunsa "…"); tam ad tedarikçi hücresinin ipucunda; kısa ad olduğu gibi', () => {
+    const uzun = 'ORN UZUN ADLI METAL KAPLAMA BOYA İMALAT TAŞIMACILIK SANAYİ TİCARET LİMİTED ŞİRKETİ';
+    kur(talep({ status: 'eval', quotes: [kayitsiz('q1', uzun, 10), kayitsiz('q2', 'ORN Bir Usta', 12)] }));
+    ciz();
+    expect(basliklar()).toContain('ORN UZUN ADLI METAL KAPLAMA BOYA İMALAT…');
+    expect(basliklar().some((x) => x.includes('LİMİTED'))).toBe(false);
+    expect(basliklar()).toContain('ORN Bir Usta');
+    expect(tablo().querySelector(`.sa-tt-firmahucre[title="${uzun}"]`)).not.toBeNull();
+    expect(tablo().querySelectorAll('.sa-tt-firmahucre[title]')).toHaveLength(1);
+  });
+
   it('kayıtlı firmanın adı yazılırsa giriş açılmaz, listeden eklemesi söylenir; vazgeçilen yeni sütun tablodan kalkar', () => {
     kur(talep());
     ciz();
