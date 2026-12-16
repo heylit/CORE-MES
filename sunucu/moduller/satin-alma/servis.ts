@@ -468,6 +468,17 @@ async function teklifFirmalariniDenetle(db: Db, gelen: TalepYazimi['teklifler'],
   for (const firmaId of new Set(yeniler)) await s.tedarikciEkle(db, { firmaId, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
 }
 
+// 4508 D4: teklif isteği de satın alma tedarikçisine bağlıdır (yabancı anahtar). Tedarikçi ekle penceresinde firma kartından ya da Logo'dan
+// alınan firma seçilir; istek eklenince firma, teklif gibi, Tedarikçiler'e puansız eklenir. Var olan isteğin firması yeniden denetlenmez.
+async function istekFirmalariniHazirla(db: Db, gelen: TalepYazimi['teklifIstekleri'], eskiler: readonly { firmaId: number }[]): Promise<void> {
+  const bilinen = new Set(eskiler.map((i) => i.firmaId));
+  const yeniler = [...new Set(gelen.map((i) => i.firmaId).filter((id) => !bilinen.has(id)))];
+  if (yeniler.length === 0) return;
+  const firmalar = await firmaOzetleri(db, yeniler);
+  if (yeniler.some((id) => !tedarikciOlabilir(firmalar.get(id) ?? null))) throw gecersiz(ILETILER.firmaPasif);
+  for (const firmaId of yeniler) await s.tedarikciEkle(db, { firmaId, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
+}
+
 // B-001, B-010: kararı veren ve karar tarihi, senaryonun kişisi ve zamanı sunucunundur. Karar özü değişmediyse önceki kişi ve tarih
 // korunur; yeni senaryo oturumdaki kişiyi ve sunucunun saatini alır, var olan senaryonun kişisi ve zamanı değişmez.
 // SA3 a: döviz teklifinin kuru da burada yerleşir (kurallar `teklifKuru`); finansta o günün kuru yoksa kullanıcıdan istenir.
@@ -483,6 +494,7 @@ async function sunucuAlanlari(db: Db, k: Kullanici, t: TalepYazimi, eski: Talep 
   });
   const eskiTeklifler = new Map((eski?.teklifler ?? []).map((q) => [q.id, q]));
   await teklifFirmalariniDenetle(db, t.teklifler, eskiTeklifler);
+  await istekFirmalariniHazirla(db, t.teklifIstekleri, eski?.teklifIstekleri ?? []);
   const teklifler: TalepYazimi['teklifler'] = [];
   for (const q of t.teklifler) {
     const kaynak = teklifKuru(q, eskiTeklifler.get(q.id));

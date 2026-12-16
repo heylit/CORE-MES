@@ -1,4 +1,5 @@
-import { AramaliSecim, Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/index.ts';
+import { useState } from 'react';
+import { AramaliSecim, Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim, useFirmaLogoSecimi } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { pasifEki } from '../merkez/calc.ts';
 import { FIRMA_KARTLARI, S } from '../merkez/store.ts';
@@ -58,6 +59,14 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
     const { [id]: _k, ...kalan } = form.degerler.kalemler;
     form.degistir({ tedarikciler: form.degerler.tedarikciler.filter((x) => x !== id), kalemler: kalan });
   };
+  // 4508 D4: CORE'da olmayan firma Logo'da da aranır (yalnız CORE'da olmayan ve alınabilen cariler); seçilince Logo'dan alma penceresi açılır,
+  // kayıtla firma seçilebilir firmalara eklenir ve tabloya gelir. Tedarikçi satırını istek kaydı sunucuda kurar.
+  const [ara, araYaz] = useState('');
+  const logo = useFirmaLogoSecimi(ara, { tur: 'tedarikci', alindiSonra: (f) => {
+    const id = String(f.id);
+    if (!S.suppliers[id] && !FIRMA_KARTLARI.some((x) => x.id === id)) FIRMA_KARTLARI.push({ id, ad: f.ad });
+    ekle(id);
+  } });
   const kalemYaz = (f: string, liste: string[]) => { form.degistir({ kalemler: { ...form.degerler.kalemler, [f]: liste } }); };
   const kalemIsaretle = (f: string, k: string, acikMi: boolean) => {
     const once = form.degerler.kalemler[f] ?? [];
@@ -78,7 +87,13 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
     ...digerleri.map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Tedarikçi${kartNedeni(x.kartKategorileri)}` })),
     // Firma kartında grup adı nedenle aynı sözcüğü taşır: neden varsa yalnız neden yazılır.
     ...kartlar.map((f) => ({ deger: f.id, baslik: f.ad, alt: f.neden ? f.neden.slice(3) : 'Firma kartı' })),
+    ...logo.secenekler.map((c) => ({ deger: `logo:${String(c.logoKayitNo)}`, baslik: c.ad, alt: `Logo · ${c.kod}` })),
   ].filter((x) => !secili.has(x.deger));
+  const sec = (deger: string) => {
+    const c = deger.startsWith('logo:') ? logo.secenekler.find((x) => `logo:${String(x.logoKayitNo)}` === deger) : undefined;
+    if (c) logo.al(c); else ekle(deger);
+  };
+  const logoDurumu = ara.trim() === '' ? null : logo.araniyor ? "Logo'da aranıyor…" : logo.ileti;
   const gun = form.degerler.sonTarih ? Math.round((Date.parse(form.degerler.sonTarih) - Date.parse(todayStr())) / 86_400_000) : null;
   const hata = form.hata('tedarikciler');
   return (
@@ -103,7 +118,8 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
       <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Tedarikçiyi adıyla arayıp ekleyin; önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır. Her tedarikçiye istenecek kalemleri işaretleyin.' : 'Önce talebi seçin.'}>
         {r && (
           <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
-            {secenekler.length > 0 && <div className="sa-yrfq-ara-satir"><AramaliSecim etiket="Tedarikçi ara" yerTutucu="Ad yazın" secenekler={secenekler} deger="" sec={ekle} /></div>}
+            {secenekler.length > 0 && <div className="sa-yrfq-ara-satir"><AramaliSecim etiket="Tedarikçi ara" yerTutucu="Ad yazın" secenekler={secenekler} deger="" sec={sec} araDegisti={araYaz}
+              ek={logoDurumu && <p className="tc-ksecici-ipucu" role="status">{logoDurumu}</p>} /></div>}
             {secenekler.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçiler eklendi.</p>}
             {Object.keys(S.suppliers).length === 0 && kartlar.length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
             {form.degerler.tedarikciler.length === 0 ? <p className="sa-yrfq-bos">Henüz tedarikçi seçilmedi.</p> : (
@@ -111,7 +127,7 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
                 <table className="sa-yrfq-matris" aria-label="Tedarikçi ve kalemler">
                   <thead><tr>
                     <th scope="col">Tedarikçi</th>
-                    {kalemler.map((k, i) => <th key={k.id} scope="col" title={`${String(i + 1)}. ${k.name}`}><span className="sa-yrfq-kno">{String(i + 1)}</span> {k.name}</th>)}
+                    {kalemler.map((k, i) => <th key={k.id} scope="col" title={`${String(i + 1)}. ${k.name}`}><span className="sa-yrfq-kno">{String(i + 1)}</span> <span className="sa-yrfq-kad">{k.name}</span></th>)}
                     <th scope="col"><span className="sa-yrfq-gizli">İşlem</span></th>
                   </tr></thead>
                   <tbody>{form.degerler.tedarikciler.map((f) => {
@@ -137,6 +153,7 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
           </div>
         )}
         {hata && <p id="sa-yrfq-hata" className="sa-yrfq-hata" role="alert">{hata}</p>}
+        {logo.pencere}
       </FormBolumu>
     </FormPenceresi>
   );
