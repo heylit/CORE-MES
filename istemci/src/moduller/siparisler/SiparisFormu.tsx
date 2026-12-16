@@ -15,7 +15,7 @@ import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sifirFiyat } from './gorunum.ts';
 import { KartArama } from './KartArama.tsx';
 import { TeslimTakvimi, takvimAnahtari, takvimdeErkenGun, takvimKalemTermini, type TakvimDegeri } from './TeslimTakvimi.tsx';
-import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
+import { KART_ONAY_BEKLIYOR, KART_ONAY_IPUCU, secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { eksikListesi, kalemTutari, siparisOzeti } from './siparis-ozeti.ts';
 import { SiparisFormuOzeti } from './SiparisFormuOzeti.tsx';
@@ -110,7 +110,10 @@ function ilkDegerler(s: SiparisAyrintisi | null, l: OdemeListeleri): Degerler {
       anahtar: ++satirSayaci,
       id: m.id,
       kilitli: m.emreBagli,
-      kart: { no: m.malzemeNo, kod: m.malzemeKodu, ad: m.malzemeAdi ?? m.malzemeKodu ?? `Kart ${m.malzemeNo}`, birim: m.birim, aciklamalar: m.aciklamalar, yerlilikOrani: null, revizyon: m.revizyon },
+      kart: {
+        no: m.malzemeNo, kod: m.malzemeKodu, ad: m.malzemeAdi ?? m.malzemeKodu ?? `Kart ${m.malzemeNo}`, birim: m.birim, aciklamalar: m.aciklamalar, yerlilikOrani: null, revizyon: m.revizyon,
+        ...(m.kartUyarisi == null ? {} : { onayBekliyor: true, uyari: m.kartUyarisi }),
+      },
       // 3996 a: sipariş biriminde girilmiş kalem o birimle açılır.
       miktar: girdiMetni(m.siparisBirimi?.miktar ?? m.miktar),
       birimFiyat: m.siparisBirimi !== null ? (m.siparisBirimi.birimFiyat === null ? '' : girdiMetni(m.siparisBirimi.birimFiyat)) : m.birimFiyat === null ? '' : girdiMetni(m.birimFiyat),
@@ -394,7 +397,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               s.takvim.length > 0 && 'teslim takvimi',
               s.partiler.length > 0 && 'partiler',
             ].filter(Boolean).join(', ') || null}
-            ayrintiAcik={(s, i) => eskiRevizyonda(s.kart) || (s.eskiOneri !== null && !yeniSurum) || takvimdeErkenGun(d.siparisTarihi, s.takvim)
+            ayrintiAcik={(s, i) => eskiRevizyonda(s.kart) || s.kart?.onayBekliyor === true || (s.eskiOneri !== null && !yeniSurum) || takvimdeErkenGun(d.siparisTarihi, s.takvim)
               || ['teslimTakvimi', 'partiler', 'aciklama', 'eskiRevizyonGerekcesi'].some((a) => form.hata(`satirlar.${i}.${a}`) !== undefined)}
             hucre={(s, i, sutun) => {
               const sabit = yeniSurum || s.kilitli;
@@ -539,6 +542,13 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                     )}
                     {form.hata(`satirlar.${i}.partiler`) !== undefined && <span className="tc-sp-hata" role="alert">{form.hata(`satirlar.${i}.partiler`)}</span>}
                   </div>
+                  )}
+                  {/* 4515 (2 a): Logo'dan alınmış, onay bekleyen kart (kayıtlı kalemde sunucunun uyarısı: onay bekliyor ya da reddedildi). */}
+                  {s.kart?.onayBekliyor === true && (
+                    <p className="tc-sp-revizyon" role="status">
+                      <Rozet ton="uyari" gorunum="cizgi">{s.kart.uyari ?? KART_ONAY_BEKLIYOR}</Rozet>
+                      {s.kart.uyari === undefined && <span className="tc-sp-ipucu">{KART_ONAY_IPUCU}</span>}
+                    </p>
                   )}
                   {!sabit && s.eskiOneri !== null && !eskiRevizyonda(s.kart) && (
                     <p className="tc-sp-revizyon" role="status">

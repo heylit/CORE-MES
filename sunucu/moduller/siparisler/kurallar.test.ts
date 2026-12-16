@@ -4,7 +4,7 @@ import {
   gecerliliksizMetin, teklifEpostasiCc,
   FIRMA_MUSTERI_DEGIL, FIRMA_PASIF, FIRMA_YOK, MALZEME_AKTIF_DEGIL, MALZEME_SATILMAZ, MALZEME_YOK, YALNIZ_TASLAK,
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
-  BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
+  BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi, kartReddedildi, onayKartReddi,
   FIYAT_EKSIK, KARTSIZ_SATIR, KART_BAGLANAMAZ, YALNIZ_YENI_TEKLIF, fiyatReddi, kartBaglamaReddi, kartsizSatirReddi, talepDuzenlemeReddi,
   KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
   dortGozReddi, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
@@ -43,11 +43,22 @@ describe('siparisler kuralları (saf)', () => {
   });
 
   test('SIP-02 aktif mamul, yarı mamul ve ticari mal geçer; hizmet, sarf, onaysız ve olmayan kart reddedilir', () => {
-    for (const tur of ['mamul', 'yarimamul', 'ticari_mal']) assert.equal(malzemeReddi({ tur, onayDurumu: 'aktif' }), null);
-    assert.equal(malzemeReddi({ tur: 'hizmet', onayDurumu: 'aktif' }), MALZEME_SATILMAZ);
-    assert.equal(malzemeReddi({ tur: 'sarf', onayDurumu: 'aktif' }), MALZEME_SATILMAZ);
-    assert.equal(malzemeReddi({ tur: 'mamul', onayDurumu: 'taslak' }), MALZEME_AKTIF_DEGIL);
+    for (const tur of ['mamul', 'yarimamul', 'ticari_mal']) assert.equal(malzemeReddi({ kod: 'ORN-K', tur, onayDurumu: 'aktif' }), null);
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'hizmet', onayDurumu: 'aktif' }), MALZEME_SATILMAZ);
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'sarf', onayDurumu: 'aktif' }), MALZEME_SATILMAZ);
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'mamul', onayDurumu: 'taslak' }), MALZEME_AKTIF_DEGIL);
     assert.equal(malzemeReddi(null), MALZEME_YOK);
+  });
+
+  test('4515 (2 a, R5) Logo\'dan alınmış onay bekleyen kart girer; reddedilen kart girmez ve sipariş onayını durdurur', () => {
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'mamul', onayDurumu: 'taslak' }, 'bekliyor'), null);
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'mamul', onayDurumu: 'onayda' }, 'bekliyor'), null);
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'mamul', onayDurumu: 'taslak' }, 'reddedildi'), kartReddedildi('ORN-K'));
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'hizmet', onayDurumu: 'taslak' }, 'bekliyor'), MALZEME_SATILMAZ);
+    assert.equal(malzemeReddi({ kod: 'ORN-K', tur: 'mamul', onayDurumu: 'iptal' }, null), MALZEME_AKTIF_DEGIL);
+    assert.equal(onayKartReddi([{ kod: 'ORN-A', logoTaslak: null }, { kod: 'ORN-B', logoTaslak: 'bekliyor' }]), null);
+    assert.equal(onayKartReddi([{ kod: 'ORN-A', logoTaslak: 'bekliyor' }, { kod: 'ORN-B', logoTaslak: 'reddedildi' }]), kartReddedildi('ORN-B'));
+    assert.match(kartReddedildi('ORN-B'), /başka kartla değiştirin/);
   });
 
   test('SIP-11 fiyatı görmeyenin düzenlemesi fiyatı satır içeriğinden korur: silme ve sıra kayması fiyat kaybettirmez, belirsiz aday fiyatsız kalır', () => {

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogoCariAramaCevabi, LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { BildirimSaglayici, firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma } from '../../ortak/arayuz/index.ts';
 import { FIRMA_LOGO_PARCALARI } from './disari.ts';
-import { oneriTuru, YETKI_ILETISI } from './FirmaLogoParcalari.tsx';
+import { LOGO_KAPALI_ILETISI, oneriTuru, YETKI_ILETISI } from './FirmaLogoParcalari.tsx';
 
 // 4515 D4: firma aramalarının ortak Logo parçası (yuva + müşteri-tedarikçi). Cariler uydurmadır (ORN-).
 const oneri = (kod: string, tur: LogoCariSatiri['oneri']['tur']): LogoCariSatiri['oneri'] => ({
@@ -71,10 +71,11 @@ describe('4515 D4 firma aramasının Logo parçası', () => {
     expect(yollar.some((y) => y.includes('logo-cari'))).toBe(false);
   });
 
-  it('Logo bağlı değilse liste boş, sunucunun iletisi yazılır', async () => {
-    sunucu(['musteri-tedarikci.yaz'], { durum: 'kapali', ileti: 'Logo bağlantısı kapalı.', cariler: [] });
+  it('Logo bağlı değilse liste boş; ayar adı söyleyen sunucu iletisi yerine kişiye ne yapacağı yazılır', async () => {
+    sunucu(['musteri-tedarikci.yaz'], { durum: 'ortam-degiskeni-yok', ileti: 'ORN ayar adı', cariler: [] });
     ciz('ORN');
-    expect(await screen.findByText('Logo bağlantısı kapalı.')).toBeTruthy();
+    expect(await screen.findByText(LOGO_KAPALI_ILETISI)).toBeTruthy();
+    expect(screen.queryByText('ORN ayar adı')).toBeNull();
   });
 
   it("üç harften kısa aramada Logo'ya gidilmez", async () => {

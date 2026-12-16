@@ -92,8 +92,19 @@ describe('Firma kartı yuvası (4524 D0)', () => {
     expect(screen.queryByRole('tablist', { name: 'Firma bölümleri' })).toBeNull();
   });
 
-  it('aynı anahtar iki kez kurulamaz', () => {
+  it('aynı anahtar iki kez kurulamaz; Kart ve Değerlendirme adı alınamaz', () => {
     expect(() => firmaParcalariniKur({ sekmeler: [sekme({ anahtar: 'a', baslik: 'A' })] }, { sekmeler: [sekme({ anahtar: 'a', baslik: 'B' })] })).toThrow(/iki kez/);
+    expect(() => firmaParcalariniKur({ sekmeler: [sekme({ anahtar: 'karne', baslik: 'Başka karne' })] })).toThrow(/bu adı alamaz/);
+  });
+
+  it('kurulum tek çağrıdır: ikinci çağrı öncekinin yerine geçer (main.tsx bütün parçaları birlikte kurar)', async () => {
+    firmaParcalariniKur({ sekmeler: [sekme({ anahtar: 'bir', baslik: 'Birinci' })] });
+    firmaParcalariniKur({ sekmeler: [sekme({ anahtar: 'iki', baslik: 'İkinci' })] });
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci/tedarikciler');
+    fireEvent.click(await screen.findByText('Ornek Tedarikci'));
+    const sekmeler = await screen.findByRole('tablist', { name: 'Firma bölümleri' });
+    expect(within(sekmeler).getAllByRole('tab').map((s) => s.textContent)).toEqual(['Kart', 'Değerlendirme', 'İkinci']);
   });
 
   it('kurulan sütun Tedarikçiler listesinde çizilir, Müşteriler listesinde çizilmez; müşteri satırı veriyi almaz', async () => {

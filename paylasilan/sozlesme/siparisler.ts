@@ -189,6 +189,8 @@ export const siparisSatiriSemasi = z.object({
   siparisBirimi: z.object({
     id: z.number().int(), ad: z.string(), katsayi: ondalikMetinSemasi, miktar: ondalikMetinSemasi, birimFiyat: ondalikMetinSemasi.nullable(),
   }).nullable().default(null),
+  // 4515 (2 a): Logo'dan alınmış kartın onay uyarısı ("Kart onay bekliyor" ya da reddedildi); kart aktifse null. Alanı taşımayan eski sabit cevaplar uyarısızdır; sunucu her zaman yazar.
+  kartUyarisi: z.string().nullable().optional(),
 });
 
 export const siparisSemasi = z.object({
@@ -550,6 +552,8 @@ export const malzemeSecenegiSemasi = z.object({
   // 3400-3: kartın yerlilik oranı (yüzde); yoksa null.
   yerlilikOrani: ondalikMetinSemasi.nullable(),
   revizyon: kalemRevizyonuSemasi.nullable(),
+  // 4515 (2 a): Logo'dan alınmış, onay bekleyen kart; seçilir, kalem uyarıyla girer. Alanı taşımayan eski sabit cevaplar aktif kart sayılır; sunucu her zaman yazar.
+  onayBekliyor: z.boolean().optional(),
 });
 export const malzemeSecenekleriCevabi = z.object({
   satirlar: z.array(malzemeSecenegiSemasi), toplam: z.number().int().nullable(), sayfa: z.number().int(), sayfaBoyu: z.number().int(),

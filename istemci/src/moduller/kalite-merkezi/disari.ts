@@ -19,3 +19,5 @@ export {
 } from './terminal.ts';
 export { LISTE_YANITLARI, type FormIcerigi, type ListeYaniti } from './yeni/formlar/dsl.ts';
 export type { FormKaydi } from './yeni/tipler.ts';
+// 4524 D3: firma kartının Kalite bilgileri sekmesi; main.tsx musteri-tedarikci yuvasına kurar.
+export { KALITE_FIRMA_PARCALARI } from './firma-karti/parcalar.ts';

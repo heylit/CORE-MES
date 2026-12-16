@@ -135,7 +135,7 @@ export function sunucuSuzgecli(izgara: TabloIzgarasi, { ara, firma }: {
         else sz.degistir(a, v);
       },
       ozel: (a) => (firma && a === 'firma'
-        ? <MusteriArama etiket="Firma" zorunlu={false} deger={firma.deger} degistir={firma.degistir} />
+        ? <MusteriArama etiket="Firma" zorunlu={false} logodanAl={false} deger={firma.deger} degistir={firma.degistir} />
         : sz.ozel?.(a)),
     },
   };

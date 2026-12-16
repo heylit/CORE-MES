@@ -5,7 +5,8 @@ import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AramaKutusu } from './AramaKutusu.tsx';
-import { kartSecimi, type SecilenKart } from './MalzemeSecici.tsx';
+import { useMalzemeLogoSecimi } from '../../ortak/arayuz/index.ts';
+import { KART_ONAY_BEKLIYOR, KART_ONAY_IPUCU, kartSecimi, type SecilenKart } from './MalzemeSecici.tsx';
 
 const TUR_ADI: Readonly<Record<string, string>> = { mamul: 'Mamul', yarimamul: 'Yarı mamul', ticari_mal: 'Ticari mal' };
 const EN_AZ_HARF = 2;
@@ -51,6 +52,22 @@ export function KartArama({ etiket, deger, degistir, hata }: Ozellikler) {
   // Yönlendirme yanıtı sonradan gelir: o anki form değeri ve geri çağırma kullanılır; kullanıcı arada başka kart seçtiyse yönlenmez.
   const son = useRef({ deger, degistir });
   son.current = { deger, degistir };
+  // 4515 madde 7: sipariş kaleminde de Logo'ya doğrudan bakılır (teklifteki gibi); Al kartı taslak açar, kart onay bekler ve kaleme seçilir.
+  const logo = useMalzemeLogoSecimi({
+    alindiSonra: (k) => {
+      void istemci.fetchQuery({ queryKey: anahtarlar.malzemeArama(k.kod), queryFn: () => secenekleriAl(k.kod), staleTime: 0 })
+        .then((c) => {
+          // CORE stok kodu Logo kodundan farklı olabilir (Logo kodu eski kod olarak aranır): aynı kod yoksa tek onay bekleyen kart seçilir.
+          const bekleyenler = c.satirlar.filter((x) => x.onayBekliyor === true);
+          const m = c.satirlar.find((x) => x.kod === k.kod) ?? (bekleyenler.length === 1 ? bekleyenler[0] : undefined);
+          if (m === undefined) return;
+          const kart = kartSecimi(m);
+          metinYaz(kartMetni(kart));
+          son.current.degistir(kart);
+        })
+        .catch(() => undefined);
+    },
+  });
   const liste = useQuery({
     queryKey: anahtarlar.malzemeArama(ara),
     queryFn: () => secenekleriAl(ara),
@@ -62,10 +79,11 @@ export function KartArama({ etiket, deger, degistir, hata }: Ozellikler) {
       : liste.isPending ? 'Aranıyor'
         : satirlar.length === 0 ? 'Satılabilir kart bulunamadı.' : undefined;
   const ipucu = deger !== null
-    ? (metin === kartMetni(deger) ? undefined : `Seçmezseniz ${kartMetni(deger)} kalır.`)
+    ? (metin === kartMetni(deger) ? (deger.onayBekliyor === true ? KART_ONAY_IPUCU : undefined) : `Seçmezseniz ${kartMetni(deger)} kalır.`)
     : metin.trim() !== '' ? 'Listeden seçin; yazılan metin kaydedilmez.' : 'Stok kodu ya da ad yazın; yalnız mamul, yarı mamul ve ticari mal.';
 
   return (
+    <div className="tc-sp-yigin">
     <AramaKutusu
       etiket={etiket}
       zorunlu
@@ -74,7 +92,7 @@ export function KartArama({ etiket, deger, degistir, hata }: Ozellikler) {
       yaz={metinYaz}
       secenekler={satirlar.map((m) => ({
         anahtar: String(m.no), kod: m.kod, ad: m.ad ?? m.kod,
-        ek: [TUR_ADI[m.tur] ?? m.tur, m.birim, revizyonEki(m)].filter(Boolean).join(' · '),
+        ek: [TUR_ADI[m.tur] ?? m.tur, m.birim, revizyonEki(m), m.onayBekliyor === true ? KART_ONAY_BEKLIYOR : null].filter(Boolean).join(' · '),
       }))}
       sec={(s) => {
         const m = satirlar.find((x) => String(x.no) === s.anahtar);
@@ -95,5 +113,8 @@ export function KartArama({ etiket, deger, degistir, hata }: Ozellikler) {
       {...(hata === undefined ? {} : { hata })}
       {...(ipucu === undefined ? {} : { ipucu })}
     />
+    {aranir && logo.bolum(ara)}
+    {logo.pencere}
+    </div>
   );
 }

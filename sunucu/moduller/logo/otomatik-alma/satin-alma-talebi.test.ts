@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
@@ -11,8 +12,9 @@ import { sahteDegisenlerKur } from '../sahte-degisenler.ts';
 import type { SahteDegisenler } from '../sahte-degisenler.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
+import { CORE_A_AL_ILETILERI } from './kurallar.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
-import { turuCalistir } from './servis.ts';
+import { coreaAl, turuCalistir } from './servis.ts';
 
 // 4419 S3 (SENKRON): Logo satın alma talep fişinin otomatik alınması. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
 // Saat sabittir (turlar SIMDI'den ileri verilir). Veri uydurmadır (ORN-).
@@ -124,7 +126,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.deepEqual([iz?.kisi_id, iz?.govde.kaynak, iz?.govde.talepNo], [acanId, 'Logo otomatik alma', t!.no]);
   });
 
-  test('TA-2 eksikli fişler nedeniyle salt kalır: kart yok, kodsuz, birim farklı, Logo\'da iptal; anahtar öncesi fiş aynaya yazılmaz', async () => {
+  test('TA-2 eksikli fişler nedeniyle salt kalır: kart yok, kodsuz, birim farklı, Logo\'da iptal; anahtar öncesi fiş başlıkla "CORE\'a al" bekler (4515)', async () => {
     const I = LOGODAN_TALEP_ILETILERI_KURAL;
     const a2 = await ayna(502);
     assert.deepEqual([a2?.durum, a2?.nedenler, a2?.satirlar.map((k) => k.eksik)], ['salt', [I.kartYok('ORN-YOK-1')], ['CORE\'da yok']]);
@@ -133,7 +135,11 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     const a5 = await ayna(505);
     assert.deepEqual([a5?.durum, a5?.nedenler[0]], ['salt', I.iptal]);
     for (const ref of [502, 503, 504, 505]) assert.equal(await talepSayisi(ref), 0, `${ref} talebi açılmaz`);
-    assert.equal(await ayna(499), null);
+    // 4515: anahtar öncesi fiş başlığıyla aynada "CORE'a al" bekler; içeriği okunmaz, talep açılmaz.
+    const a0 = await ayna(499);
+    assert.deepEqual([a0?.durum, a0?.nedenler, a0?.satirlar, a0?.core_id], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], null]);
+    assert.equal(kopru.istekler.filter((i) => i.yol === '/api/Document/talep/499').length, 0);
+    assert.equal(await talepSayisi(499), 0);
   });
 
   test('TA-3 eksik kart CORE\'da açılınca 30 dk sonraki turda Logo\'dan yeniden okumadan alınır; iptal edilmiş fiş yine alınmaz', async () => {
@@ -274,5 +280,56 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
       "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'devir-bagi' AND govde->>'coreId' = $1", [String(t531.sayi)]);
     assert.deepEqual((d?.govde['satirlar'] as { eskiRef: string; yeniRef: string }[]).map((x) => [x.eskiRef, x.yeniRef]), [['5311', '5401']]);
     assert.deepEqual(yazmalar(), []);
+  });
+
+  test('TA-8 (4515) geçmiş talep "CORE\'a al" ile kişi adına taslak talep olur; ikinci basış 409', async () => {
+    await ortam.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id, guncelleme) VALUES ('logo.satin-alma-talebi-otomatik-alma', 'true'::jsonb, $1, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger, guncelleyen_kisi_id = EXCLUDED.guncelleyen_kisi_id, guncelleme = EXCLUDED.guncelleme`,
+      [acanId, ACILMA]);
+    // Önceki testler dönemi değiştirdi: geçmiş fiş bu dönemde yeniden açılır (TA-2'deki 499 eski dönemin satırıdır).
+    fisEkle({ ref: 990, no: 'ORN-LT-G', satirlar: [{ ref: 9901, kod: kartKodu, miktar: 3 }], tarih: '2026-10-05' });
+    await tur(acanId, sonra(60 * 29));
+    assert.equal((await ayna(990))?.nedenler[0], CORE_A_AL_ILETILERI.gecmis);
+    const al = () => ortam.vt.tx(async (db) => {
+      try {
+        return await coreaAl(db, istemci(), 'satin-alma-talebi', 990, { kisiId: acanId, onay: null, simdi: sonra(60 * 30) });
+      } catch (e) {
+        if (e instanceof UygulamaHatasi && e.yazilarKalir) return e;
+        throw e;
+      }
+    });
+    const r = await al();
+    assert.ok(!(r instanceof UygulamaHatasi), r instanceof UygulamaHatasi ? r.message : '');
+    const a = await ayna(990);
+    assert.deepEqual([a?.durum, a?.core_no], ['alindi', r.coreNo]);
+    const t = await talep(r.coreId);
+    assert.deepEqual([t?.durum, t?.talep_eden, t?.logo_kayit_no], ['taslak', acanId, '990']);
+    await assert.rejects(al(), (h: unknown) => h instanceof UygulamaHatasi && h.message === CORE_A_AL_ILETILERI.zatenAlindi(r.coreNo));
+    assert.equal(await talepSayisi(990), 1);
+  });
+
+  test('TA-9 (4515) Logo\'da değişen geçmiş talebin başlığı değişenler ucundan yenilenir; tam okuma beklenmez, Logo\'ya yazılmaz', async () => {
+    fisEkle({ ref: 992, no: 'ORN-LT-H', satirlar: [{ ref: 9921, kod: kartKodu, miktar: 2 }], tarih: '2026-10-06' });
+    await tur(acanId, sonra(60 * 41));
+    assert.equal((await ayna(992))?.nedenler[0], CORE_A_AL_ILETILERI.gecmis);
+    degisen.basliklar['satin-alma-talebi'].push({ logicalRef: 992, number: 'ORN-LT-H2', date: '2026-10-06', status: 1, cancelled: false, modifiedAt: sonra(60 * 42).toISOString() });
+    const once = degisen.istekler.filter((i) => i.yol === '/api/DemandFiche/changed').length;
+    await tur(acanId, sonra(60 * 43));
+    assert.ok(degisen.istekler.filter((i) => i.yol === '/api/DemandFiche/changed').length > once);
+    const a = await ortam.sahip.tek<{ logo_no: string; durum: string }>(
+      "SELECT logo_no, durum FROM logo_ayna WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = 992");
+    assert.deepEqual([a?.logo_no, a?.durum], ['ORN-LT-H2', 'salt']);
+    assert.equal(await talepSayisi(992), 0);
+    assert.deepEqual(yazmalar(), []);
+  });
+
+  test('TA-10 (Test 4515 D3c) tam okumada Logo\'da silinen alınmamış fiş aynadan kalkar; alınmış fiş listede olmasa da kalır', async () => {
+    assert.equal((await ayna(992))?.durum, 'salt');
+    assert.equal((await ayna(990))?.durum, 'alindi');
+    for (const ref of [992, 990]) liste.splice(liste.findIndex((b) => b['logicalRef'] === ref), 1);
+    await tur(acanId, sonra(60 * 43 + 3 * 24 * 60));
+    assert.equal(await ayna(992), null);
+    assert.equal((await ayna(990))?.durum, 'alindi');
   });
 });
