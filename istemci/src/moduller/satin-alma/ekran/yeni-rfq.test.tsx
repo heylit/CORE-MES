@@ -48,6 +48,14 @@ function ciz() {
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
 }
 const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçileri ekle' })); };
+// 4508 D3: tedarikçi adıyla aranıp eklenir; liste body altında açılır. Seçenek: [ad, ikinci satır].
+const ac = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçi ara' })); return within(screen.getByRole('listbox', { name: 'Tedarikçi ara' })); };
+const secenekleri = (p: HTMLElement) => {
+  const l = ac(p).getAllByRole('option').map((o) => [o.querySelector('span')?.textContent ?? '', o.querySelector('small')?.textContent ?? '']);
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Tedarikçi ara ara' }), { key: 'Escape' });
+  return l;
+};
+const tedarikciSec = (p: HTMLElement, ad: string) => { fireEvent.click(ac(p).getByRole('option', { name: new RegExp(`^${ad}`) })); };
 
 describe('Yeni RFQ (4418 D8)', () => {
   it('yalnız teklif istenmemiş, kalemli taslak talep seçilir; boş gönderimde talep ve tedarikçi hatası, kayıt yok', async () => {
@@ -71,9 +79,8 @@ describe('Yeni RFQ (4418 D8)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
     const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
     fireEvent.change(within(p).getByRole('combobox', { name: /Talep/ }), { target: { value: 'a' } });
-    const kutular = within(p).getAllByRole('checkbox');
-    expect(kutular.map((k) => k.parentElement?.textContent)).toEqual(['ORN Bir', 'ORN İki']);
-    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN İki' }));
+    expect(secenekleri(p)).toEqual([['ORN Bir', 'Tedarikçi'], ['ORN İki', 'Tedarikçi']]);
+    tedarikciSec(p, 'ORN İki');
     const son = within(p).getByLabelText(/Son cevap tarihi/);
     fireEvent.change(son, { target: { value: addDays(todayStr(), -1) } });
     gonder(p);
@@ -82,7 +89,7 @@ describe('Yeni RFQ (4418 D8)', () => {
     fireEvent.change(son, { target: { value: addDays(todayStr(), 5) } });
     gonder(p);
     await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledTimes(1); });
-    expect(kaydet).toHaveBeenCalledWith(S.requests['a'], ['f2'], addDays(todayStr(), 5));
+    expect(kaydet).toHaveBeenCalledWith(S.requests['a'], ['f2'], addDays(todayStr(), 5), { f2: ['k1'] });
     await vi.waitFor(() => { expect(git).toHaveBeenCalledWith('request', 'a', 'quotes'); });
   });
 
@@ -125,12 +132,11 @@ describe('Tedarikçi ekle (4442)', () => {
     render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={kapat} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
     const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
     expect(within(p).queryByRole('combobox', { name: /Talep/ })).toBeNull();
-    expect(within(p).getAllByRole('checkbox').map((k) => k.parentElement?.textContent)).toEqual(['ORN Üç', 'ORN İki']);
-    expect(within(p).getByText('Önerilen')).toBeTruthy();
+    expect(secenekleri(p)).toEqual([['ORN Üç', 'Önerilen'], ['ORN İki', 'Tedarikçi']]);
     expect((within(p).getByLabelText(/Son cevap tarihi/) as HTMLInputElement).value).toBe(addDays(todayStr(), 3));
-    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Üç' }));
+    tedarikciSec(p, 'ORN Üç');
     gonder(p);
-    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3)); });
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3), { f3: ['k1'] }); });
     await vi.waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(git).not.toHaveBeenCalled();
   });
@@ -151,15 +157,82 @@ describe('Firma kartı kategorisi (4466)', () => {
       istemci.setQueryData(anahtarlar.oturum, null);
       render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
       const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
-      expect(within(p).getAllByRole('checkbox').map((k) => k.parentElement?.textContent))
-        .toEqual(['ORN İki · Firma kartı: Isıl işlem', 'ORN Zirve · Firma kartı: Isıl işlem', 'ORN Akdeniz']);
-      expect(within(p).getByText('Önerilen')).toBeTruthy();
-      fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Zirve · Firma kartı: Isıl işlem' }));
+      expect(secenekleri(p)).toEqual([['ORN İki', 'Önerilen · Firma kartı: Isıl işlem'], ['ORN Zirve', 'Firma kartı: Isıl işlem'], ['ORN Akdeniz', 'Firma kartı']]);
+      tedarikciSec(p, 'ORN Zirve');
       gonder(p);
-      await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['21'], addDays(todayStr(), 3)); });
+      await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['21'], addDays(todayStr(), 3), { 21: ['k1'] }); });
     } finally {
       ONAYLI.veri = null;
       FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length);
     }
+  });
+});
+
+// 4508 D3: tedarikçi adıyla aranıp eklenir; her tedarikçiye istenecek kalemler tabloda işaretlenir (varsayılan bütün kalemler).
+describe('Kalem bazlı tedarikçi seçimi (4508)', () => {
+  const ikiKalem = () => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', rfqs: [],
+      items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 2, unit: 'adet' }] as PurchaseRequest['items'] });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+  };
+
+  it('arama adla süzer; eklenen tedarikçi listeden düşer ve tabloda bütün kalemleri işaretli gelir', async () => {
+    const p = await ikiKalem();
+    expect(within(p).getByText('Henüz tedarikçi seçilmedi.')).toBeTruthy();
+    const liste = ac(p);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tedarikçi ara ara' }), { target: { value: 'iki' } });
+    expect(liste.getAllByRole('option').map((o) => o.querySelector('span')?.textContent)).toEqual(['ORN İki']);
+    fireEvent.click(liste.getByRole('option', { name: /^ORN İki/ }));
+    const satir = within(within(p).getByRole('table', { name: 'Tedarikçi ve kalemler' })).getByRole('row', { name: /ORN İki/ });
+    expect((within(satir).getByRole('checkbox', { name: 'ORN İki: ORN-K1' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(satir).getByRole('checkbox', { name: 'ORN İki: ORN-K2' }) as HTMLInputElement).checked).toBe(true);
+    expect(within(satir).getByText('2/2 kalem')).toBeTruthy();
+    expect((within(satir).getByRole('button', { name: 'Tüm kalemler' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(secenekleri(p).map((x) => x[0])).toEqual(['ORN Bir']);
+  });
+
+  it('kaldırılan kalem kayda yansır; Tüm kalemler geri işaretler; kaldır satırı siler', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await ikiKalem();
+    tedarikciSec(p, 'ORN Bir');
+    tedarikciSec(p, 'ORN İki');
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K1' }));
+    expect(within(p).getByText('1/2 kalem')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN İki: ORN-K2' }));
+    fireEvent.click(within(within(p).getByRole('row', { name: /ORN İki/ })).getByRole('button', { name: 'Tüm kalemler' }));
+    expect((within(p).getByRole('checkbox', { name: 'ORN İki: ORN-K2' }) as HTMLInputElement).checked).toBe(true);
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f1', 'f2'], addDays(todayStr(), 3), { f1: ['k2'], f2: ['k1', 'k2'] }); });
+    kaydet.mockClear();
+    fireEvent.click(within(p).getByRole('button', { name: 'ORN İki kaldır' }));
+    expect(within(p).queryByRole('row', { name: /ORN İki/ })).toBeNull();
+  });
+
+  it('kalemi kalmayan tedarikçi kaydı durdurur; satırda "Kalem seçin" görünür', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await ikiKalem();
+    tedarikciSec(p, 'ORN Bir');
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K1' }));
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K2' }));
+    expect(within(p).getByText('Kalem seçin')).toBeTruthy();
+    gonder(p);
+    await vi.waitFor(() => { expect(within(p).getByText('Her tedarikçi için en az bir kalem seçin.')).toBeTruthy(); });
+    expect(kaydet).not.toHaveBeenCalled();
+  });
+
+  it('tedarikcileriEkle: yeni istek talep sırasıyla seçimi taşır; seçimli istekte birleşir; eski (bütün kalemler) istek öyle kalır', () => {
+    S.requests['a'] = { ...S.requests['a']!, items: [...S.requests['a']!.items, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 1, unit: 'adet' }] as PurchaseRequest['items'],
+      status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '2026-11-05', items: ['k2'] }, { supplierId: 'f2', sentAt: null, dueDate: '2026-11-05' }] };
+    S.suppliers['f3'] = { id: 'f3', name: 'ORN Üç', categories: [] } as unknown as Supplier;
+    const gun = addDays(todayStr(), 4);
+    ui.tedarikcileriEkle(S.requests['a'], ['f1', 'f2', 'f3'], gun, { f1: ['k1'], f2: ['k1'], f3: ['k2', 'k1'] });
+    expect(S.requests['a']!.rfqs).toEqual([
+      { supplierId: 'f1', sentAt: null, dueDate: gun, items: ['k1', 'k2'] },
+      { supplierId: 'f2', sentAt: null, dueDate: gun },
+      { supplierId: 'f3', sentAt: null, dueDate: gun, items: ['k1', 'k2'] },
+    ]);
   });
 });
