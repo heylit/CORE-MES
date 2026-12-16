@@ -1506,6 +1506,17 @@ describe('Yeni satış siparişi', () => {
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ satirlar: [{ partiler: [{ emirTuru: 'fai', adet: '10', rotaId: 2 }, { emirTuru: 'seri', adet: '90', rotaId: null }] }] });
   });
 
+  it('4515 D5b (2 a): Logo\'dan alınmış onay bekleyen kartlı kalem formda uyarıyla açılır, kayıt durmaz', async () => {
+    const uyarili = { ...AYRINTI_TASLAK, satirlar: [{ ...SATIR, kartUyarisi: 'Kart onay bekliyor (Logo\'dan alındı).' }] } satisfies SiparisAyrintisi;
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/5' ? json(200, uyarili)
+      : yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, uyarili) : undefined));
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    expect(await screen.findByText('Kart onay bekliyor (Logo\'dan alındı).')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+  });
+
   it('3429-4 Arayüz: eski partili kalemde miktar değişince kayıt durur, "Partileri kaldır" tek seri emre çevirir', async () => {
     const partili = { ...AYRINTI_TASLAK, satirlar: [
       { ...SATIR, partiler: [{ id: 1, emirTuru: 'fai', adet: '10.000', rotaId: null }, { id: 2, emirTuru: 'seri', adet: '90.000', rotaId: null }] },

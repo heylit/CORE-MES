@@ -10,6 +10,8 @@ import { anahtarlar } from './anahtarlar.ts';
 // Arama ucu ve alma komutu bugünküdür (GET /musteri-tedarikci/logo-cari/ara, firma formunun Logo'dan alma kaydı); ikisi de musteri-tedarikci.yaz ister.
 const EN_AZ = 3;
 export const YETKI_ILETISI = 'Logo\'dan firma almak için müşteri ve tedarikçi kartı yazma yetkisi gerekir.';
+export const LOGO_KAPALI_ILETISI = 'Logo\'da arama kapalı; yöneticiye bildirin.';
+const LOGO_HATA_ILETISI = 'Logo\'da aranamadı.';
 const FirmaFormu = lazy(() => import('./FirmaFormu.tsx').then((m) => ({ default: m.FirmaFormu })));
 
 function useArama(metin: string): { secenekler: readonly LogoCariSecenegi[]; ileti: string | null; araniyor: boolean } {
@@ -25,10 +27,11 @@ function useArama(metin: string): { secenekler: readonly LogoCariSecenegi[]; ile
   });
   if (q.length < EN_AZ) return { secenekler: [], ileti: null, araniyor: false };
   if (!yazar) return { secenekler: [], ileti: YETKI_ILETISI, araniyor: false };
-  if (sonuc.isError) return { secenekler: [], ileti: 'Logo\'da aranamadı.', araniyor: false };
+  if (sonuc.isError) return { secenekler: [], ileti: LOGO_HATA_ILETISI, araniyor: false };
   const d = sonuc.data;
   if (d === undefined) return { secenekler: [], ileti: null, araniyor: true };
-  if (d.durum !== 'tamam') return { secenekler: [], ileti: d.ileti ?? 'Logo bağlı değil.', araniyor: false };
+  // Sunucunun iletisi ayar ve ortam değişkeni adlarını söyler; arayan kişiye yalnız ne yapacağı yazılır (Arayüz bakışı, 4508 D4).
+  if (d.durum !== 'tamam') return { secenekler: [], ileti: d.durum === 'hata' ? LOGO_HATA_ILETISI : LOGO_KAPALI_ILETISI, araniyor: false };
   // CORE'da eşi olan cari (kayıt, kod, vergi no) CORE satırıyla zaten gelir; alınamayan (kodu sığmayan) gösterilmez.
   return {
     secenekler: d.cariler.filter((c) => c.eslesme === null && c.alinamaz === null)

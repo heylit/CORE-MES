@@ -370,4 +370,33 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual(await ortam.sahip.tek('SELECT logo_kayit_no, logo_donem FROM satin_alma_siparis WHERE id = $1', [p401.id]), { logo_kayit_no: '401', logo_donem: 2 });
     assert.match(DEVIR_BAGI_ILETILERI.cakisti(p401.no), /bağlanmadı, Logo'da ve CORE'da kontrol edin/);
   });
+
+  test('SA-9 (4515) Logo\'da değişen öneri fiş değişenler ucundan 30 dk beklenmeden yeniden okunur ve alınır; başlık yenilenir', async () => {
+    fisEkle({ ref: 460, no: 'ORN-SA-9', kod: kartKodu, ek: { status: 1 } });
+    await tur(acanId, sonra(60 * 41));
+    assert.deepEqual((await ayna(460))?.nedenler, [LOGODAN_SATIN_ALMA_ILETILERI.oneri]);
+    for (const b of belge.belgeler) if (b['logicalRef'] === 460) b['status'] = 4;
+    degisen.basliklar['satin-alma-siparisi'].push({
+      logicalRef: 460, number: 'ORN-SA-9B', date: '2026-11-28', arpCode: CARI, arpName: null, currencyType: 0, netAmount: 1200, status: 4, cancelled: false,
+      modifiedAt: sonra(60 * 41 + 2).toISOString(),
+    });
+    await tur(acanId, sonra(60 * 41 + 5));
+    const a = await ortam.sahip.tek<{ logo_no: string; durum: string }>(
+      "SELECT logo_no, durum FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = 460");
+    assert.deepEqual([a?.logo_no, a?.durum], ['ORN-SA-9B', 'alindi']);
+    assert.equal(await siparisSayisi(460), 1);
+    assert.deepEqual(yazmalar(), []);
+  });
+
+  test('SA-10 (Test 4515 D3c) tam okumada Logo\'da silinen alınmamış fiş aynadan kalkar; alınmış fiş listede olmasa da kalır', async () => {
+    fisEkle({ ref: 470, no: 'ORN-SA-10', kod: kartKodu, ek: { status: 1 } });
+    fisEkle({ ref: 471, no: 'ORN-SA-11', kod: kartKodu, ek: { status: 1 } });
+    await tur(acanId, sonra(60 * 42));
+    assert.equal((await ayna(470))?.durum, 'salt');
+    for (const ref of [470, 460]) liste.basliklar.splice(liste.basliklar.findIndex((b) => b['logicalRef'] === ref), 1);
+    await tur(acanId, sonra(60 * 42 + 3 * 24 * 60));
+    assert.equal(await ayna(470), null);
+    assert.equal((await ayna(460))?.durum, 'alindi');
+    assert.equal((await ayna(471))?.durum, 'salt');
+  });
 });

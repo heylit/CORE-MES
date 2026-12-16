@@ -16,13 +16,13 @@ import type {
 import { denemeIsaretliKimlikler, firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
+import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
 import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
 } from './kurallar.ts';
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
@@ -73,8 +73,10 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
   const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
   const bagli = await emreBagliKalemlerOku(db, kalemler.map((k) => k.id));
   const revizyonlar = await revizyonBilgileri(db, nolar);
+  const logoTaslaklari = await logoTaslakKartDurumlari(db, nolar);
   return kalemler.map((k) => {
     const kart = kartlar.get(k.malzeme_no);
+    const logoTaslak = logoTaslaklari.get(k.malzeme_no);
     return {
       id: k.id, sira: k.sira, malzemeNo: k.malzeme_no, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null,
       aciklamalar: ayrintilar.get(k.malzeme_no)?.aciklamalar ?? [], birim: kart?.birim ?? null,
@@ -86,6 +88,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
       revizyon: kalemRevizyonu(k.malzeme_no, revizyonlar.get(k.malzeme_no)),
       eskiRevizyonGerekcesi: k.eski_revizyon_gerekcesi,
       siparisBirimi: kalemSiparisBirimi(k),
+      kartUyarisi: logoTaslak === undefined ? null : logoTaslak === 'bekliyor' ? KART_ONAY_BEKLIYOR : kartReddedildi(kart?.kod ?? String(k.malzeme_no)),
     };
   });
 }
@@ -150,9 +153,10 @@ async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>
 ): Promise<T[]> {
   const kartlar = await malzemeOzetleri(db, g.satirlar.map((s) => s.malzemeNo));
   const revizyonlar = await revizyonBilgileri(db, g.satirlar.map((s) => s.malzemeNo));
+  const logoTaslaklari = await logoTaslakKartDurumlari(db, g.satirlar.map((s) => s.malzemeNo));
   const satirlar = g.satirlar.map((s, i) => {
     const kart = kartlar.get(s.malzemeNo) ?? null;
-    const ret = malzemeReddi(kart);
+    const ret = malzemeReddi(kart, logoTaslaklari.get(s.malzemeNo) ?? null);
     if (ret !== null) throw dogrulama(ret, `satirlar.${i}.malzemeNo`);
     const miktar = miktarReddi(kart?.birim ?? null, s.miktar);
     if (miktar !== null) throw dogrulama(miktar, `satirlar.${i}.miktar`);
@@ -292,8 +296,14 @@ export async function durumDegistir(
   const ret = gecisReddi(mevcut.durum, komut);
   if (ret !== null) throw gecersiz(ret);
   if (komut === 'onayla') {
-    const eksik = fiyatEksikReddi((await sorgular.kalemler(db, id)).map((k) => ({ birimFiyat: k.birim_fiyat })));
+    const kalemler = await sorgular.kalemler(db, id);
+    const eksik = fiyatEksikReddi(kalemler.map((k) => ({ birimFiyat: k.birim_fiyat })));
     if (eksik !== null) throw cakisma(eksik);
+    const nolar = kalemler.map((k) => k.malzeme_no);
+    const logoTaslaklari = await logoTaslakKartDurumlari(db, nolar);
+    const kartlar = logoTaslaklari.size === 0 ? new Map() : await malzemeOzetleri(db, nolar);
+    const kart = onayKartReddi(kalemler.map((k) => ({ kod: kartlar.get(k.malzeme_no)?.kod ?? String(k.malzeme_no), logoTaslak: logoTaslaklari.get(k.malzeme_no) ?? null })));
+    if (kart !== null) throw cakisma(kart);
   }
   if (komut === 'kapat') {
     const eksik = kapanisReddi(komut, await kapanisEksikleri(db, id), g.neden);
@@ -439,18 +449,27 @@ async function tahsilatiFinansaYaz(db: Db, kisiId: number, id: number): Promise<
 }
 
 // SIP-02 seçim tarafında: yalnız aktif ve satılan türdeki kartlar listelenir; kayıt yine malzemeReddi'nden geçer.
+// 4515 (2 a): aramada Logo'dan alınmış, onay bekleyen kartlar ilk sayfanın sonuna "onayBekliyor" ile eklenir (sayfalama aktif kartlarındır).
+const LOGO_TASLAGI_SINIRI = 10;
 export async function malzemeSecenekleri(db: Db, g: { ara: string | null; sayfa: number }): Promise<MalzemeSecenekleriCevabi> {
   const r = await malzemeAra(db, { metin: g.ara, turler: SATILAN_TURLER, yalnizAktif: true, sayfa: g.sayfa });
-  const ayrintilar = await malzemeSatinAlmaAyrintilari(db, r.satirlar.map((m) => m.id));
-  const oranlar = await malzemeYerlilikOranlari(db, r.satirlar.map((m) => m.id));
-  const revizyonlar = await revizyonBilgileri(db, r.satirlar.map((m) => m.id));
-  const satirlar = r.satirlar.map((m) => ({
+  const taslaklar = g.ara === null || g.sayfa !== 1 ? [] : await logoTaslakKartAra(db, { metin: g.ara, turler: SATILAN_TURLER, sinir: LOGO_TASLAGI_SINIRI });
+  const kartlar = [...r.satirlar, ...taslaklar];
+  const nolar = kartlar.map((m) => m.id);
+  const ayrintilar = await malzemeSatinAlmaAyrintilari(db, nolar);
+  const oranlar = await malzemeYerlilikOranlari(db, nolar);
+  const revizyonlar = await revizyonBilgileri(db, nolar);
+  const satir = (m: (typeof kartlar)[number], onayBekliyor: boolean) => ({
     no: m.id, kod: m.kod, ad: m.ad, tur: m.tur, birim: m.birim, aciklamalar: ayrintilar.get(m.id)?.aciklamalar ?? [], yerlilikOrani: oranlar.get(m.id) ?? null,
-    revizyon: kalemRevizyonu(m.id, revizyonlar.get(m.id)),
-  }));
+    revizyon: kalemRevizyonu(m.id, revizyonlar.get(m.id)), onayBekliyor,
+  });
+  const satirlar = r.satirlar.map((m) => satir(m, false));
   // 3438 a: yürürlükteki olmayan revizyon önerilmez; sayfanın sonuna iner, seçilirse gerekçe ister.
   return {
-    satirlar: [...satirlar.filter((m) => m.revizyon?.yururlukte !== false), ...satirlar.filter((m) => m.revizyon?.yururlukte === false)],
+    satirlar: [
+      ...satirlar.filter((m) => m.revizyon?.yururlukte !== false), ...satirlar.filter((m) => m.revizyon?.yururlukte === false),
+      ...taslaklar.map((m) => satir(m, true)),
+    ],
     toplam: r.toplam, sayfa: r.sayfa, sayfaBoyu: r.sayfaBoyu,
   };
 }

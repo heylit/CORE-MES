@@ -221,6 +221,19 @@ export async function malzemeAra(
   return { satirlar: r.satirlar, toplam: r.toplam, sayfa, sayfaBoyu };
 }
 
+// 4515 (2 a): satış kalemine uyarıyla giren Logo taslağı kartlar. Durum haritası: Logo'dan alınmış ve onay bekleyen kart "bekliyor",
+// onaydan reddedilen "reddedildi"; ötekiler haritada yok (aktif kart ya da başka kural). Arama yalnız bu kartları döner (deneme kart gizli).
+export async function logoTaslakKartDurumlari(db: Db, nolar: readonly number[]): Promise<Map<number, 'bekliyor' | 'reddedildi'>> {
+  const benzersiz = [...new Set(nolar)];
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await s.logoTaslakKartlari(db, benzersiz)).map((k) => [k.no, k.reddedildi ? 'reddedildi' : 'bekliyor']));
+}
+export async function logoTaslakKartAra(db: Db, g: { metin: string; turler: readonly KatalogTuru[]; sinir: number }): Promise<KatalogMalzemeOzeti[]> {
+  const metin = g.metin.trim();
+  if (metin === '') return [];
+  return s.logoTaslakKartAra(db, { metin, turler: g.turler, gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: g.sinir });
+}
+
 // Ortak seçici (kart #1319): aktif kart onaylanmış ve kullanımdaki karttır; taslak, onayda, pasif ve iptal yalnız istenirse gelir.
 export async function malzemeSecimAra(
   db: Db, g: { q: string; tur?: KatalogTuru | undefined; pasifler: boolean; sayfa: number },
