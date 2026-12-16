@@ -58,7 +58,7 @@ function DuzenlePenceresi({ firmaId, bilgi, kapat }: { firmaId: number; bilgi: K
         </FormHucre>
         <FormHucre genislik="tam">
           <fieldset className="km-fk-sertler">
-            <legend>Sertifikalar</legend>
+            <legend className="tc-alan-etiket">Sertifikalar</legend>
             {secenekler.map((s) => (
               <IsaretKutusu key={s} etiket={s} checked={sertifikalar.includes(s)}
                 onChange={(o) => sertifikalarYaz((eski) => (o.target.checked ? [...eski, s] : eski.filter((x) => x !== s)))} />

@@ -3,8 +3,8 @@
 -- salt okunur olur). Eşleme 4513 D6 ile aynı: geçerli firmaId varsa yalnız o firma; yoksa iki tarafta kod varsa kod, yoksa ad (tr-TR).
 -- Birden çok kayıt aynı firmaya düşerse onaylı listenin bugünkü birleşimi (kategori-onayi listeFirmalari): kritiklik en yükseği, sertifikalar
 -- birleşimi, sertifika bitişi en yakını, son denetim en sonu; tek değerli metinler (yetkili, irtibat, not) en son değişen dolu kayıttan.
--- Firmaya bağlanamayan kayıt kopyalanmaz, sayısı NOTICE ile yazılır. İkinci koşu bir şey değiştirmez.
-CREATE TABLE kalite_merkezi_td_kalite_bilgisi (
+-- Firmaya bağlanamayan kayıt kopyalanmaz, sayısı NOTICE ile yazılır. İkinci koşu var olan satırı (elle yazılmış dahil) ezmez.
+CREATE TABLE IF NOT EXISTS kalite_merkezi_td_kalite_bilgisi (
   firma_id int PRIMARY KEY CONSTRAINT kalite_merkezi_td_kalite_bilgisi_firma REFERENCES musteri_tedarikci_firma (id),
   kritiklik text CONSTRAINT kalite_merkezi_td_kalite_bilgisi_kritiklik CHECK (kritiklik IS NULL OR kritiklik IN ('Kritik', 'Önemli', 'Standart')),
   yetkili_distributor text CONSTRAINT kalite_merkezi_td_kalite_bilgisi_yetkili
@@ -25,13 +25,13 @@ CREATE TABLE kalite_merkezi_td_kalite_bilgisi (
 
 -- Kopyalanan eski kayıtlar: bu kayıtların kopyalanan alanlarına genel yazma 409 alır (çift kaynak yok). Bir kayıt adla birden çok firmaya
 -- düşebilir (4513 D6 eşlemesi), anahtar ikilidir. Defterdir: satır değişmez, silinmez.
-CREATE TABLE kalite_merkezi_td_kalite_bilgisi_kaynagi (
+CREATE TABLE IF NOT EXISTS kalite_merkezi_td_kalite_bilgisi_kaynagi (
   kayit_kimligi text NOT NULL,
   firma_id int NOT NULL CONSTRAINT kalite_merkezi_td_kalite_bilgisi_kaynagi_firma REFERENCES kalite_merkezi_td_kalite_bilgisi (firma_id),
   zaman timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (kayit_kimligi, firma_id)
 );
-CREATE TRIGGER kalite_merkezi_td_kalite_bilgisi_kaynagi_yalniz_ekleme BEFORE UPDATE OR DELETE ON kalite_merkezi_td_kalite_bilgisi_kaynagi
+CREATE OR REPLACE TRIGGER kalite_merkezi_td_kalite_bilgisi_kaynagi_yalniz_ekleme BEFORE UPDATE OR DELETE ON kalite_merkezi_td_kalite_bilgisi_kaynagi
   FOR EACH ROW EXECUTE FUNCTION yalniz_ekleme();
 
 WITH kayit AS (
@@ -53,7 +53,7 @@ WITH kayit AS (
   FROM kalite_merkezi_belge WHERE koleksiyon = 'sup' AND govde IS NOT NULL
 ), firma AS (
   SELECT id, lower(btrim(coalesce(kod, ''), E' \t\r\n ') COLLATE "tr-TR-x-icu") AS kod, lower(btrim(ad, E' \t\r\n ') COLLATE "tr-TR-x-icu") AS ad
-  FROM musteri_tedarikci_firma
+  FROM musteri_tedarikci_firma WHERE tur IN ('tedarikci', 'ikisi')
 ), bag AS (
   SELECT f.id AS fid, k.*
   FROM kayit k JOIN firma f
@@ -88,7 +88,13 @@ ON CONFLICT DO NOTHING;
 DO $$
 DECLARE
   bagsiz bigint;
+  coklu bigint;
 BEGIN
+  SELECT count(*) INTO coklu FROM (
+    SELECT kayit_kimligi FROM kalite_merkezi_td_kalite_bilgisi_kaynagi GROUP BY kayit_kimligi HAVING count(*) > 1) c;
+  IF coklu > 0 THEN
+    RAISE NOTICE 'kalite_merkezi_td_kalite_bilgisi: % eski tedarikçi kaydı aynı ad ya da kodlu birden çok firmaya kopyalandı; firma kartlarında denetlenir.', coklu;
+  END IF;
   SELECT count(*) INTO bagsiz FROM kalite_merkezi_belge b
   WHERE b.koleksiyon = 'sup' AND b.govde IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM kalite_merkezi_td_kalite_bilgisi_kaynagi k WHERE k.kayit_kimligi = b.kimlik);

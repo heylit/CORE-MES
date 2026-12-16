@@ -24,8 +24,8 @@ describe('Tedarikçi kalite bilgisi göçü (gerçek PostgreSQL)', () => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
     return ortam;
   };
-  const firma = async (ad: string, kod: string | null) =>
-    (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, kod, tur, olusturan_id) VALUES ($1, $2, 'tedarikci', $3) RETURNING id", [ad, kod, kisi]))!.id;
+  const firma = async (ad: string, kod: string | null, tur = 'tedarikci') =>
+    (await o().sahip.tek<{ id: number }>('INSERT INTO musteri_tedarikci_firma (ad, kod, tur, olusturan_id) VALUES ($1, $2, $3, $4) RETURNING id', [ad, kod, tur, kisi]))!.id;
   const kayit = (kimlik: string, govde: object, kim = kisi) =>
     o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('sup', $1, $2, $3)", [kimlik, JSON.stringify(govde), kim]);
   interface Satir {
@@ -60,6 +60,8 @@ describe('Tedarikçi kalite bilgisi göçü (gerçek PostgreSQL)', () => {
     const baska = await firma('Deneme Başka', 'ORN-K7');
     const iki = await firma('Deneme İki Kayıt', 'ORN-K4');
     const adli = await firma('IŞIK DENEME', null);
+    const musteri = await firma('Bağsız Kayıt', null, 'musteri');
+    const kodFarkli = await firma('x', 'ORN-K8');
     await kayit('S1', { firmaId: kimlikli, kod: 'ORN-K7', ad: 'Deneme Başka', kritik: 'Standart', yetkili: 'Evet', serts: ['ISO 9001', ' '], sertBitis: '2027-03-01',
       sonDenetim: '2026-05-01', iletisim: ' ORN irtibat ', not: 'ORN flow-down' });
     await kayit('S4', { kod: 'ORN-K4', ad: 'x', kritik: 'Standart', serts: ['ISO 9001'], sertBitis: '2027-06-01', sonDenetim: '2026-01-01', not: 'eski not' });
@@ -85,6 +87,8 @@ describe('Tedarikçi kalite bilgisi göçü (gerçek PostgreSQL)', () => {
       firma_id: adli, kritiklik: null, yetkili_distributor: null, sertifikalar: [], sertifika_bitisi: null, son_denetim: null,
       kalite_irtibati: null, flow_down_notu: null, kaynak: 'gecis', kisi_id: kisi,
     });
+    assert.equal(s.has(musteri), false, 'yalnız müşteri olan firma eşleşmez');
+    assert.equal(s.has(kodFarkli), false, 'iki tarafta kod varsa ad eşlemesi yapılmaz');
     assert.equal(s.size, 3, 'bağsız kayıt kopyalanmaz');
     assert.deepEqual(await kaynaklar(), [`S1>${kimlikli}`, `S4>${iki}`, `S5>${iki}`, `S6>${adli}`]);
     assert.deepEqual(await o().sahip.sorgu("SELECT kimlik, govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'sup' ORDER BY kimlik"), onceki, 'eski kayıt değişmez');
@@ -100,5 +104,21 @@ describe('Tedarikçi kalite bilgisi göçü (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_td_kalite_bilgisi (firma_id, kritiklik, kaynak) VALUES ($1, 'Kritik', 'elle')", [f]);
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_td_kalite_bilgisi_kaynagi (kayit_kimligi, firma_id) VALUES ('SX', $1)", [f]);
     await assert.rejects(o().sahip.sorgu("DELETE FROM kalite_merkezi_td_kalite_bilgisi_kaynagi WHERE kayit_kimligi = 'SX'"));
+  });
+  test('ikinci koşu: satırlar ve kaynak defteri aynı kalır; elle yazılmış satır ezilmez', async () => {
+    const elle = await firma('Deneme Elle', 'ORN-K10');
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_td_kalite_bilgisi (firma_id, kritiklik, kaynak) VALUES ($1, 'Standart', 'elle')", [elle]);
+    await kayit('S10', { kod: 'ORN-K10', ad: 'Deneme Elle', kritik: 'Kritik', serts: ['AS9100'] });
+    const iki = (await o().sahip.tek<{ id: number }>("SELECT id FROM musteri_tedarikci_firma WHERE kod = 'ORN-K4'"))!.id;
+    await o().sahip.sorgu("UPDATE kalite_merkezi_td_kalite_bilgisi SET kritiklik = 'Önemli', kaynak = 'elle' WHERE firma_id = $1", [iki]);
+    const onceSatir = await satirlar();
+    const onceKaynak = await kaynaklar();
+    const ikinci = `29991231235959_${GOC.slice(15)}`;
+    await copyFile(join(GOC_KLASORU, GOC), join(klasor, ikinci));
+    assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [ikinci]);
+    assert.deepEqual(await satirlar(), onceSatir);
+    assert.equal(onceSatir.get(elle)?.kritiklik, 'Standart');
+    assert.equal(onceSatir.get(iki)?.kritiklik, 'Önemli');
+    assert.deepEqual(await kaynaklar(), onceKaynak);
   });
 });

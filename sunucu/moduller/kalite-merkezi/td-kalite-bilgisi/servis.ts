@@ -41,6 +41,8 @@ export async function eskiKaydiDenetle(db: Db, kimlik: string, onceki: Record<st
 export async function eskiKaydiBagla(db: Db, kimlik: string, govde: Record<string, unknown>, kisiId: number): Promise<void> {
   const firmaId = tedarikciFirmaKimligi(govde);
   if (typeof firmaId !== 'number' || (await sorgular.kopyalandiMi(db, kimlik))) return;
+  const f = await firmaOzeti(db, firmaId);
+  if (f === null || !tedarikciFirmasiMi(f)) return;
   if (!(await sorgular.satirVarMi(db, firmaId))) await sorgular.ekle(db, firmaId, eskiKayittanKaliteBilgisi(govde), kisiId, 'gecis');
   await sorgular.kaynakEkle(db, kimlik, firmaId);
 }
