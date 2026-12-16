@@ -91,7 +91,7 @@ describe('823 Ara kartın birimi adettir', () => {
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
     await within(bolge).findByRole('button', { name: 'OP 20 Tornalama' });
     // 2558 b/6: ara kartlar varsayılan olarak rozettir; kutu olarak ⋯ menüsünden açılır.
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Diğer rota işlemleri' }));
+    fireEvent.click(within(bolge).getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Ara kartları göster' }));
     const birim = (k: Element | null) => k?.querySelector('.tc-rr1-cq small')?.textContent;
     const ara = [...bolge.querySelectorAll('.tc-rr1-cip-arahal')];
