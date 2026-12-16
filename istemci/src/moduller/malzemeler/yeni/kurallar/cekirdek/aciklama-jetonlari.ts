@@ -9,3 +9,17 @@ export function hammaddeJetonlari(aileler: Readonly<Record<string, { opts: reado
   Object.values(aileler).forEach((f) => f.opts.forEach((o) => { if (!m.has(o.k)) m.set(o.k, o.ad); }));
   return [...m];
 }
+
+// 4522: ticari adımdaki bilgiler de kalıba yazılabilir. Liste türün ticari adımında görünen alanlardır; değer kartta yoksa boş yazılır.
+export function ticariJetonlari(tur: string): [string, string][] {
+  const y: [string, string][] = [['birim', 'Stok birimi'], ['erp', 'ERP kodu']];
+  if (tur === 'yarimamul' || tur === 'mamul') y.push(['tedarik', 'Tedarik tipi (Üretim, Fason üretim, Satın alma)']);
+  if (tur !== 'mamul') y.push(['tedarikci', 'Tedarikçi']);
+  if (tur === 'sarf') y.push(['marka', 'Marka']);
+  if (tur === 'sarf' || tur === 'ticari_mal') y.push(['urunKodu', 'Üretici ürün kodu']);
+  if (tur !== 'hizmet' && tur !== 'hammadde') y.push(['depoYeri', 'Depo yeri']);
+  if (tur === 'mamul' || tur === 'ticari_mal') y.push(['gtin', 'Barkod (GTIN)'], ['gtip', 'GTİP'], ['mensei', 'Menşei']);
+  if (tur === 'mamul' || tur === 'yarimamul') y.push(['yerlilik', 'Yerlilik oranı']);
+  if (tur !== 'demirbas' && tur !== 'hizmet') y.push(['sertifika', 'Sertifika']);
+  return y;
+}
