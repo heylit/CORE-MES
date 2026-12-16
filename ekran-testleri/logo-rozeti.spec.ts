@@ -60,6 +60,8 @@ async function siparisAc(page: Page): Promise<number> {
 
 test('malzeme kataloğunda Logo sütunu durum ve nedeni yazar', async ({ page, ag, ac }) => {
   const turler = await rozetleriYonlendir(page);
+  // 4520 a: Logo sütunu varsayılan gizli; kayıtlı sütun tercihiyle açılır.
+  await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
   await ac('/malzemeler');
   const tablo = page.getByRole('table', { name: 'Malzeme kataloğu' });
   await expect(tablo.locator('.tc-logo-rozet').first()).toBeVisible();

@@ -63,8 +63,7 @@
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2);
 }
 
-/* 3275 a: katalog düz tablodur. Tür rengi Malzeme hücresinin başında ince şerit; tür ve kategori künyesi ortak/TurKunyesi'nde. */
-.tc-mk-serit { flex: none; align-self: stretch; width: var(--b-1); min-height: var(--b-5); border-radius: var(--yari-1); background: var(--tur-renk); }
+/* 3275 a, 4520 a: katalog düz tablodur; tür kod hücresinde tek rozetle görünür, künye ortak/TurKunyesi'nde. */
 /* Kategori alt grubu: başında tür renginde nokta; kategorisiz grup soluk. */
 .tc-mk-grup-kat { display: inline-flex; align-items: center; gap: var(--b-2); font-weight: 700; }
 .tc-mk-grup-kat::before { content: ""; width: var(--b-2); height: var(--b-2); border-radius: 50%; background: var(--tur-renk); }
@@ -236,8 +235,8 @@
 .tc-mk-alt-form-dugmeler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 /* 3881: telefonda da tablo; kod sütunu solda sabit, kod tam görünür, öteki sütunlar yana kayar. */
 @media (max-width: 767px) {
-  /* Tür simgesi ya da küçük resim telefonda yer tutar; tür kodun önekinde ve şeritte zaten görünür. */
-  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme > :is(.tc-mk-serit, .tc-mk-serit + *) { display: none; }
+  /* Küçük resim telefonda yer tutar; tür kod hücresindeki rozette görünür. */
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme > .tc-mk-resim { display: none; }
   /* Kod tek satırdır ve kısa (ör. HM-ORN-00001): ortak dar ekran sınırı (kabın %60'ı, kırılır) yerine sütun kodu kadar geniş;
      seçim kutusu ve kod sabit kalır, öteki sütunlara kabın yarısından fazlası kalır. */
   .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol[data-sutun="malzeme"] { max-inline-size: none; white-space: nowrap; }

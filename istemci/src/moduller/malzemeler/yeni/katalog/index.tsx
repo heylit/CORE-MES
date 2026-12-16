@@ -122,8 +122,10 @@ function sutunlar(
                 <span className="tc-gizli-etiket">{`${x.com.kod} seç`}</span>
               </label>
             </span>
-            <span className="tc-mk-serit" aria-hidden="true" />
-            <SatirResmi tur={x.tur} no={k.no} ad={`${x.com.kod} ${x.com.ad}`.trim()} simge={K.kartIkon(x, b)} resimler={resimler} />
+            {/* 4520 a: tür kod hücresinde tek rozetle görünür; renk şeridi ve tür simgesi yok, resimli türde küçük resim kalır. */}
+            {resimliTur(x.tur) && resimler.get(k.no) && (
+              <span className="tc-mk-resim"><SatirResmi tur={x.tur} no={k.no} ad={`${x.com.kod} ${x.com.ad}`.trim()} simge={K.kartIkon(x, b)} resimler={resimler} /></span>
+            )}
             <TurluKod kod={x.com.kod} tur={tur} kisa={turKisa(tur, b)} ad={turAdi(tur, b)} />
           </div>
         );

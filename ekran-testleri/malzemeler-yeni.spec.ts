@@ -164,32 +164,27 @@ test.describe('M2 katalog', () => {
     await tasmaz(page);
   });
 
-  // 3275 a: katalog düz tablodur; satır tür ve kategori başlıkları altında, tür rengi Malzeme hücresinde ince şerit, seçim kutusu
-  // Malzeme hücresinde (ayrı başlıksız sütun yok).
-  test('gruplu tablo: tür ve kategori başlıkları, Malzeme hücresinde tür rengi şerit ve seçim kutusu (3275 a)', async ({ page, ac }) => {
+  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Kalite, Form, Ölçü, Onay;
+  // kod hücresinde seçim kutusu ve tek tür rozeti, renk şeridi yok; tablo 1280'de yatay kaymadan sığar.
+  test('sade tablo: düz liste, altı sütun, kod hücresinde seçim kutusu ve tek rozet (4520 a)', async ({ page, ac }) => {
     await ac('/malzemeler');
     const tablo = page.locator('.tc-mk-ana .tc-tablo');
     await expect(tablo.locator('tbody tr[data-satir]').first()).toBeVisible();
-    await expect(tablo.locator('tbody tr.tc-tablo-grup').first().getByRole('button')).toHaveAttribute('aria-expanded', 'true');
-    const olcu = await tablo.evaluate((el) => {
-      const serit = el.querySelector('tbody tr[data-satir] .tc-mk-serit');
-      return {
-        ilkBaslik: el.querySelector('thead th')?.textContent?.trim() ?? null,
-        seritGenislik: serit ? serit.getBoundingClientRect().width : 0,
-        seritRenk: serit ? getComputedStyle(serit).backgroundColor : '',
-        kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
-      };
-    });
-    // 4350: telefonda (767 px ve altı) sabit kod sütunu dardır: başlık "Kod", şerit ve simge gizli (Arayüz ön bakışı).
-    const telefon = (page.viewportSize()?.width ?? 1280) <= 767;
-    expect(olcu.ilkBaslik).toMatch(telefon ? /^Kod/ : /^Malzeme kodu/);
-    if (telefon) expect(olcu.seritGenislik).toBe(0);
-    else {
-      expect(olcu.seritGenislik).toBeGreaterThan(0);
-      expect(olcu.seritRenk).not.toBe('rgba(0, 0, 0, 0)');
-    }
+    await expect(tablo.locator('tbody tr.tc-tablo-grup')).toHaveCount(0);
+    const olcu = await tablo.evaluate((el) => ({
+      basliklar: [...el.querySelectorAll<HTMLElement>('thead tr:first-child th[data-sutun]')].map((th) => th.dataset['sutun']),
+      serit: el.querySelectorAll('.tc-mk-serit').length,
+      rozet: [...el.querySelectorAll('tbody tr[data-satir] td[data-sutun="malzeme"]')].every((td) => td.querySelectorAll('.tc-tk-kod').length === 1),
+      kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
+    }));
+    expect(olcu.basliklar).toEqual(['malzeme', 'ad', 'kalite', 'form', 'olcu', 'onay']);
+    expect(olcu.serit).toBe(0);
+    expect(olcu.rozet).toBe(true);
     expect(olcu.kutu).toBe(true);
-    // Tablo kendi içinde yatay kayabilir: Logo sütunu varsayılan açıktır (3344 b, 3275 a'nın 1280 sığma şartı bu katalog için kalktı); sayfa taşmaz.
+    if ((page.viewportSize()?.width ?? 0) >= 1280) {
+      const kap = page.locator('.tc-mk-ana .tc-tablo-kap');
+      expect(await kap.evaluate((el) => el.scrollWidth - el.clientWidth), '1280de tablo yatay kaymaz').toBeLessThanOrEqual(1);
+    }
     await tasmaz(page);
   });
 
