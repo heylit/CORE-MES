@@ -5,7 +5,7 @@ import { TD_DURUMLARI, TD_DURUM_ADLARI, TD_SECILEBILIRLIK } from '#paylasilan/so
 import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import type { TdCevap } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import {
-  ayEkle, cevapReddi, dfDoldu, eskiDurumKarsiligi, durumKorunur, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
+  ayEkle, cevapReddi, dfDoldu, eskiDurumKarsiligi, tablodanDurum, durumKorunur, dortGozReddi, elleGecisReddi, isGunuFarki, listeSatiri, listeUyarilari, gunEkle, muafiyetReddi, muafiyetSonrakisi, onayKarari, puanla, sonucHesapla,
 } from './kurallar.ts';
 
 describe('Tedarikçi değerlendirme durumu (4513)', () => {
@@ -18,6 +18,11 @@ describe('Tedarikçi değerlendirme durumu (4513)', () => {
     assert.deepEqual((['uygun_degil', 'askida', 'listeden_cikarildi'] as const).map(eskiDurumKarsiligi), ['Askıda', 'Askıda', 'Askıda']);
     assert.equal(eskiDurumKarsiligi('onay_bekliyor'), 'Aday');
     assert.deepEqual(new Set(TD_DURUMLARI.map(eskiDurumKarsiligi).filter((x) => x !== null)), new Set(KM_TEDARIKCI_DURUMLARI));
+  });
+
+  test('Risk D6-5: geçiş satırının kaynağı eski Kalite kaydı; öteki satırlar değerlendirme', () => {
+    assert.equal(tablodanDurum({ durum: 'onayli', sonraki: null, kaynak: 'gecis' }, null).kaynak, 'kalite_kaydi');
+    for (const kaynak of ['degerlendirme', 'elle']) assert.equal(tablodanDurum({ durum: 'onayli', sonraki: null, kaynak }, null).kaynak, 'degerlendirme');
   });
 
   test('teklif ve sipariş seçilebilirliği karar 4513 madde 7 b ile aynı', () => {

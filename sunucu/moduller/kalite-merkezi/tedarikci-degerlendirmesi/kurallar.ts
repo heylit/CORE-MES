@@ -114,8 +114,9 @@ export const dortGozReddi = (onaylayanId: number, gonderenId: number | null, yaz
 
 // TDK-8 (D3): değerlendirme tablosunda durum satırı olan firmada durum oradan okunur; olmayanda eski Kalite kaydından (geri düşme D6'da
 // kalkar). İlk puan son onaylanan değerlendirmenin puanıdır; anlık puan 4509 ile gelir (null).
-export function tablodanDurum(d: { durum: string; sonraki: string | null }, ilkPuan: number | null): TdFirmaDurumu {
-  return { durum: d.durum as TdDurumu, kaynak: 'degerlendirme', ilkPuan, anlikPuan: null, sonrakiDegerlendirme: d.sonraki };
+// Geçiş satırı (D6) kaynağını eski Kalite kaydı olarak gösterir (Risk D6-5); öteki satırlar değerlendirme ya da elle yazılmıştır.
+export function tablodanDurum(d: { durum: string; sonraki: string | null; kaynak?: string }, ilkPuan: number | null): TdFirmaDurumu {
+  return { durum: d.durum as TdDurumu, kaynak: d.kaynak === 'gecis' ? 'kalite_kaydi' : 'degerlendirme', ilkPuan, anlikPuan: null, sonrakiDegerlendirme: d.sonraki };
 }
 
 // TDK-9 (D4): muafiyet önerisi ret nedeni; yoksa null. EYDEP bitişsiz ya da geçmiş bitişle önerilmez; öteki türlerde bitiş yazılmaz.

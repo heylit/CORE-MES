@@ -27,8 +27,8 @@ describe('Tedarikçi değerlendirme geçiş göçü (gerçek PostgreSQL)', () =>
     (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, kod, tur, olusturan_id) VALUES ($1, $2, 'tedarikci', $3) RETURNING id", [ad, kod, kisi]))!.id;
   const kayit = (kimlik: string, govde: object, kim = kisi) =>
     o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('sup', $1, $2, $3)", [kimlik, JSON.stringify(govde), kim]);
-  const durumlar = async () => new Map((await o().sahip.sorgu<{ firma_id: number; durum: string; kaynak: string; kisi_id: number }>(
-    'SELECT firma_id, durum, kaynak, kisi_id FROM kalite_merkezi_td_durum')).map((d) => [d.firma_id, d]));
+  const durumlar = async () => new Map((await o().sahip.sorgu<{ firma_id: number; durum: string; kaynak: string; kisi_id: number; zaman: string }>(
+    "SELECT firma_id, durum, kaynak, kisi_id, to_char(zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS zaman FROM kalite_merkezi_td_durum")).map((d) => [d.firma_id, d]));
 
   before(async () => {
     ortam = await testSemasiAc('kmtdg');
@@ -63,6 +63,10 @@ describe('Tedarikçi değerlendirme geçiş göçü (gerçek PostgreSQL)', () =>
     await kayit('S5', { kod: 'ORN-K4', ad: 'y', onay: 'Askıda' }, kisi2);
     await kayit('S6', { kod: 'ORN-K5', ad: 'z', onay: 'Askıda' });
     await kayit('S7', { kod: 'ORN-K6', ad: 'z', onay: 'Belirsiz' });
+    // Risk D6-3: bölünmez boşluk da kırpılır; Risk D6-1: zaman kaydın değiştiği andır (kategori askısının tarihi).
+    const nbsp = await firma('Deneme Nbsp', null);
+    await kayit('S8', { kod: '', ad: '\u00a0deneme nbsp\u00a0', onay: 'Askıda' });
+    await o().sahip.sorgu("UPDATE kalite_merkezi_belge SET degisti = '2026-11-03T10:00:00Z' WHERE koleksiyon = 'sup' AND kimlik IN ('S5', 'S8')");
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, kisi_id) VALUES ($1, 'onayli', 'degerlendirme', $2)", [dolu, kisi]);
     await copyFile(join(GOC_KLASORU, GOC), join(klasor, GOC));
     assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [GOC]);
@@ -72,16 +76,18 @@ describe('Tedarikçi değerlendirme geçiş göçü (gerçek PostgreSQL)', () =>
     assert.equal(d.get(kodlu)?.durum, 'onayli');
     assert.equal(d.get(adli)?.durum, 'aday');
     assert.equal(d.get(iki)?.durum, 'askida');
+    assert.equal(d.get(iki)?.zaman, '2026-11-03 10:00');
+    assert.deepEqual([d.get(nbsp)?.durum, d.get(nbsp)?.zaman], ['askida', '2026-11-03 10:00']);
     assert.equal(d.get(iki)?.kisi_id, kisi2);
     assert.equal(d.get(dolu)?.kaynak, 'degerlendirme');
     assert.equal(d.has(gecersiz), false);
     assert.equal(d.get(kodlu)?.kaynak, 'gecis');
     const gecmis = await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_td_durum_gecmisi WHERE kaynak = 'gecis'");
-    assert.equal(gecmis[0]?.n, 4);
+    assert.equal(gecmis[0]?.n, 5);
     // İkinci koşu: aynı dosya en sona sıralanan adla yeniden uygulanır.
     await copyFile(join(GOC_KLASORU, GOC), join(klasor, `29991231235959_${GOC}`));
     assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [`29991231235959_${GOC}`]);
-    assert.equal((await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_td_durum_gecmisi WHERE kaynak = 'gecis'"))[0]?.n, 4);
+    assert.equal((await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_td_durum_gecmisi WHERE kaynak = 'gecis'"))[0]?.n, 5);
     assert.equal((await durumlar()).size, d.size);
   });
 });

@@ -129,15 +129,6 @@ export async function acikKayitSayisi(db: Db, koleksiyon: string, kapaliDurum: s
   return satir?.sayi ?? 0;
 }
 
-// Silinmiş kaydın gövdesi null olduğundan onayı da yoktur.
-export function onayiOlanlar(db: Db, koleksiyon: string, onay: string): Promise<{ kimlik: string; kod: string | null; ad: string }[]> {
-  return db.sorgu(
-    `SELECT kimlik, nullif(btrim(govde->>'kod'), '') AS kod, btrim(coalesce(govde->>'ad', '')) AS ad
-     FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND govde->>'onay' = $2 ORDER BY kimlik`,
-    [koleksiyon, onay],
-  );
-}
-
 export async function karantinaYaz(db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO kalite_merkezi_karantina (ncr_kimlik, stok_hareketi_id, kisi_id) VALUES ($1, $2, $3)', [ncrKimlik, stokHareketiId, kisiId]);
 }

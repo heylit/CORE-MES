@@ -163,7 +163,7 @@ export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikler
   const tdDurumlari = new Map((td.data?.firmalar ?? []).map((f) => [f.id, f.durum]));
   const tdDurumu = (s: Satir): TdDurumu | null => (typeof s.firmaId === 'number' ? tdDurumlari.get(s.firmaId) ?? null : null);
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'kod', baslik: 'Tedarikçi', hucre: (s) => <><span className="mono">{s.kod}</span><span className="tc-km-iki">{s.ad}</span></>, csv: (s) => `${s.kod ?? ''} ${s.ad ?? ''}` },
+    { anahtar: 'kod', baslik: 'Tedarikçi', hucre: (s) => <><span className="mono tc-km-kod">{s.kod}</span><span className="tc-km-iki">{s.ad}</span></>, csv: (s) => `${s.kod ?? ''} ${s.ad ?? ''}` },
     { anahtar: 'kategori', baslik: 'Kategori', hucre: (s) => <>{s.kategori ?? ''}<span className="tc-km-iki">{s.kritik ?? ''}</span></>, csv: (s) => s.kategori ?? '' },
     { anahtar: 'serts', baslik: 'Sertifikalar', hucre: (s) => (s.serts ?? []).join(', ') || YOK },
     { anahtar: 'sertBitis', baslik: 'Sertifika bitişi', kirilmaz: true, hucre: (s) => trd(s.sertBitis), csv: (s) => s.sertBitis ?? '' },
@@ -172,7 +172,8 @@ export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikler
     { anahtar: 'sinif', baslik: 'Sınıf', hucre: (s) => <Damga ton={s.not_.ton}>{s.not_.metin}</Damga>, csv: (s) => s.not_.metin },
     { anahtar: 'ncr', baslik: 'NCR (12 ay)', hizala: 'sag', mono: true, hucre: (s) => s.ncrSayisi },
     {
-      anahtar: 'onay', baslik: 'Değerlendirme', hucre: (s) => <Damga ton={durumTonu(tdDurumu(s))}>{durumAdi(tdDurumu(s))}</Damga>,
+      anahtar: 'onay', baslik: 'Değerlendirme',
+      hucre: (s) => { const d = tdDurumu(s); return d === null ? <span className="tc-km-soluk">{YOK}</span> : <Damga ton={durumTonu(d)}>{durumAdi(d)}</Damga>; },
       csv: (s) => durumAdi(tdDurumu(s)),
     },
     { anahtar: 'risk', baslik: 'Risk', hucre: (s) => (s.risk.length ? <span className="tc-km4-risk">{s.risk.join('; ')}</span> : <span className="tc-km-soluk">{YOK}</span>), csv: (s) => s.risk.join('; ') },
