@@ -6,16 +6,15 @@ import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { SiparisAyrintisi, SiparisListeKalemi, SiparisListeSatiri, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sutun,
+  Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { LogoSenkronDugmesi } from '../logo/disari.ts';
+import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
-import { SiparisAlmaPaneli } from './LogodanAl.tsx';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import { kayittanKagit, pdfSutunu } from './pdf-sutunu.tsx';
@@ -98,14 +97,9 @@ export function SiparisListesi() {
   const yazabilir = useYazabilir();
   const yeni = useYeniForm(yazabilir);
   const fiyatGorur = useFiyatGorur();
-  // 4174: "Logo'dan al" Logo araması açıkken ve yalnız sipariş açıp fiyat görebilene (sunucu da 403 verir); durum LogoBelgeAramasi ile aynı önbellekte.
-  const logoAramaAcik = useQuery({
-    queryKey: ['logo', 'belge-arama-durumu'],
-    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
-    staleTime: 60_000,
-    retry: false,
-    enabled: yazabilir && fiyatGorur,
-  }).data?.acik === true;
+  // 4515 (A): Logo'dan gelip CORE'a alınamayan siparişler "Logo'da eksik" sekmesinde salt okunur; senkron kapalıysa sekme yoktur.
+  const [logoSekme, logoSekmeYaz] = useState(false);
+  const logoEksik = logoEksikSayisi(useLogoAyna('satis-siparisi').data);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'] },
@@ -276,6 +270,12 @@ export function SiparisListesi() {
     firma: { deger: firma, degistir: (f) => { firmaYaz(f); liste.sayfaDegistir(1); } },
   });
 
+  const sekmeler: readonly Sekme<SiparisSekmesi | 'logo'>[] = logoEksik === null
+    ? SIPARIS_SEKMELERI : [...SIPARIS_SEKMELERI, { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: logoEksik }];
+  const sekmeSecici = (
+    <Sekmeler etiket="Sipariş durumu" sekmeler={sekmeler} secili={logoSekme && logoEksik !== null ? 'logo' : sekme}
+      sec={(d) => { logoSekmeYaz(d === 'logo'); if (d !== 'logo') liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d }); }} />
+  );
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -285,17 +285,22 @@ export function SiparisListesi() {
         baslik="Satış siparişleri"
         sag={(
           <span className="tc-sp-islemler">
-            <LogoSenkronDugmesi tur="satis-siparisi" />
-            <LogoBelgeAramasi tur="satis-siparisi" alma={yazabilir && fiyatGorur && logoAramaAcik ? (q) => <SiparisAlmaPaneli aranan={q} /> : undefined} />
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}
-            <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void siparisler.refetch(); }} yukleniyor={siparisler.isFetching} />
+            {/* 4515: Logo durumu ve yenile tek kutu; yenile yazabilende Logo turunu da ister. "Logo'da ara" kalktı. */}
+            <LogoSenkronDugmesi tur="satis-siparisi" turIster={yazabilir} tazeleniyor={siparisler.isFetching} tabloda={() => logoSekmeYaz(true)}
+              yenilendi={() => { void siparisler.refetch(); void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satis-siparisi'] }); }} />
           </span>
         )}
       >
         {izgara.gorunumler}
         {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
         {izgara.suzgecNotu}
-        {siparisler.isError ? (
+        {logoSekme && logoEksik !== null ? (
+          <>
+            <div className="tc-ayna-sekmeler">{sekmeSecici}</div>
+            <LogoAynaTablosu tur="satis-siparisi" />
+          </>
+        ) : siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />
         ) : (
           <Tablo
@@ -306,7 +311,7 @@ export function SiparisListesi() {
             izgara={sunucuSuzgec}
             arac={{
               ...izgara.arac,
-              sol: <Sekmeler etiket="Sipariş durumu" sekmeler={SIPARIS_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
+              sol: sekmeSecici,
             }}
             satirAnahtari={(s) => (s.kalemi ? `k${String(s.kalemi.id)}` : s.id)}
             altSatirlar={kalemSatirlari}

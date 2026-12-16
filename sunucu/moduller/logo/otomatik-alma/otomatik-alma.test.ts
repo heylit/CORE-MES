@@ -152,7 +152,7 @@ describe('otomatik alma ucu ve işi (4422 D1, gerçek PostgreSQL)', () => {
   test('OA-1 anahtar kapalı: şerit "kapali", listeler boş; satın alma türü de okunur (kendi yetkisiyle)', async () => {
     const r = await oku('oa-satis', 'satis-siparisi');
     assert.equal(r.durum, 200);
-    assert.deepEqual(r.govde, { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] });
+    assert.deepEqual(r.govde, { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 0, alinamayanlar: [], sonAlinanlar: [] });
     assert.equal((await oku('oa-satis', 'satis-teklifi')).govde.durum, 'kapali');
     assert.equal((await oku('oa-satinalma', 'satin-alma-siparisi')).durum, 200);
   });

@@ -20,8 +20,8 @@ import { logodanTalepAl, logodanTalepOnizle } from './logodan-talep-alma.ts';
 import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, logodanTalepAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import { aynaListesi, elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -342,6 +342,19 @@ export const uclar = [
       if (kullanici === null || !OTOMATIK_ALMA_YETKISI[sorgu.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       const fiyatGorur = OTOMATIK_ALMA_FIYAT[sorgu.tur].some((i) => islemVarMi(kullanici, i));
       return otomatikAlmaCevabi(db, sorgu.tur, { fiyatGorur, kopruVar: ortamKoprusu !== null, simdi: new Date() });
+    },
+  }),
+  // 4515: listelerde salt okunur satırlar (CORE'a alınamayan fişler), sayfalı. Yetki ve fiyat şeritle aynı; Logo'ya istek atmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/ayna/liste',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    sorgu: logoAynaListesiSorgusu,
+    cevap: logoAynaListesiCevabi,
+    isle: ({ db, kullanici, sorgu }) => {
+      if (kullanici === null || !OTOMATIK_ALMA_YETKISI[sorgu.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      const fiyatGorur = OTOMATIK_ALMA_FIYAT[sorgu.tur].some((i) => islemVarMi(kullanici, i));
+      return aynaListesi(db, sorgu.tur, { fiyatGorur, sayfa: sorgu.sayfa, sayfaBoyu: sorgu.sayfaBoyu });
     },
   }),
   // 4458: "Logo'dan yenile"; türün turunu sıradaki uyanışa ister. Yazma yetkisi türün kaydını açan işlemdir; Logo'ya bu istek atmaz.
