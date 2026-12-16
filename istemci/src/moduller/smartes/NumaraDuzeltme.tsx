@@ -10,7 +10,7 @@ type Adim = SmartesNumaraOnizlemesiCevabi['adimlar'][number];
 
 const DURUM: Record<Adim['durum'], { metin: string; ton: RozetTonu }> = {
   'cevrilecek': { metin: 'Çevrilecek', ton: 'bilgi' },
-  'smartes-cevrilmis': { metin: 'SmartES’te çevrilmiş', ton: 'bilgi' },
+  'smartes-cevrilmis': { metin: 'Çevrilmiş', ton: 'bilgi' },
   'eslesmedi': { metin: 'Eşleşmedi', ton: 'hata' },
   'coklu': { metin: 'Birden çok kayıt', ton: 'hata' },
 };
@@ -55,8 +55,7 @@ export function NumaraDuzeltme() {
     <section className="tc-gd-emir" data-sorunlu="">
       <h3 className="tc-gd-baslik">SmartES numara düzeltmesi</h3>
       <p className="tc-smartes-aciklama">
-        Bu adımlar SmartES’e numarasız gitti ve SmartES kendi numarasını verdi; numara düzeltilene kadar güncellenmez ve kapatılmaz.
-        Çevir, tek kayıtla eşleşen iş emrini CORE numarasına çevirir; birden çok kayıt ya da eşleşmeyen adım çevrilmez.
+        SmartES bu iş emirlerine kendi numarasını verdi; düzeltilene kadar güncellenmez. Çevir, tek kayıtla eşleşenleri CORE numarasına çevirir.
       </p>
       {v.ileti !== null && <p className="tc-smartes-aciklama">{v.ileti}</p>}
       <Tablo etiket="SmartES numara düzeltmesi" kip="uyarlanir" sutunlar={sutunlar} satirlar={v.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />
