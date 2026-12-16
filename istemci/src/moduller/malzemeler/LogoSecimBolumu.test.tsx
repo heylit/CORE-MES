@@ -108,7 +108,7 @@ describe('4463 seçicinin Logo bölümü', () => {
     ac();
     const b = await bolum();
     fireEvent.click(await within(b).findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 2500 }));
-    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: "Logo'dan al" })).toBeTruthy();
     // 4540 (4, 5): pencere önce ne açılacağını gösterir: Logo kodu, ad, malzeme cinsi, birim seti ve taslak notu.
     const pencere = screen.getByRole('dialog', { name: /Logo'dan al/ });
     const kunye = (dt: string) => within(pencere).getByText(dt).nextElementSibling?.textContent;
@@ -132,7 +132,7 @@ describe('4463 seçicinin Logo bölümü', () => {
     ac();
     const b = await bolum();
     fireEvent.click(await within(b).findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 2500 }));
-    await screen.findByText("Logo'dan al: ORN-LG-1040");
+    await screen.findByRole('dialog', { name: "Logo'dan al" });
     fireEvent.change(screen.getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
     await screen.findByRole('option', { name: /adet/ });
     fireEvent.change(screen.getByLabelText(/^Birim/), { target: { value: 'adet' } });

@@ -241,7 +241,7 @@ describe('4463 talep kalem seçicisinde Logo bölümü', () => {
     fireEvent.focus(kutu);
     fireEvent.change(kutu, { target: { value: 'rulman' } });
     fireEvent.click(await screen.findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 }));
-    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: "Logo'dan al" })).toBeTruthy();
     const pencere = screen.getByRole('dialog', { name: /Logo'dan al/ });
     fireEvent.change(within(pencere).getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
     await within(pencere).findByRole('option', { name: /adet/ });

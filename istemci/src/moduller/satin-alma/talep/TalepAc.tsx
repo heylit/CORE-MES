@@ -177,11 +177,13 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   };
   const ad = etiket ?? TUR_ADI[tur];
   const girdiOzellikleri = {
-    type: 'search', placeholder: tabloda !== undefined ? 'Kod, ad ya da kart no' : `${ad} kodu, adı ya da kart no; listeden seçin`, value: metin, autoComplete: 'off',
+    type: 'search', placeholder: 'Kod, ad ya da kart no', value: metin, autoComplete: 'off',
     role: 'combobox', 'aria-expanded': acik, 'aria-controls': liste, 'aria-autocomplete': 'list' as const,
     'aria-activedescendant': acik && kartlar.length > 0 ? `${liste}-${sira}` : undefined,
     onChange: (e: { target: { value: string } }) => { metinYaz(e.target.value); etkinYaz(0); acikYaz(true); },
-    onFocus: () => acikYaz(true), onClick: () => acikYaz(true), onKeyDown: tusla,
+    // 4540 (2): dar ekranda alan yukarı alınır; liste altta yer bulur, sonuç gelince sıkışmaz.
+    onFocus: (o: { currentTarget: HTMLElement }) => { if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) o.currentTarget.scrollIntoView({ block: 'start' }); acikYaz(true); },
+    onClick: () => acikYaz(true), onKeyDown: tusla,
   };
   const listeKutusu = (
     <div id={liste} ref={katman} className="sa-talep-sonuc tc-acilir-katman" role="listbox"

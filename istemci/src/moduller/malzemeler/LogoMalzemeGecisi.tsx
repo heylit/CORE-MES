@@ -709,7 +709,7 @@ export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi 
     <Pencere
       acik
       kapat={kapat}
-      baslik={`Logo'dan al: ${satir.kod}`}
+      baslik="Logo'dan al"
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
@@ -717,7 +717,7 @@ export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi 
         </>
       )}
     >
-      <form id="logo-gecis-al" onSubmit={gonder}>
+      <form id="logo-gecis-al" className="tc-lg-form" onSubmit={gonder}>
         {/* 4540 (4): ne açılacağı önce görünür; kişi onaylamadan kart açılmaz. */}
         <dl className="tc-lg-kunye">
           <div><dt>Logo kodu</dt><dd>{satir.kod}</dd></div>

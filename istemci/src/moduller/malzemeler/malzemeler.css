@@ -18,6 +18,8 @@
 
 /* Logo geçişi (3068), malzeme sekmesi: Logo ve CORE taraflarının kodu üstte, adı altta; dar ekranda kart kipinde alt alta iner. */
 .tc-lg-not { margin: 0 0 var(--b-3); color: var(--muted); }
+.tc-lg-form { display: grid; gap: var(--b-3); }
+.tc-lg-form > .tc-lg-not, .tc-lg-form > .tc-lg-kunye { margin: 0; }
 .tc-lg-kunye { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--b-2); margin: 0 0 var(--b-3); }
 .tc-lg-kunye dt { color: var(--muted); font-size: var(--yazi-s); }
 .tc-lg-kunye dd { margin: 0; overflow-wrap: anywhere; }
