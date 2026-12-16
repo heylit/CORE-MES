@@ -51,7 +51,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
     // Ret de satırın nedenini değiştirir (sunucu yazıları bırakır): her sonuçta liste ve sayılar tazelenir.
     onSettled: () => Promise.all([
       istemci.invalidateQueries({ queryKey: ['logo', 'ayna', tur] }),
-      istemci.invalidateQueries({ queryKey: ['siparisler'] }),
+      istemci.invalidateQueries({ queryKey: tur.startsWith('satin-alma') ? ['satin-alma'] : ['siparisler'] }),
     ]),
   });
   const sutunlar: Sutun<Satir>[] = [
