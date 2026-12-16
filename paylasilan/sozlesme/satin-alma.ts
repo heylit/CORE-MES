@@ -1037,6 +1037,8 @@ export const malzemeSecenekleriCevabi = z.object({
     hammadde: z.boolean().optional(),
     // 3442-2: kartın föyündeki ayrıntılar (kalite, form, ölçü, standart...); seçilince talep formunda açık görünür.
     ayrinti: z.array(z.object({ ad: z.string(), deger: z.string() })).optional(),
+    // 4533 a: Logo'dan alınmış, onay bekleyen kart; kaleme girer, talep onayı kartın onayını bekler.
+    onayBekliyor: z.boolean().optional(),
   })),
 });
 

@@ -188,6 +188,9 @@ export const ILETILER = {
   kartYok: `Malzeme kartı bulunamadı; yeni kart "${MALZEMELER_SAYFALARI[0].baslik}" sayfasında açılır.`,
   kartAktifDegil: 'Kataloğa yalnız aktif malzeme kartı bağlanır.',
   kartBirimsiz: 'Malzeme kartının birimi yok; önce kartta birimi girin.',
+  // 4533 a: Logo'dan alınıp onay bekleyen kart kaleme girer; kart onaylanana kadar talep onayı ve satın alma adımı bekler.
+  kartOnayBekliyor: (kodlar: readonly string[]): string => `Kart onay bekliyor (Logo'dan alındı): ${kodlar.join(', ')}. Kart onaylanınca devam edilir.`,
+  kartReddedildi: (kod: string): string => `${kod} kartı onayda reddedildi; kalemi başka kartla değiştirin.`,
   kurYok: (paraBirimi: string, tarih: string): string => `Finansta ${tarih} için ${paraBirimi} kuru yok; teklife o günün kurunu girin.`,
   firmaYok: 'Firma bulunamadı.',
   tedarikciVar: 'Bu firma zaten tedarikçi.',
@@ -891,6 +894,24 @@ export function talepKartiReddi(
   const izin = TALEP_TURU_KARTLARI[talepTuru];
   if (!(izin.turler as readonly string[]).includes(kart.tur)) return ILETILER.kartTuruTalepteYok;
   return izin.hizmetYonu === undefined || kart.hizmetYonu === izin.hizmetYonu ? null : ILETILER.kartTuruTalepteYok;
+}
+// 4533 a: Logo'dan alınmış, hiç aktif olmamış ve reddedilmemiş kart ("bekliyor") aktif gibi denetlenir (tür, birim yine aranır);
+// onayda reddedilen kart girmez. Logo'dan alınmamış taslak kart bugünkü gibi girmez.
+export type LogoTaslakDurumu = 'bekliyor' | 'reddedildi';
+export function logoTaslakKartReddi<K extends { kod: string; onayDurumu: string }>(
+  kart: K | undefined, durum: LogoTaslakDurumu | undefined, red: (k: K | undefined) => string | null,
+): string | null {
+  if (kart !== undefined && durum === 'reddedildi') return ILETILER.kartReddedildi(kart.kod);
+  return red(kart !== undefined && durum === 'bekliyor' ? { ...kart, onayDurumu: 'aktif' } : kart);
+}
+// 4533 a: satın alma adımı (teklif isteği, teklif, karar) eskisinden farklı yazılıyorsa ya da talep onay öncesinden ileri bir duruma
+// geçiyorsa true; onay bekleyen kartla bu adım durur. Taslak, talep onayına gönderme ve iptal serbesttir.
+const KART_BEKLEMEZ: readonly TalepDurumu[] = ['taslak', 'talep_onayda', 'iptal'];
+interface SatinAlmaAdimi { durum: TalepDurumu; teklifler: readonly unknown[]; teklifIstekleri: readonly unknown[]; karar: unknown }
+export function satinAlmaAdimiDegisti(eski: SatinAlmaAdimi | null, yeni: SatinAlmaAdimi): boolean {
+  const ileri = yeni.durum !== eski?.durum && !KART_BEKLEMEZ.includes(yeni.durum);
+  if (eski === null) return ileri || yeni.teklifler.length > 0 || yeni.teklifIstekleri.length > 0 || yeni.karar !== null;
+  return ileri || JSON.stringify([eski.teklifler, eski.teklifIstekleri, eski.karar]) !== JSON.stringify([yeni.teklifler, yeni.teklifIstekleri, yeni.karar]);
 }
 // SAT-75 (inceleme bulgusu): katalog ve tam talep uçlarında talep türü yoktur; kart iki türden birine uymalıdır
 // (fiziksel kart ya da alınan hizmet). Verilen hizmet ve listede olmayan tür satın almaya girmez.

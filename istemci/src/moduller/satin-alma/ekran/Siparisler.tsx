@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
-import { BilgiListesi, type BilgiSatiri, Dugme, LogoBelgeAramasi, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Secim, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { BilgiListesi, type BilgiSatiri, Dugme, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sekme, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
-import { LogoSenkronDugmesi } from '../../logo/disari.ts';
+import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../../logo/disari.ts';
 import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
 import { siparisAc, toast } from '../merkez/ui.ts';
@@ -15,7 +15,7 @@ import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
 import { dayDiff, fiyatKilitli, fmtDate, money, nfx, norm, todayStr } from '../merkez/util.ts';
 import { useSaIzgara } from './izgara.tsx';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
-import { S, backend, settings } from '../merkez/store.ts';
+import { S, backend, settings, yenile } from '../merkez/store.ts';
 import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
@@ -151,6 +151,11 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
   return { html, pdf, bosAyarlar: bosBantAyarlari(siparisEmriAyari(f?.icerik), logo) };
 }
 
+const logoSekmeleri = (n: number): readonly Sekme<'siparisler' | 'logo'>[] => [
+  { anahtar: 'siparisler', baslik: 'Siparişler' },
+  { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: n },
+];
+
 export function Siparisler() {
   const [bolum, bolumYaz] = useState<Bolum>('acik');
   const [tedarikci, tedarikciYaz] = useState('');
@@ -170,6 +175,19 @@ export function Siparisler() {
   }, [hedefTalep, adresYaz]);
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
+  // 4515 (A): Logo'dan gelip CORE'a alınamayan siparişler "Logo'da eksik" sekmesinde salt okunur. "Logo'da ara" kalktı; siparişler
+  // senkronla gelir. Satın alma siparişinde geçmiş fiş okunmaz, "CORE'a al" yoktur (VARSAYIM: satin-alma/servis.ts kilidi sonrası ayrı dilim).
+  const okur = yazar || yetki.var('satin-alma.oku') || yetki.var('satin-alma.onayla');
+  const [logoSekme, logoSekmeYaz] = useState(false);
+  const logoEksik = logoEksikSayisi(useLogoAyna('satin-alma-siparisi', false, okur).data);
+  const istemci = useQueryClient();
+  const [tazeleniyor, tazeleniyorYaz] = useState(false);
+  // Logo durumu ve yenile tek kutu: yenile siparişleri ve Logo satırlarını tazeler, yazanda Logo turunu da ister.
+  const listeyiTazele = () => {
+    tazeleniyorYaz(true);
+    void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satin-alma-siparisi'] });
+    void yenile().finally(() => { tazeleniyorYaz(false); });
+  };
   const [grupluyor, grupluyorYaz] = useState(false);
   const [yeniSiparis, yeniSiparisYaz] = useState(false);
   const [belge, belgeYaz] = useState<SiparisSatiri | null>(null);
@@ -342,13 +360,19 @@ export function Siparisler() {
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
-      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca siparişin sayfası açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>}
+      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca siparişin sayfası açılır." {...(okur ? { ek: <LogoSenkronDugmesi tur="satin-alma-siparisi" turIster={yazar} tazeleniyor={tazeleniyor} yenilendi={listeyiTazele} tabloda={() => logoSekmeYaz(true)} /> } : {})}
         {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
       {degerlendir && degerlendir.siparisId !== null && degerlendir.degerlendirme && (
         <SiparisDegerlendirPenceresi siparisId={degerlendir.siparisId} siparisNo={siparisEtiketi(degerlendir)} tedarikci={degerlendir.tedarikci}
           degerlendirme={degerlendir.degerlendirme} kapat={() => { degerlendirYaz(null); }} />
       )}
       {yazar && <YeniSiparisPenceresi acik={yeniSiparis} kapat={() => { yeniSiparisYaz(false); }} onaylananlar={hepsi.filter((s) => s.onaylandi)} />}
+      {logoEksik !== null && (
+        <div className="tc-ayna-sekmeler">
+          <Sekmeler etiket="Sipariş kaynağı" sekmeler={logoSekmeleri(logoEksik)} secili={logoSekme ? 'logo' : 'siparisler'} sec={(d) => logoSekmeYaz(d === 'logo')} />
+        </div>
+      )}
+      {logoSekme && logoEksik !== null ? <LogoAynaTablosu tur="satin-alma-siparisi" /> : <>
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
         izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
@@ -371,6 +395,7 @@ export function Siparisler() {
             </>
           ),
         }} />
+      </>}
       <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null, yazar) : null} kapat={() => { belgeYaz(null); }}
         {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})}
         {...(epostaAcik && belge && !belge.onaylandi ? { eposta: () => { epostaYaz({ tur: 'siparis-emri', talepId: belge.talepId, firmaId: Number(belge.supplierId), firma: belge.tedarikci }); belgeYaz(null); } } : {})} />

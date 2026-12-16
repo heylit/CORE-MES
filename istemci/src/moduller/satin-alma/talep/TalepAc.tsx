@@ -116,7 +116,23 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   const [ara, araYaz] = useState('');
   const [acik, acikYaz] = useState(false);
   const [etkin, etkinYaz] = useState(0);
-  const logo = useMalzemeLogoSecimi({ kartIsteYolu: KART_SAYFASI.yol, alindiSonra: (k) => { serbesteGec?.(k.ad ?? k.kod); } });
+  const istemci = useQueryClient();
+  // 4533 a: Logo'dan alınan kart onay bekler ama kaleme seçilir (talep onayı ve satın alma adımı kartın onayını bekler). CORE stok kodu
+  // Logo kodundan farklı olabilir: aynı kod yoksa tek onay bekleyen kart seçilir; bulunamazsa kalem Logo adıyla kart bekler (4463).
+  const logo = useMalzemeLogoSecimi({
+    kartIsteYolu: KART_SAYFASI.yol,
+    alindiSonra: (k) => {
+      const yedek = () => serbesteGec?.(k.ad ?? k.kod);
+      void istemci.fetchQuery({
+        queryKey: anahtarlar.kartlar(tur, k.kod), staleTime: 0,
+        queryFn: () => cagri.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: k.kod, tur }, ...SURE }),
+      }).then((c) => {
+        const bekleyenler = c.malzemeler.filter((x) => x.onayBekliyor === true);
+        const m = c.malzemeler.find((x) => x.kod === k.kod) ?? (bekleyenler.length === 1 ? bekleyenler[0] : undefined);
+        if (m === undefined) yedek(); else sec(m);
+      }).catch(yedek);
+    },
+  });
   const kap = useRef<HTMLDivElement>(null);
   const liste = `${useId()}-liste`;
   const { capa, katman } = useAcilirKonum<HTMLDivElement, HTMLDivElement>(acik && tabloda !== undefined);
@@ -165,6 +181,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
                 <span className="sa-talep-no">{k.kod}</span>
                 <span className="sa-talep-secenek-ad">{k.ad}</span>
                 <span className="sa-talep-not">{[k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
+                {k.onayBekliyor === true && <span className="sa-talep-secenek-rozet"><Rozet ton="uyari" gorunum="cizgi">Kart onay bekliyor</Rozet></span>}
               </div>
             )))}
       {/* 4463: CORE'da yoksa ya da azsa Logo'da da bakılır (kart B); malzeme yazabilen Logo kartını CORE'a alır, kart taslak açılır. */}
@@ -320,6 +337,8 @@ function MalzemeHucresi({ tur, sira, k, degistir, hata }: KalemOrtak) {
       )}
       {hata.malzeme !== undefined && <span className="sa-talep-alan-hata">{hata.malzeme}</span>}
       {k.kaynak && <span className="sa-talep-kaynak"><Rozet ton="uyari" gorunum="cizgi">{k.isEmriId !== null ? 'Fason adım' : k.satisSatiriId !== null ? 'Satış siparişi' : 'Plan ihtiyacı'}</Rozet> {k.kaynak}</span>}
+      {/* 4533 a: Logo'dan alınan kart onaylanınca talep onayı ve satın alma ilerler. */}
+      {k.mevcut === null && k.kart?.onayBekliyor === true && <span className="sa-talep-kaynak"><Rozet ton="uyari" gorunum="cizgi">Kart onay bekliyor</Rozet></span>}
       {k.serbest && k.kart === null && k.mevcut === null && <span className="sa-talep-kaynak"><Rozet ton="uyari">kart bekliyor</Rozet>
         {/* 3984: kartsız fason kalemi teklif ve onaydan sonra siparişte reddedilir; kart birimi adetten farklı olabilir, sonradan bağlanamaz. */}
         {k.isEmriId !== null && <span className="sa-talep-not">Siparişe gitmesi için hizmet kartını şimdi seçin.</span>}</span>}
