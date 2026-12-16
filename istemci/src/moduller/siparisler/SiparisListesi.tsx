@@ -298,7 +298,7 @@ export function SiparisListesi() {
         {logoSekme && logoEksik !== null ? (
           <>
             <div className="tc-ayna-sekmeler">{sekmeSecici}</div>
-            <LogoAynaTablosu tur="satis-siparisi" />
+            <LogoAynaTablosu tur="satis-siparisi" alabilir={yazabilir && fiyatGorur} />
           </>
         ) : siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />

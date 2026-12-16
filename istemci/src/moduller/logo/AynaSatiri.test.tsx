@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type { LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { AynaAyrintisi, AynaNo, AynaTutar, LogoSenkronDugmesi, aynaParaMetni, type LogoAynaSatiri } from './disari.ts';
 import { SENKRON_GECIKME_MS, senkronOzeti } from './LogoSenkronDugmesi.tsx';
+import { GECMIS_FIS_ILETISI } from './AynaSatiri.tsx';
 
 // SENKRON S0: değerler uydurma deneme değerleridir (ORN-).
 const SALT: LogoAynaSatiri = {
@@ -41,6 +42,13 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     expect(screen.getByRole('link', { name: 'Müşteri-Tedarikçi' }).getAttribute('href')).toBe('/musteri-tedarikci');
     expect(screen.getByRole('link', { name: 'Malzemeler' }).getAttribute('href')).toBe('/malzemeler');
     expect(screen.getByText(/kendiliğinden CORE teklif olur/)).toBeTruthy();
+    cleanup();
+    // 4515 (1 a): senkrondan önceki fiş kendiliğinden alınmaz; ayrıntı "CORE'a al" der, "kendiliğinden" demez.
+    sar(<AynaAyrintisi tur="satis-teklifi" a={{ ...SALT, gecmis: true }} />);
+    expect(screen.getByText((_, o) => o?.tagName === 'P' && (o.textContent ?? '').startsWith(GECMIS_FIS_ILETISI))).toBeTruthy();
+    expect(screen.queryByText(/kendiliğinden CORE teklif olur/)).toBeNull();
+    cleanup();
+    sar(<AynaAyrintisi tur="satis-teklifi" a={SALT} />);
     const satirlar = within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((h) => h.textContent));
     expect(satirlar).toEqual([
       ['ORN-K-1', 'ORN kalem', '2 adet', '50,00 TL', 'Var'],

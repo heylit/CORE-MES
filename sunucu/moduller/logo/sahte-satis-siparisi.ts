@@ -9,6 +9,8 @@ export interface SahteSatisVerisi {
   // 4428: liste zarfının firma ve dönemi (yardımcı ayarı); dönem değişince test listeyi yeni dönemin siparişleriyle değiştirir.
   firma: number;
   donem: number;
+  // 4515: liste her sayfada "devamı var" der (sayfa sınırına takılan, eksik okunan liste).
+  hepDevam?: boolean;
 }
 
 export function sahteSatisSiparisiKur(s: SahteKopru): SahteSatisVerisi {
@@ -24,7 +26,8 @@ export function sahteSatisSiparisiKur(s: SahteKopru): SahteSatisVerisi {
         .filter((o) => (o['logicalRef'] as number) > since && String(o['date']) >= from && (arp === null || o['arpCode'] === arp))
         .sort((a, b) => (a['logicalRef'] as number) - (b['logicalRef'] as number))
         .map(({ lines: _l, ...b }) => b);
-      yanit(200, { data, next: null, firm: veri.firma, period: veri.donem });
+      const next = veri.hepDevam === true ? ((data.at(-1)?.['logicalRef'] as number | undefined) ?? since) : null;
+      yanit(200, { data, next, firm: veri.firma, period: veri.donem });
       return true;
     }
     const icerik = /^\/api\/SalesOrder\/([^/]+)\/content$/.exec(i.yol);
