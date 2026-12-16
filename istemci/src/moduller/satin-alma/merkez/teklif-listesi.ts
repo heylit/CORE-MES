@@ -30,6 +30,20 @@ export const kayitsizMi = (firmaId: string): boolean => firmaId.startsWith(KAYIT
 export const teklifFirmasi = (q: Pick<Quote, 'supplierId' | 'supplierName'>): string => q.supplierId || kayitsizAnahtar(q.supplierName ?? '');
 
 export type FirmaAdi = (firmaId: string) => string | undefined;
+// 4538: tablo başlığında uzun ticari unvan sütunu daraltmasın. Sondaki şirket türü ve "sanayi ticaret" kalıbı düşer,
+// kalan ad yine uzunsa kelime sınırında "…" ile kesilir; tam ad ipucunda ve giriş çubuğunda görünür.
+const UNVAN_EKI = new Set(['VE', 'SANAYİ', 'SANAYI', 'SAN', 'SAN.', 'TİCARET', 'TICARET', 'TİC', 'TİC.', 'TIC.', 'LİMİTED', 'LIMITED', 'LTD', 'LTD.',
+  'ŞİRKETİ', 'SIRKETI', 'ŞTİ', 'ŞTİ.', 'STI.', 'ANONİM', 'ANONIM', 'A.Ş.', 'A.Ş', 'AŞ', 'AS.', 'LTD.ŞTİ.', 'SAN.VE', 'TİC.LTD.ŞTİ.', 'TİC.A.Ş.']);
+export const BASLIK_AD_ENCOK = 40;
+export function kisaFirmaAdi(ad: string): string {
+  const kelimeler = ad.trim().split(/\s+/).filter(Boolean);
+  while (kelimeler.length > 1 && UNVAN_EKI.has(kelimeler[kelimeler.length - 1]!.toLocaleUpperCase('tr'))) kelimeler.pop();
+  const kisa = kelimeler.join(' ');
+  if (kisa.length <= BASLIK_AD_ENCOK) return kisa;
+  const kes = kisa.slice(0, BASLIK_AD_ENCOK);
+  const bosluk = kes.lastIndexOf(' ');
+  return `${(bosluk > BASLIK_AD_ENCOK / 2 ? kes.slice(0, bosluk) : kes).trimEnd()}…`;
+}
 export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: boolean, firmaAdi: FirmaAdi = () => undefined): TeklifSatiri | null {
   const teklifler = (r.quotes ?? []).filter((q) => q.source !== 'siparis');
   const istekler = r.rfqs ?? [];
