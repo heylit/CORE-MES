@@ -286,6 +286,15 @@ describe("Logo'da arama (4508 D4)", () => {
     await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['77'], addDays(todayStr(), 3), { 77: ['k1'] }); });
   });
 
+  it('tedarikçi ve firma kartı yokken de seçici durur: "Tedarikçi bulunamadı", yazınca Logo carisi gelir', async () => {
+    S.suppliers = {};
+    const p = await pencereAc();
+    expect(within(p).getByText("Tedarikçi bulunamadı; adını yazıp Logo'da arayın.")).toBeTruthy();
+    ac(p);
+    yaz('ORN');
+    expect(screen.getAllByRole('option').map((o) => o.querySelector('span')?.textContent)).toEqual(['ORN Logo Firma']);
+  });
+
   it('alma penceresinden vazgeçmek tabloyu değiştirmez; kapanan arama metni boşa döner', async () => {
     const p = await pencereAc();
     ac(p);
