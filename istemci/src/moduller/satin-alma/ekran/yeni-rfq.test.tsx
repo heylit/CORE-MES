@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
+import { api } from '../../../ortak/veri/api.ts';
 import { firmaLogoParcalariniKur, type FirmaLogoAlmaOzellikleri, type LogoCariSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Material, PurchaseRequest, Supplier } from '../merkez/tipler.ts';
 import { ONAYLI } from '../merkez/onayli.ts';
@@ -319,5 +320,58 @@ describe("Logo'da arama (4508 D4)", () => {
     ac(p);
     yaz('ORN');
     expect(screen.getByRole('status').textContent).toBe("Logo'da aranıyor…");
+  });
+});
+
+// 4508 D6 (4513 b, madde 7): liste süzülmez; onaylılar grubun üstünde, durum ikinci satırda; onaylı olmayan seçilince uyarı, kayıt engellenmez.
+describe('Tedarikçi değerlendirme durumu (4508 D6)', () => {
+  const ciz6 = async (td: { id: number; durum: string | null }[] | null) => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', rfqs: [] });
+    S.suppliers = Object.fromEntries([['11', 'ORN A Aday'], ['12', 'ORN B Yok'], ['13', 'ORN C Onayli'], ['14', 'ORN D Aski']]
+      .map(([id, name]) => [id, { id, name, categories: [] } as unknown as Supplier]));
+    vi.spyOn(api, 'get').mockImplementation((yol: string) => (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri' && td !== null
+      ? Promise.resolve({ firmalar: td.map((x) => ({ ...x, kod: null, ad: '' })) }) : Promise.reject(new Error('yok'))) as never);
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+  };
+  const bizim = (p: HTMLElement) => secenekleri(p).filter(([ad]) => /^ORN [ABCD] /.test(ad ?? ''));
+  const TD = [{ id: 11, durum: 'aday' }, { id: 13, durum: 'onayli' }, { id: 14, durum: 'askida' }];
+
+  it('6c: onaylı üstte, ötekiler ad sırasıyla; değerlendirmesi olmayan "Değerlendirme yok"; hiçbiri gizlenmez', async () => {
+    const p = await ciz6(TD);
+    await vi.waitFor(() => { expect(bizim(p)[0]![1]).toContain('Onaylı'); });
+    expect(bizim(p)).toEqual([
+      ['ORN C Onayli', 'Tedarikçi · Onaylı'], ['ORN A Aday', 'Tedarikçi · Aday'], ['ORN B Yok', 'Tedarikçi · Değerlendirme yok'], ['ORN D Aski', 'Tedarikçi · Askıda'],
+    ]);
+  });
+
+  it('6b: onaylı olmayan ve siparişe kapalı firma seçilir, rozet ve uyarı görünür; kayıt dördünü de ekler', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await ciz6(TD);
+    await vi.waitFor(() => { expect(bizim(p)[0]![1]).toContain('Onaylı'); });
+    for (const ad of ['ORN A Aday', 'ORN B Yok', 'ORN C Onayli', 'ORN D Aski']) tedarikciSec(p, ad);
+    const satir = (ad: string) => within(p).getByRole('rowheader', { name: new RegExp(`^${ad}`) });
+    expect(within(satir('ORN A Aday')).getByRole('note').textContent).toBe('Onaylı değil (Aday); teklif istenebilir, seçim kaydedilir.');
+    expect(within(satir('ORN B Yok')).getByText('Değerlendirme yok')).toBeTruthy();
+    expect(within(satir('ORN B Yok')).getByRole('note').textContent).toBe('Değerlendirmesi yok; teklif istenebilir, seçim kaydedilir.');
+    expect(within(satir('ORN D Aski')).getByText('Askıda')).toBeTruthy();
+    expect(within(satir('ORN D Aski')).getByRole('note').textContent).toBe('Onaylı değil (Askıda); teklif istenebilir ama bu firmaya sipariş verilemez.');
+    expect(within(satir('ORN C Onayli')).getByText('Onaylı')).toBeTruthy();
+    expect(within(satir('ORN C Onayli')).queryByRole('note')).toBeNull();
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledOnce(); });
+    expect(kaydet.mock.calls[0]![1]).toEqual(['11', '12', '13', '14']);
+  });
+
+  it('değerlendirme listesi okunamazsa durum bilinmez: ad sırası, rozet ve uyarı yok', async () => {
+    const p = await ciz6(null);
+    expect(bizim(p).map(([ad, alt]) => [ad, alt])).toEqual([
+      ['ORN A Aday', 'Tedarikçi'], ['ORN B Yok', 'Tedarikçi'], ['ORN C Onayli', 'Tedarikçi'], ['ORN D Aski', 'Tedarikçi'],
+    ]);
+    tedarikciSec(p, 'ORN B Yok');
+    expect(within(p).queryByText('Değerlendirme yok')).toBeNull();
+    expect(within(p).queryByRole('note')).toBeNull();
   });
 });
