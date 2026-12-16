@@ -38,7 +38,7 @@ export interface UstEmirSatiri {
   teslimBagli: boolean;
   siparisPartiId: number | null;
   // 3272: sipariş onayıyla kendiliğinden açıldı mı; yürürlükte rotası olmadığı için adımsız mı bekliyor.
-  acilisKaynagi: 'siparis_onayi' | null;
+  acilisKaynagi: 'siparis_onayi' | 'smartes' | null;
   rotaBekliyor: boolean;
   // 3755: emre sabitlenen parça (çizim) revizyonu; seçilmemiş emirde üçü de null.
   parcaRevizyonKodu: string | null;
