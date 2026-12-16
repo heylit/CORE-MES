@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -78,7 +78,9 @@ describe('Tedarikçi değerlendirme geçiş göçü (gerçek PostgreSQL)', () =>
     assert.equal(d.get(kodlu)?.kaynak, 'gecis');
     const gecmis = await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_td_durum_gecmisi WHERE kaynak = 'gecis'");
     assert.equal(gecmis[0]?.n, 4);
-    await o().sahip.sorgu(await readFile(join(GOC_KLASORU, GOC), 'utf8'));
+    // İkinci koşu: aynı dosya en sona sıralanan adla yeniden uygulanır.
+    await copyFile(join(GOC_KLASORU, GOC), join(klasor, `29991231235959_${GOC}`));
+    assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [`29991231235959_${GOC}`]);
     assert.equal((await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_td_durum_gecmisi WHERE kaynak = 'gecis'"))[0]?.n, 4);
     assert.equal((await durumlar()).size, d.size);
   });
