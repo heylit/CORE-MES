@@ -135,6 +135,9 @@ describe('satın alma belge modeli (4425 E5)', () => {
     const k = teklifTalebiKagidi({ ...TEKLIF, giris: r.giris, kapanis: r.kapanis, istenenler: r.istenenler, imzalar: [r.imza1, r.imza2] }, tt, null);
     assert.match(k.bant.uyari, /^Bu doküman, ORN Kurum tarafından oluşturulmuştur\. Bu dokümanın tamamı veya bir kısmı ORN Kurum’nin izni/);
     assert.equal(k.bant.gizlilik, 'TASNİF DIŞI');
+    // Unvan girilmemişse uyarı düşmez: "kurum" sözüyle basılır.
+    const unvansiz = teklifTalebiKagidi({ ...TEKLIF, kurum: { unvan: '', antet: [] } }, tt, null);
+    assert.match(unvansiz.bant.uyari, /^Bu doküman, kurum tarafından oluşturulmuştur\. Bu dokümanın tamamı veya bir kısmı kurumun izni/);
     const metin = JSON.stringify(k.alt);
     assert.ok(!metin.includes('İmza / tarih') && !metin.includes('Saygılarımızla'));
     const kosullar = k.alt.find((b) => b.tur === 'kutular');

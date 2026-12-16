@@ -232,6 +232,9 @@ export const ILK_ISTEK_FORMU_SABLONU = {
   kapanis: 'Malzemelere en geç {IHTIYAC} tarihinde ihtiyacımız var.\nTekliflerinizi {SON_TARIH} tarihine kadar iletmenizi rica ederiz.\nSaygılarımızla,',
   imza1: 'Satın alma',
 } as const;
+// Uyarıdaki {FIRMA} kurumun unvanıdır; unvan girilmemişse satır düşmez (yer tutucu kuralı), cümle "kurum" sözüyle kalır.
+export const uyariDoldur = (uyari: string, d: IstekDegerleri): string =>
+  istekMetniDoldur((d.FIRMA ?? '').trim() === '' ? uyari.replaceAll('{FIRMA}’nin', 'kurumun').replaceAll('{FIRMA}', 'kurum') : uyari, d);
 const ayniListe = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 export function istekFormunuReferansaUyarla(i: TeklifIstekFormuIcerigi): TeklifIstekFormuIcerigi {
   const r = TEKLIF_TALEBI_REFERANSI, ilk = ILK_ISTEK_FORMU_SABLONU;
@@ -272,7 +275,7 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
   const bos = ['', '', '', ''];
   return {
     // 4537: genel form kâğıtta referans formun başlığını taşır (aynı doküman); yalnız belge adı ve dosya adı "Genel" der.
-    belgeAdi: `${g.genel ? GENEL_TEKLIF_FORMU_BASLIGI : g.baslik} ${g.rfqNo ?? g.talepNo}`, baslik: g.baslik.toLocaleUpperCase('tr-TR'), bant: { ...a, uyari: istekMetniDoldur(a.uyari, d) }, logo,
+    belgeAdi: `${g.genel ? GENEL_TEKLIF_FORMU_BASLIGI : g.baslik} ${g.rfqNo ?? g.talepNo}`, baslik: g.baslik.toLocaleUpperCase('tr-TR'), bant: { ...a, uyari: uyariDoldur(a.uyari, d) }, logo,
     kunye: [['Teklif talep no', g.rfqNo ?? g.talepNo], ['Tarih', belgeTarihi(g.tarih)], ['Son teklif tarihi', belgeTarihi(g.sonTarih)]],
     giris: [
       { tur: 'kutular', kutular: [

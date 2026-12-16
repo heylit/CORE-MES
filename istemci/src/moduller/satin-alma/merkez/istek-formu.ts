@@ -72,7 +72,7 @@ export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonT
   const d = istekDegerleri(r, s, sonTarih, kurum.unvan || firma);
   const giris = istekMetniDoldur(icerik.giris, d), kapanis = istekMetniDoldur(icerik.kapanis, d), alt = istekMetniDoldur(icerik.alt, d);
   // 4537: alt bilgi uyarısındaki {FIRMA} kurumun unvanıyla dolar (sunucu PDF'iyle aynı).
-  const ayar = teklifTalebiAyari(icerik), bant = { ...ayar, uyari: istekMetniDoldur(ayar.uyari, d) };
+  const ayar = teklifTalebiAyari(icerik), bant = { ...ayar, uyari: istekMetniDoldur((d.FIRMA ?? "").trim() === "" ? ayar.uyari.replaceAll("{FIRMA}’nin", "kurumun").replaceAll("{FIRMA}", "kurum") : ayar.uyari, d) };
   const antet = [kurum.adres, [kurum.telefon, kurum.eposta].filter(Boolean).join(" · "), kurum.vergi].filter(Boolean);
   // İstenen teslim (4441 a madde 7, sunucu PDF'iyle aynı sıra): formda girilen gün, yoksa kalemin kendi termini, yoksa talebin ihtiyaç tarihi; yoksa boş.
   const istenen = (it: RequestItem): string => { const g = it.formTeslim || it.istenenTermin || r.needDate; return g ? fmtDate(g) : ""; };
