@@ -253,7 +253,14 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.deepEqual(istekler(r.ayrilan), { [firmaA]: [k[2]], [firmaC]: null });
     assert.deepEqual(istekler(r.kaynak), { [firmaA]: [k[0]], [firmaB]: [k[1]], [firmaC]: null });
     assert.deepEqual((await satirlar(r.ayrilan.id)).map((x) => [x.firma, x.kalem, x.gonderim]), [[firmaA, k[2], '2026-11-18']]);
+    // 4508 D6 (Risk): seçim izi ayrılan talebe aynen geçer (değerlendirmesi olmayan firma, ilk ekleyen).
+    const iz = (id: string) => ortam!.sahip.sorgu<{ firma: number; durum: string | null; kisi: number | null }>(
+      'SELECT firma_id AS firma, secim_durumu AS durum, secen_kisi_id AS kisi FROM satin_alma_teklif_istegi WHERE talep_id = $1 AND firma_id = ANY($2::int[]) ORDER BY firma_id', [id, [firmaA, firmaC]]);
+    const kaynakIzi = await iz(r.kaynak.id);
+    assert.ok(kaynakIzi.every((x) => x.durum === 'kayit_yok' && x.kisi === kisi.satinalma!), JSON.stringify(kaynakIzi));
+    assert.deepEqual(await iz(r.ayrilan.id), kaynakIzi);
   });
+
   test('4508 D6 (6a, 6b): onaylı olmayan, siparişe kapalı ve değerlendirmesi olmayan firmaya istek yazılır; iz kişi, zaman ve durumla sunucuda kalır', async () => {
     const tdYaz = (firmaId: number, durum: string) => ortam!.sahip.sorgu(
       `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, 'elle', 'Deneme', $3)

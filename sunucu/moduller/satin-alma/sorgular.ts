@@ -2783,8 +2783,8 @@ export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string,
   );
   await talepEdenGecmisiniKopyala(db, yeniId, [kaynakId]);
   await db.sorgu(
-    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih, kalem_secimli)
-     SELECT $2, firma_id, gonderim, son_tarih, kalem_secimli FROM satin_alma_teklif_istegi WHERE talep_id = $1`,
+    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih, kalem_secimli, secim_durumu, secen_kisi_id, secim_zamani)
+     SELECT $2, firma_id, gonderim, son_tarih, kalem_secimli, secim_durumu, secen_kisi_id, secim_zamani FROM satin_alma_teklif_istegi WHERE talep_id = $1`,
     [kaynakId, yeniId]);
 }
 
