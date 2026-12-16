@@ -9,6 +9,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FirmaAyrinti } from './FirmaAyrinti.tsx';
 import { FirmaFormu } from './FirmaFormu.tsx';
+import { useFirmaEkSutunlari } from './firma-yuvasi.ts';
 import { LogoAramaPenceresi, LogoBaglaPenceresi } from './LogoBaglaPenceresi.tsx';
 import type { LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { TUR_ETIKETI, menuSuzgeci } from './gorunum.ts';
@@ -145,7 +146,11 @@ export function Firmalar() {
   const crmIdleri = (firmalar.data?.satirlar ?? []).filter((f) => f.logoKayitNo !== null && crmSorulur(f)).map((f) => f.id);
   const crm = useLogoCrm(crmIdleri);
   const logo = logoSutunu(yazabilir ? (f) => baglananYaz(f.id) : null, crm);
-  const sutunlar = [...SUTUNLAR.slice(0, 4), logo, ...SUTUNLAR.slice(4)];
+  // 4524 D0: başka modülün tedarikçi sütunları (firma-yuvasi.ts) yalnız müşteri olmayan satırları alır; Müşteriler listesinde çizilmez.
+  const islemler = useOturum().data?.islemler ?? [];
+  const tedarikciSatirlari = (firmalar.data?.satirlar ?? []).filter((f) => f.tur !== 'musteri');
+  const ekSutunlar = useFirmaEkSutunlari(menu.tur === 'musteri' ? [] : tedarikciSatirlari, islemler);
+  const sutunlar = [...SUTUNLAR.slice(0, 4), logo, ...SUTUNLAR.slice(4), ...(menu.tur === 'musteri' ? [] : ekSutunlar)];
   // Pasif kategori ve sektör süzgeçte sunulmaz; adresten gelen seçili değer listede kalır (seçim kaybolmasın).
   const secenek = useSiniflandirmaSecenekleri();
   const kategoriSecenekleri = TUR_SIRASI.flatMap((t) => (secenek.data?.kategoriler ?? [])
