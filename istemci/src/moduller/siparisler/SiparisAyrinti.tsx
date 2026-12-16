@@ -154,10 +154,12 @@ export function SiparisAyrinti() {
     },
     {
       anahtar: 'ad', baslik: 'Kalem',
-      hucre: (m) => (m.revizyon?.yururlukte === false && m.eskiRevizyonGerekcesi !== null ? (
+      // 4515 (2 a): Logo'dan alınmış kartın onay uyarısı kalemde (onay bekliyor ya da reddedildi); dar hücrede satır kırılır.
+      hucre: (m) => ((m.revizyon?.yururlukte === false && m.eskiRevizyonGerekcesi !== null) || (m.kartUyarisi ?? null) !== null ? (
         <span className="tc-sp-kalem-termin">
           <KalemMetni ad={m.malzemeAdi} aciklamalar={m.aciklamalar} />
-          <span className="tc-sp-ipucu">{`Eski revizyon gerekçesi: ${m.eskiRevizyonGerekcesi}`}</span>
+          {m.revizyon?.yururlukte === false && m.eskiRevizyonGerekcesi !== null && <span className="tc-sp-ipucu">{`Eski revizyon gerekçesi: ${m.eskiRevizyonGerekcesi}`}</span>}
+          {m.kartUyarisi != null && <span className="tc-sp-ipucu tc-sp-kart-uyari">{m.kartUyarisi}</span>}
         </span>
       ) : <KalemMetni ad={m.malzemeAdi} aciklamalar={m.aciklamalar} />),
     },

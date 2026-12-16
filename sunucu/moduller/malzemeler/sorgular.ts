@@ -365,6 +365,24 @@ export async function katalogMalzemeAra(
   return { satirlar, toplam: Number(sayim?.toplam ?? 0) };
 }
 
+// 4515 (2 a): Logo'dan alınmış, hiç aktif olmamış, onay bekleyen (taslak ya da onayda) kartlar; satış kalemine uyarıyla girer.
+// Logo'ya CORE'dan giden kart aktif olduktan sonra gider; bu yüzden aktif olmamış ve Logo kaydı olan kart Logo'dan alınmıştır.
+const LOGO_TASLAGI = `k.logo_kayit_no IS NOT NULL AND NOT k.aktif_oldu AND k.onay_durumu IN ('taslak', 'onayda')`;
+// Reddedilen: onaydan taslağa çekilmiş (ret damgası var, gönderenin geri çekmesi değil; MLZ-5 a). Aramada çıkmaz.
+const REDDEDILDI = `(k.onay_durumu = 'taslak' AND jsonb_typeof(k.kayit #> '{onay,red}') IS NOT DISTINCT FROM 'object'
+                    AND (k.kayit #>> '{onay,red,geri}') IS DISTINCT FROM 'true')`;
+export function logoTaslakKartlari(db: Db, nolar: readonly number[]): Promise<{ no: number; reddedildi: boolean }[]> {
+  return db.sorgu(`SELECT k.no, ${REDDEDILDI} AS reddedildi FROM malzeme_katalog_karti k WHERE k.no = ANY($1::int[]) AND ${LOGO_TASLAGI}`, [[...nolar]]);
+}
+export function logoTaslakKartAra(
+  db: Db, g: { metin: string; turler: readonly string[]; gizli: readonly number[]; sinir: number },
+): Promise<KatalogMalzemeOzeti[]> {
+  const no = /^\d{1,9}$/.test(g.metin) ? Number(g.metin) : null;
+  return db.sorgu<KatalogMalzemeOzeti>(
+    `SELECT ${OZET_SECIMI} WHERE ${ARAMA_KOSULU} AND ${LOGO_TASLAGI} AND NOT ${REDDEDILDI} ORDER BY k.stok_kodu, k.no LIMIT $7`,
+    [icindeDeseni(g.metin), no, g.turler, false, null, [...g.gizli], g.sinir]);
+}
+
 // Genel arama (1233 sözleşmesi): seçicilerle aynı koşul (trigram indeksi), sıra tam kod, kart no, koddan başlayan, yeniden eskiye.
 // Desenler çağırandan kaçırılmış gelir. Taslak ve onaydaki kart da döner; iptal dönmez.
 export function katalogKayitAra(

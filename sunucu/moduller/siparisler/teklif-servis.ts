@@ -17,7 +17,7 @@ import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kdvSecenekleri } from '../finans/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
+import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
   ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, aramaKalibi, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
@@ -108,11 +108,13 @@ export async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | n
 export async function kartlariDenetle(
   db: Db, satirlar: readonly { malzemeNo: number | null; miktar: string }[], alan: (i: number, ad: 'malzemeNo' | 'miktar') => string,
 ): Promise<void> {
-  const kartlar = await malzemeOzetleri(db, satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));
+  const nolar = satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo]));
+  const kartlar = await malzemeOzetleri(db, nolar);
+  const logoTaslaklari = await logoTaslakKartDurumlari(db, nolar);
   satirlar.forEach((s, i) => {
     if (s.malzemeNo === null) return;
     const kart = kartlar.get(s.malzemeNo) ?? null;
-    const ret = malzemeReddi(kart);
+    const ret = malzemeReddi(kart, logoTaslaklari.get(s.malzemeNo) ?? null);
     if (ret !== null) throw dogrulama(ret, alan(i, 'malzemeNo'));
     const miktar = miktarReddi(kart?.birim ?? null, s.miktar);
     if (miktar !== null) throw dogrulama(miktar, alan(i, 'miktar'));

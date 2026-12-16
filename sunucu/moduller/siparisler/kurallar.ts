@@ -64,12 +64,24 @@ export function firmaReddi(
   return null;
 }
 
-// SIP-02: kart var, aktif ve satılan türde olmalı.
-export function malzemeReddi(kart: { tur: string; onayDurumu: string } | null): string | null {
+// SIP-02: kart var, aktif ve satılan türde olmalı. 4515 (2 a): Logo'dan alınmış, onay bekleyen kart ("bekliyor") teklif ve taslak siparişe
+// girer, kalem "Kart onay bekliyor" uyarısını taşır, sipariş onayı geçer; onayda reddedilen kart girmez, onayı da durdurur.
+export type LogoTaslakDurumu = 'bekliyor' | 'reddedildi';
+export const KART_ONAY_BEKLIYOR = 'Kart onay bekliyor (Logo\'dan alındı).';
+export const kartReddedildi = (kod: string): string => `${kod} kartı onayda reddedildi; kalemi başka kartla değiştirin.`;
+export function malzemeReddi(kart: { kod: string; tur: string; onayDurumu: string } | null, logoTaslak: LogoTaslakDurumu | null = null): string | null {
   if (kart === null) return MALZEME_YOK;
   if (!(SATILAN_TURLER as readonly string[]).includes(kart.tur)) return MALZEME_SATILMAZ;
-  if (kart.onayDurumu !== 'aktif') return MALZEME_AKTIF_DEGIL;
+  if (logoTaslak === 'reddedildi') return kartReddedildi(kart.kod);
+  if (kart.onayDurumu !== 'aktif' && logoTaslak !== 'bekliyor') return MALZEME_AKTIF_DEGIL;
   return null;
+}
+
+// 4515 R5: sipariş onayında Logo taslağı kalem kartları yeniden bakılır: onayda reddedilen kart onayı durdurur (geçersiz kartla onay yok),
+// onay bekleyen kart uyarıyla geçer (kalemde uyarı, onay denetim kaydında). Başka kart durumları bugünkü gibi onayı etkilemez.
+export function onayKartReddi(kalemler: readonly { kod: string; logoTaslak: LogoTaslakDurumu | null }[]): string | null {
+  const r = kalemler.find((k) => k.logoTaslak === 'reddedildi');
+  return r === undefined ? null : kartReddedildi(r.kod);
 }
 
 // 3438 a: yeni kalem kart ailesinin yürürlükteki revizyonuyla açılır; başka revizyon (müşteri eskisini isterse) gerekçeyle seçilir.
