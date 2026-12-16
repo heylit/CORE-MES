@@ -346,7 +346,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const ciktiMetni = son || !kart ? `${sahip.code} (ürün)` : kartBasligi(kartlar.get(kart.itemId), kart.adim, dz.opAdi);
   return (
     <>
-      <Baslik baslik={`${operasyonKodu(liste, a, op) ?? 'Adım'} · OP ${String(a.seq)}${a.opNo === null ? ' · yeni adım' : ''}`} etiket={sahipEtiketi(sahip)} kapat={kapat}
+      <Baslik baslik={`${operasyonKodu(liste, a, op) ?? 'Adım'}\u00a0·\u00a0OP\u00a0${String(a.seq)}${a.opNo === null ? ' · yeni adım' : ''}`} etiket={sahipEtiketi(sahip)} kapat={kapat}
         ek={(
           // 3844 a: hatta dönmeden adımlar arasında gezinme; düğme gideceği adımı yazar. Sıra değiştiren düğmeler alt çubuktadır.
           <span className="tc-rr1-gezin" role="group" aria-label="Adımlar arasında git">

@@ -35,7 +35,7 @@ export function HizliSatir({ r, urunId, a, miktar }: { r: RotaEkrani; urunId: st
   ];
   return (
     <div className="tc-rr1-hizli" role="group" aria-label={`${adimAdi(a)} hızlı düzenleme`} data-parca="hizli-satir">
-      <b className="tc-rr1-hizli-ad" title={op?.name}>{operasyonKodu(liste, a, op) ?? 'Adım'} · {a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}<small>{op?.name ?? 'Operasyon seç'}</small></b>
+      <b className="tc-rr1-hizli-ad" title={op?.name}>{operasyonKodu(liste, a, op) ?? 'Adım'}{'\u00a0·\u00a0'}{a.opNo === null ? 'yeni' : `OP\u00a0${String(a.opNo)}`}<small>{op?.name ?? 'Operasyon seç'}</small></b>
       {disarida ? (
         <span className="tc-rr1-ipucu">{fasonMu(a) ? 'Fason adım: firma ve termin panelde.' : 'Dış kontrol: bekleme panelde.'}</span>
       ) : (
