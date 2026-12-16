@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Dugme, Pencere } from '../../../../ortak/arayuz/index.ts';
+import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useAyarDuzeni, type Duzen } from './duzen.ts';
 import { AYAR_MENUSU, gecerliBolum, type AyarBolumu } from './menu.ts';
@@ -68,13 +68,8 @@ export function MalzemeAyarlari(o: EkranOzellikleri) {
   );
 }
 
-// Prototipin üst başındaki "Ayarlar" penceresi: onay akışı, kod, QR, açıklama ve mükerrer tarama; malzeme ayarlarının bölümü değildir.
-// Taramadaki karta gidince pencere kapanır (prototipte kartın föyü bu pencerenin yerine açılır).
-export function GenelAyarPenceresi({ kapat, ...o }: EkranOzellikleri & { kapat: () => void }) {
-  const d = useAyarDuzeni({ ...o, git: { ...o.git, katalog: (k) => { kapat(); o.git.katalog(k); } } });
-  return (
-    <Pencere acik kapat={kapat} baslik="Ayarlar" alt={<Dugme onClick={kapat}>Kapat</Dugme>}>
-      <div className="tc-ma"><GenelAyarlar d={d} /></div>
-    </Pencere>
-  );
+// 4520 a: eski üst baştaki "Ayarlar" penceresinin içeriği (onay akışı, kod, QR, açıklama, mükerrer tarama) Ayarlar sayfasının bölümüdür.
+export function GenelAyarlarBolumu(o: EkranOzellikleri) {
+  const d = useAyarDuzeni(o);
+  return <div className="tc-ma"><GenelAyarlar d={d} /></div>;
 }

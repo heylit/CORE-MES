@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { SAYFALAR } from '#paylasilan/sayfalar.ts';
+import { Kabuk } from '../../../ortak/arayuz/Kabuk.tsx';
+import { IKINCI_MENU_TANIMLARI } from '../../../ortak/rota/ikinci-menu.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { KAPISIZ, OKUYAN, YAZAN, YONETICI, sunucuKur, yeniEkranAc } from './test-ortak.tsx';
 
@@ -54,3 +58,51 @@ describe('MalzemelerYeni', () => {
     expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeTruthy();
   });
 });
+
+// 4520 a: menü üç madde; yeni kart katalogdaki düğmeyle açılır; eski bölümler Ayarlar sayfasındadır.
+describe('4520 menü ve Ayarlar sayfası', () => {
+  const menuCiz = (adres: string) => render(
+    <MemoryRouter initialEntries={[adres]}>
+      <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined} islemler={['sayfa.malzemeler', 'malzemeler.yaz']} ikinciMenuler={IKINCI_MENU_TANIMLARI.filter((m) => m.kok === '/malzemeler')}>
+        <p>icerik</p>
+      </Kabuk>
+    </MemoryRouter>,
+  );
+  const seritMaddeleri = () => within(screen.getByRole('navigation', { name: 'Malzeme Kataloğu menüsü' })).getAllByRole('link');
+
+  test('şeritte yalnız Katalog, İkame ve alternatifler, Ayarlar; yeni kart adresinde Katalog etkin', () => {
+    menuCiz('/malzemeler/yeni');
+    expect(seritMaddeleri().map((a) => a.textContent?.trim())).toEqual(['Katalog', 'İkame ve alternatifler', 'Ayarlar']);
+    expect(seritMaddeleri().filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.getAttribute('href'))).toEqual(['/malzemeler']);
+  });
+
+  test('katalogda yazana "Yeni malzeme" düğmesi yeni kartı açar; üst başta Ayarlar düğmesi yok', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler');
+    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
+    expect(screen.queryByRole('button', { name: 'Ayarlar' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Yeni malzeme' })[0]!);
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni'); });
+  });
+
+  test('yalnız okuyan katalogda "Yeni malzeme" düğmesini görmez', async () => {
+    sunucuKur(OKUYAN);
+    yeniEkranAc('/malzemeler');
+    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
+    expect(screen.queryByRole('button', { name: 'Yeni malzeme' })).toBeNull();
+  });
+
+  test.each([
+    ['/malzemeler/arsiv', 'silinen', 'Silinen kartlar'],
+    ['/malzemeler/logo', 'logo', 'Logo gönderimi'],
+    ['/malzemeler/kilavuz', 'kilavuz', 'Kılavuz'],
+  ])('eski adres %s Ayarlar sayfasının bölümüne yönlenir', async (eski, kisim, sekme) => {
+    sunucuKur(YONETICI);
+    yeniEkranAc(eski);
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/ayarlar'); });
+    expect(screen.getByTestId('arama').textContent).toBe(`?kisim=${kisim}`);
+    const secili = await screen.findByRole('tab', { selected: true });
+    expect(secili.textContent).toContain(sekme);
+  });
+});
+

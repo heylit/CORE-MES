@@ -194,12 +194,29 @@ describe('Malzeme ayarları: yazma (izinli)', () => {
     expect(((await screen.findByRole('textbox', { name: 'Açıklama 2' })) as HTMLInputElement).value).toBe('Ek {OTO}');
   });
 
-  test('üst baştaki Ayarlar penceresi sunucunun ayarlarını kilitli gösterir; mükerrer tarama yapılır', async () => {
+  test('4522: ticari bilgiler ayrı yer tutucu satırındadır; mamulde tedarik tipi açıklama kalıbına eklenir', async () => {
+    const istekler = sunucuKur(YONETICI, { [yaz('malzeme')]: tamam });
+    yeniEkranAc(`${KOK}?bolum=kural`);
+    const ticari = within(await screen.findByRole('group', { name: 'Ticari bilgi yer tutucuları' }));
+    expect(ticari.getAllByRole('button').map((x) => x.querySelector('code')?.textContent)).toEqual(
+      ['{birim}', '{erp}', '{tedarik}', '{depoYeri}', '{gtin}', '{gtip}', '{mensei}', '{yerlilik}', '{sertifika}'],
+    );
+    fireEvent.focus(screen.getByRole('textbox', { name: 'Açıklama 1' }));
+    fireEvent.click(ticari.getByRole('button', { name: /^\{tedarik\} Tedarik tipi.*: Açıklama 1 kalıbına ekle$/ }));
+    await waitFor(() => expect(kayitlar(istekler, 'malzeme')).toHaveLength(1));
+    const kural = (kayitlar(istekler, 'malzeme')[0]?.govde as { deger: { kurallar: Record<string, { ac?: string[] }> } }).deger.kurallar['mamul'];
+    expect(kural?.ac?.[0]).toBe('{tedarik}');
+  });
+
+  test('4520 a: Ayarlar sayfası beş bölüm; Onay, kod ve QR bölümü sunucunun ayarını kilitli gösterir, mükerrer tarama yapılır', async () => {
     sunucuKur(YONETICI);
     yeniEkranAc(KOK);
-    fireEvent.click(await screen.findByRole('button', { name: 'Ayarlar' }));
-    const pencere = await screen.findByRole('dialog', { name: 'Ayarlar' });
-    const onay = within(pencere).getByLabelText('Yeni ve değişen kartlar onaydan sonra aktif olsun');
+    const sekmeler = within(await screen.findByRole('tablist', { name: 'Ayarlar' })).getAllByRole('tab');
+    expect(sekmeler.map((x) => x.textContent?.trim())).toEqual(['Listeler', 'Onay, kod ve QR', 'Logo gönderimi', 'Silinen kartlar', 'Kılavuz']);
+    expect(screen.queryByRole('button', { name: 'Ayarlar' })).toBeNull();
+    fireEvent.click(sekmeler[1]!);
+    await waitFor(() => { expect(screen.getByTestId('arama').textContent).toBe('?kisim=genel'); });
+    const onay = await screen.findByLabelText('Yeni ve değişen kartlar onaydan sonra aktif olsun');
     expect((onay as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Kataloğu tara' }));
     expect(await screen.findByText('Mükerrer kart bulunamadı.')).toBeTruthy();
