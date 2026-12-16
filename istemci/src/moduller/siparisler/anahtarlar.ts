@@ -42,6 +42,8 @@ export const anahtarlar = {
   siparisCarpani: (id: number) => ['siparisler', 'siparis', 'carpan', id] as const,
   // 3245 d: şablonlar ve antet; Sistem Ayarları > Formlar yazınca yenilenir. Form verisi sürüm ve KDV oranıyla önbelleklenir.
   teklifFormuAyari: ['siparisler', 'teklif-formu', 'ayar'] as const,
+  siparisFormuAyari: ['siparisler', 'siparis-formu', 'ayar'] as const,
+  siparisFormMetni: (id: number) => ['siparisler', 'siparis', 'form-metni', id] as const,
   teklifFormuVerisi: (id: number, sorgu: object) => ['siparisler', 'teklif', 'form', id, sorgu] as const,
   firmaSecimi: (ara: string) => ['siparisler', 'firma-secimi', ara] as const,
   malzemeArama: (metin: string) => ['siparisler', 'malzeme-arama', metin] as const,

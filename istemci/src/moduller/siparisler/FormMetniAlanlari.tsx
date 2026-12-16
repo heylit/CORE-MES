@@ -5,8 +5,13 @@ import { FORM_ALANLARI, SART_EN_COK } from './teklif-formu.ts';
 
 interface Ozellikler { icerik: TeklifFormuIcerigi; degistir: (p: Partial<TeklifFormuIcerigi>) => void }
 
-// Teklif formu metninin alanları: şablon ayarı (Sistem Ayarları) ve teklife özel metin (teklif formu penceresi) aynı parçayı kullanır.
-export function FormMetniAlanlari({ icerik, degistir }: Ozellikler) {
+// 4516 a (M2): sipariş formunda dolan alanlar; teklif no, geçerlilik ve teslim günü siparişte yoktur.
+export const SIPARIS_FORM_ALANLARI = ['{MUSTERI}', '{YETKILI}', '{SIPARIS_NO}'] as const;
+
+// Teklif formu metninin alanları: şablon ayarı (Sistem Ayarları) ve teklife özel metin (teklif formu penceresi) aynı parçayı kullanır;
+// sipariş formu (4516 M2) kendi alan listesiyle.
+export function FormMetniAlanlari({ icerik, degistir, tur = 'teklif' }: Ozellikler & { tur?: 'teklif' | 'siparis' }) {
+  const alanlar: readonly string[] = tur === 'siparis' ? SIPARIS_FORM_ALANLARI : FORM_ALANLARI;
   const [imlec, imlecYaz] = useState<{ alan: 'giris' | 'alt'; konum: number } | null>(null);
   const baslikHatasi = icerik.baslik.trim() === '' ? 'Form başlığı boş olamaz.' : undefined;
   const alanEkle = (alan: string) => {
@@ -30,9 +35,9 @@ export function FormMetniAlanlari({ icerik, degistir }: Ozellikler) {
         onSelect={imlecTut('giris')}
       />
       <div className="tc-tf-cipler" role="group" aria-label="Alan ekle">
-        {FORM_ALANLARI.map((a) => <button key={a} type="button" className="tc-tf-cip" aria-label={`${a} alanını ekle`} onClick={() => alanEkle(a)}>{a}</button>)}
+        {alanlar.map((a) => <button key={a} type="button" className="tc-tf-cip" aria-label={`${a} alanını ekle`} onClick={() => alanEkle(a)}>{a}</button>)}
       </div>
-      <p className="tc-tf-ipucu">Alan, imlecin durduğu yere eklenir; basarken teklifin bilgisiyle dolar.</p>
+      <p className="tc-tf-ipucu">{`Alan, imlecin durduğu yere eklenir; basarken ${tur === 'siparis' ? 'siparişin' : 'teklifin'} bilgisiyle dolar.`}</p>
       <Girdi etiket="İmza 1 (firma)" ipucu="Onay başlığının altında, çizginin altına basılır: ad ya da ünvan." autoComplete="off" maxLength={60} value={icerik.imza1} onChange={(o) => degistir({ imza1: o.target.value })} />
       <Girdi etiket="İmza 2 (müşteri)" ipucu="Çizginin altına basılır: ad ya da ünvan." autoComplete="off" maxLength={60} value={icerik.imza2} onChange={(o) => degistir({ imza2: o.target.value })} />
       <Girdi
