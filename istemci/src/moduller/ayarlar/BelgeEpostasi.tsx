@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  BELGE_KONU_EN_UZUN, BELGE_METIN_EN_UZUN, BELGE_PAROLA_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, BELGE_YER_TUTUCULARI, type BelgeTuru,
+  BELGE_KONU_EN_UZUN, BELGE_METIN_EN_UZUN, BELGE_PAROLA_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, BELGE_TURU_YER_TUTUCULARI, type BelgeTuru,
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type {
   BelgeSablonlariCevabi, BelgeSablonu, BelgeSablonuDegistirGovdesi, BelgeSablonuEki, BelgeSablonuEkGovdesi, PostaHesapSatiri, PostaHesaplariCevabi,
@@ -204,7 +204,7 @@ function SablonFormu({ sablon, alanAdlari }: { sablon: BelgeSablonu; alanAdlari:
       <form id={formKimligi} className="tc-belge-sablon-form" onSubmit={(e) => { e.preventDefault(); kaydet.mutate(); }}>
         <Girdi etiket="Konu" value={konu} maxLength={BELGE_KONU_EN_UZUN} onChange={(e) => { konuYaz(e.target.value); }} />
         <CokSatir etiket="Metin" rows={8} value={metin} maxLength={BELGE_METIN_EN_UZUN} onChange={(e) => { metinYaz(e.target.value); }}
-          ipucu={`Kullanılabilen alanlar: ${BELGE_YER_TUTUCULARI.join(', ')}`} />
+          ipucu={`Kullanılabilen alanlar: ${BELGE_TURU_YER_TUTUCULARI[sablon.tur].join(', ')}`} />
         <Girdi etiket="Varsayılan CC" value={cc} onChange={(e) => { ccYaz(e.target.value); }}
           ipucu={alanAdlari.length === 0 ? 'Şirket alan adı tanımlı değil; varsayılan CC boş kalır.' : `Yalnız şirket adresleri (${alanAdlari.join(', ')}); virgülle ayırın.`} />
       </form>

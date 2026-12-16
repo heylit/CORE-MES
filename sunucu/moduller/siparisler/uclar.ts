@@ -25,6 +25,8 @@ import * as odeme from './odeme/servis.ts';
 import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
+import * as teklifEpostasi from './teklif-epostasi.ts';
+import { teklifEpostasiGovdesi, teklifEpostasiHazirligiCevabi, teklifEpostasiSorgusu, teklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
 import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
 import * as belgeler from './rfq-belgeleri.ts';
@@ -785,5 +787,25 @@ export const uclar = [
     sorgu: teklifFormuSorgusu,
     cevap: teklifFormuVerisiCevabi,
     isle: ({ db, parametre, sorgu }) => form.teklifFormuVerisi(db, parametre.id, sorgu),
+  }),
+  // 4516 a: teklif e-postası. PDF fiyatlıdır: yalnız satış fiyatını gören hazırlar. Taslak (.eml) okuma gibidir, kayıt değiştirmez
+  // (yüklenen dosyanın geçici bağı dışında).
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklifler/:id/eposta',
+    yetki: 'siparisler.fiyat-oku',
+    parametre: idParametresi,
+    sorgu: teklifEpostasiSorgusu,
+    cevap: teklifEpostasiHazirligiCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => teklifEpostasi.teklifEpostasiHazirlik(db, kullanici, parametre.id, sorgu.surumNo),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teklifler/:id/eposta/taslak',
+    yetki: 'siparisler.fiyat-oku',
+    parametre: idParametresi,
+    govde: teklifEpostasiGovdesi,
+    cevap: teklifEpostasiTaslagiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => teklifEpostasi.teklifEpostasiTaslagi(db, kullanici, parametre.id, govde),
   }),
 ];

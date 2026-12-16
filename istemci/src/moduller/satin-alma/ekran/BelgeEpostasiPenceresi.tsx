@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
-  BELGE_EK_TOPLAM_EN_COK, BELGE_GONDERIM_METIN_EN_UZUN, BELGE_KONU_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, type BelgeTuru,
+  BELGE_EK_TOPLAM_EN_COK, BELGE_GONDERIM_METIN_EN_UZUN, BELGE_KONU_EN_UZUN, BELGE_PDF_ADLARI, BELGE_TURU_ADLARI, type SatinAlmaEpostaTuru,
 } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeGonderimSatiri, PostaHesabimCevabi } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpostasiHazirligiCevabi, BelgeEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
@@ -18,7 +18,7 @@ import './belge-epostasi.css';
 // 4425 E6: belgeyi (Teklif Talep Formu, Sipariş Emri) kişinin kendi hesabıyla tedarikçiye gönderme penceresi. Kime firma kartındaki
 // adresle dolu gelir, pencerede değiştirilebilir (4452); belge PDF'i her gönderimde sunucuda kayıttan üretilir. Gönderim kuyruğa girer,
 // sonucu Gönderim geçmişi'nde görünür; gönderilemeyen için pencere yeniden gönderilir.
-export interface BelgeEpostasiIstegi { tur: BelgeTuru; talepId: string; firmaId: number; firma: string }
+export interface BelgeEpostasiIstegi { tur: SatinAlmaEpostaTuru; talepId: string; firmaId: number; firma: string }
 
 const anahtar = (i: BelgeEpostasiIstegi, ek: 'hazirlik' | 'gecmis') => ['satin-alma', 'belge-epostasi', i.tur, i.talepId, i.firmaId, ek] as const;
 const yolu = (i: BelgeEpostasiIstegi) => `/satin-alma-talepleri/${encodeURIComponent(i.talepId)}/belge-epostasi/${i.tur}`;
