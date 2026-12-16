@@ -306,13 +306,40 @@ export function koddanTekKayit(eslemeler: readonly { tmiId: number; smartesKod: 
 
 // SmartES iş emri no: üretim emri no ve adım no (her adım ayrı iş emridir, brief tuzak 12).
 export const smartesIsEmriNo = (emirNo: string, opNo: number): string => `${emirNo}-${opNo}`;
-// SmartES operasyon kodu = önek + adım numarası (TRN20). Önek tipin SmartES eşlemesi, yoksa CORE tip kodudur. Tip kodu SmartES operasyon
-// listesinde aynen varsa (geçici tipler: FRZ20) kod aynen gider, adım numarası eklenmez (VARSAYIM, FARK.md). Tipi olmayan adımın kodu null.
+// SmartES operasyon kodu = önek + numara (TRN20); numara tür içi sıradır (`turIciNumaralar`, 4528 b). Önek tipin SmartES eşlemesi, yoksa
+// CORE tip kodudur. Tip kodu SmartES operasyon listesinde aynen varsa (geçici tipler: FRZ20) kod aynen gider, numara eklenmez (VARSAYIM,
+// FARK.md). Tipi olmayan adımın kodu null.
 export interface OperasyonTipiKodu { kod: string; smartesOnek: string | null }
-export function smartesOperasyonKodu(opNo: number, tip: OperasyonTipiKodu | null | undefined, listedekiler: ReadonlySet<string> | null = null): string | null {
+export function smartesOperasyonKodu(numara: number, tip: OperasyonTipiKodu | null | undefined, listedekiler: ReadonlySet<string> | null = null): string | null {
   if (tip == null) return null;
   if (tip.smartesOnek === null && listedekiler?.has(tip.kod.toLowerCase())) return tip.kod;
-  return `${tip.smartesOnek ?? tip.kod}${opNo}`;
+  return `${tip.smartesOnek ?? tip.kod}${numara}`;
+}
+
+// 4528 b: kodun numarası adımın tür içindeki sırasıdır (3377 a: TRN10, FRZ10, TRN20); OP numarası rotadaki sıradır. Üretim emrinin kendi
+// adımları sayılır (her adım SmartES'te ayrı iş emridir, emre eklenen adım da): iptal edilmemiş, aynı operasyon tipindeki adımlar OP sırasıyla.
+// Sonuç iş emri kimliğinden numaraya; listede olmayan adımın numarası yoktur.
+export function turIciNumaralar(
+  adimlar: readonly { isEmriId: number; uretimEmriId: number; opNo: number; operasyonTipiId: number; durum: string }[],
+): Map<number, number> {
+  const sonuc = new Map<number, number>();
+  const sayac = new Map<string, number>();
+  for (const a of [...adimlar].filter((x) => x.durum !== 'iptal').sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.opNo - y.opNo)) {
+    const anahtar = `${String(a.uretimEmriId)}|${String(a.operasyonTipiId)}`;
+    const n = (sayac.get(anahtar) ?? 0) + 1;
+    sayac.set(anahtar, n);
+    sonuc.set(a.isEmriId, n * 10);
+  }
+  return sonuc;
+}
+
+// 4528 b: SmartES'e gönderilmiş iş emri gönderdiği kodla kalır (eski kuralla giden TRN30 dahil): sayımı süren işin operasyonu SmartES'te
+// değişmez. Adımın tipi değiştiyse (kod artık tipin önekiyle başlamıyorsa) korunmaz, bugünkü kuralla yeniden kurulur. Gönderilmemişte null.
+export function korunanKod(gonderilen: string | null | undefined, tip: OperasyonTipiKodu | null | undefined): string | null {
+  if (tip == null || gonderilen == null || gonderilen === '') return null;
+  const onek = (tip.smartesOnek ?? tip.kod).toLowerCase();
+  const k = gonderilen.toLowerCase();
+  return k === tip.kod.toLowerCase() || (k.startsWith(onek) && /^\d+$/.test(k.slice(onek.length))) ? gonderilen : null;
 }
 
 // Bugünkü gönderim kuralı, nedenli: kod kurulamıyorsa nedenKodu ekranın bağlantısını seçer. Tip kodu numara içeriyor ve önek eşlemesi yoksa
@@ -320,15 +347,15 @@ export function smartesOperasyonKodu(opNo: number, tip: OperasyonTipiKodu | null
 // (null: okunmadı) kurulan kod listede aranır; numaralı tip kodunun birleşik hali listedeyse o gider.
 export type KodNedeni = Exclude<(typeof SMARTES_KOD_NEDENLERI)[number], 'liste-disi'>;
 export type OperasyonKoduSonucu = { kod: string; nedenKodu: null; neden: null } | { kod: null; nedenKodu: KodNedeni; neden: string };
-export function operasyonKoduKur(opNo: number, tip: OperasyonTipiKodu | null | undefined, listedekiler: ReadonlySet<string> | null): OperasyonKoduSonucu {
+export function operasyonKoduKur(numara: number, tip: OperasyonTipiKodu | null | undefined, listedekiler: ReadonlySet<string> | null): OperasyonKoduSonucu {
   if (tip == null) return { kod: null, nedenKodu: 'tip-yok', neden: 'Adımın operasyon tipi yok' };
   const tipKoduListede = tip.smartesOnek === null && listedekiler?.has(tip.kod.toLowerCase()) === true;
   // Birleşik kod (OP2 + 20 = OP220) SmartES listesinde varsa bozuk sayılmaz; liste okunmadıysa (null) doğrulanamaz, önek istenir.
-  const birlesikListede = listedekiler?.has(`${tip.kod}${opNo}`.toLowerCase()) === true;
+  const birlesikListede = listedekiler?.has(`${tip.kod}${numara}`.toLowerCase()) === true;
   if (tip.smartesOnek === null && !tipKoduListede && !birlesikListede && /\d$/.test(tip.kod)) {
     return { kod: null, nedenKodu: 'onek-yok', neden: `Operasyon tipi ${tip.kod}’nin SmartES öneki yok; Eşlemeler > Operasyon tipi’nden önek verin` };
   }
-  const kod = smartesOperasyonKodu(opNo, tip, listedekiler);
+  const kod = smartesOperasyonKodu(numara, tip, listedekiler);
   if (kod === null) return { kod: null, nedenKodu: 'tip-yok', neden: 'Adımın operasyon tipi yok' };
   if (listedekiler !== null && !listedekiler.has(kod.toLowerCase())) return { kod: null, nedenKodu: 'smartes-kodu-yok', neden: `SmartES'te ${kod} operasyonu yok` };
   return { kod, nedenKodu: null, neden: null };

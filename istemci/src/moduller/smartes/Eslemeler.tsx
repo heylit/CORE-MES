@@ -13,7 +13,7 @@ import './smartes.css';
 
 type Satir = EslemelerCevabi['satirlar'][number];
 type Smartes = NonNullable<EslemelerCevabi['smartesListesi']>[number];
-// Operasyon tipinin SmartES karşılığı bir kod değil, operasyon kodunun önekidir (ör. TRN: adım 20 için TRN20).
+// Operasyon tipinin SmartES karşılığı bir kod değil, operasyon kodunun önekidir (ör. TRN: emrin ikinci torna adımı için TRN20; 4528 b).
 const KARSILIK = (tur: SmartesEslemeTuru) => (tur === 'operasyon-tipi' ? 'SmartES öneki' : tur === 'is-merkezi' ? 'SmartES istasyon kodu' : 'SmartES’teki karşılığı');
 // Önek değişince açık iş emirlerinin kodu değişir; sayı sunucudan gelir.
 const ACIK_EMIR_UYARISI = (n: number | null) => (n !== null && n > 0
@@ -220,7 +220,7 @@ export function Eslemeler() {
     <Kart baslik="Kod eşlemeleri">
       <div className="tc-smartes">
         <p className="tc-smartes-aciklama">
-          SmartES’e yalnız eşlenmiş istasyonların (ya da eşlenmiş iş merkezindeki istasyonların) iş emri gider; okunan kayıtlar bu eşlemelerle CORE kayıtlarına bağlanır. Operasyon tipinde SmartES öneki girilir, operasyon kodu önek ve adım numarasından kurulur (TRN + 20 = TRN20). Karşılıklar SmartES’in kendi listesinden seçilir; adı ya da kodu tutanlar öneri olarak gelir.
+          SmartES’e yalnız eşlenmiş istasyonların (ya da eşlenmiş iş merkezindeki istasyonların) iş emri gider; okunan kayıtlar bu eşlemelerle CORE kayıtlarına bağlanır. Operasyon tipinde SmartES öneki girilir, operasyon kodu önek ve adımın kendi türündeki sırasından kurulur (ikinci torna: TRN + 20 = TRN20); gönderilmiş iş emri gönderdiği kodla kalır. Karşılıklar SmartES’in kendi listesinden seçilir; adı ya da kodu tutanlar öneri olarak gelir.
         </p>
         <Sekmeler etiket="Eşleme türü" sekmeler={SEKMELER} secili={bolum} sec={(t) => { bolumYaz(t); seciliYaz(null); }} />
         {gelen !== null && <GelenAdlar key={gelen} tur={gelen} yazabilir={yazabilir} />}

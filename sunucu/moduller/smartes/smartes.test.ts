@@ -755,6 +755,30 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await ortam!.sahip.sorgu("DELETE FROM smartes_esleme WHERE tur = 'istasyon' AND tmi_id IN ($1, $2)", ist);
   });
 
+  test('4528 b: kod tür içinde sayılır (araya başka tür girince ikinci adım TRN10 olur); gönderilmiş kod kalır, tip değişince yeniden kurulur', async () => {
+    const { ilk, ikinci, tipKodu, istasyonlar: ist } = await emirKur(true);
+    const kodlar = () => new Map(sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersCreateUpdate').map((c) => [c.parametreler['ErpID'], c.parametreler['OperationCode']]));
+    // Eski kuralla gönderilmiş gibi: ikinci adım TRN20 ile gitmiş.
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 2, kapanan: 0, hatali: 0 });
+    assert.deepEqual([kodlar().get(String(ilk)), kodlar().get(String(ikinci))], [`${tipKodu}10`, `${tipKodu}20`]);
+    // İlk adım başka türe geçer: kendi kodu yeniden kurulur; ikinci adım artık türünün ilki ama gönderdiği kodla kalır (yeniden gitmez).
+    const baska = `${tipKodu}B`;
+    const baskaId = (await ortam!.sahip.tek<{ id: number }>('INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, $2, $3) RETURNING id', [baska, 'Taşlama', 'TAL']))!.id;
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = $2 WHERE id = $1', [ilk, baskaId]);
+    opKodlari = [...opKodlari, `${baska}10`];
+    simdi += 3 * 3_600_000;
+    sahte.cagrilar.length = 0;
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+    assert.deepEqual([kodlar().get(String(ilk)), kodlar().has(String(ikinci))], [`${baska}10`, false]);
+    // Hiç gönderilmemiş olsaydı ikinci adım türünün ilk adımı olarak TRN10 ile giderdi.
+    await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = $1', [ikinci]);
+    sahte.cagrilar.length = 0;
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+    assert.equal(kodlar().get(String(ikinci)), `${tipKodu}10`);
+    await ortam!.sahip.sorgu("DELETE FROM smartes_giden WHERE is_emri_id IN ($1, $2)", [ilk, ikinci]);
+    await ortam!.sahip.sorgu("DELETE FROM smartes_esleme WHERE tur = 'istasyon' AND tmi_id IN ($1, $2)", ist);
+  });
+
   test('3658: gönderim üretim emri başına gruplu ve adım adım gelir; sorunlu emir üstte, gönderilen alanlar ve neden görünür', async () => {
     const { uretimEmriId, ilk, ikinci, tipKodu, istasyonlar: ist } = await emirKur(true);
     opKodlari = opKodlari.filter((k) => k !== `${tipKodu}20`);
