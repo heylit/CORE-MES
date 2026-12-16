@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
 import { siparisListesi } from './calc.ts';
-import { belgePdfDosyaAdi, belgePdfYolu, type BelgePdfKaynagi } from './belge-pdf.ts';
+import { belgeKagidiYolu, belgePdfDosyaAdi, belgePdfYolu, type BelgePdfKaynagi } from './belge-pdf.ts';
 import { teklifTalepBelgesi } from './teklif-talep-belgesi.ts';
 import { siparisEmriBelgesi } from '../ekran/Siparisler.tsx';
 
@@ -35,6 +35,13 @@ describe('Yazdır / PDF sunucu belgesi (4441)', () => {
     expect(belgePdfYolu(k)).toBe('/satin-alma-talepleri/ORN%20talep%2F1/belgeler/siparis-emri/pdf?firmaId=12');
     expect(belgePdfDosyaAdi(k)).toBe(pdfDosyaAdi('Satınalma Sipariş Emri SP:ORN*1'));
     expect(belgePdfDosyaAdi({ ...k, tur: 'teklif-talebi', no: 'RFQ-ORN-1' })).toBe('Teklif-Talep-Formu-RFQ-ORN-1.pdf');
+  });
+
+  it('4532: firmasız genel form yolunda firmaId yok, adı Genel- ile başlar', () => {
+    const k: BelgePdfKaynagi = { tur: 'teklif-talebi', talepId: 'ORN-1', firmaId: null, no: 'RFQ-ORN-1' };
+    expect(belgePdfYolu(k)).toBe('/satin-alma-talepleri/ORN-1/belgeler/teklif-talebi/pdf');
+    expect(belgeKagidiYolu(k)).toBe('/satin-alma-talepleri/ORN-1/belgeler/teklif-talebi/kagit');
+    expect(belgePdfDosyaAdi(k)).toBe('Genel-Teklif-Talep-Formu-RFQ-ORN-1.pdf');
   });
 
   it('teklif formu: teklif istenen firmada sunucu PDF\'i (RFQ no, yoksa talep no); istenmeyen firmada yok; şablon yoksa belge yok', () => {

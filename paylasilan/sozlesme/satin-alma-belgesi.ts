@@ -7,7 +7,8 @@ import { belgeGonderimSatiri } from './bildirim-belge-epostasi.ts';
 export const SATIN_ALMA_BELGE_TURLERI = ['teklif-talebi', 'siparis-emri'] as const;
 export const satinAlmaBelgesiParametresi = z.object({ id: z.guid(), tur: z.enum(SATIN_ALMA_BELGE_TURLERI) });
 export const satinAlmaBelgesiSorgusu = z.object({
-  firmaId: z.coerce.number<number>().int().positive().max(2147483647),
+  // 4532: verilmezse firmasız genel Teklif Talep Formu (Sipariş Emri firmasız istenirse sunucu reddeder).
+  firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   // Verilirse talebin sürümü bu olmalı (pencere açıldıktan sonra değişen kayıt eski belgeyle gitmesin); yoksa güncel hâl.
   surum: z.coerce.number<number>().int().nonnegative().max(2147483647).optional(),
   // 4441 referans 2b: Sipariş Emri'nin arkasına Formlar'daki şartname eklensin mi (sipariş başına seçilir); verilmezse eklenir.

@@ -338,8 +338,8 @@
 
 /* 4414: ön talep satırının eylemleri Talep hücresinde, bağlantı gibi; dokunma yüksekliği korunur. */
 .sa-tl-on-eylem { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); margin-top: var(--b-1); }
-.sa-tl-on-dugme { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
-.sa-tl-on-dugme:hover { text-decoration: underline; }
+:is(.sa-tl-on-dugme, .sa-tl-genel-form) { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
+:is(.sa-tl-on-dugme, .sa-tl-genel-form):hover { text-decoration: underline; }
 .sa-tl-sebep { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
 .sa-ot-kirilim-ac > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); min-height: var(--dokunma); display: flex; align-items: center; }
 /* 4414: telefonda seçim kipinde (tablo kayar) Talep hücresi seçim ve Talep no'nun hemen yanında, kesilmeden sarılır; hangi satırın seçildiği

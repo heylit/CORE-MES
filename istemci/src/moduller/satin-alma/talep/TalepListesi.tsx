@@ -14,6 +14,9 @@ import { talepEylemi } from './eylem-adresi.ts';
 import { statuMetni } from './TalepOnayiBandi.tsx';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
+import { ApiHatasi } from '../../../ortak/veri/api.ts';
+import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { belgePdfAl } from '../merkez/belge-pdf.ts';
 
 export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
 const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
@@ -90,6 +93,30 @@ const ILK_SIRALAMA = { alan: 'tarih', yon: 'azalan' } as const;
 const satirAnahtari = (x: TalepSatiri) => (x.tur === 'talep' ? x.t.id : `on-${onTalepAnahtari(x.o)}`);
 const sebebi = (x: TalepSatiri): Sebep => (x.tur === 'talep' ? talepSebebi(x.t) : x.o.kaynak);
 
+// 4532 (kullanıcı 16.12): firmasız boş Teklif Talep Formu; kayıtlı olmayan tedarikçiye elden ya da kendi postasıyla verilir. Talebin bütün
+// kalemlerini taşır, Tedarikçi kutusu elle doldurulur. Formu sunucu üretir (firmalı formla aynı düzen); iptal ve kalemsiz talepte yok.
+export const genelFormVar = (t: Talebim): boolean => t.durum !== 'iptal' && t.kalemler.length > 0;
+function GenelFormHucresi({ t }: { t: Talebim }) {
+  const { bildir } = useBildirim();
+  const [bekliyor, bekliyorYaz] = useState(false);
+  if (!genelFormVar(t)) return null;
+  const indir = async () => {
+    bekliyorYaz(true);
+    try {
+      const d = await belgePdfAl({ tur: 'teklif-talebi', talepId: t.id, firmaId: null, no: t.rfqNo ?? t.no });
+      kaydet(d.veri, d.dosyaAdi, 'application/pdf');
+    } catch (h) {
+      bildir('hata', h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Genel teklif formu alınamadı; yeniden deneyin.');
+    } finally {
+      bekliyorYaz(false);
+    }
+  };
+  return (
+    <button type="button" className="sa-tl-genel-form" disabled={bekliyor} title="Genel satın alma teklif talep formu (PDF)"
+      onClick={(e) => { e.stopPropagation(); void indir(); }}><Simge ad="download" boyut="k" /> PDF</button>
+  );
+}
+
 // 4417: talebin o anki adımının tuşu Talep hücresinin altında; basmak talebin sayfasını açmaz, yalnız hedefe gider.
 function IsTusu({ t, islemler }: { t: Talebim; islemler: readonly string[] }) {
   const git = useNavigate();
@@ -115,6 +142,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   birlestir: ((l: readonly Talebim[]) => void) | null;
 }) {
   const satinAlma = useYetkiVarMi(SATIN_ALMA_OKUR) === true;
+  const satinAlmaYazar = useYetkiVarMi(['satin-alma.yaz']) === true;
   const islemler = useOturum().data?.islemler ?? [];
   const { bildir } = useBildirim();
   const [kapsam, kapsamYaz] = useState<Kapsam>('herkes');
@@ -178,6 +206,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       hucre: (x) => <span className="sa-tl-sebep"><Simge ad={SEBEP_SIMGESI[sebebi(x)]} boyut="k" />{SEBEP_ADI[sebebi(x)]}</span> },
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.rfqNo ?? null, () => null), hucre: talepte((t) => <RfqHucresi t={t} baglanti={satinAlma} />, () => null) },
     { anahtar: 'teklif', baslik: 'Teklif', sirala: true, kirilmaz: true, kartta: true, csv: talepte(teklifMetni, () => null), hucre: talepte(teklifMetni, () => null) },
+    // Belge ucu satin-alma.yaz ister; yetkisi olmayana sütun çizilmez.
+    ...(satinAlmaYazar ? [{ anahtar: 'genel-form', baslik: 'Genel teklif formu', kirilmaz: true, suzgecsiz: true, csv: false as const,
+      hucre: talepte<ReactNode>((t) => <GenelFormHucresi t={t} />, () => null) }] : []),
     { anahtar: 'siparis', baslik: 'Sipariş no', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
       hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: talepte<ReactNode>((t) => <IsTusu t={t} islemler={islemler} />, (o) => (

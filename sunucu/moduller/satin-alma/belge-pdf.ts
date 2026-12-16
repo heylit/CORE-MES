@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { satinAlmaFormPdf, type FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
 import {
-  belgeTarihi, kalemMalzemeSatirlari, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
+  belgeTarihi, GENEL_TEKLIF_FORMU_BASLIGI, kalemMalzemeSatirlari, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import type { Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -25,11 +25,12 @@ import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
 export type SatinAlmaBelgeTuru = (typeof SATIN_ALMA_BELGE_TURLERI)[number];
 // sartname: Sipariş Emri'nin arkasına Formlar'daki şartname eklensin mi (sipariş başına seçim); verilmezse eklenir.
-export interface SatinAlmaBelgesiIstegi { tur: SatinAlmaBelgeTuru; talepId: string; firmaId: number; surum: number | null; sartname?: boolean }
+// firmaId null: firmasız genel Teklif Talep Formu (4532; kayıtlı olmayan tedarikçiye elden verilir). Sipariş Emri her zaman firmalıdır.
+export interface SatinAlmaBelgesiIstegi { tur: SatinAlmaBelgeTuru; talepId: string; firmaId: number | null; surum: number | null; sartname?: boolean }
 export interface SatinAlmaBelgesi {
   tur: SatinAlmaBelgeTuru;
   talepId: string;
-  firmaId: number;
+  firmaId: number | null;
   surum: number;
   // Belgenin numarası: Sipariş Emri'nde TMI sipariş no, teklif formunda RFQ no (yoksa talep no).
   no: string;
@@ -46,6 +47,8 @@ export const BELGE_ILETILERI = {
   istekKalemsiz: 'Bu tedarikçiden istenen kalem kalmadı; teklif isteğinde kalem seçin.',
   siparisYok: 'Bu tedarikçiye verilmiş sipariş yok; Sipariş Emri sipariş verilince gönderilir.',
   fiyatYok: 'Sipariş Emri fiyat taşır; fiyatı görme yetkiniz yok.',
+  firmaYok: 'Sipariş Emri için tedarikçi seçin.',
+  genelKalemsiz: 'Talepte kalem yok; genel teklif formu kalemsiz basılmaz.',
 } as const;
 
 const sayi = (m: string | null | undefined): number | null => {
@@ -62,13 +65,15 @@ async function logo(db: Db): Promise<BelgeLogosu | null> {
 const bant = (i: TeklifIstekFormuIcerigi['teklifTalebi'] | TeklifIstekFormuIcerigi['siparisEmri']) =>
   ({ dokNo: i?.dokNo ?? '', revTarihi: i?.revTarihi ?? '', revNo: i?.revNo ?? '', gizlilik: i?.gizlilik ?? '', uyari: i?.uyari ?? '' });
 
-interface BelgeModeli { t: Talep; model: FormKagidi; no: string; degerler: SatinAlmaBelgesi['degerler'] }
+interface BelgeModeli { t: Talep; model: FormKagidi; no: string; degerler: SatinAlmaBelgesi['degerler']; genel: boolean }
 async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi): Promise<BelgeModeli> {
   if (istek.tur === 'siparis-emri' && !fiyatGorurMu(k.islemler)) throw yetkiYok(BELGE_ILETILERI.fiyatYok);
   const t = await talepOku(db, istek.talepId);
   if (t === null) throw bulunamadi(BELGE_ILETILERI.talepYok);
   if (istek.surum !== null && t.surum !== istek.surum) throw eskiSurum();
-  const firma = (await firmaOzetleri(db, [istek.firmaId])).get(istek.firmaId) ?? null;
+  const firmaId = istek.firmaId;
+  if (firmaId === null && istek.tur !== 'teklif-talebi') throw dogrulama(BELGE_ILETILERI.firmaYok, 'firmaId');
+  const firma = firmaId === null ? null : (await firmaOzetleri(db, [firmaId])).get(firmaId) ?? null;
   const form = await teklifIstekFormu(db);
   const kurum = form.kurum;
   const amblem = await logo(db);
@@ -81,7 +86,7 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
   let degerler: SatinAlmaBelgesi['degerler'];
   if (istek.tur === 'teklif-talebi') {
     const isteyen = { ad: k.ad, eposta: (await kisiIsEpostalari(db, [k.id])).get(k.id) ?? '' };
-    const g = teklifTalebiGirdisi(t, istek.firmaId, form.icerik, kurum, { ad: tedarikci, eposta, kod }, isteyen);
+    const g = teklifTalebiGirdisi(t, firmaId, form.icerik, kurum, { ad: tedarikci, eposta, kod }, isteyen);
     model = teklifTalebiKagidi(g, { ...bant(form.icerik.teklifTalebi), genelSartlar: form.icerik.teklifTalebi?.genelSartlar ?? [] } satisfies TeklifTalebiAyari, amblem);
     no = g.rfqNo ?? g.talepNo;
     degerler = { rfqNo: g.rfqNo, siparisNo: null, tedarikci, sonGun: g.sonTarih || null };
@@ -90,21 +95,22 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
       ...bant(form.icerik.siparisEmri), teslimYeri: form.icerik.siparisEmri?.teslimYeri ?? '', kdvOrani: form.icerik.siparisEmri?.kdvOrani ?? '',
       sartname: form.icerik.siparisEmri?.sartname ?? '', genelSartlar: form.icerik.siparisEmri?.genelSartlar ?? [],
     };
-    const g = siparisEmriGirdisi(t, istek.firmaId, ayar, { unvan: kurum.unvan, eposta: kurum.eposta }, { ad: tedarikci, eposta, kod });
+    if (firmaId === null) throw dogrulama(BELGE_ILETILERI.firmaYok, 'firmaId');
+    const g = siparisEmriGirdisi(t, firmaId, ayar, { unvan: kurum.unvan, eposta: kurum.eposta }, { ad: tedarikci, eposta, kod });
     model = siparisEmriKagidi(g, ayar, amblem);
     no = g.siparisNo ?? t.no;
     degerler = { rfqNo: g.rfqNo, siparisNo: g.siparisNo, tedarikci, sonGun: null };
   }
-  return { t, model, no, degerler };
+  return { t, model, no, degerler, genel: firmaId === null };
 }
 
 export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi): Promise<SatinAlmaBelgesi> {
-  const { t, model, no, degerler } = await belgeModeli(db, k, istek);
+  const { t, model, no, degerler, genel } = await belgeModeli(db, k, istek);
   const kagit = await satinAlmaFormPdf(model, await formYaziTipleri());
   // Referans 2b: Sipariş Emri'nin arkasında kurumun şartnamesi (Formlar'dan yüklenmişse); e-posta eki ve "Yazdır / PDF" aynı dosyadır.
   const pdf = Buffer.from(istek.tur === 'siparis-emri' && istek.sartname !== false ? await sartnameyleBirlestir(db, kagit) : kagit);
   return {
-    tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no), pdf,
+    tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no, genel), pdf,
     sha256: createHash('sha256').update(pdf).digest('hex'), degerler,
   };
 }
@@ -113,12 +119,14 @@ type Kurum = TeklifIstekFormuCevabi['kurum'];
 
 // Teklif formu o firmadan istenen kalemleri taşır (4508; eski istek bütün kalemler); fiyat ve başka firma bilgisi yoktur. Son gün o firmaya
 // giden isteğin son günüdür. Kalemi kalmamış seçimli isteğe form ve e-posta gitmez.
-export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, ted: { ad: string; eposta: string; kod: string }, isteyen: { ad: string; eposta: string }): TeklifTalebiGirdisi {
-  const istek = t.teklifIstekleri.find((x) => x.firmaId === firmaId);
-  if (!istek) throw bulunamadi(BELGE_ILETILERI.istekYok);
-  const istenen = istek.kalemIdleri == null ? null : new Set(istek.kalemIdleri);
+// firmaId null (4532): genel form talebin bütün kalemlerini taşır; teklif isteği aranmaz, son gün ve tedarikçi elle yazılır.
+export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, ted: { ad: string; eposta: string; kod: string }, isteyen: { ad: string; eposta: string }): TeklifTalebiGirdisi {
+  const genel = firmaId === null;
+  const istek = genel ? null : t.teklifIstekleri.find((x) => x.firmaId === firmaId);
+  if (istek === undefined) throw bulunamadi(BELGE_ILETILERI.istekYok);
+  const istenen = istek?.kalemIdleri == null ? null : new Set(istek.kalemIdleri);
   const kalemler = t.kalemler.filter((it) => istenen === null || istenen.has(it.id));
-  if (kalemler.length === 0) throw cakisma(BELGE_ILETILERI.istekKalemsiz);
+  if (kalemler.length === 0) throw cakisma(genel ? BELGE_ILETILERI.genelKalemsiz : BELGE_ILETILERI.istekKalemsiz);
   // 4441 a madde 7: kalemin istenen teslimi formda girilen gün, yoksa kalemin kendi termini, yoksa talebin ihtiyaç tarihi; açıklama kalem altına.
   const form = new Map((t.kalemFormBilgileri ?? []).map((x) => [x.kalemId, x]));
   const termin = new Map((t.kalemTerminleri ?? []).map((x) => [x.kalemId, x.ihtiyacTarihi]));
@@ -127,7 +135,8 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIst
   const alternatif = new Map((t.kalemAlternatifleri ?? []).map((x) => [x.kalemId, x.kartlar]));
   const fason = new Map((t.kalemBaglari ?? []).map((x) => [x.kalemId, x.fason]));
   return {
-    baslik: icerik.baslik, rfqNo: t.rfqNo ?? null, talepNo: t.no, konu: t.baslik, tarih: tesisGunu(Date.now()), sonTarih: istek.sonTarih ?? '',
+    baslik: genel ? GENEL_TEKLIF_FORMU_BASLIGI : icerik.baslik, rfqNo: t.rfqNo ?? null, talepNo: t.no, konu: t.baslik, tarih: tesisGunu(Date.now()),
+    sonTarih: istek?.sonTarih ?? '',
     ihtiyac: t.ihtiyacTarihi ?? '',
     tedarikci: { ad: ted.ad, yetkili: '', eposta: ted.eposta, kod: ted.kod },
     isteyen,
@@ -144,6 +153,7 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIst
       return { ad: it.ad, kod: it.ozellik, ek, miktar: sayi(it.miktar), birim: it.birim, ...(teslim === null ? {} : { istenenTeslim: teslim }) };
     }),
     alternatifDipnotu: kalemler.some((it) => (alternatif.get(it.id) ?? []).some((x) => x.tur !== 'sartli')),
+    ...(genel ? { genel } : {}),
   };
 }
 
