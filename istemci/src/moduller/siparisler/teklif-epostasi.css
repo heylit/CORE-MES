@@ -1,5 +1,5 @@
 /* 4516: teklif e-postası. Düzenleme solda, müşterinin göreceği e-posta sağda; 1100 altında alt alta. */
-.tc-te { display: grid; gap: var(--b-4); min-width: 0; padding: var(--b-5); }
+.tc-te { display: grid; grid-template-rows: 1fr auto; gap: var(--b-4); min-width: 0; min-block-size: 100%; padding: var(--b-5) var(--b-5) 0; }
 .tc-te-yan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-5); align-items: start; min-width: 0; }
 .tc-te-form { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-te-kime { display: grid; gap: var(--b-2); justify-items: start; min-width: 0; }
@@ -26,13 +26,14 @@
 .tc-te-oniz-ek-ad small { color: var(--muted); }
 .tc-te-eylemler {
   position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-3);
-  padding-block: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); background: var(--panel-solid);
+  padding-block: var(--b-3) var(--b-5); border-block-start: var(--cizgi-ince) solid var(--edge); background: var(--panel-solid);
 }
 @media (max-width: 1099px) {
   .tc-te-yan { grid-template-columns: minmax(0, 1fr); }
   .tc-te-oniz { position: static; }
 }
 @media (max-width: 599px) {
-  .tc-te { padding: var(--b-4); }
+  .tc-te { padding: var(--b-4) var(--b-4) 0; }
+  .tc-te-eylemler { padding-block-end: var(--b-4); }
   .tc-te-eylemler > button { flex: 1 1 auto; }
 }

@@ -138,6 +138,30 @@ describe('siparisler teklif e-postası (gerçek PostgreSQL, gerçek giriş)', ()
     assert.equal((await gonder(satis, `/siparisler/teklifler/${teklif.id}/eposta/taslak`, { ...govde, konu: ' ' })).statusCode, 400);
   });
 
+  test('şablon: müşteri adındaki satır sonu konuda boşluk olur; şablon eki seçilince .eml\'e girer, bilinmeyen ek 400', async () => {
+    const sablonYolu = '/bildirimler/eposta/belge-sablonlari/satis-teklifi';
+    tamam(await gonder(yonetici, `${sablonYolu}/degistir`, { konu: 'ORN Teklif {teklif no} {müşteri}', metin: 'Sayın {müşteri}.', cc: [], surum: null }));
+    const ekOzeti = await yukle(yonetici, await pdf('ORN satis sartlari'));
+    tamam(await gonder(yonetici, `${sablonYolu}/ekler/ekle`, { ozet: ekOzeti, ad: 'ORN Satış Şartları.pdf' }));
+    const f = tamam(await gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Müşteri\nB', tur: 'musteri', ePosta: 'alim@orn-b.example' })).json<{ firma: { id: number } }>().firma;
+    let t = tamam(await gonder(yonetici, '/siparisler/teklifler/ekle', {
+      firmaId: f.id, baslik: 'Şablon eki denemesi', istenenTarih: null, aciklama: null, satirlar: [{ malzemeNo: null, tanim: 'ORN parça', miktar: '1' }],
+    })).json<TeklifAyrintisi>();
+    t = tamam(await gonder(yonetici, `/siparisler/teklifler/${t.id}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]?.id, birimFiyat: '5' }], iskontoOrani: '0' })).json<TeklifAyrintisi>();
+    const h = tamam(await oku(satis, `/siparisler/teklifler/${t.id}/eposta?surumNo=1`)).json<TeklifEpostasiHazirligiCevabi>();
+    assert.equal(h.konu, `ORN Teklif ${t.no} · Sürüm 1 ORN Müşteri B`);
+    assert.deepEqual(h.sablonEkleri.map((e) => [e.ozet, e.ad]), [[ekOzeti, 'ORN Satış Şartları.pdf']]);
+    const belge = await yukle(satis, await pdf('ORN teklif formu B'));
+    const govde: TeklifEpostasiGovdesi = {
+      surumNo: 1, kime: h.kime ?? '', cc: [], konu: h.konu, metin: h.metin, belge: { ozet: belge, ad: `${t.no}-S1.pdf` }, sablonEkleri: [ekOzeti], yuklenenler: [],
+    };
+    const yol = `/siparisler/teklifler/${t.id}/eposta/taslak`;
+    const eml = Buffer.from(tamam(await gonder(satis, yol, govde)).json<TeklifEpostasiTaslagiCevabi>().veri, 'base64').toString('utf8');
+    assert.ok(eml.includes(`filename*=UTF-8''ORN%20Sat`), 'şablon eki adıyla');
+    const yok = createHash('sha256').update('ORN sablonda olmayan ek').digest('hex');
+    assert.equal((await gonder(satis, yol, { ...govde, sablonEkleri: [yok] })).statusCode, 400);
+  });
+
   test('arşivdeki teklifin taslağı çıkmaz (409)', async () => {
     const belge = await yukle(satis, await pdf('ORN arsiv denemesi'));
     const g = tamam(await gonder(yonetici, `/siparisler/teklifler/${teklif.id}/arsivle`, { surum: teklif.surum, neden: 'deneme' })).json<TeklifAyrintisi>();
