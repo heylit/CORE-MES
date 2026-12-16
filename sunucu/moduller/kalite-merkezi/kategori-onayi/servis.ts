@@ -11,9 +11,10 @@ import { kategoriAgaci } from '../../malzemeler/disari.ts';
 import { firmaOzeti, tumFirmalar } from '../../musteri-tedarikci/disari.ts';
 import { tedarikciFirmasiMi } from '../kurallar.ts';
 import {
-  KATEGORI_ILETILERI, ONAY_ILETILERI, askidakiFirmalar, gecerliKararlar, kapsamiDuzenle, kategoriReddi, listeFirmalari, onayGecerliligi,
+  KATEGORI_ILETILERI, ONAY_ILETILERI, gecerliKararlar, kapsamiDuzenle, kategoriReddi, listeFirmalari, onayGecerliligi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { eskiTipDurumlar, firmaAskilari } from '../tedarikci-degerlendirmesi/servis.ts';
 
 async function kararlariOku(db: Db, firmaIdler: readonly number[]): Promise<Map<number, KmKategoriOnayi[]>> {
   const satirlar = await sorgular.kararlar(db, firmaIdler);
@@ -30,10 +31,9 @@ async function kararlariOku(db: Db, firmaIdler: readonly number[]): Promise<Map<
   return sonuc;
 }
 
+// 4513 D6: firma askısı değerlendirme durumundan (eski Kalite kaydının onay alanı salt okunur, geçişte kopyalandı).
 async function askilar(db: Db, firmaIdler: readonly number[]): Promise<Map<number, string>> {
-  const istenen = new Set(firmaIdler);
-  const firmalar = (await tumFirmalar(db)).filter((f) => istenen.has(f.id));
-  return askidakiFirmalar(await sorgular.tedarikciKayitlari(db), firmalar);
+  return firmaAskilari(db, firmaIdler);
 }
 
 // disari.ts: satın almanın okuduğu geçerli kararlar (2466-2 a). Kararı olmayan firma da haritada yer alır (boş liste) ki askı görünsün.
@@ -150,7 +150,9 @@ export async function onayliListe(db: Db): Promise<Map<number, KmOnayliListeSati
   const kayitlar = listeFirmalari(await sorgular.listeKayitlari(db), firmalar);
   const bilinen = new Set(firmalar.map((f) => f.id));
   const kararli = [...(await sorgular.kararliFirmalar(db)), ...(await sorgular.digerOnayliFirmalar(db))].filter((id) => bilinen.has(id));
-  const idler = [...new Set([...kayitlar.keys(), ...kararli])].sort((a, b) => a - b);
+  // 4513 D6: durum değerlendirme durumundan (eski dört değer karşılığıyla); durumu olan her firma listededir.
+  const durumlar = await eskiTipDurumlar(db, firmalar.map((f) => f.id));
+  const idler = [...new Set([...kayitlar.keys(), ...kararli, ...durumlar.keys()])].sort((a, b) => a - b);
   if (idler.length === 0) return new Map();
   const kararlar = await kategoriOnaylari(db, idler);
   const digerleri = await digerOnaylariOku(db, idler);
@@ -163,7 +165,7 @@ export async function onayliListe(db: Db): Promise<Map<number, KmOnayliListeSati
   return new Map(idler.map((id) => {
     const k = kayitlar.get(id);
     return [id, {
-      durum: k?.durum ?? null, firmaAskida: kararlar.get(id)?.firmaAskida?.tarih ?? null, adIleEslendi: k?.adIleEslendi ?? false, kritiklik: k?.kritiklik ?? null, sertifikalar: k?.sertifikalar ?? [],
+      durum: durumlar.get(id) ?? null, firmaAskida: kararlar.get(id)?.firmaAskida?.tarih ?? null, adIleEslendi: k?.adIleEslendi ?? false, kritiklik: k?.kritiklik ?? null, sertifikalar: k?.sertifikalar ?? [],
       sertifikaBitisi: k?.sertifikaBitisi ?? null, sonDenetim: k?.sonDenetim ?? null,
       kategoriler: (kararlar.get(id)?.kategoriler ?? []).map((x) => ({ kategoriTuru: x.kategoriTuru, kategoriKodu: x.kategoriKodu, durum: x.durum, aciklama: x.aciklama, tarih: x.tarih, kisiAd: x.kisiAd })),
       onaylar: (digerleri.get(id) ?? []).map(okunan),
