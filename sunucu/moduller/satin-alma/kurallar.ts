@@ -603,8 +603,8 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
     'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',
     // Logo alış belgeleri ve içerikleri (okuma; Risk k1 bilgi satırı: vekil aralıkta fiyatlı görür).
     'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
-    // Logo aynası (4423): Logo'daki siparişlerin salt okunur listesi; aynı okuma.
-    'GET /logo/ayna',
+    // Logo aynası (4423) ve sayfalı satırları (4515): Logo'daki siparişlerin salt okunur listesi; aynı okuma.
+    'GET /logo/ayna', 'GET /logo/ayna/liste',
     // Vekalet uçları: tanım yetkisi kişiler modülünde kendi işlemiyle denetlenir (KIS-V2, zincir yok).
     'GET /kisiler/vekaletler', 'GET /kisiler/vekaletler/secenekler', 'POST /kisiler/vekaletler/ekle', 'POST /kisiler/vekaletler/:id/iptal',
   ],
