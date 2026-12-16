@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -31,6 +31,7 @@ function ciz(adres: string, islemler: readonly string[]) {
   vi.stubGlobal('fetch', vi.fn(async (yol: string) => {
     istenen.push(yol);
     if (yol.startsWith('/api/satin-alma-taleplerim?')) return json({ talepler: [talep(1), talep(2)], toplam: 2 } satisfies TaleplerimCevabi);
+    if (yol.startsWith('/api/logo/ayna/liste?tur=satin-alma-talebi')) return json({ satirlar: SERIT.alinamayanlar.map((a) => ({ ...a, gecmis: false })), toplam: 1, sayfa: 1, sayfaBoyu: 25 });
     if (yol === '/api/logo/ayna?tur=satin-alma-talebi') return json(SERIT);
     if (yol === '/api/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
     if (yol.endsWith('/surec')) return json({ talepId: talep(2).id, satinAlmaGorur: true, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] } satisfies TalepSureci);
@@ -50,11 +51,15 @@ describe('4419 S3 Talepler: Logo senkronu düğmesi', () => {
     expect(await screen.findByText(/Logo senkronu açık · son tur .* · bugün 1 alındı · 1 salt okunur/)).toBeTruthy();
     expect(screen.getByText(/ORN Kişi adına taslak talep açılır/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ORN-ST-2' }).getAttribute('href')).toBe('/satin-alma/talepler?talepNo=ORN-ST-2');
-    expect(screen.getByRole('table', { name: 'Logo\'dan alınamayan talepler' }).textContent).toContain('ORN-YOK-1');
-    // Talepte cari ve tutar yok: tedarikçi ve net sütunu çizilmez; ipucu yalnız kartı anar.
-    expect(screen.queryByRole('columnheader', { name: 'Tedarikçi' })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Net' })).toBeNull();
-    expect(screen.getByText(/Eksik giderilince \(kart CORE'a alınınca\)/)).toBeTruthy();
+    // 4515: alınamayanlar pencerede dökülmez; "Tabloda göster" listenin "Logo'da eksik" sekmesini açar.
+    expect(screen.queryByRole('table', { name: 'Logo\'dan alınamayan talepler' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tabloda göster (1)' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: "Logo'da eksik (1)" }).getAttribute('aria-selected')).toBe('true'));
+    const tablo = await screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
+    expect(await within(tablo).findByText(/ORN-YOK-1/)).toBeTruthy();
+    // Talepte cari ve tutar yok: tedarikçi ve tutar sütunu çizilmez.
+    expect(within(tablo).queryByRole('columnheader', { name: 'Tedarikçi' })).toBeNull();
+    expect(within(tablo).queryByRole('columnheader', { name: 'Tutar' })).toBeNull();
   });
 
   it('yalnız talep açana düğme çizilmez, ayna sorulmaz', async () => {
