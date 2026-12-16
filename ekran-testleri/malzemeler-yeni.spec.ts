@@ -220,6 +220,8 @@ test.describe('M2 katalog', () => {
     const kimlik = decodeURIComponent(page.url().split('/kart/')[1]!.split('?')[0]!);
     await ac(`/malzemeler/yeni?kart=${encodeURIComponent(kimlik)}`);
     const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const aciklama = await page.getByLabel('Açıklama 1').boundingBox();
+    expect(aciklama!.width, 'Özette Açıklama 1 kutusu yazılabilir genişlikte').toBeGreaterThanOrEqual(180);
     const kaydet = await alt.getByRole('button', { name: 'Değişiklikleri kaydet' }).boundingBox();
     const cubuk0 = (await alt.boundingBox())!;
     expect(kaydet!.x + kaydet!.width, 'Özette kaydet düğmesi alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk0.x + cubuk0.width + 1);
