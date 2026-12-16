@@ -66,6 +66,15 @@ describe('4520 a: ilk adımda katalog ve Logo birlikte', () => {
     expect(kutu()).toBeTruthy();
   });
 
+  test('üç karakterden kısa aramada Logo grubu nedenini yazar, Logo\'ya istek gitmez', async () => {
+    const istekler = sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.change(await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" }), { target: { value: 'C4' } });
+    expect(await within(await grup("Logo'da")).findByText("Logo'da aramak için en az 3 karakter yaz.")).toBeTruthy();
+    await new Promise((r) => { setTimeout(r, 1000); });
+    expect(istekler.some((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?'))).toBe(false);
+  });
+
   test('tür ve aile kartları tek satır: açıklama ipucunda', async () => {
     sunucuKur(YAZAN, logoYollari());
     yeniEkranAc('/malzemeler/yeni');
