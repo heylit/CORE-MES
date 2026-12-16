@@ -591,15 +591,16 @@ describe('4520 a: sade katalog tablosu', () => {
     satir('y1', 3, ym('y1', 'YM-SDE-00003')),
   );
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
-  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Kalite', 'Form', 'Ölçü', 'Onay'];
+  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Form', 'Ölçü'];
   const GIZLI = ['Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
 
-  test('tercih yoksa düz liste: grup başlığı yok, Grupla "Yok"; görünen sütunlar kod, ad, kalite, form, ölçü, onay', async () => {
+  test('tercih yoksa düz liste: grup başlığı yok, Grupla "Yok"; görünen sütunlar sırayla kod, ad, onay, kalite, form, ölçü', async () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('HM-SDE-00001');
     expect((screen.getByRole('combobox', { name: 'Grupla' }) as HTMLSelectElement).value).toBe('yok');
     expect(within(tablo()).queryByRole('button', { name: /Hammadde\s*\d/ })).toBeNull();
+    expect(within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim()).filter((ad) => GORUNEN.includes(ad ?? ''))).toEqual(GORUNEN);
     for (const ad of GORUNEN) expect(within(tablo()).getByRole('columnheader', { name: ad })).toBeTruthy();
     for (const ad of GIZLI) expect(within(tablo()).queryByRole('columnheader', { name: ad })).toBeNull();
   });

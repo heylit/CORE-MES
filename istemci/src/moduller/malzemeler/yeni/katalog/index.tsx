@@ -75,6 +75,7 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
+  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'resim', baslik: 'Teknik resim' },
   { anahtar: 'rev', baslik: 'Revizyon' },
   { anahtar: 'musteri', baslik: 'Müşteri kodu' },
@@ -89,7 +90,6 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı' },
   { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
-  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
@@ -132,6 +132,17 @@ function sutunlar(
       },
     },
     metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad),
+    // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
+    {
+      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true,
+      csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
+      hucre: (k) => (
+        <span className="tc-mk-rozetler">
+          <OnayRozeti x={k.kayit} b={b} />
+          {K.talepVar(k.kayit, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
+        </span>
+      ),
+    },
     metinSutunu('resim', 'Teknik resim', resimNo, true),
     metinSutunu('rev', 'Revizyon', resimRevizyonu, true),
     metinSutunu('musteri', 'Müşteri kodu', musteriKodu, true),
@@ -157,16 +168,6 @@ function sutunlar(
     },
     metinSutunu('birim', 'Stok birimi', (x) => K.finalBirim(x, b)),
     metinSutunu('tedarikci', 'Tedarikçi', (x) => x.com.ted),
-    {
-      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true,
-      csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
-      hucre: (k) => (
-        <span className="tc-mk-rozetler">
-          <OnayRozeti x={k.kayit} b={b} />
-          {K.talepVar(k.kayit, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
-        </span>
-      ),
-    },
     {
       anahtar: 'logo', baslik: 'Logo', kirilmaz: true, suzgecsiz: true,
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,

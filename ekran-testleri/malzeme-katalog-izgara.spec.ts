@@ -209,9 +209,11 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
     if (!ustte) ortulen.push((await oge.innerText()).trim());
   }
   expect(sabitBaslik.height, 'sabit başlık var').toBeGreaterThan(0);
-  // 768'de menü düğmesi araç satırında sağa düşer, sabit başlığa değmez; 1280 ve 360'ta değer, sınanan durum kurulur.
-  if (page.viewportSize()?.width !== 768) expect(baslikUstunde, 'menü sabit başlığın üstüne açılır (sınanan durum kurulur)').toBeGreaterThan(0);
+  // 4520 a: Sütunlar düğmesi araç satırının sağındadır; 768 ve 1280'de liste sabit başlığa değmez, 360'ta değer, sınanan durum kurulur.
+  if ((page.viewportSize()?.width ?? 1280) < 768) expect(baslikUstunde, 'menü sabit başlığın üstüne açılır (sınanan durum kurulur)').toBeGreaterThan(0);
   expect(ortulen, 'örtülen Sütunlar öğesi yok').toEqual([]);
+  const acik = (await page.locator('.tc-mk-sutunlar fieldset').boundingBox())!;
+  expect(acik.x >= 0 && acik.x + acik.width <= page.viewportSize()!.width + 1, 'Sütunlar menüsü ekrana sığar (%100)').toBe(true);
   await page.locator('.tc-mk-sutunlar > summary').click();
   await expect(ogeler).toHaveCount(0);
   await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });

@@ -69,7 +69,7 @@ export const useKatalogGruplama = () => useKalici<Gruplama>(ANAHTAR.gruplama, gr
 const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 // Güncelleme varsayılan gizli: süzgeç kutusu açıkken 1280'de öteki sütunlar yatay kaymadan sığsın (3275, Arayüz bakışı).
 // 4350: katalogda varsayılan gizli sütunlar; "Sütun düzenini sıfırla" bunlara döner.
-// 4520 a: varsayılan görünen Kod, Malzeme adı, Kalite, Form, Ölçü, Onay; 1280'de menü açıkken yatay kaymadan sığar.
+// 4520 a: varsayılan görünen Kod, Malzeme adı, Onay, Kalite, Form, Ölçü; 1280'de menü açıkken yatay kaymadan sığar.
 export const VARSAYILAN_GIZLI: readonly string[] = [
   'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile',
 ];
