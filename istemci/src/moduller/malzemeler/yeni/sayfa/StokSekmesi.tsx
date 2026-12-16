@@ -32,7 +32,8 @@ const HAREKET_SUTUNLARI: readonly Sutun<Hareket>[] = [
 
 // Malzeme sayfasının Stok sekmesi (3839): Stok Merkezi'ndeki malzeme ayrıntısının ucundan salt okunur özet. Ekran burada durur (modül kat
 // kuralı: malzemeler stok ekranını ithal etmez), veri ve yetki stok modülünün ucundadır. İşlemler yalnız Stok Merkezi'nde.
-export function StokSekmesi({ malzemeId }: { malzemeId: number }) {
+// 4520 a: kartın Depoda bölümü buraya taşındı; bakiye satırları gözleri zaten gösterir, "Depoda göster" haritayı kart koduyla açar.
+export function StokSekmesi({ malzemeId, kod }: { malzemeId: number; kod?: string }) {
   const m = useQuery({ queryKey: ['malzemeler', 'sayfa', 'stok', malzemeId], queryFn: () => api.get<MalzemeAyrintiCevabi>(`/stok/malzemeler/${String(malzemeId)}`) });
   if (m.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (m.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(m.error, 'Stok okunamadı')} yenile={() => void m.refetch()} />;
@@ -49,7 +50,10 @@ export function StokSekmesi({ malzemeId }: { malzemeId: number }) {
           <div><dt>Durum</dt><dd><Rozet ton={d.ton}>{d.ad}</Rozet></dd></div>
         </dl>
       </Kart>
-      <Kart baslik="Bakiye satırları" simge="layers">
+      <Kart
+        baslik="Bakiye satırları" simge="layers"
+        {...(kod ? { sag: <GitBaglantisi to={`/atolye?${new URLSearchParams({ ara: kod }).toString()}`}>Depoda göster</GitBaglantisi> } : {})}
+      >
         <Tablo etiket="Bakiye satırları" sutunlar={BAKIYE_SUTUNLARI} satirlar={m.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." />
       </Kart>
       <Kart baslik="Son hareketler" simge="clock" sag={<GitBaglantisi to={`/stok/hareketler?malzemeId=${String(malzemeId)}`}>Bütün hareketler</GitBaglantisi>}>

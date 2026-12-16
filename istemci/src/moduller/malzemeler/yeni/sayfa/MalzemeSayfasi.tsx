@@ -9,7 +9,10 @@ import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { Birlestir } from '../katalog/Birlestir.tsx';
 import { katalogaDonuluyor } from '../katalog/donus.ts';
 import { useKartIslemleri } from '../katalog/kart-islemleri.ts';
-import { KartBilgisi } from '../katalog/KartBilgisi.tsx';
+import { KartAlternatifSekmesi, KartBilgisi, KartDosyalari, KartTeknik, teknikBolumuVar } from '../katalog/KartBilgisi.tsx';
+import { LogoBolumu } from '../katalog/LogoBolumu.tsx';
+import { resimliTur } from '../ortak/ResimAlani.tsx';
+import { Revizyonlar } from '../katalog/paneller.tsx';
 import { kategoriAdi, turAdi, turOf } from '../katalog/kategori.ts';
 import { kimlikOf } from '../katalog/liste.ts';
 import { SahaGorunumu } from '../katalog/Saha.tsx';
@@ -29,8 +32,9 @@ import { UretimSekmesi, useRotaOkur } from './UretimSekmesi.tsx';
 import './malzeme-sayfasi.css';
 
 // Malzeme sayfası (3839 a, sekmeli tam sayfa): künye, eylemler ve her biri kendi modülünün ucundan, seçilince okunan sekmeler.
-// Kart, Stok, Satış (3854), Üretim (rota) ve Değişiklikler.
-export type SayfaSekmesi = 'kart' | 'stok' | 'satis' | 'uretim' | 'degisiklik';
+// 4520 a: eski tek uzun Kart sekmesi Genel, Teknik, Dosyalar ve Alternatifler'e bölündü; Genel'in adres anahtarı eski bağlantılar
+// bozulmasın diye 'kart' kalır. Sonra Stok, Satış (3854), Üretim (rota) ve Değişiklikler (revizyon geçmişiyle).
+export type SayfaSekmesi = 'kart' | 'teknik' | 'dosyalar' | 'alternatifler' | 'stok' | 'satis' | 'uretim' | 'degisiklik';
 
 export const malzemeSayfasiYolu = (kimlik: string, sekme?: SayfaSekmesi): string =>
   `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme && sekme !== 'kart' ? `?sekme=${sekme}` : ''}`;
@@ -86,28 +90,46 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
   const kilitli = K.pasifKilitli(x, b);
   const ac = (k: string) => { void yonlendir(malzemeSayfasiYolu(k)); };
 
+  const stokGorur = !hizmet && stokOkur;
   const sekmeler: SekmeTanimi[] = [
     {
-      anahtar: 'kart', baslik: 'Kart', simge: 'file', gorur: true,
+      anahtar: 'kart', baslik: 'Genel', simge: 'file', gorur: true,
       icerik: () => (
         <KartBilgisi
           kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined}
           mesgul={islem.mesgul} ac={ac} onayIslemi={(k, i, n) => void islem.onayIslemi(k, i, n)} talepIslemi={(k, i, n) => void islem.talepIslemi(k, i, n)}
-          birlestir={(l) => pencereYaz({ tur: 'birlestir', kimlikler: l })}
+          birlestir={(l) => pencereYaz({ tur: 'birlestir', kimlikler: l })} logoStokuBurada={!stokGorur}
         />
       ),
     },
-    { anahtar: 'stok', baslik: 'Stok', simge: 'box', gorur: !hizmet && stokOkur, icerik: () => <StokSekmesi malzemeId={kart.no} /> },
+    { anahtar: 'teknik', baslik: 'Teknik', simge: 'gauge', gorur: teknikBolumuVar(x, b), icerik: () => <KartTeknik kart={kart} b={b} /> },
+    { anahtar: 'dosyalar', baslik: 'Dosyalar', simge: 'camera', gorur: resimliTur(x.tur), icerik: () => <KartDosyalari kart={kart} /> },
+    {
+      anahtar: 'alternatifler', baslik: 'Alternatifler', simge: 'layers', gorur: !hizmet,
+      icerik: () => <KartAlternatifSekmesi kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} ac={ac} />,
+    },
+    {
+      anahtar: 'stok', baslik: 'Stok', simge: 'box', gorur: stokGorur,
+      icerik: () => (
+        <>
+          <StokSekmesi malzemeId={kart.no} {...(x.com.kod ? { kod: x.com.kod } : {})} />
+          {x.com.kod && <LogoBolumu kod={x.com.kod} birim={x.com.birim ?? ''} />}
+        </>
+      ),
+    },
     { anahtar: 'satis', baslik: 'Satış', simge: 'cart', gorur: satisOkur, icerik: () => <SatisSekmesi malzemeNo={kart.no} /> },
     { anahtar: 'uretim', baslik: 'Üretim', simge: 'route', gorur: !hizmet && rotaOkur, icerik: () => <UretimSekmesi urunId={kart.no} /> },
-    { anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'layers', gorur: !hizmet && dy, icerik: () => <MalzemeDegisiklikleri malzemeId={kart.no} /> },
+    {
+      anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'clock', gorur: (!hizmet && dy) || !!x.rev?.length,
+      icerik: () => <>{!hizmet && dy && <MalzemeDegisiklikleri malzemeId={kart.no} />}<Revizyonlar x={x} /></>,
+    },
   ];
   const gorunen = sekmeler.filter((s) => s.gorur);
   const istenen = adres.get('sekme');
   const secili = gorunen.find((s) => s.anahtar === istenen) ?? gorunen[0]!;
-  // Görmediği ya da olmayan sekmenin adresi Kart'a döner ve nedenini tek satırda söyler.
+  // Görmediği ya da olmayan sekmenin adresi Genel'e döner ve nedenini tek satırda söyler.
   const yonlenmeNedeni = istenen !== null && istenen !== secili.anahtar
-    ? (sekmeler.some((s) => s.anahtar === istenen) ? 'Bu sekmeyi görme yetkin yok; Kart açıldı.' : 'Böyle bir sekme yok; Kart açıldı.')
+    ? (sekmeler.some((s) => s.anahtar === istenen) ? 'Bu sekmeyi görme yetkin yok; Genel açıldı.' : 'Böyle bir sekme yok; Genel açıldı.')
     : null;
   const sekmeSec = (s: SayfaSekmesi) => adresYaz((a) => {
     const y = new URLSearchParams(a);

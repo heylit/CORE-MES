@@ -573,16 +573,19 @@ describe('688: çizim merkezinin resmi katalogda', () => {
     expect(screen.getAllByTestId('kucuk-resim').map((e) => [e.textContent, e.dataset['uyum']])).toEqual([['HM-DNM-00022 Çubuk', 'false'], ['YM-DNM-00021 Deneme braket', 'false']]);
   });
 
-  test('Kart sekmesinde panel kart no ile açılır, hammaddede de (2872-1 a; okuyan da görür, yazmayı panel denetler)', async () => {
+  // 4520 a: resim paneli malzeme sayfasının Dosyalar sekmesindedir.
+  test('Dosyalar sekmesinde panel kart no ile açılır, hammaddede de (2872-1 a; okuyan da görür, yazmayı panel denetler)', async () => {
     kur(OKUYAN, kartlar(satir('mym', 21, ym('mym', 'YM-DNM-00021')), satir('mhm', 22, ornekKayit('mhm', 'HM-DNM-00022', 'Çubuk'))));
     yeniEkranAc(KOK);
     const pencere = await kartiAc('YM-DNM-00021');
+    fireEvent.click(within(pencere).getByRole('tab', { name: 'Dosyalar' }));
     expect(within(pencere).getByTestId('resim-paneli').textContent).toBe('21');
     cleanup();
     vi.unstubAllGlobals();
     kur(OKUYAN, kartlar(satir('mym', 21, ym('mym', 'YM-DNM-00021')), satir('mhm', 22, ornekKayit('mhm', 'HM-DNM-00022', 'Çubuk'))));
     yeniEkranAc(KOK);
     const ikinci = await kartiAc('HM-DNM-00022');
+    fireEvent.click(within(ikinci).getByRole('tab', { name: 'Dosyalar' }));
     expect(within(ikinci).getByTestId('resim-paneli').textContent).toBe('22');
   });
 });
