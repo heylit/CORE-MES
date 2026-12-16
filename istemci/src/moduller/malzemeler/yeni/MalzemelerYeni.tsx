@@ -21,7 +21,7 @@ function useGezinti(): Gezinti {
   return useMemo<Gezinti>(() => {
     const gezin = (yol: string) => { void yonlendir(yol); };
     return {
-      katalog: (kimlik) => gezin(kimlik ? `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}` : YENI_KOK),
+      katalog: (kimlik, sekme) => gezin(kimlik ? `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme ? `?sekme=${sekme}` : ''}` : YENI_KOK),
       yeniKart: (s = {}) => {
         const sorgu = new URLSearchParams(Object.entries(s).filter((x): x is [string, string] => typeof x[1] === 'string')).toString();
         gezin(sorgu ? `${bolumYolu('kart')}?${sorgu}` : bolumYolu('kart'));
