@@ -361,5 +361,13 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.deepEqual((await ayna(993))?.satirlar.map((k) => k.eksik), [null, null], 'eşlenen kalemin eksiği düşer');
     assert.equal(await talepSayisi(993), 0);
     assert.equal(yazmalar().length, once);
+    // Test 4540-4: fiş "CORE'a al" ile alınınca kalemleri boş olsa da istek Logo'ya gitmez, kalemler değişmez.
+    const alinan = await ortam.vt.tx((db) => coreaAl(db, istemci(), 'satin-alma-talebi', 993, { kisiId: acanId, onay: null, simdi: sonra(60 * 45) }));
+    assert.equal((await ayna(993))?.core_no, alinan.coreNo);
+    await ortam.sahip.sorgu("UPDATE logo_ayna SET satirlar = '[]'::jsonb WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = 993 AND core_no IS NOT NULL");
+    const alinmisOkuma = logoOkumasi();
+    assert.deepEqual(await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993])), { okunan: 0, okunamayan: 0 });
+    assert.equal(logoOkumasi(), alinmisOkuma, 'alınmış fiş için Logo\'ya gidilmez');
+    assert.deepEqual((await ayna(993))?.satirlar, [], 'alınmış fişin kalemleri değişmez');
   });
 });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -100,6 +101,14 @@ describe('Logo ayna listesi (4515 D2, gerçek PostgreSQL)', () => {
     assert.equal((await liste('al-satis', 'tur=proje')).durum, 400);
     assert.equal((await liste('al-satis', 'tur=satis-siparisi&sayfaBoyu=101')).durum, 400);
     assert.equal((await liste('al-satis', 'tur=satis-siparisi&sayfa=0')).durum, 400);
+    // Test 4540-3: geçmiş fiş kalemlerini okutma, listeyle aynı tür yetkisini ister; göremeyen 403 (Logo'ya gidilmez).
+    const oku = async (kim: string, tur: string) => (await app.inject({
+      method: 'POST', url: `/api/logo/ayna/${tur}/icerik-oku`, headers: { cookie: cerez.get(kim) ?? '', 'istek-kimligi': randomUUID() },
+      payload: { logoKayitNolari: [1] },
+    })).statusCode;
+    assert.equal(await oku('al-bos', 'satis-siparisi'), 403);
+    assert.equal(await oku('al-satis', 'satin-alma-siparisi'), 403);
+    assert.equal(await oku('al-satinalma', 'satis-siparisi'), 403);
   });
 
   test('AL-4 geçmiş: anahtar kapalıyken hiçbir satır geçmiş değil; açılınca açıldığı tesis gününden önceki tarihli satır geçmiş', async () => {
