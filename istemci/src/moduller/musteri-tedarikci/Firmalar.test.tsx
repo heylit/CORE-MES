@@ -77,9 +77,11 @@ const SINIF_A = {
     { tur: 'hammadde', kod: 'silinen', ad: null, aciklama: null, aktif: false },
   ],
   sektorler: [{ kod: 'savunma', ad: 'Savunma', aktif: true }],
+  faaliyetTurleri: ['uretim'],
+  faaliyetZorunlu: true,
   surum: 3,
 } satisfies SiniflandirmaCevabi;
-const SINIF_BOS = { kategoriler: [], sektorler: [], surum: 7 } satisfies SiniflandirmaCevabi;
+const SINIF_BOS = { kategoriler: [], sektorler: [], faaliyetTurleri: [], faaliyetZorunlu: false, surum: 7 } satisfies SiniflandirmaCevabi;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 // 3359 a: CRM satış müşterisi durumu (uydurma); test başında değiştirilir.
 let crmCevabi: () => Response = () => json(200, { durumlar: [{ firmaId: 10, durum: 'var', neden: null, kodlar: null }] });
@@ -672,6 +674,7 @@ describe('Firma sınıflandırması (4466)', () => {
     const bolum = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
     await within(bolum).findByText('Vakum');
     expect(within(bolum).getByText('Savunma')).toBeTruthy();
+    expect(within(bolum).getByText('Üretim')).toBeTruthy();
     expect(within(bolum).getByText('silinen')).toBeTruthy();
     expect(within(bolum).getByText('listede yok')).toBeTruthy();
     expect(within(bolum).queryByRole('button', { name: 'Sınıflandırmayı düzenle' })).toBeNull();
@@ -679,7 +682,7 @@ describe('Firma sınıflandırması (4466)', () => {
     sunucuKur(OKUYUCU);
     ac('/musteri-tedarikci?firma=11');
     const bos = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
-    await waitFor(() => expect(within(bos).getAllByText('yok').length).toBe(2));
+    await waitFor(() => expect(within(bos).getAllByText('yok').length).toBe(3));
   });
 
   it('T15 pencere: tam liste ve kart sürümüyle kaydeder; pasif seçenek yok, kayıtlı "listede yok" kaldırılabilir; istek kimliği gider', async () => {
@@ -693,6 +696,8 @@ describe('Firma sınıflandırması (4466)', () => {
     // Pasif sektör yeni seçimde sunulmaz (Test bakışı I5); kayıtlı aktif sektör işaretli gelir.
     expect(within(p).queryByLabelText('Eski sektör')).toBeNull();
     expect((within(p).getByLabelText('Savunma') as HTMLInputElement).checked).toBe(true);
+    expect((within(p).getByLabelText('Üretim') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(p).getByLabelText('Tasarım'));
     fireEvent.click(within(p).getByLabelText('silinen (listede yok)'));
     fireEvent.click(within(p).getByLabelText('Metal'));
     fireEvent.change(within(p).getByLabelText('Metal notu'), { target: { value: ' Alüminyum ' } });
@@ -701,9 +706,23 @@ describe('Firma sınıflandırması (4466)', () => {
     const k = istekler.find((i) => i.yol.endsWith('/siniflandirma/kaydet'))!;
     expect(k.govde).toEqual({
       kategoriler: [{ tur: 'hizmet', kod: 'isil', aciklama: 'Vakum' }, { tur: 'hammadde', kod: 'metal', aciklama: 'Alüminyum' }],
-      sektorler: ['savunma'], surum: 3,
+      sektorler: ['savunma'], faaliyetTurleri: ['uretim', 'tasarim'], surum: 3,
     });
     expect(k.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
+  });
+
+  it('4513 D7: tedarikçide faaliyet türü zorunlu; hepsi kalkınca Kaydet kapalı, kartta "yok, tedarikçide zorunlu"', async () => {
+    sunucuKur(YAZAR);
+    ac('/musteri-tedarikci?firma=10');
+    const bolum = await screen.findByRole('region', { name: 'Ne yapar, ne satar' });
+    fireEvent.click(await within(bolum).findByRole('button', { name: 'Sınıflandırmayı düzenle' }));
+    const p = await screen.findByRole('dialog', { name: 'Ne yapar, ne satar' });
+    await within(p).findByLabelText('Metal');
+    expect(within(p).getByText('Faaliyet türü *')).toBeTruthy();
+    fireEvent.click(within(p).getByLabelText('Üretim'));
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(p).getByLabelText('Ham madde'));
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('T15 409 iletisi ve ağaç okunamadığında Kaydet kapalı', async () => {
