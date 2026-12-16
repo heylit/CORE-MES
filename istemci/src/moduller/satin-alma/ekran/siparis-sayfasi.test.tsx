@@ -93,20 +93,26 @@ async function siparisiAc({ takipDurumu = 200, fiyatGorur = true, talep = TALEP,
 }
 const sekmeler = (kok: HTMLElement) => [...kok.querySelectorAll<HTMLElement>('[role="tab"]')];
 const sekme = (kok: HTMLElement, ad: string) => sekmeler(kok).find((s) => s.textContent?.includes(ad))!;
+const ozet = (kok: HTMLElement) => [...kok.querySelectorAll('.sa-ekran-siparis .tc-sayi-karti')].map((k) => [k.querySelector('.tc-sayi-baslik')?.textContent, k.querySelector('.tc-sayi-okunan')?.textContent ?? k.querySelector('.tc-sayi-deger')?.textContent]);
 const bolum = (kok: HTMLElement) => kok.querySelector<HTMLElement>('[data-sp-bolum]')!;
 
 describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
-  it('başlıkta no ve tedarikçi, durum; iki sütun bilgi, aşama şeridi ve beş sekme; açılışta Kalemler', async () => {
+  it('başlıkta no, altında tedarikçi ve durum; özet kartları, bilgi, aşama şeridi ve beş sekme; açılışta Kalemler', async () => {
     const { kok, kapat } = await siparisiAc();
-    expect(kok.querySelector('.tc-sbaslik-ad')?.textContent).toBe('SP-ORN-4453 · ORN Tedarik');
+    // 4545: uzun firma adı başlığı kırmasın diye başlık yalnız sipariş no; tedarikçi alt satırda bir kez.
+    expect(kok.querySelector('.tc-sbaslik-ad')?.textContent).toBe('SP-ORN-4453');
+    expect(kok.querySelector('.sa-ekran-siparis .sa-sp-tedarikci')?.textContent).toBe('ORN Tedarik');
     expect(kok.querySelector('.sa-ekran-siparis .sa-tek-bilgi')?.textContent).toContain('Kısmi geldi');
+    expect(ozet(kok)).toEqual([['Teslim', '0/2 kalem'], ['Beklenen teslim', '20.10.2026'], ['Tutar', '1.200 ₺'], ['Ödeme', '30 gün']]);
     const bilgi = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.textContent, s.querySelector('dd')!.textContent]);
-    expect(bilgi).toEqual(expect.arrayContaining([['Tedarikçi', 'ORN Tedarik'], ['Dış sipariş no', 'ORN-DIS-9'], ['Talep', 'ST-ORN-4453'], ['Kalemler', '2 kalem · 0 tam geldi']]));
+    expect(bilgi).toEqual(expect.arrayContaining([['Dış sipariş no', 'ORN-DIS-9'], ['Talep', 'ST-ORN-4453']]));
+    expect(bilgi.map((b) => b[0])).not.toContain('Tedarikçi');
+    expect(bilgi.map((b) => b[0])).not.toContain('Kalemler');
     expect([...kok.querySelectorAll('.sa-ekran-siparis .tc-asamalar > li')].map((l) => l.textContent)).toEqual([
       expect.stringContaining('Sipariş'), expect.stringContaining('Teslim'), expect.stringContaining('Kalite'), expect.stringContaining('Fatura'),
     ]);
-    // Kısmi teslimde sıradaki aşama Teslim; alt satırı gelen kalem sayısı.
-    await vi.waitFor(() => expect(kok.querySelector('.sa-ekran-siparis .tc-asamalar > li[aria-current="step"]')?.textContent).toBe('Teslim0/2 kalem geldi'));
+    // Kısmi teslimde sıradaki aşama Teslim; gelen kalem sayısı şeritte tekrar yazılmaz (Teslim kartında).
+    await vi.waitFor(() => expect(kok.querySelector('.sa-ekran-siparis .tc-asamalar > li[aria-current="step"]')?.textContent).toBe('TeslimSırada'));
     await vi.waitFor(() => expect(sekmeler(kok).map((s) => s.textContent?.replace(/[\d()]/g, '').trim())).toEqual(['Kalemler', 'Mal kabul ve irsaliye', 'Kalite', 'Fatura ve ödeme', 'Hareketler ve geçmiş']));
     expect(sekme(kok, 'Kalemler').getAttribute('aria-selected')).toBe('true');
     // Gövde yalnız seçili sekme: yalnız bu siparişin kalemleri, teslim alınan ve kalan.
@@ -114,6 +120,9 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     expect(bolum(kok).dataset.spBolum).toBe('kalemler');
     expect(bolum(kok).textContent).toContain('ORN-MIL-40');
     expect(bolum(kok).querySelector('td[data-l="Kalan"]')?.textContent).toContain('6');
+    // 4545: satırda teslim çubuğu (gelen / sipariş miktarı) ve tabloda toplam.
+    expect([...bolum(kok).querySelectorAll<HTMLProgressElement>('.sa-sp-cubuk progress')].map((p) => [p.value, p.max])).toEqual([[4, 10], [0, 4]]);
+    expect(bolum(kok).querySelector('.sa-sp-toplam')?.textContent).toContain('1.200,00');
     kapat();
   });
 
@@ -160,7 +169,7 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /Siparişi düzenle/ })).toBeNull());
     expect(V.siparis).toBe(QA);
     // Kalkan paneldeki öteki işlemler başlığın menüsünde (4435 sırası); Siparişi değiştir düzenle penceresine katıldı.
-    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453 · ORN Tedarik: diğer işlemler"]')!.click();
+    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453: diğer işlemler"]')!.click();
     await vi.waitFor(() => expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0));
     const ogeler = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((x) => x.textContent?.trim());
     expect(ogeler).toEqual(expect.arrayContaining(['Kalanı kapat', 'Faturalar', 'Sertifikalar']));
@@ -174,9 +183,11 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     const adlar = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir dt')].map((d) => d.textContent);
     expect(adlar).toContain('Logo');
     expect(adlar).not.toContain('Tutar');
+    expect(ozet(kok).map((o) => o[0])).toEqual(['Teslim', 'Beklenen teslim', 'Ödeme']);
+    expect(bolum(kok).querySelector('.sa-sp-toplam')).toBeNull();
     expect([...kok.querySelectorAll('.sa-ekran-siparis button')].some((b) => b.textContent?.includes('Siparişi düzenle'))).toBe(false);
     // 4467: düzenleme panelinden menüye taşınan sipariş işlemleri yalnız yazana; okuyucu menüsünde yalnız Talebi aç ve Çizimler.
-    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453 · ORN Tedarik: diğer işlemler"]')!.click();
+    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453: diğer işlemler"]')!.click();
     await vi.waitFor(() => expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0));
     expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((x) => x.textContent?.trim())).toEqual([expect.stringMatching(/^Talebi aç/), 'Çizimler']);
     kapat();
@@ -194,12 +205,12 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
 
   it('bölünmüş talepte B siparişinin sayfası yalnız B: kalemi ve sayacı, mal kabulü, faturası; Fatura bağla yalnız B', async () => {
     const { kok, kapat } = await siparisiAc({ talep: BOLUNMUS, takip: BOLUNMUS_TAKIP, irsaliye: BOLUNMUS_IRSALIYE, teklif: QB });
-    expect(kok.querySelector('.tc-sbaslik-ad')?.textContent).toBe('SP-ORN-B · ORN Tedarik B');
+    expect(kok.querySelector('.tc-sbaslik-ad')?.textContent).toBe('SP-ORN-B');
+    expect(kok.querySelector('.sa-ekran-siparis .sa-sp-tedarikci')?.textContent).toBe('ORN Tedarik B');
     expect(bolum(kok).textContent).toContain('ORN-LAMA-20');
     expect(bolum(kok).textContent).not.toContain('ORN-MIL-40');
     expect(sekme(kok, 'Kalemler').textContent).toContain('1');
-    const kalemBilgisi = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].find((x) => x.querySelector('dt')?.textContent === 'Kalemler');
-    expect(kalemBilgisi?.querySelector('dd')?.textContent).toBe('1 kalem · 0 tam geldi');
+    expect(ozet(kok)[0]).toEqual(['Teslim', '0/1 kalem']);
     await vi.waitFor(() => expect(sekme(kok, 'Mal kabul')).toBeTruthy());
     sekme(kok, 'Mal kabul').click();
     await vi.waitFor(() => expect(bolum(kok).querySelector('td[data-l="İrsaliye no"]')?.textContent).toBe('ORN-IRS-B'));
@@ -219,7 +230,7 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     merkezAc(acilisOku(new URLSearchParams(`talep=${TALEP.id}&siparis=${QA}`))!);
     await vi.waitFor(() => expect(kok.querySelector('[data-sp-bolum]')).not.toBeNull());
     expect(V.siparis).toBe(QA);
-    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453 · ORN Tedarik: diğer işlemler"]')!.click();
+    kok.querySelector<HTMLButtonElement>('button[aria-label="SP-ORN-4453: diğer işlemler"]')!.click();
     const oge = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent?.includes('Talebi aç'));
     await vi.waitFor(() => expect(oge()).toBeTruthy());
     oge()!.click();

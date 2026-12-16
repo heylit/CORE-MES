@@ -41,6 +41,12 @@ test.describe('4435 Siparişler tek liste', () => {
     await expect(page.getByRole('tab')).toHaveText([/^Kalemler/, /^Mal kabul ve irsaliye/, /^Kalite/, /^Fatura ve ödeme/, /^Hareketler ve geçmiş/]);
     await expect(page.getByRole('button', { name: 'Sipariş emri formu' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sipariş onay maili' })).toBeVisible();
+    // 4545: dar ekranda başlık düğmeleri sarar; hiçbiri kesilmez, ana düğme ve menü görünür.
+    for (const ad of ['Sipariş emri formu', 'Sipariş onay maili', 'Siparişi düzenle', /: diğer işlemler$/]) {
+      const d = page.getByRole('button', { name: ad });
+      await d.evaluate((e) => { e.scrollIntoView({ block: 'center' }); });
+      await expect(d).toBeInViewport({ ratio: 1 });
+    }
     await page.getByRole('button', { name: 'Siparişi düzenle' }).click();
     const pencere = page.getByRole('dialog', { name: /Siparişi düzenle/ });
     await expect(pencere).toBeVisible();
