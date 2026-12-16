@@ -1,4 +1,4 @@
-import type { AlanGovdesi, BirimDurumu, BirimOlayi, DurumKomutu, KodTuru, SayacKapsami, YaziTipi, Yontem } from '#paylasilan/sozlesme/markalama.ts';
+import type { AlanGovdesi, BirimDurumu, MarkalananMalzeme, BirimOlayi, DurumKomutu, KodTuru, SayacKapsami, YaziTipi, Yontem } from '#paylasilan/sozlesme/markalama.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
@@ -44,3 +44,21 @@ export const SABLON_PARCALARI = Object.keys(SABLON_ACIKLAMALARI);
 export const AZAMI_ALAN = 20;
 export const AZAMI_YAZI_YUKSEKLIGI_MM = 100;
 export const AZAMI_YAZI_DERINLIGI_MM = 10;
+
+// 4527: markalanan malzemeler listesinin sevk ve dönem adları.
+type SevkDurumu = MarkalananMalzeme['sevkler'][number]['durum'];
+export const SEVK_DURUM_ADLARI: Readonly<Record<SevkDurumu, string>> = { havuzda: 'Sevke hazır', planlandi: 'Planlandı', yolda: 'Yolda', tamamlandi: 'Teslim edildi' };
+export const SEVK_DURUM_TONLARI: Readonly<Record<SevkDurumu, RozetTonu>> = { havuzda: 'bilgi', planlandi: 'bilgi', yolda: 'uyari', tamamlandi: 'tamam' };
+export const SEVK_SUZGEC_ADLARI = { hepsi: 'Hepsi', edilmedi: 'Sevk edilmedi', edildi: 'Sevk edildi' } as const;
+export const DONEM_ADLARI = { 7: 'Son 7 gün', 30: 'Son 30 gün', 90: 'Son 90 gün', hepsi: 'Hepsi' } as const;
+// Sözleşmedeki sıralarla aynıdır (istemci zod taşıyan sözleşmeden değer ithal etmez).
+export const SEVK_SUZGECLERI = ['hepsi', 'edilmedi', 'edildi'] as const;
+export const MARKALAMA_DONEMLERI = ['7', '30', '90', 'hepsi'] as const;
+const SEVK_SIRASI: readonly SevkDurumu[] = ['havuzda', 'planlandi', 'yolda', 'tamamlandi'];
+// Birden çok sevkte rozet en geride kalanın durumudur (biri teslim, öteki yoldaysa "yolda"); firma ve tarih son sevkindir.
+export function sevkOzeti(sevkler: MarkalananMalzeme['sevkler']): { durum: SevkDurumu; sayi: number; firma: string | null; tarih: string } | null {
+  const son = sevkler.at(-1);
+  if (son === undefined) return null;
+  const durum = sevkler.reduce<SevkDurumu>((d, s) => (SEVK_SIRASI.indexOf(s.durum) < SEVK_SIRASI.indexOf(d) ? s.durum : d), 'tamamlandi');
+  return { durum, sayi: sevkler.length, firma: son.firmaAdi, tarih: son.tarih };
+}
