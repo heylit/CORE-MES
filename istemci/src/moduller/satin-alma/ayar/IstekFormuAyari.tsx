@@ -90,7 +90,7 @@ export function IstekFormuAyari() {
             <Girdi etiket="Revizyon no" value={t.revNo} maxLength={10} onChange={yaz('revNo')} />
           </div>
           <CokSatir etiket="Genel şartlar" ipucu="Her satır bir madde; en çok 10." rows={5} value={t.genelSartlar} onChange={yaz('genelSartlar')} />
-          <CokSatir etiket="Alt bilgi uyarısı" ipucu="Formun en altında, gizlilik derecesinin altında basılır; {FIRMA} kurumun unvanıyla dolar." rows={3} value={t.uyari} maxLength={600} onChange={yaz('uyari')} />
+          <CokSatir etiket="Alt bilgi uyarısı" ipucu="Formun en altında, gizlilik derecesinin altında basılır; {FIRMA} kurumun unvanıyla dolar." rows={5} value={t.uyari} maxLength={600} onChange={yaz('uyari')} />
           {hata && <p className="sa-ifa-hata" role="alert">{hata}</p>}
           <div className="sa-ifa-dugmeler">
             <Dugme tur="birincil" simge="check" disabled={!degisti} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate({ surum: c.surum, icerik: icerikOf(t, c.icerik) })}>Kaydet</Dugme>
