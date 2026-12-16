@@ -72,6 +72,8 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
     // 4466: ilk iki kategori ve kalan sayısı; tamamı firma kartında.
     anahtar: 'kategori',
     baslik: 'Ne yapar, ne satar',
+    // Dar kartta uzun başlık değeri harf harf ezmesin: değer başlığın altında.
+    kartTamSatir: true,
     hucre: (f) => {
       const o = f.kategoriOzeti;
       if (o === undefined || o.toplam === 0) return <span className="tc-mt-yok">yok</span>;
