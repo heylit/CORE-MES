@@ -578,7 +578,10 @@ export function degisiklikTuru(eski: TalepYazimi, yeni: TalepYazimi): Degisiklik
   const eskiOnaylar = new Set(eski.onaylar.map((o) => o.id));
   const onay = yeni.onaylar.some((o) => !eskiOnaylar.has(o.id));
   const govde = govdeIzi(eski, onay) !== govdeIzi(yeni, onay);
-  return { onay, govde, satinAlma: satinAlmaIzi(eski) !== satinAlmaIzi(yeni) };
+  // 4508 (Risk D5): gelmeyen ya da null seçim var olan seçimi korur (yazma yolu); izde de eskisiyle doldurulur, eski istemcinin kaydı satın alma işi sayılmaz.
+  const eskiSecim = new Map(eski.teklifIstekleri.map((r) => [r.firmaId, r.kalemIdleri]));
+  const doldurulmus = { ...yeni, teklifIstekleri: yeni.teklifIstekleri.map((r) => (r.kalemIdleri == null ? { ...r, kalemIdleri: eskiSecim.get(r.firmaId) ?? null } : r)) };
+  return { onay, govde, satinAlma: satinAlmaIzi(eski) !== satinAlmaIzi(doldurulmus) };
 }
 
 // Gereken işlemleri kullanıcının işlemleriyle karşılaştırır. Kendi taslağını düzenleyen talep eden `talep-ac` ile yetinir (SAT-82: yalnız taslak).

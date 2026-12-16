@@ -1224,3 +1224,12 @@ test('4508 D5: okunan yenidenGonderilecek ve null/gelmeyen seçim satın alma de
   assert.equal(degisiklikTuru(t({ kalemIdleri: null }), t({ kalemIdleri: [a] })).satinAlma, true);
   assert.equal(degisiklikTuru(t({ kalemIdleri: [a] }), t({ kalemIdleri: [a], kalemleriGonderildi: true })).satinAlma, true);
 });
+
+test('4508 (Risk D5): eski istemcinin null ya da gelmeyen seçimi satın alma işi sayılmaz; seçimi değiştirmek sayılır', () => {
+  const istek = { firmaId: 1, gonderim: null, sonTarih: null };
+  const eski = { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: ['k1'] }] };
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: null }] }).satinAlma, false);
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [istek] }).satinAlma, false);
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: ['k2'] }] }).satinAlma, true);
+  assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [eski.teklifIstekleri[0]!, { firmaId: 2, gonderim: null, sonTarih: null }] }).satinAlma, true);
+});
