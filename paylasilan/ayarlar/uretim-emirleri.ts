@@ -79,6 +79,17 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Durdurur: hedefe varınca sağlam +1 kapanır. Gerekçeyle geç: hedef aşılırken operatör bir kez gerekçe yazar. Uyarır: sayım sorulmadan sürer, fazla adet sayıma girer. Malzeme istasyonda yoksa "Malzeme istasyonda yok" satırı geçerlidir.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4514 b (kullanıcı 15.12 "ayarlara ekle, üretim hazırlık, varsayılan uyarı olsun"): adıma girenden fazla sayılan sağlamın stoğa
+  // girişi. Sayım adımda her kipte tam kalır; yalnız stoğa yansıyan sınırlanır. Kural uretim-emirleri kurallar.ts stokYansimasi.
+  'uretim-emirleri.fazla-sayim-stogu': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: [{ deger: 'gec', etiket: 'Uyarır' }, { deger: 'sinirla', etiket: 'Stoğa girişi sınırlar' }],
+    baslik: 'Üretim: önceki adımdan gelenden fazla sağlam sayım',
+    aciklama: 'Uyarır: fazla sayılan parça da stoğa girer, sayımda uyarı görünür. Stoğa girişi sınırlar: sayım adımda tam kalır (sayaç, OEE, takım ömrü), stoğa yalnız önceki adımdan gelen kadarı girer; fark uyarıyla görünür ve önceki adımın sayımı düzeltilince stoğa girer. Bölünmüş emrin ilk adımında sınır emir adedidir. Terminal ve elle giriş için aynıdır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-eksik-bitirme': {
     modul: 'uretim-emirleri',
     tur: 'secim',

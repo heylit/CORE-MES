@@ -28,6 +28,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir açıldı -> stok', uretimEmirleri.emirAcildiDinle, stok.emirAcildiYansit),
     bag('sağlam sayım -> stok', uretimEmirleri.saglamSayimDinle, stok.uretimSayimiYansitUyarili),
     bag('hurda sayım -> stok', uretimEmirleri.hurdaSayimDinle, stok.hurdaSayimiYansitUyarili),
+    // 4514 b: önceki adımın sayımı değişince sonraki adımın stoğa yansıyanı (sayımsız; takım ömrü dinlemez).
+    bag('stok yansıması -> stok', uretimEmirleri.stokYansimasiDinle, stok.uretimSayimiYansitUyarili),
     bag('sağlam sayım -> takım ömrü', uretimEmirleri.saglamSayimDinle, cncKurulum.takimSayimiYansit),
     bag('hurda sayım -> takım ömrü', uretimEmirleri.hurdaSayimDinle, cncKurulum.takimSayimiYansit),
     bag('kalite kararı -> stok', uretimEmirleri.kaliteKarariDinle, stok.kaliteKarariYansit),

@@ -11,6 +11,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 const ANAHTAR = ['uretim-emirleri', 'terminal-kurallari'] as const;
 export const KARTSIZ_BASLATMA_AYARI = 'uretim-emirleri.terminal-kartsiz-baslatma' satisfies TerminalKuraliAyari;
 export const OTOMATIK_ISTEK_AYARI = 'uretim-emirleri.terminal-otomatik-malzeme-istegi' satisfies TerminalKuraliAyari;
+export const FAZLA_SAYIM_STOGU_AYARI = 'uretim-emirleri.fazla-sayim-stogu' satisfies TerminalKuraliAyari;
 
 export function useTerminalKurallari(etkin = true) {
   return useQuery({ queryKey: ANAHTAR, queryFn: () => api.get<TerminalKurallariCevabi>('/uretim-emirleri/terminal-kurallari'), enabled: etkin, staleTime: 60_000 });
