@@ -2348,7 +2348,8 @@ export interface IlerlemeAdimi {
 const yuzdeOf = (pay: number, payda: number): number => (payda <= 0 ? 0 : Math.min(100, Math.max(0, Math.floor((pay / payda) * 100 + 1e-9))));
 
 // Adım yüzdesi: hedef adımın işleyeceği adettir (adimAdetleri: önceki biten adımın kaybı düşülür, dal adımı çarpanla büyür). Çalışan
-// adımda canlı sağlam sayacı, bekleyende 0. Rota yüzdesi esasa göre: 'sure' adımın planlı süresiyle (ayar + birim x hedef) ağırlıklı,
+// adımda canlı sağlam sayacı, bekleyende 0. Yarıda iptal olan adım (yalnız arşive alma çalışan adımı iptal eder) sayılanını korur: arşiv
+// önizlemesi "sayılanlar kalır" der. Rota yüzdesi esasa göre: 'sure' adımın planlı süresiyle (ayar + birim x hedef) ağırlıklı,
 // planlı süresi olmayan adım bilinenlerin ortalama ağırlığını alır (hiçbiri yoksa eşit); 'adet' adım yüzdelerinin ortalaması; 'adim'
 // biten adım oranı. Adımsız emirde null.
 export function emirIlerlemesi(adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI): EmirIlerlemesi | null {
@@ -2357,7 +2358,7 @@ export function emirIlerlemesi(adet: number, adimlar: readonly IlerlemeAdimi[], 
   const hedefler = adimAdetleri(sirali, () => adet);
   const satirlar = sirali.map((a) => {
     const hedef = hedefler.get(a.sira) ?? adet;
-    const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.durum === 'calisiyor' ? a.canliSaglam ?? 0 : 0;
+    const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.durum === 'calisiyor' || a.durum === 'iptal' ? a.canliSaglam ?? 0 : 0;
     const yuzde = a.durum === 'tamam' ? 100 : yuzdeOf(yapilan, hedef);
     return { a, hedef, yapilan, yuzde };
   });
