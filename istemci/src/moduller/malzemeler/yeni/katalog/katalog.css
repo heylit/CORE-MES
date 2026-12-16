@@ -39,6 +39,12 @@
     inline-size: var(--dokunma); min-inline-size: var(--dokunma); padding-inline: 0; justify-content: center; gap: 0;
   }
   .tc-mk-araclar > .tc-mk-sutunlar > summary { display: inline-flex; }
+  /* 4520 a: telefonda düğme satır başına inebilir; liste araç satırı genişliğinde açılır, alt çubuğa girmeden kendi içinde kayar. */
+  .tc-mk-araclar { position: relative; }
+  .tc-mk-araclar > .tc-mk-sutunlar { position: static; }
+  .tc-mk-araclar > .tc-mk-sutunlar > fieldset {
+    inset-inline: 0; min-width: 0; max-height: min(60dvh, calc(100dvh - var(--ust-cubuk) - var(--alt-cubuk) - var(--b-5) * 2)); overflow-y: auto;
+  }
   /* Seçim en uzun seçeneği kesmeden gösterir; sığmazsa (yakınlaştırma) kendi satırına iner. */
   .tc-mk-grupla { flex: 1 1 auto; min-width: max-content; }
   .tc-mk-grupla > select { min-width: 0; inline-size: 100%; }
