@@ -31,7 +31,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await expect(page.getByText('ST-ORN-0201', { exact: true }).first()).toBeVisible();
     await tasmaYok(page);
 
-    await page.getByRole('combobox', { name: 'Durum' }).selectOption('hepsi');
+    await page.getByRole('group', { name: 'Durum' }).getByRole('button', { name: /^Tümü \d/ }).click();
     await page.getByRole('searchbox', { name: 'Tekliflerde ara' }).fill('ORN');
     await page.getByText('ST-ORN-0201', { exact: true }).first().click();
     await expect(page.getByRole('list', { name: 'Teklif toplama aşaması' })).toBeVisible();
@@ -41,7 +41,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
 
     await page.getByRole('button', { name: 'Tekliflere dön' }).click();
     await expect(page.getByRole('heading', { name: 'Teklifler', exact: true })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Durum' })).toHaveValue('hepsi');
+    await expect(page.getByRole('group', { name: 'Durum' }).getByRole('button', { name: /^Tümü \d/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('searchbox', { name: 'Tekliflerde ara' })).toHaveValue('ORN');
   });
 

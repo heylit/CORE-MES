@@ -14,14 +14,14 @@ test.describe('4435 Siparişler tek liste', () => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis() }));
     for (const adres of ['/satin-alma/siparisler', '/satin-alma/tedarik-terminleri', '/satin-alma/siparisler?bolum=performans']) {
       await ac(adres);
-      await expect(page.getByRole('combobox', { name: 'Durum' })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('group', { name: 'Durum' })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('SP-ORN-0105', { exact: true }).first()).toBeVisible();
       await expect(page.getByRole('tab', { name: /Termin takibi|Teslim performansı/ })).toHaveCount(0);
     }
     // Telefonda kayıt kartı başlık satırı çizmez; başlık sırası tablo kipinde ölçülür.
     if (page.viewportSize()!.width >= 768) {
       const basliklar = (await page.locator('thead th').allTextContents()).map((t) => t.trim()).filter(Boolean);
-      const sira = ['Sipariş no', 'Durum', 'Tedarikçi', 'Talep', 'Konu', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no'];
+      const sira = ['Sipariş no', 'Durum', 'Tedarikçi', 'Talep', 'Konu', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no', 'İşlem'];
       expect(basliklar.filter((b) => sira.some((s) => b.startsWith(s)))).toEqual(sira.map((s) => expect.stringMatching(new RegExp(`^${s.replace('/', '\\/')}`))));
     }
     const satir = page.locator('tbody tr', { hasText: 'SP-ORN-0105' }).first();
