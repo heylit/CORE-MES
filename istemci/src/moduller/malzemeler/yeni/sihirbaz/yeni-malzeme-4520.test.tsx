@@ -131,3 +131,19 @@ describe('4520 a: kondisyon açılır bölümleri', () => {
     expect(kapali.open).toBe(true);
   });
 });
+
+// 4520 a (D10): özette föy ve kesit çizimi ayrı bölgelerde (genişte yan yana); açıklama föyün üstünde kalır.
+describe('4520 a: özet föy ve çizim', () => {
+  test('föy sol bölgede, kesit çizimi "Kesit çizimi" bölgesinde', async () => {
+    sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
+    await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet ve kayıt/ }));
+    const cizim = await screen.findByRole('complementary', { name: 'Kesit çizimi' });
+    expect(cizim.querySelector('.tc-om-blok')).not.toBeNull();
+    const izgara = cizim.parentElement!;
+    expect(izgara.className).toBe('tc-my-ozet-izgara');
+    expect(izgara.querySelector('.tc-my-ozet-foy')!.textContent).not.toBe('');
+    expect(izgara.contains(screen.getByLabelText('Açıklama 1'))).toBe(false);
+  });
+});
