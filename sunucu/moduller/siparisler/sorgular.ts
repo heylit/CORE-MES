@@ -176,6 +176,33 @@ export async function siparisNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM siparisler_siparis WHERE no = $1', [no])) !== null;
 }
 
+// 4515 R1: Logo'dan geçmiş fiş alınırken olası çift sayım. Firmanın açık (taslak ya da onaylı, arşivsiz) siparişinde verilen kart ve
+// miktarlardan biri varsa o siparişin numarası (en yenisi); yoksa null.
+export async function acikSiparisEslesmesi(db: Db, firmaId: number, kalemler: readonly { malzemeNo: number; miktar: string }[]): Promise<string | null> {
+  if (kalemler.length === 0) return null;
+  const r = await db.tek<{ no: string }>(
+    `SELECT s.no FROM siparisler_siparis s
+      WHERE s.firma_id = $1 AND s.durum IN ('taslak', 'onayli') AND s.arsiv_an IS NULL
+        AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri k JOIN unnest($2::int[], $3::numeric[]) AS x(malzeme_no, miktar)
+                      ON k.malzeme_no = x.malzeme_no AND k.miktar = x.miktar WHERE k.siparis_id = s.id)
+      ORDER BY s.id DESC LIMIT 1`,
+    [firmaId, kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.miktar)]);
+  return r?.no ?? null;
+}
+
+// 4515 R1: teklifte aynı kural; açık teklif yeni, onay bekliyor, verildi, revizyon ya da kabul durumundadır.
+export async function acikTeklifEslesmesi(db: Db, firmaId: number, kalemler: readonly { malzemeNo: number; miktar: string }[]): Promise<string | null> {
+  if (kalemler.length === 0) return null;
+  const r = await db.tek<{ no: string }>(
+    `SELECT t.no FROM siparisler_teklif t
+      WHERE t.firma_id = $1 AND t.durum IN ('yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul') AND t.arsiv_an IS NULL
+        AND EXISTS (SELECT 1 FROM siparisler_teklif_satiri k JOIN unnest($2::int[], $3::numeric[]) AS x(malzeme_no, miktar)
+                      ON k.malzeme_no = x.malzeme_no AND k.miktar = x.miktar WHERE k.teklif_id = t.id)
+      ORDER BY t.id DESC LIMIT 1`,
+    [firmaId, kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.miktar)]);
+  return r?.no ?? null;
+}
+
 // 4422 D2 (Logo senkronu): Logo sırası kimliklerinin arkasındaki siparişlerin firmaları (sonucu bilinmeyen gönderimin firması).
 export async function logoSiraFirmalari(db: Db, siraIdler: readonly number[]): Promise<number[]> {
   if (siraIdler.length === 0) return [];

@@ -65,6 +65,8 @@ export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from
 export { LOGODAN_ALINMIS, logodanSiparisAc, logodanTeklifAc, musteriNoluSiparisler } from './logodan-alma.ts';
 // 4422 D2 (Logo senkronu, çift sayım koruması): CORE'da bu numaralı sipariş var mı; Logo sırası kimliklerinin siparişlerinin firmaları.
 export { logoSiraFirmalari, logoTeklifSiraFirmalari, siparisNoVarMi, teklifNoVarMi } from './sorgular.ts';
+// 4515 R1: Logo'dan geçmiş fiş alınırken aynı firmanın açık kaydında aynı kart ve miktar (olası çift sayım).
+export { acikSiparisEslesmesi, acikTeklifEslesmesi } from './sorgular.ts';
 export type { SiparislerLogoBaglamaSirasi } from './logo-gonderim.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 4359: silinemeyen kartın kullanıldığı siparişler ve teklifler (malzemeler kablolamadan okur; yetkiyi malzemeler süzer).

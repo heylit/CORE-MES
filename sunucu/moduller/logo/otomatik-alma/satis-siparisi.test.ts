@@ -18,7 +18,7 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
 import type { SahteSatisVerisi } from '../sahte-satis-siparisi.ts';
-import { SATIS_SIPARISI_ILETILERI, logoDegismesi } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, SATIS_SIPARISI_ILETILERI, logoDegismesi } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { LOGODAN_OTOMATIK_ALINDI, belgeRozetleri } from '../servis.ts';
 import { turuCalistir } from './servis.ts';
@@ -159,12 +159,13 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
     assert.deepEqual(a4.satirlar.map((k) => k.eksik === null), [true, false], 'kartı olmayan kalemin eksiği ayna kaleminde');
   });
 
-  test('OS-2 elle alınmış (CORE\'a bağlı) sipariş aynada "bagli" (içeriği okunmaz), anahtar açılmadan önceki tarihli sipariş aynaya yazılmaz', async () => {
+  test('OS-2 elle alınmış (CORE\'a bağlı) sipariş aynada "bagli" (içeriği okunmaz); anahtardan önceki tarihli sipariş başlıkla "CORE\'a al" bekler (4515)', async () => {
     const a = await ayna(305);
     assert.equal(a?.durum, 'bagli', JSON.stringify(a));
     assert.ok(a.core_id !== null && a.core_no !== null && a.satirlar.length === 0);
-    assert.equal(await ayna(299), null);
-    assert.equal(await aynaSayisi(), 5);
+    const g = await ayna(299);
+    assert.deepEqual([g?.durum, g?.nedenler, g?.satirlar, g?.core_id], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], null], 'kendiliğinden açılmaz, içeriği okunmaz');
+    assert.equal(await aynaSayisi(), 6);
   });
 
   test('OS-3 öneri sipariş Logo\'da sevk edilebilir yapılınca 30 dk sonraki turda içeriği yeniden okunur ve alınır', async () => {

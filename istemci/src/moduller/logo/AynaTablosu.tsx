@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import type { LogoAynaListesiCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { DurumKutusu, Pencere, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { LogoAynaAlCevabi, LogoAynaListesiCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import { DurumKutusu, Dugme, OnayPenceresi, Pencere, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { AYNA_TURU, AynaAyrintisi, AynaEksik, AynaFirma, AynaNo, AynaTutar } from './AynaSatiri.tsx';
 
 type Satir = LogoAynaListesiCevabi['satirlar'][number];
@@ -13,18 +14,60 @@ const SAYFA_BOYU = 25;
 const aynaListesiAnahtari = (tur: LogoOtomatikAlmaTuru, sayfa: number) =>
   ['logo', 'ayna', tur, 'liste', sayfa] as const;
 
+// Sunucu olası eşleşmede (4515 R1) adayın numarasını hata ayrıntısında verir; kişi o numarayı onaylayınca yeniden gönderilir.
+export function olasiEslesme(hata: unknown): string | null {
+  if (!(hata instanceof ApiHatasi) || hata.govde.kod !== 'CAKISMA') return null;
+  const a = hata.govde.ayrinti;
+  return typeof a === 'object' && a !== null && 'olasiEslesme' in a && typeof a.olasiEslesme === 'string' ? a.olasiEslesme : null;
+}
+
 // 4515: Logo'dan gelip CORE'a alınamayan fişler listenin "Logo'da eksik" sekmesinde salt okunur satırlardır; sayfalı uçtan okunur, sayı
-// kartlarına ve toplama girmez. Satıra basınca neden ve Logo kalemleri yan pencerede açılır.
-export function LogoAynaTablosu({ tur }: { tur: LogoOtomatikAlmaTuru }) {
+// kartlarına ve toplama girmez. Satıra basınca neden ve Logo kalemleri yan pencerede açılır. Senkron açılmadan önceki tarihli fiş (geçmiş)
+// kendiliğinden alınmaz; alabilen kişi "CORE'a al" ile alır (sunucu aynı kuralı ve çift sayım korumasını uygular).
+export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [secili, seciliYaz] = useState<Satir | null>(null);
+  const [onay, onayYaz] = useState<{ a: Satir; aday: string } | null>(null);
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
   const liste = useQuery({
     queryKey: aynaListesiAnahtari(tur, sayfa),
     queryFn: () => api.get<LogoAynaListesiCevabi>(`/logo/ayna/liste?tur=${tur}&sayfa=${String(sayfa)}&sayfaBoyu=${String(SAYFA_BOYU)}`),
   });
   const t = AYNA_TURU[tur];
+  const al = useMutation({
+    mutationFn: (g: { a: Satir; onay: string | null }) => api.post<LogoAynaAlCevabi>(
+      `/logo/ayna/${tur}/${String(g.a.logoKayitNo)}/al`, { onay: g.onay }, { istekKimligi: yeniIstekKimligi() }),
+    onSuccess: (r) => {
+      onayYaz(null);
+      bildir('tamam', `CORE ${t.belge} açıldı: ${r.coreNo}.`);
+    },
+    onError: (h, g) => {
+      const aday = olasiEslesme(h);
+      if (aday !== null && g.onay === null) { onayYaz({ a: g.a, aday }); return; }
+      onayYaz(null);
+      bildir('hata', hataIletisi(h, 'CORE\'a alınamadı'));
+    },
+    // Ret de satırın nedenini değiştirir (sunucu yazıları bırakır): her sonuçta liste ve sayılar tazelenir.
+    onSettled: () => Promise.all([
+      istemci.invalidateQueries({ queryKey: ['logo', 'ayna', tur] }),
+      istemci.invalidateQueries({ queryKey: ['siparisler'] }),
+    ]),
+  });
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'no', baslik: 'Logo no', kirilmaz: true, hucre: (a) => <span className="tc-ayna-no"><AynaNo a={a} /></span> },
+    // Eylem Logo no hücresinde: ayrı sütun dar ekranda dışarıda kalıyordu.
+    {
+      anahtar: 'no', baslik: 'Logo no', kirilmaz: true,
+      hucre: (a) => (
+        <span className="tc-ayna-no">
+          <AynaNo a={a} />
+          {alabilir && a.gecmis && (
+            <Dugme simge="plus" yukleniyor={al.isPending && al.variables.a.logoKayitNo === a.logoKayitNo} disabled={al.isPending}
+              onClick={(o) => { o.stopPropagation(); al.mutate({ a, onay: null }); }}>CORE'a al</Dugme>
+          )}
+        </span>
+      ),
+    },
     { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, hucre: (a) => tarihMetni(a.tarih) },
     ...(t.firma === null ? [] : [
       { anahtar: 'firma', baslik: t.firma, hucre: (a: Satir) => <AynaFirma a={a} /> },
@@ -35,7 +78,7 @@ export function LogoAynaTablosu({ tur }: { tur: LogoOtomatikAlmaTuru }) {
   const veri = liste.data;
   return (
     <>
-      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden CORE ${t.belge} olur; sayılara ve toplama girmez.`}</p>
+      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır; senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (
@@ -54,6 +97,17 @@ export function LogoAynaTablosu({ tur }: { tur: LogoOtomatikAlmaTuru }) {
       <Pencere acik={secili !== null} kapat={() => seciliYaz(null)} baslik={secili === null ? 'Logo' : `Logo · ${secili.logoNo}`} tur="yan">
         {secili !== null && <AynaAyrintisi tur={tur} a={secili} />}
       </Pencere>
+      <OnayPenceresi
+        acik={onay !== null}
+        baslik="CORE'a al"
+        onayMetni="Yine de al"
+        yukleniyor={al.isPending}
+        vazgec={() => onayYaz(null)}
+        onayla={() => { if (onay !== null) al.mutate({ a: onay.a, onay: onay.aday }); }}
+      >
+        <p>{`Logo ${onay?.a.logoNo ?? ''}: CORE'da aynı ${t.firma === null ? '' : `${t.firma.toLocaleLowerCase('tr')} için `}${onay?.aday ?? ''} kaydında aynı kart ve miktar var.`}</p>
+        <p>{`Bu Logo fişi o kayıt değilse yeni ${t.belge} olarak alın; aynıysa vazgeçin (çift sayılır).`}</p>
+      </OnayPenceresi>
     </>
   );
 }

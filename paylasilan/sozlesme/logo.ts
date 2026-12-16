@@ -969,3 +969,8 @@ export const logoAynaListesiCevabi = z.object({
   sayfaBoyu: z.number().int().positive(),
 });
 export type LogoAynaListesiCevabi = z.output<typeof logoAynaListesiCevabi>;
+// 4515 (soru 1 a): geçmiş Logo fişini kişi adına CORE'a al. onay: olası eşleşmede (R1) kişinin "aynı kayıt değil" dediği CORE numarası.
+export const logoAynaAlParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), logoKayitNo: z.coerce.number<number>().int().positive() });
+export const logoAynaAlGovdesi = z.object({ onay: z.string().trim().min(1).max(64).nullable().prefault(null) });
+export const logoAynaAlCevabi = z.object({ coreId: z.number().int().positive(), coreNo: z.string() });
+export type LogoAynaAlCevabi = z.output<typeof logoAynaAlCevabi>;

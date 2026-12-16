@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { LogoAynaListesiCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { ApiHatasi, api } from '../../ortak/veri/api.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { LogoAynaTablosu, olasiEslesme } from './AynaTablosu.tsx';
+
+// 4515 D3a: "Logo'da eksik" tablosunda geçmiş fişin "CORE'a al" düğmesi; olası eşleşmede (R1) aday numarası onaylanınca yeniden gönderilir.
+// Sunucu cevapları sahte (ORN-).
+const satir = (n: number, gecmis: boolean): LogoAynaListesiCevabi['satirlar'][number] => ({
+  logoKayitNo: n, logoNo: `ORN-${String(n)}`, tarih: '2026-10-10', cariKodu: 'ORN-C-1', firmaAdi: 'ORN Firma', durum: 'salt',
+  nedenler: ['ORN neden'], sonDeneme: '2026-12-12T08:00:00Z', net: null, paraBirimi: null, satirlar: [], gecmis,
+});
+const LISTE: LogoAynaListesiCevabi = { satirlar: [satir(1, true), satir(2, false)], toplam: 2, sayfa: 1, sayfaBoyu: 25 };
+const OLASI = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN olası', ayrinti: { olasiEslesme: 'SS-2026-001' } });
+
+function ciz(alabilir: boolean) {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const gecersiz = vi.spyOn(istemci, 'invalidateQueries');
+  vi.spyOn(api, 'get').mockResolvedValue(LISTE as never);
+  render(
+    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
+      <LogoAynaTablosu tur="satis-siparisi" alabilir={alabilir} />
+    </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
+  );
+  return { gecersiz };
+}
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe('4515 D3a "CORE\'a al"', () => {
+  it('düğme yalnız alabilen kişide ve yalnız geçmiş satırda', async () => {
+    ciz(false);
+    await screen.findByText('ORN-1');
+    expect(screen.queryByRole('button', { name: "CORE'a al" })).toBeNull();
+    cleanup();
+    ciz(true);
+    await screen.findByText('ORN-1');
+    expect(screen.getAllByRole('button', { name: "CORE'a al" })).toHaveLength(1);
+    const satirlar = screen.getAllByRole('row');
+    expect(within(satirlar.find((r) => within(r).queryByText('ORN-1') !== null)!).getByRole('button', { name: "CORE'a al" })).toBeTruthy();
+  });
+
+  it('basınca onaysız gönderir (tekrar kimliğiyle); açılan kaydı bildirir, satırı yan pencerede açmaz, liste ve sayılar tazelenir', async () => {
+    const { gecersiz } = ciz(true);
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ coreId: 5, coreNo: 'SS-2026-005' } as never);
+    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0]?.[0]).toBe('/logo/ayna/satis-siparisi/1/al');
+    expect(post.mock.calls[0]?.[1]).toEqual({ onay: null });
+    expect(typeof post.mock.calls[0]?.[2]?.istekKimligi).toBe('string');
+    expect(await screen.findByText('CORE satış siparişi açıldı: SS-2026-005.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(gecersiz).toHaveBeenCalledWith({ queryKey: ['logo', 'ayna', 'satis-siparisi'] }));
+    expect(gecersiz).toHaveBeenCalledWith({ queryKey: ['siparisler'] });
+  });
+
+  it('olası eşleşmede aday numarası onay penceresinde; Vazgeç göndermez, "Yine de al" adayın numarasıyla yeniden gönderir', async () => {
+    ciz(true);
+    const post = vi.spyOn(api, 'post').mockRejectedValueOnce(OLASI).mockRejectedValueOnce(OLASI)
+      .mockResolvedValueOnce({ coreId: 6, coreNo: 'SS-2026-006' } as never);
+    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    let pencere = await screen.findByRole('dialog', { name: "CORE'a al" });
+    expect(within(pencere).getByText(/SS-2026-001 kaydında aynı kart ve miktar var/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: "CORE'a al" }));
+    pencere = await screen.findByRole('dialog', { name: "CORE'a al" });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yine de al' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    expect(post.mock.calls[2]?.[1]).toEqual({ onay: 'SS-2026-001' });
+    expect(await screen.findByText('CORE satış siparişi açıldı: SS-2026-006.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('başka ret (eksik, çift sayım) iletiyle bildirilir; onay penceresi açılmaz', async () => {
+    ciz(true);
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN CORE\'a alınamadı; eksikler satırda yazılı.' }));
+    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    expect(await screen.findByText(/ORN CORE'a alınamadı/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('olası eşleşme yalnız çakışma hatasının ayrıntısından okunur', () => {
+    expect(olasiEslesme(OLASI)).toBe('SS-2026-001');
+    expect(olasiEslesme(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'x' }))).toBeNull();
+    expect(olasiEslesme(new ApiHatasi(400, { kod: 'DOGRULAMA', mesaj: 'x', ayrinti: { olasiEslesme: 'SS-1' } }))).toBeNull();
+    expect(olasiEslesme(new Error('x'))).toBeNull();
+  });
+});
