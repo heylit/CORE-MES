@@ -107,10 +107,17 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     e.preventDefault(); sonraki.focus();
     if (sonraki instanceof HTMLInputElement) sonraki.select();
   };
+  // 4508: firmadan istenmeyen kaleme fiyat yazılmaz (sunucu da reddeder); yapıştırma ve PDF aktarımı o hücreyi atlar.
+  const istenmedi = (firmaId: string, kalemId: string): boolean => {
+    const items = r.rfqs?.find((x) => x.supplierId === firmaId)?.items;
+    return !!items && !items.includes(kalemId);
+  };
+  const istenmeyeniSil = (c: { supplierId: string; prices: Record<string, number> }) => { for (const k of Object.keys(c.prices)) if (istenmedi(c.supplierId, k)) delete c.prices[k]; };
   const yapistir = (e: ClipboardEvent<HTMLInputElement>, j: number, kalemId: string) => {
     const n = fiyatYapistir(sutunlar, kalemIdleri, kalemId, j, e.clipboardData.getData('text'), parseNum);
     if (!n) return;
     e.preventDefault();
+    sutunlar.forEach(istenmeyeniSil);
     degistiYaz(true); yenidenKur();
     toast(`${String(n)} fiyat yapıştırıldı.`);
   };
@@ -122,6 +129,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
       leadDays: a.leadDays, prices: { ...a.prices }, note: a.note, pdf: a.pdf,
       ...(a.date ? { date: a.date } : {}), ...(a.validUntil ? { validUntil: a.validUntil } : {}),
     });
+    istenmeyeniSil(c);
     hataYaz(null); degistiYaz(true); iptalUyarisiYaz(false); yenidenKur();
     toast(`${String(Object.keys(a.prices).length)} fiyat tabloya yazıldı; kontrol edip "Teklifi kaydet"e basın.`);
   };
@@ -140,6 +148,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     const ei = enIyi.get(kalemId);
     const enIyiMi = ei && ei.v[j] !== null && Math.abs(ei.v[j]! - ei.min) < 1e-9;
     const kademe = c.tiers?.[kalemId]?.length ?? 0;
+    if (istenmedi(c.supplierId, kalemId)) return <span className="sa-tt-bos" data-istenmedi="">İstenmedi</span>;
     return (
       <span className="sa-tt-hucre sa-tt-giris-hucre" data-en-iyi={enIyiMi ? '' : undefined}>
         <input key={`${String(kurulum)}-f-${kalemId}`} className="tc-alan-kutu sa-tt-sayi" inputMode="decimal" defaultValue={numIn(c.prices[kalemId] ?? null)}

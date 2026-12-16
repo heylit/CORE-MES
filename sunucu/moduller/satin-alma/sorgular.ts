@@ -134,7 +134,9 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
     // 4508: seçimli istekte kalemler satırlardan, kalem sırasıyla; eski istek null (bütün kalemler).
     istekler: await q(`SELECT i.talep_id AS "talepId", i.firma_id AS "firmaId", i.gonderim, i.son_tarih AS "sonTarih",
         CASE WHEN i.kalem_secimli THEN coalesce((SELECT array_agg(r.kalem_id ORDER BY k.sira) FROM satin_alma_teklif_istegi_kalemi r
-          JOIN satin_alma_talep_kalemi k ON k.talep_id = r.talep_id AND k.id = r.kalem_id WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id), '{}') END AS "kalemIdleri"
+          JOIN satin_alma_talep_kalemi k ON k.talep_id = r.talep_id AND k.id = r.kalem_id WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id), '{}') END AS "kalemIdleri",
+        (i.kalem_secimli AND i.gonderim IS NOT NULL AND EXISTS (SELECT 1 FROM satin_alma_teklif_istegi_kalemi r
+          WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id AND r.gonderim IS NULL)) AS "yenidenGonderilecek"
       FROM satin_alma_teklif_istegi i WHERE i.talep_id = ANY($1::uuid[]) ORDER BY i.talep_id, i.gonderim, i.firma_id`),
     teklifler: await q(`SELECT talep_id AS "talepId", id, firma_id AS "firmaId", tedarikci_adi AS "tedarikciAdi", teklif_tarihi AS "teklifTarihi",
       gecerlilik, para_birimi AS "paraBirimi", kur, iskonto_yuzdesi AS "iskontoYuzdesi", nakliye, diger_masraf AS "digerMasraf",
