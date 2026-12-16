@@ -51,6 +51,7 @@ import "../ekran/belge.css";
 import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
+import { teklifFirmasi } from "./teklif-listesi.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
 // kayan gövde, alt satır. İçerik prototipin dizgisi olarak kalır; .mh, .mb, .mf ortak bölmelere eşlenir.
@@ -387,12 +388,13 @@ export function istekKalemleriniYaz(talepId: string, firmaId: string, secilen: r
 export function tedarikciyiKaldir(talepId: string, firmaId: string): boolean {
   const r = S.requests[talepId];
   if (!r || !OPEN.includes(r.status) || !yazabilir()) return false;
-  const q = (r.quotes || []).find(x => x.supplierId === firmaId && x.source !== "siparis");
+  // firmaId teklif tablosunun sütun anahtarıdır; kayıtlı olmayan tedarikçide "ad:<ad>" (4532).
+  const q = (r.quotes || []).find(x => teklifFirmasi(x) === firmaId && x.source !== "siparis");
   if (q && r.award && (r.award.quoteId === q.id || Object.values(r.award.splits || {}).includes(q.id))) return false;
   const n = clone(r);
   n.rfqs = (n.rfqs || []).filter(x => x.supplierId !== firmaId);
   if (q) n.quotes = n.quotes.filter(x => x.id !== q.id);
-  const ad = tedarikciAdi(firmaId);
+  const ad = tedarikciAdi(firmaId) || q?.supplierName || "";
   saveRequestUndoable(n, `${ad} tablodan kaldırıldı${q ? " (teklifiyle)" : ""}`, `${ad} kaldırıldı`);
   return true;
 }

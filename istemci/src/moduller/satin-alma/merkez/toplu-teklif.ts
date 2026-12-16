@@ -2,6 +2,7 @@ import { kaydedilecekKur, kurIstenir, KUR_ILETISI, quoteCalc } from "./calc.ts";
 import { DELIVERY } from "./constants.ts";
 import type { Currency, PriceTier, PurchaseRequest, Quote, Settings } from "./tipler.ts";
 import { addDays, clone, isNum, norm, todayStr, uid } from "./util.ts";
+import { kayitsizMi, teklifFirmasi } from "./teklif-listesi.ts";
 
 // 4442: bütün tedarikçilerin teklifleri tek seferde girilir (sütun = tedarikçi, satır = kalem fiyatı ve ticari şartlar).
 // Talep sayfasındaki eski toplu tablo (ui.ts bulk*) ve teklif tablosunun giriş kipi aynı sütunu, aynı denetimi ve aynı kaydı kullanır.
@@ -42,19 +43,23 @@ export function topluBos(set: Settings, supplierId = ""): TopluSutun {
   return { qid: null, supplierId, newName: "", currency: "TRY", fxRate: null, date: todayStr(), validUntil: addDays(todayStr(), set.validityDays), discountPct: 0, payDays: 0, advancePct: 0, leadDays: null, warrantyMonths: null, deliveryTerm: DELIVERY[0] ?? "", deliveryIncluded: true, shipping: 0, otherCost: 0, compliant: true, note: "", prices: {} };
 }
 /** Kayıtlı teklifin sütunu (sipariş adımında doğan teklif dışarıda kalır; onu yalnız sipariş değiştirir). */
+// Kayıtlı olmayan tedarikçinin teklifi (firmasız, adıyla) "__new" sütunu olarak açılır; ad sütunda kalır, kayıtta yeniden yazılır (4532).
 export function tekliftenSutun(q: Quote, set: Settings): TopluSutun {
   const c = clone(q);
-  return Object.assign(topluBos(set, q.supplierId), c, { qid: q.id, newName: "", prices: { ...q.prices } });
+  const kayitsiz = !q.supplierId;
+  return Object.assign(topluBos(set, q.supplierId), c, { qid: q.id, supplierId: kayitsiz ? "__new" : q.supplierId, newName: kayitsiz ? q.supplierName ?? "" : "", prices: { ...q.prices } });
 }
-/** Teklif tablosunun giriş kipi: verilen tedarikçi sırasıyla, teklifi olanın kayıtlı teklifi, olmayanın boş sütunu. */
-export function topluSutunlari(r: PurchaseRequest, firmaIdleri: readonly string[], set: Settings): TopluSutun[] {
+/** Teklif tablosunun giriş kipi: verilen tedarikçi sırasıyla, teklifi olanın kayıtlı teklifi, olmayanın boş sütunu. Anahtar teklif tablosununkidir
+ *  (kayıtsız tedarikçide "ad:<ad>"); teklifi olmayan kayıtsız tedarikçinin sütunu `kayitsizAdi` ile açılır. */
+export function topluSutunlari(r: PurchaseRequest, firmaIdleri: readonly string[], set: Settings, kayitsizAdi = ""): TopluSutun[] {
   return firmaIdleri.map((id) => {
-    const q = (r.quotes ?? []).find((x) => x.supplierId === id && x.source !== "siparis");
-    return q ? tekliftenSutun(q, set) : topluBos(set, id);
+    const q = (r.quotes ?? []).find((x) => teklifFirmasi(x) === id && x.source !== "siparis");
+    if (q) return tekliftenSutun(q, set);
+    return kayitsizMi(id) ? { ...topluBos(set, "__new"), newName: kayitsizAdi.trim() } : topluBos(set, id);
   });
 }
 
-export const sutunTeklifi = (c: TopluSutun): Quote => ({ ...c, id: c.qid || "toplu", supplierName: "", supplierId: c.supplierId === "__new" ? "" : c.supplierId });
+export const sutunTeklifi = (c: TopluSutun): Quote => ({ ...c, id: c.qid || "toplu", supplierName: c.newName, supplierId: c.supplierId === "__new" ? "" : c.supplierId });
 
 /** Basamak listesinin kayıt öncesi denetimi (tek teklif formu ve toplu giriş aynı kuralı kullanır); liste değişmez. */
 export function basamakHatasi(q: Pick<Quote, "prices" | "tiers" | "minQty">): { mesaj: string; kalemId: string; fiyat?: true } | null {
@@ -140,7 +145,7 @@ export function topluKayit(r: PurchaseRequest, cols: readonly TopluSutun[], set:
       supId = Object.entries(tedarikciler).find(([, s]) => norm(s.name) === norm(nm))?.[0] ?? "";
     }
     const q: Quote = {
-      id: c.qid || uid(), supplierId: supId, supplierName: firmaAdi(supId) || (c.supplierId === "__new" ? c.newName.trim() : ""), date: c.date || todayStr(), validUntil: c.validUntil || "",
+      id: c.qid || uid(), supplierId: supId, supplierName: firmaAdi(supId) || c.newName.trim(), date: c.date || todayStr(), validUntil: c.validUntil || "",
       currency: c.currency, fxRate: kaydedilecekKur(c.currency, c.fxRate, set, c.date || todayStr()),
       prices: { ...c.prices }, discountPct: c.discountPct || 0, shipping: c.shipping || 0, otherCost: c.otherCost || 0,
       deliveryTerm: c.deliveryTerm || "", deliveryIncluded: !!c.deliveryIncluded, leadDays: c.leadDays, payDays: c.payDays || 0, advancePct: c.advancePct || 0,
