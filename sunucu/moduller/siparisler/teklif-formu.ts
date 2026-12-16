@@ -1,14 +1,14 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi } from '#cekirdek/hata.ts';
+import { bulunamadi, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  TeklifFormuCevabi, TeklifFormuKurumu, TeklifFormuSablonKaydetVerisi, TeklifFormuSorgusu, TeklifFormuVerisiCevabi,
+  FormTuru, SiparisFormuMetniCevabi, TeklifFormuCevabi, TeklifFormuMetni, TeklifFormuKurumu, TeklifFormuSablonKaydetVerisi, TeklifFormuSorgusu, TeklifFormuVerisiCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
-  KURUM_SATIRI_YOK, SABLON_ADI_KULLANILIYOR, SABLON_YOK, SURUM_YOK, TEKLIF_YOK, firmaAdresi, formMetni, formToplamlari, kurumIcerigi, sablonIcerigi, sablonKopyasi,
+  KURUM_SATIRI_YOK, SABLON_ADI_KULLANILIYOR, SABLON_YOK, SIPARIS_YOK, SURUM_YOK, TEKLIF_YOK, siparisFormMetniReddi, firmaAdresi, formMetni, formToplamlari, kurumIcerigi, sablonIcerigi, sablonKopyasi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -16,15 +16,21 @@ const KISITLAR = {
   siparisler_teklif_formu_sablonu_ad_tek: { ileti: SABLON_ADI_KULLANILIYOR, alan: 'ad' },
 } as const;
 
-export async function teklifFormu(db: Db): Promise<TeklifFormuCevabi> {
+// Teklif ve sipariş formu aynı antedi ve şablon tablosunu kullanır; liste yalnız istenen türün şablonlarını taşır.
+export async function teklifFormu(db: Db, tur: FormTuru = 'teklif'): Promise<TeklifFormuCevabi> {
   const kurum = await sorgular.teklifFormuKurumu(db);
   if (kurum === null) throw bulunamadi(KURUM_SATIRI_YOK);
-  const sablonlar = await sorgular.teklifFormuSablonlari(db);
+  const sablonlar = await sorgular.teklifFormuSablonlari(db, tur);
   return {
     kurum: kurumIcerigi(kurum.icerik),
     kurumSurum: kurum.surum,
-    sablonlar: sablonlar.map((s) => ({ id: s.id, ad: s.ad, dil: s.dil, varsayilan: s.varsayilan, icerik: sablonIcerigi(s.icerik), surum: s.surum })),
+    sablonlar: sablonlar.map((s) => ({ id: s.id, ad: s.ad, dil: s.dil, tur: s.tur, varsayilan: s.varsayilan, icerik: sablonIcerigi(s.icerik), surum: s.surum })),
   };
+}
+
+// Şablon komutları şablonun kendi türündeki listeyi döner; bulunmayan şablonda tür teklif sayılır (komut zaten 404 vermiştir).
+async function sablonTuru(db: Db, id: number): Promise<FormTuru> {
+  return (await sorgular.teklifFormuSablonTuru(db, id))?.tur ?? 'teklif';
 }
 
 // antet tek; satın almanın teklif isteme formu da bunu basar (yalnız okuma, disari.ts).
@@ -38,14 +44,14 @@ export async function sablonKaydet(db: Db, k: Kullanici, id: number, g: TeklifFo
     varMi: () => sorgular.teklifFormuSablonuVarMi(db, id),
     bulunamadiIletisi: SABLON_YOK,
   }));
-  return teklifFormu(db);
+  return teklifFormu(db, await sablonTuru(db, id));
 }
 
 export async function sablonKopyala(db: Db, k: Kullanici, id: number, ad: string): Promise<TeklifFormuCevabi> {
   const kaynak = await sorgular.teklifFormuSablonuGetir(db, id);
   if (kaynak === null) throw bulunamadi(SABLON_YOK);
   await kisitKorumali(KISITLAR, () => sorgular.teklifFormuSablonuEkle(db, sablonKopyasi(kaynak, ad), k.id));
-  return teklifFormu(db);
+  return teklifFormu(db, kaynak.tur);
 }
 
 export async function varsayilanYap(db: Db, k: Kullanici, id: number, surum: number): Promise<TeklifFormuCevabi> {
@@ -54,7 +60,7 @@ export async function varsayilanYap(db: Db, k: Kullanici, id: number, surum: num
     varMi: () => sorgular.teklifFormuSablonuVarMi(db, id),
     bulunamadiIletisi: SABLON_YOK,
   });
-  return teklifFormu(db);
+  return teklifFormu(db, await sablonTuru(db, id));
 }
 
 export async function kurumKaydet(db: Db, k: Kullanici, kurum: TeklifFormuKurumu, surum: number): Promise<TeklifFormuCevabi> {
@@ -80,4 +86,27 @@ export async function teklifFormuVerisi(db: Db, teklifId: number, s: TeklifFormu
     ...formToplamlari(toplam.ara_toplam, toplam.kdv_haric, toplam.kdv_tutari, s.kdvOrani),
     metin: formMetni(await sorgular.teklifFormMetni(db, teklifId)),
   };
+}
+
+// 4516 a (M2): siparişe özel form metni. null: siparişin türündeki varsayılan şablon basılır. Kayıt siparişin sürümünü artırır
+// (teklif form metniyle aynı); başka bir düzenleme aynı anda açıksa eski sürüm uyarısı alır.
+export async function siparisFormMetni(db: Db, id: number): Promise<SiparisFormuMetniCevabi> {
+  const s = await sorgular.siparisFormMetni(db, id);
+  if (s === null) throw bulunamadi(SIPARIS_YOK);
+  return { metin: formMetni(s.form_metni), surum: s.surum, degisir: siparisFormMetniReddi(s.durum) === null };
+}
+
+export async function siparisFormMetniKaydet(
+  db: Db, k: Kullanici, id: number, g: { surum: number; metin: TeklifFormuMetni | null },
+): Promise<SiparisFormuMetniCevabi> {
+  const s = await sorgular.siparisFormMetni(db, id, true);
+  if (s === null) throw bulunamadi(SIPARIS_YOK);
+  const ret = siparisFormMetniReddi(s.durum);
+  if (ret !== null) throw gecersiz(ret);
+  await surumluGuncelle({
+    guncelle: () => sorgular.siparisFormMetniYaz(db, id, g.metin, g.surum, k.id),
+    varMi: async () => true,
+    bulunamadiIletisi: SIPARIS_YOK,
+  });
+  return siparisFormMetni(db, id);
 }

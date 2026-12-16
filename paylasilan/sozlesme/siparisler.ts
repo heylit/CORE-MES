@@ -830,10 +830,14 @@ export const teklifFormuKurumSemasi = z.object({
   vergi: formMetni(120, 'Vergi dairesi ve no'),
 });
 const sablonAdiSemasi = z.string().trim().min(1, 'Şablon adı boş olamaz.').max(80, 'Şablon adı en çok 80 karakter olabilir.');
+// 4516 a (M2): sipariş formu teklif formunun şablon kütüphanesini paylaşır; her şablon bir türe aittir, varsayılan tür başına tektir.
+export const FORM_TURLERI = ['teklif', 'siparis'] as const;
+export type FormTuru = (typeof FORM_TURLERI)[number];
 export const teklifFormuSablonuSemasi = z.object({
   id: z.number().int(),
   ad: z.string(),
   dil: z.enum(TEKLIF_FORMU_DILLERI),
+  tur: z.enum(FORM_TURLERI),
   varsayilan: z.boolean(),
   icerik: teklifFormuIcerikSemasi,
   surum: surumSemasi,
@@ -871,6 +875,9 @@ export const teklifFormuVerisiCevabi = z.object({
   genelToplam: ondalikMetinSemasi,
   metin: teklifFormuMetniSemasi.nullable(),
 });
+// 4516 a (M2): siparişe özel form metni; teklifinkiyle aynı biçim. degisir false: iptal edilen sipariş, form salt okunur basılır.
+export const siparisFormuMetniCevabi = z.object({ metin: teklifFormuMetniSemasi.nullable(), surum: surumSemasi, degisir: z.boolean() });
+export type SiparisFormuMetniCevabi = z.output<typeof siparisFormuMetniCevabi>;
 export type TeklifFormuMetni = z.output<typeof teklifFormuMetniSemasi>;
 export type TeklifFormuIcerigi = z.output<typeof teklifFormuIcerikSemasi>;
 export type TeklifFormuKurumu = z.output<typeof teklifFormuKurumSemasi>;

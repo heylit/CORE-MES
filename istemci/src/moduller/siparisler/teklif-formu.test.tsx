@@ -39,8 +39,8 @@ const ICERIK = {
 const AYAR = {
   kurum: KURUM, kurumSurum: 1,
   sablonlar: [
-    { id: 1, ad: 'Standart teklif', dil: 'tr', varsayilan: true, icerik: ICERIK, surum: 1 },
-    { id: 2, ad: 'Quotation (English)', dil: 'en', varsayilan: false, icerik: { ...ICERIK, baslik: 'QUOTATION', giris: '', sartlar: [], imza1: '', imza2: '' }, surum: 1 },
+    { id: 1, ad: 'Standart teklif', dil: 'tr', tur: 'teklif', varsayilan: true, icerik: ICERIK, surum: 1 },
+    { id: 2, ad: 'Quotation (English)', dil: 'en', tur: 'teklif', varsayilan: false, icerik: { ...ICERIK, baslik: 'QUOTATION', giris: '', sartlar: [], imza1: '', imza2: '' }, surum: 1 },
   ],
 } satisfies TeklifFormuCevabi;
 const FORM_VERISI = {

@@ -5,7 +5,7 @@ import {
   adetDenemesiCevabi, adetDenemesiSorgusu, atolyeTaslaklariCevabi, denemeTaslagiGovdesi, idParametresi, kapatGovdesi, planTaslaklariCevabi, terminDenemesiCevabi, terminDenemesiSorgusu, terminOnayGovdesi, iskontoOnayGovdesi, malzemeSecenekSorgusu, malzemeSecenekleriCevabi, birimSecenekleriCevabi, iptalGovdesi, siparisArsivGovdesi, kartBaglaGovdesi, onayGeriAlGovdesi, onayGovdesi, siparisAyrintiSemasi, siparisDonusumCevabi, siparisDonusumGovdesi, teklifSiparisUygulaGovdesi,
   siparisEkleGovdesi, siparisGuncelleGovdesi, siparisListesiCevabi, siparisRevizyonGovdesi, siparisRevizyonlariCevabi, siparisListesiSorgusu, siparisOzetiCevabi, teklifAyrintiCevabi, terminDagilimiCevabi, teklifEkleGovdesi,
   teklifGuncelleGovdesi, teklifKabulGovdesi, teklifListesiCevabi, teklifListesiSorgusu, teklifNotGovdesi, teklifSatirParametresi,
-  teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
+  teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
   siparisBirimleriCevabi, siparisBirimiEkleGovdesi, siparisBirimiGuncelleGovdesi,
@@ -767,6 +767,32 @@ export const uclar = [
     govde: teklifFormuKurumKaydetGovdesi,
     cevap: teklifFormuCevabi,
     isle: ({ db, kullanici, govde }) => form.kurumKaydet(db, kullanici, govde.kurum, govde.surum),
+  }),
+  // 4516 a (M2): sipariş formu şablonları; teklif formuyla aynı antet, ayrı şablon listesi. Şablon komutları yukarıdaki uçlardır.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/siparis-formu',
+    yetki: { biri: ['siparisler.fiyat-oku', 'ayarlar.yaz'] },
+    cevap: teklifFormuCevabi,
+    isle: ({ db }) => form.teklifFormu(db, 'siparis'),
+  }),
+  // Siparişe özel form metni; fiyat taşımaz, siparişi gören okur, yazan kaydeder (iptalde 422). metin null: şablona döner.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/:id/form-metni',
+    yetki: 'siparisler.oku',
+    parametre: idParametresi,
+    cevap: siparisFormuMetniCevabi,
+    isle: ({ db, parametre }) => form.siparisFormMetni(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/:id/form-metni-kaydet',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: teklifFormuMetniGovdesi,
+    cevap: siparisFormuMetniCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => form.siparisFormMetniKaydet(db, kullanici, parametre.id, govde),
   }),
   // 3328: teklife özel form metni; teklifi yazan kaydeder (fiyat değişmez; kabul, red ve siparişte 422). metin null: şablona döner.
   uc({
