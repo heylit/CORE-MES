@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { BelgeGonderimSatiri } from '#paylasilan/sozlesme/bildirim-belge-epostasi.ts';
 import type { TeklifEpostasiHazirligiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import * as aktarim from '../../ortak/veri/dosya-aktarimi.ts';
@@ -39,7 +40,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 // 4516 a (D1): teklif e-postası penceresi. Solda düzenleme, sağda müşterinin göreceği e-posta; "E-posta programında aç" .eml indirir.
 describe('Teklif e-postası penceresi (4516)', () => {
   it('Kime müşteri kartından, konu ve metin şablondan; ön izleme alanlarla birlikte değişir; teklif PDF\'i sabit ek', async () => {
-    sunucuKur({ [`GET ${YOL}?surumNo=2`]: () => json(200, HAZIRLIK) });
+    sunucuKur({ [`GET ${YOL}?surumNo=2`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
     const dialog = await screen.findByRole('dialog', { name: 'Teklif e-postası · ORN-TK-26-001 · Sürüm 2' });
     const kime = await within(dialog).findByRole('textbox', { name: /^Kime/ }) as HTMLInputElement;
@@ -54,12 +55,14 @@ describe('Teklif e-postası penceresi (4516)', () => {
     expect(within(oniz).getByText('2 ek · 2 KB')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/^Konu/), { target: { value: 'ORN yeni konu' } });
     expect(within(oniz).getByRole('heading', { name: 'ORN yeni konu' })).toBeTruthy();
-    // Sistemden gönderim ikinci dilimde gelir; o zamana kadar pencerede Gönder ve gönderim notu yoktur.
-    expect(within(dialog).queryByRole('button', { name: 'Gönder' })).toBeNull();
+    // Sistemden gönderilemezken Gönder kapalıdır, neden yazılır; .eml yolu açık kalır.
+    expect((within(dialog).getByRole('button', { name: 'Gönder' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(dialog).getByRole('note').textContent).toBe('Sistemden gönderilemez: Belge e-postası kapalı. Taslağı e-posta programınızda açabilirsiniz.');
+    expect(await within(dialog).findByText('Bu teklif henüz e-postayla gönderilmedi.')).toBeTruthy();
   });
 
   it('Kime değişince karttaki adres ipucuda görünür ve tek tıkla geri gelir; geçersiz adreste düğme kapalıdır', async () => {
-    sunucuKur({ [`GET ${YOL}?surumNo=2`]: () => json(200, HAZIRLIK) });
+    sunucuKur({ [`GET ${YOL}?surumNo=2`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
     const dialog = await screen.findByRole('dialog');
     const kime = await within(dialog).findByRole('textbox', { name: /^Kime/ }) as HTMLInputElement;
@@ -74,6 +77,7 @@ describe('Teklif e-postası penceresi (4516)', () => {
   it('"E-posta programında aç": PDF yüklenir, taslak ekrandaki alanlarla istenir ve .eml olarak kaydedilir', async () => {
     const istekler = sunucuKur({
       [`GET ${YOL}?surumNo=2`]: () => json(200, HAZIRLIK),
+      [`GET ${YOL}/gecmis`]: () => json(200, { gonderimler: [] }),
       [`POST ${YOL}/taslak`]: () => json(200, { ad: 'ORN-TK-26-001-S2.eml', veri: btoa('To: x') }),
     });
     const yukle = vi.spyOn(aktarim, 'dosyaYukle').mockResolvedValue('b'.repeat(64));
@@ -91,5 +95,35 @@ describe('Teklif e-postası penceresi (4516)', () => {
       belge: { ozet: 'b'.repeat(64), ad: 'ORN-TK-26-001-S2.pdf' }, sablonEkleri: [], yuklenenler: [],
     });
     expect(kaydet.mock.calls[0]?.slice(1)).toEqual(['ORN-TK-26-001-S2.eml', 'message/rfc822']);
+  });
+
+  it('Gönder: onaydan sonra kuyruğa alınır, geçmiş satırı görünür; Kime karttan farklıysa onay uyarır; PDF bir kez yüklenir', async () => {
+    let gonderimler: BelgeGonderimSatiri[] = [];
+    const istekler = sunucuKur({
+      [`GET ${YOL}?surumNo=2`]: () => json(200, { ...HAZIRLIK, acik: true, engel: null, hesapVar: true }),
+      [`GET ${YOL}/gecmis`]: () => json(200, { gonderimler }),
+      [`POST ${YOL}/gonder`]: () => {
+        gonderimler = [{
+          id: 1, kisi: 'Örnek Satış', firma: 'ORN Müşteri A', kime: 'baska@orn-a.example', cc: [], belgeNo: 'ORN-TK-26-001 · Sürüm 2',
+          ekler: [{ ad: 'ORN-TK-26-001-S2.pdf', boyut: 4 }], durum: 'bekliyor', neden: null, zaman: '2026-12-16T09:00:00.000+03:00', sonuclandi: null,
+        }];
+        return json(200, { gonderimler });
+      },
+    });
+    const yukle = vi.spyOn(aktarim, 'dosyaYukle').mockResolvedValue('c'.repeat(64));
+    pencereAc();
+    const dialog = await screen.findByRole('dialog', { name: /^Teklif e-postası/ });
+    fireEvent.change(await within(dialog).findByRole('textbox', { name: /^Kime/ }), { target: { value: 'baska@orn-a.example' } });
+    expect(within(dialog).queryByRole('note')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gönder' }));
+    const onay = await screen.findByRole('dialog', { name: 'E-posta gönderilsin mi?' });
+    expect(within(onay).getByText('Bu adres müşteri kartındakinden (alim@orn-a.example) farklı.')).toBeTruthy();
+    fireEvent.click(within(onay).getByRole('button', { name: 'Gönder' }));
+    expect(await within(dialog).findByText('Sırada')).toBeTruthy();
+    const post = istekler.find((i) => i.yontem === 'POST');
+    expect(post?.yol).toBe(`${YOL}/gonder`);
+    expect((post?.govde as { kime: string; belge: { ozet: string } }).kime).toBe('baska@orn-a.example');
+    expect((post?.govde as { belge: { ozet: string } }).belge.ozet).toBe('c'.repeat(64));
+    expect(yukle).toHaveBeenCalledTimes(1);
   });
 });
