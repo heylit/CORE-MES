@@ -34,7 +34,7 @@ export function useDegerlendirmeSutunlari(satirlar: readonly FirmaSatiri[], isle
   // Liste 1280'de tablo kalsın diye üç sütun: onay (rozet + geçerlilik), puan (ilk / sipariş), belge bitişi; CSV ayrı alanlar.
   return [
     {
-      anahtar: 'td-onay', baslik: 'Onay',
+      anahtar: 'td-onay', baslik: 'Onay', kartTamSatir: true,
       hucre: (f) => {
         const s = al(f); const g = s === null ? null : onayGecerliligi(s);
         return <span className="sa-fs-onay"><DurumRozeti durum={s?.durum ?? null} />{g !== null && <small>{tarihMetni(g.tarih)} ({g.neden})</small>}</span>;
@@ -42,7 +42,7 @@ export function useDegerlendirmeSutunlari(satirlar: readonly FirmaSatiri[], isle
       csv: (f) => { const s = al(f); const g = s === null ? null : onayGecerliligi(s); return g === null ? '' : `${g.tarih} (${g.neden})`; },
     },
     {
-      anahtar: 'td-puan', baslik: 'İlk / sipariş puanı', hizala: 'sag', mono: true,
+      anahtar: 'td-puan', baslik: 'İlk / sipariş puanı', hizala: 'sag', mono: true, kartTamSatir: true,
       hucre: (f) => `${puanMetni(al(f)?.ilkPuan ?? null)} / ${puanMetni(al(f)?.anlikPuan ?? null)}`,
     },
     { anahtar: 'td-belge', baslik: 'Belge bitişi', hucre: (f) => tarihMetni(al(f)?.belgeBitis ?? null) },
