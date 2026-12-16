@@ -186,7 +186,8 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     expect(p.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
     // 4364: Kopyala menüden başlığa çıktı.
     expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
-    expect(menudekiler()).toEqual(['Şablon yap', "Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
+    // 4520 a: malzeme şablonu yok, "Şablon yap" kalktı.
+    expect(menudekiler()).toEqual(["Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
   });
 
   test('Sil yazana her durumdaki kartta görünür (2114-1 a); kullanımı ve kimin sileceğini sunucu denetler', async () => {
@@ -223,7 +224,7 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
   });
 
-  test('okuyan yalnız görür: düzenleme, kopya, şablon, silme ve onay düğmesi yok (reddedilen)', async () => {
+  test('okuyan yalnız görür: düzenleme, kopya, silme ve onay düğmesi yok (reddedilen)', async () => {
     kur(OKUYAN, kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3))));
     yeniEkranAc(KOK);
     const p = within(await kartiAc('HM-A'));
@@ -357,13 +358,6 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     expect(p.getByRole('button', { name: 'Değişikliği onayla' })).toBeTruthy();
   });
 
-  test('Düzenle, Kopya ve Şablon yap sihirbazı adresle açar', async () => {
-    kur(YONETICI);
-    yeniEkranAc(KOK);
-    await kartiAc('HM-MET-C45-0001');
-    menudenSec('Şablon yap');
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni'); });
-  });
 
   test('Sil onay sorar; onaylanınca iptal ucuna gider ve kataloga dönülür', async () => {
     const istekler = kur(YONETICI, { ...kartlar(satir('m1', 1, taslak('m1', 'HM-T'))), 'POST /malzeme-katalogu-kartlari/m1/iptal': () => json(200, {}) });

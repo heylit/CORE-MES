@@ -28,7 +28,6 @@ function useGezinti(): Gezinti {
         gezin(sorgu ? `${bolumYolu('kart')}?${sorgu}` : bolumYolu('kart'));
       },
       ayarlar: (bolum) => gezin(bolum ? `${bolumYolu('ayarlar')}?${new URLSearchParams({ bolum }).toString()}` : bolumYolu('ayarlar')),
-      sablonlar: () => gezin(bolumYolu('sablonlar')),
       kilavuz: () => gezin(`${bolumYolu('ayarlar')}?kisim=kilavuz`),
       disari: (a) => gezin(DIS_SAYFALAR[a]),
       etiketMerkezi: (nolar) => {

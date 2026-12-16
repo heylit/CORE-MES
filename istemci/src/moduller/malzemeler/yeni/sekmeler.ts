@@ -7,7 +7,6 @@ import { AyarlarSayfasi } from './ayarlar-sayfasi/index.tsx';
 import { Arsiv } from './arsiv/index.tsx';
 import { Katalog } from './katalog/index.tsx';
 import { Kilavuz } from './kilavuz/index.tsx';
-import { Sablonlar } from './sablonlar/index.tsx';
 import { YeniKart } from './sihirbaz/index.tsx';
 import type { KatalogOrtami } from './tipler.ts';
 import type { MalzemeYetkisi } from './yetki.ts';
@@ -16,14 +15,13 @@ import type { MalzemeYetkisi } from './yetki.ts';
 export const YENI_KOK = '/malzemeler';
 
 // `revizyon`: yeni revizyonun kopyalanacağı kart (ailenin yürürlükteki kartı); `ana`: kaydedilince altına bağlanacağı ana kart (3438 a).
-export interface YeniKartSecenegi { kart?: string; kopya?: string; sablon?: string; sablonYap?: string; tur?: KatalogTuru; revizyon?: string; ana?: string }
+export interface YeniKartSecenegi { kart?: string; kopya?: string; tur?: KatalogTuru; revizyon?: string; ana?: string }
 export type DisSayfa = 'operasyon-tipleri' | 'rota-sablonlari' | 'urun-rotalari';
 
 export interface Gezinti {
   katalog: (kimlik?: string) => void;
   yeniKart: (s?: YeniKartSecenegi) => void;
   ayarlar: (bolum?: string) => void;
-  sablonlar: () => void;
   kilavuz: () => void;
   disari: (anahtar: DisSayfa) => void;
   // Kart nolarıyla Etiket Merkezi'ni açar; adres kurulamazsa (geçerli no yok, sınır aşıldı) false döner.
@@ -36,7 +34,7 @@ export interface EkranOzellikleri {
   git: Gezinti;
 }
 
-export type Bolum = 'katalog' | 'kart' | 'sablonlar' | 'arsiv' | 'alternatif' | 'ayarlar' | 'logo' | 'kilavuz';
+export type Bolum = 'katalog' | 'kart' | 'arsiv' | 'alternatif' | 'ayarlar' | 'logo' | 'kilavuz';
 
 export interface BolumTanimi {
   anahtar: Bolum;
@@ -53,7 +51,6 @@ export interface BolumTanimi {
 export const BOLUMLER: readonly BolumTanimi[] = [
   { anahtar: 'kart', baslik: 'Yeni kart', simge: 'plus', yol: 'yeni', ekran: YeniKart, gorur: (y) => y.yaz },
   { anahtar: 'katalog', baslik: 'Katalog', simge: 'list', yol: '', ekran: Katalog, gorur: (y) => y.oku },
-  { anahtar: 'sablonlar', baslik: 'Şablonlar', simge: 'grid', yol: 'sablonlar', ekran: Sablonlar, gorur: (y) => y.oku },
   // Arşiv (2114c): silinen kartları okuyan görür; geri getirme ve kalıcı silme düğmeleri yalnız onaycıda.
   { anahtar: 'arsiv', baslik: 'Arşiv', simge: 'box', yol: 'arsiv', ekran: Arsiv, gorur: (y) => y.oku },
   // 3437: kabul sınırları ve muadiller; düzenleme yalnız tanım yazanda.

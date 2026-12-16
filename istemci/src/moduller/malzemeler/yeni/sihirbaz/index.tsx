@@ -19,7 +19,7 @@ import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
 import { EKSEN_ADIM_ADLARI, EksenAdimi, SecimOzeti, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
-import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, kopyalaAcilisi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
+import { baslangicTaslagi, duzenlemeTaslagi, kopyalaAcilisi, revizyonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
@@ -28,20 +28,18 @@ import {
 import { ORTAK_YARDIM, ortakListesi, OrtakAdimi, ortakTaslagi, useOrtakKaydet } from './ortak.tsx';
 import './sihirbaz.css';
 
-const ACILIS_SORGUSU = ['kopya', 'sablon', 'sablonYap', 'tur', 'revizyon', 'ana'] as const;
+const ACILIS_SORGUSU = ['kopya', 'tur', 'revizyon', 'ana'] as const;
 
 const SECIM_BOS: EkranSecimi = {
-  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sablonAcik: false, sonKayit: null, cokluKayit: null, katUyari: null, olcuOnay: null,
+  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sonKayit: null, cokluKayit: null, katUyari: null, olcuOnay: null,
 };
 
-// Yeni kart sihirbazı (envanter 2.1). Adres sorgusu: kart (düzenle, K6 a), kopya, sablon (uygula), sablonYap, tur.
+// Yeni kart sihirbazı (envanter 2.1). Adres sorgusu: kart (düzenle, K6 a), kopya, tur. Malzeme şablonu yoktur (4520 a); kayıtlı şablonlar
+// veritabanında kalır, kural bağlamı okur.
 export function YeniKart(o: EkranOzellikleri) {
   const kartlar = useKartlar();
   const sablonlar = useSablonlar();
-  const [arama] = useSearchParams();
-  // Şablon yalnız adreste istenince beklenir; okunamazsa hazır şablonlarla sürer.
-  const sablonBekle = arama.has('sablon') && sablonlar.isPending;
-  if (kartlar.isPending || sablonBekle) return <DurumKutusu durum="yukleniyor" />;
+  if (kartlar.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kartlar.isError) return <DurumKutusu durum="hata" mesaj="Katalog okunamadı." />;
   return <SihirbazKabugu {...o} kartlar={kartlar.data} sablonlar={sablonlar.data?.sablonlar ?? []} />;
 }
@@ -62,7 +60,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const [yarim, yarimYaz] = useYarimTaslak();
   const [yarimAlt, yarimAltYaz] = useYarimAlternatif();
   const [sonlar, sonlarYaz] = useSonKullanilanlar();
-  const [secim, secimYazHam] = useState<EkranSecimi>(() => ({ ...SECIM_BOS, sablonAcik: arama.get('sablonYap') !== null }));
+  const [secim, secimYazHam] = useState<EkranSecimi>(SECIM_BOS);
   const secimYaz = useCallback((s: Partial<EkranSecimi>) => { secimYazHam((e) => ({ ...e, ...s })); }, []);
   const [cizimler, cizimlerYaz] = useState<readonly BekleyenCizim[]>([]);
   const [cizimTazele, cizimTazeleYaz] = useState(0);
@@ -116,7 +114,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     } else if ((uygulanan.length > 0 && !ayniIstek) || (kart !== null && kart !== oncekiKart.current) || yeniIstek) {
       const a = acilisTaslagi(arama, kartlar, sablonlar, b, null, null, konumDurumu);
       yenisiniKur(a.taslak, a.adim);
-      secimYazHam({ ...SECIM_BOS, sablonAcik: arama.has('sablonYap') });
+      secimYazHam(SECIM_BOS);
       cizimlerYaz([]);
       if (a.ileti) bildir(a.ileti);
     }
@@ -342,16 +340,6 @@ function acilisTaslagi(
   }
   const kopya = bul(arama.get('kopya'));
   if (kopya) return kopyalaAcilisi(kopya, b);
-  const sablonYap = bul(arama.get('sablonYap'));
-  if (sablonYap) {
-    const a = kopyaTaslagi(sablonYap, b);
-    return { taslak: a.taslak, adim: K.isGen(a.taslak, b) ? adimlariKur(a.taslak, b).length - 1 : 6, ileti: 'Şablon adını kontrol edip kaydet.' };
-  }
-  const sablon = arama.get('sablon');
-  if (sablon !== null) {
-    const a = sablonTaslagi(sablon, sablonlar, b);
-    if (a) return a;
-  }
   const tur = arama.get('tur');
   if (tur !== null) {
     const a = baslangicTaslagi(b, tur);
