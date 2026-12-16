@@ -7,7 +7,7 @@ import {
 } from './kurallar.ts';
 import type { KarneAgirliklari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { AynaAdayi, KarneSayilari } from './kurallar.ts';
-import { aynaCariDurumu, aynadaAranir, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
+import { aynaCariDurumu, aynadaAranir, faaliyetTurleriHatasi, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 
 test('MT-1 (D-9): Türkiye\'deki firmada vergi numarası 10 ya da 11 rakamdır; harf ve kısa numara reddedilir', () => {
   assert.equal(vergiNoHatasi('TR', '1234567890'), null);
@@ -270,5 +270,14 @@ describe('MT-SNF (4466) firma sınıflandırması', () => {
   test('fark: değişmeyen satır ne silinir ne eklenir; notu değişen güncellenir', () => {
     const f = siniflandirmaFarki([k('isil', 'a'), k('k1', null, 'sarf'), k('eski')], [k('isil', 'b'), k('k1', null, 'sarf'), k('k2', null, 'sarf')]);
     assert.deepEqual(f, { sil: [{ tur: 'hizmet', kod: 'eski' }], ekle: [k('k2', null, 'sarf')], notu: [k('isil', 'b')] });
+  });
+});
+
+describe('MT-SNF-6 faaliyet türü (4513 D7)', () => {
+  test('gelmezse değişmez; tekilleşir; tedarikçi ve ikisi türünde boş liste reddedilir, müşteride kabul', () => {
+    assert.deepEqual(faaliyetTurleriHatasi(undefined, 'tedarikci'), { temiz: null });
+    assert.deepEqual(faaliyetTurleriHatasi(['uretim', 'uretim', 'hizmet'], 'tedarikci'), { temiz: ['uretim', 'hizmet'] });
+    for (const tur of ['tedarikci', 'ikisi'] as const) assert.equal('hata' in faaliyetTurleriHatasi([], tur), true);
+    assert.deepEqual(faaliyetTurleriHatasi([], 'musteri'), { temiz: [] });
   });
 });

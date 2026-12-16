@@ -49,19 +49,8 @@ export async function gecmisYaz(db: Db, k: Omit<KararSatiri, 'zaman' | 'surum'>,
   );
 }
 
-// 2466-2 a: firma geneli tedarikçi kayıtları ve son değiştiği an (askının tarihi). Firma kimliği okuması kalite-merkezi/sorgular.ts
-// tedarikciKayitlari ile aynıdır.
-export function tedarikciKayitlari(db: Db): Promise<{ firmaId: number | null; kod: string | null; ad: string; onay: string | null; degisti: string }[]> {
-  return db.sorgu(
-    `SELECT CASE WHEN jsonb_typeof(govde->'firmaId') = 'number' AND (govde->>'firmaId') ~ '^[1-9][0-9]{0,9}$' AND (govde->>'firmaId')::bigint <= 2147483647
-                 THEN (govde->>'firmaId')::int END AS "firmaId",
-            nullif(btrim(govde->>'kod'), '') AS kod, btrim(coalesce(govde->>'ad', '')) AS ad, govde->>'onay' AS onay, ${zamanMetni('degisti')} AS degisti
-     FROM kalite_merkezi_belge WHERE koleksiyon = 'sup' AND govde IS NOT NULL ORDER BY kimlik`,
-  );
-}
-
 // 3279 a: onaylı listenin firma geneli kayıt alanları. Tarih yalnız YYYY-AA-GG biçimindeyse, sertifikalar yalnız metin dizisiyse okunur;
-// öteki biçim null ya da boş dizi döner (uydurulmaz). Firma kimliği okuması tedarikciKayitlari ile aynıdır.
+// öteki biçim null ya da boş dizi döner (uydurulmaz). Firma kimliği yalnız pozitif tam sayıysa okunur.
 export interface ListeKaydi {
   firmaId: number | null; kod: string | null; ad: string; onay: string | null; kritik: string | null; serts: string[]; sertBitis: string | null; sonDenetim: string | null;
 }

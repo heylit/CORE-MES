@@ -18,6 +18,8 @@
 
 .tc-km-soluk { color: var(--muted); font-size: var(--yazi-s); }
 .tc-km-iki { display: block; color: var(--muted); font-size: var(--yazi-xs); }
+/* Tedarikçi kodu tireden bölünmesin (Arayüz 4513 D6). */
+.tc-km-kod { white-space: nowrap; }
 .tc-km-kucuk { font-size: var(--yazi-xs); }
 .tc-km-bosluk { flex: 1 1 auto; }
 .tc-km-baglanti { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--done); }

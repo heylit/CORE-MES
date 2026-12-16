@@ -1,7 +1,7 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { bayatSatinAlmaTerminiYansit, canliPlan } from '../moduller/plan/disari.ts';
-import { satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu } from '../moduller/satin-alma/disari.ts';
+import { satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu } from '../moduller/satin-alma/disari.ts';
 import { logoGidenIzleri } from '../moduller/logo/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
@@ -26,6 +26,8 @@ export function satinAlmaBaglari(): Bag[] {
     })),
     bag('alım -> sevkiyat', alimDinle, sevkiyat.alimYansit),
     bag('kalite onay durumu -> satın alma siparişi', kaliteDurumuCozucusu, kaliteMerkezi.tedarikciOnayDurumlari),
+    bag('tedarikçi değerlendirme durumu -> satın alma sipariş reddi', degerlendirmeDurumuCozucusu, async (db: Db, firmaIdler: readonly number[]) =>
+      new Map([...(await kaliteMerkezi.tedarikciDegerlendirmeDurumlari(db, firmaIdler))].map(([id, d]) => [id, d.durum]))),
     bag('GKK kararı -> satın alma teslim kalitesi', gkkKarariCozucusu, kaliteMerkezi.girisOzetleri),
     bag('GKK bekleyen -> satın alma teslim kalitesi', gkkDurumuCozucusu, kaliteMerkezi.girisDurumlari),
     bag('kalite onaylı liste -> satın alma onaylı liste ve teklif rehberi', onayliListeCozucusu, kaliteMerkezi.onayliListe),
