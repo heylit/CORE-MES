@@ -176,6 +176,13 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(screen.getAllByRole('button', { name: 'Yeni malzeme' })).toHaveLength(2);
   });
 
+  test('boş katalogda okuyan "Katalog boş." görür; ne üstte ne boş durumda Yeni malzeme düğmesi var', async () => {
+    kur(OKUYAN, kartlar());
+    yeniEkranAc(KOK);
+    expect(await screen.findByText('Katalog boş.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yeni malzeme' })).toBeNull();
+  });
+
   test('CSV ve JSON listede görünen kartları prototipin başlıklarıyla indirir', async () => {
     kur(YONETICI);
     yeniEkranAc(KOK);
