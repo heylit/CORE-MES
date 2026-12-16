@@ -88,6 +88,7 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     fireEvent.click(await within(tablo).findByText('ORN-LT-502'));
     const yan = await screen.findByRole('dialog', { name: 'Logo · ORN-LT-502' });
     expect(within(yan).getByText('CORE\'da yok')).toBeTruthy();
+    expect(within(yan).getByText('ORN-PRJ')).toBeTruthy();
     expect(within(yan).queryByRole('button', { name: /eşleştir/ })).toBeNull();
   });
 

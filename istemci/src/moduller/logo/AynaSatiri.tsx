@@ -98,7 +98,7 @@ export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CO
 
 // Satıra basınca açılan yan pencerenin içi: neden, Logo'daki kalemler ve eksiği açan sayfalar.
 // kalemDegisti: kalemde CORE'a al ya da Eşleştir bitince satırın eksikleri yeniden hesaplatılır (4540).
-export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean }; kalemDegisti?: () => void }) {
+export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean; talepEden?: string | null | undefined; projeKodu?: string | null | undefined }; kalemDegisti?: () => void }) {
   const t = AYNA_TURU[tur];
   const sonra = a.durum === 'bekliyor'
     ? 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.'
@@ -119,6 +119,8 @@ export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaT
         <div><dt>Tarih</dt><dd>{tarihMetni(a.tarih)}</dd></div>
         {t.firma !== null && <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>}
         {t.firma !== null && <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>}
+        {t.firma === null && <div><dt>Talep eden</dt><dd>{a.talepEden ?? '—'}</dd></div>}
+        {t.firma === null && a.projeKodu != null && <div><dt>Proje</dt><dd>{a.projeKodu}</dd></div>}
       </dl>
       {a.satirlar.length > 0 && (
         <div className="tc-ayna-kaydir">
