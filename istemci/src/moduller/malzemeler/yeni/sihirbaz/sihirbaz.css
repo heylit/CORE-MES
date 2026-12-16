@@ -225,6 +225,7 @@
 .tc-my-kalite-ozel { border-style: dashed; }
 .tc-my-nerede { font-size: var(--yazi-xs); color: var(--my-renk, var(--muted)); }
 .tc-my-es { display: inline-block; margin-inline-end: var(--b-2); }
+.tc-my-es i { margin-inline-end: var(--b-1); }
 .tc-my-muadil-liste { margin: 0; padding-left: var(--b-5); display: grid; gap: var(--b-1); }
 .tc-my-bulunan { display: grid; gap: var(--b-1); }
 .tc-my-bulunan-oge { display: flex; gap: var(--b-2); flex-wrap: wrap; align-items: center; }
