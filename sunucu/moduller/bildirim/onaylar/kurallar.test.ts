@@ -29,6 +29,7 @@ test('ONY-1 onay türleri: hatırlatma ve bilgi girmez', () => {
   assert.equal(ONAY_TURLERI.includes('satin-alma.hatirlatma-onay-bekliyor'), false);
   assert.equal(ONAY_TURLERI.includes('uretim-emirleri.kartsiz-izin-istendi'), false);
   assert.equal(ONAY_TURLERI.some((t) => t.startsWith('degisiklik-yonetimi.ecn-')), false);
+  assert.equal(ONAY_TURLERI.includes('satin-alma.talep-acildi'), false, '4507 yeni talep görevi onay değil');
 });
 
 test('ONY-2 bugün görür mü: onay işlemi yoksa görev görünmez', () => {
