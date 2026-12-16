@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { aktifIstasyonlar } from '../istasyonlar/disari.ts';
-import { malzemeAra } from '../malzemeler/disari.ts';
+import { malzemeAra, smartesKodlari } from '../malzemeler/disari.ts';
 import type { TanimKaydi } from './kurallar.ts';
 
 // SmartES'e tanım olarak gidebilecek TMI kayıtlarının kaynağı. Sahibi modüllerin `disari.ts` işlevleriyle okur; kopya tutmaz.
@@ -23,8 +23,10 @@ export const tanimKaynagi: TanimKaynagi = {
   },
   async stoklar(db, sayfa) {
     const r = await malzemeAra(db, { metin: null, turler: STOK_TURLERI, yalnizAktif: true, sayfa, sayfaBoyu: STOK_SAYFA_BOYU });
+    // 4531: SmartES kodu olan kartın SmartES'te stoku vardır; tanım gitmez (iş emri o kodla gider).
+    const kodlu = await smartesKodlari(db, r.satirlar.map((m) => m.id));
     return {
-      kayitlar: r.satirlar.filter((m) => m.onayDurumu === 'aktif').map((m) => ({ tur: 'stok' as const, tmiId: m.id, kod: m.kod, ad: m.ad ?? m.kod })),
+      kayitlar: r.satirlar.filter((m) => m.onayDurumu === 'aktif' && !kodlu.has(m.id)).map((m) => ({ tur: 'stok' as const, tmiId: m.id, kod: m.kod, ad: m.ad ?? m.kod })),
       sonSayfa: r.satirlar.length < STOK_SAYFA_BOYU,
     };
   },

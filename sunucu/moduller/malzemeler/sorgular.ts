@@ -1303,6 +1303,20 @@ export function smartesKodundanKart(db: Db, kod: string, haricNo: number | null 
   );
 }
 
+export function smartesKodlari(db: Db, nolar: readonly number[]): Promise<{ no: number; smartesKodu: string }[]> {
+  return db.sorgu<{ no: number; smartesKodu: string }>(
+    `SELECT no, smartes_kodu AS "smartesKodu" FROM malzeme_katalog_karti WHERE no = ANY($1::int[]) AND smartes_kodu IS NOT NULL`, [nolar],
+  );
+}
+
+// Otomatik yazı (4531): yalnız kodu boş karta; yazan kişi değişmez (defterde kişi boş kalır: sistem).
+export function smartesKoduBosaYaz(db: Db, no: number, kod: string): Promise<{ surum: number } | null> {
+  return db.tek<{ surum: number }>(
+    `UPDATE malzeme_katalog_karti SET smartes_kodu = $2, surum = surum + 1, guncelleme = now() WHERE no = $1 AND smartes_kodu IS NULL RETURNING surum`,
+    [no, kod],
+  );
+}
+
 export function smartesKoduYaz(db: Db, no: number, kod: string | null, kisiId: number): Promise<{ surum: number } | null> {
   return db.tek<{ surum: number }>(
     `UPDATE malzeme_katalog_karti SET smartes_kodu = $2, surum = surum + 1, guncelleyen_kisi_id = $3, guncelleme = now() WHERE no = $1 RETURNING surum`,

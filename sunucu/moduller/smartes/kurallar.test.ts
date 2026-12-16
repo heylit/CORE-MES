@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  gonderimZamaniMi, IS_ARALIKLARI_MS,
   aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
   acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
@@ -767,4 +768,14 @@ describe('4531 D2: iş emri aynası kuralları', () => {
     assert.equal(aynaSiradakiIs({ ...bos, sonTam, sonPencere: new Date(simdi.getTime() - 5 * 60_000) }, simdi).tur, 'pencere');
     assert.equal(aynaSiradakiIs({ ...bos, sonTam: new Date(simdi.getTime() - 24 * 60 * 60_000), sonPencere: simdi }, simdi).tur, 'tam');
   });
+});
+
+test('4531: gönderim zamanı: ilk tik, olaydan sonra bekleme payı dolunca ya da 5 dk yedekte', () => {
+  const t0 = 1_000_000;
+  assert.equal(gonderimZamaniMi(t0, null, null), true);
+  assert.equal(gonderimZamaniMi(t0 + 60_000, t0, null), false);
+  assert.equal(gonderimZamaniMi(t0 + 60_000, t0, t0 + 56_000), false, 'olaydan 4 sn sonra');
+  assert.equal(gonderimZamaniMi(t0 + 60_000, t0, t0 + 55_000), true, 'olaydan 5 sn sonra');
+  assert.equal(gonderimZamaniMi(t0 + IS_ARALIKLARI_MS.gonderim, t0, null), true);
+  assert.equal(gonderimZamaniMi(t0 + IS_ARALIKLARI_MS.gonderim - 1, t0, null), false);
 });

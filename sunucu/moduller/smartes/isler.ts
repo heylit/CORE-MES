@@ -7,7 +7,7 @@ import { GUNLUK_ILETI_EN_COK, GUNLUK_SAKLAMA_GUN, gunlukIletisi } from '#paylasi
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import * as s from './sorgular.ts';
 import { ortamIstemcisi } from './baglanti.ts';
-import { IS_ARALIKLARI_MS, KALITE_AMBAR_KAYNAKLARI, MAKINE_OKUMA_ARALIGI_MS, SIK_TAMAM_ARALIGI_MS, gunlukSatiri, isinAkisi, kapiSonucu } from './kurallar.ts';
+import { GONDERIM_TIKI_MS, IS_ARALIKLARI_MS, KALITE_AMBAR_KAYNAKLARI, gonderimZamaniMi, MAKINE_OKUMA_ARALIGI_MS, SIK_TAMAM_ARALIGI_MS, gunlukSatiri, isinAkisi, kapiSonucu } from './kurallar.ts';
 import type { KaliteAmbarKaynagi, OkumaKaynagi } from './kurallar.ts';
 import {
   BEKLEME_NEDENLERI, aynaTuru, ilerlemeTuru, makineTuru, yeniMakineBellegi, gonderimTuru, kaliteAmbarTuru, listeTuru, okumaTuru, tanimTuru, yeniBekleyenBellegi,
@@ -95,6 +95,28 @@ const OKUMA_TIKI_MS = 60_000;
 const kapili = (ad: string, aralikMs: number, tur: (vt: Veritabani, zorla: boolean) => Promise<{ tur: string }>): IsTanimi =>
   isTanimi({ ad, aralikMs, txDisi: (vt) => kapiliTur(vt, ad, (z) => tur(vt, z)) });
 
+// 4531: üretim emirlerinde adım değişince (kablolamadaki olay bağı) gönderim beklemeden çalışır; 5 dk tur yedektir. Süreç belleği:
+// yeniden açılışta ilk tik turu çalıştırır. Tur sürerken gelen işaret silinmez, bir sonraki tikte tur yeniden döner.
+let gonderimTetigi: number | null = null;
+let sonGonderim: number | null = null;
+export function gonderimiTetikle(saat: () => Date = () => new Date()): void {
+  gonderimTetigi = saat().getTime();
+}
+// Üretim emri olaylarının dinleyicisi (kablolama): olayın içeriği gerekmez, yalnız işaret; istek atmaz, transaction'a dokunmaz.
+export const gonderimTetigiDinleyicisi = async (): Promise<void> => { gonderimiTetikle(); };
+export function gonderimTetiginiSifirla(): void {
+  gonderimTetigi = null;
+  sonGonderim = null;
+}
+export async function gonderimTiki(vt: Veritabani, saat: () => Date = () => new Date(), o: TurOrtami = ortam): Promise<IsBekliyor | undefined> {
+  const simdi = saat().getTime();
+  const tetik = gonderimTetigi;
+  if (!gonderimZamaniMi(simdi, sonGonderim, tetik)) return undefined;
+  sonGonderim = simdi;
+  if (gonderimTetigi === tetik) gonderimTetigi = null;
+  return kapiliTur(vt, 'smartes-is-emri-gonderimi', () => gonderimTuru(vt, o), saat);
+}
+
 const okumaIsi = (kaynak: OkumaKaynagi) => kapili(`smartes-okuma-${kaynak}`, OKUMA_TIKI_MS, (vt) => okumaTuru(vt, kaynak, ortam));
 
 // Üç kaynak ayrı işlerde, aynı anahtar ve sıklıkla okunur; biri düşse ötekiler okunur.
@@ -104,7 +126,7 @@ export const isler = [
   okumaIsi('is-emri-durumu'),
   okumaIsi('durus'),
   okumaIsi('alarm'),
-  kapili('smartes-is-emri-gonderimi', IS_ARALIKLARI_MS.gonderim, (vt) => gonderimTuru(vt, ortam)),
+  isTanimi({ ad: 'smartes-is-emri-gonderimi', aralikMs: GONDERIM_TIKI_MS, txDisi: (vt) => gonderimTiki(vt) }),
   ...KALITE_AMBAR_KAYNAKLARI.map(kaliteAmbarIsi),
   // Canlı makine panosu kendi anahtarıyla (varsayılan kapalı); iş emri ilerlemesi aynı anahtarla. Sıklıkları ayrı ayardadır.
   kapili('smartes-makine-okumasi', MAKINE_OKUMA_ARALIGI_MS, (vt) => makineTuru(vt, ortam, makineBellegi)),

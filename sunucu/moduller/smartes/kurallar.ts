@@ -22,6 +22,15 @@ export const IS_ARALIKLARI_MS = {
   tanim: 15 * 60_000,
 } as const;
 
+// 4531: iş emri gönderimi kısa tikle döner; tur ancak CORE'da adım değiştiyse (olaydan sonra commit payı kadar beklenir) ya da
+// yedek aralık (IS_ARALIKLARI_MS.gonderim) dolduysa çalışır. İlk tik her zaman çalışır.
+export const GONDERIM_TIKI_MS = 15_000;
+export const GONDERIM_TETIK_BEKLEMESI_MS = 5_000;
+export function gonderimZamaniMi(simdi: number, sonTur: number | null, tetik: number | null): boolean {
+  if (sonTur === null || simdi - sonTur >= IS_ARALIKLARI_MS.gonderim) return true;
+  return tetik !== null && simdi - tetik >= GONDERIM_TETIK_BEKLEMESI_MS;
+}
+
 // Pencere (SME-11): ilk okuma son 24 saatten başlar; her okuma en çok 24 saatlik pencere ister (uzun aralık zaman aşımına düşer,
 // brief tuzak 7); sonraki pencere öncekinin sonundan 15 dk geriden başlar ki geç yazılan kayıt kaçmasın. Yinelenen kayıt SmartES
 // kimliğiyle tekildir.
