@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import type { LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
+import { YAZAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+
+// 4520 a: yeni malzeme ilk adımında tek kutu katalogda ve Logo'da birlikte arar; sonuç iki grupta: "Katalogda" ve "Logo'da".
+// Logo kapalıysa nedeni yazar; Logo gecikirken katalog sonucu önce gelir; Logo hatası akışı durdurmaz.
+beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+type Satir = LogoGecisCevabi['kartlar'][number];
+const LOGO_SATIRI: Satir = {
+  logoKayitNo: 70, kod: 'ORN-LG-7070', ad: 'Deneme C45 mil', durum: 'yeni', aktif: true, tmi: null,
+  birimSeti: 'ADET', kartTuru: '13', stok: null, sonHareket: null, kullanimNedenleri: null, farklar: [], kararNedeni: null,
+  topluBaglanir: false, topluAlinir: false, koduUyar: true, logoyaGonder: { gonderilebilir: false, durum: null, hata: null },
+};
+const gecis = (): LogoGecisCevabi => ({
+  baglanti: true, okuma: { acik: false, suruyor: false, okunan: 1, sonTamam: null },
+  sayilar: { toplam: 1, stoklu: 0, yeni: 1, bagsiz: 0, bagli: 0, kodCakismasi: 0, kullanimDisi: 0, kullanilan: null, kararBekleyen: 0 },
+  suzgec: 'tumu', kullanim: false, canliArama: true, uyan: 1, kartlar: [LOGO_SATIRI], sayfa: 0, sonrakiSayfa: null, logoyaGonderim: { acik: true, neden: null },
+});
+const logoYollari = (o: { acik?: boolean; neden?: string; arama?: () => Promise<Response> } = {}) => ({
+  'GET /logo-gecisi/malzeme-arama-durumu': () => json(200, { acik: o.acik ?? true, neden: o.neden ?? null }),
+  'GET /logo-gecisi/malzeme-ara': o.arama ?? (() => json(200, { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 70, kod: 'ORN-LG-7070', ad: 'Deneme C45 mil' }] })),
+  'POST /logo-gecisi/malzeme-ekle': () => json(200, { eklenen: 1 }),
+  'GET /malzeme-logo-gecisi': () => json(200, gecis()),
+  'GET /malzeme-logo-durumu': () => json(200, { kartlar: [], karsiliklar: [], kartTuruSecenekleri: [], karsilikYazabilir: false }),
+});
+const kutu = () => screen.getByRole('searchbox', { name: "Katalogda ve Logo'da ara" });
+const grup = (ad: string) => screen.findByRole('region', { name: ad });
+
+describe('4520 a: ilk adımda katalog ve Logo birlikte', () => {
+  test('tek kutu: "Katalogda" grubunda katalog kartı, "Logo\'da" grubunda Logo\'da olup CORE\'da olmayan kart ve "CORE\'a al"', async () => {
+    sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.change(await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" }), { target: { value: 'C45' } });
+    const katalog = await grup('Katalogda');
+    expect(await within(katalog).findByText('HM-MET-C45-0001')).toBeTruthy();
+    const logo = await grup("Logo'da");
+    expect(await within(logo).findByText('ORN-LG-7070', {}, { timeout: 4000 })).toBeTruthy();
+    expect(within(logo).getByRole('button', { name: "ORN-LG-7070 CORE'a al" })).toBeTruthy();
+  });
+
+  test('Logo kapalıysa Logo grubunda nedeni yazar; Logo\'ya istek gitmez, katalog sonucu gelir', async () => {
+    const istekler = sunucuKur(YAZAN, logoYollari({ acik: false, neden: 'Logo bağlantısı kapalı (Sistem Ayarları).' }));
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.change(await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" }), { target: { value: 'C45' } });
+    expect(await within(await grup("Logo'da")).findByText('Logo bağlantısı kapalı (Sistem Ayarları).')).toBeTruthy();
+    expect(await within(await grup('Katalogda')).findByText('HM-MET-C45-0001')).toBeTruthy();
+    await new Promise((r) => { setTimeout(r, 1000); });
+    expect(istekler.some((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?'))).toBe(false);
+  });
+
+  test('Logo cevabı beklerken katalog sonucu önce gelir; Logo hata verirse neden yazar ve katalogdan sürülür', async () => {
+    let birak: (r: Response) => void = () => undefined;
+    sunucuKur(YAZAN, logoYollari({ arama: () => new Promise<Response>((r) => { birak = r; }) }));
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.change(await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" }), { target: { value: 'C45' } });
+    expect(await within(await grup('Katalogda')).findByText('HM-MET-C45-0001')).toBeTruthy();
+    const logo = await grup("Logo'da");
+    expect(await within(logo).findByText("Logo'da aranıyor…", {}, { timeout: 4000 })).toBeTruthy();
+    birak(json(200, { durum: 'hata', ileti: 'Logo yardımcısına ulaşılamadı.', kartlar: [] }));
+    expect(await within(logo).findByRole('alert')).toHaveProperty('textContent', 'Logo yardımcısına ulaşılamadı.');
+    expect(within(await grup('Katalogda')).getByText('HM-MET-C45-0001')).toBeTruthy();
+    expect(kutu()).toBeTruthy();
+  });
+
+  test('tür ve aile kartları tek satır: açıklama ipucunda', async () => {
+    sunucuKur(YAZAN, logoYollari());
+    yeniEkranAc('/malzemeler/yeni');
+    const metal = await screen.findByRole('button', { name: /^Metal/ });
+    expect(metal.getAttribute('title')).toBeTruthy();
+    expect(metal.querySelector('.tc-my-kart-aciklama')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Hammadde/ }).getAttribute('title')).toBeTruthy();
+  });
+});
