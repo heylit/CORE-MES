@@ -109,6 +109,8 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
         FROM k, unnest(ARRAY['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']) a`);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     for (const [ad, rol] of [['planlama', 'planlama_proje'], ['mudur', 'mudur'], ['kalite', 'kalite'], ['depo', 'depo'], ['satinalma', 'satin_alma'],
       ['muhasebe', 'muhasebe_finans'], ['sevkiyat', 'sevkiyat'], ['operator', 'operator']] as const) await rolluKisi(ad, rol);
     const g = await vt().tek<{ bugun: string; ileri: string }>("SELECT current_date::text AS bugun, (current_date + 30)::text AS ileri");

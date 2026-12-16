@@ -37,11 +37,12 @@ export const SATIN_ALMA_AYARLARI = {
     baslik: 'Satın alma onay basamakları',
     aciklama: 'Açıkken karar tutarına düşen onay basamağının rolü (ya da üst basamağın rolü) olmayan kişi kararı onaylayamaz; reddetmek serbesttir. Basamağın rolü boşsa onaylama yetkisi yeter. Kapalıyken onaylama yetkisi olan herkes onaylar.',
   },
-  // 4416 a: tek adımlı talep onayı; kapalıyken talep açılınca doğrudan satın almaya düşer (bugünkü akış).
+  // 4416 a: tek adımlı talep onayı; kapalıyken talep açılınca doğrudan satın almaya düşer. 4542 a: varsayılan açık (önce talep onaylanır,
+  // sonra teklif, sonra sipariş); kaydedilmiş değer değişmez.
   'satin-alma.talep-onayi': {
     modul: 'satin-alma',
     tur: 'boolean',
-    varsayilan: false,
+    varsayilan: true,
     baslik: 'Talep onayı',
     aciklama: 'Açıkken yeni talep "Onay bekliyor" ile açılır; satın alma onay yetkisi olan biri onaylamadan teklif istenemez. Talebi açan ya da talep eden onu onaylayamaz. Kapatılınca bekleyen talepler yine karar bekler.',
   },

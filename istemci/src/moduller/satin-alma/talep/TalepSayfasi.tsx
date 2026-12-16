@@ -16,7 +16,7 @@ import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
 import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti } from './TalepListesi.tsx';
-import { TalepOnayiBandi } from './TalepOnayiBandi.tsx';
+import { TalepOnayiBandi, useTalepOnayiPenceresi } from './TalepOnayiBandi.tsx';
 
 type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'gecmis';
 type Kalem = Talebim['kalemler'][number];
@@ -166,10 +166,11 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
       .catch(() => undefined);
   }, [incelenecek, t.id, istemci]);
   const is = talepEylemi(t, islemler);
+  const onay = useTalepOnayiPenceresi();
   // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada. 4469 (kullanıcı 14.12): ikinciler
   // sayfanın altında değil başlıkta, birincilin yanında durur.
   const eylemler = [
-    ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => void git(is.adres) }] : []),
+    ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { if (is.pencere) onay.ac(t); else void git(is.adres); } }] : []),
     ...(t.benim && t.duzenlenebilir ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
     ...(t.benim && t.guncellenebilir ? [{ etiket: 'Güncelleme talebi aç', simge: 'layers' as const, yap: () => duzenle(t, 'guncelle') }] : []),
   ];
@@ -198,6 +199,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
       ]} />
       </div>
       {t.durum === 'talep_onayda' && <TalepOnayiBandi t={t} />}
+      {onay.pencere}
       {t.guncellemeGrubu && (
         <p className="sa-talep-not sa-ts-kilit">
           <Simge ad="layers" boyut="k" /> {t.guncellemeGrubu.find((x) => x.kok)?.id === t.id ? 'Güncellemeleri' : 'Güncelleme grubu'}:{' '}

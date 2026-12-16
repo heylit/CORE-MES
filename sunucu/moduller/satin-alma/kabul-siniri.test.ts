@@ -105,6 +105,8 @@ describe('3437-2: talep formu ve Taleplerim kabul sınırı (gerçek PostgreSQL)
     ortam = await testVeritabaniKur('sa_kabul_siniri');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     c.yonetici = await giris('yonetici');
     c.talep = await rolluKisi('cam', 'cam');
     c.operator = await rolluKisi('operator', 'operator');

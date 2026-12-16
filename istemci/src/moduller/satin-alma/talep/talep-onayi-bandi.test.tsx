@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { TalepOnayiBandi, statuMetni } from './TalepOnayiBandi.tsx';
+import { TalepOnayiBandi, statuMetni, useTalepOnayiPenceresi } from './TalepOnayiBandi.tsx';
 import { TalepListesi } from './TalepListesi.tsx';
 
 // 4416 a: talep edenin ekranında talep onayı. Kişiler ve kalemler uydurmadır.
@@ -51,5 +51,45 @@ describe('4420 talep edenin ekranı', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.adres).toContain('/satin-alma-talepleri/00000000-0000-4000-8000-000000000001/onaya-gonder');
     expect(gonderilen[0]!.govde).toEqual({ surum: 4 });
+  });
+});
+
+// 4542 a: "Talebi onayla" penceresi; tablo ve talep sayfası aynı kancayı kullanır.
+function PencereDenemesi({ t }: { t: Talebim }) {
+  const onay = useTalepOnayiPenceresi();
+  return <><button type="button" onClick={() => onay.ac(t)}>Aç</button>{onay.pencere}</>;
+}
+
+describe('4542 Talebi onayla penceresi', () => {
+  it('kalemleri gösterir; Onayla talep-onayi ucuna sonuç, not ve sürümle gider, pencere kapanır', async () => {
+    const gonderilen: { adres: string; govde: unknown }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
+      gonderilen.push({ adres, govde: JSON.parse(String(i?.body ?? 'null')) });
+      return json(200, {});
+    }));
+    sar(<PencereDenemesi t={talep()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
+    const pencere = await screen.findByRole('dialog');
+    expect(pencere.textContent).toContain('Deneme kalem');
+    expect(pencere.textContent).toContain('4 adet');
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]!.adres).toContain('/satin-alma-talepleri/00000000-0000-4000-8000-000000000001/talep-onayi');
+    expect(gonderilen[0]!.govde).toEqual({ sonuc: 'onay', notlar: '', surum: 4 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('Reddet notsuz gönderilmez; notla ret gider', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_a: string, i?: RequestInit) => { gonderilen.push(JSON.parse(String(i?.body ?? 'null'))); return json(200, {}); }));
+    sar(<PencereDenemesi t={talep()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Ret nedenini');
+    expect(gonderilen).toEqual([]);
+    fireEvent.change(screen.getByLabelText(/Not/), { target: { value: 'Miktar yanlış' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
+    await waitFor(() => expect(gonderilen).toEqual([{ sonuc: 'ret', notlar: 'Miktar yanlış', surum: 4 }]));
   });
 });

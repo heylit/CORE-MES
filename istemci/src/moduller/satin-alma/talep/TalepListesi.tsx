@@ -12,7 +12,7 @@ import { DURUM, incelemeRozeti } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
-import { statuMetni } from './TalepOnayiBandi.tsx';
+import { statuMetni, useTalepOnayiPenceresi } from './TalepOnayiBandi.tsx';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
@@ -119,9 +119,10 @@ function GenelFormHucresi({ t }: { t: Talebim }) {
 }
 
 // 4417: talebin o anki adımının tuşu Talep hücresinin altında; basmak talebin sayfasını açmaz, yalnız hedefe gider.
-function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: string) => void): SatirIslemi | null {
+// 4542 a: "Talebi onayla" sayfaya gitmez, tablonun tek onay penceresini açar.
+function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: string) => void, onayAc: (t: Talebim) => void): SatirIslemi | null {
   const e = talepEylemi(t, islemler);
-  return e ? { etiket: e.etiket, simge: e.simge, yap: () => { git(e.adres); } } : null;
+  return e ? { etiket: e.etiket, simge: e.simge, yap: () => { if (e.pencere) onayAc(t); else git(e.adres); } } : null;
 }
 
 export function TalepDurumu({ t }: { t: Talebim }) {
@@ -141,6 +142,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   const islemler = useOturum().data?.islemler ?? [];
   const git = useNavigate();
   const { bildir } = useBildirim();
+  const onay = useTalepOnayiPenceresi();
   const [kapsam, kapsamYaz] = useState<Kapsam>('herkes');
   const [durum, durumYaz] = useState<Durum>('acik');
   const [ara, araYaz] = useState('');
@@ -211,7 +213,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       hucre: talepte<ReactNode>((t) => <GenelFormHucresi t={t} />, () => null) }] : []),
     { anahtar: 'siparis', baslik: 'Sipariş no', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
       hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
-    islemSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? [talepIslemi(x.t, islemler, (a) => { void git(a); })] : onIslemleri(x.o))),
+    islemSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? [talepIslemi(x.t, islemler, (a) => { void git(a); }, onay.ac)] : onIslemleri(x.o))),
   ];
   // 4433 (kullanıcı 06:17 "ortak tablo yapısında olsun"): ortak veri ızgarası; başlık menüsünde sıralama, süzgeç ve değer listesi,
   // sütun genişliği, sırası, sabitleme ve gizleme (4070, 4284). Kimin/Durum çipleri ve arama ızgaradan önce süzer.
@@ -253,6 +255,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
           gorunum: izgara.gorunum,
         }}
       />
+      {onay.pencere}
       {durum === 'on' && cevir && <Yoksayilanlar />}
       {!satinAlma && <p className="sa-talep-not sa-ts-kilit"><Simge ad="lock" boyut="k" /> RFQ ve sipariş numaraları görünür; açmak satın alma yetkisiyle.</p>}
     </div>
