@@ -65,6 +65,9 @@ import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, 
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
 import { butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
 import * as s from './sorgular.ts';
+import { siparisDegerlendirmesiKur } from './siparis-degerlendirme.ts';
+import { DEGERLENDIRME_ILETILERI, anlikPuan, degerlendirmeReddi, donemBasi, siparisPuani } from './siparis-degerlendirme-kurallar.ts';
+import { ANLIK_PUAN_AYI, type SiparisDegerlendirmesi, type SiparisDegerlendirYazimi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 import { alimBildir } from './alim-olayi.ts';
 import { degisenFasonIsEmirleri, degisenMalzemeler, terminBildir } from './termin-olayi.ts';
 import { ondalikMetinSemasi } from '#paylasilan/ondalik.ts';
@@ -169,7 +172,9 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
   const toplamlar = new Map((await s.teslimToplamlari(db, a.siparisSatirlari.map((x) => x.id))).map((x) => [x.siparisSatiriId, x]));
   const grup = <T extends { talepId: string }>(l: T[], id: string) => l.filter((x) => x.talepId === id);
   const kalitesi = await siparisKaliteleri(db, a.siparisSatirlari.map((x) => x.id));
-  const siparisKur = (x: (typeof a.siparisler)[number]): SiparisCikisi => {
+  const degerlendirmeler = new Map((await s.siparisDegerlendirmeleriOku(db, a.siparisler.map((x) => x.id))).map((d) => [d.siparisId, d]));
+  const degerlendirenler = await kisiAdlari(db, [...degerlendirmeler.values()].map((d) => d.degerlendirenKisiId));
+  const siparisKur = (x: (typeof a.siparisler)[number], talepIptal = false): SiparisCikisi => {
     const satirlar = a.siparisSatirlari.filter((r) => r.talepId === x.talepId && r.teklifId === x.teklifId).map((r) => {
       const t = toplamlar.get(r.id);
       const teslimAlinan = t === undefined ? null : sade(t.toplam);
@@ -191,6 +196,10 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       })),
       // Kalanı kapatılmış sipariş tamamlanmış sayılır: talep, kalan beklenmeden teslim alındıya geçer.
       satirlar, teslimDurumu: x.logoKapatmaDurumu === null ? teslimDurumu(satirlar) : 'tamam', ...kalitesi(satirlar.map((r) => r.id)),
+      degerlendirme: siparisDegerlendirmesiKur({
+        beklenir: x.degerlendirmeBeklenir, iptal: talepIptal || x.logoIptalDurumu !== null, gercekTeslim: teslimDurumu(satirlar), kapatildi: x.logoKapatmaDurumu !== null,
+        satirlar, termin: x.beklenenTeslim, kalite: kalitesi(satirlar.map((r) => r.id)).kalite,
+      }, degerlendirmeler.get(x.id) ?? null, degerlendirenler),
       logo: x.logoDurumu === null ? null
         : { durum: x.logoDurumu, kayitNo: x.logoKayitNo, hata: x.logoHata, iptalDurumu: x.logoIptalDurumu, iptalHata: x.logoIptalHata,
           guncellemeDurumu: x.logoGuncellemeDurumu, guncellemeHata: x.logoGuncellemeHata, kapatmaDurumu: x.logoKapatmaDurumu, kapatmaHata: x.logoKapatmaHata,
@@ -248,7 +257,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
         mod: k.mod, teklifId: k.teklifId, gerekce: k.gerekce, kararVerenKisiId: k.kararVerenKisiId, kararVerenAdi: ad(kisiler, k.kararVerenKisiId), kararTarihi: k.kararTarihi, ogrenilenler: k.ogrenilenler,
         bolunme: grup(a.bolunmeler, t.id).map(at),
         sabitKurlar: grup(a.sabitKurlar, t.id).map(({ paraBirimi, kur, aylikFaizYuzdesi }) => ({ paraBirimi: paraBirimi as 'TRY', kur: sade(kur), aylikFaizYuzdesi: sade(aylikFaizYuzdesi) })),
-        siparisler: grup(a.siparisler, t.id).map(siparisKur),
+        siparisler: grup(a.siparisler, t.id).map((x) => siparisKur(x, t.durum === 'iptal')),
         kurKilidi: k.kurKilidi,
       },
       siparisOnerisi: ((o) => (o === undefined ? null : {
@@ -1747,6 +1756,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const kalanlar = new Set((yazilacak.karar?.siparisler ?? []).map((x) => x.teklifId));
   const silinen = (eski.karar?.siparisler ?? []).map((x) => x.teklifId).filter((x) => !kalanlar.has(x));
   if ((await alacakliSiparisler(db, id, silinen)).length > 0) throw cakisma(ALACAKLI_SIPARIS_SILINMEZ);
+  // 4509: değerlendirilmiş sipariş kararla silinmez (RESTRICT de durdurur; ileti nedenini söyler).
+  if (silinen.length > 0 && await s.degerlendirilmisSiparisVar(db, id, [...kalanlar])) throw cakisma(DEGERLENDIRME_ILETILERI.silinemez);
   // 4217 D4 (Risk 5): açık gruptaki sipariş iptal edilmez ve karardan kaldırılmaz; önce grup ayrılır.
   if ((yazilacak.durum === 'iptal' && eski.durum !== 'iptal') || silinen.length > 0) {
     const gruptaki = (await s.talebinGruptakiSiparisleri(db, id)).find((x) => yazilacak.durum === 'iptal' || silinen.includes(x.teklifId));
@@ -2395,6 +2406,43 @@ export async function siparisKapat(db: Db, k: Kullanici, id: string, g: SiparisK
   await kapanisPlanNotlari(db, k, id, g.teklifId);
   return gorunen(k, (await talepOku(db, id))!);
 }
+// 4509: siparişin değerlendirmesi. Sipariş yalnız kendi kimliğiyle gelir; talep görünürlüğü talep okumasıyla aynı (talep eden kararı görmez).
+async function degerlendirilecekSiparis(db: Db, siparisId: number, kilitle: boolean) {
+  const h = await s.siparisDegerlendirmeHedefi(db, siparisId, kilitle);
+  if (h === null) throw bulunamadi(DEGERLENDIRME_ILETILERI.yok);
+  const t = (await talepOku(db, h.talepId))!;
+  const sip = t.karar?.siparisler.find((x) => x.id === siparisId);
+  if (sip === undefined) throw bulunamadi(DEGERLENDIRME_ILETILERI.yok);
+  return { h, t, sip };
+}
+export async function siparisDegerlendirmesiOku(db: Db, k: Kullanici, siparisId: number): Promise<SiparisDegerlendirmesi> {
+  const { t, sip } = await degerlendirilecekSiparis(db, siparisId, false);
+  const g = gorunen(k, t).karar?.siparisler.find((x) => x.id === siparisId);
+  if (g?.degerlendirme === undefined) throw bulunamadi(DEGERLENDIRME_ILETILERI.yok);
+  return sip.degerlendirme!;
+}
+// Puan sunucuda hesaplanır; eski ve yeni puan talep geçmişine yazılır.
+export async function siparisDegerlendir(db: Db, k: Kullanici, siparisId: number, g: SiparisDegerlendirYazimi): Promise<{ puan: number; surum: number }> {
+  const { h, sip } = await degerlendirilecekSiparis(db, siparisId, true);
+  if (h.talepDurumu === 'iptal' || h.logoIptalDurumu !== null) throw gecersiz(DEGERLENDIRME_ILETILERI.iptal);
+  if (sip.satirlar.every((r) => r.teslimAlinan === null)) throw gecersiz(DEGERLENDIRME_ILETILERI.teslimYok);
+  const red = degerlendirmeReddi(g.olcutler, g.notlar);
+  if (red !== null) throw gecersiz(red);
+  const eski = sip.degerlendirme?.kayit ?? null;
+  if ((eski === null) !== (g.surum === null) || (eski !== null && eski.surum !== g.surum)) throw eskiSurum();
+  const puan = siparisPuani(g.olcutler);
+  const yazilan = await s.siparisDegerlendirmesiYaz(db, { siparisId, ...g.olcutler, puan, notlar: g.notlar.trim(), kisiId: k.id, surum: g.surum });
+  if (yazilan === null) throw eskiSurum();
+  const ad = sip.no ?? sip.siparisNo;
+  await s.hareketEkle(db, h.talepId, randomUUID(), eski === null ? `Sipariş ${ad} değerlendirildi: puan ${puan}` : `Sipariş ${ad} değerlendirmesi düzeltildi: puan ${eski.puan} -> ${puan}`, k.id);
+  return { puan, surum: yazilan.surum };
+}
+// Tedarikçi değerlendirme sayfası (4513) ve teklif ekranı için: son ANLIK_PUAN_AYI aydaki sipariş puanlarının ham ortalaması; yoksa null.
+export async function siparisAnlikPuanlari(db: Db, firmaIdler: readonly number[], bugun: string, ay: number = ANLIK_PUAN_AYI): Promise<Map<number, { puan: number; siparisSayisi: number } | null>> {
+  const kayitlar = await s.anlikPuanKayitlari(db, firmaIdler, donemBasi(bugun, ay));
+  return new Map(firmaIdler.map((f) => [f, anlikPuan(kayitlar.filter((x) => x.firmaId === f), bugun, ay)]));
+}
+
 // 2966-1 b, 2972-2 a: yalnız Logo'daki durum değişir, CORE'da sipariş sürer (düzenleme, mal kabul). İstek kuyruğa girer; Logo'ya ancak
 // iki anahtar açıkken gider. Talep kilitlenir (kapatma ve iptalle aynı sıraya girer).
 export async function siparisLogoBeklet(db: Db, k: Kullanici, id: string, g: SiparisLogoBekletYazimi): Promise<TalepCikisi> {
