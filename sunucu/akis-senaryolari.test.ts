@@ -92,6 +92,8 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
         FROM k, unnest(ARRAY['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']) a`);
     app = await uygulamaKur(uygulamaSecenekleri(ortam.vt, ortam.ayar));
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     for (const [ad, rol] of [['planlama', 'planlama_proje'], ['mudur', 'mudur'], ['kalite', 'kalite'], ['depo', 'depo'], ['satinalma', 'satin_alma'],
       ['sevkiyat', 'sevkiyat'], ['operator', 'operator'], ['operator2', 'operator']] as const) await rolluKisi(ad, rol);
     const g = await vt().tek<{ bugun: string; ileri: string }>('SELECT current_date::text AS bugun, (current_date + 30)::text AS ileri');
