@@ -2,8 +2,8 @@ import type { ComponentType } from 'react';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { LogoGonderimi } from '../LogoGonderimi.tsx';
-import { MalzemeAyarlari } from './ayarlar/index.tsx';
 import { Alternatifler } from './alternatifler/index.tsx';
+import { AyarlarSayfasi } from './ayarlar-sayfasi/index.tsx';
 import { Arsiv } from './arsiv/index.tsx';
 import { Katalog } from './katalog/index.tsx';
 import { Kilavuz } from './kilavuz/index.tsx';
@@ -58,7 +58,8 @@ export const BOLUMLER: readonly BolumTanimi[] = [
   { anahtar: 'arsiv', baslik: 'Arşiv', simge: 'box', yol: 'arsiv', ekran: Arsiv, gorur: (y) => y.oku },
   // 3437: kabul sınırları ve muadiller; düzenleme yalnız tanım yazanda.
   { anahtar: 'alternatif', baslik: 'İkame ve alternatifler', simge: 'layers', yol: 'alternatifler', ekran: Alternatifler, gorur: (y) => y.oku },
-  { anahtar: 'ayarlar', baslik: 'Malzeme ayarları', simge: 'gear', yol: 'ayarlar', ekran: MalzemeAyarlari, gorur: (y) => y.oku },
+  // 4520 a: listeler, onay-kod-QR, Logo gönderimi, silinen kartlar ve kılavuz tek sayfada; eski adresleri kabuk bu sayfanın bölümüne yönlendirir.
+  { anahtar: 'ayarlar', baslik: 'Ayarlar', simge: 'gear', yol: 'ayarlar', ekran: AyarlarSayfasi, gorur: (y) => y.oku },
   { anahtar: 'logo', baslik: 'Logo gönderimi', simge: 'upload', yol: 'logo', ekran: LogoGonderimi, gorur: (y) => y.oku },
   { anahtar: 'kilavuz', baslik: 'Kılavuz', simge: 'eye', yol: 'kilavuz', ekran: Kilavuz, gorur: (y) => y.oku },
 ];

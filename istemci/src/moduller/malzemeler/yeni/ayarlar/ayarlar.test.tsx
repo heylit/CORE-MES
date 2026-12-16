@@ -208,12 +208,15 @@ describe('Malzeme ayarları: yazma (izinli)', () => {
     expect(kural?.ac?.[0]).toBe('{tedarik}');
   });
 
-  test('üst baştaki Ayarlar penceresi sunucunun ayarlarını kilitli gösterir; mükerrer tarama yapılır', async () => {
+  test('4520 a: Ayarlar sayfası beş bölüm; Onay, kod ve QR bölümü sunucunun ayarını kilitli gösterir, mükerrer tarama yapılır', async () => {
     sunucuKur(YONETICI);
     yeniEkranAc(KOK);
-    fireEvent.click(await screen.findByRole('button', { name: 'Ayarlar' }));
-    const pencere = await screen.findByRole('dialog', { name: 'Ayarlar' });
-    const onay = within(pencere).getByLabelText('Yeni ve değişen kartlar onaydan sonra aktif olsun');
+    const sekmeler = within(await screen.findByRole('tablist', { name: 'Ayarlar' })).getAllByRole('tab');
+    expect(sekmeler.map((x) => x.textContent?.trim())).toEqual(['Listeler', 'Onay, kod ve QR', 'Logo gönderimi', 'Silinen kartlar', 'Kılavuz']);
+    expect(screen.queryByRole('button', { name: 'Ayarlar' })).toBeNull();
+    fireEvent.click(sekmeler[1]!);
+    await waitFor(() => { expect(screen.getByTestId('arama').textContent).toBe('?kisim=genel'); });
+    const onay = await screen.findByLabelText('Yeni ve değişen kartlar onaydan sonra aktif olsun');
     expect((onay as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Kataloğu tara' }));
     expect(await screen.findByText('Mükerrer kart bulunamadı.')).toBeTruthy();
