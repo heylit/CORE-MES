@@ -1236,6 +1236,19 @@ export function malzemeKartlariniAyikla(govde: unknown): Sayfa<LogoMalzemeKarti>
   return sayfaAyikla(govde, malzemeKartiAyikla);
 }
 // 3080 a: arama cevabı düz dizidir; kullanım dışı satır yardımcıdan gelmez, gelse de alınmaz.
+// 4540 (3): yardımcının hizmet kartı araması (kod, ad, kayıt no); biçim dışı satır atlanır.
+export interface LogoHizmetKarti { logoKayitNo: number; kod: string; ad: string | null }
+export function hizmetAramasiniAyikla(govde: unknown): LogoHizmetKarti[] | null {
+  if (!Array.isArray(govde)) return null;
+  return govde.flatMap((o) => {
+    if (!kayitMi(o)) return [];
+    const ref = ilkSayi(o, ['logicalRef']);
+    const kod = ilkMetin(o, ['code'], 64);
+    if (ref === null || !Number.isSafeInteger(ref) || ref <= 0 || kod === null) return [];
+    return [{ logoKayitNo: ref, kod, ad: ilkMetin(o, ['name'], 200) }];
+  });
+}
+
 export function malzemeAramasiniAyikla(govde: unknown): LogoMalzemeKarti[] | null {
   if (!Array.isArray(govde)) return null;
   return govde.map((o) => (kayitMi(o) ? malzemeKartiAyikla(o) : null)).filter((k): k is LogoMalzemeKarti => k !== null && k.aktif);

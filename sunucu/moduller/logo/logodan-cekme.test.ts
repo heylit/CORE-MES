@@ -20,7 +20,7 @@ import {
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import {
-  kullanimOkumaTuru, logoCariAra, logoCariOku, logoMalzemeAra, logodakiMalzemeKartlari, logodakiMalzemeOzeti, logodakiStokToplamlari, malzemeEslemesiYaz, malzemeKartiOkumaTuru,
+  kullanimOkumaTuru, logoCariAra, logoCariOku, logoHizmetAra, logoMalzemeAra, LOGO_HIZMET_ARAMASI_ESKI, logodakiMalzemeKartlari, logodakiMalzemeOzeti, logodakiStokToplamlari, malzemeEslemesiYaz, malzemeKartiOkumaTuru,
   stokOkumaTuru, tmiStokKodlari,
   yeniSurecBellegi,
 } from './servis.ts';
@@ -471,6 +471,31 @@ describe('Logo\'dan malzeme kartı, stok ve cari okuması, sahte köprüyle (211
     assert.equal(e.statusCode, 200, e.body);
     assert.deepEqual(e.json(), { eklenen: 1 }, 'son aramada olmayan kart yazılmaz');
     assert.deepEqual(await kodlar(), ['ORN-ARA-1']);
+    yazmaIstegiYok();
+  });
+
+  test('LGC-17 (4540) hizmet kartı araması: aynı ayarla, yalnız GET; eski yardımcı "eski"; uç talep açana açık, malzeme kartı okuyana kapalı', async () => {
+    kopru.hizmetKartlari.set('ORN-HZ-KAPLAMA', 9301);
+    kopru.hizmetKartlari.set('ORN-HZ-TASLAMA', 9302);
+    const once = kopru.istekler.length;
+    await ayar('logo.malzeme-aramasi', false);
+    assert.equal((await logoHizmetAra(vt(), ortami().kopru, 'kaplama')).tur, 'kapali');
+    assert.equal(kopru.istekler.length, once, 'kapalıyken istek yok');
+    await ayar('logo.malzeme-aramasi', true);
+    const r = await logoHizmetAra(vt(), ortami().kopru, 'kaplama');
+    assert.deepEqual(r, { tur: 'tamam', veri: [{ logoKayitNo: 9301, kod: 'ORN-HZ-KAPLAMA', ad: 'ORN ORN-HZ-KAPLAMA' }] });
+    assert.deepEqual(kopru.istekler.slice(once).map((i) => [i.yontem, i.yol]), [['GET', '/api/PurchaseService/search']]);
+    await assert.rejects(logoHizmetAra(vt(), ortami().kopru, 'ka'), /3-100 karakter/);
+    // Eski yardımcıda uç yok (404): ne yapılacağını söyler.
+    const k = ortami().kopru!;
+    const e = await logoHizmetAra(vt(), { ...k, hizmetAra: async () => ({ tur: 'basarili' as const, veri: null }) }, 'kaplama');
+    assert.deepEqual(e, { tur: 'eski', ileti: LOGO_HIZMET_ARAMASI_ESKI });
+    const ucla = (c: string) => app.inject({ method: 'GET', url: '/api/logo/hizmet-ara?q=kaplama', headers: { cookie: c } });
+    // Uç ortamdaki köprüyü kullanır; testte tanımlı değil, neden döner (yetki önce).
+    assert.equal((await ucla(cerez)).json().durum, 'ortam-degiskeni-yok');
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'lc-arayan', parola: PAROLA } });
+    const okuyan = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    assert.equal((await ucla(okuyan)).statusCode, 403, 'talep açamayan aramaz');
     yazmaIstegiYok();
   });
 });

@@ -11,6 +11,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/iste
 import { CizimSecici, TalepCizimleri, cizimBagla, type SecilenCizim } from './Cizimler.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
+import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
 import { KART_SAYFASI, SURE, adettenKg, anahtarlar, cagri, kartKarsiligi, karsilikYaz, parcaKg } from './ortak.ts';
 import { TeslimiBol, TeslimleriTopla, type BolunenSatir } from './TeslimAraclari.tsx';
 import { bolunmusKalemler, teslimGrubu, toplamaPlani, type Birlesme, type TopluDuzen } from './teslim.ts';
@@ -138,6 +139,17 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
       }).catch(yedek);
     },
   });
+  // 4540 (3): Logo hizmet kartı CORE'da aynı kodla varsa o kart seçilir; bulunamazsa kalem Logo adıyla kart bekler.
+  const coredakiniSec = (kod: string, yedekAd: string) => {
+    const yedek = () => serbesteGec?.(yedekAd);
+    void istemci.fetchQuery({
+      queryKey: anahtarlar.kartlar(tur, kod), staleTime: 0,
+      queryFn: () => cagri.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: kod, tur }, ...SURE }),
+    }).then((c) => {
+      const m = c.malzemeler.find((x) => x.kod === kod);
+      if (m === undefined) yedek(); else sec(m);
+    }).catch(yedek);
+  };
   const kap = useRef<HTMLDivElement>(null);
   const liste = `${useId()}-liste`;
   // 4540 (2): liste her kipte gövdeye taşınır; form panelinin altında kesilmez, sığmazsa yukarı açılır, kendi içinde kayar.
@@ -202,9 +214,11 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
               </div>
             )))}
       {/* 4463: CORE'da yoksa ya da azsa Logo'da da bakılır (kart B); malzeme yazabilen Logo kartını CORE'a alır, kart taslak açılır. */}
-      {acik && ara.length >= 3 && (
-        logo.bolum(ara)
-      )}
+      {acik && ara.length >= 3 && (tur === 'hizmet' ? (
+        <LogoHizmetBolumu metin={ara} kartIsteYolu={KART_SAYFASI.yol}
+          coredakiniSec={(h) => { kapat(); coredakiniSec(h.kod, h.ad ?? h.kod); }}
+          adiylaYaz={(a) => { kapat(); serbesteGec?.(a); }} />
+      ) : logo.bolum(ara))}
       {acik && tabloda !== undefined && serbesteGec && (
         <p className="sa-talep-liste-alt" onMouseDown={(o) => o.preventDefault()}>
           Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { kapat(); serbesteGec(); }}>Adıyla yazın</button> (kalem kart bekler)

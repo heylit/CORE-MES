@@ -25,7 +25,7 @@ import {
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
-import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
+import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
 import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -1665,6 +1665,24 @@ export async function logoMalzemeAra(
   if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
   return bellegeYaz(r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU));
 }
+// 4540 (3): talepte hizmet kalemi için Logo'daki alınan hizmet kartları. Malzeme aramasıyla aynı ayar ve köprü sırası; önbellek ve
+// arama belleği yoktur (sonuç yalnız gösterilir, CORE'a yazılmaz). Eski yardımcıda uç yoktur: 'eski'.
+export const LOGO_HIZMET_ARAMASI_ESKI = 'Logo yardımcısı hizmet kartı aramasını bilmiyor; yardımcı güncellenince Logo\'daki hizmetler de aranır.';
+export async function logoHizmetAra(
+  vt: TxAcan, kopru: KopruIstemcisi | null, metin: string, sira: <T>(is: () => Promise<T>) => Promise<T> = (is) => is(),
+): Promise<{ tur: 'tamam'; veri: LogoHizmetKarti[] } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata' | 'eski'; ileti: string }> {
+  const q = metin.trim();
+  if (q.length < LOGO_MALZEME_ARAMA_EN_AZ || q.length > LOGO_MALZEME_ARAMA_EN_COK) {
+    throw gecersiz(`Arama metni ${LOGO_MALZEME_ARAMA_EN_AZ}-${LOGO_MALZEME_ARAMA_EN_COK} karakter olmalı.`);
+  }
+  if (!(await vt.tx(logoMalzemeAramasiAcik))) return { tur: 'kapali', ileti: LOGO_ARAMA_KAPALI };
+  if (kopru === null) return { tur: 'ortam-degiskeni-yok', ileti: BEKLEME_NEDENLERI['ortam-degiskeni-yok'] };
+  const r = await sira(() => kopru.hizmetAra(q));
+  if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
+  if (r.veri === null) return { tur: 'eski', ileti: LOGO_HIZMET_ARAMASI_ESKI };
+  return { tur: 'tamam', veri: r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU) };
+}
+
 export async function logoAramaSonucunuEkle(db: Db, kisiId: number, refler: readonly number[], zaman: Date): Promise<number> {
   const b = aramaBellegi.get(kisiId);
   if (!b || zaman.getTime() - b.zaman > ARAMA_BELLEGI_MS) return 0;

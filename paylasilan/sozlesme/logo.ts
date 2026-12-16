@@ -312,6 +312,14 @@ export const logoMalzemeAramaCevabi = z.object({
   kartlar: z.array(z.object({ logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable() })).max(LOGO_MALZEME_ARAMA_SONUCU),
 });
 export type LogoMalzemeAramaCevabi = z.output<typeof logoMalzemeAramaCevabi>;
+// 4540 (3): talepte hizmet kalemi aranırken Logo'daki alınan hizmet kartları; yalnız okur. coreda: aynı stok kodlu CORE hizmet kartı var.
+// 'eski': yardımcıda arama ucu yok (güncellenmeli).
+export const logoHizmetAramaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata', 'eski']),
+  ileti: z.string().nullable(),
+  kartlar: z.array(z.object({ logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable(), coreda: z.boolean() })).max(LOGO_MALZEME_ARAMA_SONUCU),
+});
+export type LogoHizmetAramaCevabi = z.output<typeof logoHizmetAramaCevabi>;
 // 3319: katalogdaki "Logo'da da ara" düğmesi açık mı; kapalıysa neden düğmenin yanında yazar. Logo'ya istek gitmez.
 export const logoMalzemeAramaDurumuCevabi = z.object({ acik: z.boolean(), neden: z.string().nullable() });
 export type LogoMalzemeAramaDurumuCevabi = z.output<typeof logoMalzemeAramaDurumuCevabi>;
