@@ -12,7 +12,7 @@ import { LogoAlmaPenceresi, LogoSecimBolumu } from './LogoSecimBolumu.tsx';
 // 4463 (kart B + a): seçicinin "Logo'da" bölümü. Yazma bitince kendiliğinden sorulur; seçiciyi kullanan herkes görür, CORE'a almak yalnız
 // malzemeler.yaz; alınan kart taslaktır. Veriler uydurmadır (ORN-).
 type Kart = LogoSeciciAramaCevabi['kartlar'][number];
-const ortak = { birimSeti: 'ADET', kartTuru: '13', koduUyar: true } as const;
+const ortak = { birimSeti: 'ADET', kartTuru: '13', kartTuruAdi: 'Tüketim malı', koduUyar: true } as const;
 const KARTLAR: Kart[] = [
   { ...ortak, logoKayitNo: 40, kod: 'ORN-LG-1040', ad: 'ORN rulman 40', aktif: true, durum: 'yeni', tmi: null },
   { ...ortak, logoKayitNo: 41, kod: 'ORN-LG-1041', ad: 'ORN rulman 41', aktif: true, durum: 'bagli', tmi: { kimlik: 'k41', stokKodu: 'SR-ORN-00041', onayDurumu: 'aktif', surum: 2 } },
@@ -87,6 +87,13 @@ describe('4463 seçicinin Logo bölümü', () => {
     expect(within(satir('ORN-LG-1044')).queryByRole('button')).toBeNull();
   });
 
+  it('4540 (5): Logo satırında malzeme cinsi birim setinin yanında yazar', async () => {
+    sunucuKur();
+    ac();
+    await bolum();
+    expect((await screen.findByText('ORN-LG-1040', {}, { timeout: 2500 })).parentElement?.textContent).toBe('ORN-LG-1040 · Tüketim malı · ADET');
+  });
+
   it('T11 malzeme yazamayan görür ama alamaz; kart isteme bağlantısı', async () => {
     sunucuKur({ islemler: ['satin-alma.talep-ac'] });
     ac();
@@ -102,6 +109,14 @@ describe('4463 seçicinin Logo bölümü', () => {
     const b = await bolum();
     fireEvent.click(await within(b).findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 2500 }));
     expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    // 4540 (4, 5): pencere önce ne açılacağını gösterir: Logo kodu, ad, malzeme cinsi, birim seti ve taslak notu.
+    const pencere = screen.getByRole('dialog', { name: /Logo'dan al/ });
+    const kunye = (dt: string) => within(pencere).getByText(dt).nextElementSibling?.textContent;
+    expect(kunye('Logo kodu')).toBe('ORN-LG-1040');
+    expect(kunye('Malzeme cinsi')).toBe('Tüketim malı');
+    expect(kunye('Birim seti')).toBe('ADET');
+    expect(within(pencere).getByText(/kart açılır; Katalog'da tamamlanıp onaylanınca kesinleşir/)).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/al'))).toBe(false);
     expect(istekler.find((i) => i.yol === '/logo-gecisi/malzeme-ekle')?.govde).toEqual({ kartlar: [40] });
     fireEvent.change(screen.getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
     await screen.findByRole('option', { name: /adet/ });

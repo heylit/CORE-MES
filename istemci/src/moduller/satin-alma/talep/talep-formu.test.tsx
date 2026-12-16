@@ -11,7 +11,7 @@ import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
 
 // 4088, 4439: Yeni talep formu tek çerçevede üç kısım (talep bilgisi, kalemler, çizim), zorunlu işareti, alanın altında hata ve eylem çubuğunda özet.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-const KARTLAR = { malzemeler: [{ no: 7, kod: 'ORN-MLZ-0007', ad: 'ORN rulman', birim: 'adet', kategori: null, katalogId: null }] } satisfies MalzemeSecenekleriCevabi;
+const KARTLAR = { malzemeler: [{ no: 7, kod: 'ORN-MLZ-0007', ad: 'ORN rulman', birim: 'adet', kategori: null, katalogId: null, tur: 'hammadde' }] } satisfies MalzemeSecenekleriCevabi;
 const LOGO = { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 40, kod: 'ORN-LG-1040', ad: 'ORN rulman 40', birimSeti: 'ADET', kartTuru: '13', aktif: true, durum: 'yeni', koduUyar: true, tmi: null }] } satisfies LogoSeciciAramaCevabi;
 const EMIRLER = { emirler: [{ id: 31, emirNo: 'ORN-UE-0031', parcaNo: 'ORN-P-31', parcaAd: 'ORN parça', proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }] } satisfies AcikEmirlerCevabi;
 const PROJELER = { projeler: [{ id: 6, kod: 'ORN-PRJ-6', ad: 'ORN diğer proje' }] };
@@ -180,6 +180,22 @@ describe('4543 düzenlemede kategori', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect((gonderilen[0] as { kategori?: unknown }).kategori).toBe('Takımhane');
+  });
+});
+
+describe('4540 kalem arama listesi', () => {
+  it('(2) hizmet kalemindeki "Uygulanacak malzeme / parça" listesi formun içinde değil gövdede açılır; (5) seçenekte malzeme cinsi yazar', async () => {
+    kur();
+    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
+    const kutu = screen.getByRole('combobox', { name: 'Uygulanacak malzeme / parça' });
+    fireEvent.focus(kutu);
+    const liste = await screen.findByRole('listbox', { name: /Bulunan uygulanacak malzeme/ });
+    expect(liste.parentElement).toBe(document.body);
+    expect(liste.closest('form')).toBeNull();
+    expect(liste.classList.contains('tc-acilir-katman')).toBe(true);
+    const secenek = await within(liste).findByRole('option', { name: /ORN rulman/ });
+    expect(secenek.textContent).toContain('Hammadde · adet');
   });
 });
 

@@ -337,6 +337,8 @@ export const logoSeciciAramaCevabi = z.object({
   kartlar: z.array(z.object({
     logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable(), birimSeti: z.string().nullable(),
     kartTuru: z.string().nullable(), aktif: z.boolean(), durum: z.enum(LOGO_GELEN_DURUMLARI), koduUyar: z.boolean(),
+    // 4540 (5): malzeme cinsi (Logo kart türünün adı).
+    kartTuruAdi: z.string().nullable().optional(),
     tmi: z.object({ kimlik: z.string(), stokKodu: z.string(), onayDurumu: z.enum(KATALOG_KART_DURUMLARI), surum: surumSemasi }).nullable(),
   })).max(20),
 });

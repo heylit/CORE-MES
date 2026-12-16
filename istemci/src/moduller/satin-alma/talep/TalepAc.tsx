@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HizliAcGovdesi, KabulSiniri, KalemAlternatifKarti, MalzemeSecenekleriCevabi, OnTalep, Talebim, TalebimGuncellemeYazimi, TalebimiDuzenleYazimi, TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -109,6 +109,11 @@ const kopyaKarti = (k: KalemTaslagi): KartSecenegi | null => k.kart ?? (k.malzem
 // #1192: açılır, aranabilir liste. Odaklanınca türün ilk kartları açılır; yazdıkça kod, ad ya da kart no'suyla daralır.
 // 3462 a: `tabloda` verilirse kalem tablosunun hücresinde etiketsiz girdi olur (etiket ekran okuyucuya); liste tablonun kaydırmasında
 // kesilmesin diye gövdeye taşınır (useAcilirKonum).
+// 4540 (5): seçenekte malzeme cinsi (CORE kart türü); malzemeler modülünün tür adlarıyla aynı.
+const CINS_ADI: Readonly<Record<string, string>> = {
+  hammadde: 'Hammadde', yarimamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf', demirbas: 'Demirbaş', hizmet: 'Hizmet', ticari_mal: 'Ticari mal',
+};
+
 function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   tur: TalepTuru; sec: (k: KartSecenegi) => void; serbesteGec?: (ad?: string) => void; etiket?: string; ipucu?: string; tabloda?: string;
 }) {
@@ -135,7 +140,17 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   });
   const kap = useRef<HTMLDivElement>(null);
   const liste = `${useId()}-liste`;
-  const { capa, katman } = useAcilirKonum<HTMLDivElement, HTMLDivElement>(acik && tabloda !== undefined);
+  // 4540 (2): liste her kipte gövdeye taşınır; form panelinin altında kesilmez, sığmazsa yukarı açılır, kendi içinde kayar.
+  const { capa, katman } = useAcilirKonum<HTMLDivElement, HTMLDivElement>(acik);
+  useLayoutEffect(() => {
+    const c = capa.current;
+    const k = katman.current;
+    if (!acik || !c || !k) return undefined;
+    const enYaz = () => { k.style.setProperty('--sa-talep-capa-eni', `${String(c.offsetWidth)}px`); };
+    enYaz();
+    window.addEventListener('resize', enYaz);
+    return () => { window.removeEventListener('resize', enYaz); };
+  }, [acik, capa, katman]);
   useEffect(() => {
     const z = setTimeout(() => araYaz(metin.trim()), 250);
     return () => clearTimeout(z);
@@ -169,7 +184,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
     onFocus: () => acikYaz(true), onClick: () => acikYaz(true), onKeyDown: tusla,
   };
   const listeKutusu = (
-    <div id={liste} ref={tabloda !== undefined ? katman : undefined} className={`sa-talep-sonuc${tabloda !== undefined ? ' tc-acilir-katman' : ''}`} role="listbox"
+    <div id={liste} ref={katman} className="sa-talep-sonuc tc-acilir-katman" role="listbox"
       aria-label={`Bulunan ${ad.toLocaleLowerCase('tr')} kartları`} hidden={!acik}>
       {acik && (sonuc.isPending ? <p className="sa-talep-not">Aranıyor</p>
         : sonuc.isError ? <p className="sa-talep-not">Kartlar okunamadı.</p>
@@ -180,7 +195,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
                 onMouseDown={(o) => o.preventDefault()} onMouseEnter={() => etkinYaz(i)} onClick={() => sec(k)}>
                 <span className="sa-talep-no">{k.kod}</span>
                 <span className="sa-talep-secenek-ad">{k.ad}</span>
-                <span className="sa-talep-not">{[k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
+                <span className="sa-talep-not">{[k.tur === undefined ? null : CINS_ADI[k.tur] ?? k.tur, k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
                 {k.onayBekliyor === true && <span className="sa-talep-secenek-rozet"><Rozet ton="uyari" gorunum="cizgi">Kart onay bekliyor</Rozet></span>}
               </div>
             )))}
@@ -209,10 +224,10 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   }
   return (
     <div className="sa-talep-ara" ref={kap} onBlur={(o) => { if (!kap.current?.contains(o.relatedTarget as Node | null)) kapat(); }}>
-      <div className="sa-talep-acilir">
+      <div className="sa-talep-acilir" ref={capa}>
         <Girdi etiket={ad} {...girdiOzellikleri} />
-        {listeKutusu}
       </div>
+      {acik && createPortal(listeKutusu, document.body)}
       {logo.pencere}
       {serbesteGec ? (
         <p className="sa-talep-not">

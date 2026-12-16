@@ -46,3 +46,6 @@
   .tc-ayna-satirlar td { display: flex; justify-content: space-between; gap: var(--b-2); text-align: end; }
   .tc-ayna-satirlar td::before { content: attr(data-baslik); color: var(--muted); font-size: var(--yazi-s); }
 }
+/* 4540 (4): alma onayındaki kalem listesi; uzun listede pencere içinde kayar. */
+.tc-ayna-alma-kalemleri { margin: var(--b-2) 0; padding-inline-start: var(--b-4); max-block-size: 12rem; overflow-y: auto; }
+.tc-ayna-alma-kalemleri li { overflow-wrap: anywhere; }

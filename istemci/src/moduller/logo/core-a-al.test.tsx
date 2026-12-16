@@ -28,6 +28,12 @@ function ciz(alabilir: boolean) {
   return { gecersiz };
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// 4540 (4): "CORE'a al" önce özet penceresini açar; gönderim pencerede onaylanınca gider.
+async function almayiOnayla(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+  const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
+  fireEvent.click(within(ozet).getByRole('button', { name: 'Satış siparişi aç' }));
+}
 
 describe('4515 D3a "CORE\'a al"', () => {
   it('düğme yalnız alabilen kişide ve yalnız geçmiş satırda', async () => {
@@ -42,10 +48,21 @@ describe('4515 D3a "CORE\'a al"', () => {
     expect(within(satirlar.find((r) => within(r).queryByText('ORN-1') !== null)!).getByRole('button', { name: "CORE'a al" })).toBeTruthy();
   });
 
-  it('basınca onaysız gönderir (tekrar kimliğiyle); açılan kaydı bildirir, satırı yan pencerede açmaz, liste ve sayılar tazelenir', async () => {
+  it('önce özet penceresi: açılacak kayıt ve kalemler görünür, Vazgeç göndermez (4540)', async () => {
+    ciz(true);
+    const post = vi.spyOn(api, 'post');
+    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
+    expect(within(ozet).getByText(/CORE'da satış siparişi açılır\. Logo'daki fişe yazılmaz/)).toBeTruthy();
+    fireEvent.click(within(ozet).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('özet onaylanınca gönderir (tekrar kimliğiyle); açılan kaydı bildirir, satırı yan pencerede açmaz, liste ve sayılar tazelenir', async () => {
     const { gecersiz } = ciz(true);
     const post = vi.spyOn(api, 'post').mockResolvedValue({ coreId: 5, coreNo: 'SS-2026-005' } as never);
-    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    await almayiOnayla();
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0]?.[0]).toBe('/logo/ayna/satis-siparisi/1/al');
     expect(post.mock.calls[0]?.[1]).toEqual({ onay: null });
@@ -60,13 +77,13 @@ describe('4515 D3a "CORE\'a al"', () => {
     ciz(true);
     const post = vi.spyOn(api, 'post').mockRejectedValueOnce(OLASI).mockRejectedValueOnce(OLASI)
       .mockResolvedValueOnce({ coreId: 6, coreNo: 'SS-2026-006' } as never);
-    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    await almayiOnayla();
     let pencere = await screen.findByRole('dialog', { name: "CORE'a al" });
     expect(within(pencere).getByText(/SS-2026-001 kaydında aynı kart ve miktar var/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(post).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: "CORE'a al" }));
+    await almayiOnayla();
     pencere = await screen.findByRole('dialog', { name: "CORE'a al" });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Yine de al' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
@@ -78,7 +95,7 @@ describe('4515 D3a "CORE\'a al"', () => {
   it('başka ret (eksik, çift sayım) iletiyle bildirilir; onay penceresi açılmaz', async () => {
     ciz(true);
     vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN CORE\'a alınamadı; eksikler satırda yazılı.' }));
-    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    await almayiOnayla();
     expect(await screen.findByText(/ORN CORE'a alınamadı/)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

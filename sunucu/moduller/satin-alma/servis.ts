@@ -2996,7 +2996,7 @@ export async function malzemeSecenekleri(db: Db, ara: string, tur: TalepTuru = '
   const agirliklar = await malzemeMaliyetBilgileri(db, bulunan.map((m) => m.id));
   const foyler = await malzemeSatinAlmaAyrintilari(db, bulunan.map((m) => m.id));
   return bulunan.map((m) => ({
-    no: m.id, kod: m.kod, ad: m.ad ?? m.kod, birim: m.birim, kategori: m.kategoriAdi, katalogId: baglar.get(m.id) ?? null,
+    no: m.id, kod: m.kod, ad: m.ad ?? m.kod, birim: m.birim, kategori: m.kategoriAdi, katalogId: baglar.get(m.id) ?? null, tur: m.tur,
     stokBirimi: agirliklar.get(m.id)?.stokBirimi ?? null, birimKg: agirliklar.get(m.id)?.birimKg ?? null,
     // Aile yalnız hammadde kartında dolu gelir (malzemeler katalogMaliyetSatirlari).
     hammadde: (agirliklar.get(m.id)?.aile ?? null) !== null,

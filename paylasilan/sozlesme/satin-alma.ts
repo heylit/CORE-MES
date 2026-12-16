@@ -1049,6 +1049,8 @@ export const malzemeSecenekleriCevabi = z.object({
     ayrinti: z.array(z.object({ ad: z.string(), deger: z.string() })).optional(),
     // 4533 a: Logo'dan alınmış, onay bekleyen kart; kaleme girer, talep onayı kartın onayını bekler.
     onayBekliyor: z.boolean().optional(),
+    // 4540 (5): malzeme cinsi (CORE kart türü).
+    tur: z.string().optional(),
   })),
 });
 

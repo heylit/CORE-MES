@@ -1196,6 +1196,12 @@ export type LogoCanliAramaCozucusu = (vt: { tx: <T>(f: (db: Db) => Promise<T>) =
 let logoCanliArama: LogoCanliAramaCozucusu | null = null;
 export function logoCanliAramaKaydet(c: LogoCanliAramaCozucusu): void { logoCanliArama = c; }
 
+// 4540 (5): seçicide malzeme cinsi Logo kart türünün adıyla görünür; listede olmayan tür numarasıyla yazılır.
+export function logoKartTuruAdi(t: number | null): string | null {
+  if (t === null) return null;
+  return LOGO_KART_TURLERI.find((x) => x.kod === String(t))?.ad ?? `Logo türü ${String(t)}`;
+}
+
 export async function logoSeciciAramasi(db: Db, kisiId: number, q: string): Promise<LogoSeciciAramaCevabi> {
   if (!logoCanliArama) return { durum: 'kapali', ileti: LOGO_BAGI_YOK, kartlar: [] };
   const r = await logoCanliArama({ tx: (f) => f(db) }, kisiId, q);
@@ -1210,7 +1216,7 @@ export async function logoSeciciAramasi(db: Db, kisiId: number, q: string): Prom
       const { durum, tmi } = logoGelenDurumu(k, refle, kodla, esleme);
       return {
         logoKayitNo: k.logoKayitNo, kod: k.kod, ad: k.ad, birimSeti: k.birimSeti, kartTuru: k.kartTuru === null ? null : String(k.kartTuru),
-        aktif: k.aktif, durum, koduUyar: logoKodBicimi(k.kod, firma) !== null,
+        kartTuruAdi: logoKartTuruAdi(k.kartTuru), aktif: k.aktif, durum, koduUyar: logoKodBicimi(k.kod, firma) !== null,
         tmi: tmi && { kimlik: tmi.kimlik, stokKodu: tmi.stokKodu, onayDurumu: tmi.onayDurumu, surum: tmi.surum },
       };
     }),

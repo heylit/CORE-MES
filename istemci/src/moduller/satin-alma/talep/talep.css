@@ -216,9 +216,11 @@
 .sa-talep-alternatif-ozet { margin: 0; font-size: var(--yazi-s); }
 .sa-talep-ayrinti-ic { display: grid; gap: var(--b-3); max-width: 48rem; }
 /* Tabloda liste katmana taşınır: yerinden açılan listenin top:100%'ü yukarı açılışı ekran dışına itmesin, satırların üstünde kalsın. */
+/* 4540 (2): liste alanın eninden dar olmaz, Logo satırı (ad, cins, CORE'a al) sığsın diye en az 36rem; ekrandan taşmaz. */
 .sa-talep-sonuc.tc-acilir-katman {
-  position: fixed; left: var(--tc-acilir-x, 0); right: auto; margin-top: 0; width: min(28rem, calc(100vw - var(--b-4)));
-  z-index: calc(var(--z-katman) + 5); max-height: min(var(--tc-acilir-sigar, 22rem), 22rem);
+  position: fixed; left: var(--tc-acilir-x, 0); right: auto; margin-top: 0;
+  width: min(max(36rem, var(--sa-talep-capa-eni, 0px)), calc(100vw - var(--b-4)));
+  z-index: calc(var(--z-katman) + 5); max-height: min(var(--tc-acilir-sigar, 28rem), 28rem);
 }
 .sa-talep-sonuc.tc-acilir-katman[data-yon='yukari'] { top: auto; }
 
