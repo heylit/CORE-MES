@@ -160,7 +160,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
         <Girdi
           etiket="Proje no" required value={kod} maxLength={KOD_EN_COK} disabled={proje !== null}
-          ipucu={proje === null ? 'Üretim emri numarasına girer; açıldıktan sonra değişmez. Harf, rakam, nokta, alt çizgi.' : 'Proje no değişmez.'}
+          ipucu={proje === null ? 'Üretim emri numarasına girer; açıldıktan sonra değişmez. Harf, rakam, nokta, alt çizgi ve tire.' : 'Proje no değişmez.'}
           onChange={(e) => { kodYaz(e.target.value.toUpperCase()); }}
         />
         <Girdi etiket="Ad" required value={ad} maxLength={200} onChange={(e) => { adYaz(e.target.value); }} />

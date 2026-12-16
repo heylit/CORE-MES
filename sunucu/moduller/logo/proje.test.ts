@@ -153,24 +153,24 @@ describe('Logo proje kartı gönderimi (3315, gerçek PostgreSQL)', () => {
 
   test('LP-7 proje kartının Logo satırı ve belgenin projesi: sırada, Logo\'da, durdu, gönderilmez; oturumsuz okunamaz', async () => {
     const id = (await vt().tek<{ id: number }>(
-      `INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.LP7', 'Deneme proje', (SELECT id FROM kisi WHERE kullanici_adi = 'lp-yonetici')) RETURNING id`))!.id;
+      `INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN-LP7', 'Deneme proje', (SELECT id FROM kisi WHERE kullanici_adi = 'lp-yonetici')) RETURNING id`))!.id;
     const oku = async () => {
       const c = await app.inject({ method: 'GET', url: `/api/logo/projeler/${id}`, headers: { cookie: cerez } });
       assert.equal(c.statusCode, 200, c.body);
       return c.json() as { durum: string; logoKodu: string | null; metin: string | null };
     };
     assert.deepEqual(await oku(), { durum: 'sirada', logoKodu: null, metin: PROJE_SIRADA });
-    assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { bekliyor: 'ORN.LP7' });
+    assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { bekliyor: 'ORN-LP7' });
     await vt().sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, son_hata) VALUES ('proje', $1, 1, now(), 'reddedildi', 'Logo reddetti: Deneme.')`, [id]);
     const d = await oku();
     assert.equal(d.durum, 'durdu');
     assert.match(d.metin ?? '', /^Logo reddetti: Deneme\. Proje kartını düzeltip kaydedin; yeniden gider\.$/);
     await vt().sorgu(`UPDATE logo_giden SET son_sonuc = 'gonderildi', son_hata = NULL, logo_kayit_no = '9001' WHERE belge_turu = 'proje' AND belge_no = $1`, [id]);
-    assert.deepEqual(await oku(), { durum: 'logoda', logoKodu: 'ORN.LP7', metin: null });
-    assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { kod: 'ORN.LP7' });
+    assert.deepEqual(await oku(), { durum: 'logoda', logoKodu: 'ORN-LP7', metin: null });
+    assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { kod: 'ORN-LP7' });
     await vt().sorgu(`UPDATE logo_giden SET son_sonuc = 'zaten-vardi' WHERE belge_turu = 'proje' AND belge_no = $1`, [id]);
-    assert.deepEqual(await oku(), { durum: 'logoda', logoKodu: 'ORN.LP7', metin: null }, 'bağlanan proje de Logo\'da');
-    assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { kod: 'ORN.LP7' });
+    assert.deepEqual(await oku(), { durum: 'logoda', logoKodu: 'ORN-LP7', metin: null }, 'bağlanan proje de Logo\'da');
+    assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { kod: 'ORN-LP7' });
     await ayar('logo.proje-gonderimi', false);
     assert.deepEqual(await vt().tx((db) => belgeProjesi(db, id)), { kod: null }, '3315 a: kapalıyken projesiz');
     await vt().sorgu(`DELETE FROM logo_giden WHERE belge_turu = 'proje' AND belge_no = $1`, [id]);

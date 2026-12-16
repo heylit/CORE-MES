@@ -144,6 +144,7 @@ describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
     const yok = logodanAlmaDegerlendir(siparis({ proje: 'orn.p2' }), baglam(), true);
     assert.deepEqual([yok.kayit.durum, yok.projeId, yok.projeKodu], ['alinabilir', null, 'ORN.P2']);
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN-P 3' }), baglam(), true).projeKodu, null, 'CORE biçimine uymayan kod önerilmez');
+    assert.equal(logodanAlmaDegerlendir(siparis({ proje: '01-26-orn' }), baglam(), true).projeKodu, '01-26-ORN', '4525: tireli kod aynen önerilir');
   });
 });
 
@@ -155,6 +156,10 @@ describe('4174 dilim 2 Logo projesi alma kuralı (saf)', () => {
   test('onaylı siparişi olan alınabilir; kod CORE biçimine çevrilir', () => {
     const r = logodanProjeDegerlendir(b, { ...bos, siparisler: [onayli, taslak] });
     assert.deepEqual([r.durum, r.kod, r.eksikler], ['alinabilir', 'ORN.LP1', []]);
+  });
+  test('4525: tireli Logo kodu alınabilir ve aynı kodla (yalnız büyük harf) açılır', () => {
+    const r = logodanProjeDegerlendir({ ...b, kod: '01-26-orn.1' }, { ...bos, siparisler: [onayli] });
+    assert.deepEqual([r.durum, r.kod, r.eksikler], ['alinabilir', '01-26-ORN.1', []]);
   });
   test('CORE\'da bağlı ise "core", aynı kodlu varsa "bagla" (eksik aranmaz)', () => {
     assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, core: { projeId: 4, ad: null } }).durum, 'core');

@@ -23,11 +23,12 @@ interface Cevap<T = unknown> { durum: number; govde: T }
 interface Hata { kod: string; mesaj: string }
 
 describe('UE-SA kuralları (saf)', () => {
-  test('UE-SA-01: proje no sipariş no; izinsiz karakter alt çizgi, Türkçe harf büyütülür; kullanılıyorsa _2, _3; uzunluk ekle korunur', () => {
-    assert.equal(projeKoduOnerisi('orn-2026-001', () => false), 'ORN_2026_001');
+  test('UE-SA-01: proje no sipariş no; tire korunur (4525), izinsiz karakter alt çizgi, Türkçe harf büyütülür; kullanılıyorsa _2, _3; uzunluk ekle korunur', () => {
+    assert.equal(projeKoduOnerisi('orn-2026-001', () => false), 'ORN-2026-001');
+    assert.equal(projeKoduOnerisi('orn 2026/1', () => false), 'ORN_2026_1');
     assert.equal(projeKoduOnerisi('sipariş.1', () => false), 'SIPARI_.1');
-    const dolu = new Set(['ORN_1', 'ORN_1_2']);
-    assert.equal(projeKoduOnerisi('ORN-1', (k) => dolu.has(k)), 'ORN_1_3');
+    const dolu = new Set(['ORN-1', 'ORN-1_2']);
+    assert.equal(projeKoduOnerisi('ORN-1', (k) => dolu.has(k)), 'ORN-1_3');
     const uzun = 'A'.repeat(30);
     assert.equal(projeKoduOnerisi(uzun, () => false), 'A'.repeat(24));
     assert.equal(projeKoduOnerisi(uzun, (k) => k === 'A'.repeat(24)), `${'A'.repeat(22)}_2`);
@@ -233,14 +234,14 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     const s = await siparis([{ malzemeNo: m, miktar: 100, partiler: [{ tur: 'fai', adet: 10 }, { tur: 'seri', adet: 90 }] }, { malzemeNo: m2, miktar: 2.5 }, { malzemeNo: tic, miktar: 4 }]);
     const once = await acilis(s.id);
     assert.equal(once.durum, 200, JSON.stringify(once.govde));
-    assert.deepEqual([once.govde.acik, once.govde.proje.id, once.govde.proje.kod, once.govde.eksikIslemler], [true, null, s.no.replaceAll('-', '_'), []]);
+    assert.deepEqual([once.govde.acik, once.govde.proje.id, once.govde.proje.kod, once.govde.eksikIslemler], [true, null, s.no, []]);
     assert.deepEqual(once.govde.satirlar.map((x) => [x.emirTuru, x.adet, x.rota, x.emir, x.atlama]), [
       ['fai', 10, null, null, null], ['seri', 90, null, null, null], ['seri', null, null, null, 'tam-sayi-degil'], ['seri', 4, null, null, 'uretilmez'],
     ]);
     const c = await onayla('yonetici', s.id);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const p = await projesi(s.id);
-    assert.equal(p?.kod, s.no.replaceAll('-', '_'));
+    assert.equal(p?.kod, s.no, '4525: tire korunur');
     assert.match(p?.ad ?? '', /Deneme Müşteri/);
     const e = await emirler(s.satirlar);
     assert.deepEqual(e.map((x) => [x.durum, x.satir, x.tur, Number(x.adet), x.bekliyor, x.kaynak, x.proje]), [
