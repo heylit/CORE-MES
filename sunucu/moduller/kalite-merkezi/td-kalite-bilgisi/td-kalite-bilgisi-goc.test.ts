@@ -10,7 +10,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
 
 const GOC_KLASORU = fileURLToPath(new URL('../../../gocler/', import.meta.url));
-const GOC = '20261216103000_kalite_merkezi_td_kalite_bilgisi.sql';
+const GOC = '20261216120342_kalite_merkezi_td_kalite_bilgisi.sql';
 
 // 4524 D3 (karar 1 a): eski Kalite tedarikçi kaydının kalite alanları firma kimliğiyle kopyalanır. Eşleme 4513 D6 (firmaId, yoksa kod,
 // yoksa Türkçe ad); birleşim onaylı listeninki (kritiklik en yükseği, sertifika birleşimi, bitiş en yakını, denetim en sonu), tek değerli
