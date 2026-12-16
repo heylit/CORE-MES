@@ -42,6 +42,7 @@ import {
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER,
 } from './kurallar.ts';
+import type { AynaSatiri } from './kurallar.ts';
 import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
@@ -2487,19 +2488,25 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     const simdi = o.saat();
     const is = aynaSiradakiIs(d, simdi);
     if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: null };
-    const pencere = is.tur === 'tam' ? { bas: is.bas, son: is.son } : { bas: new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), son: simdi };
-    const r = await okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(pencere.bas, pencere.son), simdi);
-    if (r.tur !== 'basarili') {
-      const hata = hataMetni(r);
+    const son30 = { bas: new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), son: simdi };
+    const oku = async (p: { bas: Date; son: Date }): Promise<AynaSatiri[] | string> => {
+      const r = await okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(p.bas, p.son), simdi);
+      if (r.tur !== 'basarili') return hataMetni(r);
+      const x = r.deger.flatMap((y) => aynaSatiriOku(y) ?? []);
+      return r.deger.length > 0 && x.length === 0 ? kirp(`${ILERLEME_METODU} cevabında ID ve WORKORDER_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`) : x;
+    };
+    const sayfa1 = await oku(is.tur === 'tam' ? { bas: is.bas, son: is.son } : son30);
+    // Tam okuma biterken son 30 gün bir kez daha okunur: okuma sürerken güncellenen satır (SmartES tarihi güncelleme anına bakıyorsa)
+    // geriye giden pencerelerin dışında kalmış olabilir; silinmiş sayılmasın.
+    const bitiyor = is.tur === 'tam' && typeof sayfa1 !== 'string' && (sayfa1.length === 0 ? d.bosSayfa + 1 : 0) >= AYNA_BOS_SAYFA_SINIRI;
+    const sayfa2 = bitiyor ? await oku(son30) : [];
+    if (typeof sayfa1 === 'string' || typeof sayfa2 === 'string') {
+      const hata = typeof sayfa1 === 'string' ? sayfa1 : String(sayfa2);
       await vt.tx((db) => s.aynaHatasiYaz(db, hata));
       return { tur: 'islendi', okunan, kapanan, hata };
     }
-    const satirlar = [...new Map(r.deger.flatMap((x) => aynaSatiriOku(x) ?? []).map((x) => [x.smartesId, x])).values()];
-    if (r.deger.length > 0 && satirlar.length === 0) {
-      const hata = kirp(`${ILERLEME_METODU} cevabında ID ve WORKORDER_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`);
-      await vt.tx((db) => s.aynaHatasiYaz(db, hata));
-      return { tur: 'islendi', okunan, kapanan, hata };
-    }
+    const satirlar = [...new Map([...sayfa1, ...sayfa2].map((x) => [x.smartesId, x])).values()];
+    const sayfaBos = sayfa1.length === 0;
     const zaman = o.saat();
     const tamBaslangic = is.tur === 'tam' ? (d.tamBaslangic ?? simdi) : null;
     d = await vt.tx(async (db) => {
@@ -2517,8 +2524,8 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
         await s.aynaOkumaYaz(db, { ...y, acilisYaz: null, sonHata: null });
         return y;
       }
-      const bos = satirlar.length === 0 ? d.bosSayfa + 1 : 0;
-      if (bos < AYNA_BOS_SAYFA_SINIRI) {
+      const bos = sayfaBos ? d.bosSayfa + 1 : 0;
+      if (!bitiyor) {
         const y = { ...d, tamImlec: is.bas, tamBaslangic, bosSayfa: bos };
         await s.aynaOkumaYaz(db, { ...y, acilisYaz: null, sonHata: null });
         return y;

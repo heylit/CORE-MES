@@ -2032,7 +2032,7 @@ export function aynaSatiriOku(s: TabloSatiri): AynaSatiri | null {
 }
 
 // CORE'un gönderdiği satır: numarası giden kutusunda ya da ErpID'si gönderilen adım. Öteki: bitti/pasif ise kapandi, değilse bekliyor.
-// D3'ün aldığı (alindi) satır yeniden okunurken alindi kalır; silinen satır her durumda kapandi.
+// D3'ün aldığı (alindi) satır yeniden okunurken alindi kalır. Silinme ayrı işarettir (silindi), durumu değiştirmez.
 export function aynaDurumu(
   satir: Pick<AynaSatiri, 'no' | 'erpId' | 'pasif' | 'bitti'>, onceki: AynaDurumu | null, coreAdimi: (no: string, erpId: string | null) => number | null,
 ): { durum: AynaDurumu; isEmriId: number | null } {

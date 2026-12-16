@@ -1794,12 +1794,17 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       { ID: '2', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'FRZ10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '5', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 20 * gun) },
       { ID: '3', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '20', ISDONE: 'true', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 200 * gun) },
       { ID: '4', WORKORDER_NO: 'ORN-ESKI-2', STOCK_INFORMATION: '171632', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '5', PRODUCED_QUANTITY: '0', ISDONE: 'false', ISPASSIVE: 'true', WORKORDER_DATE: tarihi(bas - 400 * gun) },
+      // Uzun metin satırı düşürmez: alanlar 200 karaktere kırpılır, ham satır tam kalır.
+      { ID: '6', WORKORDER_NO: 'ORN-ESKI-4', OPERATION_INFORMATION: 'x'.repeat(250), ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 30 * gun) },
     ];
+    // Yalnız son 30 gün okumasında görünen satır: SmartES tarihi güncelleme anına bakıyorsa tam okuma sürerken pencere dışına kaymış satır.
+    let kayan: Record<string, string> | null = null;
     const pencereler: string[] = [];
     sahte.isleyiciler.set('WorkordersList', (p) => {
       pencereler.push(`${p['StartDate']}|${p['EndDate']}`);
       const [b, s] = [Date.parse(p['StartDate'] ?? ''), Date.parse(p['EndDate'] ?? '')];
-      return tablo(satirlar.filter((x) => { const t = Date.parse(x['WORKORDER_DATE'] ?? ''); return t >= b && t <= s; }));
+      const kisa = s - b <= 31 * gun;
+      return tablo([...satirlar.filter((x) => { const t = Date.parse(x['WORKORDER_DATE'] ?? ''); return t >= b && t <= s; }), ...(kisa && kayan ? [kayan] : [])]);
     });
     const satir = (id: number) => vt().tek<{ durum: string; is_emri_id: number | null; taban: string; uretilen: string; silindi: boolean; stok: string }>(
       'SELECT durum, is_emri_id, taban_uretilen::text AS taban, uretilen::text AS uretilen, silindi, stok FROM smartes_is_emri WHERE smartes_id = $1', [id]);
@@ -1809,9 +1814,10 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.equal(pencereler.length, 0);
       await ayar(true);
       const r = await aynaTuru(vt(), turOrtami());
-      assert.deepEqual(r, { tur: 'islendi', okunan: 4, kapanan: 0, hata: null });
-      // 90 günlük pencereler: 4 dolu ya da arada boş, sonra art arda 8 boş.
-      assert.equal(pencereler.length, 5 + 8);
+      assert.deepEqual(r, { tur: 'islendi', okunan: 7, kapanan: 0, hata: null });
+      // 90 günlük pencereler: 4 dolu ya da arada boş, sonra art arda 8 boş; bitişte son 30 gün bir kez daha.
+      assert.equal(pencereler.length, 5 + 8 + 1);
+      assert.equal((await vt().tek<{ n: number }>('SELECT length(operasyon) AS n FROM smartes_is_emri WHERE smartes_id = 6'))?.n, 200);
       assert.deepEqual(await satir(1), { durum: 'core', is_emri_id: 990001, taban: '2', uretilen: '2', silindi: false, stok: 'ORN-MM-1 - ORN' });
       assert.equal((await satir(2))?.durum, 'bekliyor');
       assert.equal((await satir(2))?.taban, '5');
@@ -1823,7 +1829,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       // 5 dakika dolmadan okumaz; dolunca son 30 gün tek istekle. Açılıştan sonra ilk görülen satırın tabanı 0; var olanın tabanı kalır.
       assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'erken' });
       simdi = bas + 5 * 60_000;
-      satirlar = [{ ...satirlar[0]! }, { ...satirlar[1]!, PRODUCED_QUANTITY: '8' }, satirlar[3]!,
+      satirlar = [{ ...satirlar[0]! }, { ...satirlar[1]!, PRODUCED_QUANTITY: '8' }, satirlar[3]!, satirlar[4]!,
         { ID: '5', WORKORDER_NO: 'ORN-ESKI-3', STOCK_INFORMATION: '209285', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '4', PRODUCED_QUANTITY: '1', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - gun) }];
       pencereler.length = 0;
       assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'islendi', okunan: 3, kapanan: 0, hata: null });
@@ -1832,12 +1838,22 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.equal((await satir(2))?.taban, '5');
       assert.equal((await satir(5))?.taban, '0');
       assert.equal((await satir(3))?.silindi, false);
-      // Günü dolunca tam okuma: SmartES'te olmayan 3 silinmiş sayılır; açılış anı değişmez.
+      // Günü dolunca tam okuma: SmartES'te olmayan 3 ve alınmış 5 silinmiş sayılır, durumları kalır; yalnız son 30 günde görünen 2 silinmez.
+      await vt().sorgu(`UPDATE smartes_is_emri SET durum = 'alindi' WHERE smartes_id = 5`);
+      kayan = { ...satirlar[1]!, WORKORDER_DATE: tarihi(bas - 500 * gun) };
+      satirlar = satirlar.filter((x) => x['ID'] !== '2' && x['ID'] !== '5');
       simdi = bas + 25 * 60 * 60_000;
       const t = await aynaTuru(vt(), turOrtami());
-      assert.equal(t.tur === 'islendi' && t.kapanan, 1);
+      assert.equal(t.tur === 'islendi' && t.kapanan, 2);
       assert.deepEqual(await satir(3).then((x) => [x?.durum, x?.silindi]), ['kapandi', true]);
+      assert.deepEqual(await satir(5).then((x) => [x?.durum, x?.silindi]), ['alindi', true]);
+      assert.deepEqual(await satir(2).then((x) => [x?.durum, x?.silindi]), ['bekliyor', false]);
       assert.equal((await satir(4))?.silindi, false);
+      // Yeniden görülen alınmış satır alınmış kalır, silindi işareti kalkar.
+      satirlar.push({ ID: '5', WORKORDER_NO: 'ORN-ESKI-3', STOCK_INFORMATION: '209285', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '4', PRODUCED_QUANTITY: '2', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - gun) });
+      simdi = bas + 25 * 60 * 60_000 + 5 * 60_000;
+      await aynaTuru(vt(), turOrtami());
+      assert.deepEqual(await satir(5).then((x) => [x?.durum, x?.silindi, x?.taban]), ['alindi', false, '0']);
       assert.equal((await okuma())?.acilis?.getTime(), acilis.getTime());
       await assert.rejects(vt().sorgu('UPDATE smartes_is_emri_okuma SET acilis_ani = now()'), (e: { constraint?: string }) => e.constraint === 'smartes_is_emri_okuma_acilis');
       // Beklenen alanlar yoksa yazmaz, nedeni okuma durumunda.

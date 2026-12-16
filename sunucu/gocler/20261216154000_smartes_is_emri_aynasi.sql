@@ -1,5 +1,5 @@
 -- 4531 a: SmartES'teki her iş emri satırının aynası. Anahtar SmartES ID (eski programda numara operasyonlar arasında tekrarlar);
--- satır silinmez, SmartES'te silinen satır "kapandi" ve silindi olur.
+-- satır silinmez, SmartES'te silinen satır yalnız silindi işaretlenir (durumu ve adım bağı kalır: yanlış silinme bağı koparmasın).
 CREATE TABLE smartes_is_emri (
   smartes_id bigint PRIMARY KEY CONSTRAINT smartes_is_emri_id CHECK (smartes_id > 0),
   smartes_no text NOT NULL CONSTRAINT smartes_is_emri_no CHECK (btrim(smartes_no) <> '' AND length(smartes_no) <= 200),
@@ -26,8 +26,7 @@ CREATE TABLE smartes_is_emri (
   is_emri_id int CONSTRAINT smartes_is_emri_is_emri_id CHECK (is_emri_id IS NULL OR is_emri_id > 0),
   ilk_okuma timestamptz NOT NULL,
   son_okuma timestamptz NOT NULL,
-  CONSTRAINT smartes_is_emri_core_bagli CHECK ((durum = 'core') = (is_emri_id IS NOT NULL)),
-  CONSTRAINT smartes_is_emri_silinen_kapali CHECK (NOT silindi OR durum = 'kapandi')
+  CONSTRAINT smartes_is_emri_core_bagli CHECK ((durum = 'core') = (is_emri_id IS NOT NULL))
 );
 CREATE INDEX smartes_is_emri_durum ON smartes_is_emri (durum, smartes_no);
 CREATE INDEX smartes_is_emri_adim ON smartes_is_emri (is_emri_id) WHERE is_emri_id IS NOT NULL;

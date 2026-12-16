@@ -1568,7 +1568,7 @@ export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: 
     adet: x.adet, uretilen: x.uretilen, is_emri_tarihi: x.isEmriTarihi, termin: x.termin, pasif: x.pasif, bitti: x.bitti, smartes_guncelleme: x.guncelleme,
     erp_id: x.erpId, ham: x.ham, durum: x.durum, is_emri_id: x.isEmriId,
   }));
-  // Taban: senkron açılmadan (ilk tam okuma bitmeden) görülen satırın o anki üretilen adedi; açılıştan sonra ilk görülen satırda 0.
+  // Taban: senkron açılana (ilk tam okuma bitene) kadar satırın son görülen üretilen adedi; açılıştan sonra sabit, o zaman ilk görülen satırda 0.
   await db.sorgu(
     `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, istasyon, makine, adet, uretilen, taban_uretilen, is_emri_tarihi, termin,
                                   pasif, bitti, smartes_guncelleme, erp_id, ham, durum, is_emri_id, ilk_okuma, son_okuma)
@@ -1581,15 +1581,16 @@ export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: 
      ON CONFLICT (smartes_id) DO UPDATE SET smartes_no = EXCLUDED.smartes_no, takip_no = EXCLUDED.takip_no, stok = EXCLUDED.stok, operasyon = EXCLUDED.operasyon,
        istasyon = EXCLUDED.istasyon, makine = EXCLUDED.makine, adet = EXCLUDED.adet, uretilen = EXCLUDED.uretilen, is_emri_tarihi = EXCLUDED.is_emri_tarihi,
        termin = EXCLUDED.termin, pasif = EXCLUDED.pasif, bitti = EXCLUDED.bitti, silindi = false, smartes_guncelleme = EXCLUDED.smartes_guncelleme,
-       erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham, durum = EXCLUDED.durum, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma`,
+       erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham, durum = EXCLUDED.durum, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma,
+       taban_uretilen = CASE WHEN (SELECT acilis_ani FROM smartes_is_emri_okuma WHERE tek) IS NULL THEN EXCLUDED.taban_uretilen ELSE smartes_is_emri.taban_uretilen END`,
     [JSON.stringify(gelen), zaman],
   );
 }
 
-// Tam okumada görülmeyen satır SmartES'te silinmiştir; yalnız taranan aralıktaki (iş emri tarihi alt sınırdan yeni) satırlar.
+// Tam okumada görülmeyen satır SmartES'te silinmiştir; yalnız taranan aralıktaki (iş emri tarihi alt sınırdan yeni) satırlar. Durum ve
+// adım bağı değişmez: yeniden görülen satır silindi işaretini kaybeder, bağıyla devam eder.
 export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date): Promise<number> {
   const r = await db.sorgu<{ smartes_id: string }>(
-    `UPDATE smartes_is_emri SET durum = 'kapandi', silindi = true, is_emri_id = NULL
-      WHERE NOT silindi AND son_okuma < $1 AND is_emri_tarihi >= $2 RETURNING smartes_id`, [tamBaslangic, alt]);
+    `UPDATE smartes_is_emri SET silindi = true WHERE NOT silindi AND son_okuma < $1 AND is_emri_tarihi >= $2 RETURNING smartes_id`, [tamBaslangic, alt]);
   return r.length;
 }
