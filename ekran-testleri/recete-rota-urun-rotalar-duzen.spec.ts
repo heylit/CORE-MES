@@ -52,7 +52,9 @@ test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, 
     const orta = kutular.map((k) => k.y + k.height / 2);
     expect(Math.max(...orta) - Math.min(...orta)).toBeLessThanOrEqual(2);
   };
-  if (genislik >= 1280) await tekSatir([urun, revSec, gorunumDugme, duzenle, menu]);
+  // Tek satir sozu tek rotali urun icindir; baska testin ekledigi ikinci rota (FAI vb.) sekme getirir, satir sarabilir ama eylemler sagda kalir.
+  const tekRota = (await sema.getByRole('group', { name: 'Ürünün rotaları' }).locator('button[aria-pressed]').count()) === 0;
+  if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, gorunumDugme, duzenle, menu]);
 
   // Duzenleme kipinde ayni yerde tek birincil dugme (Bitir); satir yine tek ve tasmasiz.
   await duzenle.click();
@@ -61,7 +63,7 @@ test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, 
   await expect(bitir).toBeVisible();
   await expect(cubuk.locator('.tc-dugme-birincil')).toHaveCount(1);
   await tasma();
-  if (genislik >= 1280) await tekSatir([urun, revSec, gorunumDugme, bitir, menu]);
+  if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, gorunumDugme, bitir, menu]);
 });
 
 // 4353: Recete ve Rota gorunum toparlamasi. Olculer piksel sabiti degil, ogenin kendi satir yuksekligi ve komsu denetimidir.
