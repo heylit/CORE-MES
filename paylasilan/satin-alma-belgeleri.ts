@@ -1,5 +1,6 @@
 import type { BelgeLogosu } from './pdf/belge-pdf.ts';
 import type { FormBlogu, FormKagidi, KalemSatiri, Kutu } from './satin-alma-form-pdf.ts';
+import type { TeklifIstekFormuIcerigi } from './sozlesme/satin-alma.ts';
 
 // 4425 E5, 4441: satın alma belgelerinin (Satınalma Sipariş Emri, Teklif Talep Formu) kâğıdı; referans form düzeninde, çizimi
 // `satin-alma-form-pdf.ts`. Sunucu e-postaya eklenen belgeyi buradan üretir; alanlar ve hesap 4418'in basılan formuyla aynıdır (istemcide `satin-alma/merkez/siparis-emri.ts`, `istek-formu.ts`; eşliği
@@ -197,6 +198,62 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
   };
 }
 
+// 4537: kullanıcının referans Teklif Talep Formu. Kurulumdaki ilk şablon (göç 20261119181500) iki sayfalık eski düzendi; o metinler
+// değiştirilmeden duruyorsa okumada referansın karşılığı verilir (kayıt yeniden yazılmaz, kullanıcının yazdığı metin olduğu gibi kalır).
+// Gizlilik, alt bilgi uyarısı ve genel şartlar boşsa referanstaki gelir (Sipariş Emri'ndeki gibi, 4422); doküman no ve revizyon kurumun
+// kendi bilgisidir, yalnız Formlar ayarından gelir.
+export const TEKLIF_TALEBI_REFERANSI = {
+  baslik: 'TEKLİF TALEP FORMU',
+  giris: 'Aşağıda belirtilen malzeme ve hizmetler için fiyat ve termin teklifinizi, boş bırakılan sütunları doldurarak iletmenizi rica ederiz. '
+    + 'Her kalemin istenen teslim tarihi tabloda belirtilmiştir; karşılayamıyorsanız verebileceğiniz en erken tarihi “Teklif edilen termin” sütununa yazınız.',
+  gizlilik: 'TASNİF DIŞI',
+  uyari: 'Bu doküman, {FIRMA} tarafından oluşturulmuştur. Bu dokümanın tamamı veya bir kısmı {FIRMA}’nin izni olmadan çoğaltılamaz, yayınlanamaz, '
+    + 'içeriği açıklanamaz ve amacı dışında kullanılamaz. Bu doküman kaydedildiğinde ve/veya çıktı alındığında aksi belirtilmedikçe KONTROLSÜZ KOPYA '
+    + 'niteliği taşır. Herhangi bir amaçla kullanılmadan önce güncelliği kontrol edilmelidir.',
+  genelSartlar: [
+    'Fiyatlar KDV hariç ve teslim yerinde teslim esasına göre verilmelidir.',
+    'Teklif, belirtilen son tarihten sonra değerlendirmeye alınmayabilir.',
+    'Teklifinizle birlikte proforma faturanızı iletiniz.',
+    'Sipariş, yazılı satın alma siparişi ile kesinleşir; bu form sipariş değildir.',
+    'Muadil ürün teklif ediliyorsa marka ve model açıkça yazılmalıdır.',
+  ],
+} as const;
+export const ILK_ISTEK_FORMU_SABLONU = {
+  baslik: 'TEKLİF İSTEME FORMU',
+  giris: 'Sayın {YETKILI},\nAşağıdaki kalemler için fiyat teklifinizi rica ederiz.',
+  istenenler: [
+    'Her kalem için birim fiyat ve para birimi (KDV hariç)',
+    'Ödeme şekli: vade (gün), varsa avans oranı; peşin ödemede ek iskonto',
+    'Termin: siparişten teslime kaç gün',
+    'Teslim şekli ve yeri; nakliyenin fiyata dahil olup olmadığı',
+    'Garanti süresi ve teklif geçerlilik tarihi',
+    'Teknik şartlardan sapma veya muadil ürün önerisi varsa açıkça',
+  ],
+  kapanis: 'Malzemelere en geç {IHTIYAC} tarihinde ihtiyacımız var.\nTekliflerinizi {SON_TARIH} tarihine kadar iletmenizi rica ederiz.\nSaygılarımızla,',
+  imza1: 'Satın alma',
+} as const;
+// Uyarıdaki {FIRMA} kurumun unvanıdır; unvan girilmemişse satır düşmez (yer tutucu kuralı), cümle "kurum" sözüyle kalır.
+export const uyariDoldur = (uyari: string, d: IstekDegerleri): string =>
+  istekMetniDoldur((d.FIRMA ?? '').trim() === '' ? uyari.replaceAll('{FIRMA}’nin', 'kurumun').replaceAll('{FIRMA}', 'kurum') : uyari, d);
+const ayniListe = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+export function istekFormunuReferansaUyarla(i: TeklifIstekFormuIcerigi): TeklifIstekFormuIcerigi {
+  const r = TEKLIF_TALEBI_REFERANSI, ilk = ILK_ISTEK_FORMU_SABLONU;
+  const tt = i.teklifTalebi;
+  return {
+    ...i,
+    baslik: i.baslik === ilk.baslik ? r.baslik : i.baslik,
+    giris: i.giris === ilk.giris ? r.giris : i.giris,
+    istenenler: ayniListe(i.istenenler, ilk.istenenler) ? [] : i.istenenler,
+    kapanis: i.kapanis === ilk.kapanis ? '' : i.kapanis,
+    imza1: i.imza1 === ilk.imza1 && i.imza2 === '' ? '' : i.imza1,
+    teklifTalebi: {
+      dokNo: tt?.dokNo ?? '', revTarihi: tt?.revTarihi ?? '', revNo: tt?.revNo ?? '',
+      gizlilik: tt?.gizlilik || r.gizlilik, uyari: tt?.uyari || r.uyari,
+      genelSartlar: tt?.genelSartlar.length ? tt.genelSartlar : [...r.genelSartlar],
+    },
+  };
+}
+
 const PARA_SECENEKLERI = ['TL', 'USD', 'EUR', 'Diğer ....'] as const;
 // Şablondaki imza satırları (boş olan basılmaz); referans formda yoktur, şablon boşsa blok da yoktur.
 function imzaBloklari(imzalar: readonly string[]): FormBlogu[] {
@@ -217,7 +274,8 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
   const alt = istekMetniDoldur(g.alt, d);
   const bos = ['', '', '', ''];
   return {
-    belgeAdi: `${g.baslik} ${g.rfqNo ?? g.talepNo}`, baslik: g.baslik.toLocaleUpperCase('tr-TR'), bant: a, logo,
+    // 4537: genel form kâğıtta referans formun başlığını taşır (aynı doküman); yalnız belge adı ve dosya adı "Genel" der.
+    belgeAdi: `${g.genel ? GENEL_TEKLIF_FORMU_BASLIGI : g.baslik} ${g.rfqNo ?? g.talepNo}`, baslik: g.baslik.toLocaleUpperCase('tr-TR'), bant: { ...a, uyari: uyariDoldur(a.uyari, d) }, logo,
     kunye: [['Teklif talep no', g.rfqNo ?? g.talepNo], ['Tarih', belgeTarihi(g.tarih)], ['Son teklif tarihi', belgeTarihi(g.sonTarih)]],
     giris: [
       { tur: 'kutular', kutular: [

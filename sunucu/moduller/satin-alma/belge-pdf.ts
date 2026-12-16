@@ -6,7 +6,7 @@ import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { satinAlmaFormPdf, type FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
 import {
-  belgeTarihi, GENEL_TEKLIF_FORMU_BASLIGI, kalemMalzemeSatirlari, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
+  belgeTarihi, kalemMalzemeSatirlari, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import type { Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -135,7 +135,7 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: Te
   const alternatif = new Map((t.kalemAlternatifleri ?? []).map((x) => [x.kalemId, x.kartlar]));
   const fason = new Map((t.kalemBaglari ?? []).map((x) => [x.kalemId, x.fason]));
   return {
-    baslik: genel ? GENEL_TEKLIF_FORMU_BASLIGI : icerik.baslik, rfqNo: t.rfqNo ?? null, talepNo: t.no, konu: t.baslik, tarih: tesisGunu(Date.now()),
+    baslik: icerik.baslik, rfqNo: t.rfqNo ?? null, talepNo: t.no, konu: t.baslik, tarih: tesisGunu(Date.now()),
     sonTarih: istek?.sonTarih ?? '',
     ihtiyac: t.ihtiyacTarihi ?? '',
     tedarikci: { ad: ted.ad, yetkili: '', eposta: ted.eposta, kod: ted.kod },

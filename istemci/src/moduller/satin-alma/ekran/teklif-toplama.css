@@ -82,14 +82,17 @@
 .sa-teklif-toplama .tc-tablo-kap[data-kaydir] .tc-tablo td:has(> .sa-tt-secili), .sa-teklif-toplama .tc-tablo td:has(> .sa-tt-secili) { background: color-mix(in srgb, var(--bp) 12%, var(--panel-solid)); box-shadow: inset var(--ikinci-vurgu) 0 0 var(--bp); }
 .sa-tt-avantaj { display: flex; flex-wrap: wrap; gap: var(--b-1); }
 /* Uzun malzeme adı Kalem sütununu genişletmez: en çok iki satır, tam ad ipucunda. */
-.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child { max-inline-size: var(--menu-genis); }
+/* 4538: genişlik (en çok değil) verilir: tablo hücresinde max-width işlemez, uzun ad Kalem sütununu açıp fiyat sütununu sağa itiyordu.
+   Kalem ve tedarikçi sütunlarının ikisi de genişlik taşır; artan yer oranla paylaşılır, tek tedarikçide fiyat sütunu da genişler. */
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child { inline-size: var(--menu-genis); max-inline-size: var(--menu-genis); }
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :nth-child(n+3) { inline-size: var(--acilir-enaz); }
 .sa-tt-kalem-adi { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 /* Tablo başlıkları: tedarikçi adı büyük harfe çevrilmez, en çok iki satır; ölçüt sütunu dar. */
 .sa-teklif-toplama .tc-tablo-kap[data-kaydir] thead th { text-transform: none; letter-spacing: normal; font-size: var(--yazi-s); font-weight: 700; color: var(--ink); vertical-align: bottom; }
-.sa-teklif-toplama .tc-tablo-kap[data-kaydir] thead th:nth-child(n+3) { max-inline-size: var(--tablo-sutun-encok); overflow: hidden; display: table-cell; }
-.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :nth-child(2) { max-inline-size: var(--acilir-enaz); }
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] thead th:nth-child(n+3) { max-inline-size: var(--tablo-sutun-encok); overflow: hidden; display: table-cell; white-space: normal; overflow-wrap: anywhere; }
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :nth-child(2) { inline-size: var(--acilir-enaz); max-inline-size: var(--acilir-enaz); }
 /* Telefonda Kalem sütunu yarım menü genişliğinde kalır: yapışık kalır, tedarikçi sütunları altından kayar (ad iki satırda kesilir). */
 @media (max-width: 599px) {
-  .sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child { max-inline-size: calc(var(--menu-sabit) * .6); }
+  .sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child { inline-size: calc(var(--menu-sabit) * .6); max-inline-size: calc(var(--menu-sabit) * .6); }
   .sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child .sa-tt-firma-baslik b { overflow-wrap: anywhere; }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  GENEL_TEKLIF_FORMU_BASLIGI, istekMetniDoldur, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
+  GENEL_TEKLIF_FORMU_BASLIGI, ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, istekMetniDoldur, TEKLIF_TALEBI_REFERANSI, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
 } from './satin-alma-belgeleri.ts';
 
 // 4425 E5, 4441: e-postaya eklenen belgenin kâğıdı; basılan formla aynı hesap (kalem başına yuvarlanan tutar ve KDV) ve fiyatsız teklif formu.
@@ -97,9 +97,11 @@ describe('satın alma belge modeli (4425 E5)', () => {
   });
 
   test('4532 genel form: Tedarikçi kutusu elle doldurulan satırlar (firma adı, yetkili, telefon, e-posta); öteki kutular ve tablo aynı', () => {
-    const g = { ...TEKLIF, baslik: GENEL_TEKLIF_FORMU_BASLIGI, tedarikci: { ad: '', yetkili: '', eposta: '' }, sonTarih: '', genel: true };
+    const g = { ...TEKLIF, tedarikci: { ad: '', yetkili: '', eposta: '' }, sonTarih: '', genel: true };
     const k = teklifTalebiKagidi(g, { ...BANT, genelSartlar: [] }, null);
-    assert.equal(k.baslik, 'GENEL SATIN ALMA TEKLİF TALEP FORMU');
+    // 4537: kâğıt başlığı firmalı formla aynı (referans form); "Genel" yalnız belge adında.
+    assert.equal(k.baslik, TEKLIF.baslik.toLocaleUpperCase('tr-TR'));
+    assert.equal(k.belgeAdi, `${GENEL_TEKLIF_FORMU_BASLIGI} ${TEKLIF.rfqNo ?? TEKLIF.talepNo}`);
     const ilk = k.giris[0];
     assert.ok(ilk?.tur === 'kutular');
     assert.deepEqual(ilk.kutular[0], { baslik: 'Tedarikçi', baslikEk: '(tedarikçi doldurur)', ogeler: [{ tur: 'form', satirlar: [
@@ -109,5 +111,39 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.ok(!JSON.stringify(k.giris).includes('Sayın'));
     const firmali = teklifTalebiKagidi(TEKLIF, { ...BANT, genelSartlar: [] }, null);
     assert.deepEqual([k.sutunlar, k.satirlar.length], [firmali.sutunlar, firmali.satirlar.length]);
+  });
+
+  // 4537: kullanıcının referans Teklif Talep Formu.
+  const ilkSablon = () => ({ ...ILK_ISTEK_FORMU_SABLONU, istenenler: [...ILK_ISTEK_FORMU_SABLONU.istenenler], imza2: '', alt: '' });
+  test('4537 ilk şablonun değişmemiş metinleri referansın karşılığıyla okunur; boş gizlilik, uyarı, şartlar referanstan; dok no ve revizyon boş kalır', () => {
+    const r = istekFormunuReferansaUyarla(ilkSablon());
+    assert.deepEqual([r.baslik, r.giris, r.istenenler, r.kapanis, r.imza1, r.imza2],
+      ['TEKLİF TALEP FORMU', TEKLIF_TALEBI_REFERANSI.giris, [], '', '', '']);
+    assert.deepEqual(r.teklifTalebi, { dokNo: '', revTarihi: '', revNo: '', gizlilik: 'TASNİF DIŞI', uyari: TEKLIF_TALEBI_REFERANSI.uyari, genelSartlar: [...TEKLIF_TALEBI_REFERANSI.genelSartlar] });
+  });
+  test('4537 kullanıcının yazdığı metin ve ayar olduğu gibi kalır', () => {
+    const kendi = { ...ilkSablon(), baslik: 'ORN FORM', giris: 'ORN giriş', istenenler: ['ORN soru'], kapanis: 'ORN kapanış', imza1: 'Satın alma', imza2: 'Kalite',
+      teklifTalebi: { dokNo: 'ORN-01', revTarihi: '01.01.2027', revNo: '03', gizlilik: 'ORN gizli', uyari: 'ORN uyarı', genelSartlar: ['ORN şart'] } };
+    assert.deepEqual(istekFormunuReferansaUyarla(kendi), kendi);
+    // Bir maddesi değişmiş ilk liste de kullanıcınındır.
+    const liste = { ...ilkSablon(), istenenler: [...ILK_ISTEK_FORMU_SABLONU.istenenler.slice(0, 5), 'ORN muadil'] };
+    assert.equal(istekFormunuReferansaUyarla(liste).istenenler.length, 6);
+  });
+  test('4537 alt bilgi uyarısındaki {FIRMA} kurumun unvanıyla dolar; referans girdi tek imza, kapanış ve ek soru taşımaz', () => {
+    const r = istekFormunuReferansaUyarla(ilkSablon());
+    const tt = r.teklifTalebi!;
+    const k = teklifTalebiKagidi({ ...TEKLIF, giris: r.giris, kapanis: r.kapanis, istenenler: r.istenenler, imzalar: [r.imza1, r.imza2] }, tt, null);
+    assert.match(k.bant.uyari, /^Bu doküman, ORN Kurum tarafından oluşturulmuştur\. Bu dokümanın tamamı veya bir kısmı ORN Kurum’nin izni/);
+    assert.equal(k.bant.gizlilik, 'TASNİF DIŞI');
+    // Unvan girilmemişse uyarı düşmez: "kurum" sözüyle basılır.
+    const unvansiz = teklifTalebiKagidi({ ...TEKLIF, kurum: { unvan: '', antet: [] } }, tt, null);
+    assert.match(unvansiz.bant.uyari, /^Bu doküman, kurum tarafından oluşturulmuştur\. Bu dokümanın tamamı veya bir kısmı kurumun izni/);
+    const metin = JSON.stringify(k.alt);
+    assert.ok(!metin.includes('İmza / tarih') && !metin.includes('Saygılarımızla'));
+    const kosullar = k.alt.find((b) => b.tur === 'kutular');
+    assert.ok(kosullar?.tur === 'kutular');
+    const form = kosullar.kutular[0]?.ogeler[0];
+    assert.ok(form?.tur === 'form');
+    assert.deepEqual(form.satirlar.map((x) => x.etiket), ['Para birimi', 'Ödeme planı / vade', 'Teslim şekli ve yeri', 'Teklif geçerlilik tarihi', 'Garanti / menşe']);
   });
 });

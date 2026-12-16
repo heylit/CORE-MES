@@ -1709,11 +1709,32 @@ export async function smartesKodu(db: Db, malzemeId: number): Promise<string | n
   return (await s.smartesKoduKarti(db, { no: malzemeId }))?.smartesKodu ?? null;
 }
 
+// 4531: toplu okuma (gönderim turu); kodu olmayan kart haritada yok.
+export async function smartesKodlari(db: Db, malzemeIdleri: readonly number[]): Promise<Map<number, string>> {
+  const benzersiz = [...new Set(malzemeIdleri)];
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await s.smartesKodlari(db, benzersiz)).map((k) => [k.no, k.smartesKodu]));
+}
+
 export async function smartesKodundanKart(db: Db, kod: string): Promise<{ malzemeId: number; stokKodu: string; ad: string | null } | null> {
   const k = smartesKoduKirp(kod);
   if ('hata' in k || k.kod === null) return null;
   const kart = await s.smartesKodundanKart(db, k.kod);
   return kart && { malzemeId: kart.no, stokKodu: kart.stokKodu, ad: kart.ad };
+}
+
+// 4531: SmartES'e stok tanımı olarak giden kartın kodu yazılır; yalnız kodu boş karta. Elle girilmiş kod ezilmez, başka etkin kartta olan
+// kod yazılmaz (ret yerine sonuç döner: tanım turu düşmez).
+export async function smartesKoduBosaYaz(db: Db, malzemeId: number, kod: string): Promise<'yazildi' | 'dolu' | 'cakisma' | 'gecersiz'> {
+  const k = smartesKoduKirp(kod);
+  if ('hata' in k || k.kod === null) return 'gecersiz';
+  const yeni = k.kod;
+  const kayitli = await s.smartesKoduKarti(db, { no: malzemeId }, true);
+  if (!kayitli) return 'gecersiz';
+  if (kayitli.smartesKodu !== null) return 'dolu';
+  if (smartesKoduEtkinMi(kayitli.onayDurumu) && await s.smartesKodundanKart(db, yeni, kayitli.no)) return 'cakisma';
+  const r = await kayitNoktasi(db, () => s.smartesKoduBosaYaz(db, kayitli.no, yeni));
+  return !r.tamam ? 'cakisma' : r.deger === null ? 'dolu' : 'yazildi';
 }
 
 // Kod yazılır ya da (null, boş metin) kaldırılır; değişiklik izine kartın güncelleme tetikleyicisiyle düşer. surum verilirse kayıtlı
