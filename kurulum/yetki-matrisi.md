@@ -334,8 +334,10 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` |
-| `kalite` | Kalite | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.yaz` `kalite-merkezi.onayla` |
+| `kalite` | Kalite | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.yaz` `kalite-merkezi.onayla` `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-onayla` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` |
+| `planlama_proje` | Planlama ve Proje | - | `kalite-merkezi.tedarikci-gor` |
+| `satin_alma` | Satın Alma | - | `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-degerlendir` |
 
 ### Personel (`kisiler`)
 
@@ -685,7 +687,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.ayar` `satin-alma.fatura-bagla` `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` `satin-alma.yaz` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` |
-| `kalite` | Kalite | `sayfa.taleplerim` | `satin-alma.talep-ac` |
+| `kalite` | Kalite | `sayfa.taleplerim` `sayfa.tedarikci-degerlendirme` | `satin-alma.talep-ac` |
 | `cam` | CAM | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `bakim` | Bakım | `sayfa.taleplerim` | `satin-alma.talep-ac` |

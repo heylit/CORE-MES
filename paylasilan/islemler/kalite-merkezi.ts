@@ -6,4 +6,9 @@ export const KALITE_MERKEZI_ISLEMLERI = [
   'kalite-merkezi.yaz',
   'kalite-merkezi.geri-yukle',
   'kalite-merkezi.onayla',
+  // 4513: tedarikçi değerlendirme (dört göz, 4511 a): satın alma değerlendirir, Kalite onaylar; listeden çıkarılanı yalnız yönetici açar.
+  'kalite-merkezi.tedarikci-gor',
+  'kalite-merkezi.tedarikci-degerlendir',
+  'kalite-merkezi.tedarikci-onayla',
+  'kalite-merkezi.tedarikci-yeniden-ac',
 ] as const;
