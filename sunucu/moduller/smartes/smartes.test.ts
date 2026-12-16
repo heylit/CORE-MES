@@ -799,6 +799,36 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
+  test('4529 D2: SmartES numara çevirmeyi reddederse adım çevrilmez, özet eski biçimde kalır, neden "SmartES reddetti" görünür', async () => {
+    const { uretimEmriId, ilk } = await emirKur();
+    assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
+    const o = (await vt().tek<{ ozet: string }>('SELECT ozet FROM smartes_giden WHERE is_emri_id = $1', [ilk]))!.ozet;
+    const eski = o.replace('"WorkOrdersNo"', '"WorkOrderNo"');
+    await vt().sorgu('UPDATE smartes_giden SET ozet = $2 WHERE is_emri_id = $1', [ilk, eski]);
+    const no = String((JSON.parse(o) as [string, unknown][])[0]?.[1]);
+    const kayit = sahte.isEmirleri.get(no)!;
+    sahte.isEmirleri.delete(no);
+    sahte.isEmirleri.set('SMRT0000000000190', { ...kayit, ID: '190', WorkOrdersNo: 'SMRT0000000000190' });
+    sahte.isleyiciler.set('WorkOrdersNumberErpIDUpdate', () => ({ tur: 'skaler', etkilenen: 0, hata: 'ORN kayıt kilitli' }));
+    try {
+      const on = await numaraOnizlemesi(vt(), turOrtami().istemci);
+      assert.deepEqual(on.adimlar.map((a) => [a.isEmriId, a.durum, a.smartesNo]), [[ilk, 'cevrilecek', 'SMRT0000000000190']]);
+      const c = await app.inject({ method: 'POST', url: '/api/smartes/numara-duzeltme/cevir', headers: { cookie: yonetici, 'istek-kimligi': randomUUID() }, payload: { adimlar: [{ isEmriId: ilk, smartesNo: 'SMRT0000000000190' }] } });
+      assert.equal(c.statusCode, 200, c.body);
+      const r = await gonderimTuru(vt(), turOrtami());
+      assert.equal(r.tur === 'islendi' ? (r.cevrilen ?? 0) : null, 0);
+      assert.equal((await vt().tek<{ ozet: string }>('SELECT ozet FROM smartes_giden WHERE is_emri_id = $1', [ilk]))!.ozet, eski);
+      assert.equal(sahte.isEmirleri.has('SMRT0000000000190'), true);
+      const sonra = await numaraOnizlemesi(vt(), turOrtami().istemci);
+      assert.match(sonra.adimlar[0]?.sonDeneme ?? '', /SmartES reddetti/);
+      assert.equal(sonra.adimlar[0]?.sirada, false);
+    } finally {
+      sahte.isleyiciler.delete('WorkOrdersNumberErpIDUpdate');
+      sahte.isEmirleri.delete('SMRT0000000000190');
+      await temizle(uretimEmriId);
+    }
+  });
+
   test('4282: partilere dağıtılan emrin üst kaydı gidecek listeden çıkar (gönderilmiş adımı pasif kapanır), partilerin adımları gider', async () => {
     const { uretimEmriId, ilk } = await emirKur();
     assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
