@@ -14,6 +14,7 @@ import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
 import { FormOnizleme } from './FormOnizleme.tsx';
 import { FORM_SOZLERI, alanBasilir, alanEtiketi, kdvOraniOku, type FormVerisi } from './teklif-formu.ts';
 import { teklifDosyaAdi, teklifKagidi } from './teklif-pdf.ts';
+import { TeklifEpostasiPenceresi, type TeklifEpostasiIstegi } from './TeklifEpostasiPenceresi.tsx';
 import { girilenFiyat, satisIskontolu } from './satis-birimi.ts';
 import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
@@ -64,6 +65,8 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
   const [gorunum, gorunumYaz] = useState<'duzen' | 'kagit'>('kagit');
   const [duzenAcik, duzenAcikYaz] = useState(false);
   const [indiriliyor, indiriliyorYaz] = useState(false);
+  const [eposta, epostaYaz] = useState<TeklifEpostasiIstegi | null>(null);
+  const [epostaHazirlaniyor, epostaHazirlaniyorYaz] = useState(false);
   // 3794: dar ekranda küçülen kâğıt okunmazsa gerçek boyutta açılır, yana kaydırılır.
   const [buyuk, buyukYaz] = useState(false);
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
@@ -162,6 +165,21 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     }
   };
 
+  // 4516 a: e-postanın eki ekrandaki formun PDF'idir (kaydedilmemiş metin dahil, PDF indir ile aynı).
+  const epostaAc = async () => {
+    if (kagit === null) return;
+    epostaHazirlaniyorYaz(true);
+    try {
+      const { formPdf } = await import('../../ortak/pdf/index.ts');
+      const pdf = await formPdf(kagit);
+      epostaYaz({ teklifId: teklif.id, teklifNo: teklif.no, surumNo: surum.surumNo, pdf, pdfAdi: `${teklif.no}-S${String(surum.surumNo)}.pdf` });
+    } catch (h) {
+      bildir('hata', `Teklif formunun PDF'i üretilemedi: ${hataIletisi(h, 'bilinmeyen hata')}`);
+    } finally {
+      epostaHazirlaniyorYaz(false);
+    }
+  };
+
   const hazir = kagit !== null;
 
   return (
@@ -179,6 +197,9 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
               onClick={() => { if (metin !== null) void metniYaz(metin, 'Form metni bu teklif için kaydedildi.'); }}>
               Bu teklif için kaydet
             </Dugme>
+          )}
+          {teklif.arsiv === null && (
+            <Dugme simge="mail" onClick={() => { void epostaAc(); }} yukleniyor={epostaHazirlaniyor} disabled={!hazir || veri.isFetching || kdvOrani === null}>E-posta</Dugme>
           )}
           <Dugme tur={yazabilir && kaydedilmedi ? 'ikincil' : 'birincil'} simge="download" onClick={() => { void indir(); }} yukleniyor={indiriliyor} disabled={!hazir || veri.isFetching || kdvOrani === null}>PDF indir</Dugme>
         </>
@@ -277,6 +298,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
       >
         <p>Bu teklife özel metin, alan etiketleri, gizlenen ve kaldırılan alanlar silinir; form seçili şablonla basılır.</p>
       </OnayPenceresi>
+      <TeklifEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
     </Pencere>
   );
 }

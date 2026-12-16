@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  gecerliliksizMetin, teklifEpostasiCc,
   FIRMA_MUSTERI_DEGIL, FIRMA_PASIF, FIRMA_YOK, MALZEME_AKTIF_DEGIL, MALZEME_SATILMAZ, MALZEME_YOK, YALNIZ_TASLAK,
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
   BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
@@ -783,5 +784,19 @@ describe('4324 D1 teslim birimleri (saf)', () => {
       { takvimId: null, adet: '20', gun: '2027-01-06' },
     ]);
     assert.deepEqual(ozet(b), [[1, '10@2027-01-06'], [2, '5@2027-01-02 10@2027-01-06 5@2027-01-08 7@2027-01-08']]);
+  });
+});
+
+describe('teklif e-postası (4516)', () => {
+  test('geçerlilik tarihi yokken o cümle düşer, öbür cümleler kalır', () => {
+    const m = 'Sayın {müşteri},\n\nEkte {teklif no} teklifimiz var. Teklifimiz {geçerlilik} tarihine kadar geçerlidir.\n\nSaygılarımızla,';
+    assert.equal(gecerliliksizMetin(m), 'Sayın {müşteri},\n\nEkte {teklif no} teklifimiz var.\n\nSaygılarımızla,');
+    assert.equal(gecerliliksizMetin('Tek satır {geçerlilik}'), '');
+    assert.equal(gecerliliksizMetin('Yer tutucusuz metin.'), 'Yer tutucusuz metin.');
+  });
+  test('hazır CC: izinli alan adındaki kendi adresi ve şablonun CC\'si tekrarsız', () => {
+    assert.deepEqual(teklifEpostasiCc('ben@ornek.local', ['Mudur@ornek.local', 'ben@ORNEK.local'], ['ornek.local']), ['ben@ornek.local', 'Mudur@ornek.local']);
+    assert.deepEqual(teklifEpostasiCc('ben@baska.local', [], ['ornek.local']), []);
+    assert.deepEqual(teklifEpostasiCc(null, ['a@ornek.local'], ['ornek.local']), ['a@ornek.local']);
   });
 });

@@ -1366,3 +1366,21 @@ export function performansAnahtariCoz(anahtar: string): { tur: 'kalem' | 'takvim
 
 // 4359: sipariş ve teklif ayrıntısını açan uçların yetkisi (uclar.ts GET /siparisler/:id, /siparisler/teklifler/:id; testle eşit tutulur).
 export const SIPARIS_OKUMA_ISLEMLERI = ['siparisler.oku'] as const satisfies readonly Islem[];
+
+// 4516: teklif e-postasının hazır CC'si: gönderenin şirket adresi (alan adı izinliyse) ve şablonun CC'si, büyük-küçük harf farkıyla tekrarsız.
+export function teklifEpostasiCc(kendi: string | null | undefined, sablonCc: readonly string[], alanAdlari: readonly string[]): string[] {
+  const a = (kendi ?? '').trim().toLowerCase();
+  const izinli = /^[^\s@]+@[^\s@]+$/.test(a) && alanAdlari.includes(a.slice(a.indexOf('@') + 1));
+  const gorulen = new Set<string>();
+  return [...(izinli ? [a] : []), ...sablonCc].filter((x) => {
+    const k = x.trim().toLowerCase();
+    if (gorulen.has(k)) return false;
+    gorulen.add(k);
+    return true;
+  });
+}
+
+// 4516: geçerlilik tarihi verilmemiş teklifte şablonun "{geçerlilik}" geçen cümlesi düşer; boş tarihli cümle müşteriye gitmez.
+export function gecerliliksizMetin(metin: string): string {
+  return metin.replace(/[^.!?\n]*\{geçerlilik\}[^.!?\n]*[.!?]?[ \t]*/g, '').replace(/[ \t]+\n/g, '\n');
+}
