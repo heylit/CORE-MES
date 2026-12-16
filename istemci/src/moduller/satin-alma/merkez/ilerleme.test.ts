@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, tedarikciSec, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { adimSirasi, ilerlemeNoktalari } from './views.ts';
 import type { PurchaseRequest, RequestStatus } from './tipler.ts';
 
@@ -104,8 +104,8 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     // Eklenmiş tedarikçi yeniden seçilemez (Arayüz 3467-1): eklemede listede yok.
     await vi.waitFor(() => expect(pencere()).toBeNull());
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
-    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçiler eklendi.'));
-    expect(dugmesi(pencere()!, 'Tedarikçi ara')).toBeNull();
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçiler eklendi;'));
+    expect(tedarikciSecenekleri(pencere()!)).toEqual([]);
 
     kapat();
   });
