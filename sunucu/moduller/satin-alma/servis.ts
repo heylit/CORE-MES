@@ -619,7 +619,8 @@ async function kartBeklemesiniDenetle(db: Db, kalemler: readonly { katalogId: st
   throw cakisma(ILETILER.kartOnayBekliyor([...taslaklar.keys()].map(kod)));
 }
 
-export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: FiyatIziYazici): Promise<TalepCikisi> {
+// talepOnayisiz: sipariş Logo'da verilmiştir (logodanSiparisAc); talep onayı satın alma adımından öncedir, verilmiş siparişe uygulanmaz (4542).
+export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: FiyatIziYazici, secenek: { talepOnayisiz?: true } = {}): Promise<TalepCikisi> {
   if (!k.islemler.includes(ISLEM.yaz) && (!talepEdenDurumu(gelen.durum) || gelen.teklifler.length > 0 || gelen.karar !== null)) {
     throw yetkiYok(ILETILER.yalnizTaslak);
   }
@@ -629,7 +630,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   if (esikRed !== null) throw gecersiz(esikRed);
   istekKalemleriniDenetle(gelen, null);
   // Talep onayı reddi firma denetiminden önce gelir: onaya düşecek talepte istek yazılmaz, firma denetlenmez.
-  const t = await sunucuAlanlari(db, k, await acilisOnayi(db, gelen), null);
+  const t = await sunucuAlanlari(db, k, secenek.talepOnayisiz ? gelen : await acilisOnayi(db, gelen), null);
   await kalemKartlariniDenetle(db, t.kalemler, []);
   if (satinAlmaAdimiDegisti(null, t)) await kartBeklemesiniDenetle(db, t.kalemler);
   const talepEden = await talepEdeniDenetle(db, k, t.talepEdenKisiId);
@@ -4580,7 +4581,7 @@ export async function logodanSiparisAc(db: Db, k: Kullanici, g: LogodanSiparis, 
     },
     onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: null, projeId: g.projeId,
   };
-  const acilan = await talepAc(db, k, t, izYaz);
+  const acilan = await talepAc(db, k, t, izYaz, { talepOnayisiz: true });
   const o = (await talepOku(db, t.id))!;
   await s.altKayitlariYaz(db, {
     ...o, karar: { ...o.karar!, sabitKurlar: [{ paraBirimi: g.paraBirimi, kur: g.paraBirimi === 'TRY' ? '1' : sade(g.kur)!, aylikFaizYuzdesi: null }], kurKilidi: new Date().toISOString() },

@@ -6,7 +6,7 @@ import { eylemAdresi, talepEylemi } from './eylem-adresi.ts';
 const DURUM_SIRASI = { taslak: 1, talep_onayda: 2, teklif_isteniyor: 3, degerlendirme: 4, onayda: 5, siparis_verildi: 6, teslim_alindi: 7, iptal: 8 } satisfies Record<Talebim['durum'], number>;
 const TALEP_DURUMLARI = Object.keys(DURUM_SIRASI) as Talebim['durum'][];
 const ID = '00000000-0000-4000-8000-000000000001';
-const t = (durum: Talebim['durum'], kararOnayli?: boolean): Pick<Talebim, 'id' | 'durum' | 'kararOnayli'> => ({ id: ID, durum, ...(kararOnayli === undefined ? {} : { kararOnayli }) });
+const t = (durum: Talebim['durum'], kararOnayli?: boolean): Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 'talepOnayiReddi' | 'benim'> => ({ id: ID, durum, ...(kararOnayli === undefined ? {} : { kararOnayli }) });
 const etiket = (durum: Talebim['durum'], kararOnayli: boolean | undefined, islemler: readonly string[]) => talepEylemi(t(durum, kararOnayli), islemler)?.etiket ?? null;
 
 const YAZ = ['satin-alma.oku', 'satin-alma.yaz'];
@@ -23,9 +23,9 @@ describe('4417 T2: tuş matrisi (durum x karar onayı x işlem)', () => {
     ]);
   });
 
-  it('onaycı (onayla, yaz yok): yalnız onaysız onayda Teklifi onayla; kararOnayli gelmemişse onaysız sayılır', () => {
+  it('onaycı (onayla, yaz yok): talep onayında Talebi onayla (4542), onaysız onayda Teklifi onayla; kararOnayli gelmemişse onaysız sayılır', () => {
     expect(TALEP_DURUMLARI.map((d) => [d, etiket(d, false, ONAY), etiket(d, true, ONAY)])).toEqual([
-      ['taslak', null, null], ['talep_onayda', null, null], ['teklif_isteniyor', null, null], ['degerlendirme', null, null],
+      ['taslak', null, null], ['talep_onayda', 'Talebi onayla', 'Talebi onayla'], ['teklif_isteniyor', null, null], ['degerlendirme', null, null],
       ['onayda', 'Teklifi onayla', null], ['siparis_verildi', null, null], ['teslim_alindi', null, null], ['iptal', null, null],
     ]);
     expect(etiket('onayda', undefined, ONAY)).toBe('Teklifi onayla');
@@ -43,6 +43,26 @@ describe('4417 T2: tuş matrisi (durum x karar onayı x işlem)', () => {
 
   it('tuşun simgesi adımına göre', () => {
     expect([talepEylemi(t('taslak'), YAZ)?.simge, talepEylemi(t('onayda', false), ONAY)?.simge, talepEylemi(t('onayda', true), YAZ)?.simge]).toEqual(['tag', 'check', 'cart']);
+  });
+});
+
+describe('4542 a: Talebi onayla', () => {
+  const bekleyen = (ek: Partial<Pick<Talebim, 'talepOnayiReddi' | 'benim'>> = {}) => ({ id: ID, durum: 'talep_onayda' as const, talepOnayiReddi: null, ...ek });
+
+  it('onay yetkisi olana pencere açan tuş; adresi Onaylar\'daki karşılığı', () => {
+    expect(talepEylemi(bekleyen(), ONAY)).toEqual({ etiket: 'Talebi onayla', simge: 'check', adres: `/satin-alma/onaylar?talep=${ID}`, pencere: 'talep-onayi' });
+    expect(talepEylemi(bekleyen({ benim: false }), IKISI)?.etiket).toBe('Talebi onayla');
+  });
+
+  it('talebi açan ya da talep eden (benim), reddedilmiş talep, onay yetkisi olmayan tuş görmez', () => {
+    expect(talepEylemi(bekleyen({ benim: true }), IKISI)).toBeNull();
+    expect(talepEylemi(bekleyen({ talepOnayiReddi: 'Miktar yanlış' }), ONAY)).toBeNull();
+    expect([YAZ, OKU, TALEP_AC].map((i) => talepEylemi(bekleyen(), i))).toEqual([null, null, null]);
+  });
+
+  it('sıra: Talebi onayla > Teklif al > Teklifi onayla > Siparişe çevir', () => {
+    expect([etiket('talep_onayda', false, IKISI), etiket('taslak', false, IKISI), etiket('onayda', false, IKISI), etiket('onayda', true, IKISI)])
+      .toEqual(['Talebi onayla', 'Teklif al', 'Teklifi onayla', 'Siparişe çevir']);
   });
 });
 

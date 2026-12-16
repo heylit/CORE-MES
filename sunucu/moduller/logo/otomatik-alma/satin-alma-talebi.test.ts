@@ -83,6 +83,8 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
   before(async () => {
     ortam = await testVeritabaniKur('logootomatiktalep');
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'ta-yonetici', parola: PAROLA }));
+    // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     acanId = await kisi('ta-acan', ['satin-alma.oku', 'satin-alma.yaz']);
     okurId = await kisi('ta-okur', ['satin-alma.oku']);
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('TA-', 0) ON CONFLICT DO NOTHING");
