@@ -174,3 +174,64 @@ test('4358 urun secici ve rota listesi', async ({ page, ac }) => {
   await liste.click();
   await expect(sema.getByRole('region', { name: 'Ürün listesi' })).toBeVisible();
 });
+
+// 4521: degisiklikli duzenlemede (Geri al, ana dugme "Onaya gonder", sorunlar) de ust alan 1280'de tek satirdir. Degisiklik geri alinir.
+test('4521 degisiklikli duzenlemede ust alan tek satir', async ({ page, ac }) => {
+  const genislik = page.viewportSize()?.width ?? 0;
+  test.skip(genislik < 1280, 'tek satir 1280 ve ustunde olculur');
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  // Diger olculerin ve testlerin kullandigi ilk urune dokunmamak icin ucuncu ornek urunun rotasi degistirilir; sonda taslak silinir.
+  await sema.getByRole('button', { name: 'Şemadaki ürün' }).click();
+  await page.getByRole('combobox').last().fill('MM-ORN-00003');
+  await page.getByRole('option', { name: /MM-ORN-00003/ }).first().click();
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
+  await sema.getByRole('button', { name: 'Düzenle' }).click();
+  await sema.locator('[data-hk]').first().click();
+  const islem = page.getByLabel(/^İşlem \//).first();
+  await islem.fill('26');
+  await islem.press('Enter');
+  const cubuk = sema.getByRole('toolbar', { name: 'Rota düzenleme' });
+  const gonder = cubuk.getByRole('button', { name: 'Onaya gönder' });
+  await expect(gonder).toBeVisible();
+  const urun = await kutu(cubuk.getByRole('button', { name: 'Şemadaki ürün' }));
+  const ana = await kutu(gonder);
+  expect(Math.abs(urun.y + urun.height / 2 - (ana.y + ana.height / 2))).toBeLessThanOrEqual(2);
+  // Testin actigi taslak silinir; ayni veritabaninda kosan diger olculer yururlukteki revizyonla baslar.
+  await cubuk.getByRole('button', { name: 'Rota işlemleri' }).click();
+  await page.getByRole('menuitem', { name: 'Taslağı sil' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Taslağı sil' }).click();
+  await expect(cubuk.getByRole('button', { name: 'Onaya gönder' })).toHaveCount(0);
+});
+
+// 4523: secili adimin hizli satiri hattin ustundedir; her olcude tasmaz, 768 ve ustunde secili kartla ayni ekranda kalir.
+test('4523 hizli satir tasmaz ve hatla ayni ekranda', async ({ page, ac }) => {
+  const genislik = page.viewportSize()?.width ?? 0;
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
+  await sema.getByRole('button', { name: 'Düzenle' }).click();
+  const kart = sema.locator('[data-hk]').first();
+  await kart.click();
+  const hizli = sema.locator('[data-parca="hizli-satir"]');
+  await expect(hizli).toBeVisible();
+  await expect(hizli.getByLabel('İstasyon')).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  const k = await kutu(hizli);
+  const kart2 = await kutu(kart);
+  const kap = await kutu(sema.locator('.tc-rr1-hatli-kap'));
+  expect(k.x + k.width).toBeLessThanOrEqual(kap.x + kap.width + 1);
+  if (genislik >= 768) {
+    // Adim secilince sayfa hizli satiri uste alir (panele kayip onu gizlemez).
+    await expect(hizli).toBeInViewport();
+    expect(kart2.y + kart2.height - k.y).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+  }
+  if (genislik >= 1280) {
+    // Tek satir: ad, istasyon ve islem ayni hizada.
+    const ad = await kutu(hizli.locator('.tc-rr1-hizli-ad'));
+    const islem = await kutu(hizli.getByLabel('İşlem/adet', { exact: true }));
+    expect(Math.abs(ad.y + ad.height / 2 - (islem.y + islem.height / 2))).toBeLessThanOrEqual(4);
+  }
+});

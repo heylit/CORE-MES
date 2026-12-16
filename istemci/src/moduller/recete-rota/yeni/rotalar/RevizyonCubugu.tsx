@@ -123,16 +123,15 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
       },
     }] : []),
   ];
-  const islemMenusu = <Menu etiket="Rota işlemleri" ogeler={[...menuOgeleri, ...(ust?.ekMenu ?? [])]} />;
   // 4521: Bitir, Onaya gönder, Onayla ve Yürürlüğe al aynı yerde tek düğmedir; ara satır açmaz. Düzenlerken değişiklik varsa düğme
   // "Onaya gönder"dir ve düzenlemeyi de bitirir; notla gönderme, yalnızca onaylama ve geri gönderme "⋯" menüsündedir.
   const anaIs = duzenleniyor ? (
     gonderir && eksikler.length === 0
       ? <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} title={`Düzenlemeyi bitirir ve taslağı onaya gönderir${fark.length > 0 ? ` (${String(fark.length)} değişiklik)` : ''}`}
-          onClick={() => { duzenleme?.yaz(false); gonder(); }}>Onaya gönder</Dugme>
+          aria-label="Onaya gönder" onClick={() => { duzenleme?.yaz(false); gonder(); }}><><span className="tc-rr1-genis-ad">Onaya gönder</span><span className="tc-rr1-dar-ad" aria-hidden="true">Gönder</span></></Dugme>
       : <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" title="Görüntülemeye dön; kayıtlar taslakta kalır" onClick={() => { duzenleme?.yaz(false); }}>Bitir</Dugme>
   ) : gonderir ? (
-    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} onClick={gonder}>Onaya gönder</Dugme>
+    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} aria-label="Onaya gönder" onClick={gonder}><><span className="tc-rr1-genis-ad">Onaya gönder</span><span className="tc-rr1-dar-ad" aria-hidden="true">Gönder</span></></Dugme>
   ) : onaylayabilir && V?.status === 'onay' ? (
     <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => { onaylaSor(V); }}>Onayla</Dugme>
   ) : onaylayabilir && V?.status === 'onayli' ? (
@@ -141,6 +140,9 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         onayMetni: 'Yürürlüğe al', yap: () => eylem('yururlugeAl', V) });
     }}>Yürürlüğe al</Dugme>
   ) : null;
+  // 4523: ana eylem varken "+ Rota" satırdan menüye iner (satır 1280'de tek kalsın; data-ana-eylem CSS'te gizler).
+  const yeniRotaOgesi: MenuOgesi[] = anaIs && rotalar.yeniAc ? [{ anahtar: 'yeni-rota', baslik: 'Bu ürüne başka emir türü için rota', simge: 'plus', sec: rotalar.yeniAc }] : [];
+  const islemMenusu = <Menu etiket="Rota işlemleri" ogeler={[...menuOgeleri, ...yeniRotaOgesi, ...(ust?.ekMenu ?? [])]} />;
   const revSecimi = revs.length === 0 ? (
     taslak ? <span className="tc-rr1-rvchip tc-rr1-rv-taslak"><b>Yeni taslak</b> kaydediliyor</span>
       : <span className="tc-rr1-rvchip tc-rr1-rotayok" data-parca="rota-yok"><Simge ad="route" boyut="k" /> Rota yok</span>
@@ -175,7 +177,8 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
 
   return (
     <div className={`tc-rr1-revbar${durumu && durumu !== 'yururlukte' ? ' tc-rr1-has-open' : ''}`}>
-      <div className="tc-rr1-rv-row tc-rr1-tek-satir" role="toolbar" aria-label={duzenleniyor ? 'Rota düzenleme' : 'Rota'} data-parca={duzenleniyor ? 'duzen-cubugu' : 'rota-satiri'}>
+      <div className="tc-rr1-rv-row tc-rr1-tek-satir" role="toolbar" aria-label={duzenleniyor ? 'Rota düzenleme' : 'Rota'} data-parca={duzenleniyor ? 'duzen-cubugu' : 'rota-satiri'}
+        {...(anaIs ? { 'data-ana-eylem': '' } : {})}>
         {ust?.bas}
         {agac.length > 1 && urunEtiketi}
         {rotalar.satir}
@@ -187,10 +190,10 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         {duzenleniyor && duzen.duzenlenebilir(urunId) && gosterilenAcik && (
           // Yinele yalnız geri alınmış değişiklik varken görünür; çoğu an satırda tek "Geri al" durur.
           <span className="tc-rr1-geri-grup">
-            <Dugme tur="ikincil" simge="back" aria-label="Geri al" disabled={!duzen.geriAlinabilir(urunId)} title="Geri al (Ctrl+Z)"
+            <Dugme tur="ikincil" className="tc-rr1-kd" simge="back" aria-label="Geri al" disabled={!duzen.geriAlinabilir(urunId)} title="Geri al (Ctrl+Z)"
               onClick={() => { duzen.geriAl(urunId, 'geri'); }} />
             {duzen.yinelenebilir(urunId) && (
-              <Dugme tur="ikincil" simge="rotate" aria-label="Yinele" title="Yinele (Ctrl+Y)" onClick={() => { duzen.geriAl(urunId, 'ileri'); }} />
+              <Dugme tur="ikincil" className="tc-rr1-kd" simge="rotate" aria-label="Yinele" title="Yinele (Ctrl+Y)" onClick={() => { duzen.geriAl(urunId, 'ileri'); }} />
             )}
           </span>
         )}

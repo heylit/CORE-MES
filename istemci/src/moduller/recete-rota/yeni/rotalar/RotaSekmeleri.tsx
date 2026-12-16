@@ -27,8 +27,9 @@ export function rotaTurMetni(rota: RotaTanimi, rotalar: readonly RotaTanimi[]): 
 export const turRotasiMi = (rota: RotaTanimi): boolean => !rota.standart && rota.emirTurleri.length === 1;
 
 // satir: sekmeler ve "+ Rota" (3644); ayarAc revizyon çubuğunun "⋯" menüsündedir (3295 a); rotaAdi revizyon satırının başlığıdır.
-interface Parcalar { satir: ReactNode; ayarAc: (() => void) | null; panel: ReactNode; rotaAdi: string | null }
-const BOS: Parcalar = { satir: null, ayarAc: null, panel: null, rotaAdi: null };
+// yeniAc: satırda ana eylem varken "+ Rota" aynı işi "⋯" menüsünden yapar (4523, satır tek kalsın).
+interface Parcalar { satir: ReactNode; ayarAc: (() => void) | null; yeniAc: (() => void) | null; panel: ReactNode; rotaAdi: string | null }
+const BOS: Parcalar = { satir: null, ayarAc: null, yeniAc: null, panel: null, rotaAdi: null };
 
 // 3247 a: ürünün rotaları revizyon çubuğunun üstünde sekme olur; altta seçili rotanın revizyonları durur. Parçalar ayrı döner ki
 // "Adı ve türleri" onaylı ön izlemedeki gibi revizyon satırında dursun.
@@ -158,5 +159,5 @@ export function useRotaSekmeleri(r: RotaEkrani, urunId: string): Parcalar {
       )}
     </>
   );
-  return { satir, ayarAc, panel: panelNode, rotaAdi: aktif?.ad ?? null };
+  return { satir, ayarAc, yeniAc: yetki.rotaTaslakAc ? () => { ac('yeni'); } : null, panel: panelNode, rotaAdi: aktif?.ad ?? null };
 }

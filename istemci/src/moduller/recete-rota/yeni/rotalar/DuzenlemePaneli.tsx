@@ -233,6 +233,10 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
     if (!el || typeof el.scrollIntoView !== 'function') return;
     const k = el.getBoundingClientRect();
     if (k.top >= 0 && k.top < window.innerHeight * 0.6) return;
+    // 4523: düzenlerken hattın üstünde seçili adımın hızlı satırı vardır; sayfa onu üste alacak kadar kayar (hızlı satır, hat ve
+    // sığdığı kadar panel başlığı birlikte görünür). Hızlı satır yoksa eski davranış.
+    const hizli = document.querySelector<HTMLElement>('[data-parca="hizli-satir"]');
+    if (hizli && typeof hizli.scrollIntoView === 'function') { hizli.scrollIntoView({ block: 'start' }); return; }
     el.scrollIntoView({ block: k.height < window.innerHeight ? 'end' : 'start' });
   }, [hatli]);
   if (!a || !sahip) return <BosPanel r={r} />;
@@ -431,13 +435,6 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                 </small>
               </div>
             )}
-            <div className="tc-rr1-alan">
-              <SecimAlani etiket="Giriş yeri" deger={a.girisYeriId ?? ''} kapali={!duzen} bos={girisYeri}
-                secenekler={yerSecenekleri(a.girisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'girisYeriId', v || null), 'Giriş yeri değişti'); }} />
-              <SecimAlani etiket="Çıkış yeri" deger={a.cikisYeriId ?? ''} kapali={!duzen} bos={istasyonYeri}
-                secenekler={yerSecenekleri(a.cikisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'cikisYeriId', v || null), 'Çıkış yeri değişti'); }} />
-              <small className="tc-rr1-ipucu">Varsayılan: üretim akışında Nereden ve Nereye bu yerle dolar. Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur.</small>
-            </div>
             </div>
             <span className="tc-rr1-lbl">Süreler</span>
             {/* Hazırlık bölümü (1310 a): toplam hazırlık = hazırlık + ayar; ayar süresi yalnız "Ayarcı gerekir" işaretliyken girilir.
@@ -485,6 +482,17 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                 <>{' '}<button type="button" className="tc-rr1-linkbtn" onClick={() => { yaz((x) => katalogaDon(x, op), 'Katalog değerlerine dönüldü'); }}>Katalog değerlerine dön ({op.abbr ?? op.code})</button></>
               )}
             </p>
+            {/* 4523: giriş ve çıkış yeri çoğu adımda istasyonun yeridir; süreleri aşağı itmesin diye katlanır, seçili yer varsa açık gelir. */}
+            <details key={`yer${a.id}`} className="tc-rr1-yer-ayrinti" open={Boolean(a.girisYeriId ?? a.cikisYeriId)}>
+              <summary>Giriş ve çıkış yeri <small className="tc-rr1-ipucu">{a.girisYeriId ?? a.cikisYeriId ? 'adıma özel yer seçili' : istasyonYeri}</small></summary>
+            <div className="tc-rr1-alan">
+              <SecimAlani etiket="Giriş yeri" deger={a.girisYeriId ?? ''} kapali={!duzen} bos={girisYeri}
+                secenekler={yerSecenekleri(a.girisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'girisYeriId', v || null), 'Giriş yeri değişti'); }} />
+              <SecimAlani etiket="Çıkış yeri" deger={a.cikisYeriId ?? ''} kapali={!duzen} bos={istasyonYeri}
+                secenekler={yerSecenekleri(a.cikisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'cikisYeriId', v || null), 'Çıkış yeri değişti'); }} />
+              <small className="tc-rr1-ipucu">Varsayılan: üretim akışında Nereden ve Nereye bu yerle dolar. Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur.</small>
+            </div>
+            </details>
           </>
         )}
         </>) },
