@@ -64,6 +64,7 @@ function sunucuKur(): Cagri[] {
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, { malzemeler: [] });
     if (yol === '/satin-alma-talepleri/birlestir') return json(200, talep(99));
+    if (/^\/satin-alma-talepleri\/[^/]+\/incele$/.test(yol)) return json(200, { islendi: true });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return cagrilar;
@@ -464,6 +465,30 @@ describe('4417 iş tuşları', () => {
     await talebiAc('ST-2026-003');
     expect(screen.getByRole('button', { name: 'Siparişe çevir' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
+  });
+
+  it('4507 madde 6: taslak talepte Durum İşleme alınmadı ve gecikme günü; satın almayı yazan açınca incele bir kez çağrılır, okuyan açınca çağrılmaz', async () => {
+    liste = [talep(1, { inceleme: { durum: 'isleme_alinmadi', gecikmeGun: 3, inceleyenAdi: null, zaman: null } }), talep(2, { inceleme: { durum: 'islemde', gecikmeGun: null, inceleyenAdi: 'Deneme Alıcı', zaman: '2026-12-15T07:42:00Z' } })];
+    const cagrilar = sunucuKur();
+    sayfa(YAZAN);
+    const tablo = await screen.findByRole('table', { name: 'Talepler' });
+    const durum = (no: string) => [...tablo.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes(no))?.querySelector('td[data-sutun="durum"]')?.textContent;
+    await waitFor(() => expect(durum('ST-2026-001')).toBe('İşleme alınmadı3 gün gecikti'));
+    expect(durum('ST-2026-002')).toBe('İşlemde');
+    const incele = () => cagrilar.filter((c) => c.yol.endsWith('/incele')).map((c) => c.yol);
+    await talebiAc('ST-2026-001');
+    await waitFor(() => expect(incele()).toEqual([`/satin-alma-talepleri/${talep(1).id}/incele`]));
+    expect(screen.getByText('Henüz açılmadı')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Taleplere dön' }));
+    await talebiAc('ST-2026-002');
+    expect((await screen.findByText('İşleme alan')).nextElementSibling?.textContent).toBe('Deneme Alıcı · 15.12.2026 10:42');
+    expect(incele()).toHaveLength(1);
+    cleanup();
+    const okuyan = sunucuKur();
+    sayfa(OKUYAN);
+    await talebiAc('ST-2026-001');
+    await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    expect(okuyan.some((c) => c.yol.endsWith('/incele'))).toBe(false);
   });
 
   it('4469, 4507: kalem satırı açılınca kart ayrıntısı kalem tablosunun alt satırında başlıklı föy kartıdır; her ad değeriyle bir çifttir', async () => {

@@ -82,3 +82,11 @@ export function kartKarsiligi(kart: { birim: string | null; stokBirimi?: string 
   const ayni = (kart.birim ?? '').trim().toLocaleLowerCase('tr-TR') === kucuk;
   return miktar === null || !ayni ? birim : `${yaklasik(Number(miktar) * kart.birimKg)} kg (${birim})`;
 }
+
+// 4507 (madde 6): taslak talebin işleme alınma durumu sunucudan gelir; burada yalnız metin ve renk.
+const INCELEME: Record<NonNullable<Talebim['inceleme']>['durum'], { metin: string; ton: RozetTonu }> = {
+  talepte: { metin: 'Talepte', ton: 'uyari' }, islemde: { metin: 'İşlemde', ton: 'bilgi' }, isleme_alinmadi: { metin: 'İşleme alınmadı', ton: 'hata' },
+};
+export function incelemeRozeti(t: Pick<Talebim, 'inceleme'>): { metin: string; ton: RozetTonu; gecikme: number | null } | null {
+  return t.inceleme ? { ...INCELEME[t.inceleme.durum], gecikme: t.inceleme.gecikmeGun } : null;
+}

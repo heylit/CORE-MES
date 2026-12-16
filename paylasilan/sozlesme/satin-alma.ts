@@ -15,6 +15,8 @@ import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
 
 // 4416 a: görünen talep statüsü zodsuz dosyadadır (istemci değer olarak ithal eder).
 export { TALEP_STATULERI, TALEP_STATU_ADLARI, type TalepStatusu } from './talep-statu-sabitleri.ts';
+export const TALEP_INCELEME_DURUMLARI = ['talepte', 'islemde', 'isleme_alinmadi'] as const;
+export type TalepIncelemeDurumu = (typeof TALEP_INCELEME_DURUMLARI)[number];
 export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
 export const TEDARIKCI_DURUMLARI = ['onayli', 'deneme', 'askida'] as const;
@@ -1112,6 +1114,8 @@ export const talebimSemasi = z.object({
   durum: z.enum(TALEP_DURUMLARI),
   // 4420 E2: hesaplanan statü; talep onayı reddedildiyse ret notu (sahibinde düzeltilir).
   statu: z.enum(TALEP_STATULERI).optional(),
+  // 4507 (madde 6): taslak talepte satın almanın işleme alıp almadığı; gecikme gün sayısı yalnız İşleme alınmadı'da.
+  inceleme: z.object({ durum: z.enum(TALEP_INCELEME_DURUMLARI), gecikmeGun: z.number().int().positive().nullable(), inceleyenAdi: z.string().nullable(), zaman: z.string().nullable() }).nullable().optional(),
   talepOnayiReddi: z.string().nullable().optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
@@ -1358,6 +1362,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-on-talepleri': { cevap: OnTalepleriCevabi };
   'POST /satin-alma-on-talepleri/yoksay': { govde: z.input<typeof onTalepYoksayGovdesi>; cevap: { tamam: true } };
   'POST /satin-alma-on-talepleri/geri-al': { govde: z.input<typeof onTalepGeriAlGovdesi>; cevap: { tamam: true } };
+  'POST /satin-alma-talepleri/:id/incele': { cevap: { islendi: boolean } };
   'POST /satin-alma-talepleri/:id/kaydet': { govde: z.input<typeof talepKaydetGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talebimi-duzenle': { govde: z.input<typeof talebimiDuzenleGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/guncelleme-ac': { govde: z.input<typeof talebimGuncellemeGovdesi>; cevap: Talebim };
@@ -1854,3 +1859,4 @@ export const onayliListeCevabi = z.object({
   projeMusterileri: z.array(z.object({ projeId: z.number().int().positive(), musteriFirmaId: firmaKimligi, musteriAd: z.string() })),
 });
 export type OnayliListeCevabi = z.output<typeof onayliListeCevabi>;
+export const inceleCevabi = z.object({ islendi: z.boolean() });

@@ -6,7 +6,7 @@ import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TalepIncelemeDurumu, TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -1596,6 +1596,7 @@ export function herkesGorunumu(b: Talebim): Talebim {
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
     // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
     ...(b.proje === undefined ? {} : { proje: b.proje }),
+    ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
     rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
     kalemler: b.kalemler.map((k) => ({
@@ -2344,6 +2345,16 @@ const gunSayisi = (tarih: string): number => Date.UTC(Number(tarih.slice(0, 4)),
 // b - a, takvim günü.
 export const gunFarki = (a: string, b: string): number => gunSayisi(b) - gunSayisi(a);
 // Başlangıç gününden sonra bugüne kadar (bugün dahil) geçen iş günleri.
+// 4507 (madde 6): taslak talepte işleme alınma durumu. Süre (iş günü) taslağa girişten sayılır; süre dolunca İşleme alınmadı ve
+// gecikme 1'den başlar, her iş günü artar. Taslak olmayan talepte yoktur (bugünkü statü geçerlidir).
+export function incelemeDurumu(t: { durum: string; incelendi: boolean; durumGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
+  { durum: TalepIncelemeDurumu; gecikmeGun: number | null } | null {
+  if (t.durum !== 'taslak') return null;
+  if (t.incelendi) return { durum: 'islemde', gecikmeGun: null };
+  const gecen = isGunuFarki(t.durumGunu, bugun, isGunleri);
+  return sure !== null && gecen >= sure ? { durum: 'isleme_alinmadi', gecikmeGun: gecen - sure + 1 } : { durum: 'talepte', gecikmeGun: null };
+}
+
 export function isGunuFarki(baslangic: string, bugun: string, isGunleri: ReadonlySet<string>): number {
   let n = 0;
   for (const g of isGunleri) if (g > baslangic && g <= bugun) n += 1;

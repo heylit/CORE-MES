@@ -829,6 +829,18 @@ export async function karsilamaLogoHatasiYaz(db: Db, siparisSatirId: number, hat
     WHERE id = $1 AND logo_karsilama_durumu IS DISTINCT FROM 'gonderildi'`, [siparisSatirId, hata]);
 }
 
+// 4507 (madde 6): talebin işleme alınması. Yalnız ilk yazılan kalır (iki satın almacı aynı anda açsa da); sürüm ve güncelleme değişmez.
+export interface TalepIncelemeSatiri { talepId: string; durumZamani: Date; incelemeZamani: Date | null; inceleyenKisiId: number | null }
+export function talepIncelemeleriOku(db: Db, talepIdleri: readonly string[]): Promise<TalepIncelemeSatiri[]> {
+  return db.sorgu<TalepIncelemeSatiri>(
+    `SELECT id AS "talepId", durum_zamani AS "durumZamani", inceleme_zamani AS "incelemeZamani", inceleyen_kisi_id AS "inceleyenKisiId"
+       FROM satin_alma_talep WHERE id = ANY($1::uuid[])`, [talepIdleri]);
+}
+export async function talepIncele(db: Db, talepId: string, kisiId: number): Promise<boolean> {
+  return (await db.sorgu('UPDATE satin_alma_talep SET inceleme_zamani = now(), inceleyen_kisi_id = $2 WHERE id = $1 AND inceleme_zamani IS NULL RETURNING id',
+    [talepId, kisiId])).length === 1;
+}
+
 export async function hareketEkle(db: Db, talepId: string, id: string, metin: string, kisiId: number | null): Promise<void> {
   await db.sorgu('INSERT INTO satin_alma_hareket (id, talep_id, kisi_id, metin) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING',
     [id, talepId, kisiId, metin]);

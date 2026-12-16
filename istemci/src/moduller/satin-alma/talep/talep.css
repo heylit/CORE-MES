@@ -378,3 +378,4 @@
 .sa-talep-kalemler .tc-kt-ayrinti { margin: 0; padding: var(--b-3); border-radius: 0; border-top: var(--cizgi-ince) solid var(--edge); }
 .sa-talep-kalemler .tc-kt-ekle { padding: var(--b-2) var(--b-3); }
 .sa-talep-cizim { display: grid; gap: var(--b-2); padding: var(--b-2) var(--b-3); }
+.sa-tl-durum { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
