@@ -121,16 +121,23 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
       <Pencere acik={secili !== null} kapat={() => seciliYaz(null)} baslik={secili === null ? 'Logo' : `Logo · ${secili.logoNo}`} tur="yan">
         {secili !== null && <AynaAyrintisi tur={tur} a={secili} kalemDegisti={() => kalemDegisti(secili)} />}
       </Pencere>
-      <OnayPenceresi
+      {/* Engelleyen kalem eksiği varken açma düğmesi kapalıdır; sunucu da almaz (aynı kural). */}
+      <Pencere
         acik={alinacak !== null}
+        kapat={() => alinacakYaz(null)}
         baslik={`CORE'a al: Logo ${alinacak?.logoNo ?? ''}`}
-        onayMetni={`${t.belge.charAt(0).toLocaleUpperCase('tr')}${t.belge.slice(1)} aç`}
-        yukleniyor={al.isPending}
-        vazgec={() => alinacakYaz(null)}
-        onayla={() => { if (alinacak !== null) al.mutate({ a: alinacak, onay: null }); }}
+        alt={(
+          <>
+            <Dugme onClick={() => alinacakYaz(null)} disabled={al.isPending} data-ilk-odak>Vazgeç</Dugme>
+            <Dugme tur="birincil" yukleniyor={al.isPending} disabled={alinacak === null || engelliKalemler(alinacak) > 0}
+              onClick={() => { if (alinacak !== null) al.mutate({ a: alinacak, onay: null }); }}>
+              {`${t.belge.charAt(0).toLocaleUpperCase('tr')}${t.belge.slice(1)} aç`}
+            </Dugme>
+          </>
+        )}
       >
         {alinacak !== null && <AlmaOzeti tur={tur} a={alinacak} />}
-      </OnayPenceresi>
+      </Pencere>
       <OnayPenceresi
         acik={onay !== null}
         baslik="CORE'a al"
@@ -146,14 +153,18 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   );
 }
 
-// 4540 (4): alma onayının içi: açılacak kayıt, Logo künyesi ve kalemler; CORE'da kartı olmayan kalem ayrıca yazılır.
+// Logo'da tamamı sevk edilmiş sipariş satırı ve karşılanmış talep satırı alınmaz ama fişi durdurmaz (yalnız kalan satırlar açılır); diğer kalem eksikleri durdurur.
+const DURDURMAYAN_EKSIK = new Set(['Sevk edilmiş', 'Karşılanmış']);
+const engelliKalemler = (a: Satir): number => a.satirlar.filter((s) => s.eksik !== null && !DURDURMAYAN_EKSIK.has(s.eksik)).length;
+
+// 4540 (4): alma onayının içi: açılacak kayıt, Logo künyesi ve kalemler; eksikli kalem ayrıca yazılır.
 function AlmaOzeti({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: Satir }) {
   const t = AYNA_TURU[tur];
-  const kartsiz = a.satirlar.filter((s) => s.eksik !== null).length;
+  const kartsiz = engelliKalemler(a);
   return (
     <>
       <p>{`CORE'da ${tur === 'satin-alma-talebi' ? 'taslak ' : ''}${t.belge} açılır. Logo'daki fişe yazılmaz; aynı fiş bir daha alınmaz.`}</p>
-      <dl className="tc-ayna-kunye">
+      <dl className="tc-ayna-kunye tc-ayna-alma-kunye">
         <div><dt>Logo no</dt><dd>{a.logoNo}</dd></div>
         <div><dt>Tarih</dt><dd>{tarihMetni(a.tarih)}</dd></div>
         {t.firma !== null && <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>}
@@ -164,12 +175,12 @@ function AlmaOzeti({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: Satir }) {
           {a.satirlar.map((s, i) => (
             <li key={`${s.kod ?? ''}-${String(i)}`}>
               <span>{s.kod ?? '—'}</span> {s.ad ?? ''}{s.miktar === null ? '' : ` · ${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}
-              {s.eksik !== null && <> <Rozet ton="uyari">{s.eksik}</Rozet></>}
+              {s.eksik !== null && <> <Rozet ton={DURDURMAYAN_EKSIK.has(s.eksik) ? 'bilgi' : 'uyari'}>{DURDURMAYAN_EKSIK.has(s.eksik) ? `${s.eksik}, alınmaz` : s.eksik}</Rozet></>}
             </li>
           ))}
         </ul>
       )}
-      {kartsiz > 0 && <p role="alert">{`${String(kartsiz)} kalemde eksik var; eksik giderilmeden alınmaz. Kartı olmayan kalemi önce CORE'a alın ya da eşleştirin.`}</p>}
+      {kartsiz > 0 && <p role="alert">{`${String(kartsiz)} kalemde eksik var; eksik giderilmeden alınmaz. Kartı olmayan kalemi önce yan pencerede CORE'a alın ya da eşleştirin.`}</p>}
     </>
   );
 }
