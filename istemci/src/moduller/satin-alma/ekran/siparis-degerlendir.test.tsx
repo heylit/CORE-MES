@@ -58,8 +58,13 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); bildirimYoluKur(null); tabloTercihleriniSifirla(); localStorage.clear(); });
 
-const durumSecimi = () => screen.getAllByLabelText('Durum').find((x) => x.tagName === 'SELECT') as HTMLSelectElement;
-const durumSec = (deger: string) => fireEvent.change(durumSecimi(), { target: { value: deger } });
+// 4547: Durum açılır liste değil, sayılı çip grubudur (Talepler gibi).
+const DURUM_ADI: Record<string, string> = { 'onaylandi': 'Onaylandı', 'degerlendirme': 'Değerlendirme bekliyor', 'acik': 'Açık', 'geciken': 'Geciken', 'hafta': 'Bu hafta gelecek', 'logo-fark': "Logo'da fark", 'tamam': 'Tamamlanan', 'hepsi': 'Tümü' };
+const durumGrubu = () => screen.getByRole('group', { name: 'Durum' });
+const secenekler = () => within(durumGrubu()).getAllByRole('button').map((b) => b.textContent?.trim() ?? '');
+const durumDugmesi = (d: string) => within(durumGrubu()).getAllByRole('button').find((b) => (b.textContent?.trim() ?? '').replace(/ \d+$/, '') === DURUM_ADI[d])!;
+const durumSec = (d: string) => fireEvent.click(durumDugmesi(d));
+const seciliDurum = () => Object.keys(DURUM_ADI).find((d) => durumDugmesi(d)?.getAttribute('aria-pressed') === 'true');
 const satir = (no: string) => screen.getAllByRole('row').find((r) => within(r).queryByText(no) !== null)!;
 const pencere = () => screen.getByRole('dialog', { name: /Sipariş değerlendirmesi/ });
 const sec = (olcut: string, deger: 'Uygun' | 'Uygun değil') =>
@@ -67,10 +72,9 @@ const sec = (olcut: string, deger: 'Uygun' | 'Uygun değil') =>
 const kaydetDugmesi = () => within(pencere()).getByRole('button', { name: /kaydet$/ }) as HTMLButtonElement;
 
 describe('4509 D4: Siparişler değerlendirme', () => {
-  it('Durum seçiminde "Değerlendirme bekliyor (1)"; seçilince yalnız bekleyen satır, uyarı rozeti ve Değerlendir düğmesi', () => {
+  it('Durum seçiminde "Değerlendirme bekliyor 1"; seçilince yalnız bekleyen satır, uyarı rozeti ve Değerlendir düğmesi', () => {
     ciz(['satin-alma.oku', 'satin-alma.yaz']);
-    const secim = durumSecimi();
-    expect([...secim.options].map((o) => o.textContent)).toContain('Değerlendirme bekliyor (1)');
+    expect(secenekler()).toContain('Değerlendirme bekliyor 1');
     durumSec('degerlendirme');
     expect(screen.queryByText('ORN-SP-2')).toBeNull();
     const r = satir('ORN-SP-1');

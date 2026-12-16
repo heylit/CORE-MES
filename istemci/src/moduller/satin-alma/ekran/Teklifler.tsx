@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
@@ -9,6 +10,9 @@ import { tekliflerSecimi, teklifListesi, type FirmaSatiri, type TeklifSatiri } f
 import { go, teklifIstendiIsaretle } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, norm, todayStr } from '../merkez/util.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
+import { approvalState } from '../merkez/calc.ts';
+import { eylemAdresi } from '../talep/eylem-adresi.ts';
+import { islemSutunu, type SatirIslemi } from './islem-sutunu.tsx';
 import { useSaIzgara } from './izgara.tsx';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 
@@ -43,7 +47,10 @@ export function Teklifler() {
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [belge, belgeYaz] = useState<{ talepId: string; firmaId: string } | null>(null);
   const logo = useKurumLogosu(belge !== null);
-  const yazar = useYetki().var('satin-alma.yaz');
+  const yetki = useYetki();
+  const yazar = yetki.var('satin-alma.yaz');
+  const onaylar = yetki.var('satin-alma.onayla');
+  const git = useNavigate();
   const [yeniRfq, yeniRfqYaz] = useState(false);
   const bugun = todayStr();
   const kilit = fiyatKilitli();
@@ -85,8 +92,18 @@ export function Teklifler() {
     {
       anahtar: 'secilen', baslik: 'Seçilen / siparişte', kirilmaz: true, csv: (s) => `seçilen ${oran(s.secilen, s.kalem) || '–'}, siparişte ${oran(s.sipariste, s.kalem) || '–'}`,
       hucre: (s) => <span className="sa-ekran-govde"><span>{s.secilen ? oran(s.secilen, s.kalem) : '–'}</span><small>{`siparişte ${s.sipariste ? oran(s.sipariste, s.kalem) : '–'}`}</small></span>,
-    },
+    },    // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi); satıra basmak da aynı adımı açar.
+    islemSutunu<TeklifSatiri>((s) => [teklifIslemi(s)]),
   ];
+  function teklifIslemi(s: TeklifSatiri): SatirIslemi | null {
+    if ((s.durum === 'draft' || s.durum === 'rfq') && yazar) return { etiket: 'Teklif gir', simge: 'tag', yap: () => { go('request', s.talepId, 'quotes'); } };
+    if (s.durum === 'eval' && yazar) return { etiket: 'Karşılaştır', simge: 'list', yap: () => { go('request', s.talepId, 'compare'); } };
+    if (s.durum !== 'approval') return null;
+    const r = S.requests[s.talepId];
+    const onayli = r !== undefined && approvalState(r).state === 'approved';
+    if (onayli) return yazar ? { etiket: 'Siparişe çevir', simge: 'cart', yap: () => { void git(eylemAdresi({ id: s.talepId }, 'siparis')); } } : null;
+    return onaylar ? { etiket: 'Teklifi onayla', simge: 'check', yap: () => { void git(eylemAdresi({ id: s.talepId }, 'onay')); } } : null;
+  }
   const pdfAc = S.istekFormu ? (talepId: string, firmaId: string) => { belgeYaz({ talepId, firmaId }); } : null;
   const firmaHucresi: Record<string, (f: FirmaSatiri, s: TeklifSatiri) => ReactNode> = {
     rfq: (f, s) => {
@@ -133,13 +150,11 @@ export function Teklifler() {
           arama: { deger: ara, degistir: araYaz, etiket: 'Tekliflerde ara', yerTutucu: 'RFQ no, talep, kalem ya da tedarikçi' },
           csv: { ad: 'teklifler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-teklifler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
-          sag: (
-            <>
-              <Secim etiket="Durum" value={durum} onChange={(e) => { durumYaz(e.target.value as Durum); }}
-                secenekler={DURUMLAR.map(([k, l, f]) => ({ deger: k, baslik: `${l} (${String(hepsi.filter(f).length)})` }))} />
-              {izgara.araclar}
-            </>
-          ),
+          // 4547: durum çipleri sayısıyla (Talepler gibi).
+          suzgec: { etiket: 'Durum', secili: durum, sec: (d) => { durumYaz(d as Durum); },
+            secenekler: DURUMLAR.map(([k, l, f]) => ({ deger: k, baslik: `${l} ${String(hepsi.filter(f).length)}` })) },
+          ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}),
+          sag: izgara.araclar,
         }} />
       {(() => {
         const r = belge ? S.requests[belge.talepId] : undefined;
