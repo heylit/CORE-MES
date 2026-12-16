@@ -93,6 +93,23 @@ describe('Kabuk: ikinci menü', () => {
     expect(within(ikinci()).getByRole('group', { name: 'Sistem' })).toBeTruthy();
   });
 
+  it('gizli madde şeritte çizilmez; kendi adresinde onu kapsayan görünür madde etkindir, gizli maddesi kalmayan grup düşer (4520)', () => {
+    const menu: IkinciMenu = {
+      ...MENU,
+      gruplar: [
+        { maddeler: [
+          { anahtar: 'yeni', baslik: 'Yeni kayıt', yol: '/stok/yeni', simge: 'plus', islem: 'ornek.oku', gizli: true },
+          { anahtar: 'ana', baslik: 'Genel', yol: '/stok', simge: 'list', islem: 'ornek.oku' },
+        ] },
+        { baslik: 'Gizli grup', maddeler: [{ anahtar: 'g', baslik: 'Gizli', yol: '/stok/g', simge: 'grid', islem: 'ornek.oku', gizli: true }] },
+      ],
+    };
+    ciz({ adres: '/stok/yeni', menu });
+    expect(maddeler()).toEqual(['/stok']);
+    expect(etkin()).toEqual(['/stok']);
+    expect(within(ikinci()).queryByRole('group', { name: 'Gizli grup' })).toBeNull();
+  });
+
   it('hiç maddesi kalmayan menü hiç açılmaz ve ana menü daralmaz', () => {
     ciz({ islemler: ['baska.islem'] });
     expect(screen.getByText('icerik')).toBeTruthy();
