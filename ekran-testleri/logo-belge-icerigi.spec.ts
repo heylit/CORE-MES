@@ -1,7 +1,9 @@
-import { expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
+import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { ADRES, expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 
 // 4180: "Logo'da ara" penceresinde belge içeriği telefonda uzar; "Sonuçlara dön" kaydırınca da görünür kalır ve toplamlar hizalı
-// (4515: satış listelerinde "Logo'da ara" kalktı; pencere satın alma siparişlerinde denenir)
+// (4515: listelerde "Logo'da ara" kalktı; pencere satış siparişi ayrıntısındaki "Logo'da ara ve bağla"dan açılır)
 // sarılır. Cevaplar yönlendirilir (Logo'ya istek yok); veriler uydurmadır (ORN-).
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -12,37 +14,58 @@ const satir = (i: number) => ({
 const ICERIK = {
   durum: 'tamam', ileti: null, fiyatGorunur: true,
   belge: {
-    tur: 'satin-alma-siparisi', logoKayitNo: 41, no: 'ORN-SS-141', belgeNo: 'ORN-MS-778', tarih: '2026-11-12', iptal: false, cariKodu: 'ORN-C-1001',
+    tur: 'satis-siparisi', logoKayitNo: 41, no: 'ORN-SS-141', belgeNo: 'ORN-MS-778', tarih: '2026-11-12', iptal: false, cariKodu: 'ORN-C-1001',
     cariAdi: 'ORN Deneme Makina', odemePlani: 'ORN-30G', projeKodu: 'ORN-PRJ-7', dovizTuru: 0, kur: '1',
     brut: '1250000', iskonto: '12345.67', kdv: '247530.87', net: '1485185.2', satirlar: [1, 2, 3, 4, 5, 6, 7, 8].map(satir),
   },
 };
-const ARAMA = {
-  durum: 'tamam', ileti: null, fiyatGorunur: true, belgeler: [{
+// saat-serbest: sipariş tarihi ve termin sunucunun bugününe göre denetlenir; tarayıcı saati sunucuyla aynı kalmalı.
+const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+// Logo'ya bağlı olmayan gerçek satış siparişi (örnek müşteri ve satılan kart); ayrıntısında "Logo'da ara ve bağla" çıkar.
+async function siparisAc(page: Page): Promise<{ id: number; no: string }> {
+  const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
+    .firmalar.find((f) => f.tur !== 'tedarikci');
+  const kart = (await (await page.request.get(`${ADRES}/api/siparisler/malzeme-secenekleri`)).json() as { satirlar: { no: number }[] }).satirlar[0];
+  test.skip(firma === undefined || kart === undefined, 'örnek veride müşteri firması ya da satılan kart yok');
+  const c = await page.request.post(`${ADRES}/api/siparisler/ekle`, {
+    headers: { 'istek-kimligi': randomUUID() },
+    data: {
+      firmaId: firma?.id, musteriSiparisNo: null, siparisTarihi: gun(0), termin: gun(30), kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      satirlar: [{ malzemeNo: kart?.no, miktar: '40', birimFiyat: '10', termin: null, aciklama: null }],
+    },
+  });
+  expect(c.status(), await c.text()).toBe(200);
+  const id = (await c.json() as { id: number }).id;
+  return { id, no: (await (await page.request.get(`${ADRES}/api/siparisler/${String(id)}`)).json() as { no: string }).no };
+}
+const arama = (no: string) => ({
+  durum: 'tamam', ileti: null, fiyatGorunur: true,
+  baglanacak: { no, tarih: gun(0), engel: null, tutar: { kdvHaric: '400.00', kdvDahil: '480.00', paraBirimi: 'TRY' } },
+  belgeler: [{
     logoKayitNo: 41, no: 'ORN-SS-141', belgeNo: null, tarih: '2026-11-12', cariKodu: 'ORN-C-1001', cariAdi: 'ORN Deneme Makina', projeKodu: null,
     projeAdi: null, aciklama: null, tutar: '1485185.2', dovizTuru: null, iptal: false, satirSayisi: 8,
     satirlar: [{ kod: 'ORN-MLZ-0041', ad: 'ORNEK Parca 1', miktar: '10', birim: 'ADET', aciklama: null }], core: null,
+    bagla: { uygun: true, neden: null },
   }],
-};
+});
 
 for (const [ad, ek] of [['', ''], [' %130 yazı', YAZI_130]] as const) {
   test(`uzun belge${ad}: telefonda "Sonuçlara dön" kaydırınca görünür; toplamlar her genişlikte hizalı`, async ({ page, ag, ac }) => {
     const telefon = (page.viewportSize()?.width ?? 1280) < 768;
+    const siparis = await siparisAc(page);
+    // Sipariş Logo'ya gitmemiş (sırada) görünür: ayrıntıda "Logo'da ara ve bağla" çıkar.
+    await page.route('**/api/logo/belge-durumlari?*', (r) => {
+      const idler = (new URL(r.request().url()).searchParams.get('id') ?? '').split(',').filter(Boolean).map(Number);
+      return r.fulfill({ json: { durumlar: idler.map((id) => ({ id, durum: 'sirada', kayitNo: null, neden: null, elle: false })) } });
+    });
     await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
     await page.route('**/api/logo/belge-icerigi-durumu', (r) => r.fulfill({ json: { acik: true } }));
-    await page.route('**/api/logo/belge-ara?*', (r) => r.fulfill({ json: ARAMA }));
-    await page.route('**/api/logo/belge-icerigi/satin-alma-siparisi/41', (r) => r.fulfill({ json: ICERIK }));
-    // 4291: sipariş yazabilen pencerede alma parçasını görür; içerik görünümü okuma kipindedir, bu yüzden oturumdan yazma işlemi çıkarılır.
-    await page.route('**/api/oturum', async (r) => {
-      const cevap = await r.fetch();
-      const govde = await cevap.json() as { kullanici?: { islemler?: string[] } };
-      if (govde.kullanici?.islemler !== undefined) govde.kullanici.islemler = govde.kullanici.islemler.filter((i) => i !== 'siparisler.yaz');
-      await r.fulfill({ response: cevap, json: govde });
-    });
-    await ac('/satin-alma/siparisler');
+    await page.route('**/api/logo/belge-ara?*', (r) => r.fulfill({ json: arama(siparis.no) }));
+    await page.route('**/api/logo/belge-icerigi/satis-siparisi/41', (r) => r.fulfill({ json: ICERIK }));
+    await ac(`/siparisler/${String(siparis.id)}`);
     if (ek !== '') await page.addStyleTag({ content: ek });
-    await page.getByRole('button', { name: "Logo'da ara" }).click({ timeout: 25_000 });
-    const pencere = page.getByRole('dialog', { name: "Logo'da satın alma siparişi ara" });
+    await page.getByRole('button', { name: "Logo'da ara ve bağla" }).click({ timeout: 25_000 });
+    const pencere = page.getByRole('dialog', { name: "Logo'da satış siparişi ara" });
     await pencere.getByLabel('Aranan').fill('ORN-MLZ-0041');
     await pencere.getByRole('button', { name: 'Ara', exact: true }).click();
     await pencere.getByRole('button', { name: 'İçeriği gör' }).first().click();
