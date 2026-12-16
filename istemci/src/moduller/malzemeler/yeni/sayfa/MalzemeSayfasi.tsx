@@ -126,9 +126,6 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
   }, [eylem, adresYaz]);
 
   const eylemler: MenuOgesi[] = [
-    ...(yetki.yaz ? [
-      { anahtar: 'sablon', baslik: 'Şablon yap', simge: 'file' as const, sec: () => git.yeniKart({ sablonYap: kart.kimlik }) },
-    ] : []),
     ...(!hizmet && yetki.etiketMerkezi ? [{ anahtar: 'etiket', baslik: "Etiket Merkezi'nde bas", simge: 'printer' as const, sec: () => { git.etiketMerkezi([kart.no]); } }] : []),
     { anahtar: 'saha', baslik: 'Saha görünümü', simge: 'scan', sec: () => pencereYaz({ tur: 'saha' }) },
     // Kartın kullanılıp kullanılmadığını ve kimin silebileceğini sunucu bilir (2114-1 a); ret iletisi bildirimde görünür.

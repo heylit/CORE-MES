@@ -14,7 +14,7 @@ import { AktifSuzgecler, Suzgecler } from '../../katalog/Suzgecler.tsx';
 import { suzulmus, type FiltreSecimi } from '../../katalog/liste.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
 import { OnayRozeti } from '../OnayRozeti.tsx';
-import { BagDugmesi, Cip, CipGrubu, Tamam, Yardim } from '../parcalar.tsx';
+import { Cip, CipGrubu, Tamam, Yardim } from '../parcalar.tsx';
 
 const OZET_ADIMI = 6;
 // Enter, katalogda aynı kart varken yeni kart açmaz (mükerrer kart açılmasın); kalitesiz metni yeniKart kendisi geri çevirir.
@@ -58,9 +58,6 @@ export function Baslangic() {
           </button>
         ))}
       </div>
-      <Yardim>
-        Hazır ve kayıtlı şablonların için <BagDugmesi tikla={() => { s.git.sablonlar(); }}>Şablonlar</BagDugmesi> sayfasını kullanabilirsin.
-      </Yardim>
     </>
   );
 }

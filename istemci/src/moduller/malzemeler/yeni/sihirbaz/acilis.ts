@@ -1,9 +1,8 @@
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
-import type { KatalogKarti, Sablon } from '../tipler.ts';
+import type { KatalogKarti } from '../tipler.ts';
 import { ALT_BAG, kopyala, RECETE_KAYNAGI, type AltBag, type Taslak } from './durum.ts';
-import type { SablonAlanlari } from './turler.ts';
 
 export interface Acilis { taslak: Taslak; adim: number; ileti: string | null }
 
@@ -74,30 +73,3 @@ export function kopyalaAcilisi(kart: KatalogKarti, b: KuralBaglami): Acilis {
   return { ...a, ileti: 'Kopya oluşturuldu; ERP kodu boş. Teknik resim no ve revizyon aynı kalırsa kayıtta mükerrer uyarısı çıkar.' };
 }
 
-// Prototipte `applyTpl`: hazır ve kayıtlı şablonlar aynı biçimdedir.
-export function sablonTaslagi(id: string, kayitli: readonly Sablon[], b: KuralBaglami): Acilis | null {
-  const t = ([...kayitli, ...S.SYS_TPL] as SablonAlanlari[]).find((x) => x.id === id);
-  if (!t) return null;
-  if (t.tur && t.tur !== 'hammadde') {
-    const d: Taslak = { ...K.newDraft(b), tur: t.tur, g: kopyala(t.g ?? {}), bom: kopyala(t.bom ?? []), ops: kopyala(t.ops ?? []) };
-    d.com = { ...d.com, ...kopyala(t.com ?? {}) };
-    return { taslak: d, adim: 1, ileti: `"${t.ad}" uygulandı.` };
-  }
-  const fam = t.fam;
-  if (!fam || !b.t.FAMS[fam]) return null;
-  const d: Taslak = { ...K.newDraft(b), fam, cls: t.cls ?? null, grade: t.grade ?? null, opts: kopyala(t.opts ?? {}), ov: kopyala(t.ov ?? {}) };
-  if (t.custom) d.custom = kopyala(t.custom);
-  d.com = { ...d.com, ...kopyala(t.com ?? {}) };
-  const form = t.form ? S.FORMS[t.form] : undefined;
-  if (t.form && form) {
-    d.form = t.form;
-    d.dims = { ...form.def, ...(t.dims ?? {}) };
-  }
-  d.stds = kopyala(t.stds ?? []);
-  if (t.tol) d.tol = t.tol;
-  return {
-    taslak: d,
-    adim: 2,
-    ileti: `"${t.ad}" uygulandı. ${t.form ? 'Ölçüleri kontrol edip ilerle.' : 'Formu ve ölçüleri seç.'}`,
-  };
-}

@@ -12,7 +12,6 @@ export interface EkranSecimi {
   kaliteArama: string;
   tumFormlar: boolean;
   tumSecenekler: boolean;
-  sablonAcik: boolean;
   sonKayit: string | null;
   // Son kaydedilen kartın stok kodu (4352: rotaya dönüşte kart koduyla bulunur).
   sonKod?: string | null;

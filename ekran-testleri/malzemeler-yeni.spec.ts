@@ -16,8 +16,9 @@ test.describe('M0 iskelet', () => {
   });
 
   test("eski görünüm yoktur: kişi menüsünde geçiş çıkmaz, eski adres Katalog'a döner", async ({ page, ag, ac }) => {
+    // 4520 a: Şablonlar kalktı; eski adresi Katalog'a döner.
     await ac('/malzemeler/sablonlar');
-    await expect(page.getByRole('region', { name: 'Hazır şablonlar' })).toBeVisible();
+    await expect(page).toHaveURL(/\/malzemeler$/);
     await page.getByRole('button', { name: 'Hesap' }).click();
     await expect(page.getByRole('menuitem', { name: 'Eski görünüm' })).toHaveCount(0);
     await ac('/malzemeler/eski');
@@ -316,23 +317,7 @@ test.describe('M2 katalog', () => {
   });
 });
 
-test.describe('M4 şablonlar ve kılavuz', () => {
-  test('Şablonlar: hazır şablonlar görünür, sayfa yatay taşmaz; karta basınca sihirbaz şablonla açılır', async ({ page, ac, ag }) => {
-    await ac('/malzemeler/sablonlar');
-    const hazir = page.getByRole('region', { name: 'Hazır şablonlar' });
-    await expect(hazir.getByRole('listitem').first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    const ilk = hazir.getByRole('listitem').first().getByRole('button').first();
-    const ad = (await ilk.locator('b').innerText()).trim();
-    await ilk.click();
-    // Sihirbaz şablonu uygulayınca sorguyu adresten siler (M1); şablonun uygulandığı bildirimden görülür.
-    await expect(page).toHaveURL(/\/malzemeler\/yeni/);
-    await expect(page.getByRole('navigation', { name: 'Adımlar' })).toBeVisible();
-    await expect(page.getByText(`"${ad}" uygulandı`, { exact: false }).first()).toBeVisible();
-    expect(ag.yazmalar).toEqual([]);
-    expect(ag.hatalar).toEqual([]);
-  });
-
+test.describe('M4 Logo gönderimi ve kılavuz', () => {
   test('Logo gönderimi Ayarlar sayfasının bölümüdür; eski adres oraya yönlenir, yazma yok, sayfa yatay taşmaz (497/6 a, 4520 a)', async ({ page, ac, ag }) => {
     await ac('/malzemeler/logo');
     await expect(page).toHaveURL(/\/malzemeler\/ayarlar\?kisim=logo$/);
