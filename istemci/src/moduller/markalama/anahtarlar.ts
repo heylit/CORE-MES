@@ -6,6 +6,7 @@ export const anahtarlar = {
   emirler: (tanimId: number) => ['markalama', 'emirler', tanimId] as const,
   birimler: (suzgec: string) => ['markalama', 'birimler', suzgec] as const,
   istasyonlar: ['markalama', 'istasyonlar'] as const,
+  markalananMalzemeler: (suzgec: string) => ['markalama', 'markalanan-malzemeler', suzgec] as const,
   birim: (id: number) => ['markalama', 'birim', id] as const,
   emirOzeti: (emirId: number, tanimId: number) => ['markalama', 'emir-ozeti', emirId, tanimId] as const,
   modeller: (malzemeId: number) => ['markalama', 'modeller', malzemeId] as const,

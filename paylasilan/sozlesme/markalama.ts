@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 
 export const YONTEMLER = ['lazer', 'nokta_vurus', 'murekkep', 'elektrokimyasal', 'etiket'] as const;
 export const KOD_TURLERI = ['yok', 'qr', 'datamatrix'] as const;
@@ -264,6 +265,43 @@ export type IsTanimiCevabi = z.output<typeof isTanimiCevabi>;
 export type DogrulaGovdesi = z.output<typeof dogrulaGovdesi>;
 export type DurumGovdesi = z.output<typeof durumGovdesi>;
 export type MarkalamaBirimi = z.output<typeof birimSemasi>;
+// 4527: markalanan malzemeler; satır bir emirde bir markalama tanımıdır. Sevk ve hammadde lotu okuma anında birleşir, yazılmaz.
+export const SEVK_SUZGECLERI = ['hepsi', 'edilmedi', 'edildi'] as const;
+export const MARKALAMA_DONEMLERI = ['7', '30', '90', 'hepsi'] as const;
+export const SEVK_DURUMLARI = ['havuzda', 'planlandi', 'yolda', 'tamamlandi'] as const;
+export const markalananMalzemeSorgusu = z.object({
+  metin: z.string().trim().min(1).max(80).optional(),
+  donem: z.enum(MARKALAMA_DONEMLERI).prefault('30'),
+  sevk: z.enum(SEVK_SUZGECLERI).prefault('hepsi'),
+  ...sayfaSorguAlanlari,
+});
+export const markalananMalzemeSemasi = z.object({
+  uretimEmriId: z.number().int(),
+  emirNo: z.string().nullable(),
+  tanimId: z.number().int(),
+  malzemeId: z.number().int(),
+  malzemeKod: z.string().nullable(),
+  malzemeAd: z.string().nullable(),
+  ilkSeri: z.string(),
+  sonSeri: z.string(),
+  // Aynı parçayı iki emir aynı anda markaladıysa (sayaç malzeme başına) aralıkta öteki emrin numaraları da vardır.
+  kesintili: z.boolean(),
+  sayilar: z.object({ saglam: z.number().int(), red: z.number().int(), rework: z.number().int(), hurda: z.number().int() }),
+  ilkZaman: zamanSemasi,
+  sonZaman: zamanSemasi,
+  lotlar: z.array(z.object({ lotNo: z.string().nullable(), malzemeKod: z.string().nullable(), tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), miktar: z.string() })),
+  sevkler: z.array(z.object({
+    isId: z.number().int(), tarih: z.string(), durum: z.enum(SEVK_DURUMLARI), adet: z.string().nullable(),
+    // Yalnız sevkiyat.oku taşıyana dolu; taşımayana null.
+    firmaAdi: z.string().nullable(),
+  })),
+});
+export const markalananMalzemelerCevabi = listeCevapSemasi(markalananMalzemeSemasi);
+export type MarkalananMalzemeSorgusu = z.input<typeof markalananMalzemeSorgusu>;
+export type MarkalananMalzemeSorgusuCikti = z.output<typeof markalananMalzemeSorgusu>;
+export type MarkalananMalzeme = z.output<typeof markalananMalzemeSemasi>;
+export type MarkalananMalzemelerCevabi = z.output<typeof markalananMalzemelerCevabi>;
+
 export type BirimOlayKaydi = z.output<typeof olaySemasi>;
 export type BirimAyrintisi = z.output<typeof birimAyrintisiCevabi>;
 export type BirimlerCevabi = z.output<typeof birimlerCevabi>;

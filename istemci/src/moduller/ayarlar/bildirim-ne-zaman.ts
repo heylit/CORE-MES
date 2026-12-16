@@ -18,6 +18,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'degisiklik-yonetimi.ecn-satin-alma': 'ECN yayınlanınca, Satın alma bölümünün yetkililerine; uyguladım diyene kadar görev satırı',
   'degisiklik-yonetimi.ecn-depo': 'ECN yayınlanınca, Depo bölümünün yetkililerine; uyguladım diyene kadar görev satırı',
   'satin-alma.talep-acildi': 'Satın alma talebi açılınca, satın almaya; talep işleme alınana kadar görev satırı',
+  'satin-alma.siparis-degerlendirme-bekliyor': 'Siparişin teslimi tamamlanınca, kararı veren satın almacıya; değerlendirilene kadar görev satırı',
   'satin-alma.talep-onay-bekliyor': 'Satın alma talebi onaya gönderilince',
   'satin-alma.talep-onaylandi': 'Talep onaylanınca, talebi açana',
   'satin-alma.talep-reddedildi': 'Talep reddedilince, talebi açana',

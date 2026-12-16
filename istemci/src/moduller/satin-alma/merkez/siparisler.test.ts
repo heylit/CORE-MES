@@ -83,7 +83,7 @@ describe('Siparişler (2430)', () => {
     const k = ekranCiz();
     const satirlar = [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
     expect(satirlar).toEqual(['t1:q1', 't2:qa']);
-    expect(secenekler(k)).toEqual(['Onaylandı (0)', 'Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (4)']);
+    expect(secenekler(k)).toEqual(['Onaylandı (0)', 'Değerlendirme bekliyor (0)', 'Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (4)']);
     expect(k.querySelector('.sa-ekran-sayilar, [role="tablist"][aria-label="Sipariş durumu"]')).toBeNull();
     expect(k.textContent).toContain('3 gün gecikti');
     expect(k.textContent).toContain('30 / 40 adet');
@@ -240,7 +240,7 @@ describe('4435: her bilgi kendi sütununda', () => {
     const k = ekranCiz();
     const t1 = talepSatiri(k, 't1:q1')!;
     expect([...t1.querySelectorAll('td[data-sutun]')].map((td) => td.getAttribute('data-baslik'))).toEqual([
-      'Sipariş no', 'Durum', 'Tedarikçi', 'Talep', 'Konu', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no',
+      'Sipariş no', 'İşlem', 'Durum', 'Tedarikçi', 'Talep', 'Konu', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no',
     ]);
     expect([hucre(t1, 'Sipariş no'), hucre(t1, 'Durum'), hucre(t1, 'Talep'), hucre(t1, 'Konu')]).toEqual(['SP-DEN-001', 'Kısmi geldi', 'ST-DEN-001', 'Deneme rulman']);
     expect([hucre(t1, 'Beklenen teslim'), hucre(t1, 'Sipariş tarihi')]).toEqual([fmtDate(gun(-3)), fmtDate(gun(-13))]);
@@ -311,7 +311,7 @@ describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
     V.page = 'orders'; V.id = null; V.tab = null;
     render();
     const k = ekranCiz();
-    expect(secenekler(k)).toEqual(['Onaylandı (1)', 'Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (5)']);
+    expect(secenekler(k)).toEqual(['Onaylandı (1)', 'Değerlendirme bekliyor (0)', 'Açık (2)', 'Geciken (1)', 'Bu hafta gelecek (1)', 'Tamamlanan (2)', 'Tümü (5)']);
     expect(satirlar(k)).toEqual(['t1:q1', 't2:qa']);
     fireEvent.change(durumSecimi(k), { target: { value: 'onaylandi' } });
     expect(satirlar(k)).toEqual(['t5:q5']);

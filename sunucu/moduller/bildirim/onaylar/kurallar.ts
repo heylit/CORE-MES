@@ -14,6 +14,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'toplantilar.aksiyon', 'stok.teslim-yolda',
   // 4507 (6.1): yeni talep satın almaya iş görevidir, onay değil; talep işleme alınınca kapanır.
   'satin-alma.talep-acildi',
+  // 4509: sipariş değerlendirmesi satın almanın iş görevidir, onay değil; değerlendirilince kapanır.
+  'satin-alma.siparis-degerlendirme-bekliyor',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).

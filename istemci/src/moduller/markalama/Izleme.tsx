@@ -4,13 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import type { BirimAyrintisi, BirimDurumu, BirimlerCevabi, DurumGovdesi, DurumKomutu, MarkalamaBirimi } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  CokSatir, Dugme, DurumKutusu, Kart, KodOkuyucu, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun,
+  CokSatir, Dugme, DurumKutusu, Kart, KodOkuyucu, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { BIRIM_DURUMLARI, DURUM_ADLARI, DURUM_TONLARI, GECERLI_KOMUTLAR, KOMUT_ADLARI, KOMUT_SIMGELERI, OLAY_ADLARI } from './adlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { MarkalananMalzemeler } from './MarkalananMalzemeler.tsx';
 import './markalama.css';
 
 const SUTUNLAR: readonly Sutun<MarkalamaBirimi>[] = [
@@ -125,18 +126,25 @@ export function Izleme() {
   const adrestekiSeri = adres.get('seri');
   const [seri, seriYaz] = useState<string | null>(adrestekiSeri);
   const [durum, durumYaz] = useState<BirimDurumu | ''>('');
+  const [emirId, emirIdYaz] = useState<number | null>(null);
+  // Genel aramadan seriyle gelen sayfa Seriler'de açılır; öteki açılış markalanan malzemelerdir.
+  const [gorunum, gorunumYaz] = useState<'malzemeler' | 'seriler'>(adrestekiSeri === null ? 'malzemeler' : 'seriler');
   const [secili, seciliYaz] = useState<number | null>(null);
   useEffect(() => {
     if (adrestekiSeri === null) return;
     seriYaz(adrestekiSeri);
     seciliYaz(null);
+    gorunumYaz('seriler');
   }, [adrestekiSeri]);
   const sorgu = new URLSearchParams();
   if (seri !== null) sorgu.set('seriNo', seri);
   if (durum !== '') sorgu.set('durum', durum);
+  if (emirId !== null) sorgu.set('emirId', String(emirId));
   const liste = useQuery({
     queryKey: anahtarlar.birimler(sorgu.toString()),
     queryFn: () => api.get<BirimlerCevabi>(`/markalama/birimler${sorgu.toString() === '' ? '' : `?${sorgu.toString()}`}`),
+    // Seri listesi yalnız Seriler sekmesinde okunur; açılış sekmesi bu isteği atmaz.
+    enabled: gorunum === 'seriler',
   });
   // Okutulan tam numara listede önde gelir; tek sonuç ya da tam eşleşme doğrudan açılır.
   const ilk = liste.data?.birimler[0];
@@ -144,6 +152,12 @@ export function Izleme() {
   const gosterilen = secili ?? tek;
   return (
     <div className="tc-mrk-sayfa">
+      <Sekmeler
+        etiket="Seri izleme görünümü" secili={gorunum} sec={gorunumYaz}
+        sekmeler={[{ anahtar: 'malzemeler', baslik: 'Malzemeler', simge: 'tag' }, { anahtar: 'seriler', baslik: 'Seriler', simge: 'scan' }]}
+      />
+      {gorunum === 'malzemeler' && <MarkalananMalzemeler serileriGoster={(id) => { emirIdYaz(id); seriYaz(null); seciliYaz(null); gorunumYaz('seriler'); }} />}
+      {gorunum === 'seriler' && (<>
       <Kart baslik="Seri izleme" simge="scan">
         <div className="tc-mrk-form">
           <KodOkuyucu sik okundu={(kod) => { seriYaz(kod); seciliYaz(null); }} ipucu="Parçadaki seri no ya da kodu okutun; numaranın bir parçası da yazılabilir" dokunmatikteOdakYok />
@@ -156,6 +170,7 @@ export function Izleme() {
               onChange={(o) => { durumYaz(o.target.value as BirimDurumu | ''); seciliYaz(null); }}
             />
             {seri !== null && <Dugme simge="x" onClick={() => { seriYaz(null); seciliYaz(null); }}>Aramayı temizle ({seri})</Dugme>}
+            {emirId !== null && <Dugme simge="x" onClick={() => { emirIdYaz(null); seciliYaz(null); }}>Emir süzgecini kaldır</Dugme>}
           </div>
         </div>
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}
@@ -172,6 +187,7 @@ export function Izleme() {
         )}
       </Kart>
       {gosterilen !== null && <BirimKarti key={gosterilen} id={gosterilen} yazabilir={yazabilir} />}
+      </>)}
     </div>
   );
 }

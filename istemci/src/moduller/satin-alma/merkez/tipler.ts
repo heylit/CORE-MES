@@ -1,5 +1,6 @@
 import type { SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
+import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
  * Sunucu ve arayüzün ortak veri tipleri.
  * Arayüz talepleri "toplu kayıt" (aggregate) olarak işler: kalemler, teklif istekleri,
@@ -230,6 +231,8 @@ export interface AwardOrder {
   /** 4217-2: sipariş kaydının sayı kimliği ve bağlı olduğu grup; sunucu yazar. */
   siparisId?: number;
   grup?: SiparisGrubuOzeti | null;
+  /** 4509: teslim sonrası değerlendirme (bekliyor, kayıt, öneri); sunucu yazar. */
+  degerlendirme?: SiparisDegerlendirmesi;
   /** 3574-1: firma başlığı; tedarikçiye not sipariş metnine girer, iç not girmez. */
   teslimYeri?: string;
   tedarikciNotu?: string;
@@ -260,6 +263,8 @@ export interface Award {
   logo?: SiparisLogo | null;
   siparisId?: number;
   grup?: SiparisGrubuOzeti | null;
+  /** 4509: teslim sonrası değerlendirme (bekliyor, kayıt, öneri); sunucu yazar. */
+  degerlendirme?: SiparisDegerlendirmesi;
   /** 3574-1: tek siparişin firma başlığı (bölünmüş kararda orders içinde). */
   teslimYeri?: string;
   tedarikciNotu?: string;

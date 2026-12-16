@@ -156,6 +156,24 @@ export const smartesGidenIzlemeCevabi = z.object({
 export type SmartesGidenIzlemeCevabi = z.output<typeof smartesGidenIzlemeCevabi>;
 
 // Duran iş emrini yeniden sıraya koyma; Logo'daki gibi bir istekte en çok 200 iş emri.
+// 4529 D2: 16.12'de numarasız gitmiş SmartES iş emirlerinin bir kerelik CORE numarasına çevrilmesi (önizleme, sonra çevir).
+export const SMARTES_NUMARA_DURUMLARI = ['cevrilecek', 'smartes-cevrilmis', 'eslesmedi', 'coklu'] as const;
+export const smartesNumaraOnizlemesiCevabi = z.object({
+  hazir: z.boolean(),
+  ileti: z.string().nullable(),
+  adimlar: z.array(z.object({
+    isEmriId: z.number().int(), hedefNo: z.string(), smartesNo: z.string().nullable(), durum: z.enum(SMARTES_NUMARA_DURUMLARI),
+    neden: z.string().nullable(), sirada: z.boolean(), sonDeneme: z.string().nullable(),
+  })),
+});
+export type SmartesNumaraOnizlemesiCevabi = z.output<typeof smartesNumaraOnizlemesiCevabi>;
+// Önizlemede görülen SmartES numarasıyla: çevirme anında SmartES kaydı başkaysa çevrilmez (önizlemeden sonra değişmiş).
+export const smartesNumaraCevirGovdesi = z.object({
+  adimlar: z.array(z.object({ isEmriId: z.number().int().positive(), smartesNo: z.string().trim().min(1).max(200) }).strict()).min(1).max(200),
+}).strict();
+export const smartesNumaraCevirCevabi = z.object({ sirada: z.number().int(), atlanan: z.number().int() });
+export type SmartesNumaraCevirCevabi = z.output<typeof smartesNumaraCevirCevabi>;
+
 export const SMARTES_YENIDEN_GONDER_AZAMI = 200;
 export const smartesYenidenGonderGovdesi = z.object({
   isEmirleri: z.array(z.number().int().positive()).min(1).max(SMARTES_YENIDEN_GONDER_AZAMI),

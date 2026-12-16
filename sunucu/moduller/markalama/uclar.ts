@@ -2,11 +2,11 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   birimAyrintisiCevabi, birimSemasi, birimSorgusu, birimlerCevabi, dogrulaGovdesi, durumGovdesi, emirAraCevabi, emirAraSorgusu, emirOzetiCevabi,
   emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
-  tanimEmirleriCevabi, tanimlarCevabi,
+  tanimEmirleriCevabi, tanimlarCevabi, markalananMalzemeSorgusu, markalananMalzemelerCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
   birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, istasyonOperasyonlari, malzemeOperasyonlari, markala, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
-  tanimlar,
+  tanimlar, markalananMalzemeler,
 } from './servis.ts';
 
 // Okuma sayfayı görenedir; Aşama 2'de Arkon markalama paneli ve Kalite Merkezi `disari.ts` ile okur.
@@ -92,5 +92,10 @@ export const uclar = [
     yontem: 'GET', yol: '/markalama/emirler/:emirId/ozet', yetki: OKUMA, parametre: emirParametresi, sorgu: emirOzetiSorgusu,
     cevap: emirOzetiCevabi,
     isle: ({ db, parametre, sorgu }) => emirOzeti(db, parametre.emirId, sorgu.tanimId ?? null),
+  }),
+  // 4527: emir başına markalanan malzemeler; sevk ve hammadde lotu okuma anında birleşir. Müşteri adı yalnız sevkiyat.oku ile.
+  uc({
+    yontem: 'GET', yol: '/markalama/markalanan-malzemeler', yetki: OKUMA, sorgu: markalananMalzemeSorgusu, cevap: markalananMalzemelerCevabi,
+    isle: ({ db, sorgu, kullanici }) => markalananMalzemeler(db, sorgu, kullanici.islemler),
   }),
 ];

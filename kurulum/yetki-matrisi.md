@@ -404,6 +404,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
+| `kalite` | Kalite | `sayfa.markalama` | - |
 | `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.markalama` | `markalama.seri-ver` `markalama.tanim-yaz` |
 
 ### Plan Matrisi (`matris`)
@@ -928,7 +929,7 @@ Tabloda hiçbir rolde geçmeyen kayıtlı işlem de yalnız yöneticidedir.
 - Ana sayfanın şirket özeti bölümü (`pano.sirket-ozeti`) yalnız yönetici ve müdürdedir (kullanıcı kararı 73 b, 22.10.2026); bölümdeki kart ayrıca kendi okuma işlemini ister.
   Öteki roller panoda yalnız kendi işlerini, uyarılarını ve özetini görür.
 - Operatör yalnız terminal ve kuyruğu görür (kart #713, #775); malzeme, sevkiyat, fabrika haritası ve Arkon MES sayfası verilmez. Arkon okuma uçları terminal ve kuyruk sayfasıyla açılır; Arkon işlemi `arkon.operator` kalır.
-- Markalama (kart 2730-1 a+c, 10.11.2026; 2030 a ve 2048 b'nin yerine): Markalama sayfası, seri verme ve tanım yazma yalnız Markalama Görevlisi'ndedir; operatör almaz. Terminaldeki markalama panelini kullanacak kişiye iki rol birden verilir. Birim durumu (`markalama.durum-yaz`) rol almaz.
+- Markalama (kart 2730-1 a+c, 10.11.2026; 2030 a ve 2048 b'nin yerine): Markalama sayfası, seri verme ve tanım yazma yalnız Markalama Görevlisi'ndedir; operatör almaz. Terminaldeki markalama panelini kullanacak kişiye iki rol birden verilir. Birim durumu (`markalama.durum-yaz`) rol almaz. Kalite sayfayı salt okur (4527 a, 16.12.2026): markalanan malzemeler ve seri izleme; yazma işlemi almaz.
 - NC/CAM program kaydı (3800 A, 27.11.2026): `proses.nc-yaz` yalnız üretim müdüründe (yönetici bayraklı rolle zaten alır); proses mühendisi okur.
 - NC/CAM yazma ve onay (3923 a, 29.11.2026): `proses.nc-yaz` proses mühendisine de verildi; onay (imza) `proses.nc-onayla` yalnız üretim müdüründe (yönetici bayrakla). Yazma "onaylı" yazamaz; onaylı program kaydedilince onay düşer.
 - PFMEA (3848-2 a, 29.11.2026): `proses.pfmea-yaz` proses mühendisi, kalite ve üretim müdüründe; proses dosyasını okuyan PFMEA'yı okur. AP ayar tablosu (`proses.pfmea-ap-ayar`) yalnız yöneticide (bayraklı rol).
