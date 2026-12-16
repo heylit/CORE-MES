@@ -12,7 +12,6 @@ export { adimIlkParcaKararlari, ilkParcaKararlari } from './servis.ts';
 export { ilkParcaPlanlari, type IlkParcaPlani } from './studyo.ts';
 // Askıdaki tedarikçi (karar 87): Satın alma tedarikçinin kalite onayını buradan okur. Uygulamanın tedarikçisinde firma kimliği yoktur; ad
 // ve kod döner, firmaya eşleme okuyanındır. Yetkiyi çağıranın ucu denetler.
-export { kaliteAskisindakiTedarikciler } from './servis.ts';
 // Tedarikçi onay durumu (236 a): durumun sahibi Kalite Merkezi'dir. Satın alma firma kimliğiyle okur; kaydı olmayan firma haritada
 // yoktur. Firma kimliği olmayan eski kayıt kod ya da adla bağlanır (kurallar.ts). Yetkiyi çağıranın ucu denetler.
 export { tedarikciOnayDurumlari } from './servis.ts';
