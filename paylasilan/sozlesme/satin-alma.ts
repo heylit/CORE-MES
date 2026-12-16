@@ -860,7 +860,7 @@ export const teklifIstekFormuIcerigi = z.object({
     revTarihi: istekFormMetni(20, 'Revizyon tarihi'),
     revNo: istekFormMetni(10, 'Revizyon no'),
     gizlilik: istekFormMetni(40, 'Gizlilik derecesi'),
-    uyari: istekFormMetni(300, 'Alt bilgi uyarısı'),
+    uyari: istekFormMetni(600, 'Alt bilgi uyarısı'),
     genelSartlar: z.array(z.string().trim().min(1, 'Şart boş olamaz.').max(300, 'Şart en çok 300 karakter olabilir.')).max(10, 'En çok 10 şart yazılır.'),
   }).optional(),
   // 4418 D6: Satınalma Sipariş Emri formunun bandı ve şartları (aynı şablon satırı, göç yok). Boş alan belgede boş hücredir.

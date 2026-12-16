@@ -310,7 +310,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.match(String(r.headers['content-disposition']), /Genel-Teklif-Talep-Formu-/);
     assert.equal(pdf.getTitle(), `Genel Satın Alma Teklif Talep Formu ${s.rfqNo ?? s.no}`);
     const k = tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', adres('teklif-talebi', 'kagit')));
-    assert.equal(k.kagit.baslik, 'GENEL SATIN ALMA TEKLİF TALEP FORMU');
+    assert.equal(k.kagit.baslik, 'TEKLİF TALEP FORMU');
     assert.equal(k.kagit.kunye[2]?.[1], '');
     const ilk = k.kagit.giris[0];
     assert.ok(ilk?.tur === 'kutular');

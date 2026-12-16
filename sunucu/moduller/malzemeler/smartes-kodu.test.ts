@@ -8,7 +8,7 @@ import type { SmartesKoduCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { smartesKodu, smartesKodundanKart, smartesKoduYaz } from './disari.ts';
+import { smartesKodlari, smartesKodu, smartesKoduBosaYaz, smartesKodundanKart, smartesKoduYaz } from './disari.ts';
 import { smartesKoduKirp } from './kurallar.ts';
 import { tamGovde } from './test-kart.ts';
 import { surumlu } from './test-surum.ts';
@@ -132,5 +132,24 @@ describe('4530: malzeme kartında SmartES kodu (gerçek PostgreSQL)', () => {
     const okuyan = await islemliKisi('smk-okuyan', ['sayfa.malzemeler']);
     assert.equal((await oku(b.kimlik, okuyan)).statusCode, 200);
     assert.equal((await yaz(b.kimlik, 'ORN-1', okuyan)).statusCode, 403);
+  });
+
+  test('4531: toplu kod okuma; kodu boş karta otomatik yazma: dolu kod ezilmez, başka etkin kartın kodu yazılmaz, yazan kişi değişmez', async () => {
+    const [a, b, c] = [await kartAc(), await kartAc(), await kartAc()];
+    await vt().tx((db) => smartesKoduYaz(db, yoneticiId, { no: a.no }, 'ORN-801', null));
+    const kodlar = await vt().tx((db) => smartesKodlari(db, [a.no, b.no, a.no, 999999]));
+    assert.deepEqual([...kodlar], [[a.no, 'ORN-801']]);
+    assert.equal((await vt().tx((db) => smartesKodlari(db, []))).size, 0);
+    const kisi = async (no: number) => (await vt().tek<{ guncelleyen_kisi_id: number; surum: number }>('SELECT guncelleyen_kisi_id, surum FROM malzeme_katalog_karti WHERE no = $1', [no]))!;
+    const once = await kisi(b.no);
+    assert.equal(await vt().tx((db) => smartesKoduBosaYaz(db, b.no, ' ORN-802 ')), 'yazildi');
+    assert.equal(await vt().tx((db) => smartesKodu(db, b.no)), 'ORN-802');
+    assert.deepEqual(await kisi(b.no), { guncelleyen_kisi_id: once.guncelleyen_kisi_id, surum: once.surum + 1 });
+    assert.equal(await vt().tx((db) => smartesKoduBosaYaz(db, a.no, 'ORN-899')), 'dolu');
+    assert.equal(await vt().tx((db) => smartesKodu(db, a.no)), 'ORN-801');
+    assert.equal(await vt().tx((db) => smartesKoduBosaYaz(db, c.no, 'orn-801')), 'cakisma');
+    assert.equal(await vt().tx((db) => smartesKodu(db, c.no)), null);
+    assert.equal(await vt().tx((db) => smartesKoduBosaYaz(db, c.no, '   ')), 'gecersiz');
+    assert.equal(await vt().tx((db) => smartesKoduBosaYaz(db, 999999, 'ORN-803')), 'gecersiz');
   });
 });

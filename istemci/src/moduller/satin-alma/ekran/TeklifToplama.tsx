@@ -9,7 +9,7 @@ import { approvalState, awardOrders, hedefKuru, hedefKurYokNedeni } from '../mer
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, settings, V } from '../merkez/store.ts';
 import { ayrintiliKararHTML, cizimeAboneOl } from '../merkez/views.ts';
-import { kayitsizAnahtar, kayitsizMi, teklifFirmasi, teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
+import { kayitsizAnahtar, kayitsizMi, kisaFirmaAdi, teklifFirmasi, teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi, type MatrisHucresi } from '../merkez/teklif-matrisi.ts';
 import { OLCUT_ADI, girisSatirlari, kalemKalemSatirlari, teklifTablosuSatirlari, satirBicimi, type KalemKalemSatiri, type KalemOlcutu, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
 import { teklifSartlari, type SartSatiri } from '../merkez/teklif-sartlari.ts';
@@ -228,7 +228,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const firmaHucresi = (f: (typeof firmalar)[number]) => {
     const istekli = f.soruldu !== null || f.cevap === 'sorulmadi';
     return (
-      <span className="sa-tt-hucre sa-tt-firmahucre">
+      <span className="sa-tt-hucre sa-tt-firmahucre" title={kisaFirmaAdi(f.ad) === f.ad ? undefined : f.ad}>
         <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>
         {kayitsizMi(f.firmaId) && <Rozet ton="pasif" gorunum="cizgi">Kayıtlı değil</Rozet>}
         <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : istekli ? 'form ya da e-posta gönderin' : 'elle girildi'}</small>
@@ -353,7 +353,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         : x.tur === 'giris-sart' || x.tur === 'giris-sonuc' ? x.ad : <span className="sa-ekran-govde"><span>{x.sart.ad}</span>{x.sart.aciklama && <small>{x.sart.aciklama}</small>}</span>),
     },
     ...gorunenFirmalar.map((f): Sutun<TabloSatiri> => ({
-      anahtar: `f-${f.firmaId}`, baslik: f.ad,
+      anahtar: `f-${f.firmaId}`, baslik: kisaFirmaAdi(f.ad),
       hucre: (x) => {
         if (x.tur === 'firma') return firmaHucresi(f);
         if (x.tur === 'diger') return BOS;

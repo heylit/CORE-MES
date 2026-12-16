@@ -17,7 +17,7 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
-import { malzemeOzetleri } from '../malzemeler/disari.ts';
+import { malzemeOzetleri, smartesKodlari, smartesKoduBosaYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
   emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL,
@@ -414,6 +414,8 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
   const takilan = new Set((await s.gidenSatirlari(db, rotasizlar.map((i) => i.id))).filter((g) => g.durum !== 'kapandi').map((g) => g.isEmriId));
   const isler = [...(await planlanacakIsEmirleri(db)), ...rotasizlar.filter((i) => takilan.has(i.id))];
   const malzemeler = await malzemeOzetleri(db, isler.map((i) => i.malzemeNo));
+  // 4531: kartta SmartES kodu varsa stok o koddur (SmartES'teki eski stok); yoksa CORE stok kodu.
+  const stokKodlari = await smartesKodlari(db, isler.map((i) => i.malzemeNo));
   const revizyonlar = sureAcik ? [...new Set(isler.map((i) => i.kaynakRotaRevizyonId).filter((r): r is number => r != null))] : [];
   const cozucu = rotaSureCozucusu;
   const okunan = cozucu === null || revizyonlar.length === 0 ? [] : await cozucu(db, revizyonlar.map((revizyonId) => ({ revizyonId, makineId: null })));
@@ -430,7 +432,7 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
     sonuc.push({
       isEmriId: i.id, emirNo: i.emirNo, opNo: i.opNo, ad: i.ad, durum: i.durum, adet: i.adimAdedi ?? i.adet, oncelik: i.oncelik,
       teslim: i.teslim, baslangic: i.baslangic ?? bugun, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, istasyonKodu: kod,
-      makineKodu: i.kaynak?.tur === 'makine' ? (makineKodlari.get(i.kaynak.id) ?? null) : null, stokNo: malzeme.kod, stokAdi: malzeme.ad,
+      makineKodu: i.kaynak?.tur === 'makine' ? (makineKodlari.get(i.kaynak.id) ?? null) : null, stokNo: stokKodlari.get(i.malzemeNo) ?? malzeme.kod, stokAdi: malzeme.ad,
       // Alan yoksa (planın kendi denediği emir) ya da tip silinmişse adım tipsizdir.
       operasyonTipi: tipKodu(i.operasyonTipiId, tipler, tipOnekleri), numara: numaralar.get(i.id) ?? i.opNo,
       degisimSuresiDk: (i.kaynakRotaRevizyonId == null ? undefined : rotaSureleri.get(i.kaynakRotaRevizyonId))?.get(i.opNo)?.degisimSuresiDk ?? null,
@@ -867,6 +869,12 @@ async function tanimAdaylari(db: Db, tur: TanimTuru, o: TurOrtami, kaynak: Tanim
   return adaylar;
 }
 
+// 4531: SmartES'te açılan (ya da aynı kodla zaten olan) stokun kodu kartın SmartES kodu olur; iş emri bundan sonra o kodla gider.
+// Kodu dolu ya da kodu başka kartta olan kart değişmez (tur düşmez).
+async function stokKoduYaz(db: Db, k: TanimKaydi): Promise<void> {
+  if (k.tur === 'stok') await smartesKoduBosaYaz(db, k.tmiId, k.kod);
+}
+
 // Bir tur: yeni kayıt için önce niyet yazılır (istek yok); niyeti önceki turda bu süreçte yazılmış kayıt, SmartES listesinde yoksa gönderilir.
 // Niyeti başka süreçten kalmış ya da sonucu bilinmeyen kayıt 'belirsiz' olur ve kendiliğinden yinelenmez. Liste okunamazsa hiçbir şey gitmez.
 // Hiçbir silme, işaretleme ya da güncelleme metodu çağrılmaz; yalnız SmartES'te kodu olmayan kayda tanım gider.
@@ -927,7 +935,7 @@ export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonu
       const zaman = o.saat();
       const niyettenCik = (): void => { niyetler.delete(tanimAnahtari(k)); };
       if (kodlar.has(k.kod.toLowerCase())) {
-        await vt.tx((db) => s.tanimSonucuYaz(db, tur, k.tmiId, zaman, { tur: 'zaten-var' }, false));
+        await vt.tx(async (db) => { await s.tanimSonucuYaz(db, tur, k.tmiId, zaman, { tur: 'zaten-var' }, false); await stokKoduYaz(db, k); });
         niyettenCik();
         sonuc.zatenVar++;
         continue;
@@ -937,7 +945,10 @@ export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonu
       const r = await istemci.skaler(TANIM_METOTLARI[tur], tanimParametreleri(k), { yinele: false });
       const sonra = o.saat();
       if (r.tur === 'basarili' && skalerBasariliMi(r.deger)) {
-        await sonucYaz(vt, o, 'tanim', { yaz: (db) => s.tanimSonucuYaz(db, tur, k.tmiId, sonra, { tur: 'gonderildi' }, true), sonra: niyettenCik });
+        await sonucYaz(vt, o, 'tanim', {
+          yaz: async (db) => { await s.tanimSonucuYaz(db, tur, k.tmiId, sonra, { tur: 'gonderildi' }, true); await stokKoduYaz(db, k); },
+          sonra: niyettenCik,
+        });
         sonuc.gonderilen++;
         continue;
       }
@@ -1705,6 +1716,7 @@ export async function hesaplar(db: Db, kullanici: Kullanici, simdi: Date = new D
   const cevrimler = await s.cevrimSatirlari(db, HESAP_SATIR_SINIRI);
   const isler = cevrimler.length === 0 ? [] : await planlanacakIsEmirleri(db);
   const malzemeler = await malzemeOzetleri(db, isler.map((i) => i.malzemeNo));
+  const stokKodlari = await smartesKodlari(db, isler.map((i) => i.malzemeNo));
   // SmartES çevrim satırındaki OperationCode tip önekli koddur (TRN20); CORE tarafı aynı kuralla kurulur. Liste son okunandır.
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));
   const tipOnekleri = await eslemeHaritasi(db, 'operasyon-tipi');
@@ -1716,7 +1728,7 @@ export async function hesaplar(db: Db, kullanici: Kullanici, simdi: Date = new D
     const m = malzemeler.get(i.malzemeNo);
     const tip = tipKodu(i.operasyonTipiId, tipler, tipOnekleri);
     const kod = korunanKod(gidenKodlari.get(i.id), tip) ?? smartesOperasyonKodu(numaralar.get(i.id) ?? i.opNo, tip, listedekiler);
-    return m === undefined ? [] : [{ stokNo: m.kod, operasyonKodu: kod, birimSureDk: i.birimSureDk }];
+    return m === undefined ? [] : [{ stokNo: stokKodlari.get(i.malzemeNo) ?? m.kod, operasyonKodu: kod, birimSureDk: i.birimSureDk }];
   }));
   return {
     oee: oeeler.map((o) => ({

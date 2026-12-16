@@ -154,6 +154,13 @@ describe('4418 D5: Teklif Talep Formu (eski form düzeni)', () => {
     expect([...kutu(dolu, 'Genel şartlar').querySelectorAll('li')].map((x) => x.textContent)).toEqual(['ORN- şart 1', 'ORN- şart 2']);
     expect(dolu.querySelector('.ekf-alt')?.textContent).toBe('Hizmete özelORN- uyarı');
   });
+  it('4537: alt bilgi uyarısındaki {FIRMA} kurumun unvanıyla dolar (sunucu PDF ile aynı kural); unvan yoksa "kurum" sözüyle basılır', () => {
+    const tt = { dokNo: '', revTarihi: '', revNo: '', gizlilik: 'TASNİF DIŞI', uyari: 'Bu doküman, {FIRMA} tarafından oluşturulmuştur. {FIRMA}’nin izni olmadan çoğaltılamaz.', genelSartlar: [] };
+    expect(kagit({}, { teklifTalebi: tt }).querySelector('.ekf-alt')?.textContent).toBe('TASNİF DIŞIBu doküman, ORN- Atölye tarafından oluşturulmuştur. ORN- Atölye’nin izni olmadan çoğaltılamaz.');
+    const d = document.createElement('div');
+    d.innerHTML = istekFormuHTML(R, T, '2026-11-22', { ...ICERIK, teklifTalebi: tt }, { ...KURUM, unvan: '' }, '', '2026-11-19');
+    expect(d.querySelector('.ekf-alt')?.textContent).toBe('TASNİF DIŞIBu doküman, kurum tarafından oluşturulmuştur. kurumun izni olmadan çoğaltılamaz.');
+  });
   it('istenen teslim talebin ihtiyaç tarihi; yoksa boş', () => {
     const tes = (d: HTMLElement) => d.querySelector('.ekf-kalem tbody td.ekf-tes')?.textContent;
     expect(tes(kagit({ needDate: '2026-12-10' }))).toBe('10.12.2026');
