@@ -5,7 +5,7 @@ import { TeklifVer } from './TeklifVer.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Teklif, TeklifAyrintiCevabi, TeklifListesiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sutun,
+  Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { LogoSenkronDugmesi } from '../logo/disari.ts';
@@ -140,10 +140,9 @@ export function TeklifListesi() {
         baslik="Teklifler"
         sag={(
           <span className="tc-sp-islemler">
-            <LogoSenkronDugmesi tur="satis-teklifi" />
-            <LogoBelgeAramasi tur="teklif" />
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni teklif</Dugme>}
-            <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void teklifler.refetch(); }} yukleniyor={teklifler.isFetching} />
+            {/* 4515: Logo durumu ve yenile tek kutu; yenile yazabilende Logo turunu da ister. "Logo'da ara" kalktı. */}
+            <LogoSenkronDugmesi tur="satis-teklifi" turIster={yazabilir} tazeleniyor={teklifler.isFetching} yenilendi={() => { void teklifler.refetch(); }} />
           </span>
         )}
       >

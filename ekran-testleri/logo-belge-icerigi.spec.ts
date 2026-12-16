@@ -1,6 +1,7 @@
 import { expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 
 // 4180: "Logo'da ara" penceresinde belge içeriği telefonda uzar; "Sonuçlara dön" kaydırınca da görünür kalır ve toplamlar hizalı
+// (4515: satış listelerinde "Logo'da ara" kalktı; pencere satın alma siparişlerinde denenir)
 // sarılır. Cevaplar yönlendirilir (Logo'ya istek yok); veriler uydurmadır (ORN-).
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -11,7 +12,7 @@ const satir = (i: number) => ({
 const ICERIK = {
   durum: 'tamam', ileti: null, fiyatGorunur: true,
   belge: {
-    tur: 'satis-siparisi', logoKayitNo: 41, no: 'ORN-SS-141', belgeNo: 'ORN-MS-778', tarih: '2026-11-12', iptal: false, cariKodu: 'ORN-C-1001',
+    tur: 'satin-alma-siparisi', logoKayitNo: 41, no: 'ORN-SS-141', belgeNo: 'ORN-MS-778', tarih: '2026-11-12', iptal: false, cariKodu: 'ORN-C-1001',
     cariAdi: 'ORN Deneme Makina', odemePlani: 'ORN-30G', projeKodu: 'ORN-PRJ-7', dovizTuru: 0, kur: '1',
     brut: '1250000', iskonto: '12345.67', kdv: '247530.87', net: '1485185.2', satirlar: [1, 2, 3, 4, 5, 6, 7, 8].map(satir),
   },
@@ -30,7 +31,7 @@ for (const [ad, ek] of [['', ''], [' %130 yazı', YAZI_130]] as const) {
     await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
     await page.route('**/api/logo/belge-icerigi-durumu', (r) => r.fulfill({ json: { acik: true } }));
     await page.route('**/api/logo/belge-ara?*', (r) => r.fulfill({ json: ARAMA }));
-    await page.route('**/api/logo/belge-icerigi/satis-siparisi/41', (r) => r.fulfill({ json: ICERIK }));
+    await page.route('**/api/logo/belge-icerigi/satin-alma-siparisi/41', (r) => r.fulfill({ json: ICERIK }));
     // 4291: sipariş yazabilen pencerede alma parçasını görür; içerik görünümü okuma kipindedir, bu yüzden oturumdan yazma işlemi çıkarılır.
     await page.route('**/api/oturum', async (r) => {
       const cevap = await r.fetch();
@@ -38,10 +39,10 @@ for (const [ad, ek] of [['', ''], [' %130 yazı', YAZI_130]] as const) {
       if (govde.kullanici?.islemler !== undefined) govde.kullanici.islemler = govde.kullanici.islemler.filter((i) => i !== 'siparisler.yaz');
       await r.fulfill({ response: cevap, json: govde });
     });
-    await ac('/siparisler');
+    await ac('/satin-alma/siparisler');
     if (ek !== '') await page.addStyleTag({ content: ek });
-    await page.getByRole('button', { name: "Logo'da ara" }).click();
-    const pencere = page.getByRole('dialog', { name: "Logo'da satış siparişi ara" });
+    await page.getByRole('button', { name: "Logo'da ara" }).click({ timeout: 25_000 });
+    const pencere = page.getByRole('dialog', { name: "Logo'da satın alma siparişi ara" });
     await pencere.getByLabel('Aranan').fill('ORN-MLZ-0041');
     await pencere.getByRole('button', { name: 'Ara', exact: true }).click();
     await pencere.getByRole('button', { name: 'İçeriği gör' }).first().click();

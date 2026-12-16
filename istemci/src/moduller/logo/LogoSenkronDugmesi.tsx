@@ -43,27 +43,43 @@ export function senkronOzeti(d: LogoOtomatikAlmaCevabi, simdi: number): SenkronO
 // 4458: Logo turunun en uzun beklenişi; tur bu sürede dönmezse kişiye söylenir, şerit yine dakikada bir okunur.
 const YENILEME_BEKLEMESI_MS = 60_000;
 
-// yenilendi verilirse (yalnız türün kaydını açabilene) durum düğmesinin yanında "Logo'dan yenile" durur: tur beş dakikayı beklemeden
-// birkaç saniye içinde döner; dönünce yenilendi çağrılır (sayfa listesini tazeler). Senkron kapalıyken ya da yardımcı eskiyken düğme yoktur.
-export function LogoSenkronDugmesi({ tur, yenilendi }: { tur: LogoOtomatikAlmaTuru; yenilendi?: () => void }) {
+// 4515: yenilendi verilirse durum düğmesi ve yenile tek kutudadır. Yenile, tur istenebiliyorsa (senkron çalışıyor ya da durdu ve kişi türün
+// kaydını açabiliyor: turIster, verilmezse evet) Logo turunu ister ve dönünce listeyi tazeler; istenemiyorsa yalnız listeyi tazeler (yenilendi).
+export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyor = false }: {
+  tur: LogoOtomatikAlmaTuru; yenilendi?: () => void; turIster?: boolean; tazeleniyor?: boolean;
+}) {
   const d = useLogoAyna(tur).data;
   const [acik, acikYaz] = useState(false);
-  if (d === undefined) return null;
+  if (d === undefined) {
+    return yenilendi === undefined ? null : (
+      <span className="tc-oa-kutu"><Dugme className="tc-oa-yenile" simge="rotate" aria-label="Yenile" title="Yenile" yukleniyor={tazeleniyor} onClick={yenilendi} /></span>
+    );
+  }
   const o = senkronOzeti(d, Date.now());
   const n = d.durum === 'calisiyor' ? d.alinamayanlar.length : 0;
   const ad = `Logo senkronu: ${o.kisa}`;
+  const durumDugmesi = (
+    <Dugme className="tc-oa-dugme" data-ton={o.ton} aria-label={ad} title={ad} aria-haspopup="dialog" onClick={() => acikYaz(true)}>
+      <span className="tc-oa-dugme-ad" aria-hidden="true">Logo</span>
+      <span className="tc-oa-nokta" aria-hidden="true" />
+      {n > 0 && <span className="tc-oa-sayi" aria-hidden="true">{n}</span>}
+    </Dugme>
+  );
+  const pencere = (
+    <Pencere acik={acik} kapat={() => acikYaz(false)} baslik="Logo senkronu" tur="yan" genis={n > 0}>
+      <SenkronAyrintisi tur={tur} d={d} gecikti={o.gecikti} />
+    </Pencere>
+  );
+  if (yenilendi === undefined) return <>{durumDugmesi}{pencere}</>;
+  const turla = turIster && (d.durum === 'calisiyor' || d.durum === 'durdu');
   return (
-    <>
-      <Dugme className="tc-oa-dugme" data-ton={o.ton} aria-label={ad} title={ad} aria-haspopup="dialog" onClick={() => acikYaz(true)}>
-        <span className="tc-oa-dugme-ad" aria-hidden="true">Logo</span>
-        <span className="tc-oa-nokta" aria-hidden="true" />
-        {n > 0 && <span className="tc-oa-sayi" aria-hidden="true">{n}</span>}
-      </Dugme>
-      {yenilendi !== undefined && (d.durum === 'calisiyor' || d.durum === 'durdu') && <LogoYenileDugmesi tur={tur} yenilendi={yenilendi} />}
-      <Pencere acik={acik} kapat={() => acikYaz(false)} baslik="Logo senkronu" tur="yan" genis={n > 0}>
-        <SenkronAyrintisi tur={tur} d={d} gecikti={o.gecikti} />
-      </Pencere>
-    </>
+    <span className="tc-oa-kutu" role="group" aria-label="Logo senkronu ve yenile">
+      {durumDugmesi}
+      {turla
+        ? <LogoYenileDugmesi tur={tur} yenilendi={yenilendi} />
+        : <Dugme className="tc-oa-yenile" simge="rotate" aria-label="Yenile" title="Yenile" yukleniyor={tazeleniyor} onClick={yenilendi} />}
+      {pencere}
+    </span>
   );
 }
 

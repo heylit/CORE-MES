@@ -6,7 +6,7 @@ import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { SiparisAyrintisi, SiparisListeKalemi, SiparisListeSatiri, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  LogoBelgeAramasi, Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sutun,
+  Dugme, DurumKutusu, Kart, KilitliSutunNotu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, YETKI_ADI, useBildirim, useLogoRozetleri, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { LogoSenkronDugmesi } from '../logo/disari.ts';
@@ -15,7 +15,6 @@ import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
-import { SiparisAlmaPaneli } from './LogodanAl.tsx';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import { kayittanKagit, pdfSutunu } from './pdf-sutunu.tsx';
@@ -98,14 +97,6 @@ export function SiparisListesi() {
   const yazabilir = useYazabilir();
   const yeni = useYeniForm(yazabilir);
   const fiyatGorur = useFiyatGorur();
-  // 4174: "Logo'dan al" Logo araması açıkken ve yalnız sipariş açıp fiyat görebilene (sunucu da 403 verir); durum LogoBelgeAramasi ile aynı önbellekte.
-  const logoAramaAcik = useQuery({
-    queryKey: ['logo', 'belge-arama-durumu'],
-    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
-    staleTime: 60_000,
-    retry: false,
-    enabled: yazabilir && fiyatGorur,
-  }).data?.acik === true;
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'] },
@@ -285,10 +276,9 @@ export function SiparisListesi() {
         baslik="Satış siparişleri"
         sag={(
           <span className="tc-sp-islemler">
-            <LogoSenkronDugmesi tur="satis-siparisi" />
-            <LogoBelgeAramasi tur="satis-siparisi" alma={yazabilir && fiyatGorur && logoAramaAcik ? (q) => <SiparisAlmaPaneli aranan={q} /> : undefined} />
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}
-            <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void siparisler.refetch(); }} yukleniyor={siparisler.isFetching} />
+            {/* 4515: Logo durumu ve yenile tek kutu; yenile yazabilende Logo turunu da ister. "Logo'da ara" kalktı. */}
+            <LogoSenkronDugmesi tur="satis-siparisi" turIster={yazabilir} tazeleniyor={siparisler.isFetching} yenilendi={() => { void siparisler.refetch(); }} />
           </span>
         )}
       >
