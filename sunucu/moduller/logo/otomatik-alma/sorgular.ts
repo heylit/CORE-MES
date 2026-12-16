@@ -265,10 +265,9 @@ export async function baslikGuncelle(db: Db, id: number, b: LogoBasligi): Promis
 // Yalnız okunan tarih aralığı (from sonrası) ve aynı firma ve dönem.
 export async function logodaOlmayanlariSil(
   db: Db, tur: LogoOtomatikAlmaTuru, yer: { firma: number; donem: number }, from: string, refler: readonly number[],
-): Promise<number> {
-  const r = await db.sorgu<{ id: number }>(
+): Promise<{ logoKayitNo: number; logoNo: string }[]> {
+  return db.sorgu<{ logoKayitNo: number; logoNo: string }>(
     `DELETE FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND tarih >= $4::date AND durum NOT IN ('alindi', 'bagli')
-        AND logo_kayit_no <> ALL($5::bigint[]) RETURNING id`,
+        AND logo_kayit_no <> ALL($5::bigint[]) RETURNING logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo"`,
     [tur, yer.firma, yer.donem, from, refler]);
-  return r.length;
 }

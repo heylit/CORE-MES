@@ -7,12 +7,13 @@ import {
   LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoAynaListesiCevabi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru,
 } from '#paylasilan/sozlesme/logo.ts';
 import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
+import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
-  CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LogoOkumaHatasi, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
+  CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
   turSirasiGeldi, yenidenDenenirMi,
 } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
@@ -121,11 +122,18 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
       if (since > 0) okunan = await k.yeniOku(kopru, { since: 0, from });
     }
     basliklar = okunan.basliklar;
-    // Tam okumada liste eksiksizse Logo'da silinmiş fişin alınmamış satırı aynadan kalkar (4515; alınmış kayda dokunulmaz).
-    if (tam && okunan.eksiksiz === true && okunan.yer !== null) {
+    // Tam okumada liste eksiksizse Logo'da silinmiş fişin alınmamış satırı aynadan kalkar (4515; alınmış kayda dokunulmaz). Boş liste
+    // silmez (Logo'nun boş döndüğü bir arıza bütün aynayı boşaltmasın; Risk 4515 D3b notu 2); silinenler denetim kaydına yazılır.
+    if (tam && okunan.eksiksiz === true && okunan.yer !== null && basliklar.length > 0) {
       const refler = basliklar.map((b) => b.logoKayitNo);
       const yer2 = okunan.yer;
-      await vt.tx((db) => s.logodaOlmayanlariSil(db, k.tur, yer2, from, refler));
+      await vt.tx(async (db) => {
+        const silinen = await s.logodaOlmayanlariSil(db, k.tur, yer2, from, refler);
+        if (silinen.length > 0) await denetimYaz(db, {
+          kisiId: null, yontem: 'POST', yol: OTOMATIK_ALMA_DENETIM_YOLU, modul: 'logo', yetki: k.tur.startsWith('satin-alma') ? 'satin-alma.yaz' : 'siparisler.yaz',
+          parametre: { tur: k.tur }, govde: { kaynak: OTOMATIK_ALMA_KAYNAGI, islem: 'logoda-yok', neden: LOGODA_YOK_ILETISI, firma: yer2.firma, donem: yer2.donem, silinen },
+        });
+      });
     }
   } catch (e) {
     await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo okunamadı: ${neden(e)}` }));

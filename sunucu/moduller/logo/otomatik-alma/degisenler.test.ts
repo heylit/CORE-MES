@@ -16,7 +16,7 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
 import type { SahteSatisVerisi } from '../sahte-satis-siparisi.ts';
-import { CORE_A_AL_ILETILERI, degisenAfter, degisenImleci } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, LOGODA_YOK_ILETISI, degisenAfter, degisenImleci } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { turuCalistir } from './servis.ts';
 
@@ -172,6 +172,11 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.equal((await ayna(503))?.durum, 'alindi', 'alınmış satır Logo\'da silinse de kalır');
     assert.equal((await ayna(502))?.durum, 'salt');
     assert.equal((await imlec())?.son_hata, null);
+    // Silinen satır denetim kaydında (Risk 4515 D3b notu 2).
+    const d = await ortam.sahip.tek<{ govde: { silinen: { logoKayitNo: number }[]; neden: string } }>(
+      "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'logoda-yok' ORDER BY id DESC LIMIT 1");
+    assert.deepEqual(d?.govde.silinen.map((x) => x.logoKayitNo), [504]);
+    assert.equal(d?.govde.neden, LOGODA_YOK_ILETISI);
   });
 
   test('DG-6 değişenler okunamazsa tür hata yazar, değişen imleci ilerlemez', async () => {
@@ -181,5 +186,23 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     const i = await imlec();
     assert.match(i?.son_hata ?? '', /değişenleri okunamadı/);
     assert.equal(i?.degisme, onceki);
+  });
+
+  test('DG-7 Logo listesi boş dönerse (eksiksiz de olsa) aynadan satır silinmez', async () => {
+    const yedek = veri.siparisler.splice(0, veri.siparisler.length);
+    degisenler.basliklar['satis-siparisi'].splice(0, degisenler.basliklar['satis-siparisi'].length);
+    await tur(sonra(3 * 24 * 60));
+    assert.equal((await ayna(502))?.durum, 'salt');
+    veri.siparisler.push(...yedek);
+  });
+
+  test('DG-8 sayfa sınırına takılan (eksik okunan) listede görülmeyen alınmamış satır silinmez (Test 4515 D3b)', async () => {
+    const i = veri.siparisler.findIndex((o) => o['logicalRef'] === 502);
+    const [o502] = veri.siparisler.splice(i, 1);
+    veri.hepDevam = true;
+    await tur(sonra(5 * 24 * 60));
+    assert.equal((await ayna(502))?.durum, 'salt');
+    veri.hepDevam = false;
+    if (o502 !== undefined) veri.siparisler.push(o502);
   });
 });
