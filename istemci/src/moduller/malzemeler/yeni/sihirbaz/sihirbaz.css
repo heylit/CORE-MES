@@ -195,13 +195,26 @@
 
 /* Kalite listesi. */
 .tc-my-kaliteler { display: grid; gap: var(--b-1); }
+/* 4520 a: her kalite tek satır: kalite | eşdeğerler | standart | değerler (ρ, Rm, HB); dar alanda kalite ve değer üstte, eşdeğer ve standart altta. */
 .tc-my-kalite {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-2); align-items: center; inline-size: 100%; padding: var(--b-2) var(--b-3);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "ad deger" "es es" "std std";
+  gap: 0 var(--b-2); align-items: center; inline-size: 100%; padding: var(--b-2) var(--b-3);
   font: inherit; color: var(--ink); text-align: left; background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-1); cursor: pointer;
 }
-.tc-my-kalite-ana { display: grid; gap: var(--b-1); min-width: 0; }
-.tc-my-kalite-std, .tc-my-esler { color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
-.tc-my-kalite-deger { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
+.tc-my-kalite-ana { grid-area: ad; display: grid; gap: var(--b-1); min-width: 0; }
+.tc-my-kalite > .tc-my-esler { grid-area: es; }
+.tc-my-kalite > .tc-my-kalite-std { grid-area: std; }
+.tc-my-kalite-std, .tc-my-esler { min-width: 0; color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+.tc-my-kalite-deger { grid-area: deger; font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
+.tc-my-esler:empty { display: none; }
+.tc-my-kalite-ozel { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
+.tc-my-kalite-ozel > .tc-my-kalite-std { grid-area: auto; }
+@container (width >= 44rem) {
+  .tc-my-kalite { grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) minmax(0, 12rem) minmax(0, 14rem); grid-template-areas: "ad es std deger"; min-block-size: var(--dokunma); }
+  .tc-my-kalite > :is(.tc-my-esler, .tc-my-kalite-std, .tc-my-kalite-deger) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tc-my-esler:empty { display: block; }
+  .tc-my-kalite-ozel { grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr); grid-template-areas: none; }
+}
 .tc-my-kalite-ozel { border-style: dashed; }
 .tc-my-nerede { font-size: var(--yazi-xs); color: var(--my-renk, var(--muted)); }
 .tc-my-es { display: inline-block; margin-inline-end: var(--b-2); }
