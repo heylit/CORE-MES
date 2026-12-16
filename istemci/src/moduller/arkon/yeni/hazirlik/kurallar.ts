@@ -9,6 +9,7 @@ import {
 } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
+import { cizimBekliyor } from './malzeme-cizimi.ts';
 import type {
   IsKurallari, KaliteKurallari, KuralSablonu, NumuneKurali, NumuneZamani, Olcen, OpType, Pkg, PlanItem, Result, Takim, Ton, Uyari,
   UyariSeviyesi, UyariZamani, UretimKurallari,
@@ -513,11 +514,12 @@ export const takipSuzgeciOku = (d: unknown): TakipSuzgeci => (TAKIP_SUZGECLERI.s
 export const suzgeceUyar = (suz: TakipSuzgeci, d: IsDurumu): boolean => (suz === 'tumu' || suz === 'kmBagsiz' || suz === 'uyariyla' ? d !== 'biten' : d === suz);
 
 export interface IsHali { durum: IsDurumu; aciklama: string | null; hazir: number | null; toplam: number | null }
-type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (OnayAlanlari & Pick<Pkg, 'dirty'>) | null };
+type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (OnayAlanlari & Pick<Pkg, 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>) | null };
 interface MaddeHali { madde: string; hal: string; uyarir: boolean }
 const DURUM_SIRASI = (a: MaddeHali, b: MaddeHali) => Number(a.uyarir) - Number(b.uyarir);
 // Açıklama neden beklediğini tek cümleyle söyler; bilinmeyen neden yazılmaz (null). Hazırlık sayısı gereken maddelerdir: gerekmez,
 // muaf ve okunamayan madde paydada yoktur.
+export const CIZIMSIZ_GITTI = 'Teknik resim ve 3B model olmadan gitti; Gönder malzemenin çizimini ekler.';
 export function isHali(s: IsSatiri, h: readonly MaddeHali[] | null, ad: (madde: string) => string): IsHali {
   const p = s.paket;
   if (s.bitti) return { durum: 'biten', aciklama: null, hazir: null, toplam: null };
@@ -530,7 +532,7 @@ export function isHali(s: IsSatiri, h: readonly MaddeHali[] | null, ad: (madde: 
   // Terminalde bekleyen ama durduran maddesi eksik iş operatörde başlatılamaz: iş bekleyen yer Eksik'tir. Başlamış işte eksik iş durdurmaz.
   if (s.durum === 'published' && durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}; operatör başlatamaz.`, ...sayim };
   if (s.durum === 'published' || s.durum === 'production') {
-    const aciklama = p.dirty ? 'Değişiklik var; terminale gönderilmedi.' : calisiyorMu(s.sonuc) ? 'Operatör çalışıyor.' : 'Terminalde; operatör başlatmadı.';
+    const aciklama = p.dirty ? 'Değişiklik var; terminale gönderilmedi.' : cizimBekliyor(p) ? CIZIMSIZ_GITTI : calisiyorMu(s.sonuc) ? 'Operatör çalışıyor.' : 'Terminalde; operatör başlatmadı.';
     return { durum: 'terminalde', aciklama, ...sayim };
   }
   if (onayBekliyor(p)) return { durum: 'kalite', aciklama: 'Kalite onayı bekliyor; onaylanınca gönderilir.', ...sayim };
