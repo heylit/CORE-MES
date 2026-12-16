@@ -77,9 +77,11 @@ export function kalemOzeti(a: { satirlar: LogoAynaSatiri['satirlar'] }): string 
 export function AynaKalemleri({ a, okunuyor }: { a: LogoAynaSatiri & { icerikVar?: boolean | undefined }; okunuyor: boolean }) {
   if (a.satirlar.length === 0) return a.icerikVar === false ? <span className="tc-ayna-not">{okunuyor ? 'Logo\'dan okunuyor…' : 'Kalemler okunmadı'}</span> : null;
   const eksik = a.satirlar.filter((k) => k.eksik !== null).length;
+  // Tabloda ilk kalem ve sayı görünür (Neden sütununa yer kalsın); hepsi yan pencerede ve CSV'de.
+  const ilk = a.satirlar[0];
   return (
     <span className="tc-ayna-govde">
-      <span>{kalemOzeti(a)}</span>
+      <span>{ilk === undefined ? null : kalemMetni(ilk)}</span>
       <small>{`${String(a.satirlar.length)} kalem${eksik > 0 ? `, ${String(eksik)} eksik` : ''}`}</small>
     </span>
   );
