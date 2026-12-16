@@ -12,7 +12,7 @@ import { kisiIsEpostalari, postaAyari, sistemAyariOku } from '../eposta.ts';
 import { type HatAc, iletiKur, kisiHesabiAyari, postaGonder } from '../posta.ts';
 import { hesapAnahtariOku } from './anahtar.ts';
 import {
-  HESAP_ISLEMI, SABLON_EK_EN_COK, SABLON_EK_TOPLAM_EN_COK, SABLON_EK_TURLERI, VARSAYILAN_BELGE_SABLONLARI, basligaGirerMi, hesapAcabilirMi, ozellikDurumu,
+  SABLON_EK_EN_COK, SABLON_EK_TOPLAM_EN_COK, SABLON_EK_TURLERI, VARSAYILAN_BELGE_SABLONLARI, basligaGirerMi, hesapAcabilirMi, ozellikDurumu,
   sablonCcKurali, sablonEkKaydi,
 } from './kurallar.ts';
 import { parolaCoz, parolaSifrele } from './sifre.ts';
@@ -78,14 +78,14 @@ export async function belgeSablonlari(db: Db): Promise<BelgeSablonlariCevabi> {
 
 // --- Hesap komutları ---------------------------------------------------------------------------------------------------------
 
-// Parolayı kişi kendisi ya da e-posta kanalını yöneten kişi adına girer. Hesap yalnız satın almada yazan, etkin ve girişli,
+// Parolayı kişi kendisi ya da e-posta kanalını yöneten kişi adına girer. Hesap yalnız satın almada ya da satışta yazan, etkin ve girişli,
 // İK'da iş e-postası olan kişiye açılır; anahtar yoksa ya da geçersizse parola hiç yazılmaz.
 export async function hesapKaydet(db: Db, kaydeden: Kullanici, kisiId: number, parola: string): Promise<void> {
   const a = hesapAnahtariOku();
   if (a.durum !== 'tamam') throw cakisma(ozellikDurumu({ ayarAcik: true, anahtar: a.durum, postaVar: true }).neden ?? 'Hesap şifreleme anahtarı yok.');
   const islemler = (await kisilerinIslemleri(db)).get(kisiId);
   if (islemler === undefined) throw bulunamadi('Kişi bulunamadı ya da etkin değil.');
-  if (!hesapAcabilirMi(islemler)) throw cakisma(`E-posta hesabı yalnız satın almada yazan kişiye açılır (${HESAP_ISLEMI}).`);
+  if (!hesapAcabilirMi(islemler)) throw cakisma('E-posta hesabı yalnız belge gönderen kişiye (satın almada ya da satışta yazan) açılır.');
   if (!(await kisiIsEpostalari(db, [kisiId])).has(kisiId)) throw cakisma('İK kaydında iş e-postası yok; önce İK\'da iş e-postası girilmeli.');
   await s.hesapYaz(db, kisiId, parolaSifrele(a.anahtar, kisiId, parola), kaydeden.id);
 }

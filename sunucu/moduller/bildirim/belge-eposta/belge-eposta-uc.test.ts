@@ -99,8 +99,8 @@ describe('belge e-postası uçları (4425; gerçek PostgreSQL)', () => {
     assert.deepEqual(postaHesabimCevabi.parse(await tamam('satinalma', 'GET', '/bildirimler/posta-hesabim')).ozellik, { acik: true, neden: null });
     assert.equal(postaHesabimCevabi.parse(await tamam('adressiz', 'GET', '/bildirimler/posta-hesabim')).adres, null);
     assert.equal((await istek('bakimci', 'GET', '/bildirimler/posta-hesabim')).durum, 403);
-    // Satın almayı okuyan ama yazmayan kişi de hesap görmez (hesap belge gönderen içindir).
-    assert.equal((await istek('mudur', 'GET', '/bildirimler/posta-hesabim')).durum, 403);
+    // Hesap belge gönderen içindir: satın almayı yalnız okuyan müdür satışta yazdığı için (satış teklifi; 4519 a) hesabını görür.
+    assert.equal((await istek('mudur', 'GET', '/bildirimler/posta-hesabim')).durum, 200);
     await ayar('bildirim.belge-epostasi', false);
   });
 
