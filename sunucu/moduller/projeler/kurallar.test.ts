@@ -14,10 +14,11 @@ import {
 import type { HalkaDurumu, ParcaHalkasi } from './kurallar.ts';
 
 describe('projeler kuralları (saf)', () => {
-  test('PRJ-01 kod: küçük harf ve Türkçe i büyütülür; tire ve Türkçe harf reddedilir', () => {
+  test('PRJ-01 kod: küçük harf ve Türkçe i büyütülür; tire kabul (4525), boşluk ve Türkçe harf reddedilir', () => {
     assert.equal(projeKoduSemasi.parse(' p12.a_b '), 'P12.A_B');
+    assert.equal(projeKoduSemasi.parse('01-26-orn.1'), '01-26-ORN.1');
     assert.equal(projeKoduSemasi.parse('istanbul'), 'ISTANBUL');
-    for (const k of ['P-12', 'ŞİRKET', 'A'.repeat(25), '  ']) assert.equal(projeKoduSemasi.safeParse(k).success, false, k);
+    for (const k of ['P 12', 'ŞİRKET', 'A'.repeat(25), '  ']) assert.equal(projeKoduSemasi.safeParse(k).success, false, k);
     assert.equal(projeKoduSemasi.safeParse('A'.repeat(24)).success, true);
   });
 

@@ -31,5 +31,7 @@ test('numara: alanlar doldurulur, sayaç haneye tamamlanır ve taşınca uzar; b
   const kalip = '{FIRMA}-{PROJE}-{PARCA}-{YY}-{AA}-{SAYAC:3}';
   assert.equal(numaraKur(kalip, { ...g, alanlar: { FIRMA: 'FRM', PROJE: 'PRJ', PARCA: 'PRC' } }), 'FRM-PRJ-PRC-26-03-007');
   assert.equal(numaraKur(kalip, { ...g, alanlar: { FIRMA: null, PROJE: ' ', PARCA: 'PRC' } }), 'PRC-26-03-007');
+  // 4525: tireli proje kodu numarada aynen kalır; numarayı alanlarına ayrıştıran yer yoktur, tekilliği sayaç verir.
+  assert.equal(numaraKur(kalip, { ...g, alanlar: { FIRMA: 'FRM', PROJE: '01-26-PRJ', PARCA: 'PRC' } }), 'FRM-01-26-PRJ-PRC-26-03-007');
   assert.equal(numaraKur(kalip, g), '26-03-007');
 });
