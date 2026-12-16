@@ -72,7 +72,13 @@
 .tc-my-alt-orta { flex: 1; min-width: 0; text-align: center; color: var(--muted); font-size: var(--yazi-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 4520 a: kod önizlemesi tek aralıklı, eksik iletisi gövde yazısı; en dar ekranda (277) kod gizlenir, ileti kalır, İleri sağda. */
 .tc-my-alt-kod { font-family: var(--font-mono); }
-@container (width < 20rem) { .tc-my-alt-kod, .tc-my-alt-ayrac { display: none; } }
+@container (width < 20rem) {
+  .tc-my-alt-kod, .tc-my-alt-ayrac { display: none; }
+  /* 277'de üç düğme sığsın: Geri yalnız simge (adı erişilebilir addan), düğme metni bölünmez. */
+  .tc-my-alt { gap: var(--b-2); }
+  .tc-my-alt > .tc-dugme { white-space: nowrap; flex: none; }
+  .tc-my-alt-geri { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .tc-my-alt-eksik { color: var(--ink); }
 
 /* Seçili kart, kalite ve form: sarı kenar, açık sarı zemin, köşede tik. */

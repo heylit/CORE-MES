@@ -273,7 +273,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
           {!alternatif && <CizimRafi serit />}
         </section>
         <nav className="tc-my-alt" aria-label="Sihirbaz">
-          <Dugme simge="back" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}>Geri</Dugme>
+          <Dugme simge="back" aria-label="Geri" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}><span className="tc-my-alt-geri">Geri</span></Dugme>
           <span className="tc-my-alt-orta" aria-live="polite">
             {orta && <span className="tc-my-alt-kod">{orta}</span>}{orta && eksik && <span className="tc-my-alt-ayrac"> · </span>}{eksik && <b className="tc-my-alt-eksik">{eksik}</b>}
           </span>

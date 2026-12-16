@@ -202,6 +202,30 @@ test.describe('M2 katalog', () => {
     expect(tasan, 'panelden taşan araç').toEqual([]);
   });
 
+  // 4520 a: 277 px'te yeni malzeme alt çubuğu (Geri, Özete geç, İleri) ve Sütunlar listesi ekrandan taşmaz.
+  test('dar ekranda sihirbaz alt çubuğu ve Sütunlar listesi ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
+    await page.setViewportSize({ width: 277, height: 600 });
+    await ac('/malzemeler');
+    await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
+    await page.locator('.tc-mk-sutunlar > summary').click();
+    const liste = await page.locator('.tc-mk-sutunlar > fieldset').boundingBox();
+    expect(liste!.x, 'Sütunlar listesi solda taşmaz').toBeGreaterThanOrEqual(0);
+    expect(liste!.x + liste!.width, 'Sütunlar listesi sağda taşmaz').toBeLessThanOrEqual(277);
+    await page.locator('.tc-mk-sutunlar > summary').click();
+    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    await expect(page).toHaveURL(/\/malzemeler\/kart\//);
+    const kimlik = decodeURIComponent(page.url().split('/kart/')[1]!.split('?')[0]!);
+    await ac(`/malzemeler/yeni?kart=${encodeURIComponent(kimlik)}`);
+    const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    await alt.getByRole('button', { name: 'Geri', exact: true }).click();
+    await expect(alt.getByRole('button', { name: 'Özete geç' })).toBeVisible();
+    const cubuk = (await alt.boundingBox())!;
+    const kutular = await Promise.all(['Geri', 'Özete geç', 'İleri'].map((ad) => alt.getByRole('button', { name: ad, exact: true }).boundingBox()));
+    for (const k of kutular) expect(k!.x + k!.width, 'düğme alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk.x + cubuk.width + 1);
+    expect(kutular[1]!.height, '"Özete geç" tek satır').toBeLessThanOrEqual(kutular[2]!.height + 1);
+  });
+
   // Eski yoğunluk (kullanıcı, 25.10.2026): fareyle satır 64 px'i, süzgeç satırı 30 px'i geçmez; ad kalın, kod küçük ve soluk.
   test('fareyle eski yoğunluk: satır <= 64 px, süzgeç satırı <= 30 px, ad kalın, kod soluk', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
