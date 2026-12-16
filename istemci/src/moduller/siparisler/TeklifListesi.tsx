@@ -161,7 +161,7 @@ export function TeklifListesi() {
         {logoSekme && logoEksik !== null ? (
           <>
             <div className="tc-ayna-sekmeler">{sekmeSecici}</div>
-            <LogoAynaTablosu tur="satis-teklifi" />
+            <LogoAynaTablosu tur="satis-teklifi" alabilir={yazabilir && fiyatGorur} />
           </>
         ) : teklifler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(teklifler.error, 'Teklifler alınamadı')} yenile={() => { void teklifler.refetch(); }} />

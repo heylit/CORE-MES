@@ -172,3 +172,24 @@ export function logoTeklifiDegerlendir(
   const taslak = eksikler.length === 0 && b.firmaVar && b.paraBirimi !== null ? { satirlar, birimFiyatlar, kdvOrani: kdv, paraBirimi: b.paraBirimi } : null;
   return { eksikler, kalemEksikleri, taslak };
 }
+
+// 4515 (soru 1 a): senkron anahtarı açılmadan önceki tarihli fiş de aynaya başlıkla girer; içeriği okunmaz, kendiliğinden alınmaz, kişi
+// "CORE'a al" ile tek tek alır. Okumanın alt sınırı yalnız tarihtir: Logo yardımcısı açık dönemin dışını zaten vermez.
+export const OKUMA_ILK_TARIHI = '2000-01-01';
+export const gecmisFisMi = (tarih: string, ilkGun: string): boolean => tarih < ilkGun;
+export const CORE_A_AL_ILETILERI = {
+  gecmis: 'Senkron açılmadan önceki tarihli; "CORE\'a al" ile alınır.',
+  turYok: 'Bu belge türü Logo\'dan elle alınamıyor.',
+  kopruYok: 'Logo bağlantısı bu sunucuda tanımlı değil.',
+  yok: 'Logo satırı bulunamadı; liste yenilenmiş olabilir.',
+  zatenAlindi: (no: string) => `Bu fiş zaten CORE'da: ${no}.`,
+  gecmisDegil: 'Bu fiş senkronla kendiliğinden alınır; eksiği giderin, sonraki turda (ya da Yenile ile) gelir.',
+  coredaVar: (no: string) => `Bu fiş CORE'da var: ${no}. Yeniden alınmadı (çift sayım).`,
+  alinamadi: 'CORE\'a alınamadı; eksikler satırda yazılı.',
+  olasi: (no: string) => `CORE'da aynı firmanın ${no} kaydında aynı kart ve miktar var; aynı kayıt değilse onaylayarak alın.`,
+} as const;
+// R1 (4515 Risk): geçmiş fişte aynı firmanın açık CORE kaydında aynı kart ve miktar varsa olası eşleşmedir; kişi o numarayı onaylamadan alınmaz.
+export function olasiEslesmeReddi(olasi: string | null, onay: string | null): string | null {
+  if (olasi === null) return null;
+  return onay !== null && coreNumarasi(onay) === coreNumarasi(olasi) ? null : olasi;
+}

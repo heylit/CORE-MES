@@ -21,7 +21,8 @@ import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, lo
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { aynaListesi, elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi } from '#paylasilan/sozlesme/logo.ts';
+import { aynaListesi, coreaAl, elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -105,6 +106,14 @@ const OTOMATIK_ALMA_YAZMA: Readonly<Record<LogoOtomatikAlmaTuru, Islem>> = {
   'satis-teklifi': 'siparisler.yaz',
   'satin-alma-siparisi': 'satin-alma.yaz',
   'satin-alma-talebi': 'satin-alma.yaz',
+};
+
+// 4515 R4: "CORE'a al" türün kaydını açan işlem ve satışta fiyat görme ister (otomatik alma kişiyi aynı kuralla denetler).
+const CORE_A_AL_YETKISI: Readonly<Record<LogoOtomatikAlmaTuru, readonly Islem[]>> = {
+  'satis-siparisi': ['siparisler.yaz', 'siparisler.fiyat-oku'],
+  'satis-teklifi': ['siparisler.yaz', 'siparisler.fiyat-oku'],
+  'satin-alma-siparisi': ['satin-alma.yaz'],
+  'satin-alma-talebi': ['satin-alma.yaz'],
 };
 
 export const uclar = [
@@ -368,6 +377,20 @@ export const uclar = [
     isle: ({ db, kullanici, parametre }) => {
       if (!islemVarMi(kullanici, OTOMATIK_ALMA_YAZMA[parametre.tur])) throw yetkiYok();
       return elleTurIste(db, parametre.tur, { kopruVar: ortamKoprusu !== null, simdi: new Date() });
+    },
+  }),
+  // 4515 (soru 1 a): geçmiş Logo fişini kişi adına CORE'a al. Logo'dan içeriği okur (köprü); çift sayım ve olası eşleşme servis kuralında.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/:logoKayitNo/al',
+    yetki: { biri: ['siparisler.yaz', 'satin-alma.yaz'] },
+    tekrarKorumali: true,
+    parametre: logoAynaAlParametresi,
+    govde: logoAynaAlGovdesi,
+    cevap: logoAynaAlCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => {
+      if (kullanici === null || !CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return coreaAl(db, ortamKoprusu, parametre.tur, parametre.logoKayitNo, { kisiId: kullanici.id, onay: govde.onay, simdi: new Date() });
     },
   }),
   // 4174 (madde 2 a): Logo'dan satış siparişi alma sipariş açma ve fiyat görme ister; onaylama yetkisi olan alırsa sipariş onaylı, olmayan

@@ -185,6 +185,19 @@ export async function aynaKaydi(db: Db, id: number): Promise<AynaKaydi | null> {
   );
 }
 
+// 4515 "CORE'a al": listedeki satır türün bugünkü Logo yerindedir (firma ve dönem imleçte); imleç yeri yoksa en son görülen.
+export async function aynaSatiriBul(db: Db, tur: LogoOtomatikAlmaTuru, logoKayitNo: number): Promise<(AynaKaydi & { coreNo: string | null }) | null> {
+  return db.tek<AynaKaydi & { coreNo: string | null }>(
+    `SELECT a.id, a.firma, a.donem, a.logo_kayit_no::float8 AS "logoKayitNo", a.logo_no AS "logoNo", a.tarih, a.cari_kodu AS "cariKodu", a.cari_adi AS "cariAdi",
+            a.net::text AS net, a.para_birimi AS "paraBirimi", a.logo_durumu AS "logoDurumu", a.logo_degisme AS degisme, a.durum, a.nedenler, a.satirlar, a.ek,
+            a.ilk_gorulme AS "ilkGorulme", a.son_deneme AS "sonDeneme", a.core_no AS "coreNo"
+       FROM logo_ayna a LEFT JOIN logo_ayna_imlec i ON i.tur = a.tur
+      WHERE a.tur = $1 AND a.logo_kayit_no = $2 AND (i.firma IS NULL OR (a.firma = i.firma AND a.donem = i.donem))
+      ORDER BY a.id DESC LIMIT 1`,
+    [tur, logoKayitNo],
+  );
+}
+
 // Yeniden okunan içerik: kalemler yenilenir, ek birleşir, içerikte Logo durumu geldiyse o da yazılır.
 export async function icerikYaz(db: Db, id: number, icerik: AynaIcerigiYazimi): Promise<void> {
   await db.sorgu(

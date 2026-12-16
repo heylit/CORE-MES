@@ -6,7 +6,7 @@ import type { TeklifEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kullaniciYukle } from '../../kisiler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
-import { logoTeklifSiraFirmalari, logodanTeklifAc, teklifNoVarMi } from '../../siparisler/disari.ts';
+import { acikTeklifEslesmesi, logoTeklifSiraFirmalari, logodanTeklifAc, teklifNoVarMi } from '../../siparisler/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { satisTeklifListesiOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
@@ -124,6 +124,19 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
   return { coreId: r.teklif.id, coreNo: r.teklif.no };
 }
 
+// 4515 R1: geçmiş teklifin kartları ve miktarları firmanın açık CORE teklifinde varsa olası eşleşme.
+async function olasiEslesme(db: Db, a: AynaKaydi): Promise<string | null> {
+  const t = icerigi(a);
+  const firmaId = t.cariKodu === null ? null : (await logoCarisiOlanFirmalar(db, [t.cariKodu])).get(t.cariKodu.trim().toUpperCase())?.id ?? null;
+  if (firmaId === null) return null;
+  const kartHaritasi = await kartlar(db, t.satirlar.flatMap((x) => (x.kod === null ? [] : [x.kod])));
+  const kalemler = t.satirlar.flatMap((r) => {
+    const kart = r.kod === null ? undefined : kartHaritasi.get(r.kod);
+    return kart === undefined ? [] : [{ malzemeNo: kart.no, miktar: r.miktar }];
+  });
+  return acikTeklifEslesmesi(db, firmaId, kalemler);
+}
+
 export const SATIS_TEKLIFI_TURU: OtomatikAlmaTurKaydi = {
   tur: 'satis-teklifi',
   yeniOku: listeOku,
@@ -134,4 +147,6 @@ export const SATIS_TEKLIFI_TURU: OtomatikAlmaTurKaydi = {
   },
   degerlendir,
   ac,
+  gecmisAlinir: true,
+  olasiEslesme,
 };

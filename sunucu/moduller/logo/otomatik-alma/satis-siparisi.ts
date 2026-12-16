@@ -3,10 +3,11 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kullaniciYukle } from '../../kisiler/disari.ts';
-import { logoSiraFirmalari, siparisNoVarMi } from '../../siparisler/disari.ts';
+import { acikSiparisEslesmesi, logoSiraFirmalari, siparisNoVarMi } from '../../siparisler/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { baglamlar, corelar, logodanSiparisAcOkunmus } from '../logodan-alma.ts';
 import { logodanAlmaDegerlendir } from '../logodan-alma-kurallari.ts';
+import { kalanMiktar } from '../logodan-talep-alma-kurallari.ts';
 import {
   satisSiparisiIceriginiAyikla, satisSiparisiIcerikYolu, satisSiparisiListesiYolu, satisSiparisiSayfasiniAyikla, type SatisSiparisiIcerigi,
 } from '../satis-siparisi-sozlesmesi.ts';
@@ -88,6 +89,19 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
   return { coreId: r.siparisId, coreNo: r.siparisNo };
 }
 
+// 4515 R1: geçmiş fişin kartları ve miktarları (Logo miktarı ve sevkten kalan) firmanın açık CORE siparişinde varsa olası eşleşme.
+async function olasiEslesme(db: Db, a: AynaKaydi): Promise<string | null> {
+  const icerik = icerigi(a);
+  const [b] = await baglamlar(db, [icerik], { firma: a.firma, donem: a.donem });
+  const firmaId = b?.firma?.id ?? null;
+  if (b === undefined || firmaId === null) return null;
+  const kalemler = icerik.satirlar.flatMap((r) => {
+    const kart = r.kod === null ? undefined : b.kartlar.get(r.kod);
+    return kart === undefined || r.iptal ? [] : [...new Set([r.miktar, kalanMiktar(r.miktar, r.sevkEdilen)])].map((miktar) => ({ malzemeNo: kart.no, miktar }));
+  });
+  return acikSiparisEslesmesi(db, firmaId, kalemler);
+}
+
 export const SATIS_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   tur: 'satis-siparisi',
   yeniOku: listeOku,
@@ -100,4 +114,6 @@ export const SATIS_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   },
   degerlendir,
   ac,
+  gecmisAlinir: true,
+  olasiEslesme,
 };

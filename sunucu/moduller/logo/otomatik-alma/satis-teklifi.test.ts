@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -20,9 +21,9 @@ import type { SahteDegisenler } from '../sahte-degisenler.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { LOGODAN_OTOMATIK_ALINDI, belgeRozetleri } from '../servis.ts';
-import { SATIS_TEKLIFI_ILETILERI, logoTeklifiDegerlendir } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, SATIS_TEKLIFI_ILETILERI, logoTeklifiDegerlendir } from './kurallar.ts';
 import { SATIS_TEKLIFI_TURU } from './satis-teklifi.ts';
-import { turuCalistir } from './servis.ts';
+import { coreaAl, turuCalistir } from './servis.ts';
 
 // 4422 D4 (SENKRON S4): Logo satış teklifinin otomatik alınması. Köprü 127.0.0.1'deki sahte yardımcıdır (SalesOffer/list 4419 S5,
 // Document/teklif 4172-6); Logo'ya yazma isteği çıkmaz. Saat sabittir. Veri uydurmadır (ORN-).
@@ -260,5 +261,41 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     assert.equal(await izSayisi(), once, 'yeniden değerlendirme iz yazmaz');
     const n = await ortam.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = 502");
     assert.equal(n?.n, 1);
+  });
+
+  test('TK-7 (4515) anahtardan önceki teklif başlıkla "CORE\'a al" bekler; aynı firmanın açık teklifinde aynı kart ve miktar varsa onaysız alınmaz, onayla alınır', async () => {
+    ekle(601, 'ORN-TK-G1', [kalem(6011, kartKodu)], { baslik: { date: '2026-10-05' }, icerik: { date: '2026-10-05' } });
+    await ortam.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id, guncelleme) VALUES ('logo.satis-teklifi-otomatik-alma', 'true'::jsonb, $1, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger, guncelleyen_kisi_id = EXCLUDED.guncelleyen_kisi_id, guncelleme = EXCLUDED.guncelleme`,
+      [acanId, ACILMA]);
+    const icerikIstegi = () => kopru.istekler.filter((i) => i.yol === '/api/Document/teklif/601').length;
+    await tur(acanId, sonra(300));
+    const a = await ayna(601);
+    assert.deepEqual([a?.durum, a?.nedenler, a?.satirlar, a?.core_id], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], null]);
+    assert.equal(icerikIstegi(), 0, 'geçmiş teklifin içeriği turda okunmaz');
+    // Önceki testlerde Logo'dan alınan teklifler CORE'da açık: aynı kart, miktar 4.
+    const adaylar = (await ortam.sahip.sorgu<{ core_no: string }>(
+      "SELECT core_no FROM logo_ayna WHERE tur = 'satis-teklifi' AND durum = 'alindi' AND core_no IS NOT NULL")).map((x) => x.core_no);
+    const al = (onay: string | null) => ortam.vt.tx(async (db) => {
+      try {
+        return await coreaAl(db, istemci(), 'satis-teklifi', 601, { kisiId: acanId, onay, simdi: sonra(301) });
+      } catch (e) {
+        if (e instanceof UygulamaHatasi && e.yazilarKalir) return e;
+        throw e;
+      }
+    });
+    const ret = await al(null);
+    assert.ok(ret instanceof UygulamaHatasi);
+    const aday = (ret.ayrinti as { olasiEslesme: string }).olasiEslesme;
+    assert.ok(adaylar.includes(aday), `${aday} / ${adaylar.join(',')}`);
+    assert.equal(icerikIstegi(), 1);
+    assert.ok((await al('TK-0000-999')) instanceof UygulamaHatasi, 'başka numarayla alınmaz');
+    const tamam = await al(aday);
+    assert.ok(!(tamam instanceof UygulamaHatasi), tamam instanceof UygulamaHatasi ? tamam.message : '');
+    const b = await ayna(601);
+    assert.deepEqual([b?.durum, b?.core_no], ['alindi', tamam.coreNo]);
+    const t = await ortam.sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_teklif WHERE id = $1', [tamam.coreId]);
+    assert.equal(t?.durum, 'verildi');
   });
 });
