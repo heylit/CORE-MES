@@ -86,7 +86,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
       gerekce: '', surum: son.surum,
     }));
     const sip = r.karar!.siparisler[0]!;
-    return { t: r, id: sip.id, satirlar: sip.satirlar.map((x) => x.id) };
+    return { t: r, id: sip.id!, satirlar: sip.satirlar.map((x) => x.id) };
   }
   const depocu = (): Kullanici => ({ id: kisi.satinalma!, ad: 'Deneme depo', islemler: [] });
   const teslimEt = (siparisSatirId: number, miktar: string) =>
