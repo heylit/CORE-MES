@@ -434,3 +434,25 @@
   .tc-my-form-izgara { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
   .tc-my-form-sag { position: sticky; top: var(--b-3); }
 }
+/* 4520 a: teknik özellikler genişte hizalı satır (ad | değer | kaynak), çok genişte iki sütun; dar alanda alt alta (yukarıdaki kural). */
+@container (width >= 52rem) {
+  .tc-my-ozellik { grid-template-columns: minmax(10rem, 16rem) minmax(8rem, 14rem) minmax(0, 1fr); }
+  .tc-my-ozellik .tc-my-birim { flex: none; inline-size: 4.5rem; }
+  .tc-my-ozellik-kaynak { display: flex; align-items: center; gap: var(--b-1); justify-content: flex-start; }
+}
+@container (width >= 84rem) {
+  .tc-my-ozellikler { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--b-6); row-gap: 0; }
+}
+/* 4520 a: ticari adımda kod ve ad aynı satırda (kod bir, ad iki sütun); öteki alanlar ızgaranın hizasında. */
+@container (width >= 60rem) {
+  .tc-my-alanlar > .tc-my-alan:has(#tc-my-kod) { grid-column: auto; }
+  .tc-my-alanlar > .tc-my-alan:has(#tc-my-kod) + .tc-my-alan-genis { grid-column: span 2; }
+}
+/* 4520 a: özet genişte föy solda, kesit çizimi sağda ve kaydırırken görünür. */
+.tc-my-ozet-izgara { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
+.tc-my-ozet-foy, .tc-my-ozet-cizim { min-width: 0; }
+.tc-my-ozet-cizim:not(:has(.tc-om-blok)) { display: none; }
+@container (width >= 52rem) {
+  .tc-my-ozet-izgara:has(> .tc-my-ozet-cizim .tc-om-blok) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
+  .tc-my-ozet-cizim { position: sticky; top: var(--b-3); }
+}

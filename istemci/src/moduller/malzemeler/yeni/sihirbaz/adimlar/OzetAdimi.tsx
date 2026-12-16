@@ -6,6 +6,7 @@ import { FoyGorunumu } from '../FoyGorunumu.tsx';
 import { OnayRozeti } from '../OnayRozeti.tsx';
 import { BagDugmesi, Kutu, MetinAlani, Tamam, Uyari, Yardim } from '../parcalar.tsx';
 import { VaryantTablosu } from './FormAdimi.tsx';
+import { KesitBlogu } from '../../olcu-modeli/OlcuModeli.tsx';
 
 function KayitBandi({ metin }: { metin: string }) {
   const { git, sifirla } = useSihirbaz();
@@ -166,7 +167,11 @@ export function OzetAdimi() {
         <Tamam>{genel ? 'Kart eksiksiz görünüyor.' : `Form, ölçü ve işlem seçimleri ${g?.ad ?? ''} ile uyumlu.`}</Tamam>
       )}
       <AciklamaKutusu />
-      <FoyGorunumu d={d} />
+      {/* 4520 a: genişte föy solda, kesit çizimi sağda; çizimi olmayan kartta föy tam genişliktedir (CSS :has). */}
+      <div className="tc-my-ozet-izgara">
+        <div className="tc-my-ozet-foy"><FoyGorunumu d={d} /></div>
+        {!genel && <aside className="tc-my-ozet-cizim" aria-label="Kesit çizimi"><KesitBlogu /></aside>}
+      </div>
     </>
   );
 }
