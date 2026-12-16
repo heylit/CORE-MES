@@ -8,15 +8,16 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 
-// 4425: kişinin belge e-postası hesabı. Teklif ve sipariş belgeleri kişinin kendi adresinden gider; adres İK'daki iş e-postasıdır,
-// parola şifreli saklanır ve geri gösterilmez. Kart yalnız belge gönderebilen kişide (satın almada yazan) görünür; uç da aynı işlemi ister.
+// 4425: kişinin belge e-postası hesabı. Teklif, sipariş ve satış teklifi belgeleri kişinin kendi adresinden gider; adres İK'daki iş e-postasıdır,
+// parola şifreli saklanır ve geri gösterilmez. Kart yalnız belge gönderebilen kişide (satın almada ya da satışta yazan; 4519 a) görünür; uç da aynı işlemi ister.
 export const adresParcali = (a: string) => {
   const i = a.indexOf('@');
   return i < 0 ? a : <>{a.slice(0, i + 1)}<wbr />{a.slice(i + 1)}</>;
 };
 
 export function EpostaHesabiKarti() {
-  const gonderebilir = useOturum().data?.islemler.includes('satin-alma.yaz') ?? false;
+  const islemler = useOturum().data?.islemler;
+  const gonderebilir = islemler !== undefined && (islemler.includes('satin-alma.yaz') || islemler.includes('siparisler.yaz'));
   const hesap = useQuery({
     queryKey: anahtarlar.postaHesabi, queryFn: () => api.get<PostaHesabimCevabi>('/bildirimler/posta-hesabim'), enabled: gonderebilir,
   });
@@ -24,7 +25,7 @@ export function EpostaHesabiKarti() {
   if (!gonderebilir) return null;
   return (
     <div id="eposta-hesabi">
-      <Kart baslik="E-posta hesabı" baslikEki={<span className="tc-profil-soluk">Teklif ve sipariş belgeleri sizin adresinizden gider</span>}>
+      <Kart baslik="E-posta hesabı" baslikEki={<span className="tc-profil-soluk">Teklif, sipariş ve satış teklifi belgeleri sizin adresinizden gider</span>}>
         {hesap.isPending && <DurumKutusu durum="yukleniyor" />}
         {hesap.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(hesap.error, 'E-posta hesabı okunamadı.')} yenile={() => { void hesap.refetch(); }} />}
         {h && (

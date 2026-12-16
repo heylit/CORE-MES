@@ -26,7 +26,7 @@ import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
 import * as teklifEpostasi from './teklif-epostasi.ts';
-import { teklifEpostasiGovdesi, teklifEpostasiHazirligiCevabi, teklifEpostasiSorgusu, teklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
+import { teklifEpostasiGecmisiCevabi, teklifEpostasiGovdesi, teklifEpostasiHazirligiCevabi, teklifEpostasiSorgusu, teklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
 import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
 import * as belgeler from './rfq-belgeleri.ts';
@@ -807,5 +807,23 @@ export const uclar = [
     govde: teklifEpostasiGovdesi,
     cevap: teklifEpostasiTaslagiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => teklifEpostasi.teklifEpostasiTaslagi(db, kullanici, parametre.id, govde),
+  }),
+  // 4516 a (D2): gönderen satışta yazan kişidir ve fiyatı görür (formu o çizdi); kendi e-posta hesabıyla kuyruğa girer.
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teklifler/:id/eposta/gonder',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: teklifEpostasiGovdesi,
+    cevap: teklifEpostasiGecmisiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => teklifEpostasi.teklifEpostasiGonder(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklifler/:id/eposta/gecmis',
+    yetki: 'siparisler.fiyat-oku',
+    parametre: idParametresi,
+    cevap: teklifEpostasiGecmisiCevabi,
+    isle: ({ db, parametre }) => teklifEpostasi.teklifEpostasiGecmisi(db, parametre.id),
   }),
 ];

@@ -36,8 +36,9 @@ export function ozellikDurumu(g: { ayarAcik: boolean; anahtar: 'tamam' | 'yok' |
 }
 
 // BEP-03: e-posta hesabı yalnız satın almada yazan kişiye açılır (belgeyi gönderen odur, 4425 md 8); başkasının parolası tutulmaz.
-export const HESAP_ISLEMI = 'satin-alma.yaz';
-export const hesapAcabilirMi = (islemler: readonly string[]): boolean => islemler.includes(HESAP_ISLEMI);
+// Belgeyi gönderen kişi: satın almada (Teklif Talep Formu, Sipariş Emri) ya da satışta (satış teklifi; 4519 a) yazan. Hesap yalnız kendisinindir.
+export const HESAP_ISLEMLERI = ['satin-alma.yaz', 'siparisler.yaz'] as const;
+export const hesapAcabilirMi = (islemler: readonly string[]): boolean => HESAP_ISLEMLERI.some((i) => islemler.includes(i));
 
 // --- Gönderim kuralları (E3) ---------------------------------------------------------------------------------------------
 

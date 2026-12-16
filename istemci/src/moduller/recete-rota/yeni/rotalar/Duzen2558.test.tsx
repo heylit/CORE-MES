@@ -117,7 +117,8 @@ describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sor
 
   it('görüntüleme kipinde açılır: ekleme düğmesi ve palet yok; "Düzenle" düzenleme çubuğunu açar; aynı anda tek birincil düğme (3295 a)', async () => {
     const bolge = await ac();
-    const ust = bolge.querySelector('.tc-rr1-top') as HTMLElement;
+    // 4521: üst alan revizyon satırıyla tek satırdır (rota satırı).
+    const ust = within(bolge).getByRole('toolbar', { name: 'Rota' });
     expect(ust.querySelectorAll('.tc-dugme-birincil')).toHaveLength(1);
     expect(within(ust).getByRole('button', { name: 'Üretim emri oluştur' })).toBeTruthy();
     expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
@@ -129,9 +130,10 @@ describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sor
     expect(within(cubuk).getByText('Taslak düzenleniyor')).toBeTruthy();
     expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
     expect(within(bolge).queryByRole('button', { name: 'Operasyon paleti' })).toBeNull();
-    // Düzenlerken sarı düğme çubuktadır; Üretim emri oluştur ikincil olur (2155-9 a).
-    expect(ust.querySelectorAll('.tc-dugme-birincil')).toHaveLength(0);
-    expect(bolge.querySelectorAll('.tc-dugme-birincil').length).toBeLessThanOrEqual(1);
+    // Düzenlerken tek sarı düğme Bitir'dir (Bitir, Onaya gönder ve Onayla aynı yer, 4521); Üretim emri oluştur düzenlerken gizlidir.
+    expect(within(cubuk).queryByRole('button', { name: 'Üretim emri oluştur' })).toBeNull();
+    expect(bolge.querySelectorAll('.tc-dugme-birincil')).toHaveLength(1);
+    expect(within(cubuk).getByRole('button', { name: 'Bitir' }).className).toContain('tc-dugme-birincil');
     fireEvent.click(within(cubuk).getByRole('button', { name: 'Bitir' }));
     expect(within(bolge).queryByRole('toolbar', { name: 'Rota düzenleme' })).toBeNull();
     expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
@@ -144,7 +146,7 @@ describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sor
     expect([...(secim as HTMLSelectElement).options].map((x) => x.textContent)).toEqual(['Rev B · taslak', 'Rev A · yürürlükte']);
     expect(within(rev).getByText(/plan yürürlükteki Rev A ile devam ediyor|açık taslağı düzenlemek için onu seç/)).toBeTruthy();
     // Okurken de revizyon satırında sarı "Onaya gönder" varken üstteki "Üretim emri oluştur" ikincildir (2155-9 a, Arayüz ön bakışı).
-    expect(within(rev).getByRole('button', { name: 'Onaya gönder…' }).className).toContain('tc-dugme-birincil');
+    expect(within(rev).getByRole('button', { name: 'Onaya gönder' }).className).toContain('tc-dugme-birincil');
     expect(bolge.querySelectorAll('.tc-dugme-birincil')).toHaveLength(1);
   });
 
@@ -152,7 +154,7 @@ describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sor
     const bolge = await ac();
     expect(bolge.querySelectorAll('.tc-rr1-cip-arahal')).toHaveLength(0);
     expect(within(kutu(bolge, 10)).getByText('Statülü')).toBeTruthy();
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Diğer rota işlemleri' }));
+    fireEvent.click(within(bolge).getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Ara kartları göster' }));
     expect(bolge.querySelectorAll('.tc-rr1-cip-arahal').length).toBeGreaterThan(0);
   });

@@ -19,15 +19,15 @@ const bolumAc = async () => {
 describe('Düzenle düğmesinin yeri ve gövde boyu (3095)', () => {
   it('Düzenle ve Panel revizyon çubuğunda; düzenlerken Bitir ve Panel düzenleme çubuğunda; palet düğmesi yok (3295 a)', async () => {
     const bolge = await bolumAc();
-    const ust = bolge.querySelector('.tc-rr1-top') as HTMLElement;
+    // 4521: üst alan revizyon satırıyla tek satırdır; ayrı üst kutu çizilmez.
+    expect(bolge.querySelector('.tc-rr1-top')).toBeNull();
     const rev = bolge.querySelector('.tc-rr1-revbar') as HTMLElement;
-    expect(within(ust).queryByRole('button', { name: 'Düzenle' })).toBeNull();
     fireEvent.click(within(rev).getByRole('button', { name: 'Düzenle' }));
     const cubuk = within(rev).getByRole('toolbar', { name: 'Rota düzenleme' });
     expect(within(cubuk).getByRole('button', { name: 'Bitir' })).toBeTruthy();
     expect(within(bolge).queryByRole('button', { name: 'Operasyon paleti' })).toBeNull();
     expect(within(cubuk).getByRole('button', { name: 'Düzenleme paneli' })).toBeTruthy();
-    expect(within(ust).queryByRole('button', { name: 'Düzenleme paneli' })).toBeNull();
+    expect(within(bolge).getAllByRole('button', { name: 'Düzenleme paneli' })).toHaveLength(1);
   });
 
   it('akış tablosunda da Düzenle revizyon satırındadır', async () => {
