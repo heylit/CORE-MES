@@ -15,7 +15,7 @@ export const SATIN_ALMA: RolParcasi = {
   ],
   idari_isler: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
   insan_kaynaklari: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
-  kalite: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
+  kalite: ['satin-alma.talep-ac', 'sayfa.taleplerim', 'sayfa.tedarikci-degerlendirme'],
   mudur: [
     'satin-alma.oku', 'satin-alma.fiyat-oku', 'satin-alma.onayla', 'satin-alma.oneri-gonder', 'satin-alma.talep-ac', 'sayfa.satin-alma',
     'sayfa.taleplerim',

@@ -43,4 +43,6 @@ export const rotalar: ModulRotasi[] = [
     return { yol: eski, ekran: yonlendir(yol, new URLSearchParams(sorgu).get('bolum')!) };
   }),
   { yol: '/taleplerim', ekran: TaleplerimAdresi },
+  // 4513: sayfa.tedarikci-degerlendirme adresi Tedarikçiler'in Değerlendirme sekmesidir.
+  { yol: '/tedarikci-degerlendirme', ekran: () => <Navigate replace to="/satin-alma/tedarikciler?sekme=degerlendirme" /> },
 ];
