@@ -656,7 +656,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
             <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
               <Girdi etiket="İstenen tarih" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir." />
             </FormHucre>
-            <FormHucre genislik="kisa">
+            <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
               <Girdi etiket="Kategori" list="sa-talep-kategorileri" value={kategori} maxLength={60} onChange={(e) => kategoriYaz(e.target.value)}
                 placeholder="Seçin ya da yazın" ipucu="Listede yoksa yeni ad yazılabilir." />
               <datalist id="sa-talep-kategorileri">{(kategoriler.data?.kategoriler ?? []).map((k) => <option key={k} value={k} />)}</datalist>
@@ -669,8 +669,9 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
                   {...(emirler.isError ? { ipucu: 'Açık emirler okunamadı; emre bağlamadan gönderebilirsiniz.' } : {})} />
               </FormHucre>
             )}
+            {/* 4543 Arayüz: dört kısa alan bir satır, Proje tek başına tam satır; iki sütunda da boş hücre kalmaz. */}
             {duzenlenen === null && (
-              <FormHucre genislik="kisa">
+              <FormHucre genislik="tam">
                 {projeEmri !== ''
                   ? <Girdi etiket="Proje" readOnly value={emirProjesi ? `${emirProjesi.kod} · ${emirProjesi.ad}` : 'Emrin projesi yok'} ipucu="Üretim emrinden gelir; emir değişince değişir." />
                   : <Secim etiket="Proje" value={projeId} onChange={(e) => projeIdYaz(e.target.value)}
@@ -678,7 +679,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
                       ipucu="Yalnız aktif projeler." />}
               </FormHucre>
             )}
-            <FormHucre genislik={duzenlenen === null ? 'tam' : 'yarim'}>
+            <FormHucre genislik="tam">
               <CokSatir etiket="Açıklama" value={aciklama} onChange={(e) => aciklamaYaz(e.target.value)} maxLength={4000} rows={1} placeholder="Nerede, ne için kullanılacak" />
             </FormHucre>
           </FormIzgara>
