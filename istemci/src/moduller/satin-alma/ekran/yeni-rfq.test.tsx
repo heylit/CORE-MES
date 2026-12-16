@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
-import '../../../ortak/arayuz/index.ts';
+import { firmaLogoParcalariniKur, type FirmaLogoAlmaOzellikleri, type LogoCariSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Material, PurchaseRequest, Supplier } from '../merkez/tipler.ts';
 import { ONAYLI } from '../merkez/onayli.ts';
 import { ORNEK_LISTE } from '../tedarikciler/ornek.ts';
@@ -234,5 +234,81 @@ describe('Kalem bazlı tedarikçi seçimi (4508)', () => {
       { supplierId: 'f2', sentAt: null, dueDate: gun },
       { supplierId: 'f3', sentAt: null, dueDate: gun, items: ['k1', 'k2'] },
     ]);
+  });
+});
+
+// 4508 D4: CORE'da olmayan firma Logo'da da aranır; seçilince Logo'dan alma penceresi açılır, kayıtla firma tabloya gelir.
+// Parçalar müşteri-tedarikçinin; burada yerine sahte parça kurulur (arama metnine göre cari, pencere iki düğme).
+describe("Logo'da arama (4508 D4)", () => {
+  const LOGO: LogoCariSecenegi = { logoKayitNo: 5, kod: '320.ORN.05', ad: 'ORN Logo Firma', kaynak: null };
+  const durum = { ileti: null as string | null, araniyor: false };
+  const aranan: string[] = [];
+  function AlmaPenceresi({ secenek, kapat, alindi }: FirmaLogoAlmaOzellikleri) {
+    return (
+      <div role="dialog" aria-label={`Logo'dan al ${secenek.kod}`}>
+        <button type="button" onClick={() => { alindi({ id: 77, kod: secenek.kod, ad: secenek.ad }); }}>Logo kaydet</button>
+        <button type="button" onClick={kapat}>Logo vazgeç</button>
+      </div>
+    );
+  }
+  beforeEach(() => {
+    durum.ileti = null; durum.araniyor = false; aranan.length = 0;
+    firmaLogoParcalariniKur({
+      useArama: (metin) => { aranan.push(metin); return { secenekler: metin.trim().length >= 3 ? [LOGO] : [], ileti: durum.ileti, araniyor: durum.araniyor }; },
+      AlmaPenceresi,
+    });
+  });
+  afterEach(() => { firmaLogoParcalariniKur(null); FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length); });
+  const pencereAc = async () => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', rfqs: [] });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+  };
+  const yaz = (metin: string) => { fireEvent.change(screen.getByRole('combobox', { name: 'Tedarikçi ara ara' }), { target: { value: metin } }); };
+
+  it('yazınca Logo carisi "Logo · kod" satırıyla gelir; seçilince alma penceresi açılır, kayıtla firma bütün kalemleriyle tabloya gelir ve kaydedilir', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await pencereAc();
+    const liste = ac(p);
+    expect(liste.queryByRole('option', { name: /ORN Logo Firma/ })).toBeNull();
+    yaz('ORN');
+    expect(aranan.at(-1)).toBe('ORN');
+    const satir = liste.getByRole('option', { name: /ORN Logo Firma/ });
+    expect(satir.querySelector('small')?.textContent).toBe('Logo · 320.ORN.05');
+    fireEvent.click(satir);
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo kaydet' }));
+    expect(screen.queryByRole('dialog', { name: "Logo'dan al 320.ORN.05" })).toBeNull();
+    expect((within(p).getByRole('checkbox', { name: 'ORN Logo Firma: ORN-K1' }) as HTMLInputElement).checked).toBe(true);
+    expect(FIRMA_KARTLARI).toEqual([{ id: '77', ad: 'ORN Logo Firma' }]);
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['77'], addDays(todayStr(), 3), { 77: ['k1'] }); });
+  });
+
+  it('alma penceresinden vazgeçmek tabloyu değiştirmez; kapanan arama metni boşa döner', async () => {
+    const p = await pencereAc();
+    ac(p);
+    yaz('ORN');
+    fireEvent.click(screen.getByRole('option', { name: /ORN Logo Firma/ }));
+    expect(aranan.at(-1)).toBe('');
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo vazgeç' }));
+    expect(within(p).getByText('Henüz tedarikçi seçilmedi.')).toBeTruthy();
+    expect(FIRMA_KARTLARI).toEqual([]);
+  });
+
+  it('Logo iletisi ve aranıyor durumu listenin altında; CORE seçimi çalışmayı sürdürür', async () => {
+    durum.ileti = 'Logo bağlantısı kapalı.';
+    const p = await pencereAc();
+    const liste = ac(p);
+    expect(screen.queryByText('Logo bağlantısı kapalı.')).toBeNull();
+    yaz('ORN B');
+    expect(screen.getByRole('status').textContent).toBe('Logo bağlantısı kapalı.');
+    fireEvent.click(liste.getByRole('option', { name: /^ORN Bir/ }));
+    expect(within(p).getByRole('row', { name: /ORN Bir/ })).toBeTruthy();
+    durum.araniyor = true;
+    ac(p);
+    yaz('ORN');
+    expect(screen.getByRole('status').textContent).toBe("Logo'da aranıyor…");
   });
 });

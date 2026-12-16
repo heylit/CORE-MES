@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Simge } from './Simge.tsx';
 import { useAcilirKonum } from './acilir-konum.ts';
@@ -19,7 +19,7 @@ const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
 
 // Seçenekleri ekranda hazır olan, yazdıkça süzen seçici: düz açılır liste uzunken kaydırarak aranıyordu. Seçenekler sunucuda
 // aranacaksa `KayitSecici` kullanılır. Görünüm onunla aynıdır. Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz' }: {
+export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araDegisti, ek }: {
   etiket: string;
   secenekler: readonly AramaliSecenek[];
   deger: string;
@@ -28,6 +28,10 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   bos?: string;
   disabled?: boolean;
   yerTutucu?: string;
+  // Seçenekleri arama metniyle başka yerden de getiren kullanan için (firma seçicisinin Logo satırları, 4508): metin her değişince, kapanınca boş.
+  araDegisti?: (metin: string) => void;
+  // Listenin altında durum satırı ("Logo'da aranıyor" gibi).
+  ek?: ReactNode;
 }) {
   const [acik, acikYaz] = useState(false);
   const [ara, araYaz] = useState('');
@@ -53,7 +57,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   const tum = [...(bos !== undefined && aranan === '' ? [{ deger: '', baslik: bos }] : []), ...uyanlar];
   const liste = tum.slice(0, EN_COK_SATIR);
 
-  const kapat = () => { acikYaz(false); araYaz(''); etkinYaz(0); };
+  const kapat = () => { acikYaz(false); araYaz(''); etkinYaz(0); araDegisti?.(''); };
   // Klavyeyle kapanınca odak açan düğmeye döner; yoksa sayfanın başına düşer.
   const kapatOdakla = () => { kapat(); capa.current?.focus(); };
   const sonuc = (d: string) => {
@@ -84,7 +88,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
           <input
             className="tc-alan-kutu" type="search" role="combobox" aria-label={`${etiket} ara`} aria-controls={kimlik} aria-expanded="true"
             aria-activedescendant={liste[etkin] ? `${kimlik}-${etkin}` : undefined} placeholder="Kod ya da ad yazın" value={ara} autoFocus
-            onChange={(o) => { araYaz(o.target.value); etkinYaz(0); }}
+            onChange={(o) => { araYaz(o.target.value); etkinYaz(0); araDegisti?.(o.target.value); }}
             onKeyDown={(o) => {
               if (o.key === 'ArrowDown') { o.preventDefault(); etkinYaz((e) => Math.min(e + 1, liste.length - 1)); }
               if (o.key === 'ArrowUp') { o.preventDefault(); etkinYaz((e) => Math.max(e - 1, 0)); }
@@ -107,6 +111,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
           </ul>
           {liste.length === 0 && <p className="tc-ksecici-ipucu">Aramaya uyan yok.</p>}
           {tum.length > liste.length && <p className="tc-ksecici-ipucu">İlk {EN_COK_SATIR} gösteriliyor; aramayı daraltın.</p>}
+          {ek}
         </div>,
         document.body,
       )}

@@ -129,6 +129,23 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.deepEqual(await satirlar(t.id), []);
   });
 
+  test('4508 D4: tedarikçi kaydı olmayan firmaya (firma kartı, Logo\'dan alınan) istek eklenince firma Tedarikçiler\'e puansız girer; müşteri firması 422', async () => {
+    const { t, k } = await istenen();
+    const kart = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Kart Firma', tur: 'tedarikci' })).firma.id;
+    const musteri = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Musteri Firma', tur: 'musteri' })).firma.id;
+    const red = await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: musteri, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] });
+    assert.equal(red.statusCode, 422, red.body);
+    assert.match(red.body, new RegExp(ILETILER.firmaPasif.slice(0, 20)));
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: kart, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] }] }));
+    assert.deepEqual(istekler(r), { [kart]: [k[1]] });
+    const ted = await ortam!.sahip.tek<{ puan: number | null }>('SELECT puan FROM satin_alma_tedarikci WHERE firma_id = $1', [kart]);
+    assert.deepEqual(ted, { puan: null });
+    // Var olan tedarikçinin kaydı değişmez.
+    const once = await ortam!.sahip.tek<{ puan: number | null; surum: number }>('SELECT puan, surum FROM satin_alma_tedarikci WHERE firma_id = $1', [firmaA]);
+    tamam<Talep>(await kaydet(c.sa, { ...govde(r), teklifIstekleri: [...r.teklifIstekleri, { firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] }));
+    assert.deepEqual(await ortam!.sahip.tek('SELECT puan, surum FROM satin_alma_tedarikci WHERE firma_id = $1', [firmaA]), once);
+  });
+
   test('T2-1: gönderilmiş eski istek seçimliye dönerken önceki kalemler gönderim günüyle satır olur; aynı kayıtta eklenen kalem boş gönderimle', async () => {
     const { t, k } = await istenen();
     const eski = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: '2026-11-20', sonTarih: null }] }));
