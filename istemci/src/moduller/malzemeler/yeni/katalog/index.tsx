@@ -357,11 +357,11 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
         className="tc-alan-kutu tc-mk-ara" type="search" value={ara} onChange={(o) => araYaz(o.target.value)}
         placeholder="Kod, ad, ERP kodu, açıklama ara" aria-label="Katalogda ara"
       />
+      <Dugme simge="scan" aria-label="QR okut" title="Etiketteki QR kodunu okut" onClick={() => pencereYaz({ tur: 'qr' })} />
       <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
         <button type="button" aria-pressed={birim === 'met'} onClick={() => birimYaz('met')}>mm, kg</button>
         <button type="button" aria-pressed={birim === 'imp'} onClick={() => birimYaz('imp')}>in, lb</button>
       </div>
-      <Dugme simge="scan" aria-label="QR okut" title="Etiketteki QR kodunu okut" onClick={() => pencereYaz({ tur: 'qr' })} />
       <Menu etiket="Dışa aktar" ipucu="Dışa aktar: Excel, CSV, JSON" simge="download" ogeler={aktarmaOgeleri} />
       {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}>Yeni malzeme</Dugme>}
     </div>
