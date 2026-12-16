@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Dugme, Girdi, IsaretKutusu, Tablo, type Sutun } from '../../../../../ortak/arayuz/index.ts';
 import type { Duzen } from '../duzen.ts';
 import {
-  CAKISMA_OZEL, CAKISMA_VARSAYILAN, KOD_TUR, TURLER, alanZorunlu, cakismaAlanAdi, firmaKodluTurler, hammaddeJetonlari, turAlanlari, type Alan,
+  CAKISMA_OZEL, CAKISMA_VARSAYILAN, KOD_TUR, TURLER, alanZorunlu, cakismaAlanAdi, firmaKodluTurler, hammaddeJetonlari, ticariJetonlari, turAlanlari, type Alan,
 } from '../kaynak.ts';
 import {
   CAKISMA_VARSAYILAN_ALANI, cakismaVarsayilanaDon, cakismaYaz, kalipYaz, kuralVarsayilanaDon, turKurali, varsayilanBirlesirMi, zorunluYaz,
@@ -65,6 +65,8 @@ export function TurKurallari({ d }: { d: Duzen }) {
   };
   // 3476-2: hammaddenin seçimleri kartta türün alan listesinde değil, aile seçeneklerindedir; yer tutucuları ayrıca listelenir.
   const jetonlar = [['OTO', 'bu yerin otomatik değeri'], ['AD', 'kartın adı'], ...(t === 'hammadde' ? hammaddeJetonlari(d.b.t.FAMS) : alanlar.map((a) => [a.k, a.ad] as const))] as const;
+  // 4522: ticari adımın bilgileri ayrı satırda; kartın kendi alanında aynı ad varsa o kalır (kalıp önce alanı okur).
+  const ticari = ticariJetonlari(t).filter(([k]) => !jetonlar.some(([j]) => j === k));
   // 1948 a: yer tutucu, son odaklanan kalıbın sonuna eklenir ve hemen kaydedilir (kutudan çıkınca kaydedilen değer de aynı yoldan geçer).
   const [hedef, hedefYaz] = useState<KalipYolu>('ad');
   const kayitliKalip = (yol: KalipYolu) => (yol === 'ad' ? K.ad ?? '' : ac[Number(yol.slice(2))] ?? '');
@@ -121,6 +123,16 @@ export function TurKurallari({ d }: { d: Duzen }) {
         <p className="tc-ma-yardim">Kullanılabilir yer tutucular{d.ro ? ':' : <>; tıklanan <b>{kalipAdi(hedef)}</b> kalıbının sonuna eklenir:</>}</p>
         <div className="tc-ma-jetonlar" role="group" aria-label="Yer tutucular">
           {jetonlar.map(([k, ad]) => (
+            <button
+              key={k} type="button" className="tc-ma-jeton" disabled={d.ro} aria-label={`{${k}} ${ad}: ${kalipAdi(hedef)} kalıbına ekle`}
+              onClick={() => { jetonEkle(k); }}
+            ><code>{`{${k}}`}</code> {ad}
+            </button>
+          ))}
+        </div>
+        <p className="tc-ma-yardim">Ticari bilgilerden:</p>
+        <div className="tc-ma-jetonlar" role="group" aria-label="Ticari bilgi yer tutucuları">
+          {ticari.map(([k, ad]) => (
             <button
               key={k} type="button" className="tc-ma-jeton" disabled={d.ro} aria-label={`{${k}} ${ad}: ${kalipAdi(hedef)} kalıbına ekle`}
               onClick={() => { jetonEkle(k); }}

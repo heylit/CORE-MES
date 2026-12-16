@@ -146,7 +146,8 @@ describe('M2 Katalog: liste ve arama', () => {
     kur(YAZAN, kartlar());
     yeniEkranAc(KOK);
     expect(await screen.findByText('Katalog boş.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Yeni malzeme' })).toBeTruthy();
+    // Üst baştaki düğme (4520 a) ve boş durumun kendi düğmesi.
+    expect(screen.getAllByRole('button', { name: 'Yeni malzeme' })).toHaveLength(2);
   });
 
   test('CSV ve JSON listede görünen kartları prototipin başlıklarıyla indirir', async () => {

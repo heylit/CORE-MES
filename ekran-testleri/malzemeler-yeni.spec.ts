@@ -118,14 +118,14 @@ test.describe('M3 malzeme ayarları', () => {
     }
   });
 
-  test('üst baştaki Ayarlar penceresi açılır, taşmaz ve kapanır (prototipin "Ayarlar" penceresi)', async ({ page, ac, ag }) => {
+  test('4520 a: Ayarlar sayfası beş bölüm; Onay, kod ve QR bölümü açılır ve taşmaz (eski üst baş penceresi)', async ({ page, ac, ag }) => {
     await ac('/malzemeler/ayarlar');
-    await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
-    const pencere = page.getByRole('dialog', { name: 'Ayarlar' });
-    await expect(pencere.getByText('Mükerrer tarama')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ayarlar', exact: true })).toHaveCount(0);
+    const sekmeler = page.getByRole('tablist', { name: 'Ayarlar' });
+    await sekmeler.getByRole('tab', { name: /Onay, kod ve QR/ }).click();
+    await expect(page).toHaveURL(/\/malzemeler\/ayarlar\?kisim=genel$/);
+    await expect(page.getByText('Mükerrer tarama')).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-    await pencere.getByRole('button', { name: 'Kapat' }).last().click();
-    await expect(pencere).toBeHidden();
     expect(ag.yazmalar).toEqual([]);
   });
 
@@ -333,12 +333,11 @@ test.describe('M4 şablonlar ve kılavuz', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('Logo gönderimi maddesi: kabuğun Logo sayfası yeni ekranda açılır, yazma yok, sayfa yatay taşmaz (497/6 a)', async ({ page, ac, ag }) => {
-    await ac('/malzemeler');
+  test('Logo gönderimi Ayarlar sayfasının bölümüdür; eski adres oraya yönlenir, yazma yok, sayfa yatay taşmaz (497/6 a, 4520 a)', async ({ page, ac, ag }) => {
+    await ac('/malzemeler/logo');
+    await expect(page).toHaveURL(/\/malzemeler\/ayarlar\?kisim=logo$/);
     const serit = page.getByRole('navigation', { name: 'Malzeme Kataloğu menüsü' });
-    await serit.getByRole('link', { name: /^Logo gönderimi/ }).click();
-    await expect(page).toHaveURL(/\/malzemeler\/logo$/);
-    await expect(serit.locator('[aria-current="page"]')).toHaveText(/^Logo gönderimi/);
+    await expect(serit.locator('[aria-current="page"]')).toHaveText(/^Ayarlar/);
     await expect(page.getByRole('table', { name: 'Logo gönderim durumu' })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
@@ -356,8 +355,7 @@ test.describe('M4 şablonlar ve kılavuz', () => {
 
 // Her rolde görünürlük eşitliği (572, 553 2 ile aynı ölçüt): şeritte görülen bölümü ekran açar, görülmeyeni açmaz. Şeritte görmek
 // maddedir (işlem); açmak, adres değişmeden bölümün yetki engeli olmadan açılmasıdır. Sayfa işlemi olmayan "Yetkiniz yok" görür. Ölçü tek genişlikte: görünürlük genişliğe bağlı değildir.
-const BOLUMLER = [['/malzemeler/yeni', 'Yeni kart'], ['/malzemeler', 'Katalog'], ['/malzemeler/sablonlar', 'Şablonlar'],
-  ['/malzemeler/ayarlar', 'Malzeme ayarları'], ['/malzemeler/logo', 'Logo gönderimi'], ['/malzemeler/kilavuz', 'Kılavuz']] as const;
+const BOLUMLER = [['/malzemeler', 'Katalog'], ['/malzemeler/alternatifler', 'İkame ve alternatifler'], ['/malzemeler/ayarlar', 'Ayarlar']] as const;
 
 async function seritMaddeleri(page: Page): Promise<string[]> {
   const serit = page.getByRole('navigation', { name: 'Malzeme Kataloğu menüsü' });
