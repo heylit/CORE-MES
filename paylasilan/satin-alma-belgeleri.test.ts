@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  istekMetniDoldur, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
+  GENEL_TEKLIF_FORMU_BASLIGI, istekMetniDoldur, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
 } from './satin-alma-belgeleri.ts';
 
 // 4425 E5, 4441: e-postaya eklenen belgenin kâğıdı; basılan formla aynı hesap (kalem başına yuvarlanan tutar ve KDV) ve fiyatsız teklif formu.
@@ -93,5 +93,21 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', '../ÇĞ\r\nx'), 'Teklif-Talep-Formu-ÇĞ-x.pdf');
     assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', '///'), 'Teklif-Talep-Formu.pdf');
     assert.equal(satinAlmaBelgeDosyaAdi('siparis-emri', 'SP/ORN:1'), 'Satınalma Sipariş Emri SP-ORN-1.pdf');
+    assert.equal(satinAlmaBelgeDosyaAdi('teklif-talebi', 'RFQ/ORN 1', true), 'Genel-Teklif-Talep-Formu-RFQ-ORN-1.pdf');
+  });
+
+  test('4532 genel form: Tedarikçi kutusu elle doldurulan satırlar (firma adı, yetkili, telefon, e-posta); öteki kutular ve tablo aynı', () => {
+    const g = { ...TEKLIF, baslik: GENEL_TEKLIF_FORMU_BASLIGI, tedarikci: { ad: '', yetkili: '', eposta: '' }, sonTarih: '', genel: true };
+    const k = teklifTalebiKagidi(g, { ...BANT, genelSartlar: [] }, null);
+    assert.equal(k.baslik, 'GENEL SATIN ALMA TEKLİF TALEP FORMU');
+    const ilk = k.giris[0];
+    assert.ok(ilk?.tur === 'kutular');
+    assert.deepEqual(ilk.kutular[0], { baslik: 'Tedarikçi', baslikEk: '(tedarikçi doldurur)', ogeler: [{ tur: 'form', satirlar: [
+      { etiket: 'Firma adı' }, { etiket: 'Yetkili' }, { etiket: 'Telefon' }, { etiket: 'E-posta' }] }] });
+    assert.equal(ilk.kutular[1]?.baslik, 'Teklifi isteyen');
+    // Firmasız girişte "Sayın {YETKILI}" ve son tarih satırları düşer (boş yer tutucu kuralı).
+    assert.ok(!JSON.stringify(k.giris).includes('Sayın'));
+    const firmali = teklifTalebiKagidi(TEKLIF, { ...BANT, genelSartlar: [] }, null);
+    assert.deepEqual([k.sutunlar, k.satirlar.length], [firmali.sutunlar, firmali.satirlar.length]);
   });
 });

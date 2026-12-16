@@ -11,8 +11,10 @@ import { rotalar } from '../rotalar.tsx';
 import type * as Bagla from '../merkez/bagla.ts';
 import { hizliIsler } from '../hizli-isler.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
+import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 
 vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
+vi.mock('../../../ortak/veri/dosya-aktarimi.ts', async (asil) => ({ ...await asil<object>(), kaydet: vi.fn() }));
 
 // 4414 T24: merkezin iskeleti testte kurulmaz; bağlandığı görünür bir işaretle sınanır. 4417: gerçek merkez açılınca talep adresini
 // bölümsüz yazar (bagla.ts hedefAdres); merkezYazar verilince sahte merkez de aynısını yapar.
@@ -65,6 +67,8 @@ function sunucuKur(): Cagri[] {
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, { malzemeler: [] });
     if (yol === '/satin-alma-talepleri/birlestir') return json(200, talep(99));
     if (/^\/satin-alma-talepleri\/[^/]+\/incele$/.test(yol)) return json(200, { islendi: true });
+    const g = /^\/satin-alma-talepleri\/([^/]+)\/belgeler\/teklif-talebi\/pdf$/.exec(yol);
+    if (g) return g[1]!.endsWith('3') ? json(409, { kod: 'CAKISMA', mesaj: 'Talepte kalem yok; genel teklif formu kalemsiz basılmaz.' }) : new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return cagrilar;
@@ -87,6 +91,37 @@ const talebiAc = async (no: string) => {
 const bolum = (ad: RegExp) => fireEvent.click(screen.getByRole('tab', { name: ad }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; merkez.yazar = null; merkez.bagli = null; });
+
+describe('4532 Genel teklif formu sütunu', () => {
+  it('satın almacı talep satırından firmasız formu indirir (firmaId yok, Genel- adıyla); iptal talepte yok; sunucu iletisi bildirilir', async () => {
+    liste = [talep(1, { rfqNo: 'RFQ-ORN-1' }), talep(2, { durum: 'iptal' }), talep(3)];
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    durumSec(/^Hepsi/);
+    const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
+    await tablo.findByText('ST-2026-002');
+    expect(tablo.getByRole('columnheader', { name: /Genel teklif formu/ })).toBeTruthy();
+    const satir = (no: string) => within(tablo.getByText(no).closest('tr')!);
+    expect(satir('ST-2026-002').queryByRole('button', { name: /PDF/ })).toBeNull();
+    fireEvent.click(satir('ST-2026-001').getByRole('button', { name: /PDF/ }));
+    await waitFor(() => expect(kaydet).toHaveBeenCalledWith(expect.any(Uint8Array), 'Genel-Teklif-Talep-Formu-RFQ-ORN-1.pdf', 'application/pdf'));
+    expect(cagrilar.some((c) => c.yol === `/satin-alma-talepleri/${liste[0]!.id}/belgeler/teklif-talebi/pdf`)).toBe(true);
+    // Talep açılmaz: düğme satıra basmayı durdurur.
+    expect(merkez.yazar).toBeNull();
+    fireEvent.click(satir('ST-2026-003').getByRole('button', { name: /PDF/ }));
+    expect(await screen.findByText('Talepte kalem yok; genel teklif formu kalemsiz basılmaz.')).toBeTruthy();
+  });
+
+  it('satın alma yazma yetkisi olmayan (talep açan) sütunu görmez', async () => {
+    liste = [talep(1)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
+    await tablo.findByText('ST-2026-001');
+    expect(tablo.queryByRole('columnheader', { name: /Genel teklif formu/ })).toBeNull();
+    expect(tablo.queryByRole('button', { name: /PDF/ })).toBeNull();
+  });
+});
 
 describe('4414 Talepler tek sayfa: liste', () => {
   it('T3b: liste isteği herkesin talebini ister (kapsam=hepsi); "Benim" çipi yalnız kişinin talebini gösterir', async () => {
