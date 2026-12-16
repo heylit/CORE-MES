@@ -100,7 +100,7 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
     );
   };
   const baslik = (o: Secenek) => (S.LINFO[o.k]
-    ? <span className="tc-my-ipucu" tabIndex={0} title={S.LINFO[o.k]}>{o.ad}<span className="tc-my-ipucu-isaret" aria-hidden="true">?</span></span>
+    ? <span className="tc-my-ipucu" tabIndex={0} title={S.LINFO[o.k]}>{o.ad}</span>
     : o.ad);
   const bir = (o: Secenek, suz?: DurumBolumu['degerSuz'], aramasiz = false) => {
     const aranan = aramasiz ? '' : ara;
@@ -178,7 +178,7 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
       if (!ic.length) return null;
       return (
         <section key={x.ad} className="tc-ek-bolum" aria-label={x.ad}>
-          <h3 className="tc-ek-bolum-baslik">{x.no && <span className="tc-ek-no">{x.no}</span>}{x.ad}</h3>
+          <h3 className="tc-ek-bolum-baslik">{x.ad}</h3>
           {ic}
         </section>
       );

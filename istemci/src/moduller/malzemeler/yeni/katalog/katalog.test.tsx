@@ -160,7 +160,7 @@ describe('M2 Katalog: liste ve arama', () => {
   test('yazan "Yeni kart" adresinde sihirbazı açar; okuyan açamaz (reddedilen)', async () => {
     kur(YAZAN);
     yeniEkranAc(`${KOK}/yeni`);
-    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Yeni malzeme', level: 1 })).toBeTruthy();
     expect(screen.queryByText('Bu bölümü görme yetkin yok.')).toBeNull();
     cleanup();
     kur(OKUYAN);

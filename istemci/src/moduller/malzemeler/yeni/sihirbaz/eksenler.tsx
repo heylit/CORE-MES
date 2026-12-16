@@ -1,4 +1,3 @@
-import { Simge } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
@@ -103,25 +102,9 @@ export function adimDegerleri(d: Taslak, b: KuralBaglami): string[] {
   ];
 }
 
-// 4158 a: seçim özeti; çipe tıklayınca o adıma gidilir. Seçilmeyen çip kesik çizgiyle "seçilmedi" yazar.
-export function SecimOzeti() {
-  const { taslak: d, b, adimaGec } = useSihirbaz();
-  const v = adimDegerleri(d, b);
-  const l: [number, string, string][] = [[0, 'Aile', v[0] ?? ''], [1, 'Kalite', v[1] ?? ''], [2, 'Form', v[2] ?? ''], [2, 'Tolerans', d.form ? d.tol ?? '' : '']];
-  return (
-    <div className="tc-my-secimler" role="group" aria-label="Seçimler">
-      <span className="tc-my-etiket">Seçimler</span>
-      {l.map(([i, ad, x]) => (
-        <button key={ad} type="button" className={x ? 'tc-my-secim' : 'tc-my-secim tc-my-secim-bos'} onClick={() => { adimaGec(i); }}>
-          {x ? <><Simge ad="check" />{ad}: {x}</> : `${ad} seçilmedi`}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Baslik({ no, ad }: { no: string; ad: string }) {
-  return <h3 className="tc-ek-bolum-baslik"><span className="tc-ek-no">{no}</span>{ad}</h3>;
+// 4520 a: adım içinde tek başlık düzeyi; numaralı alt başlık yok.
+function Baslik({ ad }: { ad: string }) {
+  return <h3 className="tc-ek-bolum-baslik">{ad}</h3>;
 }
 
 function durumBolumleri(d: Taslak): DurumBolumu[] {
@@ -145,8 +128,8 @@ export function EksenAdimi() {
     case 3: return <DurumAdimi bolumler={durumBolumleri(d)} haric={[...ADIM_DISI.form, ...ADIM_DISI.ticari]} />;
     case 4: return (
       <>
-        <Baslik no="3" ad="Mekanik ve fiziksel" /><TeknikAdimi haric={ISLENEBILIRLIK} ekler={false} />
-        <Baslik no="6" ad="İşlenebilirlik" /><TeknikAdimi anahtarlar={ISLENEBILIRLIK} yardim={false} />
+        <Baslik ad="Mekanik ve fiziksel" /><TeknikAdimi haric={ISLENEBILIRLIK} ekler={false} />
+        <Baslik ad="İşlenebilirlik" /><TeknikAdimi anahtarlar={ISLENEBILIRLIK} yardim={false} />
       </>
     );
     case 5: return <><TicariAdimi /><DurumAdimi anahtarlar={ADIM_DISI.ticari} /></>;

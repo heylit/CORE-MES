@@ -35,7 +35,7 @@ describe('MalzemelerYeni', () => {
   test('yazan Yeni kart bölümünü menü adresinden (/malzemeler/yeni) açar', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni');
-    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
+    await screen.findByRole('heading', { name: 'Yeni malzeme', level: 1 });
     expect(screen.queryByText('Bu bölümü görme yetkin yok.')).toBeNull();
   });
 
