@@ -57,6 +57,11 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.talep-acildi': {
     baslik: 'Yeni satın alma talebi', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4509 (madde 9): teslimi tamamlanan sipariş satın almaya değerlendirme görevidir; değerlendirilince ya da artık beklemeyince kapanır.
+  // Alıcı siparişin kararını veren satın almacı, o artık almıyorsa satın-alma.yaz taşıyanlar. E-postada yalnız sipariş no; kullanıcı "maili gider" dedi.
+  'satin-alma.siparis-degerlendirme-bekliyor': {
+    baslik: 'Sipariş değerlendirme bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/siparisler', varsayilan: { mesaj: true, eposta: true },
+  },
   'satin-alma.talep-onay-bekliyor': {
     // 2432: karar verilince (onay, ret, iptal ya da onaydan çıkış) satın alma kendi transaction'ında kapatır.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma/onaylar', varsayilan: { mesaj: false, eposta: true },

@@ -6,13 +6,15 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { siparisAnlikPuanlari, siparisLogoSonucu, teslimGeriAl, teslimIsle } from './disari.ts';
 import { degerlendirilmisSiparisVar, siparisiLogodanIsaretle } from './sorgular.ts';
 
@@ -113,6 +115,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_degerlendirme');
+    await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.yonetici = await giris('yonetici');
@@ -311,12 +314,91 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
     assert.deepEqual([await kayitSayisi(x.id), await kayitSayisi(y.id)], [1, 1]);
   });
 
-  test('anlık puan: tedarikçinin dönemdeki değerlendirmelerinin ham ortalaması; değerlendirmesi olmayan tedarikçi null', async () => {
+  // 4509 D3: değerlendirme görevi (bildirim) ve e-postası.
+  const gorev = (siparisId: number) => ortam!.sahip.sorgu<{ kisi: string; baslik: string; yapildi: boolean }>(
+    `SELECT k.kullanici_adi AS kisi, b.baslik, b.yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+      WHERE b.tur = 'satin-alma.siparis-degerlendirme-bekliyor' AND b.tekil_anahtar = $1 ORDER BY 1, b.id`, [`satin-alma.siparis-degerlendirme-bekliyor:${siparisId}`]);
+  const tamTeslim = async (s: { satirlar: number[] }) => { for (const r of s.satirlar) await teslimEt(r, r === s.satirlar[0] ? '10' : '4'); };
+
+  test('D3: tam teslimde kararı veren satın almacıya tek görev (başlıkta yalnız sipariş no); değerlendirilince kapanır; tür varsayılanı ekran ve e-posta açık', async () => {
+    assert.deepEqual(BILDIRIM_TURLERI['satin-alma.siparis-degerlendirme-bekliyor'].varsayilan, { mesaj: true, eposta: true });
+    const s = await siparisli();
+    const no = s.t.karar!.siparisler[0]!.no!;
+    await teslimEt(s.satirlar[0]!, '10');
+    assert.deepEqual(await gorev(s.id), [], 'kısmi teslimde görev yok');
+    await teslimEt(s.satirlar[1]!, '4');
+    assert.deepEqual(await gorev(s.id), [{ kisi: 'satinalma', baslik: `${no}: sipariş değerlendirme bekliyor`, yapildi: false }]);
+    tamam(await degerlendir(c.sa, s.id, {}));
+    assert.deepEqual((await gorev(s.id)).map((x) => x.yapildi), [true]);
+  });
+
+  test('D3: teslim geri alınınca (tam -> kısmi) görev kapanır, yeniden tamamlanınca yeni görev açılır; aynı bekleyişte ikinci görev açılmaz', async () => {
+    const s = await siparisli();
+    await teslimEt(s.satirlar[0]!, '10');
+    await teslimEt(s.satirlar[1]!, '4');
+    const geriAlinan = malKabul;
+    assert.equal((await gorev(s.id)).length, 1);
+    await vt().tx((db) => teslimGeriAl(db, depocu(), { malKabulSatirId: geriAlinan }));
+    assert.deepEqual((await gorev(s.id)).map((x) => x.yapildi), [true]);
+    await teslimEt(s.satirlar[1]!, '4');
+    assert.deepEqual((await gorev(s.id)).map((x) => x.yapildi), [true, false]);
+    // Kişi görevi okudu ama değerlendirmedi: bekleyen siparişe gelen yeni teslim görevi yeniden açmaz.
+    await ortam!.sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now() WHERE tur = 'satin-alma.siparis-degerlendirme-bekliyor' AND tekil_anahtar = $1 AND yapildi IS NULL",
+      [`satin-alma.siparis-degerlendirme-bekliyor:${s.id}`]);
+    await teslimEt(s.satirlar[1]!, '1');
+    assert.equal((await gorev(s.id)).length, 2, 'aynı bekleyişte ikinci görev açılmaz');
+  });
+
+  test('D3: kalanı kapatılınca görev açılır; talep iptal edilince açık görev kapanır', async () => {
+    const s = await siparisli();
+    await teslimEt(s.satirlar[0]!, '4');
+    await logoyaGitti(s.id, s.satirlar);
+    tamam(await kapat(s.t, 'ORN kalan gelmeyecek'));
+    assert.deepEqual((await gorev(s.id)).map((x) => [x.kisi, x.yapildi]), [['satinalma', false]]);
+    // Bölünmüş kararda biri tam gelen, öteki açık sipariş: talep siparişte kalır, iptal edilebilir.
+    const { t, a } = await bolunmus();
+    const sipA = t.karar!.siparisler.find((x) => x.teklifId === a)!;
+    await teslimEt(sipA.satirlar[0]!.id, '4');
+    assert.deepEqual((await gorev(sipA.id!)).map((x) => x.yapildi), [false]);
+    const guncel = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === t.id)! as unknown as Talep;
+    tamam(await kaydet(c.sa, { ...govde(guncel), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+    assert.equal(tamam<SiparisDegerlendirmesi>(await oku(c.sa, sipA.id!)).bekliyor, false);
+    assert.deepEqual((await gorev(sipA.id!)).map((x) => x.yapildi), [true], 'iptalde görev kapanır');
+  });
+
+  test('D3: kararı veren türü almıyorsa (satın alma yazma yetkisi yok) görev satın alma yazanlara gider', async () => {
+    const s = await siparisli();
+    await ortam!.sahip.sorgu('UPDATE satin_alma_karar SET karar_veren_kisi_id = $2 WHERE talep_id = $1', [s.t.id, kisi.finans!]);
+    await tamTeslim(s);
+    const g = await gorev(s.id);
+    assert.ok(g.some((x) => x.kisi === 'satinalma'), JSON.stringify(g));
+    assert.ok(!g.some((x) => x.kisi === 'finans' || x.kisi === 'talep'), 'yazma yetkisi olmayan almaz');
+  });
+
+  test('D3: Logo\'dan alınan sipariş tam teslimde görev açmaz', async () => {
+    const { t, id, satirlar } = await siparisli();
+    await ortam!.sahip.sorgu('UPDATE satin_alma_siparis SET logo_gonderim_durumu = NULL WHERE id = $1', [id]);
+    assert.notEqual(await vt().tx((db) => siparisiLogodanIsaretle(db, t.id, t.karar!.siparisler[0]!.teklifId, '45098', [])), null);
+    await tamTeslim({ satirlar });
+    assert.deepEqual(await gorev(id), []);
+  });
+
+  test('anlık puan: tedarikçinin dönemdeki değerlendirmelerinin ham ortalaması; iptal edilen sayılmaz; değerlendirmesi olmayan tedarikçi null', async () => {
+    // Değerlendirildikten sonra iptal edilen talebin puanı sayılmaz.
+    const iptal = await siparisli();
+    for (const r of iptal.satirlar) await teslimEt(r, r === iptal.satirlar[0] ? '10' : '4');
+    tamam(await degerlendir(c.sa, iptal.id, { olcutler: { ...HEPSI, fiyat: false }, notlar: 'ORN iptal edilecek' }));
+    await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'ORN vazgeçildi' WHERE id = $1", [iptal.t.id]);
     const bugun = (await ortam!.sahip.tek<{ g: string }>("SELECT (now() AT TIME ZONE 'Europe/Istanbul')::date::text AS g"))!.g;
     const puanlar = await vt().tx((db) => siparisAnlikPuanlari(db, [firmaA, 2147483000], bugun));
     const beklenen = (await ortam!.sahip.sorgu<{ puan: number }>(
       `SELECT d.puan FROM satin_alma_siparis_degerlendirmesi d JOIN satin_alma_siparis p ON p.id = d.siparis_id
-         JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id WHERE q.firma_id = $1`, [firmaA])).map((r) => r.puan);
+         JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id JOIN satin_alma_talep t ON t.id = p.talep_id
+        WHERE q.firma_id = $1 AND t.durum <> 'iptal' AND p.logo_iptal_durumu IS NULL`, [firmaA])).map((r) => r.puan);
+    const hepsi = Number((await ortam!.sahip.tek<{ n: string }>(
+      `SELECT count(*) AS n FROM satin_alma_siparis_degerlendirmesi d JOIN satin_alma_siparis p ON p.id = d.siparis_id
+         JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id WHERE q.firma_id = $1`, [firmaA]))!.n);
+    assert.ok(hepsi > beklenen.length, 'iptal edilen talebin değerlendirmesi sayılmaz (Risk D2 bilgi 1)');
     assert.ok(beklenen.length >= 3);
     assert.deepEqual(puanlar.get(firmaA), { puan: beklenen.reduce((a, b) => a + b, 0) / beklenen.length, siparisSayisi: beklenen.length });
     assert.equal(puanlar.get(2147483000), null);
