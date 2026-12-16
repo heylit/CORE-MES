@@ -9,6 +9,7 @@ import { SURUKLE_TURU, surukleAdim, surukleCoz } from './AkisSemasi.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
+import { HizliSatir } from './HizliSatir.tsx';
 import { TalimatIsareti, useTalimatIsareti } from './AdimTalimati.tsx';
 import type { TalimatKaynagi } from '../sartnameler/kurallar.ts';
 import { SureSeridi, sureGirdisi, type YmSatiri } from './SureSeridi.tsx';
@@ -195,6 +196,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   const s = r.secim;
   const seciliAdim = s?.tur === 'adim' && s.urunId === kok.id ? s.adimId : null;
   const sonId = liste.at(-1)?.id ?? null;
+  const hizliAdim = seciliAdim === null ? undefined : liste.find((x) => x.id === seciliAdim);
   const sn = (a: Adim) => kok.adimlar.find((x) => x.a.id === a.id);
   const surukAdimi = suruklenen ? liste.find((x) => x.id === suruklenen) ?? null : null;
   // Açık yarı mamul akışları hattın üstünde birer satırdır; akış tükettiği adımın sütununda biter.
@@ -283,7 +285,9 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
       {liste.length > 0 && <SureSeridi r={r} d={kok} z={z} miktar={kok.miktar} ymler={ymSatirlari} />}
       {liste.length > 0 && !kok.dongu && (
         <div className="tc-rr1-hat-cubuk">
-          {duzen && <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Adımı tutup kendi şeridinde bir adımın ya da artının üstüne bırak; yeni adım için artıya dokun.</span>}
+          {/* 4523: düzenlerken seçili adımın istasyon ve süreleri ipucunun yerinde, hattın hemen üstünde yazılır. */}
+          {duzen && hizliAdim ? <HizliSatir r={r} urunId={kok.id} a={hizliAdim} miktar={kok.miktar} />
+            : duzen && <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Adımı tutup kendi şeridinde bir adımın ya da artının üstüne bırak; yeni adım için artıya dokun. Seçili adımda Delete siler, Alt+ok gezer.</span>}
           <HatHaritasi hat={kap} hatId={hatId} kutular={haritaKutulari} kolon={Math.max(1, y.kolonSayisi)} satir={Math.max(1, ymBantlari.length + y.seritler.length)}
             imza={`${String(liste.length)}|${String(ymBantlari.length)}`} />
         </div>

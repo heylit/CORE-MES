@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AramaliSecim, Dugme, Menu, OnayPenceresi, Simge, useBildirim, type AramaliSecenek, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import {
-  kolaEkle, katilanDalEkle, adimSil, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, malzemeMaliyetiSonucu, rotaSahibiOlur, rotaSorunlari,
+  kolaEkle, katilanDalEkle, adimSil, seritteKaydir, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, malzemeMaliyetiSonucu, rotaSahibiOlur, rotaSorunlari,
   sirali, statuNo, turKisa, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
 } from './kurallar.ts';
 import { sayi, YOK } from '../bicim.ts';
@@ -280,13 +280,27 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
       duzen.geriAl(hedef, k === 'z' && !e.shiftKey ? 'geri' : 'ileri');
       return;
     }
-    if (!e.altKey || secim?.tur !== 'adim' || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    // 4523: Delete seçili adımı siler; geri alma bildirimde ve Ctrl+Z'dedir (soru sorulmaz).
+    if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.metaKey && secim?.tur === 'adim') {
+      e.preventDefault();
+      const a = duzen.adimlar(secim.urunId).find((x) => x.id === secim.adimId);
+      if (!a || !duzen.degistir(secim.urunId, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`)) return;
+      const urunId = secim.urunId;
+      secimYaz(null);
+      bildir('bilgi', `OP ${String(statuNo(a))} ${duzen.opAdi(a.opId) ?? ''} silindi.`, { eylem: { etiket: 'Geri al', yap: () => { duzen.geriAl(urunId, 'geri'); } } });
+      return;
+    }
+    // Yatay hatta sağ ve sol ok da gezer; Alt+Shift ile taşıma hatta yalnız kendi şeridindedir (3248-2).
+    const geri = e.key === 'ArrowUp' || (hatli && e.key === 'ArrowLeft');
+    const ileri = e.key === 'ArrowDown' || (hatli && e.key === 'ArrowRight');
+    if (!e.altKey || secim?.tur !== 'adim' || (!geri && !ileri)) return;
     e.preventDefault();
     const l = sirali(duzen.adimlar(secim.urunId));
     const i = l.findIndex((x) => x.id === secim.adimId);
-    const komsu = l[i + (e.key === 'ArrowUp' ? -1 : 1)];
+    const komsu = l[i + (geri ? -1 : 1)];
     if (!komsu) return;
-    if (e.shiftKey) duzen.tasi(secim.urunId, (x) => adimSurukle(x, secim.adimId, komsu.id), 'Adım taşındı');
+    if (e.shiftKey && hatli) duzen.tasi(secim.urunId, (x) => seritteKaydir(x, secim.adimId, geri ? -1 : 1), 'Adım taşındı');
+    else if (e.shiftKey) duzen.tasi(secim.urunId, (x) => adimSurukle(x, secim.adimId, komsu.id), 'Adım taşındı');
     else setSecim({ ...secim, adimId: komsu.id, seq: komsu.seq });
   };
 
@@ -372,7 +386,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   );
   const sorunOzeti = sorunlar.length > 0 ? (
     <span className="tc-rr1-sorunlar">
-      <Menu etiket={`Sorunlar: ${String(sorunlar.length)}`} simge="alert" metin={<>Sorunlar <b>{sorunlar.length}</b></>}
+      <Menu etiket={`Sorunlar: ${String(sorunlar.length)}`} simge="alert" metin={<><span className="tc-rr1-genis-ad">Sorunlar </span><b>{sorunlar.length}</b></>}
         ipucu="Adıma gitmek için seç" ogeler={sorunlar.map((x, i) => ({
           anahtar: `${x.urunId}|${x.adimId}|${String(i)}`, baslik: agac.length > 1 ? `${x.kod} · ${x.metin}` : x.metin, simge: 'alert',
           sec: () => { soruna(x.urunId, x.adimId); },
@@ -396,10 +410,15 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
       tur={(duzenKipi && duzenlemeAcar(o.yetki, taslakAcik)) || (revId !== null && revizyonAnaEylemiVar(r, revId)) ? 'ikincil' : 'birincil'}
       onClick={() => { void yonlen(`/uretim-emirleri?yeni=1&urun=${encodeURIComponent(kokId)}`); }}><span className="tc-rr1-genis-ad">Üretim emri</span></Dugme>
   );
+  // 4523: revizyonun ana eylemi (Onaya gönder, Onayla, Yürürlüğe al) varken üretim emri "⋯" menüsüne iner; satır 1280'de tek kalır.
+  const anaEylemVar = revId !== null && revizyonAnaEylemiVar(r, revId);
+  const emirMenude = Boolean(emirDugmesi) && anaEylemVar && kokId !== null;
   const ust: UstSatir = {
     bas: urunSecici, orta: <>{gorunumSecimi}{miktarSecimi}</>,
-    son: <>{rotaOzeti}{!(duzenKipi && duzenlemeAcar(o.yetki, taslakAcik)) && emirDugmesi}</>,
-    ekMenu: digerIslemler,
+    son: <>{rotaOzeti}{!(duzenKipi && duzenlemeAcar(o.yetki, taslakAcik)) && !emirMenude && emirDugmesi}</>,
+    ekMenu: emirMenude && kokId ? [...digerIslemler, {
+      anahtar: 'emir', baslik: 'Üretim emri oluştur', simge: 'clipboard-check', sec: () => { void yonlen(`/uretim-emirleri?yeni=1&urun=${encodeURIComponent(kokId)}`); },
+    }] : digerIslemler,
   };
 
   const pencereler = (
