@@ -30,6 +30,23 @@ export function alinamayanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Alinam
   );
 }
 
+// 4515: listelerdeki salt okunur satırlar; tablo sayfalıdır, yeni tarih önce.
+export async function alinamayanSayfasi(db: Db, tur: LogoOtomatikAlmaTuru, a: { limit: number; atla: number }): Promise<{ satirlar: AlinamayanSatiri[]; toplam: number }> {
+  const [say] = await db.sorgu<{ n: number }>(`SELECT count(*)::int AS n FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli')`, [tur]);
+  const satirlar = await db.sorgu<AlinamayanSatiri>(
+    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
+            durum, nedenler, ${zamanMetni('son_deneme')} AS "sonDeneme", net::text AS net, para_birimi AS "paraBirimi", satirlar
+       FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') ORDER BY tarih DESC, logo_kayit_no DESC, id DESC LIMIT $2 OFFSET $3`,
+    [tur, a.limit, a.atla],
+  );
+  return { satirlar, toplam: say?.n ?? 0 };
+}
+
+export async function alinamayanSayisi(db: Db, tur: LogoOtomatikAlmaTuru): Promise<number> {
+  const [say] = await db.sorgu<{ n: number }>(`SELECT count(*)::int AS n FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli')`, [tur]);
+  return say?.n ?? 0;
+}
+
 export function sonAlinanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<AlinanSatiri[]> {
   return db.sorgu<AlinanSatiri>(
     `SELECT logo_no AS "logoNo", core_id AS "coreId", core_no AS "coreNo", ${zamanMetni('alinma')} AS zaman

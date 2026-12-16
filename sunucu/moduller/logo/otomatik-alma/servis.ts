@@ -3,7 +3,9 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { EntegrasyonKomutCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
-import { LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import {
+  LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoAynaListesiCevabi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru,
+} from '#paylasilan/sozlesme/logo.ts';
 import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
@@ -213,6 +215,27 @@ export async function elleTurIste(
   return { sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' };
 }
 
+// Fiyat yalnız fiyat görebilene; görmeyende net, para ve kalem fiyatları boş gider.
+function fiyatSuz({ cariAdi, net, paraBirimi, satirlar, ...x }: s.AlinamayanSatiri, fiyatGorur: boolean): LogoOtomatikAlmaCevabi['alinamayanlar'][number] {
+  return {
+    ...x, firmaAdi: cariAdi, net: fiyatGorur ? net : null, paraBirimi: fiyatGorur ? paraBirimi : null,
+    satirlar: fiyatGorur ? satirlar : satirlar.map((r) => ({ ...r, birimFiyat: null, tutar: null })),
+  };
+}
+
+// 4515: listelerdeki salt okunur satırlar, sayfalı. Geçmiş: fiş tarihi anahtarın açıldığı tesis gününden önce (senkron onu kendiliğinden almaz).
+export async function aynaListesi(
+  db: Db, tur: LogoOtomatikAlmaTuru, a: { fiyatGorur: boolean; sayfa: number; sayfaBoyu: number },
+): Promise<LogoAynaListesiCevabi> {
+  const acan = (await anahtarlar(db)).get(tur);
+  const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
+  const { satirlar, toplam } = await s.alinamayanSayfasi(db, tur, { limit: a.sayfaBoyu, atla: (a.sayfa - 1) * a.sayfaBoyu });
+  return {
+    satirlar: satirlar.map((x) => ({ ...fiyatSuz(x, a.fiyatGorur), gecmis: ilkGun !== null && x.tarih < ilkGun })),
+    toplam, sayfa: a.sayfa, sayfaBoyu: a.sayfaBoyu,
+  };
+}
+
 // Şerit cevabı: durum, son tur, açan kişi, bugün alınan, alınamayanlar (Logo kalemleriyle) ve son alınanlar. Fiyat yalnız fiyat görebilene.
 export async function otomatikAlmaCevabi(
   db: Db, tur: LogoOtomatikAlmaTuru, a: { fiyatGorur: boolean; kopruVar: boolean; simdi: Date },
@@ -232,10 +255,8 @@ export async function otomatikAlmaCevabi(
     acanKisi: ad,
     durduNedeni: durum === 'durdu' ? imlec?.sonHata ?? null : null,
     bugunAlinan: await s.alinanSayisi(db, tur, new Date(tesisGunBasi(tesisGunu(a.simdi)))),
-    alinamayanlar: alinamayanlar.map(({ cariAdi, net, paraBirimi, satirlar, ...x }) => ({
-      ...x, firmaAdi: cariAdi, net: a.fiyatGorur ? net : null, paraBirimi: a.fiyatGorur ? paraBirimi : null,
-      satirlar: a.fiyatGorur ? satirlar : satirlar.map((r) => ({ ...r, birimFiyat: null, tutar: null })),
-    })),
+    alinamayanSayisi: await s.alinamayanSayisi(db, tur),
+    alinamayanlar: alinamayanlar.map((x) => fiyatSuz(x, a.fiyatGorur)),
     sonAlinanlar: await s.sonAlinanlar(db, tur),
   };
 }
