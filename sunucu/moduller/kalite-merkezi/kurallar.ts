@@ -8,6 +8,8 @@ import type { LotKarari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type { HataliKarari, HataliKaydiOzeti, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { KM_TASINAN_TEDARIKCI_ALANLARI, KM_YETKILI_SECENEKLERI, type KmKaliteBilgisiAlanlari } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
+import { KM_KRITIKLIKLER } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import { numaraKur } from '#paylasilan/numara.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
@@ -35,6 +37,31 @@ export function tedarikciOnayiDegisiyor(onceki: Record<string, unknown> | null, 
   return yalin(govde.onay) !== yalin(onceki?.onay);
 }
 
+// 4524 D3 (karar 1 a): kalite bilgisi firma kartına kopyalandı; kopyalanan eski kaydın bu alanları salt okunurdur. Gövdede alan varsa ve
+// önceki değerden farklıysa (boş, boş dizi ve eksik aynı sayılır) değişen alanların adı döner; alanı hiç göndermeyen yazma serbesttir.
+export function tasinanAlanlarDegisiyor(onceki: Record<string, unknown> | null, govde: Record<string, unknown>): string[] {
+  const yalin = (v: unknown): string => (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0) ? 'null' : JSON.stringify(v));
+  return KM_TASINAN_TEDARIKCI_ALANLARI.filter((a) => a in govde && yalin(govde[a]) !== yalin(onceki?.[a]));
+}
+
+// Firma kartından gelen kalite bilgisi: sertifikalar tekilleşir ve Türkçe sıralanır (aynı sertifika iki kez yazılmaz).
+export function kaliteBilgisiniDuzenle<T extends { sertifikalar: readonly string[] }>(a: T): T {
+  return { ...a, sertifikalar: [...new Set(a.sertifikalar)].sort((x, y) => x.localeCompare(y, 'tr')) };
+}
+
+// Eski kayıt sonradan firmaya bağlanınca kalite bilgisi göçteki kuralla okunur: geçersiz seçenek ve biçimsiz tarih null, boş metin null.
+export function eskiKayittanKaliteBilgisi(g: Record<string, unknown>): KmKaliteBilgisiAlanlari {
+  const tarih = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const metin = (v: unknown, en: number): string | null => (typeof v === 'string' && v.trim() !== '' && v.trim().length <= en ? v.trim() : null);
+  const kr = KM_KRITIKLIKLER.find((x) => x === g.kritik) ?? null;
+  const yt = KM_YETKILI_SECENEKLERI.find((x) => x === g.yetkili) ?? null;
+  const serts = Array.isArray(g.serts) ? g.serts.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : [];
+  return kaliteBilgisiniDuzenle({
+    kritiklik: kr, yetkiliDistributor: yt, sertifikalar: serts, sertifikaBitisi: tarih(g.sertBitis), sonDenetim: tarih(g.sonDenetim),
+    kaliteIrtibati: metin(g.iletisim, 500), flowDownNotu: metin(g.not, 10000),
+  });
+}
+
 export const ILETILER = {
   ilkParcaAdimi: 'İlk parça kararının adımı bu üretim emrine ait değil.',
   izDegismez: 'Değişiklik izi kayıtları değiştirilemez.',
@@ -48,6 +75,9 @@ export const ILETILER = {
   tedarikciFirmasi: 'Tedarikçi kaydının firması Müşteri-Tedarikçi\'de aktif bir tedarikçi firma olmalı.',
   onayUcu: 'Onay ve kapanış alanları kayıt yazmayla değişmez; onay yetkisiyle kaydedilir.',
   onayDegeri: 'Onay ya da durum değeri geçersiz.',
+  kaliteBilgisiTasindi: 'Bu tedarikçinin kalite bilgisi (kritiklik, sertifikalar, denetim, irtibat, flow-down) artık Müşteriler ve Tedarikçiler > firma kartı > Kalite bilgileri\'nde değişir.',
+  kaliteBilgisiTedarikci: 'Kalite bilgisi yalnız tedarikçi firmaya yazılır.',
+  kaliteBilgisiSurum: 'Kalite bilgisi siz açtıktan sonra değişti; yeniden açıp tekrar deneyin.',
   tedarikciOnayiTasindi: 'Tedarikçi onay durumu artık Satın alma > Tedarikçiler > Değerlendirme\'de değişir.',
   onayliForm: 'Onaylanmış form değiştirilemez ve silinemez; önce onayı geri alın.',
   onayliDegil: 'Form onaylı değil; geri alınacak onay yok.',

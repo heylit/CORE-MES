@@ -34,9 +34,13 @@ export interface FirmaParcalari {
   sutunlar: readonly FirmaSutunKumesi[];
 }
 
+// Kart ve Değerlendirme bu modülün kendi sekmeleridir; kurulan sekme bu adları alamaz.
+export const KENDI_SEKMELERI = ['kart', 'karne'] as const;
+
 let kurulu: FirmaParcalari = { sekmeler: [], sutunlar: [] };
 
-// Aynı anahtar iki kez kurulursa ikincisi hata verir: iki modülün aynı sekmeyi sessizce ezmesi yerine açılışta görünür.
+// Bütün parçalar tek çağrıda kurulur (main.tsx); ikinci çağrı öncekinin yerine geçer. Aynı anahtar iki kez ya da Kart/Değerlendirme adı
+// kurulursa açılışta hata verir: iki modülün aynı sekmeyi sessizce ezmesi yerine görünür.
 export function firmaParcalariniKur(...parcalar: readonly Partial<FirmaParcalari>[]): void {
   const sekmeler = parcalar.flatMap((p) => p.sekmeler ?? []);
   const sutunlar = parcalar.flatMap((p) => p.sutunlar ?? []);
@@ -44,6 +48,8 @@ export function firmaParcalariniKur(...parcalar: readonly Partial<FirmaParcalari
     const cift = liste.find((a, i) => liste.indexOf(a) !== i);
     if (cift !== undefined) throw new Error(`Firma kartı parçası iki kez kuruldu: ${cift}`);
   }
+  const ayrilmis = sekmeler.find((s) => (KENDI_SEKMELERI as readonly string[]).includes(s.anahtar));
+  if (ayrilmis !== undefined) throw new Error(`Firma kartı sekmesi bu adı alamaz: ${ayrilmis.anahtar}`);
   kurulu = {
     sekmeler: [...sekmeler].sort((a, b) => a.sira - b.sira),
     sutunlar: [...sutunlar].sort((a, b) => a.sira - b.sira),
@@ -52,11 +58,8 @@ export function firmaParcalariniKur(...parcalar: readonly Partial<FirmaParcalari
 
 export const firmaParcalari = (): FirmaParcalari => kurulu;
 
-// Kart ve Değerlendirme bu modülün kendi sekmeleridir; kurulan sekme bu adları alamaz.
-export const KENDI_SEKMELERI = ['kart', 'karne'] as const;
-
 export function firmaSekmeleri(tur: FirmaTuru, islemler: readonly Islem[]): FirmaSekmesi[] {
-  return kurulu.sekmeler.filter((s) => s.turler.includes(tur) && s.gorur(islemler) && !(KENDI_SEKMELERI as readonly string[]).includes(s.anahtar));
+  return kurulu.sekmeler.filter((s) => s.turler.includes(tur) && s.gorur(islemler));
 }
 
 // Kurulan bütün sütun kancaları her çizimde aynı sırayla çağrılır (kurulum açılışta bir kez yapılır, sonra değişmez).

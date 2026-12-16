@@ -14,6 +14,7 @@ import {
   KATEGORI_ILETILERI, ONAY_ILETILERI, gecerliKararlar, kapsamiDuzenle, kategoriReddi, listeFirmalari, onayGecerliligi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { bilgiler as kaliteBilgileri } from '../td-kalite-bilgisi/sorgular.ts';
 import { eskiTipDurumlar, firmaAskilari } from '../tedarikci-degerlendirmesi/servis.ts';
 
 async function kararlariOku(db: Db, firmaIdler: readonly number[]): Promise<Map<number, KmKategoriOnayi[]>> {
@@ -152,7 +153,9 @@ export async function onayliListe(db: Db): Promise<Map<number, KmOnayliListeSati
   const kararli = [...(await sorgular.kararliFirmalar(db)), ...(await sorgular.digerOnayliFirmalar(db))].filter((id) => bilinen.has(id));
   // 4513 D6: durum değerlendirme durumundan (eski dört değer karşılığıyla); durumu olan her firma listededir.
   const durumlar = await eskiTipDurumlar(db, firmalar.map((f) => f.id));
-  const idler = [...new Set([...kayitlar.keys(), ...kararli, ...durumlar.keys()])].sort((a, b) => a - b);
+  // 4524 D3: firma geneli kalite alanları firma kartındaki kalite bilgisinden; satırı olan firmada eski kayda düşülmez (tek kaynak).
+  const bilgiler = new Map((await kaliteBilgileri(db)).filter((b) => bilinen.has(b.firmaId)).map((b) => [b.firmaId, b]));
+  const idler = [...new Set([...kayitlar.keys(), ...kararli, ...durumlar.keys(), ...bilgiler.keys()])].sort((a, b) => a - b);
   if (idler.length === 0) return new Map();
   const kararlar = await kategoriOnaylari(db, idler);
   const digerleri = await digerOnaylariOku(db, idler);
@@ -164,9 +167,11 @@ export async function onayliListe(db: Db): Promise<Map<number, KmOnayliListeSati
   });
   return new Map(idler.map((id) => {
     const k = kayitlar.get(id);
+    const b = bilgiler.get(id);
+    const alan = b ? { kritiklik: b.kritiklik, sertifikalar: b.sertifikalar, sertifikaBitisi: b.sertifikaBitisi, sonDenetim: b.sonDenetim }
+      : { kritiklik: k?.kritiklik ?? null, sertifikalar: k?.sertifikalar ?? [], sertifikaBitisi: k?.sertifikaBitisi ?? null, sonDenetim: k?.sonDenetim ?? null };
     return [id, {
-      durum: durumlar.get(id) ?? null, firmaAskida: kararlar.get(id)?.firmaAskida?.tarih ?? null, adIleEslendi: k?.adIleEslendi ?? false, kritiklik: k?.kritiklik ?? null, sertifikalar: k?.sertifikalar ?? [],
-      sertifikaBitisi: k?.sertifikaBitisi ?? null, sonDenetim: k?.sonDenetim ?? null,
+      durum: durumlar.get(id) ?? null, firmaAskida: kararlar.get(id)?.firmaAskida?.tarih ?? null, adIleEslendi: k?.adIleEslendi ?? false, ...alan,
       kategoriler: (kararlar.get(id)?.kategoriler ?? []).map((x) => ({ kategoriTuru: x.kategoriTuru, kategoriKodu: x.kategoriKodu, durum: x.durum, aciklama: x.aciklama, tarih: x.tarih, kisiAd: x.kisiAd })),
       onaylar: (digerleri.get(id) ?? []).map(okunan),
     }];
