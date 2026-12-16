@@ -62,4 +62,16 @@ describe('AramaliSecim', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(sec).not.toHaveBeenCalled();
   });
+
+  it('araDegisti arama metnini her değişimde, kapanınca boş verir; ek listenin altında çizilir (4508 D4)', () => {
+    const ara = vi.fn();
+    render(<AramaliSecim etiket="Deneme" secenekler={SECENEKLER} deger="" sec={vi.fn()} araDegisti={ara} ek={<p role="status">ORN durum</p>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Deneme' }));
+    expect(screen.getByRole('status').textContent).toBe('ORN durum');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Deneme ara' }), { target: { value: 'frz' } });
+    expect(ara).toHaveBeenLastCalledWith('frz');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Deneme ara' }), { key: 'Escape' });
+    expect(ara).toHaveBeenLastCalledWith('');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

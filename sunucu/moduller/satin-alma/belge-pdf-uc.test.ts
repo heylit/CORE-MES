@@ -393,5 +393,13 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.equal(yalnizSartli.alternatifDipnotu, false);
     const kagit = teklifTalebiKagidi(g, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', genelSartlar: [] }, null);
     assert.deepEqual(kagit.alt[0], { tur: 'not', metin: ALTERNATIF_DIPNOTU });
+    // 4508: dipnot yalnız bu firmadan istenen kalemlere bakar; alternatifli kalem istenmediyse dipnot yok.
+    const yalnizK2 = teklifTalebiGirdisi(
+      { ...ham, teklifIstekleri: ham.teklifIstekleri.map((i) => (i.firmaId === firmaA ? { ...i, kalemIdleri: [k2] } : i)),
+        kalemOzellikleri: [ozellik], kalemAlternatifleri: [{ kalemId: k1, kartlar: [{ setId: 1, ad: 'ORN Alt A', tur: 'ust', ozet: 'ORN özet' }] }], kalemBaglari: [] },
+      firmaA, icerik, kurum, { ad: 'ORN Tedarik A', eposta: '', kod: '' }, { ad: '', eposta: '' },
+    );
+    assert.deepEqual(yalnizK2.kalemler.map((x) => x.ad), [ham.kalemler.find((x) => x.id === k2)!.ad]);
+    assert.equal(yalnizK2.alternatifDipnotu, false);
   });
 });
