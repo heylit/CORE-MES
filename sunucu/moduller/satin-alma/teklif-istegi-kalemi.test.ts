@@ -146,6 +146,15 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.deepEqual(await ortam!.sahip.tek('SELECT puan, surum FROM satin_alma_tedarikci WHERE firma_id = $1', [firmaA]), once);
   });
 
+  test('4508 D4 (Test): isteği olan firma sonradan pasife alınsa da talebin başka kaydı geçer; var olan isteğin firması yeniden denetlenmez', async () => {
+    const { t, k } = await istenen();
+    const pasif = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Sonra Pasif', tur: 'tedarikci' })).firma.id;
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: pasif, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] }));
+    await ortam!.sahip.sorgu("UPDATE musteri_tedarikci_firma SET aktif = false WHERE id = $1", [pasif]);
+    const sonra = tamam<Talep>(await kaydet(c.sa, { ...govde(r), notlar: 'ORN sonraki kayıt' }));
+    assert.deepEqual(istekler(sonra), { [pasif]: [k[0]] });
+  });
+
   test('T2-1: gönderilmiş eski istek seçimliye dönerken önceki kalemler gönderim günüyle satır olur; aynı kayıtta eklenen kalem boş gönderimle', async () => {
     const { t, k } = await istenen();
     const eski = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: '2026-11-20', sonTarih: null }] }));
