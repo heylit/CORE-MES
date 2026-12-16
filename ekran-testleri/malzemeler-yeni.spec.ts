@@ -155,9 +155,9 @@ test.describe('M2 katalog', () => {
 
   test('liste ve arama: örnek kart bulunur, sayfa yatay taşmaz', async ({ page, ac }) => {
     await ac('/malzemeler');
-    // Telefonda (480 altı) açıklama gizlidir (MLZ-7 a).
-    const aciklama = page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/);
-    if ((page.viewportSize()?.width ?? 0) < 480) await expect(aciklama).toBeHidden(); else await expect(aciklama).toBeVisible();
+    // 4520 a: üst kısım tek satırlık panel başlığı; açıklama ve kayıt yeri notu yok.
+    await expect(page.getByRole('heading', { name: 'Malzeme Kataloğu', level: 2 })).toBeVisible();
+    await expect(page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Dışa aktar' })).toBeVisible();
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
     await expect(page.getByText('ORNEK Yuvarlak çubuk Ø50').first()).toBeVisible();
@@ -565,7 +565,7 @@ test.describe('M-3321 3B modelden öner', () => {
   });
 });
 
-// 3319 a, 4463 B: katalogda Logo araması (yazınca kendiliğinden). Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner, ekranın düzeni ve akışı sınanır.
+// 3319 a, 4463 B, 4520 a: Logo araması katalogda değil. Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner.
 test.describe('M-3319 katalogda Logo araması', () => {
   const satir = (no: number, kod: string, ad: string, durum: 'yeni' | 'bagli' | 'bagsiz', aktif: boolean, kartTuru: string, tmi: unknown = null) => ({
     logoKayitNo: no, kod, ad, birimSeti: 'ADET', kartTuru, aktif, stok: null, sonHareket: null, kullanimNedenleri: null, durum, koduUyar: true,
@@ -591,27 +591,14 @@ test.describe('M-3319 katalogda Logo araması', () => {
     }));
   }
 
-  test('düğme aramanın yanında; sonuç listenin üstünde şeritte, satır eylemleriyle; sayfa taşmaz', async ({ page, ag, ac }) => {
+  // 4520 a: Logo araması katalogdan kalktı; yeni malzemenin ilk adımında katalogla birlikte aranır (D6).
+  test('katalogda Logo düğmesi ve şeridi yok; arama yalnız katalogu süzer', async ({ page, ag, ac }) => {
     await sahteLogo(page);
     await ac('/malzemeler');
-    const ara = page.getByRole('searchbox', { name: 'Katalogda ara' });
-    await ara.fill('mi');
-    const dugme = page.getByRole('button', { name: "Logo'da da ara" });
-    await expect(dugme).toBeDisabled();
-    await expect(page.getByText('En az 3 karakter yazın.')).toBeVisible();
-    await ara.fill('mil');
-    // 4463 B: düğmeye basmadan, yazma bitince Logo'da da aranır.
-    const serit = page.getByRole('region', { name: "Logo'da bulunanlar" });
-    await expect(serit.getByText('ORN-LG-1040')).toBeVisible();
-    await expect(serit.getByRole('button', { name: "ORN-LG-1040 CORE'a al" })).toBeVisible();
-    await expect(serit.getByText("CORE'da: HM-ORN-00412")).toBeVisible();
-    await expect(serit.getByText("Logo'da pasif")).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('mil');
+    await expect(page.getByRole('button', { name: "Logo'da da ara" })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: "Logo'da bulunanlar" })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-    expect(await serit.evaluate((e) => e.scrollWidth - e.clientWidth), 'şerit kendi içinde taşmaz').toBeLessThanOrEqual(0);
-    for (const d of await serit.getByRole('button').all()) {
-      expect(await d.evaluate((e) => e.scrollWidth - e.clientWidth), 'düğme metni kesilmez').toBeLessThanOrEqual(0);
-    }
-    await page.screenshot({ path: test.info().outputPath('serit.png'), fullPage: true });
     expect(ag.hatalar).toEqual([]);
   });
 });

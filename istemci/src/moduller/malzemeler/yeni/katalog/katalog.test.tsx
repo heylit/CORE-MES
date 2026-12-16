@@ -81,6 +81,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('M2 Katalog: liste ve arama', () => {
+  test('4520 a: üst kısım tek satır: başlık ve sayaç, arama, birim, QR, Dışa aktar, Yeni malzeme; açıklama, kayıt yeri notu ve Logo araması yok', async () => {
+    kur(YAZAN);
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    const ust = screen.getByRole('heading', { level: 2, name: 'Malzeme Kataloğu' }).closest('header')!;
+    expect(within(ust).getByText('2 kart')).toBeTruthy();
+    expect(within(ust).getByRole('searchbox', { name: 'Katalogda ara' })).toBeTruthy();
+    expect(within(ust).getByRole('group', { name: 'Birim sistemi' })).toBeTruthy();
+    expect(within(ust).getByRole('button', { name: 'QR okut' })).toBeTruthy();
+    expect(within(ust).getByRole('button', { name: 'Dışa aktar' })).toBeTruthy();
+    expect(within(ust).getByRole('button', { name: 'Yeni malzeme' })).toBeTruthy();
+    expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
+    expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
+    expect(screen.queryByRole('button', { name: "Logo'da da ara" })).toBeNull();
+    fireEvent.change(within(ust).getByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'C45' } });
+    await waitFor(() => { expect(within(ust).getByText('1 / 2 kart')).toBeTruthy(); });
+  });
+
   test('kartlar listelenir, iptal kart listede yoktur; sayaç kart sayısını yazar', async () => {
     kur(YONETICI);
     yeniEkranAc(KOK);
@@ -95,7 +113,8 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(await screen.findAllByText(/^HM-T-\d+$/)).toHaveLength(50);
     expect(screen.getByRole('group', { name: 'Süzgeçler' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /süzgeci$/ })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Malzeme Kataloğu' })).toBeTruthy();
+    // 4520 a: katalog kendi panelinin başlığını taşır; birim düğmeleri onun üst satırındadır.
+    expect(screen.getByRole('heading', { level: 2, name: 'Malzeme Kataloğu' })).toBeTruthy();
     const imp = screen.getByRole('button', { name: 'in, lb' });
     fireEvent.click(imp);
     expect(imp.getAttribute('aria-pressed')).toBe('true');
