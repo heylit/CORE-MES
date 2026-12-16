@@ -19,13 +19,11 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
 // baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
 export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, {
   cogul: string; firma: string | null; yol: string; belge: string; baglanti?: (a: { coreId: number; coreNo: string }) => string;
-  // Sunucu geçmiş fişi okumuyorsa (satın alma siparişi) "CORE'a al" yoktur; liste notu onu anmaz.
-  gecmisYok?: true;
 }>> = {
   'satis-siparisi': { cogul: 'sipariş', firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi' },
   'satis-teklifi': { cogul: 'teklif', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif' },
   // Satın alma siparişinin ayrıntısı talebindedir; liste ?siparis= ile o siparişin talebini açar.
-  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi', gecmisYok: true },
+  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi' },
   // Talep istemcide yalnız uzun kimlik ve numarasıyla bilinir; liste ?talepNo= ile o talebi açar.
   'satin-alma-talebi': {
     cogul: 'talep', firma: null, yol: '/satin-alma/talepler', belge: 'talep',

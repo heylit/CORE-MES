@@ -65,7 +65,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
     onSettled: () => istemci.invalidateQueries({ queryKey: ['logo', 'ayna', tur, 'liste'] }),
   });
   const { mutate: icerikOkuYap } = icerikOku;
-  const okunacak = t.gecmisYok ? [] : (liste.data?.satirlar ?? []).filter((a) => a.gecmis && a.icerikVar === false && !icerikIstenen.current.has(a.logoKayitNo))
+  const okunacak = (liste.data?.satirlar ?? []).filter((a) => a.gecmis && a.icerikVar === false && !icerikIstenen.current.has(a.logoKayitNo))
     .map((a) => a.logoKayitNo);
   const okunacakAnahtari = okunacak.join(',');
   useEffect(() => {
@@ -102,7 +102,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const secili = seciliKayit === null ? null : (veri?.satirlar.find((a) => a.logoKayitNo === seciliKayit.logoKayitNo) ?? seciliKayit);
   return (
     <>
-      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır.${t.gecmisYok ? '' : ' Senkrondan önceki fişler yalnız "CORE\'a al" ile alınır.'}`}</p>
+      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır. Senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (
@@ -119,7 +119,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
           />
         )}
       <Pencere acik={secili !== null} kapat={() => seciliYaz(null)} baslik={secili === null ? 'Logo' : `Logo · ${secili.logoNo}`} tur="yan">
-        {secili !== null && <AynaAyrintisi tur={tur} a={secili} {...(t.gecmisYok ? {} : { kalemDegisti: () => kalemDegisti(secili) })} />}
+        {secili !== null && <AynaAyrintisi tur={tur} a={secili} kalemDegisti={() => kalemDegisti(secili)} />}
       </Pencere>
       <OnayPenceresi
         acik={alinacak !== null}

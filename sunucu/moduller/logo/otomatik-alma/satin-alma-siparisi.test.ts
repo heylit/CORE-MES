@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -21,9 +22,9 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatinAlmaSiparisiKur } from '../sahte-satin-alma-siparisi.ts';
 import type { SahteSatinAlma } from '../sahte-satin-alma-siparisi.ts';
-import { SATIS_SIPARISI_ILETILERI } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, SATIS_SIPARISI_ILETILERI } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
-import { turuCalistir } from './servis.ts';
+import { coreaAl, gecmisIcerikleriOku, turuCalistir } from './servis.ts';
 
 // 4419 S1 (SENKRON): Logo satın alma siparişinin otomatik alınması. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
 // Saat sabittir (turlar SIMDI'den ileri verilir). Veri uydurmadır (ORN-).
@@ -168,7 +169,10 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual((await ayna(405))?.nedenler, [SATIN_ALMA_SIPARISI_ILETILERI.terminYok(kartKodu)]);
     assert.deepEqual((await ayna(406))?.nedenler, [SATIN_ALMA_SIPARISI_ILETILERI.terminOkunamadi]);
     for (const ref of [402, 403, 404, 405, 406]) assert.equal(await siparisSayisi(ref), 0, `${ref} siparişi açılmaz`);
-    assert.equal(await ayna(399), null, 'anahtar açılmadan önceki tarihli fiş aynaya yazılmaz');
+    // 4540: anahtar açılmadan önceki tarihli fiş aynaya başlıkla girer, kendiliğinden alınmaz ("CORE'a al" bekler).
+    const g = await ayna(399);
+    assert.deepEqual([g?.durum, g?.nedenler, g?.satirlar, g?.core_id], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], null]);
+    assert.equal(await siparisSayisi(399), 0);
   });
 
   test('SA-3 öneri fiş Logo\'da sevk edilebilir yapılınca, terminsiz satırın termini Logo\'da girilince 30 dk sonraki turda içerik yeniden okunur, alınır', async () => {
@@ -398,5 +402,44 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.equal(await ayna(470), null);
     assert.equal((await ayna(460))?.durum, 'alindi');
     assert.equal((await ayna(471))?.durum, 'salt');
+  });
+  test('SA-11 (4540) senkrondan önceki sipariş aynaya başlıkla girer; kalemler istekle okunur; "CORE\'a al" yalnız kalan miktarı açar, tamamı sevkli alınmaz', async () => {
+    await ortam.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id, guncelleme) VALUES ('logo.satin-alma-siparisi-otomatik-alma', 'true'::jsonb, $1, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger, guncelleyen_kisi_id = EXCLUDED.guncelleyen_kisi_id, guncelleme = EXCLUDED.guncelleme`,
+      [acanId, ACILMA]);
+    fisEkle({ ref: 480, no: 'ORN-SA-G1', kod: kartKodu, ek: { date: '2026-10-20' }, satirEk: { meetAmount: 4 } });
+    fisEkle({ ref: 481, no: 'ORN-SA-G2', kod: kartKodu, ek: { date: '2026-10-21' }, satirEk: { meetAmount: 10 } });
+    fisEkle({ ref: 482, no: 'ORN-SA-G3', kod: 'ORN-YOK-8', ek: { date: '2026-10-22' } });
+    await tur(acanId, sonra(60 * 50 + 3 * 24 * 60));
+    for (const ref of [480, 481, 482]) {
+      const a = await ayna(ref);
+      assert.deepEqual([a?.durum, a?.nedenler[0], a?.satirlar, a?.core_id], ['salt', CORE_A_AL_ILETILERI.gecmis, [], null], `geçmiş ${String(ref)} kendiliğinden alınmaz`);
+    }
+    const okuma = await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-siparisi', [482]));
+    assert.deepEqual(okuma, { okunan: 1, okunamayan: 0 });
+    assert.deepEqual((await ayna(482))?.satirlar.map((k) => k.eksik), [SATIN_ALMA_SIPARISI_ILETILERI.kalemEksigi('kart-yok')]);
+    assert.equal((await ayna(482))?.durum, 'salt', 'içerik okumak fişi almaz');
+    const al = (ref: number) => ortam.vt.tx(async (db) => {
+      try {
+        return await coreaAl(db, istemci(), 'satin-alma-siparisi', ref, { kisiId: acanId, onay: null, simdi: sonra(60 * 51 + 3 * 24 * 60) });
+      } catch (e) {
+        if (e instanceof UygulamaHatasi && e.yazilarKalir) return e;
+        throw e;
+      }
+    });
+    const r = await al(480);
+    assert.ok(!(r instanceof UygulamaHatasi), r instanceof UygulamaHatasi ? r.message : '');
+    assert.deepEqual([(await ayna(480))?.durum, (await ayna(480))?.core_no], ['alindi', r.coreNo]);
+    const p = await siparis(r.coreId);
+    assert.deepEqual([p?.logodan_alindi, p?.logo_kayit_no], [true, '480']);
+    const satir = await ortam.sahip.tek<{ miktar: string }>('SELECT miktar::text FROM satin_alma_siparis_satiri WHERE talep_id = $1', [p!.talep_id]);
+    assert.equal(satir?.miktar, '6.0000', 'yalnız Logo\'da sevk edilmemiş kalan alınır');
+    await assert.rejects(al(480), (h: unknown) => h instanceof UygulamaHatasi && h.message === CORE_A_AL_ILETILERI.zatenAlindi(r.coreNo));
+    const tamami = await al(481);
+    assert.ok(tamami instanceof UygulamaHatasi, 'tamamı sevkli geçmiş sipariş alınmaz');
+    assert.equal((await ayna(481))?.durum, 'salt');
+    assert.deepEqual([await siparisSayisi(480), await siparisSayisi(481), await siparisSayisi(482)], [1, 0, 0]);
+    assert.deepEqual(yazmalar(), []);
   });
 });

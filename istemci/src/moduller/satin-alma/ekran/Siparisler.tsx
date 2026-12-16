@@ -365,7 +365,7 @@ export function Siparisler() {
           <Sekmeler etiket="Sipariş kaynağı" sekmeler={logoSekmeleri(logoEksik)} secili={logoSekme ? 'logo' : 'siparisler'} sec={(d) => logoSekmeYaz(d === 'logo')} />
         </div>
       )}
-      {logoSekme && logoEksik !== null ? <LogoAynaTablosu tur="satin-alma-siparisi" /> : <>
+      {logoSekme && logoEksik !== null ? <LogoAynaTablosu tur="satin-alma-siparisi" alabilir={yazar} /> : <>
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
         izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
