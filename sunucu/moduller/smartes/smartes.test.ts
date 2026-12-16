@@ -1794,6 +1794,9 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       { ID: '2', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'FRZ10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '5', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 20 * gun) },
       { ID: '3', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '20', ISDONE: 'true', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 200 * gun) },
       { ID: '4', WORKORDER_NO: 'ORN-ESKI-2', STOCK_INFORMATION: '171632', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '5', PRODUCED_QUANTITY: '0', ISDONE: 'false', ISPASSIVE: 'true', WORKORDER_DATE: tarihi(bas - 400 * gun) },
+      // Numarası tutmayan (16.12 SMRT) ama ErpID'si gönderilmiş adım olan satır CORE'undur; bilinmeyen ErpID bekler.
+      { ID: '7', WORKORDER_NO: 'SMRT-ORN-7', ERP_ID: '990001', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 12 * gun) },
+      { ID: '8', WORKORDER_NO: 'SMRT-ORN-8', ERP_ID: '999999', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 12 * gun) },
       // Uzun metin satırı düşürmez: alanlar 200 karaktere kırpılır, ham satır tam kalır.
       { ID: '6', WORKORDER_NO: 'ORN-ESKI-4', OPERATION_INFORMATION: 'x'.repeat(250), ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 30 * gun) },
     ];
@@ -1814,13 +1817,15 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.equal(pencereler.length, 0);
       await ayar(true);
       const r = await aynaTuru(vt(), turOrtami());
-      assert.deepEqual(r, { tur: 'islendi', okunan: 7, kapanan: 0, hata: null });
+      assert.deepEqual(r, { tur: 'islendi', okunan: 11, kapanan: 0, hata: null });
       // 90 günlük pencereler: 4 dolu ya da arada boş, sonra art arda 8 boş; bitişte son 30 gün bir kez daha.
       assert.equal(pencereler.length, 5 + 8 + 1);
       assert.equal((await vt().tek<{ n: number }>('SELECT length(operasyon) AS n FROM smartes_is_emri WHERE smartes_id = 6'))?.n, 200);
       assert.deepEqual(await satir(1), { durum: 'core', is_emri_id: 990001, taban: '2', uretilen: '2', silindi: false, stok: 'ORN-MM-1 - ORN' });
       assert.equal((await satir(2))?.durum, 'bekliyor');
       assert.equal((await satir(2))?.taban, '5');
+      assert.deepEqual(await satir(7).then((x) => [x?.durum, x?.is_emri_id]), ['core', 990001]);
+      assert.deepEqual(await satir(8).then((x) => [x?.durum, x?.is_emri_id]), ['bekliyor', null]);
       assert.equal((await satir(3))?.durum, 'kapandi');
       assert.equal((await satir(4))?.durum, 'kapandi');
       const acilis = (await okuma())?.acilis;
@@ -1829,10 +1834,10 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       // 5 dakika dolmadan okumaz; dolunca son 30 gün tek istekle. Açılıştan sonra ilk görülen satırın tabanı 0; var olanın tabanı kalır.
       assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'erken' });
       simdi = bas + 5 * 60_000;
-      satirlar = [{ ...satirlar[0]! }, { ...satirlar[1]!, PRODUCED_QUANTITY: '8' }, satirlar[3]!, satirlar[4]!,
+      satirlar = [...satirlar.map((x) => (x['ID'] === '2' ? { ...x, PRODUCED_QUANTITY: '8' } : x)),
         { ID: '5', WORKORDER_NO: 'ORN-ESKI-3', STOCK_INFORMATION: '209285', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '4', PRODUCED_QUANTITY: '1', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - gun) }];
       pencereler.length = 0;
-      assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'islendi', okunan: 3, kapanan: 0, hata: null });
+      assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'islendi', okunan: 5, kapanan: 0, hata: null });
       assert.equal(pencereler.length, 1);
       assert.equal((await satir(2))?.uretilen, '8');
       assert.equal((await satir(2))?.taban, '5');
@@ -1841,7 +1846,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       // Günü dolunca tam okuma: SmartES'te olmayan 3 ve alınmış 5 silinmiş sayılır, durumları kalır; yalnız son 30 günde görünen 2 silinmez.
       await vt().sorgu(`UPDATE smartes_is_emri SET durum = 'alindi' WHERE smartes_id = 5`);
       kayan = { ...satirlar[1]!, WORKORDER_DATE: tarihi(bas - 500 * gun) };
-      satirlar = satirlar.filter((x) => x['ID'] !== '2' && x['ID'] !== '5');
+      satirlar = satirlar.filter((x) => x['ID'] !== '2' && x['ID'] !== '5' && x['ID'] !== '3');
       simdi = bas + 25 * 60 * 60_000;
       const t = await aynaTuru(vt(), turOrtami());
       assert.equal(t.tur === 'islendi' && t.kapanan, 2);
