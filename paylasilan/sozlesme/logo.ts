@@ -963,7 +963,11 @@ export const logoAynaListesiSorgusu = z.object({
   sayfaBoyu: z.coerce.number<number>().int().min(1).max(100).prefault(LOGO_AYNA_SAYFA_BOYU),
 });
 export const logoAynaListesiCevabi = z.object({
-  satirlar: z.array(logoOtomatikAlmaCevabi.shape.alinamayanlar.element.extend({ gecmis: z.boolean() })),
+  satirlar: z.array(logoOtomatikAlmaCevabi.shape.alinamayanlar.element.extend({
+    gecmis: z.boolean(),
+    // 4540 (1): Logo belgesinin proje kodu ve talebi açan (Logo kullanıcısı); içerik okunmamış geçmiş fişte icerikVar false, kalemler boş.
+    projeKodu: z.string().nullable().optional(), talepEden: z.string().nullable().optional(), icerikVar: z.boolean().optional(),
+  })),
   toplam: z.number().int().nonnegative(),
   sayfa: z.number().int().positive(),
   sayfaBoyu: z.number().int().positive(),
@@ -973,4 +977,8 @@ export type LogoAynaListesiCevabi = z.output<typeof logoAynaListesiCevabi>;
 export const logoAynaAlParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), logoKayitNo: z.coerce.number<number>().int().positive() });
 export const logoAynaAlGovdesi = z.object({ onay: z.string().trim().min(1).max(64).nullable().prefault(null) });
 export const logoAynaAlCevabi = z.object({ coreId: z.number().int().positive(), coreNo: z.string() });
+// 4540 (1): listenin gösterdiği sayfadaki içeriksiz geçmiş fişlerin kalemleri Logo'dan okunur (en çok bir sayfa).
+export const logoAynaIcerikGovdesi = z.object({ logoKayitNolari: z.array(z.number().int().positive()).min(1).max(LOGO_AYNA_SAYFA_BOYU) });
+export const logoAynaIcerikCevabi = z.object({ okunan: z.number().int().nonnegative(), okunamayan: z.number().int().nonnegative() });
+export type LogoAynaIcerikCevabi = z.output<typeof logoAynaIcerikCevabi>;
 export type LogoAynaAlCevabi = z.output<typeof logoAynaAlCevabi>;

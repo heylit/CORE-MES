@@ -14,7 +14,7 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { CORE_A_AL_ILETILERI } from './kurallar.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
-import { coreaAl, turuCalistir } from './servis.ts';
+import { aynaListesi, coreaAl, gecmisIcerikleriOku, turuCalistir } from './servis.ts';
 
 // 4419 S3 (SENKRON): Logo satın alma talep fişinin otomatik alınması. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
 // Saat sabittir (turlar SIMDI'den ileri verilir). Veri uydurmadır (ORN-).
@@ -333,5 +333,33 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     await tur(acanId, sonra(60 * 43 + 3 * 24 * 60));
     assert.equal(await ayna(992), null);
     assert.equal((await ayna(990))?.durum, 'alindi');
+  });
+
+  test('TA-11 (4540) geçmiş talebin kalemleri istekle Logo\'dan okunur: kalemler ve CORE eksiği aynaya yazılır, fiş alınmaz; liste proje ve içerik durumunu verir; Logo\'ya yazılmaz', async () => {
+    fisEkle({ ref: 993, no: 'ORN-LT-K', satirlar: [{ ref: 9931, kod: kartKodu, miktar: 2 }, { ref: 9932, kod: 'ORN-YOK-9' }], tarih: '2026-10-06' });
+    const once = yazmalar().length;
+    await tur(acanId, sonra(60 * 40));
+    const bos = await ayna(993);
+    assert.deepEqual([bos?.durum, bos?.satirlar], ['salt', []]);
+    const satiri = async () => (await ortam.vt.tx((db) => aynaListesi(db, 'satin-alma-talebi', { fiyatGorur: false, sayfa: 1, sayfaBoyu: 100 }))).satirlar
+      .find((x) => x.logoKayitNo === 993);
+    assert.equal((await satiri())?.icerikVar, false);
+    const r = await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993, 993, 501, 999999]));
+    assert.deepEqual(r, { okunan: 1, okunamayan: 0 }, 'alınmış (501) ve aynada olmayan fiş atlanır, aynı numara bir kez');
+    const a = await ayna(993);
+    assert.equal(a?.durum, 'salt', 'fiş alınmaz');
+    assert.deepEqual(a?.satirlar.map((k) => k.eksik), [null, SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi('kart-yok')]);
+    const l = await satiri();
+    assert.deepEqual([l?.icerikVar, l?.satirlar.length, l?.projeKodu], [true, 2, null]);
+    const logoOkumasi = () => kopru.istekler.filter((i) => i.yol.includes('/talep/993')).length;
+    const okuma = logoOkumasi();
+    // Eksik kart CORE'da açılınca ikinci istek Logo'ya gitmeden kalem eksiğini düşürür.
+    const yeniKart = await kart('ta-yok-9', 9);
+    await ortam.sahip.sorgu('INSERT INTO logo_malzeme_eslemesi (stok_kodu, logo_kodu, logo_kayit_no) VALUES ($1, $2, 99329)', [yeniKart, 'ORN-YOK-9']);
+    assert.deepEqual(await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993])), { okunan: 0, okunamayan: 0 }, 'ikinci istek Logo\'ya gitmez');
+    assert.equal(logoOkumasi(), okuma);
+    assert.deepEqual((await ayna(993))?.satirlar.map((k) => k.eksik), [null, null], 'eşlenen kalemin eksiği düşer');
+    assert.equal(await talepSayisi(993), 0);
+    assert.equal(yazmalar().length, once);
   });
 });

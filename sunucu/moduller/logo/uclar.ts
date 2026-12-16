@@ -21,8 +21,8 @@ import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, lo
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi } from '#paylasilan/sozlesme/logo.ts';
-import { aynaListesi, coreaAl, elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi } from '#paylasilan/sozlesme/logo.ts';
+import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -391,6 +391,19 @@ export const uclar = [
     isle: ({ db, kullanici, parametre, govde }) => {
       if (kullanici === null || !CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       return coreaAl(db, ortamKoprusu, parametre.tur, parametre.logoKayitNo, { kisiId: kullanici.id, onay: govde.onay, simdi: new Date() });
+    },
+  }),
+  // 4540 (1): görünen sayfadaki geçmiş fişlerin kalemlerini Logo'dan okut; yalnız aynaya yazar, fiş alınmaz. Listeyi görebilen ister.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/icerik-oku',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    parametre: logoOtomatikAlmaSorgusu,
+    govde: logoAynaIcerikGovdesi,
+    cevap: logoAynaIcerikCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => {
+      if (kullanici === null || !OTOMATIK_ALMA_YETKISI[parametre.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return gecmisIcerikleriOku(db, ortamKoprusu, parametre.tur, govde.logoKayitNolari);
     },
   }),
   // 4174 (madde 2 a): Logo'dan satış siparişi alma sipariş açma ve fiyat görme ister; onaylama yetkisi olan alırsa sipariş onaylı, olmayan

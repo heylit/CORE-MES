@@ -390,6 +390,10 @@ export type LogodanAlCevabi = z.output<typeof logodanAlCevabi>;
 // Bağlama ve farkı alma kartın sürümüyle: arada kartı değiştiren varsa reddedilir.
 export const logoKartSurumGovdesi = z.object({ surum: surumSemasi }).strict();
 export const logoKartSurumCevabi = z.object({ id: z.string(), surum: surumSemasi });
+// 4540 a: Logo kartını var olan başka kodlu CORE kartına eşle (kalıcı; eşleme değişmez, silinmez).
+export const logoEslestirGovdesi = z.object({ stokKodu: z.string().trim().min(1).max(64) }).strict();
+export const logoEslestirCevabi = z.object({ id: z.string(), stok_kodu: z.string(), logo_kodu: z.string(), surum: surumSemasi });
+export type LogoEslestirCevabi = z.output<typeof logoEslestirCevabi>;
 // 2116h: aynı kodlu TMI kartı Logo'dakinden farklı malzemeyse yeni koda geçer; eski kod kartta "önceki kod" olarak kalır.
 export const logoYeniKodCevabi = z.object({ id: z.string(), stok_kodu: z.string(), eski_kod: z.string(), surum: surumSemasi });
 export type LogoYeniKodCevabi = z.output<typeof logoYeniKodCevabi>;

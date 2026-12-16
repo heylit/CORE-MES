@@ -18,7 +18,7 @@ import type {
   HizmetYonu, LogoDurumuCevabi, LogoEksik, LogoKarsiligi,
   KatalogAyarlariCevabi, KatalogKartiKaydetCevabi, MalzemelerOzetiCevabi, KatalogKartlariCevabi, KatalogMalzemeOzeti, KatalogSablonlariCevabi, KatalogTuru, MalzemeSecimCevabi,
   OlcuAletiSecenekleriCevabi, OlcuBirimleriCevabi, katalogKartiKaydetGovdesi, KatalogKartiRotasiCevabi,
-  LogoGecisCevabi, logoGecisSorgusu, LogoGelenCevabi, LogoGeriAlCevabi, logoTopluAlGovdesi, logoTopluBaglaGovdesi, LogoTopluCevabi, logoyaGonderGovdesi, LogoyaGonderCevabi, LogoGecisKartiCevabi, LogodanAlCevabi, ErpKoduDoldurCevabi, ErpKoduOzetiCevabi, ErpKoduSonucu, LogoYeniKodCevabi, logodanAlGovdesi, logoGelenSorgusu,
+  LogoGecisCevabi, logoGecisSorgusu, LogoGelenCevabi, LogoGeriAlCevabi, logoTopluAlGovdesi, logoTopluBaglaGovdesi, LogoTopluCevabi, logoyaGonderGovdesi, LogoyaGonderCevabi, LogoGecisKartiCevabi, LogodanAlCevabi, LogoEslestirCevabi, ErpKoduDoldurCevabi, ErpKoduOzetiCevabi, ErpKoduSonucu, LogoYeniKodCevabi, logodanAlGovdesi, logoGelenSorgusu,
   ArsivKarti, ArsivKartiCevabi, ArsivKartlariCevabi, KatalogKartiIptalCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
@@ -44,7 +44,7 @@ import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli, type Arsi
 import { kartKullanimAyrintisiKur, kartKullanimIletisi, type KartKullanimOkumasi } from './kurallar.ts';
 import type { MalzemeKartiKullanimOkumasi } from '#paylasilan/malzeme-karti-kullanimi.ts';
 import type { MalzemeKartiAnahtari, MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { logoGecisAdayligi, logoGelenDurumu, logoKullanimEsigi, logoKullanimNedenleri, logoKartFarklari, logoKodBicimi, logoKoduTureUyar, logoyaGidecekFarklar, logoyaGonderilebilirMi } from './kurallar.ts';
+import { logoEslestirmeReddi, logoGecisAdayligi, logoGelenDurumu, logoKullanimEsigi, logoKullanimNedenleri, logoKartFarklari, logoKodBicimi, logoKoduTureUyar, logoyaGidecekFarklar, logoyaGonderilebilirMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { setSayilariniTazele } from './alternatif/servis.ts';
 
@@ -1526,6 +1526,36 @@ async function logoKartiBaglaIc(
   if (!erp) throw bulunamadi('Kart bulunamadı.');
   return { id: tmi.kimlik, surum: erp.surum, kod: k.kod, erp: { sonuc: erp.sonuc, mevcut: erp.mevcut } };
 }
+
+// 4540 a: Logo kartı var olan başka kodlu CORE kartına eşlenir: kartın Logo kaydı yazılır (Logo'ya yeniden gönderilmez), Logo kodu
+// eşlemeye girer (Logo'dan gelen belgeler bu karta çevrilir) ve boş ERP kodu dolar. Eşleme değişmez, silinmez; kural logoEslestirmeReddi.
+export async function logoKartiEslestir(db: Db, kullanici: Kullanici, ref: number, stokKodu: string): Promise<LogoEslestirCevabi> {
+  if (!logoEslemeYazici) throw gecersiz(LOGO_BAGI_YOK);
+  const k = await aynadakiKart(db, ref);
+  const { refle, kodla, esleme } = await logoGelenTmiKartlari(db, [k]);
+  const { durum, tmi } = logoGelenDurumu(k, refle, kodla, esleme);
+  const [core] = await s.logoIcinTmiKartlari(db, [], [stokKodu.trim()]);
+  const red = logoEslestirmeReddi({
+    logo: { durum, aktif: k.aktif, bagliKod: tmi?.stokKodu ?? null },
+    core: core === undefined ? null : { stokKodu: core.stokKodu, onayDurumu: core.onayDurumu, logoKayitNo: core.logoKayitNo, eslemesiVar: false },
+  });
+  if (red !== null) throw (core === undefined ? bulunamadi(red) : cakisma(red));
+  const r = await s.logoKaydiYaz(db, core!.kimlik, { kayitNo: String(ref), kartTuru: k.kartTuru === null ? null : String(k.kartTuru), birimSeti: k.birimSeti }, { surum: core!.surum, kisiId: kullanici.id });
+  if (!r) {
+    const bagli = await s.kartinLogoKayitNosu(db, core!.kimlik);
+    if (bagli !== null) throw cakisma(kartLogoyaBagli(bagli));
+    throw eskiSurum();
+  }
+  await kisitKorumali(ESLEME_KISITLARI, () => logoEslemeYazici!(db, { stokKodu: core!.stokKodu, logoKodu: k.kod, logoKayitNo: ref }));
+  const erp = await s.erpKoduDoldur(db, core!.kimlik, k.kod, kullanici.id);
+  if (!erp) throw bulunamadi('Kart bulunamadı.');
+  return { id: core!.kimlik, stok_kodu: core!.stokKodu, logo_kodu: k.kod, surum: erp.surum };
+}
+const ESLEME_KISITLARI = {
+  logo_malzeme_eslemesi_pkey: 'Bu CORE kartı başka bir Logo koduyla eşleşmiş; eşleme değişmez.',
+  logo_malzeme_eslemesi_logo_kodu_tek: 'Bu Logo kodu başka bir CORE kartıyla eşleşmiş; eşleme değişmez.',
+  logo_malzeme_eslemesi_ref_tek: 'Bu Logo kartı başka bir CORE kartıyla eşleşmiş; eşleme değişmez.',
+};
 
 // 2116-2 a: bağlı kartta kullanıcı isterse Logo'daki açıklamalar alınır (kart kart). Logo'ya geri gönderilmez.
 export async function logoFarkiniAl(db: Db, kullanici: Kullanici, ref: number, surum: number): Promise<{ id: string; surum: number }> {
