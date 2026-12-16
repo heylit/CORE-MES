@@ -950,6 +950,18 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     // Eski kuralla gönderilmiş gibi: ikinci adım TRN20 ile gitmiş.
     assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 2, kapanan: 0, hatali: 0 });
     assert.deepEqual([kodlar().get(String(ilk)), kodlar().get(String(ikinci))], [`${tipKodu}10`, `${tipKodu}20`]);
+    const stokNo = String(sahte.cagrilar.find((c) => c.metot === 'WorkOrdersCreateUpdate')!.parametreler['StockNo']);
+    // Gönderim ekranı ve çevrim karşılaştırması gönderimle aynı kodu kullanır (gidecek kod; tanımlı süre bu kodla eşlenir, birim 1,5 dk = 90 sn).
+    const ekranKodu = async (id: number) => (await adimlari()).find((a) => a.isEmriId === id)?.gidecekKod;
+    const cevrimKur = async (kodlar_: string[]) => {
+      await ortam!.sahip.sorgu("DELETE FROM smartes_cevrim_suresi WHERE anahtar LIKE '4528-%'");
+      for (const k of kodlar_) {
+        await ortam!.sahip.sorgu(`INSERT INTO smartes_cevrim_suresi (anahtar, stok_no, operasyon_kodu, makine_kodu, cevrim_metni, ham, ilk_okuma, son_okuma)
+          VALUES ($1, $2, $3, 'ORN-M1', '00:01:30', '{}', now(), now())`, [`4528-${k}`, stokNo, k]);
+      }
+    };
+    const tanimli = async () => new Map(((await istek('GET', '/smartes/hesaplar')).json() as { cevrim: { stokNo: string | null; operasyonKodu: string | null; tanimliSaniye: number | null }[] })
+      .cevrim.filter((c) => c.stokNo === stokNo).map((c) => [c.operasyonKodu, c.tanimliSaniye]));
     // İlk adım başka türe geçer: kendi kodu yeniden kurulur; ikinci adım artık türünün ilki ama gönderdiği kodla kalır (yeniden gitmez).
     const baska = `${tipKodu}B`;
     const baskaId = (await ortam!.sahip.tek<{ id: number }>('INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, $2, $3) RETURNING id', [baska, 'Taşlama', 'TAL']))!.id;
@@ -959,11 +971,19 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     sahte.cagrilar.length = 0;
     assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
     assert.deepEqual([kodlar().get(String(ilk)), kodlar().has(String(ikinci))], [`${baska}10`, false]);
+    assert.deepEqual([await ekranKodu(ilk), await ekranKodu(ikinci)], [`${baska}10`, `${tipKodu}20`]);
+    await cevrimKur([`${tipKodu}10`, `${tipKodu}20`, `${baska}10`]);
+    const t1 = await tanimli();
+    assert.deepEqual([t1.get(`${tipKodu}20`), t1.get(`${baska}10`), t1.get(`${tipKodu}10`)], [90, 90, null]);
     // Hiç gönderilmemiş olsaydı ikinci adım türünün ilk adımı olarak TRN10 ile giderdi.
     await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = $1', [ikinci]);
+    assert.equal(await ekranKodu(ikinci), `${tipKodu}10`);
+    const t2 = await tanimli();
+    assert.deepEqual([t2.get(`${tipKodu}10`), t2.get(`${tipKodu}20`)], [90, null]);
     sahte.cagrilar.length = 0;
     assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
     assert.equal(kodlar().get(String(ikinci)), `${tipKodu}10`);
+    await ortam!.sahip.sorgu("DELETE FROM smartes_cevrim_suresi WHERE anahtar LIKE '4528-%'");
     await ortam!.sahip.sorgu("DELETE FROM smartes_giden WHERE is_emri_id IN ($1, $2)", [ilk, ikinci]);
     await ortam!.sahip.sorgu("DELETE FROM smartes_esleme WHERE tur = 'istasyon' AND tmi_id IN ($1, $2)", ist);
   });
