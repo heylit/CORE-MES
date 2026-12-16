@@ -113,13 +113,13 @@ export const uclar = [
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/kalem-zarflari', yetki: { biri: ['satin-alma.oku', 'satin-alma.yaz'] },
     parametre: talepParametresi, cevap: kalemZarflariCevabi, isle: ({ db, parametre }) => servis.kalemZarflari(db, parametre.id),
   }),
-  uc({ yontem: 'GET', yol: '/satin-alma-on-talepleri', yetki: 'satin-alma.talep-ac', cevap: onTalepleriCevabi, isle: ({ db, kullanici }) => servis.onTalepleri(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/satin-alma-on-talepleri', yetki: 'satin-alma.on-talep', cevap: onTalepleriCevabi, isle: ({ db, kullanici }) => servis.onTalepleri(db, kullanici) }),
   uc({
-    yontem: 'POST', yol: '/satin-alma-on-talepleri/yoksay', yetki: 'satin-alma.talep-ac', govde: onTalepYoksayGovdesi, cevap: tamamCevabi,
+    yontem: 'POST', yol: '/satin-alma-on-talepleri/yoksay', yetki: 'satin-alma.on-talep', govde: onTalepYoksayGovdesi, cevap: tamamCevabi,
     isle: ({ db, kullanici, govde }) => servis.onTalepYoksay(db, kullanici, govde),
   }),
   uc({
-    yontem: 'POST', yol: '/satin-alma-on-talepleri/geri-al', yetki: 'satin-alma.talep-ac', govde: onTalepGeriAlGovdesi, cevap: tamamCevabi,
+    yontem: 'POST', yol: '/satin-alma-on-talepleri/geri-al', yetki: 'satin-alma.on-talep', govde: onTalepGeriAlGovdesi, cevap: tamamCevabi,
     isle: ({ db, kullanici, govde }) => servis.onTalepGeriAl(db, kullanici, govde.id),
   }),
   // 4507 (madde 6): satın alma talebi açınca işleme alınır; kimin sayılacağını servis belirler (rolündeki satin-alma.yaz ya da vekalet).

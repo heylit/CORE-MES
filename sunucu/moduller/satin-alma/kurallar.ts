@@ -124,7 +124,7 @@ export const ILETILER = {
   yetkiYok: 'Bu değişiklik için yetkiniz yok.',
   gecisYok: 'Talep bu durumdan istenen duruma geçemez.',
   talebimSahibiDegil: 'Yalnız kendi açtığınız ya da adınıza açılan talebi düzenleyebilirsiniz.',
-  onTalepSatinAlmaya: 'Ön talepler talep açanlara gelir; satın alma ön talebi görmez ve talebe çevirmez.',
+  onTalepSatinAlmaya: 'Ön talepleri görme ve talebe çevirme yetkiniz yok.',
   cizimGoremez: 'Bu talebin çizimini göremezsiniz.',
   cizimEklenemez: 'Çizim yalnız taslaktaki kendi talebinize eklenir; sonrasında satın alma ekler.',
   cizimYok: 'Dosya bu talebe bağlı değil.',
@@ -1687,9 +1687,9 @@ export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Taleb
   if (!tamGorurMu(islemler)) return h;
   return { ...h, kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
 }
-// 4507 (madde 3): ön talep (fason, plan, satış ihtiyacı) talep açanındır; satın alma işi yürüten (satin-alma.yaz) görmez, yoksaymaz, talebe çevirmez.
+// 4541 a: ön talebi (fason, plan, satış ihtiyacı) ayrı yetkisi olan görür, yoksayar ve talebe çevirir; rolden bağımsızdır.
 export function onTalepGorur(islemler: readonly string[]): boolean {
-  return islemler.includes('satin-alma.talep-ac') && !islemler.includes('satin-alma.yaz');
+  return islemler.includes('satin-alma.on-talep');
 }
 // Ön talepten gelen bağ: fason iş emri ya da satış sipariş satırı (formda yalnız ön talepten dolar).
 export function onTalepBagiVar(kalemler: readonly { isEmriId?: number | null; satisSiparisSatiriId?: number | null }[]): boolean {
