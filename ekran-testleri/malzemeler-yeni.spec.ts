@@ -164,7 +164,7 @@ test.describe('M2 katalog', () => {
     await tasmaz(page);
   });
 
-  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Kalite, Form, Ölçü, Onay;
+  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Onay, Kalite, Form, Ölçü;
   // kod hücresinde seçim kutusu ve tek tür rozeti, renk şeridi yok; tablo 1280'de yatay kaymadan sığar.
   test('sade tablo: düz liste, altı sütun, kod hücresinde seçim kutusu ve tek rozet (4520 a)', async ({ page, ac }) => {
     await ac('/malzemeler');
@@ -177,7 +177,7 @@ test.describe('M2 katalog', () => {
       rozet: [...el.querySelectorAll('tbody tr[data-satir] td[data-sutun="malzeme"]')].every((td) => td.querySelectorAll('.tc-tk-kod').length === 1),
       kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
     }));
-    expect(olcu.basliklar).toEqual(['malzeme', 'ad', 'kalite', 'form', 'olcu', 'onay']);
+    expect(olcu.basliklar).toEqual(['malzeme', 'ad', 'onay', 'kalite', 'form', 'olcu']);
     expect(olcu.serit).toBe(0);
     expect(olcu.rozet).toBe(true);
     expect(olcu.kutu).toBe(true);
@@ -191,6 +191,8 @@ test.describe('M2 katalog', () => {
   // Eski yoğunluk (kullanıcı, 25.10.2026): fareyle satır 64 px'i, süzgeç satırı 30 px'i geçmez; ad kalın, kod küçük ve soluk.
   test('fareyle eski yoğunluk: satır <= 64 px, süzgeç satırı <= 30 px, ad kalın, kod soluk', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
+    // 4520 a: Tür sütunu (rozet) varsayılan gizli; kayıtlı sütun tercihiyle açılır.
+    await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
     await ac('/malzemeler');
     // 3840 a: süzgeç satırı Tür düğmesinin açtığı panelde ölçülür.
     await page.getByRole('group', { name: 'Süzgeçler' }).getByRole('button', { name: /^Tür/ }).click();
@@ -374,6 +376,8 @@ test.describe('1937 hiza', () => {
   // 3881 b: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir; menü üç öğeyi de taşır.
   // 4350: alt yazı yoktur; kalite, sınıf, form, ölçü, ağırlık, birim ve tedarikçi kendi sütununda tek parça değerdir.
   test('katalog: dışa aktarma tek menüde; her bilgi kendi hücresinde tek parça, alt yazı yok', async ({ page, ac }) => {
+    // 4520 a: sınıf, ağırlık, birim ve tedarikçi varsayılan gizli; kayıtlı sütun tercihiyle açılır.
+    await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
     await ac('/malzemeler');
     await page.getByRole('button', { name: 'Dışa aktar' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['Excel: şablon, dışa ve içe aktar', 'CSV dışa aktar', 'JSON dışa aktar']);

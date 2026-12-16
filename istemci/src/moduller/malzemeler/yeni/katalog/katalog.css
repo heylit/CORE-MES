@@ -79,8 +79,9 @@
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); font-weight: 700;
 }
 .tc-mk-sutunlar > summary::-webkit-details-marker { display: none; }
+/* 4520 a: Sütunlar düğmesi her genişlikte araç satırının sağındadır; liste düğmenin sağ kenarından sola açılır, ekrandan taşmaz. */
 .tc-mk-sutunlar > fieldset {
-  position: absolute; z-index: 5; top: calc(100% + var(--b-1)); left: 0; display: grid; gap: var(--b-1); margin: 0; padding: var(--b-3);
+  position: absolute; z-index: 5; top: calc(100% + var(--b-1)); right: 0; display: grid; gap: var(--b-1); margin: 0; padding: var(--b-3);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); box-shadow: var(--shadow); min-width: max-content;
 }
 .tc-mk-sutun { display: flex; align-items: center; gap: var(--b-2); min-height: var(--isaret-boy); }
@@ -240,8 +241,6 @@
   /* Kod tek satırdır ve kısa (ör. HM-ORN-00001): ortak dar ekran sınırı (kabın %60'ı, kırılır) yerine sütun kodu kadar geniş;
      seçim kutusu ve kod sabit kalır, öteki sütunlara kabın yarısından fazlası kalır. */
   .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol[data-sutun="malzeme"] { max-inline-size: none; white-space: nowrap; }
-  /* Sütunlar düğmesi araç satırının sağındadır: liste düğmenin sağ kenarından sola açılır, ekrandan taşmaz. */
-  .tc-mk-sutunlar > fieldset { left: auto; right: 0; }
 }
 /* 4172-7: Logo'dan anlık okunan birimler */
 .tc-mk-logo-birimler { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); margin: 0; padding: 0; list-style: none; font-size: var(--yazi-s); }
@@ -253,6 +252,9 @@
 .tc-mk-ana > .tc-mk-araclar { flex-wrap: nowrap; }
 .tc-mk-ana > .tc-mk-araclar .tc-mk-dar-gizli { display: none; }
 .tc-mk-ana > .tc-mk-araclar > .tc-mk-suzler { flex: 1 1 auto; }
+/* Grupla seçimi seçili metni kesmez: süzgeçler daralır, seçim en uzun seçenek kadar kalır. */
+.tc-mk-ana > .tc-mk-araclar > .tc-mk-grupla { flex: none; min-width: max-content; }
+.tc-mk-ana > .tc-mk-araclar > .tc-mk-grupla > select { inline-size: auto; }
 .tc-mk-aktif-sayi { display: none; }
 @media (max-width: 47.99rem) {
   .tc-mk-ana > .tc-mk-araclar { flex-wrap: wrap; }
