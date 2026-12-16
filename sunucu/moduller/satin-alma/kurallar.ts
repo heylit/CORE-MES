@@ -209,6 +209,8 @@ export const ILETILER = {
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
   formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
   formKalemiYok: 'Formdaki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
+  istekKalemsiz: 'Teklif istenen her tedarikçi için en az bir kalem seçin.',
+  istekKalemiYok: 'Teklif isteğindeki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
   basamakEnAz: 'Üst basamağın eşiği 1. basamaktan (en az miktar) büyük olur.',
   kartsizSiparis: (adlar: readonly string[]): string => `Kart bekleyen kalemle sipariş verilmez; önce kalemi malzeme kartına bağlayın: ${adlar.join(', ')}. Malzemeler bölümünde kartı "Kataloğa ekle" ile ekleyin, sonra "Kataloğa bağla" ile kalemi seçin.`,
   siparisliKalem: (adlar: readonly string[]): string => `Siparişi verilmiş kalemin miktarı ve birimi kaydetle değişmez, kalem silinmez: ${adlar.join(', ')}. Siparişteki "Kalemi değiştir" ile gerekçe yazarak değiştirin (onay yetkisi gerekir).`,
@@ -518,6 +520,22 @@ const basamakIzi = (t: Pick<TalepYazimi, 'teklifler'>): string =>
   JSON.stringify(t.teklifler.flatMap((q) => q.fiyatlar.flatMap((f) => (f.basamaklar ?? []).map((b) => `${q.id}/${f.kalemId}/${Number(b.esik)}/${Number(b.birimFiyat)}`))).sort());
 // 2974-1 a: ilk basamak satırın kendisidir ve eşiği en az miktardır; üst basamak onun altında ya da eşitinde olursa hiç seçilmez
 // ama toplamı değiştirir. Ekranla aynı kural sunucuda da: korunan (gönderilmeyen) en az miktar dahil.
+// 4508: seçimli teklif isteği en az bir kalem taşır ve yalnız talebin kalemlerini ister. Boş seçim iş kuralı (422), talepte hiç olmamış kalem
+// bozuk istektir (400). Aynı kayıtta silinen kalem seçimde kalabilir (eski istemci): satırı yazılmaz, kalem silmeyle aynı sonuç. null ya da
+// gelmeyen seçim var olan isteği korur, denetlenmez; okunduğu gibi geri gelen seçim de (teklifli isteğin kalemleri gitmişse boş kalabilir).
+export function teklifIstegiKalemReddi(
+  t: Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'>, eski: Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'> | null,
+): { ileti: string; bicim: boolean } | null {
+  const kalemler = new Set([...t.kalemler, ...(eski?.kalemler ?? [])].map((x) => x.id));
+  const onceki = new Map((eski?.teklifIstekleri ?? []).map((r) => [r.firmaId, (r.kalemIdleri ?? null)?.join(',')]));
+  for (const r of t.teklifIstekleri) {
+    if (r.kalemIdleri == null) continue;
+    if (r.kalemIdleri.some((x) => !kalemler.has(x))) return { ileti: ILETILER.istekKalemiYok, bicim: true };
+    if (r.kalemIdleri.length === 0 && onceki.get(r.firmaId) !== '') return { ileti: ILETILER.istekKalemsiz, bicim: false };
+  }
+  return null;
+}
+
 export function basamakEsigiReddi(t: Pick<TalepYazimi, 'teklifler'>): string | null {
   const ihlal = t.teklifler.some((q) => q.fiyatlar.some((f) =>
     f.enAzMiktar != null && (f.basamaklar ?? []).some((b) => ondalikKiyas(b.esik, f.enAzMiktar!) <= 0)));
