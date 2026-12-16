@@ -1,6 +1,7 @@
 // Satın alma kuralları: saf fonksiyonlar ve sabitler; veritabanı ve saat yok.
 import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { istekFormunuReferansaUyarla, TEKLIF_TALEBI_REFERANSI } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import { TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
@@ -2805,10 +2806,11 @@ export function kabulZarfi(zarf: AlternatifZarfi, k: KabulSiniri | null): Altern
 }
 
 // kayıtlı şablon sözleşmeye uymuyorsa (elle bozulmuş satır) boş başlıklı form basılmaz, hazır başlıkla açılır.
-const BOS_ISTEK_FORMU: TeklifIstekFormuIcerigi = { baslik: 'TEKLİF TALEP FORMU', giris: '', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
+const BOS_ISTEK_FORMU: TeklifIstekFormuIcerigi = { baslik: 'TEKLİF TALEP FORMU', giris: TEKLIF_TALEBI_REFERANSI.giris, istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
+// 4537: ilk şablonun değişmemiş metinleri ve boş gizlilik, uyarı, genel şartlar referans formdaki karşılığıyla okunur (kayıt değişmez).
 export function istekFormuIcerigi(ham: unknown): TeklifIstekFormuIcerigi {
   const c = teklifIstekFormuIcerigi.safeParse(ham);
-  return c.success ? c.data : BOS_ISTEK_FORMU;
+  return istekFormunuReferansaUyarla(c.success ? c.data : BOS_ISTEK_FORMU);
 }
 // 4454 D3: onay formunun bandı; doküman no ve revizyon onay formunun, gizlilik ve alt bilgi uyarısı Sipariş Emri'nin. Boş alan boş kalır.
 export function onayFormuBandi(i: TeklifIstekFormuIcerigi): OnayFormuBandi {
