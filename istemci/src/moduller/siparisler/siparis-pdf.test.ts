@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { satinAlmaFormPdf } from '#paylasilan/satin-alma-form-pdf.ts';
-import { siparisDosyaAdi, siparisKagidi, type KagitVerisi } from './siparis-pdf.ts';
+import { siparisDosyaAdi, siparisKagidi, varsayilanSiparisMetni, type KagitVerisi } from './siparis-pdf.ts';
 import { kagitMetinleri } from './teklif-pdf.ts';
 import { testFormYaziTipleri } from './test-yazi-tipi.ts';
 
@@ -70,6 +70,38 @@ describe('Sipariş onayı kâğıdı (4457)', () => {
     expect(kutuBasliklari(k.giris)).not.toContain('Siparişi alan');
     expect(k.bant.uyari).toBe('Taslak · KONTROLSÜZ KOPYA');
     expect(siparisDosyaAdi({ ...VERI, no: null })).toBe('Satış siparişi taslak');
+  });
+
+  it('4516 M2: şablon metni başlığı, girişi, şartları, imza adlarını, alt bilgiyi ve doküman kutusunu basar; yer tutucular dolar', () => {
+    const metin = {
+      dil: 'tr' as const,
+      icerik: {
+        baslik: 'Sipariş onay formu', giris: 'Sayın {YETKILI}, {SIPARIS_NO} numaralı {MUSTERI} siparişi kabul edilmiştir.', sartlar: ['ORN şart 1', 'ORN şart 2'],
+        imza1: 'ORN Hazırlayan Kişi', imza2: 'Müşteri onayı', alt: 'ORN alt bilgi {SIPARIS_NO}', belge: { no: 'ORN-FR-01', yayin: '', revTarihi: '01.01.2026', revNo: '2' },
+        gizlilik: 'ORN GİZLİ', uyari: 'ORN UYARI',
+      },
+    };
+    const k = siparisKagidi({ ...VERI, aciklama: 'ORN açıklama' }, KURUM, null, metin, 'ORN İlgili');
+    expect(k.baslik).toBe('SİPARİŞ ONAY FORMU');
+    expect(k.giris.at(-1)).toEqual({ tur: 'paragraf', parcalar: [{ metin: 'Sayın ORN İlgili, SS-2026-0007 numaralı ORN Musteri A siparişi kabul edilmiştir.' }] });
+    const altKutular = k.alt.flatMap((x) => (x.tur === 'kutular' ? x.kutular : []));
+    expect(altKutular.map((x) => x.baslik)).toEqual(['Açıklama', 'Sipariş şartları', 'Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
+    expect(kagitMetinleri(k)).toEqual(expect.arrayContaining(['ORN açıklama', 'ORN alt bilgi SS-2026-0007', 'ORN şart 1', 'ORN Hazırlayan Kişi', 'ORN Musteri A']));
+    expect(k.bant).toMatchObject({ dokNo: 'ORN-FR-01', revTarihi: '01.01.2026', revNo: '2', gizlilik: 'ORN GİZLİ' });
+    expect(k.bant.uyari.endsWith('SS-2026-0007 · ORN UYARI')).toBe(true);
+    // İlgili kişi yoksa hitap firmaya; giriş boşsa paragraf basılmaz.
+    const hitapli = siparisKagidi(VERI, KURUM, null, metin);
+    expect(hitapli.giris.at(-1)).toEqual({ tur: 'paragraf', parcalar: [{ metin: 'Sayın ORN Musteri A yetkilisi, SS-2026-0007 numaralı ORN Musteri A siparişi kabul edilmiştir.' }] });
+    const girissiz = siparisKagidi(VERI, KURUM, null, { dil: 'tr', icerik: { ...metin.icerik, giris: ' ' } });
+    expect(girissiz.giris.some((x) => x.tur === 'paragraf')).toBe(false);
+  });
+
+  it('4516 M2: varsayılan şablon seçilir, şablon yoksa metinsiz (sabit düzen)', () => {
+    const icerik = { baslik: 'B', giris: '', sartlar: [], imza1: '', imza2: '', alt: '' };
+    const sablon = (id: number, varsayilan: boolean) => ({ id, ad: `S${String(id)}`, dil: 'tr' as const, tur: 'siparis' as const, varsayilan, icerik: { ...icerik, baslik: `B${String(id)}` }, surum: 1 });
+    expect(varsayilanSiparisMetni({ kurum: KURUM, kurumSurum: 1, sablonlar: [sablon(1, false), sablon(2, true)] })?.icerik.baslik).toBe('B2');
+    expect(varsayilanSiparisMetni({ kurum: KURUM, kurumSurum: 1, sablonlar: [] })).toBeNull();
+    expect(varsayilanSiparisMetni(null)).toBeNull();
   });
 
   it('A4 PDF olarak Carlito ile basılır', async () => {
