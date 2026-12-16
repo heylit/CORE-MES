@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { siparisDegerlendirmesiSemasi, type SiparisDegerlendirmesi, type SiparisDegerlendirYazimi } from './satin-alma-siparis-degerlendirmesi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -265,6 +266,8 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   degisiklikNo: z.number().int().optional(),
   kdvOrani: z.string().nullable().optional(),
   degisiklikler: z.array(siparisDegisikligiSemasi).optional(),
+  // 4509: teslim sonrası değerlendirme (bekliyor, son kayıt, öneri). Sunucu yazar.
+  degerlendirme: siparisDegerlendirmesiSemasi.optional(),
 });
 
 // 4217-2 D2: aynı tedarikçinin, aynı para birimi ve projedeki siparişleri tek üst belgede (grup) toplanır; üye sipariş, satırları, teslimi ve finans bağı
@@ -1363,6 +1366,8 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-on-talepleri/yoksay': { govde: z.input<typeof onTalepYoksayGovdesi>; cevap: { tamam: true } };
   'POST /satin-alma-on-talepleri/geri-al': { govde: z.input<typeof onTalepGeriAlGovdesi>; cevap: { tamam: true } };
   'POST /satin-alma-talepleri/:id/incele': { cevap: { islendi: boolean } };
+  'GET /satin-alma-siparisleri/:id/degerlendirme': { cevap: SiparisDegerlendirmesi };
+  'POST /satin-alma-siparisleri/:id/degerlendir': { govde: SiparisDegerlendirYazimi; cevap: { puan: number; surum: number } };
   'POST /satin-alma-talepleri/:id/kaydet': { govde: z.input<typeof talepKaydetGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talebimi-duzenle': { govde: z.input<typeof talebimiDuzenleGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/guncelleme-ac': { govde: z.input<typeof talebimGuncellemeGovdesi>; cevap: Talebim };

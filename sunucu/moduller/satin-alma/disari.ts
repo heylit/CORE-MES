@@ -263,3 +263,5 @@ export const emrinAlternatifSiparisleri = (db: Db, emirId: number): Promise<{ ta
 // 4425 E5: e-postaya eklenen satın alma belgesi sunucuda üretilir (Teklif Talep Formu, Sipariş Emri); sürüm ve fiyat kuralı içeride.
 export { satinAlmaBelgesi, BELGE_ILETILERI as SATIN_ALMA_BELGE_ILETILERI } from './belge-pdf.ts';
 export type { SatinAlmaBelgesi, SatinAlmaBelgesiIstegi, SatinAlmaBelgeTuru } from './belge-pdf.ts';
+// 4509: tedarikçinin son 12 aydaki sipariş değerlendirmelerinin ham ortalaması (4513 tedarikçi değerlendirmesi okur); değerlendirme yoksa null.
+export { siparisAnlikPuanlari } from './servis.ts';
