@@ -13,6 +13,10 @@ export { operasyonCozucusuKaydet as markalamaOperasyonCozucusu } from './servis.
 export { kaynakAdimCozucusuKaydet as markalamaKaynakAdimCozucusu } from './servis.ts';
 export type { KaynakAdimCozucusu as MarkalamaKaynakAdimCozucusu } from './servis.ts';
 export type { MarkalamaOperasyonu, OperasyonCozucusu } from './servis.ts';
+// 4527: markalanan malzemelerin hammadde lotu stoktan, sevki sevkiyattan; bağı kablolama/markalama.ts kurar.
+export { emirLotCozucusuKaydet as markalamaEmirLotCozucusu } from './servis.ts';
+export type { EmirLotCozucusu as MarkalamaEmirLotCozucusu } from './servis.ts';
+export { emirSevkCozucusuKaydet as markalamaEmirSevkCozucusu } from './servis.ts';
 // Değişiklik Yönetimi konfigürasyon kilidi (3998-6; 3998 b): tanımların kayıtlı sürümleri (yeni önce); yetki denetlemez.
 export { parcaninMarkalamaSurumleri as parcaninMarkalamaTanimlari, type MarkalamaSurumKaydi } from './sorgular.ts';
 // ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar (o modül markalamayı ithal eder).

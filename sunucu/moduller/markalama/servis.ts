@@ -8,8 +8,9 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
   MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
-  TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi,
+  TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi, MarkalananMalzeme, MarkalananMalzemeSorgusuCikti, MarkalananMalzemelerCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
+import { VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU } from '#paylasilan/liste.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kaydaBagliBelgeler } from '../belge-merkezi/disari.ts';
@@ -20,7 +21,7 @@ import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikEmirler, emirAdimlari, emirNolari, parcaRevizyonuMetni, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaNedeniHatasi, kapsamAnahtari, normalHatasi, olcuHatasi, revizyonAnahtari,
-  sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
+  sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec, aralikKesintiliMi, sevkSuzgecindenGecer, DONEM_GUNLERI, adetMetni,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimSecimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -521,4 +522,72 @@ export async function seriKayitAra(db: Db, q: string, sinir: number): Promise<Ka
     aciklama: [nolar.get(b.uretimEmriId), DURUM_ACIKLAMASI[b.durum]].filter((x) => x !== undefined).join(' · '),
     yol: `/markalama/izleme?seri=${encodeURIComponent(b.seriNo)}`,
   }));
+}
+
+// 4527: emrin hammadde lotları stoktadır; stok üst kattadır (ADR 0006), bağı kablolama.ts kurar. Bağ yoksa lot listesi boştur.
+export interface EmirLotu { malzemeId: number; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; miktar: string }
+export type EmirLotCozucusu = (db: Db, emirId: number) => Promise<readonly EmirLotu[]>;
+let emirLotlari: EmirLotCozucusu | null = null;
+// Önceki çözücüyü döner (test kurup geri koyar).
+export function emirLotCozucusuKaydet(cozucu: EmirLotCozucusu | null): EmirLotCozucusu | null {
+  const onceki = emirLotlari;
+  emirLotlari = cozucu;
+  return onceki;
+}
+
+// 4527: emrin sevkleri sevkiyattadır (üst kat); bağı kablolama.ts kurar. Bağ yoksa hiçbir emir sevk edilmemiş görünür.
+export interface EmirSevki { isId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; adet: string | null; firmaAdi: string | null }
+export type EmirSevkCozucusu = (db: Db, emirIdleri: readonly number[]) => Promise<ReadonlyMap<number, readonly EmirSevki[]>>;
+let emirSevkleri: EmirSevkCozucusu | null = null;
+export function emirSevkCozucusuKaydet(cozucu: EmirSevkCozucusu | null): EmirSevkCozucusu | null {
+  const onceki = emirSevkleri;
+  emirSevkleri = cozucu;
+  return onceki;
+}
+const sevkleriOku = async (db: Db, emirIdleri: readonly number[]): Promise<ReadonlyMap<number, readonly EmirSevki[]>> =>
+  emirSevkleri === null || emirIdleri.length === 0 ? new Map() : emirSevkleri(db, emirIdleri);
+
+// 4527: markalanan malzemeler. Bir dönemde markalanan grup sayısı emir sayısı kadardır; süzgeç ve sayfa bellekte, sınırın üstü kesilir.
+const GRUP_SINIRI = 2000;
+export async function markalananMalzemeler(db: Db, q: MarkalananMalzemeSorgusuCikti, islemler: readonly string[]): Promise<MarkalananMalzemelerCevabi> {
+  const metin = q.metin ?? null;
+  const gun = DONEM_GUNLERI[q.donem];
+  const tum = await s.markalamaGruplari(db, { gun, seri: null }, GRUP_SINIRI + 1);
+  const toplamSinirli = tum.length > GRUP_SINIRI;
+  const gruplar = tum.slice(0, GRUP_SINIRI);
+  const nolar = await emirNolari(db, gruplar.map((g) => g.uretimEmriId));
+  let secili = gruplar;
+  if (metin !== null) {
+    const aranan = metin.toLocaleUpperCase('tr');
+    const seriyle = new Set((await s.markalamaGruplari(db, { gun, seri: metin }, GRUP_SINIRI)).map((g) => `${String(g.uretimEmriId)}-${String(g.tanimId)}`));
+    secili = gruplar.filter((g) => seriyle.has(`${String(g.uretimEmriId)}-${String(g.tanimId)}`) || (nolar.get(g.uretimEmriId) ?? '').toLocaleUpperCase('tr').includes(aranan));
+  }
+  // Sevk süzgeci bütün gruplara bakar; süzgeçsizde sevk yalnız sayfadaki emirler için okunur.
+  const sevkTumu = q.sevk === 'hepsi' ? null : await sevkleriOku(db, secili.map((g) => g.uretimEmriId));
+  if (sevkTumu !== null) secili = secili.filter((g) => sevkSuzgecindenGecer(q.sevk, sevkTumu.get(g.uretimEmriId)?.length ?? 0));
+  const sayfaBoyu = Math.min(q.sayfaBoyu ?? VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU);
+  const sonSayfa = Math.max(1, Math.ceil(secili.length / sayfaBoyu));
+  const sayfa = Math.min(q.sayfa, sonSayfa);
+  const sayfadaki = secili.slice((sayfa - 1) * sayfaBoyu, sayfa * sayfaBoyu);
+  const emirler = [...new Set(sayfadaki.map((g) => g.uretimEmriId))];
+  const sevkler = sevkTumu ?? await sevkleriOku(db, emirler);
+  // Emir başına stok çağrısı: sayfa en çok AZAMI_SAYFA_BOYU emirdir; stokta toplu işlev yok (KURGU 4527 varsayım).
+  const lotlar = new Map<number, readonly EmirLotu[]>();
+  if (emirLotlari !== null) for (const e of emirler) lotlar.set(e, await emirLotlari(db, e));
+  const malzemeler = await malzemeOzetleri(db, [...sayfadaki.map((g) => g.malzemeId), ...[...lotlar.values()].flat().map((l) => l.malzemeId)]);
+  // Müşteri adı sevkiyatı okuyabilene; süzgeç sunucudadır, istemci gizlemez.
+  const firmaGorunur = islemler.includes('sevkiyat.oku');
+  const satirlar = sayfadaki.map((g): MarkalananMalzeme => ({
+    uretimEmriId: g.uretimEmriId, emirNo: nolar.get(g.uretimEmriId) ?? null, tanimId: g.tanimId, malzemeId: g.malzemeId,
+    malzemeKod: malzemeler.get(g.malzemeId)?.kod ?? null, malzemeAd: malzemeler.get(g.malzemeId)?.ad ?? null,
+    ilkSeri: g.ilkSeri, sonSeri: g.sonSeri, kesintili: aralikKesintiliMi(g.ilkSira, g.sonSira, g.adet),
+    sayilar: { saglam: g.saglam, red: g.red, rework: g.rework, hurda: g.hurda }, ilkZaman: g.ilkZaman, sonZaman: g.sonZaman,
+    lotlar: (lotlar.get(g.uretimEmriId) ?? []).map((l) => ({
+      lotNo: l.lotNo, malzemeKod: malzemeler.get(l.malzemeId)?.kod ?? null, tedarikciPartiNo: l.tedarikciPartiNo, dokumNo: l.dokumNo, miktar: l.miktar,
+    })),
+    sevkler: (sevkler.get(g.uretimEmriId) ?? []).map((x) => ({
+      isId: x.isId, tarih: x.tarih, durum: x.durum, adet: adetMetni(x.adet), firmaAdi: firmaGorunur ? x.firmaAdi : null,
+    })),
+  }));
+  return { satirlar, toplam: secili.length, sayfa, sayfaBoyu, ...(toplamSinirli ? { toplamSinirli } : {}) };
 }
