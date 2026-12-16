@@ -72,6 +72,9 @@ export {
   type KayitSeciciOzellikleri, type SecimAramaCevabi, type SecimKaydi, type SeciliKayit,
 } from './KayitSecici.tsx';
 export { malzemeLogoParcalariniKur, useMalzemeLogoSecimi, type LogoKartOzeti, type MalzemeLogoParcalari } from './malzeme-logo-yuvasi.tsx';
+export {
+  firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma, type FirmaAramaTuru, type FirmaLogoAlmaOzellikleri, type FirmaLogoParcalari, type LogoCariSecenegi,
+} from './firma-logo-yuvasi.tsx';
 export { AramaliSecim, type AramaliSecenek } from './AramaliSecim.tsx';
 export { acilirYonu, useAcilirKonum, type AcilirYonu } from './acilir-konum.ts';
 export { LOGO_DURUM_ADI, LOGO_DURUM_TONU, LogoRozeti, LogoRozetHucresi, useLogoRozetleri, type LogoRozetBilgisi } from './LogoRozeti.tsx';
