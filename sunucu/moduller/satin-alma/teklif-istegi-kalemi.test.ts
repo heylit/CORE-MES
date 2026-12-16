@@ -129,6 +129,69 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.deepEqual(await satirlar(t.id), []);
   });
 
+  test('4508 D4: tedarikçi kaydı olmayan firmaya (firma kartı, Logo\'dan alınan) istek eklenince firma Tedarikçiler\'e puansız girer; müşteri firması 422', async () => {
+    const { t, k } = await istenen();
+    const kart = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Kart Firma', tur: 'tedarikci' })).firma.id;
+    const musteri = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Musteri Firma', tur: 'musteri' })).firma.id;
+    const red = await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: musteri, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] });
+    assert.equal(red.statusCode, 422, red.body);
+    assert.match(red.body, new RegExp(ILETILER.firmaPasif.slice(0, 20)));
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: kart, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] }] }));
+    assert.deepEqual(istekler(r), { [kart]: [k[1]] });
+    const ted = await ortam!.sahip.tek<{ puan: number | null }>('SELECT puan FROM satin_alma_tedarikci WHERE firma_id = $1', [kart]);
+    assert.deepEqual(ted, { puan: null });
+    // Var olan tedarikçinin kaydı değişmez.
+    const once = await ortam!.sahip.tek<{ puan: number | null; surum: number }>('SELECT puan, surum FROM satin_alma_tedarikci WHERE firma_id = $1', [firmaA]);
+    tamam<Talep>(await kaydet(c.sa, { ...govde(r), teklifIstekleri: [...r.teklifIstekleri, { firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] }));
+    assert.deepEqual(await ortam!.sahip.tek('SELECT puan, surum FROM satin_alma_tedarikci WHERE firma_id = $1', [firmaA]), once);
+  });
+
+  test('4508 D5: istenmeyen kaleme fiyat ve karar payı 400; teklifi gelmiş kalem istekten çıkarılamaz (422), teklifsiz kalem çıkar; kayıt değişmez', async () => {
+    const { t, k } = await istenen();
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0], k[1]] }] }));
+    const fazla = await kaydet(c.sa, { ...govde(r), durum: 'degerlendirme', teklifler: [teklif(firmaA, 'ORN Tedarik A', [[k[0], '10'], [k[2], '5']])] });
+    assert.equal(fazla.statusCode, 400, fazla.body);
+    assert.match(fazla.body, new RegExp(ILETILER.istenmeyenFiyat.slice(0, 30)));
+    const q = teklif(firmaA, 'ORN Tedarik A', [[k[0], '10']]);
+    const r2 = tamam<Talep>(await kaydet(c.sa, { ...govde(r), durum: 'degerlendirme', teklifler: [q] }));
+    const pay = await kaydet(c.sa, { ...govde(r2), karar: { mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k[0], teklifId: q.id }, { kalemId: k[2], teklifId: q.id }],
+      gerekce: '', kararVerenKisiId: null, kararTarihi: '2026-12-01', ogrenilenler: '', sabitKurlar: [], siparisler: [] } });
+    assert.equal(pay.statusCode, 400, pay.body);
+    assert.match(pay.body, new RegExp(ILETILER.istenmeyenKarar.slice(0, 30)));
+    const cik = await kaydet(c.sa, { ...govde(r2), teklifIstekleri: [{ ...r2.teklifIstekleri[0]!, kalemIdleri: [k[1]] }] });
+    assert.equal(cik.statusCode, 422, cik.body);
+    assert.match(cik.body, new RegExp(ILETILER.teklifliKalemCikmaz));
+    const r3 = tamam<Talep>(await kaydet(c.sa, { ...govde(r2), teklifIstekleri: [{ ...r2.teklifIstekleri[0]!, kalemIdleri: [k[0]] }] }));
+    assert.deepEqual(istekler(r3), { [firmaA]: [k[0]] });
+  });
+
+  test('4508 D5: gönderilmiş seçimli isteğe kalem eklenince "yeniden gönderilecek"; form yeniden verilince yalnız yeni kalem bugünün gönderimini alır', async () => {
+    const { t, k } = await istenen();
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] }));
+    await vt().tx((db) => teklifIstegiGonderildi(db, t.id, firmaA, '2026-12-01'));
+    const gonderilmis = (await vt().tx((db) => talepOku(db, t.id)))!;
+    assert.equal(gonderilmis.teklifIstekleri[0]!.yenidenGonderilecek, false);
+    const eklendi = tamam<Talep>(await kaydet(c.sa, { ...govde(gonderilmis), surum: gonderilmis.surum, teklifIstekleri: [{ ...gonderilmis.teklifIstekleri[0]!, kalemIdleri: [k[0], k[1]] }] }));
+    assert.equal(eklendi.teklifIstekleri[0]!.yenidenGonderilecek, true);
+    assert.deepEqual((await satirlar(t.id)).map((x) => [x.kalem, x.gonderim]), [[k[0], '2026-12-01'], [k[1], null]].sort((p, q) => String(p[0]).localeCompare(String(q[0]))));
+    const yeniden = tamam<Talep>(await kaydet(c.sa, { ...govde(eklendi), teklifIstekleri: [{ ...eklendi.teklifIstekleri[0]!, kalemleriGonderildi: true }] }));
+    assert.equal(yeniden.teklifIstekleri[0]!.yenidenGonderilecek, false);
+    assert.equal(yeniden.teklifIstekleri[0]!.gonderim, '2026-12-01');
+    const satir = await satirlar(t.id);
+    assert.equal(satir.find((x) => x.kalem === k[0])!.gonderim, '2026-12-01');
+    assert.notEqual(satir.find((x) => x.kalem === k[1])!.gonderim, null);
+    void r;
+  });
+
+  test('4508 D4 (Test): isteği olan firma sonradan pasife alınsa da talebin başka kaydı geçer; var olan isteğin firması yeniden denetlenmez', async () => {
+    const { t, k } = await istenen();
+    const pasif = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Sonra Pasif', tur: 'tedarikci' })).firma.id;
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: pasif, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }] }));
+    await ortam!.sahip.sorgu("UPDATE musteri_tedarikci_firma SET aktif = false WHERE id = $1", [pasif]);
+    const sonra = tamam<Talep>(await kaydet(c.sa, { ...govde(r), notlar: 'ORN sonraki kayıt' }));
+    assert.deepEqual(istekler(sonra), { [pasif]: [k[0]] });
+  });
+
   test('T2-1: gönderilmiş eski istek seçimliye dönerken önceki kalemler gönderim günüyle satır olur; aynı kayıtta eklenen kalem boş gönderimle', async () => {
     const { t, k } = await istenen();
     const eski = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [{ firmaId: firmaA, gonderim: '2026-11-20', sonTarih: null }] }));
@@ -150,11 +213,12 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
       { firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] },
       { firmaId: firmaB, gonderim: null, sonTarih: null },
       { firmaId: firmaC, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] }] }));
-    // C yalnız K1'e (istenmeyen kalem) fiyat vermiş; K2 silinince C'nin isteği teklifi olduğu için kalır.
-    const qc = teklif(firmaC, 'ORN Tedarik C', [[k[0], '7']]);
+    // C'nin teklifi var (yalnız istenen K2'ye fiyat; D5'ten beri istenmeyen kaleme fiyat yazılmaz). K2 fiyatıyla silinince C'nin isteği teklifi olduğu için kalır.
+    const qc = teklif(firmaC, 'ORN Tedarik C', [[k[1], '7']]);
     const teklifli = tamam<Talep>(await kaydet(c.sa, { ...govde(ilk), teklifler: [qc] }));
     const yeni = kalem('ORN-SOMUN-8', '8');
-    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(teklifli), kalemler: [teklifli.kalemler[0]!, teklifli.kalemler[2]!, yeni] }));
+    const r = tamam<Talep>(await kaydet(c.sa, { ...govde(teklifli), kalemler: [teklifli.kalemler[0]!, teklifli.kalemler[2]!, yeni],
+      teklifler: teklifli.teklifler.map((q) => ({ ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId !== k[1]) })) }));
     assert.deepEqual(istekler(r), { [firmaB]: null, [firmaC]: [] });
     // Okunan boş seçim geri gelirse kayıt reddedilmez.
     const tekrar = tamam<Talep>(await kaydet(c.sa, { ...govde(r) }));
@@ -198,7 +262,45 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
     assert.deepEqual(istekler(r.ayrilan), { [firmaA]: [k[2]], [firmaC]: null });
     assert.deepEqual(istekler(r.kaynak), { [firmaA]: [k[0]], [firmaB]: [k[1]], [firmaC]: null });
     assert.deepEqual((await satirlar(r.ayrilan.id)).map((x) => [x.firma, x.kalem, x.gonderim]), [[firmaA, k[2], '2026-11-18']]);
+    // 4508 D6 (Risk): seçim izi ayrılan talebe aynen geçer (değerlendirmesi olmayan firma, ilk ekleyen).
+    const iz = (id: string) => ortam!.sahip.sorgu<{ firma: number; durum: string | null; kisi: number | null }>(
+      'SELECT firma_id AS firma, secim_durumu AS durum, secen_kisi_id AS kisi FROM satin_alma_teklif_istegi WHERE talep_id = $1 AND firma_id = ANY($2::int[]) ORDER BY firma_id', [id, [firmaA, firmaC]]);
+    const kaynakIzi = await iz(r.kaynak.id);
+    assert.ok(kaynakIzi.every((x) => x.durum === 'kayit_yok' && x.kisi === kisi.satinalma!), JSON.stringify(kaynakIzi));
+    assert.deepEqual(await iz(r.ayrilan.id), kaynakIzi);
   });
+
+  test('4508 D6 (6a, 6b): onaylı olmayan, siparişe kapalı ve değerlendirmesi olmayan firmaya istek yazılır; iz kişi, zaman ve durumla sunucuda kalır', async () => {
+    const tdYaz = (firmaId: number, durum: string) => ortam!.sahip.sorgu(
+      `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, 'elle', 'Deneme', $3)
+       ON CONFLICT (firma_id) DO UPDATE SET durum = EXCLUDED.durum`, [firmaId, durum, kisi.satinalma!]);
+    await tdYaz(firmaA, 'onayli');
+    await tdYaz(firmaB, 'askida');
+    await ortam!.sahip.sorgu('DELETE FROM kalite_merkezi_td_durum WHERE firma_id = $1', [firmaC]);
+    try {
+      const { t, k } = await istenen();
+      const r = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: [
+        { firmaId: firmaA, gonderim: null, sonTarih: null, kalemIdleri: [k[0]] }, { firmaId: firmaB, gonderim: null, sonTarih: null, kalemIdleri: [k[1]] },
+        { firmaId: firmaC, gonderim: null, sonTarih: null, kalemIdleri: [k[2]] }] }));
+      assert.deepEqual(istekler(r), { [firmaA]: [k[0]], [firmaB]: [k[1]], [firmaC]: [k[2]] });
+      const iz = () => ortam!.sahip.sorgu<{ firma: number; durum: string | null; kisi: number | null; zamanli: boolean }>(
+        `SELECT firma_id AS firma, secim_durumu AS durum, secen_kisi_id AS kisi, secim_zamani IS NOT NULL AS zamanli
+           FROM satin_alma_teklif_istegi WHERE talep_id = $1 ORDER BY firma_id`, [t.id]);
+      const ilk = await iz();
+      assert.deepEqual(ilk.map((x) => [x.firma, x.durum, x.kisi, x.zamanli]), [
+        [firmaA, null, null, false], [firmaB, 'askida', kisi.satinalma!, true], [firmaC, 'kayit_yok', kisi.satinalma!, true]].sort((p, q) => Number(p[0]) - Number(q[0])));
+      // Sonra durum değişse ve talep yeniden kaydedilse de ilk iz kalır; kayıt izi değiştirmez.
+      await tdYaz(firmaB, 'onayli');
+      tamam<Talep>(await kaydet(c.sa, { ...govde(r), baslik: 'ORN kalem bazlı istek 2' }));
+      assert.deepEqual(await iz(), ilk);
+      // İz yarım yazılamaz (kısıt).
+      await assert.rejects(ortam!.sahip.sorgu('UPDATE satin_alma_teklif_istegi SET secen_kisi_id = NULL WHERE talep_id = $1 AND firma_id = $2', [t.id, firmaB]),
+        /satin_alma_teklif_istegi_secim_izi/);
+    } finally {
+      await ortam!.sahip.sorgu('DELETE FROM kalite_merkezi_td_durum WHERE firma_id = ANY($1::int[])', [[firmaA, firmaB, firmaC]]);
+    }
+  });
+
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_teklif_istegi_kalemi');

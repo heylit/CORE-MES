@@ -134,7 +134,9 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
     // 4508: seçimli istekte kalemler satırlardan, kalem sırasıyla; eski istek null (bütün kalemler).
     istekler: await q(`SELECT i.talep_id AS "talepId", i.firma_id AS "firmaId", i.gonderim, i.son_tarih AS "sonTarih",
         CASE WHEN i.kalem_secimli THEN coalesce((SELECT array_agg(r.kalem_id ORDER BY k.sira) FROM satin_alma_teklif_istegi_kalemi r
-          JOIN satin_alma_talep_kalemi k ON k.talep_id = r.talep_id AND k.id = r.kalem_id WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id), '{}') END AS "kalemIdleri"
+          JOIN satin_alma_talep_kalemi k ON k.talep_id = r.talep_id AND k.id = r.kalem_id WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id), '{}') END AS "kalemIdleri",
+        (i.kalem_secimli AND i.gonderim IS NOT NULL AND EXISTS (SELECT 1 FROM satin_alma_teklif_istegi_kalemi r
+          WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id AND r.gonderim IS NULL)) AS "yenidenGonderilecek"
       FROM satin_alma_teklif_istegi i WHERE i.talep_id = ANY($1::uuid[]) ORDER BY i.talep_id, i.gonderim, i.firma_id`),
     teklifler: await q(`SELECT talep_id AS "talepId", id, firma_id AS "firmaId", tedarikci_adi AS "tedarikciAdi", teklif_tarihi AS "teklifTarihi",
       gecerlilik, para_birimi AS "paraBirimi", kur, iskonto_yuzdesi AS "iskontoYuzdesi", nakliye, diger_masraf AS "digerMasraf",
@@ -366,6 +368,16 @@ export async function talepVarMi(db: Db, id: string): Promise<boolean> {
 
 export function talepSil(db: Db, id: string, surum: number): Promise<{ id: string } | null> {
   return db.tek<{ id: string }>('DELETE FROM satin_alma_talep WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
+}
+
+// 4508 D6: onaylı olmayan firmaya istek eklenince iz yazılır; yalnız izi boş satıra (ilk ekleyen ve ilk durum kalır).
+export async function teklifIstegiSecimIziYaz(db: Db, talepId: string, izler: readonly { firmaId: number; durum: string }[], kisiId: number): Promise<void> {
+  if (izler.length === 0) return;
+  await db.sorgu(
+    `UPDATE satin_alma_teklif_istegi i SET secim_durumu = x.durum, secen_kisi_id = $4, secim_zamani = now()
+       FROM unnest($2::int[], $3::text[]) AS x(firma_id, durum)
+      WHERE i.talep_id = $1 AND i.firma_id = x.firma_id AND i.secim_durumu IS NULL`,
+    [talepId, izler.map((x) => x.firmaId), izler.map((x) => x.durum), kisiId]);
 }
 
 // 4450: teklif e-postası kuyruğa alınınca firma "soruldu" olur. Talep satırı kilitlenir: talep kaydı aynı satırı sürümle kilitlediği için ikisi
@@ -2771,8 +2783,8 @@ export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string,
   );
   await talepEdenGecmisiniKopyala(db, yeniId, [kaynakId]);
   await db.sorgu(
-    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih, kalem_secimli)
-     SELECT $2, firma_id, gonderim, son_tarih, kalem_secimli FROM satin_alma_teklif_istegi WHERE talep_id = $1`,
+    `INSERT INTO satin_alma_teklif_istegi (talep_id, firma_id, gonderim, son_tarih, kalem_secimli, secim_durumu, secen_kisi_id, secim_zamani)
+     SELECT $2, firma_id, gonderim, son_tarih, kalem_secimli, secim_durumu, secen_kisi_id, secim_zamani FROM satin_alma_teklif_istegi WHERE talep_id = $1`,
     [kaynakId, yeniId]);
 }
 

@@ -1,10 +1,11 @@
 import type { KalemSatiri, KalemSutunu, Kutu, KutuOgesi, ToplamSatiri } from '#paylasilan/satin-alma-form-pdf.ts';
 import type { KurumLogosuCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
-import type { TeklifFormuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisFormuMetniCevabi, TeklifFormuCevabi, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BelgeLogosu, FormKagidi } from '../../ortak/pdf/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { belirsizSayi, fiyatMetni, miktarMetni, paraMetni, sayiGirdisi, tarihMetni } from './gorunum.ts';
 import { kalemTutari, type SiparisOzeti } from './siparis-ozeti.ts';
+import { hitap } from './teklif-formu.ts';
 
 export interface KagitKalemi { kod: string | null; ad: string; miktar: string; birim: string | null; birimFiyat: string; termin: string | null; aciklama: string }
 export interface KagitVerisi {
@@ -44,10 +45,24 @@ const satir = (metin: string): KutuOgesi => ({ tur: 'satir', metin });
 
 // 4457: satış siparişi PDF'i "SİPARİŞ ONAYI" olarak teklif formuyla aynı form çizicisinde (referans form düzeni) basılır; formdaki o anki
 // değerlerden, kayıtsız taslakta numara yerine "Taslak". Fiyat yetkisi olmayanın PDF'inde fiyat, KDV, tutar, toplam ve vade yoktur.
-// Firma bilgisi teklif formu ayarındandır; boşsa "Siparişi alan" kutusu basılmaz. Doküman no ayarı yok: bant hücreleri boş kalır (uydurulmaz).
-export function siparisKagidi(veri: KagitVerisi, kurum: SiparisKurumu = BOS_KURUM, logo: BelgeLogosu | null = null): FormKagidi {
+// Firma bilgisi teklif formu ayarındandır; boşsa "Siparişi alan" kutusu basılmaz. Doküman kutusu şablondadır; boşsa bant hücreleri boş kalır.
+// 4516 a (M2): metin (başlık, giriş, şartlar, imza adları, alt bilgi, doküman kutusu) sipariş formu şablonundan ya da siparişe özel
+// kayıttan gelir; metinsiz çağrı bugünkü sabit düzeni basar. Giriş ve alt bilgide {SIPARIS_NO}, {MUSTERI}, {YETKILI} dolar. Etiketler Türkçedir.
+const ONAY_ADLARI = new Set(['müşteri onayı', 'firma onayı', 'onay', 'hazırlayan', 'customer confirmation', 'company confirmation', 'customer approval', 'prepared by']);
+const imzaAdi = (ad: string): string => (ONAY_ADLARI.has(ad.trim().toLocaleLowerCase('tr')) ? '' : ad.trim());
+
+export function siparisKagidi(
+  veri: KagitVerisi, kurum: SiparisKurumu = BOS_KURUM, logo: BelgeLogosu | null = null, metin: TeklifFormuMetni | null = null, ilgili = '',
+): FormKagidi {
   const pb = bosIse(veri.paraBirimi.toUpperCase());
   const no = veri.no ?? 'Taslak';
+  const icerik = metin?.icerik ?? null;
+  const doldur = (m: string): string => m
+    .replaceAll('{SIPARIS_NO}', no).replaceAll('{MUSTERI}', veri.firma ?? '').replaceAll('{YETKILI}', hitap(ilgili, veri.firma, 'tr')).trim();
+  const giris = icerik === null ? '' : doldur(icerik.giris);
+  const altMetni = icerik === null ? '' : doldur(icerik.alt);
+  const sartlar = icerik?.sartlar ?? [];
+  const belge = icerik?.belge;
   const fiyat = veri.fiyatGorur;
   const kodlu = veri.kalemler.some((k) => k.kod !== null);
   const kdv = veri.kdvOrani.trim() === '' ? '' : miktar(veri.kdvOrani);
@@ -89,12 +104,13 @@ export function siparisKagidi(veri: KagitVerisi, kurum: SiparisKurumu = BOS_KURU
   const imza = (b: string, ad: string, alti: KutuOgesi[], cerceve: string): Kutu =>
     ({ baslik: b, ogeler: [{ tur: 'ad', metin: ad || ' ' }, ...alti, { tur: 'bosluk', yukseklik: 3.5 }, { tur: 'cerceve', yukseklik: 9, etiket: cerceve }] });
   const firma = veri.firma ?? '';
+  const aciklama = [veri.aciklama.trim(), altMetni].filter((x) => x !== '');
   return {
     belgeAdi: `Sipariş onayı ${no}`,
-    baslik: 'SİPARİŞ ONAYI',
+    baslik: icerik === null ? 'SİPARİŞ ONAYI' : icerik.baslik.toLocaleUpperCase('tr'),
     bant: {
-      dokNo: '', revTarihi: '', revNo: '', gizlilik: 'TASNİF DIŞI',
-      uyari: `${kurum.unvan.trim() === '' ? '' : `Bu doküman ${kurum.unvan.trim()} tarafından oluşturulmuştur. `}${no} · KONTROLSÜZ KOPYA`,
+      dokNo: belge?.no ?? '', revTarihi: belge?.revTarihi ?? '', revNo: belge?.revNo ?? '', gizlilik: icerik?.gizlilik?.trim() || 'TASNİF DIŞI',
+      uyari: `${kurum.unvan.trim() === '' ? '' : `Bu doküman ${kurum.unvan.trim()} tarafından oluşturulmuştur. `}${no} · ${icerik?.uyari?.trim() || 'KONTROLSÜZ KOPYA'}`,
     },
     logo,
     kunye: [
@@ -110,6 +126,7 @@ export function siparisKagidi(veri: KagitVerisi, kurum: SiparisKurumu = BOS_KURU
         ...(odeme.length > 0 ? [{ baslik: 'Ödeme ve fiyat', ogeler: odeme }] : []),
         ...(teslimat.length > 0 ? [{ baslik: 'Teslimat ve referans', ogeler: teslimat }] : []),
       ] }]),
+      ...(giris === '' ? [] : [{ tur: 'paragraf' as const, parcalar: [{ metin: giris }] }]),
     ],
     sutunlar,
     satirlar,
@@ -118,10 +135,13 @@ export function siparisKagidi(veri: KagitVerisi, kurum: SiparisKurumu = BOS_KURU
     // Formdaki özetle aynı uyarı: fiyatsız kalem toplama girmez.
     ...(fiyat && veri.ozet.fiyatsiz > 0 ? { tabloAlti: `${String(veri.ozet.fiyatsiz)} kalem fiyatsız; toplama girmedi.` } : {}),
     alt: [
-      ...(veri.aciklama.trim() === '' ? [] : [{ tur: 'kutular' as const, kutular: [{ baslik: 'Açıklama', ogeler: [satir(veri.aciklama.trim())] }] }]),
+      ...(aciklama.length + sartlar.length === 0 ? [] : [{ tur: 'kutular' as const, kutular: [
+        ...(aciklama.length > 0 ? [{ baslik: 'Açıklama', ogeler: aciklama.map(satir) }] : []),
+        ...(sartlar.length > 0 ? [{ baslik: 'Sipariş şartları', ogeler: [{ tur: 'liste', maddeler: sartlar, numarali: false } as KutuOgesi] }] : []),
+      ] }]),
       { tur: 'kutular', kutular: [
-        imza('Hazırlayan', kurum.unvan, [], 'İmza'), imza('Onaylayan', '—', [], 'İmza'),
-        imza('Müşteri onayı', firma, [{ tur: 'satir', metin: 'Ad Soyad / Tarih', soluk: true }], 'Kaşe / İmza'),
+        imza('Hazırlayan', imzaAdi(icerik?.imza1 ?? '') || kurum.unvan, [], 'İmza'), imza('Onaylayan', '—', [], 'İmza'),
+        imza('Müşteri onayı', imzaAdi(icerik?.imza2 ?? '') || firma, [{ tur: 'satir', metin: 'Ad Soyad / Tarih', soluk: true }], 'Kaşe / İmza'),
       ] },
     ],
     devamAlt: 'Açıklama ve onay sonraki sayfada',
@@ -132,15 +152,23 @@ export const siparisDosyaAdi = (veri: KagitVerisi): string => `Satış siparişi
 
 // PDF parçası (pdf-lib, yazı tipleri) yalnız PDF istenince yüklenir; formun ilk açılışını ağırlaştırmaz.
 // Firma bilgisi ve logo okunamazsa (ör. ayarı göremeyen kişi) PDF onlarsız basılır.
-export async function siparisPdf(veri: KagitVerisi): Promise<Uint8Array> {
-  const [{ formPdf }, { logoVerisi }, ayar, logo] = await Promise.all([
-    import('../../ortak/pdf/index.ts'), import('./teklif-pdf.ts'),
-    api.get<TeklifFormuCevabi>('/siparisler/teklif-formu').catch(() => null), api.get<KurumLogosuCevabi>('/kurum-logosu').catch(() => null),
-  ]);
-  return formPdf(siparisKagidi(veri, ayar?.kurum ?? BOS_KURUM, logoVerisi(logo?.logo ?? null)));
+// 4516 a (M2): metin kayıtlı siparişte siparişe özel metin, yoksa sipariş formunun varsayılan şablonu basılır (kayıtsız taslakta id yok).
+// Şablon ya da kayıt okunamazsa bugünkü sabit düzen basılır.
+export function varsayilanSiparisMetni(ayar: TeklifFormuCevabi | null): TeklifFormuMetni | null {
+  const s = ayar?.sablonlar.find((x) => x.varsayilan) ?? ayar?.sablonlar[0];
+  return s === undefined ? null : { dil: s.dil, icerik: s.icerik };
 }
 
-export async function siparisPdfIndir(veri: KagitVerisi): Promise<void> {
+export async function siparisPdf(veri: KagitVerisi, siparisId: number | null = null): Promise<Uint8Array> {
+  const [{ formPdf }, { logoVerisi }, ayar, logo, kayit] = await Promise.all([
+    import('../../ortak/pdf/index.ts'), import('./teklif-pdf.ts'),
+    api.get<TeklifFormuCevabi>('/siparisler/siparis-formu').catch(() => null), api.get<KurumLogosuCevabi>('/kurum-logosu').catch(() => null),
+    siparisId === null ? null : api.get<SiparisFormuMetniCevabi>(`/siparisler/${String(siparisId)}/form-metni`).catch(() => null),
+  ]);
+  return formPdf(siparisKagidi(veri, ayar?.kurum ?? BOS_KURUM, logoVerisi(logo?.logo ?? null), kayit?.metin ?? varsayilanSiparisMetni(ayar)));
+}
+
+export async function siparisPdfIndir(veri: KagitVerisi, siparisId: number | null = null): Promise<void> {
   const { pdfDosyaAdi, pdfIndir } = await import('../../ortak/pdf/index.ts');
-  pdfIndir(await siparisPdf(veri), pdfDosyaAdi(siparisDosyaAdi(veri)));
+  pdfIndir(await siparisPdf(veri, siparisId), pdfDosyaAdi(siparisDosyaAdi(veri)));
 }

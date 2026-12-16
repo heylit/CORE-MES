@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KarsilamaYolu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { FormTuru, KarsilamaYolu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BaslikDurumu, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -1243,11 +1243,13 @@ export async function kartSiparisKullanimi(db: Db, kartNo: number): Promise<{ si
 }
 
 // ---- Teklif formu (3245 d) ----
-export interface TeklifFormuSablonSatiri { id: number; ad: string; dil: 'tr' | 'en'; varsayilan: boolean; icerik: unknown; surum: number }
-const SABLON_SUTUNLARI = 'id, ad, dil, varsayilan, icerik, surum';
+export interface TeklifFormuSablonSatiri { id: number; ad: string; dil: 'tr' | 'en'; tur: FormTuru; varsayilan: boolean; icerik: unknown; surum: number }
+const SABLON_SUTUNLARI = 'id, ad, dil, tur, varsayilan, icerik, surum';
 
-export function teklifFormuSablonlari(db: Db): Promise<TeklifFormuSablonSatiri[]> {
-  return db.sorgu<TeklifFormuSablonSatiri>(`SELECT ${SABLON_SUTUNLARI} FROM siparisler_teklif_formu_sablonu ORDER BY varsayilan DESC, ad, id`);
+export function teklifFormuSablonlari(db: Db, tur: FormTuru): Promise<TeklifFormuSablonSatiri[]> {
+  return db.sorgu<TeklifFormuSablonSatiri>(
+    `SELECT ${SABLON_SUTUNLARI} FROM siparisler_teklif_formu_sablonu WHERE tur = $1 ORDER BY varsayilan DESC, ad, id`, [tur],
+  );
 }
 
 export function teklifFormuSablonuGetir(db: Db, id: number): Promise<TeklifFormuSablonSatiri | null> {
@@ -1268,10 +1270,10 @@ export function teklifFormuSablonuGuncelle(
   );
 }
 
-export async function teklifFormuSablonuEkle(db: Db, a: { ad: string; dil: string; icerik: unknown }, kisiId: number): Promise<number> {
+export async function teklifFormuSablonuEkle(db: Db, a: { ad: string; dil: string; tur: FormTuru; icerik: unknown }, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO siparisler_teklif_formu_sablonu (ad, dil, icerik, olusturan_id) VALUES ($1, $2, $3::jsonb, $4) RETURNING id`,
-    [a.ad, a.dil, JSON.stringify(a.icerik), kisiId],
+    `INSERT INTO siparisler_teklif_formu_sablonu (ad, dil, tur, icerik, olusturan_id) VALUES ($1, $2, $3, $4::jsonb, $5) RETURNING id`,
+    [a.ad, a.dil, a.tur, JSON.stringify(a.icerik), kisiId],
   );
   if (satir === null) throw new Error('Şablon eklenemedi');
   return satir.id;
@@ -1279,17 +1281,36 @@ export async function teklifFormuSablonuEkle(db: Db, a: { ad: string; dil: strin
 
 // Eski varsayılan aynı komutta kalkar; tekil dizin ikisinin birlikte varsayılan kalmasını engeller.
 export async function teklifFormuVarsayilanYap(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
-  const satir = await db.tek<{ id: number }>('SELECT id FROM siparisler_teklif_formu_sablonu WHERE id = $1 AND surum = $2 FOR UPDATE', [id, surum]);
+  const satir = await db.tek<{ id: number; tur: FormTuru }>('SELECT id, tur FROM siparisler_teklif_formu_sablonu WHERE id = $1 AND surum = $2 FOR UPDATE', [id, surum]);
   if (satir === null) return null;
+  // Varsayılan tür başına tektir: yalnız aynı türdeki eski varsayılan kalkar.
   await db.sorgu(
     `UPDATE siparisler_teklif_formu_sablonu SET varsayilan = false, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
-      WHERE varsayilan AND id <> $1`,
-    [id, kisiId],
+      WHERE varsayilan AND tur = $3 AND id <> $1`,
+    [id, kisiId, satir.tur],
   );
   return db.tek<{ id: number }>(
     `UPDATE siparisler_teklif_formu_sablonu SET varsayilan = true, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
       WHERE id = $1 RETURNING id`,
     [id, kisiId],
+  );
+}
+
+export function teklifFormuSablonTuru(db: Db, id: number): Promise<{ tur: FormTuru } | null> {
+  return db.tek<{ tur: FormTuru }>('SELECT tur FROM siparisler_teklif_formu_sablonu WHERE id = $1', [id]);
+}
+
+// ---- 4516 M2: siparişe özel form metni ----
+export function siparisFormMetni(db: Db, id: number, kilitle = false): Promise<{ form_metni: unknown; durum: SiparisDurumu; surum: number } | null> {
+  return db.tek<{ form_metni: unknown; durum: SiparisDurumu; surum: number }>(
+    `SELECT form_metni, durum, surum FROM siparisler_siparis WHERE id = $1${kilitle ? ' FOR UPDATE' : ''}`, [id],
+  );
+}
+export function siparisFormMetniYaz(db: Db, id: number, metin: TeklifFormuMetni | null, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_siparis SET form_metni = $2::jsonb, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $4 RETURNING id`,
+    [id, metin === null ? null : JSON.stringify(metin), kisiId, surum],
   );
 }
 

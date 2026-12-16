@@ -53,7 +53,10 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     const talep = p.getByRole('combobox', { name: /Talep/ });
     await expect(talep.locator('option')).toHaveText(['Talep seçin', /ST-ORN-0210 · ORN yeni alım/]);
     await talep.selectOption('00000000-0000-4000-8000-000000441810');
-    await expect(p.getByRole('checkbox', { name: 'ORN Takım Sanayi' })).toBeVisible();
+    // 4508 D3: tedarikçi aranır seçiciyle eklenir; liste sayfa gövdesinde açılır.
+    await p.getByRole('button', { name: 'Tedarikçi ara' }).click();
+    await expect(page.getByRole('listbox', { name: 'Tedarikçi ara' }).getByRole('option', { name: /^ORN Takım Sanayi/ })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(p.getByLabel(/Son cevap tarihi/)).toBeVisible();
     await tasmaYok(page);
   });

@@ -5,7 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { TeklifAyrintisi, TeklifFormuCevabi, TeklifFormuVerisiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisFormuMetniCevabi, TeklifAyrintisi, TeklifFormuCevabi, TeklifFormuVerisiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -236,5 +236,72 @@ describe('siparisler teklif formu (gerçek PostgreSQL, gerçek giriş)', () => {
     // Kısıt: metin nesne olmalı.
     await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE siparisler_teklif SET form_metni = '[]'::jsonb WHERE id = $1", [t.id])),
       (h: { constraint?: string }) => h.constraint === 'siparisler_teklif_form_metni');
+  });
+
+  test('4516 M2 sipariş formu şablonları ayrı listededir: hazır sipariş şablonu varsayılandır; varsayılan tür başına tektir, kopya türünde kalır', async () => {
+    const sip = await oku(satis, '/siparisler/siparis-formu');
+    assert.equal(sip.statusCode, 200, sip.body);
+    const s = sip.json<TeklifFormuCevabi>();
+    assert.deepEqual(s.sablonlar.map((x) => [x.ad, x.tur, x.varsayilan]), [['Standart sipariş onayı', 'siparis', true]]);
+    assert.equal(s.sablonlar[0]?.icerik.baslik, 'SİPARİŞ ONAYI');
+    assert.ok((await form()).sablonlar.every((x) => x.tur === 'teklif'));
+    assert.equal((await oku(operator, '/siparisler/siparis-formu')).statusCode, 403);
+    // Kopya sipariş listesine düşer; varsayılan yapılınca yalnız sipariş varsayılanı değişir, teklif varsayılanı kalır.
+    const kopya = await gonder(yonetici, `/siparisler/teklif-formu/sablonlar/${s.sablonlar[0]!.id}/kopyala`, { ad: 'ORN sipariş kopyası' });
+    assert.equal(kopya.statusCode, 200, kopya.body);
+    const k = kopya.json<TeklifFormuCevabi>().sablonlar.find((x) => x.ad === 'ORN sipariş kopyası');
+    assert.ok(k);
+    assert.equal(k.tur, 'siparis');
+    const teklifVarsayilani = (await form()).sablonlar.filter((x) => x.varsayilan).map((x) => x.id);
+    const v = await gonder(yonetici, `/siparisler/teklif-formu/sablonlar/${k.id}/varsayilan-yap`, { surum: k.surum });
+    assert.equal(v.statusCode, 200, v.body);
+    assert.deepEqual(v.json<TeklifFormuCevabi>().sablonlar.filter((x) => x.varsayilan).map((x) => x.id), [k.id]);
+    assert.deepEqual((await form()).sablonlar.filter((x) => x.varsayilan).map((x) => x.id), teklifVarsayilani);
+    const kayit = await gonder(yonetici, `/siparisler/teklif-formu/sablonlar/${k.id}/kaydet`, { surum: k.surum + 1, ad: k.ad, dil: k.dil, icerik: { ...k.icerik, giris: 'ORN giriş' } });
+    assert.equal(kayit.statusCode, 200, kayit.body);
+    assert.ok(kayit.json<TeklifFormuCevabi>().sablonlar.every((x) => x.tur === 'siparis'));
+    // Kısıt: tür listede olmalı; aynı türde ikinci varsayılan dizinle reddedilir.
+    await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE siparisler_teklif_formu_sablonu SET tur = 'rfq' WHERE id = $1", [k.id])),
+      (h: { constraint?: string }) => h.constraint === 'siparisler_teklif_formu_sablonu_tur');
+    await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE siparisler_teklif_formu_sablonu SET varsayilan = true WHERE tur = 'siparis'")),
+      (h: { constraint?: string }) => h.constraint === 'siparisler_teklif_formu_sablonu_tek_varsayilan');
+  });
+
+  test('4516 M2 siparişe özel form metni: gören okur, yazan kaydeder, sipariş sürümü ilerler; null şablona döner; eski sürüm 409, boş başlık 400, yalnız gören 403, iptalde 422, yok 404', async () => {
+    const firma = await gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Müşteri Sipariş Formu', tur: 'musteri' });
+    const firmaId = firma.json<{ firma: { id: number } }>().firma.id;
+    const siparis = async (no: string, durum: string) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, para_birimi, kdv_orani, olusturan_id, iptal_nedeni)
+       VALUES ($1, $2, $3, '2026-12-01', '2026-12-30', 'TRY', 20, $4, CASE WHEN $2::text = 'iptal' THEN 'Deneme iptali' END) RETURNING id`,
+      [no, durum, firmaId, yoneticiId]))!.id;
+    const id = await siparis('ORN-SF-1', 'taslak');
+    const yol = `/siparisler/${id}/form-metni`;
+    const ilk = await oku(depo, yol);
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    const b = ilk.json<SiparisFormuMetniCevabi>();
+    assert.deepEqual([b.metin, b.degisir], [null, true]);
+    const sablon = (await oku(yonetici, '/siparisler/siparis-formu')).json<TeklifFormuCevabi>().sablonlar[0]!;
+    const metin = { dil: sablon.dil, icerik: { ...sablon.icerik, baslik: 'ORN ÖZEL SİPARİŞ', sartlar: ['ORN şart'] } };
+    const kayit = await gonder(satis, `${yol}-kaydet`, { surum: b.surum, metin });
+    assert.equal(kayit.statusCode, 200, kayit.body);
+    const k = kayit.json<SiparisFormuMetniCevabi>();
+    assert.deepEqual([k.metin, k.surum], [metin, b.surum + 1]);
+    assert.deepEqual((await oku(depo, yol)).json<SiparisFormuMetniCevabi>().metin, metin);
+    assert.equal((await oku(yonetici, `/siparisler/${id}`)).json<{ surum: number }>().surum, k.surum);
+    assert.equal((await gonder(satis, `${yol}-kaydet`, { surum: b.surum, metin })).statusCode, 409);
+    assert.equal((await gonder(satis, `${yol}-kaydet`, { surum: k.surum, metin: { ...metin, icerik: { ...metin.icerik, baslik: ' ' } } })).statusCode, 400);
+    assert.equal((await gonder(depo, `${yol}-kaydet`, { surum: k.surum, metin })).statusCode, 403);
+    assert.equal((await oku(operator, yol)).statusCode, 403);
+    const sifir = await gonder(satis, `${yol}-kaydet`, { surum: k.surum, metin: null });
+    assert.equal(sifir.statusCode, 200, sifir.body);
+    assert.equal(sifir.json<SiparisFormuMetniCevabi>().metin, null);
+    const iptal = await siparis('ORN-SF-2', 'iptal');
+    const ib = (await oku(satis, `/siparisler/${iptal}/form-metni`)).json<SiparisFormuMetniCevabi>();
+    assert.equal(ib.degisir, false);
+    assert.equal((await gonder(satis, `/siparisler/${iptal}/form-metni-kaydet`, { surum: ib.surum, metin })).statusCode, 422);
+    assert.equal((await oku(satis, '/siparisler/999999/form-metni')).statusCode, 404);
+    assert.equal((await gonder(satis, '/siparisler/999999/form-metni-kaydet', { surum: 1, metin })).statusCode, 404);
+    await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE siparisler_siparis SET form_metni = '[]'::jsonb WHERE id = $1", [id])),
+      (h: { constraint?: string }) => h.constraint === 'siparisler_siparis_form_metni');
   });
 });

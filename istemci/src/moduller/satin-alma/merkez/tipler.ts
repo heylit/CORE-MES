@@ -153,7 +153,9 @@ export interface MalzemeOzelligi {
 
 // sentAt boşsa tedarikçi tabloya eklenmiş ama henüz sorulmamıştır (form indirilince ya da e-posta gidince dolar, 4450).
 /** 4508: items firmadan istenen kalemlerdir; null ya da yoksa eski istek (bütün kalemler). */
-export interface Rfq { supplierId: string; sentAt: DateStr | null; dueDate: DateStr; items?: string[] | null }
+// 4508 D5: yenidenGonderilecek sunucudan okunur (gönderilmiş isteğe sonradan kalem eklendi); kalemleriGonderildi yalnız bir kayıtta gider
+// (form yeniden verildi, gitmemiş kalemler bugünün gönderimini alır).
+export interface Rfq { supplierId: string; sentAt: DateStr | null; dueDate: DateStr; items?: string[] | null; yenidenGonderilecek?: boolean; kalemleriGonderildi?: true }
 
 export interface PriceTier { min: number; price: number }
 
