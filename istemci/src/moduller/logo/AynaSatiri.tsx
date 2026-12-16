@@ -68,12 +68,16 @@ const BASLIK: Readonly<Record<LogoAlinamayanDurumu, string>> = {
   hata: 'Logo\'dan okunamadı',
 };
 
+export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CORE\'a al" ile alın.';
+
 // Satıra basınca açılan yan pencerenin içi: neden, Logo'daki kalemler ve eksiği açan sayfalar.
-export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri }) {
+export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean } }) {
   const t = AYNA_TURU[tur];
   const sonra = a.durum === 'bekliyor'
     ? 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.'
-    : a.durum === 'hata' ? 'Sonraki turda yeniden okunur.' : `Eksik giderilince sonraki turda kendiliğinden CORE ${t.belge} olur.`;
+    : a.durum === 'hata' ? 'Sonraki turda yeniden okunur.'
+      // 4515 (1 a): senkrondan önceki fiş kendiliğinden alınmaz; yalnız listedeki "CORE'a al" ile.
+      : a.gecmis === true ? GECMIS_FIS_ILETISI : `Eksik giderilince sonraki turda kendiliğinden CORE ${t.belge} olur.`;
   return (
     <div className="tc-ayna-ayrinti">
       <Bant ton={a.durum === 'hata' ? 'hata' : 'uyari'} baslik={BASLIK[a.durum]}>

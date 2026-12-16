@@ -78,7 +78,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const veri = liste.data;
   return (
     <>
-      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden CORE ${t.belge} olur; sayılara ve toplama girmez.`}</p>
+      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır; senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (
@@ -99,13 +99,13 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
       </Pencere>
       <OnayPenceresi
         acik={onay !== null}
-        baslik={onay === null ? 'CORE\'a al' : `${onay.a.logoNo} · CORE'a al`}
+        baslik="CORE'a al"
         onayMetni="Yine de al"
         yukleniyor={al.isPending}
         vazgec={() => onayYaz(null)}
         onayla={() => { if (onay !== null) al.mutate({ a: onay.a, onay: onay.aday }); }}
       >
-        <p>{`CORE'da aynı ${t.firma === null ? '' : `${t.firma.toLocaleLowerCase('tr')} için `}${onay?.aday ?? ''} kaydında aynı kart ve miktar var.`}</p>
+        <p>{`Logo ${onay?.a.logoNo ?? ''}: CORE'da aynı ${t.firma === null ? '' : `${t.firma.toLocaleLowerCase('tr')} için `}${onay?.aday ?? ''} kaydında aynı kart ve miktar var.`}</p>
         <p>{`Bu Logo fişi o kayıt değilse yeni ${t.belge} olarak alın; aynıysa vazgeçin (çift sayılır).`}</p>
       </OnayPenceresi>
     </>

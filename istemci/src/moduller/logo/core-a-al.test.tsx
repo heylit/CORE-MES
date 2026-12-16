@@ -61,13 +61,13 @@ describe('4515 D3a "CORE\'a al"', () => {
     const post = vi.spyOn(api, 'post').mockRejectedValueOnce(OLASI).mockRejectedValueOnce(OLASI)
       .mockResolvedValueOnce({ coreId: 6, coreNo: 'SS-2026-006' } as never);
     fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
-    let pencere = await screen.findByRole('dialog', { name: "ORN-1 · CORE'a al" });
+    let pencere = await screen.findByRole('dialog', { name: "CORE'a al" });
     expect(within(pencere).getByText(/SS-2026-001 kaydında aynı kart ve miktar var/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(post).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: "CORE'a al" }));
-    pencere = await screen.findByRole('dialog', { name: "ORN-1 · CORE'a al" });
+    pencere = await screen.findByRole('dialog', { name: "CORE'a al" });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Yine de al' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
     expect(post.mock.calls[2]?.[1]).toEqual({ onay: 'SS-2026-001' });
