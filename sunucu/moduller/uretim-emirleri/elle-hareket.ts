@@ -19,6 +19,7 @@ import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import * as servis from './servis.ts';
 import * as s from './sorgular.ts';
+import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import { duzeltilecekSayim, hareketEkle, sayimSonDuzeltmesi, sayiminGirisi, type DuzeltilecekSayim } from './sorgular/elle-hareket/sorgular.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
 
@@ -45,6 +46,7 @@ export async function elleHareketGir(
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   // 4282 Risk p2: partilere dağıtılmış ana emre elle üretim girilmez; partiye girilir.
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
+  await smartesEmriEngeli(db, id);
   if ((await s.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const hepsi = await s.isEmirleriGetir(db, [id]);
   const adim = hepsi.find((a) => a.id === g.isEmriId);

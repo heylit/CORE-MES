@@ -44,6 +44,7 @@ import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
+import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri } from './sorgular.ts';
@@ -480,6 +481,7 @@ async function kilitliEmir(db: Db, id: number, uretim = true): Promise<EmirSatir
   const satir = await sorgular.emirKilitle(db, id);
   if (satir === null) throw bulunamadi(EMIR_YOK);
   if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
+  if (uretim) await smartesEmriEngeli(db, id);
   return satir;
 }
 

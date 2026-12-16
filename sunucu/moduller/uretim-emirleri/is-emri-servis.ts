@@ -48,6 +48,7 @@ import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
+import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
@@ -965,9 +966,11 @@ async function gecmisRozetleri(db: Db, emirId: number): Promise<Map<number, NonN
 
 /* ---------------- emir komutları (ekran ve plan) ---------------- */
 
+// Emri değiştiren komutların ortak kilidi: SmartES kaynaklı emir yalnız senkronla değişir (4531 D3a, 409 nedeniyle).
 async function kilitliUstEmir(db: Db, id: number): Promise<UstEmirSatiri> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
+  await smartesEmriEngeli(db, id);
   return e;
 }
 
