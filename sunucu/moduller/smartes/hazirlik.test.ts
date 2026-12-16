@@ -66,7 +66,9 @@ describe('3368 parametre adları WSDL ile karşılaştırılır', () => {
     const adlar = [...kodParametreleri().keys()];
     for (const m of [...GEREKLI_METOTLAR, ...ISTEGE_BAGLI_METOTLAR]) assert.ok(adlar.includes(m), m);
     assert.deepEqual(kodParametreleri().get('ActiveMachinesList'), []);
-    assert.ok(kodParametreleri().get('WorkOrdersCreateUpdate')?.includes('QuantityUpdate'));
+    // 4529: servisin adları; belgenin yazımı (WorkOrderNo, Multipler, QuantityUpdate) gönderilmez.
+    assert.ok(kodParametreleri().get('WorkOrdersCreateUpdate')?.includes('WorkOrdersNo'));
+    assert.equal(kodParametreleri().get('WorkOrdersCreateUpdate')?.includes('QuantityUpdate'), false);
   });
 
   test('kabul: adlar aynıysa adım tamam ve metot sayısını yazar', () => {
@@ -78,14 +80,14 @@ describe('3368 parametre adları WSDL ile karşılaştırılır', () => {
   test('(ret) harfi farklı ad, serviste olmayan ad ve gönderilmeyen zorunlu ad ayrı satırda yazılır; adım hata olur', () => {
     const p = kod();
     p['WorkOrdersStatusList'] = (p['WorkOrdersStatusList'] ?? []).map((a) => (a === 'WorkorderStatusFilter' ? 'WorkOrderStatusFilter!' : a));
-    p['WorkOrdersCreateUpdate'] = [...(p['WorkOrdersCreateUpdate'] ?? []).filter((a) => a !== 'Multipler'), 'Multiplier!', 'Serbest'];
+    p['WorkOrdersCreateUpdate'] = [...(p['WorkOrdersCreateUpdate'] ?? []).filter((a) => a !== 'Multiplier'), 'Multipler!', 'Serbest'];
     const r = parametreAdimi(sema(p));
     assert.equal(r.sonuc, 'hata');
     assert.deepEqual(r.ileti.split('\n'), [
       '2 metotta 3 fark var.',
       'WorkOrdersStatusList: kodda WorkorderStatusFilter → serviste WorkOrderStatusFilter',
-      'WorkOrdersCreateUpdate: kodda Multipler → serviste yok',
-      'WorkOrdersCreateUpdate: servis Multiplier bekliyor → kod göndermiyor',
+      'WorkOrdersCreateUpdate: kodda Multiplier → serviste yok',
+      'WorkOrdersCreateUpdate: servis Multipler bekliyor → kod göndermiyor',
     ], 'zorunlu olmayan fazla ad (Serbest) fark değildir; harfi farklı zorunlu ad ayrıca "bekliyor" diye yinelenmez');
   });
 
