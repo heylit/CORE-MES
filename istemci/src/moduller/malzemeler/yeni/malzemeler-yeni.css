@@ -63,3 +63,4 @@
 [data-aile="ahsap"] { --aile-renk: var(--hold); }
 [data-aile="cam"], [data-aile="seramik"] { --aile-renk: var(--grafik); }
 [data-aile="elastomer"] { --aile-renk: var(--hazard-ink); }
+.tc-mas { display: grid; gap: var(--b-4); }

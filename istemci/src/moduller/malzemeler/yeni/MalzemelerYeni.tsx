@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import { DIS_SAYFALAR, malzemeEtiketiYolu } from '../gorunumler.ts';
-import { GenelAyarPenceresi, MalzemeAyarlari } from './ayarlar/index.tsx';
+import { MalzemeAyarlari } from './ayarlar/index.tsx';
 import { MalzemeSayfasi } from './sayfa/MalzemeSayfasi.tsx';
-import { BOLUMLER, YENI_KOK, adrestekiBolum, bolumYolu, type Gezinti } from './sekmeler.ts';
+import type { AyarKismi } from './ayarlar-sayfasi/index.tsx';
+import { BOLUMLER, YENI_KOK, adrestekiBolum, bolumYolu, type Bolum, type Gezinti } from './sekmeler.ts';
 import { useBirimSistemi } from './tercihler.ts';
 import { useKatalogOrtami } from './veri.ts';
 import { useMalzemeYetkisi } from './yetki.ts';
@@ -28,7 +29,7 @@ function useGezinti(): Gezinti {
       },
       ayarlar: (bolum) => gezin(bolum ? `${bolumYolu('ayarlar')}?${new URLSearchParams({ bolum }).toString()}` : bolumYolu('ayarlar')),
       sablonlar: () => gezin(bolumYolu('sablonlar')),
-      kilavuz: () => gezin(bolumYolu('kilavuz')),
+      kilavuz: () => gezin(`${bolumYolu('ayarlar')}?kisim=kilavuz`),
       disari: (a) => gezin(DIS_SAYFALAR[a]),
       etiketMerkezi: (nolar) => {
         const yol = malzemeEtiketiYolu(nolar);
@@ -74,31 +75,38 @@ function Icerik() {
   const git = useGezinti();
   const yonlendir = useNavigate();
   const bolum = adrestekiBolum(parca);
-  const [ayarAcik, ayarAcikYaz] = useState(false);
 
   if (ortam.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (ortam.isError) return <DurumKutusu durum="hata" mesaj="Malzeme ayarları okunamadı." yenile={() => void ortam.refetch()} />;
   // Tanımsız alt adres köke döner.
   if (bolum === null) return <Navigate replace to={YENI_KOK} />;
+  // 4520 a: eski bölüm adresleri Ayarlar'ın bölümüne yönlenir (yer imi ve hızlı iş kırılmaz).
+  const eski = ESKI_ADRESLER[bolum];
+  if (eski) return <Navigate replace to={`${bolumYolu('ayarlar')}?kisim=${eski}`} />;
 
   const gorunen = BOLUMLER.filter((b) => b.gorur(yetki));
   const tanim = gorunen.find((b) => b.anahtar === bolum);
   return (
     <div className="tc-myeni">
-      <UstBas kisa={bolum === 'kart'} qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }} ayarAc={() => ayarAcikYaz(true)} />
+      <UstBas
+        kisa={bolum === 'kart'} qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }}
+        yeniAc={bolum === 'katalog' && yetki.yaz ? () => git.yeniKart() : null}
+      />
       <div className="tc-myeni-govde">
         {tanim ? <tanim.ekran ortam={ortam.data} yetki={yetki} git={git} /> : <DurumKutusu durum="bos" mesaj="Bu bölümü görme yetkin yok." />}
       </div>
-      {ayarAcik && <GenelAyarPenceresi ortam={ortam.data} yetki={yetki} git={git} kapat={() => ayarAcikYaz(false)} />}
     </div>
   );
 }
 
+const ESKI_ADRESLER: Partial<Record<Bolum, AyarKismi>> = { arsiv: 'silinen', logo: 'logo', kilavuz: 'kilavuz' };
+
 const ACIKLAMA = 'Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.';
 
-// Prototipin üst başı: büyük başlık ve açıklama; sağda QR okut, Ayarlar ve birim düğmeleri, altında kayıt yeri notu.
+// Prototipin üst başı: büyük başlık ve açıklama; sağda QR okut ve birim düğmeleri, altında kayıt yeri notu. Katalogda yazabilene "Yeni malzeme"
+// (4520 a: menüdeki "Yeni kart" maddesinin yerine).
 // 4158 a: yeni kart sihirbazında tek satır (kisa): başlık küçük, açıklama ipucuna geçer, kayıt yeri notu çıkar.
-function UstBas({ kisa, qrAc, ayarAc }: { kisa: boolean; qrAc: () => void; ayarAc: () => void }) {
+function UstBas({ kisa, qrAc, yeniAc }: { kisa: boolean; qrAc: () => void; yeniAc: (() => void) | null }) {
   const [birim, birimYaz] = useBirimSistemi();
   return (
     <header className={kisa ? 'tc-myeni-ust tc-myeni-ust-kisa' : 'tc-myeni-ust'}>
@@ -109,10 +117,10 @@ function UstBas({ kisa, qrAc, ayarAc }: { kisa: boolean; qrAc: () => void; ayarA
       <div className="tc-myeni-ust-sag">
         <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
           <button type="button" title="Etiketteki QR kodunu okut" onClick={qrAc}>QR okut</button>
-          <button type="button" title="Onay akışı, kod, QR ve mükerrer tarama" onClick={ayarAc}>Ayarlar</button>
           <button type="button" aria-pressed={birim === 'met'} onClick={() => birimYaz('met')}>mm, kg</button>
           <button type="button" aria-pressed={birim === 'imp'} onClick={() => birimYaz('imp')}>in, lb</button>
         </div>
+        {yeniAc && <Dugme tur="birincil" simge="plus" onClick={yeniAc}>Yeni malzeme</Dugme>}
         {!kisa && <p className="tc-myeni-not">Kartlar CORE veritabanında</p>}
       </div>
     </header>
