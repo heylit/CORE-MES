@@ -2,7 +2,7 @@
 
 | Kural | Test |
 |---|---|
-| PRJ-01 kod büyük harf A-Z, rakam, nokta, alt çizgi; en çok 24; tire yok (kısıt `projeler_proje_kod_bicim`) | `kurallar.test.ts` `PRJ-01 kod: ...`, `projeler.test.ts` `PRJ-01 kod büyük harfe çevrilir; ...` |
+| PRJ-01 kod büyük harf A-Z, rakam, nokta, alt çizgi, tire; en çok 24 (4525; kısıt `projeler_proje_kod_bicim`) | `kurallar.test.ts` `PRJ-01 kod: ...`, `projeler.test.ts` `PRJ-01 kod büyük harfe çevrilir; ...` |
 | PRJ-02 kod tekil (`projeler_proje_kod_tekil`) | `PRJ-02 kod tekildir: ...` |
 | PRJ-03 kod, açan ve açılış zamanı açıldıktan sonra değişmez (tetikleyici) | `PRJ-03 kod açıldıktan sonra değişmez: ...` |
 | PRJ-04 bitiş başlangıçtan önce olamaz (`projeler_proje_tarih_sirasi`) | `PRJ-04 bitiş başlangıçtan önce olamaz ...` |

@@ -3,7 +3,7 @@ import { ORNEK_AYAR } from '../ornek-veri.ts';
 import type { KartKaydi } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
-import { aciklamaSigmayan, hammaddeJetonlari, kartOzeti, kuralBaglami, newDraft, type KuralBaglami } from './index.ts';
+import { aciklamaSigmayan, hammaddeJetonlari, kartOzeti, kuralBaglami, newDraft, ticariJetonlari, type KuralBaglami } from './index.ts';
 
 // 3476-2: hammaddede açıklama kalıbı aile seçeneklerini de yazar; sınıra sığmayan seçim söylenir.
 function baglam(uzunluk: number, ac?: string[]): KuralBaglami {
@@ -68,5 +68,33 @@ describe('3476-2 hammadde açıklama kalıbı', () => {
     const k = kart(b);
     k.acManual = [false, false, true];
     expect(aciklamaSigmayan(k, b)[2]).toEqual([]);
+  });
+});
+
+// 4522: yarı mamul ve mamulde tedarik tipi (üretim tipi) ve ticari adımın bilgileri açıklama kalıbına yazılır.
+describe('4522 ticari bilgiler açıklama kalıbında', () => {
+  function mamulBaglami(ac: string[]): KuralBaglami {
+    const ayar = { ...ORNEK_AYAR, genel: { ...ORNEK_AYAR.genel, acUzunluk: 200 }, malzeme: { ...ORNEK_AYAR.malzeme, kurallar: { mamul: { ac } } } };
+    const ortam = ortamKur(ayar as typeof ORNEK_AYAR);
+    return kuralBaglami({ ortam, kartlar: [], kisi: { id: 1, ad: 'D' }, birim: 'met', yetki: malzemeYetkisi(() => true, ortam) });
+  }
+  function mamul(b: KuralBaglami, g: Record<string, unknown>, com: Record<string, unknown> = {}): KartKaydi {
+    const d = newDraft(b) as KartKaydi;
+    return { ...d, tur: 'mamul', g: { ad: 'ORN Güç ünitesi', ...g }, com: { ...d.com, ...com } } as unknown as KartKaydi;
+  }
+
+  test('yer tutucu listesi türün ticari adımını izler: tedarik tipi yalnız yarı mamul ve mamulde', () => {
+    const k = (t: string) => ticariJetonlari(t).map(([x]) => x);
+    expect(k('mamul')).toContain('tedarik');
+    expect(k('yarimamul')).toContain('tedarik');
+    expect(k('sarf')).not.toContain('tedarik');
+    expect(k('mamul')).not.toContain('tedarikci');
+    expect(k('hizmet')).not.toContain('depoYeri');
+  });
+
+  test('kalıp tedarik tipini, stok birimini, ERP kodunu ve sertifikayı yazar; boş değer satırdan düşer', () => {
+    const b = mamulBaglami(['{tedarik}; {birim}', 'ERP {erp}; {sertifika}', '{gtin}; {mensei}']);
+    const o = kartOzeti(mamul(b, { tedarik: 'Fason üretim', mensei: 'ORN' }, { birim: 'takım', eskiKod: ' ORN-120 ', sertifika: ['CE'] }), b);
+    expect([o.aciklama_1, o.aciklama_2, o.aciklama_3]).toEqual(['Fason üretim; takım', 'ERP ORN-120; CE', 'ORN']);
   });
 });

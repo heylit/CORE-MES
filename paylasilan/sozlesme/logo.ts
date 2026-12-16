@@ -936,6 +936,8 @@ export const logoOtomatikAlmaCevabi = z.object({
   acanKisi: z.string().nullable(),
   durduNedeni: z.string().nullable(),
   bugunAlinan: z.number().int().nonnegative(),
+  // 4515: alınamayanların toplamı; alinamayanlar en çok 200 satır taşır, tablo sayfalı uçtan okur. Yoksa istemci alinamayanlar'ı sayar.
+  alinamayanSayisi: z.number().int().nonnegative().optional(),
   alinamayanlar: z.array(z.object({
     logoKayitNo: z.number().int().positive(),
     logoNo: z.string(),
@@ -953,3 +955,22 @@ export const logoOtomatikAlmaCevabi = z.object({
   sonAlinanlar: z.array(z.object({ logoNo: z.string(), coreId: z.number().int().positive(), coreNo: z.string(), zaman: zamanSemasi })),
 });
 export type LogoOtomatikAlmaCevabi = z.output<typeof logoOtomatikAlmaCevabi>;
+// 4515: listelerdeki salt okunur satırlar (sayfalı, yeni tarih önce). gecmis: senkron anahtarı açılmadan önceki tarihli fiş; kendiliğinden alınmaz.
+export const LOGO_AYNA_SAYFA_BOYU = 25;
+export const logoAynaListesiSorgusu = z.object({
+  tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI),
+  sayfa: z.coerce.number<number>().int().min(1).max(100_000).prefault(1),
+  sayfaBoyu: z.coerce.number<number>().int().min(1).max(100).prefault(LOGO_AYNA_SAYFA_BOYU),
+});
+export const logoAynaListesiCevabi = z.object({
+  satirlar: z.array(logoOtomatikAlmaCevabi.shape.alinamayanlar.element.extend({ gecmis: z.boolean() })),
+  toplam: z.number().int().nonnegative(),
+  sayfa: z.number().int().positive(),
+  sayfaBoyu: z.number().int().positive(),
+});
+export type LogoAynaListesiCevabi = z.output<typeof logoAynaListesiCevabi>;
+// 4515 (soru 1 a): geçmiş Logo fişini kişi adına CORE'a al. onay: olası eşleşmede (R1) kişinin "aynı kayıt değil" dediği CORE numarası.
+export const logoAynaAlParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), logoKayitNo: z.coerce.number<number>().int().positive() });
+export const logoAynaAlGovdesi = z.object({ onay: z.string().trim().min(1).max(64).nullable().prefault(null) });
+export const logoAynaAlCevabi = z.object({ coreId: z.number().int().positive(), coreNo: z.string() });
+export type LogoAynaAlCevabi = z.output<typeof logoAynaAlCevabi>;

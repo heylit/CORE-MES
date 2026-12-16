@@ -25,6 +25,7 @@ import {
 } from './HazirlikOzeti.ts';
 import { PlanCipi } from './PlanCipi.tsx';
 import { topluGonderilebilir } from './toplu.ts';
+import { cizimBekliyor } from './malzeme-cizimi.ts';
 import type { Pkg, Plant, Result, Ton } from './tipler.ts';
 
 // 3111, 3606-2: Üretim Terminali Hazırlık'ın tek listesi. Emir (ya da seçilen grup) başlığı altında her adım tek satır: adım, paket,
@@ -557,7 +558,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         ? <Dugme tur="ikincil" simge="check" aria-label={`${opAdi(p, s)} kalite onayına git`} onClick={(o) => { o.stopPropagation(); kaliteAc(); }}>Onayla</Dugme>
         : acDugmesi('Aç');
       case 'terminalde':
-        if (yayinlar && p.dirty && topluGonderilebilir(p, s.sonuc)) return gonder();
+        if (yayinlar && (p.dirty || cizimBekliyor(p)) && topluGonderilebilir(p, s.sonuc)) return gonder();
         return yayinlar && geriCekilebilir(p) ? cek : acDugmesi('Aç');
       case 'hazir': case 'uyarili':
         if (yayinlar && topluGonderilebilir(p, s.sonuc)) return gonder();

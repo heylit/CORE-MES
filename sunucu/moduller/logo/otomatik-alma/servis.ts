@@ -1,15 +1,21 @@
 import { hataOzeti, isBekliyor, type IsBekliyor } from '#cekirdek/zamanlayici.ts';
 import type { Db } from '#cekirdek/db.ts';
-import { cakisma } from '#cekirdek/hata.ts';
+import { UygulamaHatasi, bulunamadi, cakisma } from '#cekirdek/hata.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { EntegrasyonKomutCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
-import { LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import {
+  LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoAynaListesiCevabi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru,
+} from '#paylasilan/sozlesme/logo.ts';
 import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
+import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
-import { LogoOkumaHatasi, OTOMATIK_ALMA_AYARI, elleTurReddi, okumaBaslangici, otomatikAlmaDurumu, turSirasiGeldi, yenidenDenenirMi } from './kurallar.ts';
+import {
+  CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
+  turSirasiGeldi, yenidenDenenirMi,
+} from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
@@ -21,7 +27,10 @@ export type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 export { LogoOkumaHatasi } from './kurallar.ts';
 
 // Türün değerlendirmesi: alınır ya da (eşleşme bekliyor) "salt" / (çift sayım şüphesi) "bekliyor" ve nedenleri.
-export interface YeniOkunan { yer: { firma: number; donem: number } | null; basliklar: LogoBasligi[] }
+// eksiksiz: liste son sayfasına kadar okundu (sayfa sınırına takılmadı); tam okumada Logo'da silinen fişi ayırmak için.
+export interface YeniOkunan { yer: { firma: number; donem: number } | null; basliklar: LogoBasligi[]; eksiksiz?: boolean }
+// Değişenler sayfası: başlıklar türün biçiminde; imleç son satırın (değişme UTC, kayıt no) çifti, sayfa doluysa devam edilir.
+export interface DegisenOkunan { basliklar: LogoBasligi[]; imlec: { degisme: string; ref: number } | null; devam: boolean }
 export interface AynaIcerigi { satirlar: LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
 // 4431 D2: "bagli" değerlendirme bağı yazmıştır (devir); ayna satırı CORE kaydına bağlı olur.
 export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'salt' | 'bekliyor'; nedenler: string[] }
@@ -46,8 +55,15 @@ export interface OtomatikAlmaTurKaydi {
   ac: (db: Db, k: AynaKaydi, kisiId: number) => Promise<{ coreId: number; coreNo: string }>;
   // Logo yardımcısında okuma ucu yoksa tur koşmaz, şerit "yardımcı güncel değil" der.
   yardimcidaYok?: () => boolean;
+  // 4515: anahtardan önceki tarihli fiş aynaya başlıkla girer ve "CORE'a al" ile alınır. Yoksa bu fişler okunmaz (bugünkü gibi).
+  gecmisAlinir?: boolean;
+  // R1: geçmiş fişte aynı firmanın açık CORE kaydında aynı kart ve miktar varsa o kaydın numarası (olası eşleşme); içerik okunmuş olmalı.
+  olasiEslesme?: (db: Db, k: AynaKaydi) => Promise<string | null>;
+  // 4515 madde 4: Logo'da sonradan değişen fişlerin başlıkları (değişenler ucu). Yoksa değişen fiş yalnız 30 dk'lık yeniden değerlendirmeyle görülür.
+  degisenleriOku?: (kopru: KopruIstemcisi, a: { after: string; since: number; from: string }) => Promise<DegisenOkunan>;
 }
 // Bağlı türler (D2 satış siparişi; 4419 satın alma ve D4 teklif ekler). Testler kendi kaydını koyabilsin diye dizi değişebilir.
+const DEGISEN_SAYFA_SINIRI = 50;
 export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU, SATIS_TEKLIFI_TURU, SATIN_ALMA_SIPARISI_TURU, SATIN_ALMA_TALEBI_TURU];
 
 const neden = (e: unknown): string => (e instanceof LogoOkumaHatasi ? e.ileti : hataOzeti(e));
@@ -91,19 +107,34 @@ async function degerlendirVeAc(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, 
 export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikAlmaTurKaydi, kisiId: number, baslangic: Date, simdi: Date): Promise<void> {
   const imlec = await vt.tx((db) => s.imlecOku(db, k.tur));
   const { since, tam } = okumaBaslangici({ sonRef: imlec?.sonRef ?? 0, sonTamOkuma: imlec?.sonTamOkuma ?? null }, simdi);
-  // VARSAYIM: Logo tarihi tesis günüdür; anahtarın açıldığı günden önceki tarihli fiş otomatik gelmez (Logo'dan da istenmez).
+  // VARSAYIM: Logo tarihi tesis günüdür; anahtarın açıldığı günden önceki tarihli fiş otomatik gelmez. Geçmişi alınan türde (4515)
+  // başlığı okunur ve aynada "CORE'a al" bekler; ötekinde Logo'dan istenmez.
   const ilkGun = tesisGunu(baslangic);
+  const from = k.gecmisAlinir === true ? OKUMA_ILK_TARIHI : ilkGun;
   let basliklar: LogoBasligi[];
   let yeniYer: { firma: number; donem: number } | null = null;
   try {
-    let okunan = await k.yeniOku(kopru, { since, from: ilkGun });
+    let okunan = await k.yeniOku(kopru, { since, from });
     // Dönem değişince kayıt numaraları baştan başlar: imleç ve dönem başlangıcı hemen yazılır, yeni dönem baştan okunur (Risk 4428-2).
     const yer = okunan.yer;
     if (yer !== null && (await vt.tx((db) => s.donemYaz(db, k.tur, yer, simdi)))) {
       yeniYer = yer;
-      if (since > 0) okunan = await k.yeniOku(kopru, { since: 0, from: ilkGun });
+      if (since > 0) okunan = await k.yeniOku(kopru, { since: 0, from });
     }
     basliklar = okunan.basliklar;
+    // Tam okumada liste eksiksizse Logo'da silinmiş fişin alınmamış satırı aynadan kalkar (4515; alınmış kayda dokunulmaz). Boş liste
+    // silmez (Logo'nun boş döndüğü bir arıza bütün aynayı boşaltmasın; Risk 4515 D3b notu 2); silinenler denetim kaydına yazılır.
+    if (tam && okunan.eksiksiz === true && okunan.yer !== null && basliklar.length > 0) {
+      const refler = basliklar.map((b) => b.logoKayitNo);
+      const yer2 = okunan.yer;
+      await vt.tx(async (db) => {
+        const silinen = await s.logodaOlmayanlariSil(db, k.tur, yer2, from, refler);
+        if (silinen.length > 0) await denetimYaz(db, {
+          kisiId: null, yontem: 'POST', yol: OTOMATIK_ALMA_DENETIM_YOLU, modul: 'logo', yetki: k.tur.startsWith('satin-alma') ? 'satin-alma.yaz' : 'siparisler.yaz',
+          parametre: { tur: k.tur }, govde: { kaynak: OTOMATIK_ALMA_KAYNAGI, islem: 'logoda-yok', neden: LOGODA_YOK_ILETISI, firma: yer2.firma, donem: yer2.donem, silinen },
+        });
+      });
+    }
   } catch (e) {
     await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo okunamadı: ${neden(e)}` }));
     return;
@@ -117,7 +148,8 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
     if (donem !== null && (b.donem !== donem || b.firma !== firma)) sonRef = 0;
     [firma, donem] = [b.firma, b.donem];
     sonRef = Math.max(sonRef, b.logoKayitNo);
-    if (b.tarih < ilkGun) continue;
+    const gecmis = gecmisFisMi(b.tarih, ilkGun);
+    if (gecmis && k.gecmisAlinir !== true) continue;
     const atla = await vt.tx(async (db) => {
       if (await s.aynadaVarMi(db, k.tur, b)) return true;
       const bag = await k.coreBagi(db, b);
@@ -126,6 +158,11 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
       return true;
     });
     if (atla) continue;
+    // Geçmiş fişin içeriği okunmaz (sistemi yormaz); kişi "CORE'a al" deyince okunur.
+    if (gecmis) {
+      await vt.tx((db) => s.aynaEkle(db, k.tur, b, { satirlar: [] }, 'salt', [CORE_A_AL_ILETILERI.gecmis], simdi));
+      continue;
+    }
     let icerik: AynaIcerigi;
     try {
       icerik = await k.icerikOku(kopru, b);
@@ -136,8 +173,16 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
     const id = await vt.tx((db) => s.aynaEkle(db, k.tur, b, icerik, 'salt', [], simdi));
     if (id !== null) await degerlendirVeAc(vt, k, id, kisiId, simdi);
   }
+  // 4515 madde 4: Logo'da sonradan değişen fiş. Okunamazsa tür "durdu"ya düşer, imleçler ilerlemez.
+  const yenidenDegerlendirilen = new Set<number>();
+  try {
+    await degisenleriIsle(vt, kopru, k, { kisiId, ilkGun, from, simdi }, yenidenDegerlendirilen);
+  } catch (e) {
+    await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo değişenleri okunamadı: ${neden(e)}` }));
+    return;
+  }
   for (const a of await vt.tx((db) => s.alinmamislar(db, k.tur))) {
-    if (!yenidenDenenirMi(a, simdi)) continue;
+    if (yenidenDegerlendirilen.has(a.id) || gecmisFisMi(a.tarih, ilkGun) || !yenidenDenenirMi(a, simdi)) continue;
     if (a.durum === 'hata' || k.yenidenOkunur?.(a) === true) {
       try {
         const icerik = await k.icerikOku(kopru, a);
@@ -150,6 +195,98 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
     await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
   }
   await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, sonRef, firma, donem, tam }));
+}
+
+// Değişen fişin aynadaki (alınmamış) satırı başlığıyla güncellenir; geçmiş fişin içeriği yine okunmaz, ötekinin içeriği yeniden okunur ve
+// değerlendirilir (eksik Logo'da giderildiyse alınır). Aynada olmayan fiş yeni fiş yolundan gelir. Sayfa sayfa; imleç her sayfadan sonra yazılır.
+async function degisenleriIsle(
+  vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikAlmaTurKaydi, a: { kisiId: number; ilkGun: string; from: string; simdi: Date }, islenen: Set<number>,
+): Promise<void> {
+  if (k.degisenleriOku === undefined) return;
+  const imlec = await vt.tx((db) => s.degisenImleciOku(db, k.tur));
+  if (imlec?.degisme == null) {
+    const ilk = degisenImleci(new Date(a.simdi.getTime() - DEGISEN_ILK_GERI_MS).toISOString());
+    if (ilk !== null) await vt.tx((db) => s.degisenImleciYaz(db, k.tur, ilk, 0));
+    return;
+  }
+  let yer = { after: degisenAfter(imlec.degisme), since: imlec.ref };
+  for (let i = 0; i < DEGISEN_SAYFA_SINIRI; i += 1) {
+    const sayfa = await k.degisenleriOku(kopru, { ...yer, from: a.from });
+    for (const b of sayfa.basliklar) {
+      const gecmis = gecmisFisMi(b.tarih, a.ilkGun);
+      if (gecmis && k.gecmisAlinir !== true) continue;
+      const id = await vt.tx(async (db) => {
+        const satir = await s.degisenAynaSatiri(db, k.tur, b);
+        if (satir !== null) await s.baslikGuncelle(db, satir.id, b);
+        return satir?.id ?? null;
+      });
+      if (id === null || gecmis) continue;
+      islenen.add(id);
+      try {
+        const icerik = await k.icerikOku(kopru, b);
+        await vt.tx((db) => s.icerikYaz(db, id, icerik));
+      } catch (e) {
+        await vt.tx((db) => s.durumYaz(db, id, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], a.simdi));
+        continue;
+      }
+      await degerlendirVeAc(vt, k, id, a.kisiId, a.simdi);
+    }
+    const son = sayfa.imlec;
+    if (son !== null) {
+      await vt.tx((db) => s.degisenImleciYaz(db, k.tur, son.degisme, son.ref));
+      yer = { after: degisenAfter(son.degisme), since: son.ref };
+    }
+    if (!sayfa.devam || son === null) return;
+  }
+}
+
+// 4515 (soru 1 a): "CORE'a al". Geçmiş fiş (anahtardan önceki tarihli) kişi adına alınır: içerik şimdi okunur, türün değerlendirmesi ve
+// çift sayım koruması aynen uygulanır (Logo numarası ya da bağı CORE'da varsa ret; şüphede ret). Olası eşleşmede (R1) kişi o numarayı onaylar.
+// Komutun transaction'ında koşar (Logo okuması 4174 almasındaki gibi); alınamazsa satırın yeni nedenleri ve bağı kalır, 409 döner.
+// Senkron sonrası fiş kendiliğinden alınır; bu komut onu almaz.
+const kalanRet = (mesaj: string, ayrinti?: unknown): UygulamaHatasi => new UygulamaHatasi('CAKISMA', mesaj, { ayrinti, yazilarKalir: true });
+export async function coreaAl(
+  db: Db, kopru: KopruIstemcisi | null, tur: LogoOtomatikAlmaTuru, logoKayitNo: number, a: { kisiId: number; onay: string | null; simdi: Date },
+): Promise<{ coreId: number; coreNo: string }> {
+  const k = kaydi(tur);
+  if (k === undefined || k.gecmisAlinir !== true) throw cakisma(CORE_A_AL_ILETILERI.turYok);
+  if (kopru === null) throw cakisma(CORE_A_AL_ILETILERI.kopruYok);
+  const acan = (await anahtarlar(db)).get(tur);
+  const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
+  const satir = await s.aynaSatiriBul(db, tur, logoKayitNo);
+  if (satir === null) throw bulunamadi(CORE_A_AL_ILETILERI.yok);
+  if (satir.coreNo !== null) throw cakisma(CORE_A_AL_ILETILERI.zatenAlindi(satir.coreNo));
+  if (ilkGun === null || !gecmisFisMi(satir.tarih, ilkGun)) throw cakisma(CORE_A_AL_ILETILERI.gecmisDegil);
+  const bag = await k.coreBagi(db, satir);
+  if (bag !== null) {
+    await s.bagliYaz(db, satir.id, bag, a.simdi);
+    throw kalanRet(CORE_A_AL_ILETILERI.coredaVar(bag.coreNo));
+  }
+  let icerik: AynaIcerigi;
+  try {
+    icerik = await k.icerikOku(kopru, satir);
+  } catch (e) {
+    throw cakisma(`Logo içeriği okunamadı: ${neden(e)}`);
+  }
+  await s.icerikYaz(db, satir.id, icerik);
+  const kayit = await s.aynaKaydi(db, satir.id);
+  if (kayit === null) throw bulunamadi(CORE_A_AL_ILETILERI.yok);
+  const d = await k.degerlendir(db, kayit);
+  if (!d.alinir) {
+    if (d.durum === 'bagli') {
+      await s.bagliYaz(db, kayit.id, d.bag, a.simdi);
+      throw kalanRet(CORE_A_AL_ILETILERI.coredaVar(d.bag.coreNo));
+    }
+    // Geçmiş işareti satırda kalır: senkron onu yine kendiliğinden almaz.
+    const nedenler = [CORE_A_AL_ILETILERI.gecmis, ...d.nedenler];
+    await s.durumYaz(db, kayit.id, d.durum, nedenler, a.simdi);
+    throw kalanRet(`${CORE_A_AL_ILETILERI.alinamadi} ${d.nedenler.join(' ')}`.trim(), { nedenler });
+  }
+  const olasi = olasiEslesmeReddi((await k.olasiEslesme?.(db, kayit)) ?? null, a.onay);
+  if (olasi !== null) throw kalanRet(CORE_A_AL_ILETILERI.olasi(olasi), { olasiEslesme: olasi });
+  const r = await k.ac(db, kayit, a.kisiId);
+  await s.alindiYaz(db, kayit.id, r, a.simdi);
+  return r;
 }
 
 // Zamanlanmış iş: köprü yoksa ya da ana bağlantı kapalıysa bekler; açık her bağlı türü sırayla döner (tek köprü oturumu, isler.ts sıralar).
@@ -213,6 +350,27 @@ export async function elleTurIste(
   return { sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' };
 }
 
+// Fiyat yalnız fiyat görebilene; görmeyende net, para ve kalem fiyatları boş gider.
+function fiyatSuz({ cariAdi, net, paraBirimi, satirlar, ...x }: s.AlinamayanSatiri, fiyatGorur: boolean): LogoOtomatikAlmaCevabi['alinamayanlar'][number] {
+  return {
+    ...x, firmaAdi: cariAdi, net: fiyatGorur ? net : null, paraBirimi: fiyatGorur ? paraBirimi : null,
+    satirlar: fiyatGorur ? satirlar : satirlar.map((r) => ({ ...r, birimFiyat: null, tutar: null })),
+  };
+}
+
+// 4515: listelerdeki salt okunur satırlar, sayfalı. Geçmiş: fiş tarihi anahtarın açıldığı tesis gününden önce (senkron onu kendiliğinden almaz).
+export async function aynaListesi(
+  db: Db, tur: LogoOtomatikAlmaTuru, a: { fiyatGorur: boolean; sayfa: number; sayfaBoyu: number },
+): Promise<LogoAynaListesiCevabi> {
+  const acan = (await anahtarlar(db)).get(tur);
+  const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
+  const { satirlar, toplam } = await s.alinamayanSayfasi(db, tur, { limit: a.sayfaBoyu, atla: (a.sayfa - 1) * a.sayfaBoyu });
+  return {
+    satirlar: satirlar.map((x) => ({ ...fiyatSuz(x, a.fiyatGorur), gecmis: ilkGun !== null && x.tarih < ilkGun })),
+    toplam, sayfa: a.sayfa, sayfaBoyu: a.sayfaBoyu,
+  };
+}
+
 // Şerit cevabı: durum, son tur, açan kişi, bugün alınan, alınamayanlar (Logo kalemleriyle) ve son alınanlar. Fiyat yalnız fiyat görebilene.
 export async function otomatikAlmaCevabi(
   db: Db, tur: LogoOtomatikAlmaTuru, a: { fiyatGorur: boolean; kopruVar: boolean; simdi: Date },
@@ -232,10 +390,8 @@ export async function otomatikAlmaCevabi(
     acanKisi: ad,
     durduNedeni: durum === 'durdu' ? imlec?.sonHata ?? null : null,
     bugunAlinan: await s.alinanSayisi(db, tur, new Date(tesisGunBasi(tesisGunu(a.simdi)))),
-    alinamayanlar: alinamayanlar.map(({ cariAdi, net, paraBirimi, satirlar, ...x }) => ({
-      ...x, firmaAdi: cariAdi, net: a.fiyatGorur ? net : null, paraBirimi: a.fiyatGorur ? paraBirimi : null,
-      satirlar: a.fiyatGorur ? satirlar : satirlar.map((r) => ({ ...r, birimFiyat: null, tutar: null })),
-    })),
+    alinamayanSayisi: await s.alinamayanSayisi(db, tur),
+    alinamayanlar: alinamayanlar.map((x) => fiyatSuz(x, a.fiyatGorur)),
     sonAlinanlar: await s.sonAlinanlar(db, tur),
   };
 }

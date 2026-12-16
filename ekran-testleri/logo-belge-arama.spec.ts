@@ -1,6 +1,6 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 3360 a: beş listede "Logo'da ara". Durum ve arama cevabı yönlendirilir (Logo'ya istek yok); 360, 768 ve 1280 genişlikte pencere
+// 3360 a: listelerde "Logo'da ara". Durum ve arama cevabı yönlendirilir (Logo'ya istek yok); 360, 768 ve 1280 genişlikte pencere
 // ve sayfa yatay taşmaz. Veriler uydurmadır (ORN-).
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -13,8 +13,7 @@ const belge = (tur: string, ref: number, no: string, core: number | null, ek: Re
 });
 const LISTELER = [
   // 4291: alma ucu olan listelerde alabilen (yönetici) pencerede alma aramasını görür; yalnız okuyan görünümü istemci testlerinde.
-  { yol: '/siparisler', tur: 'satis-siparisi', baslik: "Logo'da satış siparişi ara", alma: 'satis-siparisi-alma' },
-  { yol: '/siparisler/teklifler', tur: 'teklif', baslik: "Logo'da teklif ara", alma: null },
+  // 4515: satış siparişi ve teklif listelerinde "Logo'da ara" kalktı (Logo satırları listenin kendisinde; logo-ara-al.test.tsx).
   { yol: '/projeler', tur: 'proje', baslik: "Logo'da proje ara", alma: 'proje-alma' },
   { yol: '/satin-alma/talepler', tur: 'talep', baslik: "Logo'da satın alma talebi ara", alma: 'talep-alma' },
   { yol: '/satin-alma/siparisler', tur: 'satin-alma-siparisi', baslik: "Logo'da satın alma siparişi ara", alma: null },

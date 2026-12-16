@@ -52,7 +52,7 @@ for (const [yol, madde] of [['/recete-rota', 'Ürün ve rotalar'], ['/recete-rot
 const SERITLI = [
   ['/arkon/uretim', 'Üretim Hazırlık', 'Üretim'], ['/arkon/hazirlik', 'Üretim Hazırlık', 'Hazırlık'],
   ['/uretim-terminali', 'Üretim Terminali', 'Operatör'],
-  ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Malzeme ayarları'],
+  ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Ayarlar'],
   ['/kalite-merkezi/dof', 'Kalite Merkezi', 'DÖF'],
 ] as const;
 const TEK_MADDELI = new Set<string>(['Üretim Terminali']);

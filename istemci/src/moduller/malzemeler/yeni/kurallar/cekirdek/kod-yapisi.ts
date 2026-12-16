@@ -5,7 +5,7 @@ import { bomSatirlari, rota } from './operasyon.ts';
 import { gradeLabel } from './standartlar.ts';
 import { hammaddeJetonlari } from './aciklama-jetonlari.ts';
 import { finalKod, finalStd } from './taslak.ts';
-import { _gnum, _katalog, _tStr, _tarih, autoAd, autoKod__1, dbKat, dimsStr, flatItem__1, gAd, gAlanDegeri, gAlanGorunur, hzCesit, hzKat, hzKodu, sarfKat, specHTML__1, stokOzeti__1, turAdimlari } from './turler.ts';
+import { _gnum, _katalog, _tStr, _tarih, autoAd, autoKod__1, finalBirim, dbKat, dimsStr, flatItem__1, gAd, gAlanDegeri, gAlanGorunur, hzCesit, hzKat, hzKodu, sarfKat, specHTML__1, stokOzeti__1, turAdimlari } from './turler.ts';
 import type { Alan, HizmetKategorisi, Sozluk, Taslak, TurAdimi } from './tipler.ts';
 import type { Nesne } from '../../tipler.ts';
 import { clsKeyFor } from './uyumluluk.ts';
@@ -140,6 +140,15 @@ export function kalipUygula(kalip: unknown, d: Taslak, oto?: string, ad?: string
         const a = alanlar.find(x => x.k === k);
         if (a)
             return gAlanDegeri(d, a);
+        const c = d.com || {};
+        if (k === 'birim')
+            return finalBirim(d);
+        if (k === 'erp')
+            return (c.eskiKod || '').trim();
+        if (k === 'tedarikci')
+            return c.ted || '';
+        if (k === 'sertifika')
+            return (c.sertifika || []).join(' ');
         const v = g[k];
         return v === undefined || v === null ? '' : Array.isArray(v) ? v.join(', ') : String(v);
     });

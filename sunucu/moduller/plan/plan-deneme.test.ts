@@ -152,7 +152,7 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
       'SELECT e.oncelik, e.adet, p.kod AS proje FROM uretim_emri e JOIN projeler_proje p ON p.id = e.proje_id WHERE e.siparis_satiri_id = $1', [sp.satir]))!;
     assert.equal(await emirSayisi(), 1, 'ikinci bildirim yeni emir açmaz');
     assert.deepEqual([emir.oncelik, Number(emir.adet)], [1, 100]);
-    assert.ok(/^[A-Z0-9._]+$/.test(emir.proje));
+    assert.ok(/^[A-Z0-9._-]+$/.test(emir.proje));
   });
 
   test('281 a: öncelik denemesi canlıya alınınca emrin önceliği, arıza denemesi makine durumu olur; yetkisi olmayan canlıya alamaz', async () => {
