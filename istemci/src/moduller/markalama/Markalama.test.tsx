@@ -10,7 +10,7 @@ import type { HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type {
   BirimAyrintisi, BirimlerCevabi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
-  OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi
+  OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi, MarkalananMalzemelerCevabi
 } from '#paylasilan/sozlesme/markalama.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -73,6 +73,32 @@ const ISTASYONLAR: IstasyonSecimiCevabi = {
   }],
 };
 
+// 4527: markalanan malzemeler; biri teslim edilmiş (müşteri adı sunucudan null gelir: sevkiyat.oku yok), biri bölünmüş, biri sevksiz ve kesintili.
+const MARKALANANLAR: MarkalananMalzemelerCevabi = {
+  satirlar: [
+    {
+      uretimEmriId: 5, emirNo: 'UE-DNM-1', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00001', sonSeri: 'ORN-A-00005',
+      kesintili: false, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, ilkZaman: '2026-10-27T09:00:00Z', sonZaman: '2026-10-27T09:20:00Z',
+      lotlar: [{ lotNo: 'LT-DNM-1', malzemeKod: 'ORN-HAM-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', miktar: '5' }],
+      sevkler: [{ isId: 41, tarih: '2026-10-28', durum: 'tamamlandi', adet: '4', firmaAdi: null }],
+    },
+    {
+      uretimEmriId: 6, emirNo: 'UE-DNM-2', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00006', sonSeri: 'ORN-A-00009',
+      kesintili: false, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 0 }, ilkZaman: '2026-10-28T09:00:00Z', sonZaman: '2026-10-28T09:20:00Z',
+      lotlar: [], sevkler: [
+        { isId: 44, tarih: '2026-10-29', durum: 'yolda', adet: '3', firmaAdi: 'ORN Alıcı' },
+        { isId: 45, tarih: '2026-10-30', durum: 'planlandi', adet: '1', firmaAdi: 'ORN Alıcı' },
+      ],
+    },
+    {
+      uretimEmriId: 8, emirNo: 'UE-DNM-3', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00010', sonSeri: 'ORN-A-00014',
+      kesintili: true, sayilar: { saglam: 3, red: 0, rework: 0, hurda: 0 }, ilkZaman: '2026-10-29T09:00:00Z', sonZaman: '2026-10-29T09:20:00Z',
+      lotlar: [], sevkler: [],
+    },
+  ],
+  toplam: 3, sayfa: 1, sayfaBoyu: 50,
+};
+
 function sunucuKur(
   kullanici: Kullanici, birimDurumu: MarkalamaBirimi['durum'] = 'saglam', istasyonlar: IstasyonSecimiCevabi = ISTASYONLAR,
   modelBelgeleri: MalzemeBelgeleriCevabi['belgeler'] = [], secenek: SunucuSecenekleri = {},
@@ -101,6 +127,7 @@ function sunucuKur(
     if (yol === '/markalama/emirler/5/ozet?tanimId=7') {
       return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3 } satisfies EmirOzetiCevabi);
     }
+    if (yol.startsWith('/markalama/markalanan-malzemeler?')) return json(200, MARKALANANLAR);
     if (yol.startsWith('/markalama/birimler?') || yol === '/markalama/birimler') return json(200, { birimler: [birim({ durum: birimDurumu })] } satisfies BirimlerCevabi);
     if (yol === '/markalama/birimler/markala') return json(200, birim());
     if (yol === '/markalama/birimler/31') {
@@ -480,10 +507,49 @@ describe('Hatalı markalama', () => {
   });
 });
 
+const serilereGec = async (): Promise<void> => { fireEvent.click(await screen.findByRole('tab', { name: /Seriler/ })); };
+
 describe('Seri izleme', () => {
+  it('4527: açılış markalanan malzemelerdir; sevk durumu, bölünmüş sevk, sevksiz ve kesintili aralık görünür', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    ac(<Izleme />);
+    expect(await screen.findByText('UE-DNM-1')).toBeTruthy();
+    expect(cagrilar.some((c) => c.yol === '/markalama/markalanan-malzemeler?donem=30&sevk=hepsi&sayfa=1&sayfaBoyu=50')).toBe(true);
+    expect(screen.getByText('Teslim edildi')).toBeTruthy();
+    expect(screen.getByText('2 sevk')).toBeTruthy();
+    // Biri süzgeç seçeneği, öteki sevksiz satırın rozeti.
+    expect(screen.getAllByText('Sevk edilmedi').length).toBe(2);
+    expect(screen.getByText('kesintili')).toBeTruthy();
+    expect(screen.getByText('1 hurda')).toBeTruthy();
+    expect(cagrilar.some((c) => c.yol.startsWith('/markalama/birimler'))).toBe(false);
+  });
+
+  it('4527: ayrıntıda müşteri adı yoksa "—"; Serileri göster Seriler sekmesine geçer ve o emrin serilerini ister', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    ac(<Izleme />);
+    fireEvent.click(await screen.findByText('UE-DNM-1'));
+    expect(await screen.findByText(/— · .* · 4 adet · Sevk #41/)).toBeTruthy();
+    // Lot satırın sütununda ve açılan ayrıntıda.
+    expect(screen.getAllByText('LT-DNM-1').length).toBe(2);
+    fireEvent.click(screen.getByRole('button', { name: /Serileri göster/ }));
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/birimler?emirId=5')).toBe(true));
+    expect(screen.getByRole('tab', { name: /Seriler/ }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('button', { name: /Emir süzgecini kaldır/ })).toBeTruthy();
+  });
+
+  it('4527: süzgeç değişince istek dönem ve sevkle gider, sayfa başa döner', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    ac(<Izleme />);
+    await screen.findByText('UE-DNM-1');
+    fireEvent.change(screen.getByLabelText('Sevk'), { target: { value: 'edilmedi' } });
+    fireEvent.change(screen.getByLabelText('Dönem'), { target: { value: 'hepsi' } });
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/markalanan-malzemeler?donem=hepsi&sevk=edilmedi&sayfa=1&sayfaBoyu=50')).toBe(true));
+  });
+
   it('birim seçilince geçmiş görünür; hurda nedensiz gönderilemez, nedenle sürümüyle gider', async () => {
     const cagrilar = sunucuKur(YONETICI);
     ac(<Izleme />);
+    await serilereGec();
     fireEvent.click(await screen.findByText('ORN-A-00005'));
     expect(await screen.findByText('UE-DNM-1')).toBeTruthy();
     expect(screen.getAllByText('Markalandı').length).toBeGreaterThan(0);
@@ -509,6 +575,7 @@ describe('Seri izleme', () => {
   it('geçmişte kişi adı ve hurda nedeni görünür', async () => {
     sunucuKur(YONETICI, 'hurda');
     ac(<Izleme />);
+    await serilereGec();
     fireEvent.click(await screen.findByText('ORN-A-00005'));
     expect(await screen.findByText('Neden: H-01 · Deneme hurda')).toBeTruthy();
     expect(screen.getAllByText(/Deneme Kalite/).length).toBe(2);
@@ -518,6 +585,7 @@ describe('Seri izleme', () => {
   it('durum yazma yetkisi yoksa komut düğmesi yoktur', async () => {
     sunucuKur(IZLEYICI, 'red');
     ac(<Izleme />);
+    await serilereGec();
     fireEvent.click(await screen.findByText('ORN-A-00005'));
     expect(await screen.findByText('UE-DNM-1')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Rework$/ })).toBeNull();
