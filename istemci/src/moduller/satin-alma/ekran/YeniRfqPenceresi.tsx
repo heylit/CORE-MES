@@ -1,4 +1,4 @@
-import { Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { pasifEki } from '../merkez/calc.ts';
 import { FIRMA_KARTLARI, S } from '../merkez/store.ts';
@@ -10,7 +10,11 @@ import './yeni-rfq.css';
 
 // 4418 D8 (kullanıcı 19:54Z): Teklifler'de "Yeni RFQ" ayrı sayfa değil, pencere. Teklif istenmemiş taslak talep seçilir, tedarikçiler
 // ve son cevap tarihi girilir; kayıt tedarikçileri ekler, teklif istemez (4450): form ya da e-posta talebin teklif tablosundan gider.
-interface Degerler { talep: string; sonTarih: string; tedarikciler: string[] }
+// 4508 (A): tedarikçi adıyla aranıp eklenir; her tedarikçiye istenecek kalemler tabloda işaretlenir (varsayılan hepsi), form ve e-posta
+// yalnız onları taşır.
+interface Degerler { talep: string; sonTarih: string; tedarikciler: string[]; kalemler: Record<string, string[]> }
+
+const KALEMSIZ = 'Her tedarikçi için en az bir kalem seçin.';
 
 export const rfqAdaylari = (): PurchaseRequest[] =>
   Object.values(S.requests).filter((r) => r.status === 'draft' && (r.items ?? []).length > 0 && (r.rfqs ?? []).length === 0)
@@ -22,16 +26,16 @@ const firmaEtiketi = (s: Supplier) => `${s.name}${pasifEki(s)}${s.status === 'su
 // firmalar listede yok, kayıttan sonra sayfa değişmez.
 export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat: () => void; talep?: PurchaseRequest }) {
   const form = useForm<Degerler, string>({
-    ilk: { talep: talep?.id ?? '', sonTarih: addDays(todayStr(), 3), tedarikciler: [] },
+    ilk: { talep: talep?.id ?? '', sonTarih: addDays(todayStr(), 3), tedarikciler: [], kalemler: {} },
     dogrula: (d): Record<string, string> => ({
       ...(d.talep ? {} : { talep: 'Talep seçin.' }),
       ...(d.sonTarih === '' ? { sonTarih: 'Son cevap tarihini girin.' } : d.sonTarih < todayStr() ? { sonTarih: 'Son cevap tarihi bugünden önce olamaz.' } : {}),
-      ...(d.tedarikciler.length ? {} : { tedarikciler: 'En az bir tedarikçi seçin.' }),
+      ...(!d.tedarikciler.length ? { tedarikciler: 'En az bir tedarikçi seçin.' } : d.tedarikciler.some((f) => !(d.kalemler[f] ?? []).length) ? { tedarikciler: KALEMSIZ } : {}),
     }),
     kaydet: (d) => {
       const r = S.requests[d.talep];
       if (!r) return Promise.reject(new Error('Talep bulunamadı.'));
-      tedarikcileriEkle(r, d.tedarikciler, d.sonTarih);
+      tedarikcileriEkle(r, d.tedarikciler, d.sonTarih, Object.fromEntries(d.tedarikciler.map((f) => [f, d.kalemler[f] ?? []])));
       return Promise.resolve(d.talep);
     },
     // Kaydedilen talebin teklif toplama sayfası açılır (Teklifler'den talebe girişle aynı).
@@ -44,19 +48,37 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
   const oneri = r ? rfqSuggestions(r).map((o) => o.id).filter((id) => !istendi.has(id)) : [];
   const digerleri = Object.values(S.suppliers).filter((s) => !oneri.includes(s.id) && !istendi.has(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const secili = new Set(form.degerler.tedarikciler);
-  const isaretle = (id: string, acikMi: boolean) => {
-    form.degistir({ tedarikciler: acikMi ? [...form.degerler.tedarikciler, id] : form.degerler.tedarikciler.filter((x) => x !== id) });
+  const kalemler = r?.items ?? [];
+  const hepsi = () => kalemler.map((k) => k.id);
+  const ekle = (id: string) => {
+    if (!id || secili.has(id)) return;
+    form.degistir({ tedarikciler: [...form.degerler.tedarikciler, id], kalemler: { ...form.degerler.kalemler, [id]: hepsi() } });
+  };
+  const kaldir = (id: string) => {
+    const { [id]: _k, ...kalan } = form.degerler.kalemler;
+    form.degistir({ tedarikciler: form.degerler.tedarikciler.filter((x) => x !== id), kalemler: kalan });
+  };
+  const kalemYaz = (f: string, liste: string[]) => { form.degistir({ kalemler: { ...form.degerler.kalemler, [f]: liste } }); };
+  const kalemIsaretle = (f: string, k: string, acikMi: boolean) => {
+    const once = form.degerler.kalemler[f] ?? [];
+    // Talep sırası korunur: form ve tablo kalemleri aynı sırayla gösterir.
+    kalemYaz(f, kalemler.map((x) => x.id).filter((x) => (x === k ? acikMi : once.includes(x))));
   };
   // 4466: kartında kalemin kategorisini beyan eden firmanın nedeni etikette düz metin; seçim engellenmez.
   const kartNedeni = (k: readonly string[] | undefined): string => { const e = r ? kartEslesmesi(r, k) : []; return e.length ? ` · Firma kartı: ${e.join(', ')}` : ''; };
-  const kutu = (s: Supplier) => (
-    <IsaretKutusu key={s.id} etiket={firmaEtiketi(s) + kartNedeni(s.kartKategorileri)} checked={secili.has(s.id)} onChange={(e) => { isaretle(s.id, e.target.checked); }} />
-  );
   // Satın almada tedarikçi kaydı olmayan firma kartı da istenebilir (eski toplu tablonun "Firma kartlarından" grubu).
   // 4466: kalemin kategorisini kartında beyan edenler grubun üstünde (sıralama kararlı: aynı sınıfta gelen sıra korunur).
   const kartlar = (talep ? FIRMA_KARTLARI.filter((f) => !S.suppliers[f.id] && !istendi.has(f.id)) : [])
     .map((f) => ({ ...f, neden: kartNedeni(f.kartKategorileri) }))
     .sort((a, b) => Number(b.neden !== '') - Number(a.neden !== ''));
+  const adi = (id: string): string => { const t = S.suppliers[id]; return t ? firmaEtiketi(t) : FIRMA_KARTLARI.find((f) => f.id === id)?.ad ?? id; };
+  // Önerilenler üstte, sonra öteki tedarikçiler, sonra firma kartları; seçilmiş olan listede yok. Arama ad ve ikinci satırda (neden) bakar.
+  const secenekler = [
+    ...oneri.map((id) => S.suppliers[id]).filter((x): x is Supplier => x !== undefined).map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Önerilen${kartNedeni(x.kartKategorileri)}` })),
+    ...digerleri.map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Tedarikçi${kartNedeni(x.kartKategorileri)}` })),
+    // Firma kartında grup adı nedenle aynı sözcüğü taşır: neden varsa yalnız neden yazılır.
+    ...kartlar.map((f) => ({ deger: f.id, baslik: f.ad, alt: f.neden ? f.neden.slice(3) : 'Firma kartı' })),
+  ].filter((x) => !secili.has(x.deger));
   const gun = form.degerler.sonTarih ? Math.round((Date.parse(form.degerler.sonTarih) - Date.parse(todayStr())) / 86_400_000) : null;
   const hata = form.hata('tedarikciler');
   return (
@@ -65,7 +87,7 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
         {!talep && <FormHucre genislik="yarim">
           <Secim etiket="Talep" required bosSecenek="Talep seçin" {...form.alan('talep')}
             ipucu={adaylar.length ? 'Teklif istenmemiş taslak talepler.' : 'Teklif istenecek taslak talep yok; talebi Talepler sayfasında açın.'}
-            onChange={(e) => { form.degistir({ talep: e.target.value, tedarikciler: [] }); }}
+            onChange={(e) => { form.degistir({ talep: e.target.value, tedarikciler: [], kalemler: {} }); }}
             secenekler={adaylar.map((a) => ({ deger: a.id, baslik: `${a.no} · ${a.title} (${String((a.items ?? []).length)} kalem)` }))} />
         </FormHucre>}
         <FormHucre genislik="kisa">
@@ -78,16 +100,40 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
           </div>
         </FormHucre>
       </FormIzgara>
-      <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır.' : 'Önce talebi seçin.'}>
+      <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Tedarikçiyi adıyla arayıp ekleyin; önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır. Her tedarikçiye istenecek kalemleri işaretleyin.' : 'Önce talebi seçin.'}>
         {r && (
           <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
-            {oneri.length > 0 && <><h4 className="sa-yrfq-ara">Önerilen</h4><div className="sa-yrfq-liste">{oneri.map((id) => S.suppliers[id]).filter((s): s is Supplier => s !== undefined).map(kutu)}</div></>}
-            {digerleri.length > 0 && <>{oneri.length > 0 && <h4 className="sa-yrfq-ara">Diğer tedarikçiler</h4>}<div className="sa-yrfq-liste">{digerleri.map(kutu)}</div></>}
-            {kartlar.length > 0 && <><h4 className="sa-yrfq-ara">Firma kartlarından</h4><div className="sa-yrfq-liste">{kartlar.map((f) => (
-              <IsaretKutusu key={f.id} etiket={f.ad + f.neden} checked={secili.has(f.id)} onChange={(e) => { isaretle(f.id, e.target.checked); }} />
-            ))}</div></>}
-            {oneri.length + digerleri.length + kartlar.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçiler eklendi.</p>}
+            {secenekler.length > 0 && <div className="sa-yrfq-ara-satir"><AramaliSecim etiket="Tedarikçi ara" yerTutucu="Ad yazın" secenekler={secenekler} deger="" sec={ekle} /></div>}
+            {secenekler.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçiler eklendi.</p>}
             {Object.keys(S.suppliers).length === 0 && kartlar.length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
+            {form.degerler.tedarikciler.length === 0 ? <p className="sa-yrfq-bos">Henüz tedarikçi seçilmedi.</p> : (
+              <div className="sa-yrfq-matris-kap">
+                <table className="sa-yrfq-matris" aria-label="Tedarikçi ve kalemler">
+                  <thead><tr>
+                    <th scope="col">Tedarikçi</th>
+                    {kalemler.map((k, i) => <th key={k.id} scope="col" title={`${String(i + 1)}. ${k.name}`}><span className="sa-yrfq-kno">{String(i + 1)}</span> {k.name}</th>)}
+                    <th scope="col"><span className="sa-yrfq-gizli">İşlem</span></th>
+                  </tr></thead>
+                  <tbody>{form.degerler.tedarikciler.map((f) => {
+                    const sec = form.degerler.kalemler[f] ?? [];
+                    return (
+                      <tr key={f}>
+                        <th scope="row">{adi(f)}<small className={sec.length ? undefined : 'sa-yrfq-eksik'}>{sec.length ? `${String(sec.length)}/${String(kalemler.length)} kalem` : 'Kalem seçin'}</small></th>
+                        {kalemler.map((k, i) => (
+                          <td key={k.id} data-baslik={`${String(i + 1)}. ${k.name}`}>
+                            <IsaretKutusu etiket={`${adi(f)}: ${k.name}`} checked={sec.includes(k.id)} onChange={(e) => { kalemIsaretle(f, k.id, e.target.checked); }} />
+                          </td>
+                        ))}
+                        <td className="sa-yrfq-satir-eylem">
+                          <Dugme simge="check" disabled={sec.length === kalemler.length} onClick={() => { kalemYaz(f, hepsi()); }}>Tüm kalemler</Dugme>
+                          <Dugme simge="x" aria-label={`${adi(f)} kaldır`} onClick={() => { kaldir(f); }} />
+                        </td>
+                      </tr>
+                    );
+                  })}</tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
         {hata && <p id="sa-yrfq-hata" className="sa-yrfq-hata" role="alert">{hata}</p>}
