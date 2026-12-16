@@ -1,5 +1,6 @@
 import { basamakFiyati, evaluate, hedefKuru, itemCost, vsLast } from './calc.ts';
 import { parseNum } from './util.ts';
+import { teklifFirmasi } from './teklif-listesi.ts';
 import type { Currency, PurchaseRequest, Quote } from './tipler.ts';
 
 // 4418: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması. Saf hesap; fiyat görmeyende fiyat alanları boştur (sıfır yazılmaz).
@@ -25,7 +26,7 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
   return (r.items ?? []).map((k) => {
     const hucreler: Record<string, MatrisHucresi> = {};
     for (const f of firmaIdleri) {
-      const q = teklifler.find((x) => x.supplierId === f) ?? null;
+      const q = teklifler.find((x) => teklifFirmasi(x) === f) ?? null;
       const istek = (r.rfqs ?? []).find((x) => x.supplierId === f);
       const istenmedi = !!istek?.items && !istek.items.includes(k.id);
       const p = q?.prices[k.id];
