@@ -173,12 +173,12 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
   it.each(EYLEMLER)('Stok Merkezi: %s taşıyanda eşlenmemiş harita yeri yalnız eşleyebilene sorulur ve söylenir', async (eylem) => {
     const istekler = sunucuKur(tek(eylem), {
       'GET /stok/is-kutusu': () => json(200, { kabuldeBekleyen: 0, eksiBakiye: 0, kritik: 0, sayimBekleyen: null, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0, fasonEksikGonderimi: 0 }),
-      'GET /stok/panel': () => json(200, { malzemeCesidi: 8, gozDolu: 6, gozToplam: 28, kritik: 0, eksi: 0, kabulde: 0, toplamaBekleyen: 0, gunluk: [], kritikListe: [], raflar: [], sonHareketler: [] }),
+      'GET /stok/isler': () => json(200, { satirlar: [], sayilar: { mal_kabul: 0, sevk: 0, transfer: 0, istek: 0, teslim: 0, fason: 0, sayim: 0, uyari: 0 }, okunamayanlar: [] }),
       'GET /stok/harita-ozeti': () => json(200, { bolum: 1, goz: 6, alan: 1, eslenmemis: 4, bagsizKonumlar: [], bolumler: [] }),
     });
     ac('/stok');
-    await screen.findByText('Malzeme çeşidi');
-    if (esleyen(eylem)) expect(await screen.findByText('4 harita yeri stok konumu değil')).toBeTruthy();
+    await screen.findByText('Bekleyen depo işi yok.');
+    if (esleyen(eylem)) expect(await screen.findByText(/^4 harita yeri stok konumu değil/)).toBeTruthy();
     else {
       await bekle();
       expect(screen.queryByText(/harita yeri stok konumu değil/)).toBeNull();

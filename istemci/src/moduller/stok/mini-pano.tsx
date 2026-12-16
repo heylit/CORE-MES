@@ -84,7 +84,7 @@ function RafaYerlesecek({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Rafa yerleşecek" simge="pallet" sayi={v.kutu === null ? null : v.kutu?.kabuldeBekleyen} altMetin="mal kabul alanında" yol="/stok/malzemeler?durum=kabulde" />;
 }
 function SayimBekleyen({ v }: { v: StokPanoVerisi }) {
-  return <MiniPanoKutucugu baslik="Sayım bekleyen" simge="target" sayi={v.kutu === null ? null : v.kutu?.sayimBekleyen} altMetin="dolu konum" yol="/stok?sayim=1" />;
+  return <MiniPanoKutucugu baslik="Sayım bekleyen" simge="target" sayi={v.kutu === null ? null : v.kutu?.sayimBekleyen} altMetin="dolu konum" yol="/stok?tur=sayim" />;
 }
 function Duzeltilecek({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Düzeltilecek" simge="alert" sayi={duzeltilecek(v.kutu)} altMetin="eksi, defter, Logo" ton="dikkat" yol="/stok" />;
