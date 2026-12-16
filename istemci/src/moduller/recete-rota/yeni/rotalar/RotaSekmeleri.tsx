@@ -121,11 +121,12 @@ export function useRotaSekmeleri(r: RotaEkrani, urunId: string): Parcalar {
         const y = yururlukteki(revs);
         const acik = acikRevizyon(revs);
         const secili = x.id === aktif?.id;
+        const ozet = `${rotaTurMetni(x, rotalar)} · ${y ? `Rev ${y.no} yürürlükte` : 'yürürlükte revizyon yok'}${acik ? ` · ${acik.status === 'onay' ? 'onayda' : 'taslak var'}` : ''}`;
         return (
           <button key={x.id} type="button" className={`tc-rr1-rvtab tc-rr1-rotasekme${secili ? ' tc-rr1-cur' : ''}`} aria-pressed={secili}
-            onClick={() => { sec(x); }}>
+            title={ozet} onClick={() => { sec(x); }}>
             <b>{x.ad}</b>
-            <small>{rotaTurMetni(x, rotalar)} · {y ? `Rev ${y.no} yürürlükte` : 'yürürlükte revizyon yok'}{acik ? ` · ${acik.status === 'onay' ? 'onayda' : 'taslak var'}` : ''}</small>
+            <small className="tc-rr1-genis-ad">{ozet}</small>
           </button>
         );
       })}
