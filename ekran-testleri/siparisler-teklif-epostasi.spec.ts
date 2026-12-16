@@ -38,6 +38,10 @@ test('Teklif e-postası: pencere formun PDF\'iyle açılır, ön izleme alanlarl
   const oniz = pencere.getByRole('article', { name: 'E-postanın ön izlemesi' });
   await expect(oniz).toContainText('<alim@orn-musteri.example>');
   await expect(oniz).toContainText(`${t.no}-S1.pdf`);
+  // Örnek veride belge e-postası kapalıdır: Gönder kapalı, neden yazılı, geçmiş boş; .eml yolu açık (4516 D2).
+  await expect(pencere.getByRole('button', { name: 'Gönder' })).toBeDisabled();
+  await expect(pencere.getByRole('note')).toContainText('Sistemden gönderilemez');
+  await expect(pencere.getByRole('region', { name: 'Gönderim geçmişi' })).toContainText('Bu teklif henüz e-postayla gönderilmedi.');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
