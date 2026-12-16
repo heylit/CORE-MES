@@ -90,17 +90,19 @@ export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAy
         {t.firma !== null && <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>}
       </dl>
       {a.satirlar.length > 0 && (
-        <table className="tc-ayna-satirlar">
-          <thead><tr><th>Logo kodu</th><th>Ad</th><th className="tc-ayna-sag">Miktar</th><th className="tc-ayna-sag">Birim fiyat</th><th>CORE kartı</th></tr></thead>
-          <tbody>{a.satirlar.map((s, i) => (
-            <tr key={`${s.kod ?? ''}-${String(i)}`}>
-              <td>{s.kod ?? '—'}</td><td>{s.ad ?? '—'}</td>
-              <td className="tc-ayna-sag">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
-              <td className="tc-ayna-sag">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>
-              <td>{s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : <Rozet ton="hata">{s.eksik}</Rozet>}</td>
-            </tr>
-          ))}</tbody>
-        </table>
+        <div className="tc-ayna-kaydir">
+          <table className="tc-ayna-satirlar">
+            <thead><tr><th>Logo kodu</th><th>Ad</th><th className="tc-ayna-sag">Miktar</th><th className="tc-ayna-sag">Birim fiyat</th><th>CORE kartı</th></tr></thead>
+            <tbody>{a.satirlar.map((s, i) => (
+              <tr key={`${s.kod ?? ''}-${String(i)}`}>
+                <td data-baslik="Logo kodu">{s.kod ?? '—'}</td><td data-baslik="Ad">{s.ad ?? '—'}</td>
+                <td className="tc-ayna-sag" data-baslik="Miktar">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
+                <td className="tc-ayna-sag" data-baslik="Birim fiyat">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>
+                <td data-baslik="CORE kartı">{s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : <Rozet ton="hata">{s.eksik}</Rozet>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       )}
     </div>
   );

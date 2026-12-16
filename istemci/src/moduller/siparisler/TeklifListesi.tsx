@@ -5,10 +5,10 @@ import { TeklifVer } from './TeklifVer.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Teklif, TeklifAyrintiCevabi, TeklifListesiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sutun,
+  Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { LogoSenkronDugmesi } from '../logo/disari.ts';
+import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
@@ -64,6 +64,9 @@ const ARSIV_SUTUNU: Sutun<Teklif> = {
 export function TeklifListesi() {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
+  // 4515 (A): Logo'dan gelip CORE'a alınamayan teklifler "Logo'da eksik" sekmesinde salt okunur; senkron kapalıysa sekme yoktur.
+  const [logoSekme, logoSekmeYaz] = useState(false);
+  const logoEksik = logoEksikSayisi(useLogoAyna('satis-teklifi').data);
   const yeni = useYeniForm(yazabilir);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
@@ -131,6 +134,12 @@ export function TeklifListesi() {
     },
   });
 
+  const sekmeler: readonly Sekme<TeklifSekmesi | 'logo'>[] = logoEksik === null
+    ? TEKLIF_SEKMELERI : [...TEKLIF_SEKMELERI, { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: logoEksik }];
+  const sekmeSecici = (
+    <Sekmeler etiket="Teklif durumu" sekmeler={sekmeler} secili={logoSekme && logoEksik !== null ? 'logo' : sekme}
+      sec={(d) => { logoSekmeYaz(d === 'logo'); if (d !== 'logo') liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d }); }} />
+  );
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -142,13 +151,19 @@ export function TeklifListesi() {
           <span className="tc-sp-islemler">
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni teklif</Dugme>}
             {/* 4515: Logo durumu ve yenile tek kutu; yenile yazabilende Logo turunu da ister. "Logo'da ara" kalktı. */}
-            <LogoSenkronDugmesi tur="satis-teklifi" turIster={yazabilir} tazeleniyor={teklifler.isFetching} yenilendi={() => { void teklifler.refetch(); }} />
+            <LogoSenkronDugmesi tur="satis-teklifi" turIster={yazabilir} tazeleniyor={teklifler.isFetching} tabloda={() => logoSekmeYaz(true)}
+              yenilendi={() => { void teklifler.refetch(); void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satis-teklifi'] }); }} />
           </span>
         )}
       >
         {izgara.gorunumler}
         {izgara.suzgecNotu}
-        {teklifler.isError ? (
+        {logoSekme && logoEksik !== null ? (
+          <>
+            <div className="tc-ayna-sekmeler">{sekmeSecici}</div>
+            <LogoAynaTablosu tur="satis-teklifi" />
+          </>
+        ) : teklifler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(teklifler.error, 'Teklifler alınamadı')} yenile={() => { void teklifler.refetch(); }} />
         ) : (
           <Tablo
@@ -162,7 +177,7 @@ export function TeklifListesi() {
             })}
             arac={{
               ...izgara.arac,
-              sol: <Sekmeler etiket="Teklif durumu" sekmeler={TEKLIF_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />,
+              sol: sekmeSecici,
             }}
             satirAnahtari={(t) => t.id}
             satirSec={(t) => { void gezin(`/siparisler/teklifler/${t.id}`); }}

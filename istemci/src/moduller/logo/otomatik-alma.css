@@ -32,3 +32,17 @@
 .tc-oa-kutu { display: inline-flex; align-items: stretch; border: 1px solid var(--edge); border-radius: var(--yari-2); }
 .tc-oa-kutu > .tc-oa-dugme, .tc-oa-kutu > .tc-oa-yenile { border: 0; border-radius: 0; background: transparent; }
 .tc-oa-kutu > .tc-oa-dugme + .tc-oa-yenile { border-inline-start: 1px solid var(--edge); }
+/* 4515: listedeki "Logo'da eksik" sekmesi; satırlar salt okunur, neden kırılır, Logo kalemleri dar ekranda kart olur. */
+.tc-ayna-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ayna-sekmeler { display: flex; }
+.tc-ayna-ayrinti > * { min-inline-size: 0; max-inline-size: 100%; }
+.tc-ayna-kaydir { max-inline-size: 100%; overflow-x: auto; }
+.tc-ayna-no { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-ayna-eksik { white-space: normal; overflow-wrap: anywhere; max-inline-size: 22rem; }
+@media (max-width: 479px) {
+  .tc-ayna-satirlar thead { display: none; }
+  .tc-ayna-satirlar, .tc-ayna-satirlar tbody, .tc-ayna-satirlar tr, .tc-ayna-satirlar td { display: block; inline-size: 100%; }
+  .tc-ayna-satirlar tr { padding-block: var(--b-2); border-bottom: 1px solid var(--edge); }
+  .tc-ayna-satirlar td { display: flex; justify-content: space-between; gap: var(--b-2); text-align: end; }
+  .tc-ayna-satirlar td::before { content: attr(data-baslik); color: var(--muted); font-size: var(--yazi-s); }
+}

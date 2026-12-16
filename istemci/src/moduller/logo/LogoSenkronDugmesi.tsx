@@ -34,7 +34,7 @@ export function senkronOzeti(d: LogoOtomatikAlmaCevabi, simdi: number): SenkronO
   if (d.durum === 'yardimci-eski') return { ton: 'uyari', kisa: 'yardımcı güncel değil', gecikti: false };
   const gecikti = d.sonTur === null || simdi - Date.parse(d.sonTur) > SENKRON_GECIKME_MS;
   if (gecikti) return { ton: 'uyari', kisa: d.sonTur === null ? 'henüz tur yok' : `son tur ${saatMetni(d.sonTur)}, gecikti`, gecikti };
-  const n = d.alinamayanlar.length;
+  const n = d.alinamayanSayisi ?? d.alinamayanlar.length;
   return n > 0
     ? { ton: 'uyari', kisa: `açık, ${String(n)} salt okunur`, gecikti }
     : { ton: 'tamam', kisa: `açık, son tur ${saatMetni(d.sonTur)}`, gecikti };
@@ -45,8 +45,9 @@ const YENILEME_BEKLEMESI_MS = 60_000;
 
 // 4515: yenilendi verilirse durum düğmesi ve yenile tek kutudadır. Yenile, tur istenebiliyorsa (senkron çalışıyor ya da durdu ve kişi türün
 // kaydını açabiliyor: turIster, verilmezse evet) Logo turunu ister ve dönünce listeyi tazeler; istenemiyorsa yalnız listeyi tazeler (yenilendi).
-export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyor = false }: {
-  tur: LogoOtomatikAlmaTuru; yenilendi?: () => void; turIster?: boolean; tazeleniyor?: boolean;
+// tabloda verilirse alınamayanlar listenin kendi sekmesindedir: ayrıntı onları tekrar dökmez, "Tabloda göster" o sekmeyi açar.
+export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyor = false, tabloda }: {
+  tur: LogoOtomatikAlmaTuru; yenilendi?: () => void; turIster?: boolean; tazeleniyor?: boolean; tabloda?: () => void;
 }) {
   const d = useLogoAyna(tur).data;
   const [acik, acikYaz] = useState(false);
@@ -56,7 +57,7 @@ export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyo
     );
   }
   const o = senkronOzeti(d, Date.now());
-  const n = d.durum === 'calisiyor' ? d.alinamayanlar.length : 0;
+  const n = d.durum === 'calisiyor' ? d.alinamayanSayisi ?? d.alinamayanlar.length : 0;
   const ad = `Logo senkronu: ${o.kisa}`;
   const durumDugmesi = (
     <Dugme className="tc-oa-dugme" data-ton={o.ton} aria-label={ad} title={ad} aria-haspopup="dialog" onClick={() => acikYaz(true)}>
@@ -66,8 +67,8 @@ export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyo
     </Dugme>
   );
   const pencere = (
-    <Pencere acik={acik} kapat={() => acikYaz(false)} baslik="Logo senkronu" tur="yan" genis={n > 0}>
-      <SenkronAyrintisi tur={tur} d={d} gecikti={o.gecikti} />
+    <Pencere acik={acik} kapat={() => acikYaz(false)} baslik="Logo senkronu" tur="yan" genis={n > 0 && tabloda === undefined}>
+      <SenkronAyrintisi tur={tur} d={d} gecikti={o.gecikti} {...(tabloda === undefined ? {} : { tabloda: () => { acikYaz(false); tabloda(); } })} />
     </Pencere>
   );
   if (yenilendi === undefined) return <>{durumDugmesi}{pencere}</>;
@@ -125,7 +126,7 @@ function LogoYenileDugmesi({ tur, yenilendi }: { tur: LogoOtomatikAlmaTuru; yeni
   );
 }
 
-function SenkronAyrintisi({ tur, d, gecikti }: { tur: LogoOtomatikAlmaTuru; d: LogoOtomatikAlmaCevabi; gecikti: boolean }) {
+function SenkronAyrintisi({ tur, d, gecikti, tabloda }: { tur: LogoOtomatikAlmaTuru; d: LogoOtomatikAlmaCevabi; gecikti: boolean; tabloda?: () => void }) {
   const ad = AYNA_TURU[tur];
   if (d.durum === 'kapali') {
     return <Bant ton="bilgi" rol="note">Logo senkronu kapalı. Açmak için Sistem Ayarları &gt; Logo.</Bant>;
@@ -150,10 +151,10 @@ function SenkronAyrintisi({ tur, d, gecikti }: { tur: LogoOtomatikAlmaTuru; d: L
     { anahtar: 'neden', baslik: 'Neden', hucre: (a) => <ul className="tc-oa-nedenler">{a.nedenler.map((x) => <li key={x}>{x}</li>)}</ul> },
     { anahtar: 'son', baslik: 'Son deneme', kirilmaz: true, hucre: (a) => saatMetni(a.sonDeneme) },
   ];
-  const n = d.alinamayanlar.length;
+  const n = d.alinamayanSayisi ?? d.alinamayanlar.length;
   return (
     <div className="tc-oa">
-      <Bant ton={gecikti || n > 0 ? 'uyari' : 'tamam'} rol="status">
+      <Bant ton={gecikti || (n > 0 && tabloda === undefined) ? 'uyari' : 'tamam'} rol="status">
         {`Logo senkronu açık · son tur ${saatMetni(d.sonTur)} · bugün ${String(d.bugunAlinan)} alındı · ${String(n)} salt okunur`}
       </Bant>
       {gecikti && <p className="tc-oa-soluk">Son turdan bu yana 15 dakikadan uzun geçti; Logo yardımcısına ya da sunucuya ulaşılamıyor olabilir.</p>}
@@ -164,7 +165,8 @@ function SenkronAyrintisi({ tur, d, gecikti }: { tur: LogoOtomatikAlmaTuru; d: L
         ))}. </>}
         {n > 0 && `Eksik giderilince (${firma === null ? 'kart' : 'firma ya da kart'} CORE'a alınınca) sonraki turda kendiliğinden alınır. ${ONERI[tur] ?? ''}`}
       </p>
-      {n > 0 && <Tablo etiket={`Logo'dan alınamayan ${ad.cogul}ler`} sutunlar={sutunlar} satirlar={d.alinamayanlar} satirAnahtari={(a) => a.logoKayitNo} />}
+      {n > 0 && tabloda !== undefined && <Dugme simge="list" onClick={tabloda}>{`Tabloda göster (${String(n)})`}</Dugme>}
+      {n > 0 && tabloda === undefined && <Tablo etiket={`Logo'dan alınamayan ${ad.cogul}ler`} sutunlar={sutunlar} satirlar={d.alinamayanlar} satirAnahtari={(a) => a.logoKayitNo} />}
     </div>
   );
 }
