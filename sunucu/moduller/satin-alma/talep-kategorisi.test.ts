@@ -5,7 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { AcilisCevabi, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, Talep, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { ayrilanTalepEkle } from './sorgular.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -90,6 +91,47 @@ describe('satin-alma talep kategorisi 4543 (gerçek PostgreSQL)', () => {
     assert.equal((await duzenle({ kategori: 'Hizmet' })).kategori, 'Hizmet');
     assert.equal((await duzenle({})).kategori, 'Hizmet');
     assert.equal((await duzenle({ kategori: '' })).kategori, null);
+  });
+
+  // Test tur 1: kategoriyi taşıyan öteki yollar (merkez kaydı, güncelleme talebi, birleştirme, ayrılan talep).
+  const merkezde = async (id: string): Promise<Talep> => tamam<AcilisCevabi>(await istek(c.satinalma!, 'GET', '/satin-alma-acilis')).talepler.find((t) => t.id === id)!;
+  const govde = (t: Talep) => {
+    const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, kategori: _c, ...g } = t;
+    return g;
+  };
+  const degerlendirmede = async (kategori: string | null): Promise<Talep> => {
+    const t = tamam<Talebim>(await ac(kategori ?? undefined));
+    return tamam<Talep>(await istek(c.satinalma!, 'POST', `/satin-alma-talepleri/${t.id}/kaydet`, { ...govde(await merkezde(t.id)), durum: 'teklif_isteniyor' }));
+  };
+
+  test('merkez kaydı kategori göndermezse kategori kalır; güncelleme talebi gelmeyen kategoriyi eskiden alır, gelen kategoriyi yazar', async () => {
+    const t = await degerlendirmede('Takımhane');
+    assert.equal(t.kategori, 'Takımhane', 'kategori alanı gönderilmeyen merkez kaydı kategoriyi silmez');
+    const guncelle = async (ek: Record<string, unknown>) => {
+      const s = await benimki(t.id);
+      return tamam<Talebim>(await istek(c.talep!, 'POST', `/satin-alma-talepleri/${t.id}/guncelleme-ac`, {
+        id: randomUUID(), surum: s.surum, aciklama: '', kalemler: s.kalemler.map((x) => ({ id: x.id, miktar: x.miktar })), ...ek,
+      }));
+    };
+    assert.equal((await guncelle({})).kategori, 'Takımhane');
+    const u = await degerlendirmede('Malzeme');
+    const s = await benimki(u.id);
+    const yeni = tamam<Talebim>(await istek(c.talep!, 'POST', `/satin-alma-talepleri/${u.id}/guncelleme-ac`, {
+      id: randomUUID(), surum: s.surum, aciklama: '', kategori: 'Hizmet', kalemler: s.kalemler.map((x) => ({ id: x.id, miktar: x.miktar })),
+    }));
+    assert.equal(yeni.kategori, 'Hizmet');
+  });
+
+  test('birleşik talep kaynakların ortak kategorisini alır; farklı kategoride boş kalır; ayrılan talep kaynağın kategorisini taşır', async () => {
+    const birlestir = async (a: Talep, b: Talep) =>
+      tamam<Talep>(await istek(c.satinalma!, 'POST', '/satin-alma-talepleri/birlestir', { id: randomUUID(), talepIdleri: [a.id, b.id] })).kategori;
+    assert.equal(await birlestir(await degerlendirmede('Takımhane'), await degerlendirmede('Takımhane')), 'Takımhane');
+    assert.equal(await birlestir(await degerlendirmede('Takımhane'), await degerlendirmede('Hizmet')), null);
+    assert.equal(await birlestir(await degerlendirmede('Hizmet'), await degerlendirmede(null)), null);
+    const k = await degerlendirmede('Dış üretim');
+    const yeniId = randomUUID();
+    await ortam!.vt.tx((db) => ayrilanTalepEkle(db, k.id, yeniId, 'ORN-ST-4543'));
+    assert.equal((await ortam!.sahip.tek<{ kategori: string | null }>('SELECT kategori FROM satin_alma_talep WHERE id = $1', [yeniId]))?.kategori, 'Dış üretim');
   });
 
   test('ayar listesi kaydedilir (sıra, tekrar tek); listeyi göndermeyen kayıt korur', async () => {

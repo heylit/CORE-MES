@@ -40,6 +40,8 @@ function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler =
     if (yol === '/malzeme-logo-kartlari/40/al') return json(200, { id: 'k40', stok_kodu: 'SR-ORN-00040', eslendi: false });
     if (yol.startsWith('/malzeme-secici-logo?')) return json(200, LOGO);
     if (yol.startsWith('/satin-alma-cizim') || yol.startsWith('/cizim')) return json(200, { cizimler: [] });
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { kategoriler: ['Malzeme', 'Takımhane'] });
+    if (yol.endsWith('/talebimi-duzenle')) { gonderilen.push(JSON.parse(String(istek?.body))); return json(200, TALEP); }
     if (yol === '/satin-alma-talepleri/hizli-ac' && basarili) { gonderilen.push(JSON.parse(String(istek?.body))); return json(200, TALEP); }
     if (yol === '/satin-alma-talepleri/hizli-ac') { gonderilen.push(JSON.parse(String(istek?.body))); return json(409, { kod: 'CAKISMA', mesaj: 'ORN sunucu reddetti.' }); }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -167,6 +169,17 @@ describe('4088 Yeni talep formu düzeni', () => {
     kur();
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: malzemeyi seçin ya da adıyla yazın.');
+  });
+});
+
+describe('4543 düzenlemede kategori', () => {
+  it('kategorili talep düzenlenince alan dolu gelir ve kayıt aynı kategoriyi gönderir (boş gidip silinmez)', async () => {
+    const gonderilen = kur({ duzenlenen: { ...TALEP, kategori: 'Takımhane' } as Talebim });
+    const alan = screen.getByLabelText(/^Kategori/) as HTMLInputElement;
+    expect(alan.value).toBe('Takımhane');
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect((gonderilen[0] as { kategori?: unknown }).kategori).toBe('Takımhane');
   });
 });
 
