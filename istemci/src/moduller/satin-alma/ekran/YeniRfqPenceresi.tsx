@@ -93,6 +93,7 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
     const c = deger.startsWith('logo:') ? logo.secenekler.find((x) => `logo:${String(x.logoKayitNo)}` === deger) : undefined;
     if (c) logo.al(c); else ekle(deger);
   };
+  const coreBos = !secenekler.some((x) => !x.deger.startsWith('logo:'));
   const logoDurumu = ara.trim() === '' ? null : logo.araniyor ? "Logo'da aranıyor…" : logo.ileti;
   const gun = form.degerler.sonTarih ? Math.round((Date.parse(form.degerler.sonTarih) - Date.parse(todayStr())) / 86_400_000) : null;
   const hata = form.hata('tedarikciler');
@@ -118,10 +119,10 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
       <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Tedarikçiyi adıyla arayıp ekleyin; önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır. Her tedarikçiye istenecek kalemleri işaretleyin.' : 'Önce talebi seçin.'}>
         {r && (
           <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
-            {secenekler.length > 0 && <div className="sa-yrfq-ara-satir"><AramaliSecim etiket="Tedarikçi ara" yerTutucu="Ad yazın" secenekler={secenekler} deger="" sec={sec} araDegisti={araYaz}
-              ek={logoDurumu && <p className="tc-ksecici-ipucu" role="status">{logoDurumu}</p>} /></div>}
-            {secenekler.length === 0 && Object.keys(S.suppliers).length > 0 && <p className="sa-yrfq-bos">Listedeki bütün tedarikçiler eklendi.</p>}
-            {Object.keys(S.suppliers).length === 0 && kartlar.length === 0 && <p className="sa-yrfq-bos">Satın almanın tedarikçi listesi boş; önce Tedarikçiler sayfasında ekleyin.</p>}
+            {/* 4508 D4: listede firma kalmasa da seçici durur; CORE'da olmayan firma adıyla Logo'da aranır. */}
+            <div className="sa-yrfq-ara-satir"><AramaliSecim etiket="Tedarikçi ara" yerTutucu="Ad yazın" secenekler={secenekler} deger="" sec={sec} araDegisti={araYaz}
+              ek={logoDurumu && <p className="tc-ksecici-ipucu" role="status">{logoDurumu}</p>} /></div>
+            {coreBos && <p className="sa-yrfq-bos">{Object.keys(S.suppliers).length + kartlar.length > 0 ? "Listedeki bütün tedarikçiler eklendi; başka firmayı adıyla Logo'da arayın." : "Tedarikçi bulunamadı; adını yazıp Logo'da arayın."}</p>}
             {form.degerler.tedarikciler.length === 0 ? <p className="sa-yrfq-bos">Henüz tedarikçi seçilmedi.</p> : (
               <div className="sa-yrfq-matris-kap">
                 <table className="sa-yrfq-matris" aria-label="Tedarikçi ve kalemler">
