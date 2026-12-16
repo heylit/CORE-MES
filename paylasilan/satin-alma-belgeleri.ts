@@ -62,10 +62,11 @@ export const SIPARIS_EMRI_BASLIGI = 'SATINALMA SİPARİŞ EMRİ';
 // 4441 madde 9: e-posta ekinin ve "Yazdır / PDF" dosyasının adı (sunucu ve istemci aynı kuralla). Teklif formunda referans form
 // paketindeki gibi "Teklif-Talep-Formu-<RFQ no>.pdf"; numaradaki harf, rakam, nokta, alt çizgi ve tire dışındaki her şey tireye döner.
 // Sipariş Emri genel PDF adı kuralıyla (`paylasilan/pdf/belge-pdf.ts` pdfDosyaAdi; o dosya pdf-lib ithal ettiği için kural burada da yazılı).
-export function satinAlmaBelgeDosyaAdi(tur: 'teklif-talebi' | 'siparis-emri', no: string): string {
+// genel: firmasız boş form (4532) "Genel-Teklif-Talep-Formu-<no>.pdf"; firma formuyla aynı klasöre inince karışmaz.
+export function satinAlmaBelgeDosyaAdi(tur: 'teklif-talebi' | 'siparis-emri', no: string, genel = false): string {
   if (tur === 'teklif-talebi') {
     const guvenli = no.normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-{2,}/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 100);
-    return `Teklif-Talep-Formu${guvenli ? `-${guvenli}` : ''}.pdf`;
+    return `${genel ? 'Genel-' : ''}Teklif-Talep-Formu${guvenli ? `-${guvenli}` : ''}.pdf`;
   }
   return `${`Satınalma Sipariş Emri ${no}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150)}.pdf`;
 }
@@ -131,7 +132,11 @@ export interface TeklifTalebiGirdisi {
   kalemler: TeklifTalebiKalemi[];
   // Bir kalemde alternatif yazıldıysa tablonun altında alternatif dipnotu basılır.
   alternatifDipnotu?: boolean;
+  // 4532: firmasız genel form; Tedarikçi kutusu kayıtlı olmayan tedarikçinin elle dolduracağı satırlardır.
+  genel?: boolean;
 }
+export const GENEL_TEKLIF_FORMU_BASLIGI = 'Genel Satın Alma Teklif Talep Formu';
+const GENEL_TEDARIKCI_SATIRLARI = ['Firma adı', 'Yetkili', 'Telefon', 'E-posta'] as const;
 // --- 4441: eski form düzeninde kâğıt (satin-alma-form-pdf.ts çizer) -----------------------------------------------------------
 
 const kalemHucresi = (k: { ad: string; kod: string; ek: string[] }) => ({ ad: k.ad, ...(k.kod ? { kod: k.kod } : {}), ek: k.ek.filter((x) => x.trim() !== '') });
@@ -216,7 +221,9 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
     kunye: [['Teklif talep no', g.rfqNo ?? g.talepNo], ['Tarih', belgeTarihi(g.tarih)], ['Son teklif tarihi', belgeTarihi(g.sonTarih)]],
     giris: [
       { tur: 'kutular', kutular: [
-        { baslik: 'Tedarikçi', ogeler: [{ tur: 'ad', metin: g.tedarikci.ad }, ...kutuSatirlari([g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : '', g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ''])] },
+        g.genel
+          ? { baslik: 'Tedarikçi', baslikEk: '(tedarikçi doldurur)', ogeler: [{ tur: 'form', satirlar: GENEL_TEDARIKCI_SATIRLARI.map((etiket) => ({ etiket })) }] }
+          : { baslik: 'Tedarikçi', ogeler: [{ tur: 'ad', metin: g.tedarikci.ad }, ...kutuSatirlari([g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : '', g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ''])] },
         g.isteyen
           ? { baslik: 'Teklifi isteyen', ogeler: [{ tur: 'ad', metin: g.isteyen.ad }, ...kutuSatirlari(['Satın Alma', g.isteyen.eposta ? `E-posta: ${g.isteyen.eposta}` : ''])] }
           : { baslik: 'Teklifi isteyen', ogeler: [{ tur: 'ad', metin: g.kurum.unvan }, ...kutuSatirlari(g.kurum.antet)] },

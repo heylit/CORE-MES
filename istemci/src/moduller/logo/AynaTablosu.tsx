@@ -78,7 +78,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const veri = liste.data;
   return (
     <>
-      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır; senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
+      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır.${t.gecmisYok ? '' : ' Senkrondan önceki fişler yalnız "CORE\'a al" ile alınır.'}`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (

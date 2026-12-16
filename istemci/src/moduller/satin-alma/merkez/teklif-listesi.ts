@@ -1,7 +1,7 @@
 import { awardOrders } from './calc.ts';
 import { OPEN, stLabel } from './constants.ts';
-import type { PurchaseRequest, RequestStatus } from './tipler.ts';
-import { dayDiff } from './util.ts';
+import type { PurchaseRequest, Quote, RequestStatus } from './tipler.ts';
+import { dayDiff, norm } from './util.ts';
 
 // 4418: Teklifler (RFQ) listesi; talep başına tek satır. Siparişten doğan teklif (source "siparis") teklif toplama değildir, sayılmaz.
 // Fiyat görmeyen okuyucuya teklifler fiyatsız gelir (sunucu fiyatsizGorunum): fiyattan çıkan sayılar boş kalır, sıfır yazılmaz.
@@ -21,17 +21,25 @@ export interface TeklifSatiri {
 const durumGrubu = (d: RequestStatus): TeklifDurumGrubu => (d === 'cancelled' ? 'iptal' : OPEN.includes(d) ? 'acik' : 'siparis');
 const enKucuk = (l: readonly string[]): string | null => (l.length ? [...l].sort()[0]! : null);
 
+// 4532 (kullanıcı 16.12): kayıtlı olmayan tedarikçinin teklifi firmasız, adıyla tutulur (firma_id boş, tedarikci_adi dolu). Teklif tablosunda
+// her ad ayrı sütundur: sütun anahtarı "ad:<küçük harf ad>" (sunucunun ad gruplamasıyla aynı kural). Anahtar yalnız tabloda yaşar; teklifin
+// supplierId'si boş kalır, kayıtta firmasız gider.
+export const KAYITSIZ_ONEKI = 'ad:';
+export const kayitsizAnahtar = (ad: string): string => `${KAYITSIZ_ONEKI}${norm(ad)}`;
+export const kayitsizMi = (firmaId: string): boolean => firmaId.startsWith(KAYITSIZ_ONEKI);
+export const teklifFirmasi = (q: Pick<Quote, 'supplierId' | 'supplierName'>): string => q.supplierId || kayitsizAnahtar(q.supplierName ?? '');
+
 export type FirmaAdi = (firmaId: string) => string | undefined;
 export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: boolean, firmaAdi: FirmaAdi = () => undefined): TeklifSatiri | null {
   const teklifler = (r.quotes ?? []).filter((q) => q.source !== 'siparis');
   const istekler = r.rfqs ?? [];
   if (!teklifler.length && !istekler.length) return null;
   const kalemler = r.items ?? [];
-  const firmaIdleri = [...new Set([...istekler.map((x) => x.supplierId), ...teklifler.map((q) => q.supplierId)])];
+  const firmaIdleri = [...new Set([...istekler.map((x) => x.supplierId), ...teklifler.map(teklifFirmasi)])];
   const acik = OPEN.includes(r.status);
   const firmalar = firmaIdleri.map((id): FirmaSatiri => {
     const istek = istekler.find((x) => x.supplierId === id);
-    const t = teklifler.filter((q) => q.supplierId === id);
+    const t = teklifler.filter((q) => teklifFirmasi(q) === id);
     const sonGun = istek?.dueDate || null;
     const cevap: FirmaCevabi = t.length ? 'fiyat' : istek && !istek.sentAt ? 'sorulmadi' : acik && sonGun !== null && sonGun < bugun ? 'gecti' : 'bekleniyor';
     const fiyatli = new Set(t.flatMap((q) => Object.entries(q.prices).filter(([, p]) => p > 0).map(([k]) => k)));

@@ -22,10 +22,14 @@ const TALEP = {
   kalemler: [{ id: '00000000-0000-4000-8000-0000000000a1', ad: 'ORN rulman', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, aciklama: 'ORN 6 m boy' }],
 } as unknown as Talebim;
 
-function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler = ['satin-alma.talep-ac'] } = {}) {
+// 4533 a: Logo'dan alınan kart CORE'da başka stok koduyla, onay bekler hâlde aranır (Logo kodu eski kod olarak eşleşir).
+const ALINAN = { malzemeler: [{ no: 40, kod: 'SR-ORN-00040', ad: 'ORN rulman 40', birim: 'adet', kategori: null, katalogId: null, onayBekliyor: true }] } satisfies MalzemeSecenekleriCevabi;
+
+function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler = ['satin-alma.talep-ac'], alinanBulunur = false } = {}) {
   const gonderilen: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
+    if (yol.startsWith('/satin-alma-malzeme-secenekleri?ara=ORN-LG-1040')) return json(200, alinanBulunur ? ALINAN : { malzemeler: [] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol === '/satin-alma-talepleri/proje-secenekleri') return json(200, PROJELER);
@@ -178,7 +182,31 @@ describe('4463 talep kalem seçicisinde Logo bölümü', () => {
     expect(within(logo).getByRole('link', { name: /Kart açılmasını iste/ })).toBeTruthy();
   });
 
-  it('malzeme yazabilen Logo kartını CORE\'a alınca kart taslak açılır; kalem Logo adıyla "kart bekliyor" yazılır', async () => {
+  const logodanAl = async () => {
+    const kutu = screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!;
+    fireEvent.focus(kutu);
+    fireEvent.change(kutu, { target: { value: 'rulman' } });
+    fireEvent.click(await screen.findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 }));
+    const pencere = await screen.findByRole('dialog', { name: /Logo'dan al/ });
+    fireEvent.change(within(pencere).getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
+    await within(pencere).findByRole('option', { name: /adet/ });
+    fireEvent.change(within(pencere).getByLabelText(/^Birim/), { target: { value: 'adet' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslak aç' }));
+  };
+
+  it('4533 a: Logo\'dan alınan kart onay bekler hâlde kaleme seçilir, "Kart onay bekliyor" yazar; talep kartla gönderilir', async () => {
+    const gonderilen = kur({ basarili: true, islemler: ['satin-alma.talep-ac', 'malzemeler.yaz'], alinanBulunur: true });
+    await logodanAl();
+    expect(await screen.findByText('SR-ORN-00040', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText('Kart onay bekliyor')).toBeTruthy();
+    expect(screen.queryByLabelText('Kalem adı')).toBeNull();
+    fireEvent.change(miktar(), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ kalemler: [{ malzemeNo: 40, miktar: '2' }] });
+  });
+
+  it('alınan kart CORE aramasında bulunamazsa kalem Logo adıyla "kart bekliyor" yazılır (4463)', async () => {
     const gonderilen = kur({ islemler: ['satin-alma.talep-ac', 'malzemeler.yaz'] });
     const kutu = screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!;
     fireEvent.focus(kutu);
