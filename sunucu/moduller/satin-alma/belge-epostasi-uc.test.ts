@@ -387,6 +387,26 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.deepEqual(await gonderimler(t.id), { [firmaA]: '2026-11-02', [firmaB]: '2026-11-20', [firmaAdressiz]: '2026-11-20' });
   });
 
+  test('4508 D2: seçimli isteğe e-posta gider ve kalem satırının gönderimini yazar; kalemi kalmamış seçimli isteğe pencere nedeni, gönder 409, kuyruk ve gönderim yok', async () => {
+    const t0 = await eklenmis();
+    const k1 = t0.kalemler[0]!.id;
+    const t = tamam<Talep>(await kaydet(c.sa, { ...govde(t0), teklifIstekleri: t0.teklifIstekleri.map((r) => (r.firmaId === firmaA ? { ...r, kalemIdleri: [k1] } : r)) }));
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    const satir = await ortam!.sahip.tek<{ g: string | null }>(
+      "SELECT to_char(gonderim, 'YYYY-MM-DD') AS g FROM satin_alma_teklif_istegi_kalemi WHERE talep_id = $1 AND firma_id = $2 AND kalem_id = $3", [t.id, firmaA, k1]);
+    assert.equal(satir!.g, (await gonderimler(t.id))[firmaA]);
+    const t2 = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifIstekleri: t.teklifIstekleri.map((r) => (r.firmaId === firmaB ? { ...r, kalemIdleri: [k1] } : r)) }));
+    await ortam!.sahip.sorgu('DELETE FROM satin_alma_teklif_istegi_kalemi WHERE talep_id = $1 AND firma_id = $2', [t.id, firmaB]);
+    const hb = await hazirlik(c.sa, t2, 'teklif-talebi', firmaB);
+    assert.equal(hb.statusCode, 200, hb.body);
+    assert.match(hb.body, /istenen kalem kalmadı/);
+    const r = await gonder(c.sa, t2, 'teklif-talebi', { ...gonderimGovdesi(h, firmaB), surum: t2.surum });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.match(r.body, /istenen kalem kalmadı/);
+    assert.deepEqual([(await gonderimler(t.id))[firmaB], await kuyruk(t.id, firmaB)], [null, 0]);
+  });
+
   test('4450 (T1, T4): kuyruğa alınamayan e-posta gönderim yazmaz (Kime yok; talep iptal); yazamayan kişinin kaydı 403, gönderim değişmez', async () => {
     const t = await eklenmis();
     const adressiz = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaAdressiz));
