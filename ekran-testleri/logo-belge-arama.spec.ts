@@ -13,9 +13,9 @@ const belge = (tur: string, ref: number, no: string, core: number | null, ek: Re
 });
 const LISTELER = [
   // 4291: alma ucu olan listelerde alabilen (yönetici) pencerede alma aramasını görür; yalnız okuyan görünümü istemci testlerinde.
-  // 4515: satış siparişi ve teklif listelerinde "Logo'da ara" kalktı (Logo satırları listenin kendisinde; logo-ara-al.test.tsx).
+  // 4515: satış siparişi, teklif ve satın alma talebi listelerinde "Logo'da ara" kalktı (Logo satırları listenin kendisinde,
+  // "Logo'da eksik" sekmesinde; logo-ara-al.test.tsx, logo-eksik-talep.test.tsx).
   { yol: '/projeler', tur: 'proje', baslik: "Logo'da proje ara", alma: 'proje-alma' },
-  { yol: '/satin-alma/talepler', tur: 'talep', baslik: "Logo'da satın alma talebi ara", alma: 'talep-alma' },
   { yol: '/satin-alma/siparisler', tur: 'satin-alma-siparisi', baslik: "Logo'da satın alma siparişi ara", alma: null },
 ] as const;
 

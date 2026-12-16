@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
-  adetDegistiMi, alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
+  acikSureler, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
+  alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
   ambarOku, ASGARI_PENCERE_MS, ATLAMA_ESIGI, durusOku, gonderimOzeti, isEmriParametreleri, kapanisParametreleri, kaliteOku, listedekiKodlar, okumaPenceresi,
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
   DURUM_KODLARI, HAM_ORNEK_SINIRI, hamMakineOrnegi, hamOrnekEkle, ilerlemeOku, ISTEGE_BAGLI_METOTLAR, makineBilgisiOku, makineDurumu, turSirasi, yasakMetotMu, MAKINE_BILGI_METODU, ILERLEME_METODU,
@@ -96,32 +97,72 @@ describe('İş emri gönderimi (belge md. 39)', () => {
   };
   const ad = (p: ReturnType<typeof isEmriParametreleri>) => p.map(([a]) => a);
 
-  test('çarpan "Multipler", QuantityUpdate TrackingNo ile RouteCode arasında; stok açıklaması en çok 150', () => {
+  test('4529: servisin adları gider (WorkOrdersNo, WorkOrdersDate, Multiplier); QuantityUpdate gitmez; stok açıklaması en çok 150', () => {
     const p = isEmriParametreleri(i, 'yok', '2026-10-15');
-    assert.ok(ad(p).includes('Multipler') && !ad(p).includes('Multiplier'));
-    assert.deepEqual(ad(p).slice(-3), ['TrackingNo', 'QuantityUpdate', 'RouteCode']);
-    assert.equal(p.find(([a]) => a === 'QuantityUpdate')?.[1], false);
+    assert.deepEqual(ad(p).filter((a) => ['WorkOrdersNo', 'WorkOrdersDate', 'Multiplier'].includes(a)), ['WorkOrdersNo', 'WorkOrdersDate', 'Multiplier']);
+    for (const eski of ['WorkOrderNo', 'WorkOrderDate', 'Multipler', 'QuantityUpdate']) assert.equal(ad(p).includes(eski), false, eski);
+    assert.equal(p.find(([a]) => a === 'WorkOrdersNo')?.[1], 'UE-1-10');
+    assert.deepEqual(ad(p).slice(-2), ['TrackingNo', 'RouteCode']);
     assert.equal((p.find(([a]) => a === 'StockDescription')?.[1] as string).length, 150);
-    assert.equal(isEmriParametreleri(i, 'yok', '2026-10-15', true).find(([a]) => a === 'QuantityUpdate')?.[1], true);
   });
 
-  test('adet değişikliği önceki özetten anlaşılır; QuantityUpdate özete girmez (değişmeyen iş emri yeniden gitmez)', () => {
-    const ozet = gonderimOzeti(isEmriParametreleri(i, 'yok', '2026-10-15'));
-    assert.equal(ozet, gonderimOzeti(isEmriParametreleri(i, 'yok', '2026-10-15', true)));
-    assert.equal(ozet.includes('QuantityUpdate'), false);
-    assert.equal(adetDegistiMi(null, 20), false, 'ilk gönderim');
-    assert.equal(adetDegistiMi(ozet, 20), false);
-    assert.equal(adetDegistiMi(ozet, 25), true);
-    assert.equal(adetDegistiMi('bozuk', 25), false);
+  test('4529: süre gönderimi kapalıyken süreler özete girmez (rotada süre değişmesi gönderim tetiklemez), açıkken girer', () => {
+    const p1 = isEmriParametreleri(i, 'yok', '2026-10-15', { hazirlik: 100, uretim: 200, yenileme: 0 });
+    const p2 = isEmriParametreleri(i, 'yok', '2026-10-15', { hazirlik: 300, uretim: 200, yenileme: 0 });
+    assert.equal(gonderimOzeti(p1), gonderimOzeti(p2));
+    assert.equal(gonderimOzeti(p1).includes('EstimatedRunTime'), false);
+    assert.notEqual(gonderimOzeti(p1, true), gonderimOzeti(p2, true));
+    assert.notEqual(gonderimOzeti(p1), gonderimOzeti(p1, true), 'ayar değişince özet değişir, açık adım bir kez yeniden gider');
   });
 
-  test('kapanış belgedeki sırada gider; eski özetteki "Multiplier" belgedeki ada çevrilir', () => {
-    const p = isEmriParametreleri(i, 'yok', '2026-10-15');
-    const k = kapanisParametreleri(gonderimOzeti(p), 'pasif');
+  test('4529: açık süre hesabı saniye, parça başı, adetle çarpılmaz; üretim = birim - değişim', () => {
+    assert.deepEqual(acikSureler('300', '66', null), { hazirlik: 18000, uretim: 3960, yenileme: 0 });
+    assert.deepEqual(acikSureler('300', '66', 6), { hazirlik: 18000, uretim: 3600, yenileme: 360 });
+    assert.deepEqual(acikSureler(null, null, 6), { hazirlik: 0, uretim: 0, yenileme: 0 }, 'bilinmeyen süre 0; değişim birimi aşamaz');
+    const p = isEmriParametreleri({ ...i, adet: 399 }, 'yok', '2026-10-15', acikSureler('300', '66', null));
+    assert.deepEqual(SURE_PARAMETRELERI.map((a) => p.find(([x]) => x === a)?.[1]), [18000, 3960, 0]);
+  });
+
+  test('4529: gönderim öncesi ad denetimi: serviste olmayan ad ya da okunamayan servis tanımı gönderimi durdurur; sıra servisin', () => {
+    const kod = ad(isEmriParametreleri(i, 'yok', '2026-10-15'));
+    assert.equal(gonderimAdDenetimi(kod, null).tur, 'fark');
+    const servis = [...kod].reverse().map((a) => ({ ad: a }));
+    const d = gonderimAdDenetimi(kod, servis);
+    assert.equal(d.tur, 'tamam');
+    if (d.tur === 'tamam') assert.deepEqual(servisSirasinaDiz(isEmriParametreleri(i, 'yok', '2026-10-15'), d.sira).map(([a]) => a), [...kod].reverse());
+    const eksik = gonderimAdDenetimi(kod, servis.filter((x) => x.ad !== 'WorkOrdersNo'));
+    assert.equal(eksik.tur, 'fark');
+    if (eksik.tur === 'fark') assert.match(eksik.ileti, /WorkOrdersNo/);
+  });
+
+  test('kapanış gönderim sırasında gider; eski özetteki adlar servisin adına çevrilir, QuantityUpdate düşer; süre özette yoksa verilen değer eklenir', () => {
+    const p = isEmriParametreleri(i, 'yok', '2026-10-15', { hazirlik: 5, uretim: 6, yenileme: 7 });
+    const k = kapanisParametreleri(gonderimOzeti(p, true), 'pasif');
     assert.deepEqual(k?.map(([a]) => a), ad(p));
     assert.equal(k?.find(([a]) => a === 'IsPassive')?.[1], true);
-    const eski = kapanisParametreleri(JSON.stringify([['WorkOrderNo', 'UE-1-10'], ['Multiplier', 1], ['TrackingNo', 'UE-1']]), 'bitti');
-    assert.deepEqual(eski, [['WorkOrderNo', 'UE-1-10'], ['Multipler', 1], ['TrackingNo', 'UE-1'], ['QuantityUpdate', false]]);
+    assert.equal(kapanisParametreleri(gonderimOzeti(p), 'bitti'), null, 'süre özette yok, değer verilmedi');
+    const k2 = kapanisParametreleri(gonderimOzeti(p), 'bitti', { hazirlik: 5, uretim: 6, yenileme: 7 });
+    assert.deepEqual(k2?.map(([a]) => a), ad(p));
+    assert.deepEqual(k2?.find(([a]) => a === 'EstimatedRunTime'), ['EstimatedRunTime', 6]);
+    const eski = kapanisParametreleri(JSON.stringify([['WorkOrderNo', 'UE-1-10'], ['Multipler', 1], ['TrackingNo', 'UE-1'], ['QuantityUpdate', false]]), 'bitti', SIFIR_SURELER);
+    assert.deepEqual(eski?.map(([a]) => a), ['WorkOrdersNo', 'Multiplier', 'EstimatedPreparationTime', 'EstimatedRunTime', 'EstimatedResetTime', 'TrackingNo']);
+  });
+
+  test('4529: 16.12 numarasız gönderimin özeti tanınır; rozet "durdu" ve neden', () => {
+    const eski = JSON.stringify([['WorkOrderNo', 'UE-1-10'], ['Multipler', 1]]);
+    assert.equal(eskiBicimOzetMi(eski), true);
+    assert.equal(eskiBicimOzetMi(gonderimOzeti(isEmriParametreleri(i, 'yok', '2026-10-15'))), false);
+    assert.equal(eskiBicimOzetMi(null), false);
+    const r = adimRozeti({ eslemeli: true, gidecek: true, baglantiAcik: true, giden: { durum: 'gonderildi', sonrakiDeneme: null, sonHata: null, smartesIsEmriNo: 'UE-1-10', ozet: eski } });
+    assert.equal(r.durum, 'durdu');
+    assert.equal(r.neden, ESLESMEMIS_ILETISI);
+  });
+
+  test('4529: SmartES\'teki süre okunur (ss:dd:sn ya da düz saniye); alan yoksa null', () => {
+    assert.deepEqual(mevcutSureOku({ WORKORDER_NO: 'UE-1-10', ESTIMATED_PREPARATION_TIME: '00:05:00', ESTIMATED_RUN_TIME: '66', ESTIMATED_RESET_TIME: '0' }),
+      { isEmriNo: 'UE-1-10', sureler: { hazirlik: 300, uretim: 66, yenileme: 0 } });
+    assert.deepEqual(mevcutSureOku({ WORKORDER_NO: 'UE-1-10' }), { isEmriNo: 'UE-1-10', sureler: null });
+    assert.equal(mevcutSureOku({ WORKORDER_NO: ' ' }), null);
   });
 });
 

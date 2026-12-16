@@ -376,30 +376,42 @@ export function operasyonOnekleri(kodlar: readonly string[]): string[] {
   return [...new Set(kodlar.map((k) => k.replace(/\d+$/, '')).filter((k) => k !== ''))].sort();
 }
 
-const dakika = (d: string | null, carpan = 1): number => {
-  if (d === null) return 0;
-  const n = Number(d) * carpan;
-  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : 0;
-};
-
 // Tarih metni (yyyy-mm-dd; zaman metninin ilk on karakteri) SmartES saat diliminde günün başı olarak gider; zamana çeviren istemcinin saat dilimidir.
 const gunBasi = (t: string): Date => tarihAlani({ T: `${t.slice(0, 10)}T00:00:00` }, 'T') ?? new Date(Number.NaN);
 
-// Parametre adları ve sırası belgedeki gibidir (md. 39): çarpanın adı belgede "Multipler" yazılır. Adet önceki gönderimden farklıysa
-// QuantityUpdate true gider ("adet değişikliği yapılıyorsa kullanılır"); yoksa SmartES var olan iş emrinin adedini değiştirmeyebilir (VARSAYIM).
-export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' | 'pasif', bugun: string, adetDegisti = false): Parametreler {
+// 4529: iş emrinin SmartES süreleri saniye, parça başı (SmartES iş emri süresini adet x (üretim + yenileme) / çarpan hesaplar).
+export interface SmartesSureleri { hazirlik: number; uretim: number; yenileme: number }
+export const SIFIR_SURELER: SmartesSureleri = { hazirlik: 0, uretim: 0, yenileme: 0 };
+
+const saniye = (dk: string | number | null): number | null => {
+  if (dk === null) return null;
+  const n = Number(dk);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 60) : null;
+};
+
+// Süre gönderimi açıkken: hazırlık = iş emrinin ayar süresi (rotada hazırlık + ayar); yenileme = değişim; üretim = birim - değişim
+// (CORE'da birim süre işlem + değişimdir; birim üretime gitseydi değişim SmartES toplamında iki kez sayılırdı). Bilinmeyen süre 0 gider.
+export function acikSureler(ayarSuresiDk: string | null, birimSureDk: string | null, degisimSuresiDk: string | number | null): SmartesSureleri {
+  const birim = saniye(birimSureDk);
+  const degisim = Math.min(saniye(degisimSuresiDk) ?? 0, birim ?? 0);
+  return { hazirlik: saniye(ayarSuresiDk) ?? 0, uretim: birim === null ? 0 : birim - degisim, yenileme: degisim };
+}
+
+// Parametre adları servisin (WSDL) adlarıdır: belgenin yazımı (WorkOrderNo, WorkOrderDate, Multipler, QuantityUpdate) canlı serviste
+// yoktu, ASMX bilmediği adı yok sayar ve numarasız iş emrine kendi SMRT numarasını verir (4529, 16.12 hazırlık kontrolü).
+export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' | 'pasif', bugun: string, sureler: SmartesSureleri = SIFIR_SURELER): Parametreler {
   return [
-    ['WorkOrderNo', smartesIsEmriNo(i.emirNo, i.opNo)],
+    ['WorkOrdersNo', smartesIsEmriNo(i.emirNo, i.opNo)],
     ['WorkstationCode', i.istasyonKodu],
     ['OperationCode', i.operasyonKodu],
     ['MachineCode', i.makineKodu ?? ''],
-    ['WorkOrderDate', gunBasi(i.baslangic ?? bugun)],
+    ['WorkOrdersDate', gunBasi(i.baslangic ?? bugun)],
     ['StockNo', i.stokNo],
     ['Quantity', i.adet],
-    ['Multipler', 1],
-    ['EstimatedPreparationTime', dakika(i.ayarSuresiDk)],
-    ['EstimatedRunTime', dakika(i.birimSureDk, i.adet)],
-    ['EstimatedResetTime', 0],
+    ['Multiplier', 1],
+    ['EstimatedPreparationTime', sureler.hazirlik],
+    ['EstimatedRunTime', sureler.uretim],
+    ['EstimatedResetTime', sureler.yenileme],
     ['Description', `${i.emirNo} / ${i.opNo} ${i.ad}`.slice(0, 200)],
     ['Priority', i.oncelik],
     ['IsPassive', kapanis === 'pasif'],
@@ -410,35 +422,68 @@ export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' |
     ['DeliveryDatetime', i.teslim === null ? null : gunBasi(i.teslim)],
     ['Priority2', 0],
     ['TrackingNo', i.emirNo],
-    ['QuantityUpdate', adetDegisti],
     ['RouteCode', ''],
   ];
 }
 
+export const SURE_AYARI = 'smartes.sure-gonderimi';
+export const SURE_PARAMETRELERI = ['EstimatedPreparationTime', 'EstimatedRunTime', 'EstimatedResetTime'] as const;
+
 // Gönderilen alanların özeti: değişmeyen iş emri yeniden gönderilmez, değişen (adet, istasyon, makine, termin...) gönderilir.
-// QuantityUpdate özete girmez: değişikliğin sonucudur, alanı değildir; girseydi bir sonraki tur özet farkıyla yeniden gönderirdi.
-const OZETE_GIRMEZ = new Set(['QuantityUpdate']);
-export function gonderimOzeti(p: Parametreler): string {
-  return JSON.stringify(p.filter(([a]) => !OZETE_GIRMEZ.has(a)).map(([a, d]) => [a, d instanceof Date ? d.toISOString() : d]));
+// Süre gönderimi kapalıyken süreler özete girmez: rotada süre değişmesi gönderim tetiklemez; ayar değişince özet değişir, açık adımlar bir
+// kez yeniden gider.
+export function gonderimOzeti(p: Parametreler, sureOzette = false): string {
+  const disarida = new Set<string>(sureOzette ? [] : SURE_PARAMETRELERI);
+  return JSON.stringify(p.filter(([a]) => !disarida.has(a)).map(([a, d]) => [a, d instanceof Date ? d.toISOString() : d]));
 }
 
-// Son gönderilen adet (özetteki Quantity); özet okunamazsa null.
-export function ozettekiAdet(ozet: string): number | null {
-  try {
-    const dizi: unknown = JSON.parse(ozet);
-    if (!Array.isArray(dizi)) return null;
-    const oge: unknown = dizi.find((o) => Array.isArray(o) && o[0] === 'Quantity');
-    return Array.isArray(oge) && typeof oge[1] === 'number' ? oge[1] : null;
-  } catch {
-    return null;
-  }
+// 16.12'de belgenin adlarıyla gönderilmiş iş emri: SmartES'te numarası CORE'unki değil (SMRT…). Bir kerelik numara düzeltmesi eşleyene
+// dek güncellemesi ve kapanışı gönderilmez; gönderilseydi SmartES'te ikinci bir iş emri açılırdı.
+export const ESKI_BICIM_IMI = '["WorkOrderNo",';
+export const eskiBicimOzetMi = (ozet: string | null): boolean => ozet !== null && ozet.includes(ESKI_BICIM_IMI);
+export const ESLESMEMIS_ILETISI = 'SmartES numarası CORE numarasıyla eşleşmedi (16.12 gönderimi, SMRT…); bir kerelik numara düzeltmesi bekleniyor';
+
+// Gönderim öncesi ad denetimi: kodun gönderdiği her ad serviste olmalı; yoksa o tur iş emri gönderilmez (ad farkı sessizce yanlış
+// kayıt açmasın). Servis tanımı okunamazsa ya da metodun şeması yoksa da gönderilmez. Adlar servis sırasına dizilir.
+export type AdDenetimi = { tur: 'tamam'; sira: readonly string[] } | { tur: 'fark'; ileti: string };
+export function gonderimAdDenetimi(kodAdlari: readonly string[], servis: readonly { ad: string }[] | null): AdDenetimi {
+  if (servis === null) return { tur: 'fark', ileti: `${IS_EMRI_METODU} için servis tanımı (WSDL) okunamadı; adlar doğrulanana kadar iş emri gönderilmez` };
+  const servisAdlari = servis.map((x) => x.ad);
+  const yok = kodAdlari.filter((a) => !servisAdlari.includes(a));
+  if (yok.length > 0) return { tur: 'fark', ileti: `${IS_EMRI_METODU}: serviste olmayan ad ${yok.join(', ')}; iş emri gönderilmez (Hazırlık kontrolü > Parametre adları)` };
+  return { tur: 'tamam', sira: servisAdlari };
 }
 
-export const adetDegistiMi = (oncekiOzet: string | null, adet: number): boolean => {
-  if (oncekiOzet === null) return false;
-  const once = ozettekiAdet(oncekiOzet);
-  return once !== null && once !== adet;
-};
+// Parametreler servisin sırasına dizilir (XmlSerializer sıra dışı öğeyi okumayabilir); serviste olmayan ad zaten denetimde durur.
+export function servisSirasinaDiz(p: Parametreler, sira: readonly string[]): Parametreler {
+  const yer = (a: string): number => { const i = sira.indexOf(a); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+  return [...p].sort((x, y) => yer(x[0]) - yer(y[0]));
+}
+
+// Süre gönderimi kapalıyken var olan iş emrinin süreleri SmartES'teki değeriyle geri gider (elle girilen süre ezilmez). Alan adları
+// WorkordersList için belgede yok (BİLMİYORUM): adaylar aranır; "ss:dd:sn" ya da düz saniye okunur. Bulunamazsa null: gönderim bekler.
+export const MEVCUT_SURE_ALANLARI = {
+  hazirlik: ['ESTIMATED_PREPARATION_TIME', 'ESTIMATEDPREPARATIONTIME', 'IDEAL_PREPARATION_TIME'],
+  uretim: ['ESTIMATED_RUN_TIME', 'ESTIMATEDRUNTIME', 'IDEAL_RUN_TIME'],
+  yenileme: ['ESTIMATED_RESET_TIME', 'ESTIMATEDRESETTIME', 'IDEAL_RESET_TIME'],
+} as const;
+
+function sureSaniyesi(m: string | null): number | null {
+  if (m === null) return null;
+  const t = m.trim();
+  if (/^\d+$/.test(t)) return Number(t);
+  const s = cevrimSaniyesi(t);
+  return s === null ? null : Math.round(s);
+}
+
+export function mevcutSureOku(s: TabloSatiri): { isEmriNo: string; sureler: SmartesSureleri | null } | null {
+  const isEmriNo = metin(s, ['WORKORDER_NO'])?.trim();
+  if (isEmriNo === undefined || isEmriNo === '') return null;
+  const h = sureSaniyesi(metin(s, MEVCUT_SURE_ALANLARI.hazirlik));
+  const u = sureSaniyesi(metin(s, MEVCUT_SURE_ALANLARI.uretim));
+  const y = sureSaniyesi(metin(s, MEVCUT_SURE_ALANLARI.yenileme));
+  return { isEmriNo, sureler: h === null || u === null || y === null ? null : { hazirlik: h, uretim: u, yenileme: y } };
+}
 
 export type GonderimEylemi = 'gonder' | 'bekle' | 'atla';
 
@@ -481,9 +526,12 @@ export type GonderilmezNedeni = 'esleme-yok' | 'adim-disi' | 'baglanti-kapali';
 export interface AdimRozeti { durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; smartesNo: string | null; neden: string | null }
 export function adimRozeti(a: {
   eslemeli: boolean; gidecek: boolean; baglantiAcik: boolean;
-  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string } | null;
+  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null } | null;
 }): AdimRozeti {
   const g = a.giden;
+  if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet ?? null)) {
+    return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ESLESMEMIS_ILETISI };
+  }
   if (g !== null) {
     if (g.durum !== 'hata') return { durum: 'gonderildi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
     return { durum: gonderimDurduMu(g) ? 'durdu' : 'yeniden-denenecek', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata) };
@@ -524,8 +572,10 @@ export function emirRozeti(adimlar: readonly (AdimRozeti & { opNo: number })[]):
 const ISO_ZAMAN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 // Kapanış (SME-15): listeden çıkan iş emri son gönderilen alanlarıyla IsDone (bitti) ya da IsPassive (iptal, bulunamadı) olarak
-// yeniden gönderilir; silinmez (brief tuzak 10). Alanlar özetten kurulur: özet gönderilen parametrelerin kendisidir.
-export function kapanisParametreleri(ozet: string, kapanis: 'bitti' | 'pasif'): Parametreler | null {
+// yeniden gönderilir; silinmez (brief tuzak 10). Alanlar özetten kurulur: özet gönderilen parametrelerin kendisidir. Belgenin eski adları
+// servisin adına çevrilir; özette olmayan süreler (süre gönderimi kapalı) verilen değerle eklenir, verilmezse kapanış kurulamaz (null).
+const ESKI_ADLAR: Readonly<Record<string, string>> = { WorkOrderNo: 'WorkOrdersNo', WorkOrderDate: 'WorkOrdersDate', Multipler: 'Multiplier' };
+export function kapanisParametreleri(ozet: string, kapanis: 'bitti' | 'pasif', sureler: SmartesSureleri | null = null): Parametreler | null {
   let dizi: unknown;
   try {
     dizi = JSON.parse(ozet);
@@ -537,18 +587,25 @@ export function kapanisParametreleri(ozet: string, kapanis: 'bitti' | 'pasif'): 
   for (const oge of dizi) {
     if (!Array.isArray(oge) || oge.length !== 2 || typeof oge[0] !== 'string') return null;
     const [eskiAd, d] = oge as [string, unknown];
-    // Belgeyle uyumdan önce yazılmış özetteki çarpan adı belgedeki ada çevrilir.
-    const ad = eskiAd === 'Multiplier' ? 'Multipler' : eskiAd;
+    const ad = ESKI_ADLAR[eskiAd] ?? eskiAd;
+    if (ad === 'QuantityUpdate') continue;
     if (ad === 'IsPassive') sonuc.push([ad, kapanis === 'pasif']);
     else if (ad === 'IsDone') sonuc.push([ad, kapanis === 'bitti']);
     else if (typeof d === 'string' && ISO_ZAMAN.test(d)) sonuc.push([ad, new Date(d)]);
     else if (d === null || typeof d === 'string' || typeof d === 'number' || typeof d === 'boolean') sonuc.push([ad, d]);
     else return null;
-    // QuantityUpdate özette yoktur; kapanış adedi değiştirmez, belgedeki sırada false gider.
-    if (ad === 'TrackingNo') sonuc.push(['QuantityUpdate', false]);
+  }
+  if (!sonuc.some(([a]) => a === 'EstimatedRunTime')) {
+    if (sureler === null) return null;
+    const yer = sonuc.findIndex(([a]) => a === 'Multiplier');
+    sonuc.splice(yer < 0 ? sonuc.length : yer + 1, 0,
+      ['EstimatedPreparationTime', sureler.hazirlik], ['EstimatedRunTime', sureler.uretim], ['EstimatedResetTime', sureler.yenileme]);
   }
   return sonuc;
 }
+
+// Kapanışın süreleri özette mi (süre gönderimi açıkken gönderilmiş)? Değilse SmartES'teki değer okunur.
+export const ozetteSureVarMi = (ozet: string): boolean => ozet.includes('["EstimatedRunTime",');
 
 // Skaler cevap: hata metni doluysa red; AffectedRows=0 ve boş hata "değişiklik yok"tur, başarıdır (brief tuzak 6).
 export const skalerBasariliMi = (r: { hata: string | null }): boolean => r.hata === null;
