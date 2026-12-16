@@ -8,6 +8,7 @@ import {
   arsivKaliciSilGovdesi, arsivKartiCevabi, arsivKartlariCevabi, katalogKartiIptalCevabi,
   logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoSeciciAramaCevabi, logoSeciciAramaSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
+import { smartesKoduCevabi, smartesKoduYazGovdesi } from '#paylasilan/sozlesme/malzemeler.ts';
 import {
   alternatifKomutCevabi, alternatifKuraliKaldirGovdesi, alternatifKuraliKaydetGovdesi, alternatifKuraliParametresi, alternatifTanimlariCevabi,
   durumMuadiliKaldirGovdesi, durumMuadiliKaydetGovdesi, esdegerBaglaGovdesi, esdegerKaldirGovdesi, kabulSiniriKaldirGovdesi, kabulSiniriKaydetGovdesi,
@@ -85,6 +86,16 @@ export const uclar = [
   }),
   uc({ yontem: 'GET', yol: '/malzeme-demirbas-makineleri', yetki: 'malzemeler.yaz', cevap: demirbasMakineSecenekleriCevabi, isle: ({ db }) => servis.demirbasMakineSecenekleri(db) }),
   // 3747: yalnız Sistem Ayarları'nın Numara kuralları sekmesi okur; sekmeyle aynı yetki.
+  // 4530: kartın SmartES stok kodu; yazma ERP kodu gibi malzemeler.yaz.
+  uc({
+    yontem: 'GET', yol: '/malzeme-katalogu-kartlari/:kimlik/smartes-kodu', yetki: OKUMA, parametre: katalogKimlikParametresi, cevap: smartesKoduCevabi,
+    isle: ({ db, parametre }) => servis.smartesKoduGetir(db, parametre.kimlik),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-katalogu-kartlari/:kimlik/smartes-kodu', yetki: 'malzemeler.yaz', parametre: katalogKimlikParametresi,
+    govde: smartesKoduYazGovdesi, cevap: smartesKoduCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.smartesKoduYaz(db, kullanici.id, { kimlik: parametre.kimlik }, govde.smartesKodu, govde.surum),
+  }),
   uc({ yontem: 'GET', yol: '/malzeme-katalogu-kod-siralari', yetki: 'ayarlar.yaz', cevap: katalogKodSiralariCevabi, isle: ({ db }) => servis.katalogKodSiralari(db) }),
   uc({ yontem: 'GET', yol: '/malzeme-katalogu-sablonlari', yetki: OKUMA, cevap: katalogSablonlariCevabi, isle: ({ db, kullanici }) => servis.katalogSablonlariniGetir(db, kullanici) }),
   uc({
