@@ -141,7 +141,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         ...(bag ? { sabit: 'bag' as const } : t.kaynaklar?.some((x) => x.kalemIdleri.includes(i.id)) ? { sabit: 'kaynak' as const } : {}),
       };
     }),
-    rfqs: t.teklifIstekleri.map((r) => ({ supplierId: String(r.firmaId), sentAt: r.gonderim, dueDate: r.sonTarih ?? '' })),
+    rfqs: t.teklifIstekleri.map((r) => ({ supplierId: String(r.firmaId), sentAt: r.gonderim, dueDate: r.sonTarih ?? '', items: r.kalemIdleri ?? null })),
     quotes: t.teklifler.map((q): Quote => ({
       id: q.id, supplierId: q.firmaId === null ? '' : String(q.firmaId), supplierName: q.tedarikciAdi, date: q.teklifTarihi, validUntil: q.gecerlilik ?? '',
       currency: q.paraBirimi, fxRate: sayi(q.kur), prices: Object.fromEntries(q.fiyatlar.map((f) => [f.kalemId, Number(f.birimFiyat)])),
@@ -244,7 +244,7 @@ export function talepSunucuya(r: PurchaseRequest): TalepGovdesi {
     kalemler: r.items.map((i) => ({
       id: i.id, katalogId: i.materialId ?? null, ad: i.name.trim() || 'Adsız kalem', ozellik: i.spec ?? '', miktar: ondN(i.qty), birim: i.unit || 'adet', kategori: i.category ?? '',
     })),
-    teklifIstekleri: (r.rfqs ?? []).map((q) => ({ firmaId: Number(q.supplierId), gonderim: q.sentAt, sonTarih: tarihN(q.dueDate) })),
+    teklifIstekleri: (r.rfqs ?? []).map((q) => ({ firmaId: Number(q.supplierId), gonderim: q.sentAt, sonTarih: tarihN(q.dueDate), ...(q.items ? { kalemIdleri: q.items } : {}) })),
     teklifler: (r.quotes ?? []).map((q) => ({
       id: q.id, firmaId: q.supplierId ? Number(q.supplierId) : null, tedarikciAdi: q.supplierName ?? '', teklifTarihi: q.date, gecerlilik: tarihN(q.validUntil),
       paraBirimi: q.currency, kur: q.currency === 'TRY' ? null : ondN(q.fxRate, 6), iskontoYuzdesi: ond(q.discountPct || 0, 3), nakliye: ond(q.shipping || 0),
