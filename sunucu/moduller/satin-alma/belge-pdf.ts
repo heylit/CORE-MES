@@ -43,6 +43,7 @@ export interface SatinAlmaBelgesi {
 export const BELGE_ILETILERI = {
   talepYok: 'Talep bulunamadı.',
   istekYok: 'Bu tedarikçiden teklif istenmemiş.',
+  istekKalemsiz: 'Bu tedarikçiden istenen kalem kalmadı; teklif isteğinde kalem seçin.',
   siparisYok: 'Bu tedarikçiye verilmiş sipariş yok; Sipariş Emri sipariş verilince gönderilir.',
   fiyatYok: 'Sipariş Emri fiyat taşır; fiyatı görme yetkiniz yok.',
 } as const;
@@ -110,10 +111,14 @@ export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBel
 
 type Kurum = TeklifIstekFormuCevabi['kurum'];
 
-// Teklif formu talebin bütün kalemlerini taşır (istek firmaya kalem kalem gitmez); fiyat yoktur. Son gün o firmaya giden isteğin son günüdür.
+// Teklif formu o firmadan istenen kalemleri taşır (4508; eski istek bütün kalemler); fiyat ve başka firma bilgisi yoktur. Son gün o firmaya
+// giden isteğin son günüdür. Kalemi kalmamış seçimli isteğe form ve e-posta gitmez.
 export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIstekFormuIcerigi, kurum: Kurum, ted: { ad: string; eposta: string; kod: string }, isteyen: { ad: string; eposta: string }): TeklifTalebiGirdisi {
   const istek = t.teklifIstekleri.find((x) => x.firmaId === firmaId);
   if (!istek) throw bulunamadi(BELGE_ILETILERI.istekYok);
+  const istenen = istek.kalemIdleri == null ? null : new Set(istek.kalemIdleri);
+  const kalemler = t.kalemler.filter((it) => istenen === null || istenen.has(it.id));
+  if (kalemler.length === 0) throw cakisma(BELGE_ILETILERI.istekKalemsiz);
   // 4441 a madde 7: kalemin istenen teslimi formda girilen gün, yoksa kalemin kendi termini, yoksa talebin ihtiyaç tarihi; açıklama kalem altına.
   const form = new Map((t.kalemFormBilgileri ?? []).map((x) => [x.kalemId, x]));
   const termin = new Map((t.kalemTerminleri ?? []).map((x) => [x.kalemId, x.ihtiyacTarihi]));
@@ -128,7 +133,7 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIst
     isteyen,
     kurum: { unvan: kurum.unvan, antet: [kurum.adres, [kurum.telefon, kurum.eposta].filter(Boolean).join(' · '), kurum.vergi].filter(Boolean) },
     giris: icerik.giris, kapanis: icerik.kapanis, alt: icerik.alt, istenenler: icerik.istenenler, imzalar: [icerik.imza1, icerik.imza2],
-    kalemler: t.kalemler.map((it) => {
+    kalemler: kalemler.map((it) => {
       const f = form.get(it.id);
       const teslim = f?.istenenTeslim ?? termin.get(it.id)?.slice(0, 10) ?? null;
       // Teklif isteme metni: fason kalemde yalnız yapılacak işlem (emir no ve fason firması gitmez).
@@ -138,7 +143,7 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number, icerik: TeklifIst
         ...kalemMalzemeSatirlari(ozellik.get(it.id), alternatif.get(it.id) ?? []), ...(f?.aciklama ? [f.aciklama] : [])];
       return { ad: it.ad, kod: it.ozellik, ek, miktar: sayi(it.miktar), birim: it.birim, ...(teslim === null ? {} : { istenenTeslim: teslim }) };
     }),
-    alternatifDipnotu: t.kalemler.some((it) => (alternatif.get(it.id) ?? []).some((x) => x.tur !== 'sartli')),
+    alternatifDipnotu: kalemler.some((it) => (alternatif.get(it.id) ?? []).some((x) => x.tur !== 'sartli')),
   };
 }
 
