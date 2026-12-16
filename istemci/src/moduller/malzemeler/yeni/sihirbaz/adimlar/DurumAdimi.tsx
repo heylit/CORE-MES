@@ -216,7 +216,6 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
       )}
       {standartlar.length > 0 && <StandartBolumu>{standartlar}</StandartBolumu>}
       <p className="tc-my-ipucu-satir">
-        <span aria-hidden="true">?</span>
         Seçenekler {g?.ad ?? 'seçtiğin kalite'}{d.form ? ` ve ${tlc(formlar()[d.form]?.ad ?? '')}` : ''} için süzüldü. Üzerine gelince ne anlama geldiğini görürsün.
       </p>
       <div className="tc-my-lejant">

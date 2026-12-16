@@ -75,7 +75,8 @@
 @container (width < 20rem) {
   .tc-my-alt-kod, .tc-my-alt-ayrac { display: none; }
   /* 277'de üç düğme sığsın: Geri yalnız simge (adı erişilebilir addan), düğme metni bölünmez. */
-  .tc-my-alt { gap: var(--b-2); }
+  .tc-my-alt { gap: var(--b-2); flex-wrap: wrap; }
+  .tc-my-alt > .tc-dugme-birincil { margin-inline-start: auto; }
   .tc-my-alt > .tc-dugme { white-space: nowrap; flex: none; }
   .tc-my-alt-geri { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
