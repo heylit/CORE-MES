@@ -384,7 +384,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
               <span className="tc-mk-ara-bosluk" />
               <label className="tc-mk-grupla">
                 <span className="tc-mk-dar-gizli">Grupla</span>
-                <select className="tc-alan-kutu" value={gruplama} onChange={(o) => { if (gruplamaMi(o.target.value)) gruplamaYaz(o.target.value); }}>
+                <select className="tc-alan-kutu" aria-label="Grupla" value={gruplama} onChange={(o) => { if (gruplamaMi(o.target.value)) gruplamaYaz(o.target.value); }}>
                   {GRUPLAMALAR.map((g) => <option key={g.deger} value={g.deger}>{g.ad}</option>)}
                 </select>
               </label>
