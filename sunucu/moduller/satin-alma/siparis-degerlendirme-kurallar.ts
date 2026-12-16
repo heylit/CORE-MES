@@ -7,6 +7,8 @@ export const DEGERLENDIRME_ILETILERI = {
   notGerekli: 'Uygun değil işaretlenen ölçüt varsa not yazılır.',
   notUzun: `Not en çok ${DEGERLENDIRME_NOTU_SINIRI} karakterdir.`,
   iptal: 'İptal edilen sipariş değerlendirilmez.',
+  teslimYok: 'Teslim alınmamış sipariş değerlendirilmez.',
+  yok: 'Sipariş bulunamadı.',
   silinemez: 'Değerlendirilmiş sipariş silinemez; önce değerlendirmesi olan siparişi kararda bırakın.',
 } as const;
 
